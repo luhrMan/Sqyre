@@ -1,0 +1,88 @@
+# Read-only pull-request review. Posts one verdict comment and fails when
+# that verdict has a Block finding. Needs the CURSOR_API_KEY Actions secret.
+# Fork pull requests are skipped (secrets are not available there).
+
+name: Agent review
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+
+permissions:
+  contents: read
+  issues: write
+  pull-requests: write
+
+concurrency:
+  group: agent-review-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  review:
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+
+      - name: Install review CLI
+        run: |
+          set -euo pipefail
+          curl https://cursor.com/install -fsS | bash
+          echo "$HOME/.cursor/bin" >> "$GITHUB_PATH"
+
+      - name: Build review packet
+        env:
+          REVIEW_HEAD_BASE: ${{ github.event.pull_request.base.sha }}
+          REVIEW_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          mkdir -p target
+          scripts/review-packet.sh "$REVIEW_HEAD_BASE" "$REVIEW_HEAD" > target/agent-review-packet.md
+
+      - name: Review
+        env:
+          CURSOR_API_KEY: ${{ secrets.CURSOR_API_KEY }}
+        run: |
+          set -euo pipefail
+          if [ -z "${CURSOR_API_KEY:-}" ]; then
+            echo "CURSOR_API_KEY secret is not set" >&2
+            exit 1
+          fi
+          prompt="$(cat scripts/agent-review-prompt.md)"
+          agent --mode ask --print --output-format json --trust --sandbox enabled \
+            "${prompt}
+
+          Read target/agent-review-packet.md and reply with the verdict only." \
+            > "$RUNNER_TEMP/agent-review.json"
+          jq -er '.result' "$RUNNER_TEMP/agent-review.json" > "$RUNNER_TEMP/verdict.md"
+          if [ -n "$(git status --porcelain --untracked-files=normal)" ]; then
+            echo "review agent modified the worktree" >&2
+            git status --short
+            exit 1
+          fi
+
+      - name: Publish verdict
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+          if [ -f "$RUNNER_TEMP/verdict.md" ]; then
+            scripts/agent-review-publish.sh "$RUNNER_TEMP/verdict.md"
+          fi
+
+      - name: Fail on block
+        if: always()
+        run: |
+          set -euo pipefail
+          if [ ! -f "$RUNNER_TEMP/verdict.md" ]; then
+            echo "review did not produce a verdict" >&2
+            exit 1
+          fi
+          scripts/agent-review-verdict.sh "$RUNNER_TEMP/verdict.md"
