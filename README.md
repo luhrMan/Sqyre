@@ -271,8 +271,6 @@ Helpful docs:
 - [Rust workspace](docs/RUST.md) — crate map
 - [Documentation index](docs/README.md)
 
-Pre-push hooks ([lefthook](https://lefthook.dev)): the devcontainer image includes the binary and runs `lefthook install` on attach (`make check` pieces + flatpak cargo-sources sync). On the host, install lefthook then `lefthook install`.
-
 ---
 
 ## 📄 License
