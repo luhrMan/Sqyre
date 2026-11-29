@@ -8,10 +8,6 @@ mod fs_util;
 mod icon_fs_cache;
 mod import;
 mod macro_yaml_draft;
-mod migrate;
-#[cfg(test)]
-#[path = "migrate_tests.rs"]
-mod migrate_tests;
 mod paths;
 mod programs;
 mod settings;
@@ -35,23 +31,6 @@ pub use fs_name::{confined_join, is_safe_fs_entity_name, validate_fs_entity_name
 pub use icon_fs_cache::{clear_icon_fs_cache, invalidate_icon_fs_cache_under};
 pub use import::{merge_databases_prefer_imported, ImportMode};
 pub use macro_yaml_draft::{macro_yaml_builder_path, MacroYamlBuilderDrafts, MacroYamlDraftEntry};
-pub use migrate::{migrate_db_yaml_value, LegacyCatalog};
-
-/// Parse, migrate, and validate against the current [`Database`] loader.
-pub fn migrate_db_yaml(text: &str) -> Result<String> {
-    if text.len() > MAX_DB_YAML_BYTES {
-        return Err(PersistError::Message(format!(
-            "db.yaml too large ({} bytes; max {MAX_DB_YAML_BYTES})",
-            text.len(),
-        )));
-    }
-    check_yaml_safety(text)?;
-    let mut root: serde_yaml::Value = serde_yaml::from_str(text)?;
-    migrate::migrate_db_yaml_value(&mut root);
-    let out = serde_yaml::to_string(&root)?;
-    Database::from_yaml(&out)?;
-    Ok(out)
-}
 
 pub use programs::{
     absolute_area_to_relative, absolute_point_to_relative, ensure_general_program,

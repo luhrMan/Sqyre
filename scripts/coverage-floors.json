@@ -19,12 +19,6 @@
       "note": "sqyre-executor path confinement helper"
     },
     {
-      "name": "migrate",
-      "path": "migrate.rs",
-      "floor": 83.0,
-      "note": "sqyre-persist db.yaml migration"
-    },
-    {
       "name": "sqyre-serialize",
       "path": "/sqyre-serialize/",
       "floor": 93.0,

@@ -81,7 +81,7 @@ Build caches (all gitignored):
 | `smoke` | Debug `bin/sqyre --version` (no display) |
 | `bench` | Criterion benches for `sqyre-match`, `sqyre-vision`, `sqyre-serialize` (local only; not CI) |
 | `coverage` | llvm-cov nextest → HTML + `lcov.info` + `summary.json` under `target/coverage/` (no % gate) |
-| `coverage-floors` | Line-coverage floors for pure crates (`sqyre-domain`, `sqyre-varref`, `path_confine`, `migrate`, `sqyre-serialize`, `sqyre-validate`, `sqyre-persist`, `sqyre-executor`; see `scripts/coverage-floors.json`) |
+| `coverage-floors` | Line-coverage floors for pure crates (`sqyre-domain`, `sqyre-varref`, `path_confine`, `sqyre-serialize`, `sqyre-validate`, `sqyre-persist`, `sqyre-executor`; see `scripts/coverage-floors.json`) |
 | `clean-sweep` | `cargo-sweep --maxsize 20GB` on `target/` (and `target-dhat/` if present); override with `SWEEP_MAXSIZE=` |
 | `run` | `cargo run -p sqyre-app` |
 | `docs-media` | Regenerate `docs/images/` screenshots |
@@ -200,7 +200,6 @@ Headless CI uses Null* backends / stub hotkeys where hooks are unavailable.
 | `sqyre-domain` | whole crate | 83% |
 | `sqyre-varref` | whole crate | 93% |
 | `path_confine` | `sqyre-executor` path confinement | 90% |
-| `migrate` | `sqyre-persist` db.yaml migration | 83% |
 | `sqyre-serialize` | whole crate | 93% |
 | `sqyre-validate` | whole crate | 84% |
 | `sqyre-persist` | whole crate | 77% |
