@@ -2,7 +2,7 @@
 # Binary is Rust (sqyre-app). Linux AppImage packaging uses the same stack.
 # Windows: Docker MinGW cross from Linux (scripts/windows/), or native on Windows.
 .PHONY: all sqyre probe overlay-sandbox overlay-hold-check release release-bundle release-bundle-dhat dev windows macos test doctest smoke bench \
-	coverage coverage-floors check check-fmt diff-quality fmt clippy deny machete \
+	coverage coverage-floors check check-fmt diff-quality agent-review fmt clippy deny machete \
 	clean-sweep release-gate run ocr-models appimage flatpak install-desktop docs-media android android-check android-emulator android-emulator-headless android-emulator-stop help
 
 ROOT := $(abspath .)
@@ -106,6 +106,7 @@ help:
 	@echo "  deny         - cargo deny check (licenses / advisories / bans / sources)"
 	@echo "  machete      - cargo machete (unused path/crate deps)"
 	@echo "  diff-quality - diff-scoped architecture and gate checks"
+	@echo "  agent-review - local read-only review of commits since main (fails on Block)"
 	@echo "  check        - diff-quality + check-fmt + clippy + deny + machete"
 	@echo "  release-gate - fmt then check (used by release/packaging targets)"
 	@echo "  coverage     - llvm-cov nextest → HTML + lcov + summary.json (install: cargo-llvm-cov)"
@@ -321,6 +322,10 @@ clean-sweep:
 diff-quality:
 	./scripts/diff-quality-test.sh
 	./scripts/diff-quality.sh
+
+# Local only. Not part of check or CI.
+agent-review:
+	./scripts/agent-review.sh
 
 check: diff-quality check-fmt clippy deny machete
 

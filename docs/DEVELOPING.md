@@ -76,6 +76,7 @@ Build caches (all gitignored):
 | `deny` | `cargo deny check` (licenses / advisories / bans / sources) |
 | `machete` | `cargo machete` (unused dependencies) |
 | `diff-quality` | Diff-scoped checks: wrong-layer imports, compat shims, `cfg!(target_os/windows/unix)`, lowered coverage floors, loosened `perf_budget_secs`, app/search changes without a new `docs/examples` `Test:` citation |
+| `agent-review` | Local read-only review of commits since the merge-base with `origin/main` (`AGENT_REVIEW_BASE` overrides the base). Prints a per-commit verdict and exits non-zero on a Block finding. Not part of `check` or CI |
 | `check` | `diff-quality` + `check-fmt` + `clippy` + `deny` + `machete` (CI quality gates) |
 | `test` | `cargo nextest run --workspace` (falls back to `cargo test`) |
 | `smoke` | Debug `bin/sqyre --version` (no display) |
@@ -107,7 +108,7 @@ OCR runs on [ocrs](https://github.com/robertknight/ocrs) (pure Rust, RTen runtim
 
 ### CI and GitHub Releases
 
-Push/PR to `main` runs a `check` job (`diff-quality`, fmt/clippy/deny/machete, doctests, `make smoke`, and a `cargo-sources.json` ↔ `Cargo.lock` drift check), a parallel `test` job running instrumented coverage (`make coverage` + floors), an `android-check` job on the Android image, and a Windows job that tests OS-agnostic crates (`sqyre-domain`, `sqyre-varref`, `sqyre-serialize`, `sqyre-validate`, `sqyre-persist`) — **not** a GitHub Release. Capture, hotkeys, and GPU UI tests stay Linux-only. Criterion benches (`make bench`) are local-only. `diff-quality` looks at the pull-request or push diff, not the whole tree.
+Push/PR to `main` runs a `check` job (`diff-quality`, fmt/clippy/deny/machete, doctests, `make smoke`, and a `cargo-sources.json` ↔ `Cargo.lock` drift check), a parallel `test` job running instrumented coverage (`make coverage` + floors), an `android-check` job on the Android image, and a Windows job that tests OS-agnostic crates (`sqyre-domain`, `sqyre-varref`, `sqyre-serialize`, `sqyre-validate`, `sqyre-persist`) — **not** a GitHub Release. Capture, hotkeys, and GPU UI tests stay Linux-only. Criterion benches (`make bench`) are local-only. `diff-quality` looks at the pull-request or push diff, not the whole tree. Commit review is local: `make agent-review`. It is not a CI job.
 
 Releases come from [`.github/workflows/main.yml`](../.github/workflows/main.yml) on **schedule** or **manual dispatch** only:
 

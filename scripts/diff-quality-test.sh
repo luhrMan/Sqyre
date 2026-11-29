@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
-# Fixture repo for scripts/diff-quality.sh.
+# Fixture repo for scripts/diff-quality.sh, the review packet, and the verdict parser.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 SCRIPT="${ROOT}/scripts/diff-quality.sh"
+VERDICT="${ROOT}/scripts/agent-review-verdict.sh"
+PACKET="${ROOT}/scripts/review-packet.sh"
 WORKDIR=""
 for base in "${ROOT}/target" "${TMPDIR:-}" /tmp; do
 	[[ -n "$base" ]] || continue
@@ -331,5 +333,61 @@ if out="$(env -u DIFF_BASE "$SCRIPT" 2>&1)"; then
 	exit 1
 fi
 grep -q 'compatibility shim' <<<"$out"
+
+packet="$("$PACKET" "$ROOT_SHA" HEAD)"
+grep -q '# Review packet' <<<"$packet"
+grep -q '## Aggregate diff-quality' <<<"$packet"
+grep -q 'No commits in range.' <<<"$packet"
+grep -q '## Uncommitted' <<<"$packet"
+grep -q '#\[deprecated\]' <<<"$packet"
+
+pass_verdict() {
+	local out
+	out="$(mktemp "${WORKDIR}/verdict.XXXXXX")"
+	cat >"$out"
+	"$VERDICT" "$out"
+	rm -f "$out"
+}
+fail_verdict() {
+	local out
+	out="$(mktemp "${WORKDIR}/verdict.XXXXXX")"
+	cat >"$out"
+	if "$VERDICT" "$out"; then
+		echo "expected verdict failure" >&2
+		rm -f "$out"
+		exit 1
+	fi
+	rm -f "$out"
+}
+
+pass_verdict <<'EOF'
+Commit quality abc: pass
+AGENT_REVIEW_BLOCK=0
+EOF
+pass_verdict <<'EOF'
+Commit quality abc: issues found
+Should:
+- src/lib.rs:1 — smell — extract it
+AGENT_REVIEW_BLOCK=0
+EOF
+fail_verdict <<'EOF'
+Commit quality abc: issues found
+Block:
+- src/lib.rs:1 — shim — delete it
+AGENT_REVIEW_BLOCK=1
+EOF
+fail_verdict <<'EOF'
+Commit quality abc: pass
+AGENT_REVIEW_BLOCK=1
+EOF
+fail_verdict <<'EOF'
+Commit quality abc: issues found
+Block:
+- src/lib.rs:1 — shim — delete it
+AGENT_REVIEW_BLOCK=0
+EOF
+fail_verdict <<'EOF'
+Commit quality abc: pass
+EOF
 
 echo "diff-quality-test: pass"
