@@ -365,25 +365,8 @@ impl serde::Serialize for PressState {
 
 impl<'de> serde::Deserialize<'de> for PressState {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        struct Visitor;
-
-        impl<'de> serde::de::Visitor<'de> for Visitor {
-            type Value = PressState;
-
-            fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-                f.write_str("a press state (`up`, `down`, `tap`) or legacy bool")
-            }
-
-            fn visit_bool<E: serde::de::Error>(self, v: bool) -> Result<Self::Value, E> {
-                Ok(if v { PressState::Down } else { PressState::Up })
-            }
-
-            fn visit_str<E: serde::de::Error>(self, v: &str) -> Result<Self::Value, E> {
-                v.parse().map_err(serde::de::Error::custom)
-            }
-        }
-
-        deserializer.deserialize_any(Visitor)
+        let s = <String as serde::Deserialize>::deserialize(deserializer)?;
+        s.parse().map_err(serde::de::Error::custom)
     }
 }
 
@@ -2081,15 +2064,11 @@ mod tests {
     }
 
     #[test]
-    fn press_state_deserializes_bool_and_string() {
-        assert_eq!(
-            serde_yaml::from_str::<PressState>("true").unwrap(),
-            PressState::Down
-        );
-        assert_eq!(
-            serde_yaml::from_str::<PressState>("false").unwrap(),
-            PressState::Up
-        );
+    fn press_state_deserializes_up_down_tap() {
+        assert!(serde_yaml::from_str::<PressState>("true").is_err());
+        assert!(serde_yaml::from_str::<PressState>("false").is_err());
+        assert!(serde_yaml::from_str::<PressState>("\"true\"").is_err());
+        assert!(serde_yaml::from_str::<PressState>("\"false\"").is_err());
         assert_eq!(
             serde_yaml::from_str::<PressState>("tap").unwrap(),
             PressState::Tap
