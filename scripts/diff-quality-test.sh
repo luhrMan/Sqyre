@@ -6,7 +6,7 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 SCRIPT="${ROOT}/scripts/diff-quality.sh"
 VERDICT="${ROOT}/scripts/agent-review-verdict.sh"
 WORKDIR=""
-for base in "${TMPDIR:-}" "${ROOT}/target" /tmp; do
+for base in "${ROOT}/target" "${TMPDIR:-}" /tmp; do
 	[[ -n "$base" ]] || continue
 	mkdir -p "$base" 2>/dev/null || true
 	[[ -d "$base" && -w "$base" ]] || continue

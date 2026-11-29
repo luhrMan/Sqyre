@@ -63,7 +63,7 @@ report() { reports+=("diff-quality: $*"); }
 
 make_tmp() {
 	local base dir
-	for base in "${TMPDIR:-}" "$(git rev-parse --show-toplevel)/target" /tmp; do
+	for base in "$(git rev-parse --show-toplevel)/target" "${TMPDIR:-}" /tmp; do
 		[[ -n "$base" ]] || continue
 		mkdir -p "$base" 2>/dev/null || true
 		[[ -d "$base" && -w "$base" ]] || continue
