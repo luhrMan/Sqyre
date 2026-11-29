@@ -336,14 +336,14 @@ grep -q 'compatibility shim' <<<"$out"
 # Verdict parser.
 pass_verdict() {
 	local out
-	out="$(mktemp)"
+	out="$(mktemp "${WORKDIR}/verdict.XXXXXX")"
 	cat >"$out"
 	"$VERDICT" "$out"
 	rm -f "$out"
 }
 fail_verdict() {
 	local out
-	out="$(mktemp)"
+	out="$(mktemp "${WORKDIR}/verdict.XXXXXX")"
 	cat >"$out"
 	if "$VERDICT" "$out"; then
 		echo "expected verdict failure" >&2
