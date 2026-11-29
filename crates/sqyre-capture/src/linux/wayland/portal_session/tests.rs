@@ -81,7 +81,7 @@ fn eis_wait_ready_wins_over_a_stale_failure() {
 #[test]
 fn restore_token_roundtrip() {
     let dir = std::env::temp_dir().join(format!(
-        "sqyre-screencast-token-{}-{}",
+        "sqyre-remote-token-{}-{}",
         std::process::id(),
         std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
@@ -89,7 +89,7 @@ fn restore_token_roundtrip() {
             .unwrap_or(0)
     ));
     std::fs::create_dir_all(&dir).unwrap();
-    let path = dir.join("wayland-screencast.token");
+    let path = dir.join("wayland-remote.token");
     write_restore_token_at(&path, Some(" token-value \n"));
     assert_eq!(read_restore_token_at(&path).as_deref(), Some("token-value"));
     write_restore_token_at(&path, None);
