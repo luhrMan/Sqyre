@@ -179,6 +179,8 @@ fn find_pixel_action(
 ) -> Action {
     Action {
         id,
+        disabled: false,
+        else_enabled: None,
         kind: ActionKind::FindPixel(Box::new(sqyre_domain::FindPixelData {
             name: "red".into(),
             search_area: CoordinateRef("Prog~Box".into()),
@@ -197,6 +199,8 @@ fn ocr_action(
 ) -> Action {
     Action {
         id,
+        disabled: false,
+        else_enabled: None,
         kind: ActionKind::Ocr(Box::new(sqyre_domain::OcrData {
             name: "read".into(),
             target: target.into(),

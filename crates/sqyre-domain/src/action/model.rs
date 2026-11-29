@@ -1858,6 +1858,34 @@ mod tests {
     }
 
     #[test]
+    fn else_folder_hidden_until_enabled_and_disable_keeps_children() {
+        let mut action = Action::new(kind("conditional"));
+        assert!(!action.disabled);
+        assert!(!action.else_folder_visible());
+        assert!(action.enable_else_folder());
+        assert!(action.else_folder_visible());
+        assert!(!action.enable_else_folder());
+        action
+            .else_children_mut()
+            .unwrap()
+            .push(crate::test_action(kind("wait")));
+        assert!(action.disable_else_folder());
+        assert!(!action.else_folder_visible());
+        assert_eq!(action.else_children().unwrap().len(), 1);
+        assert!(!action.disable_else_folder());
+
+        let mut legacy = Action::new(kind("conditional"));
+        legacy
+            .else_children_mut()
+            .unwrap()
+            .push(crate::test_action(kind("wait")));
+        assert!(legacy.else_enabled.is_none());
+        assert!(legacy.else_folder_visible());
+        assert!(!Action::new(kind("wait")).else_folder_visible());
+        assert!(!Action::new(kind("loop")).enable_else_folder());
+    }
+
+    #[test]
     fn else_actions_mut_writes_into_kind() {
         let mut k = kind("conditional");
         k.else_actions_mut()
@@ -2379,6 +2407,18 @@ pub struct Action {
     /// serialized by default (see `action_to_map_with_uid` inject path).
     #[serde(default, rename = "uid", skip_serializing)]
     pub id: ActionId,
+    /// Skip this action, and anything it would run, when the macro runs.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub disabled: bool,
+    /// `Some(true)` shows the Else folder. `Some(false)` hides it without
+    /// dropping else children. `None` shows the folder only when it already
+    /// has children (saved macros from before the toggle).
+    #[serde(
+        default,
+        rename = "elseenabled",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub else_enabled: Option<bool>,
     #[serde(flatten)]
     pub kind: ActionKind,
 }
@@ -2388,6 +2428,8 @@ impl Action {
     pub fn new(kind: ActionKind) -> Self {
         Self {
             id: ActionId::new(),
+            disabled: false,
+            else_enabled: None,
             kind,
         }
     }
@@ -2421,9 +2463,41 @@ impl Action {
         self.kind.is_detection()
     }
 
-    /// True when this action paints an Else folder (Conditional or detection).
+    /// True when this kind can own an Else folder (Conditional or detection).
     pub fn has_else_folder(&self) -> bool {
         self.kind.has_else_folder()
+    }
+
+    /// Else folder is painted and its children may run.
+    ///
+    /// Off until the user adds it, except a saved action that already has else
+    /// children and never stored [`Self::else_enabled`].
+    pub fn else_folder_visible(&self) -> bool {
+        if !self.has_else_folder() {
+            return false;
+        }
+        match self.else_enabled {
+            Some(on) => on,
+            None => self.else_children().is_some_and(|kids| !kids.is_empty()),
+        }
+    }
+
+    /// Show the Else folder. No-op when this kind has no else list or it is already shown.
+    pub fn enable_else_folder(&mut self) -> bool {
+        if !self.has_else_folder() || self.else_folder_visible() {
+            return false;
+        }
+        self.else_enabled = Some(true);
+        true
+    }
+
+    /// Hide the Else folder. Children in the else list stay put.
+    pub fn disable_else_folder(&mut self) -> bool {
+        if !self.else_folder_visible() {
+            return false;
+        }
+        self.else_enabled = Some(false);
+        true
     }
 
     pub fn display_name(&self) -> String {
@@ -2484,6 +2558,8 @@ impl Action {
 pub fn root_loop(subactions: Vec<Action>) -> Action {
     Action {
         id: ActionId::root(),
+        disabled: false,
+        else_enabled: None,
         kind: ActionKind::Loop {
             name: "root".into(),
             count: ScalarValue::Int(1),

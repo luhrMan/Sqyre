@@ -57,6 +57,7 @@ pub(crate) fn execute_ocr(
         vec![target.clone()]
     };
     let wait_condition = format!("text contains {target:?}");
+    let else_enabled = action.else_folder_visible();
     let mut ctx = DetectionCtx::new(
         action_id,
         label,
@@ -65,6 +66,7 @@ pub(crate) fn execute_ocr(
         detection,
         run_children,
     );
+    ctx.else_enabled = else_enabled;
     ctx.wait_condition = Some(wait_condition.as_str());
 
     let mut memo = FrameMemo::new();

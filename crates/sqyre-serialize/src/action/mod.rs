@@ -113,6 +113,34 @@ mod tests {
     }
 
     #[test]
+    fn disabled_and_hidden_else_roundtrip() {
+        let mut action = Action::new(ActionKind::Conditional {
+            condition: sqyre_domain::ConditionBlock::default(),
+            subactions: Vec::new(),
+            else_actions: vec![Action::new(ActionKind::Wait {
+                time: ScalarValue::Int(5),
+            })],
+        });
+        action.disabled = true;
+        action.else_enabled = Some(false);
+        let encoded = action_to_map(&action).unwrap();
+        assert!(encoded.get(Value::String("disabled".into())).is_some());
+        assert!(encoded.get(Value::String("elseenabled".into())).is_some());
+        let decoded = action_from_map(&encoded).unwrap();
+        assert!(decoded.disabled);
+        assert_eq!(decoded.else_enabled, Some(false));
+        assert!(!decoded.else_folder_visible());
+        assert_eq!(decoded.else_children().unwrap().len(), 1);
+
+        let plain = Action::new(ActionKind::Wait {
+            time: ScalarValue::Int(1),
+        });
+        let plain_map = action_to_map(&plain).unwrap();
+        assert!(plain_map.get(Value::String("disabled".into())).is_none());
+        assert!(plain_map.get(Value::String("elseenabled".into())).is_none());
+    }
+
+    #[test]
     fn action_from_map_names_root_loop_root_id() {
         let mut m = Mapping::new();
         m.insert(Value::String("type".into()), Value::String("loop".into()));

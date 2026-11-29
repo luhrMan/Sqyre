@@ -18,6 +18,8 @@ fn image_search_caches_blurred_templates() {
         let search_id = ActionId::new();
         let mut macro_ = fast_macro_of(vec![Action {
             id: search_id,
+            disabled: false,
+            else_enabled: None,
             kind: ActionKind::ImageSearch(Box::new(sqyre_domain::ImageSearchData {
                 name: "find".into(),
                 targets: vec!["Prog~Item".into()],
@@ -246,6 +248,37 @@ fn run_matches_clears_coords_on_miss() {
     run_matches(&mut exec, &ctx, &[], &mut macro_).unwrap();
     assert!(macro_.variables.get("foundX").is_none());
     assert!(macro_.variables.get("foundY").is_none());
+}
+
+#[test]
+fn run_matches_skips_else_when_folder_hidden() {
+    let mut backend = RecordingBackend::default();
+    let mut exec = crate::run::Executor::new(&mut backend);
+    let mut macro_ = Macro::new("t", 0, vec![]);
+    let branch = sqyre_domain::DetectionBranch {
+        else_actions: vec![wait_child(9)],
+        ..Default::default()
+    };
+    let area = CoordinateRef::default();
+    let mut ctx = DetectionCtx::new(
+        ActionId::new(),
+        "test",
+        &area,
+        &[],
+        &branch,
+        crate::run::run_children,
+    );
+    assert!(
+        ctx.else_enabled,
+        "a non-empty else list runs unless the folder is hidden"
+    );
+    ctx.else_enabled = false;
+    run_matches(&mut exec, &ctx, &[], &mut macro_).unwrap();
+    assert!(
+        !backend.has("sleep:9"),
+        "hidden else must not run: {:?}",
+        backend.log
+    );
 }
 
 #[test]

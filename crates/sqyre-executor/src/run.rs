@@ -66,6 +66,11 @@ fn action_headline(action: &Action) -> String {
 
 pub fn execute_action(exec: &mut Executor<'_>, action: &Action, macro_: &mut Macro) -> Result<()> {
     exec.check_stopped()?;
+    // Root is the macro itself; only tree actions can be disabled.
+    if action.disabled && !action.id.is_root() {
+        exec.log(action.id, "Disabled — skipped");
+        return Ok(());
+    }
     // Skip root loop — no cursor on macro root.
     if !action.id.is_root() {
         highlight_cursor(exec.deps.highlighter, &macro_.name, Some(action.id));
@@ -147,18 +152,18 @@ fn dispatch(exec: &mut Executor<'_>, action: &Action, macro_: &mut Macro) -> Res
                     format!("Conditional {:?}: true, running branch", condition.name),
                 );
                 run_children(exec, subactions, macro_)
-            } else if else_actions.is_empty() {
-                exec.log(
-                    action.id,
-                    format!("Conditional {:?}: false, skipping branch", condition.name),
-                );
-                Ok(())
-            } else {
+            } else if action.else_folder_visible() && !else_actions.is_empty() {
                 exec.log(
                     action.id,
                     format!("Conditional {:?}: false, running else", condition.name),
                 );
                 run_children(exec, else_actions, macro_)
+            } else {
+                exec.log(
+                    action.id,
+                    format!("Conditional {:?}: false, skipping branch", condition.name),
+                );
+                Ok(())
             }
         }
         ActionKind::Click { button, state } => {
@@ -442,6 +447,8 @@ mod tests {
         let wait_id = ActionId::new();
         macro_.root = root_loop(vec![Action {
             id: wait_id,
+            disabled: false,
+            else_enabled: None,
             kind: ActionKind::Wait {
                 time: ScalarValue::Int(5000),
             },
@@ -685,12 +692,16 @@ mod tests {
         let mut macro_ = macro_of(vec![
             Action {
                 id: wait_id,
+                disabled: false,
+                else_enabled: None,
                 kind: ActionKind::Wait {
                     time: ScalarValue::Int(10),
                 },
             },
             Action {
                 id: click_id,
+                disabled: false,
+                else_enabled: None,
                 kind: ActionKind::Click {
                     button: "left".into(),
                     state: PressState::Down,
@@ -774,6 +785,80 @@ mod tests {
         execute_macro(&mut macro_, &mut backend).unwrap();
         backend.assert_logged("sleep:7");
         backend.assert_not_logged("sleep:99");
+        backend.assert_logged("sleep:5");
+    }
+
+    #[test]
+    fn disabled_action_does_not_run() {
+        let mut backend = RecordingBackend::default();
+        let mut wait = Action::new(ActionKind::Wait {
+            time: ScalarValue::Int(10),
+        });
+        wait.disabled = true;
+        let mut looped = Action::new(ActionKind::Loop {
+            name: "inner".into(),
+            count: ScalarValue::Int(2),
+            subactions: vec![Action::new(ActionKind::Wait {
+                time: ScalarValue::Int(4),
+            })],
+        });
+        looped.disabled = true;
+        let mut macro_ = macro_of(vec![
+            wait,
+            looped,
+            Action::new(ActionKind::Wait {
+                time: ScalarValue::Int(3),
+            }),
+        ]);
+        execute_macro(&mut macro_, &mut backend).unwrap();
+        backend.assert_not_logged("sleep:10");
+        backend.assert_not_logged("sleep:4");
+        backend.assert_logged("sleep:3");
+    }
+
+    #[test]
+    fn hidden_else_does_not_run_its_children() {
+        let mut backend = RecordingBackend::default();
+        let mut macro_ = Macro::new("t", 0, vec![]);
+        macro_.variable_decls.push(sqyre_domain::VariableDecl {
+            name: "flag".into(),
+            type_: sqyre_domain::VariableType::Text,
+            initial_value: "yes".into(),
+            description: String::new(),
+        });
+        let mut hidden = Action::new(ActionKind::Conditional {
+            condition: sqyre_domain::ConditionBlock {
+                name: "no".into(),
+                match_mode: "all".into(),
+                clauses: vec![sqyre_domain::ConditionClause {
+                    left: ScalarValue::String("${flag}".into()),
+                    operator: ConditionOperator::Equals,
+                    right: ScalarValue::String("no".into()),
+                }],
+            },
+            subactions: vec![Action::new(ActionKind::Wait {
+                time: ScalarValue::Int(99),
+            })],
+            else_actions: vec![Action::new(ActionKind::Wait {
+                time: ScalarValue::Int(5),
+            })],
+        });
+        hidden.else_enabled = Some(false);
+        let mut shown = hidden.clone();
+        shown.else_enabled = Some(true);
+        macro_.root = root_loop(vec![hidden]);
+        execute_macro(&mut macro_, &mut backend).unwrap();
+        backend.assert_not_logged("sleep:99");
+        backend.assert_not_logged("sleep:5");
+        assert_eq!(
+            macro_.root.children()[0].else_children().unwrap().len(),
+            1,
+            "hiding else keeps its child"
+        );
+
+        backend.log.clear();
+        macro_.root = root_loop(vec![shown]);
+        execute_macro(&mut macro_, &mut backend).unwrap();
         backend.assert_logged("sleep:5");
     }
 

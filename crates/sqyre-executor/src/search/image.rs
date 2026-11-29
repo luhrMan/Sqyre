@@ -74,7 +74,8 @@ pub(crate) fn execute_image_search(
     let expanded = expand_image_search_targets(targets, target_tags, &catalog_refs);
     let sorted_targets =
         ordered_search_targets(exec, &expanded, *sort_by, *sort_then, tag_priority);
-    let ctx = DetectionCtx::new(
+    let else_enabled = action.else_folder_visible();
+    let mut ctx = DetectionCtx::new(
         action_id,
         label,
         search_area,
@@ -82,6 +83,7 @@ pub(crate) fn execute_image_search(
         detection,
         run_children,
     );
+    ctx.else_enabled = else_enabled;
     let macro_name = macro_.name.clone();
     let mut memo = FrameMemo::new();
     let params = MatchParams {

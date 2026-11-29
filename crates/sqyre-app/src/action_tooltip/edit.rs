@@ -731,6 +731,8 @@ mod tests {
         });
         let draft = Action {
             id: live.id,
+            disabled: false,
+            else_enabled: None,
             kind: ActionKind::Click {
                 button: "left".into(),
                 state: PressState::Down,

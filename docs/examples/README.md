@@ -48,6 +48,7 @@ Rules may stand without examples when the constraint is obvious. Every **Example
 | Preference settings save / nav / search | [ui/settings-preferences.md](ui/settings-preferences.md) |
 | Variable-ref fields, autocomplete, pills | [ui/var-ref-fields.md](ui/var-ref-fields.md) |
 | Destructive remove confirms + Delete-key hygiene | [ui/destructive-confirm.md](ui/destructive-confirm.md) |
+| Action row menu: Else and Disable | [ui/action-row-menu.md](ui/action-row-menu.md) |
 | Overwrite / migrate / restore confirms | [ui/choice-confirms.md](ui/choice-confirms.md) |
 
 ## Runtime maps

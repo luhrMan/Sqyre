@@ -653,6 +653,8 @@ mod tests {
     fn detect_action(id: ActionId, then_id: ActionId) -> Action {
         Action {
             id,
+            disabled: false,
+            else_enabled: None,
             kind: ActionKind::FindPixel(Box::new(crate::FindPixelData {
                 target_color: "#fff".into(),
                 detection: DetectionBranch {
@@ -667,6 +669,8 @@ mod tests {
     fn wait(id: ActionId) -> Action {
         Action {
             id,
+            disabled: false,
+            else_enabled: None,
             kind: ActionKind::Wait {
                 time: ScalarValue::Int(1),
             },
@@ -706,6 +710,8 @@ mod tests {
         let else_id = ActionId::new();
         let mut root = root_loop(vec![Action {
             id: cond_id,
+            disabled: false,
+            else_enabled: None,
             kind: ActionKind::Conditional {
                 condition: ConditionBlock::default(),
                 subactions: Vec::new(),
@@ -893,6 +899,8 @@ mod tests {
         let child_id = ActionId::new();
         let mut root = root_loop(vec![Action {
             id: branch_id,
+            disabled: false,
+            else_enabled: None,
             kind: ActionKind::Loop {
                 name: "inner".into(),
                 count: ScalarValue::Int(1),

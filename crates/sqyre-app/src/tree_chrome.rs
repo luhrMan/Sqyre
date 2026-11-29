@@ -45,6 +45,15 @@ fn type_badge_side(ui: &egui::Ui) -> f32 {
     ui.text_style_height(&egui::TextStyle::Small).max(ICON_SIZE)
 }
 
+/// Right-click entry: show an Else folder on an action that can own one.
+pub(crate) const MENU_ADD_ELSE: &str = "Add else";
+/// Right-click entry: skip the action when the macro runs.
+pub(crate) const MENU_DISABLE: &str = "Disable";
+/// Right-click entry: run a disabled action again.
+pub(crate) const MENU_ENABLE: &str = "Enable";
+/// Disabled rows stay in the tree at this opacity.
+const DISABLED_ROW_OPACITY: f32 = 0.45;
+
 /// Entry picked from a tree row's right-click menu.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum RowAction {
@@ -53,6 +62,21 @@ pub enum RowAction {
     Edit,
     Logs,
     Delete,
+    /// Show the Else folder on this action.
+    AddElse,
+    /// Flip [`sqyre_domain::Action::disabled`].
+    ToggleDisabled,
+    /// Hide the Else folder without deleting its children.
+    HideElse,
+}
+
+/// Menu body for an Else folder row.
+pub(crate) fn else_folder_menu(ui: &mut egui::Ui) -> RowAction {
+    if crate::widgets::menu_item(ui, MENU_DISABLE, true) {
+        RowAction::HideElse
+    } else {
+        RowAction::None
+    }
 }
 
 /// Execution / related-selection highlight overlay for a tree row.
@@ -136,6 +160,16 @@ pub fn paint_action_icon(ui: &mut egui::Ui, action: &Action, is_dark: bool) -> e
         egui::StrokeKind::Outside,
     );
     let fg = contrast_fg(pastel);
+    let access = if action.disabled {
+        format!("{label} (disabled)")
+    } else {
+        label.to_owned()
+    };
+    let hover = if action.disabled {
+        format!("{label} — disabled. Right-click to enable.")
+    } else {
+        label.to_owned()
+    };
     let side = crate::widgets::action_icon_side(font.size).min(rect.width() - 2.0);
     if let Some(icon) = crate::widgets::VectorIcon::for_action(action) {
         let icon_rect = egui::Rect::from_center_size(rect.center(), Vec2::splat(side));
@@ -144,8 +178,8 @@ pub fn paint_action_icon(ui: &mut egui::Ui, action: &Action, is_dark: bool) -> e
         let glyph_font = crate::widgets::action_glyph_font(side, font.family);
         crate::theme::paint_text_centered(ui, rect, action_icon_glyph(action), glyph_font, fg);
     }
-    resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Label, true, label));
-    resp.on_hover_text(label)
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Label, true, access.clone()));
+    resp.on_hover_text(hover)
 }
 
 pub(crate) fn paint_pill_pub(ui: &mut egui::Ui, text: &str, fill: Color32) -> egui::Response {
@@ -322,6 +356,9 @@ pub fn paint_action_row(
                         .layout(egui::Layout::left_to_right(egui::Align::Center)),
                 );
                 content.set_clip_rect(content_rect.intersect(ui.clip_rect()));
+                if action.disabled {
+                    content.set_opacity(DISABLED_ROW_OPACITY);
+                }
                 content.spacing_mut().item_spacing.x = spacing;
 
                 // Same vertical center as the summary pills. `top_down` packs the
@@ -477,6 +514,20 @@ pub fn paint_action_row(
             if show_logs && crate::widgets::menu_item(ui, "Logs", true) {
                 return RowAction::Logs;
             }
+            if action.has_else_folder()
+                && !action.else_folder_visible()
+                && crate::widgets::menu_item(ui, MENU_ADD_ELSE, true)
+            {
+                return RowAction::AddElse;
+            }
+            let enable_label = if action.disabled {
+                MENU_ENABLE
+            } else {
+                MENU_DISABLE
+            };
+            if crate::widgets::menu_item(ui, enable_label, true) {
+                return RowAction::ToggleDisabled;
+            }
             if crate::widgets::menu_item_danger(ui, "Delete", true) {
                 return RowAction::Delete;
             }
@@ -530,6 +581,7 @@ pub(crate) fn paint_row_highlight(ui: &mut egui::Ui, rect: egui::Rect, highlight
 mod tests {
     use super::*;
     use crate::image_view;
+    use egui_kittest::kittest::Queryable;
     use sqyre_domain::{ActionKind, CoordinateRef, PressState, ScalarValue};
     use sqyre_persist::{CatalogView, ProgramCatalog};
 
@@ -915,5 +967,139 @@ mod tests {
             });
             paint_action_icon(ui, &action, false);
         });
+    }
+
+    struct MenuProbe {
+        action: Action,
+        picked: RowAction,
+    }
+
+    fn menu_harness(action: Action) -> egui_kittest::Harness<'static, MenuProbe> {
+        egui_kittest::Harness::builder()
+            .with_size(egui::vec2(480.0, 280.0))
+            .build_ui_state(
+                |ui, probe: &mut MenuProbe| {
+                    let interaction = paint_test_row(ui, &probe.action, true);
+                    if interaction.action != RowAction::None {
+                        probe.picked = interaction.action;
+                    }
+                },
+                MenuProbe {
+                    action,
+                    picked: RowAction::None,
+                },
+            )
+    }
+
+    fn secondary_at(
+        harness: &mut egui_kittest::Harness<'_, MenuProbe>,
+        pos: egui::Pos2,
+        pressed: bool,
+    ) {
+        let input = harness.input_mut();
+        input.events.push(egui::Event::PointerMoved(pos));
+        input.events.push(egui::Event::PointerButton {
+            pos,
+            button: egui::PointerButton::Secondary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        });
+    }
+
+    fn open_row_menu(harness: &mut egui_kittest::Harness<'_, MenuProbe>, label: &str) {
+        harness.run_steps(2);
+        let pos = harness.get_by_label(label).rect().center();
+        secondary_at(harness, pos, true);
+        harness.run_steps(1);
+        secondary_at(harness, pos, false);
+        harness.run_steps(1);
+    }
+
+    #[test]
+    fn conditional_menu_adds_else_and_disables() {
+        let action = Action::new(ActionKind::Conditional {
+            condition: sqyre_domain::ConditionBlock::default(),
+            subactions: Vec::new(),
+            else_actions: Vec::new(),
+        });
+        let mut harness = menu_harness(action);
+        open_row_menu(&mut harness, "If");
+        assert!(harness.query_by_label(MENU_ADD_ELSE).is_some());
+        assert!(harness.query_by_label(MENU_DISABLE).is_some());
+        harness.get_by_label(MENU_ADD_ELSE).click_accesskit();
+        harness.run();
+        assert_eq!(harness.state().picked, RowAction::AddElse);
+
+        let wait = Action::new(ActionKind::Wait {
+            time: ScalarValue::Int(1),
+        });
+        let mut harness = menu_harness(wait);
+        open_row_menu(&mut harness, "Wait");
+        assert!(harness.query_by_label(MENU_ADD_ELSE).is_none());
+        assert!(harness.query_by_label(MENU_DISABLE).is_some());
+    }
+
+    #[test]
+    fn disabled_row_is_labeled_and_offers_enable() {
+        let mut action = Action::new(ActionKind::Wait {
+            time: ScalarValue::Int(1),
+        });
+        action.disabled = true;
+        let mut harness = menu_harness(action);
+        let label = format!("{} (disabled)", action_type_label("wait"));
+        open_row_menu(&mut harness, &label);
+        assert!(harness.query_by_label(MENU_DISABLE).is_none());
+        harness.get_by_label(MENU_ENABLE).click_accesskit();
+        harness.run();
+        assert_eq!(harness.state().picked, RowAction::ToggleDisabled);
+    }
+
+    #[test]
+    fn else_folder_menu_hides_the_folder() {
+        let mut harness = egui_kittest::Harness::builder()
+            .with_size(egui::vec2(320.0, 200.0))
+            .build_ui_state(
+                |ui, picked: &mut RowAction| {
+                    let rect =
+                        egui::Rect::from_min_size(egui::pos2(8.0, 8.0), egui::vec2(200.0, 24.0));
+                    let anchor = ui.interact(rect, ui.id().with("else"), egui::Sense::click());
+                    if let Some(action) = crate::widgets::rect_context_menu(
+                        ui,
+                        ui.id().with("else-menu"),
+                        rect,
+                        Some(&anchor),
+                        else_folder_menu,
+                    ) {
+                        if action != RowAction::None {
+                            *picked = action;
+                        }
+                    }
+                },
+                RowAction::None,
+            );
+        harness.run_steps(2);
+        let pos = egui::pos2(40.0, 16.0);
+        let input = harness.input_mut();
+        input.events.push(egui::Event::PointerMoved(pos));
+        input.events.push(egui::Event::PointerButton {
+            pos,
+            button: egui::PointerButton::Secondary,
+            pressed: true,
+            modifiers: egui::Modifiers::NONE,
+        });
+        harness.run_steps(1);
+        let input = harness.input_mut();
+        input.events.push(egui::Event::PointerMoved(pos));
+        input.events.push(egui::Event::PointerButton {
+            pos,
+            button: egui::PointerButton::Secondary,
+            pressed: false,
+            modifiers: egui::Modifiers::NONE,
+        });
+        harness.run_steps(1);
+        assert!(harness.query_by_label("Delete").is_none());
+        harness.get_by_label(MENU_DISABLE).click_accesskit();
+        harness.run();
+        assert_eq!(*harness.state(), RowAction::HideElse);
     }
 }

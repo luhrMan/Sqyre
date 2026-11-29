@@ -184,6 +184,8 @@ mod tests {
     fn find_pixel(name: &str) -> Action {
         Action {
             id: crate::ActionId::new(),
+            disabled: false,
+            else_enabled: None,
             kind: ActionKind::FindPixel(Box::new(crate::FindPixelData {
                 name: name.into(),
                 target_color: "#fff".into(),
@@ -195,6 +197,8 @@ mod tests {
     fn run_macro(name: &str) -> Action {
         Action {
             id: crate::ActionId::new(),
+            disabled: false,
+            else_enabled: None,
             kind: ActionKind::RunMacro {
                 macro_name: name.into(),
             },
@@ -242,6 +246,8 @@ mod tests {
     fn fast_pixel(interval_ms: i32, seconds: f64, mode: crate::RepeatMode) -> Action {
         Action {
             id: crate::ActionId::new(),
+            disabled: false,
+            else_enabled: None,
             kind: ActionKind::FindPixel(Box::new(crate::FindPixelData {
                 name: "p".into(),
                 target_color: "#fff".into(),
@@ -312,6 +318,8 @@ mod tests {
             &mut looped,
             Action {
                 id: crate::ActionId::new(),
+                disabled: false,
+                else_enabled: None,
                 kind: ActionKind::Loop {
                     name: "n".into(),
                     count: crate::ScalarValue::Int(3),

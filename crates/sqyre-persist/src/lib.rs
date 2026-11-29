@@ -115,6 +115,8 @@ mod tests {
             let mut m = Macro::new("Test", 10, vec!["ctrl".into()]);
             m.root = root_loop(vec![Action {
                 id: sqyre_domain::ActionId::new(),
+                disabled: false,
+                else_enabled: None,
                 kind: ActionKind::Wait {
                     time: ScalarValue::Int(50),
                 },

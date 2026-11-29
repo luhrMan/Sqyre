@@ -66,11 +66,15 @@ mod tests {
         let grandchild_id = ActionId::new();
         let child = Action {
             id: child_id,
+            disabled: false,
+            else_enabled: None,
             kind: ActionKind::Loop {
                 name: "inner".into(),
                 count: ScalarValue::Int(1),
                 subactions: vec![Action {
                     id: grandchild_id,
+                    disabled: false,
+                    else_enabled: None,
                     kind: ActionKind::Wait {
                         time: ScalarValue::Int(1),
                     },

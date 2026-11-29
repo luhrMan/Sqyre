@@ -44,6 +44,8 @@ fn image_search_collection_matches_inside_cell_not_across() {
         let search_id = ActionId::new();
         let mut macro_ = fast_macro_of(vec![Action {
             id: search_id,
+            disabled: false,
+            else_enabled: None,
             kind: ActionKind::ImageSearch(Box::new(sqyre_domain::ImageSearchData {
                 ..bag_search(vec!["Prog~Item".into()], search_area.clone(), 4)
             })),
@@ -138,6 +140,8 @@ fn image_search_collection_uses_item_grid_footprint() {
         let search_id = ActionId::new();
         let mut macro_ = fast_macro_of(vec![Action {
             id: search_id,
+            disabled: false,
+            else_enabled: None,
             kind: ActionKind::ImageSearch(Box::new(sqyre_domain::ImageSearchData {
                 ..bag_search(
                     vec!["Prog~Item".into()],
@@ -220,6 +224,8 @@ fn image_search_collection_prunes_occupied_cells() {
         let search_id = ActionId::new();
         let mut macro_ = fast_macro_of(vec![Action {
             id: search_id,
+            disabled: false,
+            else_enabled: None,
             kind: ActionKind::ImageSearch(Box::new(sqyre_domain::ImageSearchData {
                 ..bag_search(
                     vec!["Prog~ItemA".into(), "Prog~ItemB".into()],
@@ -287,6 +293,8 @@ fn image_search_collection_respects_manual_search_order() {
         let search_id = ActionId::new();
         let mut macro_ = fast_macro_of(vec![Action {
             id: search_id,
+            disabled: false,
+            else_enabled: None,
             kind: ActionKind::ImageSearch(Box::new(sqyre_domain::ImageSearchData {
                 sort_by: sqyre_domain::ItemSortBy::Manual,
                 // Manual order: B before A (NameAsc would be A then B).
@@ -347,6 +355,8 @@ fn image_search_collection_variant_early_exit_is_per_placement() {
         let search_id = ActionId::new();
         let mut macro_ = fast_macro_of(vec![Action {
             id: search_id,
+            disabled: false,
+            else_enabled: None,
             kind: ActionKind::ImageSearch(Box::new(sqyre_domain::ImageSearchData {
                 ..bag_search(
                     vec!["Prog~Item".into()],

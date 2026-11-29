@@ -30,6 +30,10 @@ pub(super) struct DetectionCtx<'a> {
     pub search_area: &'a CoordinateRef,
     pub targets: &'a [String],
     pub branch: &'a DetectionBranch,
+    /// When false, a miss does not run [`DetectionBranch::else_actions`].
+    /// [`Self::new`] turns this on when that list is non-empty; action execution
+    /// overwrites it from [`sqyre_domain::Action::else_folder_visible`].
+    pub else_enabled: bool,
     pub wait_interval_ms: i32,
     pub repeat_interval_ms: i32,
     pub run_children: RunChildrenFn,
@@ -54,6 +58,7 @@ impl<'a> DetectionCtx<'a> {
             search_area,
             targets,
             branch,
+            else_enabled: !branch.else_actions.is_empty(),
             wait_interval_ms: default_poll_interval_ms(),
             repeat_interval_ms: default_poll_interval_ms(),
             run_children,
@@ -326,7 +331,7 @@ pub(super) fn run_matches(
 
     if results.is_empty() {
         clear_coord_outputs(macro_, coords);
-        if !ctx.branch.else_actions.is_empty() {
+        if ctx.else_enabled && !ctx.branch.else_actions.is_empty() {
             run_children_flow(exec, &ctx.branch.else_actions, macro_, ctx.run_children)?;
         }
         return Ok(());
@@ -406,7 +411,7 @@ pub(super) fn apply_detection_hits(
     // Repeat-while-found stops on miss after running the else branch once.
     if matches!(pass, DetectionPass::RepeatWhile { .. }) && hits.is_empty() {
         clear_coord_outputs(macro_, &ctx.branch.coords);
-        if !ctx.branch.else_actions.is_empty() {
+        if ctx.else_enabled && !ctx.branch.else_actions.is_empty() {
             run_children_flow(exec, &ctx.branch.else_actions, macro_, ctx.run_children)?;
         }
         return Ok(false);

@@ -59,6 +59,8 @@ fn ocr_writes_text_and_target_coords() {
 
     let mut macro_ = fast_macro_of(vec![Action {
         id: ocr_id,
+        disabled: false,
+        else_enabled: None,
         kind: ActionKind::Ocr(Box::new(sqyre_domain::OcrData {
             name: "read".into(),
             target: "Submit".into(),

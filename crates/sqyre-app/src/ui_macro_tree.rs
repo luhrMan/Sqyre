@@ -27,6 +27,9 @@ pub fn show(app: &mut SqyreApp, ui: &mut egui::Ui, force_openness: Option<bool>)
 
     let mut open_logs: Option<ActionId> = None;
     let mut delete_action: Option<ActionId> = None;
+    let mut add_else: Option<ActionId> = None;
+    let mut toggle_disabled: Option<ActionId> = None;
+    let mut hide_else: Option<ActionId> = None;
     let mut row_events: Vec<(ActionId, RowInteraction)> = Vec::new();
     let is_dark = ui.visuals().dark_mode;
     let root_aid = app.workspace.macros[idx].root.id;
@@ -300,6 +303,9 @@ pub fn show(app: &mut SqyreApp, ui: &mut egui::Ui, force_openness: Option<bool>)
                                     let mut walk = TreeWalk {
                                         open_logs: &mut open_logs,
                                         delete_action: &mut delete_action,
+                                        add_else: &mut add_else,
+                                        toggle_disabled: &mut toggle_disabled,
+                                        hide_else: &mut hide_else,
                                         row_events: &mut row_events,
                                         tree: &mut tree_paint,
                                         scroll_to,
@@ -399,6 +405,19 @@ pub fn show(app: &mut SqyreApp, ui: &mut egui::Ui, force_openness: Option<bool>)
         if remove_actions(app, idx, &[aid]) {
             state.set_selected(app.tree.selected_actions.clone());
         }
+    }
+    if let Some(aid) = add_else {
+        if enable_else_folder(app, idx, aid) {
+            state.set_openness(aid, true);
+            state.set_openness(ActionId::else_folder(aid), true);
+        }
+    }
+    if let Some(aid) = toggle_disabled {
+        toggle_action_disabled(app, idx, aid);
+    }
+    if let Some(else_id) = hide_else {
+        hide_else_folder(app, idx, else_id);
+        state.set_selected(app.tree.selected_actions.clone());
     }
 
     let pointer = ui.ctx().pointer_interact_pos();
@@ -679,6 +698,100 @@ fn remove_actions(app: &mut SqyreApp, idx: usize, ids: &[ActionId]) -> bool {
     true
 }
 
+fn commit_tree_edit(app: &mut SqyreApp, idx: usize, changed: bool) {
+    if changed {
+        app.persist_macro_at(idx);
+        return;
+    }
+    let name = app.workspace.macros[idx].name.clone();
+    if let Some(hist) = app.tree.histories.get_mut(&name) {
+        hist.pop_last_undo();
+    }
+}
+
+fn enable_else_folder(app: &mut SqyreApp, idx: usize, id: ActionId) -> bool {
+    app.record_tree_mutation();
+    let changed = app.workspace.macros[idx]
+        .root
+        .find_by_id_mut(id)
+        .is_some_and(Action::enable_else_folder);
+    commit_tree_edit(app, idx, changed);
+    changed
+}
+
+fn toggle_action_disabled(app: &mut SqyreApp, idx: usize, id: ActionId) {
+    if id.is_root() {
+        return;
+    }
+    app.record_tree_mutation();
+    let changed = app.workspace.macros[idx]
+        .root
+        .find_by_id_mut(id)
+        .is_some_and(|action| {
+            action.disabled = !action.disabled;
+            true
+        });
+    commit_tree_edit(app, idx, changed);
+}
+
+fn hide_else_folder(app: &mut SqyreApp, idx: usize, else_id: ActionId) {
+    let owner_id = ActionId::else_folder_owner(else_id);
+    app.record_tree_mutation();
+    let changed = app.workspace.macros[idx]
+        .root
+        .find_by_id_mut(owner_id)
+        .is_some_and(Action::disable_else_folder);
+    if !changed {
+        commit_tree_edit(app, idx, false);
+        return;
+    }
+    let hidden = else_subtree_ids(&app.workspace.macros[idx].root, owner_id);
+    drop_hidden_from_ui(app, &hidden);
+    app.persist_macro_at(idx);
+}
+
+fn else_subtree_ids(root: &Action, owner_id: ActionId) -> Vec<ActionId> {
+    let mut ids = vec![ActionId::else_folder(owner_id)];
+    if let Some(owner) = root.find_by_id(owner_id) {
+        if let Some(kids) = owner.else_children() {
+            for child in kids {
+                child.walk(&mut |action| ids.push(action.id));
+            }
+        }
+    }
+    ids
+}
+
+fn drop_hidden_from_ui(app: &mut SqyreApp, hidden: &[ActionId]) {
+    let hidden_set: HashSet<ActionId> = hidden.iter().copied().collect();
+    let alive: Vec<ActionId> = app
+        .tree
+        .selected_actions
+        .iter()
+        .copied()
+        .filter(|id| !hidden_set.contains(id))
+        .collect();
+    if alive.len() != app.tree.selected_actions.len() {
+        app.set_selected_actions(alive);
+    }
+    if app
+        .run_session
+        .logs_window
+        .is_some_and(|id| hidden_set.contains(&id))
+    {
+        app.run_session.logs_window = None;
+        app.run_session.logs_state.clear();
+    }
+    if app
+        .tree
+        .tooltip
+        .action_id()
+        .is_some_and(|id| hidden_set.contains(&id))
+    {
+        app.tree.tooltip.cancel();
+    }
+}
+
 /// Delete key removes the tree selection when this tree owns the keyboard.
 fn tree_delete_key(app: &SqyreApp, ui: &mut egui::Ui, tree_id: egui::Id) -> bool {
     let Some(idx) = app.workspace.selected_macro_index() else {
@@ -774,7 +887,7 @@ fn flattened_visible_ids(root: &Action) -> Vec<ActionId> {
             for child in action.children() {
                 walk(child, ids);
             }
-            if action.has_else_folder() {
+            if action.else_folder_visible() {
                 ids.push(ActionId::else_folder(action.id));
                 if let Some(else_kids) = action.else_children() {
                     for child in else_kids {
@@ -805,7 +918,7 @@ pub fn any_branch_collapsed(app: &SqyreApp, ui: &mut egui::Ui) -> Option<bool> {
         if action.is_branch() && !action.id.is_root() {
             has_branch = true;
             collapsed |= closed(action.id)
-                || (action.has_else_folder() && closed(ActionId::else_folder(action.id)));
+                || (action.else_folder_visible() && closed(ActionId::else_folder(action.id)));
         }
     });
     has_branch.then_some(collapsed)
@@ -815,7 +928,7 @@ fn set_all_branches_openness(root: &Action, state: &mut TreeViewState<ActionId>,
     root.walk(&mut |action| {
         if action.is_branch() && !action.id.is_root() {
             state.set_openness(action.id, open);
-            if action.has_else_folder() {
+            if action.else_folder_visible() {
                 state.set_openness(ActionId::else_folder(action.id), open);
             }
         }
@@ -883,7 +996,7 @@ fn flattened_visible_index(root: &Action, target: ActionId) -> Option<usize> {
             for child in action.children() {
                 walk(child, target, index, found);
             }
-            if action.has_else_folder() {
+            if action.else_folder_visible() {
                 let else_id = ActionId::else_folder(action.id);
                 if else_id == target {
                     *found = Some(*index);
@@ -906,6 +1019,9 @@ fn flattened_visible_index(root: &Action, target: ActionId) -> Option<usize> {
 struct TreeWalk<'a> {
     open_logs: &'a mut Option<ActionId>,
     delete_action: &'a mut Option<ActionId>,
+    add_else: &'a mut Option<ActionId>,
+    toggle_disabled: &'a mut Option<ActionId>,
+    hide_else: &'a mut Option<ActionId>,
     row_events: &'a mut Vec<(ActionId, RowInteraction)>,
     tree: &'a mut TreePaint<'a>,
     scroll_to: Option<ActionId>,
@@ -959,7 +1075,9 @@ fn build_tree(
         match interaction.action {
             RowAction::Logs => *walk.open_logs = Some(action_id),
             RowAction::Delete => *walk.delete_action = Some(action_id),
-            RowAction::Edit | RowAction::None => {}
+            RowAction::AddElse => *walk.add_else = Some(action_id),
+            RowAction::ToggleDisabled => *walk.toggle_disabled = Some(action_id),
+            RowAction::Edit | RowAction::None | RowAction::HideElse => {}
         }
         walk.row_events.push((action_id, interaction));
     };
@@ -977,7 +1095,7 @@ fn build_tree(
             for child in action.children() {
                 build_tree(builder, child, walk);
             }
-            if action.has_else_folder() {
+            if action.else_folder_visible() {
                 build_else_dir(builder, action, walk);
             }
         }
@@ -1026,15 +1144,28 @@ fn build_else_dir(
                     ui.scroll_to_rect(row_rect, Some(egui::Align::Center));
                     *walk.scrolled_follow = true;
                 }
+                let menu_id = egui::Id::new(("else_row_menu", ui.layer_id(), else_id));
+                let menu_action = crate::widgets::rect_context_menu(
+                    ui,
+                    menu_id,
+                    row_rect,
+                    Some(&resp),
+                    tree_chrome::else_folder_menu,
+                )
+                .unwrap_or_default();
+                if menu_action == RowAction::HideElse {
+                    *walk.hide_else = Some(else_id);
+                }
+                let menu_idle = menu_action == RowAction::None;
                 walk.row_events.push((
                     else_id,
                     RowInteraction {
-                        action: RowAction::None,
-                        hovered: resp.hovered(),
-                        pointer_in_row: resp.hovered(),
+                        action: menu_action,
+                        hovered: resp.hovered() && menu_idle,
+                        pointer_in_row: resp.hovered() && menu_idle,
                         double_clicked: false,
                         middle_clicked: false,
-                        primary_clicked: resp.clicked(),
+                        primary_clicked: resp.clicked() && menu_idle,
                         row_rect,
                         // Else folders are fixed under their owner — drag scrolls.
                         drag_handle_rect: egui::Rect::NOTHING,
@@ -1268,5 +1399,47 @@ mod delete_key_tests {
             .macro_record
             .open(&keys, &bridge, &mut macro_rec.workspace.catalog));
         assert!(!owns(&macro_rec));
+    }
+}
+
+#[cfg(test)]
+mod else_visibility_tests {
+    use super::flattened_visible_ids;
+    use sqyre_domain::{root_loop, Action, ActionId, ActionKind, ScalarValue};
+
+    fn conditional(else_actions: Vec<Action>) -> Action {
+        Action::new(ActionKind::Conditional {
+            condition: sqyre_domain::ConditionBlock::default(),
+            subactions: Vec::new(),
+            else_actions,
+        })
+    }
+
+    #[test]
+    fn else_folder_stays_out_of_the_visible_tree_until_enabled() {
+        let mut action = conditional(Vec::new());
+        let id = action.id;
+        let else_id = ActionId::else_folder(id);
+        let root = root_loop(vec![action.clone()]);
+        assert!(
+            !flattened_visible_ids(&root).contains(&else_id),
+            "a new If does not show Else"
+        );
+
+        assert!(action.enable_else_folder());
+        let root = root_loop(vec![action.clone()]);
+        assert!(flattened_visible_ids(&root).contains(&else_id));
+
+        let child = Action::new(ActionKind::Wait {
+            time: ScalarValue::Int(1),
+        });
+        let child_id = child.id;
+        action.else_children_mut().unwrap().push(child);
+        assert!(action.disable_else_folder());
+        let root = root_loop(vec![action.clone()]);
+        let visible = flattened_visible_ids(&root);
+        assert!(!visible.contains(&else_id));
+        assert!(!visible.contains(&child_id));
+        assert!(root.find_by_id(child_id).is_some());
     }
 }

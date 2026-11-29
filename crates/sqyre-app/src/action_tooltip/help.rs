@@ -143,7 +143,7 @@ pub const ORDER_GROUPING: &str =
 pub const ORDER_HORIZONTAL: &str = "Left-to-right or right-to-left among matches.";
 pub const ORDER_VERTICAL: &str = "Top-to-bottom or bottom-to-top among matches.";
 pub const ELSE_BRANCH: &str =
-    "Child actions under Else run when the condition is false (If) or the target is not found (detection).";
+    "Child actions under Else run when the condition is false (If) or the target is not found. Disable hides this folder and keeps those actions.";
 
 // --- Image search ---
 

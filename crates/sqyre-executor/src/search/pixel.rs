@@ -37,7 +37,9 @@ pub(crate) fn execute_find_pixel(
 
     let action_id = action.id;
     let label = action_type_label(action.type_key());
-    let ctx = DetectionCtx::new(action_id, label, search_area, &[], detection, run_children);
+    let else_enabled = action.else_folder_visible();
+    let mut ctx = DetectionCtx::new(action_id, label, search_area, &[], detection, run_children);
+    ctx.else_enabled = else_enabled;
     let mut memo = FrameMemo::new();
     run_detection_shell(
         exec,

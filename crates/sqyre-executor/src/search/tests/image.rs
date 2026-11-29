@@ -35,6 +35,8 @@ fn image_search_expands_target_tags_at_runtime() {
         let search_id = ActionId::new();
         let mut macro_ = fast_macro_of(vec![Action {
             id: search_id,
+            disabled: false,
+            else_enabled: None,
             kind: ActionKind::ImageSearch(Box::new(sqyre_domain::ImageSearchData {
                 name: "by-tag".into(),
                 target_tags: vec!["+weapon".into()],
@@ -149,6 +151,8 @@ fn image_search_no_find_runs_branch() {
         let search_id = ActionId::new();
         let mut macro_ = fast_macro_of(vec![Action {
             id: search_id,
+            disabled: false,
+            else_enabled: None,
             kind: ActionKind::ImageSearch(Box::new(sqyre_domain::ImageSearchData {
                 name: "find".into(),
                 targets: vec!["Prog~Item".into()],
@@ -328,6 +332,8 @@ fn image_search_wait_until_found_retries_then_succeeds() {
         let search_id = ActionId::new();
         let mut macro_ = fast_macro_of(vec![Action {
             id: search_id,
+            disabled: false,
+            else_enabled: None,
             kind: ActionKind::ImageSearch(Box::new(sqyre_domain::ImageSearchData {
                 name: "find".into(),
                 targets: vec!["Prog~Item".into()],
@@ -468,6 +474,8 @@ fn image_search_wait_until_found_runs_final_search_on_timeout() {
         let search_id = ActionId::new();
         let mut macro_ = fast_macro_of(vec![Action {
             id: search_id,
+            disabled: false,
+            else_enabled: None,
             kind: ActionKind::ImageSearch(Box::new(sqyre_domain::ImageSearchData {
                 name: "find".into(),
                 targets: vec!["Prog~Item".into()],
@@ -601,6 +609,8 @@ fn image_search_multi_variant_matches_either_template() {
         let search_id = ActionId::new();
         let mut macro_ = fast_macro_of(vec![Action {
             id: search_id,
+            disabled: false,
+            else_enabled: None,
             kind: ActionKind::ImageSearch(Box::new(sqyre_domain::ImageSearchData {
                 name: "multi".into(),
                 targets: vec!["Prog~Item".into()],
@@ -742,6 +752,8 @@ fn image_search_variant_early_exit_skips_later_variants_after_hit() {
         let search_id = ActionId::new();
         let mut macro_ = fast_macro_of(vec![Action {
             id: search_id,
+            disabled: false,
+            else_enabled: None,
             kind: ActionKind::ImageSearch(Box::new(sqyre_domain::ImageSearchData {
                 name: "multi".into(),
                 targets: vec!["Prog~Item".into()],
@@ -810,6 +822,8 @@ fn image_search_variant_exit_early_disabled_tries_all_variants() {
         let search_id = ActionId::new();
         let mut macro_ = fast_macro_of(vec![Action {
             id: search_id,
+            disabled: false,
+            else_enabled: None,
             kind: ActionKind::ImageSearch(Box::new(sqyre_domain::ImageSearchData {
                 name: "multi".into(),
                 targets: vec!["Prog~Item".into()],
@@ -888,6 +902,8 @@ fn image_search_plane_flip_horizontal_matches_mirrored_stamp() {
         let mut capturer_miss = capturer_next(search.clone());
         let mut macro_miss = fast_macro_of(vec![Action {
             id: ActionId::new(),
+            disabled: false,
+            else_enabled: None,
             kind: ActionKind::ImageSearch(Box::new(sqyre_domain::ImageSearchData {
                 name: "no-flip".into(),
                 targets: vec!["Prog~Arrow".into()],
@@ -922,6 +938,8 @@ fn image_search_plane_flip_horizontal_matches_mirrored_stamp() {
         let mut capturer_hit = capturer_next(search);
         let mut macro_hit = fast_macro_of(vec![Action {
             id: ActionId::new(),
+            disabled: false,
+            else_enabled: None,
             kind: ActionKind::ImageSearch(Box::new(sqyre_domain::ImageSearchData {
                 name: "flip-h".into(),
                 targets: vec!["Prog~Arrow".into()],

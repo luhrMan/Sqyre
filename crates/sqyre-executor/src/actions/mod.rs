@@ -467,6 +467,8 @@ mod tests {
         // Root count 3 — must run children three times (not unwrap once).
         helper.root = Action {
             id: ActionId::root(),
+            disabled: false,
+            else_enabled: None,
             kind: ActionKind::Loop {
                 name: "root".into(),
                 count: ScalarValue::Int(3),

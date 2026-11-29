@@ -279,7 +279,11 @@ pub fn ingest_row(
     let open_edit = match interaction.action {
         tree_chrome::RowAction::Edit => true,
         tree_chrome::RowAction::None => interaction.double_clicked || interaction.middle_clicked,
-        tree_chrome::RowAction::Logs | tree_chrome::RowAction::Delete => return,
+        tree_chrome::RowAction::Logs
+        | tree_chrome::RowAction::Delete
+        | tree_chrome::RowAction::AddElse
+        | tree_chrome::RowAction::ToggleDisabled
+        | tree_chrome::RowAction::HideElse => return,
     };
 
     if open_edit {
@@ -1307,6 +1311,8 @@ mod tests {
         wait.id = inner_id;
         let mut root = root_loop(vec![Action {
             id: branch_id,
+            disabled: false,
+            else_enabled: None,
             kind: ActionKind::Loop {
                 name: "outer".into(),
                 count: ScalarValue::Int(2),
@@ -1342,6 +1348,8 @@ mod tests {
         let id = ActionId::new();
         let mut root = root_loop(vec![Action {
             id,
+            disabled: false,
+            else_enabled: None,
             kind: ActionKind::ImageSearch(Box::new(sqyre_domain::ImageSearchData {
                 name: "find".into(),
                 targets: vec!["P~A".into()],
@@ -1498,6 +1506,8 @@ mod tests {
         let id = ActionId::new();
         let mut root = root_loop(vec![Action {
             id,
+            disabled: false,
+            else_enabled: None,
             kind: ActionKind::Move {
                 point: CoordinateRef("P~A".into()),
                 smooth: false,

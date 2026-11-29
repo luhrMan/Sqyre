@@ -35,6 +35,8 @@ fn find_pixel_uses_collection_cell_search_area() {
     let find_id = ActionId::new();
     let mut macro_ = fast_macro_of(vec![Action {
         id: find_id,
+        disabled: false,
+        else_enabled: None,
         kind: ActionKind::FindPixel(Box::new(sqyre_domain::FindPixelData {
             name: "green".into(),
             search_area: CoordinateRef::collection("Demo", "bag", 1, 2, 1, 2),
@@ -80,6 +82,8 @@ fn find_pixel_sets_coords_and_logs() {
     let find_id = ActionId::new();
     let mut macro_ = fast_macro_of(vec![Action {
         id: find_id,
+        disabled: false,
+        else_enabled: None,
         kind: ActionKind::FindPixel(Box::new(sqyre_domain::FindPixelData {
             name: "red".into(),
             search_area: CoordinateRef("Prog~Box".into()),
@@ -136,6 +140,8 @@ fn find_pixel_not_found_logs() {
     let find_id = ActionId::new();
     let mut macro_ = fast_macro_of(vec![Action {
         id: find_id,
+        disabled: false,
+        else_enabled: None,
         kind: ActionKind::FindPixel(Box::new(sqyre_domain::FindPixelData {
             name: "red".into(),
             search_area: CoordinateRef("Prog~Box".into()),
@@ -280,6 +286,8 @@ fn find_pixel_wait_until_found_stops_when_flag_set() {
     let find_id = ActionId::new();
     let mut macro_ = fast_macro_of(vec![Action {
         id: find_id,
+        disabled: false,
+        else_enabled: None,
         kind: ActionKind::FindPixel(Box::new(sqyre_domain::FindPixelData {
             name: "red".into(),
             search_area: CoordinateRef("area".into()),
