@@ -227,13 +227,13 @@ check_pair() {
 			'cfg!\([[:space:]]*(target_os|target_family|windows|unix)([^[:alnum:]_]|$)' \
 			'platform API behind cfg!'
 
+		pub_use_as_statements "$old" | sort >"${tmp}/pubuse.old"
+		pub_use_as_statements "$new" | sort >"${tmp}/pubuse.new"
 		local stmt
 		while IFS= read -r stmt || [[ -n "${stmt:-}" ]]; do
 			[[ -z "$stmt" ]] && continue
 			report "${path}: new pub use alias: ${stmt:0:180}"
-		done < <(added_lines \
-			<(pub_use_as_statements "$old" | sort) \
-			<(pub_use_as_statements "$new" | sort) || true) || true
+		done < <(added_lines "${tmp}/pubuse.old" "${tmp}/pubuse.new" || true) || true
 
 		if [[ "$path" == crates/sqyre-app/* || "$path" == crates/sqyre-executor/* ]]; then
 			flag_added "$path" "$old" "$new" \
