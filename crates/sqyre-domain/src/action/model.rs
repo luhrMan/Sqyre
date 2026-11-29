@@ -191,7 +191,6 @@ pub const DEFAULT_MATCH_SCALE_PERCENT: i32 = 100;
 
 pub const MIN_MATCH_TOLERANCE: f64 = 0.0;
 pub const MAX_NORMED_MATCH_TOLERANCE: f64 = 1.0;
-pub const MAX_UNNORMED_MATCH_TOLERANCE: f64 = 1_000_000.0;
 
 /// Per-channel color distance for Find Pixel (wire format 0–100).
 pub const MIN_COLOR_TOLERANCE: i32 = 0;
@@ -222,13 +221,8 @@ pub fn clamp_match_scale_percent(v: i32) -> i32 {
 }
 
 #[inline]
-pub fn clamp_match_tolerance(v: f64, method: MatchMethod) -> f64 {
-    let max = if method.is_normed() {
-        MAX_NORMED_MATCH_TOLERANCE
-    } else {
-        MAX_UNNORMED_MATCH_TOLERANCE
-    };
-    v.clamp(MIN_MATCH_TOLERANCE, max)
+pub fn clamp_match_tolerance(v: f64) -> f64 {
+    v.clamp(MIN_MATCH_TOLERANCE, MAX_NORMED_MATCH_TOLERANCE)
 }
 
 #[inline]
@@ -2390,10 +2384,7 @@ time: 1
             clamp_match_scale_percent(DEFAULT_MATCH_SCALE_PERCENT),
             DEFAULT_MATCH_SCALE_PERCENT
         );
-        assert_eq!(
-            clamp_match_tolerance(2.0, MatchMethod::CcoeffNormed),
-            MAX_NORMED_MATCH_TOLERANCE
-        );
+        assert_eq!(clamp_match_tolerance(2.0), MAX_NORMED_MATCH_TOLERANCE);
         assert_eq!(clamp_color_tolerance(150), MAX_COLOR_TOLERANCE);
         assert_eq!(clamp_ocr_threshold(300), MAX_OCR_THRESHOLD);
         assert_eq!(clamp_ocr_resize(0.001), MIN_OCR_RESIZE);

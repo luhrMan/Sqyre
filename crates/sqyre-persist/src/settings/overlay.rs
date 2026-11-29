@@ -356,7 +356,7 @@ impl OverlayVisibilityGate {
         self.blur = clamp_match_blur(self.blur);
         self.match_scale_percent =
             sqyre_domain::clamp_match_scale_percent(self.match_scale_percent);
-        self.tolerance = clamp_match_tolerance(self.tolerance, self.match_method);
+        self.tolerance = clamp_match_tolerance(self.tolerance);
         if self.interval_ms == 0 {
             self.interval_ms = DEFAULT_OVERLAY_GATE_INTERVAL_MS;
         }

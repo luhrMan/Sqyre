@@ -22,7 +22,7 @@ Cargo workspace at the repo root (egui + PureCV). Shipped CI releases: Linux bin
 | `sqyre-validate` | Names / action save checks |
 | `sqyre-persist` | `~/.sqyre/db.yaml` + program catalog + user settings / backups |
 | `sqyre-executor` | Injected automation / capture / match / coords |
-| `sqyre-match` | All six OpenCV `TM_*` methods + mask + peak/dedup |
+| `sqyre-match` | Normalized OpenCV `TM_*_NORMED` methods + mask + peak/dedup |
 | `sqyre-vision` | RGB load, match façade, find-pixel, OCR preprocess / ocrs |
 | `sqyre-input` | `AutomationBackend` (rustautogui lite + arboard) |
 | `sqyre-capture` | `ScreenCapturer` / focus / selection outline (`OsCapturer`, `OsWindowFocuser`: Linux X11, Windows GDI, macOS stub) |

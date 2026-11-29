@@ -40,8 +40,6 @@ pub(crate) struct MatchSummary {
     pub best_x: i32,
     pub best_y: i32,
     pub best_passes: bool,
-    pub score_min: f32,
-    pub score_max: f32,
     pub peaks_above: usize,
 }
 
@@ -420,23 +418,14 @@ pub(crate) fn collect_tolerance_matches(
 }
 
 /// 0–1 display strength for a raw score (matches hover closeness semantics).
-fn score_norm_for_display(score: f32, method: MatchMethod, summary: &MatchSummary) -> f32 {
+fn score_norm_for_display(score: f32, method: MatchMethod) -> f32 {
     if !score.is_finite() {
         return 0.0;
     }
-    if method.is_normed() {
-        if method.higher_is_better() {
-            score.clamp(0.0, 1.0)
-        } else {
-            1.0 - score.clamp(0.0, 1.0)
-        }
+    if method.higher_is_better() {
+        score.clamp(0.0, 1.0)
     } else {
-        let span = (summary.score_max - summary.score_min).max(f32::EPSILON);
-        if method.higher_is_better() {
-            ((score - summary.score_min) / span).clamp(0.0, 1.0)
-        } else {
-            ((summary.score_max - score) / span).clamp(0.0, 1.0)
-        }
+        1.0 - score.clamp(0.0, 1.0)
     }
 }
 
@@ -450,16 +439,14 @@ fn compute_match_summary(map: &MatchMap, method: MatchMethod, tolerance: f32) ->
     } else {
         f32::INFINITY
     };
-    let mut min = f32::INFINITY;
-    let mut max = f32::NEG_INFINITY;
+    let mut saw_finite = false;
     for y in 0..map.height {
         for x in 0..map.width {
             let score = map.scores[y * map.width + x];
             if !score.is_finite() {
                 continue;
             }
-            min = min.min(score);
-            max = max.max(score);
+            saw_finite = true;
             let better = if method.higher_is_better() {
                 score > best_score
             } else {
@@ -475,9 +462,7 @@ fn compute_match_summary(map: &MatchMap, method: MatchMethod, tolerance: f32) ->
             }
         }
     }
-    if min.is_finite() && max.is_finite() {
-        summary.score_min = min;
-        summary.score_max = max;
+    if saw_finite {
         summary.best_score = best_score;
         summary.best_passes = score_passes(best_score, method, tolerance);
     }
@@ -712,22 +697,13 @@ pub(crate) fn paint_legend(
     ui.horizontal_wrapped(|ui| {
         if summary.best_score.is_finite() {
             let label = if summary.best_passes { "pass" } else { "fail" };
-            let best_pct = closeness_percent(summary.best_score, method, summary);
-            if method.is_normed() {
-                ui.label(format!(
-                    "Best {best_pct:.1}% @ ({}, {}) ({label})",
-                    summary.best_x, summary.best_y
-                ));
-                ui.weak(format!("raw {:.4}", summary.best_score));
-                ui.weak(format!("tolerance {:.0}%", tolerance * 100.0));
-            } else {
-                ui.label(format!(
-                    "Best {best_pct:.1}% @ ({}, {}) ({label})",
-                    summary.best_x, summary.best_y
-                ));
-                ui.weak(format!("raw {:.4}", summary.best_score));
-                ui.weak(format!("tolerance {:.3}", tolerance));
-            }
+            let best_pct = closeness_percent(summary.best_score, method);
+            ui.label(format!(
+                "Best {best_pct:.1}% @ ({}, {}) ({label})",
+                summary.best_x, summary.best_y
+            ));
+            ui.weak(format!("raw {:.4}", summary.best_score));
+            ui.weak(format!("tolerance {:.0}%", tolerance * 100.0));
             if tolerance_match_count > 0 {
                 ui.weak(format!("{tolerance_match_count} match(es)"));
             } else {

@@ -5,7 +5,7 @@ edition.workspace = true
 license.workspace = true
 repository.workspace = true
 homepage.workspace = true
-description = "OpenCV TM_* template matching (all six methods) with Sqyre mask/peak/dedup semantics"
+description = "Normalized OpenCV TM_* template matching with Sqyre mask/peak/dedup semantics"
 
 [lints]
 workspace = true

@@ -80,7 +80,7 @@ fn naive_at(img: &ImageBuf, templ: &ImageBuf, mask: &[u8], method: MatchMethod) 
     let mut img_energy = 0.0_f64;
 
     match method {
-        MatchMethod::Sqdiff | MatchMethod::SqdiffNormed => {
+        MatchMethod::SqdiffNormed => {
             for ty in 0..TEMPL_H {
                 for tx in 0..TEMPL_W {
                     if mask[ty * TEMPL_W + tx] == 0 {
@@ -96,16 +96,14 @@ fn naive_at(img: &ImageBuf, templ: &ImageBuf, mask: &[u8], method: MatchMethod) 
                     }
                 }
             }
-            if method == MatchMethod::SqdiffNormed {
-                let norm = (templ_energy * img_energy).sqrt();
-                if norm > f64::EPSILON {
-                    val /= norm;
-                } else {
-                    val = 1.0;
-                }
+            let norm = (templ_energy * img_energy).sqrt();
+            if norm > f64::EPSILON {
+                val /= norm;
+            } else {
+                val = 1.0;
             }
         }
-        MatchMethod::Ccorr | MatchMethod::CcorrNormed => {
+        MatchMethod::CcorrNormed => {
             for ty in 0..TEMPL_H {
                 for tx in 0..TEMPL_W {
                     if mask[ty * TEMPL_W + tx] == 0 {
@@ -122,16 +120,14 @@ fn naive_at(img: &ImageBuf, templ: &ImageBuf, mask: &[u8], method: MatchMethod) 
                     }
                 }
             }
-            if method == MatchMethod::CcorrNormed {
-                let norm = (templ_energy * img_energy).sqrt();
-                if norm > f64::EPSILON {
-                    val /= norm;
-                } else {
-                    val = 0.0;
-                }
+            let norm = (templ_energy * img_energy).sqrt();
+            if norm > f64::EPSILON {
+                val /= norm;
+            } else {
+                val = 0.0;
             }
         }
-        MatchMethod::Ccoeff | MatchMethod::CcoeffNormed => {
+        MatchMethod::CcoeffNormed => {
             let t_mean: Vec<f64> = sum_tm.iter().map(|s| s * inv_m).collect();
             let i_mean: Vec<f64> = sum_im.iter().map(|s| s * inv_m).collect();
             for ty in 0..TEMPL_H {
@@ -150,13 +146,11 @@ fn naive_at(img: &ImageBuf, templ: &ImageBuf, mask: &[u8], method: MatchMethod) 
                     }
                 }
             }
-            if method == MatchMethod::CcoeffNormed {
-                let norm = (templ_energy * img_energy).sqrt();
-                if norm > f64::EPSILON {
-                    val /= norm;
-                } else {
-                    val = 0.0;
-                }
+            let norm = (templ_energy * img_energy).sqrt();
+            if norm > f64::EPSILON {
+                val /= norm;
+            } else {
+                val = 0.0;
             }
         }
     }
@@ -236,10 +230,8 @@ fn bug_26389_constant_ccoeff() {
     let image = ImageBuf::new(10, 10, 1, 1);
     let templ = ImageBuf::new(10, 7, 1, 1);
     let mask = vec![1u8; 10 * 7];
-    for method in [MatchMethod::Ccoeff, MatchMethod::CcoeffNormed] {
-        let map = match_template(&image, &templ, Some(&mask), method).unwrap();
-        assert_eq!(map.width, 1);
-        assert_eq!(map.height, 4);
-        assert!(map.scores.iter().all(|s| s.is_finite()));
-    }
+    let map = match_template(&image, &templ, Some(&mask), MatchMethod::CcoeffNormed).unwrap();
+    assert_eq!(map.width, 1);
+    assert_eq!(map.height, 4);
+    assert!(map.scores.iter().all(|s| s.is_finite()));
 }

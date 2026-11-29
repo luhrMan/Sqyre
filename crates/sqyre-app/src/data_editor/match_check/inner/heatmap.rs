@@ -16,9 +16,6 @@ pub(super) fn score_pools_in_heatmap(score: f32, method: MatchMethod, tolerance:
     if score_passes(score, method, tolerance) {
         return true;
     }
-    if !method.is_normed() {
-        return false;
-    }
     if method.higher_is_better() {
         score >= tolerance - HEATMAP_VIZ_MARGIN
     } else {
@@ -56,7 +53,7 @@ pub(super) fn pixel_rgba(score: f32, norm: f32, method: MatchMethod, tolerance: 
     let mut alpha = (20.0 + norm * norm * 180.0) as u8;
     if score_passes(score, method, tolerance) {
         alpha = alpha.max(150);
-    } else if method.is_normed() {
+    } else {
         // Fade near-misses so the user can see "almost" matches.
         let margin = if method.higher_is_better() {
             (score - (tolerance - 0.15)).max(0.0) / 0.15
@@ -202,7 +199,7 @@ pub(crate) fn scores_to_heatmap_rgba(
             if !score.is_finite() {
                 continue;
             }
-            let norm = score_norm_for_display(score, method, &summary);
+            let norm = score_norm_for_display(score, method);
             let mut px_rgba = pixel_rgba(score, norm, method, tolerance);
             px_rgba[3] = ((px_rgba[3] as f32) * weight[idx].clamp(0.0, 1.0)).round() as u8;
             if px_rgba[3] == 0 {
@@ -216,8 +213,8 @@ pub(crate) fn scores_to_heatmap_rgba(
 }
 
 /// User-facing closeness percentage for a raw match score.
-pub(crate) fn closeness_percent(score: f32, method: MatchMethod, summary: &MatchSummary) -> f32 {
-    score_norm_for_display(score, method, summary) * 100.0
+pub(crate) fn closeness_percent(score: f32, method: MatchMethod) -> f32 {
+    score_norm_for_display(score, method) * 100.0
 }
 
 /// Best template-match score covering image pixel `(px, py)` among heatmap-pooled hits
@@ -254,7 +251,6 @@ pub(super) fn pooled_score_at(
 /// Hover probe at a display underlay pixel (anywhere under the cursor).
 pub(crate) fn hover_at_image(
     map: &MatchMap,
-    summary: &MatchSummary,
     ix: i32,
     iy: i32,
     tmpl_match_w: usize,
@@ -296,7 +292,7 @@ pub(crate) fn hover_at_image(
         x: ix,
         y: iy,
         score,
-        closeness_pct: closeness_percent(score, method, summary),
+        closeness_pct: closeness_percent(score, method),
         passes,
     })
 }

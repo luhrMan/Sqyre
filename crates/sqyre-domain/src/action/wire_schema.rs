@@ -148,14 +148,7 @@ const REPEAT_MODE_VALUES: &[&str] = &[
 const MOUSE_BUTTON_VALUES: &[&str] = &["left", "right", "middle", "scroll"];
 const PRESS_STATE_VALUES: &[&str] = &["up", "down", "tap"];
 const LOOP_JUMP_VALUES: &[&str] = &["break", "continue"];
-const MATCH_METHOD_VALUES: &[&str] = &[
-    "sqdiff",
-    "sqdiff_normed",
-    "ccorr",
-    "ccorr_normed",
-    "ccoeff",
-    "ccoeff_normed",
-];
+const MATCH_METHOD_VALUES: &[&str] = &["sqdiff_normed", "ccorr_normed", "ccoeff_normed"];
 const PLANE_FLIP_VALUES: &[&str] = &["none", "horizontal", "vertical", "both"];
 const ITEM_SORT_BY_VALUES: &[&str] = &["name", "footprint", "tags", "manual"];
 const ITEM_SORT_THEN_VALUES: &[&str] = &[
@@ -683,11 +676,8 @@ pub fn assert_enum_tables_match_domain() {
     }
     for v in MatchMethod::ALL {
         let wire = match v {
-            MatchMethod::Sqdiff => "sqdiff",
             MatchMethod::SqdiffNormed => "sqdiff_normed",
-            MatchMethod::Ccorr => "ccorr",
             MatchMethod::CcorrNormed => "ccorr_normed",
-            MatchMethod::Ccoeff => "ccoeff",
             MatchMethod::CcoeffNormed => "ccoeff_normed",
         };
         assert!(MATCH_METHOD_VALUES.contains(&wire));

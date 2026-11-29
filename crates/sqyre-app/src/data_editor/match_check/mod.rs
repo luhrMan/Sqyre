@@ -20,7 +20,7 @@ mod tests {
         arm_live_cycle, closeness_percent, collect_tolerance_matches, coords_displayable,
         display_xy_to_match, fingerprint, heatmap_hover_allowed, hover_at_image, live_refresh_due,
         match_xy_to_display, no_match_box_caption, scores_to_heatmap_rgba, HeatmapStampMap,
-        MatchCheckSettings, MatchCheckTool, MatchSummary, LIVE_INTERVAL,
+        MatchCheckSettings, MatchCheckTool, LIVE_INTERVAL,
     };
     use sqyre_domain::{MatchMethod, PlaneFlip};
     use sqyre_match::MatchMap;
@@ -32,14 +32,6 @@ mod tests {
             width: w,
             height: h,
             scores: scores.to_vec(),
-        }
-    }
-
-    fn summary(min: f32, max: f32) -> MatchSummary {
-        MatchSummary {
-            score_min: min,
-            score_max: max,
-            ..Default::default()
         }
     }
 
@@ -177,10 +169,8 @@ mod tests {
     #[test]
     fn hover_out_of_bounds() {
         let map = map(2, 2, &[0.5, 0.6, 0.7, 0.8]);
-        let summary = summary(0.5, 0.8);
         assert!(hover_at_image(
             &map,
-            &summary,
             -1,
             0,
             1,
@@ -194,7 +184,6 @@ mod tests {
         .is_none());
         let h = hover_at_image(
             &map,
-            &summary,
             0,
             0,
             1,
@@ -212,20 +201,15 @@ mod tests {
 
     #[test]
     fn closeness_normed_is_absolute_percent() {
-        let summary = MatchSummary::default();
-        assert!(
-            (closeness_percent(0.873, MatchMethod::CcoeffNormed, &summary) - 87.3).abs() < 0.01
-        );
+        assert!((closeness_percent(0.873, MatchMethod::CcoeffNormed) - 87.3).abs() < 0.01);
     }
 
     #[test]
     fn hover_pooled_across_template_footprint() {
         let map = map(2, 1, &[0.5, 0.95]);
-        let summary = summary(0.5, 0.95);
         // Pixel inside the high-score template block should inherit 0.95.
         let h = hover_at_image(
             &map,
-            &summary,
             1,
             0,
             2,
@@ -244,10 +228,8 @@ mod tests {
     fn hover_includes_heatmap_near_miss() {
         // 0.85 is below tolerance 0.95 but within HEATMAP_VIZ_MARGIN (0.12).
         let map = map(2, 1, &[0.85, 0.95]);
-        let summary = summary(0.85, 0.95);
         let h = hover_at_image(
             &map,
-            &summary,
             0,
             0,
             1,
@@ -266,10 +248,8 @@ mod tests {
     #[test]
     fn hover_skips_far_below_heatmap_margin() {
         let map = map(2, 1, &[0.5, 0.95]);
-        let summary = summary(0.5, 0.95);
         assert!(hover_at_image(
             &map,
-            &summary,
             0,
             0,
             1,

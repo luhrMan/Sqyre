@@ -5,17 +5,15 @@ use crate::widgets::{combo_enum, combo_str, drag_field, NumEntry};
 use eframe::egui;
 use sqyre_domain::{
     clamp_match_blur, clamp_match_scale_percent, clamp_match_tolerance, MatchMethod, PlaneFlip,
-    MAX_MATCH_BLUR, MAX_MATCH_SCALE_PERCENT, MAX_NORMED_MATCH_TOLERANCE,
-    MAX_UNNORMED_MATCH_TOLERANCE, MIN_MATCH_BLUR, MIN_MATCH_SCALE_PERCENT, MIN_MATCH_TOLERANCE,
+    MAX_MATCH_BLUR, MAX_MATCH_SCALE_PERCENT, MAX_NORMED_MATCH_TOLERANCE, MIN_MATCH_BLUR,
+    MIN_MATCH_SCALE_PERCENT, MIN_MATCH_TOLERANCE,
 };
 
 fn tolerance_help(method: MatchMethod) -> &'static str {
-    if matches!(method, MatchMethod::Sqdiff | MatchMethod::SqdiffNormed) {
+    if method == MatchMethod::SqdiffNormed {
         h::IS_TOLERANCE_SQDIFF
-    } else if method.is_normed() {
-        h::IS_TOLERANCE
     } else {
-        h::IS_TOLERANCE_UNNORMED
+        h::IS_TOLERANCE
     }
 }
 
@@ -35,16 +33,10 @@ pub fn configure_match_scale_drag<Num: egui::emath::Numeric>(
 
 pub fn configure_match_tolerance_drag<Num: egui::emath::Numeric>(
     d: NumEntry<'_, Num>,
-    method: MatchMethod,
 ) -> NumEntry<'_, Num> {
-    if method.is_normed() {
-        d.speed(0.01)
-            .range(MIN_MATCH_TOLERANCE..=MAX_NORMED_MATCH_TOLERANCE)
-            .max_decimals(3)
-    } else {
-        d.speed(1.0)
-            .range(MIN_MATCH_TOLERANCE..=MAX_UNNORMED_MATCH_TOLERANCE)
-    }
+    d.speed(0.01)
+        .range(MIN_MATCH_TOLERANCE..=MAX_NORMED_MATCH_TOLERANCE)
+        .max_decimals(3)
 }
 
 /// Tolerance + blur + match scale (+ optional method combo).
@@ -58,7 +50,7 @@ pub fn paint_match_settings(
 ) {
     *blur = clamp_match_blur(*blur);
     *match_scale_percent = clamp_match_scale_percent(*match_scale_percent);
-    *tolerance = clamp_match_tolerance(*tolerance, *match_method);
+    *tolerance = clamp_match_tolerance(*tolerance);
 
     let tol_help = tolerance_help(*match_method);
     drag_field(
@@ -67,7 +59,7 @@ pub fn paint_match_settings(
         "Tolerance",
         tol_help,
         tolerance,
-        |d| configure_match_tolerance_drag(d, *match_method),
+        configure_match_tolerance_drag,
     );
     drag_field(
         ui,

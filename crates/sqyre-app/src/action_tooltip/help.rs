@@ -160,8 +160,6 @@ pub const IS_TOLERANCE: &str =
     "How close a match must be to count as a hit. Higher scores are better; values are usually between 0 and 1.";
 pub const IS_TOLERANCE_SQDIFF: &str =
     "How different the screen can be from the template and still count as a hit. Lower scores are better; 0 is a perfect match.";
-pub const IS_TOLERANCE_UNNORMED: &str =
-    "Score threshold with raw (unscaled) scores. For Default/Correlation, higher is better; for Difference, lower is better.";
 pub const IS_METHOD: &str =
     "How Sqyre scores a match. Default (recommended) works for most cases. Difference methods treat lower scores as better.";
 pub const IS_BLUR: &str = "Blur radius applied before matching (reduces noise).";

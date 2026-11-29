@@ -1,5 +1,5 @@
 //! Template matching via OpenCV-compatible path:
-//! all six `TM_*` methods, optional CV_8U binary mask, peak scan + spatial dedup.
+//! normalized `TM_*_NORMED` methods, optional CV_8U binary mask, peak scan + spatial dedup.
 //!
 //! Blur uses PureCV (`gaussian_blur`, σ=0 → OpenCV ksize formula, `BORDER_REFLECT_101`).
 //! `blur <= 0` means no blur — [`search_blur_kernel`] returns `0` and blurring is skipped.

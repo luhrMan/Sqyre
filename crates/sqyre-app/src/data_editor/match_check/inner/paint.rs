@@ -71,7 +71,7 @@ pub(crate) fn paint_tolerance_match_boxes(
             egui::Stroke::new(2.0, color),
             egui::StrokeKind::Outside,
         );
-        let pct = closeness_percent(summary.best_score, method, summary);
+        let pct = closeness_percent(summary.best_score, method);
         paint_match_box_caption(painter, content, rect, &no_match_box_caption(pct), color);
         return;
     }
@@ -94,7 +94,7 @@ pub(crate) fn paint_tolerance_match_boxes(
             egui::StrokeKind::Outside,
         );
         if is_best {
-            let pct = closeness_percent(m.score, method, summary);
+            let pct = closeness_percent(m.score, method);
             paint_match_box_caption(painter, content, rect, &format!("{pct:.1}%"), color);
         }
     }
@@ -152,7 +152,6 @@ pub(crate) fn paint_heatmap_overlay(
         };
         *hover = hover_at_image(
             &cache.data.match_map,
-            &cache.data.summary,
             ix,
             iy,
             cache.data.tmpl_match_w,
@@ -165,11 +164,7 @@ pub(crate) fn paint_heatmap_overlay(
         );
     }
     if let (Some(h), Some(pointer)) = (hover.as_ref(), hover_pos) {
-        let tol_pct = if method.is_normed() {
-            Some(tolerance * 100.0)
-        } else {
-            None
-        };
+        let tol_pct = Some(tolerance * 100.0);
         paint_mouse_follow_tooltip(ui.ctx(), pointer, viewport, h, tol_pct);
         ui.ctx().request_repaint();
     }

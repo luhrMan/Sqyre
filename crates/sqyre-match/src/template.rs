@@ -324,7 +324,7 @@ fn match_direct(
 
     let owned_integ;
     let prep_integ;
-    let integ = if full_mask && method_needs_search_integrals(method) {
+    let integ = if full_mask {
         Some(if let Some(prep) = search_prep {
             prep_integ = prep.integrals(search);
             prep_integ.as_ref()
@@ -366,11 +366,6 @@ fn match_direct(
                         i_prime_sq.max(0.0),
                         t_energy,
                     );
-                }
-            } else if matches!(method, MatchMethod::Ccorr | MatchMethod::Ccoeff) {
-                // Correlation alone — no window integrals / sum-sq.
-                for (ox, cell) in row.iter_mut().enumerate() {
-                    *cell = numer[ox];
                 }
             } else if method == MatchMethod::CcoeffNormed {
                 // Masked CCOEFF_NORMED: ΣT'=0 ⇒ numer = Σ T'·I.
@@ -670,14 +665,6 @@ fn match_fft(
         }
     }
 
-    if matches!(method, MatchMethod::Ccorr | MatchMethod::Ccoeff) {
-        return Ok(MatchMap {
-            width: out_w,
-            height: out_h,
-            scores: corr,
-        });
-    }
-
     let owned_integ;
     let prep_integ;
     let integ = if let Some(prep) = search_prep {
@@ -727,7 +714,6 @@ fn match_fft(
 #[inline]
 fn finish_score(method: MatchMethod, numer: f64, i_sq: f64, i_prime_sq: f64, t_energy: f64) -> f32 {
     match method {
-        MatchMethod::Ccorr | MatchMethod::Ccoeff => numer as f32,
         MatchMethod::CcorrNormed => {
             let denom = (t_energy * i_sq.max(0.0)).sqrt();
             if denom > f64::EPSILON {
@@ -744,7 +730,6 @@ fn finish_score(method: MatchMethod, numer: f64, i_sq: f64, i_prime_sq: f64, t_e
                 0.0
             }
         }
-        MatchMethod::Sqdiff => (i_sq - 2.0 * numer + t_energy).max(0.0) as f32,
         MatchMethod::SqdiffNormed => {
             let sq = (i_sq - 2.0 * numer + t_energy).max(0.0);
             let denom = (t_energy * i_sq.max(0.0)).sqrt();
@@ -816,10 +801,10 @@ struct SearchIntegrals {
 
 /// Per-capture search-frame prep, built once and shared across every template variant
 /// matched against the same buffer: planar `f32` (eager, for the direct correlator).
-/// Integral images (for normed / SQDIFF finish) and FFT cross-correlations are built
+/// Integral images (for normalized finish) and FFT cross-correlations are built
 /// lazily on first need — integrals once per prep, FFTs per padded DFT size.
 pub struct SearchPrep {
-    /// Built on first method that needs window sums (`CCOEFF_NORMED`, `*_NORMED`, `SQDIFF*`).
+    /// Built on first match (`CCOEFF_NORMED`, `CCORR_NORMED`, `SQDIFF_NORMED`).
     integrals: Mutex<Option<Arc<SearchIntegrals>>>,
     planar: crate::corr_simd::PlanarF32,
     fft_cache: Mutex<HashMap<(usize, usize), Arc<SearchFft>>>,
@@ -831,15 +816,8 @@ pub struct SearchPrep {
 type SearchFft = Vec<Vec<Complex<f32>>>;
 type FftInflightGates = Mutex<HashMap<(usize, usize), Arc<Mutex<()>>>>;
 
-/// Raw `CCORR` / `CCOEFF` scores are correlation alone; other methods need window
-/// ΣI / ΣI² from integral images (full mask) or sparse sum-sq (masked).
-#[inline]
-fn method_needs_search_integrals(method: MatchMethod) -> bool {
-    !matches!(method, MatchMethod::Ccorr | MatchMethod::Ccoeff)
-}
-
 impl SearchPrep {
-    /// Integral images for normed / SQDIFF finish. Built once under the mutex so
+    /// Integral images for normalized finish. Built once under the mutex so
     /// parallel variant matches do not stampede; subsequent calls clone the `Arc`.
     fn integrals(&self, search: &ImageBuf) -> Arc<SearchIntegrals> {
         let mut slot = self.integrals.lock();
@@ -1368,14 +1346,6 @@ mod tests {
         assert!(
             !prep.integrals_ready(),
             "planar-only prep must not build integrals eagerly"
-        );
-
-        let prepared = prepare_template(&tmpl, None, MatchMethod::Ccorr).unwrap();
-        let map = match_template_with_prepared(&search, &tmpl, &prepared, Some(&prep)).unwrap();
-        assert!(!map.scores.is_empty());
-        assert!(
-            !prep.integrals_ready(),
-            "CCORR must not force integral images"
         );
 
         let prepared_n = prepare_template(&tmpl, None, MatchMethod::CcoeffNormed).unwrap();
