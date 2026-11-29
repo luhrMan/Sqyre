@@ -8,7 +8,7 @@ alwaysApply: true
 After writing or materially changing Rust, build, or packaging files, run from the workspace root, in order:
 
 1. `make fmt` — apply rustfmt
-2. `make check` — `check-fmt` + clippy (`-D warnings`, default features) + `cargo deny` (Linux graph)
+2. `make check` — `diff-quality` + `check-fmt` + clippy (`-D warnings`, default features) + `cargo deny` + `machete`
 3. `make test` — nextest workspace + Linux `sqyre-capture --features portal-capture` pass; crate-only `cargo test -p …` does not count
 
 All must exit 0 before saying the work is done or opening a PR. On failure, fix the cause and re-run from `make fmt`. Do not silence Clippy with broad `#[allow]` or weaken workspace lint policy.

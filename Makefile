@@ -2,7 +2,7 @@
 # Binary is Rust (sqyre-app). Linux AppImage packaging uses the same stack.
 # Windows: Docker MinGW cross from Linux (scripts/windows/), or native on Windows.
 .PHONY: all sqyre probe overlay-sandbox overlay-hold-check release release-bundle release-bundle-dhat dev windows macos test doctest smoke bench \
-	coverage coverage-floors check check-fmt fmt clippy deny machete \
+	coverage coverage-floors check check-fmt diff-quality fmt clippy deny machete \
 	clean-sweep release-gate run ocr-models appimage flatpak install-desktop docs-media android android-check android-emulator android-emulator-headless android-emulator-stop help
 
 ROOT := $(abspath .)
@@ -105,7 +105,8 @@ help:
 	@echo "  clippy       - cargo clippy --workspace --all-targets (-D warnings; + portal-capture on Linux)"
 	@echo "  deny         - cargo deny check (licenses / advisories / bans / sources)"
 	@echo "  machete      - cargo machete (unused path/crate deps)"
-	@echo "  check        - check-fmt + clippy + deny + machete (CI quality gates)"
+	@echo "  diff-quality - diff-scoped architecture and gate checks"
+	@echo "  check        - diff-quality + check-fmt + clippy + deny + machete"
 	@echo "  release-gate - fmt then check (used by release/packaging targets)"
 	@echo "  coverage     - llvm-cov nextest → HTML + lcov + summary.json (install: cargo-llvm-cov)"
 	@echo "  coverage-floors - line-coverage gates for pure crates (see scripts/coverage-floors.json)"
@@ -317,7 +318,11 @@ clean-sweep:
 	fi
 	@du -sh $(TARGET_DIR) $(TARGET_DIR)-dhat 2>/dev/null || true
 
-check: check-fmt clippy deny machete
+diff-quality:
+	./scripts/diff-quality-test.sh
+	./scripts/diff-quality.sh
+
+check: diff-quality check-fmt clippy deny machete
 
 # Report-only coverage (no % gate). Requires cargo-llvm-cov + llvm-tools-preview.
 # One instrumented nextest (fallback: cargo test) run; HTML + LCOV + JSON summary.

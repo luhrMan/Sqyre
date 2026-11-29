@@ -16,15 +16,13 @@ On Fedora, Bazzite, and other SELinux-enforcing hosts, a plain bind mount of the
 
 After pulling these changes, **Rebuild Container** (not just reopen). If `target/` or `.cache/` were created as root on another machine, delete them on the host or let `post-start.sh` chown them once they are unwritable.
 
-[lefthook](https://lefthook.dev) is installed in the image; `post-start.sh` runs `lefthook install` so pre-push hooks (`make check-fmt` / `clippy` / `deny` / `machete`, flatpak cargo-sources sync) are wired in both Desktop and Android containers. Rebuild once after pulling this change so the binary is present.
-
 From the repo root:
 
 ```bash
 make            # ./bin/sqyre (debug)
 make release    # fmt + check, then ./bin/sqyre (release)
 make run        # cargo run -p sqyre-app
-make check      # fmt --check + clippy (-D warnings) + cargo deny
+make check      # diff-quality + fmt --check + clippy (-D warnings) + cargo deny + machete
 make machete    # unused crate deps
 make test       # cargo nextest (falls back to cargo test)
 make bench      # criterion: match, vision (no OCR), serialize (not in CI)
@@ -77,7 +75,8 @@ Build caches (all gitignored):
 | `clippy` | `cargo clippy --workspace --all-targets` (`-D warnings`) |
 | `deny` | `cargo deny check` (licenses / advisories / bans / sources) |
 | `machete` | `cargo machete` (unused dependencies) |
-| `check` | `check-fmt` + `clippy` + `deny` (CI quality gates) |
+| `diff-quality` | Diff-scoped checks: wrong-layer imports, compat shims, `cfg!(target_os/windows/unix)`, lowered coverage floors, loosened `perf_budget_secs`, app/search changes without a new `docs/examples` `Test:` citation |
+| `check` | `diff-quality` + `check-fmt` + `clippy` + `deny` + `machete` (CI quality gates) |
 | `test` | `cargo nextest run --workspace` (falls back to `cargo test`) |
 | `smoke` | Debug `bin/sqyre --version` (no display) |
 | `bench` | Criterion benches for `sqyre-match`, `sqyre-vision`, `sqyre-serialize` (local only; not CI) |
@@ -108,7 +107,7 @@ OCR runs on [ocrs](https://github.com/robertknight/ocrs) (pure Rust, RTen runtim
 
 ### CI and GitHub Releases
 
-Push/PR to `main` runs a `check` job (fmt/clippy/deny/machete, doctests, `make smoke`, and a `cargo-sources.json` ↔ `Cargo.lock` drift check), a parallel `test` job running instrumented coverage (`make coverage` + floors), an `android-check` job on the Android image, and a Windows job that tests OS-agnostic crates (`sqyre-domain`, `sqyre-varref`, `sqyre-serialize`, `sqyre-validate`, `sqyre-persist`) — **not** a GitHub Release. Capture, hotkeys, and GPU UI tests stay Linux-only. Criterion benches (`make bench`) are local-only.
+Push/PR to `main` runs a `check` job (`diff-quality`, fmt/clippy/deny/machete, doctests, `make smoke`, and a `cargo-sources.json` ↔ `Cargo.lock` drift check), a parallel `test` job running instrumented coverage (`make coverage` + floors), an `android-check` job on the Android image, and a Windows job that tests OS-agnostic crates (`sqyre-domain`, `sqyre-varref`, `sqyre-serialize`, `sqyre-validate`, `sqyre-persist`) — **not** a GitHub Release. Capture, hotkeys, and GPU UI tests stay Linux-only. Criterion benches (`make bench`) are local-only. `diff-quality` looks at the pull-request or push diff, not the whole tree.
 
 Releases come from [`.github/workflows/main.yml`](../.github/workflows/main.yml) on **schedule** or **manual dispatch** only:
 

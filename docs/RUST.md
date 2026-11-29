@@ -52,7 +52,7 @@ make                 # ./bin/sqyre (debug)
 make release         # fmt + check, then ./bin/sqyre (release)
 make windows         # fmt + check, then ./bin/sqyre.exe (Docker MinGW cross / native on Windows)
 make macos           # fmt + check, then ./bin/sqyre (macOS host)
-make check           # fmt --check + clippy (-D warnings) + cargo deny
+make check           # diff-quality + fmt --check + clippy (-D warnings) + cargo deny + machete
 make test            # cargo nextest (falls back to cargo test)
 make smoke           # debug bin/sqyre --version
 make bench           # criterion (match / vision / serialize; not CI)
@@ -69,9 +69,7 @@ cargo nextest run --workspace
 cargo run -p sqyre-app
 ```
 
-Optional host tools (also installed in the `.devcontainer` image): `cargo-nextest`, `cargo-deny`, `cargo-llvm-cov`, `cargo-machete`, `lefthook`.
-
-Pre-push hooks: the image runs `lefthook install` on attach (`make check-fmt` / `clippy` / `deny` / `machete`, and flatpak cargo-sources sync). On the host, install [lefthook](https://lefthook.dev) then `lefthook install`.
+Optional host tools (also installed in the `.devcontainer` image): `cargo-nextest`, `cargo-deny`, `cargo-llvm-cov`, `cargo-machete`.
 
 Do not expect X11 inside the container — build there, run the binary on the host.
 
