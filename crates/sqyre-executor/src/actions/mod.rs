@@ -36,7 +36,7 @@ mod tests {
         macro_.root = root_loop(vec![Action::new(ActionKind::SetVariable {
             assignments: vec![VariableAssignment::new(
                 "out",
-                ScalarValue::String("${n}*2+1".into()),
+                ScalarValue::String("{n}*2+1".into()),
             )],
         })]);
         execute_macro(&mut macro_, &mut backend).unwrap();
@@ -98,7 +98,7 @@ mod tests {
                 name: "inc".into(),
                 match_mode: "all".into(),
                 clauses: vec![ConditionClause {
-                    left: ScalarValue::String("${i}".into()),
+                    left: ScalarValue::String("{i}".into()),
                     operator: ConditionOperator::NotEquals,
                     right: ScalarValue::String("3".into()),
                 }],
@@ -111,7 +111,7 @@ mod tests {
                 Action::new(ActionKind::SetVariable {
                     assignments: vec![VariableAssignment::new(
                         "i",
-                        ScalarValue::String("${i}+1".into()),
+                        ScalarValue::String("{i}+1".into()),
                     )],
                 }),
             ],

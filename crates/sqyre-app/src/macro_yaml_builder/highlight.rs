@@ -16,7 +16,7 @@ enum Tok {
     Str,
     Literal,
     Comment,
-    /// `${name}` variable reference.
+    /// `{name}` variable reference.
     Var,
     /// `Program~Entity` catalog reference.
     Ref,
@@ -146,22 +146,20 @@ fn classify(scalar: &str) -> Tok {
     }
 }
 
-/// Push `text` (starting at byte `at`) as `tok`, splitting out `${var}` references.
+/// Push `text` (starting at byte `at`) as `tok`, splitting out `{var}` references.
 fn push_with_vars(at: usize, text: &str, tok: Tok, out: &mut Vec<(Range<usize>, Tok)>) {
-    let mut i = 0;
-    while let Some(open) = text[i..].find("${") {
-        let open = i + open;
-        let Some(close) = text[open..].find('}').map(|c| open + c + 1) else {
-            break;
-        };
-        if open > i {
-            out.push((at + i..at + open, tok));
-        }
-        out.push((at + open..at + close, Tok::Var));
-        i = close;
+    if text.is_empty() {
+        return;
     }
-    if i < text.len() {
-        out.push((at + i..at + text.len(), tok));
+    let mut i = 0;
+    for seg in sqyre_varref::segments(text) {
+        let len = seg.text.len();
+        if len == 0 {
+            continue;
+        }
+        let kind = if seg.is_ref { Tok::Var } else { tok };
+        out.push((at + i..at + i + len, kind));
+        i += len;
     }
 }
 
@@ -265,7 +263,7 @@ mod tests {
             "  - type: imagesearch  # find it",
             "    targets:",
             "    - Shop~Potion",
-            "  text: \"hi ${name}\" # c",
+            "  text: \"hi {name}\" # c",
             "# only a comment",
             "-",
             "",
@@ -294,11 +292,11 @@ mod tests {
 
     #[test]
     fn variables_and_comments() {
-        let t = toks("text: go ${x} now # note");
-        assert!(t.contains(&("${x}", Tok::Var)));
+        let t = toks("text: go {x} now # note");
+        assert!(t.contains(&("{x}", Tok::Var)));
         assert_eq!(t.last(), Some(&("# note", Tok::Comment)));
-        let q = toks("text: \"${a}b\"");
-        assert!(q.contains(&("${a}", Tok::Var)));
+        let q = toks("text: \"{a}b\"");
+        assert!(q.contains(&("{a}", Tok::Var)));
         assert!(q.contains(&("b\"", Tok::Str)));
     }
 

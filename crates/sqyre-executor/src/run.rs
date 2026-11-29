@@ -754,7 +754,7 @@ mod tests {
                     name: "ok".into(),
                     match_mode: "all".into(),
                     clauses: vec![sqyre_domain::ConditionClause {
-                        left: ScalarValue::String("${flag}".into()),
+                        left: ScalarValue::String("{flag}".into()),
                         operator: ConditionOperator::Equals,
                         right: ScalarValue::String("yes".into()),
                     }],
@@ -769,7 +769,7 @@ mod tests {
                     name: "no".into(),
                     match_mode: "all".into(),
                     clauses: vec![sqyre_domain::ConditionClause {
-                        left: ScalarValue::String("${flag}".into()),
+                        left: ScalarValue::String("{flag}".into()),
                         operator: ConditionOperator::Equals,
                         right: ScalarValue::String("no".into()),
                     }],
@@ -831,7 +831,7 @@ mod tests {
                 name: "no".into(),
                 match_mode: "all".into(),
                 clauses: vec![sqyre_domain::ConditionClause {
-                    left: ScalarValue::String("${flag}".into()),
+                    left: ScalarValue::String("{flag}".into()),
                     operator: ConditionOperator::Equals,
                     right: ScalarValue::String("no".into()),
                 }],
@@ -880,7 +880,7 @@ mod tests {
                     right: ScalarValue::String("y".into()),
                 },
                 sqyre_domain::ConditionClause {
-                    left: ScalarValue::String("${name}".into()),
+                    left: ScalarValue::String("{name}".into()),
                     operator: ConditionOperator::Contains,
                     right: ScalarValue::String("ell".into()),
                 },
@@ -894,7 +894,7 @@ mod tests {
         assert!(eval_clauses(
             MatchMode::All,
             &[sqyre_domain::ConditionClause {
-                left: ScalarValue::String("${item}".into()),
+                left: ScalarValue::String("{item}".into()),
                 operator: ConditionOperator::Equals,
                 right: ScalarValue::String("Mistfall Hunter".into()),
             }],
@@ -905,12 +905,12 @@ mod tests {
             MatchMode::All,
             &[
                 sqyre_domain::ConditionClause {
-                    left: ScalarValue::String("${name}".into()),
+                    left: ScalarValue::String("{name}".into()),
                     operator: ConditionOperator::StartsWith,
                     right: ScalarValue::String("he".into()),
                 },
                 sqyre_domain::ConditionClause {
-                    left: ScalarValue::String("${name}".into()),
+                    left: ScalarValue::String("{name}".into()),
                     operator: ConditionOperator::EndsWith,
                     right: ScalarValue::String("lo".into()),
                 },
@@ -920,7 +920,7 @@ mod tests {
                     right: ScalarValue::Null,
                 },
                 sqyre_domain::ConditionClause {
-                    left: ScalarValue::String("${empty}".into()),
+                    left: ScalarValue::String("{empty}".into()),
                     operator: ConditionOperator::IsEmpty,
                     right: ScalarValue::Null,
                 },
@@ -988,11 +988,11 @@ mod tests {
         macro_
             .variables
             .set("flag", ScalarValue::String("yes".into()));
-        // `${flag}` must look up "flag", not the expanded value "yes".
+        // `{flag}` must look up "flag", not the expanded value "yes".
         assert!(eval_clauses(
             MatchMode::All,
             &[sqyre_domain::ConditionClause {
-                left: ScalarValue::String("${flag}".into()),
+                left: ScalarValue::String("{flag}".into()),
                 operator: ConditionOperator::IsSet,
                 right: ScalarValue::Null,
             }],
@@ -1002,7 +1002,7 @@ mod tests {
         assert!(!eval_clauses(
             MatchMode::All,
             &[sqyre_domain::ConditionClause {
-                left: ScalarValue::String("${missing}".into()),
+                left: ScalarValue::String("{missing}".into()),
                 operator: ConditionOperator::IsSet,
                 right: ScalarValue::Null,
             }],
@@ -1035,7 +1035,7 @@ mod tests {
         macro_.root = root_loop(vec![Action::new(ActionKind::SetVariable {
             assignments: vec![VariableAssignment::new(
                 "msg",
-                sqyre_domain::ScalarValue::String("hello ${base}".into()),
+                sqyre_domain::ScalarValue::String("hello {base}".into()),
             )],
         })]);
         execute_macro(&mut macro_, &mut backend).unwrap();
@@ -1045,7 +1045,7 @@ mod tests {
         );
 
         macro_.root = root_loop(vec![Action::new(ActionKind::Type {
-            text: "hi ${missing}".into(),
+            text: "hi {missing}".into(),
             delay_ms: 0,
         })]);
         let err = execute_macro(&mut macro_, &mut backend).unwrap_err();

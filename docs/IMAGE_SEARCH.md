@@ -29,7 +29,7 @@ On a hit, builtin variables include `ItemName`, `VariantName` (empty for Origina
 
 ![Two kinds of Search area](images/image-search-area-types.png)
 
-Match centers feed **Output X** / **Output Y**. Nest a **Move** to `General~Image Search Reference` (`${foundX}` / `${foundY}`) to follow each hit:
+Match centers feed **Output X** / **Output Y**. Nest a **Move** to `General~Image Search Reference` (`{foundX}` / `{foundY}`) to follow each hit:
 
 ![From hit to mouse move](images/image-search-found-to-move.png)
 

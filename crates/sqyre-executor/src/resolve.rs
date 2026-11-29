@@ -70,12 +70,9 @@ fn eval_one_clause(c: &sqyre_domain::ConditionClause, macro_: &Macro) -> Result<
     })
 }
 
-/// Name for `is set`: strip `${…}` / `{…}`, otherwise use the trimmed literal.
+/// Name for `is set`: strip `{…}`, otherwise use the trimmed literal.
 fn variable_name_for_is_set(raw: &str) -> &str {
     let t = raw.trim();
-    if let Some(inner) = t.strip_prefix("${").and_then(|x| x.strip_suffix('}')) {
-        return inner.trim();
-    }
     if let Some(inner) = t.strip_prefix('{').and_then(|x| x.strip_suffix('}')) {
         return inner.trim();
     }

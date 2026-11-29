@@ -4,6 +4,10 @@ use crate::{evaluate_expression, numeric_to_scalar, ResolveError, ScalarValue, V
 
 type Result<T> = std::result::Result<T, ResolveError>;
 
+pub fn text_has_var_ref(text: &str) -> bool {
+    sqyre_varref::contains(text)
+}
+
 /// Whether text will be evaluated as arithmetic at runtime.
 pub fn looks_like_arithmetic(text: &str) -> bool {
     let t = text.trim();
@@ -42,7 +46,7 @@ fn is_expr_number_char(b: u8) -> bool {
     b.is_ascii_digit() || b == b'.'
 }
 
-/// Expand `${references}` once. Values that themselves contain refs are left as-is.
+/// Expand `{references}` once. Values that themselves contain refs are left as-is.
 pub fn expand_variable_refs(text: &str, vars: &VariableStore) -> Result<String> {
     if !sqyre_varref::contains(text) {
         return Ok(sqyre_varref::unescape_plain(text));
@@ -67,7 +71,7 @@ pub fn expand_variable_refs(text: &str, vars: &VariableStore) -> Result<String> 
     Ok(out)
 }
 
-/// Resolve `${references}` in plain text; errors on unresolved or nested refs.
+/// Resolve `{references}` in plain text; errors on unresolved or nested refs.
 pub fn resolve_variables_in_text(text: &str, vars: &VariableStore) -> Result<String> {
     let out = expand_variable_refs(text, vars)?;
     if sqyre_varref::contains(&out) {
@@ -78,7 +82,7 @@ pub fn resolve_variables_in_text(text: &str, vars: &VariableStore) -> Result<Str
     Ok(out)
 }
 
-/// Resolve a Set action value: literals, text, `${refs}`, and arithmetic expressions.
+/// Resolve a Set action value: literals, text, `{refs}`, and arithmetic expressions.
 pub fn resolve_set_variable_value(
     value: &ScalarValue,
     vars: &VariableStore,
@@ -109,7 +113,7 @@ fn resolve_set_variable_string(text: &str, vars: &VariableStore) -> Result<Scala
     Ok(ScalarValue::String(resolved))
 }
 
-/// Resolve a scalar to `i32`: literals, `${refs}`, and arithmetic expressions.
+/// Resolve a scalar to `i32`: literals, `{refs}`, and arithmetic expressions.
 ///
 /// Used for point/search-area coordinates, wait times, loop counts, etc.
 pub fn resolve_scalar_int(v: &ScalarValue, vars: &VariableStore) -> Result<i32> {
@@ -124,14 +128,14 @@ pub fn resolve_scalar_int(v: &ScalarValue, vars: &VariableStore) -> Result<i32> 
 
 fn resolve_int_string(text: &str, vars: &VariableStore) -> Result<i32> {
     let trimmed = text.trim();
-    // Source may already be an expression with `${refs}` (evaluate_expression expands them).
+    // Source may already be an expression with `{refs}` (evaluate_expression expands them).
     if looks_like_arithmetic(trimmed) {
         let f = evaluate_expression(trimmed, vars)?;
         return Ok(f as i32);
     }
     let resolved = resolve_variables_in_text(trimmed, vars)?;
     let resolved = resolved.trim();
-    // A lone `${ref}` can expand to an expression (e.g. builtin-built formulas).
+    // A lone `{ref}` can expand to an expression (e.g. builtin-built formulas).
     if looks_like_arithmetic(resolved) {
         let f = evaluate_expression(resolved, vars)?;
         return Ok(f as i32);
@@ -149,7 +153,7 @@ mod tests {
     fn resolves_plain_text_and_refs() {
         let mut vars = VariableStore::new();
         vars.set("x", ScalarValue::Int(5));
-        let v = resolve_set_variable_value(&ScalarValue::String("${x}".into()), &vars).unwrap();
+        let v = resolve_set_variable_value(&ScalarValue::String("{x}".into()), &vars).unwrap();
         assert_eq!(v, ScalarValue::Int(5));
 
         let v = resolve_set_variable_value(&ScalarValue::String("plain".into()), &vars).unwrap();
@@ -161,7 +165,7 @@ mod tests {
         let mut vars = VariableStore::new();
         vars.set("x", ScalarValue::Int(5));
         assert_eq!(
-            expand_variable_refs("show $${x} and ${x}", &vars).unwrap(),
+            expand_variable_refs("show ${x} and {x}", &vars).unwrap(),
             "show ${x} and 5"
         );
         assert_eq!(
@@ -174,7 +178,7 @@ mod tests {
     fn evaluates_arithmetic_expressions() {
         let mut vars = VariableStore::new();
         vars.set("x", ScalarValue::Int(5));
-        let v = resolve_set_variable_value(&ScalarValue::String("1+${x}".into()), &vars).unwrap();
+        let v = resolve_set_variable_value(&ScalarValue::String("1+{x}".into()), &vars).unwrap();
         assert_eq!(v, ScalarValue::Int(6));
     }
 
@@ -192,7 +196,7 @@ mod tests {
         vars.set("w", ScalarValue::Int(1920));
         // Expression with refs (typical point formula).
         assert_eq!(
-            resolve_scalar_int(&ScalarValue::String("${ox}+(${w}/2)".into()), &vars).unwrap(),
+            resolve_scalar_int(&ScalarValue::String("{ox}+({w}/2)".into()), &vars).unwrap(),
             3520
         );
         // Already-expanded expression (builtin resolution left a formula string).
@@ -203,7 +207,7 @@ mod tests {
         // Ref whose value is itself an expression.
         vars.set("formula", ScalarValue::String("2560+(1920/2)".into()));
         assert_eq!(
-            resolve_scalar_int(&ScalarValue::String("${formula}".into()), &vars).unwrap(),
+            resolve_scalar_int(&ScalarValue::String("{formula}".into()), &vars).unwrap(),
             3520
         );
     }

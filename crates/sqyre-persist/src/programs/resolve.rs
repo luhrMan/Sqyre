@@ -10,9 +10,9 @@ use sqyre_domain::{
 use sqyre_ports::{CollectionArea, PortError};
 use std::path::PathBuf;
 
-/// Runtime screen coords (e.g. `${foundX}`) must not be remapped by catalog DPI/resolution.
+/// Runtime screen coords (e.g. `{foundX}`) must not be remapped by catalog DPI/resolution.
 fn scalar_has_runtime_ref(v: &ScalarValue) -> bool {
-    matches!(v, ScalarValue::String(s) if s.contains("${"))
+    matches!(v, ScalarValue::String(s) if sqyre_domain::text_has_var_ref(s))
 }
 
 impl ProgramCatalog {
@@ -147,7 +147,7 @@ impl ProgramCatalog {
             .map_err(|e| PortError::invalid(format!("point X: {e}")))?;
         let y = resolve_scalar_int(&pt.y, &macro_.variables)
             .map_err(|e| PortError::invalid(format!("point Y: {e}")))?;
-        // Image Search Reference (`${foundX}`/`${foundY}`) and similar points already
+        // Image Search Reference (`{foundX}`/`{foundY}`) and similar points already
         // hold live screen pixels — remapping by stored bucket scale warps them on DPI≠100%.
         if scalar_has_runtime_ref(&pt.x) || scalar_has_runtime_ref(&pt.y) {
             return Ok((x, y));

@@ -566,8 +566,8 @@ General:
       points:
         Image Search Reference:
           name: Image Search Reference
-          x: ${foundX}
-          y: ${foundY}
+          x: "{foundX}"
+          y: "{foundY}"
 "#;
         let mut cat = catalog_yaml(yaml);
         cat.set_resolution_key("1920x1080");

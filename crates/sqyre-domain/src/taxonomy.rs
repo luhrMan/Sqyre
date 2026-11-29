@@ -120,7 +120,7 @@ const ACTION_TYPE_TABLE: &[ActionTypeMeta] = &[
         type_key: "setvariable",
         label: "Set",
         description:
-            "Assigns a value to a variable; arithmetic expressions and ${refs} are evaluated.",
+            "Assigns a value to a variable; arithmetic expressions and {refs} are evaluated.",
         color_category: "Variables",
         color_key: ACTION_COLOR_KEY_VARIABLES,
         icon: "x",

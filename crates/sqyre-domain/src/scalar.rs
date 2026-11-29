@@ -3,7 +3,7 @@
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use std::path::Path;
 
-/// Operand / count / time value: literal number or string (often `${var}`).
+/// Operand / count / time value: literal number or string (often `{var}`).
 #[derive(Debug, Clone, PartialEq, Default)]
 pub enum ScalarValue {
     Int(i64),
@@ -135,10 +135,10 @@ pub const GENERAL_PROGRAM: &str = "General";
 /// Scratch program for macro-recording temp points; overwritten each recording.
 pub const TEMPORARY_PROGRAM: &str = "temporary";
 
-/// `General` point that resolves to detection match coordinates (`${foundX}` / `${foundY}`).
+/// `General` point that resolves to detection match coordinates (`{foundX}` / `{foundY}`).
 pub const IMAGE_SEARCH_REFERENCE: &str = "Image Search Reference";
 
-/// `General` point that resolves to the ForEachCell center (`${CellX}` / `${CellY}`).
+/// `General` point that resolves to the ForEachCell center (`{CellX}` / `{CellY}`).
 pub const CELL_COORDINATES: &str = "Cell Coordinates";
 
 /// `General` search area that resolves to the current ForEachCell bounds.
@@ -308,7 +308,7 @@ mod tests {
             ScalarValue::Bool(true),
             ScalarValue::Int(42),
             ScalarValue::Float(1.5),
-            ScalarValue::String("${x}".into()),
+            ScalarValue::String("{x}".into()),
         ] {
             let y = v.to_yaml_value();
             assert_eq!(ScalarValue::from_yaml_value(&y), v);

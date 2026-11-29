@@ -154,7 +154,7 @@ impl<Num: egui::emath::Numeric> Widget for NumEntry<'_, Num> {
     }
 }
 
-/// Pure integer literal (no `${var}` / expressions) — string fields can only
+/// Pure integer literal (no `{var}` / expressions) — string fields can only
 /// step while the text is a plain number.
 pub(crate) fn pure_i32(s: &str) -> Option<i32> {
     let t = s.trim();

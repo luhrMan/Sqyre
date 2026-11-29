@@ -274,7 +274,7 @@ pub fn validate_variable_assignment_name(name: &str) -> Result<()> {
 }
 
 /// Outcome of validating a variable entry value in the UI.
-/// Warnings (unknown `${var}`) do not block submit; errors do.
+/// Warnings (unknown `{var}`) do not block submit; errors do.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct EntryValidation {
     pub warning: String,
@@ -419,7 +419,7 @@ pub fn validate_set_variable_value(text: &str, macro_: Option<&Macro>) -> EntryV
     v
 }
 
-/// Warning-only check for `${variable}` references.
+/// Warning-only check for `{variable}` references.
 pub fn validate_variable_references(text: &str, macro_: Option<&Macro>) -> EntryValidation {
     EntryValidation {
         warning: unknown_variable_warning(text, macro_),
@@ -907,9 +907,9 @@ mod tests {
 
     #[test]
     fn search_area_bounds_skips_non_literal_and_rejects_bad_dims() {
-        // Any non-literal coord (empty or ${var}) skips the bounds check.
+        // Any non-literal coord (empty or {var}) skips the bounds check.
         assert!(validate_search_area_literal_bounds("", "0", "10", "10").is_ok());
-        assert!(validate_search_area_literal_bounds("0", "${y}", "10", "10").is_ok());
+        assert!(validate_search_area_literal_bounds("0", "{y}", "10", "10").is_ok());
         assert!(validate_search_area_literal_bounds("0", "0", "", "10").is_ok());
         assert!(validate_search_area_literal_bounds("0", "0", "10", " ").is_ok());
         // Float literals coerce to i32.
@@ -936,7 +936,7 @@ mod tests {
         assert!(!looks_like_expression(""));
         assert!(!looks_like_expression("plain_name"));
         assert!(looks_like_expression("a + b"));
-        assert!(looks_like_expression("${x}"));
+        assert!(looks_like_expression("{x}"));
         assert!(looks_like_expression("100%"));
     }
 
@@ -950,11 +950,11 @@ mod tests {
             ..Default::default()
         });
         // No macro / empty text → no warning.
-        assert!(unknown_variable_warning("${x}", None).is_empty());
+        assert!(unknown_variable_warning("{x}", None).is_empty());
         assert!(unknown_variable_warning("  ", Some(&m)).is_empty());
         // Known vars and empty-name refs produce no warning.
-        assert!(unknown_variable_warning("${known}", Some(&m)).is_empty());
-        let w = unknown_variable_warning("${b} ${a} ${a}", Some(&m));
+        assert!(unknown_variable_warning("{known}", Some(&m)).is_empty());
+        let w = unknown_variable_warning("{b} {a} {a}", Some(&m));
         assert!(
             w.contains("unknown variables") && w.contains("a") && w.contains("b"),
             "{w}"
@@ -1031,7 +1031,7 @@ mod tests {
 
     #[test]
     fn variable_name_rejects_braces() {
-        assert!(validate_variable_name("${x}").is_err());
+        assert!(validate_variable_name("{x}").is_err());
         assert!(validate_variable_name("ok").is_ok());
     }
 
@@ -1058,7 +1058,7 @@ mod tests {
         assert!(validate_item_grid_fields("2", "3", "-1").is_err());
         assert!(validate_search_area_literal_bounds("0", "0", "10", "10").is_ok());
         assert!(validate_search_area_literal_bounds("10", "10", "10", "10").is_err());
-        assert!(validate_search_area_literal_bounds("${a}", "0", "10", "10").is_ok());
+        assert!(validate_search_area_literal_bounds("{a}", "0", "10", "10").is_ok());
     }
 
     fn pause(keys: &[&str]) -> Action {
@@ -1171,8 +1171,8 @@ mod tests {
 
         assert!(!validate_set_variable_value("hello world", Some(&m)).blocks_submit());
         assert!(!validate_set_variable_value("Mistfall Hunter Item", None).blocks_submit());
-        assert!(!validate_set_variable_value("1+${x}", Some(&m)).blocks_submit());
-        let missing = validate_set_variable_value("${missing}", Some(&m));
+        assert!(!validate_set_variable_value("1+{x}", Some(&m)).blocks_submit());
+        let missing = validate_set_variable_value("{missing}", Some(&m));
         assert!(!missing.blocks_submit());
         assert!(!missing.warning.is_empty());
         assert!(validate_set_variable_value("1 + ", Some(&m)).blocks_submit());
@@ -1205,17 +1205,17 @@ mod tests {
 
         assert_eq!(preview_calculate("", &m).unwrap(), "");
         assert_eq!(preview_calculate("2 + 3", &m).unwrap(), "= 5");
-        assert_eq!(preview_calculate("${count} * 2", &m).unwrap(), "= 10");
+        assert_eq!(preview_calculate("{count} * 2", &m).unwrap(), "= 10");
         assert_eq!(
-            preview_calculate("${label} + 1", &m).unwrap(),
+            preview_calculate("{label} + 1", &m).unwrap(),
             "valid (result depends on runtime values)"
         );
         assert_eq!(
-            preview_calculate("${result} + 1", &m).unwrap(),
+            preview_calculate("{result} + 1", &m).unwrap(),
             "valid (result depends on runtime values)"
         );
         assert_eq!(
-            preview_calculate("${missing} + 1", &m).unwrap(),
+            preview_calculate("{missing} + 1", &m).unwrap(),
             "valid (result depends on runtime values)"
         );
     }
@@ -1237,7 +1237,7 @@ mod tests {
         assert!(!validate_numeric_expression("100", None).blocks_submit());
         assert!(!validate_numeric_expression("1+2", None).blocks_submit());
         assert!(validate_numeric_expression("1 + ", None).blocks_submit());
-        assert!(!validate_numeric_expression("${x}", None).blocks_submit());
+        assert!(!validate_numeric_expression("{x}", None).blocks_submit());
     }
 
     #[test]
@@ -1250,10 +1250,10 @@ mod tests {
             description: String::new(),
         });
         m.init_runtime_variables();
-        let ok = validate_variable_references("${x}", Some(&m));
+        let ok = validate_variable_references("{x}", Some(&m));
         assert!(!ok.blocks_submit());
         assert!(ok.warning.is_empty());
-        let warn = validate_variable_references("${missing}", Some(&m));
+        let warn = validate_variable_references("{missing}", Some(&m));
         assert!(!warn.blocks_submit());
         assert!(!warn.warning.is_empty());
     }
@@ -1485,7 +1485,7 @@ mod tests {
                 name: "c".into(),
                 match_mode: sqyre_domain::MatchMode::All,
                 clauses: vec![sqyre_domain::ConditionClause {
-                    left: ScalarValue::String("${ItemName}".into()),
+                    left: ScalarValue::String("{ItemName}".into()),
                     operator: sqyre_domain::ConditionOperator::Equals,
                     right: ScalarValue::String("Mistfall Hunter Item Top".into()),
                 }],

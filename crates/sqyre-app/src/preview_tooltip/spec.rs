@@ -348,7 +348,7 @@ mod tests {
             coord_to_literal(&ScalarValue::String("40".into())),
             Some(40)
         );
-        assert_eq!(coord_to_literal(&ScalarValue::String("${x}".into())), None);
+        assert_eq!(coord_to_literal(&ScalarValue::String("{x}".into())), None);
         assert_eq!(coord_to_literal(&ScalarValue::Null), None);
     }
 

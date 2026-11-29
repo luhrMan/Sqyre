@@ -11,8 +11,8 @@ use sqyre_domain::{
 /// search areas + 2×2 Collection per monitor (quadrants / halves via cell ranges),
 /// and per-monitor corner / center / corner-mid Points. Coordinates are
 /// **monitor-relative** (origin at each slot's top-left).
-/// Always ensures [`IMAGE_SEARCH_REFERENCE`] (`${foundX}` / `${foundY}`),
-/// [`CELL_COORDINATES`] (`${CellX}` / `${CellY}`), and [`CELL_BOUNDS`] are present.
+/// Always ensures [`IMAGE_SEARCH_REFERENCE`] (`{foundX}` / `{foundY}`),
+/// [`CELL_COORDINATES`] (`{CellX}` / `{CellY}`), and [`CELL_BOUNDS`] are present.
 /// Blank detection actions default to [`DEFAULT_SEARCH_AREA`] (`Monitor 1 Center Square`).
 ///
 /// Re-runs against the live (shared) monitor list so displays are added or
@@ -63,8 +63,8 @@ fn ensure_image_search_reference(catalog: &mut ProgramCatalog) -> Result<bool> {
         ProgramPoint {
             name: IMAGE_SEARCH_REFERENCE.into(),
             monitor: 1,
-            x: ScalarValue::String("${foundX}".into()),
-            y: ScalarValue::String("${foundY}".into()),
+            x: ScalarValue::String("{foundX}".into()),
+            y: ScalarValue::String("{foundY}".into()),
         },
     )?;
     Ok(true)
@@ -79,8 +79,8 @@ fn ensure_cell_coordinates(catalog: &mut ProgramCatalog) -> Result<bool> {
         ProgramPoint {
             name: CELL_COORDINATES.into(),
             monitor: 1,
-            x: ScalarValue::String("${CellX}".into()),
-            y: ScalarValue::String("${CellY}".into()),
+            x: ScalarValue::String("{CellX}".into()),
+            y: ScalarValue::String("{CellY}".into()),
         },
     )?;
     Ok(true)
@@ -95,10 +95,10 @@ fn ensure_cell_bounds(catalog: &mut ProgramCatalog) -> Result<bool> {
         ProgramSearchArea {
             name: CELL_BOUNDS.into(),
             monitor: 1,
-            left_x: ScalarValue::String("${CellLeft}".into()),
-            top_y: ScalarValue::String("${CellTop}".into()),
-            right_x: ScalarValue::String("${CellRight}".into()),
-            bottom_y: ScalarValue::String("${CellBottom}".into()),
+            left_x: ScalarValue::String("{CellLeft}".into()),
+            top_y: ScalarValue::String("{CellTop}".into()),
+            right_x: ScalarValue::String("{CellRight}".into()),
+            bottom_y: ScalarValue::String("{CellBottom}".into()),
         },
     )?;
     Ok(true)
@@ -512,13 +512,10 @@ mod tests {
         assert_eq!(areas.len(), 3);
         assert!(areas.contains_key(CELL_BOUNDS));
         let cell_bounds = &areas[CELL_BOUNDS];
-        assert_eq!(
-            cell_bounds.left_x,
-            ScalarValue::String("${CellLeft}".into())
-        );
+        assert_eq!(cell_bounds.left_x, ScalarValue::String("{CellLeft}".into()));
         assert_eq!(
             cell_bounds.bottom_y,
-            ScalarValue::String("${CellBottom}".into())
+            ScalarValue::String("{CellBottom}".into())
         );
 
         let monitor = &areas["Monitor 1"];
@@ -560,11 +557,11 @@ mod tests {
             ScalarValue::Int(810)
         );
         let found = &points[IMAGE_SEARCH_REFERENCE];
-        assert_eq!(found.x, ScalarValue::String("${foundX}".into()));
-        assert_eq!(found.y, ScalarValue::String("${foundY}".into()));
+        assert_eq!(found.x, ScalarValue::String("{foundX}".into()));
+        assert_eq!(found.y, ScalarValue::String("{foundY}".into()));
         let cell = &points[CELL_COORDINATES];
-        assert_eq!(cell.x, ScalarValue::String("${CellX}".into()));
-        assert_eq!(cell.y, ScalarValue::String("${CellY}".into()));
+        assert_eq!(cell.x, ScalarValue::String("{CellX}".into()));
+        assert_eq!(cell.y, ScalarValue::String("{CellY}".into()));
     }
 
     #[test]
@@ -616,7 +613,7 @@ mod tests {
         let p = cat.get(GENERAL_PROGRAM).unwrap();
         assert!(p.points["1920x1080"].contains_key("Monitor 1 Center"));
         let found = &p.points["1920x1080"][IMAGE_SEARCH_REFERENCE];
-        assert_eq!(found.x, ScalarValue::String("${foundX}".into()));
+        assert_eq!(found.x, ScalarValue::String("{foundX}".into()));
         assert!(!ensure_general_program(&mut cat, &[(0, 0, 1920, 1080)]).unwrap());
     }
 

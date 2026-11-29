@@ -62,7 +62,7 @@ pub(crate) struct MaskScrimCache {
     tex: TextureHandle,
 }
 
-/// Parse a mask percent field; `${var}` / empty / garbage → `default`.
+/// Parse a mask percent field; `{var}` / empty / garbage → `default`.
 pub(crate) fn mask_percent(s: &str, default: f32) -> f32 {
     let t = s.trim();
     if t.is_empty() || t.contains('$') || t.contains('{') {
@@ -272,7 +272,7 @@ mod tests {
     #[test]
     fn mask_percent_defaults_on_var_or_garbage() {
         assert_eq!(mask_percent("50", 10.0), 50.0);
-        assert_eq!(mask_percent("${x}", 50.0), 50.0);
+        assert_eq!(mask_percent("{x}", 50.0), 50.0);
         assert_eq!(mask_percent("", 40.0), 40.0);
         assert_eq!(mask_percent("nope", 33.0), 33.0);
         assert_eq!(mask_percent("150", 0.0), 100.0);

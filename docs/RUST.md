@@ -15,7 +15,7 @@ Cargo workspace at the repo root (egui + PureCV). Shipped CI releases: Linux bin
 
 | Crate | Role |
 |-------|------|
-| `sqyre-varref` | `${name}` / `{name}` grammar |
+| `sqyre-varref` | `{name}` grammar |
 | `sqyre-domain` | Macro + 21 action kinds |
 | `sqyre-ui-model` | Display params / tree pills / action colors + glyphs (app-facing UI chrome) |
 | `sqyre-serialize` | YAML codecs |

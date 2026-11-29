@@ -59,7 +59,7 @@ pub use rename::*;
 pub use scalar::*;
 pub use set_value::{
     expand_variable_refs, looks_like_arithmetic, resolve_scalar_int, resolve_set_variable_value,
-    resolve_variables_in_text,
+    resolve_variables_in_text, text_has_var_ref,
 };
 pub use taxonomy::{
     action_color_category, action_color_key, action_delay_class, action_icon,

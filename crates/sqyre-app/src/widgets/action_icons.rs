@@ -422,7 +422,7 @@ mod tests {
             ("up", "↑"),
             ("right", "→"),
             ("F12", "F12"),
-            ("${hotkey}", "$"),
+            ("{hotkey}", "$"),
             ("home", "Home"),
             ("numpad5", "Nump"),
             ("", "?"),

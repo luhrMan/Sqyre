@@ -326,7 +326,7 @@ mod tests {
 
     #[test]
     fn expression_right_click_becomes_a_number() {
-        let mut h = show_field("${x}".into(), Some(5.0..=9.0));
+        let mut h = show_field("{x}".into(), Some(5.0..=9.0));
         h.run_steps(2);
         assert!(has_role(&h, egui::accesskit::Role::TextInput));
         assert!(!has_role(&h, egui::accesskit::Role::SpinButton));

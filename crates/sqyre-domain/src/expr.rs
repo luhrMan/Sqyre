@@ -8,7 +8,7 @@ use std::f64::consts::{E, PI};
 /// Max recursive-descent depth for parentheses, unary chains, `^`, and function calls.
 pub const MAX_EXPR_RECURSION_DEPTH: usize = 64;
 
-/// Evaluate a math expression after `${var}` substitution.
+/// Evaluate a math expression after `{var}` substitution.
 /// Supports `+ - * / ^`, unary `+/-`, parentheses, functions (`sqrt`, `abs`,
 /// `round`, `floor`, `ceil`, `trunc`, `sin`, `cos`, `tan`, `ln`), and `~pi` / `~e`.
 pub fn evaluate_expression(expr: &str, vars: &VariableStore) -> Result<f64, ResolveError> {
@@ -279,8 +279,8 @@ mod tests {
     fn substitutes_vars_and_constants() {
         let mut vars = VariableStore::new();
         vars.set("x", ScalarValue::Int(-5));
-        assert_eq!(evaluate_expression("${x}+3", &vars).unwrap(), -2.0);
-        assert_eq!(evaluate_expression("${x}-250", &vars).unwrap(), -255.0);
+        assert_eq!(evaluate_expression("{x}+3", &vars).unwrap(), -2.0);
+        assert_eq!(evaluate_expression("{x}-250", &vars).unwrap(), -255.0);
         assert_eq!(evaluate_expression("-30", &vars).unwrap(), -30.0);
         let pi = evaluate_expression("~pi", &vars).unwrap();
         assert!((pi - PI).abs() < 1e-6);

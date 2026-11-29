@@ -872,12 +872,12 @@ HARD RULES
 1. Root MUST be: { type: loop, name: root, count: 1, subactions: [...] }
 2. Every action has a `type` from the allowed list below. Unknown types are invalid.
 3. Prefer Program~Entity refs over raw pixels. Use General~* when no catalog entity fits.
-4. Variables as ${name}. Declare user vars under `variables:` when needed.
+4. Variables as {name}. Declare user vars under `variables:` when needed.
 5. Detection actions (imagesearch, ocr, findpixel) put found-path steps in
    `subactions` and miss-path steps in `elseactions`. Default outputs: foundX/foundY
    or ocrText.
 6. Click/Key `state`: tap | down | up. Prefer `tap` unless holding.
-7. Wait `time` is milliseconds (int or ${var}).
+7. Wait `time` is milliseconds (int or {var}).
 8. Do not invent programs/items beyond the catalog. If an image is missing, use a
    TODO~Placeholder target and keep the scaffold valid.
 9. Omit empty optional fields. Omit uid.

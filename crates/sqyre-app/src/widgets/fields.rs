@@ -1123,12 +1123,12 @@ mod tests {
         );
     }
 
-    /// `${var}`/text content isn't steppable — no zones are registered.
+    /// `{var}`/text content isn't steppable — no zones are registered.
     #[test]
     fn num_text_edit_hides_steppers_for_non_integers() {
         use egui_kittest::kittest::Queryable;
 
-        for value in ["${x}", "abc", ""] {
+        for value in ["{x}", "abc", ""] {
             let mut h = egui_kittest::Harness::builder()
                 .with_size([200.0, 60.0])
                 .build_ui_state(

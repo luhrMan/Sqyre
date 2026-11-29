@@ -156,7 +156,7 @@ fn wait_for<T>(timeout: Duration, mut f: impl FnMut() -> Option<T>) -> Option<T>
     }
 }
 
-/// `Fx~<control>` → fixture rects; General runtime points read `${foundX}` / `${CellX}`.
+/// `Fx~<control>` → fixture rects; General runtime points read `{foundX}` / `{CellX}`.
 struct FixtureResolver<'a>(&'a Fixture);
 
 fn var_int(macro_: &Macro, name: &str) -> Result<i32, PortError> {
@@ -420,8 +420,8 @@ fn every_desktop_action_runs_against_a_real_window() {
   - type: setvariable
     assignments:
     - {variablename: pixelHit, value: 1}
-    - {variablename: pixelX, value: '${foundX}'}
-    - {variablename: pixelY, value: '${foundY}'}
+    - {variablename: pixelX, value: '{foundX}'}
+    - {variablename: pixelY, value: '{foundY}'}
 - type: findpixel
   name: absent
   searcharea: Fx~form
@@ -486,23 +486,23 @@ fn every_desktop_action_runs_against_a_real_window() {
   subactions:
   - type: setvariable
     assignments:
-    - {variablename: i, value: '${i}+1'}
+    - {variablename: i, value: '{i}+1'}
   - type: conditional
     name: stop at 3
     match: all
     clauses:
-    - {left: '${i}', operator: '==', right: '3'}
+    - {left: '{i}', operator: '==', right: '3'}
     subactions:
     - {type: loopjump, mode: break}
 - type: while
   match: all
   clauses:
-  - {left: '${n}', operator: '<', right: '4'}
+  - {left: '{n}', operator: '<', right: '4'}
   maxiterations: 10
   subactions:
   - type: setvariable
     assignments:
-    - {variablename: n, value: '${n}+1'}
+    - {variablename: n, value: '{n}+1'}
 - {type: wait, time: 20}
 - type: foreachrow
   name: rows

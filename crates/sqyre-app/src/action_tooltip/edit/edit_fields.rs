@@ -798,7 +798,7 @@ pub(super) fn assignments_editor(
                 yaml_value_field(
                     ui,
                     egui_phosphor::regular::FUNCTION,
-                    "Value (text, ${ref}, or expression)",
+                    "Value (text, {ref}, or expression)",
                     &mut a.value,
                     known_vars,
                     is_dark,
@@ -878,8 +878,8 @@ mod tests {
     fn parse_scalar_int_and_string() {
         assert_eq!(ScalarValue::parse_edit("42"), ScalarValue::Int(42));
         assert_eq!(
-            ScalarValue::parse_edit("${x}"),
-            ScalarValue::String("${x}".into())
+            ScalarValue::parse_edit("{x}"),
+            ScalarValue::String("{x}".into())
         );
         assert_eq!(ScalarValue::parse_edit(""), ScalarValue::Null);
         assert_eq!(ScalarValue::parse_edit("true"), ScalarValue::Bool(true));

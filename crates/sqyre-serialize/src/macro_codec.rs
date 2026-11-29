@@ -109,7 +109,7 @@ root:
   count: 1
   subactions:
     - type: wait
-      time: ${delay}
+      time: "{delay}"
     - type: loopjump
       mode: break
 "#;

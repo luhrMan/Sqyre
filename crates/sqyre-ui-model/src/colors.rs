@@ -101,7 +101,7 @@ pub fn default_action_pastel_color(action_type: &str, is_dark: bool) -> [u8; 4] 
     }
 }
 
-/// Nested `${var}` chip fill.
+/// Nested `{var}` chip fill.
 pub fn nested_var_ref_color(is_dark: bool) -> [u8; 4] {
     if is_dark {
         [0x46, 0x62, 0x78, 0xFF]

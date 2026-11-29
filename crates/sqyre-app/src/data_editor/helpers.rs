@@ -97,7 +97,7 @@ pub(crate) fn uuid_simple() -> String {
 }
 
 /// Parse a form coordinate as a literal number suitable for live preview capture.
-/// Returns `None` for `${var}` refs and other non-numeric expressions.
+/// Returns `None` for `{var}` refs and other non-numeric expressions.
 pub(crate) fn form_coord_literal(s: &str) -> Option<i32> {
     let s = s.trim();
     if s.is_empty() {
@@ -272,7 +272,7 @@ mod tests {
     fn form_coord_literal_rejects_refs() {
         assert_eq!(form_coord_literal("100"), Some(100));
         assert_eq!(form_coord_literal(""), Some(0));
-        assert_eq!(form_coord_literal("${x}"), None);
+        assert_eq!(form_coord_literal("{x}"), None);
         assert_eq!(form_coord_literal("1+2"), None);
     }
 

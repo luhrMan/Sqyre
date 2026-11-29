@@ -257,7 +257,7 @@ pub(crate) fn paint_summary_pill_tip(
     is_dark: bool,
 ) -> egui::Response {
     // Tip summary rows wrap whole `wrap_unit`s. Never wrap a Label of raw
-    // `${ref} - n` inside the pastel Frame: mid-row leftover width stacked the
+    // `{ref} - n` inside the pastel Frame: mid-row leftover width stacked the
     // expression while `wrap_unit` treated that tall narrow size as fitting.
     // `${}` / mid-row pills paint at natural segmented width so the unit moves
     // to the next row. Long plain Type text that already owns the tip column
@@ -346,23 +346,13 @@ fn should_show_var_name_overlay(text: &str, focused: bool) -> bool {
     !focused && !text.trim().is_empty()
 }
 
-/// Brace style for an incomplete / completed variable ref.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum RefBraceStyle {
-    /// `${name}`
-    Dollar,
-    /// `{name}` (not preceded by `$`, not an `{{` escape)
-    Brace,
-}
-
-/// Incomplete `${prefix` / `{prefix` at the caret (no closing `}` yet).
+/// Incomplete `{prefix` at the caret (no closing `}` yet).
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct IncompleteVarRef {
-    /// Character index of `$` (`${`) or `{` (bare).
+    /// Character index of `{`.
     start_char: usize,
-    /// Text after the opener up to the caret.
+    /// Text after `{` up to the caret.
     prefix: String,
-    style: RefBraceStyle,
 }
 
 /// Identifier-shaped incomplete prefix (empty, or `[A-Za-z_][A-Za-z0-9_]*`).
@@ -378,32 +368,12 @@ fn is_incomplete_ref_prefix(after: &str) -> bool {
     chars.all(|c| c.is_ascii_alphanumeric() || c == '_')
 }
 
-/// Find an open `${…` / `{…` span ending at `cursor_char` (character index).
-/// Prefers `${` when both could match.
+/// Find an open `{…` span ending at `cursor_char` (character index).
+///
+/// `{{` is a literal-`{` escape. `{` after `$` is not a reference.
 fn find_incomplete_var_ref(text: &str, cursor_char: usize) -> Option<IncompleteVarRef> {
-    find_incomplete_dollar_ref(text, cursor_char)
-        .or_else(|| find_incomplete_bare_brace_ref(text, cursor_char))
-}
-
-fn find_incomplete_dollar_ref(text: &str, cursor_char: usize) -> Option<IncompleteVarRef> {
-    let before: String = text.chars().take(cursor_char).collect();
-    let start_byte = before.rfind("${")?;
-    let after = &before[start_byte + 2..];
-    if after.contains('}') || !is_incomplete_ref_prefix(after) {
-        return None;
-    }
-    let start_char = before[..start_byte].chars().count();
-    Some(IncompleteVarRef {
-        start_char,
-        prefix: after.to_string(),
-        style: RefBraceStyle::Dollar,
-    })
-}
-
-fn find_incomplete_bare_brace_ref(text: &str, cursor_char: usize) -> Option<IncompleteVarRef> {
     let before: String = text.chars().take(cursor_char).collect();
     let start_byte = before.rfind('{')?;
-    // `${` is handled by the dollar path; `{{` is a literal-`{` escape.
     if start_byte > 0 {
         let prev = before[..start_byte].chars().next_back()?;
         if prev == '$' || prev == '{' {
@@ -418,7 +388,6 @@ fn find_incomplete_bare_brace_ref(text: &str, cursor_char: usize) -> Option<Inco
     Some(IncompleteVarRef {
         start_char,
         prefix: after.to_string(),
-        style: RefBraceStyle::Brace,
     })
 }
 
@@ -441,11 +410,8 @@ fn var_completion_options(prefix: &str, known: &KnownVariableNames, limit: usize
         .collect()
 }
 
-fn format_ref_insertion(style: RefBraceStyle, name: &str) -> String {
-    match style {
-        RefBraceStyle::Dollar => format!("${{{name}}}"),
-        RefBraceStyle::Brace => format!("{{{name}}}"),
-    }
+fn format_ref_insertion(name: &str) -> String {
+    format!("{{{name}}}")
 }
 
 fn apply_var_completion(
@@ -453,11 +419,10 @@ fn apply_var_completion(
     start_char: usize,
     cursor_char: usize,
     name: &str,
-    style: RefBraceStyle,
 ) -> usize {
     let start_byte = byte_index_from_char_index(value, start_char);
     let end_byte = byte_index_from_char_index(value, cursor_char);
-    let insertion = format_ref_insertion(style, name);
+    let insertion = format_ref_insertion(name);
     value.replace_range(start_byte..end_byte, &insertion);
     start_char + insertion.chars().count()
 }
@@ -558,7 +523,7 @@ fn var_ref_text_edit(
     };
     if multiline.is_none() {
         // Same S-stroke column as `num_entry`; appears only while the text is
-        // a pure integer (`${var}`/expression content gets plain text editing).
+        // a pure integer (`{var}`/expression content gets plain text editing).
         crate::widgets::num_entry::string_steppers(
             ui,
             id,
@@ -672,7 +637,7 @@ pub(crate) fn show_var_ref_autocomplete(
                 ui.set_max_width(popup_width);
                 for (i, name) in suggestions.iter().enumerate() {
                     let selected = i == nav.selected;
-                    let label = format_ref_insertion(incomplete.style, name);
+                    let label = format_ref_insertion(name);
                     let resp =
                         ui.selectable_label(selected, egui::RichText::new(label).monospace());
                     if resp.clicked() {
@@ -686,13 +651,7 @@ pub(crate) fn show_var_ref_autocomplete(
         });
 
     if let Some(name) = chosen {
-        let new_cursor = apply_var_completion(
-            value,
-            incomplete.start_char,
-            cursor_char,
-            &name,
-            incomplete.style,
-        );
+        let new_cursor = apply_var_completion(value, incomplete.start_char, cursor_char, &name);
         if let Some(mut state) = TextEditState::load(ui.ctx(), edit_id) {
             state
                 .cursor
@@ -1016,11 +975,11 @@ mod tests {
 
     #[test]
     fn var_ref_overlay_only_when_unfocused_with_ref() {
-        assert!(should_show_var_ref_overlay("${x}", false));
-        assert!(!should_show_var_ref_overlay("${x}", true));
+        assert!(should_show_var_ref_overlay("{x}", false));
+        assert!(!should_show_var_ref_overlay("{x}", true));
         assert!(!should_show_var_ref_overlay("plain", false));
         assert!(!should_show_var_ref_overlay("", false));
-        assert!(should_show_var_ref_overlay("1+${count}", false));
+        assert!(should_show_var_ref_overlay("1+{count}", false));
     }
 
     #[test]
@@ -1219,36 +1178,21 @@ mod tests {
 
     #[test]
     fn incomplete_var_ref_at_caret() {
-        let r = find_incomplete_var_ref("${", 2).unwrap();
-        assert_eq!(r.start_char, 0);
-        assert_eq!(r.prefix, "");
-        assert_eq!(r.style, RefBraceStyle::Dollar);
-
-        let r = find_incomplete_var_ref("x=${co", 6).unwrap();
-        assert_eq!(r.start_char, 2);
-        assert_eq!(r.prefix, "co");
-        assert_eq!(r.style, RefBraceStyle::Dollar);
-
         let r = find_incomplete_var_ref("x={co", 5).unwrap();
         assert_eq!(r.start_char, 2);
         assert_eq!(r.prefix, "co");
-        assert_eq!(r.style, RefBraceStyle::Brace);
 
         let r = find_incomplete_var_ref("{", 1).unwrap();
         assert_eq!(r.start_char, 0);
         assert_eq!(r.prefix, "");
-        assert_eq!(r.style, RefBraceStyle::Brace);
 
-        assert!(find_incomplete_var_ref("${count}", 8).is_none());
         assert!(find_incomplete_var_ref("{count}", 7).is_none());
         assert!(find_incomplete_var_ref("plain", 5).is_none());
-        assert!(find_incomplete_var_ref("${a b", 5).is_none());
         assert!(find_incomplete_var_ref("{a b", 4).is_none());
-        // `{{` is a literal-`{` escape, not an open bare ref.
+        // `{{` is a literal-`{` escape. `$` before `{` is not a reference.
         assert!(find_incomplete_var_ref("{{co", 4).is_none());
-        // Prefer `${` when both openers could apply.
-        let r = find_incomplete_var_ref("a=${b", 5).unwrap();
-        assert_eq!(r.style, RefBraceStyle::Dollar);
+        assert!(find_incomplete_var_ref("a=${b", 5).is_none());
+        assert!(find_incomplete_var_ref("${", 2).is_none());
     }
 
     #[test]
@@ -1257,14 +1201,9 @@ mod tests {
         let opts = var_completion_options("c", &known, 10);
         assert_eq!(opts, vec!["Cols".to_string(), "Count".to_string()]);
 
-        let mut text = "1+${co".to_string();
-        let cursor = apply_var_completion(&mut text, 2, 6, "Count", RefBraceStyle::Dollar);
-        assert_eq!(text, "1+${Count}");
-        assert_eq!(cursor, 10);
-
-        let mut bare = "1+{co".to_string();
-        let cursor = apply_var_completion(&mut bare, 2, 5, "Count", RefBraceStyle::Brace);
-        assert_eq!(bare, "1+{Count}");
+        let mut text = "1+{co".to_string();
+        let cursor = apply_var_completion(&mut text, 2, 5, "Count");
+        assert_eq!(text, "1+{Count}");
         assert_eq!(cursor, 9);
     }
 
@@ -1273,11 +1212,11 @@ mod tests {
         let ctx = egui::Context::default();
         let known = known_variable_set(["count"]);
         ctx.run_ui(egui::RawInput::default(), |ui| {
-            paint_value_pill(ui, "1+${count}", "setvariable", &known, false);
+            paint_value_pill(ui, "1+{count}", "setvariable", &known, false);
             paint_variable_name_pill(ui, "Variable", "count", "setvariable", &known, false);
             paint_nested_var_chip(ui, "missing", &known, false);
             let pill = SummaryPill {
-                text: "${step}".into(),
+                text: "{step}".into(),
                 prefix: None,
             };
             paint_summary_pill_tip(ui, "setvariable", &pill, &known, true);
@@ -1303,7 +1242,7 @@ mod tests {
             ctx.run_ui(egui::RawInput::default(), |ui| {
                 let row_h = crate::paint_metrics::row_height(ui);
                 ui.horizontal(|ui| {
-                    let value = paint_value_pill(ui, "${count}", "click", &known, true);
+                    let value = paint_value_pill(ui, "{count}", "click", &known, true);
                     let name = paint_variable_name_pill(ui, "Var", "count", "click", &known, true);
                     for pill in [value, name] {
                         assert!(
@@ -1327,7 +1266,7 @@ mod tests {
                 let name =
                     paint_variable_name_pill(ui, "Variable", "foundY", "setvariable", &known, true);
                 let plain = paint_value_pill(ui, "foundY -10", "setvariable", &known, true);
-                let with_ref = paint_value_pill(ui, "${foundY} -10", "setvariable", &known, true);
+                let with_ref = paint_value_pill(ui, "{foundY} -10", "setvariable", &known, true);
                 for (label, value) in [("plain", plain), ("ref", with_ref)] {
                     assert!(
                         (name.rect.height() - value.rect.height()).abs() < 0.5,
@@ -1348,14 +1287,14 @@ mod tests {
     }
 
     /// Tip summary rows wrap whole units. A mid-row leftover narrower than
-    /// `${foundY} - 10` must keep the expression pill single-line (and move it
+    /// `{foundY} - 10` must keep the expression pill single-line (and move it
     /// to the next row) — not wrap raw `${}` text inside the pastel chrome.
     #[test]
     fn tip_expression_pills_stay_single_line_on_wrap_row() {
         let ctx = egui::Context::default();
         let known = known_variable_set(["foundY"]);
         let expr = SummaryPill {
-            text: "${foundY} - 10".into(),
+            text: "{foundY} - 10".into(),
             prefix: None,
         };
         let tip_w = 200.0_f32;

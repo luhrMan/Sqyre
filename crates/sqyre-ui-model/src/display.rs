@@ -112,7 +112,7 @@ impl WaitDisplay for WaitTilFoundConfig {
     }
 }
 
-/// One-line condition clause summary (e.g. `${a} == 1`).
+/// One-line condition clause summary (e.g. `{a} == 1`).
 pub trait ConditionDisplay {
     fn summary(&self) -> String;
 }

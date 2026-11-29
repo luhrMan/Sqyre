@@ -931,7 +931,7 @@ mod tests {
             bottom_y: ScalarValue::Int(80),
         };
         assert_eq!(search_area_pixel_size(&sa), Some((100, 60)));
-        sa.right_x = ScalarValue::String("${w}".into());
+        sa.right_x = ScalarValue::String("{w}".into());
         assert_eq!(search_area_pixel_size(&sa), None);
     }
 

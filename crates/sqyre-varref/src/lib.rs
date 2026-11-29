@@ -1,12 +1,16 @@
-//! Variable-reference grammar: `${name}` and `{name}` (brace form only when not
-//! preceded by `$`).
+//! Variable-reference grammar: `{name}`.
 //!
-//! Both forms only match identifier-like names (`[A-Za-z_][A-Za-z0-9_]*`) so
-//! arbitrary braces in typed text (JSON, code) are not treated as refs.
+//! Only identifier-like names (`[A-Za-z_][A-Za-z0-9_]*`) match, so arbitrary
+//! braces in typed text (JSON, code) are not treated as refs.
+//!
+//! A `{` immediately after `$` is not a reference, so `${name}` stays literal text.
 //!
 //! Escapes (so identifier-shaped literals survive expansion):
-//! - `$$` → literal `$` (use `$${name}` for a literal `${name}`)
-//! - `{{` → literal `{`, `}}` → literal `}` (use `{{name}}` for a literal `{name}`)
+//!
+//! - `{{` → literal `{`
+//! - `}}` → literal `}`
+//!
+//! Use `{{name}}` for a literal `{name}`.
 
 use std::collections::HashSet;
 
@@ -35,17 +39,12 @@ pub fn is_ref_name(name: &str) -> bool {
     chars.all(|c| c.is_ascii_alphanumeric() || c == '_')
 }
 
-/// Unescape `$$` / `{{` / `}}` in plain (non-ref) text.
+/// Unescape `{{` / `}}` in plain (non-ref) text.
 pub fn unescape_plain(text: &str) -> String {
     let bytes = text.as_bytes();
     let mut out = String::with_capacity(text.len());
     let mut i = 0;
     while i < bytes.len() {
-        if bytes[i] == b'$' && i + 1 < bytes.len() && bytes[i + 1] == b'$' {
-            out.push('$');
-            i += 2;
-            continue;
-        }
         if bytes[i] == b'{' && i + 1 < bytes.len() && bytes[i + 1] == b'{' {
             out.push('{');
             i += 2;
@@ -63,18 +62,15 @@ pub fn unescape_plain(text: &str) -> String {
     out
 }
 
-/// Collect `${…}` and bare `{…}` matches (bare braces skip `$` prefixes).
+/// Collect `{name}` matches. A `{` after `$` is skipped, and `{{` is an escape.
 ///
-/// Skips escaped forms so `$${name}` / `{{name}}` are not references.
+/// Skips escaped forms so `{{name}}` is not a reference.
 fn find_all_refs(text: &str) -> Vec<Match> {
     let bytes = text.as_bytes();
     let mut out = Vec::new();
     let mut i = 0;
     // `}` lookups share one forward-only cursor, so each byte is scanned at
-    // most once and adversarial `${${${…` input stays O(n) instead of O(n²).
-    // `pending_close` caches the earliest `}` at/after the last query: query
-    // positions only move forward, so it stays the earliest close until it is
-    // consumed by a match or escape skip.
+    // most once and adversarial `{{{…` input stays O(n) instead of O(n²).
     let mut close_cursor = 0usize;
     let mut pending_close: Option<usize> = None;
     macro_rules! close_from {
@@ -83,55 +79,9 @@ fn find_all_refs(text: &str) -> Vec<Match> {
         };
     }
     while i < bytes.len() {
-        // `$${name}` → literal `${name}` (skip entire span; no Match).
-        if bytes[i] == b'$'
-            && i + 1 < bytes.len()
-            && bytes[i + 1] == b'$'
-            && i + 2 < bytes.len()
-            && bytes[i + 2] == b'{'
-        {
-            match close_from!(i + 3) {
-                Some(end) => {
-                    let name = &text[i + 3..end];
-                    if is_ref_name(name) {
-                        pending_close = None;
-                        i = end + 1;
-                        continue;
-                    }
-                }
-                None => break,
-            }
-            i += 2;
-            continue;
-        }
-        // Lone `$$` escape (not followed by a dollar-ref shape).
-        if bytes[i] == b'$' && i + 1 < bytes.len() && bytes[i + 1] == b'$' {
-            i += 2;
-            continue;
-        }
-        // `{{` starts a literal `{`, not a bare ref.
+        // `{{` starts a literal `{`, not a ref.
         if bytes[i] == b'{' && i + 1 < bytes.len() && bytes[i + 1] == b'{' {
             i += 2;
-            continue;
-        }
-        if bytes[i] == b'$' && i + 1 < bytes.len() && bytes[i + 1] == b'{' {
-            match close_from!(i + 2) {
-                Some(end) => {
-                    let name = &text[i + 2..end];
-                    if is_ref_name(name) {
-                        out.push(Match {
-                            start: i,
-                            end: end + 1,
-                            name: name.to_string(),
-                        });
-                        pending_close = None;
-                        i = end + 1;
-                        continue;
-                    }
-                }
-                None => break,
-            }
-            i += 1;
             continue;
         }
         if bytes[i] == b'{' {
@@ -158,8 +108,6 @@ fn find_all_refs(text: &str) -> Vec<Match> {
         }
         i += 1;
     }
-    // Matches are emitted in order and non-overlapping by construction (`i`
-    // always jumps past a match end), so no post-pass is needed.
     out
 }
 
@@ -197,7 +145,7 @@ fn close_from(
     }
 }
 
-/// Reports whether `text` contains a `${name}` or `{name}` reference.
+/// Reports whether `text` contains a `{name}` reference.
 pub fn contains(text: &str) -> bool {
     if text.is_empty() {
         return false;
@@ -265,7 +213,7 @@ pub fn references(text: &str, name: &str) -> bool {
         .any(|m| m.name.trim().eq_ignore_ascii_case(want))
 }
 
-/// Replaces `${old}` / `{old}` with `new_name`, preserving brace style.
+/// Replaces `{old}` with `{new_name}`.
 pub fn rename(s: &str, old_name: &str, new_name: &str) -> String {
     if s.is_empty() {
         return s.to_string();
@@ -278,16 +226,9 @@ pub fn rename(s: &str, old_name: &str, new_name: &str) -> String {
             out.push_str(&seg.text);
             continue;
         }
-        // Preserve `$` vs bare-brace style from the original segment text.
-        if seg.text.starts_with("${") {
-            out.push_str("${");
-            out.push_str(new_name);
-            out.push('}');
-        } else {
-            out.push('{');
-            out.push_str(new_name);
-            out.push('}');
-        }
+        out.push('{');
+        out.push_str(new_name);
+        out.push('}');
     }
     out
 }
@@ -298,34 +239,35 @@ mod tests {
     use proptest::prelude::*;
 
     #[test]
-    fn contains_dollar_and_brace() {
-        assert!(contains("wait ${delay}"));
+    fn contains_brace_refs_only() {
         assert!(contains("value {x}"));
         assert!(!contains("plain"));
-        assert!(!contains("${")); // incomplete
+        assert!(!contains("{"));
+        assert!(!contains("wait ${delay}"));
     }
 
     #[test]
     fn names_dedups() {
-        let mut n = names("${a} and {a} and ${b}");
+        let mut n = names("{a} and {a} and {b}");
         n.sort();
         assert_eq!(n, vec!["a", "b"]);
     }
 
     #[test]
-    fn segments_skip_inner_brace_of_dollar() {
+    fn dollar_brace_is_not_a_ref() {
         let segs = segments("pre ${foo} mid {bar} end");
         let refs: Vec<_> = segs.iter().filter(|s| s.is_ref).collect();
-        assert_eq!(refs.len(), 2);
-        assert_eq!(refs[0].name, "foo");
-        assert_eq!(refs[1].name, "bar");
+        assert_eq!(refs.len(), 1);
+        assert_eq!(refs[0].name, "bar");
+        assert!(names("pre ${foo} end").is_empty());
     }
 
     #[test]
     fn references_case_insensitive() {
-        assert!(references("${Delay}", "delay"));
+        assert!(references("{Delay}", "delay"));
         assert!(references(" {Delay} ", "delay"));
-        assert!(!references("${other}", "delay"));
+        assert!(!references("{other}", "delay"));
+        assert!(!references("${Delay}", "delay"));
     }
 
     #[test]
@@ -334,64 +276,45 @@ mod tests {
         assert!(!contains("fmt {0}"));
         assert!(!contains("{not-a-var}"));
         assert!(contains("ok {foo}"));
-        assert!(contains("ok ${foo}"));
+        assert!(!contains("ok ${foo}"));
     }
 
     #[test]
-    fn escaped_dollar_and_brace_refs_are_literal() {
-        assert!(!contains("$${foo}"));
+    fn escaped_brace_refs_are_literal() {
         assert!(!contains("{{foo}}"));
-        assert!(!contains("price $${amount}"));
-        assert!(contains("mix $${foo} and ${bar}"));
-        assert_eq!(names("mix $${foo} and ${bar}"), vec!["bar".to_string()]);
-        assert_eq!(unescape_plain("$${foo}"), "${foo}");
+        assert!(contains("mix {{foo}} and {bar}"));
+        assert_eq!(names("mix {{foo}} and {bar}"), vec!["bar".to_string()]);
         assert_eq!(unescape_plain("{{foo}}"), "{foo}");
-        assert_eq!(unescape_plain("a$$b{{c}}d"), "a$b{c}d");
+        assert_eq!(unescape_plain("a{{c}}d"), "a{c}d");
     }
 
     #[test]
-    fn rename_preserves_style() {
-        assert_eq!(rename("x=${Old} y={Old}", "old", "new"), "x=${new} y={new}");
+    fn rename_rewrites_brace_refs() {
+        assert_eq!(rename("x={Old} y={Old}", "old", "new"), "x={new} y={new}");
+        assert_eq!(rename("x=${Old}", "old", "new"), "x=${Old}");
     }
 
     #[test]
     fn pathological_unclosed_refs_stay_linear() {
-        // Each `${`/`{` used to rescan the tail for `}` (O(n²)); at these
-        // sizes that would take minutes instead of milliseconds.
-        let mut s = String::with_capacity(2_000_010);
+        let mut s = String::with_capacity(1_000_000);
         for _ in 0..1_000_000 {
-            s.push_str("${");
+            s.push('{');
         }
         assert!(!contains(&s));
-        assert!(!contains(&"{".repeat(1_000_000)));
-        assert!(!contains(&"${a".repeat(500_000)));
-        // Still finds real refs inside large inputs.
         let mut big = "x".repeat(500_000);
-        big.push_str("${real}");
+        big.push_str("{real}");
         assert!(contains(&big));
         assert_eq!(names(&big), vec!["real".to_string()]);
     }
 
     #[test]
-    fn nested_brace_shapes_match_previous_semantics() {
-        // `{b}` inside the unclosed `${a{` span is still a bare ref.
-        assert_eq!(names("${a{b}}"), vec!["b".to_string()]);
+    fn nested_brace_shapes() {
         assert_eq!(names("{a{b}c}"), vec!["b".to_string()]);
-        let mut n = names("${x} and {y}");
-        n.sort();
-        assert_eq!(n, vec!["x", "y"]);
+        assert_eq!(names("${a{b}}"), vec!["b".to_string()]);
     }
 
-    #[test]
-    fn dollar_inner_brace_not_double_counted() {
-        // `${foo}` must not also yield a bare `{foo}` name.
-        let mut n = names("pre ${foo} end");
-        n.sort();
-        assert_eq!(n, vec!["foo"]);
-    }
-
-    /// Strip braces and trailing `$` so a generated prefix cannot form an escape
-    /// (`$${name}`) or flip bare `{name}` into `${name}` when concatenated.
+    /// Strip braces and a trailing `$` so a generated prefix cannot turn `{name}`
+    /// into the non-ref `${name}` form.
     fn sanitize_prop_prefix(prefix: &str) -> String {
         let mut prefix = prefix.replace(['{', '}'], "");
         while prefix.ends_with('$') {
@@ -400,24 +323,6 @@ mod tests {
         prefix
     }
 
-    #[test]
-    fn segments_join_rejects_dollar_dollar_bare_escape() {
-        // Regression: Windows CI shrink of `segments_join_to_original` —
-        // prefix="$$", name="A", suffix="", dollar=false → raw text `$${A}`
-        // is the literal-escape form, not an inserted bare ref.
-        assert!(!contains("$${A}"));
-        assert!(!references("$${A}", "A"));
-
-        let prefix = sanitize_prop_prefix("$$");
-        let text = format!("{prefix}{{A}}");
-        assert_eq!(text, "{A}");
-        assert!(contains(&text));
-        assert!(references(&text, "A"));
-        let joined: String = segments(&text).into_iter().map(|s| s.text).collect();
-        assert_eq!(joined, text);
-    }
-
-    /// Identifier-ish names: start with a letter, then alnum/underscore.
     fn arb_var_name() -> impl Strategy<Value = String> {
         prop::string::string_regex("[a-zA-Z][a-zA-Z0-9_]{0,16}")
             .unwrap()
@@ -432,16 +337,10 @@ mod tests {
             prefix in ".*",
             name in arb_var_name(),
             suffix in ".*",
-            dollar in any::<bool>(),
         ) {
-            // Avoid accidental new refs / escapes in prefix/suffix.
             let prefix = sanitize_prop_prefix(&prefix);
             let suffix = suffix.replace(['{', '}'], "");
-            let text = if dollar {
-                format!("{prefix}${{{name}}}{suffix}")
-            } else {
-                format!("{prefix}{{{name}}}{suffix}")
-            };
+            let text = format!("{prefix}{{{name}}}{suffix}");
             let joined: String = segments(&text).into_iter().map(|s| s.text).collect();
             prop_assert!(contains(&text));
             prop_assert!(references(&text, &name));
@@ -449,47 +348,29 @@ mod tests {
         }
 
         #[test]
-        fn rename_roundtrip_preserves_style(
+        fn rename_roundtrip(
             name in arb_var_name(),
             new_name in arb_var_name(),
-            dollar in any::<bool>(),
         ) {
             prop_assume!(name != new_name);
-            let text = if dollar {
-                format!("x=${{{name}}} y")
-            } else {
-                format!("x={{{name}}} y")
-            };
+            let text = format!("x={{{name}}} y");
             let renamed = rename(&text, &name, &new_name);
-            let expect_new = if dollar {
-                format!("${{{new_name}}}")
-            } else {
-                format!("{{{new_name}}}")
-            };
-            let expect_old = if dollar {
-                format!("${{{name}}}")
-            } else {
-                format!("{{{name}}}")
-            };
-            prop_assert!(renamed.contains(&expect_new));
-            prop_assert!(!renamed.contains(&expect_old));
+            let new_ref = format!("{{{new_name}}}");
+            let old_ref = format!("{{{name}}}");
+            prop_assert!(renamed.contains(&new_ref));
+            prop_assert!(!renamed.contains(&old_ref));
             let back = rename(&renamed, &new_name, &name);
             prop_assert_eq!(back, text);
         }
 
         #[test]
         fn expand_via_segments_is_prefix_value_suffix(
-            prefix in "[^{$}]{0,12}",
+            prefix in "[^{}$]{0,12}",
             name in arb_var_name(),
-            suffix in "[^{$}]{0,12}",
-            value in "[^{$}]{0,16}",
-            dollar in any::<bool>(),
+            suffix in "[^{}$]{0,12}",
+            value in "[^{}$]{0,16}",
         ) {
-            let text = if dollar {
-                format!("{prefix}${{{name}}}{suffix}")
-            } else {
-                format!("{prefix}{{{name}}}{suffix}")
-            };
+            let text = format!("{prefix}{{{name}}}{suffix}");
             let expanded: String = segments(&text)
                 .into_iter()
                 .map(|s| {
@@ -502,16 +383,11 @@ mod tests {
                 .collect();
             prop_assert_eq!(expanded, format!("{prefix}{value}{suffix}"));
             let renamed = rename(&text, &name, "other_name");
-            let expect = if dollar {
-                format!("{prefix}${{other_name}}{suffix}")
-            } else {
-                format!("{prefix}{{other_name}}{suffix}")
-            };
-            prop_assert_eq!(renamed, expect);
+            prop_assert_eq!(renamed, format!("{prefix}{{other_name}}{suffix}"));
         }
 
         #[test]
-        fn plain_text_has_no_refs(s in "[^{$}]{0,64}") {
+        fn plain_text_has_no_refs(s in "[^{}]{0,64}") {
             prop_assert!(!contains(&s));
             prop_assert!(names(&s).is_empty());
             let segs = segments(&s);

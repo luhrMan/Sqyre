@@ -76,7 +76,7 @@ pub struct ProgramMask {
     pub name: String,
     /// Rectangle or circle overlay geometry.
     pub shape: MaskShape,
-    /// Percent of template width (literal or `${var}` expression).
+    /// Percent of template width (literal or `{var}` expression).
     pub center_x: String,
     pub center_y: String,
     pub base: String,

@@ -2,7 +2,7 @@
 
 ## Story
 
-Authors edit and read `${var}` / `{var}` through one helper path: chip overlays when idle, autocomplete for open `${…` / `{…`, unknown names warn without blocking; display pills share the same nested-chip language.
+Authors edit and read `{var}` through one helper path: chip overlays when idle, autocomplete for an open `{…`, unknown names warn without blocking; display pills share the same nested-chip language.
 
 ## Rules
 
@@ -10,7 +10,7 @@ Authors edit and read `${var}` / `{var}` through one helper path: chip overlays 
 - Var-name fields use `var_name_text_edit`.
 - Unfocused non-empty **value** with a ref paints a chip overlay; click focuses the real editor.
 - Unfocused non-empty **var-name** paints a name chip the same way.
-- Incomplete `${prefix` **or** bare `{prefix` at the caret opens autocomplete; ↑↓ / Enter|Tab / Esc are consumed while it is open. Completing preserves the opener style (`${…}` vs `{…}`).
+- Incomplete `{prefix` at the caret opens autocomplete; ↑↓ / Enter|Tab / Esc are consumed while it is open. `{` after `$` and `{{` do not open it.
 - Unknown refs are a **warning** (visual + tip), not a submit blocker.
 - Neighbor chip click focuses that field only.
 - Tree / tip / summary pills that show values with refs use the shared nested-chip paint (`paint_value_pill` / `paint_summary_pill_*` / `paint_var_ref_content`) — same unknown-warning color language as editors.
@@ -25,7 +25,7 @@ Authors edit and read `${var}` / `{var}` through one helper path: chip overlays 
   `Test: crates/sqyre-app/src/var_pills.rs::var_name_overlay_when_nonempty_unfocused`
 - the one where the left chip is clicked beside a neighbor → only the left editor focuses  
   `Test: crates/sqyre-app/src/var_pills.rs::click_on_left_chip_focuses_left_editor_not_neighbor`
-- the one where the caret is in incomplete `${co` or `{co` → suggestions filter; apply keeps dollar vs bare style  
+- the one where the caret is in incomplete `{co` → suggestions filter; apply inserts `{name}`  
   `Test: crates/sqyre-app/src/var_pills.rs::incomplete_var_ref_at_caret`  
   `Test: crates/sqyre-app/src/var_pills.rs::completion_filters_and_applies`
 
@@ -33,7 +33,7 @@ Authors edit and read `${var}` / `{var}` through one helper path: chip overlays 
 
 - the one where summary pills with refs paint at HiDPI → height stays within the tree row  
   `Test: crates/sqyre-app/src/var_pills.rs::summary_pills_fit_tree_row_at_hidpi`
-- the one where plain and `${}` value pills share a wrap row → same band height  
+- the one where plain and `{var}` value pills share a wrap row → same band height  
   `Test: crates/sqyre-app/src/var_pills.rs::plain_value_and_name_pills_share_row_height`
 - the one where a tip wrap row hosts an expression pill → stays single-line  
   `Test: crates/sqyre-app/src/var_pills.rs::tip_expression_pills_stay_single_line_on_wrap_row`

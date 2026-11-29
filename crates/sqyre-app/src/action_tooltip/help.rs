@@ -51,7 +51,7 @@ pub const KEY_STATE: &str = "Up = release; Down = press; Tap = press and release
 
 // --- Type ---
 
-pub const TYPE_TEXT: &str = "Text to type character by character. Supports ${var} refs.";
+pub const TYPE_TEXT: &str = "Text to type character by character. Supports {var} refs.";
 pub const TYPE_DELAY: &str = "Milliseconds between each character.";
 
 // --- Move ---
@@ -83,7 +83,7 @@ pub const RUN_MACRO: &str = "Macro to run inline as a subroutine.";
 
 pub const SET_VAR: &str = "Variable name to assign.";
 pub const SET_VALUE: &str =
-    "Plain text, ${ref}, or a math expression. Use f(x) to insert functions.";
+    "Plain text, {ref}, or a math expression. Use f(x) to insert functions.";
 pub const SET_FX: &str = "Insert a math function, constant, or operator.";
 pub const SET_ADD_ASSIGNMENT: &str =
     "Add another variable assignment. Right-click an assignment to remove it.";
@@ -97,7 +97,7 @@ pub const SAVE_NEWLINE: &str = "Add a newline after the value when appending.";
 
 // --- Loop ---
 
-pub const LOOP_COUNT: &str = "How many times to run child actions (number or ${var}).";
+pub const LOOP_COUNT: &str = "How many times to run child actions (number or {var}).";
 pub const LOOP_JUMP_MODE: &str =
     "Break exits the innermost loop; Continue skips to its next iteration.";
 
@@ -106,17 +106,17 @@ pub const LOOP_JUMP_MODE: &str =
 pub const MATCH_ALL: &str = "All clauses must pass. Uncheck to require any one.";
 pub const MAX_ITERATIONS: &str = "Hard stop for While (0 = use the default limit).";
 pub const CLAUSE_LEFT: &str =
-    "Left side of the comparison (text, ${var}, or expression). Spaces are allowed in text.";
+    "Left side of the comparison (text, {var}, or expression). Spaces are allowed in text.";
 pub const CLAUSE_OP: &str = "Comparison operator.";
 pub const CLAUSE_RIGHT: &str =
-    "Right side of the comparison (text, ${var}, or expression). Spaces are allowed in text.";
+    "Right side of the comparison (text, {var}, or expression). Spaces are allowed in text.";
 pub const CLAUSE_ADD: &str = "Add another condition clause. Right-click a clause to remove it.";
 
 // --- For each row ---
 
 pub const FOREACH_START: &str = "First row to process (1-based).";
 pub const FOREACH_END: &str = "Last row to process (empty = through the end).";
-pub const FOREACH_SOURCE: &str = "List text, ${var}, or a file path when Is file is set.";
+pub const FOREACH_SOURCE: &str = "List text, {var}, or a file path when Is file is set.";
 pub const FOREACH_OUTPUT: &str = "Variable that receives the current cell each row.";
 pub const FOREACH_IS_FILE: &str = "Treat Source as a path and read lines from that file.";
 pub const FOREACH_SKIP_BLANK: &str = "Skip empty lines in the source.";
@@ -266,7 +266,7 @@ pub const DE_SCREENCAP_NEW_ITEM: &str =
     "Create a catalog item in the selected program using Name, Tags, Cols/Rows/Stack max, and Mask, with the preview screenshot as the Original icon.";
 #[cfg(feature = "native-runtime")]
 pub const DE_MATCHCHECK_BOUNDS: &str =
-    "Search-area bounds for the live template match preview; relative to one monitor; integers or ${var}.";
+    "Search-area bounds for the live template match preview; relative to one monitor; integers or {var}.";
 pub const DE_COLLECTION_AREA: &str =
     "Search area this collection covers. The collection takes the same name.";
 pub const DE_COLLECTION_ROWS: &str = "Number of rows in the collection grid.";
@@ -276,7 +276,7 @@ pub const DE_ATLAS_MEMBERS: &str =
 pub const DE_ATLAS_PLANE: &str =
     "Monitors behind Collections; neighbors from search-area positions.";
 pub const DE_MASK_SHAPE: &str =
-    "Rectangle or circle geometry for the mask. Numeric fields accept literals or ${var} expressions.";
+    "Rectangle or circle geometry for the mask. Numeric fields accept literals or {var} expressions.";
 pub const DE_MASK_IMAGE_MODE: &str =
     "Image mask mode — shape fields are hidden while a PNG is on disk.";
 pub const DE_MASK_INVERSE: &str = "When on, only the shape region is kept; the rest is masked out.";
@@ -324,7 +324,7 @@ pub const SETTING_LOG_META: &str =
 
 // --- Variables panel ---
 
-pub const VAR_NAME: &str = "Name used as ${name} in actions.";
+pub const VAR_NAME: &str = "Name used as {name} in actions.";
 pub const VAR_TYPE: &str = "auto = infer; text or number for strict typing.";
 pub const VAR_INITIAL: &str = "Value seeded into the runtime store when the macro starts.";
 pub const VAR_DESC: &str = "Optional note shown in the variables list.";

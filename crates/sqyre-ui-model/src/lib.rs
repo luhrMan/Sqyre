@@ -156,7 +156,7 @@ mod tests {
 
     #[test]
     fn looks_like_var_ref_detects_dollar_and_braces() {
-        assert!(looks_like_var_ref("${foo}"));
+        assert!(looks_like_var_ref("{foo}"));
         assert!(looks_like_var_ref("  {bar}  "));
         assert!(!looks_like_var_ref("plain"));
         assert!(!looks_like_var_ref("${unclosed"));
@@ -166,14 +166,14 @@ mod tests {
     #[test]
     fn looks_like_var_ref_matches_real_expansion_grammar() {
         // Escaped forms never expand, so they must not look like a var ref.
-        assert!(!looks_like_var_ref("$${foo}"));
+        assert!(!looks_like_var_ref("${foo}"));
         assert!(!looks_like_var_ref("{{foo}}"));
         // Non-identifier brace contents never expand either.
         assert!(!looks_like_var_ref("{0}"));
         assert!(!looks_like_var_ref("{not-a-var}"));
         // Mixed plain text + ref is not a *whole-string* ref.
-        assert!(!looks_like_var_ref("prefix ${foo}"));
-        assert!(!looks_like_var_ref("${foo} suffix"));
+        assert!(!looks_like_var_ref("prefix {foo}"));
+        assert!(!looks_like_var_ref("{foo} suffix"));
     }
 
     #[test]
@@ -215,12 +215,12 @@ mod tests {
                 match_mode: MatchMode::Any,
                 clauses: vec![
                     sqyre_domain::ConditionClause {
-                        left: ScalarValue::String("${a}".into()),
+                        left: ScalarValue::String("{a}".into()),
                         operator: ConditionOperator::Equals,
                         right: ScalarValue::String("1".into()),
                     },
                     sqyre_domain::ConditionClause {
-                        left: ScalarValue::String("${b}".into()),
+                        left: ScalarValue::String("{b}".into()),
                         operator: ConditionOperator::IsSet,
                         right: ScalarValue::Null,
                     },
@@ -239,7 +239,7 @@ mod tests {
         let (_, extra) = split_display_params(&params);
         assert!(extra
             .iter()
-            .any(|p| p.label == "If" && p.value.contains("${a} == 1")));
+            .any(|p| p.label == "If" && p.value.contains("{a} == 1")));
     }
 
     #[test]
@@ -249,7 +249,7 @@ mod tests {
                 name: "spin".into(),
                 match_mode: MatchMode::All,
                 clauses: vec![sqyre_domain::ConditionClause {
-                    left: ScalarValue::String("${n}".into()),
+                    left: ScalarValue::String("{n}".into()),
                     operator: ConditionOperator::LessThan,
                     right: ScalarValue::Int(10),
                 }],
@@ -262,12 +262,12 @@ mod tests {
         assert!(pills.iter().any(|p| p.text.contains("all (AND)")));
         assert!(!pills
             .iter()
-            .any(|p| p.text.contains("${n}") || p.text.contains("<")));
+            .any(|p| p.text.contains("{n}") || p.text.contains("<")));
         let params = a.display_params();
         let (_, extra) = split_display_params(&params);
         assert!(extra
             .iter()
-            .any(|p| p.label == "While" && p.value.contains("${n} < 10")));
+            .any(|p| p.label == "While" && p.value.contains("{n} < 10")));
         assert!(extra
             .iter()
             .any(|p| p.label == "Max iterations" && p.value == "5"));
