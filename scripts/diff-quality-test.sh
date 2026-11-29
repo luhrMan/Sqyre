@@ -10,9 +10,13 @@ for base in "${TMPDIR:-}" "${ROOT}/target" /tmp; do
 	[[ -n "$base" ]] || continue
 	mkdir -p "$base" 2>/dev/null || true
 	[[ -d "$base" && -w "$base" ]] || continue
-	if WORKDIR="$(mktemp -d "${base}/diff-quality-test.XXXXXX" 2>/dev/null)"; then
+	dir="$(mktemp -d "${base}/diff-quality-test.XXXXXX" 2>/dev/null)" || continue
+	if echo ok >"${dir}/.probe" 2>/dev/null; then
+		rm -f "${dir}/.probe"
+		WORKDIR="$dir"
 		break
 	fi
+	rm -rf "$dir"
 done
 if [[ -z "$WORKDIR" ]]; then
 	echo "diff-quality-test: cannot create a temp directory" >&2

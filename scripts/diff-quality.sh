@@ -62,15 +62,18 @@ reports=()
 report() { reports+=("diff-quality: $*"); }
 
 make_tmp() {
-	local base
+	local base dir
 	for base in "${TMPDIR:-}" "$(git rev-parse --show-toplevel)/target" /tmp; do
 		[[ -n "$base" ]] || continue
 		mkdir -p "$base" 2>/dev/null || true
 		[[ -d "$base" && -w "$base" ]] || continue
-		if tmp="$(mktemp -d "${base}/diff-quality.XXXXXX" 2>/dev/null)"; then
-			printf '%s\n' "$tmp"
+		dir="$(mktemp -d "${base}/diff-quality.XXXXXX" 2>/dev/null)" || continue
+		if echo ok >"${dir}/.probe" 2>/dev/null; then
+			rm -f "${dir}/.probe"
+			printf '%s\n' "$dir"
 			return 0
 		fi
+		rm -rf "$dir"
 	done
 	echo "diff-quality: cannot create a temp directory" >&2
 	return 1
