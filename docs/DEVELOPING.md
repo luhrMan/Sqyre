@@ -109,8 +109,6 @@ OCR runs on [ocrs](https://github.com/robertknight/ocrs) (pure Rust, RTen runtim
 
 Push/PR to `main` runs a `check` job (`diff-quality`, fmt/clippy/deny/machete, doctests, `make smoke`, and a `cargo-sources.json` ↔ `Cargo.lock` drift check), a parallel `test` job running instrumented coverage (`make coverage` + floors), an `android-check` job on the Android image, and a Windows job that tests OS-agnostic crates (`sqyre-domain`, `sqyre-varref`, `sqyre-serialize`, `sqyre-validate`, `sqyre-persist`) — **not** a GitHub Release. Capture, hotkeys, and GPU UI tests stay Linux-only. Criterion benches (`make bench`) are local-only. `diff-quality` looks at the pull-request or push diff, not the whole tree.
 
-Pull requests also run [Agent review](../.github/workflows/agent-review.yml). It reads each commit against the commit-quality rubric, posts one verdict comment, and fails when that verdict has a Block finding. The job needs a repository Actions secret named `CURSOR_API_KEY`. Fork pull requests are skipped.
-
 Releases come from [`.github/workflows/main.yml`](../.github/workflows/main.yml) on **schedule** or **manual dispatch** only:
 
 | Trigger | When |
