@@ -63,11 +63,7 @@ pub fn open_path_in_file_manager(path: impl AsRef<Path>) -> Result<()> {
         {
             std::process::Command::new("explorer").arg(path).status()
         }
-        #[cfg(target_os = "macos")]
-        {
-            std::process::Command::new("open").arg(path).status()
-        }
-        #[cfg(not(any(target_os = "windows", target_os = "macos")))]
+        #[cfg(not(target_os = "windows"))]
         {
             std::process::Command::new("xdg-open").arg(path).status()
         }

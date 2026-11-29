@@ -1,7 +1,7 @@
 # Sqyre build helpers. Default output: ./bin
 # Binary is Rust (sqyre-app). Linux AppImage packaging uses the same stack.
 # Windows: Docker MinGW cross from Linux (scripts/windows/), or native on Windows.
-.PHONY: all sqyre probe overlay-sandbox overlay-hold-check release release-bundle release-bundle-dhat dev windows macos test doctest smoke bench \
+.PHONY: all sqyre probe overlay-sandbox overlay-hold-check release release-bundle release-bundle-dhat dev windows test doctest smoke bench \
 	coverage coverage-floors check check-fmt diff-quality agent-review fmt clippy deny machete \
 	clean-sweep release-gate run ocr-models appimage flatpak install-desktop docs-media android android-check android-emulator android-emulator-headless android-emulator-stop help
 
@@ -15,16 +15,13 @@ TARGET_DIR := $(if $(CARGO_TARGET_DIR),$(CARGO_TARGET_DIR),$(ROOT)/target)
 # cargo-sweep --maxsize unit default is MB; prefer an explicit unit (e.g. 20GB).
 SWEEP_MAXSIZE ?= 20GB
 
-# Host OS for native binary targets (Windows_NT / Darwin / Linux / MinGW / MSYS).
+# Host OS for native binary targets (Windows_NT / Linux / MinGW / MSYS).
 ifeq ($(OS),Windows_NT)
   HOST_OS := windows
   BIN_EXT := .exe
 else
   UNAME_S := $(shell uname -s 2>/dev/null)
-  ifeq ($(UNAME_S),Darwin)
-    HOST_OS := macos
-    BIN_EXT :=
-  else ifeq ($(UNAME_S),Linux)
+  ifeq ($(UNAME_S),Linux)
     HOST_OS := linux
     BIN_EXT :=
   else ifneq (,$(findstring MINGW,$(UNAME_S)))
@@ -73,7 +70,7 @@ endif
 # input. Any target that compiles sqyre-vision needs them; the file prereq
 # skips the download script entirely when both models are already present.
 # Separate file targets (not a `&:` grouped rule — unsupported before GNU make
-# 4.3, e.g. macOS' make 3.81). The script downloads both and locks on a mkdir,
+# 4.3, including GNU make 3.81). The script downloads both and locks on a mkdir,
 # so concurrent `make -j` runs of the two rules serialize safely.
 OCR_MODELS := $(ROOT)/assets/ocr-models/text-detection.onnx $(ROOT)/assets/ocr-models/text-recognition.onnx
 
@@ -94,7 +91,6 @@ help:
 	@echo "  release-bundle-dhat - same + dhat-heap profiler -> $(BIN)/sqyre-bundle-dhat/ (local leak hunts)"
 	@echo "  windows      - fmt + check, then Windows release -> $(BIN)/sqyre.exe"
 	@echo "                 (Docker MinGW cross on Linux; native on Windows)"
-	@echo "  macos        - fmt + check, then native macOS release -> $(BIN)/sqyre  (macOS host)"
 	@echo "  test         - cargo nextest (fallback: cargo test) + doctest"
 	@echo "  doctest      - cargo test --doc (nextest skips doctests)"
 	@echo "  smoke        - debug build then ./bin/sqyre --version"
@@ -137,7 +133,7 @@ else
 endif
 
 sqyre probe release dev release-bundle release-bundle-dhat test doctest coverage bench run \
-	windows macos appimage flatpak clippy: $(OCR_MODELS)
+	windows appimage flatpak clippy: $(OCR_MODELS)
 
 sqyre: $(BIN)
 	$(CARGO) build -p sqyre-app $(SQYRE_APP_FEATURES) $(CARGO_FLAGS)
@@ -214,14 +210,6 @@ release-bundle-dhat: $(BIN)
 # Windows release binary (no MSI). Docker MinGW cross from Linux; native on Windows.
 windows: release-gate $(BIN)
 	./scripts/windows/build.sh
-
-macos: release-gate $(BIN)
-	@if [ "$(HOST_OS)" != "macos" ]; then \
-		echo "make macos requires a macOS host (got $(HOST_OS))"; \
-		exit 1; \
-	fi
-	$(CARGO) build -p sqyre-app --release $(CARGO_FLAGS)
-	cp -f $(TARGET_DIR)/release/sqyre $(BIN)/sqyre
 
 test:
 	@if $(CARGO) nextest --version >/dev/null 2>&1; then \

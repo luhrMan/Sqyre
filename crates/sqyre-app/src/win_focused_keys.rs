@@ -60,7 +60,7 @@ pub fn feed_focused_keyboard(app: &mut SqyreApp, ctx: &egui::Context) {
         return;
     };
 
-    // egui-winit drops the Win key on non-macOS; read it directly.
+    // egui-winit drops the Win key; read it directly.
     let (lwin, rwin) = win_logo_down();
     if lwin {
         pressed.insert("cmd");

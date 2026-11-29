@@ -43,7 +43,6 @@ Macros, images, masks, and data tables live under **`~/.sqyre/`** (user home on 
 |----------|--------|
 | **Linux** | Shipped on **X11** and **Wayland** (portal ScreenCast / RemoteDesktop + EIS where the session supports them; Permissions settings in-app) |
 | **Windows** | Released `.exe` (GDI capture, window focus, selection outline, hotkeys, tray; no MSI) |
-| **macOS** | Capture/focus and releases not shipped yet |
 | **Android** | Sideload APK (editor + runtime); see [docs/ANDROID.md](docs/ANDROID.md) |
 
 **Stack:** [egui](https://github.com/emilk/egui) · PureCV · [ocrs](https://github.com/robertknight/ocrs).
@@ -136,7 +135,7 @@ make android         # → bin/sqyre-debug.apk (Android devcontainer)
 | Linux binary (default) | `make` / `make sqyre` → `./bin/sqyre` |
 | Run without installing | `make run` |
 | Release binary | `make release` |
-| Windows / macOS | `make windows` · `make macos` (macOS host only) |
+| Windows | `make windows` |
 | AppImage | `make appimage` |
 | Flatpak | `make flatpak` |
 | Android APK | `make android` → `bin/sqyre-debug.apk` |
@@ -155,7 +154,7 @@ Override cargo args with `CARGO_FLAGS=...`. Manual host setup (Rust ≥ 1.100.0,
 | `~/.sqyre/` | Default data dir (all platforms; under the user home) |
 | `db.yaml` | Macro database |
 | `settings.yaml` | User preferences |
-| `~/.config/sqyre/data_dir` | Optional pointer if you relocate the data directory (Linux/macOS) |
+| `~/.config/sqyre/data_dir` | Optional pointer if you relocate the data directory (Linux) |
 
 Relocate the data dir from **Settings** (or set `sqyre_dir` in `settings.yaml`). The XDG pointer keeps the next launch pointed at the new location.
 

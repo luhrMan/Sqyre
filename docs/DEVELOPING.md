@@ -33,7 +33,6 @@ make docs-media # regenerate docs/images screenshots
 make appimage   # fmt + check, then bin/*.AppImage (Linux)
 make flatpak    # fmt + check, then bin/com.sqyre.app.flatpak (Linux; Docker fallback if needed)
 make windows    # fmt + check, then bin/sqyre.exe (Docker MinGW cross / native on Windows)
-make macos      # fmt + check, then bin/sqyre (macOS host)
 make android-check  # cargo ndk check (editor + runtime) for arm64-v8a (Android devcontainer)
 make android    # fmt + check, then bin/sqyre-debug.apk (Android devcontainer; see ANDROID.md)
 make android-emulator  # boot an x86_64 emulator (needs /dev/kvm), install and launch the APK
@@ -92,7 +91,6 @@ Build caches (all gitignored):
 | `dev` | `bin/sqyre-dev/` (same layout; `--release` / no LTO; fast prototyping) |
 | `release-bundle-dhat` | `bin/sqyre-bundle-dhat/` (same + `dhat-heap`; local leak hunts only) |
 | `windows` | `bin/sqyre.exe` (Docker MinGW cross on Linux; native on Windows) |
-| `macos` | `bin/sqyre` (release; macOS host only) |
 | `android-check` | `cargo ndk check` of `sqyre-app` (editor and `native-runtime,overlay-buttons`) and the Android backends for `arm64-v8a` |
 | `android` | Sideload APK → `bin/sqyre-debug.apk` (`ANDROID_FEATURES` default `native-runtime,overlay-buttons`, empty = editor only; `ANDROID_PROFILE`, `ANDROID_ABIS`; [ANDROID.md](./ANDROID.md)) |
 | `android-emulator` / `android-emulator-headless` / `android-emulator-stop` | x86_64 API 35 emulator (window or headless) that installs and launches `bin/sqyre-debug.apk`; needs `/dev/kvm` and an APK that includes x86_64, which `make android` builds by default ([ANDROID.md](./ANDROID.md#emulator)) |
@@ -123,7 +121,7 @@ Release build jobs set `SQYRE_SKIP_GATE=1` so `make android` skips `release-gate
 
 **Tag shape:** `vYYYY.MM.DD` (UTC date). If that tag already exists, CI uses `vYYYY.MM.DD.HHMM`.
 
-**Artifacts:** Linux binary + AppImage + Flatpak (`com.sqyre.app.flatpak`), Windows `.exe` (MinGW cross via [`scripts/windows/`](../scripts/windows/PACKAGING.md)), and the Android APK (`make android`). `make macos` stays native; MSI/DMG packaging is not shipped yet.
+**Artifacts:** Linux binary + AppImage + Flatpak (`com.sqyre.app.flatpak`), Windows `.exe` (MinGW cross via [`scripts/windows/`](../scripts/windows/PACKAGING.md)), and the Android APK (`make android`). MSI packaging is not shipped yet.
 
 Shipped Linux AppImage/Windows builds embed `SQYRE_VERSION` so the in-app updater can compare against GitHub Releases (local `0.0.0-dev` builds skip update checks). Flatpak installs use `flatpak update` instead of in-app self-replace.
 

@@ -17,8 +17,6 @@ Whenever a **build or packaging requirement** changes (Makefile targets, Dockerf
 | `make flatpak` | Native `flatpak-builder` when bwrap/userns work; else privileged Flatpak builder image via **host Docker socket** |
 | `make windows` | Docker MinGW cross (`scripts/windows/`) via **host Docker socket** |
 
-`make macos` stays macOS-host-only — do not claim the Linux devcontainer builds it.
-
 ## When you change builds
 
 1. Add any new host packages / tools to [`.devcontainer/Dockerfile`](.devcontainer/Dockerfile) (or document why they only live in a nested build image).

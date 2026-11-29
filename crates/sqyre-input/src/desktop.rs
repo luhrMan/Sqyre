@@ -714,7 +714,7 @@ fn evdev_for_name(key: &str) -> Option<u32> {
     })
 }
 
-/// Windows/macOS smooth duration from [`MoveOptions`] (legacy formula).
+/// Non-Linux smooth duration from [`MoveOptions`].
 #[cfg(any(test, not(target_os = "linux")))]
 fn smooth_moving_time_secs(opts: MoveOptions) -> f32 {
     if !opts.smooth {

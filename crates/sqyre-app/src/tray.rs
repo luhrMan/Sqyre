@@ -13,7 +13,7 @@ use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
 #[cfg_attr(
-    not(any(target_os = "linux", target_os = "windows", target_os = "macos")),
+    not(any(target_os = "linux", target_os = "windows")),
     expect(
         dead_code,
         reason = "no system tray on this platform, so nothing sends commands"
@@ -34,7 +34,7 @@ pub struct SystemTray {
     application_hidden: AtomicBool,
     #[cfg(target_os = "linux")]
     _handle: Option<ksni::blocking::Handle<LinuxTray>>,
-    #[cfg(any(target_os = "windows", target_os = "macos"))]
+    #[cfg(target_os = "windows")]
     _icon: Option<tray_icon::TrayIcon>,
 }
 
@@ -167,7 +167,7 @@ impl SystemTray {
             application_hidden: AtomicBool::new(false),
             #[cfg(target_os = "linux")]
             _handle: None,
-            #[cfg(any(target_os = "windows", target_os = "macos"))]
+            #[cfg(target_os = "windows")]
             _icon: None,
         }
     }
@@ -298,12 +298,12 @@ fn quit_app(ctx: &Context, window: Option<&Arc<winit::window::Window>>) {
     ctx.request_repaint();
 }
 
-#[cfg(any(target_os = "linux", target_os = "windows", target_os = "macos"))]
+#[cfg(any(target_os = "linux", target_os = "windows"))]
 fn load_tray_rgba(size: u32) -> Result<(Vec<u8>, u32, u32), String> {
     crate::assets::app_icon_rgba(size).ok_or_else(|| "rasterize tray icon from SVG".into())
 }
 
-#[cfg(any(target_os = "linux", target_os = "windows", target_os = "macos"))]
+#[cfg(any(target_os = "linux", target_os = "windows"))]
 fn send_tray_command(tx: &Sender<TrayCommand>, wake: &Context, cmd: TrayCommand) {
     if tx.send(cmd).is_ok() {
         wake.request_repaint();
@@ -443,7 +443,7 @@ impl ksni::Tray for LinuxTray {
     }
 }
 
-#[cfg(any(target_os = "windows", target_os = "macos"))]
+#[cfg(target_os = "windows")]
 fn install_inner(
     wake: Context,
     cmd_tx: Sender<TrayCommand>,
@@ -488,10 +488,7 @@ fn install_inner(
     std::mem::forget(quit_item);
 
     // CheckMenuItem is !Send on Windows (Rc). Keep the leaked item here and only
-    // move MenuIds into the listener; set_checked runs on macOS only.
-    #[cfg(target_os = "macos")]
-    let hide_for_thread = hide_item;
-    #[cfg(target_os = "windows")]
+    // move MenuIds into the listener.
     let _hide_item = hide_item;
 
     let application_hidden = Arc::new(AtomicBool::new(false));
@@ -505,14 +502,10 @@ fn install_inner(
                 if event.id == focus_id {
                     hidden_flag.store(false, Ordering::SeqCst);
                     send_tray_command(&cmd_tx, &wake_thread, TrayCommand::SetVisible(true));
-                    #[cfg(target_os = "macos")]
-                    hide_for_thread.set_checked(false);
                 } else if event.id == hide_id {
                     let now_hidden = !hidden_flag.load(Ordering::SeqCst);
                     hidden_flag.store(now_hidden, Ordering::SeqCst);
                     send_tray_command(&cmd_tx, &wake_thread, TrayCommand::SetVisible(!now_hidden));
-                    #[cfg(target_os = "macos")]
-                    hide_for_thread.set_checked(now_hidden);
                 } else if event.id == quit_id {
                     send_tray_command(&cmd_tx, &wake_thread, TrayCommand::Quit);
                 }
@@ -529,7 +522,7 @@ fn install_inner(
     })
 }
 
-#[cfg(not(any(target_os = "linux", target_os = "windows", target_os = "macos")))]
+#[cfg(not(any(target_os = "linux", target_os = "windows")))]
 fn install_inner(
     _wake: Context,
     _cmd_tx: Sender<TrayCommand>,
@@ -539,10 +532,7 @@ fn install_inner(
     Err("system tray not supported on this platform".into())
 }
 
-#[cfg(all(
-    test,
-    any(target_os = "linux", target_os = "windows", target_os = "macos")
-))]
+#[cfg(all(test, any(target_os = "linux", target_os = "windows")))]
 mod tests {
     #[test]
     fn tray_icon_rgba_loads() {

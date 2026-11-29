@@ -3,7 +3,7 @@
 //! Supported install shapes: Linux raw binary, Linux AppImage (`$APPIMAGE`), Windows `.exe`.
 //! Flatpak installs (`FLATPAK_ID`) are unsupported — use `flatpak update` instead.
 //! On Windows the install is always written as `sqyre.exe` (even if the running file was a
-//! versioned release name). macOS compiles but returns [`UpdateError::Unsupported`].
+//! versioned release name). Other platforms compile but return [`UpdateError::Unsupported`].
 //!
 //! Updates require a `SHA256SUMS` asset plus `SHA256SUMS.sig` (Ed25519 over a
 //! version-bound manifest — see [`sign::manifest_message`]). The selected zip is

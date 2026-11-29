@@ -3,7 +3,7 @@
 Sqyre ships a bare `sqyre.exe` (no MSI). Build it with:
 
 ```bash
-make windows          # Docker MinGW cross from Linux/macOS; native on Windows
+make windows          # Docker MinGW cross from Linux; native on Windows
 ```
 
 ## Cross image

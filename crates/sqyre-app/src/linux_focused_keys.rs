@@ -52,9 +52,9 @@ pub fn feed_focused_keyboard(app: &mut SqyreApp, ctx: &egui::Context) {
         if i.modifiers.alt {
             pressed.insert("alt");
         }
-        // egui-winit sets `command` to Ctrl on Linux/Windows and Super only on macOS.
-        // Never treat `command` as Sqyre `cmd` here — that made Ctrl+X match a recorded
-        // cmd+ctrl+X chord while focused, while unfocused evdev (real Super) did not.
+        // egui-winit sets `command` to Ctrl here. Never treat `command` as Sqyre
+        // `cmd` — that made Ctrl+X match a recorded cmd+ctrl+X chord while focused,
+        // while unfocused evdev (real Super) did not.
         if i.modifiers.mac_cmd {
             pressed.insert("cmd");
         }

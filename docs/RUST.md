@@ -1,6 +1,6 @@
 # Sqyre Rust workspace
 
-Cargo workspace at the repo root (egui + PureCV). Shipped CI releases: Linux binary + AppImage + Flatpak, Windows `sqyre.exe` (MinGW cross), and the Android APK. macOS is not CI-checked yet.
+Cargo workspace at the repo root (egui + PureCV). Shipped CI releases: Linux binary + AppImage + Flatpak, Windows `sqyre.exe` (MinGW cross), and the Android APK.
 
 ## Layout
 
@@ -25,7 +25,7 @@ Cargo workspace at the repo root (egui + PureCV). Shipped CI releases: Linux bin
 | `sqyre-match` | Normalized OpenCV `TM_*_NORMED` methods + mask + peak/dedup |
 | `sqyre-vision` | RGB load, match façade, find-pixel, OCR preprocess / ocrs |
 | `sqyre-input` | `AutomationBackend` (rustautogui lite + arboard) |
-| `sqyre-capture` | `ScreenCapturer` / focus / selection outline (`OsCapturer`, `OsWindowFocuser`: Linux X11, Windows GDI, macOS stub) |
+| `sqyre-capture` | `ScreenCapturer` / focus / selection outline (`OsCapturer`, `OsWindowFocuser`: Linux X11, Windows GDI, Android MediaProjection) |
 | `sqyre-hotkeys` | Esc stop / failsafe / macro hotkeys (`hooks` feature; stub default) |
 | `sqyre-update` | GitHub Releases check + self-replace (Linux binary/AppImage, Windows `.exe`; Flatpak unsupported) |
 | `sqyre-overlay` | Floating macro overlay buttons + icon catalog (sandbox bin for fast iteration) |
@@ -35,7 +35,7 @@ Cargo workspace at the repo root (egui + PureCV). Shipped CI releases: Linux bin
 
 Requires **Rust ≥ 1.100.0** (egui 0.36 / PureCV). The repo pins `1.100.0` via [`rust-toolchain.toml`](../rust-toolchain.toml); the `.devcontainer` and Windows cross image match that; OCR is pure-Rust ocrs — no Tesseract/leptonica system libs.
 
-Linux automation/capture need X11 (`libx11-dev`, `libxtst-dev`, `libxinerama-dev`, `libxfixes-dev`). Windows uses GDI capture plus Win32 focus, selection outline, and low-level hotkey hooks (`windows` crate). macOS capture/focus remain stubbed.
+Linux automation/capture need X11 (`libx11-dev`, `libxtst-dev`, `libxinerama-dev`, `libxfixes-dev`). Windows uses GDI capture plus Win32 focus, selection outline, and low-level hotkey hooks (`windows` crate). Android uses MediaProjection capture and accessibility gestures.
 
 From the repo root:
 
@@ -51,7 +51,6 @@ cargo build -p sqyre-app --features portal-capture,overlay-buttons
 make                 # ./bin/sqyre (debug)
 make release         # fmt + check, then ./bin/sqyre (release)
 make windows         # fmt + check, then ./bin/sqyre.exe (Docker MinGW cross / native on Windows)
-make macos           # fmt + check, then ./bin/sqyre (macOS host)
 make check           # diff-quality + fmt --check + clippy (-D warnings) + cargo deny + machete
 make agent-review    # local read-only review since main; fails on a Block finding
 make test            # cargo nextest (falls back to cargo test)
@@ -76,6 +75,6 @@ Do not expect X11 inside the container — build there, run the binary on the ho
 
 Host binary: `./bin/sqyre` after `make`, or `./target/debug/sqyre` from cargo. Esc stops a running macro; Esc+Ctrl+Alt+Shift exits (failsafe).
 
-Still improving: Wayland, macOS capture / window focus / releases. Windows ships without an MSI.
+Still improving: Wayland. Windows ships without an MSI.
 
 OCR uses [ocrs](https://github.com/robertknight/ocrs). The ONNX models are embedded via `include_bytes!` from `assets/ocr-models/` (`make ocr-models`); `SQYRE_OCR_MODELS=<dir>` overrides them with a directory of model files.

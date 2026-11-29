@@ -1,4 +1,4 @@
-//! Stub selection outline when no platform backend is available (e.g. macOS).
+//! Stub selection outline when no platform backend is available.
 
 use crate::CaptureError;
 

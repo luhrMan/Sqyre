@@ -233,26 +233,6 @@ mod platform {
     }
 }
 
-#[cfg(target_os = "macos")]
-mod platform {
-    use super::{Item, State, HOTKEYS_WHY};
-
-    pub(super) fn items() -> (Vec<Item>, Option<&'static str>) {
-        (
-            vec![Item {
-                title: "Global hotkeys",
-                why: HOTKEYS_WHY,
-                copy_command: None,
-            }],
-            Some("Screen capture is not supported on macOS yet."),
-        )
-    }
-
-    pub(super) fn start() -> State {
-        State::Finished
-    }
-}
-
 #[cfg(target_os = "android")]
 mod platform {
     use super::{android, Item, State};

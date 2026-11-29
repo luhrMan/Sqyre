@@ -88,10 +88,8 @@ cpal = { version = "0.18", default-features = false, features = ["pulseaudio"] }
 [target.'cfg(not(target_os = "linux"))'.dependencies]
 rodio = { version = "0.23", default-features = false, features = ["playback", "mp3"] }
 
-[target.'cfg(any(target_os = "windows", target_os = "macos"))'.dependencies]
-tray-icon = { workspace = true }
-
 [target.'cfg(target_os = "windows")'.dependencies]
+tray-icon = { workspace = true }
 windows = { workspace = true, features = ["Win32_UI_Input_KeyboardAndMouse"] }
 
 [target.'cfg(target_os = "android")'.dependencies]

@@ -153,7 +153,7 @@ pub use outline_stub::{ClickFxHost, PointMarkerOverlay, SelectionOutline};
 #[cfg(not(any(target_os = "linux", target_os = "windows")))]
 pub use grab_stub::SelectionGrab;
 
-/// macOS / other: capture not implemented yet.
+/// Other platforms: capture is not implemented.
 #[cfg(not(any(target_os = "linux", target_os = "windows", target_os = "android")))]
 pub type OsCapturer = NullCapturer;
 
