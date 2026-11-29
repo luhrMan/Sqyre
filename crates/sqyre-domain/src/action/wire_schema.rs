@@ -665,7 +665,7 @@ pub fn assert_enum_tables_match_domain() {
         assert!(REPEAT_MODE_VALUES.contains(&v.as_str()));
     }
     for v in MouseButton::ALL {
-        assert!(MOUSE_BUTTON_VALUES.contains(&v.as_str()) || v.as_str().is_empty());
+        assert!(MOUSE_BUTTON_VALUES.contains(&v.as_str()));
     }
     assert_eq!(PRESS_STATE_VALUES, &["up", "down", "tap"]);
     assert_eq!(PressState::Up.as_str(), "up");

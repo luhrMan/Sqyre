@@ -268,9 +268,9 @@ crate::string_enum! {
     /// Mouse button for click / navigate-select.
     pub enum MouseButton {
         #[default]
-        Left = "left" | "",
+        Left = "left",
         Right = "right",
-        Middle = "middle" | "center",
+        Middle = "middle",
         /// Scroll-wheel click / scroll action.
         Scroll = "scroll",
     }
@@ -478,7 +478,7 @@ crate::string_enum! {
     /// Input device for a Navigate Select chord.
     pub enum NavSelectDevice {
         #[default]
-        Mouse = "mouse" | "",
+        Mouse = "mouse",
         Keyboard = "keyboard",
     }
 }
@@ -2175,11 +2175,11 @@ mod tests {
 
     #[test]
     fn string_enums_parse_aliases_and_defaults() {
-        assert_eq!(MouseButton::parse("center"), MouseButton::Middle);
-        assert_eq!(MouseButton::parse("CENTER"), MouseButton::Middle);
-        assert_eq!(MouseButton::parse(""), MouseButton::Left);
+        assert!(MouseButton::try_parse("center").is_none());
+        assert!(MouseButton::try_parse("CENTER").is_none());
+        assert!(MouseButton::try_parse("").is_none());
         assert_eq!(MouseButton::parse("nope"), MouseButton::Left);
-        assert_eq!(NavSelectDevice::parse(""), NavSelectDevice::Mouse);
+        assert!(NavSelectDevice::try_parse("").is_none());
         assert_eq!(
             NavSelectDevice::parse("keyboard"),
             NavSelectDevice::Keyboard
@@ -2217,14 +2217,10 @@ mod tests {
         assert!(err.to_string().contains("unknown NavPressMode"), "{err}");
         let err = serde_yaml::from_str::<NavSelectDevice>("touch").unwrap_err();
         assert!(err.to_string().contains("unknown NavSelectDevice"), "{err}");
-        assert_eq!(
-            serde_yaml::from_str::<NavSelectDevice>("\"\"").unwrap(),
-            NavSelectDevice::Mouse
-        );
-        assert_eq!(
-            serde_yaml::from_str::<MouseButton>("\"\"").unwrap(),
-            MouseButton::Left
-        );
+        assert!(serde_yaml::from_str::<NavSelectDevice>("\"\"").is_err());
+        assert!(serde_yaml::from_str::<MouseButton>("\"\"").is_err());
+        assert!(serde_yaml::from_str::<MouseButton>("center").is_err());
+        assert!(serde_yaml::from_str::<MouseButton>("\"center\"").is_err());
         let select: NavSelectAction = serde_yaml::from_str("{}").unwrap();
         assert_eq!(select.device, NavSelectDevice::Mouse);
         assert_eq!(select.button, MouseButton::Left);
