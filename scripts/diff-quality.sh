@@ -164,11 +164,18 @@ extract_floors() {
 			sub(/"$/, "", s)
 			name = s
 		}
+		match($0, /"path"[[:space:]]*:[[:space:]]*"[^"]+"/) {
+			s = substr($0, RSTART, RLENGTH)
+			sub(/.*"path"[[:space:]]*:[[:space:]]*"/, "", s)
+			sub(/"$/, "", s)
+			path = s
+		}
 		match($0, /"floor"[[:space:]]*:[[:space:]]*[0-9]+(\.[0-9]+)?/) {
 			s = substr($0, RSTART, RLENGTH)
 			sub(/.*"floor"[[:space:]]*:[[:space:]]*/, "", s)
-			if (name != "") print name "\t" s
+			if (name != "") print name "\t" s "\t" path
 			name = ""
+			path = ""
 		}
 	' "$1"
 }
@@ -280,18 +287,41 @@ check_dep_edge() {
 }
 
 check_floors() {
-	local old="$1" new="$2" name old_floor new_floor
+	local old="$1" new="$2" name old_floor path new_floor
 	extract_floors "$old" >"${tmp}/floors.old"
 	extract_floors "$new" >"${tmp}/floors.new"
-	while IFS=$'\t' read -r name old_floor || [[ -n "${name:-}" ]]; do
+	while IFS=$'\t' read -r name old_floor path || [[ -n "${name:-}" ]]; do
 		[[ -z "$name" ]] && continue
 		new_floor="$(awk -F '\t' -v n="$name" '$1 == n { print $2; exit }' "${tmp}/floors.new")"
 		if [[ -z "$new_floor" ]]; then
+			# Dropping a floor is allowed when its source file is gone with it.
+			if floor_source_gone "$path"; then
+				continue
+			fi
 			report "scripts/coverage-floors.json: removed floor ${name} (${old_floor})"
 		elif awk -v o="$old_floor" -v n="$new_floor" 'BEGIN { exit !(n + 0 < o + 0) }'; then
 			report "scripts/coverage-floors.json: floor ${name} decreased ${old_floor} -> ${new_floor}"
 		fi
 	done <"${tmp}/floors.old" || true
+}
+
+# True when `path` (a coverage-floors needle) matches no file in the tree.
+# An empty path is not an excuse: the floor stays required.
+floor_source_gone() {
+	local needle="$1" file base
+	[[ -n "$needle" ]] || return 1
+	while IFS= read -r file; do
+		[[ -n "$file" ]] || continue
+		base="${file##*/}"
+		if [[ "$needle" == /* ]]; then
+			[[ "$file" == *"$needle"* ]] && return 1
+		elif [[ "$needle" == */* ]]; then
+			[[ "$file" == *"/$needle" ]] && return 1
+		elif [[ "$base" == "$needle" ]]; then
+			return 1
+		fi
+	done < <(find crates -type f -name '*.rs' -print 2>/dev/null || true)
+	return 0
 }
 
 perf_calls() {
