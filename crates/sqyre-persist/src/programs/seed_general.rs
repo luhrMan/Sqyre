@@ -142,18 +142,6 @@ fn usable_monitors(monitors: &[MonitorRect]) -> Vec<MonitorRect> {
 const GENERATED_MONITOR_SUFFIXES: [&str; 1] = [""];
 /// Generated per-monitor center squares (25% area) used as the detection default.
 const GENERATED_CENTER_SQUARE_SUFFIXES: [&str; 1] = [" Center Square"];
-/// Previous named halves / quadrants / whole-screen areas — dropped in favor of collections.
-const OBSOLETE_AREA_SUFFIXES: [&str; 9] = [
-    " Whole Screen",
-    " Left Half",
-    " Right Half",
-    " Top Half",
-    " Bottom Half",
-    " Top Left Quadrant",
-    " Top Right Quadrant",
-    " Bottom Left Quadrant",
-    " Bottom Right Quadrant",
-];
 const GENERATED_POINT_SUFFIXES: [&str; 9] = [
     " Top Left",
     " Top Right",
@@ -182,11 +170,8 @@ fn generated_monitor_index(name: &str, suffixes: &[&str]) -> Option<usize> {
 }
 
 fn stale_monitor_area(name: &str, monitor_count: usize) -> bool {
-    generated_monitor_index(name, &OBSOLETE_AREA_SUFFIXES).is_some()
-        || generated_monitor_index(name, &GENERATED_MONITOR_SUFFIXES)
-            .is_some_and(|n| n > monitor_count)
-        || generated_monitor_index(name, &GENERATED_CENTER_SQUARE_SUFFIXES)
-            .is_some_and(|n| n > monitor_count)
+    stale_monitor_entity(name, &GENERATED_MONITOR_SUFFIXES, monitor_count)
+        || stale_monitor_entity(name, &GENERATED_CENTER_SQUARE_SUFFIXES, monitor_count)
 }
 
 /// Centered square covering 25% of the monitor's pixel area (`side = ½√(w·h)`).
@@ -279,35 +264,10 @@ fn seed_search_areas(catalog: &mut ProgramCatalog, monitors: &[MonitorRect]) -> 
             changed = true;
         }
     }
-    // Drop legacy virtual-desktop union if still present.
-    if prune_named_area(catalog, "Whole Screen")? {
-        changed = true;
-    }
     debug_assert_eq!(
         DEFAULT_SEARCH_AREA, "Monitor 1 Center Square",
         "blank detection default must match seeded monitor-1 center square"
     );
-    Ok(changed)
-}
-
-fn prune_named_area(catalog: &mut ProgramCatalog, name: &str) -> Result<bool> {
-    let Some(p) = catalog.get(GENERAL_PROGRAM) else {
-        return Ok(false);
-    };
-    let present = p
-        .search_areas
-        .values()
-        .any(|bucket| bucket.contains_key(name));
-    if !present {
-        return Ok(false);
-    }
-    let p = catalog.program_mut(GENERAL_PROGRAM)?;
-    let mut changed = false;
-    for bucket in p.search_areas.values_mut() {
-        if bucket.remove(name).is_some() {
-            changed = true;
-        }
-    }
     Ok(changed)
 }
 
@@ -681,7 +641,7 @@ mod tests {
     }
 
     #[test]
-    fn drops_obsolete_named_halves_for_collections() {
+    fn keeps_named_halves_when_seeding_collections() {
         let mut cat = ProgramCatalog::default();
         cat.set_resolution_key("1920x1080");
         cat.create_program(GENERAL_PROGRAM).unwrap();
@@ -700,13 +660,13 @@ mod tests {
         assert!(ensure_general_program(&mut cat, &[(0, 0, 1920, 1080)]).unwrap());
         let p = cat.get(GENERAL_PROGRAM).unwrap();
         let areas = &p.search_areas["1920x1080"];
-        assert!(!areas.contains_key("Monitor 1 Left Half"));
+        assert!(areas.contains_key("Monitor 1 Left Half"));
         assert!(areas.contains_key("Monitor 1"));
         assert!(p.collections.contains_key("Monitor 1"));
     }
 
     #[test]
-    fn drops_legacy_whole_screen_area() {
+    fn keeps_legacy_whole_screen_area() {
         let mut cat = ProgramCatalog::default();
         cat.set_resolution_key("1920x1080");
         cat.create_program(GENERAL_PROGRAM).unwrap();
@@ -724,7 +684,7 @@ mod tests {
         .unwrap();
         assert!(ensure_general_program(&mut cat, &[(0, 0, 1920, 1080)]).unwrap());
         let areas = &cat.get(GENERAL_PROGRAM).unwrap().search_areas["1920x1080"];
-        assert!(!areas.contains_key("Whole Screen"));
+        assert!(areas.contains_key("Whole Screen"));
         assert!(areas.contains_key("Monitor 1"));
     }
 
