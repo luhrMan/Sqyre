@@ -20,86 +20,41 @@ impl DataEditor {
         paint_name_field(ui, &mut self.drafts.name);
         let title = self.drafts.program.window_title.trim().to_string();
         let path = self.drafts.program.process_path.trim().to_string();
-        // Program name is the window title when bound; the path falls back to
-        // being the name, with the folder glyph tooltip carrying the full path.
-        let name = if path.is_empty() {
-            sqyre_domain::EMPTY_NONE.to_string()
-        } else if title.is_empty() {
-            path.clone()
+        let process_icon = if path.is_empty() {
+            None
         } else {
-            title
-        };
-        let has_bound = !path.is_empty() || !name.is_empty();
-        crate::widgets::pair_labeled(ui, crate::model_icons::PROGRAM, "Running program", |ui| {
-            // The icon IS the selector — click the program's own icon (or the
-            // window glyph when unbound) to pick a window.
-            let icon_side = crate::icon_cache::PROCESS_ICON_SIDE * 1.25;
-            let pick = if !path.is_empty() {
-                let tex = icons
-                    .for_process(
-                        ui.ctx(),
-                        &self.drafts.program.process_path,
-                        &self.drafts.program.window_title,
-                    )
-                    .or_else(|| {
-                        let prog = self.nav.selected_program.as_deref()?;
-                        let bound = catalog.get(prog)?;
-                        if bound.process_path.trim() != path {
-                            return None;
-                        }
-                        icons.for_path(ui.ctx(), &catalog.process_icon_path(prog))
-                    });
-                match tex {
-                    Some(tex) => ui
-                        .add(
-                            egui::Button::image(egui::Image::new((
-                                tex.id(),
-                                egui::Vec2::splat(icon_side),
-                            )))
-                            .frame_when_inactive(false),
-                        )
-                        .on_hover_text(ht::ED_PICK_WINDOW),
-                    None => crate::widgets::icon_button(
-                        ui,
-                        crate::model_icons::WINDOW,
-                        ht::ED_PICK_WINDOW,
-                    ),
-                }
-            } else {
-                crate::widgets::icon_button(ui, crate::model_icons::WINDOW, ht::ED_PICK_WINDOW)
-            };
-            if pick.clicked() {
-                self.prompts.window_picker = pickers::open_window_picker(
+            icons
+                .for_process(
+                    ui.ctx(),
                     &self.drafts.program.process_path,
                     &self.drafts.program.window_title,
-                );
-            }
-            // Clear sits next to the picker it empties, not at the row's far end.
-            if ui
-                .add_enabled(
-                    has_bound,
-                    crate::widgets::IconButton::new(
-                        egui_phosphor::regular::ERASER,
-                        "Clear",
-                        has_bound.then_some(crate::theme::MACRO_STOP),
-                    ),
                 )
-                .clicked()
-            {
-                self.drafts.program.process_path.clear();
-                self.drafts.program.window_title.clear();
-            }
-            help::tip(
-                ui.label(egui::RichText::new(name.as_str()).monospace()),
-                help::DE_RUNNING_PROGRAM,
+                .or_else(|| {
+                    let prog = self.nav.selected_program.as_deref()?;
+                    let bound = catalog.get(prog)?;
+                    if bound.process_path.trim() != path {
+                        return None;
+                    }
+                    icons.for_path(ui.ctx(), &catalog.process_icon_path(prog))
+                })
+        };
+        let row = paint_running_program_row(ui, process_icon.as_ref(), &path, &title);
+        if row.pick {
+            self.prompts.window_picker = pickers::open_window_picker(
+                &self.drafts.program.process_path,
+                &self.drafts.program.window_title,
             );
-            if !path.is_empty() {
-                help::tip(
-                    ui.label(egui::RichText::new(egui_phosphor::regular::FOLDER).weak()),
-                    &path,
-                );
+        }
+        if row.clear {
+            self.drafts.program.process_path.clear();
+            self.drafts.program.window_title.clear();
+        }
+        if let Some(reveal) = row.reveal {
+            match open_revealed_path(&reveal) {
+                Ok(message) => self.set_ok(message),
+                Err(message) => self.set_err(message),
             }
-        });
+        }
         let program_names: Vec<String> = catalog.program_names().cloned().collect();
         let macro_tag_completions =
             crate::macro_meta::collect_macro_tag_completions(macros, &program_names);
@@ -302,5 +257,309 @@ impl DataEditor {
             }
         }
         tag_submit
+    }
+}
+
+/// What the running-program row asked for this frame.
+struct RunningProgramRow {
+    pick: bool,
+    clear: bool,
+    /// Process path whose folder the user asked to open.
+    reveal: Option<String>,
+}
+
+/// One leading icon (the process icon, or the window glyph), the bound name,
+/// and a folder that reveals `process_path`.
+///
+/// The process icon and the window glyph used to sit side by side. The icon
+/// is the picker: click it to choose a window.
+fn paint_running_program_row(
+    ui: &mut egui::Ui,
+    process_icon: Option<&egui::TextureHandle>,
+    process_path: &str,
+    window_title: &str,
+) -> RunningProgramRow {
+    let path = process_path.trim();
+    let title = window_title.trim();
+    // Window title when bound; the path is the name when there is no title.
+    // The folder tooltip carries the full path either way.
+    let name = if path.is_empty() {
+        sqyre_domain::EMPTY_NONE.to_string()
+    } else if title.is_empty() {
+        path.to_string()
+    } else {
+        title.to_string()
+    };
+    let has_bound = !path.is_empty() || !name.is_empty();
+    let mut pick = false;
+    let mut clear = false;
+    let mut reveal = None;
+    crate::widgets::pair_leading(
+        ui,
+        |ui| {
+            pick = match process_icon {
+                Some(tex) => crate::widgets::image_icon_button(
+                    ui,
+                    tex,
+                    crate::icon_cache::PROCESS_ICON_SIDE,
+                    ht::ED_PICK_WINDOW,
+                )
+                .clicked(),
+                None => {
+                    crate::widgets::icon_button(ui, crate::model_icons::WINDOW, ht::ED_PICK_WINDOW)
+                        .clicked()
+                }
+            };
+        },
+        |ui| {
+            // Clear sits next to the picker it empties, not at the row's far end.
+            if ui
+                .add_enabled(
+                    has_bound,
+                    crate::widgets::IconButton::new(
+                        egui_phosphor::regular::ERASER,
+                        "Clear",
+                        has_bound.then_some(crate::theme::MACRO_STOP),
+                    ),
+                )
+                .clicked()
+            {
+                clear = true;
+            }
+            help::tip(
+                ui.label(egui::RichText::new(name.as_str()).monospace()),
+                help::DE_RUNNING_PROGRAM,
+            );
+            if !path.is_empty()
+                && crate::widgets::icon_button(ui, egui_phosphor::regular::FOLDER, path).clicked()
+            {
+                reveal = Some(path.to_string());
+            }
+        },
+    );
+    RunningProgramRow {
+        pick,
+        clear,
+        reveal,
+    }
+}
+
+/// Open the location named by the folder tooltip. Returns the status line.
+///
+/// Desktop opens the file manager. Android's path is a package name, so the
+/// folder opens that package's system App info screen.
+fn open_revealed_path(path: &str) -> Result<&'static str, String> {
+    let detail = |e: &dyn std::fmt::Display| crate::status_banner::user_error_detail(e);
+    #[cfg(target_os = "android")]
+    {
+        sqyre_android::bridge::open_app_info(path)
+            .map(|()| "Opened app info.")
+            .map_err(|e| format!("Open app info failed: {}", detail(&e)))
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        sqyre_persist::reveal_path_in_file_manager(path)
+            .map(|()| "Opened folder.")
+            .map_err(|e| format!("Open folder failed: {}", detail(&e)))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn glyph_centers(output: &egui::FullOutput, glyph: &str) -> Vec<egui::Pos2> {
+        output
+            .shapes
+            .iter()
+            .filter_map(|clipped| match &clipped.shape {
+                egui::Shape::Text(text) if text.galley.text() == glyph => {
+                    Some(text.pos + text.galley.size() * 0.5)
+                }
+                _ => None,
+            })
+            .collect()
+    }
+
+    fn paint_row(
+        ctx: &egui::Context,
+        events: Vec<egui::Event>,
+        icon: Option<&egui::TextureHandle>,
+        path: &str,
+        title: &str,
+        frame: usize,
+    ) -> (egui::FullOutput, RunningProgramRow) {
+        let mut row = RunningProgramRow {
+            pick: false,
+            clear: false,
+            reveal: None,
+        };
+        let output = ctx.run_ui(
+            egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(640.0, 240.0),
+                )),
+                time: Some(frame as f64 * 0.25),
+                predicted_dt: 0.25,
+                events,
+                ..Default::default()
+            },
+            |ui| {
+                ui.ctx()
+                    .all_styles_mut(|style| style.interaction.tooltip_delay = 0.0);
+                row = paint_running_program_row(ui, icon, path, title);
+            },
+        );
+        (output, row)
+    }
+
+    #[test]
+    fn unbound_row_has_one_window_glyph() {
+        let ctx = egui::Context::default();
+        let (output, row) = paint_row(&ctx, Vec::new(), None, "", "", 0);
+        assert_eq!(glyph_centers(&output, crate::model_icons::WINDOW).len(), 1);
+        assert!(glyph_centers(&output, egui_phosphor::regular::FOLDER).is_empty());
+        assert!(!row.pick);
+        output.drop_without_applying_deltas();
+    }
+
+    #[test]
+    fn process_icon_replaces_the_window_glyph() {
+        let ctx = egui::Context::default();
+        let tex = ctx.load_texture(
+            "cursor-agents",
+            egui::ColorImage::filled([4, 4], egui::Color32::RED),
+            egui::TextureOptions::LINEAR,
+        );
+        let (output, _) = paint_row(
+            &ctx,
+            Vec::new(),
+            Some(&tex),
+            "/usr/bin/cursor",
+            "Cursor Agents",
+            0,
+        );
+        assert!(glyph_centers(&output, crate::model_icons::WINDOW).is_empty());
+        assert_eq!(
+            glyph_centers(&output, egui_phosphor::regular::FOLDER).len(),
+            1
+        );
+        let tex_id = tex.id();
+        assert!(output.shapes.iter().any(|clipped| matches!(
+            &clipped.shape,
+            egui::Shape::Mesh(mesh) if mesh.texture_id == tex_id
+        )));
+        output.drop_without_applying_deltas();
+    }
+
+    fn shows_path(output: &egui::FullOutput, path: &str) -> bool {
+        output.shapes.iter().any(|clipped| match &clipped.shape {
+            egui::Shape::Text(text) => text.galley.text().contains(path),
+            _ => false,
+        })
+    }
+
+    #[test]
+    fn folder_click_reveals_the_tooltip_path() {
+        let ctx = egui::Context::default();
+        let path = "/usr/share/cursor/cursor";
+        let (output, _) = paint_row(&ctx, Vec::new(), None, path, "Cursor Agents", 0);
+        let folder = glyph_centers(&output, egui_phosphor::regular::FOLDER);
+        assert_eq!(folder.len(), 1);
+        output.drop_without_applying_deltas();
+        let pos = folder[0];
+        let mut saw_tip = false;
+        for frame in 1..6 {
+            let (output, _) = paint_row(
+                &ctx,
+                vec![egui::Event::PointerMoved(pos)],
+                None,
+                path,
+                "Cursor Agents",
+                frame,
+            );
+            saw_tip |= shows_path(&output, path);
+            output.drop_without_applying_deltas();
+        }
+        assert!(saw_tip, "folder tooltip did not show {path}");
+        let (output, _) = paint_row(
+            &ctx,
+            vec![
+                egui::Event::PointerMoved(pos),
+                egui::Event::PointerButton {
+                    pos,
+                    button: egui::PointerButton::Primary,
+                    pressed: true,
+                    modifiers: egui::Modifiers::NONE,
+                },
+            ],
+            None,
+            path,
+            "Cursor Agents",
+            6,
+        );
+        output.drop_without_applying_deltas();
+        let (_, row) = paint_row(
+            &ctx,
+            vec![
+                egui::Event::PointerMoved(pos),
+                egui::Event::PointerButton {
+                    pos,
+                    button: egui::PointerButton::Primary,
+                    pressed: false,
+                    modifiers: egui::Modifiers::NONE,
+                },
+            ],
+            None,
+            path,
+            "Cursor Agents",
+            7,
+        );
+        assert_eq!(row.reveal.as_deref(), Some(path));
+    }
+
+    #[test]
+    fn window_glyph_click_picks_a_window() {
+        let ctx = egui::Context::default();
+        let (output, _) = paint_row(&ctx, Vec::new(), None, "", "", 0);
+        let window = glyph_centers(&output, crate::model_icons::WINDOW);
+        assert_eq!(window.len(), 1);
+        output.drop_without_applying_deltas();
+        let pos = window[0];
+        let (output, _) = paint_row(
+            &ctx,
+            vec![
+                egui::Event::PointerMoved(pos),
+                egui::Event::PointerButton {
+                    pos,
+                    button: egui::PointerButton::Primary,
+                    pressed: true,
+                    modifiers: egui::Modifiers::NONE,
+                },
+            ],
+            None,
+            "",
+            "",
+            1,
+        );
+        output.drop_without_applying_deltas();
+        let (_, row) = paint_row(
+            &ctx,
+            vec![
+                egui::Event::PointerMoved(pos),
+                egui::Event::PointerButton {
+                    pos,
+                    button: egui::PointerButton::Primary,
+                    pressed: false,
+                    modifiers: egui::Modifiers::NONE,
+                },
+            ],
+            None,
+            "",
+            "",
+            2,
+        );
+        assert!(row.pick);
     }
 }

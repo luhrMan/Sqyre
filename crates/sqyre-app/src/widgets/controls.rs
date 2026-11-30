@@ -55,6 +55,36 @@ fn paint_icon_button_chrome(ui: &egui::Ui, rect: egui::Rect, response: &egui::Re
     );
 }
 
+/// Square image button with the same hit size and hover chrome as [`icon_button`].
+///
+/// `tip` is the AccessKit name and hover text. The image is centered in the
+/// button; `image_side` is the painted icon, not the click target.
+pub fn image_icon_button(
+    ui: &mut egui::Ui,
+    tex: &egui::TextureHandle,
+    image_side: f32,
+    tip: &str,
+) -> egui::Response {
+    let enabled = ui.is_enabled();
+    let side = icon_btn_side(ui).max(image_side);
+    let (rect, response) = ui.allocate_exact_size(Vec2::splat(side), Sense::click());
+    paint_icon_button_chrome(ui, rect, &response);
+    let painted = image_side.min(side).max(1.0);
+    let image_rect = egui::Rect::from_center_size(rect.center(), Vec2::splat(painted));
+    ui.painter().image(
+        tex.id(),
+        image_rect,
+        egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
+        Color32::WHITE,
+    );
+    paint_keyboard_focus_ring(ui, rect, &response);
+    if response.clicked() || response.is_pointer_button_down_on() {
+        super::pair::note_icon_button_took_pointer(ui);
+    }
+    response.widget_info(|| WidgetInfo::labeled(WidgetType::Button, enabled, tip));
+    response.on_hover_text(tip).on_disabled_hover_text(tip)
+}
+
 /// Icon-only button with an optically centered glyph and no resting frame.
 /// Hover and press draw the same interactive fill as the brand button
 /// (`frame_when_inactive(false)`).
