@@ -1,5 +1,6 @@
 //! Pure helpers for mapping tree drag-and-drop positions onto domain insert slots.
 
+use egui::Rect;
 use egui_ltreeview::DirPosition;
 use sqyre_domain::{Action, ActionId, InsertSlot};
 
@@ -18,6 +19,22 @@ pub(crate) fn insert_slot_from_dir_position(position: DirPosition<ActionId>) -> 
 pub(crate) fn is_invalid_tree_drop_any(root: &Action, srcs: &[ActionId], target: ActionId) -> bool {
     srcs.iter()
         .any(|&src| is_invalid_tree_drop(root, src, target))
+}
+
+/// True when `pos` is in the empty pane below the painted tree.
+///
+/// That region is not a row, so `egui_ltreeview` reports an external drag. Callers
+/// treat it as an insert at the end of the root action. A tree that already fills
+/// the pane has no tail void.
+pub(crate) fn pointer_in_tree_tail_void(content: Rect, viewport: Rect, pos: egui::Pos2) -> bool {
+    if !content.is_positive() || !viewport.is_positive() || !viewport.contains(pos) {
+        return false;
+    }
+    // The tail is on screen only when the tree stops above the pane's bottom.
+    if content.bottom() > viewport.bottom() + 0.5 {
+        return false;
+    }
+    pos.y + 0.5 >= content.bottom()
 }
 
 /// True when dropping `src` onto `target` would nest a node into itself / a descendant.
@@ -91,5 +108,47 @@ mod tests {
             grandchild_id
         ));
         assert!(!is_invalid_tree_drop_any(&root, &[grandchild_id], child_id));
+    }
+
+    #[test]
+    fn tail_void_is_only_the_empty_pane_below_the_tree() {
+        let content = egui::Rect::from_min_max(egui::pos2(10.0, 40.0), egui::pos2(400.0, 180.0));
+        let viewport = egui::Rect::from_min_max(egui::pos2(10.0, 40.0), egui::pos2(400.0, 600.0));
+        assert!(pointer_in_tree_tail_void(
+            content,
+            viewport,
+            egui::pos2(80.0, 400.0)
+        ));
+        assert!(
+            pointer_in_tree_tail_void(content, viewport, egui::pos2(80.0, 180.0)),
+            "the seam under the last row is the tail"
+        );
+        assert!(
+            !pointer_in_tree_tail_void(content, viewport, egui::pos2(80.0, 100.0)),
+            "a point on a row is not the tail"
+        );
+        assert!(
+            !pointer_in_tree_tail_void(content, viewport, egui::pos2(80.0, 20.0)),
+            "above the pane is not the tail"
+        );
+        assert!(
+            !pointer_in_tree_tail_void(content, viewport, egui::pos2(2.0, 400.0)),
+            "beside the pane is not the tail"
+        );
+        assert!(
+            !pointer_in_tree_tail_void(content, viewport, egui::pos2(80.0, 640.0)),
+            "below the pane is not the tail"
+        );
+
+        let filled = egui::Rect::from_min_max(egui::pos2(10.0, 40.0), egui::pos2(400.0, 640.0));
+        assert!(
+            !pointer_in_tree_tail_void(filled, viewport, egui::pos2(80.0, 500.0)),
+            "a tree that fills the pane has no tail void"
+        );
+        assert!(!pointer_in_tree_tail_void(
+            egui::Rect::NOTHING,
+            viewport,
+            egui::pos2(80.0, 400.0)
+        ));
     }
 }

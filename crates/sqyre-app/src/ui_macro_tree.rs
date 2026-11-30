@@ -52,6 +52,10 @@ pub fn show(app: &mut SqyreApp, ui: &mut egui::Ui, force_openness: Option<bool>)
     let scroll_to = follow.filter(|id| app.tree.last_exec_follow != Some(*id));
     let mut scrolled_follow = false;
     let mut swipe_done: Option<(ActionId, SwipeAction)> = None;
+    // Painted tree vs the scroll pane. The gap under the rows is not a node;
+    // a reorder drag there is an insert at the end of the root.
+    let mut tree_content_rect = egui::Rect::NOTHING;
+    let mut tree_viewport = egui::Rect::NOTHING;
     let actions = ui
         .scope(|ui| {
             // Custom drag-scroll below (DnD handle vs content); disable egui drag.
@@ -321,6 +325,8 @@ pub fn show(app: &mut SqyreApp, ui: &mut egui::Ui, force_openness: Option<bool>)
                         tree_actions
                     };
                     let content_h = tree_ui.min_size().y.max(1.0);
+                    tree_content_rect =
+                        egui::Rect::from_min_size(tree_origin, egui::vec2(viewport_w, content_h));
                     // Claim viewport width only — do not import TreeView's
                     // ratcheted min_width into ScrollArea content_size.
                     ui.allocate_exact_size(egui::vec2(viewport_w, content_h), egui::Sense::hover());
@@ -345,6 +351,7 @@ pub fn show(app: &mut SqyreApp, ui: &mut egui::Ui, force_openness: Option<bool>)
             );
             // Match egui ScrollArea: kill kinetic coast when offset clamps.
             // Positive scroll_with_delta.y decreases offset (toward top).
+            tree_viewport = scroll_out.inner_rect;
             let max_offset_y =
                 (scroll_out.content_size.y - scroll_out.inner_rect.height()).max(0.0);
             let y = scroll_out.state.offset.y;
@@ -542,6 +549,13 @@ pub fn show(app: &mut SqyreApp, ui: &mut egui::Ui, force_openness: Option<bool>)
     }
 
     let mut pending_move: Option<(Vec<ActionId>, ActionId, InsertSlot)> = None;
+    let gesture_blocked = matches!(
+        app.tree.drag_mode,
+        TreeDragMode::Scroll | TreeDragMode::Swipe(_)
+    );
+    // Release clears Reorder→Idle before this loop, so a real drop still lands.
+    // Scroll/Swipe stay set until after this loop so their drag_stopped cannot move.
+    let reorder_blocked = running || gesture_blocked;
     for action in actions {
         match action {
             TreeAction::SetSelected(sel) => {
@@ -551,12 +565,7 @@ pub fn show(app: &mut SqyreApp, ui: &mut egui::Ui, force_openness: Option<bool>)
                 ui.memory_mut(|m| m.request_focus(id));
             }
             TreeAction::Move(dnd) => {
-                if running
-                    || matches!(
-                        app.tree.drag_mode,
-                        TreeDragMode::Scroll | TreeDragMode::Swipe(_)
-                    )
-                {
+                if reorder_blocked {
                     continue;
                 }
                 let target_aid = dnd.target;
@@ -566,10 +575,7 @@ pub fn show(app: &mut SqyreApp, ui: &mut egui::Ui, force_openness: Option<bool>)
                 pending_move = Some((dnd.source, target_aid, slot));
             }
             TreeAction::Drag(dnd) => {
-                if matches!(
-                    app.tree.drag_mode,
-                    TreeDragMode::Scroll | TreeDragMode::Swipe(_)
-                ) {
+                if gesture_blocked {
                     dnd.remove_drop_marker(ui);
                     continue;
                 }
@@ -582,6 +588,32 @@ pub fn show(app: &mut SqyreApp, ui: &mut egui::Ui, force_openness: Option<bool>)
                 ) {
                     dnd.remove_drop_marker(ui);
                 }
+            }
+            TreeAction::DragExternal(dnd)
+                if root_tail_void_drop(
+                    &app.workspace.macros[idx].root,
+                    root_aid,
+                    tree_content_rect,
+                    tree_viewport,
+                    dnd.position,
+                    &dnd.source,
+                    reorder_blocked,
+                ) =>
+            {
+                paint_root_tail_drop_marker(ui, tree_content_rect, tree_viewport);
+            }
+            TreeAction::MoveExternal(dnd)
+                if root_tail_void_drop(
+                    &app.workspace.macros[idx].root,
+                    root_aid,
+                    tree_content_rect,
+                    tree_viewport,
+                    dnd.position,
+                    &dnd.source,
+                    reorder_blocked,
+                ) =>
+            {
+                pending_move = Some((dnd.source, root_aid, InsertSlot::Last));
             }
             _ => {}
         }
@@ -634,6 +666,40 @@ pub fn show(app: &mut SqyreApp, ui: &mut egui::Ui, force_openness: Option<bool>)
         }
     }
     state.store(ui, id);
+}
+
+/// A reorder release in the empty pane under the tree appends to the root.
+fn root_tail_void_drop(
+    root: &Action,
+    root_id: ActionId,
+    content: egui::Rect,
+    viewport: egui::Rect,
+    pos: egui::Pos2,
+    sources: &[ActionId],
+    reorder_blocked: bool,
+) -> bool {
+    !reorder_blocked
+        && !sources.is_empty()
+        && tree_dnd::pointer_in_tree_tail_void(content, viewport, pos)
+        && !tree_dnd::is_invalid_tree_drop_any(root, sources, root_id)
+}
+
+/// Same stroke as `egui_ltreeview`'s between-row marker, drawn under the last row.
+fn paint_root_tail_drop_marker(ui: &egui::Ui, content: egui::Rect, viewport: egui::Rect) {
+    const DROP_LINE_HEIGHT: f32 = 3.0;
+    let line = egui::Rect::from_x_y_ranges(
+        content.x_range(),
+        egui::Rangef::point(content.bottom()).expand(DROP_LINE_HEIGHT * 0.5),
+    )
+    .intersect(viewport);
+    if line.width() <= 0.0 || line.height() <= 0.0 {
+        return;
+    }
+    ui.painter().rect_filled(
+        line,
+        ui.visuals().widgets.active.corner_radius,
+        ui.visuals().selection.bg_fill.linear_multiply(0.6),
+    );
 }
 
 /// True when `id` is a real action the row menu is allowed to delete.
@@ -1457,5 +1523,180 @@ mod else_visibility_tests {
         assert!(!visible.contains(&else_id));
         assert!(!visible.contains(&child_id));
         assert!(root.find_by_id(child_id).is_some());
+    }
+}
+
+#[cfg(test)]
+mod tail_void_tests {
+    use super::show;
+    use crate::SqyreApp;
+    use sqyre_domain::{root_loop, Action, ActionId, ActionKind, ScalarValue};
+
+    fn wait() -> Action {
+        Action::new(ActionKind::Wait {
+            time: ScalarValue::Int(1),
+        })
+    }
+
+    fn frame(
+        ctx: &egui::Context,
+        app: &mut SqyreApp,
+        time: f64,
+        events: Vec<egui::Event>,
+    ) -> egui::FullOutput {
+        let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(900.0, 800.0));
+        ctx.run_ui(
+            egui::RawInput {
+                screen_rect: Some(screen),
+                time: Some(time),
+                predicted_dt: 0.05,
+                events,
+                ..Default::default()
+            },
+            |ui| show(app, ui, None),
+        )
+    }
+
+    fn pointer_move(pos: egui::Pos2) -> egui::Event {
+        egui::Event::PointerMoved(pos)
+    }
+
+    fn pointer_button(pos: egui::Pos2, pressed: bool) -> egui::Event {
+        egui::Event::PointerButton {
+            pos,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        }
+    }
+
+    /// Rightmost drag handle whose center sits in `row` (the grip).
+    fn grip_in_row(app: &SqyreApp, row: egui::Rect) -> egui::Pos2 {
+        app.tree
+            .drag_handles
+            .iter()
+            .filter(|handle| row.contains(handle.center()))
+            .max_by(|a, b| a.center().x.total_cmp(&b.center().x))
+            .map(|handle| handle.center())
+            .unwrap_or_else(|| panic!("no drag grip inside {row:?}"))
+    }
+
+    #[test]
+    fn drop_in_tail_void_appends_to_root() {
+        let dir = std::env::temp_dir().join(format!("sqyre-tail-void-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        sqyre_persist::with_sqyre_dir_override(dir.clone(), || {
+            let nested = wait();
+            let nested_id = nested.id;
+            let branch = Action::new(ActionKind::Loop {
+                name: "inner".into(),
+                count: ScalarValue::Int(1),
+                subactions: vec![nested],
+            });
+            let branch_id = branch.id;
+            let sibling = wait();
+            let sibling_id = sibling.id;
+
+            let mut app = SqyreApp::for_docs();
+            app.tree.exec_fully_expanded = false;
+            app.workspace.macros[0].root = root_loop(vec![branch, sibling]);
+
+            let ctx = egui::Context::default();
+            crate::settings::SettingsUi::install_fonts(
+                &ctx,
+                &sqyre_persist::UserSettings::default(),
+            );
+            crate::theme::apply(&ctx);
+
+            let mut t = 0.0;
+            for _ in 0..3 {
+                frame(&ctx, &mut app, t, Vec::new()).drop_without_applying_deltas();
+                t += 0.05;
+            }
+
+            let row = app
+                .tree
+                .swipe_rows
+                .iter()
+                .find(|(id, _)| *id == nested_id)
+                .map(|(_, rect)| *rect)
+                .unwrap_or_else(|| panic!("nested row missing: {:?}", app.tree.swipe_rows));
+            let last_bottom = app
+                .tree
+                .swipe_rows
+                .iter()
+                .map(|(_, rect)| rect.bottom())
+                .fold(0.0_f32, f32::max);
+            let grip = grip_in_row(&app, row);
+            let void = egui::pos2(grip.x, (last_bottom + 140.0).min(760.0));
+            assert!(
+                void.y > last_bottom + 40.0,
+                "void {void:?} must sit below the last row {last_bottom}"
+            );
+
+            frame(
+                &ctx,
+                &mut app,
+                t,
+                vec![pointer_move(grip), pointer_button(grip, true)],
+            )
+            .drop_without_applying_deltas();
+            t += 0.05;
+            // Jump into the void. The press stays on the grip, so this becomes a reorder.
+            frame(&ctx, &mut app, t, vec![pointer_move(void)]).drop_without_applying_deltas();
+            t += 0.05;
+            let hovering = frame(&ctx, &mut app, t, vec![pointer_move(void)]);
+            let saw_tail_line = hovering.shapes.iter().any(|clipped| match &clipped.shape {
+                egui::Shape::Rect(rect) => {
+                    let h = rect.rect.height();
+                    h > 1.5
+                        && h < 5.0
+                        && rect.rect.width() > 80.0
+                        && rect.rect.top() >= last_bottom - 4.0
+                }
+                _ => false,
+            });
+            hovering.drop_without_applying_deltas();
+            assert!(
+                saw_tail_line,
+                "dragging in the void should paint the end-of-root marker"
+            );
+            let still_nested = app.workspace.macros[0]
+                .root
+                .find_by_id(branch_id)
+                .and_then(|branch| branch.children().iter().find(|child| child.id == nested_id))
+                .is_some();
+            assert!(
+                still_nested,
+                "the drop commits on release, not while hovering"
+            );
+
+            t += 0.05;
+            frame(
+                &ctx,
+                &mut app,
+                t,
+                vec![pointer_move(void), pointer_button(void, false)],
+            )
+            .drop_without_applying_deltas();
+
+            let root_ids: Vec<ActionId> = app.workspace.macros[0]
+                .root
+                .children()
+                .iter()
+                .map(|child| child.id)
+                .collect();
+            assert_eq!(
+                root_ids,
+                vec![branch_id, sibling_id, nested_id],
+                "the void drop appends the nested action to the root"
+            );
+            assert!(app.workspace.macros[0]
+                .root
+                .find_by_id(branch_id)
+                .is_some_and(|branch| branch.children().is_empty()));
+        });
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
