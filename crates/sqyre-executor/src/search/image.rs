@@ -11,8 +11,8 @@ use crate::log_draw::{crop_match_preview, draw_rect_rgb};
 use rayon::prelude::*;
 use sqyre_domain::{
     action_type_label, expand_image_search_targets, grid_item_placements, ordered_item_targets,
-    variant_name_from_path, Action, ActionKind, CatalogItemRef, GridPlacement, ImageSearchData,
-    ItemSortBy, ItemSortInfo, ItemSortThen, Macro, MatchMethod, PROGRAM_DELIMITER,
+    variant_name_from_path, Action, ActionKind, CatalogItemRef, CellSelection, GridPlacement,
+    ImageSearchData, ItemSortBy, ItemSortInfo, ItemSortThen, Macro, MatchMethod, PROGRAM_DELIMITER,
 };
 use sqyre_match::{
     blur_image_owned, cluster_points, find_peaks_for_method, match_template_with_prepared,
@@ -290,10 +290,16 @@ fn capture_and_match(
         let placements = collection_layout
             .as_ref()
             .map(|layout| {
+                let selection = CellSelection::from_range(
+                    layout.sel_r1,
+                    layout.sel_c1,
+                    layout.sel_r2,
+                    layout.sel_c2,
+                );
                 let rects = grid_item_placements(
                     layout.area.bounds(),
                     (layout.area.rows, layout.area.cols),
-                    (layout.sel_r1, layout.sel_c1, layout.sel_r2, layout.sel_c2),
+                    &selection,
                     (item_rows, item_cols),
                 );
                 exec.log(

@@ -1,7 +1,7 @@
 //! Pure atlas layout: Collections placed by screen bounds, neighbors by geometry.
 
 use serde::{Deserialize, Serialize};
-use std::collections::HashSet;
+use std::collections::{BTreeSet, HashSet};
 
 /// One Collection member of an atlas, with resolved pixel bounds and grid size.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -107,51 +107,184 @@ impl GridPlacement {
     }
 }
 
-/// Slide an `item` rows×cols footprint through a selected cell range.
+/// Selected collection cells, 1-based `(row, col)`.
 ///
-/// Each placement is the pixel union of that many cells. Origins step by one
-/// cell. `item` below 1 is treated as 1. Empty when the footprint does not fit
-/// in `selection` `(r1, c1, r2, c2)`. `grid` is `(rows, cols)`.
+/// A filled block encodes as `r1,c1-r2,c2`. Any other set encodes as sorted
+/// cells joined by `+` (`1,1+1,3+2,2`).
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct CellSelection {
+    cells: BTreeSet<(i32, i32)>,
+}
+
+impl CellSelection {
+    /// Every cell in the inclusive rectangle. Corners are normalized.
+    /// Coordinates below 1 are skipped.
+    pub fn from_range(r1: i32, c1: i32, r2: i32, c2: i32) -> Self {
+        let mut cells = Self::default();
+        cells.union_rect(r1, c1, r2, c2);
+        cells
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.cells.is_empty()
+    }
+
+    pub fn len(&self) -> usize {
+        self.cells.len()
+    }
+
+    /// Row-major `(row, col)`.
+    pub fn iter(&self) -> impl Iterator<Item = (i32, i32)> + '_ {
+        self.cells.iter().copied()
+    }
+
+    pub fn contains(&self, row: i32, col: i32) -> bool {
+        self.cells.contains(&(row, col))
+    }
+
+    pub fn insert(&mut self, row: i32, col: i32) {
+        if row >= 1 && col >= 1 {
+            self.cells.insert((row, col));
+        }
+    }
+
+    pub fn remove(&mut self, row: i32, col: i32) {
+        self.cells.remove(&(row, col));
+    }
+
+    /// Add every cell of the inclusive rectangle.
+    pub fn union_rect(&mut self, r1: i32, c1: i32, r2: i32, c2: i32) {
+        let (r1, c1, r2, c2) = normalize_cell_rect(r1, c1, r2, c2);
+        if r2 < 1 || c2 < 1 {
+            return;
+        }
+        let r1 = r1.max(1);
+        let c1 = c1.max(1);
+        for row in r1..=r2 {
+            for col in c1..=c2 {
+                self.cells.insert((row, col));
+            }
+        }
+    }
+
+    /// Remove every cell of the inclusive rectangle.
+    pub fn subtract_rect(&mut self, r1: i32, c1: i32, r2: i32, c2: i32) {
+        let (r1, c1, r2, c2) = normalize_cell_rect(r1, c1, r2, c2);
+        self.cells
+            .retain(|&(row, col)| row < r1 || row > r2 || col < c1 || col > c2);
+    }
+
+    /// Inclusive corners of the smallest rectangle that contains every cell.
+    pub fn bounding_range(&self) -> Option<(i32, i32, i32, i32)> {
+        let mut iter = self.cells.iter().copied();
+        let (row, col) = iter.next()?;
+        let (mut r1, mut c1, mut r2, mut c2) = (row, col, row, col);
+        for (row, col) in iter {
+            r1 = r1.min(row);
+            c1 = c1.min(col);
+            r2 = r2.max(row);
+            c2 = c2.max(col);
+        }
+        Some((r1, c1, r2, c2))
+    }
+
+    /// True when every cell inside [`Self::bounding_range`] is selected.
+    pub fn is_filled_rect(&self) -> bool {
+        let Some((r1, c1, r2, c2)) = self.bounding_range() else {
+            return false;
+        };
+        let rows = i64::from(r2 - r1 + 1);
+        let cols = i64::from(c2 - c1 + 1);
+        self.cells.len() as i64 == rows * cols
+    }
+
+    /// Wire suffix without the leading `@`. Empty when the set is empty.
+    pub fn encode_suffix(&self) -> String {
+        let Some((r1, c1, r2, c2)) = self.bounding_range() else {
+            return String::new();
+        };
+        if self.is_filled_rect() {
+            return format!("{r1},{c1}-{r2},{c2}");
+        }
+        self.cells
+            .iter()
+            .map(|(row, col)| format!("{row},{col}"))
+            .collect::<Vec<_>>()
+            .join("+")
+    }
+
+    /// Parse a suffix written by [`Self::encode_suffix`].
+    ///
+    /// `r1,c1-r2,c2` is a filled block. `r,c+r,c` is an explicit cell list.
+    /// Non-positive coordinates and empty `+` pieces fail the parse.
+    pub fn parse_suffix(suffix: &str) -> Option<Self> {
+        let suffix = suffix.trim();
+        if suffix.is_empty() {
+            return None;
+        }
+        if suffix.contains('+') {
+            let mut cells = Self::default();
+            for piece in suffix.split('+') {
+                let (row, col) = parse_cell_pair(piece)?;
+                cells.insert(row, col);
+            }
+            Some(cells)
+        } else {
+            let (start, end) = suffix.split_once('-')?;
+            let (r1, c1) = parse_cell_pair(start)?;
+            let (r2, c2) = parse_cell_pair(end)?;
+            Some(Self::from_range(r1, c1, r2, c2))
+        }
+    }
+}
+
+fn normalize_cell_rect(r1: i32, c1: i32, r2: i32, c2: i32) -> (i32, i32, i32, i32) {
+    let (r1, r2) = if r1 <= r2 { (r1, r2) } else { (r2, r1) };
+    let (c1, c2) = if c1 <= c2 { (c1, c2) } else { (c2, c1) };
+    (r1, c1, r2, c2)
+}
+
+fn parse_cell_pair(s: &str) -> Option<(i32, i32)> {
+    let (row, col) = s.split_once(',')?;
+    let row: i32 = row.trim().parse().ok()?;
+    let col: i32 = col.trim().parse().ok()?;
+    if row < 1 || col < 1 {
+        None
+    } else {
+        Some((row, col))
+    }
+}
+
+/// Slide an `item` rows×cols footprint through selected cells.
+///
+/// Each placement is the pixel union of that many cells. The origin steps by
+/// one selected cell, and the footprint is kept only when every covered cell
+/// is selected. `item` below 1 is treated as 1. `grid` is `(rows, cols)`.
 pub fn grid_item_placements(
     bounds: (i32, i32, i32, i32),
     grid: (i32, i32),
-    selection: (i32, i32, i32, i32),
+    selection: &CellSelection,
     item: (i32, i32),
 ) -> Vec<GridPlacement> {
     let (grid_rows, grid_cols) = grid;
-    let (sel_r1, sel_c1, sel_r2, sel_c2) = selection;
-    let (item_rows, item_cols) = item;
-    let item_rows = item_rows.max(1);
-    let item_cols = item_cols.max(1);
-    let (sel_r1, sel_r2) = if sel_r1 <= sel_r2 {
-        (sel_r1, sel_r2)
-    } else {
-        (sel_r2, sel_r1)
-    };
-    let (sel_c1, sel_c2) = if sel_c1 <= sel_c2 {
-        (sel_c1, sel_c2)
-    } else {
-        (sel_c2, sel_c1)
-    };
-    let max_r = sel_r2 - item_rows + 1;
-    let max_c = sel_c2 - item_cols + 1;
-    if max_r < sel_r1 || max_c < sel_c1 {
-        return Vec::new();
-    }
+    let item_rows = item.0.max(1);
+    let item_cols = item.1.max(1);
     let mut out = Vec::new();
-    for r in sel_r1..=max_r {
-        for c in sel_c1..=max_c {
-            let r2 = r + item_rows - 1;
-            let c2 = c + item_cols - 1;
-            if let Some(rect) = grid_cell_rect(bounds, grid_rows, grid_cols, r, c, r2, c2) {
-                out.push(GridPlacement {
-                    rect,
-                    r1: r,
-                    c1: c,
-                    r2,
-                    c2,
-                });
-            }
+    for (row, col) in selection.iter() {
+        let r2 = row + item_rows - 1;
+        let c2 = col + item_cols - 1;
+        let covered = (row..=r2).all(|r| (col..=c2).all(|c| selection.contains(r, c)));
+        if !covered {
+            continue;
+        }
+        if let Some(rect) = grid_cell_rect(bounds, grid_rows, grid_cols, row, col, r2, c2) {
+            out.push(GridPlacement {
+                rect,
+                r1: row,
+                c1: col,
+                r2,
+                c2,
+            });
         }
     }
     out
@@ -440,12 +573,10 @@ mod tests {
     #[test]
     fn grid_item_placements_slide_by_cell() {
         let bounds = (0, 0, 40, 40);
+        let sel = CellSelection::from_range(1, 1, 2, 2);
+        assert_eq!(grid_item_placements(bounds, (2, 2), &sel, (1, 1)).len(), 4);
         assert_eq!(
-            grid_item_placements(bounds, (2, 2), (1, 1, 2, 2), (1, 1)).len(),
-            4
-        );
-        assert_eq!(
-            grid_item_placements(bounds, (2, 2), (1, 1, 2, 2), (2, 2)),
+            grid_item_placements(bounds, (2, 2), &sel, (2, 2)),
             vec![GridPlacement {
                 rect: (0, 0, 40, 40),
                 r1: 1,
@@ -455,7 +586,7 @@ mod tests {
             }]
         );
         assert_eq!(
-            grid_item_placements(bounds, (2, 2), (1, 1, 2, 2), (2, 1)),
+            grid_item_placements(bounds, (2, 2), &sel, (2, 1)),
             vec![
                 GridPlacement {
                     rect: (0, 0, 20, 40),
@@ -473,17 +604,53 @@ mod tests {
                 },
             ]
         );
-        assert!(grid_item_placements(bounds, (2, 2), (1, 1, 2, 2), (3, 1)).is_empty());
-        assert_eq!(
-            grid_item_placements(bounds, (2, 2), (1, 1, 2, 2), (0, 0)).len(),
-            4
-        );
-        let one = grid_item_placements(bounds, (2, 2), (1, 1, 2, 2), (1, 1))[0];
+        assert!(grid_item_placements(bounds, (2, 2), &sel, (3, 1)).is_empty());
+        assert_eq!(grid_item_placements(bounds, (2, 2), &sel, (0, 0)).len(), 4);
+        let one = grid_item_placements(bounds, (2, 2), &sel, (1, 1))[0];
         assert_eq!(one.cells().collect::<Vec<_>>(), vec![(1, 1)]);
         let mut occupied = HashSet::from([(1, 1)]);
         assert!(one.overlaps_occupied(&occupied));
         one.claim_into(&mut occupied);
         assert_eq!(occupied.len(), 1);
+    }
+
+    #[test]
+    fn grid_item_placements_skip_unselected_cells() {
+        let bounds = (0, 0, 40, 40);
+        let sel = CellSelection::parse_suffix("1,1+2,2").unwrap();
+        assert!(grid_item_placements(bounds, (2, 2), &sel, (2, 2)).is_empty());
+        let placed = grid_item_placements(bounds, (2, 2), &sel, (1, 1));
+        assert_eq!(placed.len(), 2);
+        assert_eq!((placed[0].r1, placed[0].c1), (1, 1));
+        assert_eq!((placed[1].r1, placed[1].c1), (2, 2));
+    }
+
+    #[test]
+    fn cell_selection_suffix_roundtrip() {
+        let filled = CellSelection::parse_suffix("2,3-1,1").unwrap();
+        assert!(filled.is_filled_rect());
+        assert_eq!(filled.bounding_range(), Some((1, 1, 2, 3)));
+        assert_eq!(filled.encode_suffix(), "1,1-2,3");
+        assert_eq!(filled.len(), 6);
+
+        let sparse = CellSelection::parse_suffix("2,2+1,1+1,1").unwrap();
+        assert!(!sparse.is_filled_rect());
+        assert_eq!(sparse.encode_suffix(), "1,1+2,2");
+        let wide = CellSelection::parse_suffix("1,3+2,1").unwrap();
+        assert_eq!(wide.bounding_range(), Some((1, 1, 2, 3)));
+        assert!(sparse.contains(1, 1));
+        assert!(sparse.contains(2, 2));
+
+        let mut edited = sparse.clone();
+        edited.union_rect(1, 2, 2, 1);
+        assert!(edited.is_filled_rect());
+        edited.subtract_rect(2, 2, 2, 2);
+        assert!(!edited.contains(2, 2));
+        assert!(edited.contains(1, 1));
+
+        assert!(CellSelection::parse_suffix("0,1-1,1").is_none());
+        assert!(CellSelection::parse_suffix("1,1+").is_none());
+        assert!(CellSelection::parse_suffix("1,1-2,2+3,3").is_none());
     }
 
     #[test]

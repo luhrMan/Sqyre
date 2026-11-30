@@ -1,5 +1,6 @@
 //! Scalar values and coordinate refs (serde wire: untagged YAML scalars / strings).
 
+use crate::atlas::CellSelection;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use std::path::Path;
 
@@ -226,45 +227,47 @@ impl CoordinateRef {
     }
 
     pub fn is_collection(&self) -> bool {
-        self.cell_range().is_some()
+        self.cell_selection().is_some()
     }
 
     /// Build `program~name@r1,c1-r2,c2` (1-based inclusive; corners normalized).
     pub fn collection(program: &str, name: &str, r1: i32, c1: i32, r2: i32, c2: i32) -> Self {
-        let (r1, r2) = if r1 <= r2 { (r1, r2) } else { (r2, r1) };
-        let (c1, c2) = if c1 <= c2 { (c1, c2) } else { (c2, c1) };
-        let base = if program.is_empty() {
-            name.to_string()
-        } else {
-            format!("{program}{PROGRAM_DELIMITER}{name}")
-        };
-        Self(format!("{base}@{r1},{c1}-{r2},{c2}"))
+        Self::collection_cells(program, name, &CellSelection::from_range(r1, c1, r2, c2))
     }
 
-    /// Parses `@r1,c1-r2,c2` (1-based inclusive). Returns `(r1,c1,r2,c2)`.
+    /// Build `program~name` plus the canonical cell suffix for `cells`.
+    pub fn collection_cells(program: &str, name: &str, cells: &CellSelection) -> Self {
+        let base = entity_base(program, name);
+        let suffix = cells.encode_suffix();
+        if suffix.is_empty() {
+            Self(base)
+        } else {
+            Self(format!("{base}@{suffix}"))
+        }
+    }
+
+    /// Selected cells after `@`. A filled block and a `+` list both parse.
+    pub fn cell_selection(&self) -> Option<CellSelection> {
+        let (_, suffix) = self.0.split_once('@')?;
+        CellSelection::parse_suffix(suffix)
+    }
+
+    /// Filled rectangle `(r1,c1,r2,c2)`. `None` when the suffix is sparse or absent.
     pub fn cell_range(&self) -> Option<(i32, i32, i32, i32)> {
-        let s = self.0.as_str();
-        let (_, suffix) = s.split_once('@')?;
-        let (start, end) = suffix.split_once('-')?;
-        let (r1, c1) = parse_cell_pair(start)?;
-        let (r2, c2) = parse_cell_pair(end)?;
-        let (r1, r2) = if r1 <= r2 { (r1, r2) } else { (r2, r1) };
-        let (c1, c2) = if c1 <= c2 { (c1, c2) } else { (c2, c1) };
-        Some((r1, c1, r2, c2))
+        let sel = self.cell_selection()?;
+        if sel.is_filled_rect() {
+            sel.bounding_range()
+        } else {
+            None
+        }
     }
 
     /// Replace program/entity portions, preserving any `@cell` suffix.
     pub fn with_entity_name(&self, program: &str, new_name: &str) -> Self {
-        let range = self.cell_range();
-        let base = if program.is_empty() {
-            new_name.to_string()
+        if let Some(sel) = self.cell_selection() {
+            Self::collection_cells(program, new_name, &sel)
         } else {
-            format!("{program}{PROGRAM_DELIMITER}{new_name}")
-        };
-        if let Some((r1, c1, r2, c2)) = range {
-            Self(format!("{base}@{r1},{c1}-{r2},{c2}"))
-        } else {
-            Self(base)
+            Self(entity_base(program, new_name))
         }
     }
 
@@ -273,9 +276,12 @@ impl CoordinateRef {
     }
 }
 
-fn parse_cell_pair(s: &str) -> Option<(i32, i32)> {
-    let (a, b) = s.split_once(',')?;
-    Some((a.trim().parse().ok()?, b.trim().parse().ok()?))
+fn entity_base(program: &str, name: &str) -> String {
+    if program.is_empty() {
+        name.to_string()
+    } else {
+        format!("{program}{PROGRAM_DELIMITER}{name}")
+    }
 }
 
 #[cfg(test)]
@@ -299,6 +305,26 @@ mod tests {
         assert_eq!(r.program(), Some("Demo"));
         assert_eq!(r.name(), "bag");
         assert_eq!(r.cell_range(), Some((1, 1, 2, 3)));
+        assert_eq!(
+            r.with_entity_name("Other", "satchel").as_str(),
+            "Other~satchel@1,1-2,3"
+        );
+    }
+
+    #[test]
+    fn sparse_collection_ref_keeps_cells() {
+        let cells = CellSelection::parse_suffix("2,2+1,1").unwrap();
+        let r = CoordinateRef::collection_cells("Demo", "bag", &cells);
+        assert_eq!(r.as_str(), "Demo~bag@1,1+2,2");
+        assert!(r.is_collection());
+        assert!(r.cell_range().is_none());
+        assert_eq!(r.program(), Some("Demo"));
+        assert_eq!(r.name(), "bag");
+        assert_eq!(
+            r.with_entity_name("Demo", "satchel").as_str(),
+            "Demo~satchel@1,1+2,2"
+        );
+        assert!(!CoordinateRef("Demo~bag@0,1-1,1".into()).is_collection());
     }
 
     #[test]
