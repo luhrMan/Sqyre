@@ -430,12 +430,22 @@ impl DataEditor {
         if !self.apply_search_area_bounds(catalog, &coord) {
             return false;
         }
-        self.drafts.name = match coord.cell_range() {
-            Some((r1, c1, r2, c2)) if r1 == r2 && c1 == c2 => {
-                format!("{}_r{}c{}", coord.name(), r1, c1)
+        self.drafts.name = match coord.cell_selection() {
+            Some(sel) if sel.len() == 1 => {
+                let (row, col) = sel.iter().next().unwrap_or((1, 1));
+                format!("{}_r{row}c{col}", coord.name())
             }
-            Some((r1, c1, r2, c2)) => {
-                format!("{}_r{}c{}-r{}c{}", coord.name(), r1, c1, r2, c2)
+            Some(sel) if sel.is_filled_rect() => {
+                let (r1, c1, r2, c2) = sel.bounding_range().unwrap_or((1, 1, 1, 1));
+                format!("{}_r{r1}c{c1}-r{r2}c{c2}", coord.name())
+            }
+            Some(sel) => {
+                let cells = sel
+                    .iter()
+                    .map(|(row, col)| format!("r{row}c{col}"))
+                    .collect::<Vec<_>>()
+                    .join("+");
+                format!("{}_{cells}", coord.name())
             }
             None => coord.name().to_string(),
         };

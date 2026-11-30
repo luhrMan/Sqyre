@@ -1,4 +1,4 @@
-use super::types::CollectionCellPick;
+use super::types::{CellDrag, CollectionCellPick};
 use crate::data_editor_preview::paint_grid_overlay_painter;
 use crate::help_text as ht;
 use crate::icon_cache::IconCache;
@@ -11,8 +11,11 @@ fn fit_panel(w: f32, h: f32) -> Vec2 {
     crate::data_editor_preview::fit_panel(w, h)
 }
 
-/// Interactive collection image + rows×cols overlay; click/drag selects cells.
-/// Wheel zooms at cursor; when zoomed, drag pans. `back` is set by ◂ Back.
+/// Interactive collection image + rows×cols overlay.
+///
+/// Left click adds a cell. Left drag unions a rectangle onto the cells already
+/// selected. Right click removes a cell. Right drag subtracts a rectangle.
+/// Wheel zooms. Middle-drag pans when zoomed. `back` is set by ◂ Back.
 pub fn paint_collection_cell_picker(
     ui: &mut egui::Ui,
     catalog: CatalogView<'_>,
@@ -74,6 +77,11 @@ pub fn paint_collection_cell_picker(
 
     let content =
         image_view::image_content_rect(viewport, image_size, pick.view.zoom, pick.view.pan);
+    if image_view::handle_middle_pan(ui, &resp, viewport, image_size, &mut pick.view) {
+        pick.drag = None;
+    } else {
+        update_cell_drag(ui, &resp, content, pick);
+    }
     let body_font = egui::TextStyle::Body.resolve(ui.style());
 
     {
@@ -102,44 +110,79 @@ pub fn paint_collection_cell_picker(
             );
         }
         paint_grid_overlay_painter(&painter, content, pick.rows, pick.cols);
-        if let Some(sel) = pick.sel {
-            paint_cell_selection_painter(&painter, content, pick.rows, pick.cols, sel);
-        }
+        paint_cell_selection_painter(&painter, content, pick.rows, pick.cols, &pick.sel);
     }
 
-    if image_view::handle_pan_drag(&resp, viewport, image_size, &mut pick.view) {
-        if resp.drag_started() {
-            pick.drag_anchor = None;
-        }
-    } else if let Some(pos) = resp.interact_pointer_pos() {
-        if let Some((r, c)) = cell_at(content, pick.rows, pick.cols, pos) {
-            if resp.drag_started() || (resp.clicked() && !resp.dragged()) {
-                pick.drag_anchor = Some((r, c));
-                pick.sel = Some((r, c, r, c));
-            } else if resp.dragged() {
-                if let Some((ar, ac)) = pick.drag_anchor {
-                    pick.sel = Some((ar, ac, r, c));
-                }
-            }
-        }
-        if resp.drag_stopped() {
-            pick.drag_anchor = None;
-            if let Some((r1, c1, r2, c2)) = pick.sel {
-                let (r1, r2) = if r1 <= r2 { (r1, r2) } else { (r2, r1) };
-                let (c1, c2) = if c1 <= c2 { (c1, c2) } else { (c2, c1) };
-                pick.sel = Some((r1, c1, r2, c2));
-            }
+    ui.weak(selection_status(&pick.sel));
+}
+
+/// Apply a drag rectangle to the snapshot taken when the drag started.
+///
+/// Recomputed from that snapshot each move, so a drag that grows and then
+/// shrinks does not keep cells from the larger preview.
+fn preview_selection(drag: &CellDrag, current: (i32, i32)) -> sqyre_domain::CellSelection {
+    let mut sel = drag.base.clone();
+    let (row, col) = current;
+    if drag.add {
+        sel.union_rect(drag.anchor.0, drag.anchor.1, row, col);
+    } else {
+        sel.subtract_rect(drag.anchor.0, drag.anchor.1, row, col);
+    }
+    sel
+}
+
+fn update_cell_drag(
+    ui: &egui::Ui,
+    resp: &egui::Response,
+    content: egui::Rect,
+    pick: &mut CollectionCellPick,
+) {
+    let cell = resp
+        .interact_pointer_pos()
+        .and_then(|pos| cell_at(content, pick.rows, pick.cols, pos));
+    if resp.drag_started() {
+        if let Some(cell) = cell {
+            let remove = ui.input(|i| i.pointer.button_down(egui::PointerButton::Secondary));
+            pick.drag = Some(CellDrag {
+                anchor: cell,
+                base: pick.sel.clone(),
+                add: !remove,
+            });
         }
     }
-
-    let status = match pick.sel {
-        Some((r1, c1, r2, c2)) if r1 == r2 && c1 == c2 => {
-            format!("Selected cell R{r1} C{c1}")
+    if resp.drag_started() || resp.dragged() {
+        if let (Some(cell), Some(drag)) = (cell, pick.drag.clone()) {
+            pick.sel = preview_selection(&drag, cell);
         }
-        Some((r1, c1, r2, c2)) => format!("Selected R{r1}–{r2} × C{c1}–{c2}"),
-        None => "Click or drag to select cell(s)".into(),
-    };
-    ui.weak(status);
+    }
+    if resp.drag_stopped() {
+        pick.drag = None;
+    }
+    if resp.clicked() && !resp.dragged() {
+        if let Some((row, col)) = cell {
+            pick.sel.insert(row, col);
+        }
+    }
+    if resp.secondary_clicked() && !resp.dragged() {
+        if let Some((row, col)) = cell {
+            pick.sel.remove(row, col);
+        }
+    }
+}
+
+fn selection_status(sel: &sqyre_domain::CellSelection) -> String {
+    if sel.is_empty() {
+        return "Click or drag to select cells. Right-drag to deselect.".into();
+    }
+    if sel.len() == 1 {
+        let (row, col) = sel.iter().next().unwrap_or((1, 1));
+        return format!("Selected cell R{row} C{col}");
+    }
+    if sel.is_filled_rect() {
+        let (r1, c1, r2, c2) = sel.bounding_range().unwrap_or((1, 1, 1, 1));
+        return format!("Selected R{r1}–{r2} × C{c1}–{c2}");
+    }
+    format!("Selected {} cells", sel.len())
 }
 
 fn paint_cell_selection_painter(
@@ -147,29 +190,28 @@ fn paint_cell_selection_painter(
     rect: egui::Rect,
     rows: i32,
     cols: i32,
-    sel: (i32, i32, i32, i32),
+    sel: &sqyre_domain::CellSelection,
 ) {
-    let (r1, c1, r2, c2) = sel;
-    let (r1, r2) = if r1 <= r2 { (r1, r2) } else { (r2, r1) };
-    let (c1, c2) = if c1 <= c2 { (c1, c2) } else { (c2, c1) };
-    let rows = rows.max(1) as f32;
-    let cols = cols.max(1) as f32;
-    let cw = rect.width() / cols;
-    let ch = rect.height() / rows;
-    let sel_rect = egui::Rect::from_min_max(
-        egui::pos2(
-            rect.left() + (c1 as f32 - 1.0) * cw,
-            rect.top() + (r1 as f32 - 1.0) * ch,
-        ),
-        egui::pos2(rect.left() + c2 as f32 * cw, rect.top() + r2 as f32 * ch),
-    );
-    painter.rect_filled(sel_rect, 0.0, cell_selection_fill());
-    painter.rect_stroke(
-        sel_rect,
-        0.0,
-        egui::Stroke::new(2.0, cell_selection_stroke()),
-        egui::StrokeKind::Inside,
-    );
+    let rows_f = rows.max(1) as f32;
+    let cols_f = cols.max(1) as f32;
+    let cw = rect.width() / cols_f;
+    let ch = rect.height() / rows_f;
+    for (row, col) in sel.iter() {
+        let sel_rect = egui::Rect::from_min_max(
+            egui::pos2(
+                rect.left() + (col as f32 - 1.0) * cw,
+                rect.top() + (row as f32 - 1.0) * ch,
+            ),
+            egui::pos2(rect.left() + col as f32 * cw, rect.top() + row as f32 * ch),
+        );
+        painter.rect_filled(sel_rect, 0.0, cell_selection_fill());
+        painter.rect_stroke(
+            sel_rect,
+            0.0,
+            egui::Stroke::new(2.0, cell_selection_stroke()),
+            egui::StrokeKind::Inside,
+        );
+    }
 }
 
 fn cell_at(rect: egui::Rect, rows: i32, cols: i32, pos: Pos2) -> Option<(i32, i32)> {
@@ -193,7 +235,8 @@ mod tests {
         let ctx = egui::Context::default();
         let out = ctx.run_ui(egui::RawInput::default(), |ui| {
             let rect = egui::Rect::from_min_size(egui::pos2(10.0, 10.0), egui::vec2(200.0, 200.0));
-            paint_cell_selection_painter(ui.painter(), rect, 4, 4, (2, 2, 2, 2));
+            let sel = sqyre_domain::CellSelection::from_range(2, 2, 2, 2);
+            paint_cell_selection_painter(ui.painter(), rect, 4, 4, &sel);
         });
         let outside = out.shapes.iter().any(|clipped| match &clipped.shape {
             egui::Shape::Rect(rect) => {
@@ -212,5 +255,62 @@ mod tests {
         });
         assert!(inside, "expected an Inside selection stroke");
         out.drop_without_applying_deltas();
+    }
+
+    #[test]
+    fn disjoint_cells_each_stroke_inside() {
+        let ctx = egui::Context::default();
+        let out = ctx.run_ui(egui::RawInput::default(), |ui| {
+            let rect = egui::Rect::from_min_size(egui::pos2(10.0, 10.0), egui::vec2(200.0, 200.0));
+            let sel = sqyre_domain::CellSelection::parse_suffix("1,1+1,3").unwrap();
+            paint_cell_selection_painter(ui.painter(), rect, 4, 4, &sel);
+        });
+        let inside = out
+            .shapes
+            .iter()
+            .filter(|clipped| match &clipped.shape {
+                egui::Shape::Rect(rect) => {
+                    rect.stroke == egui::Stroke::new(2.0, cell_selection_stroke())
+                        && rect.stroke_kind == egui::StrokeKind::Inside
+                }
+                _ => false,
+            })
+            .count();
+        assert_eq!(inside, 2, "each selected cell gets its own inside stroke");
+        out.drop_without_applying_deltas();
+    }
+
+    #[test]
+    fn drag_union_keeps_cells_outside_and_shrinks() {
+        let mut base = sqyre_domain::CellSelection::default();
+        base.insert(1, 1);
+        let drag = CellDrag {
+            anchor: (2, 2),
+            base: base.clone(),
+            add: true,
+        };
+        let wide = preview_selection(&drag, (2, 3));
+        assert!(wide.contains(1, 1));
+        assert!(wide.contains(2, 2));
+        assert!(wide.contains(2, 3));
+        let shrunk = preview_selection(&drag, (2, 2));
+        assert!(shrunk.contains(1, 1));
+        assert!(shrunk.contains(2, 2));
+        assert!(!shrunk.contains(2, 3));
+    }
+
+    #[test]
+    fn right_drag_removes_only_the_rectangle() {
+        let base = sqyre_domain::CellSelection::from_range(1, 1, 2, 2);
+        let drag = CellDrag {
+            anchor: (1, 1),
+            base: base.clone(),
+            add: false,
+        };
+        let left = preview_selection(&drag, (2, 1));
+        assert!(!left.contains(1, 1));
+        assert!(!left.contains(2, 1));
+        assert!(left.contains(1, 2));
+        assert!(left.contains(2, 2));
     }
 }

@@ -203,7 +203,7 @@ pub fn paint_coord_ref_list(
                             }
                             if resp.clicked() {
                                 let initial = if selected {
-                                    current_ref.cell_range()
+                                    current_ref.cell_selection()
                                 } else {
                                     None
                                 };

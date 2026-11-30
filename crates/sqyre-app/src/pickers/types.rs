@@ -3,7 +3,7 @@
 
 use crate::image_view::ImageViewTransform;
 use crate::window_types::WindowInfo;
-use sqyre_domain::{CoordinateRef, ItemSortBy, ItemSortThen};
+use sqyre_domain::{CellSelection, CoordinateRef, ItemSortBy, ItemSortThen};
 use std::sync::mpsc::Receiver;
 
 /// Fixed cell size (thumb + padding; no under-icon label).
@@ -23,11 +23,19 @@ pub struct CollectionCellPick {
     pub collection: String,
     pub rows: i32,
     pub cols: i32,
-    /// Current selection; `None` until the user clicks.
-    pub sel: Option<(i32, i32, i32, i32)>,
-    /// Drag start cell while pointer is down (selection mode).
-    pub(crate) drag_anchor: Option<(i32, i32)>,
+    /// Selected cells. Empty until the user clicks or drags.
+    pub sel: CellSelection,
+    /// In-progress drag. The base is the set from before this gesture.
+    pub(crate) drag: Option<CellDrag>,
     pub(crate) view: ImageViewTransform,
+}
+
+/// Left-drag unions a rectangle onto [`CellDrag::base`]. Right-drag subtracts one.
+#[derive(Debug, Clone)]
+pub(crate) struct CellDrag {
+    pub anchor: (i32, i32),
+    pub base: CellSelection,
+    pub add: bool,
 }
 
 impl CollectionCellPick {
@@ -42,14 +50,16 @@ impl CollectionCellPick {
             collection: collection.into(),
             rows: rows.max(1),
             cols: cols.max(1),
-            sel: None,
-            drag_anchor: None,
+            sel: CellSelection::default(),
+            drag: None,
             view: ImageViewTransform::default(),
         }
     }
 
-    pub fn with_initial_sel(mut self, sel: Option<(i32, i32, i32, i32)>) -> Self {
-        self.sel = sel;
+    pub fn with_initial_sel(mut self, sel: Option<CellSelection>) -> Self {
+        if let Some(sel) = sel {
+            self.sel = sel;
+        }
         self
     }
 
@@ -58,15 +68,15 @@ impl CollectionCellPick {
     }
 
     pub fn to_ref(&self) -> Option<CoordinateRef> {
-        let (r1, c1, r2, c2) = self.sel?;
-        Some(CoordinateRef::collection(
-            &self.program,
-            &self.collection,
-            r1,
-            c1,
-            r2,
-            c2,
-        ))
+        if self.sel.is_empty() {
+            None
+        } else {
+            Some(CoordinateRef::collection_cells(
+                &self.program,
+                &self.collection,
+                &self.sel,
+            ))
+        }
     }
 }
 

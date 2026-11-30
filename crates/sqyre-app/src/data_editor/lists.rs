@@ -738,7 +738,7 @@ impl DataEditor {
     ) {
         let current = sqyre_domain::CoordinateRef(self.drafts.search_area.clone());
         let initial = if was_selected {
-            current.cell_range()
+            current.cell_selection()
         } else {
             None
         };

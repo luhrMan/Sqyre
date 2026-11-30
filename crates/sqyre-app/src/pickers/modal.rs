@@ -491,8 +491,7 @@ pub fn show_active_picker(
             let cell_has_sel = picker
                 .cell_pick_mut()
                 .and_then(|c| c.as_ref())
-                .and_then(|p| p.sel)
-                .is_some();
+                .is_some_and(|p| !p.sel.is_empty());
             let save_enabled = if in_cell_pick {
                 cell_has_sel
             } else if let ActivePicker::Window { process_path, .. } = picker {

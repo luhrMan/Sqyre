@@ -370,6 +370,47 @@ pub fn handle_pan_drag(
     true
 }
 
+/// Middle-drag pans when zoomed. Returns true while that pan owns the pointer,
+/// so a selection drag can use the primary and secondary buttons.
+pub fn handle_middle_pan(
+    ui: &egui::Ui,
+    resp: &egui::Response,
+    viewport: egui::Rect,
+    image_size: Vec2,
+    view: &mut ImageViewTransform,
+) -> bool {
+    if !view.is_zoomed() {
+        view.pan_drag = None;
+        return false;
+    }
+    if resp.drag_started() && !ui.input(|i| i.pointer.button_down(egui::PointerButton::Middle)) {
+        view.pan_drag = None;
+        return false;
+    }
+    let middle = ui.input(|i| i.pointer.button_down(egui::PointerButton::Middle))
+        || resp.dragged_by(egui::PointerButton::Middle);
+    if !middle && view.pan_drag.is_none() {
+        return false;
+    }
+    if resp.drag_started() && ui.input(|i| i.pointer.button_down(egui::PointerButton::Middle)) {
+        if let Some(pos) = resp.interact_pointer_pos() {
+            view.pan_drag = Some((pos, view.pan));
+        }
+    }
+    if view.pan_drag.is_none() {
+        return false;
+    }
+    if resp.dragged() {
+        if let (Some((start, base)), Some(pos)) = (view.pan_drag, resp.interact_pointer_pos()) {
+            view.pan = clamp_image_pan(viewport, image_size, view.zoom, base + (pos - start));
+        }
+    }
+    if resp.drag_stopped() {
+        view.pan_drag = None;
+    }
+    true
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
