@@ -34,6 +34,7 @@ Rules may stand without examples when the constraint is obvious. Every **Example
 | Recording capture owns keys | [ui/recording-input.md](ui/recording-input.md) |
 | Search-first surfaces focus filter on open | [ui/search-on-open.md](ui/search-on-open.md) |
 | Dialogs do not runaway-grow | [ui/dialog-layout.md](ui/dialog-layout.md) |
+| Scrollbars sit on a declared edge | [ui/scroll-edge.md](ui/scroll-edge.md) |
 | Cell selection strokes stay inside | [ui/cell-strokes.md](ui/cell-strokes.md) |
 | Collection cell pick adds and removes rectangles | [ui/collection-cell-pick.md](ui/collection-cell-pick.md) |
 | Layout chrome write-back | [ui/persisted-ui.md](ui/persisted-ui.md) |

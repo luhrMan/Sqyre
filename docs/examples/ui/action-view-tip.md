@@ -14,6 +14,7 @@ Hover an action to read its view tip; click the action to pin that tip on screen
 - Primary **press** outside the pinned tip dismisses it (not the release; not the opening pin frame).
 - Primary **press** on another action while pinned dismisses the pinned tip (does not pin the other action).
 - Esc dismisses a view tip (follow or pinned).
+- A view tip that scrolls keeps its scrollbar on the tip's edge at every UI scale. The bar does not sit in the frame padding, and it does not cross the stroke. Placement is the frame edge in [scroll-edge.md](scroll-edge.md).
 
 ## Examples
 
@@ -31,6 +32,8 @@ Hover an action to read its view tip; click the action to pin that tip on screen
   `Test: crates/sqyre-app/src/action_tooltip/mod.rs::pinned_view_click_outside_dismisses`
 - the one where Esc dismisses a pinned view tip  
   `Test: crates/sqyre-app/src/action_tooltip/mod.rs::escape_dismisses_view_and_edit`
+- the one where the view tip scrolls at several UI scales → the scrollbar stays on the tip edge (one stroke inside the border)  
+  `Test: crates/sqyre-app/src/widgets/scroll.rs::framed_scrollbar_stays_on_the_stroke_across_ui_scales`
 
 ## Questions
 
