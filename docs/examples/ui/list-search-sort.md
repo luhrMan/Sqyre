@@ -12,7 +12,7 @@
   `Test: crates/sqyre-app/src/pickers/tests.rs::sort_by_display_name_orders_case_insensitive`
 - the one where the data-editor header search is typed → rows filter and the query is preserved  
   `Test: crates/sqyre-app/tests/ui_interaction.rs::data_editor_header_search_filters_and_preserves_query`
-- the one where the data-editor program icon is clicked → it is the leftmost header button and a searchable program dropdown opens from it  
+- the one where the data-editor program icon is clicked → the tab selector is the leftmost header control and a searchable program dropdown opens from the icon  
   `Test: crates/sqyre-app/tests/ui_interaction.rs::data_editor_program_icon_opens_selector_dropdown`
 - the one where the Programs tab is open → add-running-programs sits immediately right of the search icon  
   `Test: crates/sqyre-app/tests/ui_interaction.rs::data_editor_add_running_programs_sits_beside_search`

@@ -805,7 +805,7 @@ fn data_editor_scope_all_programs_restores_group_headers() {
     let search_gap = search.rect().left() - program_right;
     assert!(
         (0.0..24.0).contains(&search_gap),
-        "program icon is the leftmost header button (gap={search_gap})"
+        "program icon stays immediately left of the search toggle (gap={search_gap})"
     );
     let scope = harness.get_by_label("List scope");
     let scope_gap = scope.rect().left() - search.rect().right();
@@ -968,12 +968,18 @@ fn data_editor_program_icon_opens_selector_dropdown() {
         h.query_all_by_role(Role::ComboBox).count()
     };
 
-    let program_right = harness.get_by_label("Program: Demo Program").rect().right();
+    let tab = harness.get_by_role(Role::ComboBox).rect();
+    let program = harness.get_by_label("Program: Demo Program").rect();
+    let tab_gap = program.left() - tab.right();
+    assert!(
+        (0.0..24.0).contains(&tab_gap),
+        "tab selector is the leftmost header control (gap={tab_gap})"
+    );
     let search_left = harness.get_by_label("Search this tab's list").rect().left();
-    let gap = search_left - program_right;
+    let gap = search_left - program.right();
     assert!(
         (0.0..24.0).contains(&gap),
-        "program icon is the leftmost header button (gap={gap})"
+        "program icon stays immediately left of the search toggle (gap={gap})"
     );
     assert!(harness.query_by_label("Search Points…").is_none());
     assert!(harness.query_by_label("Demo Program (1)").is_none());

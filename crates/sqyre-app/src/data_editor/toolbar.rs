@@ -1,5 +1,6 @@
-//! Data Editor header: program icon, search toggle, add-running-programs,
-//! list-scope filter, expand/collapse, item sort, search field, tab combo.
+//! Data Editor header: tab combo, program icon, search toggle,
+//! add-running-programs, list-scope filter, expand/collapse, item sort,
+//! search field.
 
 use super::tabs::{EditorSection, EditorTab, SearchScope};
 use super::{helpers, DataEditor};
@@ -8,12 +9,12 @@ use eframe::egui;
 use sqyre_persist::{CatalogView, ProgramCatalog, UserSettings};
 
 impl DataEditor {
-    /// Header under the standard window title bar. The program icon is the
-    /// leftmost button and opens its list as a dropdown. The search toggle
-    /// follows it, then Add running programs on the Programs tab. The
-    /// list-scope funnel, expand/collapse (while grouped), and item sort
-    /// (on the items tabs) come next. Only the query field hides with the
-    /// search toggle. The active-tab combo follows.
+    /// Header under the standard window title bar. The tab selector is the
+    /// leftmost control. The program icon follows it and opens its list as a
+    /// dropdown, then the search toggle, Add running programs on the Programs
+    /// tab, the list-scope funnel, expand/collapse (while grouped), and item
+    /// sort (on the items tabs). Only the query field hides with the search
+    /// toggle.
     pub(super) fn ui_tab_bar(
         &mut self,
         ui: &mut egui::Ui,
@@ -22,6 +23,7 @@ impl DataEditor {
         settings: &mut UserSettings,
     ) {
         ui.horizontal(|ui| {
+            self.paint_tab_combo(ui, CatalogView::new(catalog), settings);
             self.program_selector(ui, CatalogView::new(catalog), icons, settings);
             let just_opened = self.ui_search_toggle(ui);
             #[cfg(feature = "native-runtime")]
@@ -32,8 +34,6 @@ impl DataEditor {
             if self.nav.search_open {
                 self.ui_search_field(ui, just_opened);
             }
-            crate::widgets::section_separator(ui);
-            self.paint_tab_combo(ui, CatalogView::new(catalog), settings);
         });
     }
 
