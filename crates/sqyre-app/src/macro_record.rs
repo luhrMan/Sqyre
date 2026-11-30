@@ -416,6 +416,7 @@ fn paint_review(review: &mut ReviewState, ui: MacroRecordShow<'_>) -> ReviewFram
                             *paint_revision,
                             None,
                             false,
+                            false,
                         );
                         if interaction.action == RowAction::Delete {
                             delete_id = Some(action.id);

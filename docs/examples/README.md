@@ -50,6 +50,7 @@ Rules may stand without examples when the constraint is obvious. Every **Example
 | Destructive remove confirms + Delete-key hygiene | [ui/destructive-confirm.md](ui/destructive-confirm.md) |
 | Action row menu: Else and Disable | [ui/action-row-menu.md](ui/action-row-menu.md) |
 | Action view tip hover / stick | [ui/action-view-tip.md](ui/action-view-tip.md) |
+| Action row drag grip / hit targets | [ui/action-row-drag.md](ui/action-row-drag.md) |
 | Overwrite / migrate / restore confirms | [ui/choice-confirms.md](ui/choice-confirms.md) |
 
 ## Runtime maps

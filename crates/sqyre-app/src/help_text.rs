@@ -146,6 +146,11 @@ pub const OVL_REC_PROMPT: &str = "Show Android's screen recording prompt.";
 #[cfg(all(target_os = "android", feature = "native-runtime"))]
 pub const OVL_REC_PROMPT_AGAIN: &str = "Show Android's screen recording prompt again.";
 
+// --- Macro tree ---
+
+/// Trailing grip on an action row — drag here (or the type icon) to reorder.
+pub const ACTION_ROW_DRAG: &str = "Drag to reorder.";
+
 // --- Macro list ---
 
 /// Row context menu.

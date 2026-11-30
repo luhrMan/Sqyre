@@ -52,7 +52,12 @@ pub(crate) const MENU_DISABLE: &str = "Disable";
 /// Right-click entry: run a disabled action again.
 pub(crate) const MENU_ENABLE: &str = "Enable";
 /// Disabled rows stay in the tree at this opacity.
-const DISABLED_ROW_OPACITY: f32 = 0.45;
+pub(crate) const DISABLED_ROW_OPACITY: f32 = 0.45;
+
+/// True when this row should paint grayed — own Disable flag or a disabled ancestor.
+pub(crate) fn row_visually_disabled(action_disabled: bool, ancestor_disabled: bool) -> bool {
+    action_disabled || ancestor_disabled
+}
 
 /// Entry picked from a tree row's right-click menu.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -103,12 +108,14 @@ pub struct RowInteraction {
     /// Middle button released over the row. Opens the edit tooltip.
     pub middle_clicked: bool,
     pub primary_clicked: bool,
+    /// Primary button went down over the row this frame (press, not release).
+    pub primary_pressed: bool,
     /// Label content rect (for execution highlight follow / scroll).
     pub row_rect: egui::Rect,
-    /// Union of the type icon + summary pills (and image-search thumbs). Tree DnD
-    /// should only start when the press origin is inside this rect; the rest of
-    /// the row is reserved for drag-to-scroll.
-    pub drag_handle_rect: egui::Rect,
+    /// Type icon `[0]` and trailing grip `[1]`. Tree DnD starts only when the
+    /// press origin is inside one of these (kept disjoint so pills / empty
+    /// space stay free for scroll and tip hover).
+    pub drag_handle_rects: [egui::Rect; 2],
 }
 
 impl Default for RowInteraction {
@@ -120,21 +127,11 @@ impl Default for RowInteraction {
             double_clicked: false,
             middle_clicked: false,
             primary_clicked: false,
+            primary_pressed: false,
             row_rect: egui::Rect::NOTHING,
-            drag_handle_rect: egui::Rect::NOTHING,
+            drag_handle_rects: [egui::Rect::NOTHING; 2],
         }
     }
-}
-
-fn extend_drag_handle(acc: &mut egui::Rect, part: egui::Rect) {
-    if part.width() <= 0.0 || part.height() <= 0.0 {
-        return;
-    }
-    *acc = if *acc == egui::Rect::NOTHING {
-        part
-    } else {
-        acc.union(part)
-    };
 }
 
 fn rgba(c: [u8; 4]) -> Color32 {
@@ -144,8 +141,31 @@ fn rgba(c: [u8; 4]) -> Color32 {
 /// Foreground that contrasts with a pastel/solid fill (relative luminance).
 pub(crate) use crate::theme::contrast_fg;
 
+/// Trailing grip that marks the row as reorderable.
+fn paint_drag_grip(ui: &mut egui::Ui) -> egui::Response {
+    let tip = crate::help_text::ACTION_ROW_DRAG;
+    let size = Vec2::splat(type_badge_side(ui));
+    let (rect, resp) = ui.allocate_exact_size(size, Sense::hover());
+    let font = egui::TextStyle::Small.resolve(ui.style());
+    let fg = ui.visuals().weak_text_color();
+    crate::theme::paint_text_centered(
+        ui,
+        rect,
+        egui_phosphor::regular::DOTS_SIX_VERTICAL,
+        font,
+        fg,
+    );
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Label, true, tip.to_owned()));
+    resp.on_hover_text(tip)
+}
+
 /// Paint the pastel type badge with a glyph.
-pub fn paint_action_icon(ui: &mut egui::Ui, action: &Action, is_dark: bool) -> egui::Response {
+pub fn paint_action_icon(
+    ui: &mut egui::Ui,
+    action: &Action,
+    is_dark: bool,
+    visually_disabled: bool,
+) -> egui::Response {
     let type_key = action.type_key();
     let label = action_type_label(type_key);
     let pastel = rgba(action_pastel_color(type_key, is_dark));
@@ -160,13 +180,15 @@ pub fn paint_action_icon(ui: &mut egui::Ui, action: &Action, is_dark: bool) -> e
         egui::StrokeKind::Outside,
     );
     let fg = contrast_fg(pastel);
-    let access = if action.disabled {
+    let access = if visually_disabled {
         format!("{label} (disabled)")
     } else {
         label.to_owned()
     };
     let hover = if action.disabled {
         format!("{label} — disabled. Right-click to enable.")
+    } else if visually_disabled {
+        format!("{label} — nested under a disabled action.")
     } else {
         label.to_owned()
     };
@@ -324,8 +346,10 @@ pub fn paint_action_row(
     paint_revision: u64,
     validation_error: Option<&str>,
     show_logs: bool,
+    ancestor_disabled: bool,
 ) -> RowInteraction {
     let mut tip_hovered = false;
+    let visually_disabled = row_visually_disabled(action.disabled, ancestor_disabled);
     // Match TreeView node height.
     let interact_y = paint_metrics::row_height(ui);
     let row_h = action_row_height(action, interact_y);
@@ -340,7 +364,7 @@ pub fn paint_action_row(
     let max_visible_w = (visible_end - row_start).max(0.0);
     let row_w = ui.available_width().min(max_visible_w);
 
-    let mut drag_handle_rect = egui::Rect::NOTHING;
+    let mut drag_handle_rects = [egui::Rect::NOTHING; 2];
     let row = ui.allocate_ui_with_layout(
         Vec2::new(row_w, row_h),
         egui::Layout::left_to_right(egui::Align::Center),
@@ -353,126 +377,133 @@ pub fn paint_action_row(
                 let mut content = ui.new_child(
                     egui::UiBuilder::new()
                         .max_rect(content_rect)
-                        .layout(egui::Layout::left_to_right(egui::Align::Center)),
+                        .layout(egui::Layout::right_to_left(egui::Align::Center)),
                 );
                 content.set_clip_rect(content_rect.intersect(ui.clip_rect()));
-                if action.disabled {
+                if visually_disabled {
                     content.set_opacity(DISABLED_ROW_OPACITY);
                 }
                 content.spacing_mut().item_spacing.x = spacing;
 
-                // Same vertical center as the summary pills. `top_down` packs the
-                // badge to the top of a row that is taller than the icon.
+                // Grip first in RTL so it sits on the right edge.
                 content.allocate_ui_with_layout(
                     Vec2::new(type_badge_side(&content), row_h),
                     egui::Layout::left_to_right(egui::Align::Center),
                     |ui| {
-                        extend_drag_handle(
-                            &mut drag_handle_rect,
-                            paint_action_icon(ui, action, is_dark).rect,
-                        );
+                        drag_handle_rects[1] = paint_drag_grip(ui).rect;
                     },
                 );
 
-                let pills_id = ui.id().with(("action_row_pills", action.id));
-                let pills_overflow = ui
-                    .ctx()
-                    .data(|d| d.get_temp::<bool>(pills_id))
-                    .unwrap_or(false);
+                // Remaining width: type icon + summary pills (LTR).
                 content.allocate_ui_with_layout(
                     Vec2::new(content.available_width().max(0.0), row_h),
                     egui::Layout::left_to_right(egui::Align::Center),
                     |ui| {
-                        // Same pills as before when they fit. A row that ran past the
-                        // clip last frame scrolls inside this slot so the tree width
-                        // stays capped (egui_ltreeview ratchets on content min-width).
-                        let mut paint = |ui: &mut egui::Ui| {
-                            ui.spacing_mut().item_spacing.x = spacing;
-                            let pills = {
-                                let rev = paint_revision;
-                                let id = action.id;
-                                let stale = pills_cache
-                                    .get(&id)
-                                    .map(|(cached_rev, _)| *cached_rev != rev)
-                                    .unwrap_or(true);
-                                if stale {
-                                    pills_cache.insert(id, (rev, action.tree_summary_pills()));
-                                }
-                                pills_cache
-                                    .get(&id)
-                                    .map(|(_, p)| p.as_slice())
-                                    .unwrap_or(&[])
-                            };
-                            for pill in pills {
-                                let resp = paint_summary_pill_cell(
-                                    ui,
-                                    action,
-                                    pill,
-                                    catalog,
-                                    icons,
-                                    VarTheme {
-                                        known_vars,
-                                        is_dark,
-                                    },
-                                    row_h,
-                                    false,
-                                );
-                                extend_drag_handle(&mut drag_handle_rect, resp.rect);
-                                if resp.hovered() {
-                                    tip_hovered = true;
-                                }
-                            }
+                        ui.spacing_mut().item_spacing.x = spacing;
+                        // Same vertical center as the summary pills. `top_down` packs the
+                        // badge to the top of a row that is taller than the icon.
+                        ui.allocate_ui_with_layout(
+                            Vec2::new(type_badge_side(ui), row_h),
+                            egui::Layout::left_to_right(egui::Align::Center),
+                            |ui| {
+                                drag_handle_rects[0] =
+                                    paint_action_icon(ui, action, is_dark, visually_disabled).rect;
+                            },
+                        );
 
-                            if let ActionKind::FindPixel(d) = &action.kind {
-                                if let Some(swatch) = paint_color_swatch(ui, &d.target_color) {
-                                    extend_drag_handle(&mut drag_handle_rect, swatch.rect);
-                                }
-                            }
-                            if matches!(action.kind, ActionKind::ImageSearch(_))
-                                && paint_image_search_extras(
-                                    ui,
-                                    action,
-                                    catalog,
-                                    icons,
-                                    is_dark,
-                                    &mut drag_handle_rect,
-                                )
-                            {
-                                tip_hovered = true;
-                            }
+                        let pills_id = ui.id().with(("action_row_pills", action.id));
+                        let pills_overflow = ui
+                            .ctx()
+                            .data(|d| d.get_temp::<bool>(pills_id))
+                            .unwrap_or(false);
+                        ui.allocate_ui_with_layout(
+                            Vec2::new(ui.available_width().max(0.0), row_h),
+                            egui::Layout::left_to_right(egui::Align::Center),
+                            |ui| {
+                                // Same pills as before when they fit. A row that ran past the
+                                // clip last frame scrolls inside this slot so the tree width
+                                // stays capped (egui_ltreeview ratchets on content min-width).
+                                let mut paint = |ui: &mut egui::Ui| {
+                                    ui.spacing_mut().item_spacing.x = spacing;
+                                    let pills = {
+                                        let rev = paint_revision;
+                                        let id = action.id;
+                                        let stale = pills_cache
+                                            .get(&id)
+                                            .map(|(cached_rev, _)| *cached_rev != rev)
+                                            .unwrap_or(true);
+                                        if stale {
+                                            pills_cache
+                                                .insert(id, (rev, action.tree_summary_pills()));
+                                        }
+                                        pills_cache
+                                            .get(&id)
+                                            .map(|(_, p)| p.as_slice())
+                                            .unwrap_or(&[])
+                                    };
+                                    for pill in pills {
+                                        let resp = paint_summary_pill_cell(
+                                            ui,
+                                            action,
+                                            pill,
+                                            catalog,
+                                            icons,
+                                            VarTheme {
+                                                known_vars,
+                                                is_dark,
+                                            },
+                                            row_h,
+                                            false,
+                                        );
+                                        if resp.hovered() {
+                                            tip_hovered = true;
+                                        }
+                                    }
 
-                            if let Some(err) = validation_error {
-                                let badge = crate::widgets::error_icon(ui, err);
-                                extend_drag_handle(&mut drag_handle_rect, badge.rect);
-                                if badge.hovered() {
-                                    tip_hovered = true;
-                                }
-                            }
-                        };
-                        let overflow_now = if pills_overflow {
-                            let width = ui.available_width().max(1.0);
-                            let out = egui::ScrollArea::horizontal()
-                                .id_salt(pills_id)
-                                .scroll_source(crate::widgets::SCROLL_SOURCE_NO_DRAG)
-                                .auto_shrink([false, false])
-                                .min_scrolled_width(1.0)
-                                .max_width(width)
-                                .max_height(row_h)
-                                .show(ui, |ui| {
-                                    ui.with_layout(
-                                        egui::Layout::left_to_right(egui::Align::Center),
-                                        |ui| {
-                                            crate::widgets::enable_dense_row_extend(ui);
-                                            paint(ui);
-                                        },
-                                    );
-                                });
-                            out.content_size.x > width + 8.0
-                        } else {
-                            paint(ui);
-                            ui.min_rect().right() > ui.max_rect().right() + 8.0
-                        };
-                        ui.ctx().data_mut(|d| d.insert_temp(pills_id, overflow_now));
+                                    if let ActionKind::FindPixel(d) = &action.kind {
+                                        let _ = paint_color_swatch(ui, &d.target_color);
+                                    }
+                                    if matches!(action.kind, ActionKind::ImageSearch(_))
+                                        && paint_image_search_extras(
+                                            ui, action, catalog, icons, is_dark,
+                                        )
+                                    {
+                                        tip_hovered = true;
+                                    }
+
+                                    if let Some(err) = validation_error {
+                                        let badge = crate::widgets::error_icon(ui, err);
+                                        if badge.hovered() {
+                                            tip_hovered = true;
+                                        }
+                                    }
+                                };
+                                let overflow_now = if pills_overflow {
+                                    let width = ui.available_width().max(1.0);
+                                    let out = egui::ScrollArea::horizontal()
+                                        .id_salt(pills_id)
+                                        .scroll_source(crate::widgets::SCROLL_SOURCE_NO_DRAG)
+                                        .auto_shrink([false, false])
+                                        .min_scrolled_width(1.0)
+                                        .max_width(width)
+                                        .max_height(row_h)
+                                        .show(ui, |ui| {
+                                            ui.with_layout(
+                                                egui::Layout::left_to_right(egui::Align::Center),
+                                                |ui| {
+                                                    crate::widgets::enable_dense_row_extend(ui);
+                                                    paint(ui);
+                                                },
+                                            );
+                                        });
+                                    out.content_size.x > width + 8.0
+                                } else {
+                                    paint(ui);
+                                    ui.min_rect().right() > ui.max_rect().right() + 8.0
+                                };
+                                ui.ctx().data_mut(|d| d.insert_temp(pills_id, overflow_now));
+                            },
+                        );
                     },
                 );
             }
@@ -537,6 +568,8 @@ pub fn paint_action_row(
 
     let over_row = pointer_in_row && action_click == RowAction::None;
     let primary_clicked = over_row && ui.input(|i| i.pointer.primary_clicked());
+    let primary_pressed =
+        over_row && ui.input(|i| i.pointer.button_pressed(egui::PointerButton::Primary));
     let middle_clicked =
         over_row && ui.input(|i| i.pointer.button_clicked(egui::PointerButton::Middle));
     let double_clicked = over_row
@@ -553,8 +586,9 @@ pub fn paint_action_row(
         double_clicked,
         middle_clicked,
         primary_clicked,
+        primary_pressed,
         row_rect: row.response.rect,
-        drag_handle_rect,
+        drag_handle_rects,
     }
 }
 
@@ -765,29 +799,66 @@ mod tests {
     }
 
     #[test]
-    fn paint_action_row_drag_handle_is_icon_and_pills_only() {
+    fn paint_action_row_drag_handles_are_icon_and_grip_only() {
         with_ui(|ui| {
             let action = Action::new(ActionKind::Wait {
                 time: ScalarValue::Int(100),
             });
-            // Wide row so empty space exists past the pills.
+            // Wide row so empty space / pills sit between icon and grip.
             let wide = egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(400.0, 40.0));
             ui.scope_builder(egui::UiBuilder::new().max_rect(wide), |ui| {
                 ui.set_clip_rect(wide);
                 let result = paint_test_row(ui, &action, false);
+                let [icon, grip] = result.drag_handle_rects;
                 assert!(
-                    result.drag_handle_rect.width() > 0.0 && result.drag_handle_rect.height() > 0.0,
-                    "expected icon/pill drag handle, got {:?}",
-                    result.drag_handle_rect
+                    icon.width() > 0.0 && icon.height() > 0.0,
+                    "expected type-icon drag handle, got {icon:?}"
                 );
                 assert!(
-                    result.drag_handle_rect.width() < result.row_rect.width() - 40.0,
-                    "drag handle should leave empty row space for scroll (handle {} vs row {})",
-                    result.drag_handle_rect.width(),
-                    result.row_rect.width()
+                    grip.width() > 0.0 && grip.height() > 0.0,
+                    "expected trailing grip drag handle, got {grip:?}"
+                );
+                assert!(
+                    icon.right() < grip.left() - 20.0,
+                    "icon and grip must leave a gap for pills/scroll (icon right {}, grip left {})",
+                    icon.right(),
+                    grip.left()
+                );
+                assert!(
+                    (result.row_rect.right() - grip.right()).abs() <= 2.0,
+                    "grip should sit on the right edge (grip right {}, row right {})",
+                    grip.right(),
+                    result.row_rect.right()
+                );
+                let mid = egui::pos2(
+                    (icon.right() + grip.left()) * 0.5,
+                    result.row_rect.center().y,
+                );
+                assert!(
+                    !icon.contains(mid) && !grip.contains(mid),
+                    "middle of the row must not be a drag handle"
                 );
             });
         });
+    }
+
+    #[test]
+    fn paint_action_row_grip_exposes_drag_label() {
+        let action = Action::new(ActionKind::Wait {
+            time: ScalarValue::Int(100),
+        });
+        let mut harness = egui_kittest::Harness::builder()
+            .with_size(egui::vec2(400.0, 80.0))
+            .build_ui(|ui| {
+                let _ = paint_test_row(ui, &action, false);
+            });
+        harness.run_steps(2);
+        assert!(
+            harness
+                .query_by_label(crate::help_text::ACTION_ROW_DRAG)
+                .is_some(),
+            "grip must expose AccessKit / hover name"
+        );
     }
 
     #[test]
@@ -885,22 +956,25 @@ mod tests {
     }
 
     #[test]
-    fn image_search_row_fills_wide_width_with_thumbs() {
+    fn image_search_row_drag_handles_stay_icon_and_grip() {
         with_ui(|ui| {
             let wide = egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(640.0, 40.0));
             ui.scope_builder(egui::UiBuilder::new().max_rect(wide), |ui| {
                 ui.set_clip_rect(wide);
                 let result = paint_image_search_row_with(ui, 30);
-                // Previous layout capped at 8×30px slots; a wide row should pack more.
+                let [icon, grip] = result.drag_handle_rects;
+                assert!(icon.width() > 0.0 && grip.width() > 0.0);
+                // Thumbs fill the span between icon and grip, but must not enlarge
+                // the drag hit area across that middle band.
                 assert!(
-                    result.drag_handle_rect.width() > 8.0 * TARGET_THUMB_MAX_W + 80.0,
-                    "thumbs should continue across unused row space (handle {})",
-                    result.drag_handle_rect.width()
+                    grip.left() - icon.right() > 8.0 * TARGET_THUMB_MAX_W,
+                    "wide row should leave a large non-drag span for thumbs (gap {})",
+                    grip.left() - icon.right()
                 );
                 assert!(
-                    result.drag_handle_rect.right() <= result.row_rect.right() + 1.0,
-                    "thumbs spilled past row chrome: {} > {}",
-                    result.drag_handle_rect.right(),
+                    grip.right() <= result.row_rect.right() + 1.0,
+                    "grip spilled past row chrome: {} > {}",
+                    grip.right(),
                     result.row_rect.right()
                 );
             });
@@ -908,6 +982,15 @@ mod tests {
     }
 
     fn paint_test_row(ui: &mut egui::Ui, action: &Action, is_dark: bool) -> RowInteraction {
+        paint_test_row_with(ui, action, is_dark, false)
+    }
+
+    fn paint_test_row_with(
+        ui: &mut egui::Ui,
+        action: &Action,
+        is_dark: bool,
+        ancestor_disabled: bool,
+    ) -> RowInteraction {
         let catalog = ProgramCatalog::default();
         paint_action_row(
             ui,
@@ -921,6 +1004,7 @@ mod tests {
             0,
             None,
             true,
+            ancestor_disabled,
         )
     }
 
@@ -955,6 +1039,7 @@ mod tests {
             0,
             None,
             true,
+            false,
         )
     }
 
@@ -965,8 +1050,39 @@ mod tests {
                 button: "left".into(),
                 state: PressState::Down,
             });
-            paint_action_icon(ui, &action, false);
+            paint_action_icon(ui, &action, false, false);
         });
+    }
+
+    #[test]
+    fn nested_under_disabled_ancestor_is_labeled_disabled_but_menu_toggles_own_flag() {
+        assert!(row_visually_disabled(false, true));
+        assert!(!row_visually_disabled(false, false));
+
+        let child = Action::new(ActionKind::Wait {
+            time: ScalarValue::Int(1),
+        });
+        assert!(!child.disabled);
+        let mut harness = egui_kittest::Harness::builder()
+            .with_size(egui::vec2(480.0, 280.0))
+            .build_ui_state(
+                |ui, probe: &mut MenuProbe| {
+                    let interaction = paint_test_row_with(ui, &probe.action, true, true);
+                    if interaction.action != RowAction::None {
+                        probe.picked = interaction.action;
+                    }
+                },
+                MenuProbe {
+                    action: child,
+                    picked: RowAction::None,
+                },
+            );
+        let label = format!("{} (disabled)", action_type_label("wait"));
+        open_row_menu(&mut harness, &label);
+        assert!(harness.query_by_label(MENU_ENABLE).is_none());
+        harness.get_by_label(MENU_DISABLE).click_accesskit();
+        harness.run();
+        assert_eq!(harness.state().picked, RowAction::ToggleDisabled);
     }
 
     struct MenuProbe {

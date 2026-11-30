@@ -313,7 +313,7 @@ pub fn show(app: &mut SqyreApp, ui: &mut egui::Ui, force_openness: Option<bool>)
                                         interact_y,
                                     };
                                     for child in root_children {
-                                        build_tree(builder, child, &mut walk);
+                                        build_tree(builder, child, &mut walk, false);
                                     }
                                     builder.close_dir();
                                 },
@@ -363,9 +363,10 @@ pub fn show(app: &mut SqyreApp, ui: &mut egui::Ui, force_openness: Option<bool>)
     app.tree.drag_handles.clear();
     app.tree.swipe_rows.clear();
     for (aid, interaction) in &row_events {
-        let r = interaction.drag_handle_rect;
-        if r.width() > 0.0 && r.height() > 0.0 {
-            app.tree.drag_handles.push(r);
+        for r in interaction.drag_handle_rects {
+            if r.width() > 0.0 && r.height() > 0.0 {
+                app.tree.drag_handles.push(r);
+            }
         }
         app.tree.swipe_rows.push((*aid, interaction.row_rect));
     }
@@ -1033,11 +1034,13 @@ fn build_tree(
     builder: &mut TreeViewBuilder<'_, ActionId>,
     action: &Action,
     walk: &mut TreeWalk<'_>,
+    ancestor_disabled: bool,
 ) {
     let action_id = action.id;
     let highlight = row_highlight_for(walk.tree, action);
     let should_scroll = walk.scroll_to == Some(action_id);
     let row_h = tree_chrome::action_row_height(action, walk.interact_y);
+    let nested_disabled = tree_chrome::row_visually_disabled(action.disabled, ancestor_disabled);
 
     let handle_row = |ui: &mut egui::Ui, walk: &mut TreeWalk<'_>| {
         let tree = &mut *walk.tree;
@@ -1066,6 +1069,7 @@ fn build_tree(
                 tree.paint_revision,
                 validation_error.as_deref(),
                 tree.show_logs,
+                ancestor_disabled,
             )
         });
         if should_scroll {
@@ -1093,10 +1097,10 @@ fn build_tree(
         );
         if is_open {
             for child in action.children() {
-                build_tree(builder, child, walk);
+                build_tree(builder, child, walk, nested_disabled);
             }
             if action.else_folder_visible() {
-                build_else_dir(builder, action, walk);
+                build_else_dir(builder, action, walk, nested_disabled);
             }
         }
         builder.close_dir();
@@ -1111,6 +1115,7 @@ fn build_else_dir(
     builder: &mut TreeViewBuilder<'_, ActionId>,
     detection: &Action,
     walk: &mut TreeWalk<'_>,
+    ancestor_disabled: bool,
 ) {
     let else_id = ActionId::else_folder(detection.id);
     let else_count = detection
@@ -1124,6 +1129,9 @@ fn build_else_dir(
             .drop_allowed(true)
             .height(row_h)
             .label_ui(|ui| {
+                if ancestor_disabled {
+                    ui.set_opacity(tree_chrome::DISABLED_ROW_OPACITY);
+                }
                 let resp = help::tip(
                     ui.add(
                         egui::Label::new(
@@ -1166,9 +1174,12 @@ fn build_else_dir(
                         double_clicked: false,
                         middle_clicked: false,
                         primary_clicked: resp.clicked() && menu_idle,
+                        primary_pressed: menu_idle
+                            && resp.hovered()
+                            && ui.input(|i| i.pointer.button_pressed(egui::PointerButton::Primary)),
                         row_rect,
                         // Else folders are fixed under their owner — drag scrolls.
-                        drag_handle_rect: egui::Rect::NOTHING,
+                        drag_handle_rects: [egui::Rect::NOTHING; 2],
                     },
                 ));
             }),
@@ -1176,7 +1187,7 @@ fn build_else_dir(
     if is_open {
         if let Some(else_kids) = detection.else_children() {
             for child in else_kids {
-                build_tree(builder, child, walk);
+                build_tree(builder, child, walk, ancestor_disabled);
             }
         }
     }

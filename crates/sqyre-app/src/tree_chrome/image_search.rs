@@ -1,8 +1,7 @@
 //! Image-search thumbnails, overflow pill, and view-tip helpers for tree rows.
 
 use super::{
-    extend_drag_handle, paint_pill, rgba, PILL_MARGIN_X, TARGET_THUMB_GAP, TARGET_THUMB_MAX_H,
-    TARGET_THUMB_MAX_W,
+    paint_pill, rgba, PILL_MARGIN_X, TARGET_THUMB_GAP, TARGET_THUMB_MAX_H, TARGET_THUMB_MAX_W,
 };
 use crate::icon_cache::IconCache;
 use crate::pickers::attach_item_icon_tooltip;
@@ -93,7 +92,6 @@ pub(super) fn paint_image_search_extras(
     catalog: CatalogView<'_>,
     icons: &mut IconCache,
     is_dark: bool,
-    drag_handle: &mut egui::Rect,
 ) -> bool {
     let ActionKind::ImageSearch(d) = &action.kind else {
         return false;
@@ -121,7 +119,6 @@ pub(super) fn paint_image_search_extras(
         pastel,
         false,
     );
-    extend_drag_handle(drag_handle, count_pill.rect);
     if count_pill.hovered() {
         tip_hovered = true;
     }
@@ -145,7 +142,6 @@ pub(super) fn paint_image_search_extras(
     );
     for target in targets.iter().take(visible) {
         let thumb = paint_target_thumb(ui, catalog, icons, target);
-        extend_drag_handle(drag_handle, thumb.rect);
         if thumb.hovered() {
             tip_hovered = true;
         }
@@ -157,7 +153,6 @@ pub(super) fn paint_image_search_extras(
         && overflow_pill_width(ui, hidden) <= (ui.clip_rect().right() - ui.cursor().left()).max(0.0)
     {
         let overflow = paint_pill(ui, &format!("+{hidden}"), pastel, false);
-        extend_drag_handle(drag_handle, overflow.rect);
         if overflow.hovered() {
             tip_hovered = true;
         }

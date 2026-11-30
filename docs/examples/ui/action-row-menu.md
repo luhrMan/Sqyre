@@ -11,7 +11,8 @@ Right-click an action to add an Else branch when that action has one, or to disa
 - **Add else** shows the folder, including when it was hidden with children still stored.
 - **Disable** on the Else row hides the folder and does not run its children. The children stay in the action until the parent action is deleted.
 - **Disable** on any action grays that row and skips it (and anything it would run) during execution. **Enable** clears that. The root loop is not disableable.
-- Children of a disabled branch stay in the tree and stay editable. They do not run while the branch is disabled.
+- Children of a disabled branch stay in the tree and stay editable. Their own enable flags are unchanged. They do not run while the branch is disabled.
+- Nested rows under a disabled ancestor are grayed the same way (visual only). Their right-click menu still toggles that row's own Disable/Enable.
 
 ## Examples
 
@@ -27,6 +28,8 @@ Right-click an action to add an Else branch when that action has one, or to disa
   `Test: crates/sqyre-app/src/tree_chrome.rs::else_folder_menu_hides_the_folder`
 - the one where a disabled Wait does not sleep, and a disabled loop does not run its child  
   `Test: crates/sqyre-executor/src/run.rs::disabled_action_does_not_run`
+- the one where a nested Wait under a disabled ancestor is labeled disabled but the menu still offers Disable  
+  `Test: crates/sqyre-app/src/tree_chrome.rs::nested_under_disabled_ancestor_is_labeled_disabled_but_menu_toggles_own_flag`
 - the one where a hidden Else does not run its child, and a visible Else does  
   `Test: crates/sqyre-executor/src/run.rs::hidden_else_does_not_run_its_children`
 - the one where a detection miss skips Else when the folder is hidden  
