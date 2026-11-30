@@ -15,6 +15,7 @@ Not a single story — an index of product UX maps. Open the map that matches th
 | Variable-ref fields / pills / autocomplete | [var-ref-fields.md](var-ref-fields.md) |
 | Destructive remove confirms | [destructive-confirm.md](destructive-confirm.md) |
 | Action row Else and Disable | [action-row-menu.md](action-row-menu.md) |
+| Atlas collection edit, disable, delete | [atlas-members.md](atlas-members.md) |
 | Action view tip hover / stick | [action-view-tip.md](action-view-tip.md) |
 | Image Search include / exclude items | [image-search-targets.md](image-search-targets.md) |
 | Action row drag grip / hit targets | [action-row-drag.md](action-row-drag.md) |
