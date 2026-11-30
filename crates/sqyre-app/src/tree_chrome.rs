@@ -19,9 +19,13 @@ use std::collections::HashMap;
 
 mod image_search;
 use image_search::paint_image_search_extras;
+#[cfg(test)]
 pub(crate) use image_search::{
-    cached_sorted_image_search_targets, image_search_tip_tag_groups,
-    paint_image_search_tooltip_thumbs_pub,
+    assert_painted_inclusion, inclusion_demo_catalog, inclusion_test_input,
+};
+pub(crate) use image_search::{
+    cached_sorted_image_search_targets, image_search_tip_tag_groups, paint_image_search_inclusion,
+    paint_image_search_tooltip_thumbs_pub, ImageSearchInclusion,
 };
 
 use paint_metrics::ICON_SIZE;

@@ -511,23 +511,17 @@ fn targets_editor(
         tag_priority,
     } = edit;
     wrapped_row(ui, |ui| {
-        wrap_unit(ui, |ui| {
-            help::tip(ui.label(egui::RichText::new("Items").strong()), h::IS_ITEMS);
-            crate::widgets::count_suffix(ui, targets.len());
-            if !target_tags.is_empty() {
-                help::tip(
-                    ui.label(
-                        egui::RichText::new(format!("· {} tag filters", target_tags.len())).weak(),
-                    ),
-                    h::IS_TARGET_TAGS,
-                );
-            }
-        });
+        help::tip(ui.label(egui::RichText::new("Items").strong()), h::IS_ITEMS);
         if crate::widgets::entity_pick_button(ui, crate::model_icons::ITEM, h::IS_ITEMS).clicked() {
             *picker = ActivePicker::Items {
                 search: String::new(),
                 staged: targets.clone(),
                 staged_tags: Some(target_tags.clone()),
+                inclusion_sort: Some(pickers::ItemsPickSort {
+                    sort_by: *sort_by,
+                    sort_then: *sort_then,
+                    tag_priority: tag_priority.clone(),
+                }),
             };
         }
         combo_enum(
@@ -587,24 +581,6 @@ fn targets_editor(
         let _ = edit;
         ui.ctx().data_mut(|d| d.insert_temp(draft_id, draft));
     }
-    let display = tree_chrome::cached_sorted_image_search_targets(
-        ui.ctx(),
-        catalog,
-        targets,
-        target_tags,
-        *sort_by,
-        *sort_then,
-        tag_priority,
-    );
-    if display.is_empty() && targets.is_empty() && target_tags.is_empty() {
-        ui.label(sqyre_domain::EMPTY_NONE);
-        return;
-    }
-    if display.is_empty() {
-        ui.label(egui::RichText::new("(no items match these tag filters yet)").weak());
-        return;
-    }
-    let infos = target_sort_infos(catalog, &display);
     let mut remove: Option<usize> = None;
     let mut reorder: Option<(usize, usize)> = None;
     let mut on_remove = |i| {
@@ -618,35 +594,52 @@ fn targets_editor(
     let allow_reorder = target_tags.is_empty();
     // Tag-filter matches are not stored in `targets`; Remove would be a no-op.
     let is_removable = |t: &str| targets.iter().any(|explicit| explicit == t);
-    pickers::paint_even_icon_grid(
+    tree_chrome::paint_image_search_inclusion(
         ui,
         catalog,
         icons,
-        &display,
-        |_| false,
-        pickers::IconGridKind::Targets { removable: true },
+        tree_chrome::ImageSearchInclusion {
+            targets,
+            target_tags,
+            sort_by: *sort_by,
+            sort_then: *sort_then,
+            tag_priority,
+            items_kind: pickers::IconGridKind::Targets { removable: true },
+        },
         pickers::IconGridOps {
             on_remove: Some(&mut on_remove),
             on_reorder: allow_reorder.then_some(&mut on_reorder),
             is_removable: Some(&is_removable),
             ..Default::default()
         },
-        None,
     );
-    if let Some((from, to)) = reorder {
-        let _ = sqyre_domain::apply_display_reorder(
+    if remove.is_some() || reorder.is_some() {
+        // Snapshot before either mutation so a remove index still names the painted row.
+        let display = tree_chrome::cached_sorted_image_search_targets(
+            ui.ctx(),
+            catalog,
             targets,
-            sort_by,
+            target_tags,
+            *sort_by,
             *sort_then,
             tag_priority,
-            &infos,
-            from,
-            to,
         );
-    }
-    if let Some(i) = remove {
-        if let Some(target) = display.get(i) {
-            targets.retain(|t| t != target);
+        if let Some((from, to)) = reorder {
+            let infos = target_sort_infos(catalog, &display);
+            let _ = sqyre_domain::apply_display_reorder(
+                targets,
+                sort_by,
+                *sort_then,
+                tag_priority,
+                &infos,
+                from,
+                to,
+            );
+        }
+        if let Some(i) = remove {
+            if let Some(target) = display.get(i) {
+                targets.retain(|t| t != target);
+            }
         }
     }
 }
@@ -739,5 +732,38 @@ mod tests {
             },
         };
         assert!(apply_draft_preserving_children(&mut live, draft).is_err());
+    }
+
+    #[test]
+    fn edit_tip_paints_include_and_exclude_summary() {
+        use sqyre_persist::CatalogView;
+
+        let cat = crate::tree_chrome::inclusion_demo_catalog();
+        let ctx = egui::Context::default();
+        let mut icons = crate::icon_cache::IconCache::new();
+        let mut targets = Vec::new();
+        let mut target_tags = vec!["+consumable".into(), "-junk".into()];
+        let mut sort_by = ItemSortBy::Name;
+        let mut sort_then = ItemSortThen::NameAsc;
+        let mut tag_priority = Vec::new();
+        let mut picker = ActivePicker::None;
+        let out = ctx.run_ui(crate::tree_chrome::inclusion_test_input(), |ui| {
+            ui.set_width(480.0);
+            targets_editor(
+                ui,
+                CatalogView::from(&cat),
+                &mut icons,
+                TargetsSortEdit {
+                    targets: &mut targets,
+                    target_tags: &mut target_tags,
+                    sort_by: &mut sort_by,
+                    sort_then: &mut sort_then,
+                    tag_priority: &mut tag_priority,
+                },
+                &mut picker,
+            );
+        });
+        crate::tree_chrome::assert_painted_inclusion(&out.shapes);
+        out.drop_without_applying_deltas();
     }
 }

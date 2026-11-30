@@ -273,6 +273,7 @@ impl DataEditor {
                                     search: String::new(),
                                     staged: self.drafts.overlay.gate.targets.clone(),
                                     staged_tags: None,
+                                    inclusion_sort: None,
                                 };
                             }
                         },

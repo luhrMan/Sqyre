@@ -3,7 +3,7 @@
 
 use crate::image_view::ImageViewTransform;
 use crate::window_types::WindowInfo;
-use sqyre_domain::CoordinateRef;
+use sqyre_domain::{CoordinateRef, ItemSortBy, ItemSortThen};
 use std::sync::mpsc::Receiver;
 
 /// Fixed cell size (thumb + padding; no under-icon label).
@@ -70,6 +70,14 @@ impl CollectionCellPick {
     }
 }
 
+/// Search order copied into the Pick items dialog so its summary matches the action.
+#[derive(Debug, Clone)]
+pub struct ItemsPickSort {
+    pub sort_by: ItemSortBy,
+    pub sort_then: ItemSortThen,
+    pub tag_priority: Vec<String>,
+}
+
 /// Which modal picker is open from an action edit tip (or similar).
 #[derive(Debug, Default)]
 pub enum ActivePicker {
@@ -82,6 +90,9 @@ pub enum ActivePicker {
         search: String,
         staged: Vec<String>,
         staged_tags: Option<Vec<String>>,
+        /// Set with Image Search tag filters so the dialog summary uses search order.
+        /// `None` for pickers that only choose explicit items (overlay gate).
+        inclusion_sort: Option<ItemsPickSort>,
     },
     /// Point or search-area coordinate picker (`kind` selects catalog + result).
     Coord {
@@ -120,10 +131,12 @@ impl Clone for ActivePicker {
                 search,
                 staged,
                 staged_tags,
+                inclusion_sort,
             } => ActivePicker::Items {
                 search: search.clone(),
                 staged: staged.clone(),
                 staged_tags: staged_tags.clone(),
+                inclusion_sort: inclusion_sort.clone(),
             },
             ActivePicker::Coord {
                 kind,

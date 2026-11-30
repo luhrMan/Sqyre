@@ -159,3 +159,45 @@ fn grid_columns_require_eighty_percent_of_next_cell() {
     // Sanity: one stride past five full columns is six full columns.
     assert_eq!(grid_column_count_for_width(five + stride, cell, gap), 6);
 }
+
+#[test]
+fn pick_items_paints_include_and_exclude_summary() {
+    use crate::paint_ctx::CatalogPaint;
+    use crate::preview_tooltip::PreviewTooltipCache;
+    use eframe::egui;
+    use sqyre_domain::{ItemSortBy, ItemSortThen};
+    use sqyre_persist::CatalogView;
+
+    let cat = crate::tree_chrome::inclusion_demo_catalog();
+    let ctx = egui::Context::default();
+    ctx.all_styles_mut(|style| style.animation_time = 0.0);
+    let mut picker = super::ActivePicker::Items {
+        search: String::new(),
+        staged: Vec::new(),
+        staged_tags: Some(vec!["+consumable".into(), "-junk".into()]),
+        inclusion_sort: Some(super::ItemsPickSort {
+            sort_by: ItemSortBy::Name,
+            sort_then: ItemSortThen::NameAsc,
+            tag_priority: Vec::new(),
+        }),
+    };
+    let mut icons = crate::icon_cache::IconCache::new();
+    let mut previews = PreviewTooltipCache::without_capture();
+    let mut last = None;
+    for _ in 0..3 {
+        let mut paint = CatalogPaint {
+            catalog: CatalogView::from(&cat),
+            icons: &mut icons,
+            previews: &mut previews,
+        };
+        let out = ctx.run_ui(crate::tree_chrome::inclusion_test_input(), |ui| {
+            let _ = super::show_active_picker(ui.ctx(), &mut picker, &mut paint, &[], false, None);
+        });
+        if let Some(prev) = last.replace(out) {
+            prev.drop_without_applying_deltas();
+        }
+    }
+    let out = last.expect("picker frame");
+    crate::tree_chrome::assert_painted_inclusion(&out.shapes);
+    out.drop_without_applying_deltas();
+}

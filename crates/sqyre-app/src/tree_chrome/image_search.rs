@@ -161,50 +161,50 @@ pub(super) fn paint_image_search_extras(
     tip_hovered
 }
 
-pub(crate) fn paint_image_search_tooltip_thumbs_pub(
+/// Inputs for the shared include / exclude summary (view tip, edit tip, Pick items).
+pub(crate) struct ImageSearchInclusion<'a> {
+    pub targets: &'a [String],
+    pub target_tags: &'a [String],
+    pub sort_by: sqyre_domain::ItemSortBy,
+    pub sort_then: sqyre_domain::ItemSortThen,
+    pub tag_priority: &'a [String],
+    /// Cell sizing and Remove for the resolved Items grid. Tag-member grids stay read-only.
+    pub items_kind: crate::pickers::IconGridKind,
+}
+
+/// Color-coded tag blocks (include / exclude) plus the resolved search-set grid.
+///
+/// View tip, edit tip, and the Pick items dialog all call this so they list the
+/// same items in the same order, with the same include (green) and exclude (red) fills.
+pub(crate) fn paint_image_search_inclusion(
     ui: &mut egui::Ui,
-    action: &Action,
     catalog: CatalogView<'_>,
     icons: &mut IconCache,
+    inc: ImageSearchInclusion<'_>,
+    items_ops: crate::pickers::IconGridOps<'_>,
 ) {
-    let ActionKind::ImageSearch(d) = &action.kind else {
-        return;
-    };
-    if d.targets.is_empty() && d.target_tags.is_empty() {
-        return;
-    }
-
-    // Same expansion + sort as the edit tip Items grid / search order.
     let display = cached_sorted_image_search_targets(
         ui.ctx(),
         catalog,
-        &d.targets,
-        &d.target_tags,
-        d.sort_by,
-        d.sort_then,
-        &d.tag_priority,
-    );
-    ui.add(
-        egui::Label::new(format!(
-            "{} {}",
-            egui_phosphor::regular::MAGNIFYING_GLASS,
-            display.len()
-        ))
-        .wrap(),
+        inc.targets,
+        inc.target_tags,
+        inc.sort_by,
+        inc.sort_then,
+        inc.tag_priority,
     );
 
-    if !d.target_tags.is_empty() {
+    if !inc.target_tags.is_empty() {
         crate::widgets::title_with_count(
             ui,
             egui::RichText::new("Tags").small().strong(),
-            d.target_tags.len(),
+            inc.target_tags.len(),
         );
         let groups = image_search_tip_tag_groups(
             catalog,
-            &d.target_tags,
-            d.sort_by,
-            d.sort_then,
-            &d.tag_priority,
+            inc.target_tags,
+            inc.sort_by,
+            inc.sort_then,
+            inc.tag_priority,
         );
         if groups.is_empty() {
             ui.label(egui::RichText::new(sqyre_domain::EMPTY_NONE).small().weak());
@@ -250,9 +250,16 @@ pub(crate) fn paint_image_search_tooltip_thumbs_pub(
                     });
             }
         }
-        if display.is_empty() {
-            return;
-        }
+    }
+
+    if display.is_empty() {
+        let msg = if inc.target_tags.is_empty() {
+            sqyre_domain::EMPTY_NONE
+        } else {
+            "(no items match these tag filters yet)"
+        };
+        ui.label(egui::RichText::new(msg).small().weak());
+        return;
     }
 
     crate::widgets::title_with_count(
@@ -260,19 +267,62 @@ pub(crate) fn paint_image_search_tooltip_thumbs_pub(
         egui::RichText::new("Items").small().strong(),
         display.len(),
     );
-    if display.is_empty() {
-        ui.label(egui::RichText::new(sqyre_domain::EMPTY_NONE).small().weak());
-        return;
-    }
     crate::pickers::paint_even_icon_grid(
         ui,
         catalog,
         icons,
         &display,
         |_| false,
-        crate::pickers::IconGridKind::Targets { removable: false },
-        crate::pickers::IconGridOps::default(),
+        inc.items_kind,
+        items_ops,
         None,
+    );
+}
+
+pub(crate) fn paint_image_search_tooltip_thumbs_pub(
+    ui: &mut egui::Ui,
+    action: &Action,
+    catalog: CatalogView<'_>,
+    icons: &mut IconCache,
+) {
+    let ActionKind::ImageSearch(d) = &action.kind else {
+        return;
+    };
+    if d.targets.is_empty() && d.target_tags.is_empty() {
+        return;
+    }
+
+    // Same expansion + sort as the edit tip Items grid / search order.
+    let display = cached_sorted_image_search_targets(
+        ui.ctx(),
+        catalog,
+        &d.targets,
+        &d.target_tags,
+        d.sort_by,
+        d.sort_then,
+        &d.tag_priority,
+    );
+    ui.add(
+        egui::Label::new(format!(
+            "{} {}",
+            egui_phosphor::regular::MAGNIFYING_GLASS,
+            display.len()
+        ))
+        .wrap(),
+    );
+    paint_image_search_inclusion(
+        ui,
+        catalog,
+        icons,
+        ImageSearchInclusion {
+            targets: &d.targets,
+            target_tags: &d.target_tags,
+            sort_by: d.sort_by,
+            sort_then: d.sort_then,
+            tag_priority: &d.tag_priority,
+            items_kind: crate::pickers::IconGridKind::Targets { removable: false },
+        },
+        crate::pickers::IconGridOps::default(),
     );
 }
 
@@ -429,6 +479,118 @@ fn catalog_item_refs(catalog: CatalogView<'_>) -> Vec<sqyre_domain::CatalogItemR
                 .collect::<Vec<_>>()
         })
         .collect()
+}
+
+/// Catalog with one include tag (`consumable`) and one exclude tag (`junk`).
+#[cfg(test)]
+pub(crate) fn inclusion_demo_catalog() -> sqyre_persist::ProgramCatalog {
+    use sqyre_persist::{ProgramCatalog, ProgramData, ProgramItem};
+    use std::collections::BTreeMap;
+
+    let mut cat = ProgramCatalog::default();
+    cat.programs_mut().insert(
+        "Game".into(),
+        ProgramData {
+            name: "Game".into(),
+            items: BTreeMap::from([
+                (
+                    "Flask".into(),
+                    ProgramItem {
+                        name: "Health Flask".into(),
+                        tags: vec!["healing".into(), "consumable".into()],
+                        ..Default::default()
+                    },
+                ),
+                (
+                    "Mana".into(),
+                    ProgramItem {
+                        name: "Mana Flask".into(),
+                        tags: vec!["mana".into(), "consumable".into()],
+                        ..Default::default()
+                    },
+                ),
+                (
+                    "Junk".into(),
+                    ProgramItem {
+                        name: "Scrap".into(),
+                        tags: vec!["consumable".into(), "junk".into()],
+                        ..Default::default()
+                    },
+                ),
+            ]),
+            ..Default::default()
+        },
+    );
+    cat
+}
+
+#[cfg(test)]
+pub(crate) fn inclusion_test_input() -> egui::RawInput {
+    egui::RawInput {
+        screen_rect: Some(egui::Rect::from_min_size(
+            egui::Pos2::ZERO,
+            egui::vec2(900.0, 700.0),
+        )),
+        ..Default::default()
+    }
+}
+
+/// Include (green) and exclude (red) blocks name the demo tags.
+#[cfg(test)]
+pub(crate) fn assert_painted_inclusion(shapes: &[egui::epaint::ClippedShape]) {
+    let include = crate::theme::tag_include_fill();
+    let exclude = crate::theme::tag_exclude_fill();
+    let mut saw_include = false;
+    let mut saw_exclude = false;
+    let mut texts = String::new();
+    fn walk(
+        shape: &egui::Shape,
+        include: egui::Color32,
+        exclude: egui::Color32,
+        saw_include: &mut bool,
+        saw_exclude: &mut bool,
+        texts: &mut String,
+    ) {
+        match shape {
+            egui::Shape::Rect(rect) => {
+                if rect.fill == include {
+                    *saw_include = true;
+                }
+                if rect.fill == exclude {
+                    *saw_exclude = true;
+                }
+            }
+            egui::Shape::Text(text) => {
+                texts.push_str(text.galley.text());
+                texts.push('\n');
+            }
+            egui::Shape::Vec(shapes) => {
+                for shape in shapes {
+                    walk(shape, include, exclude, saw_include, saw_exclude, texts);
+                }
+            }
+            _ => {}
+        }
+    }
+    for clipped in shapes {
+        walk(
+            &clipped.shape,
+            include,
+            exclude,
+            &mut saw_include,
+            &mut saw_exclude,
+            &mut texts,
+        );
+    }
+    assert!(saw_include, "missing include fill; painted text:\n{texts}");
+    assert!(saw_exclude, "missing exclude fill; painted text:\n{texts}");
+    assert!(
+        texts.contains("consumable"),
+        "include tag name missing:\n{texts}"
+    );
+    assert!(texts.contains("junk"), "exclude tag name missing:\n{texts}");
+    assert!(texts.contains('+'), "include polarity missing:\n{texts}");
+    assert!(texts.contains('−'), "exclude polarity missing:\n{texts}");
 }
 
 #[cfg(test)]
@@ -642,5 +804,51 @@ mod tests {
         assert_eq!(image_search_visible_thumbs(10, 10.0, THUMB, GAP, PILL), 0);
         // Old 8-wide 30px slots wasted space; 400px should show far more than 8.
         assert!(image_search_visible_thumbs(30, 400.0, THUMB, GAP, PILL) > 8);
+    }
+
+    #[test]
+    fn inclusion_summary_paints_include_and_exclude_colors() {
+        let cat = inclusion_demo_catalog();
+        let ctx = egui::Context::default();
+        let mut icons = IconCache::new();
+        let targets = ["+consumable".to_string(), "-junk".to_string()];
+        let out = ctx.run_ui(inclusion_test_input(), |ui| {
+            ui.set_width(480.0);
+            paint_image_search_inclusion(
+                ui,
+                CatalogView::from(&cat),
+                &mut icons,
+                ImageSearchInclusion {
+                    targets: &[],
+                    target_tags: &targets,
+                    sort_by: sqyre_domain::ItemSortBy::Name,
+                    sort_then: sqyre_domain::ItemSortThen::NameAsc,
+                    tag_priority: &[],
+                    items_kind: crate::pickers::IconGridKind::Targets { removable: false },
+                },
+                crate::pickers::IconGridOps::default(),
+            );
+        });
+        assert_painted_inclusion(&out.shapes);
+        out.drop_without_applying_deltas();
+    }
+
+    #[test]
+    fn view_tip_paints_include_and_exclude_summary() {
+        use sqyre_domain::ImageSearchData;
+
+        let cat = inclusion_demo_catalog();
+        let action = Action::new(ActionKind::ImageSearch(Box::new(ImageSearchData {
+            target_tags: vec!["+consumable".into(), "-junk".into()],
+            ..Default::default()
+        })));
+        let ctx = egui::Context::default();
+        let mut icons = IconCache::new();
+        let out = ctx.run_ui(inclusion_test_input(), |ui| {
+            ui.set_width(480.0);
+            paint_image_search_tooltip_thumbs_pub(ui, &action, CatalogView::from(&cat), &mut icons);
+        });
+        assert_painted_inclusion(&out.shapes);
+        out.drop_without_applying_deltas();
     }
 }
