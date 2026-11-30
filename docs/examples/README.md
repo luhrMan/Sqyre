@@ -58,12 +58,15 @@ Rules may stand without examples when the constraint is obvious. Every **Example
 | Action row drag grip / hit targets | [ui/action-row-drag.md](ui/action-row-drag.md) |
 | Drop in the empty space below the tree | [ui/action-tree-drop.md](ui/action-tree-drop.md) |
 | Overwrite / migrate / restore confirms | [ui/choice-confirms.md](ui/choice-confirms.md) |
+| Runtime Prompt dialog | [ui/run-prompt.md](ui/run-prompt.md) |
 
 ## Runtime maps
 
 | Theme | Map |
 |-------|-----|
 | Image Search / OCR / Find Pixel wait + region defaults | [runtime/search-detection.md](runtime/search-detection.md) |
+| Wait Timed vs Continue key | [runtime/wait.md](runtime/wait.md) |
+| Prompt asks / variables / cancel | [runtime/prompt.md](runtime/prompt.md) |
 
 ## Discovery note
 
