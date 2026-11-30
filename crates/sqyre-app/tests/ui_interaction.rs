@@ -794,11 +794,20 @@ fn data_editor_scope_all_programs_restores_group_headers() {
         harness.query_by_label("Demo Program").is_none(),
         "program name only appears in the selector badge (with count)"
     );
+    assert!(
+        harness.query_by_label("Search Points…").is_none(),
+        "list scope is available while search is hidden"
+    );
 
-    // The scope menu is part of the expanded search.
-    harness.get_by_label("Search this tab's list").click();
-    harness.run();
-    harness.get_by_label("List scope").click();
+    // The funnel sits immediately right of the program icon, outside search.
+    let program_right = harness.get_by_label("Program: Demo Program").rect().right();
+    let scope = harness.get_by_label("List scope");
+    let gap = scope.rect().left() - program_right;
+    assert!(
+        (0.0..24.0).contains(&gap),
+        "list scope must sit immediately beside the program icon (gap={gap})"
+    );
+    scope.click();
     harness.run();
     harness.get_by_label("All programs").click();
     harness.run();
@@ -806,6 +815,10 @@ fn data_editor_scope_all_programs_restores_group_headers() {
     // Grouped view: the point row sits under its program header again.
     harness.get_by_label("Demo Program");
     harness.get_by_label("center");
+    assert!(
+        harness.query_by_label("Search Points…").is_none(),
+        "changing list scope does not open search"
+    );
 }
 
 /// All-programs expand/collapse-all must open groups when collapsed and close

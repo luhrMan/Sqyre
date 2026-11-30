@@ -1,4 +1,4 @@
-//! Data Editor header: search/program toggles, search controls, tab combo.
+//! Data Editor header: search toggle, program icon, list-scope filter, search controls, tab combo.
 
 use super::tabs::{EditorSection, EditorTab, SearchScope};
 use super::{helpers, DataEditor};
@@ -8,9 +8,10 @@ use sqyre_persist::{CatalogView, ProgramCatalog, UserSettings};
 
 impl DataEditor {
     /// Header under the standard window title bar: the search toggle and the
-    /// program icon stay adjacent on the left. Search controls open to the
-    /// right of both; the program icon opens its list as a dropdown. The
-    /// active-tab combo follows.
+    /// program icon stay adjacent on the left, with the list-scope funnel
+    /// immediately right of the program icon. Search controls open to the
+    /// right of that cluster; the program icon opens its list as a dropdown.
+    /// The active-tab combo follows.
     pub(super) fn ui_tab_bar(
         &mut self,
         ui: &mut egui::Ui,
@@ -21,12 +22,46 @@ impl DataEditor {
         ui.horizontal(|ui| {
             let just_opened = self.ui_search_toggle(ui);
             self.program_selector(ui, CatalogView::new(catalog), icons, settings);
+            self.ui_list_scope(ui);
             if self.nav.search_open {
                 self.ui_search_controls(ui, catalog, icons, settings, just_opened);
             }
             crate::widgets::section_separator(ui);
             self.paint_tab_combo(ui, CatalogView::new(catalog), settings);
         });
+    }
+
+    /// Funnel for which programs the entity list covers. Always shown on
+    /// entity tabs — it is not part of the collapsible search controls.
+    /// Programs has no scope choice.
+    fn ui_list_scope(&mut self, ui: &mut egui::Ui) {
+        if matches!(self.nav.tab, EditorTab::Programs) {
+            return;
+        }
+        // Tinted while a non-default scope is active since the icon can't show the selection.
+        let scope_btn = ui.add(crate::widgets::IconButton::new(
+            egui_phosphor::regular::FUNNEL,
+            "List scope",
+            (self.nav.search_scope != SearchScope::SelectedProgram)
+                .then_some(crate::theme::accent()),
+        ));
+        let mut scope = self.nav.search_scope;
+        crate::widgets::context_menu_popup(
+            ui,
+            scope_btn.id.with("scope_menu"),
+            scope_btn.clicked(),
+            Some(scope_btn.rect),
+            |ui| {
+                for &s in SearchScope::ALL {
+                    ui.radio_value(&mut scope, s, s.label());
+                }
+            },
+        );
+        if scope != self.nav.search_scope {
+            self.nav.search_scope = scope;
+            // Same as a tab switch: open + scroll to the selected program's group.
+            self.nav.scroll_left_list_to_selection = self.nav.selected_program.is_some();
+        }
     }
 
     /// Magnifier toggle; returns true on the click that opened the search pair
@@ -49,10 +84,11 @@ impl DataEditor {
         just_opened
     }
 
-    /// The expanded search pair: query field → scope → item sort → expand/collapse.
+    /// The expanded search controls: query field → item sort → expand/collapse.
     /// Expand/collapse-all trails the row when the list is grouped by program
     /// (All programs), matching item/coord pickers. The query is kept (and
-    /// keeps filtering only while visible) when the field hides.
+    /// keeps filtering only while visible) when the field hides. List scope
+    /// is the funnel beside the program icon, not part of this cluster.
     fn ui_search_controls(
         &mut self,
         ui: &mut egui::Ui,
@@ -83,35 +119,7 @@ impl DataEditor {
             // A newly-visible selection can scroll into view after filter edits.
             self.nav.scroll_left_list_to_selection = true;
         }
-        // Programs lists programs — scope only applies to entity tabs.
-        if !matches!(self.nav.tab, EditorTab::Programs) {
-            // Funnel icon opens the scope menu; tinted while a non-default
-            // scope is active since the icon can't show the selection.
-            let scope_btn = ui.add(crate::widgets::IconButton::new(
-                egui_phosphor::regular::FUNNEL,
-                "List scope",
-                (self.nav.search_scope != SearchScope::SelectedProgram)
-                    .then_some(crate::theme::accent()),
-            ));
-            let mut scope = self.nav.search_scope;
-            crate::widgets::context_menu_popup(
-                ui,
-                scope_btn.id.with("scope_menu"),
-                scope_btn.clicked(),
-                Some(scope_btn.rect),
-                |ui| {
-                    for &s in SearchScope::ALL {
-                        ui.radio_value(&mut scope, s, s.label());
-                    }
-                },
-            );
-            if scope != self.nav.search_scope {
-                self.nav.search_scope = scope;
-                // Same as a tab switch: open + scroll to the selected program's group.
-                self.nav.scroll_left_list_to_selection = self.nav.selected_program.is_some();
-            }
-        }
-        // Items / Match Check sort, next to the scope filter.
+        // Items / Match Check sort, inside the expanded search controls.
         if matches!(self.nav.tab, EditorTab::Items | EditorTab::MatchCheck) {
             use sqyre_domain::CatalogItemSort as Sort;
             let sort_btn = ui.add(crate::widgets::IconButton::new(
