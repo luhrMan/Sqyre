@@ -390,3 +390,53 @@ fn image_search_collection_variant_early_exit_is_per_placement() {
         );
     });
 }
+
+#[test]
+fn image_search_sparse_cells_skip_the_hole() {
+    sqyre_vision::with_search_cache_test_lock(|| {
+        sqyre_vision::reset_search_cache_for_testing();
+        let dir = tempfile::tempdir().unwrap();
+        let tmpl_path = dir.path().join("Item.png");
+        let tmpl = patterned_rgba(12, 12, 21);
+        tmpl.save(&tmpl_path).unwrap();
+        let icons = icons_for(vec![(
+            "Prog~Item",
+            vec![tmpl_path],
+            Some(item_meta("Item", 1, 1, 1, &[])),
+        )]);
+        let resolver = bag_2x2_resolver();
+        let cells = sqyre_domain::CellSelection::parse_suffix("1,1+2,2").unwrap();
+        let search_area = CoordinateRef::collection_cells("Demo", "bag", &cells);
+
+        let mut hole = RgbaImage::from_pixel(40, 40, Rgba([20, 20, 20, 255]));
+        stamp_rgba(&mut hole, &tmpl, 22, 2);
+        let mut backend = RecordingBackend::default();
+        let mut capturer = capturer_next(hole);
+        let logger = SharedActionLog::new();
+        let mut macro_ = fast_macro_of(vec![Action {
+            id: ActionId::new(),
+            disabled: false,
+            else_enabled: None,
+            kind: ActionKind::ImageSearch(Box::new(bag_search(
+                vec!["Prog~Item".into()],
+                search_area,
+                4,
+            ))),
+        }]);
+        execute_macro_with(
+            &mut macro_,
+            ExecDeps::new(&mut backend)
+                .capturer(&mut capturer)
+                .resolver(&resolver)
+                .icons(&icons)
+                .logger(&logger)
+                .close_matches_distance(8),
+        )
+        .unwrap();
+        assert!(
+            !backend.has("sleep:4"),
+            "template in an unselected cell must not match: {:?}",
+            backend.log
+        );
+    });
+}

@@ -272,6 +272,44 @@ mod tests {
     }
 
     #[test]
+    fn for_each_cell_visits_only_listed_cells() {
+        use crate::test_support::one_atlas;
+        use sqyre_domain::{CellSelection, CoordinateRef};
+
+        let mut backend = RecordingBackend::default();
+        let resolver = one_atlas("bag", 2, 2, (0, 0, 100, 100));
+        let cells = CellSelection::parse_suffix("1,1+2,2").unwrap();
+        let mut macro_ = macro_of(vec![Action::new(ActionKind::ForEachCell {
+            name: "cells".into(),
+            cells: CoordinateRef::collection_cells("P", "bag", &cells),
+            subactions: vec![Action::new(ActionKind::Wait {
+                time: ScalarValue::Int(1),
+            })],
+        })]);
+        execute_macro_with(&mut macro_, ExecDeps::new(&mut backend).resolver(&resolver)).unwrap();
+        assert_eq!(
+            backend
+                .log
+                .iter()
+                .filter(|e| e.as_str() == "sleep:1")
+                .count(),
+            2
+        );
+        assert_eq!(
+            macro_.variables.get("CellCount").map(|v| v.as_display()),
+            Some("2".into())
+        );
+        assert_eq!(
+            macro_.variables.get("CellRow").map(|v| v.as_display()),
+            Some("2".into())
+        );
+        assert_eq!(
+            macro_.variables.get("CellCol").map(|v| v.as_display()),
+            Some("2".into())
+        );
+    }
+
+    #[test]
     fn for_each_cell_break_stops_early() {
         use crate::test_support::one_atlas;
         use sqyre_domain::CoordinateRef;

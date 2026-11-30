@@ -4,13 +4,55 @@ use crate::backends::{DesktopRect, ItemMeta};
 use crate::ctx::{Executor, RunChildrenFn};
 use crate::error::{ExecError, FlowSignal, Result};
 use sqyre_domain::{
-    Action, ActionId, CoordinateOutputs, CoordinateRef, DetectionBranch, Macro, MatchGrouping,
-    MatchOrder, ScalarValue, WaitTilFoundConfig,
+    Action, ActionId, CellSelection, CoordinateOutputs, CoordinateRef, DetectionBranch, Macro,
+    MatchGrouping, MatchOrder, ScalarValue, WaitTilFoundConfig,
 };
 use sqyre_match::{ImageBuf, DEFAULT_CLOSE_MATCHES_DISTANCE};
 use sqyre_ports::{highlight_clear, highlight_fill};
 use sqyre_vision::rgb_capture_to_image_buf;
 use std::time::{Duration, Instant};
+
+/// How a sparse collection selection restricts a capture.
+pub(super) enum SparseCells {
+    /// Desktop region, or one filled block. Search the capture as-is.
+    Whole,
+    /// Individual cells. Holes inside the bounding box are not targets.
+    Selected(sqyre_ports::CollectionArea, CellSelection),
+    /// The grid could not be resolved. The miss is already logged.
+    Miss,
+}
+
+/// Sparse collection cells for this search area.
+pub(super) fn sparse_cells(
+    exec: &mut Executor<'_>,
+    ctx: &DetectionCtx<'_>,
+    macro_: &Macro,
+) -> SparseCells {
+    let Some(sel) = ctx
+        .search_area
+        .cell_selection()
+        .filter(|sel| !sel.is_filled_rect())
+    else {
+        return SparseCells::Whole;
+    };
+    let Some(resolver) = exec.deps.resolver else {
+        exec.log(
+            ctx.action_id,
+            format!("{}: missing CoordinateResolver", ctx.label),
+        );
+        return SparseCells::Miss;
+    };
+    match resolver.collection_area(ctx.search_area, macro_) {
+        Ok(area) => SparseCells::Selected(area, sel),
+        Err(e) => {
+            exec.log(
+                ctx.action_id,
+                format!("{}: collection layout: {e}", ctx.label),
+            );
+            SparseCells::Miss
+        }
+    }
+}
 
 /// Spatial dedup distance for match/pixel peaks, falling back to the library default
 /// when the configured value is `0`. Shared by Image Search and Find Pixel.

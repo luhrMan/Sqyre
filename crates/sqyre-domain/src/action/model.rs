@@ -1494,10 +1494,10 @@ pub enum ActionKind {
         end_row: ScalarValue,
         subactions: Vec<Action>,
     },
-    /// Runs nested actions once per 1×1 cell in a Collection range.
+    /// Runs nested actions once per selected Collection cell.
     ForEachCell {
         name: String,
-        /// Must be a Collection cell range (`Program~Name@r1,c1-r2,c2`).
+        /// Collection cell selection (`Program~Name@r1,c1-r2,c2` or `@r,c+r,c`).
         cells: CoordinateRef,
         subactions: Vec<Action>,
     },

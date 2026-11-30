@@ -1,14 +1,18 @@
 //! OCR action: capture → preprocess → recognize → write vars → run children per hit.
 
 use super::common::{
-    apply_detection_hits, capture_search_buf, run_detection_shell, sort_hits, DetectionCtx,
-    DetectionHit, FrameMemo,
+    apply_detection_hits, capture_search_buf, run_detection_shell, sort_hits, sparse_cells,
+    DetectionCtx, DetectionHit, FrameMemo, SparseCells,
 };
 use crate::ctx::{Executor, RunChildrenFn};
 use crate::error::{ExecError, Result};
 use crate::log_draw::{draw_rect_rgb, scale_rect_for_log};
-use sqyre_domain::{action_type_label, Action, ActionKind, Macro, OcrData, ScalarValue};
-use sqyre_ports::{FindContext, ImageAnnotation, LogFind};
+use sqyre_domain::{
+    action_type_label, cell_containing, Action, ActionKind, CellSelection, Macro, OcrData,
+    ScalarValue,
+};
+use sqyre_match::ImageBuf;
+use sqyre_ports::{CollectionArea, FindContext, ImageAnnotation, LogFind};
 use std::sync::Arc;
 use std::time::Instant;
 
@@ -156,7 +160,7 @@ fn run_ocr_once(
         return None;
     };
 
-    let (rgb, origin, frame_token) =
+    let (mut rgb, origin, frame_token) =
         capture_search_buf(exec, ctx, macro_, fresh, |exec, lx, ty, rx, by| {
             exec.log(
                 action_id,
@@ -172,6 +176,17 @@ fn run_ocr_once(
             format!("{label}: frame unchanged (token {frame_token:#x}); reusing OCR result")
         });
         return Some(attempt.clone());
+    }
+    match sparse_cells(exec, ctx, macro_) {
+        SparseCells::Whole => {}
+        SparseCells::Miss => return None,
+        SparseCells::Selected(area, sel) => {
+            blank_outside_selection(&mut rgb, origin.x, origin.y, &area, &sel);
+            exec.log(
+                action_id,
+                format!("{label}: ignoring unselected cells in the capture"),
+            );
+        }
     }
     let search_center_x = origin.x + origin.w / 2;
     let search_center_y = origin.y + origin.h / 2;
@@ -413,6 +428,32 @@ fn run_ocr_once(
 
 /// Screen-only find marker for synthetic hits pinned at the search-area center
 /// (empty target, or full-text match with no word boxes to bound).
+/// Paint pixels that fall outside `sel` white so OCR cannot read a hole.
+fn blank_outside_selection(
+    img: &mut ImageBuf,
+    origin_x: i32,
+    origin_y: i32,
+    area: &CollectionArea,
+    sel: &CellSelection,
+) {
+    let bounds = area.bounds();
+    for y in 0..img.height {
+        for x in 0..img.width {
+            let sx = origin_x + x as i32;
+            let sy = origin_y + y as i32;
+            let kept = cell_containing(bounds, area.rows, area.cols, sx, sy)
+                .is_some_and(|(row, col)| sel.contains(row, col));
+            if kept {
+                continue;
+            }
+            let offset = img.pixel_offset(x, y);
+            for byte in &mut img.data[offset..offset + img.channels] {
+                *byte = 255;
+            }
+        }
+    }
+}
+
 fn center_find(sx: i32, sy: i32) -> LogFind {
     const HALF: i32 = 8;
     LogFind {
@@ -420,5 +461,44 @@ fn center_find(sx: i32, sy: i32) -> LogFind {
         detail: None,
         screen: (sx - HALF, sy - HALF, sx + HALF + 1, sy + HALF + 1),
         context: None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::blank_outside_selection;
+    use sqyre_domain::CellSelection;
+    use sqyre_match::ImageBuf;
+    use sqyre_ports::CollectionArea;
+
+    #[test]
+    fn blanks_pixels_outside_selected_cells() {
+        let mut img = ImageBuf::new(4, 4, 3, 0);
+        let area = CollectionArea {
+            left: 0,
+            top: 0,
+            right: 4,
+            bottom: 4,
+            rows: 2,
+            cols: 2,
+        };
+        let sel = CellSelection::parse_suffix("1,1+2,2").unwrap();
+        blank_outside_selection(&mut img, 0, 0, &area, &sel);
+        assert_eq!(
+            &img.data[img.pixel_offset(0, 0)..img.pixel_offset(0, 0) + 3],
+            &[0, 0, 0]
+        );
+        assert_eq!(
+            &img.data[img.pixel_offset(3, 3)..img.pixel_offset(3, 3) + 3],
+            &[0, 0, 0]
+        );
+        assert_eq!(
+            &img.data[img.pixel_offset(2, 0)..img.pixel_offset(2, 0) + 3],
+            &[255, 255, 255]
+        );
+        assert_eq!(
+            &img.data[img.pixel_offset(0, 2)..img.pixel_offset(0, 2) + 3],
+            &[255, 255, 255]
+        );
     }
 }

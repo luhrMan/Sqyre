@@ -68,6 +68,45 @@ fn find_pixel_uses_collection_cell_search_area() {
 }
 
 #[test]
+fn find_pixel_drops_hit_in_unselected_cell() {
+    let mut img = RgbaImage::new(40, 40);
+    for p in img.pixels_mut() {
+        *p = Rgba([0, 0, 0, 255]);
+    }
+    // Hole of `1,1+2,2` on a 2×2 grid: cell (1, 2) covers x 20..40, y 0..20.
+    img.put_pixel(25, 5, Rgba([0, 255, 0, 255]));
+
+    let mut backend = RecordingBackend::default();
+    let mut capturer = capturer_next(img);
+    let resolver = bag_2x2_resolver();
+    let logger = SharedActionLog::new();
+    let cells = sqyre_domain::CellSelection::parse_suffix("1,1+2,2").unwrap();
+    let mut macro_ = fast_macro_of(vec![Action {
+        id: ActionId::new(),
+        disabled: false,
+        else_enabled: None,
+        kind: ActionKind::FindPixel(Box::new(sqyre_domain::FindPixelData {
+            name: "green".into(),
+            search_area: CoordinateRef::collection_cells("Demo", "bag", &cells),
+            target_color: "#00ff00".into(),
+            detection: sqyre_domain::DetectionBranch {
+                coords: coords_xy("foundX", "foundY"),
+                ..Default::default()
+            },
+            ..Default::default()
+        })),
+    }]);
+
+    run_search_logged(&mut macro_, &mut backend, &mut capturer, &resolver, &logger);
+
+    assert!(
+        macro_.variables.get("foundX").is_none(),
+        "pixel in an unselected cell must be dropped, got {:?}",
+        macro_.variables.get("foundX")
+    );
+}
+
+#[test]
 fn find_pixel_sets_coords_and_logs() {
     let mut img = RgbaImage::new(10, 10);
     for p in img.pixels_mut() {

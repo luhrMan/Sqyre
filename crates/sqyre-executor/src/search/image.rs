@@ -118,10 +118,7 @@ struct NamedPoint {
 }
 
 struct CollectionLayout {
-    sel_r1: i32,
-    sel_c1: i32,
-    sel_r2: i32,
-    sel_c2: i32,
+    selection: CellSelection,
     area: CollectionArea,
 }
 
@@ -250,17 +247,11 @@ fn capture_and_match(
     exec.log_timing(action_id, "capture+preprocess", capture_started.elapsed());
     exec.check_stopped()?;
 
-    let collection_layout = match ctx.search_area.cell_range() {
+    let collection_layout = match ctx.search_area.cell_selection() {
         None => None,
-        Some((sel_r1, sel_c1, sel_r2, sel_c2)) => match exec.deps.resolver {
+        Some(selection) => match exec.deps.resolver {
             Some(resolver) => match resolver.collection_area(ctx.search_area, macro_) {
-                Ok(area) => Some(CollectionLayout {
-                    sel_r1,
-                    sel_c1,
-                    sel_r2,
-                    sel_c2,
-                    area,
-                }),
+                Ok(area) => Some(CollectionLayout { selection, area }),
                 Err(e) => {
                     exec.log(action_id, format!("{label}: collection layout: {e}"));
                     return Ok(Vec::new());
@@ -290,16 +281,10 @@ fn capture_and_match(
         let placements = collection_layout
             .as_ref()
             .map(|layout| {
-                let selection = CellSelection::from_range(
-                    layout.sel_r1,
-                    layout.sel_c1,
-                    layout.sel_r2,
-                    layout.sel_c2,
-                );
                 let rects = grid_item_placements(
                     layout.area.bounds(),
                     (layout.area.rows, layout.area.cols),
-                    &selection,
+                    &layout.selection,
                     (item_rows, item_cols),
                 );
                 exec.log(

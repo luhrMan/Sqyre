@@ -74,6 +74,42 @@ pub fn grid_cell_rect(
     ))
 }
 
+/// 1-based cell containing screen pixel `(x, y)`.
+///
+/// Cell edges match [`grid_cell_rect`]: each cell is half-open `[start, end)`
+/// on both axes, and `end` of the grid is the bounds' right/bottom.
+pub fn cell_containing(
+    bounds: (i32, i32, i32, i32),
+    rows: i32,
+    cols: i32,
+    x: i32,
+    y: i32,
+) -> Option<(i32, i32)> {
+    if rows < 1 || cols < 1 {
+        return None;
+    }
+    let (left, top, right, bottom) = bounds;
+    let col = axis_index(left, right, cols, x)?;
+    let row = axis_index(top, bottom, rows, y)?;
+    Some((row, col))
+}
+
+fn axis_index(origin: i32, end: i32, n: i32, pos: i32) -> Option<i32> {
+    let span = end - origin;
+    if span <= 0 || pos < origin || pos >= end {
+        return None;
+    }
+    let mut start = origin;
+    for i in 1..=n {
+        let stop = origin + i * span / n;
+        if pos >= start && pos < stop {
+            return Some(i);
+        }
+        start = stop;
+    }
+    None
+}
+
 /// One sliding footprint placement inside a collection grid selection.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct GridPlacement {
@@ -568,6 +604,10 @@ mod tests {
             Some((0, 0, 100, 100))
         );
         assert!(grid_cell_rect((0, 0, 100, 100), 2, 2, 1, 1, 3, 1).is_none());
+        assert_eq!(cell_containing((0, 0, 40, 40), 2, 2, 5, 5), Some((1, 1)));
+        assert_eq!(cell_containing((0, 0, 40, 40), 2, 2, 25, 5), Some((1, 2)));
+        assert_eq!(cell_containing((0, 0, 40, 40), 2, 2, 39, 39), Some((2, 2)));
+        assert_eq!(cell_containing((0, 0, 40, 40), 2, 2, 40, 5), None);
     }
 
     #[test]

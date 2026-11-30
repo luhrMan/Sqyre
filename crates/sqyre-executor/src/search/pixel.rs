@@ -2,11 +2,11 @@
 
 use super::common::{
     apply_detection_hits, capture_search_buf, close_matches_distance, run_detection_shell,
-    sort_hits, DetectionCtx, DetectionHit, FrameMemo,
+    sort_hits, sparse_cells, DetectionCtx, DetectionHit, FrameMemo, SparseCells,
 };
 use crate::ctx::{Executor, RunChildrenFn};
 use crate::error::{ExecError, Result};
-use sqyre_domain::{action_type_label, Action, ActionKind, FindPixelData, Macro};
+use sqyre_domain::{action_type_label, cell_containing, Action, ActionKind, FindPixelData, Macro};
 use sqyre_ports::{DesktopRect, FindContext, LogFind, LogImage};
 use sqyre_vision::find_pixels_clustered;
 use std::sync::Arc;
@@ -179,10 +179,22 @@ fn try_find_pixels(
     let capture = exec
         .log_image(action_id, "1. Capture (search area)", &buf)
         .map(Arc::new);
+    let cell_gate = match sparse_cells(exec, ctx, macro_) {
+        SparseCells::Whole => None,
+        SparseCells::Selected(area, sel) => Some((area, sel)),
+        SparseCells::Miss => return empty(origin, buf.width, buf.height),
+    };
     let mut hits: Vec<DetectionHit> = Vec::with_capacity(clustered.len());
     let mut colors: Vec<((i32, i32), [u8; 3])> = Vec::with_capacity(clustered.len());
     for p in clustered {
         let (sx, sy) = (p.x + origin.x, p.y + origin.y);
+        if let Some((area, sel)) = &cell_gate {
+            let kept = cell_containing(area.bounds(), area.rows, area.cols, sx, sy)
+                .is_some_and(|(row, col)| sel.contains(row, col));
+            if !kept {
+                continue;
+            }
+        }
         if buf.channels == 3 {
             let o = (p.y as usize * buf.width + p.x as usize) * 3;
             colors.push(((sx, sy), [buf.data[o], buf.data[o + 1], buf.data[o + 2]]));
