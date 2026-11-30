@@ -24,7 +24,8 @@ pub(crate) use image_search::{
     assert_painted_inclusion, inclusion_demo_catalog, inclusion_test_input,
 };
 pub(crate) use image_search::{
-    cached_sorted_image_search_targets, image_search_tip_tag_groups, paint_image_search_inclusion,
+    cached_sorted_image_search_targets, image_search_tag_filter_strip_height,
+    image_search_tip_tag_groups, paint_image_search_inclusion, paint_image_search_tag_filter_strip,
     paint_image_search_tooltip_thumbs_pub, ImageSearchInclusion,
 };
 

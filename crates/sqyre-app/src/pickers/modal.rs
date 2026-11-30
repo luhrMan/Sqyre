@@ -104,8 +104,18 @@ pub fn show_active_picker(
                     let program_names: Vec<String> =
                         paint.catalog.program_names().cloned().collect();
                     let mut opts = PickerScrollOpts::list(ui).with_hint(Some("Search items…"));
-                    // Image Search keeps the tag-chip row; other item pickers keep the count line.
-                    opts.footer_reserve = if staged_tags.is_some() { 48.0 } else { 36.0 };
+                    // Tag-chip row, plus one tree-sized filter strip when filters exist.
+                    // Other item pickers keep the selection count line.
+                    opts.footer_reserve = if staged_tags.is_some() {
+                        let mut reserve = 44.0;
+                        if staged_tags.as_ref().is_some_and(|tags| !tags.is_empty()) {
+                            reserve += crate::tree_chrome::image_search_tag_filter_strip_height()
+                                + crate::theme::SPACE_4;
+                        }
+                        reserve
+                    } else {
+                        36.0
+                    };
                     let mut trailing = |ui: &mut egui::Ui| {
                         super::collapse_all_button(
                             ui,
@@ -122,42 +132,7 @@ pub fn show_active_picker(
                         );
                     };
                     opts.trailing = Some(&mut trailing);
-                    let summary_targets = staged.clone();
-                    let summary_tags = staged_tags.clone();
-                    let summary_sort = inclusion_sort.clone();
                     picker_searchable_scroll_ex(ui, search, opts, Some(focus_id), |ui, q| {
-                        if let Some(tags) = summary_tags.as_ref() {
-                            if !summary_targets.is_empty() || !tags.is_empty() {
-                                let (sort_by, sort_then, tag_priority) =
-                                    summary_sort.as_ref().map_or(
-                                        (ItemSortBy::Name, ItemSortThen::NameAsc, &[][..]),
-                                        |sort| {
-                                            (
-                                                sort.sort_by,
-                                                sort.sort_then,
-                                                sort.tag_priority.as_slice(),
-                                            )
-                                        },
-                                    );
-                                crate::tree_chrome::paint_image_search_inclusion(
-                                    ui,
-                                    paint.catalog,
-                                    paint.icons,
-                                    crate::tree_chrome::ImageSearchInclusion {
-                                        targets: &summary_targets,
-                                        target_tags: tags,
-                                        sort_by,
-                                        sort_then,
-                                        tag_priority,
-                                        items_kind: super::IconGridKind::Targets {
-                                            removable: false,
-                                        },
-                                    },
-                                    super::IconGridOps::default(),
-                                );
-                                crate::theme::add_section_gap(ui);
-                            }
-                        }
                         paint_items_icon_grid(
                             ui,
                             paint.catalog,
@@ -227,6 +202,22 @@ pub fn show_active_picker(
                         ui.ctx().data_mut(|d| d.insert_temp(draft_id, draft));
                     } else {
                         ui.weak(format!("{} selected", staged.len()));
+                    }
+                    if let Some(tags) = staged_tags.as_ref().filter(|tags| !tags.is_empty()) {
+                        let (sort_by, sort_then, tag_priority) = inclusion_sort
+                            .as_ref()
+                            .map_or((ItemSortBy::Name, ItemSortThen::NameAsc, &[][..]), |sort| {
+                                (sort.sort_by, sort.sort_then, sort.tag_priority.as_slice())
+                            });
+                        crate::tree_chrome::paint_image_search_tag_filter_strip(
+                            ui,
+                            paint.catalog,
+                            paint.icons,
+                            tags,
+                            sort_by,
+                            sort_then,
+                            tag_priority,
+                        );
                     }
                 }
                 ActivePicker::Coord {

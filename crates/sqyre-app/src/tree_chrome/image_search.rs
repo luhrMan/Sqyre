@@ -161,7 +161,109 @@ pub(super) fn paint_image_search_extras(
     tip_hovered
 }
 
-/// Inputs for the shared include / exclude summary (view tip, edit tip, Pick items).
+/// One-row height of the Pick items footer tag strip (tree-sized thumbs).
+pub(crate) fn image_search_tag_filter_strip_height() -> f32 {
+    TARGET_THUMB_MAX_H + crate::theme::SPACE_2 * 2.0
+}
+
+/// Include / exclude tag filters as one short row of tree-sized thumbs.
+///
+/// The Pick items dialog already shows explicit picks in the catalog grid, so this
+/// strip lists only tag-filter members and does not repeat the resolved search set.
+pub(crate) fn paint_image_search_tag_filter_strip(
+    ui: &mut egui::Ui,
+    catalog: CatalogView<'_>,
+    icons: &mut IconCache,
+    target_tags: &[String],
+    sort_by: sqyre_domain::ItemSortBy,
+    sort_then: sqyre_domain::ItemSortThen,
+    tag_priority: &[String],
+) {
+    let groups =
+        image_search_tip_tag_groups(catalog, target_tags, sort_by, sort_then, tag_priority);
+    if groups.is_empty() {
+        return;
+    }
+    let width = crate::widgets::visible_content_width(ui).max(1.0);
+    let slot = width / groups.len() as f32;
+    let row_h = image_search_tag_filter_strip_height();
+    ui.horizontal(|ui| {
+        ui.set_min_height(row_h);
+        ui.spacing_mut().item_spacing.x = TARGET_THUMB_GAP;
+        for group in &groups {
+            let fill = if group.include {
+                crate::theme::tag_include_fill()
+            } else {
+                crate::theme::tag_exclude_fill()
+            };
+            let pill = if group.include {
+                crate::theme::MACRO_START
+            } else {
+                crate::theme::MACRO_STOP
+            };
+            ui.allocate_ui_with_layout(
+                egui::vec2(slot, row_h),
+                egui::Layout::left_to_right(egui::Align::Center),
+                |ui| {
+                    ui.set_max_width(slot);
+                    egui::Frame::NONE
+                        .fill(fill)
+                        .corner_radius(egui::CornerRadius::same(4))
+                        .inner_margin(egui::Margin::same(crate::theme::SPACE_2 as i8))
+                        .show(ui, |ui| {
+                            ui.horizontal(|ui| {
+                                ui.spacing_mut().item_spacing.x = TARGET_THUMB_GAP;
+                                ui.label(
+                                    egui::RichText::new(group.polarity_label()).small().strong(),
+                                );
+                                ui.label(egui::RichText::new(group.name.as_str()).small());
+                                paint_filter_thumbs(ui, catalog, icons, &group.members, pill);
+                            });
+                        });
+                },
+            );
+        }
+    });
+}
+
+fn paint_filter_thumbs(
+    ui: &mut egui::Ui,
+    catalog: CatalogView<'_>,
+    icons: &mut IconCache,
+    members: &[String],
+    pill: Color32,
+) {
+    if members.is_empty() {
+        ui.label(egui::RichText::new(sqyre_domain::EMPTY_NONE).small().weak());
+        return;
+    }
+    let thumb_w = target_thumb_size(ui, catalog, icons, &members[0]).x;
+    let visible_w = ui
+        .available_width()
+        .min(ui.clip_rect().right() - ui.cursor().left())
+        .max(0.0);
+    let visible = image_search_visible_thumbs(
+        members.len(),
+        visible_w,
+        thumb_w,
+        TARGET_THUMB_GAP,
+        overflow_pill_width(ui, members.len()),
+    );
+    let prev_gap = ui.spacing().item_spacing.x;
+    ui.spacing_mut().item_spacing.x = TARGET_THUMB_GAP;
+    for target in members.iter().take(visible) {
+        paint_target_thumb(ui, catalog, icons, target);
+    }
+    let hidden = members.len().saturating_sub(visible);
+    if hidden > 0
+        && overflow_pill_width(ui, hidden) <= (ui.clip_rect().right() - ui.cursor().left()).max(0.0)
+    {
+        paint_pill(ui, &format!("+{hidden}"), pill, false);
+    }
+    ui.spacing_mut().item_spacing.x = prev_gap;
+}
+
+/// Inputs for the shared include / exclude summary (view tip and edit tip).
 pub(crate) struct ImageSearchInclusion<'a> {
     pub targets: &'a [String],
     pub target_tags: &'a [String],
@@ -174,8 +276,9 @@ pub(crate) struct ImageSearchInclusion<'a> {
 
 /// Color-coded tag blocks (include / exclude) plus the resolved search-set grid.
 ///
-/// View tip, edit tip, and the Pick items dialog all call this so they list the
-/// same items in the same order, with the same include (green) and exclude (red) fills.
+/// The view tip and edit tip call this. Pick items uses
+/// [`paint_image_search_tag_filter_strip`] instead: explicit picks are already in
+/// the catalog grid, so that dialog only shows tag filters, at tree-icon size.
 pub(crate) fn paint_image_search_inclusion(
     ui: &mut egui::Ui,
     catalog: CatalogView<'_>,

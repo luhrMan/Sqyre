@@ -161,7 +161,7 @@ fn grid_columns_require_eighty_percent_of_next_cell() {
 }
 
 #[test]
-fn pick_items_paints_include_and_exclude_summary() {
+fn pick_items_footer_shows_compact_tag_filters_only() {
     use crate::paint_ctx::CatalogPaint;
     use crate::preview_tooltip::PreviewTooltipCache;
     use eframe::egui;
@@ -198,6 +198,69 @@ fn pick_items_paints_include_and_exclude_summary() {
         }
     }
     let out = last.expect("picker frame");
-    crate::tree_chrome::assert_painted_inclusion(&out.shapes);
+    assert_compact_tag_filter_footer(&out.shapes);
     out.drop_without_applying_deltas();
+}
+
+/// Tag filters sit in a tree-sized footer row. The resolved search-set "Items" grid is absent.
+fn assert_compact_tag_filter_footer(shapes: &[eframe::egui::epaint::ClippedShape]) {
+    let include = crate::theme::tag_include_fill();
+    let exclude = crate::theme::tag_exclude_fill();
+    let mut include_h = 0.0_f32;
+    let mut exclude_h = 0.0_f32;
+    let mut texts = String::new();
+    fn walk(
+        shape: &eframe::egui::Shape,
+        include: eframe::egui::Color32,
+        exclude: eframe::egui::Color32,
+        include_h: &mut f32,
+        exclude_h: &mut f32,
+        texts: &mut String,
+    ) {
+        match shape {
+            eframe::egui::Shape::Rect(rect) => {
+                if rect.fill == include {
+                    *include_h = include_h.max(rect.rect.height());
+                }
+                if rect.fill == exclude {
+                    *exclude_h = exclude_h.max(rect.rect.height());
+                }
+            }
+            eframe::egui::Shape::Text(text) => {
+                texts.push_str(text.galley.text());
+                texts.push('\n');
+            }
+            eframe::egui::Shape::Vec(shapes) => {
+                for shape in shapes {
+                    walk(shape, include, exclude, include_h, exclude_h, texts);
+                }
+            }
+            _ => {}
+        }
+    }
+    for clipped in shapes {
+        walk(
+            &clipped.shape,
+            include,
+            exclude,
+            &mut include_h,
+            &mut exclude_h,
+            &mut texts,
+        );
+    }
+    let row = crate::tree_chrome::image_search_tag_filter_strip_height() + 8.0;
+    assert!(
+        include_h > 0.0 && include_h <= row,
+        "include filter row should be tree-sized, height {include_h}"
+    );
+    assert!(
+        exclude_h > 0.0 && exclude_h <= row,
+        "exclude filter row should be tree-sized, height {exclude_h}"
+    );
+    assert!(texts.contains("consumable"), "{texts}");
+    assert!(texts.contains("junk"), "{texts}");
+    assert!(
+        !texts.lines().any(|line| line == "Items"),
+        "picker must not repeat the searched-items list:\n{texts}"
+    );
 }
