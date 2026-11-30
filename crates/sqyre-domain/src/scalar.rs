@@ -1,6 +1,6 @@
 //! Scalar values and coordinate refs (serde wire: untagged YAML scalars / strings).
 
-use crate::atlas::CellSelection;
+use crate::grid::CellSelection;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use std::path::Path;
 

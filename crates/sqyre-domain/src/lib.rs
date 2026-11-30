@@ -12,6 +12,7 @@ mod color;
 mod empty;
 mod expr;
 mod expr_error;
+mod grid;
 mod item_sort;
 mod keys;
 mod known_vars;
@@ -27,10 +28,7 @@ mod variables;
 
 pub use action::WIRE_TYPE_KEYS;
 pub use action::*;
-pub use atlas::{
-    cell_containing, grid_cell_rect, grid_item_placements, AtlasLayout, AtlasNode, AtlasPos,
-    CellSelection, GridPlacement, NavDir,
-};
+pub use atlas::{AtlasLayout, AtlasNode, AtlasPos, NavDir};
 pub use bindings::{BindingRole, VariableBinding};
 pub use blank::{action_templates, blank_action, test_action, ActionTemplate};
 pub use color::{
@@ -42,6 +40,9 @@ pub use color::{
 pub use empty::{EMPTY_NONE, EMPTY_NOT_SET, EMPTY_UNSET};
 pub use expr::{evaluate_expression, numeric_to_scalar};
 pub use expr_error::{ExprError, ResolveError};
+pub use grid::{
+    cell_containing, grid_cell_rect, grid_item_placements, CellSelection, GridPlacement,
+};
 pub use item_sort::{
     apply_display_reorder, expand_image_search_targets, format_tag_filter,
     item_matches_tag_filters, ordered_catalog_items, ordered_item_targets, parse_tag_filter,
