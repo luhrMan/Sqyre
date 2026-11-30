@@ -47,6 +47,7 @@ Rules may stand without examples when the constraint is obvious. Every **Example
 | Lists sort / filter / empty | [ui/list-search-sort.md](ui/list-search-sort.md) |
 | Progressive disclosure (Advanced) | [ui/progressive-disclosure.md](ui/progressive-disclosure.md) |
 | Icon chrome + AccessKit names | [ui/icon-chrome.md](ui/icon-chrome.md) |
+| Running program icon and folder | [ui/running-program.md](ui/running-program.md) |
 | Preference settings save / nav / search | [ui/settings-preferences.md](ui/settings-preferences.md) |
 | Variable-ref fields, autocomplete, pills | [ui/var-ref-fields.md](ui/var-ref-fields.md) |
 | Destructive remove confirms + Delete-key hygiene | [ui/destructive-confirm.md](ui/destructive-confirm.md) |

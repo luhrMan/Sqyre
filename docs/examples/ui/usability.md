@@ -7,6 +7,7 @@ Not a single story — an index of product UX maps. Open the map that matches th
 | Lists sort / filter / empty / expand-with-filter | [list-search-sort.md](list-search-sort.md) |
 | Common path first; Advanced collapsed | [progressive-disclosure.md](progressive-disclosure.md) |
 | Icon chrome + AccessKit names | [icon-chrome.md](icon-chrome.md) |
+| Running program icon and folder reveal | [running-program.md](running-program.md) |
 | Settings preferences save / nav / search / understand | [settings-preferences.md](settings-preferences.md) |
 | Search-first focus on open | [search-on-open.md](search-on-open.md) |
 | Live top surface owns keys | [focus-layers.md](focus-layers.md) |
