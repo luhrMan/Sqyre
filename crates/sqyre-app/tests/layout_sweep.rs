@@ -53,7 +53,7 @@ scene_tests! {
     edit_foreachrow => "edit_foreachrow";
     edit_foreachcell => "edit_foreachcell";
     edit_wait => "edit_wait";
-    edit_pause => "edit_pause";
+    edit_prompt => "edit_prompt";
     edit_move => "edit_move";
     edit_click => "edit_click";
     edit_key => "edit_key";

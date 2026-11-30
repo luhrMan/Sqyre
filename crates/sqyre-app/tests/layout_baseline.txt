@@ -576,26 +576,26 @@ edit_ocr|800x600|overlap|Sqyre ↔ Data Editor
 edit_ocr|800x600|overlap|Sqyre ↔ Settings
 edit_ocr|915x412|overlap|Sqyre ↔ Data Editor
 edit_ocr|915x412|overlap|Sqyre ↔ Settings
-edit_pause|1024x640|overlap|Sqyre ↔ Data Editor
-edit_pause|1024x640|overlap|Sqyre ↔ Settings
-edit_pause|1280x720@1.5|overlap|Sqyre ↔ Data Editor
-edit_pause|1280x720@1.5|overlap|Sqyre ↔ Settings
-edit_pause|1280x720@2.0|overlap|Sqyre ↔ Data Editor
-edit_pause|1280x720@2.0|overlap|Sqyre ↔ Settings
-edit_pause|1280x720|overlap|Sqyre ↔ Data Editor
-edit_pause|1280x720|overlap|Sqyre ↔ Settings
-edit_pause|1920x1080|overlap|Sqyre ↔ Data Editor
-edit_pause|1920x1080|overlap|Sqyre ↔ Settings
-edit_pause|412x915|overlap|Sqyre ↔ Data Editor
-edit_pause|412x915|overlap|Sqyre ↔ Settings
-edit_pause|480x360|overlap|Sqyre ↔ Data Editor
-edit_pause|480x360|overlap|Sqyre ↔ Settings
-edit_pause|640x480|overlap|Sqyre ↔ Data Editor
-edit_pause|640x480|overlap|Sqyre ↔ Settings
-edit_pause|800x600|overlap|Sqyre ↔ Data Editor
-edit_pause|800x600|overlap|Sqyre ↔ Settings
-edit_pause|915x412|overlap|Sqyre ↔ Data Editor
-edit_pause|915x412|overlap|Sqyre ↔ Settings
+edit_prompt|1024x640|overlap|Sqyre ↔ Data Editor
+edit_prompt|1024x640|overlap|Sqyre ↔ Settings
+edit_prompt|1280x720@1.5|overlap|Sqyre ↔ Data Editor
+edit_prompt|1280x720@1.5|overlap|Sqyre ↔ Settings
+edit_prompt|1280x720@2.0|overlap|Sqyre ↔ Data Editor
+edit_prompt|1280x720@2.0|overlap|Sqyre ↔ Settings
+edit_prompt|1280x720|overlap|Sqyre ↔ Data Editor
+edit_prompt|1280x720|overlap|Sqyre ↔ Settings
+edit_prompt|1920x1080|overlap|Sqyre ↔ Data Editor
+edit_prompt|1920x1080|overlap|Sqyre ↔ Settings
+edit_prompt|412x915|overlap|Sqyre ↔ Data Editor
+edit_prompt|412x915|overlap|Sqyre ↔ Settings
+edit_prompt|480x360|overlap|Sqyre ↔ Data Editor
+edit_prompt|480x360|overlap|Sqyre ↔ Settings
+edit_prompt|640x480|overlap|Sqyre ↔ Data Editor
+edit_prompt|640x480|overlap|Sqyre ↔ Settings
+edit_prompt|800x600|overlap|Sqyre ↔ Data Editor
+edit_prompt|800x600|overlap|Sqyre ↔ Settings
+edit_prompt|915x412|overlap|Sqyre ↔ Data Editor
+edit_prompt|915x412|overlap|Sqyre ↔ Settings
 edit_runmacro|1024x640|overlap|Sqyre ↔ Data Editor
 edit_runmacro|1024x640|overlap|Sqyre ↔ Settings
 edit_runmacro|1280x720@1.5|overlap|Sqyre ↔ Data Editor
