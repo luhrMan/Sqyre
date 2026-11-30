@@ -199,6 +199,15 @@ const ACTION_TYPE_TABLE: &[ActionTypeMeta] = &[
         delay_class: DelayClass::None,
     },
     ActionTypeMeta {
+        type_key: "prompt",
+        label: "Prompt",
+        description: "Asks for items, areas, text, or other catalog picks and stores the answers in variables.",
+        color_category: "Wait",
+        color_key: ACTION_COLOR_KEY_WAIT,
+        icon: "💬",
+        delay_class: DelayClass::None,
+    },
+    ActionTypeMeta {
         type_key: "focuswindow",
         label: "Focus window",
         description: "Brings a window to the front, matched by program and title.",

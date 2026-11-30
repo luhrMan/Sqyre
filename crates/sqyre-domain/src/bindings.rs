@@ -132,6 +132,14 @@ impl ActionKind {
                 })
                 .collect(),
             Self::ForEachCell { .. } => Vec::new(),
+            Self::Prompt { questions, .. } => questions
+                .iter()
+                .filter(|q| !q.variable_name.is_empty())
+                .map(|q| VariableBinding {
+                    name: q.variable_name.clone(),
+                    role: BindingRole::Output,
+                })
+                .collect(),
             Self::NavigateSelect(data) => data.outputs.variable_bindings(),
             _ => Vec::new(),
         }

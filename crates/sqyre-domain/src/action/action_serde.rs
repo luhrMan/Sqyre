@@ -5,15 +5,16 @@
 
 use super::{
     default_assignments, default_image_blur, default_loop_count, default_match_scale_percent,
-    default_ocr_blur, default_ocr_text, default_resize, default_target_color, default_true,
-    default_wait_time, is_default_image_blur, is_default_item_sort_by, is_default_item_sort_then,
-    is_default_match_method, is_default_match_scale_percent, is_default_ocr_blur,
-    is_default_ocr_match_mode, is_default_ocr_text, is_default_plane_flip, is_default_resize,
-    is_default_target_color, is_false, is_true, is_zero_i32, Action, ActionKind, ConditionBlock,
-    CoordinateRef, DetectionBranch, FindPixelData, ImageSearchData, ItemSortBy, ItemSortThen,
-    ListColumn, LoopJumpMode, MatchMethod, MouseButton, NavigateSelectData, OcrData, PressState,
-    ScalarValue, VariableAssignment, WaitMode, DEFAULT_SMOOTH_DELAY_MS, DEFAULT_SMOOTH_HIGH,
-    DEFAULT_SMOOTH_LOW,
+    default_ocr_blur, default_ocr_text, default_prompt_questions, default_resize,
+    default_target_color, default_true, default_wait_time, is_default_image_blur,
+    is_default_item_sort_by, is_default_item_sort_then, is_default_match_method,
+    is_default_match_scale_percent, is_default_ocr_blur, is_default_ocr_match_mode,
+    is_default_ocr_text, is_default_plane_flip, is_default_resize, is_default_target_color,
+    is_false, is_true, is_zero_i32, Action, ActionKind, ConditionBlock, CoordinateRef,
+    DetectionBranch, FindPixelData, ImageSearchData, ItemSortBy, ItemSortThen, ListColumn,
+    LoopJumpMode, MatchMethod, MouseButton, NavigateSelectData, OcrData, PressState,
+    PromptQuestion, ScalarValue, VariableAssignment, WaitMode, DEFAULT_SMOOTH_DELAY_MS,
+    DEFAULT_SMOOTH_HIGH, DEFAULT_SMOOTH_LOW,
 };
 use crate::PlaneFlip;
 use serde::{Deserialize, Serialize};
@@ -21,7 +22,7 @@ use serde::{Deserialize, Serialize};
 use super::wire_keys::{
     TagClick, TagConditional, TagFindPixel, TagFocusWindow, TagForEachCell, TagForEachRow,
     TagImageSearch, TagKey, TagLoop, TagLoopJump, TagMove, TagNavigateKey, TagNavigateSelect,
-    TagOcr, TagRunMacro, TagSaveVariable, TagSetVariable, TagType, TagWait, TagWhile,
+    TagOcr, TagPrompt, TagRunMacro, TagSaveVariable, TagSetVariable, TagType, TagWait, TagWhile,
 };
 
 fn is_default_wait_mode(v: &WaitMode) -> bool {
@@ -238,6 +239,14 @@ enum ActionKindWire {
         continue_key: Vec<String>,
         #[serde(rename = "passthrough", default, skip_serializing_if = "is_false")]
         pass_through: bool,
+    },
+    Prompt {
+        #[serde(rename = "type")]
+        type_: TagPrompt,
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        message: String,
+        #[serde(default = "default_prompt_questions")]
+        questions: Vec<PromptQuestion>,
     },
     Move {
         #[serde(rename = "type")]
@@ -528,6 +537,9 @@ impl From<ActionKindWire> for ActionKind {
                 continue_key,
                 pass_through,
             },
+            ActionKindWire::Prompt {
+                message, questions, ..
+            } => Self::Prompt { message, questions },
             ActionKindWire::Move {
                 point,
                 smooth,
@@ -819,6 +831,14 @@ enum ActionKindWireRef<'a> {
         #[serde(rename = "passthrough", default, skip_serializing_if = "is_false")]
         pass_through: bool,
     },
+    Prompt {
+        #[serde(rename = "type")]
+        type_: TagPrompt,
+        #[serde(default, skip_serializing_if = "str::is_empty")]
+        message: &'a str,
+        #[serde(default)]
+        questions: &'a [PromptQuestion],
+    },
     Move {
         #[serde(rename = "type")]
         type_: TagMove,
@@ -1039,6 +1059,11 @@ impl<'a> From<&'a ActionKind> for ActionKindWireRef<'a> {
                 message,
                 continue_key,
                 pass_through: *pass_through,
+            },
+            ActionKind::Prompt { message, questions } => Self::Prompt {
+                type_: TagPrompt::Tag,
+                message,
+                questions,
             },
             ActionKind::Move {
                 point,

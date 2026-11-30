@@ -1091,6 +1091,49 @@ impl VariableAssignment {
     }
 }
 
+crate::string_enum! {
+    /// Catalog model (or free text) a [`PromptQuestion`] asks for at run time.
+    pub enum PromptQuestionKind {
+        #[default]
+        Text = "text",
+        Point = "point",
+        SearchArea = "searcharea",
+        Item = "item",
+        Atlas = "atlas",
+    }
+}
+
+impl PromptQuestionKind {
+    pub fn ui_label(self) -> &'static str {
+        match self {
+            Self::Text => "Text",
+            Self::Point => "Point",
+            Self::SearchArea => "Search area",
+            Self::Item => "Items",
+            Self::Atlas => "Atlas",
+        }
+    }
+}
+
+/// One question inside [`ActionKind::Prompt`].
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+pub struct PromptQuestion {
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub label: String,
+    #[serde(
+        rename = "variablename",
+        default,
+        skip_serializing_if = "String::is_empty"
+    )]
+    pub variable_name: String,
+    #[serde(default)]
+    pub kind: PromptQuestionKind,
+}
+
+fn default_prompt_questions() -> Vec<PromptQuestion> {
+    vec![PromptQuestion::default()]
+}
+
 fn default_assignments() -> Vec<VariableAssignment> {
     vec![VariableAssignment::default()]
 }
@@ -1398,6 +1441,10 @@ fn blank_kind(action_type: &str) -> Option<ActionKind> {
             delay_ms: 0,
         },
         "wait" => ActionKind::timed_wait(ScalarValue::Int(DEFAULT_WAIT_TIME_MS)),
+        "prompt" => ActionKind::Prompt {
+            message: String::new(),
+            questions: default_prompt_questions(),
+        },
         "focuswindow" => ActionKind::FocusWindow {
             process_path: String::new(),
             window_title: String::new(),
@@ -1518,6 +1565,11 @@ pub enum ActionKind {
         message: String,
         continue_key: Vec<String>,
         pass_through: bool,
+    },
+    /// Ask the user for catalog models / text; answers are written to variables.
+    Prompt {
+        message: String,
+        questions: Vec<PromptQuestion>,
     },
     Move {
         point: CoordinateRef,
@@ -1748,6 +1800,14 @@ impl ActionKind {
                     format!("Wait: {message}")
                 }
             }
+            Self::Prompt { message, questions } => {
+                let n = questions.len();
+                if message.trim().is_empty() {
+                    format!("Prompt ({n})")
+                } else {
+                    format!("Prompt: {message}")
+                }
+            }
             Self::Move { point, .. } => format!("Move {}", point.display_label()),
             Self::Click { button, state } => {
                 format!("Click {button} {state}")
@@ -1829,6 +1889,7 @@ mod tests {
 
     const LEAF_KEYS: &[&str] = &[
         "wait",
+        "prompt",
         "move",
         "click",
         "key",

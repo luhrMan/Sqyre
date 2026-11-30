@@ -267,6 +267,19 @@ pub(crate) fn execute_for_each_cell(
     Ok(())
 }
 
+pub(crate) fn execute_prompt(
+    exec: &mut Executor<'_>,
+    action_id: ActionId,
+    message: &str,
+    questions: &[sqyre_domain::PromptQuestion],
+    macro_: &mut Macro,
+) -> Result<()> {
+    let _ = (exec, action_id, message, questions, macro_);
+    Err(ExecError::Message(
+        "prompt: run prompt is not available in this build".into(),
+    ))
+}
+
 pub(crate) fn execute_continue_key_wait(
     exec: &mut Executor<'_>,
     action_id: ActionId,

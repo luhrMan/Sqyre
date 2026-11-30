@@ -70,6 +70,15 @@ pub const WAIT_CONTINUE_MESSAGE: &str = "Message logged while waiting for the co
 pub const WAIT_CONTINUE_KEYS: &str = "Keys that resume the macro (one chord per line).";
 pub const WAIT_PASS_THROUGH: &str = "Let the continue key also reach the focused app.";
 
+// --- Prompt ---
+
+pub const PROMPT_MESSAGE: &str = "Optional heading shown above the questions while the macro runs.";
+pub const PROMPT_ADD_QUESTION: &str = "Add another question. Right-click a question to remove it.";
+pub const PROMPT_LABEL: &str = "Label shown next to this question in the run dialog.";
+pub const PROMPT_VAR: &str = "Variable that receives the answer.";
+pub const PROMPT_KIND: &str =
+    "What to ask for: free text, or a catalog point, search area (with optional cells), items, or atlas.";
+
 // --- Focus window ---
 
 pub const FOCUS_TITLE: &str = "Window title to match (substring).";

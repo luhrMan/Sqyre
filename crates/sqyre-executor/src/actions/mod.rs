@@ -6,8 +6,8 @@ mod submacro;
 mod window;
 
 pub(crate) use flow::{
-    execute_continue_key_wait, execute_for_each_cell, execute_for_each_row, execute_while,
-    FlowLoopCtx,
+    execute_continue_key_wait, execute_for_each_cell, execute_for_each_row, execute_prompt,
+    execute_while, FlowLoopCtx,
 };
 pub(crate) use io::{execute_save_variable, execute_set_variable};
 pub(crate) use submacro::execute_run_macro;

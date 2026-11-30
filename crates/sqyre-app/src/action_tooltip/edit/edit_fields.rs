@@ -766,6 +766,65 @@ pub(super) fn list_columns_editor(
     }
 }
 
+pub(super) fn prompt_questions_editor(
+    ui: &mut egui::Ui,
+    questions: &mut Vec<sqyre_domain::PromptQuestion>,
+    known_vars: &KnownVariableNames,
+    is_dark: bool,
+) {
+    if list_header(ui, "Questions", questions.len(), h::PROMPT_ADD_QUESTION) {
+        questions.push(sqyre_domain::PromptQuestion::default());
+    }
+    let mut remove: Option<usize> = None;
+    let can_remove = questions.len() > 1;
+    let row_ids = crate::widgets::stable_row_ids(ui, "prompt_questions", questions.len());
+    for (i, q) in questions.iter_mut().enumerate() {
+        ui.push_id(row_ids[i], |ui| {
+            if i > 0 {
+                crate::widgets::section_separator(ui);
+            }
+            let frame = theme::section_frame(ui).show(ui, |ui| {
+                crate::widgets::text_field(
+                    ui,
+                    egui_phosphor::regular::CHAT_TEXT,
+                    "Label",
+                    h::PROMPT_LABEL,
+                    &mut q.label,
+                );
+                var_pills::var_name_text_edit(
+                    ui,
+                    egui_phosphor::regular::BRACKETS_CURLY,
+                    "Variable",
+                    &mut q.variable_name,
+                    known_vars,
+                    is_dark,
+                    W_VAR,
+                    h::PROMPT_VAR,
+                );
+                combo_enum(
+                    ui,
+                    egui_phosphor::regular::CUBE,
+                    "Ask for",
+                    h::PROMPT_KIND,
+                    &mut q.kind,
+                    sqyre_domain::PromptQuestionKind::ALL,
+                    sqyre_domain::PromptQuestionKind::ui_label,
+                );
+            });
+            if can_remove && remove_row_menu(ui, &frame.response) {
+                remove = Some(i);
+            }
+        });
+    }
+    if let Some(i) = remove {
+        questions.remove(i);
+        crate::widgets::remove_row_id(ui, "prompt_questions", i);
+    }
+    if questions.is_empty() {
+        questions.push(sqyre_domain::PromptQuestion::default());
+    }
+}
+
 pub(super) fn assignments_editor(
     ui: &mut egui::Ui,
     assignments: &mut Vec<VariableAssignment>,

@@ -7,7 +7,8 @@ mod edit_navigate;
 mod edit_pickers;
 
 use self::edit_fields::{
-    assignments_editor, chord_hotkey_field, scalar_field, string_list_field_opts, var_ref_field,
+    assignments_editor, chord_hotkey_field, prompt_questions_editor, scalar_field,
+    string_list_field_opts, var_ref_field,
 };
 use self::edit_pickers::{
     cells_picker_row, paint_coord_preview, picker_display_row, point_picker_row,
@@ -339,6 +340,23 @@ pub fn paint_edit_fields(
                         scroll_to_selection: true,
                     };
                 }
+            });
+        }
+        ActionKind::Prompt { message, questions } => {
+            tip_section(ui, |ui| {
+                var_ref_field(
+                    ui,
+                    egui_phosphor::regular::CHAT_TEXT,
+                    "Message",
+                    message,
+                    *theme,
+                    h::PROMPT_MESSAGE,
+                    W_TEXT,
+                    active_macro,
+                );
+            });
+            tip_section(ui, |ui| {
+                prompt_questions_editor(ui, questions, theme.known_vars, theme.is_dark);
             });
         }
         ActionKind::SetVariable { assignments } => {

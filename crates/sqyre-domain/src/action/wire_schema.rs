@@ -5,7 +5,8 @@
 
 use super::model::{
     ConditionOperator, ItemSortBy, ItemSortThen, LoopJumpMode, MatchGrouping, MatchMethod,
-    MatchMode, MouseButton, NavPressMode, NavSelectDevice, PressState, RepeatMode, WaitMode,
+    MatchMode, MouseButton, NavPressMode, NavSelectDevice, PressState, PromptQuestionKind,
+    RepeatMode, WaitMode,
 };
 use crate::variables::VariableType;
 use serde_json::{json, Map, Value as JsonValue};
@@ -306,6 +307,23 @@ const WAIT_FIELDS: &[WireField] = &[
     f!("passthrough", WireFieldKind::Bool),
 ];
 
+const PROMPT_QUESTION_KIND_VALUES: &[&str] = &["text", "point", "searcharea", "item", "atlas"];
+
+const PROMPT_QUESTION_FIELDS: &[WireField] = &[
+    f!("label", WireFieldKind::String),
+    f!(req "variablename", WireFieldKind::String),
+    f!("kind", WireFieldKind::Enum(PROMPT_QUESTION_KIND_VALUES)),
+];
+
+const PROMPT_FIELDS: &[WireField] = &[
+    f!("message", WireFieldKind::String),
+    f!(
+        "questions",
+        WireFieldKind::ObjectList,
+        PROMPT_QUESTION_FIELDS
+    ),
+];
+
 const MOVE_FIELDS: &[WireField] = &[
     f!("point", WireFieldKind::CoordRef),
     f!("smooth", WireFieldKind::Bool),
@@ -440,6 +458,10 @@ pub const ACTION_WIRE_DESCS: &[ActionWireDesc] = &[
         fields: WAIT_FIELDS,
     },
     ActionWireDesc {
+        type_key: "prompt",
+        fields: PROMPT_FIELDS,
+    },
+    ActionWireDesc {
         type_key: "move",
         fields: MOVE_FIELDS,
     },
@@ -502,6 +524,7 @@ pub fn enum_values_for_field(field: &str) -> Option<&'static [&'static str]> {
         "match" => Some(MATCH_MODE_VALUES),
         "repeatmode" => Some(REPEAT_MODE_VALUES),
         "waitmode" => Some(WAIT_MODE_VALUES),
+        "kind" => Some(PROMPT_QUESTION_KIND_VALUES),
         "button" | "selectbutton" => Some(MOUSE_BUTTON_VALUES),
         "state" => Some(PRESS_STATE_VALUES),
         "mode" => Some(LOOP_JUMP_VALUES),
@@ -670,6 +693,14 @@ pub fn assert_enum_tables_match_domain() {
     );
     for v in WaitMode::ALL {
         assert!(WAIT_MODE_VALUES.contains(&v.as_str()));
+    }
+    assert_eq!(
+        PROMPT_QUESTION_KIND_VALUES.len(),
+        PromptQuestionKind::ALL.len(),
+        "PromptQuestionKind drift"
+    );
+    for v in PromptQuestionKind::ALL {
+        assert!(PROMPT_QUESTION_KIND_VALUES.contains(&v.as_str()));
     }
     for v in MouseButton::ALL {
         assert!(MOUSE_BUTTON_VALUES.contains(&v.as_str()));

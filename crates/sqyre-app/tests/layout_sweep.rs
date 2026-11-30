@@ -115,6 +115,7 @@ fn docs_scene_lists_cover_compiled_sections_tabs_and_action_types() {
         "foreachrow",
         "foreachcell",
         "wait",
+        "prompt",
         "move",
         "click",
         "key",

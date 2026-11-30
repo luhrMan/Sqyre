@@ -734,6 +734,23 @@ fn validate_action_with(
         } => {
             validate_continue_key(continue_key)?;
         }
+        ActionKind::Prompt { questions, .. } => {
+            if questions.is_empty() {
+                return Err(ValidateError::Message(
+                    "prompt: add at least one question".into(),
+                ));
+            }
+            for (i, q) in questions.iter().enumerate() {
+                let n = i + 1;
+                if q.variable_name.trim().is_empty() {
+                    return Err(ValidateError::Message(format!(
+                        "prompt: question {n} needs a variable name"
+                    )));
+                }
+                validate_variable_assignment_name(&q.variable_name)
+                    .map_err(|e| ValidateError::Message(format!("prompt question {n}: {e}")))?;
+            }
+        }
         ActionKind::Move { point, .. } => {
             validate_coordinate_ref("move", "point", point)?;
         }

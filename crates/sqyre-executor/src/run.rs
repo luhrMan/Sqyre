@@ -1,6 +1,7 @@
 use crate::actions::{
     execute_continue_key_wait, execute_focus_window, execute_for_each_cell, execute_for_each_row,
-    execute_run_macro, execute_save_variable, execute_set_variable, execute_while, FlowLoopCtx,
+    execute_prompt, execute_run_macro, execute_save_variable, execute_set_variable, execute_while,
+    FlowLoopCtx,
 };
 use crate::backends::{AutomationBackend, MoveOptions};
 use crate::error::{ExecError, FlowSignal, Result};
@@ -325,6 +326,9 @@ fn dispatch(exec: &mut Executor<'_>, action: &Action, macro_: &mut Macro) -> Res
             macro_,
             run_children,
         ),
+        ActionKind::Prompt { message, questions } => {
+            execute_prompt(exec, action.id, message, questions, macro_)
+        }
         ActionKind::RunMacro { macro_name } => {
             execute_run_macro(exec, action.id, macro_name, macro_, execute_action)
         }

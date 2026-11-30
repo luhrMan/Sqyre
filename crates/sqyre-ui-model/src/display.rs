@@ -264,6 +264,21 @@ impl ActionKindDisplay for ActionKind {
                 }
                 params.push(DisplayParam::new("Continue", key));
             }
+            Self::Prompt { message, questions } => {
+                if !message.trim().is_empty() {
+                    params.push(DisplayParam::new("Message", message.as_str()));
+                }
+                let names: Vec<&str> = questions
+                    .iter()
+                    .map(|q| q.variable_name.as_str())
+                    .filter(|n| !n.is_empty())
+                    .collect();
+                if names.is_empty() {
+                    params.push(DisplayParam::new("Questions", EMPTY_NOT_SET));
+                } else {
+                    params.push(DisplayParam::new("Questions", names.join(", ")));
+                }
+            }
             Self::Move {
                 point,
                 smooth,
