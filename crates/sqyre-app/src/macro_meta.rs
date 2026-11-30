@@ -292,8 +292,6 @@ impl MacroMetaUi {
             .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
             .open_bool(&mut self.delay_open)
             .show(|ui| {
-                let delay_w = crate::widgets::FLOATER_MIN_COMPACT[0];
-                ui.set_min_width(delay_w);
                 ui.add_enabled_ui(enabled, |ui| {
                     if delay_row(
                         ui,

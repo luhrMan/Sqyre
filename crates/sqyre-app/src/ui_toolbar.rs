@@ -768,7 +768,7 @@ mod tests {
         );
     }
 
-    /// Delay popup fields appear when open, without resizing the footer chip.
+    /// Delay popup fields appear when open, hug the delay rows, and do not resize the footer chip.
     #[test]
     fn delay_popup_opens_from_timer_icon() {
         let mut app = crate::SqyreApp::for_docs();
@@ -783,6 +783,7 @@ mod tests {
         );
         let popup_id = eframe::egui::Id::new("macro_delay_popup");
         let mut chip = eframe::egui::Rect::NOTHING;
+        let mut row_span = eframe::egui::Rect::NOTHING;
         // First frame is a sizing pass; assert on the settled popup.
         for frame in 0..3 {
             let out = ctx.run_ui(
@@ -794,11 +795,30 @@ mod tests {
                 |ui| super::footer_floats(&mut app, ui),
             );
             chip = eframe::egui::Rect::NOTHING;
+            row_span = eframe::egui::Rect::NOTHING;
+            let popup_now = ctx.memory(|m| m.area_rect(popup_id));
+            let value_rects: Vec<eframe::egui::Rect> = out
+                .shapes
+                .iter()
+                .filter_map(|clipped| match &clipped.shape {
+                    eframe::egui::Shape::Text(text) if text.galley.text().contains(" ms") => {
+                        Some(text.visual_bounding_rect())
+                    }
+                    _ => None,
+                })
+                .collect();
             for clipped in &out.shapes {
                 if let eframe::egui::Shape::Rect(rect) = &clipped.shape {
                     let r = rect.rect;
                     if r.top() > 540.0 && r.height() > 8.0 && r.width() > chip.width() {
                         chip = r;
+                    }
+                    // Pair frames around the delay values, not the popup chrome.
+                    let in_popup = popup_now.is_some_and(|popup| {
+                        popup.contains_rect(r.shrink(1.0)) && r.width() + 8.0 < popup.width()
+                    });
+                    if in_popup && value_rects.iter().any(|value| r.contains_rect(*value)) {
+                        row_span = row_span.union(r);
                     }
                 }
             }
@@ -808,8 +828,18 @@ mod tests {
             .memory(|m| m.area_rect(popup_id))
             .expect("delay popup area should be open");
         assert!(
-            popup.width() > 100.0 && popup.height() > 40.0,
+            popup.width() > 40.0 && popup.height() > 40.0,
             "delay popup too small: {popup:?}"
+        );
+        assert!(
+            row_span.width() > 24.0,
+            "delay rows not painted inside the popup: {row_span:?}"
+        );
+        let slack = popup.width() - row_span.width();
+        // Chrome only (popup margin and stroke). The old 220px floor left a blank column.
+        assert!(
+            slack < 36.0,
+            "delay popup should hug its rows (slack {slack}): popup {popup:?} rows {row_span:?}"
         );
         // Anchored near the footer icons (egui may flip above/beside to fit).
         assert!(
