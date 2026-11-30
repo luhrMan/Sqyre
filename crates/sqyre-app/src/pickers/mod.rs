@@ -15,8 +15,9 @@ mod tests;
 mod types;
 mod window;
 
+pub use collection_cell::paint_collection_cell_picker;
 pub use coord_field::{coord_ref_field, CoordRefFieldOpts};
-pub use coord_list::set_coord_list_openness;
+pub use coord_list::{paint_coord_ref_list, set_coord_list_openness};
 pub use icon_grid::*;
 pub use items_grid::*;
 pub use modal::*;

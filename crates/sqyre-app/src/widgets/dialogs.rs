@@ -399,7 +399,7 @@ fn confirm_button(ui: &mut egui::Ui, label: &str, kind: ConfirmKind) -> egui::Re
 /// Keys are consumed so they do not leak to the UI under the dialog. Enter is
 /// only taken while the confirm is the top window and no focused widget inside
 /// it (e.g. a name field) owns the key.
-pub fn poll_confirm_keys(ui: &mut egui::Ui) -> ConfirmCancel {
+pub(crate) fn poll_confirm_keys(ui: &mut egui::Ui) -> ConfirmCancel {
     if consume_escape(ui) {
         ConfirmCancel::Cancel
     } else if crate::focus_nav::is_top_layer(ui.ctx(), ui.layer_id())
@@ -419,7 +419,7 @@ pub fn poll_confirm_keys(ui: &mut egui::Ui) -> ConfirmCancel {
 /// into a floating child (same trick as `float_bottom_right`) anchors the
 /// buttons to the window's own right edge while the row stays as wide as the
 /// message text alone.
-fn right_button_row(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui)) {
+pub(crate) fn right_button_row(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui)) {
     // Clip is the paint bound, max_rect the layout bound — anchor to the
     // tighter of the two so the buttons land on the painted edge.
     let right = ui.max_rect().right().min(ui.clip_rect().right());

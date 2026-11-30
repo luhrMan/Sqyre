@@ -152,6 +152,7 @@ impl SqyreApp {
                 click_fx: sqyre_ports::SharedClickFx::new(),
                 logs_window: None,
                 logs_state: LogsWindowState::default(),
+                run_prompt: crate::run_prompt::RunPromptHost::default(),
             },
             tree,
             hotkey: crate::HotkeyHost {

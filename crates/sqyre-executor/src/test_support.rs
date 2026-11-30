@@ -5,7 +5,10 @@ use crate::backends::{
     DesktopRect, MacroLookup, MoveOptions, OcrEngine, PortError, ScreenCapturer, WindowFocuser,
 };
 use image::RgbaImage;
-use sqyre_domain::{grid_cell_rect, AtlasMemberId, AtlasMemberKind, CoordinateRef, Macro};
+use sqyre_domain::{
+    grid_cell_rect, AtlasMemberId, AtlasMemberKind, CoordinateRef, Macro, PromptQuestion,
+};
+use sqyre_ports::RunPrompt;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
@@ -568,6 +571,51 @@ impl ContinueKeyWaiter for ImmediateContinueWaiter {
             ));
         }
         Ok(idx.min(chords.len().saturating_sub(1)))
+    }
+}
+
+/// Prompt port that returns fixed answers (or cancel).
+#[derive(Debug)]
+pub struct FixedAnswersPrompt {
+    pub answers: Result<Vec<String>, PortError>,
+    pub asked: std::sync::Mutex<usize>,
+}
+
+impl FixedAnswersPrompt {
+    pub fn ok(answers: Vec<String>) -> Self {
+        Self {
+            answers: Ok(answers),
+            asked: std::sync::Mutex::new(0),
+        }
+    }
+
+    pub fn cancel() -> Self {
+        Self {
+            answers: Err(PortError::Stopped),
+            asked: std::sync::Mutex::new(0),
+        }
+    }
+}
+
+impl RunPrompt for FixedAnswersPrompt {
+    fn ask(
+        &self,
+        _message: &str,
+        questions: &[PromptQuestion],
+        _stop: &AtomicBool,
+    ) -> Result<Vec<String>, PortError> {
+        if let Ok(mut n) = self.asked.lock() {
+            *n += 1;
+        }
+        match &self.answers {
+            Ok(answers) if answers.len() == questions.len() => Ok(answers.clone()),
+            Ok(answers) => Err(PortError::invalid(format!(
+                "prompt stub: {} answers for {} questions",
+                answers.len(),
+                questions.len()
+            ))),
+            Err(e) => Err(e.clone()),
+        }
     }
 }
 

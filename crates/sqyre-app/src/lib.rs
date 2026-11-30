@@ -85,6 +85,7 @@ mod quick_access;
 mod recorded_action;
 #[cfg(feature = "native-runtime")]
 mod recording_overlay;
+mod run_prompt;
 mod run_session;
 #[cfg(all(target_os = "android", feature = "native-runtime"))]
 mod screen_pick;
@@ -727,6 +728,7 @@ impl SqyreApp {
                 click_fx: sqyre_ports::SharedClickFx::new(),
                 logs_window: None,
                 logs_state: action_logs_ui::LogsWindowState::default(),
+                run_prompt: crate::run_prompt::RunPromptHost::default(),
             },
             tree: TreeState::default(),
             hotkey: HotkeyHost {

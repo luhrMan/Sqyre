@@ -44,8 +44,10 @@ pub(crate) fn execute_ocr(
     } = d.as_ref();
     let action_id = action.id;
     let label = action_type_label(action.type_key());
+    let resolved_target =
+        crate::resolve::resolve_text(target, macro_).unwrap_or_else(|_| target.clone());
     let ocr_params = OcrRunParams {
-        target,
+        target: &resolved_target,
         match_mode: *match_mode,
         case_sensitive: *case_sensitive,
         blur: *blur,
@@ -55,17 +57,18 @@ pub(crate) fn execute_ocr(
         threshold_otsu: *threshold_otsu,
         threshold_invert: *threshold_invert,
     };
-    let targets = if target.is_empty() {
+    let targets = if resolved_target.is_empty() {
         Vec::new()
     } else {
-        vec![target.clone()]
+        vec![resolved_target.clone()]
     };
-    let wait_condition = format!("text contains {target:?}");
+    let wait_condition = format!("text contains {resolved_target:?}");
     let else_enabled = action.else_folder_visible();
+    let search_area = crate::resolve::resolve_coord_ref(search_area, macro_)?;
     let mut ctx = DetectionCtx::new(
         action_id,
         label,
-        search_area,
+        &search_area,
         &targets,
         detection,
         run_children,

@@ -1,7 +1,7 @@
 //! Domain-coupled ports shared by catalog adapters and the macro executor.
 
 use crate::{ItemMeta, PortError};
-use sqyre_domain::{AtlasMemberId, CoordinateRef, Macro};
+use sqyre_domain::{AtlasMemberId, CoordinateRef, Macro, PromptQuestion};
 use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
 
@@ -101,4 +101,15 @@ pub trait ContinueKeyWaiter: Send + Sync {
         self.wait_for_continue(&chords[0], pass_through, stop)?;
         Ok(0)
     }
+}
+
+/// Block until the user answers a Prompt action's questions (or cancels / stops).
+pub trait RunPrompt: Send + Sync {
+    /// Returns one string answer per question, in order.
+    fn ask(
+        &self,
+        message: &str,
+        questions: &[PromptQuestion],
+        stop: &AtomicBool,
+    ) -> Result<Vec<String>, PortError>;
 }

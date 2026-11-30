@@ -71,14 +71,16 @@ pub(crate) fn execute_image_search(
                 .collect()
         })
         .unwrap_or_default();
-    let expanded = expand_image_search_targets(targets, target_tags, &catalog_refs);
+    let explicit = crate::resolve::expand_image_target_entries(targets, macro_);
+    let expanded = expand_image_search_targets(&explicit, target_tags, &catalog_refs);
     let sorted_targets =
         ordered_search_targets(exec, &expanded, *sort_by, *sort_then, tag_priority);
     let else_enabled = action.else_folder_visible();
+    let search_area = crate::resolve::resolve_coord_ref(search_area, macro_)?;
     let mut ctx = DetectionCtx::new(
         action_id,
         label,
-        search_area,
+        &search_area,
         &sorted_targets,
         detection,
         run_children,

@@ -295,6 +295,16 @@ pub fn show_floating_windows(app: &mut SqyreApp, ctx: &egui::Context) {
     // Copy so later `&mut app` borrows do not conflict with a pending ref.
     let pending = app.viewport_scale.pending;
     let pending_scale = pending.as_ref();
+    {
+        let mut paint = CatalogPaint {
+            catalog: CatalogView::from(&app.workspace.catalog),
+            icons: &mut app.assets.icon_cache,
+            previews: &mut app.assets.preview_tooltips,
+        };
+        app.run_session
+            .run_prompt
+            .paint(ctx, &mut paint, pending_scale);
+    }
     show_logs_window(app, ctx, pending_scale);
     app.refresh_focused_program_hint();
     app.data_editor.show(

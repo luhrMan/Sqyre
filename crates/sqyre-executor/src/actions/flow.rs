@@ -4,7 +4,7 @@ use crate::backends::PortError;
 use crate::ctx::Executor;
 use crate::error::{ExecError, FlowSignal, Result};
 use crate::path_confine::resolve_under_dir;
-use crate::resolve::{eval_clauses, resolve_int, resolve_text};
+use crate::resolve::{eval_clauses, resolve_coord_ref, resolve_int, resolve_text};
 use sqyre_domain::{
     grid_cell_rect, Action, ActionId, ConditionClause, CoordinateRef, ListColumn, Macro, MatchMode,
     ScalarValue, FOREACH_CELL_BUILTIN_BOTTOM, FOREACH_CELL_BUILTIN_COL, FOREACH_CELL_BUILTIN_COUNT,
@@ -179,6 +179,7 @@ pub(crate) fn execute_for_each_cell(
     let name = ctx.name;
     let subactions = ctx.subactions;
 
+    let cells = resolve_coord_ref(cells, macro_)?;
     let Some(selection) = cells.cell_selection() else {
         return Err(ExecError::Message(format!(
             "for each cell {name:?}: select a search-area cell range"
@@ -191,7 +192,7 @@ pub(crate) fn execute_for_each_cell(
         ))
     })?;
     let area = resolver
-        .collection_area(cells, macro_)
+        .collection_area(&cells, macro_)
         .map_err(|e| ExecError::Message(format!("for each cell {name:?}: {e}")))?;
 
     let cell_count = selection.len() as i64;
@@ -274,10 +275,57 @@ pub(crate) fn execute_prompt(
     questions: &[sqyre_domain::PromptQuestion],
     macro_: &mut Macro,
 ) -> Result<()> {
-    let _ = (exec, action_id, message, questions, macro_);
-    Err(ExecError::Message(
-        "prompt: run prompt is not available in this build".into(),
-    ))
+    if questions.is_empty() {
+        return Err(ExecError::Message("prompt: no questions configured".into()));
+    }
+    let msg = match resolve_text(message, macro_) {
+        Ok(s) => s,
+        Err(_) => message.to_string(),
+    };
+    if msg.is_empty() {
+        exec.log(
+            action_id,
+            format!("Prompt: {} question(s)", questions.len()),
+        );
+    } else {
+        exec.log(
+            action_id,
+            format!("Prompt: {msg:?} ({} question(s))", questions.len()),
+        );
+    }
+
+    let prompt = exec.deps.run_prompt.ok_or_else(|| {
+        ExecError::Message("prompt: run prompt is not available in this build".into())
+    })?;
+
+    let dummy = AtomicBool::new(false);
+    let stop = exec.deps.stop_flag.unwrap_or(&dummy);
+    let answers = match prompt.ask(&msg, questions, stop) {
+        Ok(answers) => answers,
+        Err(PortError::Stopped) => return Err(FlowSignal::Stopped.into()),
+        Err(e) => return Err(e.into()),
+    };
+    if stop.load(Ordering::SeqCst) {
+        return Err(FlowSignal::Stopped.into());
+    }
+    if answers.len() != questions.len() {
+        return Err(ExecError::Message(format!(
+            "prompt: expected {} answer(s), got {}",
+            questions.len(),
+            answers.len()
+        )));
+    }
+    for (q, answer) in questions.iter().zip(answers.iter()) {
+        let name = q.variable_name.trim();
+        if name.is_empty() {
+            continue;
+        }
+        macro_
+            .variables
+            .set(name, ScalarValue::String(answer.clone()));
+        exec.log(action_id, format!("Prompt: set {{{name}}} = {answer:?}"));
+    }
+    Ok(())
 }
 
 pub(crate) fn execute_continue_key_wait(

@@ -41,7 +41,7 @@ pub use diag::{
     DIAG_LOG_FILE, LAST_SITE_FILE, SITE_HIST_FILE,
 };
 pub use domain_ports::{
-    CollectionArea, ContinueKeyWaiter, CoordinateResolver, IconStore, MacroLookup,
+    CollectionArea, ContinueKeyWaiter, CoordinateResolver, IconStore, MacroLookup, RunPrompt,
 };
 pub use ffi_guard::catch_ffi;
 pub use highlight::{

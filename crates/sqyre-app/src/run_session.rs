@@ -2,6 +2,7 @@
 
 use crate::action_logs_ui::LogsWindowState;
 use crate::app_backends::RunState;
+use crate::run_prompt::RunPromptHost;
 use sqyre_domain::ActionId;
 #[cfg(any(feature = "native-runtime", target_os = "windows"))]
 use sqyre_hotkeys::ContinueWaitBridge;
@@ -20,4 +21,6 @@ pub(crate) struct RunSession {
     #[cfg(any(feature = "native-runtime", target_os = "windows"))]
     pub(crate) continue_wait: ContinueWaitBridge,
     pub(crate) macro_hotkeys: MacroHotkeyBridge,
+    /// Worker blocks here; UI paints the Prompt dialog on the host thread.
+    pub(crate) run_prompt: RunPromptHost,
 }

@@ -225,8 +225,9 @@ fn dispatch(exec: &mut Executor<'_>, action: &Action, macro_: &mut Macro) -> Res
             smooth_high,
             smooth_delay_ms,
         } => {
+            let point = crate::resolve::resolve_coord_ref(point, macro_)?;
             let (x, y) = if let Some(resolver) = exec.deps.resolver {
-                resolver.resolve_point(point, macro_).map_err(|e| {
+                resolver.resolve_point(&point, macro_).map_err(|e| {
                     ExecError::Message(format!(
                         "Move: failed to resolve point {}: {e}",
                         point.as_str()
@@ -604,6 +605,27 @@ mod tests {
         execute_macro_with(&mut macro_, ExecDeps::new(&mut backend).resolver(&resolver)).unwrap();
         backend.assert_logged("move:42,99,smooth=false");
         backend.assert_logged("click:left:down");
+    }
+
+    #[test]
+    fn move_expands_variable_coordinate_ref() {
+        let mut backend = RecordingBackend::default();
+        let resolver = RUN_RESOLVER;
+        let mut macro_ = macro_of(vec![Action::new(ActionKind::Move {
+            point: CoordinateRef("{Spot}".into()),
+            smooth: false,
+            smooth_low: 0.05,
+            smooth_high: 0.2,
+            smooth_delay_ms: 1,
+        })]);
+        macro_.variable_decls.push(sqyre_domain::VariableDecl {
+            name: "Spot".into(),
+            type_: sqyre_domain::VariableType::Text,
+            initial_value: "Prog~Spot".into(),
+            description: String::new(),
+        });
+        execute_macro_with(&mut macro_, ExecDeps::new(&mut backend).resolver(&resolver)).unwrap();
+        backend.assert_logged("move:42,99,smooth=false");
     }
 
     #[test]

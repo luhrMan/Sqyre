@@ -110,3 +110,62 @@ pub(crate) fn resolve_text(text: &str, macro_: &Macro) -> Result<String> {
     sqyre_domain::expand_variable_refs(text, &macro_.variables)
         .map_err(|e| ExecError::Message(e.to_string()))
 }
+
+/// Expand `{var}` inside a coordinate / search-area ref, then keep `@cell` suffixes.
+pub(crate) fn resolve_coord_ref(
+    r: &sqyre_domain::CoordinateRef,
+    macro_: &Macro,
+) -> Result<sqyre_domain::CoordinateRef> {
+    let expanded = resolve_text(r.as_str(), macro_)?;
+    Ok(sqyre_domain::CoordinateRef(expanded))
+}
+
+/// Expand `{var}` in Image Search target entries; newline-separated values become extra targets.
+pub(crate) fn expand_image_target_entries(targets: &[String], macro_: &Macro) -> Vec<String> {
+    let mut out = Vec::new();
+    for target in targets {
+        let resolved = resolve_text(target, macro_).unwrap_or_else(|_| target.clone());
+        for line in resolved.lines() {
+            let line = line.trim();
+            if !line.is_empty() {
+                out.push(line.to_string());
+            }
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use sqyre_domain::{CoordinateRef, Macro, ScalarValue};
+
+    #[test]
+    fn resolve_coord_ref_expands_and_keeps_cell_suffix() {
+        let mut macro_ = Macro::new("t", 0, vec![]);
+        macro_
+            .variables
+            .set("Area", ScalarValue::String("P~bag@1,1-2,2".into()));
+        let r = resolve_coord_ref(&CoordinateRef("{Area}".into()), &macro_).unwrap();
+        assert_eq!(r.as_str(), "P~bag@1,1-2,2");
+        assert!(r.cell_selection().is_some());
+    }
+
+    #[test]
+    fn expand_image_target_entries_splits_newlines() {
+        let mut macro_ = Macro::new("t", 0, vec![]);
+        macro_.variables.set(
+            "Items",
+            ScalarValue::String("Game~Sword\nGame~Shield".into()),
+        );
+        let out = expand_image_target_entries(&["{Items}".into(), "Game~Gem".into()], &macro_);
+        assert_eq!(
+            out,
+            vec![
+                "Game~Sword".to_string(),
+                "Game~Shield".to_string(),
+                "Game~Gem".to_string()
+            ]
+        );
+    }
+}

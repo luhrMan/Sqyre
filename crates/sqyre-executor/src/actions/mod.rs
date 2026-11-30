@@ -538,6 +538,69 @@ mod tests {
         assert!(log.iter().any(|e| e.contains("f9")));
     }
 
+    #[test]
+    fn prompt_writes_answers_into_variables() {
+        use crate::test_support::FixedAnswersPrompt;
+        use sqyre_domain::{PromptQuestion, PromptQuestionKind};
+
+        let prompt = FixedAnswersPrompt::ok(vec!["Game~Sword".into(), "hello".into()]);
+        let mut backend = RecordingBackend::default();
+        let mut macro_ = macro_of(vec![Action::new(ActionKind::Prompt {
+            message: "Pick".into(),
+            questions: vec![
+                PromptQuestion {
+                    label: "Item".into(),
+                    variable_name: "Item".into(),
+                    kind: PromptQuestionKind::Item,
+                },
+                PromptQuestion {
+                    label: "Note".into(),
+                    variable_name: "Note".into(),
+                    kind: PromptQuestionKind::Text,
+                },
+            ],
+        })]);
+        execute_macro_with(&mut macro_, ExecDeps::new(&mut backend).run_prompt(&prompt)).unwrap();
+        assert_eq!(*prompt.asked.lock().unwrap(), 1);
+        assert_eq!(
+            macro_.variables.get("Item").map(|v| v.as_display()),
+            Some("Game~Sword".into())
+        );
+        assert_eq!(
+            macro_.variables.get("Note").map(|v| v.as_display()),
+            Some("hello".into())
+        );
+    }
+
+    #[test]
+    fn prompt_cancel_stops_the_run() {
+        use crate::test_support::FixedAnswersPrompt;
+        use sqyre_domain::{PromptQuestion, PromptQuestionKind};
+
+        let prompt = FixedAnswersPrompt::cancel();
+        let mut backend = RecordingBackend::default();
+        let mut macro_ = macro_of(vec![
+            Action::new(ActionKind::Prompt {
+                message: String::new(),
+                questions: vec![PromptQuestion {
+                    label: String::new(),
+                    variable_name: "X".into(),
+                    kind: PromptQuestionKind::Text,
+                }],
+            }),
+            Action::new(ActionKind::SetVariable {
+                assignments: vec![VariableAssignment::new(
+                    "Y",
+                    ScalarValue::String("should-not-run".into()),
+                )],
+            }),
+        ]);
+        // Stopped is a clean end at the top level (same as continue-key stop).
+        execute_macro_with(&mut macro_, ExecDeps::new(&mut backend).run_prompt(&prompt)).unwrap();
+        assert!(macro_.variables.get("X").is_none());
+        assert!(macro_.variables.get("Y").is_none());
+    }
+
     fn focus(path: &str, title: &str) -> Action {
         Action::new(ActionKind::FocusWindow {
             process_path: path.into(),

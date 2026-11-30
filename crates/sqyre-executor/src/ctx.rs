@@ -364,6 +364,7 @@ pub struct ExecDeps<'a> {
     pub icons: Option<&'a dyn IconStore>,
     pub macros: Option<&'a dyn MacroLookup>,
     pub continue_waiter: Option<&'a dyn ContinueKeyWaiter>,
+    pub run_prompt: Option<&'a dyn sqyre_ports::RunPrompt>,
     pub window_focuser: Option<&'a dyn WindowFocuser>,
     pub ocr: Option<&'a dyn OcrEngine>,
     pub stop_flag: Option<&'a AtomicBool>,
@@ -391,6 +392,7 @@ impl<'a> ExecDeps<'a> {
             icons: None,
             macros: None,
             continue_waiter: None,
+            run_prompt: None,
             window_focuser: None,
             ocr: None,
             stop_flag: None,
@@ -434,6 +436,11 @@ impl<'a> ExecDeps<'a> {
 
     pub fn continue_waiter(mut self, w: &'a dyn ContinueKeyWaiter) -> Self {
         self.continue_waiter = Some(w);
+        self
+    }
+
+    pub fn run_prompt(mut self, p: &'a dyn sqyre_ports::RunPrompt) -> Self {
+        self.run_prompt = Some(p);
         self
     }
 
