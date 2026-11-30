@@ -1,5 +1,5 @@
-//! Data Editor header: search toggle, program icon, list-scope filter,
-//! expand/collapse, search controls, tab combo.
+//! Data Editor header: program icon, search toggle, list-scope filter,
+//! expand/collapse, item sort, search field, tab combo.
 
 use super::tabs::{EditorSection, EditorTab, SearchScope};
 use super::{helpers, DataEditor};
@@ -8,12 +8,11 @@ use eframe::egui;
 use sqyre_persist::{CatalogView, ProgramCatalog, UserSettings};
 
 impl DataEditor {
-    /// Header under the standard window title bar: the search toggle and the
-    /// program icon stay adjacent on the left, with the list-scope funnel
-    /// immediately right of the program icon. Expand/collapse sits beside
-    /// that funnel while the list is grouped. Search controls open to the
-    /// right of that cluster; the program icon opens its list as a dropdown.
-    /// The active-tab combo follows.
+    /// Header under the standard window title bar. The program icon is the
+    /// leftmost button and opens its list as a dropdown. The search toggle,
+    /// list-scope funnel, expand/collapse (while grouped), and item sort
+    /// (on the items tabs) follow it. Only the query field hides with the
+    /// search toggle. The active-tab combo follows.
     pub(super) fn ui_tab_bar(
         &mut self,
         ui: &mut egui::Ui,
@@ -22,12 +21,13 @@ impl DataEditor {
         settings: &mut UserSettings,
     ) {
         ui.horizontal(|ui| {
-            let just_opened = self.ui_search_toggle(ui);
             self.program_selector(ui, CatalogView::new(catalog), icons, settings);
+            let just_opened = self.ui_search_toggle(ui);
             self.ui_list_scope(ui);
             self.paint_list_expand_collapse(ui, CatalogView::new(catalog));
+            self.ui_items_sort(ui, catalog, icons, settings);
             if self.nav.search_open {
-                self.ui_search_controls(ui, catalog, icons, settings, just_opened);
+                self.ui_search_field(ui, just_opened);
             }
             crate::widgets::section_separator(ui);
             self.paint_tab_combo(ui, CatalogView::new(catalog), settings);
@@ -87,18 +87,110 @@ impl DataEditor {
         just_opened
     }
 
-    /// The expanded search controls: query field, then item sort on the
-    /// items tabs. The query is kept (and keeps filtering only while visible)
-    /// when the field hides. List scope and expand/collapse sit beside the
-    /// program icon, outside this cluster.
-    fn ui_search_controls(
+    /// Item sort for the Items and Match Check tabs. Stays beside the list
+    /// controls; it is not part of the collapsible search field.
+    fn ui_items_sort(
         &mut self,
         ui: &mut egui::Ui,
         catalog: &ProgramCatalog,
         icons: &mut IconCache,
         settings: &mut UserSettings,
-        just_opened: bool,
     ) {
+        if !matches!(self.nav.tab, EditorTab::Items | EditorTab::MatchCheck) {
+            return;
+        }
+        use sqyre_domain::CatalogItemSort as Sort;
+        let sort_btn = ui.add(crate::widgets::IconButton::new(
+            egui_phosphor::regular::SORT_ASCENDING,
+            "Sort items",
+            (settings.ui.data_editor_items_sort != Sort::NameAsc).then_some(crate::theme::accent()),
+        ));
+        // `Popup` (not `Menu`) kind + `parent_popup`: picking a radio,
+        // editing the tag chips, clicking a tag suggestion, or using a
+        // chip's right-click menu must not dismiss it — those nested
+        // popups live on their own egui layers, which `CloseOnClickOutside`
+        // counts as outside. It still closes on a true outside click or
+        // Escape. Temp-data bool, not `open_memory`: the chip context menus
+        // hold the single `Memory::popups` slot while open.
+        let sort_menu_id = sort_btn.id.with("sort_menu");
+        let mut open = ui
+            .ctx()
+            .data(|d| d.get_temp::<bool>(sort_menu_id.with("open")))
+            .unwrap_or(false);
+        if sort_btn.clicked() {
+            open = !open;
+        }
+        let mut sort_changed = false;
+        crate::widgets::parent_popup(
+            egui::Popup::new(
+                sort_menu_id,
+                ui.ctx().clone(),
+                egui::PopupAnchor::ParentRect(sort_btn.rect),
+                ui.layer_id(),
+            )
+            .kind(egui::PopupKind::Popup)
+            .layout(egui::Layout::top_down_justified(egui::Align::Min))
+            .style(egui::containers::menu::menu_style),
+            &mut open,
+            |ui| {
+                for &s in Sort::ALL {
+                    if ui
+                        .radio_value(&mut settings.ui.data_editor_items_sort, s, s.label())
+                        .changed()
+                    {
+                        sort_changed = true;
+                    }
+                }
+                if settings.ui.data_editor_items_sort == Sort::Tags {
+                    ui.separator();
+                    ui.label(egui::RichText::new("Tag priority").strong().small());
+                    let suggestions = helpers::collect_all_item_tags(CatalogView::from(catalog));
+                    let program_icons =
+                        icons.program_name_icons(ui.ctx(), CatalogView::from(catalog));
+                    let edit = crate::widgets::tag_chip_editor(
+                        ui,
+                        &mut settings.ui.data_editor_items_tag_priority,
+                        &mut self.nav.items_tag_priority_draft,
+                        &suggestions,
+                        crate::widgets::TagChipOptions {
+                            enabled: true,
+                            show_add_button: true,
+                            label_name: None,
+                            draft_hover: Some(
+                                "Drag chips to set priority. Unmatched items sort by name after.",
+                            ),
+                            draft_hint: Some("Priority tag…"),
+                            reorderable: true,
+                            signed_filters: false,
+                            single_row: false,
+                            locked: &[],
+                            locked_hover: None,
+                            program_icons: Some(&program_icons),
+                            draft_width: None,
+                            draft_id: None,
+                        },
+                    );
+                    if edit.changed {
+                        sort_changed = true;
+                    }
+                }
+            },
+        );
+        ui.ctx()
+            .data_mut(|d| d.insert_temp(sort_menu_id.with("open"), open));
+        if sort_changed {
+            if let Err(e) = settings.save_default() {
+                self.set_err(format!(
+                    "Failed to save item sort: {}",
+                    crate::status_banner::user_error_detail(&e)
+                ));
+            }
+        }
+    }
+
+    /// The query field shown by the search toggle. The query is kept (and
+    /// keeps filtering only while visible) when the field hides.
+    fn ui_search_field(&mut self, ui: &mut egui::Ui, just_opened: bool) {
         let hint = format!("Search {}…", self.nav.tab.label());
         // Hug the query text but stay clear of the tab strip;
         // `available_width` here is what is left in the header row.
@@ -120,98 +212,6 @@ impl DataEditor {
         if resp.changed() && self.nav.selected_program.is_some() {
             // A newly-visible selection can scroll into view after filter edits.
             self.nav.scroll_left_list_to_selection = true;
-        }
-        // Items / Match Check sort, inside the expanded search controls.
-        if matches!(self.nav.tab, EditorTab::Items | EditorTab::MatchCheck) {
-            use sqyre_domain::CatalogItemSort as Sort;
-            let sort_btn = ui.add(crate::widgets::IconButton::new(
-                egui_phosphor::regular::SORT_ASCENDING,
-                "Sort items",
-                (settings.ui.data_editor_items_sort != Sort::NameAsc)
-                    .then_some(crate::theme::accent()),
-            ));
-            // `Popup` (not `Menu`) kind + `parent_popup`: picking a radio,
-            // editing the tag chips, clicking a tag suggestion, or using a
-            // chip's right-click menu must not dismiss it — those nested
-            // popups live on their own egui layers, which `CloseOnClickOutside`
-            // counts as outside. It still closes on a true outside click or
-            // Escape. Temp-data bool, not `open_memory`: the chip context menus
-            // hold the single `Memory::popups` slot while open.
-            let sort_menu_id = sort_btn.id.with("sort_menu");
-            let mut open = ui
-                .ctx()
-                .data(|d| d.get_temp::<bool>(sort_menu_id.with("open")))
-                .unwrap_or(false);
-            if sort_btn.clicked() {
-                open = !open;
-            }
-            let mut sort_changed = false;
-            crate::widgets::parent_popup(
-                egui::Popup::new(
-                    sort_menu_id,
-                    ui.ctx().clone(),
-                    egui::PopupAnchor::ParentRect(sort_btn.rect),
-                    ui.layer_id(),
-                )
-                .kind(egui::PopupKind::Popup)
-                .layout(egui::Layout::top_down_justified(egui::Align::Min))
-                .style(egui::containers::menu::menu_style),
-                &mut open,
-                |ui| {
-                    for &s in Sort::ALL {
-                        if ui
-                            .radio_value(&mut settings.ui.data_editor_items_sort, s, s.label())
-                            .changed()
-                        {
-                            sort_changed = true;
-                        }
-                    }
-                    if settings.ui.data_editor_items_sort == Sort::Tags {
-                        ui.separator();
-                        ui.label(egui::RichText::new("Tag priority").strong().small());
-                        let suggestions =
-                            helpers::collect_all_item_tags(CatalogView::from(catalog));
-                        let program_icons =
-                            icons.program_name_icons(ui.ctx(), CatalogView::from(catalog));
-                        let edit = crate::widgets::tag_chip_editor(
-                            ui,
-                            &mut settings.ui.data_editor_items_tag_priority,
-                            &mut self.nav.items_tag_priority_draft,
-                            &suggestions,
-                            crate::widgets::TagChipOptions {
-                                enabled: true,
-                                show_add_button: true,
-                                label_name: None,
-                                draft_hover: Some(
-                                    "Drag chips to set priority. Unmatched items sort by name after.",
-                                ),
-                                draft_hint: Some("Priority tag…"),
-                                reorderable: true,
-                                signed_filters: false,
-                                single_row: false,
-                                locked: &[],
-                                locked_hover: None,
-                                program_icons: Some(&program_icons),
-                                draft_width: None,
-                                draft_id: None,
-                            },
-                        );
-                        if edit.changed {
-                            sort_changed = true;
-                        }
-                    }
-                },
-            );
-            ui.ctx()
-                .data_mut(|d| d.insert_temp(sort_menu_id.with("open"), open));
-            if sort_changed {
-                if let Err(e) = settings.save_default() {
-                    self.set_err(format!(
-                        "Failed to save item sort: {}",
-                        crate::status_banner::user_error_detail(&e)
-                    ));
-                }
-            }
         }
     }
 

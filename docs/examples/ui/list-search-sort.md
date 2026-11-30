@@ -12,13 +12,13 @@
   `Test: crates/sqyre-app/src/pickers/tests.rs::sort_by_display_name_orders_case_insensitive`
 - the one where the data-editor header search is typed → rows filter and the query is preserved  
   `Test: crates/sqyre-app/tests/ui_interaction.rs::data_editor_header_search_filters_and_preserves_query`
-- the one where the data-editor program icon is clicked → a searchable program dropdown opens from the icon  
+- the one where the data-editor program icon is clicked → it is the leftmost header button and a searchable program dropdown opens from it  
   `Test: crates/sqyre-app/tests/ui_interaction.rs::data_editor_program_icon_opens_selector_dropdown`
-- the one where the data-editor list scope changes with search hidden → the funnel stays beside the program icon and the list regroups  
+- the one where the data-editor list scope changes with search hidden → the funnel stays beside the search toggle and the list regroups  
   `Test: crates/sqyre-app/tests/ui_interaction.rs::data_editor_scope_all_programs_restores_group_headers`
 - the one where the data-editor list is grouped → expand/collapse sits beside the funnel and is hidden for a flat list  
   `Test: crates/sqyre-app/tests/ui_interaction.rs::data_editor_all_programs_expand_collapse_all`
-- the one where items sort menu hosts tag priority → control is available in the sort surface  
+- the one where items sort menu hosts tag priority → the sort button stays beside the list controls while search is hidden  
   `Test: crates/sqyre-app/tests/ui_interaction.rs::data_editor_items_sort_menu_hosts_tag_priority`
 - the one where macro-list expand/collapse-all runs with an active search → expand trails the filter  
   `Test: crates/sqyre-app/tests/ui_interaction.rs::macro_list_expand_collapse_all_trails_search`

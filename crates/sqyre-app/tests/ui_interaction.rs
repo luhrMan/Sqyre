@@ -799,14 +799,21 @@ fn data_editor_scope_all_programs_restores_group_headers() {
         "list scope is available while search is hidden"
     );
 
-    // The funnel sits immediately right of the program icon, outside search.
+    // Program icon, then the search toggle, then the funnel. Search stays closed.
     let program_right = harness.get_by_label("Program: Demo Program").rect().right();
-    let scope = harness.get_by_label("List scope");
-    let gap = scope.rect().left() - program_right;
+    let search = harness.get_by_label("Search this tab's list");
+    let search_gap = search.rect().left() - program_right;
     assert!(
-        (0.0..24.0).contains(&gap),
-        "list scope must sit immediately beside the program icon (gap={gap})"
+        (0.0..24.0).contains(&search_gap),
+        "program icon is the leftmost header button (gap={search_gap})"
     );
+    let scope = harness.get_by_label("List scope");
+    let scope_gap = scope.rect().left() - search.rect().right();
+    assert!(
+        (0.0..24.0).contains(&scope_gap),
+        "list scope must sit immediately beside the search toggle (gap={scope_gap})"
+    );
+    assert!(harness.query_by_label("Sort items").is_none());
     scope.click();
     harness.run();
     harness.get_by_label("All programs").click();
@@ -928,8 +935,13 @@ fn data_editor_program_icon_opens_selector_dropdown() {
         h.query_all_by_role(Role::ComboBox).count()
     };
 
-    harness.get_by_label("Search this tab's list");
-    harness.get_by_label("Program: Demo Program");
+    let program_right = harness.get_by_label("Program: Demo Program").rect().right();
+    let search_left = harness.get_by_label("Search this tab's list").rect().left();
+    let gap = search_left - program_right;
+    assert!(
+        (0.0..24.0).contains(&gap),
+        "program icon is the leftmost header button (gap={gap})"
+    );
     assert!(harness.query_by_label("Search Points…").is_none());
     assert!(harness.query_by_label("Demo Program (1)").is_none());
     assert_eq!(
@@ -1026,13 +1038,17 @@ fn data_editor_items_sort_menu_hosts_tag_priority() {
     });
     harness.run();
     assert!(
-        harness.query_by_label("Sort items").is_none(),
-        "sort icon is part of the collapsed search cluster"
+        harness.query_by_label("Search Items…").is_none(),
+        "sort stays available while the search field is hidden"
     );
-
-    harness.get_by_label("Search this tab's list").click();
-    harness.run();
-    harness.get_by_label("Sort items").click();
+    let scope_right = harness.get_by_label("List scope").rect().right();
+    let sort = harness.get_by_label("Sort items");
+    let gap = sort.rect().left() - scope_right;
+    assert!(
+        (0.0..24.0).contains(&gap),
+        "sort sits beside the list-scope filter while search is hidden (gap={gap})"
+    );
+    sort.click();
     harness.run();
     // "Tags" as a label also exists on the item form — the radio is a RadioButton.
     harness
@@ -1081,8 +1097,6 @@ fn data_editor_items_sort_restores_from_settings() {
         app.docs_settings_mut().ui.data_editor_items_tag_priority = vec!["heal".into()];
         app.open_data_editor_tab_for_docs("items");
     });
-    harness.run();
-    harness.get_by_label("Search this tab's list").click();
     harness.run();
     harness.get_by_label("Sort items").click();
     harness.run();
