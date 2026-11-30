@@ -823,7 +823,7 @@ fn data_editor_scope_all_programs_restores_group_headers() {
 
 /// All-programs expand/collapse-all must open groups when collapsed and close
 /// them when expanded (and flip its tip/glyph with that state). The toggle
-/// trails the header search row — same slot as item/coord pickers.
+/// sits beside the list-scope funnel and only while that grouped view is on.
 #[test]
 fn data_editor_all_programs_expand_collapse_all() {
     let mut harness = build_docs_harness([1100.0, 640.0], |app| {
@@ -832,20 +832,29 @@ fn data_editor_all_programs_expand_collapse_all() {
         app.open_data_editor_tab_for_docs("points");
     });
     harness.run();
-    harness.get_by_label("Search this tab's list").click();
-    harness.run();
+    assert!(
+        harness.query_by_label("Expand all").is_none()
+            && harness.query_by_label("Collapse all").is_none(),
+        "expand/collapse stays hidden for the flat selected-program list"
+    );
+    assert!(harness.query_by_label("Search Points…").is_none());
+
     harness.get_by_label("List scope").click();
     harness.run();
     harness.get_by_label("All programs").click();
     harness.run();
 
-    let search_right = harness.get_by_label("Search Points…").rect().right();
+    let scope_right = harness.get_by_label("List scope").rect().right();
     // Selection scroll opens the demo group, so the toggle starts as Collapse.
     let collapse = harness.get_by_label("Collapse all");
+    let gap = collapse.rect().left() - scope_right;
     assert!(
-        collapse.rect().left() + 1.0 >= search_right,
-        "expand/collapse must trail the search field (collapse={:?}, search_right={search_right})",
-        collapse.rect()
+        (0.0..24.0).contains(&gap),
+        "expand/collapse must sit immediately beside the list-scope filter (gap={gap})"
+    );
+    assert!(
+        harness.query_by_label("Search Points…").is_none(),
+        "expand/collapse is available while search is hidden"
     );
     collapse.click();
     harness.run();

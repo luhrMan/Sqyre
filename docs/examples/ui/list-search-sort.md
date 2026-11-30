@@ -16,6 +16,8 @@
   `Test: crates/sqyre-app/tests/ui_interaction.rs::data_editor_program_icon_opens_selector_dropdown`
 - the one where the data-editor list scope changes with search hidden → the funnel stays beside the program icon and the list regroups  
   `Test: crates/sqyre-app/tests/ui_interaction.rs::data_editor_scope_all_programs_restores_group_headers`
+- the one where the data-editor list is grouped → expand/collapse sits beside the funnel and is hidden for a flat list  
+  `Test: crates/sqyre-app/tests/ui_interaction.rs::data_editor_all_programs_expand_collapse_all`
 - the one where items sort menu hosts tag priority → control is available in the sort surface  
   `Test: crates/sqyre-app/tests/ui_interaction.rs::data_editor_items_sort_menu_hosts_tag_priority`
 - the one where macro-list expand/collapse-all runs with an active search → expand trails the filter  

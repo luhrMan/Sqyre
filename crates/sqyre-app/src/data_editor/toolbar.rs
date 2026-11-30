@@ -1,4 +1,5 @@
-//! Data Editor header: search toggle, program icon, list-scope filter, search controls, tab combo.
+//! Data Editor header: search toggle, program icon, list-scope filter,
+//! expand/collapse, search controls, tab combo.
 
 use super::tabs::{EditorSection, EditorTab, SearchScope};
 use super::{helpers, DataEditor};
@@ -9,7 +10,8 @@ use sqyre_persist::{CatalogView, ProgramCatalog, UserSettings};
 impl DataEditor {
     /// Header under the standard window title bar: the search toggle and the
     /// program icon stay adjacent on the left, with the list-scope funnel
-    /// immediately right of the program icon. Search controls open to the
+    /// immediately right of the program icon. Expand/collapse sits beside
+    /// that funnel while the list is grouped. Search controls open to the
     /// right of that cluster; the program icon opens its list as a dropdown.
     /// The active-tab combo follows.
     pub(super) fn ui_tab_bar(
@@ -23,6 +25,7 @@ impl DataEditor {
             let just_opened = self.ui_search_toggle(ui);
             self.program_selector(ui, CatalogView::new(catalog), icons, settings);
             self.ui_list_scope(ui);
+            self.paint_list_expand_collapse(ui, CatalogView::new(catalog));
             if self.nav.search_open {
                 self.ui_search_controls(ui, catalog, icons, settings, just_opened);
             }
@@ -84,11 +87,10 @@ impl DataEditor {
         just_opened
     }
 
-    /// The expanded search controls: query field → item sort → expand/collapse.
-    /// Expand/collapse-all trails the row when the list is grouped by program
-    /// (All programs), matching item/coord pickers. The query is kept (and
-    /// keeps filtering only while visible) when the field hides. List scope
-    /// is the funnel beside the program icon, not part of this cluster.
+    /// The expanded search controls: query field, then item sort on the
+    /// items tabs. The query is kept (and keeps filtering only while visible)
+    /// when the field hides. List scope and expand/collapse sit beside the
+    /// program icon, outside this cluster.
     fn ui_search_controls(
         &mut self,
         ui: &mut egui::Ui,
@@ -211,8 +213,6 @@ impl DataEditor {
                 }
             }
         }
-        // Right end of the search row — same slot pickers use for expand/collapse.
-        self.paint_search_expand_collapse(ui, CatalogView::from(catalog));
     }
 
     /// Closed set of Data Editor tabs as a combo: each choice is the tab's

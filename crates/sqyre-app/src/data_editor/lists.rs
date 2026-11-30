@@ -20,9 +20,9 @@ use std::cell::Cell;
 use std::collections::HashMap;
 
 impl DataEditor {
-    /// Expand/collapse-all for All-programs entity lists — trailing control on
-    /// the header search row (same placement as item/coord pickers).
-    pub(crate) fn paint_search_expand_collapse(&self, ui: &mut egui::Ui, catalog: CatalogView<'_>) {
+    /// Expand/collapse-all for All-programs entity lists. Sits beside the
+    /// list-scope funnel and is omitted unless that grouped view is active.
+    pub(crate) fn paint_list_expand_collapse(&self, ui: &mut egui::Ui, catalog: CatalogView<'_>) {
         let grouped = matches!(self.nav.search_scope, SearchScope::AllPrograms)
             && self.nav.tab != EditorTab::Programs;
         if !grouped {
