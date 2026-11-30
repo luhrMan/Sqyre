@@ -788,12 +788,13 @@ pub(crate) fn show_action_view_tip(
                 ui.set_max_width(preferred_w);
                 ui.set_max_height(max_body_h);
                 // V-only: tip body wraps prose and icon grids to the body width.
+                // The frame's max height is the cap. A second `max_height` on
+                // the scroll pins the bar inside the frame padding.
                 // Wheel claiming in `claim_view_tip_scroll` tracks Y offset.
                 let out = crate::widgets::show_scroll_edge_fit(
                     ui,
                     crate::widgets::scroll_vertical()
                         .id_salt("view_tip_body")
-                        .max_height(max_body_h)
                         .vertical_scroll_offset(offset),
                     |ui| {
                         tree_chrome::paint_pill_tip(ui, label, pastel);
