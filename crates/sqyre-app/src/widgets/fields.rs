@@ -778,25 +778,26 @@ pub fn searchable_combo_popup(
         .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
         .width(menu_width)
         .show(|ui| {
-            egui::ScrollArea::vertical()
-                .max_height(searchable_combo_popup_height(ui.ctx()))
-                .show(ui, |ui| {
-                    ui.set_min_width(ui.available_width());
-                    ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
-                    changed = paint_searchable_combo_menu(
-                        ui,
-                        value,
-                        popup_id,
-                        search_id,
-                        focused_id,
-                        options,
-                        none_label,
-                        orphan.as_deref(),
-                        &mut option_icon,
-                        &mut option_label,
-                        &mut on_option_hover,
-                    );
-                });
+            // The frame's max height is the cap. A `max_height` on the scroll
+            // would pin the bar inside the menu padding.
+            ui.set_max_height(searchable_combo_popup_height(ui.ctx()));
+            crate::widgets::show_scroll_edge_fit(ui, crate::widgets::scroll_vertical(), |ui| {
+                ui.set_min_width(ui.available_width());
+                ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
+                changed = paint_searchable_combo_menu(
+                    ui,
+                    value,
+                    popup_id,
+                    search_id,
+                    focused_id,
+                    options,
+                    none_label,
+                    orphan.as_deref(),
+                    &mut option_icon,
+                    &mut option_label,
+                    &mut on_option_hover,
+                );
+            });
         });
 
     if !egui::Popup::is_id_open(ui.ctx(), popup_id) {

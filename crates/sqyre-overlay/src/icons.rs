@@ -428,6 +428,37 @@ fn paint_picker_chrome(ui: &mut egui::Ui, rect: egui::Rect, selected: bool, hove
     );
 }
 
+/// Margin past this ui's available rect that reaches the enclosing frame's
+/// fill edge. Zero when this ui does not end on that edge.
+fn frame_fill_margin(ui: &egui::Ui) -> egui::Margin {
+    let avail = ui.available_rect_before_wrap();
+    let ppp = ui.pixels_per_point().max(1.0);
+    let same = |a: f32, b: f32| (a * ppp).round() == (b * ppp).round();
+    for node in ui.stack().iter() {
+        let frame = node.frame();
+        let margin = frame.inner_margin;
+        let framed = node.kind() == Some(egui::UiKind::Frame)
+            && (margin.left > 0 || margin.right > 0 || !frame.stroke.is_empty());
+        if !framed {
+            continue;
+        }
+        return egui::Margin {
+            right: if same(avail.max.x, node.max_rect.max.x) {
+                margin.right
+            } else {
+                0
+            },
+            bottom: if same(avail.max.y, node.max_rect.max.y) {
+                margin.bottom
+            } else {
+                0
+            },
+            ..Default::default()
+        };
+    }
+    egui::Margin::ZERO
+}
+
 /// Searchable grid of Phosphor icons; returns the newly selected id when clicked.
 ///
 /// Must be shown inside a sized parent (prefer [`crate`]-side `fill_resize_body`
@@ -487,14 +518,29 @@ pub fn show_icon_picker_grid(
 
     let mut picked = None;
     let rem = ui.available_size();
+    // The window margin sits outside this content box. Extend the viewport by
+    // that margin so the bar lands on the stroke, and keep the clip to that
+    // same margin so icons cannot paint outside the window.
+    let extra = frame_fill_margin(ui);
+    let view = egui::vec2(
+        rem.x + f32::from(extra.right),
+        rem.y.max(120.0) + f32::from(extra.bottom),
+    );
+    let origin = ui.available_rect_before_wrap().min;
+    let rect = egui::Rect::from_min_size(origin, view);
+    let mut grid = ui.new_child(egui::UiBuilder::new().max_rect(rect));
+    let parent_clip = ui.clip_rect();
+    let allowance = egui::vec2(f32::from(extra.right), f32::from(extra.bottom));
+    grid.set_clip_rect(parent_clip.union(rect.intersect(parent_clip.expand2(allowance))));
     // Explicit max viewport: ScrollArea's outer min_size stays at the viewport
     // (not the full icon catalog). auto_shrink x=true keeps width ≤ parent so
     // Resize can shrink the window. Vertical-only: icons wrap (no H-scroll).
     egui::ScrollArea::vertical()
-        .max_width(rem.x)
-        .max_height(rem.y.max(120.0))
+        .max_width(view.x)
+        .max_height(view.y)
+        .content_margin(extra)
         .auto_shrink([true, false])
-        .show(ui, |ui| {
+        .show(&mut grid, |ui| {
             ui.set_max_width(ui.available_width());
             ui.spacing_mut().item_spacing = egui::vec2(GAP, GAP);
             // Wrapped row: min_size is one cell, not a full-width Grid row that

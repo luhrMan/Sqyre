@@ -61,24 +61,6 @@ fn same_pixel(a: f32, b: f32, ppp: f32) -> bool {
     (a * px).round() == (b * px).round()
 }
 
-/// Where a floating scrollbar's outer edge is.
-///
-/// The caller chooses. [`ScrollEdge::Frame`] reads the frame's `inner_margin`
-/// and, in a split pane, the span stored when the pane was built.
-/// [`ScrollEdge::Lane`] keeps the rect egui already assigned. Nothing measures
-/// a gap and compares it to a slop.
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum ScrollEdge {
-    /// Toolbar, import row, footer sibling. The clip stays the parent's clip,
-    /// so a strip cannot paint widgets outside the window to reach a stroke.
-    Lane,
-    /// This scroll spans the frame (or the pane). The bar sits on the fill
-    /// edge: the space the frame is offering, plus that frame's `inner_margin`.
-    /// The stroke is the next pixel. A split pane's X edge is the separator
-    /// the pane was created with.
-    Frame,
-}
-
 /// Content box, inner margin, and whether `ui` is that frame's body.
 ///
 /// [`egui::UiStack::id`] is the child's `unique_id`, not [`egui::Ui::id`]
@@ -108,23 +90,20 @@ fn frame_content_box(ui: &egui::Ui) -> Option<(egui::Rect, egui::Margin, bool)> 
     None
 }
 
-/// Viewport for `edge`, plus the padding to re-apply inside the scroll.
+/// Viewport that puts the bar on the frame fill edge, plus the padding to
+/// re-apply inside the scroll.
 ///
 /// egui anchors a floating bar on the scroll viewport's right/bottom. A frame
 /// paints its stroke just outside `content box + inner_margin` (the fill
-/// edge). [`ScrollEdge::Lane`] does not move. [`ScrollEdge::Frame`] places the
-/// bar on that fill edge when this ui is the frame body, or when a descendant
-/// already ends on the same pixel as the frame's content edge. A narrower
-/// child keeps its own edge.
+/// edge). Every scroll uses that edge: the frame body always, a descendant
+/// only on an axis that already ends on the same pixel as the frame content
+/// edge. A narrower column keeps its own edge.
 ///
 /// In a split pane the X target is the separator span stored on the pane, when
 /// this ui ends on the pane's content edge (`span − pad − half the splitter`).
 ///
 /// Returns `None` when the scroll already sits on its edge.
-fn scroll_edge_expand(ui: &egui::Ui, edge: ScrollEdge) -> Option<(egui::Rect, egui::Margin)> {
-    if edge == ScrollEdge::Lane {
-        return None;
-    }
+fn scroll_edge_expand(ui: &egui::Ui) -> Option<(egui::Rect, egui::Margin)> {
     let avail = ui.available_rect_before_wrap();
     let ppp = ui.pixels_per_point();
     let mut max = avail.max;
@@ -167,6 +146,40 @@ fn scroll_edge_expand(ui: &egui::Ui, edge: ScrollEdge) -> Option<(egui::Rect, eg
     ))
 }
 
+/// [`scroll_edge_expand`] limited to axes whose cap already fills the lane.
+///
+/// A shorter cap keeps its gap. The returned rect is only `bound` plus that
+/// per-axis delta, so a one-row strip does not become as tall as the frame.
+fn capped_frame_edge(ui: &egui::Ui, max_w: f32, max_h: f32) -> Option<(egui::Rect, egui::Margin)> {
+    let bound = ui.available_rect_before_wrap();
+    let (edge, _) = scroll_edge_expand(ui)?;
+    let px = one_pixel(ui);
+    let avail = bound.size();
+    let grow = egui::vec2(
+        if max_w + px >= avail.x {
+            (edge.max.x - bound.max.x).max(0.0)
+        } else {
+            0.0
+        },
+        if max_h + px >= avail.y {
+            (edge.max.y - bound.max.y).max(0.0)
+        } else {
+            0.0
+        },
+    );
+    if grow.x <= 0.0 && grow.y <= 0.0 {
+        return None;
+    }
+    Some((
+        egui::Rect::from_min_max(bound.min, bound.max + grow),
+        egui::Margin {
+            right: grow.x.round() as i8,
+            bottom: grow.y.round() as i8,
+            ..Default::default()
+        },
+    ))
+}
+
 /// Run `scroll` in a [`Ui::new_child`] bounded by `rect`, then report only the
 /// claim that fits the original `bound` back to the parent. `new_child` does
 /// not merge `min_rect`, so the expanded viewport can't ratchet auto-sized
@@ -190,9 +203,8 @@ fn show_expanded<R>(
     let mut child = ui.new_child(egui::UiBuilder::new().max_rect(rect));
     // Floating bars follow `clip_rect`. A parent clipped to the content box
     // would pull the bar back off the fill edge, so the clip may grow by the
-    // margin that was just reclaimed. It does not grow past that: a lane
-    // scroll (zero margin) keeps the parent's clip, and widgets outside the
-    // window stay clipped.
+    // margin that was just reclaimed. It does not grow past that, so widgets
+    // outside the window stay clipped.
     let parent_clip = ui.clip_rect();
     let allowance = egui::vec2(f32::from(margin.right), f32::from(margin.bottom));
     let allowed = parent_clip.expand2(allowance);
@@ -237,18 +249,17 @@ fn show_expanded<R>(
     out
 }
 
-/// Show `scroll` on [`ScrollEdge::Frame`]: the bar sits on the frame fill
-/// edge (or the split pane's separator). Capped scrolls
-/// (`max_width`/`max_height` below the bound) keep their own edge — use
-/// [`show_dialog_scroll`] for those. Strips that share the frame with
-/// siblings use [`show_overflow`], which stays on [`ScrollEdge::Lane`].
+/// Show `scroll` with the bar on the frame fill edge (or the split pane's
+/// separator). See [`scroll_edge_expand`]. A cap below the lane keeps that
+/// gap — [`show_dialog_scroll`] and [`show_overflow`] widen only the axes
+/// that already fill the lane.
 pub fn show_scroll_edge<R>(
     ui: &mut egui::Ui,
     scroll: egui::ScrollArea,
     add_contents: impl FnOnce(&mut egui::Ui) -> R,
 ) -> egui::containers::scroll_area::ScrollAreaOutput<R> {
     let bound = ui.available_rect_before_wrap();
-    let Some((rect, margin)) = scroll_edge_expand(ui, ScrollEdge::Frame) else {
+    let Some((rect, margin)) = scroll_edge_expand(ui) else {
         return scroll.show(ui, add_contents);
     };
     show_expanded(
@@ -272,7 +283,7 @@ pub fn show_scroll_edge_fit<R>(
     add_contents: impl FnOnce(&mut egui::Ui) -> R,
 ) -> egui::containers::scroll_area::ScrollAreaOutput<R> {
     let bound = ui.available_rect_before_wrap();
-    let Some((rect, margin)) = scroll_edge_expand(ui, ScrollEdge::Frame) else {
+    let Some((rect, margin)) = scroll_edge_expand(ui) else {
         return scroll.show(ui, add_contents);
     };
     show_expanded(
@@ -310,34 +321,10 @@ pub fn show_dialog_scroll_mod<R>(
     add_contents: impl FnOnce(&mut egui::Ui) -> R,
 ) -> egui::containers::scroll_area::ScrollAreaOutput<R> {
     let bound = ui.available_rect_before_wrap();
-    let avail = bound.size();
-    let Some((edge, _)) = scroll_edge_expand(ui, ScrollEdge::Frame) else {
+    let Some((rect, content_margin)) = capped_frame_edge(ui, max_w, max_h) else {
         return modify(dialog_scroll(max_w, max_h)).show(ui, add_contents);
     };
-    let px = one_pixel(ui);
-    // A cap that already leaves a gap keeps that gap. Only an axis that fills
-    // the lane moves out to the frame edge.
-    let grow = egui::vec2(
-        if max_w + px >= avail.x {
-            (edge.max.x - bound.max.x).max(0.0)
-        } else {
-            0.0
-        },
-        if max_h + px >= avail.y {
-            (edge.max.y - bound.max.y).max(0.0)
-        } else {
-            0.0
-        },
-    );
-    if grow.x <= 0.0 && grow.y <= 0.0 {
-        return modify(dialog_scroll(max_w, max_h)).show(ui, add_contents);
-    }
-    let rect = egui::Rect::from_min_max(bound.min, bound.max + grow);
-    let content_margin = egui::Margin {
-        right: grow.x.round() as i8,
-        bottom: grow.y.round() as i8,
-        ..Default::default()
-    };
+    let grow = rect.max - bound.max;
     show_expanded(
         ui,
         bound,
@@ -417,9 +404,9 @@ fn axis_limit(avail: f32, clip: f32, max_rect: f32) -> f32 {
 
 /// Paint `add_contents` in place when it fits. Scroll it when it does not.
 ///
-/// This is [`ScrollEdge::Lane`]: the strip keeps the rect it was given and the
-/// parent's clip. It does not move out to a frame stroke. A scroll that *is*
-/// the frame body uses [`show_scroll_edge`] instead.
+/// When the strip scrolls, its bar uses the same fill edge as every other
+/// scroll ([`capped_frame_edge`]): only an axis the strip already fills moves
+/// out to the stroke, and the clip grows by that margin alone.
 ///
 /// The first overflowing pass is discarded, so the clipped frame is not shown.
 /// Later passes use a both-axis strip capped to the visible pane (`min_scrolled_*`
@@ -491,33 +478,40 @@ pub fn show_overflow<R>(
         } else {
             remembered.y.max(row)
         };
-        // Lane: the viewport is the rect this strip was given. Growing it to
-        // the frame stroke extends the clip and paints siblings' buttons
-        // outside the window.
         let bound = ui.available_rect_before_wrap();
+        let (rect, content_margin) =
+            capped_frame_edge(ui, scroll_w, scroll_h).unwrap_or((bound, egui::Margin::ZERO));
+        let grow = rect.max - bound.max;
         let out = show_expanded(
             ui,
             bound,
-            bound,
+            rect,
             scroll_both()
                 .id_salt(id)
                 .scroll_source(SCROLL_SOURCE_NO_DRAG)
                 .auto_shrink([false, true])
                 .min_scrolled_width(1.0)
                 .min_scrolled_height(1.0)
-                .max_width(scroll_w)
-                .max_height(scroll_h),
+                .max_width(scroll_w + grow.x)
+                .max_height(scroll_h + grow.y)
+                .content_margin(content_margin),
             // Y follows the painted content. `inner_rect` is captured before
             // egui auto-shrinks, so claiming it would reserve `max_height` even
             // when the row only overflows sideways.
             egui::Vec2b::new(false, true),
-            egui::Margin::ZERO,
+            content_margin,
             |ui| {
                 enable_dense_row_extend(ui);
                 add_contents(ui)
             },
         );
-        let size = out.content_size;
+        // `content_size` includes `content_margin`. Drop it so the next frame's
+        // overflow check still measures the widgets.
+        let size = out.content_size
+            - egui::vec2(
+                f32::from(content_margin.right),
+                f32::from(content_margin.bottom),
+            );
         ui.ctx().data_mut(|d| d.insert_temp(size_id, size));
         out.inner
     } else {
@@ -1292,6 +1286,92 @@ mod tests {
         assert!(
             failures.is_empty(),
             "overflow strip painted outside the frame:\n{}",
+            failures.join("\n")
+        );
+    }
+
+    /// A full-width overflow strip uses the same fill edge as a frame-body scroll.
+    #[test]
+    fn overflow_scrollbar_sits_on_the_frame_edge() {
+        let scales = [1.0_f32, 1.25, 1.5, 2.0];
+        let mut failures = Vec::new();
+        for ppp in scales {
+            let ctx = egui::Context::default();
+            ctx.set_pixels_per_point(ppp);
+            crate::theme::apply(&ctx);
+            ctx.all_styles_mut(|style| style.spacing.scroll = crate::theme::scroll_style());
+            let mut gap = f32::NAN;
+            let mut bar_seen = false;
+            let mut detail = String::new();
+            for frame in 0..6 {
+                let input = egui::RawInput {
+                    screen_rect: Some(egui::Rect::from_min_size(
+                        egui::Pos2::ZERO,
+                        egui::vec2(900.0, 600.0),
+                    )),
+                    time: Some(frame as f64 * 0.1),
+                    predicted_dt: 0.1,
+                    ..Default::default()
+                };
+                let out = ctx.run_ui(input, |ui| {
+                    egui::Area::new(egui::Id::new(("overflow_edge", ppp.to_bits())))
+                        .fixed_pos(egui::pos2(40.0, 40.0))
+                        .constrain_to(ui.ctx().content_rect())
+                        .show(ui.ctx(), |ui| {
+                            crate::theme::popup_frame(ui).show(ui, |ui| {
+                                ui.set_max_width(220.0);
+                                show_overflow(ui, "row", 1.0, |ui| {
+                                    ui.horizontal(|ui| {
+                                        ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
+                                        for label in ["Programs", "Items", "Coordinates", "Tools"] {
+                                            let _ = ui.button(label);
+                                        }
+                                    });
+                                });
+                            });
+                        });
+                });
+                let area =
+                    ctx.memory(|m| m.area_rect(egui::Id::new(("overflow_edge", ppp.to_bits()))));
+                if let Some(win) = area {
+                    let bar_right = out
+                        .shapes
+                        .iter()
+                        .filter_map(|c| match &c.shape {
+                            egui::Shape::Rect(r)
+                                if r.rect.height() <= 14.0
+                                    && r.rect.width() > 40.0
+                                    && r.rect.min.y >= win.top()
+                                    && r.rect.max.x <= win.right() + 8.0 =>
+                            {
+                                Some(r.rect.max.x)
+                            }
+                            _ => None,
+                        })
+                        .fold(f32::NEG_INFINITY, f32::max);
+                    if bar_right.is_finite() {
+                        bar_seen = true;
+                        gap = win.right() - bar_right;
+                        detail = format!(
+                            "ppp={ppp} frame={frame} gap={gap:.2} win={win:?} bar_right={bar_right:.2}"
+                        );
+                    }
+                }
+                out.drop_without_applying_deltas();
+            }
+            if !bar_seen {
+                failures.push(format!("ppp={ppp}: no horizontal bar"));
+            } else {
+                let px = 1.0 / ppp;
+                let miss = (gap - 1.0).abs();
+                if miss > px + 0.05 {
+                    failures.push(format!("{detail} miss={miss:.2} px={px:.2}"));
+                }
+            }
+        }
+        assert!(
+            failures.is_empty(),
+            "overflow scrollbar left the frame edge:\n{}",
             failures.join("\n")
         );
     }
