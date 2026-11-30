@@ -370,6 +370,24 @@ pub fn notifications_enabled() -> Result<bool, AndroidError> {
     })
 }
 
+/// Open the system App info screen for `package`.
+///
+/// Android stores a bound program as its package name. The Files app cannot
+/// show another app's install directory, so the program-form folder uses this.
+pub fn open_app_info(package: &str) -> Result<(), AndroidError> {
+    let code = with_bridge(|env, class| {
+        let package = env.new_string(package)?;
+        env.call_static_method(
+            class,
+            jni_str!("openAppInfo"),
+            jni_sig!("(Ljava/lang/String;)I"),
+            &[(&package).into()],
+        )?
+        .i()
+    })?;
+    status::check(code)
+}
+
 pub fn open_notification_settings() -> Result<(), AndroidError> {
     with_bridge(|env, class| {
         env.call_static_method(

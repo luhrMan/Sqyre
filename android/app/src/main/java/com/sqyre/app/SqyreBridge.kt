@@ -9,6 +9,7 @@ import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Path
+import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import android.util.Log
@@ -293,6 +294,28 @@ object SqyreBridge {
     @JvmStatic
     fun notificationsEnabled(): Boolean =
         appContext?.getSystemService(NotificationManager::class.java)?.areNotificationsEnabled() ?: false
+
+    /**
+     * System App info for [packageName]. The running-program path on Android is
+     * a package, and the Files app cannot browse another app's install directory.
+     */
+    @JvmStatic
+    fun openAppInfo(packageName: String): Int = guarded("openAppInfo") {
+        val ctx = appContext ?: return@guarded REJECTED
+        val pkg = packageName.trim()
+        if (pkg.isEmpty()) return@guarded REJECTED
+        try {
+            ctx.packageManager.getApplicationInfo(pkg, 0)
+        } catch (e: PackageManager.NameNotFoundException) {
+            return@guarded APP_NOT_FOUND
+        }
+        ctx.startActivity(
+            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
+                .setData(Uri.fromParts("package", pkg, null))
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+        )
+        OK
+    }
 
     @JvmStatic
     fun openNotificationSettings() {
