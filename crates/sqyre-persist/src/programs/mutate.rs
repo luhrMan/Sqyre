@@ -527,7 +527,11 @@ impl ProgramCatalog {
             // Propagate to atlas member lists within this program.
             if old != new {
                 for atlas in p.atlases.values_mut() {
-                    for member in atlas.collections.iter_mut() {
+                    for member in atlas
+                        .collections
+                        .iter_mut()
+                        .chain(atlas.disabled.iter_mut())
+                    {
                         if member == old {
                             *member = new.to_string();
                         }
@@ -562,6 +566,7 @@ impl ProgramCatalog {
         let p = self.program_mut(program)?;
         for atlas in p.atlases.values_mut() {
             atlas.collections.retain(|c| c != name);
+            atlas.disabled.retain(|c| c != name);
         }
         let fs_warn = if is_safe_fs_entity_name(program) && is_safe_fs_entity_name(name) {
             if path.is_file() {

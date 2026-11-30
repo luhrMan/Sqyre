@@ -217,5 +217,13 @@ pub(super) fn encode_atlas(atlas: &ProgramAtlas) -> Value {
         .map(|c| Value::String(c.clone()))
         .collect();
     map.insert(Value::String("collections".into()), Value::Sequence(cols));
+    if !atlas.disabled.is_empty() {
+        let disabled: Vec<Value> = atlas
+            .disabled
+            .iter()
+            .map(|c| Value::String(c.clone()))
+            .collect();
+        map.insert(Value::String("disabled".into()), Value::Sequence(disabled));
+    }
     Value::Mapping(map)
 }

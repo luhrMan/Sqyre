@@ -266,10 +266,21 @@ pub(super) fn parse_collection(name: &str, v: &Value) -> ProgramCollection {
     col
 }
 
+fn yaml_string_list(v: Option<&Value>) -> Vec<String> {
+    let Some(Value::Sequence(items)) = v else {
+        return Vec::new();
+    };
+    items
+        .iter()
+        .filter_map(|c| c.as_str().map(str::to_string))
+        .filter(|s| !s.is_empty())
+        .collect()
+}
+
 pub(super) fn parse_atlas(name: &str, v: &Value) -> ProgramAtlas {
     let mut atlas = ProgramAtlas {
         name: name.to_string(),
-        collections: Vec::new(),
+        ..Default::default()
     };
     let Some(map) = v.as_mapping() else {
         return atlas;
@@ -280,13 +291,12 @@ pub(super) fn parse_atlas(name: &str, v: &Value) -> ProgramAtlas {
     {
         atlas.name = n.to_string();
     }
-    if let Some(Value::Sequence(cols)) = map.get(Value::String("collections".into())) {
-        atlas.collections = cols
-            .iter()
-            .filter_map(|c| c.as_str().map(str::to_string))
-            .filter(|s| !s.is_empty())
-            .collect();
-    }
+    atlas.collections = yaml_string_list(map.get(Value::String("collections".into())));
+    atlas.disabled = yaml_string_list(map.get(Value::String("disabled".into())));
+    // Disabled is a subset of members. A name that is not in the atlas is dropped.
+    atlas
+        .disabled
+        .retain(|name| atlas.collections.iter().any(|member| member == name));
     atlas
 }
 

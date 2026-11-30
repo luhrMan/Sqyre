@@ -114,6 +114,19 @@ pub struct ProgramAtlas {
     pub name: String,
     /// Member Collection names in this program.
     pub collections: Vec<String>,
+    /// Members of `collections` that stay in the atlas but are skipped by Navigate Select.
+    pub disabled: Vec<String>,
+}
+
+impl ProgramAtlas {
+    /// Collections Navigate Select will walk. Disabled names stay on `collections`.
+    pub fn enabled_collections(&self) -> Vec<String> {
+        self.collections
+            .iter()
+            .filter(|name| !self.disabled.iter().any(|disabled| disabled == *name))
+            .cloned()
+            .collect()
+    }
 }
 
 #[derive(Debug, Clone, Default)]

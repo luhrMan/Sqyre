@@ -459,21 +459,31 @@ Game:
       collections:
         - BagArea
         - EquipArea
+      disabled:
+        - EquipArea
+        - NotAMember
 "#;
         let mut cat = catalog_yaml(yaml);
         let atlas = cat.lookup_atlas("Game", "Inventory").unwrap();
         assert_eq!(atlas.collections, vec!["BagArea", "EquipArea"]);
+        assert_eq!(atlas.disabled, vec!["EquipArea"]);
+        assert_eq!(atlas.enabled_collections(), vec!["BagArea"]);
 
         let encoded = cat.to_yaml_value(&Value::Mapping(Mapping::new()));
         let reparsed = ProgramCatalog::from_yaml_value(&encoded).unwrap();
         let atlas = reparsed.lookup_atlas("Game", "Inventory").unwrap();
         assert_eq!(atlas.name, "Inventory");
         assert_eq!(atlas.collections, vec!["BagArea", "EquipArea"]);
+        assert_eq!(atlas.disabled, vec!["EquipArea"]);
 
         cat.rename_collection("Game", "BagArea", "Satchel").unwrap();
         assert_eq!(
             cat.lookup_atlas("Game", "Inventory").unwrap().collections,
             vec!["Satchel", "EquipArea"]
+        );
+        assert_eq!(
+            cat.lookup_atlas("Game", "Inventory").unwrap().disabled,
+            vec!["EquipArea"]
         );
         assert!(cat.get("Game").unwrap().collections.contains_key("Satchel"));
 
@@ -494,12 +504,21 @@ Game:
             cat.lookup_atlas("Game", "Inventory").unwrap().collections,
             vec!["Satchel", "GearArea"]
         );
+        assert_eq!(
+            cat.lookup_atlas("Game", "Inventory").unwrap().disabled,
+            vec!["GearArea"]
+        );
 
         cat.delete_collection("Game", "GearArea").unwrap();
         assert_eq!(
             cat.lookup_atlas("Game", "Inventory").unwrap().collections,
             vec!["Satchel"]
         );
+        assert!(cat
+            .lookup_atlas("Game", "Inventory")
+            .unwrap()
+            .disabled
+            .is_empty());
     }
 
     #[test]
@@ -1147,6 +1166,7 @@ Game:
             ProgramAtlas {
                 name: "Inv".into(),
                 collections: vec!["Bag".into(), "Keep".into()],
+                disabled: vec!["Bag".into()],
             },
         )
         .unwrap();
@@ -1166,6 +1186,10 @@ Game:
             cat.lookup_atlas("Alpha", "Inv").unwrap().collections,
             vec!["Satchel".to_string(), "Keep".to_string()]
         );
+        assert_eq!(
+            cat.lookup_atlas("Alpha", "Inv").unwrap().disabled,
+            vec!["Satchel".to_string()]
+        );
 
         cat.delete_collection("Alpha", "Satchel").unwrap();
         assert!(!cols.join("Satchel.png").exists());
@@ -1174,6 +1198,11 @@ Game:
             cat.lookup_atlas("Alpha", "Inv").unwrap().collections,
             vec!["Keep".to_string()]
         );
+        assert!(cat
+            .lookup_atlas("Alpha", "Inv")
+            .unwrap()
+            .disabled
+            .is_empty());
         assert!(!cat
             .get("Alpha")
             .unwrap()

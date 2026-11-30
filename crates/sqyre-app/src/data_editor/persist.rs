@@ -363,6 +363,7 @@ impl DataEditor {
                 let atlas = ProgramAtlas {
                     name: name.clone(),
                     collections: self.drafts.atlas.members.clone(),
+                    disabled: Vec::new(),
                 };
                 match catalog.upsert_atlas(&prog, atlas) {
                     Ok(()) => {
@@ -967,6 +968,7 @@ impl DataEditor {
         let atlas = ProgramAtlas {
             name: new_name.to_string(),
             collections: self.drafts.atlas.members.clone(),
+            disabled: Vec::new(),
         };
         if let Some(old) = self.nav.selected_entity.clone() {
             if old != new_name {
