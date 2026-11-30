@@ -56,6 +56,7 @@ Rules may stand without examples when the constraint is obvious. Every **Example
 | Action view tip hover / stick | [ui/action-view-tip.md](ui/action-view-tip.md) |
 | Image Search include / exclude items | [ui/image-search-targets.md](ui/image-search-targets.md) |
 | Action row drag grip / hit targets | [ui/action-row-drag.md](ui/action-row-drag.md) |
+| Drop in the empty space below the tree | [ui/action-tree-drop.md](ui/action-tree-drop.md) |
 | Overwrite / migrate / restore confirms | [ui/choice-confirms.md](ui/choice-confirms.md) |
 
 ## Runtime maps
