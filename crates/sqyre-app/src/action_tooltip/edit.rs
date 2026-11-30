@@ -89,7 +89,7 @@ pub fn paint_edit_fields(
                     "Mode",
                     h::WAIT_TIMING,
                     mode,
-                    &sqyre_domain::WaitMode::ALL,
+                    sqyre_domain::WaitMode::ALL,
                     sqyre_domain::WaitMode::ui_label,
                 );
             });
