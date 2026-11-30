@@ -237,17 +237,6 @@ pub fn response_danger_menu(ui: &egui::Ui, resp: &egui::Response, label: &str) -
     )
 }
 
-/// [`rect_danger_menu`] stretched across the current row.
-pub fn row_danger_menu(
-    ui: &egui::Ui,
-    id: egui::Id,
-    rect: egui::Rect,
-    anchor: Option<&egui::Response>,
-    label: &str,
-) -> bool {
-    row_context_menu(ui, id, rect, anchor, |ui| menu_item_danger(ui, label, true)).unwrap_or(false)
-}
-
 fn menu_button(ui: &mut egui::Ui, text: impl Into<egui::WidgetText>, enabled: bool) -> bool {
     ui.add_enabled(enabled, egui::Button::new(text)).clicked()
 }

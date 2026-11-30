@@ -362,8 +362,8 @@ impl DataEditor {
                 });
                 let atlas = ProgramAtlas {
                     name: name.clone(),
-                    collections: self.drafts.atlas.members.clone(),
-                    disabled: Vec::new(),
+                    collections: self.drafts.atlas.collection_names(),
+                    disabled: self.drafts.atlas.disabled_names(),
                 };
                 match catalog.upsert_atlas(&prog, atlas) {
                     Ok(()) => {
@@ -959,16 +959,17 @@ impl DataEditor {
             })
             .unwrap_or_default();
         for m in &self.drafts.atlas.members {
-            if !known.contains(m) {
+            if !known.contains(&m.name) {
                 return Err(sqyre_persist::PersistError::Message(format!(
-                    "collection {m:?} not in program {prog}"
+                    "collection {:?} not in program {prog}",
+                    m.name
                 )));
             }
         }
         let atlas = ProgramAtlas {
             name: new_name.to_string(),
-            collections: self.drafts.atlas.members.clone(),
-            disabled: Vec::new(),
+            collections: self.drafts.atlas.collection_names(),
+            disabled: self.drafts.atlas.disabled_names(),
         };
         if let Some(old) = self.nav.selected_entity.clone() {
             if old != new_name {

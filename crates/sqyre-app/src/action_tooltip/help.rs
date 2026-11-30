@@ -271,9 +271,9 @@ pub const DE_COLLECTION_AREA: &str =
 pub const DE_COLLECTION_ROWS: &str = "Number of rows in the collection grid.";
 pub const DE_COLLECTION_COLS: &str = "Number of columns in the collection grid.";
 pub const DE_ATLAS_MEMBERS: &str =
-    "Collections included in this Atlas. Neighbors are derived from their on-screen positions.";
+    "Collections included in this Atlas. Right-click one to edit it, disable it, or remove it from the atlas. Neighbors come from their on-screen positions.";
 pub const DE_ATLAS_PLANE: &str =
-    "Monitors behind Collections; neighbors from search-area positions.";
+    "Monitors behind Collections; neighbors from search-area positions. Right-click a collection to edit, disable, or remove it.";
 pub const DE_MASK_SHAPE: &str =
     "Rectangle or circle geometry for the mask. Numeric fields accept literals or {var} expressions.";
 pub const DE_MASK_IMAGE_MODE: &str =

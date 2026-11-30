@@ -24,7 +24,7 @@ pub(crate) use action_icons::{action_glyph_font, action_icon_side, VectorIcon};
 pub use context_menu::{
     context_menu_popup, menu_item, menu_item_danger, parent_popup, rect_context_menu,
     rect_danger_menu, register_nested_popup, response_context_menu, response_danger_menu,
-    row_context_menu, row_danger_menu,
+    row_context_menu,
 };
 pub use controls::{
     add_button, cancel_icon_button, clear_icon_button, confirm_icon_button, dirty_action_button,

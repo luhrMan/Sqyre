@@ -445,7 +445,7 @@ impl DataEditor {
                 false
             }
             EditorTab::Atlases => {
-                self.draw_atlases_form(ui, paint);
+                self.draw_atlases_form(ui, paint, settings);
                 false
             }
             EditorTab::ScreenCap => {

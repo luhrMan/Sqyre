@@ -258,11 +258,44 @@ impl Default for ItemFields {
     }
 }
 
+/// One collection on the atlas draft, including whether Navigate Select skips it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct AtlasMember {
+    pub name: String,
+    pub enabled: bool,
+}
+
 /// Atlas member-list draft fields.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct AtlasFields {
-    pub members: Vec<String>,
+    pub members: Vec<AtlasMember>,
     pub add: String,
+}
+
+impl AtlasFields {
+    pub(crate) fn collection_names(&self) -> Vec<String> {
+        self.members
+            .iter()
+            .map(|member| member.name.clone())
+            .collect()
+    }
+
+    pub(crate) fn disabled_names(&self) -> Vec<String> {
+        self.members
+            .iter()
+            .filter(|member| !member.enabled)
+            .map(|member| member.name.clone())
+            .collect()
+    }
+
+    /// Draft order and enable flags match the saved atlas.
+    pub(crate) fn matches_saved(&self, collections: &[String], disabled: &[String]) -> bool {
+        self.members.len() == collections.len()
+            && self.members.iter().zip(collections).all(|(member, name)| {
+                let saved_enabled = !disabled.iter().any(|disabled| disabled == name);
+                member.name == *name && member.enabled == saved_enabled
+            })
+    }
 }
 
 /// Point coordinate draft fields.
@@ -329,5 +362,27 @@ mod drafts_tests {
         assert!(d.tags.is_empty());
         assert!(d.tag_draft.is_empty());
         assert!(d.search_area.is_empty());
+    }
+
+    #[test]
+    fn atlas_draft_matches_saved_members_and_disabled_flags() {
+        let fields = AtlasFields {
+            members: vec![
+                AtlasMember {
+                    name: "Bag".into(),
+                    enabled: true,
+                },
+                AtlasMember {
+                    name: "Gear".into(),
+                    enabled: false,
+                },
+            ],
+            add: String::new(),
+        };
+        assert!(fields.matches_saved(&["Bag".into(), "Gear".into()], &["Gear".into()]));
+        assert!(!fields.matches_saved(&["Bag".into(), "Gear".into()], &[]));
+        assert!(!fields.matches_saved(&["Gear".into(), "Bag".into()], &["Gear".into()]));
+        assert_eq!(fields.collection_names(), vec!["Bag", "Gear"]);
+        assert_eq!(fields.disabled_names(), vec!["Gear"]);
     }
 }

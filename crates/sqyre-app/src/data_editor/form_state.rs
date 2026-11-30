@@ -1,5 +1,6 @@
 //! FormState trait: per-tab load / dirty / valid lifecycle.
 
+use super::form_fields::AtlasMember;
 use super::helpers::parse_i32;
 #[cfg(feature = "native-runtime")]
 use super::match_check;
@@ -503,7 +504,14 @@ impl FormState for AtlasesForm {
             return;
         };
         ed.drafts.name = atlas.name.clone();
-        ed.drafts.atlas.members = atlas.collections.clone();
+        ed.drafts.atlas.members = atlas
+            .collections
+            .iter()
+            .map(|name| AtlasMember {
+                enabled: !atlas.disabled.iter().any(|disabled| disabled == name),
+                name: name.clone(),
+            })
+            .collect();
         ed.drafts.atlas.add.clear();
         ed.previews.atlas.key = Some((prog.to_string(), name.to_string()));
     }
@@ -518,7 +526,11 @@ impl FormState for AtlasesForm {
         let Some(atlas) = catalog.get(prog).and_then(|p| p.atlases.get(ent)) else {
             return true;
         };
-        ed.drafts.name.trim() != atlas.name || ed.drafts.atlas.members != atlas.collections
+        ed.drafts.name.trim() != atlas.name
+            || !ed
+                .drafts
+                .atlas
+                .matches_saved(&atlas.collections, &atlas.disabled)
     }
 
     fn is_valid(ed: &DataEditor, _active_macro: Option<&Macro>) -> bool {

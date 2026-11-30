@@ -676,17 +676,65 @@ fn atlas_plane_desktop_bounds(
     }
 }
 
+/// Right-click action on one atlas collection, in the member list or on the plane.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum AtlasMemberMenuAction {
+    Edit,
+    ToggleEnabled,
+    Delete,
+}
+
+/// Menu shared by an atlas member row and a collection rectangle on the plane.
+pub(crate) fn atlas_member_menu(ui: &mut egui::Ui, enabled: bool) -> Option<AtlasMemberMenuAction> {
+    if crate::widgets::menu_item(ui, "Edit", true) {
+        return Some(AtlasMemberMenuAction::Edit);
+    }
+    let toggle = if enabled {
+        crate::tree_chrome::MENU_DISABLE
+    } else {
+        crate::tree_chrome::MENU_ENABLE
+    };
+    if crate::widgets::menu_item(ui, toggle, true) {
+        return Some(AtlasMemberMenuAction::ToggleEnabled);
+    }
+    if crate::widgets::menu_item_danger(ui, "Delete", true) {
+        return Some(AtlasMemberMenuAction::Delete);
+    }
+    None
+}
+
+/// One draft collection passed into the atlas plane.
+pub(crate) struct AtlasPreviewMember<'a> {
+    pub name: &'a str,
+    pub enabled: bool,
+}
+
+fn enabled_layout_nodes(
+    nodes: &[sqyre_domain::AtlasNode],
+    disabled: &std::collections::HashSet<&str>,
+) -> Vec<sqyre_domain::AtlasNode> {
+    nodes
+        .iter()
+        .filter(|node| !disabled.contains(node.collection.as_str()))
+        .cloned()
+        .collect()
+}
+
 /// Atlas-tab plane preview: monitor rectangles, collection capture images,
 /// grids, and derived neighbor arrows.
+///
+/// Disabled members stay on the plane but are left out of [`AtlasLayout`], so
+/// neighbor arrows connect around them. Returns a right-click menu pick.
 pub(crate) fn paint_zoomable_atlas_preview(
     ui: &mut egui::Ui,
     icons: &mut IconCache,
     catalog: sqyre_persist::CatalogView<'_>,
     program: &str,
-    members: &[String],
+    members: &[AtlasPreviewMember<'_>],
     view: &mut ImageViewTransform,
-) {
+) -> Option<(String, AtlasMemberMenuAction)> {
     use sqyre_domain::{assemble_atlas_nodes, AtlasLayout, CoordinateRef, Macro, NavDir};
+    use std::collections::HashSet;
 
     crate::widgets::section_separator(ui);
     crate::action_tooltip::help::tip(
@@ -695,9 +743,18 @@ pub(crate) fn paint_zoomable_atlas_preview(
     );
 
     let empty_macro = Macro::new("", 0, vec![]);
+    let names: Vec<String> = members
+        .iter()
+        .map(|member| member.name.to_string())
+        .collect();
+    let disabled: HashSet<&str> = members
+        .iter()
+        .filter(|member| !member.enabled)
+        .map(|member| member.name)
+        .collect();
     let (nodes, faults) = assemble_atlas_nodes(
         program,
-        members,
+        &names,
         |name| {
             let r = if program.is_empty() {
                 CoordinateRef(name.to_string())
@@ -723,20 +780,20 @@ pub(crate) fn paint_zoomable_atlas_preview(
     }
     if nodes.is_empty() {
         ui.weak("No resolvable Collections to preview.");
-        return;
+        return None;
     }
 
     let monitors = atlas_monitor_rects(catalog);
     let member_bounds: Vec<_> = nodes.iter().map(|n| n.bounds).collect();
     let (min_x, min_y, max_x, max_y) = atlas_plane_desktop_bounds(&monitors, &member_bounds);
-    let layout = AtlasLayout::new(nodes);
+    // Arrows use enabled collections only. Disabled rectangles are still painted below.
+    let layout = AtlasLayout::new(enabled_layout_nodes(&nodes, &disabled));
     let plane_w = (max_x - min_x).max(1) as f32;
     let plane_h = (max_y - min_y).max(1) as f32;
     let image_size = egui::vec2(plane_w, plane_h);
 
     // Prefetch collection capture textures so handles stay alive for painting.
-    let textures: Vec<Option<egui::TextureHandle>> = layout
-        .nodes()
+    let textures: Vec<Option<egui::TextureHandle>> = nodes
         .iter()
         .map(|n| {
             let path = catalog.collection_image_path(program, &n.collection);
@@ -814,14 +871,28 @@ pub(crate) fn paint_zoomable_atlas_preview(
         }
 
         let fill = theme::preview_selection_fill();
-        let stroke = egui::Stroke::new(1.5, theme::preview_selection_stroke());
+        let enabled_stroke = egui::Stroke::new(1.5, theme::preview_selection_stroke());
+        let disabled_stroke = egui::Stroke::new(
+            1.5,
+            theme::preview_selection_stroke()
+                .gamma_multiply(crate::tree_chrome::DISABLED_ROW_OPACITY),
+        );
         let arrow = egui::Stroke::new(2.0, theme::accent());
+        let mut picked = None;
 
-        for (i, node) in layout.nodes().iter().enumerate() {
+        for (i, node) in nodes.iter().enumerate() {
+            let enabled = !disabled.contains(node.collection.as_str());
             let (lx, ty, rx, by) = node.bounds;
             let tl = to_screen(lx, ty);
             let br = to_screen(rx, by);
             let rect = egui::Rect::from_min_max(tl, br);
+            let tint = if enabled {
+                egui::Color32::WHITE
+            } else {
+                egui::Color32::from_white_alpha(
+                    (crate::tree_chrome::DISABLED_ROW_OPACITY * 255.0) as u8,
+                )
+            };
             if let Some(Some(tex)) = textures.get(i) {
                 image_view::paint_checkerboard(
                     &painter,
@@ -833,21 +904,45 @@ pub(crate) fn paint_zoomable_atlas_preview(
                     tex.id(),
                     rect,
                     egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
-                    egui::Color32::WHITE,
+                    tint,
                 );
             } else {
-                painter.rect_filled(rect, 2.0, fill);
+                painter.rect_filled(
+                    rect,
+                    2.0,
+                    fill.gamma_multiply(if enabled {
+                        1.0
+                    } else {
+                        crate::tree_chrome::DISABLED_ROW_OPACITY
+                    }),
+                );
             }
-            painter.rect_stroke(rect, 2.0, stroke, egui::StrokeKind::Outside);
-            paint_grid_overlay_painter(&painter, rect, node.rows, node.cols);
+            painter.rect_stroke(
+                rect,
+                2.0,
+                if enabled {
+                    enabled_stroke
+                } else {
+                    disabled_stroke
+                },
+                egui::StrokeKind::Outside,
+            );
+            if enabled {
+                paint_grid_overlay_painter(&painter, rect, node.rows, node.cols);
+            }
             // Label with a small dark chip so it stays readable over capture images.
             let label_pos = egui::pos2(rect.left() + 4.0, rect.top() + 4.0);
             let label = node.collection.clone();
+            let label_color = theme::preview_label_fg().gamma_multiply(if enabled {
+                1.0
+            } else {
+                crate::tree_chrome::DISABLED_ROW_OPACITY
+            });
             let galley = single_line_galley(
                 ui,
                 &label,
                 small.clone(),
-                theme::preview_label_fg(),
+                label_color,
                 (rect.width() - 6.0).max(0.0),
             );
             let chip = egui::Rect::from_min_size(label_pos, galley.size() + egui::vec2(6.0, 2.0));
@@ -855,17 +950,44 @@ pub(crate) fn paint_zoomable_atlas_preview(
             painter.galley(
                 label_pos + egui::vec2(3.0, 1.0),
                 galley.clone(),
-                theme::preview_label_fg(),
+                label_color,
             );
             if galley.elided {
                 ui.interact(
                     chip,
-                    resp.id.with(("collection_label", i)),
+                    resp.id.with(("collection_label", &node.collection)),
                     egui::Sense::hover(),
                 )
                 .on_hover_text(label);
             }
+            let hit = rect.intersect(viewport);
+            if hit.is_positive() {
+                let anchor = ui.interact(
+                    hit,
+                    resp.id.with(("atlas_plane_member", &node.collection)),
+                    egui::Sense::hover(),
+                );
+                let a11y = if enabled {
+                    node.collection.clone()
+                } else {
+                    format!("{} (disabled)", node.collection)
+                };
+                anchor.clone().widget_info(|| {
+                    egui::WidgetInfo::labeled(egui::WidgetType::Label, true, a11y.clone())
+                });
+                let menu_id = resp.id.with(("atlas_plane_menu", &node.collection));
+                if let Some(action) =
+                    crate::widgets::rect_context_menu(ui, menu_id, hit, Some(&anchor), |ui| {
+                        atlas_member_menu(ui, enabled)
+                    })
+                    .flatten()
+                {
+                    picked = Some((node.collection.clone(), action));
+                }
+            }
+        }
 
+        for (i, node) in layout.nodes().iter().enumerate() {
             for (dir, dest) in layout.neighbor_links(i) {
                 let Some(dest_node) = layout.nodes().get(dest) else {
                     continue;
@@ -891,22 +1013,53 @@ pub(crate) fn paint_zoomable_atlas_preview(
         }
 
         paint_preview_frame(&painter, viewport);
+        let _ = image_view::handle_pan_drag(&resp, viewport, image_size, view);
+        paint_preview_floaters(
+            ui,
+            viewport,
+            false,
+            Some(view),
+            "Fit plane in viewport",
+            None,
+        );
+        picked
     }
-    let _ = image_view::handle_pan_drag(&resp, viewport, image_size, view);
-    paint_preview_floaters(
-        ui,
-        viewport,
-        false,
-        Some(view),
-        "Fit plane in viewport",
-        None,
-    );
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use sqyre_domain::ScalarValue;
+
+    #[test]
+    fn enabled_layout_omits_disabled_collections() {
+        use sqyre_domain::AtlasNode;
+        use std::collections::HashSet;
+
+        let nodes = vec![
+            AtlasNode {
+                collection: "Bag".into(),
+                bounds: (0, 0, 10, 10),
+                rows: 1,
+                cols: 1,
+            },
+            AtlasNode {
+                collection: "Gear".into(),
+                bounds: (20, 0, 30, 10),
+                rows: 1,
+                cols: 1,
+            },
+        ];
+        let disabled = HashSet::from(["Gear"]);
+        let enabled = enabled_layout_nodes(&nodes, &disabled);
+        assert_eq!(
+            enabled
+                .iter()
+                .map(|node| node.collection.as_str())
+                .collect::<Vec<_>>(),
+            vec!["Bag"]
+        );
+    }
 
     #[test]
     fn exclusive_pixel_size_normalizes_corners() {
