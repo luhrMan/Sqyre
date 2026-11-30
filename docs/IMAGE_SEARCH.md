@@ -25,7 +25,7 @@ On a hit, builtin variables include `ItemName`, `VariantName` (empty for Origina
 **Search area** comes from the Data Editor and is one of:
 
 1. **Desktop region** — a named screen rectangle. The whole capture is searched once per item.
-2. **Collection cell range** — `Program~Collection@r1,c1-r2,c2` (1-based, inclusive). Only those cells are captured; matching uses **placements** (below).
+2. **Collection cells** — a filled block is `Program~Collection@r1,c1-r2,c2` (1-based, inclusive). Any other selection is sorted cells joined by `+`, such as `Program~Collection@1,1+1,3+2,2`. Sqyre captures the bounding box once. A filled block is searched as that rectangle. A sparse set searches only the selected cells: Image Search builds placements from those cells, OCR blanks the holes, and Find Pixel drops hits that land in a hole.
 
 ![Two kinds of Search area](images/image-search-area-types.png)
 
@@ -35,7 +35,7 @@ Match centers feed **Output X** / **Output Y**. Nest a **Move** to `General~Imag
 
 ## Collection grids and placements
 
-A **Collection** has its own search bounds plus a **Rows** × **Cols** grid. When Image Search targets a cell range on that collection, Sqyre slides each item’s footprint through the selection **one cell at a time**. Each slide position is a **placement** (the pixel union of the covered cells).
+A **Collection** has its own search bounds plus a **Rows** × **Cols** grid. When Image Search targets cells on that collection, Sqyre slides each item’s footprint through the selection **one cell at a time**. A placement is kept only when every cell of the footprint is selected. Each slide position is a **placement** (the pixel union of the covered cells).
 
 ![Collection placements](images/image-search-collection-placements.png)
 
@@ -43,7 +43,7 @@ Examples on a selected 2×2 block:
 
 - **1×1 item** → 4 placements (every cell)
 - **2×2 item** → 1 placement (the whole block)
-- Footprint larger than the selection → no placements → that item is skipped
+- Footprint larger than the selection, or covering a cell that is not selected → no placements → that item is skipped
 
 Straddling a cell boundary does not count: a 1×1 search only accepts icons that sit inside one placement’s cells.
 
