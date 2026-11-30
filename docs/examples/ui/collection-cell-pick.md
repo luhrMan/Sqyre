@@ -1,4 +1,6 @@
-# Collection cell pick adds and removes rectangles
+# Search-area cell pick adds and removes rectangles
+
+The grid is the search area's rows and columns. The background is the saved example at `images/SearchAreas/{program}/{name}.png`. A name click on a search area still selects the whole rectangle; the grid control opens this picker.
 
 ## Rules
 

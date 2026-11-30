@@ -39,7 +39,6 @@ const DOCS_EDITOR_TABS: &[(&str, EditorTab)] = &[
     ("matchcheck", EditorTab::MatchCheck),
     ("points", EditorTab::Points),
     ("searchareas", EditorTab::SearchAreas),
-    ("collections", EditorTab::Collections),
     ("atlases", EditorTab::Atlases),
     ("overlay", EditorTab::Overlay),
 ];

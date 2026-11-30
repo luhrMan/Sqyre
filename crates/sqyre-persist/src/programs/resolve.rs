@@ -1,8 +1,8 @@
 //! Coordinate / entity resolution against the program catalog.
 
 use super::{
-    bucket_scale, collection_from, point_from, search_area_from, split_target, ProgramCatalog,
-    ProgramCollection, ProgramData, ProgramPoint, ProgramSearchArea,
+    bucket_scale, point_from, search_area_from, split_target, ProgramCatalog, ProgramData,
+    ProgramPoint, ProgramSearchArea,
 };
 use sqyre_domain::{
     grid_cell_rect, resolve_scalar_int, CoordinateRef, Macro, ScalarValue, PROGRAM_DELIMITER,
@@ -92,27 +92,6 @@ impl ProgramCatalog {
         }
         Err(PortError::not_found(format!(
             "search area {name:?} not found"
-        )))
-    }
-
-    pub fn lookup_collection(
-        &self,
-        r: &CoordinateRef,
-    ) -> std::result::Result<&ProgramCollection, PortError> {
-        let name = r.name();
-        if name.is_empty() {
-            return Err(PortError::invalid("empty collection reference"));
-        }
-        if let Some(prog) = r.program() {
-            return collection_from(self, prog, name);
-        }
-        for prog in self.programs.keys() {
-            if let Ok(c) = collection_from(self, prog, name) {
-                return Ok(c);
-            }
-        }
-        Err(PortError::not_found(format!(
-            "collection {name:?} not found"
         )))
     }
 
@@ -271,28 +250,30 @@ impl ProgramCatalog {
         })
     }
 
-    /// Full collection search-area rect and grid. Ignores any `@cell` suffix on `r`.
+    /// Full search-area rect and its grid. Ignores any `@cell` suffix on `r`.
     pub fn resolve_collection_area(
         &self,
         r: &CoordinateRef,
         macro_: &Macro,
     ) -> std::result::Result<CollectionArea, PortError> {
-        let col = self.lookup_collection(r)?;
-        if col.name.is_empty() {
-            return Err(PortError::invalid("collection has no search area name"));
+        let name = r.name();
+        if name.is_empty() {
+            return Err(PortError::invalid("empty search area reference"));
         }
         let sa_ref = match r.program() {
-            Some(prog) => CoordinateRef(format!("{prog}{PROGRAM_DELIMITER}{}", col.name)),
-            None => CoordinateRef(col.name.clone()),
+            Some(prog) => CoordinateRef(format!("{prog}{PROGRAM_DELIMITER}{name}")),
+            None => CoordinateRef(name.to_string()),
         };
         let (left, top, right, bottom) = self.resolve_search_area(&sa_ref, macro_)?;
+        let key = self.resolution_key().to_string();
+        let (sa, _, _) = self.lookup_search_area_sourced(&sa_ref, &key)?;
         Ok(CollectionArea {
             left,
             top,
             right,
             bottom,
-            rows: col.rows,
-            cols: col.cols,
+            rows: sa.rows.max(1),
+            cols: sa.cols.max(1),
         })
     }
 

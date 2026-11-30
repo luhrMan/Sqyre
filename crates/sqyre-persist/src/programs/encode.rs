@@ -76,15 +76,6 @@ pub(super) fn encode_program(data: &ProgramData, previous: &Mapping) -> Value {
     }
     map.insert(Value::String("masks".into()), Value::Mapping(masks));
 
-    let mut collections = Mapping::new();
-    for (k, col) in &data.collections {
-        collections.insert(Value::String(k.clone()), encode_collection(col));
-    }
-    map.insert(
-        Value::String("collections".into()),
-        Value::Mapping(collections),
-    );
-
     let mut atlases = Mapping::new();
     for (k, atlas) in &data.atlases {
         atlases.insert(Value::String(k.clone()), encode_atlas(atlas));
@@ -157,6 +148,14 @@ pub(super) fn encode_search_area(sa: &ProgramSearchArea) -> Value {
     map.insert(Value::String("topy".into()), sa.top_y.to_yaml_value());
     map.insert(Value::String("rightx".into()), sa.right_x.to_yaml_value());
     map.insert(Value::String("bottomy".into()), sa.bottom_y.to_yaml_value());
+    map.insert(
+        Value::String("rows".into()),
+        Value::Number(sa.rows.max(1).into()),
+    );
+    map.insert(
+        Value::String("cols".into()),
+        Value::Number(sa.cols.max(1).into()),
+    );
     Value::Mapping(map)
 }
 
@@ -194,14 +193,13 @@ pub(super) fn encode_mask(mask: &ProgramMask) -> Value {
     Value::Mapping(map)
 }
 
-pub(super) fn encode_collection(col: &ProgramCollection) -> Value {
+fn encode_member_id(id: &sqyre_domain::AtlasMemberId) -> Value {
     let mut map = Mapping::new();
+    map.insert(Value::String("name".into()), Value::String(id.name.clone()));
     map.insert(
-        Value::String("name".into()),
-        Value::String(col.name.clone()),
+        Value::String("kind".into()),
+        Value::String(id.kind.as_str().into()),
     );
-    map.insert(Value::String("rows".into()), Value::Number(col.rows.into()));
-    map.insert(Value::String("cols".into()), Value::Number(col.cols.into()));
     Value::Mapping(map)
 }
 
@@ -211,18 +209,10 @@ pub(super) fn encode_atlas(atlas: &ProgramAtlas) -> Value {
         Value::String("name".into()),
         Value::String(atlas.name.clone()),
     );
-    let cols: Vec<Value> = atlas
-        .collections
-        .iter()
-        .map(|c| Value::String(c.clone()))
-        .collect();
-    map.insert(Value::String("collections".into()), Value::Sequence(cols));
+    let members: Vec<Value> = atlas.members.iter().map(encode_member_id).collect();
+    map.insert(Value::String("members".into()), Value::Sequence(members));
     if !atlas.disabled.is_empty() {
-        let disabled: Vec<Value> = atlas
-            .disabled
-            .iter()
-            .map(|c| Value::String(c.clone()))
-            .collect();
+        let disabled: Vec<Value> = atlas.disabled.iter().map(encode_member_id).collect();
         map.insert(Value::String("disabled".into()), Value::Sequence(disabled));
     }
     Value::Mapping(map)

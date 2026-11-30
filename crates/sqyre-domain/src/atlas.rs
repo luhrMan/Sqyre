@@ -1,13 +1,73 @@
-//! Pure atlas layout: Collections placed by screen bounds, neighbors by geometry.
+//! Pure atlas layout: search areas and points placed by screen bounds.
 
 use crate::grid::grid_cell_rect;
-use crate::scalar::CoordinateRef;
 use serde::{Deserialize, Serialize};
 
-/// One Collection member of an atlas, with resolved pixel bounds and grid size.
+/// Whether an atlas member is a search area or a point.
+///
+/// A point and a search area may share a name; kind keeps them apart.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AtlasMemberKind {
+    SearchArea,
+    Point,
+}
+
+impl AtlasMemberKind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::SearchArea => "search_area",
+            Self::Point => "point",
+        }
+    }
+
+    pub fn parse(s: &str) -> Option<Self> {
+        match s {
+            "search_area" => Some(Self::SearchArea),
+            "point" => Some(Self::Point),
+            _ => None,
+        }
+    }
+
+    /// User-facing noun ("search area", "point").
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::SearchArea => "search area",
+            Self::Point => "point",
+        }
+    }
+}
+
+/// Name plus kind of one atlas member.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct AtlasMemberId {
+    pub name: String,
+    pub kind: AtlasMemberKind,
+}
+
+impl AtlasMemberId {
+    pub fn search_area(name: impl Into<String>) -> Self {
+        Self {
+            name: name.into(),
+            kind: AtlasMemberKind::SearchArea,
+        }
+    }
+
+    pub fn point(name: impl Into<String>) -> Self {
+        Self {
+            name: name.into(),
+            kind: AtlasMemberKind::Point,
+        }
+    }
+}
+
+/// One atlas member with resolved pixel bounds and grid size.
+///
+/// Points use a 1×1 grid and a 1px rect `(x, y, x+1, y+1)` so neighbor
+/// overlap stays strict (`a0 < b1 && b0 < a1`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AtlasNode {
-    pub collection: String,
+    pub member: AtlasMemberId,
     /// Inclusive screen rect `(left, top, right, bottom)`.
     pub bounds: (i32, i32, i32, i32),
     pub rows: i32,
@@ -46,49 +106,52 @@ const EDGE_SLACK: i32 = 4;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum AtlasMemberFault {
     Lookup {
-        collection: String,
+        member: AtlasMemberId,
         detail: String,
     },
     BadGrid {
-        collection: String,
+        member: AtlasMemberId,
         rows: i32,
         cols: i32,
     },
     Bounds {
-        collection: String,
+        member: AtlasMemberId,
         detail: String,
     },
 }
 
 impl AtlasMemberFault {
-    pub fn collection(&self) -> &str {
+    pub fn member(&self) -> &AtlasMemberId {
         match self {
-            Self::Lookup { collection, .. }
-            | Self::BadGrid { collection, .. }
-            | Self::Bounds { collection, .. } => collection,
+            Self::Lookup { member, .. }
+            | Self::BadGrid { member, .. }
+            | Self::Bounds { member, .. } => member,
         }
+    }
+
+    pub fn name(&self) -> &str {
+        self.member().name.as_str()
     }
 }
 
 /// Resolve each member into an [`AtlasNode`].
 ///
-/// `lookup` returns the collection grid `(rows, cols)`. `resolve_area` returns
-/// the pixel bounds of the full grid (`1,1` through `rows,cols`). A failure is
-/// recorded and the remaining members still run.
+/// `lookup` returns `(rows, cols)` for a search area, or `(1, 1)` for a point.
+/// `resolve_bounds` returns the member's pixel rect. A failure is recorded and
+/// the remaining members still run.
 pub fn assemble_atlas_nodes(
-    program: &str,
-    members: &[String],
-    lookup: impl Fn(&str) -> Result<(i32, i32), String>,
-    resolve_area: impl Fn(&CoordinateRef) -> Result<(i32, i32, i32, i32), String>,
+    members: &[AtlasMemberId],
+    lookup: impl Fn(&AtlasMemberId) -> Result<(i32, i32), String>,
+    resolve_bounds: impl Fn(&AtlasMemberId) -> Result<(i32, i32, i32, i32), String>,
 ) -> (Vec<AtlasNode>, Vec<AtlasMemberFault>) {
     let mut nodes = Vec::with_capacity(members.len());
     let mut faults = Vec::new();
-    for name in members {
-        let (rows, cols) = match lookup(name) {
+    for member in members {
+        let (rows, cols) = match lookup(member) {
             Ok(grid) => grid,
             Err(detail) => {
                 faults.push(AtlasMemberFault::Lookup {
-                    collection: name.clone(),
+                    member: member.clone(),
                     detail,
                 });
                 continue;
@@ -96,22 +159,21 @@ pub fn assemble_atlas_nodes(
         };
         if rows < 1 || cols < 1 {
             faults.push(AtlasMemberFault::BadGrid {
-                collection: name.clone(),
+                member: member.clone(),
                 rows,
                 cols,
             });
             continue;
         }
-        let cell = CoordinateRef::collection(program, name, 1, 1, rows, cols);
-        match resolve_area(&cell) {
+        match resolve_bounds(member) {
             Ok(bounds) => nodes.push(AtlasNode {
-                collection: name.clone(),
+                member: member.clone(),
                 bounds,
                 rows,
                 cols,
             }),
             Err(detail) => faults.push(AtlasMemberFault::Bounds {
-                collection: name.clone(),
+                member: member.clone(),
                 detail,
             }),
         }
@@ -136,9 +198,17 @@ impl AtlasLayout {
         self.nodes.len()
     }
 
-    /// Index of the node named `collection`, if present.
-    pub fn find_collection(&self, collection: &str) -> Option<usize> {
-        self.nodes.iter().position(|n| n.collection == collection)
+    /// Index of the first node with this name, if present.
+    ///
+    /// Start input is a name. When a point and a search area share it, the
+    /// earlier member wins.
+    pub fn find_name(&self, name: &str) -> Option<usize> {
+        self.nodes.iter().position(|n| n.member.name == name)
+    }
+
+    /// Index of the node with this id, if present.
+    pub fn find_member(&self, id: &AtlasMemberId) -> Option<usize> {
+        self.nodes.iter().position(|n| &n.member == id)
     }
 
     /// Pixel rect of a single cell (1-based). Returns `None` when out of range.
@@ -162,8 +232,9 @@ impl AtlasLayout {
     }
 
     /// Move one step in `dir`. Stays in-grid when possible; otherwise hops to a
-    /// geometrically adjacent member. When no neighbor exists, wraps or clamps
-    /// within the current collection per `wrap`.
+    /// geometrically adjacent member. A 1×1 area or point leaves the member
+    /// immediately. When no neighbor exists, wraps or clamps within the
+    /// current member per `wrap`.
     pub fn step(&self, pos: AtlasPos, dir: NavDir, wrap: bool) -> AtlasPos {
         let Some(node) = self.nodes.get(pos.node) else {
             return pos;
@@ -375,17 +446,21 @@ mod tests {
 
     #[test]
     fn assemble_keeps_good_members_and_records_faults() {
-        let members = vec!["Ok".into(), "Bad".into(), "Miss".into(), "Area".into()];
+        let members = vec![
+            AtlasMemberId::search_area("Ok"),
+            AtlasMemberId::search_area("Bad"),
+            AtlasMemberId::point("Miss"),
+            AtlasMemberId::search_area("Area"),
+        ];
         let (nodes, faults) = assemble_atlas_nodes(
-            "Game",
             &members,
-            |name| match name {
+            |member| match member.name.as_str() {
                 "Ok" | "Area" => Ok((2, 3)),
                 "Bad" => Ok((0, 2)),
                 _ => Err("missing".into()),
             },
-            |cell| {
-                if cell.as_str().starts_with("Game~Area@") {
+            |member| {
+                if member.name == "Area" {
                     Err("no area".into())
                 } else {
                     Ok((0, 0, 10, 10))
@@ -393,33 +468,60 @@ mod tests {
             },
         );
         assert_eq!(nodes.len(), 1);
-        assert_eq!(nodes[0].collection, "Ok");
+        assert_eq!(nodes[0].member.name, "Ok");
+        assert_eq!(nodes[0].member.kind, AtlasMemberKind::SearchArea);
         assert_eq!(nodes[0].bounds, (0, 0, 10, 10));
         assert_eq!(nodes[0].rows, 2);
         assert_eq!(nodes[0].cols, 3);
         assert!(matches!(
             &faults[0],
             AtlasMemberFault::BadGrid {
-                collection,
+                member,
                 rows: 0,
                 cols: 2,
-            } if collection == "Bad"
+            } if member.name == "Bad"
         ));
         assert!(matches!(
             &faults[1],
-            AtlasMemberFault::Lookup { collection, detail }
-                if collection == "Miss" && detail == "missing"
+            AtlasMemberFault::Lookup { member, detail }
+                if member.name == "Miss"
+                    && member.kind == AtlasMemberKind::Point
+                    && detail == "missing"
         ));
         assert!(matches!(
             &faults[2],
-            AtlasMemberFault::Bounds { collection, detail }
-                if collection == "Area" && detail == "no area"
+            AtlasMemberFault::Bounds { member, detail }
+                if member.name == "Area" && detail == "no area"
         ));
+    }
+
+    #[test]
+    fn one_by_one_and_point_step_to_a_neighbor() {
+        let layout = AtlasLayout::new(vec![
+            node("Cell", (0, 0, 10, 10), 1, 1),
+            AtlasNode {
+                member: AtlasMemberId::point("Mark"),
+                bounds: (20, 0, 21, 10),
+                rows: 1,
+                cols: 1,
+            },
+        ]);
+        let hop = layout.step(
+            AtlasPos {
+                node: 0,
+                row: 1,
+                col: 1,
+            },
+            NavDir::Right,
+            false,
+        );
+        assert_eq!(hop.node, 1);
+        assert_eq!(layout.nodes()[hop.node].member.kind, AtlasMemberKind::Point);
     }
 
     fn node(name: &str, bounds: (i32, i32, i32, i32), rows: i32, cols: i32) -> AtlasNode {
         AtlasNode {
-            collection: name.into(),
+            member: AtlasMemberId::search_area(name),
             bounds,
             rows,
             cols,

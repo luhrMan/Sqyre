@@ -3,12 +3,12 @@
 use super::{
     delete_named_entity, delete_resolution_entity, encode_program, rename_keyed_map,
     rename_resolution_entity, upsert_named_entity, upsert_resolution_entity, ProgramAtlas,
-    ProgramCatalog, ProgramCollection, ProgramData, ProgramItem, ProgramMask, ProgramPoint,
-    ProgramSearchArea,
+    ProgramCatalog, ProgramData, ProgramItem, ProgramMask, ProgramPoint, ProgramSearchArea,
 };
 use crate::error::{PersistError, Result};
 use crate::fs_name::{is_safe_fs_entity_name, validate_fs_entity_name};
 use serde_yaml::{Mapping, Value};
+use sqyre_domain::AtlasMemberKind;
 use sqyre_domain::PROGRAM_DELIMITER;
 use sqyre_ports::PortError;
 use std::collections::BTreeMap;
@@ -117,7 +117,7 @@ impl ProgramCatalog {
             super::name_tag::strip(&mut other.tags, &other.name);
         }
         self.programs.insert(new.to_string(), data);
-        // Move item icons / masks / collections with the program so nested assets stay reachable.
+        // Move item icons / masks / search-area images with the program.
         let fs_warn = if is_safe_fs_entity_name(old) {
             self.rename_program_asset_dirs(old, new)
         } else {
@@ -127,16 +127,16 @@ impl ProgramCatalog {
         Ok(fs_warn)
     }
 
-    /// Rename `images/{icons|masks|Collections}/{old}` → `{new}` (best-effort).
+    /// Rename `images/{icons|masks|SearchAreas}/{old}` → `{new}` (best-effort).
     fn rename_program_asset_dirs(&self, old: &str, new: &str) -> FsWarn {
         let mut warnings = Vec::new();
         for (label, src, dst) in [
             ("icons", self.icons_dir(old), self.icons_dir(new)),
             ("masks", self.masks_dir(old), self.masks_dir(new)),
             (
-                "collections",
-                self.collections_dir(old),
-                self.collections_dir(new),
+                "search areas",
+                self.search_areas_dir(old),
+                self.search_areas_dir(new),
             ),
         ] {
             if !src.is_dir() {
@@ -201,13 +201,13 @@ impl ProgramCatalog {
             let mut warnings = Vec::new();
             let icons = self.icons_dir(name);
             let masks = self.masks_dir(name);
-            let collections = self.collections_dir(name);
+            let search_areas = self.search_areas_dir(name);
             crate::invalidate_icon_fs_cache_under(&icons);
             crate::invalidate_icon_fs_cache_under(&masks);
             for (label, path) in [
                 ("icons", icons),
                 ("masks", masks),
-                ("collections", collections),
+                ("search areas", search_areas),
             ] {
                 if !path.exists() {
                     continue;
@@ -382,11 +382,25 @@ impl ProgramCatalog {
             "point",
             |p| &mut p.points,
             |pt, n| pt.name = n,
-        )
+        )?;
+        if old != new {
+            if let Some(p) = self.programs.get_mut(program) {
+                for atlas in p.atlases.values_mut() {
+                    retarget_atlas_member(atlas, AtlasMemberKind::Point, old, new);
+                }
+            }
+        }
+        Ok(())
     }
 
     pub fn delete_point(&mut self, program: &str, name: &str) -> Result<()> {
-        delete_resolution_entity(self, program, name, "point", |p| &mut p.points)
+        delete_resolution_entity(self, program, name, "point", |p| &mut p.points)?;
+        if let Some(p) = self.programs.get_mut(program) {
+            for atlas in p.atlases.values_mut() {
+                drop_atlas_member(atlas, AtlasMemberKind::Point, name);
+            }
+        }
+        Ok(())
     }
 
     /// Remove every point in `program` (all resolution buckets).
@@ -398,12 +412,17 @@ impl ProgramCatalog {
         Ok(())
     }
 
-    pub fn upsert_search_area(&mut self, program: &str, area: ProgramSearchArea) -> Result<()> {
+    pub fn upsert_search_area(&mut self, program: &str, mut area: ProgramSearchArea) -> Result<()> {
+        area.rows = area.rows.max(1);
+        area.cols = area.cols.max(1);
         let key = area.name.clone();
         upsert_resolution_entity(self, program, key, area, |p| &mut p.search_areas)
     }
 
     pub fn rename_search_area(&mut self, program: &str, old: &str, new: &str) -> Result<FsWarn> {
+        let new = new.trim();
+        let old_path = self.search_area_image_path(program, old);
+        let new_path = self.search_area_image_path(program, new);
         rename_resolution_entity(
             self,
             program,
@@ -413,30 +432,32 @@ impl ProgramCatalog {
             |p| &mut p.search_areas,
             |sa, n| sa.name = n,
         )?;
-        // Collection name == search-area name; rename the matching collection too.
-        let mut fs_warn = None;
         if old != new {
-            let has_col = self
-                .get(program)
-                .is_some_and(|p| p.collections.contains_key(old));
-            if has_col {
-                merge_fs_warning(&mut fs_warn, self.rename_collection(program, old, new)?);
+            if let Some(p) = self.programs.get_mut(program) {
+                for atlas in p.atlases.values_mut() {
+                    retarget_atlas_member(atlas, AtlasMemberKind::SearchArea, old, new);
+                }
             }
         }
-        Ok(fs_warn)
+        Ok(rename_image_file(
+            program,
+            old,
+            new,
+            &old_path,
+            &new_path,
+            "search areas",
+        ))
     }
 
     pub fn delete_search_area(&mut self, program: &str, name: &str) -> Result<FsWarn> {
+        let path = self.search_area_image_path(program, name);
         delete_resolution_entity(self, program, name, "search area", |p| &mut p.search_areas)?;
-        // Collection name == search-area name; drop the matching collection too.
-        let has_col = self
-            .get(program)
-            .is_some_and(|p| p.collections.contains_key(name));
-        if has_col {
-            self.delete_collection(program, name)
-        } else {
-            Ok(None)
+        if let Some(p) = self.programs.get_mut(program) {
+            for atlas in p.atlases.values_mut() {
+                drop_atlas_member(atlas, AtlasMemberKind::SearchArea, name);
+            }
         }
+        Ok(remove_image_file(program, name, &path, "search area"))
     }
 
     pub fn upsert_mask(&mut self, program: &str, mask: ProgramMask) -> Result<()> {
@@ -495,84 +516,6 @@ impl ProgramCatalog {
                 match std::fs::remove_file(&path) {
                     Ok(()) => None,
                     Err(e) => Some(format!("could not remove mask image: {e}")),
-                }
-            } else {
-                None
-            }
-        } else {
-            None
-        };
-        Ok(fs_warn)
-    }
-
-    pub fn upsert_collection(
-        &mut self,
-        program: &str,
-        collection: ProgramCollection,
-    ) -> Result<()> {
-        let key = collection.name.clone();
-        upsert_named_entity(self, program, key, collection, |p| &mut p.collections)
-    }
-
-    pub fn rename_collection(&mut self, program: &str, old: &str, new: &str) -> Result<FsWarn> {
-        let new = new.trim();
-        validate_fs_entity_name(new)?;
-        let old_path = self.collection_image_path(program, old);
-        let new_path = self.collection_image_path(program, new);
-        {
-            let p = self.program_mut(program)?;
-            rename_keyed_map(&mut p.collections, old, new, "collection", |col, n| {
-                col.name = n
-            })?;
-            // Propagate to atlas member lists within this program.
-            if old != new {
-                for atlas in p.atlases.values_mut() {
-                    for member in atlas
-                        .collections
-                        .iter_mut()
-                        .chain(atlas.disabled.iter_mut())
-                    {
-                        if member == old {
-                            *member = new.to_string();
-                        }
-                    }
-                }
-            }
-        }
-        let fs_warn = if old != new
-            && is_safe_fs_entity_name(program)
-            && is_safe_fs_entity_name(old)
-            && old_path.is_file()
-        {
-            let mut warnings = Vec::new();
-            if let Some(parent) = new_path.parent() {
-                if let Err(e) = std::fs::create_dir_all(parent) {
-                    push_fs_err(&mut warnings, "could not create collections dir", e);
-                }
-            }
-            if let Err(e) = std::fs::rename(&old_path, &new_path) {
-                push_fs_err(&mut warnings, "could not rename collection image", e);
-            }
-            take_fs_warning(warnings)
-        } else {
-            None
-        };
-        Ok(fs_warn)
-    }
-
-    pub fn delete_collection(&mut self, program: &str, name: &str) -> Result<FsWarn> {
-        let path = self.collection_image_path(program, name);
-        delete_named_entity(self, program, name, "collection", |p| &mut p.collections)?;
-        let p = self.program_mut(program)?;
-        for atlas in p.atlases.values_mut() {
-            atlas.collections.retain(|c| c != name);
-            atlas.disabled.retain(|c| c != name);
-        }
-        let fs_warn = if is_safe_fs_entity_name(program) && is_safe_fs_entity_name(name) {
-            if path.is_file() {
-                match std::fs::remove_file(&path) {
-                    Ok(()) => None,
-                    Err(e) => Some(format!("could not remove collection image: {e}")),
                 }
             } else {
                 None
@@ -729,6 +672,59 @@ fn merge_program_data_prefer_imported(live: &mut ProgramData, imported: &Program
     merge_map_prefer_imported(&mut live.coord_scales, &imported.coord_scales);
     merge_map_prefer_imported(&mut live.items, &imported.items);
     merge_map_prefer_imported(&mut live.masks, &imported.masks);
-    merge_map_prefer_imported(&mut live.collections, &imported.collections);
     merge_map_prefer_imported(&mut live.atlases, &imported.atlases);
+}
+
+fn retarget_atlas_member(atlas: &mut ProgramAtlas, kind: AtlasMemberKind, old: &str, new: &str) {
+    for member in atlas.members.iter_mut().chain(atlas.disabled.iter_mut()) {
+        if member.kind == kind && member.name == old {
+            member.name = new.to_string();
+        }
+    }
+}
+
+fn drop_atlas_member(atlas: &mut ProgramAtlas, kind: AtlasMemberKind, name: &str) {
+    atlas
+        .members
+        .retain(|member| !(member.kind == kind && member.name == name));
+    atlas
+        .disabled
+        .retain(|member| !(member.kind == kind && member.name == name));
+}
+
+fn rename_image_file(
+    program: &str,
+    old: &str,
+    new: &str,
+    old_path: &Path,
+    new_path: &Path,
+    label: &str,
+) -> FsWarn {
+    if old == new
+        || !is_safe_fs_entity_name(program)
+        || !is_safe_fs_entity_name(old)
+        || !old_path.is_file()
+    {
+        return None;
+    }
+    let mut warnings = Vec::new();
+    if let Some(parent) = new_path.parent() {
+        if let Err(e) = std::fs::create_dir_all(parent) {
+            push_fs_err(&mut warnings, &format!("could not create {label} dir"), e);
+        }
+    }
+    if let Err(e) = std::fs::rename(old_path, new_path) {
+        push_fs_err(&mut warnings, &format!("could not rename {label} image"), e);
+    }
+    take_fs_warning(warnings)
+}
+
+fn remove_image_file(program: &str, name: &str, path: &Path, label: &str) -> FsWarn {
+    if !(is_safe_fs_entity_name(program) && is_safe_fs_entity_name(name) && path.is_file()) {
+        return None;
+    }
+    match std::fs::remove_file(path) {
+        Ok(()) => None,
+        Err(e) => Some(format!("could not remove {label} image: {e}")),
+    }
 }

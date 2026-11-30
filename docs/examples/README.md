@@ -36,7 +36,7 @@ Rules may stand without examples when the constraint is obvious. Every **Example
 | Dialogs do not runaway-grow | [ui/dialog-layout.md](ui/dialog-layout.md) |
 | Scrollbars sit on a declared edge | [ui/scroll-edge.md](ui/scroll-edge.md) |
 | Cell selection strokes stay inside | [ui/cell-strokes.md](ui/cell-strokes.md) |
-| Collection cell pick adds and removes rectangles | [ui/collection-cell-pick.md](ui/collection-cell-pick.md) |
+| Search-area cell pick adds and removes rectangles | [ui/collection-cell-pick.md](ui/collection-cell-pick.md) |
 | Layout chrome write-back | [ui/persisted-ui.md](ui/persisted-ui.md) |
 
 ### Product UX
@@ -52,7 +52,7 @@ Rules may stand without examples when the constraint is obvious. Every **Example
 | Variable-ref fields, autocomplete, pills | [ui/var-ref-fields.md](ui/var-ref-fields.md) |
 | Destructive remove confirms + Delete-key hygiene | [ui/destructive-confirm.md](ui/destructive-confirm.md) |
 | Action row menu: Else and Disable | [ui/action-row-menu.md](ui/action-row-menu.md) |
-| Atlas collection edit, disable, delete | [ui/atlas-members.md](ui/atlas-members.md) |
+| Atlas member edit, disable, delete | [ui/atlas-members.md](ui/atlas-members.md) |
 | Action view tip hover / stick | [ui/action-view-tip.md](ui/action-view-tip.md) |
 | Image Search include / exclude items | [ui/image-search-targets.md](ui/image-search-targets.md) |
 | Action row drag grip / hit targets | [ui/action-row-drag.md](ui/action-row-drag.md) |

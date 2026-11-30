@@ -127,7 +127,7 @@ pub fn initialize_directories() -> Result<()> {
             sqyre_dir().join("images/process"),
             sqyre_dir().join("images/ScreenCap"),
             screen_cap_trash_path(),
-            sqyre_dir().join("images/Collections"),
+            sqyre_dir().join("images/SearchAreas"),
             sqyre_dir().join("images/masks"),
             variables_path(),
         ] {

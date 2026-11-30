@@ -46,7 +46,6 @@ const CAPTURE_PENDING: &str = "Capturing…";
 pub enum PreviewKind {
     Point,
     SearchArea,
-    Collection,
 }
 
 /// Full-res Match Check inputs plus the downscaled underlay they paint onto.
@@ -375,7 +374,7 @@ impl PreviewTooltipCache {
                     PreviewRefresh::None,
                     TOOLTIP_MAX_DIM,
                 );
-                let show_size = matches!(kind, PreviewKind::SearchArea | PreviewKind::Collection);
+                let show_size = matches!(kind, PreviewKind::SearchArea);
                 show_preview_hover_ui(response, |ui| match &preview {
                     Ok(ready) => {
                         paint_preview(ui, &ready.texture, &ready.caption, show_size, ready.marker)
@@ -433,7 +432,7 @@ impl PreviewTooltipCache {
                 ui,
                 &ready.texture,
                 &ready.caption,
-                matches!(kind, PreviewKind::SearchArea | PreviewKind::Collection),
+                matches!(kind, PreviewKind::SearchArea),
                 ready.marker,
             ),
             Err(err) if choose_app => self.paint_no_saved_screen_inline(ui, &err),
@@ -484,7 +483,7 @@ impl PreviewTooltipCache {
             }
             Err(err) => Err((label.clone(), err)),
         };
-        let show_size = matches!(kind, PreviewKind::SearchArea | PreviewKind::Collection);
+        let show_size = matches!(kind, PreviewKind::SearchArea);
         show_preview_hover_ui(response, |ui| {
             ui.add(egui::Label::new(label.as_str()).wrap());
             if !help.is_empty() {

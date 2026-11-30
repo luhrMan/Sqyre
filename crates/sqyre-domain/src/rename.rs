@@ -8,7 +8,6 @@ pub enum ProgramEntityKind {
     Point,
     SearchArea,
     Item,
-    Collection,
     Atlas,
 }
 
@@ -31,8 +30,8 @@ impl Macro {
 
         let mut changed = false;
         self.root.walk_mut(&mut |a| match kind {
-            ProgramEntityKind::Point => {
-                if let ActionKind::Move { point, .. } = &mut a.kind {
+            ProgramEntityKind::Point => match &mut a.kind {
+                ActionKind::Move { point, .. } => {
                     if point.is_collection() {
                         return;
                     }
@@ -42,26 +41,15 @@ impl Macro {
                         changed = true;
                     }
                 }
-            }
-            ProgramEntityKind::SearchArea => {
-                let search_area = match &mut a.kind {
-                    ActionKind::ImageSearch(d) => Some(&mut d.search_area),
-                    ActionKind::Ocr(d) => Some(&mut d.search_area),
-                    ActionKind::FindPixel(d) => Some(&mut d.search_area),
-                    _ => None,
-                };
-                if let Some(search_area) = search_area {
-                    if search_area.is_collection() {
-                        return;
-                    }
-                    let next = rename_coordinate_entity(search_area, program, old_name, new_name);
-                    if next != *search_area {
-                        *search_area = next;
-                        changed = true;
-                    }
+                ActionKind::NavigateSelect(data)
+                    if data.program == program && data.inputs.collection == old_name =>
+                {
+                    data.inputs.collection = new_name.to_string();
+                    changed = true;
                 }
-            }
-            ProgramEntityKind::Collection => match &mut a.kind {
+                _ => {}
+            },
+            ProgramEntityKind::SearchArea => match &mut a.kind {
                 ActionKind::Move { point, .. } => {
                     if !point.is_collection() {
                         return;
@@ -72,21 +60,21 @@ impl Macro {
                         changed = true;
                     }
                 }
-                ActionKind::ImageSearch(d) => rename_collection_search_area(
+                ActionKind::ImageSearch(d) => rename_search_area_ref(
                     &mut d.search_area,
                     program,
                     old_name,
                     new_name,
                     &mut changed,
                 ),
-                ActionKind::Ocr(d) => rename_collection_search_area(
+                ActionKind::Ocr(d) => rename_search_area_ref(
                     &mut d.search_area,
                     program,
                     old_name,
                     new_name,
                     &mut changed,
                 ),
-                ActionKind::FindPixel(d) => rename_collection_search_area(
+                ActionKind::FindPixel(d) => rename_search_area_ref(
                     &mut d.search_area,
                     program,
                     old_name,
@@ -294,20 +282,18 @@ pub fn rename_coordinate_program(
     ref_.with_entity_name(new_program, ref_.name())
 }
 
-/// Rename the collection a search-area ref points at; sets `changed` on write.
-fn rename_collection_search_area(
+/// Rename a search-area ref (whole rectangle or cell range); sets `changed` on write.
+fn rename_search_area_ref(
     search_area: &mut CoordinateRef,
     program: &str,
     old_name: &str,
     new_name: &str,
     changed: &mut bool,
 ) {
-    if search_area.is_collection() {
-        let next = rename_coordinate_entity(search_area, program, old_name, new_name);
-        if next != *search_area {
-            *search_area = next;
-            *changed = true;
-        }
+    let next = rename_coordinate_entity(search_area, program, old_name, new_name);
+    if next != *search_area {
+        *search_area = next;
+        *changed = true;
     }
 }
 

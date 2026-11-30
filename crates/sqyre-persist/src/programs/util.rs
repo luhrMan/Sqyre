@@ -251,17 +251,3 @@ pub(super) fn search_area_from<'a>(
 pub(super) fn bucket_scale(program: &ProgramData, res_key: &str) -> f32 {
     program.coord_scales.get(res_key).copied().unwrap_or(1.0)
 }
-
-pub(super) fn collection_from<'a>(
-    cat: &'a ProgramCatalog,
-    program: &str,
-    name: &str,
-) -> std::result::Result<&'a ProgramCollection, PortError> {
-    let p = cat
-        .programs
-        .get(program)
-        .ok_or_else(|| PortError::not_found(format!("program {program:?} not found")))?;
-    p.collections
-        .get(name)
-        .ok_or_else(|| PortError::not_found(format!("collection {name:?} not in {program}")))
-}

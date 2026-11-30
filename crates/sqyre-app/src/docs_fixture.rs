@@ -44,6 +44,8 @@ pub fn demo_catalog() -> ProgramCatalog {
                 top_y: ScalarValue::Int(100),
                 right_x: ScalarValue::Int(900),
                 bottom_y: ScalarValue::Int(600),
+                rows: 1,
+                cols: 1,
             },
         )
         .expect("upsert Main area");

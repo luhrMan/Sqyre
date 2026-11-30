@@ -138,14 +138,21 @@ impl CoordinateResolver for CatalogResolver<'_> {
         self.0.resolve_search_area(r, macro_)
     }
 
-    fn collection_grid(&self, program: &str, collection: &str) -> Result<(i32, i32), PortError> {
+    fn member_grid(
+        &self,
+        program: &str,
+        member: &sqyre_domain::AtlasMemberId,
+    ) -> Result<(i32, i32), PortError> {
+        if member.kind == sqyre_domain::AtlasMemberKind::Point {
+            return Ok((1, 1));
+        }
         let r = if program.is_empty() {
-            CoordinateRef(collection.to_string())
+            CoordinateRef(member.name.clone())
         } else {
-            CoordinateRef(format!("{program}~{collection}"))
+            CoordinateRef(format!("{program}~{}", member.name))
         };
-        let col = self.0.lookup_collection(&r)?;
-        Ok((col.rows, col.cols))
+        let sa = self.0.lookup_search_area(&r, self.0.resolution_key())?;
+        Ok((sa.rows.max(1), sa.cols.max(1)))
     }
 
     fn collection_area(
@@ -156,8 +163,12 @@ impl CoordinateResolver for CatalogResolver<'_> {
         self.0.resolve_collection_area(r, macro_)
     }
 
-    fn atlas_members(&self, program: &str, atlas: &str) -> Result<Vec<String>, PortError> {
-        Ok(self.0.lookup_atlas(program, atlas)?.enabled_collections())
+    fn atlas_members(
+        &self,
+        program: &str,
+        atlas: &str,
+    ) -> Result<Vec<sqyre_domain::AtlasMemberId>, PortError> {
+        Ok(self.0.lookup_atlas(program, atlas)?.enabled_members())
     }
 }
 
@@ -238,19 +249,16 @@ Game:
           topy: 0
           rightx: 100
           bottomy: 80
-  collections:
-    Arena:
-      name: Arena
-      rows: 4
-      cols: 5
+          rows: 4
+          cols: 5
   atlases:
     Inventory:
       name: Inventory
-      collections:
-        - Arena
-        - Chest
+      members:
+        - {name: Arena, kind: search_area}
+        - {name: Chest, kind: search_area}
       disabled:
-        - Chest
+        - {name: Chest, kind: search_area}
 "#;
         let v: Value = serde_yaml::from_str(yaml).unwrap();
         let mut cat = ProgramCatalog::from_yaml_value(&v).unwrap();
@@ -263,8 +271,11 @@ Game:
     fn catalog_resolver_resolves_point_and_area() {
         let cat = sample_catalog();
         assert_eq!(
-            cat.lookup_atlas("Game", "Inventory").unwrap().collections,
-            vec!["Arena".to_string(), "Chest".to_string()]
+            cat.lookup_atlas("Game", "Inventory").unwrap().members,
+            vec![
+                sqyre_domain::AtlasMemberId::search_area("Arena"),
+                sqyre_domain::AtlasMemberId::search_area("Chest"),
+            ]
         );
         let resolver = CatalogResolver((&cat).into());
         let m = Macro::new("t", 0, vec![]);
@@ -280,7 +291,12 @@ Game:
                 .unwrap(),
             (0, 0, 100, 80)
         );
-        assert_eq!(resolver.collection_grid("Game", "Arena").unwrap(), (4, 5));
+        assert_eq!(
+            resolver
+                .member_grid("Game", &sqyre_domain::AtlasMemberId::search_area("Arena"))
+                .unwrap(),
+            (4, 5)
+        );
         let arena_area = resolver
             .collection_area(&CoordinateRef("Game~Arena@1,1-1,1".into()), &m)
             .unwrap();
@@ -288,7 +304,7 @@ Game:
         assert_eq!((arena_area.rows, arena_area.cols), (4, 5));
         assert_eq!(
             resolver.atlas_members("Game", "Inventory").unwrap(),
-            vec!["Arena".to_string()]
+            vec![sqyre_domain::AtlasMemberId::search_area("Arena")]
         );
     }
 

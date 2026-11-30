@@ -123,7 +123,7 @@ pub const FOREACH_SKIP_BLANK: &str = "Skip empty lines in the source.";
 pub const FOREACH_ADD_SOURCE: &str =
     "Add another column source. Right-click a source to remove it.";
 pub const FOREACH_CELLS: &str =
-    "Collection cells to visit (1×1, row-major). A filled block or individual cells. Sets CellX/CellY and Cell Bounds vars.";
+    "Search-area cells to visit (1×1, row-major). A filled block or individual cells. Sets CellX/CellY and Cell Bounds vars.";
 
 // --- Detection shared ---
 
@@ -195,7 +195,7 @@ pub const PIXEL_TOLERANCE: &str = "Allowed per-channel color distance from the t
 // --- Navigate Select ---
 
 pub const NAV_PROGRAM: &str = "Program whose Atlas this navigator uses.";
-pub const NAV_ATLAS: &str = "Atlas name within the program (group of Collections).";
+pub const NAV_ATLAS: &str = "Atlas name within the program (search areas and points).";
 pub const NAV_CHORD_UP: &str = "Hotkey that moves selection up.";
 pub const NAV_CHORD_DOWN: &str = "Hotkey that moves selection down.";
 pub const NAV_CHORD_LEFT: &str = "Hotkey that moves selection left.";
@@ -266,14 +266,12 @@ pub const DE_SCREENCAP_NEW_ITEM: &str =
 #[cfg(feature = "native-runtime")]
 pub const DE_MATCHCHECK_BOUNDS: &str =
     "Search-area bounds for the live template match preview; relative to one monitor; integers or {var}.";
-pub const DE_COLLECTION_AREA: &str =
-    "Search area this collection covers. The collection takes the same name.";
-pub const DE_COLLECTION_ROWS: &str = "Number of rows in the collection grid.";
-pub const DE_COLLECTION_COLS: &str = "Number of columns in the collection grid.";
+pub const DE_COLLECTION_ROWS: &str = "Number of rows in this search area's grid.";
+pub const DE_COLLECTION_COLS: &str = "Number of columns in this search area's grid.";
 pub const DE_ATLAS_MEMBERS: &str =
-    "Collections included in this Atlas. Right-click one to edit it, disable it, or remove it from the atlas. Neighbors come from their on-screen positions.";
+    "Search areas and points in this atlas. Right-click one to edit it, disable it, or remove it from the atlas. Neighbors come from their on-screen positions.";
 pub const DE_ATLAS_PLANE: &str =
-    "Monitors behind Collections; neighbors from search-area positions. Right-click a collection to edit, disable, or remove it.";
+    "Monitors behind search areas and points. Search areas use their saved example; points are a marker. Right-click a member to edit, disable, or remove it. Disabled members are skipped by neighbor arrows.";
 pub const DE_MASK_SHAPE: &str =
     "Rectangle or circle geometry for the mask. Numeric fields accept literals or {var} expressions.";
 pub const DE_MASK_IMAGE_MODE: &str =

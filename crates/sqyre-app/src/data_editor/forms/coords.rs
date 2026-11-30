@@ -81,7 +81,9 @@ impl DataEditor {
         ctx: FormCtx<'_>,
     ) {
         let catalog = paint.catalog;
-        let CatalogPaint { previews, .. } = paint;
+        let CatalogPaint {
+            icons, previews, ..
+        } = paint;
         let FormCtx {
             screen_click,
             active_macro,
@@ -98,6 +100,76 @@ impl DataEditor {
             &self.drafts.rect.bottom,
         );
         paint_name_field(ui, &mut self.drafts.name);
+        let rows = parse_i32(&self.drafts.rows).unwrap_or(1).max(1);
+        let cols = parse_i32(&self.drafts.cols).unwrap_or(1).max(1);
+        crate::widgets::wrapped_row(ui, |ui| {
+            crate::widgets::num_text_field_opts(
+                ui,
+                egui_phosphor::regular::ROWS,
+                "Rows",
+                help::DE_COLLECTION_ROWS,
+                &mut self.drafts.rows,
+                crate::widgets::NumFieldOpts {
+                    width: 80.0,
+                    range: 1..=i32::MAX,
+                },
+            );
+            crate::widgets::num_text_field_opts(
+                ui,
+                egui_phosphor::regular::COLUMNS,
+                "Cols",
+                help::DE_COLLECTION_COLS,
+                &mut self.drafts.cols,
+                crate::widgets::NumFieldOpts {
+                    width: 80.0,
+                    range: 1..=i32::MAX,
+                },
+            );
+        });
+        if let (Some(prog), Some(area_name)) = (
+            self.nav.selected_program.clone(),
+            self.nav.selected_entity.clone(),
+        ) {
+            let path = catalog.search_area_image_path(&prog, &area_name);
+            let capturing = self.jobs.collection_capture_pending.is_some();
+            let mut replace = false;
+            crate::widgets::wrapped_row(ui, |ui| {
+                let tip = if path.is_file() {
+                    ht::ED_COLLECTION_IMAGE
+                } else {
+                    ht::ED_COLLECTION_IMAGE_MISSING
+                };
+                let img = crate::widgets::icon_button(ui, egui_phosphor::regular::IMAGE, tip);
+                show_file_hover(
+                    ui,
+                    &img,
+                    icons,
+                    path.as_path(),
+                    &format!("{prog}{PROGRAM_DELIMITER}{area_name}"),
+                );
+                if ui
+                    .add_enabled(
+                        !capturing,
+                        crate::widgets::IconButton::new(
+                            egui_phosphor::regular::CAMERA,
+                            ht::ED_REPLACE_COLLECTION_IMAGE,
+                            None,
+                        ),
+                    )
+                    .clicked()
+                {
+                    replace = true;
+                }
+                if capturing {
+                    crate::widgets::brand_spinner(ui);
+                }
+            });
+            if replace && !capturing {
+                if let Err(e) = self.start_collection_capture(catalog, &prog, &area_name) {
+                    self.set_err(e);
+                }
+            }
+        }
         self.paint_monitor_slot(ui);
         self.sync_coord_preview_view();
         let refresh = if self.previews.take_force() {
@@ -111,7 +183,7 @@ impl DataEditor {
             ty,
             rx,
             by,
-            None,
+            Some((rows, cols)),
             refresh,
             &mut self.previews.coord.transform,
         );

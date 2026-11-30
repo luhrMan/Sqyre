@@ -24,7 +24,6 @@ impl EditorSection {
             Self::Coordinates => &[
                 EditorTab::Points,
                 EditorTab::SearchAreas,
-                EditorTab::Collections,
                 EditorTab::Atlases,
             ],
             Self::Tools => &[EditorTab::ScreenCap, EditorTab::MatchCheck],
@@ -50,7 +49,6 @@ pub(crate) enum EditorTab {
     MatchCheck,
     Points,
     SearchAreas,
-    Collections,
     Atlases,
     Overlay,
 }
@@ -72,7 +70,6 @@ impl EditorTab {
         Self::MatchCheck,
         Self::Points,
         Self::SearchAreas,
-        Self::Collections,
         Self::Atlases,
         Self::Overlay,
     ];
@@ -95,7 +92,6 @@ impl EditorTab {
             Self::MatchCheck => "Match Check",
             Self::Points => "Points",
             Self::SearchAreas => "Search Areas",
-            Self::Collections => "Collections",
             Self::Atlases => "Atlases",
             Self::Overlay => "Overlay",
         }
@@ -114,7 +110,6 @@ impl EditorTab {
             Self::MatchCheck => MAGNIFYING_GLASS,
             Self::Points => crate::model_icons::POINT,
             Self::SearchAreas => crate::model_icons::SEARCH_AREA,
-            Self::Collections => crate::model_icons::COLLECTION,
             Self::Atlases => crate::model_icons::ATLAS,
             Self::Overlay => crate::model_icons::OVERLAY,
         }
@@ -157,8 +152,7 @@ impl EditorTab {
                 "goto",
             ],
             Self::Points => &["point", "coordinate", "model", "goto"],
-            Self::SearchAreas => &["search", "area", "model", "goto"],
-            Self::Collections => &["collection", "model", "goto"],
+            Self::SearchAreas => &["search", "area", "grid", "model", "goto"],
             Self::Atlases => &["atlas", "model", "goto"],
             Self::Overlay => &["overlay", "button", "model", "tools", "goto"],
         }
@@ -192,7 +186,6 @@ impl EditorTab {
             Self::Points => Some("point"),
             Self::SearchAreas => Some("search area"),
             Self::Masks => Some("mask"),
-            Self::Collections => Some("collection"),
             Self::Atlases => Some("atlas"),
             Self::Overlay => Some("overlay button"),
             Self::ScreenCap | Self::MatchCheck => None,
@@ -255,7 +248,6 @@ mod tests {
                 | EditorTab::MatchCheck
                 | EditorTab::Points
                 | EditorTab::SearchAreas
-                | EditorTab::Collections
                 | EditorTab::Atlases
                 | EditorTab::Overlay => {}
             }

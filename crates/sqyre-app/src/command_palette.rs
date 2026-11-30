@@ -597,20 +597,6 @@ fn push_catalog_entities(
                         .collect()
                 });
             }
-            EditorTab::Collections => {
-                push_program_rows(out, catalog, tab, "Collection", |prog| {
-                    prog.collections
-                        .iter()
-                        .map(|(k, collection)| {
-                            (
-                                k.clone(),
-                                nonempty_or(collection.name.as_str(), k),
-                                Vec::new(),
-                            )
-                        })
-                        .collect()
-                });
-            }
             EditorTab::Atlases => push_program_rows(out, catalog, tab, "Atlas", |prog| {
                 prog.atlases
                     .iter()

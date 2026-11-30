@@ -78,26 +78,6 @@ data_editor_atlases|800x600|overlap|Sqyre ↔ Data Editor
 data_editor_atlases|800x600|overlap|Sqyre ↔ Settings
 data_editor_atlases|915x412|overlap|Sqyre ↔ Data Editor
 data_editor_atlases|915x412|overlap|Sqyre ↔ Settings
-data_editor_collections|1024x640|overlap|Sqyre ↔ Data Editor
-data_editor_collections|1024x640|overlap|Sqyre ↔ Settings
-data_editor_collections|1280x720@1.5|overlap|Sqyre ↔ Data Editor
-data_editor_collections|1280x720@1.5|overlap|Sqyre ↔ Settings
-data_editor_collections|1280x720@2.0|overlap|Sqyre ↔ Data Editor
-data_editor_collections|1280x720@2.0|overlap|Sqyre ↔ Settings
-data_editor_collections|1280x720|overlap|Sqyre ↔ Data Editor
-data_editor_collections|1280x720|overlap|Sqyre ↔ Settings
-data_editor_collections|1920x1080|overlap|Sqyre ↔ Data Editor
-data_editor_collections|1920x1080|overlap|Sqyre ↔ Settings
-data_editor_collections|412x915|overlap|Sqyre ↔ Data Editor
-data_editor_collections|412x915|overlap|Sqyre ↔ Settings
-data_editor_collections|480x360|overlap|Sqyre ↔ Data Editor
-data_editor_collections|480x360|overlap|Sqyre ↔ Settings
-data_editor_collections|640x480|overlap|Sqyre ↔ Data Editor
-data_editor_collections|640x480|overlap|Sqyre ↔ Settings
-data_editor_collections|800x600|overlap|Sqyre ↔ Data Editor
-data_editor_collections|800x600|overlap|Sqyre ↔ Settings
-data_editor_collections|915x412|overlap|Sqyre ↔ Data Editor
-data_editor_collections|915x412|overlap|Sqyre ↔ Settings
 data_editor_items|1024x640|overlap|Sqyre ↔ Data Editor
 data_editor_items|1024x640|overlap|Sqyre ↔ Settings
 data_editor_items|1280x720@1.5|overlap|Sqyre ↔ Data Editor

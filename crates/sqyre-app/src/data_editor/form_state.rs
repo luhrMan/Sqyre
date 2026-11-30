@@ -31,7 +31,6 @@ pub(crate) fn load_tab(
         EditorTab::Points => PointsForm::load(ed, catalog, settings),
         EditorTab::SearchAreas => SearchAreasForm::load(ed, catalog, settings),
         EditorTab::Masks => MasksForm::load(ed, catalog, settings),
-        EditorTab::Collections => CollectionsForm::load(ed, catalog, settings),
         EditorTab::Atlases => AtlasesForm::load(ed, catalog, settings),
         EditorTab::ScreenCap => ScreenCapForm::load(ed, catalog, settings),
         EditorTab::MatchCheck => MatchCheckForm::load(ed, catalog, settings),
@@ -51,7 +50,6 @@ pub(crate) fn dirty_tab(
         EditorTab::Points => PointsForm::is_dirty(ed, catalog, settings),
         EditorTab::SearchAreas => SearchAreasForm::is_dirty(ed, catalog, settings),
         EditorTab::Masks => MasksForm::is_dirty(ed, catalog, settings),
-        EditorTab::Collections => CollectionsForm::is_dirty(ed, catalog, settings),
         EditorTab::Atlases => AtlasesForm::is_dirty(ed, catalog, settings),
         EditorTab::ScreenCap => ScreenCapForm::is_dirty(ed, catalog, settings),
         EditorTab::MatchCheck => MatchCheckForm::is_dirty(ed, catalog, settings),
@@ -60,10 +58,9 @@ pub(crate) fn dirty_tab(
 }
 
 pub(crate) fn valid_tab(tab: EditorTab, ed: &DataEditor, active_macro: Option<&Macro>) -> bool {
-    // Collections are named by the tied search area; Overlay has no name field.
+    // Overlay has no name field.
     let name_ok = match tab {
         EditorTab::Overlay => true,
-        EditorTab::Collections => validate_entity_name(ed.drafts.search_area.trim()).is_ok(),
         _ => validate_entity_name(ed.drafts.name.trim()).is_ok(),
     };
     if !name_ok {
@@ -75,7 +72,6 @@ pub(crate) fn valid_tab(tab: EditorTab, ed: &DataEditor, active_macro: Option<&M
         EditorTab::Points => PointsForm::is_valid(ed, active_macro),
         EditorTab::SearchAreas => SearchAreasForm::is_valid(ed, active_macro),
         EditorTab::Masks => MasksForm::is_valid(ed, active_macro),
-        EditorTab::Collections => CollectionsForm::is_valid(ed, active_macro),
         EditorTab::Atlases => AtlasesForm::is_valid(ed, active_macro),
         EditorTab::ScreenCap => ScreenCapForm::is_valid(ed, active_macro),
         EditorTab::MatchCheck => MatchCheckForm::is_valid(ed, active_macro),
@@ -88,7 +84,6 @@ pub(crate) struct ItemsForm;
 pub(crate) struct PointsForm;
 pub(crate) struct SearchAreasForm;
 pub(crate) struct MasksForm;
-pub(crate) struct CollectionsForm;
 pub(crate) struct AtlasesForm;
 pub(crate) struct ScreenCapForm;
 pub(crate) struct MatchCheckForm;
@@ -273,6 +268,8 @@ impl FormState for SearchAreasForm {
             sa.right_x.as_display(),
             sa.bottom_y.as_display(),
         );
+        ed.drafts.rows = sa.rows.max(1).to_string();
+        ed.drafts.cols = sa.cols.max(1).to_string();
     }
 
     fn is_dirty(ed: &DataEditor, catalog: CatalogView<'_>, _settings: &UserSettings) -> bool {
@@ -296,6 +293,8 @@ impl FormState for SearchAreasForm {
         };
         ed.drafts.name.trim() != sa.name
             || ed.drafts.monitor.max(1) != sa.monitor.max(1)
+            || parse_i32(&ed.drafts.rows) != Some(sa.rows.max(1))
+            || parse_i32(&ed.drafts.cols) != Some(sa.cols.max(1))
             || ScalarValue::parse_edit(&ed.drafts.rect.left) != sa.left_x
             || ScalarValue::parse_edit(&ed.drafts.rect.top) != sa.top_y
             || ScalarValue::parse_edit(&ed.drafts.rect.right) != sa.right_x
@@ -391,102 +390,6 @@ impl FormState for MasksForm {
     }
 }
 
-/// Resolution-bucket search area for `program` / `name`, if present.
-fn catalog_search_area<'a>(
-    catalog: CatalogView<'a>,
-    program: &str,
-    name: &str,
-) -> Option<&'a sqyre_persist::ProgramSearchArea> {
-    let res = catalog.resolution_key();
-    catalog
-        .get(program)
-        .and_then(|p| {
-            p.search_areas
-                .get(res)
-                .or_else(|| p.search_areas.values().next())
-        })
-        .and_then(|m| m.get(name))
-}
-
-impl FormState for CollectionsForm {
-    fn load(ed: &mut DataEditor, catalog: CatalogView<'_>, _settings: &UserSettings) {
-        let (prog, name) = match (
-            ed.nav.selected_program.as_deref(),
-            ed.nav.selected_entity.as_deref(),
-        ) {
-            (Some(p), Some(n)) => (p, n),
-            _ => {
-                ed.reset_collection_form();
-                return;
-            }
-        };
-        let Some(col) = catalog.get(prog).and_then(|p| p.collections.get(name)) else {
-            ed.reset_collection_form();
-            return;
-        };
-        let prog = prog.to_string();
-        let col_name = col.name.clone();
-        let rows = col.rows;
-        let cols = col.cols;
-        ed.drafts.search_area = col_name.clone();
-        ed.drafts.rows = rows.to_string();
-        ed.drafts.cols = cols.to_string();
-        ed.load_draft_search_area_bounds(catalog, &prog, &col_name);
-    }
-
-    fn is_dirty(ed: &DataEditor, catalog: CatalogView<'_>, _settings: &UserSettings) -> bool {
-        let (Some(prog), Some(ent)) = (
-            ed.nav.selected_program.as_deref(),
-            ed.nav.selected_entity.as_deref(),
-        ) else {
-            return !ed.drafts.search_area.trim().is_empty()
-                || ed.drafts.rows != "1"
-                || ed.drafts.cols != "1"
-                || ed.drafts.monitor != 1
-                || !ed.drafts.rect.left.trim().is_empty()
-                || !ed.drafts.rect.top.trim().is_empty()
-                || !ed.drafts.rect.right.trim().is_empty()
-                || !ed.drafts.rect.bottom.trim().is_empty();
-        };
-        let Some(col) = catalog.get(prog).and_then(|p| p.collections.get(ent)) else {
-            return true;
-        };
-        let Some(sa) = catalog_search_area(catalog, prog, ed.drafts.search_area.trim()) else {
-            return true;
-        };
-        ed.drafts.search_area.trim() != col.name
-            || parse_i32(&ed.drafts.rows) != Some(col.rows)
-            || parse_i32(&ed.drafts.cols) != Some(col.cols)
-            || ed.drafts.monitor.max(1) != sa.monitor.max(1)
-            || ScalarValue::parse_edit(&ed.drafts.rect.left) != sa.left_x
-            || ScalarValue::parse_edit(&ed.drafts.rect.top) != sa.top_y
-            || ScalarValue::parse_edit(&ed.drafts.rect.right) != sa.right_x
-            || ScalarValue::parse_edit(&ed.drafts.rect.bottom) != sa.bottom_y
-    }
-
-    fn is_valid(ed: &DataEditor, active_macro: Option<&Macro>) -> bool {
-        ed.nav.selected_program.is_some()
-            && !ed.drafts.search_area.trim().is_empty()
-            && parse_i32(&ed.drafts.rows).map(|n| n >= 1).unwrap_or(false)
-            && parse_i32(&ed.drafts.cols).map(|n| n >= 1).unwrap_or(false)
-            && !ed.drafts.rect.left.trim().is_empty()
-            && !ed.drafts.rect.top.trim().is_empty()
-            && !ed.drafts.rect.right.trim().is_empty()
-            && !ed.drafts.rect.bottom.trim().is_empty()
-            && validate_search_area_literal_bounds(
-                &ed.drafts.rect.left,
-                &ed.drafts.rect.top,
-                &ed.drafts.rect.right,
-                &ed.drafts.rect.bottom,
-            )
-            .is_ok()
-            && !validate_numeric_expression(&ed.drafts.rect.left, active_macro).blocks_submit()
-            && !validate_numeric_expression(&ed.drafts.rect.top, active_macro).blocks_submit()
-            && !validate_numeric_expression(&ed.drafts.rect.right, active_macro).blocks_submit()
-            && !validate_numeric_expression(&ed.drafts.rect.bottom, active_macro).blocks_submit()
-    }
-}
-
 impl FormState for AtlasesForm {
     fn load(ed: &mut DataEditor, catalog: CatalogView<'_>, _settings: &UserSettings) {
         let (prog, name) = match (
@@ -505,11 +408,12 @@ impl FormState for AtlasesForm {
         };
         ed.drafts.name = atlas.name.clone();
         ed.drafts.atlas.members = atlas
-            .collections
+            .members
             .iter()
-            .map(|name| AtlasMember {
-                enabled: !atlas.disabled.iter().any(|disabled| disabled == name),
-                name: name.clone(),
+            .map(|id| AtlasMember {
+                enabled: !atlas.disabled.iter().any(|disabled| disabled == id),
+                name: id.name.clone(),
+                kind: id.kind,
             })
             .collect();
         ed.drafts.atlas.add.clear();
@@ -530,7 +434,7 @@ impl FormState for AtlasesForm {
             || !ed
                 .drafts
                 .atlas
-                .matches_saved(&atlas.collections, &atlas.disabled)
+                .matches_saved(&atlas.members, &atlas.disabled)
     }
 
     fn is_valid(ed: &DataEditor, _active_macro: Option<&Macro>) -> bool {
@@ -547,19 +451,6 @@ impl FormState for ScreenCapForm {
             (Some(p), Some(n)) => (p, n),
             _ => return,
         };
-        // Collection rows open a cell picker; skip until a cell range is chosen.
-        let is_collection_only = catalog.get(&prog).is_some_and(|p| {
-            let has_col = p.collections.contains_key(&name);
-            let has_sa = p
-                .search_areas
-                .get(catalog.resolution_key())
-                .or_else(|| p.search_areas.values().next())
-                .is_some_and(|m| m.contains_key(&name));
-            has_col && !has_sa
-        });
-        if is_collection_only {
-            return;
-        }
         let coord =
             sqyre_domain::CoordinateRef(format!("{prog}{}{name}", sqyre_domain::PROGRAM_DELIMITER));
         if ed.apply_screen_cap_reference(catalog, coord) {
@@ -688,8 +579,7 @@ mod tests {
     use super::*;
     use crate::data_editor::nav::EditorNav;
     use sqyre_persist::{
-        ProgramCatalog, ProgramCollection, ProgramItem, ProgramMask, ProgramPoint,
-        ProgramSearchArea,
+        ProgramCatalog, ProgramItem, ProgramMask, ProgramPoint, ProgramSearchArea,
     };
 
     fn catalog() -> ProgramCatalog {
@@ -985,6 +875,8 @@ mod tests {
                 top_y: ScalarValue::Int(0),
                 right_x: ScalarValue::Int(50),
                 bottom_y: ScalarValue::Int(50),
+                rows: 1,
+                cols: 1,
             },
         )
         .unwrap();
@@ -1012,7 +904,7 @@ mod tests {
     }
 
     #[test]
-    fn collections_form_load_dirty_valid_includes_search_area_bounds() {
+    fn search_area_form_load_dirty_valid_includes_grid() {
         let mut cat = catalog();
         let settings = UserSettings::default();
         cat.upsert_search_area(
@@ -1024,24 +916,16 @@ mod tests {
                 top_y: ScalarValue::Int(20),
                 right_x: ScalarValue::Int(110),
                 bottom_y: ScalarValue::Int(220),
-            },
-        )
-        .unwrap();
-        cat.upsert_collection(
-            "Game",
-            ProgramCollection {
-                name: "Bag".into(),
                 rows: 2,
                 cols: 3,
             },
         )
         .unwrap();
 
-        let mut ed = editor_on(EditorTab::Collections);
+        let mut ed = editor_on(EditorTab::SearchAreas);
         ed.nav.selected_program = Some("Game".into());
         ed.nav.selected_entity = Some("Bag".into());
-        CollectionsForm::load(&mut ed, CatalogView::from(&cat), &settings);
-        assert_eq!(ed.drafts.search_area, "Bag");
+        SearchAreasForm::load(&mut ed, CatalogView::from(&cat), &settings);
         assert_eq!(ed.drafts.rows, "2");
         assert_eq!(ed.drafts.cols, "3");
         assert_eq!(ed.drafts.monitor, 1);
@@ -1049,29 +933,29 @@ mod tests {
         assert_eq!(ed.drafts.rect.top, "20");
         assert_eq!(ed.drafts.rect.right, "110");
         assert_eq!(ed.drafts.rect.bottom, "220");
-        assert!(!CollectionsForm::is_dirty(
+        assert!(!SearchAreasForm::is_dirty(
             &ed,
             CatalogView::from(&cat),
             &settings
         ));
-        assert!(CollectionsForm::is_valid(&ed, None));
-        assert!(valid_tab(EditorTab::Collections, &ed, None));
+        assert!(SearchAreasForm::is_valid(&ed, None));
+        assert!(valid_tab(EditorTab::SearchAreas, &ed, None));
 
         ed.drafts.rect.right = "200".into();
-        assert!(CollectionsForm::is_dirty(
+        assert!(SearchAreasForm::is_dirty(
             &ed,
             CatalogView::from(&cat),
             &settings
         ));
         ed.drafts.rect.right = "110".into();
         ed.drafts.rows = "4".into();
-        assert!(CollectionsForm::is_dirty(
+        assert!(SearchAreasForm::is_dirty(
             &ed,
             CatalogView::from(&cat),
             &settings
         ));
 
         ed.drafts.rect.right.clear();
-        assert!(!CollectionsForm::is_valid(&ed, None));
+        assert!(!SearchAreasForm::is_valid(&ed, None));
     }
 }

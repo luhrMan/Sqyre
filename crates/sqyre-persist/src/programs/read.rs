@@ -4,8 +4,7 @@
 //! side-effecting helpers like `clear_process_icon`.
 
 use super::{
-    MonitorRect, ProgramAtlas, ProgramCatalog, ProgramCollection, ProgramData, ProgramPoint,
-    ProgramSearchArea,
+    MonitorRect, ProgramAtlas, ProgramCatalog, ProgramData, ProgramPoint, ProgramSearchArea,
 };
 use sqyre_domain::{CoordinateRef, Macro};
 use sqyre_ports::{CollectionArea, ItemMeta, PortError};
@@ -70,12 +69,12 @@ impl<'a> CatalogView<'a> {
         self.0.masks_dir(program)
     }
 
-    pub fn collections_dir(self, program: &str) -> PathBuf {
-        self.0.collections_dir(program)
+    pub fn search_areas_dir(self, program: &str) -> PathBuf {
+        self.0.search_areas_dir(program)
     }
 
-    pub fn collection_image_path(self, program: &str, collection: &str) -> PathBuf {
-        self.0.collection_image_path(program, collection)
+    pub fn search_area_image_path(self, program: &str, name: &str) -> PathBuf {
+        self.0.search_area_image_path(program, name)
     }
 
     pub fn mask_image_path(self, program: &str, mask: &str) -> PathBuf {
@@ -96,10 +95,6 @@ impl<'a> CatalogView<'a> {
         resolution_key: &str,
     ) -> Result<&'a ProgramSearchArea, PortError> {
         self.0.lookup_search_area(r, resolution_key)
-    }
-
-    pub fn lookup_collection(self, r: &CoordinateRef) -> Result<&'a ProgramCollection, PortError> {
-        self.0.lookup_collection(r)
     }
 
     pub fn lookup_atlas(self, program: &str, name: &str) -> Result<&'a ProgramAtlas, PortError> {

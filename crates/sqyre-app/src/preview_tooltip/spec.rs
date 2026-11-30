@@ -45,7 +45,7 @@ pub(super) fn ref_preview_spec(
                 coords,
             ))
         }
-        PreviewKind::SearchArea | PreviewKind::Collection => {
+        PreviewKind::SearchArea => {
             let (left, top, right, bottom) = catalog
                 .resolve_search_area(coord_ref, macro_)
                 .map_err(|e| e.to_string())?;
@@ -125,51 +125,29 @@ pub(super) fn entity_preview_spec(
                 .ok_or(EntityPreviewError::Missing)?;
             require_literal_area(sa)?;
             let coord = CoordinateRef(format!("{program}{PROGRAM_DELIMITER}{name}"));
-            let (left, top, right, bottom) = catalog
-                .resolve_search_area(&coord, &empty)
-                .map_err(|_| EntityPreviewError::Missing)?;
-            Ok((
-                cache_key_search_area(sa),
-                search_area_caption(sa),
-                PreviewCoords::SearchArea {
-                    left,
-                    top,
-                    right,
-                    bottom,
-                    grid: None,
-                },
-            ))
-        }
-        PreviewKind::Collection => {
-            let col = pdata
-                .collections
-                .get(name)
-                .ok_or(EntityPreviewError::Missing)?;
-            if col.name.is_empty() {
-                return Err(EntityPreviewError::Missing);
-            }
-            let sa = pdata
-                .search_areas
-                .get(res)
-                .or_else(|| pdata.search_areas.values().next())
-                .and_then(|m| m.get(&col.name))
-                .ok_or(EntityPreviewError::Missing)?;
-            require_literal_area(sa)?;
-            let rows = col.rows.max(1);
-            let cols = col.cols.max(1);
-            let cell = CoordinateRef::collection(program, name, 1, 1, rows, cols);
+            let rows = sa.rows.max(1);
+            let cols = sa.cols.max(1);
+            let grid = (rows > 1 || cols > 1).then_some((rows, cols));
+            let cell = match grid {
+                Some((rows, cols)) => CoordinateRef::collection(program, name, 1, 1, rows, cols),
+                None => coord,
+            };
             let (left, top, right, bottom) = catalog
                 .resolve_search_area(&cell, &empty)
                 .map_err(|_| EntityPreviewError::Missing)?;
+            let caption = match grid {
+                Some((rows, cols)) => collection_caption(sa, rows, cols),
+                None => search_area_caption(sa),
+            };
             Ok((
-                cache_key_collection(&col.name, sa, rows, cols),
-                collection_caption(sa, rows, cols),
+                cache_key_search_area(sa),
+                caption,
                 PreviewCoords::SearchArea {
                     left,
                     top,
                     right,
                     bottom,
-                    grid: Some((rows, cols)),
+                    grid,
                 },
             ))
         }
@@ -196,27 +174,15 @@ fn cache_key_point(pt: &ProgramPoint) -> String {
 
 fn cache_key_search_area(sa: &ProgramSearchArea) -> String {
     format!(
-        "sa:{}:m{}:{}:{}:{}:{}",
+        "sa:{}:m{}:{}:{}:{}:{}:{}x{}",
         sa.name,
         sa.monitor,
         sa.left_x.as_display(),
         sa.top_y.as_display(),
         sa.right_x.as_display(),
-        sa.bottom_y.as_display()
-    )
-}
-
-fn cache_key_collection(name: &str, sa: &ProgramSearchArea, rows: i32, cols: i32) -> String {
-    format!(
-        "col:{}:m{}:{}:{}:{}:{}:{}x{}",
-        name,
-        sa.monitor,
-        sa.left_x.as_display(),
-        sa.top_y.as_display(),
-        sa.right_x.as_display(),
         sa.bottom_y.as_display(),
-        rows,
-        cols
+        sa.rows.max(1),
+        sa.cols.max(1)
     )
 }
 
@@ -330,6 +296,8 @@ mod tests {
             top_y: ScalarValue::Int(20),
             right_x: ScalarValue::Int(110),
             bottom_y: ScalarValue::Int(80),
+            rows: 1,
+            cols: 1,
         };
         assert_eq!(
             search_area_caption(&sa),
@@ -394,6 +362,8 @@ mod tests {
                 top_y: ScalarValue::Int(20),
                 right_x: ScalarValue::Int(110),
                 bottom_y: ScalarValue::Int(80),
+                rows: 1,
+                cols: 1,
             },
         )
         .unwrap();
@@ -420,7 +390,7 @@ mod tests {
     }
 
     #[test]
-    fn entity_preview_collection_uses_linked_search_area_origin() {
+    fn entity_preview_grid_uses_search_area_rows_cols() {
         let mut cat = catalog_two_monitors();
         cat.upsert_search_area(
             "Game",
@@ -431,13 +401,6 @@ mod tests {
                 top_y: ScalarValue::Int(0),
                 right_x: ScalarValue::Int(100),
                 bottom_y: ScalarValue::Int(100),
-            },
-        )
-        .unwrap();
-        cat.upsert_collection(
-            "Game",
-            sqyre_persist::ProgramCollection {
-                name: "Box".into(),
                 rows: 2,
                 cols: 2,
             },
@@ -447,7 +410,7 @@ mod tests {
             CatalogView::from(&cat),
             "Game",
             "Box",
-            PreviewKind::Collection,
+            PreviewKind::SearchArea,
         )
         .unwrap();
         match coords {

@@ -35,8 +35,7 @@ pub use macro_yaml_draft::{macro_yaml_builder_path, MacroYamlBuilderDrafts, Macr
 pub use programs::{
     absolute_area_to_relative, absolute_point_to_relative, ensure_general_program,
     merge_fs_warning, monitor_slot_for_point, CatalogView, FsWarn, MonitorRect, ProgramAtlas,
-    ProgramCatalog, ProgramCollection, ProgramData, ProgramItem, ProgramMask, ProgramPoint,
-    ProgramSearchArea,
+    ProgramCatalog, ProgramData, ProgramItem, ProgramMask, ProgramPoint, ProgramSearchArea,
 };
 pub use settings::{
     available_worker_threads, default_overlay_position, default_quick_access_hub_button,

@@ -15,8 +15,8 @@ pub use read::CatalogView;
 
 pub use seed_general::ensure_general_program;
 pub use types::{
-    MonitorRect, ProgramAtlas, ProgramCatalog, ProgramCollection, ProgramData, ProgramItem,
-    ProgramMask, ProgramPoint, ProgramSearchArea,
+    MonitorRect, ProgramAtlas, ProgramCatalog, ProgramData, ProgramItem, ProgramMask, ProgramPoint,
+    ProgramSearchArea,
 };
 pub use util::{absolute_area_to_relative, absolute_point_to_relative, monitor_slot_for_point};
 
@@ -167,14 +167,15 @@ impl ProgramCatalog {
         confined_join_or_invalid(&self.images_root().join("masks"), program)
     }
 
-    pub fn collections_dir(&self, program: &str) -> PathBuf {
-        confined_join_or_invalid(&self.images_root().join("Collections"), program)
+    pub fn search_areas_dir(&self, program: &str) -> PathBuf {
+        confined_join_or_invalid(&self.images_root().join("SearchAreas"), program)
     }
 
-    pub fn collection_image_path(&self, program: &str, collection: &str) -> PathBuf {
-        let dir = self.collections_dir(program);
-        if is_safe_fs_entity_name(collection) {
-            dir.join(format!("{collection}.png"))
+    /// Saved example image for a search area: `images/SearchAreas/{program}/{name}.png`.
+    pub fn search_area_image_path(&self, program: &str, name: &str) -> PathBuf {
+        let dir = self.search_areas_dir(program);
+        if is_safe_fs_entity_name(name) {
+            dir.join(format!("{name}.png"))
         } else {
             dir.join("__invalid__.png")
         }
@@ -194,7 +195,7 @@ impl ProgramCatalog {
 mod tests {
     use super::*;
     use serde_yaml::Mapping;
-    use sqyre_domain::{CoordinateRef, Macro, ScalarValue, TEMPORARY_PROGRAM};
+    use sqyre_domain::{AtlasMemberId, CoordinateRef, Macro, ScalarValue, TEMPORARY_PROGRAM};
 
     /// Tempdir-backed catalog with program "Alpha" and one item.
     fn alpha_catalog_with_item(
@@ -311,7 +312,15 @@ Game:
           name: Spawn
           x: 1
           y: 2
-      searchareas: {}
+      searchareas:
+        Box:
+          name: Box
+          leftx: 0
+          topy: 0
+          rightx: 10
+          bottomy: 10
+          rows: 2
+          cols: 3
   masks:
     circle:
       name: circle
@@ -322,11 +331,6 @@ Game:
       height: ""
       radius: "10"
       inverse: true
-  collections:
-    Box:
-      name: Box
-      rows: 2
-      cols: 3
 "#;
         let previous: Value = serde_yaml::from_str(yaml).unwrap();
         let mut cat = ProgramCatalog::from_yaml_value(&previous).unwrap();
@@ -355,7 +359,7 @@ Game:
             .as_mapping()
             .unwrap();
         assert!(prog.contains_key(Value::String("masks".into())));
-        assert!(prog.contains_key(Value::String("collections".into())));
+        assert!(!prog.contains_key(Value::String("collections".into())));
         let masks = prog.get(Value::String("masks".into())).unwrap();
         assert!(masks
             .as_mapping()
@@ -373,9 +377,9 @@ Game:
         assert_eq!(mask.shape, sqyre_domain::MaskShape::Circle);
         assert!(mask.inverse);
         assert_eq!(mask.radius, "10");
-        let col = &reparsed.get("Game").unwrap().collections["Box"];
-        assert_eq!(col.name, "Box");
-        assert_eq!((col.rows, col.cols), (2, 3));
+        let area = &reparsed.get("Game").unwrap().search_areas["1920x1080"]["Box"];
+        assert_eq!(area.name, "Box");
+        assert_eq!((area.rows, area.cols), (2, 3));
     }
 
     #[test]
@@ -394,12 +398,9 @@ Demo:
           topy: 0
           rightx: 100
           bottomy: 100
+          rows: 2
+          cols: 2
   masks: {}
-  collections:
-    inv:
-      name: inv
-      rows: 2
-      cols: 2
 "#;
         let cat = catalog_yaml(yaml);
         let m = Macro::new("t", 0, vec![]);
@@ -422,14 +423,18 @@ Demo:
     }
 
     #[test]
-    fn atlas_roundtrip_and_collection_cascade() {
+    fn atlas_roundtrip_and_member_cascade() {
         let yaml = r#"
 Game:
   name: Game
   items: {}
   coordinates:
     1920x1080:
-      points: {}
+      points:
+        Mark:
+          name: Mark
+          x: 4
+          y: 5
       searchareas:
         BagArea:
           name: BagArea
@@ -437,82 +442,101 @@ Game:
           topy: 0
           rightx: 100
           bottomy: 100
+          rows: 2
+          cols: 2
         EquipArea:
           name: EquipArea
           leftx: 120
           topy: 0
           rightx: 220
           bottomy: 100
+          rows: 2
+          cols: 2
   masks: {}
-  collections:
-    BagArea:
-      name: BagArea
-      rows: 2
-      cols: 2
-    EquipArea:
-      name: EquipArea
-      rows: 2
-      cols: 2
   atlases:
     Inventory:
       name: Inventory
-      collections:
-        - BagArea
-        - EquipArea
+      members:
+        - {name: BagArea, kind: search_area}
+        - {name: EquipArea, kind: search_area}
+        - {name: Mark, kind: point}
       disabled:
-        - EquipArea
-        - NotAMember
+        - {name: EquipArea, kind: search_area}
+        - {name: NotAMember, kind: search_area}
 "#;
         let mut cat = catalog_yaml(yaml);
         let atlas = cat.lookup_atlas("Game", "Inventory").unwrap();
-        assert_eq!(atlas.collections, vec!["BagArea", "EquipArea"]);
-        assert_eq!(atlas.disabled, vec!["EquipArea"]);
-        assert_eq!(atlas.enabled_collections(), vec!["BagArea"]);
+        assert_eq!(
+            atlas.members,
+            vec![
+                AtlasMemberId::search_area("BagArea"),
+                AtlasMemberId::search_area("EquipArea"),
+                AtlasMemberId::point("Mark"),
+            ]
+        );
+        assert_eq!(
+            atlas.disabled,
+            vec![AtlasMemberId::search_area("EquipArea")]
+        );
+        assert_eq!(
+            atlas.enabled_members(),
+            vec![
+                AtlasMemberId::search_area("BagArea"),
+                AtlasMemberId::point("Mark"),
+            ]
+        );
 
         let encoded = cat.to_yaml_value(&Value::Mapping(Mapping::new()));
         let reparsed = ProgramCatalog::from_yaml_value(&encoded).unwrap();
         let atlas = reparsed.lookup_atlas("Game", "Inventory").unwrap();
         assert_eq!(atlas.name, "Inventory");
-        assert_eq!(atlas.collections, vec!["BagArea", "EquipArea"]);
-        assert_eq!(atlas.disabled, vec!["EquipArea"]);
-
-        cat.rename_collection("Game", "BagArea", "Satchel").unwrap();
         assert_eq!(
-            cat.lookup_atlas("Game", "Inventory").unwrap().collections,
-            vec!["Satchel", "EquipArea"]
+            atlas.members,
+            vec![
+                AtlasMemberId::search_area("BagArea"),
+                AtlasMemberId::search_area("EquipArea"),
+                AtlasMemberId::point("Mark"),
+            ]
         );
         assert_eq!(
-            cat.lookup_atlas("Game", "Inventory").unwrap().disabled,
-            vec!["EquipArea"]
+            atlas.disabled,
+            vec![AtlasMemberId::search_area("EquipArea")]
         );
-        assert!(cat.get("Game").unwrap().collections.contains_key("Satchel"));
 
-        // Renaming the search area renames the matching collection (name == area).
+        cat.rename_search_area("Game", "BagArea", "Satchel")
+            .unwrap();
+        assert_eq!(
+            cat.lookup_atlas("Game", "Inventory").unwrap().members,
+            vec![
+                AtlasMemberId::search_area("Satchel"),
+                AtlasMemberId::search_area("EquipArea"),
+                AtlasMemberId::point("Mark"),
+            ]
+        );
+        assert!(cat.get("Game").unwrap().search_areas["1920x1080"].contains_key("Satchel"));
+
         cat.rename_search_area("Game", "EquipArea", "GearArea")
             .unwrap();
-        assert!(cat
-            .get("Game")
-            .unwrap()
-            .collections
-            .contains_key("GearArea"));
-        assert!(!cat
-            .get("Game")
-            .unwrap()
-            .collections
-            .contains_key("EquipArea"));
         assert_eq!(
-            cat.lookup_atlas("Game", "Inventory").unwrap().collections,
-            vec!["Satchel", "GearArea"]
+            cat.lookup_atlas("Game", "Inventory").unwrap().members,
+            vec![
+                AtlasMemberId::search_area("Satchel"),
+                AtlasMemberId::search_area("GearArea"),
+                AtlasMemberId::point("Mark"),
+            ]
         );
         assert_eq!(
             cat.lookup_atlas("Game", "Inventory").unwrap().disabled,
-            vec!["GearArea"]
+            vec![AtlasMemberId::search_area("GearArea")]
         );
 
-        cat.delete_collection("Game", "GearArea").unwrap();
+        cat.delete_search_area("Game", "GearArea").unwrap();
         assert_eq!(
-            cat.lookup_atlas("Game", "Inventory").unwrap().collections,
-            vec!["Satchel"]
+            cat.lookup_atlas("Game", "Inventory").unwrap().members,
+            vec![
+                AtlasMemberId::search_area("Satchel"),
+                AtlasMemberId::point("Mark"),
+            ]
         );
         assert!(cat
             .lookup_atlas("Game", "Inventory")
@@ -724,7 +748,7 @@ Game:
 
         let icons_old = cat.icons_dir("Alpha");
         let masks_old = cat.masks_dir("Alpha");
-        let cols_old = cat.collections_dir("Alpha");
+        let cols_old = cat.search_areas_dir("Alpha");
         std::fs::create_dir_all(&icons_old).unwrap();
         std::fs::create_dir_all(&masks_old).unwrap();
         std::fs::create_dir_all(&cols_old).unwrap();
@@ -752,7 +776,7 @@ Game:
             b"mask"
         );
         assert_eq!(
-            std::fs::read(cat.collections_dir("Beta").join("Bag.png")).unwrap(),
+            std::fs::read(cat.search_areas_dir("Beta").join("Bag.png")).unwrap(),
             b"col"
         );
         // Items stay under the renamed program entry (names unchanged).
@@ -992,21 +1016,26 @@ Game:
             cat.rename_mask("Alpha", "circle", "").unwrap_err(),
             "rename_mask",
         );
-        cat.upsert_collection(
+        cat.upsert_search_area(
             "Alpha",
-            ProgramCollection {
+            ProgramSearchArea {
                 name: "Bag".into(),
                 ..Default::default()
             },
         )
         .unwrap();
         assert_invalid_name(
-            cat.rename_collection("Alpha", "Bag", "a/b").unwrap_err(),
-            "rename_collection",
+            cat.rename_search_area("Alpha", "Bag", "a/b").unwrap_err(),
+            "rename_search_area",
         );
         assert!(cat.get("Alpha").unwrap().items.contains_key("Potion"));
         assert!(cat.get("Alpha").unwrap().masks.contains_key("circle"));
-        assert!(cat.get("Alpha").unwrap().collections.contains_key("Bag"));
+        assert!(cat
+            .get("Alpha")
+            .unwrap()
+            .search_areas
+            .values()
+            .any(|bucket| bucket.contains_key("Bag")));
     }
 
     #[test]
@@ -1051,8 +1080,8 @@ Game:
                 cat.delete_mask("Alpha", "Missing").unwrap_err(),
             ),
             (
-                "delete_collection",
-                cat.delete_collection("Alpha", "Missing").unwrap_err(),
+                "delete_search_area",
+                cat.delete_search_area("Alpha", "Missing").unwrap_err(),
             ),
             (
                 "rename_item",
@@ -1063,8 +1092,8 @@ Game:
                 cat.rename_mask("Alpha", "Missing", "X").unwrap_err(),
             ),
             (
-                "rename_collection",
-                cat.rename_collection("Alpha", "Missing", "X").unwrap_err(),
+                "rename_search_area",
+                cat.rename_search_area("Alpha", "Missing", "X").unwrap_err(),
             ),
             ("delete_program", cat.delete_program("NoProg").unwrap_err()),
             (
@@ -1138,24 +1167,25 @@ Game:
     }
 
     #[test]
-    fn rename_and_delete_collection_cascade_png_files() {
+    fn rename_and_delete_search_area_cascade_png_and_atlas() {
         let root = tempfile::tempdir().unwrap();
         let images = root.path().join("images");
         let mut cat = ProgramCatalog::default();
         cat.set_images_root(Some(images.clone()));
         cat.create_program("Alpha").unwrap();
-        cat.upsert_collection(
+        cat.upsert_search_area(
             "Alpha",
-            ProgramCollection {
+            ProgramSearchArea {
                 name: "Bag".into(),
                 rows: 2,
                 cols: 2,
+                ..Default::default()
             },
         )
         .unwrap();
-        cat.upsert_collection(
+        cat.upsert_search_area(
             "Alpha",
-            ProgramCollection {
+            ProgramSearchArea {
                 name: "Keep".into(),
                 ..Default::default()
             },
@@ -1165,38 +1195,44 @@ Game:
             "Alpha",
             ProgramAtlas {
                 name: "Inv".into(),
-                collections: vec!["Bag".into(), "Keep".into()],
-                disabled: vec!["Bag".into()],
+                members: vec![
+                    AtlasMemberId::search_area("Bag"),
+                    AtlasMemberId::search_area("Keep"),
+                ],
+                disabled: vec![AtlasMemberId::search_area("Bag")],
             },
         )
         .unwrap();
 
-        let cols = cat.collections_dir("Alpha");
+        let cols = cat.search_areas_dir("Alpha");
         std::fs::create_dir_all(&cols).unwrap();
         std::fs::write(cols.join("Bag.png"), b"bag-bytes").unwrap();
         std::fs::write(cols.join("Keep.png"), b"keep-bytes").unwrap();
 
-        cat.rename_collection("Alpha", "Bag", "Satchel").unwrap();
+        cat.rename_search_area("Alpha", "Bag", "Satchel").unwrap();
         assert!(!cols.join("Bag.png").exists());
         assert_eq!(
             std::fs::read(cols.join("Satchel.png")).unwrap(),
             b"bag-bytes"
         );
         assert_eq!(
-            cat.lookup_atlas("Alpha", "Inv").unwrap().collections,
-            vec!["Satchel".to_string(), "Keep".to_string()]
+            cat.lookup_atlas("Alpha", "Inv").unwrap().members,
+            vec![
+                AtlasMemberId::search_area("Satchel"),
+                AtlasMemberId::search_area("Keep"),
+            ]
         );
         assert_eq!(
             cat.lookup_atlas("Alpha", "Inv").unwrap().disabled,
-            vec!["Satchel".to_string()]
+            vec![AtlasMemberId::search_area("Satchel")]
         );
 
-        cat.delete_collection("Alpha", "Satchel").unwrap();
+        cat.delete_search_area("Alpha", "Satchel").unwrap();
         assert!(!cols.join("Satchel.png").exists());
         assert_eq!(std::fs::read(cols.join("Keep.png")).unwrap(), b"keep-bytes");
         assert_eq!(
-            cat.lookup_atlas("Alpha", "Inv").unwrap().collections,
-            vec!["Keep".to_string()]
+            cat.lookup_atlas("Alpha", "Inv").unwrap().members,
+            vec![AtlasMemberId::search_area("Keep")]
         );
         assert!(cat
             .lookup_atlas("Alpha", "Inv")
@@ -1206,8 +1242,9 @@ Game:
         assert!(!cat
             .get("Alpha")
             .unwrap()
-            .collections
-            .contains_key("Satchel"));
+            .search_areas
+            .values()
+            .any(|bucket| bucket.contains_key("Satchel")));
     }
 
     #[test]
@@ -1369,7 +1406,6 @@ Demo:
   items: {}
   coordinates: {}
   masks: {}
-  collections: {}
 "#;
         let mut cat = catalog_yaml(yaml);
         let p = cat.get("Demo").unwrap();
@@ -1400,14 +1436,12 @@ Demo:
   items: {}
   coordinates: {}
   masks: {}
-  collections: {}
 Raid:
   name: Raid
   tags: [Demo, Demo/night]
   items: {}
   coordinates: {}
   masks: {}
-  collections: {}
 "#;
         let mut cat = catalog_yaml(yaml);
         assert_eq!(cat.get("Demo").unwrap().tags, vec!["loot".to_string()]);
@@ -1505,6 +1539,8 @@ Raid:
                     top_y: ScalarValue::Int(0),
                     right_x: ScalarValue::Int(50),
                     bottom_y: ScalarValue::Int(50),
+                    rows: 1,
+                    cols: 1,
                 },
             )
             .unwrap();

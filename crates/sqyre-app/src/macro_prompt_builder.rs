@@ -618,15 +618,6 @@ fn push_catalog_suggestions(out: &mut Vec<Suggestion>, catalog: CatalogView<'_>)
                 hint: format!("Mask · {program}"),
             });
         }
-        for (k, c) in &prog.collections {
-            let name = nonempty_or(&c.name, k);
-            out.push(Suggestion {
-                kind: SuggestionKind::Entity,
-                label: name.clone(),
-                insert: format!("@entity:{program}{PROGRAM_DELIMITER}{name}"),
-                hint: format!("Collection · {program}"),
-            });
-        }
         for (k, a) in &prog.atlases {
             let name = nonempty_or(&a.name, k);
             out.push(Suggestion {
@@ -816,20 +807,6 @@ fn append_catalog_inventory(out: &mut String, catalog: CatalogView<'_>) {
                 out.push('\n');
             }
         }
-        if !prog.collections.is_empty() {
-            out.push_str("Collections: ");
-            out.push_str(
-                &prog
-                    .collections
-                    .iter()
-                    .map(|(k, c)| {
-                        format!("{program}{PROGRAM_DELIMITER}{}", nonempty_or(&c.name, k))
-                    })
-                    .collect::<Vec<_>>()
-                    .join(", "),
-            );
-            out.push('\n');
-        }
         if !prog.masks.is_empty() {
             out.push_str("Masks: ");
             out.push_str(
@@ -884,7 +861,7 @@ HARD RULES
 10. Macro name must be human-readable.
 
 REFERENCE SYNTAX
-- Points / search areas / collections: Program~Name or Program~Name@r1,c1-r2,c2
+- Points / search areas (optional cell range): Program~Name or Program~Name@r1,c1-r2,c2
 - Image targets: Program~Item or Program~Item~Variant
 - Tokens in the user request like @action:imagesearch, @macro:Name, @entity:Program~Name
   are hints — emit the corresponding wire fields, not the @ tokens."#;
@@ -994,6 +971,8 @@ mod tests {
                 top_y: ScalarValue::Int(0),
                 right_x: ScalarValue::Int(100),
                 bottom_y: ScalarValue::Int(100),
+                rows: 1,
+                cols: 1,
             },
         )
         .unwrap();

@@ -181,7 +181,7 @@ pub(crate) fn execute_for_each_cell(
 
     let Some(selection) = cells.cell_selection() else {
         return Err(ExecError::Message(format!(
-            "for each cell {name:?}: select a Collection cell selection"
+            "for each cell {name:?}: select a search-area cell range"
         )));
     };
 

@@ -70,26 +70,36 @@ pub fn paint_coord_ref_list(
             continue;
         };
         #[derive(Clone)]
-        enum Row {
-            Coord { key: String, display: String },
-            Collection(sqyre_persist::ProgramCollection),
+        struct CoordRow {
+            key: String,
+            display: String,
+            rows: i32,
+            cols: i32,
         }
-        let mut rows: Vec<(String, Row)> = Vec::new();
-        let entries: Vec<(&String, &str)> = match kind {
+        let mut rows: Vec<CoordRow> = Vec::new();
+        let entries: Vec<(&String, &str, i32, i32)> = match kind {
             CoordKind::Point => pdata
                 .points
                 .get(&res)
                 .or_else(|| pdata.points.values().next())
-                .map(|m| m.iter().map(|(k, pt)| (k, pt.name.as_str())).collect())
+                .map(|m| {
+                    m.iter()
+                        .map(|(k, pt)| (k, pt.name.as_str(), 1, 1))
+                        .collect()
+                })
                 .unwrap_or_default(),
             CoordKind::SearchArea => pdata
                 .search_areas
                 .get(&res)
                 .or_else(|| pdata.search_areas.values().next())
-                .map(|m| m.iter().map(|(k, sa)| (k, sa.name.as_str())).collect())
+                .map(|m| {
+                    m.iter()
+                        .map(|(k, sa)| (k, sa.name.as_str(), sa.rows.max(1), sa.cols.max(1)))
+                        .collect()
+                })
                 .unwrap_or_default(),
         };
-        for (key, name) in entries {
+        for (key, name, grid_rows, grid_cols) in entries {
             let display = if name.trim().is_empty() {
                 key.clone()
             } else {
@@ -100,18 +110,12 @@ pub fn paint_coord_ref_list(
                 || fuzzy_match_fold(&q, &display)
                 || fuzzy_match_fold(&q, prog)
             {
-                rows.push((
-                    display.clone(),
-                    Row::Coord {
-                        key: key.clone(),
-                        display,
-                    },
-                ));
-            }
-        }
-        for col in pdata.collections.values() {
-            if q.is_empty() || fuzzy_match_fold(&q, &col.name) || fuzzy_match_fold(&q, prog) {
-                rows.push((col.name.clone(), Row::Collection(col.clone())));
+                rows.push(CoordRow {
+                    key: key.clone(),
+                    display,
+                    rows: grid_rows,
+                    cols: grid_cols,
+                });
             }
         }
         if rows.is_empty() {
@@ -119,28 +123,21 @@ pub fn paint_coord_ref_list(
         }
         visible += rows.len();
         rows.sort_by(|a, b| {
-            a.0.to_ascii_lowercase()
-                .cmp(&b.0.to_ascii_lowercase())
-                .then_with(|| match (&a.1, &b.1) {
-                    (Row::Coord { key: ka, .. }, Row::Coord { key: kb, .. }) => ka.cmp(kb),
-                    (Row::Collection(ca), Row::Collection(cb)) => ca.name.cmp(&cb.name),
-                    (Row::Coord { .. }, Row::Collection(_)) => std::cmp::Ordering::Less,
-                    (Row::Collection(_), Row::Coord { .. }) => std::cmp::Ordering::Greater,
-                })
+            a.display
+                .to_ascii_lowercase()
+                .cmp(&b.display.to_ascii_lowercase())
+                .then_with(|| a.key.cmp(&b.key))
         });
 
-        let contains_selection = rows.iter().any(|(_, row)| match row {
-            Row::Coord { key, .. } => {
-                current
-                    .strip_prefix(prog)
-                    .and_then(|rest| rest.strip_prefix(PROGRAM_DELIMITER))
-                    == Some(key.as_str())
-            }
-            Row::Collection(col) => {
-                current_ref.is_collection()
-                    && current_ref.program() == Some(prog.as_str())
-                    && current_ref.name() == col.name
-            }
+        let contains_selection = rows.iter().any(|row| {
+            let whole = current
+                .strip_prefix(prog)
+                .and_then(|rest| rest.strip_prefix(PROGRAM_DELIMITER))
+                == Some(row.key.as_str());
+            let cells = current_ref.is_collection()
+                && current_ref.program() == Some(prog.as_str())
+                && current_ref.name() == row.key;
+            whole || cells
         });
 
         // Absolute id so expand/collapse-all (outside this ui stack) can target the same state.
@@ -161,59 +158,47 @@ pub fn paint_coord_ref_list(
                 );
             })
             .body(|ui| {
-                for (_, row) in &rows {
-                    match row {
-                        Row::Coord { key, display } => {
-                            let target = format!("{prog}{PROGRAM_DELIMITER}{key}");
-                            let selected = current == &target;
-                            let label = if display == key {
-                                format!("  {key}")
+                for row in &rows {
+                    let target = format!("{prog}{PROGRAM_DELIMITER}{}", row.key);
+                    let cell_selected = current_ref.is_collection()
+                        && current_ref.program() == Some(prog.as_str())
+                        && current_ref.name() == row.key;
+                    let selected = current == &target || cell_selected;
+                    let label = if row.display == row.key {
+                        format!("  {}", row.key)
+                    } else {
+                        format!("  {}", row.display)
+                    };
+                    let gridded =
+                        matches!(kind, CoordKind::SearchArea) && (row.rows > 1 || row.cols > 1);
+                    ui.horizontal(|ui| {
+                        let resp =
+                            ui.selectable_label(selected, egui::RichText::new(label).small());
+                        previews.show_for_entity(ui, &resp, catalog, prog, &row.key, preview_kind);
+                        if selected && *scroll_to_selection && !did_scroll {
+                            maybe_scroll_to(ui, &resp, scroll_to_selection);
+                            did_scroll = true;
+                        }
+                        if resp.clicked() {
+                            *current = target;
+                        }
+                        if gridded
+                            && ui
+                                .small_button(crate::model_icons::COLLECTION)
+                                .on_hover_text("Pick cells")
+                                .clicked()
+                        {
+                            let initial = if cell_selected {
+                                current_ref.cell_selection()
                             } else {
-                                format!("  {display}")
+                                None
                             };
-                            let resp =
-                                ui.selectable_label(selected, egui::RichText::new(label).small());
-                            previews.show_for_entity(ui, &resp, catalog, prog, key, preview_kind);
-                            if selected && *scroll_to_selection && !did_scroll {
-                                maybe_scroll_to(ui, &resp, scroll_to_selection);
-                                did_scroll = true;
-                            }
-                            if resp.clicked() {
-                                *current = target;
-                            }
-                        }
-                        Row::Collection(col) => {
-                            let selected = current_ref.is_collection()
-                                && current_ref.program() == Some(prog.as_str())
-                                && current_ref.name() == col.name;
-                            let label = format!("  {} (collection)", col.name);
-                            let resp =
-                                ui.selectable_label(selected, egui::RichText::new(label).small());
-                            previews.show_for_entity(
-                                ui,
-                                &resp,
-                                catalog,
-                                prog,
-                                &col.name,
-                                PreviewKind::Collection,
+                            *cell_pick = Some(
+                                CollectionCellPick::new(prog, &row.key, row.rows, row.cols)
+                                    .with_initial_sel(initial),
                             );
-                            if selected && *scroll_to_selection && !did_scroll {
-                                maybe_scroll_to(ui, &resp, scroll_to_selection);
-                                did_scroll = true;
-                            }
-                            if resp.clicked() {
-                                let initial = if selected {
-                                    current_ref.cell_selection()
-                                } else {
-                                    None
-                                };
-                                *cell_pick = Some(
-                                    CollectionCellPick::new(prog, &col.name, col.rows, col.cols)
-                                        .with_initial_sel(initial),
-                                );
-                            }
                         }
-                    }
+                    });
                 }
             });
     }

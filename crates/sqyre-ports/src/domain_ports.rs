@@ -1,7 +1,7 @@
 //! Domain-coupled ports shared by catalog adapters and the macro executor.
 
 use crate::{ItemMeta, PortError};
-use sqyre_domain::{CoordinateRef, Macro};
+use sqyre_domain::{AtlasMemberId, CoordinateRef, Macro};
 use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
 
@@ -31,10 +31,12 @@ pub trait CoordinateResolver {
         macro_: &Macro,
     ) -> Result<(i32, i32, i32, i32), PortError>;
 
-    /// Collection grid size `(rows, cols)` for `program` + collection name.
-    fn collection_grid(&self, program: &str, collection: &str) -> Result<(i32, i32), PortError> {
-        let _ = (program, collection);
-        Err(PortError::not_configured("collection grid lookup"))
+    /// Grid size `(rows, cols)` for one atlas member.
+    ///
+    /// Search areas use their saved rows and columns. Points are `(1, 1)`.
+    fn member_grid(&self, program: &str, member: &AtlasMemberId) -> Result<(i32, i32), PortError> {
+        let _ = (program, member);
+        Err(PortError::not_configured("atlas member grid lookup"))
     }
 
     /// Full collection search-area bounds and grid. Ignores any `@cell` suffix on `r`.
@@ -47,8 +49,8 @@ pub trait CoordinateResolver {
         Err(PortError::not_configured("collection area lookup"))
     }
 
-    /// Member Collection names for `program` + atlas name.
-    fn atlas_members(&self, program: &str, atlas: &str) -> Result<Vec<String>, PortError> {
+    /// Enabled atlas members for `program` + atlas name.
+    fn atlas_members(&self, program: &str, atlas: &str) -> Result<Vec<AtlasMemberId>, PortError> {
         let _ = (program, atlas);
         Err(PortError::not_configured("atlas lookup"))
     }

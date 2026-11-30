@@ -666,9 +666,6 @@ fn collect_runtime_suggestions(macros: &[Macro], catalog: CatalogView<'_>) -> Ve
                 push_ref(EntityKind::SearchArea, k, &sa.name, "search area");
             }
         }
-        for (k, c) in &prog.collections {
-            push_ref(EntityKind::Collection, k, &c.name, "collection");
-        }
         // `atlas:` holds the bare atlas name; its program sits in the sibling `program:`.
         for (k, a) in &prog.atlases {
             let name = nonempty_or(&a.name, k);

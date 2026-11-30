@@ -220,8 +220,16 @@ impl CoordinateResolver for FixtureResolver<'_> {
         Ok(rect.ltrb(8))
     }
 
-    fn collection_grid(&self, _program: &str, _collection: &str) -> Result<(i32, i32), PortError> {
-        Ok((1, 2))
+    fn member_grid(
+        &self,
+        _program: &str,
+        member: &sqyre_domain::AtlasMemberId,
+    ) -> Result<(i32, i32), PortError> {
+        if member.kind == sqyre_domain::AtlasMemberKind::Point {
+            Ok((1, 1))
+        } else {
+            Ok((1, 2))
+        }
     }
 
     fn collection_area(

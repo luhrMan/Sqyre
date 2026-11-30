@@ -258,10 +258,11 @@ impl Default for ItemFields {
     }
 }
 
-/// One collection on the atlas draft, including whether Navigate Select skips it.
+/// One search area or point on the atlas draft, including whether Navigate Select skips it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct AtlasMember {
     pub name: String,
+    pub kind: sqyre_domain::AtlasMemberKind,
     pub enabled: bool,
 }
 
@@ -273,27 +274,37 @@ pub(crate) struct AtlasFields {
 }
 
 impl AtlasFields {
-    pub(crate) fn collection_names(&self) -> Vec<String> {
+    pub(crate) fn member_ids(&self) -> Vec<sqyre_domain::AtlasMemberId> {
         self.members
             .iter()
-            .map(|member| member.name.clone())
+            .map(|member| sqyre_domain::AtlasMemberId {
+                name: member.name.clone(),
+                kind: member.kind,
+            })
             .collect()
     }
 
-    pub(crate) fn disabled_names(&self) -> Vec<String> {
+    pub(crate) fn disabled_ids(&self) -> Vec<sqyre_domain::AtlasMemberId> {
         self.members
             .iter()
             .filter(|member| !member.enabled)
-            .map(|member| member.name.clone())
+            .map(|member| sqyre_domain::AtlasMemberId {
+                name: member.name.clone(),
+                kind: member.kind,
+            })
             .collect()
     }
 
     /// Draft order and enable flags match the saved atlas.
-    pub(crate) fn matches_saved(&self, collections: &[String], disabled: &[String]) -> bool {
-        self.members.len() == collections.len()
-            && self.members.iter().zip(collections).all(|(member, name)| {
-                let saved_enabled = !disabled.iter().any(|disabled| disabled == name);
-                member.name == *name && member.enabled == saved_enabled
+    pub(crate) fn matches_saved(
+        &self,
+        members: &[sqyre_domain::AtlasMemberId],
+        disabled: &[sqyre_domain::AtlasMemberId],
+    ) -> bool {
+        self.members.len() == members.len()
+            && self.members.iter().zip(members).all(|(member, id)| {
+                let saved_enabled = !disabled.iter().any(|disabled| disabled == id);
+                member.name == id.name && member.kind == id.kind && member.enabled == saved_enabled
             })
     }
 }
@@ -370,19 +381,34 @@ mod drafts_tests {
             members: vec![
                 AtlasMember {
                     name: "Bag".into(),
+                    kind: sqyre_domain::AtlasMemberKind::SearchArea,
                     enabled: true,
                 },
                 AtlasMember {
                     name: "Gear".into(),
+                    kind: sqyre_domain::AtlasMemberKind::Point,
                     enabled: false,
                 },
             ],
             add: String::new(),
         };
-        assert!(fields.matches_saved(&["Bag".into(), "Gear".into()], &["Gear".into()]));
-        assert!(!fields.matches_saved(&["Bag".into(), "Gear".into()], &[]));
-        assert!(!fields.matches_saved(&["Gear".into(), "Bag".into()], &["Gear".into()]));
-        assert_eq!(fields.collection_names(), vec!["Bag", "Gear"]);
-        assert_eq!(fields.disabled_names(), vec!["Gear"]);
+        let saved = vec![
+            sqyre_domain::AtlasMemberId::search_area("Bag"),
+            sqyre_domain::AtlasMemberId::point("Gear"),
+        ];
+        let disabled = vec![sqyre_domain::AtlasMemberId::point("Gear")];
+        assert!(fields.matches_saved(&saved, &disabled));
+        assert!(!fields.matches_saved(&saved, &[]));
+        assert_eq!(
+            fields.member_ids(),
+            vec![
+                sqyre_domain::AtlasMemberId::search_area("Bag"),
+                sqyre_domain::AtlasMemberId::point("Gear"),
+            ]
+        );
+        assert_eq!(
+            fields.disabled_ids(),
+            vec![sqyre_domain::AtlasMemberId::point("Gear")]
+        );
     }
 }

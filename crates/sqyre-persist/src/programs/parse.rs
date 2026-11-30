@@ -3,7 +3,7 @@
 use super::types::*;
 use crate::Result;
 use serde_yaml::Value;
-use sqyre_domain::{MaskShape, ScalarValue};
+use sqyre_domain::{AtlasMemberId, AtlasMemberKind, MaskShape, ScalarValue};
 use std::collections::BTreeMap;
 
 pub(super) fn parse_program(name: &str, v: &Value) -> Result<ProgramData> {
@@ -96,17 +96,6 @@ pub(super) fn parse_program(name: &str, v: &Value) -> Result<ProgramData> {
                 continue;
             }
             data.masks.insert(mname.clone(), parse_mask(&mname, mv));
-        }
-    }
-
-    if let Some(Value::Mapping(cols)) = map.get(Value::String("collections".into())) {
-        for (ck, cv) in cols {
-            let cname = ck.as_str().unwrap_or("").to_string();
-            if cname.is_empty() {
-                continue;
-            }
-            data.collections
-                .insert(cname.clone(), parse_collection(&cname, cv));
         }
     }
 
@@ -208,6 +197,12 @@ pub(super) fn parse_search_area(name: &str, v: &Value) -> ProgramSearchArea {
     sa.top_y = scalar_field(map.get(Value::String("topy".into())));
     sa.right_x = scalar_field(map.get(Value::String("rightx".into())));
     sa.bottom_y = scalar_field(map.get(Value::String("bottomy".into())));
+    sa.rows = yaml_i64(map.get(Value::String("rows".into())))
+        .map(|n| n.max(1) as i32)
+        .unwrap_or(1);
+    sa.cols = yaml_i64(map.get(Value::String("cols".into())))
+        .map(|n| n.max(1) as i32)
+        .unwrap_or(1);
     sa
 }
 
@@ -242,39 +237,29 @@ pub(super) fn parse_mask(name: &str, v: &Value) -> ProgramMask {
     mask
 }
 
-pub(super) fn parse_collection(name: &str, v: &Value) -> ProgramCollection {
-    let mut col = ProgramCollection {
-        name: name.to_string(),
-        rows: 1,
-        cols: 1,
-    };
-    let Some(map) = v.as_mapping() else {
-        return col;
-    };
-    if let Some(n) = map
-        .get(Value::String("name".into()))
-        .and_then(|x| x.as_str())
-    {
-        col.name = n.to_string();
-    }
-    if let Some(n) = yaml_i64(map.get(Value::String("rows".into()))) {
-        col.rows = n.max(1) as i32;
-    }
-    if let Some(n) = yaml_i64(map.get(Value::String("cols".into()))) {
-        col.cols = n.max(1) as i32;
-    }
-    col
-}
-
-fn yaml_string_list(v: Option<&Value>) -> Vec<String> {
+fn parse_member_list(v: Option<&Value>) -> Vec<AtlasMemberId> {
     let Some(Value::Sequence(items)) = v else {
         return Vec::new();
     };
-    items
-        .iter()
-        .filter_map(|c| c.as_str().map(str::to_string))
-        .filter(|s| !s.is_empty())
-        .collect()
+    items.iter().filter_map(parse_member_id).collect()
+}
+
+fn parse_member_id(v: &Value) -> Option<AtlasMemberId> {
+    let map = v.as_mapping()?;
+    let name = map
+        .get(Value::String("name".into()))
+        .and_then(|n| n.as_str())
+        .unwrap_or("")
+        .trim()
+        .to_string();
+    if name.is_empty() {
+        return None;
+    }
+    let kind = map
+        .get(Value::String("kind".into()))
+        .and_then(|k| k.as_str())
+        .and_then(AtlasMemberKind::parse)?;
+    Some(AtlasMemberId { name, kind })
 }
 
 pub(super) fn parse_atlas(name: &str, v: &Value) -> ProgramAtlas {
@@ -291,12 +276,12 @@ pub(super) fn parse_atlas(name: &str, v: &Value) -> ProgramAtlas {
     {
         atlas.name = n.to_string();
     }
-    atlas.collections = yaml_string_list(map.get(Value::String("collections".into())));
-    atlas.disabled = yaml_string_list(map.get(Value::String("disabled".into())));
-    // Disabled is a subset of members. A name that is not in the atlas is dropped.
+    atlas.members = parse_member_list(map.get(Value::String("members".into())));
+    atlas.disabled = parse_member_list(map.get(Value::String("disabled".into())));
+    // Disabled is a subset of members. An id that is not in the atlas is dropped.
     atlas
         .disabled
-        .retain(|name| atlas.collections.iter().any(|member| member == name));
+        .retain(|id| atlas.members.iter().any(|member| member == id));
     atlas
 }
 

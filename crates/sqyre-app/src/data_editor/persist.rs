@@ -9,8 +9,7 @@ use crate::window_types::ProcessIcon;
 use sqyre_domain::{Macro, ProgramEntityKind, ScalarValue};
 use sqyre_persist::{
     merge_fs_warning, CatalogView, Database, FsWarn, OverlayButtonConfig, ProgramAtlas,
-    ProgramCatalog, ProgramCollection, ProgramItem, ProgramMask, ProgramPoint, ProgramSearchArea,
-    UserSettings,
+    ProgramCatalog, ProgramItem, ProgramMask, ProgramPoint, ProgramSearchArea, UserSettings,
 };
 use sqyre_validate::validate_entity_name;
 
@@ -141,20 +140,6 @@ fn new_entity_name(form_name: &str, default_base: &str, exists: impl Fn(&str) ->
     unique_name(base, exists)
 }
 
-/// First search-area name in `program` that does not already have a collection.
-fn first_free_search_area(catalog: &ProgramCatalog, program: &str) -> Option<String> {
-    let p = catalog.get(program)?;
-    let res = catalog.resolution_key();
-    let areas = p
-        .search_areas
-        .get(res)
-        .or_else(|| p.search_areas.values().next())?;
-    areas
-        .keys()
-        .find(|sa| !p.collections.contains_key(sa.as_str()))
-        .cloned()
-}
-
 impl DataEditor {
     /// Selected program name as a `PersistError` when unset.
     fn selected_program_persist(&self) -> Result<String, sqyre_persist::PersistError> {
@@ -269,6 +254,8 @@ impl DataEditor {
                     top_y: ScalarValue::Int(0),
                     right_x: ScalarValue::Int(100),
                     bottom_y: ScalarValue::Int(100),
+                    rows: 1,
+                    cols: 1,
                 };
                 match catalog.upsert_search_area(&prog, sa) {
                     Ok(()) => {
@@ -299,62 +286,12 @@ impl DataEditor {
                     Err(e) => Err(e.to_string()),
                 }
             }
-            EditorTab::Collections => {
-                let Some(prog) = self.selected_program_or_err() else {
-                    return;
-                };
-                // Collection name == search-area name.
-                let name = if !self.drafts.search_area.trim().is_empty() {
-                    self.drafts.search_area.trim().to_string()
-                } else {
-                    first_free_search_area(catalog, &prog).unwrap_or_default()
-                };
-                if name.is_empty() {
-                    self.set_err("Create a search area before capturing a collection image.");
-                    return;
-                }
-                if catalog
-                    .get(&prog)
-                    .is_some_and(|p| p.collections.contains_key(&name))
-                {
-                    self.set_err(format!(
-                        "A collection already exists for search area {name:?}."
-                    ));
-                    return;
-                }
-                let rows = parse_i32(&self.drafts.rows).unwrap_or(1).max(1);
-                let cols = parse_i32(&self.drafts.cols).unwrap_or(1).max(1);
-                let col = ProgramCollection {
-                    name: name.clone(),
-                    rows,
-                    cols,
-                };
-                match catalog.upsert_collection(&prog, col.clone()) {
-                    Ok(()) => match self.start_collection_capture(
-                        CatalogView::new(catalog),
-                        &prog,
-                        &col,
-                        Some((prog.clone(), name.clone())),
-                    ) {
-                        Ok(()) => {
-                            self.nav.selected_entity = Some(name);
-                            self.load_form(CatalogView::new(catalog), settings);
-                            Ok("Created collection; capturing image…")
-                        }
-                        Err(e) => {
-                            let _ = catalog.delete_collection(&prog, &name);
-                            Err(e)
-                        }
-                    },
-                    Err(e) => Err(e.to_string()),
-                }
-            }
             EditorTab::Atlases => {
                 let Some(prog) = self.selected_program_or_err() else {
                     return;
                 };
                 if self.drafts.atlas.members.is_empty() {
-                    self.set_err("Add at least one Collection to the Atlas.");
+                    self.set_err("Add at least one search area or point to the atlas.");
                     return;
                 }
                 let name = new_entity_name(&self.drafts.name, "New Atlas", |n| {
@@ -362,8 +299,8 @@ impl DataEditor {
                 });
                 let atlas = ProgramAtlas {
                     name: name.clone(),
-                    collections: self.drafts.atlas.collection_names(),
-                    disabled: self.drafts.atlas.disabled_names(),
+                    members: self.drafts.atlas.member_ids(),
+                    disabled: self.drafts.atlas.disabled_ids(),
                 };
                 match catalog.upsert_atlas(&prog, atlas) {
                     Ok(()) => {
@@ -523,19 +460,6 @@ impl DataEditor {
                     return Some(("Mask", new.to_string()));
                 }
             }
-            EditorTab::Collections => {
-                let prog = self.nav.selected_program.as_deref()?;
-                let old = self.nav.selected_entity.as_deref()?;
-                let new = self.drafts.search_area.trim();
-                if old != new
-                    && catalog
-                        .get(prog)
-                        .and_then(|p| p.collections.get(new))
-                        .is_some()
-                {
-                    return Some(("Collection", new.to_string()));
-                }
-            }
             EditorTab::Atlases => {
                 let prog = self.nav.selected_program.as_deref()?;
                 let old = self.nav.selected_entity.as_deref()?;
@@ -570,12 +494,7 @@ impl DataEditor {
             self.apply_overlay_update(settings, overlay_ppp);
             return;
         }
-        // Collections take the search-area name; other tabs use the Name field.
-        let new_name = if self.nav.tab == EditorTab::Collections {
-            self.drafts.search_area.trim().to_string()
-        } else {
-            self.drafts.name.trim().to_string()
-        };
+        let new_name = self.drafts.name.trim().to_string();
         if let Err(e) = validate_entity_name(&new_name) {
             self.set_err(format!("Invalid name: {e}"));
             return;
@@ -670,17 +589,13 @@ impl DataEditor {
                 overwrite,
             ),
             EditorTab::Masks => self.update_mask(catalog, &new_name, overwrite),
-            EditorTab::Collections => self.update_collection(catalog, macros, &new_name, overwrite),
             EditorTab::Atlases => self.update_atlas(catalog, macros, &new_name, overwrite),
             EditorTab::ScreenCap | EditorTab::MatchCheck | EditorTab::Overlay => Ok(None),
         };
 
         match result {
             Ok(fs_warn) => {
-                if matches!(
-                    self.nav.tab,
-                    EditorTab::Points | EditorTab::SearchAreas | EditorTab::Collections
-                ) {
+                if matches!(self.nav.tab, EditorTab::Points | EditorTab::SearchAreas) {
                     if let Some(old) = old_entity.as_deref() {
                         previews.invalidate_entity(old);
                     }
@@ -805,6 +720,8 @@ impl DataEditor {
             top_y: ScalarValue::parse_edit(&self.drafts.rect.top),
             right_x: ScalarValue::parse_edit(&self.drafts.rect.right),
             bottom_y: ScalarValue::parse_edit(&self.drafts.rect.bottom),
+            rows: parse_i32(&self.drafts.rows).unwrap_or(1).max(1),
+            cols: parse_i32(&self.drafts.cols).unwrap_or(1).max(1),
         };
         let mut fs_warn = None;
         if let Some(old) = self.nav.selected_entity.clone() {
@@ -814,23 +731,12 @@ impl DataEditor {
                         merge_fs_warning(&mut fs_warn, w);
                     }
                 }
-                let had_collection = catalog
-                    .get(&prog)
-                    .is_some_and(|p| p.collections.contains_key(&old));
                 merge_fs_warning(
                     &mut fs_warn,
                     catalog.rename_search_area(&prog, &old, new_name)?,
                 );
                 for m in macros.iter_mut() {
                     m.rename_program_entity(ProgramEntityKind::SearchArea, &prog, &old, new_name);
-                    if had_collection {
-                        m.rename_program_entity(
-                            ProgramEntityKind::Collection,
-                            &prog,
-                            &old,
-                            new_name,
-                        );
-                    }
                 }
                 if settings.rename_overlay_search_area_entity(&prog, &old, new_name) {
                     *overlay_settings_dirty = true;
@@ -886,56 +792,6 @@ impl DataEditor {
         Ok(fs_warn)
     }
 
-    pub(crate) fn update_collection(
-        &mut self,
-        catalog: &mut ProgramCatalog,
-        macros: &mut [Macro],
-        new_name: &str,
-        overwrite: bool,
-    ) -> Result<FsWarn, sqyre_persist::PersistError> {
-        let prog = self.selected_program_persist()?;
-        let rows = parse_i32(&self.drafts.rows).unwrap_or(1).max(1);
-        let cols = parse_i32(&self.drafts.cols).unwrap_or(1).max(1);
-        let col = ProgramCollection {
-            name: new_name.to_string(),
-            rows,
-            cols,
-        };
-        let mut fs_warn = None;
-        if let Some(old) = self.nav.selected_entity.clone() {
-            if old != new_name {
-                if overwrite {
-                    if let Ok(w) = catalog.delete_collection(&prog, new_name) {
-                        merge_fs_warning(&mut fs_warn, w);
-                    }
-                }
-                merge_fs_warning(
-                    &mut fs_warn,
-                    catalog.rename_collection(&prog, &old, new_name)?,
-                );
-                for m in macros.iter_mut() {
-                    m.rename_program_entity(ProgramEntityKind::Collection, &prog, &old, new_name);
-                }
-                self.nav.selected_entity = Some(new_name.to_string());
-            }
-            catalog.upsert_collection(&prog, col)?;
-        } else {
-            catalog.upsert_collection(&prog, col)?;
-            self.nav.selected_entity = Some(new_name.to_string());
-        }
-        // Collection Save also writes the tied search-area bounds (edited in-form).
-        let sa = ProgramSearchArea {
-            name: new_name.to_string(),
-            monitor: self.drafts.monitor.max(1),
-            left_x: ScalarValue::parse_edit(&self.drafts.rect.left),
-            top_y: ScalarValue::parse_edit(&self.drafts.rect.top),
-            right_x: ScalarValue::parse_edit(&self.drafts.rect.right),
-            bottom_y: ScalarValue::parse_edit(&self.drafts.rect.bottom),
-        };
-        catalog.upsert_search_area(&prog, sa)?;
-        Ok(fs_warn)
-    }
-
     pub(crate) fn update_atlas(
         &mut self,
         catalog: &mut ProgramCatalog,
@@ -946,30 +802,37 @@ impl DataEditor {
         let prog = self.selected_program_persist()?;
         if self.drafts.atlas.members.is_empty() {
             return Err(sqyre_persist::PersistError::Message(
-                "atlas needs at least one collection".into(),
+                "atlas needs at least one search area or point".into(),
             ));
         }
-        let known = catalog
-            .get(&prog)
-            .map(|p| {
-                p.collections
-                    .keys()
-                    .cloned()
-                    .collect::<std::collections::BTreeSet<_>>()
-            })
-            .unwrap_or_default();
-        for m in &self.drafts.atlas.members {
-            if !known.contains(&m.name) {
-                return Err(sqyre_persist::PersistError::Message(format!(
-                    "collection {:?} not in program {prog}",
-                    m.name
-                )));
+        let res = catalog.resolution_key().to_string();
+        if let Some(p) = catalog.get(&prog) {
+            for member in &self.drafts.atlas.members {
+                let present = match member.kind {
+                    sqyre_domain::AtlasMemberKind::SearchArea => p
+                        .search_areas
+                        .get(&res)
+                        .or_else(|| p.search_areas.values().next())
+                        .is_some_and(|bucket| bucket.contains_key(&member.name)),
+                    sqyre_domain::AtlasMemberKind::Point => p
+                        .points
+                        .get(&res)
+                        .or_else(|| p.points.values().next())
+                        .is_some_and(|bucket| bucket.contains_key(&member.name)),
+                };
+                if !present {
+                    return Err(sqyre_persist::PersistError::Message(format!(
+                        "{} {:?} not in program {prog}",
+                        member.kind.label(),
+                        member.name
+                    )));
+                }
             }
         }
         let atlas = ProgramAtlas {
             name: new_name.to_string(),
-            collections: self.drafts.atlas.collection_names(),
-            disabled: self.drafts.atlas.disabled_names(),
+            members: self.drafts.atlas.member_ids(),
+            disabled: self.drafts.atlas.disabled_ids(),
         };
         if let Some(old) = self.nav.selected_entity.clone() {
             if old != new_name {
@@ -1120,18 +983,6 @@ impl DataEditor {
                     self.reset_mask_form();
                 })
             }
-            EditorTab::Collections => {
-                let (Some(prog), Some(name)) = (
-                    self.nav.selected_program.clone(),
-                    self.nav.selected_entity.clone(),
-                ) else {
-                    return;
-                };
-                catalog.delete_collection(&prog, &name).inspect(|_| {
-                    self.nav.selected_entity = None;
-                    self.reset_collection_form();
-                })
-            }
             EditorTab::Atlases => {
                 let (Some(prog), Some(name)) = (
                     self.nav.selected_program.clone(),
@@ -1187,10 +1038,7 @@ mod tests {
     use super::*;
     use crate::data_editor::form_fields::FormDrafts;
     use crate::data_editor::nav::EditorNav;
-    use sqyre_persist::{
-        ProgramCatalog, ProgramCollection, ProgramItem, ProgramMask, ProgramPoint,
-        ProgramSearchArea,
-    };
+    use sqyre_persist::{ProgramCatalog, ProgramItem, ProgramMask, ProgramPoint};
 
     fn catalog_with_program() -> ProgramCatalog {
         let mut cat = ProgramCatalog::default();
@@ -1307,20 +1155,12 @@ mod tests {
     }
 
     #[test]
-    fn would_overwrite_mask_collection_atlas_tabs() {
+    fn would_overwrite_mask_and_atlas_tabs() {
         let mut cat = catalog_with_program();
         cat.upsert_mask(
             "Game",
             ProgramMask {
                 name: "circle".into(),
-                ..Default::default()
-            },
-        )
-        .unwrap();
-        cat.upsert_collection(
-            "Game",
-            ProgramCollection {
-                name: "bag".into(),
                 ..Default::default()
             },
         )
@@ -1336,67 +1176,8 @@ mod tests {
 
         let e = editor(EditorTab::Masks, "Game", "other", "circle");
         assert_eq!(e.would_overwrite(&cat), Some(("Mask", "circle".into())));
-        let mut e = editor(EditorTab::Collections, "Game", "other", "");
-        e.drafts.search_area = "bag".into();
-        assert_eq!(e.would_overwrite(&cat), Some(("Collection", "bag".into())));
         let e = editor(EditorTab::Atlases, "Game", "other", "inv");
         assert_eq!(e.would_overwrite(&cat), Some(("Atlas", "inv".into())));
-    }
-
-    #[test]
-    fn update_collection_writes_tied_search_area_bounds() {
-        let mut cat = catalog_with_program();
-        cat.upsert_search_area(
-            "Game",
-            ProgramSearchArea {
-                name: "Bag".into(),
-                monitor: 1,
-                left_x: ScalarValue::Int(0),
-                top_y: ScalarValue::Int(0),
-                right_x: ScalarValue::Int(50),
-                bottom_y: ScalarValue::Int(50),
-            },
-        )
-        .unwrap();
-        cat.upsert_collection(
-            "Game",
-            ProgramCollection {
-                name: "Bag".into(),
-                rows: 2,
-                cols: 2,
-            },
-        )
-        .unwrap();
-
-        let mut ed = editor(EditorTab::Collections, "Game", "Bag", "");
-        ed.drafts.search_area = "Bag".into();
-        ed.drafts.rows = "3".into();
-        ed.drafts.cols = "4".into();
-        ed.drafts.monitor = 2;
-        ed.drafts.rect.load_displays("5", "6", "105", "206");
-
-        let mut macros: Vec<Macro> = Vec::new();
-        ed.update_collection(&mut cat, &mut macros, "Bag", false)
-            .unwrap();
-
-        let col = cat.get("Game").unwrap().collections.get("Bag").unwrap();
-        assert_eq!(col.rows, 3);
-        assert_eq!(col.cols, 4);
-
-        let res = cat.resolution_key().to_string();
-        let sa = cat
-            .get("Game")
-            .unwrap()
-            .search_areas
-            .get(&res)
-            .unwrap()
-            .get("Bag")
-            .unwrap();
-        assert_eq!(sa.monitor, 2);
-        assert_eq!(sa.left_x, ScalarValue::Int(5));
-        assert_eq!(sa.top_y, ScalarValue::Int(6));
-        assert_eq!(sa.right_x, ScalarValue::Int(105));
-        assert_eq!(sa.bottom_y, ScalarValue::Int(206));
     }
 
     #[test]

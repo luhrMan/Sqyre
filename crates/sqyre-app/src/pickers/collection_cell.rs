@@ -58,7 +58,7 @@ pub fn paint_collection_cell_picker(
         });
     });
 
-    let path = catalog.collection_image_path(&pick.program, &pick.collection);
+    let path = catalog.search_area_image_path(&pick.program, &pick.collection);
     let tex = icons.for_path(ui.ctx(), &path);
     let avail = ui.available_width().min(520.0);
     let image_size = match &tex {

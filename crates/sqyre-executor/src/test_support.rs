@@ -5,7 +5,7 @@ use crate::backends::{
     DesktopRect, MacroLookup, MoveOptions, OcrEngine, PortError, ScreenCapturer, WindowFocuser,
 };
 use image::RgbaImage;
-use sqyre_domain::{grid_cell_rect, CoordinateRef, Macro};
+use sqyre_domain::{grid_cell_rect, AtlasMemberId, AtlasMemberKind, CoordinateRef, Macro};
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
@@ -33,7 +33,7 @@ pub struct FixedResolver {
     pub grid: Option<(i32, i32)>,
     /// Collection name → grid; `None` for const/simple resolvers.
     pub collections: Option<HashMap<String, FixedCollection>>,
-    pub atlas_members: Option<Vec<String>>,
+    pub atlas_members: Option<Vec<AtlasMemberId>>,
 }
 
 impl FixedResolver {
@@ -57,7 +57,12 @@ impl FixedResolver {
             area: (0, 0, 100, 100),
             grid: None,
             collections: Some(map),
-            atlas_members: Some(members),
+            atlas_members: Some(
+                members
+                    .into_iter()
+                    .map(AtlasMemberId::search_area)
+                    .collect(),
+            ),
         }
     }
 }
@@ -166,17 +171,25 @@ impl CoordinateResolver for FixedResolver {
                 }
             }
         }
+        if let Some(cols) = &self.collections {
+            if let Some(FixedCollection { bounds, .. }) = cols.get(r.name()) {
+                return Ok(*bounds);
+            }
+        }
         Ok(self.area)
     }
 
-    fn collection_grid(&self, _program: &str, collection: &str) -> Result<(i32, i32), PortError> {
+    fn member_grid(&self, _program: &str, member: &AtlasMemberId) -> Result<(i32, i32), PortError> {
+        if member.kind == AtlasMemberKind::Point {
+            return Ok((1, 1));
+        }
         if let Some(cols) = &self.collections {
-            if let Some(FixedCollection { rows, cols, .. }) = cols.get(collection) {
+            if let Some(FixedCollection { rows, cols, .. }) = cols.get(&member.name) {
                 return Ok((*rows, *cols));
             }
         }
         self.grid
-            .ok_or_else(|| PortError::not_configured("collection grid lookup"))
+            .ok_or_else(|| PortError::not_configured("atlas member grid lookup"))
     }
 
     fn collection_area(
@@ -215,7 +228,7 @@ impl CoordinateResolver for FixedResolver {
         Err(PortError::not_configured("collection area lookup"))
     }
 
-    fn atlas_members(&self, _program: &str, _atlas: &str) -> Result<Vec<String>, PortError> {
+    fn atlas_members(&self, _program: &str, _atlas: &str) -> Result<Vec<AtlasMemberId>, PortError> {
         self.atlas_members
             .clone()
             .ok_or_else(|| PortError::not_configured("atlas lookup"))

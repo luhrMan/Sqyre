@@ -37,7 +37,6 @@ scene_tests! {
     data_editor_matchcheck => "data_editor_matchcheck";
     data_editor_points => "data_editor_points";
     data_editor_searchareas => "data_editor_searchareas";
-    data_editor_collections => "data_editor_collections";
     data_editor_atlases => "data_editor_atlases";
     data_editor_overlay => "data_editor_overlay";
     data_editor_points_form => "data_editor_points_form";
@@ -101,7 +100,6 @@ fn docs_scene_lists_cover_compiled_sections_tabs_and_action_types() {
             "matchcheck",
             "points",
             "searchareas",
-            "collections",
             "atlases",
             "overlay",
         ]

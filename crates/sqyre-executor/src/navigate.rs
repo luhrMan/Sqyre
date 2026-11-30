@@ -5,9 +5,9 @@ use crate::ctx::{Executor, RunChildrenFn};
 use crate::error::{ExecError, FlowSignal, Result};
 use crate::resolve::{resolve_int, resolve_text};
 use sqyre_domain::{
-    Action, ActionId, ActionKind, AtlasLayout, AtlasMemberFault, AtlasPos, CoordinateRef, Macro,
-    NavDir, NavInputs, NavOptions, NavOutputs, NavPressMode, NavSelectAction, NavSelectDevice,
-    NavigateSelectData, ScalarValue,
+    Action, ActionId, ActionKind, AtlasLayout, AtlasMemberFault, AtlasMemberId, AtlasMemberKind,
+    AtlasPos, CoordinateRef, Macro, NavDir, NavInputs, NavOptions, NavOutputs, NavPressMode,
+    NavSelectAction, NavSelectDevice, NavigateSelectData, ScalarValue, PROGRAM_DELIMITER,
 };
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -68,23 +68,15 @@ pub(crate) fn execute_navigate_select(
         })?;
     if members.is_empty() {
         return Err(ExecError::Message(format!(
-            "navigate select: atlas {atlas_name:?} has no enabled collections"
+            "navigate select: atlas {atlas_name:?} has no enabled members"
         )));
     }
 
+    let program = data.program.as_str();
     let (nodes, faults) = sqyre_domain::assemble_atlas_nodes(
-        &data.program,
         &members,
-        |name| {
-            resolver
-                .collection_grid(&data.program, name)
-                .map_err(|e| e.to_string())
-        },
-        |cell| {
-            resolver
-                .resolve_search_area(cell, macro_)
-                .map_err(|e| e.to_string())
-        },
+        |member| member_grid(resolver, program, member),
+        |member| member_bounds(resolver, program, member, macro_),
     );
     if let Some(fault) = faults.first() {
         return Err(navigate_member_error(&data.program, fault));
@@ -95,9 +87,9 @@ pub(crate) fn execute_navigate_select(
     let start_node = if start_collection.is_empty() {
         0
     } else {
-        layout.find_collection(&start_collection).ok_or_else(|| {
+        layout.find_name(&start_collection).ok_or_else(|| {
             ExecError::Message(format!(
-                "navigate select: start collection {start_collection:?} is not in atlas {atlas_name:?}"
+                "navigate select: start {start_collection:?} is not in atlas {atlas_name:?}"
             ))
         })?
     };
@@ -134,7 +126,7 @@ pub(crate) fn execute_navigate_select(
         action.id,
         format!(
             "Navigate Select: {} · {atlas_name} / {} @ {},{} ({}x{})",
-            data.program, cur.collection, pos.row, pos.col, cur.rows, cur.cols
+            data.program, cur.member.name, pos.row, pos.col, cur.rows, cur.cols
         ),
     );
 
@@ -234,7 +226,7 @@ pub(crate) fn execute_navigate_select(
                     action.id,
                     format!(
                         "Navigate Select: select {} @ {},{}",
-                        cur.collection, pos.row, pos.col
+                        cur.member.name, pos.row, pos.col
                     ),
                 );
                 return Ok(());
@@ -253,7 +245,7 @@ pub(crate) fn execute_navigate_select(
                     action.id,
                     format!(
                         "Navigate Select: back {} @ {},{}",
-                        cur.collection, pos.row, pos.col
+                        cur.member.name, pos.row, pos.col
                     ),
                 );
                 return Ok(());
@@ -291,7 +283,7 @@ pub(crate) fn execute_navigate_select(
                     action.id,
                     format!(
                         "Navigate Select: branch {label:?} {} @ {},{}",
-                        cur.collection, pos.row, pos.col
+                        cur.member.name, pos.row, pos.col
                     ),
                 );
                 match run_children(exec, &kids, macro_) {
@@ -341,24 +333,71 @@ fn on_nav(
         action_id,
         format!(
             "Navigate Select: cell {} @ {},{}",
-            cur.collection, pos.row, pos.col
+            cur.member.name, pos.row, pos.col
         ),
     );
     Ok(())
 }
 
-fn navigate_member_error(program: &str, fault: &AtlasMemberFault) -> ExecError {
-    ExecError::Message(match fault {
-        AtlasMemberFault::Lookup { collection, detail } => {
-            format!("navigate select: collection {program}/{collection}: {detail}")
+fn member_ref(program: &str, name: &str) -> CoordinateRef {
+    if program.is_empty() {
+        CoordinateRef(name.to_string())
+    } else {
+        CoordinateRef(format!("{program}{PROGRAM_DELIMITER}{name}"))
+    }
+}
+
+fn member_grid(
+    resolver: &dyn crate::backends::CoordinateResolver,
+    program: &str,
+    member: &AtlasMemberId,
+) -> std::result::Result<(i32, i32), String> {
+    resolver
+        .member_grid(program, member)
+        .map_err(|e| e.to_string())
+}
+
+fn member_bounds(
+    resolver: &dyn crate::backends::CoordinateResolver,
+    program: &str,
+    member: &AtlasMemberId,
+    macro_: &Macro,
+) -> std::result::Result<(i32, i32, i32, i32), String> {
+    let r = member_ref(program, &member.name);
+    match member.kind {
+        AtlasMemberKind::SearchArea => resolver
+            .resolve_search_area(&r, macro_)
+            .map_err(|e| e.to_string()),
+        AtlasMemberKind::Point => {
+            let (x, y) = resolver
+                .resolve_point(&r, macro_)
+                .map_err(|e| e.to_string())?;
+            Ok((x, y, x.saturating_add(1), y.saturating_add(1)))
         }
-        AtlasMemberFault::BadGrid {
-            collection,
-            rows,
-            cols,
-        } => format!("navigate select: invalid grid {rows}x{cols} for {collection}"),
-        AtlasMemberFault::Bounds { collection, detail } => {
-            format!("navigate select: resolve bounds for {collection}: {detail}")
+    }
+}
+
+fn navigate_member_error(program: &str, fault: &AtlasMemberFault) -> ExecError {
+    let member = fault.member();
+    let kind = member.kind.label();
+    ExecError::Message(match fault {
+        AtlasMemberFault::Lookup { detail, .. } => {
+            format!(
+                "navigate select: {kind} {program}/{}: {detail}",
+                member.name
+            )
+        }
+        AtlasMemberFault::BadGrid { rows, cols, .. } => {
+            format!(
+                "navigate select: invalid grid {rows}x{cols} for {kind} {}",
+                member.name
+            )
+        }
+        AtlasMemberFault::Bounds { detail, .. } => {
+            format!(
+                "navigate select: resolve bounds for {kind} {}: {detail}",
+                member.name
+            )
         }
     })
 }
@@ -436,7 +475,7 @@ fn write_outputs(
     };
     let cell = CoordinateRef::collection(
         program,
-        &node.collection,
+        &node.member.name,
         pos.row,
         pos.col,
         pos.row,
@@ -457,7 +496,7 @@ fn write_outputs(
     if !outputs.output_collection.trim().is_empty() {
         macro_.variables.set(
             outputs.output_collection.trim(),
-            ScalarValue::String(node.collection.clone()),
+            ScalarValue::String(node.member.name.clone()),
         );
     }
     if !outputs.output_row.trim().is_empty() {
@@ -489,7 +528,7 @@ fn move_to_cell(
     })?;
     let cell = CoordinateRef::collection(
         program,
-        &node.collection,
+        &node.member.name,
         pos.row,
         pos.col,
         pos.row,
@@ -498,7 +537,7 @@ fn move_to_cell(
     let (x, y) = resolver.resolve_point(&cell, macro_).map_err(|e| {
         ExecError::Message(format!(
             "navigate select: resolve cell {} @ {},{}: {e}",
-            node.collection, pos.row, pos.col
+            node.member.name, pos.row, pos.col
         ))
     })?;
     exec.mark_capture_dirty();

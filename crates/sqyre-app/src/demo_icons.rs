@@ -71,7 +71,7 @@ pub fn item_icon_path(program: &str, item: &str) -> PathBuf {
 
 pub fn collection_icon_path(program: &str, collection: &str) -> PathBuf {
     images_path()
-        .join("Collections")
+        .join("SearchAreas")
         .join(program)
         .join(format!("{collection}.png"))
 }

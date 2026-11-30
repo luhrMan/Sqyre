@@ -174,7 +174,7 @@ const ACTION_TYPE_TABLE: &[ActionTypeMeta] = &[
     ActionTypeMeta {
         type_key: "foreachcell",
         label: "For each cell",
-        description: "Runs its sub-actions once per selected Collection cell (no Image Search).",
+        description: "Runs its sub-actions once per selected search-area cell (no Image Search).",
         color_category: "Control flow",
         color_key: ACTION_COLOR_KEY_CONTROL_FLOW,
         icon: "▦",
@@ -229,7 +229,7 @@ const ACTION_TYPE_TABLE: &[ActionTypeMeta] = &[
         type_key: "navigateselect",
         label: "Navigate Select",
         description:
-            "Navigates an Atlas of Collections with chords; Nav Key children branch on custom keys.",
+            "Navigates an atlas of search areas and points with chords; Nav Key children branch on custom keys.",
         color_category: "Miscellaneous",
         color_key: ACTION_COLOR_KEY_MISCELLANEOUS,
         icon: "⌖",

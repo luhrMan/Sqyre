@@ -1,6 +1,6 @@
 //! Program catalog entity types.
 
-use sqyre_domain::{MaskShape, ScalarValue};
+use sqyre_domain::{AtlasMemberId, MaskShape, ScalarValue};
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
@@ -33,6 +33,10 @@ pub struct ProgramSearchArea {
     pub top_y: ScalarValue,
     pub right_x: ScalarValue,
     pub bottom_y: ScalarValue,
+    /// Grid rows. At least 1. A 1×1 area is a single cell.
+    pub rows: i32,
+    /// Grid columns. At least 1.
+    pub cols: i32,
 }
 
 impl Default for ProgramSearchArea {
@@ -44,6 +48,8 @@ impl Default for ProgramSearchArea {
             top_y: ScalarValue::default(),
             right_x: ScalarValue::default(),
             bottom_y: ScalarValue::default(),
+            rows: 1,
+            cols: 1,
         }
     }
 }
@@ -100,30 +106,22 @@ impl Default for ProgramMask {
     }
 }
 
-#[derive(Debug, Clone, Default)]
-pub struct ProgramCollection {
-    /// Same as the linked search-area name in this program.
-    pub name: String,
-    pub rows: i32,
-    pub cols: i32,
-}
-
-/// Named group of Collections navigated together by Navigate Select.
+/// Named group of search areas and points navigated together by Navigate Select.
 #[derive(Debug, Clone, Default)]
 pub struct ProgramAtlas {
     pub name: String,
-    /// Member Collection names in this program.
-    pub collections: Vec<String>,
-    /// Members of `collections` that stay in the atlas but are skipped by Navigate Select.
-    pub disabled: Vec<String>,
+    /// Members in walk order. A point and a search area may share a name.
+    pub members: Vec<AtlasMemberId>,
+    /// Members of `members` that stay in the atlas but are skipped by Navigate Select.
+    pub disabled: Vec<AtlasMemberId>,
 }
 
 impl ProgramAtlas {
-    /// Collections Navigate Select will walk. Disabled names stay on `collections`.
-    pub fn enabled_collections(&self) -> Vec<String> {
-        self.collections
+    /// Members Navigate Select will walk. Disabled ids stay on `members`.
+    pub fn enabled_members(&self) -> Vec<AtlasMemberId> {
+        self.members
             .iter()
-            .filter(|name| !self.disabled.iter().any(|disabled| disabled == *name))
+            .filter(|id| !self.disabled.iter().any(|disabled| disabled == *id))
             .cloned()
             .collect()
     }
@@ -151,7 +149,6 @@ pub struct ProgramData {
     pub coord_scales: BTreeMap<String, f32>,
     pub items: BTreeMap<String, ProgramItem>,
     pub masks: BTreeMap<String, ProgramMask>,
-    pub collections: BTreeMap<String, ProgramCollection>,
     pub atlases: BTreeMap<String, ProgramAtlas>,
 }
 

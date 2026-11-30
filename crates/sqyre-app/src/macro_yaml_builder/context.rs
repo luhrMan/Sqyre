@@ -20,7 +20,6 @@ pub(super) enum EntityKind {
     Item,
     Point,
     SearchArea,
-    Collection,
     Program,
     Atlas,
 }
@@ -299,7 +298,7 @@ fn value_completion(key: &str, m: &Mapping<'_>) -> Option<Completion> {
     Some(match key {
         "point" => entity(EntityKind::Point),
         "searcharea" => entity(EntityKind::SearchArea),
-        "cells" => entity(EntityKind::Collection),
+        "cells" => entity(EntityKind::SearchArea),
         "program" => entity(EntityKind::Program),
         "atlas" => Completion::Entity {
             kind: EntityKind::Atlas,

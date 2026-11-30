@@ -1,14 +1,14 @@
-//! Seeded `General` program with common Points, Search Areas, and Collections.
+//! Seeded `General` program with common Points and Search Areas.
 
-use super::{MonitorRect, ProgramCatalog, ProgramCollection, ProgramPoint, ProgramSearchArea};
+use super::{MonitorRect, ProgramCatalog, ProgramPoint, ProgramSearchArea};
 use crate::Result;
 use sqyre_domain::{
     ScalarValue, CELL_BOUNDS, CELL_COORDINATES, DEFAULT_SEARCH_AREA, GENERAL_PROGRAM,
     IMAGE_SEARCH_REFERENCE,
 };
 
-/// Create/update the `General` program with full-monitor + centered 25%-area square
-/// search areas + 2×2 Collection per monitor (quadrants / halves via cell ranges),
+/// Create/update the `General` program with full-monitor (2×2 grid) + centered
+/// 25%-area square search areas (quadrants / halves via cell ranges),
 /// and per-monitor corner / center / corner-mid Points. Coordinates are
 /// **monitor-relative** (origin at each slot's top-left).
 /// Always ensures [`IMAGE_SEARCH_REFERENCE`] (`{foundX}` / `{foundY}`),
@@ -31,9 +31,6 @@ pub fn ensure_general_program(
     }
     let monitors = usable_monitors(monitors);
     if seed_search_areas(catalog, &monitors)? {
-        changed = true;
-    }
-    if seed_collections(catalog, monitors.len())? {
         changed = true;
     }
     if seed_points(catalog, &monitors)? {
@@ -99,6 +96,8 @@ fn ensure_cell_bounds(catalog: &mut ProgramCatalog) -> Result<bool> {
             top_y: ScalarValue::String("{CellTop}".into()),
             right_x: ScalarValue::String("{CellRight}".into()),
             bottom_y: ScalarValue::String("{CellBottom}".into()),
+            rows: 1,
+            cols: 1,
         },
     )?;
     Ok(true)
@@ -199,10 +198,7 @@ fn prune_generated_beyond(catalog: &mut ProgramCatalog, monitor_count: usize) ->
             bucket
                 .keys()
                 .any(|name| stale_monitor_entity(name, &GENERATED_POINT_SUFFIXES, monitor_count))
-        }) || p
-            .collections
-            .keys()
-            .any(|name| stale_monitor_entity(name, &GENERATED_MONITOR_SUFFIXES, monitor_count))
+        })
     };
     if !catalog.get(GENERAL_PROGRAM).is_some_and(stale_in) {
         return Ok(false);
@@ -231,16 +227,6 @@ fn prune_generated_beyond(catalog: &mut ProgramCatalog, monitor_count: usize) ->
             changed = true;
         }
     }
-    let stale_cols: Vec<String> = p
-        .collections
-        .keys()
-        .filter(|name| stale_monitor_entity(name, &GENERATED_MONITOR_SUFFIXES, monitor_count))
-        .cloned()
-        .collect();
-    for key in stale_cols {
-        p.collections.remove(&key);
-        changed = true;
-    }
     Ok(changed)
 }
 
@@ -248,7 +234,7 @@ fn seed_search_areas(catalog: &mut ProgramCatalog, monitors: &[MonitorRect]) -> 
     let mut changed = false;
     for (i, &(_, _, w, h)) in monitors.iter().enumerate() {
         let n = (i + 1) as u32;
-        if upsert_area(catalog, &format!("Monitor {n}"), n, 0, 0, w, h)? {
+        if upsert_area(catalog, &format!("Monitor {n}"), n, (0, 0, w, h), (2, 2))? {
             changed = true;
         }
         let (lx, ty, rx, by) = center_quarter_square(w, h);
@@ -256,10 +242,8 @@ fn seed_search_areas(catalog: &mut ProgramCatalog, monitors: &[MonitorRect]) -> 
             catalog,
             &format!("Monitor {n} Center Square"),
             n,
-            lx,
-            ty,
-            rx,
-            by,
+            (lx, ty, rx, by),
+            (1, 1),
         )? {
             changed = true;
         }
@@ -268,17 +252,6 @@ fn seed_search_areas(catalog: &mut ProgramCatalog, monitors: &[MonitorRect]) -> 
         DEFAULT_SEARCH_AREA, "Monitor 1 Center Square",
         "blank detection default must match seeded monitor-1 center square"
     );
-    Ok(changed)
-}
-
-fn seed_collections(catalog: &mut ProgramCatalog, monitor_count: usize) -> Result<bool> {
-    let mut changed = false;
-    for n in 1..=monitor_count {
-        let name = format!("Monitor {n}");
-        if upsert_collection(catalog, &name, 2, 2)? {
-            changed = true;
-        }
-    }
     Ok(changed)
 }
 
@@ -360,11 +333,13 @@ fn upsert_area(
     catalog: &mut ProgramCatalog,
     name: &str,
     monitor: u32,
-    left: i32,
-    top: i32,
-    right: i32,
-    bottom: i32,
+    bounds: (i32, i32, i32, i32),
+    grid: (i32, i32),
 ) -> Result<bool> {
+    let (left, top, right, bottom) = bounds;
+    let (rows, cols) = grid;
+    let rows = rows.max(1);
+    let cols = cols.max(1);
     let res = catalog.resolution_key();
     if let Some(existing) = catalog
         .get(GENERAL_PROGRAM)
@@ -376,6 +351,8 @@ fn upsert_area(
             && existing.top_y == ScalarValue::Int(top as i64)
             && existing.right_x == ScalarValue::Int(right as i64)
             && existing.bottom_y == ScalarValue::Int(bottom as i64)
+            && existing.rows == rows
+            && existing.cols == cols
         {
             return Ok(false);
         }
@@ -389,29 +366,6 @@ fn upsert_area(
             top_y: ScalarValue::Int(top as i64),
             right_x: ScalarValue::Int(right as i64),
             bottom_y: ScalarValue::Int(bottom as i64),
-        },
-    )?;
-    Ok(true)
-}
-
-fn upsert_collection(
-    catalog: &mut ProgramCatalog,
-    name: &str,
-    rows: i32,
-    cols: i32,
-) -> Result<bool> {
-    if let Some(existing) = catalog
-        .get(GENERAL_PROGRAM)
-        .and_then(|p| p.collections.get(name))
-    {
-        if existing.rows == rows && existing.cols == cols {
-            return Ok(false);
-        }
-    }
-    catalog.upsert_collection(
-        GENERAL_PROGRAM,
-        ProgramCollection {
-            name: name.into(),
             rows,
             cols,
         },
@@ -492,10 +446,8 @@ mod tests {
         assert_eq!(center.right_x, ScalarValue::Int(1320));
         assert_eq!(center.bottom_y, ScalarValue::Int(900));
 
-        let col = p.collections.get("Monitor 1").expect("collection");
-        assert_eq!(col.name, "Monitor 1");
-        assert_eq!(col.rows, 2);
-        assert_eq!(col.cols, 2);
+        assert_eq!(monitor.rows, 2);
+        assert_eq!(monitor.cols, 2);
 
         let points = p.points.get(res).expect("points");
         assert_eq!(points.len(), 11);
@@ -546,14 +498,8 @@ mod tests {
         assert_eq!(m2.right_x, ScalarValue::Int(1920));
         assert_eq!(m2.bottom_y, ScalarValue::Int(1080));
 
-        assert_eq!(p.collections.len(), 2);
-        let m2_col = p
-            .collections
-            .get("Monitor 2")
-            .expect("Monitor 2 collection");
-        assert_eq!(m2_col.name, "Monitor 2");
-        assert_eq!(m2_col.rows, 2);
-        assert_eq!(m2_col.cols, 2);
+        assert_eq!(m2.rows, 2);
+        assert_eq!(m2.cols, 2);
 
         let points = p.points.get("2560x1440").expect("points");
         assert_eq!(points.len(), 20);
@@ -592,7 +538,7 @@ mod tests {
         assert_eq!(points["Monitor 2 Center"].x, ScalarValue::Int(1280));
         assert_eq!(points["Monitor 2 Center"].y, ScalarValue::Int(720));
         let p = cat.get(GENERAL_PROGRAM).unwrap();
-        assert!(p.collections.contains_key("Monitor 2"));
+        assert_eq!(p.search_areas["1920x1080"]["Monitor 2"].rows, 2);
         assert_eq!(
             p.search_areas["1920x1080"]["Monitor 2"].left_x,
             ScalarValue::Int(0)
@@ -625,10 +571,10 @@ mod tests {
         assert!(!points.contains_key("Monitor 2 Center"));
         assert!(!areas.contains_key("Monitor 2"));
         assert!(!areas.contains_key("Monitor 2 Center Square"));
-        assert!(!p.collections.contains_key("Monitor 2"));
         assert!(areas.contains_key("Monitor 1"));
         assert!(areas.contains_key(DEFAULT_SEARCH_AREA));
-        assert!(p.collections.contains_key("Monitor 1"));
+        assert_eq!(areas["Monitor 1"].rows, 2);
+        assert_eq!(areas["Monitor 1"].cols, 2);
     }
 
     #[test]
@@ -654,6 +600,8 @@ mod tests {
                 top_y: ScalarValue::Int(0),
                 right_x: ScalarValue::Int(960),
                 bottom_y: ScalarValue::Int(1080),
+                rows: 1,
+                cols: 1,
             },
         )
         .unwrap();
@@ -662,7 +610,7 @@ mod tests {
         let areas = &p.search_areas["1920x1080"];
         assert!(areas.contains_key("Monitor 1 Left Half"));
         assert!(areas.contains_key("Monitor 1"));
-        assert!(p.collections.contains_key("Monitor 1"));
+        assert_eq!(areas["Monitor 1"].cols, 2);
     }
 
     #[test]
@@ -679,6 +627,8 @@ mod tests {
                 top_y: ScalarValue::Int(0),
                 right_x: ScalarValue::Int(3840),
                 bottom_y: ScalarValue::Int(1080),
+                rows: 1,
+                cols: 1,
             },
         )
         .unwrap();

@@ -703,19 +703,31 @@ pub(crate) fn atlas_member_menu(ui: &mut egui::Ui, enabled: bool) -> Option<Atla
     None
 }
 
-/// One draft collection passed into the atlas plane.
+/// One draft member passed into the atlas plane.
 pub(crate) struct AtlasPreviewMember<'a> {
     pub name: &'a str,
+    pub kind: sqyre_domain::AtlasMemberKind,
     pub enabled: bool,
+}
+
+fn member_ref(program: &str, name: &str) -> sqyre_domain::CoordinateRef {
+    if program.is_empty() {
+        sqyre_domain::CoordinateRef(name.to_string())
+    } else {
+        sqyre_domain::CoordinateRef(format!(
+            "{program}{}{name}",
+            sqyre_domain::PROGRAM_DELIMITER
+        ))
+    }
 }
 
 fn enabled_layout_nodes(
     nodes: &[sqyre_domain::AtlasNode],
-    disabled: &std::collections::HashSet<&str>,
+    disabled: &[sqyre_domain::AtlasMemberId],
 ) -> Vec<sqyre_domain::AtlasNode> {
     nodes
         .iter()
-        .filter(|node| !disabled.contains(node.collection.as_str()))
+        .filter(|node| !disabled.iter().any(|id| id == &node.member))
         .cloned()
         .collect()
 }
@@ -732,9 +744,10 @@ pub(crate) fn paint_zoomable_atlas_preview(
     program: &str,
     members: &[AtlasPreviewMember<'_>],
     view: &mut ImageViewTransform,
-) -> Option<(String, AtlasMemberMenuAction)> {
-    use sqyre_domain::{assemble_atlas_nodes, AtlasLayout, CoordinateRef, Macro, NavDir};
-    use std::collections::HashSet;
+) -> Option<(String, sqyre_domain::AtlasMemberKind, AtlasMemberMenuAction)> {
+    use sqyre_domain::{
+        assemble_atlas_nodes, AtlasLayout, AtlasMemberId, AtlasMemberKind, Macro, NavDir,
+    };
 
     crate::widgets::section_separator(ui);
     crate::action_tooltip::help::tip(
@@ -743,43 +756,58 @@ pub(crate) fn paint_zoomable_atlas_preview(
     );
 
     let empty_macro = Macro::new("", 0, vec![]);
-    let names: Vec<String> = members
+    let ids: Vec<AtlasMemberId> = members
         .iter()
-        .map(|member| member.name.to_string())
+        .map(|member| AtlasMemberId {
+            name: member.name.to_string(),
+            kind: member.kind,
+        })
         .collect();
-    let disabled: HashSet<&str> = members
+    let disabled: Vec<AtlasMemberId> = members
         .iter()
         .filter(|member| !member.enabled)
-        .map(|member| member.name)
+        .map(|member| AtlasMemberId {
+            name: member.name.to_string(),
+            kind: member.kind,
+        })
         .collect();
     let (nodes, faults) = assemble_atlas_nodes(
-        program,
-        &names,
-        |name| {
-            let r = if program.is_empty() {
-                CoordinateRef(name.to_string())
-            } else {
-                CoordinateRef(format!("{program}~{name}"))
-            };
-            let col = catalog.lookup_collection(&r).map_err(|e| e.to_string())?;
-            Ok((col.rows, col.cols))
+        &ids,
+        |member| match member.kind {
+            AtlasMemberKind::Point => Ok((1, 1)),
+            AtlasMemberKind::SearchArea => {
+                let r = member_ref(program, &member.name);
+                let sa = catalog
+                    .lookup_search_area(&r, catalog.resolution_key())
+                    .map_err(|e| e.to_string())?;
+                Ok((sa.rows.max(1), sa.cols.max(1)))
+            }
         },
-        |cell| {
-            catalog
-                .resolve_search_area(cell, &empty_macro)
-                .map_err(|e| e.to_string())
+        |member| {
+            let r = member_ref(program, &member.name);
+            match member.kind {
+                AtlasMemberKind::SearchArea => catalog
+                    .resolve_search_area(&r, &empty_macro)
+                    .map_err(|e| e.to_string()),
+                AtlasMemberKind::Point => {
+                    let (x, y) = catalog
+                        .resolve_point(&r, &empty_macro)
+                        .map_err(|e| e.to_string())?;
+                    Ok((x, y, x.saturating_add(1), y.saturating_add(1)))
+                }
+            }
         },
     );
     let unresolved: Vec<String> = faults
         .iter()
-        .map(|fault| fault.collection().to_string())
+        .map(|fault| format!("{} {}", fault.member().kind.label(), fault.name()))
         .collect();
 
     if !unresolved.is_empty() {
         crate::widgets::warn_icon(ui, &format!("Unresolved: {}", unresolved.join(", ")));
     }
     if nodes.is_empty() {
-        ui.weak("No resolvable Collections to preview.");
+        ui.weak("No resolvable search areas or points to preview.");
         return None;
     }
 
@@ -796,7 +824,10 @@ pub(crate) fn paint_zoomable_atlas_preview(
     let textures: Vec<Option<egui::TextureHandle>> = nodes
         .iter()
         .map(|n| {
-            let path = catalog.collection_image_path(program, &n.collection);
+            if n.member.kind != sqyre_domain::AtlasMemberKind::SearchArea {
+                return None;
+            }
+            let path = catalog.search_area_image_path(program, &n.member.name);
             icons.for_path(ui.ctx(), path.as_path())
         })
         .collect();
@@ -881,11 +912,15 @@ pub(crate) fn paint_zoomable_atlas_preview(
         let mut picked = None;
 
         for (i, node) in nodes.iter().enumerate() {
-            let enabled = !disabled.contains(node.collection.as_str());
+            let enabled = !disabled.iter().any(|id| id == &node.member);
             let (lx, ty, rx, by) = node.bounds;
-            let tl = to_screen(lx, ty);
-            let br = to_screen(rx, by);
-            let rect = egui::Rect::from_min_max(tl, br);
+            let is_point = node.member.kind == sqyre_domain::AtlasMemberKind::Point;
+            let rect = if is_point {
+                let center = to_screen((lx + rx) / 2, (ty + by) / 2);
+                egui::Rect::from_center_size(center, egui::vec2(14.0, 14.0))
+            } else {
+                egui::Rect::from_min_max(to_screen(lx, ty), to_screen(rx, by))
+            };
             let tint = if enabled {
                 egui::Color32::WHITE
             } else {
@@ -893,7 +928,17 @@ pub(crate) fn paint_zoomable_atlas_preview(
                     (crate::tree_chrome::DISABLED_ROW_OPACITY * 255.0) as u8,
                 )
             };
-            if let Some(Some(tex)) = textures.get(i) {
+            if is_point {
+                painter.circle_filled(
+                    rect.center(),
+                    5.0,
+                    if enabled {
+                        theme::accent()
+                    } else {
+                        theme::accent().gamma_multiply(crate::tree_chrome::DISABLED_ROW_OPACITY)
+                    },
+                );
+            } else if let Some(Some(tex)) = textures.get(i) {
                 image_view::paint_checkerboard(
                     &painter,
                     rect,
@@ -927,12 +972,12 @@ pub(crate) fn paint_zoomable_atlas_preview(
                 },
                 egui::StrokeKind::Outside,
             );
-            if enabled {
+            if enabled && !is_point {
                 paint_grid_overlay_painter(&painter, rect, node.rows, node.cols);
             }
             // Label with a small dark chip so it stays readable over capture images.
             let label_pos = egui::pos2(rect.left() + 4.0, rect.top() + 4.0);
-            let label = node.collection.clone();
+            let label = node.member.name.clone();
             let label_color = theme::preview_label_fg().gamma_multiply(if enabled {
                 1.0
             } else {
@@ -955,7 +1000,11 @@ pub(crate) fn paint_zoomable_atlas_preview(
             if galley.elided {
                 ui.interact(
                     chip,
-                    resp.id.with(("collection_label", &node.collection)),
+                    resp.id.with((
+                        "member_label",
+                        node.member.kind.as_str(),
+                        node.member.name.as_str(),
+                    )),
                     egui::Sense::hover(),
                 )
                 .on_hover_text(label);
@@ -964,25 +1013,33 @@ pub(crate) fn paint_zoomable_atlas_preview(
             if hit.is_positive() {
                 let anchor = ui.interact(
                     hit,
-                    resp.id.with(("atlas_plane_member", &node.collection)),
+                    resp.id.with((
+                        "atlas_plane_member",
+                        node.member.kind.as_str(),
+                        node.member.name.as_str(),
+                    )),
                     egui::Sense::hover(),
                 );
                 let a11y = if enabled {
-                    node.collection.clone()
+                    node.member.name.clone()
                 } else {
-                    format!("{} (disabled)", node.collection)
+                    format!("{} (disabled)", node.member.name)
                 };
                 anchor.clone().widget_info(|| {
                     egui::WidgetInfo::labeled(egui::WidgetType::Label, true, a11y.clone())
                 });
-                let menu_id = resp.id.with(("atlas_plane_menu", &node.collection));
+                let menu_id = resp.id.with((
+                    "atlas_plane_menu",
+                    node.member.kind.as_str(),
+                    node.member.name.as_str(),
+                ));
                 if let Some(action) =
                     crate::widgets::rect_context_menu(ui, menu_id, hit, Some(&anchor), |ui| {
                         atlas_member_menu(ui, enabled)
                     })
                     .flatten()
                 {
-                    picked = Some((node.collection.clone(), action));
+                    picked = Some((node.member.name.clone(), node.member.kind, action));
                 }
             }
         }
@@ -1032,30 +1089,29 @@ mod tests {
     use sqyre_domain::ScalarValue;
 
     #[test]
-    fn enabled_layout_omits_disabled_collections() {
-        use sqyre_domain::AtlasNode;
-        use std::collections::HashSet;
+    fn enabled_layout_omits_disabled_members() {
+        use sqyre_domain::{AtlasMemberId, AtlasNode};
 
         let nodes = vec![
             AtlasNode {
-                collection: "Bag".into(),
+                member: AtlasMemberId::search_area("Bag"),
                 bounds: (0, 0, 10, 10),
                 rows: 1,
                 cols: 1,
             },
             AtlasNode {
-                collection: "Gear".into(),
-                bounds: (20, 0, 30, 10),
+                member: AtlasMemberId::point("Gear"),
+                bounds: (20, 0, 21, 10),
                 rows: 1,
                 cols: 1,
             },
         ];
-        let disabled = HashSet::from(["Gear"]);
+        let disabled = vec![AtlasMemberId::point("Gear")];
         let enabled = enabled_layout_nodes(&nodes, &disabled);
         assert_eq!(
             enabled
                 .iter()
-                .map(|node| node.collection.as_str())
+                .map(|node| node.member.name.as_str())
                 .collect::<Vec<_>>(),
             vec!["Bag"]
         );
@@ -1078,6 +1134,8 @@ mod tests {
             top_y: ScalarValue::Int(20),
             right_x: ScalarValue::Int(110),
             bottom_y: ScalarValue::Int(80),
+            rows: 1,
+            cols: 1,
         };
         assert_eq!(search_area_pixel_size(&sa), Some((100, 60)));
         sa.right_x = ScalarValue::String("{w}".into());

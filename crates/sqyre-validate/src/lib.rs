@@ -707,12 +707,12 @@ fn validate_action_with(
             if mode == ActionValidationMode::Complete {
                 if cells.is_empty() {
                     return Err(ValidateError::Message(
-                        "for each cell: select a Collection cell selection".into(),
+                        "for each cell: select a search-area cell range".into(),
                     ));
                 }
                 if !cells.is_collection() {
                     return Err(ValidateError::Message(
-                        "for each cell: cells must be a Collection cell selection (not a desktop search area)"
+                        "for each cell: cells must be a search-area cell range (not a whole search area)"
                             .into(),
                     ));
                 }
@@ -1358,7 +1358,7 @@ mod tests {
         assert!(validate_action(&empty, None)
             .unwrap_err()
             .to_string()
-            .contains("select a Collection cell selection"));
+            .contains("select a search-area cell range"));
 
         let desktop = Action::new(ActionKind::ForEachCell {
             name: String::new(),
@@ -1368,7 +1368,7 @@ mod tests {
         assert!(validate_action(&desktop, None)
             .unwrap_err()
             .to_string()
-            .contains("must be a Collection cell selection"));
+            .contains("must be a search-area cell range"));
 
         let ok = Action::new(ActionKind::ForEachCell {
             name: String::new(),

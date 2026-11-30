@@ -13,9 +13,7 @@ use crate::pickers::{self, PickerScrollOpts};
 use crate::preview_tooltip::{PreviewKind, PreviewTooltipCache};
 use crate::widgets::searchable_combo_popup;
 use eframe::egui;
-use sqyre_persist::{
-    CatalogView, OverlayButtonConfig, ProgramCatalog, ProgramCollection, UserSettings,
-};
+use sqyre_persist::{CatalogView, OverlayButtonConfig, ProgramCatalog, UserSettings};
 use std::cell::Cell;
 use std::collections::HashMap;
 
@@ -75,10 +73,7 @@ impl DataEditor {
                 "data_editor_items"
             }
             EditorTab::Overlay => "data_editor_overlay_list",
-            EditorTab::Points
-            | EditorTab::SearchAreas
-            | EditorTab::Collections
-            | EditorTab::Atlases => "data_editor_coords",
+            EditorTab::Points | EditorTab::SearchAreas | EditorTab::Atlases => "data_editor_coords",
         };
         let tab = self.nav.tab;
         // Entity tabs list only the selected program by default; the All
@@ -129,7 +124,6 @@ impl DataEditor {
                 EditorTab::Points => "points",
                 EditorTab::SearchAreas => "search areas",
                 EditorTab::Masks => "masks",
-                EditorTab::Collections => "collections",
                 EditorTab::Atlases => "atlases",
                 EditorTab::ScreenCap => "captures",
             };
@@ -248,12 +242,10 @@ impl DataEditor {
                 EditorTab::Points
                 | EditorTab::SearchAreas
                 | EditorTab::Masks
-                | EditorTab::Collections
                 | EditorTab::Atlases => {
                     let kind = match self.nav.tab {
                         EditorTab::Points => Some(PreviewKind::Point),
                         EditorTab::SearchAreas => Some(PreviewKind::SearchArea),
-                        EditorTab::Collections => Some(PreviewKind::Collection),
                         _ => None,
                     };
                     let progs = self.grouped_program_list(catalog, grouped);
@@ -332,14 +324,7 @@ impl DataEditor {
                     let mut first_top = true;
                     for prog in &progs {
                         let search_areas = self.entity_names(catalog, prog);
-                        let collections: Vec<ProgramCollection> = catalog
-                            .get(prog)
-                            .map(|p| p.collections.values().cloned().collect())
-                            .unwrap_or_default();
-                        if search_areas.is_empty()
-                            && collections.is_empty()
-                            && !settings.ui.show_empty_program_headers
-                        {
+                        if search_areas.is_empty() && !settings.ui.show_empty_program_headers {
                             continue;
                         }
                         let prog_match =
@@ -347,15 +332,12 @@ impl DataEditor {
                         let any_sa = search_areas
                             .iter()
                             .any(|e| q.is_empty() || pickers::fuzzy_match_fold(q, e));
-                        let any_col = collections
-                            .iter()
-                            .any(|c| q.is_empty() || pickers::fuzzy_match_fold(q, &c.name));
-                        if !prog_match && !any_sa && !any_col {
+                        if !prog_match && !any_sa {
                             continue;
                         }
                         let prog_selected =
                             self.nav.selected_program.as_deref() == Some(prog.as_str());
-                        let child_count = search_areas.len() + collections.len();
+                        let child_count = search_areas.len();
                         if grouped {
                             if !first_top {
                                 crate::widgets::list_item_separator(ui);
@@ -386,59 +368,36 @@ impl DataEditor {
                                 let selected = prog_selected
                                     && self.nav.selected_entity.as_deref() == Some(ent.as_str())
                                     && !in_collection;
-                                let resp = entity_row(
-                                    ui,
-                                    tab,
-                                    Some(PreviewKind::SearchArea),
-                                    catalog,
-                                    icons,
-                                    previews,
-                                    prog,
-                                    ent,
-                                    selected,
-                                );
-                                if selected {
-                                    list_scroll_to(ui, &resp, &scroll_to, &did_scroll);
-                                }
-                                if resp.clicked() {
-                                    clicked_entity = Some((prog.clone(), ent.clone()));
-                                }
-                            }
-                            for col in &collections {
-                                if !q.is_empty()
-                                    && !pickers::fuzzy_match_fold(q, &col.name)
-                                    && !prog_match
-                                {
-                                    continue;
-                                }
-                                if separate_rows {
-                                    if !first_row {
-                                        crate::widgets::list_item_separator(ui);
+                                ui.horizontal(|ui| {
+                                    let resp = entity_row(
+                                        ui,
+                                        tab,
+                                        Some(PreviewKind::SearchArea),
+                                        catalog,
+                                        icons,
+                                        previews,
+                                        prog,
+                                        ent,
+                                        selected,
+                                    );
+                                    if selected {
+                                        list_scroll_to(ui, &resp, &scroll_to, &did_scroll);
                                     }
-                                    first_row = false;
-                                }
-                                visible += 1;
-                                let current =
-                                    sqyre_domain::CoordinateRef(self.drafts.search_area.clone());
-                                let selected = current.is_collection()
-                                    && current.program() == Some(prog.as_str())
-                                    && current.name() == col.name;
-                                let label = format!("{} (collection)", col.name);
-                                let resp = ui.selectable_label(selected, label);
-                                previews.show_for_entity(
-                                    ui,
-                                    &resp,
-                                    catalog,
-                                    prog,
-                                    &col.name,
-                                    PreviewKind::Collection,
-                                );
-                                if selected {
-                                    list_scroll_to(ui, &resp, &scroll_to, &did_scroll);
-                                }
-                                if resp.clicked() {
-                                    self.select_screencap_collection(prog, col, selected);
-                                }
+                                    if resp.clicked() {
+                                        clicked_entity = Some((prog.clone(), ent.clone()));
+                                    }
+                                    if let Some((rows, cols)) = search_area_grid(catalog, prog, ent)
+                                    {
+                                        if (rows > 1 || cols > 1)
+                                            && ui
+                                                .small_button(crate::model_icons::COLLECTION)
+                                                .on_hover_text("Pick cells")
+                                                .clicked()
+                                        {
+                                            self.open_screencap_cells(prog, ent, rows, cols);
+                                        }
+                                    }
+                                });
                             }
                         };
                         program_rows_or_group(ui, &mut g, prog, child_count, prog_selected, rows);
@@ -580,14 +539,7 @@ impl DataEditor {
         program: &str,
     ) -> usize {
         match self.nav.tab {
-            // Screen Cap lists search areas and collections together.
-            EditorTab::ScreenCap => {
-                self.entity_names(catalog, program).len()
-                    + catalog
-                        .get(program)
-                        .map(|p| p.collections.len())
-                        .unwrap_or(0)
-            }
+            EditorTab::ScreenCap => self.entity_names(catalog, program).len(),
             EditorTab::Overlay => settings
                 .overlay
                 .overlay_buttons
@@ -700,28 +652,24 @@ impl DataEditor {
         self.load_form(catalog, settings);
     }
 
-    /// Screen Cap collection row: select it and open the cell picker.
-    fn select_screencap_collection(
-        &mut self,
-        prog: &str,
-        col: &ProgramCollection,
-        was_selected: bool,
-    ) {
+    /// Screen Cap grid button: open the cell picker for this search area.
+    fn open_screencap_cells(&mut self, prog: &str, name: &str, rows: i32, cols: i32) {
         let current = sqyre_domain::CoordinateRef(self.drafts.search_area.clone());
-        let initial = if was_selected {
-            current.cell_selection()
-        } else {
-            None
-        };
+        let initial =
+            if current.is_collection() && current.program() == Some(prog) && current.name() == name
+            {
+                current.cell_selection()
+            } else {
+                None
+            };
         self.nav.selected_program = Some(prog.to_string());
-        self.nav.selected_entity = Some(col.name.clone());
+        self.nav.selected_entity = Some(name.to_string());
         self.prompts.window_picker = pickers::ActivePicker::Coord {
             kind: pickers::CoordKind::SearchArea,
             search: String::new(),
             value: self.drafts.search_area.clone(),
             cell_pick: Some(
-                pickers::CollectionCellPick::new(prog, &col.name, col.rows, col.cols)
-                    .with_initial_sel(initial),
+                pickers::CollectionCellPick::new(prog, name, rows, cols).with_initial_sel(initial),
             ),
             scroll_to_selection: false,
         };
@@ -1105,6 +1053,17 @@ fn overlay_button_rows(
     visible
 }
 
+fn search_area_grid(catalog: CatalogView<'_>, program: &str, name: &str) -> Option<(i32, i32)> {
+    let res = catalog.resolution_key();
+    let pdata = catalog.get(program)?;
+    let sa = pdata
+        .search_areas
+        .get(res)
+        .or_else(|| pdata.search_areas.values().next())
+        .and_then(|bucket| bucket.get(name))?;
+    Some((sa.rows.max(1), sa.cols.max(1)))
+}
+
 fn data_editor_list_collapse_id(tab: EditorTab, program: &str) -> egui::Id {
     egui::Id::new(("data_editor_list", tab_collapse_key(tab), program))
 }
@@ -1132,7 +1091,6 @@ fn tab_collapse_key(tab: EditorTab) -> &'static str {
         EditorTab::Points => "points",
         EditorTab::SearchAreas => "search_areas",
         EditorTab::Masks => "masks",
-        EditorTab::Collections => "collections",
         EditorTab::Atlases => "atlases",
         EditorTab::ScreenCap => "screencap",
         EditorTab::Overlay => "overlay",
@@ -1203,18 +1161,6 @@ fn compute_entity_names(catalog: CatalogView<'_>, tab: EditorTab, program: &str)
                 (k.clone(), display)
             })
             .collect(),
-        EditorTab::Collections => p
-            .collections
-            .iter()
-            .map(|(k, c)| {
-                let display = if c.name.trim().is_empty() {
-                    k.clone()
-                } else {
-                    c.name.clone()
-                };
-                (k.clone(), display)
-            })
-            .collect(),
         EditorTab::Atlases => p
             .atlases
             .iter()
@@ -1242,9 +1188,7 @@ mod tests {
     use super::*;
     use crate::data_editor::nav::EditorNav;
     use sqyre_domain::{ScalarValue, TEMPORARY_PROGRAM};
-    use sqyre_persist::{
-        CatalogView, ProgramCatalog, ProgramCollection, ProgramItem, ProgramMask, ProgramPoint,
-    };
+    use sqyre_persist::{CatalogView, ProgramCatalog, ProgramItem, ProgramMask, ProgramPoint};
 
     fn catalog() -> ProgramCatalog {
         let mut cat = ProgramCatalog::default();
@@ -1262,7 +1206,6 @@ mod tests {
             EditorTab::Points,
             EditorTab::SearchAreas,
             EditorTab::Masks,
-            EditorTab::Collections,
             EditorTab::Atlases,
             EditorTab::ScreenCap,
             EditorTab::Overlay,
@@ -1270,7 +1213,7 @@ mod tests {
         .into_iter()
         .map(tab_collapse_key)
         .collect();
-        assert_eq!(keys.len(), 10, "collapse keys must be unique per tab");
+        assert_eq!(keys.len(), 9, "collapse keys must be unique per tab");
     }
 
     #[test]
@@ -1343,21 +1286,9 @@ mod tests {
             },
         )
         .unwrap();
-        cat.upsert_collection(
-            "Game",
-            ProgramCollection {
-                name: "bag".into(),
-                ..Default::default()
-            },
-        )
-        .unwrap();
         assert_eq!(
             compute_entity_names(CatalogView::from(&cat), EditorTab::Points, "Game"),
             vec!["Spawn"]
-        );
-        assert_eq!(
-            compute_entity_names(CatalogView::from(&cat), EditorTab::Collections, "Game"),
-            vec!["bag"]
         );
         // MatchCheck shares the items list.
         assert_eq!(
@@ -1439,14 +1370,6 @@ mod tests {
             },
         )
         .unwrap();
-        cat.upsert_collection(
-            "Game",
-            ProgramCollection {
-                name: "bag".into(),
-                ..Default::default()
-            },
-        )
-        .unwrap();
         cat.upsert_search_area(
             "Game",
             sqyre_persist::ProgramSearchArea {
@@ -1456,6 +1379,8 @@ mod tests {
                 top_y: ScalarValue::Int(0),
                 right_x: ScalarValue::Int(100),
                 bottom_y: ScalarValue::Int(100),
+                rows: 1,
+                cols: 1,
             },
         )
         .unwrap();
@@ -1487,11 +1412,10 @@ mod tests {
             ed.tab_model_count(CatalogView::from(&cat), &settings, "Game"),
             1
         );
-        // Screen Cap counts search areas and collections together.
         ed.nav.tab = EditorTab::ScreenCap;
         assert_eq!(
             ed.tab_model_count(CatalogView::from(&cat), &settings, "Game"),
-            2
+            1
         );
         ed.nav.tab = EditorTab::Overlay;
         assert_eq!(

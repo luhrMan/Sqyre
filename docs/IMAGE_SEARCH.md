@@ -25,7 +25,7 @@ On a hit, builtin variables include `ItemName`, `VariantName` (empty for Origina
 **Search area** comes from the Data Editor and is one of:
 
 1. **Desktop region** — a named screen rectangle. The whole capture is searched once per item.
-2. **Collection cells** — a filled block is `Program~Collection@r1,c1-r2,c2` (1-based, inclusive). Any other selection is sorted cells joined by `+`, such as `Program~Collection@1,1+1,3+2,2`. Sqyre captures the bounding box once. A filled block is searched as that rectangle. A sparse set searches only the selected cells: Image Search builds placements from those cells, OCR blanks the holes, and Find Pixel drops hits that land in a hole.
+2. **Search-area cells** — a filled block is `Program~Name@r1,c1-r2,c2` (1-based, inclusive). The grid is that search area's rows and columns. Any other selection is sorted cells joined by `+`, such as `Program~Name@1,1+1,3+2,2`. Sqyre captures the bounding box once. A filled block is searched as that rectangle. A sparse set searches only the selected cells: Image Search builds placements from those cells, OCR blanks the holes, and Find Pixel drops hits that land in a hole.
 
 ![Two kinds of Search area](images/image-search-area-types.png)
 

@@ -710,28 +710,26 @@ impl DataEditor {
         &mut self,
         catalog: CatalogView<'_>,
         program: &str,
-        collection: &sqyre_persist::ProgramCollection,
-        rollback_collection: Option<(String, String)>,
+        name: &str,
     ) -> Result<(), String> {
         #[cfg(not(feature = "native-runtime"))]
         {
-            let _ = (catalog, program, collection, rollback_collection);
-            self.set_err("Collection capture requires the desktop app.");
+            let _ = (catalog, program, name);
+            self.set_err("Search area capture requires the desktop app.");
             Ok(())
         }
         #[cfg(feature = "native-runtime")]
         {
-            use crate::collection_capture::{capture_search_area_to_png, collection_capture_job};
+            use crate::collection_capture::{capture_search_area_to_png, search_area_capture_job};
             use crate::native_capture;
             use std::sync::mpsc;
             use std::thread;
 
             if self.jobs.collection_capture_pending.is_some() {
-                self.set_ok("Collection: capturing…");
+                self.set_ok("Search area: capturing…");
                 return Ok(());
             }
-            let (path, left, top, right, bottom) =
-                collection_capture_job(catalog, program, collection)?;
+            let (path, left, top, right, bottom) = search_area_capture_job(catalog, program, name)?;
             let path_for_thread = path.clone();
             let (tx, rx) = mpsc::channel();
             thread::spawn(move || {
@@ -749,12 +747,9 @@ impl DataEditor {
                 })();
                 let _ = tx.send(result);
             });
-            self.jobs.collection_capture_pending = Some(super::jobs::CollectionCapturePending {
-                path,
-                rollback_collection,
-                rx,
-            });
-            self.set_ok("Collection: capturing…");
+            self.jobs.collection_capture_pending =
+                Some(super::jobs::CollectionCapturePending { path, rx });
+            self.set_ok("Search area: capturing…");
             Ok(())
         }
     }
@@ -773,12 +768,10 @@ impl DataEditor {
         match pending.rx.try_recv() {
             Ok(Ok(())) => {
                 icons.invalidate_path(&pending.path);
-                self.set_ok("Collection image saved.");
+                self.set_ok("Search area image saved.");
             }
             Ok(Err(e)) => {
-                if let Some((prog, name)) = pending.rollback_collection {
-                    let _ = catalog.delete_collection(&prog, &name);
-                }
+                let _ = catalog;
                 self.set_err(e);
             }
             Err(TryRecvError::Empty) => {
@@ -786,10 +779,8 @@ impl DataEditor {
                 ctx.request_repaint();
             }
             Err(TryRecvError::Disconnected) => {
-                if let Some((prog, name)) = pending.rollback_collection {
-                    let _ = catalog.delete_collection(&prog, &name);
-                }
-                self.set_err("Collection: capture failed");
+                let _ = catalog;
+                self.set_err("Search area: capture failed");
             }
         }
     }
@@ -859,6 +850,8 @@ mod tests {
                 top_y: ScalarValue::Int(20),
                 right_x: ScalarValue::Int(110),
                 bottom_y: ScalarValue::Int(120),
+                rows: 1,
+                cols: 1,
             },
         )
         .unwrap();

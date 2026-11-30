@@ -15,7 +15,6 @@ pub(crate) const DISPLAY_MAX_W: f32 = 260.0;
 pub enum PreviewKind {
     Point,
     SearchArea,
-    Collection,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]

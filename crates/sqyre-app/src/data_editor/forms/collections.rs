@@ -1,4 +1,4 @@
-//! Collection and Atlas form bodies.
+//! Atlas form body.
 //!
 //! Split out of `draw_form`; see `forms.rs` for the tab dispatch.
 
@@ -6,207 +6,10 @@ use super::super::DataEditor;
 use super::*;
 use crate::data_editor::form_fields::AtlasMember;
 use crate::data_editor_preview::{AtlasMemberMenuAction, AtlasPreviewMember};
-use crate::help_text as ht;
+use sqyre_domain::{AtlasMemberId, AtlasMemberKind};
 use sqyre_persist::{CatalogView, UserSettings};
 
 impl DataEditor {
-    pub(super) fn draw_collections_form(
-        &mut self,
-        ui: &mut egui::Ui,
-        paint: &mut CatalogPaint<'_>,
-        ctx: FormCtx<'_>,
-    ) {
-        let catalog = paint.catalog;
-        let CatalogPaint {
-            icons, previews, ..
-        } = paint;
-        let FormCtx {
-            screen_click,
-            active_macro,
-            known,
-            is_dark,
-            ..
-        } = ctx;
-        let rows = parse_i32(&self.drafts.rows).unwrap_or(1).max(1);
-        let cols = parse_i32(&self.drafts.cols).unwrap_or(1).max(1);
-        {
-            // Collection name == search-area name; offer areas that are free or
-            // the currently selected collection (so retarget/rename still works).
-            let selected = self.nav.selected_entity.clone();
-            let areas: Vec<String> = self
-                .nav
-                .selected_program
-                .as_deref()
-                .map(|p| {
-                    let res = catalog.resolution_key();
-                    let Some(prog) = catalog.get(p) else {
-                        return Vec::new();
-                    };
-                    let keys = prog
-                        .search_areas
-                        .get(res)
-                        .or_else(|| prog.search_areas.values().next())
-                        .map(|m| m.keys().cloned().collect::<Vec<_>>())
-                        .unwrap_or_default();
-                    keys.into_iter()
-                        .filter(|sa| {
-                            selected.as_deref() == Some(sa.as_str())
-                                || !prog.collections.contains_key(sa)
-                        })
-                        .collect()
-                })
-                .unwrap_or_default();
-            let prog = self.nav.selected_program.clone();
-            let mut on_hover = |ui: &mut egui::Ui, resp: &egui::Response, name: &str| {
-                if name.is_empty() {
-                    return;
-                }
-                let Some(prog) = prog.as_deref() else {
-                    return;
-                };
-                previews.show_for_entity(ui, resp, catalog, prog, name, PreviewKind::SearchArea);
-            };
-            let changed = crate::widgets::labeled_searchable_combo(
-                ui,
-                crate::model_icons::SEARCH_AREA,
-                "Search area",
-                help::DE_COLLECTION_AREA,
-                "collection_sa",
-                &mut self.drafts.search_area,
-                SearchableComboOpts {
-                    options: &areas,
-                    empty_text: sqyre_domain::EMPTY_NONE,
-                    none_label: None,
-                    width: None,
-                    on_option_hover: Some(&mut on_hover),
-                    option_icon: None,
-                    closed_icon: true,
-                    option_label: None,
-                },
-                None,
-            );
-            if changed {
-                if let Some(prog) = self.nav.selected_program.clone() {
-                    let name = self.drafts.search_area.clone();
-                    self.load_draft_search_area_bounds(catalog, &prog, name.trim());
-                } else {
-                    self.drafts.monitor = 1;
-                    self.drafts.rect = Default::default();
-                }
-            }
-        }
-        crate::widgets::wrapped_row(ui, |ui| {
-            crate::widgets::num_text_field_opts(
-                ui,
-                egui_phosphor::regular::ROWS,
-                "Rows",
-                help::DE_COLLECTION_ROWS,
-                &mut self.drafts.rows,
-                crate::widgets::NumFieldOpts {
-                    width: 80.0,
-                    range: 1..=i32::MAX,
-                },
-            );
-            crate::widgets::num_text_field_opts(
-                ui,
-                egui_phosphor::regular::COLUMNS,
-                "Cols",
-                help::DE_COLLECTION_COLS,
-                &mut self.drafts.cols,
-                crate::widgets::NumFieldOpts {
-                    width: 80.0,
-                    range: 1..=i32::MAX,
-                },
-            );
-        });
-        if let (Some(prog), Some(col_name)) = (
-            self.nav.selected_program.clone(),
-            self.nav.selected_entity.clone(),
-        ) {
-            let path = catalog.collection_image_path(&prog, &col_name);
-            let capturing = self.jobs.collection_capture_pending.is_some();
-            let mut replace = false;
-            crate::widgets::wrapped_row(ui, |ui| {
-                let tip = if path.is_file() {
-                    ht::ED_COLLECTION_IMAGE
-                } else {
-                    ht::ED_COLLECTION_IMAGE_MISSING
-                };
-                let img = crate::widgets::icon_button(ui, egui_phosphor::regular::IMAGE, tip);
-                show_file_hover(
-                    ui,
-                    &img,
-                    icons,
-                    path.as_path(),
-                    &format!("{prog}{PROGRAM_DELIMITER}{col_name}"),
-                );
-                if ui
-                    .add_enabled(
-                        !capturing,
-                        crate::widgets::IconButton::new(
-                            egui_phosphor::regular::CAMERA,
-                            ht::ED_REPLACE_COLLECTION_IMAGE,
-                            None,
-                        ),
-                    )
-                    .clicked()
-                {
-                    replace = true;
-                }
-                if capturing {
-                    crate::widgets::brand_spinner(ui);
-                }
-            });
-            if replace && !capturing {
-                let col = ProgramCollection {
-                    name: col_name.clone(),
-                    rows,
-                    cols,
-                };
-                if let Err(e) = self.start_collection_capture(catalog, &prog, &col, None) {
-                    self.set_err(e);
-                }
-            }
-        }
-        self.paint_monitor_slot(ui);
-        let (lx, ty, rx, by) = form_desktop_area(
-            catalog,
-            self.drafts.monitor,
-            &self.drafts.rect.left,
-            &self.drafts.rect.top,
-            &self.drafts.rect.right,
-            &self.drafts.rect.bottom,
-        );
-        self.sync_coord_preview_view();
-        let refresh = if self.previews.take_force() {
-            crate::preview_tooltip::PreviewRefresh::Hard
-        } else {
-            crate::preview_tooltip::PreviewRefresh::None
-        };
-        let (rect, preview_image_size) = previews.paint_search_area_panel(
-            ui,
-            lx,
-            ty,
-            rx,
-            by,
-            Some((rows, cols)),
-            refresh,
-            &mut self.previews.coord.transform,
-        );
-        self.paint_search_area_tail(
-            ui,
-            rect,
-            preview_image_size,
-            (lx, ty, rx, by),
-            screen_click,
-            ht::ED_REC_AREA,
-            "Recording… click two corners.",
-            known,
-            is_dark,
-            active_macro,
-        );
-    }
-
     pub(super) fn draw_atlases_form(
         &mut self,
         ui: &mut egui::Ui,
@@ -218,63 +21,80 @@ impl DataEditor {
             icons, previews, ..
         } = paint;
         paint_name_field(ui, &mut self.drafts.name);
-        let available: Vec<String> = self
+        let available = self
             .nav
             .selected_program
             .as_deref()
-            .and_then(|p| catalog.get(p))
-            .map(|prog| {
-                prog.collections
-                    .keys()
-                    .filter(|k| !self.drafts.atlas.members.iter().any(|m| m.name == **k))
-                    .cloned()
-                    .collect()
-            })
+            .map(|program| atlas_add_options(catalog, program, &self.drafts.atlas.members))
             .unwrap_or_default();
+        let option_keys: Vec<String> = available.iter().map(member_key).collect();
         {
             let prog = self.nav.selected_program.clone();
-            let mut on_hover = |ui: &mut egui::Ui, resp: &egui::Response, name: &str| {
-                if name.is_empty() {
+            let mut on_hover = |ui: &mut egui::Ui, resp: &egui::Response, key: &str| {
+                let Some(id) = parse_member_key(key) else {
+                    return;
+                };
+                if id.kind != AtlasMemberKind::SearchArea {
                     return;
                 }
                 let Some(prog) = prog.as_deref() else {
                     return;
                 };
-                previews.show_for_entity(ui, resp, catalog, prog, name, PreviewKind::Collection);
+                previews.show_for_entity(
+                    ui,
+                    resp,
+                    catalog,
+                    prog,
+                    &id.name,
+                    PreviewKind::SearchArea,
+                );
             };
-            let can_add = !self.drafts.atlas.add.trim().is_empty();
+            let mut option_label = |key: &str| {
+                parse_member_key(key)
+                    .map(|id| format!("{} {}", member_icon(id.kind), id.name))
+                    .unwrap_or_else(|| key.to_string())
+            };
+            let can_add = parse_member_key(self.drafts.atlas.add.trim()).is_some();
             let mut add_clicked = false;
             let mut trailing = |ui: &mut egui::Ui| {
-                if crate::widgets::add_button(ui, "Add collection", can_add).clicked() {
+                if crate::widgets::add_button(ui, "Add member", can_add).clicked() {
                     add_clicked = true;
                 }
             };
             let _ = crate::widgets::labeled_searchable_combo(
                 ui,
-                crate::model_icons::COLLECTION,
-                "Collections",
+                crate::model_icons::ATLAS,
+                "Members",
                 help::DE_ATLAS_MEMBERS,
                 "atlas_add_member",
                 &mut self.drafts.atlas.add,
                 SearchableComboOpts {
-                    options: &available,
-                    empty_text: "(add collection)",
+                    options: &option_keys,
+                    empty_text: "(add search area or point)",
                     none_label: None,
                     width: None,
                     on_option_hover: Some(&mut on_hover),
                     option_icon: None,
                     closed_icon: true,
-                    option_label: None,
+                    option_label: Some(&mut option_label),
                 },
                 Some(&mut trailing),
             );
             if add_clicked {
-                let name = self.drafts.atlas.add.trim().to_string();
-                if !name.is_empty() && !self.drafts.atlas.members.iter().any(|m| m.name == name) {
-                    self.drafts.atlas.members.push(AtlasMember {
-                        name,
-                        enabled: true,
-                    });
+                if let Some(id) = parse_member_key(self.drafts.atlas.add.trim()) {
+                    if !self
+                        .drafts
+                        .atlas
+                        .members
+                        .iter()
+                        .any(|member| member.name == id.name && member.kind == id.kind)
+                    {
+                        self.drafts.atlas.members.push(AtlasMember {
+                            name: id.name,
+                            kind: id.kind,
+                            enabled: true,
+                        });
+                    }
                 }
                 self.drafts.atlas.add.clear();
             }
@@ -282,18 +102,20 @@ impl DataEditor {
         let mut picked = None;
         for member in &self.drafts.atlas.members {
             let (row, action) = paint_atlas_member_row(ui, member);
-            if let Some(prog) = self.nav.selected_program.as_deref() {
-                previews.show_for_entity(
-                    ui,
-                    &row,
-                    catalog,
-                    prog,
-                    &member.name,
-                    PreviewKind::Collection,
-                );
+            if member.kind == AtlasMemberKind::SearchArea {
+                if let Some(prog) = self.nav.selected_program.as_deref() {
+                    previews.show_for_entity(
+                        ui,
+                        &row,
+                        catalog,
+                        prog,
+                        &member.name,
+                        PreviewKind::SearchArea,
+                    );
+                }
             }
             if let Some(action) = action {
-                picked = Some((member.name.clone(), action));
+                picked = Some((member.name.clone(), member.kind, action));
             }
         }
         let plane = {
@@ -304,6 +126,7 @@ impl DataEditor {
                 .iter()
                 .map(|member| AtlasPreviewMember {
                     name: &member.name,
+                    kind: member.kind,
                     enabled: member.enabled,
                 })
                 .collect();
@@ -336,16 +159,17 @@ impl DataEditor {
                 None
             }
         };
-        if let Some((name, action)) = picked.or(plane) {
-            self.apply_atlas_member_action(&name, action, catalog, settings);
+        if let Some((name, kind, action)) = picked.or(plane) {
+            self.apply_atlas_member_action(&name, kind, action, catalog, settings);
         }
     }
 
     /// Edit, Disable/Enable, or Delete on one atlas member. Draft-only until Update.
-    /// Edit switches to that collection and drops unsaved atlas edits, same as the tab combo.
+    /// Edit opens Search Areas or Points and drops unsaved atlas edits.
     pub(crate) fn apply_atlas_member_action(
         &mut self,
         name: &str,
+        kind: AtlasMemberKind,
         action: AtlasMemberMenuAction,
         catalog: CatalogView<'_>,
         settings: &UserSettings,
@@ -355,7 +179,11 @@ impl DataEditor {
                 let Some(prog) = self.nav.selected_program.clone() else {
                     return;
                 };
-                self.switch_tab(EditorTab::Collections, catalog, settings);
+                let tab = match kind {
+                    AtlasMemberKind::SearchArea => EditorTab::SearchAreas,
+                    AtlasMemberKind::Point => EditorTab::Points,
+                };
+                self.switch_tab(tab, catalog, settings);
                 self.select_entity(&prog, name, catalog, settings);
             }
             AtlasMemberMenuAction::ToggleEnabled => {
@@ -364,7 +192,7 @@ impl DataEditor {
                     .atlas
                     .members
                     .iter_mut()
-                    .find(|member| member.name == name)
+                    .find(|member| member.name == name && member.kind == kind)
                 {
                     member.enabled = !member.enabled;
                 }
@@ -373,10 +201,72 @@ impl DataEditor {
                 self.drafts
                     .atlas
                     .members
-                    .retain(|member| member.name != name);
+                    .retain(|member| !(member.name == name && member.kind == kind));
             }
         }
     }
+}
+
+/// Search areas and points in the active resolution bucket that are not already members.
+pub(crate) fn atlas_add_options(
+    catalog: CatalogView<'_>,
+    program: &str,
+    taken: &[AtlasMember],
+) -> Vec<AtlasMemberId> {
+    let Some(prog) = catalog.get(program) else {
+        return Vec::new();
+    };
+    let res = catalog.resolution_key();
+    let mut out = Vec::new();
+    if let Some(areas) = prog
+        .search_areas
+        .get(res)
+        .or_else(|| prog.search_areas.values().next())
+    {
+        for name in areas.keys() {
+            let id = AtlasMemberId::search_area(name.clone());
+            if !taken
+                .iter()
+                .any(|member| member.name == id.name && member.kind == id.kind)
+            {
+                out.push(id);
+            }
+        }
+    }
+    if let Some(points) = prog.points.get(res).or_else(|| prog.points.values().next()) {
+        for name in points.keys() {
+            let id = AtlasMemberId::point(name.clone());
+            if !taken
+                .iter()
+                .any(|member| member.name == id.name && member.kind == id.kind)
+            {
+                out.push(id);
+            }
+        }
+    }
+    out.sort_by(|a, b| {
+        a.name
+            .to_ascii_lowercase()
+            .cmp(&b.name.to_ascii_lowercase())
+            .then_with(|| a.kind.as_str().cmp(b.kind.as_str()))
+    });
+    out
+}
+
+fn member_key(id: &AtlasMemberId) -> String {
+    format!("{}\t{}", id.kind.as_str(), id.name)
+}
+
+fn parse_member_key(key: &str) -> Option<AtlasMemberId> {
+    let (kind, name) = key.split_once('\t')?;
+    let kind = AtlasMemberKind::parse(kind)?;
+    if name.is_empty() {
+        return None;
+    }
+    Some(AtlasMemberId {
+        name: name.to_string(),
+        kind,
+    })
 }
 
 fn atlas_member_label(member: &AtlasMember) -> String {
@@ -397,7 +287,14 @@ fn atlas_member_color(ui: &egui::Ui, enabled: bool) -> egui::Color32 {
     }
 }
 
-/// Full-width collection row. Right-click opens Edit, Disable/Enable, and Delete.
+fn member_icon(kind: AtlasMemberKind) -> &'static str {
+    match kind {
+        AtlasMemberKind::SearchArea => crate::model_icons::SEARCH_AREA,
+        AtlasMemberKind::Point => crate::model_icons::POINT,
+    }
+}
+
+/// Full-width member row. Right-click opens Edit, Disable/Enable, and Delete.
 fn paint_atlas_member_row(
     ui: &mut egui::Ui,
     member: &AtlasMember,
@@ -415,7 +312,7 @@ fn paint_atlas_member_row(
     let font = egui::TextStyle::Body.resolve(ui.style());
     let icon = crate::widgets::elide::single_line_galley(
         ui,
-        crate::model_icons::COLLECTION,
+        member_icon(member.kind),
         font.clone(),
         color,
         row_h,
@@ -441,7 +338,11 @@ fn paint_atlas_member_row(
         color,
     );
 
-    let menu_id = ui.id().with(("atlas_member_menu", member.name.as_str()));
+    let menu_id = ui.id().with((
+        "atlas_member_menu",
+        member.kind.as_str(),
+        member.name.as_str(),
+    ));
     let action = crate::widgets::rect_context_menu(ui, menu_id, rect, Some(&resp), |ui| {
         crate::data_editor_preview::atlas_member_menu(ui, member.enabled)
     })
@@ -453,7 +354,8 @@ fn paint_atlas_member_row(
 mod tests {
     use super::*;
     use egui_kittest::kittest::Queryable;
-    use sqyre_persist::{ProgramCatalog, ProgramCollection};
+    use sqyre_domain::ScalarValue;
+    use sqyre_persist::{ProgramCatalog, ProgramPoint, ProgramSearchArea};
 
     struct EditorProbe {
         editor: DataEditor,
@@ -465,12 +367,24 @@ mod tests {
         let mut catalog = ProgramCatalog::default();
         catalog.create_program("Game").unwrap();
         catalog
-            .upsert_collection(
+            .upsert_search_area(
                 "Game",
-                ProgramCollection {
+                ProgramSearchArea {
                     name: "Bag".into(),
-                    rows: 2,
-                    cols: 2,
+                    rows: 1,
+                    cols: 1,
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+        catalog
+            .upsert_point(
+                "Game",
+                ProgramPoint {
+                    name: "Mark".into(),
+                    x: ScalarValue::Int(1),
+                    y: ScalarValue::Int(2),
+                    ..Default::default()
                 },
             )
             .unwrap();
@@ -481,6 +395,7 @@ mod tests {
         editor.nav.selected_entity = Some("Inv".into());
         editor.drafts.atlas.members = vec![AtlasMember {
             name: "Bag".into(),
+            kind: AtlasMemberKind::SearchArea,
             enabled: true,
         }];
         EditorProbe {
@@ -496,12 +411,13 @@ mod tests {
         for member in &members {
             let (_row, action) = paint_atlas_member_row(ui, member);
             if let Some(action) = action {
-                picked = Some((member.name.clone(), action));
+                picked = Some((member.name.clone(), member.kind, action));
             }
         }
-        if let Some((name, action)) = picked {
+        if let Some((name, kind, action)) = picked {
             probe.editor.apply_atlas_member_action(
                 &name,
+                kind,
                 action,
                 CatalogView::from(&probe.catalog),
                 &probe.settings,
@@ -537,6 +453,23 @@ mod tests {
         egui_kittest::Harness::builder()
             .with_size(egui::vec2(360.0, 240.0))
             .build_ui_state(paint_probe, probe())
+    }
+
+    #[test]
+    fn one_by_one_area_and_point_are_both_addable() {
+        let probe = probe();
+        let options = atlas_add_options(
+            CatalogView::from(&probe.catalog),
+            "Game",
+            &probe.editor.drafts.atlas.members,
+        );
+        assert!(options.contains(&AtlasMemberId::point("Mark")));
+        assert!(!options
+            .iter()
+            .any(|id| id.name == "Bag" && id.kind == AtlasMemberKind::SearchArea));
+        let fresh = atlas_add_options(CatalogView::from(&probe.catalog), "Game", &[]);
+        assert!(fresh.contains(&AtlasMemberId::search_area("Bag")));
+        assert!(fresh.contains(&AtlasMemberId::point("Mark")));
     }
 
     #[test]
@@ -581,15 +514,14 @@ mod tests {
     }
 
     #[test]
-    fn edit_atlas_member_opens_the_collection_tab() {
+    fn edit_atlas_member_opens_the_search_area_tab() {
         let mut harness = member_harness();
         open_member_menu(&mut harness, "Bag");
         harness.get_by_label("Edit").click_accesskit();
         harness.run();
         let editor = &harness.state().editor;
-        assert_eq!(editor.nav.tab, EditorTab::Collections);
+        assert_eq!(editor.nav.tab, EditorTab::SearchAreas);
         assert_eq!(editor.nav.selected_program.as_deref(), Some("Game"));
         assert_eq!(editor.nav.selected_entity.as_deref(), Some("Bag"));
-        assert_eq!(editor.drafts.search_area, "Bag");
     }
 }

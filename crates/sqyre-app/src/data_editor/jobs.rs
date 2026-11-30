@@ -9,8 +9,6 @@ use super::running_programs::RunningProgramsRx;
 /// Collection-image capture+save job polled each frame.
 pub(super) struct CollectionCapturePending {
     pub path: PathBuf,
-    /// When set, delete this collection if capture fails (new-collection flow).
-    pub rollback_collection: Option<(String, String)>,
     pub rx: mpsc::Receiver<Result<(), String>>,
 }
 

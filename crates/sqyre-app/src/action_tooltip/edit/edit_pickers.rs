@@ -196,13 +196,9 @@ pub(super) fn attach_coord_hover(
     kind: CoordKind,
     help: &str,
 ) {
-    let preview_kind = if coord.is_collection() {
-        PreviewKind::Collection
-    } else {
-        match kind {
-            CoordKind::Point => PreviewKind::Point,
-            CoordKind::SearchArea => PreviewKind::SearchArea,
-        }
+    let preview_kind = match kind {
+        CoordKind::Point => PreviewKind::Point,
+        CoordKind::SearchArea => PreviewKind::SearchArea,
     };
     previews.show_for_coordinate_ref(ui, response, catalog, coord, preview_kind, help);
 }

@@ -32,10 +32,10 @@ use sqyre_domain::{
 };
 use sqyre_hotkeys::ScreenClickBridge;
 use sqyre_persist::{
-    screen_cap_path, CatalogView, OverlayButtonConfig, ProgramCollection, UserSettings,
-    DEFAULT_OVERLAY_BUTTON_SIZE, MAX_OVERLAY_BORDER_WIDTH, MAX_OVERLAY_BUTTON_SIZE,
-    MAX_OVERLAY_CORNER_RADIUS, MAX_OVERLAY_GATE_INTERVAL_MS, MIN_OVERLAY_BORDER_WIDTH,
-    MIN_OVERLAY_BUTTON_SIZE, MIN_OVERLAY_CORNER_RADIUS, MIN_OVERLAY_GATE_INTERVAL_MS,
+    screen_cap_path, CatalogView, OverlayButtonConfig, UserSettings, DEFAULT_OVERLAY_BUTTON_SIZE,
+    MAX_OVERLAY_BORDER_WIDTH, MAX_OVERLAY_BUTTON_SIZE, MAX_OVERLAY_CORNER_RADIUS,
+    MAX_OVERLAY_GATE_INTERVAL_MS, MIN_OVERLAY_BORDER_WIDTH, MIN_OVERLAY_BUTTON_SIZE,
+    MIN_OVERLAY_CORNER_RADIUS, MIN_OVERLAY_GATE_INTERVAL_MS,
 };
 use sqyre_validate::{validate_entity_name, validate_numeric_expression};
 
@@ -361,44 +361,6 @@ impl DataEditor {
         self.drafts.mask.inverse = false;
     }
 
-    pub(crate) fn reset_collection_form(&mut self) {
-        self.drafts.search_area.clear();
-        self.drafts.rows = "1".into();
-        self.drafts.cols = "1".into();
-        self.drafts.monitor = 1;
-        self.drafts.rect = Default::default();
-    }
-
-    /// Fill `drafts.monitor` + `drafts.rect` from the program search area named `name`.
-    pub(crate) fn load_draft_search_area_bounds(
-        &mut self,
-        catalog: CatalogView<'_>,
-        program: &str,
-        name: &str,
-    ) {
-        let res = catalog.resolution_key();
-        let Some(sa) = catalog
-            .get(program)
-            .and_then(|p| {
-                p.search_areas
-                    .get(res)
-                    .or_else(|| p.search_areas.values().next())
-            })
-            .and_then(|m| m.get(name))
-        else {
-            self.drafts.monitor = 1;
-            self.drafts.rect = Default::default();
-            return;
-        };
-        self.drafts.monitor = sa.monitor.max(1);
-        self.drafts.rect.load_displays(
-            sa.left_x.as_display(),
-            sa.top_y.as_display(),
-            sa.right_x.as_display(),
-            sa.bottom_y.as_display(),
-        );
-    }
-
     pub(crate) fn reset_atlas_form(&mut self) {
         self.drafts.name.clear();
         self.drafts.atlas.members.clear();
@@ -438,10 +400,6 @@ impl DataEditor {
             }
             EditorTab::Masks => {
                 self.draw_masks_form(ui, paint, ctx);
-                false
-            }
-            EditorTab::Collections => {
-                self.draw_collections_form(ui, paint, ctx);
                 false
             }
             EditorTab::Atlases => {
@@ -530,17 +488,12 @@ impl DataEditor {
                 },
                 |ui, resp| {
                     if !reference.is_empty() {
-                        let kind = if reference.is_collection() {
-                            PreviewKind::Collection
-                        } else {
-                            PreviewKind::SearchArea
-                        };
                         previews.show_for_coordinate_ref(
                             ui,
                             resp,
                             catalog,
                             &reference,
-                            kind,
+                            PreviewKind::SearchArea,
                             help::DE_SCREENCAP_REF,
                         );
                     } else {
