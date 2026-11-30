@@ -11,25 +11,29 @@ use sqyre_domain::{
 };
 use std::sync::atomic::{AtomicBool, Ordering};
 
+/// One chord Navigate Select waits on, and what it does when pressed.
 #[derive(Clone, Copy)]
-enum BuiltinChord {
-    Up,
-    Down,
-    Left,
-    Right,
+enum NavTarget {
+    Dir(NavDir),
     Select,
     Back,
+    /// Index into [`NavigateSelectData::subactions`].
+    Key(usize),
 }
 
-impl BuiltinChord {
-    fn as_dir(self) -> Option<NavDir> {
-        match self {
-            Self::Up => Some(NavDir::Up),
-            Self::Down => Some(NavDir::Down),
-            Self::Left => Some(NavDir::Left),
-            Self::Right => Some(NavDir::Right),
-            Self::Select | Self::Back => None,
-        }
+struct NavBinding {
+    keys: Vec<String>,
+    hold: bool,
+    target: NavTarget,
+}
+
+fn push_binding(out: &mut Vec<NavBinding>, keys: &[String], hold: bool, target: NavTarget) {
+    if keys.iter().any(|k| !k.trim().is_empty()) {
+        out.push(NavBinding {
+            keys: keys.to_vec(),
+            hold,
+            target,
+        });
     }
 }
 
@@ -134,55 +138,47 @@ pub(crate) fn execute_navigate_select(
         ),
     );
 
-    let mut chords: Vec<Vec<String>> = Vec::new();
-    let mut hold_mask: Vec<bool> = Vec::new();
-    let mut builtins: Vec<Option<BuiltinChord>> = Vec::new();
-    let mut key_branch_idxs: Vec<Option<usize>> = Vec::new();
-
-    let mut push_builtin = |keys: &[String], kind: BuiltinChord, hold: bool| {
-        if keys.iter().any(|k| !k.trim().is_empty()) {
-            chords.push(keys.to_vec());
-            hold_mask.push(hold);
-            builtins.push(Some(kind));
-            key_branch_idxs.push(None);
-        }
-    };
-
-    push_builtin(&data.chords.up, BuiltinChord::Up, data.options.hold_repeat);
-    push_builtin(
+    let mut bindings = Vec::new();
+    let hold_repeat = data.options.hold_repeat;
+    push_binding(
+        &mut bindings,
+        &data.chords.up,
+        hold_repeat,
+        NavTarget::Dir(NavDir::Up),
+    );
+    push_binding(
+        &mut bindings,
         &data.chords.down,
-        BuiltinChord::Down,
-        data.options.hold_repeat,
+        hold_repeat,
+        NavTarget::Dir(NavDir::Down),
     );
-    push_builtin(
+    push_binding(
+        &mut bindings,
         &data.chords.left,
-        BuiltinChord::Left,
-        data.options.hold_repeat,
+        hold_repeat,
+        NavTarget::Dir(NavDir::Left),
     );
-    push_builtin(
+    push_binding(
+        &mut bindings,
         &data.chords.right,
-        BuiltinChord::Right,
-        data.options.hold_repeat,
+        hold_repeat,
+        NavTarget::Dir(NavDir::Right),
     );
-    push_builtin(&data.chords.select, BuiltinChord::Select, false);
-    push_builtin(&data.chords.back, BuiltinChord::Back, false);
-
+    push_binding(&mut bindings, &data.chords.select, false, NavTarget::Select);
+    push_binding(&mut bindings, &data.chords.back, false, NavTarget::Back);
     for (i, child) in data.subactions.iter().enumerate() {
         if let ActionKind::NavigateKey { chord, .. } = &child.kind {
-            if chord.iter().any(|k| !k.trim().is_empty()) {
-                chords.push(chord.clone());
-                hold_mask.push(false);
-                builtins.push(None);
-                key_branch_idxs.push(Some(i));
-            }
+            push_binding(&mut bindings, chord, false, NavTarget::Key(i));
         }
     }
 
-    if chords.is_empty() {
+    if bindings.is_empty() {
         return Err(ExecError::Message(
             "navigate select: no chords configured (nav, select, back, or Nav Key children)".into(),
         ));
     }
+    let chords: Vec<Vec<String>> = bindings.iter().map(|b| b.keys.clone()).collect();
+    let hold_mask: Vec<bool> = bindings.iter().map(|b| b.hold).collect();
 
     let dummy = AtomicBool::new(false);
     let stop = exec.deps.stop_flag.unwrap_or(&dummy);
@@ -205,112 +201,107 @@ pub(crate) fn execute_navigate_select(
             return Err(FlowSignal::Stopped.into());
         }
 
-        if let Some(b) = builtins.get(idx).copied().flatten() {
-            match b {
-                BuiltinChord::Up
-                | BuiltinChord::Down
-                | BuiltinChord::Left
-                | BuiltinChord::Right => {
-                    let dir = b.as_dir().expect("nav chord has direction");
-                    pos = layout.step(pos, dir, data.options.wrap_edges);
-                    on_nav(
-                        exec,
-                        action.id,
-                        macro_,
-                        &data.program,
-                        &atlas_name,
-                        &layout,
-                        &mut pos,
-                        &data.options,
-                        &data.outputs,
-                    )?;
-                }
-                BuiltinChord::Select => {
-                    write_outputs(
-                        macro_,
-                        &data.program,
-                        &atlas_name,
-                        &layout,
-                        pos,
-                        &data.outputs,
-                    );
-                    perform_select(exec, &data.select, macro_.mouse_delay)?;
-                    let cur = &layout.nodes()[pos.node];
-                    exec.log(
-                        action.id,
-                        format!(
-                            "Navigate Select: select {} @ {},{}",
-                            cur.collection, pos.row, pos.col
-                        ),
-                    );
-                    return Ok(());
-                }
-                BuiltinChord::Back => {
-                    write_outputs(
-                        macro_,
-                        &data.program,
-                        &atlas_name,
-                        &layout,
-                        pos,
-                        &data.outputs,
-                    );
-                    let cur = &layout.nodes()[pos.node];
-                    exec.log(
-                        action.id,
-                        format!(
-                            "Navigate Select: back {} @ {},{}",
-                            cur.collection, pos.row, pos.col
-                        ),
-                    );
-                    return Ok(());
-                }
-            }
+        let Some(target) = bindings.get(idx).map(|b| b.target) else {
             continue;
-        }
-
-        if let Some(Some(branch_i)) = key_branch_idxs.get(idx) {
-            let Some(branch) = data.subactions.get(*branch_i) else {
-                continue;
-            };
-            let ActionKind::NavigateKey {
-                name,
-                exit,
-                subactions: kids,
-                ..
-            } = &branch.kind
-            else {
-                continue;
-            };
-            write_outputs(
-                macro_,
-                &data.program,
-                &atlas_name,
-                &layout,
-                pos,
-                &data.outputs,
-            );
-            let label = if name.trim().is_empty() {
-                "Nav Key".to_string()
-            } else {
-                name.clone()
-            };
-            let kids = kids.clone();
-            let exit = *exit;
-            let cur = &layout.nodes()[pos.node];
-            exec.log(
-                action.id,
-                format!(
-                    "Navigate Select: branch {label:?} {} @ {},{}",
-                    cur.collection, pos.row, pos.col
-                ),
-            );
-            match run_children(exec, &kids, macro_) {
-                Err(ExecError::Flow(FlowSignal::Break)) => return Ok(()),
-                Err(e) => return Err(e),
-                Ok(()) => {}
+        };
+        match target {
+            NavTarget::Dir(dir) => {
+                pos = layout.step(pos, dir, data.options.wrap_edges);
+                on_nav(
+                    exec,
+                    action.id,
+                    macro_,
+                    &data.program,
+                    &atlas_name,
+                    &layout,
+                    &mut pos,
+                    &data.options,
+                    &data.outputs,
+                )?;
             }
-            if exit {
+            NavTarget::Select => {
+                write_outputs(
+                    macro_,
+                    &data.program,
+                    &atlas_name,
+                    &layout,
+                    pos,
+                    &data.outputs,
+                );
+                perform_select(exec, &data.select, macro_.mouse_delay)?;
+                let cur = &layout.nodes()[pos.node];
+                exec.log(
+                    action.id,
+                    format!(
+                        "Navigate Select: select {} @ {},{}",
+                        cur.collection, pos.row, pos.col
+                    ),
+                );
                 return Ok(());
+            }
+            NavTarget::Back => {
+                write_outputs(
+                    macro_,
+                    &data.program,
+                    &atlas_name,
+                    &layout,
+                    pos,
+                    &data.outputs,
+                );
+                let cur = &layout.nodes()[pos.node];
+                exec.log(
+                    action.id,
+                    format!(
+                        "Navigate Select: back {} @ {},{}",
+                        cur.collection, pos.row, pos.col
+                    ),
+                );
+                return Ok(());
+            }
+            NavTarget::Key(branch_i) => {
+                let Some(branch) = data.subactions.get(branch_i) else {
+                    continue;
+                };
+                let ActionKind::NavigateKey {
+                    name,
+                    exit,
+                    subactions: kids,
+                    ..
+                } = &branch.kind
+                else {
+                    continue;
+                };
+                write_outputs(
+                    macro_,
+                    &data.program,
+                    &atlas_name,
+                    &layout,
+                    pos,
+                    &data.outputs,
+                );
+                let label = if name.trim().is_empty() {
+                    "Nav Key".to_string()
+                } else {
+                    name.clone()
+                };
+                let kids = kids.clone();
+                let exit = *exit;
+                let cur = &layout.nodes()[pos.node];
+                exec.log(
+                    action.id,
+                    format!(
+                        "Navigate Select: branch {label:?} {} @ {},{}",
+                        cur.collection, pos.row, pos.col
+                    ),
+                );
+                match run_children(exec, &kids, macro_) {
+                    Err(ExecError::Flow(FlowSignal::Break)) => return Ok(()),
+                    Err(e) => return Err(e),
+                    Ok(()) => {}
+                }
+                if exit {
+                    return Ok(());
+                }
             }
         }
     }
