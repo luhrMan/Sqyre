@@ -49,6 +49,7 @@ Rules may stand without examples when the constraint is obvious. Every **Example
 | Variable-ref fields, autocomplete, pills | [ui/var-ref-fields.md](ui/var-ref-fields.md) |
 | Destructive remove confirms + Delete-key hygiene | [ui/destructive-confirm.md](ui/destructive-confirm.md) |
 | Action row menu: Else and Disable | [ui/action-row-menu.md](ui/action-row-menu.md) |
+| Action view tip hover / stick | [ui/action-view-tip.md](ui/action-view-tip.md) |
 | Overwrite / migrate / restore confirms | [ui/choice-confirms.md](ui/choice-confirms.md) |
 
 ## Runtime maps

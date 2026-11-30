@@ -484,6 +484,8 @@ impl AddActionPicker {
             action,
             &mut tip.paint,
             tip.theme,
+            None,
+            egui::Vec2::ZERO,
         );
     }
 

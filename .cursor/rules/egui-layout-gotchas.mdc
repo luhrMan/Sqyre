@@ -12,6 +12,7 @@ Behavioral contracts live in Example Maps — do not restate scenarios here. Bef
 |---------|-----|
 | Nested parent popups / menus | [`docs/examples/ui/nested-popups.md`](../../docs/examples/ui/nested-popups.md) |
 | Hover tip ratchet + hug content | [`docs/examples/ui/tooltip-ratchet.md`](../../docs/examples/ui/tooltip-ratchet.md) |
+| Action view tip hover / stick | [`docs/examples/ui/action-view-tip.md`](../../docs/examples/ui/action-view-tip.md) |
 | Elided labels disclose on hover | [`docs/examples/ui/elided-tooltips.md`](../../docs/examples/ui/elided-tooltips.md) |
 | Live top surface owns keys | [`docs/examples/ui/focus-layers.md`](../../docs/examples/ui/focus-layers.md) |
 | Search-first focus on open | [`docs/examples/ui/search-on-open.md`](../../docs/examples/ui/search-on-open.md) |

@@ -1,4 +1,4 @@
-//! In-tree action tooltip: view on hover, pinned edit with Save/Cancel.
+//! In-tree action tooltip: view on hover, stick on click, pinned edit with Save/Cancel.
 
 mod edit;
 mod edit_header;
@@ -61,6 +61,10 @@ pub enum TooltipState {
     Hidden,
     View {
         action_id: ActionId,
+        /// Frozen pointer used for tip placement. `None` = follow the live pointer.
+        pinned_at: Option<egui::Pos2>,
+        /// Accumulated drag while pinned (applied on top of placement).
+        pin_drag: egui::Vec2,
     },
     Edit(Box<TooltipEdit>),
 }
@@ -70,19 +74,46 @@ impl TooltipState {
         matches!(self, Self::Edit { .. })
     }
 
+    /// True when a view tip is stuck at a frozen placement.
+    pub fn is_view_pinned(&self) -> bool {
+        matches!(
+            self,
+            Self::View {
+                pinned_at: Some(_),
+                ..
+            }
+        )
+    }
+
     pub fn action_id(&self) -> Option<ActionId> {
         match self {
             Self::Hidden => None,
-            Self::View { action_id } => Some(*action_id),
+            Self::View { action_id, .. } => Some(*action_id),
             Self::Edit(edit) => Some(edit.action_id),
         }
     }
 
     pub fn open_view(&mut self, action_id: ActionId) {
+        if self.is_editing() || self.is_view_pinned() {
+            return;
+        }
+        *self = Self::View {
+            action_id,
+            pinned_at: None,
+            pin_drag: egui::Vec2::ZERO,
+        };
+    }
+
+    /// Pin the view tip using the pointer position that drives placement.
+    pub fn pin_view(&mut self, action_id: ActionId, pointer: egui::Pos2) {
         if self.is_editing() {
             return;
         }
-        *self = Self::View { action_id };
+        *self = Self::View {
+            action_id,
+            pinned_at: Some(pointer),
+            pin_drag: egui::Vec2::ZERO,
+        };
     }
 
     pub fn open_edit(&mut self, action: &Action, anchor: egui::Pos2) {
@@ -191,7 +222,11 @@ impl TooltipState {
             return false;
         }
 
-        *self = Self::View { action_id };
+        *self = Self::View {
+            action_id,
+            pinned_at: None,
+            pin_drag: egui::Vec2::ZERO,
+        };
         true
     }
 
@@ -296,8 +331,20 @@ pub fn ingest_row(
         return;
     }
 
-    if interaction.primary_clicked {
+    if state.is_view_pinned() && interaction.primary_pressed {
+        // Press on any action row while stuck dismisses (other-action case
+        // included). Outside presses are handled in `show`.
         state.dismiss_view();
+        return;
+    }
+
+    if interaction.primary_clicked {
+        let anchor = pointer.unwrap_or(egui::pos2(40.0, 40.0));
+        state.pin_view(action.id, anchor);
+        return;
+    }
+
+    if state.is_view_pinned() {
         return;
     }
 
@@ -306,9 +353,16 @@ pub fn ingest_row(
     }
 }
 
-/// After all rows: if nothing hovered and we are in View, hide.
+/// After all rows: if nothing hovered and we are in an unpinned View, hide.
 pub fn end_hover_pass(state: &mut TooltipState, any_view_hover: bool) {
-    if matches!(state, TooltipState::View { .. }) && !any_view_hover {
+    if matches!(
+        state,
+        TooltipState::View {
+            pinned_at: None,
+            ..
+        }
+    ) && !any_view_hover
+    {
         state.dismiss_view();
     }
 }
@@ -365,19 +419,91 @@ pub fn show(
 
     match state {
         TooltipState::Hidden => Vec::new(),
-        TooltipState::View { action_id } => {
+        TooltipState::View {
+            action_id,
+            pinned_at,
+            pin_drag,
+        } => {
             let action_id = *action_id;
+            let pinned_at = *pinned_at;
+            let pin_drag = *pin_drag;
             let Some(action) = macro_.root.find_by_id(action_id) else {
                 *state = TooltipState::Hidden;
                 return Vec::new();
             };
-            show_view_tip(ctx, action, paint, *theme);
+            let tip_id = view_tip_area_id(action_id);
+            let drag = show_view_tip(ctx, tip_id, action, paint, *theme, pinned_at, pin_drag);
+            if let TooltipState::View {
+                pinned_at: Some(_),
+                pin_drag,
+                ..
+            } = state
+            {
+                *pin_drag += drag;
+            }
+            if pinned_at.is_some() {
+                // Hover already painted this Area id, so "visible last frame" is
+                // true on the pin click — arm dismiss only after a pinned frame.
+                let arm_key = egui::Id::new("action_view_tip_pin_arm_pass");
+                let pass = ctx.cumulative_pass_nr();
+                let armed = ctx
+                    .data(|d| d.get_temp::<u64>(arm_key))
+                    .is_some_and(|prev| prev + 1 == pass);
+                if armed && view_tip_pressed_outside(ctx, tip_id) {
+                    state.dismiss_view();
+                } else if matches!(
+                    state,
+                    TooltipState::View {
+                        pinned_at: Some(_),
+                        ..
+                    }
+                ) {
+                    ctx.data_mut(|d| d.insert_temp(arm_key, pass));
+                }
+            }
             Vec::new()
         }
         TooltipState::Edit { .. } => {
             show_edit_window(state, ctx, macro_, macros, ui, &mut before_mutate)
         }
     }
+}
+
+fn view_tip_area_id(action_id: ActionId) -> egui::Id {
+    egui::Id::new(("action_hover_tip", action_id))
+}
+
+/// Primary press outside a pinned view tip, once it has already been on screen.
+fn view_tip_pressed_outside(ctx: &egui::Context, tip_id: egui::Id) -> bool {
+    let layer = egui::LayerId::new(Order::Tooltip, tip_id);
+    let was_open = ctx.memory(|m| m.areas().visible_last_frame(&layer));
+    if !was_open {
+        return false;
+    }
+    let Some(pos) = ctx.input(|i| {
+        if i.pointer.button_pressed(egui::PointerButton::Primary) {
+            i.pointer.interact_pos()
+        } else {
+            None
+        }
+    }) else {
+        return false;
+    };
+    if ctx
+        .memory(|m| m.area_rect(tip_id))
+        .is_some_and(|rect| rect.contains(pos))
+    {
+        return false;
+    }
+    if let Some(hit) = ctx.layer_id_at(pos) {
+        if hit.order > Order::Tooltip {
+            return false;
+        }
+        if hit == layer || ctx.memory(|m| m.areas().parent_layer(hit) == Some(layer)) {
+            return false;
+        }
+    }
+    true
 }
 
 /// Largest fraction of the constrain width a tip may cover.
@@ -566,7 +692,7 @@ fn view_tip_scroll_key() -> egui::Id {
 
 /// Route the mouse wheel to a view tip that was cut off last frame.
 ///
-/// The tip follows the pointer and is not interactable, so its own
+/// The tip (follow or pinned) is not interactable, so its own
 /// `ScrollArea` never sees wheel input. Must run before any other
 /// `ScrollArea` this frame so the tree underneath does not scroll too.
 pub(crate) fn claim_view_tip_scroll(ctx: &egui::Context) {
@@ -587,13 +713,19 @@ pub(crate) fn claim_view_tip_scroll(ctx: &egui::Context) {
 }
 
 /// Paint a read-only hover tip for an action (tree rows + Add Action defaults preview).
+///
+/// `pinned_at` freezes placement at that pointer; `None` follows the live pointer.
+/// When pinned, `pin_drag` offsets placement and the tip is draggable; returns this
+/// frame's drag delta for the caller to accumulate.
 pub(crate) fn show_action_view_tip(
     ctx: &egui::Context,
     tip_id: egui::Id,
     action: &Action,
     paint: &mut CatalogPaint<'_>,
     theme: VarTheme<'_>,
-) {
+    pinned_at: Option<egui::Pos2>,
+    pin_drag: egui::Vec2,
+) -> egui::Vec2 {
     let catalog = paint.catalog;
     let CatalogPaint {
         icons, previews, ..
@@ -602,8 +734,9 @@ pub(crate) fn show_action_view_tip(
         known_vars,
         is_dark,
     } = theme;
-    let Some(pointer) = ctx.pointer_interact_pos() else {
-        return;
+    let pinned = pinned_at.is_some();
+    let Some(pointer) = pinned_at.or_else(|| ctx.pointer_interact_pos()) else {
+        return egui::Vec2::ZERO;
     };
     let type_key = action.type_key();
     let label = action_type_label(type_key);
@@ -625,6 +758,7 @@ pub(crate) fn show_action_view_tip(
     } else {
         (egui::Align2::LEFT_TOP, pointer + Vec2::new(14.0, 14.0))
     };
+    let pos = pos + pin_drag;
     let scroll_key = view_tip_scroll_key();
     let pass = ctx.cumulative_pass_nr();
     let offset = ctx
@@ -632,13 +766,17 @@ pub(crate) fn show_action_view_tip(
         .filter(|s| s.tip_id == tip_id && s.pass + 1 >= pass)
         .map_or(0.0, |s| s.offset);
     let max_body_h = (screen.height() - view_tip_chrome_h(ctx)).max(40.0);
-    // interactable(false): clicks pass through to the control underneath.
-    egui::Area::new(tip_id)
+    // Follow tips pass clicks through; pinned tips capture drag so they can move.
+    let area = egui::Area::new(tip_id)
         .order(Order::Tooltip)
         .pivot(pivot)
         .fixed_pos(pos)
-        .interactable(false)
-        .sense(egui::Sense::hover())
+        .interactable(pinned)
+        .sense(if pinned {
+            egui::Sense::drag()
+        } else {
+            egui::Sense::hover()
+        })
         .constrain_to(screen)
         .show(ctx, |ui| {
             crate::theme::popup_frame(ui).show(ui, |ui| {
@@ -760,21 +898,26 @@ pub(crate) fn show_action_view_tip(
                 });
             });
         });
+    if pinned {
+        if area.response.dragged() {
+            ctx.set_cursor_icon(egui::CursorIcon::Grabbing);
+        } else if area.response.hovered() {
+            ctx.set_cursor_icon(egui::CursorIcon::Grab);
+        }
+    }
+    area.response.drag_delta()
 }
 
 fn show_view_tip(
     ctx: &egui::Context,
+    tip_id: egui::Id,
     action: &Action,
     paint: &mut CatalogPaint<'_>,
     theme: VarTheme<'_>,
-) {
-    show_action_view_tip(
-        ctx,
-        egui::Id::new(("action_hover_tip", action.id)),
-        action,
-        paint,
-        theme,
-    );
+    pinned_at: Option<egui::Pos2>,
+    pin_drag: egui::Vec2,
+) -> egui::Vec2 {
+    show_action_view_tip(ctx, tip_id, action, paint, theme, pinned_at, pin_drag)
 }
 
 fn show_edit_window(
@@ -1120,7 +1263,9 @@ mod tests {
             };
         }
         assert!(state.try_save_validated(&mut root, None, |_| {}));
-        assert!(matches!(state, TooltipState::View { action_id } if action_id == id));
+        assert!(
+            matches!(state, TooltipState::View { action_id, pinned_at: None, .. } if action_id == id)
+        );
         match &root.find_by_id(id).unwrap().kind {
             ActionKind::Wait { time } => assert_eq!(*time, ScalarValue::Int(250)),
             other => panic!("unexpected {other:?}"),
@@ -1208,7 +1353,9 @@ mod tests {
             }
         }
         assert!(state.try_save_validated(&mut root, None, |_| {}));
-        assert!(matches!(state, TooltipState::View { action_id } if action_id == id));
+        assert!(
+            matches!(state, TooltipState::View { action_id, pinned_at: None, .. } if action_id == id)
+        );
         match &root.find_by_id(id).unwrap().kind {
             ActionKind::ImageSearch(d) => assert!(d.targets.is_empty()),
             other => panic!("unexpected {other:?}"),
@@ -1378,6 +1525,8 @@ mod tests {
     fn escape_dismisses_view_and_edit() {
         let mut state = TooltipState::View {
             action_id: ActionId::new(),
+            pinned_at: Some(egui::pos2(10.0, 10.0)),
+            pin_drag: egui::Vec2::ZERO,
         };
         assert_eq!(state.handle_escape(), (true, Vec::new()));
         assert!(matches!(state, TooltipState::Hidden));
@@ -1529,6 +1678,305 @@ mod tests {
             }
             other => panic!("unexpected {other:?}"),
         }
+    }
+
+    #[test]
+    fn primary_click_pins_view_at_pointer() {
+        let child = wait_action(100);
+        let id = child.id;
+        let mut state = TooltipState::Hidden;
+        state.open_view(id);
+        let pointer = egui::pos2(42.0, 17.0);
+        ingest_row(
+            &mut state,
+            &child,
+            RowInteraction {
+                primary_clicked: true,
+                pointer_in_row: true,
+                hovered: true,
+                ..RowInteraction::default()
+            },
+            Some(pointer),
+        );
+        match &state {
+            TooltipState::View {
+                action_id,
+                pinned_at: Some(at),
+                pin_drag,
+            } => {
+                assert_eq!(*pin_drag, egui::Vec2::ZERO);
+                assert_eq!(*action_id, id);
+                assert_eq!(*at, pointer);
+            }
+            other => panic!("expected pinned View, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn pinned_view_survives_hover_leave() {
+        let id = ActionId::new();
+        let mut state = TooltipState::View {
+            action_id: id,
+            pinned_at: Some(egui::pos2(8.0, 8.0)),
+            pin_drag: egui::Vec2::ZERO,
+        };
+        end_hover_pass(&mut state, false);
+        assert!(matches!(
+            state,
+            TooltipState::View {
+                pinned_at: Some(_),
+                ..
+            }
+        ));
+    }
+
+    #[test]
+    fn pinned_view_ignores_hover_on_other_action() {
+        let pinned = wait_action(1);
+        let other = wait_action(2);
+        let pinned_id = pinned.id;
+        let mut state = TooltipState::View {
+            action_id: pinned_id,
+            pinned_at: Some(egui::pos2(8.0, 8.0)),
+            pin_drag: egui::Vec2::ZERO,
+        };
+        ingest_row(
+            &mut state,
+            &other,
+            RowInteraction {
+                hovered: true,
+                pointer_in_row: true,
+                ..RowInteraction::default()
+            },
+            Some(egui::pos2(100.0, 100.0)),
+        );
+        match &state {
+            TooltipState::View {
+                action_id,
+                pinned_at: Some(_),
+                ..
+            } => assert_eq!(*action_id, pinned_id),
+            other => panic!("expected pinned View unchanged, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn click_other_action_dismisses_pinned() {
+        let pinned = wait_action(1);
+        let other = wait_action(2);
+        let mut state = TooltipState::View {
+            action_id: pinned.id,
+            pinned_at: Some(egui::pos2(8.0, 8.0)),
+            pin_drag: egui::Vec2::ZERO,
+        };
+        ingest_row(
+            &mut state,
+            &other,
+            RowInteraction {
+                primary_pressed: true,
+                pointer_in_row: true,
+                hovered: true,
+                ..RowInteraction::default()
+            },
+            Some(egui::pos2(100.0, 100.0)),
+        );
+        assert!(matches!(state, TooltipState::Hidden));
+    }
+
+    /// Hosts a pinned view tip across frames for outside-click dismiss.
+    struct ViewTipHost {
+        ctx: egui::Context,
+        state: TooltipState,
+        macro_: sqyre_domain::Macro,
+        catalog: sqyre_persist::ProgramCatalog,
+        icons: crate::icon_cache::IconCache,
+        previews: crate::preview_tooltip::PreviewTooltipCache,
+        key_record: crate::key_record::KeyRecordUi,
+        hotkey_record: crate::hotkey_record::HotkeyRecordUi,
+        macro_hotkeys: sqyre_hotkeys::MacroHotkeyBridge,
+        screen_click: sqyre_hotkeys::ScreenClickBridge,
+        known_vars: sqyre_domain::KnownVariableNames,
+        macros: Vec<(String, Vec<String>)>,
+        time: f64,
+        action_id: ActionId,
+    }
+
+    impl ViewTipHost {
+        fn pinned(action: &Action, at: egui::Pos2) -> Self {
+            let macro_ = sqyre_domain::Macro {
+                name: "m".into(),
+                root: root_loop(vec![action.clone()]),
+                global_delay: 0,
+                keyboard_delay: 25,
+                mouse_delay: 25,
+                hotkey: Vec::new(),
+                hotkey_trigger: String::new(),
+                tags: Vec::new(),
+                variable_decls: Vec::new(),
+                variables: Default::default(),
+            };
+            let known_vars = sqyre_domain::collect_known_variable_names(&macro_);
+            let macros = vec![(macro_.name.clone(), macro_.tags.clone())];
+            let mut state = TooltipState::Hidden;
+            state.pin_view(action.id, at);
+            let ctx = egui::Context::default();
+            crate::theme::apply(&ctx);
+            Self {
+                ctx,
+                state,
+                macro_,
+                catalog: sqyre_persist::ProgramCatalog::default(),
+                icons: crate::icon_cache::IconCache::new(),
+                previews: crate::preview_tooltip::PreviewTooltipCache::new(),
+                key_record: crate::key_record::KeyRecordUi::default(),
+                hotkey_record: crate::hotkey_record::HotkeyRecordUi::default(),
+                macro_hotkeys: sqyre_hotkeys::MacroHotkeyBridge::new(),
+                screen_click: sqyre_hotkeys::ScreenClickBridge::new(),
+                known_vars,
+                macros,
+                time: 0.0,
+                action_id: action.id,
+            }
+        }
+
+        fn frame(&mut self, events: Vec<egui::Event>) {
+            self.time += 0.1;
+            let ctx = self.ctx.clone();
+            let input = egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(900.0, 700.0),
+                )),
+                time: Some(self.time),
+                predicted_dt: 0.1,
+                events,
+                ..Default::default()
+            };
+            let out = ctx.run_ui(input, |ui| {
+                let mut tip = TipUiCtx {
+                    paint: CatalogPaint {
+                        catalog: sqyre_persist::CatalogView::from(&self.catalog),
+                        icons: &mut self.icons,
+                        previews: &mut self.previews,
+                    },
+                    theme: VarTheme {
+                        known_vars: &self.known_vars,
+                        is_dark: true,
+                    },
+                    bridges: RecordBridges {
+                        key_record: &mut self.key_record,
+                        hotkey_record: &mut self.hotkey_record,
+                        macro_hotkeys: &self.macro_hotkeys,
+                        screen_click: &self.screen_click,
+                    },
+                    compact_program_headers: false,
+                    pending_scale: None,
+                };
+                let _ = show(
+                    &mut self.state,
+                    ui.ctx(),
+                    &mut self.macro_,
+                    &self.macros,
+                    &mut tip,
+                    |_| {},
+                );
+            });
+            out.drop_without_applying_deltas();
+        }
+
+        fn pointer(pos: egui::Pos2, pressed: bool) -> Vec<egui::Event> {
+            vec![
+                egui::Event::PointerMoved(pos),
+                egui::Event::PointerButton {
+                    pos,
+                    button: egui::PointerButton::Primary,
+                    pressed,
+                    modifiers: egui::Modifiers::NONE,
+                },
+            ]
+        }
+
+        fn tip_rect(&self) -> egui::Rect {
+            self.ctx
+                .memory(|m| m.area_rect(view_tip_area_id(self.action_id)))
+                .expect("pinned view tip area")
+        }
+
+        fn is_pinned(&self) -> bool {
+            self.state.is_view_pinned()
+        }
+
+        fn pin_drag(&self) -> egui::Vec2 {
+            match &self.state {
+                TooltipState::View { pin_drag, .. } => *pin_drag,
+                _ => egui::Vec2::ZERO,
+            }
+        }
+    }
+
+    #[test]
+    fn pinned_view_drag_moves_tip() {
+        let action = wait_action(40);
+        let pin_at = egui::pos2(280.0, 160.0);
+        let mut host = ViewTipHost::pinned(&action, pin_at);
+        host.frame(Vec::new());
+        host.frame(Vec::new());
+        let start = host.tip_rect();
+        let from = start.center();
+        let to = from + egui::vec2(40.0, 25.0);
+        host.frame(ViewTipHost::pointer(from, true));
+        host.frame(vec![
+            egui::Event::PointerMoved(to),
+            egui::Event::PointerButton {
+                pos: to,
+                button: egui::PointerButton::Primary,
+                pressed: true,
+                modifiers: egui::Modifiers::NONE,
+            },
+        ]);
+        host.frame(ViewTipHost::pointer(to, false));
+        let drag = host.pin_drag();
+        assert!(
+            drag.length() > 1.0,
+            "dragging the pinned tip should accumulate pin_drag, got {drag:?}"
+        );
+        let after = host.tip_rect();
+        assert!(
+            (after.min - start.min).length() > 1.0,
+            "tip rect should move with drag: {start:?} -> {after:?}"
+        );
+        assert!(host.is_pinned(), "drag must not dismiss the tip");
+    }
+
+    #[test]
+    fn pinned_view_click_outside_dismisses() {
+        let action = wait_action(40);
+        let pin_at = egui::pos2(280.0, 160.0);
+        let mut host = ViewTipHost::pinned(&action, pin_at);
+
+        // Pin-frame press must not dismiss (arm after the first pinned frame).
+        let outside = egui::pos2(8.0, 8.0);
+        host.frame(ViewTipHost::pointer(outside, true));
+        assert!(
+            host.is_pinned(),
+            "a press on the pin frame must not dismiss"
+        );
+
+        host.frame(Vec::new());
+        let tip = host.tip_rect();
+        assert!(
+            !tip.contains(outside),
+            "test press {outside:?} landed inside the tip {tip:?}"
+        );
+        // Release alone must not dismiss — only the press does.
+        host.frame(ViewTipHost::pointer(outside, false));
+        assert!(
+            host.is_pinned(),
+            "a release outside must not dismiss the tip"
+        );
+        host.frame(ViewTipHost::pointer(outside, true));
+        assert!(!host.is_pinned(), "a later press outside dismisses the tip");
+        assert!(matches!(host.state, TooltipState::Hidden));
     }
 
     /// Hosts one edit tooltip across frames so pointer events can dismiss it.
