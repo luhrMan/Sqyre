@@ -261,7 +261,7 @@ fn errors_when_atlas_has_no_collections() {
         ..Default::default()
     }));
     let err = err_text(run_nav(&mut macro_, &mut backend, Some(&resolver), None));
-    assert!(err.contains("has no collections"), "{err}");
+    assert!(err.contains("has no enabled collections"), "{err}");
 }
 
 #[test]

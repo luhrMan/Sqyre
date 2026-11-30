@@ -68,7 +68,7 @@ pub(crate) fn execute_navigate_select(
         })?;
     if members.is_empty() {
         return Err(ExecError::Message(format!(
-            "navigate select: atlas {atlas_name:?} has no collections"
+            "navigate select: atlas {atlas_name:?} has no enabled collections"
         )));
     }
 

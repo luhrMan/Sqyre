@@ -157,7 +157,7 @@ impl CoordinateResolver for CatalogResolver<'_> {
     }
 
     fn atlas_members(&self, program: &str, atlas: &str) -> Result<Vec<String>, PortError> {
-        Ok(self.0.lookup_atlas(program, atlas)?.collections.clone())
+        Ok(self.0.lookup_atlas(program, atlas)?.enabled_collections())
     }
 }
 
@@ -248,6 +248,9 @@ Game:
       name: Inventory
       collections:
         - Arena
+        - Chest
+      disabled:
+        - Chest
 "#;
         let v: Value = serde_yaml::from_str(yaml).unwrap();
         let mut cat = ProgramCatalog::from_yaml_value(&v).unwrap();
@@ -259,6 +262,10 @@ Game:
     #[cfg(feature = "native-runtime")]
     fn catalog_resolver_resolves_point_and_area() {
         let cat = sample_catalog();
+        assert_eq!(
+            cat.lookup_atlas("Game", "Inventory").unwrap().collections,
+            vec!["Arena".to_string(), "Chest".to_string()]
+        );
         let resolver = CatalogResolver((&cat).into());
         let m = Macro::new("t", 0, vec![]);
         assert_eq!(
