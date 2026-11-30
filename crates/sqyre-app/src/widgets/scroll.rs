@@ -50,258 +50,26 @@ pub fn dialog_scroll(max_w: f32, max_h: f32) -> egui::ScrollArea {
         .max_height(max_h.max(1.0))
 }
 
-/// One physical pixel in points. Area positions and strokes snap to this grid,
-/// so two edges on the same pixel are the same edge.
-fn one_pixel(ui: &egui::Ui) -> f32 {
-    1.0 / ui.pixels_per_point().max(1.0)
-}
-
-fn same_pixel(a: f32, b: f32, ppp: f32) -> bool {
-    let px = ppp.max(1.0);
-    (a * px).round() == (b * px).round()
-}
-
-/// Content box, inner margin, and whether `ui` is that frame's body.
-///
-/// [`egui::UiStack::id`] is the child's `unique_id`, not [`egui::Ui::id`]
-/// (the stable id). Comparing those never matches, so a frame body would be
-/// treated as a nested child.
-///
-/// The live [`egui::Ui::max_rect`] is returned for the frame body. Descendants
-/// see the frame's snapshot, which `set_max_width` / `set_max_height` do not
-/// update.
-fn frame_content_box(ui: &egui::Ui) -> Option<(egui::Rect, egui::Margin, bool)> {
-    for node in ui.stack().iter() {
-        let frame = node.frame();
-        let margin = frame.inner_margin;
-        let framed = node.kind() == Some(egui::UiKind::Frame)
-            && (margin.left > 0 || margin.right > 0 || !frame.stroke.is_empty());
-        if !framed {
-            continue;
-        }
-        let is_body = node.id == ui.unique_id();
-        let content = if is_body {
-            ui.max_rect()
-        } else {
-            node.max_rect
-        };
-        return Some((content, margin, is_body));
-    }
-    None
-}
-
-/// Viewport that puts the bar on the frame fill edge, plus the padding to
-/// re-apply inside the scroll.
-///
-/// egui anchors a floating bar on the scroll viewport's right/bottom. A frame
-/// paints its stroke just outside `content box + inner_margin` (the fill
-/// edge). Every scroll uses that edge: the frame body always, a descendant
-/// only on an axis that already ends on the same pixel as the frame content
-/// edge. A narrower column keeps its own edge.
-///
-/// In a split pane the X target is the separator span stored on the pane, when
-/// this ui ends on the pane's content edge (`span − pad − half the splitter`).
-///
-/// Returns `None` when the scroll already sits on its edge.
-fn scroll_edge_expand(ui: &egui::Ui) -> Option<(egui::Rect, egui::Margin)> {
-    let avail = ui.available_rect_before_wrap();
-    let ppp = ui.pixels_per_point();
-    let mut max = avail.max;
-
-    if let Some((content, margin, is_body)) = frame_content_box(ui) {
-        if is_body {
-            // `avail`, not `max_rect`: `set_max_width` can raise the cap above
-            // the width the frame will paint.
-            max.x = avail.max.x + f32::from(margin.right);
-            max.y = avail.max.y + f32::from(margin.bottom);
-        } else {
-            if same_pixel(avail.max.x, content.max.x, ppp) {
-                max.x = content.max.x + f32::from(margin.right);
-            }
-            if same_pixel(avail.max.y, content.max.y, ppp) {
-                max.y = content.max.y + f32::from(margin.bottom);
-            }
-        }
-    }
-
-    // Nearer than the frame: the pane's own separator.
-    if let Some(span) = crate::widgets::sections::split_pane_span(ui) {
-        let content_right =
-            span.max - crate::theme::PANEL_SPLITTER_W * 0.5 - crate::widgets::sections::PANE_PAD;
-        if same_pixel(avail.max.x, content_right, ppp) {
-            max.x = span.max;
-        }
-    }
-
-    if same_pixel(max.x, avail.max.x, ppp) && same_pixel(max.y, avail.max.y, ppp) {
-        return None;
-    }
-    Some((
-        egui::Rect::from_min_max(avail.min, max),
-        egui::Margin {
-            right: (max.x - avail.max.x).max(0.0).round() as i8,
-            bottom: (max.y - avail.max.y).max(0.0).round() as i8,
-            ..Default::default()
-        },
-    ))
-}
-
-/// [`scroll_edge_expand`] limited to axes whose cap already fills the lane.
-///
-/// A shorter cap keeps its gap. The returned rect is only `bound` plus that
-/// per-axis delta, so a one-row strip does not become as tall as the frame.
-fn capped_frame_edge(ui: &egui::Ui, max_w: f32, max_h: f32) -> Option<(egui::Rect, egui::Margin)> {
-    let bound = ui.available_rect_before_wrap();
-    let (edge, _) = scroll_edge_expand(ui)?;
-    let px = one_pixel(ui);
-    let avail = bound.size();
-    let grow = egui::vec2(
-        if max_w + px >= avail.x {
-            (edge.max.x - bound.max.x).max(0.0)
-        } else {
-            0.0
-        },
-        if max_h + px >= avail.y {
-            (edge.max.y - bound.max.y).max(0.0)
-        } else {
-            0.0
-        },
-    );
-    if grow.x <= 0.0 && grow.y <= 0.0 {
-        return None;
-    }
-    Some((
-        egui::Rect::from_min_max(bound.min, bound.max + grow),
-        egui::Margin {
-            right: grow.x.round() as i8,
-            bottom: grow.y.round() as i8,
-            ..Default::default()
-        },
-    ))
-}
-
-/// Run `scroll` in a [`Ui::new_child`] bounded by `rect`, then report only the
-/// claim that fits the original `bound` back to the parent. `new_child` does
-/// not merge `min_rect`, so the expanded viewport can't ratchet auto-sized
-/// windows open; siblings still advance past the scroll's real footprint.
-///
-/// `shrink_to_content` picks, per axis, whether the claim follows the painted
-/// content or the full inner rect. egui auto-shrinks the painted viewport —
-/// and the floating bar anchor — to `content_size`, which includes
-/// `content_margin`. Claiming that size verbatim puts the frame's own margin
-/// outside the bar. The hugged claim drops `margin` so the frame stroke lands
-/// just outside the bar.
-fn show_expanded<R>(
-    ui: &mut egui::Ui,
-    bound: egui::Rect,
-    rect: egui::Rect,
-    scroll: egui::ScrollArea,
-    shrink_to_content: egui::Vec2b,
-    margin: egui::Margin,
-    add_contents: impl FnOnce(&mut egui::Ui) -> R,
-) -> egui::containers::scroll_area::ScrollAreaOutput<R> {
-    let mut child = ui.new_child(egui::UiBuilder::new().max_rect(rect));
-    // Floating bars follow `clip_rect`. A parent clipped to the content box
-    // would pull the bar back off the fill edge, so the clip may grow by the
-    // margin that was just reclaimed. It does not grow past that, so widgets
-    // outside the window stay clipped.
-    let parent_clip = ui.clip_rect();
-    let allowance = egui::vec2(f32::from(margin.right), f32::from(margin.bottom));
-    let allowed = parent_clip.expand2(allowance);
-    child.set_clip_rect(parent_clip.union(rect.intersect(allowed)));
-    let out = scroll.show(&mut child, add_contents);
-    // Hug: bar is at `content_size` (widgets + content margin). Claim the
-    // widgets so the frame margin, not a second copy, sits outside them.
-    // Fill: claim the content box; the viewport (and the bar) is already the
-    // fill edge, one margin past this claim.
-    let hug = |min: f32, content: f32, inner: f32, pad: f32, lo: f32, hi: f32| {
-        (min + content.min(inner) - pad).clamp(lo, hi)
-    };
-    let used = egui::pos2(
-        if shrink_to_content.x {
-            hug(
-                out.inner_rect.min.x,
-                out.content_size.x,
-                out.inner_rect.width(),
-                f32::from(margin.right),
-                bound.min.x,
-                bound.max.x,
-            )
-        } else {
-            out.inner_rect.max.x.clamp(bound.min.x, bound.max.x)
-        },
-        if shrink_to_content.y {
-            hug(
-                out.inner_rect.min.y,
-                out.content_size.y,
-                out.inner_rect.height(),
-                f32::from(margin.bottom),
-                bound.min.y,
-                bound.max.y,
-            )
-        } else {
-            out.inner_rect.max.y.clamp(bound.min.y, bound.max.y)
-        },
-    );
-    let claimed = egui::Rect::from_min_max(bound.min, used);
-    ui.expand_to_include_rect(claimed);
-    ui.advance_cursor_after_rect(claimed);
-    out
-}
-
-/// Show `scroll` with the bar on the frame fill edge (or the split pane's
-/// separator). See [`scroll_edge_expand`]. A cap below the lane keeps that
-/// gap — [`show_dialog_scroll`] and [`show_overflow`] widen only the axes
-/// that already fill the lane.
+/// Show `scroll`. Scroll-host frames use [`crate::theme::SCROLL_HOST_TRAILING`]
+/// so the bar sits near the fill edge (scroll-edge example map) — no reclaim.
 pub fn show_scroll_edge<R>(
     ui: &mut egui::Ui,
     scroll: egui::ScrollArea,
     add_contents: impl FnOnce(&mut egui::Ui) -> R,
 ) -> egui::containers::scroll_area::ScrollAreaOutput<R> {
-    let bound = ui.available_rect_before_wrap();
-    let Some((rect, margin)) = scroll_edge_expand(ui) else {
-        return scroll.show(ui, add_contents);
-    };
-    show_expanded(
-        ui,
-        bound,
-        rect,
-        scroll.content_margin(margin),
-        egui::Vec2b::FALSE,
-        margin,
-        add_contents,
-    )
+    scroll.show(ui, add_contents)
 }
 
-/// [`show_scroll_edge`] that claims the painted content size on each axis: a
-/// floating bar hugs the shrunk viewport, so a scroll whose children do not
-/// fill the bound keeps the bar flush with the frame edge instead of floating
-/// in dead space.
+/// Same as [`show_scroll_edge`] (kept for call-site clarity on content-sized tips).
 pub fn show_scroll_edge_fit<R>(
     ui: &mut egui::Ui,
     scroll: egui::ScrollArea,
     add_contents: impl FnOnce(&mut egui::Ui) -> R,
 ) -> egui::containers::scroll_area::ScrollAreaOutput<R> {
-    let bound = ui.available_rect_before_wrap();
-    let Some((rect, margin)) = scroll_edge_expand(ui) else {
-        return scroll.show(ui, add_contents);
-    };
-    show_expanded(
-        ui,
-        bound,
-        rect,
-        scroll.content_margin(margin),
-        egui::Vec2b::TRUE,
-        margin,
-        add_contents,
-    )
+    scroll.show(ui, add_contents)
 }
 
-/// [`dialog_scroll`] shown via [`show_scroll_edge`].
-///
-/// Viewport caps are widened by the reclaimed margin so the outer rect — and
-/// the bar — reaches the frame edge. A cap already tighter than the bound
-/// keeps its own edge instead of floating the bar into a gap.
+/// [`dialog_scroll`] shown in place.
 pub fn show_dialog_scroll<R>(
     ui: &mut egui::Ui,
     max_w: f32,
@@ -311,8 +79,7 @@ pub fn show_dialog_scroll<R>(
     show_dialog_scroll_mod(ui, max_w, max_h, |s| s, add_contents)
 }
 
-/// [`show_dialog_scroll`] plus a builder hook (`id_salt`, `stick_to_bottom`, …)
-/// applied after the caps are grown.
+/// [`show_dialog_scroll`] plus a builder hook (`id_salt`, `stick_to_bottom`, …).
 pub fn show_dialog_scroll_mod<R>(
     ui: &mut egui::Ui,
     max_w: f32,
@@ -320,20 +87,7 @@ pub fn show_dialog_scroll_mod<R>(
     modify: impl FnOnce(egui::ScrollArea) -> egui::ScrollArea,
     add_contents: impl FnOnce(&mut egui::Ui) -> R,
 ) -> egui::containers::scroll_area::ScrollAreaOutput<R> {
-    let bound = ui.available_rect_before_wrap();
-    let Some((rect, content_margin)) = capped_frame_edge(ui, max_w, max_h) else {
-        return modify(dialog_scroll(max_w, max_h)).show(ui, add_contents);
-    };
-    let grow = rect.max - bound.max;
-    show_expanded(
-        ui,
-        bound,
-        rect,
-        modify(dialog_scroll(max_w + grow.x, max_h + grow.y)).content_margin(content_margin),
-        egui::Vec2b::FALSE,
-        content_margin,
-        add_contents,
-    )
+    modify(dialog_scroll(max_w, max_h)).show(ui, add_contents)
 }
 
 /// Prefer Extend so dense horizontal rows report their intrinsic width to a parent
@@ -404,9 +158,8 @@ fn axis_limit(avail: f32, clip: f32, max_rect: f32) -> f32 {
 
 /// Paint `add_contents` in place when it fits. Scroll it when it does not.
 ///
-/// When the strip scrolls, its bar uses the same fill edge as every other
-/// scroll ([`capped_frame_edge`]): only an axis the strip already fills moves
-/// out to the stroke, and the clip grows by that margin alone.
+/// When the strip scrolls, host frames already use [`crate::theme::SCROLL_HOST_TRAILING`] so the bar
+/// sits on the fill edge (scroll-edge example map).
 ///
 /// The first overflowing pass is discarded, so the clipped frame is not shown.
 /// Later passes use a both-axis strip capped to the visible pane (`min_scrolled_*`
@@ -478,41 +231,20 @@ pub fn show_overflow<R>(
         } else {
             remembered.y.max(row)
         };
-        let bound = ui.available_rect_before_wrap();
-        let (rect, content_margin) =
-            capped_frame_edge(ui, scroll_w, scroll_h).unwrap_or((bound, egui::Margin::ZERO));
-        let grow = rect.max - bound.max;
-        let out = show_expanded(
-            ui,
-            bound,
-            rect,
-            scroll_both()
-                .id_salt(id)
-                .scroll_source(SCROLL_SOURCE_NO_DRAG)
-                .auto_shrink([false, true])
-                .min_scrolled_width(1.0)
-                .min_scrolled_height(1.0)
-                .max_width(scroll_w + grow.x)
-                .max_height(scroll_h + grow.y)
-                .content_margin(content_margin),
-            // Y follows the painted content. `inner_rect` is captured before
-            // egui auto-shrinks, so claiming it would reserve `max_height` even
-            // when the row only overflows sideways.
-            egui::Vec2b::new(false, true),
-            content_margin,
-            |ui| {
+        let out = scroll_both()
+            .id_salt(id)
+            .scroll_source(SCROLL_SOURCE_NO_DRAG)
+            .auto_shrink([false, true])
+            .min_scrolled_width(1.0)
+            .min_scrolled_height(1.0)
+            .max_width(scroll_w)
+            .max_height(scroll_h)
+            .show(ui, |ui| {
                 enable_dense_row_extend(ui);
                 add_contents(ui)
-            },
-        );
-        // `content_size` includes `content_margin`. Drop it so the next frame's
-        // overflow check still measures the widgets.
-        let size = out.content_size
-            - egui::vec2(
-                f32::from(content_margin.right),
-                f32::from(content_margin.bottom),
-            );
-        ui.ctx().data_mut(|d| d.insert_temp(size_id, size));
+            });
+        ui.ctx()
+            .data_mut(|d| d.insert_temp(size_id, out.content_size));
         out.inner
     } else {
         // Cursor advance, not `min_rect`: a central panel expands `min_rect` to
@@ -668,54 +400,6 @@ mod tests {
         assert!(clipped.is_empty(), "H-bar clipped buttons: {clipped:?}");
     }
 
-    /// egui auto-shrinks the painted viewport — and the floating-bar anchor —
-    /// to `content_size`, but `ScrollAreaOutput::inner_rect` is captured
-    /// before that shrink. Claiming the pre-shrink rect would leave the bar
-    /// floating left of the frame edge; `show_scroll_edge_fit` must claim the
-    /// shrunk size instead.
-    #[test]
-    fn scroll_edge_fit_claims_shrunk_content_width() {
-        let ctx = egui::Context::default();
-        ctx.all_styles_mut(|style| style.spacing.scroll = crate::theme::scroll_style());
-        let mut fit_w = f32::MAX;
-        let mut edge_w = f32::MAX;
-        for _ in 0..3 {
-            ctx.run_ui(egui::RawInput::default(), |ui| {
-                let pane = egui::Rect::from_min_size(ui.max_rect().min, egui::vec2(400.0, 600.0));
-                let mut pane_ui = ui.new_child(egui::UiBuilder::new().max_rect(pane));
-                pane_ui.set_clip_rect(pane);
-                crate::theme::popup_frame(&pane_ui).show(&mut pane_ui, |ui| {
-                    ui.set_max_height(200.0);
-                    show_scroll_edge_fit(ui, scroll_vertical().max_height(200.0), |ui| {
-                        ui.label("narrow");
-                        // Tall content so the v-bar paints.
-                        ui.allocate_space(egui::vec2(80.0, 500.0));
-                    });
-                });
-                fit_w = pane_ui.min_rect().width();
-            })
-            .drop_without_applying_deltas();
-            ctx.run_ui(egui::RawInput::default(), |ui| {
-                let pane = egui::Rect::from_min_size(ui.max_rect().min, egui::vec2(400.0, 600.0));
-                let mut pane_ui = ui.new_child(egui::UiBuilder::new().max_rect(pane));
-                pane_ui.set_clip_rect(pane);
-                crate::theme::popup_frame(&pane_ui).show(&mut pane_ui, |ui| {
-                    ui.set_max_height(200.0);
-                    show_scroll_edge(ui, scroll_vertical().max_height(200.0), |ui| {
-                        ui.label("narrow");
-                        ui.allocate_space(egui::vec2(80.0, 500.0));
-                    });
-                });
-                edge_w = pane_ui.min_rect().width();
-            })
-            .drop_without_applying_deltas();
-        }
-        // Fit hugs the shrunk viewport (~content + margins); the un-shrunk
-        // claim keeps the full bound (~300 + margins), which is exactly the
-        // dead space the bar used to float inside.
-        assert!(fit_w < 200.0 && edge_w > 290.0, "fit={fit_w} edge={edge_w}");
-    }
-
     #[test]
     fn overflow_strip_stays_inside_narrow_pane() {
         let ctx = egui::Context::default();
@@ -770,260 +454,6 @@ mod tests {
             .drop_without_applying_deltas();
         }
         assert!(last_h > 12.0, "header collapsed to a sliver ({last_h}px)");
-    }
-
-    /// Left split pane: V-bar must reclaim through [`PANE_PAD`] onto the
-    /// separator line — otherwise a gap sits between the thumb and the gold
-    /// splitter (Data Editor list, Settings sidebar).
-    #[test]
-    fn scroll_viewport_expands_to_split_separator() {
-        use crate::theme::PANEL_SPLITTER_W;
-        use crate::widgets::sections::{split_view, PANE_PAD};
-
-        let ctx = egui::Context::default();
-        let mut viewport = egui::Rect::NOTHING;
-        let mut separator_x = 0.0_f32;
-        let mut content_right = 0.0_f32;
-        ctx.run_ui(egui::RawInput::default(), |ui| {
-            let pane = egui::Rect::from_min_size(ui.max_rect().min, egui::vec2(400.0, 300.0));
-            let mut pane_ui = ui.new_child(egui::UiBuilder::new().max_rect(pane));
-            pane_ui.set_clip_rect(pane);
-            egui::Frame::new()
-                .inner_margin(egui::Margin::same(8))
-                .show(&mut pane_ui, |ui| {
-                    let body = ui.max_rect();
-                    let crate::widgets::SplitView {
-                        mut left,
-                        right: _,
-                        splitter,
-                    } = split_view(ui, body, 160.0);
-                    separator_x = splitter.center().x;
-                    content_right = left.max_rect().max.x;
-                    assert!(
-                        (separator_x - content_right - PANE_PAD - PANEL_SPLITTER_W * 0.5).abs()
-                            < 0.5,
-                        "content should sit PANE_PAD + half-splitter before the line \
-                         (content_right={content_right}, sep={separator_x})"
-                    );
-                    let scroll_w = left.available_width();
-                    let scroll_h = left.available_height();
-                    let out = show_dialog_scroll(&mut left, scroll_w, scroll_h, |ui| {
-                        ui.allocate_space(egui::vec2(50.0, 500.0));
-                    });
-                    viewport = out.inner_rect;
-                });
-        })
-        .drop_without_applying_deltas();
-
-        assert!(
-            (viewport.max.x - separator_x).abs() < 0.5,
-            "viewport right {viewport:?} should reach separator {separator_x} \
-             (content was at {content_right})"
-        );
-    }
-
-    /// Footer-clipped Y must not block reclaiming the frame's right margin.
-    #[test]
-    fn scroll_viewport_expands_x_when_only_y_clip_is_short() {
-        let ctx = egui::Context::default();
-        let margin = egui::Margin::same(8);
-        let mut viewport = egui::Rect::NOTHING;
-        let mut frame_outer_right = 0.0_f32;
-        ctx.run_ui(egui::RawInput::default(), |ui| {
-            let pane = egui::Rect::from_min_size(ui.max_rect().min, egui::vec2(300.0, 300.0));
-            let mut pane_ui = ui.new_child(egui::UiBuilder::new().max_rect(pane));
-            pane_ui.set_clip_rect(pane);
-            egui::Frame::new()
-                .inner_margin(margin)
-                .show(&mut pane_ui, |ui| {
-                    let content = ui.max_rect();
-                    frame_outer_right = content.max.x + f32::from(margin.right);
-                    // List slot: full width, short height (footer below).
-                    let list_h = content.height() - 40.0;
-                    let list_rect =
-                        egui::Rect::from_min_size(content.min, egui::vec2(content.width(), list_h));
-                    let mut list = ui.new_child(
-                        egui::UiBuilder::new()
-                            .max_rect(list_rect)
-                            .layout(egui::Layout::top_down(egui::Align::Min)),
-                    );
-                    list.set_clip_rect(list_rect);
-                    let out = show_dialog_scroll(
-                        &mut list,
-                        list_rect.width(),
-                        list_rect.height(),
-                        |ui| {
-                            ui.allocate_space(egui::vec2(50.0, 500.0));
-                        },
-                    );
-                    viewport = out.inner_rect;
-                });
-        })
-        .drop_without_applying_deltas();
-        assert!(
-            (viewport.max.x - frame_outer_right).abs() < 0.5,
-            "viewport right {viewport:?} should reach frame outer {frame_outer_right} \
-             even when Y clip stops above the footer"
-        );
-    }
-
-    /// `fill_resize_body`-style clip (content-sized) must not block reclaiming
-    /// the frame margin — otherwise floating bars sit a margin inward of the
-    /// dialog edge.
-    #[test]
-    fn scroll_viewport_expands_when_clip_matches_frame_content() {
-        let ctx = egui::Context::default();
-        let margin = egui::Margin::same(6);
-        let mut viewport = egui::Rect::NOTHING;
-        let mut frame_outer_right = 0.0_f32;
-        ctx.run_ui(egui::RawInput::default(), |ui| {
-            let pane = egui::Rect::from_min_size(ui.max_rect().min, egui::vec2(300.0, 300.0));
-            let mut pane_ui = ui.new_child(egui::UiBuilder::new().max_rect(pane));
-            pane_ui.set_clip_rect(pane);
-            egui::Frame::new()
-                .inner_margin(margin)
-                .show(&mut pane_ui, |ui| {
-                    let content = ui.max_rect();
-                    frame_outer_right = content.max.x + f32::from(margin.right);
-                    // Mimic fill_resize_body: child clipped to content, not outer.
-                    let (body_rect, _) =
-                        ui.allocate_exact_size(content.size(), egui::Sense::hover());
-                    let mut body = ui.new_child(
-                        egui::UiBuilder::new()
-                            .max_rect(body_rect)
-                            .layout(egui::Layout::top_down(egui::Align::Min)),
-                    );
-                    body.set_clip_rect(body_rect);
-                    let out = show_dialog_scroll(
-                        &mut body,
-                        body_rect.width(),
-                        body_rect.height(),
-                        |ui| {
-                            ui.allocate_space(egui::vec2(50.0, 500.0));
-                        },
-                    );
-                    viewport = out.inner_rect;
-                });
-        })
-        .drop_without_applying_deltas();
-        assert!(
-            (viewport.max.x - frame_outer_right).abs() < 0.5,
-            "viewport right {viewport:?} should reach frame outer {frame_outer_right}"
-        );
-    }
-
-    /// Inside a framed container the scroll viewport reaches the frame's
-    /// painted edge — per side, so asymmetric margins expand right/bottom by
-    /// their own amounts — while `content_margin` keeps the content padded.
-    #[test]
-    fn scroll_viewport_expands_through_frame_margin() {
-        let ctx = egui::Context::default();
-        let margin = egui::Margin {
-            left: 8,
-            top: 2,
-            right: 8,
-            bottom: 2,
-        };
-        let mut viewport = egui::Rect::NOTHING;
-        let mut content = egui::Rect::NOTHING;
-        let mut frame_content = egui::Rect::NOTHING;
-        ctx.run_ui(egui::RawInput::default(), |ui| {
-            let pane = egui::Rect::from_min_size(ui.max_rect().min, egui::vec2(300.0, 300.0));
-            let mut pane_ui = ui.new_child(egui::UiBuilder::new().max_rect(pane));
-            pane_ui.set_clip_rect(pane);
-            egui::Frame::new()
-                .inner_margin(margin)
-                .show(&mut pane_ui, |ui| {
-                    frame_content = ui.max_rect();
-                    let out = show_scroll_edge(
-                        ui,
-                        egui::ScrollArea::vertical().auto_shrink([false, false]),
-                        |ui| {
-                            content = ui.allocate_space(egui::vec2(50.0, 500.0)).1;
-                        },
-                    );
-                    viewport = out.inner_rect;
-                });
-        })
-        .drop_without_applying_deltas();
-        let eps = 0.5;
-        assert!(
-            (viewport.max.x - (frame_content.max.x + f32::from(margin.right))).abs() < eps,
-            "right edge {viewport:?} should reach the painted frame edge {:?} + {margin:?}",
-            frame_content,
-        );
-        assert!(
-            (viewport.max.y - (frame_content.max.y + f32::from(margin.bottom))).abs() < eps,
-            "bottom edge {viewport:?} should reach the painted frame edge",
-        );
-        assert!(
-            content.max.x <= frame_content.max.x + eps,
-            "content padding lost: {content:?} vs {frame_content:?}",
-        );
-    }
-
-    /// A scroll deliberately narrower than the bound keeps its own edge —
-    /// the cap binds before the reclaimed margin does.
-    #[test]
-    fn capped_scroll_keeps_its_own_edge() {
-        let ctx = egui::Context::default();
-        let mut viewport = egui::Rect::NOTHING;
-        let mut frame_content = egui::Rect::NOTHING;
-        let mut cursor_x = 0.0_f32;
-        ctx.run_ui(egui::RawInput::default(), |ui| {
-            let pane = egui::Rect::from_min_size(ui.max_rect().min, egui::vec2(300.0, 300.0));
-            let mut pane_ui = ui.new_child(egui::UiBuilder::new().max_rect(pane));
-            pane_ui.set_clip_rect(pane);
-            egui::Frame::new()
-                .inner_margin(egui::Margin::same(8))
-                .show(&mut pane_ui, |ui| {
-                    frame_content = ui.max_rect();
-                    cursor_x = ui.cursor().min.x;
-                    let out = show_dialog_scroll(ui, 100.0, 100.0, |ui| {
-                        ui.allocate_space(egui::vec2(50.0, 50.0));
-                    });
-                    viewport = out.inner_rect;
-                });
-        })
-        .drop_without_applying_deltas();
-        assert!(
-            (viewport.max.x - (cursor_x + 100.0)).abs() < 1.0,
-            "capped viewport {viewport:?} should end at its own cap, not the frame edge {frame_content:?}",
-        );
-    }
-
-    /// The expanded viewport reaches into the frame's margin, but the claim
-    /// reported to the parent stays inside the original bound — otherwise an
-    /// auto-sized window grows every frame (the egui size ratchet).
-    #[test]
-    fn expanded_viewport_does_not_inflate_parent_size() {
-        let ctx = egui::Context::default();
-        let mut claimed = egui::Vec2::ZERO;
-        ctx.run_ui(egui::RawInput::default(), |ui| {
-            let pane = egui::Rect::from_min_size(ui.max_rect().min, egui::vec2(300.0, 300.0));
-            let mut pane_ui = ui.new_child(egui::UiBuilder::new().max_rect(pane));
-            pane_ui.set_clip_rect(pane);
-            let content = egui::Frame::new()
-                .inner_margin(egui::Margin::same(8))
-                .show(&mut pane_ui, |ui| {
-                    show_scroll_edge(
-                        ui,
-                        egui::ScrollArea::vertical().auto_shrink([false, false]),
-                        |ui| {
-                            ui.allocate_space(egui::vec2(50.0, 500.0));
-                        },
-                    );
-                    ui.min_rect().size()
-                })
-                .inner;
-            let frame_w = pane_ui.min_rect().width();
-            claimed = egui::vec2(content.x, frame_w);
-        })
-        .drop_without_applying_deltas();
-        assert!(
-            claimed.x <= 300.0 - 2.0 * 8.0 + 0.5,
-            "reported content width {claimed:?} exceeded the frame's content lane",
-        );
     }
 
     /// A scroll in a child rect narrower than the frame must not fling its bar
@@ -1205,14 +635,16 @@ mod tests {
             }
             if !bar_seen {
                 failures.push(format!("ppp={ppp}: no vertical bar"));
+            } else if gap < 0.0 {
+                failures.push(format!("{detail}: bar past fill edge"));
             } else {
                 // Window edge includes the stroke; the bar sits on the fill
                 // edge, one stroke inside. A pixel of snap is the whole budget.
                 let px = 1.0 / ppp;
-                let stroke = 1.0;
-                let miss = (gap - stroke).abs();
+                let want = 1.0 + f32::from(crate::theme::SCROLL_HOST_TRAILING);
+                let miss = (gap - want).abs();
                 if miss > px + 0.05 {
-                    failures.push(format!("{detail} miss={miss:.2} px={px:.2}"));
+                    failures.push(format!("{detail} miss={miss:.2} px={px:.2} want={want:.2}"));
                 }
             }
         }
@@ -1361,11 +793,14 @@ mod tests {
             }
             if !bar_seen {
                 failures.push(format!("ppp={ppp}: no horizontal bar"));
+            } else if gap < 0.0 {
+                failures.push(format!("{detail}: bar past fill edge"));
             } else {
                 let px = 1.0 / ppp;
-                let miss = (gap - 1.0).abs();
+                let want = 1.0 + f32::from(crate::theme::SCROLL_HOST_TRAILING);
+                let miss = (gap - want).abs();
                 if miss > px + 0.05 {
-                    failures.push(format!("{detail} miss={miss:.2} px={px:.2}"));
+                    failures.push(format!("{detail} miss={miss:.2} px={px:.2} want={want:.2}"));
                 }
             }
         }

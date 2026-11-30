@@ -121,13 +121,17 @@ impl SettingsUi {
             ui.horizontal(|ui| {
                 ui.label("Font family:").on_hover_text(ht::SET_FONT_FAMILY);
                 let mut family = self.settings.ui.ui_font_family;
-                egui::ComboBox::from_id_salt("settings_ui_font_family")
-                    .selected_text(family.label())
-                    .show_ui(ui, |ui| {
+                crate::widgets::show_combo_ui(
+                    ui,
+                    "settings_ui_font_family",
+                    family.label(),
+                    crate::widgets::ComboUiOpts::default(),
+                    |ui| {
                         for f in UiFontFamily::ALL {
                             ui.selectable_value(&mut family, f, f.label());
                         }
-                    });
+                    },
+                );
                 if family != self.settings.ui.ui_font_family {
                     self.settings.ui.ui_font_family = family;
                     self.mark_dirty();
@@ -219,15 +223,19 @@ impl SettingsUi {
             ui.horizontal(|ui| {
                 ui.label("Spacing:");
                 let mut density = self.settings.ui.ui_density;
-                egui::ComboBox::from_id_salt("settings_ui_density")
-                    .selected_text(density.label())
-                    .show_ui(ui, |ui| {
+                crate::widgets::show_combo_ui(
+                    ui,
+                    "settings_ui_density",
+                    density.label(),
+                    crate::widgets::ComboUiOpts::default(),
+                    |ui| {
                         for d in UiDensity::ALL {
                             ui.selectable_value(&mut density, d, d.label());
                         }
-                    })
-                    .response
-                    .on_hover_text(ht::SET_DENSITY);
+                    },
+                )
+                .response
+                .on_hover_text(ht::SET_DENSITY);
                 if density != self.settings.ui.ui_density {
                     self.settings.ui.ui_density = density;
                     self.mark_dirty();

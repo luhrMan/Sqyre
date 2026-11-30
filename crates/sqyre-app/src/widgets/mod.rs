@@ -8,6 +8,7 @@ pub mod elide;
 pub mod empty_state;
 pub mod fields;
 pub mod headers;
+pub mod list_row;
 pub mod match_settings;
 pub mod num_entry;
 pub mod num_or_var;
@@ -46,11 +47,12 @@ pub use empty_state::{empty_state, list_vacancy, list_vacancy_copy, EmptyCta, Em
 pub use fields::{
     combo_condition_operator, combo_enum, combo_str, combo_str_labeled, drag_field,
     drag_field_enabled, fill_row, labeled_searchable_combo, name_edit_width, num_text_edit,
-    num_text_field_opts, reset_focus_search, search_field, searchable_combo_popup, text_field,
-    text_field_opts, NumFieldOpts, SearchFieldOpts, SearchTrailing, SearchableComboOpts,
-    TextFieldOpts, W_TEXT, W_VAR,
+    num_text_field_opts, reset_focus_search, search_field, searchable_combo_popup, show_combo_ui,
+    text_field, text_field_opts, ComboUiOpts, NumFieldOpts, SearchFieldOpts, SearchTrailing,
+    SearchableComboOpts, TextFieldOpts, W_TEXT, W_VAR,
 };
 pub use headers::{count_suffix, count_text, heading_with_count, title_with_count};
+pub use list_row::list_selectable_row;
 pub use match_settings::configure_match_blur_drag;
 pub use num_entry::{num_entry, NumEntry};
 pub(crate) use num_or_var::{

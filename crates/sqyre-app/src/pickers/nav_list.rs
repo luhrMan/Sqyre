@@ -63,7 +63,15 @@ pub fn paint_nav_selectable_rows<T>(
         ui,
         rows,
         is_selected,
-        |ui, row, selected| ui.selectable_label(selected, label(row)),
+        |ui, row, selected| {
+            crate::widgets::list_selectable_row(ui, |ui, width| {
+                ui.add(
+                    egui::Button::selectable(selected, label(row))
+                        .wrap_mode(egui::TextWrapMode::Extend)
+                        .min_size(egui::vec2(width, ui.spacing().interact_size.y)),
+                )
+            })
+        },
         on_click,
         NavListChrome {
             scroll_to_selection,

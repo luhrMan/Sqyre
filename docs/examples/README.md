@@ -36,6 +36,7 @@ Rules may stand without examples when the constraint is obvious. Every **Example
 | Dialogs do not runaway-grow | [ui/dialog-layout.md](ui/dialog-layout.md) |
 | Scrollbars sit on a declared edge | [ui/scroll-edge.md](ui/scroll-edge.md) |
 | Cell selection strokes stay inside | [ui/cell-strokes.md](ui/cell-strokes.md) |
+| Framed list rows keep even 2px pad | [ui/rect-padding.md](ui/rect-padding.md) |
 | Search-area cell pick adds and removes rectangles | [ui/collection-cell-pick.md](ui/collection-cell-pick.md) |
 | Layout chrome write-back | [ui/persisted-ui.md](ui/persisted-ui.md) |
 

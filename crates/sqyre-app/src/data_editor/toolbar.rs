@@ -254,10 +254,15 @@ impl DataEditor {
         settings: &UserSettings,
     ) {
         let mut tab = self.nav.tab;
-        egui::ComboBox::from_id_salt("de_tab")
-            .selected_text(tab.choice_label())
-            .truncate()
-            .show_ui(ui, |ui| {
+        crate::widgets::show_combo_ui(
+            ui,
+            "de_tab",
+            tab.choice_label(),
+            crate::widgets::ComboUiOpts {
+                truncate: true,
+                ..Default::default()
+            },
+            |ui| {
                 let mut first_section = true;
                 for sec in [
                     EditorSection::Programs,
@@ -276,7 +281,8 @@ impl DataEditor {
                         ui.selectable_value(&mut tab, t, t.choice_label());
                     }
                 }
-            });
+            },
+        );
         if tab != self.nav.tab {
             self.switch_tab(tab, catalog, settings);
         }
@@ -296,9 +302,12 @@ mod tests {
             .build_ui_state(
                 |ui, tab: &mut EditorTab| {
                     let selected = tab.choice_label();
-                    egui::ComboBox::from_id_salt("de_tab_test")
-                        .selected_text(selected)
-                        .show_ui(ui, |ui| {
+                    crate::widgets::show_combo_ui(
+                        ui,
+                        "de_tab_test",
+                        selected,
+                        crate::widgets::ComboUiOpts::default(),
+                        |ui| {
                             for sec in [
                                 EditorSection::Programs,
                                 EditorSection::Items,
@@ -312,7 +321,8 @@ mod tests {
                                     ui.selectable_value(tab, t, t.choice_label());
                                 }
                             }
-                        });
+                        },
+                    );
                 },
                 EditorTab::Programs,
             );

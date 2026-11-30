@@ -557,32 +557,33 @@ pub fn paint_program_label(
                     .fit_to_exact_size(Vec2::splat(PROCESS_ICON_SIDE))
                     .maintain_aspect_ratio(true)
             });
-            let width = ui.available_width().max(0.0);
-            let icon_width = if icon.is_some() {
-                PROCESS_ICON_SIDE + ui.spacing().item_spacing.x
-            } else {
-                0.0
-            };
-            let display = elide_to_width(
-                ui,
-                program,
-                (width - icon_width - ui.spacing().button_padding.x * 2.0).max(0.0),
-                egui::TextStyle::Button.resolve(ui.style()),
-            );
-            let rich = egui::RichText::new(display.text);
-            let button = match icon {
-                Some(icon) => egui::Button::image_and_text(icon, rich),
-                None => egui::Button::new(rich),
-            };
-            let response = ui.add(
-                button
-                    .selected(selected)
-                    .frame_when_inactive(selected)
-                    .frame(true)
-                    .wrap_mode(egui::TextWrapMode::Extend)
-                    .min_size(egui::vec2(width, ui.spacing().interact_size.y)),
-            );
-            text_hover_if(response, program, display.elided)
+            crate::widgets::list_selectable_row(ui, |ui, width| {
+                let icon_width = if icon.is_some() {
+                    PROCESS_ICON_SIDE + ui.spacing().item_spacing.x
+                } else {
+                    0.0
+                };
+                let display = elide_to_width(
+                    ui,
+                    program,
+                    (width - icon_width - ui.spacing().button_padding.x * 2.0).max(0.0),
+                    egui::TextStyle::Button.resolve(ui.style()),
+                );
+                let rich = egui::RichText::new(display.text);
+                let button = match &icon {
+                    Some(icon) => egui::Button::image_and_text(icon.clone(), rich),
+                    None => egui::Button::new(rich),
+                };
+                let response = ui.add(
+                    button
+                        .selected(selected)
+                        .frame_when_inactive(selected)
+                        .frame(true)
+                        .wrap_mode(egui::TextWrapMode::Extend)
+                        .min_size(egui::vec2(width, ui.spacing().interact_size.y)),
+                );
+                text_hover_if(response, program, display.elided)
+            })
         }
     }
 }

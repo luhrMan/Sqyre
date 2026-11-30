@@ -50,6 +50,10 @@ pub fn dark_visuals() -> Visuals {
 pub fn apply(ctx: &egui::Context) {
     ctx.set_theme(egui::ThemePreference::Dark);
     ctx.set_visuals_of(egui::Theme::Dark, dark_visuals());
+    ctx.all_styles_mut(|style| {
+        style.spacing.scroll = scroll_style();
+        apply_scroll_host_spacing(style);
+    });
 }
 
 /// Floating scrollbars that stay readable when content overflows.
@@ -72,10 +76,24 @@ pub fn scroll_style() -> egui::style::ScrollStyle {
     s
 }
 
-/// Inner margin for popup / tip / HUD chrome — density-aware SSOT.
+/// Minimum pad on scroll-host top / right / bottom ([`SPACE_2`]).
 ///
-/// Compact/Normal: [`SPACE_4`]×[`SPACE_2`]. Spaced: element×half-element.
-/// Replaces one-off `(8,6)` / `(10,6)` / `(10,8)` / `same(6)` popup pads.
+/// Keeps floating scrollbars near the fill edge, leaves tip/hit room at the
+/// panel edge, and keeps top/bottom even (scroll-edge example map).
+pub const SCROLL_HOST_TRAILING: i8 = SPACE_2 as i8;
+
+/// Even pad around framed list selection rects (same 2px as [`SCROLL_HOST_TRAILING`]).
+///
+/// Outer inset from the content lane; list rows also use it as symmetric inner
+/// `button_padding` so icon/text sit left-justified with equal top/bottom room
+/// in a vertically centered fill (rect-padding example map).
+pub const RECT_PAD: f32 = SPACE_2;
+
+/// Leading (left) pad for popup / tip / HUD chrome — density-aware SSOT.
+///
+/// Left tracks density element (clamped to ≥ [`SPACE_4`]). Top / right / bottom
+/// use [`SCROLL_HOST_TRAILING`] so framed hosts stay even and bars stay near-flush
+/// without reclaim into padding.
 pub fn chrome_inner_margin(ui: &egui::Ui) -> egui::Margin {
     chrome_inner_margin_ctx(ui.ctx())
 }
@@ -83,10 +101,36 @@ pub fn chrome_inner_margin(ui: &egui::Ui) -> egui::Margin {
 /// [`chrome_inner_margin`] when only a [`egui::Context`] is available (Modal /
 /// Window builders before the body `Ui` exists).
 pub fn chrome_inner_margin_ctx(ctx: &egui::Context) -> egui::Margin {
-    let e = density(ctx).element;
-    let h = e.max(SPACE_4);
-    let v = (e * 0.5).max(SPACE_2);
-    egui::Margin::symmetric(h as i8, v as i8)
+    scroll_host_margin(density(ctx).element)
+}
+
+/// Scroll-host frame pad: left = content pad; top/right/bottom = [`SCROLL_HOST_TRAILING`].
+///
+/// `element` is the density element gap (same input as [`chrome_inner_margin`]).
+/// Vertical sides match so framed rectangles are not heavier on top than bottom.
+pub fn scroll_host_margin(element: f32) -> egui::Margin {
+    let h = element.max(SPACE_4) as i8;
+    egui::Margin {
+        left: h,
+        right: SCROLL_HOST_TRAILING,
+        top: SCROLL_HOST_TRAILING,
+        bottom: SCROLL_HOST_TRAILING,
+    }
+}
+
+/// Set trailing `menu_margin` / `window_margin` to [`SCROLL_HOST_TRAILING`] so
+/// egui `Frame::popup` and windows keep bars near the fill edge with even
+/// top/bottom pad.
+pub fn apply_scroll_host_spacing(style: &mut egui::Style) {
+    let menu = scroll_host_margin(SPACE_4);
+    style.spacing.menu_margin = menu;
+    let w = style.spacing.window_margin;
+    style.spacing.window_margin = egui::Margin {
+        left: w.left,
+        right: SCROLL_HOST_TRAILING,
+        top: SCROLL_HOST_TRAILING,
+        bottom: SCROLL_HOST_TRAILING,
+    };
 }
 
 /// `Frame::popup` + [`chrome_inner_margin`] — the one popup chrome frame.
@@ -188,22 +232,44 @@ mod tests {
     }
 
     #[test]
-    fn chrome_inner_margin_tracks_density() {
+    fn chrome_inner_margin_tracks_density_with_trailing_pad() {
         let ctx = egui::Context::default();
-        // Default density = Normal (element 4) → 4×2.
+        // Default density = Normal (element 4) → left 4; top/right/bottom trailing.
         let m = chrome_inner_margin_ctx(&ctx);
         assert_eq!(m.left, SPACE_4 as i8);
-        assert_eq!(m.top, SPACE_2 as i8);
+        assert_eq!(m.top, SCROLL_HOST_TRAILING);
+        assert_eq!(m.right, SCROLL_HOST_TRAILING);
+        assert_eq!(m.bottom, SCROLL_HOST_TRAILING);
 
         crate::theme::set_density(&ctx, crate::theme::DensityGaps::new(4.0, 2.0));
         let compact = chrome_inner_margin_ctx(&ctx);
         assert_eq!(compact.left, SPACE_4 as i8);
-        assert_eq!(compact.top, SPACE_2 as i8);
+        assert_eq!(compact.top, SCROLL_HOST_TRAILING);
+        assert_eq!(compact.right, SCROLL_HOST_TRAILING);
+        assert_eq!(compact.bottom, SCROLL_HOST_TRAILING);
 
         crate::theme::set_density(&ctx, crate::theme::DensityGaps::new(12.0, 8.0));
         let spaced = chrome_inner_margin_ctx(&ctx);
         assert_eq!(spaced.left, crate::theme::SPACE_8 as i8);
-        assert_eq!(spaced.top, SPACE_4 as i8);
+        assert_eq!(spaced.top, SCROLL_HOST_TRAILING);
+        assert_eq!(spaced.bottom, SCROLL_HOST_TRAILING);
+        assert_eq!(spaced.right, SCROLL_HOST_TRAILING);
+    }
+
+    #[test]
+    fn apply_scroll_host_spacing_sets_trailing_menu_and_window() {
+        let mut style = egui::Style::default();
+        style.spacing.window_margin = egui::Margin::same(8);
+        style.spacing.menu_margin = egui::Margin::same(6);
+        apply_scroll_host_spacing(&mut style);
+        assert_eq!(style.spacing.window_margin.left, 8);
+        assert_eq!(style.spacing.window_margin.right, SCROLL_HOST_TRAILING);
+        assert_eq!(style.spacing.window_margin.top, SCROLL_HOST_TRAILING);
+        assert_eq!(style.spacing.window_margin.bottom, SCROLL_HOST_TRAILING);
+        assert_eq!(style.spacing.menu_margin.right, SCROLL_HOST_TRAILING);
+        assert_eq!(style.spacing.menu_margin.top, SCROLL_HOST_TRAILING);
+        assert_eq!(style.spacing.menu_margin.bottom, SCROLL_HOST_TRAILING);
+        assert!(style.spacing.menu_margin.left > 0);
     }
 
     #[test]

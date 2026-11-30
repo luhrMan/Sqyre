@@ -401,6 +401,169 @@ pub fn drag_field_enabled<Num: egui::emath::Numeric>(
     });
 }
 
+/// Options for [`show_combo_ui`].
+#[derive(Clone, Copy)]
+pub struct ComboUiOpts {
+    /// Fixed closed-button / popup width; `None` uses [`egui::Spacing::combo_width`].
+    pub width: Option<f32>,
+    /// Max popup body height; `None` uses [`egui::Spacing::combo_height`].
+    pub height: Option<f32>,
+    /// Truncate the closed-button label.
+    pub truncate: bool,
+    pub close_behavior: egui::PopupCloseBehavior,
+}
+
+impl Default for ComboUiOpts {
+    fn default() -> Self {
+        Self {
+            width: None,
+            height: None,
+            truncate: false,
+            close_behavior: egui::PopupCloseBehavior::CloseOnClick,
+        }
+    }
+}
+
+/// Like [`egui::ComboBox::show_ui`], but with a trailing-pad scroll-host frame so the
+/// floating bar sits near the fill edge (scroll-edge example map). Do not use
+/// [`egui::ComboBox::show_ui`] — its capped ScrollArea keeps the bar inset.
+pub fn show_combo_ui<R>(
+    ui: &mut egui::Ui,
+    id_salt: impl egui::AsIdSalt,
+    selected_text: impl Into<egui::WidgetText>,
+    opts: ComboUiOpts,
+    add_contents: impl FnOnce(&mut egui::Ui) -> R,
+) -> egui::InnerResponse<Option<R>> {
+    let button_id = ui.make_persistent_id(egui::IdSalt::new(id_salt));
+    let popup_id = button_id.with("popup");
+    let is_open = egui::Popup::is_id_open(ui.ctx(), popup_id);
+    let selected: egui::WidgetText = selected_text.into();
+    let accessible = selected.text().to_owned();
+    let min_width = opts.width.unwrap_or_else(|| ui.spacing().combo_width);
+    let height = opts
+        .height
+        .unwrap_or_else(|| ui.spacing().combo_height)
+        .max(1.0);
+    let wrap_mode = if opts.truncate {
+        egui::TextWrapMode::Truncate
+    } else {
+        ui.wrap_mode()
+    };
+
+    let button_response =
+        paint_combo_button(ui, button_id, is_open, selected, wrap_mode, min_width);
+    button_response.widget_info(|| {
+        let mut info = egui::WidgetInfo::new(egui::WidgetType::ComboBox);
+        info.enabled = ui.is_enabled();
+        info.current_text_value = Some(accessible.clone());
+        info
+    });
+
+    let inner = egui::Popup::menu(&button_response)
+        .id(popup_id)
+        .width(button_response.rect.width())
+        .close_behavior(opts.close_behavior)
+        .style(egui::style::StyleModifier::default())
+        .show(|ui| show_flush_combo_scroll(ui, height, add_contents))
+        .map(|r| r.inner);
+
+    egui::InnerResponse {
+        inner,
+        response: button_response,
+    }
+}
+
+/// Closed combo face (text + dropdown triangle), matching egui's ComboBox chrome.
+fn paint_combo_button(
+    ui: &mut egui::Ui,
+    button_id: egui::Id,
+    is_open: bool,
+    selected_text: egui::WidgetText,
+    wrap_mode: egui::TextWrapMode,
+    min_width: f32,
+) -> egui::Response {
+    let margin = ui.spacing().button_padding;
+    let where_bg = ui.painter().add(egui::Shape::Noop);
+
+    let mut outer = ui.available_rect_before_wrap();
+    outer.set_height(outer.height().max(ui.spacing().interact_size.y));
+    let inner = outer.shrink2(margin);
+    let mut content_ui = ui.new_child(egui::UiBuilder::new().max_rect(inner));
+
+    let icon_spacing = content_ui.spacing().icon_spacing;
+    let icon_size = egui::Vec2::splat(content_ui.spacing().icon_width);
+    let minimum_width = min_width - 2.0 * margin.x;
+    let wrap_width = if wrap_mode == egui::TextWrapMode::Extend {
+        f32::INFINITY
+    } else {
+        content_ui.available_width() - icon_spacing - icon_size.x
+    };
+    let galley = selected_text.into_galley(
+        &content_ui,
+        Some(wrap_mode),
+        wrap_width,
+        egui::TextStyle::Button,
+    );
+    let actual_width = (galley.size().x + icon_spacing + icon_size.x).max(minimum_width);
+    let actual_height = galley.size().y.max(icon_size.y);
+    let (_, rect) = content_ui.allocate_space(egui::vec2(actual_width, actual_height));
+
+    let mut outer = content_ui.min_rect().expand2(margin);
+    outer.set_height(outer.height().max(ui.spacing().interact_size.y));
+    let response = ui.interact(outer, button_id, egui::Sense::click());
+
+    if ui.is_rect_visible(outer) {
+        let visuals = if is_open {
+            &ui.visuals().widgets.open
+        } else {
+            ui.style().interact(&response)
+        };
+        ui.painter().set(
+            where_bg,
+            egui::epaint::RectShape::new(
+                outer.expand(visuals.expansion),
+                visuals.corner_radius,
+                visuals.weak_bg_fill,
+                visuals.bg_stroke,
+                egui::epaint::StrokeKind::Inside,
+            ),
+        );
+        let icon_rect = egui::Align2::RIGHT_CENTER.align_size_within_rect(icon_size, rect);
+        let icon_rect = icon_rect.expand(visuals.expansion);
+        let tri = egui::Rect::from_center_size(
+            icon_rect.center(),
+            egui::vec2(icon_rect.width() * 0.7, icon_rect.height() * 0.45),
+        );
+        ui.painter().add(egui::Shape::convex_polygon(
+            vec![tri.left_top(), tri.right_top(), tri.center_bottom()],
+            visuals.fg_stroke.color,
+            egui::Stroke::NONE,
+        ));
+        let text_rect = egui::Align2::LEFT_CENTER.align_size_within_rect(galley.size(), rect);
+        ui.painter()
+            .galley(text_rect.min, galley, visuals.text_color());
+    }
+    ui.advance_cursor_after_rect(outer);
+    response
+}
+
+/// Cap the frame body height, then plain vertical scroll (host margin already
+/// trailing-pad so the bar sits near the fill edge).
+fn show_flush_combo_scroll<R>(
+    ui: &mut egui::Ui,
+    max_height: f32,
+    add_contents: impl FnOnce(&mut egui::Ui) -> R,
+) -> R {
+    ui.set_max_height(max_height);
+    ui.set_min_width(ui.available_width());
+    crate::widgets::scroll_vertical()
+        .show(ui, |ui| {
+            ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
+            add_contents(ui)
+        })
+        .inner
+}
+
 pub fn combo_str(
     ui: &mut egui::Ui,
     icon: &str,
@@ -419,10 +582,15 @@ pub fn combo_str(
         if !options.contains(&value.as_str()) && !value.is_empty() {
             custom = Some(value.clone());
         }
-        let response = egui::ComboBox::from_id_salt(label)
-            .selected_text(display.clone())
-            .truncate()
-            .show_ui(ui, |ui| {
+        let response = show_combo_ui(
+            ui,
+            label,
+            display.clone(),
+            ComboUiOpts {
+                truncate: true,
+                ..Default::default()
+            },
+            |ui| {
                 for opt in options {
                     let text = if opt.is_empty() {
                         sqyre_domain::EMPTY_UNSET
@@ -434,8 +602,9 @@ pub fn combo_str(
                 if let Some(c) = custom {
                     ui.selectable_value(value, c.clone(), c);
                 }
-            })
-            .response;
+            },
+        )
+        .response;
         selected_text_hover(ui, response, &display, help_text);
     });
 }
@@ -472,15 +641,21 @@ pub fn combo_enum<T: Copy + PartialEq>(
 ) {
     super::pair_labeled(ui, icon, label, |ui| {
         let selected = display(*value);
-        let response = egui::ComboBox::from_id_salt(label)
-            .selected_text(selected)
-            .truncate()
-            .show_ui(ui, |ui| {
+        let response = show_combo_ui(
+            ui,
+            label,
+            selected,
+            ComboUiOpts {
+                truncate: true,
+                ..Default::default()
+            },
+            |ui| {
                 for opt in options {
                     ui.selectable_value(value, *opt, display(*opt));
                 }
-            })
-            .response;
+            },
+        )
+        .response;
         selected_text_hover(ui, response, selected, help_text);
     });
 }
@@ -522,10 +697,15 @@ pub fn combo_str_labeled(
         if !value.is_empty() && !options.iter().any(|(v, _)| *v == value.as_str()) {
             custom = Some(value.clone());
         }
-        let response = egui::ComboBox::from_id_salt(label)
-            .selected_text(display.clone())
-            .truncate()
-            .show_ui(ui, |ui| {
+        let response = show_combo_ui(
+            ui,
+            label,
+            display.clone(),
+            ComboUiOpts {
+                truncate: true,
+                ..Default::default()
+            },
+            |ui| {
                 for &(stored, shown) in options {
                     if ui.selectable_label(current == stored, shown).clicked() {
                         *value = stored.to_string();
@@ -534,8 +714,9 @@ pub fn combo_str_labeled(
                 if let Some(c) = custom {
                     ui.selectable_value(value, c.clone(), c);
                 }
-            })
-            .response;
+            },
+        )
+        .response;
         selected_text_hover(ui, response, &display, help_text);
     });
 }
@@ -675,7 +856,7 @@ pub fn searchable_combo(
 
     let mut changed = false;
     ui.horizontal(|ui| {
-        // Must match `ComboBox::from_id_salt(salt)` → `make_persistent_id(IdSalt::new(salt))`
+        // Must match `show_combo_ui` → `make_persistent_id(IdSalt::new(salt))`
         // on this horizontal child `ui` (its id differs from the caller's). A mismatch
         // re-requests search focus every frame, which flickers the Android soft keyboard.
         let button_id = ui.make_persistent_id(egui::IdSalt::new(&id_salt));
@@ -686,32 +867,34 @@ pub fn searchable_combo(
         if let Some(tex) = closed_tex.as_ref() {
             crate::icon_cache::paint_process_icon(ui, tex, crate::icon_cache::PROCESS_ICON_SIDE);
         }
-        let mut combo = egui::ComboBox::from_id_salt(&id_salt)
-            .selected_text(display.clone())
-            .truncate()
-            .height(searchable_combo_popup_height(ui.ctx()))
-            .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside);
-        if let Some(w) = width {
-            combo = combo.width(w);
-        }
+        let mut ir = show_combo_ui(
+            ui,
+            &id_salt,
+            display.clone(),
+            ComboUiOpts {
+                width,
+                height: Some(searchable_combo_popup_height(ui.ctx())),
+                truncate: true,
+                close_behavior: egui::PopupCloseBehavior::CloseOnClickOutside,
+            },
+            |ui| {
+                changed = paint_searchable_combo_menu(
+                    ui,
+                    value,
+                    popup_id,
+                    search_id,
+                    focused_id,
+                    options,
+                    none_label,
+                    orphan.as_deref(),
+                    &mut option_icon,
+                    &mut option_label,
+                    &mut on_option_hover,
+                );
+            },
+        );
 
-        let mut ir = combo.show_ui(ui, |ui| {
-            changed = paint_searchable_combo_menu(
-                ui,
-                value,
-                popup_id,
-                search_id,
-                focused_id,
-                options,
-                none_label,
-                orphan.as_deref(),
-                &mut option_icon,
-                &mut option_label,
-                &mut on_option_hover,
-            );
-        });
-
-        if !egui::ComboBox::is_open(ui.ctx(), button_id) {
+        if !egui::Popup::is_id_open(ui.ctx(), popup_id) {
             clear_combo_query(ui.ctx(), search_id, focused_id);
         }
 
@@ -778,13 +961,8 @@ pub fn searchable_combo_popup(
         .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
         .width(menu_width)
         .show(|ui| {
-            // The frame's max height is the cap. A `max_height` on the scroll
-            // would pin the bar inside the menu padding.
-            ui.set_max_height(searchable_combo_popup_height(ui.ctx()));
-            crate::widgets::show_scroll_edge_fit(ui, crate::widgets::scroll_vertical(), |ui| {
-                ui.set_min_width(ui.available_width());
-                ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
-                changed = paint_searchable_combo_menu(
+            changed = show_flush_combo_scroll(ui, searchable_combo_popup_height(ui.ctx()), |ui| {
+                paint_searchable_combo_menu(
                     ui,
                     value,
                     popup_id,
@@ -796,7 +974,7 @@ pub fn searchable_combo_popup(
                     &mut option_icon,
                     &mut option_label,
                     &mut on_option_hover,
-                );
+                )
             });
         });
 
@@ -1399,5 +1577,158 @@ mod tests {
                 );
             }
         }
+    }
+
+    fn assert_vbar_on_stroke(gap: f32, bar_seen: bool, label: &str) {
+        assert!(bar_seen, "{label} never painted a vertical scrollbar");
+        assert!(gap >= 0.0, "{label} scrollbar past fill edge (gap={gap})");
+        let want = 1.0 + f32::from(crate::theme::SCROLL_HOST_TRAILING);
+        assert!(
+            (gap - want).abs() < 1.5,
+            "{label} scrollbar gap from window edge was {gap}, expected ~{want}"
+        );
+    }
+
+    fn max_vbar_right(shapes: &[egui::epaint::ClippedShape], win: egui::Rect) -> f32 {
+        shapes
+            .iter()
+            .filter_map(|c| match &c.shape {
+                egui::Shape::Rect(r)
+                    if r.rect.width() <= 14.0
+                        && r.rect.height() > 40.0
+                        && r.rect.min.x >= win.left()
+                        && r.rect.min.x <= win.right() + 8.0 =>
+                {
+                    Some(r.rect.max.x)
+                }
+                _ => None,
+            })
+            .fold(f32::NEG_INFINITY, f32::max)
+    }
+
+    /// Combo list: bar on the fill edge, never past it (scroll-edge example map).
+    #[test]
+    fn combo_popup_scrollbar_stays_on_the_stroke() {
+        let ctx = egui::Context::default();
+        crate::theme::apply(&ctx);
+
+        let mut gap = f32::NAN;
+        let mut bar_seen = false;
+        for frame in 0..8 {
+            let open = frame > 0;
+            let input = egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(640.0, 480.0),
+                )),
+                time: Some(frame as f64 * 0.1),
+                predicted_dt: 0.1,
+                ..Default::default()
+            };
+            let mut popup_id = egui::Id::NULL;
+            let out = ctx.run_ui(input, |ui| {
+                popup_id = ui
+                    .make_persistent_id(egui::IdSalt::new("combo_flush_btn"))
+                    .with("popup");
+                if open {
+                    egui::Popup::open_id(ui.ctx(), popup_id);
+                }
+                let _ = show_combo_ui(
+                    ui,
+                    "combo_flush_btn",
+                    "Programs",
+                    ComboUiOpts {
+                        width: Some(160.0),
+                        height: Some(120.0),
+                        ..Default::default()
+                    },
+                    |ui| {
+                        for label in [
+                            "Overlay",
+                            "Items",
+                            "Masks",
+                            "Points",
+                            "Search Areas",
+                            "Atlases",
+                            "Screen Cap",
+                            "Match Check",
+                            "Extra One",
+                            "Extra Two",
+                        ] {
+                            let _ = ui.selectable_label(false, label);
+                        }
+                    },
+                );
+            });
+            if open {
+                if let Some(win) = ctx.memory(|m| m.area_rect(popup_id)) {
+                    let bar_right = max_vbar_right(&out.shapes, win);
+                    if bar_right.is_finite() {
+                        bar_seen = true;
+                        gap = win.right() - bar_right;
+                    }
+                }
+            }
+            out.drop_without_applying_deltas();
+        }
+        assert_vbar_on_stroke(gap, bar_seen, "combo popup");
+    }
+
+    /// Program-selector shape: searchable popup bar stays inside the stroke.
+    #[test]
+    fn searchable_combo_popup_scrollbar_stays_on_the_stroke() {
+        let ctx = egui::Context::default();
+        crate::theme::apply(&ctx);
+
+        let options: Vec<String> = (0..20).map(|i| format!("Program {i}")).collect();
+        let mut value = String::from("Program 0");
+        let mut gap = f32::NAN;
+        let mut bar_seen = false;
+        for frame in 0..8 {
+            let open = frame > 0;
+            let input = egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(640.0, 480.0),
+                )),
+                time: Some(frame as f64 * 0.1),
+                predicted_dt: 0.1,
+                ..Default::default()
+            };
+            let mut popup_id = egui::Id::NULL;
+            let out = ctx.run_ui(input, |ui| {
+                let button = ui.button("Programs");
+                popup_id = egui::Popup::default_response_id(&button);
+                if open {
+                    egui::Popup::open_id(ui.ctx(), popup_id);
+                }
+                let _ = searchable_combo_popup(
+                    ui,
+                    &button,
+                    &mut value,
+                    SearchableComboOpts {
+                        options: &options,
+                        empty_text: "Pick",
+                        none_label: None,
+                        width: Some(200.0),
+                        on_option_hover: None,
+                        option_icon: None,
+                        closed_icon: false,
+                        option_label: None,
+                    },
+                );
+            });
+            if open {
+                if let Some(win) = ctx.memory(|m| m.area_rect(popup_id)) {
+                    let bar_right = max_vbar_right(&out.shapes, win);
+                    if bar_right.is_finite() {
+                        bar_seen = true;
+                        gap = win.right() - bar_right;
+                    }
+                }
+            }
+            out.drop_without_applying_deltas();
+        }
+        assert_vbar_on_stroke(gap, bar_seen, "searchable combo popup");
     }
 }

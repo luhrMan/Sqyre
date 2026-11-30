@@ -860,7 +860,13 @@ fn entity_row(
     ent: &str,
     selected: bool,
 ) -> egui::Response {
-    let resp = ui.selectable_label(selected, ent);
+    let resp = crate::widgets::list_selectable_row(ui, |ui, width| {
+        ui.add(
+            egui::Button::selectable(selected, ent)
+                .wrap_mode(egui::TextWrapMode::Extend)
+                .min_size(egui::vec2(width, ui.spacing().interact_size.y)),
+        )
+    });
     if let Some(kind) = kind {
         previews.show_for_entity(ui, &resp, catalog, prog, ent, kind);
     } else if matches!(tab, EditorTab::Masks) {

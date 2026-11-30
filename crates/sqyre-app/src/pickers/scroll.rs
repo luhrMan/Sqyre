@@ -233,6 +233,8 @@ pub fn picker_searchable_scroll_ex(
     };
     // Bidirectional: vertical-only + auto_shrink(false) expands to content width
     // and can push dialog edges off-screen when the pane is narrow.
+    // Viewport uses the full lane so the bar sits on the pane/separator edge;
+    // body content stays left of the floating overlay.
     let max_w = ui.available_width().max(1.0);
     let scroll = crate::widgets::show_dialog_scroll_mod(
         ui,
@@ -243,8 +245,8 @@ pub fn picker_searchable_scroll_ex(
             None => s,
         },
         |ui| {
-            // Cap soft wrap to the viewport; hard min-widths still H-scroll via both axes.
-            ui.set_max_width(max_w);
+            let content_w = crate::widgets::visible_content_width(ui).min(max_w);
+            ui.set_max_width(content_w);
             body(ui, &q);
         },
     );

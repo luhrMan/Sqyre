@@ -1103,12 +1103,12 @@ impl SqyreApp {
 
         egui::CentralPanel::default()
             .frame(
-                // Right margin is 0 so the action tree meets the macro-list
-                // separator; floating scrollbars overlay that edge. Left/top/
-                // bottom keep the usual breathing room from the window chrome.
+                // Trailing [`SCROLL_HOST_TRAILING`] keeps the tree V-bar near the
+                // macro-list separator with tip/hit room. Left/top/bottom keep
+                // the usual breathing room from the window chrome.
                 egui::Frame::central_panel(ui.style()).inner_margin(egui::Margin {
                     left: crate::theme::SPACE_8 as i8,
-                    right: 0,
+                    right: crate::theme::SCROLL_HOST_TRAILING,
                     top: crate::theme::SPACE_4 as i8,
                     bottom: crate::theme::SPACE_4 as i8,
                 }),

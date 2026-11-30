@@ -392,12 +392,13 @@ fn data_editor_program_name_tooltip_discloses_elided_text() {
     let (visible, rect) = {
         let node = harness
             .query_all_by(|node| {
-                node.label()
-                    .as_deref()
-                    .is_some_and(|label| label.starts_with("Demo P"))
+                node.label().as_deref().is_some_and(|label| {
+                    // Narrow pane + floating-bar overlay can elide to "Demo …".
+                    label.starts_with("Demo") && label.contains('…')
+                })
             })
             .next()
-            .expect("program label in Data Editor");
+            .expect("elided program label in Data Editor");
         (
             node.accesskit_node().label().unwrap().to_string(),
             node.rect(),

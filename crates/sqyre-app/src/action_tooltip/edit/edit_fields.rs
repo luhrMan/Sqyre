@@ -452,10 +452,15 @@ pub(super) fn wait_editor_primary(ui: &mut egui::Ui, wait: &mut WaitTilFoundConf
     let is_repeat = wait.uses_max_iterations();
     pair_labeled(ui, egui_phosphor::regular::TIMER, "Wait mode", |ui| {
         let selected_plain = repeat_mode_plain(wait.repeat_mode);
-        let response = egui::ComboBox::from_id_salt("Wait mode")
-            .selected_text(selected_plain)
-            .truncate()
-            .show_ui(ui, |ui| {
+        let response = crate::widgets::show_combo_ui(
+            ui,
+            "Wait mode",
+            selected_plain,
+            crate::widgets::ComboUiOpts {
+                truncate: true,
+                ..Default::default()
+            },
+            |ui| {
                 for mode in PRIMARY_WAIT_MODES {
                     if ui
                         .selectable_label(wait.repeat_mode == mode, repeat_mode_plain(mode))
@@ -477,8 +482,9 @@ pub(super) fn wait_editor_primary(ui: &mut egui::Ui, wait: &mut WaitTilFoundConf
                         }
                     }
                 }
-            })
-            .response;
+            },
+        )
+        .response;
         if crate::widgets::elide::combo_text_elided(ui, &response, selected_plain) {
             response.on_hover_text(format!("{selected_plain}\n\n{}", h::WAIT_MODE));
         } else {
@@ -525,10 +531,15 @@ pub(super) fn wait_editor_repeat_loop(ui: &mut egui::Ui, wait: &mut WaitTilFound
                 } else {
                     "Off (use Wait mode)"
                 };
-                let response = egui::ComboBox::from_id_salt("Loop mode")
-                    .selected_text(selected_plain)
-                    .truncate()
-                    .show_ui(ui, |ui| {
+                let response = crate::widgets::show_combo_ui(
+                    ui,
+                    "Loop mode",
+                    selected_plain,
+                    crate::widgets::ComboUiOpts {
+                        truncate: true,
+                        ..Default::default()
+                    },
+                    |ui| {
                         if ui
                             .selectable_label(!is_repeat, "Off (use Wait mode)")
                             .clicked()
@@ -544,8 +555,9 @@ pub(super) fn wait_editor_repeat_loop(ui: &mut egui::Ui, wait: &mut WaitTilFound
                                 wait.repeat_mode = mode;
                             }
                         }
-                    })
-                    .response;
+                    },
+                )
+                .response;
                 help::tip(response, h::WAIT_LOOP_MODE);
             });
             drag_field_enabled(

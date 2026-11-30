@@ -19,6 +19,7 @@ Behavioral contracts live in Example Maps — do not restate scenarios here. Bef
 | Dialogs do not runaway-grow | [`docs/examples/ui/dialog-layout.md`](../../docs/examples/ui/dialog-layout.md) |
 | Scrollbar on a declared edge | [`docs/examples/ui/scroll-edge.md`](../../docs/examples/ui/scroll-edge.md) |
 | Cell selection strokes | [`docs/examples/ui/cell-strokes.md`](../../docs/examples/ui/cell-strokes.md) |
+| Framed list row even pad | [`docs/examples/ui/rect-padding.md`](../../docs/examples/ui/rect-padding.md) |
 | Collection cell pick | [`docs/examples/ui/collection-cell-pick.md`](../../docs/examples/ui/collection-cell-pick.md) |
 | Layout chrome persistence | [`docs/examples/ui/persisted-ui.md`](../../docs/examples/ui/persisted-ui.md) |
 | Preference settings UX | [`docs/examples/ui/settings-preferences.md`](../../docs/examples/ui/settings-preferences.md) |
@@ -36,7 +37,8 @@ Index: [`docs/examples/README.md`](../../docs/examples/README.md). Headless test
 | `fit_dialog_popup` / `dialog_constrain_rect` | Dialog max bounds |
 | `parent_popup` / `register_nested_popup` | Parent popup that stays open over nested layers |
 | `confirm_cancel_row` / `confirm_choice_row` / `dismiss_row` / `save_row` | Right-aligned dialog buttons via `right_button_row` |
-| `show_scroll_edge` / `show_scroll_edge_fit` / `show_dialog_scroll` / `show_overflow` | Bar on the frame fill edge or the pane separator |
+| `show_scroll_edge` / `show_dialog_scroll` / `show_overflow` / `show_combo_ui` | Plain scroll; near-flush via `SCROLL_HOST_TRAILING` (combos: use `show_combo_ui`, not raw `ComboBox::show_ui`) |
+| `list_selectable_row` | Even `RECT_PAD` outer inset + symmetric button pad for framed list selections |
 | `popup_scroll_max_height` | Cap a popup scroll without ballooning the parent |
 | `focus_nav::is_top_layer` | "May this surface take keys" — immune to lingering closed Areas |
 | `consume_escape` | Esc closes the topmost layer only |

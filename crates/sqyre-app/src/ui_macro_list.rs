@@ -258,18 +258,21 @@ fn paint_macro_rows(
         let Some(m) = app.workspace.macros.get(i) else {
             continue;
         };
-        let width = ui.available_width().min(list_w).max(0.0);
-        let text_width = (width - ui.spacing().button_padding.x * 2.0).max(0.0);
         let validation_err = sqyre_validate::validate_macro(m)
             .err()
             .map(|e| e.to_string());
-        let (label, label_elided) =
-            macro_list_item_text(ui, m, text_width, validation_err.as_deref());
-        let mut resp = ui.add(
-            egui::Button::selectable(app.workspace.selected_macro == i, label)
-                .wrap_mode(egui::TextWrapMode::Extend)
-                .min_size(egui::vec2(width, 0.0)),
-        );
+        let (mut resp, label_elided) = crate::widgets::list_selectable_row(ui, |ui, width| {
+            let width = width.min(list_w);
+            let text_width = (width - ui.spacing().button_padding.x * 2.0).max(0.0);
+            let (label, label_elided) =
+                macro_list_item_text(ui, m, text_width, validation_err.as_deref());
+            let resp = ui.add(
+                egui::Button::selectable(app.workspace.selected_macro == i, label)
+                    .wrap_mode(egui::TextWrapMode::Extend)
+                    .min_size(egui::vec2(width, ui.spacing().interact_size.y)),
+            );
+            (resp, label_elided)
+        });
         let full_text = if m.hotkey.is_empty() {
             m.name.clone()
         } else {
@@ -562,6 +565,16 @@ fn select_macro_row(app: &mut SqyreApp, i: usize) {
     app.tree.tooltip.cancel();
 }
 
+/// Macro-list side panel pad: leading/top/bottom chrome; trailing for the V-bar.
+fn macro_list_panel_margin() -> egui::Margin {
+    egui::Margin {
+        left: crate::theme::SPACE_8 as i8,
+        right: crate::theme::SCROLL_HOST_TRAILING,
+        top: crate::theme::SPACE_2 as i8,
+        bottom: crate::theme::SPACE_8 as i8,
+    }
+}
+
 pub fn show(app: &mut SqyreApp, ui: &mut egui::Ui) {
     // Local copy: `show_collapsible` borrows `&mut bool` for the whole call,
     // and the content closure also needs `&mut app`.
@@ -598,17 +611,7 @@ pub fn show(app: &mut SqyreApp, ui: &mut egui::Ui) {
             (win_w * sqyre_persist::MIN_MACRO_LIST_FRAC)
                 ..=(win_w * sqyre_persist::MAX_MACRO_LIST_FRAC),
         )
-        // Default side margin is 2px tall, which the window border eats into.
-        // Bottom gets the same 8px as the sides so the pinned Hotkeys footer
-        // reads with real spacing instead of hugging the screen edge.
-        .frame(
-            egui::Frame::side_top_panel(ui.style()).inner_margin(egui::Margin {
-                left: crate::theme::SPACE_8 as i8,
-                right: crate::theme::SPACE_8 as i8,
-                top: crate::theme::SPACE_2 as i8,
-                bottom: crate::theme::SPACE_8 as i8,
-            }),
-        )
+        .frame(egui::Frame::side_top_panel(ui.style()).inner_margin(macro_list_panel_margin()))
         .show_collapsible(ui, &mut open, |ui| {
             // Side panels persist last-frame content width; never let children
             // request more than the allocated pane or the panel grows every frame.
@@ -697,7 +700,8 @@ pub fn show(app: &mut SqyreApp, ui: &mut egui::Ui) {
             );
             list_ui.set_clip_rect(list_rect.intersect(ui.clip_rect()));
             crate::widgets::show_dialog_scroll(&mut list_ui, pane_w, list_h, |ui| {
-                let list_w = ui.available_width().min(pane_w);
+                // Full viewport for the bar edge; content chrome stays left of the overlay.
+                let list_w = crate::widgets::visible_content_width(ui).min(pane_w);
                 ui.set_max_width(list_w);
                 let filter = app.macro_list.filter.trim().to_string();
                 let (tree, untagged) = build_tag_tree(&app.workspace.macros, &filter);
@@ -911,6 +915,101 @@ mod tests {
         let mut macro_ = Macro::new(name, 0, Vec::new());
         macro_.tags = tags.iter().map(|s| (*s).to_string()).collect();
         macro_
+    }
+
+    #[test]
+    fn panel_margin_uses_trailing_bar_pad() {
+        let m = macro_list_panel_margin();
+        assert_eq!(m.right, crate::theme::SCROLL_HOST_TRAILING);
+        assert!(m.left > 0);
+        assert!(m.bottom > 0);
+    }
+
+    /// Trailing-zero panel + content width: bar on the fill edge, key chrome clear.
+    #[test]
+    fn list_scrollbar_stays_on_panel_fill_edge() {
+        let ctx = egui::Context::default();
+        crate::theme::apply(&ctx);
+        let area_id = egui::Id::new("macro_list_edge");
+        let mut gap = f32::NAN;
+        let mut bar_seen = false;
+        let mut key_right = f32::NEG_INFINITY;
+        let mut bar_left = f32::INFINITY;
+        for frame in 0..6 {
+            let input = egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(480.0, 400.0),
+                )),
+                time: Some(frame as f64 * 0.1),
+                predicted_dt: 0.1,
+                ..Default::default()
+            };
+            let out = ctx.run_ui(input, |ui| {
+                egui::Area::new(area_id)
+                    .fixed_pos(egui::pos2(40.0, 20.0))
+                    .constrain_to(ui.ctx().content_rect())
+                    .show(ui.ctx(), |ui| {
+                        egui::Frame::side_top_panel(ui.style())
+                            .inner_margin(macro_list_panel_margin())
+                            .show(ui, |ui| {
+                                ui.set_width(200.0);
+                                ui.set_height(280.0);
+                                let pane_w = ui.available_width();
+                                let list_h = ui.available_height().max(24.0);
+                                crate::widgets::show_dialog_scroll(ui, pane_w, list_h, |ui| {
+                                    let list_w =
+                                        crate::widgets::visible_content_width(ui).min(pane_w);
+                                    ui.set_max_width(list_w);
+                                    for i in 0..24 {
+                                        ui.with_layout(
+                                            egui::Layout::right_to_left(egui::Align::Center),
+                                            |ui| {
+                                                let key = ui.label("K");
+                                                key_right = key_right.max(key.rect.right());
+                                                ui.label(format!("Tag {i}"));
+                                            },
+                                        );
+                                    }
+                                });
+                            });
+                    });
+            });
+            if let Some(win) = ctx.memory(|m| m.area_rect(area_id)) {
+                let bar = out
+                    .shapes
+                    .iter()
+                    .filter_map(|c| match &c.shape {
+                        egui::Shape::Rect(r)
+                            if r.rect.width() <= 14.0
+                                && r.rect.height() > 40.0
+                                && r.rect.min.x >= win.left()
+                                && r.rect.min.x <= win.right() + 8.0 =>
+                        {
+                            Some(r.rect)
+                        }
+                        _ => None,
+                    })
+                    .max_by(|a, b| a.max.x.total_cmp(&b.max.x));
+                if let Some(bar) = bar {
+                    bar_seen = true;
+                    gap = win.right() - bar.max.x;
+                    bar_left = bar.min.x;
+                }
+            }
+            out.drop_without_applying_deltas();
+        }
+        assert!(bar_seen, "list never painted a vertical scrollbar");
+        assert!(gap >= 0.0, "scrollbar past fill edge (gap={gap})");
+        let want = 1.0 + f32::from(crate::theme::SCROLL_HOST_TRAILING);
+        assert!(
+            (gap - want).abs() < 2.0,
+            "scrollbar gap from panel edge was {gap}, expected ~{want}"
+        );
+        assert!(
+            key_right <= bar_left + 0.5,
+            "hotkey chrome ({key_right}) overlapped scrollbar (left={bar_left})"
+        );
     }
 
     #[test]

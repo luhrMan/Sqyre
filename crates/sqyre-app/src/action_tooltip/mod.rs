@@ -1637,11 +1637,12 @@ mod tests {
             out.drop_without_applying_deltas();
         }
         assert!(bar_seen, "fields scroll never showed a vertical bar");
-        // Stroke may sit outside the bar by ~1pt; anything larger is a
-        // margin gap (fill_resize clip must not block scroll_edge_expand).
+        assert!(gap >= 0.0, "scrollbar past fill edge (gap={gap:.1})");
+        // Trailing pad + stroke; much larger means leftover chrome padding.
+        let max_gap = 1.0 + f32::from(crate::theme::SCROLL_HOST_TRAILING) + 1.0;
         assert!(
-            gap <= 2.0,
-            "scrollbar floats {gap:.1}pt left of the window edge"
+            gap <= max_gap,
+            "scrollbar floats {gap:.1}pt left of the window edge (max {max_gap})"
         );
     }
 

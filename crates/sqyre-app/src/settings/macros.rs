@@ -395,13 +395,17 @@ impl SettingsUi {
                 ui.label("Hotkey pressed while its macro is running:")
                     .on_hover_text(ht::SET_RETRIGGER);
                 let mut policy = self.settings.runtime.hotkey_while_running;
-                egui::ComboBox::from_id_salt("settings_hotkey_while_running")
-                    .selected_text(policy.label())
-                    .show_ui(ui, |ui| {
+                crate::widgets::show_combo_ui(
+                    ui,
+                    "settings_hotkey_while_running",
+                    policy.label(),
+                    crate::widgets::ComboUiOpts::default(),
+                    |ui| {
                         for p in HotkeyWhileRunning::ALL {
                             ui.selectable_value(&mut policy, p, p.label());
                         }
-                    });
+                    },
+                );
                 if policy != self.settings.runtime.hotkey_while_running {
                     self.settings.runtime.hotkey_while_running = policy;
                     self.mark_dirty();
@@ -416,9 +420,12 @@ impl SettingsUi {
                 let mut trigger = sqyre_hotkeys::HotkeyTrigger::parse(
                     &self.settings.runtime.default_hotkey_trigger,
                 );
-                egui::ComboBox::from_id_salt("settings_default_hotkey_trigger")
-                    .selected_text(trigger.as_str())
-                    .show_ui(ui, |ui| {
+                crate::widgets::show_combo_ui(
+                    ui,
+                    "settings_default_hotkey_trigger",
+                    trigger.as_str(),
+                    crate::widgets::ComboUiOpts::default(),
+                    |ui| {
                         ui.selectable_value(
                             &mut trigger,
                             sqyre_hotkeys::HotkeyTrigger::Press,
@@ -429,7 +436,8 @@ impl SettingsUi {
                             sqyre_hotkeys::HotkeyTrigger::Release,
                             "release",
                         );
-                    });
+                    },
+                );
                 if trigger.as_str() != self.settings.runtime.default_hotkey_trigger {
                     self.settings.runtime.default_hotkey_trigger = trigger.as_str().to_string();
                     self.mark_dirty();
