@@ -75,9 +75,7 @@ mod tests {
     fn roundtrip_wait_and_click() {
         let mut m = Macro::new("demo", 10, vec!["f1".into()]);
         m.root = sqyre_domain::root_loop(vec![
-            Action::new(ActionKind::Wait {
-                time: ScalarValue::Int(5),
-            }),
+            Action::new(ActionKind::timed_wait(ScalarValue::Int(5))),
             Action::new(ActionKind::Click {
                 button: MouseButton::Left,
                 state: PressState::Down,
@@ -258,15 +256,11 @@ root:
             let mut m = Macro::new(name.trim(), 0, vec![]);
             prop_assume!(!m.name.is_empty());
             m.root = sqyre_domain::root_loop(vec![
-                Action::new( ActionKind::Wait {
-                        time: ScalarValue::Int(wait_ms),
-                    }),
+                Action::new( ActionKind::timed_wait(ScalarValue::Int(wait_ms))),
                 Action::new( ActionKind::Loop {
                         name: "inner".into(),
                         count: ScalarValue::Int(loop_count),
-                        subactions: vec![Action::new(ActionKind::Wait {
-                                time: ScalarValue::Int(1),
-                            })],
+                        subactions: vec![Action::new(ActionKind::timed_wait(ScalarValue::Int(1)))],
                     }),
             ]);
             let yaml = encode_macro_to_yaml(&m).expect("encode yaml");

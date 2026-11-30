@@ -267,7 +267,7 @@ pub(crate) fn execute_for_each_cell(
     Ok(())
 }
 
-pub(crate) fn execute_pause(
+pub(crate) fn execute_continue_key_wait(
     exec: &mut Executor<'_>,
     action_id: ActionId,
     message: &str,
@@ -284,16 +284,16 @@ pub(crate) fn execute_pause(
     };
     let key_label = format_continue_key(&keys);
     if msg.is_empty() {
-        exec.log(action_id, format!("Pause: waiting for {key_label}"));
+        exec.log(action_id, format!("Wait: waiting for {key_label}"));
     } else {
         exec.log(
             action_id,
-            format!("Pause: waiting for {key_label} — {msg:?}"),
+            format!("Wait: waiting for {key_label} — {msg:?}"),
         );
     }
 
     let waiter = exec.deps.continue_waiter.ok_or_else(|| {
-        ExecError::Message("pause: continue key wait is not available in this build".into())
+        ExecError::Message("wait: continue key wait is not available in this build".into())
     })?;
 
     let dummy = AtomicBool::new(false);
@@ -303,7 +303,7 @@ pub(crate) fn execute_pause(
             if stop.load(Ordering::SeqCst) {
                 return Err(FlowSignal::Stopped.into());
             }
-            exec.log(action_id, format!("Pause: continued ({key_label})"));
+            exec.log(action_id, format!("Wait: continued ({key_label})"));
             Ok(())
         }
         Err(PortError::Stopped) => Err(FlowSignal::Stopped.into()),

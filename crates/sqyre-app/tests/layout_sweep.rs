@@ -115,7 +115,6 @@ fn docs_scene_lists_cover_compiled_sections_tabs_and_action_types() {
         "foreachrow",
         "foreachcell",
         "wait",
-        "pause",
         "move",
         "click",
         "key",

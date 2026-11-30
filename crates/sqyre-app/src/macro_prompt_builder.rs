@@ -989,9 +989,9 @@ mod tests {
 
     fn sample_macro(name: &str) -> Macro {
         let mut m = Macro::new(name, 0, vec![]);
-        m.root = root_loop(vec![Action::new(ActionKind::Wait {
-            time: ScalarValue::Int(1),
-        })]);
+        m.root = root_loop(vec![Action::new(ActionKind::timed_wait(ScalarValue::Int(
+            1,
+        )))]);
         m
     }
 

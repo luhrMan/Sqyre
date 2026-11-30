@@ -96,9 +96,7 @@ mod tests {
                 id: sqyre_domain::ActionId::new(),
                 disabled: false,
                 else_enabled: None,
-                kind: ActionKind::Wait {
-                    time: ScalarValue::Int(50),
-                },
+                kind: ActionKind::timed_wait(ScalarValue::Int(50)),
             }]);
             db.macros.insert("Test".into(), m);
             db.save_default().unwrap();

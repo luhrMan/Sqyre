@@ -6,7 +6,8 @@ mod submacro;
 mod window;
 
 pub(crate) use flow::{
-    execute_for_each_cell, execute_for_each_row, execute_pause, execute_while, FlowLoopCtx,
+    execute_continue_key_wait, execute_for_each_cell, execute_for_each_row, execute_while,
+    FlowLoopCtx,
 };
 pub(crate) use io::{execute_save_variable, execute_set_variable};
 pub(crate) use submacro::execute_run_macro;
@@ -105,9 +106,7 @@ mod tests {
             },
             max_iterations: 10,
             subactions: vec![
-                Action::new(ActionKind::Wait {
-                    time: ScalarValue::Int(1),
-                }),
+                Action::new(ActionKind::timed_wait(ScalarValue::Int(1))),
                 Action::new(ActionKind::SetVariable {
                     assignments: vec![VariableAssignment::new(
                         "i",
@@ -152,9 +151,7 @@ mod tests {
             ],
             start_row: ScalarValue::Int(2),
             end_row: ScalarValue::Int(3),
-            subactions: vec![Action::new(ActionKind::Wait {
-                time: ScalarValue::Int(1),
-            })],
+            subactions: vec![Action::new(ActionKind::timed_wait(ScalarValue::Int(1)))],
         })]);
         execute_macro(&mut macro_, &mut backend).unwrap();
         assert_eq!(
@@ -200,9 +197,7 @@ mod tests {
                 Action::new(ActionKind::LoopJump {
                     mode: LoopJumpMode::Continue,
                 }),
-                Action::new(ActionKind::Wait {
-                    time: ScalarValue::Int(50),
-                }),
+                Action::new(ActionKind::timed_wait(ScalarValue::Int(50))),
             ],
         })]);
         execute_macro(&mut macro_, &mut backend).unwrap();
@@ -219,9 +214,7 @@ mod tests {
         let mut macro_ = macro_of(vec![Action::new(ActionKind::ForEachCell {
             name: "cells".into(),
             cells: CoordinateRef::collection("P", "bag", 1, 1, 2, 2),
-            subactions: vec![Action::new(ActionKind::Wait {
-                time: ScalarValue::Int(1),
-            })],
+            subactions: vec![Action::new(ActionKind::timed_wait(ScalarValue::Int(1)))],
         })]);
         execute_macro_with(&mut macro_, ExecDeps::new(&mut backend).resolver(&resolver)).unwrap();
         assert_eq!(
@@ -282,9 +275,7 @@ mod tests {
         let mut macro_ = macro_of(vec![Action::new(ActionKind::ForEachCell {
             name: "cells".into(),
             cells: CoordinateRef::collection_cells("P", "bag", &cells),
-            subactions: vec![Action::new(ActionKind::Wait {
-                time: ScalarValue::Int(1),
-            })],
+            subactions: vec![Action::new(ActionKind::timed_wait(ScalarValue::Int(1)))],
         })]);
         execute_macro_with(&mut macro_, ExecDeps::new(&mut backend).resolver(&resolver)).unwrap();
         assert_eq!(
@@ -320,9 +311,7 @@ mod tests {
             name: "cells".into(),
             cells: CoordinateRef::collection("P", "bag", 1, 1, 2, 2),
             subactions: vec![
-                Action::new(ActionKind::Wait {
-                    time: ScalarValue::Int(1),
-                }),
+                Action::new(ActionKind::timed_wait(ScalarValue::Int(1))),
                 Action::new(ActionKind::LoopJump {
                     mode: LoopJumpMode::Break,
                 }),
@@ -360,9 +349,7 @@ mod tests {
                 clauses: vec![],
             },
             max_iterations: 100,
-            subactions: vec![Action::new(ActionKind::Wait {
-                time: ScalarValue::Int(1),
-            })],
+            subactions: vec![Action::new(ActionKind::timed_wait(ScalarValue::Int(1)))],
         })]);
         execute_macro_with(&mut macro_, ExecDeps::new(&mut backend).stop_flag(&stop)).unwrap();
         assert!(
@@ -382,9 +369,9 @@ mod tests {
         use std::sync::Arc;
 
         let mut helper = Macro::new("helper", 0, vec![]);
-        helper.root = root_loop(vec![Action::new(ActionKind::Wait {
-            time: ScalarValue::Int(7),
-        })]);
+        helper.root = root_loop(vec![Action::new(ActionKind::timed_wait(ScalarValue::Int(
+            7,
+        )))]);
         let lookup = MapMacroLookup {
             macros: BTreeMap::from([("helper".into(), Arc::new(helper))]),
         };
@@ -405,9 +392,9 @@ mod tests {
         use std::sync::Arc;
 
         let mut inner = Macro::new("inner", 0, vec![]);
-        inner.root = root_loop(vec![Action::new(ActionKind::Wait {
-            time: ScalarValue::Int(1),
-        })]);
+        inner.root = root_loop(vec![Action::new(ActionKind::timed_wait(ScalarValue::Int(
+            1,
+        )))]);
         let mut outer = Macro::new("outer", 0, vec![]);
         outer.root = root_loop(vec![Action::new(ActionKind::RunMacro {
             macro_name: "inner".into(),
@@ -449,9 +436,7 @@ mod tests {
                 clauses: vec![],
             },
             max_iterations: 0,
-            subactions: vec![Action::new(ActionKind::Wait {
-                time: ScalarValue::Int(1),
-            })],
+            subactions: vec![Action::new(ActionKind::timed_wait(ScalarValue::Int(1)))],
         })]);
         execute_macro_with(
             &mut macro_,
@@ -510,9 +495,7 @@ mod tests {
             kind: ActionKind::Loop {
                 name: "root".into(),
                 count: ScalarValue::Int(3),
-                subactions: vec![Action::new(ActionKind::Wait {
-                    time: ScalarValue::Int(1),
-                })],
+                subactions: vec![Action::new(ActionKind::timed_wait(ScalarValue::Int(1)))],
             },
         };
         let lookup = MapMacroLookup {
@@ -536,16 +519,16 @@ mod tests {
     }
 
     #[test]
-    fn pause_uses_continue_waiter() {
+    fn continue_key_wait_uses_continue_waiter() {
         use crate::test_support::ImmediateContinueWaiter;
 
         let waiter = ImmediateContinueWaiter::default();
         let mut backend = RecordingBackend::default();
-        let mut macro_ = macro_of(vec![Action::new(ActionKind::Pause {
-            message: "hold".into(),
-            continue_key: vec!["f9".into()],
-            pass_through: false,
-        })]);
+        let mut macro_ = macro_of(vec![Action::new(ActionKind::continue_key_wait(
+            "hold",
+            vec!["f9".into()],
+            false,
+        ))]);
         execute_macro_with(
             &mut macro_,
             ExecDeps::new(&mut backend).continue_waiter(&waiter),

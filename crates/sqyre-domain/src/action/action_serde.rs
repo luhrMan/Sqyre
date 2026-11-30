@@ -12,7 +12,7 @@ use super::{
     is_default_target_color, is_false, is_true, is_zero_i32, Action, ActionKind, ConditionBlock,
     CoordinateRef, DetectionBranch, FindPixelData, ImageSearchData, ItemSortBy, ItemSortThen,
     ListColumn, LoopJumpMode, MatchMethod, MouseButton, NavigateSelectData, OcrData, PressState,
-    ScalarValue, VariableAssignment, DEFAULT_SMOOTH_DELAY_MS, DEFAULT_SMOOTH_HIGH,
+    ScalarValue, VariableAssignment, WaitMode, DEFAULT_SMOOTH_DELAY_MS, DEFAULT_SMOOTH_HIGH,
     DEFAULT_SMOOTH_LOW,
 };
 use crate::PlaneFlip;
@@ -21,8 +21,12 @@ use serde::{Deserialize, Serialize};
 use super::wire_keys::{
     TagClick, TagConditional, TagFindPixel, TagFocusWindow, TagForEachCell, TagForEachRow,
     TagImageSearch, TagKey, TagLoop, TagLoopJump, TagMove, TagNavigateKey, TagNavigateSelect,
-    TagOcr, TagPause, TagRunMacro, TagSaveVariable, TagSetVariable, TagType, TagWait, TagWhile,
+    TagOcr, TagRunMacro, TagSaveVariable, TagSetVariable, TagType, TagWait, TagWhile,
 };
+
+fn is_default_wait_mode(v: &WaitMode) -> bool {
+    *v == WaitMode::Timed
+}
 
 fn is_default_smooth_low(v: &f64) -> bool {
     (*v - DEFAULT_SMOOTH_LOW).abs() < f64::EPSILON
@@ -220,12 +224,14 @@ enum ActionKindWire {
     Wait {
         #[serde(rename = "type")]
         type_: TagWait,
+        #[serde(
+            rename = "waitmode",
+            default,
+            skip_serializing_if = "is_default_wait_mode"
+        )]
+        mode: WaitMode,
         #[serde(default = "default_wait_time")]
         time: ScalarValue,
-    },
-    Pause {
-        #[serde(rename = "type")]
-        type_: TagPause,
         #[serde(default, skip_serializing_if = "String::is_empty")]
         message: String,
         #[serde(rename = "continuekey", default, skip_serializing_if = "Vec::is_empty")]
@@ -508,13 +514,16 @@ impl From<ActionKindWire> for ActionKind {
                 cells,
                 subactions,
             },
-            ActionKindWire::Wait { time, .. } => Self::Wait { time },
-            ActionKindWire::Pause {
+            ActionKindWire::Wait {
+                mode,
+                time,
                 message,
                 continue_key,
                 pass_through,
                 ..
-            } => Self::Pause {
+            } => Self::Wait {
+                mode,
+                time,
                 message,
                 continue_key,
                 pass_through,
@@ -791,12 +800,14 @@ enum ActionKindWireRef<'a> {
     Wait {
         #[serde(rename = "type")]
         type_: TagWait,
+        #[serde(
+            rename = "waitmode",
+            default,
+            skip_serializing_if = "is_default_wait_mode"
+        )]
+        mode: WaitMode,
         #[serde(default = "default_wait_time")]
         time: &'a ScalarValue,
-    },
-    Pause {
-        #[serde(rename = "type")]
-        type_: TagPause,
         #[serde(default, skip_serializing_if = "str::is_empty")]
         message: &'a str,
         #[serde(
@@ -1015,16 +1026,16 @@ impl<'a> From<&'a ActionKind> for ActionKindWireRef<'a> {
                 cells,
                 subactions,
             },
-            ActionKind::Wait { time } => Self::Wait {
-                type_: TagWait::Tag,
+            ActionKind::Wait {
+                mode,
                 time,
-            },
-            ActionKind::Pause {
                 message,
                 continue_key,
                 pass_through,
-            } => Self::Pause {
-                type_: TagPause::Tag,
+            } => Self::Wait {
+                type_: TagWait::Tag,
+                mode: *mode,
+                time,
                 message,
                 continue_key,
                 pass_through: *pass_through,

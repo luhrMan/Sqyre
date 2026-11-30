@@ -43,9 +43,9 @@ fn image_search_expands_target_tags_at_runtime() {
                 search_area: CoordinateRef("Prog~Box".into()),
                 tolerance: 0.7,
                 detection: sqyre_domain::DetectionBranch {
-                    subactions: vec![sqyre_domain::test_action(ActionKind::Wait {
-                        time: ScalarValue::Int(3),
-                    })],
+                    subactions: vec![sqyre_domain::test_action(ActionKind::timed_wait(
+                        ScalarValue::Int(3),
+                    ))],
                     ..Default::default()
                 },
                 ..Default::default()
@@ -159,9 +159,9 @@ fn image_search_no_find_runs_branch() {
                 search_area: CoordinateRef("Prog~Box".into()),
                 tolerance: 0.99,
                 detection: sqyre_domain::DetectionBranch {
-                    else_actions: vec![sqyre_domain::test_action(ActionKind::Wait {
-                        time: ScalarValue::Int(13),
-                    })],
+                    else_actions: vec![sqyre_domain::test_action(ActionKind::timed_wait(
+                        ScalarValue::Int(13),
+                    ))],
                     ..Default::default()
                 },
                 ..Default::default()
@@ -230,9 +230,7 @@ fn image_search_break_stops_match_loop() {
     macro_.mouse_delay = 0;
     let results = vec![named("a", 1, 1, 0, 0), named("b", 2, 2, 0, 0)];
     let subactions = vec![
-        Action::new(ActionKind::Wait {
-            time: ScalarValue::Int(4),
-        }),
+        Action::new(ActionKind::timed_wait(ScalarValue::Int(4))),
         Action::new(ActionKind::LoopJump {
             mode: LoopJumpMode::Break,
         }),
@@ -342,9 +340,9 @@ fn image_search_wait_until_found_retries_then_succeeds() {
                 detection: sqyre_domain::DetectionBranch {
                     wait: wait_until_found(5, 1),
                     coords: coords_xy("foundX", "foundY"),
-                    subactions: vec![sqyre_domain::test_action(ActionKind::Wait {
-                        time: ScalarValue::Int(3),
-                    })],
+                    subactions: vec![sqyre_domain::test_action(ActionKind::timed_wait(
+                        ScalarValue::Int(3),
+                    ))],
                     ..Default::default()
                 },
                 ..Default::default()
@@ -421,9 +419,9 @@ fn image_search_wait_until_found_stops_when_flag_set() {
                 tolerance: 0.7,
                 detection: sqyre_domain::DetectionBranch {
                     wait: wait_until_found(30, 50),
-                    subactions: vec![sqyre_domain::test_action(ActionKind::Wait {
-                        time: ScalarValue::Int(3),
-                    })],
+                    subactions: vec![sqyre_domain::test_action(ActionKind::timed_wait(
+                        ScalarValue::Int(3),
+                    ))],
                     ..Default::default()
                 },
                 ..Default::default()
@@ -484,9 +482,9 @@ fn image_search_wait_until_found_runs_final_search_on_timeout() {
                 detection: sqyre_domain::DetectionBranch {
                     wait: wait_until_found(0.15, 30),
                     coords: coords_xy("foundX", "foundY"),
-                    subactions: vec![sqyre_domain::test_action(ActionKind::Wait {
-                        time: ScalarValue::Int(3),
-                    })],
+                    subactions: vec![sqyre_domain::test_action(ActionKind::timed_wait(
+                        ScalarValue::Int(3),
+                    ))],
                     ..Default::default()
                 },
                 ..Default::default()
@@ -548,9 +546,9 @@ fn image_search_repeat_while_found_then_stops() {
                 tolerance: 0.7,
                 detection: sqyre_domain::DetectionBranch {
                     wait: while_found(1, 5),
-                    subactions: vec![sqyre_domain::test_action(ActionKind::Wait {
-                        time: ScalarValue::Int(9),
-                    })],
+                    subactions: vec![sqyre_domain::test_action(ActionKind::timed_wait(
+                        ScalarValue::Int(9),
+                    ))],
                     ..Default::default()
                 },
                 ..Default::default()
@@ -618,9 +616,9 @@ fn image_search_multi_variant_matches_either_template() {
                 tolerance: 0.7,
                 detection: sqyre_domain::DetectionBranch {
                     coords: coords_xy("foundX", "foundY"),
-                    subactions: vec![sqyre_domain::test_action(ActionKind::Wait {
-                        time: ScalarValue::Int(2),
-                    })],
+                    subactions: vec![sqyre_domain::test_action(ActionKind::timed_wait(
+                        ScalarValue::Int(2),
+                    ))],
                     ..Default::default()
                 },
                 ..Default::default()
@@ -698,9 +696,9 @@ fn image_search_uses_mask_path_when_present() {
                 tolerance: 0.7,
                 detection: sqyre_domain::DetectionBranch {
                     coords: coords_xy("foundX", "foundY"),
-                    subactions: vec![sqyre_domain::test_action(ActionKind::Wait {
-                        time: ScalarValue::Int(5),
-                    })],
+                    subactions: vec![sqyre_domain::test_action(ActionKind::timed_wait(
+                        ScalarValue::Int(5),
+                    ))],
                     ..Default::default()
                 },
                 ..Default::default()

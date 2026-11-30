@@ -1139,14 +1139,12 @@ mod tests {
 
     #[test]
     fn reconcile_preserves_matching_uids() {
-        let a = Action::new(ActionKind::Wait {
-            time: ScalarValue::Int(1),
-        });
+        let a = Action::new(ActionKind::timed_wait(ScalarValue::Int(1)));
         let id = a.id;
         let mut old = root_loop(vec![a]);
-        let mut new = root_loop(vec![Action::new(ActionKind::Wait {
-            time: ScalarValue::Int(2),
-        })]);
+        let mut new = root_loop(vec![Action::new(ActionKind::timed_wait(ScalarValue::Int(
+            2,
+        )))]);
         // Force root ids to match type.
         reconcile_action_uids(&old, &mut new);
         assert_eq!(new.children()[0].id, id);

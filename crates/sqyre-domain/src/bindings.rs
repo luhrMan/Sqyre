@@ -305,10 +305,8 @@ mod tests {
         );
 
         // Leaf kinds bind nothing.
-        assert!(ActionKind::Wait {
-            time: ScalarValue::Int(0)
-        }
-        .variable_bindings()
-        .is_empty());
+        assert!(ActionKind::timed_wait(ScalarValue::Int(0))
+            .variable_bindings()
+            .is_empty());
     }
 }

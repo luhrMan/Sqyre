@@ -2,7 +2,7 @@
 
 use sqyre_domain::{
     action_type_label, Action, ActionKind, ConditionClause, ConditionOperator, CoordinateRef,
-    LoopJumpMode, MatchMode, RepeatMode, ScalarValue, WaitTilFoundConfig, EMPTY_NOT_SET,
+    LoopJumpMode, MatchMode, RepeatMode, ScalarValue, WaitMode, WaitTilFoundConfig, EMPTY_NOT_SET,
 };
 
 /// One display parameter.
@@ -241,8 +241,28 @@ impl ActionKindDisplay for ActionKind {
             action_type_label(self.type_key()),
         )];
         match self {
-            Self::Wait { time } => {
+            Self::Wait {
+                mode: WaitMode::Timed,
+                time,
+                ..
+            } => {
                 params.push(DisplayParam::new("Time", format_wait_time(time)));
+            }
+            Self::Wait {
+                mode: WaitMode::ContinueKey,
+                message,
+                continue_key,
+                ..
+            } => {
+                let key = if continue_key.is_empty() {
+                    EMPTY_NOT_SET.into()
+                } else {
+                    continue_key.join("+")
+                };
+                if !message.trim().is_empty() {
+                    params.push(DisplayParam::new("Message", message.as_str()));
+                }
+                params.push(DisplayParam::new("Continue", key));
             }
             Self::Move {
                 point,
@@ -425,21 +445,6 @@ impl ActionKindDisplay for ActionKind {
                     macro_name.as_str()
                 };
                 params.push(DisplayParam::new("Macro", target));
-            }
-            Self::Pause {
-                message,
-                continue_key,
-                ..
-            } => {
-                let key = if continue_key.is_empty() {
-                    EMPTY_NOT_SET.into()
-                } else {
-                    continue_key.join("+")
-                };
-                if !message.trim().is_empty() {
-                    params.push(DisplayParam::new("Message", message.as_str()));
-                }
-                params.push(DisplayParam::new("Continue", key));
             }
             Self::NavigateSelect(data) => {
                 if !data.program.is_empty() {

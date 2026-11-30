@@ -117,9 +117,7 @@ mod tests {
         let mut action = Action::new(ActionKind::Conditional {
             condition: sqyre_domain::ConditionBlock::default(),
             subactions: Vec::new(),
-            else_actions: vec![Action::new(ActionKind::Wait {
-                time: ScalarValue::Int(5),
-            })],
+            else_actions: vec![Action::new(ActionKind::timed_wait(ScalarValue::Int(5)))],
         });
         action.disabled = true;
         action.else_enabled = Some(false);
@@ -132,9 +130,7 @@ mod tests {
         assert!(!decoded.else_folder_visible());
         assert_eq!(decoded.else_children().unwrap().len(), 1);
 
-        let plain = Action::new(ActionKind::Wait {
-            time: ScalarValue::Int(1),
-        });
+        let plain = Action::new(ActionKind::timed_wait(ScalarValue::Int(1)));
         let plain_map = action_to_map(&plain).unwrap();
         assert!(plain_map.get(Value::String("disabled".into())).is_none());
         assert!(plain_map.get(Value::String("elseenabled".into())).is_none());
@@ -158,9 +154,7 @@ mod tests {
 
     #[test]
     fn action_to_map_with_uid_preserves_nested_uids() {
-        let child = Action::new(ActionKind::Wait {
-            time: ScalarValue::Int(1),
-        });
+        let child = Action::new(ActionKind::timed_wait(ScalarValue::Int(1)));
         let child_id = child.id;
         let nested = Action::new(ActionKind::Loop {
             name: "inner".into(),
@@ -177,9 +171,7 @@ mod tests {
 
     #[test]
     fn navigate_select_with_key_branch_roundtrips() {
-        let kid = Action::new(ActionKind::Wait {
-            time: ScalarValue::Int(1),
-        });
+        let kid = Action::new(ActionKind::timed_wait(ScalarValue::Int(1)));
         let branch = Action::new(ActionKind::NavigateKey {
             name: "Inspect".into(),
             chord: vec!["i".into()],
@@ -364,12 +356,8 @@ mod tests {
                         horizontal: "ltr".into(),
                         vertical: "ttb".into(),
                     },
-                    subactions: vec![Action::new(ActionKind::Wait {
-                        time: ScalarValue::Int(1),
-                    })],
-                    else_actions: vec![Action::new(ActionKind::Wait {
-                        time: ScalarValue::Int(2),
-                    })],
+                    subactions: vec![Action::new(ActionKind::timed_wait(ScalarValue::Int(1)))],
+                    else_actions: vec![Action::new(ActionKind::timed_wait(ScalarValue::Int(2)))],
                 },
                 ..Default::default()
             },

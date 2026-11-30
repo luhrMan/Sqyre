@@ -1,5 +1,5 @@
 use crate::actions::{
-    execute_focus_window, execute_for_each_cell, execute_for_each_row, execute_pause,
+    execute_continue_key_wait, execute_focus_window, execute_for_each_cell, execute_for_each_row,
     execute_run_macro, execute_save_variable, execute_set_variable, execute_while, FlowLoopCtx,
 };
 use crate::backends::{AutomationBackend, MoveOptions};
@@ -8,7 +8,7 @@ use crate::navigate::{execute_navigate_key, execute_navigate_select};
 use crate::search::{execute_find_pixel, execute_image_search, execute_ocr};
 use sqyre_domain::{
     action_type_label, Action, ActionId, ActionKind, LoopJumpMode, Macro, MouseButton, PressState,
-    ScalarValue,
+    ScalarValue, WaitMode,
 };
 use sqyre_ports::{clear_highlights, highlight_cursor};
 use std::collections::BTreeSet;
@@ -118,13 +118,31 @@ fn apply_delay(exec: &mut Executor<'_>, action: &Action, macro_: &Macro) -> Resu
 
 fn dispatch(exec: &mut Executor<'_>, action: &Action, macro_: &mut Macro) -> Result<()> {
     match &action.kind {
-        ActionKind::Wait { time } => {
+        ActionKind::Wait {
+            mode: WaitMode::Timed,
+            time,
+            ..
+        } => {
             let ms = resolve_int(time, macro_)?;
             if ms > 0 {
                 exec.interruptible_sleep(ms)?;
             }
             Ok(())
         }
+        ActionKind::Wait {
+            mode: WaitMode::ContinueKey,
+            message,
+            continue_key,
+            pass_through,
+            ..
+        } => execute_continue_key_wait(
+            exec,
+            action.id,
+            message,
+            continue_key,
+            *pass_through,
+            macro_,
+        ),
         ActionKind::LoopJump { mode } => match mode {
             LoopJumpMode::Break => {
                 exec.log(action.id, "Break");
@@ -307,18 +325,6 @@ fn dispatch(exec: &mut Executor<'_>, action: &Action, macro_: &mut Macro) -> Res
             macro_,
             run_children,
         ),
-        ActionKind::Pause {
-            message,
-            continue_key,
-            pass_through,
-        } => execute_pause(
-            exec,
-            action.id,
-            message,
-            continue_key,
-            *pass_through,
-            macro_,
-        ),
         ActionKind::RunMacro { macro_name } => {
             execute_run_macro(exec, action.id, macro_name, macro_, execute_action)
         }
@@ -382,16 +388,12 @@ mod tests {
     fn executes_wait_loop_break() {
         let mut backend = RecordingBackend::default();
         let mut macro_ = macro_of(vec![
-            Action::new(ActionKind::Wait {
-                time: ScalarValue::Int(10),
-            }),
+            Action::new(ActionKind::timed_wait(ScalarValue::Int(10))),
             Action::new(ActionKind::Loop {
                 name: "inner".into(),
                 count: ScalarValue::Int(3),
                 subactions: vec![
-                    Action::new(ActionKind::Wait {
-                        time: ScalarValue::Int(1),
-                    }),
+                    Action::new(ActionKind::timed_wait(ScalarValue::Int(1))),
                     Action::new(ActionKind::LoopJump {
                         mode: LoopJumpMode::Break,
                     }),
@@ -449,9 +451,7 @@ mod tests {
             id: wait_id,
             disabled: false,
             else_enabled: None,
-            kind: ActionKind::Wait {
-                time: ScalarValue::Int(5000),
-            },
+            kind: ActionKind::timed_wait(ScalarValue::Int(5000)),
         }]);
         // Top-level execute_macro maps Stopped → Ok; assert we did not sleep 5s.
         execute_macro_with(&mut macro_, ExecDeps::new(&mut backend).stop_flag(&stop)).unwrap();
@@ -473,9 +473,9 @@ mod tests {
         let mut backend = RecordingBackend::default();
         let stop = AtomicBool::new(true);
         let mut macro_ = Macro::new("t", 250, vec![]);
-        macro_.root = root_loop(vec![Action::new(ActionKind::Wait {
-            time: ScalarValue::Int(10),
-        })]);
+        macro_.root = root_loop(vec![Action::new(ActionKind::timed_wait(ScalarValue::Int(
+            10,
+        )))]);
         execute_macro_with(&mut macro_, ExecDeps::new(&mut backend).stop_flag(&stop)).unwrap();
         backend.assert_not_logged("sleep:250");
     }
@@ -694,9 +694,7 @@ mod tests {
                 id: wait_id,
                 disabled: false,
                 else_enabled: None,
-                kind: ActionKind::Wait {
-                    time: ScalarValue::Int(10),
-                },
+                kind: ActionKind::timed_wait(ScalarValue::Int(10)),
             },
             Action {
                 id: click_id,
@@ -759,9 +757,7 @@ mod tests {
                         right: ScalarValue::String("yes".into()),
                     }],
                 },
-                subactions: vec![Action::new(ActionKind::Wait {
-                    time: ScalarValue::Int(7),
-                })],
+                subactions: vec![Action::new(ActionKind::timed_wait(ScalarValue::Int(7)))],
                 else_actions: Vec::new(),
             }),
             Action::new(ActionKind::Conditional {
@@ -774,12 +770,8 @@ mod tests {
                         right: ScalarValue::String("no".into()),
                     }],
                 },
-                subactions: vec![Action::new(ActionKind::Wait {
-                    time: ScalarValue::Int(99),
-                })],
-                else_actions: vec![Action::new(ActionKind::Wait {
-                    time: ScalarValue::Int(5),
-                })],
+                subactions: vec![Action::new(ActionKind::timed_wait(ScalarValue::Int(99)))],
+                else_actions: vec![Action::new(ActionKind::timed_wait(ScalarValue::Int(5)))],
             }),
         ]);
         execute_macro(&mut macro_, &mut backend).unwrap();
@@ -791,24 +783,18 @@ mod tests {
     #[test]
     fn disabled_action_does_not_run() {
         let mut backend = RecordingBackend::default();
-        let mut wait = Action::new(ActionKind::Wait {
-            time: ScalarValue::Int(10),
-        });
+        let mut wait = Action::new(ActionKind::timed_wait(ScalarValue::Int(10)));
         wait.disabled = true;
         let mut looped = Action::new(ActionKind::Loop {
             name: "inner".into(),
             count: ScalarValue::Int(2),
-            subactions: vec![Action::new(ActionKind::Wait {
-                time: ScalarValue::Int(4),
-            })],
+            subactions: vec![Action::new(ActionKind::timed_wait(ScalarValue::Int(4)))],
         });
         looped.disabled = true;
         let mut macro_ = macro_of(vec![
             wait,
             looped,
-            Action::new(ActionKind::Wait {
-                time: ScalarValue::Int(3),
-            }),
+            Action::new(ActionKind::timed_wait(ScalarValue::Int(3))),
         ]);
         execute_macro(&mut macro_, &mut backend).unwrap();
         backend.assert_not_logged("sleep:10");
@@ -836,12 +822,8 @@ mod tests {
                     right: ScalarValue::String("no".into()),
                 }],
             },
-            subactions: vec![Action::new(ActionKind::Wait {
-                time: ScalarValue::Int(99),
-            })],
-            else_actions: vec![Action::new(ActionKind::Wait {
-                time: ScalarValue::Int(5),
-            })],
+            subactions: vec![Action::new(ActionKind::timed_wait(ScalarValue::Int(99)))],
+            else_actions: vec![Action::new(ActionKind::timed_wait(ScalarValue::Int(5)))],
         });
         hidden.else_enabled = Some(false);
         let mut shown = hidden.clone();
@@ -1059,9 +1041,7 @@ mod tests {
         let mut macro_ = macro_of(vec![Action::new(ActionKind::Loop {
             name: "many".into(),
             count: ScalarValue::Int(5),
-            subactions: vec![Action::new(ActionKind::Wait {
-                time: ScalarValue::Int(1),
-            })],
+            subactions: vec![Action::new(ActionKind::timed_wait(ScalarValue::Int(1)))],
         })]);
         // Latch stop after construction; executor polls each iteration.
         stop.store(true, Ordering::SeqCst);
@@ -1103,9 +1083,7 @@ mod tests {
                 Action::new(ActionKind::LoopJump {
                     mode: LoopJumpMode::Continue,
                 }),
-                Action::new(ActionKind::Wait {
-                    time: ScalarValue::Int(50),
-                }),
+                Action::new(ActionKind::timed_wait(ScalarValue::Int(50))),
             ],
         })]);
         execute_macro(&mut macro_, &mut backend).unwrap();

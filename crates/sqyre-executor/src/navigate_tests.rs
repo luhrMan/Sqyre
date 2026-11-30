@@ -473,9 +473,7 @@ fn standalone_navigate_key_errors() {
 fn kind_mismatch_errors() {
     let mut backend = RecordingBackend::default();
     let mut exec = Executor::new(&mut backend);
-    let action = Action::new(ActionKind::Wait {
-        time: ScalarValue::Int(1),
-    });
+    let action = Action::new(ActionKind::timed_wait(ScalarValue::Int(1)));
     let mut macro_ = Macro::new("t", 0, vec![]);
     let err = execute_navigate_select(&mut exec, &action, &mut macro_, crate::run::run_children)
         .unwrap_err();

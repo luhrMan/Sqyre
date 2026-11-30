@@ -249,10 +249,10 @@ mod tests {
     fn coordinate_ref_for_preview_matches_action_kinds() {
         use sqyre_domain::{ActionKind, CoordinateRef};
 
-        assert!(coordinate_ref_for_preview(&Action::new(ActionKind::Wait {
-            time: ScalarValue::Int(1),
-        }))
-        .is_none());
+        assert!(
+            coordinate_ref_for_preview(&Action::new(ActionKind::timed_wait(ScalarValue::Int(1))))
+                .is_none()
+        );
 
         let mv = Action::new(ActionKind::Move {
             point: CoordinateRef("P~Spot".into()),

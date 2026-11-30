@@ -50,7 +50,11 @@ pub(crate) fn apply_recorded_chord(
 ) -> bool {
     match target {
         ChordRecordTarget::Inferred => match kind {
-            ActionKind::Pause { continue_key, .. } => {
+            ActionKind::Wait {
+                mode: sqyre_domain::WaitMode::ContinueKey,
+                continue_key,
+                ..
+            } => {
                 *continue_key = recorded;
                 true
             }
@@ -84,19 +88,15 @@ mod tests {
     use sqyre_domain::PressState;
 
     #[test]
-    fn inferred_applies_to_pause_and_nav_key() {
-        let mut pause = ActionKind::Pause {
-            message: String::new(),
-            continue_key: Vec::new(),
-            pass_through: false,
-        };
+    fn inferred_applies_to_continue_key_wait_and_nav_key() {
+        let mut wait = ActionKind::continue_key_wait("", Vec::new(), false);
         assert!(apply_recorded_chord(
-            &mut pause,
+            &mut wait,
             vec!["enter".into()],
             ChordRecordTarget::Inferred,
         ));
-        match &pause {
-            ActionKind::Pause { continue_key, .. } => {
+        match &wait {
+            ActionKind::Wait { continue_key, .. } => {
                 assert_eq!(continue_key, &["enter".to_string()]);
             }
             other => panic!("unexpected {other:?}"),

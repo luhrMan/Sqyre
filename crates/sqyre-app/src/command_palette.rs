@@ -752,7 +752,6 @@ fn action_icon(type_key: &str) -> CommandIcon {
         "foreachrow" => "list-bullets",
         "conditional" => "question",
         "wait" => "timer",
-        "pause" => "pause",
         "focuswindow" => "app-window",
         "runmacro" => "play",
         "navigateselect" => "crosshair",

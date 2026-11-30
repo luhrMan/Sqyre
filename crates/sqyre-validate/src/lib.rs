@@ -11,6 +11,7 @@ pub use yaml_schema::{
 use sqyre_domain::{
     collect_known_variable_names, evaluate_expression, parse_hex_color, Action, ActionKind,
     ConditionBlock, ConditionClause, CoordinateRef, Macro, NavChords, ScalarValue, VariableStore,
+    WaitMode,
 };
 use thiserror::Error;
 
@@ -719,10 +720,18 @@ fn validate_action_with(
             }
             validate_coordinate_ref("for each cell", "cells", cells)?;
         }
-        ActionKind::Wait { time } => {
+        ActionKind::Wait {
+            mode: WaitMode::Timed,
+            time,
+            ..
+        } => {
             validate_scalar_field("wait time", time, macro_)?;
         }
-        ActionKind::Pause { continue_key, .. } => {
+        ActionKind::Wait {
+            mode: WaitMode::ContinueKey,
+            continue_key,
+            ..
+        } => {
             validate_continue_key(continue_key)?;
         }
         ActionKind::Move { point, .. } => {
@@ -1061,12 +1070,12 @@ mod tests {
         assert!(validate_search_area_literal_bounds("{a}", "0", "10", "10").is_ok());
     }
 
-    fn pause(keys: &[&str]) -> Action {
-        Action::new(ActionKind::Pause {
-            message: String::new(),
-            continue_key: keys.iter().map(|s| (*s).to_string()).collect(),
-            pass_through: false,
-        })
+    fn continue_key_wait(keys: &[&str]) -> Action {
+        Action::new(ActionKind::continue_key_wait(
+            "",
+            keys.iter().map(|s| (*s).to_string()).collect(),
+            false,
+        ))
     }
 
     fn key(k: &str) -> Action {
@@ -1083,8 +1092,8 @@ mod tests {
     }
 
     #[test]
-    fn validate_action_pause_requires_continue_key() {
-        assert!(validate_action(&pause(&[]), None).is_err());
+    fn validate_action_continue_key_wait_requires_continue_key() {
+        assert!(validate_action(&continue_key_wait(&[]), None).is_err());
     }
 
     #[test]

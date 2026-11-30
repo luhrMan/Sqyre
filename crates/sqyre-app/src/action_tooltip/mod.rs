@@ -1216,9 +1216,7 @@ mod tests {
     use sqyre_domain::{root_loop, ActionKind, CoordinateRef, PressState, ScalarValue};
 
     fn wait_action(time: i64) -> Action {
-        Action::new(ActionKind::Wait {
-            time: ScalarValue::Int(time),
-        })
+        Action::new(ActionKind::timed_wait(ScalarValue::Int(time)))
     }
 
     #[test]
@@ -1259,16 +1257,14 @@ mod tests {
         let live = root.find_by_id(id).unwrap().clone();
         state.open_edit(&live, egui::pos2(0.0, 0.0));
         if let TooltipState::Edit(edit) = &mut state {
-            edit.draft.kind = ActionKind::Wait {
-                time: ScalarValue::Int(250),
-            };
+            edit.draft.kind = ActionKind::timed_wait(ScalarValue::Int(250));
         }
         assert!(state.try_save_validated(&mut root, None, |_| {}));
         assert!(
             matches!(state, TooltipState::View { action_id, pinned_at: None, .. } if action_id == id)
         );
         match &root.find_by_id(id).unwrap().kind {
-            ActionKind::Wait { time } => assert_eq!(*time, ScalarValue::Int(250)),
+            ActionKind::Wait { time, .. } => assert_eq!(*time, ScalarValue::Int(250)),
             other => panic!("unexpected {other:?}"),
         }
     }
@@ -1282,14 +1278,12 @@ mod tests {
         let mut state = TooltipState::Hidden;
         state.open_edit(&live, egui::pos2(0.0, 0.0));
         if let TooltipState::Edit(edit) = &mut state {
-            edit.draft.kind = ActionKind::Wait {
-                time: ScalarValue::Int(999),
-            };
+            edit.draft.kind = ActionKind::timed_wait(ScalarValue::Int(999));
         }
         assert_eq!(state.cancel(), Vec::<ActionId>::new());
         assert!(matches!(state, TooltipState::Hidden));
         match &root.find_by_id(id).unwrap().kind {
-            ActionKind::Wait { time } => assert_eq!(*time, ScalarValue::Int(100)),
+            ActionKind::Wait { time, .. } => assert_eq!(*time, ScalarValue::Int(100)),
             other => panic!("unexpected {other:?}"),
         }
     }

@@ -207,9 +207,7 @@ mod tests {
     use sqyre_domain::{root_loop, ActionKind, ScalarValue};
 
     fn wait(ms: i64) -> Action {
-        Action::new(ActionKind::Wait {
-            time: ScalarValue::Int(ms),
-        })
+        Action::new(ActionKind::timed_wait(ScalarValue::Int(ms)))
     }
 
     fn child_ids(root: &Action) -> Vec<ActionId> {

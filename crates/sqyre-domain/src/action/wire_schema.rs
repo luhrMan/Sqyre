@@ -5,7 +5,7 @@
 
 use super::model::{
     ConditionOperator, ItemSortBy, ItemSortThen, LoopJumpMode, MatchGrouping, MatchMethod,
-    MatchMode, MouseButton, NavPressMode, NavSelectDevice, PressState, RepeatMode,
+    MatchMode, MouseButton, NavPressMode, NavSelectDevice, PressState, RepeatMode, WaitMode,
 };
 use crate::variables::VariableType;
 use serde_json::{json, Map, Value as JsonValue};
@@ -296,9 +296,11 @@ const FOREACH_CELL_FIELDS: &[WireField] = &[
     f!("subactions", WireFieldKind::ActionList),
 ];
 
-const WAIT_FIELDS: &[WireField] = &[f!("time", WireFieldKind::Scalar)];
+const WAIT_MODE_VALUES: &[&str] = &["timed", "continuekey"];
 
-const PAUSE_FIELDS: &[WireField] = &[
+const WAIT_FIELDS: &[WireField] = &[
+    f!("waitmode", WireFieldKind::Enum(WAIT_MODE_VALUES)),
+    f!("time", WireFieldKind::Scalar),
     f!("message", WireFieldKind::String),
     f!("continuekey", WireFieldKind::StringList),
     f!("passthrough", WireFieldKind::Bool),
@@ -438,10 +440,6 @@ pub const ACTION_WIRE_DESCS: &[ActionWireDesc] = &[
         fields: WAIT_FIELDS,
     },
     ActionWireDesc {
-        type_key: "pause",
-        fields: PAUSE_FIELDS,
-    },
-    ActionWireDesc {
         type_key: "move",
         fields: MOVE_FIELDS,
     },
@@ -503,6 +501,7 @@ pub fn enum_values_for_field(field: &str) -> Option<&'static [&'static str]> {
     match field {
         "match" => Some(MATCH_MODE_VALUES),
         "repeatmode" => Some(REPEAT_MODE_VALUES),
+        "waitmode" => Some(WAIT_MODE_VALUES),
         "button" | "selectbutton" => Some(MOUSE_BUTTON_VALUES),
         "state" => Some(PRESS_STATE_VALUES),
         "mode" => Some(LOOP_JUMP_VALUES),
@@ -663,6 +662,14 @@ pub fn assert_enum_tables_match_domain() {
     );
     for v in RepeatMode::ALL {
         assert!(REPEAT_MODE_VALUES.contains(&v.as_str()));
+    }
+    assert_eq!(
+        WAIT_MODE_VALUES.len(),
+        WaitMode::ALL.len(),
+        "WaitMode drift"
+    );
+    for v in WaitMode::ALL {
+        assert!(WAIT_MODE_VALUES.contains(&v.as_str()));
     }
     for v in MouseButton::ALL {
         assert!(MOUSE_BUTTON_VALUES.contains(&v.as_str()));

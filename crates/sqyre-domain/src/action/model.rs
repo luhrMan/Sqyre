@@ -250,6 +250,24 @@ crate::string_enum! {
 }
 
 crate::string_enum! {
+    /// Wait either sleeps for [`ActionKind::Wait::time`] or blocks on a continue chord.
+    pub enum WaitMode {
+        #[default]
+        Timed = "timed",
+        ContinueKey = "continuekey",
+    }
+}
+
+impl WaitMode {
+    pub fn ui_label(self) -> &'static str {
+        match self {
+            Self::Timed => "Timed",
+            Self::ContinueKey => "Continue key",
+        }
+    }
+}
+
+crate::string_enum! {
     /// Image-search / OCR / find-pixel wait and repeat modes.
     ///
     /// Wait modes poll silently, then run the branch once. Repeat modes run the
@@ -1379,14 +1397,7 @@ fn blank_kind(action_type: &str) -> Option<ActionKind> {
             text: String::new(),
             delay_ms: 0,
         },
-        "wait" => ActionKind::Wait {
-            time: ScalarValue::Int(DEFAULT_WAIT_TIME_MS),
-        },
-        "pause" => ActionKind::Pause {
-            message: String::new(),
-            continue_key: Vec::new(),
-            pass_through: false,
-        },
+        "wait" => ActionKind::timed_wait(ScalarValue::Int(DEFAULT_WAIT_TIME_MS)),
         "focuswindow" => ActionKind::FocusWindow {
             process_path: String::new(),
             window_title: String::new(),
@@ -1502,9 +1513,8 @@ pub enum ActionKind {
         subactions: Vec<Action>,
     },
     Wait {
+        mode: WaitMode,
         time: ScalarValue,
-    },
-    Pause {
         message: String,
         continue_key: Vec<String>,
         pass_through: bool,
@@ -1567,6 +1577,32 @@ impl ActionKind {
     /// Default instance for a YAML/wire type key (`"wait"`, `"imagesearch"`, …).
     pub fn from_type_key(key: &str) -> Option<Self> {
         blank_kind(key)
+    }
+
+    /// Timed wait; continue-key fields stay empty.
+    pub fn timed_wait(time: ScalarValue) -> Self {
+        Self::Wait {
+            mode: WaitMode::Timed,
+            time,
+            message: String::new(),
+            continue_key: Vec::new(),
+            pass_through: false,
+        }
+    }
+
+    /// Wait until the continue chord is pressed (former Pause).
+    pub fn continue_key_wait(
+        message: impl Into<String>,
+        continue_key: Vec<String>,
+        pass_through: bool,
+    ) -> Self {
+        Self::Wait {
+            mode: WaitMode::ContinueKey,
+            time: ScalarValue::Int(DEFAULT_WAIT_TIME_MS),
+            message: message.into(),
+            continue_key,
+            pass_through,
+        }
     }
 
     // `type_key` is generated in `wire_keys` from the wire-key registry.
@@ -1696,7 +1732,22 @@ impl ActionKind {
                     format!("{label}: {name} [{chord_s}]")
                 }
             }
-            Self::Wait { time } => format!("Wait {}", time.as_display()),
+            Self::Wait {
+                mode: WaitMode::Timed,
+                time,
+                ..
+            } => format!("Wait {}", time.as_display()),
+            Self::Wait {
+                mode: WaitMode::ContinueKey,
+                message,
+                ..
+            } => {
+                if message.trim().is_empty() {
+                    "Wait for key".into()
+                } else {
+                    format!("Wait: {message}")
+                }
+            }
             Self::Move { point, .. } => format!("Move {}", point.display_label()),
             Self::Click { button, state } => {
                 format!("Click {button} {state}")
@@ -1736,13 +1787,6 @@ impl ActionKind {
                     label.to_string()
                 } else {
                     format!("{label}: {} · {}", data.program, data.atlas)
-                }
-            }
-            Self::Pause { message, .. } => {
-                if message.trim().is_empty() {
-                    label.to_string()
-                } else {
-                    format!("Pause: {message}")
                 }
             }
             Self::LoopJump { mode } => match mode {
@@ -1785,7 +1829,6 @@ mod tests {
 
     const LEAF_KEYS: &[&str] = &[
         "wait",
-        "pause",
         "move",
         "click",
         "key",
@@ -2001,16 +2044,14 @@ mod tests {
             .display_name(),
             "Continue"
         );
-        // Pause with/without message.
-        assert!(!kind("pause").display_name().contains(':'));
+        // Continue-key wait with/without message.
         assert_eq!(
-            ActionKind::Pause {
-                message: "check map".into(),
-                continue_key: Vec::new(),
-                pass_through: false,
-            }
-            .display_name(),
-            "Pause: check map"
+            ActionKind::continue_key_wait("", Vec::new(), false).display_name(),
+            "Wait for key"
+        );
+        assert_eq!(
+            ActionKind::continue_key_wait("check map", Vec::new(), false).display_name(),
+            "Wait: check map"
         );
         // SetVariable lists assigned names, falls back to the bare label.
         assert!(!kind("setvariable").display_name().contains("Set ,"));
@@ -2244,7 +2285,8 @@ mod tests {
     fn omitted_wait_time_defaults_to_one_second() {
         let action: Action = serde_yaml::from_str("type: wait").unwrap();
         match action.kind {
-            ActionKind::Wait { time } => {
+            ActionKind::Wait { mode, time, .. } => {
+                assert_eq!(mode, WaitMode::Timed);
                 assert_eq!(time, ScalarValue::Int(DEFAULT_WAIT_TIME_MS));
             }
             other => panic!("expected Wait, got {other:?}"),

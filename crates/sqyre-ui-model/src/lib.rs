@@ -58,9 +58,7 @@ mod tests {
 
     #[test]
     fn wait_summary_includes_time_ms() {
-        let a = Action::new(ActionKind::Wait {
-            time: ScalarValue::Int(250),
-        });
+        let a = Action::new(ActionKind::timed_wait(ScalarValue::Int(250)));
         let pills = a.tree_summary_pills();
         assert_eq!(pills.len(), 1);
         assert_eq!(pills[0].text, "250 ms");
@@ -395,13 +393,9 @@ mod tests {
             Some(EMPTY_NOT_SET)
         );
 
-        let pause = Action::new(ActionKind::Pause {
-            message: String::new(),
-            continue_key: vec![],
-            pass_through: false,
-        });
+        let wait_key = Action::new(ActionKind::continue_key_wait("", vec![], false));
         assert_eq!(
-            pause
+            wait_key
                 .display_params()
                 .iter()
                 .find(|p| p.label == "Continue")

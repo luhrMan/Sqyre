@@ -792,13 +792,13 @@ mod tests {
     fn create_action_uses_override_defaults() {
         let mut picker = AddActionPicker::default();
         let mut wait = blank_action("wait").unwrap();
-        if let sqyre_domain::ActionKind::Wait { time } = &mut wait.kind {
+        if let sqyre_domain::ActionKind::Wait { time, .. } = &mut wait.kind {
             *time = sqyre_domain::ScalarValue::Int(777);
         }
         picker.defaults.insert("wait".into(), wait);
         let created = picker.create_action("wait").unwrap();
         match created.kind {
-            sqyre_domain::ActionKind::Wait { time } => {
+            sqyre_domain::ActionKind::Wait { time, .. } => {
                 assert_eq!(time, sqyre_domain::ScalarValue::Int(777));
             }
             other => panic!("unexpected {other:?}"),

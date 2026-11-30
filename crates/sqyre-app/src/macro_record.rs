@@ -679,9 +679,7 @@ fn events_to_actions(
     let flush_wait = |actions: &mut Vec<Action>, last_t: &mut Instant, at: Instant| {
         let ms = at.duration_since(*last_t).as_millis() as i64;
         if ms >= t.wait_ms {
-            actions.push(Action::new(ActionKind::Wait {
-                time: ScalarValue::Int(ms),
-            }));
+            actions.push(Action::new(ActionKind::timed_wait(ScalarValue::Int(ms))));
         }
         *last_t = at;
     };

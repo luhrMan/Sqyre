@@ -1512,9 +1512,7 @@ mod else_visibility_tests {
         let root = root_loop(vec![action.clone()]);
         assert!(flattened_visible_ids(&root).contains(&else_id));
 
-        let child = Action::new(ActionKind::Wait {
-            time: ScalarValue::Int(1),
-        });
+        let child = Action::new(ActionKind::timed_wait(ScalarValue::Int(1)));
         let child_id = child.id;
         action.else_children_mut().unwrap().push(child);
         assert!(action.disable_else_folder());
@@ -1533,9 +1531,7 @@ mod tail_void_tests {
     use sqyre_domain::{root_loop, Action, ActionId, ActionKind, ScalarValue};
 
     fn wait() -> Action {
-        Action::new(ActionKind::Wait {
-            time: ScalarValue::Int(1),
-        })
+        Action::new(ActionKind::timed_wait(ScalarValue::Int(1)))
     }
 
     fn frame(

@@ -98,7 +98,7 @@ pub fn demo_macro() -> Macro {
     }
 
     let mut wait = blank_action("wait").expect("wait");
-    if let ActionKind::Wait { time } = &mut wait.kind {
+    if let ActionKind::Wait { time, .. } = &mut wait.kind {
         *time = ScalarValue::Int(500);
     }
 
@@ -156,7 +156,7 @@ pub fn demo_macro() -> Macro {
 /// Second macro so the Macros sidebar shows tags / hotkeys.
 pub fn demo_utility_macro() -> Macro {
     let mut wait = blank_action("wait").expect("wait");
-    if let ActionKind::Wait { time } = &mut wait.kind {
+    if let ActionKind::Wait { time, .. } = &mut wait.kind {
         *time = ScalarValue::Int(250);
     }
     let mut m = Macro::new("Quick Pause", 0, vec!["f8".into()]);

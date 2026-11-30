@@ -11,9 +11,7 @@ use std::time::Duration;
 fn sample_macro() -> Macro {
     let mut m = Macro::new("bench", 0, vec![]);
     m.root = sqyre_domain::root_loop(vec![
-        Action::new(ActionKind::Wait {
-            time: ScalarValue::Int(25),
-        }),
+        Action::new(ActionKind::timed_wait(ScalarValue::Int(25))),
         Action::new(ActionKind::Loop {
             name: "inner".into(),
             count: ScalarValue::Int(3),

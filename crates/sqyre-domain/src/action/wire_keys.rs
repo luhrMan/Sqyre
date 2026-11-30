@@ -65,7 +65,6 @@ define_action_wire_keys! {
     fields ForEachRow => "foreachrow" / TagForEachRow,
     fields ForEachCell => "foreachcell" / TagForEachCell,
     fields Wait => "wait" / TagWait,
-    fields Pause => "pause" / TagPause,
     fields Move => "move" / TagMove,
     fields Click => "click" / TagClick,
     fields Key => "key" / TagKey,

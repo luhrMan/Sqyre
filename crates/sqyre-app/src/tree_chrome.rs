@@ -677,9 +677,7 @@ mod tests {
         let interact = 18.0;
         assert_eq!(paint_metrics::default_row_height(interact), ICON_SIZE);
 
-        let wait = Action::new(ActionKind::Wait {
-            time: ScalarValue::Int(100),
-        });
+        let wait = Action::new(ActionKind::timed_wait(ScalarValue::Int(100)));
         assert_eq!(action_row_height(&wait, interact), ICON_SIZE);
 
         let empty_search = Action::new(ActionKind::ImageSearch(Box::new(
@@ -781,9 +779,7 @@ mod tests {
     #[test]
     fn middle_click_on_action_row_sets_middle_clicked() {
         let ctx = egui::Context::default();
-        let action = Action::new(ActionKind::Wait {
-            time: ScalarValue::Int(100),
-        });
+        let action = Action::new(ActionKind::timed_wait(ScalarValue::Int(100)));
         let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(400.0, 200.0));
         let mut at = egui::pos2(24.0, 12.0);
         let mut saw_click = false;
@@ -829,9 +825,7 @@ mod tests {
     #[test]
     fn paint_wait_row_smoke() {
         with_ui(|ui| {
-            let action = Action::new(ActionKind::Wait {
-                time: ScalarValue::Int(100),
-            });
+            let action = Action::new(ActionKind::timed_wait(ScalarValue::Int(100)));
             let result = paint_test_row(ui, &action, false);
             assert_eq!(result.action, RowAction::None);
         });
@@ -840,9 +834,7 @@ mod tests {
     #[test]
     fn paint_action_row_drag_handles_are_icon_and_grip_only() {
         with_ui(|ui| {
-            let action = Action::new(ActionKind::Wait {
-                time: ScalarValue::Int(100),
-            });
+            let action = Action::new(ActionKind::timed_wait(ScalarValue::Int(100)));
             // Wide row so empty space / pills sit between icon and grip.
             let wide = egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(400.0, 40.0));
             ui.scope_builder(egui::UiBuilder::new().max_rect(wide), |ui| {
@@ -883,9 +875,7 @@ mod tests {
 
     #[test]
     fn paint_action_row_grip_exposes_drag_label() {
-        let action = Action::new(ActionKind::Wait {
-            time: ScalarValue::Int(100),
-        });
+        let action = Action::new(ActionKind::timed_wait(ScalarValue::Int(100)));
         let mut harness = egui_kittest::Harness::builder()
             .with_size(egui::vec2(400.0, 80.0))
             .build_ui(|ui| {
@@ -902,9 +892,7 @@ mod tests {
 
     #[test]
     fn drag_spots_show_grab_cursor() {
-        let action = Action::new(ActionKind::Wait {
-            time: ScalarValue::Int(100),
-        });
+        let action = Action::new(ActionKind::timed_wait(ScalarValue::Int(100)));
         let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(400.0, 80.0));
         let wide = egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(400.0, 40.0));
         let ctx = egui::Context::default();
@@ -1199,9 +1187,7 @@ mod tests {
         assert!(row_visually_disabled(false, true));
         assert!(!row_visually_disabled(false, false));
 
-        let child = Action::new(ActionKind::Wait {
-            time: ScalarValue::Int(1),
-        });
+        let child = Action::new(ActionKind::timed_wait(ScalarValue::Int(1)));
         assert!(!child.disabled);
         let mut harness = egui_kittest::Harness::builder()
             .with_size(egui::vec2(480.0, 280.0))
@@ -1286,9 +1272,7 @@ mod tests {
         harness.run();
         assert_eq!(harness.state().picked, RowAction::AddElse);
 
-        let wait = Action::new(ActionKind::Wait {
-            time: ScalarValue::Int(1),
-        });
+        let wait = Action::new(ActionKind::timed_wait(ScalarValue::Int(1)));
         let mut harness = menu_harness(wait);
         open_row_menu(&mut harness, "Wait");
         assert!(harness.query_by_label(MENU_ADD_ELSE).is_none());
@@ -1297,9 +1281,7 @@ mod tests {
 
     #[test]
     fn disabled_row_is_labeled_and_offers_enable() {
-        let mut action = Action::new(ActionKind::Wait {
-            time: ScalarValue::Int(1),
-        });
+        let mut action = Action::new(ActionKind::timed_wait(ScalarValue::Int(1)));
         action.disabled = true;
         let mut harness = menu_harness(action);
         let label = format!("{} (disabled)", action_type_label("wait"));

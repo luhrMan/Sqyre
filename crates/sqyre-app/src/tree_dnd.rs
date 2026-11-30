@@ -92,9 +92,7 @@ mod tests {
                     id: grandchild_id,
                     disabled: false,
                     else_enabled: None,
-                    kind: ActionKind::Wait {
-                        time: ScalarValue::Int(1),
-                    },
+                    kind: ActionKind::timed_wait(ScalarValue::Int(1)),
                 }],
             },
         };

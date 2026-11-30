@@ -48,7 +48,7 @@ pub fn test_action(kind: ActionKind) -> Action {
     Action::new(kind)
 }
 
-/// `test_action!(ActionKind::Wait { time: ScalarValue::Int(1) })`
+/// `test_action!(ActionKind::timed_wait(ScalarValue::Int(1)))`
 #[doc(hidden)]
 #[macro_export]
 macro_rules! test_action {
@@ -61,7 +61,7 @@ macro_rules! test_action {
 mod tests {
     use super::*;
     use crate::{
-        action_type_label, PressState, ScalarValue, ACTION_KIND_COUNT, CELL_COORDINATES,
+        action_type_label, PressState, ScalarValue, WaitMode, ACTION_KIND_COUNT, CELL_COORDINATES,
         DEFAULT_SEARCH_AREA, DEFAULT_SMOOTH_LOW, DEFAULT_WAIT_TIME_MS, GENERAL_PROGRAM,
         IMAGE_SEARCH_REFERENCE, PROGRAM_DELIMITER,
     };
@@ -106,7 +106,8 @@ mod tests {
     fn blank_wait_defaults_to_one_second() {
         let a = blank_action("wait").unwrap();
         match a.kind {
-            ActionKind::Wait { time } => {
+            ActionKind::Wait { mode, time, .. } => {
+                assert_eq!(mode, WaitMode::Timed);
                 assert_eq!(time, ScalarValue::Int(DEFAULT_WAIT_TIME_MS));
             }
             other => panic!("expected Wait, got {other:?}"),

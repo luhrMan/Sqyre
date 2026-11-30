@@ -192,19 +192,10 @@ const ACTION_TYPE_TABLE: &[ActionTypeMeta] = &[
     ActionTypeMeta {
         type_key: "wait",
         label: "Wait",
-        description: "Pauses for a fixed number of milliseconds, then continues.",
+        description: "Sleeps for a duration or until you press the continue key.",
         color_category: "Wait",
         color_key: ACTION_COLOR_KEY_WAIT,
         icon: "⏱",
-        delay_class: DelayClass::None,
-    },
-    ActionTypeMeta {
-        type_key: "pause",
-        label: "Pause",
-        description: "Halts the macro until you press the continue key.",
-        color_category: "Wait",
-        color_key: ACTION_COLOR_KEY_WAIT,
-        icon: "⏸",
         delay_class: DelayClass::None,
     },
     ActionTypeMeta {
@@ -394,11 +385,9 @@ mod tests {
     }
 
     #[test]
-    fn wait_pause_use_wait_bucket() {
+    fn wait_uses_wait_bucket() {
         assert_eq!(action_color_category("wait"), "Wait");
-        assert_eq!(action_color_category("pause"), "Wait");
         assert_eq!(action_color_key("wait"), ACTION_COLOR_KEY_WAIT);
-        assert_eq!(action_color_key("pause"), ACTION_COLOR_KEY_WAIT);
     }
 
     #[test]

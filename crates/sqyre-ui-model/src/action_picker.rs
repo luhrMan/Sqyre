@@ -90,7 +90,7 @@ mod tests {
     #[test]
     fn wait_pause_picker_bucket_matches_appearance() {
         assert_eq!(action_picker_category("wait"), "Wait");
-        assert_eq!(action_picker_category("pause"), "Wait");
+        assert_eq!(action_picker_category("wait"), "Wait");
         assert!(ACTION_PICKER_CATEGORIES.contains(&"Wait"));
         assert!(
             ACTION_COLOR_CATEGORIES

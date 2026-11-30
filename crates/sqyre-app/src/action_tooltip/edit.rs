@@ -74,19 +74,86 @@ pub fn paint_edit_fields(
     let active_macro = *active_macro;
     match &mut draft.kind {
         ActionKind::LoopJump { mode } => edit_control_flow::paint_loop_jump(ui, mode),
-        ActionKind::Wait { time } => {
+        ActionKind::Wait {
+            mode,
+            time,
+            message,
+            continue_key,
+            pass_through,
+        } => {
             tip_wrapped_section(ui, |ui| {
-                scalar_field(
+                combo_enum(
                     ui,
                     egui_phosphor::regular::TIMER,
-                    "Time (ms)",
-                    h::WAIT_TIME,
-                    time,
-                    theme.known_vars,
-                    theme.is_dark,
-                    active_macro,
+                    "Mode",
+                    h::WAIT_TIMING,
+                    mode,
+                    &sqyre_domain::WaitMode::ALL,
+                    sqyre_domain::WaitMode::ui_label,
                 );
             });
+            match *mode {
+                sqyre_domain::WaitMode::Timed => {
+                    tip_wrapped_section(ui, |ui| {
+                        scalar_field(
+                            ui,
+                            egui_phosphor::regular::TIMER,
+                            "Time (ms)",
+                            h::WAIT_TIME,
+                            time,
+                            theme.known_vars,
+                            theme.is_dark,
+                            active_macro,
+                        );
+                    });
+                }
+                sqyre_domain::WaitMode::ContinueKey => {
+                    tip_section(ui, |ui| {
+                        var_ref_field(
+                            ui,
+                            egui_phosphor::regular::CHAT_TEXT,
+                            "Message",
+                            message,
+                            *theme,
+                            h::WAIT_CONTINUE_MESSAGE,
+                            W_TEXT,
+                            active_macro,
+                        );
+                    });
+                    tip_section(ui, |ui| {
+                        let record_enabled = !hotkey_record.is_open() && !key_record.is_open();
+                        let mut record_clicked = false;
+                        let mut trailing = |ui: &mut egui::Ui| {
+                            if crate::widgets::record_icon_button(
+                                ui,
+                                "Record continue chord",
+                                record_enabled,
+                            )
+                            .clicked()
+                            {
+                                record_clicked = true;
+                            }
+                        };
+                        string_list_field_opts(
+                            ui,
+                            egui_phosphor::regular::KEYBOARD,
+                            "Continue keys (one per line)",
+                            continue_key,
+                            h::WAIT_CONTINUE_KEYS,
+                            Some(&mut trailing),
+                        );
+                        if record_clicked {
+                            hotkey_record.open(macro_hotkeys);
+                        }
+                    });
+                    tip_wrapped_section(ui, |ui| {
+                        help::tip(
+                            ui.checkbox(pass_through, "Pass through"),
+                            h::WAIT_PASS_THROUGH,
+                        );
+                    });
+                }
+            }
         }
         ActionKind::Click { button, state } => {
             tip_section(ui, |ui| {
@@ -191,56 +258,6 @@ pub fn paint_edit_fields(
                         |d| d.speed(1).range(MIN_SMOOTH_DELAY_MS..=MAX_SMOOTH_DELAY_MS),
                     );
                 });
-            });
-        }
-        ActionKind::Pause {
-            message,
-            continue_key,
-            pass_through,
-        } => {
-            tip_section(ui, |ui| {
-                var_ref_field(
-                    ui,
-                    egui_phosphor::regular::CHAT_TEXT,
-                    "Message",
-                    message,
-                    *theme,
-                    h::PAUSE_MESSAGE,
-                    W_TEXT,
-                    active_macro,
-                );
-            });
-            tip_section(ui, |ui| {
-                let record_enabled = !hotkey_record.is_open() && !key_record.is_open();
-                let mut record_clicked = false;
-                let mut trailing = |ui: &mut egui::Ui| {
-                    if crate::widgets::record_icon_button(
-                        ui,
-                        "Record continue chord",
-                        record_enabled,
-                    )
-                    .clicked()
-                    {
-                        record_clicked = true;
-                    }
-                };
-                string_list_field_opts(
-                    ui,
-                    egui_phosphor::regular::KEYBOARD,
-                    "Continue keys (one per line)",
-                    continue_key,
-                    h::PAUSE_CONTINUE,
-                    Some(&mut trailing),
-                );
-                if record_clicked {
-                    hotkey_record.open(macro_hotkeys);
-                }
-            });
-            tip_wrapped_section(ui, |ui| {
-                help::tip(
-                    ui.checkbox(pass_through, "Pass through"),
-                    h::PAUSE_PASS_THROUGH,
-                );
             });
         }
         ActionKind::FocusWindow {
@@ -719,9 +736,7 @@ mod tests {
 
     #[test]
     fn apply_rejects_type_change() {
-        let mut live = Action::new(ActionKind::Wait {
-            time: ScalarValue::Int(1),
-        });
+        let mut live = Action::new(ActionKind::timed_wait(ScalarValue::Int(1)));
         let draft = Action {
             id: live.id,
             disabled: false,

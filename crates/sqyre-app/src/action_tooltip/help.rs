@@ -63,11 +63,12 @@ pub const MOVE_SMOOTH_HIGH: &str = "Maximum smooth-move duration in seconds.";
 pub const MOVE_SMOOTH_DELAY: &str =
     "Milliseconds between smooth-move steps (Linux). Windows uses a fixed 10 ms step.";
 
-// --- Pause ---
+// --- Wait (timed / continue key) ---
 
-pub const PAUSE_MESSAGE: &str = "Message shown while the macro is paused.";
-pub const PAUSE_CONTINUE: &str = "Keys that resume the macro (one chord per line).";
-pub const PAUSE_PASS_THROUGH: &str = "Let the continue key also reach the focused app.";
+pub const WAIT_TIMING: &str = "Sleep for a duration, or wait until you press a continue key.";
+pub const WAIT_CONTINUE_MESSAGE: &str = "Message logged while waiting for the continue key.";
+pub const WAIT_CONTINUE_KEYS: &str = "Keys that resume the macro (one chord per line).";
+pub const WAIT_PASS_THROUGH: &str = "Let the continue key also reach the focused app.";
 
 // --- Focus window ---
 
