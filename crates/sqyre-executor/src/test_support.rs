@@ -104,23 +104,39 @@ pub const SEARCH_FIXED_AREA: FixedResolver =
 
 impl CoordinateResolver for FixedResolver {
     fn resolve_point(&self, r: &CoordinateRef, _macro_: &Macro) -> Result<(i32, i32), PortError> {
-        if let Some((r1, c1, _, _)) = r.cell_range() {
+        if let Some(sel) = r.cell_selection() {
+            let Some((r1, c1, r2, c2)) = sel.bounding_range() else {
+                return Ok(self.point);
+            };
             if let Some(cols) = &self.collections {
                 if let Some(FixedCollection {
                     rows,
                     cols: cols_n,
-                    bounds: (lx, ty, rx, by),
+                    bounds,
                 }) = cols.get(r.name())
                 {
-                    let width = rx - lx;
-                    let height = by - ty;
-                    let cx = lx + (c1 - 1) * width / cols_n + width / (cols_n * 2);
-                    let cy = ty + (r1 - 1) * height / rows + height / (rows * 2);
-                    return Ok((cx, cy));
+                    let (r1, c1, r2, c2) = if sel.is_filled_rect() {
+                        (r1, c1, r2, c2)
+                    } else {
+                        let (row, col) = sel.iter().next().unwrap_or((r1, c1));
+                        (row, col, row, col)
+                    };
+                    let (lx, ty, rx, by) = grid_cell_rect(*bounds, *rows, *cols_n, r1, c1, r2, c2)
+                        .ok_or_else(|| {
+                            PortError::invalid(format!(
+                                "cell selection out of bounds for {rows}x{cols_n}"
+                            ))
+                        })?;
+                    return Ok(((lx + rx) / 2, (ty + by) / 2));
                 }
             }
             if self.grid.is_some() {
-                return Ok((c1 * 10, r1 * 10));
+                let (row, col) = if sel.is_filled_rect() {
+                    (r1, c1)
+                } else {
+                    sel.iter().next().unwrap_or((r1, c1))
+                };
+                return Ok((col * 10, row * 10));
             }
         }
         Ok(self.point)
@@ -131,21 +147,22 @@ impl CoordinateResolver for FixedResolver {
         r: &CoordinateRef,
         _macro_: &Macro,
     ) -> Result<(i32, i32, i32, i32), PortError> {
-        if let Some((r1, c1, r2, c2)) = r.cell_range() {
-            if let Some(cols) = &self.collections {
-                if let Some(FixedCollection {
-                    rows,
-                    cols: cols_n,
-                    bounds,
-                }) = cols.get(r.name())
-                {
-                    return grid_cell_rect(*bounds, *rows, *cols_n, r1, c1, r2, c2).ok_or_else(
-                        || {
-                            PortError::invalid(format!(
-                                "cell range {r1},{c1}-{r2},{c2} out of bounds for {rows}x{cols_n}"
-                            ))
-                        },
-                    );
+        if let Some(sel) = r.cell_selection() {
+            if let Some((r1, c1, r2, c2)) = sel.bounding_range() {
+                if let Some(cols) = &self.collections {
+                    if let Some(FixedCollection {
+                        rows,
+                        cols: cols_n,
+                        bounds,
+                    }) = cols.get(r.name())
+                    {
+                        return grid_cell_rect(*bounds, *rows, *cols_n, r1, c1, r2, c2)
+                            .ok_or_else(|| {
+                                PortError::invalid(format!(
+                                    "cell selection {r1},{c1}-{r2},{c2} out of bounds for {rows}x{cols_n}"
+                                ))
+                            });
+                    }
                 }
             }
         }

@@ -175,12 +175,28 @@ impl CoordinateResolver for FixtureResolver<'_> {
                 Ok((var_int(macro_, "foundX")?, var_int(macro_, "foundY")?))
             }
             "Cell Coordinates" => Ok((var_int(macro_, "CellX")?, var_int(macro_, "CellY")?)),
-            name => self
-                .0
-                .rects
-                .get(name)
-                .map(|r| r.center())
-                .ok_or_else(|| PortError::invalid(format!("unknown point {name}"))),
+            name => {
+                let rect = self
+                    .0
+                    .rects
+                    .get(name)
+                    .ok_or_else(|| PortError::invalid(format!("unknown point {name}")))?;
+                if let Some(sel) = r.cell_selection() {
+                    if sel.is_filled_rect() {
+                        let (lx, ty, rx, by) = self.resolve_search_area(r, macro_)?;
+                        return Ok(((lx + rx) / 2, (ty + by) / 2));
+                    }
+                    let (row, col) = sel
+                        .iter()
+                        .next()
+                        .ok_or_else(|| PortError::invalid("empty cell selection"))?;
+                    let (lx, ty, rx, by) =
+                        grid_cell_rect(rect.ltrb(0), 1, 2, row, col, row, col)
+                            .ok_or_else(|| PortError::invalid("cell out of range"))?;
+                    return Ok(((lx + rx) / 2, (ty + by) / 2));
+                }
+                Ok(rect.center())
+            }
         }
     }
 
@@ -194,7 +210,10 @@ impl CoordinateResolver for FixtureResolver<'_> {
             .rects
             .get(r.name())
             .ok_or_else(|| PortError::invalid(format!("unknown area {}", r.name())))?;
-        if let Some((r1, c1, r2, c2)) = r.cell_range() {
+        if let Some(sel) = r.cell_selection() {
+            let (r1, c1, r2, c2) = sel
+                .bounding_range()
+                .ok_or_else(|| PortError::invalid("empty cell selection"))?;
             return grid_cell_rect(rect.ltrb(0), 1, 2, r1, c1, r2, c2)
                 .ok_or_else(|| PortError::invalid("cell out of range"));
         }

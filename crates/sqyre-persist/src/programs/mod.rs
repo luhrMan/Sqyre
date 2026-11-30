@@ -411,6 +411,14 @@ Demo:
             .resolve_point(&CoordinateRef("Demo~inv@1,1-1,1".into()), &m)
             .unwrap();
         assert_eq!(center, (25, 25));
+        let sparse_box = cat
+            .resolve_search_area(&CoordinateRef("Demo~inv@1,1+2,2".into()), &m)
+            .unwrap();
+        assert_eq!(sparse_box, (0, 0, 100, 100));
+        let sparse_point = cat
+            .resolve_point(&CoordinateRef("Demo~inv@1,1+2,2".into()), &m)
+            .unwrap();
+        assert_eq!(sparse_point, (25, 25));
     }
 
     #[test]

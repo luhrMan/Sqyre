@@ -137,7 +137,16 @@ impl ProgramCatalog {
         r: &CoordinateRef,
         macro_: &Macro,
     ) -> std::result::Result<(i32, i32), PortError> {
-        if r.is_collection() {
+        if let Some(sel) = r.cell_selection() {
+            if !sel.is_filled_rect() {
+                let (row, col) = sel
+                    .iter()
+                    .next()
+                    .ok_or_else(|| PortError::invalid("empty cell selection"))?;
+                let (lx, ty, rx, by) =
+                    self.resolve_collection_cells(r, macro_, row, col, row, col)?;
+                return Ok(((lx + rx) / 2, (ty + by) / 2));
+            }
             let (lx, ty, rx, by) = self.resolve_search_area(r, macro_)?;
             return Ok(((lx + rx) / 2, (ty + by) / 2));
         }
@@ -162,7 +171,10 @@ impl ProgramCatalog {
         r: &CoordinateRef,
         macro_: &Macro,
     ) -> std::result::Result<(i32, i32, i32, i32), PortError> {
-        if let Some((r1, c1, r2, c2)) = r.cell_range() {
+        if let Some(sel) = r.cell_selection() {
+            let (r1, c1, r2, c2) = sel
+                .bounding_range()
+                .ok_or_else(|| PortError::invalid("empty cell selection"))?;
             return self.resolve_collection_cells(r, macro_, r1, c1, r2, c2);
         }
         let key = self.resolution_key().to_string();
