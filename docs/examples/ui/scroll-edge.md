@@ -6,12 +6,12 @@ A floating scrollbar is placed from the frame or pane that owns the edge, not by
 
 ## Rules
 
-- Two placements exist. **Lane**: the scroll keeps the rect egui assigned and the parent's clip. **Frame**: the bar's outer edge is the frame fill edge (the content box plus that frame's `inner_margin`). The stroke is the next pixel.
-- The caller chooses the placement. `show_scroll_edge` / `show_scroll_edge_fit` / `show_dialog_scroll` are Frame. `show_overflow` is Lane.
-- A Frame scroll that *is* the frame body always uses that frame's margin. A descendant uses the fill edge only on an axis whose available edge is the same physical pixel as the frame's content edge. A narrower column keeps its own edge.
-- In a split pane, Frame X is the separator span stored when the pane was built, when the scroll ends on that pane's content edge.
-- A Lane strip never grows its clip out to a stroke. Buttons in the strip stay inside the window at every UI scale.
-- A Frame scroll reports a parent claim that does not include the reclaimed margin, so the frame does not grow a second copy of its padding.
+- Every scrollbar uses the frame fill edge: the content box plus that frame's `inner_margin`. The stroke is the next pixel. Lists, menus, overflow strips, and the overlay icon grid all use it.
+- The frame body always extends by that margin. A descendant extends only on an axis whose available edge is the same physical pixel as the frame's content edge. A narrower column keeps its own edge.
+- A scroll with a cap (`show_dialog_scroll`, `show_overflow`) extends only an axis whose cap already fills the lane. A one-row strip does not grow down to the frame bottom.
+- In a split pane, X is the separator span stored when the pane was built, when the scroll ends on that pane's content edge.
+- The clip grows only by the reclaimed margin. Widgets outside the window stay clipped.
+- The parent claim does not include the reclaimed margin, so the frame does not grow a second copy of its padding.
 
 ## Examples
 
@@ -21,6 +21,8 @@ A floating scrollbar is placed from the frame or pane that owns the edge, not by
   `Test: crates/sqyre-app/src/widgets/scroll.rs::column_bound_scroll_does_not_expand_past_a_gap`
 - the one where an overflow strip shares a short frame with other content at several UI scales → its buttons are not painted outside the window  
   `Test: crates/sqyre-app/src/widgets/scroll.rs::overflow_strip_stays_inside_the_frame_across_ui_scales`
+- the one where an overflow strip fills the frame width at several UI scales → its scrollbar sits one stroke inside the border  
+  `Test: crates/sqyre-app/src/widgets/scroll.rs::overflow_scrollbar_sits_on_the_frame_edge`
 - the one where a list fills a split pane → the scrollbar reaches the separator the pane was created with  
   `Test: crates/sqyre-app/src/widgets/scroll.rs::scroll_viewport_expands_to_split_separator`
 

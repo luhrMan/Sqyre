@@ -36,8 +36,7 @@ Index: [`docs/examples/README.md`](../../docs/examples/README.md). Headless test
 | `fit_dialog_popup` / `dialog_constrain_rect` | Dialog max bounds |
 | `parent_popup` / `register_nested_popup` | Parent popup that stays open over nested layers |
 | `confirm_cancel_row` / `confirm_choice_row` / `dismiss_row` / `save_row` | Right-aligned dialog buttons via `right_button_row` |
-| `show_scroll_edge` / `show_scroll_edge_fit` / `show_dialog_scroll` | Frame edge: bar on the fill edge or the pane separator |
-| `show_overflow` | Lane: paint in place when it fits; scroll inside that rect |
+| `show_scroll_edge` / `show_scroll_edge_fit` / `show_dialog_scroll` / `show_overflow` | Bar on the frame fill edge or the pane separator |
 | `popup_scroll_max_height` | Cap a popup scroll without ballooning the parent |
 | `focus_nav::is_top_layer` | "May this surface take keys" — immune to lingering closed Areas |
 | `consume_escape` | Esc closes the topmost layer only |
