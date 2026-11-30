@@ -686,7 +686,7 @@ pub(crate) fn paint_zoomable_atlas_preview(
     members: &[String],
     view: &mut ImageViewTransform,
 ) {
-    use sqyre_domain::{AtlasLayout, AtlasNode, CoordinateRef, Macro, NavDir};
+    use sqyre_domain::{assemble_atlas_nodes, AtlasLayout, CoordinateRef, Macro, NavDir};
 
     crate::widgets::section_separator(ui);
     crate::action_tooltip::help::tip(
@@ -695,32 +695,28 @@ pub(crate) fn paint_zoomable_atlas_preview(
     );
 
     let empty_macro = Macro::new("", 0, vec![]);
-    let mut nodes = Vec::new();
-    let mut unresolved = Vec::new();
-    for name in members {
-        let Ok(col) = catalog.lookup_collection(&if program.is_empty() {
-            CoordinateRef(name.clone())
-        } else {
-            CoordinateRef(format!("{program}~{name}"))
-        }) else {
-            unresolved.push(name.clone());
-            continue;
-        };
-        if col.rows < 1 || col.cols < 1 {
-            unresolved.push(name.clone());
-            continue;
-        }
-        let cell = CoordinateRef::collection(program, name, 1, 1, col.rows, col.cols);
-        match catalog.resolve_search_area(&cell, &empty_macro) {
-            Ok(bounds) => nodes.push(AtlasNode {
-                collection: name.clone(),
-                bounds,
-                rows: col.rows,
-                cols: col.cols,
-            }),
-            Err(_) => unresolved.push(name.clone()),
-        }
-    }
+    let (nodes, faults) = assemble_atlas_nodes(
+        program,
+        members,
+        |name| {
+            let r = if program.is_empty() {
+                CoordinateRef(name.to_string())
+            } else {
+                CoordinateRef(format!("{program}~{name}"))
+            };
+            let col = catalog.lookup_collection(&r).map_err(|e| e.to_string())?;
+            Ok((col.rows, col.cols))
+        },
+        |cell| {
+            catalog
+                .resolve_search_area(cell, &empty_macro)
+                .map_err(|e| e.to_string())
+        },
+    );
+    let unresolved: Vec<String> = faults
+        .iter()
+        .map(|fault| fault.collection().to_string())
+        .collect();
 
     if !unresolved.is_empty() {
         crate::widgets::warn_icon(ui, &format!("Unresolved: {}", unresolved.join(", ")));

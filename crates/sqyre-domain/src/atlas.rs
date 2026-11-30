@@ -1,6 +1,7 @@
 //! Pure atlas layout: Collections placed by screen bounds, neighbors by geometry.
 
 use crate::grid::grid_cell_rect;
+use crate::scalar::CoordinateRef;
 use serde::{Deserialize, Serialize};
 
 /// One Collection member of an atlas, with resolved pixel bounds and grid size.
@@ -40,6 +41,83 @@ pub enum NavDir {
 
 /// Allowed perpendicular overlap slack when judging edge clearance (pixels).
 const EDGE_SLACK: i32 = 4;
+
+/// Why one atlas member could not become an [`AtlasNode`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum AtlasMemberFault {
+    Lookup {
+        collection: String,
+        detail: String,
+    },
+    BadGrid {
+        collection: String,
+        rows: i32,
+        cols: i32,
+    },
+    Bounds {
+        collection: String,
+        detail: String,
+    },
+}
+
+impl AtlasMemberFault {
+    pub fn collection(&self) -> &str {
+        match self {
+            Self::Lookup { collection, .. }
+            | Self::BadGrid { collection, .. }
+            | Self::Bounds { collection, .. } => collection,
+        }
+    }
+}
+
+/// Resolve each member into an [`AtlasNode`].
+///
+/// `lookup` returns the collection grid `(rows, cols)`. `resolve_area` returns
+/// the pixel bounds of the full grid (`1,1` through `rows,cols`). A failure is
+/// recorded and the remaining members still run.
+pub fn assemble_atlas_nodes(
+    program: &str,
+    members: &[String],
+    lookup: impl Fn(&str) -> Result<(i32, i32), String>,
+    resolve_area: impl Fn(&CoordinateRef) -> Result<(i32, i32, i32, i32), String>,
+) -> (Vec<AtlasNode>, Vec<AtlasMemberFault>) {
+    let mut nodes = Vec::with_capacity(members.len());
+    let mut faults = Vec::new();
+    for name in members {
+        let (rows, cols) = match lookup(name) {
+            Ok(grid) => grid,
+            Err(detail) => {
+                faults.push(AtlasMemberFault::Lookup {
+                    collection: name.clone(),
+                    detail,
+                });
+                continue;
+            }
+        };
+        if rows < 1 || cols < 1 {
+            faults.push(AtlasMemberFault::BadGrid {
+                collection: name.clone(),
+                rows,
+                cols,
+            });
+            continue;
+        }
+        let cell = CoordinateRef::collection(program, name, 1, 1, rows, cols);
+        match resolve_area(&cell) {
+            Ok(bounds) => nodes.push(AtlasNode {
+                collection: name.clone(),
+                bounds,
+                rows,
+                cols,
+            }),
+            Err(detail) => faults.push(AtlasMemberFault::Bounds {
+                collection: name.clone(),
+                detail,
+            }),
+        }
+    }
+    (nodes, faults)
+}
 
 impl AtlasLayout {
     pub fn new(nodes: Vec<AtlasNode>) -> Self {
@@ -294,6 +372,50 @@ fn spans_overlap(a0: i32, a1: i32, b0: i32, b1: i32) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn assemble_keeps_good_members_and_records_faults() {
+        let members = vec!["Ok".into(), "Bad".into(), "Miss".into(), "Area".into()];
+        let (nodes, faults) = assemble_atlas_nodes(
+            "Game",
+            &members,
+            |name| match name {
+                "Ok" | "Area" => Ok((2, 3)),
+                "Bad" => Ok((0, 2)),
+                _ => Err("missing".into()),
+            },
+            |cell| {
+                if cell.as_str().starts_with("Game~Area@") {
+                    Err("no area".into())
+                } else {
+                    Ok((0, 0, 10, 10))
+                }
+            },
+        );
+        assert_eq!(nodes.len(), 1);
+        assert_eq!(nodes[0].collection, "Ok");
+        assert_eq!(nodes[0].bounds, (0, 0, 10, 10));
+        assert_eq!(nodes[0].rows, 2);
+        assert_eq!(nodes[0].cols, 3);
+        assert!(matches!(
+            &faults[0],
+            AtlasMemberFault::BadGrid {
+                collection,
+                rows: 0,
+                cols: 2,
+            } if collection == "Bad"
+        ));
+        assert!(matches!(
+            &faults[1],
+            AtlasMemberFault::Lookup { collection, detail }
+                if collection == "Miss" && detail == "missing"
+        ));
+        assert!(matches!(
+            &faults[2],
+            AtlasMemberFault::Bounds { collection, detail }
+                if collection == "Area" && detail == "no area"
+        ));
+    }
 
     fn node(name: &str, bounds: (i32, i32, i32, i32), rows: i32, cols: i32) -> AtlasNode {
         AtlasNode {

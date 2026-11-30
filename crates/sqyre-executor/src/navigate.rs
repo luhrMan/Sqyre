@@ -5,8 +5,8 @@ use crate::ctx::{Executor, RunChildrenFn};
 use crate::error::{ExecError, FlowSignal, Result};
 use crate::resolve::{resolve_int, resolve_text};
 use sqyre_domain::{
-    Action, ActionId, ActionKind, AtlasLayout, AtlasNode, AtlasPos, CoordinateRef, Macro, NavDir,
-    NavInputs, NavOptions, NavOutputs, NavPressMode, NavSelectAction, NavSelectDevice,
+    Action, ActionId, ActionKind, AtlasLayout, AtlasMemberFault, AtlasPos, CoordinateRef, Macro,
+    NavDir, NavInputs, NavOptions, NavOutputs, NavPressMode, NavSelectAction, NavSelectDevice,
     NavigateSelectData, ScalarValue,
 };
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -68,29 +68,22 @@ pub(crate) fn execute_navigate_select(
         )));
     }
 
-    let mut nodes = Vec::with_capacity(members.len());
-    for name in &members {
-        let (rows, cols) = resolver.collection_grid(&data.program, name).map_err(|e| {
-            ExecError::Message(format!(
-                "navigate select: collection {}/{}: {e}",
-                data.program, name
-            ))
-        })?;
-        if rows < 1 || cols < 1 {
-            return Err(ExecError::Message(format!(
-                "navigate select: invalid grid {rows}x{cols} for {name}"
-            )));
-        }
-        let cell = CoordinateRef::collection(&data.program, name, 1, 1, rows, cols);
-        let bounds = resolver.resolve_search_area(&cell, macro_).map_err(|e| {
-            ExecError::Message(format!("navigate select: resolve bounds for {name}: {e}"))
-        })?;
-        nodes.push(AtlasNode {
-            collection: name.clone(),
-            bounds,
-            rows,
-            cols,
-        });
+    let (nodes, faults) = sqyre_domain::assemble_atlas_nodes(
+        &data.program,
+        &members,
+        |name| {
+            resolver
+                .collection_grid(&data.program, name)
+                .map_err(|e| e.to_string())
+        },
+        |cell| {
+            resolver
+                .resolve_search_area(cell, macro_)
+                .map_err(|e| e.to_string())
+        },
+    );
+    if let Some(fault) = faults.first() {
+        return Err(navigate_member_error(&data.program, fault));
     }
     let layout = AtlasLayout::new(nodes);
 
@@ -361,6 +354,22 @@ fn on_nav(
         ),
     );
     Ok(())
+}
+
+fn navigate_member_error(program: &str, fault: &AtlasMemberFault) -> ExecError {
+    ExecError::Message(match fault {
+        AtlasMemberFault::Lookup { collection, detail } => {
+            format!("navigate select: collection {program}/{collection}: {detail}")
+        }
+        AtlasMemberFault::BadGrid {
+            collection,
+            rows,
+            cols,
+        } => format!("navigate select: invalid grid {rows}x{cols} for {collection}"),
+        AtlasMemberFault::Bounds { collection, detail } => {
+            format!("navigate select: resolve bounds for {collection}: {detail}")
+        }
+    })
 }
 
 fn resolve_atlas_name(macro_: &Macro, atlas: &str, inputs: &NavInputs) -> Result<String> {
