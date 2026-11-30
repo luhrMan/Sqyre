@@ -361,174 +361,159 @@ pub(crate) fn collect_commands(src: CommandSources<'_>) -> Vec<CommandItem> {
     out
 }
 
-struct CatalogKind {
-    tab: EditorTab,
-    new_title: Option<&'static str>,
-    /// Canonical model glyph ([`crate::model_icons`]) — same icon as the tab.
+/// One app destination. The palette lists every row. Rows with [`Self::menu_title`]
+/// are also the toolbar builder menu, so a new builder is one entry here.
+struct NavCommand {
+    title: &'static str,
+    hint: &'static str,
     icon: &'static str,
-    open_keys: &'static [&'static str],
+    kind: CommandKind,
+    keywords: &'static [&'static str],
+    needs_macros: bool,
+    /// Toolbar builder-menu label. `None` keeps the row palette-only.
+    menu_title: Option<&'static str>,
+    menu_glyph: Option<&'static str>,
+    /// Spaces between [`Self::menu_glyph`] and [`Self::menu_title`].
+    menu_spaces: u8,
 }
 
-fn catalog_kinds() -> &'static [CatalogKind] {
-    use crate::model_icons as mi;
-    &[
-        CatalogKind {
-            tab: EditorTab::Programs,
-            new_title: Some("New Program"),
-            icon: mi::PROGRAM,
-            open_keys: &["program", "model", "goto"],
-        },
-        CatalogKind {
-            tab: EditorTab::Items,
-            new_title: Some("New Item"),
-            icon: mi::ITEM,
-            open_keys: &["item", "model", "goto"],
-        },
-        CatalogKind {
-            tab: EditorTab::Masks,
-            new_title: Some("New Mask"),
-            icon: mi::MASK,
-            open_keys: &["mask", "model", "goto"],
-        },
-        CatalogKind {
-            tab: EditorTab::ScreenCap,
-            new_title: None,
-            icon: egui_phosphor::regular::CAMERA,
-            open_keys: &[
-                "screencap",
-                "screen",
-                "capture",
-                "screenshot",
-                "tools",
-                "goto",
-            ],
-        },
-        CatalogKind {
-            tab: EditorTab::MatchCheck,
-            new_title: None,
-            icon: egui_phosphor::regular::MAGNIFYING_GLASS,
-            open_keys: &[
-                "matchcheck",
-                "match",
-                "heatmap",
-                "template",
-                "tools",
-                "goto",
-            ],
-        },
-        CatalogKind {
-            tab: EditorTab::Points,
-            new_title: Some("New Point"),
-            icon: mi::POINT,
-            open_keys: &["point", "coordinate", "model", "goto"],
-        },
-        CatalogKind {
-            tab: EditorTab::SearchAreas,
-            new_title: Some("New Search Area"),
-            icon: mi::SEARCH_AREA,
-            open_keys: &["search", "area", "model", "goto"],
-        },
-        CatalogKind {
-            tab: EditorTab::Collections,
-            new_title: Some("New Collection"),
-            icon: mi::COLLECTION,
-            open_keys: &["collection", "model", "goto"],
-        },
-        CatalogKind {
-            tab: EditorTab::Atlases,
-            new_title: Some("New Atlas"),
-            icon: mi::ATLAS,
-            open_keys: &["atlas", "model", "goto"],
-        },
-        CatalogKind {
-            tab: EditorTab::Overlay,
-            new_title: Some("New Overlay Button"),
-            icon: mi::OVERLAY,
-            open_keys: &["overlay", "button", "model", "tools", "goto"],
-        },
-    ]
+const NAV_BEFORE_TABS: &[NavCommand] = &[NavCommand {
+    title: "Open Data Editor",
+    hint: "Go to",
+    icon: "folder",
+    kind: CommandKind::OpenDataEditor,
+    keywords: &["data", "editor", "catalog", "goto", "model"],
+    needs_macros: false,
+    menu_title: None,
+    menu_glyph: None,
+    menu_spaces: 0,
+}];
+
+const NAV_AFTER_TABS: &[NavCommand] = &[
+    NavCommand {
+        title: "Open Settings",
+        hint: "Go to",
+        icon: "gear",
+        kind: CommandKind::OpenSettings,
+        keywords: &["settings", "preferences", "options", "goto"],
+        needs_macros: false,
+        menu_title: None,
+        menu_glyph: None,
+        menu_spaces: 0,
+    },
+    NavCommand {
+        title: "Open Variables",
+        hint: "Go to",
+        icon: "equals",
+        kind: CommandKind::OpenVariables,
+        keywords: &["variables", "vars", "goto"],
+        needs_macros: true,
+        menu_title: None,
+        menu_glyph: None,
+        menu_spaces: 0,
+    },
+    NavCommand {
+        title: "Open AI Macro Builder",
+        hint: "Go to",
+        icon: "magic-wand",
+        kind: CommandKind::OpenAiMacroBuilder,
+        keywords: &["ai", "prompt", "generate", "import", "goto"],
+        needs_macros: false,
+        menu_title: Some("AI Macro Builder"),
+        menu_glyph: Some(egui_phosphor::regular::SPARKLE),
+        menu_spaces: 1,
+    },
+    NavCommand {
+        title: "Open YAML Macro Builder",
+        hint: "Go to",
+        icon: "code",
+        kind: CommandKind::OpenYamlMacroBuilder,
+        keywords: &["yaml", "import", "schema", "goto"],
+        needs_macros: false,
+        menu_title: Some("YAML Macro Builder"),
+        menu_glyph: Some("{}"),
+        menu_spaces: 2,
+    },
+    NavCommand {
+        title: "Show Macro List",
+        hint: "Go to",
+        icon: "list",
+        kind: CommandKind::ShowMacroList,
+        keywords: &["sidebar", "goto"],
+        needs_macros: false,
+        menu_title: None,
+        menu_glyph: None,
+        menu_spaces: 0,
+    },
+];
+
+pub(crate) struct BuilderMenuEntry {
+    pub label: String,
+    pub kind: CommandKind,
 }
 
-fn catalog_kinds_visible() -> impl Iterator<Item = &'static CatalogKind> {
-    catalog_kinds().iter().filter(|kind| {
-        let _ = kind;
-        true
-    })
+/// Toolbar Macro Builders menu. Same rows the palette lists as "Open …".
+pub(crate) fn builder_menu_entries() -> Vec<BuilderMenuEntry> {
+    NAV_AFTER_TABS
+        .iter()
+        .filter_map(|cmd| {
+            let title = cmd.menu_title?;
+            let glyph = cmd.menu_glyph?;
+            let gap = " ".repeat(usize::from(cmd.menu_spaces));
+            Some(BuilderMenuEntry {
+                label: format!("{glyph}{gap}{title}"),
+                kind: cmd.kind.clone(),
+            })
+        })
+        .collect()
+}
+
+fn push_nav_slice(out: &mut Vec<CommandItem>, cmds: &[NavCommand], has_macros: bool) {
+    for cmd in cmds {
+        if cmd.needs_macros && !has_macros {
+            continue;
+        }
+        out.push(item(
+            cmd.title,
+            cmd.hint,
+            ph(cmd.icon),
+            cmd.kind.clone(),
+            cmd.keywords,
+        ));
+    }
 }
 
 fn push_nav(out: &mut Vec<CommandItem>, has_macros: bool) {
-    out.push(item(
-        "Open Data Editor",
-        "Go to",
-        ph("folder"),
-        CommandKind::OpenDataEditor,
-        &["data", "editor", "catalog", "goto", "model"],
-    ));
-    for kind in catalog_kinds_visible() {
+    push_nav_slice(out, NAV_BEFORE_TABS, has_macros);
+    for tab in EditorTab::menu_order() {
         out.push(item(
-            &format!("Open {}", kind.tab.label()),
+            &format!("Open {}", tab.label()),
             "Go to",
-            CommandIcon::Glyph(kind.icon),
-            CommandKind::OpenEditorTab { tab: kind.tab },
-            kind.open_keys,
+            CommandIcon::Glyph(tab.icon()),
+            CommandKind::OpenEditorTab { tab },
+            tab.palette_keywords(),
         ));
     }
-    out.push(item(
-        "Open Settings",
-        "Go to",
-        ph("gear"),
-        CommandKind::OpenSettings,
-        &["settings", "preferences", "options", "goto"],
-    ));
-    if has_macros {
-        out.push(item(
-            "Open Variables",
-            "Go to",
-            ph("equals"),
-            CommandKind::OpenVariables,
-            &["variables", "vars", "goto"],
-        ));
-    }
-    out.push(item(
-        "Open AI Macro Builder",
-        "Go to",
-        ph("magic-wand"),
-        CommandKind::OpenAiMacroBuilder,
-        &["ai", "prompt", "generate", "import", "goto"],
-    ));
-    out.push(item(
-        "Open YAML Macro Builder",
-        "Go to",
-        ph("code"),
-        CommandKind::OpenYamlMacroBuilder,
-        &["yaml", "import", "schema", "goto"],
-    ));
-    out.push(item(
-        "Show Macro List",
-        "Go to",
-        ph("list"),
-        CommandKind::ShowMacroList,
-        &["sidebar", "goto"],
-    ));
+    push_nav_slice(out, NAV_AFTER_TABS, has_macros);
 }
 
 fn push_new_entities(out: &mut Vec<CommandItem>) {
-    for kind in catalog_kinds_visible() {
-        let Some(title) = kind.new_title else {
+    for tab in EditorTab::menu_order() {
+        let Some(title) = tab.new_entity_title() else {
             continue;
         };
         let mut keys = vec!["create".into(), "add".into(), "new".into()];
         keys.extend(
-            kind.open_keys
+            tab.palette_keywords()
                 .iter()
-                .filter(|s| **s != "goto")
-                .map(|s| (*s).to_string()),
+                .filter(|word| **word != "goto")
+                .map(|word| (*word).to_string()),
         );
         out.push(CommandItem {
-            title: title.into(),
+            title,
             hint: "Data Editor".into(),
             icon: ph("plus"),
-            kind: CommandKind::NewCatalogEntity { tab: kind.tab },
+            kind: CommandKind::NewCatalogEntity { tab },
             keywords: keys,
         });
     }
@@ -561,6 +546,84 @@ fn push_catalog_entities(
     catalog: CatalogView<'_>,
     overlay_buttons: &[OverlayButtonConfig],
 ) {
+    // Every editor tab is named here. A new tab fails to compile until it says
+    // which catalog rows (if any) the palette should open.
+    for tab in EditorTab::menu_order() {
+        match tab {
+            EditorTab::Programs => push_programs(out, catalog),
+            EditorTab::Items => push_program_rows(out, catalog, tab, "Item", |prog| {
+                prog.items
+                    .iter()
+                    .map(|(k, it)| (k.clone(), nonempty_or(it.name.as_str(), k), it.tags.clone()))
+                    .collect()
+            }),
+            EditorTab::Masks => push_program_rows(out, catalog, tab, "Mask", |prog| {
+                prog.masks
+                    .iter()
+                    .map(|(k, mask)| (k.clone(), nonempty_or(mask.name.as_str(), k), Vec::new()))
+                    .collect()
+            }),
+            EditorTab::Points => {
+                let res = catalog.resolution_key().to_string();
+                push_program_rows(out, catalog, tab, "Point", move |prog| {
+                    let Some(points) = prog
+                        .points
+                        .get(res.as_str())
+                        .or_else(|| prog.points.values().next())
+                    else {
+                        return Vec::new();
+                    };
+                    points
+                        .iter()
+                        .map(|(k, pt)| (k.clone(), nonempty_or(pt.name.as_str(), k), Vec::new()))
+                        .collect()
+                });
+            }
+            EditorTab::SearchAreas => {
+                let res = catalog.resolution_key().to_string();
+                push_program_rows(out, catalog, tab, "Search Area", move |prog| {
+                    let Some(areas) = prog
+                        .search_areas
+                        .get(res.as_str())
+                        .or_else(|| prog.search_areas.values().next())
+                    else {
+                        return Vec::new();
+                    };
+                    areas
+                        .iter()
+                        .map(|(k, area)| {
+                            (k.clone(), nonempty_or(area.name.as_str(), k), Vec::new())
+                        })
+                        .collect()
+                });
+            }
+            EditorTab::Collections => {
+                push_program_rows(out, catalog, tab, "Collection", |prog| {
+                    prog.collections
+                        .iter()
+                        .map(|(k, collection)| {
+                            (
+                                k.clone(),
+                                nonempty_or(collection.name.as_str(), k),
+                                Vec::new(),
+                            )
+                        })
+                        .collect()
+                });
+            }
+            EditorTab::Atlases => push_program_rows(out, catalog, tab, "Atlas", |prog| {
+                prog.atlases
+                    .iter()
+                    .map(|(k, atlas)| (k.clone(), nonempty_or(atlas.name.as_str(), k), Vec::new()))
+                    .collect()
+            }),
+            EditorTab::Overlay => push_overlay_buttons(out, overlay_buttons),
+            EditorTab::ScreenCap | EditorTab::MatchCheck => {}
+        }
+    }
+}
+
+fn push_programs(out: &mut Vec<CommandItem>, catalog: CatalogView<'_>) {
     for name in catalog.program_names() {
         if !is_editor_listed_program(name) {
             continue;
@@ -568,84 +631,40 @@ fn push_catalog_entities(
         out.push(CommandItem {
             title: name.clone(),
             hint: "Program".into(),
-            icon: CommandIcon::Glyph(crate::model_icons::PROGRAM),
+            icon: CommandIcon::Glyph(EditorTab::Programs.icon()),
             kind: CommandKind::OpenProgram { name: name.clone() },
             keywords: vec!["program".into(), "goto".into()],
         });
+    }
+}
+
+fn push_program_rows(
+    out: &mut Vec<CommandItem>,
+    catalog: CatalogView<'_>,
+    tab: EditorTab,
+    kind_label: &'static str,
+    mut rows: impl FnMut(&sqyre_persist::ProgramData) -> Vec<(String, String, Vec<String>)>,
+) {
+    let icon = CommandIcon::Glyph(tab.icon());
+    for name in catalog.program_names() {
+        if !is_editor_listed_program(name) {
+            continue;
+        }
         let Some(prog) = catalog.get(name) else {
             continue;
         };
         push_named_map(
             out,
             name,
-            EditorTab::Items,
-            "Item",
-            CommandIcon::Glyph(crate::model_icons::ITEM),
-            prog.items.iter().map(|(k, it)| {
-                let display = nonempty_or(it.name.as_str(), k);
-                (k.clone(), display, it.tags.clone())
-            }),
-        );
-        let res = catalog.resolution_key();
-        if let Some(points) = prog.points.get(res).or_else(|| prog.points.values().next()) {
-            push_named_map(
-                out,
-                name,
-                EditorTab::Points,
-                "Point",
-                CommandIcon::Glyph(crate::model_icons::POINT),
-                points
-                    .iter()
-                    .map(|(k, pt)| (k.clone(), nonempty_or(pt.name.as_str(), k), Vec::new())),
-            );
-        }
-        if let Some(areas) = prog
-            .search_areas
-            .get(res)
-            .or_else(|| prog.search_areas.values().next())
-        {
-            push_named_map(
-                out,
-                name,
-                EditorTab::SearchAreas,
-                "Search Area",
-                CommandIcon::Glyph(crate::model_icons::SEARCH_AREA),
-                areas
-                    .iter()
-                    .map(|(k, sa)| (k.clone(), nonempty_or(sa.name.as_str(), k), Vec::new())),
-            );
-        }
-        push_named_map(
-            out,
-            name,
-            EditorTab::Masks,
-            "Mask",
-            CommandIcon::Glyph(crate::model_icons::MASK),
-            prog.masks
-                .iter()
-                .map(|(k, m)| (k.clone(), nonempty_or(m.name.as_str(), k), Vec::new())),
-        );
-        push_named_map(
-            out,
-            name,
-            EditorTab::Collections,
-            "Collection",
-            CommandIcon::Glyph(crate::model_icons::COLLECTION),
-            prog.collections
-                .iter()
-                .map(|(k, c)| (k.clone(), nonempty_or(c.name.as_str(), k), Vec::new())),
-        );
-        push_named_map(
-            out,
-            name,
-            EditorTab::Atlases,
-            "Atlas",
-            CommandIcon::Glyph(crate::model_icons::ATLAS),
-            prog.atlases
-                .iter()
-                .map(|(k, a)| (k.clone(), nonempty_or(a.name.as_str(), k), Vec::new())),
+            tab,
+            kind_label,
+            icon.clone(),
+            rows(prog).into_iter(),
         );
     }
+}
+
+fn push_overlay_buttons(out: &mut Vec<CommandItem>, overlay_buttons: &[OverlayButtonConfig]) {
     for btn in overlay_buttons {
         let title = btn.display_name().to_string();
         let program = if btn.program.is_empty() {
@@ -1122,6 +1141,43 @@ mod tests {
         ];
         let shown = titles("cli", &items);
         assert_eq!(shown.first().map(String::as_str), Some("Click"));
+    }
+
+    #[test]
+    fn editor_menu_and_builder_menu_are_palette_commands() {
+        let macros = vec![Macro::new("demo", 0, vec![])];
+        let catalog = ProgramCatalog::default();
+        let items = collect_commands(sources(&macros, &catalog, &[], false));
+        for tab in EditorTab::menu_order() {
+            let open = format!("Open {}", tab.label());
+            assert!(
+                items.iter().any(|item| item.title == open),
+                "palette is missing {open}"
+            );
+            if let Some(create) = tab.new_entity_title() {
+                assert!(
+                    items.iter().any(|item| item.title == create),
+                    "palette is missing {create}"
+                );
+            }
+        }
+        let menu = builder_menu_entries();
+        assert_eq!(
+            menu.iter()
+                .map(|entry| entry.label.clone())
+                .collect::<Vec<_>>(),
+            vec![
+                format!("{} AI Macro Builder", egui_phosphor::regular::SPARKLE),
+                "{}  YAML Macro Builder".to_string(),
+            ]
+        );
+        for entry in &menu {
+            assert!(
+                items.iter().any(|item| item.kind == entry.kind),
+                "palette is missing builder command {}",
+                entry.label
+            );
+        }
     }
 
     #[test]

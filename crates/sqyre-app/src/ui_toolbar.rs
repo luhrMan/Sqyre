@@ -548,17 +548,9 @@ fn paint_builder_menu(app: &mut SqyreApp, ui: &mut egui::Ui) {
         true,
     );
     egui::Popup::menu(&resp).show(|ui| {
-        let ai_label = format!("{} AI Macro Builder", egui_phosphor::regular::SPARKLE);
-        if crate::widgets::menu_item(ui, &ai_label, true) {
-            app.macro_prompt_builder.open_builder();
-        }
-        if crate::widgets::menu_item(ui, "{}  YAML Macro Builder", true) {
-            if app.run_session.state.running.load(Ordering::SeqCst) {
-                *app.run_session.state.status.lock() =
-                    "Cannot open YAML Macro Builder while a macro is running.".into();
-            } else {
-                let selected = app.workspace.macros.get(app.workspace.selected_macro);
-                app.macro_yaml_builder.open_builder(selected);
+        for entry in crate::command_palette::builder_menu_entries() {
+            if crate::widgets::menu_item(ui, &entry.label, true) {
+                app.run_palette_command(ui.ctx(), entry.kind);
             }
         }
     });
