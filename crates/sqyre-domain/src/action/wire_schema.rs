@@ -311,7 +311,9 @@ const PROMPT_QUESTION_KIND_VALUES: &[&str] = &["text", "point", "searcharea", "i
 
 const PROMPT_QUESTION_FIELDS: &[WireField] = &[
     f!("label", WireFieldKind::String),
-    f!(req "variablename", WireFieldKind::String),
+    // Not schema-required: blank Prompt seeds an empty name (skip-serialized);
+    // semantic validate still rejects empty names at run/edit time.
+    f!("variablename", WireFieldKind::String),
     f!("kind", WireFieldKind::Enum(PROMPT_QUESTION_KIND_VALUES)),
 ];
 
