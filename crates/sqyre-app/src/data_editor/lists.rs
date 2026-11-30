@@ -120,10 +120,6 @@ impl DataEditor {
         let scroll_to = Cell::new(std::mem::take(&mut self.nav.scroll_left_list_to_selection));
         let did_scroll = Cell::new(false);
 
-        #[cfg(feature = "native-runtime")]
-        let wants_add_running = Cell::new(false);
-        #[cfg(feature = "native-runtime")]
-        let running_pending = self.add_running_programs_pending();
         pickers::picker_searchable_scroll(ui, &mut search, opts, |ui, q| {
             let mut visible = 0usize;
             let entity = match self.nav.tab {
@@ -139,27 +135,6 @@ impl DataEditor {
             };
             match self.nav.tab {
                 EditorTab::Programs => {
-                    #[cfg(feature = "native-runtime")]
-                    {
-                        ui.horizontal(|ui| {
-                            if running_pending {
-                                crate::widgets::brand_spinner(ui);
-                            }
-                            if ui
-                                .add_enabled(
-                                    !running_pending,
-                                    crate::widgets::IconButton::new(
-                                        egui_phosphor::regular::PERSON_SIMPLE_RUN,
-                                        ht::ED_ADD_ALL_PROGRAMS,
-                                        Some(crate::theme::MACRO_START),
-                                    ),
-                                )
-                                .clicked()
-                            {
-                                wants_add_running.set(true);
-                            }
-                        });
-                    }
                     let mut first_top = true;
                     for name in editor_program_names(catalog) {
                         if !q.is_empty() && !pickers::fuzzy_match_fold(q, name) {
@@ -551,10 +526,6 @@ impl DataEditor {
             self.nav.search = search;
         }
 
-        #[cfg(feature = "native-runtime")]
-        if wants_add_running.get() {
-            self.start_add_running_programs();
-        }
         // Keep an unconsumed arm so a filtered-out selection can still scroll
         // into view later; the header search field re-arms it on edits.
         self.nav.scroll_left_list_to_selection = scroll_to.get();

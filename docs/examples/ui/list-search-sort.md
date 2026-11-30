@@ -14,6 +14,8 @@
   `Test: crates/sqyre-app/tests/ui_interaction.rs::data_editor_header_search_filters_and_preserves_query`
 - the one where the data-editor program icon is clicked → it is the leftmost header button and a searchable program dropdown opens from it  
   `Test: crates/sqyre-app/tests/ui_interaction.rs::data_editor_program_icon_opens_selector_dropdown`
+- the one where the Programs tab is open → add-running-programs sits immediately right of the search icon  
+  `Test: crates/sqyre-app/tests/ui_interaction.rs::data_editor_add_running_programs_sits_beside_search`
 - the one where the data-editor list scope changes with search hidden → the funnel stays beside the search toggle and the list regroups  
   `Test: crates/sqyre-app/tests/ui_interaction.rs::data_editor_scope_all_programs_restores_group_headers`
 - the one where the data-editor list is grouped → expand/collapse sits beside the funnel and is hidden for a flat list  

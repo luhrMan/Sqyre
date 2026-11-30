@@ -67,7 +67,7 @@ pub const ED_REC_CAPTURE: &str = "Two clicks: opposite corners of the capture re
 /// Record floater on the Match Check preview — arm a two-click area capture.
 #[cfg(feature = "native-runtime")]
 pub const ED_REC_SEARCH: &str = "Two clicks: opposite corners of the search area";
-/// "Add running programs" icon right of the programs search bar.
+/// "Add running programs" icon right of the data-editor search toggle.
 #[cfg(feature = "native-runtime")]
 pub const ED_ADD_ALL_PROGRAMS: &str =
     "Add every program with an open window that has an icon, named after its process. Programs already in the list are skipped.";

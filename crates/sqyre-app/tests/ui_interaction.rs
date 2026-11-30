@@ -814,6 +814,10 @@ fn data_editor_scope_all_programs_restores_group_headers() {
         "list scope must sit immediately beside the search toggle (gap={scope_gap})"
     );
     assert!(harness.query_by_label("Sort items").is_none());
+    assert!(
+        harness.query_by_label(ADD_RUNNING_PROGRAMS).is_none(),
+        "add-running-programs stays on the Programs tab"
+    );
     scope.click();
     harness.run();
     harness.get_by_label("All programs").click();
@@ -918,6 +922,35 @@ fn macro_list_expand_collapse_all_trails_search() {
         harness.query_by_label("Quick Pause\nf8").is_none()
             && harness.query_by_label("Quick Pause").is_none(),
         "collapse-all should hide macros under closed tag groups"
+    );
+}
+
+/// Tip and AccessKit name of the Programs-tab add-running button.
+const ADD_RUNNING_PROGRAMS: &str = "Add every program with an open window that has an icon, named after its process. Programs already in the list are skipped.";
+
+/// Add-running-programs lives in the header, immediately right of the search
+/// toggle, and only on the Programs tab.
+#[test]
+fn data_editor_add_running_programs_sits_beside_search() {
+    let mut harness = build_docs_harness([1100.0, 640.0], |app| {
+        app.open_data_editor_tab_for_docs("programs");
+    });
+    harness.run();
+
+    let search_right = harness
+        .get_by_label("Search this tab's list")
+        .rect()
+        .right();
+    let add = harness.get_by_label(ADD_RUNNING_PROGRAMS);
+    let gap = add.rect().left() - search_right;
+    assert!(
+        (0.0..24.0).contains(&gap),
+        "add-running-programs must sit immediately right of the search icon (gap={gap})"
+    );
+    assert_eq!(
+        harness.query_all_by_label(ADD_RUNNING_PROGRAMS).count(),
+        1,
+        "the button is only in the header"
     );
 }
 

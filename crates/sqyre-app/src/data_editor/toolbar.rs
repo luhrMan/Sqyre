@@ -1,5 +1,5 @@
-//! Data Editor header: program icon, search toggle, list-scope filter,
-//! expand/collapse, item sort, search field, tab combo.
+//! Data Editor header: program icon, search toggle, add-running-programs,
+//! list-scope filter, expand/collapse, item sort, search field, tab combo.
 
 use super::tabs::{EditorSection, EditorTab, SearchScope};
 use super::{helpers, DataEditor};
@@ -9,9 +9,10 @@ use sqyre_persist::{CatalogView, ProgramCatalog, UserSettings};
 
 impl DataEditor {
     /// Header under the standard window title bar. The program icon is the
-    /// leftmost button and opens its list as a dropdown. The search toggle,
+    /// leftmost button and opens its list as a dropdown. The search toggle
+    /// follows it, then Add running programs on the Programs tab. The
     /// list-scope funnel, expand/collapse (while grouped), and item sort
-    /// (on the items tabs) follow it. Only the query field hides with the
+    /// (on the items tabs) come next. Only the query field hides with the
     /// search toggle. The active-tab combo follows.
     pub(super) fn ui_tab_bar(
         &mut self,
@@ -23,6 +24,8 @@ impl DataEditor {
         ui.horizontal(|ui| {
             self.program_selector(ui, CatalogView::new(catalog), icons, settings);
             let just_opened = self.ui_search_toggle(ui);
+            #[cfg(feature = "native-runtime")]
+            self.ui_add_running_programs(ui);
             self.ui_list_scope(ui);
             self.paint_list_expand_collapse(ui, CatalogView::new(catalog));
             self.ui_items_sort(ui, catalog, icons, settings);
@@ -85,6 +88,33 @@ impl DataEditor {
             self.nav.search_open = !self.nav.search_open;
         }
         just_opened
+    }
+
+    /// Programs-tab control that adds one catalog entry per open window.
+    /// Sits immediately right of the search toggle, with a spinner while the
+    /// window list is loading.
+    #[cfg(feature = "native-runtime")]
+    fn ui_add_running_programs(&mut self, ui: &mut egui::Ui) {
+        if !matches!(self.nav.tab, EditorTab::Programs) {
+            return;
+        }
+        let pending = self.add_running_programs_pending();
+        if pending {
+            crate::widgets::brand_spinner(ui);
+        }
+        if ui
+            .add_enabled(
+                !pending,
+                crate::widgets::IconButton::new(
+                    egui_phosphor::regular::PERSON_SIMPLE_RUN,
+                    crate::help_text::ED_ADD_ALL_PROGRAMS,
+                    Some(crate::theme::MACRO_START),
+                ),
+            )
+            .clicked()
+        {
+            self.start_add_running_programs();
+        }
     }
 
     /// Item sort for the Items and Match Check tabs. Stays beside the list
