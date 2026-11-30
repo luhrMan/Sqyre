@@ -16,6 +16,7 @@ Not a single story — an index of product UX maps. Open the map that matches th
 | Destructive remove confirms | [destructive-confirm.md](destructive-confirm.md) |
 | Action row Else and Disable | [action-row-menu.md](action-row-menu.md) |
 | Action view tip hover / stick | [action-view-tip.md](action-view-tip.md) |
+| Image Search include / exclude items | [image-search-targets.md](image-search-targets.md) |
 | Action row drag grip / hit targets | [action-row-drag.md](action-row-drag.md) |
 | Overwrite / migrate / restore confirms | [choice-confirms.md](choice-confirms.md) |
 
