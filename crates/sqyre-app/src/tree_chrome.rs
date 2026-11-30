@@ -146,6 +146,34 @@ fn rgba(c: [u8; 4]) -> Color32 {
 /// Foreground that contrasts with a pastel/solid fill (relative luminance).
 pub(crate) use crate::theme::contrast_fg;
 
+/// Grab hand over a reorder spot; closed hand while that reorder drag is active.
+///
+/// A scroll or swipe that is already dragging keeps the default cursor, even
+/// if the pointer crosses a spot. A covering window or menu does too.
+pub(crate) fn set_drag_handle_cursor(ui: &egui::Ui, handles: &[egui::Rect], reorder_drag: bool) {
+    if reorder_drag {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
+        return;
+    }
+    let (pos, dragging) = ui.input(|i| (i.pointer.hover_pos(), i.pointer.is_decidedly_dragging()));
+    let Some(pos) = pos else {
+        return;
+    };
+    if dragging {
+        return;
+    }
+    if ui
+        .ctx()
+        .layer_id_at(pos)
+        .is_some_and(|top| top != ui.layer_id())
+    {
+        return;
+    }
+    if handles.iter().any(|rect| rect.contains(pos)) {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::Grab);
+    }
+}
+
 /// Trailing grip that marks the row as reorderable.
 fn paint_drag_grip(ui: &mut egui::Ui) -> egui::Response {
     let tip = crate::help_text::ACTION_ROW_DRAG;
@@ -863,6 +891,107 @@ mod tests {
                 .query_by_label(crate::help_text::ACTION_ROW_DRAG)
                 .is_some(),
             "grip must expose AccessKit / hover name"
+        );
+    }
+
+    #[test]
+    fn drag_spots_show_grab_cursor() {
+        let action = Action::new(ActionKind::Wait {
+            time: ScalarValue::Int(100),
+        });
+        let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(400.0, 80.0));
+        let wide = egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(400.0, 40.0));
+        let ctx = egui::Context::default();
+        let mut icon = egui::Rect::NOTHING;
+        let mut grip = egui::Rect::NOTHING;
+        let mut mid = egui::Pos2::ZERO;
+        ctx.run_ui(
+            egui::RawInput {
+                screen_rect: Some(screen),
+                ..Default::default()
+            },
+            |ui| {
+                ui.scope_builder(egui::UiBuilder::new().max_rect(wide), |ui| {
+                    ui.set_clip_rect(wide);
+                    let result = paint_test_row(ui, &action, false);
+                    [icon, grip] = result.drag_handle_rects;
+                    mid = egui::pos2(
+                        (icon.right() + grip.left()) * 0.5,
+                        result.row_rect.center().y,
+                    );
+                });
+            },
+        )
+        .drop_without_applying_deltas();
+        assert!(icon.contains(icon.center()) && grip.contains(grip.center()));
+        assert!(!icon.contains(mid) && !grip.contains(mid));
+
+        let cursor_at = |ctx: &egui::Context,
+                         frame: u32,
+                         pos: egui::Pos2,
+                         press: Option<bool>,
+                         reorder_drag: bool|
+         -> egui::CursorIcon {
+            let mut events = vec![egui::Event::PointerMoved(pos)];
+            if let Some(pressed) = press {
+                events.push(egui::Event::PointerButton {
+                    pos,
+                    button: egui::PointerButton::Primary,
+                    pressed,
+                    modifiers: egui::Modifiers::NONE,
+                });
+            }
+            let input = egui::RawInput {
+                screen_rect: Some(screen),
+                time: Some(f64::from(frame) * 0.05),
+                predicted_dt: 0.05,
+                events,
+                ..Default::default()
+            };
+            let out = ctx.run_ui(input, |ui| {
+                ui.scope_builder(egui::UiBuilder::new().max_rect(wide), |ui| {
+                    ui.set_clip_rect(wide);
+                    let result = paint_test_row(ui, &action, false);
+                    set_drag_handle_cursor(ui, &result.drag_handle_rects, reorder_drag);
+                });
+            });
+            let cursor = out.platform_output.cursor_icon;
+            out.drop_without_applying_deltas();
+            cursor
+        };
+
+        let ctx = egui::Context::default();
+        assert_eq!(
+            cursor_at(&ctx, 0, grip.center(), None, false),
+            egui::CursorIcon::Grab,
+            "grip hover"
+        );
+        assert_eq!(
+            cursor_at(&ctx, 1, icon.center(), None, false),
+            egui::CursorIcon::Grab,
+            "type-icon hover"
+        );
+        assert_eq!(
+            cursor_at(&ctx, 2, mid, None, false),
+            egui::CursorIcon::Default,
+            "gap between drag spots"
+        );
+
+        let ctx = egui::Context::default();
+        let _ = cursor_at(&ctx, 0, grip.center(), Some(true), false);
+        let away = grip.center() + egui::vec2(40.0, 6.0);
+        assert_eq!(
+            cursor_at(&ctx, 1, away, None, true),
+            egui::CursorIcon::Grabbing,
+            "reorder drag"
+        );
+
+        let ctx = egui::Context::default();
+        let _ = cursor_at(&ctx, 0, mid, Some(true), false);
+        assert_eq!(
+            cursor_at(&ctx, 1, grip.center(), None, false),
+            egui::CursorIcon::Default,
+            "scroll that crosses a drag spot"
         );
     }
 

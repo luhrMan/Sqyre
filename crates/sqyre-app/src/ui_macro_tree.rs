@@ -370,6 +370,11 @@ pub fn show(app: &mut SqyreApp, ui: &mut egui::Ui, force_openness: Option<bool>)
         }
         app.tree.swipe_rows.push((*aid, interaction.row_rect));
     }
+    tree_chrome::set_drag_handle_cursor(
+        ui,
+        &app.tree.drag_handles,
+        matches!(app.tree.drag_mode, TreeDragMode::Reorder),
+    );
     match swipe_done {
         Some((aid, SwipeAction::Delete)) => delete_action = Some(aid),
         Some((_, SwipeAction::Edit)) | None => {}
