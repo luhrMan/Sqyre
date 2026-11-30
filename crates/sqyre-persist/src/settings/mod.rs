@@ -31,7 +31,9 @@ pub use overlay::{
     MIN_OVERLAY_CORNER_RADIUS, MIN_OVERLAY_GATE_INTERVAL_MS, QUICK_ACCESS_HUB_DISMISS,
     QUICK_ACCESS_HUB_ICON, QUICK_ACCESS_HUB_ID, QUICK_ACCESS_HUB_LABEL,
 };
-pub use paths::{move_dir, open_path_in_file_manager, open_sqyre_dir, settings_path};
+pub use paths::{
+    move_dir, open_path_in_file_manager, open_sqyre_dir, reveal_path_in_file_manager, settings_path,
+};
 pub use runtime::{
     available_worker_threads, default_worker_threads, HotkeyWhileRunning, RuntimePrefs,
     DEFAULT_ACTION_LOG_MAX_ENTRIES, DEFAULT_CLICK_FLASH_MS,

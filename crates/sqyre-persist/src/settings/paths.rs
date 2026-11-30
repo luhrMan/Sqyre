@@ -79,6 +79,77 @@ pub fn open_path_in_file_manager(path: impl AsRef<Path>) -> Result<()> {
     }
 }
 
+/// Open the file manager at `path`.
+///
+/// A directory opens itself. A file opens the folder that contains it;
+/// Windows Explorer selects that file.
+pub fn reveal_path_in_file_manager(path: impl AsRef<Path>) -> Result<()> {
+    let path = path.as_ref();
+    if path.as_os_str().is_empty() {
+        return Err(PersistError::Message("open folder: empty path".into()));
+    }
+    if !path.exists() {
+        return Err(PersistError::Message(format!(
+            "open folder {}: path does not exist",
+            path.display()
+        )));
+    }
+    #[cfg(target_os = "windows")]
+    {
+        spawn_detached("explorer", &explorer_arg(path, path.is_dir()))
+    }
+    #[cfg(target_os = "linux")]
+    {
+        open_path_in_file_manager(file_manager_directory(path, path.is_dir())?)
+    }
+    // Android paths are package names. The editor opens App info instead.
+    #[cfg(not(any(target_os = "windows", target_os = "linux")))]
+    {
+        let _ = path;
+        Err(PersistError::Message(
+            "open folder: not supported on this platform".into(),
+        ))
+    }
+}
+
+/// Directory the file manager should show. A file reveals its parent.
+#[cfg(any(test, target_os = "linux"))]
+fn file_manager_directory(path: &Path, is_dir: bool) -> Result<PathBuf> {
+    if is_dir {
+        return Ok(path.to_path_buf());
+    }
+    match path.parent() {
+        Some(parent) if !parent.as_os_str().is_empty() => Ok(parent.to_path_buf()),
+        _ => Err(PersistError::Message(format!(
+            "open folder {}: no parent directory",
+            path.display()
+        ))),
+    }
+}
+
+/// Explorer argument: a directory path, or `/select,<file>` so the file is highlighted.
+#[cfg(any(test, target_os = "windows"))]
+fn explorer_arg(path: &Path, is_dir: bool) -> String {
+    if is_dir {
+        path.display().to_string()
+    } else {
+        format!("/select,{}", path.display())
+    }
+}
+
+/// Start the file manager without waiting. Explorer hands off to the shell
+/// and its exit status does not report whether the folder opened.
+#[cfg(target_os = "windows")]
+fn spawn_detached(program: &str, arg: &str) -> Result<()> {
+    match std::process::Command::new(program).arg(arg).spawn() {
+        Ok(child) => {
+            drop(child);
+            Ok(())
+        }
+        Err(e) => Err(PersistError::Io(e)),
+    }
+}
+
 /// Ensure the Sqyre data directory exists and open it in the file manager.
 pub fn open_sqyre_dir() -> Result<()> {
     crate::paths::initialize_directories()?;
@@ -169,5 +240,25 @@ mod tests {
     fn settings_path_joins_settings_file() {
         let path = settings_path();
         assert!(path.ends_with(crate::paths::SETTINGS_FILE));
+    }
+
+    #[test]
+    fn file_manager_directory_opens_a_directory_and_a_files_parent() {
+        let dir = Path::new("/usr/bin");
+        let file = Path::new("/usr/bin/cursor");
+        assert_eq!(file_manager_directory(dir, true).unwrap(), dir);
+        assert_eq!(file_manager_directory(file, false).unwrap(), dir);
+        assert!(file_manager_directory(Path::new("cursor"), false).is_err());
+    }
+
+    #[test]
+    fn explorer_selects_a_file_and_opens_a_directory() {
+        let dir = Path::new("/usr/bin");
+        let file = Path::new("/usr/bin/cursor");
+        assert_eq!(
+            explorer_arg(file, false),
+            format!("/select,{}", file.display())
+        );
+        assert_eq!(explorer_arg(dir, true), dir.display().to_string());
     }
 }
