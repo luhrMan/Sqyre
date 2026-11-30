@@ -236,7 +236,6 @@ pub const NAV_KEY_CHORD: &str = "Hotkey that triggers this branch.";
 
 pub const DE_NAME: &str =
     "Unique name within this program. Cannot contain < > : \" / \\ | ? * or end with a period.";
-pub const DE_PROGRAM: &str = "Program whose catalog data this form edits.";
 pub const DE_RUNNING_PROGRAM: &str =
     "Process and window title that must own focus for this program's overlay buttons to show.";
 pub const DE_MONITOR: &str = "Monitor slot the bounds read geometry from (1–8).";

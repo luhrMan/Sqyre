@@ -45,7 +45,7 @@ pub use empty_state::{empty_state, list_vacancy, list_vacancy_copy, EmptyCta, Em
 pub use fields::{
     combo_condition_operator, combo_enum, combo_str, combo_str_labeled, drag_field,
     drag_field_enabled, fill_row, labeled_searchable_combo, name_edit_width, num_text_edit,
-    num_text_field_opts, reset_focus_search, search_field, searchable_combo, text_field,
+    num_text_field_opts, reset_focus_search, search_field, searchable_combo_popup, text_field,
     text_field_opts, NumFieldOpts, SearchFieldOpts, SearchTrailing, SearchableComboOpts,
     TextFieldOpts, W_TEXT, W_VAR,
 };

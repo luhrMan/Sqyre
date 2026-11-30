@@ -696,96 +696,23 @@ pub fn searchable_combo(
         }
 
         let mut ir = combo.show_ui(ui, |ui| {
-            let mut search = ui
-                .ctx()
-                .data(|d| d.get_temp::<String>(search_id))
-                .unwrap_or_default();
-            // `desired_width(INFINITY)` fills the popup without advancing its
-            // min_size — `available_width()` here ratchets the combo wider and
-            // never shrinks back.
-            let search_resp = ui.add(
-                egui::TextEdit::singleline(&mut search)
-                    .id(search_id)
-                    .hint_text("Search…")
-                    .desired_width(f32::INFINITY),
+            changed = paint_searchable_combo_menu(
+                ui,
+                value,
+                popup_id,
+                search_id,
+                focused_id,
+                options,
+                none_label,
+                orphan.as_deref(),
+                &mut option_icon,
+                &mut option_label,
+                &mut on_option_hover,
             );
-            let already_focused = ui
-                .ctx()
-                .data(|d| d.get_temp::<bool>(focused_id))
-                .unwrap_or(false);
-            if !already_focused {
-                search_resp.request_focus();
-                ui.ctx().data_mut(|d| d.insert_temp(focused_id, true));
-            }
-            ui.ctx()
-                .data_mut(|d| d.insert_temp(search_id, search.clone()));
-
-            crate::widgets::section_separator(ui);
-
-            let q = search.trim().to_ascii_lowercase();
-            let mut any = false;
-
-            if let Some(label) = none_label {
-                if q.is_empty() || fuzzy_match_fold(&q, label) {
-                    any = true;
-                    if ui.selectable_value(value, String::new(), label).clicked() {
-                        changed = true;
-                        egui::Popup::close_id(ui.ctx(), popup_id);
-                    }
-                }
-            }
-
-            if let Some(ref custom) = orphan {
-                if q.is_empty() || fuzzy_match_fold(&q, custom) {
-                    any = true;
-                    let resp = paint_combo_option(
-                        ui,
-                        value,
-                        custom.as_str(),
-                        custom.as_str(),
-                        &mut option_icon,
-                    );
-                    if let Some(cb) = on_option_hover.as_mut() {
-                        cb(ui, &resp, custom.as_str());
-                    }
-                    if resp.clicked() {
-                        changed = true;
-                        egui::Popup::close_id(ui.ctx(), popup_id);
-                    }
-                }
-            }
-
-            for opt in options {
-                if !q.is_empty() && !fuzzy_match_fold(&q, opt) {
-                    continue;
-                }
-                any = true;
-                let label = option_label
-                    .as_mut()
-                    .map(|f| f(opt.as_str()))
-                    .unwrap_or_else(|| opt.clone());
-                let resp = paint_combo_option(ui, value, opt.as_str(), &label, &mut option_icon);
-                if let Some(cb) = on_option_hover.as_mut() {
-                    cb(ui, &resp, opt.as_str());
-                }
-                if resp.clicked() {
-                    changed = true;
-                    egui::Popup::close_id(ui.ctx(), popup_id);
-                }
-            }
-
-            if !any {
-                // Combo-inline: title only (full list_vacancy chrome is too tall in popups).
-                let copy = crate::widgets::list_vacancy_copy(&q, "options");
-                ui.weak(copy.title);
-            }
         });
 
         if !egui::ComboBox::is_open(ui.ctx(), button_id) {
-            ui.ctx().data_mut(|d| {
-                d.remove::<String>(search_id);
-                d.remove::<bool>(focused_id);
-            });
+            clear_combo_query(ui.ctx(), search_id, focused_id);
         }
 
         if !value.is_empty() {
@@ -805,6 +732,223 @@ pub fn searchable_combo(
         ir.response
     })
     .inner
+}
+
+/// Searchable option list opened from an existing button.
+///
+/// The button stays the closed face. Clicking it toggles this popup. Returns
+/// whether `value` changed. `empty_text` and `closed_icon` apply only to
+/// [`searchable_combo`]'s own closed button and are ignored here.
+pub fn searchable_combo_popup(
+    ui: &mut egui::Ui,
+    button: &egui::Response,
+    value: &mut String,
+    opts: SearchableComboOpts<'_>,
+) -> bool {
+    let SearchableComboOpts {
+        options,
+        empty_text: _,
+        none_label,
+        width,
+        mut on_option_hover,
+        mut option_icon,
+        closed_icon: _,
+        mut option_label,
+    } = opts;
+
+    let orphan = (!value.is_empty() && !options.iter().any(|o| o == value)).then(|| value.clone());
+    let popup_id = egui::Popup::default_response_id(button);
+    let search_id = popup_id.with("search");
+    let focused_id = popup_id.with("search_focused");
+    let menu_width = width.unwrap_or_else(|| {
+        searchable_popup_width(
+            ui,
+            options,
+            orphan.as_deref(),
+            none_label,
+            &mut option_label,
+            option_icon.is_some(),
+        )
+    });
+
+    let mut changed = false;
+    egui::Popup::menu(button)
+        // `Popup::menu` installs menu chrome; combo popups keep the default frame.
+        .style(egui::style::StyleModifier::default())
+        .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
+        .width(menu_width)
+        .show(|ui| {
+            egui::ScrollArea::vertical()
+                .max_height(searchable_combo_popup_height(ui.ctx()))
+                .show(ui, |ui| {
+                    ui.set_min_width(ui.available_width());
+                    ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
+                    changed = paint_searchable_combo_menu(
+                        ui,
+                        value,
+                        popup_id,
+                        search_id,
+                        focused_id,
+                        options,
+                        none_label,
+                        orphan.as_deref(),
+                        &mut option_icon,
+                        &mut option_label,
+                        &mut on_option_hover,
+                    );
+                });
+        });
+
+    if !egui::Popup::is_id_open(ui.ctx(), popup_id) {
+        clear_combo_query(ui.ctx(), search_id, focused_id);
+    }
+    changed
+}
+
+fn searchable_popup_width(
+    ui: &egui::Ui,
+    options: &[String],
+    orphan: Option<&str>,
+    none_label: Option<&str>,
+    option_label: &mut Option<&mut ComboOptionLabel<'_>>,
+    icons: bool,
+) -> f32 {
+    let mut widest = ui.spacing().combo_width;
+    let mut consider = |text: &str| {
+        widest = widest.max(crate::widgets::text_width(
+            ui,
+            text,
+            egui::TextStyle::Button,
+        ));
+    };
+    if let Some(label) = none_label {
+        consider(label);
+    }
+    if let Some(custom) = orphan {
+        consider(custom);
+    }
+    for opt in options {
+        if let Some(label_of) = option_label.as_mut() {
+            let label = label_of(opt.as_str());
+            consider(&label);
+        } else {
+            consider(opt);
+        }
+    }
+    let icon = if icons {
+        crate::icon_cache::PROCESS_ICON_SIDE + ui.spacing().item_spacing.x
+    } else {
+        0.0
+    };
+    let pad = ui.spacing().button_padding.x * 2.0 + 8.0;
+    let width = widest + icon + pad;
+    let cap = (ui.ctx().content_rect().width() * 0.5).max(ui.spacing().combo_width);
+    width.min(cap)
+}
+
+fn clear_combo_query(ctx: &egui::Context, search_id: egui::Id, focused_id: egui::Id) {
+    ctx.data_mut(|d| {
+        d.remove::<String>(search_id);
+        d.remove::<bool>(focused_id);
+    });
+}
+
+#[expect(
+    clippy::too_many_arguments,
+    reason = "shared searchable-combo menu: ids, options, and the three option callbacks"
+)]
+fn paint_searchable_combo_menu(
+    ui: &mut egui::Ui,
+    value: &mut String,
+    popup_id: egui::Id,
+    search_id: egui::Id,
+    focused_id: egui::Id,
+    options: &[String],
+    none_label: Option<&str>,
+    orphan: Option<&str>,
+    option_icon: &mut Option<&mut ComboOptionIcon<'_>>,
+    option_label: &mut Option<&mut ComboOptionLabel<'_>>,
+    on_option_hover: &mut Option<&mut ComboOptionHover<'_>>,
+) -> bool {
+    let mut search = ui
+        .ctx()
+        .data(|d| d.get_temp::<String>(search_id))
+        .unwrap_or_default();
+    // `desired_width(INFINITY)` fills the popup without advancing its
+    // min_size — `available_width()` here ratchets the combo wider and
+    // never shrinks back.
+    let search_resp = ui.add(
+        egui::TextEdit::singleline(&mut search)
+            .id(search_id)
+            .hint_text("Search…")
+            .desired_width(f32::INFINITY),
+    );
+    let already_focused = ui
+        .ctx()
+        .data(|d| d.get_temp::<bool>(focused_id))
+        .unwrap_or(false);
+    if !already_focused {
+        search_resp.request_focus();
+        ui.ctx().data_mut(|d| d.insert_temp(focused_id, true));
+    }
+    ui.ctx()
+        .data_mut(|d| d.insert_temp(search_id, search.clone()));
+
+    crate::widgets::section_separator(ui);
+
+    let q = search.trim().to_ascii_lowercase();
+    let mut any = false;
+    let mut changed = false;
+
+    if let Some(label) = none_label {
+        if q.is_empty() || fuzzy_match_fold(&q, label) {
+            any = true;
+            if ui.selectable_value(value, String::new(), label).clicked() {
+                changed = true;
+                egui::Popup::close_id(ui.ctx(), popup_id);
+            }
+        }
+    }
+
+    if let Some(custom) = orphan {
+        if q.is_empty() || fuzzy_match_fold(&q, custom) {
+            any = true;
+            let resp = paint_combo_option(ui, value, custom, custom, option_icon);
+            if let Some(cb) = on_option_hover.as_mut() {
+                cb(ui, &resp, custom);
+            }
+            if resp.clicked() {
+                changed = true;
+                egui::Popup::close_id(ui.ctx(), popup_id);
+            }
+        }
+    }
+
+    for opt in options {
+        if !q.is_empty() && !fuzzy_match_fold(&q, opt) {
+            continue;
+        }
+        any = true;
+        let label = option_label
+            .as_mut()
+            .map(|f| f(opt.as_str()))
+            .unwrap_or_else(|| opt.clone());
+        let resp = paint_combo_option(ui, value, opt.as_str(), &label, option_icon);
+        if let Some(cb) = on_option_hover.as_mut() {
+            cb(ui, &resp, opt.as_str());
+        }
+        if resp.clicked() {
+            changed = true;
+            egui::Popup::close_id(ui.ctx(), popup_id);
+        }
+    }
+
+    if !any {
+        // Combo-inline: title only (full list_vacancy chrome is too tall in popups).
+        let copy = crate::widgets::list_vacancy_copy(&q, "options");
+        ui.weak(copy.title);
+    }
+    changed
 }
 
 fn paint_combo_option(
@@ -922,6 +1066,58 @@ mod tests {
         assert!(
             harness.query_by_label("apple").is_none(),
             "query should persist across frames"
+        );
+    }
+
+    /// An existing button is the closed face; the popup filters and closes on a pick.
+    #[test]
+    fn searchable_combo_popup_filters_from_icon_and_closes_on_pick() {
+        use egui_kittest::kittest::Queryable;
+
+        let options = vec!["apple".to_string(), "banana".to_string()];
+        let mut harness = egui_kittest::Harness::builder()
+            .with_size([360.0, 280.0])
+            .build_ui_state(
+                |ui, value: &mut String| {
+                    let resp = ui.button("Programs");
+                    searchable_combo_popup(
+                        ui,
+                        &resp,
+                        value,
+                        SearchableComboOpts {
+                            options: &options,
+                            empty_text: "Pick",
+                            none_label: None,
+                            width: None,
+                            on_option_hover: None,
+                            option_icon: None,
+                            closed_icon: false,
+                            option_label: None,
+                        },
+                    );
+                },
+                String::new(),
+            );
+        harness.run();
+        assert!(harness.query_by_label("Search…").is_none());
+        harness.get_by_label("Programs").click();
+        harness.run();
+        harness.get_by_label("apple");
+        harness
+            .get_by_role(egui::accesskit::Role::TextInput)
+            .type_text("ban");
+        harness.run();
+        assert!(harness.query_by_label("banana").is_some());
+        assert!(
+            harness.query_by_label("apple").is_none(),
+            "popup query should hide non-matches"
+        );
+        harness.get_by_label("banana").click();
+        harness.run();
+        assert_eq!(harness.state(), "banana");
+        assert!(
+            harness.query_by_label("Search…").is_none(),
+            "picking an option closes the popup"
         );
     }
 

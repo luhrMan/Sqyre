@@ -7,9 +7,9 @@ use eframe::egui;
 use sqyre_persist::{CatalogView, ProgramCatalog, UserSettings};
 
 impl DataEditor {
-    /// Header under the standard window title bar: the search and program
-    /// toggle icons stay adjacent on the left so expanding a pair never moves
-    /// the other icon — its controls open to the right of both toggles. The
+    /// Header under the standard window title bar: the search toggle and the
+    /// program icon stay adjacent on the left. Search controls open to the
+    /// right of both; the program icon opens its list as a dropdown. The
     /// active-tab combo follows.
     pub(super) fn ui_tab_bar(
         &mut self,
@@ -20,12 +20,9 @@ impl DataEditor {
     ) {
         ui.horizontal(|ui| {
             let just_opened = self.ui_search_toggle(ui);
-            self.program_toggle(ui, CatalogView::new(catalog), icons, settings);
+            self.program_selector(ui, CatalogView::new(catalog), icons, settings);
             if self.nav.search_open {
                 self.ui_search_controls(ui, catalog, icons, settings, just_opened);
-            }
-            if self.nav.program_open {
-                self.ui_program_combo(ui, CatalogView::new(catalog), icons, settings);
             }
             crate::widgets::section_separator(ui);
             self.paint_tab_combo(ui, CatalogView::new(catalog), settings);
@@ -48,9 +45,6 @@ impl DataEditor {
         let just_opened = toggle.clicked() && !self.nav.search_open;
         if toggle.clicked() {
             self.nav.search_open = !self.nav.search_open;
-            if self.nav.search_open {
-                self.nav.program_open = false;
-            }
         }
         just_opened
     }

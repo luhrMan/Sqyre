@@ -892,64 +892,79 @@ fn macro_list_expand_collapse_all_trails_search() {
     );
 }
 
-/// The header search and program selector share one toggle cluster: both
-/// collapse to adjacent icons, expanding one replaces the other's pair, and
-/// the expanded controls open to the right of both icons.
+/// The program icon is the selector: click opens a searchable dropdown, the
+/// header never grows a second combo, and the search field can stay open.
 #[test]
-fn data_editor_search_and_program_pairs_swap() {
+fn data_editor_program_icon_opens_selector_dropdown() {
     let mut harness = build_docs_harness([1100.0, 640.0], |app| {
         app.open_data_editor_tab_for_docs("points");
     });
     harness.run();
     use eframe::egui::accesskit::Role;
-    // Tab selector is always a ComboBox; the program pair adds a second one.
+    // The tab selector is the only ComboBox. The program list is a popup.
     let combo_count = |h: &egui_kittest::Harness<'_, sqyre_app::SqyreApp>| {
         h.query_all_by_role(Role::ComboBox).count()
     };
 
-    // Collapsed: magnifier + program icon + tab combo — no search field, no
-    // program combo.
     harness.get_by_label("Search this tab's list");
     harness.get_by_label("Program: Demo Program");
     assert!(harness.query_by_label("Search Points…").is_none());
+    assert!(harness.query_by_label("Demo Program (1)").is_none());
     assert_eq!(
         combo_count(&harness),
         1,
-        "only the tab combo is present while pairs are collapsed"
+        "only the tab combo is in the header"
     );
 
-    // Expanding the program pair shows its combo; the magnifier stays as the
-    // collapsed form of the search pair.
     harness.get_by_label("Program: Demo Program").click();
     harness.run();
     assert_eq!(
         combo_count(&harness),
-        2,
-        "program combo joins the always-visible tab combo"
+        1,
+        "the program list is a popup, not a second header combo"
+    );
+    harness.get_by_label("Demo Program (1)");
+    // The popup filter has no AccessKit name (hint only); it takes focus on open.
+    harness
+        .query_all_by(|node| node.role() == Role::TextInput && node.is_focused())
+        .next()
+        .expect("program dropdown search field")
+        .type_text("zzz");
+    harness.run();
+    assert!(
+        harness.query_by_label("Demo Program (1)").is_none(),
+        "the dropdown query should hide non-matches"
+    );
+    harness.get_by_label("No matching options");
+    for _ in 0..3 {
+        harness.key_press(egui::Key::Backspace);
+        harness.run();
+    }
+    harness.get_by_label("Demo Program (1)").click();
+    harness.run();
+    harness.get_by_label("Program: Demo Program");
+    assert!(
+        harness.query_by_label("Demo Program (1)").is_none(),
+        "picking a program closes the dropdown"
     );
 
-    // Opening search replaces the program pair — but the program toggle stays
-    // adjacent to the magnifier, left of the expanded field.
     harness.get_by_label("Search this tab's list").click();
     harness.run();
-    harness.get_by_label("Search Points…");
-    assert_eq!(
-        combo_count(&harness),
-        1,
-        "search pair replaced the program pair"
-    );
     let program_x = harness.get_by_label("Program: Demo Program").rect().min.x;
     let field_x = harness.get_by_label("Search Points…").rect().min.x;
     assert!(
         program_x < field_x,
-        "program toggle must stay adjacent to the magnifier ({program_x} !< {field_x})"
+        "program icon stays left of the search field ({program_x} !< {field_x})"
     );
-
-    // Closing search restores both collapsed icons.
-    harness.get_by_label("Hide search").click();
+    harness.get_by_label("Program: Demo Program").click();
     harness.run();
-    harness.get_by_label("Program: Demo Program");
-    assert!(harness.query_by_label("Search Points…").is_none());
+    harness.get_by_label("Search Points…");
+    harness.get_by_label("Demo Program (1)");
+    assert_eq!(
+        combo_count(&harness),
+        1,
+        "search and the program dropdown share the header without a second combo"
+    );
 }
 
 /// Program selector tip must attach once — IconButton already tips, so a

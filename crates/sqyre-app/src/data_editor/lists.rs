@@ -11,7 +11,7 @@ use crate::icon_cache::IconCache;
 use crate::overlay_icons;
 use crate::pickers::{self, PickerScrollOpts};
 use crate::preview_tooltip::{PreviewKind, PreviewTooltipCache};
-use crate::widgets::searchable_combo;
+use crate::widgets::searchable_combo_popup;
 use eframe::egui;
 use sqyre_persist::{
     CatalogView, OverlayButtonConfig, ProgramCatalog, ProgramCollection, UserSettings,
@@ -756,10 +756,9 @@ impl DataEditor {
         };
     }
 
-    /// Program-icon toggle ↔ expanded selector combo in the tab bar. Exclusive
-    /// with the search pair — expanding one collapses the other. Picking a
-    /// program collapses back to the icon.
-    pub(crate) fn program_toggle(
+    /// Program icon in the tab bar. Click opens a searchable program dropdown;
+    /// the icon stays the closed face (bound process icon, or the program glyph).
+    pub(crate) fn program_selector(
         &mut self,
         ui: &mut egui::Ui,
         catalog: CatalogView<'_>,
@@ -780,15 +779,18 @@ impl DataEditor {
             Some(p) => format!("Program: {p}"),
             None => "Program".to_string(),
         };
-        // The collapsed icon doubles as the selection readout: the bound
-        // app's process icon when the catalog has one, the program glyph else.
+        // The icon is the selection readout: the bound app's process icon when
+        // the catalog has one, the program glyph else. Peek the id so the open
+        // popup can tint this same button.
+        let button_id = ui.next_auto_id();
+        let open = egui::Popup::is_id_open(ui.ctx(), button_id.with("popup"));
+        // IconButton already attaches tip as hover text; image buttons need it
+        // explicitly. Applying both stacks two identical tips.
         let tex = self
             .nav
             .selected_program
             .as_deref()
             .and_then(|p| icons.for_program(ui.ctx(), catalog, p));
-        // IconButton already attaches tip as hover text; image buttons need it
-        // explicitly. Applying both stacks two identical tips.
         let resp = match &tex {
             Some(tex) => {
                 let resp = ui.add(
@@ -797,7 +799,7 @@ impl DataEditor {
                         egui::Vec2::splat(crate::icon_cache::PROCESS_ICON_SIDE),
                     )))
                     .frame_when_inactive(false)
-                    .selected(self.nav.program_open),
+                    .selected(open),
                 );
                 resp.widget_info(|| {
                     egui::WidgetInfo::labeled(egui::WidgetType::Button, true, tip.clone())
@@ -807,26 +809,14 @@ impl DataEditor {
             None => ui.add(crate::widgets::IconButton::new(
                 crate::model_icons::PROGRAM,
                 &tip,
-                self.nav.program_open.then_some(crate::theme::accent()),
+                open.then_some(crate::theme::accent()),
             )),
         };
-        if resp.clicked() {
-            self.nav.program_open = !self.nav.program_open;
-            if self.nav.program_open {
-                self.nav.search_open = false;
-            }
-        }
-    }
+        debug_assert_eq!(
+            resp.id, button_id,
+            "program button id drifted from the dropdown anchor"
+        );
 
-    /// The expanded program pair's searchable combo, drawn to the right of
-    /// both toggle icons; collapses back to the icon after a pick.
-    pub(crate) fn ui_program_combo(
-        &mut self,
-        ui: &mut egui::Ui,
-        catalog: CatalogView<'_>,
-        icons: &mut IconCache,
-        settings: &UserSettings,
-    ) {
         let names = self.nav.list_cache.program_names.clone();
         // Per-tab model count appended to each option ("Demo Program (3)");
         // Programs has no entity kind to count.
@@ -846,28 +836,25 @@ impl DataEditor {
         let before = current.clone();
         let mut option_icon =
             |ctx: &egui::Context, name: &str| icons.for_program(ctx, catalog, name);
-        crate::action_tooltip::help::tip(
-            searchable_combo(
-                ui,
-                "data_editor_program",
-                &mut current,
-                crate::widgets::SearchableComboOpts {
-                    options: &names,
-                    empty_text: sqyre_domain::EMPTY_NONE,
-                    none_label: None,
-                    width: None,
-                    on_option_hover: None,
-                    option_icon: Some(&mut option_icon),
-                    // The toggle icon beside it already shows the selection.
-                    closed_icon: false,
-                    option_label: Some(&mut option_label),
-                },
-            ),
-            crate::action_tooltip::help::DE_PROGRAM,
-        );
-        if !current.is_empty() && current != before {
+        if searchable_combo_popup(
+            ui,
+            &resp,
+            &mut current,
+            crate::widgets::SearchableComboOpts {
+                options: &names,
+                empty_text: sqyre_domain::EMPTY_NONE,
+                none_label: None,
+                width: None,
+                on_option_hover: None,
+                option_icon: Some(&mut option_icon),
+                // The icon button is the closed face.
+                closed_icon: false,
+                option_label: Some(&mut option_label),
+            },
+        ) && !current.is_empty()
+            && current != before
+        {
             self.select_program(&current, catalog, settings);
-            self.nav.program_open = false;
         }
     }
 }

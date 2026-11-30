@@ -12,6 +12,8 @@
   `Test: crates/sqyre-app/src/pickers/tests.rs::sort_by_display_name_orders_case_insensitive`
 - the one where the data-editor header search is typed → rows filter and the query is preserved  
   `Test: crates/sqyre-app/tests/ui_interaction.rs::data_editor_header_search_filters_and_preserves_query`
+- the one where the data-editor program icon is clicked → a searchable program dropdown opens from the icon  
+  `Test: crates/sqyre-app/tests/ui_interaction.rs::data_editor_program_icon_opens_selector_dropdown`
 - the one where items sort menu hosts tag priority → control is available in the sort surface  
   `Test: crates/sqyre-app/tests/ui_interaction.rs::data_editor_items_sort_menu_hosts_tag_priority`
 - the one where macro-list expand/collapse-all runs with an active search → expand trails the filter  

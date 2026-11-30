@@ -23,9 +23,6 @@ pub struct EditorNav {
     pub(crate) search: String,
     /// Header search field is expanded (magnifier toggle).
     pub(crate) search_open: bool,
-    /// Header program selector is expanded (program-icon toggle). Exclusive
-    /// with `search_open` — the two pairs share the same header slot.
-    pub(crate) program_open: bool,
     /// Left-list scope for entity tabs (flat selected program vs all programs).
     pub(crate) search_scope: SearchScope,
     /// Draft for the Items / Match Check tag-priority chip editor (ephemeral).
@@ -57,7 +54,6 @@ impl Default for EditorNav {
             tab: EditorTab::Programs,
             search: String::new(),
             search_open: false,
-            program_open: false,
             search_scope: SearchScope::default(),
             items_tag_priority_draft: String::new(),
             left_width: 0.0,

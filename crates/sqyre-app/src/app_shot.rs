@@ -94,7 +94,7 @@ pub(crate) fn paint_shot_combo(
     selected: &mut String,
     width: Option<f32>,
 ) -> bool {
-    use crate::widgets::{searchable_combo, SearchableComboOpts};
+    use crate::widgets::fields::{searchable_combo, SearchableComboOpts};
     searchable_combo(
         ui,
         id_salt,
