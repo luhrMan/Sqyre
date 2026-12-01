@@ -89,33 +89,43 @@ pub(crate) fn paint_preview_floaters(
             ))
             .layout(egui::Layout::left_to_right(egui::Align::Center)),
     );
-    floats.spacing_mut().item_spacing.x = gap;
     let mut clicks = FloaterClicks::default();
-    floats.horizontal(|ui| {
-        if refresh
-            && crate::widgets::icon_button(ui, egui_phosphor::regular::ARROW_CLOCKWISE, "Refresh")
+    let gap_y = floats.spacing().item_spacing.y;
+    crate::widgets::with_item_spacing(&mut floats, egui::vec2(gap, gap_y), |floats| {
+        floats.horizontal(|ui| {
+            if refresh
+                && crate::widgets::icon_button(
+                    ui,
+                    egui_phosphor::regular::ARROW_CLOCKWISE,
+                    "Refresh",
+                )
                 .clicked()
-        {
-            clicks.refresh = true;
-        }
-        if let Some(view) = view {
-            let enabled = view.needs_reset_button();
-            let resp = ui.add_enabled(
-                enabled,
-                crate::widgets::IconButton::new(egui_phosphor::regular::CORNERS_IN, fit_tip, None),
-            );
-            if resp.clicked() {
-                view.reset();
+            {
+                clicks.refresh = true;
             }
-            if let Some(text) = &zoom_label {
-                ui.weak(text);
+            if let Some(view) = view {
+                let enabled = view.needs_reset_button();
+                let resp = ui.add_enabled(
+                    enabled,
+                    crate::widgets::IconButton::new(
+                        egui_phosphor::regular::CORNERS_IN,
+                        fit_tip,
+                        None,
+                    ),
+                );
+                if resp.clicked() {
+                    view.reset();
+                }
+                if let Some(text) = &zoom_label {
+                    ui.weak(text);
+                }
             }
-        }
-        if let Some(record) = record {
-            if crate::widgets::record_icon_button(ui, record.tip, record.enabled).clicked() {
-                clicks.record = true;
+            if let Some(record) = record {
+                if crate::widgets::record_icon_button(ui, record.tip, record.enabled).clicked() {
+                    clicks.record = true;
+                }
             }
-        }
+        });
     });
     clicks
 }

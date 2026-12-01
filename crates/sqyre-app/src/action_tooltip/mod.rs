@@ -822,23 +822,28 @@ pub(crate) fn show_action_view_tip(
                         if !summary_pills.is_empty() {
                             crate::theme::add_section_gap(ui);
                             sections::tip_wrapped_section(ui, |ui| {
-                                ui.spacing_mut().item_spacing = Vec2::splat(crate::theme::SPACE_2);
-                                let band_h = crate::paint_metrics::summary_pill_height(ui);
-                                for pill in &summary_pills {
-                                    tree_chrome::paint_summary_pill_cell(
-                                        ui,
-                                        action,
-                                        pill,
-                                        catalog,
-                                        icons,
-                                        VarTheme {
-                                            known_vars,
-                                            is_dark,
-                                        },
-                                        band_h,
-                                        true,
-                                    );
-                                }
+                                crate::widgets::with_item_spacing(
+                                    ui,
+                                    Vec2::splat(crate::theme::SPACE_2),
+                                    |ui| {
+                                        let band_h = crate::paint_metrics::summary_pill_height(ui);
+                                        for pill in &summary_pills {
+                                            tree_chrome::paint_summary_pill_cell(
+                                                ui,
+                                                action,
+                                                pill,
+                                                catalog,
+                                                icons,
+                                                VarTheme {
+                                                    known_vars,
+                                                    is_dark,
+                                                },
+                                                band_h,
+                                                true,
+                                            );
+                                        }
+                                    },
+                                );
                             });
                         }
                         if let Some((coord_ref, kind)) = coord_preview {

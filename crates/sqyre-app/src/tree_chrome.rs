@@ -308,43 +308,48 @@ pub(crate) fn paint_summary_pill_cell(
     view_tip: bool,
 ) -> egui::Response {
     let prev_h = ui.spacing().interact_size.y;
-    ui.spacing_mut().interact_size.y = band_h;
-    let resp = crate::widgets::wrap_unit(ui, |ui| {
-        ui.spacing_mut().interact_size.y = prev_h;
-        if let ActionKind::FocusWindow {
-            process_path,
-            window_title,
-            previous: false,
-        } = &action.kind
-        {
-            crate::icon_cache::paint_leading_process_icon(ui, icons, process_path, window_title);
-        } else {
-            crate::icon_cache::paint_leading_program_icon(ui, catalog, icons, &pill.text);
-        }
-        if view_tip {
-            var_pills::paint_summary_pill_tip(
-                ui,
-                action.type_key(),
-                pill,
-                theme.known_vars,
-                theme.is_dark,
-            )
-        } else {
-            let budget = (ui.clip_rect().right() - ui.cursor().left()).max(0.0);
-            var_pills::paint_summary_pill_limited(
-                ui,
-                action.type_key(),
-                pill,
-                theme.known_vars,
-                theme.is_dark,
-                budget,
-                false,
-            )
-        }
+    crate::widgets::with_interact_height(ui, band_h, |ui| {
+        crate::widgets::wrap_unit(ui, |ui| {
+            crate::widgets::with_interact_height(ui, prev_h, |ui| {
+                if let ActionKind::FocusWindow {
+                    process_path,
+                    window_title,
+                    previous: false,
+                } = &action.kind
+                {
+                    crate::icon_cache::paint_leading_process_icon(
+                        ui,
+                        icons,
+                        process_path,
+                        window_title,
+                    );
+                } else {
+                    crate::icon_cache::paint_leading_program_icon(ui, catalog, icons, &pill.text);
+                }
+                if view_tip {
+                    var_pills::paint_summary_pill_tip(
+                        ui,
+                        action.type_key(),
+                        pill,
+                        theme.known_vars,
+                        theme.is_dark,
+                    )
+                } else {
+                    let budget = (ui.clip_rect().right() - ui.cursor().left()).max(0.0);
+                    var_pills::paint_summary_pill_limited(
+                        ui,
+                        action.type_key(),
+                        pill,
+                        theme.known_vars,
+                        theme.is_dark,
+                        budget,
+                        false,
+                    )
+                }
+            })
+        })
+        .response
     })
-    .response;
-    ui.spacing_mut().interact_size.y = prev_h;
-    resp
 }
 
 fn paint_color_swatch(ui: &mut egui::Ui, hex: &str) -> Option<egui::Response> {
@@ -416,135 +421,147 @@ pub fn paint_action_row(
                 if visually_disabled {
                     content.set_opacity(DISABLED_ROW_OPACITY);
                 }
-                content.spacing_mut().item_spacing.x = spacing;
+                let row_gap = Vec2::new(spacing, content.spacing().item_spacing.y);
+                crate::widgets::with_item_spacing(&mut content, row_gap, |content| {
+                    // Grip first in RTL so it sits on the right edge.
+                    content.allocate_ui_with_layout(
+                        Vec2::new(type_badge_side(content), row_h),
+                        egui::Layout::left_to_right(egui::Align::Center),
+                        |ui| {
+                            drag_handle_rects[1] = paint_drag_grip(ui).rect;
+                        },
+                    );
 
-                // Grip first in RTL so it sits on the right edge.
-                content.allocate_ui_with_layout(
-                    Vec2::new(type_badge_side(&content), row_h),
-                    egui::Layout::left_to_right(egui::Align::Center),
-                    |ui| {
-                        drag_handle_rects[1] = paint_drag_grip(ui).rect;
-                    },
-                );
-
-                // Remaining width: type icon + summary pills (LTR).
-                content.allocate_ui_with_layout(
-                    Vec2::new(content.available_width().max(0.0), row_h),
-                    egui::Layout::left_to_right(egui::Align::Center),
-                    |ui| {
-                        ui.spacing_mut().item_spacing.x = spacing;
-                        // Same vertical center as the summary pills. `top_down` packs the
-                        // badge to the top of a row that is taller than the icon.
-                        ui.allocate_ui_with_layout(
-                            Vec2::new(type_badge_side(ui), row_h),
-                            egui::Layout::left_to_right(egui::Align::Center),
-                            |ui| {
-                                drag_handle_rects[0] =
-                                    paint_action_icon(ui, action, is_dark, visually_disabled).rect;
-                            },
-                        );
-
-                        let pills_id = ui.id().with(("action_row_pills", action.id));
-                        let pills_overflow = ui
-                            .ctx()
-                            .data(|d| d.get_temp::<bool>(pills_id))
-                            .unwrap_or(false);
-                        ui.allocate_ui_with_layout(
-                            Vec2::new(ui.available_width().max(0.0), row_h),
-                            egui::Layout::left_to_right(egui::Align::Center),
-                            |ui| {
-                                // Same pills as before when they fit. A row that ran past the
-                                // clip last frame scrolls inside this slot so the tree width
-                                // stays capped (egui_ltreeview ratchets on content min-width).
-                                let mut paint = |ui: &mut egui::Ui| {
-                                    ui.spacing_mut().item_spacing.x = spacing;
-                                    let pills = {
-                                        let rev = paint_revision;
-                                        let id = action.id;
-                                        let stale = pills_cache
-                                            .get(&id)
-                                            .map(|(cached_rev, _)| *cached_rev != rev)
-                                            .unwrap_or(true);
-                                        if stale {
-                                            pills_cache
-                                                .insert(id, (rev, action.tree_summary_pills()));
-                                        }
-                                        pills_cache
-                                            .get(&id)
-                                            .map(|(_, p)| p.as_slice())
-                                            .unwrap_or(&[])
-                                    };
-                                    for pill in pills {
-                                        let resp = paint_summary_pill_cell(
+                    // Remaining width: type icon + summary pills (LTR).
+                    content.allocate_ui_with_layout(
+                        Vec2::new(content.available_width().max(0.0), row_h),
+                        egui::Layout::left_to_right(egui::Align::Center),
+                        |ui| {
+                            crate::widgets::with_item_spacing(ui, row_gap, |ui| {
+                                // Same vertical center as the summary pills. `top_down` packs the
+                                // badge to the top of a row that is taller than the icon.
+                                ui.allocate_ui_with_layout(
+                                    Vec2::new(type_badge_side(ui), row_h),
+                                    egui::Layout::left_to_right(egui::Align::Center),
+                                    |ui| {
+                                        drag_handle_rects[0] = paint_action_icon(
                                             ui,
                                             action,
-                                            pill,
-                                            catalog,
-                                            icons,
-                                            VarTheme {
-                                                known_vars,
-                                                is_dark,
-                                            },
-                                            row_h,
-                                            false,
-                                        );
-                                        if resp.hovered() {
-                                            tip_hovered = true;
-                                        }
-                                    }
-
-                                    if let ActionKind::FindPixel(d) = &action.kind {
-                                        let _ = paint_color_swatch(ui, &d.target_color);
-                                    }
-                                    if matches!(action.kind, ActionKind::ImageSearch(_))
-                                        && paint_image_search_extras(
-                                            ui, action, catalog, icons, is_dark,
+                                            is_dark,
+                                            visually_disabled,
                                         )
-                                    {
-                                        tip_hovered = true;
-                                    }
+                                        .rect;
+                                    },
+                                );
 
-                                    if let Some(err) = validation_error {
-                                        let badge = crate::widgets::error_icon(ui, err);
-                                        if badge.hovered() {
-                                            tip_hovered = true;
-                                        }
-                                    }
-                                };
-                                let overflow_now = if pills_overflow {
-                                    let width = ui.available_width().max(1.0);
-                                    let out = crate::widgets::show_dialog_scroll_mod(
-                                        ui,
-                                        width,
-                                        row_h,
-                                        |scroll| {
-                                            scroll
+                                let pills_id = ui.id().with(("action_row_pills", action.id));
+                                let pills_overflow = ui
+                                    .ctx()
+                                    .data(|d| d.get_temp::<bool>(pills_id))
+                                    .unwrap_or(false);
+                                ui.allocate_ui_with_layout(
+                                    Vec2::new(ui.available_width().max(0.0), row_h),
+                                    egui::Layout::left_to_right(egui::Align::Center),
+                                    |ui| {
+                                        // Same pills as before when they fit. A row that ran past the
+                                        // clip last frame scrolls inside this slot so the tree width
+                                        // stays capped (egui_ltreeview ratchets on content min-width).
+                                        let mut paint = |ui: &mut egui::Ui| {
+                                            crate::widgets::with_item_spacing(ui, row_gap, |ui| {
+                                                let pills = {
+                                                    let rev = paint_revision;
+                                                    let id = action.id;
+                                                    let stale = pills_cache
+                                                        .get(&id)
+                                                        .map(|(cached_rev, _)| *cached_rev != rev)
+                                                        .unwrap_or(true);
+                                                    if stale {
+                                                        pills_cache.insert(
+                                                            id,
+                                                            (rev, action.tree_summary_pills()),
+                                                        );
+                                                    }
+                                                    pills_cache
+                                                        .get(&id)
+                                                        .map(|(_, p)| p.as_slice())
+                                                        .unwrap_or(&[])
+                                                };
+                                                for pill in pills {
+                                                    let resp = paint_summary_pill_cell(
+                                                        ui,
+                                                        action,
+                                                        pill,
+                                                        catalog,
+                                                        icons,
+                                                        VarTheme {
+                                                            known_vars,
+                                                            is_dark,
+                                                        },
+                                                        row_h,
+                                                        false,
+                                                    );
+                                                    if resp.hovered() {
+                                                        tip_hovered = true;
+                                                    }
+                                                }
+
+                                                if let ActionKind::FindPixel(d) = &action.kind {
+                                                    let _ = paint_color_swatch(ui, &d.target_color);
+                                                }
+                                                if matches!(action.kind, ActionKind::ImageSearch(_))
+                                                    && paint_image_search_extras(
+                                                        ui, action, catalog, icons, is_dark,
+                                                    )
+                                                {
+                                                    tip_hovered = true;
+                                                }
+
+                                                if let Some(err) = validation_error {
+                                                    let badge = crate::widgets::error_icon(ui, err);
+                                                    if badge.hovered() {
+                                                        tip_hovered = true;
+                                                    }
+                                                }
+                                            });
+                                        };
+                                        let overflow_now = if pills_overflow {
+                                            let width = ui.available_width().max(1.0);
+                                            let out =
+                                                crate::widgets::show_dialog_scroll_mod(
+                                                    ui,
+                                                    width,
+                                                    row_h,
+                                                    |scroll| {
+                                                        scroll
                                                 .id_salt(pills_id)
                                                 .scroll_source(
                                                     crate::widgets::SCROLL_SOURCE_NO_DRAG,
                                                 )
                                                 .min_scrolled_width(1.0)
-                                        },
-                                        |ui| {
-                                            ui.with_layout(
+                                                    },
+                                                    |ui| {
+                                                        ui.with_layout(
                                                 egui::Layout::left_to_right(egui::Align::Center),
                                                 |ui| {
                                                     crate::widgets::enable_dense_row_extend(ui);
                                                     paint(ui);
                                                 },
                                             );
-                                        },
-                                    );
-                                    out.content_size.x > width + 8.0
-                                } else {
-                                    paint(ui);
-                                    ui.min_rect().right() > ui.max_rect().right() + 8.0
-                                };
-                                ui.ctx().data_mut(|d| d.insert_temp(pills_id, overflow_now));
-                            },
-                        );
-                    },
-                );
+                                                    },
+                                                );
+                                            out.content_size.x > width + 8.0
+                                        } else {
+                                            paint(ui);
+                                            ui.min_rect().right() > ui.max_rect().right() + 8.0
+                                        };
+                                        ui.ctx()
+                                            .data_mut(|d| d.insert_temp(pills_id, overflow_now));
+                                    },
+                                );
+                            });
+                        },
+                    );
+                });
             }
         },
     );

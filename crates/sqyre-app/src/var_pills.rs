@@ -98,14 +98,15 @@ pub fn paint_var_ref_content(
     plain_fg: Color32,
 ) {
     ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing = Vec2::new(SPACE_2, 0.0);
-        for seg in sqyre_varref::segments(text) {
-            if seg.is_ref {
-                paint_nested_var_chip(ui, &seg.name, known, is_dark);
-            } else if !seg.text.is_empty() {
-                paint_plain_segment(ui, &seg.text, plain_fg);
+        crate::widgets::with_item_spacing(ui, Vec2::new(SPACE_2, 0.0), |ui| {
+            for seg in sqyre_varref::segments(text) {
+                if seg.is_ref {
+                    paint_nested_var_chip(ui, &seg.name, known, is_dark);
+                } else if !seg.text.is_empty() {
+                    paint_plain_segment(ui, &seg.text, plain_fg);
+                }
             }
-        }
+        });
     });
 }
 
@@ -174,20 +175,19 @@ pub fn paint_value_pill(
     // Paint segments directly into outer_frame's LTR layout so name pills and
     // value pills share the same nesting (no extra `ui.horizontal` wrapper).
     outer_frame(ui, fill, |ui| {
-        let prev_spacing = ui.spacing().item_spacing;
-        ui.spacing_mut().item_spacing = Vec2::new(SPACE_2, 0.0);
-        if sqyre_varref::contains(text) {
-            for seg in sqyre_varref::segments(text) {
-                if seg.is_ref {
-                    paint_nested_var_chip(ui, &seg.name, known, is_dark);
-                } else if !seg.text.is_empty() {
-                    paint_plain_segment(ui, &seg.text, plain_fg);
+        crate::widgets::with_item_spacing(ui, Vec2::new(SPACE_2, 0.0), |ui| {
+            if sqyre_varref::contains(text) {
+                for seg in sqyre_varref::segments(text) {
+                    if seg.is_ref {
+                        paint_nested_var_chip(ui, &seg.name, known, is_dark);
+                    } else if !seg.text.is_empty() {
+                        paint_plain_segment(ui, &seg.text, plain_fg);
+                    }
                 }
+            } else {
+                paint_plain_segment(ui, text, plain_fg);
             }
-        } else {
-            paint_plain_segment(ui, text, plain_fg);
-        }
-        ui.spacing_mut().item_spacing = prev_spacing;
+        });
     })
 }
 
@@ -205,15 +205,14 @@ pub fn paint_variable_name_pill(
     let fg = contrast_fg(fill);
     // Paint directly into outer_frame's LTR Center layout (no nested horizontal).
     outer_frame(ui, fill, |ui| {
-        let prev_spacing = ui.spacing().item_spacing;
-        ui.spacing_mut().item_spacing = Vec2::new(SPACE_2, 0.0);
-        if !label.is_empty() {
-            paint_plain_segment(ui, &format!("{label}: "), fg);
-        }
-        if !name.is_empty() {
-            paint_nested_var_chip(ui, name, known, is_dark);
-        }
-        ui.spacing_mut().item_spacing = prev_spacing;
+        crate::widgets::with_item_spacing(ui, Vec2::new(SPACE_2, 0.0), |ui| {
+            if !label.is_empty() {
+                paint_plain_segment(ui, &format!("{label}: "), fg);
+            }
+            if !name.is_empty() {
+                paint_nested_var_chip(ui, name, known, is_dark);
+            }
+        });
     })
 }
 
@@ -1320,27 +1319,43 @@ mod tests {
                 ui.set_width(tip_w);
                 ui.set_max_width(tip_w);
                 crate::widgets::wrapped_row(ui, |ui| {
-                    ui.spacing_mut().item_spacing = Vec2::splat(crate::theme::SPACE_2);
-                    let band_h = crate::paint_metrics::summary_pill_height(ui);
-                    // Leave only a narrow leftover so the expression cannot fit
-                    // mid-row (the old wrapping-Label overflow path).
-                    let prev_h = ui.spacing().interact_size.y;
-                    ui.spacing_mut().interact_size.y = band_h;
-                    let spacer = crate::widgets::wrap_unit(ui, |ui| {
-                        ui.spacing_mut().interact_size.y = prev_h;
-                        ui.allocate_exact_size(egui::vec2(tip_w - 36.0, band_h), Sense::hover())
-                            .1
-                    })
-                    .inner;
-                    spacer_max_y = spacer.rect.max.y;
-                    let painted = crate::widgets::wrap_unit(ui, |ui| {
-                        ui.spacing_mut().interact_size.y = prev_h;
-                        paint_summary_pill_tip(ui, "setvariable", &expr, &known, true)
-                    })
-                    .inner;
-                    ui.spacing_mut().interact_size.y = prev_h;
-                    tip_h = painted.rect.height();
-                    expr_min_y = painted.rect.min.y;
+                    crate::widgets::with_item_spacing(
+                        ui,
+                        Vec2::splat(crate::theme::SPACE_2),
+                        |ui| {
+                            let band_h = crate::paint_metrics::summary_pill_height(ui);
+                            // Leave only a narrow leftover so the expression cannot fit
+                            // mid-row (the old wrapping-Label overflow path).
+                            let prev_h = ui.spacing().interact_size.y;
+                            crate::widgets::with_interact_height(ui, band_h, |ui| {
+                                let spacer = crate::widgets::wrap_unit(ui, |ui| {
+                                    crate::widgets::with_interact_height(ui, prev_h, |ui| {
+                                        ui.allocate_exact_size(
+                                            egui::vec2(tip_w - 36.0, band_h),
+                                            Sense::hover(),
+                                        )
+                                        .1
+                                    })
+                                })
+                                .inner;
+                                spacer_max_y = spacer.rect.max.y;
+                                let painted = crate::widgets::wrap_unit(ui, |ui| {
+                                    crate::widgets::with_interact_height(ui, prev_h, |ui| {
+                                        paint_summary_pill_tip(
+                                            ui,
+                                            "setvariable",
+                                            &expr,
+                                            &known,
+                                            true,
+                                        )
+                                    })
+                                })
+                                .inner;
+                                tip_h = painted.rect.height();
+                                expr_min_y = painted.rect.min.y;
+                            });
+                        },
+                    );
                 });
             });
             out.drop_without_applying_deltas();

@@ -107,57 +107,58 @@ pub(super) fn paint_image_search_extras(
     );
     let mut tip_hovered = false;
     let pastel = rgba(action_pastel_color(action.type_key(), is_dark));
-    let prev_gap = ui.spacing().item_spacing.x;
-    ui.spacing_mut().item_spacing.x = TARGET_THUMB_GAP;
-    let count_pill = paint_pill(
-        ui,
-        &format!(
-            "{} {}",
-            egui_phosphor::regular::MAGNIFYING_GLASS,
-            targets.len()
-        ),
-        pastel,
-        false,
-    );
-    if count_pill.hovered() {
-        tip_hovered = true;
-    }
-    let thumb_w = targets
-        .first()
-        .map(|target| target_thumb_size(ui, catalog, icons, target).x)
-        .unwrap_or(TARGET_THUMB_MAX_H);
-    // `available_width` can include space past the pane's clip (row max_rect
-    // wider than the viewport): count thumbs against the visible width so the
-    // "+N" overflow pill lands inside the clip instead of clipping itself.
-    let visible_w = ui
-        .available_width()
-        .min(ui.clip_rect().right() - ui.cursor().left())
-        .max(0.0);
-    let visible = image_search_visible_thumbs(
-        targets.len(),
-        visible_w,
-        thumb_w,
-        TARGET_THUMB_GAP,
-        overflow_pill_width(ui, targets.len()),
-    );
-    for target in targets.iter().take(visible) {
-        let thumb = paint_target_thumb(ui, catalog, icons, target);
-        if thumb.hovered() {
+    let thumb_gap = egui::vec2(TARGET_THUMB_GAP, ui.spacing().item_spacing.y);
+    crate::widgets::with_item_spacing(ui, thumb_gap, |ui| {
+        let count_pill = paint_pill(
+            ui,
+            &format!(
+                "{} {}",
+                egui_phosphor::regular::MAGNIFYING_GLASS,
+                targets.len()
+            ),
+            pastel,
+            false,
+        );
+        if count_pill.hovered() {
             tip_hovered = true;
         }
-    }
-    let hidden = targets.len().saturating_sub(visible);
-    // When even the overflow pill can't fit the remaining visible width, skip
-    // it — painting it would clip against the pane edge.
-    if hidden > 0
-        && overflow_pill_width(ui, hidden) <= (ui.clip_rect().right() - ui.cursor().left()).max(0.0)
-    {
-        let overflow = paint_pill(ui, &format!("+{hidden}"), pastel, false);
-        if overflow.hovered() {
-            tip_hovered = true;
+        let thumb_w = targets
+            .first()
+            .map(|target| target_thumb_size(ui, catalog, icons, target).x)
+            .unwrap_or(TARGET_THUMB_MAX_H);
+        // `available_width` can include space past the pane's clip (row max_rect
+        // wider than the viewport): count thumbs against the visible width so the
+        // "+N" overflow pill lands inside the clip instead of clipping itself.
+        let visible_w = ui
+            .available_width()
+            .min(ui.clip_rect().right() - ui.cursor().left())
+            .max(0.0);
+        let visible = image_search_visible_thumbs(
+            targets.len(),
+            visible_w,
+            thumb_w,
+            TARGET_THUMB_GAP,
+            overflow_pill_width(ui, targets.len()),
+        );
+        for target in targets.iter().take(visible) {
+            let thumb = paint_target_thumb(ui, catalog, icons, target);
+            if thumb.hovered() {
+                tip_hovered = true;
+            }
         }
-    }
-    ui.spacing_mut().item_spacing.x = prev_gap;
+        let hidden = targets.len().saturating_sub(visible);
+        // When even the overflow pill can't fit the remaining visible width, skip
+        // it — painting it would clip against the pane edge.
+        if hidden > 0
+            && overflow_pill_width(ui, hidden)
+                <= (ui.clip_rect().right() - ui.cursor().left()).max(0.0)
+        {
+            let overflow = paint_pill(ui, &format!("+{hidden}"), pastel, false);
+            if overflow.hovered() {
+                tip_hovered = true;
+            }
+        }
+    });
     tip_hovered
 }
 
@@ -187,42 +188,53 @@ pub(crate) fn paint_image_search_tag_filter_strip(
     let width = crate::widgets::visible_content_width(ui).max(1.0);
     let slot = width / groups.len() as f32;
     let row_h = image_search_tag_filter_strip_height();
+    let thumb_gap = egui::vec2(TARGET_THUMB_GAP, ui.spacing().item_spacing.y);
     ui.horizontal(|ui| {
         ui.set_min_height(row_h);
-        ui.spacing_mut().item_spacing.x = TARGET_THUMB_GAP;
-        for group in &groups {
-            let fill = if group.include {
-                crate::theme::tag_include_fill()
-            } else {
-                crate::theme::tag_exclude_fill()
-            };
-            let pill = if group.include {
-                crate::theme::MACRO_START
-            } else {
-                crate::theme::MACRO_STOP
-            };
-            ui.allocate_ui_with_layout(
-                egui::vec2(slot, row_h),
-                egui::Layout::left_to_right(egui::Align::Center),
-                |ui| {
-                    ui.set_max_width(slot);
-                    egui::Frame::NONE
-                        .fill(fill)
-                        .corner_radius(egui::CornerRadius::same(4))
-                        .inner_margin(egui::Margin::same(crate::theme::SPACE_2 as i8))
-                        .show(ui, |ui| {
-                            ui.horizontal(|ui| {
-                                ui.spacing_mut().item_spacing.x = TARGET_THUMB_GAP;
-                                ui.label(
-                                    egui::RichText::new(group.polarity_label()).small().strong(),
-                                );
-                                ui.label(egui::RichText::new(group.name.as_str()).small());
-                                paint_filter_thumbs(ui, catalog, icons, &group.members, pill);
+        crate::widgets::with_item_spacing(ui, thumb_gap, |ui| {
+            for group in &groups {
+                let fill = if group.include {
+                    crate::theme::tag_include_fill()
+                } else {
+                    crate::theme::tag_exclude_fill()
+                };
+                let pill = if group.include {
+                    crate::theme::MACRO_START
+                } else {
+                    crate::theme::MACRO_STOP
+                };
+                ui.allocate_ui_with_layout(
+                    egui::vec2(slot, row_h),
+                    egui::Layout::left_to_right(egui::Align::Center),
+                    |ui| {
+                        ui.set_max_width(slot);
+                        egui::Frame::NONE
+                            .fill(fill)
+                            .corner_radius(egui::CornerRadius::same(4))
+                            .inner_margin(egui::Margin::same(crate::theme::SPACE_2 as i8))
+                            .show(ui, |ui| {
+                                ui.horizontal(|ui| {
+                                    crate::widgets::with_item_spacing(ui, thumb_gap, |ui| {
+                                        ui.label(
+                                            egui::RichText::new(group.polarity_label())
+                                                .small()
+                                                .strong(),
+                                        );
+                                        ui.label(egui::RichText::new(group.name.as_str()).small());
+                                        paint_filter_thumbs(
+                                            ui,
+                                            catalog,
+                                            icons,
+                                            &group.members,
+                                            pill,
+                                        );
+                                    });
+                                });
                             });
-                        });
-                },
-            );
-        }
+                    },
+                );
+            }
+        });
     });
 }
 
@@ -249,18 +261,19 @@ fn paint_filter_thumbs(
         TARGET_THUMB_GAP,
         overflow_pill_width(ui, members.len()),
     );
-    let prev_gap = ui.spacing().item_spacing.x;
-    ui.spacing_mut().item_spacing.x = TARGET_THUMB_GAP;
-    for target in members.iter().take(visible) {
-        paint_target_thumb(ui, catalog, icons, target);
-    }
-    let hidden = members.len().saturating_sub(visible);
-    if hidden > 0
-        && overflow_pill_width(ui, hidden) <= (ui.clip_rect().right() - ui.cursor().left()).max(0.0)
-    {
-        paint_pill(ui, &format!("+{hidden}"), pill, false);
-    }
-    ui.spacing_mut().item_spacing.x = prev_gap;
+    let thumb_gap = egui::vec2(TARGET_THUMB_GAP, ui.spacing().item_spacing.y);
+    crate::widgets::with_item_spacing(ui, thumb_gap, |ui| {
+        for target in members.iter().take(visible) {
+            paint_target_thumb(ui, catalog, icons, target);
+        }
+        let hidden = members.len().saturating_sub(visible);
+        if hidden > 0
+            && overflow_pill_width(ui, hidden)
+                <= (ui.clip_rect().right() - ui.cursor().left()).max(0.0)
+        {
+            paint_pill(ui, &format!("+{hidden}"), pill, false);
+        }
+    });
 }
 
 /// Inputs for the shared include / exclude summary (view tip and edit tip).

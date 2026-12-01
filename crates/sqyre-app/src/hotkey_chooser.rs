@@ -153,8 +153,10 @@ impl SqyreApp {
         let chord_label = chord.0.replace('+', " + ");
         let row_count = names.len().max(1) as f32;
         let pad = chooser_pad(ctx);
-        let height =
-            pad.y * 2.0 + TITLE_H + row_count * crate::theme::LIST_ROW_HEIGHT + crate::theme::SPACE_4;
+        let height = pad.y * 2.0
+            + TITLE_H
+            + row_count * crate::theme::LIST_ROW_HEIGHT
+            + crate::theme::SPACE_4;
         let width = names
             .iter()
             .chain(std::iter::once(&chord_label))
@@ -325,8 +327,10 @@ impl SqyreApp {
 
         let row_count = state.names.len().max(1) as f32;
         let pad = chooser_pad(ctx);
-        let height =
-            pad.y * 2.0 + TITLE_H + row_count * crate::theme::LIST_ROW_HEIGHT + crate::theme::SPACE_4;
+        let height = pad.y * 2.0
+            + TITLE_H
+            + row_count * crate::theme::LIST_ROW_HEIGHT
+            + crate::theme::SPACE_4;
         let width = state
             .names
             .iter()

@@ -11,14 +11,43 @@
 
 use eframe::egui;
 
+/// Temporarily set `item_spacing`, run `f`, then restore the previous value.
+pub fn with_item_spacing<R>(
+    ui: &mut egui::Ui,
+    spacing: egui::Vec2,
+    f: impl FnOnce(&mut egui::Ui) -> R,
+) -> R {
+    let prev = ui.spacing().item_spacing;
+    ui.spacing_mut().item_spacing = spacing;
+    let out = f(ui);
+    ui.spacing_mut().item_spacing = prev;
+    out
+}
+
+/// Temporarily set `interact_size.y`, run `f`, then restore the previous value.
+pub fn with_interact_height<R>(
+    ui: &mut egui::Ui,
+    height: f32,
+    f: impl FnOnce(&mut egui::Ui) -> R,
+) -> R {
+    let prev = ui.spacing().interact_size.y;
+    ui.spacing_mut().interact_size.y = height;
+    let out = f(ui);
+    ui.spacing_mut().interact_size.y = prev;
+    out
+}
+
 /// Left-to-right row that wraps, spaced like tip sections and form rows.
 pub fn wrapped_row<R>(
     ui: &mut egui::Ui,
     add_contents: impl FnOnce(&mut egui::Ui) -> R,
 ) -> egui::InnerResponse<R> {
     ui.horizontal_wrapped(|ui| {
-        ui.spacing_mut().item_spacing = egui::Vec2::splat(crate::theme::element_gap(ui));
-        add_contents(ui)
+        with_item_spacing(
+            ui,
+            egui::Vec2::splat(crate::theme::element_gap(ui)),
+            add_contents,
+        )
     })
 }
 
@@ -134,6 +163,33 @@ mod tests {
     use super::*;
 
     const PANE_W: f32 = 260.0;
+
+    #[test]
+    fn with_item_spacing_restores_previous() {
+        let ctx = egui::Context::default();
+        crate::theme::apply(&ctx);
+        let out = ctx.run_ui(egui::RawInput::default(), |ui| {
+            let before = ui.spacing().item_spacing;
+            let inside =
+                with_item_spacing(ui, egui::vec2(9.0, 11.0), |ui| ui.spacing().item_spacing);
+            assert_eq!(inside, egui::vec2(9.0, 11.0));
+            assert_eq!(ui.spacing().item_spacing, before);
+        });
+        out.drop_without_applying_deltas();
+    }
+
+    #[test]
+    fn with_interact_height_restores_previous() {
+        let ctx = egui::Context::default();
+        crate::theme::apply(&ctx);
+        let out = ctx.run_ui(egui::RawInput::default(), |ui| {
+            let before = ui.spacing().interact_size.y;
+            let inside = with_interact_height(ui, 33.0, |ui| ui.spacing().interact_size.y);
+            assert_eq!(inside, 33.0);
+            assert_eq!(ui.spacing().interact_size.y, before);
+        });
+        out.drop_without_applying_deltas();
+    }
 
     /// Two passes so every unit has a remembered width.
     fn layout_pairs(ctx: &egui::Context) -> Vec<(egui::Rect, egui::Rect)> {

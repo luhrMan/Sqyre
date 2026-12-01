@@ -779,38 +779,36 @@ fn flush_item_gallery(
     let (card_w, cols) = item_gallery_metrics(pending.len(), avail);
     ui.scope(|ui| {
         ui.set_max_width(avail);
-        let old_spacing = ui.spacing().item_spacing;
-        ui.spacing_mut().item_spacing = egui::vec2(CARD_GAP, CARD_GAP);
-
-        let mut i = 0;
-        while i < pending.len() {
-            ui.horizontal(|ui| {
-                ui.set_max_width(avail);
-                ui.spacing_mut().item_spacing.x = CARD_GAP;
-                let end = (i + cols).min(pending.len());
-                for &(idx, entry) in &pending[i..end] {
-                    let ActionLogEntry::ItemPipeline {
-                        title,
-                        summary,
-                        thumbnail,
-                        ..
-                    } = entry
-                    else {
-                        continue;
-                    };
-                    let rect = show_item_card(
-                        ui, action_id, state, idx, title, summary, thumbnail, card_w,
-                    );
-                    if state.scroll_to_focused && state.focused_item == Some(idx) {
-                        ui.scroll_to_rect(rect, Some(egui::Align::Center));
-                        state.scroll_to_focused = false;
-                    }
-                }
-            });
-            i += cols;
-        }
-
-        ui.spacing_mut().item_spacing = old_spacing;
+        crate::widgets::with_item_spacing(ui, egui::vec2(CARD_GAP, CARD_GAP), |ui| {
+            let mut i = 0;
+            while i < pending.len() {
+                ui.horizontal(|ui| {
+                    ui.set_max_width(avail);
+                    crate::widgets::with_item_spacing(ui, egui::vec2(CARD_GAP, CARD_GAP), |ui| {
+                        let end = (i + cols).min(pending.len());
+                        for &(idx, entry) in &pending[i..end] {
+                            let ActionLogEntry::ItemPipeline {
+                                title,
+                                summary,
+                                thumbnail,
+                                ..
+                            } = entry
+                            else {
+                                continue;
+                            };
+                            let rect = show_item_card(
+                                ui, action_id, state, idx, title, summary, thumbnail, card_w,
+                            );
+                            if state.scroll_to_focused && state.focused_item == Some(idx) {
+                                ui.scroll_to_rect(rect, Some(egui::Align::Center));
+                                state.scroll_to_focused = false;
+                            }
+                        }
+                    });
+                });
+                i += cols;
+            }
+        });
     });
     pending.clear();
 }

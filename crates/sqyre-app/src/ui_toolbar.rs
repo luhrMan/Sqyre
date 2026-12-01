@@ -79,9 +79,11 @@ fn brand_header(app: &mut SqyreApp, ui: &mut egui::Ui) {
         ui.vertical(|ui| {
             // Dense band gap — default item_spacing.y stacked brand+chrome taller
             // than the old overlapping tag-plane packing.
-            ui.spacing_mut().item_spacing.y = theme::SPACE_2;
-            let _ = paint_brand_button(app, ui);
-            paint_left_chrome(app, ui);
+            let dense = egui::vec2(ui.spacing().item_spacing.x, theme::SPACE_2);
+            crate::widgets::with_item_spacing(ui, dense, |ui| {
+                let _ = paint_brand_button(app, ui);
+                paint_left_chrome(app, ui);
+            });
         });
 
         // Right column first so the mid strip receives leftover width.
@@ -89,21 +91,23 @@ fn brand_header(app: &mut SqyreApp, ui: &mut egui::Ui) {
             ui.scope(|ui| {
                 ui.set_width(right_w);
                 ui.vertical(|ui| {
-                    ui.spacing_mut().item_spacing.y = theme::SPACE_2;
-                    // Match the brand hit height so an empty window-chrome row
-                    // still parks the list toggle on the second band with DE/⚙.
-                    ui.allocate_ui_with_layout(
-                        egui::vec2(right_w, brand_band_h),
-                        egui::Layout::right_to_left(egui::Align::Center),
-                        |ui| {
-                            if undecorated {
-                                crate::window_frame::window_control_buttons(ui);
-                            }
-                            show_update_banner(app, ui);
-                        },
-                    );
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        paint_list_toggle(app, ui);
+                    let dense = egui::vec2(ui.spacing().item_spacing.x, theme::SPACE_2);
+                    crate::widgets::with_item_spacing(ui, dense, |ui| {
+                        // Match the brand hit height so an empty window-chrome row
+                        // still parks the list toggle on the second band with DE/⚙.
+                        ui.allocate_ui_with_layout(
+                            egui::vec2(right_w, brand_band_h),
+                            egui::Layout::right_to_left(egui::Align::Center),
+                            |ui| {
+                                if undecorated {
+                                    crate::window_frame::window_control_buttons(ui);
+                                }
+                                show_update_banner(app, ui);
+                            },
+                        );
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            paint_list_toggle(app, ui);
+                        });
                     });
                 });
             });
@@ -117,9 +121,11 @@ fn brand_header(app: &mut SqyreApp, ui: &mut egui::Ui) {
                     // (top panels often report 0).
                     ui.scope(|ui| {
                         ui.set_width(mid_w);
-                        ui.spacing_mut().item_spacing.y = theme::SPACE_2;
-                        ui.with_layout(egui::Layout::left_to_right(egui::Align::Min), |ui| {
-                            paint_name_and_tags(app, ui, idx, !running);
+                        let dense = egui::vec2(ui.spacing().item_spacing.x, theme::SPACE_2);
+                        crate::widgets::with_item_spacing(ui, dense, |ui| {
+                            ui.with_layout(egui::Layout::left_to_right(egui::Align::Min), |ui| {
+                                paint_name_and_tags(app, ui, idx, !running);
+                            });
                         });
                     });
                 }

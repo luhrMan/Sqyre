@@ -75,4 +75,4 @@ pub use sections::{
 };
 pub(crate) use spinner::{brand_spinner, loading_line};
 pub use tags::{tag_chip_editor, tag_chip_list, tag_draft_editor, TagChipOptions};
-pub use wrap::{wrap_unit, wrapped_row};
+pub use wrap::{with_interact_height, with_item_spacing, wrap_unit, wrapped_row};

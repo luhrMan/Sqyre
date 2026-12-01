@@ -387,119 +387,120 @@ pub fn paint_even_icon_grid(
         avail
     };
     let cols = grid_column_count_for_width(avail, style.cell, gap);
-    let old_spacing = ui.spacing().item_spacing;
-    ui.spacing_mut().item_spacing = Vec2::splat(gap);
+    let grid_gap = Vec2::splat(gap);
 
     let reorderable = ops.on_reorder.is_some();
     let mut pending_reorder: Option<(usize, usize)> = None;
-    let mut i = 0;
-    while i < targets.len() {
-        let end = (i + cols).min(targets.len());
-        let row_h = if kind.scale_with_count() {
-            style.row_height(ui.ctx(), catalog, icons, &targets[i..end])
-        } else {
-            style.cell
-        };
-        ui.allocate_ui_with_layout(
-            egui::vec2(row_w, row_h),
-            egui::Layout::left_to_right(egui::Align::Center),
-            |ui| {
-                ui.set_max_width(row_w);
-                ui.spacing_mut().item_spacing = Vec2::splat(gap);
-                for (k, target) in targets.iter().enumerate().take(end).skip(i) {
-                    let sel = is_selected(target);
-                    let cell_removable = kind.show_remove()
-                        && ops.on_remove.is_some()
-                        && ops.is_removable.is_none_or(|pred| pred(target));
-                    let cell_id = ui.id().with(("icon_dnd", k, target));
-                    let (cell_rect, cell_anchor) = if reorderable {
-                        // `dnd_drag_source` adds a later Sense::drag interact that
-                        // owns hover (Grab hand). Tip must attach to that outer
-                        // response — same pattern as reorderable tag chips.
-                        let drag = ui.dnd_drag_source(cell_id, k, |ui| {
-                            let (clicked, cell) = icon_grid_cell(
-                                ui,
-                                catalog,
-                                icons,
-                                target,
-                                sel,
-                                style,
-                                row_h,
-                                &mut ops.after_icon,
-                            );
-                            if clicked {
-                                if let Some(on_cell) = ops.on_cell.as_mut() {
-                                    on_cell(k, target);
-                                }
-                            }
-                            cell
-                        });
-                        attach_item_icon_tooltip(&drag.response, catalog, icons, target);
-                        if let Some(payload) = drag.response.dnd_release_payload::<usize>() {
-                            let from = *payload;
-                            if from != k {
-                                pending_reorder = Some((from, k));
-                            }
-                        } else if drag.response.dnd_hover_payload::<usize>().is_some() {
-                            ui.painter().rect_stroke(
-                                drag.response.rect,
-                                3.0,
-                                egui::Stroke::new(2.0, picker_drop_stroke()),
-                                egui::StrokeKind::Outside,
-                            );
-                        }
-                        (drag.inner.rect, Some(drag.response))
-                    } else {
-                        let (clicked, cell) = icon_grid_cell(
-                            ui,
-                            catalog,
-                            icons,
-                            target,
-                            sel,
-                            style,
-                            row_h,
-                            &mut ops.after_icon,
-                        );
-                        attach_item_icon_tooltip(&cell, catalog, icons, target);
-                        if clicked {
-                            if let Some(on_cell) = ops.on_cell.as_mut() {
-                                on_cell(k, target);
-                            }
-                        }
-                        (cell.rect, Some(cell))
-                    };
-                    if cell_removable || cell_menu.is_some() {
-                        let menu_id = cell_id.with("menu");
-                        crate::widgets::rect_context_menu(
-                            ui,
-                            menu_id,
-                            cell_rect,
-                            cell_anchor.as_ref(),
-                            |ui| {
-                                if let Some(menu) = cell_menu.as_mut() {
-                                    menu(ui, target);
-                                }
-                                if cell_removable
-                                    && crate::widgets::menu_item_danger(ui, "Remove", true)
+    crate::widgets::with_item_spacing(ui, grid_gap, |ui| {
+        let mut i = 0;
+        while i < targets.len() {
+            let end = (i + cols).min(targets.len());
+            let row_h = if kind.scale_with_count() {
+                style.row_height(ui.ctx(), catalog, icons, &targets[i..end])
+            } else {
+                style.cell
+            };
+            ui.allocate_ui_with_layout(
+                egui::vec2(row_w, row_h),
+                egui::Layout::left_to_right(egui::Align::Center),
+                |ui| {
+                    ui.set_max_width(row_w);
+                    crate::widgets::with_item_spacing(ui, grid_gap, |ui| {
+                        for (k, target) in targets.iter().enumerate().take(end).skip(i) {
+                            let sel = is_selected(target);
+                            let cell_removable = kind.show_remove()
+                                && ops.on_remove.is_some()
+                                && ops.is_removable.is_none_or(|pred| pred(target));
+                            let cell_id = ui.id().with(("icon_dnd", k, target));
+                            let (cell_rect, cell_anchor) = if reorderable {
+                                // `dnd_drag_source` adds a later Sense::drag interact that
+                                // owns hover (Grab hand). Tip must attach to that outer
+                                // response — same pattern as reorderable tag chips.
+                                let drag = ui.dnd_drag_source(cell_id, k, |ui| {
+                                    let (clicked, cell) = icon_grid_cell(
+                                        ui,
+                                        catalog,
+                                        icons,
+                                        target,
+                                        sel,
+                                        style,
+                                        row_h,
+                                        &mut ops.after_icon,
+                                    );
+                                    if clicked {
+                                        if let Some(on_cell) = ops.on_cell.as_mut() {
+                                            on_cell(k, target);
+                                        }
+                                    }
+                                    cell
+                                });
+                                attach_item_icon_tooltip(&drag.response, catalog, icons, target);
+                                if let Some(payload) = drag.response.dnd_release_payload::<usize>()
                                 {
-                                    if let Some(on_remove) = ops.on_remove.as_mut() {
-                                        on_remove(k);
+                                    let from = *payload;
+                                    if from != k {
+                                        pending_reorder = Some((from, k));
+                                    }
+                                } else if drag.response.dnd_hover_payload::<usize>().is_some() {
+                                    ui.painter().rect_stroke(
+                                        drag.response.rect,
+                                        3.0,
+                                        egui::Stroke::new(2.0, picker_drop_stroke()),
+                                        egui::StrokeKind::Outside,
+                                    );
+                                }
+                                (drag.inner.rect, Some(drag.response))
+                            } else {
+                                let (clicked, cell) = icon_grid_cell(
+                                    ui,
+                                    catalog,
+                                    icons,
+                                    target,
+                                    sel,
+                                    style,
+                                    row_h,
+                                    &mut ops.after_icon,
+                                );
+                                attach_item_icon_tooltip(&cell, catalog, icons, target);
+                                if clicked {
+                                    if let Some(on_cell) = ops.on_cell.as_mut() {
+                                        on_cell(k, target);
                                     }
                                 }
-                            },
-                        );
-                    }
-                }
-            },
-        );
-        i += cols;
-    }
+                                (cell.rect, Some(cell))
+                            };
+                            if cell_removable || cell_menu.is_some() {
+                                let menu_id = cell_id.with("menu");
+                                crate::widgets::rect_context_menu(
+                                    ui,
+                                    menu_id,
+                                    cell_rect,
+                                    cell_anchor.as_ref(),
+                                    |ui| {
+                                        if let Some(menu) = cell_menu.as_mut() {
+                                            menu(ui, target);
+                                        }
+                                        if cell_removable
+                                            && crate::widgets::menu_item_danger(ui, "Remove", true)
+                                        {
+                                            if let Some(on_remove) = ops.on_remove.as_mut() {
+                                                on_remove(k);
+                                            }
+                                        }
+                                    },
+                                );
+                            }
+                        }
+                    });
+                },
+            );
+            i += cols;
+        }
 
-    if let (Some((from, to)), Some(cb)) = (pending_reorder, ops.on_reorder.as_mut()) {
-        cb(from, to);
-    }
-
-    ui.spacing_mut().item_spacing = old_spacing;
+        if let (Some((from, to)), Some(cb)) = (pending_reorder, ops.on_reorder.as_mut()) {
+            cb(from, to);
+        }
+    });
 }
 
 #[cfg(test)]
