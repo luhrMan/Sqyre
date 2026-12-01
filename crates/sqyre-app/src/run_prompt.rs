@@ -352,8 +352,8 @@ fn paint_atlas_list(
         }
         rows.sort_unstable();
         visible += rows.len();
-        egui::CollapsingHeader::new(prog)
-            .id_salt(("prompt_atlas", prog))
+        let salt = format!("prompt_atlas_{prog}");
+        crate::widgets::collapsible_header(prog, &salt)
             .default_open(true)
             .show(ui, |ui| {
                 for name in rows {
