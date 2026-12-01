@@ -8,6 +8,13 @@ use sqyre_domain::{builtin_variable_catalog, Macro, VariableDecl, VariableType};
 use sqyre_ports::SharedRuntimeVars;
 use sqyre_validate::validate_variable_assignment_name;
 
+/// Default bottom-pane share when declared + runtime/builtins split the body.
+const BOTTOM_SHARE: f32 = 0.38;
+/// Soft floors for the split (height shares the compact floater ladder).
+const MIN_BOTTOM_H: f32 =
+    crate::widgets::FLOATER_MIN_COMPACT[1] - (crate::theme::SPACE_8 * 2.0 + crate::theme::SPACE_4);
+const MIN_TOP_H: f32 = crate::widgets::FLOATER_MIN_COMPACT[1];
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 enum BottomTab {
     #[default]
@@ -146,20 +153,18 @@ impl VariablesPanelUi {
                     BottomTab::Builtins => self.builtins_section_h,
                 };
                 let avail = ui.available_height();
-                let min_bottom = 100.0;
-                let min_top = 120.0;
-                let need = tab_chrome + min_bottom + min_top;
+                let need = tab_chrome + MIN_BOTTOM_H + MIN_TOP_H;
                 let (top_h, bottom_h) = if runtime_empty {
-                    let cap = RUNTIME_EMPTY_H.min((avail - tab_chrome - min_top).max(1.0));
+                    let cap = RUNTIME_EMPTY_H.min((avail - tab_chrome - MIN_TOP_H).max(1.0));
                     let bottom = measured_bottom.map(|h| h.min(cap)).unwrap_or(cap);
                     ((avail - tab_chrome - bottom).max(1.0), bottom)
                 } else if avail >= need {
-                    let cap = ((avail - tab_chrome) * 0.38).max(min_bottom);
+                    let cap = ((avail - tab_chrome) * BOTTOM_SHARE).max(MIN_BOTTOM_H);
                     let bottom = measured_bottom.map(|h| h.min(cap)).unwrap_or(cap);
-                    ((avail - tab_chrome - bottom).max(min_top), bottom)
+                    ((avail - tab_chrome - bottom).max(MIN_TOP_H), bottom)
                 } else {
                     let body = (avail - tab_chrome).max(1.0);
-                    let bottom = (body * 0.38).max(1.0);
+                    let bottom = (body * BOTTOM_SHARE).max(1.0);
                     let top = (body - bottom).max(1.0);
                     (top, bottom)
                 };

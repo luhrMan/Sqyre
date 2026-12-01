@@ -265,8 +265,13 @@ fn command_row(ui: &mut egui::Ui, item: &CommandItem, selected: bool) -> egui::R
         .layout_no_wrap(item.title.clone(), font, text_color);
     let hint_galley = ui.painter().layout_no_wrap(item.hint.clone(), small, weak);
     // Claim intrinsic row width so a narrow palette H-scrolls instead of clipping.
+    use crate::theme::{SPACE_2, SPACE_4, SPACE_8};
+    let pad = SPACE_8;
+    let icon_slot = icon_w.max(SPACE_8 + SPACE_8 + SPACE_4 + SPACE_2); // 22
+    let title_gap = SPACE_8 + SPACE_8; // 16
+    let hint_pad = SPACE_8 + SPACE_2; // 10
     let content_w =
-        8.0 + icon_w.max(22.0) + 8.0 + title_galley.size().x + 16.0 + hint_galley.size().x + 10.0;
+        pad + icon_slot + pad + title_galley.size().x + title_gap + hint_galley.size().x + hint_pad;
     let row_w = ui.available_width().max(content_w);
     let (rect, resp) =
         ui.allocate_exact_size(crate::widgets::row_min_size(ui, row_w), Sense::click());
@@ -293,7 +298,7 @@ fn command_row(ui: &mut egui::Ui, item: &CommandItem, selected: bool) -> egui::R
         );
     }
     let y = rect.center().y;
-    let mut x = rect.left() + 8.0;
+    let mut x = rect.left() + pad;
     if let Some(galley) = icon_galley {
         ui.painter()
             .galley(egui::pos2(x, y - galley.size().y * 0.5), galley, text_color);
@@ -304,14 +309,14 @@ fn command_row(ui: &mut egui::Ui, item: &CommandItem, selected: bool) -> egui::R
         );
         icon.paint(ui.painter(), icon_rect, text_color);
     }
-    x += 22.0;
+    x += icon_slot;
     ui.painter().galley(
         egui::pos2(x, y - title_galley.size().y * 0.5),
         title_galley,
         ui.visuals().text_color(),
     );
     let hint_pos = egui::pos2(
-        rect.right() - hint_galley.size().x - 10.0,
+        rect.right() - hint_galley.size().x - hint_pad,
         y - hint_galley.size().y * 0.5,
     );
     ui.painter()

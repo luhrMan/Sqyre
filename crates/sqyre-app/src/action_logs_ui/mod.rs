@@ -533,10 +533,8 @@ fn stroke_find_rect(
     }
 }
 
-/// Stroke color for in-image annotations (OCR word boxes) — muted so find
-/// marks (gold) stay visually primary.
 fn annotation_stroke() -> egui::Stroke {
-    egui::Stroke::new(1.0, egui::Color32::from_rgb(90, 150, 200))
+    crate::theme::annotation_stroke()
 }
 
 #[expect(
@@ -733,7 +731,8 @@ const CARD_MIN: f32 = 112.0;
 const CARD_MAX: f32 = 180.0;
 const CARD_GAP: f32 = crate::theme::SPACE_8;
 /// Frame padding so the thumb stays inside the card width.
-const CARD_THUMB_INSET: f32 = 28.0;
+const CARD_THUMB_INSET: f32 =
+    crate::theme::LIST_ROW_HEIGHT + crate::theme::SPACE_8 + crate::theme::SPACE_2;
 
 /// Even-row gallery: more columns as the window widens; cards stretch between
 /// [`CARD_MIN`] and [`CARD_MAX`]. Uses [`crate::widgets::visible_width`] so the

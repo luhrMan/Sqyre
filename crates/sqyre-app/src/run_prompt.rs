@@ -196,7 +196,7 @@ impl RunPromptHost {
                         trailing: None,
                     },
                 );
-                ui.add_space(6.0);
+                ui.add_space(crate::theme::SPACE_4 + crate::theme::SPACE_2);
 
                 egui::ScrollArea::vertical()
                     .auto_shrink([false, false])
@@ -279,7 +279,7 @@ impl RunPromptHost {
                                     ui.weak("Unsupported question draft");
                                 }
                             }
-                            ui.add_space(10.0);
+                            ui.add_space(crate::theme::SPACE_8 + crate::theme::SPACE_2);
                         }
                     });
 

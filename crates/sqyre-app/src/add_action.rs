@@ -671,8 +671,8 @@ fn reassign_uids(action: &mut Action) {
 }
 
 /// Horizontal / vertical padding around the label (content size is the minimum).
-const PICKER_TILE_PAD_X: f32 = 8.0;
-const PICKER_TILE_PAD_Y: f32 = 4.0;
+const PICKER_TILE_PAD_X: f32 = crate::theme::SPACE_8;
+const PICKER_TILE_PAD_Y: f32 = crate::theme::SPACE_4;
 
 /// Selection ring for the focused Add Action tile — always `Inside` so it
 /// does not spill into the wrap gap (see `docs/examples/ui/cell-strokes.md`).
