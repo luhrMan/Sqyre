@@ -20,6 +20,16 @@ pub fn row_min_size(ui: &egui::Ui, width: f32) -> egui::Vec2 {
     egui::vec2(width, list_row_height(ui))
 }
 
+/// Inner text budget of a button/row after horizontal `button_padding`.
+pub fn content_width_after_button_pad(ui: &egui::Ui, width: f32) -> f32 {
+    (width - ui.spacing().button_padding.x * 2.0).max(0.0)
+}
+
+/// Elide budget after measured leading/trailing chrome (include gaps in those widths).
+pub fn text_budget_with_leading(ui: &egui::Ui, row_w: f32, leading_w: f32, trailing_w: f32) -> f32 {
+    (content_width_after_button_pad(ui, row_w) - leading_w - trailing_w).max(0.0)
+}
+
 /// Paint a framed list row with equal outer inset.
 ///
 /// Top/bottom [`RECT_PAD`] are real `add_space` in the parent layout (with
@@ -70,6 +80,21 @@ mod tests {
     fn rect_pad_matches_scroll_host_trailing() {
         assert_eq!(RECT_PAD, f32::from(SCROLL_HOST_TRAILING));
         assert_eq!(list_row_button_padding(), egui::Vec2::splat(RECT_PAD));
+    }
+
+    #[test]
+    fn content_width_after_button_pad_subtracts_both_sides() {
+        let ctx = egui::Context::default();
+        crate::theme::apply(&ctx);
+        let out = ctx.run_ui(egui::RawInput::default(), |ui| {
+            let pad = ui.spacing().button_padding.x;
+            assert_eq!(content_width_after_button_pad(ui, 100.0), 100.0 - pad * 2.0);
+            assert_eq!(
+                text_budget_with_leading(ui, 100.0, 20.0, 10.0),
+                (100.0 - pad * 2.0 - 30.0).max(0.0)
+            );
+        });
+        out.drop_without_applying_deltas();
     }
 
     #[test]

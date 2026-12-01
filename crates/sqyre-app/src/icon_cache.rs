@@ -566,7 +566,7 @@ pub fn paint_program_label(
                 let display = elide_to_width(
                     ui,
                     program,
-                    (width - icon_width - ui.spacing().button_padding.x * 2.0).max(0.0),
+                    crate::widgets::text_budget_with_leading(ui, width, icon_width, 0.0),
                     egui::TextStyle::Button.resolve(ui.style()),
                 );
                 let rich = egui::RichText::new(display.text);
@@ -602,7 +602,7 @@ fn paint_program_header(
     let icon_w = tex.map(|_| PROCESS_ICON_SIDE + gap).unwrap_or(0.0);
     let count_w = crate::widgets::text_width(ui, &count, egui::TextStyle::Body);
     let name_budget =
-        (row_w - icon_w - count_w - gap * 2.0 - ui.spacing().button_padding.x * 2.0).max(0.0);
+        crate::widgets::text_budget_with_leading(ui, row_w, icon_w + count_w + gap * 2.0, 0.0);
     let display = elide_to_width(
         ui,
         program,

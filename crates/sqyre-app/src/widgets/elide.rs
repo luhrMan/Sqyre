@@ -107,11 +107,9 @@ pub fn text_hover_if(resp: Response, full: &str, elided: bool) -> Response {
 
 pub(crate) fn combo_text_elided(ui: &Ui, response: &Response, text: &str) -> bool {
     let text_width = crate::widgets::text_width(ui, text, TextStyle::Button);
-    let text_budget = (response.rect.width()
-        - ui.spacing().button_padding.x * 2.0
-        - ui.spacing().icon_spacing
-        - ui.spacing().icon_width)
-        .max(0.0);
+    let chrome = ui.spacing().icon_spacing + ui.spacing().icon_width;
+    let text_budget =
+        crate::widgets::text_budget_with_leading(ui, response.rect.width(), chrome, 0.0);
     text_width > text_budget + 0.5
 }
 

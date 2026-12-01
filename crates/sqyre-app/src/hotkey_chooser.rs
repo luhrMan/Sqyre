@@ -432,7 +432,7 @@ fn paint_chooser_body(
         let text = crate::widgets::elide::elide_to_width(
             ui,
             name,
-            (width - ui.spacing().button_padding.x * 2.0).max(0.0),
+            crate::widgets::content_width_after_button_pad(ui, width),
             egui::TextStyle::Button.resolve(ui.style()),
         );
         let resp = ui.add_sized(

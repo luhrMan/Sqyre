@@ -263,7 +263,7 @@ fn paint_macro_rows(
             .map(|e| e.to_string());
         let (mut resp, label_elided) = crate::widgets::list_selectable_row(ui, |ui, width| {
             let width = width.min(list_w);
-            let text_width = (width - ui.spacing().button_padding.x * 2.0).max(0.0);
+            let text_width = crate::widgets::content_width_after_button_pad(ui, width);
             let (label, label_elided) =
                 macro_list_item_text(ui, m, text_width, validation_err.as_deref());
             let resp = ui.add(
