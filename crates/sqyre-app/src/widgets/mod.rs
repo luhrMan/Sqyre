@@ -52,7 +52,7 @@ pub use fields::{
     SearchableComboOpts, TextFieldOpts, W_TEXT, W_VAR,
 };
 pub use headers::{count_suffix, count_text, heading_with_count, title_with_count};
-pub use list_row::list_selectable_row;
+pub use list_row::{list_selectable_row, row_min_size};
 pub use match_settings::configure_match_blur_drag;
 pub use num_entry::{num_entry, NumEntry};
 pub(crate) use num_or_var::{

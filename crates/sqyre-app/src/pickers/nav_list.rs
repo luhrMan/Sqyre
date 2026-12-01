@@ -68,7 +68,7 @@ pub fn paint_nav_selectable_rows<T>(
                 ui.add(
                     egui::Button::selectable(selected, label(row))
                         .wrap_mode(egui::TextWrapMode::Extend)
-                        .min_size(egui::vec2(width, ui.spacing().interact_size.y)),
+                        .min_size(crate::widgets::row_min_size(ui, width)),
                 )
             })
         },

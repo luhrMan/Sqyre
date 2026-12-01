@@ -32,14 +32,17 @@ const TIP_BORDER: [u8; 4] = [0xdc, 0x9d, 0x2e, 0xa0];
 /// Cream text `#f5e6c0`.
 #[cfg(any(target_os = "linux", target_os = "windows"))]
 const TIP_FG: [u8; 4] = [0xf5, 0xe6, 0xc0, 0xff];
+/// Mirrors app [`sqyre_ui_theme::LIST_ROW_HEIGHT`] / egui `interact_size.y`.
 #[cfg(any(target_os = "linux", target_os = "windows"))]
-const MENU_ROW_H: f32 = 28.0;
+const MENU_ROW_H: f32 = sqyre_ui_theme::LIST_ROW_HEIGHT;
 #[cfg(any(target_os = "linux", target_os = "windows"))]
-const MENU_PAD_X: f32 = 12.0;
+const MENU_PAD_X: f32 = sqyre_ui_theme::SPACE_12;
 #[cfg(any(target_os = "linux", target_os = "windows"))]
-const MENU_PAD_Y: f32 = 8.0;
+const MENU_PAD_Y: f32 = sqyre_ui_theme::SPACE_8;
+/// Title band above menu rows; composed from spacing scale (was 22).
 #[cfg(any(target_os = "linux", target_os = "windows"))]
-const MENU_TITLE_H: f32 = 22.0;
+const MENU_TITLE_H: f32 =
+    sqyre_ui_theme::SPACE_12 + sqyre_ui_theme::SPACE_8 + sqyre_ui_theme::SPACE_2;
 #[cfg(any(target_os = "linux", target_os = "windows"))]
 const MENU_MAX_W: f32 = 360.0;
 #[cfg(any(target_os = "linux", target_os = "windows"))]
@@ -277,7 +280,13 @@ pub fn rasterize_chooser(
         .clamp(MENU_MIN_W, MENU_MAX_W) as u32;
     let title_h = if title.is_empty() { 0.0 } else { MENU_TITLE_H };
     // title + macro rows + gap + Cancel
-    let h = (MENU_PAD_Y * 2.0 + title_h + names.len() as f32 * MENU_ROW_H + 6.0 + MENU_ROW_H + 4.0)
+    let gap = sqyre_ui_theme::SPACE_4 + sqyre_ui_theme::SPACE_2;
+    let h = (MENU_PAD_Y * 2.0
+        + title_h
+        + names.len() as f32 * MENU_ROW_H
+        + gap
+        + MENU_ROW_H
+        + sqyre_ui_theme::SPACE_4)
         .ceil() as u32;
     let mut rgba = vec![0u8; (w * h * 4) as usize];
     let mut canvas = Canvas {
@@ -302,6 +311,7 @@ pub fn rasterize_chooser(
     let mut hits = Vec::with_capacity(names.len() + 1);
     let row_x = 6i32;
     let row_w = w.saturating_sub(12);
+    let text_inset_y = ((MENU_ROW_H - TIP_FONT_PX) * 0.5).max(0.0);
     for (i, name) in names.iter().enumerate() {
         let row_y = y.round() as i32;
         let row_h = MENU_ROW_H.round() as u32;
@@ -317,13 +327,13 @@ pub fn rasterize_chooser(
             &mut canvas,
             font,
             name,
-            (MENU_PAD_X, y + 6.0, TIP_FONT_PX),
+            (MENU_PAD_X, y + text_inset_y, TIP_FONT_PX),
             fg,
         );
         y += MENU_ROW_H;
     }
 
-    y += 6.0;
+    y += gap;
     let cancel_i = names.len();
     let row_y = y.round() as i32;
     let row_h = MENU_ROW_H.round() as u32;
@@ -339,7 +349,7 @@ pub fn rasterize_chooser(
         &mut canvas,
         font,
         "Cancel",
-        (MENU_PAD_X, y + 6.0, TIP_FONT_PX),
+        (MENU_PAD_X, y + text_inset_y, TIP_FONT_PX),
         fg,
     );
 

@@ -1,4 +1,4 @@
-//! Shared row / pill sizing for tree chrome and var pills.
+//! Shared row / pill sizing for tree chrome, lists, and var pills.
 //!
 //! Kept free of `tree_chrome` / `var_pills` imports so those modules can both
 //! depend on this leaf without forming a cycle.
@@ -7,6 +7,14 @@ use eframe::egui::{self, Color32};
 
 /// Icon badge edge length (tree type column / chrome).
 pub(crate) const ICON_SIZE: f32 = 18.0;
+
+/// Selectable list / nav / palette / chooser row height (density via `interact_size`).
+///
+/// Canonical source for every non-tree list row. Tree action rows use
+/// [`row_height`], which grows from this base.
+pub fn list_row_height(ui: &egui::Ui) -> f32 {
+    ui.spacing().interact_size.y
+}
 
 /// Outer display padding Y for summary pills (matches var-pill chrome).
 const OUTER_MARGIN_Y: f32 = 2.0;
@@ -56,5 +64,19 @@ mod tests {
     fn default_row_height_is_at_least_icon() {
         assert_eq!(default_row_height(10.0), ICON_SIZE);
         assert_eq!(default_row_height(24.0), 24.0);
+    }
+
+    #[test]
+    fn list_row_height_tracks_interact_size() {
+        let ctx = egui::Context::default();
+        crate::theme::apply(&ctx);
+        let mut got = f32::NAN;
+        let out = ctx.run_ui(egui::RawInput::default(), |ui| {
+            got = list_row_height(ui);
+            assert_eq!(got, ui.spacing().interact_size.y);
+            assert_eq!(got, crate::theme::LIST_ROW_HEIGHT);
+        });
+        out.drop_without_applying_deltas();
+        assert_eq!(got, crate::theme::LIST_ROW_HEIGHT);
     }
 }

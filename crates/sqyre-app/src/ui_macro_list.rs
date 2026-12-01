@@ -269,7 +269,7 @@ fn paint_macro_rows(
             let resp = ui.add(
                 egui::Button::selectable(app.workspace.selected_macro == i, label)
                     .wrap_mode(egui::TextWrapMode::Extend)
-                    .min_size(egui::vec2(width, ui.spacing().interact_size.y)),
+                    .min_size(crate::widgets::row_min_size(ui, width)),
             );
             (resp, label_elided)
         });

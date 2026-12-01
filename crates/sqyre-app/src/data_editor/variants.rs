@@ -53,7 +53,7 @@ impl DataEditor {
             + 16.0;
         if need <= row_w {
             ui.allocate_ui_with_layout(
-                egui::vec2(row_w, ui.spacing().interact_size.y),
+                crate::widgets::row_min_size(ui, row_w),
                 egui::Layout::left_to_right(egui::Align::Center),
                 |ui| {
                     ui.label(egui::RichText::new("Icon variants").strong());

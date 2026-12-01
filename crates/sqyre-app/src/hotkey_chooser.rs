@@ -8,9 +8,10 @@ use std::sync::atomic::Ordering;
 
 const CHOOSER_ID: &str = "sqyre_hotkey_chooser";
 const MENU_OFFSET: Vec2 = Vec2::new(crate::theme::SPACE_12, crate::theme::SPACE_12);
-const ROW_H: f32 = 28.0;
 const MIN_W: f32 = 180.0;
 const MAX_W: f32 = 360.0;
+/// Title band above chooser rows (Small label); not a list-row metric.
+const TITLE_H: f32 = crate::theme::SPACE_12 + crate::theme::SPACE_8 + crate::theme::SPACE_2;
 
 /// Match [`crate::theme::popup_frame`] padding when sizing the chooser viewport.
 fn chooser_pad(ctx: &egui::Context) -> egui::Vec2 {
@@ -151,9 +152,9 @@ impl SqyreApp {
     ) {
         let chord_label = chord.0.replace('+', " + ");
         let row_count = names.len().max(1) as f32;
-        let title_h = 22.0;
         let pad = chooser_pad(ctx);
-        let height = pad.y * 2.0 + title_h + row_count * ROW_H + crate::theme::SPACE_4;
+        let height =
+            pad.y * 2.0 + TITLE_H + row_count * crate::theme::LIST_ROW_HEIGHT + crate::theme::SPACE_4;
         let width = names
             .iter()
             .chain(std::iter::once(&chord_label))
@@ -323,9 +324,9 @@ impl SqyreApp {
         }
 
         let row_count = state.names.len().max(1) as f32;
-        let title_h = 22.0;
         let pad = chooser_pad(ctx);
-        let height = pad.y * 2.0 + title_h + row_count * ROW_H + crate::theme::SPACE_4;
+        let height =
+            pad.y * 2.0 + TITLE_H + row_count * crate::theme::LIST_ROW_HEIGHT + crate::theme::SPACE_4;
         let width = state
             .names
             .iter()
@@ -431,7 +432,7 @@ fn paint_chooser_body(
             egui::TextStyle::Button.resolve(ui.style()),
         );
         let resp = ui.add_sized(
-            [width, ROW_H],
+            crate::widgets::row_min_size(ui, width),
             egui::Button::new(text.text)
                 .selected(is_sel)
                 .wrap_mode(egui::TextWrapMode::Extend),

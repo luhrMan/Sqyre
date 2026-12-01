@@ -2,6 +2,7 @@
 
 use eframe::egui::Sense;
 
+use crate::paint_metrics::list_row_height;
 use crate::theme::RECT_PAD;
 
 /// Symmetric inner pad for list selection fills ([`RECT_PAD`] on every side).
@@ -12,6 +13,11 @@ pub fn list_row_button_padding() -> egui::Vec2 {
 /// Width for a framed list row inside the content lane (equal outer inset).
 pub fn list_row_width(ui: &egui::Ui) -> f32 {
     (ui.available_width() - 2.0 * RECT_PAD).max(1.0)
+}
+
+/// Min size for a selectable list / nav / palette row (`width` × [`list_row_height`]).
+pub fn row_min_size(ui: &egui::Ui, width: f32) -> egui::Vec2 {
+    egui::vec2(width, list_row_height(ui))
 }
 
 /// Paint a framed list row with equal outer inset.
@@ -34,7 +40,7 @@ pub fn list_selectable_row<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui,
             ui.add_space(pad);
             let inner = ui
                 .allocate_ui_with_layout(
-                    egui::vec2(width, ui.spacing().interact_size.y),
+                    row_min_size(ui, width),
                     egui::Layout::left_to_right(egui::Align::Center)
                         .with_main_align(egui::Align::Min),
                     |ui| add(ui, width),
@@ -84,7 +90,7 @@ mod tests {
                 let resp = ui.add(
                     egui::Button::selectable(true, "Demo Program")
                         .frame(true)
-                        .min_size(egui::vec2(width, ui.spacing().interact_size.y)),
+                        .min_size(row_min_size(ui, width)),
                 );
                 fill = resp.rect;
                 left_gap = resp.rect.left() - content.left();
@@ -140,7 +146,7 @@ mod tests {
                 let resp = ui.add(
                     egui::Button::selectable(true, "Mistfall Hunter")
                         .frame(true)
-                        .min_size(egui::vec2(width, ui.spacing().interact_size.y)),
+                        .min_size(row_min_size(ui, width)),
                 );
                 fill = resp.rect;
             });

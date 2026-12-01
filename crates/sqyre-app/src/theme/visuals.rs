@@ -4,7 +4,7 @@ use eframe::egui::{self, Color32, CornerRadius, Stroke, Visuals};
 
 use super::tokens::{
     accent, accent_dim, chip_fill, density, error_fg, frame_fill, inner_stroke, panel_split_stroke,
-    rgba, warn_fg, SPACE_2, SPACE_4, WINDOW_RESIZE_CORNER_SIZE,
+    rgba, warn_fg, LIST_ROW_HEIGHT, SPACE_2, SPACE_4, WINDOW_RESIZE_CORNER_SIZE,
 };
 
 /// Selected-text stroke — light cream readable on dim gold fill.
@@ -51,6 +51,7 @@ pub fn apply(ctx: &egui::Context) {
     ctx.set_theme(egui::ThemePreference::Dark);
     ctx.set_visuals_of(egui::Theme::Dark, dark_visuals());
     ctx.all_styles_mut(|style| {
+        style.spacing.interact_size.y = LIST_ROW_HEIGHT;
         style.spacing.scroll = scroll_style();
         apply_scroll_host_spacing(style);
     });

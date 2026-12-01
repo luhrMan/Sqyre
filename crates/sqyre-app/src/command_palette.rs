@@ -14,7 +14,6 @@ use sqyre_persist::{CatalogView, OverlayButtonConfig};
 use sqyre_ui_model::action_picker_category;
 
 const WINDOW_ID: &str = "sqyre_command_palette";
-const ROW_H: f32 = 28.0;
 const MAX_VISIBLE_ROWS: usize = 8;
 /// Spotlight-like: about half the window wide, capped so wide monitors stay compact.
 const WIDTH_FRACTION: f32 = 0.5;
@@ -215,7 +214,8 @@ impl CommandPaletteUi {
                 self.scroll_selected = true;
             }
 
-            let row_pitch = ROW_H + ui.spacing().item_spacing.y;
+            let row_h = crate::paint_metrics::list_row_height(ui);
+            let row_pitch = row_h + ui.spacing().item_spacing.y;
             let rows = filtered.len().min(MAX_VISIBLE_ROWS) as f32;
             let screen_room = crate::widgets::dialog_constrain_rect(ui.ctx()).bottom()
                 - ui.cursor().top()
@@ -268,7 +268,8 @@ fn command_row(ui: &mut egui::Ui, item: &CommandItem, selected: bool) -> egui::R
     let content_w =
         8.0 + icon_w.max(22.0) + 8.0 + title_galley.size().x + 16.0 + hint_galley.size().x + 10.0;
     let row_w = ui.available_width().max(content_w);
-    let (rect, resp) = ui.allocate_exact_size(egui::vec2(row_w, ROW_H), Sense::click());
+    let (rect, resp) =
+        ui.allocate_exact_size(crate::widgets::row_min_size(ui, row_w), Sense::click());
     let resp = resp.on_hover_cursor(egui::CursorIcon::PointingHand);
     resp.widget_info(|| {
         egui::WidgetInfo::labeled(egui::WidgetType::Button, true, item.title.clone())

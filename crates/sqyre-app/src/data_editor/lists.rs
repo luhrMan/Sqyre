@@ -864,7 +864,7 @@ fn entity_row(
         ui.add(
             egui::Button::selectable(selected, ent)
                 .wrap_mode(egui::TextWrapMode::Extend)
-                .min_size(egui::vec2(width, ui.spacing().interact_size.y)),
+                .min_size(crate::widgets::row_min_size(ui, width)),
         )
     });
     if let Some(kind) = kind {

@@ -111,7 +111,7 @@ fn paint_tag_suggestion(
     };
     let side = crate::icon_cache::PROCESS_ICON_SIDE;
     let (rect, response) = ui.allocate_exact_size(
-        egui::vec2(ui.available_width(), ui.spacing().interact_size.y),
+        crate::widgets::row_min_size(ui, ui.available_width()),
         Sense::click(),
     );
     if ui.is_rect_visible(rect) {

@@ -580,7 +580,7 @@ pub fn paint_program_label(
                         .frame_when_inactive(selected)
                         .frame(true)
                         .wrap_mode(egui::TextWrapMode::Extend)
-                        .min_size(egui::vec2(width, ui.spacing().interact_size.y)),
+                        .min_size(crate::widgets::row_min_size(ui, width)),
                 );
                 text_hover_if(response, program, display.elided)
             })
@@ -611,7 +611,7 @@ fn paint_program_header(
     );
     let response = ui
         .allocate_ui_with_layout(
-            egui::vec2(row_w, ui.spacing().interact_size.y),
+            crate::widgets::row_min_size(ui, row_w),
             egui::Layout::left_to_right(egui::Align::Center),
             |ui| {
                 let title_resp = paint_program_title(ui, &display.text, tex, selected, hide_name);

@@ -15,6 +15,12 @@ pub const SPACE_8: f32 = 8.0;
 /// Nest indent and CTA separation.
 pub const SPACE_12: f32 = 12.0;
 
+/// Selectable list / button row height (points).
+///
+/// Matches egui's default `Spacing::interact_size.y`. App theme locks
+/// `interact_size.y` to this; overlay raster menus use it directly (no egui `Ui`).
+pub const LIST_ROW_HEIGHT: f32 = 18.0;
+
 /// Hit width for structural panel splitters (Data Editor, Settings).
 ///
 /// Not part of the spacing scale — kept fixed so drag targets stay usable.
@@ -275,6 +281,12 @@ mod tests {
         assert_eq!(SPACE_4, 4.0);
         assert_eq!(SPACE_8, 8.0);
         assert_eq!(SPACE_12, 12.0);
+    }
+
+    #[test]
+    fn list_row_height_matches_egui_interact_default() {
+        // egui 0.36 Spacing::default().interact_size.y
+        assert_eq!(LIST_ROW_HEIGHT, 18.0);
     }
 
     #[test]
