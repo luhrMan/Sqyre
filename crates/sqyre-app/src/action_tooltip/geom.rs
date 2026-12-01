@@ -32,3 +32,30 @@ pub(super) const TIP_FALLBACK_ORIGIN: f32 = crate::theme::SPACE_8 * 5.0;
 pub(super) fn tip_max_width(screen_w: f32) -> f32 {
     (screen_w * TIP_MAX_WIDTH_FRACTION).max(crate::widgets::FLOATER_MIN_COMPACT[0])
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn tip_max_width_scales_with_viewport() {
+        let floor = crate::widgets::FLOATER_MIN_COMPACT[0];
+        // Narrow viewport: still at least the floater floor.
+        assert_eq!(tip_max_width(300.0), floor);
+        // Otherwise half the constrain width.
+        assert!((tip_max_width(1200.0) - 600.0).abs() < 0.5);
+        assert!((tip_max_width(4000.0) - 2000.0).abs() < 0.5);
+    }
+
+    #[test]
+    fn tip_geometry_uses_shared_tokens() {
+        assert_eq!(tip_min_w(), crate::widgets::FLOATER_MIN_COMPACT[0]);
+        assert_eq!(
+            TIP_POINTER_ALONG,
+            crate::theme::SPACE_12 + crate::theme::SPACE_2
+        );
+        assert_eq!(TIP_POINTER_BACK, crate::theme::SPACE_8);
+        assert_eq!(TIP_FALLBACK_ORIGIN, crate::theme::SPACE_8 * 5.0);
+        assert_eq!(TIP_ICON_CHROME, crate::theme::SPACE_12 * 3.0);
+    }
+}

@@ -6,6 +6,8 @@ mod edit_shell;
 mod geom;
 pub(crate) mod help;
 mod sections;
+#[cfg(test)]
+mod test_harness;
 mod view;
 
 use crate::pickers::{ActivePicker, PickerResult};
@@ -514,12 +516,8 @@ pub(crate) fn apply_picker_result(draft: &mut Action, result: PickerResult) {
 
 #[cfg(test)]
 mod tests {
-    use super::geom::{
-        tip_max_width, tip_min_w, TIP_FALLBACK_ORIGIN, TIP_ICON_CHROME, TIP_POINTER_ALONG,
-        TIP_POINTER_BACK,
-    };
+    use super::test_harness::{EditTipHost, TipHarness, ViewTipHost};
     use super::*;
-    use crate::paint_ctx::{CatalogPaint, RecordBridges, VarTheme};
     use sqyre_domain::{root_loop, ActionKind, CoordinateRef, PressState, ScalarValue};
 
     fn wait_action(time: i64) -> Action {
@@ -845,36 +843,11 @@ mod tests {
         assert!(matches!(state, TooltipState::Hidden));
     }
 
-    #[test]
-    fn tip_max_width_scales_with_viewport() {
-        let floor = crate::widgets::FLOATER_MIN_COMPACT[0];
-        // Narrow viewport: still at least the floater floor.
-        assert_eq!(tip_max_width(300.0), floor);
-        // Otherwise half the constrain width.
-        assert!((tip_max_width(1200.0) - 600.0).abs() < 0.5);
-        assert!((tip_max_width(4000.0) - 2000.0).abs() < 0.5);
-    }
-
-    #[test]
-    fn tip_geometry_uses_shared_tokens() {
-        assert_eq!(tip_min_w(), crate::widgets::FLOATER_MIN_COMPACT[0]);
-        assert_eq!(
-            TIP_POINTER_ALONG,
-            crate::theme::SPACE_12 + crate::theme::SPACE_2
-        );
-        assert_eq!(TIP_POINTER_BACK, crate::theme::SPACE_8);
-        assert_eq!(TIP_FALLBACK_ORIGIN, crate::theme::SPACE_8 * 5.0);
-        assert_eq!(TIP_ICON_CHROME, crate::theme::SPACE_12 * 3.0);
-    }
-
     /// The fields scroll's floating V-bar must sit on the window's right edge.
     /// Anything narrower (content edge, un-expanded bound) leaves a dead strip.
     #[test]
     fn edit_tip_scrollbar_stays_at_window_edge() {
-        let ctx = egui::Context::default();
-        crate::theme::apply(&ctx);
-
-        let mut macro_ = crate::docs_fixture::demo_macro();
+        let macro_ = crate::docs_fixture::demo_macro();
         let image_search = macro_
             .root
             .children()
@@ -882,76 +855,34 @@ mod tests {
             .find(|a| matches!(a.kind, ActionKind::ImageSearch(_)))
             .cloned()
             .expect("demo macro has an image search action");
-        let mut state = TooltipState::Hidden;
-        state.open_edit(&image_search, egui::pos2(80.0, 60.0));
-
-        let catalog = sqyre_persist::ProgramCatalog::default();
-        let mut icons = crate::icon_cache::IconCache::new();
-        let mut previews = crate::preview_tooltip::PreviewTooltipCache::new();
-        let mut key_record = crate::key_record::KeyRecordUi::default();
-        let mut hotkey_record = crate::hotkey_record::HotkeyRecordUi::default();
-        let macro_hotkeys = sqyre_hotkeys::MacroHotkeyBridge::new();
-        let screen_click = sqyre_hotkeys::ScreenClickBridge::new();
-        let known_vars = sqyre_domain::collect_known_variable_names(&macro_);
-        let macros = vec![(macro_.name.clone(), macro_.tags.clone())];
+        let mut host = EditTipHost::open_macro(macro_, &image_search, egui::pos2(80.0, 60.0))
+            .with_screen(egui::vec2(640.0, 360.0));
 
         let mut gap = f32::NAN;
         let mut bar_seen = false;
-        for frame in 0..12 {
-            let input = egui::RawInput {
-                screen_rect: Some(egui::Rect::from_min_size(
-                    egui::pos2(0.0, 0.0),
-                    egui::vec2(640.0, 360.0),
-                )),
-                time: Some(frame as f64 * 0.1),
-                predicted_dt: 0.1,
-                ..Default::default()
-            };
-            let out = ctx.run_ui(input, |ui| {
-                let mut tip = TipUiCtx {
-                    paint: CatalogPaint {
-                        catalog: sqyre_persist::CatalogView::from(&catalog),
-                        icons: &mut icons,
-                        previews: &mut previews,
-                    },
-                    theme: VarTheme {
-                        known_vars: &known_vars,
-                        is_dark: true,
-                    },
-                    bridges: RecordBridges {
-                        key_record: &mut key_record,
-                        hotkey_record: &mut hotkey_record,
-                        macro_hotkeys: &macro_hotkeys,
-                        screen_click: &screen_click,
-                    },
-                    compact_program_headers: false,
-                    pending_scale: None,
-                };
-                let _ = show(&mut state, ui.ctx(), &mut macro_, &macros, &mut tip, |_| {});
-            });
-            let win = ctx.memory(|m| m.area_rect(edit_tip_area_id(image_search.id)));
+        for _ in 0..12 {
+            let (_, out) = host.harness.frame_with(Vec::new(), |_| {});
+            let win = host.window_rect();
             // The floating V-bar (background + handle) paints as tall thin
             // rects; the theme leaves their fills transparent, so match on
             // shape alone and take the rightmost one inside the window.
-            if let Some(win) = win {
-                let bar_right = out
-                    .shapes
-                    .iter()
-                    .filter_map(|c| match &c.shape {
-                        egui::Shape::Rect(r)
-                            if r.rect.width() <= 12.0
-                                && r.rect.height() > 120.0
-                                && r.rect.min.x >= win.left() =>
-                        {
-                            Some(r.rect.max.x)
-                        }
-                        _ => None,
-                    })
-                    .fold(f32::NEG_INFINITY, f32::max);
-                if bar_right.is_finite() {
-                    bar_seen = true;
-                    gap = win.right() - bar_right;
-                }
+            let bar_right = out
+                .shapes
+                .iter()
+                .filter_map(|c| match &c.shape {
+                    egui::Shape::Rect(r)
+                        if r.rect.width() <= 12.0
+                            && r.rect.height() > 120.0
+                            && r.rect.min.x >= win.left() =>
+                    {
+                        Some(r.rect.max.x)
+                    }
+                    _ => None,
+                })
+                .fold(f32::NEG_INFINITY, f32::max);
+            if bar_right.is_finite() {
+                bar_seen = true;
+                gap = win.right() - bar_right;
             }
             out.drop_without_applying_deltas();
         }
@@ -1098,137 +1029,6 @@ mod tests {
         assert!(matches!(state, TooltipState::Hidden));
     }
 
-    /// Hosts a pinned view tip across frames for outside-click dismiss.
-    struct ViewTipHost {
-        ctx: egui::Context,
-        state: TooltipState,
-        macro_: sqyre_domain::Macro,
-        catalog: sqyre_persist::ProgramCatalog,
-        icons: crate::icon_cache::IconCache,
-        previews: crate::preview_tooltip::PreviewTooltipCache,
-        key_record: crate::key_record::KeyRecordUi,
-        hotkey_record: crate::hotkey_record::HotkeyRecordUi,
-        macro_hotkeys: sqyre_hotkeys::MacroHotkeyBridge,
-        screen_click: sqyre_hotkeys::ScreenClickBridge,
-        known_vars: sqyre_domain::KnownVariableNames,
-        macros: Vec<(String, Vec<String>)>,
-        time: f64,
-        action_id: ActionId,
-    }
-
-    impl ViewTipHost {
-        fn pinned(action: &Action, at: egui::Pos2) -> Self {
-            let macro_ = sqyre_domain::Macro {
-                name: "m".into(),
-                root: root_loop(vec![action.clone()]),
-                global_delay: 0,
-                keyboard_delay: 25,
-                mouse_delay: 25,
-                hotkey: Vec::new(),
-                hotkey_trigger: String::new(),
-                tags: Vec::new(),
-                variable_decls: Vec::new(),
-                variables: Default::default(),
-            };
-            let known_vars = sqyre_domain::collect_known_variable_names(&macro_);
-            let macros = vec![(macro_.name.clone(), macro_.tags.clone())];
-            let mut state = TooltipState::Hidden;
-            state.pin_view(action.id, at);
-            let ctx = egui::Context::default();
-            crate::theme::apply(&ctx);
-            Self {
-                ctx,
-                state,
-                macro_,
-                catalog: sqyre_persist::ProgramCatalog::default(),
-                icons: crate::icon_cache::IconCache::new(),
-                previews: crate::preview_tooltip::PreviewTooltipCache::new(),
-                key_record: crate::key_record::KeyRecordUi::default(),
-                hotkey_record: crate::hotkey_record::HotkeyRecordUi::default(),
-                macro_hotkeys: sqyre_hotkeys::MacroHotkeyBridge::new(),
-                screen_click: sqyre_hotkeys::ScreenClickBridge::new(),
-                known_vars,
-                macros,
-                time: 0.0,
-                action_id: action.id,
-            }
-        }
-
-        fn frame(&mut self, events: Vec<egui::Event>) {
-            self.time += 0.1;
-            let ctx = self.ctx.clone();
-            let input = egui::RawInput {
-                screen_rect: Some(egui::Rect::from_min_size(
-                    egui::Pos2::ZERO,
-                    egui::vec2(900.0, 700.0),
-                )),
-                time: Some(self.time),
-                predicted_dt: 0.1,
-                events,
-                ..Default::default()
-            };
-            let out = ctx.run_ui(input, |ui| {
-                let mut tip = TipUiCtx {
-                    paint: CatalogPaint {
-                        catalog: sqyre_persist::CatalogView::from(&self.catalog),
-                        icons: &mut self.icons,
-                        previews: &mut self.previews,
-                    },
-                    theme: VarTheme {
-                        known_vars: &self.known_vars,
-                        is_dark: true,
-                    },
-                    bridges: RecordBridges {
-                        key_record: &mut self.key_record,
-                        hotkey_record: &mut self.hotkey_record,
-                        macro_hotkeys: &self.macro_hotkeys,
-                        screen_click: &self.screen_click,
-                    },
-                    compact_program_headers: false,
-                    pending_scale: None,
-                };
-                let _ = show(
-                    &mut self.state,
-                    ui.ctx(),
-                    &mut self.macro_,
-                    &self.macros,
-                    &mut tip,
-                    |_| {},
-                );
-            });
-            out.drop_without_applying_deltas();
-        }
-
-        fn pointer(pos: egui::Pos2, pressed: bool) -> Vec<egui::Event> {
-            vec![
-                egui::Event::PointerMoved(pos),
-                egui::Event::PointerButton {
-                    pos,
-                    button: egui::PointerButton::Primary,
-                    pressed,
-                    modifiers: egui::Modifiers::NONE,
-                },
-            ]
-        }
-
-        fn tip_rect(&self) -> egui::Rect {
-            self.ctx
-                .memory(|m| m.area_rect(view_tip_area_id(self.action_id)))
-                .expect("pinned view tip area")
-        }
-
-        fn is_pinned(&self) -> bool {
-            self.state.is_view_pinned()
-        }
-
-        fn pin_drag(&self) -> egui::Vec2 {
-            match &self.state {
-                TooltipState::View { pin_drag, .. } => *pin_drag,
-                _ => egui::Vec2::ZERO,
-            }
-        }
-    }
-
     #[test]
     fn pinned_view_drag_moves_tip() {
         let action = wait_action(40);
@@ -1239,7 +1039,7 @@ mod tests {
         let start = host.tip_rect();
         let from = start.center();
         let to = from + egui::vec2(40.0, 25.0);
-        host.frame(ViewTipHost::pointer(from, true));
+        host.frame(TipHarness::pointer(from, true));
         host.frame(vec![
             egui::Event::PointerMoved(to),
             egui::Event::PointerButton {
@@ -1249,7 +1049,7 @@ mod tests {
                 modifiers: egui::Modifiers::NONE,
             },
         ]);
-        host.frame(ViewTipHost::pointer(to, false));
+        host.frame(TipHarness::pointer(to, false));
         let drag = host.pin_drag();
         assert!(
             drag.length() > 1.0,
@@ -1271,7 +1071,7 @@ mod tests {
 
         // Pin-frame press must not dismiss (arm after the first pinned frame).
         let outside = egui::pos2(8.0, 8.0);
-        host.frame(ViewTipHost::pointer(outside, true));
+        host.frame(TipHarness::pointer(outside, true));
         assert!(
             host.is_pinned(),
             "a press on the pin frame must not dismiss"
@@ -1284,195 +1084,14 @@ mod tests {
             "test press {outside:?} landed inside the tip {tip:?}"
         );
         // Release alone must not dismiss — only the press does.
-        host.frame(ViewTipHost::pointer(outside, false));
+        host.frame(TipHarness::pointer(outside, false));
         assert!(
             host.is_pinned(),
             "a release outside must not dismiss the tip"
         );
-        host.frame(ViewTipHost::pointer(outside, true));
+        host.frame(TipHarness::pointer(outside, true));
         assert!(!host.is_pinned(), "a later press outside dismisses the tip");
-        assert!(matches!(host.state, TooltipState::Hidden));
-    }
-
-    /// Hosts one edit tooltip across frames so pointer events can dismiss it.
-    struct EditTipHost {
-        ctx: egui::Context,
-        state: TooltipState,
-        macro_: sqyre_domain::Macro,
-        catalog: sqyre_persist::ProgramCatalog,
-        icons: crate::icon_cache::IconCache,
-        previews: crate::preview_tooltip::PreviewTooltipCache,
-        key_record: crate::key_record::KeyRecordUi,
-        hotkey_record: crate::hotkey_record::HotkeyRecordUi,
-        macro_hotkeys: sqyre_hotkeys::MacroHotkeyBridge,
-        screen_click: sqyre_hotkeys::ScreenClickBridge,
-        known_vars: sqyre_domain::KnownVariableNames,
-        macros: Vec<(String, Vec<String>)>,
-        time: f64,
-        discarded: Vec<ActionId>,
-        /// Foreground shield at the origin, covering clicks that must not dismiss.
-        shield: bool,
-    }
-
-    impl EditTipHost {
-        fn open(action: &Action, anchor: egui::Pos2, provisional: bool) -> Self {
-            let macro_ = sqyre_domain::Macro {
-                name: "m".into(),
-                root: root_loop(vec![action.clone()]),
-                global_delay: 0,
-                keyboard_delay: 25,
-                mouse_delay: 25,
-                hotkey: Vec::new(),
-                hotkey_trigger: String::new(),
-                tags: Vec::new(),
-                variable_decls: Vec::new(),
-                variables: Default::default(),
-            };
-            let known_vars = sqyre_domain::collect_known_variable_names(&macro_);
-            let macros = vec![(macro_.name.clone(), macro_.tags.clone())];
-            let mut state = TooltipState::Hidden;
-            if provisional {
-                state.open_edit_new(action, anchor, Vec::new());
-            } else {
-                state.open_edit(action, anchor);
-            }
-            let ctx = egui::Context::default();
-            crate::theme::apply(&ctx);
-            Self {
-                ctx,
-                state,
-                macro_,
-                catalog: sqyre_persist::ProgramCatalog::default(),
-                icons: crate::icon_cache::IconCache::new(),
-                previews: crate::preview_tooltip::PreviewTooltipCache::new(),
-                key_record: crate::key_record::KeyRecordUi::default(),
-                hotkey_record: crate::hotkey_record::HotkeyRecordUi::default(),
-                macro_hotkeys: sqyre_hotkeys::MacroHotkeyBridge::new(),
-                screen_click: sqyre_hotkeys::ScreenClickBridge::new(),
-                known_vars,
-                macros,
-                time: 0.0,
-                discarded: Vec::new(),
-                shield: false,
-            }
-        }
-
-        fn frame(&mut self, events: Vec<egui::Event>) {
-            self.time += 0.1;
-            let ctx = self.ctx.clone();
-            let input = egui::RawInput {
-                screen_rect: Some(egui::Rect::from_min_size(
-                    egui::Pos2::ZERO,
-                    egui::vec2(900.0, 700.0),
-                )),
-                time: Some(self.time),
-                predicted_dt: 0.1,
-                events,
-                ..Default::default()
-            };
-            let shield = self.shield;
-            let out = ctx.run_ui(input, |ui| {
-                if shield {
-                    egui::Area::new(egui::Id::new("edit_tip_test_shield"))
-                        .order(egui::Order::Foreground)
-                        .fixed_pos(egui::Pos2::ZERO)
-                        .interactable(true)
-                        .show(ui.ctx(), |ui| {
-                            ui.allocate_exact_size(egui::vec2(64.0, 64.0), egui::Sense::click());
-                        });
-                }
-                let mut tip = TipUiCtx {
-                    paint: CatalogPaint {
-                        catalog: sqyre_persist::CatalogView::from(&self.catalog),
-                        icons: &mut self.icons,
-                        previews: &mut self.previews,
-                    },
-                    theme: VarTheme {
-                        known_vars: &self.known_vars,
-                        is_dark: true,
-                    },
-                    bridges: RecordBridges {
-                        key_record: &mut self.key_record,
-                        hotkey_record: &mut self.hotkey_record,
-                        macro_hotkeys: &self.macro_hotkeys,
-                        screen_click: &self.screen_click,
-                    },
-                    compact_program_headers: false,
-                    pending_scale: None,
-                };
-                self.discarded = show(
-                    &mut self.state,
-                    ui.ctx(),
-                    &mut self.macro_,
-                    &self.macros,
-                    &mut tip,
-                    |_| {},
-                );
-            });
-            out.drop_without_applying_deltas();
-        }
-
-        fn pointer(pos: egui::Pos2, pressed: bool) -> Vec<egui::Event> {
-            vec![
-                egui::Event::PointerMoved(pos),
-                egui::Event::PointerButton {
-                    pos,
-                    button: egui::PointerButton::Primary,
-                    pressed,
-                    modifiers: egui::Modifiers::NONE,
-                },
-            ]
-        }
-
-        /// Press and release in one frame — the shape of the click that opens the editor.
-        fn click_same_frame(&mut self, pos: egui::Pos2) {
-            let mut events = Self::pointer(pos, true);
-            events.extend(Self::pointer(pos, false));
-            self.frame(events);
-        }
-
-        fn click(&mut self, pos: egui::Pos2) {
-            self.frame(Self::pointer(pos, true));
-            self.frame(Self::pointer(pos, false));
-        }
-
-        fn editing(&self) -> bool {
-            self.state.is_editing()
-        }
-
-        fn window_rect(&self) -> egui::Rect {
-            let id = self.state.action_id().expect("edit open");
-            self.ctx
-                .memory(|m| m.area_rect(edit_tip_area_id(id)))
-                .expect("edit window rect")
-        }
-
-        fn close_button_center(&self) -> egui::Pos2 {
-            let id = self.state.action_id().expect("edit open");
-            let layer = egui::LayerId::new(egui::Order::Middle, edit_tip_area_id(id));
-            let win = self.window_rect();
-            // Header band: the Close icon is the rightmost roughly-square button.
-            // Resize grips are thin strips and sit outside this filter.
-            let header_bottom = win.top() + 64.0;
-            self.ctx
-                .viewport(|v| {
-                    v.prev_pass
-                        .widgets
-                        .get_layer(layer)
-                        .filter(|w| {
-                            let size = w.rect.size();
-                            w.sense.senses_click()
-                                && w.enabled
-                                && w.rect.center().y <= header_bottom
-                                && size.x >= 12.0
-                                && size.y >= 12.0
-                                && (size.x - size.y).abs() < 16.0
-                        })
-                        .max_by(|a, b| a.rect.right().total_cmp(&b.rect.right()))
-                        .map(|w| w.rect.center())
-                })
-                .expect("close button in the edit header")
-        }
+        assert!(matches!(host.harness.state, TooltipState::Hidden));
     }
 
     #[test]
@@ -1518,7 +1137,9 @@ mod tests {
         assert!(!host.editing(), "a later click outside closes the editor");
         assert_eq!(host.discarded, vec![id]);
 
-        host.state.open_edit(&action, egui::pos2(280.0, 160.0));
+        host.harness
+            .state
+            .open_edit(&action, egui::pos2(280.0, 160.0));
         host.frame(Vec::new());
         host.frame(Vec::new());
         let inside = host.window_rect().center();
@@ -1559,7 +1180,7 @@ mod tests {
         let action = wait_action(40);
         let mut host = EditTipHost::open(&action, egui::pos2(280.0, 160.0), false);
         let hotkeys = sqyre_hotkeys::MacroHotkeyBridge::new();
-        host.key_record.open(&hotkeys);
+        host.harness.key_record.open(&hotkeys);
         host.frame(Vec::new());
         host.frame(Vec::new());
         host.click(egui::pos2(8.0, 8.0));

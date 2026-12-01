@@ -1749,4 +1749,28 @@ mod tests {
         }
         assert_vbar_on_stroke(gap, bar_seen, "searchable combo popup");
     }
+
+    #[test]
+    fn name_text_field_hugs_text_via_name_edit_width() {
+        let ctx = egui::Context::default();
+        crate::theme::apply(&ctx);
+        let mut short = String::from("A");
+        let mut long = String::from("AVeryLongCatalogEntityName");
+        let mut short_w = 0.0;
+        let mut long_w = 0.0;
+        let mut floor = 0.0;
+        ctx.run_ui(egui::RawInput::default(), |ui| {
+            floor = name_edit_floor(ui);
+            short_w = name_edit_width(ui, &short, "");
+            long_w = name_edit_width(ui, &long, "");
+            name_text_field(ui, egui_phosphor::regular::TEXT_T, "Name", "", &mut short);
+            name_text_field(ui, egui_phosphor::regular::TEXT_T, "Name", "", &mut long);
+        })
+        .drop_without_applying_deltas();
+        assert!(short_w >= floor);
+        assert!(
+            long_w > short_w + 8.0,
+            "longer name should request a wider edit ({long_w} vs {short_w})"
+        );
+    }
 }

@@ -93,12 +93,8 @@ mod tests {
         assert_eq!(PILL_NESTED_RADIUS, PILL_OUTER_RADIUS - 1.0);
         assert_eq!(MIN_SCROLL_BODY_H, 40.0);
         assert_eq!(MIN_EDITOR_BODY_H, 80.0);
-        assert_eq!(remaining_height_floor(), MIN_SCROLL_BODY_H);
-    }
-
-    fn remaining_height_floor() -> f32 {
-        // Pure arithmetic stand-in: available 100, reserve 70 → 30 → floor 40.
-        (100.0_f32 - 70.0).max(MIN_SCROLL_BODY_H)
+        // available 100, reserve 70 → 30 → floor at MIN_SCROLL_BODY_H.
+        assert_eq!((100.0_f32 - 70.0).max(MIN_SCROLL_BODY_H), MIN_SCROLL_BODY_H);
     }
 
     #[test]
