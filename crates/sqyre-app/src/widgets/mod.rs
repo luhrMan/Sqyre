@@ -46,10 +46,10 @@ pub(crate) use dialogs::{poll_confirm_keys, right_button_row};
 pub use empty_state::{empty_state, list_vacancy, list_vacancy_copy, EmptyCta, EmptyStateAction};
 pub use fields::{
     combo_condition_operator, combo_enum, combo_str, combo_str_labeled, drag_field,
-    drag_field_enabled, fill_row, labeled_searchable_combo, name_edit_width, num_text_edit,
-    num_text_field_opts, reset_focus_search, search_field, searchable_combo_popup, show_combo_ui,
-    text_field, text_field_opts, ComboUiOpts, NumFieldOpts, SearchFieldOpts, SearchTrailing,
-    SearchableComboOpts, TextFieldOpts, W_TEXT, W_VAR,
+    drag_field_enabled, fill_row, labeled_searchable_combo, name_edit_width, name_text_field,
+    num_text_edit, num_text_field_opts, reset_focus_search, search_field, searchable_combo_popup,
+    show_combo_ui, text_field, text_field_opts, ComboUiOpts, NumFieldOpts, SearchFieldOpts,
+    SearchTrailing, SearchableComboOpts, TextFieldOpts, W_TEXT, W_VAR,
 };
 pub use headers::{count_suffix, count_text, heading_with_count, title_with_count};
 pub use list_row::{

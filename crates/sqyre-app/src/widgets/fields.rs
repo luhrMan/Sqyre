@@ -84,6 +84,24 @@ pub fn text_field_opts(
     });
 }
 
+/// Labeled Name edit that hugs its text via [`name_edit_width`] (catalog entities,
+/// rename rows). Prefer this over a raw [`egui::TextEdit`] for Name fields.
+pub fn name_text_field(
+    ui: &mut egui::Ui,
+    icon: &str,
+    label: &str,
+    help_text: &str,
+    value: &mut String,
+) {
+    super::pair_labeled(ui, icon, label, |ui| {
+        let width = name_edit_width(ui, value, "");
+        help::tip(
+            ui.add(egui::TextEdit::singleline(value).desired_width(width)),
+            help_text,
+        );
+    });
+}
+
 /// Width for a content-sized Name edit: hugs the text (or `hint` while empty),
 /// grows as the text fills, and stops at the row's visible width — the
 /// singleline scrolls inside the box past that.

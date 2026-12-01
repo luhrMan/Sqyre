@@ -66,13 +66,13 @@ pub(super) fn paint_fs_name_hint(ui: &mut egui::Ui, name: &str) {
 /// Name label + content-sized edit + `DE_NAME` tip — the body of every
 /// catalog-entity Name row. Standalone rows go through [`paint_name_field`].
 pub(super) fn name_field_body(ui: &mut egui::Ui, name: &mut String) {
-    crate::widgets::pair_labeled(ui, egui_phosphor::regular::TEXT_T, "Name", |ui| {
-        let name_w = crate::widgets::name_edit_width(ui, name, "");
-        help::tip(
-            ui.add(egui::TextEdit::singleline(name).desired_width(name_w)),
-            help::DE_NAME,
-        );
-    });
+    crate::widgets::name_text_field(
+        ui,
+        egui_phosphor::regular::TEXT_T,
+        "Name",
+        help::DE_NAME,
+        name,
+    );
 }
 
 /// [`name_field_body`] as a standalone unit plus the name-validation hint line.
