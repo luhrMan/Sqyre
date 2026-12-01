@@ -29,6 +29,10 @@ pub fn list_row_height(ui: &egui::Ui) -> f32 {
 }
 
 /// Height left in `ui` after reserving `reserve`, floored at [`MIN_SCROLL_BODY_H`].
+///
+/// Panel recipe: measure footer chrome → `let body_h = remaining_height(ui, footer_h)` →
+/// scroll/list body → paint footer. Prefer sequential paint over a dual-closure shell
+/// when body and footer share mutable state (common for dialog drafts).
 pub fn remaining_height(ui: &egui::Ui, reserve: f32) -> f32 {
     (ui.available_height() - reserve).max(MIN_SCROLL_BODY_H)
 }
