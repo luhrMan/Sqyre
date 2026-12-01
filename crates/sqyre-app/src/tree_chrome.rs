@@ -29,17 +29,18 @@ pub(crate) use image_search::{
     paint_image_search_tooltip_thumbs_pub, ImageSearchInclusion,
 };
 
-use paint_metrics::ICON_SIZE;
+use paint_metrics::{ICON_SIZE, PILL_OUTER_RADIUS};
 /// Pill inner padding (4×2).
 const PILL_MARGIN_X: i8 = crate::theme::SPACE_4 as i8;
 const PILL_MARGIN_Y: i8 = crate::theme::SPACE_2 as i8;
-const PILL_RADIUS: f32 = 5.0;
+const PILL_RADIUS: f32 = PILL_OUTER_RADIUS;
 /// Item thumbnail max height — match action cell so rows stay uniform.
 const TARGET_THUMB_MAX_H: f32 = ICON_SIZE;
 /// Cap very wide icons so a row cannot grow unboundedly.
-const TARGET_THUMB_MAX_W: f32 = 30.0;
+const TARGET_THUMB_MAX_W: f32 =
+    crate::theme::SPACE_12 + crate::theme::SPACE_8 + crate::theme::SPACE_8 + crate::theme::SPACE_2;
 /// Tight gap between image-search thumbs (default item_spacing leaves them sparse).
-const TARGET_THUMB_GAP: f32 = 2.0;
+const TARGET_THUMB_GAP: f32 = crate::theme::SPACE_2;
 
 /// Row height for a painted tree label (item thumbs fit in the standard band).
 pub fn action_row_height(_action: &Action, interact_y: f32) -> f32 {

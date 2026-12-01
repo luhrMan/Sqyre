@@ -5,7 +5,7 @@ use eframe::egui::{self, Key, Modifiers, PopupCloseBehavior, RectAlign, Sense};
 use std::collections::HashMap;
 
 /// Max height of the tag suggestion dropdown popup.
-const TAG_SUGGEST_POPUP_HEIGHT: f32 = 180.0;
+const TAG_SUGGEST_POPUP_HEIGHT: f32 = super::dialogs::SUGGEST_POPUP_MAX_H;
 
 /// Draft field width inside the tag pair (icon and Add sit outside this).
 pub(crate) const TAG_DRAFT_WIDTH: f32 = 140.0;

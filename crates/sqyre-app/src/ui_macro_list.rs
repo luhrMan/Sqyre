@@ -688,7 +688,7 @@ pub fn show(app: &mut SqyreApp, ui: &mut egui::Ui) {
             let footer_h = ui.text_style_height(&egui::TextStyle::Small)
                 + crate::theme::SPACE_2 * 2.0
                 + crate::theme::element_gap(ui);
-            let list_h = (ui.available_height() - footer_h).max(24.0);
+            let list_h = crate::paint_metrics::remaining_height(ui, footer_h);
             // Exact slot + clipped child: overflow from ScrollArea/collapsing headers
             // must not widen the side panel's persisted size.
             let (list_rect, _) =
@@ -956,7 +956,9 @@ mod tests {
                                 ui.set_width(200.0);
                                 ui.set_height(280.0);
                                 let pane_w = ui.available_width();
-                                let list_h = ui.available_height().max(24.0);
+                                let list_h = ui
+                                    .available_height()
+                                    .max(crate::paint_metrics::MIN_SCROLL_BODY_H);
                                 crate::widgets::show_dialog_scroll(ui, pane_w, list_h, |ui| {
                                     let list_w =
                                         crate::widgets::visible_content_width(ui).min(pane_w);

@@ -7,8 +7,9 @@ use sqyre_ports::DesktopRect;
 
 const MIN_CAPTURE_SIZE: i32 = 320;
 const CAPTURE_PADDING: i32 = 48;
-const PANEL_MIN_W: f32 = 160.0;
-const PANEL_MIN_H: f32 = 120.0;
+/// Preview tip panel mins — height shares the compact floater floor.
+const PANEL_MIN_W: f32 = crate::widgets::W_VAR;
+const PANEL_MIN_H: f32 = crate::widgets::FLOATER_MIN_COMPACT[1];
 /// Slack so filling remaining height does not trip ScrollArea overflow (rounding / bar hysteresis).
 const PANEL_FILL_SLACK: f32 = 1.0;
 /// Half-size of the desktop outline box drawn around a point (px).
@@ -342,7 +343,9 @@ mod tests {
                     splitter: _,
                 } = crate::widgets::split_view(ui, body, 280.0);
                 let w = right.max_rect().width();
-                let h = right.available_height().max(40.0);
+                let h = right
+                    .available_height()
+                    .max(crate::paint_metrics::MIN_SCROLL_BODY_H);
                 let out = crate::widgets::show_dialog_scroll(&mut right, w, h, |ui| {
                     // Same 1px cap as data_editor `paint_form`.
                     let form_w = (ui.available_width() - 1.0).max(1.0);

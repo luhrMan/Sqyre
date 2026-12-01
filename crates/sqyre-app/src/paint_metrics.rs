@@ -5,8 +5,20 @@
 
 use eframe::egui::{self, Color32};
 
-/// Icon badge edge length (tree type column / chrome).
-pub(crate) const ICON_SIZE: f32 = 18.0;
+use crate::theme::{LIST_ROW_HEIGHT, SPACE_2, SPACE_8};
+
+/// List / chrome / process icon side — aligned with [`LIST_ROW_HEIGHT`].
+pub(crate) const ICON_SIZE: f32 = LIST_ROW_HEIGHT;
+
+/// Outer summary / var-pill corner radius (between [`SPACE_4`] and [`SPACE_8`]).
+pub(crate) const PILL_OUTER_RADIUS: f32 = 5.0;
+/// Nested chip radius inside an outer pill.
+pub(crate) const PILL_NESTED_RADIUS: f32 = PILL_OUTER_RADIUS - 1.0;
+
+/// Soft floor for scrollable list / body panes (points).
+pub const MIN_SCROLL_BODY_H: f32 = SPACE_8 * 5.0;
+/// Soft floor for editor panes that need more than a short scroll strip.
+pub const MIN_EDITOR_BODY_H: f32 = SPACE_8 * 10.0;
 
 /// Selectable list / nav / palette / chooser row height (density via `interact_size`).
 ///
@@ -16,8 +28,13 @@ pub fn list_row_height(ui: &egui::Ui) -> f32 {
     ui.spacing().interact_size.y
 }
 
+/// Height left in `ui` after reserving `reserve`, floored at [`MIN_SCROLL_BODY_H`].
+pub fn remaining_height(ui: &egui::Ui, reserve: f32) -> f32 {
+    (ui.available_height() - reserve).max(MIN_SCROLL_BODY_H)
+}
+
 /// Outer display padding Y for summary pills (matches var-pill chrome).
-const OUTER_MARGIN_Y: f32 = 2.0;
+const OUTER_MARGIN_Y: f32 = SPACE_2;
 /// Nested chip padding Y inside a summary pill.
 const NESTED_MARGIN_Y: f32 = 1.0;
 
@@ -64,6 +81,20 @@ mod tests {
     fn default_row_height_is_at_least_icon() {
         assert_eq!(default_row_height(10.0), ICON_SIZE);
         assert_eq!(default_row_height(24.0), 24.0);
+    }
+
+    #[test]
+    fn compact_metrics_share_list_row_and_space_scale() {
+        assert_eq!(ICON_SIZE, LIST_ROW_HEIGHT);
+        assert_eq!(PILL_NESTED_RADIUS, PILL_OUTER_RADIUS - 1.0);
+        assert_eq!(MIN_SCROLL_BODY_H, 40.0);
+        assert_eq!(MIN_EDITOR_BODY_H, 80.0);
+        assert_eq!(remaining_height_floor(), MIN_SCROLL_BODY_H);
+    }
+
+    fn remaining_height_floor() -> f32 {
+        // Pure arithmetic stand-in: available 100, reserve 70 → 30 → floor 40.
+        (100.0_f32 - 70.0).max(MIN_SCROLL_BODY_H)
     }
 
     #[test]

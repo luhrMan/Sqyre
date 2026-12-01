@@ -587,7 +587,7 @@ impl SettingsUi {
         };
         let rem = ui.available_size();
         let (outer, _) = ui.allocate_exact_size(rem, egui::Sense::hover());
-        let body_h = (outer.height() - footer).max(40.0);
+        let body_h = (outer.height() - footer).max(crate::paint_metrics::MIN_SCROLL_BODY_H);
         let body_rect = egui::Rect::from_min_size(outer.min, egui::vec2(outer.width(), body_h));
         let footer_rect =
             egui::Rect::from_min_max(egui::pos2(outer.min.x, outer.min.y + body_h), outer.max);

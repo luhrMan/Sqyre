@@ -255,7 +255,7 @@ impl VariablesPanelUi {
             })
             .collect();
         // No footer chip under this list — fill the pane (A4).
-        let list_h = max_h.max(60.0);
+        let list_h = max_h.max(crate::paint_metrics::MIN_SCROLL_BODY_H);
         let list_w = crate::widgets::visible_width(ui);
         let chrome = ui.min_rect().height() - start;
         // Dense name=value rows: Extend so long values H-scroll instead of wrap/clip.
@@ -288,7 +288,8 @@ impl VariablesPanelUi {
             .weak(),
         );
         let catalog = builtin_variable_catalog(num_monitors);
-        let list_h = (max_h - 28.0).max(60.0);
+        let list_h = (max_h - crate::theme::LIST_ROW_HEIGHT - crate::theme::SPACE_8)
+            .max(crate::paint_metrics::MIN_SCROLL_BODY_H);
         let list_w = crate::widgets::visible_width(ui);
         let chrome = ui.min_rect().height() - start;
         let out = crate::widgets::show_dialog_scroll(ui, list_w, list_h, |ui| {
@@ -392,7 +393,9 @@ impl VariablesPanelUi {
         } else {
             0.0
         };
-        let list_h = (max_h - 80.0 - edit_reserve - status_reserve).max(80.0);
+        let list_h =
+            (max_h - crate::paint_metrics::MIN_EDITOR_BODY_H - edit_reserve - status_reserve)
+                .max(crate::paint_metrics::MIN_EDITOR_BODY_H);
         let list_w = crate::widgets::visible_width(ui);
         let declared_q = self.declared_filter.trim().to_ascii_lowercase();
 

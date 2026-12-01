@@ -9,6 +9,9 @@ pub const DIALOG_EDGE_MARGIN_FRAC: f32 = 0.025;
 const VIEWPORT_SIZE_EPSILON: f32 = 1.0;
 
 /// Compact floater floor (defaults editor, tip-adjacent popups).
+/// Shared max height for autocomplete / tag-suggest popups (YAML + tags).
+pub const SUGGEST_POPUP_MAX_H: f32 = 180.0;
+
 pub const FLOATER_MIN_COMPACT: [f32; 2] = [220.0, 120.0];
 /// Small modal floor (overlay icon picker).
 pub const FLOATER_MIN_MODAL: [f32; 2] = [320.0, 280.0];

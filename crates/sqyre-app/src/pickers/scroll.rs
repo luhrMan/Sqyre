@@ -229,7 +229,8 @@ pub fn picker_searchable_scroll_ex(
     } else if opts.use_visible_cap || opts.footer_reserve > 0.0 {
         popup_scroll_max_height(ui, opts.footer_reserve)
     } else {
-        ui.available_height().max(40.0)
+        ui.available_height()
+            .max(crate::paint_metrics::MIN_SCROLL_BODY_H)
     };
     // Bidirectional: vertical-only + auto_shrink(false) expands to content width
     // and can push dialog edges off-screen when the pane is narrow.
@@ -266,5 +267,6 @@ pub fn picker_searchable_scroll_ex(
 ///
 /// `footer_reserve` is space still to be laid out below the scroll (buttons, status).
 pub fn popup_scroll_max_height(ui: &egui::Ui, footer_reserve: f32) -> f32 {
-    (crate::widgets::visible_height(ui) - footer_reserve).max(40.0)
+    (crate::widgets::visible_height(ui) - footer_reserve)
+        .max(crate::paint_metrics::MIN_SCROLL_BODY_H)
 }

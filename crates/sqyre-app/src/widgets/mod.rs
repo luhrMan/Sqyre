@@ -40,7 +40,7 @@ pub use dialogs::{
     save_row, visible_content_width, visible_height, visible_width, ConfirmCancel, ConfirmChoice,
     ConfirmKind, SaveCancel, ViewportScaleEvent, ViewportScaleState, FLOATER_MIN_COMPACT,
     FLOATER_MIN_EDITOR, FLOATER_MIN_MODAL, FLOATER_MIN_PALETTE, FLOATER_MIN_PANEL,
-    FLOATER_MIN_PICKER,
+    FLOATER_MIN_PICKER, SUGGEST_POPUP_MAX_H,
 };
 pub(crate) use dialogs::{poll_confirm_keys, right_button_row};
 pub use empty_state::{empty_state, list_vacancy, list_vacancy_copy, EmptyCta, EmptyStateAction};

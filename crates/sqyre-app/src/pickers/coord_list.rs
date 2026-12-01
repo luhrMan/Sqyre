@@ -242,7 +242,9 @@ mod tests {
                 let _ = body.label("Search…");
                 after_search = body.available_height();
                 // Mirror paint_coord_ref_list's height choice.
-                list_h = body.available_height().max(40.0);
+                list_h = body
+                    .available_height()
+                    .max(crate::paint_metrics::MIN_SCROLL_BODY_H);
                 let list_w = body.available_width();
                 crate::widgets::show_dialog_scroll(&mut body, list_w, list_h, |ui| {
                     ui.label("row");

@@ -583,7 +583,10 @@ impl DataEditor {
         let used_h = if short { rem.y.max(min_stack) } else { rem.y };
         let (outer, _) = ui.allocate_exact_size(egui::vec2(rem.x, used_h), egui::Sense::hover());
 
-        let body_rect = egui::Rect::from_min_size(outer.min, egui::vec2(rem.x, used_h.max(40.0)));
+        let body_rect = egui::Rect::from_min_size(
+            outer.min,
+            egui::vec2(rem.x, used_h.max(crate::paint_metrics::MIN_SCROLL_BODY_H)),
+        );
 
         let avail_w = body_rect.width();
         let min_left = avail_w * MIN_DATA_EDITOR_LEFT_FRAC;
@@ -756,7 +759,9 @@ impl DataEditor {
             crate::widgets::show_dialog_scroll_mod(
                 &mut right_ui,
                 content_w,
-                body_rect.height().max(40.0),
+                body_rect
+                    .height()
+                    .max(crate::paint_metrics::MIN_SCROLL_BODY_H),
                 |s| s.id_salt("data_editor_form"),
                 paint_form,
             );

@@ -398,7 +398,8 @@ fn paint_review(review: &mut ReviewState, ui: MacroRecordShow<'_>) -> ReviewFram
             crate::widgets::heading_with_count(ui, "Actions", action_count);
             // Leave room for Copy (+ status) so the list grows with the window.
             let footer_reserve = if status.is_set() { 60.0 } else { 40.0 };
-            let actions_h = (ui.available_height() - footer_reserve).max(80.0);
+            let actions_h = (ui.available_height() - footer_reserve)
+                .max(crate::paint_metrics::MIN_EDITOR_BODY_H);
             let actions_w = crate::widgets::visible_width(ui);
             crate::widgets::show_dialog_scroll_mod(ui, actions_w, actions_h, |s| s.id_salt("macro_record_actions"), |ui| {
                     ui.set_max_width(actions_w);

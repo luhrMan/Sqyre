@@ -17,11 +17,11 @@ const VAR_AC_LIMIT: usize = 12;
 
 const NESTED_MARGIN_X: i8 = 3;
 const NESTED_MARGIN_Y: i8 = 1;
-const NESTED_RADIUS: f32 = 4.0;
+const NESTED_RADIUS: f32 = crate::paint_metrics::PILL_NESTED_RADIUS;
 /// Outer display padding (4×2).
-const OUTER_MARGIN_X: i8 = 4;
-const OUTER_MARGIN_Y: i8 = 2;
-const OUTER_RADIUS: f32 = 5.0;
+const OUTER_MARGIN_X: i8 = crate::theme::SPACE_4 as i8;
+const OUTER_MARGIN_Y: i8 = crate::theme::SPACE_2 as i8;
+const OUTER_RADIUS: f32 = crate::paint_metrics::PILL_OUTER_RADIUS;
 
 fn nested_fill(unknown: bool, is_dark: bool) -> Color32 {
     if unknown {
@@ -631,22 +631,27 @@ pub(crate) fn show_var_ref_autocomplete(
         .width(popup_width)
         .show(|ui| {
             ui.set_min_width(popup_width);
-            ui.set_max_height(180.0);
-            crate::widgets::show_dialog_scroll(ui, popup_width, 180.0, |ui| {
-                ui.set_max_width(popup_width);
-                for (i, name) in suggestions.iter().enumerate() {
-                    let selected = i == nav.selected;
-                    let label = format_ref_insertion(name);
-                    let resp =
-                        ui.selectable_label(selected, egui::RichText::new(label).monospace());
-                    if resp.clicked() {
-                        chosen = Some(name.clone());
+            ui.set_max_height(crate::widgets::SUGGEST_POPUP_MAX_H);
+            crate::widgets::show_dialog_scroll(
+                ui,
+                popup_width,
+                crate::widgets::SUGGEST_POPUP_MAX_H,
+                |ui| {
+                    ui.set_max_width(popup_width);
+                    for (i, name) in suggestions.iter().enumerate() {
+                        let selected = i == nav.selected;
+                        let label = format_ref_insertion(name);
+                        let resp =
+                            ui.selectable_label(selected, egui::RichText::new(label).monospace());
+                        if resp.clicked() {
+                            chosen = Some(name.clone());
+                        }
+                        if selected {
+                            resp.scroll_to_me(None);
+                        }
                     }
-                    if selected {
-                        resp.scroll_to_me(None);
-                    }
-                }
-            });
+                },
+            );
         });
 
     if let Some(name) = chosen {

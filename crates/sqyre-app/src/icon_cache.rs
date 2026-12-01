@@ -18,7 +18,8 @@ const FALLBACK_KEY: &str = "__sqyre_fallback__";
 /// Raster size for the brand fallback texture (displayed smaller in UI).
 const FALLBACK_PX: u32 = 128;
 /// Display size for OS process icons in lists / forms.
-pub const PROCESS_ICON_SIDE: f32 = 16.0;
+/// Process / program list icon — same side as tree chrome [`crate::paint_metrics::ICON_SIZE`].
+pub const PROCESS_ICON_SIDE: f32 = crate::paint_metrics::ICON_SIZE;
 
 fn icon_texture_options() -> TextureOptions {
     // NEAREST, no mipmaps: LINEAR+mipmap washout turns hairline catalog icons

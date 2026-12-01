@@ -28,7 +28,7 @@ const AC_LIMIT: usize = 24;
 const SAVE_DEBOUNCE_SECS: f64 = 0.75;
 const VALIDATE_DEBOUNCE_SECS: f64 = 0.35;
 /// Autocomplete popup size budget (points).
-const AC_POPUP_MAX_H: f32 = 180.0;
+const AC_POPUP_MAX_H: f32 = crate::widgets::SUGGEST_POPUP_MAX_H;
 const AC_POPUP_MAX_W: f32 = 320.0;
 
 /// Outcome from one frame of the builder modal.
@@ -421,7 +421,11 @@ impl MacroYamlBuilderUi {
         let room = (avail - footer_h).max(0.0);
         // Keep the button row on screen. The 120px floor only applies when the
         // pane is already tall enough for it.
-        let editor_h = if room >= 120.0 { room } else { room.max(40.0) };
+        let editor_h = if room >= crate::widgets::FLOATER_MIN_COMPACT[1] {
+            room
+        } else {
+            room.max(crate::paint_metrics::MIN_SCROLL_BODY_H)
+        };
 
         let suggestions = collect_runtime_suggestions(macros, catalog);
         let editor_id = egui::Id::new(WINDOW_ID).with("yaml");
