@@ -90,16 +90,9 @@ pub struct PickerScrollOutput {
         reason = "returned for callers that request focus after paint; unused while focus_id covers it"
     )]
     pub search_response: Option<egui::Response>,
-    #[expect(
-        dead_code,
-        reason = "content size for callers measuring list overflow; reserved with the scroll shell"
-    )]
+    /// Content size of the scroll body (not the viewport claim).
     pub content_size: egui::Vec2,
     /// Height of the search row and the below-search widgets.
-    #[expect(
-        dead_code,
-        reason = "chrome height for pane layout; reserved with the scroll shell"
-    )]
     pub chrome_height: f32,
 }
 
@@ -145,6 +138,9 @@ impl PickerScrollOpts<'_> {
 
 /// Search row → optional below-search → capped vertical scroll.
 ///
+/// This is the shared **search-then-list** shell (UI standardization Track B).
+/// Prefer it over hand-rolled `search_field` + `show_dialog_scroll` pairs.
+///
 /// No separator under the search bar — pickers stay flush (point / items / macros
 /// share this chrome). `body` receives the lowercase trimmed query.
 ///
@@ -157,6 +153,16 @@ pub fn picker_searchable_scroll(
     body: impl FnMut(&mut egui::Ui, &str),
 ) -> PickerScrollOutput {
     picker_searchable_scroll_ex(ui, search, opts, None, body)
+}
+
+/// Alias for [`picker_searchable_scroll`] — the standardization plan name.
+pub fn search_then_list(
+    ui: &mut egui::Ui,
+    search: &mut String,
+    opts: PickerScrollOpts<'_>,
+    body: impl FnMut(&mut egui::Ui, &str),
+) -> PickerScrollOutput {
+    picker_searchable_scroll(ui, search, opts, body)
 }
 
 /// Like [`picker_searchable_scroll`], with optional one-shot search focus (`focus_id`).

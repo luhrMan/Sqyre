@@ -239,46 +239,45 @@ impl VariablesPanelUi {
             let _ = crate::widgets::empty_state(ui, title, body, None, None);
             return ui.min_rect().height() - start;
         }
-        crate::widgets::search_field(
+        let chrome = ui.min_rect().height() - start;
+        let out = crate::pickers::search_then_list(
             ui,
             &mut self.runtime_filter,
-            crate::widgets::SearchFieldOpts {
-                hint: "Filter runtime variables…",
-                focus_id: None,
+            crate::pickers::PickerScrollOpts {
+                footer_reserve: 0.0,
+                trailing: None,
+                below_search: None,
+                id_salt: Some("runtime_vars_scroll"),
+                hint_text: Some("Filter runtime variables…"),
                 clearable: true,
                 stable_id: Some(egui::Id::new("runtime_vars_filter")),
-                trailing: None,
+                max_height: Some(max_h.max(crate::paint_metrics::MIN_SCROLL_BODY_H)),
+                use_visible_cap: false,
+            },
+            |ui, q| {
+                crate::widgets::enable_dense_row_extend(ui);
+                let filtered: Vec<_> = snap
+                    .iter()
+                    .filter(|(name, value)| {
+                        q.is_empty()
+                            || name.to_ascii_lowercase().contains(q)
+                            || value.to_ascii_lowercase().contains(q)
+                    })
+                    .collect();
+                if filtered.is_empty() {
+                    crate::widgets::list_vacancy(ui, q, 0, "variables");
+                    return;
+                }
+                for (name, value) in filtered {
+                    ui.horizontal(|ui| {
+                        ui.monospace(name);
+                        ui.label("=");
+                        ui.weak(value);
+                    });
+                }
             },
         );
-        let q = self.runtime_filter.trim().to_ascii_lowercase();
-        let filtered: Vec<_> = snap
-            .into_iter()
-            .filter(|(name, value)| {
-                q.is_empty()
-                    || name.to_ascii_lowercase().contains(&q)
-                    || value.to_ascii_lowercase().contains(&q)
-            })
-            .collect();
-        // No footer chip under this list — fill the pane (A4).
-        let list_h = max_h.max(crate::paint_metrics::MIN_SCROLL_BODY_H);
-        let list_w = crate::widgets::visible_width(ui);
-        let chrome = ui.min_rect().height() - start;
-        // Dense name=value rows: Extend so long values H-scroll instead of wrap/clip.
-        let out = crate::widgets::show_dialog_scroll(ui, list_w, list_h, |ui| {
-            crate::widgets::enable_dense_row_extend(ui);
-            if filtered.is_empty() {
-                crate::widgets::list_vacancy(ui, &q, 0, "variables");
-                return;
-            }
-            for (name, value) in filtered {
-                ui.horizontal(|ui| {
-                    ui.monospace(name);
-                    ui.label("=");
-                    ui.weak(value);
-                });
-            }
-        });
-        chrome + out.content_size.y
+        chrome + out.chrome_height + out.content_size.y
     }
 
     /// Paints the Built-ins section; returns its painted height like
