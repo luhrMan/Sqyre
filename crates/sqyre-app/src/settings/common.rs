@@ -498,6 +498,23 @@ pub(crate) fn section_visible(q: &str, section_keywords: &[&str], settings: &[&[
         || settings.iter().any(|kw| query_matches(q, kw))
 }
 
+/// Symmetric nav width from measured label + spacing (settings-only shell).
+///
+/// Uses shared chrome only: button pad, window margin,
+/// [`crate::theme::PANEL_SPLITTER_W`], [`crate::widgets::sections::PANE_PAD`]
+/// (`SPACE_4`).
+pub(crate) fn balanced_sidebar_width(
+    label_w: f32,
+    button_pad_x: f32,
+    window_margin_left: f32,
+) -> f32 {
+    let pad = button_pad_x;
+    let button_w = label_w + 2.0 * pad;
+    let edge_gap = window_margin_left + pad;
+    let balanced = pad + label_w + edge_gap - crate::theme::PANEL_SPLITTER_W / 2.0;
+    balanced.max(button_w + crate::widgets::sections::PANE_PAD)
+}
+
 /// Fits the widest section label, leaving the same gap between the label and the
 /// splitter line as between the window edge and the label (never less than the
 /// label plus the pane's own inset, so it cannot wrap).
@@ -510,11 +527,11 @@ pub(crate) fn sidebar_width(ui: &egui::Ui) -> f32 {
                 .x
         })
         .fold(0.0, f32::max);
-    let pad = ui.spacing().button_padding.x;
-    let button_w = label_w + 2.0 * pad;
-    let edge_gap = ui.spacing().window_margin.leftf() + pad;
-    let balanced = pad + label_w + edge_gap - crate::theme::PANEL_SPLITTER_W / 2.0;
-    balanced.max(button_w + crate::widgets::sections::PANE_PAD)
+    balanced_sidebar_width(
+        label_w,
+        ui.spacing().button_padding.x,
+        ui.spacing().window_margin.leftf(),
+    )
 }
 
 /// Tip-named Reset chrome (Settings keeps checkbox prose; action verbs are icons).
@@ -571,5 +588,28 @@ pub(crate) fn resolve_sqyre_dir_from_pick(picked: PathBuf) -> PathBuf {
         picked
     } else {
         picked.join(sqyre_ports::APP_DIR_NAME)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn balanced_sidebar_width_uses_shared_tokens() {
+        assert_eq!(crate::widgets::sections::PANE_PAD, crate::theme::SPACE_4);
+        let label_w = 80.0;
+        let pad = 4.0;
+        let margin = 8.0;
+        let button_w = label_w + 2.0 * pad;
+        let edge_gap = margin + pad;
+        let balanced = pad + label_w + edge_gap - crate::theme::PANEL_SPLITTER_W / 2.0;
+        let expected = balanced.max(button_w + crate::widgets::sections::PANE_PAD);
+        assert_eq!(
+            super::balanced_sidebar_width(label_w, pad, margin),
+            expected
+        );
+        // Floor is label button + pane inset — never wrap under the splitter.
+        assert!(
+            super::balanced_sidebar_width(label_w, pad, margin) >= button_w + crate::theme::SPACE_4
+        );
     }
 }

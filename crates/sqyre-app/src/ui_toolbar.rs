@@ -27,8 +27,8 @@ fn toolbar_icon_colored(
 }
 
 /// Full-width window header above the macro list and central panel:
-/// Sqyre brand with Data Editor / Settings stacked under it (tag-row plane),
-/// name/tags in the mid gap, macro-list toggle on that same plane at the right.
+/// left brand column with Data Editor / Settings under it, mid name/tags,
+/// right window chrome over the macro-list toggle.
 /// Must be shown before the side panel so it spans the whole window width.
 pub fn top_bar(app: &mut SqyreApp, ui: &mut egui::Ui) {
     egui::Panel::top("app_top_bar")
@@ -49,109 +49,82 @@ pub fn top_bar(app: &mut SqyreApp, ui: &mut egui::Ui) {
 
 fn brand_header(app: &mut SqyreApp, ui: &mut egui::Ui) {
     let running = app.run_session.state.running.load(Ordering::SeqCst);
-    // Top-align brand with the name row. Data Editor / Settings / list toggle
-    // float onto the tag-chip plane afterward so they do not stack a third row
-    // under a tall brand column.
+    // Two-band header via ordinary stacks — no absolute tag-plane packing:
+    //   [Brand]     [Name …]              [window chrome]
+    //   [DE][⚙]    [Tags …]              [☰]
+    let gap = ui.spacing().item_spacing.x;
+    let icon_side = crate::widgets::icon_btn_side(ui);
+    // First band matches name/tag pair frames (taller than bare icon buttons).
+    let brand_band_h = crate::widgets::pair_row_height(ui);
+    let undecorated = !app.settings_ui.settings().ui.window_decorations;
+    let banner = app.update.show_banner()
+        || matches!(&app.update.state, crate::update::UpdateState::Ready { .. });
+    // Cap the trailing column so a full-width `vertical` cannot steal the mid strip.
+    let right_w = {
+        let mut w = brand_band_h;
+        if undecorated {
+            w = w.max(icon_side * 3.0 + gap * 2.0);
+        }
+        if banner {
+            w = w.max(280.0);
+        }
+        w
+    };
+
+    // Top inset so name/tag fields are not flush with the panel edge (brand
+    // glyph already sits inside its hit pad; the mid strip needs the same 2px).
+    ui.add_space(theme::SPACE_2);
+
     ui.with_layout(egui::Layout::left_to_right(egui::Align::Min), |ui| {
-        let brand_rect = paint_brand_button(app, ui);
+        ui.vertical(|ui| {
+            // Dense band gap — default item_spacing.y stacked brand+chrome taller
+            // than the old overlapping tag-plane packing.
+            ui.spacing_mut().item_spacing.y = theme::SPACE_2;
+            let _ = paint_brand_button(app, ui);
+            paint_left_chrome(app, ui);
+        });
 
-        let gap = ui.spacing().item_spacing.x;
-        let list_side = crate::widgets::icon_btn_side(ui);
-        let list_reserve = list_side + gap;
-
-        // Top-right window chrome / update banner (native only).
-
-        let mid_right = {
-            let right = ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
-                if !app.settings_ui.settings().ui.window_decorations {
-                    crate::window_frame::window_control_buttons(ui);
-                }
-                show_update_banner(app, ui);
+        // Right column first so the mid strip receives leftover width.
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
+            ui.scope(|ui| {
+                ui.set_width(right_w);
+                ui.vertical(|ui| {
+                    ui.spacing_mut().item_spacing.y = theme::SPACE_2;
+                    // Match the brand hit height so an empty window-chrome row
+                    // still parks the list toggle on the second band with DE/⚙.
+                    ui.allocate_ui_with_layout(
+                        egui::vec2(right_w, brand_band_h),
+                        egui::Layout::right_to_left(egui::Align::Center),
+                        |ui| {
+                            if undecorated {
+                                crate::window_frame::window_control_buttons(ui);
+                            }
+                            show_update_banner(app, ui);
+                        },
+                    );
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        paint_list_toggle(app, ui);
+                    });
+                });
             });
-            let chrome_left = if right.response.rect.width() > 0.0 {
-                right.response.rect.left() - gap
-            } else {
-                ui.max_rect().right()
-            };
-            chrome_left.min(ui.max_rect().right() - list_reserve)
-        };
 
-        let stack_id = ui.make_persistent_id("name_tag_stack_h");
-        let estimate = ui.spacing().interact_size.y * 2.0
-            + ui.spacing().item_spacing.y
-            + crate::theme::SPACE_4;
-        let stack_h = ui
-            .ctx()
-            .data(|d| d.get_temp::<f32>(stack_id))
-            .unwrap_or(estimate);
-        let top = ui.max_rect().top();
-        // Mid paints into last frame's stack height; final allocate comes after
-        // chrome Y is known so a lone under-brand row still fits.
-        let mid_rect = egui::Rect::from_min_max(
-            egui::pos2(brand_rect.right() + gap, top),
-            egui::pos2(mid_right, top + brand_rect.height().max(stack_h)),
-        );
-
-        let chrome_h = list_side + ui.spacing().item_spacing.y;
-        let mut painted_h = brand_rect.height();
-        if mid_rect.width() > 40.0 {
-            let mut mid = ui.new_child(
-                egui::UiBuilder::new()
-                    .max_rect(mid_rect)
-                    .layout(egui::Layout::left_to_right(egui::Align::Min)),
-            );
-            mid.set_clip_rect(mid_rect);
             if let Some(idx) = app.workspace.selected_macro_index() {
-                paint_name_and_tags(app, &mut mid, idx, !running);
-                painted_h = mid.min_rect().height().max(1.0);
-                if (painted_h - stack_h).abs() > 0.5 {
-                    ui.ctx().data_mut(|d| d.insert_temp(stack_id, painted_h));
-                    ui.ctx().request_repaint();
+                let mid_w = ui.available_width();
+                if mid_w > 1.0 {
+                    // Width-capped; force LTR so we do not inherit the parent RTL
+                    // (which would paint the validation icon on the far right).
+                    // Height follows name/tags — do not allocate `available_height()`
+                    // (top panels often report 0).
+                    ui.scope(|ui| {
+                        ui.set_width(mid_w);
+                        ui.spacing_mut().item_spacing.y = theme::SPACE_2;
+                        ui.with_layout(egui::Layout::left_to_right(egui::Align::Min), |ui| {
+                            paint_name_and_tags(app, ui, idx, !running);
+                        });
+                    });
                 }
             }
-        }
-
-        // Two-band name/tag stack → sit chrome on the lower band; otherwise
-        // park it under the brand (adds at most one compact row).
-        let tag_plane_y = if painted_h > brand_rect.height() + ui.spacing().item_spacing.y {
-            top + painted_h - chrome_h
-        } else {
-            brand_rect.bottom()
-        };
-        let header_h = brand_rect
-            .height()
-            .max(painted_h)
-            .max((tag_plane_y - top) + chrome_h);
-        if !app.workspace.macros.is_empty() || header_h > brand_rect.height() {
-            ui.allocate_space(egui::vec2(0.0, header_h));
-        }
-
-        // Data Editor / Settings under the brand, on the tag plane.
-        let chrome_w = brand_rect
-            .width()
-            .max(list_side * 2.0 + ui.spacing().item_spacing.x);
-        let chrome_rect = egui::Rect::from_min_size(
-            egui::pos2(brand_rect.left(), tag_plane_y),
-            egui::vec2(chrome_w, chrome_h),
-        );
-        let mut chrome_ui = ui.new_child(
-            egui::UiBuilder::new()
-                .max_rect(chrome_rect)
-                .layout(egui::Layout::left_to_right(egui::Align::Center)),
-        );
-        paint_left_chrome(app, &mut chrome_ui);
-
-        // List toggle on the same plane at the right edge.
-        let list_rect = egui::Rect::from_min_size(
-            egui::pos2(ui.max_rect().right() - list_side, tag_plane_y),
-            egui::Vec2::splat(list_side),
-        );
-        let mut list_ui = ui.new_child(
-            egui::UiBuilder::new()
-                .max_rect(list_rect)
-                .layout(egui::Layout::left_to_right(egui::Align::Center)),
-        );
-        paint_list_toggle(app, &mut list_ui);
+        });
     });
 }
 
@@ -189,8 +162,10 @@ fn paint_list_toggle(app: &mut SqyreApp, ui: &mut egui::Ui) {
 }
 
 /// Brand / command palette hit target at the top-left of the window.
-/// While a macro runs the shield keeps its outline and the S becomes the
-/// animated trace spinner shared with overlay buttons and loading slots.
+/// Hit size matches [`crate::widgets::pair_row_height`] (name/tag pair frames);
+/// the glyph is inset by [`theme::SPACE_2`] so hover chrome has pad around the
+/// shield. While a macro runs the shield keeps its outline and the S becomes
+/// the animated trace spinner shared with overlay buttons and loading slots.
 fn paint_brand_button(app: &mut SqyreApp, ui: &mut egui::Ui) -> egui::Rect {
     let running = app.run_session.state.running.load(Ordering::SeqCst);
     #[cfg(feature = "native-runtime")]
@@ -203,13 +178,11 @@ fn paint_brand_button(app: &mut SqyreApp, ui: &mut egui::Ui) -> egui::Rect {
     } else {
         ht::TB_PALETTE
     };
-    let size = egui::vec2(28.0, 28.0);
-    // Pad the hit rect so the hover frame doesn't hug the icon edge.
-    let (hit_rect, icon_resp) = ui.allocate_exact_size(
-        size + egui::Vec2::splat(theme::SPACE_4 * 2.0),
-        egui::Sense::click(),
-    );
-    let icon_rect = egui::Rect::from_center_size(hit_rect.center(), size);
+    let side = crate::widgets::pair_row_height(ui);
+    let (hit_rect, icon_resp) =
+        ui.allocate_exact_size(egui::Vec2::splat(side), egui::Sense::click());
+    // Inset glyph so the hover/press frame does not hug the shield edge.
+    let icon_rect = hit_rect.shrink(theme::SPACE_2);
     let icon_resp = icon_resp
         .on_hover_text(brand_tip)
         .on_hover_cursor(egui::CursorIcon::PointingHand);
@@ -659,6 +632,80 @@ pub fn action_toolbar(
 
 #[cfg(test)]
 mod tests {
+    /// Brand hit matches a name/tag pair frame (not the smaller bare icon buttons).
+    #[test]
+    fn brand_button_matches_pair_row_height() {
+        let mut app = crate::SqyreApp::for_docs();
+        let ctx = eframe::egui::Context::default();
+        crate::settings::SettingsUi::install_fonts(&ctx, &sqyre_persist::UserSettings::default());
+        crate::theme::apply(&ctx);
+        crate::settings::SettingsUi::apply_appearance(&ctx, app.settings_ui.settings());
+        let mut expected = 0.0;
+        let mut brand_h = 0.0;
+        let out = ctx.run_ui(eframe::egui::RawInput::default(), |ui| {
+            expected = crate::widgets::pair_row_height(ui);
+            brand_h = super::paint_brand_button(&mut app, ui).height();
+        });
+        out.drop_without_applying_deltas();
+        assert!(
+            (expected - brand_h).abs() < 0.5,
+            "brand={brand_h} pair_row_height={expected}"
+        );
+    }
+
+    /// Data Editor stacks under the brand; the list toggle shares that second band.
+    #[test]
+    fn header_stacks_chrome_under_brand() {
+        let mut app = crate::SqyreApp::for_docs();
+        app.workspace.macros[0].name = "Header stack sample".into();
+        let ctx = eframe::egui::Context::default();
+        crate::settings::SettingsUi::install_fonts(&ctx, &sqyre_persist::UserSettings::default());
+        crate::theme::apply(&ctx);
+        crate::settings::SettingsUi::apply_appearance(&ctx, app.settings_ui.settings());
+        let screen = eframe::egui::Rect::from_min_size(
+            eframe::egui::Pos2::ZERO,
+            eframe::egui::vec2(900.0, 640.0),
+        );
+        let mut name_y = 0.0;
+        let mut data_editor_y = None;
+        let mut list_toggle_y = None;
+        for frame in 0..3 {
+            let out = ctx.run_ui(
+                eframe::egui::RawInput {
+                    screen_rect: Some(screen),
+                    time: Some(frame as f64 * 0.1),
+                    ..Default::default()
+                },
+                |ui| {
+                    super::top_bar(&mut app, ui);
+                },
+            );
+            for clipped in &out.shapes {
+                if let eframe::egui::Shape::Text(text) = &clipped.shape {
+                    let label = text.galley.text();
+                    if label.contains("Header stack") {
+                        name_y = text.pos.y;
+                    } else if label == "📁" {
+                        data_editor_y = Some(text.pos.y);
+                    } else if label == "☰" || label == "▷" {
+                        list_toggle_y = Some(text.pos.y);
+                    }
+                }
+            }
+            out.drop_without_applying_deltas();
+        }
+        let data_editor_y = data_editor_y.expect("Data Editor icon under the brand");
+        let list_toggle_y = list_toggle_y.expect("macro list toggle");
+        assert!(
+            data_editor_y > name_y + 8.0,
+            "Data Editor ({data_editor_y}) should sit under the name band ({name_y})"
+        );
+        assert!(
+            (list_toggle_y - data_editor_y).abs() < 24.0,
+            "list toggle ({list_toggle_y}) should share the Data Editor band ({data_editor_y})"
+        );
+    }
+
     /// The tag field sits in the header gap. On a narrow window that gap cannot
     /// hold both entries, and the name used to collapse to a sliver.
     #[test]

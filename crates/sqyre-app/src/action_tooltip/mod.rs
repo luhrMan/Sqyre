@@ -322,7 +322,7 @@ pub fn ingest_row(
     };
 
     if open_edit {
-        let anchor = pointer.unwrap_or(egui::pos2(40.0, 40.0));
+        let anchor = pointer.unwrap_or(egui::pos2(TIP_FALLBACK_ORIGIN, TIP_FALLBACK_ORIGIN));
         state.open_edit(action, anchor);
         return;
     }
@@ -339,7 +339,7 @@ pub fn ingest_row(
     }
 
     if interaction.primary_clicked {
-        let anchor = pointer.unwrap_or(egui::pos2(40.0, 40.0));
+        let anchor = pointer.unwrap_or(egui::pos2(TIP_FALLBACK_ORIGIN, TIP_FALLBACK_ORIGIN));
         state.pin_view(action.id, anchor);
         return;
     }
@@ -510,6 +510,27 @@ fn view_tip_pressed_outside(ctx: &egui::Context, tip_id: egui::Id) -> bool {
 /// Tips shrink to their content below this cap.
 const TIP_MAX_WIDTH_FRACTION: f32 = 0.50;
 
+/// Comfortable prose column inside a view tip. Wrap-capable content
+/// (descriptions, captions, status text) claims at most this — letting it
+/// measure against `tip_max_width` made every tip balloon to half the window.
+/// Not a dialog floor (no matching `FLOATER_MIN_*`); named content policy.
+const TIP_WRAP_W: f32 = 380.0;
+
+/// Short-line / body floor — shared compact floater width (was a parallel 200).
+fn tip_min_w() -> f32 {
+    crate::widgets::FLOATER_MIN_COMPACT[0]
+}
+
+/// Leading-icon allowance when measuring tip type/param rows as text.
+const TIP_ICON_CHROME: f32 = crate::theme::SPACE_12 * 3.0;
+
+/// Offset from pointer to tip origin along the open direction.
+const TIP_POINTER_ALONG: f32 = crate::theme::SPACE_12 + crate::theme::SPACE_2;
+/// Inset when the tip opens to the left of the pointer.
+const TIP_POINTER_BACK: f32 = crate::theme::SPACE_8;
+/// Fallback tip anchor when no pointer is available; min scroll/body slop.
+const TIP_FALLBACK_ORIGIN: f32 = crate::theme::SPACE_8 * 5.0;
+
 /// Shared width cap for view and edit tips so mode switches don't jump size.
 ///
 /// Half the egui constrain rect (window/viewport), with `FLOATER_MIN_COMPACT`
@@ -517,17 +538,6 @@ const TIP_MAX_WIDTH_FRACTION: f32 = 0.50;
 fn tip_max_width(screen_w: f32) -> f32 {
     (screen_w * TIP_MAX_WIDTH_FRACTION).max(crate::widgets::FLOATER_MIN_COMPACT[0])
 }
-
-/// Comfortable prose column inside a view tip. Wrap-capable content
-/// (descriptions, captions, status text) claims at most this — letting it
-/// measure against `tip_max_width` made every tip balloon to half the window.
-const TIP_WRAP_W: f32 = 380.0;
-
-/// Floor for tips whose content is only a short line (avoids a sliver tip).
-const TIP_MIN_W: f32 = 200.0;
-
-/// Icon + chip padding allowance when measuring `extra` param rows as text.
-const PARAM_ICON_PAD: f32 = 36.0;
 
 /// Width the view-tip body wants: wrap-capable text capped at [`TIP_WRAP_W`],
 /// plus intrinsic room for content that cannot wrap (param rows, target grids,
@@ -547,10 +557,14 @@ fn tip_preferred_width(
             .x
     };
     let mut w = text_w(action_type_description(type_key).to_owned())
-        .max(text_w(action_type_label(type_key).to_owned()) + 40.0)
-        .clamp(TIP_MIN_W, TIP_WRAP_W);
+        .max(
+            text_w(action_type_label(type_key).to_owned())
+                + TIP_ICON_CHROME
+                + crate::theme::SPACE_4,
+        )
+        .clamp(tip_min_w(), TIP_WRAP_W);
     for p in extra {
-        w = w.max(text_w(format!("{}: {}", p.label, p.minimal())) + PARAM_ICON_PAD);
+        w = w.max(text_w(format!("{}: {}", p.label, p.minimal())) + TIP_ICON_CHROME);
     }
     if crate::preview_tooltip::coordinate_ref_for_preview(action).is_some() {
         w = w.max(crate::preview_tooltip::DISPLAY_MAX_W);
@@ -604,7 +618,7 @@ fn tip_preferred_width(
             }
         }
     }
-    w.clamp(TIP_MIN_W, max_w)
+    w.clamp(tip_min_w(), max_w)
 }
 
 /// True when the user is dragging any window edge/corner resize handle.
@@ -752,11 +766,17 @@ pub(crate) fn show_action_view_tip(
     let screen = crate::widgets::dialog_constrain_rect(ctx);
     let max_w = tip_max_width(screen.width());
     let preferred_w = tip_preferred_width(ctx, action, &extra, catalog, max_w);
-    let near_right = pointer.x + 14.0 + max_w > screen.right();
+    let near_right = pointer.x + TIP_POINTER_ALONG + max_w > screen.right();
     let (pivot, pos) = if near_right {
-        (egui::Align2::RIGHT_TOP, pointer + Vec2::new(-8.0, 14.0))
+        (
+            egui::Align2::RIGHT_TOP,
+            pointer + Vec2::new(-TIP_POINTER_BACK, TIP_POINTER_ALONG),
+        )
     } else {
-        (egui::Align2::LEFT_TOP, pointer + Vec2::new(14.0, 14.0))
+        (
+            egui::Align2::LEFT_TOP,
+            pointer + Vec2::new(TIP_POINTER_ALONG, TIP_POINTER_ALONG),
+        )
     };
     let pos = pos + pin_drag;
     let scroll_key = view_tip_scroll_key();
@@ -765,7 +785,7 @@ pub(crate) fn show_action_view_tip(
         .data(|d| d.get_temp::<ViewTipScroll>(scroll_key))
         .filter(|s| s.tip_id == tip_id && s.pass + 1 >= pass)
         .map_or(0.0, |s| s.offset);
-    let max_body_h = (screen.height() - view_tip_chrome_h(ctx)).max(40.0);
+    let max_body_h = (screen.height() - view_tip_chrome_h(ctx)).max(TIP_FALLBACK_ORIGIN);
     // Follow tips pass clicks through; pinned tips capture drag so they can move.
     let area = egui::Area::new(tip_id)
         .order(Order::Tooltip)
@@ -956,10 +976,11 @@ fn show_edit_window(
             .spacing
             .interact_size
             .y
-            .max(18.0);
+            .max(crate::theme::SPACE_12 + crate::theme::SPACE_4 + crate::theme::SPACE_2);
         f32::from(m.top + m.bottom) + row * 2.0 + crate::theme::SPACE_8 + crate::theme::SPACE_4
     };
-    let max_scroll_h = (screen.height() - edit_chrome).max(100.0);
+    let max_scroll_h =
+        (screen.height() - edit_chrome).max(crate::theme::SPACE_8 * 12.0 + crate::theme::SPACE_4);
 
     // Picker modal first (foreground); apply result onto draft.
     if let TooltipState::Edit(edit) = state {
@@ -993,9 +1014,10 @@ fn show_edit_window(
     // egui's sticky Resize `desired_size` grows. Content is pinned with
     // `fill_resize_body` so sections cannot lock/ratchet horizontal size.
     let fit_min_h = if fitting && fit_fields_h > 0.0 {
-        (edit_chrome + fit_fields_h.min(max_scroll_h)).clamp(48.0, screen.height())
+        (edit_chrome + fit_fields_h.min(max_scroll_h))
+            .clamp(crate::theme::SPACE_12 * 4.0, screen.height())
     } else {
-        48.0
+        crate::theme::SPACE_12 * 4.0
     };
 
     // Popup chrome (no title bar). Height is driven by `fit_min_h` while
@@ -1044,7 +1066,10 @@ fn show_edit_window(
                     macros,
                     active_macro: Some(&*macro_),
                 };
-                let scroll_h = ui.available_height().max(40.0).min(max_scroll_h);
+                let scroll_h = ui
+                    .available_height()
+                    .max(TIP_FALLBACK_ORIGIN)
+                    .min(max_scroll_h);
                 // No x-shrink: the window is user-resized, not content-sized, so
                 // a shrunk viewport would float the V-bar left of the frame edge.
                 let measured = crate::widgets::show_dialog_scroll_mod(
@@ -1546,6 +1571,18 @@ mod tests {
         // Otherwise half the constrain width.
         assert!((tip_max_width(1200.0) - 600.0).abs() < 0.5);
         assert!((tip_max_width(4000.0) - 2000.0).abs() < 0.5);
+    }
+
+    #[test]
+    fn tip_geometry_uses_shared_tokens() {
+        assert_eq!(tip_min_w(), crate::widgets::FLOATER_MIN_COMPACT[0]);
+        assert_eq!(
+            TIP_POINTER_ALONG,
+            crate::theme::SPACE_12 + crate::theme::SPACE_2
+        );
+        assert_eq!(TIP_POINTER_BACK, crate::theme::SPACE_8);
+        assert_eq!(TIP_FALLBACK_ORIGIN, crate::theme::SPACE_8 * 5.0);
+        assert_eq!(TIP_ICON_CHROME, crate::theme::SPACE_12 * 3.0);
     }
 
     /// The fields scroll's floating V-bar must sit on the window's right edge.

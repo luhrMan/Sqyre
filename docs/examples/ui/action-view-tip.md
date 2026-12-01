@@ -34,6 +34,8 @@ Hover an action to read its view tip; click the action to pin that tip on screen
   `Test: crates/sqyre-app/src/action_tooltip/mod.rs::escape_dismisses_view_and_edit`
 - the one where the view tip scrolls at several UI scales → the scrollbar stays on the tip edge (one stroke inside the border)  
   `Test: crates/sqyre-app/src/widgets/scroll.rs::framed_scrollbar_stays_on_the_stroke_across_ui_scales`
+- the one where tip geometry constants are defined → min width and pointer gaps come from shared floater / `SPACE_*` tokens  
+  `Test: crates/sqyre-app/src/action_tooltip/mod.rs::tip_geometry_uses_shared_tokens`
 
 ## Questions
 
@@ -45,3 +47,7 @@ _(none — confirmed: press-to-dismiss, drag while pinned, other-action press di
 - Add Action defaults preview tip stick (separate surface)
 - Edit tip pin / Save-Cancel (existing edit window)
 - Hover tip width ratchet / hug (see [tooltip-ratchet.md](tooltip-ratchet.md))
+
+## Implementation note (not acceptance criteria)
+
+Tip geometry uses shared tokens: min width → `FLOATER_MIN_COMPACT[0]`; pointer gaps → `SPACE_*`; icon chrome → `SPACE_12 * 3`. `TIP_WRAP_W` stays a named prose cap (no matching floater). Follow/pin/drag behavior stays local to `action_tooltip`.

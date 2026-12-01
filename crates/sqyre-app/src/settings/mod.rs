@@ -388,7 +388,8 @@ impl SettingsUi {
     }
 
     /// Viewport width (points) at or below which auto-compact kicks in.
-    const AUTO_COMPACT_WIDTH: f32 = 480.0;
+    /// Same editor-floater rung as the settings window min width.
+    const AUTO_COMPACT_WIDTH: f32 = crate::widgets::FLOATER_MIN_EDITOR[0];
 
     /// Density for the current viewport: the chosen one, or Compact when the
     /// window is narrow and `auto_compact_density` is on. Gap tokens stay in
@@ -754,8 +755,15 @@ mod tests {
     #[test]
     fn narrow_viewport_compacts_only_when_enabled() {
         use UiDensity::*;
+        let threshold = crate::widgets::FLOATER_MIN_EDITOR[0];
+        assert_eq!(SettingsUi::AUTO_COMPACT_WIDTH, threshold);
         assert_eq!(SettingsUi::density_for(Spaced, true, 360.0), Compact);
         assert_eq!(SettingsUi::density_for(Spaced, false, 360.0), Spaced);
+        assert_eq!(SettingsUi::density_for(Spaced, true, threshold), Compact);
+        assert_eq!(
+            SettingsUi::density_for(Spaced, true, threshold + 1.0),
+            Spaced
+        );
         assert_eq!(SettingsUi::density_for(Spaced, true, 960.0), Spaced);
         // Compact is idempotent — already-compact users see no change.
         assert_eq!(SettingsUi::density_for(Compact, true, 360.0), Compact);

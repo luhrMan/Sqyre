@@ -26,11 +26,13 @@ const SWITCH_WAIT: Duration = Duration::from_secs(5);
 const APP_SETTLE: Duration = Duration::from_millis(800);
 const FRAME_WAIT: Duration = Duration::from_secs(3);
 const POLL: Duration = Duration::from_millis(50);
+use crate::overlay_chrome::{HAIRLINE, PANEL_CORNER};
+use crate::screen_pick_chrome::{
+    LOUPE_CORNER, LOUPE_SIDE, LOUPE_STROKE, LOUPE_ZOOM, OUTLINE_UNDERLAY, RING_RADIUS,
+};
+
 const MARGIN: f32 = crate::theme::SPACE_12;
 const BAR_PAD: i8 = crate::theme::SPACE_4 as i8;
-const LOUPE_SIDE: f32 = 128.0;
-const LOUPE_ZOOM: f32 = 4.0;
-const RING_RADIUS: f32 = 10.0;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Mode {
@@ -574,11 +576,11 @@ fn paint_bar(ctx: &egui::Context, add: impl FnOnce(&mut egui::Ui) -> Choice) -> 
         .show(ctx, |ui| {
             egui::Frame::NONE
                 .fill(theme::overlay_panel_fill())
-                .stroke(egui::Stroke::new(1.0, theme::accent()))
-                .corner_radius(egui::CornerRadius::same(6))
+                .stroke(egui::Stroke::new(HAIRLINE, theme::accent()))
+                .corner_radius(egui::CornerRadius::same(PANEL_CORNER))
                 .inner_margin(egui::Margin::same(BAR_PAD))
                 .show(ui, |ui| {
-                    ui.set_width((width - f32::from(BAR_PAD) * 2.0 - 2.0).max(1.0));
+                    ui.set_width((width - f32::from(BAR_PAD) * 2.0 - HAIRLINE * 2.0).max(1.0));
                     add(ui)
                 })
                 .inner
@@ -608,8 +610,8 @@ fn unit_uv() -> Rect {
 
 fn outline_strokes() -> [egui::Stroke; 2] {
     [
-        egui::Stroke::new(3.0, theme::capture_underlay()),
-        egui::Stroke::new(1.0, theme::accent()),
+        egui::Stroke::new(OUTLINE_UNDERLAY, theme::capture_underlay()),
+        egui::Stroke::new(HAIRLINE, theme::accent()),
     ]
 }
 
@@ -654,13 +656,13 @@ fn paint_loupe(
         egui::pos2(point.x / size.x, point.y / size.y),
         egui::vec2(span / size.x, span / size.y),
     );
-    painter.rect_filled(loupe, 4.0, theme::capture_underlay());
+    painter.rect_filled(loupe, LOUPE_CORNER, theme::capture_underlay());
     painter.image(texture.id(), loupe, uv, Color32::WHITE);
     paint_crosshair(painter, loupe, loupe.center());
     painter.rect_stroke(
         loupe,
-        4.0,
-        egui::Stroke::new(2.0, theme::accent()),
+        LOUPE_CORNER,
+        egui::Stroke::new(LOUPE_STROKE, theme::accent()),
         egui::StrokeKind::Outside,
     );
 }

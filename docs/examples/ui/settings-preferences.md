@@ -22,6 +22,10 @@
 
 - the one where settings search is typed through empty ↔ non-empty → the field keeps focus  
   `Test: crates/sqyre-app/src/settings/mod.rs::search_keeps_focus_when_query_crosses_empty`
+- the one where settings nav width is balanced → edge→label gap equals label→splitter using shared chrome tokens only  
+  `Test: crates/sqyre-app/src/settings/common.rs::balanced_sidebar_width_uses_shared_tokens`
+- the one where auto-compact is on and the viewport is at the editor floater floor → density becomes Compact; one point wider stays Spaced  
+  `Test: crates/sqyre-app/src/settings/mod.rs::narrow_viewport_compacts_only_when_enabled`
 
 ### Searchable
 
@@ -42,3 +46,7 @@ _(none)_
 - Search-first focus-on-open for pickers/palettes (see [search-on-open.md](search-on-open.md))
 - Action-editor Advanced placement (see [progressive-disclosure.md](progressive-disclosure.md))
 - Brand / theme redesigns
+
+## Implementation note (not acceptance criteria)
+
+Nav width: `balanced_sidebar_width` / `sidebar_width` (settings-only symmetry shell on shared chrome). Auto-compact threshold: `SettingsUi::AUTO_COMPACT_WIDTH` = `FLOATER_MIN_EDITOR[0]` (same rung as the settings window min width).

@@ -19,6 +19,14 @@ pub const PAIR_SLOT_GAP: f32 = crate::theme::SPACE_4;
 /// the overflow scroller every frame.
 const PAIR_STROKE_W: f32 = 1.0;
 
+/// Outer height of a one-line [`pair_leading`] / [`pair_icon`] row.
+///
+/// Content tracks [`super::icon_btn_side`]; the shared frame adds vertical
+/// [`crate::theme::SPACE_2`] margin and stroke on each side.
+pub fn pair_row_height(ui: &egui::Ui) -> f32 {
+    super::icon_btn_side(ui) + crate::theme::SPACE_2 * 2.0 + PAIR_STROKE_W * 2.0
+}
+
 /// Field icon and the control it names, in one [`pair_leading`] frame.
 pub fn pair_labeled<R>(
     ui: &mut egui::Ui,
@@ -348,6 +356,35 @@ mod tests {
                 _ => None,
             })
             .collect()
+    }
+
+    #[test]
+    fn pair_row_height_matches_painted_pair() {
+        let ctx = egui::Context::default();
+        crate::theme::apply(&ctx);
+        let mut expected = 0.0;
+        let mut painted = 0.0;
+        let mut value = String::from("name");
+        let out = run(&ctx, egui::RawInput::default(), |ui| {
+            expected = pair_row_height(ui);
+            painted = pair_leading(
+                ui,
+                |ui| {
+                    let _ = ui.label(egui_phosphor::regular::TEXT_T);
+                },
+                |ui| {
+                    ui.add(egui::TextEdit::singleline(&mut value).desired_width(120.0));
+                },
+            )
+            .response
+            .rect
+            .height();
+        });
+        out.drop_without_applying_deltas();
+        assert!(
+            (expected - painted).abs() < 1.0,
+            "pair_row_height={expected} painted={painted}"
+        );
     }
 
     #[test]

@@ -47,6 +47,11 @@ Macro-action, hotkey-chord, single-key, and screen-click capture each own their 
   `Test: crates/sqyre-app/src/ui_macro_tree.rs::recorders_block_tree_delete`
 - the one where an enabled overlay button exists and screen-click or macro-action capture is armed → the hosted button list is cleared and the quick-access fan closes  
   `Test: crates/sqyre-app/src/ui_overlays.rs::armed_recording_clears_overlay_buttons`
+- the one where Android screen-pick loupe chrome is defined → ring/corner/stroke come from `SPACE_*` / shared overlay chrome (loupe side/zoom stay named tool policy)  
+  `Test: crates/sqyre-app/src/screen_pick_chrome.rs::loupe_chrome_uses_shared_tokens`
+- the one where recording coords HUD chrome is defined → pads/mins/stroke/corner come from `SPACE_*`, `FLOATER_MIN_COMPACT`, and shared overlay chrome (flip hysteresis stays named placement policy)  
+  `Test: crates/sqyre-app/src/recording_overlay.rs::hud_chrome_uses_shared_tokens`
+  `Test: crates/sqyre-app/src/overlay_chrome.rs::overlay_chrome_uses_shared_tokens`
 
 ## Questions
 
@@ -60,4 +65,4 @@ _(none)_
 
 ## Implementation note (not acceptance criteria)
 
-Shared modal: `chord_record::record_modal`, `poll_waiting_release`, `widgets::dismiss_row`. Shell gate: `ui_overlays::handle_shortcuts` and `tree_owns_delete`. Window hide: `update_recording_visibility` (`hide_app_during_recording`) and `recording_suppresses_shell` (early return in `SqyreApp::ui` while hidden and still armed). Overlay gate: `sync_macro_overlay` syncs an empty button list when `screen_click` or `macro_record_bridge` is armed. Grab ownership: `ScreenClickBridge::set_grab_owns_input` / `block_hook_clicks`, polled from `RecordingOverlay`.
+Shared modal: `chord_record::record_modal`, `poll_waiting_release`, `widgets::dismiss_row`. Shell gate: `ui_overlays::handle_shortcuts` and `tree_owns_delete`. Window hide: `update_recording_visibility` (`hide_app_during_recording`) and `recording_suppresses_shell` (early return in `SqyreApp::ui` while hidden and still armed). Overlay gate: `sync_macro_overlay` syncs an empty button list when `screen_click` or `macro_record_bridge` is armed. Grab ownership: `ScreenClickBridge::set_grab_owns_input` / `block_hook_clicks`, polled from `RecordingOverlay`. Capture overlay chrome: `overlay_chrome` (`HAIRLINE`, `PANEL_CORNER`, underlay) is shared by the Android loupe bar and the recording coords HUD; loupe side/zoom and HUD flip hysteresis stay surface policy.

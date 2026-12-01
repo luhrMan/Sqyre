@@ -63,6 +63,7 @@ mod overlay_icons {
         style_preview_button, OverlayPaintStyle, DEFAULT_ICON_ID,
     };
 }
+mod overlay_chrome;
 #[cfg(all(feature = "native-runtime", feature = "overlay-buttons"))]
 mod overlay_context;
 #[cfg(all(feature = "native-runtime", feature = "overlay-buttons"))]
@@ -89,6 +90,8 @@ mod run_prompt;
 mod run_session;
 #[cfg(all(target_os = "android", feature = "native-runtime"))]
 mod screen_pick;
+#[cfg(any(all(target_os = "android", feature = "native-runtime"), test))]
+mod screen_pick_chrome;
 mod settings;
 
 mod single_instance;

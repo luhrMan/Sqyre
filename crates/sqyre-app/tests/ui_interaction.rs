@@ -129,14 +129,13 @@ fn new_macro_button_adds_macro() {
     );
 }
 
-/// Top-bar chrome floats onto the lower name/tag band under the brand (list
-/// toggle on the right) — not a third strip below the chips.
+/// Top-bar chrome stacks under the brand in two bands (list toggle on the
+/// right of the second band) — not a third strip below.
 #[test]
 fn top_bar_chrome_row_under_brand() {
     let mut harness = build_docs_harness([1000.0, 500.0], |app| {
         app.open_macro_list_for_docs();
     });
-    // Settle stack-height memory so the chip band exists before we measure.
     harness.run_steps(4);
 
     let brand = harness.get_by_label("Sqyre").rect();
@@ -156,21 +155,19 @@ fn top_bar_chrome_row_under_brand() {
     let chrome_mid_y = (data_editor.center().y + settings.center().y) * 0.5;
     assert!(
         (list_toggle.center().y - chrome_mid_y).abs() < data_editor.height(),
-        "macro-list toggle should share the tag-row plane (list={list_toggle:?}, chrome_y={chrome_mid_y})"
+        "macro-list toggle should share the second band (list={list_toggle:?}, chrome_y={chrome_mid_y})"
     );
     assert!(
         list_toggle.left() > settings.right(),
         "macro-list toggle should be on the right of the chrome row"
     );
-    // Chrome must sit inside the bar's lower half (chip band), not hang below
-    // the bar as a third strip.
     assert!(
         data_editor.bottom() <= bar_rect.bottom() + 1.0,
         "chrome should stay inside the top bar (data={data_editor:?}, bar={bar_rect:?})"
     );
     assert!(
         chrome_mid_y > bar_rect.top() + bar_h * 0.35,
-        "chrome should sit on the lower tag band (chrome_y={chrome_mid_y}, bar={bar_rect:?})"
+        "chrome should sit on the second band (chrome_y={chrome_mid_y}, bar={bar_rect:?})"
     );
     assert!(
         bar_h < brand.height() + data_editor.height() * 2.4,
@@ -201,10 +198,10 @@ fn top_bar_chrome_row_under_brand() {
     assert!(!harness.state().docs_macro_list_open());
 }
 
-/// Untagged macros must keep the chip band so chrome does not drop under the
-/// brand and leave empty space in the header.
+/// Untagged macros keep the two-band header so chrome does not collapse under
+/// the brand alone.
 #[test]
-fn top_bar_chrome_keeps_tag_plane_without_tags() {
+fn top_bar_chrome_keeps_second_band_without_tags() {
     let measure = |clear_tags: bool| {
         let mut harness = build_docs_harness([1000.0, 500.0], |app| {
             app.open_macro_list_for_docs();
@@ -232,7 +229,7 @@ fn top_bar_chrome_keeps_tag_plane_without_tags() {
     );
     assert!(
         (bare_list.center().y - bare_data.center().y).abs() < bare_data.height(),
-        "untagged list toggle should share the tag-row plane (list={bare_list:?}, data={bare_data:?})"
+        "untagged list toggle should share the second band (list={bare_list:?}, data={bare_data:?})"
     );
     assert!(
         (bare_data.center().y - tagged_data.center().y).abs() < 4.0,
@@ -240,7 +237,7 @@ fn top_bar_chrome_keeps_tag_plane_without_tags() {
     );
     assert!(
         (bare_bar.height() - tagged_bar.height()).abs() < 4.0,
-        "untagged header should keep the chip-band height (tagged={tagged_bar:?}, bare={bare_bar:?}, brand={tagged_brand:?})"
+        "untagged header should keep two-band height (tagged={tagged_bar:?}, bare={bare_bar:?}, brand={tagged_brand:?})"
     );
     assert!(
         bare_bar.height() < bare_brand.height() + bare_data.height() * 2.4,

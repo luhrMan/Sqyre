@@ -39,6 +39,7 @@ Rules may stand without examples when the constraint is obvious. Every **Example
 | Framed list rows keep even 2px pad | [ui/rect-padding.md](ui/rect-padding.md) |
 | Search-area cell pick adds and removes rectangles | [ui/collection-cell-pick.md](ui/collection-cell-pick.md) |
 | Layout chrome write-back | [ui/persisted-ui.md](ui/persisted-ui.md) |
+| Main window header two-band stack | [ui/main-header.md](ui/main-header.md) |
 
 ### Product UX
 

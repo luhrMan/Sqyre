@@ -62,7 +62,7 @@ pub(crate) use num_or_var::{
 pub use num_or_var::{num_or_var_field, NumOrVarOpts};
 pub use overflow::text_width;
 pub(crate) use pair::pair_slots;
-pub use pair::{pair_icon, pair_labeled, pair_leading, PAIR_SLOT_GAP};
+pub use pair::{pair_icon, pair_labeled, pair_leading, pair_row_height, PAIR_SLOT_GAP};
 pub use row_ids::{remove_row_id, stable_row_ids};
 pub use scroll::{
     enable_dense_row_extend, scroll_vertical, show_dialog_scroll, show_dialog_scroll_mod,
