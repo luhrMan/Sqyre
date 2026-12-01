@@ -22,9 +22,6 @@ pub(crate) use edit_header::paint_action_edit_header;
 use edit_shell::edit_tip_area_id;
 use edit_shell::show_edit_window;
 use geom::TIP_FALLBACK_ORIGIN;
-#[cfg(test)]
-#[allow(unused_imports)]
-use geom::{tip_max_width, tip_min_w, TIP_ICON_CHROME, TIP_POINTER_ALONG, TIP_POINTER_BACK};
 pub(crate) use view::{claim_view_tip_scroll, show_action_view_tip};
 use view::{show_view_tip, view_tip_area_id, view_tip_pressed_outside};
 
@@ -467,8 +464,6 @@ pub fn show(
     }
 }
 
-/// True when the user is dragging any window edge/corner resize handle.
-
 pub(crate) fn apply_picker_result(draft: &mut Action, result: PickerResult) {
     match result {
         PickerResult::None => {}
@@ -519,6 +514,10 @@ pub(crate) fn apply_picker_result(draft: &mut Action, result: PickerResult) {
 
 #[cfg(test)]
 mod tests {
+    use super::geom::{
+        tip_max_width, tip_min_w, TIP_FALLBACK_ORIGIN, TIP_ICON_CHROME, TIP_POINTER_ALONG,
+        TIP_POINTER_BACK,
+    };
     use super::*;
     use crate::paint_ctx::{CatalogPaint, RecordBridges, VarTheme};
     use sqyre_domain::{root_loop, ActionKind, CoordinateRef, PressState, ScalarValue};
