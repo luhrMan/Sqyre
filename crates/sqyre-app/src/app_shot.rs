@@ -193,7 +193,7 @@ impl AppList {
             return None;
         }
         if self.apps.is_empty() {
-            ui.label("No other apps to open");
+            crate::widgets::empty_state(ui, "No other apps to open", None, None, None);
             return None;
         }
         let labels = option_labels(&self.apps);

@@ -305,7 +305,13 @@ pub fn show_logs_window(
                     |ui| {
                         ui.set_max_width(list_w);
                         if entries.is_empty() {
-                            ui.label("No logs yet — run the macro.");
+                            crate::widgets::empty_state(
+                                ui,
+                                "No logs yet",
+                                Some("Run the macro to see entries here."),
+                                None,
+                                None,
+                            );
                         } else if let Some(sel) = state.selected_item {
                             if let Some(ActionLogEntry::ItemPipeline {
                                 title,

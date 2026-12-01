@@ -817,7 +817,13 @@ pub(crate) fn paint_zoomable_atlas_preview(
         crate::widgets::warn_icon(ui, &format!("Unresolved: {}", unresolved.join(", ")));
     }
     if nodes.is_empty() {
-        ui.weak("No resolvable search areas or points to preview.");
+        crate::widgets::empty_state(
+            ui,
+            "No resolvable search areas or points to preview",
+            None,
+            None,
+            None,
+        );
         return None;
     }
 

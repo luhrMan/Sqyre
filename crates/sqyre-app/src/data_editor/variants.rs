@@ -101,7 +101,7 @@ impl DataEditor {
                 crate::image_view::CheckerboardEdge::Flush,
             );
             ui.small(pixel_size_text(tw as i32, th as i32));
-            ui.weak("No icon variants on disk.");
+            crate::widgets::empty_state(ui, "No icon variants on disk", None, None, None);
             return;
         }
         let on_disk = paths.iter().filter(|p| p.is_file()).count();
