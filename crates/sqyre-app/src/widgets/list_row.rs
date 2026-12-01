@@ -64,8 +64,9 @@ pub fn list_selectable_row<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui,
 
     ui.spacing_mut().button_padding = prev_btn;
     ui.spacing_mut().item_spacing = prev_spacing;
-    // Re-arm trailing `item_spacing` so [`crate::widgets::list_item_separator`]'s
-    // leading cancel lands on the band bottom, not inside the bottom pad.
+    // Re-arm trailing `item_spacing` so [`crate::widgets::list_item_separator`]
+    // can cancel it and sit against this row's bottom [`RECT_PAD`] (hairline
+    // owns no pad of its own).
     let _ = ui.allocate_exact_size(egui::Vec2::ZERO, Sense::hover());
     out
 }
@@ -73,7 +74,7 @@ pub fn list_selectable_row<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui,
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::theme::{SCROLL_HOST_TRAILING, SPACE_2};
+    use crate::theme::SCROLL_HOST_TRAILING;
     use eframe::egui::UiBuilder;
 
     #[test]
@@ -194,8 +195,8 @@ mod tests {
         assert!(lines.len() >= 2, "lines={lines:?}");
         let above = fill.top() - lines[0];
         let below = lines[1] - fill.bottom();
-        // Separator SPACE_2 + row RECT_PAD on each side of the fill.
-        let want = SPACE_2 + RECT_PAD;
+        // Hairline has no pad; only the row's RECT_PAD separates fill ↔ line.
+        let want = RECT_PAD;
         assert!(
             (above - want).abs() < 0.75,
             "gap above fill={above}, want {want}"

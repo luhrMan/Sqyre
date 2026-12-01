@@ -79,8 +79,9 @@ fn pane(ui: &mut egui::Ui, content: Rect, span: Rangef) -> egui::Ui {
 }
 
 /// Soft hairline between top-level rows in sidebar lists (macro list, Data
-/// Editor). Accent at 20% opacity; [`SPACE_2`] pad above and below the stroke
-/// so content does not sit on the line (rect-padding example map).
+/// Editor). Accent at 20% opacity; **no** vertical pad of its own — room above
+/// and below comes from the flanking widgets ([`crate::theme::RECT_PAD`] on
+/// framed list rows, layout `item_spacing` elsewhere). See rect-padding map.
 ///
 /// Prefer this over [`section_separator`] between list entries — section rules
 /// use a full [`crate::theme::section_gap`] band meant for chrome, not rows.
@@ -90,20 +91,19 @@ pub fn list_item_separator(ui: &mut egui::Ui) -> egui::Response {
         return ui
             .scope(|ui| {
                 ui.visuals_mut().widgets.noninteractive.bg_stroke = stroke;
-                ui.add(egui::Separator::default().spacing(SPACE_2))
+                // Slot = stroke only; horizontal `item_spacing` separates neighbors.
+                ui.add(egui::Separator::default().spacing(0.0))
             })
             .inner;
     }
-    // Cursor already includes leading `item_spacing` after the previous row.
-    // Cancel it, draw a 2×[`SPACE_2`] band with the stroke centered, and
-    // suppress trailing spacing so the next row sits on that band — equal pad
-    // above and below the hairline.
+    // Cancel leading `item_spacing` and allocate a 1px stroke with trailing
+    // spacing suppressed so the next row's own pad (e.g. list_selectable_row
+    // RECT_PAD) is the only gap — not separator pad + widget pad.
     let auto = ui.spacing().item_spacing.y;
     ui.add_space(-auto);
-    let pad = SPACE_2;
     let prev_y = ui.spacing().item_spacing.y;
     ui.spacing_mut().item_spacing.y = 0.0;
-    let (rect, response) = ui.allocate_exact_size(egui::vec2(0.0, 2.0 * pad), Sense::hover());
+    let (rect, response) = ui.allocate_exact_size(egui::vec2(0.0, 1.0), Sense::hover());
     ui.spacing_mut().item_spacing.y = prev_y;
     let span = section_span(ui).unwrap_or_else(|| ui.max_rect().x_range());
     let line = Rect::from_x_y_ranges(span, rect.y_range());
@@ -129,8 +129,9 @@ pub fn list_item_separator(ui: &mut egui::Ui) -> egui::Response {
 /// In horizontal layouts this is a compact vertical [`egui::Separator`].
 pub fn section_separator(ui: &mut egui::Ui) -> egui::Response {
     if ui.layout().main_dir().is_horizontal() {
-        // egui's 6px default slot + item_spacing reads as a hole in button rows.
-        return ui.add(egui::Separator::default().spacing(SPACE_2));
+        // Stroke-only slot; neighbors already have `item_spacing` (egui's 6px
+        // default spacing looked like a hole in button rows).
+        return ui.add(egui::Separator::default().spacing(0.0));
     }
     let Some(span) = section_span(ui) else {
         return ui.separator();
@@ -344,24 +345,38 @@ mod tests {
     }
 
     #[test]
-    fn list_item_separator_pads_evenly_above_and_below() {
+    /// Framed rows own [`RECT_PAD`]; the hairline adds no extra band.
+    fn list_item_separator_defers_pad_to_flanking_rows() {
+        use crate::theme::RECT_PAD;
+        use crate::widgets::list_row::{list_selectable_row, row_min_size};
+
         let ctx = egui::Context::default();
         crate::theme::apply(&ctx);
-        // Element-sized item_spacing (Normal = 4) is what made the old leading
-        // cancel / trailing keep look bottom-heavy.
         crate::theme::set_density(&ctx, crate::theme::DensityGaps::new(4.0, 4.0));
         let mut style = (*ctx.global_style()).clone();
         style.spacing.item_spacing = egui::vec2(4.0, 4.0);
         ctx.set_global_style(style);
 
-        let mut above_bottom = f32::NAN;
-        let mut below_top = f32::NAN;
+        let mut above_fill = egui::Rect::NOTHING;
+        let mut below_fill = egui::Rect::NOTHING;
         let out = ctx.run_ui(egui::RawInput::default(), |ui| {
-            let a = ui.label("Above");
-            above_bottom = a.rect.bottom();
+            list_selectable_row(ui, |ui, width| {
+                let resp = ui.add(
+                    egui::Button::selectable(true, "Above")
+                        .frame(true)
+                        .min_size(row_min_size(ui, width)),
+                );
+                above_fill = resp.rect;
+            });
             list_item_separator(ui);
-            let b = ui.label("Below");
-            below_top = b.rect.top();
+            list_selectable_row(ui, |ui, width| {
+                let resp = ui.add(
+                    egui::Button::selectable(false, "Below")
+                        .frame(true)
+                        .min_size(row_min_size(ui, width)),
+                );
+                below_fill = resp.rect;
+            });
         });
         let line_y = out
             .shapes
@@ -377,19 +392,19 @@ mod tests {
             .expect("separator hairline");
         out.drop_without_applying_deltas();
 
-        let gap_above = line_y - above_bottom;
-        let gap_below = below_top - line_y;
+        let gap_above = line_y - above_fill.bottom();
+        let gap_below = below_fill.top() - line_y;
         assert!(
-            (gap_above - SPACE_2).abs() < 0.75,
-            "gap above line={gap_above}, want {SPACE_2}"
+            (gap_above - RECT_PAD).abs() < 0.75,
+            "gap above line={gap_above}, want row RECT_PAD={RECT_PAD}"
         );
         assert!(
-            (gap_below - SPACE_2).abs() < 0.75,
-            "gap below line={gap_below}, want {SPACE_2}"
+            (gap_below - RECT_PAD).abs() < 0.75,
+            "gap below line={gap_below}, want row RECT_PAD={RECT_PAD}"
         );
         assert!(
             (gap_above - gap_below).abs() < 0.75,
-            "uneven separator pad: above={gap_above} below={gap_below}"
+            "uneven fill↔separator pad: above={gap_above} below={gap_below}"
         );
     }
 

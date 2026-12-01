@@ -7,7 +7,7 @@ Product UI picks a spacing **role** (sibling, section, dense, chip, host, nest, 
 ## Rules
 
 - Sibling controls in one band use density **`element_gap`** via global `item_spacing` — do not also `add_space` of that same size.
-- Section / card / subsection breaks use **`add_section_gap`** only (total = density `section_gap`).
+- Section / card / subsection breaks use **`add_section_gap`** only (total = density `section_gap`). Hairline list rules ([`list_item_separator`](../../../crates/sqyre-app/src/widgets/sections.rs)) and menu `Separator`s use a **0px** spacing slot — do not stack a `SPACE_2` band on top of widget pad; see [rect-padding.md](rect-padding.md).
 - Dense clusters (icon packs, thumb strips, pill segments) use **`with_dense_spacing`** / [`SPACE_2`](../../../crates/sqyre-ui-theme/src/lib.rs) — not a local `2.0`.
 - Intentional 6px dense gaps use [`DENSE_GAP`](../../../crates/sqyre-ui-theme/src/lib.rs) (`SPACE_4 + SPACE_2`).
 - Chip / pill / pair inner chrome uses [`chip_inner_margin`](../../../crates/sqyre-ui-theme/src/lib.rs) ([`CHIP_PAD_X`](../../../crates/sqyre-ui-theme/src/lib.rs)×[`CHIP_PAD_Y`](../../../crates/sqyre-ui-theme/src/lib.rs)).
