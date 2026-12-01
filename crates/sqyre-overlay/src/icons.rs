@@ -469,8 +469,9 @@ pub fn show_icon_picker_grid(
     current_id: &str,
     search: &mut String,
 ) -> Option<&'static str> {
-    const CELL: f32 = 32.0;
-    const GAP: f32 = 6.0;
+    const CELL: f32 = sqyre_ui_theme::SPACE_8 * 4.0;
+    /// Between SPACE_4 and SPACE_8; composed so the grid stays dense without a parallel scale.
+    const GAP: f32 = sqyre_ui_theme::SPACE_4 + sqyre_ui_theme::SPACE_2;
 
     // Search row: `desired_width(INFINITY)` fills leftover space without an
     // absolute min_width (absolute widths + item_spacing ratchet the parent).
@@ -542,6 +543,8 @@ pub fn show_icon_picker_grid(
         .auto_shrink([true, false])
         .show(&mut grid, |ui| {
             ui.set_max_width(ui.available_width());
+            // Overlay cannot import app `with_item_spacing`; restore after the wrap.
+            let prev = ui.spacing().item_spacing;
             ui.spacing_mut().item_spacing = egui::vec2(GAP, GAP);
             // Wrapped row: min_size is one cell, not a full-width Grid row that
             // locks the window to available_width.
@@ -554,6 +557,7 @@ pub fn show_icon_picker_grid(
                     }
                 }
             });
+            ui.spacing_mut().item_spacing = prev;
         });
     picked
 }

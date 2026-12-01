@@ -283,7 +283,7 @@ mod tests {
         let p = rect_params(true);
         assert!(shape_keeps_pixel(16, 16, 32, 32, &p));
         assert!(!shape_keeps_pixel(0, 0, 32, 32, &p));
-        let scrim = Color32::from_rgba_unmultiplied(16, 16, 16, 170);
+        let scrim = crate::theme::preview_scrim();
         let rgba = build_shape_scrim_rgba(32, 32, &p, scrim);
         // Center kept → transparent.
         let c = (16 * 32 + 16) * 4;
@@ -312,7 +312,7 @@ mod tests {
         let src = [
             255, 255, 255, 255, 0, 0, 0, 255, 0, 0, 0, 255, 255, 255, 255, 255,
         ];
-        let scrim = Color32::from_rgba_unmultiplied(16, 16, 16, 170);
+        let scrim = crate::theme::preview_scrim();
         let expected = scrim.to_srgba_unmultiplied();
         let out = build_png_scrim_rgba(&src, 2, 2, 2, 2, scrim);
         assert_eq!(&out[0..4], &[0, 0, 0, 0]);

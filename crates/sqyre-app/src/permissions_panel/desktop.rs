@@ -480,7 +480,7 @@ fn eligibility_color(status: PermissionEligibility) -> Color32 {
         PermissionEligibility::Granted => crate::theme::ok_fg(),
         PermissionEligibility::Needed => crate::theme::warn_fg(),
         PermissionEligibility::Checking => crate::theme::accent(),
-        PermissionEligibility::NotRequired => Color32::from_gray(140),
+        PermissionEligibility::NotRequired => crate::theme::muted_fg(),
         PermissionEligibility::Unavailable => crate::theme::error_fg(),
     }
 }

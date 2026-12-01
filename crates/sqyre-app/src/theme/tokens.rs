@@ -19,6 +19,16 @@ pub fn preview_scrim() -> Color32 {
     rgba([16, 16, 16, 170])
 }
 
+/// Muted in-image annotation stroke (OCR boxes) — secondary to gold find marks.
+pub fn annotation_stroke() -> Stroke {
+    Stroke::new(1.0, Color32::from_rgb(90, 150, 200))
+}
+
+/// Dim / not-required eligibility text (permissions panel).
+pub fn muted_fg() -> Color32 {
+    Color32::from_gray(140)
+}
+
 /// Veil over the main window while a blocking modal (YAML Macro Builder) is open.
 pub fn modal_scrim() -> Color32 {
     rgba([0, 0, 0, 180])
