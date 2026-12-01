@@ -116,20 +116,18 @@ impl VariablesPanelUi {
         let num_monitors = self.resolve_monitor_count();
         let mut persist = false;
         let mut open = self.open;
-        let mut close = false;
-        crate::widgets::fit_dialog_popup(
-            egui::Window::new(format!("Variables — {}", macro_.name))
-                .open(&mut open)
-                .resizable(true)
-                .default_width(520.0)
-                .default_height(480.0)
-                .min_size(crate::widgets::FLOATER_MIN_PANEL),
+        crate::widgets::show_floater(
             ctx,
-            egui::Id::new("sqyre_variables_panel"),
-            pending_scale,
-        )
-        .show(ctx, |ui| {
-            crate::widgets::fill_resize_body(ui, |ui| {
+            crate::widgets::FloaterOpts::panel(
+                format!("Variables — {}", macro_.name),
+                egui::Id::new("sqyre_variables_panel"),
+                &mut open,
+                crate::widgets::FLOATER_MIN_PANEL,
+                [520.0, 480.0],
+                pending_scale,
+            )
+            .escape_closes(true),
+            |ui| {
                 // Split remaining height between declared list (top) and Runtime/Built-ins.
                 // Two `section_separator` bands (each one `section_gap`) + the tab row.
                 let tab_chrome = 2.0 * crate::theme::section_gap(ui)
@@ -196,11 +194,10 @@ impl VariablesPanelUi {
                     *slot = Some(section_h);
                     ui.ctx().request_repaint();
                 }
-            });
-            // After the body so an inline variable edit cancels first.
-            close = crate::widgets::consume_escape(ui);
-        });
-        self.open = open && !close;
+            },
+        );
+        // Esc runs after the body (via escape_closes) so inline edits cancel first.
+        self.open = open;
         if running {
             ctx.request_repaint();
         }
@@ -260,8 +257,8 @@ impl VariablesPanelUi {
                     .iter()
                     .filter(|(name, value)| {
                         q.is_empty()
-                            || name.to_ascii_lowercase().contains(q)
-                            || value.to_ascii_lowercase().contains(q)
+                            || crate::pickers::fuzzy_match_fold(q, name)
+                            || crate::pickers::fuzzy_match_fold(q, value)
                     })
                     .collect();
                 if filtered.is_empty() {
@@ -629,6 +626,21 @@ mod tests {
     fn window_rect(ctx: &egui::Context) -> egui::Rect {
         ctx.memory(|m| m.area_rect(egui::Id::new("sqyre_variables_panel")))
             .expect("variables window painted")
+    }
+
+    #[test]
+    fn runtime_filter_uses_fuzzy_subsequence() {
+        let rows = [("alpha", "1"), ("beta", "two"), ("gamma", "3")];
+        let q = "apha"; // subsequence of "alpha", not a contiguous substring
+        let filtered: Vec<_> = rows
+            .iter()
+            .filter(|(name, value)| {
+                crate::pickers::fuzzy_match_fold(q, name)
+                    || crate::pickers::fuzzy_match_fold(q, value)
+            })
+            .map(|(name, _)| *name)
+            .collect();
+        assert_eq!(filtered, vec!["alpha"]);
     }
 
     /// The bottom tab hugs its content: a couple of runtime rows must not

@@ -335,33 +335,32 @@ impl DataEditor {
         let mut open = self.nav.open;
         let ctx = env.ctx;
         let title = format!("{WINDOW_TITLE} ({})", self.nav.tab.label());
-        // Bounds only — this pane allocates body/footer and owns its ScrollAreas.
-        // An outer window scroll (fit_dialog_window) caused intermittent H bars and
-        // clipped header buttons when children claimed available_width as min_width.
-        crate::widgets::fit_dialog_popup(
-            egui::Window::new(title)
-                .open(&mut open)
-                .default_size([880.0, 560.0])
-                .min_size(crate::widgets::FLOATER_MIN_EDITOR)
-                // No huge max_size — egui auto-expands toward max when content min_size ratchets.
-                .resizable(true),
+        // fill_body false: Delete/Esc run after the resize body on the window ui.
+        crate::widgets::show_floater(
             ctx,
-            egui::Id::new(WINDOW_TITLE),
-            env.pending_scale,
-        )
-        .show(ctx, |ui| {
-            crate::widgets::fill_resize_body(ui, |ui| {
-                self.ui_tab_bar(ui, env.catalog, env.icons, env.settings);
-                self.ui_body(ui, env, selected_macro, previews);
-            });
-            // Delete matches the footer remove button: confirm, then delete.
-            // Consume even with nothing selected so the key does not fall
-            // through to the macro tree while this window is in front.
-            self.consume_delete_selection(ui);
-            if crate::widgets::consume_escape(ui) {
-                self.nav.open = false;
-            }
-        });
+            crate::widgets::FloaterOpts::panel(
+                title,
+                egui::Id::new(WINDOW_TITLE),
+                &mut open,
+                crate::widgets::FLOATER_MIN_EDITOR,
+                [880.0, 560.0],
+                env.pending_scale,
+            )
+            .fill_body(false),
+            |ui| {
+                crate::widgets::fill_resize_body(ui, |ui| {
+                    self.ui_tab_bar(ui, env.catalog, env.icons, env.settings);
+                    self.ui_body(ui, env, selected_macro, previews);
+                });
+                // Delete matches the footer remove button: confirm, then delete.
+                // Consume even with nothing selected so the key does not fall
+                // through to the macro tree while this window is in front.
+                self.consume_delete_selection(ui);
+                if crate::widgets::consume_escape(ui) {
+                    self.nav.open = false;
+                }
+            },
+        );
         // `.open` reports the titlebar close; `self.nav.open` the Esc path.
         self.nav.open = open && self.nav.open;
         if let Some((name, source)) = self

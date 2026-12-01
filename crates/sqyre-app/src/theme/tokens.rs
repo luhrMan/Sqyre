@@ -6,12 +6,12 @@
 use eframe::egui::{Color32, Stroke};
 
 pub use sqyre_ui_theme::{
-    accent, accent_dim, add_section_gap, chip_fill, contrast_fg, density, element_gap, error_fg,
-    frame_fill, inner_stroke, ok_fg, overlay_panel_fill, paint_galley_centered,
-    paint_text_centered, panel_split_stroke, rgba, section_gap, set_density, warn_fg,
-    window_border_stroke, DensityGaps, LIST_ROW_HEIGHT, MACRO_START, MACRO_STOP, PANEL_SPLITTER_W,
-    PRIMARY, SPACE_12, SPACE_2, SPACE_4, SPACE_8, WINDOW_BORDER_RADIUS, WINDOW_RESIZE_CORNER_SIZE,
-    WINDOW_RESIZE_GRAB_RADIUS,
+    accent, accent_dim, add_section_gap, chip_fill, chip_inner_margin, contrast_fg, density,
+    element_gap, error_fg, frame_fill, inner_stroke, ok_fg, overlay_panel_fill,
+    paint_galley_centered, paint_text_centered, panel_split_stroke, rgba, section_gap, set_density,
+    warn_fg, window_border_stroke, DensityGaps, CHIP_PAD_X, CHIP_PAD_Y, DENSE_GAP, LIST_ROW_HEIGHT,
+    MACRO_START, MACRO_STOP, NEST_INDENT, PANEL_SPLITTER_W, PRIMARY, SPACE_12, SPACE_2, SPACE_4,
+    SPACE_8, WINDOW_BORDER_RADIUS, WINDOW_RESIZE_CORNER_SIZE, WINDOW_RESIZE_GRAB_RADIUS,
 };
 
 /// Dark scrim behind preview overlay chips / editors.

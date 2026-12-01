@@ -20,6 +20,7 @@ Behavioral contracts live in Example Maps — do not restate scenarios here. Bef
 | Scrollbar on a declared edge | [`docs/examples/ui/scroll-edge.md`](../../docs/examples/ui/scroll-edge.md) |
 | Cell selection strokes | [`docs/examples/ui/cell-strokes.md`](../../docs/examples/ui/cell-strokes.md) |
 | Framed list row even pad | [`docs/examples/ui/rect-padding.md`](../../docs/examples/ui/rect-padding.md) |
+| Spacing relationship roles | [`docs/examples/ui/spacing-roles.md`](../../docs/examples/ui/spacing-roles.md) |
 | Collection cell pick | [`docs/examples/ui/collection-cell-pick.md`](../../docs/examples/ui/collection-cell-pick.md) |
 | Layout chrome persistence | [`docs/examples/ui/persisted-ui.md`](../../docs/examples/ui/persisted-ui.md) |
 | Preference settings UX | [`docs/examples/ui/settings-preferences.md`](../../docs/examples/ui/settings-preferences.md) |
@@ -39,6 +40,7 @@ Index: [`docs/examples/README.md`](../../docs/examples/README.md). Headless test
 | `confirm_cancel_row` / `confirm_choice_row` / `dismiss_row` / `save_row` | Right-aligned dialog buttons via `right_button_row` |
 | `show_scroll_edge` / `show_dialog_scroll` / `show_overflow` / `show_combo_ui` | Plain scroll; near-flush via `SCROLL_HOST_TRAILING` (combos: use `show_combo_ui`, not raw `ComboBox::show_ui`) |
 | `list_selectable_row` | Even `RECT_PAD` outer inset + symmetric button pad for framed list selections |
+| `chip_inner_margin` / `with_dense_spacing` / `add_section_gap` | Spacing roles — see [spacing-roles](../../docs/examples/ui/spacing-roles.md) |
 | `popup_scroll_max_height` | Cap a popup scroll without ballooning the parent |
 | `focus_nav::is_top_layer` | "May this surface take keys" — immune to lingering closed Areas |
 | `consume_escape` | Esc closes the topmost layer only |

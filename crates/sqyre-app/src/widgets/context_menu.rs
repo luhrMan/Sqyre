@@ -413,18 +413,7 @@ mod tests {
         at: egui::Pos2,
         button: egui::PointerButton,
     ) {
-        harness.hover_at(at);
-        harness.run_steps(2);
-        for pressed in [true, false] {
-            harness.input_mut().events.push(egui::Event::PointerButton {
-                pos: at,
-                button,
-                pressed,
-                modifiers: egui::Modifiers::NONE,
-            });
-            harness.run_steps(1);
-        }
-        harness.run_steps(2);
+        crate::widgets::test_util::pointer_click(harness, at, button);
     }
 
     /// Top-left of the painted galley for `text` — tag chips are painter-drawn

@@ -61,22 +61,20 @@ pub fn show_active_picker(
     let mut cancel = false;
     let mut back = false;
 
-    // Bounds only — pickers own their ScrollAreas. An outer Window scroll
-    // (fit_dialog_window) nests with the item/list scroll and steals the wheel.
-    crate::widgets::fit_dialog_popup(
-        egui::Window::new(title)
-            .collapsible(false)
-            .resizable(true)
-            .default_size([560.0, 460.0])
-            .min_size(crate::widgets::FLOATER_MIN_PICKER)
-            .order(egui::Order::Foreground)
-            .open(&mut open),
+    // Bounds only — pickers own their ScrollAreas (nav handles Esc locally).
+    crate::widgets::show_floater(
         ctx,
-        focus_id,
-        pending_scale,
-    )
-    .show(ctx, |ui| {
-        crate::widgets::fill_resize_body(ui, |ui| {
+        crate::widgets::FloaterOpts::panel(
+            title,
+            focus_id,
+            &mut open,
+            crate::widgets::FLOATER_MIN_PICKER,
+            [560.0, 460.0],
+            pending_scale,
+        )
+        .collapsible(false)
+        .order(egui::Order::Foreground),
+        |ui| {
             let body_rect = ui.max_rect();
             // Local Esc/Enter/↑↓ before body widgets.
             let nav = poll_list_nav(ui);
@@ -495,8 +493,8 @@ pub fn show_active_picker(
                     save = true;
                 }
             });
-        });
-    });
+        },
+    );
 
     if !open || cancel {
         reset_focus_search(ctx, focus_id);

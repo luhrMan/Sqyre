@@ -91,28 +91,25 @@ impl MacroPromptBuilderUi {
         let suggestions = collect_suggestions(macros, catalog);
         let mut outcome = PromptBuilderOutcome::None;
         let mut open = self.open;
-        let mut close = false;
 
-        crate::widgets::fit_dialog_popup(
-            egui::Window::new("AI Macro Builder")
-                .open(&mut open)
-                .resizable(true)
-                .default_width(640.0)
-                .default_height(720.0)
-                .min_size([420.0, 480.0]),
+        // Esc after fill body so an open `@` autocomplete consumes Esc first.
+        crate::widgets::show_floater(
             ctx,
-            egui::Id::new(WINDOW_ID),
-            pending_scale,
-        )
-        .show(ctx, |ui| {
-            crate::widgets::fill_resize_body(ui, |ui| {
+            crate::widgets::FloaterOpts::panel(
+                "AI Macro Builder",
+                egui::Id::new(WINDOW_ID),
+                &mut open,
+                [420.0, 480.0],
+                [640.0, 720.0],
+                pending_scale,
+            )
+            .escape_closes(true),
+            |ui| {
                 self.body(ui, macros, catalog, &suggestions, &mut outcome);
-            });
-            // After the body so an open `@` autocomplete consumes Esc first.
-            close = crate::widgets::consume_escape(ui);
-        });
+            },
+        );
 
-        self.open = open && !close;
+        self.open = open;
         outcome
     }
 

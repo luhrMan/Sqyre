@@ -277,18 +277,7 @@ mod tests {
         at: egui::Pos2,
         button: egui::PointerButton,
     ) {
-        h.hover_at(at);
-        h.run_steps(1);
-        for pressed in [true, false] {
-            h.input_mut().events.push(egui::Event::PointerButton {
-                pos: at,
-                button,
-                pressed,
-                modifiers: egui::Modifiers::NONE,
-            });
-            h.run_steps(1);
-        }
-        h.run_steps(2);
+        crate::widgets::test_util::pointer_click(h, at, button);
     }
 
     #[test]

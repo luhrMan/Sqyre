@@ -474,12 +474,12 @@ pub(crate) fn dirty_checkbox(
     ui.checkbox(value, label).on_hover_text(tip).changed()
 }
 
-/// Integer `num_entry` that writes back and reports whether to mark dirty.
-pub(crate) fn dirty_i32(
+/// Numeric `num_entry` that writes back and reports whether to mark dirty.
+pub(crate) fn dirty_num<Num: egui::emath::Numeric>(
     ui: &mut egui::Ui,
-    value: &mut i32,
+    value: &mut Num,
     tip: &str,
-    configure: impl FnOnce(crate::widgets::NumEntry<'_, i32>) -> crate::widgets::NumEntry<'_, i32>,
+    configure: impl FnOnce(crate::widgets::NumEntry<'_, Num>) -> crate::widgets::NumEntry<'_, Num>,
 ) -> bool {
     let mut v = *value;
     let changed = ui
@@ -490,6 +490,42 @@ pub(crate) fn dirty_i32(
         *value = v;
     }
     changed
+}
+
+/// Integer `num_entry` that writes back and reports whether to mark dirty.
+pub(crate) fn dirty_i32(
+    ui: &mut egui::Ui,
+    value: &mut i32,
+    tip: &str,
+    configure: impl FnOnce(crate::widgets::NumEntry<'_, i32>) -> crate::widgets::NumEntry<'_, i32>,
+) -> bool {
+    dirty_num(ui, value, tip, configure)
+}
+
+/// Labeled horizontal row: `label` + [`dirty_num`].
+pub(crate) fn dirty_labeled_num<Num: egui::emath::Numeric>(
+    ui: &mut egui::Ui,
+    value: &mut Num,
+    label: impl Into<egui::WidgetText>,
+    tip: &str,
+    configure: impl FnOnce(crate::widgets::NumEntry<'_, Num>) -> crate::widgets::NumEntry<'_, Num>,
+) -> bool {
+    let mut dirty = false;
+    ui.horizontal(|ui| {
+        ui.label(label);
+        dirty = dirty_num(ui, value, tip, configure);
+    });
+    dirty
+}
+
+/// Float `num_entry` that writes back and reports whether to mark dirty.
+pub(crate) fn dirty_f32(
+    ui: &mut egui::Ui,
+    value: &mut f32,
+    tip: &str,
+    configure: impl FnOnce(crate::widgets::NumEntry<'_, f32>) -> crate::widgets::NumEntry<'_, f32>,
+) -> bool {
+    dirty_num(ui, value, tip, configure)
 }
 
 pub(crate) fn section_visible(q: &str, section_keywords: &[&str], settings: &[&[&str]]) -> bool {

@@ -6,7 +6,7 @@ use image::RgbaImage;
 use sqyre_ports::DesktopRect;
 
 const MIN_CAPTURE_SIZE: i32 = 320;
-const CAPTURE_PADDING: i32 = 48;
+const CAPTURE_PADDING: i32 = (crate::theme::SPACE_12 * 4.0) as i32;
 /// Preview tip panel mins — height shares the compact floater floor.
 const PANEL_MIN_W: f32 = crate::widgets::W_VAR;
 const PANEL_MIN_H: f32 = crate::widgets::FLOATER_MIN_COMPACT[1];

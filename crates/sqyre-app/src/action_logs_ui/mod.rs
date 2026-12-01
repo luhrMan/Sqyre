@@ -182,18 +182,18 @@ pub fn show_logs_window(
     let mut open = true;
     let mut hovered_now: Option<(usize, usize)> = None;
     let id = egui::Id::new(("sqyre_logs", action_id.as_str()));
-    crate::widgets::fit_dialog_popup(
-        egui::Window::new(title)
-            .open(&mut open)
-            .default_size([640.0, 560.0])
-            .min_width(420.0)
-            .min_height(280.0),
+    // Esc cascade lives in the body (inspect → zoom → detail → search → close).
+    crate::widgets::show_floater(
         ctx,
-        id,
-        pending_scale,
-    )
-    .show(ctx, |ui| {
-        crate::widgets::fill_resize_body(ui, |ui| {
+        crate::widgets::FloaterOpts::panel(
+            title,
+            id,
+            &mut open,
+            [420.0, 280.0],
+            [640.0, 560.0],
+            pending_scale,
+        ),
+        |ui| {
             // ── Toolbar ─────────────────────────────────────────────────────
             ui.horizontal(|ui| {
                 if ui
@@ -366,8 +366,8 @@ pub fn show_logs_window(
                 }
             }
             state.hovered_prev = hovered_now;
-        });
-    });
+        },
+    );
 
     if !open && nav == LogsNav::Stay {
         nav = LogsNav::Close;

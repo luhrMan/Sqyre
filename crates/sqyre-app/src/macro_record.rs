@@ -61,7 +61,7 @@ pub(crate) struct TempPoint {
 }
 
 /// Horizontal offset aligning the "Nearby" hint under the point fields above it.
-const SUB_ROW_INDENT: f32 = 24.0;
+const SUB_ROW_INDENT: f32 = crate::theme::NEST_INDENT * 2.0;
 
 /// Result of Copy from the review window.
 pub(crate) struct MacroRecordCopy {
@@ -302,20 +302,19 @@ fn paint_review(review: &mut ReviewState, ui: MacroRecordShow<'_>) -> ReviewFram
     );
 
     let mut open = true;
-    crate::widgets::fit_dialog_popup(
-        egui::Window::new("Recorded actions")
-            .collapsible(false)
-            .resizable(true)
-            .default_size([default_w, default_h])
-            .default_pos(default_pos)
-            .min_size(crate::widgets::FLOATER_MIN_PICKER)
-            .open(&mut open),
+    crate::widgets::show_floater(
         ctx,
-        egui::Id::new("sqyre_macro_record_review"),
-        pending_scale,
-    )
-    .show(ctx, |ui| {
-        crate::widgets::fill_resize_body(ui, |ui| {
+        crate::widgets::FloaterOpts::panel(
+            "Recorded actions",
+            egui::Id::new("sqyre_macro_record_review"),
+            &mut open,
+            crate::widgets::FLOATER_MIN_PICKER,
+            [default_w, default_h],
+            pending_scale,
+        )
+        .collapsible(false)
+        .default_pos(default_pos),
+        |ui| {
             is_dark = ui.visuals().dark_mode;
             ui.label(
                 "Hover for view tip, middle-click or double-click to edit, right-click for Edit, Disable, or Delete. Copy and paste into a macro.",
@@ -329,11 +328,15 @@ fn paint_review(review: &mut ReviewState, ui: MacroRecordShow<'_>) -> ReviewFram
                 ));
                 let points_h = (ui.available_height() * 0.28).clamp(96.0, 220.0);
                 let points_w = crate::widgets::visible_width(ui);
-                crate::widgets::show_dialog_scroll_mod(ui, points_w, points_h, |s| s.id_salt("macro_record_points"), |ui| {
+                crate::widgets::show_dialog_scroll_mod(
+                    ui,
+                    points_w,
+                    points_h,
+                    |s| s.id_salt("macro_record_points"),
+                    |ui| {
                         ui.set_max_width(points_w);
                         for (i, pt) in points.iter_mut().enumerate() {
-                            let nearby =
-                                nearby_saved_point(catalog, pt, thresholds.snap_point_px);
+                            let nearby = nearby_saved_point(catalog, pt, thresholds.snap_point_px);
                             ui.horizontal(|ui| {
                                 let enabled = ui
                                     .checkbox(&mut pt.save, "")
@@ -360,11 +363,9 @@ fn paint_review(review: &mut ReviewState, ui: MacroRecordShow<'_>) -> ReviewFram
                             if let Some(near) = nearby {
                                 ui.horizontal(|ui| {
                                     ui.add_space(SUB_ROW_INDENT);
-                                    ui.weak(format!(
-                                        "Nearby: {} ({} px)",
-                                        near.display, near.dist
-                                    ));
-                                    let linked = pt.link_to.as_deref() == Some(near.coord_ref.as_str());
+                                    ui.weak(format!("Nearby: {} ({} px)", near.display, near.dist));
+                                    let linked =
+                                        pt.link_to.as_deref() == Some(near.coord_ref.as_str());
                                     if linked {
                                         ui.weak("linked");
                                     } else if ui
@@ -381,7 +382,8 @@ fn paint_review(review: &mut ReviewState, ui: MacroRecordShow<'_>) -> ReviewFram
                                 });
                             }
                         }
-                    });
+                    },
+                );
                 if crate::widgets::icon_button(
                     ui,
                     egui_phosphor::regular::FLOPPY_DISK,
@@ -401,7 +403,12 @@ fn paint_review(review: &mut ReviewState, ui: MacroRecordShow<'_>) -> ReviewFram
             let actions_h = (ui.available_height() - footer_reserve)
                 .max(crate::paint_metrics::MIN_EDITOR_BODY_H);
             let actions_w = crate::widgets::visible_width(ui);
-            crate::widgets::show_dialog_scroll_mod(ui, actions_w, actions_h, |s| s.id_salt("macro_record_actions"), |ui| {
+            crate::widgets::show_dialog_scroll_mod(
+                ui,
+                actions_w,
+                actions_h,
+                |s| s.id_salt("macro_record_actions"),
+                |ui| {
                     ui.set_max_width(actions_w);
                     let actions: Vec<Action> = draft.root.children().to_vec();
                     for action in &actions {
@@ -424,7 +431,8 @@ fn paint_review(review: &mut ReviewState, ui: MacroRecordShow<'_>) -> ReviewFram
                         }
                         row_events.push((action.id, interaction));
                     }
-                });
+                },
+            );
 
             crate::widgets::section_separator(ui);
             ui.horizontal(|ui| {
@@ -440,8 +448,8 @@ fn paint_review(review: &mut ReviewState, ui: MacroRecordShow<'_>) -> ReviewFram
             {
                 close = true;
             }
-        });
-    });
+        },
+    );
     if !open {
         close = true;
     }

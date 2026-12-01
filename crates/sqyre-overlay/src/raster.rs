@@ -7,10 +7,11 @@ use fontdue::layout::{CoordinateSystem, Layout, LayoutSettings, TextStyle};
 use fontdue::Font;
 use std::sync::OnceLock;
 
+/// Raster tip pad (paint; one px inside [`sqyre_ui_theme::SPACE_12`] / [`SPACE_8`]).
 #[cfg(any(target_os = "linux", target_os = "windows"))]
-const TIP_PAD_X: f32 = 11.0;
+const TIP_PAD_X: f32 = sqyre_ui_theme::SPACE_12 - 1.0;
 #[cfg(any(target_os = "linux", target_os = "windows"))]
-const TIP_PAD_Y: f32 = 7.0;
+const TIP_PAD_Y: f32 = sqyre_ui_theme::SPACE_8 - 1.0;
 #[cfg(any(target_os = "linux", target_os = "windows"))]
 const TIP_MAX_TEXT_W: f32 = 280.0;
 /// Logical tip font size; rasterized at [`TIP_SSAA`]× then downsampled.
@@ -280,7 +281,7 @@ pub fn rasterize_chooser(
         .clamp(MENU_MIN_W, MENU_MAX_W) as u32;
     let title_h = if title.is_empty() { 0.0 } else { MENU_TITLE_H };
     // title + macro rows + gap + Cancel
-    let gap = sqyre_ui_theme::SPACE_4 + sqyre_ui_theme::SPACE_2;
+    let gap = sqyre_ui_theme::DENSE_GAP;
     let h = (MENU_PAD_Y * 2.0
         + title_h
         + names.len() as f32 * MENU_ROW_H

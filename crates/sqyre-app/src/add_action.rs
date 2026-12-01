@@ -241,19 +241,18 @@ impl AddActionPicker {
         let mut dismiss = false;
         let editing = self.tip.as_ref().is_some_and(|t| t.is_editing());
 
-        crate::widgets::fit_dialog_popup(
-            egui::Window::new("Add Action")
-                .open(&mut open)
-                .collapsible(false)
-                .resizable(true)
-                .default_size([900.0, 420.0])
-                .min_size(crate::widgets::FLOATER_MIN_PICKER),
+        crate::widgets::show_floater(
             ctx,
-            egui::Id::new("Add Action"),
-            tip.pending_scale,
-        )
-        .show(ctx, |ui| {
-            crate::widgets::fill_resize_body(ui, |ui| {
+            crate::widgets::FloaterOpts::panel(
+                "Add Action",
+                egui::Id::new("Add Action"),
+                &mut open,
+                crate::widgets::FLOATER_MIN_PICKER,
+                [900.0, 420.0],
+                tip.pending_scale,
+            )
+            .collapsible(false),
+            |ui| {
                 let focus_id = egui::Id::new("Add Action");
                 let nav = if !editing {
                     pickers::poll_list_nav(ui)
@@ -389,8 +388,8 @@ impl AddActionPicker {
                         }
                     });
                 });
-            });
-        });
+            },
+        );
 
         if !open || dismiss {
             open = false;

@@ -5,7 +5,7 @@
 
 use eframe::egui::{self, Color32};
 
-use crate::theme::{LIST_ROW_HEIGHT, SPACE_2, SPACE_8};
+use crate::theme::{CHIP_PAD_Y, LIST_ROW_HEIGHT, SPACE_8};
 
 /// List / chrome / process icon side — aligned with [`LIST_ROW_HEIGHT`].
 pub(crate) const ICON_SIZE: f32 = LIST_ROW_HEIGHT;
@@ -37,10 +37,10 @@ pub fn remaining_height(ui: &egui::Ui, reserve: f32) -> f32 {
     (ui.available_height() - reserve).max(MIN_SCROLL_BODY_H)
 }
 
-/// Outer display padding Y for summary pills (matches var-pill chrome).
-const OUTER_MARGIN_Y: f32 = SPACE_2;
-/// Nested chip padding Y inside a summary pill.
-const NESTED_MARGIN_Y: f32 = 1.0;
+/// Nested chip horizontal pad (paint inset; off the 2/4/8/12 layout scale).
+pub(crate) const PILL_NESTED_PAD_X: f32 = 3.0;
+/// Nested chip vertical pad (paint inset; off the layout scale).
+pub(crate) const PILL_NESTED_PAD_Y: f32 = 1.0;
 
 /// Tallest summary pill (outer chrome around a nested chip) at the current Small font.
 ///
@@ -54,7 +54,7 @@ pub fn summary_pill_height(ui: &egui::Ui) -> f32 {
         .layout_no_wrap("Ag".to_owned(), font, Color32::WHITE)
         .size()
         .y;
-    let h = text_h + (OUTER_MARGIN_Y + NESTED_MARGIN_Y) * 2.0;
+    let h = text_h + (CHIP_PAD_Y + PILL_NESTED_PAD_Y) * 2.0;
     let ppp = ui.ctx().pixels_per_point();
     (h * ppp).ceil() / ppp
 }

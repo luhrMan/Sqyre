@@ -155,7 +155,7 @@ pub(super) fn show_preview_hover_ui(
             egui::RectAlign::LEFT,
             egui::RectAlign::BOTTOM_START,
         ])
-        .gap(10.0);
+        .gap(crate::theme::SPACE_8 + crate::theme::SPACE_2);
     tip.show(add_contents);
 }
 
@@ -255,7 +255,7 @@ fn paint_preview_message(
     side_inset: f32,
 ) {
     const MIN_WRAP_W: f32 = 120.0;
-    const EDGE_PAD: f32 = 8.0;
+    const EDGE_PAD: f32 = crate::theme::SPACE_8;
     let max_w = (rect.width() - EDGE_PAD * 2.0).max(1.0);
     let wrap_w = (rect.width() - side_inset * 2.0).max(MIN_WRAP_W).min(max_w);
     let mut job = egui::text::LayoutJob::simple(

@@ -529,7 +529,7 @@ fn paint_builder_menu(app: &mut SqyreApp, ui: &mut egui::Ui) {
     egui::Popup::menu(&resp).show(|ui| {
         for entry in crate::command_palette::builder_menu_entries() {
             if crate::widgets::menu_item(ui, &entry.label, true) {
-                app.run_palette_command(ui.ctx(), entry.kind);
+                app.run_command(ui.ctx(), entry.kind);
             }
         }
     });
@@ -576,6 +576,7 @@ pub fn action_toolbar(
         let can_paste = app.can_paste_clipboard();
         let can_undo = app.can_undo();
         let can_redo = app.can_redo();
+        use crate::command_palette::CommandKind;
         if toolbar_icon_colored(
             ui,
             "+",
@@ -585,7 +586,7 @@ pub fn action_toolbar(
         )
         .clicked()
         {
-            app.add_action_picker.open();
+            app.run_command(ui.ctx(), CommandKind::OpenAddActionPicker);
         }
         if crate::widgets::record_icon_button(ui, "Record actions (Esc to finish)", !running)
             .clicked()
@@ -602,23 +603,23 @@ pub fn action_toolbar(
         // Light-theme variables pastel reads better as a glyph on dark chrome.
         let vars_color = theme::rgba(action_pastel_color("setvariable", false));
         if toolbar_icon_colored(ui, "x", "Variables", true, Some(vars_color)).clicked() {
-            app.variables_panel.open = true;
+            app.run_command(ui.ctx(), CommandKind::OpenVariables);
         }
         crate::widgets::section_separator(ui);
         if toolbar_icon(ui, "📄", "Copy (Ctrl+C)", can_copy && !running).clicked() {
-            app.copy_selection(ui.ctx());
+            app.run_command(ui.ctx(), CommandKind::CopySelection);
         }
         if toolbar_icon(ui, "✂", "Cut (Ctrl+X)", can_copy && !running).clicked() {
-            app.cut_selection(ui.ctx());
+            app.run_command(ui.ctx(), CommandKind::CutSelection);
         }
         if toolbar_icon(ui, "📋", "Paste (Ctrl+V)", can_paste && !running).clicked() {
-            app.paste_clipboard();
+            app.run_command(ui.ctx(), CommandKind::PasteClipboard);
         }
         if toolbar_icon(ui, "↺", "Undo (Ctrl+Z)", can_undo && !running).clicked() {
-            app.undo_tree();
+            app.run_command(ui.ctx(), CommandKind::UndoTree);
         }
         if toolbar_icon(ui, "↻", "Redo (Ctrl+Y)", can_redo && !running).clicked() {
-            app.redo_tree();
+            app.run_command(ui.ctx(), CommandKind::RedoTree);
         }
         let expand = any_collapsed.unwrap_or(false);
         let (glyph, tip) = if expand {

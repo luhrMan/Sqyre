@@ -10,6 +10,7 @@
 
 - the one where a dialog body tries `set_min_width(available)` inside `fill_resize_body` → window width stays stable and far below the constrain rect  
   `Test: crates/sqyre-app/src/widgets/dialogs.rs::fill_resize_body_stops_available_as_min_from_growing_window`
+- panel floaters prefer `show_floater` / `FloaterOpts` over hand-rolled Window+fit+fill (same fill contract)
 - the one where a confirm footer is right-aligned in a wide offered rect → row min width does not reach the right edge  
   `Test: crates/sqyre-app/src/widgets/dialogs.rs::confirm_row_right_aligns_without_inflating_width`
 - the one where an edge-expanded scroll paints into frame margin → parent claim stays inside the original bound  
@@ -30,4 +31,4 @@ _(none)_
 
 ## Implementation note (not acceptance criteria)
 
-Use `fit_dialog_popup` / `fill_resize_body` / `fill_row` (`desired_width(INFINITY)`, trailing controls first). Scroll via `dialog_scroll` / `show_scroll_edge_fit` / `popup_scroll_max_height`. Footers via `save_row` / `confirm_*_row` / `dismiss_row` (`right_button_row`) — never bare `Layout::right_to_left` in auto-sized surfaces. Do not `set_min_width(available)` / uncapped `ScrollArea` / fill `TextEdit` + siblings left-to-right.
+Prefer `show_floater` / `FloaterOpts` for panel windows (`fit_dialog_popup` + optional `fill_resize_body` / Esc). Use lower-level `fit_dialog_popup` / `fill_resize_body` for specialized chrome. `fill_row` for trailing controls (`desired_width(INFINITY)`, trailing first). Scroll via `dialog_scroll` / `show_scroll_edge_fit` / `popup_scroll_max_height`. Footers via `save_row` / `confirm_*_row` / `dismiss_row` (`right_button_row`) — never bare `Layout::right_to_left` in auto-sized surfaces. Do not `set_min_width(available)` / uncapped `ScrollArea` / fill `TextEdit` + siblings left-to-right.

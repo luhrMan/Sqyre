@@ -4,8 +4,8 @@ use crate::icon_cache::IconCache;
 use crate::paint_ctx::VarTheme;
 use crate::paint_metrics;
 use crate::theme::{
-    highlight_cursor_fill, highlight_invalid_fill, highlight_owner_fill, highlight_progress_fill,
-    paint_galley_centered,
+    chip_inner_margin, highlight_cursor_fill, highlight_invalid_fill, highlight_owner_fill,
+    highlight_progress_fill, paint_galley_centered, CHIP_PAD_X, CHIP_PAD_Y,
 };
 use crate::var_pills;
 use crate::widgets::elide::{single_line_galley, text_hover_if};
@@ -30,9 +30,6 @@ pub(crate) use image_search::{
 };
 
 use paint_metrics::{ICON_SIZE, PILL_OUTER_RADIUS};
-/// Pill inner padding (4×2).
-const PILL_MARGIN_X: i8 = crate::theme::SPACE_4 as i8;
-const PILL_MARGIN_Y: i8 = crate::theme::SPACE_2 as i8;
 const PILL_RADIUS: f32 = PILL_OUTER_RADIUS;
 /// Item thumbnail max height — match action cell so rows stay uniform.
 const TARGET_THUMB_MAX_H: f32 = ICON_SIZE;
@@ -246,12 +243,12 @@ pub(crate) fn paint_pill_tip(ui: &mut egui::Ui, text: &str, fill: Color32) -> eg
     let fg = contrast_fg(fill);
     let font = egui::TextStyle::Small.resolve(ui.style());
     let full = ui.painter().layout_no_wrap(text.to_owned(), font, fg);
-    let pad = Vec2::new(PILL_MARGIN_X as f32 * 2.0, PILL_MARGIN_Y as f32 * 2.0);
+    let pad = Vec2::new(CHIP_PAD_X * 2.0, CHIP_PAD_Y * 2.0);
     if full.size().x + pad.x > ui.available_width() {
         return egui::Frame::new()
             .fill(fill)
             .corner_radius(egui::CornerRadius::same(PILL_RADIUS as u8))
-            .inner_margin(egui::Margin::symmetric(PILL_MARGIN_X, PILL_MARGIN_Y))
+            .inner_margin(chip_inner_margin())
             .show(ui, |ui| {
                 ui.add(egui::Label::new(egui::RichText::new(text).color(fg)).wrap())
             })
@@ -265,7 +262,7 @@ fn paint_pill(ui: &mut egui::Ui, text: &str, fill: Color32, show_hover: bool) ->
     // available_rect and ignores Align::Center — that drifted pills below the tree icon).
     let fg = contrast_fg(fill);
     let font = egui::TextStyle::Small.resolve(ui.style());
-    let pad = Vec2::new(PILL_MARGIN_X as f32 * 2.0, PILL_MARGIN_Y as f32 * 2.0);
+    let pad = Vec2::new(CHIP_PAD_X * 2.0, CHIP_PAD_Y * 2.0);
     let max_width = (ui.clip_rect().right() - ui.cursor().left() - pad.x).max(0.0);
     let full = ui
         .painter()

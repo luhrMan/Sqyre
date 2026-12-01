@@ -163,7 +163,7 @@ pub fn filters_cover_path(filters: &[String], path: &str) -> bool {
     filters.iter().any(|f| tag_is_under_or_eq(path, f))
 }
 
-/// Filter `all_tags` by substring match, excluding tags already present.
+/// Filter `all_tags` by shared fuzzy subsequence match, excluding tags already present.
 ///
 /// Empty `search` returns every unused tag (full dropdown on focus).
 pub fn tag_completion_options(
@@ -171,11 +171,11 @@ pub fn tag_completion_options(
     already: &[String],
     all_tags: &[String],
 ) -> Vec<String> {
-    let search_l = search.trim().to_lowercase();
+    let q = search.trim();
     all_tags
         .iter()
         .filter(|t| !already.iter().any(|c| c == *t))
-        .filter(|t| search_l.is_empty() || t.to_lowercase().contains(&search_l))
+        .filter(|t| crate::pickers::fuzzy_match_fold(q, t))
         .cloned()
         .collect()
 }
@@ -241,8 +241,8 @@ pub fn toggle_signed_tag_filter(tags: &mut [String], index: usize) -> bool {
     true
 }
 
-/// Filter `all_tags` by substring match, excluding tag names already present
-/// (ignoring `+`/`-` polarity on `already`).
+/// Filter `all_tags` by shared fuzzy subsequence match, excluding tag names already
+/// present (ignoring `+`/`-` polarity on `already`).
 ///
 /// Empty `search` returns every unused tag (full dropdown on focus).
 pub fn tag_completion_options_signed(
@@ -250,7 +250,7 @@ pub fn tag_completion_options_signed(
     already: &[String],
     all_tags: &[String],
 ) -> Vec<String> {
-    let search_l = search.trim().to_lowercase();
+    let q = search.trim();
     let already_names: Vec<String> = already
         .iter()
         .filter_map(|t| tag_filter_bare_name(t))
@@ -258,7 +258,7 @@ pub fn tag_completion_options_signed(
     all_tags
         .iter()
         .filter(|t| !already_names.iter().any(|c| c == *t))
-        .filter(|t| search_l.is_empty() || t.to_lowercase().contains(&search_l))
+        .filter(|t| crate::pickers::fuzzy_match_fold(q, t))
         .cloned()
         .collect()
 }
@@ -1012,13 +1012,16 @@ fn paint_tag_draft(
     } else {
         "Add tag…"
     };
-    let tag_te = egui::TextEdit::singleline(draft)
-        .id(draft_id)
-        .desired_width(opts.draft_width.unwrap_or(TAG_DRAFT_WIDTH))
-        .hint_text(hint);
-    let mut tag_resp = ui.add_enabled(opts.enabled, tag_te);
-    // Hint alone is not always the AccessKit name; pin it so tests/AT can find the field.
-    tag_resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::TextEdit, true, hint));
+    let mut tag_resp = crate::widgets::hint_labeled_text_edit(
+        ui,
+        draft,
+        hint,
+        crate::widgets::HintLabeledEditOpts {
+            id: Some(draft_id),
+            desired_width: Some(opts.draft_width.unwrap_or(TAG_DRAFT_WIDTH)),
+            enabled: opts.enabled,
+        },
+    );
     if let Some(tip) = opts.draft_hover {
         tag_resp = tag_resp.on_hover_text(tip);
     }
@@ -1175,6 +1178,16 @@ mod tests {
     }
 
     #[test]
+    fn completion_uses_fuzzy_subsequence() {
+        let all = vec!["helm".into(), "alpha".into()];
+        // Subsequence, not contiguous substring — same matcher as other lists.
+        assert_eq!(
+            tag_completion_options("hlm", &[], &all),
+            vec!["helm".to_string()]
+        );
+    }
+
+    #[test]
     fn completion_empty_search_lists_unused() {
         let all = vec!["alpha".into(), "beta".into(), "gamma".into()];
         let opts = tag_completion_options("", &["beta".into()], &all);
@@ -1257,7 +1270,7 @@ mod tests {
             .get_by_role(egui::accesskit::Role::TextInput)
             .rect()
             .center();
-        pointer_click(&mut harness, field);
+        crate::widgets::test_util::pointer_click(&mut harness, field, egui::PointerButton::Primary);
         harness
             .get_by_role(egui::accesskit::Role::TextInput)
             .type_text("al");
@@ -1282,24 +1295,6 @@ mod tests {
         assert_eq!(harness.state().1, "al");
     }
 
-    fn pointer_click(
-        harness: &mut egui_kittest::Harness<'_, (Vec<String>, String)>,
-        at: egui::Pos2,
-    ) {
-        harness.hover_at(at);
-        harness.run_steps(2);
-        for pressed in [true, false] {
-            harness.input_mut().events.push(egui::Event::PointerButton {
-                pos: at,
-                button: egui::PointerButton::Primary,
-                pressed,
-                modifiers: Modifiers::NONE,
-            });
-            harness.run_steps(1);
-        }
-        harness.run_steps(2);
-    }
-
     #[test]
     fn clicking_suggestion_adds_tag() {
         use egui_kittest::kittest::Queryable;
@@ -1317,9 +1312,9 @@ mod tests {
             .get_by_role(egui::accesskit::Role::TextInput)
             .rect()
             .center();
-        pointer_click(&mut harness, field);
+        crate::widgets::test_util::pointer_click(&mut harness, field, egui::PointerButton::Primary);
         let beta = harness.get_by_label("beta").rect().center();
-        pointer_click(&mut harness, beta);
+        crate::widgets::test_util::pointer_click(&mut harness, beta, egui::PointerButton::Primary);
         assert_eq!(harness.state().0, vec!["beta".to_string()]);
     }
 

@@ -4,7 +4,6 @@ use crate::help_text as ht;
 use crate::icon_cache::{IconCache, PROCESS_ICON_SIDE};
 use crate::pickers;
 use crate::status_banner::{StatusBanner, PREFIX_LOAD_ERROR, PREFIX_SAVE_ERROR};
-use crate::theme::SPACE_12;
 use crate::widgets::elide::{elide_to_width, text_hover_if};
 use crate::widgets::tags::{
     filters_cover_path, normalize_tag_path, program_icon_for_tag, tag_pill, tag_pill_width,
@@ -20,7 +19,7 @@ use std::collections::{BTreeMap, HashMap};
 const UNTAGGED_KEY: &str = "";
 /// Horizontal offset for one level of nested tag groups (fixed — density gaps
 /// change row spacing, not tree indentation).
-const NEST_INDENT: f32 = SPACE_12;
+const NEST_INDENT: f32 = crate::theme::NEST_INDENT;
 
 /// Left macro-list panel: open flag, filter text, and pending delete confirm.
 #[derive(Debug)]

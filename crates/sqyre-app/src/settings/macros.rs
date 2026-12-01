@@ -141,72 +141,60 @@ impl SettingsUi {
                     SETTING_CLICK_FLASH_MS,
                 ],
                 |ui| {
-                    if show_flash_ms {
-                        ui.horizontal(|ui| {
-                            ui.label("Click marker stays visible for:");
-                            let mut v = self.settings.runtime.click_flash_ms;
-                            if ui
-                                .add(
-                                    crate::widgets::num_entry(&mut v)
-                                        .range(
-                                            sqyre_persist::MIN_CLICK_FLASH_MS
-                                                ..=sqyre_persist::MAX_CLICK_FLASH_MS,
-                                        )
-                                        .speed(50)
-                                        .suffix(" ms"),
+                    if show_flash_ms
+                        && dirty_labeled_num(
+                            ui,
+                            &mut self.settings.runtime.click_flash_ms,
+                            "Click marker stays visible for:",
+                            ht::SET_CLICK_FLASH_MS,
+                            |e| {
+                                e.range(
+                                    sqyre_persist::MIN_CLICK_FLASH_MS
+                                        ..=sqyre_persist::MAX_CLICK_FLASH_MS,
                                 )
-                                .on_hover_text(ht::SET_CLICK_FLASH_MS)
-                                .changed()
-                            {
-                                self.settings.runtime.click_flash_ms = v;
-                                self.mark_dirty();
-                            }
-                        });
+                                .speed(50)
+                                .suffix(" ms")
+                            },
+                        )
+                    {
+                        self.mark_dirty();
                     }
 
-                    if show_while {
-                        ui.horizontal(|ui| {
-                            ui.label("Stop endless loops after:");
-                            let mut v = self.settings.runtime.while_max_iterations;
-                            if ui
-                                .add(
-                                    crate::widgets::num_entry(&mut v)
-                                        .range(
-                                            sqyre_persist::MIN_WHILE_MAX_ITERATIONS
-                                                ..=sqyre_persist::MAX_WHILE_MAX_ITERATIONS,
-                                        )
-                                        .speed(1000)
-                                        .suffix(" iterations"),
+                    if show_while
+                        && dirty_labeled_num(
+                            ui,
+                            &mut self.settings.runtime.while_max_iterations,
+                            "Stop endless loops after:",
+                            ht::SET_WHILE_BUDGET,
+                            |e| {
+                                e.range(
+                                    sqyre_persist::MIN_WHILE_MAX_ITERATIONS
+                                        ..=sqyre_persist::MAX_WHILE_MAX_ITERATIONS,
                                 )
-                                .on_hover_text(ht::SET_WHILE_BUDGET)
-                                .changed()
-                            {
-                                self.settings.runtime.while_max_iterations = v;
-                                self.mark_dirty();
-                            }
-                        });
+                                .speed(1000)
+                                .suffix(" iterations")
+                            },
+                        )
+                    {
+                        self.mark_dirty();
                     }
 
-                    if show_depth {
-                        ui.horizontal(|ui| {
-                            ui.label("Limit nested Run Macro calls:");
-                            let mut v = self.settings.runtime.run_macro_max_depth;
-                            if ui
-                                .add(
-                                    crate::widgets::num_entry(&mut v)
-                                        .range(
-                                            sqyre_persist::MIN_RUN_MACRO_MAX_DEPTH
-                                                ..=sqyre_persist::MAX_RUN_MACRO_MAX_DEPTH,
-                                        )
-                                        .speed(1),
+                    if show_depth
+                        && dirty_labeled_num(
+                            ui,
+                            &mut self.settings.runtime.run_macro_max_depth,
+                            "Limit nested Run Macro calls:",
+                            ht::SET_RUN_DEPTH,
+                            |e| {
+                                e.range(
+                                    sqyre_persist::MIN_RUN_MACRO_MAX_DEPTH
+                                        ..=sqyre_persist::MAX_RUN_MACRO_MAX_DEPTH,
                                 )
-                                .on_hover_text(ht::SET_RUN_DEPTH)
-                                .changed()
-                            {
-                                self.settings.runtime.run_macro_max_depth = v;
-                                self.mark_dirty();
-                            }
-                        });
+                                .speed(1)
+                            },
+                        )
+                    {
+                        self.mark_dirty();
                     }
                 },
             );
@@ -245,86 +233,70 @@ impl SettingsUi {
                 q,
                 &[SETTING_RECORD_THRESHOLDS],
                 |ui| {
-                    ui.horizontal(|ui| {
-                        ui.label("Write a Wait after a pause of:");
-                        let mut v = self.settings.runtime.record_wait_threshold_ms;
-                        if ui
-                            .add(
-                                crate::widgets::num_entry(&mut v)
-                                    .range(
-                                        sqyre_persist::MIN_RECORD_WAIT_THRESHOLD_MS
-                                            ..=sqyre_persist::MAX_RECORD_WAIT_THRESHOLD_MS,
-                                    )
-                                    .speed(5)
-                                    .suffix(" ms"),
+                    if dirty_labeled_num(
+                        ui,
+                        &mut self.settings.runtime.record_wait_threshold_ms,
+                        "Write a Wait after a pause of:",
+                        ht::SET_REC_WAIT,
+                        |e| {
+                            e.range(
+                                sqyre_persist::MIN_RECORD_WAIT_THRESHOLD_MS
+                                    ..=sqyre_persist::MAX_RECORD_WAIT_THRESHOLD_MS,
                             )
-                            .on_hover_text(ht::SET_REC_WAIT)
-                            .changed()
-                        {
-                            self.settings.runtime.record_wait_threshold_ms = v;
-                            self.mark_dirty();
-                        }
-                    });
-                    ui.horizontal(|ui| {
-                        ui.label("Drop mouse moves shorter than:");
-                        let mut v = self.settings.runtime.record_move_min_distance;
-                        if ui
-                            .add(
-                                crate::widgets::num_entry(&mut v)
-                                    .range(
-                                        sqyre_persist::MIN_RECORD_MOVE_MIN_DISTANCE
-                                            ..=sqyre_persist::MAX_RECORD_MOVE_MIN_DISTANCE,
-                                    )
-                                    .speed(1)
-                                    .suffix(" px"),
+                            .speed(5)
+                            .suffix(" ms")
+                        },
+                    ) {
+                        self.mark_dirty();
+                    }
+                    if dirty_labeled_num(
+                        ui,
+                        &mut self.settings.runtime.record_move_min_distance,
+                        "Drop mouse moves shorter than:",
+                        ht::SET_REC_MOVE,
+                        |e| {
+                            e.range(
+                                sqyre_persist::MIN_RECORD_MOVE_MIN_DISTANCE
+                                    ..=sqyre_persist::MAX_RECORD_MOVE_MIN_DISTANCE,
                             )
-                            .on_hover_text(ht::SET_REC_MOVE)
-                            .changed()
-                        {
-                            self.settings.runtime.record_move_min_distance = v;
-                            self.mark_dirty();
-                        }
-                    });
-                    ui.horizontal(|ui| {
-                        ui.label("Clicks held longer than this become down/up:");
-                        let mut v = self.settings.runtime.record_tap_max_ms;
-                        if ui
-                            .add(
-                                crate::widgets::num_entry(&mut v)
-                                    .range(
-                                        sqyre_persist::MIN_RECORD_TAP_MAX_MS
-                                            ..=sqyre_persist::MAX_RECORD_TAP_MAX_MS,
-                                    )
-                                    .speed(10)
-                                    .suffix(" ms"),
+                            .speed(1)
+                            .suffix(" px")
+                        },
+                    ) {
+                        self.mark_dirty();
+                    }
+                    if dirty_labeled_num(
+                        ui,
+                        &mut self.settings.runtime.record_tap_max_ms,
+                        "Clicks held longer than this become down/up:",
+                        ht::SET_REC_TAP,
+                        |e| {
+                            e.range(
+                                sqyre_persist::MIN_RECORD_TAP_MAX_MS
+                                    ..=sqyre_persist::MAX_RECORD_TAP_MAX_MS,
                             )
-                            .on_hover_text(ht::SET_REC_TAP)
-                            .changed()
-                        {
-                            self.settings.runtime.record_tap_max_ms = v;
-                            self.mark_dirty();
-                        }
-                    });
-                    ui.horizontal(|ui| {
-                        ui.label("Snap recorded points to saved points within:");
-                        let mut v = self.settings.runtime.record_snap_point_px;
-                        if ui
-                            .add(
-                                crate::widgets::num_entry(&mut v)
-                                    .range(
-                                        sqyre_persist::MIN_RECORD_SNAP_POINT_PX
-                                            ..=sqyre_persist::MAX_RECORD_SNAP_POINT_PX,
-                                    )
-                                    .speed(1)
-                                    .suffix(" px"),
+                            .speed(10)
+                            .suffix(" ms")
+                        },
+                    ) {
+                        self.mark_dirty();
+                    }
+                    if dirty_labeled_num(
+                        ui,
+                        &mut self.settings.runtime.record_snap_point_px,
+                        "Snap recorded points to saved points within:",
+                        ht::SET_REC_SNAP,
+                        |e| {
+                            e.range(
+                                sqyre_persist::MIN_RECORD_SNAP_POINT_PX
+                                    ..=sqyre_persist::MAX_RECORD_SNAP_POINT_PX,
                             )
-                            .on_hover_text(ht::SET_REC_SNAP)
-                            .changed()
-                        {
-                            self.settings.runtime.record_snap_point_px = v;
-                            self.mark_dirty();
-                        }
-                    });
+                            .speed(1)
+                            .suffix(" px")
+                        },
+                    ) {
+                        self.mark_dirty();
+                    }
                 },
             );
         }

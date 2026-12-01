@@ -2,7 +2,7 @@
 
 use eframe::egui::{self, CornerRadius, Rangef, Rect, Sense, UiBuilder, UiKind, UiStackInfo};
 
-use crate::theme::{frame_fill, PANEL_SPLITTER_W, SPACE_2, SPACE_4};
+use crate::theme::{chip_inner_margin, frame_fill, PANEL_SPLITTER_W, SPACE_2, SPACE_4};
 
 /// [`egui::UiStack`] tag on a [`split_view`] pane; value is the pane's separator span.
 const PANE_TAG: &str = "sqyre_split_pane";
@@ -216,7 +216,7 @@ pub fn float_bottom_right(ui: &mut egui::Ui, rect: Rect, add_contents: impl FnOn
             .layout(egui::Layout::right_to_left(egui::Align::Center)),
     );
     egui::Frame::window(ui.style())
-        .inner_margin(egui::Margin::symmetric(SPACE_4 as i8, SPACE_2 as i8))
+        .inner_margin(chip_inner_margin())
         .shadow(egui::Shadow::NONE)
         .show(&mut child, add_contents);
 }

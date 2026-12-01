@@ -222,20 +222,22 @@ impl DataEditor {
     /// keeps filtering only while visible) when the field hides.
     fn ui_search_field(&mut self, ui: &mut egui::Ui, just_opened: bool) {
         let hint = format!("Search {}…", self.nav.tab.label());
-        // Hug the query text but stay clear of the tab strip;
-        // `available_width` here is what is left in the header row.
+        // Hug the query text but stay clear of the tab strip. The header
+        // already has a magnifier toggle, so this is a plain labeled edit —
+        // not [`search_field`] (which adds another magnifier + pair chrome).
         let width = crate::widgets::name_edit_width(ui, &self.nav.search, &hint)
             .min((ui.available_width() * 0.45).max(80.0));
-        let resp = ui.add(
-            egui::TextEdit::singleline(&mut self.nav.search)
+        let resp = crate::widgets::hint_labeled_text_edit(
+            ui,
+            &mut self.nav.search,
+            &hint,
+            crate::widgets::HintLabeledEditOpts {
                 // Stable id: the toggling field would otherwise drop keyboard focus.
-                .id(egui::Id::new("de_header_search"))
-                .hint_text(&hint)
-                .desired_width(width),
+                id: Some(egui::Id::new("de_header_search")),
+                desired_width: Some(width),
+                enabled: true,
+            },
         );
-        resp.widget_info(|| {
-            egui::WidgetInfo::labeled(egui::WidgetType::TextEdit, true, hint.clone())
-        });
         if just_opened {
             resp.request_focus();
         }

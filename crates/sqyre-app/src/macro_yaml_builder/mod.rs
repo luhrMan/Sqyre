@@ -297,22 +297,20 @@ impl MacroYamlBuilderUi {
         let mut open = self.open;
         let mut request_close = false;
 
-        crate::widgets::fit_dialog_popup(
-            egui::Window::new("YAML Macro Builder")
-                .open(&mut open)
-                .collapsible(false)
-                .resizable(true)
-                .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
-                .order(egui::Order::Foreground)
-                .default_width(720.0)
-                .default_height(640.0)
-                .min_size(crate::widgets::FLOATER_MIN_EDITOR),
+        crate::widgets::show_floater(
             ctx,
-            egui::Id::new(WINDOW_ID),
-            pending_scale,
-        )
-        .show(ctx, |ui| {
-            crate::widgets::fill_resize_body(ui, |ui| {
+            crate::widgets::FloaterOpts::panel(
+                "YAML Macro Builder",
+                egui::Id::new(WINDOW_ID),
+                &mut open,
+                crate::widgets::FLOATER_MIN_EDITOR,
+                [720.0, 640.0],
+                pending_scale,
+            )
+            .collapsible(false)
+            .anchor(egui::Align2::CENTER_CENTER, egui::vec2(0.0, 0.0))
+            .order(egui::Order::Foreground),
+            |ui| {
                 self.body(
                     ui,
                     macros,
@@ -321,8 +319,8 @@ impl MacroYamlBuilderUi {
                     &mut outcome,
                     &mut request_close,
                 );
-            });
-        });
+            },
+        );
 
         if request_close {
             open = false;

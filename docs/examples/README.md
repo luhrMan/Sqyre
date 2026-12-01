@@ -37,6 +37,7 @@ Rules may stand without examples when the constraint is obvious. Every **Example
 | Scrollbars sit on a declared edge | [ui/scroll-edge.md](ui/scroll-edge.md) |
 | Cell selection strokes stay inside | [ui/cell-strokes.md](ui/cell-strokes.md) |
 | Framed list rows keep even 2px pad | [ui/rect-padding.md](ui/rect-padding.md) |
+| Layout spacing uses relationship roles | [ui/spacing-roles.md](ui/spacing-roles.md) |
 | Search-area cell pick adds and removes rectangles | [ui/collection-cell-pick.md](ui/collection-cell-pick.md) |
 | Layout chrome write-back | [ui/persisted-ui.md](ui/persisted-ui.md) |
 | Main window header two-band stack | [ui/main-header.md](ui/main-header.md) |
@@ -61,6 +62,15 @@ Rules may stand without examples when the constraint is obvious. Every **Example
 | Drop in the empty space below the tree | [ui/action-tree-drop.md](ui/action-tree-drop.md) |
 | Overwrite / migrate / restore confirms | [ui/choice-confirms.md](ui/choice-confirms.md) |
 | Runtime Prompt dialog | [ui/run-prompt.md](ui/run-prompt.md) |
+| Command palette ranking / gates | [ui/command-palette.md](ui/command-palette.md) |
+| Shell command dispatch parity | [ui/shell-commands.md](ui/shell-commands.md) |
+| Variables panel layout | [ui/variables-panel.md](ui/variables-panel.md) |
+| Permissions panel rows | [ui/permissions-panel.md](ui/permissions-panel.md) |
+| Action logs card grid | [ui/action-logs.md](ui/action-logs.md) |
+| AI / YAML macro builders | [ui/macro-builders.md](ui/macro-builders.md) |
+| Screen pick loupe chrome | [ui/screen-pick.md](ui/screen-pick.md) |
+| Hotkey conflict chooser | [ui/hotkey-chooser.md](ui/hotkey-chooser.md) |
+| Quick Access hub fan | [ui/quick-access.md](ui/quick-access.md) |
 
 ## Runtime maps
 

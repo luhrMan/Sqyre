@@ -260,10 +260,13 @@ mod tests {
     #[test]
     fn apply_scroll_host_spacing_sets_trailing_menu_and_window() {
         let mut style = egui::Style::default();
-        style.spacing.window_margin = egui::Margin::same(8);
-        style.spacing.menu_margin = egui::Margin::same(6);
+        style.spacing.window_margin = egui::Margin::same(crate::theme::SPACE_8 as i8);
+        style.spacing.menu_margin = egui::Margin::same(crate::theme::DENSE_GAP as i8);
         apply_scroll_host_spacing(&mut style);
-        assert_eq!(style.spacing.window_margin.left, 8);
+        assert_eq!(
+            style.spacing.window_margin.left,
+            crate::theme::SPACE_8 as i8
+        );
         assert_eq!(style.spacing.window_margin.right, SCROLL_HOST_TRAILING);
         assert_eq!(style.spacing.window_margin.top, SCROLL_HOST_TRAILING);
         assert_eq!(style.spacing.window_margin.bottom, SCROLL_HOST_TRAILING);

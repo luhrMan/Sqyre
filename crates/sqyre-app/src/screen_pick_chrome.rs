@@ -37,7 +37,7 @@ mod tests {
         // Bar chrome uses the shared overlay panel corner / hairline.
         assert_eq!(
             crate::overlay_chrome::PANEL_CORNER,
-            (crate::theme::SPACE_4 + crate::theme::SPACE_2) as u8
+            crate::theme::DENSE_GAP as u8
         );
         assert_eq!(crate::overlay_chrome::HAIRLINE, 1.0);
     }

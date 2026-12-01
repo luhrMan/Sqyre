@@ -6,8 +6,8 @@ use crate::pickers::{
     CoordKind,
 };
 use crate::widgets::{
-    cancel_icon_button, confirm_icon_button, fit_dialog_popup, poll_confirm_keys,
-    reset_focus_search, right_button_row, search_field, ConfirmCancel, SearchFieldOpts,
+    cancel_icon_button, confirm_icon_button, poll_confirm_keys, reset_focus_search,
+    right_button_row, search_field, ConfirmCancel, FloaterOpts, SearchFieldOpts,
     FLOATER_MIN_PICKER,
 };
 use eframe::egui;
@@ -155,20 +155,19 @@ impl RunPromptHost {
             active.focus_primed = true;
         }
 
-        fit_dialog_popup(
-            egui::Window::new(title)
-                .collapsible(false)
-                .resizable(true)
-                .default_size([560.0, 480.0])
-                .min_size(FLOATER_MIN_PICKER)
-                .order(egui::Order::Foreground)
-                .open(&mut open),
+        crate::widgets::show_floater(
             ctx,
-            focus_id,
-            pending_scale,
-        )
-        .show(ctx, |ui| {
-            crate::widgets::fill_resize_body(ui, |ui| {
+            FloaterOpts::panel(
+                title,
+                focus_id,
+                &mut open,
+                FLOATER_MIN_PICKER,
+                [560.0, 480.0],
+                pending_scale,
+            )
+            .collapsible(false)
+            .order(egui::Order::Foreground),
+            |ui| {
                 if let Some((qi, pick)) = active.cell_pick.as_mut() {
                     let mut back = false;
                     paint_collection_cell_picker(ui, paint.catalog, paint.icons, pick, &mut back);
@@ -196,7 +195,7 @@ impl RunPromptHost {
                         trailing: None,
                     },
                 );
-                ui.add_space(crate::theme::SPACE_4 + crate::theme::SPACE_2);
+                ui.add_space(crate::theme::DENSE_GAP);
 
                 let list_w = crate::widgets::visible_width(ui);
                 let footer_h = ui.spacing().interact_size.y + ui.spacing().item_spacing.y;
@@ -278,6 +277,7 @@ impl RunPromptHost {
                             }
                         }
                         ui.add_space(crate::theme::SPACE_8 + crate::theme::SPACE_2);
+                        // section + dense
                     }
                 });
 
@@ -297,8 +297,8 @@ impl RunPromptHost {
                     ConfirmCancel::Cancel => cancel = true,
                     _ => {}
                 }
-            });
-        });
+            },
+        );
 
         if !open {
             cancel = true;
@@ -359,7 +359,10 @@ fn paint_atlas_list(
                 for name in rows {
                     let target = format!("{prog}{PROGRAM_DELIMITER}{name}");
                     let selected = current == &target;
-                    if ui.selectable_label(selected, format!("  {name}")).clicked() {
+                    let clicked = crate::widgets::list_selectable_row(ui, |ui, _| {
+                        ui.selectable_label(selected, format!("  {name}")).clicked()
+                    });
+                    if clicked {
                         *current = target;
                     }
                 }

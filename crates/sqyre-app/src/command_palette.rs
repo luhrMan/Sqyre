@@ -24,6 +24,7 @@ const MIN_TOP: f32 = 48.0;
 const MAX_TOP: f32 = 180.0;
 const CREATE_SCORE_PENALTY: u32 = 40;
 
+/// Shell / palette / toolbar / shortcut actions — one dispatch via [`SqyreApp::run_command`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum CommandKind {
     AddAction {
@@ -54,6 +55,15 @@ pub(crate) enum CommandKind {
         tab: EditorTab,
         program: String,
         entity: String,
+    },
+    /// Tree edit ops (toolbar + shortcuts; not listed in the palette catalog).
+    CopySelection,
+    CutSelection,
+    PasteClipboard,
+    UndoTree,
+    RedoTree,
+    NudgeSelection {
+        up: bool,
     },
 }
 
@@ -817,6 +827,13 @@ fn kind_priority(kind: &CommandKind) -> u8 {
         | CommandKind::ShowMacroList => 4,
         CommandKind::AddAction { .. } => 5,
         CommandKind::NewMacro | CommandKind::NewCatalogEntity { .. } => 6,
+        // Toolbar/shortcut-only — never scored in the palette catalog.
+        CommandKind::CopySelection
+        | CommandKind::CutSelection
+        | CommandKind::PasteClipboard
+        | CommandKind::UndoTree
+        | CommandKind::RedoTree
+        | CommandKind::NudgeSelection { .. } => 7,
     }
 }
 
@@ -834,7 +851,13 @@ fn is_static_command(kind: &CommandKind) -> bool {
         | CommandKind::OpenAiMacroBuilder
         | CommandKind::OpenYamlMacroBuilder
         | CommandKind::ShowMacroList
-        | CommandKind::NewCatalogEntity { .. } => true,
+        | CommandKind::NewCatalogEntity { .. }
+        | CommandKind::CopySelection
+        | CommandKind::CutSelection
+        | CommandKind::PasteClipboard
+        | CommandKind::UndoTree
+        | CommandKind::RedoTree
+        | CommandKind::NudgeSelection { .. } => true,
         CommandKind::OpenMacro { .. }
         | CommandKind::OpenProgram { .. }
         | CommandKind::OpenCatalogEntity { .. } => false,
@@ -875,7 +898,8 @@ fn score_field(query: &str, haystack: &str) -> Option<u32> {
 }
 
 impl SqyreApp {
-    pub(crate) fn run_palette_command(&mut self, ctx: &egui::Context, kind: CommandKind) {
+    /// Dispatch a shell command from the palette, toolbar, or shortcuts.
+    pub(crate) fn run_command(&mut self, ctx: &egui::Context, kind: CommandKind) {
         match kind {
             CommandKind::AddAction { type_key } => {
                 let Some(action) = self.add_action_picker.create_action(&type_key) else {
@@ -960,6 +984,24 @@ impl SqyreApp {
                     &self.workspace.catalog,
                     self.settings_ui.settings(),
                 );
+            }
+            CommandKind::CopySelection => {
+                let _ = self.copy_selection(ctx);
+            }
+            CommandKind::CutSelection => {
+                let _ = self.cut_selection(ctx);
+            }
+            CommandKind::PasteClipboard => {
+                let _ = self.paste_clipboard();
+            }
+            CommandKind::UndoTree => {
+                self.undo_tree();
+            }
+            CommandKind::RedoTree => {
+                self.redo_tree();
+            }
+            CommandKind::NudgeSelection { up } => {
+                let _ = self.nudge_selection(up);
             }
         }
     }
@@ -1132,6 +1174,72 @@ mod tests {
         ];
         let shown = titles("cli", &items);
         assert_eq!(shown.first().map(String::as_str), Some("Click"));
+    }
+
+    /// Toolbar + shortcut tree/shell ops share these `CommandKind`s via `run_command`
+    /// and must not appear as palette catalog rows (priority 7 / not collected).
+    fn shell_tree_dispatch_kinds() -> [CommandKind; 8] {
+        [
+            CommandKind::CopySelection,
+            CommandKind::CutSelection,
+            CommandKind::PasteClipboard,
+            CommandKind::UndoTree,
+            CommandKind::RedoTree,
+            CommandKind::NudgeSelection { up: true },
+            CommandKind::NudgeSelection { up: false },
+            CommandKind::OpenAddActionPicker,
+        ]
+    }
+
+    #[test]
+    fn shell_tree_kinds_are_static_and_absent_from_palette_catalog() {
+        for kind in shell_tree_dispatch_kinds() {
+            assert!(
+                is_static_command(&kind),
+                "{kind:?} must be a static shell command"
+            );
+            assert_eq!(
+                kind_priority(&kind),
+                match &kind {
+                    CommandKind::OpenAddActionPicker => 4,
+                    _ => 7,
+                },
+                "{kind:?} priority"
+            );
+        }
+        let macros = vec![Macro::new("demo", 0, vec![])];
+        let catalog = ProgramCatalog::default();
+        let items = collect_commands(sources(&macros, &catalog, &[], false));
+        for kind in shell_tree_dispatch_kinds() {
+            if matches!(kind, CommandKind::OpenAddActionPicker) {
+                assert!(
+                    items.iter().any(|i| i.kind == kind),
+                    "Add Action browse stays in the palette catalog"
+                );
+                continue;
+            }
+            assert!(
+                !items
+                    .iter()
+                    .any(|i| std::mem::discriminant(&i.kind) == std::mem::discriminant(&kind)),
+                "tree op {kind:?} must not be a palette catalog row"
+            );
+        }
+    }
+
+    #[test]
+    fn shell_tree_kinds_dispatch_through_run_command() {
+        let ctx = egui::Context::default();
+        let mut app = crate::SqyreApp::for_docs();
+        for kind in shell_tree_dispatch_kinds() {
+            // Smoke: each shared kind has a `run_command` arm (no panic).
+            app.run_command(&ctx, kind);
+        }
+        app.run_command(&ctx, CommandKind::OpenVariables);
+        assert!(
+            app.variables_panel.open,
+            "OpenVariables must go through the same dispatch as the toolbar"
+        );
     }
 
     #[test]

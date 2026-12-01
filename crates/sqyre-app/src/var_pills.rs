@@ -10,17 +10,17 @@ use sqyre_ui_model::{action_pastel_color, nested_var_ref_color, SummaryPill};
 use sqyre_validate::EntryValidation;
 
 use crate::paint_ctx::VarTheme;
-use crate::theme::{contrast_fg, paint_galley_centered, rgba, SPACE_2};
+use crate::paint_metrics::{PILL_NESTED_PAD_X, PILL_NESTED_PAD_Y};
+use crate::theme::{
+    chip_inner_margin, contrast_fg, paint_galley_centered, rgba, CHIP_PAD_X, CHIP_PAD_Y, SPACE_2,
+};
 use crate::widgets::elide::{single_line_galley, text_hover_if};
 
 const VAR_AC_LIMIT: usize = 12;
 
-const NESTED_MARGIN_X: i8 = 3;
-const NESTED_MARGIN_Y: i8 = 1;
+const NESTED_MARGIN_X: i8 = PILL_NESTED_PAD_X as i8;
+const NESTED_MARGIN_Y: i8 = PILL_NESTED_PAD_Y as i8;
 const NESTED_RADIUS: f32 = crate::paint_metrics::PILL_NESTED_RADIUS;
-/// Outer display padding (4×2).
-const OUTER_MARGIN_X: i8 = crate::theme::SPACE_4 as i8;
-const OUTER_MARGIN_Y: i8 = crate::theme::SPACE_2 as i8;
 const OUTER_RADIUS: f32 = crate::paint_metrics::PILL_OUTER_RADIUS;
 
 fn nested_fill(unknown: bool, is_dark: bool) -> Color32 {
@@ -134,7 +134,7 @@ fn outer_frame(
     // Measure content, then allocate chrome via allocate_exact_size (Frame::show
     // top-aligns and ignores parent Align::Center).
     let content_size = measure_content_size(ui, &mut add_contents);
-    let margin = Vec2::new(OUTER_MARGIN_X as f32, OUTER_MARGIN_Y as f32);
+    let margin = Vec2::new(CHIP_PAD_X, CHIP_PAD_Y);
     let size = content_size + margin * 2.0;
     let (rect, _) = ui.allocate_exact_size(size, Sense::hover());
     if fill.a() > 0 {
@@ -232,7 +232,7 @@ pub(crate) fn paint_summary_pill_limited(
         .layout_no_wrap(full.clone(), font, Color32::WHITE)
         .size()
         .x
-        + OUTER_MARGIN_X as f32 * 2.0;
+        + CHIP_PAD_X * 2.0;
     if full_width > max_width {
         return paint_flat_summary_pill(
             ui,
@@ -269,7 +269,7 @@ pub(crate) fn paint_summary_pill_tip(
         .layout_no_wrap(full.clone(), font, Color32::WHITE)
         .size()
         .x
-        + OUTER_MARGIN_X as f32 * 2.0;
+        + CHIP_PAD_X * 2.0;
     let at_row_start = ui.cursor().min.x <= ui.max_rect().left() + 0.5;
     if full_width > ui.available_width() && at_row_start && !sqyre_varref::contains(&pill.text) {
         // Long plain Type text: wrap inside the tip column (AccessKit exposes
@@ -279,7 +279,7 @@ pub(crate) fn paint_summary_pill_tip(
         return egui::Frame::new()
             .fill(fill)
             .corner_radius(egui::CornerRadius::same(OUTER_RADIUS as u8))
-            .inner_margin(egui::Margin::symmetric(OUTER_MARGIN_X, OUTER_MARGIN_Y))
+            .inner_margin(chip_inner_margin())
             .show(ui, |ui| {
                 ui.add(
                     egui::Label::new(egui::RichText::new(full).color(fg))
@@ -319,7 +319,7 @@ fn paint_flat_summary_pill(
 ) -> egui::Response {
     let fg = contrast_fg(fill);
     let font = egui::TextStyle::Small.resolve(ui.style());
-    let pad = Vec2::new(OUTER_MARGIN_X as f32 * 2.0, OUTER_MARGIN_Y as f32 * 2.0);
+    let pad = Vec2::new(CHIP_PAD_X * 2.0, CHIP_PAD_Y * 2.0);
     let galley = single_line_galley(ui, full, font, fg, (max_width - pad.x).max(0.0));
     let (rect, response) = ui.allocate_exact_size(galley.size() + pad, Sense::hover());
     ui.painter().rect(
@@ -1324,43 +1324,33 @@ mod tests {
                 ui.set_width(tip_w);
                 ui.set_max_width(tip_w);
                 crate::widgets::wrapped_row(ui, |ui| {
-                    crate::widgets::with_item_spacing(
-                        ui,
-                        Vec2::splat(crate::theme::SPACE_2),
-                        |ui| {
-                            let band_h = crate::paint_metrics::summary_pill_height(ui);
-                            // Leave only a narrow leftover so the expression cannot fit
-                            // mid-row (the old wrapping-Label overflow path).
-                            let prev_h = ui.spacing().interact_size.y;
-                            crate::widgets::with_interact_height(ui, band_h, |ui| {
-                                let spacer = crate::widgets::wrap_unit(ui, |ui| {
-                                    crate::widgets::with_interact_height(ui, prev_h, |ui| {
-                                        ui.allocate_exact_size(
-                                            egui::vec2(tip_w - 36.0, band_h),
-                                            Sense::hover(),
-                                        )
-                                        .1
-                                    })
+                    crate::widgets::with_dense_spacing(ui, |ui| {
+                        let band_h = crate::paint_metrics::summary_pill_height(ui);
+                        // Leave only a narrow leftover so the expression cannot fit
+                        // mid-row (the old wrapping-Label overflow path).
+                        let prev_h = ui.spacing().interact_size.y;
+                        crate::widgets::with_interact_height(ui, band_h, |ui| {
+                            let spacer = crate::widgets::wrap_unit(ui, |ui| {
+                                crate::widgets::with_interact_height(ui, prev_h, |ui| {
+                                    ui.allocate_exact_size(
+                                        egui::vec2(tip_w - 36.0, band_h),
+                                        Sense::hover(),
+                                    )
+                                    .1
                                 })
-                                .inner;
-                                spacer_max_y = spacer.rect.max.y;
-                                let painted = crate::widgets::wrap_unit(ui, |ui| {
-                                    crate::widgets::with_interact_height(ui, prev_h, |ui| {
-                                        paint_summary_pill_tip(
-                                            ui,
-                                            "setvariable",
-                                            &expr,
-                                            &known,
-                                            true,
-                                        )
-                                    })
+                            })
+                            .inner;
+                            spacer_max_y = spacer.rect.max.y;
+                            let painted = crate::widgets::wrap_unit(ui, |ui| {
+                                crate::widgets::with_interact_height(ui, prev_h, |ui| {
+                                    paint_summary_pill_tip(ui, "setvariable", &expr, &known, true)
                                 })
-                                .inner;
-                                tip_h = painted.rect.height();
-                                expr_min_y = painted.rect.min.y;
-                            });
-                        },
-                    );
+                            })
+                            .inner;
+                            tip_h = painted.rect.height();
+                            expr_min_y = painted.rect.min.y;
+                        });
+                    });
                 });
             });
             out.drop_without_applying_deltas();

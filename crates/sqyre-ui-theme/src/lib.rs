@@ -15,6 +15,25 @@ pub const SPACE_8: f32 = 8.0;
 /// Nest indent and CTA separation.
 pub const SPACE_12: f32 = 12.0;
 
+/// Dense control gap between [`SPACE_4`] and [`SPACE_8`] (picker grids, tip offset).
+///
+/// Prefer a single scale step when snapping is fine; use this only when the
+/// 6px rhythm is intentional (preserves existing dense layouts).
+pub const DENSE_GAP: f32 = SPACE_4 + SPACE_2;
+
+/// Hierarchical list / tree nest indent ([`SPACE_12`]).
+pub const NEST_INDENT: f32 = SPACE_12;
+
+/// Horizontal inner pad for chip / pill / pair chrome ([`SPACE_4`]).
+pub const CHIP_PAD_X: f32 = SPACE_4;
+/// Vertical inner pad for chip / pill / pair chrome ([`SPACE_2`]).
+pub const CHIP_PAD_Y: f32 = SPACE_2;
+
+/// [`CHIP_PAD_X`] × [`CHIP_PAD_Y`] frame margin for chips, pills, and paired controls.
+pub fn chip_inner_margin() -> egui::Margin {
+    egui::Margin::symmetric(CHIP_PAD_X as i8, CHIP_PAD_Y as i8)
+}
+
 /// Selectable list / button row height (points).
 ///
 /// Matches egui's default `Spacing::interact_size.y`. App theme locks
@@ -281,6 +300,18 @@ mod tests {
         assert_eq!(SPACE_4, 4.0);
         assert_eq!(SPACE_8, 8.0);
         assert_eq!(SPACE_12, 12.0);
+    }
+
+    #[test]
+    fn spacing_role_aliases_sit_on_the_scale() {
+        assert_eq!(DENSE_GAP, SPACE_4 + SPACE_2);
+        assert_eq!(NEST_INDENT, SPACE_12);
+        assert_eq!(CHIP_PAD_X, SPACE_4);
+        assert_eq!(CHIP_PAD_Y, SPACE_2);
+        assert_eq!(
+            chip_inner_margin(),
+            egui::Margin::symmetric(SPACE_4 as i8, SPACE_2 as i8)
+        );
     }
 
     #[test]

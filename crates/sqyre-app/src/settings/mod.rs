@@ -502,23 +502,22 @@ impl SettingsUi {
             return;
         }
         let mut open = self.open;
-        // Bounds only — settings owns sidebar/content ScrollAreas; outer window
-        // scroll produced phantom H bars when content claimed available_width.
-        crate::widgets::fit_dialog_popup(
-            egui::Window::new("User Settings")
-                .open(&mut open)
-                .default_size([680.0, 640.0])
-                .min_size([crate::widgets::FLOATER_MIN_EDITOR[0], 360.0])
-                .resizable(true),
+        // Bounds only — settings owns sidebar/content ScrollAreas; Esc is handled
+        // inside `ui` (clear search first, then close).
+        crate::widgets::show_floater(
             ctx,
-            settings_window_id(),
-            pending_scale,
-        )
-        .show(ctx, |ui| {
-            crate::widgets::fill_resize_body(ui, |ui| {
+            crate::widgets::FloaterOpts::panel(
+                "User Settings",
+                settings_window_id(),
+                &mut open,
+                [crate::widgets::FLOATER_MIN_EDITOR[0], 360.0],
+                [680.0, 640.0],
+                pending_scale,
+            ),
+            |ui| {
                 self.ui(ui, ctx, data, update, macro_hotkeys);
-            });
-        });
+            },
+        );
         // `ui` may clear `self.open` (Esc); Window `.open` may clear `open` (titlebar).
         self.open = open && self.open;
         if !self.open {

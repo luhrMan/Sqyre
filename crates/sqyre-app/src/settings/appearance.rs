@@ -169,13 +169,12 @@ impl SettingsUi {
         if setting_visible(q, section_hit, SETTING_FONT_SIZE) {
             ui.horizontal(|ui| {
                 ui.label("Font size:");
-                let mut v = self.settings.ui.ui_font_size;
-                if ui
-                    .add(crate::widgets::num_entry(&mut v).range(10..=28).speed(1))
-                    .on_hover_text(ht::SET_FONT_SIZE)
-                    .changed()
-                {
-                    self.settings.ui.ui_font_size = v;
+                if dirty_i32(
+                    ui,
+                    &mut self.settings.ui.ui_font_size,
+                    ht::SET_FONT_SIZE,
+                    |e| e.range(10..=28).speed(1),
+                ) {
                     self.mark_dirty();
                     Self::apply_appearance(ctx, &self.settings);
                 }
@@ -190,18 +189,11 @@ impl SettingsUi {
         if setting_visible(q, section_hit, SETTING_UI_SCALE) {
             ui.horizontal(|ui| {
                 ui.label("UI scale:");
-                let mut v = self.settings.ui.ui_scale;
-                if ui
-                    .add(
-                        crate::widgets::num_entry(&mut v)
-                            .range(MIN_UI_SCALE..=MAX_UI_SCALE)
-                            .speed(0.1)
-                            .fixed_decimals(1),
-                    )
-                    .on_hover_text(ht::SET_UI_SCALE)
-                    .changed()
-                {
-                    self.settings.ui.ui_scale = v;
+                if dirty_f32(ui, &mut self.settings.ui.ui_scale, ht::SET_UI_SCALE, |e| {
+                    e.range(MIN_UI_SCALE..=MAX_UI_SCALE)
+                        .speed(0.1)
+                        .fixed_decimals(1)
+                }) {
                     self.mark_dirty();
                     self.ui_scale_apply_pending = true;
                 }

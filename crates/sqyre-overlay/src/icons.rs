@@ -471,7 +471,7 @@ pub fn show_icon_picker_grid(
 ) -> Option<&'static str> {
     const CELL: f32 = sqyre_ui_theme::SPACE_8 * 4.0;
     /// Between SPACE_4 and SPACE_8; composed so the grid stays dense without a parallel scale.
-    const GAP: f32 = sqyre_ui_theme::SPACE_4 + sqyre_ui_theme::SPACE_2;
+    const GAP: f32 = sqyre_ui_theme::DENSE_GAP;
 
     // Search row: `desired_width(INFINITY)` fills leftover space without an
     // absolute min_width (absolute widths + item_spacing ratchet the parent).

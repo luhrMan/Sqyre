@@ -469,7 +469,7 @@ mod tests {
             let mut pane_ui = ui.new_child(egui::UiBuilder::new().max_rect(pane));
             pane_ui.set_clip_rect(pane);
             egui::Frame::new()
-                .inner_margin(egui::Margin::same(8))
+                .inner_margin(egui::Margin::same(crate::theme::SPACE_8 as i8))
                 .show(&mut pane_ui, |ui| {
                     let content = ui.max_rect();
                     frame_right = content.max.x + 8.0;

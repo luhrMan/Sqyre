@@ -23,7 +23,7 @@ Audience: casual automation beginners first. Prefer existing `theme::*` / `widge
 - [ ] Icon-first labels with `h::` / `ht::` tip text where a glyph fits ([icon-chrome](../../docs/examples/ui/icon-chrome.md))
 - [ ] Beginner path visible; advanced options collapsed by default ([progressive-disclosure](../../docs/examples/ui/progressive-disclosure.md))
 - [ ] Reused shared tokens/widgets; layout matches a sibling of the same kind
-- [ ] Density gaps use only `section_gap` / `element_gap` (sizes don’t scale with density)
+- [ ] Density gaps use only `section_gap` / `element_gap` (sizes don’t scale with density); layout pads use spacing **roles** ([spacing-roles](../../docs/examples/ui/spacing-roles.md)) — not new raw floats
 - [ ] Icon/custom widgets AccessKit-labeled; stable ids in loops (`id_salt` / domain id, never row index)
 
 ## Out of scope unless asked

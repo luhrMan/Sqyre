@@ -47,7 +47,7 @@ pub const IMAGE_ZOOM_DEFAULT: f32 = 0.92;
 const IMAGE_ZOOM_WHEEL_STEP: f32 = 0.035;
 /// Typical egui wheel notch size in points of `smooth_scroll_delta.y`.
 const IMAGE_ZOOM_SCROLL_NOTCH: f32 = 50.0;
-const IMAGE_PAN_EDGE_PAD: f32 = 32.0;
+const IMAGE_PAN_EDGE_PAD: f32 = crate::theme::SPACE_8 * 4.0;
 
 /// Zoom 1.0 = fit in viewport; values above enlarge. Pan is in viewport pixels.
 /// Default / reset uses [`IMAGE_ZOOM_DEFAULT`] (slightly zoomed out).

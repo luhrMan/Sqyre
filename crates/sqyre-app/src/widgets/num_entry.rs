@@ -19,7 +19,7 @@ const STEPPER_W: f32 = 12.0;
 const STEPPER_INSET: f32 = 1.0;
 /// Raster size of the cached stepper glyph textures.
 const STEPPER_TEX_PX: u32 = 64;
-/// Vertical inset around the glyph inside the stepper zone.
+/// Vertical inset around the glyph inside the stepper zone (paint; off layout scale).
 const GLYPH_PAD: f32 = 3.0;
 /// Hold-to-repeat: pause before auto-stepping, then delay between steps.
 const REPEAT_DELAY: f64 = 0.45;
@@ -595,18 +595,7 @@ mod tests {
     use egui_kittest::kittest::Queryable;
 
     fn pointer_click<T: 'static>(harness: &mut egui_kittest::Harness<'_, T>, at: egui::Pos2) {
-        harness.hover_at(at);
-        harness.run_steps(2);
-        for pressed in [true, false] {
-            harness.input_mut().events.push(egui::Event::PointerButton {
-                pos: at,
-                button: egui::PointerButton::Primary,
-                pressed,
-                modifiers: Modifiers::NONE,
-            });
-            harness.run_steps(1);
-        }
-        harness.run_steps(2);
+        crate::widgets::test_util::pointer_click(harness, at, egui::PointerButton::Primary);
     }
 
     fn harness(range: RangeInclusive<i32>) -> egui_kittest::Harness<'static, i32> {

@@ -156,12 +156,12 @@ pub(crate) fn paint_preview_coord_chip(
     validation: &EntryValidation,
     help: &str,
 ) {
-    const PAD_X: f32 = 8.0;
+    const PAD_X: f32 = crate::theme::SPACE_8;
     const MIN_EDIT_W: f32 = 28.0;
     const CHIP_H: f32 = 22.0;
     const STEP_W: f32 = 18.0;
-    const GAP: f32 = 2.0;
-    const EDGE_PAD: f32 = 6.0;
+    const GAP: f32 = crate::theme::SPACE_2;
+    const EDGE_PAD: f32 = crate::theme::DENSE_GAP;
 
     let id = ui.id().with(("preview_coord", placeholder));
     let mode_id = id.with("num_or_var_mode");

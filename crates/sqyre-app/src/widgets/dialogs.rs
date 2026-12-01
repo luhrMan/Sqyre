@@ -315,6 +315,144 @@ pub fn fit_dialog_popup<'a>(
     fit_dialog_common(window, ctx, id, pending_scale)
 }
 
+/// Shared options for [`show_floater`] — Window + fit + optional fill/Esc.
+pub struct FloaterOpts<'a> {
+    pub title: egui::WidgetText,
+    pub id: egui::Id,
+    pub open: &'a mut bool,
+    pub min_size: [f32; 2],
+    pub default_size: [f32; 2],
+    pub pending_scale: Option<&'a ViewportScaleEvent>,
+    pub collapsible: bool,
+    pub resizable: bool,
+    /// Wrap `add_contents` in [`fill_resize_body`] (resizable panel bodies).
+    pub fill_body: bool,
+    pub title_bar: bool,
+    pub order: Option<egui::Order>,
+    pub anchor: Option<(egui::Align2, egui::Vec2)>,
+    pub default_pos: Option<egui::Pos2>,
+    /// When true, [`consume_escape`] after the body clears `*open`.
+    pub escape_closes: bool,
+}
+
+impl<'a> FloaterOpts<'a> {
+    /// Resizable panel defaults: fill body, collapsible title bar, no Esc wire-up.
+    pub fn panel(
+        title: impl Into<egui::WidgetText>,
+        id: egui::Id,
+        open: &'a mut bool,
+        min_size: [f32; 2],
+        default_size: [f32; 2],
+        pending_scale: Option<&'a ViewportScaleEvent>,
+    ) -> Self {
+        Self {
+            title: title.into(),
+            id,
+            open,
+            min_size,
+            default_size,
+            pending_scale,
+            collapsible: true,
+            resizable: true,
+            fill_body: true,
+            title_bar: true,
+            order: None,
+            anchor: None,
+            default_pos: None,
+            escape_closes: false,
+        }
+    }
+
+    pub fn collapsible(mut self, collapsible: bool) -> Self {
+        self.collapsible = collapsible;
+        self
+    }
+
+    pub fn fill_body(mut self, fill: bool) -> Self {
+        self.fill_body = fill;
+        self
+    }
+
+    pub fn escape_closes(mut self, escape: bool) -> Self {
+        self.escape_closes = escape;
+        self
+    }
+
+    pub fn order(mut self, order: egui::Order) -> Self {
+        self.order = Some(order);
+        self
+    }
+
+    pub fn anchor(mut self, align: egui::Align2, offset: egui::Vec2) -> Self {
+        self.anchor = Some((align, offset));
+        self
+    }
+
+    pub fn default_pos(mut self, pos: egui::Pos2) -> Self {
+        self.default_pos = Some(pos);
+        self
+    }
+}
+
+/// Constrained floating window: `fit_dialog_popup` + optional [`fill_resize_body`] / Esc.
+///
+/// Prefer this over hand-rolling `Window::new` + fit + fill for panel floaters.
+/// Leave specialized chrome (command palette, chord record, tip shells) on the
+/// lower-level helpers.
+pub fn show_floater(
+    ctx: &egui::Context,
+    opts: FloaterOpts<'_>,
+    add_contents: impl FnOnce(&mut egui::Ui),
+) {
+    let FloaterOpts {
+        title,
+        id,
+        open,
+        min_size,
+        default_size,
+        pending_scale,
+        collapsible,
+        resizable,
+        fill_body,
+        title_bar,
+        order,
+        anchor,
+        default_pos,
+        escape_closes,
+    } = opts;
+
+    let mut open_flag = *open;
+    let mut window = egui::Window::new(title)
+        .open(&mut open_flag)
+        .collapsible(collapsible)
+        .resizable(resizable)
+        .default_size(default_size)
+        .min_size(min_size)
+        .title_bar(title_bar);
+    if let Some(order) = order {
+        window = window.order(order);
+    }
+    if let Some((align, offset)) = anchor {
+        window = window.anchor(align, offset);
+    }
+    if let Some(pos) = default_pos {
+        window = window.default_pos(pos);
+    }
+
+    let mut escaped = false;
+    fit_dialog_popup(window, ctx, id, pending_scale).show(ctx, |ui| {
+        if fill_body {
+            fill_resize_body(ui, add_contents);
+        } else {
+            add_contents(ui);
+        }
+        if escape_closes {
+            escaped = consume_escape(ui);
+        }
+    });
+    *open = open_flag && !escaped;
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SaveCancel {
     None,

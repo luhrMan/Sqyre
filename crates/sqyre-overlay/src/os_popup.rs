@@ -7,8 +7,8 @@
 
 use sqyre_persist::{DEFAULT_OVERLAY_FALLBACK_SCREEN_H, DEFAULT_OVERLAY_FALLBACK_SCREEN_W};
 
-/// Gap between an overlay button and its tip.
-pub const TIP_GAP_PX: i32 = 6;
+/// Gap between an overlay button and its tip ([`sqyre_ui_theme::DENSE_GAP`]).
+pub const TIP_GAP_PX: i32 = sqyre_ui_theme::DENSE_GAP as i32;
 
 /// Desktop monitor rectangle in physical pixels (`w`/`h` are extents).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -130,6 +130,11 @@ mod tests {
             h: 1080,
         };
         assert_eq!(clamp_popup_origin(3800, 1000, 200, 150, mon), (3640, 930));
+    }
+
+    #[test]
+    fn tip_gap_matches_dense_gap_role() {
+        assert_eq!(TIP_GAP_PX, sqyre_ui_theme::DENSE_GAP as i32);
     }
 
     #[test]

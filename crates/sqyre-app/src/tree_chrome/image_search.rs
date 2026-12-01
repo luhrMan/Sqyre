@@ -1,10 +1,9 @@
 //! Image-search thumbnails, overflow pill, and view-tip helpers for tree rows.
 
-use super::{
-    paint_pill, rgba, PILL_MARGIN_X, TARGET_THUMB_GAP, TARGET_THUMB_MAX_H, TARGET_THUMB_MAX_W,
-};
+use super::{paint_pill, rgba, TARGET_THUMB_GAP, TARGET_THUMB_MAX_H, TARGET_THUMB_MAX_W};
 use crate::icon_cache::IconCache;
 use crate::pickers::attach_item_icon_tooltip;
+use crate::theme::CHIP_PAD_X;
 use eframe::egui::{self, Color32, Sense, Vec2};
 use sqyre_domain::{Action, ActionKind};
 use sqyre_persist::CatalogView;
@@ -35,7 +34,7 @@ fn overflow_pill_width(ui: &egui::Ui, hidden: usize) -> f32 {
     let galley = ui
         .painter()
         .layout_no_wrap(format!("+{hidden}"), font, Color32::WHITE);
-    galley.size().x + PILL_MARGIN_X as f32 * 2.0
+    galley.size().x + CHIP_PAD_X * 2.0
 }
 
 fn target_thumb_size(
@@ -911,7 +910,7 @@ mod tests {
     #[test]
     fn visible_thumbs_fill_available_width() {
         const THUMB: f32 = 18.0;
-        const GAP: f32 = 2.0;
+        const GAP: f32 = crate::theme::SPACE_2;
         const PILL: f32 = 30.0;
         assert_eq!(image_search_visible_thumbs(3, 200.0, THUMB, GAP, PILL), 3);
         assert_eq!(image_search_visible_thumbs(2, 38.0, THUMB, GAP, PILL), 2);

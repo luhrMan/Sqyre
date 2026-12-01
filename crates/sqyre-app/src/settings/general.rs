@@ -19,21 +19,19 @@ impl SettingsUi {
                     self.mark_dirty();
                 }
                 ui.label("Keep at most:");
-                let mut v = self.settings.runtime.action_log_max_entries;
-                if ui
-                    .add(
-                        crate::widgets::num_entry(&mut v)
-                            .range(
-                                sqyre_persist::MIN_ACTION_LOG_MAX_ENTRIES
-                                    ..=sqyre_persist::MAX_ACTION_LOG_MAX_ENTRIES,
-                            )
-                            .speed(100)
-                            .suffix(" entries"),
-                    )
-                    .on_hover_text(ht::SET_LOG_CAP)
-                    .changed()
-                {
-                    self.settings.runtime.action_log_max_entries = v;
+                if dirty_i32(
+                    ui,
+                    &mut self.settings.runtime.action_log_max_entries,
+                    ht::SET_LOG_CAP,
+                    |e| {
+                        e.range(
+                            sqyre_persist::MIN_ACTION_LOG_MAX_ENTRIES
+                                ..=sqyre_persist::MAX_ACTION_LOG_MAX_ENTRIES,
+                        )
+                        .speed(100)
+                        .suffix(" entries")
+                    },
+                ) {
                     self.mark_dirty();
                 }
             });
@@ -41,23 +39,16 @@ impl SettingsUi {
 
         #[cfg(feature = "native-runtime")]
         if setting_visible(q, section_hit, SETTING_WORKER_THREADS) {
+            let max = sqyre_persist::available_worker_threads();
+            let tip = format!(
+                "How many CPU threads Sqyre may use for image search, find pixel, and capture conversion (1–{max} on this machine). Default is {} (16 or fewer). Restart Sqyre after changing.",
+                sqyre_persist::default_worker_threads()
+            );
             ui.horizontal(|ui| {
                 ui.label("CPU threads for image work:");
-                let max = sqyre_persist::available_worker_threads();
-                let mut v = self.settings.runtime.worker_threads;
-                if ui
-                    .add(
-                        crate::widgets::num_entry(&mut v)
-                            .range(sqyre_persist::MIN_WORKER_THREADS..=max)
-                            .speed(1),
-                    )
-                    .on_hover_text(format!(
-                        "How many CPU threads Sqyre may use for image search, find pixel, and capture conversion (1–{max} on this machine). Default is {} (16 or fewer). Restart Sqyre after changing.",
-                        sqyre_persist::default_worker_threads()
-                    ))
-                    .changed()
-                {
-                    self.settings.runtime.worker_threads = v;
+                if dirty_i32(ui, &mut self.settings.runtime.worker_threads, &tip, |e| {
+                    e.range(sqyre_persist::MIN_WORKER_THREADS..=max).speed(1)
+                }) {
                     self.mark_dirty();
                 }
                 ui.label(format!("of {max}"));

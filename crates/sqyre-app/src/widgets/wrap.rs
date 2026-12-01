@@ -24,6 +24,13 @@ pub fn with_item_spacing<R>(
     out
 }
 
+/// Dense-cluster spacing ([`crate::theme::SPACE_2`]) for icon packs, thumb strips, pill segments.
+///
+/// Prefer this over a local `2.0` / `SPACE_2` `item_spacing` override (spacing-roles map).
+pub fn with_dense_spacing<R>(ui: &mut egui::Ui, f: impl FnOnce(&mut egui::Ui) -> R) -> R {
+    with_item_spacing(ui, egui::Vec2::splat(crate::theme::SPACE_2), f)
+}
+
 /// Temporarily set `interact_size.y`, run `f`, then restore the previous value.
 pub fn with_interact_height<R>(
     ui: &mut egui::Ui,
