@@ -38,13 +38,13 @@ Sqyre is a Rust Cargo workspace (egui desktop automation app + Android); the rep
 
 ## Detailed guidance
 
-Remaining Cursor-specific rules live in [`.cursor/rules/`](.cursor/rules/); shared skills live in [`.agents/skills/`](.agents/skills/) and are discovered by both Cursor and OpenCode:
+Universal policies live in this file and nested `AGENTS.md` files. Shared skills live in [`.agents/skills/`](.agents/skills/) and are discovered by both Cursor and OpenCode; machine-specific skills such as Git identity remain local and gitignored:
 
 | Topic | File |
 |-------|------|
 | Example Maps (UI/runtime behavior SoT) | [`docs/examples/README.md`](docs/examples/README.md), `.agents/skills/example-mapping` |
 | Crate layering, hubs, capture/diag | [`crates/AGENTS.md`](crates/AGENTS.md), `.agents/skills/crate-boundaries` |
-| Git identity (local, gitignored) | `git-identity.mdc` |
+| Git identity (local, gitignored) | `.agents/skills/git-identity` |
 | Platforms, `#[cfg]`, shared vs FFI modules | `.agents/skills/cross-platform` |
 | Rust style, errors, unsafe, logging | [`crates/AGENTS.md`](crates/AGENTS.md) |
 | Quality gate | `.agents/skills/verify-new-code` |

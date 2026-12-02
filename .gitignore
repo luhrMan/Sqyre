@@ -72,7 +72,7 @@ dhat-heap.json
 
 docs/blog
 .cursor/cli.json
-.cursor/rules/git-identity.mdc
+.agents/skills/git-identity/
 sqyre-timelapse.mp4
 
 # Graphify local knowledge graph (generated; rebuild with `graphify update .`)
