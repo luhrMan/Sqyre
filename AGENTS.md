@@ -52,7 +52,7 @@ Remaining Cursor-specific rules live in [`.cursor/rules/`](.cursor/rules/); shar
 | egui layout/popup/focus/scroll helpers → maps | `egui-layout-gotchas.mdc` |
 | Persisted UI write-back → map | `persisted-ui-state.mdc` |
 | UI usability checklist → map index | `ui-usability.mdc`, [`docs/examples/ui/usability.md`](docs/examples/ui/usability.md) |
-| Devcontainer release parity | `devcontainer-release-parity.mdc` |
+| Devcontainer release parity | `.agents/skills/devcontainer-release-parity` |
 | Debugging from logs | `.agents/skills/debug-from-logs` |
 | Headless tooltip/popup/focus/persist tests | `.agents/skills/egui-interaction-testing` |
 | Wayland/desktop parity, probe | `.agents/skills/linux-desktop-parity` |
