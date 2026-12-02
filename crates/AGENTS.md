@@ -1,0 +1,49 @@
+# Crate agent guide
+
+Apply these constraints throughout `crates/`. Use the `cross-platform` skill for platform/FFI/target-specific work and `crate-boundaries` for detailed hub-extraction guidance.
+
+## Dependency boundaries
+
+Keep dependency arrows downward:
+
+```text
+sqyre-app / sqyre-overlay
+        ↓
+sqyre-executor / sqyre-hotkeys / …
+        ↓
+sqyre-ports  ← traits, errors, geometry, shared diag façade
+        ↑
+sqyre-capture / platform adapters implement ports
+        ↑
+sqyre-domain ← sqyre-persist, -serialize, -validate, -ui-model
+```
+
+- `sqyre-domain` never imports app, capture, executor, or overlay. `sqyre-ports` never imports app, executor, capture, or overlay.
+- Platform crates implement ports traits; they do not become the app's public capture API. UI/editor/executor capture goes through `ScreenCapturer`, `OsCapturer`, or shared capturer helpers—not platform modules.
+- Use `sqyre_ports` for `note`, `event_log`, `cap_log`, `mark_site`, and log-dir helpers. Do not add a `sqyre-capture` dependency for diagnostics alone. Legitimate app→capture wiring belongs at the native shell boundary and should stay narrow.
+- Mutate `ProgramCatalog` only in `sqyre-persist` and tests; give paint-only UI narrow read views or slices. Partition settings by ownership instead of growing `UserSettings` indiscriminately.
+- Prefer extracting subsystem types over adding fields or `impl` blocks to `SqyreApp`, `DataEditor`, catalog/settings hubs, or multi-thousand-line platform files. Update all call sites in the same structural change.
+
+## Errors and API shape
+
+- Follow the Rust API Guidelines. Library crates use `thiserror` enums; no `anyhow`, `Box<dyn Error>`, or `Result<_, String>` in new/touched APIs. Preserve causes with `#[from]`/`#[source]`.
+- Use `unwrap`/`expect` only in tests or truly unreachable paths with a reason. Do not swallow errors without a one-line reason. Never panic out of FFI callbacks.
+- No `#[non_exhaustive]` on workspace types; exhaustive matches should surface call sites on breaking changes.
+- Do not add compatibility shims such as `#[deprecated]`, alias re-exports, `_legacy`/`_v2` functions, or serde aliases/defaults solely to read old formats. Update `sqyre-validate` and serde round-trip tests when on-disk formats change.
+
+## Clippy and unsafe
+
+- CI runs Clippy with warnings denied. Fix at the source; if unavoidable, use `#[expect(clippy::…, reason = "…")]` on the smallest item, never broad `#[allow]` or weaker workspace lints.
+- Use `unsafe` only for FFI or proven invariants, never to dodge the borrow checker. Wrap raw handles in owned types with `Drop`.
+- Put `// SAFETY:` on every `unsafe` block and `unsafe impl Send/Sync`, `# Safety` docs on every `unsafe fn`, and explicit `unsafe {}` around operations inside unsafe functions.
+
+## Concurrency
+
+- Prefer `parking_lot` locks. Bind and drop guards before blocking I/O, capture, or calls that take other locks; edition 2021 `if let`/`match` temporaries can otherwise live through all arms.
+- Async is confined to portal-related code (`ashpd` plus `pollster::block_on` on a dedicated thread). No tokio/async-std; never block the egui frame—spawn work and poll.
+
+## Logging
+
+- Use the `sqyre_ports` diag façade for native diagnostics, executor run logging through `Executor::log` / `log_timing`, and `crate::log::warn` for app user-facing stderr.
+- Lower crates return errors; a detached thread with no caller may use `eprintln!("sqyre-<crate>: …")`. `println!` belongs only in CLI bins, `--version`/`--help`, and `build.rs`. No `tracing`, `env_logger`, or `log`.
+- Never log restore tokens, typed text, or clipboard contents. Do not add per-frame or per-action hot-path diag spam.

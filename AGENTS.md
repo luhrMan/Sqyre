@@ -31,8 +31,8 @@ Sqyre is a Rust Cargo workspace (egui desktop automation app + Android); the rep
 - Commit during the change: when a unit is independently correct, commit it before the next unit starts (`.agents/skills/commit-quality-review`). One concern per commit. Do not wait to be asked, and do not batch a list into one uncommitted diff.
 - No backwards compatibility: change APIs, call sites, schemas, and migrations directly; no shims, aliases, deprecations, dual code paths, or legacy-only defaults. Preserve old behavior only when the user explicitly requests it.
 - Platform code uses `#[cfg(...)]` modules, never platform APIs inside `if cfg!(...)`. One OS-neutral public surface (`OsCapturer`, `OsWindowFocuser`); shared OS-neutral logic lives beside platform files (`cross-platform`).
-- Crate arrows stay downward: UI/executor use ports traits; do not grow `SqyreApp` / catalog / settings hubs when a narrower type works (`crate-boundaries`).
-- Library errors use `thiserror`; diag via ports façade (capture may implement); run logs via executor — not `println!` / `tracing`.
+- Crate arrows stay downward: UI/executor use ports traits; do not grow `SqyreApp` / catalog / settings hubs when a narrower type works (`.agents/skills/crate-boundaries`).
+- Library errors use `thiserror`; diag via the `sqyre_ports` façade; run logs via executor—not `println!` / `tracing`. Never log restore tokens, typed text, or clipboard contents.
 - Headless CI: tests must not need a display, portal, or `/dev/input`.
 - Git: author/committer is the repo owner; no AI/tool attribution, trailers, or co-authors in commits, branches, or PRs.
 
@@ -43,10 +43,10 @@ Remaining Cursor-specific rules live in [`.cursor/rules/`](.cursor/rules/); shar
 | Topic | File |
 |-------|------|
 | Example Maps (UI/runtime behavior SoT) | [`docs/examples/README.md`](docs/examples/README.md), `example-mapping.mdc` |
-| Crate layering, hubs, capture/diag | `crate-boundaries.mdc` |
+| Crate layering, hubs, capture/diag | [`crates/AGENTS.md`](crates/AGENTS.md), `.agents/skills/crate-boundaries` |
 | Git identity (local, gitignored) | `git-identity.mdc` |
 | Platforms, `#[cfg]`, shared vs FFI modules | `cross-platform.mdc` |
-| Rust style, errors, unsafe, logging | `rust-style.mdc` |
+| Rust style, errors, unsafe, logging | [`crates/AGENTS.md`](crates/AGENTS.md) |
 | Quality gate | `verify-new-code.mdc` |
 | Tests, coverage floors, perf budgets | `testing.mdc` |
 | egui layout/popup/focus/scroll helpers → maps | `egui-layout-gotchas.mdc` |

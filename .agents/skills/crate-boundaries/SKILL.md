@@ -1,0 +1,59 @@
+---
+name: crate-boundaries
+description: >-
+  Review Sqyre crate layering, capture/diag boundaries, catalog/settings read
+  models, and hub extraction. Use when changing crate dependencies, adding app
+  or DataEditor state, threading catalogs/settings through UI, splitting large
+  modules, or reviewing wrong-layer and hub-growth risks.
+---
+
+# Crate boundaries
+
+The universal invariants live in [`crates/AGENTS.md`](../../../crates/AGENTS.md). Use this skill for detailed extraction and wrong-layer decisions; do not duplicate that policy here.
+
+## Capture and diag decisions
+
+- UI/editor/executor capture goes through `ScreenCapturer`, `OsCapturer`, or shared capturer helpers—not `sqyre_capture::linux::*`, `win_capture`, or portal modules.
+- Use `sqyre_ports` for diagnostics. Do not add or deepen app→capture edges for logging alone; capture code may use the ports façade internally.
+- Legitimate app→capture wiring is limited to the native shell/session boundary or `native-runtime` code that must call OS capture entry points. Prefer shrinking that set.
+
+## Catalog and settings
+
+- Mutate `ProgramCatalog` only in `sqyre-persist` and tests. UI takes a narrow read view or snapshot; do not thread the whole catalog into paint, tooltips, or palettes unless mutation is required.
+- Partition runtime preferences and UI layout chrome by owner. Defaults live on the partition that owns them; see [`persisted-ui.md`](../../../docs/examples/ui/persisted-ui.md).
+
+## Hub extraction inventory
+
+| Hub | Prefer |
+|-----|--------|
+| `SqyreApp` | New subsystem types/modules and `impl` blocks on extracted types—not more `SqyreApp` fields |
+| `DataEditor` | Owned sub-states (`EditorNav`, `FormDrafts`, `EditorPrompts`, `PreviewState`, `BackgroundJobs`, `MatchCheckTool`); paint/list take `CatalogView` / `CatalogPaint`; `DataEditorCtx` remains the mutable persist/jobs host |
+| `ProgramCatalog` | Read-only views for UI; mutation API stays in persist |
+| `UserSettings` / settings UI | Partitioned structs and smaller settings panels |
+| `x11_buttons` / `win_buttons` / large portal files | Shared OS-neutral modules beside platform files (`cross-platform`) |
+
+Already-extracted app hosts—compose these rather than flattening them back onto `SqyreApp`:
+
+| Type | Owns |
+|------|------|
+| `MacroListPanel` | Left macro-list open/filter/delete-confirm |
+| `ViewportScaleState` | Main-viewport size tracker and one-frame dialog scale event |
+| `paint_metrics` | Shared row/pill sizing used by `tree_chrome` and `var_pills` without a cycle |
+
+Treat a multi-thousand-line file or a type imported by unrelated modules as a signal to extract before adding. A hub split is one concern: update all call sites in that change and leave no shims.
+
+## Wrong-layer examples
+
+```text
+❌ sqyre-app imports portal_pipewire / win_capture for a frame
+✅ sqyre-app uses ScreenCapturer / shared_capturer
+
+❌ New UI module uses sqyre_capture::note and adds a capture dependency
+✅ UI uses sqyre_ports::note without a capture dependency
+
+❌ Pass &mut ProgramCatalog into a paint-only helper
+✅ Pass a CatalogView or only the needed slice
+
+❌ Add another field to SqyreApp for a self-contained panel
+✅ Own state on the panel type; SqyreApp only holds/composes it
+```
