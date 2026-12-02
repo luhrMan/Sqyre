@@ -26,9 +26,10 @@ Sqyre is a Rust Cargo workspace (egui desktop automation app + Android); the rep
 
 ## Essentials
 
-- Done means `make fmt && make check && make test` pass on the tip.
-- Commit during the change: when a unit is independently correct, commit it before the next unit starts (`incremental-commits.mdc`). One concern per commit. Do not wait to be asked, and do not batch a list into one uncommitted diff.
-- No backwards compatibility: change APIs and call sites directly; no shims, aliases, or dual code paths.
+- Done means `make fmt && make check && make test` pass on the tip. Review every commit in scope and give an explicit pass/issues verdict; green checks alone are not a review.
+- Ask before consequential guesses about goals, scope, approach, destructive actions, or missing inputs. Infer trivial choices from project conventions, batch concrete questions early, and treat unanswered Example Map **Questions** as blocking unless explicitly deferred.
+- Commit during the change: when a unit is independently correct, commit it before the next unit starts (`.agents/skills/commit-quality-review`). One concern per commit. Do not wait to be asked, and do not batch a list into one uncommitted diff.
+- No backwards compatibility: change APIs, call sites, schemas, and migrations directly; no shims, aliases, deprecations, dual code paths, or legacy-only defaults. Preserve old behavior only when the user explicitly requests it.
 - Platform code uses `#[cfg(...)]` modules, never platform APIs inside `if cfg!(...)`. One OS-neutral public surface (`OsCapturer`, `OsWindowFocuser`); shared OS-neutral logic lives beside platform files (`cross-platform`).
 - Crate arrows stay downward: UI/executor use ports traits; do not grow `SqyreApp` / catalog / settings hubs when a narrower type works (`crate-boundaries`).
 - Library errors use `thiserror`; diag via ports façade (capture may implement); run logs via executor — not `println!` / `tracing`.
@@ -41,11 +42,8 @@ Remaining Cursor-specific rules live in [`.cursor/rules/`](.cursor/rules/); shar
 
 | Topic | File |
 |-------|------|
-| Ask before consequential guesses | `ask-on-ambiguity.mdc` |
 | Example Maps (UI/runtime behavior SoT) | [`docs/examples/README.md`](docs/examples/README.md), `example-mapping.mdc` |
-| No compat shims | `no-backwards-compatibility.mdc` |
 | Crate layering, hubs, capture/diag | `crate-boundaries.mdc` |
-| Commit per bullet/surface — bisectable | `incremental-commits.mdc` |
 | Git identity (local, gitignored) | `git-identity.mdc` |
 | Platforms, `#[cfg]`, shared vs FFI modules | `cross-platform.mdc` |
 | Rust style, errors, unsafe, logging | `rust-style.mdc` |
