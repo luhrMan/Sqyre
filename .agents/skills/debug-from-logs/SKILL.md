@@ -27,14 +27,14 @@ If the user has not reproduced with `SQYRE_DIAG=1`, ask them to (or run it yours
 
 ## Where logs live
 
-Default dir: `~/.sqyre` (`sqyre_capture::diag::log_dir()`, set at app startup).
+Default dir: `~/.sqyre` (`sqyre_ports::log_dir()`, set at app startup).
 
 | File | When written | Use for |
 |------|----------------|---------|
 | `last_site.txt` | Always (`mark_site`) | Hard abort / hang: last code site |
 | `crash.log` | Panic hook | Panic location, payload, backtrace, last site |
 | `diag.log` | Only if `SQYRE_DIAG=1`/`true`/`yes` | Timeline of `note` / `event_log` / `cap_log` |
-| `mem.log` | Only if `SQYRE_MEM=1`/`true`/`yes` (`SQYRE_MEM_INTERVAL_MS`, default 5000, min 500) | RSS / search-cache samples; markers `SQYRE_MEM=sample` / `SQYRE_MEM=grow` |
+| `mem.log` | If `SQYRE_MEM=1`/`true`/`yes` or Settings → Diagnostics → Memory logging is enabled (`SQYRE_MEM_INTERVAL_MS`, default 5000, min 500) | RSS / search-cache samples; markers `SQYRE_MEM=sample` / `SQYRE_MEM=grow` |
 
 Stderr always gets `sqyre: …` lines from `diag::note` and `crate::log::warn`. Terminals folder and the user's run output count as logs.
 
@@ -50,10 +50,10 @@ Macro/action issues: executor `ActionLogger` lines (`ctx.log`, `log_timing`, `lo
 
 ## APIs (use these, not `println!` / `tracing` / `log`)
 
-Native / X11 / Win32 / overlay / probe:
+Native / X11 / Win32 / overlay / probe — use the **ports diag façade** so non-capture crates do not depend on `sqyre-capture` for logging (`crates/AGENTS.md`). Capture may call the same functions internally.
 
 ```rust
-use sqyre_capture::{cap_log, event_log, mark_site, note};
+use sqyre_ports::{cap_log, event_log, mark_site, note};
 
 mark_site("preview:finish_texture:before_gpu"); // abort breadcrumb; always disk
 note("overlay: grab arm failed");               // stderr; diag.log if SQYRE_DIAG
