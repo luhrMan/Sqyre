@@ -7,7 +7,7 @@ description: Verify and implement GNOME, Plasma, and Cosmic desktop parity for S
 
 ## Goal
 
-Reach **full parity tier** on the user's graphical Linux session. Do not treat `open_or_skip` tests or a clean `cargo build` as success.
+Reach **full parity tier** on the user's graphical Linux session and inspect the individual capabilities required by the task. Do not treat `open_or_skip` tests, a clean `cargo build`, or probe exit code `0` alone as success.
 
 ## Agent loop
 
@@ -28,6 +28,8 @@ Required caps (default `--require`): `capture.open`, `capture.rect`, `windows.li
 | 1 | One or more required capabilities failed |
 | 2 | Probe infrastructure error (serialize, bad args) |
 
+Exit `0` accepts `skip` and the default required list does not include every portal capability. Confirm each task-relevant capability is actually `ok`; for GlobalShortcuts work, inspect `portal.global_shortcuts` and exercise binding separately rather than relying on `hotkeys.start=ok` through evdev.
+
 ## Log markers (grep `~/.sqyre/diag.log` with `SQYRE_DIAG=1`)
 
 ```
@@ -47,7 +49,8 @@ SQYRE_PROBE parity_tier=… ms=…
 | Issue | GNOME | Plasma/KDE | Cosmic |
 |-------|-------|------------|--------|
 | Screen recording | Settings → Privacy → Screen Recording | System Settings → Privacy & Security → Screen Recording | COSMIC Settings → Privacy → Screen Capture |
-| Synthetic input | `sudo usermod -aG input $USER` then re-login | same | same |
+| Wayland synthetic input | RemoteDesktop prompt → Allow Remote Interaction | RemoteDesktop prompt → Allow Remote Interaction | RemoteDesktop prompt → Allow Remote Interaction |
+| evdev hotkeys/fallback | `sudo usermod -aG input $USER` then re-login, or equivalent seat access | same | same |
 | Global shortcuts | Portal / Settings → Keyboard | Portal / System Settings | Portal (evolving) |
 
 Pure Wayland without XWayland needs `portal-capture` (libpipewire ≥ 1.0 dev headers — Ubuntu 24.04+). Linux Makefile targets (`make`, `make release`, `make probe`, bundles) enable it; plain `cargo build` does not.
@@ -63,7 +66,8 @@ Pure Wayland without XWayland needs `portal-capture` (libpipewire ≥ 1.0 dev he
 crates/sqyre-capture/src/linux/
   session.rs          # X11 / XWayland / portal detection
   wayland/            # portal ScreenCast+PipeWire, RemoteDesktop EIS, foreign-toplevel, AT-SPI, layer-shell
-crates/sqyre-hotkeys/src/linux_evdev.rs   # Wayland hotkeys (needs /dev/input access)
+crates/sqyre-hotkeys/src/linux_portal_shortcuts.rs # portal GlobalShortcuts
+crates/sqyre-hotkeys/src/linux_evdev.rs   # evdev hotkey fallback (needs /dev/input access)
 crates/sqyre-probe/   # structured JSON capability probe
 ```
 
@@ -94,7 +98,7 @@ cargo test -p sqyre-probe --test linux_desktop_parity -- --ignored --nocapture
 | Capture | portal ScreenCast + PipeWire (`portal-capture`) | done |
 | Windows list/focus | foreign-toplevel, AT-SPI fallback | done; GNOME lacks foreign-toplevel |
 | Input | portal RemoteDesktop EIS (shared ScreenCast session) | done; needs "Allow Remote Interaction". uinput fallback not implemented |
-| Hotkeys | evdev | done; needs `input` group. Portal GlobalShortcuts not implemented |
+| Hotkeys | portal GlobalShortcuts + evdev fallback | done; portal binding and evdev access are separate capabilities |
 | Outline / grab | wlr-layer-shell | done where compositor exposes it (not GNOME) |
 | KWin D-Bus fast paths | — | not implemented (optional) |
 
