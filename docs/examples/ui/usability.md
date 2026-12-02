@@ -1,6 +1,6 @@
 # UI usability index
 
-Not a single story — an index of product UX maps. Open the map that matches the surface you are changing. Agent audit checklist (density, shared tokens, recording-key hygiene): [`ui-usability.mdc`](../../../.cursor/rules/ui-usability.mdc).
+Not a single story — an index of product UX maps. Open the map that matches the surface you are changing. Agent audit checklist (density, shared tokens, recording-key hygiene): [`ui-usability`](../../../.agents/skills/ui-usability/SKILL.md).
 
 | Story | Map |
 |-------|-----|

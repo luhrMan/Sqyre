@@ -1,6 +1,6 @@
 # Example Maps
 
-Behavioral source of truth for Sqyre features (UI and runtime). Agents and humans use these maps instead of long scenario prose in `.cursor/rules`.
+Behavioral source of truth for Sqyre features (UI and runtime). Agents and humans use these maps instead of long scenario prose in agent rules or skills.
 
 ## Card legend
 

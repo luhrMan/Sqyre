@@ -24,7 +24,7 @@ used=0
 
 rubrics_for() {
 	local sha="$1" parent="$2" path
-	echo "- .cursor/skills/commit-quality-review/SKILL.md"
+	echo "- .agents/skills/commit-quality-review/SKILL.md"
 	local crates=0 ui=0 search=0
 	while IFS= read -r path; do
 		case "$path" in
@@ -43,18 +43,18 @@ rubrics_for() {
 		esac
 	done < <(git diff --name-only "$parent" "$sha") || true
 	if ((crates)); then
-		echo "- .cursor/rules/crate-boundaries.mdc"
-		echo "- .cursor/rules/cross-platform.mdc"
-		echo "- .cursor/rules/no-backwards-compatibility.mdc"
-		echo "- .cursor/rules/rust-style.mdc"
+		echo "- AGENTS.md"
+		echo "- crates/AGENTS.md"
+		echo "- .agents/skills/crate-boundaries/SKILL.md"
+		echo "- .agents/skills/cross-platform/SKILL.md"
 	fi
 	if ((ui)); then
-		echo "- .cursor/rules/example-mapping.mdc"
-		echo "- .cursor/rules/egui-layout-gotchas.mdc"
-		echo "- .cursor/rules/ui-usability.mdc"
+		echo "- .agents/skills/example-mapping/SKILL.md"
+		echo "- .agents/skills/egui-layout-gotchas/SKILL.md"
+		echo "- .agents/skills/ui-usability/SKILL.md"
 	fi
 	if ((search)); then
-		echo "- .cursor/skills/search-timing-consistency/SKILL.md"
+		echo "- .agents/skills/search-timing-consistency/SKILL.md"
 	fi
 }
 
