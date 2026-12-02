@@ -17,6 +17,13 @@ Sqyre is a Rust Cargo workspace (egui desktop automation app + Android); the rep
 - Linux `make` builds add `--features portal-capture` (Wayland); plain `cargo build/clippy -p sqyre-app` skips that code.
 - Toolchain pinned in `rust-toolchain.toml`; edition 2021. New shared deps go in `[workspace.dependencies]` (`default-features = false` when defaults are heavy) and must pass `cargo deny` and `make machete`. Features unify workspace-wide — native-only deps via target `cfg`.
 
+## Exploration
+
+- Before using Read, Grep, Glob, or shell commands to explore the codebase, query Graphify first: `graphify query "<question>"`, or `tools.graphify.query_graph` through MCP. Use `graphify path` / `shortest_path` for dependency paths and `graphify explain` / targeted MCP queries for concepts.
+- This applies to every code-exploration subagent; include the requirement explicitly in its prompt. Do not skip Graphify because files are already known or work is executing a plan.
+- Direct file tools are allowed after Graphify has oriented the work, or when `graphify-out/graph.json` does not exist. Prefer `graphify-out/wiki/index.md` when present; use `GRAPH_REPORT.md` only for broad architecture review.
+- After modifying code files, run `graphify update .` to keep the graph current.
+
 ## Essentials
 
 - Done means `make fmt && make check && make test` pass on the tip.
@@ -30,7 +37,7 @@ Sqyre is a Rust Cargo workspace (egui desktop automation app + Android); the rep
 
 ## Detailed guidance
 
-Rules live in [`.cursor/rules/`](.cursor/rules/), skills in [`.cursor/skills/`](.cursor/skills/):
+Remaining Cursor-specific rules live in [`.cursor/rules/`](.cursor/rules/); shared skills live in [`.agents/skills/`](.agents/skills/) and are discovered by both Cursor and OpenCode:
 
 | Topic | File |
 |-------|------|
@@ -48,8 +55,8 @@ Rules live in [`.cursor/rules/`](.cursor/rules/), skills in [`.cursor/skills/`](
 | Persisted UI write-back → map | `persisted-ui-state.mdc` |
 | UI usability checklist → map index | `ui-usability.mdc`, [`docs/examples/ui/usability.md`](docs/examples/ui/usability.md) |
 | Devcontainer release parity | `devcontainer-release-parity.mdc` |
-| Debugging from logs | `skills/debug-from-logs` |
-| Headless tooltip/popup/focus/persist tests | `skills/egui-interaction-testing` |
-| Wayland/desktop parity, probe | `skills/linux-desktop-parity` |
-| Search/OCR/pixel hot path, benchmarking | `skills/search-timing-consistency` |
-| Commit review | `skills/commit-quality-review` |
+| Debugging from logs | `.agents/skills/debug-from-logs` |
+| Headless tooltip/popup/focus/persist tests | `.agents/skills/egui-interaction-testing` |
+| Wayland/desktop parity, probe | `.agents/skills/linux-desktop-parity` |
+| Search/OCR/pixel hot path, benchmarking | `.agents/skills/search-timing-consistency` |
+| Commit review | `.agents/skills/commit-quality-review` |
