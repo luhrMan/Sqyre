@@ -5,7 +5,7 @@ description: >-
   opportunities, and project best-practice violations. Use when committing,
   creating a commit, reviewing commits, drafting or updating a PR, inspecting
   git diffs, finishing a code change that will be committed, or when the user
-  mentions commit quality, code smells, or refactoring.
+  mentions commit quality or code smells.
 ---
 
 # Commit quality review
@@ -22,17 +22,25 @@ Review **every commit** in scope before treating work as done, even unasked and 
 
 Read the full diff. Ignore lockfile-only noise unless inconsistent with the manifest.
 
+## Commit sequencing
+
+- Commit during the change, without waiting to be asked. Each independently correct unit, surface, or concern gets its own commit; do not accumulate a multi-topic uncommitted tree.
+- A structural hub split is one concern even across many call sites. Do not create broken intermediates or shims merely to make the diff smaller.
+- For each code commit, run `make fmt` plus a compile check for what changed. The full `make check && make test` gate still applies before declaring the batch done; use the verification skill.
+- Match `git log`: `<crate-or-area>: <lowercase what it does>`. Keep one concern per message, with no AI attribution or trailers.
+- Regression fixes get their own commit even when tiny. Rule, skill, and documentation changes commit separately from code changes.
+
 ## What to check (in the hunks only)
 
-Apply the rules rather than restating them: `rust-style`, `cross-platform`, `no-backwards-compatibility`, `git-identity`, and for UI Example Maps (`docs/examples/ui/`) via `example-mapping` / `ui-usability` / `egui-layout-gotchas`, for search `search-timing-consistency`.
+Apply root `AGENTS.md`, `crates/AGENTS.md`, local `git-identity` guidance, and the relevant skills: `cross-platform`, `example-mapping`, `ui-usability`, `egui-layout-gotchas`, and `search-timing-consistency`.
 
-Beyond the rules, flag:
+Beyond those sources, flag:
 
 - Duplication that can be extracted without speculation
 - A function/type that gained a second responsibility
 - Magic values / stringly modes that should be an enum or newtype
 - Dead code, unused params, commented-out remnants, debug prints
-- Logic in the wrong crate layer (domain vs app, capture vs UI)
+- Hub growth you introduced (new field/impl on `SqyreApp` / whole-catalog pass-through / settings mega-struct field) when a narrower type was practical
 - Visibility widened by accident
 - Behavior change without a test when the crate already tests that layer (no display-dependent tests in headless CI; see `testing`)
 - Commit shape: one purpose, no generated junk or secrets, message says *why*
@@ -42,13 +50,13 @@ Skip drive-by refactors of untouched code and naming/format nits that match surr
 
 ## Act
 
-- **Your uncommitted work:** fix Block and Should items, then commit that unit before starting the next one (`incremental-commits` — during the change, without waiting to be asked).
+- **Your uncommitted work:** fix Block and Should items, then commit that unit before starting the next one.
 - **Existing commits:** report only; do not rewrite history unless asked (except `git-identity` author/trailer fixes on unpushed commits).
 
 ## Verdict
 
-- **Block** — correctness, safety, shims, `cfg!` platform APIs, unexplained `unsafe`, swallowed errors, secrets, attribution, weakened test gates (lowered coverage floor, loosened `perf_budget_secs`, new `#[ignore]`/nextest retries, deleted assertions without replacement).
-- **Should** — smell or missed local refactor you introduced.
+- **Block** — correctness, safety, shims, `cfg!` platform APIs, unexplained `unsafe`, swallowed errors, secrets, attribution, weakened test gates (lowered coverage floor, loosened `perf_budget_secs`, unjustified new `#[ignore]`/nextest retries, deleted assertions without replacement), **and new wrong-layer edges** from `crates/AGENTS.md` (e.g. app importing platform capture modules for frames; new non-capture `use sqyre_capture::{note,…}` / capture dep for diag alone; domain/ports importing app/executor/capture). Reasoned `#[ignore = "…"]` for session-dependent checks and the documented nextest `gpu` exception are not violations.
+- **Should** — smell or missed local refactor you introduced (including avoidable hub growth on `SqyreApp` / catalog / settings / dual mega platform files).
 - **Note** — optional / pre-existing / follow-up.
 
 ```
