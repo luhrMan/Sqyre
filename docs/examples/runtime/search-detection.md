@@ -43,4 +43,4 @@ _(none)_
 
 ## Implementation note (not acceptance criteria)
 
-Shared shell: `sqyre-executor/src/search/common.rs` (including the wait-intent log when until/while arms — kinds must not fork pre-shell copies). Efficiency how-to and measurement: [`.cursor/skills/search-timing-consistency/SKILL.md`](../../../.cursor/skills/search-timing-consistency/SKILL.md). Seeded geometry: `ensure_general_program` / `DEFAULT_SEARCH_AREA`.
+Shared shell: `crates/sqyre-executor/src/search/common.rs` (including the wait-intent log when until/while arms — kinds must not fork pre-shell copies). Efficiency how-to and measurement: [`.agents/skills/search-timing-consistency/SKILL.md`](../../../.agents/skills/search-timing-consistency/SKILL.md). Seeded geometry: `ensure_general_program` / `DEFAULT_SEARCH_AREA`.
