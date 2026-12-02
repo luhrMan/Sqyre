@@ -42,16 +42,16 @@ Remaining Cursor-specific rules live in [`.cursor/rules/`](.cursor/rules/); shar
 
 | Topic | File |
 |-------|------|
-| Example Maps (UI/runtime behavior SoT) | [`docs/examples/README.md`](docs/examples/README.md), `example-mapping.mdc` |
+| Example Maps (UI/runtime behavior SoT) | [`docs/examples/README.md`](docs/examples/README.md), `.agents/skills/example-mapping` |
 | Crate layering, hubs, capture/diag | [`crates/AGENTS.md`](crates/AGENTS.md), `.agents/skills/crate-boundaries` |
 | Git identity (local, gitignored) | `git-identity.mdc` |
 | Platforms, `#[cfg]`, shared vs FFI modules | `.agents/skills/cross-platform` |
 | Rust style, errors, unsafe, logging | [`crates/AGENTS.md`](crates/AGENTS.md) |
 | Quality gate | `verify-new-code.mdc` |
 | Tests, coverage floors, perf budgets | `testing.mdc` |
-| egui layout/popup/focus/scroll helpers → maps | `egui-layout-gotchas.mdc` |
-| Persisted UI write-back → map | `persisted-ui-state.mdc` |
-| UI usability checklist → map index | `ui-usability.mdc`, [`docs/examples/ui/usability.md`](docs/examples/ui/usability.md) |
+| egui layout/popup/focus/scroll helpers → maps | `.agents/skills/egui-layout-gotchas` |
+| Persisted UI write-back → map | `.agents/skills/egui-layout-gotchas`, [`docs/examples/ui/persisted-ui.md`](docs/examples/ui/persisted-ui.md) |
+| UI usability checklist → map index | `.agents/skills/ui-usability`, [`docs/examples/ui/usability.md`](docs/examples/ui/usability.md) |
 | Devcontainer release parity | `.agents/skills/devcontainer-release-parity` |
 | Debugging from logs | `.agents/skills/debug-from-logs` |
 | Headless tooltip/popup/focus/persist tests | `.agents/skills/egui-interaction-testing` |
