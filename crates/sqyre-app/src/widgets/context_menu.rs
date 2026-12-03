@@ -242,10 +242,6 @@ fn menu_button(ui: &mut egui::Ui, text: impl Into<egui::WidgetText>, enabled: bo
 }
 
 /// Plain menu entry.
-pub fn menu_item(ui: &mut egui::Ui, label: &str, enabled: bool) -> bool {
-    menu_button(ui, label, enabled)
-}
-
 /// Destructive menu entry (delete / remove), tinted like inline delete buttons were.
 pub fn menu_item_danger(ui: &mut egui::Ui, label: &str, enabled: bool) -> bool {
     menu_button(
@@ -272,7 +268,7 @@ mod tests {
                     let anchor = ui.interact(rect, ui.id().with("row"), egui::Sense::click());
                     *open =
                         rect_context_menu(ui, ui.id().with("menu"), rect, Some(&anchor), |ui| {
-                            menu_item(ui, "Delete", true)
+                            crate::widgets::menu_item(ui, "Delete", true)
                         })
                         .is_some();
                 },

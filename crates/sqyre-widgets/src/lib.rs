@@ -30,3 +30,29 @@ pub fn right_button_row(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui)) {
 pub fn menu_item(ui: &mut egui::Ui, label: &str, enabled: bool) -> bool {
     ui.add_enabled(enabled, egui::Button::new(label)).clicked()
 }
+
+/// Outcome of a confirm + cancel row.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ConfirmCancel {
+    None,
+    Confirm,
+    Cancel,
+}
+
+/// Visual role for a confirm-choice button.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ConfirmKind {
+    /// Neutral primary (Overwrite, Yes, Add, …).
+    Primary,
+    /// Destructive primary (Delete, …).
+    Destructive,
+}
+
+/// Outcome of a multi-choice confirm row (Cancel + labeled choices).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ConfirmChoice {
+    None,
+    Cancel,
+    /// Index into the choices slice.
+    Choice(usize),
+}

@@ -1,7 +1,7 @@
 //! Shared dialog chrome: Save/Cancel, Confirm/Cancel, and dismiss-only rows.
 
 use eframe::egui::{self, Key, Modifiers};
-use sqyre_widgets::right_button_row;
+use sqyre_widgets::{right_button_row, ConfirmCancel, ConfirmChoice, ConfirmKind};
 
 /// Keep floating dialogs at least this fraction of the viewport away from each edge.
 pub const DIALOG_EDGE_MARGIN_FRAC: f32 = 0.025;
@@ -495,22 +495,7 @@ fn paint_save_row(ui: &mut egui::Ui, save_enabled: bool) -> (SaveCancel, egui::R
     (out, save_rect)
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ConfirmCancel {
-    None,
-    Confirm,
-    Cancel,
-}
-
 /// Visual role for a [`confirm_choice_row`] choice button.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ConfirmKind {
-    /// Neutral primary (Overwrite, Yes, Add, …).
-    Primary,
-    /// Destructive primary styled with [`crate::theme::MACRO_STOP`] (Delete, …).
-    Destructive,
-}
-
 fn confirm_button(ui: &mut egui::Ui, label: &str, kind: ConfirmKind) -> egui::Response {
     match kind {
         ConfirmKind::Primary => ui.button(label),
@@ -585,15 +570,6 @@ pub fn confirm_cancel_row(ui: &mut egui::Ui, confirm_label: &str, ready: bool) -
         }
     }
     out
-}
-
-/// Outcome of [`confirm_choice_row`] (Cancel + multiple labeled choices).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ConfirmChoice {
-    None,
-    Cancel,
-    /// Index into the `choices` slice passed to [`confirm_choice_row`].
-    Choice(usize),
 }
 
 /// Cancel + one or more labeled choice buttons, right-aligned.

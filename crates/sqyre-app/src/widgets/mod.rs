@@ -25,9 +25,8 @@ pub mod wrap;
 
 pub(crate) use action_icons::{action_glyph_font, action_icon_side, VectorIcon};
 pub use context_menu::{
-    context_menu_popup, menu_item, menu_item_danger, parent_popup, rect_context_menu,
-    rect_danger_menu, register_nested_popup, response_context_menu, response_danger_menu,
-    row_context_menu,
+    context_menu_popup, menu_item_danger, parent_popup, rect_context_menu, rect_danger_menu,
+    register_nested_popup, response_context_menu, response_danger_menu, row_context_menu,
 };
 pub use controls::{
     add_button, cancel_icon_button, clear_icon_button, confirm_icon_button, dirty_action_button,
@@ -39,10 +38,9 @@ pub use controls::{
 pub use dialogs::{
     clamp_row_right_to_clip, confirm_cancel_row, confirm_choice_row, confirm_window,
     consume_escape, dialog_constrain_rect, dismiss_row, fill_resize_body, fit_dialog_popup,
-    save_row, show_floater, visible_content_width, visible_height, visible_width, ConfirmCancel,
-    ConfirmChoice, ConfirmKind, FloaterOpts, SaveCancel, ViewportScaleEvent, ViewportScaleState,
-    FLOATER_MIN_COMPACT, FLOATER_MIN_EDITOR, FLOATER_MIN_MODAL, FLOATER_MIN_PALETTE,
-    FLOATER_MIN_PICKER, SUGGEST_POPUP_MAX_H,
+    save_row, show_floater, visible_content_width, visible_height, visible_width, FloaterOpts,
+    SaveCancel, ViewportScaleEvent, ViewportScaleState, FLOATER_MIN_COMPACT, FLOATER_MIN_EDITOR,
+    FLOATER_MIN_MODAL, FLOATER_MIN_PALETTE, FLOATER_MIN_PICKER, SUGGEST_POPUP_MAX_H,
 };
 pub use empty_state::{empty_state, list_vacancy, list_vacancy_copy, EmptyCta, EmptyStateAction};
 pub use fields::{
@@ -78,6 +76,7 @@ pub use sections::{
 };
 pub(crate) use spinner::{brand_spinner, loading_line};
 pub(crate) use sqyre_widgets::right_button_row;
+pub use sqyre_widgets::{menu_item, ConfirmCancel, ConfirmChoice, ConfirmKind};
 pub use tags::{tag_chip_editor, tag_chip_list, tag_draft_editor, TagChipOptions};
 pub use wrap::{
     with_dense_spacing, with_interact_height, with_item_spacing, wrap_unit, wrapped_row,
