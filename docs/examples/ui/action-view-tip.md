@@ -40,7 +40,7 @@ Hover an action to read its view tip; click the action to pin that tip on screen
 - the one where the view tip scrolls at several UI scales → the scrollbar stays on the tip edge (one stroke inside the border)  
   `Test: crates/sqyre-app/src/widgets/scroll.rs::framed_scrollbar_stays_on_the_stroke_across_ui_scales`
 - the one where tip geometry constants are defined → min width and pointer gaps come from shared floater / `SPACE_*` tokens  
-  `Test: crates/sqyre-app/src/action_tooltip/mod.rs::tip_geometry_uses_shared_tokens`
+  `Test: crates/sqyre-app/src/action_tooltip/geom.rs::tip_geometry_uses_shared_tokens`
 
 ## Questions
 

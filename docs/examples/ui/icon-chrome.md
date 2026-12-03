@@ -24,4 +24,4 @@ _(none)_
 
 ## Implementation note (not acceptance criteria)
 
-Prefer `icon_button` / `help::label` / Phosphor / `VectorIcon`. Density gaps use `section_gap` / `element_gap` only (checklist in `ui-usability.mdc`).
+Prefer `icon_button` / `help::label` / Phosphor / `VectorIcon`. Density gaps use `section_gap` / `element_gap` only (see [`spacing-roles.md`](spacing-roles.md)).

@@ -17,8 +17,8 @@ Rules may stand without examples when the constraint is obvious. Every **Example
 ## When to use
 
 - New or changed UI / feature work: open or update the relevant map under [`ui/`](ui/) or [`runtime/`](runtime/) **before** coding.
-- Underspecified requests: treat missing rules/examples as **Questions**; batch-ask (see `ask-on-ambiguity`).
-- Implementation: helpers and thin `.mdc` rules point here; skills teach how (tests, benches), not a second copy of acceptance criteria.
+- Underspecified requests: treat missing rules/examples as **Questions**; batch-ask per root [`AGENTS.md`](../../AGENTS.md).
+- Implementation: shared helpers and thin skills point here; skills teach how (tests, benches), not a second copy of acceptance criteria.
 - Usability index: [`ui/usability.md`](ui/usability.md) — pick a story map, don’t treat the index as acceptance criteria.
 
 ## UI maps

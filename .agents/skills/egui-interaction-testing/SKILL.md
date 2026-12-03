@@ -90,7 +90,7 @@ harness.key_press(egui::Key::Enter); harness.run();
 assert!(harness.state().docs_catalog().get("Demo Program Renamed").is_some());
 ```
 
-- For **focus widgets** (splitters, custom controls): `harness.key_press(Tab)` or directional arrows, then assert `has_focus` behavior took effect. Remember `ui.interact` doesn't request focus — the widget must `request_focus()` itself (see `egui-layout-gotchas`).
+- For **focus widgets** (splitters, custom controls): `harness.key_press(Tab)` or directional arrows, then assert `has_focus` behavior took effect. Remember `ui.interact` doesn't request focus — the widget must `request_focus()` itself (see [`focus-layers.md`](../../../docs/examples/ui/focus-layers.md)).
 - For **layer-gated keys**: reproduce the stale-`Area` case — open a Foreground dialog (palette/confirm), Esc it, `run_steps(4)`, then press the gated key. Areas linger in egui's order after closing (precedent: `data_editor_enter_saves_after_foreground_dialog_closed`).
 
 ## Pattern 5 — persisted UI state

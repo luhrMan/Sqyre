@@ -27,13 +27,11 @@ A floating scrollbar sits on the scroll viewport edge. That edge is inset by a t
 - the one where an overflow strip fills the frame width at several UI scales → its scrollbar sits trailing-pad + one stroke inside the border
   `Test: crates/sqyre-app/src/widgets/scroll.rs::overflow_scrollbar_sits_on_the_frame_edge`
 - the one where a combo popup list overflows → the scrollbar sits near the stroke and never past it
-  `Test: crates/sqyre-app/src/widgets/fields.rs::combo_popup_scrollbar_stays_on_the_stroke`
+  `Test: crates/sqyre-app/src/widgets/fields/tests.rs::combo_popup_scrollbar_stays_on_the_stroke`
 - the one where a searchable program-selector popup overflows → the scrollbar stays inside the popup stroke
-  `Test: crates/sqyre-app/src/widgets/fields.rs::searchable_combo_popup_scrollbar_stays_on_the_stroke`
+  `Test: crates/sqyre-app/src/widgets/fields/tests.rs::searchable_combo_popup_scrollbar_stays_on_the_stroke`
 - the one where the macro-list side panel overflows → the scrollbar sits near the panel fill edge and tag hotkey chrome stays clear of it
   `Test: crates/sqyre-app/src/ui_macro_list.rs::list_scrollbar_stays_on_panel_fill_edge`
-- the one where a split left list scrolls → the scrollbar sits `SCROLL_HOST_TRAILING` before the separator stroke
-  `Test: crates/sqyre-app/src/widgets/sections.rs::split_left_pane_reaches_separator_stroke`
 
 ## Questions
 

@@ -42,11 +42,11 @@ Macro-action, hotkey-chord, single-key, and screen-click capture each own their 
   `Test: crates/sqyre-hotkeys/src/screen_click.rs::grab_owns_input_flag_roundtrip`  
   `Test: crates/sqyre-hotkeys/src/screen_click.rs::allow_hook_clicks_keeps_grab_flag`
 - the one where Ctrl+K, zoom, or Ctrl+A is pressed with a recorder open → the palette stays closed, scale is unchanged, and Add Action stays closed; the same chords fire when every recorder is closed  
-  `Test: crates/sqyre-app/src/ui_overlays.rs::shortcuts_do_not_fire_while_recorders_open`
+  `Test: crates/sqyre-app/src/ui_overlays/shortcuts.rs::shortcuts_do_not_fire_while_recorders_open`
 - the one where the macro tree would own Delete, then a recorder opens → Delete is no longer owned  
   `Test: crates/sqyre-app/src/ui_macro_tree.rs::recorders_block_tree_delete`
 - the one where an enabled overlay button exists and screen-click or macro-action capture is armed → the hosted button list is cleared and the quick-access fan closes  
-  `Test: crates/sqyre-app/src/ui_overlays.rs::armed_recording_clears_overlay_buttons`
+  `Test: crates/sqyre-app/src/ui_overlays/shortcuts.rs::armed_recording_clears_overlay_buttons`
 - the one where Android screen-pick loupe chrome is defined → ring/corner/stroke come from `SPACE_*` / shared overlay chrome (loupe side/zoom stay named tool policy)  
   `Test: crates/sqyre-app/src/screen_pick_chrome.rs::loupe_chrome_uses_shared_tokens`
 - the one where recording coords HUD chrome is defined → pads/mins/stroke/corner come from `SPACE_*`, `FLOATER_MIN_COMPACT`, and shared overlay chrome (flip hysteresis stays named placement policy)  
