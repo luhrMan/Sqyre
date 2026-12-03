@@ -1,7 +1,6 @@
 //! Floating dialog compose (data editor, settings, builders, logs, …).
 
-use crate::data_editor::DataEditorCtx;
-use crate::paint_ctx::{CatalogPaint, RecordBridges, TipUiCtx, VarTheme};
+use crate::paint_ctx::CatalogPaint;
 use crate::SqyreApp;
 use eframe::egui;
 use sqyre_persist::CatalogView;
@@ -54,19 +53,8 @@ pub fn show_floating_windows(app: &mut SqyreApp, ctx: &egui::Context) {
     }
     show_logs_window(app, ctx, pending_scale);
     app.refresh_focused_program_hint();
-    app.data_editor.show(
-        &mut DataEditorCtx {
-            ctx,
-            db: &mut app.workspace.db,
-            macros: &mut app.workspace.macros,
-            catalog: &mut app.workspace.catalog,
-            icons: &mut app.assets.icon_cache,
-            screen_click: &app.hotkey.screen_click,
-            settings: app.settings_ui.settings_mut(),
-            hotkey_tag_filters: &mut app.workspace.hotkey_tag_filters,
-            pending_scale,
-        },
-        app.workspace.selected_macro,
+    app.data_editor.show_modals(
+        crate::data_editor_ctx!(app, ctx, pending_scale),
         &mut app.assets.preview_tooltips,
     );
     if app.data_editor.take_hotkey_refresh() {
@@ -74,37 +62,19 @@ pub fn show_floating_windows(app: &mut SqyreApp, ctx: &egui::Context) {
     }
 
     {
-        app.settings_ui.show(
+        app.settings_ui.show_modals(
             ctx,
             &mut crate::settings::SettingsData {
                 db: &mut app.workspace.db,
                 macros: &mut app.workspace.macros,
                 catalog: &mut app.workspace.catalog,
             },
-            &mut app.update,
             &app.run_session.macro_hotkeys,
             pending_scale,
         );
         if app.settings_ui.restart_requested {
             app.settings_ui.restart_requested = false;
             crate::update::restart_app(&mut app.lifecycle.instance_lock);
-        }
-    }
-    if !app.workspace.macros.is_empty() {
-        let idx = app
-            .workspace
-            .selected_macro
-            .min(app.workspace.macros.len() - 1);
-        let running = app.run_session.state.running.load(Ordering::SeqCst);
-        if app.variables_panel.show(
-            ctx,
-            &mut app.workspace.macros[idx],
-            !running,
-            &app.run_session.runtime_vars,
-            running,
-            pending_scale,
-        ) {
-            app.persist_macro_at(idx);
         }
     }
     match app.macro_prompt_builder.show(
@@ -132,65 +102,6 @@ pub fn show_floating_windows(app: &mut SqyreApp, ctx: &egui::Context) {
             app.import_macro_from_yaml_builder(*macro_);
         }
         crate::macro_yaml_builder::YamlBuilderOutcome::None => {}
-    }
-    if let Some(action) = {
-        let catalog = sqyre_persist::CatalogView::from(&app.workspace.catalog);
-        let icons = &mut app.assets.icon_cache;
-        let previews = &mut app.assets.preview_tooltips;
-        let macros: Vec<(String, Vec<String>)> = app
-            .workspace
-            .macros
-            .iter()
-            .map(|m| (m.name.clone(), m.tags.clone()))
-            .collect();
-        let known_vars = if app.workspace.macros.is_empty() {
-            sqyre_domain::KnownVariableNames::default()
-        } else {
-            let idx = app
-                .workspace
-                .selected_macro
-                .min(app.workspace.macros.len() - 1);
-            app.tree
-                .known_vars_cached(&app.workspace.macros[idx])
-                .clone()
-        };
-        let mut defaults_to_persist = false;
-        let is_dark = ctx.global_style().visuals.dark_mode;
-        let mut tip = TipUiCtx {
-            paint: CatalogPaint {
-                catalog,
-                icons,
-                previews,
-            },
-            theme: VarTheme {
-                known_vars: &known_vars,
-                is_dark,
-            },
-            bridges: RecordBridges {
-                key_record: &mut app.key_record,
-                hotkey_record: &mut app.hotkey_record,
-                macro_hotkeys: &app.run_session.macro_hotkeys,
-                screen_click: &app.hotkey.screen_click,
-            },
-            compact_program_headers: app.settings_ui.settings().ui.compact_program_headers,
-            pending_scale,
-        };
-        let picked = app.add_action_picker.show(ctx, &mut tip, &macros, |_| {
-            defaults_to_persist = true;
-        });
-        if defaults_to_persist {
-            app.add_action_picker
-                .store_into_settings(app.settings_ui.settings_mut());
-            if let Err(e) = app.settings_ui.save_settings() {
-                crate::log::warn(format!("save action defaults: {e}"));
-            }
-        }
-        picked
-    } {
-        let anchor = ctx
-            .pointer_interact_pos()
-            .unwrap_or_else(|| ctx.content_rect().center());
-        app.insert_blank_action(action, anchor);
     }
     #[cfg(feature = "native-runtime")]
     show_permissions_intro(app, ctx);

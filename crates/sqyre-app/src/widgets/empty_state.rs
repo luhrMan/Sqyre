@@ -76,7 +76,10 @@ pub fn empty_state(
     // A single word wider than the pane (extreme user-dragged splits) wraps
     // mid-word ("collection/s yet"); truncating reads cleaner there.
     let font = egui::TextStyle::Body.resolve(ui.style());
-    let avail = ui.available_width();
+    // Leave a small content-lane inset so wrapped prose cannot create a
+    // subpixel horizontal overflow in a both-axis scroll host.
+    let avail = (ui.available_width() - crate::theme::RECT_PAD).max(1.0);
+    ui.set_max_width(avail);
     let splits_word = title.split_whitespace().any(|w| {
         ui.painter()
             .layout_no_wrap(w.to_owned(), font.clone(), egui::Color32::WHITE)
@@ -91,7 +94,9 @@ pub fn empty_state(
         ui.add(title_label);
     }
     if let Some(body) = body {
-        ui.label(egui::RichText::new(body).weak());
+        // List hosts may use Extend for dense rows; vacancy prose still wraps
+        // to the allocated pane instead of clipping at the right edge.
+        ui.add(egui::Label::new(egui::RichText::new(body).weak()).wrap());
     }
     let mut clicked = EmptyStateAction::None;
     if primary.is_some() || secondary.is_some() {
@@ -153,5 +158,45 @@ mod tests {
             EmptyCta::Import("Import"),
             EmptyCta::Refresh("Refresh"),
         ];
+    }
+
+    #[test]
+    fn vacancy_body_wraps_inside_narrow_extend_host() {
+        let ctx = egui::Context::default();
+        let out = ctx.run_ui(
+            egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(200.0, 200.0),
+                )),
+                ..Default::default()
+            },
+            |ui| {
+                ui.allocate_ui_with_layout(
+                    egui::vec2(100.0, 150.0),
+                    egui::Layout::top_down(egui::Align::Min),
+                    |ui| {
+                        ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
+                        list_vacancy(ui, "", 0, "atlases");
+                    },
+                );
+            },
+        );
+        let body = out.shapes.iter().find_map(|clipped| match &clipped.shape {
+            egui::Shape::Text(text) if text.galley.text().contains("Nothing here") => Some(text),
+            _ => None,
+        });
+        let body = body.expect("vacancy body painted");
+        assert!(
+            body.galley.size().x <= 100.0,
+            "body exceeded its narrow host: {:?}",
+            body.galley.size()
+        );
+        assert!(
+            body.galley.rows.len() > 1,
+            "body should wrap onto multiple rows: {:?}",
+            body.galley.rows
+        );
+        out.drop_without_applying_deltas();
     }
 }

@@ -42,7 +42,7 @@ pub use dialogs::{
     save_row, show_floater, visible_content_width, visible_height, visible_width, ConfirmCancel,
     ConfirmChoice, ConfirmKind, FloaterOpts, SaveCancel, ViewportScaleEvent, ViewportScaleState,
     FLOATER_MIN_COMPACT, FLOATER_MIN_EDITOR, FLOATER_MIN_MODAL, FLOATER_MIN_PALETTE,
-    FLOATER_MIN_PANEL, FLOATER_MIN_PICKER, SUGGEST_POPUP_MAX_H,
+    FLOATER_MIN_PICKER, SUGGEST_POPUP_MAX_H,
 };
 pub(crate) use dialogs::{poll_confirm_keys, right_button_row};
 pub use empty_state::{empty_state, list_vacancy, list_vacancy_copy, EmptyCta, EmptyStateAction};
@@ -75,8 +75,7 @@ pub use scroll::{
 };
 pub use sections::{
     advanced_section, collapsible_header, collapsible_section, collapsing_state,
-    float_bottom_right, frame_outer_rect, list_item_separator, section_separator, split_view,
-    tinted_section, SplitView,
+    float_bottom_right, list_item_separator, section_separator, tinted_section,
 };
 pub(crate) use spinner::{brand_spinner, loading_line};
 pub use tags::{tag_chip_editor, tag_chip_list, tag_draft_editor, TagChipOptions};

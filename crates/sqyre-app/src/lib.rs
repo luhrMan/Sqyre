@@ -100,6 +100,7 @@ mod sound;
 mod status_banner;
 pub mod theme;
 
+mod app_shell;
 mod tray;
 mod tree_chrome;
 mod tree_clipboard;
@@ -543,6 +544,8 @@ pub struct SqyreApp {
     quick_access: quick_access::QuickAccessFan,
     /// Left macro-list panel (open, filter, delete confirm).
     macro_list: crate::ui_macro_list::MacroListPanel,
+    /// Shared push-panel shell (Main / Data Editor / Settings).
+    shell: app_shell::AppShell,
 
     tray: tray::SystemTray,
     /// Main-viewport size tracker for proportional floating-dialog scale.
@@ -788,12 +791,14 @@ impl SqyreApp {
             },
             quick_access: quick_access::QuickAccessFan::default(),
             macro_list: crate::ui_macro_list::MacroListPanel::default(),
+            shell: app_shell::AppShell::default(),
 
             tray: tray::SystemTray::default(),
             viewport_scale: crate::widgets::ViewportScaleState::default(),
 
             update: update::UpdateManager::default(),
         };
+        app.shell = app_shell::AppShell::from_settings(&app.settings_ui.settings().ui);
         #[cfg(all(
             feature = "native-runtime",
             any(target_os = "linux", target_os = "windows")
@@ -1098,61 +1103,69 @@ impl eframe::App for SqyreApp {
 }
 
 impl SqyreApp {
-    /// Top bar, footer, macro list and the selected macro, in that order so the bars span the width.
+    /// Top bar, push side panels, central surface, floating chrome.
     fn show_panels(&mut self, ui: &mut egui::Ui) {
-        ui_toolbar::top_bar(self, ui);
-        ui_macro_list::show(self, ui);
-        self.persist_selected_macro();
+        app_shell::show_panels(self, ui);
+    }
 
-        egui::CentralPanel::default()
-            .frame(
-                // Trailing [`SCROLL_HOST_TRAILING`] keeps the tree V-bar near the
-                // macro-list separator with tip/hit room. Left/top/bottom keep
-                // the usual breathing room from the window chrome.
-                egui::Frame::central_panel(ui.style()).inner_margin(egui::Margin {
-                    left: crate::theme::SPACE_8 as i8,
-                    right: crate::theme::SCROLL_HOST_TRAILING,
-                    top: crate::theme::SPACE_4 as i8,
-                    bottom: crate::theme::SPACE_4 as i8,
-                }),
-            )
-            .show(ui, |ui| {
-                if self.workspace.macros.is_empty() {
-                    let clicked = crate::widgets::show_overflow(ui, "empty_macros", 1.0, |ui| {
-                        crate::widgets::empty_state(
-                            ui,
-                            "No macros yet",
-                            Some("Create a macro or import a backup to get started."),
-                            Some(crate::widgets::EmptyCta::Add("New macro")),
-                            Some(crate::widgets::EmptyCta::Import("Import backup")),
-                        )
-                    });
-                    match clicked {
-                        crate::widgets::EmptyStateAction::Primary => self.create_macro(),
-                        crate::widgets::EmptyStateAction::Secondary => {
-                            self.settings_ui.request_restore_backup();
-                        }
-                        crate::widgets::EmptyStateAction::None => {}
-                    }
-                    return;
-                }
-                // Collapse state shares the tree's parent id — keep this outside the chrome strip.
-                let any_collapsed = ui_macro_tree::any_branch_collapsed(self, ui);
-                let mut force_openness = None;
-                let mut stop = false;
-                crate::widgets::show_overflow(ui, "editor_chrome", 0.7, |ui| {
-                    if !ui_toolbar::show_meta_and_hotkey(self, ui) {
-                        stop = true;
-                        return;
-                    }
-                    force_openness = ui_toolbar::action_toolbar(self, ui, any_collapsed);
-                });
-                if stop {
-                    return;
-                }
-                ui_macro_tree::show(self, ui, force_openness);
-                ui_toolbar::footer_floats(self, ui);
-            });
+    /// Add Action picker body + floating defaults tips for the Main right panel.
+    pub(crate) fn paint_add_action_right(
+        &mut self,
+        ui: &mut egui::Ui,
+    ) -> Option<sqyre_domain::Action> {
+        use paint_ctx::{CatalogPaint, RecordBridges, TipUiCtx, VarTheme};
+
+        let catalog = CatalogView::from(&self.workspace.catalog);
+        let macros: Vec<(String, Vec<String>)> = self
+            .workspace
+            .macros
+            .iter()
+            .map(|m| (m.name.clone(), m.tags.clone()))
+            .collect();
+        let known_vars = if self.workspace.macros.is_empty() {
+            sqyre_domain::KnownVariableNames::default()
+        } else {
+            let idx = self
+                .workspace
+                .selected_macro
+                .min(self.workspace.macros.len() - 1);
+            self.tree
+                .known_vars_cached(&self.workspace.macros[idx])
+                .clone()
+        };
+        let mut defaults_to_persist = false;
+        let is_dark = ui.ctx().global_style().visuals.dark_mode;
+        let pending = self.viewport_scale.pending;
+        let mut tip = TipUiCtx {
+            paint: CatalogPaint {
+                catalog,
+                icons: &mut self.assets.icon_cache,
+                previews: &mut self.assets.preview_tooltips,
+            },
+            theme: VarTheme {
+                known_vars: &known_vars,
+                is_dark,
+            },
+            bridges: RecordBridges {
+                key_record: &mut self.key_record,
+                hotkey_record: &mut self.hotkey_record,
+                macro_hotkeys: &self.run_session.macro_hotkeys,
+                screen_click: &self.hotkey.screen_click,
+            },
+            compact_program_headers: self.settings_ui.settings().ui.compact_program_headers,
+            pending_scale: pending.as_ref(),
+        };
+        let picked = self.add_action_picker.paint(ui, &mut tip, &macros, |_| {
+            defaults_to_persist = true;
+        });
+        if defaults_to_persist {
+            self.add_action_picker
+                .store_into_settings(self.settings_ui.settings_mut());
+            if let Err(e) = self.settings_ui.save_settings() {
+                crate::log::warn(format!("save action defaults: {e}"));
+            }
+        }
+        picked
     }
 }
 

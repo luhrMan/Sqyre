@@ -490,38 +490,16 @@ impl SettingsUi {
         self.set_ok(msg);
     }
 
-    pub fn show(
+    /// Floating confirms / panic-key recorder / dirty persist (shell hosts the body).
+    pub fn show_modals(
         &mut self,
         ctx: &egui::Context,
         data: &mut SettingsData<'_>,
-        update: &mut crate::update::UpdateManager,
         macro_hotkeys: &sqyre_hotkeys::MacroHotkeyBridge,
         pending_scale: Option<&crate::widgets::ViewportScaleEvent>,
     ) {
         if !self.open {
             return;
-        }
-        let mut open = self.open;
-        // Bounds only — settings owns sidebar/content ScrollAreas; Esc is handled
-        // inside `ui` (clear search first, then close).
-        crate::widgets::show_floater(
-            ctx,
-            crate::widgets::FloaterOpts::panel(
-                "User Settings",
-                settings_window_id(),
-                &mut open,
-                [crate::widgets::FLOATER_MIN_EDITOR[0], 360.0],
-                [680.0, 640.0],
-                pending_scale,
-            ),
-            |ui| {
-                self.ui(ui, ctx, data, update, macro_hotkeys);
-            },
-        );
-        // `ui` may clear `self.open` (Esc); Window `.open` may clear `open` (titlebar).
-        self.open = open && self.open;
-        if !self.open {
-            crate::widgets::reset_focus_search(ctx, settings_window_id());
         }
         if let Some(confirm) = self.confirm.clone() {
             self.draw_confirm(ctx, confirm, pending_scale, data);
@@ -538,7 +516,54 @@ impl SettingsUi {
         }
     }
 
-    fn ui(
+    fn visible_sections(&self) -> Vec<SettingsSection> {
+        let q = self.search.trim().to_ascii_lowercase();
+        SettingsSection::all().filter(|s| s.visible(&q)).collect()
+    }
+
+    /// Shell left: section list for the current search filter.
+    pub fn paint_nav(&mut self, ui: &mut egui::Ui) {
+        if ui
+            .button("← Macros")
+            .on_hover_text("Back to macro editor")
+            .clicked()
+        {
+            self.open = false;
+        }
+        ui.separator();
+        let q = self.search.trim().to_ascii_lowercase();
+        let visible = self.visible_sections();
+        if !visible.is_empty() && !visible.contains(&self.active_section) {
+            self.active_section = visible[0];
+        }
+        let permissions_missing = self.permissions_missing();
+        crate::widgets::scroll_vertical()
+            .id_salt("settings_sections")
+            .show(ui, |ui| {
+                for section in visible.iter().copied() {
+                    let warn = permissions_missing && section.is_permissions();
+                    let response =
+                        ui.selectable_label(self.active_section == section, section.label());
+                    if warn {
+                        crate::widgets::warn_badge(ui, response.rect);
+                    }
+                    let tip = if warn {
+                        "A permission is missing. ↑↓ to switch sections"
+                    } else {
+                        "↑↓ to switch sections"
+                    };
+                    if response.on_hover_text(tip).clicked() {
+                        self.active_section = section;
+                    }
+                }
+                if visible.is_empty() {
+                    crate::widgets::list_vacancy(ui, &q, 0, "settings");
+                }
+            });
+    }
+
+    /// Shell middle: search + active section body.
+    pub fn paint_body(
         &mut self,
         ui: &mut egui::Ui,
         ctx: &egui::Context,
@@ -546,7 +571,7 @@ impl SettingsUi {
         update: &mut crate::update::UpdateManager,
         macro_hotkeys: &sqyre_hotkeys::MacroHotkeyBridge,
     ) {
-        // Esc: clear search first, then close (window already has titlebar close).
+        // Esc: clear search first, then close (shell returns to Main).
         if crate::widgets::consume_escape(ui) {
             if !self.search.is_empty() {
                 self.search.clear();
@@ -556,7 +581,6 @@ impl SettingsUi {
         }
 
         let search_focused = crate::widgets::show_overflow(ui, "settings_search", 1.0, |ui| {
-            // Pinned id so focus survives the clear eraser appearing and disappearing.
             let out = crate::widgets::search_field(
                 ui,
                 &mut self.search,
@@ -592,15 +616,11 @@ impl SettingsUi {
             egui::Rect::from_min_max(egui::pos2(outer.min.x, outer.min.y + body_h), outer.max);
 
         let q = self.search.trim().to_ascii_lowercase();
-        let visible_sections: Vec<SettingsSection> =
-            SettingsSection::all().filter(|s| s.visible(&q)).collect();
+        let visible_sections = self.visible_sections();
         if !visible_sections.is_empty() && !visible_sections.contains(&self.active_section) {
             self.active_section = visible_sections[0];
         }
 
-        // ↑↓ move the sidebar selection (like the command palette). Prefer when
-        // search is focused; otherwise only while this is the top surface and
-        // no widget inside it owns arrow keys.
         let allow_section_keys = search_focused
             || (crate::focus_nav::is_top_layer(ui.ctx(), ui.layer_id())
                 && !crate::focus_nav::focused_in_layer(ui.ctx(), ui.layer_id()));
@@ -620,110 +640,57 @@ impl SettingsUi {
             }
         }
 
-        let natural_side = sidebar_width(ui);
-        let side_cap = body_rect.width() * 0.45;
-        let side_w = if side_cap < natural_side {
-            side_cap.max(1.0)
-        } else {
-            natural_side
-        };
-        let crate::widgets::SplitView {
-            left: mut left_ui,
-            right: mut right_ui,
-            splitter,
-        } = crate::widgets::split_view(ui, body_rect, side_w);
-
-        let permissions_missing = self.permissions_missing();
-        crate::widgets::show_overflow(&mut left_ui, "settings_sections", 1.0, |ui| {
-            for section in visible_sections.iter().copied() {
-                let warn = permissions_missing && section.is_permissions();
-                let response = ui.selectable_label(self.active_section == section, section.label());
-                if warn {
-                    crate::widgets::warn_badge(ui, response.rect);
-                }
-                let tip = if warn {
-                    "A permission is missing. ↑↓ to switch sections"
-                } else {
-                    "↑↓ to switch sections"
-                };
-                if response.on_hover_text(tip).clicked() {
-                    self.active_section = section;
-                }
-            }
-        });
-        ui.painter().vline(
-            splitter.center().x,
-            splitter.y_range(),
-            crate::theme::panel_split_stroke(),
+        let mut body_ui = ui.new_child(
+            egui::UiBuilder::new()
+                .max_rect(body_rect)
+                .layout(egui::Layout::top_down(egui::Align::Min)),
         );
-        {
-            let content_w = right_ui.max_rect().width();
-            crate::widgets::show_dialog_scroll_mod(
-                &mut right_ui,
-                content_w,
-                body_h,
-                |s| s.id_salt("user_settings_content"),
-                |ui| {
-                    // Soft-wrap to the painted clip (the reserved scrollbar
-                    // lane insets it past `max_rect`); both-axis scroll covers
-                    // hard min-width overflows.
-                    crate::widgets::clamp_row_right_to_clip(ui);
-                    if visible_sections.is_empty() {
-                        crate::widgets::list_vacancy(ui, &q, 0, "settings");
-                        return;
+        body_ui.set_clip_rect(body_rect.intersect(ui.clip_rect()));
+        let content_w = body_ui.max_rect().width();
+        crate::widgets::show_dialog_scroll_mod(
+            &mut body_ui,
+            content_w,
+            body_h,
+            |s| s.id_salt("user_settings_content"),
+            |ui| {
+                crate::widgets::clamp_row_right_to_clip(ui);
+                if visible_sections.is_empty() {
+                    crate::widgets::list_vacancy(ui, &q, 0, "settings");
+                    return;
+                }
+                let section = self.active_section;
+                ui.label(egui::RichText::new(section.label()).strong());
+                crate::widgets::section_separator(ui);
+                let section_hit = match section {
+                    SettingsSection::General => query_matches(&q, SECTION_GENERAL),
+                    SettingsSection::Macros => query_matches(&q, SECTION_MACROS),
+                    SettingsSection::Sound => query_matches(&q, SECTION_SOUND),
+                    #[cfg(feature = "native-runtime")]
+                    SettingsSection::Permissions => query_matches(&q, SECTION_PERMISSIONS),
+                    SettingsSection::Data => query_matches(&q, SECTION_DATA),
+                    SettingsSection::Updates => query_matches(&q, SECTION_UPDATES),
+                    SettingsSection::Appearance => query_matches(&q, SECTION_APPEARANCE),
+                };
+                match section {
+                    SettingsSection::General => self.draw_general(ui, &q, section_hit),
+                    SettingsSection::Macros => self.draw_macros(ui, &q, section_hit, macro_hotkeys),
+                    SettingsSection::Sound => self.draw_sound(ui, &q, section_hit),
+                    #[cfg(feature = "native-runtime")]
+                    SettingsSection::Permissions => self.draw_permissions(ui, ctx, &q, section_hit),
+                    SettingsSection::Data => {
+                        self.draw_data(ui, data.db, data.macros, data.catalog, &q, section_hit);
+                        if setting_visible(&q, section_hit, DATA_LOCATION)
+                            && setting_visible(&q, section_hit, DATA_BACKUP)
+                        {
+                            crate::theme::add_section_gap(ui);
+                        }
+                        self.draw_backup(ui, data.db, data.macros, data.catalog, &q, section_hit);
                     }
-                    let section = self.active_section;
-                    // Strong title only — sidebar already names the section; no
-                    // Body subtitle band under the heading.
-                    ui.label(egui::RichText::new(section.label()).strong());
-                    crate::widgets::section_separator(ui);
-                    let section_hit = match section {
-                        SettingsSection::General => query_matches(&q, SECTION_GENERAL),
-                        SettingsSection::Macros => query_matches(&q, SECTION_MACROS),
-                        SettingsSection::Sound => query_matches(&q, SECTION_SOUND),
-                        #[cfg(feature = "native-runtime")]
-                        SettingsSection::Permissions => query_matches(&q, SECTION_PERMISSIONS),
-                        SettingsSection::Data => query_matches(&q, SECTION_DATA),
-
-                        SettingsSection::Updates => query_matches(&q, SECTION_UPDATES),
-                        SettingsSection::Appearance => query_matches(&q, SECTION_APPEARANCE),
-                    };
-                    match section {
-                        SettingsSection::General => self.draw_general(ui, &q, section_hit),
-                        SettingsSection::Macros => {
-                            self.draw_macros(ui, &q, section_hit, macro_hotkeys)
-                        }
-                        SettingsSection::Sound => self.draw_sound(ui, &q, section_hit),
-                        #[cfg(feature = "native-runtime")]
-                        SettingsSection::Permissions => {
-                            self.draw_permissions(ui, ctx, &q, section_hit)
-                        }
-                        SettingsSection::Data => {
-                            self.draw_data(ui, data.db, data.macros, data.catalog, &q, section_hit);
-
-                            if setting_visible(&q, section_hit, DATA_LOCATION)
-                                && setting_visible(&q, section_hit, DATA_BACKUP)
-                            {
-                                crate::theme::add_section_gap(ui);
-                            }
-                            self.draw_backup(
-                                ui,
-                                data.db,
-                                data.macros,
-                                data.catalog,
-                                &q,
-                                section_hit,
-                            );
-                        }
-
-                        SettingsSection::Updates => self.draw_updates(ui, update, &q, section_hit),
-                        SettingsSection::Appearance => {
-                            self.draw_appearance(ui, ctx, &q, section_hit)
-                        }
-                    }
-                },
-            );
-        }
+                    SettingsSection::Updates => self.draw_updates(ui, update, &q, section_hit),
+                    SettingsSection::Appearance => self.draw_appearance(ui, ctx, &q, section_hit),
+                }
+            },
+        );
 
         if footer > 0.0 {
             let mut footer_ui = ui.new_child(
@@ -733,6 +700,10 @@ impl SettingsUi {
             );
             footer_ui.set_clip_rect(footer_rect.intersect(ui.clip_rect()));
             self.status_banner.paint(&mut footer_ui);
+        }
+
+        if !self.open {
+            crate::widgets::reset_focus_search(ctx, settings_window_id());
         }
     }
 }
@@ -865,8 +836,14 @@ mod tests {
 
                     let mut update = crate::update::UpdateManager::default();
                     let macro_hotkeys = sqyre_hotkeys::MacroHotkeyBridge::new();
-                    settings.show(
-                        ui.ctx(),
+                    let ctx = ui.ctx().clone();
+                    ui.horizontal(|ui| {
+                        ui.set_width(160.0);
+                        settings.paint_nav(ui);
+                    });
+                    settings.paint_body(
+                        ui,
+                        &ctx,
                         &mut SettingsData {
                             db: &mut db,
                             macros: &mut macros,
@@ -874,7 +851,6 @@ mod tests {
                         },
                         &mut update,
                         &macro_hotkeys,
-                        None,
                     );
                 },
                 SettingsUi {

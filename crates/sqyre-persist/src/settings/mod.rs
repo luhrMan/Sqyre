@@ -52,10 +52,9 @@ pub use runtime::{
 };
 pub use sound::{SoundSettings, DEFAULT_PLAY_FINISH_SOUND, DEFAULT_SOUND_VOLUME};
 pub use ui::{
-    ActionColorPrefs, UiDensity, UiFontFamily, UiLayout, DEFAULT_DATA_EDITOR_LEFT_FRAC,
-    DEFAULT_HIDE_APP_DURING_RECORDING, DEFAULT_MACRO_LIST_FRAC, DEFAULT_UI_FONT_SIZE,
-    DEFAULT_UI_SCALE, MAX_DATA_EDITOR_LEFT_FRAC, MAX_MACRO_LIST_FRAC, MAX_UI_SCALE,
-    MIN_DATA_EDITOR_LEFT_FRAC, MIN_MACRO_LIST_FRAC, MIN_UI_SCALE,
+    ActionColorPrefs, UiDensity, UiFontFamily, UiLayout, DEFAULT_DATA_EDITOR_RIGHT_FRAC,
+    DEFAULT_HIDE_APP_DURING_RECORDING, DEFAULT_MAIN_RIGHT_FRAC, DEFAULT_UI_FONT_SIZE,
+    DEFAULT_UI_SCALE, MAX_SIDE_FRAC, MAX_UI_SCALE, MIN_SIDE_FRAC, MIN_UI_SCALE,
 };
 
 use serde::{Deserialize, Serialize};
@@ -397,7 +396,8 @@ mod tests {
         assert!(!loaded.overlay.overlay_buttons_over_sqyre);
         assert!(!loaded.runtime.hotkey_tags_while_focused);
         assert!(
-            (loaded.ui.data_editor_left_split - DEFAULT_DATA_EDITOR_LEFT_FRAC).abs() < f32::EPSILON
+            (loaded.ui.data_editor_right_split - DEFAULT_DATA_EDITOR_RIGHT_FRAC).abs()
+                < f32::EPSILON
         );
     }
 
@@ -881,32 +881,32 @@ mod tests {
     fn clamp_data_editor_left_frac() {
         let mut s = UserSettings {
             ui: UiLayout {
-                data_editor_left_split: 0.05,
+                data_editor_right_split: 0.05,
                 ..Default::default()
             },
             ..Default::default()
         };
         s.clamp();
-        assert!((s.ui.data_editor_left_split - MIN_DATA_EDITOR_LEFT_FRAC).abs() < f32::EPSILON);
-        s.ui.data_editor_left_split = 0.9;
+        assert!((s.ui.data_editor_right_split - MIN_SIDE_FRAC).abs() < f32::EPSILON);
+        s.ui.data_editor_right_split = 0.9;
         s.clamp();
-        assert!((s.ui.data_editor_left_split - MAX_DATA_EDITOR_LEFT_FRAC).abs() < f32::EPSILON);
+        assert!((s.ui.data_editor_right_split - MAX_SIDE_FRAC).abs() < f32::EPSILON);
     }
 
     #[test]
     fn clamp_macro_list_frac() {
         let mut s = UserSettings {
             ui: UiLayout {
-                macro_list_split: 0.05,
+                main_right_split: 0.05,
                 ..Default::default()
             },
             ..Default::default()
         };
         s.clamp();
-        assert!((s.ui.macro_list_split - MIN_MACRO_LIST_FRAC).abs() < f32::EPSILON);
-        s.ui.macro_list_split = 0.9;
+        assert!((s.ui.main_right_split - MIN_SIDE_FRAC).abs() < f32::EPSILON);
+        s.ui.main_right_split = 0.9;
         s.clamp();
-        assert!((s.ui.macro_list_split - MAX_MACRO_LIST_FRAC).abs() < f32::EPSILON);
+        assert!((s.ui.main_right_split - MAX_SIDE_FRAC).abs() < f32::EPSILON);
     }
 
     #[test]

@@ -1,6 +1,6 @@
 //! Data Editor tab / section / search-scope enums.
 
-/// Top-level Data Editor section (tab bar).
+/// Top-level Data Editor section in the shell-left navigation.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum EditorSection {
     Programs,
@@ -35,6 +35,15 @@ impl EditorSection {
         {
             let _ = self;
             true
+        }
+    }
+
+    pub(super) fn label(self) -> &'static str {
+        match self {
+            Self::Programs => "Programs",
+            Self::Items => "Items",
+            Self::Coordinates => "Coordinates",
+            Self::Tools => "Tools",
         }
     }
 }
@@ -97,7 +106,7 @@ impl EditorTab {
         }
     }
 
-    /// Semantic glyph prefixed onto the tab combo face. Entity tabs use the
+    /// Semantic glyph prefixed onto command-palette tab choices. Entity tabs use the
     /// canonical [`crate::model_icons`] glyph so the same model looks the same
     /// app-wide.
     pub(crate) fn icon(self) -> &'static str {
@@ -115,7 +124,7 @@ impl EditorTab {
         }
     }
 
-    /// Closed-combo / menu face: phosphor glyph + human title.
+    /// Command-palette face: phosphor glyph + human title.
     pub(crate) fn choice_label(self) -> String {
         format!("{} {}", self.icon(), self.label())
     }

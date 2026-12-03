@@ -1,9 +1,4 @@
-//! Floating Data Editor: Programs (Overlay) / Items (Masks) / Coordinates / Tools (Screen Cap, Match Check).
-
-const WINDOW_TITLE: &str = "Data Editor";
-
-/// Points per arrow-key press when the pane divider is keyboard-focused.
-const SPLIT_RESIZE_KEY_STEP: f32 = 24.0;
+//! Data Editor shell surface: Programs (Overlay) / Items (Masks) / Coordinates / Tools.
 
 mod dialogs;
 pub(crate) mod form_fields;
@@ -25,7 +20,6 @@ mod tabs;
 mod toolbar;
 mod variants;
 
-use crate::help_text as ht;
 use crate::icon_cache::IconCache;
 use crate::paint_ctx::CatalogPaint;
 use crate::pickers::{self, PickerResult};
@@ -40,10 +34,8 @@ use nav::EditorNav;
 use preview_state::PreviewState;
 use sqyre_domain::Macro;
 use sqyre_hotkeys::ScreenClickBridge;
-use sqyre_persist::{
-    CatalogView, Database, OverlayButtonConfig, ProgramCatalog, UserSettings,
-    MAX_DATA_EDITOR_LEFT_FRAC, MIN_DATA_EDITOR_LEFT_FRAC,
-};
+use sqyre_persist::{CatalogView, Database, OverlayButtonConfig, ProgramCatalog, UserSettings};
+use tabs::EditorSection;
 pub(crate) use tabs::EditorTab;
 
 /// Mutable session host for Data Editor persist/jobs.
@@ -84,18 +76,9 @@ impl DataEditor {
         self.jobs.take_hotkey_refresh()
     }
 
-    /// Open the editor, expanding it if it was collapsed to the title bar.
-    pub fn request_open(&mut self, ctx: &egui::Context) {
+    /// Open the editor in the shared shell (caller also sets [`ShellMode::DataEditor`]).
+    pub fn request_open(&mut self, _ctx: &egui::Context) {
         self.nav.open = true;
-        let area_id = egui::Id::new(WINDOW_TITLE);
-        let mut collapsing = egui::collapsing_header::CollapsingState::load_with_default_open(
-            ctx,
-            area_id.with("collapsing"),
-            true,
-        );
-        collapsing.set_open(true);
-        collapsing.store(ctx);
-        ctx.move_to_top(egui::LayerId::new(egui::Order::Middle, area_id));
     }
 
     /// Live Overlay-tab form as an on-screen button preview (position, size, icon, style).
@@ -313,12 +296,86 @@ impl DataEditor {
         self.select_entity(program, entity, CatalogView::from(catalog), settings);
     }
 
-    pub fn show(
+    /// Shell left: model tabs / sections.
+    pub fn paint_tabs(
         &mut self,
+        ui: &mut egui::Ui,
+        catalog: &ProgramCatalog,
+        settings: &UserSettings,
+    ) {
+        if ui
+            .button("← Macros")
+            .on_hover_text("Back to macro editor")
+            .clicked()
+        {
+            self.nav.open = false;
+        }
+        ui.separator();
+        let mut next = self.nav.tab;
+        crate::widgets::scroll_vertical()
+            .id_salt("de_shell_tabs")
+            .show(ui, |ui| {
+                let mut first_section = true;
+                for sec in [
+                    EditorSection::Programs,
+                    EditorSection::Items,
+                    EditorSection::Coordinates,
+                    EditorSection::Tools,
+                ] {
+                    if !sec.is_available() {
+                        continue;
+                    }
+                    if !first_section {
+                        ui.add_space(crate::theme::SPACE_4);
+                    }
+                    first_section = false;
+                    ui.label(egui::RichText::new(sec.label()).strong().small());
+                    for &t in sec.subtabs() {
+                        if ui.selectable_label(self.nav.tab == t, t.label()).clicked() {
+                            next = t;
+                        }
+                    }
+                }
+            });
+        if next != self.nav.tab {
+            self.switch_tab(next, CatalogView::new(catalog), settings);
+        }
+    }
+
+    /// Shell right: entity list + list chrome for the active tab.
+    pub fn paint_entities(
+        &mut self,
+        ui: &mut egui::Ui,
+        env: &mut DataEditorCtx<'_>,
+        previews: &mut PreviewTooltipCache,
+    ) {
+        self.ui_list_chrome(ui, env.catalog, env.icons, env.settings);
+        self.draw_left_list(
+            ui,
+            CatalogView::new(env.catalog),
+            env.icons,
+            previews,
+            env.settings,
+        );
+    }
+
+    /// Shell middle: form / preview + save chrome.
+    pub fn paint_form(
+        &mut self,
+        ui: &mut egui::Ui,
         env: &mut DataEditorCtx<'_>,
         selected_macro: usize,
         previews: &mut PreviewTooltipCache,
     ) {
+        self.ui_form_pane(ui, env, selected_macro, previews);
+        self.consume_delete_selection(ui);
+        if crate::widgets::consume_escape(ui) {
+            self.nav.open = false;
+        }
+    }
+
+    /// Floating confirms / pickers / capture polls (shell hosts the body).
+    pub fn show_modals(&mut self, env: &mut DataEditorCtx<'_>, previews: &mut PreviewTooltipCache) {
         if !self.nav.open {
             return;
         }
@@ -332,37 +389,7 @@ impl DataEditor {
             self.clear_entity_selection();
         }
         self.poll_screen_click(env, previews);
-        let mut open = self.nav.open;
         let ctx = env.ctx;
-        let title = format!("{WINDOW_TITLE} ({})", self.nav.tab.label());
-        // fill_body false: Delete/Esc run after the resize body on the window ui.
-        crate::widgets::show_floater(
-            ctx,
-            crate::widgets::FloaterOpts::panel(
-                title,
-                egui::Id::new(WINDOW_TITLE),
-                &mut open,
-                crate::widgets::FLOATER_MIN_EDITOR,
-                [880.0, 560.0],
-                env.pending_scale,
-            )
-            .fill_body(false),
-            |ui| {
-                crate::widgets::fill_resize_body(ui, |ui| {
-                    self.ui_tab_bar(ui, env.catalog, env.icons, env.settings);
-                    self.ui_body(ui, env, selected_macro, previews);
-                });
-                // Delete matches the footer remove button: confirm, then delete.
-                // Consume even with nothing selected so the key does not fall
-                // through to the macro tree while this window is in front.
-                self.consume_delete_selection(ui);
-                if crate::widgets::consume_escape(ui) {
-                    self.nav.open = false;
-                }
-            },
-        );
-        // `.open` reports the titlebar close; `self.nav.open` the Esc path.
-        self.nav.open = open && self.nav.open;
         if let Some((name, source)) = self
             .prompts
             .draw_variant_name_prompt(ctx, env.pending_scale)
@@ -534,209 +561,45 @@ impl DataEditor {
         }
     }
 
-    fn ui_body(
+    /// Form pane for the shell middle (entity list lives in the right panel).
+    fn ui_form_pane(
         &mut self,
         ui: &mut egui::Ui,
         env: &mut DataEditorCtx<'_>,
         selected_macro: usize,
         previews: &mut PreviewTooltipCache,
     ) {
-        let avail_h = ui.available_height();
-        let min_stack = ui.spacing().interact_size.y * 8.0;
-        if avail_h + 1.0 < min_stack {
-            let w = crate::widgets::visible_width(ui).max(1.0);
-            crate::widgets::show_dialog_scroll_mod(
-                ui,
-                w,
-                avail_h.max(1.0),
-                |s| s.id_salt("data_editor_short"),
-                |ui| {
-                    self.ui_body_inner(ui, env, selected_macro, previews, true);
-                },
-            );
-        } else {
-            self.ui_body_inner(ui, env, selected_macro, previews, false);
-        }
-    }
-
-    fn ui_body_inner(
-        &mut self,
-        ui: &mut egui::Ui,
-        env: &mut DataEditorCtx<'_>,
-        selected_macro: usize,
-        previews: &mut PreviewTooltipCache,
-        short: bool,
-    ) {
-        let header_sep = crate::widgets::section_separator(ui);
-
         if let Some(msg) = env.screen_click.status_label() {
             ui.colored_label(crate::theme::accent(), msg);
             ui.ctx().request_repaint();
         }
 
         self.status_banner.paint(ui);
+        crate::widgets::section_separator(ui);
 
-        // Leftover inside the pinned Resize body (not room toward max_size).
         let rem = ui.available_size();
-        let min_stack = ui.spacing().interact_size.y * 8.0;
-        let used_h = if short { rem.y.max(min_stack) } else { rem.y };
-        let (outer, _) = ui.allocate_exact_size(egui::vec2(rem.x, used_h), egui::Sense::hover());
-
-        let body_rect = egui::Rect::from_min_size(
-            outer.min,
-            egui::vec2(rem.x, used_h.max(crate::paint_metrics::MIN_SCROLL_BODY_H)),
+        let (body_rect, _) = ui.allocate_exact_size(
+            rem.max(egui::vec2(1.0, crate::paint_metrics::MIN_SCROLL_BODY_H)),
+            egui::Sense::hover(),
         );
-
-        let avail_w = body_rect.width();
-        let min_left = avail_w * MIN_DATA_EDITOR_LEFT_FRAC;
-        let max_left = avail_w * MAX_DATA_EDITOR_LEFT_FRAC;
-        // Re-derive from the saved fraction only when idle. Mid-drag / mid-key
-        // resize keeps the absolute left_width so a gesture is not reset from
-        // stale settings (persisted-ui: write settings only when settled).
-        if !self.nav.split_gesture_active && !self.nav.split_key_moved {
-            self.nav.left_width = EditorNav::left_width_from_frac(
-                avail_w,
-                env.settings.ui.data_editor_left_split,
-                MIN_DATA_EDITOR_LEFT_FRAC,
-                MAX_DATA_EDITOR_LEFT_FRAC,
-            );
-        }
-        let crate::widgets::SplitView {
-            left: mut left_ui,
-            right: mut right_ui,
-            splitter: split_rect,
-        } = crate::widgets::split_view(ui, body_rect, self.nav.left_width);
 
         let mut tag_submit = false;
-
-        self.draw_left_list(
-            &mut left_ui,
-            CatalogView::new(env.catalog),
-            env.icons,
-            previews,
-            env.settings,
+        let mut form_ui = ui.new_child(
+            egui::UiBuilder::new()
+                .max_rect(body_rect)
+                .layout(egui::Layout::top_down(egui::Align::Min)),
         );
-
-        let split_resp = ui.interact(
-            split_rect,
-            ui.id().with("de_split"),
-            egui::Sense::click_and_drag(),
-        );
-        split_resp.widget_info(|| {
-            egui::WidgetInfo::labeled(
-                egui::WidgetType::ResizeHandle,
-                true,
-                "Pane divider — drag, or press Left/Right arrows while focused, to resize the list and editor panes",
-            )
-        });
-        let split_resp = split_resp.on_hover_text(ht::ED_RESIZE_PANES);
-        if split_resp.is_pointer_button_down_on() || split_resp.clicked() {
-            split_resp.request_focus();
-        }
-        let stroke = if split_resp.hovered() || split_resp.dragged() {
-            ui.ctx().set_cursor_icon(egui::CursorIcon::ResizeHorizontal);
-            ui.visuals().widgets.active.fg_stroke
-        } else if split_resp.has_focus() {
-            egui::Stroke::new(1.0, crate::theme::accent())
-        } else {
-            crate::theme::panel_split_stroke()
-        };
-        // Painted edge-to-edge: the header separator down to the window's
-        // bottom frame edge. The drag hit area stays `split_rect`.
-        let vline_top = header_sep.rect.center().y;
-        let vline_bottom = crate::widgets::frame_outer_rect(ui)
-            .map(|r| r.bottom())
-            .unwrap_or(split_rect.bottom());
-        ui.painter().vline(
-            split_rect.center().x,
-            vline_top..=vline_bottom.max(vline_top),
-            egui::Stroke::new(1.0, stroke.color),
-        );
-        if split_resp.dragged() {
-            self.nav.split_gesture_active = true;
-            if let Some(pos) = split_resp.interact_pointer_pos() {
-                self.nav.left_width = (pos.x - body_rect.left()).clamp(min_left, max_left);
-            }
-        }
-        // Keyboard equivalent of the drag: arrows nudge the divider while the
-        // splitter holds focus; persist once when the key is released.
-        if split_resp.has_focus() {
-            ui.memory_mut(|m| {
-                m.set_focus_lock_filter(
-                    split_resp.id,
-                    egui::EventFilter {
-                        horizontal_arrows: true,
-                        ..Default::default()
-                    },
-                );
-            });
-            let dx = if ui.input(|i| i.key_pressed(egui::Key::ArrowLeft)) {
-                -SPLIT_RESIZE_KEY_STEP
-            } else if ui.input(|i| i.key_pressed(egui::Key::ArrowRight)) {
-                SPLIT_RESIZE_KEY_STEP
-            } else {
-                0.0
-            };
-            if dx != 0.0 {
-                let next = (self.nav.left_width + dx).clamp(min_left, max_left);
-                if next != self.nav.left_width {
-                    self.nav.left_width = next;
-                    self.nav.split_key_moved = true;
-                }
-            }
-            if self.nav.split_key_moved
-                && ui.input(|i| {
-                    i.key_released(egui::Key::ArrowLeft) || i.key_released(egui::Key::ArrowRight)
-                })
-            {
-                if avail_w > 1.0 {
-                    env.settings.ui.data_editor_left_split = EditorNav::frac_from_left_width(
-                        avail_w,
-                        self.nav.left_width,
-                        MIN_DATA_EDITOR_LEFT_FRAC,
-                        MAX_DATA_EDITOR_LEFT_FRAC,
-                    );
-                }
-                self.nav.split_key_moved = false;
-                env.settings.clamp();
-                if let Err(e) = env.settings.save_default() {
-                    self.set_err(format!(
-                        "Failed to save data editor layout: {}",
-                        crate::status_banner::user_error_detail(&e)
-                    ));
-                }
-            }
-        }
-        if split_resp.drag_stopped() {
-            if avail_w > 1.0 {
-                env.settings.ui.data_editor_left_split = EditorNav::frac_from_left_width(
-                    avail_w,
-                    self.nav.left_width,
-                    MIN_DATA_EDITOR_LEFT_FRAC,
-                    MAX_DATA_EDITOR_LEFT_FRAC,
-                );
-            }
-            self.nav.split_gesture_active = false;
-            env.settings.clamp();
-            if let Err(e) = env.settings.save_default() {
-                self.set_err(format!(
-                    "Failed to save data editor layout: {}",
-                    crate::status_banner::user_error_detail(&e)
-                ));
-            }
-        }
-
-        {
-            let content_w = right_ui.max_rect().width();
-            let paint_form = |ui: &mut egui::Ui| {
-                // Cap soft-wrap to the painted clip (the reserved scrollbar
-                // lane insets it past `max_rect`); dialog_scroll (both axes)
-                // still H-scrolls when a hard min-width exceeds the viewport.
+        form_ui.set_clip_rect(body_rect.intersect(ui.clip_rect()));
+        let content_w = form_ui.max_rect().width();
+        crate::widgets::show_dialog_scroll_mod(
+            &mut form_ui,
+            content_w,
+            body_rect
+                .height()
+                .max(crate::paint_metrics::MIN_SCROLL_BODY_H),
+            |s| s.id_salt("data_editor_form"),
+            |ui| {
                 crate::widgets::clamp_row_right_to_clip(ui);
-                // Fill widgets (preview panel, TextEdit∞) that claim exact
-                // `available_width` can land a sub-pixel past the scroll
-                // limit after content_max_rect pixel-rounding — egui then
-                // paints a purposeless H-bar on image-preview tabs.
                 let form_w = (ui.available_width() - 1.0).max(1.0);
                 ui.set_max_width(form_w);
                 let macros: &[Macro] = env.macros;
@@ -752,36 +615,16 @@ impl DataEditor {
                     macros.get(selected_macro),
                     env.settings,
                 );
-            };
-            // The footer chip floats over the pane's bottom-right corner; the
-            // form scrolls beneath it — no strip is reserved (see baseline).
-            crate::widgets::show_dialog_scroll_mod(
-                &mut right_ui,
-                content_w,
-                body_rect
-                    .height()
-                    .max(crate::paint_metrics::MIN_SCROLL_BODY_H),
-                |s| s.id_salt("data_editor_form"),
-                paint_form,
-            );
-        }
+            },
+        );
 
-        // Footer chrome floats over the form's bottom-right instead of
-        // reserving a full-width strip. Tools tabs (ScreenCap / MatchCheck)
-        // draw their own action row inside the form — no floating chip.
         if !matches!(self.nav.tab, EditorTab::ScreenCap | EditorTab::MatchCheck) {
-            let right_pane = egui::Rect::from_min_max(
-                egui::pos2(split_rect.right(), body_rect.top()),
-                body_rect.max,
-            );
-            crate::widgets::float_bottom_right(ui, right_pane, |ui| {
+            crate::widgets::float_bottom_right(ui, body_rect, |ui| {
                 let dirty = self.is_dirty(CatalogView::new(env.catalog), env.settings);
                 let valid = self.form_valid(env.macros.get(selected_macro));
                 let save_enabled = dirty && valid;
                 let save_clicked =
                     crate::widgets::dirty_action_button(ui, "Save", save_enabled).clicked();
-                // Enter submits when Save is able: this window is in front,
-                // and no confirm / picker / combo is using the key.
                 let save_enter = save_enabled
                     && self.enter_commits_update(ui)
                     && ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Enter));
@@ -797,8 +640,6 @@ impl DataEditor {
                 if crate::widgets::add_button(ui, &new_tip, true).clicked() {
                     self.on_new(env);
                 }
-                // Leftmost: remove the current selection via the same confirm
-                // the list's right-click Delete uses.
                 let delete_tip = self
                     .nav
                     .tab

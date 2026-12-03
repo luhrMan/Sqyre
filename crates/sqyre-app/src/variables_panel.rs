@@ -99,15 +99,15 @@ impl VariablesPanelUi {
         }
     }
 
-    /// Returns true when the caller should persist the macro.
-    pub fn show(
+    /// Paint into the shell right panel. Returns true when the caller should
+    /// persist the macro. Esc closes the panel after inline edits cancel.
+    pub fn paint(
         &mut self,
-        ctx: &egui::Context,
+        ui: &mut egui::Ui,
         macro_: &mut Macro,
         enabled: bool,
         runtime_vars: &SharedRuntimeVars,
         running: bool,
-        pending_scale: Option<&crate::widgets::ViewportScaleEvent>,
     ) -> bool {
         if !self.open {
             return false;
@@ -115,91 +115,80 @@ impl VariablesPanelUi {
         self.sync_macro(&macro_.name);
         let num_monitors = self.resolve_monitor_count();
         let mut persist = false;
-        let mut open = self.open;
-        crate::widgets::show_floater(
-            ctx,
-            crate::widgets::FloaterOpts::panel(
-                format!("Variables — {}", macro_.name),
-                egui::Id::new("sqyre_variables_panel"),
-                &mut open,
-                crate::widgets::FLOATER_MIN_PANEL,
-                [520.0, 480.0],
-                pending_scale,
-            )
-            .escape_closes(true),
-            |ui| {
-                // Split remaining height between declared list (top) and Runtime/Built-ins.
-                // Two `section_separator` bands (each one `section_gap`) + the tab row.
-                let tab_chrome = 2.0 * crate::theme::section_gap(ui)
-                    + ui.spacing().interact_size.y
-                    + ui.spacing().item_spacing.y;
-                /// Compact Runtime strip when there is no snapshot to list
-                /// (heading + two-line empty state); the declared list takes
-                /// the leftover instead of leaving a dead band at the bottom.
-                const RUNTIME_EMPTY_H: f32 = 84.0;
-                let runtime_snap = matches!(self.bottom_tab, BottomTab::Runtime)
-                    .then(|| runtime_vars.snapshot())
-                    .unwrap_or_default();
-                let runtime_empty =
-                    matches!(self.bottom_tab, BottomTab::Runtime) && runtime_snap.is_empty();
-                // The bottom tab hugs its measured height (capped at the share
-                // it used to claim); the declared list absorbs the slack, so a
-                // short bottom section no longer leaves a dead band above the
-                // window edge.
-                let measured_bottom = match self.bottom_tab {
-                    BottomTab::Runtime => self.runtime_section_h,
-                    BottomTab::Builtins => self.builtins_section_h,
-                };
-                let avail = ui.available_height();
-                let need = tab_chrome + MIN_BOTTOM_H + MIN_TOP_H;
-                let (top_h, bottom_h) = if runtime_empty {
-                    let cap = RUNTIME_EMPTY_H.min((avail - tab_chrome - MIN_TOP_H).max(1.0));
-                    let bottom = measured_bottom.map(|h| h.min(cap)).unwrap_or(cap);
-                    ((avail - tab_chrome - bottom).max(1.0), bottom)
-                } else if avail >= need {
-                    let cap = ((avail - tab_chrome) * BOTTOM_SHARE).max(MIN_BOTTOM_H);
-                    let bottom = measured_bottom.map(|h| h.min(cap)).unwrap_or(cap);
-                    ((avail - tab_chrome - bottom).max(MIN_TOP_H), bottom)
-                } else {
-                    let body = (avail - tab_chrome).max(1.0);
-                    let bottom = (body * BOTTOM_SHARE).max(1.0);
-                    let top = (body - bottom).max(1.0);
-                    (top, bottom)
-                };
 
-                ui.add_enabled_ui(enabled, |ui| {
-                    persist |= self.body(ui, macro_, top_h);
-                });
-                crate::widgets::section_separator(ui);
-                crate::widgets::show_overflow(ui, "var_tabs", 1.0, |ui| {
-                    ui.horizontal_wrapped(|ui| {
-                        ui.selectable_value(&mut self.bottom_tab, BottomTab::Runtime, "Runtime")
-                            .on_hover_text(help::VAR_TAB_RUNTIME);
-                        ui.selectable_value(&mut self.bottom_tab, BottomTab::Builtins, "Built-ins")
-                            .on_hover_text(help::VAR_TAB_BUILTINS);
-                    });
-                });
-                crate::widgets::section_separator(ui);
-                let section_h = match self.bottom_tab {
-                    BottomTab::Runtime => self.show_runtime(ui, runtime_snap, running, bottom_h),
-                    BottomTab::Builtins => self.show_builtins(ui, num_monitors, bottom_h),
-                };
-                let slot = match self.bottom_tab {
-                    BottomTab::Runtime => &mut self.runtime_section_h,
-                    BottomTab::Builtins => &mut self.builtins_section_h,
-                };
-                // Converge the split on the real painted height (one frame lag,
-                // like the edit tip's `fields_height`).
-                if slot.map(|h| (h - section_h).abs() > 1.0).unwrap_or(true) {
-                    *slot = Some(section_h);
-                    ui.ctx().request_repaint();
-                }
-            },
-        );
-        // Esc runs after the body (via escape_closes) so inline edits cancel first.
-        self.open = open;
+        // Split remaining height between declared list (top) and Runtime/Built-ins.
+        // Two `section_separator` bands (each one `section_gap`) + the tab row.
+        let tab_chrome = 2.0 * crate::theme::section_gap(ui)
+            + ui.spacing().interact_size.y
+            + ui.spacing().item_spacing.y;
+        /// Compact Runtime strip when there is no snapshot to list
+        /// (heading + two-line empty state); the declared list takes
+        /// the leftover instead of leaving a dead band at the bottom.
+        const RUNTIME_EMPTY_H: f32 = 84.0;
+        let runtime_snap = matches!(self.bottom_tab, BottomTab::Runtime)
+            .then(|| runtime_vars.snapshot())
+            .unwrap_or_default();
+        let runtime_empty =
+            matches!(self.bottom_tab, BottomTab::Runtime) && runtime_snap.is_empty();
+        // The bottom tab hugs its measured height (capped at the share
+        // it used to claim); the declared list absorbs the slack, so a
+        // short bottom section no longer leaves a dead band above the
+        // window edge.
+        let measured_bottom = match self.bottom_tab {
+            BottomTab::Runtime => self.runtime_section_h,
+            BottomTab::Builtins => self.builtins_section_h,
+        };
+        let avail = ui.available_height();
+        let need = tab_chrome + MIN_BOTTOM_H + MIN_TOP_H;
+        let (top_h, bottom_h) = if runtime_empty {
+            let cap = RUNTIME_EMPTY_H.min((avail - tab_chrome - MIN_TOP_H).max(1.0));
+            let bottom = measured_bottom.map(|h| h.min(cap)).unwrap_or(cap);
+            ((avail - tab_chrome - bottom).max(1.0), bottom)
+        } else if avail >= need {
+            let cap = ((avail - tab_chrome) * BOTTOM_SHARE).max(MIN_BOTTOM_H);
+            let bottom = measured_bottom.map(|h| h.min(cap)).unwrap_or(cap);
+            ((avail - tab_chrome - bottom).max(MIN_TOP_H), bottom)
+        } else {
+            let body = (avail - tab_chrome).max(1.0);
+            let bottom = (body * BOTTOM_SHARE).max(1.0);
+            let top = (body - bottom).max(1.0);
+            (top, bottom)
+        };
+
+        ui.add_enabled_ui(enabled, |ui| {
+            persist |= self.body(ui, macro_, top_h);
+        });
+        crate::widgets::section_separator(ui);
+        crate::widgets::show_overflow(ui, "var_tabs", 1.0, |ui| {
+            ui.horizontal_wrapped(|ui| {
+                ui.selectable_value(&mut self.bottom_tab, BottomTab::Runtime, "Runtime")
+                    .on_hover_text(help::VAR_TAB_RUNTIME);
+                ui.selectable_value(&mut self.bottom_tab, BottomTab::Builtins, "Built-ins")
+                    .on_hover_text(help::VAR_TAB_BUILTINS);
+            });
+        });
+        crate::widgets::section_separator(ui);
+        let section_h = match self.bottom_tab {
+            BottomTab::Runtime => self.show_runtime(ui, runtime_snap, running, bottom_h),
+            BottomTab::Builtins => self.show_builtins(ui, num_monitors, bottom_h),
+        };
+        let slot = match self.bottom_tab {
+            BottomTab::Runtime => &mut self.runtime_section_h,
+            BottomTab::Builtins => &mut self.builtins_section_h,
+        };
+        // Converge the split on the real painted height (one frame lag,
+        // like the edit tip's `fields_height`).
+        if slot.map(|h| (h - section_h).abs() > 1.0).unwrap_or(true) {
+            *slot = Some(section_h);
+            ui.ctx().request_repaint();
+        }
+
+        // Esc after body so inline edits cancel first.
+        if crate::widgets::consume_escape(ui) {
+            self.open = false;
+        }
         if running {
-            ctx.request_repaint();
+            ui.ctx().request_repaint();
         }
         persist
     }
@@ -213,7 +202,7 @@ impl VariablesPanelUi {
         running: bool,
         max_h: f32,
     ) -> f32 {
-        let start = ui.min_rect().height();
+        let start = ui.cursor().min.y;
         snap.sort_by(|(a, _), (b, _)| crate::macro_meta::cmp_display_name(a, b));
         crate::widgets::heading_with_count(
             ui,
@@ -234,9 +223,9 @@ impl VariablesPanelUi {
                 )
             };
             let _ = crate::widgets::empty_state(ui, title, body, None, None);
-            return ui.min_rect().height() - start;
+            return ui.cursor().min.y - start;
         }
-        let chrome = ui.min_rect().height() - start;
+        let chrome = ui.cursor().min.y - start;
         let out = crate::pickers::search_then_list(
             ui,
             &mut self.runtime_filter,
@@ -281,7 +270,7 @@ impl VariablesPanelUi {
     /// [`show_runtime`]. Descriptions are fixed prose, so they wrap — the
     /// Extend+H-scroll treatment is only for user data rows.
     fn show_builtins(&self, ui: &mut egui::Ui, num_monitors: usize, max_h: f32) -> f32 {
-        let start = ui.min_rect().height();
+        let start = ui.cursor().min.y;
         ui.label(
             egui::RichText::new(
                 "Set automatically by the runtime or certain actions. Names are fixed.",
@@ -292,7 +281,7 @@ impl VariablesPanelUi {
         let list_h = (max_h - crate::theme::LIST_ROW_HEIGHT - crate::theme::SPACE_8)
             .max(crate::paint_metrics::MIN_SCROLL_BODY_H);
         let list_w = crate::widgets::visible_width(ui);
-        let chrome = ui.min_rect().height() - start;
+        let chrome = ui.cursor().min.y - start;
         let out = crate::widgets::show_dialog_scroll(ui, list_w, list_h, |ui| {
             for info in &catalog {
                 ui.horizontal(|ui| {
@@ -592,7 +581,7 @@ mod tests {
         builtins: bool,
         vars: &[(&str, &str)],
         screen: egui::Vec2,
-    ) -> (egui::Context, Vec<egui::epaint::ClippedShape>) {
+    ) -> (egui::Rect, Vec<egui::epaint::ClippedShape>) {
         let ctx = egui::Context::default();
         crate::theme::apply(&ctx);
         let mut panel = VariablesPanelUi::default();
@@ -606,6 +595,7 @@ mod tests {
                 .collect::<Vec<_>>(),
         );
         let mut last = None;
+        let mut host = egui::Rect::NOTHING;
         // Extra frames let the measured bottom-section split converge.
         for frame in 0..8 {
             let input = egui::RawInput {
@@ -615,17 +605,20 @@ mod tests {
                 ..Default::default()
             };
             let mut out = ctx.run_ui(input, |ui| {
-                panel.show(ui.ctx(), &mut macro_, true, &runtime, false, None);
+                let (rect, _) = ui.allocate_exact_size(ui.available_size(), egui::Sense::hover());
+                let mut host_ui = ui.new_child(
+                    egui::UiBuilder::new()
+                        .max_rect(rect)
+                        .layout(egui::Layout::top_down(egui::Align::Min)),
+                );
+                host_ui.set_clip_rect(rect.intersect(ui.clip_rect()));
+                host = host_ui.max_rect();
+                let _ = panel.paint(&mut host_ui, &mut macro_, true, &runtime, false);
             });
             last = Some(std::mem::take(&mut out.shapes));
             out.drop_without_applying_deltas();
         }
-        (ctx, last.unwrap())
-    }
-
-    fn window_rect(ctx: &egui::Context) -> egui::Rect {
-        ctx.memory(|m| m.area_rect(egui::Id::new("sqyre_variables_panel")))
-            .expect("variables window painted")
+        (host, last.unwrap())
     }
 
     #[test]
@@ -644,27 +637,30 @@ mod tests {
     }
 
     /// The bottom tab hugs its content: a couple of runtime rows must not
-    /// leave a dead band between the list viewport and the window edge.
+    /// leave a dead band between the list viewport and the host edge.
     #[test]
     fn short_runtime_list_reaches_window_bottom() {
-        let (ctx, shapes) = run_panel(
+        let (host, shapes) = run_panel(
             false,
             &[("alpha", "1"), ("beta", "two")],
             egui::vec2(900.0, 700.0),
         );
-        let win = window_rect(&ctx);
-        // The bottom section's scroll clip starts well below the declared
-        // list's; its viewport should end at the frame edge (float slop only).
+        // Prefer clips that sit in the lower half of the host (runtime list).
         let bottom = shapes
             .iter()
             .map(|c| c.clip_rect)
-            .filter(|r| r.min.y > 200.0 && r.max.y < win.bottom() && r.width() > 200.0)
+            .filter(|r| {
+                r.width() > 100.0
+                    && r.height() > 20.0
+                    && r.min.y > host.center().y
+                    && r.max.y <= host.bottom() + 1.0
+            })
             .map(|r| r.max.y)
             .fold(f32::NEG_INFINITY, f32::max);
         assert!(
-            bottom.is_finite() && win.bottom() - bottom <= 12.0,
-            "bottom section viewport ends {bottom} but window ends {} — dead band below the list",
-            win.bottom()
+            bottom.is_finite() && host.bottom() - bottom <= 24.0,
+            "bottom section viewport ends {bottom} but host ends {} — dead band below the list",
+            host.bottom()
         );
     }
 
@@ -672,14 +668,13 @@ mod tests {
     /// Built-ins list must not paint a horizontal scrollbar.
     #[test]
     fn builtins_list_has_no_horizontal_scrollbar() {
-        let (ctx, shapes) = run_panel(true, &[], egui::vec2(900.0, 700.0));
-        let win = window_rect(&ctx);
+        let (host, shapes) = run_panel(true, &[], egui::vec2(900.0, 700.0));
         let hbar = shapes.iter().any(|c| match &c.shape {
             egui::Shape::Rect(r) => {
                 r.rect.height() <= 6.0
                     && r.rect.width() > 60.0
-                    && r.rect.width() < win.width()
-                    && r.rect.min.y > win.top()
+                    && r.rect.width() < host.width()
+                    && r.rect.min.y > host.top()
             }
             _ => false,
         });

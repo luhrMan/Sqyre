@@ -1,4 +1,4 @@
-//! Window top bar (brand / Data Editor / Settings), footer (delay / hotkey / builders), and action chrome.
+//! Window top bar (brand / macro identity), footer (delay / hotkey / builders), and action chrome.
 
 use crate::help_text as ht;
 use crate::macro_meta::collect_macro_tag_completions;
@@ -26,10 +26,9 @@ fn toolbar_icon_colored(
     ui.add_enabled(enabled, crate::widgets::IconButton::new(glyph, tip, color))
 }
 
-/// Full-width window header above the macro list and central panel:
-/// left brand column with Data Editor / Settings under it, mid name/tags,
-/// right window chrome over the macro-list toggle.
-/// Must be shown before the side panel so it spans the whole window width.
+/// Full-width window header above the shell panels: brand, macro name/tags,
+/// and window chrome. Navigation and panel toggles belong to the shell slots.
+/// Must be shown before the side panels so it spans the whole window width.
 pub fn top_bar(app: &mut SqyreApp, ui: &mut egui::Ui) {
     egui::Panel::top("app_top_bar")
         .frame(egui::Frame::side_top_panel(ui.style()))
@@ -49,17 +48,13 @@ pub fn top_bar(app: &mut SqyreApp, ui: &mut egui::Ui) {
 
 fn brand_header(app: &mut SqyreApp, ui: &mut egui::Ui) {
     let running = app.run_session.state.running.load(Ordering::SeqCst);
-    // Two-band header via ordinary stacks — no absolute tag-plane packing:
-    //   [Brand]     [Name …]              [window chrome]
-    //   [DE][⚙]    [Tags …]              [☰]
     let gap = ui.spacing().item_spacing.x;
     let icon_side = crate::widgets::icon_btn_side(ui);
-    // First band matches name/tag pair frames (taller than bare icon buttons).
     let brand_band_h = crate::widgets::pair_row_height(ui);
     let undecorated = !app.settings_ui.settings().ui.window_decorations;
     let banner = app.update.show_banner()
         || matches!(&app.update.state, crate::update::UpdateState::Ready { .. });
-    // Cap the trailing column so a full-width `vertical` cannot steal the mid strip.
+    // Cap the trailing column so window chrome cannot steal the mid strip.
     let right_w = {
         let mut w = brand_band_h;
         if undecorated {
@@ -76,40 +71,22 @@ fn brand_header(app: &mut SqyreApp, ui: &mut egui::Ui) {
     ui.add_space(theme::SPACE_2);
 
     ui.with_layout(egui::Layout::left_to_right(egui::Align::Min), |ui| {
-        ui.vertical(|ui| {
-            // Dense band gap — default item_spacing.y stacked brand+chrome taller
-            // than the old overlapping tag-plane packing.
-            let dense = egui::vec2(ui.spacing().item_spacing.x, theme::SPACE_2);
-            crate::widgets::with_item_spacing(ui, dense, |ui| {
-                let _ = paint_brand_button(app, ui);
-                paint_left_chrome(app, ui);
-            });
-        });
+        let _ = paint_brand_button(app, ui);
 
         // Right column first so the mid strip receives leftover width.
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
             ui.scope(|ui| {
                 ui.set_width(right_w);
-                ui.vertical(|ui| {
-                    let dense = egui::vec2(ui.spacing().item_spacing.x, theme::SPACE_2);
-                    crate::widgets::with_item_spacing(ui, dense, |ui| {
-                        // Match the brand hit height so an empty window-chrome row
-                        // still parks the list toggle on the second band with DE/⚙.
-                        ui.allocate_ui_with_layout(
-                            egui::vec2(right_w, brand_band_h),
-                            egui::Layout::right_to_left(egui::Align::Center),
-                            |ui| {
-                                if undecorated {
-                                    crate::window_frame::window_control_buttons(ui);
-                                }
-                                show_update_banner(app, ui);
-                            },
-                        );
-                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            paint_list_toggle(app, ui);
-                        });
-                    });
-                });
+                ui.allocate_ui_with_layout(
+                    egui::vec2(right_w, brand_band_h),
+                    egui::Layout::right_to_left(egui::Align::Center),
+                    |ui| {
+                        if undecorated {
+                            crate::window_frame::window_control_buttons(ui);
+                        }
+                        show_update_banner(app, ui);
+                    },
+                );
             });
 
             if let Some(idx) = app.workspace.selected_macro_index() {
@@ -132,39 +109,6 @@ fn brand_header(app: &mut SqyreApp, ui: &mut egui::Ui) {
             }
         });
     });
-}
-
-/// Data Editor / Settings (and wasm import/export) under the brand icon.
-fn paint_left_chrome(app: &mut SqyreApp, ui: &mut egui::Ui) {
-    ui.horizontal(|ui| {
-        if toolbar_icon(ui, "📁", "Data Editor", true).clicked() {
-            app.data_editor.request_open(ui.ctx());
-        }
-        let permissions_missing = app.settings_ui.permissions_missing();
-        let settings_tip = if permissions_missing {
-            "Settings: a permission is missing"
-        } else {
-            "Settings"
-        };
-        let settings_btn = toolbar_icon(ui, "⚙", settings_tip, true);
-        if permissions_missing {
-            crate::widgets::warn_badge(ui, settings_btn.rect);
-        }
-        if settings_btn.clicked() {
-            app.settings_ui.request_open(ui.ctx());
-        }
-    });
-}
-
-fn paint_list_toggle(app: &mut SqyreApp, ui: &mut egui::Ui) {
-    let (list_glyph, list_tip) = if app.macro_list.open {
-        ("▷", "Hide macro list")
-    } else {
-        ("☰", "Show macro list")
-    };
-    if toolbar_icon(ui, list_glyph, list_tip, true).clicked() {
-        app.macro_list.open = !app.macro_list.open;
-    }
 }
 
 /// Brand / command palette hit target at the top-left of the window.
@@ -660,9 +604,9 @@ mod tests {
         );
     }
 
-    /// Data Editor stacks under the brand; the list toggle shares that second band.
+    /// Shell navigation and panel toggles do not leak back into the top bar.
     #[test]
-    fn header_stacks_chrome_under_brand() {
+    fn header_excludes_shell_navigation() {
         let mut app = crate::SqyreApp::for_docs();
         app.workspace.macros[0].name = "Header stack sample".into();
         let ctx = eframe::egui::Context::default();
@@ -673,9 +617,8 @@ mod tests {
             eframe::egui::Pos2::ZERO,
             eframe::egui::vec2(900.0, 640.0),
         );
-        let mut name_y = 0.0;
-        let mut data_editor_y = None;
-        let mut list_toggle_y = None;
+        let mut name_seen = false;
+        let mut shell_glyph_seen = false;
         for frame in 0..3 {
             let out = ctx.run_ui(
                 eframe::egui::RawInput {
@@ -690,26 +633,16 @@ mod tests {
             for clipped in &out.shapes {
                 if let eframe::egui::Shape::Text(text) = &clipped.shape {
                     let label = text.galley.text();
-                    if label.contains("Header stack") {
-                        name_y = text.pos.y;
-                    } else if label == "📁" {
-                        data_editor_y = Some(text.pos.y);
-                    } else if label == "☰" || label == "▷" {
-                        list_toggle_y = Some(text.pos.y);
-                    }
+                    name_seen |= label.contains("Header stack");
+                    shell_glyph_seen |= matches!(label, "📁" | "⚙" | "☰" | "▷");
                 }
             }
             out.drop_without_applying_deltas();
         }
-        let data_editor_y = data_editor_y.expect("Data Editor icon under the brand");
-        let list_toggle_y = list_toggle_y.expect("macro list toggle");
+        assert!(name_seen, "macro identity remains in the top bar");
         assert!(
-            data_editor_y > name_y + 8.0,
-            "Data Editor ({data_editor_y}) should sit under the name band ({name_y})"
-        );
-        assert!(
-            (list_toggle_y - data_editor_y).abs() < 24.0,
-            "list toggle ({list_toggle_y}) should share the Data Editor band ({data_editor_y})"
+            !shell_glyph_seen,
+            "navigation and macro-list controls belong to shell slots"
         );
     }
 

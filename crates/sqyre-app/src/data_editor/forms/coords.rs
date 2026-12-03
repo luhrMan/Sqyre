@@ -321,10 +321,7 @@ impl DataEditor {
             });
             ui.horizontal(|ui| {
                 help::tip(
-                    ui.checkbox(
-                        &mut self.drafts.mask.inverse,
-                        "Inverse (shape included, rest excluded)",
-                    ),
+                    ui.checkbox(&mut self.drafts.mask.inverse, "Inverse"),
                     help::DE_MASK_INVERSE,
                 );
             });

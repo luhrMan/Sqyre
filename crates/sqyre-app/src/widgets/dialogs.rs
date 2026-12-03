@@ -16,7 +16,6 @@ pub const FLOATER_MIN_COMPACT: [f32; 2] = [220.0, 120.0];
 /// Small modal floor (overlay icon picker).
 pub const FLOATER_MIN_MODAL: [f32; 2] = [320.0, 280.0];
 /// Medium panel floor (Variables).
-pub const FLOATER_MIN_PANEL: [f32; 2] = [360.0, 320.0];
 /// Large editor / settings floor (Data Editor left+right, Settings width).
 pub const FLOATER_MIN_EDITOR: [f32; 2] = [520.0, 280.0];
 /// Searchable picker floor (items / coords / macros / windows).
@@ -365,11 +364,6 @@ impl<'a> FloaterOpts<'a> {
 
     pub fn collapsible(mut self, collapsible: bool) -> Self {
         self.collapsible = collapsible;
-        self
-    }
-
-    pub fn fill_body(mut self, fill: bool) -> Self {
-        self.fill_body = fill;
         self
     }
 
@@ -966,7 +960,6 @@ mod tests {
     fn floater_min_sizes_are_ordered() {
         assert_eq!(FLOATER_MIN_COMPACT, [220.0, 120.0]);
         assert_eq!(FLOATER_MIN_MODAL, [320.0, 280.0]);
-        assert_eq!(FLOATER_MIN_PANEL, [360.0, 320.0]);
         assert_eq!(FLOATER_MIN_PICKER, [400.0, 280.0]);
         assert_eq!(FLOATER_MIN_PALETTE, [400.0, 200.0]);
         assert_eq!(FLOATER_MIN_EDITOR, [520.0, 280.0]);

@@ -51,7 +51,6 @@ pub const ED_PICK_WINDOW: &str = "Pick window…";
 /// Context menu on a disabled list row.
 pub const ED_ROW_DISABLED: &str = "Disabled — right-click to enable.";
 /// Split-pane divider.
-pub const ED_RESIZE_PANES: &str = "Drag to resize panes — Left/Right arrows when focused";
 /// Record floater on the point preview — arm a one-click X/Y capture.
 pub const ED_REC_POINT: &str = "Click on screen to capture X/Y";
 /// Record floater on the search-area preview — arm a two-click area capture.

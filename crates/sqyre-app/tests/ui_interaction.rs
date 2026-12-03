@@ -129,56 +129,17 @@ fn new_macro_button_adds_macro() {
     );
 }
 
-/// Top-bar chrome stacks under the brand in two bands (list toggle on the
-/// right of the second band) — not a third strip below.
+/// Main navigation lives in the shell slots, not the top bar.
 #[test]
-fn top_bar_chrome_row_under_brand() {
+fn shell_navigation_and_macro_list_controls() {
     let mut harness = build_docs_harness([1000.0, 500.0], |app| {
         app.open_macro_list_for_docs();
     });
-    harness.run_steps(4);
-
-    let brand = harness.get_by_label("Sqyre").rect();
-    let data_editor = harness.get_by_label("Data Editor").rect();
-    let settings = harness.get_by_label("Settings").rect();
-    let list_toggle = harness.get_by_label("Hide macro list").rect();
-    let bar_rect =
-        egui::containers::panel::PanelState::load(&harness.ctx, egui::Id::new("app_top_bar"))
-            .map(|s| s.outer_rect)
-            .unwrap_or(egui::Rect::NOTHING);
-    let bar_h = bar_rect.height();
-
-    assert!(
-        data_editor.top() > brand.center().y,
-        "Data Editor should sit under the brand (brand={brand:?}, data={data_editor:?})"
-    );
-    let chrome_mid_y = (data_editor.center().y + settings.center().y) * 0.5;
-    assert!(
-        (list_toggle.center().y - chrome_mid_y).abs() < data_editor.height(),
-        "macro-list toggle should share the second band (list={list_toggle:?}, chrome_y={chrome_mid_y})"
-    );
-    assert!(
-        list_toggle.left() > settings.right(),
-        "macro-list toggle should be on the right of the chrome row"
-    );
-    assert!(
-        data_editor.bottom() <= bar_rect.bottom() + 1.0,
-        "chrome should stay inside the top bar (data={data_editor:?}, bar={bar_rect:?})"
-    );
-    assert!(
-        chrome_mid_y > bar_rect.top() + bar_h * 0.35,
-        "chrome should sit on the second band (chrome_y={chrome_mid_y}, bar={bar_rect:?})"
-    );
-    assert!(
-        bar_h < brand.height() + data_editor.height() * 2.4,
-        "chrome should not add a third strip (bar_h={bar_h}, brand={brand:?}, data={data_editor:?})"
-    );
-
-    // Click each chrome control from a clean top bar (open dialogs steal
-    // labels / hit targets for later clicks).
+    harness.run();
     harness.get_by_label("Data Editor").click();
     harness.run();
     assert!(harness.state().docs_data_editor_open());
+    harness.get_by_label("← Macros");
 
     let mut harness = build_docs_harness([1000.0, 500.0], |app| {
         app.open_macro_list_for_docs();
@@ -187,63 +148,46 @@ fn top_bar_chrome_row_under_brand() {
     harness.get_by_label("Settings").click();
     harness.run();
     assert!(harness.state().docs_settings_open());
+    harness.get_by_label("← Macros");
 
     let mut harness = build_docs_harness([1000.0, 500.0], |app| {
         app.open_macro_list_for_docs();
     });
     harness.run();
     assert!(harness.state().docs_macro_list_open());
-    harness.get_by_label("Hide macro list").click();
+    harness.get_by_label("Macros").click();
     harness.run();
     assert!(!harness.state().docs_macro_list_open());
+    harness.get_by_label("Macros").click();
+    harness.run();
+    assert!(harness.state().docs_macro_list_open());
 }
 
-/// Untagged macros keep the two-band header so chrome does not collapse under
-/// the brand alone.
+/// Add Action, Variables, and Macro list share one right-panel host.
 #[test]
-fn top_bar_chrome_keeps_second_band_without_tags() {
-    let measure = |clear_tags: bool| {
-        let mut harness = build_docs_harness([1000.0, 500.0], |app| {
-            app.open_macro_list_for_docs();
-            if clear_tags {
-                app.clear_selected_macro_tags_for_docs();
-            }
-        });
-        harness.run_steps(4);
-        let brand = harness.get_by_label("Sqyre").rect();
-        let data_editor = harness.get_by_label("Data Editor").rect();
-        let list_toggle = harness.get_by_label("Hide macro list").rect();
-        let bar_rect =
-            egui::containers::panel::PanelState::load(&harness.ctx, egui::Id::new("app_top_bar"))
-                .map(|s| s.outer_rect)
-                .unwrap_or(egui::Rect::NOTHING);
-        (brand, data_editor, list_toggle, bar_rect)
-    };
+fn main_right_payload_switches_from_toolbar() {
+    let mut harness = build_docs_harness([1100.0, 520.0], |app| {
+        app.open_add_action_picker();
+    });
+    harness.run();
+    harness.get_by_label("Add Wait");
+    assert!(harness.query_all_by_label("Runtime").next().is_none());
 
-    let (tagged_brand, tagged_data, _tagged_list, tagged_bar) = measure(false);
-    let (bare_brand, bare_data, bare_list, bare_bar) = measure(true);
+    harness.get_by_label("Variables").click();
+    harness.run();
+    harness.get_by_label("Runtime");
+    harness.get_by_label("Built-ins");
+    assert!(harness.query_all_by_label("Add Wait").next().is_none());
 
-    assert!(
-        bare_data.top() > bare_brand.center().y,
-        "untagged Data Editor should sit under the brand (brand={bare_brand:?}, data={bare_data:?})"
-    );
-    assert!(
-        (bare_list.center().y - bare_data.center().y).abs() < bare_data.height(),
-        "untagged list toggle should share the second band (list={bare_list:?}, data={bare_data:?})"
-    );
-    assert!(
-        (bare_data.center().y - tagged_data.center().y).abs() < 4.0,
-        "clearing tags should not drop chrome (tagged={tagged_data:?}, bare={bare_data:?})"
-    );
-    assert!(
-        (bare_bar.height() - tagged_bar.height()).abs() < 4.0,
-        "untagged header should keep two-band height (tagged={tagged_bar:?}, bare={bare_bar:?}, brand={tagged_brand:?})"
-    );
-    assert!(
-        bare_bar.height() < bare_brand.height() + bare_data.height() * 2.4,
-        "untagged chrome should not add a third strip (bar_h={}, brand={bare_brand:?}, data={bare_data:?})",
-        bare_bar.height()
-    );
+    harness.get_by_label("Add Action (Ctrl+A)").click();
+    harness.run();
+    harness.get_by_label("Add Wait");
+    assert!(harness.query_all_by_label("Runtime").next().is_none());
+
+    harness.get_by_label("Macros").click();
+    harness.run();
+    harness.get_by_label("Search macros or tags…");
+    assert!(harness.query_all_by_label("Add Wait").next().is_none());
 }
 
 fn open_first_wait_row_menu(harness: &mut egui_kittest::Harness<'_, sqyre_app::SqyreApp>) {
@@ -381,8 +325,7 @@ fn data_editor_program_name_tooltip_discloses_elided_text() {
     let mut harness = build_docs_harness([480.0, 360.0], |app| {
         // Elision needs a narrow list pane; pin the split to the minimum
         // instead of relying on the global default.
-        app.docs_settings_mut().ui.data_editor_left_split =
-            sqyre_persist::MIN_DATA_EDITOR_LEFT_FRAC;
+        app.docs_settings_mut().ui.data_editor_right_split = sqyre_persist::MIN_SIDE_FRAC;
         app.open_data_editor_programs_for_docs();
     });
     harness.run();
@@ -952,8 +895,8 @@ fn data_editor_add_running_programs_sits_beside_search() {
     );
 }
 
-/// The program icon is the selector: click opens a searchable dropdown, the
-/// header never grows a second combo, and the search field can stay open.
+/// The program icon opens a searchable dropdown without adding a combo to
+/// the entity-list chrome, and the search field can stay open.
 #[test]
 fn data_editor_program_icon_opens_selector_dropdown() {
     let mut harness = build_docs_harness([1100.0, 640.0], |app| {
@@ -961,18 +904,12 @@ fn data_editor_program_icon_opens_selector_dropdown() {
     });
     harness.run();
     use eframe::egui::accesskit::Role;
-    // The tab selector is the only ComboBox. The program list is a popup.
+    // Model tabs are shell-left navigation; the program list remains a popup.
     let combo_count = |h: &egui_kittest::Harness<'_, sqyre_app::SqyreApp>| {
         h.query_all_by_role(Role::ComboBox).count()
     };
 
-    let tab = harness.get_by_role(Role::ComboBox).rect();
     let program = harness.get_by_label("Program: Demo Program").rect();
-    let tab_gap = program.left() - tab.right();
-    assert!(
-        (0.0..24.0).contains(&tab_gap),
-        "tab selector is the leftmost header control (gap={tab_gap})"
-    );
     let search_left = harness.get_by_label("Search this tab's list").rect().left();
     let gap = search_left - program.right();
     assert!(
@@ -983,16 +920,16 @@ fn data_editor_program_icon_opens_selector_dropdown() {
     assert!(harness.query_by_label("Demo Program (1)").is_none());
     assert_eq!(
         combo_count(&harness),
-        1,
-        "only the tab combo is in the header"
+        0,
+        "model tabs use shell navigation, not a combo"
     );
 
     harness.get_by_label("Program: Demo Program").click();
     harness.run();
     assert_eq!(
         combo_count(&harness),
-        1,
-        "the program list is a popup, not a second header combo"
+        0,
+        "the program list is a popup, not a combo"
     );
     harness.get_by_label("Demo Program (1)");
     // The popup filter has no AccessKit name (hint only); it takes focus on open.
@@ -1033,8 +970,8 @@ fn data_editor_program_icon_opens_selector_dropdown() {
     harness.get_by_label("Demo Program (1)");
     assert_eq!(
         combo_count(&harness),
-        1,
-        "search and the program dropdown share the header without a second combo"
+        0,
+        "search and the program dropdown share the list chrome without a combo"
     );
 }
 
@@ -1844,11 +1781,7 @@ fn masks_tab_opens_for_selected_program() {
         "Masks tab should start inactive on Programs"
     );
 
-    use eframe::egui::accesskit::Role;
-    harness.get_by_role(Role::ComboBox).click();
-    harness.run();
-    let masks = sqyre_app::SqyreApp::docs_data_editor_tab_choice("masks");
-    harness.get_by_label(masks.as_str()).click();
+    harness.get_by_label("Masks").click();
     harness.run();
 
     assert_eq!(
@@ -1856,6 +1789,7 @@ fn masks_tab_opens_for_selected_program() {
         "Masks",
         "Masks should switch the Data Editor tab for the selected program"
     );
+    harness.get_by_label("Inverse");
 }
 
 #[test]

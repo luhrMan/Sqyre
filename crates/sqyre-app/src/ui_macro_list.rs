@@ -565,6 +565,7 @@ fn select_macro_row(app: &mut SqyreApp, i: usize) {
 }
 
 /// Macro-list side panel pad: leading/top/bottom chrome; trailing for the V-bar.
+#[cfg(test)]
 fn macro_list_panel_margin() -> egui::Margin {
     egui::Margin {
         left: crate::theme::SPACE_8 as i8,
@@ -574,275 +575,209 @@ fn macro_list_panel_margin() -> egui::Margin {
     }
 }
 
-pub fn show(app: &mut SqyreApp, ui: &mut egui::Ui) {
-    // Local copy: `show_collapsible` borrows `&mut bool` for the whole call,
-    // and the content closure also needs `&mut app`.
-    let mut open = app.macro_list.open;
-    // Panel size is a fraction of the window body it splits, not absolute points,
-    // so the 15%–75% limits track window resizes.
-    let win_w = ui.max_rect().width().max(1.0);
-    let frac = app.settings_ui.settings().ui.macro_list_split.clamp(
-        sqyre_persist::MIN_MACRO_LIST_FRAC,
-        sqyre_persist::MAX_MACRO_LIST_FRAC,
-    );
-    let panel_id = egui::Id::new("macro_list_tags");
-    // The saved fraction is authoritative: PanelState is absolute pixels and
-    // egui skips storing it during divider drags and slide animations, so a
-    // stale value (old session, window/WM resize) would otherwise override
-    // `default_size`. Realign every frame — the >1px slack keeps the steady
-    // state write-free — but skip implausibly narrow frames so a transient
-    // small window can't squash the panel.
-    if win_w >= 300.0 {
-        if let Some(mut state) = egui::containers::panel::PanelState::load(ui.ctx(), panel_id) {
-            let want_w = win_w * frac;
-            if (state.size().x - want_w).abs() > 1.0 {
-                state.outer_rect = egui::Rect::from_min_size(
-                    state.outer_rect.min,
-                    egui::vec2(want_w, state.outer_rect.height()),
-                );
-                ui.ctx().data_mut(|d| d.insert_persisted(panel_id, state));
-            }
-        }
+/// Macro list body for the shell right panel (panel chrome owned by [`crate::app_shell`]).
+pub fn paint(app: &mut SqyreApp, ui: &mut egui::Ui) {
+    let pane_w = ui.available_width();
+    // Expand/collapse-all trails the search row (picker convention);
+    // New macro stays inside the search pair after the clear eraser.
+    let (all_tree, all_untagged) = build_tag_tree(&app.workspace.macros, "");
+    let mut collapse_paths = Vec::new();
+    collect_tag_collapse_paths(&all_tree, "", &mut collapse_paths);
+    if !all_untagged.is_empty() {
+        collapse_paths.push(UNTAGGED_KEY.to_string());
     }
-    egui::Panel::right("macro_list_tags")
-        .default_size(win_w * frac)
-        .size_range(
-            (win_w * sqyre_persist::MIN_MACRO_LIST_FRAC)
-                ..=(win_w * sqyre_persist::MAX_MACRO_LIST_FRAC),
-        )
-        .frame(egui::Frame::side_top_panel(ui.style()).inner_margin(macro_list_panel_margin()))
-        .show_collapsible(ui, &mut open, |ui| {
-            // Side panels persist last-frame content width; never let children
-            // request more than the allocated pane or the panel grows every frame.
-            let pane_w = ui.available_width();
-            ui.set_max_width(pane_w);
-
-            // Expand/collapse-all trails the search row (picker convention);
-            // New macro stays inside the search pair after the clear eraser.
-            let (all_tree, all_untagged) = build_tag_tree(&app.workspace.macros, "");
-            let mut collapse_paths = Vec::new();
-            collect_tag_collapse_paths(&all_tree, "", &mut collapse_paths);
-            if !all_untagged.is_empty() {
-                collapse_paths.push(UNTAGGED_KEY.to_string());
+    let search = crate::widgets::fill_row(
+        ui,
+        |ui| {
+            if collapse_paths.is_empty() {
+                return;
             }
-            let search = crate::widgets::fill_row(
-                ui,
-                |ui| {
-                    if collapse_paths.is_empty() {
-                        return;
-                    }
-                    let ids = collapse_paths.iter().map(|p| macro_list_tag_collapse_id(p));
-                    pickers::collapse_all_button(ui, ids, |ctx, open| {
-                        pickers::set_collapsing_openness(
-                            ctx,
-                            collapse_paths.iter().map(|p| macro_list_tag_collapse_id(p)),
-                            open,
-                        );
-                    });
-                },
-                |ui| {
-                    crate::widgets::search_field(
-                        ui,
-                        &mut app.macro_list.filter,
-                        crate::widgets::SearchFieldOpts {
-                            hint: "Search macros or tags…",
-                            focus_id: None,
-                            clearable: true,
-                            stable_id: Some(egui::Id::new("macro_list_search")),
-                            trailing: Some(crate::widgets::SearchTrailing {
-                                glyph: egui_phosphor::regular::PLUS,
-                                tip: "New macro",
-                                color: Some(crate::theme::MACRO_START),
-                            }),
-                        },
-                    )
-                },
-            );
-            let search_resp = search.response.on_hover_text(ht::MLIST_SEARCH_TIP);
-            if search.trailing_clicked {
-                app.create_macro();
-            }
-            // True load failures only (corrupt db / undecodable macros). Per-macro
-            // validation issues are shown on the macro rows and action tree.
-            // List-scoped: same color/prefix rules as StatusBanner panel footers.
-            if let Some(err) = &app.workspace.load_error {
-                StatusBanner::paint_prefixed_error(
-                    ui,
-                    PREFIX_LOAD_ERROR,
-                    &crate::status_banner::user_error_detail(err.as_str()),
+            let ids = collapse_paths.iter().map(|p| macro_list_tag_collapse_id(p));
+            pickers::collapse_all_button(ui, ids, |ctx, open| {
+                pickers::set_collapsing_openness(
+                    ctx,
+                    collapse_paths.iter().map(|p| macro_list_tag_collapse_id(p)),
+                    open,
                 );
-            }
-            if let Some(warn) = &app.workspace.platform_warning {
-                StatusBanner::paint_warn(ui, warn);
-            }
-            if let Some(err) = &app.workspace.save_error {
-                StatusBanner::paint_prefixed_error(
-                    ui,
-                    PREFIX_SAVE_ERROR,
-                    &crate::status_banner::user_error_detail(err.as_str()),
-                );
-            }
-            // Hotkeys summary is a small footer pinned under the list; tag pills
-            // add their inner margin above/below the Small text line.
-            let footer_h = ui.text_style_height(&egui::TextStyle::Small)
-                + crate::theme::SPACE_2 * 2.0
-                + crate::theme::element_gap(ui);
-            let list_h = crate::paint_metrics::remaining_height(ui, footer_h);
-            // Exact slot + clipped child: overflow from ScrollArea/collapsing headers
-            // must not widen the side panel's persisted size.
-            let (list_rect, _) =
-                ui.allocate_exact_size(egui::vec2(pane_w, list_h), egui::Sense::hover());
-            let mut list_ui = ui.new_child(
-                egui::UiBuilder::new()
-                    .max_rect(list_rect)
-                    .layout(egui::Layout::top_down(egui::Align::Min)),
-            );
-            list_ui.set_clip_rect(list_rect.intersect(ui.clip_rect()));
-            crate::widgets::show_dialog_scroll(&mut list_ui, pane_w, list_h, |ui| {
-                // Full viewport for the bar edge; content chrome stays left of the overlay.
-                let list_w = crate::widgets::visible_content_width(ui).min(pane_w);
-                ui.set_max_width(list_w);
-                let filter = app.macro_list.filter.trim().to_string();
-                let (tree, untagged) = build_tag_tree(&app.workspace.macros, &filter);
-                let tag_icons = program_tag_icons(
-                    ui.ctx(),
-                    CatalogView::from(&app.workspace.catalog),
-                    &mut app.assets.icon_cache,
-                );
-                let compact = app.settings_ui.settings().ui.compact_program_headers;
-                let mut row_action: Option<MacroRowAction> = None;
-                let mut clicked_tag: Option<String> = None;
-                let mut row_nav = RowNav::default();
-
-                // Search-then-navigate: while the filter field owns the keyboard,
-                // ↑↓ move the selection across visible rows, Enter hands focus to
-                // the row, Esc clears the filter (or releases the field).
-                let order = visible_macro_order(ui, &tree, &untagged);
-                if search_resp.has_focus() {
-                    use pickers::ListNavAction;
-                    let nav = pickers::poll_list_nav(ui);
-                    match nav {
-                        ListNavAction::Up | ListNavAction::Down => {
-                            if !order.is_empty() {
-                                let down = nav == ListNavAction::Down;
-                                let next = match order
-                                    .iter()
-                                    .position(|&i| i == app.workspace.selected_macro)
-                                {
-                                    Some(p) if down => (p + 1).min(order.len() - 1),
-                                    Some(p) => p.saturating_sub(1),
-                                    None if down => 0,
-                                    None => order.len() - 1,
-                                };
-                                select_macro_row(app, order[next]);
-                                row_nav.scroll = true;
-                            }
-                        }
-                        ListNavAction::Activate => {
-                            let visible = order.contains(&app.workspace.selected_macro);
-                            row_nav.scroll = visible;
-                            row_nav.focus = visible;
-                        }
-                        ListNavAction::Cancel => {
-                            if !app.macro_list.filter.is_empty() {
-                                app.macro_list.filter.clear();
-                            } else {
-                                search_resp.surrender_focus();
-                            }
-                        }
-                        ListNavAction::None => {}
-                    }
-                }
-                let has_visible = !tree.children.is_empty() || !untagged.is_empty();
-                if !has_visible {
-                    if app.workspace.macros.is_empty() {
-                        let clicked = crate::widgets::empty_state(
-                            ui,
-                            "No macros yet",
-                            Some("Create a macro to get started."),
-                            Some(crate::widgets::EmptyCta::Add("New macro")),
-                            None,
-                        );
-                        if clicked == crate::widgets::EmptyStateAction::Primary {
-                            app.create_macro();
-                        }
-                    } else {
-                        crate::widgets::list_vacancy(ui, &filter, 0, "macros");
-                    }
-                }
-                {
-                    let mut ctx = PaintTagCtx {
-                        app,
-                        list_w,
-                        row_action: &mut row_action,
-                        clicked_tag: &mut clicked_tag,
-                        nav: &mut row_nav,
-                        tag_icons: &tag_icons,
-                        compact,
-                    };
-                    let mut first_top = true;
-                    for (seg, child) in &tree.children {
-                        if !first_top {
-                            crate::widgets::list_item_separator(ui);
-                        }
-                        first_top = false;
-                        paint_tag_node(ui, &mut ctx, seg, seg, child);
-                    }
-                    if !untagged.is_empty() {
-                        if !first_top {
-                            crate::widgets::list_item_separator(ui);
-                        }
-                        let untagged_node = TagTreeNode {
-                            macros: untagged,
-                            children: BTreeMap::new(),
-                        };
-                        paint_tag_node(ui, &mut ctx, UNTAGGED_KEY, "Untagged", &untagged_node);
-                    }
-                }
-
-                if let Some(tag) = clicked_tag {
-                    app.toggle_hotkey_tag_filter(tag);
-                }
-                match row_action {
-                    Some(MacroRowAction::Select(i)) => select_macro_row(app, i),
-                    Some(MacroRowAction::Duplicate(i)) => {
-                        select_macro_row(app, i);
-                        app.duplicate_selected_macro();
-                    }
-                    Some(MacroRowAction::Delete(i)) => {
-                        if let Some(m) = app.workspace.macros.get(i) {
-                            app.macro_list.pending_delete = Some(m.name.clone());
-                        }
-                    }
-                    None => {}
-                }
             });
-            paint_hotkey_tag_footer(app, ui);
-        });
-    app.macro_list.open = open;
+        },
+        |ui| {
+            crate::widgets::search_field(
+                ui,
+                &mut app.macro_list.filter,
+                crate::widgets::SearchFieldOpts {
+                    hint: "Search macros or tags…",
+                    focus_id: None,
+                    clearable: true,
+                    stable_id: Some(egui::Id::new("macro_list_search")),
+                    trailing: Some(crate::widgets::SearchTrailing {
+                        glyph: egui_phosphor::regular::PLUS,
+                        tip: "New macro",
+                        color: Some(crate::theme::MACRO_START),
+                    }),
+                },
+            )
+        },
+    );
+    let search_resp = search.response.on_hover_text(ht::MLIST_SEARCH_TIP);
+    if search.trailing_clicked {
+        app.create_macro();
+    }
+    // True load failures only (corrupt db / undecodable macros). Per-macro
+    // validation issues are shown on the macro rows and action tree.
+    // List-scoped: same color/prefix rules as StatusBanner panel footers.
+    if let Some(err) = &app.workspace.load_error {
+        StatusBanner::paint_prefixed_error(
+            ui,
+            PREFIX_LOAD_ERROR,
+            &crate::status_banner::user_error_detail(err.as_str()),
+        );
+    }
+    if let Some(warn) = &app.workspace.platform_warning {
+        StatusBanner::paint_warn(ui, warn);
+    }
+    if let Some(err) = &app.workspace.save_error {
+        StatusBanner::paint_prefixed_error(
+            ui,
+            PREFIX_SAVE_ERROR,
+            &crate::status_banner::user_error_detail(err.as_str()),
+        );
+    }
+    // Hotkeys summary is a small footer pinned under the list; tag pills
+    // add their inner margin above/below the Small text line.
+    let footer_h = ui.text_style_height(&egui::TextStyle::Small)
+        + crate::theme::SPACE_2 * 2.0
+        + crate::theme::element_gap(ui);
+    let list_h = crate::paint_metrics::remaining_height(ui, footer_h);
+    // Exact slot + clipped child: overflow from ScrollArea/collapsing headers
+    // must not widen the side panel's persisted size.
+    let (list_rect, _) = ui.allocate_exact_size(egui::vec2(pane_w, list_h), egui::Sense::hover());
+    let mut list_ui = ui.new_child(
+        egui::UiBuilder::new()
+            .max_rect(list_rect)
+            .layout(egui::Layout::top_down(egui::Align::Min)),
+    );
+    list_ui.set_clip_rect(list_rect.intersect(ui.clip_rect()));
+    crate::widgets::show_dialog_scroll(&mut list_ui, pane_w, list_h, |ui| {
+        // Full viewport for the bar edge; content chrome stays left of the overlay.
+        let list_w = crate::widgets::visible_content_width(ui).min(pane_w);
+        ui.set_max_width(list_w);
+        let filter = app.macro_list.filter.trim().to_string();
+        let (tree, untagged) = build_tag_tree(&app.workspace.macros, &filter);
+        let tag_icons = program_tag_icons(
+            ui.ctx(),
+            CatalogView::from(&app.workspace.catalog),
+            &mut app.assets.icon_cache,
+        );
+        let compact = app.settings_ui.settings().ui.compact_program_headers;
+        let mut row_action: Option<MacroRowAction> = None;
+        let mut clicked_tag: Option<String> = None;
+        let mut row_nav = RowNav::default();
 
-    // Persist user-resized panel width only when a divider drag ends. Reading
-    // PanelState on every idle frame would corrupt the fraction: it is absolute
-    // pixels, so window resizes (maximize, tiling, WM startup sizing) change
-    // size.x/win_w without the user touching the divider. "__resize" is egui's
-    // resize-handle id suffix (panel.rs `resize_widget_id`).
-    let divider_released = ui
-        .ctx()
-        .read_response(panel_id.with("__resize"))
-        .is_some_and(|r| r.drag_stopped());
-    if divider_released && win_w >= 300.0 {
-        if let Some(state) = egui::containers::panel::PanelState::load(ui.ctx(), panel_id) {
-            let frac = (state.size().x / win_w).clamp(
-                sqyre_persist::MIN_MACRO_LIST_FRAC,
-                sqyre_persist::MAX_MACRO_LIST_FRAC,
-            );
-            let cur = app.settings_ui.settings().ui.macro_list_split;
-            if (frac - cur).abs() > 0.005 {
-                app.settings_ui.settings_mut().ui.macro_list_split = frac;
-                let _ = app.settings_ui.save_settings();
+        // Search-then-navigate: while the filter field owns the keyboard,
+        // ↑↓ move the selection across visible rows, Enter hands focus to
+        // the row, Esc clears the filter (or releases the field).
+        let order = visible_macro_order(ui, &tree, &untagged);
+        if search_resp.has_focus() {
+            use pickers::ListNavAction;
+            let nav = pickers::poll_list_nav(ui);
+            match nav {
+                ListNavAction::Up | ListNavAction::Down => {
+                    if !order.is_empty() {
+                        let down = nav == ListNavAction::Down;
+                        let next = match order
+                            .iter()
+                            .position(|&i| i == app.workspace.selected_macro)
+                        {
+                            Some(p) if down => (p + 1).min(order.len() - 1),
+                            Some(p) => p.saturating_sub(1),
+                            None if down => 0,
+                            None => order.len() - 1,
+                        };
+                        select_macro_row(app, order[next]);
+                        row_nav.scroll = true;
+                    }
+                }
+                ListNavAction::Activate => {
+                    let visible = order.contains(&app.workspace.selected_macro);
+                    row_nav.scroll = visible;
+                    row_nav.focus = visible;
+                }
+                ListNavAction::Cancel => {
+                    if !app.macro_list.filter.is_empty() {
+                        app.macro_list.filter.clear();
+                    } else {
+                        search_resp.surrender_focus();
+                    }
+                }
+                ListNavAction::None => {}
             }
         }
-    }
+        let has_visible = !tree.children.is_empty() || !untagged.is_empty();
+        if !has_visible {
+            if app.workspace.macros.is_empty() {
+                let clicked = crate::widgets::empty_state(
+                    ui,
+                    "No macros yet",
+                    Some("Create a macro to get started."),
+                    Some(crate::widgets::EmptyCta::Add("New macro")),
+                    None,
+                );
+                if clicked == crate::widgets::EmptyStateAction::Primary {
+                    app.create_macro();
+                }
+            } else {
+                crate::widgets::list_vacancy(ui, &filter, 0, "macros");
+            }
+        }
+        {
+            let mut ctx = PaintTagCtx {
+                app,
+                list_w,
+                row_action: &mut row_action,
+                clicked_tag: &mut clicked_tag,
+                nav: &mut row_nav,
+                tag_icons: &tag_icons,
+                compact,
+            };
+            let mut first_top = true;
+            for (seg, child) in &tree.children {
+                if !first_top {
+                    crate::widgets::list_item_separator(ui);
+                }
+                first_top = false;
+                paint_tag_node(ui, &mut ctx, seg, seg, child);
+            }
+            if !untagged.is_empty() {
+                if !first_top {
+                    crate::widgets::list_item_separator(ui);
+                }
+                let untagged_node = TagTreeNode {
+                    macros: untagged,
+                    children: BTreeMap::new(),
+                };
+                paint_tag_node(ui, &mut ctx, UNTAGGED_KEY, "Untagged", &untagged_node);
+            }
+        }
+
+        if let Some(tag) = clicked_tag {
+            app.toggle_hotkey_tag_filter(tag);
+        }
+        match row_action {
+            Some(MacroRowAction::Select(i)) => select_macro_row(app, i),
+            Some(MacroRowAction::Duplicate(i)) => {
+                select_macro_row(app, i);
+                app.duplicate_selected_macro();
+            }
+            Some(MacroRowAction::Delete(i)) => {
+                if let Some(m) = app.workspace.macros.get(i) {
+                    app.macro_list.pending_delete = Some(m.name.clone());
+                }
+            }
+            None => {}
+        }
+    });
+    paint_hotkey_tag_footer(app, ui);
 
     if let Some(name) = app.macro_list.pending_delete.clone() {
         let pending = app.viewport_scale.pending;

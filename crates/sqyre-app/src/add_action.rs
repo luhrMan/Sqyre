@@ -221,11 +221,12 @@ impl AddActionPicker {
         }
     }
 
-    /// Draw the picker when open. Returns a freshly constructed blank [`Action`] when
-    /// the user picks a tile (caller inserts it into the tree).
-    pub fn show(
+    /// Paint the picker into the shell right panel. Returns a freshly constructed
+    /// blank [`Action`] when the user picks a tile (caller inserts it into the tree).
+    /// Defaults view/edit tips still float over the panel.
+    pub fn paint(
         &mut self,
-        ctx: &egui::Context,
+        ui: &mut egui::Ui,
         tip: &mut TipUiCtx<'_>,
         macros: &[(String, Vec<String>)],
         mut on_defaults_saved: impl FnMut(&AddActionPicker),
@@ -234,170 +235,146 @@ impl AddActionPicker {
             return None;
         }
 
-        let mut open = self.open;
+        let ctx = ui.ctx().clone();
         let mut picked: Option<Action> = None;
         let mut hover_type: Option<(String, egui::Pos2)> = None;
         let mut edit_request: Option<(String, egui::Pos2)> = None;
         let mut dismiss = false;
         let editing = self.tip.as_ref().is_some_and(|t| t.is_editing());
 
-        crate::widgets::show_floater(
-            ctx,
-            crate::widgets::FloaterOpts::panel(
-                "Add Action",
-                egui::Id::new("Add Action"),
-                &mut open,
-                crate::widgets::FLOATER_MIN_PICKER,
-                [900.0, 420.0],
-                tip.pending_scale,
-            )
-            .collapsible(false),
-            |ui| {
-                let focus_id = egui::Id::new("Add Action");
-                let nav = if !editing {
-                    pickers::poll_list_nav(ui)
-                } else {
-                    pickers::ListNavAction::None
-                };
-                if nav == pickers::ListNavAction::Cancel {
-                    dismiss = true;
+        let focus_id = egui::Id::new("Add Action");
+        let nav = if !editing {
+            pickers::poll_list_nav(ui)
+        } else {
+            pickers::ListNavAction::None
+        };
+        if nav == pickers::ListNavAction::Cancel {
+            dismiss = true;
+        }
+
+        if !dismiss {
+            let is_dark = ui.visuals().dark_mode;
+            let templates = action_templates();
+            let q = self.filter.trim().to_ascii_lowercase();
+            let filtered: Vec<&ActionTemplate> = templates
+                .iter()
+                .filter(|t| {
+                    if q.is_empty() {
+                        return true;
+                    }
+                    let label = action_type_label(t.action_type).to_ascii_lowercase();
+                    pickers::fuzzy_match_fold(&q, t.action_type)
+                        || pickers::fuzzy_match_fold(&q, &label)
+                })
+                .collect();
+            let ordered = ordered_action_templates(&filtered, self.sort);
+            if pickers::apply_list_nav(&mut self.selected, ordered.len(), nav) {
+                if let Some(t) = ordered.get(self.selected) {
+                    picked = self.create_action(t.action_type);
+                }
+            }
+
+            let search_out = crate::widgets::search_field(
+                ui,
+                &mut self.filter,
+                crate::widgets::SearchFieldOpts {
+                    hint: "Search actions…",
+                    focus_id: Some(focus_id),
+                    clearable: false,
+                    stable_id: None,
+                    trailing: None,
+                },
+            );
+            // One shot per open. Requesting again every frame interrupts IME.
+            if self.focus_search {
+                search_out.response.request_focus();
+                self.focus_search = false;
+            }
+            if search_out.changed {
+                self.selected = 0;
+            }
+            ui.horizontal_wrapped(|ui| {
+                crate::widgets::icon_button(ui, egui_phosphor::regular::QUESTION, HOVER_DELAY_HINT);
+                let edit_enabled = !ordered.is_empty() && !editing;
+                if ui
+                    .add_enabled(
+                        edit_enabled,
+                        crate::widgets::IconButton::new(
+                            egui_phosphor::regular::PENCIL_SIMPLE,
+                            EDIT_DEFAULTS_TIP,
+                            None,
+                        ),
+                    )
+                    .clicked()
+                {
+                    if let Some(t) = ordered.get(self.selected) {
+                        let anchor = ui.max_rect().right_top();
+                        edit_request = Some((t.action_type.to_string(), anchor));
+                    }
+                }
+                crate::widgets::combo_enum(
+                    ui,
+                    egui_phosphor::regular::SORT_ASCENDING,
+                    "Sort",
+                    "Order of tiles in this picker.",
+                    &mut self.sort,
+                    ActionPickerSort::ALL,
+                    ActionPickerSort::label,
+                );
+            });
+            crate::widgets::section_separator(ui);
+
+            let list_h = pickers::popup_scroll_max_height(ui, 0.0);
+            let list_w = crate::widgets::visible_width(ui);
+            crate::widgets::show_dialog_scroll(ui, list_w, list_h, |ui| {
+                ui.set_max_width(list_w);
+                ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
+                if ordered.is_empty() {
+                    crate::widgets::list_vacancy(ui, &q, 0, "actions");
                     return;
                 }
-
-                let is_dark = ui.visuals().dark_mode;
-                let templates = action_templates();
-                let q = self.filter.trim().to_ascii_lowercase();
-                let filtered: Vec<&ActionTemplate> = templates
+                let font = egui::TextStyle::Small.resolve(ui.style());
+                let icon_side = crate::widgets::action_icon_side(font.size);
+                let lead = icon_side + font.size * 0.5;
+                let tile_w = ordered
                     .iter()
-                    .filter(|t| {
-                        if q.is_empty() {
-                            return true;
-                        }
-                        let label = action_type_label(t.action_type).to_ascii_lowercase();
-                        pickers::fuzzy_match_fold(&q, t.action_type)
-                            || pickers::fuzzy_match_fold(&q, &label)
+                    .map(|t| {
+                        ui.painter()
+                            .layout_no_wrap(t.label.to_string(), font.clone(), Color32::WHITE)
+                            .size()
+                            .x
                     })
-                    .collect();
-                let ordered = ordered_action_templates(&filtered, self.sort);
-                if pickers::apply_list_nav(&mut self.selected, ordered.len(), nav) {
-                    if let Some(t) = ordered.get(self.selected) {
-                        picked = self.create_action(t.action_type);
-                    }
-                }
-
-                let search_out = crate::widgets::search_field(
-                    ui,
-                    &mut self.filter,
-                    crate::widgets::SearchFieldOpts {
-                        hint: "Search actions…",
-                        focus_id: Some(focus_id),
-                        clearable: false,
-                        stable_id: None,
-                        trailing: None,
-                    },
-                );
-                // One shot per open. Requesting again every frame interrupts IME.
-                if self.focus_search {
-                    search_out.response.request_focus();
-                    self.focus_search = false;
-                }
-                if search_out.changed {
-                    self.selected = 0;
-                }
+                    .fold(0.0f32, f32::max)
+                    + lead
+                    + PICKER_TILE_PAD_X * 2.0;
                 ui.horizontal_wrapped(|ui| {
-                    crate::widgets::icon_button(
-                        ui,
-                        egui_phosphor::regular::QUESTION,
-                        HOVER_DELAY_HINT,
-                    );
-                    let edit_enabled = !ordered.is_empty() && !editing;
-                    if ui
-                        .add_enabled(
-                            edit_enabled,
-                            crate::widgets::IconButton::new(
-                                egui_phosphor::regular::PENCIL_SIMPLE,
-                                EDIT_DEFAULTS_TIP,
-                                None,
-                            ),
-                        )
-                        .clicked()
-                    {
-                        if let Some(t) = ordered.get(self.selected) {
-                            // Anchor near the dialog center-right; exact tile rect is unknown here.
-                            let anchor = ui.max_rect().right_top();
-                            edit_request = Some((t.action_type.to_string(), anchor));
+                    for (flat_i, tmpl) in ordered.iter().enumerate() {
+                        let selected = flat_i == self.selected;
+                        let sample = self
+                            .prototype_for(tmpl.action_type)
+                            .unwrap_or_else(|| tmpl.create());
+                        let resp = picker_tile(ui, tmpl, &sample, is_dark, tile_w);
+                        if selected {
+                            paint_tile_selection(ui.painter(), resp.rect);
+                        }
+                        if resp.secondary_clicked() {
+                            edit_request =
+                                Some((tmpl.action_type.to_string(), resp.rect.right_top()));
+                        } else if resp.clicked() {
+                            picked = self.create_action(tmpl.action_type);
+                        } else if resp.hovered() {
+                            hover_type =
+                                Some((tmpl.action_type.to_string(), resp.rect.right_top()));
                         }
                     }
-                    crate::widgets::combo_enum(
-                        ui,
-                        egui_phosphor::regular::SORT_ASCENDING,
-                        "Sort",
-                        "Order of tiles in this picker.",
-                        &mut self.sort,
-                        ActionPickerSort::ALL,
-                        ActionPickerSort::label,
-                    );
                 });
-                crate::widgets::section_separator(ui);
-
-                let list_h = pickers::popup_scroll_max_height(ui, 0.0);
-                let list_w = crate::widgets::visible_width(ui);
-                crate::widgets::show_dialog_scroll(ui, list_w, list_h, |ui| {
-                    // Bound to the viewport so rows wrap instead of clipping off-screen.
-                    ui.set_max_width(list_w);
-                    ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
-                    if ordered.is_empty() {
-                        crate::widgets::list_vacancy(ui, &q, 0, "actions");
-                        return;
-                    }
-                    // Uniform tile width: wrapped rows land as an aligned grid
-                    // instead of ragged content-sized chips.
-                    let font = egui::TextStyle::Small.resolve(ui.style());
-                    let icon_side = crate::widgets::action_icon_side(font.size);
-                    let lead = icon_side + font.size * 0.5;
-                    let tile_w = ordered
-                        .iter()
-                        .map(|t| {
-                            ui.painter()
-                                .layout_no_wrap(t.label.to_string(), font.clone(), Color32::WHITE)
-                                .size()
-                                .x
-                        })
-                        .fold(0.0f32, f32::max)
-                        + lead
-                        + PICKER_TILE_PAD_X * 2.0;
-                    ui.horizontal_wrapped(|ui| {
-                        for (flat_i, tmpl) in ordered.iter().enumerate() {
-                            let selected = flat_i == self.selected;
-                            let sample = self
-                                .prototype_for(tmpl.action_type)
-                                .unwrap_or_else(|| tmpl.create());
-                            let resp = picker_tile(ui, tmpl, &sample, is_dark, tile_w);
-                            if selected {
-                                paint_tile_selection(ui.painter(), resp.rect);
-                            }
-                            if resp.secondary_clicked() {
-                                edit_request =
-                                    Some((tmpl.action_type.to_string(), resp.rect.right_top()));
-                            } else if resp.clicked() {
-                                picked = self.create_action(tmpl.action_type);
-                            } else if resp.hovered() {
-                                hover_type =
-                                    Some((tmpl.action_type.to_string(), resp.rect.right_top()));
-                            }
-                        }
-                    });
-                });
-            },
-        );
-
-        if !open || dismiss {
-            open = false;
+            });
         }
+
+        let mut open = self.open && !dismiss;
         if let Some((ty, anchor)) = edit_request {
             self.open_edit(ty, anchor);
         } else if editing {
-            // Keep edit tip open; ignore hover-driven view changes.
             self.hover_pending = None;
         } else if let Some((ty, anchor)) = hover_type {
             let viewing_same = matches!(
@@ -422,7 +399,6 @@ impl AddActionPicker {
                 }
             }
         } else {
-            // Left the tile: dismiss view tip (edit stays until Cancel).
             self.hover_pending = None;
             if matches!(&self.tip, Some(DefaultsTip::View { .. })) {
                 self.tip = None;
@@ -444,10 +420,10 @@ impl AddActionPicker {
         tip.theme.is_dark = ctx.global_style().visuals.dark_mode;
         let defaults_saved = match &self.tip {
             Some(DefaultsTip::View { .. }) => {
-                self.show_defaults_view(ctx, tip);
+                self.show_defaults_view(&ctx, tip);
                 false
             }
-            Some(DefaultsTip::Edit { .. }) => self.show_defaults_edit(ctx, tip, macros),
+            Some(DefaultsTip::Edit { .. }) => self.show_defaults_edit(&ctx, tip, macros),
             None => false,
         };
         if defaults_saved {
@@ -461,8 +437,7 @@ impl AddActionPicker {
         }
         self.open = open;
         if !self.open {
-            // Tile picks never took the Esc / title-bar path, so re-arm here.
-            crate::widgets::reset_focus_search(ctx, egui::Id::new("Add Action"));
+            crate::widgets::reset_focus_search(&ctx, egui::Id::new("Add Action"));
             self.tip = None;
             self.hover_pending = None;
         }
@@ -835,7 +810,7 @@ mod tests {
             compact_program_headers: false,
             pending_scale: None,
         };
-        let _ = picker.show(ui.ctx(), &mut tip, &[], |_| {});
+        let _ = picker.paint(ui, &mut tip, &[], |_| {});
     }
 
     fn search_input<'a>(

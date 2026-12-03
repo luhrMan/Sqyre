@@ -10,7 +10,13 @@ BIN := $(abspath bin)
 
 CARGO ?= cargo
 CARGO_FLAGS ?=
-# Honor CARGO_TARGET_DIR when set (CI / sandbox); otherwise ./target
+# Honor CARGO_TARGET_DIR when set (CI / local); otherwise ./target.
+# A sandbox-injected tmpfs target under /tmp/cursor-sandbox-cache is not usable
+# here; drop it so cargo uses the home volume.
+ifneq (,$(findstring cursor-sandbox-cache,$(CARGO_TARGET_DIR)))
+  unexport CARGO_TARGET_DIR
+  override CARGO_TARGET_DIR :=
+endif
 TARGET_DIR := $(if $(CARGO_TARGET_DIR),$(CARGO_TARGET_DIR),$(ROOT)/target)
 # cargo-sweep --maxsize unit default is MB; prefer an explicit unit (e.g. 20GB).
 SWEEP_MAXSIZE ?= 20GB

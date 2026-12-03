@@ -211,6 +211,7 @@ impl SqyreApp {
             quick_access: crate::quick_access::QuickAccessFan::default(),
             // Match product default so main-window goldens include the Macros sidebar.
             macro_list: crate::ui_macro_list::MacroListPanel::default(),
+            shell: crate::app_shell::AppShell::default(),
 
             tray: tray::SystemTray::default(),
             viewport_scale: crate::widgets::ViewportScaleState::default(),
@@ -227,6 +228,8 @@ impl SqyreApp {
 
     pub fn open_add_action_picker(&mut self) {
         self.add_action_picker.open();
+        self.shell
+            .open_main_right(crate::app_shell::MainRight::AddAction);
     }
 
     pub fn open_command_palette_for_docs(&mut self) {
@@ -268,6 +271,8 @@ impl SqyreApp {
         self.command_palette.is_open()
     }
     pub fn open_data_editor(&mut self) {
+        self.shell
+            .open_mode(crate::app_shell::ShellMode::DataEditor);
         // Coordinates → Points shows the post-ScreenCap tab strip with filled form data.
         self.data_editor.open_points_for_docs(
             "Demo Program",
@@ -279,6 +284,8 @@ impl SqyreApp {
     /// Open the data editor on the Programs tab (docs / interaction harnesses).
     /// Unlike Points/SearchAreas, New here does not arm screen-click recording.
     pub fn open_data_editor_programs_for_docs(&mut self) {
+        self.shell
+            .open_mode(crate::app_shell::ShellMode::DataEditor);
         self.data_editor
             .open_programs_for_docs(CatalogView::from(&self.workspace.catalog));
     }
@@ -327,12 +334,14 @@ impl SqyreApp {
 
     /// Open the settings window (integration / screenshot harnesses).
     pub fn open_settings_for_docs(&mut self) {
+        self.shell.open_mode(crate::app_shell::ShellMode::Settings);
         // Docs harness paints without a live ctx here; focus re-arms on next open cycle.
         self.settings_ui.open = true;
     }
 
     /// Open Settings → Appearance (docs screenshots of the sidebar layout).
     pub fn open_settings_appearance_for_docs(&mut self) {
+        self.shell.open_mode(crate::app_shell::ShellMode::Settings);
         self.settings_ui.open_appearance_for_docs();
     }
 
@@ -341,6 +350,7 @@ impl SqyreApp {
     }
 
     pub fn open_settings_section_for_docs(&mut self, label: &str) {
+        self.shell.open_mode(crate::app_shell::ShellMode::Settings);
         assert!(
             self.settings_ui.open_section_for_docs(label),
             "unknown settings section: {label}"
@@ -382,6 +392,8 @@ impl SqyreApp {
             .find(|(tab_name, _)| *tab_name == name)
             .map(|(_, tab)| *tab)
             .unwrap_or_else(|| panic!("unknown data editor tab: {name}"));
+        self.shell
+            .open_mode(crate::app_shell::ShellMode::DataEditor);
         self.data_editor.open_tab_for_docs(
             tab,
             &self.workspace.catalog,
@@ -396,6 +408,8 @@ impl SqyreApp {
             _ => panic!("unknown variables panel tab: {tab}"),
         };
         self.variables_panel.open_for_docs(builtins);
+        self.shell
+            .open_main_right(crate::app_shell::MainRight::Variables);
     }
 
     pub fn open_action_editor_for_docs(&mut self, type_key: &str) {
@@ -536,11 +550,17 @@ impl SqyreApp {
 
     /// Show the macro list panel (docs / interaction harnesses).
     pub fn open_macro_list_for_docs(&mut self) {
+        self.shell
+            .open_main_right(crate::app_shell::MainRight::MacroList);
         self.macro_list.open = true;
     }
 
     pub fn set_macro_list_open_for_docs(&mut self, open: bool) {
         self.macro_list.open = open;
+        self.shell.main_right_open = open;
+        if open {
+            self.shell.main_right = crate::app_shell::MainRight::MacroList;
+        }
     }
 
     /// Whether the macro list side panel is open (docs / interaction harnesses).

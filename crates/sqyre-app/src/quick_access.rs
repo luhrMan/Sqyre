@@ -1,6 +1,6 @@
 //! Edge-docked quick-access hub: brand button + inward half-circle actions.
 
-use crate::data_editor::{DataEditorCtx, EditorTab};
+use crate::data_editor::EditorTab;
 use crate::SqyreApp;
 use eframe::egui;
 use sqyre_persist::QUICK_ACCESS_HUB_ID;
@@ -484,20 +484,8 @@ impl SqyreApp {
     fn quick_access_new_entity(&mut self, tab: EditorTab, ctx: &egui::Context) {
         self.refresh_focused_program_hint();
         let pending = self.viewport_scale.pending;
-        self.data_editor.open_new(
-            tab,
-            &mut DataEditorCtx {
-                ctx,
-                db: &mut self.workspace.db,
-                macros: &mut self.workspace.macros,
-                catalog: &mut self.workspace.catalog,
-                icons: &mut self.assets.icon_cache,
-                screen_click: &self.hotkey.screen_click,
-                settings: self.settings_ui.settings_mut(),
-                hotkey_tag_filters: &mut self.workspace.hotkey_tag_filters,
-                pending_scale: pending.as_ref(),
-            },
-        );
+        self.data_editor
+            .open_new(tab, crate::data_editor_ctx!(self, ctx, pending.as_ref()));
     }
 
     fn quick_access_screen_cap(&mut self, ctx: &egui::Context) {

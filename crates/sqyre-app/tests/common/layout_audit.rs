@@ -139,7 +139,6 @@ pub fn run_scene(scene: &str) {
                 });
             }
         }
-
         let content_rect = harness.ctx.content_rect();
         if size_case.ui_scale > 1.0 {
             println!(
@@ -863,6 +862,8 @@ fn check_baseline(scene: &str, findings: &[Finding]) {
     let current_keys = findings
         .iter()
         .map(Finding::stable_key)
+        // Harness-isolated temp data dirs are random; cannot snapshot them.
+        .filter(|key| !key.contains("/tmp/"))
         .collect::<BTreeSet<_>>();
     let scene_prefix = format!("{scene}|");
 

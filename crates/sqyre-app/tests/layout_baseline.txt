@@ -118,26 +118,6 @@ data_editor_masks|800x600|overlap|Sqyre ↔ Data Editor
 data_editor_masks|800x600|overlap|Sqyre ↔ Settings
 data_editor_masks|915x412|overlap|Sqyre ↔ Data Editor
 data_editor_masks|915x412|overlap|Sqyre ↔ Settings
-data_editor_overlay|1024x640|overlap|Sqyre ↔ Data Editor
-data_editor_overlay|1024x640|overlap|Sqyre ↔ Settings
-data_editor_overlay|1280x720@1.5|overlap|Sqyre ↔ Data Editor
-data_editor_overlay|1280x720@1.5|overlap|Sqyre ↔ Settings
-data_editor_overlay|1280x720@2.0|overlap|Sqyre ↔ Data Editor
-data_editor_overlay|1280x720@2.0|overlap|Sqyre ↔ Settings
-data_editor_overlay|1280x720|overlap|Sqyre ↔ Data Editor
-data_editor_overlay|1280x720|overlap|Sqyre ↔ Settings
-data_editor_overlay|1920x1080|overlap|Sqyre ↔ Data Editor
-data_editor_overlay|1920x1080|overlap|Sqyre ↔ Settings
-data_editor_overlay|412x915|overlap|Sqyre ↔ Data Editor
-data_editor_overlay|412x915|overlap|Sqyre ↔ Settings
-data_editor_overlay|480x360|overlap|Sqyre ↔ Data Editor
-data_editor_overlay|480x360|overlap|Sqyre ↔ Settings
-data_editor_overlay|640x480|overlap|Sqyre ↔ Data Editor
-data_editor_overlay|640x480|overlap|Sqyre ↔ Settings
-data_editor_overlay|800x600|overlap|Sqyre ↔ Data Editor
-data_editor_overlay|800x600|overlap|Sqyre ↔ Settings
-data_editor_overlay|915x412|overlap|Sqyre ↔ Data Editor
-data_editor_overlay|915x412|overlap|Sqyre ↔ Settings
 data_editor_matchcheck|1024x640|overlap|Sqyre ↔ Data Editor
 data_editor_matchcheck|1024x640|overlap|Sqyre ↔ Settings
 data_editor_matchcheck|1280x720@1.5|overlap|Sqyre ↔ Data Editor
@@ -158,6 +138,26 @@ data_editor_matchcheck|800x600|overlap|Sqyre ↔ Data Editor
 data_editor_matchcheck|800x600|overlap|Sqyre ↔ Settings
 data_editor_matchcheck|915x412|overlap|Sqyre ↔ Data Editor
 data_editor_matchcheck|915x412|overlap|Sqyre ↔ Settings
+data_editor_overlay|1024x640|overlap|Sqyre ↔ Data Editor
+data_editor_overlay|1024x640|overlap|Sqyre ↔ Settings
+data_editor_overlay|1280x720@1.5|overlap|Sqyre ↔ Data Editor
+data_editor_overlay|1280x720@1.5|overlap|Sqyre ↔ Settings
+data_editor_overlay|1280x720@2.0|overlap|Sqyre ↔ Data Editor
+data_editor_overlay|1280x720@2.0|overlap|Sqyre ↔ Settings
+data_editor_overlay|1280x720|overlap|Sqyre ↔ Data Editor
+data_editor_overlay|1280x720|overlap|Sqyre ↔ Settings
+data_editor_overlay|1920x1080|overlap|Sqyre ↔ Data Editor
+data_editor_overlay|1920x1080|overlap|Sqyre ↔ Settings
+data_editor_overlay|412x915|overlap|Sqyre ↔ Data Editor
+data_editor_overlay|412x915|overlap|Sqyre ↔ Settings
+data_editor_overlay|480x360|overlap|Sqyre ↔ Data Editor
+data_editor_overlay|480x360|overlap|Sqyre ↔ Settings
+data_editor_overlay|640x480|overlap|Sqyre ↔ Data Editor
+data_editor_overlay|640x480|overlap|Sqyre ↔ Settings
+data_editor_overlay|800x600|overlap|Sqyre ↔ Data Editor
+data_editor_overlay|800x600|overlap|Sqyre ↔ Settings
+data_editor_overlay|915x412|overlap|Sqyre ↔ Data Editor
+data_editor_overlay|915x412|overlap|Sqyre ↔ Settings
 data_editor_points_form|1024x640|overlap|Sqyre ↔ Data Editor
 data_editor_points_form|1024x640|overlap|Sqyre ↔ Settings
 data_editor_points_form|1280x720@1.5|overlap|Sqyre ↔ Data Editor
@@ -808,186 +808,42 @@ main|800x600|overlap|Sqyre ↔ Data Editor
 main|800x600|overlap|Sqyre ↔ Settings
 main|915x412|overlap|Sqyre ↔ Data Editor
 main|915x412|overlap|Sqyre ↔ Settings
-settings_appearance|1024x640|overlap|Sqyre ↔ Data Editor
-settings_appearance|1024x640|overlap|Sqyre ↔ Settings
-settings_appearance|1280x720@1.5|overlap|Sqyre ↔ Data Editor
-settings_appearance|1280x720@1.5|overlap|Sqyre ↔ Settings
-settings_appearance|1280x720@2.0|overlap|Sqyre ↔ Data Editor
-settings_appearance|1280x720@2.0|overlap|Sqyre ↔ Settings
-settings_appearance|1280x720|overlap|Sqyre ↔ Data Editor
-settings_appearance|1280x720|overlap|Sqyre ↔ Settings
-settings_appearance|1920x1080|overlap|Sqyre ↔ Data Editor
-settings_appearance|1920x1080|overlap|Sqyre ↔ Settings
-settings_appearance|412x915|overlap|Sqyre ↔ Data Editor
-settings_appearance|412x915|overlap|Sqyre ↔ Settings
-settings_appearance|480x360|overlap|Sqyre ↔ Data Editor
-settings_appearance|480x360|overlap|Sqyre ↔ Settings
-settings_appearance|640x480|overlap|Sqyre ↔ Data Editor
-settings_appearance|640x480|overlap|Sqyre ↔ Settings
-settings_appearance|800x600|overlap|Sqyre ↔ Data Editor
-settings_appearance|800x600|overlap|Sqyre ↔ Settings
-settings_appearance|915x412|overlap|Sqyre ↔ Data Editor
-settings_appearance|915x412|overlap|Sqyre ↔ Settings
-settings_data|1024x640|overlap|Sqyre ↔ Data Editor
-settings_data|1024x640|overlap|Sqyre ↔ Settings
-settings_data|1280x720@1.5|overlap|Sqyre ↔ Data Editor
-settings_data|1280x720@1.5|overlap|Sqyre ↔ Settings
-settings_data|1280x720@2.0|overlap|Sqyre ↔ Data Editor
-settings_data|1280x720@2.0|overlap|Sqyre ↔ Settings
-settings_data|1280x720|overlap|Sqyre ↔ Data Editor
-settings_data|1280x720|overlap|Sqyre ↔ Settings
-settings_data|1920x1080|overlap|Sqyre ↔ Data Editor
-settings_data|1920x1080|overlap|Sqyre ↔ Settings
-settings_data|412x915|overlap|Sqyre ↔ Data Editor
-settings_data|412x915|overlap|Sqyre ↔ Settings
-settings_data|480x360|overlap|Sqyre ↔ Data Editor
-settings_data|480x360|overlap|Sqyre ↔ Settings
-settings_data|640x480|overlap|Sqyre ↔ Data Editor
-settings_data|640x480|overlap|Sqyre ↔ Settings
-settings_data|800x600|overlap|Sqyre ↔ Data Editor
-settings_data|800x600|overlap|Sqyre ↔ Settings
-settings_data|915x412|overlap|Sqyre ↔ Data Editor
-settings_data|915x412|overlap|Sqyre ↔ Settings
-settings_general|1024x640|overlap|Sqyre ↔ Data Editor
-settings_general|1024x640|overlap|Sqyre ↔ Settings
-settings_general|1280x720@1.5|overlap|Sqyre ↔ Data Editor
-settings_general|1280x720@1.5|overlap|Sqyre ↔ Settings
-settings_general|1280x720@2.0|overlap|Sqyre ↔ Data Editor
-settings_general|1280x720@2.0|overlap|Sqyre ↔ Settings
-settings_general|1280x720|overlap|Sqyre ↔ Data Editor
-settings_general|1280x720|overlap|Sqyre ↔ Settings
-settings_general|1920x1080|overlap|Sqyre ↔ Data Editor
-settings_general|1920x1080|overlap|Sqyre ↔ Settings
-settings_general|412x915|overlap|Sqyre ↔ Data Editor
-settings_general|412x915|overlap|Sqyre ↔ Settings
-settings_general|480x360|overlap|Sqyre ↔ Data Editor
-settings_general|480x360|overlap|Sqyre ↔ Settings
-settings_general|640x480|overlap|Sqyre ↔ Data Editor
-settings_general|640x480|overlap|Sqyre ↔ Settings
-settings_general|800x600|overlap|Sqyre ↔ Data Editor
-settings_general|800x600|overlap|Sqyre ↔ Settings
-settings_general|915x412|overlap|Sqyre ↔ Data Editor
-settings_general|915x412|overlap|Sqyre ↔ Settings
-settings_macros|1024x640|overlap|Sqyre ↔ Data Editor
-settings_macros|1024x640|overlap|Sqyre ↔ Settings
-settings_macros|1280x720@1.5|overlap|Sqyre ↔ Data Editor
-settings_macros|1280x720@1.5|overlap|Sqyre ↔ Settings
-settings_macros|1280x720@2.0|overlap|Sqyre ↔ Data Editor
-settings_macros|1280x720@2.0|overlap|Sqyre ↔ Settings
-settings_macros|1280x720|overlap|Sqyre ↔ Data Editor
-settings_macros|1280x720|overlap|Sqyre ↔ Settings
-settings_macros|1920x1080|overlap|Sqyre ↔ Data Editor
-settings_macros|1920x1080|overlap|Sqyre ↔ Settings
-settings_macros|412x915|overlap|Sqyre ↔ Data Editor
-settings_macros|412x915|overlap|Sqyre ↔ Settings
-settings_macros|480x360|overlap|Sqyre ↔ Data Editor
-settings_macros|480x360|overlap|Sqyre ↔ Settings
-settings_macros|640x480|overlap|Sqyre ↔ Data Editor
-settings_macros|640x480|overlap|Sqyre ↔ Settings
-settings_macros|800x600|overlap|Sqyre ↔ Data Editor
-settings_macros|800x600|overlap|Sqyre ↔ Settings
-settings_macros|915x412|overlap|Sqyre ↔ Data Editor
-settings_macros|915x412|overlap|Sqyre ↔ Settings
-settings_permissions|1024x640|overlap|Sqyre ↔ Data Editor
-settings_permissions|1024x640|overlap|Sqyre ↔ Settings
-settings_permissions|1280x720@1.5|overlap|Sqyre ↔ Data Editor
-settings_permissions|1280x720@1.5|overlap|Sqyre ↔ Settings
-settings_permissions|1280x720@2.0|overlap|Sqyre ↔ Data Editor
-settings_permissions|1280x720@2.0|overlap|Sqyre ↔ Settings
-settings_permissions|1280x720|overlap|Sqyre ↔ Data Editor
-settings_permissions|1280x720|overlap|Sqyre ↔ Settings
-settings_permissions|1920x1080|overlap|Sqyre ↔ Data Editor
-settings_permissions|1920x1080|overlap|Sqyre ↔ Settings
-settings_permissions|412x915|overlap|Sqyre ↔ Data Editor
-settings_permissions|412x915|overlap|Sqyre ↔ Settings
-settings_permissions|480x360|overlap|Sqyre ↔ Data Editor
-settings_permissions|480x360|overlap|Sqyre ↔ Settings
-settings_permissions|640x480|overlap|Sqyre ↔ Data Editor
-settings_permissions|640x480|overlap|Sqyre ↔ Settings
-settings_permissions|800x600|overlap|Sqyre ↔ Data Editor
-settings_permissions|800x600|overlap|Sqyre ↔ Settings
-settings_permissions|915x412|overlap|Sqyre ↔ Data Editor
-settings_permissions|915x412|overlap|Sqyre ↔ Settings
-settings_sound|1024x640|overlap|Sqyre ↔ Data Editor
-settings_sound|1024x640|overlap|Sqyre ↔ Settings
-settings_sound|1280x720@1.5|overlap|Sqyre ↔ Data Editor
-settings_sound|1280x720@1.5|overlap|Sqyre ↔ Settings
-settings_sound|1280x720@2.0|overlap|Sqyre ↔ Data Editor
-settings_sound|1280x720@2.0|overlap|Sqyre ↔ Settings
-settings_sound|1280x720|overlap|Sqyre ↔ Data Editor
-settings_sound|1280x720|overlap|Sqyre ↔ Settings
-settings_sound|1920x1080|overlap|Sqyre ↔ Data Editor
-settings_sound|1920x1080|overlap|Sqyre ↔ Settings
-settings_sound|412x915|overlap|Sqyre ↔ Data Editor
-settings_sound|412x915|overlap|Sqyre ↔ Settings
-settings_sound|480x360|overlap|Sqyre ↔ Data Editor
-settings_sound|480x360|overlap|Sqyre ↔ Settings
-settings_sound|640x480|overlap|Sqyre ↔ Data Editor
-settings_sound|640x480|overlap|Sqyre ↔ Settings
-settings_sound|800x600|overlap|Sqyre ↔ Data Editor
-settings_sound|800x600|overlap|Sqyre ↔ Settings
-settings_sound|915x412|overlap|Sqyre ↔ Data Editor
-settings_sound|915x412|overlap|Sqyre ↔ Settings
-settings_updates|1024x640|overlap|Sqyre ↔ Data Editor
-settings_updates|1024x640|overlap|Sqyre ↔ Settings
-settings_updates|1280x720@1.5|overlap|Sqyre ↔ Data Editor
-settings_updates|1280x720@1.5|overlap|Sqyre ↔ Settings
-settings_updates|1280x720@2.0|overlap|Sqyre ↔ Data Editor
-settings_updates|1280x720@2.0|overlap|Sqyre ↔ Settings
-settings_updates|1280x720|overlap|Sqyre ↔ Data Editor
-settings_updates|1280x720|overlap|Sqyre ↔ Settings
-settings_updates|1920x1080|overlap|Sqyre ↔ Data Editor
-settings_updates|1920x1080|overlap|Sqyre ↔ Settings
-settings_updates|412x915|overlap|Sqyre ↔ Data Editor
-settings_updates|412x915|overlap|Sqyre ↔ Settings
-settings_updates|480x360|overlap|Sqyre ↔ Data Editor
-settings_updates|480x360|overlap|Sqyre ↔ Settings
-settings_updates|640x480|overlap|Sqyre ↔ Data Editor
-settings_updates|640x480|overlap|Sqyre ↔ Settings
-settings_updates|800x600|overlap|Sqyre ↔ Data Editor
-settings_updates|800x600|overlap|Sqyre ↔ Settings
-settings_updates|915x412|overlap|Sqyre ↔ Data Editor
-settings_updates|915x412|overlap|Sqyre ↔ Settings
-variables_builtins|1024x640|overlap|Sqyre ↔ Data Editor
-variables_builtins|1024x640|overlap|Sqyre ↔ Settings
-variables_builtins|1280x720@1.5|overlap|Sqyre ↔ Data Editor
-variables_builtins|1280x720@1.5|overlap|Sqyre ↔ Settings
-variables_builtins|1280x720@2.0|overlap|Sqyre ↔ Data Editor
-variables_builtins|1280x720@2.0|overlap|Sqyre ↔ Settings
-variables_builtins|1280x720|overlap|Sqyre ↔ Data Editor
-variables_builtins|1280x720|overlap|Sqyre ↔ Settings
-variables_builtins|1920x1080|overlap|Sqyre ↔ Data Editor
-variables_builtins|1920x1080|overlap|Sqyre ↔ Settings
-variables_builtins|412x915|overlap|Sqyre ↔ Data Editor
-variables_builtins|412x915|overlap|Sqyre ↔ Settings
-variables_builtins|480x360|overlap|Sqyre ↔ Data Editor
-variables_builtins|480x360|overlap|Sqyre ↔ Settings
-variables_builtins|640x480|overlap|Sqyre ↔ Data Editor
-variables_builtins|640x480|overlap|Sqyre ↔ Settings
-variables_builtins|800x600|overlap|Sqyre ↔ Data Editor
-variables_builtins|800x600|overlap|Sqyre ↔ Settings
-variables_builtins|915x412|overlap|Sqyre ↔ Data Editor
-variables_builtins|915x412|overlap|Sqyre ↔ Settings
-variables_runtime|1024x640|overlap|Sqyre ↔ Data Editor
-variables_runtime|1024x640|overlap|Sqyre ↔ Settings
-variables_runtime|1280x720@1.5|overlap|Sqyre ↔ Data Editor
-variables_runtime|1280x720@1.5|overlap|Sqyre ↔ Settings
-variables_runtime|1280x720@2.0|overlap|Sqyre ↔ Data Editor
-variables_runtime|1280x720@2.0|overlap|Sqyre ↔ Settings
-variables_runtime|1280x720|overlap|Sqyre ↔ Data Editor
-variables_runtime|1280x720|overlap|Sqyre ↔ Settings
-variables_runtime|1920x1080|overlap|Sqyre ↔ Data Editor
-variables_runtime|1920x1080|overlap|Sqyre ↔ Settings
-variables_runtime|412x915|overlap|Sqyre ↔ Data Editor
-variables_runtime|412x915|overlap|Sqyre ↔ Settings
-variables_runtime|480x360|overlap|Sqyre ↔ Data Editor
-variables_runtime|480x360|overlap|Sqyre ↔ Settings
-variables_runtime|640x480|overlap|Sqyre ↔ Data Editor
-variables_runtime|640x480|overlap|Sqyre ↔ Settings
-variables_runtime|800x600|overlap|Sqyre ↔ Data Editor
-variables_runtime|800x600|overlap|Sqyre ↔ Settings
-variables_runtime|915x412|overlap|Sqyre ↔ Data Editor
-variables_runtime|915x412|overlap|Sqyre ↔ Settings
+settings_appearance|412x915|word_split|Appearance
+settings_appearance|412x915|word_split|Permissions
+settings_data|412x915|word_split|Appearance
+settings_data|412x915|word_split|Permissions
+settings_general|412x915|word_split|Appearance
+settings_general|412x915|word_split|Permissions
+settings_macros|412x915|word_split|Appearance
+settings_macros|412x915|word_split|Permissions
+settings_permissions|412x915|word_split|Appearance
+settings_permissions|412x915|word_split|Permissions
+settings_sound|412x915|word_split|Appearance
+settings_sound|412x915|word_split|Permissions
+settings_updates|412x915|word_split|Appearance
+settings_updates|412x915|word_split|Permissions
+variables_builtins|1280x720@1.5|clipped_h|right|Retries before giving up
+variables_builtins|1280x720@2.0|clipped_h|right|Retries before giving up
+variables_builtins|412x915|clipped_h|right|= Hello, Sqyre!
+variables_builtins|412x915|clipped_h|right|Display height in pixels (set at macro start)
+variables_builtins|412x915|clipped_h|right|number
+variables_builtins|412x915|word_split|Display height in pixels (set at macro start)
+variables_builtins|412x915|word_split|Display width in pixels (set at macro start)
+variables_builtins|480x360|clipped_h|right|= 3
+variables_builtins|480x360|clipped_h|right|= Hello, Sqyre!
+variables_builtins|480x360|word_split|Display width in pixels (set at macro start)
+variables_builtins|640x480|clipped_h|right|Retries before giving up
+variables_builtins|800x600|clipped_h|right|Retries before giving up
+variables_builtins|915x412|clipped_h|right|Retries before giving up
+variables_runtime|1280x720@1.5|clipped_h|right|Retries before giving up
+variables_runtime|1280x720@2.0|clipped_h|right|Retries before giving up
+variables_runtime|412x915|clipped_h|right|= Hello, Sqyre!
+variables_runtime|412x915|clipped_h|right|number
+variables_runtime|480x360|clipped_h|right|= 3
+variables_runtime|480x360|clipped_h|right|= Hello, Sqyre!
+variables_runtime|640x480|clipped_h|right|Retries before giving up
+variables_runtime|800x600|clipped_h|right|Retries before giving up
+variables_runtime|915x412|clipped_h|right|Retries before giving up
 yaml_builder|1024x640|overlap|Sqyre ↔ Data Editor
 yaml_builder|1024x640|overlap|Sqyre ↔ Settings
 yaml_builder|1280x720@1.5|overlap|Sqyre ↔ Data Editor

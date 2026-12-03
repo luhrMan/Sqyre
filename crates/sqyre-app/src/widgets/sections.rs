@@ -1,13 +1,9 @@
-//! Section structure: edge-to-edge separators and split views.
+//! Section structure: edge-to-edge separators and tinted groups.
 
-use eframe::egui::{self, CornerRadius, Rangef, Rect, Sense, UiBuilder, UiKind, UiStackInfo};
+use eframe::egui::{self, CornerRadius, Rangef, Rect, Sense, UiBuilder, UiKind};
 
-use crate::theme::{chip_inner_margin, frame_fill, PANEL_SPLITTER_W, SPACE_2, SPACE_4};
+use crate::theme::{chip_inner_margin, frame_fill, SPACE_2, SPACE_4};
 
-/// [`egui::UiStack`] tag on a [`split_view`] pane; value is the pane's separator span.
-const PANE_TAG: &str = "sqyre_split_pane";
-/// Content inset from the splitter line, so text and widgets never touch it.
-pub const PANE_PAD: f32 = SPACE_4;
 /// How far a [`tinted_section`] fill reaches past its content on each side.
 const TINT_PAD: f32 = SPACE_4;
 
@@ -27,55 +23,6 @@ pub fn collapsing_state(
         state.store(ui.ctx());
     }
     state
-}
-
-/// Sidebar | content panes with a vertical splitter between them.
-pub struct SplitView {
-    pub left: egui::Ui,
-    pub right: egui::Ui,
-    /// Hit / paint area of the splitter (`PANEL_SPLITTER_W` wide).
-    pub splitter: Rect,
-}
-
-/// Split `body` into a `left_w` sidebar, splitter, and content pane.
-///
-/// Panes are `new_child`s (not `scope_builder`) so their min_size never advances
-/// the parent. The left pane stops [`crate::theme::SCROLL_HOST_TRAILING`] before
-/// the separator stroke so the V-bar stays near-flush with tip room (scroll-edge
-/// example map). The right pane keeps [`PANE_PAD`] leading inset from the
-/// splitter (non-bar side). [`section_separator`]s still span to the stroke.
-pub fn split_view(ui: &mut egui::Ui, body: Rect, left_w: f32) -> SplitView {
-    let left_w = left_w.min((body.width() - PANEL_SPLITTER_W).max(0.0));
-    let left = Rect::from_min_size(body.min, egui::vec2(left_w, body.height()));
-    let splitter = Rect::from_min_size(
-        egui::pos2(left.right(), body.top()),
-        egui::vec2(PANEL_SPLITTER_W, body.height()),
-    );
-    let right = Rect::from_min_max(egui::pos2(splitter.right(), body.top()), body.max);
-    let line_x = splitter.center().x;
-    let left_edge = (line_x - f32::from(crate::theme::SCROLL_HOST_TRAILING)).max(left.min.x);
-
-    let left_content = Rect::from_min_max(left.min, egui::pos2(left_edge, left.max.y));
-    let mut right_content = right;
-    right_content.min.x = (line_x + PANE_PAD).min(right.max.x);
-
-    SplitView {
-        left: pane(ui, left_content, Rangef::new(left.min.x, line_x)),
-        right: pane(ui, right_content, Rangef::new(line_x, right.max.x)),
-        splitter,
-    }
-}
-
-fn pane(ui: &mut egui::Ui, content: Rect, span: Rangef) -> egui::Ui {
-    let mut pane = ui.new_child(
-        UiBuilder::new()
-            .max_rect(content)
-            .layout(egui::Layout::top_down(egui::Align::Min))
-            .ui_stack_info(UiStackInfo::new(UiKind::GenericArea).with_tag_value(PANE_TAG, span)),
-    );
-    pane.set_clip_rect(content.intersect(ui.clip_rect()));
-    pane.set_max_size(content.size());
-    pane
 }
 
 /// Soft hairline between top-level rows in sidebar lists (macro list, Data
@@ -119,8 +66,7 @@ pub fn list_item_separator(ui: &mut egui::Ui) -> egui::Response {
 }
 
 /// Horizontal separator that spans its section edge-to-edge: the nearest framed
-/// ancestor (panel, window, card, popup) through its inner margin, or a
-/// [`split_view`] pane up to the splitter line.
+/// ancestor (panel, window, card, popup) through its inner margin.
 ///
 /// Total vertical band (including egui `item_spacing` before/after) equals one
 /// [`section_gap`] — never add `add_space` around it. Older geometry reserved
@@ -249,40 +195,9 @@ pub fn tinted_section<R>(ui: &mut egui::Ui, add_contents: impl FnOnce(&mut egui:
     inner.inner
 }
 
-/// Outer rect of the nearest framed ancestor (window, panel, card, popup)
-/// including its inner margin — the painted edge, not the content region.
-pub fn frame_outer_rect(ui: &egui::Ui) -> Option<Rect> {
-    for node in ui.stack().iter() {
-        let frame = node.frame();
-        let m = frame.inner_margin;
-        let framed = node.kind() == Some(UiKind::Frame)
-            && (m.left > 0 || m.right > 0 || !frame.stroke.is_empty());
-        if !framed {
-            continue;
-        }
-        let inner = if node.id == ui.id() {
-            ui.max_rect()
-        } else {
-            node.max_rect
-        };
-        return Some(Rect::from_min_max(
-            inner.min - egui::vec2(f32::from(m.left), f32::from(m.top)),
-            inner.max + egui::vec2(f32::from(m.right), f32::from(m.bottom)),
-        ));
-    }
-    None
-}
-
 /// Outer x-range of the section containing `ui`.
 fn section_span(ui: &egui::Ui) -> Option<Rangef> {
-    let mut pane: Option<Rangef> = None;
     for node in ui.stack().iter() {
-        if pane.is_none() {
-            if let Some(span) = node.tags().get_downcast::<Rangef>(PANE_TAG) {
-                pane = Some(*span);
-                continue;
-            }
-        }
         let frame = node.frame();
         let m = frame.inner_margin;
         let framed = node.kind() == Some(UiKind::Frame)
@@ -296,29 +211,12 @@ fn section_span(ui: &egui::Ui) -> Option<Rangef> {
         } else {
             node.max_rect.x_range()
         };
-        let outer = Rangef::new(
+        return Some(Rangef::new(
             inner.min - f32::from(m.left),
             inner.max + f32::from(m.right),
-        );
-        return Some(match pane {
-            None => outer,
-            // A pane edge flush with the frame content bleeds through the margin;
-            // the splitter-side edge stays on the splitter line.
-            Some(p) => Rangef::new(
-                if p.min <= inner.min + 0.5 {
-                    outer.min
-                } else {
-                    p.min
-                },
-                if p.max >= inner.max - 0.5 {
-                    outer.max
-                } else {
-                    p.max
-                },
-            ),
-        });
+        ));
     }
-    pane
+    None
 }
 
 #[cfg(test)]
@@ -405,83 +303,6 @@ mod tests {
         assert!(
             (gap_above - gap_below).abs() < 0.75,
             "uneven fill↔separator pad: above={gap_above} below={gap_below}"
-        );
-    }
-
-    /// Left list pane ends on the separator stroke; floating V-bar sits there.
-    #[test]
-    fn split_left_pane_reaches_separator_stroke() {
-        let ctx = egui::Context::default();
-        crate::theme::apply(&ctx);
-        let mut left_right = 0.0_f32;
-        let mut sep_x = 0.0_f32;
-        let mut gap = f32::NAN;
-        let mut bar_seen = false;
-        for frame in 0..6 {
-            let input = egui::RawInput {
-                screen_rect: Some(egui::Rect::from_min_size(
-                    egui::Pos2::ZERO,
-                    egui::vec2(640.0, 480.0),
-                )),
-                time: Some(frame as f64 * 0.1),
-                predicted_dt: 0.1,
-                ..Default::default()
-            };
-            let out = ctx.run_ui(input, |ui| {
-                let body = egui::Rect::from_min_size(ui.max_rect().min, egui::vec2(400.0, 300.0));
-                let mut host = ui.new_child(egui::UiBuilder::new().max_rect(body));
-                host.set_clip_rect(body);
-                let SplitView {
-                    mut left,
-                    right: _,
-                    splitter,
-                } = split_view(&mut host, body, 160.0);
-                left_right = left.max_rect().max.x;
-                sep_x = splitter.center().x;
-                let w = left.available_width();
-                let h = left.available_height();
-                crate::widgets::show_dialog_scroll(&mut left, w, h, |ui| {
-                    let content_w = crate::widgets::visible_content_width(ui).min(w);
-                    ui.set_max_width(content_w);
-                    for i in 0..40 {
-                        ui.label(format!("row {i}"));
-                    }
-                });
-            });
-            let bar_right = out
-                .shapes
-                .iter()
-                .filter_map(|c| match &c.shape {
-                    egui::Shape::Rect(r)
-                        if r.rect.width() <= 14.0
-                            && r.rect.height() > 40.0
-                            && r.rect.max.x <= sep_x + 8.0
-                            && r.rect.min.x >= sep_x - 40.0 =>
-                    {
-                        Some(r.rect.max.x)
-                    }
-                    _ => None,
-                })
-                .fold(f32::NEG_INFINITY, f32::max);
-            if bar_right.is_finite() {
-                bar_seen = true;
-                gap = sep_x - bar_right;
-            }
-            out.drop_without_applying_deltas();
-        }
-        let want = f32::from(crate::theme::SCROLL_HOST_TRAILING);
-        assert!(
-            (left_right - (sep_x - want)).abs() < 0.5,
-            "left pane right {left_right} should sit {want}pt before separator {sep_x}"
-        );
-        assert!(
-            bar_seen,
-            "split left list never painted a vertical scrollbar"
-        );
-        assert!(gap >= -0.5, "scrollbar past separator (gap={gap})");
-        assert!(
-            (gap - want).abs() < 2.0,
-            "scrollbar gap from separator was {gap}, expected ~{want}"
         );
     }
 }

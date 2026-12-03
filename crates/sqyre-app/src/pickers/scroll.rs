@@ -252,9 +252,24 @@ pub fn picker_searchable_scroll_ex(
             None => s,
         },
         |ui| {
-            let content_w = crate::widgets::visible_content_width(ui).min(max_w);
-            ui.set_max_width(content_w);
-            body(ui, &q);
+            // A fractional panel edge can leave the scroll body's cursor just
+            // outside its painted clip. Start inside the clip and remove the
+            // same inset from the content budget so access nodes and paint agree.
+            let left_inset = (ui.clip_rect().left() - ui.cursor().min.x).max(0.0);
+            let content_w =
+                (crate::widgets::visible_content_width(ui).min(max_w) - left_inset).max(1.0);
+            let body_rect = egui::Rect::from_min_size(
+                ui.cursor().min + egui::vec2(left_inset, 0.0),
+                egui::vec2(content_w, ui.available_height().max(1.0)),
+            );
+            let mut body_ui = ui.new_child(
+                egui::UiBuilder::new()
+                    .max_rect(body_rect)
+                    .layout(*ui.layout()),
+            );
+            body_ui.set_clip_rect(ui.clip_rect());
+            body(&mut body_ui, &q);
+            ui.advance_cursor_after_rect(body_ui.min_rect());
         },
     );
     PickerScrollOutput {

@@ -2,20 +2,17 @@
 //! add-running-programs, list-scope filter, expand/collapse, item sort,
 //! search field.
 
-use super::tabs::{EditorSection, EditorTab, SearchScope};
+use super::tabs::{EditorTab, SearchScope};
 use super::{helpers, DataEditor};
 use crate::icon_cache::IconCache;
 use eframe::egui;
 use sqyre_persist::{CatalogView, ProgramCatalog, UserSettings};
 
 impl DataEditor {
-    /// Header under the standard window title bar. The tab selector is the
-    /// leftmost control. The program icon follows it and opens its list as a
-    /// dropdown, then the search toggle, Add running programs on the Programs
-    /// tab, the list-scope funnel, expand/collapse (while grouped), and item
-    /// sort (on the items tabs). Only the query field hides with the search
-    /// toggle.
-    pub(super) fn ui_tab_bar(
+    /// Entity-list chrome for the shell right panel (tabs live on the left).
+    /// Program icon, search toggle, Add running programs, list-scope, expand/
+    /// collapse, item sort, and the query field.
+    pub(super) fn ui_list_chrome(
         &mut self,
         ui: &mut egui::Ui,
         catalog: &ProgramCatalog,
@@ -23,7 +20,6 @@ impl DataEditor {
         settings: &mut UserSettings,
     ) {
         ui.horizontal(|ui| {
-            self.paint_tab_combo(ui, CatalogView::new(catalog), settings);
             self.program_selector(ui, CatalogView::new(catalog), icons, settings);
             let just_opened = self.ui_search_toggle(ui);
             #[cfg(feature = "native-runtime")]
@@ -246,99 +242,5 @@ impl DataEditor {
             // A newly-visible selection can scroll into view after filter edits.
             self.nav.scroll_left_list_to_selection = true;
         }
-    }
-
-    /// Closed set of Data Editor tabs as a combo: each choice is the tab's
-    /// phosphor glyph plus its human title, grouped by section.
-    fn paint_tab_combo(
-        &mut self,
-        ui: &mut egui::Ui,
-        catalog: CatalogView<'_>,
-        settings: &UserSettings,
-    ) {
-        let mut tab = self.nav.tab;
-        crate::widgets::show_combo_ui(
-            ui,
-            "de_tab",
-            tab.choice_label(),
-            crate::widgets::ComboUiOpts {
-                truncate: true,
-                ..Default::default()
-            },
-            |ui| {
-                let mut first_section = true;
-                for sec in [
-                    EditorSection::Programs,
-                    EditorSection::Items,
-                    EditorSection::Coordinates,
-                    EditorSection::Tools,
-                ] {
-                    if !sec.is_available() {
-                        continue;
-                    }
-                    if !first_section {
-                        ui.add(egui::Separator::default().spacing(0.0));
-                    }
-                    first_section = false;
-                    for &t in sec.subtabs() {
-                        ui.selectable_value(&mut tab, t, t.choice_label());
-                    }
-                }
-            },
-        );
-        if tab != self.nav.tab {
-            self.switch_tab(tab, catalog, settings);
-        }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use egui::accesskit::Role;
-    use egui_kittest::kittest::Queryable;
-
-    #[test]
-    fn tab_combo_lists_icon_and_name_and_switches() {
-        let mut harness = egui_kittest::Harness::builder()
-            .with_size(egui::vec2(480.0, 320.0))
-            .build_ui_state(
-                |ui, tab: &mut EditorTab| {
-                    let selected = tab.choice_label();
-                    crate::widgets::show_combo_ui(
-                        ui,
-                        "de_tab_test",
-                        selected,
-                        crate::widgets::ComboUiOpts::default(),
-                        |ui| {
-                            for sec in [
-                                EditorSection::Programs,
-                                EditorSection::Items,
-                                EditorSection::Coordinates,
-                                EditorSection::Tools,
-                            ] {
-                                if !sec.is_available() {
-                                    continue;
-                                }
-                                for &t in sec.subtabs() {
-                                    ui.selectable_value(tab, t, t.choice_label());
-                                }
-                            }
-                        },
-                    );
-                },
-                EditorTab::Programs,
-            );
-        harness.run();
-        harness.get_by_role(Role::ComboBox).click();
-        harness.run();
-        let points = EditorTab::Points.choice_label();
-        harness.get_by_label(points.as_str()).click();
-        harness.run();
-        assert_eq!(*harness.state(), EditorTab::Points);
-        assert!(
-            points.contains(EditorTab::Points.icon()) && points.contains("Points"),
-            "choice face keeps glyph + title: {points}"
-        );
     }
 }
