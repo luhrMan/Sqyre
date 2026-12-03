@@ -14,6 +14,7 @@ Product UI picks a spacing **role** (sibling, section, dense, chip, host, nest, 
 - Scroll / popup / dialog hosts use [`chrome_inner_margin`](../../../crates/sqyre-app/src/theme/visuals.rs) / scroll helpers (see [scroll-edge.md](scroll-edge.md)).
 - Framed list selections use [`list_selectable_row`](../../../crates/sqyre-app/src/widgets/list_row.rs) (see [rect-padding.md](rect-padding.md)).
 - Hierarchy indent uses [`NEST_INDENT`](../../../crates/sqyre-ui-theme/src/lib.rs) (`SPACE_12`); double nest is `NEST_INDENT * 2`.
+- Screen-pick loupe chrome uses shared tokens — loupe stroke width matches `SPACE_2`.
 - Product layout floats come only from `SPACE_*`, density gaps, or the roles above. Off-scale values are allowed only for paint/hit geometry (nested chip inset, panel size ranges, pan/capture pads) and stay named + commented.
 
 ## Examples
@@ -24,7 +25,8 @@ Product UI picks a spacing **role** (sibling, section, dense, chip, host, nest, 
   `Test: crates/sqyre-overlay/src/os_popup.rs::tip_gap_matches_dense_gap_role`
 - the one where overlay panel corner uses the dense gap role → `PANEL_CORNER` equals `DENSE_GAP`
   `Test: crates/sqyre-app/src/overlay_chrome.rs::overlay_chrome_uses_shared_tokens`
-
+- the one where screen-pick loupe chrome is defined → loupe stroke equals shared `SPACE_2`
+  `Test: crates/sqyre-app/src/screen_pick_chrome.rs::loupe_chrome_uses_shared_tokens`
 
 ## Out of scope
 

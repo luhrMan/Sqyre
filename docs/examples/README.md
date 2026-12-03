@@ -69,7 +69,7 @@ Rules may stand without examples when the constraint is obvious. Every **Example
 | Permissions panel rows | [ui/permissions-panel.md](ui/permissions-panel.md) |
 | Action logs card grid | [ui/action-logs.md](ui/action-logs.md) |
 | AI / YAML macro builders | [ui/macro-builders.md](ui/macro-builders.md) |
-| Screen pick loupe chrome | [ui/screen-pick.md](ui/screen-pick.md) |
+| Screen pick loupe chrome | [ui/spacing-roles.md](ui/spacing-roles.md) |
 | Hotkey conflict chooser | [ui/hotkey-chooser.md](ui/hotkey-chooser.md) |
 | Quick Access hub fan | [ui/quick-access.md](ui/quick-access.md) |
 
