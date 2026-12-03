@@ -616,7 +616,7 @@ fn paint_program_header(
             egui::Layout::left_to_right(egui::Align::Center),
             |ui| {
                 let title_resp = paint_program_title(ui, &display.text, tex, selected, hide_name);
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                crate::widgets::right_button_row(ui, |ui| {
                     crate::widgets::count_suffix(ui, child_count);
                 });
                 title_resp
