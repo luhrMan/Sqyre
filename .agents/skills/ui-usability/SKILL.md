@@ -19,15 +19,15 @@ Audience: casual automation beginners first. Prefer existing `theme::*` / `widge
 
 ## Checklist (new or touched UI)
 
-- [ ] Relevant Example Map opened/updated; every new green cites a test (`example-mapping`)
-- [ ] List/combo: sorted; filter or searchable combo if the set can grow ([`list-search-sort`](../../../docs/examples/ui/list-search-sort.md))
-- [ ] Empty / no-match states have plain copy
-- [ ] Local ↑↓ / Enter / Esc (or documented why not). Layer Esc: [`focus-layers`](../../../docs/examples/ui/focus-layers.md). Capture Esc and shell shortcuts while recording: [`recording-input`](../../../docs/examples/ui/recording-input.md)
-- [ ] Icon-first labels with `h::` / `ht::` tip text where a glyph fits ([`icon-chrome`](../../../docs/examples/ui/icon-chrome.md))
-- [ ] Beginner path visible; advanced options collapsed by default ([`progressive-disclosure`](../../../docs/examples/ui/progressive-disclosure.md))
+Rules live in the maps; this is a pointer checklist, not a second copy. Open/update the map first (`example-mapping`).
+
 - [ ] Reused shared tokens/widgets; layout matches a sibling of the same kind
-- [ ] Density gaps use only `section_gap` / `element_gap` (sizes do not scale with density); layout pads use spacing **roles** ([`spacing-roles`](../../../docs/examples/ui/spacing-roles.md))—not new raw floats
-- [ ] Icon/custom widgets AccessKit-labeled; stable ids in loops (`id_salt` / domain id, never row index)
+- [ ] Spacing uses roles/tokens, not raw floats ([`spacing-roles`](../../../docs/examples/ui/spacing-roles.md))
+- [ ] Stable ids in loops (`id_salt` / domain id, never row index)
+- [ ] Lists sorted + filterable; empty/no-match copy ([`list-search-sort`](../../../docs/examples/ui/list-search-sort.md))
+- [ ] Keyboard + Esc layering ([`focus-layers`](../../../docs/examples/ui/focus-layers.md)); recording hygiene ([`recording-input`](../../../docs/examples/ui/recording-input.md))
+- [ ] Icon-first + AccessKit-labeled + `h::`/`ht::` tips ([`icon-chrome`](../../../docs/examples/ui/icon-chrome.md))
+- [ ] Beginner path first; Advanced collapsed ([`progressive-disclosure`](../../../docs/examples/ui/progressive-disclosure.md))
 
 ## Out of scope unless asked
 
