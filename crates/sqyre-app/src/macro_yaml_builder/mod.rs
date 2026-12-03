@@ -257,15 +257,15 @@ impl MacroYamlBuilderUi {
         }
     }
 
-    /// Paint the modal. When open, the caller must block the rest of the app UI.
-    pub fn show(
+    /// Paint in the Main middle pane (not a floating modal).
+    pub fn show_in_pane(
         &mut self,
-        ctx: &egui::Context,
+        ui: &mut egui::Ui,
         macros: &[Macro],
         catalog: CatalogView<'_>,
-        pending_scale: Option<&crate::widgets::ViewportScaleEvent>,
         running: bool,
     ) -> YamlBuilderOutcome {
+        let ctx = ui.ctx().clone();
         let now = ctx.input(|i| i.time);
         if !self.open {
             if self.dirty_since.is_some() {
@@ -274,59 +274,21 @@ impl MacroYamlBuilderUi {
             return YamlBuilderOutcome::None;
         }
 
-        // Dim / block the painted Sqyre UI underneath (not the OS desktop).
-        // Main chrome is drawn first; this Foreground veil greys it out.
-        // Sublayer keeps the window directly above the veil even after the veil is clicked.
-        let dim_id = egui::Id::new(WINDOW_ID).with("modal_dim");
-        ctx.set_sublayer(
-            egui::LayerId::new(egui::Order::Foreground, dim_id),
-            egui::LayerId::new(egui::Order::Foreground, egui::Id::new(WINDOW_ID)),
-        );
-        egui::Area::new(dim_id)
-            .order(egui::Order::Foreground)
-            .fixed_pos(ctx.content_rect().min)
-            .interactable(true)
-            .show(ctx, |ui| {
-                let screen = ctx.content_rect();
-                let resp = ui.allocate_rect(screen, egui::Sense::click_and_drag());
-                ui.painter()
-                    .rect_filled(resp.rect, 0.0, crate::theme::modal_scrim());
-            });
-
         let mut outcome = YamlBuilderOutcome::None;
-        let mut open = self.open;
         let mut request_close = false;
-
-        crate::widgets::show_floater(
-            ctx,
-            crate::widgets::FloaterOpts::panel(
-                "YAML Macro Builder",
-                egui::Id::new(WINDOW_ID),
-                &mut open,
-                crate::widgets::FLOATER_MIN_EDITOR,
-                [720.0, 640.0],
-                pending_scale,
-            )
-            .collapsible(false)
-            .anchor(egui::Align2::CENTER_CENTER, egui::vec2(0.0, 0.0))
-            .order(egui::Order::Foreground),
-            |ui| {
-                self.body(
-                    ui,
-                    macros,
-                    catalog,
-                    running,
-                    &mut outcome,
-                    &mut request_close,
-                );
-            },
+        self.body(
+            ui,
+            macros,
+            catalog,
+            running,
+            &mut outcome,
+            &mut request_close,
         );
 
         if request_close {
-            open = false;
+            self.open = false;
         }
-        self.open = open;
-        if !open {
+        if !self.open {
             self.maybe_persist(now, true);
         } else {
             self.maybe_persist(now, false);

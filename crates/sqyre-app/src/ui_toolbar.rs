@@ -75,6 +75,15 @@ fn brand_header(app: &mut SqyreApp, ui: &mut egui::Ui) {
         // Shell panel collapse/reopen controls live in the shared top bar.
         crate::app_shell::shell_toggles(app, ui);
 
+        // Data Editor status (screen-click + status banner) lives in the top toolbar.
+        if app.shell.mode == crate::app_shell::ShellMode::DataEditor {
+            if let Some(msg) = app.hotkey.screen_click.status_label() {
+                ui.colored_label(crate::theme::accent(), msg);
+                ui.ctx().request_repaint();
+            }
+            app.data_editor.status_banner.paint(ui);
+        }
+
         // Right column first so the mid strip receives leftover width.
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
             ui.scope(|ui| {
@@ -91,22 +100,27 @@ fn brand_header(app: &mut SqyreApp, ui: &mut egui::Ui) {
                 );
             });
 
-            if let Some(idx) = app.workspace.selected_macro_index() {
-                let mid_w = ui.available_width();
-                if mid_w > 1.0 {
-                    // Width-capped; force LTR so we do not inherit the parent RTL
-                    // (which would paint the validation icon on the far right).
-                    // Height follows name/tags — do not allocate `available_height()`
-                    // (top panels often report 0).
-                    ui.scope(|ui| {
-                        ui.set_width(mid_w);
-                        let dense = egui::vec2(ui.spacing().item_spacing.x, theme::SPACE_2);
-                        crate::widgets::with_item_spacing(ui, dense, |ui| {
-                            ui.with_layout(egui::Layout::left_to_right(egui::Align::Min), |ui| {
-                                paint_name_and_tags(app, ui, idx, !running);
+            if app.shell.mode == crate::app_shell::ShellMode::Main {
+                if let Some(idx) = app.workspace.selected_macro_index() {
+                    let mid_w = ui.available_width();
+                    if mid_w > 1.0 {
+                        // Width-capped; force LTR so we do not inherit the parent RTL
+                        // (which would paint the validation icon on the far right).
+                        // Height follows name/tags — do not allocate `available_height()`
+                        // (top panels often report 0).
+                        ui.scope(|ui| {
+                            ui.set_width(mid_w);
+                            let dense = egui::vec2(ui.spacing().item_spacing.x, theme::SPACE_2);
+                            crate::widgets::with_item_spacing(ui, dense, |ui| {
+                                ui.with_layout(
+                                    egui::Layout::left_to_right(egui::Align::Min),
+                                    |ui| {
+                                        paint_name_and_tags(app, ui, idx, !running);
+                                    },
+                                );
                             });
                         });
-                    });
+                    }
                 }
             }
         });
@@ -465,7 +479,7 @@ fn paint_hotkey_menu(app: &mut SqyreApp, ui: &mut egui::Ui, idx: usize, running:
 }
 
 /// Single icon that pops up the AI and YAML Macro Builder entries.
-fn paint_builder_menu(app: &mut SqyreApp, ui: &mut egui::Ui) {
+pub fn paint_builder_menu(app: &mut SqyreApp, ui: &mut egui::Ui) {
     let resp = toolbar_icon(
         ui,
         egui_phosphor::regular::MAGIC_WAND,
@@ -490,8 +504,7 @@ pub fn footer_floats(app: &mut SqyreApp, ui: &mut egui::Ui) {
     let running = app.run_session.state.running.load(Ordering::SeqCst);
     let idx = app.workspace.selected_macro_index().unwrap_or(0);
     crate::widgets::float_bottom_right(ui, ui.clip_rect(), |ui| {
-        // Right-to-left: builder, hotkey, delay (each pops its own panel).
-        paint_builder_menu(app, ui);
+        // Right-to-left: hotkey, delay (builder triggers live in the left panel).
         paint_hotkey_menu(app, ui, idx, running);
         let delay_out = app.workspace.macro_meta.paint_delay_control(
             ui,

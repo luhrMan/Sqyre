@@ -61,7 +61,7 @@ pub struct DataEditor {
     drafts: FormDrafts,
     /// Confirm / variant-name / icon-picker / window-picker modals.
     prompts: EditorPrompts,
-    status_banner: StatusBanner,
+    pub(crate) status_banner: StatusBanner,
     /// Zoom/pan, refresh, and mask-grid state for the form previews.
     previews: PreviewState,
     /// ScreenCap / collection / running-program jobs and related one-shot flags.
@@ -568,17 +568,9 @@ impl DataEditor {
         selected_macro: usize,
         previews: &mut PreviewTooltipCache,
     ) {
-        let mut drew_status = false;
-        if let Some(msg) = env.screen_click.status_label() {
-            ui.colored_label(crate::theme::accent(), msg);
+        // Status lives in the shared top toolbar, not the form-pane header.
+        if env.screen_click.status_label().is_some() {
             ui.ctx().request_repaint();
-            drew_status = true;
-        }
-
-        let drew_banner = self.status_banner.paint(ui);
-        // Only break the toolbar from the body when there is something to break.
-        if drew_status || drew_banner {
-            crate::widgets::section_separator(ui);
         }
 
         let rem = ui.available_size();

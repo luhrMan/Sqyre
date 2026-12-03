@@ -77,32 +77,6 @@ pub fn show_floating_windows(app: &mut SqyreApp, ctx: &egui::Context) {
             crate::update::restart_app(&mut app.lifecycle.instance_lock);
         }
     }
-    match app.macro_prompt_builder.show(
-        ctx,
-        &app.workspace.macros,
-        CatalogView::from(&app.workspace.catalog),
-        pending_scale,
-    ) {
-        crate::macro_prompt_builder::PromptBuilderOutcome::ImportMacro(macro_) => {
-            app.import_macro_from_prompt_builder(*macro_);
-        }
-        crate::macro_prompt_builder::PromptBuilderOutcome::None => {}
-    }
-    match app.macro_yaml_builder.show(
-        ctx,
-        &app.workspace.macros,
-        CatalogView::from(&app.workspace.catalog),
-        pending_scale,
-        app.run_session.state.running.load(Ordering::SeqCst),
-    ) {
-        crate::macro_yaml_builder::YamlBuilderOutcome::ApplyMacro(macro_) => {
-            app.apply_macro_from_yaml_builder(*macro_);
-        }
-        crate::macro_yaml_builder::YamlBuilderOutcome::ImportMacro(macro_) => {
-            app.import_macro_from_yaml_builder(*macro_);
-        }
-        crate::macro_yaml_builder::YamlBuilderOutcome::None => {}
-    }
     #[cfg(feature = "native-runtime")]
     show_permissions_intro(app, ctx);
     #[cfg(all(feature = "native-runtime", target_os = "android"))]

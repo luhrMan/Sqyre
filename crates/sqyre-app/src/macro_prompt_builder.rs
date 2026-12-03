@@ -77,39 +77,24 @@ impl MacroPromptBuilderUi {
     }
 
     /// Paint the builder. Returns a macro ready to import when the user confirms.
-    pub fn show(
+    /// Middle-pane host (Main central when builder open).
+    pub fn show_in_pane(
         &mut self,
-        ctx: &egui::Context,
+        ui: &mut egui::Ui,
         macros: &[Macro],
         catalog: CatalogView<'_>,
-        pending_scale: Option<&crate::widgets::ViewportScaleEvent>,
     ) -> PromptBuilderOutcome {
         if !self.open {
             return PromptBuilderOutcome::None;
         }
-
         let suggestions = collect_suggestions(macros, catalog);
         let mut outcome = PromptBuilderOutcome::None;
-        let mut open = self.open;
-
         // Esc after fill body so an open `@` autocomplete consumes Esc first.
-        crate::widgets::show_floater(
-            ctx,
-            crate::widgets::FloaterOpts::panel(
-                "AI Macro Builder",
-                egui::Id::new(WINDOW_ID),
-                &mut open,
-                [420.0, 480.0],
-                [640.0, 720.0],
-                pending_scale,
-            )
-            .escape_closes(true),
-            |ui| {
-                self.body(ui, macros, catalog, &suggestions, &mut outcome);
-            },
-        );
-
-        self.open = open;
+        if crate::widgets::consume_escape(ui) {
+            self.open = false;
+            return PromptBuilderOutcome::None;
+        }
+        self.body(ui, macros, catalog, &suggestions, &mut outcome);
         outcome
     }
 

@@ -367,18 +367,8 @@ impl<'a> FloaterOpts<'a> {
         self
     }
 
-    pub fn escape_closes(mut self, escape: bool) -> Self {
-        self.escape_closes = escape;
-        self
-    }
-
     pub fn order(mut self, order: egui::Order) -> Self {
         self.order = Some(order);
-        self
-    }
-
-    pub fn anchor(mut self, align: egui::Align2, offset: egui::Vec2) -> Self {
-        self.anchor = Some((align, offset));
         self
     }
 

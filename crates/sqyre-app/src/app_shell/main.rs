@@ -13,8 +13,6 @@ pub fn panels(app: &mut SqyreApp, ui: &mut egui::Ui, left_frac: f32, right_frac:
         super::left_panel_id(ShellMode::Main),
         left_frac,
         |app, ui| {
-            ui.label(egui::RichText::new("Navigate").strong().small());
-            ui.add_space(crate::theme::SPACE_4);
             if crate::ui_toolbar::toolbar_icon(ui, "📁", "Data Editor", true)
                 .on_hover_text("Open the catalog editor")
                 .clicked()
@@ -29,6 +27,8 @@ pub fn panels(app: &mut SqyreApp, ui: &mut egui::Ui, left_frac: f32, right_frac:
                 app.shell.open_mode(ShellMode::Settings);
                 app.settings_ui.request_open(ui.ctx());
             }
+            // AI / YAML Macro builder triggers (moved from floating buttons).
+            crate::ui_toolbar::paint_builder_menu(app, ui);
         },
     );
 
@@ -136,6 +136,37 @@ pub fn panels(app: &mut SqyreApp, ui: &mut egui::Ui, left_frac: f32, right_frac:
 }
 
 pub fn central(app: &mut SqyreApp, ui: &mut egui::Ui) {
+    // AI / YAML Macro builders consume the middle pane (not floating popups).
+    if app.macro_prompt_builder.open {
+        let catalog = sqyre_persist::CatalogView::from(&app.workspace.catalog);
+        match app
+            .macro_prompt_builder
+            .show_in_pane(ui, &app.workspace.macros, catalog)
+        {
+            crate::macro_prompt_builder::PromptBuilderOutcome::ImportMacro(macro_) => {
+                app.import_macro_from_prompt_builder(*macro_);
+            }
+            crate::macro_prompt_builder::PromptBuilderOutcome::None => {}
+        }
+        return;
+    }
+    if app.macro_yaml_builder.open {
+        let catalog = sqyre_persist::CatalogView::from(&app.workspace.catalog);
+        let running = app.run_session.state.running.load(Ordering::SeqCst);
+        match app
+            .macro_yaml_builder
+            .show_in_pane(ui, &app.workspace.macros, catalog, running)
+        {
+            crate::macro_yaml_builder::YamlBuilderOutcome::ApplyMacro(macro_) => {
+                app.apply_macro_from_yaml_builder(*macro_);
+            }
+            crate::macro_yaml_builder::YamlBuilderOutcome::ImportMacro(macro_) => {
+                app.import_macro_from_yaml_builder(*macro_);
+            }
+            crate::macro_yaml_builder::YamlBuilderOutcome::None => {}
+        }
+        return;
+    }
     if app.workspace.macros.is_empty() {
         let clicked = crate::widgets::show_overflow(ui, "empty_macros", 1.0, |ui| {
             crate::widgets::empty_state(
