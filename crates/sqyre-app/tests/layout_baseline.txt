@@ -824,6 +824,7 @@ settings_updates|412x915|word_split|Appearance
 settings_updates|412x915|word_split|Permissions
 variables_builtins|1280x720@1.5|clipped_h|right|Retries before giving up
 variables_builtins|1280x720@2.0|clipped_h|right|Retries before giving up
+variables_builtins|1280x720@2.0|clipped_screen_v|bottom|Display width in pixels (set at macro start)
 variables_builtins|412x915|clipped_h|right|= Hello, Sqyre!
 variables_builtins|412x915|clipped_h|right|Display height in pixels (set at macro start)
 variables_builtins|412x915|clipped_h|right|number
@@ -831,6 +832,7 @@ variables_builtins|412x915|word_split|Display height in pixels (set at macro sta
 variables_builtins|412x915|word_split|Display width in pixels (set at macro start)
 variables_builtins|480x360|clipped_h|right|= 3
 variables_builtins|480x360|clipped_h|right|= Hello, Sqyre!
+variables_builtins|480x360|clipped_screen_v|bottom|Display width in pixels (set at macro start)
 variables_builtins|480x360|word_split|Display width in pixels (set at macro start)
 variables_builtins|640x480|clipped_h|right|Retries before giving up
 variables_builtins|800x600|clipped_h|right|Retries before giving up

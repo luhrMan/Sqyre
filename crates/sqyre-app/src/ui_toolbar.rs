@@ -70,11 +70,16 @@ fn brand_header(app: &mut SqyreApp, ui: &mut egui::Ui) {
     // glyph already sits inside its hit pad; the mid strip needs the same 2px).
     ui.add_space(theme::SPACE_2);
 
-    ui.with_layout(egui::Layout::left_to_right(egui::Align::Min), |ui| {
+    ui.vertical(|ui| {
         let _ = paint_brand_button(app, ui);
-        // Left-panel collapse sits under the sqyre brand icon.
-        crate::app_shell::shell_toggle_left(app, ui);
-
+        // Collapser + back row, below the brand button.
+        ui.horizontal(|ui| {
+            crate::app_shell::shell_toggle_left(app, ui);
+            crate::app_shell::shell_toggle_right(app, ui);
+            crate::app_shell::back_to_main(app, ui);
+        });
+    });
+    ui.with_layout(egui::Layout::left_to_right(egui::Align::Min), |ui| {
         // Data Editor status (screen-click + status banner) lives in the top toolbar.
         if app.shell.mode == crate::app_shell::ShellMode::DataEditor {
             if let Some(msg) = app.hotkey.screen_click.status_label() {
@@ -92,8 +97,6 @@ fn brand_header(app: &mut SqyreApp, ui: &mut egui::Ui) {
                     egui::vec2(right_w, brand_band_h),
                     egui::Layout::right_to_left(egui::Align::Center),
                     |ui| {
-                        // Right-panel collapse sits under the window buttons, right side.
-                        crate::app_shell::shell_toggle_right(app, ui);
                         if undecorated {
                             crate::window_frame::window_control_buttons(ui);
                         }
@@ -488,7 +491,8 @@ pub fn paint_builder_buttons(app: &mut SqyreApp, ui: &mut egui::Ui) {
             app.run_command(ui.ctx(), entry.kind);
         }
     }
-    let tree_shown = !app.macro_prompt_builder.open && !app.macro_yaml_builder.open;
+    let tree_shown =
+        crate::app_shell::main::main_center(app) == crate::app_shell::main::MainCenter::MacroTree;
     if toolbar_icon(
         ui,
         egui_phosphor::regular::TREE_STRUCTURE,
@@ -500,6 +504,10 @@ pub fn paint_builder_buttons(app: &mut SqyreApp, ui: &mut egui::Ui) {
         // Close any open builder so the macro tree appears in the middle.
         app.macro_prompt_builder.open = false;
         app.macro_yaml_builder.open = false;
+        debug_assert_eq!(
+            crate::app_shell::main::main_center(app),
+            crate::app_shell::main::MainCenter::MacroTree
+        );
     }
 }
 

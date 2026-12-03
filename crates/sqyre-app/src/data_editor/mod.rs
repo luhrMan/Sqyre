@@ -303,13 +303,6 @@ impl DataEditor {
         catalog: &ProgramCatalog,
         settings: &UserSettings,
     ) {
-        if ui
-            .button("← Macros")
-            .on_hover_text("Back to macro editor")
-            .clicked()
-        {
-            self.nav.open = false;
-        }
         let mut next = self.nav.tab;
         crate::widgets::scroll_vertical()
             .id_salt("de_shell_tabs")
@@ -330,7 +323,9 @@ impl DataEditor {
                     first_section = false;
                     ui.label(egui::RichText::new(sec.label()).strong().small());
                     for &t in sec.subtabs() {
-                        if ui.selectable_label(self.nav.tab == t, t.label()).clicked() {
+                        if crate::widgets::nav_button(ui, t.icon(), t.label(), self.nav.tab == t)
+                            .clicked()
+                        {
                             next = t;
                         }
                     }

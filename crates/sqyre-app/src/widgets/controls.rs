@@ -90,6 +90,21 @@ pub fn image_icon_button(
 /// (`frame_when_inactive(false)`).
 ///
 /// `tip` is the AccessKit name and hover text (required for actionable icons).
+/// Consolidated `icon name` navigation button. `icon name`, no button
+/// background, `name` stays the accessible label. Same shape everywhere.
+pub fn nav_button(ui: &mut egui::Ui, icon: &str, name: &str, selected: bool) -> egui::Response {
+    let _ = selected;
+    ui.horizontal(|ui| {
+        ui.label(icon);
+        ui.add(
+            egui::Label::new(name)
+                .sense(egui::Sense::click())
+                .truncate(),
+        )
+    })
+    .inner
+}
+
 pub fn icon_button(ui: &mut egui::Ui, glyph: &str, tip: &str) -> egui::Response {
     icon_button_inner(ui, glyph, tip, None)
 }

@@ -135,37 +135,67 @@ pub fn panels(app: &mut SqyreApp, ui: &mut egui::Ui, left_frac: f32, right_frac:
     );
 }
 
-pub fn central(app: &mut SqyreApp, ui: &mut egui::Ui) {
-    // AI / YAML Macro builders consume the middle pane (not floating popups).
+/// Which middle surface is active in Main.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MainCenter {
+    MacroTree,
+    AiBuilder,
+    YamlBuilder,
+}
+
+pub fn main_center(app: &SqyreApp) -> MainCenter {
     if app.macro_prompt_builder.open {
-        let catalog = sqyre_persist::CatalogView::from(&app.workspace.catalog);
-        match app
-            .macro_prompt_builder
-            .show_in_pane(ui, &app.workspace.macros, catalog)
-        {
-            crate::macro_prompt_builder::PromptBuilderOutcome::ImportMacro(macro_) => {
-                app.import_macro_from_prompt_builder(*macro_);
-            }
-            crate::macro_prompt_builder::PromptBuilderOutcome::None => {}
-        }
-        return;
+        MainCenter::AiBuilder
+    } else if app.macro_yaml_builder.open {
+        MainCenter::YamlBuilder
+    } else {
+        MainCenter::MacroTree
     }
-    if app.macro_yaml_builder.open {
-        let catalog = sqyre_persist::CatalogView::from(&app.workspace.catalog);
-        let running = app.run_session.state.running.load(Ordering::SeqCst);
-        match app
-            .macro_yaml_builder
-            .show_in_pane(ui, &app.workspace.macros, catalog, running)
-        {
-            crate::macro_yaml_builder::YamlBuilderOutcome::ApplyMacro(macro_) => {
-                app.apply_macro_from_yaml_builder(*macro_);
-            }
-            crate::macro_yaml_builder::YamlBuilderOutcome::ImportMacro(macro_) => {
-                app.import_macro_from_yaml_builder(*macro_);
-            }
-            crate::macro_yaml_builder::YamlBuilderOutcome::None => {}
+}
+
+fn render_ai_builder(app: &mut SqyreApp, ui: &mut egui::Ui) {
+    let catalog = sqyre_persist::CatalogView::from(&app.workspace.catalog);
+    match app
+        .macro_prompt_builder
+        .show_in_pane(ui, &app.workspace.macros, catalog)
+    {
+        crate::macro_prompt_builder::PromptBuilderOutcome::ImportMacro(macro_) => {
+            app.import_macro_from_prompt_builder(*macro_);
         }
-        return;
+        crate::macro_prompt_builder::PromptBuilderOutcome::None => {}
+    }
+}
+
+fn render_yaml_builder(app: &mut SqyreApp, ui: &mut egui::Ui) {
+    let catalog = sqyre_persist::CatalogView::from(&app.workspace.catalog);
+    let running = app.run_session.state.running.load(Ordering::SeqCst);
+    match app
+        .macro_yaml_builder
+        .show_in_pane(ui, &app.workspace.macros, catalog, running)
+    {
+        crate::macro_yaml_builder::YamlBuilderOutcome::ApplyMacro(macro_) => {
+            app.apply_macro_from_yaml_builder(*macro_);
+        }
+        crate::macro_yaml_builder::YamlBuilderOutcome::ImportMacro(macro_) => {
+            app.import_macro_from_yaml_builder(*macro_);
+        }
+        crate::macro_yaml_builder::YamlBuilderOutcome::None => {}
+    }
+}
+
+pub fn central(app: &mut SqyreApp, ui: &mut egui::Ui) {
+    // Macro tree, AI Macro Builder, and YAML Macro Builder share one pane and
+    // are interchangeable; only one surface is active.
+    match main_center(app) {
+        MainCenter::MacroTree => {}
+        MainCenter::AiBuilder => {
+            render_ai_builder(app, ui);
+            return;
+        }
+        MainCenter::YamlBuilder => {
+            render_yaml_builder(app, ui);
+            return;
+        }
     }
     if app.workspace.macros.is_empty() {
         let clicked = crate::widgets::show_overflow(ui, "empty_macros", 1.0, |ui| {

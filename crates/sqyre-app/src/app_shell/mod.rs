@@ -376,6 +376,17 @@ pub fn shell_toggle_right(app: &mut crate::SqyreApp, ui: &mut egui::Ui) {
     }
 }
 
+/// Back-to-main navigation (no text); lives in the collapser row.
+pub fn back_to_main(app: &mut crate::SqyreApp, ui: &mut egui::Ui) {
+    if !matches!(app.shell.mode, ShellMode::Main)
+        && crate::widgets::icon_button(ui, "←", "Back to main").clicked()
+    {
+        app.macro_prompt_builder.open = false;
+        app.macro_yaml_builder.open = false;
+        app.shell.open_mode(ShellMode::Main);
+    }
+}
+
 /// Top bar, push side panels, central surface, floating chrome.
 pub fn show_panels(app: &mut crate::SqyreApp, ui: &mut egui::Ui) {
     crate::ui_toolbar::top_bar(app, ui);

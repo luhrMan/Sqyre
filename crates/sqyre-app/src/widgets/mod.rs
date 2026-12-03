@@ -32,7 +32,7 @@ pub use context_menu::{
 pub use controls::{
     add_button, cancel_icon_button, clear_icon_button, confirm_icon_button, dirty_action_button,
     entity_pick_button, error_badge, error_icon, icon_btn_side, icon_button, icon_toggle,
-    image_icon_button, mouse_button_picker, pick_icon_button, press_state_column,
+    image_icon_button, mouse_button_picker, nav_button, pick_icon_button, press_state_column,
     press_state_toggle, record_icon_button, remove_icon_button, warn_badge, warn_icon, IconButton,
     IconToggle, PHOSPHOR_FILL_FAMILY,
 };

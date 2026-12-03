@@ -139,7 +139,7 @@ fn shell_navigation_and_macro_list_controls() {
     harness.get_by_label("Data Editor").click();
     harness.run();
     assert!(harness.state().docs_data_editor_open());
-    harness.get_by_label("← Macros");
+    harness.get_by_label("Back to main");
 
     let mut harness = build_docs_harness([1000.0, 500.0], |app| {
         app.open_macro_list_for_docs();
@@ -148,7 +148,7 @@ fn shell_navigation_and_macro_list_controls() {
     harness.get_by_label("Settings").click();
     harness.run();
     assert!(harness.state().docs_settings_open());
-    harness.get_by_label("← Macros");
+    harness.get_by_label("Back to main");
 
     let mut harness = build_docs_harness([1000.0, 500.0], |app| {
         app.open_macro_list_for_docs();

@@ -523,14 +523,6 @@ impl SettingsUi {
 
     /// Shell left: section list for the current search filter.
     pub fn paint_nav(&mut self, ui: &mut egui::Ui) {
-        if ui
-            .button("← Macros")
-            .on_hover_text("Back to macro editor")
-            .clicked()
-        {
-            self.open = false;
-        }
-        ui.separator();
         let q = self.search.trim().to_ascii_lowercase();
         let visible = self.visible_sections();
         if !visible.is_empty() && !visible.contains(&self.active_section) {
