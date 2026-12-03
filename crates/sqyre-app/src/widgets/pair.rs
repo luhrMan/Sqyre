@@ -7,6 +7,7 @@
 //! on the menu itself does.
 
 use eframe::egui::{self, Color32, Stroke};
+use sqyre_widgets::{clear_icon_button_took_pointer, take_icon_button_took_pointer};
 
 use super::wrap::wrap_unit;
 
@@ -195,28 +196,6 @@ struct IconFocusTarget {
 
 fn icon_target_id(ui: &egui::Ui) -> egui::Id {
     ui.id().with("pair_icon_target")
-}
-
-fn icon_button_took_pointer_id() -> egui::Id {
-    egui::Id::new("sqyre_pair_icon_button_took_pointer")
-}
-
-/// Called from [`super::icon_button`] when that control owns a press/click so
-/// [`paint_pair`] skips label→focus forwarding for the lead slot.
-pub(super) fn note_icon_button_took_pointer(ui: &egui::Ui) {
-    ui.ctx()
-        .data_mut(|d| d.insert_temp(icon_button_took_pointer_id(), true));
-}
-
-fn clear_icon_button_took_pointer(ui: &egui::Ui) {
-    ui.ctx()
-        .data_mut(|d| d.remove_temp::<bool>(icon_button_took_pointer_id()));
-}
-
-fn take_icon_button_took_pointer(ui: &egui::Ui) -> bool {
-    ui.ctx()
-        .data_mut(|d| d.remove_temp::<bool>(icon_button_took_pointer_id()))
-        .unwrap_or(false)
 }
 
 /// Pointer went down, or finished a click, on the leading glyph.

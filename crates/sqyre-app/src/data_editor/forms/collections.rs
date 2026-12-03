@@ -307,7 +307,7 @@ fn paint_atlas_member_row(
         egui::Sense::click(),
     );
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, label.clone()));
-    crate::widgets::controls::paint_keyboard_focus_ring(ui, rect, &resp);
+    crate::widgets::paint_keyboard_focus_ring(ui, rect, &resp);
 
     let font = egui::TextStyle::Body.resolve(ui.style());
     let icon = crate::widgets::elide::single_line_galley(

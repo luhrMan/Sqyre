@@ -29,11 +29,10 @@ pub use context_menu::{
     register_nested_popup, response_context_menu, response_danger_menu, row_context_menu,
 };
 pub use controls::{
-    add_button, cancel_icon_button, clear_icon_button, confirm_icon_button, dirty_action_button,
-    entity_pick_button, error_badge, error_icon, icon_btn_side, icon_button, icon_toggle,
-    image_icon_button, mouse_button_picker, nav_button, pick_icon_button, press_state_column,
-    press_state_toggle, record_icon_button, remove_icon_button, warn_badge, warn_icon, IconButton,
-    IconToggle, PHOSPHOR_FILL_FAMILY,
+    add_button, clear_icon_button, dirty_action_button, entity_pick_button, error_badge,
+    error_icon, icon_toggle, image_icon_button, mouse_button_picker, nav_button, pick_icon_button,
+    press_state_column, press_state_toggle, record_icon_button, remove_icon_button, warn_badge,
+    warn_icon, IconToggle, PHOSPHOR_FILL_FAMILY,
 };
 pub use dialogs::{
     clamp_row_right_to_clip, confirm_cancel_row, confirm_choice_row, confirm_window,
@@ -75,8 +74,11 @@ pub use sections::{
     float_bottom_right, list_item_separator, section_separator, tinted_section,
 };
 pub(crate) use spinner::{brand_spinner, loading_line};
-pub(crate) use sqyre_widgets::right_button_row;
-pub use sqyre_widgets::{menu_item, ConfirmCancel, ConfirmChoice, ConfirmKind};
+pub use sqyre_widgets::{
+    cancel_icon_button, confirm_icon_button, icon_btn_side, icon_button, menu_item, ConfirmCancel,
+    ConfirmChoice, ConfirmKind, IconButton,
+};
+pub(crate) use sqyre_widgets::{paint_keyboard_focus_ring, right_button_row};
 pub use tags::{tag_chip_editor, tag_chip_list, tag_draft_editor, TagChipOptions};
 pub use wrap::{
     with_dense_spacing, with_interact_height, with_item_spacing, wrap_unit, wrapped_row,

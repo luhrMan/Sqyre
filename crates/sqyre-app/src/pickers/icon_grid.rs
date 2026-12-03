@@ -302,7 +302,7 @@ fn icon_grid_cell(
             egui::StrokeKind::Inside,
         );
     }
-    crate::widgets::controls::paint_keyboard_focus_ring(ui, body, &resp);
+    crate::widgets::paint_keyboard_focus_ring(ui, body, &resp);
 
     let (name, _) = item_tooltip_parts(catalog, target);
     let enabled = ui.is_enabled();

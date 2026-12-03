@@ -922,7 +922,7 @@ fn paint_tag_chips(
                     ui.id().with(("tag_chip", i, tag.as_str())),
                     Sense::click(),
                 );
-                crate::widgets::controls::paint_keyboard_focus_ring(ui, rect, &resp);
+                crate::widgets::paint_keyboard_focus_ring(ui, rect, &resp);
                 let info_label = format!("Tag filter {tag} — click to toggle include/exclude");
                 resp.clone().widget_info(|| {
                     egui::WidgetInfo::labeled(egui::WidgetType::Button, true, info_label.clone())

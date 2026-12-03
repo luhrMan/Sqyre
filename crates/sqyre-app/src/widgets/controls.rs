@@ -5,55 +5,10 @@ use eframe::egui::{
 };
 
 use crate::theme::{accent, accent_dim, paint_galley_centered, paint_text_centered, MACRO_STOP};
-
-fn icon_btn_font(ui: &egui::Ui) -> egui::FontId {
-    egui::TextStyle::Button.resolve(ui.style())
-}
-
-/// Square side for icon-only buttons — sized like a single-line entry box
-/// (`TextEdit` = Body row height + `symmetric(4,2)` margins) so buttons and
-/// fields sharing a row read at the same height at every Font size.
-pub fn icon_btn_side(ui: &egui::Ui) -> f32 {
-    ui.text_style_height(&egui::TextStyle::Body) + 4.0
-}
-
-/// High-contrast focus ring for custom painted controls (Tab / AccessKit focus).
-pub(crate) fn paint_keyboard_focus_ring(
-    ui: &egui::Ui,
-    rect: egui::Rect,
-    response: &egui::Response,
-) {
-    if !response.has_focus() {
-        return;
-    }
-    ui.painter().rect_stroke(
-        rect.expand(1.5),
-        CornerRadius::same(4),
-        Stroke::new(2.0, accent()),
-        egui::StrokeKind::Outside,
-    );
-}
-
-/// Hover and press fill for icon buttons. Resting and disabled glyphs stay bare.
-fn paint_icon_button_chrome(ui: &egui::Ui, rect: egui::Rect, response: &egui::Response) {
-    if !response.enabled() {
-        return;
-    }
-    if matches!(
-        response.widget_state(),
-        egui::widget_style::WidgetState::Inactive | egui::widget_style::WidgetState::Noninteractive
-    ) {
-        return;
-    }
-    let visuals = ui.style().interact(response);
-    ui.painter().rect(
-        rect,
-        CornerRadius::same(4),
-        visuals.weak_bg_fill,
-        visuals.bg_stroke,
-        egui::StrokeKind::Inside,
-    );
-}
+use sqyre_widgets::{
+    icon_btn_font, icon_btn_side, icon_button, icon_button_inner, note_icon_button_took_pointer,
+    paint_icon_button_chrome, paint_keyboard_focus_ring, IconButton,
+};
 
 /// Square image button with the same hit size and hover chrome as [`icon_button`].
 ///
@@ -79,7 +34,7 @@ pub fn image_icon_button(
     );
     paint_keyboard_focus_ring(ui, rect, &response);
     if response.clicked() || response.is_pointer_button_down_on() {
-        super::pair::note_icon_button_took_pointer(ui);
+        note_icon_button_took_pointer(ui);
     }
     response.widget_info(|| WidgetInfo::labeled(WidgetType::Button, enabled, tip));
     response.on_hover_text(tip).on_disabled_hover_text(tip)
@@ -108,10 +63,6 @@ pub fn nav_button(ui: &mut egui::Ui, icon: &str, name: &str, selected: bool) -> 
     resp.on_hover_text(name)
 }
 
-pub fn icon_button(ui: &mut egui::Ui, glyph: &str, tip: &str) -> egui::Response {
-    icon_button_inner(ui, glyph, tip, None)
-}
-
 /// Browse/open a picker when there is **no** entity-kind glyph on the field
 /// (Settings path Choose, section chrome, …). Catalog ref rows use
 /// [`entity_pick_button`] as the leading pair slot instead — never twin a
@@ -129,77 +80,10 @@ pub fn entity_pick_button(ui: &mut egui::Ui, entity_icon: &str, tip: &str) -> eg
     icon_button(ui, entity_icon, tip)
 }
 
-/// Red `✕` — cancel / dismiss / abort (dialog no, close a floater, disarm a
-/// picker). Field and selection clears use [`clear_icon_button`] instead.
-/// `tip` names what is cancelled.
-pub fn cancel_icon_button(ui: &mut egui::Ui, tip: &str) -> egui::Response {
-    icon_button_inner(ui, egui_phosphor::regular::X, tip, Some(MACRO_STOP))
-}
-
 /// Red eraser — empties a field, selection, filter, or binding. `tip` names
 /// what is cleared. Cancel / dismiss stays [`cancel_icon_button`].
 pub fn clear_icon_button(ui: &mut egui::Ui, tip: &str) -> egui::Response {
     icon_button_inner(ui, egui_phosphor::regular::ERASER, tip, Some(MACRO_STOP))
-}
-
-/// Green `✓` — the yes side of confirm rows (`no` is [`cancel_icon_button`]).
-/// `tip` keeps the action verb ("Delete", "Overwrite", …) as the AccessKit
-/// name and hover text.
-pub fn confirm_icon_button(ui: &mut egui::Ui, tip: &str) -> egui::Response {
-    icon_button_inner(
-        ui,
-        egui_phosphor::regular::CHECK,
-        tip,
-        Some(crate::theme::MACRO_START),
-    )
-}
-
-fn icon_button_inner(
-    ui: &mut egui::Ui,
-    glyph: &str,
-    tip: &str,
-    color: Option<Color32>,
-) -> egui::Response {
-    let enabled = ui.is_enabled();
-    let font_id = icon_btn_font(ui);
-    let desired = Vec2::splat(icon_btn_side(ui));
-    let (rect, response) = ui.allocate_exact_size(desired, Sense::click());
-    paint_icon_button_chrome(ui, rect, &response);
-    let visuals = ui.style().interact(&response);
-    let fg = color.unwrap_or(visuals.text_color());
-    paint_text_centered(ui, rect, glyph, font_id, fg);
-    paint_keyboard_focus_ring(ui, rect, &response);
-    // [`super::pair`] label→focus must not run when this button owns the press
-    // (entity pick lead); otherwise `move_focus(Next)` lands on the next
-    // focusable sibling outside the pair (e.g. Preview refresh).
-    if response.clicked() || response.is_pointer_button_down_on() {
-        super::pair::note_icon_button_took_pointer(ui);
-    }
-    response.widget_info(|| WidgetInfo::labeled(WidgetType::Button, enabled, tip));
-    response.on_hover_text(tip).on_disabled_hover_text(tip)
-}
-
-/// [`icon_button`] / [`cancel_icon_button`] / [`clear_icon_button`] as a
-/// [`egui::Widget`] — the form [`egui::Ui::add_enabled`] requires.
-/// (`add_enabled_ui` wraps content in a scope child that owns the rest of a
-/// wrapping row, so a single disabled icon could never move to the next row
-/// and painted past the clip.)
-pub struct IconButton<'a> {
-    pub glyph: &'a str,
-    pub tip: &'a str,
-    pub color: Option<Color32>,
-}
-
-impl<'a> IconButton<'a> {
-    pub fn new(glyph: &'a str, tip: &'a str, color: Option<Color32>) -> Self {
-        Self { glyph, tip, color }
-    }
-}
-
-impl egui::Widget for IconButton<'_> {
-    fn ui(self, ui: &mut egui::Ui) -> egui::Response {
-        icon_button_inner(ui, self.glyph, self.tip, self.color)
-    }
 }
 
 /// Small glyph badge inside the top-right corner of `rect` (e.g. a button's

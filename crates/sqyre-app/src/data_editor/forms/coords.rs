@@ -256,7 +256,7 @@ impl DataEditor {
                         ),
                     )
                     .clicked();
-                let thumb = crate::widgets::controls::icon_btn_side(ui);
+                let thumb = crate::widgets::icon_btn_side(ui);
                 let (thumb_rect, _) =
                     ui.allocate_exact_size(egui::vec2(thumb, thumb), egui::Sense::hover());
                 image_view::paint_checkerboard(

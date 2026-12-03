@@ -682,7 +682,7 @@ fn click_to_edit_hit(
     value: &str,
 ) -> egui::Response {
     let resp = ui.interact(rect, id, Sense::click());
-    crate::widgets::controls::paint_keyboard_focus_ring(ui, rect, &resp);
+    crate::widgets::paint_keyboard_focus_ring(ui, rect, &resp);
     let enabled = ui.is_enabled();
     let text = if label.is_empty() {
         value.to_string()
