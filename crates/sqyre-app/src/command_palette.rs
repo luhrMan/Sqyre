@@ -6,7 +6,7 @@ use crate::overlay_icons;
 use crate::pickers::fuzzy_match_fold;
 use crate::widgets::VectorIcon;
 use crate::SqyreApp;
-use eframe::egui::{self, Color32, CornerRadius, Sense};
+use eframe::egui::{self, Sense};
 use sqyre_domain::{action_type_table, Macro};
 #[cfg(test)]
 use sqyre_persist::ProgramCatalog;
@@ -256,82 +256,54 @@ impl CommandPaletteUi {
 }
 
 fn command_row(ui: &mut egui::Ui, item: &CommandItem, selected: bool) -> egui::Response {
-    let font = egui::TextStyle::Body.resolve(ui.style());
-    let small = egui::TextStyle::Small.resolve(ui.style());
-    let text_color = ui.visuals().text_color();
-    let weak = ui.visuals().weak_text_color();
-    let icon_side = font.size;
-    let icon_galley = match &item.icon {
-        CommandIcon::Glyph(glyph) => Some(ui.painter().layout_no_wrap(
-            (*glyph).to_owned(),
-            overlay_icons::glyph_font_id(font.size),
-            text_color,
-        )),
-        CommandIcon::Vector(_) => None,
-    };
-    let icon_w = icon_galley.as_ref().map_or(icon_side, |g| g.size().x);
-    let title_galley = ui
-        .painter()
-        .layout_no_wrap(item.title.clone(), font, text_color);
-    let hint_galley = ui.painter().layout_no_wrap(item.hint.clone(), small, weak);
-    // Claim intrinsic row width so a narrow palette H-scrolls instead of clipping.
-    use crate::theme::{SPACE_2, SPACE_4, SPACE_8};
-    let pad = SPACE_8;
-    let icon_slot = icon_w.max(SPACE_8 + SPACE_8 + SPACE_4 + SPACE_2); // 22
-    let title_gap = SPACE_8 + SPACE_8; // 16
-    let hint_pad = SPACE_8 + SPACE_2; // 10
-    let content_w =
-        pad + icon_slot + pad + title_galley.size().x + title_gap + hint_galley.size().x + hint_pad;
-    let row_w = ui.available_width().max(content_w);
-    let (rect, resp) =
-        ui.allocate_exact_size(crate::widgets::row_min_size(ui, row_w), Sense::click());
-    let resp = resp.on_hover_cursor(egui::CursorIcon::PointingHand);
-    resp.widget_info(|| {
-        egui::WidgetInfo::labeled(egui::WidgetType::Button, true, item.title.clone())
-    });
-    let hovered = resp.hovered();
-    let hover_visuals = ui.visuals().widgets.hovered;
-    let fill = if selected {
-        crate::theme::accent_dim()
-    } else if hovered {
-        hover_visuals.weak_bg_fill
-    } else {
-        Color32::TRANSPARENT
-    };
-    ui.painter().rect_filled(rect, CornerRadius::same(4), fill);
-    if hovered {
-        ui.painter().rect_stroke(
-            rect,
-            CornerRadius::same(4),
-            hover_visuals.bg_stroke,
-            egui::StrokeKind::Inside,
-        );
-    }
-    let y = rect.center().y;
-    let mut x = rect.left() + pad;
-    if let Some(galley) = icon_galley {
-        ui.painter()
-            .galley(egui::pos2(x, y - galley.size().y * 0.5), galley, text_color);
-    } else if let CommandIcon::Vector(icon) = &item.icon {
-        let icon_rect = egui::Rect::from_min_size(
-            egui::pos2(x, y - icon_side * 0.5),
-            egui::Vec2::splat(icon_side),
-        );
-        icon.paint(ui.painter(), icon_rect, text_color);
-    }
-    x += icon_slot;
-    ui.painter().galley(
-        egui::pos2(x, y - title_galley.size().y * 0.5),
-        title_galley,
-        ui.visuals().text_color(),
-    );
-    let hint_pos = egui::pos2(
-        rect.right() - hint_galley.size().x - hint_pad,
-        y - hint_galley.size().y * 0.5,
-    );
-    ui.painter()
-        .galley(hint_pos, hint_galley, ui.visuals().weak_text_color());
-    resp
+    crate::widgets::list_selectable_row(ui, |ui, width| {
+        let font = egui::TextStyle::Body.resolve(ui.style());
+        let text_color = ui.visuals().text_color();
+        let icon_side = font.size;
+        let title = egui::RichText::new(item.title.clone())
+            .font(font.clone())
+            .color(text_color);
+        let hint = egui::RichText::new(item.hint.clone())
+            .text_style(egui::TextStyle::Small)
+            .weak();
+        let icon_id = ui.next_auto_id();
+        let mut vector_icon = None;
+        let atoms = match &item.icon {
+            CommandIcon::Glyph(glyph) => egui::Atoms::new((
+                egui::RichText::new(*glyph)
+                    .font(overlay_icons::glyph_font_id(font.size))
+                    .color(text_color),
+                title,
+            )),
+            CommandIcon::Vector(icon) => {
+                vector_icon = Some(icon);
+                egui::Atoms::new((
+                    egui::Atom::custom(icon_id, egui::Vec2::splat(icon_side)),
+                    title,
+                ))
+            }
+        };
+        let button = egui::Button::selectable(selected, atoms)
+            .shortcut_text(hint)
+            .wrap_mode(egui::TextWrapMode::Extend)
+            .min_size(crate::widgets::row_min_size(ui, width))
+            .corner_radius(egui::CornerRadius::same(4));
+        let response = if let Some(icon) = vector_icon {
+            let out = button.atom_ui(ui);
+            if let Some(rect) = out.rect(icon_id) {
+                icon.paint(ui.painter(), rect, text_color);
+            }
+            out.response
+        } else {
+            ui.add(button)
+        };
+        let response = response.on_hover_cursor(egui::CursorIcon::PointingHand);
+        let title = item.title.clone();
+        response.widget_info(|| {
+            egui::WidgetInfo::labeled(egui::WidgetType::Button, true, title.clone())
+        });
+        response
+    })
 }
 
 pub(crate) fn collect_commands(src: CommandSources<'_>) -> Vec<CommandItem> {
