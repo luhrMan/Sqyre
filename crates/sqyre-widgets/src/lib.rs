@@ -503,6 +503,34 @@ mod tests {
     }
 
     #[test]
+    fn confirm_cancel_row_enter_confirms_and_escape_cancels() {
+        let ctx = egui::Context::default();
+        ctx.run_ui(enter_press(), |ui| {
+            assert_eq!(
+                confirm_cancel_row(ui, "Continue", true),
+                ConfirmCancel::Confirm
+            );
+        })
+        .drop_without_applying_deltas();
+
+        let mut escape = RawInput::default();
+        escape.events.push(Event::Key {
+            key: Key::Escape,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: Modifiers::NONE,
+        });
+        ctx.run_ui(escape, |ui| {
+            assert_eq!(
+                confirm_cancel_row(ui, "Continue", true),
+                ConfirmCancel::Cancel
+            );
+        })
+        .drop_without_applying_deltas();
+    }
+
+    #[test]
     fn confirm_choice_row_enter_selects_enter_choice() {
         let choices = [
             ("Overwrite", ConfirmKind::Destructive),

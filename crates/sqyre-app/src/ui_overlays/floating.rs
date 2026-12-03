@@ -93,7 +93,7 @@ const PROJECTION_GATE_POLL: std::time::Duration = std::time::Duration::from_mill
 #[cfg(all(feature = "native-runtime", target_os = "android"))]
 fn show_projection_run_gate(app: &mut SqyreApp, ctx: &egui::Context) {
     use crate::app_run::{PendingProjectionRun, ProjectionGate};
-    use crate::help_text as ht;
+    use crate::widgets::{ConfirmCancel, ConfirmChoice, ConfirmKind};
     use sqyre_android::{bridge, frames, Projection};
 
     if app.lifecycle.pending_projection_run.is_none() {
@@ -157,21 +157,18 @@ fn show_projection_run_gate(app: &mut SqyreApp, ctx: &egui::Context) {
                     .weak()
                     .small(),
                 );
-                ui.horizontal(|ui| {
-                    request = crate::widgets::confirm_icon_button(ui, "Continue")
-                        .on_hover_text(ht::OVL_REC_PROMPT)
-                        .clicked();
-                    cancel = crate::widgets::consume_escape(ui)
-                        || crate::widgets::cancel_icon_button(ui, "Cancel").clicked();
-                });
+                match crate::widgets::confirm_cancel_row(ui, "Continue", true) {
+                    ConfirmCancel::Confirm => request = true,
+                    ConfirmCancel::Cancel => cancel = true,
+                    ConfirmCancel::None => {}
+                }
             }
             ProjectionGate::Waiting => {
                 ui.horizontal(|ui| {
                     crate::widgets::brand_spinner(ui);
                     ui.weak("Waiting for Android's screen recording prompt…");
                 });
-                cancel = crate::widgets::consume_escape(ui)
-                    || crate::widgets::cancel_icon_button(ui, "Cancel").clicked();
+                cancel = crate::widgets::dismiss_row(ui, true);
             }
             ProjectionGate::Denied => {
                 crate::widgets::warn_icon(ui, "Screen recording was declined.");
@@ -180,17 +177,15 @@ fn show_projection_run_gate(app: &mut SqyreApp, ctx: &egui::Context) {
                         .weak()
                         .small(),
                 );
-                ui.horizontal(|ui| {
-                    request = crate::widgets::icon_button(
-                        ui,
-                        egui_phosphor::regular::ARROW_CLOCKWISE,
-                        "Try again",
-                    )
-                    .on_hover_text(ht::OVL_REC_PROMPT_AGAIN)
-                    .clicked();
-                    cancel = crate::widgets::consume_escape(ui)
-                        || crate::widgets::cancel_icon_button(ui, "Cancel").clicked();
-                });
+                match crate::widgets::confirm_choice_row(
+                    ui,
+                    &[("Try again", ConfirmKind::Primary)],
+                    Some(0),
+                ) {
+                    ConfirmChoice::Choice(0) => request = true,
+                    ConfirmChoice::Cancel => cancel = true,
+                    ConfirmChoice::Choice(_) | ConfirmChoice::None => {}
+                }
             }
         }
     });

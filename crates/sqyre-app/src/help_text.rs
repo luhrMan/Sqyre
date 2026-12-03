@@ -139,13 +139,6 @@ pub const PICK_CHOOSE_APP: &str = "Choose which app to take a screenshot of";
 
 // --- Overlay panel ---
 
-/// Android capture permission prompt buttons.
-#[cfg(all(target_os = "android", feature = "native-runtime"))]
-pub const OVL_REC_PROMPT: &str = "Show Android's screen recording prompt.";
-/// Retry variant shown after a dismiss.
-#[cfg(all(target_os = "android", feature = "native-runtime"))]
-pub const OVL_REC_PROMPT_AGAIN: &str = "Show Android's screen recording prompt again.";
-
 // --- Macro tree ---
 
 /// Trailing grip on an action row — drag here (or the type icon) to reorder.
