@@ -282,9 +282,9 @@ fn paint_run_glow(
     color: egui::Color32,
     animate: bool,
 ) {
-    let pulse = crate::widgets::controls::glow_pulse_if(ui, animate);
+    let pulse = crate::widgets::glow_pulse_if(ui, animate);
     let rounding = ui.visuals().widgets.inactive.corner_radius;
-    let halo = crate::widgets::controls::glow_halo_shapes(rect, rounding, color, pulse);
+    let halo = crate::widgets::glow_halo_shapes(rect, rounding, color, pulse);
     ui.painter().set(slot, egui::Shape::Vec(halo));
 }
 

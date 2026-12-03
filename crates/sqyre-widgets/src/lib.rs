@@ -151,6 +151,56 @@ pub fn confirm_choice_row(
     out
 }
 
+/// Outcome of a Save row.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SaveCancel {
+    None,
+    Save,
+    Cancel,
+}
+
+/// Esc → cancel; Enter → save when enabled, this window is on top, and no
+/// focused widget inside it owns the key. Same layering rule as Esc.
+fn poll_save_keys(ui: &mut egui::Ui, save_enabled: bool) -> SaveCancel {
+    if consume_escape(ui) {
+        SaveCancel::Cancel
+    } else if save_enabled
+        && focus_nav::is_top_layer(ui.ctx(), ui.layer_id())
+        && !focus_nav::focused_in_layer(ui.ctx(), ui.layer_id())
+        && ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Enter))
+    {
+        SaveCancel::Save
+    } else {
+        SaveCancel::None
+    }
+}
+
+/// Right-aligned **Save** action. Esc is the only cancel — every surface that
+/// uses this row also has a window ✕ / ◂ Back, so no painted Cancel repeats it.
+///
+/// Save glows while `save_enabled` (dirty pending work). `Esc` cancels; `Enter`
+/// saves only when `save_enabled` and egui is not routing keys to a text field.
+pub fn save_row(ui: &mut egui::Ui, save_enabled: bool) -> SaveCancel {
+    paint_save_row(ui, save_enabled).0
+}
+
+/// Shared paint path for [`save_row`]; also returns the Save rect for tests.
+fn paint_save_row(ui: &mut egui::Ui, save_enabled: bool) -> (SaveCancel, egui::Rect) {
+    let mut out = SaveCancel::None;
+    let mut save_rect = egui::Rect::NOTHING;
+    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+        let save = dirty_action_button(ui, "Save", save_enabled);
+        save_rect = save.rect;
+        if save.clicked() {
+            out = SaveCancel::Save;
+        }
+    });
+    if out == SaveCancel::None {
+        out = poll_save_keys(ui, save_enabled);
+    }
+    (out, save_rect)
+}
+
 // ---- shared icon buttons (portable; no app `pair` dep) ----
 
 /// Temp id marking that an icon button owned the press (paired labels read this).
@@ -299,6 +349,122 @@ impl egui::Widget for IconButton<'_> {
     }
 }
 
+/// Repaint interval for pulsing glows (~20 fps; the pulse is slow enough to stay smooth).
+const GLOW_FRAME: std::time::Duration = std::time::Duration::from_millis(50);
+
+/// Soft 0..1 glow phase (~0.4 Hz) shared by pulsing controls.
+///
+/// Schedules the next frame only while the viewport is focused and not minimized;
+/// otherwise the glow freezes until something else repaints.
+pub fn glow_pulse(ui: &egui::Ui) -> f32 {
+    let (t, visible) = ui.input(|i| {
+        let vp = i.viewport();
+        (
+            i.time as f32,
+            vp.focused != Some(false) && vp.minimized != Some(true),
+        )
+    });
+    if visible {
+        ui.ctx().request_repaint_after(GLOW_FRAME);
+    }
+    (t * std::f32::consts::TAU * 0.4).sin().mul_add(0.5, 0.5)
+}
+
+/// [`glow_pulse`] while `animate`, else a steady full glow that schedules no repaints.
+pub fn glow_pulse_if(ui: &egui::Ui, animate: bool) -> f32 {
+    if animate {
+        glow_pulse(ui)
+    } else {
+        1.0
+    }
+}
+
+/// Stacked filled halos around `rect`; paint *under* an opaque body.
+///
+/// Filled (not concentric `rect_stroke`s) so epaint stroke tessellation cannot
+/// leave a midline seam.
+pub fn glow_halo_shapes(
+    rect: egui::Rect,
+    rounding: egui::CornerRadius,
+    color: egui::Color32,
+    pulse: f32,
+) -> Vec<egui::Shape> {
+    (1..=5u8)
+        .rev()
+        .map(|i| {
+            let i = f32::from(i);
+            let expand = i * (1.1 + pulse * 1.6);
+            let alpha = ((22.0 / i) * (0.35 + 0.65 * pulse)).round() as u8;
+            let expand_u8 = expand.round().clamp(0.0, 255.0) as u8;
+            let glow_round = egui::CornerRadius {
+                nw: rounding.nw.saturating_add(expand_u8),
+                ne: rounding.ne.saturating_add(expand_u8),
+                sw: rounding.sw.saturating_add(expand_u8),
+                se: rounding.se.saturating_add(expand_u8),
+            };
+            egui::Shape::rect_filled(
+                rect.expand(expand),
+                glow_round,
+                egui::Color32::from_rgba_unmultiplied(color.r(), color.g(), color.b(), alpha),
+            )
+        })
+        .collect()
+}
+
+/// Persist / commit button (floppy-disk glyph) with a Sqyre-yellow glow while
+/// enabled (dirty + valid). `tip` is the AccessKit name and hover text.
+///
+/// Disabled state matches a normal `add_enabled(false, …)` icon button. The glow
+/// holds steady and only pulses (see [`glow_pulse`]) while hovered.
+pub fn dirty_action_button(ui: &mut egui::Ui, tip: &str, enabled: bool) -> egui::Response {
+    let glyph = egui_phosphor::regular::FLOPPY_DISK;
+    if !enabled {
+        return ui.add_enabled(false, IconButton::new(glyph, tip, None));
+    }
+
+    let visuals = ui.style().visuals.widgets.inactive;
+    let rounding = visuals.corner_radius;
+    let base_fill = visuals.weak_bg_fill;
+    let pad = ui.spacing().button_padding;
+    let font_id = icon_btn_font(ui);
+    let galley = ui
+        .painter()
+        .layout_no_wrap(glyph.to_owned(), font_id, sqyre_ui_theme::accent());
+    let size = egui::Vec2::new(
+        galley.size().x + 2.0 * pad.x,
+        (galley.size().y + 2.0 * pad.y).max(ui.spacing().interact_size.y),
+    );
+
+    let (rect, response) = ui.allocate_exact_size(size, egui::Sense::click());
+    let pulse = glow_pulse_if(ui, response.hovered());
+    let painter = ui.painter();
+
+    painter.extend(glow_halo_shapes(
+        rect,
+        rounding,
+        sqyre_ui_theme::accent(),
+        pulse,
+    ));
+
+    // Opaque body covers the halo center so nothing shows through the label.
+    let tint = 0.12 + pulse * 0.22;
+    let fill = egui::Color32::from_rgb(
+        ((1.0 - tint) * base_fill.r() as f32 + tint * sqyre_ui_theme::accent().r() as f32).round()
+            as u8,
+        ((1.0 - tint) * base_fill.g() as f32 + tint * sqyre_ui_theme::accent().g() as f32).round()
+            as u8,
+        ((1.0 - tint) * base_fill.b() as f32 + tint * sqyre_ui_theme::accent().b() as f32).round()
+            as u8,
+    );
+    // Keep stroke width fixed — animating Inside stroke width can tessellate a midline.
+    let stroke = egui::Stroke::new(1.0, sqyre_ui_theme::accent());
+    painter.rect(rect, rounding, fill, stroke, egui::StrokeKind::Inside);
+    sqyre_ui_theme::paint_galley_centered(ui, rect, galley, sqyre_ui_theme::accent());
+    paint_keyboard_focus_ring(ui, rect, &response);
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, tip));
+    response.on_hover_text(tip)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -375,6 +541,144 @@ mod tests {
             );
         })
         .drop_without_applying_deltas();
+    }
+
+    #[test]
+    fn save_row_places_save_at_right_edge() {
+        let ctx = egui::Context::default();
+        let mut save_max_x = f32::NAN;
+        let mut content_max_x = f32::NAN;
+        ctx.run_ui(RawInput::default(), |ui| {
+            ui.set_width(320.0);
+            let (outcome, save_rect) = paint_save_row(ui, true);
+            assert_eq!(outcome, SaveCancel::None);
+            save_max_x = save_rect.max.x;
+            content_max_x = ui.max_rect().max.x;
+        })
+        .drop_without_applying_deltas();
+        assert!(
+            save_max_x >= content_max_x - 1.0,
+            "Save ({save_max_x}) must be right-aligned (content max {content_max_x})"
+        );
+    }
+
+    #[test]
+    fn save_row_esc_cancels_enter_saves_when_enabled() {
+        let ctx = egui::Context::default();
+        ctx.run_ui(RawInput::default(), |ui| {
+            assert_eq!(save_row(ui, false), SaveCancel::None);
+        })
+        .drop_without_applying_deltas();
+
+        let mut esc = RawInput::default();
+        esc.events.push(Event::Key {
+            key: Key::Escape,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: Modifiers::NONE,
+        });
+        ctx.run_ui(esc, |ui| {
+            assert_eq!(save_row(ui, true), SaveCancel::Cancel);
+        })
+        .drop_without_applying_deltas();
+
+        ctx.run_ui(enter_press(), |ui| {
+            assert_eq!(save_row(ui, true), SaveCancel::Save);
+            assert_eq!(save_row(ui, false), SaveCancel::None);
+        })
+        .drop_without_applying_deltas();
+    }
+
+    /// Enter must reach the top window even while a widget in a lower layer
+    /// still holds focus (`egui_wants_keyboard_input` is global and used to
+    /// swallow the keypress for every surface).
+    #[test]
+    fn enter_saves_top_window_despite_background_focus() {
+        let ctx = egui::Context::default();
+        let mut bg_id = None;
+        let mut out = SaveCancel::None;
+        // Two warmup frames so the widgets exist in `prev_pass.widgets`.
+        for _ in 0..2 {
+            ctx.run_ui(RawInput::default(), |ui| {
+                bg_id = Some(ui.button("background").id);
+                let ctx = ui.ctx().clone();
+                egui::Window::new("modal").show(&ctx, |ui| {
+                    out = save_row(ui, true);
+                });
+            })
+            .drop_without_applying_deltas();
+        }
+        ctx.memory_mut(|m| m.request_focus(bg_id.unwrap()));
+        ctx.run_ui(enter_press(), |ui| {
+            let _ = ui.button("background");
+            let ctx = ui.ctx().clone();
+            egui::Window::new("modal").show(&ctx, |ui| {
+                out = save_row(ui, true);
+            });
+        })
+        .drop_without_applying_deltas();
+        assert_eq!(out, SaveCancel::Save);
+    }
+
+    /// A focused widget *inside* the window owns Enter (activation/text), so
+    /// the footer must not double-fire.
+    #[test]
+    fn enter_does_not_save_while_widget_in_window_is_focused() {
+        let ctx = egui::Context::default();
+        let mut inside_id = None;
+        let mut out = SaveCancel::None;
+        for _ in 0..2 {
+            ctx.run_ui(RawInput::default(), |ui| {
+                let ctx = ui.ctx().clone();
+                egui::Window::new("modal").show(&ctx, |ui| {
+                    inside_id = Some(ui.button("inside").id);
+                    out = save_row(ui, true);
+                });
+            })
+            .drop_without_applying_deltas();
+        }
+        ctx.memory_mut(|m| m.request_focus(inside_id.unwrap()));
+        ctx.run_ui(enter_press(), |ui| {
+            let ctx = ui.ctx().clone();
+            egui::Window::new("modal").show(&ctx, |ui| {
+                let _ = ui.button("inside");
+                out = save_row(ui, true);
+            });
+        })
+        .drop_without_applying_deltas();
+        assert_eq!(out, SaveCancel::None);
+    }
+
+    /// With two overlapping windows, only the top one gets Enter-to-save.
+    #[test]
+    fn enter_saves_only_the_top_window() {
+        fn frame(ctx: &egui::Context, input: RawInput) -> (SaveCancel, SaveCancel) {
+            let mut hits = (SaveCancel::None, SaveCancel::None);
+            ctx.run_ui(input, |ui| {
+                let ctx = ui.ctx().clone();
+                egui::Window::new("lower").show(&ctx, |ui| {
+                    hits.0 = save_row(ui, true);
+                });
+                egui::Window::new("upper").show(&ctx, |ui| {
+                    hits.1 = save_row(ui, true);
+                });
+            })
+            .drop_without_applying_deltas();
+            hits
+        }
+
+        let ctx = egui::Context::default();
+        for _ in 0..3 {
+            assert_eq!(
+                frame(&ctx, RawInput::default()),
+                (SaveCancel::None, SaveCancel::None)
+            );
+        }
+        assert_eq!(
+            frame(&ctx, enter_press()),
+            (SaveCancel::None, SaveCancel::Save)
+        );
     }
 
     fn enter_press() -> RawInput {

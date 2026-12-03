@@ -4,7 +4,7 @@ use eframe::egui::{
     self, Color32, CornerRadius, Key, Modifiers, Pos2, Sense, Stroke, Vec2, WidgetInfo, WidgetType,
 };
 
-use crate::theme::{accent, accent_dim, paint_galley_centered, paint_text_centered, MACRO_STOP};
+use crate::theme::{accent, accent_dim, paint_text_centered, MACRO_STOP};
 use sqyre_widgets::{
     icon_btn_font, icon_btn_side, icon_button, icon_button_inner, note_icon_button_took_pointer,
     paint_icon_button_chrome, paint_keyboard_focus_ring, IconButton,
@@ -279,114 +279,6 @@ impl egui::Widget for IconToggle<'_> {
             self.filled_glyph,
         )
     }
-}
-
-/// Repaint interval for pulsing glows (~20 fps; the pulse is slow enough to stay smooth).
-const GLOW_FRAME: std::time::Duration = std::time::Duration::from_millis(50);
-
-/// Soft 0..1 glow phase (~0.4 Hz) shared by pulsing controls.
-///
-/// Schedules the next frame only while the viewport is focused and not minimized;
-/// otherwise the glow freezes until something else repaints.
-pub fn glow_pulse(ui: &egui::Ui) -> f32 {
-    let (t, visible) = ui.input(|i| {
-        let vp = i.viewport();
-        (
-            i.time as f32,
-            vp.focused != Some(false) && vp.minimized != Some(true),
-        )
-    });
-    if visible {
-        ui.ctx().request_repaint_after(GLOW_FRAME);
-    }
-    (t * std::f32::consts::TAU * 0.4).sin().mul_add(0.5, 0.5)
-}
-
-/// [`glow_pulse`] while `animate`, else a steady full glow that schedules no repaints.
-pub fn glow_pulse_if(ui: &egui::Ui, animate: bool) -> f32 {
-    if animate {
-        glow_pulse(ui)
-    } else {
-        1.0
-    }
-}
-
-/// Stacked filled halos around `rect`; paint *under* an opaque body.
-///
-/// Filled (not concentric `rect_stroke`s) so epaint stroke tessellation cannot
-/// leave a midline seam.
-pub fn glow_halo_shapes(
-    rect: egui::Rect,
-    rounding: CornerRadius,
-    color: Color32,
-    pulse: f32,
-) -> Vec<egui::Shape> {
-    (1..=5u8)
-        .rev()
-        .map(|i| {
-            let i = f32::from(i);
-            let expand = i * (1.1 + pulse * 1.6);
-            let alpha = ((22.0 / i) * (0.35 + 0.65 * pulse)).round() as u8;
-            let expand_u8 = expand.round().clamp(0.0, 255.0) as u8;
-            let glow_round = CornerRadius {
-                nw: rounding.nw.saturating_add(expand_u8),
-                ne: rounding.ne.saturating_add(expand_u8),
-                sw: rounding.sw.saturating_add(expand_u8),
-                se: rounding.se.saturating_add(expand_u8),
-            };
-            egui::Shape::rect_filled(
-                rect.expand(expand),
-                glow_round,
-                Color32::from_rgba_unmultiplied(color.r(), color.g(), color.b(), alpha),
-            )
-        })
-        .collect()
-}
-
-/// Persist / commit button (floppy-disk glyph) with a Sqyre-yellow glow while
-/// enabled (dirty + valid). `tip` is the AccessKit name and hover text.
-///
-/// Disabled state matches a normal `add_enabled(false, …)` icon button. The glow
-/// holds steady and only pulses (see [`glow_pulse`]) while hovered.
-pub fn dirty_action_button(ui: &mut egui::Ui, tip: &str, enabled: bool) -> egui::Response {
-    let glyph = egui_phosphor::regular::FLOPPY_DISK;
-    if !enabled {
-        return ui.add_enabled(false, IconButton::new(glyph, tip, None));
-    }
-
-    let visuals = ui.style().visuals.widgets.inactive;
-    let rounding = visuals.corner_radius;
-    let base_fill = visuals.weak_bg_fill;
-    let pad = ui.spacing().button_padding;
-    let font_id = icon_btn_font(ui);
-    let galley = ui
-        .painter()
-        .layout_no_wrap(glyph.to_owned(), font_id, accent());
-    let size = Vec2::new(
-        galley.size().x + 2.0 * pad.x,
-        (galley.size().y + 2.0 * pad.y).max(ui.spacing().interact_size.y),
-    );
-
-    let (rect, response) = ui.allocate_exact_size(size, Sense::click());
-    let pulse = glow_pulse_if(ui, response.hovered());
-    let painter = ui.painter();
-
-    painter.extend(glow_halo_shapes(rect, rounding, accent(), pulse));
-
-    // Opaque body covers the halo center so nothing shows through the label.
-    let tint = 0.12 + pulse * 0.22;
-    let fill = Color32::from_rgb(
-        ((1.0 - tint) * base_fill.r() as f32 + tint * accent().r() as f32).round() as u8,
-        ((1.0 - tint) * base_fill.g() as f32 + tint * accent().g() as f32).round() as u8,
-        ((1.0 - tint) * base_fill.b() as f32 + tint * accent().b() as f32).round() as u8,
-    );
-    // Keep stroke width fixed — animating Inside stroke width can tessellate a midline.
-    let stroke = Stroke::new(1.0, accent());
-    painter.rect(rect, rounding, fill, stroke, egui::StrokeKind::Inside);
-    paint_galley_centered(ui, rect, galley, accent());
-    paint_keyboard_focus_ring(ui, rect, &response);
-    response.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, tip));
-    response.on_hover_text(tip)
 }
 
 /// Icon-only record control (danger styling).

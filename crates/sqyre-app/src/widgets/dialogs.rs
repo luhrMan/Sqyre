@@ -1,6 +1,6 @@
-//! Shared dialog chrome: Save/Cancel, Confirm/Cancel, and dismiss-only rows.
+//! Shared app dialog chrome and dismiss-only rows.
 
-use eframe::egui::{self, Key, Modifiers};
+use eframe::egui;
 use sqyre_widgets::right_button_row;
 
 /// Keep floating dialogs at least this fraction of the viewport away from each edge.
@@ -438,59 +438,9 @@ pub fn show_floater(
     *open = open_flag && !escaped;
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum SaveCancel {
-    None,
-    Save,
-    Cancel,
-}
-
 /// Consume Esc only when `ui` is in the top window / popup (or a tooltip), so one
 /// press closes one surface instead of whichever window painted first.
 pub use sqyre_widgets::consume_escape;
-
-/// Esc → cancel; Enter → save when enabled, this window is on top, and no
-/// focused widget inside it owns the key. Same layering rule as Esc.
-fn poll_save_keys(ui: &mut egui::Ui, save_enabled: bool) -> SaveCancel {
-    if consume_escape(ui) {
-        SaveCancel::Cancel
-    } else if save_enabled
-        && crate::focus_nav::is_top_layer(ui.ctx(), ui.layer_id())
-        && !crate::focus_nav::focused_in_layer(ui.ctx(), ui.layer_id())
-        && ui.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Enter))
-    {
-        SaveCancel::Save
-    } else {
-        SaveCancel::None
-    }
-}
-
-/// Right-aligned **Save** action. Esc is the only cancel — every surface that
-/// uses this row also has a window ✕ / ◂ Back, so no painted Cancel repeats it.
-///
-/// Uses `right_to_left` so Save sits on the right. Save glows while
-/// `save_enabled` (dirty pending work). `Esc` cancels; `Enter` saves only when
-/// `save_enabled` and egui is not routing keys to a text field.
-pub fn save_row(ui: &mut egui::Ui, save_enabled: bool) -> SaveCancel {
-    paint_save_row(ui, save_enabled).0
-}
-
-/// Shared paint path for [`save_row`]; also returns the Save rect for tests.
-fn paint_save_row(ui: &mut egui::Ui, save_enabled: bool) -> (SaveCancel, egui::Rect) {
-    let mut out = SaveCancel::None;
-    let mut save_rect = egui::Rect::NOTHING;
-    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-        let save = crate::widgets::dirty_action_button(ui, "Save", save_enabled);
-        save_rect = save.rect;
-        if save.clicked() {
-            out = SaveCancel::Save;
-        }
-    });
-    if out == SaveCancel::None {
-        out = poll_save_keys(ui, save_enabled);
-    }
-    (out, save_rect)
-}
 
 /// Cancel-only footer for record / dismiss-only dialogs **without** a title-bar
 /// close control (borderless / viewport chrome). Titled `fit_dialog_popup`
@@ -546,61 +496,6 @@ mod tests {
     use egui::{Event, Key, Modifiers, RawInput};
 
     #[test]
-    fn save_row_places_save_at_right_edge() {
-        let ctx = egui::Context::default();
-        let mut save_max_x = f32::NAN;
-        let mut content_max_x = f32::NAN;
-        ctx.run_ui(RawInput::default(), |ui| {
-            ui.set_width(320.0);
-            let (outcome, save_rect) = paint_save_row(ui, true);
-            assert_eq!(outcome, SaveCancel::None);
-            save_max_x = save_rect.max.x;
-            content_max_x = ui.max_rect().max.x;
-        })
-        .drop_without_applying_deltas();
-        assert!(
-            save_max_x >= content_max_x - 1.0,
-            "Save ({save_max_x}) must be right-aligned (content max {content_max_x})"
-        );
-    }
-
-    #[test]
-    fn save_row_esc_cancels_enter_saves_when_enabled() {
-        let ctx = egui::Context::default();
-        ctx.run_ui(RawInput::default(), |ui| {
-            assert_eq!(save_row(ui, false), SaveCancel::None);
-        })
-        .drop_without_applying_deltas();
-
-        let mut esc = RawInput::default();
-        esc.events.push(Event::Key {
-            key: Key::Escape,
-            physical_key: None,
-            pressed: true,
-            repeat: false,
-            modifiers: Modifiers::NONE,
-        });
-        ctx.run_ui(esc, |ui| {
-            assert_eq!(save_row(ui, true), SaveCancel::Cancel);
-        })
-        .drop_without_applying_deltas();
-
-        let mut enter = RawInput::default();
-        enter.events.push(Event::Key {
-            key: Key::Enter,
-            physical_key: None,
-            pressed: true,
-            repeat: false,
-            modifiers: Modifiers::NONE,
-        });
-        ctx.run_ui(enter, |ui| {
-            assert_eq!(save_row(ui, true), SaveCancel::Save);
-            assert_eq!(save_row(ui, false), SaveCancel::None);
-        })
-        .drop_without_applying_deltas();
-    }
-
-    #[test]
     fn consume_escape_only_in_top_window() {
         fn frame(ctx: &egui::Context, input: RawInput) -> (bool, bool) {
             let mut hits = (false, false);
@@ -633,109 +528,6 @@ mod tests {
             modifiers: Modifiers::NONE,
         });
         assert_eq!(frame(&ctx, esc), (false, true));
-    }
-
-    fn enter_press() -> RawInput {
-        let mut input = RawInput::default();
-        input.events.push(Event::Key {
-            key: Key::Enter,
-            physical_key: None,
-            pressed: true,
-            repeat: false,
-            modifiers: Modifiers::NONE,
-        });
-        input
-    }
-
-    /// Enter must reach the top window even while a widget in a lower layer
-    /// still holds focus (`egui_wants_keyboard_input` is global and used to
-    /// swallow the keypress for every surface).
-    #[test]
-    fn enter_saves_top_window_despite_background_focus() {
-        let ctx = egui::Context::default();
-        let mut bg_id = None;
-        let mut out = SaveCancel::None;
-        // Two warmup frames so the widgets exist in `prev_pass.widgets`.
-        for _ in 0..2 {
-            ctx.run_ui(RawInput::default(), |ui| {
-                bg_id = Some(ui.button("background").id);
-                let ctx = ui.ctx().clone();
-                egui::Window::new("modal").show(&ctx, |ui| {
-                    out = save_row(ui, true);
-                });
-            })
-            .drop_without_applying_deltas();
-        }
-        ctx.memory_mut(|m| m.request_focus(bg_id.unwrap()));
-        ctx.run_ui(enter_press(), |ui| {
-            let _ = ui.button("background");
-            let ctx = ui.ctx().clone();
-            egui::Window::new("modal").show(&ctx, |ui| {
-                out = save_row(ui, true);
-            });
-        })
-        .drop_without_applying_deltas();
-        assert_eq!(out, SaveCancel::Save);
-    }
-
-    /// A focused widget *inside* the window owns Enter (activation/text), so
-    /// the footer must not double-fire.
-    #[test]
-    fn enter_does_not_save_while_widget_in_window_is_focused() {
-        let ctx = egui::Context::default();
-        let mut inside_id = None;
-        let mut out = SaveCancel::None;
-        for _ in 0..2 {
-            ctx.run_ui(RawInput::default(), |ui| {
-                let ctx = ui.ctx().clone();
-                egui::Window::new("modal").show(&ctx, |ui| {
-                    inside_id = Some(ui.button("inside").id);
-                    out = save_row(ui, true);
-                });
-            })
-            .drop_without_applying_deltas();
-        }
-        ctx.memory_mut(|m| m.request_focus(inside_id.unwrap()));
-        ctx.run_ui(enter_press(), |ui| {
-            let ctx = ui.ctx().clone();
-            egui::Window::new("modal").show(&ctx, |ui| {
-                let _ = ui.button("inside");
-                out = save_row(ui, true);
-            });
-        })
-        .drop_without_applying_deltas();
-        assert_eq!(out, SaveCancel::None);
-    }
-
-    /// With two overlapping windows, only the top one gets Enter-to-save.
-    #[test]
-    fn enter_saves_only_the_top_window() {
-        fn frame(ctx: &egui::Context, input: RawInput) -> (SaveCancel, SaveCancel) {
-            let mut hits = (SaveCancel::None, SaveCancel::None);
-            ctx.run_ui(input, |ui| {
-                let ctx = ui.ctx().clone();
-                egui::Window::new("lower").show(&ctx, |ui| {
-                    hits.0 = save_row(ui, true);
-                });
-                egui::Window::new("upper").show(&ctx, |ui| {
-                    hits.1 = save_row(ui, true);
-                });
-            })
-            .drop_without_applying_deltas();
-            hits
-        }
-
-        let ctx = egui::Context::default();
-        for _ in 0..3 {
-            assert_eq!(
-                frame(&ctx, RawInput::default()),
-                (SaveCancel::None, SaveCancel::None)
-            );
-        }
-        assert_eq!(
-            frame(&ctx, enter_press()),
-            (SaveCancel::None, SaveCancel::Save)
-        );
     }
 
     #[test]
