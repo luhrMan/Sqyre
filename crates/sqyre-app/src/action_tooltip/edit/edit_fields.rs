@@ -299,14 +299,14 @@ pub(super) fn yaml_value_field(
     ui.horizontal(|ui| {
         ui.menu_button("f(x)", |ui| {
             for f in EXPRESSION_FUNCTIONS {
-                if ui.button(format!("{f}( )")).clicked() {
+                if crate::widgets::menu_item(ui, &format!("{f}( )"), true) {
                     insert = Some(format!("{f}()"));
                     ui.close();
                 }
             }
             crate::widgets::section_separator(ui);
             for c in EXPRESSION_CONSTANTS {
-                if ui.button(*c).clicked() {
+                if crate::widgets::menu_item(ui, c, true) {
                     insert = Some((*c).to_string());
                     ui.close();
                 }
