@@ -2,9 +2,7 @@
 
 use crate::data_editor::helpers::is_editor_listed_program;
 use crate::help_text as ht;
-use eframe::egui::{
-    self, text::CCursor, text_edit::TextEditState, Key, Modifiers, PopupCloseBehavior, RectAlign,
-};
+use eframe::egui::{self, text::CCursor, text_edit::TextEditState, Key, Modifiers};
 use egui::text_selection::CCursorRange;
 use sqyre_domain::{action_type_table, Macro, PROGRAM_DELIMITER};
 use sqyre_persist::CatalogView;
@@ -410,33 +408,26 @@ fn show_at_autocomplete(
         .data_mut(|d| d.insert_temp(ac_id.with("open"), true));
 
     let popup_width = response.rect.width().max(220.0);
-    egui::Popup::from_response(response)
-        .id(ac_id.with("popup"))
-        .open(true)
-        .align(RectAlign::BOTTOM_START)
-        .close_behavior(PopupCloseBehavior::CloseOnClickOutside)
-        .width(popup_width)
-        .show(|ui| {
-            ui.set_min_width(popup_width);
-            ui.set_max_height(200.0);
-            crate::widgets::show_dialog_scroll(ui, popup_width, 200.0, |ui| {
-                ui.set_max_width(popup_width);
-                for (i, sug) in filtered.iter().enumerate() {
-                    let selected = i == nav.selected;
-                    let row = format!("{}  —  {}", sug.insert, sug.hint);
-                    let resp = ui.selectable_label(
-                        selected,
-                        egui::RichText::new(row).monospace().size(12.0),
-                    );
-                    if resp.clicked() {
-                        chosen = Some(sug.clone());
-                    }
-                    if selected {
-                        resp.scroll_to_me(None);
-                    }
+    crate::var_pills::show_autocomplete_popup(
+        response,
+        ac_id.with("popup"),
+        popup_width,
+        200.0,
+        |ui| {
+            for (i, sug) in filtered.iter().enumerate() {
+                let selected = i == nav.selected;
+                let row = format!("{}  —  {}", sug.insert, sug.hint);
+                let resp =
+                    ui.selectable_label(selected, egui::RichText::new(row).monospace().size(12.0));
+                if resp.clicked() {
+                    chosen = Some(sug.clone());
                 }
-            });
-        });
+                if selected {
+                    resp.scroll_to_me(None);
+                }
+            }
+        },
+    );
 
     if let Some(sug) = chosen {
         let new_cursor =

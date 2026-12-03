@@ -477,7 +477,7 @@ pub(crate) fn validation_icon_reserve(ui: &egui::Ui, validation: &EntryValidatio
     }
 }
 
-/// Nav keys for the `${` / `{` autocomplete popup owned by TextEdit `id`.
+/// Nav keys for the `{` autocomplete popup owned by TextEdit `id`.
 ///
 /// Call before the editor widget is shown so an open popup's nav keys never
 /// reach it; pass the result to [`show_var_ref_autocomplete`].
@@ -496,7 +496,7 @@ pub(crate) fn var_ref_autocomplete_keys(ui: &mut egui::Ui, id: egui::Id) -> Auto
     }
 }
 
-/// TextEdit + `${` / `{` autocomplete popup.
+/// TextEdit + `{` autocomplete popup (`${` remains literal syntax).
 fn var_ref_text_edit(
     ui: &mut egui::Ui,
     id: egui::Id,
@@ -548,9 +548,34 @@ pub(crate) struct AutocompleteKeys {
     dismiss: bool,
 }
 
-/// `${` / `{` popup anchored to an already-shown TextEdit (`response`, `id`) —
+/// Shared suggestion-popup chrome; callers retain token grammar, key routing,
+/// suggestion filtering, and row content. A leaf popup needs no nested registration.
+pub(crate) fn show_autocomplete_popup(
+    response: &egui::Response,
+    id: egui::Id,
+    popup_width: f32,
+    max_height: f32,
+    add_suggestions: impl FnOnce(&mut egui::Ui),
+) {
+    egui::Popup::from_response(response)
+        .id(id)
+        .open(true)
+        .align(RectAlign::BOTTOM_START)
+        .close_behavior(PopupCloseBehavior::CloseOnClickOutside)
+        .width(popup_width)
+        .show(|ui| {
+            ui.set_min_width(popup_width);
+            ui.set_max_height(max_height);
+            crate::widgets::show_dialog_scroll(ui, popup_width, max_height, |ui| {
+                ui.set_max_width(popup_width);
+                add_suggestions(ui);
+            });
+        });
+}
+
+/// `{` popup anchored to an already-shown TextEdit (`response`, `id`) —
 /// shared by [`var_ref_text_edit`] and overlaid editors like preview coord
-/// chips that place the widget manually.
+/// chips that place the widget manually. `${` does not open variable completion.
 pub(crate) fn show_var_ref_autocomplete(
     ui: &mut egui::Ui,
     edit_id: egui::Id,
@@ -623,36 +648,25 @@ pub(crate) fn show_var_ref_autocomplete(
         .data_mut(|d| d.insert_temp(ac_id.with("open"), true));
 
     let popup_width = response.rect.width().max(160.0);
-    egui::Popup::from_response(response)
-        .id(ac_id.with("popup"))
-        .open(true)
-        .align(RectAlign::BOTTOM_START)
-        .close_behavior(PopupCloseBehavior::CloseOnClickOutside)
-        .width(popup_width)
-        .show(|ui| {
-            ui.set_min_width(popup_width);
-            ui.set_max_height(crate::widgets::SUGGEST_POPUP_MAX_H);
-            crate::widgets::show_dialog_scroll(
-                ui,
-                popup_width,
-                crate::widgets::SUGGEST_POPUP_MAX_H,
-                |ui| {
-                    ui.set_max_width(popup_width);
-                    for (i, name) in suggestions.iter().enumerate() {
-                        let selected = i == nav.selected;
-                        let label = format_ref_insertion(name);
-                        let resp =
-                            ui.selectable_label(selected, egui::RichText::new(label).monospace());
-                        if resp.clicked() {
-                            chosen = Some(name.clone());
-                        }
-                        if selected {
-                            resp.scroll_to_me(None);
-                        }
-                    }
-                },
-            );
-        });
+    show_autocomplete_popup(
+        response,
+        ac_id.with("popup"),
+        popup_width,
+        crate::widgets::SUGGEST_POPUP_MAX_H,
+        |ui| {
+            for (i, name) in suggestions.iter().enumerate() {
+                let selected = i == nav.selected;
+                let label = format_ref_insertion(name);
+                let resp = ui.selectable_label(selected, egui::RichText::new(label).monospace());
+                if resp.clicked() {
+                    chosen = Some(name.clone());
+                }
+                if selected {
+                    resp.scroll_to_me(None);
+                }
+            }
+        },
+    );
 
     if let Some(name) = chosen {
         let new_cursor = apply_var_completion(value, incomplete.start_char, cursor_char, &name);
