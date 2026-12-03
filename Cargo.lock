@@ -5352,6 +5352,7 @@ dependencies = [
  "sqyre-persist",
  "sqyre-ports",
  "sqyre-ui-theme",
+ "sqyre-widgets",
  "thiserror 2.0.21",
  "wayland-client",
  "wayland-protocols-wlr",

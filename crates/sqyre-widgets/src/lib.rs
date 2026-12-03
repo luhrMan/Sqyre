@@ -5,6 +5,28 @@
 
 pub mod focus_nav;
 
+/// Wheel + scrollbar + click-drag. egui's default drag is touch-only (`OnTouch`).
+pub const SCROLL_SOURCE: egui::containers::scroll_area::ScrollSource =
+    egui::containers::scroll_area::ScrollSource::ALL;
+
+/// Vertical [`egui::ScrollArea`] with click-drag scrolling enabled.
+pub fn scroll_vertical() -> egui::ScrollArea {
+    egui::ScrollArea::vertical().scroll_source(SCROLL_SOURCE)
+}
+
+/// Temporarily set `item_spacing`, run `f`, then restore the previous value.
+pub fn with_item_spacing<R>(
+    ui: &mut egui::Ui,
+    spacing: egui::Vec2,
+    f: impl FnOnce(&mut egui::Ui) -> R,
+) -> R {
+    let prev = ui.spacing().item_spacing;
+    ui.spacing_mut().item_spacing = spacing;
+    let out = f(ui);
+    ui.spacing_mut().item_spacing = prev;
+    out
+}
+
 /// Right-anchored button strip that only claims its height.
 ///
 /// `with_layout(right_to_left)` would report the whole offered width as
@@ -286,6 +308,17 @@ pub fn cancel_icon_button(ui: &mut egui::Ui, tip: &str) -> egui::Response {
     icon_button_inner(
         ui,
         egui_phosphor::regular::X,
+        tip,
+        Some(sqyre_ui_theme::MACRO_STOP),
+    )
+}
+
+/// Red eraser — empties a field, selection, filter, or binding. `tip` names
+/// what is cleared. Cancel / dismiss stays [`cancel_icon_button`].
+pub fn clear_icon_button(ui: &mut egui::Ui, tip: &str) -> egui::Response {
+    icon_button_inner(
+        ui,
+        egui_phosphor::regular::ERASER,
         tip,
         Some(sqyre_ui_theme::MACRO_STOP),
     )

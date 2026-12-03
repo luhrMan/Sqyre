@@ -10,19 +10,7 @@
 //!   instead of moving to the next row.
 
 use eframe::egui;
-
-/// Temporarily set `item_spacing`, run `f`, then restore the previous value.
-pub fn with_item_spacing<R>(
-    ui: &mut egui::Ui,
-    spacing: egui::Vec2,
-    f: impl FnOnce(&mut egui::Ui) -> R,
-) -> R {
-    let prev = ui.spacing().item_spacing;
-    ui.spacing_mut().item_spacing = spacing;
-    let out = f(ui);
-    ui.spacing_mut().item_spacing = prev;
-    out
-}
+pub use sqyre_widgets::with_item_spacing;
 
 /// Dense-cluster spacing ([`crate::theme::SPACE_2`]) for icon packs, thumb strips, pill segments.
 ///

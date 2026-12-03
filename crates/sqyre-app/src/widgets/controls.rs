@@ -6,7 +6,7 @@ use eframe::egui::{
 
 use crate::theme::{accent, accent_dim, paint_text_centered, MACRO_STOP};
 use sqyre_widgets::{
-    icon_btn_font, icon_btn_side, icon_button, icon_button_inner, note_icon_button_took_pointer,
+    icon_btn_font, icon_btn_side, icon_button, note_icon_button_took_pointer,
     paint_icon_button_chrome, paint_keyboard_focus_ring, IconButton,
 };
 
@@ -78,12 +78,6 @@ pub fn pick_icon_button(ui: &mut egui::Ui, tip: &str) -> egui::Response {
 /// [`super::pair_leading`] / [`super::pair_icon`]'s leading slot.
 pub fn entity_pick_button(ui: &mut egui::Ui, entity_icon: &str, tip: &str) -> egui::Response {
     icon_button(ui, entity_icon, tip)
-}
-
-/// Red eraser — empties a field, selection, filter, or binding. `tip` names
-/// what is cleared. Cancel / dismiss stays [`cancel_icon_button`].
-pub fn clear_icon_button(ui: &mut egui::Ui, tip: &str) -> egui::Response {
-    icon_button_inner(ui, egui_phosphor::regular::ERASER, tip, Some(MACRO_STOP))
 }
 
 /// Small glyph badge inside the top-right corner of `rect` (e.g. a button's

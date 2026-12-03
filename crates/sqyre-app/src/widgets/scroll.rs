@@ -18,8 +18,7 @@
 
 use egui::containers::scroll_area::{DragScroll, ScrollSource};
 
-/// Wheel + scrollbar + click-drag. egui's default drag is touch-only (`OnTouch`).
-pub const SCROLL_SOURCE: ScrollSource = ScrollSource::ALL;
+pub use sqyre_widgets::{scroll_vertical, SCROLL_SOURCE};
 
 /// Scroll source for areas that implement their own drag-scroll (e.g. macro tree).
 pub const SCROLL_SOURCE_NO_DRAG: ScrollSource = ScrollSource {
@@ -27,11 +26,6 @@ pub const SCROLL_SOURCE_NO_DRAG: ScrollSource = ScrollSource {
     drag: DragScroll::Never,
     mouse_wheel: true,
 };
-
-/// Vertical [`egui::ScrollArea`] with click-drag scrolling enabled.
-pub fn scroll_vertical() -> egui::ScrollArea {
-    egui::ScrollArea::vertical().scroll_source(SCROLL_SOURCE)
-}
 
 /// Bidirectional [`egui::ScrollArea`] with click-drag scrolling enabled.
 pub fn scroll_both() -> egui::ScrollArea {

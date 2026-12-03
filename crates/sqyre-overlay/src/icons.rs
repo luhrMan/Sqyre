@@ -481,15 +481,11 @@ pub fn show_icon_picker_grid(
         ui.label(egui_phosphor::regular::MAGNIFYING_GLASS)
             .on_hover_text("Search");
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            let clear = egui::RichText::new(egui_phosphor::regular::ERASER)
-                .color(sqyre_ui_theme::MACRO_STOP);
             if ui
-                .add_enabled(
-                    !search.is_empty(),
-                    egui::Button::new(clear).small().frame(false),
-                )
-                .on_hover_text("Clear search")
-                .clicked()
+                .add_enabled_ui(!search.is_empty(), |ui| {
+                    sqyre_widgets::clear_icon_button(ui, "Clear search").clicked()
+                })
+                .inner
             {
                 search.clear();
             }
@@ -536,28 +532,26 @@ pub fn show_icon_picker_grid(
     // Explicit max viewport: ScrollArea's outer min_size stays at the viewport
     // (not the full icon catalog). auto_shrink x=true keeps width ≤ parent so
     // Resize can shrink the window. Vertical-only: icons wrap (no H-scroll).
-    egui::ScrollArea::vertical()
+    sqyre_widgets::scroll_vertical()
         .max_width(view.x)
         .max_height(view.y)
         .content_margin(extra)
         .auto_shrink([true, false])
         .show(&mut grid, |ui| {
             ui.set_max_width(ui.available_width());
-            // Overlay cannot import app `with_item_spacing`; restore after the wrap.
-            let prev = ui.spacing().item_spacing;
-            ui.spacing_mut().item_spacing = egui::vec2(GAP, GAP);
             // Wrapped row: min_size is one cell, not a full-width Grid row that
             // locks the window to available_width.
-            ui.horizontal_wrapped(|ui| {
-                for icon in &icons {
-                    let selected = icon.id == current_id
-                        || (current_id.trim().is_empty() && icon.id == DEFAULT_ICON_ID);
-                    if icon_glyph_button(ui, icon, selected, CELL).clicked() {
-                        picked = Some(icon.id);
+            sqyre_widgets::with_item_spacing(ui, egui::vec2(GAP, GAP), |ui| {
+                ui.horizontal_wrapped(|ui| {
+                    for icon in &icons {
+                        let selected = icon.id == current_id
+                            || (current_id.trim().is_empty() && icon.id == DEFAULT_ICON_ID);
+                        if icon_glyph_button(ui, icon, selected, CELL).clicked() {
+                            picked = Some(icon.id);
+                        }
                     }
-                }
+                });
             });
-            ui.spacing_mut().item_spacing = prev;
         });
     picked
 }

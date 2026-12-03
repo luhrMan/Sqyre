@@ -29,9 +29,9 @@ pub use context_menu::{
     register_nested_popup, response_context_menu, response_danger_menu, row_context_menu,
 };
 pub use controls::{
-    add_button, clear_icon_button, entity_pick_button, error_badge, error_icon, icon_toggle,
-    image_icon_button, mouse_button_picker, nav_button, pick_icon_button, press_state_column,
-    press_state_toggle, record_icon_button, remove_icon_button, warn_badge, warn_icon, IconToggle,
+    add_button, entity_pick_button, error_badge, error_icon, icon_toggle, image_icon_button,
+    mouse_button_picker, nav_button, pick_icon_button, press_state_column, press_state_toggle,
+    record_icon_button, remove_icon_button, warn_badge, warn_icon, IconToggle,
     PHOSPHOR_FILL_FAMILY,
 };
 #[cfg(feature = "native-runtime")]
@@ -77,9 +77,9 @@ pub use sections::{
 };
 pub(crate) use spinner::{brand_spinner, loading_line};
 pub use sqyre_widgets::{
-    cancel_icon_button, confirm_cancel_row, confirm_choice_row, confirm_icon_button,
-    dirty_action_button, icon_btn_side, icon_button, menu_item, save_row, ConfirmCancel,
-    ConfirmChoice, ConfirmKind, IconButton, SaveCancel,
+    cancel_icon_button, clear_icon_button, confirm_cancel_row, confirm_choice_row,
+    confirm_icon_button, dirty_action_button, icon_btn_side, icon_button, menu_item, save_row,
+    ConfirmCancel, ConfirmChoice, ConfirmKind, IconButton, SaveCancel,
 };
 pub(crate) use sqyre_widgets::{
     glow_halo_shapes, glow_pulse_if, paint_keyboard_focus_ring, right_button_row,
