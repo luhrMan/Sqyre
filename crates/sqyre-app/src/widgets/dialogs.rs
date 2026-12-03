@@ -447,10 +447,7 @@ pub enum SaveCancel {
 
 /// Consume Esc only when `ui` is in the top window / popup (or a tooltip), so one
 /// press closes one surface instead of whichever window painted first.
-pub fn consume_escape(ui: &mut egui::Ui) -> bool {
-    crate::focus_nav::is_top_layer(ui.ctx(), ui.layer_id())
-        && ui.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape))
-}
+pub use sqyre_widgets::consume_escape;
 
 /// Esc → cancel; Enter → save when enabled, this window is on top, and no
 /// focused widget inside it owns the key. Same layering rule as Esc.
@@ -510,18 +507,7 @@ fn confirm_button(ui: &mut egui::Ui, label: &str, kind: ConfirmKind) -> egui::Re
 /// Keys are consumed so they do not leak to the UI under the dialog. Enter is
 /// only taken while the confirm is the top window and no focused widget inside
 /// it (e.g. a name field) owns the key.
-pub(crate) fn poll_confirm_keys(ui: &mut egui::Ui) -> ConfirmCancel {
-    if consume_escape(ui) {
-        ConfirmCancel::Cancel
-    } else if crate::focus_nav::is_top_layer(ui.ctx(), ui.layer_id())
-        && !crate::focus_nav::focused_in_layer(ui.ctx(), ui.layer_id())
-        && ui.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Enter))
-    {
-        ConfirmCancel::Confirm
-    } else {
-        ConfirmCancel::None
-    }
-}
+pub(crate) use sqyre_widgets::poll_confirm_keys;
 
 /// Cancel-only footer for record / dismiss-only dialogs **without** a title-bar
 /// close control (borderless / viewport chrome). Titled `fit_dialog_popup`

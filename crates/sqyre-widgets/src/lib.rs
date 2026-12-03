@@ -3,6 +3,8 @@
 //! Portable core below both apps (crate arrow `app`/`overlay` -> `sqyre-widgets`).
 //! No app or overlay types. See `docs/examples/ui/`.
 
+pub mod focus_nav;
+
 /// Right-anchored button strip that only claims its height.
 ///
 /// `with_layout(right_to_left)` would report the whole offered width as
@@ -55,4 +57,27 @@ pub enum ConfirmChoice {
     Cancel,
     /// Index into the choices slice.
     Choice(usize),
+}
+
+/// Consume Esc only when `ui` is in the top window / popup (or a tooltip), so one
+/// press closes one surface instead of whichever window painted first.
+pub fn consume_escape(ui: &mut egui::Ui) -> bool {
+    focus_nav::is_top_layer(ui.ctx(), ui.layer_id())
+        && ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape))
+}
+
+/// Esc → cancel; Enter → confirm for top-level confirm popups. Keys are
+/// consumed so they do not leak. Enter only when confirm is top window and no
+/// focused widget inside it owns the key.
+pub fn poll_confirm_keys(ui: &mut egui::Ui) -> ConfirmCancel {
+    if consume_escape(ui) {
+        ConfirmCancel::Cancel
+    } else if focus_nav::is_top_layer(ui.ctx(), ui.layer_id())
+        && !focus_nav::focused_in_layer(ui.ctx(), ui.layer_id())
+        && ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Enter))
+    {
+        ConfirmCancel::Confirm
+    } else {
+        ConfirmCancel::None
+    }
 }
