@@ -13,9 +13,6 @@
 - the one where an Add Action tile is selected → selection stroke stays inside the tile  
   `Test: crates/sqyre-app/src/add_action.rs::selected_tile_stroke_stays_inside_cell`
 
-## Questions
-
-_(none)_
 
 ## Out of scope
 

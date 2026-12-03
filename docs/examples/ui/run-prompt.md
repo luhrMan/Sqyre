@@ -18,9 +18,6 @@ While a macro waits on Prompt, the main window shows one dialog whose sections m
 - the one where Esc is pressed on the Prompt dialog → the worker receives cancel / stopped  
   `Test: crates/sqyre-app/src/run_prompt.rs::tests::prompt_dialog_esc_cancels`
 
-## Questions
-
-_(none)_
 
 ## Out of scope
 

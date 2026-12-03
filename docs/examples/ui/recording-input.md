@@ -53,9 +53,6 @@ Macro-action, hotkey-chord, single-key, and screen-click capture each own their 
   `Test: crates/sqyre-app/src/recording_overlay.rs::hud_chrome_uses_shared_tokens`
   `Test: crates/sqyre-app/src/overlay_chrome.rs::overlay_chrome_uses_shared_tokens`
 
-## Questions
-
-_(none)_
 
 ## Out of scope
 

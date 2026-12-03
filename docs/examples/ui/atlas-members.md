@@ -22,9 +22,6 @@ An atlas lists search areas and points from the active resolution bucket. A poin
 - the one where Edit is chosen on a search-area member → the editor switches to Search Areas  
   `Test: crates/sqyre-app/src/data_editor/forms/collections.rs::edit_atlas_member_opens_the_search_area_tab`
 
-## Questions
-
-_(none)_
 
 ## Out of scope
 

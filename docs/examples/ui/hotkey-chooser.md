@@ -22,9 +22,6 @@ When several macros share a chord, the chooser groups them and still starts over
 - the one where an overlay macro has no hotkey → it starts directly  
   `Test: crates/sqyre-app/src/hotkey_chooser.rs::overlay_macros_without_hotkey_start_directly`
 
-## Questions
-
-_(none)_
 
 ## Out of scope
 

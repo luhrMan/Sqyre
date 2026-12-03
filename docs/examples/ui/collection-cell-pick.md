@@ -18,9 +18,6 @@ The grid is the search area's rows and columns. The background is the saved exam
 - the one where two cells are selected → each cell's selection stroke stays inside that cell  
   `Test: crates/sqyre-app/src/pickers/collection_cell.rs::disjoint_cells_each_stroke_inside`
 
-## Questions
-
-_(none)_
 
 ## Out of scope
 

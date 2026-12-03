@@ -24,9 +24,6 @@ Ctrl/Cmd+K opens a type-to-filter command list that jumps to macros, catalog ent
 - the one where the user types “add action” → browse picker ranks before individual types  
   `Test: crates/sqyre-app/src/command_palette.rs::typing_add_action_opens_browse_picker_first`
 
-## Questions
-
-_(none)_
 
 ## Out of scope
 

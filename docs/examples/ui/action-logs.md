@@ -19,9 +19,6 @@ Per-action log window shows text / image / item entries with a card grid that gr
 - the one where the window is wider → another column appears  
   `Test: crates/sqyre-app/src/action_logs_ui/mod.rs::wider_window_adds_columns`
 
-## Questions
-
-_(none)_
 
 ## Out of scope
 

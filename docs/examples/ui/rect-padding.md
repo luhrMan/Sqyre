@@ -22,9 +22,6 @@ Selection fills sit with the same 2px pad left and right of the content lane, ar
 - the one where two framed rows have a hairline between them → gap from each fill to the line equals `RECT_PAD` (separator adds none)  
   `Test: crates/sqyre-app/src/widgets/sections.rs::list_item_separator_defers_pad_to_flanking_rows`}
 
-## Questions
-
-_(none)_
 
 ## Out of scope
 

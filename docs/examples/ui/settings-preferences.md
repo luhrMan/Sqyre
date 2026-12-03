@@ -34,9 +34,6 @@
 - the one where the query is “borderless” / “title bar” → OS title bar setting matches  
   `Test: crates/sqyre-app/src/settings/mod.rs::borderless_matches_os_title_bar_setting`
 
-## Questions
-
-_(none)_
 
 ## Out of scope
 

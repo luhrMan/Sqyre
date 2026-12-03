@@ -24,9 +24,6 @@ Reorder a tree action by dragging from its type icon or the trailing grip — no
 - the one where the type icon and grip show the grab hand, the space between them does not, and a reorder drag closes the hand  
   `Test: crates/sqyre-app/src/tree_chrome.rs::drag_spots_show_grab_cursor`
 
-## Questions
-
-_(none)_
 
 ## Out of scope
 

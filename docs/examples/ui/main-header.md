@@ -28,9 +28,6 @@ The shared top bar holds brand, macro name/tags, and window chrome. Primary navi
 - the one where the macro fails validation → the error icon sits left of the Name field
   `Test: crates/sqyre-app/src/ui_toolbar.rs::validation_icon_sits_left_of_name`
 
-## Questions
-
-_(none)_
 
 ## Out of scope
 

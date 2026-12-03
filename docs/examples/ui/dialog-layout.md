@@ -17,9 +17,6 @@
 - the one where a fill-row hosts TextEdit + trailing button → parent pane is not widened past its max  
   `Test: crates/sqyre-app/src/widgets/fields/tests.rs::fill_row_keeps_trailing_inside_pane_and_parent_unwidened`
 
-## Questions
-
-_(none)_
 
 ## Out of scope
 

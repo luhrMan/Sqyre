@@ -38,9 +38,6 @@ Authors edit and read `{var}` through one helper path: chip overlays when idle, 
 - the one where a tip wrap row hosts an expression pill → stays single-line  
   `Test: crates/sqyre-app/src/var_pills.rs::tip_expression_pills_stay_single_line_on_wrap_row`
 
-## Questions
-
-_(none)_
 
 ## Out of scope
 

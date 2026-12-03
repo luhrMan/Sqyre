@@ -33,9 +33,6 @@ A floating scrollbar sits on the scroll viewport edge. That edge is inset by a t
 - the one where the macro-list side panel overflows → the scrollbar sits near the panel fill edge and tag hotkey chrome stays clear of it
   `Test: crates/sqyre-app/src/ui_macro_list.rs::list_scrollbar_stays_on_panel_fill_edge`
 
-## Questions
-
-_(none)_
 
 ## Out of scope
 

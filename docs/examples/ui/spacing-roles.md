@@ -25,9 +25,6 @@ Product UI picks a spacing **role** (sibling, section, dense, chip, host, nest, 
 - the one where overlay panel corner uses the dense gap role → `PANEL_CORNER` equals `DENSE_GAP`
   `Test: crates/sqyre-app/src/overlay_chrome.rs::overlay_chrome_uses_shared_tokens`
 
-## Questions
-
-_(none)_
 
 ## Out of scope
 

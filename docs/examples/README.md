@@ -9,7 +9,7 @@ Behavioral source of truth for Sqyre features (UI and runtime). Agents and human
 | **Story** | One-line goal for the theme |
 | **Rules** | Accepted constraints / acceptance criteria |
 | **Examples** | Concrete *the one where…* scenarios; each cites a `Test:` |
-| **Questions** | Unresolved decisions (block or batch-ask before coding) |
+| **Questions** | Unresolved decisions (block or batch-ask before coding); omit the section when there are none |
 | **Out of scope** | Explicit non-goals |
 
 Rules may stand without examples when the constraint is obvious. Every **Example** must cite a real test `fn` that enforces it. New greens require a new or updated test in the same change.

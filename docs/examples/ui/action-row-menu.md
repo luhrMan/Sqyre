@@ -35,9 +35,6 @@ Right-click an action to add an Else branch when that action has one, or to disa
 - the one where a detection miss skips Else when the folder is hidden  
   `Test: crates/sqyre-executor/src/search/tests/cache.rs::run_matches_skips_else_when_folder_hidden`
 
-## Questions
-
-_(none)_
 
 ## Out of scope
 

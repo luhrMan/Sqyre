@@ -26,9 +26,6 @@ Removing catalog entities or macros asks for confirm; Delete while typing never 
 - the one where macro-list Delete opens the confirm and Enter removes the macro  
   `Test: crates/sqyre-app/tests/ui_interaction.rs::enter_confirms_macro_list_delete`
 
-## Questions
-
-_(none)_
 
 ## Out of scope
 

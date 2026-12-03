@@ -24,9 +24,6 @@ The edge hub radial fan lays out satellite buttons from the hub face without lea
 - the one where the hub is disabled → no emissions  
   `Test: crates/sqyre-app/src/quick_access.rs::disabled_hub_emits_nothing`
 
-## Questions
-
-_(none)_
 
 ## Out of scope
 

@@ -30,9 +30,6 @@ Overwrite, migrate, and restore prompts reuse the same confirm chrome as deletes
 - the one where settings move-data confirm is open → Enter defaults to **Yes** and moves the existing data  
   `Test: crates/sqyre-app/tests/ui_interaction.rs::enter_on_move_data_confirm_moves_data`
 
-## Questions
-
-_(none)_
 
 ## Out of scope
 

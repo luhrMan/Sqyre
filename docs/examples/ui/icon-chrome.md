@@ -13,9 +13,6 @@
 - the one where an icon button is at rest → no chrome fill until hover  
   `Test: crates/sqyre-app/src/widgets/controls.rs::icon_button_chrome_only_on_hover`
 
-## Questions
-
-_(none)_
 
 ## Out of scope
 

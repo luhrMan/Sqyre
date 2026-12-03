@@ -31,9 +31,6 @@ One shared push-panel shell (top toolbar, collapsible left nav, middle, collapsi
 - the one where an arbitrary shell side is dragged → write-back happens only on release and idle window resize preserves the fraction
   `Test: crates/sqyre-app/src/app_shell/mod.rs::side_width_writes_only_on_drag_end_and_tracks_window_resize`
 
-## Questions
-
-_(none)_
 
 ## Out of scope
 

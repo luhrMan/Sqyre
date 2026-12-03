@@ -19,9 +19,6 @@ The Variables right-panel host edits declared macro variables and shows runtime 
 - the one where the runtime filter is a fuzzy subsequence → matching names stay, others drop
   `Test: crates/sqyre-app/src/variables_panel.rs::runtime_filter_uses_fuzzy_subsequence`
 
-## Questions
-
-_(none)_
 
 ## Out of scope
 

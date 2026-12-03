@@ -23,9 +23,6 @@ AI Macro Builder and YAML Macro Builder turn prompts / YAML into macros with sha
   `Test: crates/sqyre-app/src/macro_yaml_builder/mod.rs::stub_expand_produces_type_line`  
   `Test: crates/sqyre-app/src/macro_yaml_builder/mod.rs::stub_expand_keeps_list_dash`
 
-## Questions
-
-_(none)_
 
 ## Out of scope
 

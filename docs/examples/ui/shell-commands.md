@@ -20,9 +20,6 @@ Toolbar buttons, keyboard shortcuts, and the command palette invoke the same `Co
   `Test: crates/sqyre-app/src/command_palette.rs::shell_tree_kinds_are_static_and_absent_from_palette_catalog`  
   `Test: crates/sqyre-app/src/command_palette.rs::shell_tree_kinds_dispatch_through_run_command`
 
-## Questions
-
-_(none)_
 
 ## Out of scope
 

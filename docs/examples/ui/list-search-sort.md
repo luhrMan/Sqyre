@@ -29,9 +29,6 @@
 - the one where a narrow dense list host is empty → vacancy prose wraps inside the pane
   `Test: crates/sqyre-app/src/widgets/empty_state.rs::vacancy_body_wraps_inside_narrow_extend_host`
 
-## Questions
-
-_(none)_
 
 ## Out of scope
 
