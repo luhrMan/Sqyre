@@ -132,81 +132,68 @@ fn show_projection_run_gate(app: &mut SqyreApp, ctx: &egui::Context) {
     ctx.request_repaint_after(PROJECTION_GATE_POLL);
 
     let id = egui::Id::new("sqyre_projection_run_gate");
-    let bounds = crate::widgets::dialog_constrain_rect(ctx);
-    let frame = crate::theme::popup_frame_ctx(ctx);
-    let margin = frame.total_margin().sum();
-    let body_w = (bounds.width() - margin.x).clamp(0.0, 440.0);
     let mut request = false;
     let mut cancel = false;
-    egui::Modal::new(id)
-        .area(
-            egui::Modal::default_area(id)
-                .pivot(egui::Align2::CENTER_CENTER)
-                .fixed_pos(bounds.center())
-                .constrain_to(bounds),
-        )
-        .frame(frame)
-        .show(ctx, |ui| {
-            ui.set_width(body_w);
-            ui.label(
-                egui::RichText::new("Screen recording needed")
-                    .strong()
-                    .heading(),
-            );
-            match state {
-                ProjectionGate::Ask => {
-                    ui.label(
-                        egui::RichText::new(format!(
-                            "\"{macro_name}\" reads the screen — image search, OCR, and \
+    crate::widgets::show_modal_popup(ctx, id, |ui, _| {
+        ui.label(
+            egui::RichText::new("Screen recording needed")
+                .strong()
+                .heading(),
+        );
+        match state {
+            ProjectionGate::Ask => {
+                ui.label(
+                    egui::RichText::new(format!(
+                        "\"{macro_name}\" reads the screen — image search, OCR, and \
                              find pixel can't see it without recording."
-                        ))
-                        .weak(),
-                    );
-                    ui.label(
-                        egui::RichText::new(
-                            "Android will ask to record the screen. The macro starts right \
+                    ))
+                    .weak(),
+                );
+                ui.label(
+                    egui::RichText::new(
+                        "Android will ask to record the screen. The macro starts right \
                              after it is allowed.",
-                        )
-                        .weak()
-                        .small(),
-                    );
-                    ui.horizontal(|ui| {
-                        request = crate::widgets::confirm_icon_button(ui, "Continue")
-                            .on_hover_text(ht::OVL_REC_PROMPT)
-                            .clicked();
-                        cancel = crate::widgets::consume_escape(ui)
-                            || crate::widgets::cancel_icon_button(ui, "Cancel").clicked();
-                    });
-                }
-                ProjectionGate::Waiting => {
-                    ui.horizontal(|ui| {
-                        crate::widgets::brand_spinner(ui);
-                        ui.weak("Waiting for Android's screen recording prompt…");
-                    });
+                    )
+                    .weak()
+                    .small(),
+                );
+                ui.horizontal(|ui| {
+                    request = crate::widgets::confirm_icon_button(ui, "Continue")
+                        .on_hover_text(ht::OVL_REC_PROMPT)
+                        .clicked();
                     cancel = crate::widgets::consume_escape(ui)
                         || crate::widgets::cancel_icon_button(ui, "Cancel").clicked();
-                }
-                ProjectionGate::Denied => {
-                    crate::widgets::warn_icon(ui, "Screen recording was declined.");
-                    ui.label(
-                        egui::RichText::new(format!("\"{macro_name}\" cannot run without it."))
-                            .weak()
-                            .small(),
-                    );
-                    ui.horizontal(|ui| {
-                        request = crate::widgets::icon_button(
-                            ui,
-                            egui_phosphor::regular::ARROW_CLOCKWISE,
-                            "Try again",
-                        )
-                        .on_hover_text(ht::OVL_REC_PROMPT_AGAIN)
-                        .clicked();
-                        cancel = crate::widgets::consume_escape(ui)
-                            || crate::widgets::cancel_icon_button(ui, "Cancel").clicked();
-                    });
-                }
+                });
             }
-        });
+            ProjectionGate::Waiting => {
+                ui.horizontal(|ui| {
+                    crate::widgets::brand_spinner(ui);
+                    ui.weak("Waiting for Android's screen recording prompt…");
+                });
+                cancel = crate::widgets::consume_escape(ui)
+                    || crate::widgets::cancel_icon_button(ui, "Cancel").clicked();
+            }
+            ProjectionGate::Denied => {
+                crate::widgets::warn_icon(ui, "Screen recording was declined.");
+                ui.label(
+                    egui::RichText::new(format!("\"{macro_name}\" cannot run without it."))
+                        .weak()
+                        .small(),
+                );
+                ui.horizontal(|ui| {
+                    request = crate::widgets::icon_button(
+                        ui,
+                        egui_phosphor::regular::ARROW_CLOCKWISE,
+                        "Try again",
+                    )
+                    .on_hover_text(ht::OVL_REC_PROMPT_AGAIN)
+                    .clicked();
+                    cancel = crate::widgets::consume_escape(ui)
+                        || crate::widgets::cancel_icon_button(ui, "Cancel").clicked();
+                });
+            }
+        }
+    });
 
     if cancel {
         *app.run_session.state.status.lock() = format!("Cancelled — \"{macro_name}\" was not run.");

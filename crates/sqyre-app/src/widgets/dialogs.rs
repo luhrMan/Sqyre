@@ -9,6 +9,44 @@ pub const DIALOG_EDGE_MARGIN_FRAC: f32 = 0.025;
 /// Minimum content-rect size delta (points) before treating the OS window as resized.
 const VIEWPORT_SIZE_EPSILON: f32 = 1.0;
 
+/// Fixed Modal body width on wide windows; narrower windows use the dialog bounds.
+const MODAL_BODY_MAX_WIDTH: f32 = 440.0;
+
+/// Bounds available to a fixed Modal body, including its frame margin for
+/// callers that divide the remaining height between scrolling content and a footer.
+#[derive(Debug, Clone, Copy)]
+pub struct ModalPopupLayout {
+    pub bounds: egui::Rect,
+    pub margin: egui::Vec2,
+}
+
+/// Centered, width-capped [`egui::Modal`] with the shared popup frame.
+///
+/// This is the fixed-Modal counterpart to [`fit_dialog_popup`]'s `egui::Window`
+/// chrome. Dismissal stays with the caller: the Modal response is deliberately
+/// not interpreted as a close request.
+pub fn show_modal_popup(
+    ctx: &egui::Context,
+    id: egui::Id,
+    add_contents: impl FnOnce(&mut egui::Ui, ModalPopupLayout),
+) {
+    let bounds = dialog_constrain_rect(ctx);
+    let frame = crate::theme::popup_frame_ctx(ctx);
+    let margin = frame.total_margin().sum();
+    let body_w = (bounds.width() - margin.x).clamp(0.0, MODAL_BODY_MAX_WIDTH);
+    let area = egui::Modal::default_area(id)
+        .pivot(egui::Align2::CENTER_CENTER)
+        .fixed_pos(bounds.center())
+        .constrain_to(bounds);
+    egui::Modal::new(id)
+        .area(area)
+        .frame(frame)
+        .show(ctx, |ui| {
+            ui.set_width(body_w);
+            add_contents(ui, ModalPopupLayout { bounds, margin });
+        });
+}
+
 /// Compact floater floor (defaults editor, tip-adjacent popups).
 /// Shared max height for autocomplete / tag-suggest popups (YAML + tags).
 pub const SUGGEST_POPUP_MAX_H: f32 = 180.0;

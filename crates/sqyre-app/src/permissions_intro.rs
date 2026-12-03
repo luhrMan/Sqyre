@@ -3,9 +3,6 @@
 
 use eframe::egui::{self, Key, Modifiers, RichText};
 
-/// Popup body width on wide windows; narrower windows use the dialog bounds instead.
-const MAX_BODY_WIDTH: f32 = 440.0;
-
 /// One permission line in the popup.
 struct Item {
     title: &'static str,
@@ -64,17 +61,8 @@ impl PermissionsIntro {
 
         let mut confirmed = false;
         let id = egui::Id::new("sqyre_permissions_intro");
-        let bounds = crate::widgets::dialog_constrain_rect(ctx);
-        let frame = crate::theme::popup_frame_ctx(ctx);
-        let margin = frame.total_margin().sum();
-        let body_w = (bounds.width() - margin.x).clamp(0.0, MAX_BODY_WIDTH);
-        let area = egui::Modal::default_area(id)
-            .pivot(egui::Align2::CENTER_CENTER)
-            .fixed_pos(bounds.center())
-            .constrain_to(bounds);
         // Continue is the only way out: Esc and backdrop clicks (`should_close`) are ignored.
-        egui::Modal::new(id).area(area).frame(frame).show(ctx, |ui| {
-            ui.set_width(body_w);
+        crate::widgets::show_modal_popup(ctx, id, |ui, layout| {
             ui.label(RichText::new("Before you start").strong().heading());
             ui.label(
                 RichText::new(
@@ -86,10 +74,10 @@ impl PermissionsIntro {
             // Footer (Continue) stays outside the scroll. Reserve one interact
             // row plus the layout's item_spacing — not a second section_gap
             // (the separator above already spent the section band).
-            let footer_h =
-                ui.spacing().interact_size.y + ui.spacing().item_spacing.y;
-            let scroll_h = (bounds.height() - margin.y - ui.min_rect().height() - footer_h)
-                .max(ui.spacing().interact_size.y);
+            let footer_h = ui.spacing().interact_size.y + ui.spacing().item_spacing.y;
+            let scroll_h =
+                (layout.bounds.height() - layout.margin.y - ui.min_rect().height() - footer_h)
+                    .max(ui.spacing().interact_size.y);
             crate::widgets::show_scroll_edge_fit(
                 ui,
                 crate::widgets::scroll_vertical()
@@ -110,7 +98,8 @@ impl PermissionsIntro {
                             .weak()
                             .small(),
                     );
-                });
+                },
+            );
             if self.showing() {
                 let clicked = crate::widgets::confirm_icon_button(ui, "Continue").clicked();
                 let enter = ui.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Enter));

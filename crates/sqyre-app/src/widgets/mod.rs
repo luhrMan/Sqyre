@@ -36,10 +36,10 @@ pub use controls::{
 };
 pub use dialogs::{
     clamp_row_right_to_clip, confirm_window, consume_escape, dialog_constrain_rect, dismiss_row,
-    fill_resize_body, fit_dialog_popup, show_floater, visible_content_width, visible_height,
-    visible_width, FloaterOpts, ViewportScaleEvent, ViewportScaleState, FLOATER_MIN_COMPACT,
-    FLOATER_MIN_EDITOR, FLOATER_MIN_MODAL, FLOATER_MIN_PALETTE, FLOATER_MIN_PICKER,
-    SUGGEST_POPUP_MAX_H,
+    fill_resize_body, fit_dialog_popup, show_floater, show_modal_popup, visible_content_width,
+    visible_height, visible_width, FloaterOpts, ViewportScaleEvent, ViewportScaleState,
+    FLOATER_MIN_COMPACT, FLOATER_MIN_EDITOR, FLOATER_MIN_MODAL, FLOATER_MIN_PALETTE,
+    FLOATER_MIN_PICKER, SUGGEST_POPUP_MAX_H,
 };
 pub use empty_state::{empty_state, list_vacancy, list_vacancy_copy, EmptyCta, EmptyStateAction};
 pub use fields::{
