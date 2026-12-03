@@ -5493,6 +5493,8 @@ name = "sqyre-widgets"
 version = "0.1.0"
 dependencies = [
  "egui",
+ "egui-phosphor",
+ "sqyre-ui-theme",
 ]
 
 [[package]]

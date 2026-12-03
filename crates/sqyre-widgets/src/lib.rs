@@ -81,3 +81,103 @@ pub fn poll_confirm_keys(ui: &mut egui::Ui) -> ConfirmCancel {
         ConfirmCancel::None
     }
 }
+
+// ---- shared icon buttons (portable; no app `pair` dep) ----
+
+/// Temp id marking that an icon button owned the press (paired labels read this).
+pub fn icon_button_took_pointer_id() -> egui::Id {
+    egui::Id::new("sqyre_pair_icon_button_took_pointer")
+}
+pub fn note_icon_button_took_pointer(ui: &egui::Ui) {
+    ui.ctx()
+        .data_mut(|d| d.insert_temp(icon_button_took_pointer_id(), true));
+}
+pub fn clear_icon_button_took_pointer(ui: &egui::Ui) {
+    ui.ctx()
+        .data_mut(|d| d.remove_temp::<bool>(icon_button_took_pointer_id()));
+}
+
+fn icon_btn_font(ui: &egui::Ui) -> egui::FontId {
+    egui::TextStyle::Button.resolve(ui.style())
+}
+/// Square side for icon-only buttons.
+pub fn icon_btn_side(ui: &egui::Ui) -> f32 {
+    ui.text_style_height(&egui::TextStyle::Body) + 4.0
+}
+
+pub fn paint_keyboard_focus_ring(ui: &egui::Ui, rect: egui::Rect, response: &egui::Response) {
+    if !response.has_focus() {
+        return;
+    }
+    ui.painter().rect_stroke(
+        rect.expand(1.5),
+        egui::CornerRadius::same(4),
+        egui::Stroke::new(2.0, sqyre_ui_theme::accent()),
+        egui::StrokeKind::Outside,
+    );
+}
+
+fn paint_icon_button_chrome(ui: &egui::Ui, rect: egui::Rect, response: &egui::Response) {
+    if !response.enabled() {
+        return;
+    }
+    if matches!(
+        response.widget_state(),
+        egui::widget_style::WidgetState::Inactive | egui::widget_style::WidgetState::Noninteractive
+    ) {
+        return;
+    }
+    let visuals = ui.style().interact(response);
+    ui.painter().rect(
+        rect,
+        visuals.corner_radius,
+        visuals.weak_bg_fill,
+        visuals.bg_stroke,
+        egui::StrokeKind::Inside,
+    );
+}
+
+/// Plain icon button.
+pub fn icon_button(ui: &mut egui::Ui, glyph: &str, tip: &str) -> egui::Response {
+    icon_button_inner(ui, glyph, tip, None)
+}
+/// Red `X` cancel.
+pub fn cancel_icon_button(ui: &mut egui::Ui, tip: &str) -> egui::Response {
+    icon_button_inner(
+        ui,
+        egui_phosphor::regular::X,
+        tip,
+        Some(sqyre_ui_theme::MACRO_STOP),
+    )
+}
+/// Green check confirm.
+pub fn confirm_icon_button(ui: &mut egui::Ui, tip: &str) -> egui::Response {
+    icon_button_inner(
+        ui,
+        egui_phosphor::regular::CHECK,
+        tip,
+        Some(sqyre_ui_theme::MACRO_START),
+    )
+}
+
+pub fn icon_button_inner(
+    ui: &mut egui::Ui,
+    glyph: &str,
+    tip: &str,
+    color: Option<egui::Color32>,
+) -> egui::Response {
+    let enabled = ui.is_enabled();
+    let font_id = icon_btn_font(ui);
+    let desired = egui::Vec2::splat(icon_btn_side(ui));
+    let (rect, response) = ui.allocate_exact_size(desired, egui::Sense::click());
+    paint_icon_button_chrome(ui, rect, &response);
+    let visuals = ui.style().interact(&response);
+    let fg = color.unwrap_or(visuals.text_color());
+    sqyre_ui_theme::paint_text_centered(ui, rect, glyph, font_id, fg);
+    paint_keyboard_focus_ring(ui, rect, &response);
+    if response.clicked() || response.is_pointer_button_down_on() {
+        note_icon_button_took_pointer(ui);
+    }
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, enabled, tip));
+    response.on_hover_text(tip).on_disabled_hover_text(tip)
+}

@@ -12,3 +12,5 @@ workspace = true
 
 [dependencies]
 egui = { workspace = true }
+sqyre-ui-theme = { path = "../sqyre-ui-theme" }
+egui-phosphor = { workspace = true }
