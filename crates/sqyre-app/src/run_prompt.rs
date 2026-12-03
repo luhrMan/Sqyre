@@ -276,8 +276,7 @@ impl RunPromptHost {
                                 ui.weak("Unsupported question draft");
                             }
                         }
-                        ui.add_space(crate::theme::SPACE_8 + crate::theme::SPACE_2);
-                        // section + dense
+                        crate::theme::add_section_gap(ui);
                     }
                 });
 
