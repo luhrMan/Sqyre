@@ -5227,6 +5227,7 @@ dependencies = [
  "sqyre-validate",
  "sqyre-varref",
  "sqyre-vision",
+ "sqyre-widgets",
  "tempfile",
  "thiserror 2.0.21",
  "tray-icon",
@@ -5485,6 +5486,13 @@ dependencies = [
  "sqyre-ports",
  "tempfile",
  "thiserror 2.0.21",
+]
+
+[[package]]
+name = "sqyre-widgets"
+version = "0.1.0"
+dependencies = [
+ "egui",
 ]
 
 [[package]]

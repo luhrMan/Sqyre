@@ -1,0 +1,32 @@
+//! Shared egui widgets for `sqyre-app`, `sqyre-overlay`, and Android.
+//!
+//! Portable core below both apps (crate arrow `app`/`overlay` -> `sqyre-widgets`).
+//! No app or overlay types. See `docs/examples/ui/`.
+
+/// Right-anchored button strip that only claims its height.
+///
+/// `with_layout(right_to_left)` would report the whole offered width as
+/// `min_size`, stretching auto-sized dialogs; painting into a floating child
+/// anchors buttons to the right edge while the row stays as wide as content.
+pub fn right_button_row(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui)) {
+    // Clip is paint bound, `max_rect` layout bound.
+    let right = ui.max_rect().right().min(ui.clip_rect().right());
+    let h = ui.spacing().interact_size.y;
+    let top = ui.cursor().min.y;
+    let strip = egui::Rect::from_min_max(
+        ui.cursor().min,
+        egui::pos2(right.max(ui.cursor().min.x + 1.0), top + h),
+    );
+    let mut row = ui.new_child(
+        egui::UiBuilder::new()
+            .max_rect(strip)
+            .layout(egui::Layout::right_to_left(egui::Align::Center)),
+    );
+    add(&mut row);
+    ui.add_space(h);
+}
+
+/// Plain menu entry.
+pub fn menu_item(ui: &mut egui::Ui, label: &str, enabled: bool) -> bool {
+    ui.add_enabled(enabled, egui::Button::new(label)).clicked()
+}

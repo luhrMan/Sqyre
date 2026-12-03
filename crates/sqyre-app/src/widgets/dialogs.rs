@@ -1,6 +1,7 @@
 //! Shared dialog chrome: Save/Cancel, Confirm/Cancel, and dismiss-only rows.
 
 use eframe::egui::{self, Key, Modifiers};
+use sqyre_widgets::right_button_row;
 
 /// Keep floating dialogs at least this fraction of the viewport away from each edge.
 pub const DIALOG_EDGE_MARGIN_FRAC: f32 = 0.025;
@@ -535,32 +536,6 @@ pub(crate) fn poll_confirm_keys(ui: &mut egui::Ui) -> ConfirmCancel {
     } else {
         ConfirmCancel::None
     }
-}
-
-/// Right-anchored button strip that only claims its height.
-///
-/// `with_layout(right_to_left)` would report the whole offered width as
-/// `min_size`, stretching auto-sized dialogs to the constrain rect; painting
-/// into a floating child (same trick as `float_bottom_right`) anchors the
-/// buttons to the window's own right edge while the row stays as wide as the
-/// message text alone.
-pub(crate) fn right_button_row(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui)) {
-    // Clip is the paint bound, max_rect the layout bound — anchor to the
-    // tighter of the two so the buttons land on the painted edge.
-    let right = ui.max_rect().right().min(ui.clip_rect().right());
-    let h = ui.spacing().interact_size.y;
-    let top = ui.cursor().min.y;
-    let strip = egui::Rect::from_min_max(
-        ui.cursor().min,
-        egui::pos2(right.max(ui.cursor().min.x + 1.0), top + h),
-    );
-    let mut row = ui.new_child(
-        egui::UiBuilder::new()
-            .max_rect(strip)
-            .layout(egui::Layout::right_to_left(egui::Align::Center)),
-    );
-    add(&mut row);
-    ui.add_space(h);
 }
 
 /// Cancel-only footer for record / dismiss-only dialogs **without** a title-bar
