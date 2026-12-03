@@ -107,44 +107,66 @@ fn paint_tag_suggestion(
     icon: Option<&egui::TextureHandle>,
 ) -> egui::Response {
     let Some(tex) = icon else {
-        return ui.selectable_label(selected, label);
+        return crate::widgets::list_selectable_row(ui, |ui, width| {
+            let response = ui.add(
+                egui::Button::selectable(selected, label)
+                    .wrap_mode(egui::TextWrapMode::Extend)
+                    .min_size(crate::widgets::row_min_size(ui, width)),
+            );
+            let label = label.to_owned();
+            response.widget_info(|| {
+                egui::WidgetInfo::selected(
+                    egui::WidgetType::SelectableLabel,
+                    true,
+                    selected,
+                    label.clone(),
+                )
+            });
+            response
+        });
     };
-    let side = crate::icon_cache::PROCESS_ICON_SIDE;
-    let (rect, response) = ui.allocate_exact_size(
-        crate::widgets::row_min_size(ui, ui.available_width()),
-        Sense::click(),
-    );
-    if ui.is_rect_visible(rect) {
-        let visuals = ui.style().interact_selectable(&response, selected);
-        if selected || response.hovered() {
-            ui.painter()
-                .rect_filled(rect, visuals.corner_radius, visuals.bg_fill);
+
+    crate::widgets::list_selectable_row(ui, |ui, width| {
+        let side = crate::icon_cache::PROCESS_ICON_SIDE;
+        let (rect, response) =
+            ui.allocate_exact_size(crate::widgets::row_min_size(ui, width), Sense::click());
+        if ui.is_rect_visible(rect) {
+            let visuals = ui.style().interact_selectable(&response, selected);
+            if selected || response.hovered() {
+                ui.painter()
+                    .rect_filled(rect, visuals.corner_radius, visuals.bg_fill);
+            }
+            let pad = ui.spacing().button_padding.x;
+            let icon_rect = paint_tag_icon(
+                ui,
+                tex,
+                egui::pos2(rect.left() + pad + side * 0.5, rect.center().y),
+                side,
+            );
+            let galley = ui.painter().layout_no_wrap(
+                label.to_owned(),
+                egui::TextStyle::Button.resolve(ui.style()),
+                visuals.text_color(),
+            );
+            let text_rect = egui::Rect::from_min_size(
+                egui::pos2(
+                    icon_rect.right() + TAG_ICON_GAP,
+                    rect.center().y - galley.size().y * 0.5,
+                ),
+                galley.size(),
+            );
+            crate::theme::paint_galley_centered(ui, text_rect, galley, visuals.text_color());
         }
-        let pad = ui.spacing().button_padding.x;
-        let icon_rect = paint_tag_icon(
-            ui,
-            tex,
-            egui::pos2(rect.left() + pad + side * 0.5, rect.center().y),
-            side,
-        );
-        let galley = ui.painter().layout_no_wrap(
-            label.to_owned(),
-            egui::TextStyle::Button.resolve(ui.style()),
-            visuals.text_color(),
-        );
-        let text_rect = egui::Rect::from_min_size(
-            egui::pos2(
-                icon_rect.right() + TAG_ICON_GAP,
-                rect.center().y - galley.size().y * 0.5,
-            ),
-            galley.size(),
-        );
-        crate::theme::paint_galley_centered(ui, text_rect, galley, visuals.text_color());
-    }
-    response.widget_info(|| {
-        egui::WidgetInfo::labeled(egui::WidgetType::SelectableLabel, true, label.to_owned())
-    });
-    response
+        response.widget_info(|| {
+            egui::WidgetInfo::selected(
+                egui::WidgetType::SelectableLabel,
+                true,
+                selected,
+                label.to_owned(),
+            )
+        });
+        response
+    })
 }
 
 /// True when `tag` equals `prefix` or is a nested path under it (`prefix/...`).
@@ -1549,7 +1571,8 @@ mod tests {
             let games: Vec<egui::Rect> = out
                 .shapes
                 .iter()
-                .filter_map(|clipped| match &clipped.shape {
+                .flat_map(|clipped| shape_refs(&clipped.shape))
+                .filter_map(|shape| match shape {
                     egui::Shape::Text(text) if text.galley.text() == "Game" => {
                         let visual = text.galley.mesh_bounds.translate(text.pos.to_vec2());
                         Some(if visual.is_positive() {
@@ -1564,7 +1587,8 @@ mod tests {
             let icons: Vec<egui::Rect> = out
                 .shapes
                 .iter()
-                .filter_map(|clipped| match &clipped.shape {
+                .flat_map(|clipped| shape_refs(&clipped.shape))
+                .filter_map(|shape| match shape {
                     egui::Shape::Mesh(mesh) if mesh.texture_id == tex_id => Some(mesh_bounds(mesh)),
                     _ => None,
                 })
@@ -1572,7 +1596,8 @@ mod tests {
             let pills: Vec<egui::Rect> = out
                 .shapes
                 .iter()
-                .filter_map(|clipped| match &clipped.shape {
+                .flat_map(|clipped| shape_refs(&clipped.shape))
+                .filter_map(|shape| match shape {
                     egui::Shape::Rect(rect) => Some(rect.rect),
                     _ => None,
                 })
@@ -1608,6 +1633,15 @@ mod tests {
             menu_ok,
             "program icon was not prepended in the suggestion row"
         );
+    }
+
+    fn shape_refs(shape: &egui::Shape) -> Vec<&egui::Shape> {
+        match shape {
+            egui::Shape::Vec(shapes) => std::iter::once(shape)
+                .chain(shapes.iter().flat_map(shape_refs))
+                .collect(),
+            _ => vec![shape],
+        }
     }
 
     fn mesh_bounds(mesh: &egui::Mesh) -> egui::Rect {
