@@ -946,8 +946,14 @@ impl SqyreApp {
                 self.shell
                     .open_main_right(crate::app_shell::MainRight::Variables);
             }
-            CommandKind::OpenAiMacroBuilder => self.macro_prompt_builder.open_builder(),
+            CommandKind::OpenAiMacroBuilder => {
+                // Builders share the middle pane; only one at a time.
+                self.macro_yaml_builder.open = false;
+                self.macro_prompt_builder.open_builder();
+            }
             CommandKind::OpenYamlMacroBuilder => {
+                // Builders share the middle pane; only one at a time.
+                self.macro_prompt_builder.open = false;
                 if self
                     .run_session
                     .state

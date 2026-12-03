@@ -89,6 +89,10 @@ const MIN_WIDTH_FOR_SYNC_W: f32 = 300.0;
 const WIDTH_SYNC_EPSILON: f32 = 1.0;
 /// Only persist a fraction change larger than this.
 const FRAC_PERSIST_EPSILON: f32 = 0.005;
+/// Side-panel open/close animation duration (seconds).
+const SIDE_ANIM_SECS: f32 = 0.15;
+/// Animation completion epsilon.
+const SIDE_ANIM_EPSILON: f32 = 0.001;
 
 /// Config for one push side panel.
 pub struct SideSpec<'a> {
@@ -140,22 +144,31 @@ fn show_side(
     spec: SideSpec<'_>,
     add_contents: impl FnOnce(&mut egui::Ui),
 ) {
-    // Collapsed sides render nothing; reopen from the shared top bar.
-    if !*spec.open {
-        return;
-    }
     let win_w = shell_body_width(ui);
     let frac = spec.frac.clamp(MIN_SIDE_FRAC, MAX_SIDE_FRAC);
     let panel_id = egui::Id::new(spec.id_salt);
-    sync_panel_width(ui, panel_id, win_w, frac);
+    // Animated open/close: width eases between 0 and frac*win_w. Fully
+    // collapsed renders nothing; reopen from the shared top bar.
+    let target = if *spec.open { 1.0 } else { 0.0 };
+    let anim = ui
+        .ctx()
+        .animate_value_with_time(panel_id.with("open"), target, SIDE_ANIM_SECS);
+    let cur_w = win_w * frac * anim;
+    if !*spec.open && anim <= SIDE_ANIM_EPSILON {
+        return;
+    }
+    // Skip sync at collapsed/zero so it doesn't fight the animation.
+    if anim > SIDE_ANIM_EPSILON {
+        sync_panel_width(ui, panel_id, win_w, frac * anim);
+    }
     let panel = if left {
         egui::Panel::left(spec.id_salt)
     } else {
         egui::Panel::right(spec.id_salt)
     };
     panel
-        .default_size(win_w * frac)
-        .size_range((win_w * MIN_SIDE_FRAC)..=(win_w * MAX_SIDE_FRAC))
+        .default_size(cur_w)
+        .size_range(0.0..=(win_w * MAX_SIDE_FRAC))
         .frame(egui::Frame::side_top_panel(ui.style()).inner_margin(panel_margin()))
         .show(ui, |ui| {
             ui.add_space(crate::theme::SPACE_4);
@@ -318,24 +331,24 @@ pub fn persist_setting_frac_on_drag_end(
 }
 
 /// Collapse/reopen controls in the shared top bar (replaces in-panel toggles).
-pub fn shell_toggles(app: &mut crate::SqyreApp, ui: &mut egui::Ui) {
+/// Left control sits under the brand; right control sits under window buttons.
+pub fn shell_toggle_left(app: &mut crate::SqyreApp, ui: &mut egui::Ui) {
     let left_open = app.shell.left_open;
     let left_tip = if left_open {
         "Collapse left panel"
     } else {
         "Expand left panel"
     };
-    let left_glyph = if left_open {
-        egui_phosphor::regular::CARET_LEFT
-    } else {
-        egui_phosphor::regular::CARET_RIGHT
-    };
+    let left_glyph = if left_open { "◀" } else { "▶" };
     if crate::widgets::icon_button(ui, left_glyph, left_tip).clicked() {
         let open = !left_open;
         app.shell.left_open = open;
         persist_left_open(app, open);
     }
+}
 
+/// Right-panel collapse/reopen (placed under window controls, right side).
+pub fn shell_toggle_right(app: &mut crate::SqyreApp, ui: &mut egui::Ui) {
     let right_open = match app.shell.mode {
         ShellMode::Main => app.shell.main_right_open,
         ShellMode::DataEditor => app.shell.right_open,
@@ -346,11 +359,7 @@ pub fn shell_toggles(app: &mut crate::SqyreApp, ui: &mut egui::Ui) {
     } else {
         "Expand right panel"
     };
-    let right_glyph = if right_open {
-        egui_phosphor::regular::CARET_RIGHT
-    } else {
-        egui_phosphor::regular::CARET_LEFT
-    };
+    let right_glyph = if right_open { "▶" } else { "◀" };
     if crate::widgets::icon_button(ui, right_glyph, right_tip).clicked() {
         let open = !right_open;
         match app.shell.mode {

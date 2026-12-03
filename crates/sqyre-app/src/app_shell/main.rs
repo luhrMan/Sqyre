@@ -28,7 +28,7 @@ pub fn panels(app: &mut SqyreApp, ui: &mut egui::Ui, left_frac: f32, right_frac:
                 app.settings_ui.request_open(ui.ctx());
             }
             // AI / YAML Macro builder triggers (moved from floating buttons).
-            crate::ui_toolbar::paint_builder_menu(app, ui);
+            crate::ui_toolbar::paint_builder_buttons(app, ui);
         },
     );
 

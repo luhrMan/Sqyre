@@ -72,8 +72,8 @@ fn brand_header(app: &mut SqyreApp, ui: &mut egui::Ui) {
 
     ui.with_layout(egui::Layout::left_to_right(egui::Align::Min), |ui| {
         let _ = paint_brand_button(app, ui);
-        // Shell panel collapse/reopen controls live in the shared top bar.
-        crate::app_shell::shell_toggles(app, ui);
+        // Left-panel collapse sits under the sqyre brand icon.
+        crate::app_shell::shell_toggle_left(app, ui);
 
         // Data Editor status (screen-click + status banner) lives in the top toolbar.
         if app.shell.mode == crate::app_shell::ShellMode::DataEditor {
@@ -92,6 +92,8 @@ fn brand_header(app: &mut SqyreApp, ui: &mut egui::Ui) {
                     egui::vec2(right_w, brand_band_h),
                     egui::Layout::right_to_left(egui::Align::Center),
                     |ui| {
+                        // Right-panel collapse sits under the window buttons, right side.
+                        crate::app_shell::shell_toggle_right(app, ui);
                         if undecorated {
                             crate::window_frame::window_control_buttons(ui);
                         }
@@ -478,21 +480,27 @@ fn paint_hotkey_menu(app: &mut SqyreApp, ui: &mut egui::Ui, idx: usize, running:
     app.workspace.macro_meta.hotkey_open = open;
 }
 
-/// Single icon that pops up the AI and YAML Macro Builder entries.
-pub fn paint_builder_menu(app: &mut SqyreApp, ui: &mut egui::Ui) {
-    let resp = toolbar_icon(
-        ui,
-        egui_phosphor::regular::MAGIC_WAND,
-        "Macro builders",
-        true,
-    );
-    egui::Popup::menu(&resp).show(|ui| {
-        for entry in crate::command_palette::builder_menu_entries() {
-            if crate::widgets::menu_item(ui, &entry.label, true) {
-                app.run_command(ui.ctx(), entry.kind);
-            }
+/// AI + YAML Macro Builder triggers as separate buttons (not a dropdown),
+/// plus a third option returning the macro tree to the middle pane.
+pub fn paint_builder_buttons(app: &mut SqyreApp, ui: &mut egui::Ui) {
+    for entry in crate::command_palette::builder_menu_entries() {
+        if crate::widgets::menu_item(ui, &entry.label, true) {
+            app.run_command(ui.ctx(), entry.kind);
         }
-    });
+    }
+    let tree_shown = !app.macro_prompt_builder.open && !app.macro_yaml_builder.open;
+    if toolbar_icon(
+        ui,
+        egui_phosphor::regular::TREE_STRUCTURE,
+        "Macro tree",
+        tree_shown,
+    )
+    .clicked()
+    {
+        // Close any open builder so the macro tree appears in the middle.
+        app.macro_prompt_builder.open = false;
+        app.macro_yaml_builder.open = false;
+    }
 }
 
 /// Floating delay / hotkey / builder icons pinned to the central panel's
