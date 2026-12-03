@@ -15,7 +15,7 @@ Behavioral source of truth: [`docs/examples/README.md`](../../../docs/examples/R
 
 1. Open or create the relevant map (story / rules / examples / questions / out of scope).
 2. Unresolved **Questions** are red cards—batch-ask according to root `AGENTS.md`; do not silently invent consequential behavior.
-3. Every new or changed **Example** cites a real `Test: path::fn`, and that test is added or updated in the same change.
+3. Every new or changed **Example** cites a real `Test: path::fn`, and that test is added or updated in the same change (enforced by `crates/sqyre-app/tests/map_citations.rs`).
 4. Prefer widget-local `#[cfg(test)]`; use the full-app harness only when shell wiring is required (`egui-interaction-testing`).
 
 ## Do not

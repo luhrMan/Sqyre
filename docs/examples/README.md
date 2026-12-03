@@ -12,7 +12,7 @@ Behavioral source of truth for Sqyre features (UI and runtime). Agents and human
 | **Questions** | Unresolved decisions (block or batch-ask before coding); omit the section when there are none |
 | **Out of scope** | Explicit non-goals |
 
-Rules may stand without examples when the constraint is obvious. Every **Example** must cite a real test `fn` that enforces it. New greens require a new or updated test in the same change.
+Rules may stand without examples when the constraint is obvious. Every **Example** must cite a real test `fn` that enforces it. New greens require a new or updated test in the same change. `crates/sqyre-app/tests/map_citations.rs` checks every `Test: path::fn` resolves.
 
 ## When to use
 
