@@ -14,16 +14,15 @@ Product UI picks a spacing **role** (sibling, section, dense, chip, host, nest, 
 - Scroll / popup / dialog hosts use [`chrome_inner_margin`](../../../crates/sqyre-app/src/theme/visuals.rs) / scroll helpers (see [scroll-edge.md](scroll-edge.md)).
 - Framed list selections use [`list_selectable_row`](../../../crates/sqyre-app/src/widgets/list_row.rs) (see [rect-padding.md](rect-padding.md)).
 - Hierarchy indent uses [`NEST_INDENT`](../../../crates/sqyre-ui-theme/src/lib.rs) (`SPACE_12`); double nest is `NEST_INDENT * 2`.
-- Split panes use [`PANE_PAD`](../../../crates/sqyre-app/src/widgets/sections.rs) via `split_view`.
-- Product layout floats come only from `SPACE_*`, density gaps, or the roles above. Off-scale values are allowed only for paint/hit geometry (nested chip inset, splitter width, pan/capture pads) and stay named + commented.
+- Product layout floats come only from `SPACE_*`, density gaps, or the roles above. Off-scale values are allowed only for paint/hit geometry (nested chip inset, panel size ranges, pan/capture pads) and stay named + commented.
 
 ## Examples
 
-- the one where spacing role aliases sit on the 2/4/8/12 scale → `DENSE_GAP`, `NEST_INDENT`, and `CHIP_PAD_*` match the composed tokens; `chip_inner_margin` is 4×2  
+- the one where spacing role aliases sit on the 2/4/8/12 scale → `DENSE_GAP`, `NEST_INDENT`, and `CHIP_PAD_*` match the composed tokens; `chip_inner_margin` is 4×2
   `Test: crates/sqyre-ui-theme/src/lib.rs::spacing_role_aliases_sit_on_the_scale`
-- the one where overlay tip offset uses the dense gap role → `TIP_GAP_PX` equals `DENSE_GAP`  
+- the one where overlay tip offset uses the dense gap role → `TIP_GAP_PX` equals `DENSE_GAP`
   `Test: crates/sqyre-overlay/src/os_popup.rs::tip_gap_matches_dense_gap_role`
-- the one where overlay panel corner uses the dense gap role → `PANEL_CORNER` equals `DENSE_GAP`  
+- the one where overlay panel corner uses the dense gap role → `PANEL_CORNER` equals `DENSE_GAP`
   `Test: crates/sqyre-app/src/overlay_chrome.rs::overlay_chrome_uses_shared_tokens`
 
 ## Questions

@@ -40,7 +40,8 @@ Rules may stand without examples when the constraint is obvious. Every **Example
 | Layout spacing uses relationship roles | [ui/spacing-roles.md](ui/spacing-roles.md) |
 | Search-area cell pick adds and removes rectangles | [ui/collection-cell-pick.md](ui/collection-cell-pick.md) |
 | Layout chrome write-back | [ui/persisted-ui.md](ui/persisted-ui.md) |
-| Main window header two-band stack | [ui/main-header.md](ui/main-header.md) |
+| Main header macro identity and shell-control separation | [ui/main-header.md](ui/main-header.md) |
+| App shell push panels (Main / DE / Settings) | [ui/app-shell.md](ui/app-shell.md) |
 
 ### Product UX
 
