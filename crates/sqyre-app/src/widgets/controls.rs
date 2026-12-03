@@ -93,18 +93,19 @@ pub fn image_icon_button(
 /// Consolidated `icon name` navigation button. `icon name`, no button
 /// background, `name` stays the accessible label. Same shape everywhere.
 pub fn nav_button(ui: &mut egui::Ui, icon: &str, name: &str, selected: bool) -> egui::Response {
-    // Button-similar nav: not keyboard-selectable (no focus ring), no resting
-    // frame, hover highlight + `selected` styling, text not user-selectable.
-    ui.horizontal(|ui| {
-        ui.label(icon);
-        ui.add(
-            egui::Button::new(name)
-                .selected(selected)
-                .sense(egui::Sense::CLICK)
-                .truncate(),
-        )
-    })
-    .inner
+    // Icon-only nav button: no text shown, no text selection/drag, not keyboard-
+    // focusable, no resting frame; hover highlight + `selected`; `name` is the
+    // AccessKit / hover label. Button-similar.
+    let enabled = ui.is_enabled();
+    let resp = ui.add(
+        egui::Button::new(icon)
+            .selected(selected)
+            .sense(egui::Sense::CLICK),
+    );
+    resp.widget_info(|| {
+        egui::WidgetInfo::labeled(egui::WidgetType::Button, enabled, name.to_owned())
+    });
+    resp.on_hover_text(name)
 }
 
 pub fn icon_button(ui: &mut egui::Ui, glyph: &str, tip: &str) -> egui::Response {
