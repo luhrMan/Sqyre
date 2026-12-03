@@ -38,7 +38,7 @@ pub fn paint_collection_cell_picker(
             ),
             crate::action_tooltip::help::DE_COLLECTION_CELL_ZOOM,
         );
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+        crate::widgets::right_button_row(ui, |ui| {
             if ui
                 .add_enabled(
                     pick.view.needs_reset_button(),

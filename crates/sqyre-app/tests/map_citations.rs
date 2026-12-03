@@ -81,9 +81,16 @@ fn every_example_test_citation_resolves() {
                 let after = &rest[start + "`Test: ".len()..];
                 let Some(end) = after.find('`') else { break };
                 let citation = &after[..end];
-                checked += 1;
-                if let Some(problem) = check_citation(&root, citation) {
-                    problems.push(format!("{}:{}: {problem}", file.display(), lineno + 1));
+                // Real citations point at a `.rs` file; skip `Test: path::fn`
+                // used in prose about the contract itself.
+                let is_citation = citation
+                    .split_once("::")
+                    .is_some_and(|(rel_path, _)| rel_path.ends_with(".rs"));
+                if is_citation {
+                    checked += 1;
+                    if let Some(problem) = check_citation(&root, citation) {
+                        problems.push(format!("{}:{}: {problem}", file.display(), lineno + 1));
+                    }
                 }
                 rest = &after[end + 1..];
             }

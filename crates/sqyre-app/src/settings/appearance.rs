@@ -262,8 +262,7 @@ impl SettingsUi {
                 ui.horizontal_wrapped(|ui| {
                     ui.label(label);
                     // Keep right-aligned controls clear of the floating V-bar overlay.
-                    crate::widgets::clamp_row_right_to_clip(ui);
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    crate::widgets::right_button_row(ui, |ui| {
                         if settings_reset_btn(ui, "Reset to default").clicked() {
                             self.settings.ui.action_colors.set(key, String::new());
                             clear_custom_action_color(key);
