@@ -29,7 +29,7 @@ pub fn paint_action_edit_header(
             }
             if show_close {
                 // Close is the rightmost control; Save sits just to its left.
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                crate::widgets::right_button_row(ui, |ui| {
                     if crate::widgets::cancel_icon_button(ui, crate::help_text::EDIT_TIP_CLOSE)
                         .clicked()
                     {
