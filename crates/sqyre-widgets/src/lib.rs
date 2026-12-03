@@ -82,6 +82,75 @@ pub fn poll_confirm_keys(ui: &mut egui::Ui) -> ConfirmCancel {
     }
 }
 
+fn confirm_button(ui: &mut egui::Ui, label: &str, kind: ConfirmKind) -> egui::Response {
+    match kind {
+        ConfirmKind::Primary => ui.button(label),
+        ConfirmKind::Destructive => {
+            ui.button(egui::RichText::new(label).color(sqyre_ui_theme::MACRO_STOP))
+        }
+    }
+}
+
+/// Red `✕` cancel beside a green `✓` confirm at the right edge — the icon pair
+/// reads as no / yes. `confirm_label` is the action verb (**Delete**,
+/// **Overwrite**, …), kept as the check button's hover text and AccessKit name.
+/// `Enter` confirms and `Esc` cancels.
+pub fn confirm_cancel_row(ui: &mut egui::Ui, confirm_label: &str, ready: bool) -> ConfirmCancel {
+    let mut out = ConfirmCancel::None;
+    right_button_row(ui, |ui| {
+        // Confirm (click + Enter) is gated on `ready`; Cancel / Esc always work.
+        ui.add_enabled_ui(ready, |ui| {
+            if confirm_icon_button(ui, confirm_label).clicked() {
+                out = ConfirmCancel::Confirm;
+            }
+        });
+        if cancel_icon_button(ui, "Cancel").clicked() {
+            out = ConfirmCancel::Cancel;
+        }
+    });
+    if out == ConfirmCancel::None {
+        match poll_confirm_keys(ui) {
+            ConfirmCancel::Cancel => out = ConfirmCancel::Cancel,
+            ConfirmCancel::Confirm if ready => out = ConfirmCancel::Confirm,
+            _ => {}
+        }
+    }
+    out
+}
+
+/// Cancel + one or more labeled choice buttons, right-aligned.
+///
+/// `Esc` → Cancel. `Enter` → `enter_choice` when `Some`.
+pub fn confirm_choice_row(
+    ui: &mut egui::Ui,
+    choices: &[(&str, ConfirmKind)],
+    enter_choice: Option<usize>,
+) -> ConfirmChoice {
+    let mut out = ConfirmChoice::None;
+    right_button_row(ui, |ui| {
+        for (i, (label, kind)) in choices.iter().enumerate().rev() {
+            if confirm_button(ui, label, *kind).clicked() {
+                out = ConfirmChoice::Choice(i);
+            }
+        }
+        if cancel_icon_button(ui, "Cancel").clicked() {
+            out = ConfirmChoice::Cancel;
+        }
+    });
+    if out == ConfirmChoice::None {
+        match poll_confirm_keys(ui) {
+            ConfirmCancel::Cancel => out = ConfirmChoice::Cancel,
+            ConfirmCancel::Confirm => {
+                if let Some(i) = enter_choice.filter(|i| *i < choices.len()) {
+                    out = ConfirmChoice::Choice(i);
+                }
+            }
+            ConfirmCancel::None => {}
+        }
+    }
+    out
+}
+
 // ---- shared icon buttons (portable; no app `pair` dep) ----
 
 /// Temp id marking that an icon button owned the press (paired labels read this).
@@ -227,5 +296,96 @@ impl<'a> IconButton<'a> {
 impl egui::Widget for IconButton<'_> {
     fn ui(self, ui: &mut egui::Ui) -> egui::Response {
         icon_button_inner(ui, self.glyph, self.tip, self.color)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use egui::{Event, Key, Modifiers, RawInput};
+
+    #[test]
+    fn confirm_row_right_aligns_without_inflating_width() {
+        let ctx = egui::Context::default();
+        let mut min_right = f32::NAN;
+        let mut content_right = f32::NAN;
+        ctx.run_ui(RawInput::default(), |ui| {
+            ui.set_max_width(320.0);
+            assert_eq!(confirm_cancel_row(ui, "Delete", true), ConfirmCancel::None);
+            min_right = ui.min_rect().right();
+            content_right = ui.max_rect().right();
+        })
+        .drop_without_applying_deltas();
+        // The row only claims its height: auto-sized dialogs must not widen to
+        // the offered rect just to host right-aligned buttons.
+        assert!(
+            min_right < content_right - 200.0,
+            "row min width must not reach the right edge ({min_right} vs {content_right})"
+        );
+        let button_right = ctx.viewport(|v| {
+            v.prev_pass
+                .widgets
+                .get_layer(egui::LayerId::background())
+                .filter(|w| w.sense.senses_click())
+                .map(|w| w.rect.right())
+                .fold(f32::NEG_INFINITY, f32::max)
+        });
+        assert!(
+            button_right >= content_right - 1.0,
+            "confirm button must anchor to the right edge ({button_right} vs {content_right})"
+        );
+    }
+
+    #[test]
+    fn confirm_choice_row_enter_selects_enter_choice() {
+        let choices = [
+            ("Overwrite", ConfirmKind::Destructive),
+            ("Merge", ConfirmKind::Primary),
+        ];
+        let ctx = egui::Context::default();
+        ctx.run_ui(RawInput::default(), |ui| {
+            assert_eq!(
+                confirm_choice_row(ui, &choices, Some(0)),
+                ConfirmChoice::None
+            );
+        })
+        .drop_without_applying_deltas();
+
+        ctx.run_ui(enter_press(), |ui| {
+            assert_eq!(
+                confirm_choice_row(ui, &choices, Some(0)),
+                ConfirmChoice::Choice(0)
+            );
+        })
+        .drop_without_applying_deltas();
+
+        ctx.run_ui(enter_press(), |ui| {
+            assert_eq!(
+                confirm_choice_row(ui, &choices, Some(1)),
+                ConfirmChoice::Choice(1)
+            );
+        })
+        .drop_without_applying_deltas();
+
+        ctx.run_ui(enter_press(), |ui| {
+            assert_eq!(
+                confirm_choice_row(ui, &choices, None),
+                ConfirmChoice::None,
+                "Enter with no enter_choice must not pick a button"
+            );
+        })
+        .drop_without_applying_deltas();
+    }
+
+    fn enter_press() -> RawInput {
+        let mut input = RawInput::default();
+        input.events.push(Event::Key {
+            key: Key::Enter,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: Modifiers::NONE,
+        });
+        input
     }
 }
