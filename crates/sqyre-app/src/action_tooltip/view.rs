@@ -19,16 +19,19 @@ pub(super) fn view_tip_area_id(action_id: ActionId) -> egui::Id {
     egui::Id::new(("action_hover_tip", action_id))
 }
 
-/// Primary press outside a pinned view tip, once it has already been on screen.
-pub(super) fn view_tip_pressed_outside(ctx: &egui::Context, tip_id: egui::Id) -> bool {
+/// Dismissing press on a pinned view tip, once it has already been on screen:
+/// a primary press outside the tip, or a secondary (right-click) press anywhere.
+pub(super) fn view_tip_press_dismisses(ctx: &egui::Context, tip_id: egui::Id) -> bool {
     let layer = egui::LayerId::new(Order::Tooltip, tip_id);
     let was_open = ctx.memory(|m| m.areas().visible_last_frame(&layer));
     if !was_open {
         return false;
     }
-    let Some(pos) = ctx.input(|i| {
-        if i.pointer.button_pressed(egui::PointerButton::Primary) {
-            i.pointer.interact_pos()
+    let Some((pos, secondary)) = ctx.input(|i| {
+        let primary = i.pointer.button_pressed(egui::PointerButton::Primary);
+        let secondary = i.pointer.button_pressed(egui::PointerButton::Secondary);
+        if primary || secondary {
+            i.pointer.interact_pos().map(|p| (p, secondary))
         } else {
             None
         }
@@ -36,15 +39,19 @@ pub(super) fn view_tip_pressed_outside(ctx: &egui::Context, tip_id: egui::Id) ->
         return false;
     };
     if ctx
-        .memory(|m| m.area_rect(tip_id))
-        .is_some_and(|rect| rect.contains(pos))
+        .layer_id_at(pos)
+        .is_some_and(|hit| hit.order > Order::Tooltip)
     {
         return false;
     }
+    let inside = ctx
+        .memory(|m| m.area_rect(tip_id))
+        .is_some_and(|rect| rect.contains(pos));
+    if inside {
+        // Left press inside drags; right-click press dismisses.
+        return secondary;
+    }
     if let Some(hit) = ctx.layer_id_at(pos) {
-        if hit.order > Order::Tooltip {
-            return false;
-        }
         if hit == layer || ctx.memory(|m| m.areas().parent_layer(hit) == Some(layer)) {
             return false;
         }

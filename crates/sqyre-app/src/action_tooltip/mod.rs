@@ -25,7 +25,7 @@ use edit_shell::edit_tip_area_id;
 use edit_shell::show_edit_window;
 use geom::TIP_FALLBACK_ORIGIN;
 pub(crate) use view::{claim_view_tip_scroll, show_action_view_tip};
-use view::{show_view_tip, view_tip_area_id, view_tip_pressed_outside};
+use view::{show_view_tip, view_tip_area_id, view_tip_press_dismisses};
 
 /// Pinned edit payload (boxed so [`TooltipState`] stays small).
 #[derive(Debug, Clone)]
@@ -446,7 +446,7 @@ pub fn show(
                 let armed = ctx
                     .data(|d| d.get_temp::<u64>(arm_key))
                     .is_some_and(|prev| prev + 1 == pass);
-                if armed && view_tip_pressed_outside(ctx, tip_id) {
+                if armed && view_tip_press_dismisses(ctx, tip_id) {
                     state.dismiss_view();
                 } else if matches!(
                     state,
@@ -1091,6 +1091,71 @@ mod tests {
         );
         host.frame(TipHarness::pointer(outside, true));
         assert!(!host.is_pinned(), "a later press outside dismisses the tip");
+        assert!(matches!(host.harness.state, TooltipState::Hidden));
+    }
+
+    #[test]
+    fn pinned_view_right_click_dismisses() {
+        let action = wait_action(40);
+        let pin_at = egui::pos2(280.0, 160.0);
+        let mut host = ViewTipHost::pinned(&action, pin_at);
+
+        // Pin-frame press must not dismiss (arm after the first pinned frame).
+        let outside = egui::pos2(8.0, 8.0);
+        host.frame(TipHarness::pointer_button(
+            outside,
+            egui::PointerButton::Secondary,
+            true,
+        ));
+        assert!(
+            host.is_pinned(),
+            "a right press on the pin frame must not dismiss"
+        );
+
+        host.frame(Vec::new());
+        let tip = host.tip_rect();
+        assert!(
+            !tip.contains(outside),
+            "test press {outside:?} landed inside the tip {tip:?}"
+        );
+        // Release alone must not dismiss — only the press does.
+        host.frame(TipHarness::pointer_button(
+            outside,
+            egui::PointerButton::Secondary,
+            false,
+        ));
+        assert!(
+            host.is_pinned(),
+            "a right release outside must not dismiss the tip"
+        );
+        host.frame(TipHarness::pointer_button(
+            outside,
+            egui::PointerButton::Secondary,
+            true,
+        ));
+        assert!(
+            !host.is_pinned(),
+            "a later right press outside dismisses the tip"
+        );
+        assert!(matches!(host.harness.state, TooltipState::Hidden));
+    }
+
+    #[test]
+    fn pinned_view_right_click_inside_dismisses() {
+        let action = wait_action(40);
+        let pin_at = egui::pos2(280.0, 160.0);
+        let mut host = ViewTipHost::pinned(&action, pin_at);
+        host.frame(Vec::new());
+        host.frame(Vec::new());
+        let inside = host.tip_rect().center();
+        assert!(host.tip_rect().contains(inside));
+        // Left press inside would drag; right-click press dismisses.
+        host.frame(TipHarness::pointer_button(
+            inside,
+            egui::PointerButton::Secondary,
+            true,
+        ));
+        assert!(!host.is_pinned(), "a right press inside dismisses the tip");
         assert!(matches!(host.harness.state, TooltipState::Hidden));
     }
 

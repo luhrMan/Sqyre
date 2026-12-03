@@ -68,11 +68,19 @@ impl TipHarness {
     }
 
     pub fn pointer(pos: egui::Pos2, pressed: bool) -> Vec<egui::Event> {
+        Self::pointer_button(pos, egui::PointerButton::Primary, pressed)
+    }
+
+    pub fn pointer_button(
+        pos: egui::Pos2,
+        button: egui::PointerButton,
+        pressed: bool,
+    ) -> Vec<egui::Event> {
         vec![
             egui::Event::PointerMoved(pos),
             egui::Event::PointerButton {
                 pos,
-                button: egui::PointerButton::Primary,
+                button,
                 pressed,
                 modifiers: egui::Modifiers::NONE,
             },
