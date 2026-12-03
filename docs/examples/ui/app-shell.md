@@ -7,6 +7,8 @@ One shared push-panel shell (top toolbar, collapsible left nav, middle, collapsi
 ## Rules
 
 - Left and right sides are egui push panels; collapsing a side grows the middle.
+- Collapse/reopen controls live in the shared top bar (`app_shell::shell_toggles`); a collapsed side renders nothing (no strip).
+- Navigation buttons keep their icons (Main `📁`/`⚙`, shell `◀`/`▶`, back `←`).
 - Main left navigates to Data Editor / Settings only.
 - Main macro-tree toolbar selects Macro list, Add Action, or Variables; the right panel shows exactly one of those payloads (last control wins).
 - Data Editor left lists model tabs; right lists entities for the active tab; middle is the form.
@@ -16,18 +18,18 @@ One shared push-panel shell (top toolbar, collapsible left nav, middle, collapsi
 
 ## Examples
 
-- the one where opening Variables from a command forces Main mode and opens the right panel  
-  `Test: crates/sqyre-app/src/app_shell.rs::open_main_right_forces_main_mode_and_opens_panel`
-- the one where opening Data Editor mode opens both side panels  
-  `Test: crates/sqyre-app/src/app_shell.rs::open_mode_opens_both_sides_for_editor_surfaces`
-- the one where Main navigation and Macro list controls are used  
+- the one where opening Variables from a command forces Main mode and opens the right panel
+  `Test: crates/sqyre-app/src/app_shell/mod.rs::open_main_right_forces_main_mode_and_opens_panel`
+- the one where opening Data Editor mode opens both side panels
+  `Test: crates/sqyre-app/src/app_shell/mod.rs::open_mode_opens_both_sides_for_editor_surfaces`
+- the one where Main navigation and Macro list controls are used
   `Test: crates/sqyre-app/tests/ui_interaction.rs::shell_navigation_and_macro_list_controls`
-- the one where toolbar controls switch the Main right payload → only the selected payload is visible  
+- the one where toolbar controls switch the Main right payload → only the selected payload is visible
   `Test: crates/sqyre-app/tests/ui_interaction.rs::main_right_payload_switches_from_toolbar`
-- the one where arbitrary shell children collapse and reopen → both sides provide the same inherited toggle and the middle grows  
-  `Test: crates/sqyre-app/src/app_shell.rs::side_children_inherit_collapse_and_reopen_controls`
-- the one where an arbitrary shell side is dragged → write-back happens only on release and idle window resize preserves the fraction  
-  `Test: crates/sqyre-app/src/app_shell.rs::side_width_writes_only_on_drag_end_and_tracks_window_resize`
+- the one where a side is collapsed → side renders nothing, middle grows, reopen from the shared top bar
+  `Test: crates/sqyre-app/src/app_shell/mod.rs::collapsed_side_renders_nothing_and_middle_grows`
+- the one where an arbitrary shell side is dragged → write-back happens only on release and idle window resize preserves the fraction
+  `Test: crates/sqyre-app/src/app_shell/mod.rs::side_width_writes_only_on_drag_end_and_tracks_window_resize`
 
 ## Questions
 

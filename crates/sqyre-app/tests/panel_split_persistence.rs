@@ -21,7 +21,6 @@ const WIDTH_MATCH_EPSILON: f32 = 0.02;
 struct PanelCase {
     name: &'static str,
     panel_id: &'static str,
-    panel_edge: PanelEdge,
     /// Extra setup to open the surface owning the panel.
     open: fn(&mut sqyre_app::SqyreApp),
     /// Persisted fraction field under test.
@@ -30,11 +29,6 @@ struct PanelCase {
     default_frac: f32,
     /// Starting persisted fraction for the drag/resize phases.
     start_frac: f32,
-}
-
-enum PanelEdge {
-    /// Right panel: leading edge is on the left.
-    RightLeading,
 }
 
 fn panel_size(ctx: &egui::Context, panel_id: &str) -> egui::Vec2 {
@@ -48,7 +42,6 @@ const CASES: &[PanelCase] = &[
     PanelCase {
         name: "Main right",
         panel_id: "shell_main_right",
-        panel_edge: PanelEdge::RightLeading,
         open: |_| {},
         read: |s| s.ui.main_right_split,
         write: |ui, v| ui.main_right_split = v,
@@ -58,7 +51,6 @@ const CASES: &[PanelCase] = &[
     PanelCase {
         name: "Data Editor entity panel",
         panel_id: "shell_de_right",
-        panel_edge: PanelEdge::RightLeading,
         open: |app| app.open_data_editor_programs_for_docs(),
         read: |s| s.ui.data_editor_right_split,
         write: |ui, v| ui.data_editor_right_split = v,
@@ -85,9 +77,7 @@ fn side_panel_persisted_setting_smoke() {
         );
 
         // Drag widen → exactly this field changes, disk round-trip, restart.
-        let edge_x = match case.panel_edge {
-            PanelEdge::RightLeading => h.ctx.content_rect().right() - start_w,
-        };
+        let edge_x = h.ctx.content_rect().right() - start_w;
         let start = egui::pos2(edge_x + 2.0, WIN[1] / 2.0);
         let end = egui::pos2(edge_x - WIDEN_PX, WIN[1] / 2.0);
         h.hover_at(start);

@@ -48,11 +48,13 @@ impl StatusBanner {
     }
 
     /// Paint the current status line, if any.
-    pub(crate) fn paint(&self, ui: &mut egui::Ui) {
+    /// Returns true if a status line was painted.
+    pub(crate) fn paint(&self, ui: &mut egui::Ui) -> bool {
         let Some(msg) = &self.status else {
-            return;
+            return false;
         };
         Self::paint_line(ui, msg, self.status_error);
+        true
     }
 
     /// Paint an ok line, or an error icon whose hover tooltip carries `msg`.

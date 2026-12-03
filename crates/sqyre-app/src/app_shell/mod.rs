@@ -45,7 +45,7 @@ impl Default for AppShell {
             left_open: true,
             main_right_open: true,
             right_open: true,
-            left_frac: 0.18,
+            left_frac: DEFAULT_APP_SHELL_LEFT_FRAC,
         }
     }
 }
@@ -81,7 +81,14 @@ impl AppShell {
     }
 }
 
-pub use sqyre_persist::{MAX_SIDE_FRAC, MIN_SIDE_FRAC};
+pub use sqyre_persist::{DEFAULT_APP_SHELL_LEFT_FRAC, MAX_SIDE_FRAC, MIN_SIDE_FRAC};
+
+/// Below this viewport width, panel-width sync + persistence are skipped.
+const MIN_WIDTH_FOR_SYNC_W: f32 = 300.0;
+/// Re-apply `PanelState` width when it drifts from the target by this many px.
+const WIDTH_SYNC_EPSILON: f32 = 1.0;
+/// Only persist a fraction change larger than this.
+const FRAC_PERSIST_EPSILON: f32 = 0.005;
 
 /// Config for one push side panel.
 pub struct SideSpec<'a> {
@@ -100,7 +107,7 @@ fn panel_margin() -> egui::Margin {
 }
 
 fn sync_panel_width(ui: &egui::Ui, panel_id: egui::Id, win_w: f32, frac: f32) {
-    if win_w < 300.0
+    if win_w < MIN_WIDTH_FOR_SYNC_W
         || ui
             .ctx()
             .read_response(panel_id.with("__resize"))
@@ -110,7 +117,7 @@ fn sync_panel_width(ui: &egui::Ui, panel_id: egui::Id, win_w: f32, frac: f32) {
     }
     if let Some(mut state) = egui::containers::panel::PanelState::load(ui.ctx(), panel_id) {
         let want_w = win_w * frac;
-        if (state.size().x - want_w).abs() > 1.0 {
+        if (state.size().x - want_w).abs() > WIDTH_SYNC_EPSILON {
             state.outer_rect = egui::Rect::from_min_size(
                 state.outer_rect.min,
                 egui::vec2(want_w, state.outer_rect.height()),
@@ -124,7 +131,7 @@ fn shell_body_width(ui: &egui::Ui) -> f32 {
     // Panel::show shrinks the parent Ui's remaining rect. Use the stable
     // viewport width so the right fraction and its persisted value do not
     // depend on whether the left panel has already been painted.
-    ui.ctx().content_rect().width().max(1.0)
+    ui.ctx().content_rect().width().max(WIDTH_SYNC_EPSILON)
 }
 
 fn show_side(
@@ -133,72 +140,29 @@ fn show_side(
     spec: SideSpec<'_>,
     add_contents: impl FnOnce(&mut egui::Ui),
 ) {
+    // Collapsed sides render nothing; reopen from the shared top bar.
+    if !*spec.open {
+        return;
+    }
     let win_w = shell_body_width(ui);
     let frac = spec.frac.clamp(MIN_SIDE_FRAC, MAX_SIDE_FRAC);
     let panel_id = egui::Id::new(spec.id_salt);
     sync_panel_width(ui, panel_id, win_w, frac);
-    let mut open = *spec.open;
-    let collapsed_id = format!("{}_collapsed", spec.id_salt);
-    let collapsed_panel = if left {
-        egui::Panel::left(collapsed_id)
-    } else {
-        egui::Panel::right(collapsed_id)
-    };
-    let collapsed_w = crate::widgets::icon_btn_side(ui) + 2.0 * crate::theme::SPACE_2;
-    let collapsed_panel = collapsed_panel.exact_size(collapsed_w).frame(
-        egui::Frame::side_top_panel(ui.style()).inner_margin(egui::Margin {
-            left: crate::theme::SPACE_2 as i8,
-            right: crate::theme::SPACE_2 as i8,
-            top: crate::theme::SPACE_2 as i8,
-            bottom: crate::theme::SPACE_8 as i8,
-        }),
-    );
-    let expanded_panel = if left {
+    let panel = if left {
         egui::Panel::left(spec.id_salt)
     } else {
         egui::Panel::right(spec.id_salt)
     };
-    let expanded_panel = expanded_panel
+    panel
         .default_size(win_w * frac)
         .size_range((win_w * MIN_SIDE_FRAC)..=(win_w * MAX_SIDE_FRAC))
-        .frame(egui::Frame::side_top_panel(ui.style()).inner_margin(panel_margin()));
-    let mut toggle = false;
-    egui::Panel::show_switched(
-        ui,
-        &mut open,
-        collapsed_panel,
-        expanded_panel,
-        |ui, expanded| {
-            let (glyph, tip) = match (left, expanded) {
-                (true, true) => ("◀", "Collapse left panel"),
-                (true, false) => ("▶", "Expand left panel"),
-                (false, true) => ("▶", "Collapse right panel"),
-                (false, false) => ("◀", "Expand right panel"),
-            };
-            let layout = if left {
-                egui::Layout::right_to_left(egui::Align::Center)
-            } else {
-                egui::Layout::left_to_right(egui::Align::Center)
-            };
-            ui.horizontal(|ui| {
-                ui.with_layout(layout, |ui| {
-                    if crate::widgets::icon_button(ui, glyph, tip).clicked() {
-                        toggle = true;
-                    }
-                });
-            });
-            if expanded {
-                ui.add_space(crate::theme::SPACE_4);
-                let pane_w = ui.available_width();
-                ui.set_max_width(pane_w);
-                add_contents(ui);
-            }
-        },
-    );
-    if toggle {
-        open = !open;
-    }
-    *spec.open = open;
+        .frame(egui::Frame::side_top_panel(ui.style()).inner_margin(panel_margin()))
+        .show(ui, |ui| {
+            ui.add_space(crate::theme::SPACE_4);
+            let pane_w = ui.available_width();
+            ui.set_max_width(pane_w);
+            add_contents(ui);
+        });
 }
 
 /// Push left panel (collapsible). Call before the right panel and CentralPanel.
@@ -226,7 +190,7 @@ pub fn persist_frac_on_drag_end(
     save: impl FnOnce(),
 ) {
     let win_w = shell_body_width(ui);
-    if win_w < 300.0 {
+    if win_w < MIN_WIDTH_FOR_SYNC_W {
         return;
     }
     let panel_id = egui::Id::new(id_salt);
@@ -241,7 +205,7 @@ pub fn persist_frac_on_drag_end(
         return;
     };
     let frac = (state.size().x / win_w).clamp(min_frac, max_frac);
-    if (frac - *stored).abs() > 0.005 {
+    if (frac - *stored).abs() > FRAC_PERSIST_EPSILON {
         *stored = frac;
         save();
     }
@@ -260,31 +224,48 @@ pub fn left_panel_id(mode: ShellMode) -> &'static str {
     }
 }
 
-/// Persist `app_shell_left_open`.
-pub fn persist_left_open(app: &mut crate::SqyreApp, open: bool) {
-    if app.settings_ui.settings().ui.app_shell_left_open == open {
+/// Persist a boolean layout-chrome flag on user gesture + save settings.
+fn persist_ui_bool(
+    app: &mut crate::SqyreApp,
+    read: fn(&sqyre_persist::UiLayout) -> bool,
+    write: fn(&mut sqyre_persist::UiLayout, bool),
+    value: bool,
+) {
+    if read(&app.settings_ui.settings().ui) == value {
         return;
     }
-    app.settings_ui.settings_mut().ui.app_shell_left_open = open;
+    write(&mut app.settings_ui.settings_mut().ui, value);
     let _ = app.settings_ui.save_settings();
+}
+
+/// Persist `app_shell_left_open`.
+pub fn persist_left_open(app: &mut crate::SqyreApp, open: bool) {
+    persist_ui_bool(
+        app,
+        |u| u.app_shell_left_open,
+        |u, v| u.app_shell_left_open = v,
+        open,
+    );
 }
 
 /// Persist `app_shell_main_right_open`.
 pub fn persist_main_right_open(app: &mut crate::SqyreApp, open: bool) {
-    if app.settings_ui.settings().ui.app_shell_main_right_open == open {
-        return;
-    }
-    app.settings_ui.settings_mut().ui.app_shell_main_right_open = open;
-    let _ = app.settings_ui.save_settings();
+    persist_ui_bool(
+        app,
+        |u| u.app_shell_main_right_open,
+        |u, v| u.app_shell_main_right_open = v,
+        open,
+    );
 }
 
 /// Persist `app_shell_right_open`.
 pub fn persist_right_open(app: &mut crate::SqyreApp, open: bool) {
-    if app.settings_ui.settings().ui.app_shell_right_open == open {
-        return;
-    }
-    app.settings_ui.settings_mut().ui.app_shell_right_open = open;
-    let _ = app.settings_ui.save_settings();
+    persist_ui_bool(
+        app,
+        |u| u.app_shell_right_open,
+        |u, v| u.app_shell_right_open = v,
+        open,
+    );
 }
 
 /// Copy left-open state out of the shell, run `add_contents`, sync back.
@@ -333,6 +314,56 @@ pub fn persist_setting_frac_on_drag_end(
     if need_save {
         set(app, split);
         let _ = app.settings_ui.save_settings();
+    }
+}
+
+/// Collapse/reopen controls in the shared top bar (replaces in-panel toggles).
+pub fn shell_toggles(app: &mut crate::SqyreApp, ui: &mut egui::Ui) {
+    let left_open = app.shell.left_open;
+    let left_tip = if left_open {
+        "Collapse left panel"
+    } else {
+        "Expand left panel"
+    };
+    let left_glyph = if left_open {
+        egui_phosphor::regular::CARET_LEFT
+    } else {
+        egui_phosphor::regular::CARET_RIGHT
+    };
+    if crate::widgets::icon_button(ui, left_glyph, left_tip).clicked() {
+        let open = !left_open;
+        app.shell.left_open = open;
+        persist_left_open(app, open);
+    }
+
+    let right_open = match app.shell.mode {
+        ShellMode::Main => app.shell.main_right_open,
+        ShellMode::DataEditor => app.shell.right_open,
+        ShellMode::Settings => return,
+    };
+    let right_tip = if right_open {
+        "Collapse right panel"
+    } else {
+        "Expand right panel"
+    };
+    let right_glyph = if right_open {
+        egui_phosphor::regular::CARET_RIGHT
+    } else {
+        egui_phosphor::regular::CARET_LEFT
+    };
+    if crate::widgets::icon_button(ui, right_glyph, right_tip).clicked() {
+        let open = !right_open;
+        match app.shell.mode {
+            ShellMode::Main => {
+                app.shell.main_right_open = open;
+                persist_main_right_open(app, open);
+            }
+            ShellMode::DataEditor => {
+                app.shell.right_open = open;
+                persist_right_open(app, open);
+            }
+            ShellMode::Settings => {}
+        }
     }
 }
 
@@ -396,6 +427,12 @@ mod tests {
     use super::*;
     use egui_kittest::kittest::Queryable;
 
+    const INITIAL_RIGHT_FRAC: f32 = 0.30;
+    const FIXTURE_WIN_W: f32 = 1000.0;
+    const FIXTURE_WIN_H: f32 = 700.0;
+    const RESIZED_WIN_W: f32 = 800.0;
+    const DRAG_WIDEN_PX: f32 = 120.0;
+
     struct ShellFixture {
         left_open: bool,
         right_open: bool,
@@ -410,8 +447,8 @@ mod tests {
             Self {
                 left_open: true,
                 right_open: true,
-                left_frac: 0.18,
-                right_frac: 0.30,
+                left_frac: DEFAULT_APP_SHELL_LEFT_FRAC,
+                right_frac: INITIAL_RIGHT_FRAC,
                 saves: 0,
                 middle_rect: egui::Rect::NOTHING,
             }
@@ -467,7 +504,7 @@ mod tests {
 
     fn fixture() -> egui_kittest::Harness<'static, ShellFixture> {
         egui_kittest::Harness::builder()
-            .with_size(egui::vec2(1000.0, 700.0))
+            .with_size(egui::vec2(FIXTURE_WIN_W, FIXTURE_WIN_H))
             .build_ui_state(|ui, fixture| fixture.show(ui), ShellFixture::default())
     }
 
@@ -479,27 +516,28 @@ mod tests {
     }
 
     #[test]
-    fn side_children_inherit_collapse_and_reopen_controls() {
+    fn collapsed_side_renders_nothing_and_middle_grows() {
+        // `shell_toggles` (shared top bar) drives `open`; the side renders
+        // nothing when collapsed and the middle reclaims the width. Generic
+        // over arbitrary shell children.
         let mut h = fixture();
         h.run();
         let middle_before = h.state().middle_rect;
 
-        h.get_by_label("Collapse left panel").click();
+        h.state_mut().left_open = false;
         h.run();
         assert!(h.query_by_label("left child").is_none());
-        let middle_after_left = h.state().middle_rect;
-        assert!(middle_after_left.left() < middle_before.left());
-        h.get_by_label("Expand left panel").click();
-        h.run();
-        h.get_by_label("left child");
+        assert!(h.state().middle_rect.left() < middle_before.left());
 
-        h.get_by_label("Collapse right panel").click();
+        h.state_mut().right_open = false;
         h.run();
         assert!(h.query_by_label("right child").is_none());
-        let middle_after_right = h.state().middle_rect;
-        assert!(middle_after_right.right() > middle_before.right());
-        h.get_by_label("Expand right panel").click();
+        assert!(h.state().middle_rect.right() > middle_before.right());
+
+        h.state_mut().left_open = true;
+        h.state_mut().right_open = true;
         h.run();
+        h.get_by_label("left child");
         h.get_by_label("right child");
     }
 
@@ -513,26 +551,26 @@ mod tests {
             .expect("fixture resize handle")
             .rect
             .center();
-        let end = egui::pos2(start.x - 120.0, start.y);
+        let end = egui::pos2(start.x - DRAG_WIDEN_PX, start.y);
 
         h.hover_at(start);
         h.drag_at(start);
         h.hover_at(end);
         h.run();
-        assert_eq!(h.state().right_frac, 0.30);
+        assert_eq!(h.state().right_frac, INITIAL_RIGHT_FRAC);
         assert_eq!(h.state().saves, 0);
         h.drop_at(end);
         h.run();
-        assert!(h.state().right_frac > 0.30);
+        assert!(h.state().right_frac > INITIAL_RIGHT_FRAC);
         assert_eq!(h.state().saves, 1);
 
         let saved = h.state().right_frac;
-        h.set_size(egui::vec2(800.0, 700.0));
+        h.set_size(egui::vec2(RESIZED_WIN_W, FIXTURE_WIN_H));
         h.run();
         assert_eq!(h.state().right_frac, saved);
         assert_eq!(h.state().saves, 1);
         let resized = right_panel_size(&h.ctx);
-        assert!((resized.x - 800.0 * saved).abs() < 2.0);
+        assert!((resized.x - RESIZED_WIN_W * saved).abs() < WIDTH_SYNC_EPSILON * 2.0);
     }
 
     #[test]

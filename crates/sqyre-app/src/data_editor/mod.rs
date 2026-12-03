@@ -310,7 +310,6 @@ impl DataEditor {
         {
             self.nav.open = false;
         }
-        ui.separator();
         let mut next = self.nav.tab;
         crate::widgets::scroll_vertical()
             .id_salt("de_shell_tabs")
@@ -569,13 +568,18 @@ impl DataEditor {
         selected_macro: usize,
         previews: &mut PreviewTooltipCache,
     ) {
+        let mut drew_status = false;
         if let Some(msg) = env.screen_click.status_label() {
             ui.colored_label(crate::theme::accent(), msg);
             ui.ctx().request_repaint();
+            drew_status = true;
         }
 
-        self.status_banner.paint(ui);
-        crate::widgets::section_separator(ui);
+        let drew_banner = self.status_banner.paint(ui);
+        // Only break the toolbar from the body when there is something to break.
+        if drew_status || drew_banner {
+            crate::widgets::section_separator(ui);
+        }
 
         let rem = ui.available_size();
         let (body_rect, _) = ui.allocate_exact_size(

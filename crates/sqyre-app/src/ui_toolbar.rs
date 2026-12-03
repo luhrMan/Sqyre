@@ -72,6 +72,8 @@ fn brand_header(app: &mut SqyreApp, ui: &mut egui::Ui) {
 
     ui.with_layout(egui::Layout::left_to_right(egui::Align::Min), |ui| {
         let _ = paint_brand_button(app, ui);
+        // Shell panel collapse/reopen controls live in the shared top bar.
+        crate::app_shell::shell_toggles(app, ui);
 
         // Right column first so the mid strip receives leftover width.
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {

@@ -242,6 +242,10 @@ impl SqyreApp {
     }
 
     /// Whether the data editor window is showing (docs / interaction harnesses).
+    pub fn docs_shell_left_open(&self) -> bool {
+        self.shell.left_open
+    }
+
     pub fn docs_data_editor_open(&self) -> bool {
         self.data_editor.nav.open
     }

@@ -15,16 +15,14 @@ pub fn panels(app: &mut SqyreApp, ui: &mut egui::Ui, left_frac: f32, right_frac:
         |app, ui| {
             ui.label(egui::RichText::new("Navigate").strong().small());
             ui.add_space(crate::theme::SPACE_4);
-            if ui
-                .selectable_label(false, "Data Editor")
+            if crate::ui_toolbar::toolbar_icon(ui, "📁", "Data Editor", true)
                 .on_hover_text("Open the catalog editor")
                 .clicked()
             {
                 app.shell.open_mode(ShellMode::DataEditor);
                 app.data_editor.request_open(ui.ctx());
             }
-            if ui
-                .selectable_label(false, "Settings")
+            if crate::ui_toolbar::toolbar_icon(ui, "⚙", "Settings", true)
                 .on_hover_text("Open user settings")
                 .clicked()
             {

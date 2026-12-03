@@ -163,6 +163,29 @@ fn shell_navigation_and_macro_list_controls() {
     assert!(harness.state().docs_macro_list_open());
 }
 
+/// Collapse/reopen controls live in the shared top bar; collapsed sides render nothing.
+#[test]
+fn shell_toggles_in_top_bar_collapse_and_reopen_sides() {
+    let mut harness = build_docs_harness([1000.0, 500.0], |app| {
+        app.open_macro_list_for_docs();
+    });
+    harness.run();
+
+    harness.get_by_label("Collapse left panel").click();
+    harness.run();
+    assert!(!harness.state().docs_shell_left_open());
+    harness.get_by_label("Expand left panel").click();
+    harness.run();
+    assert!(harness.state().docs_shell_left_open());
+
+    harness.get_by_label("Collapse right panel").click();
+    harness.run();
+    assert!(!harness.state().docs_macro_list_open());
+    harness.get_by_label("Expand right panel").click();
+    harness.run();
+    assert!(harness.state().docs_macro_list_open());
+}
+
 /// Add Action, Variables, and Macro list share one right-panel host.
 #[test]
 fn main_right_payload_switches_from_toolbar() {
