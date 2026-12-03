@@ -589,18 +589,25 @@ pub fn dismiss_row(ui: &mut egui::Ui, esc_dismisses: bool) -> bool {
 /// `confirm_label` is the action verb (**Delete**, **Overwrite**, …) — never
 /// generic "Confirm" — kept as the check button's hover text and AccessKit
 /// name. `Enter` confirms and `Esc` cancels.
-pub fn confirm_cancel_row(ui: &mut egui::Ui, confirm_label: &str) -> ConfirmCancel {
+pub fn confirm_cancel_row(ui: &mut egui::Ui, confirm_label: &str, ready: bool) -> ConfirmCancel {
     let mut out = ConfirmCancel::None;
     right_button_row(ui, |ui| {
-        if crate::widgets::confirm_icon_button(ui, confirm_label).clicked() {
-            out = ConfirmCancel::Confirm;
-        }
+        // Confirm (click + Enter) is gated on `ready`; Cancel / Esc always work.
+        ui.add_enabled_ui(ready, |ui| {
+            if crate::widgets::confirm_icon_button(ui, confirm_label).clicked() {
+                out = ConfirmCancel::Confirm;
+            }
+        });
         if crate::widgets::cancel_icon_button(ui, "Cancel").clicked() {
             out = ConfirmCancel::Cancel;
         }
     });
     if out == ConfirmCancel::None {
-        out = poll_confirm_keys(ui);
+        match poll_confirm_keys(ui) {
+            ConfirmCancel::Cancel => out = ConfirmCancel::Cancel,
+            ConfirmCancel::Confirm if ready => out = ConfirmCancel::Confirm,
+            _ => {}
+        }
     }
     out
 }
@@ -687,7 +694,7 @@ mod tests {
         let mut content_right = f32::NAN;
         ctx.run_ui(RawInput::default(), |ui| {
             ui.set_max_width(320.0);
-            assert_eq!(confirm_cancel_row(ui, "Delete"), ConfirmCancel::None);
+            assert_eq!(confirm_cancel_row(ui, "Delete", true), ConfirmCancel::None);
             min_right = ui.min_rect().right();
             content_right = ui.max_rect().right();
         })

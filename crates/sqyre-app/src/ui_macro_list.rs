@@ -784,7 +784,7 @@ pub fn paint(app: &mut SqyreApp, ui: &mut egui::Ui) {
         let open =
             crate::widgets::confirm_window(ui.ctx(), "Delete Macro", pending.as_ref(), |ui| {
                 ui.label(format!("Delete macro \"{name}\"?"));
-                match crate::widgets::confirm_cancel_row(ui, "Delete") {
+                match crate::widgets::confirm_cancel_row(ui, "Delete", true) {
                     crate::widgets::ConfirmCancel::Cancel => {
                         app.macro_list.pending_delete = None;
                     }

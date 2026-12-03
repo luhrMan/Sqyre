@@ -6,9 +6,8 @@ use crate::pickers::{
     CoordKind,
 };
 use crate::widgets::{
-    cancel_icon_button, confirm_icon_button, poll_confirm_keys, reset_focus_search,
-    right_button_row, search_field, ConfirmCancel, FloaterOpts, SearchFieldOpts,
-    FLOATER_MIN_PICKER,
+    confirm_cancel_row, reset_focus_search, search_field, ConfirmCancel, FloaterOpts,
+    SearchFieldOpts, FLOATER_MIN_PICKER,
 };
 use eframe::egui;
 use parking_lot::Mutex;
@@ -281,20 +280,10 @@ impl RunPromptHost {
                 });
 
                 let ready = active.drafts.iter().all(QuestionDraft::is_ready);
-                right_button_row(ui, |ui| {
-                    ui.add_enabled_ui(ready, |ui| {
-                        if confirm_icon_button(ui, "Confirm").clicked() {
-                            confirm = true;
-                        }
-                    });
-                    if cancel_icon_button(ui, "Cancel").clicked() {
-                        cancel = true;
-                    }
-                });
-                match poll_confirm_keys(ui) {
-                    ConfirmCancel::Confirm if ready => confirm = true,
+                match confirm_cancel_row(ui, "Confirm", ready) {
+                    ConfirmCancel::Confirm => confirm = true,
                     ConfirmCancel::Cancel => cancel = true,
-                    _ => {}
+                    ConfirmCancel::None => {}
                 }
             },
         );

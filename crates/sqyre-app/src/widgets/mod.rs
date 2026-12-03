@@ -36,6 +36,7 @@ pub use controls::{
     press_state_toggle, record_icon_button, remove_icon_button, warn_badge, warn_icon, IconButton,
     IconToggle, PHOSPHOR_FILL_FAMILY,
 };
+pub(crate) use dialogs::right_button_row;
 pub use dialogs::{
     clamp_row_right_to_clip, confirm_cancel_row, confirm_choice_row, confirm_window,
     consume_escape, dialog_constrain_rect, dismiss_row, fill_resize_body, fit_dialog_popup,
@@ -44,7 +45,6 @@ pub use dialogs::{
     FLOATER_MIN_COMPACT, FLOATER_MIN_EDITOR, FLOATER_MIN_MODAL, FLOATER_MIN_PALETTE,
     FLOATER_MIN_PICKER, SUGGEST_POPUP_MAX_H,
 };
-pub(crate) use dialogs::{poll_confirm_keys, right_button_row};
 pub use empty_state::{empty_state, list_vacancy, list_vacancy_copy, EmptyCta, EmptyStateAction};
 pub use fields::{
     combo_condition_operator, combo_enum, combo_str, combo_str_labeled, drag_field,
