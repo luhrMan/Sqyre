@@ -633,69 +633,6 @@ pub fn press_state_toggle(
     response.on_hover_text(tip)
 }
 
-/// Vertical up↔down switch for Click/Key button state (`true` = down).
-///
-/// Top of the track is up; bottom is down. Click a half to set; arrows cycle when focused.
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "shared painted control; unit-tested, reserved for Key/Click chrome"
-    )
-)]
-pub(crate) fn up_down_toggle(ui: &mut egui::Ui, down: &mut bool) -> egui::Response {
-    const TRACK_W: f32 = 18.0;
-    const TRACK_H: f32 = 36.0;
-    const PAD: f32 = 2.0;
-    const ORDER: &[bool] = &[false, true];
-
-    let desired = Vec2::new(TRACK_W, TRACK_H);
-    let (rect, mut response) = ui.allocate_exact_size(desired, Sense::click());
-
-    if response.clicked() {
-        if let Some(pos) = response.interact_pointer_pos() {
-            *down = pos.y > rect.center().y;
-        } else {
-            *down = !*down;
-        }
-        response.mark_changed();
-    }
-    if cycle_focused_option(ui, response.has_focus(), down, ORDER) {
-        response.mark_changed();
-    }
-
-    let visuals = ui.style().interact(&response);
-    let track_fill = if *down { accent() } else { visuals.bg_fill };
-    let painter = ui.painter();
-    let rounding = CornerRadius::same((TRACK_W / 2.0) as u8);
-    painter.rect_filled(rect, rounding, track_fill);
-    painter.rect_stroke(
-        rect,
-        rounding,
-        Stroke::new(1.0, visuals.bg_stroke.color),
-        egui::StrokeKind::Inside,
-    );
-
-    let knob_d = TRACK_W - PAD * 2.0;
-    let knob_x = rect.center().x;
-    let knob_y = if *down {
-        rect.bottom() - PAD - knob_d / 2.0
-    } else {
-        rect.top() + PAD + knob_d / 2.0
-    };
-    painter.circle_filled(
-        Pos2::new(knob_x, knob_y),
-        knob_d / 2.0,
-        visuals.fg_stroke.color,
-    );
-
-    paint_keyboard_focus_ring(ui, rect, &response);
-    let tip = if *down { "Down" } else { "Up" };
-    let enabled = ui.is_enabled();
-    response.widget_info(|| valued_control_info(enabled, "Up/Down", tip));
-    response.on_hover_text(tip)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -995,24 +932,5 @@ mod tests {
             assert!(crate::widgets::press_state_toggle(ui, &mut state).changed());
         });
         assert_eq!(state, PressState::Down);
-    }
-
-    #[test]
-    fn up_down_toggle_cycles_with_arrows_when_focused() {
-        let ctx = egui::Context::default();
-        let mut down = false;
-
-        run_ui(&ctx, RawInput::default(), |ui| {
-            up_down_toggle(ui, &mut down).request_focus();
-        });
-
-        let mut input = RawInput::default();
-        input.events.push(key_press(Key::ArrowRight));
-        run_ui(&ctx, input, |ui| {
-            let r = up_down_toggle(ui, &mut down);
-            assert!(r.has_focus());
-            assert!(r.changed());
-        });
-        assert!(down);
     }
 }
