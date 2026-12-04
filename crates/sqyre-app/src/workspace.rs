@@ -31,10 +31,22 @@ fn sync_and_save_database(
     db: &mut Database,
     macros: &[Macro],
     catalog: &ProgramCatalog,
-) -> Result<(), String> {
+) -> Result<(), PersistDatabaseError> {
     db.set_programs_from_catalog(catalog);
     db.replace_macros(macros.iter().cloned());
-    db.save_default().map_err(|e| e.to_string())
+    db.save_default()
+        .map_err(|e| PersistDatabaseError::Save(e.to_string()))
+}
+
+/// Why persisting the database failed.
+#[derive(Debug, thiserror::Error)]
+pub enum PersistDatabaseError {
+    /// `db.save_default()` failed.
+    #[error("{0}")]
+    Save(String),
+    /// `db.program_catalog()` failed.
+    #[error("{0}")]
+    Catalog(String),
 }
 
 impl Workspace {
@@ -44,14 +56,14 @@ impl Workspace {
     }
 
     /// Sync working macros + catalog into `db` and write `db.yaml`.
-    pub(crate) fn persist_database(&mut self) -> Result<(), String> {
+    pub(crate) fn persist_database(&mut self) -> Result<(), PersistDatabaseError> {
         match sync_and_save_database(&mut self.db, &self.macros, &self.catalog) {
             Ok(()) => {
                 self.save_error = None;
                 Ok(())
             }
             Err(msg) => {
-                self.save_error = Some(msg.clone());
+                self.save_error = Some(msg.to_string());
                 Err(msg)
             }
         }
@@ -68,14 +80,17 @@ impl Workspace {
         db: &mut Database,
         macros: &[Macro],
         catalog: &mut ProgramCatalog,
-    ) -> Result<(), String> {
+    ) -> Result<(), PersistDatabaseError> {
         let previous_generation = catalog.generation();
         // Runtime layout/scale are not serialized in db.yaml — preserve across reload.
         let saved_rects = catalog.monitor_rects().to_vec();
         let saved_res_key = catalog.resolution_key().to_string();
         let saved_scale = catalog.runtime_scale();
         sync_and_save_database(db, macros, catalog)?;
-        *catalog = Arc::unwrap_or_clone(db.program_catalog().map_err(|e| e.to_string())?);
+        *catalog = Arc::unwrap_or_clone(
+            db.program_catalog()
+                .map_err(|e| PersistDatabaseError::Catalog(e.to_string()))?,
+        );
         // YAML reload resets generation to 0; keep ListCache invalidation working.
         catalog.continue_generation_after_reload(previous_generation);
         if !saved_rects.is_empty() {

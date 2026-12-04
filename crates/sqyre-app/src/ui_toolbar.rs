@@ -572,7 +572,7 @@ pub fn action_toolbar(
             )
         {
             if let Err(e) = app.workspace.persist_database() {
-                app.report_persist_failure("Save after record prep", &e);
+                app.report_persist_failure("Save after record prep", &e.to_string());
             }
         }
         // Light-theme variables pastel reads better as a glyph on dark chrome.

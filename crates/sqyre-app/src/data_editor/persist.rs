@@ -386,7 +386,7 @@ impl DataEditor {
         match created {
             Ok(msg) => {
                 if let Err(e) = self.persist(db, macros, catalog) {
-                    self.set_err(e);
+                    self.set_err(e.to_string());
                 } else {
                     play_ui_add_sound(settings);
                     match self.nav.tab {
@@ -617,7 +617,7 @@ impl DataEditor {
                     previews.invalidate_entity(&new_name);
                 }
                 if let Err(e) = self.persist(db, macros, catalog) {
-                    self.set_err(e);
+                    self.set_err(e.to_string());
                 } else {
                     let overlay_ok =
                         !overlay_settings_dirty || self.persist_overlay_settings(settings);
@@ -1021,7 +1021,7 @@ impl DataEditor {
                     }
                 }
                 if let Err(e) = self.persist(db, macros, catalog) {
-                    self.set_err(e);
+                    self.set_err(e.to_string());
                 } else {
                     play_ui_delete_sound(settings);
                     let (msg, is_err) = status_with_fs_warn("Deleted.", fs_warn);
@@ -1041,7 +1041,7 @@ impl DataEditor {
         db: &mut Database,
         macros: &[Macro],
         catalog: &mut ProgramCatalog,
-    ) -> Result<(), String> {
+    ) -> Result<(), crate::workspace::PersistDatabaseError> {
         crate::workspace::Workspace::persist_database_for_editor(db, macros, catalog)?;
         self.rebuild_list_cache(CatalogView::new(catalog));
         Ok(())

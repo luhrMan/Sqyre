@@ -238,7 +238,7 @@ impl DataEditor {
         }
         if added > 0 {
             if let Err(e) = self.persist(env.db, env.macros, env.catalog) {
-                self.set_err(e);
+                self.set_err(e.to_string());
                 return;
             }
             play_ui_add_sound(env.settings);

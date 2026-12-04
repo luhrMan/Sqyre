@@ -698,7 +698,7 @@ impl DataEditor {
                     }
                     icons.invalidate_target(&target);
                     if let Err(e) = self.persist(db, macros, catalog) {
-                        self.set_err(e);
+                        self.set_err(e.to_string());
                     } else {
                         crate::sound::play_add_sound_if(
                             settings.sound.play_add_sound,
@@ -806,7 +806,7 @@ impl DataEditor {
             }
             Ok(Err(e)) => {
                 let _ = catalog;
-                self.set_err(e);
+                self.set_err(e.to_string());
             }
             Err(TryRecvError::Empty) => {
                 self.jobs.collection_capture_pending = Some(pending);

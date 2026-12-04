@@ -208,7 +208,7 @@ impl SqyreApp {
                 true
             }
             Err(e) => {
-                self.report_persist_failure("Save macro", &e);
+                self.report_persist_failure("Save macro", &e.to_string());
                 false
             }
         }
@@ -270,7 +270,7 @@ impl SqyreApp {
             .sort_by(|a, b| crate::macro_meta::cmp_display_name(&a.name, &b.name));
         if let Err(e) = self.workspace.persist_database() {
             self.workspace.macros.retain(|m| m.name != name);
-            self.report_persist_failure("Create macro", &e);
+            self.report_persist_failure("Create macro", &e.to_string());
             return;
         }
         self.refresh_macro_hotkey_bindings();
@@ -291,7 +291,7 @@ impl SqyreApp {
             .sort_by(|a, b| crate::macro_meta::cmp_display_name(&a.name, &b.name));
         if let Err(e) = self.workspace.persist_database() {
             self.workspace.macros.retain(|m| m.name != name);
-            self.report_persist_failure("Import AI macro", &e);
+            self.report_persist_failure("Import AI macro", &e.to_string());
             return;
         }
         self.refresh_macro_hotkey_bindings();
@@ -372,7 +372,7 @@ impl SqyreApp {
             if let Some(h) = self.tree.histories.get_mut(&old_name) {
                 h.pop_last_undo();
             }
-            self.report_persist_failure("Apply YAML macro", &e);
+            self.report_persist_failure("Apply YAML macro", &e.to_string());
             return;
         }
 
@@ -403,7 +403,7 @@ impl SqyreApp {
             .sort_by(|a, b| crate::macro_meta::cmp_display_name(&a.name, &b.name));
         if let Err(e) = self.workspace.persist_database() {
             self.workspace.macros.retain(|m| m.name != name);
-            self.report_persist_failure("Import YAML macro", &e);
+            self.report_persist_failure("Import YAML macro", &e.to_string());
             return;
         }
         self.refresh_macro_hotkey_bindings();
@@ -429,7 +429,7 @@ impl SqyreApp {
             .sort_by(|a, b| crate::macro_meta::cmp_display_name(&a.name, &b.name));
         if let Err(e) = self.workspace.persist_database() {
             self.workspace.macros.retain(|m| m.name != name);
-            self.report_persist_failure("Duplicate macro", &e);
+            self.report_persist_failure("Duplicate macro", &e.to_string());
             return;
         }
         self.refresh_macro_hotkey_bindings();
@@ -445,7 +445,7 @@ impl SqyreApp {
         let removed = self.workspace.macros.remove(pos);
         if let Err(e) = self.workspace.persist_database() {
             self.workspace.macros.insert(pos, removed);
-            self.report_persist_failure("Delete macro", &e);
+            self.report_persist_failure("Delete macro", &e.to_string());
             return;
         }
         self.tree.histories.remove(name);
@@ -529,7 +529,7 @@ impl SqyreApp {
             }
             self.macro_yaml_builder
                 .on_macro_renamed(&new_name, &old_name);
-            self.report_persist_failure("Rename macro", &e);
+            self.report_persist_failure("Rename macro", &e.to_string());
             return;
         }
         self.refresh_macro_hotkey_bindings();
@@ -629,7 +629,7 @@ impl SqyreApp {
                 if let Err(e) = self.workspace.persist_database() {
                     // Persist failed after undo/redo — reverse so memory matches disk.
                     self.reverse_last_undo_redo(was_undo);
-                    self.report_persist_failure(label, &e);
+                    self.report_persist_failure(label, &e.to_string());
                     return;
                 }
                 self.refresh_macro_hotkey_bindings();
