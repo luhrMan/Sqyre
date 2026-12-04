@@ -10,7 +10,8 @@ use sqyre_validate::FS_FORBIDDEN_FILENAME_CHARS;
 use std::collections::HashSet;
 use std::sync::mpsc::{self, TryRecvError};
 
-pub(super) type RunningProgramsRx = mpsc::Receiver<Result<Vec<WindowInfo>, String>>;
+pub(super) type RunningProgramsRx =
+    mpsc::Receiver<Result<Vec<WindowInfo>, crate::pickers::FetchWindowsError>>;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct NewRunningProgram {

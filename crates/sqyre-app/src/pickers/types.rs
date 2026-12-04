@@ -129,7 +129,7 @@ pub enum ActivePicker {
         load_error: Option<String>,
         scroll_to_selection: bool,
         /// Background `list_open_windows` result; polled each frame while open.
-        pending: Option<Receiver<Result<Vec<WindowInfo>, String>>>,
+        pending: Option<Receiver<Result<Vec<WindowInfo>, super::FetchWindowsError>>>,
     },
 }
 

@@ -8,7 +8,7 @@ use crate::window_types::WindowInfo;
 use std::thread;
 
 #[cfg(feature = "native-runtime")]
-pub(crate) fn fetch_open_windows() -> Result<Vec<WindowInfo>, String> {
+pub(crate) fn fetch_open_windows() -> Result<Vec<WindowInfo>, FetchWindowsError> {
     use crate::window_types;
     sqyre_capture::list_open_windows()
         .map(|rows| {
@@ -16,8 +16,13 @@ pub(crate) fn fetch_open_windows() -> Result<Vec<WindowInfo>, String> {
                 .map(window_types::window_info_from_capture)
                 .collect()
         })
-        .map_err(|e| e.to_string())
+        .map_err(|e| FetchWindowsError(e.to_string()))
 }
+
+/// `sqyre_capture::list_open_windows` failed.
+#[derive(Debug, thiserror::Error)]
+#[error("{0}")]
+pub struct FetchWindowsError(pub String);
 
 pub fn refresh_window_picker(picker: &mut ActivePicker) {
     let ActivePicker::Window {
@@ -66,7 +71,7 @@ pub fn poll_window_picker_load(picker: &mut ActivePicker, ctx: &egui::Context) {
         }
         Ok(Err(e)) => {
             windows.clear();
-            *load_error = Some(e);
+            *load_error = Some(e.to_string());
             *pending = None;
         }
         Err(TryRecvError::Empty) => {
