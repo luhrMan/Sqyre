@@ -496,7 +496,7 @@ fn linux_setxkbmap_preflight() -> Result<(), AutomationError> {
     use std::io::ErrorKind;
     use std::process::{Command, Stdio};
     use std::sync::OnceLock;
-    static CHECK: OnceLock<Result<(), String>> = OnceLock::new();
+    static CHECK: OnceLock<Result<(), AutomationError>> = OnceLock::new();
     match CHECK.get_or_init(|| {
         match Command::new("setxkbmap")
             .arg("-query")
@@ -505,14 +505,16 @@ fn linux_setxkbmap_preflight() -> Result<(), AutomationError> {
             .status()
         {
             Ok(_) => Ok(()),
-            Err(e) if e.kind() == ErrorKind::NotFound => {
-                Err("setxkbmap not found (required by rustautogui keyboard init)".into())
-            }
-            Err(e) => Err(format!("cannot run setxkbmap: {e}")),
+            Err(e) if e.kind() == ErrorKind::NotFound => Err(AutomationError::Backend(
+                "setxkbmap not found (required by rustautogui keyboard init)".into(),
+            )),
+            Err(e) => Err(AutomationError::Backend(format!(
+                "cannot run setxkbmap: {e}"
+            ))),
         }
     }) {
         Ok(()) => Ok(()),
-        Err(msg) => Err(AutomationError::Backend(msg.clone())),
+        Err(e) => Err(e.clone()),
     }
 }
 
