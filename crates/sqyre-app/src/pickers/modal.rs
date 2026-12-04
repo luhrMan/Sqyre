@@ -101,7 +101,7 @@ pub fn show_active_picker(
                     let mut header_click = None;
                     let program_names: Vec<String> =
                         paint.catalog.program_names().cloned().collect();
-                    let mut opts = PickerScrollOpts::list(ui).with_hint(Some("Search items…"));
+                    let mut opts = PickerScrollOpts::pane().with_hint(Some("Search items…"));
                     // Tag-chip row, plus one tree-sized filter strip when filters exist.
                     // Other item pickers keep the selection count line.
                     opts.footer_reserve = if staged_tags.is_some() {
@@ -237,7 +237,7 @@ pub fn show_active_picker(
                         let kind = *kind;
                         let program_names: Vec<String> =
                             paint.catalog.program_names().cloned().collect();
-                        let mut opts = PickerScrollOpts::list(ui).with_hint(Some(HINT_LIST));
+                        let mut opts = PickerScrollOpts::pane().with_hint(Some(HINT_LIST));
                         let mut trailing = |ui: &mut egui::Ui| {
                             super::collapse_all_button(
                                 ui,
@@ -306,7 +306,7 @@ pub fn show_active_picker(
                     let search_changed = picker_searchable_scroll_ex(
                         ui,
                         search,
-                        PickerScrollOpts::list(ui).with_hint(Some("Search macros…")),
+                        PickerScrollOpts::pane().with_hint(Some("Search macros…")),
                         Some(focus_id),
                         |ui, q| {
                             let rows: Vec<&String> = macros
@@ -380,7 +380,7 @@ pub fn show_active_picker(
                             *scroll_to_selection = true;
                         }
                     }
-                    let mut opts = PickerScrollOpts::list(ui).with_hint(Some("Search windows…"));
+                    let mut opts = PickerScrollOpts::pane().with_hint(Some("Search windows…"));
                     let mut trailing = |ui: &mut egui::Ui| {
                         if let Some(err) = load_error.as_ref() {
                             crate::widgets::error_icon(ui, err.as_str());

@@ -90,23 +90,6 @@ pub struct PickerScrollOutput {
 }
 
 impl PickerScrollOpts<'_> {
-    /// Popup list that fills remaining height; Save floats over the scroll
-    /// via [`crate::widgets::float_bottom_right`] (no reserved footer strip).
-    /// Override [`Self::footer_reserve`] when real content is laid out below.
-    pub fn list(_ui: &egui::Ui) -> Self {
-        Self {
-            footer_reserve: 0.0,
-            trailing: None,
-            below_search: None,
-            id_salt: None,
-            hint_text: Some(HINT_LIST),
-            clearable: false,
-            stable_id: None,
-            max_height: None,
-            use_visible_cap: false,
-        }
-    }
-
     /// Fixed pane that ends at the list (e.g. data editor left column).
     pub fn pane() -> Self {
         Self {
