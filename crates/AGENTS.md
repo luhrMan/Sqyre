@@ -29,7 +29,7 @@ sqyre-domain ← sqyre-persist, -serialize, -validate, -ui-model
 - Follow the Rust API Guidelines. Library crates use `thiserror` enums; no `anyhow`, `Box<dyn Error>`, or `Result<_, String>` in new/touched APIs. Preserve causes with `#[from]`/`#[source]`.
 - Use `unwrap`/`expect` only in tests or truly unreachable paths with a reason. Do not swallow errors without a one-line reason. Never panic out of FFI callbacks.
 - No `#[non_exhaustive]` on workspace types; exhaustive matches should surface call sites on breaking changes.
-- Do not add compatibility shims such as `#[deprecated]`, alias re-exports, `_legacy`/`_v2` functions, or serde aliases/defaults solely to read old formats. Update `sqyre-validate` and serde round-trip tests when on-disk formats change.
+- No backwards compatibility (root `AGENTS.md`): change APIs, call sites, schemas, and migrations directly; do not add compatibility shims such as `#[deprecated]`, alias re-exports, `_legacy`/`_v2` functions, or serde aliases/defaults solely to read old formats. Update `sqyre-validate` and serde round-trip tests when on-disk formats change.
 
 ## Clippy and unsafe
 

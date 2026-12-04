@@ -32,7 +32,8 @@ Sqyre is a Rust Cargo workspace (egui desktop automation app + Android); the rep
 - No backwards compatibility: change APIs, call sites, schemas, and migrations directly; no shims, aliases, deprecations, dual code paths, or legacy-only defaults. Preserve old behavior only when the user explicitly requests it.
 - Platform code uses `#[cfg(...)]` modules, never platform APIs inside `if cfg!(...)`. One OS-neutral public surface (`OsCapturer`, `OsWindowFocuser`); shared OS-neutral logic lives beside platform files (`.agents/skills/cross-platform`).
 - Crate arrows stay downward: UI/executor use ports traits; do not grow `SqyreApp` / catalog / settings hubs when a narrower type works (`.agents/skills/crate-boundaries`).
-- Library errors use `thiserror`; diag via the `sqyre_ports` façade; run logs via executor—not `println!` / `tracing`. Never log restore tokens, typed text, or clipboard contents.
+- Library errors use `thiserror`; no `anyhow`, `Box<dyn Error>`, or `Result<_, String>` in new/touched APIs; see [`crates/AGENTS.md`](crates/AGENTS.md).
+- Diag via the `sqyre_ports` façade; run logs via executor—not `println!` / `tracing`. Never log restore tokens, typed text, or clipboard contents; see [`crates/AGENTS.md`](crates/AGENTS.md).
 - Headless CI: tests must not need a display, portal, or `/dev/input` (`.agents/skills/testing`).
 - Git: author/committer is the repo owner; no AI/tool attribution, trailers, or co-authors in commits, branches, or PRs.
 
