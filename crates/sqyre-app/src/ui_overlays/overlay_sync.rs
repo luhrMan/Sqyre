@@ -233,6 +233,9 @@ fn apply_overlay_and_hub_moves(
 #[cfg(all(feature = "native-runtime", not(feature = "overlay-buttons")))]
 pub fn sync_macro_overlay(_app: &mut SqyreApp, _ctx: &egui::Context) {}
 
+#[cfg(not(feature = "native-runtime"))]
+pub fn sync_macro_overlay(_app: &mut SqyreApp, _ctx: &egui::Context) {}
+
 pub(super) fn action_display_name(app: &SqyreApp, action_id: ActionId) -> String {
     if app.workspace.macros.is_empty() {
         return action_id.as_str();
