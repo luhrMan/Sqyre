@@ -34,8 +34,8 @@ pub enum UpdateState {
 }
 
 enum WorkerMsg {
-    Check(Result<UpdateStatus, String>),
-    Apply(Result<String, String>),
+    Check(Result<UpdateStatus, sqyre_update::UpdateError>),
+    Apply(Result<String, sqyre_update::UpdateError>),
 }
 
 pub struct UpdateManager {
@@ -95,8 +95,7 @@ impl UpdateManager {
         thread::Builder::new()
             .name("sqyre-update-check".into())
             .spawn(move || {
-                let result = sqyre_update::check_latest(&current, include_prerelease)
-                    .map_err(|e| e.to_string());
+                let result = sqyre_update::check_latest(&current, include_prerelease);
                 let _ = tx.send(WorkerMsg::Check(result));
             })
             .expect("spawn update check thread");
@@ -120,9 +119,8 @@ impl UpdateManager {
             .name("sqyre-update-apply".into())
             .spawn(move || {
                 let result = (|| {
-                    let staged =
-                        sqyre_update::download_and_stage(&asset).map_err(|e| e.to_string())?;
-                    sqyre_update::apply(staged).map_err(|e| e.to_string())?;
+                    let staged = sqyre_update::download_and_stage(&asset)?;
+                    sqyre_update::apply(staged)?;
                     Ok(version)
                 })();
                 let _ = tx.send(WorkerMsg::Apply(result));
@@ -146,23 +144,25 @@ impl UpdateManager {
                 true
             }
             Ok(WorkerMsg::Check(Err(message))) => {
-                if message.contains("do not auto-update") {
+                if matches!(message, sqyre_update::UpdateError::DevBuild(_)) {
                     self.state = UpdateState::Unavailable {
                         reason: format!(
                             "Dev build ({SQYRE_VERSION}) — stamp RELEASE_VERSION when building to enable updates"
                         ),
                     };
-                } else if message.contains("Flatpak installs update via flatpak update") {
+                } else if matches!(message, sqyre_update::UpdateError::Flatpak) {
                     self.state = UpdateState::Unavailable {
                         reason: "Flatpak install — use flatpak update or your software center"
                             .into(),
                     };
-                } else if message.contains("not supported on this platform") {
+                } else if matches!(message, sqyre_update::UpdateError::Unsupported) {
                     self.state = UpdateState::Unavailable {
                         reason: "Auto-update is not supported on this platform".into(),
                     };
                 } else {
-                    self.state = UpdateState::Failed { message };
+                    self.state = UpdateState::Failed {
+                        message: message.to_string(),
+                    };
                 }
                 true
             }
@@ -171,7 +171,9 @@ impl UpdateManager {
                 true
             }
             Ok(WorkerMsg::Apply(Err(message))) => {
-                self.state = UpdateState::Failed { message };
+                self.state = UpdateState::Failed {
+                    message: message.to_string(),
+                };
                 true
             }
             Err(mpsc::TryRecvError::Empty) => {
