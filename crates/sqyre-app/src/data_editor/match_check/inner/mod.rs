@@ -302,6 +302,20 @@ struct ComputeMatchOut {
 }
 
 /// Match the template against the full-res exclusive search-area crop.
+/// Why match-check computation failed.
+#[derive(Debug, thiserror::Error)]
+pub enum MatchCheckError {
+    /// Empty display image.
+    #[error("empty display image")]
+    EmptyDisplay,
+    /// Empty search region.
+    #[error("empty search region")]
+    EmptySearchRegion,
+    /// Other computation error.
+    #[error("{0}")]
+    Message(String),
+}
+
 fn compute_match(
     source: &PanelMatchSource,
     template_path: &Path,
@@ -310,24 +324,24 @@ fn compute_match(
     match_scale_percent: i32,
     method: MatchMethod,
     plane_flip: sqyre_domain::PlaneFlip,
-) -> Result<ComputeMatchOut, String> {
+) -> Result<ComputeMatchOut, MatchCheckError> {
     let display_w = source.display.width() as usize;
     let display_h = source.display.height() as usize;
     if display_w == 0 || display_h == 0 {
-        return Err("empty display image".into());
+        return Err(MatchCheckError::EmptyDisplay);
     }
     if source.region.width() == 0 || source.region.height() == 0 {
-        return Err("empty search region".into());
+        return Err(MatchCheckError::EmptySearchRegion);
     }
     let search = rgba_to_rgb_buf(&source.region);
     let kernel = search_blur_kernel(blur);
     let search_blurred = if kernel > 0 {
-        blur_image_owned(search, kernel).map_err(|e| e.to_string())?
+        blur_image_owned(search, kernel).map_err(|e| MatchCheckError::Message(e.to_string()))?
     } else {
         search
     };
     let template_full = get_cached_blurred_template(template_path, kernel, plane_flip)
-        .map_err(|e| format!("template: {e}"))?;
+        .map_err(|e| MatchCheckError::Message(format!("template: {e}")))?;
     let mask_full = mask_path.and_then(|p| {
         get_cached_image_mask(p, template_full.height, template_full.width, plane_flip)
     });
@@ -341,7 +355,7 @@ fn compute_match(
     let tmpl_match_w = scaled.template.width;
     let tmpl_match_h = scaled.template.height;
     let prepared = prepare_template(&scaled.template, scaled.mask.as_deref(), method)
-        .map_err(|e| e.to_string())?;
+        .map_err(|e| MatchCheckError::Message(e.to_string()))?;
     let search_prep = prepare_search(&scaled.search);
     let map = match_template_with_prepared(
         &scaled.search,
@@ -349,7 +363,7 @@ fn compute_match(
         &prepared,
         Some(&search_prep),
     )
-    .map_err(|e| e.to_string())?;
+    .map_err(|e| MatchCheckError::Message(e.to_string()))?;
     let sx = source.src_w.max(1) as f32;
     let sy = source.src_h.max(1) as f32;
     let tmpl_display_w = ((template_full.width as f32) * display_w as f32 / sx)
@@ -492,7 +506,8 @@ pub(crate) fn spawn_compute(
                 match_scale_percent,
                 method,
                 plane_flip,
-            )?;
+            )
+            .map_err(|e| e.to_string())?;
             let stamp = HeatmapStampMap {
                 match_scale: out.match_scale,
                 area_x0: source.area_x0,
