@@ -267,7 +267,7 @@ fn poll_scheduled_backup(app: &mut SqyreApp, ctx: &egui::Context) {
                 app.settings_ui.note_backup_success(&path);
             }
             Ok(Err(e)) => {
-                app.settings_ui.note_backup_failure(&e);
+                app.settings_ui.note_backup_failure(&e.to_string());
                 *app.run_session.state.status.lock() = format!(
                     "Automatic backup failed: {}",
                     crate::status_banner::user_error_detail(&e)
@@ -307,8 +307,8 @@ fn poll_scheduled_backup(app: &mut SqyreApp, ctx: &egui::Context) {
     app.lifecycle.tasks.backup = Some(rx);
     thread::spawn(move || {
         let result = (|| {
-            let path = sqyre_persist::create_backup().map_err(|e| e.to_string())?;
-            sqyre_persist::prune_backups(keep).map_err(|e| e.to_string())?;
+            let path = sqyre_persist::create_backup()?;
+            sqyre_persist::prune_backups(keep)?;
             Ok(path)
         })();
         let _ = tx.send(result);

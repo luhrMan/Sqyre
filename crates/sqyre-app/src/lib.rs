@@ -408,7 +408,8 @@ fn defer_hotkeys_at_startup(intro_pending: bool) -> bool {
 #[derive(Default)]
 pub(crate) struct BackgroundTasks {
     /// In-flight automatic backup.
-    pub backup: Option<std::sync::mpsc::Receiver<Result<std::path::PathBuf, String>>>,
+    pub backup:
+        Option<std::sync::mpsc::Receiver<Result<std::path::PathBuf, sqyre_persist::BackupError>>>,
     /// Find Pixel color sample taken off the UI thread.
     #[cfg(feature = "native-runtime")]
     pub pixel_sample:
