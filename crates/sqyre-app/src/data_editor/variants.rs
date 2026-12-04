@@ -826,22 +826,36 @@ fn create_item_with_original(
     program: &str,
     mut item: ProgramItem,
     img: &image::RgbaImage,
-) -> Result<String, String> {
+) -> Result<String, CreateItemError> {
     let name = unique_name(&item.name, |n| {
         catalog.get(program).and_then(|p| p.items.get(n)).is_some()
     });
     item.name = name.clone();
     catalog
         .upsert_item(program, item)
-        .map_err(|e| e.to_string())?;
+        .map_err(|e| CreateItemError::Catalog(e.to_string()))?;
     if let Err(e) = icon_variants::add_variant_image(CatalogView::new(catalog), program, &name, img)
     {
         return Err(match catalog.delete_item(program, &name) {
-            Ok(_) => e.to_string(),
-            Err(del) => format!("{e}; also failed to remove item: {del}"),
+            Ok(_) => CreateItemError::AddVariant(e.to_string()),
+            Err(del) => CreateItemError::Rollback(e.to_string(), del.to_string()),
         });
     }
     Ok(name)
+}
+
+/// Why creating an item with an original image failed.
+#[derive(Debug, thiserror::Error)]
+pub enum CreateItemError {
+    /// `catalog.upsert_item` failed.
+    #[error("{0}")]
+    Catalog(String),
+    /// `add_variant_image` failed.
+    #[error("{0}")]
+    AddVariant(String),
+    /// `add_variant_image` failed AND rollback `delete_item` failed.
+    #[error("{0}; also failed to remove item: {1}")]
+    Rollback(String, String),
 }
 
 #[cfg(test)]
