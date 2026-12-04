@@ -117,19 +117,34 @@ fn fetch_process_icon(process_path: &str, window_title: &str) -> Option<ProcessI
     }
 }
 
+/// Why saving a process icon PNG failed.
+#[derive(Debug, thiserror::Error)]
+pub enum SaveProcessIconError {
+    /// `create process icons dir` failed.
+    #[error("create process icons dir: {0}")]
+    CreateDir(String),
+    /// RGBA buffer does not match width×height.
+    #[error("process icon rgba does not match width×height")]
+    RgbaMismatch,
+    /// Saving the PNG failed.
+    #[error("save {0}: {1}")]
+    Save(String, String),
+}
+
 fn save_process_icon_png(
     catalog: &ProgramCatalog,
     program: &str,
     icon: ProcessIcon,
-) -> Result<(), String> {
+) -> Result<(), SaveProcessIconError> {
     let dest = catalog.process_icon_path(program);
     if let Some(parent) = dest.parent() {
-        std::fs::create_dir_all(parent).map_err(|e| format!("create process icons dir: {e}"))?;
+        std::fs::create_dir_all(parent)
+            .map_err(|e| SaveProcessIconError::CreateDir(e.to_string()))?;
     }
     let img = image::RgbaImage::from_raw(icon.width, icon.height, icon.rgba)
-        .ok_or_else(|| "process icon rgba does not match width×height".to_string())?;
+        .ok_or(SaveProcessIconError::RgbaMismatch)?;
     img.save(&dest)
-        .map_err(|e| format!("save {}: {e}", dest.display()))
+        .map_err(|e| SaveProcessIconError::Save(dest.display().to_string(), e.to_string()))
 }
 
 fn new_entity_name(form_name: &str, default_base: &str, exists: impl Fn(&str) -> bool) -> String {
