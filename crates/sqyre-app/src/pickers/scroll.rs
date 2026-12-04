@@ -83,13 +83,6 @@ pub struct PickerScrollOpts<'a> {
 /// Search row plus the scroll under it.
 pub struct PickerScrollOutput {
     pub search_changed: bool,
-    /// The search field, when the row drew one. Callers that focus on open
-    /// request focus here in addition to [`crate::widgets::focus_search_once`].
-    #[expect(
-        dead_code,
-        reason = "returned for callers that request focus after paint; unused while focus_id covers it"
-    )]
-    pub search_response: Option<egui::Response>,
     /// Content size of the scroll body (not the viewport claim).
     pub content_size: egui::Vec2,
     /// Height of the search row and the below-search widgets.
@@ -174,7 +167,6 @@ pub fn picker_searchable_scroll_ex(
     mut body: impl FnMut(&mut egui::Ui, &str),
 ) -> PickerScrollOutput {
     let mut search_changed = false;
-    let mut search_response = None;
     let chrome_start = ui.min_rect().height();
     // Run trailing / below-search in a scope so their borrows end before `body`
     // (body often needs the same locals, e.g. data-editor tag priority).
@@ -215,7 +207,6 @@ pub fn picker_searchable_scroll_ex(
                         if out.changed {
                             search_changed = true;
                         }
-                        search_response = Some(out.response);
                     },
                 );
             });
@@ -274,7 +265,6 @@ pub fn picker_searchable_scroll_ex(
     );
     PickerScrollOutput {
         search_changed,
-        search_response,
         content_size: scroll.content_size,
         chrome_height,
     }
