@@ -422,7 +422,7 @@ pub(crate) struct BackgroundTasks {
 #[derive(Default)]
 pub(crate) struct PortalProbe {
     /// Background portal ScreenCast probe (must not block startup).
-    pending: Option<std::sync::mpsc::Receiver<Result<(), String>>>,
+    pending: Option<std::sync::mpsc::Receiver<Result<(), sqyre_ports::CaptureError>>>,
     /// True once the deferred probe has been started (or skipped).
     finished: bool,
     /// Do not start portal ScreenCast before this instant, so the first frames

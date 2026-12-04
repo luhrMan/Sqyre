@@ -377,10 +377,7 @@ fn poll_deferred_capture_probe(app: &mut SqyreApp, ctx: &egui::Context) {
         std::thread::spawn(move || {
             let result = match sqyre_capture::shared_capturer() {
                 Ok(_) => Ok(()),
-                Err(e) => Err(format!(
-                    "Screen capture unavailable: {}",
-                    crate::status_banner::user_error_detail(&e)
-                )),
+                Err(e) => Err(e),
             };
             let _ = tx.send(result);
         });
@@ -400,6 +397,10 @@ fn poll_deferred_capture_probe(app: &mut SqyreApp, ctx: &egui::Context) {
             ctx.request_repaint();
         }
         Ok(Err(warn)) => {
+            let warn = format!(
+                "Screen capture unavailable: {}",
+                crate::status_banner::user_error_detail(&warn)
+            );
             app.lifecycle.portal_probe.pending = None;
             app.lifecycle.portal_probe.finished = true;
             app.start_deferred_hotkeys();
