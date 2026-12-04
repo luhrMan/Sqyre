@@ -6,6 +6,7 @@
 use crate::help_text as ht;
 use eframe::egui;
 use std::sync::mpsc::{Receiver, TryRecvError};
+use thiserror::Error;
 
 /// Sentence above the dropdown.
 pub(crate) const CHOOSE_HEADING: &str = "Choose an app to take a screenshot of";
@@ -123,9 +124,19 @@ enum Phase {
         not(target_os = "android"),
         expect(dead_code, reason = "only the Android loader constructs this")
     )]
-    Loading(Receiver<Result<Vec<ShotApp>, String>>),
+    Loading(Receiver<Result<Vec<ShotApp>, AppListError>>),
     Ready,
     Failed(String),
+}
+
+#[derive(Debug, Error)]
+enum AppListError {
+    #[error("{0}")]
+    #[cfg_attr(
+        not(target_os = "android"),
+        expect(dead_code, reason = "only the Android loader constructs this")
+    )]
+    Android(String),
 }
 
 /// Cached launchable-app list and the dropdown selection.
@@ -161,7 +172,7 @@ impl AppList {
             }
             Ok(Err(message)) => {
                 self.apps.clear();
-                self.phase = Phase::Failed(message);
+                self.phase = Phase::Failed(message.to_string());
             }
             Err(TryRecvError::Empty) => ctx.request_repaint(),
             Err(TryRecvError::Disconnected) => {
@@ -206,7 +217,7 @@ impl AppList {
 }
 
 #[cfg(target_os = "android")]
-fn start_load(ctx: &egui::Context) -> Receiver<Result<Vec<ShotApp>, String>> {
+fn start_load(ctx: &egui::Context) -> Receiver<Result<Vec<ShotApp>, AppListError>> {
     let (tx, rx) = std::sync::mpsc::channel();
     let ctx = ctx.clone();
     std::thread::spawn(move || {
@@ -219,8 +230,9 @@ fn start_load(ctx: &egui::Context) -> Receiver<Result<Vec<ShotApp>, String>> {
 }
 
 #[cfg(target_os = "android")]
-fn load_shot_apps() -> Result<Vec<ShotApp>, String> {
-    let apps = sqyre_android::bridge::launchable_apps().map_err(|e| e.to_string())?;
+fn load_shot_apps() -> Result<Vec<ShotApp>, AppListError> {
+    let apps = sqyre_android::bridge::launchable_apps()
+        .map_err(|e| AppListError::Android(e.to_string()))?;
     Ok(apps
         .into_iter()
         .filter(|app| app.package != sqyre_capture::ANDROID_APP_PACKAGE)
