@@ -96,14 +96,16 @@ impl X11Capturer {
     /// Capture a desktop rect (`&self` — safe to call via [`Arc`] from worker threads).
     pub fn capture_rect_ref(&self, rect: DesktopRect) -> Result<RgbaImage, CaptureError> {
         self.with_zpixmap(rect, |data, w, h, bpp, stride| {
-            zpixmap_to_rgba(data, w, h, bpp, stride).map_err(CaptureError::Message)
+            zpixmap_to_rgba(data, w, h, bpp, stride)
+                .map_err(|e| CaptureError::Message(e.to_string()))
         })
     }
 
     /// Capture RGB directly (no alpha channel / no second conversion pass).
     pub fn capture_rect_rgb_ref(&self, rect: DesktopRect) -> Result<RgbCapture, CaptureError> {
         self.with_zpixmap(rect, |data, w, h, bpp, stride| {
-            let data = zpixmap_to_rgb(data, w, h, bpp, stride).map_err(CaptureError::Message)?;
+            let data = zpixmap_to_rgb(data, w, h, bpp, stride)
+                .map_err(|e| CaptureError::Message(e.to_string()))?;
             Ok(RgbCapture {
                 width: w,
                 height: h,

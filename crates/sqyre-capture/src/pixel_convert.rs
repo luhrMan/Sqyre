@@ -3,9 +3,32 @@
 use image::RgbaImage;
 use pulp::Arch;
 use rayon::prelude::*;
+use thiserror::Error;
 
 /// Minimum row count before portal / crop helpers use Rayon (avoid pool spam).
 pub const PARALLEL_ROW_GATE: usize = 32;
+
+#[derive(Debug, Error, Clone, PartialEq, Eq)]
+pub enum PixelConvertError {
+    #[error("unexpected bytes_per_pixel {0}")]
+    UnexpectedBytesPerPixel(usize),
+    #[error("bytes_per_line {row_stride} shorter than width*{bpp}={min}")]
+    ShortRowStride {
+        row_stride: usize,
+        bpp: usize,
+        min: usize,
+    },
+    #[error("pixel buffer too short: got {got} need {need} (stride {stride})")]
+    ShortBuffer {
+        got: usize,
+        need: usize,
+        stride: usize,
+    },
+    #[error("output buffer size {got} != {expected}")]
+    OutputSize { got: usize, expected: usize },
+    #[error("RGBA buffer size mismatch")]
+    RgbaSizeMismatch,
+}
 
 /// Cached `pulp` ISA dispatch — avoid `Arch::new()` on every swizzle row.
 #[inline]
@@ -175,7 +198,7 @@ pub fn zpixmap_to_rgba(
     height: u32,
     bpp: usize,
     bytes_per_line: usize,
-) -> Result<RgbaImage, String> {
+) -> Result<RgbaImage, PixelConvertError> {
     let mut out = vec![
         0u8;
         (width as usize)
@@ -183,7 +206,7 @@ pub fn zpixmap_to_rgba(
             .saturating_mul(4)
     ];
     zpixmap_swizzle(data, width, height, bpp, bytes_per_line, true, &mut out)?;
-    RgbaImage::from_raw(width, height, out).ok_or_else(|| "RGBA buffer size mismatch".into())
+    RgbaImage::from_raw(width, height, out).ok_or(PixelConvertError::RgbaSizeMismatch)
 }
 
 /// Convert X11 ZPixmap bytes directly to tightly packed RGB (no alpha).
@@ -193,7 +216,7 @@ pub fn zpixmap_to_rgb(
     height: u32,
     bpp: usize,
     bytes_per_line: usize,
-) -> Result<Vec<u8>, String> {
+) -> Result<Vec<u8>, PixelConvertError> {
     let mut out = vec![
         0u8;
         (width as usize)
@@ -212,9 +235,9 @@ fn zpixmap_swizzle(
     bytes_per_line: usize,
     with_alpha: bool,
     out: &mut [u8],
-) -> Result<(), String> {
+) -> Result<(), PixelConvertError> {
     if bpp < 3 {
-        return Err(format!("unexpected bytes_per_pixel {bpp}"));
+        return Err(PixelConvertError::UnexpectedBytesPerPixel(bpp));
     }
     let w = width as usize;
     let h = height as usize;
@@ -224,28 +247,33 @@ fn zpixmap_swizzle(
         bytes_per_line
     };
     if row_stride < w.saturating_mul(bpp) {
-        return Err(format!(
-            "bytes_per_line {row_stride} shorter than width*{bpp}={}",
-            w * bpp
-        ));
+        return Err(PixelConvertError::ShortRowStride {
+            row_stride,
+            bpp,
+            min: w * bpp,
+        });
     }
     let need = row_stride.saturating_mul(h);
     if data.len() < need {
-        return Err(format!(
-            "pixel buffer too short: got {} need {need} (stride {row_stride})",
-            data.len()
-        ));
+        return Err(PixelConvertError::ShortBuffer {
+            got: data.len(),
+            need,
+            stride: row_stride,
+        });
     }
     let out_bpp = if with_alpha { 4 } else { 3 };
     let expect = w.saturating_mul(h).saturating_mul(out_bpp);
     if out.len() != expect {
-        return Err(format!("output buffer size {} != {expect}", out.len()));
+        return Err(PixelConvertError::OutputSize {
+            got: out.len(),
+            expected: expect,
+        });
     }
 
     let out_addr = out.as_mut_ptr() as usize;
     (0..h)
         .into_par_iter()
-        .try_for_each(|y| -> Result<(), String> {
+        .try_for_each(|y| -> Result<(), PixelConvertError> {
             let row = &data[y * row_stride..y * row_stride + w * bpp];
             let arch = pulp_arch();
             arch.dispatch(|| {
@@ -348,7 +376,7 @@ mod tests {
         let data = vec![0u8; 16];
         let err = zpixmap_to_rgba(&data, 2, 1, 4, 4).unwrap_err();
         assert!(
-            err.contains("shorter than"),
+            err.to_string().contains("shorter than"),
             "expected stride error, got {err}"
         );
     }

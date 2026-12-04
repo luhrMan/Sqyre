@@ -159,7 +159,8 @@ fn capture_rect_gdi(rect: DesktopRect) -> Result<RgbaImage, CaptureError> {
 /// allocation pass — mirrors the X11 ZPixmap→RGB path for search/OCR hot paths).
 fn capture_rect_rgb_gdi(rect: DesktopRect, capture_blt: bool) -> Result<RgbCapture, CaptureError> {
     let (bgra, w, h) = capture_rect_bgra(rect, capture_blt)?;
-    let data = zpixmap_to_rgb(&bgra, w, h, 4, 0).map_err(CaptureError::Message)?;
+    let data =
+        zpixmap_to_rgb(&bgra, w, h, 4, 0).map_err(|e| CaptureError::Message(e.to_string()))?;
     Ok(RgbCapture {
         width: w,
         height: h,
