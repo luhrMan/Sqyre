@@ -2,6 +2,16 @@
 
 use super::helpers::copy_image_as_png;
 
+/// Why saving a ScreenCap failed.
+#[derive(Debug, thiserror::Error)]
+pub enum ScreenCapSaveError {
+    /// `create_dir_all` for the screen-cap directory failed.
+    #[error("{0}")]
+    CreateDir(String),
+    /// Saving the PNG failed.
+    #[error("{0}")]
+    Save(String),
+}
 /// Why a ScreenCap preview image cannot be produced.
 #[derive(Debug, thiserror::Error)]
 pub enum ScreenCapPreviewError {
@@ -560,10 +570,13 @@ impl DataEditor {
             let (tx, result_rx) = mpsc::channel();
             let area_name = name.clone();
             thread::spawn(move || {
-                let result = (|| -> Result<String, String> {
+                let result = (|| -> Result<String, ScreenCapSaveError> {
                     let dir = screen_cap_path();
                     std::fs::create_dir_all(&dir).map_err(|e| {
-                        format!("{}: create dir: {e}", EditorTab::ScreenCap.label())
+                        ScreenCapSaveError::CreateDir(format!(
+                            "{}: create dir: {e}",
+                            EditorTab::ScreenCap.label()
+                        ))
                     })?;
                     let stamp = {
                         use web_time::{SystemTime, UNIX_EPOCH};
@@ -593,11 +606,11 @@ impl DataEditor {
                     let filename = format!("{stamp}_{area_name}.png");
                     let full = dir.join(&filename);
                     img.save(&full).map_err(|e| {
-                        format!(
+                        ScreenCapSaveError::Save(format!(
                             "{}: save {}: {e}",
                             EditorTab::ScreenCap.label(),
                             full.display()
-                        )
+                        ))
                     })?;
                     Ok(format!(
                         "{}: saved {}",
@@ -715,7 +728,7 @@ impl DataEditor {
             }
             Ok(Err(e)) => {
                 self.jobs.screen_cap_pending = None;
-                self.set_err(e);
+                self.set_err(e.to_string());
             }
             Err(TryRecvError::Empty) => {
                 ctx.request_repaint();

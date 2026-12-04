@@ -20,7 +20,8 @@ pub(crate) struct BackgroundJobs {
     /// Program rename changed macro or hotkey tags; refresh bindings after paint.
     pub hotkey_refresh: bool,
     /// Background ScreenCap capture+save; polled each frame.
-    pub screen_cap_pending: Option<mpsc::Receiver<Result<String, String>>>,
+    pub screen_cap_pending:
+        Option<mpsc::Receiver<Result<String, crate::data_editor::variants::ScreenCapSaveError>>>,
     /// Create a catalog item from the current ScreenCap preview (processed after paint).
     pub screen_cap_new_item: bool,
     /// Background collection image capture+save; polled each frame.
