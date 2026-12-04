@@ -6,8 +6,9 @@ use crate::error::{ExecError, FlowSignal, Result};
 use crate::resolve::{resolve_int, resolve_text};
 use sqyre_domain::{
     Action, ActionId, ActionKind, AtlasLayout, AtlasMemberFault, AtlasMemberId, AtlasMemberKind,
-    AtlasPos, CoordinateRef, Macro, NavDir, NavInputs, NavOptions, NavOutputs, NavPressMode,
-    NavSelectAction, NavSelectDevice, NavigateSelectData, ScalarValue, PROGRAM_DELIMITER,
+    AtlasMemberResolveError, AtlasPos, CoordinateRef, Macro, NavDir, NavInputs, NavOptions,
+    NavOutputs, NavPressMode, NavSelectAction, NavSelectDevice, NavigateSelectData, ScalarValue,
+    PROGRAM_DELIMITER,
 };
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -351,10 +352,10 @@ fn member_grid(
     resolver: &dyn crate::backends::CoordinateResolver,
     program: &str,
     member: &AtlasMemberId,
-) -> std::result::Result<(i32, i32), String> {
+) -> std::result::Result<(i32, i32), AtlasMemberResolveError> {
     resolver
         .member_grid(program, member)
-        .map_err(|e| e.to_string())
+        .map_err(|e| AtlasMemberResolveError::new(e.to_string()))
 }
 
 fn member_bounds(
@@ -362,16 +363,16 @@ fn member_bounds(
     program: &str,
     member: &AtlasMemberId,
     macro_: &Macro,
-) -> std::result::Result<(i32, i32, i32, i32), String> {
+) -> std::result::Result<(i32, i32, i32, i32), AtlasMemberResolveError> {
     let r = member_ref(program, &member.name);
     match member.kind {
         AtlasMemberKind::SearchArea => resolver
             .resolve_search_area(&r, macro_)
-            .map_err(|e| e.to_string()),
+            .map_err(|e| AtlasMemberResolveError::new(e.to_string())),
         AtlasMemberKind::Point => {
             let (x, y) = resolver
                 .resolve_point(&r, macro_)
-                .map_err(|e| e.to_string())?;
+                .map_err(|e| AtlasMemberResolveError::new(e.to_string()))?;
             Ok((x, y, x.saturating_add(1), y.saturating_add(1)))
         }
     }

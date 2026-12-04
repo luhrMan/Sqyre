@@ -2,6 +2,7 @@
 
 use crate::grid::grid_cell_rect;
 use serde::{Deserialize, Serialize};
+use thiserror::Error;
 
 /// Whether an atlas member is a search area or a point.
 ///
@@ -103,21 +104,51 @@ pub enum NavDir {
 const EDGE_SLACK: i32 = 4;
 
 /// Why one atlas member could not become an [`AtlasNode`].
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Error)]
 pub enum AtlasMemberFault {
+    #[error("lookup {} {}: {detail}", member.kind.label(), member.name)]
     Lookup {
         member: AtlasMemberId,
         detail: String,
     },
+    #[error(
+        "invalid grid {rows}x{cols} for {} {}",
+        member.kind.label(),
+        member.name
+    )]
     BadGrid {
         member: AtlasMemberId,
         rows: i32,
         cols: i32,
     },
+    #[error(
+        "resolve bounds for {} {}: {detail}",
+        member.kind.label(),
+        member.name
+    )]
     Bounds {
         member: AtlasMemberId,
         detail: String,
     },
+}
+
+/// Why one atlas member's grid or pixel bounds could not be resolved.
+///
+/// Returned by the `lookup` / `resolve_bounds` callbacks of
+/// [`assemble_atlas_nodes`]; `detail` is surfaced in [`AtlasMemberFault`].
+#[derive(Debug, Clone, PartialEq, Eq, Error)]
+#[error("{detail}")]
+pub struct AtlasMemberResolveError {
+    /// Human-readable cause.
+    pub detail: String,
+}
+
+impl AtlasMemberResolveError {
+    pub fn new(detail: impl Into<String>) -> Self {
+        Self {
+            detail: detail.into(),
+        }
+    }
 }
 
 impl AtlasMemberFault {
@@ -141,18 +172,18 @@ impl AtlasMemberFault {
 /// the remaining members still run.
 pub fn assemble_atlas_nodes(
     members: &[AtlasMemberId],
-    lookup: impl Fn(&AtlasMemberId) -> Result<(i32, i32), String>,
-    resolve_bounds: impl Fn(&AtlasMemberId) -> Result<(i32, i32, i32, i32), String>,
+    lookup: impl Fn(&AtlasMemberId) -> Result<(i32, i32), AtlasMemberResolveError>,
+    resolve_bounds: impl Fn(&AtlasMemberId) -> Result<(i32, i32, i32, i32), AtlasMemberResolveError>,
 ) -> (Vec<AtlasNode>, Vec<AtlasMemberFault>) {
     let mut nodes = Vec::with_capacity(members.len());
     let mut faults = Vec::new();
     for member in members {
         let (rows, cols) = match lookup(member) {
             Ok(grid) => grid,
-            Err(detail) => {
+            Err(e) => {
                 faults.push(AtlasMemberFault::Lookup {
                     member: member.clone(),
-                    detail,
+                    detail: e.detail,
                 });
                 continue;
             }
@@ -172,9 +203,9 @@ pub fn assemble_atlas_nodes(
                 rows,
                 cols,
             }),
-            Err(detail) => faults.push(AtlasMemberFault::Bounds {
+            Err(e) => faults.push(AtlasMemberFault::Bounds {
                 member: member.clone(),
-                detail,
+                detail: e.detail,
             }),
         }
     }
@@ -457,11 +488,11 @@ mod tests {
             |member| match member.name.as_str() {
                 "Ok" | "Area" => Ok((2, 3)),
                 "Bad" => Ok((0, 2)),
-                _ => Err("missing".into()),
+                _ => Err(AtlasMemberResolveError::new("missing")),
             },
             |member| {
                 if member.name == "Area" {
-                    Err("no area".into())
+                    Err(AtlasMemberResolveError::new("no area"))
                 } else {
                     Ok((0, 0, 10, 10))
                 }

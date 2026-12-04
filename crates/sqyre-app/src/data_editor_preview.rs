@@ -756,7 +756,8 @@ pub(crate) fn paint_zoomable_atlas_preview(
     view: &mut ImageViewTransform,
 ) -> Option<(String, sqyre_domain::AtlasMemberKind, AtlasMemberMenuAction)> {
     use sqyre_domain::{
-        assemble_atlas_nodes, AtlasLayout, AtlasMemberId, AtlasMemberKind, Macro, NavDir,
+        assemble_atlas_nodes, AtlasLayout, AtlasMemberId, AtlasMemberKind, AtlasMemberResolveError,
+        Macro, NavDir,
     };
 
     crate::widgets::section_separator(ui);
@@ -789,7 +790,7 @@ pub(crate) fn paint_zoomable_atlas_preview(
                 let r = member_ref(program, &member.name);
                 let sa = catalog
                     .lookup_search_area(&r, catalog.resolution_key())
-                    .map_err(|e| e.to_string())?;
+                    .map_err(|e| AtlasMemberResolveError::new(e.to_string()))?;
                 Ok((sa.rows.max(1), sa.cols.max(1)))
             }
         },
@@ -798,11 +799,11 @@ pub(crate) fn paint_zoomable_atlas_preview(
             match member.kind {
                 AtlasMemberKind::SearchArea => catalog
                     .resolve_search_area(&r, &empty_macro)
-                    .map_err(|e| e.to_string()),
+                    .map_err(|e| AtlasMemberResolveError::new(e.to_string())),
                 AtlasMemberKind::Point => {
                     let (x, y) = catalog
                         .resolve_point(&r, &empty_macro)
-                        .map_err(|e| e.to_string())?;
+                        .map_err(|e| AtlasMemberResolveError::new(e.to_string()))?;
                     Ok((x, y, x.saturating_add(1), y.saturating_add(1)))
                 }
             }

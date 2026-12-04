@@ -29,8 +29,8 @@ mod variables;
 pub use action::WIRE_TYPE_KEYS;
 pub use action::*;
 pub use atlas::{
-    assemble_atlas_nodes, AtlasLayout, AtlasMemberFault, AtlasMemberId, AtlasMemberKind, AtlasNode,
-    AtlasPos, NavDir,
+    assemble_atlas_nodes, AtlasLayout, AtlasMemberFault, AtlasMemberId, AtlasMemberKind,
+    AtlasMemberResolveError, AtlasNode, AtlasPos, NavDir,
 };
 pub use bindings::{BindingRole, VariableBinding};
 pub use blank::{action_templates, blank_action, test_action, ActionTemplate};
