@@ -661,12 +661,12 @@ fn actions_to_clipboard(
     Ok(maps)
 }
 
-fn actions_to_yaml_text(actions: &[Action]) -> Result<String, String> {
+fn actions_to_yaml_text(actions: &[Action]) -> Result<String, sqyre_serialize::SerializeError> {
     let mut docs = Vec::with_capacity(actions.len());
     for action in actions {
-        let map = sqyre_serialize::action_to_map(action).map_err(|e| e.to_string())?;
-        let text =
-            serde_yaml::to_string(&serde_yaml::Value::Mapping(map)).map_err(|e| e.to_string())?;
+        let map = sqyre_serialize::action_to_map(action)?;
+        let text = serde_yaml::to_string(&serde_yaml::Value::Mapping(map))
+            .map_err(sqyre_serialize::SerializeError::Yaml)?;
         docs.push(text.trim().to_string());
     }
     Ok(docs.join("\n"))
