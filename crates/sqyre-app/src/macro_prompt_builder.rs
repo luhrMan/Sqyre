@@ -469,21 +469,14 @@ pub(crate) fn find_incomplete_at_token(text: &str, cursor_char: usize) -> Option
     })
 }
 
-fn byte_index_from_char_index(s: &str, char_index: usize) -> usize {
-    s.char_indices()
-        .nth(char_index)
-        .map(|(i, _)| i)
-        .unwrap_or(s.len())
-}
-
 pub(crate) fn apply_at_completion(
     value: &mut String,
     start_char: usize,
     cursor_char: usize,
     insert: &str,
 ) -> usize {
-    let start_byte = byte_index_from_char_index(value, start_char);
-    let end_byte = byte_index_from_char_index(value, cursor_char);
+    let start_byte = sqyre_varref::byte_index_from_char_index(value, start_char);
+    let end_byte = sqyre_varref::byte_index_from_char_index(value, cursor_char);
     value.replace_range(start_byte..end_byte, insert);
     start_char + insert.chars().count()
 }

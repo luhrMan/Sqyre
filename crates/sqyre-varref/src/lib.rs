@@ -14,6 +14,14 @@
 
 use std::collections::HashSet;
 
+/// Byte index of `char_index` in `s`, or `s.len()` when past the end.
+pub fn byte_index_from_char_index(s: &str, char_index: usize) -> usize {
+    s.char_indices()
+        .nth(char_index)
+        .map(|(i, _)| i)
+        .unwrap_or(s.len())
+}
+
 /// One plain-text or variable-reference segment of a string.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Segment {
@@ -399,5 +407,15 @@ mod tests {
                 prop_assert_eq!(&segs[0].text, &s);
             }
         }
+    }
+    #[test]
+    fn byte_index_from_char_index_counts_chars_and_clamps() {
+        assert_eq!(byte_index_from_char_index("aé🙂b", 0), 0);
+        assert_eq!(byte_index_from_char_index("aé🙂b", 1), 1);
+        assert_eq!(byte_index_from_char_index("aé🙂b", 2), 3);
+        assert_eq!(byte_index_from_char_index("aé🙂b", 3), 7);
+        assert_eq!(byte_index_from_char_index("aé🙂b", 4), 8);
+        assert_eq!(byte_index_from_char_index("aé🙂b", 99), 8);
+        assert_eq!(byte_index_from_char_index("", 0), 0);
     }
 }

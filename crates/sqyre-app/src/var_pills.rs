@@ -390,13 +390,6 @@ fn find_incomplete_var_ref(text: &str, cursor_char: usize) -> Option<IncompleteV
     })
 }
 
-fn byte_index_from_char_index(s: &str, char_index: usize) -> usize {
-    s.char_indices()
-        .nth(char_index)
-        .map(|(i, _)| i)
-        .unwrap_or(s.len())
-}
-
 /// Filter known names by prefix (case-insensitive); empty prefix → all (up to limit).
 fn var_completion_options(prefix: &str, known: &KnownVariableNames, limit: usize) -> Vec<String> {
     let p = prefix.to_ascii_lowercase();
@@ -419,8 +412,8 @@ fn apply_var_completion(
     cursor_char: usize,
     name: &str,
 ) -> usize {
-    let start_byte = byte_index_from_char_index(value, start_char);
-    let end_byte = byte_index_from_char_index(value, cursor_char);
+    let start_byte = sqyre_varref::byte_index_from_char_index(value, start_char);
+    let end_byte = sqyre_varref::byte_index_from_char_index(value, cursor_char);
     let insertion = format_ref_insertion(name);
     value.replace_range(start_byte..end_byte, &insertion);
     start_char + insertion.chars().count()
