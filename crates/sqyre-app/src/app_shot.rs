@@ -123,7 +123,7 @@ enum Phase {
         not(target_os = "android"),
         expect(dead_code, reason = "only the Android loader constructs this")
     )]
-    Loading(Receiver<Result<Vec<ShotApp>, String>>),
+    Loading(Receiver<Result<Vec<ShotApp>, sqyre_android::AndroidError>>),
     Ready,
     Failed(String),
 }
@@ -161,7 +161,7 @@ impl AppList {
             }
             Ok(Err(message)) => {
                 self.apps.clear();
-                self.phase = Phase::Failed(message);
+                self.phase = Phase::Failed(message.to_string());
             }
             Err(TryRecvError::Empty) => ctx.request_repaint(),
             Err(TryRecvError::Disconnected) => {
@@ -206,7 +206,7 @@ impl AppList {
 }
 
 #[cfg(target_os = "android")]
-fn start_load(ctx: &egui::Context) -> Receiver<Result<Vec<ShotApp>, String>> {
+fn start_load(ctx: &egui::Context) -> Receiver<Result<Vec<ShotApp>, sqyre_android::AndroidError>> {
     let (tx, rx) = std::sync::mpsc::channel();
     let ctx = ctx.clone();
     std::thread::spawn(move || {
@@ -219,8 +219,8 @@ fn start_load(ctx: &egui::Context) -> Receiver<Result<Vec<ShotApp>, String>> {
 }
 
 #[cfg(target_os = "android")]
-fn load_shot_apps() -> Result<Vec<ShotApp>, String> {
-    let apps = sqyre_android::bridge::launchable_apps().map_err(|e| e.to_string())?;
+fn load_shot_apps() -> Result<Vec<ShotApp>, sqyre_android::AndroidError> {
+    let apps = sqyre_android::bridge::launchable_apps()?;
     Ok(apps
         .into_iter()
         .filter(|app| app.package != sqyre_capture::ANDROID_APP_PACKAGE)
