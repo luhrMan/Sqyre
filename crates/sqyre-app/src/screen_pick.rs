@@ -336,7 +336,7 @@ fn spawn_capture(ctx: &egui::Context, job: CaptureJob) -> (String, ShotRx) {
 
 /// Worker thread: send Sqyre to the back, take the app now in front, then return.
 fn capture_previous_app() -> Result<Frame, CaptureFail> {
-    ensure_projection().map_err(CaptureFail::Message)?;
+    ensure_projection().map_err(|e| CaptureFail::Message(e.to_string()))?;
     bridge::show_previous()
         .map_err(|e| CaptureFail::Message(format!("Could not switch to the previous app: {e}.")))?;
     if !wait_until(SWITCH_WAIT, || !frames().shell_visible()) {
@@ -347,7 +347,7 @@ fn capture_previous_app() -> Result<Frame, CaptureFail> {
 
 /// Worker thread: open `package`, take its screen, then return to Sqyre.
 fn capture_chosen_app(package: &str, label: &str) -> Result<Frame, CaptureFail> {
-    ensure_projection().map_err(CaptureFail::Message)?;
+    ensure_projection().map_err(|e| CaptureFail::Message(e.to_string()))?;
     let shown = if label.is_empty() { package } else { label };
     bridge::launch(package, label)
         .map_err(|e| CaptureFail::Message(format!("Could not open {shown}: {e}.")))?;
@@ -361,7 +361,7 @@ fn capture_chosen_app(package: &str, label: &str) -> Result<Frame, CaptureFail> 
 
 fn finish_still() -> Result<Frame, CaptureFail> {
     thread::sleep(APP_SETTLE);
-    let frame = settled_frame().map_err(CaptureFail::Message)?;
+    let frame = settled_frame().map_err(|e| CaptureFail::Message(e.to_string()))?;
     if let Err(e) = bridge::show_shell() {
         // The still is ready either way; switching back to Sqyre by hand shows it.
         crate::log::warn(format_args!("could not bring Sqyre back: {e}"));
@@ -387,24 +387,40 @@ fn paint_choose(ctx: &egui::Context, apps: &mut AppList, notice: &str) -> Choice
     })
 }
 
+/// Why screen projection / frame capture failed.
+#[derive(Debug, thiserror::Error)]
+pub enum ScreenPickError {
+    /// `Could not ask for screen recording`.
+    #[error("Could not ask for screen recording: {0}.")]
+    RequestProjection(String),
+    /// `Screen recording was not allowed`.
+    #[error("Screen recording was not allowed, so there is no screen to pick on. Allow it to record points and search areas.")]
+    ProjectionStopped,
+    /// `Screen recording was not allowed in time`.
+    #[error("Screen recording was not allowed in time.")]
+    ProjectionTimeout,
+    /// `Could not take the screen`.
+    #[error("Could not take the screen: {0}.")]
+    NoFrame(String),
+}
+
 /// Ask for screen recording when it is not running and wait for the answer.
-fn ensure_projection() -> Result<(), String> {
+fn ensure_projection() -> Result<(), ScreenPickError> {
     let store = frames();
     if store.projection() == Projection::Running {
         return Ok(());
     }
     store.rearm();
-    bridge::request_projection()
-        .map_err(|e| format!("Could not ask for screen recording: {e}."))?;
+    bridge::request_projection().map_err(|e| ScreenPickError::RequestProjection(e.to_string()))?;
     let deadline = Instant::now() + CONSENT_WAIT;
     loop {
         match store.projection() {
             Projection::Running => return Ok(()),
             Projection::Stopped => {
-                return Err("Screen recording was not allowed, so there is no screen to pick on. Allow it to record points and search areas.".into());
+                return Err(ScreenPickError::ProjectionStopped);
             }
             Projection::NotStarted if Instant::now() >= deadline => {
-                return Err("Screen recording was not allowed in time.".into());
+                return Err(ScreenPickError::ProjectionTimeout);
             }
             Projection::NotStarted => thread::sleep(POLL),
         }
@@ -412,13 +428,13 @@ fn ensure_projection() -> Result<(), String> {
 }
 
 /// Newest frame; a screen that is not changing sends none, so the last one is used.
-fn settled_frame() -> Result<Frame, String> {
+fn settled_frame() -> Result<Frame, ScreenPickError> {
     let deadline = Instant::now() + FRAME_WAIT;
     loop {
         match frames().fresh(Duration::from_millis(250)) {
             Ok((_, frame)) => return Ok(frame),
             Err(AndroidError::NoFrame) if Instant::now() < deadline => {}
-            Err(e) => return Err(format!("Could not take the screen: {e}.")),
+            Err(e) => return Err(ScreenPickError::NoFrame(e.to_string())),
         }
     }
 }
