@@ -27,14 +27,15 @@ pub fn variant_path(
     program: &str,
     item: &str,
     variant: &str,
-) -> Result<PathBuf, String> {
+) -> Result<PathBuf, sqyre_persist::PersistError> {
     let dir = catalog.icons_dir(program);
     let name = if variant.is_empty() {
         format!("{item}.png")
     } else {
         format!("{item}{PROGRAM_DELIMITER}{variant}.png")
     };
-    confined_join(&dir, &name).map_err(|e| format!("unsafe icon path: {e}"))
+    confined_join(&dir, &name)
+        .map_err(|e| sqyre_persist::PersistError::Message(format!("unsafe icon path: {e}")))
 }
 
 pub fn variant_names(catalog: CatalogView<'_>, program: &str, item: &str) -> Vec<String> {
@@ -150,7 +151,8 @@ fn prepare_new_variant(
     let dest_dir = catalog.icons_dir(program);
     std::fs::create_dir_all(&dest_dir)
         .map_err(|e| AddVariantError::Other(format!("create icons dir: {e}")))?;
-    let dest = variant_path(catalog, program, item, &name).map_err(AddVariantError::Other)?;
+    let dest = variant_path(catalog, program, item, &name)
+        .map_err(|e| AddVariantError::Other(e.to_string()))?;
     Ok((name, dest))
 }
 
@@ -195,7 +197,7 @@ pub fn overwrite_variant(
     let name = sanitize_variant_name(variant_name).map_err(|e| e.to_string())?;
     let dest_dir = catalog.icons_dir(program);
     std::fs::create_dir_all(&dest_dir).map_err(|e| format!("create icons dir: {e}"))?;
-    let dest = variant_path(catalog, program, item, &name)?;
+    let dest = variant_path(catalog, program, item, &name).map_err(|e| e.to_string())?;
     copy_image_as_png(source, &dest).map_err(|e| e.to_string())?;
     invalidate_item_templates(catalog, program, item);
     Ok(())
@@ -213,7 +215,7 @@ pub fn delete_variant(
     if variant_name == "Original" {
         return Err("cannot delete the 'Original' variant".into());
     }
-    let path = variant_path(catalog, program, item, variant_name)?;
+    let path = variant_path(catalog, program, item, variant_name).map_err(|e| e.to_string())?;
     match std::fs::remove_file(&path) {
         Ok(()) => {
             invalidate_item_templates(catalog, program, item);
