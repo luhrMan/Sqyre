@@ -215,15 +215,34 @@ pub(crate) fn form_desktop_area(
 pub(crate) fn copy_image_as_png(
     src: &std::path::Path,
     dest: &std::path::Path,
-) -> Result<(), String> {
+) -> Result<(), CopyImageError> {
     let bytes = sqyre_ports::read_file_capped(src, sqyre_ports::MAX_IMAGE_FILE_BYTES)
-        .map_err(|e| format!("read: {e}"))?;
+        .map_err(|e| CopyImageError::Read(e.to_string()))?;
     if bytes.starts_with(&[0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]) {
-        std::fs::write(dest, &bytes).map_err(|e| format!("write: {e}"))?;
+        std::fs::write(dest, &bytes).map_err(|e| CopyImageError::Write(e.to_string()))?;
         return Ok(());
     }
-    let img = sqyre_ports::decode_image_bounded(&bytes).map_err(|e| format!("decode: {e}"))?;
-    img.save(dest).map_err(|e| format!("save png: {e}"))
+    let img = sqyre_ports::decode_image_bounded(&bytes)
+        .map_err(|e| CopyImageError::Decode(e.to_string()))?;
+    img.save(dest)
+        .map_err(|e| CopyImageError::SavePng(e.to_string()))
+}
+
+/// Why copying an image as PNG failed.
+#[derive(Debug, thiserror::Error)]
+pub enum CopyImageError {
+    /// `read` failed.
+    #[error("read: {0}")]
+    Read(String),
+    /// `write` failed.
+    #[error("write: {0}")]
+    Write(String),
+    /// `decode` failed.
+    #[error("decode: {0}")]
+    Decode(String),
+    /// `save png` failed.
+    #[error("save png: {0}")]
+    SavePng(String),
 }
 
 #[cfg(test)]

@@ -384,7 +384,7 @@ impl DataEditor {
                 sqyre_persist::invalidate_icon_fs_cache_under(&dest);
                 self.set_ok("Uploaded mask image.");
             }
-            Err(e) => self.set_err(e),
+            Err(e) => self.set_err(e.to_string()),
         }
     }
 

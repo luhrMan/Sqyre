@@ -146,7 +146,7 @@ pub fn add_variant(
     source: &Path,
 ) -> Result<String, AddVariantError> {
     let (name, dest) = prepare_new_variant(catalog, program, item, variant_name)?;
-    copy_image_as_png(source, &dest).map_err(AddVariantError::Other)?;
+    copy_image_as_png(source, &dest).map_err(|e| AddVariantError::Other(e.to_string()))?;
     invalidate_item_templates(catalog, program, item);
     Ok(name)
 }
@@ -180,7 +180,7 @@ pub fn overwrite_variant(
     let dest_dir = catalog.icons_dir(program);
     std::fs::create_dir_all(&dest_dir).map_err(|e| format!("create icons dir: {e}"))?;
     let dest = variant_path(catalog, program, item, &name)?;
-    copy_image_as_png(source, &dest)?;
+    copy_image_as_png(source, &dest).map_err(|e| e.to_string())?;
     invalidate_item_templates(catalog, program, item);
     Ok(())
 }
