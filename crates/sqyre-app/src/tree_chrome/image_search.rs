@@ -394,7 +394,7 @@ pub(crate) fn paint_image_search_inclusion(
     );
 }
 
-pub(crate) fn paint_image_search_tooltip_thumbs_pub(
+pub(crate) fn paint_image_search_tooltip_thumbs(
     ui: &mut egui::Ui,
     action: &Action,
     catalog: CatalogView<'_>,
@@ -961,7 +961,7 @@ mod tests {
         let mut icons = IconCache::new();
         let out = ctx.run_ui(inclusion_test_input(), |ui| {
             ui.set_width(480.0);
-            paint_image_search_tooltip_thumbs_pub(ui, &action, CatalogView::from(&cat), &mut icons);
+            paint_image_search_tooltip_thumbs(ui, &action, CatalogView::from(&cat), &mut icons);
         });
         assert_painted_inclusion(&out.shapes);
         out.drop_without_applying_deltas();

@@ -102,7 +102,7 @@ pub(super) fn tip_preferred_width(
             );
             // Widest grid the section paints: tag grids size as `display` when
             // it exists, else as the largest tag group; the items grid uses
-            // `display.len()`. Mirror `paint_image_search_tooltip_thumbs_pub`.
+            // `display.len()`. Mirror `paint_image_search_tooltip_thumbs`.
             let count = if display.is_empty() {
                 tree_chrome::image_search_tip_tag_groups(
                     catalog,
@@ -307,7 +307,7 @@ pub(crate) fn show_action_view_tip(
                         if let ActionKind::ImageSearch(d) = &action.kind {
                             if !d.targets.is_empty() || !d.target_tags.is_empty() {
                                 sections::tip_section(ui, |ui| {
-                                    tree_chrome::paint_image_search_tooltip_thumbs_pub(
+                                    tree_chrome::paint_image_search_tooltip_thumbs(
                                         ui, action, catalog, icons,
                                     );
                                 });

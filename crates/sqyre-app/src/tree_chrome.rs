@@ -26,7 +26,7 @@ pub(crate) use image_search::{
 pub(crate) use image_search::{
     cached_sorted_image_search_targets, image_search_tag_filter_strip_height,
     image_search_tip_tag_groups, paint_image_search_inclusion, paint_image_search_tag_filter_strip,
-    paint_image_search_tooltip_thumbs_pub, ImageSearchInclusion,
+    paint_image_search_tooltip_thumbs, ImageSearchInclusion,
 };
 
 use paint_metrics::{ICON_SIZE, PILL_OUTER_RADIUS};
