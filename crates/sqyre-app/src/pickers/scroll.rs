@@ -131,16 +131,6 @@ pub fn picker_searchable_scroll(
     picker_searchable_scroll_ex(ui, search, opts, None, body)
 }
 
-/// Alias for [`picker_searchable_scroll`] — the standardization plan name.
-pub fn search_then_list(
-    ui: &mut egui::Ui,
-    search: &mut String,
-    opts: PickerScrollOpts<'_>,
-    body: impl FnMut(&mut egui::Ui, &str),
-) -> PickerScrollOutput {
-    picker_searchable_scroll(ui, search, opts, body)
-}
-
 /// Like [`picker_searchable_scroll`], with optional one-shot search focus (`focus_id`).
 pub fn picker_searchable_scroll_ex(
     ui: &mut egui::Ui,
