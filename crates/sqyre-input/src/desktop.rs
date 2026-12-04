@@ -7,7 +7,8 @@
 //! process (UIPI). Sqyre must run at the same elevation as the target app.
 
 use crate::held::{
-    canonical_button, canonical_key, release_held_into, HeldInputs, HeldReleaseSink,
+    canonical_button, canonical_key, release_held_into, HeldInputs, HeldReleaseError,
+    HeldReleaseSink,
 };
 use arboard::Clipboard;
 use rustautogui::{MouseClick, RustAutoGui};
@@ -112,13 +113,18 @@ struct PortalHeldSink {
 
 #[cfg(target_os = "linux")]
 impl HeldReleaseSink for PortalHeldSink {
-    fn key_up(&mut self, key: &str) -> Result<(), String> {
-        let evdev = evdev_for_name(key).ok_or_else(|| format!("unknown key: {key}"))?;
-        self.portal.key(evdev, false).map_err(|e| e.to_string())
+    fn key_up(&mut self, key: &str) -> Result<(), HeldReleaseError> {
+        let evdev =
+            evdev_for_name(key).ok_or_else(|| HeldReleaseError::UnknownKey(key.to_string()))?;
+        self.portal
+            .key(evdev, false)
+            .map_err(HeldReleaseError::Automation)
     }
 
-    fn button_up(&mut self, button: &str) -> Result<(), String> {
-        self.portal.click(button, false).map_err(|e| e.to_string())
+    fn button_up(&mut self, button: &str) -> Result<(), HeldReleaseError> {
+        self.portal
+            .click(button, false)
+            .map_err(HeldReleaseError::Automation)
     }
 }
 
@@ -127,14 +133,16 @@ struct GuiHeldSink {
 }
 
 impl HeldReleaseSink for GuiHeldSink {
-    fn key_up(&mut self, key: &str) -> Result<(), String> {
-        self.gui.key_up(key).map_err(|e| e.to_string())
+    fn key_up(&mut self, key: &str) -> Result<(), HeldReleaseError> {
+        self.gui
+            .key_up(key)
+            .map_err(|e| HeldReleaseError::Backend(e.to_string()))
     }
 
-    fn button_up(&mut self, button: &str) -> Result<(), String> {
+    fn button_up(&mut self, button: &str) -> Result<(), HeldReleaseError> {
         self.gui
             .click_up(OsAutomation::map_button(button))
-            .map_err(|e| e.to_string())
+            .map_err(|e| HeldReleaseError::Backend(e.to_string()))
     }
 }
 

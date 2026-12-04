@@ -44,11 +44,21 @@ impl HeldInputs {
     }
 }
 
+#[derive(Debug, thiserror::Error)]
+pub enum HeldReleaseError {
+    #[error("unknown key: {0}")]
+    UnknownKey(String),
+    #[error(transparent)]
+    Automation(#[from] sqyre_ports::AutomationError),
+    #[error("{0}")]
+    Backend(String),
+}
+
 /// Sink used by [`release_held_into`] — production wraps portal / rustautogui;
 /// tests use a recording fake.
 pub trait HeldReleaseSink {
-    fn key_up(&mut self, key: &str) -> Result<(), String>;
-    fn button_up(&mut self, button: &str) -> Result<(), String>;
+    fn key_up(&mut self, key: &str) -> Result<(), HeldReleaseError>;
+    fn button_up(&mut self, button: &str) -> Result<(), HeldReleaseError>;
 }
 
 /// Release via `sink`. When `sink` is `None`, returns the inputs unchanged so
@@ -106,17 +116,21 @@ mod tests {
     }
 
     impl HeldReleaseSink for RecordingSink {
-        fn key_up(&mut self, key: &str) -> Result<(), String> {
+        fn key_up(&mut self, key: &str) -> Result<(), HeldReleaseError> {
             if self.fail {
-                return Err("unavailable".into());
+                return Err(HeldReleaseError::Automation(
+                    sqyre_ports::AutomationError::Backend("unavailable".into()),
+                ));
             }
             self.keys.lock().unwrap().push(key.to_string());
             Ok(())
         }
 
-        fn button_up(&mut self, button: &str) -> Result<(), String> {
+        fn button_up(&mut self, button: &str) -> Result<(), HeldReleaseError> {
             if self.fail {
-                return Err("unavailable".into());
+                return Err(HeldReleaseError::Automation(
+                    sqyre_ports::AutomationError::Backend("unavailable".into()),
+                ));
             }
             self.buttons.lock().unwrap().push(button.to_string());
             Ok(())

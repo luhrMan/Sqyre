@@ -15,6 +15,7 @@ default = []
 
 [dependencies]
 sqyre-ports = { path = "../sqyre-ports" }
+thiserror = { workspace = true }
 
 [target.'cfg(not(target_os = "android"))'.dependencies]
 rustautogui = { workspace = true }
