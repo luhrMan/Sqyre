@@ -2532,6 +2532,21 @@ impl Action {
         self.kind.is_detection()
     }
 
+    /// Reassign fresh [`ActionId`]s to this action and all children / Else children.
+    pub fn reassign_uids(&mut self) {
+        self.id = ActionId::new();
+        if let Some(kids) = self.children_mut() {
+            for kid in kids.iter_mut() {
+                kid.reassign_uids();
+            }
+        }
+        if let Some(kids) = self.else_children_mut() {
+            for kid in kids.iter_mut() {
+                kid.reassign_uids();
+            }
+        }
+    }
+
     /// True when this kind can own an Else folder (Conditional or detection).
     pub fn has_else_folder(&self) -> bool {
         self.kind.has_else_folder()

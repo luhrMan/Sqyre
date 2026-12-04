@@ -13,9 +13,7 @@ use crate::widgets::SaveCancel;
 use eframe::egui::{
     self, Color32, CornerRadius, Key, Modifiers, Sense, Vec2, WidgetInfo, WidgetType,
 };
-use sqyre_domain::{
-    action_templates, action_type_label, blank_action, Action, ActionId, ActionTemplate,
-};
+use sqyre_domain::{action_templates, action_type_label, blank_action, Action, ActionTemplate};
 use sqyre_persist::UserSettings;
 use sqyre_serialize::{action_from_map, action_to_map};
 use sqyre_ui_model::{
@@ -145,7 +143,7 @@ impl AddActionPicker {
     pub fn create_action(&self, action_type: &str) -> Option<Action> {
         if let Some(proto) = self.defaults.get(action_type) {
             let mut a = proto.clone();
-            reassign_uids(&mut a);
+            a.reassign_uids();
             return Some(a);
         }
         blank_action(action_type)
@@ -628,20 +626,6 @@ impl AddActionPicker {
 
 fn default_edit_id(action_type: &str) -> egui::Id {
     egui::Id::new(("action_default_edit", action_type))
-}
-
-fn reassign_uids(action: &mut Action) {
-    action.id = ActionId::new();
-    if let Some(kids) = action.children_mut() {
-        for kid in kids.iter_mut() {
-            reassign_uids(kid);
-        }
-    }
-    if let Some(kids) = action.else_children_mut() {
-        for kid in kids.iter_mut() {
-            reassign_uids(kid);
-        }
-    }
 }
 
 /// Horizontal / vertical padding around the label (content size is the minimum).
