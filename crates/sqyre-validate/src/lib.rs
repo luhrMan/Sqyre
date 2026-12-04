@@ -10,8 +10,8 @@ pub use yaml_schema::{
 
 use sqyre_domain::{
     collect_known_variable_names, evaluate_expression, parse_hex_color, Action, ActionKind,
-    ConditionBlock, ConditionClause, CoordinateRef, Macro, NavChords, ScalarValue, VariableStore,
-    WaitMode,
+    ConditionBlock, ConditionClause, CoordinateRef, Macro, NavChords, ResolveError, ScalarValue,
+    VariableStore, WaitMode,
 };
 use thiserror::Error;
 
@@ -368,7 +368,7 @@ fn scratch_variables(macro_: &Macro) -> VariableStore {
 /// Returns `Ok("")` for empty input; `Ok("= …")` when all refs have values;
 /// `Ok("valid (result depends on runtime values)")` when refs are missing/unknown;
 /// `Err` when the expression is structurally invalid.
-pub fn preview_calculate(expr: &str, macro_: &Macro) -> std::result::Result<String, String> {
+pub fn preview_calculate(expr: &str, macro_: &Macro) -> std::result::Result<String, ResolveError> {
     if expr.trim().is_empty() {
         return Ok(String::new());
     }
@@ -387,7 +387,7 @@ pub fn preview_calculate(expr: &str, macro_: &Macro) -> std::result::Result<Stri
         }
     }
 
-    let res = evaluate_expression(expr, &vars).map_err(|e| e.to_string())?;
+    let res = evaluate_expression(expr, &vars)?;
     if runtime_dependent || !unknown_variable_warning(expr, Some(macro_)).is_empty() {
         return Ok("valid (result depends on runtime values)".into());
     }
