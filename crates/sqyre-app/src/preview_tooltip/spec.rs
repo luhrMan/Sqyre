@@ -32,12 +32,10 @@ pub(super) fn ref_preview_spec(
     macro_: &Macro,
     coord_ref: &CoordinateRef,
     kind: PreviewKind,
-) -> Result<(String, String, PreviewCoords), String> {
+) -> Result<(String, String, PreviewCoords), sqyre_ports::PortError> {
     match kind {
         PreviewKind::Point => {
-            let (x, y) = catalog
-                .resolve_point(coord_ref, macro_)
-                .map_err(|e| e.to_string())?;
+            let (x, y) = catalog.resolve_point(coord_ref, macro_)?;
             let coords = PreviewCoords::Point { x, y };
             Ok((
                 cache_key_ref(coord_ref, coords),
@@ -46,9 +44,7 @@ pub(super) fn ref_preview_spec(
             ))
         }
         PreviewKind::SearchArea => {
-            let (left, top, right, bottom) = catalog
-                .resolve_search_area(coord_ref, macro_)
-                .map_err(|e| e.to_string())?;
+            let (left, top, right, bottom) = catalog.resolve_search_area(coord_ref, macro_)?;
             let coords = PreviewCoords::SearchArea {
                 left,
                 top,

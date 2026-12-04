@@ -423,7 +423,7 @@ impl PreviewTooltipCache {
                     interactive && preview.is_err() && self.failure_is_no_saved_screen(&key);
                 preview
             }
-            Err(err) => Err(err),
+            Err(err) => Err(err.to_string()),
         };
         match preview {
             // Tip/edit surface is viewport-relative (see action_tooltip::tip_max_width);
@@ -481,7 +481,7 @@ impl PreviewTooltipCache {
                     Err(err) => Err((caption, err)),
                 }
             }
-            Err(err) => Err((label.clone(), err)),
+            Err(err) => Err((label.clone(), err.to_string())),
         };
         let show_size = matches!(kind, PreviewKind::SearchArea);
         show_preview_hover_ui(response, |ui| {
