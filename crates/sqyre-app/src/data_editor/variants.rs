@@ -1,6 +1,18 @@
 //! Item icon variants, mask images, ScreenCap save.
 
 use super::helpers::copy_image_as_png;
+
+/// Why a ScreenCap name is invalid.
+#[derive(Debug, thiserror::Error)]
+pub enum ScreenCapNameError {
+    /// No name entered.
+    #[error("{0}: enter a name.")]
+    Empty(String),
+    /// `sqyre_validate::validate_entity_name` rejected the name.
+    #[error("{0}: {1}")]
+    InvalidName(String, String),
+}
+
 #[cfg(any(test, feature = "native-runtime"))]
 use super::helpers::{parse_i32, unique_name};
 use super::{DataEditor, DataEditorCtx, EditorTab, PendingConfirm};
@@ -456,13 +468,16 @@ impl DataEditor {
     }
 
     #[cfg(feature = "native-runtime")]
-    fn screen_cap_name(&self) -> Result<String, String> {
+    fn screen_cap_name(&self) -> Result<String, ScreenCapNameError> {
         let name = self.drafts.name.trim().to_string();
         if name.is_empty() {
-            return Err(format!("{}: enter a name.", EditorTab::ScreenCap.label()));
+            return Err(ScreenCapNameError::Empty(
+                EditorTab::ScreenCap.label().to_string(),
+            ));
         }
-        validate_entity_name(&name)
-            .map_err(|e| format!("{}: {e}", EditorTab::ScreenCap.label()))?;
+        validate_entity_name(&name).map_err(|e| {
+            ScreenCapNameError::InvalidName(EditorTab::ScreenCap.label().to_string(), e.to_string())
+        })?;
         Ok(name)
     }
 
@@ -523,7 +538,7 @@ impl DataEditor {
             let name = match self.screen_cap_name() {
                 Ok(n) => n,
                 Err(e) => {
-                    self.set_err(e);
+                    self.set_err(e.to_string());
                     return;
                 }
             };
@@ -623,7 +638,7 @@ impl DataEditor {
             let requested = match self.screen_cap_name() {
                 Ok(n) => n,
                 Err(e) => {
-                    self.set_err(e);
+                    self.set_err(e.to_string());
                     return;
                 }
             };
