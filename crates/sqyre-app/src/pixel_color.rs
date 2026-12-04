@@ -2,17 +2,28 @@
 
 use sqyre_ports::{DesktopRect, ScreenCapturer};
 
+/// Why sampling a screen pixel failed.
+#[derive(Debug, thiserror::Error)]
+pub enum PixelColorError {
+    /// `capture_rect_rgb` failed.
+    #[error("{0}")]
+    Capture(String),
+    /// `empty pixel capture`.
+    #[error("empty pixel capture")]
+    EmptyCapture,
+}
+
 /// Capture the 1×1 pixel at `(x, y)` and return lowercase hex without `#`.
 pub fn sample_pixel_hex_with(
     capturer: &mut dyn ScreenCapturer,
     x: i32,
     y: i32,
-) -> Result<String, String> {
+) -> Result<String, PixelColorError> {
     let rgb = capturer
         .capture_rect_rgb(DesktopRect { x, y, w: 1, h: 1 })
-        .map_err(|e| e.to_string())?;
+        .map_err(|e| PixelColorError::Capture(e.to_string()))?;
     if rgb.data.len() < 3 {
-        return Err("empty pixel capture".into());
+        return Err(PixelColorError::EmptyCapture);
     }
     Ok(format!(
         "{:02x}{:02x}{:02x}",
@@ -25,7 +36,7 @@ pub fn spawn_sample_pixel_hex_with<C>(
     capturer: C,
     x: i32,
     y: i32,
-) -> std::sync::mpsc::Receiver<Result<String, String>>
+) -> std::sync::mpsc::Receiver<Result<String, PixelColorError>>
 where
     C: ScreenCapturer + Send + 'static,
 {

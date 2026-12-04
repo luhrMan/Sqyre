@@ -411,7 +411,8 @@ pub(crate) struct BackgroundTasks {
     pub backup: Option<std::sync::mpsc::Receiver<Result<std::path::PathBuf, String>>>,
     /// Find Pixel color sample taken off the UI thread.
     #[cfg(feature = "native-runtime")]
-    pub pixel_sample: Option<std::sync::mpsc::Receiver<Result<String, String>>>,
+    pub pixel_sample:
+        Option<std::sync::mpsc::Receiver<Result<String, crate::pixel_color::PixelColorError>>>,
 }
 
 /// Deferred Linux/Wayland startup work.
