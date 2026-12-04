@@ -29,17 +29,30 @@ use sqyre_domain::{
 };
 use sqyre_persist::CatalogView;
 
+/// Why a tooltip-edit draft cannot be applied to live.
+#[derive(Debug, thiserror::Error)]
+pub enum ApplyDraftError {
+    /// Draft `ActionId` differs from live `ActionId`.
+    #[error("draft id {draft} != live id {live}")]
+    IdMismatch { draft: String, live: String },
+    /// Action kind cannot change in tooltip edit.
+    #[error("cannot change action type in tooltip edit")]
+    TypeChange,
+}
+
 /// Copy draft fields onto `live`, keeping `live`'s then/else children.
-pub fn apply_draft_preserving_children(live: &mut Action, draft: Action) -> Result<(), String> {
+pub fn apply_draft_preserving_children(
+    live: &mut Action,
+    draft: Action,
+) -> Result<(), ApplyDraftError> {
     if live.id != draft.id {
-        return Err(format!(
-            "draft id {} != live id {}",
-            draft.id.as_str(),
-            live.id.as_str()
-        ));
+        return Err(ApplyDraftError::IdMismatch {
+            draft: draft.id.as_str().to_string(),
+            live: live.id.as_str().to_string(),
+        });
     }
     if std::mem::discriminant(&live.kind) != std::mem::discriminant(&draft.kind) {
-        return Err("cannot change action type in tooltip edit".into());
+        return Err(ApplyDraftError::TypeChange);
     }
     let preserved_then = live.children().to_vec();
     let preserved_else = live.else_children().map(|c| c.to_vec()).unwrap_or_default();

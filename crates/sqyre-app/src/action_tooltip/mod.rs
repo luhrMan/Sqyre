@@ -222,7 +222,7 @@ impl TooltipState {
             return false;
         };
         if let Err(e) = apply_draft_preserving_children(live, candidate) {
-            edit.error = Some(e);
+            edit.error = Some(e.to_string());
             return false;
         }
 
