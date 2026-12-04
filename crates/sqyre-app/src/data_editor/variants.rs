@@ -2,6 +2,16 @@
 
 use super::helpers::copy_image_as_png;
 
+/// Why a ScreenCap preview image cannot be produced.
+#[derive(Debug, thiserror::Error)]
+pub enum ScreenCapPreviewError {
+    /// Capture rect invalid or empty.
+    #[error("{0}: invalid capture dimensions.")]
+    InvalidCaptureDimensions(String),
+    /// Preview screenshot not ready.
+    #[error("{0}: wait for the preview screenshot to finish.")]
+    PreviewNotReady(String),
+}
 /// Why a ScreenCap name is invalid.
 #[derive(Debug, thiserror::Error)]
 pub enum ScreenCapNameError {
@@ -486,7 +496,7 @@ impl DataEditor {
         &self,
         catalog: CatalogView<'_>,
         previews: &crate::preview_tooltip::PreviewTooltipCache,
-    ) -> Result<std::sync::Arc<image::RgbaImage>, String> {
+    ) -> Result<std::sync::Arc<image::RgbaImage>, ScreenCapPreviewError> {
         let (Some(lx), Some(ty), Some(rx), Some(by)) = super::helpers::form_desktop_area(
             catalog,
             self.drafts.monitor,
@@ -495,25 +505,22 @@ impl DataEditor {
             &self.drafts.rect.right,
             &self.drafts.rect.bottom,
         ) else {
-            return Err(format!(
-                "{}: invalid capture dimensions.",
-                EditorTab::ScreenCap.label()
+            return Err(ScreenCapPreviewError::InvalidCaptureDimensions(
+                EditorTab::ScreenCap.label().to_string(),
             ));
         };
         let (norm_lx, norm_rx) = if lx <= rx { (lx, rx) } else { (rx, lx) };
         let (norm_ty, norm_by) = if ty <= by { (ty, by) } else { (by, ty) };
         if norm_rx - norm_lx <= 0 || norm_by - norm_ty <= 0 {
-            return Err(format!(
-                "{}: invalid capture dimensions.",
-                EditorTab::ScreenCap.label()
+            return Err(ScreenCapPreviewError::InvalidCaptureDimensions(
+                EditorTab::ScreenCap.label().to_string(),
             ));
         }
-        previews.screen_cap_image(lx, ty, rx, by).ok_or_else(|| {
-            format!(
-                "{}: wait for the preview screenshot to finish.",
-                EditorTab::ScreenCap.label()
-            )
-        })
+        previews
+            .screen_cap_image(lx, ty, rx, by)
+            .ok_or(ScreenCapPreviewError::PreviewNotReady(
+                EditorTab::ScreenCap.label().to_string(),
+            ))
     }
 
     pub(crate) fn save_screen_cap(
@@ -545,7 +552,7 @@ impl DataEditor {
             let img = match self.screen_cap_preview_image(catalog, previews) {
                 Ok(img) => img,
                 Err(e) => {
-                    self.set_err(e);
+                    self.set_err(e.to_string());
                     return;
                 }
             };
@@ -653,7 +660,7 @@ impl DataEditor {
             let img = match self.screen_cap_preview_image(CatalogView::new(catalog), previews) {
                 Ok(img) => img,
                 Err(e) => {
-                    self.set_err(e);
+                    self.set_err(e.to_string());
                     return;
                 }
             };
