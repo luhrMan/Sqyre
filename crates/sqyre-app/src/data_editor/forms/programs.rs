@@ -52,7 +52,7 @@ impl DataEditor {
         if let Some(reveal) = row.reveal {
             match open_revealed_path(&reveal) {
                 Ok(message) => self.set_ok(message),
-                Err(message) => self.set_err(message),
+                Err(message) => self.set_err(message.to_string()),
             }
         }
         let program_names: Vec<String> = catalog.program_names().cloned().collect();
@@ -348,19 +348,23 @@ fn paint_running_program_row(
 ///
 /// Desktop opens the file manager. Android's path is a package name, so the
 /// folder opens that package's system App info screen.
-fn open_revealed_path(path: &str) -> Result<&'static str, String> {
+#[derive(Debug, thiserror::Error)]
+#[error("{0}")]
+struct OpenRevealedPathError(String);
+
+fn open_revealed_path(path: &str) -> Result<&'static str, OpenRevealedPathError> {
     let detail = |e: &dyn std::fmt::Display| crate::status_banner::user_error_detail(e);
     #[cfg(target_os = "android")]
     {
         sqyre_android::bridge::open_app_info(path)
             .map(|()| "Opened app info.")
-            .map_err(|e| format!("Open app info failed: {}", detail(&e)))
+            .map_err(|e| OpenRevealedPathError(format!("Open app info failed: {}", detail(&e))))
     }
     #[cfg(not(target_os = "android"))]
     {
         sqyre_persist::reveal_path_in_file_manager(path)
             .map(|()| "Opened folder.")
-            .map_err(|e| format!("Open folder failed: {}", detail(&e)))
+            .map_err(|e| OpenRevealedPathError(format!("Open folder failed: {}", detail(&e))))
     }
 }
 
