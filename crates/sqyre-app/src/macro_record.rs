@@ -21,6 +21,7 @@ use sqyre_persist::{CatalogView, ProgramCatalog, ProgramPoint};
 use sqyre_ui_model::SummaryPill;
 use std::collections::{HashMap, HashSet};
 use std::time::{Duration, Instant};
+use thiserror::Error;
 
 /// Recording thresholds from Settings → Recording.
 #[derive(Debug, Clone, Copy)]
@@ -570,44 +571,48 @@ fn paint_review(review: &mut ReviewState, ui: MacroRecordShow<'_>) -> ReviewFram
     }
 }
 
-fn reset_temporary_program(catalog: &mut ProgramCatalog) -> Result<(), String> {
+fn reset_temporary_program(
+    catalog: &mut ProgramCatalog,
+) -> Result<(), sqyre_persist::PersistError> {
     if catalog.get(TEMPORARY_PROGRAM).is_none() {
-        catalog
-            .create_program(TEMPORARY_PROGRAM)
-            .map_err(|e| e.to_string())?;
+        catalog.create_program(TEMPORARY_PROGRAM)?;
     } else {
-        catalog
-            .clear_points(TEMPORARY_PROGRAM)
-            .map_err(|e| e.to_string())?;
+        catalog.clear_points(TEMPORARY_PROGRAM)?;
     }
     Ok(())
+}
+
+#[derive(Debug, Error)]
+enum ReplaceTemporaryPointsError {
+    #[error(transparent)]
+    Persist(#[from] sqyre_persist::PersistError),
+    #[error("point name cannot be empty")]
+    EmptyPointName,
 }
 
 /// Wipe [`TEMPORARY_PROGRAM`] and upsert checked points (full replace).
 fn replace_temporary_points(
     catalog: &mut ProgramCatalog,
     points: &[TempPoint],
-) -> Result<usize, String> {
+) -> Result<usize, ReplaceTemporaryPointsError> {
     reset_temporary_program(catalog)?;
     let live = crate::data_editor::helpers::sync_live_monitor_rects(catalog);
     let mut n = 0;
     for pt in points.iter().filter(|p| p.save) {
         let name = pt.name.trim();
         if name.is_empty() {
-            return Err("point name cannot be empty".into());
+            return Err(ReplaceTemporaryPointsError::EmptyPointName);
         }
         let (monitor, rx, ry) = sqyre_persist::absolute_point_to_relative(&live, pt.x, pt.y);
-        catalog
-            .upsert_point(
-                TEMPORARY_PROGRAM,
-                ProgramPoint {
-                    name: name.to_string(),
-                    monitor,
-                    x: ScalarValue::Int(rx as i64),
-                    y: ScalarValue::Int(ry as i64),
-                },
-            )
-            .map_err(|e| e.to_string())?;
+        catalog.upsert_point(
+            TEMPORARY_PROGRAM,
+            ProgramPoint {
+                name: name.to_string(),
+                monitor,
+                x: ScalarValue::Int(rx as i64),
+                y: ScalarValue::Int(ry as i64),
+            },
+        )?;
         n += 1;
     }
     Ok(n)
