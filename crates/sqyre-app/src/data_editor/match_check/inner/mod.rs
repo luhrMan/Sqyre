@@ -144,7 +144,7 @@ impl Default for MatchCheckSettings {
 #[derive(Default)]
 pub(crate) struct MatchCheckTool {
     pub settings: MatchCheckSettings,
-    pub pending: Option<mpsc::Receiver<Result<MatchCheckResult, String>>>,
+    pub pending: Option<mpsc::Receiver<Result<MatchCheckResult, MatchCheckError>>>,
     pub cache: Option<MatchCheckCache>,
 }
 
@@ -494,7 +494,7 @@ pub(crate) fn spawn_compute(
     plane_flip: sqyre_domain::PlaneFlip,
     tolerance: f32,
     close_matches_distance: i32,
-) -> mpsc::Receiver<Result<MatchCheckResult, String>> {
+) -> mpsc::Receiver<Result<MatchCheckResult, MatchCheckError>> {
     let (tx, job_rx) = mpsc::channel();
     thread::spawn(move || {
         let result = (|| {
@@ -506,8 +506,7 @@ pub(crate) fn spawn_compute(
                 match_scale_percent,
                 method,
                 plane_flip,
-            )
-            .map_err(|e| e.to_string())?;
+            )?;
             let stamp = HeatmapStampMap {
                 match_scale: out.match_scale,
                 area_x0: source.area_x0,
