@@ -6,7 +6,6 @@ use eframe::egui::{self, text::CCursor, text_edit::TextEditState, Key, Modifiers
 use egui::text_selection::CCursorRange;
 use sqyre_domain::{action_type_table, Macro, PROGRAM_DELIMITER};
 use sqyre_persist::CatalogView;
-use sqyre_serialize::decode_macro_from_yaml;
 
 const WINDOW_ID: &str = "sqyre_macro_prompt_builder";
 const AC_LIMIT: usize = 16;
@@ -214,12 +213,12 @@ impl MacroPromptBuilderUi {
                     )
                     .clicked()
                 {
-                    match prepare_import_macro(&self.import_yaml, &[]) {
+                    match sqyre_validate::prepare_import_macro_yaml(&self.import_yaml, &[]) {
                         Ok(m) => self.set_status(
                             format!("Valid macro \"{}\" — ready to import.", m.name),
                             false,
                         ),
-                        Err(e) => self.set_status(e, true),
+                        Err(e) => self.set_status(e.to_string(), true),
                     }
                 }
                 let existing: Vec<String> = macros.iter().map(|m| m.name.clone()).collect();
@@ -234,13 +233,13 @@ impl MacroPromptBuilderUi {
                     )
                     .clicked()
                 {
-                    match prepare_import_macro(&self.import_yaml, &existing) {
+                    match sqyre_validate::prepare_import_macro_yaml(&self.import_yaml, &existing) {
                         Ok(m) => {
                             self.set_status(format!("Importing \"{}\"…", m.name), false);
                             self.import_yaml.clear();
                             *outcome = PromptBuilderOutcome::ImportMacro(Box::new(m));
                         }
-                        Err(e) => self.set_status(e, true),
+                        Err(e) => self.set_status(e.to_string(), true),
                     }
                 }
             });
@@ -845,41 +844,6 @@ Return ONLY the macro YAML document, starting with `name:`."#;
 
 // ── Import ──────────────────────────────────────────────────────────────────
 
-/// Decode + validate a single-macro YAML blob; rename on collision with `existing`.
-pub fn prepare_import_macro(raw: &str, existing: &[String]) -> Result<Macro, String> {
-    let yaml = sqyre_validate::strip_yaml_fences(raw);
-    if yaml.is_empty() {
-        return Err("Paste a macro YAML document first.".into());
-    }
-    // Reject full db.yaml wrappers so users get a clear message.
-    if looks_like_db_yaml(&yaml) {
-        return Err(
-            "Paste a single macro document (with `name:` and `root:`), not a full db.yaml.".into(),
-        );
-    }
-    let mut macro_ = decode_macro_from_yaml(&yaml).map_err(|e| e.to_string())?;
-    if macro_.name.trim().is_empty() {
-        return Err("Macro is missing a name.".into());
-    }
-    sqyre_validate::validate_macro(&macro_).map_err(|e| e.to_string())?;
-    let unique = sqyre_validate::unique_macro_name(&macro_.name, existing);
-    macro_.name = unique;
-    Ok(macro_)
-}
-
-fn looks_like_db_yaml(yaml: &str) -> bool {
-    // Unsafe input fails the real decode below with the safety error.
-    if sqyre_serialize::check_yaml_safety(yaml).is_err() {
-        return false;
-    }
-    let Ok(serde_yaml::Value::Mapping(map)) = serde_yaml::from_str(yaml) else {
-        return false;
-    };
-    let has_macros = map.contains_key(serde_yaml::Value::String("macros".into()));
-    let has_root = map.contains_key(serde_yaml::Value::String("root".into()));
-    has_macros && !has_root
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1021,10 +985,10 @@ root:
     - type: wait
       time: 1
 "#;
-        let m = prepare_import_macro(yaml, &[]).unwrap();
+        let m = sqyre_validate::prepare_import_macro_yaml(yaml, &[]).unwrap();
         assert_eq!(m.name, "Demo Macro");
 
-        let m2 = prepare_import_macro(yaml, &["Demo Macro".into()]).unwrap();
+        let m2 = sqyre_validate::prepare_import_macro_yaml(yaml, &["Demo Macro".into()]).unwrap();
         assert_eq!(m2.name, "Demo Macro 2");
     }
 
@@ -1036,17 +1000,19 @@ root:
   type: wait
   time: 1
 "#;
-        let err = prepare_import_macro(yaml, &[]).unwrap_err();
-        assert!(
-            err.to_lowercase().contains("root") || err.to_lowercase().contains("loop"),
-            "{err}"
-        );
+        let err = sqyre_validate::prepare_import_macro_yaml(yaml, &[])
+            .unwrap_err()
+            .to_string()
+            .to_lowercase();
+        assert!(err.contains("root") || err.contains("loop"), "{err}");
     }
 
     #[test]
     fn prepare_import_rejects_db_yaml() {
         let yaml = "macros: {}\nprograms: {}\n";
-        let err = prepare_import_macro(yaml, &[]).unwrap_err();
+        let err = sqyre_validate::prepare_import_macro_yaml(yaml, &[])
+            .unwrap_err()
+            .to_string();
         assert!(err.contains("single macro"), "{err}");
     }
 
