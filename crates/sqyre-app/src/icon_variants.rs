@@ -190,15 +190,20 @@ pub fn overwrite_variant(
     item: &str,
     variant_name: &str,
     source: &Path,
-) -> Result<(), String> {
+) -> Result<(), AddVariantError> {
     if program.is_empty() || item.is_empty() || variant_name.is_empty() {
-        return Err("program name, item name, and variant name cannot be empty".into());
+        return Err(AddVariantError::Other(
+            "program name, item name, and variant name cannot be empty".into(),
+        ));
     }
-    let name = sanitize_variant_name(variant_name).map_err(|e| e.to_string())?;
+    let name =
+        sanitize_variant_name(variant_name).map_err(|e| AddVariantError::Other(e.to_string()))?;
     let dest_dir = catalog.icons_dir(program);
-    std::fs::create_dir_all(&dest_dir).map_err(|e| format!("create icons dir: {e}"))?;
-    let dest = variant_path(catalog, program, item, &name).map_err(|e| e.to_string())?;
-    copy_image_as_png(source, &dest).map_err(|e| e.to_string())?;
+    std::fs::create_dir_all(&dest_dir)
+        .map_err(|e| AddVariantError::Other(format!("create icons dir: {e}")))?;
+    let dest = variant_path(catalog, program, item, &name)
+        .map_err(|e| AddVariantError::Other(e.to_string()))?;
+    copy_image_as_png(source, &dest).map_err(|e| AddVariantError::Other(e.to_string()))?;
     invalidate_item_templates(catalog, program, item);
     Ok(())
 }
@@ -208,14 +213,19 @@ pub fn delete_variant(
     program: &str,
     item: &str,
     variant_name: &str,
-) -> Result<(), String> {
+) -> Result<(), AddVariantError> {
     if program.is_empty() || item.is_empty() {
-        return Err("program name and item name cannot be empty".into());
+        return Err(AddVariantError::Other(
+            "program name and item name cannot be empty".into(),
+        ));
     }
     if variant_name == "Original" {
-        return Err("cannot delete the 'Original' variant".into());
+        return Err(AddVariantError::Other(
+            "cannot delete the 'Original' variant".into(),
+        ));
     }
-    let path = variant_path(catalog, program, item, variant_name).map_err(|e| e.to_string())?;
+    let path = variant_path(catalog, program, item, variant_name)
+        .map_err(|e| AddVariantError::Other(e.to_string()))?;
     match std::fs::remove_file(&path) {
         Ok(()) => {
             invalidate_item_templates(catalog, program, item);
@@ -225,7 +235,9 @@ pub fn delete_variant(
             invalidate_item_templates(catalog, program, item);
             Ok(())
         }
-        Err(e) => Err(format!("failed to delete variant file: {e}")),
+        Err(e) => Err(AddVariantError::Other(format!(
+            "failed to delete variant file: {e}"
+        ))),
     }
 }
 
@@ -333,7 +345,7 @@ mod tests {
             "../../victim.txt",
         )
         .unwrap_err();
-        assert!(err.contains("unsafe icon path"), "{err}");
+        assert!(err.to_string().contains("unsafe icon path"), "{err}");
         assert_eq!(std::fs::read_to_string(&outside).unwrap(), "keep me");
     }
 }

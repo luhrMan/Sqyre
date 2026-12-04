@@ -300,7 +300,7 @@ impl DataEditor {
                 icons.invalidate_target(&target);
                 self.set_ok(format!("Overwrote variant “{variant}”."));
             }
-            Err(e) => self.set_err(e),
+            Err(e) => self.set_err(e.to_string()),
         }
     }
 
@@ -341,7 +341,7 @@ impl DataEditor {
                     &settings.sound.delete_sound_file,
                 );
             }
-            Err(e) => self.set_err(e),
+            Err(e) => self.set_err(e.to_string()),
         }
     }
 
