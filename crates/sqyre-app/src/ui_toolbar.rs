@@ -390,7 +390,7 @@ fn show_update_banner(app: &mut SqyreApp, ui: &mut egui::Ui) {
 
 /// Keep the selected-macro index valid before painting the action toolbar / tree.
 /// Returns `false` if macros became empty (caller should stop drawing the editor).
-pub fn show_meta_and_hotkey(app: &mut SqyreApp, _ui: &mut egui::Ui) -> bool {
+pub fn show_meta_and_hotkey(app: &mut SqyreApp) -> bool {
     app.workspace.selected_macro = app.workspace.selected_macro_index().unwrap_or(0);
     !app.workspace.macros.is_empty()
 }

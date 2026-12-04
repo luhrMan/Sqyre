@@ -221,7 +221,7 @@ pub fn central(app: &mut SqyreApp, ui: &mut egui::Ui) {
     let mut force_openness = None;
     let mut stop = false;
     crate::widgets::show_overflow(ui, "editor_chrome", 0.7, |ui| {
-        if !crate::ui_toolbar::show_meta_and_hotkey(app, ui) {
+        if !crate::ui_toolbar::show_meta_and_hotkey(app) {
             stop = true;
             return;
         }
