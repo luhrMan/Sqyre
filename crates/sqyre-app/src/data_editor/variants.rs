@@ -745,7 +745,7 @@ impl DataEditor {
         catalog: CatalogView<'_>,
         program: &str,
         name: &str,
-    ) -> Result<(), String> {
+    ) -> Result<(), crate::collection_capture::CollectionCaptureError> {
         #[cfg(not(feature = "native-runtime"))]
         {
             let _ = (catalog, program, name);
@@ -768,8 +768,11 @@ impl DataEditor {
             let (tx, rx) = mpsc::channel();
             thread::spawn(move || {
                 let result = (|| {
-                    let mut capturer = native_capture::open_shared_run()
-                        .map_err(|e| format!("collection capture: {e}"))?;
+                    let mut capturer = native_capture::open_shared_run().map_err(|e| {
+                        crate::collection_capture::CollectionCaptureError::Capture(format!(
+                            "collection capture: {e}"
+                        ))
+                    })?;
                     capture_search_area_to_png(
                         &mut capturer,
                         left,

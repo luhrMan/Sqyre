@@ -166,7 +166,7 @@ impl DataEditor {
             });
             if replace && !capturing {
                 if let Err(e) = self.start_collection_capture(catalog, &prog, &area_name) {
-                    self.set_err(e);
+                    self.set_err(e.to_string());
                 }
             }
         }

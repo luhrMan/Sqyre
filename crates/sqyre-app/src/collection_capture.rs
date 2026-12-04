@@ -5,12 +5,29 @@ use sqyre_persist::CatalogView;
 use sqyre_ports::ScreenCapturer;
 use std::path::{Path, PathBuf};
 
+/// Why a collection capture + save failed.
+#[derive(Debug, thiserror::Error)]
+pub enum CollectionCaptureError {
+    /// `search area has no name`.
+    #[error("search area has no name")]
+    NoName,
+    /// `search area capture`.
+    #[error("search area capture: {0}")]
+    Capture(String),
+    /// `create search areas dir`.
+    #[error("create search areas dir: {0}")]
+    CreateDir(String),
+    /// `save search area image`.
+    #[error("save search area image {0}: {1}")]
+    Save(String, String),
+}
+
 /// Resolve paths/coords on the UI thread; capture runs on a worker.
 pub fn search_area_capture_job(
     catalog: CatalogView<'_>,
     program: &str,
     name: &str,
-) -> Result<(PathBuf, i32, i32, i32, i32), String> {
+) -> Result<(PathBuf, i32, i32, i32, i32), CollectionCaptureError> {
     let (left, top, right, bottom) = resolve_search_area_capture_rect(catalog, program, name)?;
     let path = catalog.search_area_image_path(program, name);
     Ok((path, left, top, right, bottom))
@@ -24,7 +41,7 @@ pub fn capture_search_area_to_png(
     right: i32,
     bottom: i32,
     path: &Path,
-) -> Result<(), String> {
+) -> Result<(), CollectionCaptureError> {
     capture_rect_and_save_png_with(capturer, left, top, right, bottom, path)
 }
 
@@ -35,7 +52,7 @@ pub fn capture_and_save_search_area_image_with(
     catalog: CatalogView<'_>,
     program: &str,
     name: &str,
-) -> Result<(), String> {
+) -> Result<(), CollectionCaptureError> {
     let (path, left, top, right, bottom) = search_area_capture_job(catalog, program, name)?;
     capture_rect_and_save_png_with(capturer, left, top, right, bottom, &path)
 }
@@ -45,16 +62,16 @@ pub fn resolve_search_area_capture_rect(
     catalog: CatalogView<'_>,
     program: &str,
     name: &str,
-) -> Result<(i32, i32, i32, i32), String> {
+) -> Result<(i32, i32, i32, i32), CollectionCaptureError> {
     if name.is_empty() {
-        return Err("search area has no name".into());
+        return Err(CollectionCaptureError::NoName);
     }
     let sa_ref = CoordinateRef(format!("{program}{PROGRAM_DELIMITER}{name}"));
     // Data-editor capture uses literal coords only (no macro variable scope).
     let empty = Macro::new("", 0, vec![]);
     catalog
         .resolve_search_area(&sa_ref, &empty)
-        .map_err(|e| format!("search area capture: {e}"))
+        .map_err(|e| CollectionCaptureError::Capture(e.to_string()))
 }
 
 /// Capture a search-area rectangle and write PNG to `path`.
@@ -65,19 +82,20 @@ pub fn capture_rect_and_save_png_with(
     right: i32,
     bottom: i32,
     path: &Path,
-) -> Result<(), String> {
+) -> Result<(), CollectionCaptureError> {
     let (img, _) = capturer
         .capture_search_area(left, top, right, bottom)
-        .map_err(|e| format!("search area capture: {e}"))?;
+        .map_err(|e| CollectionCaptureError::Capture(e.to_string()))?;
     if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent).map_err(|e| format!("create search areas dir: {e}"))?;
+        std::fs::create_dir_all(parent)
+            .map_err(|e| CollectionCaptureError::CreateDir(e.to_string()))?;
     }
     save_png(&img, path)
 }
 
-fn save_png(img: &image::RgbaImage, path: &Path) -> Result<(), String> {
+fn save_png(img: &image::RgbaImage, path: &Path) -> Result<(), CollectionCaptureError> {
     img.save(path)
-        .map_err(|e| format!("save search area image {}: {e}", path.display()))
+        .map_err(|e| CollectionCaptureError::Save(path.display().to_string(), e.to_string()))
 }
 
 #[cfg(test)]
@@ -149,6 +167,6 @@ mod tests {
             "",
         )
         .unwrap_err();
-        assert!(err.contains("no name"));
+        assert!(err.to_string().contains("no name"));
     }
 }
