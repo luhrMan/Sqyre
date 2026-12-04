@@ -470,10 +470,9 @@ pub(crate) fn resolve_edit_width(ui: &egui::Ui, desired_width: f32, reserve_trai
 }
 
 pub(crate) fn validation_icon_reserve(ui: &egui::Ui, validation: &EntryValidation) -> f32 {
-    if validation.error.is_empty() && validation.warning.is_empty() {
-        0.0
-    } else {
-        18.0 + ui.spacing().item_spacing.x
+    match validation_level(validation) {
+        ValidationLevel::None => 0.0,
+        ValidationLevel::Warning | ValidationLevel::Error => 18.0 + ui.spacing().item_spacing.x,
     }
 }
 
@@ -819,34 +818,54 @@ pub fn var_name_text_edit(
     });
 }
 
+/// Severity of a validated entry. Error beats warning beats none.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ValidationLevel {
+    None,
+    Warning,
+    Error,
+}
+
+/// Single predicate for a validated entry: error iff `error` non-empty;
+/// warning iff `warning` non-empty and no error; error > warning > none.
+pub fn validation_level(v: &EntryValidation) -> ValidationLevel {
+    if !v.error.is_empty() {
+        ValidationLevel::Error
+    } else if !v.warning.is_empty() {
+        ValidationLevel::Warning
+    } else {
+        ValidationLevel::None
+    }
+}
+
 /// Trailing error/warning icon. Errors take priority.
 pub fn paint_entry_validation_icon(ui: &mut egui::Ui, v: &EntryValidation) {
-    if !v.error.is_empty() {
-        crate::widgets::error_icon(ui, v.error.as_str());
-    } else if !v.warning.is_empty() {
-        crate::widgets::warn_icon(ui, v.warning.as_str());
+    match validation_level(v) {
+        ValidationLevel::Error => {
+            crate::widgets::error_icon(ui, v.error.as_str());
+        }
+        ValidationLevel::Warning => {
+            crate::widgets::warn_icon(ui, v.warning.as_str());
+        }
+        ValidationLevel::None => {}
     }
 }
 
 /// Stroke color for compact validated chips (error > warning > none).
 pub fn entry_validation_stroke(v: &EntryValidation) -> Option<Stroke> {
-    if !v.error.is_empty() {
-        Some(Stroke::new(1.5, crate::theme::error_fg()))
-    } else if !v.warning.is_empty() {
-        Some(Stroke::new(1.5, crate::theme::warn_fg()))
-    } else {
-        None
+    match validation_level(v) {
+        ValidationLevel::Error => Some(Stroke::new(1.5, crate::theme::error_fg())),
+        ValidationLevel::Warning => Some(Stroke::new(1.5, crate::theme::warn_fg())),
+        ValidationLevel::None => None,
     }
 }
 
 /// Hover tip for a validated entry (error preferred).
 pub fn entry_validation_tip(v: &EntryValidation) -> Option<&str> {
-    if !v.error.is_empty() {
-        Some(v.error.as_str())
-    } else if !v.warning.is_empty() {
-        Some(v.warning.as_str())
-    } else {
-        None
+    match validation_level(v) {
+        ValidationLevel::Error => Some(v.error.as_str()),
+        ValidationLevel::Warning => Some(v.warning.as_str()),
+        ValidationLevel::None => None,
     }
 }
 
@@ -973,6 +992,29 @@ pub fn validated_var_ref_multiline_edit(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn validation_level_error_warning_none_table() {
+        use super::{validation_level, ValidationLevel};
+        use sqyre_validate::EntryValidation;
+        let cases = [
+            ("", "", ValidationLevel::None),
+            ("", "warn", ValidationLevel::Warning),
+            ("err", "", ValidationLevel::Error),
+            ("err", "warn", ValidationLevel::Error),
+        ];
+        for (error, warning, expected) in cases {
+            let v = EntryValidation {
+                error: error.into(),
+                warning: warning.into(),
+            };
+            assert_eq!(
+                validation_level(&v),
+                expected,
+                "error={error:?} warning={warning:?}"
+            );
+        }
+    }
+
     use super::*;
     use sqyre_domain::known_variable_set;
 
