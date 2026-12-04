@@ -845,26 +845,9 @@ Return ONLY the macro YAML document, starting with `name:`."#;
 
 // ── Import ──────────────────────────────────────────────────────────────────
 
-/// Strip common markdown fences and leading/trailing noise from an AI reply.
-pub fn strip_yaml_fences(raw: &str) -> String {
-    let mut s = raw.trim();
-    if let Some(rest) = s.strip_prefix("```yaml") {
-        s = rest;
-    } else if let Some(rest) = s.strip_prefix("```yml") {
-        s = rest;
-    } else if let Some(rest) = s.strip_prefix("```") {
-        s = rest;
-    }
-    s = s.trim();
-    if let Some(stripped) = s.strip_suffix("```") {
-        s = stripped.trim();
-    }
-    s.to_string()
-}
-
 /// Decode + validate a single-macro YAML blob; rename on collision with `existing`.
 pub fn prepare_import_macro(raw: &str, existing: &[String]) -> Result<Macro, String> {
-    let yaml = strip_yaml_fences(raw);
+    let yaml = sqyre_validate::strip_yaml_fences(raw);
     if yaml.is_empty() {
         return Err("Paste a macro YAML document first.".into());
     }
@@ -879,7 +862,7 @@ pub fn prepare_import_macro(raw: &str, existing: &[String]) -> Result<Macro, Str
         return Err("Macro is missing a name.".into());
     }
     sqyre_validate::validate_macro(&macro_).map_err(|e| e.to_string())?;
-    let unique = unique_macro_name(&macro_.name, existing);
+    let unique = sqyre_validate::unique_macro_name(&macro_.name, existing);
     macro_.name = unique;
     Ok(macro_)
 }
@@ -895,19 +878,6 @@ fn looks_like_db_yaml(yaml: &str) -> bool {
     let has_macros = map.contains_key(serde_yaml::Value::String("macros".into()));
     let has_root = map.contains_key(serde_yaml::Value::String("root".into()));
     has_macros && !has_root
-}
-
-pub(crate) fn unique_macro_name(base: &str, existing: &[String]) -> String {
-    if !existing.iter().any(|n| n == base) {
-        return base.to_string();
-    }
-    for i in 2.. {
-        let candidate = format!("{base} {i}");
-        if !existing.iter().any(|n| n == &candidate) {
-            return candidate;
-        }
-    }
-    unreachable!()
 }
 
 #[cfg(test)]
@@ -1030,7 +1000,7 @@ mod tests {
     #[test]
     fn strip_fences() {
         let raw = "```yaml\nname: X\nroot:\n  type: loop\n  name: root\n  count: 1\n```";
-        let s = strip_yaml_fences(raw);
+        let s = sqyre_validate::strip_yaml_fences(raw);
         assert!(s.starts_with("name:"));
         assert!(!s.contains("```"));
     }
@@ -1082,8 +1052,11 @@ root:
 
     #[test]
     fn unique_name_increments() {
-        assert_eq!(unique_macro_name("A", &[]), "A");
-        assert_eq!(unique_macro_name("A", &["A".into()]), "A 2");
-        assert_eq!(unique_macro_name("A", &["A".into(), "A 2".into()]), "A 3");
+        assert_eq!(sqyre_validate::unique_macro_name("A", &[]), "A");
+        assert_eq!(sqyre_validate::unique_macro_name("A", &["A".into()]), "A 2");
+        assert_eq!(
+            sqyre_validate::unique_macro_name("A", &["A".into(), "A 2".into()]),
+            "A 3"
+        );
     }
 }
