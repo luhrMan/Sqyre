@@ -19,6 +19,7 @@ fix_writable() {
 }
 
 fix_writable "${CARGO_HOME:-/home/vscode/.cargo}"
+fix_writable "${RUSTUP_HOME:-/usr/local/rustup}"
 fix_writable /workspace/target
 fix_writable /workspace/.cache
 fix_writable /workspace/bin
