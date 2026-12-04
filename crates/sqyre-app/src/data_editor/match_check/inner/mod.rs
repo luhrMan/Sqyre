@@ -790,8 +790,8 @@ pub(crate) fn resolve_template(
     prog: &str,
     item: &str,
     variant: &str,
-) -> Result<PathBuf, String> {
-    variant_path(catalog, prog, item, variant)
+) -> Result<PathBuf, MatchCheckError> {
+    variant_path(catalog, prog, item, variant).map_err(|e| MatchCheckError::Message(e.to_string()))
 }
 
 pub(crate) fn default_variant(catalog: CatalogView<'_>, prog: &str, item: &str) -> String {
