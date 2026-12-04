@@ -2532,19 +2532,24 @@ impl Action {
         self.kind.is_detection()
     }
 
-    /// Reassign fresh [`ActionId`]s to this action and all children / Else children.
-    pub fn reassign_uids(&mut self) {
-        self.id = ActionId::new();
+    /// Apply `f` to every child and Else-branch child.
+    pub fn for_each_child_mut(&mut self, mut f: impl FnMut(&mut Action)) {
         if let Some(kids) = self.children_mut() {
             for kid in kids.iter_mut() {
-                kid.reassign_uids();
+                f(kid);
             }
         }
         if let Some(kids) = self.else_children_mut() {
             for kid in kids.iter_mut() {
-                kid.reassign_uids();
+                f(kid);
             }
         }
+    }
+
+    /// Reassign fresh [`ActionId`]s to this action and all children / Else children.
+    pub fn reassign_uids(&mut self) {
+        self.id = ActionId::new();
+        self.for_each_child_mut(|kid| kid.reassign_uids());
     }
 
     /// True when this kind can own an Else folder (Conditional or detection).
