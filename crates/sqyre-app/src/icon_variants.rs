@@ -79,14 +79,14 @@ pub fn validate_png_file(path: &Path) -> Result<(), String> {
     Ok(())
 }
 
-fn sanitize_variant_name(name: &str) -> Result<String, String> {
+fn sanitize_variant_name(name: &str) -> Result<String, sqyre_validate::ValidateError> {
     let base = Path::new(name)
         .file_name()
         .and_then(|s| s.to_str())
         .unwrap_or("")
         .trim()
         .to_string();
-    sqyre_validate::validate_entity_name(&base).map_err(|e| e.to_string())?;
+    sqyre_validate::validate_entity_name(&base)?;
     Ok(base)
 }
 
@@ -113,7 +113,8 @@ fn prepare_new_variant(
     let name = if existing.is_empty() {
         "Original".to_string()
     } else {
-        let n = sanitize_variant_name(variant_name).map_err(AddVariantError::Other)?;
+        let n = sanitize_variant_name(variant_name)
+            .map_err(|e| AddVariantError::Other(e.to_string()))?;
         if n.is_empty() {
             return Err(AddVariantError::Other(
                 "variant name cannot be empty".into(),
@@ -176,7 +177,7 @@ pub fn overwrite_variant(
     if program.is_empty() || item.is_empty() || variant_name.is_empty() {
         return Err("program name, item name, and variant name cannot be empty".into());
     }
-    let name = sanitize_variant_name(variant_name)?;
+    let name = sanitize_variant_name(variant_name).map_err(|e| e.to_string())?;
     let dest_dir = catalog.icons_dir(program);
     std::fs::create_dir_all(&dest_dir).map_err(|e| format!("create icons dir: {e}"))?;
     let dest = variant_path(catalog, program, item, &name)?;
