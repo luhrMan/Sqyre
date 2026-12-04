@@ -539,10 +539,6 @@ fn stroke_find_rect(
     }
 }
 
-fn annotation_stroke() -> egui::Stroke {
-    crate::theme::annotation_stroke()
-}
-
 #[expect(
     clippy::too_many_arguments,
     reason = "find chip needs entry context, window state, and hover out-param"
@@ -1175,7 +1171,7 @@ fn show_zoom_view(
         for m in &marks {
             let stroke = match m.target {
                 Inspect::Find(..) => selection_stroke(),
-                Inspect::Annotation(_) => annotation_stroke(),
+                Inspect::Annotation(_) => crate::theme::annotation_stroke(),
             };
             stroke_find_rect(&painter, content, image.width, image.height, m.rect, stroke);
         }
