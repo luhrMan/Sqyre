@@ -50,31 +50,46 @@ pub fn variant_names(catalog: CatalogView<'_>, program: &str, item: &str) -> Vec
 }
 
 #[cfg(test)]
-pub fn validate_png_file(path: &Path) -> Result<(), String> {
+#[derive(Debug, Error)]
+pub enum PngFileError {
+    #[error("file path cannot be empty")]
+    EmptyPath,
+    #[error("file does not exist")]
+    NotFound,
+    #[error("path is not a regular file")]
+    NotFile,
+    #[error("file too small to be a valid PNG")]
+    TooSmall,
+    #[error("file is not a valid PNG (invalid header signature)")]
+    InvalidHeader,
+    #[error(transparent)]
+    Io(#[from] std::io::Error),
+}
+
+#[cfg(test)]
+pub fn validate_png_file(path: &Path) -> Result<(), PngFileError> {
     if path.as_os_str().is_empty() {
-        return Err("file path cannot be empty".into());
+        return Err(PngFileError::EmptyPath);
     }
     let meta = std::fs::metadata(path).map_err(|e| {
         if e.kind() == std::io::ErrorKind::NotFound {
-            "file does not exist".into()
+            PngFileError::NotFound
         } else {
-            format!("failed to access file: {e}")
+            PngFileError::Io(e)
         }
     })?;
     if !meta.is_file() {
-        return Err("path is not a regular file".into());
+        return Err(PngFileError::NotFile);
     }
-    let mut file = std::fs::File::open(path).map_err(|e| format!("failed to open file: {e}"))?;
+    let mut file = std::fs::File::open(path)?;
     let mut header = [0u8; 8];
     use std::io::Read;
-    let n = file
-        .read(&mut header)
-        .map_err(|e| format!("failed to read file header: {e}"))?;
+    let n = file.read(&mut header)?;
     if n < 8 {
-        return Err("file too small to be a valid PNG".into());
+        return Err(PngFileError::TooSmall);
     }
     if header != PNG_SIGNATURE {
-        return Err("file is not a valid PNG (invalid header signature)".into());
+        return Err(PngFileError::InvalidHeader);
     }
     Ok(())
 }
