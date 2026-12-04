@@ -73,7 +73,10 @@ impl TreeHistory {
     }
 
     /// Build a snapshot without holding `&mut TreeHistory` (for borrow splitting).
-    pub fn take_snapshot(macro_: &Macro, selected: Vec<ActionId>) -> Result<TreeSnapshot, String> {
+    pub fn take_snapshot(
+        macro_: &Macro,
+        selected: Vec<ActionId>,
+    ) -> Result<TreeSnapshot, TreeHistoryError> {
         snapshot_macro(macro_, selected)
     }
 
@@ -84,8 +87,9 @@ impl TreeHistory {
         root: &Action,
         meta: &Macro,
         selected: Vec<ActionId>,
-    ) -> Result<TreeSnapshot, String> {
-        let root_map = action_to_map_with_uid(root).map_err(|e| e.to_string())?;
+    ) -> Result<TreeSnapshot, TreeHistoryError> {
+        let root_map =
+            action_to_map_with_uid(root).map_err(|e| TreeHistoryError::Codec(e.to_string()))?;
         Ok(TreeSnapshot {
             root_map,
             meta: MacroMetaSnap::from_macro(meta),
@@ -107,33 +111,41 @@ impl TreeHistory {
     }
 
     /// Undo the last mutation. On failure the bad entry is dropped.
-    pub fn undo(&mut self, macro_: &mut Macro, selected: &mut Vec<ActionId>) -> Result<(), String> {
+    pub fn undo(
+        &mut self,
+        macro_: &mut Macro,
+        selected: &mut Vec<ActionId>,
+    ) -> Result<(), TreeHistoryError> {
         if !self.can_undo() {
-            return Err("nothing to undo".into());
+            return Err(TreeHistoryError::NothingToUndo);
         }
         let current = snapshot_macro(macro_, selected.clone())
-            .map_err(|e| format!("snapshot current state: {e}"))?;
+            .map_err(|e| TreeHistoryError::SnapshotCurrent(e.to_string()))?;
         let Some(prev) = self.undo.pop() else {
-            return Err("nothing to undo".into());
+            return Err(TreeHistoryError::NothingToUndo);
         };
         apply_snapshot(macro_, selected, prev, &mut self.applying)
-            .map_err(|e| format!("restore previous state: {e}"))?;
+            .map_err(|e| TreeHistoryError::RestorePrevious(e.to_string()))?;
         self.push_redo(current);
         Ok(())
     }
 
     /// Redo the last undone mutation.
-    pub fn redo(&mut self, macro_: &mut Macro, selected: &mut Vec<ActionId>) -> Result<(), String> {
+    pub fn redo(
+        &mut self,
+        macro_: &mut Macro,
+        selected: &mut Vec<ActionId>,
+    ) -> Result<(), TreeHistoryError> {
         if !self.can_redo() {
-            return Err("nothing to redo".into());
+            return Err(TreeHistoryError::NothingToRedo);
         }
         let current = snapshot_macro(macro_, selected.clone())
-            .map_err(|e| format!("snapshot current state: {e}"))?;
+            .map_err(|e| TreeHistoryError::SnapshotCurrent(e.to_string()))?;
         let Some(next) = self.redo.pop() else {
-            return Err("nothing to redo".into());
+            return Err(TreeHistoryError::NothingToRedo);
         };
         apply_snapshot(macro_, selected, next, &mut self.applying)
-            .map_err(|e| format!("restore next state: {e}"))?;
+            .map_err(|e| TreeHistoryError::RestorePrevious(format!("restore next state: {e}")))?;
         self.push_undo_only(current);
         Ok(())
     }
@@ -162,8 +174,12 @@ fn trim(stack: &mut Vec<TreeSnapshot>) {
     }
 }
 
-fn snapshot_macro(macro_: &Macro, selected: Vec<ActionId>) -> Result<TreeSnapshot, String> {
-    let root_map = action_to_map_with_uid(&macro_.root).map_err(|e| e.to_string())?;
+fn snapshot_macro(
+    macro_: &Macro,
+    selected: Vec<ActionId>,
+) -> Result<TreeSnapshot, TreeHistoryError> {
+    let root_map =
+        action_to_map_with_uid(&macro_.root).map_err(|e| TreeHistoryError::Codec(e.to_string()))?;
     Ok(TreeSnapshot {
         root_map,
         meta: MacroMetaSnap::from_macro(macro_),
@@ -185,9 +201,11 @@ fn apply_snapshot(
     selected: &mut Vec<ActionId>,
     snap: TreeSnapshot,
     applying: &mut bool,
-) -> Result<(), String> {
-    let restored_root = action_from_map(&snap.root_map).map_err(|e| e.to_string())?;
-    validate_action_tree_persist(&restored_root, None).map_err(|e| e.to_string())?;
+) -> Result<(), TreeHistoryError> {
+    let restored_root =
+        action_from_map(&snap.root_map).map_err(|e| TreeHistoryError::Codec(e.to_string()))?;
+    validate_action_tree_persist(&restored_root, None)
+        .map_err(|e| TreeHistoryError::Codec(e.to_string()))?;
 
     *applying = true;
     snap.meta.apply_to(macro_);
@@ -256,4 +274,24 @@ mod tests {
         assert_eq!(macro_.name, "m");
         assert_eq!(macro_.global_delay, 10);
     }
+}
+
+/// Why a tree-history snapshot / restore failed.
+#[derive(Debug, thiserror::Error)]
+pub enum TreeHistoryError {
+    /// `nothing to undo`.
+    #[error("nothing to undo")]
+    NothingToUndo,
+    /// `nothing to redo`.
+    #[error("nothing to redo")]
+    NothingToRedo,
+    /// `snapshot current state`.
+    #[error("snapshot current state: {0}")]
+    SnapshotCurrent(String),
+    /// `restore previous state`.
+    #[error("restore previous state: {0}")]
+    RestorePrevious(String),
+    /// snapshot/restore encode/decode/validate.
+    #[error("{0}")]
+    Codec(String),
 }
