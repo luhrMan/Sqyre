@@ -6,14 +6,13 @@ One shared push-panel shell (top toolbar, collapsible left nav, middle, collapsi
 
 ## Rules
 
-- Left and right sides are egui push panels; collapsing a side grows the middle.
-- Collapse/reopen controls live in the shared top bar (`app_shell::shell_toggles`); a collapsed side renders nothing (no strip).
+- Left and right sides are egui push panels; collapsing a side grows the middle; left/right share one `app_shell::show_side`.
+- Left and right are symmetric `egui::Panel::left/right(...).default_size(SIDE_DEFAULT_W).resizable(true).show_collapsible(...)`. egui decides sizing inside the parent; no app-level width fraction; no `left_frac`, `app_shell_left_frac`, `main_right_split`, `data_editor_right_split`, `MIN_SIDE_FRAC`/`MAX_SIDE_FRAC`.
+- Collapse/reopen controls live in the shared top bar (`app_shell::shell_toggle_left`, `app_shell::shell_toggle_right`); a collapsed side renders nothing (no strip).
 - Navigation buttons keep their icons (Main `📁`/`⚙`, shell `◀`/`▶`, back `←`).
-- Main left navigates to Data Editor / Settings only.
 - Main macro-tree toolbar selects Macro list, Add Action, or Variables; the right panel shows exactly one of those payloads (last control wins).
 - Data Editor left lists model tabs; right lists entities for the active tab; middle is the form.
-- Settings left lists sections; middle is the section body; right stays collapsed.
-- Side-panel fractions use the same stable viewport width before and after either panel paints.
+- Settings left lists sections; middle is the section body; right stays collapsed; `shell_toggle_right` is hidden.
 - Floaters remain only for palette, tips, record, confirms, and similar overlays.
 
 ## Examples
@@ -28,12 +27,12 @@ One shared push-panel shell (top toolbar, collapsible left nav, middle, collapsi
   `Test: crates/sqyre-app/tests/ui_interaction.rs::main_right_payload_switches_from_toolbar`
 - the one where a side is collapsed → side renders nothing, middle grows, reopen from the shared top bar
   `Test: crates/sqyre-app/src/app_shell/mod.rs::collapsed_side_renders_nothing_and_middle_grows`
-- the one where an arbitrary shell side is dragged → write-back happens only on release and idle window resize preserves the fraction
-  `Test: crates/sqyre-app/src/app_shell/mod.rs::side_width_writes_only_on_drag_end_and_tracks_window_resize`
-
+- the one where a side is dragged → width remembered in egui `PanelState`
+  `Test: crates/sqyre-app/tests/panel_split_persistence.rs::panel_width_remembered_in_egui_panel_state`
 
 ## Out of scope
 
 - Command palette ranking (see [command-palette.md](command-palette.md))
 - Variables list layout inside the right panel (see [variables-panel.md](variables-panel.md))
 - Header name/tag layout (see [main-header.md](main-header.md))
+- Layout-chrome persistence mechanics (see [persisted-ui.md](persisted-ui.md))

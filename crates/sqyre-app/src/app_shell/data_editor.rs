@@ -25,20 +25,12 @@ macro_rules! data_editor_ctx {
     };
 }
 
-pub fn panels(app: &mut SqyreApp, ui: &mut egui::Ui, left_frac: f32) {
+pub fn panels(app: &mut SqyreApp, ui: &mut egui::Ui) {
     app.data_editor.nav.open = true;
-    let de_right_frac = app
-        .settings_ui
-        .settings()
-        .ui
-        .data_editor_right_split
-        .clamp(sqyre_persist::MIN_SIDE_FRAC, sqyre_persist::MAX_SIDE_FRAC);
-
     super::show_left_synced(
         app,
         ui,
         super::left_panel_id(ShellMode::DataEditor),
-        left_frac,
         |app, ui| {
             app.data_editor
                 .paint_tabs(ui, &app.workspace.catalog, app.settings_ui.settings());
@@ -55,7 +47,6 @@ pub fn panels(app: &mut SqyreApp, ui: &mut egui::Ui, left_frac: f32) {
             SideSpec {
                 id_salt: "shell_de_right",
                 open: &mut right_open,
-                frac: de_right_frac,
             },
             |ui| {
                 app.data_editor.paint_entities(
@@ -68,16 +59,6 @@ pub fn panels(app: &mut SqyreApp, ui: &mut egui::Ui, left_frac: f32) {
     }
     app.shell.right_open = right_open;
     super::persist_right_open(app, right_open);
-
-    super::persist_setting_frac_on_drag_end(
-        app,
-        ui,
-        "shell_de_right",
-        sqyre_persist::MIN_SIDE_FRAC,
-        sqyre_persist::MAX_SIDE_FRAC,
-        app.settings_ui.settings().ui.data_editor_right_split,
-        |app, split| app.settings_ui.settings_mut().ui.data_editor_right_split = split,
-    );
 
     if !app.data_editor.nav.open {
         app.shell.open_mode(ShellMode::Main);

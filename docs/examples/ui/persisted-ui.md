@@ -2,27 +2,22 @@
 
 ## Rules
 
-- Persist UI layout chrome (splits, panel fractions, similar geometry) only on a user gesture or an explicit settled lifecycle event — never from unconditional per-frame draw or idle window resize.
-- Store semantic values (fraction / ratio / enum), not mid-layout pixel samples.
-- Restore clamps are read-side only; never write a clamped value back as a “fix.”
-- Stale egui `PanelState` must not override the saved settings value.
+- Persist UI layout chrome only on a user gesture or an explicit settled lifecycle event — never unconditional per-frame writes or idle window resize.
+- Side-panel width is egui `PanelState` (`resizable(true)`, `insert_persisted`, restored `PanelState::load`); no Sqyre `left_frac` / `app_shell_left_frac` / `main_right_split` / `data_editor_right_split`.
+- **`main_right_open` is `right_open`.** No `app_shell_main_right_open`.
+- No stale `PanelState` realignment to a saved app fraction; no `sync_panel_width`. `app_shell_left_open` + `app_shell_right_open` are the app-shell persisted keys. No `MIN_SIDE_FRAC`/`MAX_SIDE_FRAC`.
+- Window geometry may use a settled lifecycle save (`save_window_geometry`) — still not per-frame panel math.
 
 ## Examples
 
-- the one where the user drags the macro-list split → fraction is saved and restores after restart
-  `Test: crates/sqyre-app/tests/panel_split_persistence.rs::side_panel_persisted_setting_smoke`
-- the one where the window is resized without dragging the divider → saved split fraction is unchanged
-  `Test: crates/sqyre-app/tests/panel_split_persistence.rs::side_panel_persisted_setting_smoke`
-- the one where stale eframe `PanelState` disagrees with settings → settings fraction wins
-  `Test: crates/sqyre-app/tests/panel_split_persistence.rs::main_right_stale_panel_state_yields_to_settings`
-- the one where the user drags the Data Editor entity-panel divider → fraction is written only on drag end and restores after restart
-  `Test: crates/sqyre-app/tests/panel_split_persistence.rs::side_panel_persisted_setting_smoke`
-- the one where the Data Editor window is resized without dragging the divider → saved split fraction is unchanged
-  `Test: crates/sqyre-app/tests/panel_split_persistence.rs::side_panel_persisted_setting_smoke`
+- the one where the user drags a side panel → width is remembered in egui `PanelState`
+  `Test: crates/sqyre-app/tests/panel_split_persistence.rs::panel_width_remembered_in_egui_panel_state`
+- the one where a side is collapsed → side renders nothing, middle grows, reopen from shared top bar
+  `Test: crates/sqyre-app/src/app_shell/mod.rs::collapsed_side_renders_nothing_and_middle_grows`
 
 ## Questions
 
-_(none — confirmed: gesture/settled-only write-back for layout chrome is non-negotiable)_
+_(none)_
 
 ## Out of scope
 
@@ -31,4 +26,4 @@ _(none — confirmed: gesture/settled-only write-back for layout chrome is non-n
 
 ## Implementation note (not acceptance criteria)
 
-New layout fields: round-trip test (precedent `panel_split_persistence.rs`); also assert idle resize does not rewrite the store. Defaults on the owning settings type; prefer partitioned structs (`crate-boundaries`). Window geometry may use a settled lifecycle save (`save_window_geometry`) — still not per-frame panel math. Cookbook: `egui-interaction-testing` Pattern 5.
+No new Sqyre layout fields for side-panel geometry; prefer egui `PanelState`. Cookbook: `egui-interaction-testing` Pattern 5.

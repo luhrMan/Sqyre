@@ -346,9 +346,8 @@ fn add_wait_from_picker_increases_tree() {
 #[test]
 fn data_editor_program_name_tooltip_discloses_elided_text() {
     let mut harness = build_docs_harness([480.0, 360.0], |app| {
-        // Elision needs a narrow list pane; pin the split to the minimum
-        // instead of relying on the global default.
-        app.docs_settings_mut().ui.data_editor_right_split = sqyre_persist::MIN_SIDE_FRAC;
+        // Elision needs a narrow list pane; narrow window + no app-level
+        // split (width is egui `PanelState`) is enough.
         app.open_data_editor_programs_for_docs();
     });
     harness.run();

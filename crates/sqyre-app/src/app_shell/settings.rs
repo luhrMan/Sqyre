@@ -4,13 +4,12 @@ use eframe::egui;
 
 use crate::SqyreApp;
 
-pub fn panels(app: &mut SqyreApp, ui: &mut egui::Ui, left_frac: f32) {
+pub fn panels(app: &mut SqyreApp, ui: &mut egui::Ui) {
     app.settings_ui.open = true;
     super::show_left_synced(
         app,
         ui,
         super::left_panel_id(super::ShellMode::Settings),
-        left_frac,
         |app, ui| app.settings_ui.paint_nav(ui),
     );
     if !app.settings_ui.open {

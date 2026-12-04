@@ -561,7 +561,7 @@ impl SqyreApp {
 
     pub fn set_macro_list_open_for_docs(&mut self, open: bool) {
         self.macro_list.open = open;
-        self.shell.main_right_open = open;
+        self.shell.right_open = open;
         if open {
             self.shell.main_right = crate::app_shell::MainRight::MacroList;
         }

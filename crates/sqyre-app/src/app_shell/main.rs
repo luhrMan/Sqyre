@@ -6,38 +6,32 @@ use std::sync::atomic::Ordering;
 use super::{MainRight, ShellMode, SideSpec};
 use crate::SqyreApp;
 
-pub fn panels(app: &mut SqyreApp, ui: &mut egui::Ui, left_frac: f32, right_frac: f32) {
-    super::show_left_synced(
-        app,
-        ui,
-        super::left_panel_id(ShellMode::Main),
-        left_frac,
-        |app, ui| {
-            if crate::ui_toolbar::toolbar_icon(ui, "📁", "Data Editor", true)
-                .on_hover_text("Open the catalog editor")
-                .clicked()
-            {
-                app.shell.open_mode(ShellMode::DataEditor);
-                app.data_editor.request_open(ui.ctx());
-            }
-            if crate::ui_toolbar::toolbar_icon(ui, "⚙", "Settings", true)
-                .on_hover_text("Open user settings")
-                .clicked()
-            {
-                app.shell.open_mode(ShellMode::Settings);
-                app.settings_ui.request_open(ui.ctx());
-            }
-            // AI / YAML Macro builder triggers (moved from floating buttons).
-            crate::ui_toolbar::paint_builder_buttons(app, ui);
-        },
-    );
+pub fn panels(app: &mut SqyreApp, ui: &mut egui::Ui) {
+    super::show_left_synced(app, ui, super::left_panel_id(ShellMode::Main), |app, ui| {
+        if crate::ui_toolbar::toolbar_icon(ui, "📁", "Data Editor", true)
+            .on_hover_text("Open the catalog editor")
+            .clicked()
+        {
+            app.shell.open_mode(ShellMode::DataEditor);
+            app.data_editor.request_open(ui.ctx());
+        }
+        if crate::ui_toolbar::toolbar_icon(ui, "⚙", "Settings", true)
+            .on_hover_text("Open user settings")
+            .clicked()
+        {
+            app.shell.open_mode(ShellMode::Settings);
+            app.settings_ui.request_open(ui.ctx());
+        }
+        // AI / YAML Macro builder triggers (moved from floating buttons).
+        crate::ui_toolbar::paint_builder_buttons(app, ui);
+    });
 
     // Exactly one payload owns the right panel and its open/focus state.
     match app.shell.main_right {
         MainRight::MacroList => {
             app.variables_panel.open = false;
             app.add_action_picker.open = false;
-            app.macro_list.open = app.shell.main_right_open;
+            app.macro_list.open = app.shell.right_open;
         }
         MainRight::Variables => {
             app.add_action_picker.open = false;
@@ -53,7 +47,7 @@ pub fn panels(app: &mut SqyreApp, ui: &mut egui::Ui, left_frac: f32, right_frac:
         }
     }
 
-    let mut right_open = app.shell.main_right_open;
+    let mut right_open = app.shell.right_open;
     let main_right = app.shell.main_right;
     let mut persist_vars_idx = None;
     let mut picked_action = None;
@@ -64,7 +58,6 @@ pub fn panels(app: &mut SqyreApp, ui: &mut egui::Ui, left_frac: f32, right_frac:
             SideSpec {
                 id_salt: "shell_main_right",
                 open: &mut right_open,
-                frac: right_frac,
             },
             |ui| match main_right {
                 MainRight::MacroList => crate::ui_macro_list::paint(app, ui),
@@ -94,26 +87,25 @@ pub fn panels(app: &mut SqyreApp, ui: &mut egui::Ui, left_frac: f32, right_frac:
             },
         );
     }
-    app.shell.main_right_open = right_open;
+    app.shell.right_open = right_open;
     match main_right {
         MainRight::MacroList => app.macro_list.open = right_open,
         MainRight::Variables => {
             if !app.variables_panel.open {
-                app.shell.main_right_open = false;
+                app.shell.right_open = false;
             } else {
                 app.variables_panel.open = right_open;
                 if !right_open {
-                    app.shell.main_right_open = false;
+                    app.shell.right_open = false;
                 }
             }
         }
         MainRight::AddAction => {
             if !app.add_action_picker.open {
-                app.shell.main_right_open = false;
+                app.shell.right_open = false;
             }
         }
     }
-    super::persist_main_right_open(app, app.shell.main_right_open);
     if let Some(idx) = persist_vars_idx {
         app.persist_macro_at(idx);
     }
@@ -124,15 +116,6 @@ pub fn panels(app: &mut SqyreApp, ui: &mut egui::Ui, left_frac: f32, right_frac:
             .unwrap_or_else(|| ui.ctx().content_rect().center());
         app.insert_blank_action(action, anchor);
     }
-    super::persist_setting_frac_on_drag_end(
-        app,
-        ui,
-        "shell_main_right",
-        sqyre_persist::MIN_SIDE_FRAC,
-        sqyre_persist::MAX_SIDE_FRAC,
-        app.settings_ui.settings().ui.main_right_split,
-        |app, split| app.settings_ui.settings_mut().ui.main_right_split = split,
-    );
 }
 
 /// Which middle surface is active in Main.
@@ -226,7 +209,7 @@ pub fn central(app: &mut SqyreApp, ui: &mut egui::Ui) {
             return;
         }
         let macro_list_open =
-            app.shell.main_right_open && matches!(app.shell.main_right, MainRight::MacroList);
+            app.shell.right_open && matches!(app.shell.main_right, MainRight::MacroList);
         let mut toggle_macro_list = false;
         force_openness = crate::widgets::fill_row(
             ui,
@@ -243,7 +226,7 @@ pub fn central(app: &mut SqyreApp, ui: &mut egui::Ui) {
         );
         if toggle_macro_list {
             if macro_list_open {
-                app.shell.main_right_open = false;
+                app.shell.right_open = false;
                 app.macro_list.open = false;
             } else {
                 app.shell.open_main_right(MainRight::MacroList);

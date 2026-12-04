@@ -18,16 +18,6 @@ pub const DEFAULT_WINDOW_BORDER: bool = true;
 /// OS title bar / resize chrome around the main window (Settings → Appearance).
 pub const DEFAULT_WINDOW_DECORATIONS: bool = true;
 pub const DEFAULT_RUN_BUTTON_GLOW: bool = true;
-/// Data Editor entity-list width as a fraction of the editor body.
-pub const DEFAULT_DATA_EDITOR_RIGHT_FRAC: f32 = 0.30;
-/// Main right side-panel width as a fraction of the window.
-pub const DEFAULT_MAIN_RIGHT_FRAC: f32 = 0.30;
-/// Shared lower clamp for every side-panel width fraction.
-pub const MIN_SIDE_FRAC: f32 = 0.15;
-/// Shared upper clamp for every side-panel width fraction.
-pub const MAX_SIDE_FRAC: f32 = 0.75;
-/// Default in-session/ persisted left side-panel width fraction.
-pub const DEFAULT_APP_SHELL_LEFT_FRAC: f32 = 0.18;
 /// Narrow viewports auto-switch to Compact spacing unless the user opts out.
 pub const DEFAULT_AUTO_COMPACT_DENSITY: bool = true;
 
@@ -197,10 +187,6 @@ pub struct UiLayout {
     #[serde(default)]
     pub action_colors: ActionColorPrefs,
 
-    /// Data Editor entity-list width as a fraction of the editor body (`0.15`–`0.75`).
-    #[serde(default = "default_data_editor_right_frac")]
-    pub data_editor_right_split: f32,
-
     /// Data Editor Items / Match Check left-list sort.
     #[serde(default, skip_serializing_if = "is_default_catalog_item_sort")]
     pub data_editor_items_sort: CatalogItemSort,
@@ -208,10 +194,6 @@ pub struct UiLayout {
     /// Tag priority when [`UiLayout::data_editor_items_sort`] is [`CatalogItemSort::Tags`].
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub data_editor_items_tag_priority: Vec<String>,
-
-    /// Main right side-panel width as a fraction of the window (`0.15`–`0.75`).
-    #[serde(default = "default_main_right_frac")]
-    pub main_right_split: f32,
 
     /// UI accent color `#rrggbb` (empty = Sqyre gold).
     #[serde(default, skip_serializing_if = "String::is_empty")]
@@ -225,17 +207,9 @@ pub struct UiLayout {
     #[serde(default)]
     pub ui_font_family: UiFontFamily,
 
-    /// App-shell left side-panel width as a fraction of the window.
-    #[serde(default = "default_app_shell_left_frac")]
-    pub app_shell_left_frac: f32,
-
     /// App-shell left side-panel collapsed/open state.
     #[serde(default = "default_true")]
     pub app_shell_left_open: bool,
-
-    /// Main-mode right side-panel open state (payload-independent).
-    #[serde(default = "default_true")]
-    pub app_shell_main_right_open: bool,
 
     /// Data Editor entity-panel open state.
     #[serde(default = "default_true")]
@@ -283,12 +257,6 @@ fn default_font_size() -> i32 {
 fn default_ui_scale() -> f32 {
     DEFAULT_UI_SCALE
 }
-fn default_data_editor_right_frac() -> f32 {
-    DEFAULT_DATA_EDITOR_RIGHT_FRAC
-}
-fn default_main_right_frac() -> f32 {
-    DEFAULT_MAIN_RIGHT_FRAC
-}
 fn default_auto_compact_density() -> bool {
     DEFAULT_AUTO_COMPACT_DENSITY
 }
@@ -296,9 +264,6 @@ fn is_default_catalog_item_sort(v: &CatalogItemSort) -> bool {
     *v == CatalogItemSort::default()
 }
 
-fn default_app_shell_left_frac() -> f32 {
-    DEFAULT_APP_SHELL_LEFT_FRAC
-}
 fn default_true() -> bool {
     true
 }
@@ -321,13 +286,9 @@ impl Default for UiLayout {
             ui_density: UiDensity::default(),
             auto_compact_density: DEFAULT_AUTO_COMPACT_DENSITY,
             action_colors: ActionColorPrefs::default(),
-            data_editor_right_split: DEFAULT_DATA_EDITOR_RIGHT_FRAC,
             data_editor_items_sort: CatalogItemSort::default(),
             data_editor_items_tag_priority: Vec::new(),
-            main_right_split: DEFAULT_MAIN_RIGHT_FRAC,
-            app_shell_left_frac: DEFAULT_APP_SHELL_LEFT_FRAC,
             app_shell_left_open: true,
-            app_shell_main_right_open: true,
             app_shell_right_open: true,
             accent_color: String::new(),
             mono_font_size: 0,
@@ -349,20 +310,6 @@ impl UiLayout {
             self.ui_scale = DEFAULT_UI_SCALE;
         }
         self.ui_scale = ((self.ui_scale * 10.0).round() / 10.0).clamp(MIN_UI_SCALE, MAX_UI_SCALE);
-        if !self.data_editor_right_split.is_finite() {
-            self.data_editor_right_split = DEFAULT_DATA_EDITOR_RIGHT_FRAC;
-        }
-        self.data_editor_right_split = self
-            .data_editor_right_split
-            .clamp(MIN_SIDE_FRAC, MAX_SIDE_FRAC);
-        if !self.main_right_split.is_finite() || self.main_right_split <= 0.0 {
-            self.main_right_split = DEFAULT_MAIN_RIGHT_FRAC;
-        }
-        self.main_right_split = self.main_right_split.clamp(MIN_SIDE_FRAC, MAX_SIDE_FRAC);
-        if !self.app_shell_left_frac.is_finite() {
-            self.app_shell_left_frac = DEFAULT_APP_SHELL_LEFT_FRAC;
-        }
-        self.app_shell_left_frac = self.app_shell_left_frac.clamp(MIN_SIDE_FRAC, MAX_SIDE_FRAC);
         if !self.accent_color.trim().is_empty()
             && sqyre_domain::parse_hex_color(self.accent_color.trim()).is_none()
         {
