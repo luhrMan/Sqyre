@@ -14,8 +14,13 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 enum ProbeMsg {
-    Done(Result<Vec<PermissionItem>, String>),
+    Done(Result<Vec<PermissionItem>, ProbeError>),
 }
+
+/// `permission probe panicked`.
+#[derive(Debug, thiserror::Error)]
+#[error("{0}")]
+struct ProbeError(pub String);
 
 const IN_APP_PROBE_TIMEOUT: Duration = Duration::from_secs(6);
 /// Live grant checks read portal tokens from disk; do not repeat them every frame.
@@ -100,7 +105,7 @@ impl PermissionsPanel {
                         self.error = None;
                         self.update_live_status();
                     }
-                    Err(e) => self.error = Some(e),
+                    Err(e) => self.error = Some(e.to_string()),
                 }
                 ctx.request_repaint();
             }
@@ -148,13 +153,13 @@ impl PermissionsPanel {
                         let items = build_permission_items(&report.session, &report.capabilities);
                         ProbeMsg::Done(Ok(items))
                     }
-                    Err(_) => ProbeMsg::Done(Err("permission probe panicked".into())),
+                    Err(_) => ProbeMsg::Done(Err(ProbeError("permission probe panicked".into()))),
                 };
                 let _ = inner_tx.send(msg);
             });
             let msg = match inner_rx.recv_timeout(IN_APP_PROBE_TIMEOUT) {
                 Ok(m) => m,
-                Err(_) => ProbeMsg::Done(Err("permission probe timed out".into())),
+                Err(_) => ProbeMsg::Done(Err(ProbeError("permission probe timed out".into()))),
             };
             let _ = tx.send(msg);
         });
