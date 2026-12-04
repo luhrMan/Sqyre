@@ -113,7 +113,7 @@ impl MacroMetaUi {
                     }
                 }
                 Err(e) => {
-                    self.name_error = Some(e);
+                    self.name_error = Some(e.to_string());
                     self.name_draft = m.name.clone();
                 }
             }
@@ -419,15 +419,27 @@ fn validate_rename(
     new_name: &str,
     current: &str,
     other_macro_names: &[String],
-) -> Result<(), String> {
-    sqyre_validate::validate_entity_name(new_name).map_err(|e| e.to_string())?;
+) -> Result<(), RenameMacroError> {
+    sqyre_validate::validate_entity_name(new_name)
+        .map_err(|e| RenameMacroError::InvalidName(e.to_string()))?;
     if new_name == current {
         return Ok(());
     }
     if other_macro_names.iter().any(|n| n == new_name) {
-        return Err("macro name already exists".into());
+        return Err(RenameMacroError::AlreadyExists);
     }
     Ok(())
+}
+
+/// Why a macro rename was rejected.
+#[derive(Debug, thiserror::Error)]
+pub enum RenameMacroError {
+    /// `sqyre_validate::validate_entity_name` rejected the name.
+    #[error("{0}")]
+    InvalidName(String),
+    /// `macro name already exists`.
+    #[error("macro name already exists")]
+    AlreadyExists,
 }
 
 /// Case-insensitive display-name ordering; original-string tie-break for stability.
