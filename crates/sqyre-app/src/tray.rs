@@ -298,9 +298,20 @@ fn quit_app(ctx: &Context, window: Option<&Arc<winit::window::Window>>) {
     ctx.request_repaint();
 }
 
+/// Why installing the system tray failed.
+#[derive(Debug, thiserror::Error)]
+pub enum TrayError {
+    /// `rasterize tray icon from SVG`.
+    #[error("rasterize tray icon from SVG")]
+    Rasterize,
+    /// `ksni` / `tray-icon` / `winit` failed.
+    #[error("{0}")]
+    Platform(String),
+}
+
 #[cfg(any(target_os = "linux", target_os = "windows"))]
-fn load_tray_rgba(size: u32) -> Result<(Vec<u8>, u32, u32), String> {
-    crate::assets::app_icon_rgba(size).ok_or_else(|| "rasterize tray icon from SVG".into())
+fn load_tray_rgba(size: u32) -> Result<(Vec<u8>, u32, u32), TrayError> {
+    crate::assets::app_icon_rgba(size).ok_or(TrayError::Rasterize)
 }
 
 #[cfg(any(target_os = "linux", target_os = "windows"))]
@@ -316,7 +327,7 @@ fn install_inner(
     cmd_tx: Sender<TrayCommand>,
     cmd_rx: Receiver<TrayCommand>,
     root_window: Option<Arc<winit::window::Window>>,
-) -> Result<SystemTray, String> {
+) -> Result<SystemTray, TrayError> {
     use ksni::blocking::TrayMethods;
 
     let (rgba, w, h) = load_tray_rgba(32)?;
@@ -345,7 +356,7 @@ fn install_inner(
     let handle = tray
         .disable_dbus_name(sandboxed)
         .spawn()
-        .map_err(|e| format!("StatusNotifierItem: {e}"))?;
+        .map_err(|e| TrayError::Platform(format!("StatusNotifierItem: {e}")))?;
 
     Ok(SystemTray {
         cmd_rx: Some(cmd_rx),
@@ -449,7 +460,7 @@ fn install_inner(
     cmd_tx: Sender<TrayCommand>,
     cmd_rx: Receiver<TrayCommand>,
     root_window: Option<Arc<winit::window::Window>>,
-) -> Result<SystemTray, String> {
+) -> Result<SystemTray, TrayError> {
     use tray_icon::menu::{CheckMenuItem, Menu, MenuEvent, MenuItem, PredefinedMenuItem};
     use tray_icon::{Icon, TrayIconBuilder};
 
@@ -528,8 +539,10 @@ fn install_inner(
     _cmd_tx: Sender<TrayCommand>,
     _cmd_rx: Receiver<TrayCommand>,
     _root_window: Option<Arc<winit::window::Window>>,
-) -> Result<SystemTray, String> {
-    Err("system tray not supported on this platform".into())
+) -> Result<SystemTray, TrayError> {
+    Err(TrayError::Platform(
+        "system tray not supported on this platform".into(),
+    ))
 }
 
 #[cfg(all(test, any(target_os = "linux", target_os = "windows")))]
