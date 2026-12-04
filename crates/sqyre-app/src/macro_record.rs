@@ -649,11 +649,13 @@ fn sync_move_refs_to_points(actions: &mut [Action], points: &mut [TempPoint]) {
     }
 }
 
-fn actions_to_clipboard(actions: &[Action]) -> Result<Vec<serde_yaml::Mapping>, String> {
+fn actions_to_clipboard(
+    actions: &[Action],
+) -> Result<Vec<serde_yaml::Mapping>, sqyre_serialize::SerializeError> {
     let mut maps = Vec::with_capacity(actions.len());
     for action in actions {
-        let map = sqyre_serialize::action_to_map(action).map_err(|e| e.to_string())?;
-        sqyre_serialize::action_from_map(&map).map_err(|e| e.to_string())?;
+        let map = sqyre_serialize::action_to_map(action)?;
+        sqyre_serialize::action_from_map(&map)?;
         maps.push(map);
     }
     Ok(maps)
