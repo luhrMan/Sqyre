@@ -161,7 +161,7 @@ impl DataEditor {
         self.nav
             .selected_program
             .clone()
-            .ok_or_else(|| sqyre_persist::PersistError::Message("no program".into()))
+            .ok_or_else(|| sqyre_persist::PersistError::NotFound("no program".into()))
     }
 
     pub(crate) fn on_new(&mut self, env: &mut DataEditorCtx<'_>) {

@@ -19,7 +19,10 @@ pub enum PersistError {
     /// Catalog name or path would escape the managed directory.
     #[error("{0}")]
     UnsafePath(String),
-    /// `db.yaml` is not UTF-8 / has wrong shape.
+    /// `db.yaml` is not UTF-8.
+    #[error("db.yaml is not UTF-8: {0}")]
+    Utf8(#[from] std::str::Utf8Error),
+    /// `db.yaml` has wrong shape.
     #[error("{0}")]
     InvalidShape(String),
     #[error("{0}")]

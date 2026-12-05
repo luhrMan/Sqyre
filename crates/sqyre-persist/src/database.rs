@@ -81,8 +81,7 @@ impl Database {
 
     /// Parse `db.yaml` bytes (UTF-8). Used by WASM import and tests.
     pub fn from_yaml_bytes(bytes: &[u8]) -> Result<Self> {
-        let text = std::str::from_utf8(bytes)
-            .map_err(|e| PersistError::Message(format!("db.yaml is not UTF-8: {e}")))?;
+        let text = std::str::from_utf8(bytes).map_err(PersistError::Utf8)?;
         Ok(Self::from_yaml_with_warnings(text)?.0)
     }
 
