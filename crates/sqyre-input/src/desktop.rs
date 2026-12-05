@@ -136,13 +136,13 @@ impl HeldReleaseSink for GuiHeldSink {
     fn key_up(&mut self, key: &str) -> Result<(), HeldReleaseError> {
         self.gui
             .key_up(key)
-            .map_err(|e| HeldReleaseError::Backend(e.to_string()))
+            .map_err(|e| HeldReleaseError::Message(e.to_string()))
     }
 
     fn button_up(&mut self, button: &str) -> Result<(), HeldReleaseError> {
         self.gui
             .click_up(OsAutomation::map_button(button))
-            .map_err(|e| HeldReleaseError::Backend(e.to_string()))
+            .map_err(|e| HeldReleaseError::Message(e.to_string()))
     }
 }
 

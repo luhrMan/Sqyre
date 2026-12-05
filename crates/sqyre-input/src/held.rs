@@ -51,7 +51,7 @@ pub enum HeldReleaseError {
     #[error(transparent)]
     Automation(#[from] sqyre_ports::AutomationError),
     #[error("{0}")]
-    Backend(String),
+    Message(String),
 }
 
 /// Sink used by [`release_held_into`] — production wraps portal / rustautogui;
