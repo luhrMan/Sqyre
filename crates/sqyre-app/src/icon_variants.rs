@@ -35,7 +35,7 @@ pub fn variant_path(
         format!("{item}{PROGRAM_DELIMITER}{variant}.png")
     };
     confined_join(&dir, &name)
-        .map_err(|e| sqyre_persist::PersistError::Message(format!("unsafe icon path: {e}")))
+        .map_err(|e| sqyre_persist::PersistError::UnsafePath(format!("unsafe icon path: {e}")))
 }
 
 pub fn variant_names(catalog: CatalogView<'_>, program: &str, item: &str) -> Vec<String> {
