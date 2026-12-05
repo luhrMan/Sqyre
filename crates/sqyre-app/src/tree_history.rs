@@ -88,8 +88,7 @@ impl TreeHistory {
         meta: &Macro,
         selected: Vec<ActionId>,
     ) -> Result<TreeSnapshot, TreeHistoryError> {
-        let root_map =
-            action_to_map_with_uid(root).map_err(|e| TreeHistoryError::Codec(e.to_string()))?;
+        let root_map = action_to_map_with_uid(root).map_err(TreeHistoryError::Codec)?;
         Ok(TreeSnapshot {
             root_map,
             meta: MacroMetaSnap::from_macro(meta),
@@ -178,8 +177,7 @@ fn snapshot_macro(
     macro_: &Macro,
     selected: Vec<ActionId>,
 ) -> Result<TreeSnapshot, TreeHistoryError> {
-    let root_map =
-        action_to_map_with_uid(&macro_.root).map_err(|e| TreeHistoryError::Codec(e.to_string()))?;
+    let root_map = action_to_map_with_uid(&macro_.root).map_err(TreeHistoryError::Codec)?;
     Ok(TreeSnapshot {
         root_map,
         meta: MacroMetaSnap::from_macro(macro_),
@@ -202,10 +200,8 @@ fn apply_snapshot(
     snap: TreeSnapshot,
     applying: &mut bool,
 ) -> Result<(), TreeHistoryError> {
-    let restored_root =
-        action_from_map(&snap.root_map).map_err(|e| TreeHistoryError::Codec(e.to_string()))?;
-    validate_action_tree_persist(&restored_root, None)
-        .map_err(|e| TreeHistoryError::Codec(e.to_string()))?;
+    let restored_root = action_from_map(&snap.root_map).map_err(TreeHistoryError::Codec)?;
+    validate_action_tree_persist(&restored_root, None).map_err(TreeHistoryError::Validate)?;
 
     *applying = true;
     snap.meta.apply_to(macro_);
@@ -291,7 +287,10 @@ pub enum TreeHistoryError {
     /// `restore previous state`.
     #[error("restore previous state: {0}")]
     RestorePrevious(String),
-    /// snapshot/restore encode/decode/validate.
-    #[error("{0}")]
-    Codec(String),
+    /// snapshot/restore encode/decode.
+    #[error(transparent)]
+    Codec(#[from] sqyre_serialize::SerializeError),
+    /// snapshot/restore validate.
+    #[error(transparent)]
+    Validate(#[from] sqyre_validate::ValidateError),
 }
