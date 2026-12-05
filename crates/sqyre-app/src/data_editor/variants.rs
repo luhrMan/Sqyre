@@ -837,7 +837,7 @@ fn create_item_with_original(
     item.name = name.clone();
     catalog
         .upsert_item(program, item)
-        .map_err(|e| CreateItemError::Catalog(e.to_string()))?;
+        .map_err(CreateItemError::Catalog)?;
     if let Err(e) = icon_variants::add_variant_image(CatalogView::new(catalog), program, &name, img)
     {
         return Err(match catalog.delete_item(program, &name) {
@@ -852,8 +852,8 @@ fn create_item_with_original(
 #[derive(Debug, thiserror::Error)]
 pub enum CreateItemError {
     /// `catalog.upsert_item` failed.
-    #[error("{0}")]
-    Catalog(String),
+    #[error(transparent)]
+    Catalog(#[from] sqyre_persist::PersistError),
     /// `add_variant_image` failed.
     #[error("{0}")]
     AddVariant(String),
