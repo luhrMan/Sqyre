@@ -6,11 +6,11 @@ use super::helpers::copy_image_as_png;
 #[derive(Debug, thiserror::Error)]
 pub enum ScreenCapSaveError {
     /// `create_dir_all` for the screen-cap directory failed.
-    #[error("{0}")]
-    CreateDir(String),
+    #[error("create dir: {0}")]
+    CreateDir(#[from] std::io::Error),
     /// Saving the PNG failed.
-    #[error("{0}")]
-    Save(String),
+    #[error("save png: {0}")]
+    Save(#[from] image::ImageError),
 }
 /// Why a ScreenCap preview image cannot be produced.
 #[derive(Debug, thiserror::Error)]
@@ -573,12 +573,7 @@ impl DataEditor {
             thread::spawn(move || {
                 let result = (|| -> Result<String, ScreenCapSaveError> {
                     let dir = screen_cap_path();
-                    std::fs::create_dir_all(&dir).map_err(|e| {
-                        ScreenCapSaveError::CreateDir(format!(
-                            "{}: create dir: {e}",
-                            EditorTab::ScreenCap.label()
-                        ))
-                    })?;
+                    std::fs::create_dir_all(&dir).map_err(|e| ScreenCapSaveError::CreateDir(e))?;
                     let stamp = {
                         use web_time::{SystemTime, UNIX_EPOCH};
                         let dur = SystemTime::now()
@@ -606,13 +601,7 @@ impl DataEditor {
                     };
                     let filename = format!("{stamp}_{area_name}.png");
                     let full = dir.join(&filename);
-                    img.save(&full).map_err(|e| {
-                        ScreenCapSaveError::Save(format!(
-                            "{}: save {}: {e}",
-                            EditorTab::ScreenCap.label(),
-                            full.display()
-                        ))
-                    })?;
+                    img.save(&full).map_err(|e| ScreenCapSaveError::Save(e))?;
                     Ok(format!(
                         "{}: saved {}",
                         EditorTab::ScreenCap.label(),
