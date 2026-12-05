@@ -4,28 +4,10 @@
 //! No app or overlay types. See `docs/examples/ui/`.
 
 pub mod focus_nav;
+pub mod minimal_toggle;
 
-/// Wheel + scrollbar + click-drag. egui's default drag is touch-only (`OnTouch`).
-pub const SCROLL_SOURCE: egui::containers::scroll_area::ScrollSource =
-    egui::containers::scroll_area::ScrollSource::ALL;
-
-/// Vertical [`egui::ScrollArea`] with click-drag scrolling enabled.
-pub fn scroll_vertical() -> egui::ScrollArea {
-    egui::ScrollArea::vertical().scroll_source(SCROLL_SOURCE)
-}
-
-/// Temporarily set `item_spacing`, run `f`, then restore the previous value.
-pub fn with_item_spacing<R>(
-    ui: &mut egui::Ui,
-    spacing: egui::Vec2,
-    f: impl FnOnce(&mut egui::Ui) -> R,
-) -> R {
-    let prev = ui.spacing().item_spacing;
-    ui.spacing_mut().item_spacing = spacing;
-    let out = f(ui);
-    ui.spacing_mut().item_spacing = prev;
-    out
-}
+// Scroll helpers + `SCROLL_SOURCE` + `with_item_spacing` removed; use raw
+// `egui::ScrollArea` and egui default spacing. Re-introduce per role later.
 
 /// Right-anchored button strip that only claims its height.
 ///
@@ -48,11 +30,6 @@ pub fn right_button_row(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui)) {
     );
     add(&mut row);
     ui.add_space(h);
-}
-
-/// Plain menu entry.
-pub fn menu_item(ui: &mut egui::Ui, label: &str, enabled: bool) -> bool {
-    ui.add_enabled(enabled, egui::Button::new(label)).clicked()
 }
 
 /// Outcome of a confirm + cancel row.
