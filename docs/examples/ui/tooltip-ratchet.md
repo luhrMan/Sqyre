@@ -29,7 +29,7 @@ _(none — confirmed: no-ratchet + hug-content for tip/popup/menu surfaces)_
 
 - Window/dialog growth (see [dialog-layout.md](dialog-layout.md))
 - Elided label disclosure on hover (see [elided-tooltips.md](elided-tooltips.md))
-- Cell selection strokes (see [cell-strokes.md](cell-strokes.md))
+- Cell selection strokes (see [spacing-roles.md](spacing-roles.md))
 
 ## Implementation note (not acceptance criteria)
 

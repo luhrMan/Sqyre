@@ -444,7 +444,7 @@ fn max_vbar_right(shapes: &[egui::epaint::ClippedShape], win: egui::Rect) -> f32
         .fold(f32::NEG_INFINITY, f32::max)
 }
 
-/// Combo list: bar on the fill edge, never past it (scroll-edge example map).
+/// Combo list: bar on the fill edge, never past it (spacing-roles example map).
 #[test]
 fn combo_popup_scrollbar_stays_on_the_stroke() {
     let ctx = egui::Context::default();

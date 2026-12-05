@@ -34,9 +34,6 @@ Rules may stand without examples when the constraint is obvious. Every **Example
 | Recording capture owns keys | [ui/recording-input.md](ui/recording-input.md) |
 | Search-first surfaces focus filter on open | [ui/search-on-open.md](ui/search-on-open.md) |
 | Dialogs do not runaway-grow | [ui/dialog-layout.md](ui/dialog-layout.md) |
-| Scrollbars sit on a declared edge | [ui/scroll-edge.md](ui/scroll-edge.md) |
-| Cell selection strokes stay inside | [ui/cell-strokes.md](ui/cell-strokes.md) |
-| Framed list rows keep even 2px pad | [ui/rect-padding.md](ui/rect-padding.md) |
 | Layout spacing uses relationship roles | [ui/spacing-roles.md](ui/spacing-roles.md) |
 | Search-area cell pick adds and removes rectangles | [ui/collection-cell-pick.md](ui/collection-cell-pick.md) |
 | Layout chrome write-back | [ui/persisted-ui.md](ui/persisted-ui.md) |
@@ -47,6 +44,7 @@ Rules may stand without examples when the constraint is obvious. Every **Example
 
 | Theme | Map |
 |-------|-----|
+| Minimal toggle base widget | [ui/minimal-toggle.md](ui/minimal-toggle.md) |
 | Usability index (links only) | [ui/usability.md](ui/usability.md) |
 | Lists sort / filter / empty | [ui/list-search-sort.md](ui/list-search-sort.md) |
 | Progressive disclosure (Advanced) | [ui/progressive-disclosure.md](ui/progressive-disclosure.md) |
@@ -69,7 +67,6 @@ Rules may stand without examples when the constraint is obvious. Every **Example
 | Permissions panel rows | [ui/permissions-panel.md](ui/permissions-panel.md) |
 | Action logs card grid | [ui/action-logs.md](ui/action-logs.md) |
 | AI / YAML macro builders | [ui/macro-builders.md](ui/macro-builders.md) |
-| Screen pick loupe chrome | [ui/spacing-roles.md](ui/spacing-roles.md) |
 | Hotkey conflict chooser | [ui/hotkey-chooser.md](ui/hotkey-chooser.md) |
 | Quick Access hub fan | [ui/quick-access.md](ui/quick-access.md) |
 

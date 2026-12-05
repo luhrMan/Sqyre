@@ -20,9 +20,6 @@ Behavioral contracts live in Example Maps—do not restate scenarios here. Befor
 | Live top surface owns keys | [`docs/examples/ui/focus-layers.md`](../../../docs/examples/ui/focus-layers.md) |
 | Search-first focus on open | [`docs/examples/ui/search-on-open.md`](../../../docs/examples/ui/search-on-open.md) |
 | Dialogs do not runaway-grow | [`docs/examples/ui/dialog-layout.md`](../../../docs/examples/ui/dialog-layout.md) |
-| Scrollbar on a declared edge | [`docs/examples/ui/scroll-edge.md`](../../../docs/examples/ui/scroll-edge.md) |
-| Cell selection strokes | [`docs/examples/ui/cell-strokes.md`](../../../docs/examples/ui/cell-strokes.md) |
-| Framed list row even pad | [`docs/examples/ui/rect-padding.md`](../../../docs/examples/ui/rect-padding.md) |
 | Spacing relationship roles | [`docs/examples/ui/spacing-roles.md`](../../../docs/examples/ui/spacing-roles.md) |
 | Collection cell pick | [`docs/examples/ui/collection-cell-pick.md`](../../../docs/examples/ui/collection-cell-pick.md) |
 | Layout chrome persistence | [`docs/examples/ui/persisted-ui.md`](../../../docs/examples/ui/persisted-ui.md) |

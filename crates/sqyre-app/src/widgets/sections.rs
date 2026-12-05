@@ -28,7 +28,7 @@ pub fn collapsing_state(
 /// Soft hairline between top-level rows in sidebar lists (macro list, Data
 /// Editor). Accent at 20% opacity; **no** vertical pad of its own — room above
 /// and below comes from the flanking widgets ([`crate::theme::RECT_PAD`] on
-/// framed list rows, layout `item_spacing` elsewhere). See rect-padding map.
+/// framed list rows, layout `item_spacing` elsewhere). See spacing-roles map.
 ///
 /// Prefer this over [`section_separator`] between list entries — section rules
 /// use a full [`crate::theme::section_gap`] band meant for chrome, not rows.

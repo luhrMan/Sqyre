@@ -80,14 +80,14 @@ pub fn scroll_style() -> egui::style::ScrollStyle {
 /// Minimum pad on scroll-host top / right / bottom ([`SPACE_2`]).
 ///
 /// Keeps floating scrollbars near the fill edge, leaves tip/hit room at the
-/// panel edge, and keeps top/bottom even (scroll-edge example map).
+/// panel edge, and keeps top/bottom even (spacing-roles example map).
 pub const SCROLL_HOST_TRAILING: i8 = SPACE_2 as i8;
 
 /// Even pad around framed list selection rects (same 2px as [`SCROLL_HOST_TRAILING`]).
 ///
 /// Outer inset from the content lane; list rows also use it as symmetric inner
 /// `button_padding` so icon/text sit left-justified with equal top/bottom room
-/// in a vertically centered fill (rect-padding example map).
+/// in a vertically centered fill (spacing-roles example map).
 pub const RECT_PAD: f32 = SPACE_2;
 
 /// Leading (left) pad for popup / tip / HUD chrome — density-aware SSOT.

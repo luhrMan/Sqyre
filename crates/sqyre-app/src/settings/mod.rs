@@ -345,7 +345,7 @@ impl SettingsUi {
         // Thin opaque floating bars: always visible when content overflows
         // (including horizontal), instead of fully dormant until hover.
         style.spacing.scroll = crate::theme::scroll_style();
-        // Top/right/bottom menu/window pad is SCROLL_HOST_TRAILING (scroll-edge map).
+        // Top/right/bottom menu/window pad is SCROLL_HOST_TRAILING (spacing-roles map).
         crate::theme::apply_scroll_host_spacing(&mut style);
         // egui's 10pt corner grab radius puts a 20×20 hit rect on top of any
         // widget near a dialog's bottom-right corner — shrink it so widgets

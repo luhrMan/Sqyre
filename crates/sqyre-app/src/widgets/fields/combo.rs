@@ -27,7 +27,7 @@ impl Default for ComboUiOpts {
 }
 
 /// Like [`egui::ComboBox::show_ui`], but with a trailing-pad scroll-host frame so the
-/// floating bar sits near the fill edge (scroll-edge example map). Do not use
+/// floating bar sits near the fill edge (spacing-roles example map). Do not use
 /// [`egui::ComboBox::show_ui`] — its capped ScrollArea keeps the bar inset.
 pub fn show_combo_ui<R>(
     ui: &mut egui::Ui,

@@ -15,7 +15,7 @@ Hover an action to read its view tip; click the action to pin that tip on screen
 - Secondary (right-click) **press** also dismisses a pinned tip, inside or outside (not the release; not the opening pin frame).
 - Primary **press** on another action while pinned dismisses the pinned tip (does not pin the other action).
 - Esc dismisses a view tip (follow or pinned).
-- A view tip that scrolls keeps its scrollbar on the tip's edge at every UI scale. The bar does not sit in the frame padding, and it does not cross the stroke. Placement is the frame edge in [scroll-edge.md](scroll-edge.md).
+- A view tip that scrolls keeps its scrollbar on the tip's edge at every UI scale. The bar does not sit in the frame padding, and it does not cross the stroke. Placement is the frame edge in [spacing-roles.md](spacing-roles.md).
 
 ## Examples
 

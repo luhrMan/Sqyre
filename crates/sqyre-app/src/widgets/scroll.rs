@@ -45,7 +45,7 @@ pub fn dialog_scroll(max_w: f32, max_h: f32) -> egui::ScrollArea {
 }
 
 /// Show `scroll`. Scroll-host frames use [`crate::theme::SCROLL_HOST_TRAILING`]
-/// so the bar sits near the fill edge (scroll-edge example map) — no reclaim.
+/// so the bar sits near the fill edge (spacing-roles example map) — no reclaim.
 pub fn show_scroll_edge<R>(
     ui: &mut egui::Ui,
     scroll: egui::ScrollArea,
@@ -153,7 +153,7 @@ fn axis_limit(avail: f32, clip: f32, max_rect: f32) -> f32 {
 /// Paint `add_contents` in place when it fits. Scroll it when it does not.
 ///
 /// When the strip scrolls, host frames already use [`crate::theme::SCROLL_HOST_TRAILING`] so the bar
-/// sits on the fill edge (scroll-edge example map).
+/// sits on the fill edge (spacing-roles example map).
 ///
 /// The first overflowing pass is discarded, so the clipped frame is not shown.
 /// Later passes use a both-axis strip capped to the visible pane (`min_scrolled_*`

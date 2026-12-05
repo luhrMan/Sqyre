@@ -8,7 +8,6 @@ Not a single story — an index of product UX maps. Open the map that matches th
 | Common path first; Advanced collapsed | [progressive-disclosure.md](progressive-disclosure.md) |
 | Icon chrome + AccessKit names | [icon-chrome.md](icon-chrome.md) |
 | Main header macro identity and shell-control separation | [main-header.md](main-header.md) |
-| Framed list row pad / vertical align | [rect-padding.md](rect-padding.md) |
 | Layout spacing relationship roles | [spacing-roles.md](spacing-roles.md) |
 | Running program icon and folder reveal | [running-program.md](running-program.md) |
 | Settings preferences save / nav / search / understand | [settings-preferences.md](settings-preferences.md) |

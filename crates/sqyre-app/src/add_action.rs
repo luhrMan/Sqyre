@@ -633,7 +633,7 @@ const PICKER_TILE_PAD_X: f32 = crate::theme::SPACE_8;
 const PICKER_TILE_PAD_Y: f32 = crate::theme::SPACE_4;
 
 /// Selection ring for the focused Add Action tile — always `Inside` so it
-/// does not spill into the wrap gap (see `docs/examples/ui/cell-strokes.md`).
+/// does not spill into the wrap gap (see `docs/examples/ui/spacing-roles.md`).
 fn paint_tile_selection(painter: &egui::Painter, rect: egui::Rect) {
     painter.rect_stroke(
         rect,
@@ -848,7 +848,7 @@ mod tests {
         );
     }
 
-    /// Selection ring must stay inside the tile (cell-strokes), not expand Outside.
+    /// Selection ring must stay inside the tile (spacing-roles), not expand Outside.
     #[test]
     fn selected_tile_stroke_stays_inside_cell() {
         let ctx = egui::Context::default();

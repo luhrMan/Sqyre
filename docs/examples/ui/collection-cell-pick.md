@@ -21,5 +21,5 @@ The grid is the search area's rows and columns. The background is the saved exam
 
 ## Out of scope
 
-- Stroke kind on other grids (see [cell-strokes.md](cell-strokes.md))
+- Stroke kind on other grids (see [spacing-roles.md](spacing-roles.md))
 - How Image Search, OCR, and Find Pixel treat the saved set (see [IMAGE_SEARCH.md](../../IMAGE_SEARCH.md))
