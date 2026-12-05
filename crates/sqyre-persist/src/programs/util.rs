@@ -105,7 +105,7 @@ pub(super) fn delete_resolution_entity<T>(
     let p = catalog.program_mut(program)?;
     let map = maps(p)
         .get_mut(&res)
-        .ok_or_else(|| PersistError::Message(format!("no {kind}s for program {program}")))?;
+        .ok_or_else(|| PersistError::NotFound(format!("no {kind}s for program {program}")))?;
     if map.remove(name).is_none() {
         return Err(PersistError::NotFound(format!("{kind} {name:?}")));
     }

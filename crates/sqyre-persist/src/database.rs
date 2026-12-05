@@ -111,7 +111,7 @@ impl Database {
         check_yaml_nesting_depth(&root)?;
         let mapping = root
             .as_mapping()
-            .ok_or_else(|| PersistError::Message("db.yaml root must be a mapping".into()))?;
+            .ok_or_else(|| PersistError::InvalidShape("db.yaml root must be a mapping".into()))?;
 
         let mut macros = BTreeMap::new();
         let mut warnings = Vec::new();

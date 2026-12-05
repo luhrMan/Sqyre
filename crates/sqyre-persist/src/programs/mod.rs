@@ -34,12 +34,12 @@ impl ProgramCatalog {
         let mapping = match programs {
             Value::Mapping(m) => m,
             Value::Null => return Ok(out),
-            _ => return Err(PersistError::Message("programs must be a mapping".into())),
+            _ => return Err(PersistError::InvalidShape("programs must be a mapping".into())),
         };
         for (k, v) in mapping {
             let name = k
                 .as_str()
-                .ok_or_else(|| PersistError::Message("program key must be string".into()))?
+                .ok_or_else(|| PersistError::InvalidShape("program key must be string".into()))?
                 .to_string();
             out.programs.insert(name.clone(), parse_program(&name, v)?);
         }
