@@ -10,7 +10,7 @@ use super::paint::PreviewMarker;
 use super::PendingCapture;
 use super::{
     CacheEntry, CapturedPreview, FailureEntry, PreviewRefresh, PreviewTooltipCache, ReadyPreview,
-    CACHE_MAX, CAPTURE_PENDING, FAIL_CACHE_TTL, PANEL_MAX_DIM, RETRY_FAIL_TTL,
+    CACHE_MAX, FAIL_CACHE_TTL, PANEL_MAX_DIM, RETRY_FAIL_TTL,
 };
 use eframe::egui::{self, ColorImage, TextureOptions};
 use image::RgbaImage;
