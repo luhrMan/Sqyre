@@ -558,7 +558,17 @@ fn portal_cursor_label() -> String {
 /// `1440x960+0+0@2` for a 2880×1920 output); Sqyre works in physical pixels.
 /// The physical rect is taken as the logical rect × scale. No regions means
 /// the device is unrestricted and takes desktop pixels as-is.
-fn region_coords(regions: &[Region], x: i32, y: i32) -> Result<(f32, f32), String> {
+/// Coordinate is outside every device region (`Region` list in `detail`).
+#[derive(Debug)]
+struct RegionCoordError(String);
+
+impl std::fmt::Display for RegionCoordError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+fn region_coords(regions: &[Region], x: i32, y: i32) -> Result<(f32, f32), RegionCoordError> {
     if regions.is_empty() {
         return Ok((x as f32, y as f32));
     }
@@ -587,6 +597,7 @@ fn region_coords(regions: &[Region], x: i32, y: i32) -> Result<(f32, f32), Strin
                 .collect::<Vec<_>>()
                 .join(",")
         })
+        .map_err(RegionCoordError)
 }
 
 fn handshake_with_timeout(
