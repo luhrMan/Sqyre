@@ -559,7 +559,7 @@ fn portal_cursor_label() -> String {
 /// The physical rect is taken as the logical rect × scale. No regions means
 /// the device is unrestricted and takes desktop pixels as-is.
 /// Coordinate is outside every device region (`Region` list in `detail`).
-#[derive(Debug)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 struct RegionCoordError(String);
 
 impl std::fmt::Display for RegionCoordError {
