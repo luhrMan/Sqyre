@@ -30,7 +30,7 @@ pub enum ScreenCapNameError {
     Empty(String),
     /// `sqyre_validate::validate_entity_name` rejected the name.
     #[error("{0}: {1}")]
-    InvalidName(String, String),
+    InvalidName(String, #[source] sqyre_validate::ValidateError),
 }
 
 #[cfg(any(test, feature = "native-runtime"))]
@@ -496,7 +496,7 @@ impl DataEditor {
             ));
         }
         validate_entity_name(&name).map_err(|e| {
-            ScreenCapNameError::InvalidName(EditorTab::ScreenCap.label().to_string(), e.to_string())
+            ScreenCapNameError::InvalidName(EditorTab::ScreenCap.label().to_string(), e)
         })?;
         Ok(name)
     }
