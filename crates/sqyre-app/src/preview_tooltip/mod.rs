@@ -379,7 +379,7 @@ impl PreviewTooltipCache {
                     Ok(ready) => {
                         paint_preview(ui, &ready.texture, &ready.caption, show_size, ready.marker)
                     }
-                    Err(err) => paint_preview_status(ui, caption.as_str(), err),
+                    Err(err) => paint_preview_status(ui, caption.as_str(), &err.to_string()),
                 });
             }
             Err(EntityPreviewError::NonLiteral) => {
@@ -423,7 +423,9 @@ impl PreviewTooltipCache {
                     interactive && preview.is_err() && self.failure_is_no_saved_screen(&key);
                 preview
             }
-            Err(err) => Err(err.to_string()),
+            Err(err) => Err(crate::preview_tooltip::capture::PreviewError::Message(
+                err.to_string(),
+            )),
         };
         match preview {
             // Tip/edit surface is viewport-relative (see action_tooltip::tip_max_width);
@@ -435,12 +437,12 @@ impl PreviewTooltipCache {
                 matches!(kind, PreviewKind::SearchArea),
                 ready.marker,
             ),
-            Err(err) if choose_app => self.paint_no_saved_screen_inline(ui, &err),
+            Err(err) if choose_app => self.paint_no_saved_screen_inline(ui, &err.to_string()),
             Err(err) => {
                 if interactive {
-                    crate::widgets::error_icon(ui, err.as_str());
+                    crate::widgets::error_icon(ui, &err.to_string());
                 } else {
-                    ui.colored_label(crate::theme::error_fg(), err);
+                    ui.colored_label(crate::theme::error_fg(), err.to_string());
                 }
             }
         }
@@ -478,7 +480,7 @@ impl PreviewTooltipCache {
                     TOOLTIP_MAX_DIM,
                 ) {
                     Ok(ready) => Ok(ready),
-                    Err(err) => Err((caption, err)),
+                    Err(err) => Err((caption, err.to_string())),
                 }
             }
             Err(err) => Err((label.clone(), err.to_string())),
@@ -530,9 +532,9 @@ impl PreviewTooltipCache {
         match preview {
             Ok(ready) => paint_preview_panel_image(ui, &ready.texture, view, ready.marker),
             Err(err) if self.failure_is_no_saved_screen(&key) => {
-                self.paint_no_saved_screen_panel(ui, &err, view)
+                self.paint_no_saved_screen_panel(ui, &err.to_string(), view)
             }
-            Err(err) => paint_preview_panel_placeholder(ui, &err, view),
+            Err(err) => paint_preview_panel_placeholder(ui, &err.to_string(), view),
         }
     }
 
@@ -613,11 +615,11 @@ impl PreviewTooltipCache {
                 (rect, egui::vec2(tw as f32, th as f32))
             }
             Err(err) if self.failure_is_no_saved_screen(&key) => (
-                self.paint_no_saved_screen_panel(ui, &err, view),
+                self.paint_no_saved_screen_panel(ui, &err.to_string(), view),
                 egui::Vec2::ZERO,
             ),
             Err(err) => (
-                paint_preview_panel_placeholder(ui, &err, view),
+                paint_preview_panel_placeholder(ui, &err.to_string(), view),
                 egui::Vec2::ZERO,
             ),
         }

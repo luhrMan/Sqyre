@@ -22,6 +22,20 @@ use std::sync::Arc;
 use std::thread;
 use web_time::{Duration, Instant};
 
+/// Why a preview texture could not be produced.
+#[derive(Debug, thiserror::Error)]
+pub(super) enum PreviewError {
+    /// Capture is in flight; caller should retry next frame.
+    #[error("Capturing…")]
+    Pending,
+    /// Underlying screen capture failed.
+    #[error(transparent)]
+    Capture(#[from] sqyre_ports::CaptureError),
+    /// Capturer could not be created.
+    #[error("{0}")]
+    Message(String),
+}
+
 impl PreviewTooltipCache {
     pub(super) fn texture_for(
         &mut self,
@@ -31,7 +45,7 @@ impl PreviewTooltipCache {
         coords: PreviewCoords,
         refresh: PreviewRefresh,
         max_dim: u32,
-    ) -> Result<ReadyPreview, String> {
+    ) -> Result<ReadyPreview, PreviewError> {
         #[cfg(target_os = "android")]
         self.poll_app_shot(ctx);
         #[cfg(target_os = "android")]
@@ -92,14 +106,14 @@ impl PreviewTooltipCache {
                     if let Some(ready) = self.ready_from_entry(key) {
                         return Ok(ready);
                     }
-                    return Err(e);
+                    return Err(PreviewError::Message(e));
                 }
                 Err(TryRecvError::Empty) => {
                     ctx.request_repaint();
                     if let Some(ready) = self.ready_from_entry(key) {
                         return Ok(ready);
                     }
-                    return Err(CAPTURE_PENDING.into());
+                    return Err(PreviewError::Pending);
                 }
                 Err(TryRecvError::Disconnected) => {
                     let pending = self.pending.remove(key);
@@ -116,7 +130,7 @@ impl PreviewTooltipCache {
                     if let Some(ready) = self.ready_from_entry(key) {
                         return Ok(ready);
                     }
-                    return Err(e);
+                    return Err(PreviewError::Message(e));
                 }
             }
         }
@@ -137,7 +151,7 @@ impl PreviewTooltipCache {
         let now = Instant::now();
         if let Some(fail) = self.failures.get(key) {
             if now < fail.expires {
-                return Err(fail.error.clone());
+                return Err(PreviewError::Message(fail.error.clone()));
             }
             self.failures.remove(key);
         }
@@ -170,10 +184,10 @@ impl PreviewTooltipCache {
         max_dim: u32,
         keep_region: bool,
         fresh: bool,
-    ) -> Result<ReadyPreview, String> {
+    ) -> Result<ReadyPreview, PreviewError> {
         if self.pending.contains_key(key) {
             ctx.request_repaint();
-            return Err(CAPTURE_PENDING.into());
+            return Err(PreviewError::Pending);
         }
         self.ensure_capturer()?;
         let capturer = Arc::clone(self.capturer.as_ref().unwrap());
@@ -224,7 +238,7 @@ impl PreviewTooltipCache {
                 },
             );
             ctx.request_repaint();
-            Err(CAPTURE_PENDING.into())
+            Err(PreviewError::Pending)
         }
     }
 
@@ -262,7 +276,7 @@ impl PreviewTooltipCache {
         coords: PreviewCoords,
         captured: CapturedPreview,
         keep_region: bool,
-    ) -> Result<ReadyPreview, String> {
+    ) -> Result<ReadyPreview, PreviewError> {
         let img = Arc::new(captured.display);
         let size = [img.width() as usize, img.height() as usize];
         mark_site(&format!("preview:finish_texture:{}x{}", size[0], size[1]));
@@ -301,9 +315,9 @@ impl PreviewTooltipCache {
         })
     }
 
-    fn ensure_capturer(&mut self) -> Result<(), String> {
+    fn ensure_capturer(&mut self) -> Result<(), PreviewError> {
         if self.capture_disabled {
-            return Err("screen capture unavailable".into());
+            return Err(PreviewError::Message("screen capture unavailable".into()));
         }
         if let Some(c) = &self.capturer {
             if !c.is_dead() {
@@ -331,7 +345,7 @@ impl PreviewTooltipCache {
             }
             // Open in flight / stream restarting / picker pending all resolve on
             // a later frame — never latch a permanent failure on the cache.
-            Err(e) => Err(e.to_string()),
+            Err(e) => Err(PreviewError::Capture(e)),
         }
     }
 
