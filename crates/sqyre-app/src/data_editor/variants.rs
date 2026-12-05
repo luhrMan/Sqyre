@@ -573,7 +573,7 @@ impl DataEditor {
             thread::spawn(move || {
                 let result = (|| -> Result<String, ScreenCapSaveError> {
                     let dir = screen_cap_path();
-                    std::fs::create_dir_all(&dir).map_err(|e| ScreenCapSaveError::CreateDir(e))?;
+                    std::fs::create_dir_all(&dir).map_err(ScreenCapSaveError::CreateDir)?;
                     let stamp = {
                         use web_time::{SystemTime, UNIX_EPOCH};
                         let dur = SystemTime::now()
@@ -601,7 +601,7 @@ impl DataEditor {
                     };
                     let filename = format!("{stamp}_{area_name}.png");
                     let full = dir.join(&filename);
-                    img.save(&full).map_err(|e| ScreenCapSaveError::Save(e))?;
+                    img.save(&full).map_err(ScreenCapSaveError::Save)?;
                     Ok(format!(
                         "{}: saved {}",
                         EditorTab::ScreenCap.label(),
