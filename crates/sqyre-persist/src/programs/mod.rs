@@ -34,7 +34,11 @@ impl ProgramCatalog {
         let mapping = match programs {
             Value::Mapping(m) => m,
             Value::Null => return Ok(out),
-            _ => return Err(PersistError::InvalidShape("programs must be a mapping".into())),
+            _ => {
+                return Err(PersistError::InvalidShape(
+                    "programs must be a mapping".into(),
+                ))
+            }
         };
         for (k, v) in mapping {
             let name = k
