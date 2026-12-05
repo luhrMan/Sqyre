@@ -513,10 +513,10 @@ fn linux_setxkbmap_preflight() -> Result<(), AutomationError> {
             .status()
         {
             Ok(_) => Ok(()),
-            Err(e) if e.kind() == ErrorKind::NotFound => Err(AutomationError::Backend(
+            Err(e) if e.kind() == ErrorKind::NotFound => Err(AutomationError::Message(
                 "setxkbmap not found (required by rustautogui keyboard init)".into(),
             )),
-            Err(e) => Err(AutomationError::Backend(format!(
+            Err(e) => Err(AutomationError::Message(format!(
                 "cannot run setxkbmap: {e}"
             ))),
         }
@@ -535,8 +535,8 @@ fn open_rustautogui() -> Result<RustAutoGui, AutomationError> {
     linux_setxkbmap_preflight()?;
     match std::panic::catch_unwind(|| RustAutoGui::new(false)) {
         Ok(Ok(gui)) => Ok(gui),
-        Ok(Err(e)) => Err(AutomationError::Backend(format!("rustautogui: {e}"))),
-        Err(_) => Err(AutomationError::Backend(
+        Ok(Err(e)) => Err(AutomationError::Message(format!("rustautogui: {e}"))),
+        Err(_) => Err(AutomationError::Message(
             "rustautogui panicked during init (X11 unavailable, max clients, or missing tools)"
                 .into(),
         )),
@@ -602,7 +602,7 @@ impl OsAutomation {
     fn gui(&mut self) -> Result<&mut RustAutoGui, AutomationError> {
         self.gui
             .as_mut()
-            .ok_or(AutomationError::Backend("no X11 input backend".into()))
+            .ok_or(AutomationError::Message("no X11 input backend".into()))
     }
 }
 
@@ -1015,13 +1015,13 @@ impl AutomationBackend for OsAutomation {
         if down {
             self.gui()?
                 .click_down(btn)
-                .map_err(|e| AutomationError::Backend(format!("click down: {e}")))?;
+                .map_err(|e| AutomationError::Message(format!("click down: {e}")))?;
             note_button_down(canonical);
             Ok(())
         } else {
             self.gui()?
                 .click_up(btn)
-                .map_err(|e| AutomationError::Backend(format!("click up: {e}")))?;
+                .map_err(|e| AutomationError::Message(format!("click up: {e}")))?;
             note_button_up(canonical);
             Ok(())
         }
@@ -1037,11 +1037,11 @@ impl AutomationBackend for OsAutomation {
         if up {
             self.gui()?
                 .scroll_up(3)
-                .map_err(|e| AutomationError::Backend(format!("scroll up: {e}")))
+                .map_err(|e| AutomationError::Message(format!("scroll up: {e}")))
         } else {
             self.gui()?
                 .scroll_down(3)
-                .map_err(|e| AutomationError::Backend(format!("scroll down: {e}")))
+                .map_err(|e| AutomationError::Message(format!("scroll down: {e}")))
         }
     }
 
@@ -1058,7 +1058,7 @@ impl AutomationBackend for OsAutomation {
         let k = Self::map_key(key);
         self.gui()?
             .key_down(&k)
-            .map_err(|e| AutomationError::Backend(format!("key down {k}: {e}")))?;
+            .map_err(|e| AutomationError::Message(format!("key down {k}: {e}")))?;
         note_key_down(&k);
         Ok(())
     }
@@ -1071,14 +1071,14 @@ impl AutomationBackend for OsAutomation {
             // A dropped release leaves the key stuck down for the user.
             portal
                 .key(evdev, false)
-                .map_err(|e| AutomationError::Backend(format!("key up {key}: {e}")))?;
+                .map_err(|e| AutomationError::Message(format!("key up {key}: {e}")))?;
             note_key_up(key);
             return Ok(());
         }
         let k = Self::map_key(key);
         self.gui()?
             .key_up(&k)
-            .map_err(|e| AutomationError::Backend(format!("key up {k}: {e}")))?;
+            .map_err(|e| AutomationError::Message(format!("key up {k}: {e}")))?;
         note_key_up(&k);
         Ok(())
     }
@@ -1091,7 +1091,7 @@ impl AutomationBackend for OsAutomation {
                     portal
                         .key(evdev, true)
                         .and_then(|()| portal.key(evdev, false))
-                        .map_err(|e| AutomationError::Backend(format!("type {ch:?}: {e}")))?;
+                        .map_err(|e| AutomationError::Message(format!("type {ch:?}: {e}")))?;
                     return Ok(());
                 }
             }
@@ -1100,7 +1100,7 @@ impl AutomationBackend for OsAutomation {
         let s = ch.encode_utf8(&mut buf);
         self.gui()?
             .keyboard_input(s)
-            .map_err(|e| AutomationError::Backend(format!("type {ch:?}: {e}")))
+            .map_err(|e| AutomationError::Message(format!("type {ch:?}: {e}")))
     }
 
     fn write_clipboard(&mut self, s: &str) -> Result<(), AutomationError> {
@@ -1109,7 +1109,7 @@ impl AutomationBackend for OsAutomation {
             .as_mut()
             .ok_or(AutomationError::Unsupported("clipboard"))?;
         clip.set_text(s.to_string())
-            .map_err(|e| AutomationError::Backend(format!("clipboard: {e}")))
+            .map_err(|e| AutomationError::Message(format!("clipboard: {e}")))
     }
 }
 

@@ -840,7 +840,7 @@ pub fn active_window_is_our_process() -> bool {
 pub(crate) fn focused_window_target(
 ) -> Result<Option<sqyre_ports::FocusedWindow>, sqyre_ports::AutomationError> {
     let win =
-        get_active_window().map_err(|e| sqyre_ports::AutomationError::Backend(e.to_string()))?;
+        get_active_window().map_err(|e| sqyre_ports::AutomationError::Message(e.to_string()))?;
     Ok(win.as_ref().and_then(focus_target_of))
 }
 

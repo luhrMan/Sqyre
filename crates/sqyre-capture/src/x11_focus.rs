@@ -188,7 +188,7 @@ pub(crate) fn activate_window(
     // SAFETY: `display` comes from `with_display`, which guarantees a live,
     // non-null `XOpenDisplay` connection for the duration of this call.
     let activated = with_display(|display| unsafe { activate_on_display(display, path, title) })
-        .map_err(|e| AutomationError::Backend(e.to_string()))?;
+        .map_err(|e| AutomationError::Message(e.to_string()))?;
     if activated {
         Ok(())
     } else {

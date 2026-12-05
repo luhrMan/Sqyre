@@ -97,21 +97,21 @@ pub(crate) fn active_window() -> Result<Option<WindowInfo>, CaptureError> {
 }
 
 pub(crate) fn activate(process_path: &str, window_title: &str) -> Result<bool, AutomationError> {
-    let conn = a11y_connection().map_err(|e| AutomationError::Backend(e.to_string()))?;
+    let conn = a11y_connection().map_err(|e| AutomationError::Message(e.to_string()))?;
     let root = AtspiRef {
         dest: REGISTRY.into(),
         path: ROOT_PATH
             .try_into()
-            .map_err(|e: zbus::zvariant::Error| AutomationError::Backend(e.to_string()))?,
+            .map_err(|e: zbus::zvariant::Error| AutomationError::Message(e.to_string()))?,
     };
-    for app in children(&conn, &root).map_err(|e| AutomationError::Backend(e.to_string()))? {
+    for app in children(&conn, &root).map_err(|e| AutomationError::Message(e.to_string()))? {
         if !is_application(&conn, &app) {
             continue;
         }
         let pid = unix_pid(&conn, &app).unwrap_or(0);
         let app_label = name_of(&conn, &app).unwrap_or_default();
         let (name, path) = identity_with_fallback(pid, &app_label);
-        let frames = children(&conn, &app).map_err(|e| AutomationError::Backend(e.to_string()))?;
+        let frames = children(&conn, &app).map_err(|e| AutomationError::Message(e.to_string()))?;
         let targets: Vec<AtspiRef> = if frames.is_empty() {
             vec![app]
         } else {
@@ -462,10 +462,10 @@ fn unix_pid(conn: &Connection, node: &AtspiRef) -> Option<u32> {
 
 fn grab_focus(conn: &Connection, node: &AtspiRef) -> Result<bool, AutomationError> {
     let proxy = Proxy::new(conn, node.dest.as_str(), node.path.as_str(), COMPONENT)
-        .map_err(|e| AutomationError::Backend(format!("Component proxy: {e}")))?;
+        .map_err(|e| AutomationError::Message(format!("Component proxy: {e}")))?;
     proxy
         .call("GrabFocus", &())
-        .map_err(|e| AutomationError::Backend(format!("GrabFocus: {e}")))
+        .map_err(|e| AutomationError::Message(format!("GrabFocus: {e}")))
 }
 
 fn accessible<'a>(conn: &'a Connection, node: &'a AtspiRef) -> Result<Proxy<'a>, CaptureError> {

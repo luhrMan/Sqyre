@@ -25,7 +25,7 @@ pub fn portal_input_wait() -> Result<(), AutomationError> {
                 EIS_WAIT_EXHAUSTED.store(false, Ordering::SeqCst);
                 return Ok(());
             }
-            EisWaitDecision::Failed(err) => return Err(AutomationError::Backend(err)),
+            EisWaitDecision::Failed(err) => return Err(AutomationError::Message(err)),
             EisWaitDecision::Poll => thread::sleep(Duration::from_millis(20)),
         }
     }
@@ -167,17 +167,17 @@ pub fn portal_input_key(evdev: u32, down: bool) -> Result<(), AutomationError> {
 
 pub(super) fn send_eis(cmd: EisCmd) -> Result<(), AutomationError> {
     let tx = INPUT_TX.lock().clone().ok_or_else(|| {
-        AutomationError::Backend(
+        AutomationError::Message(
             "desktop control not granted (enable Allow Remote Interaction, then Share)".into(),
         )
     })?;
     tx.send(cmd)
-        .map_err(|_| AutomationError::Backend("portal input thread exited".into()))
+        .map_err(|_| AutomationError::Message("portal input thread exited".into()))
 }
 
 pub(super) fn recv_eis(rx: Receiver<Result<(), AutomationError>>) -> Result<(), AutomationError> {
     rx.recv()
-        .map_err(|_| AutomationError::Backend("portal input reply dropped".into()))?
+        .map_err(|_| AutomationError::Message("portal input reply dropped".into()))?
 }
 
 pub(super) fn dispatch_eis(eis: &mut EisInput, cmd: EisCmd) {

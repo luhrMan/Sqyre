@@ -346,7 +346,7 @@ impl sqyre_ports::WindowFocuser for OsWindowFocuser {
                     title: window_title.to_string(),
                 }
             }
-            other => AutomationError::Backend(other.to_string()),
+            other => AutomationError::Message(other.to_string()),
         })
     }
 

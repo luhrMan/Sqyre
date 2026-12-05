@@ -67,8 +67,8 @@ pub(crate) fn active_window() -> Result<Option<WindowInfo>, CaptureError> {
 
 pub(crate) fn activate(process_path: &str, window_title: &str) -> Result<bool, AutomationError> {
     let (conn, mut queue, mut state) =
-        bind().map_err(|e| AutomationError::Backend(e.to_string()))?;
-    pump(&mut queue, &mut state).map_err(|e| AutomationError::Backend(e.to_string()))?;
+        bind().map_err(|e| AutomationError::Message(e.to_string()))?;
+    pump(&mut queue, &mut state).map_err(|e| AutomationError::Message(e.to_string()))?;
     let Some(seat) = state.seat.clone() else {
         return Ok(false);
     };
@@ -96,7 +96,7 @@ pub(crate) fn activate(process_path: &str, window_title: &str) -> Result<bool, A
     let _ = conn.flush();
     queue
         .roundtrip(&mut state)
-        .map_err(|e| AutomationError::Backend(format!("activate roundtrip: {e}")))?;
+        .map_err(|e| AutomationError::Message(format!("activate roundtrip: {e}")))?;
     Ok(true)
 }
 

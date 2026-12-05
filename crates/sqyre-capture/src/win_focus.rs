@@ -131,7 +131,7 @@ fn enum_top_level_windows() -> Result<Vec<HWND>, AutomationError> {
             Some(enum_windows_proc),
             LPARAM(&mut hwnds as *mut Vec<HWND> as isize),
         )
-        .map_err(|e| AutomationError::Backend(format!("EnumWindows failed: {e}")))?;
+        .map_err(|e| AutomationError::Message(format!("EnumWindows failed: {e}")))?;
     }
     Ok(hwnds)
 }
@@ -468,7 +468,7 @@ fn set_foreground(hwnd: HWND) -> Result<(), AutomationError> {
         }
 
         if !ok {
-            return Err(AutomationError::Backend(
+            return Err(AutomationError::Message(
                 "SetForegroundWindow failed".into(),
             ));
         }

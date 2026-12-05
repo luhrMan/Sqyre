@@ -119,7 +119,7 @@ mod tests {
         fn key_up(&mut self, key: &str) -> Result<(), HeldReleaseError> {
             if self.fail {
                 return Err(HeldReleaseError::Automation(
-                    sqyre_ports::AutomationError::Backend("unavailable".into()),
+                    sqyre_ports::AutomationError::Message("unavailable".into()),
                 ));
             }
             self.keys.lock().unwrap().push(key.to_string());
@@ -129,7 +129,7 @@ mod tests {
         fn button_up(&mut self, button: &str) -> Result<(), HeldReleaseError> {
             if self.fail {
                 return Err(HeldReleaseError::Automation(
-                    sqyre_ports::AutomationError::Backend("unavailable".into()),
+                    sqyre_ports::AutomationError::Message("unavailable".into()),
                 ));
             }
             self.buttons.lock().unwrap().push(button.to_string());

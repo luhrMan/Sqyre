@@ -96,7 +96,7 @@ fn pid_for_exe(process_path: &str) -> Option<u32> {
 
 fn activate_freedesktop_application(app_id: &str) -> Result<bool, AutomationError> {
     let session = zbus::blocking::Connection::session()
-        .map_err(|e| AutomationError::Backend(format!("session bus: {e}")))?;
+        .map_err(|e| AutomationError::Message(format!("session bus: {e}")))?;
     let path = app_object_path(app_id);
     let proxy = zbus::blocking::Proxy::new(
         &session,
@@ -104,7 +104,7 @@ fn activate_freedesktop_application(app_id: &str) -> Result<bool, AutomationErro
         path.as_str(),
         "org.freedesktop.Application",
     )
-    .map_err(|e| AutomationError::Backend(format!("Application proxy: {e}")))?;
+    .map_err(|e| AutomationError::Message(format!("Application proxy: {e}")))?;
     let platform: std::collections::HashMap<String, zbus::zvariant::Value<'_>> =
         std::collections::HashMap::new();
     match proxy.call::<_, _, ()>("Activate", &(platform,)) {

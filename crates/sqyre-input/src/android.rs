@@ -32,7 +32,7 @@ impl OsAutomation {
 }
 
 fn backend(e: AndroidError) -> AutomationError {
-    AutomationError::Backend(e.to_string())
+    AutomationError::Message(e.to_string())
 }
 
 fn pointer_error(e: PointerError) -> AutomationError {

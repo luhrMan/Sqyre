@@ -16,7 +16,7 @@ pub enum AutomationError {
     WindowNotFound { process_path: String, title: String },
     /// The underlying OS input / window-manager call failed.
     #[error("{0}")]
-    Backend(String),
+    Message(String),
 }
 
 #[cfg(test)]

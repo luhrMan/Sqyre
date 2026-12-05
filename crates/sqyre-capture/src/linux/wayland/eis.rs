@@ -251,7 +251,7 @@ impl EisInput {
     }
 
     fn missing(cap: DeviceCapability) -> AutomationError {
-        AutomationError::Backend(format!("EIS has no resumed {cap:?} device"))
+        AutomationError::Message(format!("EIS has no resumed {cap:?} device"))
     }
 
     /// Cosmic advertises `virtual pointer` and `virtual absolute pointer`.
@@ -298,7 +298,7 @@ impl EisInput {
                     "fail",
                     &format!("abs outside region pos={x},{y} {detail}"),
                 );
-                AutomationError::Backend(format!(
+                AutomationError::Message(format!(
                     "EIS absolute pointer ({x},{y}) outside device regions ({detail})"
                 ))
             })?;
@@ -369,7 +369,7 @@ impl EisInput {
                         "fail",
                         &format!("click reseat outside region pos={x},{y} {detail}"),
                     );
-                    AutomationError::Backend(format!(
+                    AutomationError::Message(format!(
                         "EIS click reseat ({x},{y}) outside device regions ({detail})"
                     ))
                 })?;
