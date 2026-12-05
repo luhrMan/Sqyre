@@ -51,7 +51,7 @@ impl PointMarkerOverlay {
                 Ok(p) => p,
                 Err(e) => {
                     schedule_x_close(display);
-                    return Err(CaptureError::Message(e));
+                    return Err(e);
                 }
             };
             Ok(Self {

@@ -88,7 +88,7 @@ impl X11SelectionOutline {
                 Err(e) => {
                     close_x_display(ptr_display);
                     close_x_display(display);
-                    return Err(CaptureError::Message(e));
+                    return Err(e);
                 }
             };
             let mut edges = [0 as Window; 4];
@@ -103,7 +103,7 @@ impl X11SelectionOutline {
                         }
                         close_x_display(ptr_display);
                         close_x_display(display);
-                        return Err(CaptureError::Message(e));
+                        return Err(e);
                     }
                 }
             }
@@ -358,7 +358,7 @@ impl Drop for X11SelectionOutline {
 pub(crate) unsafe fn alloc_stroke_pixel(
     display: *mut Display,
     screen: c_int,
-) -> Result<c_ulong, String> {
+) -> Result<c_ulong, CaptureError> {
     // SAFETY: caller guarantees live `display` and a valid `screen`; `color` is a
     // stack local that outlives the `XAllocColor` call writing into it.
     unsafe {
@@ -372,7 +372,10 @@ pub(crate) unsafe fn alloc_stroke_pixel(
         };
         let cmap = XDefaultColormap(display, screen);
         if XAllocColor(display, cmap, &mut color) == 0 {
-            return Err("XAllocColor failed for selection outline".into());
+            return Err(CaptureError::X11 {
+                op: "XAllocColor",
+                detail: "selection outline".into(),
+            });
         }
         Ok(color.pixel)
     }
@@ -464,7 +467,7 @@ unsafe fn create_edge(
     root: Window,
     screen: c_int,
     pixel: c_ulong,
-) -> Result<Window, String> {
+) -> Result<Window, CaptureError> {
     // SAFETY: caller guarantees live `display` with valid `root`/`screen`/`pixel`;
     // `attrs` is zeroed POD with every `mask` field set, outliving `XCreateWindow`.
     unsafe {
@@ -488,7 +491,10 @@ unsafe fn create_edge(
             &mut attrs,
         );
         if win == 0 {
-            return Err("XCreateWindow failed for selection edge".into());
+            return Err(CaptureError::X11 {
+                op: "XCreateWindow",
+                detail: "selection edge".into(),
+            });
         }
         Ok(win)
     }
