@@ -311,6 +311,15 @@ pub enum MatchCheckError {
     /// Empty search region.
     #[error("empty search region")]
     EmptySearchRegion,
+    /// Underlying template match / blur error.
+    #[error(transparent)]
+    Match(#[from] sqyre_match::MatchError),
+    /// Catalog / variant resolution failed.
+    #[error(transparent)]
+    Persist(#[from] sqyre_persist::PersistError),
+    /// `sqyre-ports` lookup (cached template, etc.).
+    #[error(transparent)]
+    Port(#[from] sqyre_ports::PortError),
     /// Other computation error.
     #[error("{0}")]
     Message(String),
@@ -336,12 +345,12 @@ fn compute_match(
     let search = rgba_to_rgb_buf(&source.region);
     let kernel = search_blur_kernel(blur);
     let search_blurred = if kernel > 0 {
-        blur_image_owned(search, kernel).map_err(|e| MatchCheckError::Message(e.to_string()))?
+        blur_image_owned(search, kernel).map_err(MatchCheckError::Match)?
     } else {
         search
     };
     let template_full = get_cached_blurred_template(template_path, kernel, plane_flip)
-        .map_err(|e| MatchCheckError::Message(format!("template: {e}")))?;
+        .map_err(MatchCheckError::Port)?;
     let mask_full = mask_path.and_then(|p| {
         get_cached_image_mask(p, template_full.height, template_full.width, plane_flip)
     });
@@ -355,7 +364,7 @@ fn compute_match(
     let tmpl_match_w = scaled.template.width;
     let tmpl_match_h = scaled.template.height;
     let prepared = prepare_template(&scaled.template, scaled.mask.as_deref(), method)
-        .map_err(|e| MatchCheckError::Message(e.to_string()))?;
+        .map_err(MatchCheckError::Match)?;
     let search_prep = prepare_search(&scaled.search);
     let map = match_template_with_prepared(
         &scaled.search,
@@ -363,7 +372,7 @@ fn compute_match(
         &prepared,
         Some(&search_prep),
     )
-    .map_err(|e| MatchCheckError::Message(e.to_string()))?;
+    .map_err(MatchCheckError::Match)?;
     let sx = source.src_w.max(1) as f32;
     let sy = source.src_h.max(1) as f32;
     let tmpl_display_w = ((template_full.width as f32) * display_w as f32 / sx)
@@ -790,7 +799,7 @@ pub(crate) fn resolve_template(
     item: &str,
     variant: &str,
 ) -> Result<PathBuf, MatchCheckError> {
-    variant_path(catalog, prog, item, variant).map_err(|e| MatchCheckError::Message(e.to_string()))
+    variant_path(catalog, prog, item, variant).map_err(MatchCheckError::Persist)
 }
 
 pub(crate) fn default_variant(catalog: CatalogView<'_>, prog: &str, item: &str) -> String {
