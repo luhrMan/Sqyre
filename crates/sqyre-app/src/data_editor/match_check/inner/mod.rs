@@ -320,9 +320,6 @@ pub enum MatchCheckError {
     /// `sqyre-ports` lookup (cached template, etc.).
     #[error(transparent)]
     Port(#[from] sqyre_ports::PortError),
-    /// Other computation error.
-    #[error("{0}")]
-    Message(String),
 }
 
 fn compute_match(
