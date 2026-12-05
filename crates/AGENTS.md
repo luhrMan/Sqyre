@@ -26,7 +26,14 @@ sqyre-domain ← sqyre-persist, -serialize, -validate, -ui-model
 
 ## Errors and API shape
 
-- Follow the Rust API Guidelines. Library crates use `thiserror` enums; no `anyhow`, `Box<dyn Error>`, or `Result<_, String>` in new/touched APIs. Preserve causes with `#[from]`/`#[source]`.
+Follow the Rust API Guidelines. Library crates use `thiserror` enums.
+
+- **No `anyhow`, no `Box<dyn Error>`, no `Result<_, String>`, no stringly `pub struct X(pub String)` error wrappers.** A per-crate `Result<T>` alias is fine. These rules apply to new and touched APIs.
+- **Preserve causes.** Use `#[from]` / `#[source]`; add context with `X::Y(#[source] E, context)`. Do **not** `.map_err(|e| X::Y(e.to_string()))` or `format!("...{e}")` when `e` is a typed error; `Display` is not `source()`. A downward crate cannot `#[source]` an upper-crate error type (no cycle); use an owned detail or its own error type.
+- **Typed `Message` fallback is allowed.** A `Message(String)` (not `Other`/`Backend`/`Platform`/...) variant inside a typed enum is the last resort. Prefer a real variant. **Callers must not match on a string.** `Message` only when no typed source exists; still `#[from]`/`#[source]` real sources. Keep `CaptureError::Message`-style docs.
+- **`Clone` / `PartialEq` / `Eq`.** Keep small semantic enums `Clone + Eq` where consumers match. Preserving `#[source]` (`io::Error`, `zbus`, `jni`, `serde_*`, `image`, `regex`, ...) may require dropping `Clone` / `Eq`; decide per type and document it. Do not claim both. A stringly `Message` fallback can stay `Clone + Eq` by not preserving source.
+- **Shared vocabulary.** Prefer `sqyre_ports::PortError::{NotFound, NotConfigured, Invalid, Stopped, Message}`; `NotReady` + `CaptureError::is_retryable`; `Unsupported` / `NotConfigured` over re-spelling in `Message`. Preserve `ValidateError`, `ResolveError`, `SerializeError`, `PersistError`, `CaptureError`, `MatchError`, `AutomationError`, `MatchCheckError`, etc.; don't stringify them.
+- **Control flow is not an error.** `Break` / `Continue` / `Stopped` / cancellation / retryable-`NotReady` do **not** implement `std::error::Error`, are not `source()`, and are not `Result::Err` failure variants at the boundary; transport internally only; unwrap at boundaries; one `Stopped` mapping.
 - Use `unwrap`/`expect` only in tests or truly unreachable paths with a reason. Do not swallow errors without a one-line reason. Never panic out of FFI callbacks.
 - No `#[non_exhaustive]` on workspace types; exhaustive matches should surface call sites on breaking changes.
 - No backwards compatibility (root `AGENTS.md`): change APIs, call sites, schemas, and migrations directly; do not add compatibility shims such as `#[deprecated]`, alias re-exports, `_legacy`/`_v2` functions, or serde aliases/defaults solely to read old formats. Update `sqyre-validate` and serde round-trip tests when on-disk formats change.
