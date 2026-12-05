@@ -7,8 +7,10 @@
 
 use sqyre_persist::{DEFAULT_OVERLAY_FALLBACK_SCREEN_H, DEFAULT_OVERLAY_FALLBACK_SCREEN_W};
 
-/// Gap between an overlay button and its tip ([`sqyre_ui_theme::DENSE_GAP`]).
-pub const TIP_GAP_PX: i32 = sqyre_ui_theme::DENSE_GAP as i32;
+/// Gap between an overlay button and its tip.
+///
+/// Shared spacing tokens removed; this overlay-local gap is explicit.
+pub const TIP_GAP_PX: i32 = 6;
 
 /// Desktop monitor rectangle in physical pixels (`w`/`h` are extents).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -134,7 +136,7 @@ mod tests {
 
     #[test]
     fn tip_gap_matches_dense_gap_role() {
-        assert_eq!(TIP_GAP_PX, sqyre_ui_theme::DENSE_GAP as i32);
+        assert_eq!(TIP_GAP_PX, 6);
     }
 
     #[test]

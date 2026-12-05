@@ -7,11 +7,11 @@ use fontdue::layout::{CoordinateSystem, Layout, LayoutSettings, TextStyle};
 use fontdue::Font;
 use std::sync::OnceLock;
 
-/// Raster tip pad (paint; one px inside [`sqyre_ui_theme::SPACE_12`] / [`SPACE_8`]).
+/// Raster tip pad (paint). Shared spacing tokens removed.
 #[cfg(any(target_os = "linux", target_os = "windows"))]
-const TIP_PAD_X: f32 = sqyre_ui_theme::SPACE_12 - 1.0;
+const TIP_PAD_X: f32 = 11.0;
 #[cfg(any(target_os = "linux", target_os = "windows"))]
-const TIP_PAD_Y: f32 = sqyre_ui_theme::SPACE_8 - 1.0;
+const TIP_PAD_Y: f32 = 7.0;
 #[cfg(any(target_os = "linux", target_os = "windows"))]
 const TIP_MAX_TEXT_W: f32 = 280.0;
 /// Logical tip font size; rasterized at [`TIP_SSAA`]× then downsampled.
@@ -33,17 +33,16 @@ const TIP_BORDER: [u8; 4] = [0xdc, 0x9d, 0x2e, 0xa0];
 /// Cream text `#f5e6c0`.
 #[cfg(any(target_os = "linux", target_os = "windows"))]
 const TIP_FG: [u8; 4] = [0xf5, 0xe6, 0xc0, 0xff];
-/// Mirrors app [`sqyre_ui_theme::LIST_ROW_HEIGHT`] / egui `interact_size.y`.
+/// Menu row height; shared list-row token removed.
 #[cfg(any(target_os = "linux", target_os = "windows"))]
-const MENU_ROW_H: f32 = sqyre_ui_theme::LIST_ROW_HEIGHT;
+const MENU_ROW_H: f32 = 18.0;
 #[cfg(any(target_os = "linux", target_os = "windows"))]
-const MENU_PAD_X: f32 = sqyre_ui_theme::SPACE_12;
+const MENU_PAD_X: f32 = 12.0;
 #[cfg(any(target_os = "linux", target_os = "windows"))]
-const MENU_PAD_Y: f32 = sqyre_ui_theme::SPACE_8;
-/// Title band above menu rows; composed from spacing scale (was 22).
+const MENU_PAD_Y: f32 = 8.0;
+/// Title band above menu rows; shared spacing tokens removed.
 #[cfg(any(target_os = "linux", target_os = "windows"))]
-const MENU_TITLE_H: f32 =
-    sqyre_ui_theme::SPACE_12 + sqyre_ui_theme::SPACE_8 + sqyre_ui_theme::SPACE_2;
+const MENU_TITLE_H: f32 = 22.0;
 #[cfg(any(target_os = "linux", target_os = "windows"))]
 const MENU_MAX_W: f32 = 360.0;
 #[cfg(any(target_os = "linux", target_os = "windows"))]
@@ -281,13 +280,8 @@ pub fn rasterize_chooser(
         .clamp(MENU_MIN_W, MENU_MAX_W) as u32;
     let title_h = if title.is_empty() { 0.0 } else { MENU_TITLE_H };
     // title + macro rows + gap + Cancel
-    let gap = sqyre_ui_theme::DENSE_GAP;
-    let h = (MENU_PAD_Y * 2.0
-        + title_h
-        + names.len() as f32 * MENU_ROW_H
-        + gap
-        + MENU_ROW_H
-        + sqyre_ui_theme::SPACE_4)
+    let gap = 6.0;
+    let h = (MENU_PAD_Y * 2.0 + title_h + names.len() as f32 * MENU_ROW_H + gap + MENU_ROW_H + 4.0)
         .ceil() as u32;
     let mut rgba = vec![0u8; (w * h * 4) as usize];
     let mut canvas = Canvas {

@@ -214,7 +214,7 @@ fn paint_brand_mark(ui: &mut egui::Ui, rect: egui::Rect, color: Color32) {
 
 fn brand_logo_texture(ctx: &egui::Context) -> egui::TextureHandle {
     let id = egui::Id::new("sqyre_overlay_brand_logo");
-    if let Some(tex) = ctx.data_mut(|d| d.get_persisted::<egui::TextureHandle>(id)) {
+    if let Some(tex) = ctx.data_mut(|d| d.get_temp::<egui::TextureHandle>(id)) {
         return tex;
     }
     let (w, h, rgba) = brand_logo_rgba();
@@ -224,7 +224,7 @@ fn brand_logo_texture(ctx: &egui::Context) -> egui::TextureHandle {
         egui::ColorImage::from_rgba_unmultiplied([*w as usize, *h as usize], rgba)
     };
     let tex = ctx.load_texture("sqyre-overlay-brand", image, egui::TextureOptions::LINEAR);
-    ctx.data_mut(|d| d.insert_persisted(id, tex.clone()));
+    ctx.data_mut(|d| d.insert_temp(id, tex.clone()));
     tex
 }
 
@@ -278,8 +278,8 @@ fn trace_frame_texture(ui: &egui::Ui, phase: f32) -> egui::TextureHandle {
     let id = egui::Id::new("sqyre_overlay_s_trace_frame");
     let frame = ui.ctx().cumulative_frame_nr();
     let cached: Option<egui::TextureHandle> = ui.ctx().data_mut(|d| {
-        let tex = d.get_persisted::<egui::TextureHandle>(id)?;
-        (d.get_persisted::<u64>(id.with("frame_nr"))? == frame).then_some(tex)
+        let tex = d.get_temp::<egui::TextureHandle>(id)?;
+        (d.get_temp::<u64>(id.with("frame_nr"))? == frame).then_some(tex)
     });
     if let Some(tex) = cached {
         return tex;
@@ -304,10 +304,7 @@ fn trace_frame_texture(ui: &egui::Ui, phase: f32) -> egui::TextureHandle {
     }
     let image = egui::ColorImage::from_rgba_unmultiplied([w, h], &rgba);
     let opts = egui::TextureOptions::LINEAR;
-    let tex = match ui
-        .ctx()
-        .data_mut(|d| d.get_persisted::<egui::TextureHandle>(id))
-    {
+    let tex = match ui.ctx().data_mut(|d| d.get_temp::<egui::TextureHandle>(id)) {
         Some(mut tex) => {
             tex.set(image, opts);
             tex
@@ -315,8 +312,8 @@ fn trace_frame_texture(ui: &egui::Ui, phase: f32) -> egui::TextureHandle {
         None => ui.ctx().load_texture("sqyre-overlay-s-trace", image, opts),
     };
     ui.ctx().data_mut(|d| {
-        d.insert_persisted(id, tex.clone());
-        d.insert_persisted(id.with("frame_nr"), frame);
+        d.insert_temp(id, tex.clone());
+        d.insert_temp(id.with("frame_nr"), frame);
     });
     tex
 }
@@ -469,9 +466,7 @@ pub fn show_icon_picker_grid(
     current_id: &str,
     search: &mut String,
 ) -> Option<&'static str> {
-    const CELL: f32 = sqyre_ui_theme::SPACE_8 * 4.0;
-    /// Between SPACE_4 and SPACE_8; composed so the grid stays dense without a parallel scale.
-    const GAP: f32 = sqyre_ui_theme::DENSE_GAP;
+    const CELL: f32 = 32.0;
 
     // Search row: `desired_width(INFINITY)` fills leftover space without an
     // absolute min_width (absolute widths + item_spacing ratchet the parent).
@@ -532,7 +527,8 @@ pub fn show_icon_picker_grid(
     // Explicit max viewport: ScrollArea's outer min_size stays at the viewport
     // (not the full icon catalog). auto_shrink x=true keeps width ≤ parent so
     // Resize can shrink the window. Vertical-only: icons wrap (no H-scroll).
-    sqyre_widgets::scroll_vertical()
+    // Scroll helper removed; raw egui `ScrollArea`. Spacing left to egui defaults.
+    egui::ScrollArea::vertical()
         .max_width(view.x)
         .max_height(view.y)
         .content_margin(extra)
@@ -541,16 +537,14 @@ pub fn show_icon_picker_grid(
             ui.set_max_width(ui.available_width());
             // Wrapped row: min_size is one cell, not a full-width Grid row that
             // locks the window to available_width.
-            sqyre_widgets::with_item_spacing(ui, egui::vec2(GAP, GAP), |ui| {
-                ui.horizontal_wrapped(|ui| {
-                    for icon in &icons {
-                        let selected = icon.id == current_id
-                            || (current_id.trim().is_empty() && icon.id == DEFAULT_ICON_ID);
-                        if icon_glyph_button(ui, icon, selected, CELL).clicked() {
-                            picked = Some(icon.id);
-                        }
+            ui.horizontal_wrapped(|ui| {
+                for icon in &icons {
+                    let selected = icon.id == current_id
+                        || (current_id.trim().is_empty() && icon.id == DEFAULT_ICON_ID);
+                    if icon_glyph_button(ui, icon, selected, CELL).clicked() {
+                        picked = Some(icon.id);
                     }
-                });
+                }
             });
         });
     picked
