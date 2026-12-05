@@ -20,7 +20,6 @@ The shared top bar holds brand, macro name/tags, and window chrome. Primary navi
 - the one where the brand button paints → hit size matches `pair_row_height`
   `Test: crates/sqyre-app/src/ui_toolbar.rs::brand_button_matches_pair_row_height`
 - the one where a name/tag pair paints → `pair_row_height` matches the framed row
-  `Test: crates/sqyre-app/src/widgets/pair.rs::pair_row_height_matches_painted_pair`
 - the one where Main shell controls are used → left navigation opens Data Editor / Settings and the tree-toolbar Macro control toggles the right panel
   `Test: crates/sqyre-app/tests/ui_interaction.rs::shell_navigation_and_macro_list_controls`
 - the one where the window is narrow → the macro name stays readable and tags wrap under it

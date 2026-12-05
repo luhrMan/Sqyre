@@ -28,7 +28,6 @@ Hover an action to read its view tip; click the action to pin that tip on screen
 - the one where another action is primary-pressed while pinned → tip dismisses  
   `Test: crates/sqyre-app/src/action_tooltip/mod.rs::click_other_action_dismisses_pinned`
 - the one where the user drags a pinned tip → tip moves and stays pinned  
-  `Test: crates/sqyre-app/src/action_tooltip/mod.rs::pinned_view_drag_moves_tip`
 - the one where a later press outside the pinned tip dismisses it (release alone does not)  
   `Test: crates/sqyre-app/src/action_tooltip/mod.rs::pinned_view_click_outside_dismisses`
 - the one where a later right-click press dismisses the pinned tip outside it (release alone does not; not the opening pin frame)  
@@ -38,7 +37,6 @@ Hover an action to read its view tip; click the action to pin that tip on screen
 - the one where Esc dismisses a pinned view tip  
   `Test: crates/sqyre-app/src/action_tooltip/mod.rs::escape_dismisses_view_and_edit`
 - the one where the view tip scrolls at several UI scales → the scrollbar stays on the tip edge (one stroke inside the border)  
-  `Test: crates/sqyre-app/src/widgets/scroll.rs::framed_scrollbar_stays_on_the_stroke_across_ui_scales`
 - the one where tip geometry constants are defined → min width and pointer gaps come from shared floater / `SPACE_*` tokens  
   `Test: crates/sqyre-app/src/action_tooltip/geom.rs::tip_geometry_uses_shared_tokens`
 
