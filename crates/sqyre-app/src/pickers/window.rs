@@ -16,13 +16,13 @@ pub(crate) fn fetch_open_windows() -> Result<Vec<WindowInfo>, FetchWindowsError>
                 .map(window_types::window_info_from_capture)
                 .collect()
         })
-        .map_err(|e| FetchWindowsError(e.to_string()))
+        .map_err(FetchWindowsError::from)
 }
 
 /// `sqyre_capture::list_open_windows` failed.
 #[derive(Debug, thiserror::Error)]
-#[error("{0}")]
-pub struct FetchWindowsError(pub String);
+#[error(transparent)]
+pub struct FetchWindowsError(#[from] sqyre_ports::CaptureError);
 
 pub fn refresh_window_picker(picker: &mut ActivePicker) {
     let ActivePicker::Window {

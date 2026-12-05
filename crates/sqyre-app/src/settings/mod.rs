@@ -239,7 +239,7 @@ impl SettingsUi {
     pub fn save_settings(&mut self) -> Result<(), SaveSettingsError> {
         self.settings
             .save_default()
-            .map_err(|e| SaveSettingsError(e.to_string()))
+            .map_err(SaveSettingsError::from)
     }
 
     /// Ensure Hack is in the proportional fallback chain so geometric/arrow
@@ -916,5 +916,5 @@ mod tests {
 
 /// `sqyre-persist` failed saving user settings.
 #[derive(Debug, thiserror::Error)]
-#[error("{0}")]
-pub struct SaveSettingsError(pub String);
+#[error(transparent)]
+pub struct SaveSettingsError(#[from] sqyre_persist::PersistError);

@@ -6,8 +6,8 @@ use sqyre_ports::{DesktopRect, ScreenCapturer};
 #[derive(Debug, thiserror::Error)]
 pub enum PixelColorError {
     /// `capture_rect_rgb` failed.
-    #[error("{0}")]
-    Capture(String),
+    #[error(transparent)]
+    Capture(#[from] sqyre_ports::CaptureError),
     /// `empty pixel capture`.
     #[error("empty pixel capture")]
     EmptyCapture,
@@ -21,7 +21,7 @@ pub fn sample_pixel_hex_with(
 ) -> Result<String, PixelColorError> {
     let rgb = capturer
         .capture_rect_rgb(DesktopRect { x, y, w: 1, h: 1 })
-        .map_err(|e| PixelColorError::Capture(e.to_string()))?;
+        .map_err(PixelColorError::Capture)?;
     if rgb.data.len() < 3 {
         return Err(PixelColorError::EmptyCapture);
     }

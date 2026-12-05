@@ -217,15 +217,13 @@ pub(crate) fn copy_image_as_png(
     dest: &std::path::Path,
 ) -> Result<(), CopyImageError> {
     let bytes = sqyre_ports::read_file_capped(src, sqyre_ports::MAX_IMAGE_FILE_BYTES)
-        .map_err(|e| CopyImageError::Read(e.to_string()))?;
+        .map_err(CopyImageError::Read)?;
     if bytes.starts_with(&[0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]) {
-        std::fs::write(dest, &bytes).map_err(|e| CopyImageError::Write(e.to_string()))?;
+        std::fs::write(dest, &bytes).map_err(CopyImageError::Write)?;
         return Ok(());
     }
-    let img = sqyre_ports::decode_image_bounded(&bytes)
-        .map_err(|e| CopyImageError::Decode(e.to_string()))?;
-    img.save(dest)
-        .map_err(|e| CopyImageError::SavePng(e.to_string()))
+    let img = sqyre_ports::decode_image_bounded(&bytes).map_err(CopyImageError::Decode)?;
+    img.save(dest).map_err(CopyImageError::SavePng)
 }
 
 /// Why copying an image as PNG failed.
@@ -233,16 +231,16 @@ pub(crate) fn copy_image_as_png(
 pub enum CopyImageError {
     /// `read` failed.
     #[error("read: {0}")]
-    Read(String),
+    Read(#[source] std::io::Error),
     /// `write` failed.
     #[error("write: {0}")]
-    Write(String),
+    Write(#[source] std::io::Error),
     /// `decode` failed.
     #[error("decode: {0}")]
-    Decode(String),
+    Decode(#[source] image::ImageError),
     /// `save png` failed.
     #[error("save png: {0}")]
-    SavePng(String),
+    SavePng(#[source] image::ImageError),
 }
 
 #[cfg(test)]

@@ -420,8 +420,7 @@ fn validate_rename(
     current: &str,
     other_macro_names: &[String],
 ) -> Result<(), RenameMacroError> {
-    sqyre_validate::validate_entity_name(new_name)
-        .map_err(|e| RenameMacroError::InvalidName(e.to_string()))?;
+    sqyre_validate::validate_entity_name(new_name).map_err(RenameMacroError::InvalidName)?;
     if new_name == current {
         return Ok(());
     }
@@ -435,8 +434,8 @@ fn validate_rename(
 #[derive(Debug, thiserror::Error)]
 pub enum RenameMacroError {
     /// `sqyre_validate::validate_entity_name` rejected the name.
-    #[error("{0}")]
-    InvalidName(String),
+    #[error(transparent)]
+    InvalidName(#[from] sqyre_validate::ValidateError),
     /// `macro name already exists`.
     #[error("macro name already exists")]
     AlreadyExists,

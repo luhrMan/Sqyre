@@ -34,19 +34,15 @@ fn sync_and_save_database(
 ) -> Result<(), PersistDatabaseError> {
     db.set_programs_from_catalog(catalog);
     db.replace_macros(macros.iter().cloned());
-    db.save_default()
-        .map_err(|e| PersistDatabaseError::Save(e.to_string()))
+    db.save_default().map_err(PersistDatabaseError::Persist)
 }
 
 /// Why persisting the database failed.
 #[derive(Debug, thiserror::Error)]
 pub enum PersistDatabaseError {
-    /// `db.save_default()` failed.
-    #[error("{0}")]
-    Save(String),
-    /// `db.program_catalog()` failed.
-    #[error("{0}")]
-    Catalog(String),
+    /// `db.save_default()` / `db.program_catalog()` failed.
+    #[error(transparent)]
+    Persist(#[from] sqyre_persist::PersistError),
 }
 
 impl Workspace {
@@ -89,7 +85,7 @@ impl Workspace {
         sync_and_save_database(db, macros, catalog)?;
         *catalog = Arc::unwrap_or_clone(
             db.program_catalog()
-                .map_err(|e| PersistDatabaseError::Catalog(e.to_string()))?,
+                .map_err(PersistDatabaseError::Persist)?,
         );
         // YAML reload resets generation to 0; keep ListCache invalidation working.
         catalog.continue_generation_after_reload(previous_generation);
