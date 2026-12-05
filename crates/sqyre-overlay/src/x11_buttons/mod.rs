@@ -2051,7 +2051,7 @@ fn create_chooser_window(
     y: i32,
     w: u32,
     h: u32,
-) -> Result<Window, String> {
+) -> Result<Window, OverlayError> {
     let bg_pixel = alloc_color(state, TIP_BG_RGB);
     // SAFETY: HostState display invariant — same lifecycle as button faces.
     unsafe {
@@ -2081,7 +2081,7 @@ fn create_chooser_window(
             &mut face_attrs,
         );
         if face == 0 {
-            return Err("XCreateWindow chooser failed".into());
+            return Err(OverlayError::CreateWindow("chooser"));
         }
         register_overlay_window(state.display, state.root, face, OVERLAY_WM_TITLE);
         let radius = TIP_CORNER_PX.round().max(0.0) as i32;

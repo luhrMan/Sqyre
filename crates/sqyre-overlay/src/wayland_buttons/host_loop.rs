@@ -319,7 +319,10 @@ fn apply_specs(state: &mut HostState, specs: Vec<OverlayButtonSpec>) {
     apply_gate_visibility(state);
 }
 
-fn create_button(state: &mut HostState, spec: OverlayButtonSpec) -> Result<(), String> {
+fn create_button(
+    state: &mut HostState,
+    spec: OverlayButtonSpec,
+) -> Result<(), crate::wayland_buttons::OverlayError> {
     let show = button_should_show(
         &spec.id,
         spec.visibility_gated,
@@ -338,7 +341,7 @@ fn create_button(state: &mut HostState, spec: OverlayButtonSpec) -> Result<(), S
             &format!("sqyre-btn-{}", spec.id),
             zwlr_layer_surface_v1::KeyboardInteractivity::None,
         )
-        .map_err(|e| e.to_string())?;
+        .map_err(|e| crate::wayland_buttons::OverlayError::Wayland(e.to_string()))?;
     if show && spec.input_enabled {
         let _ = state.conn.set_input_full(&surface);
     } else {
@@ -356,14 +359,16 @@ fn create_button(state: &mut HostState, spec: OverlayButtonSpec) -> Result<(), S
     if !state.conn.wait_configure(8) {
         layer.destroy();
         surface.destroy();
-        return Err("configure timeout".into());
+        return Err(crate::wayland_buttons::OverlayError::Wayland(
+            "configure timeout".into(),
+        ));
     }
     let serial = state
         .conn
         .state
         .configure_serial
         .take()
-        .ok_or("no serial")?;
+        .ok_or_else(|| crate::wayland_buttons::OverlayError::Wayland("no serial".into()))?;
     layer.ack_configure(serial);
     // Closed hub satellites stay created-but-unmapped (warm for the next open).
     // Attaching pixels then hiding via input-only left ghosts on KWin.
@@ -462,7 +467,11 @@ fn destroy_all(state: &mut HostState) {
     state.conn.flush();
 }
 
-fn pick_output(state: &HostState, x: i32, y: i32) -> Result<OutputGeom, String> {
+fn pick_output(
+    state: &HostState,
+    x: i32,
+    y: i32,
+) -> Result<OutputGeom, crate::wayland_buttons::OverlayError> {
     let cosmic = sqyre_ports::cosmic_desktop_session();
     let pt = sqyre_ports::DesktopRect { x, y, w: 1, h: 1 };
     for o in &state.outputs {
@@ -475,7 +484,7 @@ fn pick_output(state: &HostState, x: i32, y: i32) -> Result<OutputGeom, String> 
         .outputs
         .first()
         .cloned()
-        .ok_or_else(|| "no output".into())
+        .ok_or_else(|| crate::wayland_buttons::OverlayError::Wayland("no output".into()))
 }
 
 fn apply_gate_visibility(state: &mut HostState) {

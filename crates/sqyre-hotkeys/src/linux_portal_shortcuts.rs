@@ -47,12 +47,12 @@ pub fn open_system_shortcuts() {
 /// "Already associated" means an earlier call (startup) won. Any other failure
 /// must not be followed by `GlobalShortcuts::new` — that call would cache an
 /// empty host id for every later portal request, including macro permissions.
-async fn register_host_app() -> Result<(), String> {
+async fn register_host_app() -> Result<(), crate::HotkeyError> {
     const ATTEMPTS: u32 = 8;
     for attempt in 0..ATTEMPTS {
         let app_id = PORTAL_APP_ID
             .parse::<ashpd::AppID>()
-            .map_err(|e| e.to_string())?;
+            .map_err(|e| crate::HotkeyError::Install(e.to_string()))?;
         match ashpd::register_host_app(app_id).await {
             Ok(()) => return Ok(()),
             Err(e) => {
@@ -66,11 +66,13 @@ async fn register_host_app() -> Result<(), String> {
                     async_io::Timer::after(Duration::from_millis(50)).await;
                     continue;
                 }
-                return Err(msg);
+                return Err(crate::HotkeyError::Install(msg));
             }
         }
     }
-    Err("portal register gave up".into())
+    Err(crate::HotkeyError::Install(
+        "portal register gave up".into(),
+    ))
 }
 
 /// Start the portal backend (replaces any previous run).

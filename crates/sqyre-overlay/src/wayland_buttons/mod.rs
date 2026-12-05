@@ -226,7 +226,7 @@ fn attach_face(
     logical_w: u32,
     logical_h: u32,
     pixels_argb: &[u8],
-) -> Result<(), String> {
+) -> Result<(), OverlayError> {
     let scale = geom.scale.max(1);
     let buf_w = (logical_w as i32).saturating_mul(scale).max(1);
     let buf_h = (logical_h as i32).saturating_mul(scale).max(1);
@@ -240,10 +240,10 @@ fn attach_face(
         .state
         .shm
         .clone()
-        .ok_or_else(|| "shm gone".to_string())?;
+        .ok_or_else(|| OverlayError::Wayland("shm gone".into()))?;
     let qh = conn.queue.handle();
     let attached = attach_argb_pixels(surface, &shm, &qh, buf_w, buf_h, scale, &scaled)
-        .ok_or_else(|| "attach failed".to_string())?;
+        .ok_or_else(|| OverlayError::Wayland("attach failed".into()))?;
     let _ = conn.roundtrip();
     attached.destroy();
     Ok(())
