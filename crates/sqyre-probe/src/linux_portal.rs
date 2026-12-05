@@ -125,7 +125,7 @@ fn probe_screencast(
         Err(e) => {
             return CapabilityResult {
                 status: CapStatus::Fail,
-                error: Some(e),
+                error: Some(e.to_string()),
                 ..CapabilityResult::default()
             };
         }
@@ -179,7 +179,7 @@ fn probe_global_shortcuts(session: &SessionReport) -> CapabilityResult {
         Err(e) => {
             return CapabilityResult {
                 status: CapStatus::Fail,
-                error: Some(e),
+                error: Some(e.to_string()),
                 ..CapabilityResult::default()
             };
         }
@@ -202,16 +202,26 @@ fn probe_global_shortcuts(session: &SessionReport) -> CapabilityResult {
     }
 }
 
+/// Portal call exceeded its time budget.
+#[derive(Debug)]
+struct PortalTimeout(u64);
+
+impl std::fmt::Display for PortalTimeout {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "portal call timed out after {}s", self.0)
+    }
+}
+
 fn block_on_timeout<T: Send + 'static>(
     timeout: Duration,
     f: impl FnOnce() -> T + Send + 'static,
-) -> Result<T, String> {
+) -> Result<T, PortalTimeout> {
     let (tx, rx) = std::sync::mpsc::sync_channel(1);
     std::thread::spawn(move || {
         let _ = tx.send(f());
     });
     rx.recv_timeout(timeout)
-        .map_err(|_| format!("portal call timed out after {}s", timeout.as_secs().max(1)))
+        .map_err(|_| PortalTimeout(timeout.as_secs().max(1)))
 }
 
 #[cfg(test)]
