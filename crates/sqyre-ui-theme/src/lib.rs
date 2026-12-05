@@ -1,136 +1,13 @@
 //! Shared Sqyre brand and semantic color tokens.
 //!
 //! Single source of truth for `sqyre-app` and `sqyre-overlay`. Widgets stay in
-//! the app; this crate holds colors, strokes, spacing, and minimal paint helpers
-//! both surfaces need.
+//! the app; this crate holds colors, strokes, and minimal paint helpers both
+//! surfaces need.
+//!
+//! Spacing is intentionally left to egui defaults; re-introduce spacing per
+//! role explicitly where needed (see `docs/examples/ui/spacing-roles.md`).
 
 use egui::{self, Color32, Stroke};
-
-/// Dense chrome gap (pill segments, chip remove inset, tree thumb gaps).
-pub const SPACE_2: f32 = 2.0;
-/// Compact control gap (toolbar icons, help affix, nested list rhythm).
-pub const SPACE_4: f32 = 4.0;
-/// Default section / separator breathing room.
-pub const SPACE_8: f32 = 8.0;
-/// Nest indent and CTA separation.
-pub const SPACE_12: f32 = 12.0;
-
-/// Dense control gap between [`SPACE_4`] and [`SPACE_8`] (picker grids, tip offset).
-///
-/// Prefer a single scale step when snapping is fine; use this only when the
-/// 6px rhythm is intentional (preserves existing dense layouts).
-pub const DENSE_GAP: f32 = SPACE_4 + SPACE_2;
-
-/// Hierarchical list / tree nest indent ([`SPACE_12`]).
-pub const NEST_INDENT: f32 = SPACE_12;
-
-/// Horizontal inner pad for chip / pill / pair chrome ([`SPACE_4`]).
-pub const CHIP_PAD_X: f32 = SPACE_4;
-/// Vertical inner pad for chip / pill / pair chrome ([`SPACE_2`]).
-pub const CHIP_PAD_Y: f32 = SPACE_2;
-
-/// [`CHIP_PAD_X`] × [`CHIP_PAD_Y`] frame margin for chips, pills, and paired controls.
-pub fn chip_inner_margin() -> egui::Margin {
-    egui::Margin::symmetric(CHIP_PAD_X as i8, CHIP_PAD_Y as i8)
-}
-
-/// Selectable list / button row height (points).
-///
-/// Matches egui's default `Spacing::interact_size.y`. App theme locks
-/// `interact_size.y` to this; overlay raster menus use it directly (no egui `Ui`).
-pub const LIST_ROW_HEIGHT: f32 = 18.0;
-
-/// Hit width for structural panel splitters (Data Editor, Settings).
-///
-/// Not part of the spacing scale — kept fixed so drag targets stay usable.
-pub const PANEL_SPLITTER_W: f32 = 6.0;
-
-/// Painted size of the `///` corner grip on resizable `egui::Window`s.
-///
-/// egui's default is 12pt — oversized for the compact dialogs here. Smaller
-/// keeps the affordance readable without covering the widget behind it; the
-/// grip is paint/interact only and reserves no layout space either way.
-pub const WINDOW_RESIZE_CORNER_SIZE: f32 = 8.0;
-
-/// Drag radius of the `egui::Window` resize corner (egui default 10pt → a
-/// 20×20 hit rect that swallows clicks on widgets under the corner). Sized so
-/// the grab zone just covers [`WINDOW_RESIZE_CORNER_SIZE`] and widgets in the
-/// window's bottom-right keep their own clicks.
-pub const WINDOW_RESIZE_GRAB_RADIUS: f32 = 6.0;
-
-/// Resolved section/element gap pair for a UI density (Settings → Appearance →
-/// Spacing). `sqyre_persist::UiDensity` maps onto these values; ui-theme cannot
-/// see sqyre-persist, so they live here as plain `f32`s.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct DensityGaps {
-    /// Total gap between sections: framed cards, separator margins, subsection
-    /// heads. Applied via [`add_section_gap`], which counts `item_spacing`
-    /// toward the total.
-    pub section: f32,
-    /// Total gap between element groups inside a section (field rows, buttons,
-    /// items). Also the baseline widget gap via `Spacing::item_spacing`.
-    pub element: f32,
-}
-
-impl DensityGaps {
-    /// `UiDensity::Normal` — default before [`set_density`] runs on the context.
-    pub const NORMAL: Self = Self::new(8.0, 4.0);
-
-    pub const fn new(section: f32, element: f32) -> Self {
-        Self { section, element }
-    }
-}
-
-impl Default for DensityGaps {
-    fn default() -> Self {
-        Self::NORMAL
-    }
-}
-
-fn density_id() -> egui::Id {
-    egui::Id::new("sqyre_ui_density")
-}
-
-/// Store the active density gaps on this egui context.
-pub fn set_density(ctx: &egui::Context, gaps: DensityGaps) {
-    ctx.data_mut(|d| d.insert_temp(density_id(), gaps));
-}
-
-/// Active density gaps ([`DensityGaps::NORMAL`] before `set_density` runs).
-pub fn density(ctx: &egui::Context) -> DensityGaps {
-    ctx.data(|d| d.get_temp::<DensityGaps>(density_id()))
-        .unwrap_or_default()
-}
-
-/// Vertical gap between sections: framed cards, section separators, subsection
-/// headings, and page-level blocks.
-pub fn section_gap(ui: &egui::Ui) -> f32 {
-    density(ui.ctx()).section
-}
-
-/// Gap between element groups inside a section (labeled field rows, button
-/// rows, list items). Also the horizontal gap between elements.
-pub fn element_gap(ui: &egui::Ui) -> f32 {
-    density(ui.ctx()).element
-}
-
-/// Advance the cursor so the previous and next widgets sit [`section_gap`]
-/// apart. `Ui::add_space` stacks on the `item_spacing` the layout already
-/// inserts between widgets, so only the difference is requested — the token is
-/// the *total* gap. Elements need no helper: `item_spacing` already separates
-/// widgets by [`element_gap`].
-pub fn add_section_gap(ui: &mut egui::Ui) {
-    pad_to_gap(ui, section_gap(ui));
-}
-
-fn pad_to_gap(ui: &mut egui::Ui, gap: f32) {
-    let auto = if ui.layout().main_dir().is_horizontal() {
-        ui.spacing().item_spacing.x
-    } else {
-        ui.spacing().item_spacing.y
-    };
-    ui.add_space((gap - auto).max(0.0));
-}
 
 /// Sqyre gold/yellow primary (`#dc9d2e`) — the default [`accent`].
 pub const PRIMARY: Color32 = Color32::from_rgb(0xdc, 0x9d, 0x2e);
@@ -292,55 +169,5 @@ mod tests {
         assert_eq!(inner_stroke().color, accent_dim());
         assert_eq!(panel_split_stroke().color, rgba([0xdc, 0x9d, 0x2e, 0x80]));
         assert_ne!(panel_split_stroke().color, inner_stroke().color);
-    }
-
-    #[test]
-    fn spacing_scale_is_2_4_8_12() {
-        assert_eq!(SPACE_2, 2.0);
-        assert_eq!(SPACE_4, 4.0);
-        assert_eq!(SPACE_8, 8.0);
-        assert_eq!(SPACE_12, 12.0);
-    }
-
-    #[test]
-    fn spacing_role_aliases_sit_on_the_scale() {
-        assert_eq!(DENSE_GAP, SPACE_4 + SPACE_2);
-        assert_eq!(NEST_INDENT, SPACE_12);
-        assert_eq!(CHIP_PAD_X, SPACE_4);
-        assert_eq!(CHIP_PAD_Y, SPACE_2);
-        assert_eq!(
-            chip_inner_margin(),
-            egui::Margin::symmetric(SPACE_4 as i8, SPACE_2 as i8)
-        );
-    }
-
-    #[test]
-    fn list_row_height_matches_egui_interact_default() {
-        // egui 0.36 Spacing::default().interact_size.y
-        assert_eq!(LIST_ROW_HEIGHT, 18.0);
-    }
-
-    #[test]
-    fn panel_splitter_width_is_fixed() {
-        assert_eq!(PANEL_SPLITTER_W, 6.0);
-    }
-
-    #[test]
-    fn window_resize_grip_is_compact_and_covers_the_glyph() {
-        assert_eq!(WINDOW_RESIZE_CORNER_SIZE, 8.0);
-        assert_eq!(WINDOW_RESIZE_GRAB_RADIUS, 6.0);
-        // The grab zone (diameter) must still cover the painted glyph.
-        const {
-            assert!(WINDOW_RESIZE_GRAB_RADIUS * 2.0 >= WINDOW_RESIZE_CORNER_SIZE);
-        }
-    }
-
-    #[test]
-    fn density_defaults_to_normal_and_round_trips() {
-        let ctx = egui::Context::default();
-        assert_eq!(density(&ctx), DensityGaps::NORMAL);
-        let spaced = DensityGaps::new(12.0, 8.0);
-        set_density(&ctx, spaced);
-        assert_eq!(density(&ctx), spaced);
     }
 }
