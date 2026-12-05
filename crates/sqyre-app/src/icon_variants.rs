@@ -110,8 +110,10 @@ fn sanitize_variant_name(name: &str) -> Result<String, sqyre_validate::ValidateE
 pub enum AddVariantError {
     #[error(transparent)]
     Exists(VariantExistsError),
+    #[error(transparent)]
+    Copy(#[from] crate::data_editor::helpers::CopyImageError),
     #[error("{0}")]
-    Other(String),
+    Message(String),
 }
 
 fn prepare_new_variant(
@@ -121,7 +123,7 @@ fn prepare_new_variant(
     variant_name: &str,
 ) -> Result<(String, PathBuf), AddVariantError> {
     if program.is_empty() || item.is_empty() {
-        return Err(AddVariantError::Other(
+        return Err(AddVariantError::Message(
             "program name and item name cannot be empty".into(),
         ));
     }
@@ -130,9 +132,9 @@ fn prepare_new_variant(
         "Original".to_string()
     } else {
         let n = sanitize_variant_name(variant_name)
-            .map_err(|e| AddVariantError::Other(e.to_string()))?;
+            .map_err(|e| AddVariantError::Message(e.to_string()))?;
         if n.is_empty() {
-            return Err(AddVariantError::Other(
+            return Err(AddVariantError::Message(
                 "variant name cannot be empty".into(),
             ));
         }
@@ -144,15 +146,15 @@ fn prepare_new_variant(
         }));
     }
     if existing.len() >= MAX_VARIANTS {
-        return Err(AddVariantError::Other(format!(
+        return Err(AddVariantError::Message(format!(
             "maximum variant limit ({MAX_VARIANTS}) reached for item '{item}'"
         )));
     }
     let dest_dir = catalog.icons_dir(program);
     std::fs::create_dir_all(&dest_dir)
-        .map_err(|e| AddVariantError::Other(format!("create icons dir: {e}")))?;
+        .map_err(|e| AddVariantError::Message(format!("create icons dir: {e}")))?;
     let dest = variant_path(catalog, program, item, &name)
-        .map_err(|e| AddVariantError::Other(e.to_string()))?;
+        .map_err(|e| AddVariantError::Message(e.to_string()))?;
     Ok((name, dest))
 }
 
@@ -164,7 +166,7 @@ pub fn add_variant(
     source: &Path,
 ) -> Result<String, AddVariantError> {
     let (name, dest) = prepare_new_variant(catalog, program, item, variant_name)?;
-    copy_image_as_png(source, &dest).map_err(|e| AddVariantError::Other(e.to_string()))?;
+    copy_image_as_png(source, &dest).map_err(AddVariantError::Copy)?;
     invalidate_item_templates(catalog, program, item);
     Ok(name)
 }
@@ -179,7 +181,7 @@ pub fn add_variant_image(
 ) -> Result<String, AddVariantError> {
     let (name, dest) = prepare_new_variant(catalog, program, item, "Original")?;
     img.save(&dest)
-        .map_err(|e| AddVariantError::Other(format!("save png: {e}")))?;
+        .map_err(|e| AddVariantError::Message(format!("save png: {e}")))?;
     invalidate_item_templates(catalog, program, item);
     Ok(name)
 }
@@ -192,18 +194,18 @@ pub fn overwrite_variant(
     source: &Path,
 ) -> Result<(), AddVariantError> {
     if program.is_empty() || item.is_empty() || variant_name.is_empty() {
-        return Err(AddVariantError::Other(
+        return Err(AddVariantError::Message(
             "program name, item name, and variant name cannot be empty".into(),
         ));
     }
     let name =
-        sanitize_variant_name(variant_name).map_err(|e| AddVariantError::Other(e.to_string()))?;
+        sanitize_variant_name(variant_name).map_err(|e| AddVariantError::Message(e.to_string()))?;
     let dest_dir = catalog.icons_dir(program);
     std::fs::create_dir_all(&dest_dir)
-        .map_err(|e| AddVariantError::Other(format!("create icons dir: {e}")))?;
+        .map_err(|e| AddVariantError::Message(format!("create icons dir: {e}")))?;
     let dest = variant_path(catalog, program, item, &name)
-        .map_err(|e| AddVariantError::Other(e.to_string()))?;
-    copy_image_as_png(source, &dest).map_err(|e| AddVariantError::Other(e.to_string()))?;
+        .map_err(|e| AddVariantError::Message(e.to_string()))?;
+    copy_image_as_png(source, &dest).map_err(AddVariantError::Copy)?;
     invalidate_item_templates(catalog, program, item);
     Ok(())
 }
@@ -215,17 +217,17 @@ pub fn delete_variant(
     variant_name: &str,
 ) -> Result<(), AddVariantError> {
     if program.is_empty() || item.is_empty() {
-        return Err(AddVariantError::Other(
+        return Err(AddVariantError::Message(
             "program name and item name cannot be empty".into(),
         ));
     }
     if variant_name == "Original" {
-        return Err(AddVariantError::Other(
+        return Err(AddVariantError::Message(
             "cannot delete the 'Original' variant".into(),
         ));
     }
     let path = variant_path(catalog, program, item, variant_name)
-        .map_err(|e| AddVariantError::Other(e.to_string()))?;
+        .map_err(|e| AddVariantError::Message(e.to_string()))?;
     match std::fs::remove_file(&path) {
         Ok(()) => {
             invalidate_item_templates(catalog, program, item);
@@ -235,7 +237,7 @@ pub fn delete_variant(
             invalidate_item_templates(catalog, program, item);
             Ok(())
         }
-        Err(e) => Err(AddVariantError::Other(format!(
+        Err(e) => Err(AddVariantError::Message(format!(
             "failed to delete variant file: {e}"
         ))),
     }

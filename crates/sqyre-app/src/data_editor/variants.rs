@@ -274,7 +274,8 @@ impl DataEditor {
                     source: source.to_path_buf(),
                 });
             }
-            Err(AddVariantError::Other(err)) => self.set_err(err),
+            Err(AddVariantError::Copy(e)) => self.set_err(e.to_string()),
+            Err(AddVariantError::Message(err)) => self.set_err(err),
         }
     }
 
