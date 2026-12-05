@@ -107,7 +107,7 @@ pub(super) fn delete_resolution_entity<T>(
         .get_mut(&res)
         .ok_or_else(|| PersistError::Message(format!("no {kind}s for program {program}")))?;
     if map.remove(name).is_none() {
-        return Err(PersistError::Message(format!("{kind} {name:?} not found")));
+        return Err(PersistError::NotFound(format!("{kind} {name:?}")));
     }
     Ok(())
 }
@@ -156,7 +156,7 @@ pub(super) fn delete_named_entity<T>(
 ) -> Result<()> {
     let p = catalog.program_mut(program)?;
     if map(p).remove(name).is_none() {
-        return Err(PersistError::Message(format!("{kind} {name:?} not found")));
+        return Err(PersistError::NotFound(format!("{kind} {name:?}")));
     }
     Ok(())
 }
@@ -183,7 +183,7 @@ pub(super) fn rename_keyed_map<T>(
     }
     let mut entry = map
         .remove(old)
-        .ok_or_else(|| PersistError::Message(format!("{kind} {old:?} not found")))?;
+        .ok_or_else(|| PersistError::NotFound(format!("{kind} {old:?}")))?;
     set_name(&mut entry, new.to_string());
     map.insert(new.to_string(), entry);
     Ok(())

@@ -108,7 +108,7 @@ impl ProgramCatalog {
         let mut data = self
             .programs
             .remove(old)
-            .ok_or_else(|| PersistError::Message(format!("program {old:?} not found")))?;
+            .ok_or_else(|| PersistError::NotFound(format!("program {old:?}")))?;
         data.name = new.to_string();
         sqyre_domain::rename_tags_for_program(&mut data.tags, old, new);
         super::name_tag::strip(&mut data.tags, new);
@@ -194,7 +194,7 @@ impl ProgramCatalog {
 
     pub fn delete_program(&mut self, name: &str) -> Result<FsWarn> {
         if self.programs.remove(name).is_none() {
-            return Err(PersistError::Message(format!("program {name:?} not found")));
+            return Err(PersistError::NotFound(format!("program {name:?}")));
         }
         // Only touch the filesystem when the name cannot escape the images root.
         let fs_warn = if is_safe_fs_entity_name(name) {
@@ -561,12 +561,12 @@ impl ProgramCatalog {
         // lookup that will succeed; `get_mut` then borrows `self.programs` for
         // the returned reference, which rules out calling `&mut self` methods.
         if !self.programs.contains_key(name) {
-            return Err(PersistError::Message(format!("program {name:?} not found")));
+            return Err(PersistError::NotFound(format!("program {name:?}")));
         }
         self.bump_generation();
         self.programs
             .get_mut(name)
-            .ok_or_else(|| PersistError::Message(format!("program {name:?} not found")))
+            .ok_or_else(|| PersistError::NotFound(format!("program {name:?}")))
     }
 
     pub(crate) fn default_resolution_key(&self) -> String {

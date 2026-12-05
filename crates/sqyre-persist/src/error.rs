@@ -10,6 +10,18 @@ pub enum PersistError {
     Yaml(#[from] serde_yaml::Error),
     #[error(transparent)]
     Serialize(#[from] sqyre_serialize::SerializeError),
+    /// `sqyre_validate::validate_entity_name` / name rules rejected input.
+    #[error(transparent)]
+    Validate(#[from] sqyre_validate::ValidateError),
+    /// A named program / point / collection / atlas / entity does not exist.
+    #[error("not found: {0}")]
+    NotFound(String),
+    /// Catalog name or path would escape the managed directory.
+    #[error("{0}")]
+    UnsafePath(String),
+    /// `db.yaml` is not UTF-8 / has wrong shape.
+    #[error("{0}")]
+    InvalidShape(String),
     #[error("{0}")]
     Message(String),
 }

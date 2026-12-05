@@ -9,7 +9,7 @@ use std::path::{Component, Path, PathBuf};
 /// Reject entity names that could escape a managed directory when joined as a
 /// path component, or that contain the `~` catalog-key delimiter.
 pub fn validate_fs_entity_name(name: &str) -> Result<()> {
-    sqyre_validate::validate_entity_name(name).map_err(|e| PersistError::Message(e.to_string()))
+    Ok(sqyre_validate::validate_entity_name(name)?)
 }
 
 pub fn is_safe_fs_entity_name(name: &str) -> bool {
@@ -21,8 +21,7 @@ pub fn is_safe_fs_entity_name(name: &str) -> bool {
 /// Filename-level rules: `~` is legal here (icon files are `item~variant.png`).
 /// Catalog entity names are validated via [`validate_fs_entity_name`] upstream.
 pub fn confined_join(base: &Path, name: &str) -> Result<PathBuf> {
-    sqyre_validate::validate_fs_component_name(name)
-        .map_err(|e| PersistError::Message(e.to_string()))?;
+    sqyre_validate::validate_fs_component_name(name)?;
     let joined = base.join(name);
     // Defense in depth: joined must stay a direct child of base by components.
     let rel = joined.strip_prefix(base).map_err(|_| {
