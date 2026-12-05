@@ -52,7 +52,7 @@ pub use runtime::{
 };
 pub use sound::{SoundSettings, DEFAULT_PLAY_FINISH_SOUND, DEFAULT_SOUND_VOLUME};
 pub use ui::{
-    ActionColorPrefs, UiDensity, UiFontFamily, UiLayout, DEFAULT_HIDE_APP_DURING_RECORDING,
+    ActionColorPrefs, UiFontFamily, UiLayout, DEFAULT_HIDE_APP_DURING_RECORDING,
     DEFAULT_UI_FONT_SIZE, DEFAULT_UI_SCALE, MAX_UI_SCALE, MIN_UI_SCALE,
 };
 
@@ -321,7 +321,6 @@ mod tests {
             ui: UiLayout {
                 show_empty_program_headers: true,
                 ui_scale: 1.2,
-                ui_density: UiDensity::Spaced,
                 ..Default::default()
             },
             ..Default::default()
@@ -387,7 +386,6 @@ mod tests {
             loaded.runtime.hotkey_tag_filters,
             vec!["combat".to_string()]
         );
-        assert_eq!(loaded.ui.ui_density, UiDensity::Spaced);
         assert_eq!(loaded.runtime.last_selected_macro, "farm loop");
         assert!(loaded.runtime.permissions_intro_done);
         assert!(loaded.overlay.overlay_press_stops_run);
@@ -687,33 +685,6 @@ mod tests {
         for f in UiFontFamily::ALL {
             assert!(!f.label().is_empty());
         }
-    }
-
-    #[test]
-    fn ui_density_defaults_normal_and_maps_to_gap_tiers() {
-        assert_eq!(UiDensity::default(), UiDensity::Normal);
-        let mut value = serde_yaml::to_value(UserSettings::default()).unwrap();
-        let part = value
-            .as_mapping_mut()
-            .unwrap()
-            .get_mut(serde_yaml::Value::String("ui".into()))
-            .unwrap()
-            .as_mapping_mut()
-            .unwrap();
-        part.remove(serde_yaml::Value::String("ui_density".into()));
-        let settings: UserSettings = serde_yaml::from_value(value).unwrap();
-        assert_eq!(settings.ui.ui_density, UiDensity::Normal);
-        // Section gaps scale 4/8/12; element gaps 2/4/8.
-        assert_eq!(UiDensity::Compact.section_gap(), 4.0);
-        assert_eq!(UiDensity::Normal.section_gap(), 8.0);
-        assert_eq!(UiDensity::Spaced.section_gap(), 12.0);
-        assert_eq!(UiDensity::Compact.element_gap(), 2.0);
-        assert_eq!(UiDensity::Normal.element_gap(), 4.0);
-        assert_eq!(UiDensity::Spaced.element_gap(), 8.0);
-        assert_eq!(
-            UiDensity::ALL.map(|d| d.label()),
-            ["Compact", "Normal", "Spaced"]
-        );
     }
 
     #[test]

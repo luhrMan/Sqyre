@@ -18,8 +18,6 @@ pub const DEFAULT_WINDOW_BORDER: bool = true;
 /// OS title bar / resize chrome around the main window (Settings → Appearance).
 pub const DEFAULT_WINDOW_DECORATIONS: bool = true;
 pub const DEFAULT_RUN_BUTTON_GLOW: bool = true;
-/// Narrow viewports auto-switch to Compact spacing unless the user opts out.
-pub const DEFAULT_AUTO_COMPACT_DENSITY: bool = true;
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
 pub struct ActionColorPrefs {
@@ -71,49 +69,8 @@ impl ActionColorPrefs {
     }
 }
 
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum UiDensity {
-    /// 4 pt between sections, 2 pt between elements inside a section.
-    Compact,
-    /// 8 pt between sections, 4 pt between elements inside a section.
-    #[default]
-    Normal,
-    /// 12 pt between sections, 8 pt between elements inside a section.
-    Spaced,
-}
-
-impl UiDensity {
-    /// All selectable values, in dropdown order.
-    pub const ALL: [Self; 3] = [Self::Compact, Self::Normal, Self::Spaced];
-
-    /// Gap between sections (framed cards, separator breaks, subsection heads).
-    pub fn section_gap(self) -> f32 {
-        match self {
-            Self::Compact => 4.0,
-            Self::Normal => 8.0,
-            Self::Spaced => 12.0,
-        }
-    }
-
-    /// Gap between element groups inside a section (field rows, buttons, items).
-    pub fn element_gap(self) -> f32 {
-        match self {
-            Self::Compact => 2.0,
-            Self::Normal => 4.0,
-            Self::Spaced => 8.0,
-        }
-    }
-
-    /// Dropdown display name.
-    pub fn label(self) -> &'static str {
-        match self {
-            Self::Compact => "Compact",
-            Self::Normal => "Normal",
-            Self::Spaced => "Spaced",
-        }
-    }
-}
+// Spacing density (`UiDensity`) removed; egui owns spacing. Spacing-roles
+// re-introduction happens per role, not via a global density preset.
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -175,15 +132,7 @@ pub struct UiLayout {
     #[serde(default = "default_ui_scale")]
     pub ui_scale: f32,
 
-    /// Section/element spacing preset (Settings → Appearance → Spacing).
-    #[serde(default)]
-    pub ui_density: UiDensity,
-
-    /// Switch to Compact spacing automatically on narrow viewports (phones,
-    /// small windows). Disable to keep the chosen density at all sizes.
-    #[serde(default = "default_auto_compact_density")]
-    pub auto_compact_density: bool,
-
+    // Spacing density preference removed; egui owns spacing.
     #[serde(default)]
     pub action_colors: ActionColorPrefs,
 
@@ -257,9 +206,7 @@ fn default_font_size() -> i32 {
 fn default_ui_scale() -> f32 {
     DEFAULT_UI_SCALE
 }
-fn default_auto_compact_density() -> bool {
-    DEFAULT_AUTO_COMPACT_DENSITY
-}
+// `default_auto_compact_density` removed with `auto_compact_density`.
 fn is_default_catalog_item_sort(v: &CatalogItemSort) -> bool {
     *v == CatalogItemSort::default()
 }
@@ -283,8 +230,6 @@ impl Default for UiLayout {
             hide_app_during_recording: DEFAULT_HIDE_APP_DURING_RECORDING,
             ui_font_size: DEFAULT_UI_FONT_SIZE,
             ui_scale: DEFAULT_UI_SCALE,
-            ui_density: UiDensity::default(),
-            auto_compact_density: DEFAULT_AUTO_COMPACT_DENSITY,
             action_colors: ActionColorPrefs::default(),
             data_editor_items_sort: CatalogItemSort::default(),
             data_editor_items_tag_priority: Vec::new(),
