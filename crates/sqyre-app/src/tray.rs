@@ -306,7 +306,7 @@ pub enum TrayError {
     Rasterize,
     /// `ksni` / `tray-icon` / `winit` failed.
     #[error("{0}")]
-    Platform(String),
+    Message(String),
 }
 
 #[cfg(any(target_os = "linux", target_os = "windows"))]
@@ -356,7 +356,7 @@ fn install_inner(
     let handle = tray
         .disable_dbus_name(sandboxed)
         .spawn()
-        .map_err(|e| TrayError::Platform(format!("StatusNotifierItem: {e}")))?;
+        .map_err(|e| TrayError::Message(format!("StatusNotifierItem: {e}")))?;
 
     Ok(SystemTray {
         cmd_rx: Some(cmd_rx),
@@ -540,7 +540,7 @@ fn install_inner(
     _cmd_rx: Receiver<TrayCommand>,
     _root_window: Option<Arc<winit::window::Window>>,
 ) -> Result<SystemTray, TrayError> {
-    Err(TrayError::Platform(
+    Err(TrayError::Message(
         "system tray not supported on this platform".into(),
     ))
 }
