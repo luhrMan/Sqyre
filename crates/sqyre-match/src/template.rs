@@ -30,7 +30,7 @@ pub enum MatchError {
     #[error("mask length {got} does not match template area {want}")]
     MaskSize { got: usize, want: usize },
     #[error("blur failed: {0}")]
-    Blur(String),
+    Message(String),
     #[error("empty image")]
     Empty,
 }
