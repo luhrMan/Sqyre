@@ -305,6 +305,7 @@ pub enum TrayError {
     #[error("rasterize tray icon from SVG")]
     Rasterize,
     /// `ksni` / `tray-icon` / `winit` failed.
+    /// `Message`.
     #[error("{0}")]
     Message(String),
 }
