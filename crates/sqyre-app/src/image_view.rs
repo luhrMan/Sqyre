@@ -47,7 +47,7 @@ pub const IMAGE_ZOOM_DEFAULT: f32 = 0.92;
 const IMAGE_ZOOM_WHEEL_STEP: f32 = 0.035;
 /// Typical egui wheel notch size in points of `smooth_scroll_delta.y`.
 const IMAGE_ZOOM_SCROLL_NOTCH: f32 = 50.0;
-const IMAGE_PAN_EDGE_PAD: f32 = crate::theme::SPACE_8 * 4.0;
+const IMAGE_PAN_EDGE_PAD: f32 = 8.0 * 4.0;
 
 /// Zoom 1.0 = fit in viewport; values above enlarge. Pan is in viewport pixels.
 /// Default / reset uses [`IMAGE_ZOOM_DEFAULT`] (slightly zoomed out).
@@ -192,7 +192,7 @@ const TRANSPARENCY_TEX_NAME: &str = "sqyre_transparency_grid";
 fn transparency_texture(ctx: &egui::Context) -> egui::TextureHandle {
     let key = egui::Id::new(TRANSPARENCY_TEX_NAME);
     // `load_texture` itself locks the Context — never call it inside `data_mut`.
-    if let Some(tex) = ctx.data_mut(|d| d.get_persisted::<egui::TextureHandle>(key)) {
+    if let Some(tex) = ctx.data_mut(|d| d.get_temp::<egui::TextureHandle>(key)) {
         return tex;
     }
     let (light, dark) = (
@@ -209,7 +209,7 @@ fn transparency_texture(ctx: &egui::Context) -> egui::TextureHandle {
             mipmap_mode: None,
         },
     );
-    ctx.data_mut(|d| d.insert_persisted(key, tex.clone()));
+    ctx.data_mut(|d| d.insert_temp(key, tex.clone()));
     tex
 }
 

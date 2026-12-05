@@ -387,11 +387,11 @@ pub fn paint_even_icon_grid(
         avail
     };
     let cols = grid_column_count_for_width(avail, style.cell, gap);
-    let grid_gap = Vec2::splat(gap);
+    let _grid_gap = Vec2::splat(gap);
 
     let reorderable = ops.on_reorder.is_some();
     let mut pending_reorder: Option<(usize, usize)> = None;
-    crate::widgets::with_item_spacing(ui, grid_gap, |ui| {
+    {
         let mut i = 0;
         while i < targets.len() {
             let end = (i + cols).min(targets.len());
@@ -405,7 +405,7 @@ pub fn paint_even_icon_grid(
                 egui::Layout::left_to_right(egui::Align::Center),
                 |ui| {
                     ui.set_max_width(row_w);
-                    crate::widgets::with_item_spacing(ui, grid_gap, |ui| {
+                    {
                         for (k, target) in targets.iter().enumerate().take(end).skip(i) {
                             let sel = is_selected(target);
                             let cell_removable = kind.show_remove()
@@ -491,7 +491,7 @@ pub fn paint_even_icon_grid(
                                 );
                             }
                         }
-                    });
+                    };
                 },
             );
             i += cols;
@@ -500,7 +500,7 @@ pub fn paint_even_icon_grid(
         if let (Some((from, to)), Some(cb)) = (pending_reorder, ops.on_reorder.as_mut()) {
             cb(from, to);
         }
-    });
+    };
 }
 
 #[cfg(test)]

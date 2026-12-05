@@ -11,8 +11,7 @@ use sqyre_validate::validate_variable_assignment_name;
 /// Default bottom-pane share when declared + runtime/builtins split the body.
 const BOTTOM_SHARE: f32 = 0.38;
 /// Soft floors for the split (height shares the compact floater ladder).
-const MIN_BOTTOM_H: f32 =
-    crate::widgets::FLOATER_MIN_COMPACT[1] - (crate::theme::SPACE_8 * 2.0 + crate::theme::SPACE_4);
+const MIN_BOTTOM_H: f32 = crate::widgets::FLOATER_MIN_COMPACT[1] - (8.0 * 2.0 + 4.0);
 const MIN_TOP_H: f32 = crate::widgets::FLOATER_MIN_COMPACT[1];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -118,7 +117,7 @@ impl VariablesPanelUi {
 
         // Split remaining height between declared list (top) and Runtime/Built-ins.
         // Two `section_separator` bands (each one `section_gap`) + the tab row.
-        let tab_chrome = 2.0 * crate::theme::section_gap(ui)
+        let tab_chrome = 2.0 * ui.spacing().item_spacing.y
             + ui.spacing().interact_size.y
             + ui.spacing().item_spacing.y;
         /// Compact Runtime strip when there is no snapshot to list
@@ -278,8 +277,7 @@ impl VariablesPanelUi {
             .weak(),
         );
         let catalog = builtin_variable_catalog(num_monitors);
-        let list_h = (max_h - crate::theme::LIST_ROW_HEIGHT - crate::theme::SPACE_8)
-            .max(crate::paint_metrics::MIN_SCROLL_BODY_H);
+        let list_h = (max_h - 18.0 - 8.0).max(crate::paint_metrics::MIN_SCROLL_BODY_H);
         let list_w = crate::widgets::visible_width(ui);
         let chrome = ui.cursor().min.y - start;
         let out = crate::widgets::show_dialog_scroll(ui, list_w, list_h, |ui| {
@@ -419,7 +417,7 @@ impl VariablesPanelUi {
                     .on_hover_text(ht::VARS_ROW_MENU);
                 let menu_id = egui::Id::new(("declared_var_menu", &d.name));
                 crate::widgets::row_context_menu(ui, menu_id, row.rect, Some(&row), |ui| {
-                    if crate::widgets::menu_item(ui, "Edit", true) {
+                    if ui.add_enabled(true, egui::Button::new("Edit")).clicked() {
                         start_edit = Some(i);
                     }
                     if crate::widgets::menu_item_danger(ui, "Remove", true) {

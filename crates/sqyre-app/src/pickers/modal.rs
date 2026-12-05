@@ -107,8 +107,8 @@ pub fn show_active_picker(
                     opts.footer_reserve = if staged_tags.is_some() {
                         let mut reserve = 44.0;
                         if staged_tags.as_ref().is_some_and(|tags| !tags.is_empty()) {
-                            reserve += crate::tree_chrome::image_search_tag_filter_strip_height()
-                                + crate::theme::SPACE_4;
+                            reserve +=
+                                crate::tree_chrome::image_search_tag_filter_strip_height() + 4.0;
                         }
                         reserve
                     } else {

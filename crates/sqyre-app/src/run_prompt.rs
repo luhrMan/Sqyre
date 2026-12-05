@@ -194,7 +194,7 @@ impl RunPromptHost {
                         trailing: None,
                     },
                 );
-                ui.add_space(crate::theme::DENSE_GAP);
+                ui.add_space(6.0);
 
                 let list_w = crate::widgets::visible_width(ui);
                 let footer_h = ui.spacing().interact_size.y + ui.spacing().item_spacing.y;
@@ -275,7 +275,6 @@ impl RunPromptHost {
                                 ui.weak("Unsupported question draft");
                             }
                         }
-                        crate::theme::add_section_gap(ui);
                     }
                 });
 

@@ -268,7 +268,7 @@ mod tests {
                     let anchor = ui.interact(rect, ui.id().with("row"), egui::Sense::click());
                     *open =
                         rect_context_menu(ui, ui.id().with("menu"), rect, Some(&anchor), |ui| {
-                            crate::widgets::menu_item(ui, "Delete", true)
+                            ui.add_enabled(true, egui::Button::new("Delete")).clicked()
                         })
                         .is_some();
                 },

@@ -5,20 +5,18 @@
 
 use eframe::egui::{self, Color32};
 
-use crate::theme::{CHIP_PAD_Y, LIST_ROW_HEIGHT, SPACE_8};
+/// List / chrome / process icon side — aligned with [`18.0`].
+pub(crate) const ICON_SIZE: f32 = 18.0;
 
-/// List / chrome / process icon side — aligned with [`LIST_ROW_HEIGHT`].
-pub(crate) const ICON_SIZE: f32 = LIST_ROW_HEIGHT;
-
-/// Outer summary / var-pill corner radius (between [`SPACE_4`] and [`SPACE_8`]).
+/// Outer summary / var-pill corner radius (between [`4.0`] and [`8.0`]).
 pub(crate) const PILL_OUTER_RADIUS: f32 = 5.0;
 /// Nested chip radius inside an outer pill.
 pub(crate) const PILL_NESTED_RADIUS: f32 = PILL_OUTER_RADIUS - 1.0;
 
 /// Soft floor for scrollable list / body panes (points).
-pub const MIN_SCROLL_BODY_H: f32 = SPACE_8 * 5.0;
+pub const MIN_SCROLL_BODY_H: f32 = 8.0 * 5.0;
 /// Soft floor for editor panes that need more than a short scroll strip.
-pub const MIN_EDITOR_BODY_H: f32 = SPACE_8 * 10.0;
+pub const MIN_EDITOR_BODY_H: f32 = 8.0 * 10.0;
 
 /// Selectable list / nav / palette / chooser row height (density via `interact_size`).
 ///
@@ -54,7 +52,7 @@ pub fn summary_pill_height(ui: &egui::Ui) -> f32 {
         .layout_no_wrap("Ag".to_owned(), font, Color32::WHITE)
         .size()
         .y;
-    let h = text_h + (CHIP_PAD_Y + PILL_NESTED_PAD_Y) * 2.0;
+    let h = text_h + (2.0 + PILL_NESTED_PAD_Y) * 2.0;
     let ppp = ui.ctx().pixels_per_point();
     (h * ppp).ceil() / ppp
 }
@@ -89,7 +87,7 @@ mod tests {
 
     #[test]
     fn compact_metrics_share_list_row_and_space_scale() {
-        assert_eq!(ICON_SIZE, LIST_ROW_HEIGHT);
+        assert_eq!(ICON_SIZE, 18.0);
         assert_eq!(PILL_NESTED_RADIUS, PILL_OUTER_RADIUS - 1.0);
         assert_eq!(MIN_SCROLL_BODY_H, 40.0);
         assert_eq!(MIN_EDITOR_BODY_H, 80.0);
@@ -105,9 +103,9 @@ mod tests {
         let out = ctx.run_ui(egui::RawInput::default(), |ui| {
             got = list_row_height(ui);
             assert_eq!(got, ui.spacing().interact_size.y);
-            assert_eq!(got, crate::theme::LIST_ROW_HEIGHT);
+            assert_eq!(got, 18.0);
         });
         out.drop_without_applying_deltas();
-        assert_eq!(got, crate::theme::LIST_ROW_HEIGHT);
+        assert_eq!(got, 18.0);
     }
 }

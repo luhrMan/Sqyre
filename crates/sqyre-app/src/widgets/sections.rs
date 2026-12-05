@@ -2,10 +2,10 @@
 
 use eframe::egui::{self, CornerRadius, Rangef, Rect, Sense, UiBuilder, UiKind};
 
-use crate::theme::{chip_inner_margin, frame_fill, SPACE_2, SPACE_4};
+use crate::theme::frame_fill;
 
 /// How far a [`tinted_section`] fill reaches past its content on each side.
-const TINT_PAD: f32 = SPACE_4;
+const TINT_PAD: f32 = 4.0;
 
 /// Load a collapsing section and open it when `force_open` (scroll-to a hidden child).
 ///
@@ -27,13 +27,21 @@ pub fn collapsing_state(
 
 /// Soft hairline between top-level rows in sidebar lists (macro list, Data
 /// Editor). Accent at 20% opacity; **no** vertical pad of its own — room above
-/// and below comes from the flanking widgets ([`crate::theme::RECT_PAD`] on
+/// and below comes from the flanking widgets ([`2.0`] on
 /// framed list rows, layout `item_spacing` elsewhere). See spacing-roles map.
 ///
 /// Prefer this over [`section_separator`] between list entries — section rules
 /// use a full [`crate::theme::section_gap`] band meant for chrome, not rows.
+/// Hairline rule stroke width for list separators.
+pub const HAIRLINE_STROKE: f32 = 1.0;
+/// Accent hairline opacity (`list_item_separator` paints accent at 20%).
+pub const ACCENT_HAIRLINE_ALPHA: f32 = 0.2;
+
 pub fn list_item_separator(ui: &mut egui::Ui) -> egui::Response {
-    let stroke = egui::Stroke::new(1.0, crate::theme::accent().gamma_multiply(0.2));
+    let stroke = egui::Stroke::new(
+        HAIRLINE_STROKE,
+        crate::theme::accent().gamma_multiply(ACCENT_HAIRLINE_ALPHA),
+    );
     if ui.layout().main_dir().is_horizontal() {
         return ui
             .scope(|ui| {
@@ -45,7 +53,7 @@ pub fn list_item_separator(ui: &mut egui::Ui) -> egui::Response {
     }
     // Cancel leading `item_spacing` and allocate a 1px stroke with trailing
     // spacing suppressed so the next row's own pad (e.g. list_selectable_row
-    // RECT_PAD) is the only gap — not separator pad + widget pad.
+    // 2.0) is the only gap — not separator pad + widget pad.
     let auto = ui.spacing().item_spacing.y;
     ui.add_space(-auto);
     let prev_y = ui.spacing().item_spacing.y;
@@ -85,7 +93,7 @@ pub fn section_separator(ui: &mut egui::Ui) -> egui::Response {
     // Layout inserts `item_spacing` before this widget and again before the
     // next. Cancel the leading spacing and size the slot so
     // `slot + trailing item_spacing == section_gap`.
-    let gap = crate::theme::section_gap(ui);
+    let gap = ui.spacing().item_spacing.y;
     let auto = ui.spacing().item_spacing.y;
     ui.add_space(-auto);
     let slot = (gap - auto).max(1.0);
@@ -140,7 +148,7 @@ pub fn advanced_section<R>(
 }
 
 /// Inset from the pane edge for [`float_bottom_right`] chips.
-const FLOAT_FOOTER_INSET: f32 = SPACE_4;
+const FLOAT_FOOTER_INSET: f32 = 4.0;
 
 /// Floating control strip pinned inside `rect`'s bottom-right corner — replaces
 /// a reserved footer row without consuming layout height. `add_contents` paints
@@ -152,7 +160,7 @@ const FLOAT_FOOTER_INSET: f32 = SPACE_4;
 pub fn float_bottom_right(ui: &mut egui::Ui, rect: Rect, add_contents: impl FnOnce(&mut egui::Ui)) {
     // Clear the floating-scrollbar rail so the chip never sits on the bars.
     let inset = FLOAT_FOOTER_INSET;
-    let strip_h = ui.spacing().interact_size.y + SPACE_4;
+    let strip_h = ui.spacing().interact_size.y + 4.0;
     let strip = Rect::from_min_max(
         egui::pos2(rect.left(), rect.bottom() - strip_h - inset),
         rect.max - egui::vec2(inset, inset),
@@ -163,7 +171,6 @@ pub fn float_bottom_right(ui: &mut egui::Ui, rect: Rect, add_contents: impl FnOn
             .layout(egui::Layout::right_to_left(egui::Align::Center)),
     );
     egui::Frame::window(ui.style())
-        .inner_margin(chip_inner_margin())
         .shadow(egui::Shadow::NONE)
         .show(&mut child, add_contents);
 }
@@ -185,7 +192,7 @@ pub fn tinted_section<R>(ui: &mut egui::Ui, add_contents: impl FnOnce(&mut egui:
         (content_x.max + TINT_PAD).min(span.max),
     );
     let rect =
-        Rect::from_x_y_ranges(x, inner.response.rect.y_range()).expand2(egui::vec2(0.0, SPACE_2));
+        Rect::from_x_y_ranges(x, inner.response.rect.y_range()).expand2(egui::vec2(0.0, 2.0));
     if ui.is_rect_visible(rect) {
         painter.set(
             bg,
@@ -243,14 +250,12 @@ mod tests {
     }
 
     #[test]
-    /// Framed rows own [`RECT_PAD`]; the hairline adds no extra band.
+    /// Framed rows own [`2.0`]; the hairline adds no extra band.
     fn list_item_separator_defers_pad_to_flanking_rows() {
-        use crate::theme::RECT_PAD;
         use crate::widgets::list_row::{list_selectable_row, row_min_size};
 
         let ctx = egui::Context::default();
         crate::theme::apply(&ctx);
-        crate::theme::set_density(&ctx, crate::theme::DensityGaps::new(4.0, 4.0));
         let mut style = (*ctx.global_style()).clone();
         style.spacing.item_spacing = egui::vec2(4.0, 4.0);
         ctx.set_global_style(style);
@@ -293,12 +298,12 @@ mod tests {
         let gap_above = line_y - above_fill.bottom();
         let gap_below = below_fill.top() - line_y;
         assert!(
-            (gap_above - RECT_PAD).abs() < 0.75,
-            "gap above line={gap_above}, want row RECT_PAD={RECT_PAD}"
+            (gap_above - 2.0).abs() < 0.75,
+            "gap above line={gap_above}, want row 2.0=2.0"
         );
         assert!(
-            (gap_below - RECT_PAD).abs() < 0.75,
-            "gap below line={gap_below}, want row RECT_PAD={RECT_PAD}"
+            (gap_below - 2.0).abs() < 0.75,
+            "gap below line={gap_below}, want row 2.0=2.0"
         );
         assert!(
             (gap_above - gap_below).abs() < 0.75,

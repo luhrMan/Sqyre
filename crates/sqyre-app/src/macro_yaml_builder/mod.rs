@@ -376,7 +376,7 @@ impl MacroYamlBuilderUi {
         };
         // Separator spends one section_gap; button row + optional status use element gaps.
         let footer_h =
-            button_h + status_h + crate::theme::section_gap(ui) + crate::theme::element_gap(ui);
+            button_h + status_h + ui.spacing().item_spacing.y + ui.spacing().item_spacing.x;
         let avail = ui.available_height();
         let room = (avail - footer_h).max(0.0);
         // Keep the button row on screen. The 120px floor only applies when the
@@ -852,7 +852,7 @@ fn yaml_text_edit(
     )
     .align(RectAlign::BOTTOM_START)
     .align_alternatives(&[])
-    .gap(crate::theme::SPACE_4)
+    .gap(4.0)
     .close_behavior(PopupCloseBehavior::IgnoreClicks)
     .width(popup_w)
     .open(true)

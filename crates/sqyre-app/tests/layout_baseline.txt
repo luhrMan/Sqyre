@@ -1,39 +1,134 @@
-edit_findpixel|480x360|clipped_h|right|●
-settings_appearance|412x915|word_split|Appearance
-settings_appearance|412x915|word_split|Permissions
-settings_data|412x915|word_split|Appearance
-settings_data|412x915|word_split|Permissions
-settings_general|412x915|word_split|Appearance
-settings_general|412x915|word_split|Permissions
-settings_macros|412x915|word_split|Appearance
-settings_macros|412x915|word_split|Permissions
-settings_permissions|412x915|word_split|Appearance
-settings_permissions|412x915|word_split|Permissions
-settings_sound|412x915|word_split|Appearance
-settings_sound|412x915|word_split|Permissions
-settings_updates|412x915|word_split|Appearance
-settings_updates|412x915|word_split|Permissions
+  - ty…
+  count: 1
+  name: root
+  subactions:
+  type: loop
+add_action_picker|412x915|clipped_h|left|Enter
+add_action_picker|412x915|clipped_h|right|Else (2)
+add_action_picker|480x360|clipped_h|right| 1
+ai_builder|412x915|word_split|e.g. Click @entity:General~Monitor 1 Center when @action:imagesearch finds the b…
+command_palette|412x915|clipped_h|left|Enter
+command_palette|412x915|clipped_h|right|Else (2)
+command_palette|480x360|clipped_h|right| 1
+data_editor_atlases|480x360|clipped_h|right|
+data_editor_masks|412x915|clipped_h|right|Circle
+data_editor_points_form|412x915|overlap|Decrement ↔ Save
+data_editor_points_form|412x915|overlap|Y — drag to adjust, click to edit ↔ New point
+data_editor_points_form|412x915|overlap|Y — drag to adjust, click to edit ↔ Save
+data_editor_points_form|480x360|overlap|Decrement ↔ Delete point
+data_editor_points|412x915|overlap|TextInput ↔ Save
+data_editor_screencap|412x915|overlap|Two clicks: opposite corners of the capture region ↔ TextInput
+data_editor_searchareas|412x915|overlap|TextInput ↔ New search area
+data_editor_searchareas|412x915|overlap|TextInput ↔ Save
+data_editor_searchareas|412x915|overlap|Two clicks: opposite corners of the area ↔ TextInput
+data_editor_searchareas|480x360|overlap|TextInput ↔ Delete search area
+delay_dialog|412x915|clipped_h|left|Enter
+delay_dialog|412x915|clipped_h|right|Else (2)
+delay_dialog|480x360|clipped_h|right| 1
+edit_click|412x915|clipped_h|left|Enter
+edit_click|412x915|clipped_h|right|Else (2)
+edit_click|480x360|clipped_h|right| 1
+edit_conditional|412x915|clipped_h|left|Enter
+edit_conditional|412x915|clipped_h|right|Else (2)
+edit_conditional|480x360|clipped_h|right| 1
+edit_findpixel|412x915|clipped_h|left|Enter
+edit_findpixel|412x915|clipped_h|right|Else (2)
+edit_findpixel|480x360|clipped_h|right| 1
+edit_focuswindow|412x915|clipped_h|left|Enter
+edit_focuswindow|412x915|clipped_h|right|Else (2)
+edit_focuswindow|480x360|clipped_h|right| 1
+edit_foreachcell|412x915|clipped_h|left|Enter
+edit_foreachcell|412x915|clipped_h|right|Else (2)
+edit_foreachcell|480x360|clipped_h|right| 1
+edit_foreachrow|412x915|clipped_h|left|Enter
+edit_foreachrow|412x915|clipped_h|right|Else (2)
+edit_foreachrow|480x360|clipped_h|right| 1
+edit_imagesearch_stress|412x915|clipped_h|right|Else (2)
+edit_imagesearch|412x915|clipped_h|left|Enter
+edit_imagesearch|412x915|clipped_h|right|Else (2)
+edit_imagesearch|480x360|clipped_h|right| 1
+edit_key|412x915|clipped_h|left|Enter
+edit_key|412x915|clipped_h|right|Else (2)
+edit_key|480x360|clipped_h|right| 1
+edit_loopjump|412x915|clipped_h|left|Enter
+edit_loopjump|412x915|clipped_h|left|⏹
+edit_loopjump|412x915|clipped_h|right|Else (2)
+edit_loopjump|480x360|clipped_h|right| 1
+edit_loop|412x915|clipped_h|left|Enter
+edit_loop|412x915|clipped_h|right|Else (2)
+edit_loop|480x360|clipped_h|right| 1
+edit_move|412x915|clipped_h|left|Enter
+edit_move|412x915|clipped_h|right|Else (2)
+edit_move|480x360|clipped_h|right| 1
+edit_navigatekey|412x915|clipped_h|left|Enter
+edit_navigatekey|412x915|clipped_h|right|Else (2)
+edit_navigatekey|480x360|clipped_h|right| 1
+edit_navigateselect|412x915|clipped_h|left|Enter
+edit_navigateselect|412x915|clipped_h|left|⌖
+edit_navigateselect|412x915|clipped_h|right|Else (2)
+edit_navigateselect|480x360|clipped_h|right| 1
+edit_ocr|412x915|clipped_h|left|Enter
+edit_ocr|480x360|clipped_h|right| 1
+edit_prompt|412x915|clipped_h|left|Enter
+edit_prompt|412x915|clipped_h|right|Else (2)
+edit_prompt|480x360|clipped_h|right| 1
+edit_runmacro|412x915|clipped_h|left|Enter
+edit_runmacro|412x915|clipped_h|right|Else (2)
+edit_runmacro|480x360|clipped_h|right| 1
+edit_savevariable|412x915|clipped_h|left|Enter
+edit_savevariable|412x915|clipped_h|right|Else (2)
+edit_savevariable|480x360|clipped_h|right| 1
+edit_setvariable|412x915|clipped_h|left|Enter
+edit_setvariable|412x915|clipped_h|right|Else (2)
+edit_setvariable|480x360|clipped_h|right| 1
+edit_type_stress|412x915|clipped_h|left|Enter
+edit_type_stress|412x915|clipped_h|right|Else (2)
+edit_type|412x915|clipped_h|left|Enter
+edit_type|412x915|clipped_h|right|Else (2)
+edit_type|480x360|clipped_h|right| 1
+edit_wait|412x915|clipped_h|left|Enter
+edit_wait|412x915|clipped_h|right|Else (2)
+edit_wait|480x360|clipped_h|right| 1
+edit_while|412x915|clipped_h|left|Enter
+edit_while|412x915|clipped_h|right|Else (2)
+edit_while|480x360|clipped_h|right| 1
+logs_window|412x915|clipped_h|left|Enter
+logs_window|412x915|clipped_h|right|Else (2)
+logs_window|480x360|clipped_h|right| 1
+main_stress|412x915|clipped_h|left|Enter
+main_stress|412x915|clipped_h|right|Else (2)
+main|412x915|clipped_h|left|Enter
+main|412x915|clipped_h|right|Else (2)
+main|480x360|clipped_h|right| 1
+root:
+variables_builtins|1024x640|clipped_h|right|Retries before giving up
 variables_builtins|1280x720@1.5|clipped_h|right|Retries before giving up
 variables_builtins|1280x720@2.0|clipped_h|right|Retries before giving up
-variables_builtins|1280x720@2.0|clipped_screen_v|bottom|Display width in pixels (set at macro start)
-variables_builtins|412x915|clipped_h|right|= Hello, Sqyre!
-variables_builtins|412x915|clipped_h|right|Display height in pixels (set at macro start)
-variables_builtins|412x915|clipped_h|right|number
-variables_builtins|412x915|word_split|Display height in pixels (set at macro start)
-variables_builtins|412x915|word_split|Display width in pixels (set at macro start)
-variables_builtins|480x360|clipped_h|right|= 3
-variables_builtins|480x360|clipped_h|right|= Hello, Sqyre!
-variables_builtins|480x360|clipped_screen_v|bottom|Display width in pixels (set at macro start)
-variables_builtins|480x360|word_split|Display width in pixels (set at macro start)
+variables_builtins|1280x720|clipped_h|right|Retries before giving up
+variables_builtins|1920x1080|clipped_h|right|Retries before giving up
+variables_builtins|412x915|clipped_h|left|Enter
+variables_builtins|412x915|clipped_h|right|Else (2)
+variables_builtins|412x915|clipped_h|right|Retries before giving up
+variables_builtins|480x360|clipped_h|right|Retries before giving up
+variables_builtins|480x360|clipped_h|right| 1
 variables_builtins|640x480|clipped_h|right|Retries before giving up
 variables_builtins|800x600|clipped_h|right|Retries before giving up
 variables_builtins|915x412|clipped_h|right|Retries before giving up
+variables_runtime|1024x640|clipped_h|right|Retries before giving up
 variables_runtime|1280x720@1.5|clipped_h|right|Retries before giving up
 variables_runtime|1280x720@2.0|clipped_h|right|Retries before giving up
-variables_runtime|412x915|clipped_h|right|= Hello, Sqyre!
-variables_runtime|412x915|clipped_h|right|number
-variables_runtime|480x360|clipped_h|right|= 3
-variables_runtime|480x360|clipped_h|right|= Hello, Sqyre!
+variables_runtime|1280x720|clipped_h|right|Retries before giving up
+variables_runtime|1920x1080|clipped_h|right|Retries before giving up
+variables_runtime|412x915|clipped_h|left|Enter
+variables_runtime|412x915|clipped_h|right|Else (2)
+variables_runtime|412x915|clipped_h|right|Retries before giving up
+variables_runtime|480x360|clipped_h|right|Retries before giving up
+variables_runtime|480x360|clipped_h|right| 1
 variables_runtime|640x480|clipped_h|right|Retries before giving up
 variables_runtime|800x600|clipped_h|right|Retries before giving up
 variables_runtime|915x412|clipped_h|right|Retries before giving up
+yaml_builder|412x915|clipped_h|right|Demo Macro
+yaml_builder|412x915|clipped_screen_v|bottom|Valid
+yaml_builder|412x915|overlap|MultilineTextInput ↔ Validate YAML
+yaml_builder|412x915|word_split|Autocomplete suggests action types, fields, choices, catalog entries, and macro …
+yaml_builder|412x915|word_split|name: Demo Macro

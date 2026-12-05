@@ -80,7 +80,7 @@ impl PermissionsIntro {
                     .max(ui.spacing().interact_size.y);
             crate::widgets::show_scroll_edge_fit(
                 ui,
-                crate::widgets::scroll_vertical()
+                egui::ScrollArea::vertical()
                     .id_salt("sqyre_permissions_intro_body")
                     // Modal width is fixed; shrinking X would float the V-bar
                     // off the frame edge. Y still hugs the content height.

@@ -25,7 +25,7 @@ fn set_id(ui: &egui::Ui, salt: &str) -> egui::Id {
 pub fn stable_row_ids(ui: &egui::Ui, salt: &str, len: usize) -> Vec<egui::Id> {
     let key = set_id(ui, salt);
     ui.ctx().data_mut(|d| {
-        let set = d.get_persisted_mut_or_insert_with::<RowIdSet>(key, RowIdSet::default);
+        let set = d.get_temp_mut_or_insert_with::<RowIdSet>(key, RowIdSet::default);
         while set.ids.len() < len {
             set.ids.push(set.next);
             set.next += 1;
@@ -39,11 +39,11 @@ pub fn stable_row_ids(ui: &egui::Ui, salt: &str, len: usize) -> Vec<egui::Id> {
 pub fn remove_row_id(ui: &egui::Ui, salt: &str, index: usize) {
     let key = set_id(ui, salt);
     ui.ctx().data_mut(|d| {
-        if let Some(mut set) = d.get_persisted::<RowIdSet>(key) {
+        if let Some(mut set) = d.get_temp::<RowIdSet>(key) {
             if index < set.ids.len() {
                 set.ids.remove(index);
             }
-            d.insert_persisted(key, set);
+            d.insert_temp(key, set);
         }
     });
 }

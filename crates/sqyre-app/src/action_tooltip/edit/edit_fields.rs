@@ -299,14 +299,20 @@ pub(super) fn yaml_value_field(
     ui.horizontal(|ui| {
         ui.menu_button("f(x)", |ui| {
             for f in EXPRESSION_FUNCTIONS {
-                if crate::widgets::menu_item(ui, &format!("{f}( )"), true) {
+                if ui
+                    .add_enabled(true, egui::Button::new(format!("{f}( )")))
+                    .clicked()
+                {
                     insert = Some(format!("{f}()"));
                     ui.close();
                 }
             }
             crate::widgets::section_separator(ui);
             for c in EXPRESSION_CONSTANTS {
-                if crate::widgets::menu_item(ui, c, true) {
+                if ui
+                    .add_enabled(true, egui::Button::new((*c).to_string()))
+                    .clicked()
+                {
                     insert = Some((*c).to_string());
                     ui.close();
                 }
@@ -573,9 +579,7 @@ pub(super) fn wait_editor_repeat_loop(ui: &mut egui::Ui, wait: &mut WaitTilFound
     });
     // Collapsed headers need a section gap before the next sibling (open bodies
     // already end with tip_* framing).
-    if response.body_returned.is_none() {
-        theme::add_section_gap(ui);
-    }
+    if response.body_returned.is_none() {}
 }
 
 pub(super) fn coords_editor(

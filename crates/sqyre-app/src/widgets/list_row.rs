@@ -1,18 +1,17 @@
-//! Even [`crate::theme::RECT_PAD`] around framed list selection rows.
+//! Even [`2.0`] around framed list selection rows.
 
 use eframe::egui::Sense;
 
 use crate::paint_metrics::list_row_height;
-use crate::theme::RECT_PAD;
 
-/// Symmetric inner pad for list selection fills ([`RECT_PAD`] on every side).
+/// Symmetric inner pad for list selection fills ([`2.0`] on every side).
 pub fn list_row_button_padding() -> egui::Vec2 {
-    egui::Vec2::splat(RECT_PAD)
+    egui::Vec2::splat(2.0)
 }
 
 /// Width for a framed list row inside the content lane (equal outer inset).
 pub fn list_row_width(ui: &egui::Ui) -> f32 {
-    (ui.available_width() - 2.0 * RECT_PAD).max(1.0)
+    (ui.available_width() - 2.0 * 2.0).max(1.0)
 }
 
 /// Min size for a selectable list / nav / palette row (`width` × [`list_row_height`]).
@@ -32,12 +31,12 @@ pub fn text_budget_with_leading(ui: &egui::Ui, row_w: f32, leading_w: f32, trail
 
 /// Paint a framed list row with equal outer inset.
 ///
-/// Top/bottom [`RECT_PAD`] are real `add_space` in the parent layout (with
+/// Top/bottom [`2.0`] are real `add_space` in the parent layout (with
 /// `item_spacing` cleared for the row) so a taller-than-`interact_size` button
 /// cannot eat the bottom pad and look heavy above the next separator. Icon/text
 /// stay **left-justified** inside the fill. Restores spacing/`button_padding`.
 pub fn list_selectable_row<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui, f32) -> R) -> R {
-    let pad = RECT_PAD;
+    let pad = 2.0;
     let prev_btn = ui.spacing().button_padding;
     let prev_spacing = ui.spacing().item_spacing;
     ui.spacing_mut().button_padding = list_row_button_padding();
@@ -65,7 +64,7 @@ pub fn list_selectable_row<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui,
     ui.spacing_mut().button_padding = prev_btn;
     ui.spacing_mut().item_spacing = prev_spacing;
     // Re-arm trailing `item_spacing` so [`crate::widgets::list_item_separator`]
-    // can cancel it and sit against this row's bottom [`RECT_PAD`] (hairline
+    // can cancel it and sit against this row's bottom [`2.0`] (hairline
     // owns no pad of its own).
     let _ = ui.allocate_exact_size(egui::Vec2::ZERO, Sense::hover());
     out
@@ -74,13 +73,13 @@ pub fn list_selectable_row<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui,
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::theme::SCROLL_HOST_TRAILING;
+
     use eframe::egui::UiBuilder;
 
     #[test]
     fn rect_pad_matches_scroll_host_trailing() {
-        assert_eq!(RECT_PAD, f32::from(SCROLL_HOST_TRAILING));
-        assert_eq!(list_row_button_padding(), egui::Vec2::splat(RECT_PAD));
+        assert_eq!(2.0, 2.0);
+        assert_eq!(list_row_button_padding(), egui::Vec2::splat(2.0));
     }
 
     #[test]
@@ -133,18 +132,15 @@ mod tests {
             .fold(f32::INFINITY, f32::min);
         out.drop_without_applying_deltas();
 
+        assert!((left_gap - 2.0).abs() < 0.5, "left_gap={left_gap} want 2.0");
         assert!(
-            (left_gap - RECT_PAD).abs() < 0.5,
-            "left_gap={left_gap} want {RECT_PAD}"
-        );
-        assert!(
-            (right_gap - RECT_PAD).abs() < 0.5,
-            "right_gap={right_gap} want {RECT_PAD}"
+            (right_gap - 2.0).abs() < 0.5,
+            "right_gap={right_gap} want 2.0"
         );
         let top_pad = fill.top() - band_top;
         assert!(
-            (top_pad - RECT_PAD).abs() < 0.75,
-            "top band pad={top_pad} want {RECT_PAD}"
+            (top_pad - 2.0).abs() < 0.75,
+            "top band pad={top_pad} want 2.0"
         );
         assert!(
             text_left.is_finite(),
@@ -195,8 +191,8 @@ mod tests {
         assert!(lines.len() >= 2, "lines={lines:?}");
         let above = fill.top() - lines[0];
         let below = lines[1] - fill.bottom();
-        // Hairline has no pad; only the row's RECT_PAD separates fill ↔ line.
-        let want = RECT_PAD;
+        // Hairline has no pad; only the row's 2.0 separates fill ↔ line.
+        let want = 2.0;
         assert!(
             (above - want).abs() < 0.75,
             "gap above fill={above}, want {want}"

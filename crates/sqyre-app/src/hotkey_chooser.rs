@@ -7,15 +7,15 @@ use std::collections::{BTreeMap, HashSet};
 use std::sync::atomic::Ordering;
 
 const CHOOSER_ID: &str = "sqyre_hotkey_chooser";
-const MENU_OFFSET: Vec2 = Vec2::new(crate::theme::SPACE_12, crate::theme::SPACE_12);
+const MENU_OFFSET: Vec2 = Vec2::new(12.0, 12.0);
 const MIN_W: f32 = 180.0;
 const MAX_W: f32 = 360.0;
 /// Title band above chooser rows (Small label); not a list-row metric.
-const TITLE_H: f32 = crate::theme::SPACE_12 + crate::theme::SPACE_8 + crate::theme::SPACE_2;
+const TITLE_H: f32 = 12.0 + 8.0 + 2.0;
 
 /// Match [`crate::theme::popup_frame`] padding when sizing the chooser viewport.
 fn chooser_pad(ctx: &egui::Context) -> egui::Vec2 {
-    let m = crate::theme::chrome_inner_margin_ctx(ctx);
+    let m = egui::Frame::popup(ctx.global_style().as_ref()).inner_margin;
     egui::vec2(f32::from(m.left), f32::from(m.top))
 }
 
@@ -153,10 +153,7 @@ impl SqyreApp {
         let chord_label = chord.0.replace('+', " + ");
         let row_count = names.len().max(1) as f32;
         let pad = chooser_pad(ctx);
-        let height = pad.y * 2.0
-            + TITLE_H
-            + row_count * crate::theme::LIST_ROW_HEIGHT
-            + crate::theme::SPACE_4;
+        let height = pad.y * 2.0 + TITLE_H + row_count * 18.0 + 4.0;
         let width = names
             .iter()
             .chain(std::iter::once(&chord_label))
@@ -327,10 +324,7 @@ impl SqyreApp {
 
         let row_count = state.names.len().max(1) as f32;
         let pad = chooser_pad(ctx);
-        let height = pad.y * 2.0
-            + TITLE_H
-            + row_count * crate::theme::LIST_ROW_HEIGHT
-            + crate::theme::SPACE_4;
+        let height = pad.y * 2.0 + TITLE_H + row_count * 18.0 + 4.0;
         let width = state
             .names
             .iter()

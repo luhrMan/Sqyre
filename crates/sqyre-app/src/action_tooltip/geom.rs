@@ -16,14 +16,14 @@ pub(super) fn tip_min_w() -> f32 {
 }
 
 /// Leading-icon allowance when measuring tip type/param rows as text.
-pub(super) const TIP_ICON_CHROME: f32 = crate::theme::SPACE_12 * 3.0;
+pub(super) const TIP_ICON_CHROME: f32 = 12.0 * 3.0;
 
 /// Offset from pointer to tip origin along the open direction.
-pub(super) const TIP_POINTER_ALONG: f32 = crate::theme::SPACE_12 + crate::theme::SPACE_2;
+pub(super) const TIP_POINTER_ALONG: f32 = 12.0 + 2.0;
 /// Inset when the tip opens to the left of the pointer.
-pub(super) const TIP_POINTER_BACK: f32 = crate::theme::SPACE_8;
+pub(super) const TIP_POINTER_BACK: f32 = 8.0;
 /// Fallback tip anchor when no pointer is available; min scroll/body slop.
-pub(super) const TIP_FALLBACK_ORIGIN: f32 = crate::theme::SPACE_8 * 5.0;
+pub(super) const TIP_FALLBACK_ORIGIN: f32 = 8.0 * 5.0;
 
 /// Shared width cap for view and edit tips so mode switches don't jump size.
 ///
@@ -50,12 +50,9 @@ mod tests {
     #[test]
     fn tip_geometry_uses_shared_tokens() {
         assert_eq!(tip_min_w(), crate::widgets::FLOATER_MIN_COMPACT[0]);
-        assert_eq!(
-            TIP_POINTER_ALONG,
-            crate::theme::SPACE_12 + crate::theme::SPACE_2
-        );
-        assert_eq!(TIP_POINTER_BACK, crate::theme::SPACE_8);
-        assert_eq!(TIP_FALLBACK_ORIGIN, crate::theme::SPACE_8 * 5.0);
-        assert_eq!(TIP_ICON_CHROME, crate::theme::SPACE_12 * 3.0);
+        assert_eq!(TIP_POINTER_ALONG, 12.0 + 2.0);
+        assert_eq!(TIP_POINTER_BACK, 8.0);
+        assert_eq!(TIP_FALLBACK_ORIGIN, 8.0 * 5.0);
+        assert_eq!(TIP_ICON_CHROME, 12.0 * 3.0);
     }
 }

@@ -114,14 +114,12 @@ impl PermissionsPanel {
                 .weak()
                 .small(),
         );
-        crate::theme::add_section_gap(ui);
 
         let mut clicked = None;
         for row in std::iter::once(&recording).chain(&self.system_rows) {
             if let Some(fix) = paint_row(ui, row) {
                 clicked = Some(fix);
             }
-            crate::theme::add_section_gap(ui);
         }
         if let Some(fix) = clicked {
             let result = match fix {

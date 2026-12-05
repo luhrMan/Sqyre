@@ -40,8 +40,7 @@ pub use dialogs::{
     clamp_row_right_to_clip, confirm_window, consume_escape, dialog_constrain_rect, dismiss_row,
     fill_resize_body, fit_dialog_popup, show_floater, visible_content_width, visible_height,
     visible_width, FloaterOpts, ViewportScaleEvent, ViewportScaleState, FLOATER_MIN_COMPACT,
-    FLOATER_MIN_EDITOR, FLOATER_MIN_MODAL, FLOATER_MIN_PALETTE, FLOATER_MIN_PICKER,
-    SUGGEST_POPUP_MAX_H,
+    FLOATER_MIN_MODAL, FLOATER_MIN_PALETTE, FLOATER_MIN_PICKER, SUGGEST_POPUP_MAX_H,
 };
 pub use empty_state::{empty_state, list_vacancy, list_vacancy_copy, EmptyCta, EmptyStateAction};
 pub use fields::{
@@ -68,8 +67,8 @@ pub(crate) use pair::pair_slots;
 pub use pair::{pair_icon, pair_labeled, pair_leading, pair_row_height, PAIR_SLOT_GAP};
 pub use row_ids::{remove_row_id, stable_row_ids};
 pub use scroll::{
-    enable_dense_row_extend, scroll_vertical, show_dialog_scroll, show_dialog_scroll_mod,
-    show_overflow, show_scroll_edge, show_scroll_edge_fit, SCROLL_SOURCE_NO_DRAG,
+    enable_dense_row_extend, show_dialog_scroll, show_dialog_scroll_mod, show_overflow,
+    show_scroll_edge, show_scroll_edge_fit, SCROLL_SOURCE_NO_DRAG,
 };
 pub use sections::{
     advanced_section, collapsible_header, collapsible_section, collapsing_state,
@@ -78,13 +77,11 @@ pub use sections::{
 pub(crate) use spinner::{brand_spinner, loading_line};
 pub use sqyre_widgets::{
     cancel_icon_button, clear_icon_button, confirm_cancel_row, confirm_choice_row,
-    confirm_icon_button, dirty_action_button, icon_btn_side, icon_button, menu_item, save_row,
-    ConfirmCancel, ConfirmChoice, ConfirmKind, IconButton, SaveCancel,
+    confirm_icon_button, dirty_action_button, icon_btn_side, icon_button, save_row, ConfirmCancel,
+    ConfirmChoice, ConfirmKind, IconButton, SaveCancel,
 };
 pub(crate) use sqyre_widgets::{
     glow_halo_shapes, glow_pulse_if, paint_keyboard_focus_ring, right_button_row,
 };
 pub use tags::{tag_chip_editor, tag_chip_list, tag_draft_editor, TagChipOptions};
-pub use wrap::{
-    with_dense_spacing, with_interact_height, with_item_spacing, wrap_unit, wrapped_row,
-};
+pub use wrap::{with_interact_height, wrap_unit, wrapped_row};

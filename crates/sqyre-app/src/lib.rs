@@ -1024,7 +1024,7 @@ impl eframe::App for SqyreApp {
         let borderless = !self.settings_ui.settings().ui.window_decorations;
 
         // Re-fit spacing when the viewport crosses the auto-compact threshold.
-        SettingsUi::sync_density(ui.ctx(), self.settings_ui.settings());
+        // Spacing density sync removed; egui owns spacing.
         // Poll background tasks before floating windows so Settings sees fresh update state.
         ui_overlays::sync_frame_state(self, ui.ctx());
         #[cfg(all(not(target_arch = "wasm32"), feature = "native-runtime"))]
@@ -1095,6 +1095,13 @@ impl eframe::App for SqyreApp {
     /// flashes the desktop each configure. On wasm there are no transparent OS
     /// overlay windows — an opaque clear keeps a panic/blank frame from looking
     /// like the page body color bleeding through.
+    /// Persist every piece of UI: egui `Memory` (incl. `PanelState` + chrome) across restarts.
+    fn persist_egui_memory(&self) -> bool {
+        true
+    }
+
+    fn save(&mut self, _storage: &mut dyn eframe::Storage) {}
+
     fn clear_color(&self, visuals: &egui::Visuals) -> [f32; 4] {
         if window_frame::is_borderless_resize_active() {
             egui::Rgba::from(visuals.panel_fill).to_array()

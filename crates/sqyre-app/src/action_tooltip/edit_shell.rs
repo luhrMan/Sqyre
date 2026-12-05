@@ -106,18 +106,17 @@ pub(super) fn show_edit_window(
     // Grow with content from a modest default; ScrollArea caps at the window height.
     // Type pill + Save row + separator + popup frame margins (density-aware).
     let edit_chrome = {
-        let m = crate::theme::chrome_inner_margin_ctx(ctx);
+        let m = egui::Frame::popup(ctx.global_style().as_ref()).inner_margin;
         let row = ctx
             .global_style()
             .as_ref()
             .spacing
             .interact_size
             .y
-            .max(crate::theme::SPACE_12 + crate::theme::SPACE_4 + crate::theme::SPACE_2);
-        f32::from(m.top + m.bottom) + row * 2.0 + crate::theme::SPACE_8 + crate::theme::SPACE_4
+            .max(12.0 + 4.0 + 2.0);
+        f32::from(m.top + m.bottom) + row * 2.0 + 8.0 + 4.0
     };
-    let max_scroll_h =
-        (screen.height() - edit_chrome).max(crate::theme::SPACE_8 * 12.0 + crate::theme::SPACE_4);
+    let max_scroll_h = (screen.height() - edit_chrome).max(8.0 * 12.0 + 4.0);
 
     // Picker modal first (foreground); apply result onto draft.
     if let TooltipState::Edit(edit) = state {
@@ -151,10 +150,9 @@ pub(super) fn show_edit_window(
     // egui's sticky Resize `desired_size` grows. Content is pinned with
     // `fill_resize_body` so sections cannot lock/ratchet horizontal size.
     let fit_min_h = if fitting && fit_fields_h > 0.0 {
-        (edit_chrome + fit_fields_h.min(max_scroll_h))
-            .clamp(crate::theme::SPACE_12 * 4.0, screen.height())
+        (edit_chrome + fit_fields_h.min(max_scroll_h)).clamp(12.0 * 4.0, screen.height())
     } else {
-        crate::theme::SPACE_12 * 4.0
+        12.0 * 4.0
     };
 
     // Popup chrome (no title bar). Height is driven by `fit_min_h` while
@@ -167,7 +165,7 @@ pub(super) fn show_edit_window(
             .title_bar(false)
             .collapsible(false)
             .resizable(true)
-            .default_pos(anchor + Vec2::new(crate::theme::SPACE_12, crate::theme::SPACE_12))
+            .default_pos(anchor + Vec2::new(12.0, 12.0))
             .default_size([max_w, 1.0])
             .min_size([crate::widgets::FLOATER_MIN_COMPACT[0], fit_min_h])
             .frame(crate::theme::popup_frame_ctx(ctx)),

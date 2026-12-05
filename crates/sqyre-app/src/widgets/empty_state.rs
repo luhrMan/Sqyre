@@ -78,7 +78,7 @@ pub fn empty_state(
     let font = egui::TextStyle::Body.resolve(ui.style());
     // Leave a small content-lane inset so wrapped prose cannot create a
     // subpixel horizontal overflow in a both-axis scroll host.
-    let avail = (ui.available_width() - crate::theme::RECT_PAD).max(1.0);
+    let avail = (ui.available_width() - 2.0).max(1.0);
     ui.set_max_width(avail);
     let splits_word = title.split_whitespace().any(|w| {
         ui.painter()

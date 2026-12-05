@@ -77,11 +77,7 @@ pub(super) fn tip_preferred_width(
             .x
     };
     let mut w = text_w(action_type_description(type_key).to_owned())
-        .max(
-            text_w(action_type_label(type_key).to_owned())
-                + TIP_ICON_CHROME
-                + crate::theme::SPACE_4,
-        )
+        .max(text_w(action_type_label(type_key).to_owned()) + TIP_ICON_CHROME + 4.0)
         .clamp(tip_min_w(), TIP_WRAP_W);
     for p in extra {
         w = w.max(text_w(format!("{}: {}", p.label, p.minimal())) + TIP_ICON_CHROME);
@@ -142,8 +138,8 @@ pub(super) fn tip_preferred_width(
 }
 /// Vertical reserve outside the view-tip scroll body (frame margins + stroke).
 fn view_tip_chrome_h(ctx: &egui::Context) -> f32 {
-    let m = crate::theme::chrome_inner_margin_ctx(ctx);
-    f32::from(m.top + m.bottom) + crate::theme::SPACE_12
+    let m = egui::Frame::popup(ctx.global_style().as_ref()).inner_margin;
+    f32::from(m.top + m.bottom) + 12.0
 }
 
 /// Scroll position of the pointer-following view tip, kept across frames.
@@ -268,16 +264,15 @@ pub(crate) fn show_action_view_tip(
                 // Wheel claiming in `claim_view_tip_scroll` tracks Y offset.
                 let out = crate::widgets::show_scroll_edge_fit(
                     ui,
-                    crate::widgets::scroll_vertical()
+                    egui::ScrollArea::vertical()
                         .id_salt("view_tip_body")
                         .vertical_scroll_offset(offset),
                     |ui| {
                         tree_chrome::paint_pill_tip(ui, label, pastel);
                         ui.label(egui::RichText::new(description).small().weak());
                         if !summary_pills.is_empty() {
-                            crate::theme::add_section_gap(ui);
                             sections::tip_wrapped_section(ui, |ui| {
-                                crate::widgets::with_dense_spacing(ui, |ui| {
+                                {
                                     let band_h = crate::paint_metrics::summary_pill_height(ui);
                                     for pill in &summary_pills {
                                         tree_chrome::paint_summary_pill_cell(
@@ -294,7 +289,7 @@ pub(crate) fn show_action_view_tip(
                                             true,
                                         );
                                     }
-                                });
+                                };
                             });
                         }
                         if let Some((coord_ref, kind)) = coord_preview {

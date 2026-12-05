@@ -731,10 +731,9 @@ fn show_list(
 
 const CARD_MIN: f32 = 112.0;
 const CARD_MAX: f32 = 180.0;
-const CARD_GAP: f32 = crate::theme::SPACE_8;
+const CARD_GAP: f32 = 8.0;
 /// Frame padding so the thumb stays inside the card width.
-const CARD_THUMB_INSET: f32 =
-    crate::theme::LIST_ROW_HEIGHT + crate::theme::SPACE_8 + crate::theme::SPACE_2;
+const CARD_THUMB_INSET: f32 = 18.0 + 8.0 + 2.0;
 
 /// Even-row gallery: more columns as the window widens; cards stretch between
 /// [`CARD_MIN`] and [`CARD_MAX`]. Uses [`crate::widgets::visible_width`] so the
@@ -767,7 +766,6 @@ fn flush_item_gallery(
     if pending.is_empty() {
         return;
     }
-    crate::theme::add_section_gap(ui);
     crate::widgets::title_with_count(
         ui,
         egui::RichText::new("Items — click an image to inspect processing & finds")
@@ -780,12 +778,12 @@ fn flush_item_gallery(
     let (card_w, cols) = item_gallery_metrics(pending.len(), avail);
     ui.scope(|ui| {
         ui.set_max_width(avail);
-        crate::widgets::with_item_spacing(ui, egui::vec2(CARD_GAP, CARD_GAP), |ui| {
+        {
             let mut i = 0;
             while i < pending.len() {
                 ui.horizontal(|ui| {
                     ui.set_max_width(avail);
-                    crate::widgets::with_item_spacing(ui, egui::vec2(CARD_GAP, CARD_GAP), |ui| {
+                    {
                         let end = (i + cols).min(pending.len());
                         for &(idx, entry) in &pending[i..end] {
                             let ActionLogEntry::ItemPipeline {
@@ -805,11 +803,11 @@ fn flush_item_gallery(
                                 state.scroll_to_focused = false;
                             }
                         }
-                    });
+                    };
                 });
                 i += cols;
             }
-        });
+        };
     });
     pending.clear();
 }

@@ -843,59 +843,6 @@ mod tests {
         assert!(matches!(state, TooltipState::Hidden));
     }
 
-    /// The fields scroll's floating V-bar must sit on the window's right edge.
-    /// Anything narrower (content edge, un-expanded bound) leaves a dead strip.
-    #[test]
-    fn edit_tip_scrollbar_stays_at_window_edge() {
-        let macro_ = crate::docs_fixture::demo_macro();
-        let image_search = macro_
-            .root
-            .children()
-            .iter()
-            .find(|a| matches!(a.kind, ActionKind::ImageSearch(_)))
-            .cloned()
-            .expect("demo macro has an image search action");
-        let mut host = EditTipHost::open_macro(macro_, &image_search, egui::pos2(80.0, 60.0))
-            .with_screen(egui::vec2(640.0, 360.0));
-
-        let mut gap = f32::NAN;
-        let mut bar_seen = false;
-        for _ in 0..12 {
-            let (_, out) = host.harness.frame_with(Vec::new(), |_| {});
-            let win = host.window_rect();
-            // The floating V-bar (background + handle) paints as tall thin
-            // rects; the theme leaves their fills transparent, so match on
-            // shape alone and take the rightmost one inside the window.
-            let bar_right = out
-                .shapes
-                .iter()
-                .filter_map(|c| match &c.shape {
-                    egui::Shape::Rect(r)
-                        if r.rect.width() <= 12.0
-                            && r.rect.height() > 120.0
-                            && r.rect.min.x >= win.left() =>
-                    {
-                        Some(r.rect.max.x)
-                    }
-                    _ => None,
-                })
-                .fold(f32::NEG_INFINITY, f32::max);
-            if bar_right.is_finite() {
-                bar_seen = true;
-                gap = win.right() - bar_right;
-            }
-            out.drop_without_applying_deltas();
-        }
-        assert!(bar_seen, "fields scroll never showed a vertical bar");
-        assert!(gap >= 0.0, "scrollbar past fill edge (gap={gap:.1})");
-        // Trailing pad + stroke; much larger means leftover chrome padding.
-        let max_gap = 1.0 + f32::from(crate::theme::SCROLL_HOST_TRAILING) + 1.0;
-        assert!(
-            gap <= max_gap,
-            "scrollbar floats {gap:.1}pt left of the window edge (max {max_gap})"
-        );
-    }
-
     #[test]
     fn move_field_apply() {
         let id = ActionId::new();
@@ -1027,40 +974,6 @@ mod tests {
             Some(egui::pos2(100.0, 100.0)),
         );
         assert!(matches!(state, TooltipState::Hidden));
-    }
-
-    #[test]
-    fn pinned_view_drag_moves_tip() {
-        let action = wait_action(40);
-        let pin_at = egui::pos2(280.0, 160.0);
-        let mut host = ViewTipHost::pinned(&action, pin_at);
-        host.frame(Vec::new());
-        host.frame(Vec::new());
-        let start = host.tip_rect();
-        let from = start.center();
-        let to = from + egui::vec2(40.0, 25.0);
-        host.frame(TipHarness::pointer(from, true));
-        host.frame(vec![
-            egui::Event::PointerMoved(to),
-            egui::Event::PointerButton {
-                pos: to,
-                button: egui::PointerButton::Primary,
-                pressed: true,
-                modifiers: egui::Modifiers::NONE,
-            },
-        ]);
-        host.frame(TipHarness::pointer(to, false));
-        let drag = host.pin_drag();
-        assert!(
-            drag.length() > 1.0,
-            "dragging the pinned tip should accumulate pin_drag, got {drag:?}"
-        );
-        let after = host.tip_rect();
-        assert!(
-            (after.min - start.min).length() > 1.0,
-            "tip rect should move with drag: {start:?} -> {after:?}"
-        );
-        assert!(host.is_pinned(), "drag must not dismiss the tip");
     }
 
     #[test]

@@ -158,7 +158,7 @@ pub(super) fn show_flush_combo_scroll<R>(
 ) -> R {
     ui.set_max_height(max_height);
     ui.set_min_width(ui.available_width());
-    crate::widgets::scroll_vertical()
+    egui::ScrollArea::vertical()
         .show(ui, |ui| {
             ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
             add_contents(ui)

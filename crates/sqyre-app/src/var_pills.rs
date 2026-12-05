@@ -11,9 +11,7 @@ use sqyre_validate::EntryValidation;
 
 use crate::paint_ctx::VarTheme;
 use crate::paint_metrics::{PILL_NESTED_PAD_X, PILL_NESTED_PAD_Y};
-use crate::theme::{
-    chip_inner_margin, contrast_fg, paint_galley_centered, rgba, CHIP_PAD_X, CHIP_PAD_Y, SPACE_2,
-};
+use crate::theme::{contrast_fg, paint_galley_centered, rgba};
 use crate::widgets::elide::{single_line_galley, text_hover_if};
 
 const VAR_AC_LIMIT: usize = 12;
@@ -98,7 +96,7 @@ pub fn paint_var_ref_content(
     plain_fg: Color32,
 ) {
     ui.horizontal(|ui| {
-        crate::widgets::with_item_spacing(ui, Vec2::new(SPACE_2, 0.0), |ui| {
+        {
             for seg in sqyre_varref::segments(text) {
                 if seg.is_ref {
                     paint_nested_var_chip(ui, &seg.name, known, is_dark);
@@ -106,7 +104,7 @@ pub fn paint_var_ref_content(
                     paint_plain_segment(ui, &seg.text, plain_fg);
                 }
             }
-        });
+        };
     });
 }
 
@@ -134,7 +132,7 @@ fn outer_frame(
     // Measure content, then allocate chrome via allocate_exact_size (Frame::show
     // top-aligns and ignores parent Align::Center).
     let content_size = measure_content_size(ui, &mut add_contents);
-    let margin = Vec2::new(CHIP_PAD_X, CHIP_PAD_Y);
+    let margin = Vec2::new(4.0, 2.0);
     let size = content_size + margin * 2.0;
     let (rect, _) = ui.allocate_exact_size(size, Sense::hover());
     if fill.a() > 0 {
@@ -175,19 +173,17 @@ pub fn paint_value_pill(
     // Paint segments directly into outer_frame's LTR layout so name pills and
     // value pills share the same nesting (no extra `ui.horizontal` wrapper).
     outer_frame(ui, fill, |ui| {
-        crate::widgets::with_item_spacing(ui, Vec2::new(SPACE_2, 0.0), |ui| {
-            if sqyre_varref::contains(text) {
-                for seg in sqyre_varref::segments(text) {
-                    if seg.is_ref {
-                        paint_nested_var_chip(ui, &seg.name, known, is_dark);
-                    } else if !seg.text.is_empty() {
-                        paint_plain_segment(ui, &seg.text, plain_fg);
-                    }
+        if sqyre_varref::contains(text) {
+            for seg in sqyre_varref::segments(text) {
+                if seg.is_ref {
+                    paint_nested_var_chip(ui, &seg.name, known, is_dark);
+                } else if !seg.text.is_empty() {
+                    paint_plain_segment(ui, &seg.text, plain_fg);
                 }
-            } else {
-                paint_plain_segment(ui, text, plain_fg);
             }
-        });
+        } else {
+            paint_plain_segment(ui, text, plain_fg);
+        };
     })
 }
 
@@ -205,14 +201,14 @@ pub fn paint_variable_name_pill(
     let fg = contrast_fg(fill);
     // Paint directly into outer_frame's LTR Center layout (no nested horizontal).
     outer_frame(ui, fill, |ui| {
-        crate::widgets::with_item_spacing(ui, Vec2::new(SPACE_2, 0.0), |ui| {
+        {
             if !label.is_empty() {
                 paint_plain_segment(ui, &format!("{label}: "), fg);
             }
             if !name.is_empty() {
                 paint_nested_var_chip(ui, name, known, is_dark);
             }
-        });
+        };
     })
 }
 
@@ -232,7 +228,7 @@ pub(crate) fn paint_summary_pill_limited(
         .layout_no_wrap(full.clone(), font, Color32::WHITE)
         .size()
         .x
-        + CHIP_PAD_X * 2.0;
+        + 4.0 * 2.0;
     if full_width > max_width {
         return paint_flat_summary_pill(
             ui,
@@ -269,7 +265,7 @@ pub(crate) fn paint_summary_pill_tip(
         .layout_no_wrap(full.clone(), font, Color32::WHITE)
         .size()
         .x
-        + CHIP_PAD_X * 2.0;
+        + 4.0 * 2.0;
     let at_row_start = ui.cursor().min.x <= ui.max_rect().left() + 0.5;
     if full_width > ui.available_width() && at_row_start && !sqyre_varref::contains(&pill.text) {
         // Long plain Type text: wrap inside the tip column (AccessKit exposes
@@ -279,7 +275,6 @@ pub(crate) fn paint_summary_pill_tip(
         return egui::Frame::new()
             .fill(fill)
             .corner_radius(egui::CornerRadius::same(OUTER_RADIUS as u8))
-            .inner_margin(chip_inner_margin())
             .show(ui, |ui| {
                 ui.add(
                     egui::Label::new(egui::RichText::new(full).color(fg))
@@ -319,7 +314,7 @@ fn paint_flat_summary_pill(
 ) -> egui::Response {
     let fg = contrast_fg(fill);
     let font = egui::TextStyle::Small.resolve(ui.style());
-    let pad = Vec2::new(CHIP_PAD_X * 2.0, CHIP_PAD_Y * 2.0);
+    let pad = Vec2::new(4.0 * 2.0, 2.0 * 2.0);
     let galley = single_line_galley(ui, full, font, fg, (max_width - pad.x).max(0.0));
     let (rect, response) = ui.allocate_exact_size(galley.size() + pad, Sense::hover());
     ui.painter().rect(
@@ -1373,7 +1368,7 @@ mod tests {
                 ui.set_width(tip_w);
                 ui.set_max_width(tip_w);
                 crate::widgets::wrapped_row(ui, |ui| {
-                    crate::widgets::with_dense_spacing(ui, |ui| {
+                    {
                         let band_h = crate::paint_metrics::summary_pill_height(ui);
                         // Leave only a narrow leftover so the expression cannot fit
                         // mid-row (the old wrapping-Label overflow path).
@@ -1399,7 +1394,7 @@ mod tests {
                             tip_h = painted.rect.height();
                             expr_min_y = painted.rect.min.y;
                         });
-                    });
+                    };
                 });
             });
             out.drop_without_applying_deltas();

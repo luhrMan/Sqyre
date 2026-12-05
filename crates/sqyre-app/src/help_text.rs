@@ -272,12 +272,6 @@ pub const SET_FONT_SIZE: &str = "Base text size for labels, buttons, and form fi
 /// UI scale.
 pub const SET_UI_SCALE: &str =
     "Scale padding, icons, and other non-text UI elements relative to the display's own scale (1.0 = default). Ctrl+`+`/`-` adjusts it anywhere; Ctrl+`0` resets.";
-/// Spacing density.
-pub const SET_DENSITY: &str =
-    "Space between sections and elements. Compact: 4px gaps. Normal: 8px between sections, 4px inside. Spaced: 12px between sections, 8px inside.";
-/// Auto-compact on narrow windows.
-pub const SET_AUTO_COMPACT: &str =
-    "Switch to Compact spacing automatically when the window is narrow (phones, small windows).";
 /// Accent color picker.
 pub const SET_ACCENT: &str =
     "Gold accent used for focused outlines, the Run glow, and overlay button defaults.";

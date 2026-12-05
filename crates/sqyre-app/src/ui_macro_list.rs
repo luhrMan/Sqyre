@@ -19,7 +19,7 @@ use std::collections::{BTreeMap, HashMap};
 const UNTAGGED_KEY: &str = "";
 /// Horizontal offset for one level of nested tag groups (fixed — density gaps
 /// change row spacing, not tree indentation).
-const NEST_INDENT: f32 = crate::theme::NEST_INDENT;
+const NEST_INDENT: f32 = 12.0;
 
 /// Left macro-list panel: open flag, filter text, and pending delete confirm.
 #[derive(Debug)]
@@ -306,7 +306,10 @@ fn paint_macro_rows(
         }
         // Multi-tag macros paint once per tag; the row id keeps each copy's menu separate.
         if let Some(action) = crate::widgets::response_context_menu(ui, &resp, |ui| {
-            if crate::widgets::menu_item(ui, "Duplicate", true) {
+            if ui
+                .add_enabled(true, egui::Button::new("Duplicate"))
+                .clicked()
+            {
                 return Some(MacroRowAction::Duplicate(i));
             }
             if crate::widgets::menu_item_danger(ui, "Delete", true) {
@@ -453,8 +456,7 @@ fn paint_tag_group(
                     ui.add_space(NEST_INDENT);
                     // Item spacing sits between the indent and the column; leaving it
                     // out overflows the viewport and enables horizontal drag-scroll.
-                    let nested_w =
-                        (ctx.list_w - NEST_INDENT - ui.spacing().item_spacing.x).max(0.0);
+                    let nested_w = (ctx.list_w - 12.0 - ui.spacing().item_spacing.x).max(0.0);
                     ui.vertical(|ui| {
                         ui.set_max_width(nested_w);
                         let mut nested = PaintTagCtx {
@@ -568,10 +570,10 @@ fn select_macro_row(app: &mut SqyreApp, i: usize) {
 #[cfg(test)]
 fn macro_list_panel_margin() -> egui::Margin {
     egui::Margin {
-        left: crate::theme::SPACE_8 as i8,
-        right: crate::theme::SCROLL_HOST_TRAILING,
-        top: crate::theme::SPACE_2 as i8,
-        bottom: crate::theme::SPACE_8 as i8,
+        left: 8.0 as i8,
+        right: 2,
+        top: 2.0 as i8,
+        bottom: 8.0 as i8,
     }
 }
 
@@ -645,9 +647,8 @@ pub fn paint(app: &mut SqyreApp, ui: &mut egui::Ui) {
     }
     // Hotkeys summary is a small footer pinned under the list; tag pills
     // add their inner margin above/below the Small text line.
-    let footer_h = ui.text_style_height(&egui::TextStyle::Small)
-        + crate::theme::SPACE_2 * 2.0
-        + crate::theme::element_gap(ui);
+    let footer_h =
+        ui.text_style_height(&egui::TextStyle::Small) + 2.0 * 2.0 + ui.spacing().item_spacing.x;
     let list_h = crate::paint_metrics::remaining_height(ui, footer_h);
     // Exact slot + clipped child: overflow from ScrollArea/collapsing headers
     // must not widen the side panel's persisted size.
@@ -854,7 +855,7 @@ mod tests {
     #[test]
     fn panel_margin_uses_trailing_bar_pad() {
         let m = macro_list_panel_margin();
-        assert_eq!(m.right, crate::theme::SCROLL_HOST_TRAILING);
+        assert_eq!(m.right, 2);
         assert!(m.left > 0);
         assert!(m.bottom > 0);
     }
@@ -937,7 +938,7 @@ mod tests {
         }
         assert!(bar_seen, "list never painted a vertical scrollbar");
         assert!(gap >= 0.0, "scrollbar past fill edge (gap={gap})");
-        let want = 1.0 + f32::from(crate::theme::SCROLL_HOST_TRAILING);
+        let want = 1.0 + 2.0;
         assert!(
             (gap - want).abs() < 2.0,
             "scrollbar gap from panel edge was {gap}, expected ~{want}"

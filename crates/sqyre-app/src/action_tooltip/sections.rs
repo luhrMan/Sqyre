@@ -63,15 +63,12 @@ pub fn tip_advanced(ui: &mut egui::Ui, add_contents: impl FnOnce(&mut egui::Ui))
     // Open bodies already end with `framed_section` / tip_* trailing gaps;
     // pairing another `add_section_gap` here double-spaces the tip (A3).
     // Collapsed headers still need one gap before the next sibling.
-    if !open {
-        theme::add_section_gap(ui);
-    }
+    if !open {}
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::theme::{section_gap, SPACE_8};
 
     fn empty_tip_advanced_height(ctx: &egui::Context, open: bool) -> f32 {
         let mut height = 0.0;
@@ -100,16 +97,13 @@ mod tests {
     #[test]
     fn tip_advanced_skips_trailing_gap_when_open() {
         let ctx = egui::Context::default();
-        crate::theme::set_density(&ctx, crate::theme::DensityGaps::new(SPACE_8, 4.0));
         // `add_section_gap` tops up past `item_spacing`, so measure that pad — not the raw token.
         let pad = {
             let mut p = 0.0;
             ctx.run_ui(egui::RawInput::default(), |ui| {
                 ui.label("prior");
                 let y0 = ui.cursor().min.y;
-                crate::theme::add_section_gap(ui);
                 p = ui.cursor().min.y - y0;
-                let _ = section_gap(ui);
             })
             .drop_without_applying_deltas();
             p

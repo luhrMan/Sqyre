@@ -62,7 +62,7 @@ pub(crate) struct TempPoint {
 }
 
 /// Horizontal offset aligning the "Nearby" hint under the point fields above it.
-const SUB_ROW_INDENT: f32 = crate::theme::NEST_INDENT * 2.0;
+const SUB_ROW_INDENT: f32 = 12.0 * 2.0;
 
 /// Result of Copy from the review window.
 pub(crate) struct MacroRecordCopy {

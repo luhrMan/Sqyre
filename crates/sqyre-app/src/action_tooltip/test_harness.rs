@@ -173,13 +173,6 @@ impl ViewTipHost {
     pub fn is_pinned(&self) -> bool {
         self.harness.state.is_view_pinned()
     }
-
-    pub fn pin_drag(&self) -> egui::Vec2 {
-        match &self.harness.state {
-            TooltipState::View { pin_drag, .. } => *pin_drag,
-            _ => egui::Vec2::ZERO,
-        }
-    }
 }
 
 /// Hosts one edit tooltip across frames so pointer events can dismiss it.
@@ -203,21 +196,6 @@ impl EditTipHost {
             discarded: Vec::new(),
             shield: false,
         }
-    }
-
-    pub fn open_macro(macro_: Macro, action: &Action, anchor: egui::Pos2) -> Self {
-        let mut state = TooltipState::Hidden;
-        state.open_edit(action, anchor);
-        Self {
-            harness: TipHarness::from_macro(macro_, state),
-            discarded: Vec::new(),
-            shield: false,
-        }
-    }
-
-    pub fn with_screen(mut self, screen: egui::Vec2) -> Self {
-        self.harness.screen = screen;
-        self
     }
 
     pub fn frame(&mut self, events: Vec<egui::Event>) {

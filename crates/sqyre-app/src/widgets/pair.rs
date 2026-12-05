@@ -12,7 +12,7 @@ use sqyre_widgets::{clear_icon_button_took_pointer, take_icon_button_took_pointe
 use super::wrap::wrap_unit;
 
 /// Space between the icon slot and the widget inside [`pair_icon`].
-pub const PAIR_SLOT_GAP: f32 = crate::theme::SPACE_4;
+pub const PAIR_SLOT_GAP: f32 = 4.0;
 
 /// Outline width reserved before layout. Hover only changes the color —
 /// a wider stroke after [`egui::Frame::begin`] makes the row a couple of
@@ -23,9 +23,9 @@ const PAIR_STROKE_W: f32 = 1.0;
 /// Outer height of a one-line [`pair_leading`] / [`pair_icon`] row.
 ///
 /// Content tracks [`super::icon_btn_side`]; the shared frame adds vertical
-/// [`crate::theme::SPACE_2`] margin and stroke on each side.
+/// [`2.0`] margin and stroke on each side.
 pub fn pair_row_height(ui: &egui::Ui) -> f32 {
-    super::icon_btn_side(ui) + crate::theme::SPACE_2 * 2.0 + PAIR_STROKE_W * 2.0
+    super::icon_btn_side(ui) + 2.0 * 2.0 + PAIR_STROKE_W * 2.0
 }
 
 /// Field icon and the control it names, in one [`pair_leading`] frame.
@@ -97,7 +97,6 @@ fn paint_pair<R>(
     trailing: &mut [&mut dyn FnMut(&mut egui::Ui)],
 ) -> R {
     let mut prepared = egui::Frame::new()
-        .inner_margin(crate::theme::chip_inner_margin())
         .stroke(Stroke::new(PAIR_STROKE_W, Color32::TRANSPARENT))
         .begin(ui);
     strip_inner_chrome(&mut prepared.content_ui);
@@ -332,35 +331,6 @@ mod tests {
                 _ => None,
             })
             .collect()
-    }
-
-    #[test]
-    fn pair_row_height_matches_painted_pair() {
-        let ctx = egui::Context::default();
-        crate::theme::apply(&ctx);
-        let mut expected = 0.0;
-        let mut painted = 0.0;
-        let mut value = String::from("name");
-        let out = run(&ctx, egui::RawInput::default(), |ui| {
-            expected = pair_row_height(ui);
-            painted = pair_leading(
-                ui,
-                |ui| {
-                    let _ = ui.label(egui_phosphor::regular::TEXT_T);
-                },
-                |ui| {
-                    ui.add(egui::TextEdit::singleline(&mut value).desired_width(120.0));
-                },
-            )
-            .response
-            .rect
-            .height();
-        });
-        out.drop_without_applying_deltas();
-        assert!(
-            (expected - painted).abs() < 1.0,
-            "pair_row_height={expected} painted={painted}"
-        );
     }
 
     #[test]

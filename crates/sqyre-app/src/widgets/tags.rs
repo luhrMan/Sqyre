@@ -66,7 +66,7 @@ fn tag_icon_extra(text_h: f32, has_icon: bool) -> (f32, f32) {
 
 fn pill_outer_size(text: egui::Vec2, has_icon: bool) -> egui::Vec2 {
     let (extra_w, side) = tag_icon_extra(text.y, has_icon);
-    let pad = crate::theme::SPACE_2 * 2.0;
+    let pad = 2.0 * 2.0;
     egui::vec2(text.x + pad + extra_w, text.y.max(side) + pad)
 }
 
@@ -763,7 +763,7 @@ fn tag_chip_editor_impl(
     (edit, widget_rect)
 }
 
-/// Allocate + paint a Small-text pill: `fill` rounded rect, `SPACE_2` padding,
+/// Allocate + paint a Small-text pill: `fill` rounded rect, `2.0` padding,
 /// ink optically centered with [`crate::theme::paint_galley_centered`] (galley
 /// line boxes sit high — centering the mesh like `paint_pill`/`paint_keycap`
 /// keeps the text visually centered). No `Frame`: frame children inherit the
@@ -783,7 +783,7 @@ fn paint_tag_pill_fill(
         egui::TextStyle::Small.resolve(ui.style()),
         fg,
     );
-    let pad = crate::theme::SPACE_2 * 2.0;
+    let pad = 2.0 * 2.0;
     let (_, side) = tag_icon_extra(galley.size().y, icon.is_some());
     let (rect, response) = ui.allocate_exact_size(
         pill_outer_size(galley.size(), icon.is_some()),
@@ -811,7 +811,7 @@ fn paint_tag_pill_fill(
 }
 
 /// One read-only tag pill — same chrome as the editor chips ([`paint_tag_chips`]):
-/// PRIMARY fill, 6px radius, Small contrast text inside a SPACE_2 margin.
+/// PRIMARY fill, 6px radius, Small contrast text inside a 2.0 margin.
 /// `icon` is painted inside the pill ahead of the label when present.
 /// Interaction (hover text, context menu) is the caller's; the returned
 /// response covers the painted pill.
@@ -866,7 +866,7 @@ fn paint_tag_chips(
         );
         let icon = program_icon_for_tag(program_icons, &label).cloned();
         let (icon_extra, _) = tag_icon_extra(label_galley.size().y, icon.is_some());
-        let chip_w = label_galley.size().x + crate::theme::SPACE_2 * 2.0 + icon_extra;
+        let chip_w = label_galley.size().x + 2.0 * 2.0 + icon_extra;
         // `Frame`/`dnd` children expand `region.max_rect` as they allocate, so
         // `available_rect_before_wrap` over-reports space near the pane edge.
         // Wrap when the chip would cross the painted clip instead.
@@ -891,7 +891,7 @@ fn paint_tag_chips(
             let row_right = ui.max_rect().right().min(ui.clip_rect().right());
             let budget = (row_right
                 - ui.cursor().left()
-                - crate::theme::SPACE_2 * 2.0
+                - 2.0 * 2.0
                 - icon_extra
                 - if signed_filters { 10.0 } else { 0.0 })
             .max(20.0);
@@ -968,7 +968,7 @@ fn paint_tag_chips(
                     } else {
                         "Include (+)"
                     };
-                    if crate::widgets::menu_item(ui, flip, true) {
+                    if ui.add_enabled(true, egui::Button::new(flip)).clicked() {
                         toggle = Some(i);
                     }
                 }
@@ -990,7 +990,7 @@ fn paint_tag_chips(
             )
             .size()
             .x
-            + crate::theme::SPACE_2 * 2.0;
+            + 2.0 * 2.0;
         let row_right = ui.max_rect().right().min(ui.clip_rect().right());
         if ui.cursor().left() + chip_w <= row_right {
             paint_tag_pill_fill(ui, &label, fill, None)

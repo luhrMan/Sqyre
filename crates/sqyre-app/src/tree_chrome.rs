@@ -4,8 +4,8 @@ use crate::icon_cache::IconCache;
 use crate::paint_ctx::VarTheme;
 use crate::paint_metrics;
 use crate::theme::{
-    chip_inner_margin, highlight_cursor_fill, highlight_invalid_fill, highlight_owner_fill,
-    highlight_progress_fill, paint_galley_centered, CHIP_PAD_X, CHIP_PAD_Y,
+    highlight_cursor_fill, highlight_invalid_fill, highlight_owner_fill, highlight_progress_fill,
+    paint_galley_centered,
 };
 use crate::var_pills;
 use crate::widgets::elide::{single_line_galley, text_hover_if};
@@ -34,10 +34,9 @@ const PILL_RADIUS: f32 = PILL_OUTER_RADIUS;
 /// Item thumbnail max height — match action cell so rows stay uniform.
 const TARGET_THUMB_MAX_H: f32 = ICON_SIZE;
 /// Cap very wide icons so a row cannot grow unboundedly.
-const TARGET_THUMB_MAX_W: f32 =
-    crate::theme::SPACE_12 + crate::theme::SPACE_8 + crate::theme::SPACE_8 + crate::theme::SPACE_2;
+const TARGET_THUMB_MAX_W: f32 = 12.0 + 8.0 + 8.0 + 2.0;
 /// Tight gap between image-search thumbs (default item_spacing leaves them sparse).
-const TARGET_THUMB_GAP: f32 = crate::theme::SPACE_2;
+const TARGET_THUMB_GAP: f32 = 2.0;
 
 /// Row height for a painted tree label (item thumbs fit in the standard band).
 pub fn action_row_height(_action: &Action, interact_y: f32) -> f32 {
@@ -80,7 +79,10 @@ pub enum RowAction {
 
 /// Menu body for an Else folder row.
 pub(crate) fn else_folder_menu(ui: &mut egui::Ui) -> RowAction {
-    if crate::widgets::menu_item(ui, MENU_DISABLE, true) {
+    if ui
+        .add_enabled(true, egui::Button::new(MENU_DISABLE))
+        .clicked()
+    {
         RowAction::HideElse
     } else {
         RowAction::None
@@ -243,12 +245,11 @@ pub(crate) fn paint_pill_tip(ui: &mut egui::Ui, text: &str, fill: Color32) -> eg
     let fg = contrast_fg(fill);
     let font = egui::TextStyle::Small.resolve(ui.style());
     let full = ui.painter().layout_no_wrap(text.to_owned(), font, fg);
-    let pad = Vec2::new(CHIP_PAD_X * 2.0, CHIP_PAD_Y * 2.0);
+    let pad = Vec2::new(4.0 * 2.0, 2.0 * 2.0);
     if full.size().x + pad.x > ui.available_width() {
         return egui::Frame::new()
             .fill(fill)
             .corner_radius(egui::CornerRadius::same(PILL_RADIUS as u8))
-            .inner_margin(chip_inner_margin())
             .show(ui, |ui| {
                 ui.add(egui::Label::new(egui::RichText::new(text).color(fg)).wrap())
             })
@@ -262,7 +263,7 @@ fn paint_pill(ui: &mut egui::Ui, text: &str, fill: Color32, show_hover: bool) ->
     // available_rect and ignores Align::Center — that drifted pills below the tree icon).
     let fg = contrast_fg(fill);
     let font = egui::TextStyle::Small.resolve(ui.style());
-    let pad = Vec2::new(CHIP_PAD_X * 2.0, CHIP_PAD_Y * 2.0);
+    let pad = Vec2::new(4.0 * 2.0, 2.0 * 2.0);
     let max_width = (ui.clip_rect().right() - ui.cursor().left() - pad.x).max(0.0);
     let full = ui
         .painter()
@@ -419,9 +420,10 @@ pub fn paint_action_row(
                 if visually_disabled {
                     content.set_opacity(DISABLED_ROW_OPACITY);
                 }
-                let row_gap = Vec2::new(spacing, content.spacing().item_spacing.y);
-                crate::widgets::with_item_spacing(&mut content, row_gap, |content| {
+                let _row_gap = Vec2::new(spacing, content.spacing().item_spacing.y);
+                {
                     // Grip first in RTL so it sits on the right edge.
+                    let content = &mut content;
                     content.allocate_ui_with_layout(
                         Vec2::new(type_badge_side(content), row_h),
                         egui::Layout::left_to_right(egui::Align::Center),
@@ -435,7 +437,7 @@ pub fn paint_action_row(
                         Vec2::new(content.available_width().max(0.0), row_h),
                         egui::Layout::left_to_right(egui::Align::Center),
                         |ui| {
-                            crate::widgets::with_item_spacing(ui, row_gap, |ui| {
+                            {
                                 // Same vertical center as the summary pills. `top_down` packs the
                                 // badge to the top of a row that is taller than the icon.
                                 ui.allocate_ui_with_layout(
@@ -465,7 +467,7 @@ pub fn paint_action_row(
                                         // clip last frame scrolls inside this slot so the tree width
                                         // stays capped (egui_ltreeview ratchets on content min-width).
                                         let mut paint = |ui: &mut egui::Ui| {
-                                            crate::widgets::with_item_spacing(ui, row_gap, |ui| {
+                                            {
                                                 let pills = {
                                                     let rev = paint_revision;
                                                     let id = action.id;
@@ -520,7 +522,7 @@ pub fn paint_action_row(
                                                         tip_hovered = true;
                                                     }
                                                 }
-                                            });
+                                            };
                                         };
                                         let overflow_now = if pills_overflow {
                                             let width = ui.available_width().max(1.0);
@@ -556,10 +558,10 @@ pub fn paint_action_row(
                                             .data_mut(|d| d.insert_temp(pills_id, overflow_now));
                                     },
                                 );
-                            });
+                            };
                         },
                     );
-                });
+                };
             }
         },
     );
@@ -593,15 +595,17 @@ pub fn paint_action_row(
     let menu_id = egui::Id::new(("action_row_menu", our_layer, action.id));
     let action_click =
         crate::widgets::rect_context_menu(ui, menu_id, sense_rect, Some(&sense), |ui| {
-            if crate::widgets::menu_item(ui, "Edit", true) {
+            if ui.add_enabled(true, egui::Button::new("Edit")).clicked() {
                 return RowAction::Edit;
             }
-            if show_logs && crate::widgets::menu_item(ui, "Logs", true) {
+            if show_logs && ui.add_enabled(true, egui::Button::new("Logs")).clicked() {
                 return RowAction::Logs;
             }
             if action.has_else_folder()
                 && !action.else_folder_visible()
-                && crate::widgets::menu_item(ui, MENU_ADD_ELSE, true)
+                && ui
+                    .add_enabled(true, egui::Button::new(MENU_ADD_ELSE))
+                    .clicked()
             {
                 return RowAction::AddElse;
             }
@@ -610,7 +614,10 @@ pub fn paint_action_row(
             } else {
                 MENU_DISABLE
             };
-            if crate::widgets::menu_item(ui, enable_label, true) {
+            if ui
+                .add_enabled(true, egui::Button::new(enable_label))
+                .clicked()
+            {
                 return RowAction::ToggleDisabled;
             }
             if crate::widgets::menu_item_danger(ui, "Delete", true) {

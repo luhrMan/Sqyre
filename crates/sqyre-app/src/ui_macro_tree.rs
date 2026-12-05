@@ -64,7 +64,7 @@ pub fn show(app: &mut SqyreApp, ui: &mut egui::Ui, force_openness: Option<bool>)
             // below). auto_shrink false keeps the viewport filled when content is short.
             let scroll_out = crate::widgets::show_scroll_edge(
                 ui,
-                crate::widgets::scroll_vertical()
+                egui::ScrollArea::vertical()
                     .id_salt("macro_tree_scroll")
                     .scroll_source(crate::widgets::SCROLL_SOURCE_NO_DRAG)
                     .auto_shrink([false, false]),

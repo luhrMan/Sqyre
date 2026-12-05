@@ -3,7 +3,7 @@
 use super::{paint_pill, rgba, TARGET_THUMB_GAP, TARGET_THUMB_MAX_H, TARGET_THUMB_MAX_W};
 use crate::icon_cache::IconCache;
 use crate::pickers::attach_item_icon_tooltip;
-use crate::theme::CHIP_PAD_X;
+
 use eframe::egui::{self, Color32, Sense, Vec2};
 use sqyre_domain::{Action, ActionKind};
 use sqyre_persist::CatalogView;
@@ -34,7 +34,7 @@ fn overflow_pill_width(ui: &egui::Ui, hidden: usize) -> f32 {
     let galley = ui
         .painter()
         .layout_no_wrap(format!("+{hidden}"), font, Color32::WHITE);
-    galley.size().x + CHIP_PAD_X * 2.0
+    galley.size().x + 4.0 * 2.0
 }
 
 fn target_thumb_size(
@@ -106,8 +106,8 @@ pub(super) fn paint_image_search_extras(
     );
     let mut tip_hovered = false;
     let pastel = rgba(action_pastel_color(action.type_key(), is_dark));
-    let thumb_gap = egui::vec2(TARGET_THUMB_GAP, ui.spacing().item_spacing.y);
-    crate::widgets::with_item_spacing(ui, thumb_gap, |ui| {
+    let _thumb_gap = egui::vec2(TARGET_THUMB_GAP, ui.spacing().item_spacing.y);
+    {
         let count_pill = paint_pill(
             ui,
             &format!(
@@ -157,13 +157,13 @@ pub(super) fn paint_image_search_extras(
                 tip_hovered = true;
             }
         }
-    });
+    };
     tip_hovered
 }
 
 /// One-row height of the Pick items footer tag strip (tree-sized thumbs).
 pub(crate) fn image_search_tag_filter_strip_height() -> f32 {
-    TARGET_THUMB_MAX_H + crate::theme::SPACE_2 * 2.0
+    TARGET_THUMB_MAX_H + 2.0 * 2.0
 }
 
 /// Include / exclude tag filters as one short row of tree-sized thumbs.
@@ -187,10 +187,10 @@ pub(crate) fn paint_image_search_tag_filter_strip(
     let width = crate::widgets::visible_content_width(ui).max(1.0);
     let slot = width / groups.len() as f32;
     let row_h = image_search_tag_filter_strip_height();
-    let thumb_gap = egui::vec2(TARGET_THUMB_GAP, ui.spacing().item_spacing.y);
+    let _thumb_gap = egui::vec2(TARGET_THUMB_GAP, ui.spacing().item_spacing.y);
     ui.horizontal(|ui| {
         ui.set_min_height(row_h);
-        crate::widgets::with_item_spacing(ui, thumb_gap, |ui| {
+        {
             for group in &groups {
                 let fill = if group.include {
                     crate::theme::tag_include_fill()
@@ -210,10 +210,10 @@ pub(crate) fn paint_image_search_tag_filter_strip(
                         egui::Frame::NONE
                             .fill(fill)
                             .corner_radius(egui::CornerRadius::same(4))
-                            .inner_margin(egui::Margin::same(crate::theme::SPACE_2 as i8))
+                            .inner_margin(egui::Margin::same(2.0 as i8))
                             .show(ui, |ui| {
                                 ui.horizontal(|ui| {
-                                    crate::widgets::with_item_spacing(ui, thumb_gap, |ui| {
+                                    {
                                         ui.label(
                                             egui::RichText::new(group.polarity_label())
                                                 .small()
@@ -227,13 +227,13 @@ pub(crate) fn paint_image_search_tag_filter_strip(
                                             &group.members,
                                             pill,
                                         );
-                                    });
+                                    };
                                 });
                             });
                     },
                 );
             }
-        });
+        };
     });
 }
 
@@ -260,8 +260,8 @@ fn paint_filter_thumbs(
         TARGET_THUMB_GAP,
         overflow_pill_width(ui, members.len()),
     );
-    let thumb_gap = egui::vec2(TARGET_THUMB_GAP, ui.spacing().item_spacing.y);
-    crate::widgets::with_item_spacing(ui, thumb_gap, |ui| {
+    let _thumb_gap = egui::vec2(TARGET_THUMB_GAP, ui.spacing().item_spacing.y);
+    {
         for target in members.iter().take(visible) {
             paint_target_thumb(ui, catalog, icons, target);
         }
@@ -272,7 +272,7 @@ fn paint_filter_thumbs(
         {
             paint_pill(ui, &format!("+{hidden}"), pill, false);
         }
-    });
+    };
 }
 
 /// Inputs for the shared include / exclude summary (view tip and edit tip).
@@ -338,7 +338,7 @@ pub(crate) fn paint_image_search_inclusion(
                 egui::Frame::NONE
                     .fill(fill)
                     .corner_radius(egui::CornerRadius::same(4))
-                    .inner_margin(egui::Margin::same(crate::theme::SPACE_4 as i8))
+                    .inner_margin(egui::Margin::same(4.0 as i8))
                     .show(ui, |ui| {
                         ui.horizontal_wrapped(|ui| {
                             ui.label(egui::RichText::new(group.polarity_label()).small().strong());
@@ -910,7 +910,7 @@ mod tests {
     #[test]
     fn visible_thumbs_fill_available_width() {
         const THUMB: f32 = 18.0;
-        const GAP: f32 = crate::theme::SPACE_2;
+        const GAP: f32 = 2.0;
         const PILL: f32 = 30.0;
         assert_eq!(image_search_visible_thumbs(3, 200.0, THUMB, GAP, PILL), 3);
         assert_eq!(image_search_visible_thumbs(2, 38.0, THUMB, GAP, PILL), 2);

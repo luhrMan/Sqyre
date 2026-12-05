@@ -211,39 +211,7 @@ impl SettingsUi {
             self.ui_scale_apply_pending = false;
         }
 
-        if setting_visible(q, section_hit, SETTING_SPACING) {
-            ui.horizontal(|ui| {
-                ui.label("Spacing:");
-                let mut density = self.settings.ui.ui_density;
-                crate::widgets::show_combo_ui(
-                    ui,
-                    "settings_ui_density",
-                    density.label(),
-                    crate::widgets::ComboUiOpts::default(),
-                    |ui| {
-                        for d in UiDensity::ALL {
-                            ui.selectable_value(&mut density, d, d.label());
-                        }
-                    },
-                )
-                .response
-                .on_hover_text(ht::SET_DENSITY);
-                if density != self.settings.ui.ui_density {
-                    self.settings.ui.ui_density = density;
-                    self.mark_dirty();
-                    Self::apply_appearance(ctx, &self.settings);
-                }
-                if dirty_checkbox(
-                    ui,
-                    &mut self.settings.ui.auto_compact_density,
-                    "Auto-compact",
-                    ht::SET_AUTO_COMPACT,
-                ) {
-                    self.mark_dirty();
-                    Self::apply_appearance(ctx, &self.settings);
-                }
-            });
-        }
+        // Spacing density setting removed; egui owns spacing.
 
         let show_colors = setting_visible(q, section_hit, SETTING_ACTION_COLORS)
             || ACTION_COLOR_CATEGORIES

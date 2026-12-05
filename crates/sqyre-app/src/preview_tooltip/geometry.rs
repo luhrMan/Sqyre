@@ -6,7 +6,7 @@ use image::RgbaImage;
 use sqyre_ports::DesktopRect;
 
 const MIN_CAPTURE_SIZE: i32 = 320;
-const CAPTURE_PADDING: i32 = (crate::theme::SPACE_12 * 4.0) as i32;
+const CAPTURE_PADDING: i32 = (12.0 * 4.0) as i32;
 /// Preview tip panel mins — height shares the compact floater floor.
 const PANEL_MIN_W: f32 = crate::widgets::W_VAR;
 const PANEL_MIN_H: f32 = crate::widgets::FLOATER_MIN_COMPACT[1];
@@ -322,9 +322,7 @@ mod tests {
     fn form_scroll_with_width_cap_does_not_need_h_bar() {
         let ctx = egui::Context::default();
         ctx.set_pixels_per_point(1.5);
-        ctx.all_styles_mut(|style| {
-            style.spacing.scroll = crate::theme::scroll_style();
-        });
+        ctx.all_styles_mut(|_style| {});
         let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(881.0, 560.0));
         let mut content_w = 0.0_f32;
         let mut inner_w = 0.0_f32;

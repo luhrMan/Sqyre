@@ -8,37 +8,31 @@
 pub const LOUPE_SIDE: f32 = 128.0;
 /// Magnification inside the loupe (tool policy).
 pub const LOUPE_ZOOM: f32 = 4.0;
-/// Crosshair / loupe-flip radius (`SPACE_8` + `SPACE_2`).
-pub const RING_RADIUS: f32 = crate::theme::SPACE_8 + crate::theme::SPACE_2;
+/// Crosshair / loupe-flip radius (`8.0` + `2.0`).
+pub const RING_RADIUS: f32 = 8.0 + 2.0;
 /// Loupe frame corner radius.
-pub const LOUPE_CORNER: f32 = crate::theme::SPACE_4;
+pub const LOUPE_CORNER: f32 = 4.0;
 /// Loupe accent stroke width (thicker than overlay hairline — glass frame).
-pub const LOUPE_STROKE: f32 = crate::theme::SPACE_2;
+pub const LOUPE_STROKE: f32 = 2.0;
 /// Underlay outline weight outside the accent hairline.
-pub const OUTLINE_UNDERLAY: f32 = crate::theme::SPACE_2 + crate::overlay_chrome::HAIRLINE;
+pub const OUTLINE_UNDERLAY: f32 = 2.0 + crate::overlay_chrome::HAIRLINE;
 
 #[cfg(test)]
 mod tests {
     #[test]
     fn loupe_chrome_uses_shared_tokens() {
-        assert_eq!(
-            super::RING_RADIUS,
-            crate::theme::SPACE_8 + crate::theme::SPACE_2
-        );
-        assert_eq!(super::LOUPE_CORNER, crate::theme::SPACE_4);
-        assert_eq!(super::LOUPE_STROKE, crate::theme::SPACE_2);
+        assert_eq!(super::RING_RADIUS, 8.0 + 2.0);
+        assert_eq!(super::LOUPE_CORNER, 4.0);
+        assert_eq!(super::LOUPE_STROKE, 2.0);
         assert_eq!(
             super::OUTLINE_UNDERLAY,
-            crate::theme::SPACE_2 + crate::overlay_chrome::HAIRLINE
+            2.0 + crate::overlay_chrome::HAIRLINE
         );
         // Tool policy — intentionally off the 2/4/8/12 spacing ladder.
         assert_eq!(super::LOUPE_SIDE, 128.0);
         assert_eq!(super::LOUPE_ZOOM, 4.0);
         // Bar chrome uses the shared overlay panel corner / hairline.
-        assert_eq!(
-            crate::overlay_chrome::PANEL_CORNER,
-            crate::theme::DENSE_GAP as u8
-        );
+        assert_eq!(crate::overlay_chrome::PANEL_CORNER, 6.0 as u8);
         assert_eq!(crate::overlay_chrome::HAIRLINE, 1.0);
     }
 }

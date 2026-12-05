@@ -550,9 +550,7 @@ pub(crate) fn settings_folder_btn(ui: &mut egui::Ui, tip: &str) -> egui::Respons
 
 /// Bold title for a group of settings within a section page.
 pub(crate) fn subsection_heading(ui: &mut egui::Ui, first: &mut bool, title: &str) {
-    if !std::mem::take(first) {
-        crate::theme::add_section_gap(ui);
-    }
+    std::mem::take(first);
     ui.label(egui::RichText::new(title).strong());
 }
 

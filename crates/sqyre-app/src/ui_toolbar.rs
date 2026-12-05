@@ -68,7 +68,7 @@ fn brand_header(app: &mut SqyreApp, ui: &mut egui::Ui) {
 
     // Top inset so name/tag fields are not flush with the panel edge (brand
     // glyph already sits inside its hit pad; the mid strip needs the same 2px).
-    ui.add_space(theme::SPACE_2);
+    ui.add_space(2.0);
 
     ui.vertical(|ui| {
         let _ = paint_brand_button(app, ui);
@@ -115,15 +115,15 @@ fn brand_header(app: &mut SqyreApp, ui: &mut egui::Ui) {
                         // (top panels often report 0).
                         ui.scope(|ui| {
                             ui.set_width(mid_w);
-                            let dense = egui::vec2(ui.spacing().item_spacing.x, theme::SPACE_2);
-                            crate::widgets::with_item_spacing(ui, dense, |ui| {
+                            let _dense = egui::vec2(ui.spacing().item_spacing.x, 2.0);
+                            {
                                 ui.with_layout(
                                     egui::Layout::left_to_right(egui::Align::Min),
                                     |ui| {
                                         paint_name_and_tags(app, ui, idx, !running);
                                     },
                                 );
-                            });
+                            };
                         });
                     }
                 }
@@ -134,7 +134,7 @@ fn brand_header(app: &mut SqyreApp, ui: &mut egui::Ui) {
 
 /// Brand / command palette hit target at the top-left of the window.
 /// Hit size matches [`crate::widgets::pair_row_height`] (name/tag pair frames);
-/// the glyph is inset by [`theme::SPACE_2`] so hover chrome has pad around the
+/// the glyph is inset by [`2.0`] so hover chrome has pad around the
 /// shield. While a macro runs the shield keeps its outline and the S becomes
 /// the animated trace spinner shared with overlay buttons and loading slots.
 fn paint_brand_button(app: &mut SqyreApp, ui: &mut egui::Ui) -> egui::Rect {
@@ -153,7 +153,7 @@ fn paint_brand_button(app: &mut SqyreApp, ui: &mut egui::Ui) -> egui::Rect {
     let (hit_rect, icon_resp) =
         ui.allocate_exact_size(egui::Vec2::splat(side), egui::Sense::click());
     // Inset glyph so the hover/press frame does not hug the shield edge.
-    let icon_rect = hit_rect.shrink(theme::SPACE_2);
+    let icon_rect = hit_rect.shrink(2.0);
     let icon_resp = icon_resp
         .on_hover_text(brand_tip)
         .on_hover_cursor(egui::CursorIcon::PointingHand);
@@ -487,7 +487,10 @@ fn paint_hotkey_menu(app: &mut SqyreApp, ui: &mut egui::Ui, idx: usize, running:
 /// plus a third option returning the macro tree to the middle pane.
 pub fn paint_builder_buttons(app: &mut SqyreApp, ui: &mut egui::Ui) {
     for entry in crate::command_palette::builder_menu_entries() {
-        if crate::widgets::menu_item(ui, &entry.label, true) {
+        if ui
+            .add_enabled(true, egui::Button::new(&entry.label))
+            .clicked()
+        {
             app.run_command(ui.ctx(), entry.kind);
         }
     }

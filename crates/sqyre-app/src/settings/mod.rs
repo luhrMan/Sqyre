@@ -12,7 +12,7 @@ use sqyre_persist::{
 };
 use sqyre_persist::{
     move_dir, set_sqyre_dir_override, sqyre_dir, Database, HotkeyWhileRunning, ImportMode,
-    ProgramCatalog, UiDensity, UiFontFamily, UserSettings, DEFAULT_UI_FONT_SIZE, DEFAULT_UI_SCALE,
+    ProgramCatalog, UiFontFamily, UserSettings, DEFAULT_UI_FONT_SIZE, DEFAULT_UI_SCALE,
     MAX_UI_SCALE, MIN_UI_SCALE,
 };
 
@@ -342,18 +342,8 @@ impl SettingsUi {
         style
             .text_styles
             .insert(TextStyle::Monospace, egui::FontId::monospace(mono_base));
-        // Thin opaque floating bars: always visible when content overflows
-        // (including horizontal), instead of fully dormant until hover.
-        style.spacing.scroll = crate::theme::scroll_style();
-        // Top/right/bottom menu/window pad is SCROLL_HOST_TRAILING (spacing-roles map).
-        crate::theme::apply_scroll_host_spacing(&mut style);
-        // egui's 10pt corner grab radius puts a 20×20 hit rect on top of any
-        // widget near a dialog's bottom-right corner — shrink it so widgets
-        // there keep their clicks. The grip stays paint/interact only and
-        // takes no layout space.
-        style.interaction.resize_grab_radius_corner = crate::theme::WINDOW_RESIZE_GRAB_RADIUS;
+        // Spacing customs removed; egui owns scroll style, margins, spacing.
         ctx.set_global_style(style);
-        Self::apply_spacing(ctx, settings);
     }
 
     /// Browser-style Ctrl+`+`/`=`/`-`/`0`: edits and persists `ui_scale`
@@ -387,66 +377,6 @@ impl SettingsUi {
         self.settings.ui.ui_scale = scale;
         self.persist();
         Self::apply_appearance(ctx, &self.settings);
-    }
-
-    /// Viewport width (points) at or below which auto-compact kicks in.
-    /// Same editor-floater rung as the settings window min width.
-    const AUTO_COMPACT_WIDTH: f32 = crate::widgets::FLOATER_MIN_EDITOR[0];
-
-    /// Density for the current viewport: the chosen one, or Compact when the
-    /// window is narrow and `auto_compact_density` is on. Gap tokens stay in
-    /// points — they do not scale with resolution.
-    fn effective_density(ctx: &egui::Context, settings: &UserSettings) -> UiDensity {
-        Self::density_for(
-            settings.ui.ui_density,
-            settings.ui.auto_compact_density,
-            ctx.content_rect().width(),
-        )
-    }
-
-    /// Density after the narrow-viewport auto-compact rule.
-    fn density_for(density: UiDensity, auto_compact: bool, viewport_width: f32) -> UiDensity {
-        if auto_compact && viewport_width <= Self::AUTO_COMPACT_WIDTH {
-            UiDensity::Compact
-        } else {
-            density
-        }
-    }
-
-    fn effective_gaps(ctx: &egui::Context, settings: &UserSettings) -> crate::theme::DensityGaps {
-        let d = Self::effective_density(ctx, settings);
-        crate::theme::DensityGaps::new(d.section_gap(), d.element_gap())
-    }
-
-    /// Push the effective gaps into the egui `Spacing` (one place, instead of
-    /// per-row `spacing_mut` overrides) and into [`crate::theme::set_density`].
-    ///
-    /// Only *gaps* follow density — point sizes (hit areas, icon buttons, card
-    /// dimensions) stay fixed, with `interact_size` kept at egui's defaults so
-    /// tree/list rows don't inflate. `text_edit_width` narrows under Compact
-    /// so single-line fields fit phone-width panes instead of clipping.
-    fn apply_spacing(ctx: &egui::Context, settings: &UserSettings) {
-        let d = Self::effective_density(ctx, settings);
-        let gaps = crate::theme::DensityGaps::new(d.section_gap(), d.element_gap());
-        let mut style = (*ctx.global_style()).clone();
-        // `item_spacing` IS the element gap: widgets sit `element` points
-        // apart with no per-row overrides. `add_section_gap` tops sections up.
-        style.spacing.item_spacing = egui::vec2(gaps.element, gaps.element);
-        style.spacing.text_edit_width = if d == UiDensity::Compact {
-            200.0
-        } else {
-            280.0
-        };
-        ctx.set_global_style(style);
-        crate::theme::set_density(ctx, gaps);
-    }
-
-    /// Keep the applied gaps in sync with the viewport size — cheap no-op until
-    /// the window crosses [`Self::AUTO_COMPACT_WIDTH`]. Runs each frame.
-    pub fn sync_density(ctx: &egui::Context, settings: &UserSettings) {
-        if crate::theme::density(ctx) != Self::effective_gaps(ctx, settings) {
-            Self::apply_spacing(ctx, settings);
-        }
     }
 
     /// Load action-color overrides from settings into the domain map.
@@ -531,7 +461,7 @@ impl SettingsUi {
             self.active_section = visible[0];
         }
         let permissions_missing = self.permissions_missing();
-        crate::widgets::scroll_vertical()
+        egui::ScrollArea::vertical()
             .id_salt("settings_sections")
             .show(ui, |ui| {
                 for section in visible.iter().copied() {
@@ -673,10 +603,8 @@ impl SettingsUi {
                     SettingsSection::Permissions => self.draw_permissions(ui, ctx, &q, section_hit),
                     SettingsSection::Data => {
                         self.draw_data(ui, data.db, data.macros, data.catalog, &q, section_hit);
-                        if setting_visible(&q, section_hit, DATA_LOCATION)
-                            && setting_visible(&q, section_hit, DATA_BACKUP)
-                        {
-                            crate::theme::add_section_gap(ui);
+                        if setting_visible(&q, section_hit, DATA_LOCATION) {
+                            setting_visible(&q, section_hit, DATA_BACKUP);
                         }
                         self.draw_backup(ui, data.db, data.macros, data.catalog, &q, section_hit);
                     }
@@ -718,19 +646,15 @@ mod tests {
 
     #[test]
     fn narrow_viewport_compacts_only_when_enabled() {
-        use UiDensity::*;
-        let threshold = crate::widgets::FLOATER_MIN_EDITOR[0];
-        assert_eq!(SettingsUi::AUTO_COMPACT_WIDTH, threshold);
-        assert_eq!(SettingsUi::density_for(Spaced, true, 360.0), Compact);
-        assert_eq!(SettingsUi::density_for(Spaced, false, 360.0), Spaced);
-        assert_eq!(SettingsUi::density_for(Spaced, true, threshold), Compact);
-        assert_eq!(
-            SettingsUi::density_for(Spaced, true, threshold + 1.0),
-            Spaced
-        );
-        assert_eq!(SettingsUi::density_for(Spaced, true, 960.0), Spaced);
-        // Compact is idempotent — already-compact users see no change.
-        assert_eq!(SettingsUi::density_for(Compact, true, 360.0), Compact);
+        // Spacing density (`UiDensity`, narrow-viewport auto-compact) removed;
+        // egui owns spacing. Keep test asserting apply_appearance leaves egui
+        // default spacing untouched at narrow widths.
+        let ctx = egui::Context::default();
+        let settings = UserSettings::default();
+        let before = ctx.global_style().as_ref().spacing.item_spacing;
+        SettingsUi::apply_appearance(&ctx, &settings);
+        let after = ctx.global_style().as_ref().spacing.item_spacing;
+        assert_eq!(before, after);
     }
 
     #[test]

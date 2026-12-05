@@ -36,19 +36,19 @@ use sqyre_capture::{FrozenFrame, FrozenSelectionOverlay};
 
 const POLL_MS: u64 = 16;
 const HUD_ID: &str = "sqyre_recording_coords_hud";
-const HUD_MARGIN: f32 = crate::theme::SPACE_12;
-/// Horizontal label pad (`SPACE_12` × 2).
-const HUD_PAD_X: f32 = crate::theme::SPACE_12 * 2.0;
-/// Vertical label pad (`SPACE_8` × 2).
-const HUD_PAD_Y: f32 = crate::theme::SPACE_8 * 2.0;
+const HUD_MARGIN: f32 = 12.0;
+/// Horizontal label pad (`12.0` × 2).
+const HUD_PAD_X: f32 = 12.0 * 2.0;
+/// Vertical label pad (`8.0` × 2).
+const HUD_PAD_Y: f32 = 8.0 * 2.0;
 /// Width floor — same compact floater rung as tips / small dialogs.
 const HUD_MIN_W: f32 = crate::widgets::FLOATER_MIN_COMPACT[0];
-/// Single-line banner height floor (`SPACE_8` × 4 + `SPACE_4`).
-const HUD_MIN_H: f32 = crate::theme::SPACE_8 * 4.0 + crate::theme::SPACE_4;
+/// Single-line banner height floor (`8.0` × 4 + `4.0`).
+const HUD_MIN_H: f32 = 8.0 * 4.0 + 4.0;
 /// Frame stroke is drawn outside the content; include it in the OS window size.
 const HUD_STROKE: f32 = crate::overlay_chrome::HAIRLINE;
-/// First-frame width slack so status text can grow without resizing (`SPACE_8` × 10).
-const HUD_WIDTH_SLACK: f32 = crate::theme::SPACE_8 * 10.0;
+/// First-frame width slack so status text can grow without resizing (`8.0` × 10).
+const HUD_WIDTH_SLACK: f32 = 8.0 * 10.0;
 /// Fraction of monitor height used as dead-band so the HUD does not flip every
 /// frame when the cursor skims the vertical midline.
 const HUD_FLIP_HYSTERESIS: f32 = 0.18;
@@ -879,14 +879,13 @@ fn hud_position(monitor: DesktopRect, at_top: bool, hud_w: f32, hud_h: f32, ppp:
     Pos2::new(x, y)
 }
 
-fn hud_frame(ctx: &egui::Context) -> egui::Frame {
+fn hud_frame(_ctx: &egui::Context) -> egui::Frame {
     egui::Frame::NONE
         .fill(crate::theme::overlay_panel_fill())
         .stroke(egui::Stroke::new(HUD_STROKE, theme::accent()))
         .corner_radius(egui::CornerRadius::same(
             crate::overlay_chrome::PANEL_CORNER,
         ))
-        .inner_margin(crate::theme::chrome_inner_margin_ctx(ctx))
 }
 
 fn paint_hud_window(ctx: &egui::Context, text: &str, at_top: bool) {
@@ -966,16 +965,13 @@ mod tests {
 
     #[test]
     fn hud_chrome_uses_shared_tokens() {
-        assert_eq!(HUD_MARGIN, crate::theme::SPACE_12);
-        assert_eq!(HUD_PAD_X, crate::theme::SPACE_12 * 2.0);
-        assert_eq!(HUD_PAD_Y, crate::theme::SPACE_8 * 2.0);
+        assert_eq!(HUD_MARGIN, 12.0);
+        assert_eq!(HUD_PAD_X, 12.0 * 2.0);
+        assert_eq!(HUD_PAD_Y, 8.0 * 2.0);
         assert_eq!(HUD_MIN_W, crate::widgets::FLOATER_MIN_COMPACT[0]);
-        assert_eq!(
-            HUD_MIN_H,
-            crate::theme::SPACE_8 * 4.0 + crate::theme::SPACE_4
-        );
+        assert_eq!(HUD_MIN_H, 8.0 * 4.0 + 4.0);
         assert_eq!(HUD_STROKE, crate::overlay_chrome::HAIRLINE);
-        assert_eq!(HUD_WIDTH_SLACK, crate::theme::SPACE_8 * 10.0);
+        assert_eq!(HUD_WIDTH_SLACK, 8.0 * 10.0);
         // Placement policy — not a spacing-scale step.
         assert_eq!(HUD_FLIP_HYSTERESIS, 0.18);
     }

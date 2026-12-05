@@ -234,7 +234,7 @@ pub(crate) fn string_steppers(
 /// Rasterized S-stroke glyph for one stepper half, cached per `Context`.
 pub(crate) fn stepper_texture(ui: &Ui, up: bool) -> Option<TextureHandle> {
     let id = egui::Id::new(("sqyre_num_entry_stepper", up));
-    if let Some(tex) = ui.ctx().data_mut(|d| d.get_persisted::<TextureHandle>(id)) {
+    if let Some(tex) = ui.ctx().data_mut(|d| d.get_temp::<TextureHandle>(id)) {
         return Some(tex);
     }
     let svg = if up {
@@ -253,7 +253,7 @@ pub(crate) fn stepper_texture(ui: &Ui, up: bool) -> Option<TextureHandle> {
         image,
         TextureOptions::LINEAR.with_mipmap_mode(Some(egui::TextureFilter::Linear)),
     );
-    ui.ctx().data_mut(|d| d.insert_persisted(id, tex.clone()));
+    ui.ctx().data_mut(|d| d.insert_temp(id, tex.clone()));
     Some(tex)
 }
 

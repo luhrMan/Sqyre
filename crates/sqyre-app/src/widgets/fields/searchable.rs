@@ -305,7 +305,7 @@ fn searchable_popup_width(
     } else {
         0.0
     };
-    let pad = ui.spacing().button_padding.x * 2.0 + crate::theme::SPACE_8;
+    let pad = ui.spacing().button_padding.x * 2.0 + 8.0;
     let width = widest + icon + pad;
     let cap = (ui.ctx().content_rect().width() * 0.5).max(ui.spacing().combo_width);
     width.min(cap)

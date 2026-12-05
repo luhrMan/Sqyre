@@ -228,7 +228,6 @@ impl PermissionsPanel {
             .weak()
             .small(),
         );
-        crate::theme::add_section_gap(ui);
 
         if let Some(err) = &self.error {
             crate::widgets::error_icon(ui, err);
@@ -279,7 +278,6 @@ impl PermissionsPanel {
                 }
                 PermissionRowAction::None => {}
             }
-            crate::theme::add_section_gap(ui);
         }
     }
 }

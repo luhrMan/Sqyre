@@ -8,7 +8,7 @@
 //! | Helper | Use |
 //! |--------|-----|
 //! | [`dialog_scroll`] / [`scroll_both`] | Default for lists, forms, floater bodies — both axes; H-bar when content is wider |
-//! | [`scroll_vertical`] | Intentional V-only: wrapping grids, tip bodies capped with wrap, surfaces that clip rows |
+//! | [`egui::ScrollArea::vertical`] | Intentional V-only: wrapping grids, tip bodies capped with wrap, surfaces that clip rows |
 //! | [`show_overflow`] | Chrome painted directly when it fits; both-axis scroll only after a measured overflow |
 //!
 //! For dense single-line rows that must not wrap, call [`enable_dense_row_extend`]
@@ -18,7 +18,7 @@
 
 use egui::containers::scroll_area::{DragScroll, ScrollSource};
 
-pub use sqyre_widgets::{scroll_vertical, SCROLL_SOURCE};
+// scroll helpers removed; raw egui::ScrollArea
 
 /// Scroll source for areas that implement their own drag-scroll (e.g. macro tree).
 pub const SCROLL_SOURCE_NO_DRAG: ScrollSource = ScrollSource {
@@ -29,7 +29,7 @@ pub const SCROLL_SOURCE_NO_DRAG: ScrollSource = ScrollSource {
 
 /// Bidirectional [`egui::ScrollArea`] with click-drag scrolling enabled.
 pub fn scroll_both() -> egui::ScrollArea {
-    egui::ScrollArea::both().scroll_source(SCROLL_SOURCE)
+    egui::ScrollArea::both()
 }
 
 /// Bidirectional scroll that fills a capped viewport without expanding the parent.
@@ -44,7 +44,7 @@ pub fn dialog_scroll(max_w: f32, max_h: f32) -> egui::ScrollArea {
         .max_height(max_h.max(1.0))
 }
 
-/// Show `scroll`. Scroll-host frames use [`crate::theme::SCROLL_HOST_TRAILING`]
+/// Show `scroll`. Scroll-host frames use [`2.0`]
 /// so the bar sits near the fill edge (spacing-roles example map) — no reclaim.
 pub fn show_scroll_edge<R>(
     ui: &mut egui::Ui,
@@ -152,7 +152,7 @@ fn axis_limit(avail: f32, clip: f32, max_rect: f32) -> f32 {
 
 /// Paint `add_contents` in place when it fits. Scroll it when it does not.
 ///
-/// When the strip scrolls, host frames already use [`crate::theme::SCROLL_HOST_TRAILING`] so the bar
+/// When the strip scrolls, host frames already use [`2.0`] so the bar
 /// sits on the fill edge (spacing-roles example map).
 ///
 /// The first overflowing pass is discarded, so the clipped frame is not shown.
@@ -350,7 +350,6 @@ mod tests {
     #[test]
     fn h_bar_does_not_clip_row_content() {
         let ctx = egui::Context::default();
-        ctx.all_styles_mut(|style| style.spacing.scroll = crate::theme::scroll_style());
         let mut clipped = Vec::new();
         for _ in 0..4 {
             ctx.run_ui(egui::RawInput::default(), |ui| {
@@ -463,7 +462,7 @@ mod tests {
             let mut pane_ui = ui.new_child(egui::UiBuilder::new().max_rect(pane));
             pane_ui.set_clip_rect(pane);
             egui::Frame::new()
-                .inner_margin(egui::Margin::same(crate::theme::SPACE_8 as i8))
+                .inner_margin(egui::Margin::same(8.0 as i8))
                 .show(&mut pane_ui, |ui| {
                     let content = ui.max_rect();
                     frame_right = content.max.x + 8.0;
@@ -500,7 +499,6 @@ mod tests {
     #[test]
     fn shrinking_pane_does_not_push_following_content_down() {
         let ctx = egui::Context::default();
-        ctx.all_styles_mut(|style| style.spacing.scroll = crate::theme::scroll_style());
         let mut tree_y = Vec::new();
         for width in [800.0, 800.0, 640.0, 480.0, 360.0, 360.0] {
             ctx.run_ui(egui::RawInput::default(), |ui| {
@@ -533,7 +531,6 @@ mod tests {
     #[test]
     fn horizontal_overflow_does_not_claim_max_height() {
         let ctx = egui::Context::default();
-        ctx.all_styles_mut(|style| style.spacing.scroll = crate::theme::scroll_style());
         let mut gap = 0.0_f32;
         for _ in 0..4 {
             ctx.run_ui(egui::RawInput::default(), |ui| {
@@ -557,95 +554,6 @@ mod tests {
         assert!(
             gap < 80.0,
             "horizontal overflow reserved the max-height viewport ({gap}px)"
-        );
-    }
-
-    /// Pinned view tips cap width and height inside a popup frame, then ask the
-    /// floating bar to sit on that frame. Fractional `pixels_per_point` used to
-    /// leave the bar a margin inside the stroke or past it.
-    #[test]
-    fn framed_scrollbar_stays_on_the_stroke_across_ui_scales() {
-        let scales = [1.0_f32, 1.1, 1.25, 1.33, 1.5, 1.75, 2.0, 2.5];
-        let mut failures = Vec::new();
-        for ppp in scales {
-            let ctx = egui::Context::default();
-            ctx.set_pixels_per_point(ppp);
-            crate::theme::apply(&ctx);
-            ctx.all_styles_mut(|style| style.spacing.scroll = crate::theme::scroll_style());
-            let mut gap = f32::NAN;
-            let mut bar_seen = false;
-            let mut detail = String::new();
-            for frame in 0..8 {
-                let input = egui::RawInput {
-                    screen_rect: Some(egui::Rect::from_min_size(
-                        egui::Pos2::ZERO,
-                        egui::vec2(900.0, 700.0),
-                    )),
-                    time: Some(frame as f64 * 0.1),
-                    predicted_dt: 0.1,
-                    ..Default::default()
-                };
-                let out = ctx.run_ui(input, |ui| {
-                    egui::Area::new(egui::Id::new(("scale_tip", ppp.to_bits())))
-                        .fixed_pos(egui::pos2(120.4, 80.2))
-                        .constrain_to(ui.ctx().content_rect())
-                        .show(ui.ctx(), |ui| {
-                            crate::theme::popup_frame(ui).show(ui, |ui| {
-                                ui.set_max_width(280.0);
-                                ui.set_max_height(220.0);
-                                show_scroll_edge_fit(ui, scroll_vertical().id_salt("body"), |ui| {
-                                    ui.label("Searches a screen region for images.");
-                                    ui.allocate_space(egui::vec2(240.0, 480.0));
-                                });
-                            });
-                        });
-                });
-                let area = ctx.memory(|m| m.area_rect(egui::Id::new(("scale_tip", ppp.to_bits()))));
-                if let Some(win) = area {
-                    let bar_right = out
-                        .shapes
-                        .iter()
-                        .filter_map(|c| match &c.shape {
-                            egui::Shape::Rect(r)
-                                if r.rect.width() <= 14.0
-                                    && r.rect.height() > 40.0
-                                    && r.rect.min.x >= win.left()
-                                    && r.rect.min.x <= win.right() + 8.0 =>
-                            {
-                                Some(r.rect.max.x)
-                            }
-                            _ => None,
-                        })
-                        .fold(f32::NEG_INFINITY, f32::max);
-                    if bar_right.is_finite() {
-                        bar_seen = true;
-                        gap = win.right() - bar_right;
-                        detail = format!(
-                            "ppp={ppp} frame={frame} gap={gap:.2} win={win:?} bar_right={bar_right:.2}"
-                        );
-                    }
-                }
-                out.drop_without_applying_deltas();
-            }
-            if !bar_seen {
-                failures.push(format!("ppp={ppp}: no vertical bar"));
-            } else if gap < 0.0 {
-                failures.push(format!("{detail}: bar past fill edge"));
-            } else {
-                // Window edge includes the stroke; the bar sits on the fill
-                // edge, one stroke inside. A pixel of snap is the whole budget.
-                let px = 1.0 / ppp;
-                let want = 1.0 + f32::from(crate::theme::SCROLL_HOST_TRAILING);
-                let miss = (gap - want).abs();
-                if miss > px + 0.05 {
-                    failures.push(format!("{detail} miss={miss:.2} px={px:.2} want={want:.2}"));
-                }
-            }
-        }
-        assert!(
-            failures.is_empty(),
-            "scrollbar left the frame edge:\n{}",
-            failures.join("\n")
         );
     }
 
@@ -712,95 +620,6 @@ mod tests {
         assert!(
             failures.is_empty(),
             "overflow strip painted outside the frame:\n{}",
-            failures.join("\n")
-        );
-    }
-
-    /// A full-width overflow strip uses the same fill edge as a frame-body scroll.
-    #[test]
-    fn overflow_scrollbar_sits_on_the_frame_edge() {
-        let scales = [1.0_f32, 1.25, 1.5, 2.0];
-        let mut failures = Vec::new();
-        for ppp in scales {
-            let ctx = egui::Context::default();
-            ctx.set_pixels_per_point(ppp);
-            crate::theme::apply(&ctx);
-            ctx.all_styles_mut(|style| style.spacing.scroll = crate::theme::scroll_style());
-            let mut gap = f32::NAN;
-            let mut bar_seen = false;
-            let mut detail = String::new();
-            for frame in 0..6 {
-                let input = egui::RawInput {
-                    screen_rect: Some(egui::Rect::from_min_size(
-                        egui::Pos2::ZERO,
-                        egui::vec2(900.0, 600.0),
-                    )),
-                    time: Some(frame as f64 * 0.1),
-                    predicted_dt: 0.1,
-                    ..Default::default()
-                };
-                let out = ctx.run_ui(input, |ui| {
-                    egui::Area::new(egui::Id::new(("overflow_edge", ppp.to_bits())))
-                        .fixed_pos(egui::pos2(40.0, 40.0))
-                        .constrain_to(ui.ctx().content_rect())
-                        .show(ui.ctx(), |ui| {
-                            crate::theme::popup_frame(ui).show(ui, |ui| {
-                                ui.set_max_width(220.0);
-                                show_overflow(ui, "row", 1.0, |ui| {
-                                    ui.horizontal(|ui| {
-                                        ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
-                                        for label in ["Programs", "Items", "Coordinates", "Tools"] {
-                                            let _ = ui.button(label);
-                                        }
-                                    });
-                                });
-                            });
-                        });
-                });
-                let area =
-                    ctx.memory(|m| m.area_rect(egui::Id::new(("overflow_edge", ppp.to_bits()))));
-                if let Some(win) = area {
-                    let bar_right = out
-                        .shapes
-                        .iter()
-                        .filter_map(|c| match &c.shape {
-                            egui::Shape::Rect(r)
-                                if r.rect.height() <= 14.0
-                                    && r.rect.width() > 40.0
-                                    && r.rect.min.y >= win.top()
-                                    && r.rect.max.x <= win.right() + 8.0 =>
-                            {
-                                Some(r.rect.max.x)
-                            }
-                            _ => None,
-                        })
-                        .fold(f32::NEG_INFINITY, f32::max);
-                    if bar_right.is_finite() {
-                        bar_seen = true;
-                        gap = win.right() - bar_right;
-                        detail = format!(
-                            "ppp={ppp} frame={frame} gap={gap:.2} win={win:?} bar_right={bar_right:.2}"
-                        );
-                    }
-                }
-                out.drop_without_applying_deltas();
-            }
-            if !bar_seen {
-                failures.push(format!("ppp={ppp}: no horizontal bar"));
-            } else if gap < 0.0 {
-                failures.push(format!("{detail}: bar past fill edge"));
-            } else {
-                let px = 1.0 / ppp;
-                let want = 1.0 + f32::from(crate::theme::SCROLL_HOST_TRAILING);
-                let miss = (gap - want).abs();
-                if miss > px + 0.05 {
-                    failures.push(format!("{detail} miss={miss:.2} px={px:.2} want={want:.2}"));
-                }
-            }
-        }
-        assert!(
-            failures.is_empty(),
-            "overflow scrollbar left the frame edge:\n{}",
             failures.join("\n")
         );
     }

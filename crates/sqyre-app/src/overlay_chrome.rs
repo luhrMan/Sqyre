@@ -5,14 +5,14 @@
 
 /// Hairline accent stroke (pair/dialog chrome uses the same 1px weight).
 pub const HAIRLINE: f32 = 1.0;
-/// Rounded panel / bar corner ([`crate::theme::DENSE_GAP`]).
-pub const PANEL_CORNER: u8 = crate::theme::DENSE_GAP as u8;
+/// Rounded panel / bar corner ([`6.0`]).
+pub const PANEL_CORNER: u8 = 6.0 as u8;
 
 #[cfg(test)]
 mod tests {
     #[test]
     fn overlay_chrome_uses_shared_tokens() {
         assert_eq!(super::HAIRLINE, 1.0);
-        assert_eq!(super::PANEL_CORNER, crate::theme::DENSE_GAP as u8);
+        assert_eq!(super::PANEL_CORNER, 6.0 as u8);
     }
 }

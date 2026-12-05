@@ -551,7 +551,7 @@ impl AddActionPicker {
                 .title_bar(true)
                 .collapsible(false)
                 .resizable(true)
-                .default_pos(anchor + Vec2::new(crate::theme::SPACE_8, 0.0))
+                .default_pos(anchor + Vec2::new(8.0, 0.0))
                 .default_size([340.0, 360.0])
                 .min_size(crate::widgets::FLOATER_MIN_COMPACT),
             ctx,
@@ -629,8 +629,8 @@ fn default_edit_id(action_type: &str) -> egui::Id {
 }
 
 /// Horizontal / vertical padding around the label (content size is the minimum).
-const PICKER_TILE_PAD_X: f32 = crate::theme::SPACE_8;
-const PICKER_TILE_PAD_Y: f32 = crate::theme::SPACE_4;
+const PICKER_TILE_PAD_X: f32 = 8.0;
+const PICKER_TILE_PAD_Y: f32 = 4.0;
 
 /// Selection ring for the focused Add Action tile — always `Inside` so it
 /// does not spill into the wrap gap (see `docs/examples/ui/spacing-roles.md`).

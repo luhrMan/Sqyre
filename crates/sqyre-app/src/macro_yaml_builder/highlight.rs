@@ -6,7 +6,7 @@ use std::sync::Arc;
 use eframe::egui::{self, text::LayoutJob, Color32, FontId, Galley, TextFormat};
 use sqyre_ui_model::nested_var_ref_color;
 
-use crate::theme::{accent, contrast_fg, ok_fg, rgba, syntax_literal, SPACE_4, SPACE_8};
+use crate::theme::{accent, contrast_fg, ok_fg, rgba, syntax_literal};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Tok {
@@ -201,7 +201,7 @@ pub(super) fn gutter_width(ui: &egui::Ui, text: &str) -> f32 {
     let digits = (text.matches('\n').count() + 1).to_string().len().max(2);
     let font = egui::TextStyle::Monospace.resolve(ui.style());
     let digit_w = ui.fonts_mut(|f| f.glyph_width(&font, '0'));
-    digit_w * digits as f32 + SPACE_8 + SPACE_4
+    digit_w * digits as f32 + 8.0 + 4.0
 }
 
 /// Paint line numbers into the editor's left margin (`gutter` wide);
@@ -216,7 +216,7 @@ pub(super) fn paint_gutter(
     let painter = ui.painter_at(rect);
     let font = egui::TextStyle::Monospace.resolve(ui.style());
     let visuals = ui.visuals();
-    let line_x = rect.left() + gutter - SPACE_4;
+    let line_x = rect.left() + gutter - 4.0;
     painter.vline(
         line_x,
         rect.y_range(),
@@ -234,7 +234,7 @@ pub(super) fn paint_gutter(
                 visuals.weak_text_color()
             };
             painter.text(
-                egui::pos2(line_x - SPACE_4, y),
+                egui::pos2(line_x - 4.0, y),
                 egui::Align2::RIGHT_TOP,
                 (line + 1).to_string(),
                 font.clone(),

@@ -31,8 +31,8 @@ use crate::screen_pick_chrome::{
     LOUPE_CORNER, LOUPE_SIDE, LOUPE_STROKE, LOUPE_ZOOM, OUTLINE_UNDERLAY, RING_RADIUS,
 };
 
-const MARGIN: f32 = crate::theme::SPACE_12;
-const BAR_PAD: i8 = crate::theme::SPACE_4 as i8;
+const MARGIN: f32 = 12.0;
+const BAR_PAD: i8 = 4.0 as i8;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Mode {

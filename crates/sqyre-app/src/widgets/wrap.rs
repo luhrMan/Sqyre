@@ -10,14 +10,6 @@
 //!   instead of moving to the next row.
 
 use eframe::egui;
-pub use sqyre_widgets::with_item_spacing;
-
-/// Dense-cluster spacing ([`crate::theme::SPACE_2`]) for icon packs, thumb strips, pill segments.
-///
-/// Prefer this over a local `2.0` / `SPACE_2` `item_spacing` override (spacing-roles map).
-pub fn with_dense_spacing<R>(ui: &mut egui::Ui, f: impl FnOnce(&mut egui::Ui) -> R) -> R {
-    with_item_spacing(ui, egui::Vec2::splat(crate::theme::SPACE_2), f)
-}
 
 /// Temporarily set `interact_size.y`, run `f`, then restore the previous value.
 pub fn with_interact_height<R>(
@@ -37,13 +29,7 @@ pub fn wrapped_row<R>(
     ui: &mut egui::Ui,
     add_contents: impl FnOnce(&mut egui::Ui) -> R,
 ) -> egui::InnerResponse<R> {
-    ui.horizontal_wrapped(|ui| {
-        with_item_spacing(
-            ui,
-            egui::Vec2::splat(crate::theme::element_gap(ui)),
-            add_contents,
-        )
-    })
+    ui.horizontal_wrapped(add_contents)
 }
 
 /// Lays out `add_contents` left-to-right as one unit that never splits across rows.
@@ -158,20 +144,6 @@ mod tests {
     use super::*;
 
     const PANE_W: f32 = 260.0;
-
-    #[test]
-    fn with_item_spacing_restores_previous() {
-        let ctx = egui::Context::default();
-        crate::theme::apply(&ctx);
-        let out = ctx.run_ui(egui::RawInput::default(), |ui| {
-            let before = ui.spacing().item_spacing;
-            let inside =
-                with_item_spacing(ui, egui::vec2(9.0, 11.0), |ui| ui.spacing().item_spacing);
-            assert_eq!(inside, egui::vec2(9.0, 11.0));
-            assert_eq!(ui.spacing().item_spacing, before);
-        });
-        out.drop_without_applying_deltas();
-    }
 
     #[test]
     fn with_interact_height_restores_previous() {

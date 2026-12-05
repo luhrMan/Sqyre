@@ -39,8 +39,8 @@ pub(crate) fn paint_preview_floaters(
     record: Option<RecordFloater>,
 ) -> FloaterClicks {
     let side = crate::widgets::icon_btn_side(ui);
-    let gap = crate::theme::element_gap(ui);
-    let pad = crate::theme::SPACE_4;
+    let gap = ui.spacing().item_spacing.x;
+    let pad = 4.0;
     let zoom_label = view
         .as_deref()
         .filter(|v| v.shows_zoom_label())
@@ -90,8 +90,8 @@ pub(crate) fn paint_preview_floaters(
             .layout(egui::Layout::left_to_right(egui::Align::Center)),
     );
     let mut clicks = FloaterClicks::default();
-    let gap_y = floats.spacing().item_spacing.y;
-    crate::widgets::with_item_spacing(&mut floats, egui::vec2(gap, gap_y), |floats| {
+    let _gap_y = floats.spacing().item_spacing.y;
+    {
         floats.horizontal(|ui| {
             if refresh
                 && crate::widgets::icon_button(
@@ -126,7 +126,7 @@ pub(crate) fn paint_preview_floaters(
                 }
             }
         });
-    });
+    };
     clicks
 }
 
@@ -156,12 +156,12 @@ pub(crate) fn paint_preview_coord_chip(
     validation: &EntryValidation,
     help: &str,
 ) {
-    const PAD_X: f32 = crate::theme::SPACE_8;
+    const PAD_X: f32 = 8.0;
     const MIN_EDIT_W: f32 = 28.0;
     const CHIP_H: f32 = 22.0;
     const STEP_W: f32 = 18.0;
-    const GAP: f32 = crate::theme::SPACE_2;
-    const EDGE_PAD: f32 = crate::theme::DENSE_GAP;
+    const GAP: f32 = 2.0;
+    const EDGE_PAD: f32 = 6.0;
 
     let id = ui.id().with(("preview_coord", placeholder));
     let mode_id = id.with("num_or_var_mode");
@@ -696,7 +696,7 @@ pub(crate) enum AtlasMemberMenuAction {
 
 /// Menu shared by an atlas member row and a collection rectangle on the plane.
 pub(crate) fn atlas_member_menu(ui: &mut egui::Ui, enabled: bool) -> Option<AtlasMemberMenuAction> {
-    if crate::widgets::menu_item(ui, "Edit", true) {
+    if ui.add_enabled(true, egui::Button::new("Edit")).clicked() {
         return Some(AtlasMemberMenuAction::Edit);
     }
     let toggle = if enabled {
@@ -704,7 +704,7 @@ pub(crate) fn atlas_member_menu(ui: &mut egui::Ui, enabled: bool) -> Option<Atla
     } else {
         crate::tree_chrome::MENU_ENABLE
     };
-    if crate::widgets::menu_item(ui, toggle, true) {
+    if ui.add_enabled(true, egui::Button::new(toggle)).clicked() {
         return Some(AtlasMemberMenuAction::ToggleEnabled);
     }
     if crate::widgets::menu_item_danger(ui, "Delete", true) {

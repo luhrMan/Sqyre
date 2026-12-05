@@ -304,7 +304,7 @@ impl DataEditor {
         settings: &UserSettings,
     ) {
         let mut next = self.nav.tab;
-        crate::widgets::scroll_vertical()
+        egui::ScrollArea::vertical()
             .id_salt("de_shell_tabs")
             .show(ui, |ui| {
                 let mut first_section = true;
@@ -318,7 +318,7 @@ impl DataEditor {
                         continue;
                     }
                     if !first_section {
-                        ui.add_space(crate::theme::SPACE_4);
+                        ui.add_space(4.0);
                     }
                     first_section = false;
                     ui.label(egui::RichText::new(sec.label()).strong().small());

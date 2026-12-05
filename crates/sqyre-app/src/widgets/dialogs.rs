@@ -56,7 +56,7 @@ pub const FLOATER_MIN_COMPACT: [f32; 2] = [220.0, 120.0];
 pub const FLOATER_MIN_MODAL: [f32; 2] = [320.0, 280.0];
 /// Medium panel floor (Variables).
 /// Large editor / settings floor (Data Editor left+right, Settings width).
-pub const FLOATER_MIN_EDITOR: [f32; 2] = [520.0, 280.0];
+// `FLOATER_MIN_EDITOR` removed; only used by auto-compact spacing (removed).
 /// Searchable picker floor (items / coords / macros / windows).
 pub const FLOATER_MIN_PICKER: [f32; 2] = [400.0, 280.0];
 /// Command palette floor.
@@ -574,7 +574,6 @@ mod tests {
         assert_eq!(FLOATER_MIN_MODAL, [320.0, 280.0]);
         assert_eq!(FLOATER_MIN_PICKER, [400.0, 280.0]);
         assert_eq!(FLOATER_MIN_PALETTE, [400.0, 200.0]);
-        assert_eq!(FLOATER_MIN_EDITOR, [520.0, 280.0]);
     }
 
     fn screen(w: f32, h: f32) -> RawInput {

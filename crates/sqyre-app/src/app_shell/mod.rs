@@ -84,10 +84,10 @@ pub struct SideSpec<'a> {
 
 fn panel_margin() -> egui::Margin {
     egui::Margin {
-        left: crate::theme::SPACE_8 as i8,
-        right: crate::theme::SCROLL_HOST_TRAILING,
-        top: crate::theme::SPACE_2 as i8,
-        bottom: crate::theme::SPACE_8 as i8,
+        left: 8.0 as i8,
+        right: 2,
+        top: 2.0 as i8,
+        bottom: 8.0 as i8,
     }
 }
 
@@ -107,7 +107,7 @@ fn show_side(
         .resizable(true)
         .frame(egui::Frame::side_top_panel(ui.style()).inner_margin(panel_margin()))
         .show_collapsible(ui, spec.open, |ui| {
-            ui.add_space(crate::theme::SPACE_4);
+            ui.add_space(4.0);
             add_contents(ui);
         });
 }
@@ -255,14 +255,14 @@ pub fn show_panels(app: &mut crate::SqyreApp, ui: &mut egui::Ui) {
 
     egui::CentralPanel::default()
         .frame(
-            // Trailing [`SCROLL_HOST_TRAILING`] keeps the tree V-bar near the
+            // Trailing [`2.0`] keeps the tree V-bar near the
             // side panel with tip/hit room. Left/top/bottom keep the usual
             // breathing room from the window chrome.
             egui::Frame::central_panel(ui.style()).inner_margin(egui::Margin {
-                left: crate::theme::SPACE_8 as i8,
-                right: crate::theme::SCROLL_HOST_TRAILING,
-                top: crate::theme::SPACE_4 as i8,
-                bottom: crate::theme::SPACE_4 as i8,
+                left: 8.0 as i8,
+                right: 2,
+                top: 4.0 as i8,
+                bottom: 4.0 as i8,
             }),
         )
         .show(ui, |ui| match app.shell.mode {
