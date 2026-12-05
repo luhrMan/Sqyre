@@ -248,7 +248,7 @@ fn errors_without_coordinate_resolver() {
     }));
     assert_eq!(
         err_text(run_nav(&mut macro_, &mut backend, None, None)),
-        "navigate select: coordinate resolver not configured"
+        "not configured: navigate select: coordinate resolver"
     );
 }
 

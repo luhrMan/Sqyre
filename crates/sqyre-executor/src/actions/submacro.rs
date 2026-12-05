@@ -35,13 +35,16 @@ pub(crate) fn execute_run_macro(
             "run macro: nesting depth exceeded ({max_depth})"
         )));
     }
-    let lookup = exec
-        .deps
-        .macros
-        .ok_or_else(|| ExecError::Message("run macro: macro catalog not configured".into()))?;
-    let mut target = (*lookup
-        .get(macro_name)
-        .ok_or_else(|| ExecError::Message(format!("run macro: macro {macro_name:?} not found")))?)
+    let lookup = exec.deps.macros.ok_or_else(|| {
+        ExecError::Port(sqyre_ports::PortError::not_configured(
+            "run macro: macro catalog",
+        ))
+    })?;
+    let mut target = (*lookup.get(macro_name).ok_or_else(|| {
+        ExecError::Port(sqyre_ports::PortError::not_found(format!(
+            "macro {macro_name:?}"
+        )))
+    })?)
     .clone();
     if !matches!(target.root.kind, ActionKind::Loop { .. }) {
         return Err(ExecError::Message(format!(

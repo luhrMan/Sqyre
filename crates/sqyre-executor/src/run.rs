@@ -234,9 +234,9 @@ fn dispatch(exec: &mut Executor<'_>, action: &Action, macro_: &mut Macro) -> Res
                     ))
                 })?
             } else {
-                return Err(ExecError::Message(
-                    "Move: coordinate resolver not configured".into(),
-                ));
+                return Err(ExecError::Port(sqyre_ports::PortError::not_configured(
+                    "Move: coordinate resolver",
+                )));
             };
             exec.log(action.id, format!("Move → ({x}, {y}) [{}]", point.as_str()));
             exec.mark_capture_dirty();

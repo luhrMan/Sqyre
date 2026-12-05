@@ -15,8 +15,7 @@ pub(crate) fn execute_set_variable(
     macro_: &mut Macro,
 ) -> Result<()> {
     for a in assignments {
-        let scalar = resolve_set_variable_value(&a.value, &macro_.variables)
-            .map_err(|e| ExecError::Message(e.to_string()))?;
+        let scalar = resolve_set_variable_value(&a.value, &macro_.variables)?;
         // Values can hold passwords / tokens pulled from the screen or
         // clipboard, so only the name and length are logged by default.
         if exec.log_verbose_enabled() {
@@ -52,7 +51,7 @@ pub(crate) fn execute_save_variable(
     let val = macro_
         .variables
         .get(variable_name)
-        .ok_or_else(|| ExecError::Message(format!("variable {variable_name} not found")))?;
+        .ok_or_else(|| sqyre_ports::PortError::not_found(format!("variable {variable_name}")))?;
     let val_str = val.as_display();
 
     if destination == "clipboard" {
@@ -65,7 +64,9 @@ pub(crate) fn execute_save_variable(
     }
 
     let base = exec.deps.variables_dir.ok_or_else(|| {
-        ExecError::Message("save variable: variables directory not configured".into())
+        ExecError::Port(sqyre_ports::PortError::not_configured(
+            "save variable: variables directory",
+        ))
     })?;
     let file_path = resolve_under_dir(base, destination)?;
     if let Some(parent) = file_path.parent() {

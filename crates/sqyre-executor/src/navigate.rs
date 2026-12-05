@@ -57,7 +57,9 @@ pub(crate) fn execute_navigate_select(
     }
 
     let resolver = exec.deps.resolver.ok_or_else(|| {
-        ExecError::Message("navigate select: coordinate resolver not configured".into())
+        ExecError::Port(sqyre_ports::PortError::not_configured(
+            "navigate select: coordinate resolver",
+        ))
     })?;
     let members = resolver
         .atlas_members(&data.program, &atlas_name)
@@ -525,7 +527,9 @@ fn move_to_cell(
         .get(pos.node)
         .ok_or_else(|| ExecError::Message("navigate select: invalid atlas position".into()))?;
     let resolver = exec.deps.resolver.ok_or_else(|| {
-        ExecError::Message("navigate select: coordinate resolver not configured".into())
+        ExecError::Port(sqyre_ports::PortError::not_configured(
+            "navigate select: coordinate resolver",
+        ))
     })?;
     let cell = CoordinateRef::collection(
         program,

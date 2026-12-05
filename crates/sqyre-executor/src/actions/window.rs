@@ -22,10 +22,11 @@ pub(crate) fn execute_focus_window(
     } else {
         named_target(process_path, window_title)?
     };
-    let focuser = exec
-        .deps
-        .window_focuser
-        .ok_or_else(|| ExecError::Message("focus window: window focuser not configured".into()))?;
+    let focuser = exec.deps.window_focuser.ok_or_else(|| {
+        ExecError::Port(sqyre_ports::PortError::not_configured(
+            "focus window: window focuser",
+        ))
+    })?;
     let before = match focuser.focused() {
         Ok(w) => w,
         Err(e) => {
