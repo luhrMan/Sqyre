@@ -21,6 +21,12 @@ pub enum ValidateError {
     EmptyName,
     #[error("invalid variable: {0}")]
     InvalidVariable(String),
+    /// Variable-reference / scalar-coercion failure while validating.
+    #[error(transparent)]
+    Resolve(#[from] sqyre_domain::ResolveError),
+    /// `sqyre_domain::KeyError` (failsafe chord / continue-key rules).
+    #[error(transparent)]
+    Key(#[from] sqyre_domain::KeyError),
     #[error("{0}")]
     Message(String),
 }
@@ -342,7 +348,7 @@ fn validate_expression_structure(expr: &str, macro_: Option<&Macro>) -> Result<(
             vars.set(name, ScalarValue::Int(0));
         }
     }
-    evaluate_expression(expr, &vars).map_err(|e| ValidateError::Message(e.to_string()))?;
+    evaluate_expression(expr, &vars)?;
     Ok(())
 }
 
@@ -457,7 +463,7 @@ fn yaml_string_value(v: &sqyre_domain::ScalarValue) -> Option<&str> {
 fn validate_continue_key(keys: &[String]) -> Result<()> {
     sqyre_domain::validate_continue_key(keys)
         .map(|_| ())
-        .map_err(|e| ValidateError::Message(e.to_string()))
+        .map_err(ValidateError::from)
 }
 
 fn validate_coordinate_ref(label: &str, field: &str, coord: &CoordinateRef) -> Result<()> {
