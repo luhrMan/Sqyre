@@ -374,7 +374,7 @@ impl MacroYamlBuilderUi {
         } else {
             0.0
         };
-        // Separator spends one section_gap; button row + optional status use element gaps.
+        // Separator uses egui `item_spacing`; button row + optional status use egui spacing.
         let footer_h =
             button_h + status_h + ui.spacing().item_spacing.y + ui.spacing().item_spacing.x;
         let avail = ui.available_height();

@@ -197,7 +197,7 @@ fn fit_dialog_common<'a>(
 ) -> egui::Window<'a> {
     let window = window.id(id);
     let window = apply_dialog_bounds(window, ctx);
-    // Title chrome SSOT lives next to `popup_frame` / `chrome_inner_margin`.
+    // Title chrome SSOT lives next to `popup_frame` / `compact_title_frame`.
     let window = window.title_frame(crate::theme::compact_title_frame(
         ctx.global_style().as_ref(),
     ));

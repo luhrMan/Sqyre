@@ -165,9 +165,6 @@ pub fn show_panels(app: &mut crate::SqyreApp, ui: &mut egui::Ui) {
         main::prepare_right(app);
     }
 
-    let de_ctx = ui.ctx().clone();
-    let _ = de_ctx;
-
     if undecorated {
         // Interact first so later chrome keeps click priority; empty gaps still
         // drag/double-click the native window.
@@ -180,45 +177,51 @@ pub fn show_panels(app: &mut crate::SqyreApp, ui: &mut egui::Ui) {
         &mut left,
         &mut right,
         app,
-        // top toolbar: page-specific row1 (permanents via sqyre_top_toolbar shared)
-        |ui, app| crate::ui_toolbar::app_top_row1(app, ui),
-        // add_left
-        |ui, app| match mode {
-            Page::MainPage => main::add_left(app, ui),
-            Page::Settings => settings::add_left(app, ui),
-            Page::DataEditor => data_editor::add_left(app, ui),
+        sqyre_widgets::ShellSlots {
+            toolbar: sqyre_widgets::ToolbarSlots {
+                // top toolbar: page-specific row1 (permanents via sqyre_top_toolbar shared)
+                add_row1: Box::new(|ui, app| crate::ui_toolbar::app_top_row1(app, ui)),
+                // permanent brand (top-left)
+                add_brand: Box::new(|ui, app| {
+                    crate::ui_toolbar::paint_brand_button(app, ui);
+                }),
+                // permanent window controls + update banner (top-right)
+                add_window_controls: Box::new(|ui, app| {
+                    crate::ui_toolbar::app_top_window(app, ui, undecorated)
+                }),
+                // page-specific row 2 middle defaults to empty
+                ..sqyre_widgets::ToolbarSlots::empty()
+            },
+            // add_left
+            add_left: Box::new(|ui, app| match mode {
+                Page::MainPage => main::add_left(app, ui),
+                Page::Settings => settings::add_left(app, ui),
+                Page::DataEditor => data_editor::add_left(app, ui),
+            }),
+            // add_right
+            add_right: Box::new(|ui, app| match mode {
+                Page::MainPage => main::add_right(app, ui),
+                Page::Settings => settings::add_right(app, ui),
+                Page::DataEditor => data_editor::add_right(app, ui),
+            }),
+            // add_center
+            add_center: Box::new(|ui, app| match mode {
+                Page::Settings => settings::central(app, ui),
+                Page::DataEditor => data_editor::central(app, ui),
+                Page::MainPage => main::central(app, ui),
+            }),
+            // add_floating_buttons
+            add_floating_buttons: Box::new(|ui, app| {
+                if mode == Page::MainPage {
+                    crate::ui_toolbar::footer_floats(app, ui);
+                }
+            }),
+            // add_left_bottom: persistent page tab strip (collect then apply)
+            add_left_bottom: Box::new(|ui, app| {
+                let active = app.shell.page;
+                shell_page_tabs(ui, active, &mut page_clicked);
+            }),
         },
-        // add_right
-        |ui, app| match mode {
-            Page::MainPage => main::add_right(app, ui),
-            Page::Settings => settings::add_right(app, ui),
-            Page::DataEditor => data_editor::add_right(app, ui),
-        },
-        // add_center
-        |ui, app| match mode {
-            Page::Settings => settings::central(app, ui),
-            Page::DataEditor => data_editor::central(app, ui),
-            Page::MainPage => main::central(app, ui),
-        },
-        // add_floating_buttons
-        |ui, app| {
-            if mode == Page::MainPage {
-                crate::ui_toolbar::footer_floats(app, ui);
-            }
-        },
-        // add_left_bottom: persistent page tab strip (collect then apply)
-        |ui, app| {
-            let active = app.shell.page;
-            shell_page_tabs(ui, active, &mut page_clicked);
-        },
-        // permanent brand (top-left)
-        |ui, app| {
-            let _ = crate::ui_toolbar::paint_brand_button(app, ui);
-        },
-        // permanent window controls + update banner (top-right)
-        |ui, app| crate::ui_toolbar::app_top_window(app, ui, undecorated),
-        // page-specific row 2 middle
-        |_ui, _app| {},
     );
 
     // apply after painting
@@ -230,7 +233,6 @@ pub fn show_panels(app: &mut crate::SqyreApp, ui: &mut egui::Ui) {
     if right != prev_right {
         persist_right_open(app, right);
     }
-    let _ = undecorated;
 
     // page tab navigation applied after paint
     if let Some(target) = page_clicked {
@@ -296,23 +298,22 @@ mod tests {
                 &mut left,
                 &mut right,
                 self,
-                |_ui, _a| {},
-                |ui, _a| {
-                    ui.label("left child");
+                sqyre_widgets::ShellSlots {
+                    toolbar: sqyre_widgets::ToolbarSlots::empty(),
+                    add_left: Box::new(|ui, _a| {
+                        ui.label("left child");
+                    }),
+                    add_right: Box::new(|ui, _a| {
+                        ui.label("right child");
+                        ui.allocate_space(ui.available_size());
+                    }),
+                    add_center: Box::new(|ui, a| {
+                        a.middle_rect = ui.max_rect();
+                        ui.label("middle child");
+                    }),
+                    add_floating_buttons: Box::new(|_ui, _a| {}),
+                    add_left_bottom: Box::new(|_ui, _a| {}),
                 },
-                |ui, _a| {
-                    ui.label("right child");
-                    ui.allocate_space(ui.available_size());
-                },
-                |ui, a| {
-                    a.middle_rect = ui.max_rect();
-                    ui.label("middle child");
-                },
-                |_ui, _a| {},
-                |_ui, _a| {},
-                |_ui, _a| {},
-                |_ui, _a| {},
-                |_ui, _a| {},
             );
             self.left_open = left;
             self.right_open = right;

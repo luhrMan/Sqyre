@@ -613,7 +613,7 @@ impl DataEditor {
         );
 
         if !matches!(self.nav.tab, EditorTab::ScreenCap | EditorTab::MatchCheck) {
-            crate::widgets::float_bottom_right(ui, body_rect, |ui| {
+            sqyre_widgets::float_bottom_right(ui, body_rect, |ui| {
                 let dirty = self.is_dirty(CatalogView::new(env.catalog), env.settings);
                 let valid = self.form_valid(env.macros.get(selected_macro));
                 let save_enabled = dirty && valid;

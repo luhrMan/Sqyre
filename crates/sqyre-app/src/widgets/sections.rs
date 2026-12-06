@@ -1,6 +1,6 @@
 //! Section structure: edge-to-edge separators and tinted groups.
 
-use eframe::egui::{self, Rangef, Rect, Sense, UiBuilder, UiKind};
+use eframe::egui::{self, Rangef, Rect, Sense, UiKind};
 
 /// Load a collapsing section and open it when `force_open` (scroll-to a hidden child).
 ///
@@ -22,11 +22,9 @@ pub fn collapsing_state(
 
 /// Soft hairline between top-level rows in sidebar lists (macro list, Data
 /// Editor). Accent at 20% opacity; **no** vertical pad of its own — room above
-/// and below comes from the flanking widgets ([`2.0`] on
-/// framed list rows, layout `item_spacing` elsewhere). See spacing-roles map.
+/// and below comes from egui `item_spacing`. See spacing-roles map.
 ///
-/// Prefer this over [`section_separator`] between list entries — section rules
-/// use a full [`crate::theme::section_gap`] band meant for chrome, not rows.
+/// Prefer this over [`section_separator`] between list entries.
 /// Hairline rule stroke width for list separators.
 pub const HAIRLINE_STROKE: f32 = 1.0;
 /// Accent hairline opacity (`list_item_separator` paints accent at 20%).
@@ -46,10 +44,7 @@ pub fn list_item_separator(ui: &mut egui::Ui) -> egui::Response {
             })
             .inner;
     }
-    // Cancel leading `item_spacing` and allocate a 1px stroke with trailing
-    // spacing suppressed so the next row's own pad (e.g. list_selectable_row
-    // 2.0) is the only gap — not separator pad + widget pad.
-    let _prev_y = ui.spacing().item_spacing.y;
+    // Hairline owns no padding; egui `item_spacing` separates neighbors.
     let (rect, response) = ui.allocate_exact_size(egui::vec2(0.0, 1.0), Sense::hover());
     let span = section_span(ui).unwrap_or_else(|| ui.max_rect().x_range());
     let line = Rect::from_x_y_ranges(span, rect.y_range());
@@ -67,10 +62,6 @@ pub fn list_item_separator(ui: &mut egui::Ui) -> egui::Response {
 /// Horizontal separator that spans its section edge-to-edge: the nearest framed
 /// ancestor (panel, window, card, popup) through its inner margin.
 ///
-/// Total vertical band (including egui `item_spacing` before/after) equals one
-/// [`section_gap`] — never add `add_space` around it. Older geometry reserved
-/// ~two half-gaps and left headers/footers looking padded by empty rules.
-///
 /// In horizontal layouts this is a compact vertical [`egui::Separator`].
 pub fn section_separator(ui: &mut egui::Ui) -> egui::Response {
     if ui.layout().main_dir().is_horizontal() {
@@ -81,13 +72,8 @@ pub fn section_separator(ui: &mut egui::Ui) -> egui::Response {
     let Some(span) = section_span(ui) else {
         return ui.separator();
     };
-    // Layout inserts `item_spacing` before this widget and again before the
-    // next. Cancel the leading spacing and size the slot so
-    // `slot + trailing item_spacing == section_gap`.
-    let gap = ui.spacing().item_spacing.y;
-    let auto = ui.spacing().item_spacing.y;
-    let slot = (gap - auto).max(1.0);
-    let (rect, response) = ui.allocate_exact_size(egui::vec2(0.0, slot), Sense::hover());
+    // Hairline owns no padding; egui `item_spacing` separates neighbors.
+    let (rect, response) = ui.allocate_exact_size(egui::vec2(0.0, 1.0), Sense::hover());
     // Test the full line, not the zero-width slot: a horizontally scrolled
     // viewport clips the slot's x even while most of the line is on screen.
     let line = Rect::from_x_y_ranges(span, rect.y_range());
@@ -137,34 +123,6 @@ pub fn advanced_section<R>(
     collapsible_section(ui, "Advanced", id_salt, add_contents)
 }
 
-/// Inset from the pane edge for [`float_bottom_right`] chips.
-const FLOAT_FOOTER_INSET: f32 = 4.0;
-
-/// Floating control strip pinned inside `rect`'s bottom-right corner — replaces
-/// a reserved footer row without consuming layout height. `add_contents` paints
-/// right-to-left inside a window-frame chip (first widget at the right edge).
-/// No shadow: the chip already floats inside a shadow-casting window.
-///
-/// Lists under a floating Save should fill remaining height (`footer_reserve: 0`)
-/// rather than reserving a dead band — the chip overlays the scroll edge.
-pub fn float_bottom_right(ui: &mut egui::Ui, rect: Rect, add_contents: impl FnOnce(&mut egui::Ui)) {
-    // Clear the floating-scrollbar rail so the chip never sits on the bars.
-    let inset = FLOAT_FOOTER_INSET;
-    let strip_h = ui.spacing().interact_size.y + 4.0;
-    let strip = Rect::from_min_max(
-        egui::pos2(rect.left(), rect.bottom() - strip_h - inset),
-        rect.max - egui::vec2(inset, inset),
-    );
-    let mut child = ui.new_child(
-        UiBuilder::new()
-            .max_rect(strip)
-            .layout(egui::Layout::right_to_left(egui::Align::Center)),
-    );
-    egui::Frame::window(ui.style())
-        .shadow(egui::Shadow::NONE)
-        .show(&mut child, add_contents);
-}
-
 /// Outer x-range of the section containing `ui`.
 fn section_span(ui: &egui::Ui) -> Option<Rangef> {
     for node in ui.stack().iter() {
@@ -193,6 +151,24 @@ fn section_span(ui: &egui::Ui) -> Option<Rangef> {
 mod tests {
     use super::*;
     use eframe::egui;
+
+    #[test]
+    fn separators_do_not_mutate_spacing() {
+        let ctx = egui::Context::default();
+        crate::theme::apply(&ctx);
+        let mut spacing_before = egui::Vec2::ZERO;
+        let mut spacing_after = egui::Vec2::ZERO;
+        let out = ctx.run_ui(egui::RawInput::default(), |ui| {
+            spacing_before = ui.spacing().item_spacing;
+            ui.label("a");
+            list_item_separator(ui);
+            section_separator(ui);
+            ui.label("b");
+            spacing_after = ui.spacing().item_spacing;
+        });
+        out.drop_without_applying_deltas();
+        assert_eq!(spacing_before, spacing_after);
+    }
 
     #[test]
     fn list_item_separator_paints_accent_at_20_percent() {

@@ -60,10 +60,7 @@ pub fn tip_advanced(ui: &mut egui::Ui, add_contents: impl FnOnce(&mut egui::Ui))
             .data_mut(|d| d.insert_temp(edit_tip_refit_id(), true));
         ui.ctx().request_repaint();
     }
-    // Open bodies already end with `framed_section` / tip_* trailing gaps;
-    // pairing another `add_section_gap` here double-spaces the tip (A3).
-    // Collapsed headers still need one gap before the next sibling.
-    if !open {}
+    // egui `item_spacing` separates the collapsed header from the next sibling.
 }
 
 #[cfg(test)]
@@ -97,7 +94,7 @@ mod tests {
     #[test]
     fn tip_advanced_skips_trailing_gap_when_open() {
         let ctx = egui::Context::default();
-        // `add_section_gap` tops up past `item_spacing`, so measure that pad — not the raw token.
+        // Measure egui `item_spacing`, not a removed shared gap token.
         let pad = {
             let mut p = 0.0;
             ctx.run_ui(egui::RawInput::default(), |ui| {

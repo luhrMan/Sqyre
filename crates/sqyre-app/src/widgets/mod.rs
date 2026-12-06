@@ -71,7 +71,7 @@ pub use scroll::{
 };
 pub use sections::{
     advanced_section, collapsible_header, collapsible_section, collapsing_state,
-    float_bottom_right, list_item_separator, section_separator,
+    list_item_separator, section_separator,
 };
 pub(crate) use spinner::{brand_spinner, loading_line};
 pub use sqyre_widgets::{

@@ -72,8 +72,7 @@ impl PermissionsIntro {
             );
             crate::widgets::section_separator(ui);
             // Footer (Continue) stays outside the scroll. Reserve one interact
-            // row plus the layout's item_spacing — not a second section_gap
-            // (the separator above already spent the section band).
+            // row plus egui `item_spacing`; the separator above owns no extra band.
             let footer_h = ui.spacing().interact_size.y + ui.spacing().item_spacing.y;
             let scroll_h =
                 (layout.bounds.height() - layout.margin.y - ui.min_rect().height() - footer_h)

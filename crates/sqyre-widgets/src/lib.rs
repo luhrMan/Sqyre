@@ -12,7 +12,10 @@ pub mod shell;
 pub use egui::scroll_area::DragScroll;
 pub use nav::{sqyre_frameless_button, sqyre_nav_button, sqyre_nav_button_selected};
 pub use scroll::{sqyre_scroll_area, ScrollAxis, SCROLL_SOURCE_NO_DRAG};
-pub use shell::{sqyre_main_page, sqyre_side_panel, sqyre_top_toolbar, SIDE_DEFAULT_W};
+pub use shell::{
+    float_bottom_right, sqyre_main_page, sqyre_side_panel, sqyre_top_toolbar, ShellSlots,
+    ToolbarSlots, SIDE_DEFAULT_W,
+};
 
 // Scroll helpers + `SCROLL_SOURCE` + `with_item_spacing` removed; use raw
 // `egui::ScrollArea` and egui default spacing. Re-introduce per role later.
@@ -240,7 +243,8 @@ pub fn icon_btn_font(ui: &egui::Ui) -> egui::FontId {
 /// (`TextEdit` = Body row height + `symmetric(4,2)` margins) so buttons and
 /// fields sharing a row read at the same height at every Font size.
 pub fn icon_btn_side(ui: &egui::Ui) -> f32 {
-    ui.text_style_height(&egui::TextStyle::Body) + 4.0
+    let margin = egui::Margin::symmetric(4, 2);
+    ui.text_style_height(&egui::TextStyle::Body) + f32::from(margin.top) + f32::from(margin.bottom)
 }
 
 /// High-contrast focus ring for custom painted controls (Tab / AccessKit focus).
@@ -257,6 +261,7 @@ pub fn paint_keyboard_focus_ring(ui: &egui::Ui, rect: egui::Rect, response: &egu
 }
 
 /// Hover and press fill for icon buttons. Resting and disabled glyphs stay bare.
+/// Keyboard focus is painted once by [`paint_keyboard_focus_ring`].
 pub fn paint_icon_button_chrome(ui: &egui::Ui, rect: egui::Rect, response: &egui::Response) {
     if !response.enabled() {
         return;
@@ -268,11 +273,16 @@ pub fn paint_icon_button_chrome(ui: &egui::Ui, rect: egui::Rect, response: &egui
         return;
     }
     let visuals = ui.style().interact(response);
+    let stroke = if response.has_focus() {
+        egui::Stroke::NONE
+    } else {
+        visuals.bg_stroke
+    };
     ui.painter().rect(
         rect,
         egui::CornerRadius::same(4),
         visuals.weak_bg_fill,
-        visuals.bg_stroke,
+        stroke,
         egui::StrokeKind::Inside,
     );
 }
@@ -448,8 +458,8 @@ pub fn dirty_action_button(ui: &mut egui::Ui, tip: &str, enabled: bool) -> egui:
         .painter()
         .layout_no_wrap(glyph.to_owned(), font_id, sqyre_ui_theme::accent());
     let size = egui::Vec2::new(
-        galley.size().x + 2.0 * pad.x,
-        (galley.size().y + 2.0 * pad.y).max(ui.spacing().interact_size.y),
+        galley.size().x + pad.x + pad.x,
+        (galley.size().y + pad.y + pad.y).max(ui.spacing().interact_size.y),
     );
 
     let (rect, response) = ui.allocate_exact_size(size, egui::Sense::click());
@@ -474,7 +484,12 @@ pub fn dirty_action_button(ui: &mut egui::Ui, tip: &str, enabled: bool) -> egui:
             as u8,
     );
     // Keep stroke width fixed — animating Inside stroke width can tessellate a midline.
-    let stroke = egui::Stroke::new(1.0, sqyre_ui_theme::accent());
+    // Keyboard focus is painted once by `paint_keyboard_focus_ring`.
+    let stroke = if response.has_focus() {
+        egui::Stroke::NONE
+    } else {
+        egui::Stroke::new(1.0, sqyre_ui_theme::accent())
+    };
     painter.rect(rect, rounding, fill, stroke, egui::StrokeKind::Inside);
     sqyre_ui_theme::paint_galley_centered(ui, rect, galley, sqyre_ui_theme::accent());
     paint_keyboard_focus_ring(ui, rect, &response);

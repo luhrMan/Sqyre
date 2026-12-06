@@ -116,7 +116,7 @@ impl VariablesPanelUi {
         let mut persist = false;
 
         // Split remaining height between declared list (top) and Runtime/Built-ins.
-        // Two `section_separator` bands (each one `section_gap`) + the tab row.
+        // Two `section_separator` hairlines + egui `item_spacing` + the tab row.
         let tab_chrome = 2.0 * ui.spacing().item_spacing.y
             + ui.spacing().interact_size.y
             + ui.spacing().item_spacing.y;

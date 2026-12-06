@@ -28,11 +28,10 @@ fn toolbar_icon_colored(
 
 /// Page-specific widgets populating the middle of toolbar row 1.
 pub(crate) fn app_top_row1(app: &mut SqyreApp, ui: &mut egui::Ui) {
-    // Page-specific widgets populating the middle of toolbar row 1.
     match app.shell.page {
         crate::app_shell::Page::MainPage => app_top_row1_main(app, ui),
         crate::app_shell::Page::DataEditor => app_top_row1_data_editor(app, ui),
-        crate::app_shell::Page::Settings => app_top_row1_settings(app, ui),
+        crate::app_shell::Page::Settings => {}
     }
 }
 
@@ -61,9 +60,6 @@ fn app_top_row1_data_editor(app: &mut SqyreApp, ui: &mut egui::Ui) {
     app.data_editor.status_banner.paint(ui);
 }
 
-/// Settings row-1 middle (page-specific widgets populate here per page).
-fn app_top_row1_settings(_app: &mut SqyreApp, _ui: &mut egui::Ui) {}
-
 /// Permanent window chrome populating the top-right of toolbar row 1.
 pub(crate) fn app_top_window(app: &mut SqyreApp, ui: &mut egui::Ui, undecorated: bool) {
     if undecorated {
@@ -74,8 +70,8 @@ pub(crate) fn app_top_window(app: &mut SqyreApp, ui: &mut egui::Ui, undecorated:
 
 /// Brand / command palette hit target at the top-left of the window.
 /// Hit size matches [`crate::widgets::pair_row_height`] (name/tag pair frames);
-/// the glyph is inset by [`2.0`] so hover chrome has pad around the
-/// shield. While a macro runs the shield keeps its outline and the S becomes
+/// hover/press/focus chrome comes from `sqyre_widgets` shared icon chrome.
+/// While a macro runs the shield keeps its outline and the S becomes
 /// the animated trace spinner shared with overlay buttons and loading slots.
 pub(crate) fn paint_brand_button(app: &mut SqyreApp, ui: &mut egui::Ui) -> egui::Rect {
     let running = app.run_session.state.running.load(Ordering::SeqCst);
@@ -92,26 +88,12 @@ pub(crate) fn paint_brand_button(app: &mut SqyreApp, ui: &mut egui::Ui) -> egui:
     let side = crate::widgets::pair_row_height(ui);
     let (hit_rect, icon_resp) =
         ui.allocate_exact_size(egui::Vec2::splat(side), egui::Sense::click());
-    // Inset glyph so the hover/press frame does not hug the shield edge.
-    let icon_rect = hit_rect.shrink(2.0);
+    let icon_rect = hit_rect;
     let icon_resp = icon_resp
         .on_hover_text(brand_tip)
         .on_hover_cursor(egui::CursorIcon::PointingHand);
-    // Same hover/press frame a `frame_when_inactive(false)` button draws.
-    let state = icon_resp.widget_state();
-    if !matches!(
-        state,
-        egui::widget_style::WidgetState::Inactive | egui::widget_style::WidgetState::Noninteractive
-    ) {
-        let visuals = ui.visuals().widgets.state(state);
-        ui.painter().rect(
-            hit_rect.expand(visuals.expansion),
-            visuals.corner_radius,
-            visuals.weak_bg_fill,
-            visuals.bg_stroke,
-            egui::StrokeKind::Inside,
-        );
-    }
+    sqyre_widgets::paint_icon_button_chrome(ui, hit_rect, &icon_resp);
+    sqyre_widgets::paint_keyboard_focus_ring(ui, hit_rect, &icon_resp);
     icon_resp.widget_info(|| {
         egui::WidgetInfo::labeled(
             egui::WidgetType::Button,
@@ -462,7 +444,7 @@ pub fn footer_floats(app: &mut SqyreApp, ui: &mut egui::Ui) {
     }
     let running = app.run_session.state.running.load(Ordering::SeqCst);
     let idx = app.workspace.selected_macro_index().unwrap_or(0);
-    crate::widgets::float_bottom_right(ui, ui.clip_rect(), |ui| {
+    sqyre_widgets::float_bottom_right(ui, ui.clip_rect(), |ui| {
         // Right-to-left: hotkey, delay (builder triggers live in the left panel).
         paint_hotkey_menu(app, ui, idx, running);
         let delay_out = app.workspace.macro_meta.paint_delay_control(
