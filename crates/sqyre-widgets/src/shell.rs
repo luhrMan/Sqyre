@@ -33,16 +33,38 @@ pub fn sqyre_side_panel(
 ///
 /// Top row: caller `add_toolbar`. Bottom row: frameless collapse/expand left
 /// (bottom-left) + right (bottom-right). `id` keys panels + state.
+/// **The** simplified top toolbar (`Panel::top`, full width, added first; two rows).
+///
+/// Permanents: `add_brand` (top-left), `add_window_controls` (top-right),
+/// frameless panel collapse/expand (row 2 left + right). **Page-specific
+/// widgets populate the middle** of row 1 (`add_row1`) and row 2 (`add_row2`).
+/// `id` keys panels + state. Caller owns persistence of `left/right_expanded`.
 pub fn sqyre_top_toolbar(
     ui: &mut Ui,
     id: Id,
     left_expanded: &mut bool,
     right_expanded: &mut bool,
-    add_toolbar: impl FnOnce(&mut Ui),
+    add_brand: impl FnOnce(&mut Ui),
+    add_row1: impl FnOnce(&mut Ui),
+    add_window_controls: impl FnOnce(&mut Ui),
+    add_row2: impl FnOnce(&mut Ui),
 ) {
     Panel::top(id.with("toolbar")).show(ui, |ui| {
         ui.vertical(|ui| {
-            ui.horizontal(|ui| add_toolbar(ui));
+            // Row 1: brand (left) + page widgets (middle) + window controls (right).
+            ui.horizontal(|ui| {
+                add_brand(ui);
+                ui.with_layout(
+                    egui::Layout::left_to_right(egui::Align::Center)
+                        .with_main_align(egui::Align::Center)
+                        .with_main_justify(true),
+                    |ui| add_row1(ui),
+                );
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    add_window_controls(ui)
+                });
+            });
+            // Row 2: panel collapse left + page widgets (middle) + collapse right.
             ui.horizontal(|ui| {
                 if crate::sqyre_frameless_button(
                     ui,
@@ -57,6 +79,12 @@ pub fn sqyre_top_toolbar(
                 {
                     *left_expanded = !*left_expanded;
                 }
+                ui.with_layout(
+                    egui::Layout::left_to_right(egui::Align::Center)
+                        .with_main_align(egui::Align::Center)
+                        .with_main_justify(true),
+                    |ui| add_row2(ui),
+                );
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     if crate::sqyre_frameless_button(
                         ui,
@@ -96,7 +124,16 @@ pub fn sqyre_main_page(
     add_floating_buttons: impl FnOnce(&mut Ui),
     add_left_bottom: impl FnOnce(&mut Ui),
 ) {
-    sqyre_top_toolbar(ui, id, left_expanded, right_expanded, add_toolbar);
+    sqyre_top_toolbar(
+        ui,
+        id,
+        left_expanded,
+        right_expanded,
+        |_ui| {},
+        add_toolbar,
+        |_ui| {},
+        |_ui| {},
+    );
     sqyre_side_panel(
         ui,
         Panel::left(id.with("left")),
