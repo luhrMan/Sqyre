@@ -1200,7 +1200,7 @@ fn build_else_dir(
             .height(row_h)
             .label_ui(|ui| {
                 if ancestor_disabled {
-                    ui.set_opacity(tree_chrome::DISABLED_ROW_OPACITY);
+                    ui.set_opacity(sqyre_ui::tree::DISABLED_ROW_OPACITY);
                 }
                 let resp = help::tip(
                     ui.add(

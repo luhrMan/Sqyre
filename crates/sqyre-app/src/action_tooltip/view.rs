@@ -82,8 +82,8 @@ pub(super) fn tip_preferred_width(
     for p in extra {
         w = w.max(text_w(format!("{}: {}", p.label, p.minimal())) + TIP_ICON_CHROME);
     }
-    if crate::preview_tooltip::coordinate_ref_for_preview(action).is_some() {
-        w = w.max(crate::preview_tooltip::DISPLAY_MAX_W);
+    if sqyre_ui::preview_tooltip::coordinate_ref_for_preview(action).is_some() {
+        w = w.max(sqyre_ui::preview_tooltip::DISPLAY_MAX_W);
     }
     if let ActionKind::ImageSearch(d) = &action.kind {
         if !d.targets.is_empty() || !d.target_tags.is_empty() {
@@ -209,7 +209,7 @@ pub(crate) fn show_action_view_tip(
     let params = action.display_params_for_tree();
     let (_, extra) = split_display_params(&params);
     let pastel = sqyre_ui::theme::rgba(action_pastel_color(type_key, is_dark));
-    let coord_preview = crate::preview_tooltip::coordinate_ref_for_preview(action);
+    let coord_preview = sqyre_ui::preview_tooltip::coordinate_ref_for_preview(action);
     let summary_pills = action.tree_summary_pills();
 
     // Prefer growing left when near the right edge so constrain() is less likely

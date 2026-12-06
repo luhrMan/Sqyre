@@ -12,10 +12,9 @@ use super::{
     CacheEntry, CapturedPreview, FailureEntry, PreviewRefresh, PreviewTooltipCache, ReadyPreview,
     CACHE_MAX, FAIL_CACHE_TTL, PANEL_MAX_DIM, RETRY_FAIL_TTL,
 };
-use eframe::egui::{self, ColorImage, TextureOptions};
+use egui::{self, ColorImage, TextureOptions};
 use image::RgbaImage;
-use sqyre_capture::{shared_capturer_nonblocking, OsCapturer};
-use sqyre_ports::{clamp_search_rect, mark_site, CaptureError, DesktopRect};
+use sqyre_ports::{clamp_search_rect, mark_site, CaptureError, DesktopRect, PreviewCapturer};
 use std::sync::mpsc::TryRecvError;
 use std::sync::Arc;
 #[cfg(not(target_os = "windows"))]
@@ -46,10 +45,7 @@ impl PreviewTooltipCache {
         refresh: PreviewRefresh,
         max_dim: u32,
     ) -> Result<ReadyPreview, PreviewError> {
-        #[cfg(target_os = "android")]
-        self.poll_app_shot(ctx);
-        #[cfg(target_os = "android")]
-        self.drop_stale_backdrop_previews();
+        self.drop_stale_frames();
         let keep_region = max_dim >= PANEL_MAX_DIM
             && matches!(coords, PreviewCoords::SearchArea { grid: None, .. });
         if refresh == PreviewRefresh::Hard {
@@ -210,9 +206,15 @@ impl PreviewTooltipCache {
                     } else {
                         FAIL_CACHE_TTL
                     };
-                    let e = e.to_string();
-                    self.remember_failure(key, e.clone(), no_saved, Instant::now(), coords, ttl);
-                    Err(e)
+                    self.remember_failure(
+                        key,
+                        e.to_string(),
+                        no_saved,
+                        Instant::now(),
+                        coords,
+                        ttl,
+                    );
+                    Err(PreviewError::Capture(e))
                 }
             }
         }
@@ -331,7 +333,7 @@ impl PreviewTooltipCache {
                     .spawn(move || drop(c));
             }
         }
-        match shared_capturer_nonblocking() {
+        match crate::host::get().open_previews() {
             Ok(c) => {
                 // A reopened session serves new frames (and maybe different
                 // monitor coverage) — previews and failures captured against
@@ -367,53 +369,17 @@ impl PreviewTooltipCache {
             self.order.push(k);
         }
     }
-
-    #[cfg(target_os = "android")]
-    fn poll_app_shot(&mut self, ctx: &egui::Context) {
-        self.shot.list.poll(ctx);
-        let Some(rx) = self.shot.capture.as_ref() else {
-            return;
-        };
-        match rx.try_recv() {
-            Ok(Ok(_)) => {
-                self.shot.capture = None;
-                self.shot.status.clear();
-            }
-            Ok(Err(err)) => {
-                self.shot.status = err.to_string();
-                self.shot.capture = None;
-            }
-            Err(TryRecvError::Empty) => ctx.request_repaint(),
-            Err(TryRecvError::Disconnected) => {
-                self.shot.status = "Taking the picture failed.".into();
-                self.shot.capture = None;
-            }
-        }
-    }
 }
 
 fn capture_preview(
-    capturer: &OsCapturer,
+    capturer: &dyn PreviewCapturer,
     coords: PreviewCoords,
     max_dim: u32,
     fresh: bool,
     keep_region: bool,
 ) -> Result<CapturedPreview, CaptureError> {
-    // A live Android frame shows Sqyre itself, so previews use the saved backdrop.
-    #[cfg(target_os = "android")]
-    let capture_rect = |bounds: DesktopRect| {
-        let _ = fresh;
-        capturer.capture_backdrop_rect_ref(bounds)
-    };
-    #[cfg(not(target_os = "android"))]
-    let capture_rect = |bounds: DesktopRect| {
-        if fresh {
-            capturer.capture_rect_fresh_ref(bounds)
-        } else {
-            capturer.capture_rect_ref(bounds)
-        }
-    };
-    let vb = capturer.virtual_bounds_ref()?;
+    let capture_rect = |bounds: DesktopRect| capturer.capture_rect(bounds, fresh);
+    let vb = capturer.virtual_bounds()?;
     match coords {
         PreviewCoords::Point { x, y } => {
             if x < vb.x || y < vb.y || x > vb.x + vb.w || y > vb.y + vb.h {

@@ -787,7 +787,7 @@ mod tests {
     fn show_picker(ui: &mut egui::Ui, picker: &mut AddActionPicker) {
         let catalog = sqyre_persist::ProgramCatalog::default();
         let mut icons = sqyre_ui::icon_cache::IconCache::new();
-        let mut previews = crate::preview_tooltip::PreviewTooltipCache::without_capture();
+        let mut previews = sqyre_ui::preview_tooltip::PreviewTooltipCache::without_capture();
         let mut key_record = sqyre_ui::record::key::KeyRecordUi::default();
         let mut hotkey_record = sqyre_ui::record::hotkey::HotkeyRecordUi::default();
         let macro_hotkeys = sqyre_hotkeys::MacroHotkeyBridge::new();

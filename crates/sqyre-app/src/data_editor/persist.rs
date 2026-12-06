@@ -3,7 +3,6 @@
 use super::helpers::{is_editor_listed_program, new_overlay_button_id, parse_i32, unique_name};
 use super::{DataEditor, DataEditorCtx, EditorTab, PendingConfirm};
 use crate::overlay_icons;
-use crate::preview_tooltip::PreviewTooltipCache;
 use sqyre_domain::{Macro, ProgramEntityKind, ScalarValue};
 use sqyre_persist::{
     merge_fs_warning, CatalogView, Database, FsWarn, OverlayButtonConfig, ProgramAtlas,
@@ -11,6 +10,7 @@ use sqyre_persist::{
 };
 use sqyre_ports::ProcessIcon;
 use sqyre_ui::icon_cache::IconCache;
+use sqyre_ui::preview_tooltip::PreviewTooltipCache;
 use sqyre_validate::validate_entity_name;
 
 pub(super) fn play_ui_add_sound(settings: &UserSettings) {

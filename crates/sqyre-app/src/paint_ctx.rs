@@ -1,11 +1,11 @@
 //! Shared borrow bundles for UI painters (avoids long argument lists).
 
-use crate::preview_tooltip::PreviewTooltipCache;
 use sqyre_domain::ActionId;
 use sqyre_hotkeys::{MacroHotkeyBridge, ScreenClickBridge};
 use sqyre_persist::CatalogView;
 use sqyre_ports::HighlightSnapshot;
 use sqyre_ui::icon_cache::IconCache;
+use sqyre_ui::preview_tooltip::PreviewTooltipCache;
 use sqyre_ui::record::hotkey::HotkeyRecordUi;
 use sqyre_ui::record::key::KeyRecordUi;
 use sqyre_ui::vars::VarTheme;

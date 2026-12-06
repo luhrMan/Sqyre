@@ -163,10 +163,10 @@ fn grid_columns_require_eighty_percent_of_next_cell() {
 #[test]
 fn pick_items_footer_shows_compact_tag_filters_only() {
     use crate::paint_ctx::CatalogPaint;
-    use crate::preview_tooltip::PreviewTooltipCache;
     use eframe::egui;
     use sqyre_domain::{ItemSortBy, ItemSortThen};
     use sqyre_persist::CatalogView;
+    use sqyre_ui::preview_tooltip::PreviewTooltipCache;
 
     let cat = crate::tree_chrome::inclusion_demo_catalog();
     let ctx = egui::Context::default();

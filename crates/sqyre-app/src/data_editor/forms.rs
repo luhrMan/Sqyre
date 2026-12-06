@@ -13,14 +13,9 @@ use super::helpers::{
     collect_program_item_tags, form_absolute_xy, form_coord_literal, form_desktop_area, parse_i32,
 };
 use super::{DataEditor, EditorTab};
-use crate::data_editor_preview::{
-    paint_preview_coord_chip, paint_preview_floaters, paint_search_area_preview_sizes,
-    paint_zoomable_atlas_preview, show_file_hover, CardinalEdge, RecordFloater,
-};
 use crate::overlay_icons;
 use crate::paint_ctx::CatalogPaint;
 use crate::pickers;
-use crate::preview_tooltip::PreviewKind;
 use eframe::egui;
 use sqyre_domain::{
     collect_known_variable_names, CoordinateRef, KnownVariableNames, Macro, PROGRAM_DELIMITER,
@@ -32,9 +27,14 @@ use sqyre_persist::{
     MAX_OVERLAY_GATE_INTERVAL_MS, MIN_OVERLAY_BORDER_WIDTH, MIN_OVERLAY_BUTTON_SIZE,
     MIN_OVERLAY_CORNER_RADIUS, MIN_OVERLAY_GATE_INTERVAL_MS,
 };
+use sqyre_ui::data_editor_preview::{
+    paint_preview_coord_chip, paint_preview_floaters, paint_search_area_preview_sizes,
+    paint_zoomable_atlas_preview, show_file_hover, CardinalEdge, RecordFloater,
+};
 use sqyre_ui::help;
 #[cfg(feature = "native-runtime")]
 use sqyre_ui::help_text as ht;
+use sqyre_ui::preview_tooltip::PreviewKind;
 use sqyre_ui::vars::VarTheme;
 use sqyre_ui::widgets::{match_settings, SearchableComboOpts};
 use sqyre_validate::{validate_entity_name, validate_numeric_expression};
@@ -458,9 +458,9 @@ impl DataEditor {
         }
         #[cfg(feature = "native-runtime")]
         {
-            use crate::data_editor_preview::variant_display_label;
             use crate::pickers::CoordKind;
             use sqyre_domain::CoordinateRef;
+            use sqyre_ui::data_editor_preview::variant_display_label;
             use sqyre_ui::widgets::match_settings;
 
             if self.nav.selected_entity.is_none() {
@@ -645,11 +645,11 @@ impl DataEditor {
                 std::mem::take(&mut self.match_check.settings.capture_once)
             };
             let refresh = if manual_force {
-                crate::preview_tooltip::PreviewRefresh::Hard
+                sqyre_ui::preview_tooltip::PreviewRefresh::Hard
             } else if soft {
-                crate::preview_tooltip::PreviewRefresh::Soft
+                sqyre_ui::preview_tooltip::PreviewRefresh::Soft
             } else {
-                crate::preview_tooltip::PreviewRefresh::None
+                sqyre_ui::preview_tooltip::PreviewRefresh::None
             };
             // Freeze underlay swaps for the whole paint so an in-flight soft
             // capture cannot resize the texture under an active drag.
@@ -787,7 +787,7 @@ impl DataEditor {
             }
             if can_compute {
                 if preview_interacting
-                    || refresh != crate::preview_tooltip::PreviewRefresh::None
+                    || refresh != sqyre_ui::preview_tooltip::PreviewRefresh::None
                     || self.match_check.pending.is_some()
                     || self.match_check.settings.rematch_once
                     || self.match_check.settings.awaiting_panel

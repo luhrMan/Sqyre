@@ -1,15 +1,15 @@
 //! Pure preview geometry: capture bounds, outline rects, display fitting.
 
 use super::{DISPLAY_MAX_H, DISPLAY_MAX_W, PANEL_MAX_DIM};
-use eframe::egui::{self, Vec2};
+use egui::{self, Vec2};
 use image::RgbaImage;
 use sqyre_ports::DesktopRect;
 
 const MIN_CAPTURE_SIZE: i32 = 320;
 const CAPTURE_PADDING: i32 = (12.0 * 4.0) as i32;
 /// Preview tip panel mins — height shares the compact floater floor.
-const PANEL_MIN_W: f32 = sqyre_ui::widgets::W_VAR;
-const PANEL_MIN_H: f32 = sqyre_ui::layout::FLOATER_MIN_COMPACT[1];
+const PANEL_MIN_W: f32 = crate::widgets::W_VAR;
+const PANEL_MIN_H: f32 = crate::layout::FLOATER_MIN_COMPACT[1];
 /// Slack so filling remaining height does not trip ScrollArea overflow (rounding / bar hysteresis).
 const PANEL_FILL_SLACK: f32 = 1.0;
 /// Half-size of the desktop outline box drawn around a point (px).
@@ -56,7 +56,7 @@ pub(super) fn same_capture_region(a: PreviewCoords, b: PreviewCoords) -> bool {
     }
 }
 
-pub(super) fn panel_viewport_size(ui: &egui::Ui) -> Vec2 {
+pub fn panel_viewport_size(ui: &egui::Ui) -> Vec2 {
     // Same slack on both axes: egui shows a bar when
     // `limit_rect.*.ceil() < content_size`, and filling `available_*` exactly
     // (plus content_max_rect pixel rounding inside ScrollArea) lands a
@@ -83,7 +83,7 @@ pub(super) fn fit_display(ui: &egui::Ui, w: f32, h: f32) -> Vec2 {
     // Cap at the visible bound: tip bodies live in vertical-only scroll areas
     // that do not clip horizontally, so a fixed-size image would paint past
     // the tip edge when the host is narrower than DISPLAY_MAX_W.
-    let max_w = DISPLAY_MAX_W.min(sqyre_ui::layout::visible_content_width(ui));
+    let max_w = DISPLAY_MAX_W.min(crate::layout::visible_content_width(ui));
     let scale = (max_w / w).min(DISPLAY_MAX_H / h).min(1.0);
     Vec2::new(w * scale, h * scale)
 }
@@ -346,10 +346,10 @@ mod tests {
                 let w = right.max_rect().width();
                 let h = right
                     .available_height()
-                    .max(sqyre_ui::layout::metrics::MIN_SCROLL_BODY_H);
-                let out = sqyre_ui::layout::sqyre_scroll_area(
-                    sqyre_ui::layout::ScrollAxis::Both,
-                    sqyre_ui::layout::DragScroll::Never,
+                    .max(crate::layout::metrics::MIN_SCROLL_BODY_H);
+                let out = crate::layout::sqyre_scroll_area(
+                    crate::layout::ScrollAxis::Both,
+                    crate::layout::DragScroll::Never,
                 )
                 .max_width((w).max(1.0))
                 .max_height((h).max(1.0))
@@ -362,7 +362,7 @@ mod tests {
                         egui::TextEdit::singleline(&mut String::from("Point"))
                             .desired_width(f32::INFINITY),
                     );
-                    sqyre_ui::layout::section_separator(ui);
+                    crate::layout::section_separator(ui);
                     let size = panel_viewport_size(ui);
                     ui.allocate_exact_size(size, egui::Sense::hover());
                 });

@@ -5,9 +5,11 @@ mod geometry;
 mod paint;
 mod spec;
 
+pub use geometry::panel_viewport_size;
 pub use spec::coordinate_ref_for_preview;
 
-use eframe::egui::{self, TextureHandle};
+use crate::widgets::image_view::ImageViewTransform;
+use egui::{self, TextureHandle};
 use geometry::{desktop_outline_rect, same_capture_region, PreviewCoords};
 use image::RgbaImage;
 use paint::{
@@ -15,11 +17,9 @@ use paint::{
     paint_preview_panel_placeholder, paint_preview_status, show_preview_hover_ui, PreviewMarker,
 };
 use spec::{entity_preview_spec, ref_preview_spec, EntityPreviewError};
-use sqyre_capture::OsCapturer;
 use sqyre_domain::{CoordinateRef, Macro};
 use sqyre_persist::CatalogView;
-use sqyre_ports::CaptureError;
-use sqyre_ui::widgets::image_view::ImageViewTransform;
+use sqyre_ports::{CaptureError, PreviewCapturer};
 use std::collections::HashMap;
 use std::sync::mpsc::Receiver;
 use std::sync::Arc;
@@ -29,7 +29,7 @@ use web_time::{Duration, Instant};
 const TOOLTIP_MAX_DIM: u32 = 640;
 /// Data-editor panel previews stretch with the window and support zoom.
 const PANEL_MAX_DIM: u32 = 1600;
-pub(crate) const DISPLAY_MAX_W: f32 = 260.0;
+pub const DISPLAY_MAX_W: f32 = 260.0;
 const DISPLAY_MAX_H: f32 = 195.0;
 const CACHE_MAX: usize = 24;
 /// How long to remember a failed capture before trying again (manual ↻ clears sooner).
@@ -128,7 +128,7 @@ struct CapturedPreview {
 /// Lazy capturer + LRU texture cache for coordinate preview tooltips.
 #[derive(Default)]
 pub struct PreviewTooltipCache {
-    capturer: Option<Arc<OsCapturer>>,
+    capturer: Option<Arc<dyn PreviewCapturer>>,
     /// Docs and kittest never open the real screen capturer.
     capture_disabled: bool,
     entries: HashMap<String, CacheEntry>,
@@ -149,11 +149,8 @@ pub struct PreviewTooltipCache {
     /// Settings → Appearance toggle: preview tooltips may request the gold
     /// desktop outline. Logs window pin/hover requests bypass this flag.
     desktop_outlines_enabled: bool,
-    #[cfg(target_os = "android")]
-    backdrop_generation: u64,
-    /// App dropdown shown when Android has no saved screen yet.
-    #[cfg(target_os = "android")]
-    shot: paint::PreviewShot,
+    /// [`PreviewCapturer::frame_generation`] the cached entries were taken from.
+    frame_generation: u64,
 }
 
 impl PreviewTooltipCache {
@@ -276,25 +273,24 @@ impl PreviewTooltipCache {
     /// Consumed by the recording overlay so the gold selection outline is drawn on
     /// the real desktop at the point / search-area location while the tip is open.
     ///
-    /// Android has no desktop outline (Sqyre covers the screen), so it always gets `None`.
+    /// Hosts without a desktop outline (Android: Sqyre covers the screen) always get `None`.
     pub fn take_desktop_outline(&mut self) -> Option<(i32, i32, i32, i32)> {
         let hover = self.desktop_outline_hover.take();
         let embedded = self.desktop_outline.take();
-        #[cfg(target_os = "android")]
-        {
-            let _ = (hover, embedded);
-            None
+        if !crate::host::get().desktop_outlines() {
+            return None;
         }
-        #[cfg(not(target_os = "android"))]
         hover.or(embedded)
     }
 
-    /// Android previews crop the backdrop; drop them all when a newer one arrives.
-    #[cfg(target_os = "android")]
-    fn drop_stale_backdrop_previews(&mut self) {
-        let generation = sqyre_android::frames().backdrop_generation();
-        if generation != self.backdrop_generation {
-            self.backdrop_generation = generation;
+    /// Drop every cached preview when the capturer replaced its frames wholesale
+    /// (Android's saved backdrop).
+    fn drop_stale_frames(&mut self) {
+        let Some(generation) = self.capturer.as_ref().map(|c| c.frame_generation()) else {
+            return;
+        };
+        if generation != self.frame_generation {
+            self.frame_generation = generation;
             self.entries.clear();
             self.order.clear();
             self.pending.clear();
@@ -385,7 +381,7 @@ impl PreviewTooltipCache {
             Err(EntityPreviewError::NonLiteral) => {
                 show_preview_hover_ui(response, |ui| {
                     ui.label(format!("{program}~{name}"));
-                    ui.colored_label(sqyre_ui::theme::tokens().danger, LITERAL_COORDS_MSG);
+                    ui.colored_label(crate::theme::tokens().danger, LITERAL_COORDS_MSG);
                 });
             }
             Err(EntityPreviewError::Missing) => {
@@ -440,9 +436,9 @@ impl PreviewTooltipCache {
             Err(err) if choose_app => self.paint_no_saved_screen_inline(ui, &err.to_string()),
             Err(err) => {
                 if interactive {
-                    sqyre_ui::widgets::error_icon(ui, &err.to_string());
+                    crate::widgets::error_icon(ui, &err.to_string());
                 } else {
-                    ui.colored_label(sqyre_ui::theme::tokens().danger, err.to_string());
+                    ui.colored_label(crate::theme::tokens().danger, err.to_string());
                 }
             }
         }

@@ -5,9 +5,9 @@
 use super::super::DataEditor;
 use super::*;
 use crate::data_editor::form_fields::AtlasMember;
-use crate::data_editor_preview::{AtlasMemberMenuAction, AtlasPreviewMember};
 use sqyre_domain::{AtlasMemberId, AtlasMemberKind};
 use sqyre_persist::{CatalogView, UserSettings};
+use sqyre_ui::data_editor_preview::{AtlasMemberMenuAction, AtlasPreviewMember};
 
 impl DataEditor {
     pub(super) fn draw_atlases_form(
@@ -283,7 +283,7 @@ fn atlas_member_color(ui: &egui::Ui, enabled: bool) -> egui::Color32 {
     } else {
         ui.visuals()
             .weak_text_color()
-            .gamma_multiply(crate::tree_chrome::DISABLED_ROW_OPACITY)
+            .gamma_multiply(sqyre_ui::tree::DISABLED_ROW_OPACITY)
     }
 }
 
@@ -344,7 +344,7 @@ fn paint_atlas_member_row(
         member.name.as_str(),
     ));
     let action = sqyre_ui::widgets::rect_context_menu(ui, menu_id, rect, Some(&resp), |ui| {
-        crate::data_editor_preview::atlas_member_menu(ui, member.enabled)
+        sqyre_ui::data_editor_preview::atlas_member_menu(ui, member.enabled)
     })
     .flatten();
     (resp, action)
@@ -478,11 +478,11 @@ mod tests {
         open_member_menu(&mut harness, "Bag");
         assert!(harness.query_by_label("Edit").is_some());
         assert!(harness
-            .query_by_label(crate::tree_chrome::MENU_DISABLE)
+            .query_by_label(sqyre_ui::tree::MENU_DISABLE)
             .is_some());
         assert!(harness.query_by_label("Delete").is_some());
         assert!(harness
-            .query_by_label(crate::tree_chrome::MENU_ENABLE)
+            .query_by_label(sqyre_ui::tree::MENU_ENABLE)
             .is_none());
     }
 
@@ -491,16 +491,16 @@ mod tests {
         let mut harness = member_harness();
         open_member_menu(&mut harness, "Bag");
         harness
-            .get_by_label(crate::tree_chrome::MENU_DISABLE)
+            .get_by_label(sqyre_ui::tree::MENU_DISABLE)
             .click_accesskit();
         harness.run();
         assert!(!harness.state().editor.drafts.atlas.members[0].enabled);
         open_member_menu(&mut harness, "Bag (disabled)");
         assert!(harness
-            .query_by_label(crate::tree_chrome::MENU_DISABLE)
+            .query_by_label(sqyre_ui::tree::MENU_DISABLE)
             .is_none());
         assert!(harness
-            .query_by_label(crate::tree_chrome::MENU_ENABLE)
+            .query_by_label(sqyre_ui::tree::MENU_ENABLE)
             .is_some());
     }
 

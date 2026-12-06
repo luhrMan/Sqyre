@@ -33,3 +33,4 @@ test-util = ["dep:egui_kittest"]
 
 [dev-dependencies]
 egui_kittest = { version = "0.36" }
+tempfile = { workspace = true }

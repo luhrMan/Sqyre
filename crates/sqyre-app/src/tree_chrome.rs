@@ -45,12 +45,7 @@ fn type_badge_side(ui: &egui::Ui) -> f32 {
 
 /// Right-click entry: show an Else folder on an action that can own one.
 pub(crate) const MENU_ADD_ELSE: &str = "Add else";
-/// Right-click entry: skip the action when the macro runs.
-pub(crate) const MENU_DISABLE: &str = "Disable";
-/// Right-click entry: run a disabled action again.
-pub(crate) const MENU_ENABLE: &str = "Enable";
-/// Disabled rows stay in the tree at this opacity.
-pub(crate) const DISABLED_ROW_OPACITY: f32 = 0.45;
+use sqyre_ui::tree::{DISABLED_ROW_OPACITY, MENU_DISABLE, MENU_ENABLE};
 
 /// True when this row should paint grayed — own Disable flag or a disabled ancestor.
 pub(crate) fn row_visually_disabled(action_disabled: bool, ancestor_disabled: bool) -> bool {

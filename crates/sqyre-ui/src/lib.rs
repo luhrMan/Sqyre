@@ -14,6 +14,7 @@
 //! No app, executor, capture, or overlay types. See `docs/examples/ui/`.
 
 pub mod assets;
+pub mod data_editor_preview;
 pub mod demo_icons;
 pub mod help;
 pub mod help_text;
@@ -23,6 +24,7 @@ pub mod icons;
 pub mod layout;
 pub mod macro_meta;
 pub mod model;
+pub mod preview_tooltip;
 pub mod record;
 pub mod text;
 pub mod theme;

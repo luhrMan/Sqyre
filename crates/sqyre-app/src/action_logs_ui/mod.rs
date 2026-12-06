@@ -2,13 +2,13 @@
 //! keyboard navigation, follow-while-running, and hover/click "where found"
 //! find markers that highlight detections in logged images and on the desktop.
 
-use crate::preview_tooltip::PreviewTooltipCache;
 use eframe::egui::{self, ColorImage, Key, Modifiers, TextureHandle, TextureOptions};
 use sqyre_domain::ActionId;
 use sqyre_ports::{
     lines_for, ActionLogEntry, FindContext, ImageAnnotation, LogFind, LogImage, SharedActionLog,
 };
 use sqyre_ui::help_text as ht;
+use sqyre_ui::preview_tooltip::PreviewTooltipCache;
 use sqyre_ui::theme::tokens;
 use sqyre_ui::widgets::image_view::{self, ImageViewTransform};
 use std::collections::HashMap;

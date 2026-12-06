@@ -2,10 +2,10 @@
 
 use crate::paint_ctx::CatalogPaint;
 use crate::pickers::{self, ActivePicker, CoordKind};
-use crate::preview_tooltip::{PreviewKind, PreviewTooltipCache};
 use eframe::egui;
 use sqyre_domain::CoordinateRef;
 use sqyre_persist::CatalogView;
+use sqyre_ui::preview_tooltip::{PreviewKind, PreviewTooltipCache};
 use sqyre_ui::theme;
 use sqyre_ui::{help, help as h};
 use sqyre_validate::EntryValidation;

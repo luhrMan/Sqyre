@@ -5,11 +5,11 @@ use crate::catalog::apply_main_monitor_resolution;
 use crate::data_editor::DataEditor;
 #[cfg(feature = "native-runtime")]
 use crate::pixel_color;
-use crate::preview_tooltip::PreviewTooltipCache;
 use crate::variables_panel;
 use crate::SqyreApp;
 use eframe::egui;
 use sqyre_ui::icon_cache::IconCache;
+use sqyre_ui::preview_tooltip::PreviewTooltipCache;
 use std::sync::atomic::Ordering;
 
 use super::overlay_sync::sync_macro_overlay;

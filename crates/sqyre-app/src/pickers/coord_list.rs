@@ -2,9 +2,9 @@ use super::items_grid::set_collapsing_openness;
 use super::scroll::maybe_scroll_to;
 use super::types::{CollectionCellPick, CoordKind};
 use crate::paint_ctx::CatalogPaint;
-use crate::preview_tooltip::PreviewKind;
 use eframe::egui;
 use sqyre_domain::{CoordinateRef, PROGRAM_DELIMITER};
+use sqyre_ui::preview_tooltip::PreviewKind;
 use sqyre_ui::text::fuzzy_match_fold;
 
 pub fn coord_list_collapse_id(kind: CoordKind, program: &str) -> egui::Id {

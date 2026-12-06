@@ -173,9 +173,9 @@ impl DataEditor {
         self.paint_monitor_slot(ui);
         self.sync_coord_preview_view();
         let refresh = if self.previews.take_force() {
-            crate::preview_tooltip::PreviewRefresh::Hard
+            sqyre_ui::preview_tooltip::PreviewRefresh::Hard
         } else {
-            crate::preview_tooltip::PreviewRefresh::None
+            sqyre_ui::preview_tooltip::PreviewRefresh::None
         };
         let (rect, preview_image_size) = previews.paint_search_area_panel(
             ui,
@@ -509,9 +509,9 @@ impl DataEditor {
         );
         self.sync_coord_preview_view();
         let refresh = if self.previews.take_force() {
-            crate::preview_tooltip::PreviewRefresh::Hard
+            sqyre_ui::preview_tooltip::PreviewRefresh::Hard
         } else {
-            crate::preview_tooltip::PreviewRefresh::None
+            sqyre_ui::preview_tooltip::PreviewRefresh::None
         };
         // Keep the button row below the preview (panel fills remaining height);
         // the `Saves to …` path lives on the Save button's tooltip.

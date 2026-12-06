@@ -16,7 +16,6 @@ use self::edit_pickers::{
 use super::sections::{tip_advanced, tip_section, tip_wrapped_section};
 use crate::paint_ctx::{EditFieldsCtx, RecordBridges};
 use crate::pickers::{self, ActivePicker};
-use crate::preview_tooltip::PreviewKind;
 use crate::tree_chrome;
 use eframe::egui;
 use sqyre_domain::{
@@ -26,6 +25,7 @@ use sqyre_domain::{
 use sqyre_persist::CatalogView;
 use sqyre_ui::icon_cache::IconCache;
 use sqyre_ui::layout::{wrap_unit, wrapped_row};
+use sqyre_ui::preview_tooltip::PreviewKind;
 use sqyre_ui::widgets::{combo_enum, drag_field, text_field, W_TEXT, W_VAR};
 use sqyre_ui::{help, help as h};
 

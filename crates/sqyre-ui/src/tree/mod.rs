@@ -1,4 +1,11 @@
-//! Macro tree interaction: swipe-to-reveal and drag-and-drop.
+//! Macro tree interaction (swipe-to-reveal, drag-and-drop) and shared row constants.
 
 pub mod dnd;
 pub mod swipe;
+
+/// Right-click entry: skip the action when the macro runs.
+pub const MENU_DISABLE: &str = "Disable";
+/// Right-click entry: run a disabled action again.
+pub const MENU_ENABLE: &str = "Enable";
+/// Disabled rows stay in the tree at this opacity.
+pub const DISABLED_ROW_OPACITY: f32 = 0.45;

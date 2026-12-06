@@ -36,9 +36,6 @@ pub enum ScreenCapNameError {
 #[cfg(any(test, feature = "native-runtime"))]
 use super::helpers::{parse_i32, unique_name};
 use super::{DataEditor, DataEditorCtx, EditorTab, PendingConfirm};
-use crate::data_editor_preview::{
-    fit_panel, fit_thumbnail, pixel_size_text, variant_display_label, variant_name_from_path,
-};
 use crate::file_dialogs::PickPurpose;
 use crate::icon_variants::{self, AddVariantError};
 use eframe::egui;
@@ -46,6 +43,9 @@ use sqyre_domain::{CoordinateRef, Macro, PROGRAM_DELIMITER};
 #[cfg(any(test, feature = "native-runtime"))]
 use sqyre_persist::ProgramItem;
 use sqyre_persist::{screen_cap_path, CatalogView, ProgramCatalog, UserSettings};
+use sqyre_ui::data_editor_preview::{
+    fit_panel, fit_thumbnail, pixel_size_text, variant_display_label, variant_name_from_path,
+};
 use sqyre_ui::icon_cache::IconCache;
 #[cfg(feature = "native-runtime")]
 use sqyre_validate::{validate_entity_name, validate_item_grid_fields};
@@ -506,7 +506,7 @@ impl DataEditor {
     fn screen_cap_preview_image(
         &self,
         catalog: CatalogView<'_>,
-        previews: &crate::preview_tooltip::PreviewTooltipCache,
+        previews: &sqyre_ui::preview_tooltip::PreviewTooltipCache,
     ) -> Result<std::sync::Arc<image::RgbaImage>, ScreenCapPreviewError> {
         let (Some(lx), Some(ty), Some(rx), Some(by)) = super::helpers::form_desktop_area(
             catalog,
@@ -537,7 +537,7 @@ impl DataEditor {
     pub(crate) fn save_screen_cap(
         &mut self,
         catalog: CatalogView<'_>,
-        previews: &crate::preview_tooltip::PreviewTooltipCache,
+        previews: &sqyre_ui::preview_tooltip::PreviewTooltipCache,
     ) {
         #[cfg(not(feature = "native-runtime"))]
         {
@@ -618,7 +618,7 @@ impl DataEditor {
     pub(crate) fn create_item_from_screen_cap(
         &mut self,
         env: &mut DataEditorCtx<'_>,
-        previews: &crate::preview_tooltip::PreviewTooltipCache,
+        previews: &sqyre_ui::preview_tooltip::PreviewTooltipCache,
     ) {
         #[cfg(not(feature = "native-runtime"))]
         {

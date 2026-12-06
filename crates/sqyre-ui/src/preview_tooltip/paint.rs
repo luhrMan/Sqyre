@@ -2,8 +2,8 @@
 
 use super::geometry::{desktop_outline_rect, fit_display, panel_viewport_size, PreviewCoords};
 use super::{PreviewKind, PreviewTooltipCache, CAPTURE_PENDING, DISPLAY_MAX_H, DISPLAY_MAX_W};
-use eframe::egui::{self, TextureHandle, Vec2};
-use sqyre_ui::widgets::image_view::{self, ImageViewTransform};
+use crate::widgets::image_view::{self, ImageViewTransform};
+use egui::{self, TextureHandle, Vec2};
 
 /// Point-marker ring radius in capture pixels (the raster ring sat near r = 7–8).
 const POINT_RING_RADIUS: f32 = 7.5;
@@ -18,13 +18,12 @@ const MARKER_MIN_STROKE: f32 = 1.5;
 
 impl PreviewTooltipCache {
     pub(super) fn paint_no_saved_screen_inline(&mut self, ui: &mut egui::Ui, err: &str) {
-        #[cfg(target_os = "android")]
-        {
-            let _ = err;
-            self.paint_app_shot_inline(ui);
+        match crate::host::get().no_saved_screen_ui() {
+            Some(hook) => hook.inline(ui, err),
+            None => {
+                crate::widgets::error_icon(ui, err);
+            }
         }
-        #[cfg(not(target_os = "android"))]
-        sqyre_ui::widgets::error_icon(ui, err);
     }
 
     pub(super) fn paint_no_saved_screen_panel(
@@ -33,90 +32,11 @@ impl PreviewTooltipCache {
         err: &str,
         view: &mut ImageViewTransform,
     ) -> egui::Rect {
-        #[cfg(target_os = "android")]
-        {
-            let _ = err;
-            self.paint_app_shot_panel(ui, view)
-        }
-        #[cfg(not(target_os = "android"))]
-        paint_preview_panel_placeholder(ui, err, view)
-    }
-
-    #[cfg(target_os = "android")]
-    fn paint_app_shot_inline(&mut self, ui: &mut egui::Ui) {
-        self.prepare_app_shot(ui.ctx());
-        self.paint_app_shot_status(ui);
-        self.start_app_shot_if_chosen(ui, "inline_app_shot", None);
-    }
-
-    #[cfg(target_os = "android")]
-    fn paint_app_shot_panel(
-        &mut self,
-        ui: &mut egui::Ui,
-        _view: &mut ImageViewTransform,
-    ) -> egui::Rect {
-        let desired = panel_viewport_size(ui);
-        let (rect, _) = ui.allocate_exact_size(desired, egui::Sense::hover());
-        ui.painter().rect_filled(
-            rect,
-            sqyre_ui::theme::RADIUS_SM,
-            sqyre_ui::theme::tokens().canvas_raised,
-        );
-        let body = rect.shrink(12.0);
-        let combo_w = (body.width() - 8.0).clamp(120.0, 360.0);
-        ui.scope_builder(egui::UiBuilder::new().max_rect(body), |ui| {
-            ui.set_max_width(combo_w);
-            if self.shot.status.is_empty() && self.shot.capture.is_none() {
-                ui.label(crate::app_shot::CHOOSE_HEADING);
-            } else {
-                self.paint_app_shot_status(ui);
-            }
-            self.prepare_app_shot(ui.ctx());
-            self.start_app_shot_if_chosen(ui, "panel_app_shot", Some(combo_w));
-        });
-        crate::data_editor_preview::paint_preview_frame(ui.painter(), rect);
-        rect
-    }
-
-    #[cfg(target_os = "android")]
-    fn prepare_app_shot(&mut self, ctx: &egui::Context) {
-        self.shot.list.ensure_loading(ctx);
-        self.shot.list.poll(ctx);
-    }
-
-    #[cfg(target_os = "android")]
-    fn paint_app_shot_status(&self, ui: &mut egui::Ui) {
-        if self.shot.capture.is_some() {
-            ui.label(self.shot.status.as_str());
-        } else if !self.shot.status.is_empty() {
-            ui.colored_label(sqyre_ui::theme::tokens().danger, self.shot.status.as_str());
+        match crate::host::get().no_saved_screen_ui() {
+            Some(hook) => hook.panel(ui, err),
+            None => paint_preview_panel_placeholder(ui, err, view),
         }
     }
-
-    #[cfg(target_os = "android")]
-    fn start_app_shot_if_chosen(&mut self, ui: &mut egui::Ui, id_salt: &str, width: Option<f32>) {
-        let Some(app) = self.shot.list.show(ui, id_salt, width) else {
-            return;
-        };
-        if self.shot.capture.is_some() {
-            return;
-        }
-        self.shot.status = crate::app_shot::taking_picture_of(app.shown());
-        self.shot.capture = Some(crate::screen_pick::spawn_app_shot(
-            ui.ctx(),
-            app.package,
-            app.label,
-        ));
-    }
-}
-
-/// Android: app dropdown and the in-flight screenshot it starts.
-#[cfg(target_os = "android")]
-#[derive(Default)]
-pub(super) struct PreviewShot {
-    pub(super) list: crate::app_shot::AppList,
-    pub(super) capture: Option<crate::screen_pick::ShotRx>,
-    pub(super) status: String,
 }
 
 /// Location mark in pre-downscale capture pixels. Painted over the image so
@@ -208,19 +128,19 @@ fn paint_preview_status_waking(ui: &mut egui::Ui, caption: &str, err: &str, waki
     let box_size = image_view::fit_in_box_no_upscale(
         DISPLAY_MAX_W,
         DISPLAY_MAX_H,
-        sqyre_ui::layout::visible_content_width(ui),
+        crate::layout::visible_content_width(ui),
         DISPLAY_MAX_H,
     );
     let (rect, _) = ui.allocate_exact_size(box_size, egui::Sense::click());
     ui.painter().rect_filled(
         rect,
-        sqyre_ui::theme::RADIUS_SM,
-        sqyre_ui::theme::tokens().canvas_raised,
+        crate::theme::RADIUS_SM,
+        crate::theme::tokens().canvas_raised,
     );
     if waking {
         paint_wake_spinner(ui, rect);
     } else {
-        paint_preview_message(ui, rect, err, sqyre_ui::theme::tokens().danger, 0.0);
+        paint_preview_message(ui, rect, err, crate::theme::tokens().danger, 0.0);
     }
     ui.add(egui::Label::new(caption).wrap());
 }
@@ -238,15 +158,14 @@ fn paint_wake_spinner(ui: &mut egui::Ui, rect: egui::Rect) {
         egui::WidgetInfo::labeled(
             egui::WidgetType::ProgressIndicator,
             true,
-            sqyre_ui::help_text::CAPTURE_WAKE,
+            crate::help_text::CAPTURE_WAKE,
         )
     });
-    resp.on_hover_text(sqyre_ui::help_text::CAPTURE_WAKE);
+    resp.on_hover_text(crate::help_text::CAPTURE_WAKE);
     if ui.is_rect_visible(at) {
         let glyph = egui::Rect::from_center_size(at.center(), at.size() * 0.92);
-        sqyre_ui::widgets::paint_trace_spinner(ui, glyph, sqyre_ui::theme::tokens().accent);
-        ui.ctx()
-            .request_repaint_after(sqyre_ui::widgets::SPINNER_TICK);
+        crate::widgets::paint_trace_spinner(ui, glyph, crate::theme::tokens().accent);
+        ui.ctx().request_repaint_after(crate::widgets::SPINNER_TICK);
     }
 }
 
@@ -282,34 +201,27 @@ pub(super) fn log_hover_outline_transition(
     name: &str,
     coords: PreviewCoords,
 ) {
-    #[cfg(feature = "native-runtime")]
-    {
-        use std::sync::Mutex;
-        type LastOutline = (String, (i32, i32, i32, i32));
-        static LAST: Mutex<Option<LastOutline>> = Mutex::new(None);
-        let rect = desktop_outline_rect(coords);
-        let key = format!("{kind:?}:{program}~{name}");
-        let mut guard = LAST.lock().unwrap_or_else(|e| e.into_inner());
-        if guard.as_ref() == Some(&(key.clone(), rect)) {
-            return;
-        }
-        *guard = Some((key.clone(), rect));
-        sqyre_ports::event_log(
-            "SQYRE_PREVIEW",
-            &[
-                ("op", "hover_outline"),
-                ("entity", &key),
-                (
-                    "rect",
-                    &format!("{},{}-{},{}", rect.0, rect.1, rect.2, rect.3),
-                ),
-            ],
-        );
+    use std::sync::Mutex;
+    type LastOutline = (String, (i32, i32, i32, i32));
+    static LAST: Mutex<Option<LastOutline>> = Mutex::new(None);
+    let rect = desktop_outline_rect(coords);
+    let key = format!("{kind:?}:{program}~{name}");
+    let mut guard = LAST.lock().unwrap_or_else(|e| e.into_inner());
+    if guard.as_ref() == Some(&(key.clone(), rect)) {
+        return;
     }
-    #[cfg(not(feature = "native-runtime"))]
-    {
-        let _ = (kind, program, name, coords);
-    }
+    *guard = Some((key.clone(), rect));
+    sqyre_ports::event_log(
+        "SQYRE_PREVIEW",
+        &[
+            ("op", "hover_outline"),
+            ("entity", &key),
+            (
+                "rect",
+                &format!("{},{}-{},{}", rect.0, rect.1, rect.2, rect.3),
+            ),
+        ],
+    );
 }
 
 pub(super) fn paint_preview_panel_image(
@@ -326,7 +238,7 @@ pub(super) fn paint_preview_panel_image(
     let content = image_view::image_content_rect(viewport, image_size, view.zoom, view.pan);
     {
         let painter = ui.painter_at(viewport);
-        painter.rect_filled(viewport, 0.0, sqyre_ui::theme::tokens().canvas);
+        painter.rect_filled(viewport, 0.0, crate::theme::tokens().canvas);
         image_view::paint_checkerboard(
             &painter,
             content,
@@ -357,8 +269,8 @@ pub(super) fn paint_preview_panel_placeholder(
     let (rect, _) = ui.allocate_exact_size(desired, egui::Sense::hover());
     ui.painter().rect_filled(
         rect,
-        sqyre_ui::theme::RADIUS_SM,
-        sqyre_ui::theme::tokens().canvas_raised,
+        crate::theme::RADIUS_SM,
+        crate::theme::tokens().canvas_raised,
     );
     if err == CAPTURE_PENDING {
         paint_wake_spinner(ui, rect);
@@ -378,10 +290,10 @@ fn paint_blinking_marker(painter: &egui::Painter, content: egui::Rect, marker: P
     if !content.is_positive() || !marker_in_frame(marker) {
         return;
     }
-    if !sqyre_ui::widgets::image_view::preview_marker_blink_on(painter.ctx()) {
+    if !crate::widgets::image_view::preview_marker_blink_on(painter.ctx()) {
         return;
     }
-    let color = sqyre_ui::theme::tokens().danger;
+    let color = crate::theme::tokens().danger;
     let (sx, sy) = marker_scale(content, marker);
     let scale = (sx + sy) * 0.5;
     let stroke_px = match marker {
@@ -472,7 +384,7 @@ fn marker_scale(content: egui::Rect, marker: PreviewMarker) -> (f32, f32) {
 mod tests {
     use super::*;
     use crate::preview_tooltip::LITERAL_COORDS_MSG;
-    use eframe::egui::{ColorImage, TextureOptions};
+    use egui::{ColorImage, TextureOptions};
 
     fn phone_screen() -> egui::Rect {
         egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(360.0, 640.0))
@@ -487,7 +399,7 @@ mod tests {
                 paint_preview_status_waking(ui, "point", CAPTURE_PENDING, true);
             });
         h.run_steps(1);
-        h.get_by_label(sqyre_ui::help_text::CAPTURE_WAKE);
+        h.get_by_label(crate::help_text::CAPTURE_WAKE);
     }
 
     fn input(screen: egui::Rect, time: f64, events: Vec<egui::Event>) -> egui::RawInput {
@@ -701,7 +613,7 @@ mod tests {
         let bound = egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(220.0, 600.0));
         let out = ctx.run_ui(egui::RawInput::default(), |ui| {
             ui.scope_builder(egui::UiBuilder::new().max_rect(bound), |ui| {
-                sqyre_ui::theme::framed_section(ui, |ui| {
+                crate::theme::framed_section(ui, |ui| {
                     paint_preview(
                         ui,
                         &tex,
@@ -715,7 +627,7 @@ mod tests {
                         },
                     );
                 });
-                sqyre_ui::theme::framed_section(ui, |ui| {
+                crate::theme::framed_section(ui, |ui| {
                     paint_preview_status(ui, "cap", "failed");
                 });
             });
@@ -751,7 +663,7 @@ mod tests {
             src_h: 100,
         };
         let shapes = paint_marker_at(0.0, marker);
-        let color = sqyre_ui::theme::tokens().danger;
+        let color = crate::theme::tokens().danger;
         let outline = shapes.iter().find_map(|c| match &c.shape {
             egui::Shape::Rect(r) if r.stroke.color == color => Some(r),
             _ => None,
@@ -779,7 +691,7 @@ mod tests {
         };
         let content = egui::Rect::from_min_size(egui::pos2(10.0, 20.0), egui::vec2(100.0, 100.0));
         let shapes = paint_marker_in(0.0, content, marker);
-        let color = sqyre_ui::theme::tokens().danger;
+        let color = crate::theme::tokens().danger;
         let circle = shapes.iter().find_map(|c| match &c.shape {
             egui::Shape::Circle(circle) if circle.stroke.color == color => Some(circle),
             _ => None,

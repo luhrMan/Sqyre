@@ -15,6 +15,7 @@ mod highlight;
 mod image_limits;
 mod port_error;
 mod portal_remote;
+mod preview;
 mod runtime_vars;
 mod session_desktop;
 mod window;
@@ -55,6 +56,7 @@ pub use image_limits::{
 };
 pub use port_error::PortError;
 pub use portal_remote::PortalRemoteInput;
+pub use preview::PreviewCapturer;
 pub use runtime_vars::{RuntimeVarSink, SharedRuntimeVars};
 pub use session_desktop::{cosmic_desktop_session, desktop_name_is_cosmic};
 pub use window::{NoWindows, ProcessIcon, WindowDirectory, WindowInfo};

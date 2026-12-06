@@ -9,9 +9,7 @@ pub(crate) use heatmap::{heatmap_hover_allowed, hover_at_image};
 pub(crate) use paint::paint_heatmap_overlay;
 
 use crate::data_editor::EditorTab;
-use crate::data_editor_preview::variant_display_label;
 use crate::icon_variants::variant_path;
-use crate::preview_tooltip::{PanelMatchSource, PreviewTooltipCache};
 use eframe::egui::{self, Color32, ColorImage, TextureHandle, TextureOptions};
 use sqyre_domain::{MatchMethod, DEFAULT_MATCH_SCALE_PERCENT};
 use sqyre_match::{
@@ -19,6 +17,8 @@ use sqyre_match::{
     prepare_template, search_blur_kernel, MatchMap,
 };
 use sqyre_persist::{CatalogView, ProgramCatalog};
+use sqyre_ui::data_editor_preview::variant_display_label;
+use sqyre_ui::preview_tooltip::{PanelMatchSource, PreviewTooltipCache};
 use sqyre_ui::theme::tokens;
 use sqyre_vision::{
     get_cached_blurred_template, get_cached_image_mask, remap_point_to_source, rgba_to_rgb_buf,

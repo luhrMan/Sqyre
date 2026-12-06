@@ -4,15 +4,15 @@ use super::helpers::{default_editor_program, editor_program_names, is_editor_lis
 use super::nav::ListCache;
 use super::tabs::SearchScope;
 use super::{DataEditor, EditorTab};
-use crate::data_editor_preview::show_file_hover;
 use crate::overlay_icons;
 use crate::pickers::{self, PickerScrollOpts};
-use crate::preview_tooltip::{PreviewKind, PreviewTooltipCache};
 use eframe::egui;
 use sqyre_persist::{CatalogView, OverlayButtonConfig, ProgramCatalog, UserSettings};
+use sqyre_ui::data_editor_preview::show_file_hover;
 use sqyre_ui::help;
 use sqyre_ui::help_text as ht;
 use sqyre_ui::icon_cache::IconCache;
+use sqyre_ui::preview_tooltip::{PreviewKind, PreviewTooltipCache};
 use sqyre_ui::widgets::searchable_combo_popup;
 use std::cell::Cell;
 use std::collections::HashMap;

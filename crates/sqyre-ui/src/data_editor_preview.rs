@@ -1,24 +1,24 @@
-use eframe::egui;
+use crate::icon_cache::IconCache;
+use crate::text::elide::single_line_galley;
+use crate::theme;
+use crate::widgets::image_view::{self, ImageViewTransform};
+use egui;
 use sqyre_domain::{KnownVariableNames, ScalarValue};
 use sqyre_persist::ProgramSearchArea;
-use sqyre_ui::icon_cache::IconCache;
-use sqyre_ui::text::elide::single_line_galley;
-use sqyre_ui::theme;
-use sqyre_ui::widgets::image_view::{self, ImageViewTransform};
 use sqyre_validate::EntryValidation;
 
 /// Screen-record arm drawn in the preview floater row. `enabled=false` while a
 /// recording is armed — the app is not the click target then; Esc cancels (see
 /// `ScreenClickBridge::status_label`).
 #[derive(Clone, Copy)]
-pub(crate) struct RecordFloater<'a> {
+pub struct RecordFloater<'a> {
     pub tip: &'a str,
     pub enabled: bool,
 }
 
 /// Which floater buttons fired this frame.
 #[derive(Clone, Copy, Default)]
-pub(crate) struct FloaterClicks {
+pub struct FloaterClicks {
     /// Refresh — reload the texture / re-capture.
     pub refresh: bool,
     /// Record — arm a screen-click recording.
@@ -29,7 +29,7 @@ pub(crate) struct FloaterClicks {
 /// top-left corner. `refresh` hides the button for previews with nothing to
 /// reload (atlas); `fit_tip` names the surface ("Fit image in viewport" /
 /// "Fit plane in viewport"); `record` appends the screen-record arm.
-pub(crate) fn paint_preview_floaters(
+pub fn paint_preview_floaters(
     ui: &mut egui::Ui,
     rect: egui::Rect,
     refresh: bool,
@@ -37,7 +37,7 @@ pub(crate) fn paint_preview_floaters(
     fit_tip: &str,
     record: Option<RecordFloater>,
 ) -> FloaterClicks {
-    let side = sqyre_ui::widgets::icon_btn_side(ui);
+    let side = crate::widgets::icon_btn_side(ui);
     let gap = ui.spacing().item_spacing.x;
     let pad = 4.0;
     let zoom_label = view
@@ -77,7 +77,7 @@ pub(crate) fn paint_preview_floaters(
             rect.min + egui::vec2(pad * 0.5, pad * 0.5),
             egui::vec2(row_w + pad, side + pad),
         ),
-        egui::CornerRadius::same(sqyre_ui::theme::RADIUS_SM),
+        egui::CornerRadius::same(crate::theme::RADIUS_SM),
         theme::tokens().scrim,
     );
     let mut floats = ui.new_child(
@@ -93,7 +93,7 @@ pub(crate) fn paint_preview_floaters(
     {
         floats.horizontal(|ui| {
             if refresh
-                && sqyre_ui::widgets::icon_button(
+                && crate::widgets::icon_button(
                     ui,
                     egui_phosphor::regular::ARROW_CLOCKWISE,
                     "Refresh",
@@ -106,7 +106,7 @@ pub(crate) fn paint_preview_floaters(
                 let enabled = view.needs_reset_button();
                 let resp = ui.add_enabled(
                     enabled,
-                    sqyre_ui::widgets::IconButton::new(
+                    crate::widgets::IconButton::new(
                         egui_phosphor::regular::CORNERS_IN,
                         fit_tip,
                         None,
@@ -120,7 +120,7 @@ pub(crate) fn paint_preview_floaters(
                 }
             }
             if let Some(record) = record {
-                if sqyre_ui::widgets::record_icon_button(ui, record.tip, record.enabled).clicked() {
+                if crate::widgets::record_icon_button(ui, record.tip, record.enabled).clicked() {
                     clicks.record = true;
                 }
             }
@@ -130,7 +130,7 @@ pub(crate) fn paint_preview_floaters(
 }
 
 #[derive(Clone, Copy)]
-pub(crate) enum CardinalEdge {
+pub enum CardinalEdge {
     Top,
     Bottom,
     Left,
@@ -138,13 +138,13 @@ pub(crate) enum CardinalEdge {
 }
 
 /// Coord chip overlaid on a preview edge: sizes to text, Sqyre yellow border,
-/// and in number mode a pure integer drags and steps like [`sqyre_ui::widgets::num_entry`].
+/// and in number mode a pure integer drags and steps like [`crate::widgets::num_entry`].
 /// Right-click switches to the variable text entry and stays there.
 #[expect(
     clippy::too_many_arguments,
     reason = "chip overlays one preview edge with edit + validation"
 )]
-pub(crate) fn paint_preview_coord_chip(
+pub fn paint_preview_coord_chip(
     ui: &mut egui::Ui,
     preview: egui::Rect,
     edge: CardinalEdge,
@@ -164,9 +164,9 @@ pub(crate) fn paint_preview_coord_chip(
 
     let id = ui.id().with(("preview_coord", placeholder));
     let mode_id = id.with("num_or_var_mode");
-    let use_var = sqyre_ui::vars::num_or_var::variable_entry(ui, mode_id, value);
+    let use_var = crate::vars::num_or_var::variable_entry(ui, mode_id, value);
     let focused = ui.memory(|m| m.has_focus(id));
-    let pure = sqyre_ui::widgets::num_entry::pure_i32(value).filter(|_| !use_var);
+    let pure = crate::widgets::num_entry::pure_i32(value).filter(|_| !use_var);
     let has_steppers = pure.is_some();
 
     let font = egui::TextStyle::Body.resolve(ui.style());
@@ -216,8 +216,8 @@ pub(crate) fn paint_preview_coord_chip(
     let fill = theme::tokens().scrim;
     let radius = 4.0;
     ui.painter().rect_filled(edit_rect, radius, fill);
-    let border = sqyre_ui::vars::pills::entry_validation_stroke(validation)
-        .unwrap_or_else(|| egui::Stroke::new(sqyre_ui::theme::STROKE_MARK, theme::tokens().accent));
+    let border = crate::vars::pills::entry_validation_stroke(validation)
+        .unwrap_or_else(|| egui::Stroke::new(crate::theme::STROKE_MARK, theme::tokens().accent));
     ui.painter()
         .rect_stroke(edit_rect, radius, border, egui::StrokeKind::Outside);
 
@@ -228,7 +228,7 @@ pub(crate) fn paint_preview_coord_chip(
         let mid = step.center().y;
         let up_rect = egui::Rect::from_min_max(step.min, egui::pos2(step.right(), mid));
         let down_rect = egui::Rect::from_min_max(egui::pos2(step.left(), mid), step.max);
-        use sqyre_ui::widgets::num_entry::{arrow_step, scroll_steps, step_fires};
+        use crate::widgets::num_entry::{arrow_step, scroll_steps, step_fires};
         let up = ui
             .interact(up_rect, id.with("increment"), egui::Sense::click())
             .on_hover_cursor(egui::CursorIcon::PointingHand);
@@ -245,22 +245,22 @@ pub(crate) fn paint_preview_coord_chip(
         }
         let wheel = scroll_steps(ui, id, step);
         if wheel != 0.0 {
-            if let Some(cur) = sqyre_ui::widgets::num_entry::pure_i32(value) {
+            if let Some(cur) = crate::widgets::num_entry::pure_i32(value) {
                 *value = cur.saturating_add(wheel as i32).to_string();
             }
         }
-        sqyre_ui::widgets::num_entry::paint_steppers(ui, step, up_rect, down_rect, &up, &down);
+        crate::widgets::num_entry::paint_steppers(ui, step, up_rect, down_rect, &up, &down);
         ui.painter().rect_stroke(
             step,
             radius,
-            egui::Stroke::new(sqyre_ui::theme::STROKE_HAIRLINE, theme::tokens().accent),
+            egui::Stroke::new(crate::theme::STROKE_HAIRLINE, theme::tokens().accent),
             egui::StrokeKind::Inside,
         );
     }
 
     let show_overlay = !focused && !value.is_empty() && sqyre_varref::contains(value.as_str());
     let inner = edit_rect.shrink(3.0);
-    let focus_editor = sqyre_ui::vars::num_or_var::take_var_focus(ui, mode_id);
+    let focus_editor = crate::vars::num_or_var::take_var_focus(ui, mode_id);
 
     let resp = if show_overlay {
         let plain_fg = theme::tokens().text_strong;
@@ -268,7 +268,7 @@ pub(crate) fn paint_preview_coord_chip(
             egui::Layout::centered_and_justified(egui::Direction::TopDown),
         ));
         child.set_min_size(inner.size());
-        sqyre_ui::vars::pills::paint_var_ref_content(&mut child, value, known, is_dark, plain_fg);
+        crate::vars::pills::paint_var_ref_content(&mut child, value, known, is_dark, plain_fg);
         let resp = ui.interact(edit_rect, id.with("overlay"), egui::Sense::click());
         resp.widget_info(|| {
             egui::WidgetInfo::labeled(
@@ -324,7 +324,7 @@ pub(crate) fn paint_preview_coord_chip(
     } else {
         // Manual child layout (same as `ui.place`) so `TextEditOutput` — and
         // therefore `${` / `{` autocomplete — stays reachable.
-        let keys = sqyre_ui::vars::pills::var_ref_autocomplete_keys(ui, id);
+        let keys = crate::vars::pills::var_ref_autocomplete_keys(ui, id);
         let mut edit = ui.new_child(egui::UiBuilder::new().max_rect(inner).layout(
             egui::Layout::centered_and_justified(egui::Direction::TopDown),
         ));
@@ -335,7 +335,7 @@ pub(crate) fn paint_preview_coord_chip(
             .desired_width(inner.width())
             .show(&mut edit);
         let cursor_char = output.cursor_range.map(|r| r.primary.index.0);
-        sqyre_ui::vars::pills::show_var_ref_autocomplete(
+        crate::vars::pills::show_var_ref_autocomplete(
             ui,
             id,
             &output.response,
@@ -353,27 +353,27 @@ pub(crate) fn paint_preview_coord_chip(
     if show_overlay && resp.clicked() {
         ui.memory_mut(|m| m.request_focus(id));
     }
-    let base = sqyre_ui::vars::pills::entry_validation_tip(validation).unwrap_or(help);
-    let resp = resp.on_hover_text(sqyre_ui::vars::num_or_var::num_or_var_hover(base));
+    let base = crate::vars::pills::entry_validation_tip(validation).unwrap_or(help);
+    let resp = resp.on_hover_text(crate::vars::num_or_var::num_or_var_hover(base));
     if let Some(choice) =
-        sqyre_ui::widgets::rect_context_menu(ui, mode_id.with("menu"), group, Some(&resp), |ui| {
-            sqyre_ui::vars::num_or_var::num_or_var_menu(
+        crate::widgets::rect_context_menu(ui, mode_id.with("menu"), group, Some(&resp), |ui| {
+            crate::vars::num_or_var::num_or_var_menu(
                 ui,
                 use_var,
-                sqyre_ui::vars::num_or_var::non_literal(value),
+                crate::vars::num_or_var::non_literal(value),
             )
         })
         .flatten()
     {
-        sqyre_ui::vars::num_or_var::apply_num_or_var_choice(ui, mode_id, value, None, choice);
+        crate::vars::num_or_var::apply_num_or_var_choice(ui, mode_id, value, None, choice);
     }
 }
 
-pub(crate) fn variant_name_from_path(path: &std::path::Path, item: &str) -> String {
+pub fn variant_name_from_path(path: &std::path::Path, item: &str) -> String {
     sqyre_domain::variant_name_from_path(path, item)
 }
 
-pub(crate) fn variant_display_label(name: &str) -> &str {
+pub fn variant_display_label(name: &str) -> &str {
     if name.is_empty() {
         "(default)"
     } else {
@@ -381,13 +381,13 @@ pub(crate) fn variant_display_label(name: &str) -> &str {
     }
 }
 
-pub(crate) fn fit_thumbnail(w: f32, h: f32) -> egui::Vec2 {
+pub fn fit_thumbnail(w: f32, h: f32) -> egui::Vec2 {
     const MAX: f32 = 96.0;
     image_view::fit_in_box_no_upscale(w, h, MAX, MAX)
 }
 
 /// Exclusive `[lx, rx) × [ty, by)` size in pixels.
-pub(crate) fn exclusive_pixel_size(lx: i32, ty: i32, rx: i32, by: i32) -> Option<(i32, i32)> {
+pub fn exclusive_pixel_size(lx: i32, ty: i32, rx: i32, by: i32) -> Option<(i32, i32)> {
     let (lx, rx) = if lx <= rx { (lx, rx) } else { (rx, lx) };
     let (ty, by) = if ty <= by { (ty, by) } else { (by, ty) };
     let w = rx - lx;
@@ -395,7 +395,7 @@ pub(crate) fn exclusive_pixel_size(lx: i32, ty: i32, rx: i32, by: i32) -> Option
     (w > 0 && h > 0).then_some((w, h))
 }
 
-pub(crate) fn pixel_size_text(w: i32, h: i32) -> String {
+pub fn pixel_size_text(w: i32, h: i32) -> String {
     format!("{w}×{h} px")
 }
 
@@ -410,7 +410,7 @@ fn literal_i32(v: &ScalarValue) -> Option<i32> {
         .or_else(|| t.parse::<f64>().ok().map(|f| f as i32))
 }
 
-pub(crate) fn search_area_pixel_size(sa: &ProgramSearchArea) -> Option<(i32, i32)> {
+pub fn search_area_pixel_size(sa: &ProgramSearchArea) -> Option<(i32, i32)> {
     exclusive_pixel_size(
         literal_i32(&sa.left_x)?,
         literal_i32(&sa.top_y)?,
@@ -420,7 +420,7 @@ pub(crate) fn search_area_pixel_size(sa: &ProgramSearchArea) -> Option<(i32, i32
 }
 
 /// First-cell exclusive size for a `rows`×`cols` split of `area_w`×`area_h`.
-pub(crate) fn collection_cell_pixel_size(
+pub fn collection_cell_pixel_size(
     area_w: i32,
     area_h: i32,
     rows: i32,
@@ -431,7 +431,7 @@ pub(crate) fn collection_cell_pixel_size(
     exclusive_pixel_size(lx, ty, rx, by)
 }
 
-pub(crate) fn area_size_from_opts(
+pub fn area_size_from_opts(
     left: Option<i32>,
     top: Option<i32>,
     right: Option<i32>,
@@ -440,7 +440,7 @@ pub(crate) fn area_size_from_opts(
     exclusive_pixel_size(left?, top?, right?, bottom?)
 }
 
-pub(crate) fn paint_search_area_preview_sizes(
+pub fn paint_search_area_preview_sizes(
     ui: &egui::Ui,
     viewport: egui::Rect,
     left: Option<i32>,
@@ -480,14 +480,14 @@ fn paint_preview_size_badge(ui: &egui::Ui, viewport: egui::Rect, lines: &[String
         if !viewport.intersects(rect) {
             continue;
         }
-        painter.rect_filled(rect, sqyre_ui::theme::RADIUS_SM, fill);
+        painter.rect_filled(rect, crate::theme::RADIUS_SM, fill);
         painter.galley(rect.min + pad, galley, egui::Color32::WHITE);
         y += rect.height() + 2.0;
     }
 }
 
 /// 1px dim gold border around a Data Editor image preview.
-pub(crate) fn paint_preview_frame(painter: &egui::Painter, rect: egui::Rect) {
+pub fn paint_preview_frame(painter: &egui::Painter, rect: egui::Rect) {
     painter.rect_stroke(
         rect,
         0.0,
@@ -502,13 +502,13 @@ pub(crate) fn paint_preview_frame(painter: &egui::Painter, rect: egui::Rect) {
 /// the panel is placed under it, which is off the bottom of a phone. The icon
 /// senses clicks so a finger press counts — a hover-only widget is not hovered
 /// while the finger is down, and the tip closes again on release.
-pub(crate) fn attach_preview_error_icon(ui: &mut egui::Ui, rect: egui::Rect, err: &str) {
-    sqyre_ui::theme::paint_text_centered(
+pub fn attach_preview_error_icon(ui: &mut egui::Ui, rect: egui::Rect, err: &str) {
+    crate::theme::paint_text_centered(
         ui,
         rect,
         egui_phosphor::regular::X_CIRCLE,
         egui::FontId::proportional(ui.text_style_height(&egui::TextStyle::Heading)),
-        sqyre_ui::theme::tokens().danger,
+        crate::theme::tokens().danger,
     );
     // Row height (`interact_size.y`) is shorter than a finger. The icon sits in
     // empty preview space, so the hit uses the wider interact axis.
@@ -528,10 +528,10 @@ pub(crate) fn attach_preview_error_icon(ui: &mut egui::Ui, rect: egui::Rect, err
     );
     let enabled = ui.is_enabled();
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Label, enabled, err));
-    sqyre_ui::widgets::controls::reveal_status_tip(ui, &resp, err);
+    crate::widgets::controls::reveal_status_tip(ui, &resp, err);
 }
 
-pub(crate) fn show_file_hover(
+pub fn show_file_hover(
     ui: &mut egui::Ui,
     response: &egui::Response,
     icons: &mut IconCache,
@@ -550,7 +550,7 @@ pub(crate) fn show_file_hover(
                 let size = image_view::fit_in_box_no_upscale(
                     tw as f32,
                     th as f32,
-                    FIT_PANEL_MAX_W.min(sqyre_ui::layout::visible_content_width(ui)),
+                    FIT_PANEL_MAX_W.min(crate::layout::visible_content_width(ui)),
                     FIT_PANEL_MAX_H,
                 );
                 image_view::add_checkered_image(
@@ -573,16 +573,11 @@ pub(crate) fn show_file_hover(
 const FIT_PANEL_MAX_W: f32 = 340.0;
 const FIT_PANEL_MAX_H: f32 = 240.0;
 
-pub(crate) fn fit_panel(w: f32, h: f32) -> egui::Vec2 {
+pub fn fit_panel(w: f32, h: f32) -> egui::Vec2 {
     image_view::fit_in_box_no_upscale(w, h, FIT_PANEL_MAX_W, FIT_PANEL_MAX_H)
 }
 
-pub(crate) fn paint_grid_overlay_painter(
-    painter: &egui::Painter,
-    rect: egui::Rect,
-    rows: i32,
-    cols: i32,
-) {
+pub fn paint_grid_overlay_painter(painter: &egui::Painter, rect: egui::Rect, rows: i32, cols: i32) {
     if !rect.is_positive() {
         return;
     }
@@ -593,7 +588,7 @@ pub(crate) fn paint_grid_overlay_painter(
     }
     let rows = rows.max(1) as f32;
     let cols = cols.max(1) as f32;
-    let stroke = egui::Stroke::new(sqyre_ui::theme::STROKE_HAIRLINE, theme::tokens().danger);
+    let stroke = egui::Stroke::new(crate::theme::STROKE_HAIRLINE, theme::tokens().danger);
     for i in 1..rows as i32 {
         let y = rect.top() + rect.height() * (i as f32) / rows;
         painter.hline(rect.x_range(), y, stroke);
@@ -612,34 +607,13 @@ fn atlas_monitor_rects(catalog: sqyre_persist::CatalogView<'_>) -> Vec<(i32, i32
     if !cached.is_empty() {
         return cached.to_vec();
     }
-    #[cfg(feature = "native-runtime")]
-    {
-        let preferred: Vec<_> = crate::native_capture::preferred_rects()
-            .into_iter()
-            .map(|r| (r.x, r.y, r.w, r.h))
-            .collect();
-        if !preferred.is_empty() {
-            return preferred;
-        }
-        if let Ok(Some(mut capturer)) = crate::native_capture::try_open_shared_run() {
-            use sqyre_ports::ScreenCapturer;
-            // Sizes only: place primary at virtual origin, others to the right.
-            if let Ok(sizes) = capturer.monitor_sizes() {
-                let (ox, oy) = capturer
-                    .virtual_bounds()
-                    .map(|vb| (vb.x, vb.y))
-                    .unwrap_or((0, 0));
-                let laid = layout_monitors_ltr(ox, oy, &sizes);
-                if !laid.is_empty() {
-                    return laid;
-                }
-            }
-            if let Ok(vb) = capturer.virtual_bounds() {
-                if vb.w > 0 && vb.h > 0 {
-                    return vec![(vb.x, vb.y, vb.w, vb.h)];
-                }
-            }
-        }
+    let live: Vec<_> = crate::host::get()
+        .monitor_rects()
+        .into_iter()
+        .map(|r| (r.x, r.y, r.w, r.h))
+        .collect();
+    if !live.is_empty() {
+        return live;
     }
     // Catalog resolution key (`"{w}x{h}"`) as a single primary monitor at origin.
     let key = catalog.resolution_key();
@@ -651,19 +625,6 @@ fn atlas_monitor_rects(catalog: sqyre_persist::CatalogView<'_>) -> Vec<(i32, i32
         }
     }
     vec![(0, 0, 1920, 1080)]
-}
-
-#[cfg(feature = "native-runtime")]
-fn layout_monitors_ltr(ox: i32, oy: i32, sizes: &[(i32, i32)]) -> Vec<(i32, i32, i32, i32)> {
-    let mut x = ox;
-    let mut out = Vec::new();
-    for &(w, h) in sizes {
-        if w > 0 && h > 0 {
-            out.push((x, oy, w, h));
-            x = x.saturating_add(w);
-        }
-    }
-    out
 }
 
 /// Desktop extent: union of monitors and collection member bounds.
@@ -696,33 +657,33 @@ fn atlas_plane_desktop_bounds(
 
 /// Right-click action on one atlas collection, in the member list or on the plane.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum AtlasMemberMenuAction {
+pub enum AtlasMemberMenuAction {
     Edit,
     ToggleEnabled,
     Delete,
 }
 
 /// Menu shared by an atlas member row and a collection rectangle on the plane.
-pub(crate) fn atlas_member_menu(ui: &mut egui::Ui, enabled: bool) -> Option<AtlasMemberMenuAction> {
+pub fn atlas_member_menu(ui: &mut egui::Ui, enabled: bool) -> Option<AtlasMemberMenuAction> {
     if ui.add_enabled(true, egui::Button::new("Edit")).clicked() {
         return Some(AtlasMemberMenuAction::Edit);
     }
     let toggle = if enabled {
-        crate::tree_chrome::MENU_DISABLE
+        crate::tree::MENU_DISABLE
     } else {
-        crate::tree_chrome::MENU_ENABLE
+        crate::tree::MENU_ENABLE
     };
     if ui.add_enabled(true, egui::Button::new(toggle)).clicked() {
         return Some(AtlasMemberMenuAction::ToggleEnabled);
     }
-    if sqyre_ui::widgets::menu_item_danger(ui, "Delete", true) {
+    if crate::widgets::menu_item_danger(ui, "Delete", true) {
         return Some(AtlasMemberMenuAction::Delete);
     }
     None
 }
 
 /// One draft member passed into the atlas plane.
-pub(crate) struct AtlasPreviewMember<'a> {
+pub struct AtlasPreviewMember<'a> {
     pub name: &'a str,
     pub kind: sqyre_domain::AtlasMemberKind,
     pub enabled: bool,
@@ -755,7 +716,7 @@ fn enabled_layout_nodes(
 ///
 /// Disabled members stay on the plane but are left out of [`AtlasLayout`], so
 /// neighbor arrows connect around them. Returns a right-click menu pick.
-pub(crate) fn paint_zoomable_atlas_preview(
+pub fn paint_zoomable_atlas_preview(
     ui: &mut egui::Ui,
     icons: &mut IconCache,
     catalog: sqyre_persist::CatalogView<'_>,
@@ -768,10 +729,10 @@ pub(crate) fn paint_zoomable_atlas_preview(
         Macro, NavDir,
     };
 
-    sqyre_ui::layout::section_separator(ui);
-    sqyre_ui::help::tip(
+    crate::layout::section_separator(ui);
+    crate::help::tip(
         ui.label(egui::RichText::new("Atlas plane").strong()),
-        sqyre_ui::help::DE_ATLAS_PLANE,
+        crate::help::DE_ATLAS_PLANE,
     );
 
     let empty_macro = Macro::new("", 0, vec![]);
@@ -823,10 +784,10 @@ pub(crate) fn paint_zoomable_atlas_preview(
         .collect();
 
     if !unresolved.is_empty() {
-        sqyre_ui::widgets::warn_icon(ui, &format!("Unresolved: {}", unresolved.join(", ")));
+        crate::widgets::warn_icon(ui, &format!("Unresolved: {}", unresolved.join(", ")));
     }
     if nodes.is_empty() {
-        sqyre_ui::widgets::empty_state(
+        crate::widgets::empty_state(
             ui,
             "No resolvable search areas or points to preview",
             None,
@@ -914,11 +875,7 @@ pub(crate) fn paint_zoomable_atlas_preview(
             );
             let chip =
                 egui::Rect::from_center_size(rect.center(), galley.size() + egui::vec2(10.0, 4.0));
-            painter.rect_filled(
-                chip,
-                sqyre_ui::theme::RADIUS_SM,
-                theme::tokens().scrim_label,
-            );
+            painter.rect_filled(chip, crate::theme::RADIUS_SM, theme::tokens().scrim_label);
             painter.galley(chip.min + egui::vec2(5.0, 2.0), galley.clone(), label_color);
             if galley.elided {
                 ui.interact(
@@ -932,14 +889,14 @@ pub(crate) fn paint_zoomable_atlas_preview(
 
         let fill = theme::tokens().info_tint;
         let enabled_stroke =
-            egui::Stroke::new(sqyre_ui::theme::STROKE_MARK, theme::tokens().info_line);
+            egui::Stroke::new(crate::theme::STROKE_MARK, theme::tokens().info_line);
         let disabled_stroke = egui::Stroke::new(
-            sqyre_ui::theme::STROKE_MARK,
+            crate::theme::STROKE_MARK,
             theme::tokens()
                 .info_line
-                .gamma_multiply(crate::tree_chrome::DISABLED_ROW_OPACITY),
+                .gamma_multiply(crate::tree::DISABLED_ROW_OPACITY),
         );
-        let arrow = egui::Stroke::new(sqyre_ui::theme::STROKE_FOCUS, theme::tokens().accent);
+        let arrow = egui::Stroke::new(crate::theme::STROKE_FOCUS, theme::tokens().accent);
         let mut picked = None;
 
         for (i, node) in nodes.iter().enumerate() {
@@ -955,9 +912,7 @@ pub(crate) fn paint_zoomable_atlas_preview(
             let tint = if enabled {
                 egui::Color32::WHITE
             } else {
-                egui::Color32::from_white_alpha(
-                    (crate::tree_chrome::DISABLED_ROW_OPACITY * 255.0) as u8,
-                )
+                egui::Color32::from_white_alpha((crate::tree::DISABLED_ROW_OPACITY * 255.0) as u8)
             };
             if is_point {
                 painter.circle_filled(
@@ -968,7 +923,7 @@ pub(crate) fn paint_zoomable_atlas_preview(
                     } else {
                         theme::tokens()
                             .accent
-                            .gamma_multiply(crate::tree_chrome::DISABLED_ROW_OPACITY)
+                            .gamma_multiply(crate::tree::DISABLED_ROW_OPACITY)
                     },
                 );
             } else if let Some(Some(tex)) = textures.get(i) {
@@ -987,17 +942,17 @@ pub(crate) fn paint_zoomable_atlas_preview(
             } else {
                 painter.rect_filled(
                     rect,
-                    sqyre_ui::theme::RADIUS_XS,
+                    crate::theme::RADIUS_XS,
                     fill.gamma_multiply(if enabled {
                         1.0
                     } else {
-                        crate::tree_chrome::DISABLED_ROW_OPACITY
+                        crate::tree::DISABLED_ROW_OPACITY
                     }),
                 );
             }
             painter.rect_stroke(
                 rect,
-                sqyre_ui::theme::RADIUS_XS,
+                crate::theme::RADIUS_XS,
                 if enabled {
                     enabled_stroke
                 } else {
@@ -1014,7 +969,7 @@ pub(crate) fn paint_zoomable_atlas_preview(
             let label_color = theme::tokens().text_strong.gamma_multiply(if enabled {
                 1.0
             } else {
-                crate::tree_chrome::DISABLED_ROW_OPACITY
+                crate::tree::DISABLED_ROW_OPACITY
             });
             let galley = single_line_galley(
                 ui,
@@ -1024,11 +979,7 @@ pub(crate) fn paint_zoomable_atlas_preview(
                 (rect.width() - 6.0).max(0.0),
             );
             let chip = egui::Rect::from_min_size(label_pos, galley.size() + egui::vec2(6.0, 2.0));
-            painter.rect_filled(
-                chip,
-                sqyre_ui::theme::RADIUS_XS,
-                theme::tokens().scrim_label,
-            );
+            painter.rect_filled(chip, crate::theme::RADIUS_XS, theme::tokens().scrim_label);
             painter.galley(
                 label_pos + egui::vec2(3.0, 1.0),
                 galley.clone(),
@@ -1071,7 +1022,7 @@ pub(crate) fn paint_zoomable_atlas_preview(
                     node.member.name.as_str(),
                 ));
                 if let Some(action) =
-                    sqyre_ui::widgets::rect_context_menu(ui, menu_id, hit, Some(&anchor), |ui| {
+                    crate::widgets::rect_context_menu(ui, menu_id, hit, Some(&anchor), |ui| {
                         atlas_member_menu(ui, enabled)
                     })
                     .flatten()

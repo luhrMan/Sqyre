@@ -4,7 +4,6 @@ use super::edit_pickers::{paint_coord_preview, search_area_picker_row};
 use crate::action_tooltip::sections::{tip_section, tip_wrapped_section};
 use crate::paint_ctx::CatalogPaint;
 use crate::pickers::{options, ActivePicker};
-use crate::preview_tooltip::PreviewKind;
 use eframe::egui;
 use sqyre_domain::{
     ConditionBlock, ConditionClause, CoordinateOutputs, CoordinateRef, DetectionBranch,
@@ -14,6 +13,7 @@ use sqyre_domain::{
 };
 use sqyre_persist::MAX_WHILE_MAX_ITERATIONS;
 use sqyre_ui::layout::{collapsible_header, pair_labeled};
+use sqyre_ui::preview_tooltip::PreviewKind;
 use sqyre_ui::theme;
 use sqyre_ui::vars::num_or_var::{num_or_var_field, NumOrVarOpts};
 use sqyre_ui::vars::pills::VarFieldOpts;

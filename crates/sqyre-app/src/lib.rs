@@ -18,7 +18,6 @@ mod click_fx;
 mod collection_capture;
 mod command_palette;
 mod data_editor;
-mod data_editor_preview;
 #[cfg(target_os = "linux")]
 mod desktop_entry;
 #[cfg(feature = "native-runtime")]
@@ -42,6 +41,8 @@ mod macro_yaml_builder;
 mod mem_diag;
 #[cfg(feature = "native-runtime")]
 mod native_capture;
+#[cfg(feature = "native-runtime")]
+mod native_host;
 /// Phosphor overlay icon catalog + paint helpers (lives in `sqyre-overlay`).
 mod overlay_icons {
     pub use sqyre_overlay::{
@@ -61,11 +62,8 @@ mod permissions_panel;
 mod pickers;
 #[cfg(feature = "native-runtime")]
 mod pixel_color;
-#[cfg(feature = "native-runtime")]
-mod preview_tooltip;
-#[cfg(not(feature = "native-runtime"))]
-#[path = "preview_tooltip_stub.rs"]
-mod preview_tooltip;
+#[cfg(all(target_os = "android", feature = "native-runtime"))]
+mod preview_app_shot;
 mod quick_access;
 #[cfg(feature = "native-runtime")]
 mod recording_overlay;
@@ -111,7 +109,6 @@ use macro_prompt_builder::MacroPromptBuilderUi;
 use macro_record::MacroRecordUi;
 use macro_yaml_builder::MacroYamlBuilderUi;
 use parking_lot::Mutex;
-use preview_tooltip::PreviewTooltipCache;
 use run_session::RunSession;
 use sqyre_hotkeys::{
     default_hotkeys, HotkeyCallbacks, HotkeyService, MacroRecordBridge, ScreenClickBridge,
@@ -120,6 +117,7 @@ use sqyre_persist::{CatalogView, Database, ProgramCatalog, UserSettings};
 use sqyre_ports::{SharedActionLog, SharedHighlighter, SharedRuntimeVars};
 use sqyre_ui::icon_cache::IconCache;
 use sqyre_ui::macro_meta::MacroMetaUi;
+use sqyre_ui::preview_tooltip::PreviewTooltipCache;
 use sqyre_ui::record::hotkey::HotkeyRecordUi;
 use sqyre_ui::record::key::KeyRecordUi;
 use std::sync::Arc;
@@ -536,7 +534,7 @@ impl SqyreApp {
         #[cfg(feature = "native-runtime")]
         {
             sqyre_capture::wire_ports_capture_status();
-            sqyre_ui::host::install_windows(std::sync::Arc::new(sqyre_capture::OsWindowDirectory));
+            native_host::install();
         }
         let settings = UserSettings::load_default().unwrap_or_else(|e| {
             crate::log::warn(format!("failed to load settings: {e}"));
@@ -1246,7 +1244,7 @@ impl Drop for SqyreApp {
             sqyre_ports::mark_site("app:drop:after_click_fx");
 
             let t = web_time::Instant::now();
-            self.assets.preview_tooltips = preview_tooltip::PreviewTooltipCache::new();
+            self.assets.preview_tooltips = sqyre_ui::preview_tooltip::PreviewTooltipCache::new();
             sqyre_ports::cap_log(
                 "APP",
                 "drop",

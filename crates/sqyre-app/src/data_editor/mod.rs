@@ -22,7 +22,6 @@ mod variants;
 
 use crate::paint_ctx::CatalogPaint;
 use crate::pickers::{self, PickerResult};
-use crate::preview_tooltip::PreviewTooltipCache;
 use dialogs::{ConfirmSubject, EditorPrompts, PendingConfirm};
 use eframe::egui;
 use form_fields::FormDrafts;
@@ -34,6 +33,7 @@ use sqyre_domain::Macro;
 use sqyre_hotkeys::ScreenClickBridge;
 use sqyre_persist::{CatalogView, Database, OverlayButtonConfig, ProgramCatalog, UserSettings};
 use sqyre_ui::icon_cache::IconCache;
+use sqyre_ui::preview_tooltip::PreviewTooltipCache;
 use sqyre_ui::widgets::status_banner::StatusBanner;
 use tabs::EditorSection;
 pub(crate) use tabs::EditorTab;
