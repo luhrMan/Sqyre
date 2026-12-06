@@ -20,23 +20,23 @@ Authors edit and read `{var}` through one helper path: chip overlays when idle, 
 ### Edit / focus / autocomplete
 
 - the one where a value is unfocused and contains a ref → chip overlay shows; focused or plain text → no overlay  
-  `Test: crates/sqyre-app/src/var_pills.rs::var_ref_overlay_only_when_unfocused_with_ref`
+  `Test: crates/sqyre-ui/src/vars/pills.rs::var_ref_overlay_only_when_unfocused_with_ref`
 - the one where a var-name is nonempty and unfocused → name chip overlay  
-  `Test: crates/sqyre-app/src/var_pills.rs::var_name_overlay_when_nonempty_unfocused`
+  `Test: crates/sqyre-ui/src/vars/pills.rs::var_name_overlay_when_nonempty_unfocused`
 - the one where the left chip is clicked beside a neighbor → only the left editor focuses  
-  `Test: crates/sqyre-app/src/var_pills.rs::click_on_left_chip_focuses_left_editor_not_neighbor`
+  `Test: crates/sqyre-ui/src/vars/pills.rs::click_on_left_chip_focuses_left_editor_not_neighbor`
 - the one where the caret is in incomplete `{co` → suggestions filter; apply inserts `{name}`  
-  `Test: crates/sqyre-app/src/var_pills.rs::incomplete_var_ref_at_caret`  
-  `Test: crates/sqyre-app/src/var_pills.rs::completion_filters_and_applies`
+  `Test: crates/sqyre-ui/src/vars/pills.rs::incomplete_var_ref_at_caret`  
+  `Test: crates/sqyre-ui/src/vars/pills.rs::completion_filters_and_applies`
 
 ### Display pills
 
 - the one where summary pills with refs paint at HiDPI → height stays within the tree row  
-  `Test: crates/sqyre-app/src/var_pills.rs::summary_pills_fit_tree_row_at_hidpi`
+  `Test: crates/sqyre-ui/src/vars/pills.rs::summary_pills_fit_tree_row_at_hidpi`
 - the one where plain and `{var}` value pills share a wrap row → same band height  
-  `Test: crates/sqyre-app/src/var_pills.rs::plain_value_and_name_pills_share_row_height`
+  `Test: crates/sqyre-ui/src/vars/pills.rs::plain_value_and_name_pills_share_row_height`
 - the one where a tip wrap row hosts an expression pill → stays single-line  
-  `Test: crates/sqyre-app/src/var_pills.rs::tip_expression_pills_stay_single_line_on_wrap_row`
+  `Test: crates/sqyre-ui/src/vars/pills.rs::tip_expression_pills_stay_single_line_on_wrap_row`
 
 
 ## Out of scope
@@ -47,4 +47,4 @@ Authors edit and read `{var}` through one helper path: chip overlays when idle, 
 
 ## Implementation note (not acceptance criteria)
 
-Primary module: `crates/sqyre-app/src/var_pills.rs`. Preview coord chips may place TextEdit manually but must call `var_ref_autocomplete_keys` + `show_var_ref_autocomplete`. Extend opts / public AC API instead of forking.
+Primary module: `crates/sqyre-ui/src/vars/pills.rs`. Preview coord chips may place TextEdit manually but must call `var_ref_autocomplete_keys` + `show_var_ref_autocomplete`. Extend opts / public AC API instead of forking.
