@@ -38,9 +38,9 @@ Index: [`docs/examples/README.md`](../../../docs/examples/README.md). Headless t
 | `fit_dialog_popup` / `dialog_constrain_rect` | Dialog max bounds |
 | `parent_popup` / `register_nested_popup` | Parent popup that stays open over nested layers |
 | `confirm_cancel_row` / `confirm_choice_row` / `dismiss_row` / `save_row` | Right-aligned dialog buttons via `right_button_row` |
-| `show_scroll_edge` / `show_dialog_scroll` / `show_overflow` / `show_combo_ui` | Plain scroll; near-flush via `SCROLL_HOST_TRAILING` (combos: use `show_combo_ui`, not raw `ComboBox::show_ui`) |
-| `list_selectable_row` | Even `RECT_PAD` outer inset + symmetric button pad for framed list selections |
-| `chip_inner_margin` / `with_dense_spacing` / `add_section_gap` | Spacing roles—see [`spacing-roles`](../../../docs/examples/ui/spacing-roles.md) |
+| `show_scroll_edge` / `show_overflow` / `show_combo_ui` / `sqyre_scroll_area` | Plain scroll; near-flush egui defaults (combos: use `show_combo_ui`, not raw `ComboBox::show_ui`) |
+| `list_selectable_row` | egui-default spacing; no outer inset; symmetric button pad for framed list selections |
+| `section_separator` / egui default `Spacing` | Spacing roles—see [`spacing-roles`](../../../docs/examples/ui/spacing-roles.md) |
 | `popup_scroll_max_height` | Cap a popup scroll without ballooning the parent |
 | `focus_nav::is_top_layer` | "May this surface take keys"—immune to lingering closed Areas |
 | `consume_escape` | Esc closes the topmost layer only |

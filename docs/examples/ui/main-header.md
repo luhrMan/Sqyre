@@ -7,10 +7,10 @@ The shared top bar holds brand, macro name/tags, and window chrome. Primary navi
 ## Rules
 
 - Left content is the brand; Data Editor and Settings navigation belongs to the shell left panel.
-- Brand hit matches `pair_row_height` (name/tag pair frames); glyph is inset by `SPACE_2` for hover pad.
+- Brand hit matches `pair_row_height` (name/tag pair frames); hover/press/focus chrome comes from shared icon chrome.
 - Middle content is macro name over tags (wraps on narrow widths).
 - Right content is window chrome; the Macro list toggle belongs on the macro-tree toolbar.
-- Top content inset is `SPACE_2` so name/tag fields are not flush with the panel edge.
+- Top content uses egui default spacing/margins; name/tag fields are not flush with the panel edge.
 - No one-frame height ratchet or absolute `tag_plane_y` placement.
 
 ## Examples

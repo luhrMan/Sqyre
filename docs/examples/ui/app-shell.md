@@ -14,6 +14,7 @@ One shared push-panel shell (top toolbar, collapsible left nav, middle, collapsi
 - Data Editor left lists model tabs; right lists entities for the active tab; middle is the form.
 - Settings left lists sections; middle is the section body; right panel present; all three `Page`s share the same shell + left + right + top toolbar.
 - Floaters remain only for palette, tips, record, confirms, and similar overlays.
+- `sqyre_main_page` takes named `ShellSlots` / `ToolbarSlots`; floating strips use `sqyre_widgets::float_bottom_right`.
 
 ## Examples
 

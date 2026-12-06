@@ -53,4 +53,4 @@ _(none — confirmed: press-to-dismiss, drag while pinned, other-action press di
 
 ## Implementation note (not acceptance criteria)
 
-Tip geometry uses shared tokens: min width → `FLOATER_MIN_COMPACT[0]`; pointer gaps → `SPACE_*`; icon chrome → `SPACE_12 * 3`. `TIP_WRAP_W` stays a named prose cap (no matching floater). Follow/pin/drag behavior stays local to `action_tooltip`.
+Tip geometry uses named local/shared constants: min width → `FLOATER_MIN_COMPACT[0]`; pointer gaps → local named layout constants; icon chrome uses egui defaults/shared icon chrome. `TIP_WRAP_W` stays a named prose cap (no matching floater). Follow/pin/drag behavior stays local to `action_tooltip`.
