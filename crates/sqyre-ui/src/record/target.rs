@@ -1,8 +1,8 @@
 use sqyre_domain::{ActionKind, NavChords};
 
-/// Where a finished [`crate::hotkey_record::HotkeyRecordUi`] chord should land.
+/// Where a finished [`crate::record::hotkey::HotkeyRecordUi`] chord should land.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub(crate) enum ChordRecordTarget {
+pub enum ChordRecordTarget {
     /// Pause continue-key or Navigate Key chord when those drafts are open;
     /// otherwise the selected macro's global hotkey.
     #[default]
@@ -13,7 +13,7 @@ pub(crate) enum ChordRecordTarget {
 
 /// Which [`NavChords`] field a Navigate Select recording targets.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum NavChordSlot {
+pub enum NavChordSlot {
     Up,
     Down,
     Left,
@@ -23,7 +23,7 @@ pub(crate) enum NavChordSlot {
 }
 
 impl NavChordSlot {
-    pub(crate) fn get_mut(self, chords: &mut NavChords) -> &mut Vec<String> {
+    pub fn get_mut(self, chords: &mut NavChords) -> &mut Vec<String> {
         match self {
             Self::Up => &mut chords.up,
             Self::Down => &mut chords.down,
@@ -35,7 +35,7 @@ impl NavChordSlot {
     }
 }
 
-pub(crate) fn apply_recorded_key(kind: &mut ActionKind, recorded: String) {
+pub fn apply_recorded_key(kind: &mut ActionKind, recorded: String) {
     if let ActionKind::Key { key, .. } = kind {
         *key = recorded;
     }
@@ -43,7 +43,7 @@ pub(crate) fn apply_recorded_key(kind: &mut ActionKind, recorded: String) {
 
 /// Apply a recorded chord. Returns true when `kind` consumed it (so callers
 /// should not fall through to the macro hotkey).
-pub(crate) fn apply_recorded_chord(
+pub fn apply_recorded_chord(
     kind: &mut ActionKind,
     recorded: Vec<String>,
     target: ChordRecordTarget,
@@ -75,8 +75,7 @@ pub(crate) fn apply_recorded_chord(
     }
 }
 
-#[cfg(feature = "native-runtime")]
-pub(crate) fn apply_recorded_color(kind: &mut ActionKind, recorded: String) {
+pub fn apply_recorded_color(kind: &mut ActionKind, recorded: String) {
     if let ActionKind::FindPixel(d) = kind {
         d.target_color = sqyre_domain::normalize_hex_rgb(&recorded);
     }

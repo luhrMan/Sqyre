@@ -1,12 +1,12 @@
 //! Shared chord-record modal chrome for key and hotkey capture.
 
-use eframe::egui;
+use crate::layout::{fit_dialog_popup, ViewportScaleEvent};
+use egui;
 use sqyre_hotkeys::{chord_fully_released, MacroHotkeyBridge};
-use sqyre_ui::layout::{fit_dialog_popup, ViewportScaleEvent};
 use std::collections::HashSet;
 
 /// Centered non-resizable record dialog.
-pub(crate) fn record_modal(
+pub fn record_modal(
     ctx: &egui::Context,
     title: &str,
     pending_scale: Option<&ViewportScaleEvent>,
@@ -27,7 +27,7 @@ pub(crate) fn record_modal(
 /// Waiting-for-release step: resume hotkeys when chord is up, else show hint.
 ///
 /// Returns `true` when release completed (caller should close).
-pub(crate) fn poll_waiting_release(
+pub fn poll_waiting_release(
     ctx: &egui::Context,
     macro_hotkeys: &MacroHotkeyBridge,
     chord: &[String],

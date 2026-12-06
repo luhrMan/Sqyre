@@ -202,7 +202,7 @@ impl VariablesPanelUi {
         max_h: f32,
     ) -> f32 {
         let start = ui.cursor().min.y;
-        snap.sort_by(|(a, _), (b, _)| crate::macro_meta::cmp_display_name(a, b));
+        snap.sort_by(|(a, _), (b, _)| sqyre_ui::macro_meta::cmp_display_name(a, b));
         sqyre_ui::layout::heading_with_count(
             ui,
             if running {

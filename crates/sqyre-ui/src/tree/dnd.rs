@@ -6,7 +6,7 @@ use sqyre_domain::{Action, ActionId, InsertSlot};
 
 /// Map an `egui_ltreeview` drop position to an [`InsertSlot`].
 /// Tree node ids are stable [`ActionId`] values, so no separate lookup map is needed.
-pub(crate) fn insert_slot_from_dir_position(position: DirPosition<ActionId>) -> Option<InsertSlot> {
+pub fn insert_slot_from_dir_position(position: DirPosition<ActionId>) -> Option<InsertSlot> {
     match position {
         DirPosition::First => Some(InsertSlot::First),
         DirPosition::Last => Some(InsertSlot::Last),
@@ -16,7 +16,7 @@ pub(crate) fn insert_slot_from_dir_position(position: DirPosition<ActionId>) -> 
 }
 
 /// True when dropping any of `srcs` onto `target` would nest a node into itself / a descendant.
-pub(crate) fn is_invalid_tree_drop_any(root: &Action, srcs: &[ActionId], target: ActionId) -> bool {
+pub fn is_invalid_tree_drop_any(root: &Action, srcs: &[ActionId], target: ActionId) -> bool {
     srcs.iter()
         .any(|&src| is_invalid_tree_drop(root, src, target))
 }
@@ -26,7 +26,7 @@ pub(crate) fn is_invalid_tree_drop_any(root: &Action, srcs: &[ActionId], target:
 /// That region is not a row, so `egui_ltreeview` reports an external drag. Callers
 /// treat it as an insert at the end of the root action. A tree that already fills
 /// the pane has no tail void.
-pub(crate) fn pointer_in_tree_tail_void(content: Rect, viewport: Rect, pos: egui::Pos2) -> bool {
+pub fn pointer_in_tree_tail_void(content: Rect, viewport: Rect, pos: egui::Pos2) -> bool {
     if !content.is_positive() || !viewport.is_positive() || !viewport.contains(pos) {
         return false;
     }
@@ -38,7 +38,7 @@ pub(crate) fn pointer_in_tree_tail_void(content: Rect, viewport: Rect, pos: egui
 }
 
 /// True when dropping `src` onto `target` would nest a node into itself / a descendant.
-pub(crate) fn is_invalid_tree_drop(root: &Action, src: ActionId, target: ActionId) -> bool {
+pub fn is_invalid_tree_drop(root: &Action, src: ActionId, target: ActionId) -> bool {
     if src == target {
         return true;
     }

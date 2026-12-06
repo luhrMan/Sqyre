@@ -1,5 +1,4 @@
 use crate::icon_cache::IconCache;
-use crate::var_pills;
 use eframe::egui;
 use sqyre_domain::{KnownVariableNames, ScalarValue};
 use sqyre_persist::ProgramSearchArea;
@@ -165,7 +164,7 @@ pub(crate) fn paint_preview_coord_chip(
 
     let id = ui.id().with(("preview_coord", placeholder));
     let mode_id = id.with("num_or_var_mode");
-    let use_var = crate::num_or_var::variable_entry(ui, mode_id, value);
+    let use_var = sqyre_ui::vars::num_or_var::variable_entry(ui, mode_id, value);
     let focused = ui.memory(|m| m.has_focus(id));
     let pure = sqyre_ui::widgets::num_entry::pure_i32(value).filter(|_| !use_var);
     let has_steppers = pure.is_some();
@@ -217,7 +216,7 @@ pub(crate) fn paint_preview_coord_chip(
     let fill = theme::tokens().scrim;
     let radius = 4.0;
     ui.painter().rect_filled(edit_rect, radius, fill);
-    let border = var_pills::entry_validation_stroke(validation)
+    let border = sqyre_ui::vars::pills::entry_validation_stroke(validation)
         .unwrap_or_else(|| egui::Stroke::new(sqyre_ui::theme::STROKE_MARK, theme::tokens().accent));
     ui.painter()
         .rect_stroke(edit_rect, radius, border, egui::StrokeKind::Outside);
@@ -261,7 +260,7 @@ pub(crate) fn paint_preview_coord_chip(
 
     let show_overlay = !focused && !value.is_empty() && sqyre_varref::contains(value.as_str());
     let inner = edit_rect.shrink(3.0);
-    let focus_editor = crate::num_or_var::take_var_focus(ui, mode_id);
+    let focus_editor = sqyre_ui::vars::num_or_var::take_var_focus(ui, mode_id);
 
     let resp = if show_overlay {
         let plain_fg = theme::tokens().text_strong;
@@ -269,7 +268,7 @@ pub(crate) fn paint_preview_coord_chip(
             egui::Layout::centered_and_justified(egui::Direction::TopDown),
         ));
         child.set_min_size(inner.size());
-        var_pills::paint_var_ref_content(&mut child, value, known, is_dark, plain_fg);
+        sqyre_ui::vars::pills::paint_var_ref_content(&mut child, value, known, is_dark, plain_fg);
         let resp = ui.interact(edit_rect, id.with("overlay"), egui::Sense::click());
         resp.widget_info(|| {
             egui::WidgetInfo::labeled(
@@ -325,7 +324,7 @@ pub(crate) fn paint_preview_coord_chip(
     } else {
         // Manual child layout (same as `ui.place`) so `TextEditOutput` — and
         // therefore `${` / `{` autocomplete — stays reachable.
-        let keys = var_pills::var_ref_autocomplete_keys(ui, id);
+        let keys = sqyre_ui::vars::pills::var_ref_autocomplete_keys(ui, id);
         let mut edit = ui.new_child(egui::UiBuilder::new().max_rect(inner).layout(
             egui::Layout::centered_and_justified(egui::Direction::TopDown),
         ));
@@ -336,7 +335,7 @@ pub(crate) fn paint_preview_coord_chip(
             .desired_width(inner.width())
             .show(&mut edit);
         let cursor_char = output.cursor_range.map(|r| r.primary.index.0);
-        var_pills::show_var_ref_autocomplete(
+        sqyre_ui::vars::pills::show_var_ref_autocomplete(
             ui,
             id,
             &output.response,
@@ -354,15 +353,19 @@ pub(crate) fn paint_preview_coord_chip(
     if show_overlay && resp.clicked() {
         ui.memory_mut(|m| m.request_focus(id));
     }
-    let base = var_pills::entry_validation_tip(validation).unwrap_or(help);
-    let resp = resp.on_hover_text(crate::num_or_var::num_or_var_hover(base));
+    let base = sqyre_ui::vars::pills::entry_validation_tip(validation).unwrap_or(help);
+    let resp = resp.on_hover_text(sqyre_ui::vars::num_or_var::num_or_var_hover(base));
     if let Some(choice) =
         sqyre_ui::widgets::rect_context_menu(ui, mode_id.with("menu"), group, Some(&resp), |ui| {
-            crate::num_or_var::num_or_var_menu(ui, use_var, crate::num_or_var::non_literal(value))
+            sqyre_ui::vars::num_or_var::num_or_var_menu(
+                ui,
+                use_var,
+                sqyre_ui::vars::num_or_var::non_literal(value),
+            )
         })
         .flatten()
     {
-        crate::num_or_var::apply_num_or_var_choice(ui, mode_id, value, None, choice);
+        sqyre_ui::vars::num_or_var::apply_num_or_var_choice(ui, mode_id, value, None, choice);
     }
 }
 

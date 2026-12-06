@@ -2,7 +2,6 @@
 
 use super::edit_fields::{condition_editor, list_columns_editor, scalar_field};
 use crate::action_tooltip::sections::{tip_section, tip_wrapped_section};
-use crate::paint_ctx::VarTheme;
 use crate::pickers::options;
 use eframe::egui;
 use sqyre_domain::{
@@ -10,6 +9,7 @@ use sqyre_domain::{
 };
 use sqyre_persist::MAX_WHILE_MAX_ITERATIONS;
 use sqyre_ui::help as h;
+use sqyre_ui::vars::VarTheme;
 use sqyre_ui::widgets::{combo_str_labeled, drag_field, text_field};
 
 pub(super) fn paint_loop_jump(ui: &mut egui::Ui, mode: &mut LoopJumpMode) {

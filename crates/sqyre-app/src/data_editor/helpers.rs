@@ -65,7 +65,7 @@ pub(crate) fn unique_name(base: &str, exists: impl Fn(&str) -> bool) -> String {
 
 /// Sorted unique tags across items in a program.
 pub(crate) fn collect_program_item_tags(catalog: CatalogView<'_>, program: &str) -> Vec<String> {
-    crate::macro_meta::unique_sorted(
+    sqyre_ui::macro_meta::unique_sorted(
         catalog
             .get(program)
             .map(|p| {
@@ -80,7 +80,7 @@ pub(crate) fn collect_program_item_tags(catalog: CatalogView<'_>, program: &str)
 
 /// Sorted unique tags across all editor-listed programs.
 pub(crate) fn collect_all_item_tags(catalog: CatalogView<'_>) -> Vec<String> {
-    crate::macro_meta::unique_sorted(
+    sqyre_ui::macro_meta::unique_sorted(
         editor_program_names(catalog)
             .filter_map(|n| catalog.get(n))
             .flat_map(|p| p.items.values().flat_map(|it| it.tags.iter().cloned()))

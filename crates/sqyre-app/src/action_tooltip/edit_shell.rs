@@ -5,11 +5,12 @@ use super::edit_header::paint_action_edit_header;
 use super::geom::{tip_max_width, TIP_FALLBACK_ORIGIN};
 use super::sections;
 use super::{apply_picker_result, TooltipState};
-use crate::paint_ctx::{CatalogPaint, EditFieldsCtx, RecordBridges, TipUiCtx, VarTheme};
+use crate::paint_ctx::{CatalogPaint, EditFieldsCtx, RecordBridges, TipUiCtx};
 use crate::pickers::{self, ActivePicker};
 use eframe::egui::{self, Key, Order, Vec2};
 use sqyre_domain::{action_type_label, Action, ActionId, Macro};
 use sqyre_ui::model::action_pastel_color;
+use sqyre_ui::vars::VarTheme;
 use sqyre_ui::widgets::SaveCancel;
 
 pub(super) fn edit_tip_area_id(action_id: ActionId) -> egui::Id {

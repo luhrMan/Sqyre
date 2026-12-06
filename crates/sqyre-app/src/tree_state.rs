@@ -2,10 +2,10 @@
 
 use crate::action_tooltip::TooltipState;
 use crate::tree_history::TreeHistory;
-use crate::tree_swipe::SwipeSettle;
 use eframe::egui;
 use sqyre_domain::{collect_known_variable_names, ActionId, KnownVariableNames, Macro};
 use sqyre_ui::model::SummaryPill;
+use sqyre_ui::tree::swipe::SwipeSettle;
 use std::collections::{HashMap, HashSet};
 
 /// Active pointer gesture on the macro tree.

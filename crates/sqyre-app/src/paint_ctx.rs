@@ -1,25 +1,20 @@
 //! Shared borrow bundles for UI painters (avoids long argument lists).
 
-use crate::hotkey_record::HotkeyRecordUi;
 use crate::icon_cache::IconCache;
-use crate::key_record::KeyRecordUi;
 use crate::preview_tooltip::PreviewTooltipCache;
-use sqyre_domain::{ActionId, KnownVariableNames};
+use sqyre_domain::ActionId;
 use sqyre_hotkeys::{MacroHotkeyBridge, ScreenClickBridge};
 use sqyre_persist::CatalogView;
 use sqyre_ports::HighlightSnapshot;
+use sqyre_ui::record::hotkey::HotkeyRecordUi;
+use sqyre_ui::record::key::KeyRecordUi;
+use sqyre_ui::vars::VarTheme;
 use std::collections::HashMap;
 
 pub struct CatalogPaint<'a> {
     pub catalog: CatalogView<'a>,
     pub icons: &'a mut IconCache,
     pub previews: &'a mut PreviewTooltipCache,
-}
-
-#[derive(Clone, Copy)]
-pub struct VarTheme<'a> {
-    pub known_vars: &'a KnownVariableNames,
-    pub is_dark: bool,
 }
 
 pub struct RecordBridges<'a> {

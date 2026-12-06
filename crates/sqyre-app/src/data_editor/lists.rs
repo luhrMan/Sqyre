@@ -430,8 +430,11 @@ impl DataEditor {
                             .cloned()
                             .collect();
                         buttons.sort_by(|a, b| {
-                            crate::macro_meta::cmp_display_name(a.display_name(), b.display_name())
-                                .then_with(|| a.id.cmp(&b.id))
+                            sqyre_ui::macro_meta::cmp_display_name(
+                                a.display_name(),
+                                b.display_name(),
+                            )
+                            .then_with(|| a.id.cmp(&b.id))
                         });
                         if buttons.is_empty() && !settings.ui.show_empty_program_headers {
                             continue;

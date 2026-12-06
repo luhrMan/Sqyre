@@ -57,7 +57,7 @@ impl DataEditor {
         }
         let program_names: Vec<String> = catalog.program_names().cloned().collect();
         let macro_tag_completions =
-            crate::macro_meta::collect_macro_tag_completions(macros, &program_names);
+            sqyre_ui::macro_meta::collect_macro_tag_completions(macros, &program_names);
         let name_tag = self.drafts.name.trim().to_string();
         // The name is a locked tag. Drop a typed duplicate so it is not saved again.
         if !name_tag.is_empty() {

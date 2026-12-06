@@ -19,7 +19,6 @@ use crate::paint_ctx::{EditFieldsCtx, RecordBridges};
 use crate::pickers::{self, ActivePicker};
 use crate::preview_tooltip::PreviewKind;
 use crate::tree_chrome;
-use crate::var_pills::{self};
 use eframe::egui;
 use sqyre_domain::{
     Action, ActionKind, ItemSortBy, ItemSortThen, MAX_SMOOTH_DELAY_MS, MAX_TYPE_DELAY_MS,
@@ -395,7 +394,7 @@ pub fn paint_edit_fields(
             append_newline,
         } => {
             tip_wrapped_section(ui, |ui| {
-                var_pills::var_name_text_edit(
+                sqyre_ui::vars::pills::var_name_text_edit(
                     ui,
                     egui_phosphor::regular::BRACKETS_CURLY,
                     "Variable",

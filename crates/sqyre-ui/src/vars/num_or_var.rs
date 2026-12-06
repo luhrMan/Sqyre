@@ -3,16 +3,16 @@
 //! Right-click switches. A value that is not a plain number stays on the
 //! variable entry until the user picks Number, which replaces it with a literal.
 
-use crate::paint_ctx::VarTheme;
-use crate::var_pills::{self, VarFieldOpts};
-use eframe::egui;
-use sqyre_ui::help_text as ht;
+use crate::help_text as ht;
+use crate::vars::pills::{self, VarFieldOpts};
+use crate::vars::VarTheme;
+use egui;
 use sqyre_validate::EntryValidation;
 use std::ops::RangeInclusive;
 
 /// Which editor the field is showing.
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) enum NumOrVarChoice {
+pub enum NumOrVarChoice {
     Number,
     Variable,
 }
@@ -45,17 +45,14 @@ pub fn num_or_var_field(
         help,
     } = opts;
     let help = num_or_var_hover(help);
-    sqyre_ui::layout::pair_labeled(ui, icon, label, |ui| {
+    crate::layout::pair_labeled(ui, icon, label, |ui| {
         let mode_id = ui.id().with(("num_or_var_mode", label));
         let edit_id = ui.id().with(("validated_var_ref", label));
-        let field_w = var_pills::resolve_edit_width(
-            ui,
-            width,
-            var_pills::validation_icon_reserve(ui, validation),
-        );
+        let field_w =
+            pills::resolve_edit_width(ui, width, pills::validation_icon_reserve(ui, validation));
         let use_var = variable_entry(ui, mode_id, value);
         let resp = if use_var {
-            let resp = var_pills::paint_validated_var_ref(
+            let resp = pills::paint_validated_var_ref(
                 ui,
                 label,
                 value,
@@ -80,7 +77,7 @@ pub fn num_or_var_field(
         } else {
             paint_number(ui, value, field_w, range.as_ref(), validation, &help)
         };
-        if let Some(choice) = sqyre_ui::widgets::response_context_menu(ui, &resp, |ui| {
+        if let Some(choice) = crate::widgets::response_context_menu(ui, &resp, |ui| {
             num_or_var_menu(ui, use_var, non_literal(value))
         })
         .flatten()
@@ -91,7 +88,7 @@ pub fn num_or_var_field(
 }
 
 /// Hover text plus the shared right-click hint.
-pub(crate) fn num_or_var_hover(help: &str) -> String {
+pub fn num_or_var_hover(help: &str) -> String {
     if help.is_empty() {
         ht::NUM_OR_VAR_SWITCH.to_owned()
     } else {
@@ -100,18 +97,18 @@ pub(crate) fn num_or_var_hover(help: &str) -> String {
 }
 
 /// True when `value` is non-empty and not a finite numeric literal.
-pub(crate) fn non_literal(value: &str) -> bool {
+pub fn non_literal(value: &str) -> bool {
     let t = value.trim();
     !t.is_empty() && parse_literal(t).is_none()
 }
 
 /// Variable text entry: the user asked for it, or the value is not a literal.
-pub(crate) fn variable_entry(ui: &egui::Ui, mode_id: egui::Id, value: &str) -> bool {
+pub fn variable_entry(ui: &egui::Ui, mode_id: egui::Id, value: &str) -> bool {
     non_literal(value) || ui.data(|d| d.get_temp::<bool>(mode_id)).unwrap_or(false)
 }
 
 /// Number / Variable menu. `variable_mode` marks the entry that is showing.
-pub(crate) fn num_or_var_menu(
+pub fn num_or_var_menu(
     ui: &mut egui::Ui,
     variable_mode: bool,
     non_literal: bool,
@@ -139,7 +136,7 @@ pub(crate) fn num_or_var_menu(
 /// Apply a menu choice. Number on a non-literal replaces it with `0`, or the
 /// range start when that is higher. Variable asks the next frame's editor to
 /// take focus ([`take_var_focus`]).
-pub(crate) fn apply_num_or_var_choice(
+pub fn apply_num_or_var_choice(
     ui: &egui::Ui,
     mode_id: egui::Id,
     value: &mut String,
@@ -164,7 +161,7 @@ pub(crate) fn apply_num_or_var_choice(
 
 /// One-shot: the user just chose Variable, so the editor built this frame
 /// should take keyboard focus. Clears the flag.
-pub(crate) fn take_var_focus(ui: &egui::Ui, mode_id: egui::Id) -> bool {
+pub fn take_var_focus(ui: &egui::Ui, mode_id: egui::Id) -> bool {
     let key = mode_id.with("focus_var");
     let pending = ui.data(|d| d.get_temp::<bool>(key)).unwrap_or(false);
     if pending {
@@ -188,9 +185,7 @@ fn paint_number(
     let initial = n;
     let slot = ui.scope(|ui| {
         ui.set_min_width(width);
-        let mut entry = sqyre_ui::widgets::num_entry(&mut n)
-            .speed(1.0)
-            .max_decimals(3);
+        let mut entry = crate::widgets::num_entry(&mut n).speed(1.0).max_decimals(3);
         if let Some(r) = range {
             entry = entry.range(r.clone());
         }
@@ -202,7 +197,7 @@ fn paint_number(
         }
         resp.on_hover_text(help)
     });
-    var_pills::paint_entry_validation_icon(ui, validation);
+    pills::paint_entry_validation_icon(ui, validation);
     slot.inner | slot.response
 }
 
@@ -221,7 +216,7 @@ fn number_fallback(range: Option<&RangeInclusive<f64>>) -> f64 {
     range.start().max(0.0).clamp(*range.start(), *range.end())
 }
 
-pub(crate) fn format_literal(v: f64) -> String {
+pub fn format_literal(v: f64) -> String {
     if !v.is_finite() {
         return "0".to_owned();
     }
@@ -235,7 +230,7 @@ pub(crate) fn format_literal(v: f64) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::paint_ctx::VarTheme;
+    use crate::vars::VarTheme;
     use egui_kittest::kittest::Queryable;
     use sqyre_domain::KnownVariableNames;
 
@@ -279,7 +274,7 @@ mod tests {
         at: egui::Pos2,
         button: egui::PointerButton,
     ) {
-        sqyre_ui::widgets::test_util::pointer_click(h, at, button);
+        crate::widgets::test_util::pointer_click(h, at, button);
     }
 
     #[test]
@@ -344,7 +339,7 @@ mod tests {
                     ..Default::default()
                 },
                 |ui| {
-                    sqyre_ui::layout::wrapped_row(ui, |ui| {
+                    crate::layout::wrapped_row(ui, |ui| {
                         let known = KnownVariableNames::default();
                         let validation = EntryValidation::default();
                         for label in ["In row", "In col", "In extra"] {

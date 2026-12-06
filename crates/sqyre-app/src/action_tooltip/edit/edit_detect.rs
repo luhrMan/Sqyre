@@ -10,9 +10,8 @@ use super::edit_fields::{
 };
 use super::targets_editor;
 use crate::action_tooltip::sections::{tip_advanced, tip_section, tip_wrapped_section};
-use crate::paint_ctx::{CatalogPaint, VarTheme};
+use crate::paint_ctx::CatalogPaint;
 use crate::pickers::ActivePicker;
-use crate::var_pills;
 use eframe::egui;
 use sqyre_domain::{
     clamp_color_tolerance, clamp_ocr_resize, clamp_ocr_threshold, parse_hex_color, CoordinateRef,
@@ -23,6 +22,7 @@ use sqyre_domain::{
 use sqyre_hotkeys::ScreenClickBridge;
 use sqyre_ui::help as h;
 use sqyre_ui::layout::wrap_unit;
+use sqyre_ui::vars::VarTheme;
 use sqyre_ui::widgets::{
     combo_enum, configure_match_blur_drag, drag_field, match_settings, text_field, W_VAR,
 };
@@ -139,7 +139,7 @@ pub(super) fn paint_ocr_fields(
     } = data;
     detection_primary_header(ui, paint, picker, name, search_area);
     tip_wrapped_section(ui, |ui| {
-        var_pills::var_name_text_edit(
+        sqyre_ui::vars::pills::var_name_text_edit(
             ui,
             egui_phosphor::regular::BRACKETS_CURLY,
             "Output variable",

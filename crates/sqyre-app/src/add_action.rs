@@ -185,19 +185,19 @@ impl AddActionPicker {
         let Some(DefaultsTip::Edit(edit)) = self.tip.as_mut() else {
             return;
         };
-        crate::recorded_action::apply_recorded_key(&mut edit.draft.kind, recorded);
+        sqyre_ui::record::target::apply_recorded_key(&mut edit.draft.kind, recorded);
     }
 
     /// Apply a chord onto an open defaults draft. Returns true when applied.
     pub fn apply_recorded_chord(
         &mut self,
         recorded: Vec<String>,
-        target: crate::recorded_action::ChordRecordTarget,
+        target: sqyre_ui::record::target::ChordRecordTarget,
     ) -> bool {
         let Some(DefaultsTip::Edit(edit)) = self.tip.as_mut() else {
             return false;
         };
-        crate::recorded_action::apply_recorded_chord(&mut edit.draft.kind, recorded, target)
+        sqyre_ui::record::target::apply_recorded_chord(&mut edit.draft.kind, recorded, target)
     }
 
     /// Apply a hex color from the Find Pixel screen dropper onto a defaults draft.
@@ -206,7 +206,7 @@ impl AddActionPicker {
         let Some(DefaultsTip::Edit(edit)) = self.tip.as_mut() else {
             return;
         };
-        crate::recorded_action::apply_recorded_color(&mut edit.draft.kind, recorded);
+        sqyre_ui::record::target::apply_recorded_color(&mut edit.draft.kind, recorded);
     }
 
     /// Surface a dropper/sample failure on the open defaults dialog (no-op otherwise).
@@ -788,8 +788,8 @@ mod tests {
         let catalog = sqyre_persist::ProgramCatalog::default();
         let mut icons = crate::icon_cache::IconCache::new();
         let mut previews = crate::preview_tooltip::PreviewTooltipCache::without_capture();
-        let mut key_record = crate::key_record::KeyRecordUi::default();
-        let mut hotkey_record = crate::hotkey_record::HotkeyRecordUi::default();
+        let mut key_record = sqyre_ui::record::key::KeyRecordUi::default();
+        let mut hotkey_record = sqyre_ui::record::hotkey::HotkeyRecordUi::default();
         let macro_hotkeys = sqyre_hotkeys::MacroHotkeyBridge::new();
         let screen_click = sqyre_hotkeys::ScreenClickBridge::new();
         let known_vars = sqyre_domain::KnownVariableNames::default();
@@ -799,7 +799,7 @@ mod tests {
                 icons: &mut icons,
                 previews: &mut previews,
             },
-            theme: crate::paint_ctx::VarTheme {
+            theme: sqyre_ui::vars::VarTheme {
                 known_vars: &known_vars,
                 is_dark: true,
             },

@@ -1,13 +1,13 @@
 //! Single-key record dialog.
 
-use crate::chord_record::{poll_waiting_release, record_modal};
-use eframe::egui;
+use crate::layout::dismiss_row;
+use crate::record::chord::{poll_waiting_release, record_modal};
+use egui;
 use sqyre_hotkeys::MacroHotkeyBridge;
-use sqyre_ui::layout::dismiss_row;
 use std::time::Duration;
 
 #[derive(Debug, Clone, Default)]
-pub(crate) enum KeyRecordUi {
+pub enum KeyRecordUi {
     #[default]
     Closed,
     /// Waiting for the first key press.
@@ -36,7 +36,7 @@ impl KeyRecordUi {
         &mut self,
         ctx: &egui::Context,
         macro_hotkeys: &MacroHotkeyBridge,
-        pending_scale: Option<&sqyre_ui::layout::ViewportScaleEvent>,
+        pending_scale: Option<&crate::layout::ViewportScaleEvent>,
     ) -> Option<String> {
         match self {
             Self::Closed => None,
@@ -63,7 +63,7 @@ impl KeyRecordUi {
                     ui.label(
                         "Press the key you want to use.\nThe first key you press is saved.\nUse Cancel to dismiss without saving.",
                     );
-                    sqyre_ui::layout::section_separator(ui);
+                    crate::layout::section_separator(ui);
                     ui.monospace("(no key)");
                     // Escape is recordable — button only (no Esc dismiss).
                     cancel = dismiss_row(ui, false);
@@ -91,7 +91,7 @@ impl KeyRecordUi {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use eframe::egui;
+    use egui;
     use egui_kittest::kittest::Queryable;
     use std::collections::HashSet;
 

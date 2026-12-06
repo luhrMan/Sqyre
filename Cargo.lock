@@ -5465,10 +5465,15 @@ dependencies = [
  "egui",
  "egui-phosphor",
  "egui_kittest",
+ "egui_ltreeview",
  "parking_lot 0.13.0",
  "resvg",
  "sqyre-domain",
+ "sqyre-hotkeys",
+ "sqyre-validate",
  "sqyre-varref",
+ "thiserror 2.0.21",
+ "web-time",
 ]
 
 [[package]]

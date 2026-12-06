@@ -1,11 +1,11 @@
 //! Window top bar (brand / macro identity), footer (delay / hotkey / builders), and action chrome.
 
-use crate::macro_meta::collect_macro_tag_completions;
 use crate::SqyreApp;
 use eframe::egui::{self, Color32};
 use sqyre_hotkeys::{format_hotkey, HotkeyTrigger};
 use sqyre_persist::CatalogView;
 use sqyre_ui::help_text as ht;
+use sqyre_ui::macro_meta::collect_macro_tag_completions;
 use sqyre_ui::model::action_pastel_color;
 use sqyre_ui::theme;
 use std::sync::atomic::Ordering;

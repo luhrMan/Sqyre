@@ -3,9 +3,10 @@
 use super::edit_shell::edit_tip_area_id;
 use super::view::view_tip_area_id;
 use super::{show, TooltipState};
-use crate::paint_ctx::{CatalogPaint, RecordBridges, TipUiCtx, VarTheme};
+use crate::paint_ctx::{CatalogPaint, RecordBridges, TipUiCtx};
 use eframe::egui;
 use sqyre_domain::{root_loop, Action, ActionId, Macro};
+use sqyre_ui::vars::VarTheme;
 
 /// Common paint/record/deps stack behind [`show`].
 pub(super) struct TipHarness {
@@ -15,8 +16,8 @@ pub(super) struct TipHarness {
     pub catalog: sqyre_persist::ProgramCatalog,
     pub icons: crate::icon_cache::IconCache,
     pub previews: crate::preview_tooltip::PreviewTooltipCache,
-    pub key_record: crate::key_record::KeyRecordUi,
-    pub hotkey_record: crate::hotkey_record::HotkeyRecordUi,
+    pub key_record: sqyre_ui::record::key::KeyRecordUi,
+    pub hotkey_record: sqyre_ui::record::hotkey::HotkeyRecordUi,
     pub macro_hotkeys: sqyre_hotkeys::MacroHotkeyBridge,
     pub screen_click: sqyre_hotkeys::ScreenClickBridge,
     pub known_vars: sqyre_domain::KnownVariableNames,
@@ -38,8 +39,8 @@ impl TipHarness {
             catalog: sqyre_persist::ProgramCatalog::default(),
             icons: crate::icon_cache::IconCache::new(),
             previews: crate::preview_tooltip::PreviewTooltipCache::new(),
-            key_record: crate::key_record::KeyRecordUi::default(),
-            hotkey_record: crate::hotkey_record::HotkeyRecordUi::default(),
+            key_record: sqyre_ui::record::key::KeyRecordUi::default(),
+            hotkey_record: sqyre_ui::record::hotkey::HotkeyRecordUi::default(),
             macro_hotkeys: sqyre_hotkeys::MacroHotkeyBridge::new(),
             screen_click: sqyre_hotkeys::ScreenClickBridge::new(),
             known_vars,

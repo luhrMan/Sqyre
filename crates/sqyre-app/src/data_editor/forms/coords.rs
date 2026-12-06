@@ -329,12 +329,12 @@ impl DataEditor {
                 let numeric =
                     |ui: &mut egui::Ui, icon: &str, label: &str, value: &mut String, help: &str| {
                         let validation = validate_numeric_expression(value, active_macro);
-                        crate::num_or_var::num_or_var_field(
+                        sqyre_ui::vars::num_or_var::num_or_var_field(
                             ui,
                             icon,
                             label,
                             value,
-                            crate::num_or_var::NumOrVarOpts {
+                            sqyre_ui::vars::num_or_var::NumOrVarOpts {
                                 width: f32::INFINITY,
                                 range: None,
                                 theme: VarTheme {

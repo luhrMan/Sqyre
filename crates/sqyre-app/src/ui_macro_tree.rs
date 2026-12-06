@@ -1,16 +1,16 @@
 //! Macro action tree: TreeView, DnD/scroll gestures, row chrome wiring, highlights.
 
 use crate::action_tooltip;
-use crate::paint_ctx::{CatalogPaint, RecordBridges, TipUiCtx, TreePaint, VarTheme};
+use crate::paint_ctx::{CatalogPaint, RecordBridges, TipUiCtx, TreePaint};
 use crate::tree_chrome::{self, RowAction, RowHighlight, RowInteraction};
-use crate::tree_dnd;
 use crate::tree_history::{TreeHistory, TreeSnapshot};
-use crate::tree_swipe::{self, SwipeAction, SwipeSettle};
 use crate::SqyreApp;
 use eframe::egui;
 use egui_ltreeview::{Action as TreeAction, NodeBuilder, TreeView, TreeViewBuilder, TreeViewState};
 use sqyre_domain::{Action, ActionId, InsertSlot, Macro};
 use sqyre_ui::help;
+use sqyre_ui::tree::swipe::{SwipeAction, SwipeSettle};
+use sqyre_ui::vars::VarTheme;
 use std::collections::HashSet;
 use std::sync::atomic::Ordering;
 
@@ -102,11 +102,11 @@ pub fn show(app: &mut SqyreApp, ui: &mut egui::Ui, force_openness: Option<bool>)
                         // Released: Swipe→Idle happens at the end of this frame.
                         let row_w = swipe_row_w(&app.tree.swipe_rows, aid);
                         let dx = std::mem::take(&mut app.tree.swipe_dx);
-                        let act = tree_swipe::outcome(dx);
+                        let act = sqyre_ui::tree::swipe::outcome(dx);
                         let delete = act == Some(SwipeAction::Delete);
                         app.tree.swipe_settle = Some(SwipeSettle {
                             aid,
-                            offset: tree_swipe::rubber_band(dx),
+                            offset: sqyre_ui::tree::swipe::rubber_band(dx),
                             target: if delete { row_w } else { 0.0 },
                             delete,
                         });
@@ -154,7 +154,7 @@ pub fn show(app: &mut SqyreApp, ui: &mut egui::Ui, force_openness: Option<bool>)
                         });
                         if let Some(origin) = press_on_tree {
                             let travel = latest.map_or(egui::Vec2::ZERO, |p| p - origin);
-                            let swipe_row = if tree_swipe::is_swipe(travel) && !running {
+                            let swipe_row = if sqyre_ui::tree::swipe::is_swipe(travel) && !running {
                                 app.tree
                                     .swipe_rows
                                     .iter()
@@ -251,7 +251,7 @@ pub fn show(app: &mut SqyreApp, ui: &mut egui::Ui, force_openness: Option<bool>)
                     show_logs,
                     swipe: match app.tree.drag_mode {
                         TreeDragMode::Swipe(aid) if primary_down => {
-                            Some((aid, tree_swipe::rubber_band(app.tree.swipe_dx)))
+                            Some((aid, sqyre_ui::tree::swipe::rubber_band(app.tree.swipe_dx)))
                         }
                         _ => app.tree.swipe_settle.map(|s| (s.aid, s.offset)),
                     },
@@ -566,7 +566,8 @@ pub fn show(app: &mut SqyreApp, ui: &mut egui::Ui, force_openness: Option<bool>)
                     continue;
                 }
                 let target_aid = dnd.target;
-                let Some(slot) = tree_dnd::insert_slot_from_dir_position(dnd.position) else {
+                let Some(slot) = sqyre_ui::tree::dnd::insert_slot_from_dir_position(dnd.position)
+                else {
                     continue;
                 };
                 pending_move = Some((dnd.source, target_aid, slot));
@@ -578,7 +579,7 @@ pub fn show(app: &mut SqyreApp, ui: &mut egui::Ui, force_openness: Option<bool>)
                 }
                 // Disallow dropping a node into itself / a descendant while dragging.
                 let target_aid = dnd.target;
-                if tree_dnd::is_invalid_tree_drop_any(
+                if sqyre_ui::tree::dnd::is_invalid_tree_drop_any(
                     &app.workspace.macros[idx].root,
                     &dnd.source,
                     target_aid,
@@ -677,8 +678,8 @@ fn root_tail_void_drop(
 ) -> bool {
     !reorder_blocked
         && !sources.is_empty()
-        && tree_dnd::pointer_in_tree_tail_void(content, viewport, pos)
-        && !tree_dnd::is_invalid_tree_drop_any(root, sources, root_id)
+        && sqyre_ui::tree::dnd::pointer_in_tree_tail_void(content, viewport, pos)
+        && !sqyre_ui::tree::dnd::is_invalid_tree_drop_any(root, sources, root_id)
 }
 
 /// Same stroke as `egui_ltreeview`'s between-row marker, drawn under the last row.
@@ -1124,22 +1125,23 @@ fn build_tree(
         let row_right = ui.clip_rect().right();
         let swipe_rect =
             egui::Rect::from_min_max(row_min, egui::pos2(row_right, row_min.y + row_h));
-        let interaction = tree_swipe::paint_row(ui, action_id, swipe_rect, swipe_offset, |ui| {
-            tree_chrome::paint_action_row(
-                ui,
-                action,
-                tree.catalog,
-                tree.icons,
-                tree.theme.known_vars,
-                tree.theme.is_dark,
-                highlight,
-                tree.pills_cache,
-                tree.paint_revision,
-                validation_error.as_deref(),
-                tree.show_logs,
-                ancestor_disabled,
-            )
-        });
+        let interaction =
+            sqyre_ui::tree::swipe::paint_row(ui, action_id, swipe_rect, swipe_offset, |ui| {
+                tree_chrome::paint_action_row(
+                    ui,
+                    action,
+                    tree.catalog,
+                    tree.icons,
+                    tree.theme.known_vars,
+                    tree.theme.is_dark,
+                    highlight,
+                    tree.pills_cache,
+                    tree.paint_revision,
+                    validation_error.as_deref(),
+                    tree.show_logs,
+                    ancestor_disabled,
+                )
+            });
         if should_scroll {
             ui.scroll_to_rect(interaction.row_rect, Some(egui::Align::Center));
             *walk.scrolled_follow = true;

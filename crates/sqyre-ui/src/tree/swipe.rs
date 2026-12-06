@@ -3,9 +3,9 @@
 //! The row slides a short way and reveals an action icon in the gap; release
 //! eases it back (cancel / edit) or off the pane (delete) before the delete applies.
 
-use eframe::egui::{self, emath::TSTransform, Vec2};
+use crate::theme;
+use egui::{self, emath::TSTransform, Vec2};
 use sqyre_domain::ActionId;
-use sqyre_ui::theme;
 
 /// A drag counts as a swipe when |dx| exceeds this multiple of |dy|.
 const AXIS_RATIO: f32 = 2.0;
@@ -21,7 +21,7 @@ const SETTLE_RATE: f32 = 22.0;
 const ARM_TIME: f32 = 0.12;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum SwipeAction {
+pub enum SwipeAction {
     Delete,
     Edit,
 }
@@ -51,17 +51,17 @@ impl SwipeAction {
 }
 
 /// Whether drag travel since press is horizontal enough to be a row swipe.
-pub(crate) fn is_swipe(travel: Vec2) -> bool {
+pub fn is_swipe(travel: Vec2) -> bool {
     travel.x.abs() > AXIS_RATIO * travel.y.abs()
 }
 
 /// Right swipe deletes, left swipe edits; shorter drags cancel.
-pub(crate) fn outcome(dx: f32) -> Option<SwipeAction> {
+pub fn outcome(dx: f32) -> Option<SwipeAction> {
     (dx.abs() >= COMMIT_DIST).then(|| SwipeAction::for_offset(dx))
 }
 
 /// Row offset for finger travel `dx`: 1:1 up to the resist point, then damped.
-pub(crate) fn rubber_band(dx: f32) -> f32 {
+pub fn rubber_band(dx: f32) -> f32 {
     let mag = dx.abs();
     let out = if mag <= RESIST_AT {
         mag
@@ -73,16 +73,16 @@ pub(crate) fn rubber_band(dx: f32) -> f32 {
 
 /// Row easing toward `target` after release; deletes on arrival when `delete`.
 #[derive(Debug, Clone, Copy, PartialEq)]
-pub(crate) struct SwipeSettle {
-    pub(crate) aid: ActionId,
-    pub(crate) offset: f32,
-    pub(crate) target: f32,
-    pub(crate) delete: bool,
+pub struct SwipeSettle {
+    pub aid: ActionId,
+    pub offset: f32,
+    pub target: f32,
+    pub delete: bool,
 }
 
 impl SwipeSettle {
     /// Advance by `dt` seconds; true once the row has arrived.
-    pub(crate) fn step(&mut self, dt: f32) -> bool {
+    pub fn step(&mut self, dt: f32) -> bool {
         let k = 1.0 - (-SETTLE_RATE * dt).exp();
         self.offset += (self.target - self.offset) * k;
         if (self.target - self.offset).abs() < 0.5 {
@@ -94,7 +94,7 @@ impl SwipeSettle {
 }
 
 /// Paint `add_row` shifted by `offset`, with the action icon in the revealed gap.
-pub(crate) fn paint_row<R>(
+pub fn paint_row<R>(
     ui: &mut egui::Ui,
     aid: ActionId,
     row: egui::Rect,

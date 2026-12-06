@@ -5,11 +5,11 @@
 //! watching: egui collapses digit vs numpad (and lacks several physical keys),
 //! and feeding egui would overwrite the more accurate pressed set.
 
-use crate::egui_keys::egui_key_name;
 use crate::SqyreApp;
 use eframe::egui::{self, Key};
 use sqyre_capture::{LinuxSessionInfo, LinuxSessionKind};
 use sqyre_hotkeys::{linux_evdev_watching, linux_uses_evdev_grab};
+use sqyre_ui::record::egui_keys::egui_key_name;
 use std::collections::HashSet;
 use std::sync::Arc;
 

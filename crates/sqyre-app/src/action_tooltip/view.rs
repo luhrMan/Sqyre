@@ -5,15 +5,15 @@ use super::geom::{
     TIP_POINTER_BACK, TIP_WRAP_W,
 };
 use super::sections;
-use crate::paint_ctx::{CatalogPaint, VarTheme};
+use crate::paint_ctx::CatalogPaint;
 use crate::tree_chrome;
-use crate::var_pills;
 use eframe::egui::{self, Order, Vec2};
 use sqyre_domain::{
     action_type_description, action_type_label, Action, ActionId, ActionKind, CoordinateRef,
 };
 use sqyre_persist::CatalogView;
 use sqyre_ui::model::{action_pastel_color, split_display_params, ActionDisplay};
+use sqyre_ui::vars::VarTheme;
 
 pub(super) fn view_tip_area_id(action_id: ActionId) -> egui::Id {
     egui::Id::new(("action_hover_tip", action_id))
@@ -340,7 +340,7 @@ pub(crate) fn show_action_view_tip(
                                             );
                                         }
                                     }
-                                    var_pills::paint_var_ref_content(
+                                    sqyre_ui::vars::pills::paint_var_ref_content(
                                         ui,
                                         p.minimal(),
                                         known_vars,

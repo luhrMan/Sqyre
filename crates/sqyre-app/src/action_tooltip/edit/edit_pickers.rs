@@ -3,7 +3,6 @@
 use crate::paint_ctx::CatalogPaint;
 use crate::pickers::{self, ActivePicker, CoordKind};
 use crate::preview_tooltip::{PreviewKind, PreviewTooltipCache};
-use crate::var_pills::{self};
 use eframe::egui;
 use sqyre_domain::CoordinateRef;
 use sqyre_persist::CatalogView;
@@ -161,12 +160,12 @@ pub(super) fn coord_picker_row(
         |ui, resp| {
             if !coord.is_empty() {
                 attach_coord_hover(ui, resp, catalog, previews, coord, kind, help_text);
-            } else if let Some(tip) = var_pills::entry_validation_tip(&validation) {
+            } else if let Some(tip) = sqyre_ui::vars::pills::entry_validation_tip(&validation) {
                 resp.clone().on_hover_text(tip);
             } else {
                 help::tip(resp.clone(), help_text);
             }
-            var_pills::paint_entry_validation_icon(ui, &validation);
+            sqyre_ui::vars::pills::paint_entry_validation_icon(ui, &validation);
         },
     );
 }

@@ -1,25 +1,25 @@
 //! Nested variable-reference chips and unfocused entry overlays.
 
-use eframe::egui::{
+use crate::model::{action_pastel_color, nested_var_ref_color, SummaryPill};
+use egui::text_selection::CCursorRange;
+use egui::{
     self, text::CCursor, text_edit::TextEditState, Color32, Key, Modifiers, PopupCloseBehavior,
     RectAlign, Sense, Stroke, Vec2,
 };
-use egui::text_selection::CCursorRange;
 use sqyre_domain::{is_known_variable, KnownVariableNames};
-use sqyre_ui::model::{action_pastel_color, nested_var_ref_color, SummaryPill};
 use sqyre_validate::EntryValidation;
 
-use crate::paint_ctx::VarTheme;
-use sqyre_ui::layout::metrics::{PILL_NESTED_PAD_X, PILL_NESTED_PAD_Y};
-use sqyre_ui::text::elide::{single_line_galley, text_hover_if};
-use sqyre_ui::theme::{contrast_fg, paint_galley_centered, rgba};
+use crate::layout::metrics::{PILL_NESTED_PAD_X, PILL_NESTED_PAD_Y};
+use crate::text::elide::{single_line_galley, text_hover_if};
+use crate::theme::{contrast_fg, paint_galley_centered, rgba};
+use crate::vars::VarTheme;
 
 const VAR_AC_LIMIT: usize = 12;
 
 const NESTED_MARGIN_X: i8 = PILL_NESTED_PAD_X as i8;
 const NESTED_MARGIN_Y: i8 = PILL_NESTED_PAD_Y as i8;
-const NESTED_RADIUS: f32 = sqyre_ui::layout::metrics::PILL_NESTED_RADIUS;
-const OUTER_RADIUS: f32 = sqyre_ui::layout::metrics::PILL_OUTER_RADIUS;
+const NESTED_RADIUS: f32 = crate::layout::metrics::PILL_NESTED_RADIUS;
+const OUTER_RADIUS: f32 = crate::layout::metrics::PILL_OUTER_RADIUS;
 
 fn nested_fill(unknown: bool, is_dark: bool) -> Color32 {
     if unknown {
@@ -212,7 +212,7 @@ pub fn paint_variable_name_pill(
     })
 }
 
-pub(crate) fn paint_summary_pill_limited(
+pub fn paint_summary_pill_limited(
     ui: &mut egui::Ui,
     action_type: &str,
     pill: &SummaryPill,
@@ -244,7 +244,7 @@ pub(crate) fn paint_summary_pill_limited(
     }
 }
 
-pub(crate) fn paint_summary_pill_tip(
+pub fn paint_summary_pill_tip(
     ui: &mut egui::Ui,
     action_type: &str,
     pill: &SummaryPill,
@@ -447,17 +447,17 @@ fn take_var_ac_keys(ui: &mut egui::Ui, was_open: bool) -> (bool, bool, bool, boo
 /// Callers may pass [`f32::INFINITY`] to mean "fill remaining row space".
 /// Non-finite widths must never reach `Rect::expand2` — that reports an
 /// infinite min size and ratchets parent windows forever. Use
-/// [`sqyre_ui::layout::visible_width`] (not `available_width`) so fill does not
+/// [`crate::layout::visible_width`] (not `available_width`) so fill does not
 /// claim leftover room toward Window `max_size`.
-pub(crate) fn resolve_edit_width(ui: &egui::Ui, desired_width: f32, reserve_trailing: f32) -> f32 {
+pub fn resolve_edit_width(ui: &egui::Ui, desired_width: f32, reserve_trailing: f32) -> f32 {
     if desired_width.is_finite() {
         desired_width.max(0.0)
     } else {
-        (sqyre_ui::layout::visible_width(ui) - reserve_trailing).max(40.0)
+        (crate::layout::visible_width(ui) - reserve_trailing).max(40.0)
     }
 }
 
-pub(crate) fn validation_icon_reserve(ui: &egui::Ui, validation: &EntryValidation) -> f32 {
+pub fn validation_icon_reserve(ui: &egui::Ui, validation: &EntryValidation) -> f32 {
     match validation_level(validation) {
         ValidationLevel::None => 0.0,
         ValidationLevel::Warning | ValidationLevel::Error => 18.0 + ui.spacing().item_spacing.x,
@@ -468,7 +468,7 @@ pub(crate) fn validation_icon_reserve(ui: &egui::Ui, validation: &EntryValidatio
 ///
 /// Call before the editor widget is shown so an open popup's nav keys never
 /// reach it; pass the result to [`show_var_ref_autocomplete`].
-pub(crate) fn var_ref_autocomplete_keys(ui: &mut egui::Ui, id: egui::Id) -> AutocompleteKeys {
+pub fn var_ref_autocomplete_keys(ui: &mut egui::Ui, id: egui::Id) -> AutocompleteKeys {
     let ac_id = id.with("var_ac");
     let was_open = ui
         .ctx()
@@ -504,13 +504,13 @@ fn var_ref_text_edit(
         egui::TextEdit::singleline(value)
             .id(id)
             .desired_width(desired_width)
-            .margin(sqyre_ui::widgets::num_entry::TEXT_STEPPER_MARGIN)
+            .margin(crate::widgets::num_entry::TEXT_STEPPER_MARGIN)
             .show(ui)
     };
     if multiline.is_none() {
         // Same S-stroke column as `num_entry`; appears only while the text is
         // a pure integer (`{var}`/expression content gets plain text editing).
-        sqyre_ui::widgets::num_entry::string_steppers(
+        crate::widgets::num_entry::string_steppers(
             ui,
             id,
             output.response.rect,
@@ -528,7 +528,7 @@ fn var_ref_text_edit(
 ///
 /// Grouped because four adjacent bools are trivially transposed at the call.
 #[derive(Clone, Copy, Default)]
-pub(crate) struct AutocompleteKeys {
+pub struct AutocompleteKeys {
     down: bool,
     up: bool,
     accept: bool,
@@ -537,7 +537,7 @@ pub(crate) struct AutocompleteKeys {
 
 /// Shared suggestion-popup chrome; callers retain token grammar, key routing,
 /// suggestion filtering, and row content. A leaf popup needs no nested registration.
-pub(crate) fn show_autocomplete_popup(
+pub fn show_autocomplete_popup(
     response: &egui::Response,
     id: egui::Id,
     popup_width: f32,
@@ -553,9 +553,9 @@ pub(crate) fn show_autocomplete_popup(
         .show(|ui| {
             ui.set_min_width(popup_width);
             ui.set_max_height(max_height);
-            sqyre_ui::layout::sqyre_scroll_area(
-                sqyre_ui::layout::ScrollAxis::Both,
-                sqyre_ui::layout::DragScroll::Never,
+            crate::layout::sqyre_scroll_area(
+                crate::layout::ScrollAxis::Both,
+                crate::layout::DragScroll::Never,
             )
             .max_width((popup_width).max(1.0))
             .max_height((max_height).max(1.0))
@@ -569,7 +569,7 @@ pub(crate) fn show_autocomplete_popup(
 /// `{` popup anchored to an already-shown TextEdit (`response`, `id`) —
 /// shared by [`var_ref_text_edit`] and overlaid editors like preview coord
 /// chips that place the widget manually. `${` does not open variable completion.
-pub(crate) fn show_var_ref_autocomplete(
+pub fn show_var_ref_autocomplete(
     ui: &mut egui::Ui,
     edit_id: egui::Id,
     response: &egui::Response,
@@ -645,7 +645,7 @@ pub(crate) fn show_var_ref_autocomplete(
         response,
         ac_id.with("popup"),
         popup_width,
-        sqyre_ui::layout::SUGGEST_POPUP_MAX_H,
+        crate::layout::SUGGEST_POPUP_MAX_H,
         |ui| {
             for (i, name) in suggestions.iter().enumerate() {
                 let selected = i == nav.selected;
@@ -689,7 +689,7 @@ fn click_to_edit_hit(
     value: &str,
 ) -> egui::Response {
     let resp = ui.interact(rect, id, Sense::click());
-    sqyre_ui::widgets::paint_keyboard_focus_ring(ui, rect, &resp);
+    crate::widgets::paint_keyboard_focus_ring(ui, rect, &resp);
     let enabled = ui.is_enabled();
     let text = if label.is_empty() {
         value.to_string()
@@ -760,7 +760,7 @@ fn chip_or_edit(
     let focused = ui.memory(|m| m.has_focus(id));
     if show_overlay(value, focused) {
         let rect = paint_chip_slot(ui, target_width, value, chip);
-        let hit = sqyre_ui::help::tip(
+        let hit = crate::help::tip(
             click_to_edit_hit(ui, rect, id.with("overlay_hit"), label, value),
             help,
         );
@@ -769,7 +769,7 @@ fn chip_or_edit(
         }
         hit
     } else {
-        sqyre_ui::help::tip(edit(ui, id, value), help)
+        crate::help::tip(edit(ui, id, value), help)
     }
 }
 
@@ -788,7 +788,7 @@ pub fn var_name_text_edit(
     desired_width: f32,
     help: &str,
 ) {
-    sqyre_ui::layout::pair_labeled(ui, icon, label, |ui| {
+    crate::layout::pair_labeled(ui, icon, label, |ui| {
         let width = resolve_edit_width(ui, desired_width, 0.0);
         let _resp = chip_or_edit(
             ui,
@@ -836,10 +836,10 @@ pub fn validation_level(v: &EntryValidation) -> ValidationLevel {
 pub fn paint_entry_validation_icon(ui: &mut egui::Ui, v: &EntryValidation) {
     match validation_level(v) {
         ValidationLevel::Error => {
-            sqyre_ui::widgets::error_icon(ui, v.error.as_str());
+            crate::widgets::error_icon(ui, v.error.as_str());
         }
         ValidationLevel::Warning => {
-            sqyre_ui::widgets::warn_icon(ui, v.warning.as_str());
+            crate::widgets::warn_icon(ui, v.warning.as_str());
         }
         ValidationLevel::None => {}
     }
@@ -849,12 +849,12 @@ pub fn paint_entry_validation_icon(ui: &mut egui::Ui, v: &EntryValidation) {
 pub fn entry_validation_stroke(v: &EntryValidation) -> Option<Stroke> {
     match validation_level(v) {
         ValidationLevel::Error => Some(Stroke::new(
-            sqyre_ui::theme::STROKE_MARK,
-            sqyre_ui::theme::tokens().danger,
+            crate::theme::STROKE_MARK,
+            crate::theme::tokens().danger,
         )),
         ValidationLevel::Warning => Some(Stroke::new(
-            sqyre_ui::theme::STROKE_MARK,
-            sqyre_ui::theme::tokens().warning,
+            crate::theme::STROKE_MARK,
+            crate::theme::tokens().warning,
         )),
         ValidationLevel::None => None,
     }
@@ -893,12 +893,12 @@ pub fn validated_var_ref_edit(
     opts: VarFieldOpts<'_>,
 ) {
     let VarFieldOpts { icon, .. } = opts;
-    sqyre_ui::layout::pair_labeled(ui, icon, label, |ui| {
+    crate::layout::pair_labeled(ui, icon, label, |ui| {
         let _resp = paint_validated_var_ref(ui, label, value, theme, opts);
     });
 }
 
-pub(crate) fn paint_validated_var_ref(
+pub fn paint_validated_var_ref(
     ui: &mut egui::Ui,
     label: &str,
     value: &mut String,
@@ -959,7 +959,7 @@ pub fn validated_var_ref_multiline_edit(
         icon,
         help,
     } = opts;
-    sqyre_ui::layout::pair_labeled(ui, icon, label, |ui| {
+    crate::layout::pair_labeled(ui, icon, label, |ui| {
         paint_entry_validation_icon(ui, validation);
         let mut width = resolve_edit_width(ui, desired_width, 0.0);
         let avail = ui.available_width();
@@ -1300,7 +1300,7 @@ mod tests {
                 .insert(egui::TextStyle::Button, egui::FontId::proportional(base));
             ctx.set_global_style(style);
             ctx.run_ui(egui::RawInput::default(), |ui| {
-                let row_h = sqyre_ui::layout::metrics::row_height(ui);
+                let row_h = crate::layout::metrics::row_height(ui);
                 ui.horizontal(|ui| {
                     let value = paint_value_pill(ui, "{count}", "click", &known, true);
                     let name = paint_variable_name_pill(ui, "Var", "count", "click", &known, true);
@@ -1379,15 +1379,15 @@ mod tests {
                     .height();
                 ui.set_width(tip_w);
                 ui.set_max_width(tip_w);
-                sqyre_ui::layout::wrapped_row(ui, |ui| {
+                crate::layout::wrapped_row(ui, |ui| {
                     {
-                        let band_h = sqyre_ui::layout::metrics::summary_pill_height(ui);
+                        let band_h = crate::layout::metrics::summary_pill_height(ui);
                         // Leave only a narrow leftover so the expression cannot fit
                         // mid-row (the old wrapping-Label overflow path).
                         let prev_h = ui.spacing().interact_size.y;
-                        sqyre_ui::layout::with_interact_height(ui, band_h, |ui| {
-                            let spacer = sqyre_ui::layout::wrap_unit(ui, |ui| {
-                                sqyre_ui::layout::with_interact_height(ui, prev_h, |ui| {
+                        crate::layout::with_interact_height(ui, band_h, |ui| {
+                            let spacer = crate::layout::wrap_unit(ui, |ui| {
+                                crate::layout::with_interact_height(ui, prev_h, |ui| {
                                     ui.allocate_exact_size(
                                         egui::vec2(tip_w - 36.0, band_h),
                                         Sense::hover(),
@@ -1397,8 +1397,8 @@ mod tests {
                             })
                             .inner;
                             spacer_max_y = spacer.rect.max.y;
-                            let painted = sqyre_ui::layout::wrap_unit(ui, |ui| {
-                                sqyre_ui::layout::with_interact_height(ui, prev_h, |ui| {
+                            let painted = crate::layout::wrap_unit(ui, |ui| {
+                                crate::layout::with_interact_height(ui, prev_h, |ui| {
                                     paint_summary_pill_tip(ui, "setvariable", &expr, &known, true)
                                 })
                             })

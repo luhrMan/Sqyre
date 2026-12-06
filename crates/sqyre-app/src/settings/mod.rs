@@ -142,7 +142,7 @@ pub struct SettingsUi {
     /// Set when the user asks to restart after applying an update.
     pub restart_requested: bool,
     /// Single-key capture for the panic/stop key (global hotkeys are native-only).
-    panic_record: crate::key_record::KeyRecordUi,
+    panic_record: sqyre_ui::record::key::KeyRecordUi,
     #[cfg(feature = "native-runtime")]
     permissions: crate::permissions_panel::PermissionsPanel,
 }

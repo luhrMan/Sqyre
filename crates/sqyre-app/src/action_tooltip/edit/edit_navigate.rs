@@ -2,13 +2,13 @@
 
 use super::edit_fields::chord_hotkey_field;
 use crate::action_tooltip::sections::{tip_advanced, tip_section, tip_wrapped_section};
-use crate::hotkey_record::HotkeyRecordUi;
-use crate::paint_ctx::{CatalogPaint, VarTheme};
-use crate::recorded_action::{ChordRecordTarget, NavChordSlot};
-use crate::var_pills;
+use crate::paint_ctx::CatalogPaint;
 use eframe::egui;
 use sqyre_domain::{MouseButton, NavPressMode, NavSelectDevice};
 use sqyre_hotkeys::MacroHotkeyBridge;
+use sqyre_ui::record::hotkey::HotkeyRecordUi;
+use sqyre_ui::record::target::{ChordRecordTarget, NavChordSlot};
+use sqyre_ui::vars::VarTheme;
 use sqyre_ui::widgets::{
     combo_enum, labeled_searchable_combo, text_field, SearchableComboOpts, W_VAR,
 };
@@ -268,7 +268,7 @@ pub(super) fn paint_navigate_select(
                     h::NAV_IN_COLLECTION,
                 ),
             ] {
-                var_pills::var_name_text_edit(
+                sqyre_ui::vars::pills::var_name_text_edit(
                     ui, icon, label, value, known_vars, is_dark, W_VAR, tip,
                 );
             }
@@ -310,7 +310,7 @@ pub(super) fn paint_navigate_select(
                     h::NAV_OUT_COLLECTION,
                 ),
             ] {
-                var_pills::var_name_text_edit(
+                sqyre_ui::vars::pills::var_name_text_edit(
                     ui, icon, label, value, known_vars, is_dark, W_VAR, tip,
                 );
             }

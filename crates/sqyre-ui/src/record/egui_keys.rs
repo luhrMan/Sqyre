@@ -1,8 +1,8 @@
 //! Map egui [`Key`] values to Sqyre hotkey names (same strings as rdev / Win32 hooks).
 
-use eframe::egui::Key;
+use egui::Key;
 
-pub(crate) fn egui_key_name(key: Key) -> Option<&'static str> {
+pub fn egui_key_name(key: Key) -> Option<&'static str> {
     Some(match key {
         Key::Escape => "esc",
         Key::Tab => "tab",
@@ -99,7 +99,7 @@ pub(crate) fn egui_key_name(key: Key) -> Option<&'static str> {
 #[cfg(test)]
 mod tests {
     use super::egui_key_name;
-    use eframe::egui::Key;
+    use egui::Key;
 
     #[test]
     fn maps_common_record_keys() {

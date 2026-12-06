@@ -2,11 +2,9 @@
 
 use super::edit_pickers::{paint_coord_preview, search_area_picker_row};
 use crate::action_tooltip::sections::{tip_section, tip_wrapped_section};
-use crate::num_or_var::{num_or_var_field, NumOrVarOpts};
-use crate::paint_ctx::{CatalogPaint, VarTheme};
+use crate::paint_ctx::CatalogPaint;
 use crate::pickers::{options, ActivePicker};
 use crate::preview_tooltip::PreviewKind;
-use crate::var_pills::{self, VarFieldOpts};
 use eframe::egui;
 use sqyre_domain::{
     ConditionBlock, ConditionClause, CoordinateOutputs, CoordinateRef, DetectionBranch,
@@ -17,6 +15,9 @@ use sqyre_domain::{
 use sqyre_persist::MAX_WHILE_MAX_ITERATIONS;
 use sqyre_ui::layout::{collapsible_header, pair_labeled};
 use sqyre_ui::theme;
+use sqyre_ui::vars::num_or_var::{num_or_var_field, NumOrVarOpts};
+use sqyre_ui::vars::pills::VarFieldOpts;
+use sqyre_ui::vars::VarTheme;
 use sqyre_ui::widgets::{
     combo_condition_operator, combo_enum, combo_str_labeled, drag_field_enabled, text_field,
     W_TEXT, W_VAR,
@@ -85,7 +86,7 @@ pub(super) fn scalar_value_edit(
     let mut text = value.as_display();
     let before = text.clone();
     let validation = validate(&text, active_macro);
-    var_pills::validated_var_ref_edit(
+    sqyre_ui::vars::pills::validated_var_ref_edit(
         ui,
         label,
         &mut text,
@@ -150,7 +151,7 @@ pub(super) fn var_ref_field(
     active_macro: Option<&Macro>,
 ) {
     let validation = validate_variable_references(value, active_macro);
-    var_pills::validated_var_ref_edit(
+    sqyre_ui::vars::pills::validated_var_ref_edit(
         ui,
         label,
         value,
@@ -334,7 +335,7 @@ pub(super) fn yaml_value_field(
     }
 
     let validation = validate_set_variable_value(&text, active_macro);
-    var_pills::validated_var_ref_multiline_edit(
+    sqyre_ui::vars::pills::validated_var_ref_multiline_edit(
         ui,
         label,
         &mut text,
@@ -590,7 +591,7 @@ pub(super) fn coords_editor(
     known_vars: &KnownVariableNames,
     is_dark: bool,
 ) {
-    var_pills::var_name_text_edit(
+    sqyre_ui::vars::pills::var_name_text_edit(
         ui,
         egui_phosphor::regular::ARROWS_HORIZONTAL,
         "Output X",
@@ -600,7 +601,7 @@ pub(super) fn coords_editor(
         W_VAR,
         h::OUT_X,
     );
-    var_pills::var_name_text_edit(
+    sqyre_ui::vars::pills::var_name_text_edit(
         ui,
         egui_phosphor::regular::ARROWS_VERTICAL,
         "Output Y",
@@ -757,7 +758,7 @@ pub(super) fn list_columns_editor(
                     W_TEXT,
                     active_macro,
                 );
-                var_pills::var_name_text_edit(
+                sqyre_ui::vars::pills::var_name_text_edit(
                     ui,
                     egui_phosphor::regular::BRACKETS_CURLY,
                     "Output var",
@@ -809,7 +810,7 @@ pub(super) fn prompt_questions_editor(
                     h::PROMPT_LABEL,
                     &mut q.label,
                 );
-                var_pills::var_name_text_edit(
+                sqyre_ui::vars::pills::var_name_text_edit(
                     ui,
                     egui_phosphor::regular::BRACKETS_CURLY,
                     "Variable",
@@ -862,7 +863,7 @@ pub(super) fn assignments_editor(
                 sqyre_ui::layout::section_separator(ui);
             }
             let frame = theme::section_frame(ui).show(ui, |ui| {
-                var_pills::var_name_text_edit(
+                sqyre_ui::vars::pills::var_name_text_edit(
                     ui,
                     egui_phosphor::regular::BRACKETS_CURLY,
                     "Variable",

@@ -238,7 +238,7 @@ impl TooltipState {
         let Self::Edit(edit) = self else {
             return;
         };
-        crate::recorded_action::apply_recorded_key(&mut edit.draft.kind, recorded);
+        sqyre_ui::record::target::apply_recorded_key(&mut edit.draft.kind, recorded);
     }
 
     /// Apply a chord from [`HotkeyRecordUi`] onto the open draft.
@@ -246,12 +246,12 @@ impl TooltipState {
     pub fn apply_recorded_chord(
         &mut self,
         recorded: Vec<String>,
-        target: crate::recorded_action::ChordRecordTarget,
+        target: sqyre_ui::record::target::ChordRecordTarget,
     ) -> bool {
         let Self::Edit(edit) = self else {
             return false;
         };
-        crate::recorded_action::apply_recorded_chord(&mut edit.draft.kind, recorded, target)
+        sqyre_ui::record::target::apply_recorded_chord(&mut edit.draft.kind, recorded, target)
     }
 
     /// Apply a hex color from the Find Pixel screen dropper onto the draft.
@@ -260,7 +260,7 @@ impl TooltipState {
         let Self::Edit(edit) = self else {
             return;
         };
-        crate::recorded_action::apply_recorded_color(&mut edit.draft.kind, recorded);
+        sqyre_ui::record::target::apply_recorded_color(&mut edit.draft.kind, recorded);
     }
 
     /// Surface a dropper/sample failure on the open edit dialog (no-op otherwise).
@@ -682,7 +682,7 @@ mod tests {
 
     #[test]
     fn apply_recorded_chord_updates_nav_select_slot() {
-        use crate::recorded_action::{ChordRecordTarget, NavChordSlot};
+        use sqyre_ui::record::target::{ChordRecordTarget, NavChordSlot};
 
         let child = Action::new(ActionKind::NavigateSelect(Box::default()));
         let mut state = TooltipState::Hidden;
@@ -704,7 +704,7 @@ mod tests {
 
     #[test]
     fn apply_recorded_chord_updates_nav_key() {
-        use crate::recorded_action::ChordRecordTarget;
+        use sqyre_ui::record::target::ChordRecordTarget;
 
         let child = Action::new(ActionKind::NavigateKey {
             name: "branch".into(),

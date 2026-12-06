@@ -407,7 +407,7 @@ fn show_at_autocomplete(
         .data_mut(|d| d.insert_temp(ac_id.with("open"), true));
 
     let popup_width = response.rect.width().max(220.0);
-    crate::var_pills::show_autocomplete_popup(
+    sqyre_ui::vars::pills::show_autocomplete_popup(
         response,
         ac_id.with("popup"),
         popup_width,

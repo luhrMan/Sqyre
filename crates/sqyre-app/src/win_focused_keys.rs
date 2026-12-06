@@ -5,9 +5,9 @@
 //! immediately even if a recording HUD / hidden root leaves us without a reliable
 //! LL-hook or egui focus feed (previously required an extra click).
 
-use crate::egui_keys::egui_key_name;
 use crate::SqyreApp;
 use eframe::egui::{self, Key};
+use sqyre_ui::record::egui_keys::egui_key_name;
 use std::collections::HashSet;
 use std::sync::Arc;
 use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_LWIN, VK_RWIN};

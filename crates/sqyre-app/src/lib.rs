@@ -12,7 +12,6 @@ mod assets;
 use sqyre_ui::layout::{focus_nav, window_frame};
 use sqyre_ui::theme;
 mod catalog;
-mod chord_record;
 #[cfg(feature = "native-runtime")]
 mod click_fx;
 #[cfg(feature = "native-runtime")]
@@ -25,28 +24,19 @@ mod demo_icons;
 mod desktop_entry;
 #[cfg(feature = "native-runtime")]
 mod diag;
-#[cfg(any(
-    test,
-    target_os = "windows",
-    all(target_os = "linux", feature = "native-runtime")
-))]
-mod egui_keys;
 mod file_dialogs;
 mod hotkey_chooser;
 #[cfg(feature = "native-runtime")]
 mod hotkey_focus_tags;
-mod hotkey_record;
 pub mod test_fixture;
 mod test_scaffolding;
 
 mod hotkey_wake;
 mod icon_cache;
 mod icon_variants;
-mod key_record;
 #[cfg(all(target_os = "linux", feature = "native-runtime"))]
 mod linux_focused_keys;
 mod log;
-mod macro_meta;
 mod macro_prompt_builder;
 mod macro_record;
 mod macro_yaml_builder;
@@ -79,7 +69,6 @@ mod preview_tooltip;
 #[path = "preview_tooltip_stub.rs"]
 mod preview_tooltip;
 mod quick_access;
-mod recorded_action;
 #[cfg(feature = "native-runtime")]
 mod recording_overlay;
 mod run_prompt;
@@ -95,21 +84,17 @@ mod single_instance;
 mod sound;
 
 mod app_shell;
-mod num_or_var;
 mod tray;
 mod tree_chrome;
 mod tree_clipboard;
-mod tree_dnd;
 mod tree_history;
 mod tree_state;
-mod tree_swipe;
 mod ui_macro_list;
 mod ui_macro_tree;
 mod ui_overlays;
 mod ui_toolbar;
 
 mod update;
-mod var_pills;
 mod variables_panel;
 #[cfg(target_os = "windows")]
 mod win_focused_keys;
@@ -125,10 +110,7 @@ use catalog::{apply_main_monitor_resolution, ensure_general_program_seeded, prep
 use command_palette::CommandPaletteUi;
 use data_editor::DataEditor;
 use eframe::egui;
-use hotkey_record::HotkeyRecordUi;
 use icon_cache::IconCache;
-use key_record::KeyRecordUi;
-use macro_meta::MacroMetaUi;
 use macro_prompt_builder::MacroPromptBuilderUi;
 use macro_record::MacroRecordUi;
 use macro_yaml_builder::MacroYamlBuilderUi;
@@ -140,6 +122,9 @@ use sqyre_hotkeys::{
 };
 use sqyre_persist::{CatalogView, Database, ProgramCatalog, UserSettings};
 use sqyre_ports::{SharedActionLog, SharedHighlighter, SharedRuntimeVars};
+use sqyre_ui::macro_meta::MacroMetaUi;
+use sqyre_ui::record::hotkey::HotkeyRecordUi;
+use sqyre_ui::record::key::KeyRecordUi;
 use std::sync::Arc;
 use tree_state::TreeState;
 use workspace::Workspace;
@@ -647,7 +632,7 @@ impl SqyreApp {
             Ok((mut db, load_warnings)) => {
                 let mut catalog = Arc::unwrap_or_clone(db.program_catalog().unwrap_or_default());
                 let mut macros: Vec<_> = db.macros.values().cloned().collect();
-                macros.sort_by(|a, b| crate::macro_meta::cmp_display_name(&a.name, &b.name));
+                macros.sort_by(|a, b| sqyre_ui::macro_meta::cmp_display_name(&a.name, &b.name));
                 let _ = prepare_catalog(&mut catalog, &mut db);
                 let load_error = if load_warnings.is_empty() {
                     None
@@ -1115,7 +1100,8 @@ impl SqyreApp {
         &mut self,
         ui: &mut egui::Ui,
     ) -> Option<sqyre_domain::Action> {
-        use paint_ctx::{CatalogPaint, RecordBridges, TipUiCtx, VarTheme};
+        use paint_ctx::{CatalogPaint, RecordBridges, TipUiCtx};
+        use sqyre_ui::vars::VarTheme;
 
         let catalog = CatalogView::from(&self.workspace.catalog);
         let macros: Vec<(String, Vec<String>)> = self

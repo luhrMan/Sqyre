@@ -285,7 +285,7 @@ pub fn show_active_picker(
                         .filter(|(name, tags)| query_matches_name_or_tags(&q_nav, name, tags))
                         .map(|(n, _)| n.as_str())
                         .collect();
-                    filtered.sort_by(|a, b| crate::macro_meta::cmp_display_name(a, b));
+                    filtered.sort_by(|a, b| sqyre_ui::macro_meta::cmp_display_name(a, b));
                     let mut sel = filtered
                         .iter()
                         .position(|n| *n == value.as_str())

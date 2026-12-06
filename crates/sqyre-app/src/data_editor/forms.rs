@@ -19,7 +19,6 @@ use crate::data_editor_preview::{
 };
 use crate::overlay_icons;
 use crate::paint_ctx::CatalogPaint;
-use crate::paint_ctx::VarTheme;
 use crate::pickers;
 use crate::preview_tooltip::PreviewKind;
 use eframe::egui;
@@ -36,6 +35,7 @@ use sqyre_persist::{
 use sqyre_ui::help;
 #[cfg(feature = "native-runtime")]
 use sqyre_ui::help_text as ht;
+use sqyre_ui::vars::VarTheme;
 use sqyre_ui::widgets::{match_settings, SearchableComboOpts};
 use sqyre_validate::{validate_entity_name, validate_numeric_expression};
 
