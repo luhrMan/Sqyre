@@ -39,29 +39,34 @@ pub fn sqyre_side_panel(
 /// frameless panel collapse/expand (row 2 left + right). **Page-specific
 /// widgets populate the middle** of row 1 (`add_row1`) and row 2 (`add_row2`).
 /// `id` keys panels + state. Caller owns persistence of `left/right_expanded`.
-pub fn sqyre_top_toolbar(
+#[expect(
+    clippy::too_many_arguments,
+    reason = "shell permanents + page slots are independent FnOnce"
+)]
+pub fn sqyre_top_toolbar<A>(
     ui: &mut Ui,
     id: Id,
     left_expanded: &mut bool,
     right_expanded: &mut bool,
-    add_brand: impl FnOnce(&mut Ui),
-    add_row1: impl FnOnce(&mut Ui),
-    add_window_controls: impl FnOnce(&mut Ui),
-    add_row2: impl FnOnce(&mut Ui),
+    app: &mut A,
+    add_brand: impl FnOnce(&mut Ui, &mut A),
+    add_row1: impl FnOnce(&mut Ui, &mut A),
+    add_window_controls: impl FnOnce(&mut Ui, &mut A),
+    add_row2: impl FnOnce(&mut Ui, &mut A),
 ) {
     Panel::top(id.with("toolbar")).show(ui, |ui| {
         ui.vertical(|ui| {
             // Row 1: brand (left) + page widgets (middle) + window controls (right).
             ui.horizontal(|ui| {
-                add_brand(ui);
+                add_brand(ui, app);
                 ui.with_layout(
                     egui::Layout::left_to_right(egui::Align::Center)
                         .with_main_align(egui::Align::Center)
                         .with_main_justify(true),
-                    |ui| add_row1(ui),
+                    |ui| add_row1(ui, app),
                 );
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    add_window_controls(ui)
+                    add_window_controls(ui, app)
                 });
             });
             // Row 2: panel collapse left + page widgets (middle) + collapse right.
@@ -83,7 +88,7 @@ pub fn sqyre_top_toolbar(
                     egui::Layout::left_to_right(egui::Align::Center)
                         .with_main_align(egui::Align::Center)
                         .with_main_justify(true),
-                    |ui| add_row2(ui),
+                    |ui| add_row2(ui, app),
                 );
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     if crate::sqyre_frameless_button(
@@ -129,10 +134,11 @@ pub fn sqyre_main_page(
         id,
         left_expanded,
         right_expanded,
-        |_ui| {},
-        add_toolbar,
-        |_ui| {},
-        |_ui| {},
+        &mut (),
+        |_ui, _a| {},
+        |ui, _a| add_toolbar(ui),
+        |_ui, _a| {},
+        |_ui, _a| {},
     );
     sqyre_side_panel(
         ui,

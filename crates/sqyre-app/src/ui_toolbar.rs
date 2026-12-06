@@ -26,114 +26,81 @@ fn toolbar_icon_colored(
     ui.add_enabled(enabled, crate::widgets::IconButton::new(glyph, tip, color))
 }
 
-/// Full-width window header above the shell panels: brand, macro name/tags,
-/// and window chrome. Navigation and panel toggles belong to the shell slots.
-/// Must be shown before the side panels so it spans the whole window width.
+/// Full-width simplified top toolbar (shared `sqyre_widgets::sqyre_top_toolbar`).
+///
+/// Permanents: brand (top-left), window controls + update banner (top-right),
+/// panel collapse/expand. Page-specific widgets populate the middle of row 1
+/// (macro identity / DataEditor status) and row 2. Must be shown before side panels.
 pub fn top_bar(app: &mut SqyreApp, ui: &mut egui::Ui) {
-    egui::Panel::top("app_top_bar")
-        .frame(egui::Frame::side_top_panel(ui.style()))
-        .show(ui, |ui| {
-            let undecorated = !app.settings_ui.settings().ui.window_decorations;
+    let undecorated = !app.settings_ui.settings().ui.window_decorations;
+    if undecorated {
+        // Interact first so later chrome keeps click priority; empty gaps still
+        // drag/double-click the native window.
+        crate::window_frame::top_bar_window_drag(ui, ui.max_rect());
+    }
+    let mut left = app.shell.left_open;
+    let mut right = app.shell.right_open;
+    let prev_left = left;
+    let prev_right = right;
 
-            if undecorated {
-                // Interact first so later chrome keeps click priority; empty
-                // gaps still drag/double-click the native window.
-                crate::window_frame::top_bar_window_drag(ui, ui.max_rect());
-            }
-            ui.vertical(|ui| {
-                // Top row: brand + identity + window chrome.
-                crate::widgets::show_overflow(ui, "app_top_bar", 1.0, |ui| {
-                    brand_header(app, ui);
-                });
-                // Bottom row (sqyre-lite): collapse/expand left bottom-left,
-                // collapse/expand right bottom-right.
-                ui.horizontal(|ui| {
-                    crate::app_shell::shell_toggle_left(app, ui);
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        crate::app_shell::shell_toggle_right(app, ui);
-                    });
-                });
-            });
-        });
+    sqyre_widgets::sqyre_top_toolbar(
+        ui,
+        egui::Id::new("app_top_bar"),
+        &mut left,
+        &mut right,
+        app,
+        |ui, app| {
+            let _ = paint_brand_button(app, ui);
+        },
+        |ui, app| app_top_row1(app, ui, undecorated),
+        |ui, app| app_top_window(app, ui, undecorated),
+        |_ui, _app| {},
+    );
+
+    // Apply after painting.
+    app.shell.left_open = left;
+    app.shell.right_open = right;
+    if left != prev_left {
+        crate::app_shell::persist_left_open(app, left);
+    }
+    if right != prev_right {
+        crate::app_shell::persist_right_open(app, right);
+    }
 }
 
-fn brand_header(app: &mut SqyreApp, ui: &mut egui::Ui) {
+/// Page-specific widgets populating the middle of toolbar row 1.
+fn app_top_row1(app: &mut SqyreApp, ui: &mut egui::Ui, _undecorated: bool) {
     let running = app.run_session.state.running.load(Ordering::SeqCst);
-    let gap = ui.spacing().item_spacing.x;
-    let icon_side = crate::widgets::icon_btn_side(ui);
-    let brand_band_h = crate::widgets::pair_row_height(ui);
-    let undecorated = !app.settings_ui.settings().ui.window_decorations;
-    let banner = app.update.show_banner()
-        || matches!(&app.update.state, crate::update::UpdateState::Ready { .. });
-    // Cap the trailing column so window chrome cannot steal the mid strip.
-    let right_w = {
-        let mut w = brand_band_h;
-        if undecorated {
-            w = w.max(icon_side * 3.0 + gap * 2.0);
+    // Data Editor status (screen-click + status banner) lives in the top toolbar.
+    if app.shell.mode == crate::app_shell::Page::DataEditor {
+        if let Some(msg) = app.hotkey.screen_click.status_label() {
+            ui.colored_label(crate::theme::accent(), msg);
+            ui.ctx().request_repaint();
         }
-        if banner {
-            w = w.max(280.0);
-        }
-        w
-    };
-
-    // Top inset so name/tag fields are not flush with the panel edge (brand
-    // glyph already sits inside its hit pad; the mid strip needs the same 2px).
-
-    ui.vertical(|ui| {
-        let _ = paint_brand_button(app, ui);
-    });
-    ui.with_layout(egui::Layout::left_to_right(egui::Align::Min), |ui| {
-        // Data Editor status (screen-click + status banner) lives in the top toolbar.
-        if app.shell.mode == crate::app_shell::Page::DataEditor {
-            if let Some(msg) = app.hotkey.screen_click.status_label() {
-                ui.colored_label(crate::theme::accent(), msg);
-                ui.ctx().request_repaint();
+        app.data_editor.status_banner.paint(ui);
+    }
+    // Macro identity (name + tags) on Main.
+    if app.shell.mode == crate::app_shell::Page::MainPage {
+        if let Some(idx) = app.workspace.selected_macro_index() {
+            let mid_w = ui.available_width();
+            if mid_w > 1.0 {
+                ui.scope(|ui| {
+                    ui.set_width(mid_w);
+                    ui.with_layout(egui::Layout::left_to_right(egui::Align::Min), |ui| {
+                        paint_name_and_tags(app, ui, idx, !running);
+                    });
+                });
             }
-            app.data_editor.status_banner.paint(ui);
         }
+    }
+}
 
-        // Right column first so the mid strip receives leftover width.
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
-            ui.scope(|ui| {
-                ui.set_width(right_w);
-                ui.allocate_ui_with_layout(
-                    egui::vec2(right_w, brand_band_h),
-                    egui::Layout::right_to_left(egui::Align::Center),
-                    |ui| {
-                        if undecorated {
-                            crate::window_frame::window_control_buttons(ui);
-                        }
-                        show_update_banner(app, ui);
-                    },
-                );
-            });
-
-            if app.shell.mode == crate::app_shell::Page::MainPage {
-                if let Some(idx) = app.workspace.selected_macro_index() {
-                    let mid_w = ui.available_width();
-                    if mid_w > 1.0 {
-                        // Width-capped; force LTR so we do not inherit the parent RTL
-                        // (which would paint the validation icon on the far right).
-                        // Height follows name/tags — do not allocate `available_height()`
-                        // (top panels often report 0).
-                        ui.scope(|ui| {
-                            ui.set_width(mid_w);
-                            let _dense = egui::vec2(ui.spacing().item_spacing.x, 2.0);
-                            {
-                                ui.with_layout(
-                                    egui::Layout::left_to_right(egui::Align::Min),
-                                    |ui| {
-                                        paint_name_and_tags(app, ui, idx, !running);
-                                    },
-                                );
-                            };
-                        });
-                    }
-                }
-            }
-        });
-    });
+/// Permanent window chrome populating the top-right of toolbar row 1.
+fn app_top_window(app: &mut SqyreApp, ui: &mut egui::Ui, undecorated: bool) {
+    if undecorated {
+        crate::window_frame::window_control_buttons(ui);
+    }
+    show_update_banner(app, ui);
 }
 
 /// Brand / command palette hit target at the top-left of the window.

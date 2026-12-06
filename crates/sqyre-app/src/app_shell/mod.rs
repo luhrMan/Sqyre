@@ -207,39 +207,6 @@ pub fn show_left_synced(
     }
 }
 
-/// Collapse/reopen controls in the shared top bar (replaces in-panel toggles).
-/// Left control sits under the brand; right control sits under window buttons.
-pub fn shell_toggle_left(app: &mut crate::SqyreApp, ui: &mut egui::Ui) {
-    let left_open = app.shell.left_open;
-    let left_tip = if left_open {
-        "Collapse left panel"
-    } else {
-        "Expand left panel"
-    };
-    let left_glyph = if left_open { "◀" } else { "▶" };
-    if sqyre_widgets::sqyre_frameless_button(ui, left_glyph, left_tip).clicked() {
-        let open = !left_open;
-        app.shell.left_open = open;
-        persist_left_open(app, open);
-    }
-}
-
-/// Right-panel collapse/reopen (placed under window controls, right side).
-pub fn shell_toggle_right(app: &mut crate::SqyreApp, ui: &mut egui::Ui) {
-    let right_open = app.shell.right_open;
-    let right_tip = if right_open {
-        "Collapse right panel"
-    } else {
-        "Expand right panel"
-    };
-    let right_glyph = if right_open { "▶" } else { "◀" };
-    if sqyre_widgets::sqyre_frameless_button(ui, right_glyph, right_tip).clicked() {
-        let open = !right_open;
-        app.shell.right_open = open;
-        persist_right_open(app, open);
-    }
-}
-
 /// Persistent icon-only page tab strip (horizontal bar across the bottom of
 /// the left panel); frameless buttons; hover + accessible name; no back stack.
 /// Emits the clicked target; caller applies navigation after painting.

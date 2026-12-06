@@ -8,7 +8,7 @@ One shared push-panel shell (top toolbar, collapsible left nav, middle, collapsi
 
 - Left and right sides are egui push panels; collapsing a side grows the middle; left/right share one `app_shell::show_side`.
 - Left and right are symmetric `egui::Panel::left/right(...).default_size(SIDE_DEFAULT_W).resizable(true).show_collapsible(...)`. egui decides sizing inside the parent; no app-level width fraction; no `left_frac`, `app_shell_left_frac`, `main_right_split`, `data_editor_right_split`, `MIN_SIDE_FRAC`/`MAX_SIDE_FRAC`.
-- Collapse/reopen controls live on the shared top bar's **bottom row** (`app_shell::shell_toggle_left`, `app_shell::shell_toggle_right`; frameless, justified left/right); a collapsed side renders nothing (no strip).
+- Collapse/reopen controls live on the shared top bar's **bottom row** (`sqyre_widgets::sqyre_top_toolbar` panel toggles (app `app_shell` syncs + `persist_left_open`/`persist_right_open`); frameless, justified left/right); a collapsed side renders nothing (no strip).
 - Navigation buttons are sqyre-lite **frameless** (no background) with hover + accessible name; panel nav uses `sqyre_widgets::sqyre_nav_button_selected` (icon + name, selected); page tabs are icon-only `sqyre_widgets::sqyre_frameless_button` in a persistent bottom strip (`app_shell::shell_page_tabs`); shell toggles `◀`/`▶`.
 - Main macro-tree toolbar selects Macro list, Add Action, or Variables; the right panel shows exactly one of those payloads (last control wins).
 - Data Editor left lists model tabs; right lists entities for the active tab; middle is the form.
