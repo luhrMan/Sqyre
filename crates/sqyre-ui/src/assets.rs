@@ -53,6 +53,22 @@ fn unpremultiply_rgba(rgba: &mut [u8]) {
     }
 }
 
+/// Decoded raster brand logo (`assets/sqyre.png`, RGBA8), loaded once;
+/// `(0, 0, [])` if the embedded PNG fails to decode.
+pub fn brand_logo_rgba() -> &'static (u32, u32, Vec<u8>) {
+    static LOGO: std::sync::OnceLock<(u32, u32, Vec<u8>)> = std::sync::OnceLock::new();
+    LOGO.get_or_init(|| {
+        let bytes = include_bytes!("../assets/sqyre.png");
+        match image::load_from_memory(bytes) {
+            Ok(img) => {
+                let rgba = img.into_rgba8();
+                (rgba.width(), rgba.height(), rgba.into_raw())
+            }
+            Err(_) => (0, 0, Vec::new()),
+        }
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

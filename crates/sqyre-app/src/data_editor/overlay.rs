@@ -1,12 +1,12 @@
 //! Overlay button settings persist + icon picker window.
 
 use super::DataEditor;
-use crate::overlay_icons;
 use eframe::egui;
 use sqyre_persist::{
     default_overlay_position, ProgramCatalog, UserSettings, DEFAULT_OVERLAY_BUTTON_SIZE,
     DEFAULT_OVERLAY_FALLBACK_SCREEN_H, DEFAULT_OVERLAY_FALLBACK_SCREEN_W,
 };
+use sqyre_ui::overlay_icons;
 
 /// Primary-monitor desktop rect `(x, y, w, h)` for centering new overlay buttons.
 pub(crate) fn primary_overlay_screen_rect(catalog: &ProgramCatalog) -> (f32, f32, f32, f32) {

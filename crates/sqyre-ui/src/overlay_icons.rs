@@ -1,9 +1,9 @@
 //! Phosphor icon catalog for floating macro overlay buttons.
 
+use crate::theme::glyph_font_id;
 use egui::{self, Color32};
 use egui_phosphor::regular::ICONS as PHOSPHOR_ICONS;
 use sqyre_persist::{OverlayButtonConfig, QUICK_ACCESS_HUB_ICON, QUICK_ACCESS_HUB_ID};
-use sqyre_ui::theme::glyph_font_id;
 use std::sync::OnceLock;
 
 /// Resolved paint style for an overlay button (from [`OverlayButtonConfig`]).
@@ -31,10 +31,10 @@ impl OverlayPaintStyle {
                 sqyre_persist::MIN_OVERLAY_BORDER_WIDTH,
                 sqyre_persist::MAX_OVERLAY_BORDER_WIDTH,
             ),
-            border: sqyre_ui::theme::rgba(btn.border_rgba()),
-            bg: sqyre_ui::theme::rgba(btn.bg_rgba()),
-            icon: sqyre_ui::theme::rgba(btn.icon_rgba()),
-            icon_hover: sqyre_ui::theme::rgba(btn.icon_hover_rgba()),
+            border: crate::theme::rgba(btn.border_rgba()),
+            bg: crate::theme::rgba(btn.bg_rgba()),
+            icon: crate::theme::rgba(btn.icon_rgba()),
+            icon_hover: crate::theme::rgba(btn.icon_hover_rgba()),
             brand: btn.id == QUICK_ACCESS_HUB_ID || icon_id == QUICK_ACCESS_HUB_ICON,
         }
     }
@@ -144,9 +144,9 @@ pub(crate) fn paint_glyph_contents(
         // The spinner replaces the icon outright while the macro runs.
         let spin_rect = egui::Rect::from_center_size(
             icon_rect.center(),
-            icon_rect.size() * sqyre_ui::theme::brand_s::FACE_FILL,
+            icon_rect.size() * crate::theme::brand_s::FACE_FILL,
         );
-        sqyre_ui::widgets::paint_trace_spinner(ui, spin_rect, style.icon_hover);
+        crate::widgets::paint_trace_spinner(ui, spin_rect, style.icon_hover);
     } else if style.brand {
         paint_brand_mark(
             ui,
@@ -163,7 +163,7 @@ pub(crate) fn paint_glyph_contents(
         } else {
             style.icon
         };
-        sqyre_ui::theme::paint_text_centered(
+        crate::theme::paint_text_centered(
             ui,
             icon_rect,
             icon.glyph,
@@ -176,7 +176,7 @@ pub(crate) fn paint_glyph_contents(
 /// Full Sqyre shield logo (same PNG as native overlay faces), tinted by `color`'s alpha.
 fn paint_brand_mark(ui: &mut egui::Ui, rect: egui::Rect, color: Color32) {
     let tex = brand_logo_texture(ui.ctx());
-    let side = rect.width().min(rect.height()) * sqyre_ui::theme::brand_s::FACE_FILL;
+    let side = rect.width().min(rect.height()) * crate::theme::brand_s::FACE_FILL;
     let logo = egui::Rect::from_center_size(rect.center(), egui::vec2(side, side));
     // Preserve logo colors; multiply by alpha only (matches native `draw_brand_mark`).
     let tint = Color32::from_white_alpha(color.a());
@@ -193,7 +193,7 @@ fn brand_logo_texture(ctx: &egui::Context) -> egui::TextureHandle {
     if let Some(tex) = ctx.data_mut(|d| d.get_temp::<egui::TextureHandle>(id)) {
         return tex;
     }
-    let (w, h, rgba) = brand_logo_rgba();
+    let (w, h, rgba) = crate::assets::brand_logo_rgba();
     let image = if *w == 0 || *h == 0 || rgba.is_empty() {
         egui::ColorImage::from_rgba_unmultiplied([1, 1], &[0, 0, 0, 0])
     } else {
@@ -202,20 +202,6 @@ fn brand_logo_texture(ctx: &egui::Context) -> egui::TextureHandle {
     let tex = ctx.load_texture("sqyre-overlay-brand", image, egui::TextureOptions::LINEAR);
     ctx.data_mut(|d| d.insert_temp(id, tex.clone()));
     tex
-}
-
-fn brand_logo_rgba() -> &'static (u32, u32, Vec<u8>) {
-    static LOGO: OnceLock<(u32, u32, Vec<u8>)> = OnceLock::new();
-    LOGO.get_or_init(|| {
-        let bytes = include_bytes!("../assets/sqyre.png");
-        match image::load_from_memory(bytes) {
-            Ok(img) => {
-                let rgba = img.into_rgba8();
-                (rgba.width(), rgba.height(), rgba.into_raw())
-            }
-            Err(_) => (0, 0, Vec::new()),
-        }
-    })
 }
 
 /// Compact preview button used in the editor / picker (with selection chrome).
@@ -227,12 +213,12 @@ pub(crate) fn icon_glyph_button(
 ) -> egui::Response {
     let (rect, response) = ui.allocate_exact_size(egui::vec2(size, size), egui::Sense::click());
     paint_picker_chrome(ui, rect, selected, response.hovered());
-    sqyre_ui::theme::paint_text_centered(
+    crate::theme::paint_text_centered(
         ui,
         rect,
         icon.glyph,
         glyph_font_id((size * 0.48).round()),
-        sqyre_ui::theme::tokens().accent,
+        crate::theme::tokens().accent,
     );
     response.on_hover_text(icon.label)
 }
@@ -282,28 +268,25 @@ fn paint_overlay_chrome(
 
 fn paint_picker_chrome(ui: &mut egui::Ui, rect: egui::Rect, selected: bool, hovered: bool) {
     let fill = if selected {
-        sqyre_ui::theme::tokens().accent_selected
+        crate::theme::tokens().accent_selected
     } else if hovered {
-        sqyre_ui::theme::tokens().accent_tint
+        crate::theme::tokens().accent_tint
     } else {
-        sqyre_ui::theme::tokens().accent_wash
+        crate::theme::tokens().accent_wash
     };
     let stroke = if selected || hovered {
-        egui::Stroke::new(
-            sqyre_ui::theme::STROKE_MARK,
-            sqyre_ui::theme::tokens().accent,
-        )
+        egui::Stroke::new(crate::theme::STROKE_MARK, crate::theme::tokens().accent)
     } else {
-        sqyre_ui::theme::tokens().frame_stroke()
+        crate::theme::tokens().frame_stroke()
     };
     ui.painter().rect_filled(
         rect,
-        egui::CornerRadius::same(sqyre_ui::theme::RADIUS_LG),
+        egui::CornerRadius::same(crate::theme::RADIUS_LG),
         fill,
     );
     ui.painter().rect_stroke(
         rect,
-        egui::CornerRadius::same(sqyre_ui::theme::RADIUS_LG),
+        egui::CornerRadius::same(crate::theme::RADIUS_LG),
         stroke,
         egui::StrokeKind::Outside,
     );
@@ -362,7 +345,7 @@ pub fn show_icon_picker_grid(
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             if ui
                 .add_enabled_ui(!search.is_empty(), |ui| {
-                    sqyre_ui::widgets::clear_icon_button(ui, "Clear search").clicked()
+                    crate::widgets::clear_icon_button(ui, "Clear search").clicked()
                 })
                 .inner
             {
@@ -412,9 +395,9 @@ pub fn show_icon_picker_grid(
     // (not the full icon catalog). auto_shrink x=true keeps width ≤ parent so
     // Resize can shrink the window. Vertical-only: icons wrap (no H-scroll).
     // Scroll helper removed; raw egui `ScrollArea`. Spacing left to egui defaults.
-    sqyre_ui::layout::sqyre_scroll_area(
-        sqyre_ui::layout::ScrollAxis::Vertical,
-        sqyre_ui::layout::DragScroll::Never,
+    crate::layout::sqyre_scroll_area(
+        crate::layout::ScrollAxis::Vertical,
+        crate::layout::DragScroll::Never,
     )
     .max_width(view.x)
     .max_height(view.y)
@@ -474,10 +457,10 @@ mod tests {
         let s = OverlayPaintStyle::from_config(&OverlayButtonConfig::new("style", ""));
         assert!((s.corner_radius - 8.0).abs() < f32::EPSILON);
         assert!((s.border_width - 1.5).abs() < f32::EPSILON);
-        assert_eq!(s.border, sqyre_ui::theme::BRAND_GOLD);
+        assert_eq!(s.border, crate::theme::BRAND_GOLD);
         assert_eq!(s.bg.a(), 0);
         assert_eq!(s.icon, Color32::from_rgb(0xf5, 0xe6, 0xc0));
-        assert_eq!(s.icon_hover, sqyre_ui::theme::BRAND_GOLD);
+        assert_eq!(s.icon_hover, crate::theme::BRAND_GOLD);
         assert!(!s.brand);
     }
 

@@ -37,12 +37,6 @@ mod native_capture;
 #[cfg(feature = "native-runtime")]
 mod native_host;
 /// Phosphor overlay icon catalog + paint helpers (lives in `sqyre-overlay`).
-mod overlay_icons {
-    pub use sqyre_overlay::{
-        resolve, show_icon_picker_grid, style_preview_button, OverlayPaintStyle, DEFAULT_ICON_ID,
-    };
-    pub use sqyre_ui::theme::glyph_font_id;
-}
 #[cfg(all(feature = "native-runtime", feature = "overlay-buttons"))]
 mod overlay_context;
 #[cfg(all(feature = "native-runtime", feature = "overlay-buttons"))]

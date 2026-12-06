@@ -15,7 +15,6 @@
 //!
 //! **Other OS:** no-op.
 
-use crate::icons::{self as overlay_icons};
 #[cfg(any(target_os = "linux", target_os = "android", target_os = "windows"))]
 use crate::ButtonFace;
 use egui::{self};
@@ -31,6 +30,7 @@ use sqyre_persist::{
 use sqyre_ports::note;
 #[cfg(any(target_os = "linux", target_os = "android", target_os = "windows"))]
 use sqyre_ports::WindowInfo;
+use sqyre_ui::overlay_icons;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;

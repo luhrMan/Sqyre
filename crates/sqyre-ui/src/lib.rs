@@ -32,6 +32,7 @@ pub mod macro_meta;
 pub mod macro_prompt_builder;
 pub mod macro_yaml_builder;
 pub mod model;
+pub mod overlay_icons;
 pub mod paint_ctx;
 pub mod pickers;
 pub mod preview_tooltip;

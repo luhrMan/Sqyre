@@ -13,7 +13,6 @@ use super::helpers::{
     collect_program_item_tags, form_absolute_xy, form_coord_literal, form_desktop_area, parse_i32,
 };
 use super::{DataEditor, EditorTab};
-use crate::overlay_icons;
 use eframe::egui;
 use sqyre_domain::{
     collect_known_variable_names, CoordinateRef, KnownVariableNames, Macro, PROGRAM_DELIMITER,
@@ -32,6 +31,7 @@ use sqyre_ui::data_editor_preview::{
 use sqyre_ui::help;
 #[cfg(feature = "native-runtime")]
 use sqyre_ui::help_text as ht;
+use sqyre_ui::overlay_icons;
 use sqyre_ui::paint_ctx::CatalogPaint;
 use sqyre_ui::preview_tooltip::PreviewKind;
 use sqyre_ui::vars::VarTheme;

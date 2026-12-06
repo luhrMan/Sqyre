@@ -1,7 +1,6 @@
 //! Per-tab form buffers grouped off [`super::DataEditor`].
 
 use crate::data_editor::helpers::{overlay_hex_or_empty, rgba_color};
-use crate::overlay_icons;
 use eframe::egui;
 use sqyre_persist::{
     default_overlay_position, OverlayButtonConfig, OverlayVisibilityGate, OverlayVisibilityMode,
@@ -9,6 +8,7 @@ use sqyre_persist::{
     DEFAULT_OVERLAY_FALLBACK_SCREEN_H, DEFAULT_OVERLAY_FALLBACK_SCREEN_W,
     DEFAULT_OVERLAY_GATE_BLUR, DEFAULT_OVERLAY_GATE_INTERVAL_MS, DEFAULT_OVERLAY_GATE_TOLERANCE,
 };
+use sqyre_ui::overlay_icons;
 
 /// Overlay visibility-gate draft fields.
 #[derive(Clone, Debug, PartialEq)]

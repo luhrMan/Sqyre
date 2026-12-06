@@ -841,7 +841,7 @@ fn s_coverage(cov: &mut Vec<f32>, w: u32, h: u32, weight: impl Fn(f32, f32) -> f
 /// Logo colors are preserved; `color[3]` scales overall opacity (hover/idle
 /// alphas from the button style). Busy state still uses the S spinner.
 fn draw_brand_mark(canvas: &mut Canvas<'_>, color: [u8; 4], mode: InkMode) {
-    let (lw, lh, src) = brand_logo_rgba();
+    let (lw, lh, src) = sqyre_ui::assets::brand_logo_rgba();
     if *lw == 0 || *lh == 0 || src.is_empty() {
         return;
     }
@@ -878,21 +878,6 @@ fn draw_brand_mark(canvas: &mut Canvas<'_>, color: [u8; 4], mode: InkMode) {
             stamp_mode(&mut canvas.rgba[i..i + 4], sample, a, mode);
         }
     }
-}
-
-/// Decoded `assets/sqyre.png` (RGBA8), loaded once.
-fn brand_logo_rgba() -> &'static (u32, u32, Vec<u8>) {
-    static LOGO: OnceLock<(u32, u32, Vec<u8>)> = OnceLock::new();
-    LOGO.get_or_init(|| {
-        let bytes = include_bytes!("../assets/sqyre.png");
-        match image::load_from_memory(bytes) {
-            Ok(img) => {
-                let rgba = img.into_rgba8();
-                (rgba.width(), rgba.height(), rgba.into_raw())
-            }
-            Err(_) => (0, 0, Vec::new()),
-        }
-    })
 }
 
 /// Brand spinner: the two S half-strokes drawn as themselves, gated by a

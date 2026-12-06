@@ -1,4 +1,4 @@
-//! Floating macro overlay buttons and Phosphor icon catalog.
+//! Floating macro overlay buttons (icon catalog: `sqyre_ui::overlay_icons`).
 //!
 //! Split from `sqyre-app` so overlay input/compositor work can iterate without
 //! rebuilding the full desktop shell. Live buttons ship with `native-runtime`
@@ -7,10 +7,8 @@
 
 #![cfg_attr(
     not(feature = "runtime"),
-    allow(dead_code, reason = "editor builds keep only the icon catalog")
+    allow(dead_code, reason = "editor builds compile button specs without the live hosts")
 )]
-
-pub mod icons;
 
 /// Positioned, styled overlay button face shared by the per-platform spec DTOs
 /// (physical pixels, host-window/desktop coordinates).
@@ -115,9 +113,4 @@ pub use macro_overlay::{MacroOverlay, NativeHotkeyChooserResult};
 pub use os_popup::{
     clamp_popup_origin, monitor_for_point, place_cursor_popup, place_tip_near_button,
     point_in_popup, MonitorRect, TIP_GAP_PX,
-};
-
-pub use icons::{
-    catalog, resolve, show_icon_picker_grid, style_preview_button, OverlayIcon, OverlayPaintStyle,
-    DEFAULT_ICON_ID,
 };

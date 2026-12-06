@@ -1,7 +1,6 @@
 //! App-wide command window (Ctrl/Cmd+K): add actions, jump to macros, open editors.
 
 use crate::data_editor::EditorTab;
-use crate::overlay_icons;
 use crate::SqyreApp;
 use eframe::egui::{self, Sense};
 use sqyre_domain::{action_type_table, Macro};
@@ -10,6 +9,7 @@ use sqyre_persist::ProgramCatalog;
 use sqyre_persist::{CatalogView, OverlayButtonConfig};
 use sqyre_ui::editor_programs::is_editor_listed_program;
 use sqyre_ui::model::action_picker_category;
+use sqyre_ui::overlay_icons;
 use sqyre_ui::text::fuzzy_match_fold;
 use sqyre_ui::widgets::VectorIcon;
 
@@ -277,7 +277,7 @@ fn command_row(ui: &mut egui::Ui, item: &CommandItem, selected: bool) -> egui::R
         let atoms = match &item.icon {
             CommandIcon::Glyph(glyph) => egui::Atoms::new((
                 egui::RichText::new(*glyph)
-                    .font(overlay_icons::glyph_font_id(font.size))
+                    .font(sqyre_ui::theme::glyph_font_id(font.size))
                     .color(text_color),
                 title,
             )),
