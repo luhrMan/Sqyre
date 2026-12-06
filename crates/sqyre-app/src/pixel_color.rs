@@ -55,9 +55,9 @@ where
 mod tests {
     use super::*;
     use image::Rgba;
-    use sqyre_capture::SolidCapturer;
     use sqyre_domain::normalize_hex_rgb;
     use sqyre_ports::DesktopRect;
+    use sqyre_ports::SolidCapturer;
 
     #[test]
     fn samples_solid_pixel() {

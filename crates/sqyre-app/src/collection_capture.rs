@@ -102,10 +102,10 @@ fn save_png(img: &image::RgbaImage, path: &Path) -> Result<(), CollectionCapture
 mod tests {
     use super::*;
     use image::Rgba;
-    use sqyre_capture::SolidCapturer;
     use sqyre_domain::ScalarValue;
     use sqyre_persist::{CatalogView, ProgramCatalog, ProgramSearchArea};
     use sqyre_ports::DesktopRect;
+    use sqyre_ports::SolidCapturer;
 
     fn catalog_with_sa(root: PathBuf) -> ProgramCatalog {
         let mut cat = ProgramCatalog::default();

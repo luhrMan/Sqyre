@@ -74,7 +74,7 @@ pub use pixel_convert::{
 };
 pub use ports_bridge::wire_ports_capture_status;
 pub use selection_grab::GrabPoll;
-pub use stub::{NullCapturer, SolidCapturer};
+pub use stub::NullCapturer;
 
 #[cfg(target_os = "windows")]
 pub use win_capture::{
