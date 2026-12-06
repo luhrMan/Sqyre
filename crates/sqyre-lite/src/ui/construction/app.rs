@@ -4,7 +4,7 @@
 
 use crate::ui::ui_vars;
 
-use super::pages::page::SqyreLite;
+use super::pages::mainpage::SqyreLite;
 
 /// Run sqyre-lite: register egui-phosphor + apply theme, then the app.
 pub fn run() -> eframe::Result<()> {

@@ -2,7 +2,6 @@
 
 pub mod dataeditor;
 pub mod mainpage;
-pub mod page;
 pub mod settings;
 
-pub use page::SqyreLite;
+pub use mainpage::SqyreLite;

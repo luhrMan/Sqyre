@@ -7,4 +7,4 @@ pub mod app;
 pub mod pages;
 
 pub use app::run;
-pub use pages::page::SqyreLite;
+pub use pages::mainpage::SqyreLite;
