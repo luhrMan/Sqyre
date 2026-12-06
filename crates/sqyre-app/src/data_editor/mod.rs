@@ -76,7 +76,7 @@ impl DataEditor {
         self.jobs.take_hotkey_refresh()
     }
 
-    /// Open the editor in the shared shell (caller also sets [`ShellMode::DataEditor`]).
+    /// Open the editor in the shared shell (caller also sets [`Page::DataEditor`]).
     pub fn request_open(&mut self, _ctx: &egui::Context) {
         self.nav.open = true;
     }
@@ -318,8 +318,13 @@ impl DataEditor {
                     }
                     ui.label(egui::RichText::new(sec.label()).strong().small());
                     for &t in sec.subtabs() {
-                        if crate::widgets::nav_button(ui, t.icon(), t.label(), self.nav.tab == t)
-                            .clicked()
+                        if crate::widgets::sqyre_nav_button_selected(
+                            ui,
+                            t.icon(),
+                            t.label(),
+                            self.nav.tab == t,
+                        )
+                        .clicked()
                         {
                             next = t;
                         }

@@ -466,8 +466,12 @@ impl SettingsUi {
             .show(ui, |ui| {
                 for section in visible.iter().copied() {
                     let warn = permissions_missing && section.is_permissions();
-                    let response =
-                        ui.selectable_label(self.active_section == section, section.label());
+                    let response = crate::widgets::sqyre_nav_button_selected(
+                        ui,
+                        egui_phosphor::regular::CIRCLE,
+                        section.label(),
+                        self.active_section == section,
+                    );
                     if warn {
                         crate::widgets::warn_badge(ui, response.rect);
                     }

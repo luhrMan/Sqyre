@@ -3,25 +3,12 @@
 use eframe::egui;
 use std::sync::atomic::Ordering;
 
-use super::{MainRight, ShellMode, SideSpec};
+use super::{MainRight, Page, SideSpec};
 use crate::SqyreApp;
 
 pub fn panels(app: &mut SqyreApp, ui: &mut egui::Ui) {
-    super::show_left_synced(app, ui, super::left_panel_id(ShellMode::Main), |app, ui| {
-        if crate::ui_toolbar::toolbar_icon(ui, "📁", "Data Editor", true)
-            .on_hover_text("Open the catalog editor")
-            .clicked()
-        {
-            app.shell.open_mode(ShellMode::DataEditor);
-            app.data_editor.request_open(ui.ctx());
-        }
-        if crate::ui_toolbar::toolbar_icon(ui, "⚙", "Settings", true)
-            .on_hover_text("Open user settings")
-            .clicked()
-        {
-            app.shell.open_mode(ShellMode::Settings);
-            app.settings_ui.request_open(ui.ctx());
-        }
+    super::show_left_synced(app, ui, super::left_panel_id(Page::MainPage), |app, ui| {
+        // Page navigation lives in the persistent tab strip (bottom of left panel).
         // AI / YAML Macro builder triggers (moved from floating buttons).
         crate::ui_toolbar::paint_builder_buttons(app, ui);
     });

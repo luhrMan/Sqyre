@@ -9,11 +9,11 @@ pub fn panels(app: &mut SqyreApp, ui: &mut egui::Ui) {
     super::show_left_synced(
         app,
         ui,
-        super::left_panel_id(super::ShellMode::Settings),
+        super::left_panel_id(super::Page::Settings),
         |app, ui| app.settings_ui.paint_nav(ui),
     );
     if !app.settings_ui.open {
-        app.shell.open_mode(super::ShellMode::Main);
+        app.shell.navigate_to(super::Page::MainPage);
     }
 }
 
@@ -31,6 +31,6 @@ pub fn central(app: &mut SqyreApp, ui: &mut egui::Ui) {
         &app.run_session.macro_hotkeys,
     );
     if !app.settings_ui.open {
-        app.shell.open_mode(super::ShellMode::Main);
+        app.shell.navigate_to(super::Page::MainPage);
     }
 }

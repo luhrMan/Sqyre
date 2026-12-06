@@ -895,13 +895,11 @@ impl SqyreApp {
             }
             CommandKind::NewMacro => self.create_macro(),
             CommandKind::OpenDataEditor => {
-                self.shell
-                    .open_mode(crate::app_shell::ShellMode::DataEditor);
+                self.shell.navigate_to(crate::app_shell::Page::DataEditor);
                 self.data_editor.request_open(ctx);
             }
             CommandKind::OpenEditorTab { tab } => {
-                self.shell
-                    .open_mode(crate::app_shell::ShellMode::DataEditor);
+                self.shell.navigate_to(crate::app_shell::Page::DataEditor);
                 self.data_editor.open_tab(
                     ctx,
                     tab,
@@ -910,7 +908,7 @@ impl SqyreApp {
                 );
             }
             CommandKind::OpenSettings => {
-                self.shell.open_mode(crate::app_shell::ShellMode::Settings);
+                self.shell.navigate_to(crate::app_shell::Page::Settings);
                 self.settings_ui.request_open(ctx);
             }
             CommandKind::OpenVariables => {
@@ -945,16 +943,14 @@ impl SqyreApp {
                 self.macro_list.open = true;
             }
             CommandKind::NewCatalogEntity { tab } => {
-                self.shell
-                    .open_mode(crate::app_shell::ShellMode::DataEditor);
+                self.shell.navigate_to(crate::app_shell::Page::DataEditor);
                 self.refresh_focused_program_hint();
                 let pending = self.viewport_scale.pending;
                 self.data_editor
                     .open_new(tab, crate::data_editor_ctx!(self, ctx, pending.as_ref()));
             }
             CommandKind::OpenProgram { name } => {
-                self.shell
-                    .open_mode(crate::app_shell::ShellMode::DataEditor);
+                self.shell.navigate_to(crate::app_shell::Page::DataEditor);
                 self.data_editor.open_program(
                     ctx,
                     &name,
@@ -967,8 +963,7 @@ impl SqyreApp {
                 program,
                 entity,
             } => {
-                self.shell
-                    .open_mode(crate::app_shell::ShellMode::DataEditor);
+                self.shell.navigate_to(crate::app_shell::Page::DataEditor);
                 self.data_editor.open_entity(
                     ctx,
                     tab,

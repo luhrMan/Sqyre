@@ -40,8 +40,19 @@ pub fn top_bar(app: &mut SqyreApp, ui: &mut egui::Ui) {
                 // gaps still drag/double-click the native window.
                 crate::window_frame::top_bar_window_drag(ui, ui.max_rect());
             }
-            crate::widgets::show_overflow(ui, "app_top_bar", 1.0, |ui| {
-                brand_header(app, ui);
+            ui.vertical(|ui| {
+                // Top row: brand + identity + window chrome.
+                crate::widgets::show_overflow(ui, "app_top_bar", 1.0, |ui| {
+                    brand_header(app, ui);
+                });
+                // Bottom row (sqyre-lite): collapse/expand left bottom-left,
+                // collapse/expand right bottom-right.
+                ui.horizontal(|ui| {
+                    crate::app_shell::shell_toggle_left(app, ui);
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        crate::app_shell::shell_toggle_right(app, ui);
+                    });
+                });
             });
         });
 }
@@ -71,16 +82,10 @@ fn brand_header(app: &mut SqyreApp, ui: &mut egui::Ui) {
 
     ui.vertical(|ui| {
         let _ = paint_brand_button(app, ui);
-        // Collapser + back row, below the brand button.
-        ui.horizontal(|ui| {
-            crate::app_shell::shell_toggle_left(app, ui);
-            crate::app_shell::shell_toggle_right(app, ui);
-            crate::app_shell::back_to_main(app, ui);
-        });
     });
     ui.with_layout(egui::Layout::left_to_right(egui::Align::Min), |ui| {
         // Data Editor status (screen-click + status banner) lives in the top toolbar.
-        if app.shell.mode == crate::app_shell::ShellMode::DataEditor {
+        if app.shell.mode == crate::app_shell::Page::DataEditor {
             if let Some(msg) = app.hotkey.screen_click.status_label() {
                 ui.colored_label(crate::theme::accent(), msg);
                 ui.ctx().request_repaint();
@@ -104,7 +109,7 @@ fn brand_header(app: &mut SqyreApp, ui: &mut egui::Ui) {
                 );
             });
 
-            if app.shell.mode == crate::app_shell::ShellMode::Main {
+            if app.shell.mode == crate::app_shell::Page::MainPage {
                 if let Some(idx) = app.workspace.selected_macro_index() {
                     let mid_w = ui.available_width();
                     if mid_w > 1.0 {

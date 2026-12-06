@@ -2,7 +2,7 @@
 
 use eframe::egui;
 
-use super::{ShellMode, SideSpec};
+use super::{Page, SideSpec};
 use crate::SqyreApp;
 
 /// Build a [`crate::data_editor::DataEditorCtx`] from an app's disjoint parts.
@@ -30,7 +30,7 @@ pub fn panels(app: &mut SqyreApp, ui: &mut egui::Ui) {
     super::show_left_synced(
         app,
         ui,
-        super::left_panel_id(ShellMode::DataEditor),
+        super::left_panel_id(Page::DataEditor),
         |app, ui| {
             app.data_editor
                 .paint_tabs(ui, &app.workspace.catalog, app.settings_ui.settings());
@@ -61,7 +61,7 @@ pub fn panels(app: &mut SqyreApp, ui: &mut egui::Ui) {
     super::persist_right_open(app, right_open);
 
     if !app.data_editor.nav.open {
-        app.shell.open_mode(ShellMode::Main);
+        app.shell.navigate_to(Page::MainPage);
     }
 }
 
@@ -76,6 +76,6 @@ pub fn central(app: &mut SqyreApp, ui: &mut egui::Ui) {
         &mut app.assets.preview_tooltips,
     );
     if !app.data_editor.nav.open {
-        app.shell.open_mode(ShellMode::Main);
+        app.shell.navigate_to(Page::MainPage);
     }
 }

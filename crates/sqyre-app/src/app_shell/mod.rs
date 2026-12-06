@@ -7,11 +7,24 @@ use eframe::egui;
 
 /// Which primary surface fills the shell.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum ShellMode {
+pub enum Page {
     #[default]
-    Main,
+    MainPage,
     DataEditor,
     Settings,
+}
+
+impl Page {
+    /// `(target, icon, name)` icon-only page tabs, in display order (sqyre-lite).
+    pub const NAV_TARGETS: &'static [(Page, &'static str, &'static str)] = &[
+        (Page::MainPage, egui_phosphor::regular::HOUSE, "Home"),
+        (Page::Settings, egui_phosphor::regular::GEAR, "Settings"),
+        (
+            Page::DataEditor,
+            egui_phosphor::regular::FOLDER,
+            "Data Editor",
+        ),
+    ];
 }
 
 /// Main-mode right panel payload (mutually exclusive).
@@ -26,7 +39,7 @@ pub enum MainRight {
 /// Collapse + which Main right payload is showing.
 #[derive(Debug, Clone)]
 pub struct AppShell {
-    pub mode: ShellMode,
+    pub mode: Page,
     pub main_right: MainRight,
     pub left_open: bool,
     /// Right-panel open state, shared across Main / Data Editor (Settings has no right panel).
@@ -36,7 +49,7 @@ pub struct AppShell {
 impl Default for AppShell {
     fn default() -> Self {
         Self {
-            mode: ShellMode::Main,
+            mode: Page::MainPage,
             main_right: MainRight::MacroList,
             left_open: true,
             right_open: true,
@@ -55,20 +68,20 @@ impl AppShell {
     }
 
     pub fn open_main_right(&mut self, kind: MainRight) {
-        self.mode = ShellMode::Main;
+        self.mode = Page::MainPage;
         self.main_right = kind;
         self.right_open = true;
     }
 
-    pub fn open_mode(&mut self, mode: ShellMode) {
+    pub fn navigate_to(&mut self, mode: Page) {
         self.mode = mode;
         match mode {
-            ShellMode::Main => {}
-            ShellMode::DataEditor => {
+            Page::MainPage => {}
+            Page::DataEditor => {
                 self.left_open = true;
                 self.right_open = true;
             }
-            ShellMode::Settings => self.left_open = true,
+            Page::Settings => self.left_open = true,
         }
     }
 }
@@ -87,6 +100,7 @@ fn show_side(
     left: bool,
     spec: SideSpec<'_>,
     add_contents: impl FnOnce(&mut egui::Ui),
+    add_bottom: impl FnOnce(&mut egui::Ui),
 ) {
     let panel = if left {
         egui::Panel::left(spec.id_salt)
@@ -98,18 +112,20 @@ fn show_side(
         .resizable(true)
         .frame(egui::Frame::side_top_panel(ui.style()))
         .show_collapsible(ui, spec.open, |ui| {
+            // Bottom bar across the panel, below the scrollable content.
+            egui::Panel::bottom(ui.id().with("panel_bottom")).show(ui, add_bottom);
             add_contents(ui);
         });
 }
 
 /// Push left panel (collapsible). Call before the right panel and CentralPanel.
 pub fn show_left(ui: &mut egui::Ui, spec: SideSpec<'_>, add_contents: impl FnOnce(&mut egui::Ui)) {
-    show_side(ui, true, spec, add_contents);
+    show_side(ui, true, spec, add_contents, |_ui| {});
 }
 
 /// Push right panel (collapsible). Call before CentralPanel.
 pub fn show_right(ui: &mut egui::Ui, spec: SideSpec<'_>, add_contents: impl FnOnce(&mut egui::Ui)) {
-    show_side(ui, false, spec, add_contents);
+    show_side(ui, false, spec, add_contents, |_ui| {});
 }
 
 pub mod data_editor;
@@ -117,11 +133,11 @@ pub mod main;
 pub mod settings;
 
 /// Left-panel id per mode (shared width + open-state key).
-pub fn left_panel_id(mode: ShellMode) -> &'static str {
+pub fn left_panel_id(mode: Page) -> &'static str {
     match mode {
-        ShellMode::Main => "shell_nav_left",
-        ShellMode::DataEditor => "shell_de_left",
-        ShellMode::Settings => "shell_settings_left",
+        Page::MainPage => "shell_nav_left",
+        Page::DataEditor => "shell_de_left",
+        Page::Settings => "shell_settings_left",
     }
 }
 
@@ -167,16 +183,28 @@ pub fn show_left_synced(
     add_contents: impl FnOnce(&mut crate::SqyreApp, &mut egui::Ui),
 ) {
     let mut open = app.shell.left_open;
+    let active = app.shell.mode;
+    let mut page_clicked: Option<Page> = None;
     {
         let app = &mut *app;
-        show_left(
+        show_side(
             ui,
+            true,
             SideSpec {
                 id_salt,
                 open: &mut open,
             },
             |ui| add_contents(app, ui),
+            |ui| shell_page_tabs(ui, active, &mut page_clicked),
         );
+    }
+    // Apply navigation after painting; single source of truth.
+    if let Some(target) = page_clicked {
+        if target == Page::MainPage {
+            app.macro_prompt_builder.open = false;
+            app.macro_yaml_builder.open = false;
+        }
+        app.shell.navigate_to(target);
     }
     let prev_open = app.shell.left_open;
     app.shell.left_open = open;
@@ -195,7 +223,7 @@ pub fn shell_toggle_left(app: &mut crate::SqyreApp, ui: &mut egui::Ui) {
         "Expand left panel"
     };
     let left_glyph = if left_open { "◀" } else { "▶" };
-    if crate::widgets::icon_button(ui, left_glyph, left_tip).clicked() {
+    if sqyre_widgets::sqyre_frameless_button(ui, left_glyph, left_tip).clicked() {
         let open = !left_open;
         app.shell.left_open = open;
         persist_left_open(app, open);
@@ -204,7 +232,7 @@ pub fn shell_toggle_left(app: &mut crate::SqyreApp, ui: &mut egui::Ui) {
 
 /// Right-panel collapse/reopen (placed under window controls, right side).
 pub fn shell_toggle_right(app: &mut crate::SqyreApp, ui: &mut egui::Ui) {
-    if matches!(app.shell.mode, ShellMode::Settings) {
+    if matches!(app.shell.mode, Page::Settings) {
         return;
     }
     let right_open = app.shell.right_open;
@@ -214,22 +242,25 @@ pub fn shell_toggle_right(app: &mut crate::SqyreApp, ui: &mut egui::Ui) {
         "Expand right panel"
     };
     let right_glyph = if right_open { "▶" } else { "◀" };
-    if crate::widgets::icon_button(ui, right_glyph, right_tip).clicked() {
+    if sqyre_widgets::sqyre_frameless_button(ui, right_glyph, right_tip).clicked() {
         let open = !right_open;
         app.shell.right_open = open;
         persist_right_open(app, open);
     }
 }
 
-/// Back-to-main navigation (no text); lives in the collapser row.
-pub fn back_to_main(app: &mut crate::SqyreApp, ui: &mut egui::Ui) {
-    if !matches!(app.shell.mode, ShellMode::Main)
-        && crate::widgets::icon_button(ui, "←", "Back to main").clicked()
-    {
-        app.macro_prompt_builder.open = false;
-        app.macro_yaml_builder.open = false;
-        app.shell.open_mode(ShellMode::Main);
-    }
+/// Persistent icon-only page tab strip (horizontal bar across the bottom of
+/// the left panel); frameless buttons; hover + accessible name; no back stack.
+/// Emits the clicked target; caller applies navigation after painting.
+pub fn shell_page_tabs(ui: &mut egui::Ui, active: Page, out: &mut Option<Page>) {
+    ui.horizontal(|ui| {
+        for (target, icon, name) in Page::NAV_TARGETS {
+            if sqyre_widgets::sqyre_frameless_button(ui, icon, name).clicked() && *target != active
+            {
+                *out = Some(*target);
+            }
+        }
+    });
 }
 
 /// Top bar, push side panels, central surface, floating chrome.
@@ -238,9 +269,9 @@ pub fn show_panels(app: &mut crate::SqyreApp, ui: &mut egui::Ui) {
     app.persist_selected_macro();
 
     match app.shell.mode {
-        ShellMode::Main => main::panels(app, ui),
-        ShellMode::Settings => settings::panels(app, ui),
-        ShellMode::DataEditor => data_editor::panels(app, ui),
+        Page::MainPage => main::panels(app, ui),
+        Page::Settings => settings::panels(app, ui),
+        Page::DataEditor => data_editor::panels(app, ui),
     }
 
     egui::CentralPanel::default()
@@ -251,9 +282,9 @@ pub fn show_panels(app: &mut crate::SqyreApp, ui: &mut egui::Ui) {
             egui::Frame::central_panel(ui.style()),
         )
         .show(ui, |ui| match app.shell.mode {
-            ShellMode::Settings => settings::central(app, ui),
-            ShellMode::DataEditor => data_editor::central(app, ui),
-            ShellMode::Main => main::central(app, ui),
+            Page::Settings => settings::central(app, ui),
+            Page::DataEditor => data_editor::central(app, ui),
+            Page::MainPage => main::central(app, ui),
         });
 }
 
@@ -347,24 +378,24 @@ mod tests {
     #[test]
     fn open_main_right_forces_main_mode_and_opens_panel() {
         let mut shell = AppShell {
-            mode: ShellMode::Settings,
+            mode: Page::Settings,
             right_open: false,
             ..Default::default()
         };
         shell.open_main_right(MainRight::Variables);
-        assert_eq!(shell.mode, ShellMode::Main);
+        assert_eq!(shell.mode, Page::MainPage);
         assert_eq!(shell.main_right, MainRight::Variables);
         assert!(shell.right_open);
     }
 
     #[test]
-    fn open_mode_opens_both_sides_for_editor_surfaces() {
+    fn navigate_to_opens_both_sides_for_editor_surfaces() {
         let mut shell = AppShell {
             left_open: false,
             right_open: false,
             ..Default::default()
         };
-        shell.open_mode(ShellMode::DataEditor);
+        shell.navigate_to(Page::DataEditor);
         assert!(shell.left_open && shell.right_open);
     }
 
@@ -374,9 +405,9 @@ mod tests {
             right_open: false,
             ..Default::default()
         };
-        shell.open_mode(ShellMode::Settings);
+        shell.navigate_to(Page::Settings);
         assert!(!shell.right_open);
-        shell.open_mode(ShellMode::Main);
+        shell.navigate_to(Page::MainPage);
         assert!(!shell.right_open);
     }
 }

@@ -237,8 +237,7 @@ impl SqyreApp {
     }
 
     pub fn open_data_editor(&mut self) {
-        self.shell
-            .open_mode(crate::app_shell::ShellMode::DataEditor);
+        self.shell.navigate_to(crate::app_shell::Page::DataEditor);
         // Coordinates → Points shows the post-ScreenCap tab strip with filled form data.
         self.data_editor.open_points_for_tests(
             "Demo Program",
@@ -279,13 +278,13 @@ impl SqyreApp {
 
     /// Open the settings window (integration / screenshot harnesses).
     pub fn open_settings_for_tests(&mut self) {
-        self.shell.open_mode(crate::app_shell::ShellMode::Settings);
+        self.shell.navigate_to(crate::app_shell::Page::Settings);
         // Docs harness paints without a live ctx here; focus re-arms on next open cycle.
         self.settings_ui.open = true;
     }
 
     pub fn open_settings_section_for_tests(&mut self, label: &str) {
-        self.shell.open_mode(crate::app_shell::ShellMode::Settings);
+        self.shell.navigate_to(crate::app_shell::Page::Settings);
         assert!(
             self.settings_ui.open_section_for_tests(label),
             "unknown settings section: {label}"
@@ -323,8 +322,7 @@ impl SqyreApp {
             .find(|(tab_name, _)| *tab_name == name)
             .map(|(_, tab)| *tab)
             .unwrap_or_else(|| panic!("unknown data editor tab: {name}"));
-        self.shell
-            .open_mode(crate::app_shell::ShellMode::DataEditor);
+        self.shell.navigate_to(crate::app_shell::Page::DataEditor);
         self.data_editor.open_tab_for_tests(
             tab,
             &self.workspace.catalog,

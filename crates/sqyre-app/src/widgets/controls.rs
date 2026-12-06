@@ -39,19 +39,6 @@ pub fn image_icon_button(
     response.widget_info(|| WidgetInfo::labeled(WidgetType::Button, enabled, tip));
     response.on_hover_text(tip).on_disabled_hover_text(tip)
 }
-pub fn nav_button(ui: &mut egui::Ui, icon: &str, name: &str, selected: bool) -> egui::Response {
-    let enabled = ui.is_enabled();
-    let resp = ui.add(
-        egui::Button::new(icon)
-            .selected(selected)
-            .sense(egui::Sense::CLICK),
-    );
-    resp.widget_info(|| {
-        egui::WidgetInfo::labeled(egui::WidgetType::Button, enabled, name.to_owned())
-    });
-    resp.on_hover_text(name)
-}
-
 /// Browse/open a picker when there is **no** entity-kind glyph on the field
 /// (Settings path Choose, section chrome, …). Catalog ref rows use
 /// [`entity_pick_button`] as the leading pair slot instead — never twin a
