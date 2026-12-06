@@ -133,6 +133,9 @@ pub fn sqyre_main_page<A>(
     add_center: impl FnOnce(&mut Ui, &mut A),
     add_floating_buttons: impl FnOnce(&mut Ui, &mut A),
     add_left_bottom: impl FnOnce(&mut Ui, &mut A),
+    add_brand: impl FnOnce(&mut Ui, &mut A),
+    add_window_controls: impl FnOnce(&mut Ui, &mut A),
+    add_top_row2: impl FnOnce(&mut Ui, &mut A),
 ) {
     sqyre_top_toolbar(
         ui,
@@ -140,10 +143,10 @@ pub fn sqyre_main_page<A>(
         left_expanded,
         right_expanded,
         app,
-        |_ui, _a| {},
+        |ui, a| add_brand(ui, a),
         |ui, a| add_toolbar(ui, a),
-        |_ui, _a| {},
-        |_ui, _a| {},
+        |ui, a| add_window_controls(ui, a),
+        |ui, a| add_top_row2(ui, a),
     );
     sqyre_side_panel(
         ui,

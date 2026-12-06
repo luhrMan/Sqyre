@@ -180,6 +180,12 @@ pub fn show_panels(app: &mut crate::SqyreApp, ui: &mut egui::Ui) {
     let de_ctx = ui.ctx().clone();
     let _ = de_ctx;
 
+    if undecorated {
+        // Interact first so later chrome keeps click priority; empty gaps still
+        // drag/double-click the native window.
+        crate::window_frame::top_bar_window_drag(ui, ui.max_rect());
+    }
+
     sqyre_widgets::sqyre_main_page(
         ui,
         egui::Id::new("app_top_bar").with("shell"),
@@ -217,6 +223,14 @@ pub fn show_panels(app: &mut crate::SqyreApp, ui: &mut egui::Ui) {
             let active = app.shell.mode;
             shell_page_tabs(ui, active, &mut page_clicked);
         },
+        // permanent brand (top-left)
+        |ui, app| {
+            let _ = crate::ui_toolbar::paint_brand_button(app, ui);
+        },
+        // permanent window controls + update banner (top-right)
+        |ui, app| crate::ui_toolbar::app_top_window(app, ui, undecorated),
+        // page-specific row 2 middle
+        |_ui, _app| {},
     );
 
     // apply after painting
@@ -306,6 +320,9 @@ mod tests {
                     a.middle_rect = ui.max_rect();
                     ui.label("middle child");
                 },
+                |_ui, _a| {},
+                |_ui, _a| {},
+                |_ui, _a| {},
                 |_ui, _a| {},
                 |_ui, _a| {},
             );
