@@ -24,13 +24,14 @@ pub enum Page {
 }
 
 impl Page {
-    /// `(target, icon, name)` nav buttons, in display order.
+    /// `(target, icon, name)` icon-only nav tabs, in display order.
+    /// `icon` = egui-phosphor glyph; `name` = hover tooltip + accessibility name.
     pub const NAV_TARGETS: &'static [(Page, &'static str, &'static str)] = &[
-        (Page::MainPage, crate::ui::ui_vars::NAV_ICON, "Home"),
-        (Page::Settings, crate::ui::ui_vars::NAV_ICON, "Settings"),
+        (Page::MainPage, egui_phosphor::regular::HOUSE, "Home"),
+        (Page::Settings, egui_phosphor::regular::GEAR, "Settings"),
         (
             Page::DataEditor,
-            crate::ui::ui_vars::NAV_ICON,
+            egui_phosphor::regular::FOLDER,
             "Data Editor",
         ),
     ];

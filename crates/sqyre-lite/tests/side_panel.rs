@@ -16,12 +16,14 @@ fn render_both(slot: Arc<Mutex<Option<egui::Context>>>) -> egui_kittest::Harness
             &mut expanded,
             |_| {},
             |_| {},
+            |_| {},
         );
         let mut expanded = true;
         sqyre_side_panel(
             ui,
             egui::Panel::right(Id::new("right")),
             &mut expanded,
+            |_| {},
             |_| {},
             |_| {},
         );

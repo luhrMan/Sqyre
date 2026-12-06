@@ -27,6 +27,10 @@ use crate::ui::layout::{sqyre_side_panel, sqyre_top_toolbar};
 ///
 /// Collapsible state uses egui's own persisted storage keyed by `id`.
 /// Scrollable regions go through [`sqyre_scroll_area`].
+#[expect(
+    clippy::too_many_arguments,
+    reason = "shell regions are independent FnOnce slots"
+)]
 pub fn sqyre_main_page(
     ui: &mut Ui,
     id: Id,
@@ -35,6 +39,7 @@ pub fn sqyre_main_page(
     add_right: impl FnOnce(&mut Ui),
     add_center: impl FnOnce(&mut Ui),
     add_floating_buttons: impl FnOnce(&mut Ui),
+    add_left_bottom: impl FnOnce(&mut Ui),
 ) {
     let left_key = id.with("left_expanded");
     let right_key = id.with("right_expanded");
@@ -50,6 +55,7 @@ pub fn sqyre_main_page(
         &mut left_expanded,
         |_ui| {},
         add_left,
+        add_left_bottom,
     );
     set_panel_expanded(ui, left_key, left_expanded);
 
@@ -59,6 +65,7 @@ pub fn sqyre_main_page(
         &mut right_expanded,
         |_ui| {},
         add_right,
+        |_ui| {},
     );
     set_panel_expanded(ui, right_key, right_expanded);
 
@@ -112,6 +119,7 @@ mod tests {
                     |ui| {
                         ui.label("RIGHT_PANEL_CONTENT");
                     },
+                    |_ui| {},
                     |_ui| {},
                     |_ui| {},
                 );
