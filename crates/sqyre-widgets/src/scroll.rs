@@ -1,8 +1,5 @@
-//! One scroll-area constructor (sqyre-lite scroll defaults, shared).
-//!
-//! Condenses `dialog_scroll` / `show_scroll_edge` / `show_dialog_scroll` /
-//! `show_dialog_scroll_mod` into a single builder; call `.show(ui, …)`.
-//! `show_overflow` measured fit→scroll stays a separate helper.
+//! One scroll-area constructor (sqyre-lite scroll defaults, shared); call `.show(ui, …)`.
+//! App-level `show_dialog_scroll_mod` and measured `show_overflow` build on it.
 
 use egui::scroll_area::{DragScroll, ScrollSource};
 use egui::ScrollArea;

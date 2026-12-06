@@ -517,7 +517,7 @@ impl DataEditor {
         // the `Saves to …` path lives on the Save button's tooltip.
         let path_hint = format!("Saves to {}", screen_cap_path().display());
         let spacing = ui.spacing().item_spacing.y;
-        // Slack width like `panel_viewport_size` so dialog_scroll does not show
+        // Slack width like `panel_viewport_size` so show_dialog_scroll_mod does not show
         // a purposeless H-bar from fill-available content.
         const FILL_SLACK: f32 = 1.0;
         let wrap_w = (crate::widgets::visible_width(ui) - FILL_SLACK).max(1.0);

@@ -88,7 +88,6 @@ pub(crate) fn paint_brand_button(app: &mut SqyreApp, ui: &mut egui::Ui) -> egui:
     let side = crate::widgets::pair_row_height(ui);
     let (hit_rect, icon_resp) =
         ui.allocate_exact_size(egui::Vec2::splat(side), egui::Sense::click());
-    let icon_rect = hit_rect;
     let icon_resp = icon_resp
         .on_hover_text(brand_tip)
         .on_hover_cursor(egui::CursorIcon::PointingHand);
@@ -112,20 +111,20 @@ pub(crate) fn paint_brand_button(app: &mut SqyreApp, ui: &mut egui::Ui) -> egui:
         let shell = app.assets.icon_cache.sqyre_shell(ui.ctx());
         ui.painter().image(
             shell.id(),
-            icon_rect,
+            hit_rect,
             egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
             egui::Color32::WHITE,
         );
         let s_rect = egui::Rect::from_min_max(
-            icon_rect.min
+            hit_rect.min
                 + egui::vec2(
-                    icon_rect.width() * (40.5 / 128.0),
-                    icon_rect.height() * (20.25 / 128.0),
+                    hit_rect.width() * (40.5 / 128.0),
+                    hit_rect.height() * (20.25 / 128.0),
                 ),
-            icon_rect.min
+            hit_rect.min
                 + egui::vec2(
-                    icon_rect.width() * (87.25 / 128.0),
-                    icon_rect.height() * (104.25 / 128.0),
+                    hit_rect.width() * (87.25 / 128.0),
+                    hit_rect.height() * (104.25 / 128.0),
                 ),
         );
         sqyre_overlay::icons::paint_trace_spinner(ui, s_rect, sqyre_ui_theme::accent());
@@ -137,7 +136,7 @@ pub(crate) fn paint_brand_button(app: &mut SqyreApp, ui: &mut egui::Ui) -> egui:
         let tex = app.assets.icon_cache.sqyre_fallback(ui.ctx());
         ui.painter().image(
             tex.id(),
-            icon_rect,
+            hit_rect,
             egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
             egui::Color32::WHITE,
         );

@@ -18,8 +18,6 @@
 
 use egui::containers::scroll_area::DragScroll;
 
-// scroll helpers removed; raw egui::ScrollArea
-
 /// Scroll source for areas that implement their own drag-scroll (e.g. macro tree).
 pub use sqyre_widgets::SCROLL_SOURCE_NO_DRAG;
 
@@ -45,7 +43,7 @@ pub fn show_dialog_scroll_mod<R>(
 }
 
 /// Prefer Extend so dense horizontal rows report their intrinsic width to a parent
-/// [`dialog_scroll`] (H-bar when the pane is narrower).
+/// `show_dialog_scroll_mod` / `sqyre_scroll_area(ScrollAxis::Both, …)` (H-bar when narrower).
 pub fn enable_dense_row_extend(ui: &mut egui::Ui) {
     ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
 }

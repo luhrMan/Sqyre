@@ -287,6 +287,94 @@ pub fn paint_icon_button_chrome(ui: &egui::Ui, rect: egui::Rect, response: &egui
     );
 }
 
+/// Named font family for Phosphor Fill (outline Regular stays on Proportional).
+pub const PHOSPHOR_FILL_FAMILY: &str = "phosphor-fill";
+
+/// Icon-only on/off toggle: outline glyph when off, filled glyph when on.
+///
+/// `tip` is the AccessKit name and hover text. Returns a response whose
+/// `changed()` is true when the user toggled `selected`.
+pub fn icon_toggle(
+    ui: &mut egui::Ui,
+    selected: &mut bool,
+    tip: &str,
+    outline_glyph: &str,
+    filled_glyph: &str,
+) -> egui::Response {
+    let enabled = ui.is_enabled();
+    let desired = egui::Vec2::splat(icon_btn_side(ui));
+    let (rect, mut response) = ui.allocate_exact_size(desired, egui::Sense::click());
+    if enabled && response.clicked() {
+        *selected = !*selected;
+        response.mark_changed();
+    }
+    paint_icon_button_chrome(ui, rect, &response);
+    let visuals = ui.style().interact(&response);
+    let glyph = if *selected {
+        filled_glyph
+    } else {
+        outline_glyph
+    };
+    let font_id = if *selected {
+        egui::FontId::new(
+            icon_btn_font(ui).size,
+            egui::FontFamily::Name(PHOSPHOR_FILL_FAMILY.into()),
+        )
+    } else {
+        icon_btn_font(ui)
+    };
+    let fg = if *selected {
+        sqyre_ui_theme::accent()
+    } else if enabled {
+        visuals.text_color()
+    } else {
+        visuals.text_color().gamma_multiply(0.55)
+    };
+    sqyre_ui_theme::paint_text_centered(ui, rect, glyph, font_id, fg);
+    paint_keyboard_focus_ring(ui, rect, &response);
+    let selected_now = *selected;
+    response.widget_info(|| {
+        egui::WidgetInfo::selected(egui::WidgetType::Checkbox, enabled, selected_now, tip)
+    });
+    response.on_hover_text(tip).on_disabled_hover_text(tip)
+}
+
+/// [`icon_toggle`] as a [`egui::Widget`] — see [`IconButton`].
+pub struct IconToggle<'a> {
+    pub selected: &'a mut bool,
+    pub tip: &'a str,
+    pub outline_glyph: &'a str,
+    pub filled_glyph: &'a str,
+}
+
+impl<'a> IconToggle<'a> {
+    pub fn new(
+        selected: &'a mut bool,
+        tip: &'a str,
+        outline_glyph: &'a str,
+        filled_glyph: &'a str,
+    ) -> Self {
+        Self {
+            selected,
+            tip,
+            outline_glyph,
+            filled_glyph,
+        }
+    }
+}
+
+impl egui::Widget for IconToggle<'_> {
+    fn ui(self, ui: &mut egui::Ui) -> egui::Response {
+        icon_toggle(
+            ui,
+            self.selected,
+            self.tip,
+            self.outline_glyph,
+            self.filled_glyph,
+        )
+    }
+}
+
 /// Icon-only button with an optically centered glyph and no resting frame.
 /// Hover and press draw the same interactive fill as the brand button
 /// (`frame_when_inactive(false)`).

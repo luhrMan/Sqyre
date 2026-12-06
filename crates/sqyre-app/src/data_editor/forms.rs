@@ -655,7 +655,7 @@ impl DataEditor {
             // capture cannot resize the texture under an active drag.
             previews.set_hold_pending_swaps(preview_interacting);
             // Slack like `panel_viewport_size` — exact fill of available_* trips a
-            // purposeless H-bar inside dialog_scroll (egui ceil compare).
+            // purposeless H-bar inside show_dialog_scroll_mod (egui ceil compare).
             const FILL_SLACK: f32 = 1.0;
             let preview_h = (ui.available_height() - FILL_SLACK).max(120.0);
             let mut hover: Option<super::match_check::MatchCheckHover> = None;

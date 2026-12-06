@@ -2,11 +2,6 @@
 
 use crate::paint_metrics::list_row_height;
 
-/// Width for a framed list row inside the content lane.
-pub fn list_row_width(ui: &egui::Ui) -> f32 {
-    ui.available_width().max(1.0)
-}
-
 /// Min size for a selectable list / nav / palette row (`width` × [`list_row_height`]).
 pub fn row_min_size(ui: &egui::Ui, width: f32) -> egui::Vec2 {
     egui::vec2(width, list_row_height(ui))
@@ -15,7 +10,7 @@ pub fn row_min_size(ui: &egui::Ui, width: f32) -> egui::Vec2 {
 /// Inner text budget of a button/row after horizontal `button_padding`.
 pub fn content_width_after_button_pad(ui: &egui::Ui, width: f32) -> f32 {
     let pad = ui.spacing().button_padding.x;
-    (width - pad - pad).max(0.0)
+    (width - 2.0 * pad).max(0.0)
 }
 
 /// Elide budget after measured leading/trailing chrome (include gaps in those widths).
@@ -26,7 +21,7 @@ pub fn text_budget_with_leading(ui: &egui::Ui, row_w: f32, leading_w: f32, trail
 /// Paint a framed list row. Spacing uses egui defaults; icon/text stay
 /// left-justified inside the fill.
 pub fn list_selectable_row<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui, f32) -> R) -> R {
-    let width = list_row_width(ui);
+    let width = ui.available_width().max(1.0);
     ui.horizontal(|ui| {
         ui.allocate_ui_with_layout(
             row_min_size(ui, width),
@@ -89,10 +84,10 @@ mod tests {
         crate::theme::apply(&ctx);
         let out = ctx.run_ui(egui::RawInput::default(), |ui| {
             let pad = ui.spacing().button_padding.x;
-            assert_eq!(content_width_after_button_pad(ui, 100.0), 100.0 - pad * 2.0);
+            assert_eq!(content_width_after_button_pad(ui, 100.0), 100.0 - 2.0 * pad);
             assert_eq!(
                 text_budget_with_leading(ui, 100.0, 20.0, 10.0),
-                (100.0 - pad * 2.0 - 30.0).max(0.0)
+                (100.0 - 2.0 * pad - 30.0).max(0.0)
             );
         });
         out.drop_without_applying_deltas();

@@ -9,25 +9,24 @@ pub const SIDE_DEFAULT_W: f32 = 200.0;
 
 /// **The** collapsible, resizable side panel. `panel` is `Panel::left/right`.
 ///
-/// Bottom bar across the panel below content; per-panel top toolbar slot.
-pub fn sqyre_side_panel<A>(
+/// Optional bottom bar across the panel below content.
+pub fn sqyre_side_panel<'a, A>(
     ui: &mut Ui,
     panel: Panel,
     is_expanded: &mut bool,
     app: &mut A,
-    add_panel_toolbar: impl FnOnce(&mut Ui, &mut A),
-    add_list: impl FnOnce(&mut Ui, &mut A),
-    add_panel_bottom: impl FnOnce(&mut Ui, &mut A),
+    add_list: Slot<'a, A>,
+    add_panel_bottom: Option<Slot<'a, A>>,
 ) {
     panel
         .default_size(SIDE_DEFAULT_W)
         .resizable(true)
         .frame(egui::Frame::side_top_panel(ui.style()))
         .show_collapsible(ui, is_expanded, |ui| {
-            egui::Panel::top(ui.id().with("panel_toolbar"))
-                .show(ui, |ui| add_panel_toolbar(ui, app));
-            egui::Panel::bottom(ui.id().with("panel_bottom"))
-                .show(ui, |ui| add_panel_bottom(ui, app));
+            if let Some(add_panel_bottom) = add_panel_bottom {
+                egui::Panel::bottom(ui.id().with("panel_bottom"))
+                    .show(ui, |ui| add_panel_bottom(ui, app));
+            }
             add_list(ui, app);
         });
 }
@@ -165,18 +164,16 @@ pub fn sqyre_main_page<'a, A>(
         Panel::left(id.with("left")),
         left_expanded,
         app,
-        |_ui, _a| {},
-        |ui, a| add_left(ui, a),
-        |ui, a| add_left_bottom(ui, a),
+        add_left,
+        Some(add_left_bottom),
     );
     sqyre_side_panel(
         ui,
         Panel::right(id.with("right")),
         right_expanded,
         app,
-        |_ui, _a| {},
-        |ui, a| add_right(ui, a),
-        |_ui, _a| {},
+        add_right,
+        None,
     );
     egui::CentralPanel::default().show(ui, |ui| {
         crate::sqyre_scroll_area(crate::ScrollAxis::Vertical, crate::DragScroll::Never)

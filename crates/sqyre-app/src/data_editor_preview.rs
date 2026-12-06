@@ -850,7 +850,7 @@ pub(crate) fn paint_zoomable_atlas_preview(
         .collect();
 
     // Match `panel_viewport_size`: slack both axes so a fill-width plane inside
-    // dialog_scroll does not trip a purposeless H-bar (egui ceil compare).
+    // show_dialog_scroll_mod does not trip a purposeless H-bar (egui ceil compare).
     const MIN_W: f32 = 160.0;
     const MIN_H: f32 = 160.0;
     const FILL_SLACK: f32 = 1.0;

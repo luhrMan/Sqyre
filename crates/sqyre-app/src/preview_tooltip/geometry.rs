@@ -315,7 +315,7 @@ mod tests {
         );
     }
 
-    /// At 150% UI scale, fill-width form content inside `dialog_scroll` can land
+    /// At 150% UI scale, fill-width form content inside `show_dialog_scroll_mod` can land
     /// past `limit.ceil()` and paint a purposeless H-bar. The live form caps
     /// width by 1px before fill widgets; this mirrors that.
     #[test]

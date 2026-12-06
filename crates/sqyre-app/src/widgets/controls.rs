@@ -6,8 +6,8 @@ use eframe::egui::{
 
 use crate::theme::{accent, accent_dim, paint_text_centered, MACRO_STOP};
 use sqyre_widgets::{
-    icon_btn_font, icon_btn_side, icon_button, note_icon_button_took_pointer,
-    paint_icon_button_chrome, paint_keyboard_focus_ring, IconButton,
+    icon_btn_side, icon_button, note_icon_button_took_pointer, paint_icon_button_chrome,
+    paint_keyboard_focus_ring, IconButton,
 };
 
 /// Square image button with the same hit size and hover chrome as [`icon_button`].
@@ -163,92 +163,6 @@ pub fn warn_icon(ui: &mut egui::Ui, tip: &str) -> egui::Response {
         crate::theme::warn_fg(),
         tip,
     )
-}
-
-/// Named font family for Phosphor Fill (outline Regular stays on Proportional).
-pub const PHOSPHOR_FILL_FAMILY: &str = "phosphor-fill";
-
-/// Icon-only on/off toggle: outline glyph when off, filled glyph when on.
-///
-/// `tip` is the AccessKit name and hover text. Returns a response whose
-/// `changed()` is true when the user toggled `selected`.
-pub fn icon_toggle(
-    ui: &mut egui::Ui,
-    selected: &mut bool,
-    tip: &str,
-    outline_glyph: &str,
-    filled_glyph: &str,
-) -> egui::Response {
-    let enabled = ui.is_enabled();
-    let desired = Vec2::splat(icon_btn_side(ui));
-    let (rect, mut response) = ui.allocate_exact_size(desired, Sense::click());
-    if enabled && response.clicked() {
-        *selected = !*selected;
-        response.mark_changed();
-    }
-    paint_icon_button_chrome(ui, rect, &response);
-    let visuals = ui.style().interact(&response);
-    let glyph = if *selected {
-        filled_glyph
-    } else {
-        outline_glyph
-    };
-    let font_id = if *selected {
-        egui::FontId::new(
-            icon_btn_font(ui).size,
-            egui::FontFamily::Name(PHOSPHOR_FILL_FAMILY.into()),
-        )
-    } else {
-        icon_btn_font(ui)
-    };
-    let fg = if *selected {
-        accent()
-    } else if enabled {
-        visuals.text_color()
-    } else {
-        visuals.text_color().gamma_multiply(0.55)
-    };
-    paint_text_centered(ui, rect, glyph, font_id, fg);
-    paint_keyboard_focus_ring(ui, rect, &response);
-    let selected_now = *selected;
-    response.widget_info(|| WidgetInfo::selected(WidgetType::Checkbox, enabled, selected_now, tip));
-    response.on_hover_text(tip).on_disabled_hover_text(tip)
-}
-
-/// [`icon_toggle`] as a [`egui::Widget`] — see [`IconButton`].
-pub struct IconToggle<'a> {
-    pub selected: &'a mut bool,
-    pub tip: &'a str,
-    pub outline_glyph: &'a str,
-    pub filled_glyph: &'a str,
-}
-
-impl<'a> IconToggle<'a> {
-    pub fn new(
-        selected: &'a mut bool,
-        tip: &'a str,
-        outline_glyph: &'a str,
-        filled_glyph: &'a str,
-    ) -> Self {
-        Self {
-            selected,
-            tip,
-            outline_glyph,
-            filled_glyph,
-        }
-    }
-}
-
-impl egui::Widget for IconToggle<'_> {
-    fn ui(self, ui: &mut egui::Ui) -> egui::Response {
-        icon_toggle(
-            ui,
-            self.selected,
-            self.tip,
-            self.outline_glyph,
-            self.filled_glyph,
-        )
-    }
 }
 
 /// Icon-only record control (danger styling).
@@ -614,6 +528,7 @@ mod tests {
     use super::*;
     use egui::{Event, RawInput};
     use sqyre_domain::{MouseButton, PressState};
+    use sqyre_widgets::icon_toggle;
 
     #[test]
     fn cycle_index_wraps() {
