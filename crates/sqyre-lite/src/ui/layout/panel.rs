@@ -2,8 +2,8 @@
 
 use eframe::egui::{Panel, Ui};
 
+use crate::ui::ui_vars::{PANEL_MAX_FRAC, PANEL_MIN_FRAC};
 use crate::ui::{sqyre_list, sqyre_panel_top};
-use crate::ui_vars::{PANEL_MAX_FRAC, PANEL_MIN_FRAC};
 
 /// Only-`egui` collapsible, resizable side panel, clamped to
 /// [`PANEL_MIN_FRAC`]..[`PANEL_MAX_FRAC`] of current window width.

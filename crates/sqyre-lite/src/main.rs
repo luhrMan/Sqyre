@@ -7,19 +7,17 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 use eframe::egui;
-use sqyre_lite::{nav, ui};
+use sqyre_lite::ui::{self, nav, ui_vars};
 
 fn main() -> eframe::Result<()> {
     eframe::run_native(
         "sqyre-lite",
         eframe::NativeOptions::default(),
         Box::new(|cc| {
-            // Register egui-phosphor (Regular) for nav-button icons.
-            let mut fonts = egui::FontDefinitions::default();
-            egui_phosphor::add_to_fonts(&mut fonts, egui_phosphor::Variant::Regular);
-            cc.egui_ctx.set_fonts(fonts);
+            // Register egui-phosphor + apply sqyre-lite egui theme.
+            ui_vars::apply_theme(&cc.egui_ctx);
             Ok(Box::new(SqyreLite {
-                nav: nav::NavModel::new(vec![nav::NavItem::new(nav::NAV_ICON, "Home")]),
+                nav: nav::NavModel::new(vec![nav::NavItem::new(ui_vars::NAV_ICON, "Home")]),
             }))
         }),
     )

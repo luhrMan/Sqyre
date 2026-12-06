@@ -13,7 +13,7 @@ pub fn sqyre_frameless_button(ui: &mut Ui, glyph: &str, tip: &str) -> egui::Resp
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::ui_vars::{COLLAPSE_LEFT_ICON, COLLAPSE_LEFT_TIP};
+    use crate::ui::ui_vars::{COLLAPSE_LEFT_ICON, COLLAPSE_LEFT_TIP};
 
     #[test]
     fn panel_toggle_buttons_have_no_background() {

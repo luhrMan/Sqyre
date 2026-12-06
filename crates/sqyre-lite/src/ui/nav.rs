@@ -10,10 +10,7 @@
 
 use eframe::egui::{self, Align, Layout, Response, Ui};
 
-/// egui-phosphor back icon.
-pub const BACK_ICON: &str = egui_phosphor::regular::ARROW_LEFT;
-/// Default nav-button icon.
-pub const NAV_ICON: &str = egui_phosphor::regular::CIRCLE;
+use crate::ui::ui_vars::BACK_ICON;
 
 /// A single navigation button.
 pub struct NavItem {
@@ -115,6 +112,7 @@ pub fn sqyre_nav_panel(ui: &mut Ui, model: &mut NavModel, mut on_navigate: impl 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::ui::ui_vars::NAV_ICON;
 
     #[test]
     fn nav_data_change_shows_back_and_restores_previous() {

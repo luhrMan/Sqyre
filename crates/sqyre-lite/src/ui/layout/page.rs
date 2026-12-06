@@ -1,25 +1,27 @@
-//! [`sqyre_main_page`]: reusable "Main page" shell.
+//! [`sqyre_main_page`]: page layout — reusable "Main page" shell.
 
 use eframe::egui;
 use egui::{Align2, Area, CentralPanel, Id, Panel, Ui, Vec2};
 
-use crate::ui::{sqyre_frameless_button, sqyre_scroll_area, sqyre_side_panel};
-use crate::ui_vars::{
-    COLLAPSE_LEFT_ICON, COLLAPSE_LEFT_TIP, COLLAPSE_RIGHT_ICON, COLLAPSE_RIGHT_TIP,
-    DEFAULT_DRAG_SCROLL, EXPAND_LEFT_ICON, EXPAND_LEFT_TIP, EXPAND_RIGHT_ICON, EXPAND_RIGHT_TIP,
-};
+use crate::ui::sqyre_scroll_area;
+use crate::ui::ui_vars::DEFAULT_DRAG_SCROLL;
+
+use super::panel::sqyre_side_panel;
+use super::top_toolbar::sqyre_top_toolbar;
 
 /// Reusable "Main page" shell. Scaffolding only; region contents are empty.
 ///
 /// Layout (egui natives, panels push neighbors when expanded/resized):
-/// - **Top toolbar** (`Panel::top`): spans the full window width; added first;
-///   two rows. Top row: Sqyre brand icon top-left + caller `add_toolbar`.
-///   Bottom row: frameless collapse/expand for the left panel bottom-left +
-///   for the right panel bottom-right.
-/// - **Left panel** (`Panel::left`): collapsible, resizable, initially expanded;
-///   width clamped to `PANEL_MIN_FRAC`..`PANEL_MAX_FRAC` of window width.
-/// - **Right panel** (`Panel::right`): collapsible, resizable, initially expanded;
-///   width clamped to `PANEL_MIN_FRAC`..`PANEL_MAX_FRAC` of window width.
+/// - **Top toolbar** (`Panel::top`, see [`sqyre_top_toolbar`]): spans the full
+///   window width; added first; two rows. Top row: Sqyre brand icon top-left +
+///   caller `add_toolbar`. Bottom row: frameless collapse/expand for the left
+///   panel bottom-left + for the right panel bottom-right.
+/// - **Left panel** (`Panel::left`, see [`sqyre_side_panel`]): collapsible,
+///   resizable, initially expanded; width clamped to `PANEL_MIN_FRAC`..`PANEL_MAX_FRAC`
+///   of window width.
+/// - **Right panel** (`Panel::right`, see [`sqyre_side_panel`]): collapsible,
+///   resizable, initially expanded; width clamped to `PANEL_MIN_FRAC`..`PANEL_MAX_FRAC`
+///   of window width.
 /// - **Middle pane** (`CentralPanel`): pushed inward by toolbar + side panels.
 /// - **Floating buttons** (`Area`, `Align2::RIGHT_BOTTOM`): bottom-right just
 ///   left of the right panel; pushed when the right panel grows/shrinks.
@@ -41,40 +43,7 @@ pub fn sqyre_main_page(
     let mut right_expanded = panel_expanded(ui, right_key, true);
 
     // Top toolbar spans the whole window width: added before any side panel.
-    Panel::top(id.with("toolbar")).show(ui, |ui| {
-        ui.vertical(|ui| {
-            // Top row: brand icon top-left + caller toolbar contents.
-            ui.horizontal(|ui| {
-                crate::brand::sqyre_brand_icon(ui);
-                add_toolbar(ui);
-            });
-
-            // Bottom row: collapse/expand buttons bottom-left / bottom-right.
-            ui.horizontal(|ui| {
-                // Left-panel collapse/expand; bottom-left of the top panel.
-                let (left_glyph, left_tip) = if left_expanded {
-                    (COLLAPSE_LEFT_ICON, COLLAPSE_LEFT_TIP)
-                } else {
-                    (EXPAND_LEFT_ICON, EXPAND_LEFT_TIP)
-                };
-                if sqyre_frameless_button(ui, left_glyph, left_tip).clicked() {
-                    left_expanded = !left_expanded;
-                }
-
-                // Right-panel collapse/expand; right-justified, bottom-right.
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    let (right_glyph, right_tip) = if right_expanded {
-                        (COLLAPSE_RIGHT_ICON, COLLAPSE_RIGHT_TIP)
-                    } else {
-                        (EXPAND_RIGHT_ICON, EXPAND_RIGHT_TIP)
-                    };
-                    if sqyre_frameless_button(ui, right_glyph, right_tip).clicked() {
-                        right_expanded = !right_expanded;
-                    }
-                });
-            });
-        });
-    });
+    sqyre_top_toolbar(ui, id, &mut left_expanded, &mut right_expanded, add_toolbar);
 
     sqyre_side_panel(
         ui,
@@ -120,7 +89,9 @@ fn set_panel_expanded(ui: &Ui, key: Id, expanded: bool) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::ui_vars::BRAND_LABEL;
+    use crate::ui::ui_vars::{
+        BRAND_LABEL, COLLAPSE_LEFT_TIP, COLLAPSE_RIGHT_TIP, EXPAND_LEFT_TIP, EXPAND_RIGHT_TIP,
+    };
     use egui_kittest::kittest::Queryable;
 
     const WIN_W: f32 = 800.0;
