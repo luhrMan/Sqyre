@@ -108,3 +108,37 @@ pub fn sqyre_nav_panel(ui: &mut Ui, model: &mut NavModel, mut on_navigate: impl 
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn nav_data_change_shows_back_and_restores_previous() {
+        let mut model = NavModel::new(vec![NavItem::new(NAV_ICON, "Home")]);
+        assert!(!model.can_go_back());
+
+        model.replace_items(vec![NavItem::new(NAV_ICON, "Settings")]);
+        assert!(model.can_go_back());
+        assert_eq!(model.items()[0].name, "Settings");
+
+        model.go_back();
+        assert!(!model.can_go_back());
+        assert_eq!(model.items()[0].name, "Home");
+    }
+
+    #[test]
+    fn nav_button_is_full_width() {
+        let mut observed = None;
+        egui::__run_test_ui(|ui| {
+            let available = ui.available_width();
+            let response = sqyre_nav_button(ui, NAV_ICON, "Home");
+            observed = Some((available, response.rect.width()));
+        });
+        let (available, width) = observed.expect("button rendered");
+        assert!(
+            (width - available).abs() < 1.0,
+            "button width {width} should fill available {available}"
+        );
+    }
+}
