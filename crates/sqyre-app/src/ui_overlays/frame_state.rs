@@ -1,11 +1,11 @@
 //! Per-frame shell bookkeeping (hotkeys, backup, updates, …).
 
-use crate::data_editor::DataEditor;
 #[cfg(feature = "native-runtime")]
 use crate::pixel_color;
 use crate::SqyreApp;
 use eframe::egui;
 use sqyre_ui::add_action::AddActionPicker;
+use sqyre_ui::data_editor::DataEditor;
 use sqyre_ui::icon_cache::IconCache;
 use sqyre_ui::preview_tooltip::PreviewTooltipCache;
 use std::sync::atomic::Ordering;

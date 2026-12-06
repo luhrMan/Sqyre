@@ -4,21 +4,21 @@
 //! excluded. Built from the current (unsaved) form state so geometry edits
 //! update the preview immediately.
 
-use eframe::egui::{self, Color32, ColorImage, TextureHandle};
+use egui::{self, Color32, ColorImage, TextureHandle};
 use std::path::{Path, PathBuf};
 
 /// Which program items the Masks form preview grid shows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub(crate) enum MaskItemsFilter {
+pub enum MaskItemsFilter {
     #[default]
     AllItems,
     UsingThisMask,
 }
 
 impl MaskItemsFilter {
-    pub(crate) const ALL: [Self; 2] = [Self::AllItems, Self::UsingThisMask];
+    pub const ALL: [Self; 2] = [Self::AllItems, Self::UsingThisMask];
 
-    pub(crate) fn label(self) -> &'static str {
+    pub fn label(self) -> &'static str {
         match self {
             Self::AllItems => "All items",
             Self::UsingThisMask => "Using this mask",
@@ -28,7 +28,7 @@ impl MaskItemsFilter {
 
 /// Shape geometry used when no mask PNG is on disk.
 #[derive(Debug, Clone, Copy, PartialEq)]
-pub(crate) struct MaskShapeParams {
+pub struct MaskShapeParams {
     pub circle: bool,
     pub inverse: bool,
     /// Horizontal center as percent of width (0–100).
@@ -57,13 +57,13 @@ enum MaskScrimFingerprint {
 }
 
 /// Cached egui texture for the items-grid scrim.
-pub(crate) struct MaskScrimCache {
+pub struct MaskScrimCache {
     fingerprint: MaskScrimFingerprint,
     tex: TextureHandle,
 }
 
 /// Parse a mask percent field; `{var}` / empty / garbage → `default`.
-pub(crate) fn mask_percent(s: &str, default: f32) -> f32 {
+pub fn mask_percent(s: &str, default: f32) -> f32 {
     let t = s.trim();
     if t.is_empty() || t.contains('$') || t.contains('{') {
         return default;
@@ -72,13 +72,7 @@ pub(crate) fn mask_percent(s: &str, default: f32) -> f32 {
 }
 
 /// Whether pixel `(x, y)` in a `w`×`h` image is kept by `params`.
-pub(crate) fn shape_keeps_pixel(
-    x: usize,
-    y: usize,
-    w: usize,
-    h: usize,
-    p: &MaskShapeParams,
-) -> bool {
+pub fn shape_keeps_pixel(x: usize, y: usize, w: usize, h: usize, p: &MaskShapeParams) -> bool {
     let w = w.max(1) as f32;
     let h = h.max(1) as f32;
     let cx = p.center_x / 100.0 * w;
@@ -106,12 +100,7 @@ pub(crate) fn shape_keeps_pixel(
 ///
 /// Output is unmultiplied so [`ColorImage::from_rgba_unmultiplied`] keeps the
 /// intended alpha (egui `Color32` channels are premultiplied).
-pub(crate) fn build_shape_scrim_rgba(
-    w: usize,
-    h: usize,
-    p: &MaskShapeParams,
-    scrim: Color32,
-) -> Vec<u8> {
+pub fn build_shape_scrim_rgba(w: usize, h: usize, p: &MaskShapeParams, scrim: Color32) -> Vec<u8> {
     let mut out = vec![0u8; w * h * 4];
     let [sr, sg, sb, sa] = scrim.to_srgba_unmultiplied();
     for y in 0..h {
@@ -129,7 +118,7 @@ pub(crate) fn build_shape_scrim_rgba(
 }
 
 /// RGBA bytes from a mask PNG (any channel > 0 = kept). `src` is raw RGBA.
-pub(crate) fn build_png_scrim_rgba(
+pub fn build_png_scrim_rgba(
     src_rgba: &[u8],
     src_w: usize,
     src_h: usize,
@@ -177,7 +166,7 @@ fn load_mask_png_rgba(path: &Path) -> Option<(usize, usize, Vec<u8>)> {
 }
 
 /// Ensure `cache` holds a scrim texture for the current mask form inputs.
-pub(crate) fn ensure_mask_scrim(
+pub fn ensure_mask_scrim(
     ctx: &egui::Context,
     cache: &mut Option<MaskScrimCache>,
     size: u32,
@@ -202,7 +191,7 @@ pub(crate) fn ensure_mask_scrim(
             return Some(c.tex.clone());
         }
     }
-    let scrim = sqyre_ui::theme::tokens().scrim;
+    let scrim = crate::theme::tokens().scrim;
     let rgba = match &fingerprint {
         MaskScrimFingerprint::Shape { size, params } => {
             let s = *size as usize;
@@ -225,11 +214,7 @@ pub(crate) fn ensure_mask_scrim(
 }
 
 /// Paint a cached scrim stretched over `icon_rect`.
-pub(crate) fn paint_mask_scrim_over(
-    painter: &egui::Painter,
-    icon_rect: egui::Rect,
-    tex: &TextureHandle,
-) {
+pub fn paint_mask_scrim_over(painter: &egui::Painter, icon_rect: egui::Rect, tex: &TextureHandle) {
     if !icon_rect.is_positive() {
         return;
     }
@@ -283,7 +268,7 @@ mod tests {
         let p = rect_params(true);
         assert!(shape_keeps_pixel(16, 16, 32, 32, &p));
         assert!(!shape_keeps_pixel(0, 0, 32, 32, &p));
-        let scrim = sqyre_ui::theme::tokens().scrim;
+        let scrim = crate::theme::tokens().scrim;
         let rgba = build_shape_scrim_rgba(32, 32, &p, scrim);
         // Center kept → transparent.
         let c = (16 * 32 + 16) * 4;
@@ -312,7 +297,7 @@ mod tests {
         let src = [
             255, 255, 255, 255, 0, 0, 0, 255, 0, 0, 0, 255, 255, 255, 255, 255,
         ];
-        let scrim = sqyre_ui::theme::tokens().scrim;
+        let scrim = crate::theme::tokens().scrim;
         let expected = scrim.to_srgba_unmultiplied();
         let out = build_png_scrim_rgba(&src, 2, 2, 2, 2, scrim);
         assert_eq!(&out[0..4], &[0, 0, 0, 0]);

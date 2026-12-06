@@ -1,27 +1,31 @@
 //! Data Editor shell surface: Programs (Overlay) / Items (Masks) / Coordinates / Tools.
 
 mod dialogs;
-pub(crate) mod form_fields;
+pub mod form_fields;
 mod form_state;
 mod forms;
-pub(crate) mod helpers;
+pub mod helpers;
 mod jobs;
 mod lists;
-pub(crate) mod mask_preview;
-#[cfg(feature = "native-runtime")]
+pub mod mask_preview;
 mod match_check;
-pub(crate) mod nav;
+pub mod nav;
 mod overlay;
 mod persist;
 mod preview_state;
-#[cfg(feature = "native-runtime")]
 mod running_programs;
 mod tabs;
 mod toolbar;
 mod variants;
 
+use crate::editor_programs::{default_editor_program, is_editor_listed_program};
+use crate::icon_cache::IconCache;
+use crate::paint_ctx::CatalogPaint;
+use crate::pickers::PickerResult;
+use crate::preview_tooltip::PreviewTooltipCache;
+use crate::widgets::status_banner::StatusBanner;
 use dialogs::{ConfirmSubject, EditorPrompts, PendingConfirm};
-use eframe::egui;
+use egui;
 use form_fields::FormDrafts;
 use jobs::BackgroundJobs;
 use nav::EditorNav;
@@ -29,14 +33,8 @@ use preview_state::PreviewState;
 use sqyre_domain::Macro;
 use sqyre_hotkeys::ScreenClickBridge;
 use sqyre_persist::{CatalogView, Database, OverlayButtonConfig, ProgramCatalog, UserSettings};
-use sqyre_ui::editor_programs::{default_editor_program, is_editor_listed_program};
-use sqyre_ui::icon_cache::IconCache;
-use sqyre_ui::paint_ctx::CatalogPaint;
-use sqyre_ui::pickers::PickerResult;
-use sqyre_ui::preview_tooltip::PreviewTooltipCache;
-use sqyre_ui::widgets::status_banner::StatusBanner;
 use tabs::EditorSection;
-pub(crate) use tabs::EditorTab;
+pub use tabs::EditorTab;
 
 /// Mutable session host for Data Editor persist/jobs.
 /// Paint and list code take [`CatalogView`] / [`CatalogPaint`] instead.
@@ -50,7 +48,7 @@ pub struct DataEditorCtx<'a> {
     pub settings: &'a mut UserSettings,
     /// Live hotkey tag selection. A program rename rewrites name tags here too.
     pub hotkey_tag_filters: &'a mut Vec<String>,
-    pub pending_scale: Option<&'a sqyre_ui::layout::ViewportScaleEvent>,
+    pub pending_scale: Option<&'a crate::layout::ViewportScaleEvent>,
 }
 
 #[derive(Default)]
@@ -61,18 +59,17 @@ pub struct DataEditor {
     drafts: FormDrafts,
     /// Confirm / variant-name / icon-picker / window-picker modals.
     prompts: EditorPrompts,
-    pub(crate) status_banner: StatusBanner,
+    pub status_banner: StatusBanner,
     /// Zoom/pan, refresh, and mask-grid state for the form previews.
     previews: PreviewState,
     /// ScreenCap / collection / running-program jobs and related one-shot flags.
     jobs: BackgroundJobs,
-    #[cfg(feature = "native-runtime")]
     match_check: match_check::MatchCheckTool,
 }
 
 impl DataEditor {
     /// Take the one-shot flag set when a program rename rewrote name tags.
-    pub(crate) fn take_hotkey_refresh(&mut self) -> bool {
+    pub fn take_hotkey_refresh(&mut self) -> bool {
         self.jobs.take_hotkey_refresh()
     }
 
@@ -84,11 +81,7 @@ impl DataEditor {
     /// Live Overlay-tab form as an on-screen button preview (position, size, icon, style).
     ///
     /// Shown while a button is selected for editing, even before Save is clicked.
-    /// Called from `sync_macro_overlay` when `overlay-buttons` is enabled.
-    #[cfg_attr(
-        not(feature = "overlay-buttons"),
-        allow(dead_code, reason = "used only by live overlay buttons")
-    )]
+    /// Called from `sync_macro_overlay` for live overlay buttons.
     pub fn overlay_edit_preview(&self) -> Option<OverlayButtonConfig> {
         if !self.nav.open || !matches!(self.nav.tab, EditorTab::Overlay) {
             return None;
@@ -125,10 +118,6 @@ impl DataEditor {
     }
 
     /// True while the Data Editor Overlay tab is open (drag-to-relocate mode).
-    #[cfg_attr(
-        not(feature = "overlay-buttons"),
-        allow(dead_code, reason = "used only by live overlay buttons")
-    )]
     pub fn overlay_relocate_mode(&self) -> bool {
         self.nav.open && matches!(self.nav.tab, EditorTab::Overlay)
     }
@@ -137,10 +126,6 @@ impl DataEditor {
     ///
     /// `None` when the Overlay tab is closed, or open with no program selected
     /// (then no settings-backed buttons are hosted for drag).
-    #[cfg_attr(
-        not(feature = "overlay-buttons"),
-        allow(dead_code, reason = "used only by live overlay buttons")
-    )]
     pub fn overlay_relocate_program(&self) -> Option<&str> {
         if self.overlay_relocate_mode() {
             self.nav.selected_program.as_deref()
@@ -150,10 +135,6 @@ impl DataEditor {
     }
 
     /// Apply desktop positions from overlay drag-relocate; clears catalog point refs.
-    #[cfg_attr(
-        not(feature = "overlay-buttons"),
-        allow(dead_code, reason = "used only by live overlay buttons")
-    )]
     pub fn apply_overlay_relocations(
         &mut self,
         settings: &mut UserSettings,
@@ -205,7 +186,7 @@ impl DataEditor {
     }
 
     /// Open the editor on `tab`, selecting a program when the tab needs one.
-    pub(crate) fn open_tab(
+    pub fn open_tab(
         &mut self,
         ctx: &egui::Context,
         tab: EditorTab,
@@ -221,7 +202,7 @@ impl DataEditor {
         }
     }
 
-    pub(crate) fn open_tab_for_tests(
+    pub fn open_tab_for_tests(
         &mut self,
         tab: EditorTab,
         catalog: &ProgramCatalog,
@@ -237,12 +218,12 @@ impl DataEditor {
     }
 
     /// Prefer the focused application when creating a new model, if known.
-    pub(crate) fn set_focused_program_hint(&mut self, program: Option<String>) {
+    pub fn set_focused_program_hint(&mut self, program: Option<String>) {
         self.nav.focused_program_hint = program.filter(|p| is_editor_listed_program(p));
     }
 
     /// Select [`Self::focused_program_hint`] when creating under an entity tab.
-    pub(crate) fn prefer_focused_program_for_new(
+    pub fn prefer_focused_program_for_new(
         &mut self,
         catalog: CatalogView<'_>,
         settings: &UserSettings,
@@ -263,14 +244,14 @@ impl DataEditor {
     }
 
     /// Open on `tab`, ensure a program is selected, then create a new entity.
-    pub(crate) fn open_new(&mut self, tab: EditorTab, env: &mut DataEditorCtx<'_>) {
+    pub fn open_new(&mut self, tab: EditorTab, env: &mut DataEditorCtx<'_>) {
         self.open_tab(env.ctx, tab, env.catalog, env.settings);
         self.prefer_focused_program_for_new(CatalogView::new(env.catalog), env.settings);
         self.drafts.name.clear();
         self.on_new(env);
     }
 
-    pub(crate) fn open_program(
+    pub fn open_program(
         &mut self,
         ctx: &egui::Context,
         name: &str,
@@ -282,7 +263,7 @@ impl DataEditor {
         self.select_program(name, CatalogView::from(catalog), settings);
     }
 
-    pub(crate) fn open_entity(
+    pub fn open_entity(
         &mut self,
         ctx: &egui::Context,
         tab: EditorTab,
@@ -304,9 +285,9 @@ impl DataEditor {
         settings: &UserSettings,
     ) {
         let mut next = self.nav.tab;
-        sqyre_ui::layout::sqyre_scroll_area(
-            sqyre_ui::layout::ScrollAxis::Vertical,
-            sqyre_ui::layout::DragScroll::Never,
+        crate::layout::sqyre_scroll_area(
+            crate::layout::ScrollAxis::Vertical,
+            crate::layout::DragScroll::Never,
         )
         .id_salt("de_shell_tabs")
         .show(ui, |ui| {
@@ -321,7 +302,7 @@ impl DataEditor {
                 }
                 ui.label(egui::RichText::new(sec.label()).strong().small());
                 for &t in sec.subtabs() {
-                    if sqyre_ui::widgets::sqyre_nav_button_selected(
+                    if crate::widgets::sqyre_nav_button_selected(
                         ui,
                         t.icon(),
                         t.label(),
@@ -366,7 +347,7 @@ impl DataEditor {
     ) {
         self.ui_form_pane(ui, env, selected_macro, previews);
         self.consume_delete_selection(ui);
-        if sqyre_ui::widgets::consume_escape(ui) {
+        if crate::widgets::consume_escape(ui) {
             self.nav.open = false;
         }
     }
@@ -420,9 +401,7 @@ impl DataEditor {
             self.create_item_from_screen_cap(env, previews);
         }
         self.poll_collection_capture(ctx, env.catalog, env.icons);
-        #[cfg(feature = "native-runtime")]
         self.poll_match_check(ctx, env.catalog, previews);
-        #[cfg(feature = "native-runtime")]
         self.poll_running_programs(env);
     }
 
@@ -439,7 +418,7 @@ impl DataEditor {
             .iter()
             .map(|m| (m.name.clone(), m.tags.clone()))
             .collect();
-        match sqyre_ui::pickers::show_active_picker(
+        match crate::pickers::show_active_picker(
             env.ctx,
             &mut self.prompts.window_picker,
             &mut CatalogPaint {
@@ -495,7 +474,6 @@ impl DataEditor {
                 } else if matches!(self.nav.tab, EditorTab::MatchCheck) {
                     // Keep the selected item; only retarget the preview bounds.
                     if self.apply_search_area_bounds(CatalogView::new(env.catalog), &coord) {
-                        #[cfg(feature = "native-runtime")]
                         self.match_check.invalidate();
                     }
                 } else {
@@ -573,10 +551,7 @@ impl DataEditor {
 
         let rem = ui.available_size();
         let (body_rect, _) = ui.allocate_exact_size(
-            rem.max(egui::vec2(
-                1.0,
-                sqyre_ui::layout::metrics::MIN_SCROLL_BODY_H,
-            )),
+            rem.max(egui::vec2(1.0, crate::layout::metrics::MIN_SCROLL_BODY_H)),
             egui::Sense::hover(),
         );
 
@@ -588,15 +563,15 @@ impl DataEditor {
         );
         form_ui.set_clip_rect(body_rect.intersect(ui.clip_rect()));
         let content_w = form_ui.max_rect().width();
-        sqyre_ui::layout::show_dialog_scroll_mod(
+        crate::layout::show_dialog_scroll_mod(
             &mut form_ui,
             content_w,
             body_rect
                 .height()
-                .max(sqyre_ui::layout::metrics::MIN_SCROLL_BODY_H),
+                .max(crate::layout::metrics::MIN_SCROLL_BODY_H),
             |s| s.id_salt("data_editor_form"),
             |ui| {
-                sqyre_ui::layout::clamp_row_right_to_clip(ui);
+                crate::layout::clamp_row_right_to_clip(ui);
                 let form_w = (ui.available_width() - 1.0).max(1.0);
                 ui.set_max_width(form_w);
                 let macros: &[Macro] = env.macros;
@@ -616,12 +591,12 @@ impl DataEditor {
         );
 
         if !matches!(self.nav.tab, EditorTab::ScreenCap | EditorTab::MatchCheck) {
-            sqyre_ui::layout::float_bottom_right(ui, body_rect, |ui| {
+            crate::layout::float_bottom_right(ui, body_rect, |ui| {
                 let dirty = self.is_dirty(CatalogView::new(env.catalog), env.settings);
                 let valid = self.form_valid(env.macros.get(selected_macro));
                 let save_enabled = dirty && valid;
                 let save_clicked =
-                    sqyre_ui::widgets::dirty_action_button(ui, "Save", save_enabled).clicked();
+                    crate::widgets::dirty_action_button(ui, "Save", save_enabled).clicked();
                 let save_enter = save_enabled
                     && self.enter_commits_update(ui)
                     && ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Enter));
@@ -634,7 +609,7 @@ impl DataEditor {
                     .entity_noun()
                     .map(|noun| format!("New {noun}"))
                     .unwrap_or_else(|| "New".to_owned());
-                if sqyre_ui::widgets::add_button(ui, &new_tip, true).clicked() {
+                if crate::widgets::add_button(ui, &new_tip, true).clicked() {
                     self.on_new(env);
                 }
                 let delete_tip = self
@@ -643,7 +618,7 @@ impl DataEditor {
                     .entity_noun()
                     .map(|noun| format!("Delete {noun}"))
                     .unwrap_or_else(|| "Delete".to_owned());
-                if sqyre_ui::widgets::remove_icon_button(
+                if crate::widgets::remove_icon_button(
                     ui,
                     &delete_tip,
                     self.selected_delete_label().is_some(),
@@ -679,7 +654,7 @@ impl DataEditor {
     }
 
     /// Ask to delete the selected program / entity (list row right-click → Delete).
-    pub(crate) fn request_delete_selected(&mut self) {
+    pub fn request_delete_selected(&mut self) {
         if let Some(label) = self.selected_delete_label() {
             self.prompts.confirm = Some(PendingConfirm::Delete { label });
         }
@@ -701,27 +676,27 @@ impl DataEditor {
         !self.prompts.any_open()
             && !ui.ctx().any_popup_open()
             && !ui.ctx().text_edit_focused()
-            && sqyre_ui::layout::focus_nav::is_top_layer(ui.ctx(), ui.layer_id())
+            && crate::layout::focus_nav::is_top_layer(ui.ctx(), ui.layer_id())
     }
 
     /// Enter → Update only when this window is in front and no overlay owns the key.
     fn enter_commits_update(&self, ui: &egui::Ui) -> bool {
         !self.prompts.any_open()
             && !ui.ctx().any_popup_open()
-            && !sqyre_ui::layout::focus_nav::focused_in_layer(ui.ctx(), ui.layer_id())
-            && sqyre_ui::layout::focus_nav::is_top_layer(ui.ctx(), ui.layer_id())
+            && !crate::layout::focus_nav::focused_in_layer(ui.ctx(), ui.layer_id())
+            && crate::layout::focus_nav::is_top_layer(ui.ctx(), ui.layer_id())
     }
 
-    pub(crate) fn set_ok(&mut self, msg: impl Into<String>) {
+    pub fn set_ok(&mut self, msg: impl Into<String>) {
         self.status_banner.set_ok(msg);
     }
 
-    pub(crate) fn set_err(&mut self, msg: impl Into<String>) {
+    pub fn set_err(&mut self, msg: impl Into<String>) {
         self.status_banner.set_err(msg);
     }
 
     /// Selected program name; sets the UI error and returns `None` when unset.
-    pub(crate) fn selected_program_or_err(&mut self) -> Option<String> {
+    pub fn selected_program_or_err(&mut self) -> Option<String> {
         let prog = self.nav.selected_program.clone();
         if prog.is_none() {
             self.set_err("Select a program first.");
@@ -729,7 +704,7 @@ impl DataEditor {
         prog
     }
 
-    pub(crate) fn clear_status(&mut self) {
+    pub fn clear_status(&mut self) {
         self.status_banner.clear();
     }
 }

@@ -1,18 +1,18 @@
 //! Per-tab form buffers grouped off [`super::DataEditor`].
 
 use crate::data_editor::helpers::{overlay_hex_or_empty, rgba_color};
-use eframe::egui;
+use crate::overlay_icons;
+use egui;
 use sqyre_persist::{
     default_overlay_position, OverlayButtonConfig, OverlayVisibilityGate, OverlayVisibilityMode,
     DEFAULT_OVERLAY_BORDER_WIDTH, DEFAULT_OVERLAY_BUTTON_SIZE, DEFAULT_OVERLAY_CORNER_RADIUS,
     DEFAULT_OVERLAY_FALLBACK_SCREEN_H, DEFAULT_OVERLAY_FALLBACK_SCREEN_W,
     DEFAULT_OVERLAY_GATE_BLUR, DEFAULT_OVERLAY_GATE_INTERVAL_MS, DEFAULT_OVERLAY_GATE_TOLERANCE,
 };
-use sqyre_ui::overlay_icons;
 
 /// Overlay visibility-gate draft fields.
 #[derive(Clone, Debug, PartialEq)]
-pub(crate) struct OverlayGateFields {
+pub struct OverlayGateFields {
     pub enabled: bool,
     pub targets: Vec<String>,
     pub search_area: String,
@@ -39,7 +39,7 @@ impl Default for OverlayGateFields {
 }
 
 impl OverlayGateFields {
-    pub(crate) fn from_config(gate: &OverlayVisibilityGate) -> Self {
+    pub fn from_config(gate: &OverlayVisibilityGate) -> Self {
         Self {
             enabled: gate.is_active(),
             targets: gate.targets.clone(),
@@ -52,7 +52,7 @@ impl OverlayGateFields {
         }
     }
 
-    pub(crate) fn to_config(&self) -> OverlayVisibilityGate {
+    pub fn to_config(&self) -> OverlayVisibilityGate {
         let mut gate = OverlayVisibilityGate {
             mode: if self.enabled {
                 OverlayVisibilityMode::ShowWhenFound
@@ -71,7 +71,7 @@ impl OverlayGateFields {
         gate
     }
 
-    pub(crate) fn is_dirty_vs(&self, gate: &OverlayVisibilityGate) -> bool {
+    pub fn is_dirty_vs(&self, gate: &OverlayVisibilityGate) -> bool {
         self.enabled != gate.is_active()
             || self.targets != gate.targets
             || self.search_area.trim() != gate.search_area.trim()
@@ -85,7 +85,7 @@ impl OverlayGateFields {
 
 /// Overlay button form draft (style + placement + visibility gate).
 #[derive(Clone, Debug, PartialEq)]
-pub(crate) struct OverlayFields {
+pub struct OverlayFields {
     pub macro_name: String,
     pub enabled: bool,
     pub icon: String,
@@ -132,7 +132,7 @@ impl Default for OverlayFields {
 }
 
 impl OverlayFields {
-    pub(crate) fn apply_style_to_config(&self, btn: &mut OverlayButtonConfig) {
+    pub fn apply_style_to_config(&self, btn: &mut OverlayButtonConfig) {
         btn.corner_radius = self.corner_radius;
         btn.border_width = self.border_width;
         btn.border_color =
@@ -151,7 +151,7 @@ impl OverlayFields {
             overlay_hex_or_empty(self.icon_hover, sqyre_persist::DEFAULT_OVERLAY_ACCENT_HEX);
     }
 
-    pub(crate) fn load_style_from_config(&mut self, btn: &OverlayButtonConfig) {
+    pub fn load_style_from_config(&mut self, btn: &OverlayButtonConfig) {
         self.corner_radius = btn.corner_radius;
         self.border_width = btn.border_width;
         self.border = rgba_color(btn.border_rgba());
@@ -160,12 +160,12 @@ impl OverlayFields {
         self.icon_hover = rgba_color(btn.icon_hover_rgba());
     }
 
-    pub(crate) fn reset_style(&mut self) {
+    pub fn reset_style(&mut self) {
         let defaults = OverlayButtonConfig::new("", "");
         self.load_style_from_config(&defaults);
     }
 
-    pub(crate) fn style_is_dirty_vs(&self, btn: &OverlayButtonConfig) -> bool {
+    pub fn style_is_dirty_vs(&self, btn: &OverlayButtonConfig) -> bool {
         sqyre_domain::f32_changed(self.corner_radius, btn.corner_radius)
             || sqyre_domain::f32_changed(self.border_width, btn.border_width)
             || self.border != rgba_color(btn.border_rgba())
@@ -174,7 +174,7 @@ impl OverlayFields {
             || self.icon_hover != rgba_color(btn.icon_hover_rgba())
     }
 
-    pub(crate) fn placement_is_dirty_vs(&self, btn: &OverlayButtonConfig) -> bool {
+    pub fn placement_is_dirty_vs(&self, btn: &OverlayButtonConfig) -> bool {
         self.macro_name.trim() != btn.macro_name.trim()
             || self.enabled != btn.enabled
             || self.icon != btn.icon
@@ -187,7 +187,7 @@ impl OverlayFields {
 
 /// Mask geometry draft fields.
 #[derive(Clone, Debug, PartialEq)]
-pub(crate) struct MaskFields {
+pub struct MaskFields {
     pub shape: String,
     pub center_x: String,
     pub center_y: String,
@@ -213,7 +213,7 @@ impl Default for MaskFields {
 
 /// Shared left/top/right/bottom draft (Search Areas, Screen Cap, Match Check).
 #[derive(Clone, Debug, Default, PartialEq)]
-pub(crate) struct RectFields {
+pub struct RectFields {
     pub left: String,
     pub top: String,
     pub right: String,
@@ -221,7 +221,7 @@ pub(crate) struct RectFields {
 }
 
 impl RectFields {
-    pub(crate) fn load_displays(
+    pub fn load_displays(
         &mut self,
         left: impl Into<String>,
         top: impl Into<String>,
@@ -237,14 +237,14 @@ impl RectFields {
 
 /// Program binding draft fields.
 #[derive(Clone, Debug, Default, PartialEq)]
-pub(crate) struct ProgramFields {
+pub struct ProgramFields {
     pub process_path: String,
     pub window_title: String,
 }
 
 /// Item-specific draft fields (mask name + stack max).
 #[derive(Clone, Debug, PartialEq)]
-pub(crate) struct ItemFields {
+pub struct ItemFields {
     pub mask: String,
     pub stack_max: String,
 }
@@ -260,7 +260,7 @@ impl Default for ItemFields {
 
 /// One search area or point on the atlas draft, including whether Navigate Select skips it.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct AtlasMember {
+pub struct AtlasMember {
     pub name: String,
     pub kind: sqyre_domain::AtlasMemberKind,
     pub enabled: bool,
@@ -268,13 +268,13 @@ pub(crate) struct AtlasMember {
 
 /// Atlas member-list draft fields.
 #[derive(Clone, Debug, Default, PartialEq)]
-pub(crate) struct AtlasFields {
+pub struct AtlasFields {
     pub members: Vec<AtlasMember>,
     pub add: String,
 }
 
 impl AtlasFields {
-    pub(crate) fn member_ids(&self) -> Vec<sqyre_domain::AtlasMemberId> {
+    pub fn member_ids(&self) -> Vec<sqyre_domain::AtlasMemberId> {
         self.members
             .iter()
             .map(|member| sqyre_domain::AtlasMemberId {
@@ -284,7 +284,7 @@ impl AtlasFields {
             .collect()
     }
 
-    pub(crate) fn disabled_ids(&self) -> Vec<sqyre_domain::AtlasMemberId> {
+    pub fn disabled_ids(&self) -> Vec<sqyre_domain::AtlasMemberId> {
         self.members
             .iter()
             .filter(|member| !member.enabled)
@@ -296,7 +296,7 @@ impl AtlasFields {
     }
 
     /// Draft order and enable flags match the saved atlas.
-    pub(crate) fn matches_saved(
+    pub fn matches_saved(
         &self,
         members: &[sqyre_domain::AtlasMemberId],
         disabled: &[sqyre_domain::AtlasMemberId],
@@ -311,14 +311,14 @@ impl AtlasFields {
 
 /// Point coordinate draft fields.
 #[derive(Clone, Debug, Default, PartialEq)]
-pub(crate) struct PointFields {
+pub struct PointFields {
     pub x: String,
     pub y: String,
 }
 
 /// Editable form buffers for the currently selected entity.
 #[derive(Clone, Debug, PartialEq)]
-pub(crate) struct FormDrafts {
+pub struct FormDrafts {
     pub name: String,
     /// 1-based monitor slot for Points / Search Areas (relative coords in point/rect).
     pub monitor: u32,

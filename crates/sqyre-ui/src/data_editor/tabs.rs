@@ -2,7 +2,7 @@
 
 /// Top-level Data Editor section in the shell-left navigation.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum EditorSection {
+pub enum EditorSection {
     Programs,
     Items,
     Coordinates,
@@ -10,14 +10,14 @@ pub(crate) enum EditorSection {
 }
 
 impl EditorSection {
-    pub(crate) const ALL: &'static [EditorSection] =
+    pub const ALL: &'static [EditorSection] =
         &[Self::Programs, Self::Items, Self::Coordinates, Self::Tools];
 
     /// Tabs under this section, in menu order.
     ///
     /// The command palette opens and creates entities from this list. A tab
     /// that is not here does not appear in the editor menu or the palette.
-    pub(crate) fn subtabs(self) -> &'static [EditorTab] {
+    pub fn subtabs(self) -> &'static [EditorTab] {
         match self {
             Self::Programs => &[EditorTab::Programs, EditorTab::Overlay],
             Self::Items => &[EditorTab::Items, EditorTab::Masks],
@@ -49,7 +49,7 @@ impl EditorSection {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub(crate) enum EditorTab {
+pub enum EditorTab {
     #[default]
     Programs,
     Items,
@@ -64,14 +64,7 @@ pub(crate) enum EditorTab {
 
 impl EditorTab {
     /// Every tab. The section menu ([`EditorSection::subtabs`]) must list each one.
-    #[cfg_attr(
-        not(test),
-        expect(
-            dead_code,
-            reason = "tests assert the section menu lists every variant"
-        )
-    )]
-    pub(crate) const ALL: &'static [EditorTab] = &[
+    pub const ALL: &'static [EditorTab] = &[
         Self::Programs,
         Self::Items,
         Self::Masks,
@@ -84,7 +77,7 @@ impl EditorTab {
     ];
 
     /// Editor menu order: section bar, then each section's tabs.
-    pub(crate) fn menu_order() -> impl Iterator<Item = EditorTab> {
+    pub fn menu_order() -> impl Iterator<Item = EditorTab> {
         EditorSection::ALL
             .iter()
             .copied()
@@ -92,7 +85,7 @@ impl EditorTab {
     }
 
     /// User-visible tab title (never camelCase enum / wire names).
-    pub(crate) fn label(self) -> &'static str {
+    pub fn label(self) -> &'static str {
         match self {
             Self::Programs => "Programs",
             Self::Items => "Items",
@@ -107,34 +100,30 @@ impl EditorTab {
     }
 
     /// Semantic glyph prefixed onto command-palette tab choices. Entity tabs use the
-    /// canonical [`sqyre_ui::icons`] glyph so the same model looks the same
+    /// canonical [`crate::icons`] glyph so the same model looks the same
     /// app-wide.
-    pub(crate) fn icon(self) -> &'static str {
+    pub fn icon(self) -> &'static str {
         use egui_phosphor::regular::*;
         match self {
-            Self::Programs => sqyre_ui::icons::PROGRAM,
-            Self::Items => sqyre_ui::icons::ITEM,
-            Self::Masks => sqyre_ui::icons::MASK,
+            Self::Programs => crate::icons::PROGRAM,
+            Self::Items => crate::icons::ITEM,
+            Self::Masks => crate::icons::MASK,
             Self::ScreenCap => CAMERA,
             Self::MatchCheck => MAGNIFYING_GLASS,
-            Self::Points => sqyre_ui::icons::POINT,
-            Self::SearchAreas => sqyre_ui::icons::SEARCH_AREA,
-            Self::Atlases => sqyre_ui::icons::ATLAS,
-            Self::Overlay => sqyre_ui::icons::OVERLAY,
+            Self::Points => crate::icons::POINT,
+            Self::SearchAreas => crate::icons::SEARCH_AREA,
+            Self::Atlases => crate::icons::ATLAS,
+            Self::Overlay => crate::icons::OVERLAY,
         }
     }
 
     /// Capture / match tools that need a desktop runtime.
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "helper retained for tests / editor-only builds")
-    )]
-    pub(crate) fn is_desktop_only(self) -> bool {
+    pub fn is_desktop_only(self) -> bool {
         matches!(self, Self::ScreenCap | Self::MatchCheck)
     }
 
     /// Search words for the command palette's "Open {tab}" row.
-    pub(crate) fn palette_keywords(self) -> &'static [&'static str] {
+    pub fn palette_keywords(self) -> &'static [&'static str] {
         match self {
             Self::Programs => &["program", "model", "goto"],
             Self::Items => &["item", "model", "goto"],
@@ -164,7 +153,7 @@ impl EditorTab {
 
     /// "New Item", "New Search Area", "New Overlay Button". Tools that do not
     /// create an entity return `None`.
-    pub(crate) fn new_entity_title(self) -> Option<String> {
+    pub fn new_entity_title(self) -> Option<String> {
         let noun = self.entity_noun()?;
         let titled = noun
             .split(' ')
@@ -183,7 +172,7 @@ impl EditorTab {
     /// Entity noun for this tab (`item “foo”` in the delete confirmation,
     /// `New item` in the footer button's a11y name). `None` when the tab has
     /// no creatable/deletable entity kind.
-    pub(crate) fn entity_noun(self) -> Option<&'static str> {
+    pub fn entity_noun(self) -> Option<&'static str> {
         match self {
             Self::Programs => Some("program"),
             Self::Items => Some("item"),
@@ -205,7 +194,7 @@ impl EditorTab {
 ///
 /// The Programs tab always lists programs, so it has no scope choice.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub(crate) enum SearchScope {
+pub enum SearchScope {
     /// Flat list of the selected program's entities (default).
     #[default]
     SelectedProgram,
@@ -214,7 +203,7 @@ pub(crate) enum SearchScope {
 }
 
 impl SearchScope {
-    pub(crate) const ALL: &'static [SearchScope] = &[Self::SelectedProgram, Self::AllPrograms];
+    pub const ALL: &'static [SearchScope] = &[Self::SelectedProgram, Self::AllPrograms];
 
     pub(super) fn label(self) -> &'static str {
         match self {

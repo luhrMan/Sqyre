@@ -4,17 +4,15 @@
 //! `viz_fail`, `viz_within`) — not status `danger` / `warning` /
 //! `success`, which are reserved for chrome and banners.
 
-#[cfg(feature = "native-runtime")]
 #[expect(
     clippy::too_many_arguments,
     reason = "pixel-check helpers share LTRB, match settings, and cache payloads"
 )]
 mod inner;
 
-#[cfg(feature = "native-runtime")]
-pub(crate) use inner::*;
+pub use inner::*;
 
-#[cfg(all(test, feature = "native-runtime"))]
+#[cfg(test)]
 mod tests {
     use super::inner::{
         arm_live_cycle, closeness_percent, collect_tolerance_matches, coords_displayable,
@@ -266,11 +264,11 @@ mod tests {
     /// Reports every cell as a peak so the test exercises score filtering only.
     struct EveryCell;
 
-    impl sqyre_ui::match_engine::MatchEngine for EveryCell {
+    impl crate::match_engine::MatchEngine for EveryCell {
         fn match_template(
             &self,
-            _req: sqyre_ui::match_engine::MatchRequest<'_>,
-        ) -> Result<sqyre_ui::match_engine::MatchOutput, sqyre_ports::PortError> {
+            _req: crate::match_engine::MatchRequest<'_>,
+        ) -> Result<crate::match_engine::MatchOutput, sqyre_ports::PortError> {
             Err(sqyre_ports::PortError::not_configured("test"))
         }
 

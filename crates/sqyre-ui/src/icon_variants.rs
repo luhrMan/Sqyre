@@ -170,7 +170,6 @@ pub fn add_variant(
 }
 
 /// Write `img` as a new variant PNG. The first variant is always named `Original`.
-#[cfg(any(test, feature = "native-runtime"))]
 pub fn add_variant_image(
     catalog: CatalogView<'_>,
     program: &str,
@@ -244,7 +243,7 @@ pub fn delete_variant(
 fn invalidate_item_templates(catalog: CatalogView<'_>, program: &str, item: &str) {
     let prefix = catalog.icons_dir(program).join(item);
     sqyre_persist::invalidate_icon_fs_cache_under(&prefix);
-    sqyre_ui::host::get().search_images_changed(&prefix);
+    crate::host::get().search_images_changed(&prefix);
 }
 
 #[cfg(test)]

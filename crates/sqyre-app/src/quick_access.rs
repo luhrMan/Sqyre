@@ -1,6 +1,5 @@
 //! Edge-docked quick-access hub: brand button + inward half-circle actions.
 
-use crate::data_editor::EditorTab;
 use crate::SqyreApp;
 use eframe::egui;
 use sqyre_persist::QUICK_ACCESS_HUB_ID;
@@ -9,6 +8,7 @@ use sqyre_persist::{
     snap_hub_xy_to_monitor, HubEdge, OverlayButtonConfig, DEFAULT_OVERLAY_ACCENT_HEX,
     DEFAULT_OVERLAY_BORDER_WIDTH, DEFAULT_OVERLAY_ICON_HEX, QUICK_ACCESS_HUB_ICON,
 };
+use sqyre_ui::data_editor::EditorTab;
 
 /// Fire tokens for radial satellites (also used as overlay button ids).
 pub(crate) const HUB_NEW_POINT: &str = "__sqyre_hub_new_point";

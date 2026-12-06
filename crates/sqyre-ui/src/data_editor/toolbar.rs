@@ -4,9 +4,9 @@
 
 use super::tabs::{EditorTab, SearchScope};
 use super::DataEditor;
-use eframe::egui;
+use crate::icon_cache::IconCache;
+use egui;
 use sqyre_persist::{CatalogView, ProgramCatalog, UserSettings};
-use sqyre_ui::icon_cache::IconCache;
 
 impl DataEditor {
     /// Entity-list chrome for the shell right panel (tabs live on the left).
@@ -22,8 +22,9 @@ impl DataEditor {
         ui.horizontal(|ui| {
             self.program_selector(ui, CatalogView::new(catalog), icons, settings);
             let just_opened = self.ui_search_toggle(ui);
-            #[cfg(feature = "native-runtime")]
-            self.ui_add_running_programs(ui);
+            if crate::host::get().has_capture() {
+                self.ui_add_running_programs(ui);
+            }
             self.ui_list_scope(ui);
             self.paint_list_expand_collapse(ui, CatalogView::new(catalog));
             self.ui_items_sort(ui, catalog, icons, settings);
@@ -41,14 +42,14 @@ impl DataEditor {
             return;
         }
         // Tinted while a non-default scope is active since the icon can't show the selection.
-        let scope_btn = ui.add(sqyre_ui::widgets::IconButton::new(
+        let scope_btn = ui.add(crate::widgets::IconButton::new(
             egui_phosphor::regular::FUNNEL,
             "List scope",
             (self.nav.search_scope != SearchScope::SelectedProgram)
-                .then_some(sqyre_ui::theme::tokens().accent),
+                .then_some(crate::theme::tokens().accent),
         ));
         let mut scope = self.nav.search_scope;
-        sqyre_ui::widgets::context_menu_popup(
+        crate::widgets::context_menu_popup(
             ui,
             scope_btn.id.with("scope_menu"),
             scope_btn.clicked(),
@@ -70,11 +71,11 @@ impl DataEditor {
     /// (so the caller can focus the freshly-shown field).
     fn ui_search_toggle(&mut self, ui: &mut egui::Ui) -> bool {
         let (tip, color) = if self.nav.search_open {
-            ("Hide search", Some(sqyre_ui::theme::tokens().accent))
+            ("Hide search", Some(crate::theme::tokens().accent))
         } else {
             ("Search this tab's list", None)
         };
-        let toggle = ui.add(sqyre_ui::widgets::IconButton::new(
+        let toggle = ui.add(crate::widgets::IconButton::new(
             egui_phosphor::regular::MAGNIFYING_GLASS,
             tip,
             color,
@@ -89,22 +90,21 @@ impl DataEditor {
     /// Programs-tab control that adds one catalog entry per open window.
     /// Sits immediately right of the search toggle, with a spinner while the
     /// window list is loading.
-    #[cfg(feature = "native-runtime")]
     fn ui_add_running_programs(&mut self, ui: &mut egui::Ui) {
         if !matches!(self.nav.tab, EditorTab::Programs) {
             return;
         }
         let pending = self.add_running_programs_pending();
         if pending {
-            sqyre_ui::widgets::brand_spinner(ui);
+            crate::widgets::brand_spinner(ui);
         }
         if ui
             .add_enabled(
                 !pending,
-                sqyre_ui::widgets::IconButton::new(
+                crate::widgets::IconButton::new(
                     egui_phosphor::regular::PERSON_SIMPLE_RUN,
-                    sqyre_ui::help_text::ED_ADD_ALL_PROGRAMS,
-                    Some(sqyre_ui::theme::tokens().run_start),
+                    crate::help_text::ED_ADD_ALL_PROGRAMS,
+                    Some(crate::theme::tokens().run_start),
                 ),
             )
             .clicked()
@@ -126,11 +126,11 @@ impl DataEditor {
             return;
         }
         use sqyre_domain::CatalogItemSort as Sort;
-        let sort_btn = ui.add(sqyre_ui::widgets::IconButton::new(
+        let sort_btn = ui.add(crate::widgets::IconButton::new(
             egui_phosphor::regular::SORT_ASCENDING,
             "Sort items",
             (settings.ui.data_editor_items_sort != Sort::NameAsc)
-                .then_some(sqyre_ui::theme::tokens().accent),
+                .then_some(crate::theme::tokens().accent),
         ));
         // `Popup` (not `Menu`) kind + `parent_popup`: picking a radio,
         // editing the tag chips, clicking a tag suggestion, or using a
@@ -148,7 +148,7 @@ impl DataEditor {
             open = !open;
         }
         let mut sort_changed = false;
-        sqyre_ui::widgets::parent_popup(
+        crate::widgets::parent_popup(
             egui::Popup::new(
                 sort_menu_id,
                 ui.ctx().clone(),
@@ -172,17 +172,16 @@ impl DataEditor {
                     // Stroke only — menu rows already have item_spacing.
                     ui.add(egui::Separator::default().spacing(0.0));
                     ui.label(egui::RichText::new("Tag priority").strong().small());
-                    let suggestions = sqyre_ui::editor_programs::collect_all_item_tags(
-                        CatalogView::from(catalog),
-                    );
+                    let suggestions =
+                        crate::editor_programs::collect_all_item_tags(CatalogView::from(catalog));
                     let program_icons =
                         icons.program_name_icons(ui.ctx(), CatalogView::from(catalog));
-                    let edit = sqyre_ui::widgets::tag_chip_editor(
+                    let edit = crate::widgets::tag_chip_editor(
                         ui,
                         &mut settings.ui.data_editor_items_tag_priority,
                         &mut self.nav.items_tag_priority_draft,
                         &suggestions,
-                        sqyre_ui::widgets::TagChipOptions {
+                        crate::widgets::TagChipOptions {
                             enabled: true,
                             show_add_button: true,
                             label_name: None,
@@ -212,7 +211,7 @@ impl DataEditor {
             if let Err(e) = settings.save_default() {
                 self.set_err(format!(
                     "Failed to save item sort: {}",
-                    sqyre_ui::widgets::status_banner::user_error_detail(&e)
+                    crate::widgets::status_banner::user_error_detail(&e)
                 ));
             }
         }
@@ -225,13 +224,13 @@ impl DataEditor {
         // Hug the query text but stay clear of the tab strip. The header
         // already has a magnifier toggle, so this is a plain labeled edit —
         // not [`search_field`] (which adds another magnifier + pair chrome).
-        let width = sqyre_ui::widgets::name_edit_width(ui, &self.nav.search, &hint)
+        let width = crate::widgets::name_edit_width(ui, &self.nav.search, &hint)
             .min((ui.available_width() * 0.45).max(80.0));
-        let resp = sqyre_ui::widgets::hint_labeled_text_edit(
+        let resp = crate::widgets::hint_labeled_text_edit(
             ui,
             &mut self.nav.search,
             &hint,
-            sqyre_ui::widgets::HintLabeledEditOpts {
+            crate::widgets::HintLabeledEditOpts {
                 // Stable id: the toggling field would otherwise drop keyboard focus.
                 id: Some(egui::Id::new("de_header_search")),
                 desired_width: Some(width),

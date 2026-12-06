@@ -1,9 +1,9 @@
 //! Drain native overlay-button context-menu actions into the Data Editor.
 
-use crate::data_editor::EditorTab;
 use crate::SqyreApp;
 use eframe::egui;
 use sqyre_overlay::OverlayButtonContextAction;
+use sqyre_ui::data_editor::EditorTab;
 
 impl SqyreApp {
     /// Apply Open settings / Disable picks from overlay hosts.

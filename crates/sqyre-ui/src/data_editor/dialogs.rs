@@ -3,16 +3,16 @@
 //! Draw methods return the user's decision; [`super::DataEditor`] applies it, so this
 //! module never imports the editor and can be exercised with a bare `egui::Context`.
 
-use eframe::egui;
+use crate::data_editor_preview::variant_display_label;
+use crate::icon_cache::IconCache;
+use crate::layout::ViewportScaleEvent;
+use crate::pickers::ActivePicker;
+use egui;
 use sqyre_persist::CatalogView;
-use sqyre_ui::data_editor_preview::variant_display_label;
-use sqyre_ui::icon_cache::IconCache;
-use sqyre_ui::layout::ViewportScaleEvent;
-use sqyre_ui::pickers::ActivePicker;
 use std::path::PathBuf;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) enum PendingConfirm {
+pub enum PendingConfirm {
     Delete {
         label: String,
     },
@@ -32,21 +32,21 @@ pub(crate) enum PendingConfirm {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) enum VariantPrompt {
+pub enum VariantPrompt {
     /// Ask for a name before adding a non-first variant.
     Name { source: PathBuf },
 }
 
 /// Selection the confirm body describes (program icon, mask entity name).
 #[derive(Debug, Clone, Copy, Default)]
-pub(crate) struct ConfirmSubject<'a> {
+pub struct ConfirmSubject<'a> {
     pub program: Option<&'a str>,
     pub entity: Option<&'a str>,
 }
 
 /// Modal prompt state owned by the Data Editor.
 #[derive(Debug, Default)]
-pub(crate) struct EditorPrompts {
+pub struct EditorPrompts {
     pub confirm: Option<PendingConfirm>,
     pub variant_prompt: Option<VariantPrompt>,
     pub variant_name_draft: String,
@@ -60,7 +60,7 @@ pub(crate) struct EditorPrompts {
 
 impl EditorPrompts {
     /// Any prompt that owns keyboard input (Enter / Delete) over the editor body.
-    pub(crate) fn any_open(&self) -> bool {
+    pub fn any_open(&self) -> bool {
         self.confirm.is_some()
             || self.variant_prompt.is_some()
             || self.window_picker.is_open()
@@ -68,23 +68,23 @@ impl EditorPrompts {
     }
 
     /// Close prompts tied to the current entity selection.
-    pub(crate) fn clear_entity_prompts(&mut self) {
+    pub fn clear_entity_prompts(&mut self) {
         self.variant_prompt = None;
         self.overlay_icon_picker_for = None;
     }
 
-    pub(crate) fn ask_variant_name(&mut self, source: PathBuf) {
+    pub fn ask_variant_name(&mut self, source: PathBuf) {
         self.variant_name_draft.clear();
         self.variant_prompt = Some(VariantPrompt::Name { source });
     }
 
-    pub(crate) fn open_overlay_icon_picker(&mut self, button_id: String) {
+    pub fn open_overlay_icon_picker(&mut self, button_id: String) {
         self.overlay_icon_search.clear();
         self.overlay_icon_picker_for = Some(button_id);
     }
 
     /// Draw the pending confirm; returns it once the user confirms.
-    pub(crate) fn draw_confirm(
+    pub fn draw_confirm(
         &mut self,
         ctx: &egui::Context,
         catalog: CatalogView<'_>,
@@ -102,13 +102,13 @@ impl EditorPrompts {
                 ("Overwrite", "Overwrite")
             }
         };
-        let mut outcome = sqyre_ui::widgets::ConfirmCancel::None;
-        let open = sqyre_ui::layout::confirm_window(ctx, title, pending_scale, |ui| {
+        let mut outcome = crate::widgets::ConfirmCancel::None;
+        let open = crate::layout::confirm_window(ctx, title, pending_scale, |ui| {
             match &confirm {
                 PendingConfirm::Delete { label } => {
                     ui.horizontal(|ui| {
                         if let Some(prog) = subject.program {
-                            sqyre_ui::icon_cache::paint_program_icon(ui, catalog, icons, prog);
+                            crate::icon_cache::paint_program_icon(ui, catalog, icons, prog);
                         }
                         ui.label(format!("Delete {label}? This cannot be undone."));
                     });
@@ -137,18 +137,18 @@ impl EditorPrompts {
                     ));
                 }
             }
-            outcome = sqyre_ui::widgets::confirm_cancel_row(ui, confirm_label, true);
+            outcome = crate::widgets::confirm_cancel_row(ui, confirm_label, true);
         });
         match outcome {
-            sqyre_ui::widgets::ConfirmCancel::Confirm => {
+            crate::widgets::ConfirmCancel::Confirm => {
                 self.confirm = None;
                 Some(confirm)
             }
-            sqyre_ui::widgets::ConfirmCancel::Cancel => {
+            crate::widgets::ConfirmCancel::Cancel => {
                 self.confirm = None;
                 None
             }
-            sqyre_ui::widgets::ConfirmCancel::None => {
+            crate::widgets::ConfirmCancel::None => {
                 if !open {
                     self.confirm = None;
                 }
@@ -158,7 +158,7 @@ impl EditorPrompts {
     }
 
     /// Draw the variant-name prompt; returns `(name, source)` on submit.
-    pub(crate) fn draw_variant_name_prompt(
+    pub fn draw_variant_name_prompt(
         &mut self,
         ctx: &egui::Context,
         pending_scale: Option<&ViewportScaleEvent>,
@@ -168,14 +168,14 @@ impl EditorPrompts {
         };
         let mut submit = false;
         let mut cancel = false;
-        let open = sqyre_ui::layout::confirm_window(ctx, "Add Icon Variant", pending_scale, |ui| {
+        let open = crate::layout::confirm_window(ctx, "Add Icon Variant", pending_scale, |ui| {
             ui.label("Variant name");
-            let name_w = sqyre_ui::widgets::name_edit_width(ui, &self.variant_name_draft, "");
+            let name_w = crate::widgets::name_edit_width(ui, &self.variant_name_draft, "");
             ui.add(egui::TextEdit::singleline(&mut self.variant_name_draft).desired_width(name_w));
-            match sqyre_ui::widgets::confirm_cancel_row(ui, "Add", true) {
-                sqyre_ui::widgets::ConfirmCancel::Cancel => cancel = true,
-                sqyre_ui::widgets::ConfirmCancel::Confirm => submit = true,
-                sqyre_ui::widgets::ConfirmCancel::None => {}
+            match crate::widgets::confirm_cancel_row(ui, "Add", true) {
+                crate::widgets::ConfirmCancel::Cancel => cancel = true,
+                crate::widgets::ConfirmCancel::Confirm => submit = true,
+                crate::widgets::ConfirmCancel::None => {}
             }
         });
         if !open || cancel || submit {

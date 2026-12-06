@@ -1,16 +1,16 @@
 //! Overlay button settings persist + icon picker window.
 
 use super::DataEditor;
-use eframe::egui;
+use crate::overlay_icons;
+use egui;
 use sqyre_persist::{
     default_overlay_position, ProgramCatalog, UserSettings, DEFAULT_OVERLAY_BUTTON_SIZE,
     DEFAULT_OVERLAY_FALLBACK_SCREEN_H, DEFAULT_OVERLAY_FALLBACK_SCREEN_W,
 };
-use sqyre_ui::overlay_icons;
 
 /// Primary-monitor desktop rect `(x, y, w, h)` for centering new overlay buttons.
-pub(crate) fn primary_overlay_screen_rect(catalog: &ProgramCatalog) -> (f32, f32, f32, f32) {
-    if let Some(r) = sqyre_ui::host::get()
+pub fn primary_overlay_screen_rect(catalog: &ProgramCatalog) -> (f32, f32, f32, f32) {
+    if let Some(r) = crate::host::get()
         .monitors()
         .preferred_rects()
         .into_iter()
@@ -35,18 +35,18 @@ pub(crate) fn primary_overlay_screen_rect(catalog: &ProgramCatalog) -> (f32, f32
 }
 
 /// Centered default `(x, y)` for a new overlay button on the primary monitor.
-pub(crate) fn default_overlay_xy(catalog: &ProgramCatalog, index: usize) -> (f32, f32) {
+pub fn default_overlay_xy(catalog: &ProgramCatalog, index: usize) -> (f32, f32) {
     let (sx, sy, sw, sh) = primary_overlay_screen_rect(catalog);
     default_overlay_position(sx, sy, sw, sh, DEFAULT_OVERLAY_BUTTON_SIZE, index)
 }
 
 impl DataEditor {
-    pub(crate) fn persist_overlay_settings(&mut self, settings: &mut UserSettings) -> bool {
+    pub fn persist_overlay_settings(&mut self, settings: &mut UserSettings) -> bool {
         settings.clamp();
         if let Err(e) = settings.save_default() {
             self.set_err(format!(
                 "Failed to save overlay settings: {}",
-                sqyre_ui::widgets::status_banner::user_error_detail(&e)
+                crate::widgets::status_banner::user_error_detail(&e)
             ));
             false
         } else {
@@ -57,8 +57,7 @@ impl DataEditor {
 
     /// Set `enabled` on an overlay button by id; syncs the open form when selected.
     /// Returns whether a matching button was found.
-    #[cfg(any(all(feature = "native-runtime", feature = "overlay-buttons"), test))]
-    pub(crate) fn set_overlay_button_enabled(
+    pub fn set_overlay_button_enabled(
         &mut self,
         settings: &mut UserSettings,
         id: &str,
@@ -80,15 +79,13 @@ impl DataEditor {
     }
 
     /// Keep the open overlay form in sync when a referenced macro is renamed.
-    pub(crate) fn rename_overlay_form_macro(&mut self, old_name: &str, new_name: &str) {
+    pub fn rename_overlay_form_macro(&mut self, old_name: &str, new_name: &str) {
         if self.drafts.overlay.macro_name == old_name {
             self.drafts.overlay.macro_name = new_name.to_string();
         }
     }
 
-    pub(crate) fn apply_overlay_update(&mut self, settings: &mut UserSettings, ppp: f32) {
-        #[cfg(not(all(feature = "native-runtime", feature = "overlay-buttons")))]
-        let _ = ppp;
+    pub fn apply_overlay_update(&mut self, settings: &mut UserSettings, ppp: f32) {
         let Some(id) = self.nav.selected_entity.clone() else {
             self.set_err("Select an overlay button first.");
             return;
@@ -129,17 +126,12 @@ impl DataEditor {
                 sqyre_persist::MAX_OVERLAY_CORNER_RADIUS,
             );
             // Persist edge-docked coords so form X/Y match what the face shows.
-            #[cfg(all(feature = "native-runtime", feature = "overlay-buttons"))]
-            {
-                let size_px = (btn.size * ppp.max(0.01)).round().max(1.0);
-                let (mon_x, mon_y, mon_w, mon_h) =
-                    sqyre_ui::desktop::monitor_for_point(btn.x, btn.y);
-                let _ = sqyre_persist::snap_hub_button_to_monitor(
-                    btn, mon_x, mon_y, mon_w, mon_h, size_px,
-                );
-                self.drafts.overlay.x = btn.x;
-                self.drafts.overlay.y = btn.y;
-            }
+            let size_px = (btn.size * ppp.max(0.01)).round().max(1.0);
+            let (mon_x, mon_y, mon_w, mon_h) = crate::desktop::monitor_for_point(btn.x, btn.y);
+            let _ =
+                sqyre_persist::snap_hub_button_to_monitor(btn, mon_x, mon_y, mon_w, mon_h, size_px);
+            self.drafts.overlay.x = btn.x;
+            self.drafts.overlay.y = btn.y;
         } else {
             btn.program = prog;
             btn.macro_name = self.drafts.overlay.macro_name.trim().to_string();
@@ -157,11 +149,11 @@ impl DataEditor {
         }
     }
 
-    pub(crate) fn draw_overlay_icon_picker(
+    pub fn draw_overlay_icon_picker(
         &mut self,
         ctx: &egui::Context,
         settings: &mut UserSettings,
-        pending_scale: Option<&sqyre_ui::layout::ViewportScaleEvent>,
+        pending_scale: Option<&crate::layout::ViewportScaleEvent>,
     ) {
         let Some(button_id) = self.prompts.overlay_icon_picker_for.clone() else {
             return;
@@ -180,17 +172,17 @@ impl DataEditor {
         // Bounds only (no Window scroll). `fill_resize_body` pins content to the
         // Resize region so fill widgets cannot ratchet/lock the window size.
         // Salt bump drops huge sizes persisted from earlier ratchets.
-        let constrain = sqyre_ui::layout::dialog_constrain_rect(ctx).size();
+        let constrain = crate::layout::dialog_constrain_rect(ctx).size();
         let picker_id = egui::Id::new(("overlay_icon_picker", "resize_v4"));
         // When viewport-scaling, skip the tighter max override so the one-frame
         // min==max clamp from fit_dialog_popup is not widened/undone.
-        let window = sqyre_ui::layout::fit_dialog_popup(
+        let window = crate::layout::fit_dialog_popup(
             egui::Window::new("Choose overlay icon")
                 .open(&mut open)
                 .collapsible(false)
                 .resizable(true)
                 .default_size([420.0, 480.0])
-                .min_size(sqyre_ui::layout::FLOATER_MIN_MODAL)
+                .min_size(crate::layout::FLOATER_MIN_MODAL)
                 .default_pos(egui::pos2(120.0, 80.0)),
             ctx,
             picker_id,
@@ -203,8 +195,8 @@ impl DataEditor {
             window.max_size(egui::vec2(constrain.x.min(720.0), constrain.y.min(900.0)))
         };
         window.show(ctx, |ui| {
-            let body = sqyre_ui::layout::fill_resize_body(ui, |ui| {
-                sqyre_ui::help::label(ui, egui_phosphor::regular::SMILEY, "Icons");
+            let body = crate::layout::fill_resize_body(ui, |ui| {
+                crate::help::label(ui, egui_phosphor::regular::SMILEY, "Icons");
                 if let Some(id) = overlay_icons::show_icon_picker_grid(
                     ui,
                     &current,
@@ -214,8 +206,8 @@ impl DataEditor {
                     close = true;
                 }
             });
-            sqyre_ui::help::tip(body, sqyre_ui::help::DE_OVERLAY_ICON_PICKER);
-            close |= sqyre_ui::widgets::consume_escape(ui);
+            crate::help::tip(body, crate::help::DE_OVERLAY_ICON_PICKER);
+            close |= crate::widgets::consume_escape(ui);
         });
         if !open || close {
             self.prompts.overlay_icon_picker_for = None;

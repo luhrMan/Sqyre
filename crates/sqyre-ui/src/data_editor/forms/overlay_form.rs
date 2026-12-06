@@ -27,7 +27,7 @@ impl DataEditor {
             .is_some_and(sqyre_persist::is_quick_access_hub_id);
         let icon = overlay_icons::resolve(&self.drafts.overlay.icon);
         let field_name = if hub { "Brand" } else { icon.label };
-        sqyre_ui::layout::pair_labeled(ui, egui_phosphor::regular::SMILEY, field_name, |ui| {
+        crate::layout::pair_labeled(ui, egui_phosphor::regular::SMILEY, field_name, |ui| {
             let mut preview_cfg = OverlayButtonConfig::new(
                 if hub {
                     sqyre_persist::QUICK_ACCESS_HUB_ID
@@ -64,14 +64,14 @@ impl DataEditor {
             ui.weak("Drag on screen to move; snaps to a screen edge.");
         } else {
             let macro_names: Vec<String> = macros.iter().map(|m| m.name.clone()).collect();
-            let _ = sqyre_ui::widgets::labeled_searchable_combo(
+            let _ = crate::widgets::labeled_searchable_combo(
                 ui,
-                sqyre_ui::icons::MACRO,
+                crate::icons::MACRO,
                 "Macro",
                 help::DE_OVERLAY_MACRO,
                 "overlay_form_macro",
                 &mut self.drafts.overlay.macro_name,
-                sqyre_ui::widgets::SearchableComboOpts {
+                crate::widgets::SearchableComboOpts {
                     options: &macro_names,
                     empty_text: "(pick macro)",
                     none_label: Some(sqyre_domain::EMPTY_NONE),
@@ -85,8 +85,8 @@ impl DataEditor {
             );
         }
         if !hub {
+            use crate::pickers::CoordKind;
             use sqyre_domain::CoordinateRef;
-            use sqyre_ui::pickers::CoordKind;
             let point_val = self.drafts.overlay.point.clone();
             let point = CoordinateRef(point_val.clone());
             let display = if point.is_empty() {
@@ -96,15 +96,15 @@ impl DataEditor {
             };
             let clear_tip = (!point_val.is_empty())
                 .then_some("Clear — use manual X/Y instead of a catalog point");
-            if sqyre_ui::pickers::coord_ref_field(
+            if crate::pickers::coord_ref_field(
                 ui,
                 catalog,
                 icons,
                 &mut self.prompts.window_picker,
                 CoordKind::Point,
                 &point_val,
-                sqyre_ui::pickers::CoordRefFieldOpts {
-                    icon: sqyre_ui::icons::POINT,
+                crate::pickers::CoordRefFieldOpts {
+                    icon: crate::icons::POINT,
                     pick_tip: "Pick point…",
                     display,
                     program: point.program(),
@@ -132,8 +132,8 @@ impl DataEditor {
         }
         let point_set = !hub && !self.drafts.overlay.point.trim().is_empty();
         ui.add_enabled_ui(!point_set, |ui| {
-            sqyre_ui::layout::wrapped_row(ui, |ui| {
-                sqyre_ui::widgets::drag_field(
+            crate::layout::wrapped_row(ui, |ui| {
+                crate::widgets::drag_field(
                     ui,
                     egui_phosphor::regular::ARROWS_HORIZONTAL,
                     "X",
@@ -145,7 +145,7 @@ impl DataEditor {
                     &mut self.drafts.overlay.x,
                     |d| d.speed(1.0).suffix(" px"),
                 );
-                sqyre_ui::widgets::drag_field(
+                crate::widgets::drag_field(
                     ui,
                     egui_phosphor::regular::ARROWS_VERTICAL,
                     "Y",
@@ -168,7 +168,7 @@ impl DataEditor {
             ui.weak(format!("Position from point → ({rx:.0}, {ry:.0})"));
         }
         if hub {
-            sqyre_ui::widgets::drag_field(
+            crate::widgets::drag_field(
                 ui,
                 egui_phosphor::regular::RULER,
                 "Size",
@@ -183,7 +183,7 @@ impl DataEditor {
             {
                 let mut opacity = i32::from(self.drafts.overlay.icon_color.a());
                 let before = opacity;
-                sqyre_ui::widgets::drag_field(
+                crate::widgets::drag_field(
                     ui,
                     egui_phosphor::regular::DROP,
                     "Opacity",
@@ -203,7 +203,7 @@ impl DataEditor {
             }
             return false;
         }
-        sqyre_ui::layout::collapsible_section(
+        crate::layout::collapsible_section(
             ui,
             "Show only when image found",
             "de_overlay_gate",
@@ -216,7 +216,7 @@ impl DataEditor {
                 });
                 ui.add_enabled_ui(self.drafts.overlay.gate.enabled, |ui| {
                     {
-                        use sqyre_ui::pickers::CoordKind;
+                        use crate::pickers::CoordKind;
                         let area_val = self.drafts.overlay.gate.search_area.clone();
                         let area = CoordinateRef(area_val.clone());
                         let display = if area.is_empty() {
@@ -225,15 +225,15 @@ impl DataEditor {
                             area.as_str()
                         };
                         let clear_tip = (!area_val.is_empty()).then_some("Clear search area");
-                        if sqyre_ui::pickers::coord_ref_field(
+                        if crate::pickers::coord_ref_field(
                             ui,
                             catalog,
                             icons,
                             &mut self.prompts.window_picker,
                             CoordKind::SearchArea,
                             &area_val,
-                            sqyre_ui::pickers::CoordRefFieldOpts {
-                                icon: sqyre_ui::icons::SEARCH_AREA,
+                            crate::pickers::CoordRefFieldOpts {
+                                icon: crate::icons::SEARCH_AREA,
                                 pick_tip: "Pick search area…",
                                 display,
                                 program: area.program(),
@@ -259,23 +259,22 @@ impl DataEditor {
                             self.drafts.overlay.gate.search_area.clear();
                         }
                     }
-                    sqyre_ui::layout::pair_leading(
+                    crate::layout::pair_leading(
                         ui,
                         |ui| {
-                            if sqyre_ui::widgets::entity_pick_button(
+                            if crate::widgets::entity_pick_button(
                                 ui,
-                                sqyre_ui::icons::ITEM,
+                                crate::icons::ITEM,
                                 "Add / edit gate items",
                             )
                             .clicked()
                             {
-                                self.prompts.window_picker =
-                                    sqyre_ui::pickers::ActivePicker::Items {
-                                        search: String::new(),
-                                        staged: self.drafts.overlay.gate.targets.clone(),
-                                        staged_tags: None,
-                                        inclusion_sort: None,
-                                    };
+                                self.prompts.window_picker = crate::pickers::ActivePicker::Items {
+                                    search: String::new(),
+                                    staged: self.drafts.overlay.gate.targets.clone(),
+                                    staged_tags: None,
+                                    inclusion_sort: None,
+                                };
                             }
                         },
                         |ui| {
@@ -299,14 +298,14 @@ impl DataEditor {
                         let mut on_remove = |i| {
                             remove = Some(i);
                         };
-                        sqyre_ui::pickers::paint_even_icon_grid(
+                        crate::pickers::paint_even_icon_grid(
                             ui,
                             catalog,
                             icons,
                             &snapshot,
                             |_| true,
-                            sqyre_ui::pickers::IconGridKind::Targets { removable: true },
-                            sqyre_ui::pickers::IconGridOps {
+                            crate::pickers::IconGridKind::Targets { removable: true },
+                            crate::pickers::IconGridOps {
                                 on_remove: Some(&mut on_remove),
                                 ..Default::default()
                             },
@@ -323,9 +322,9 @@ impl DataEditor {
                         &mut self.drafts.overlay.gate.match_scale_percent,
                         &mut self.drafts.overlay.gate.match_method,
                         |ui, method| {
-                            sqyre_ui::layout::advanced_section(ui, "de_overlay_gate_adv", |ui| {
+                            crate::layout::advanced_section(ui, "de_overlay_gate_adv", |ui| {
                                 match_settings::paint_match_method(ui, method);
-                                sqyre_ui::widgets::drag_field(
+                                crate::widgets::drag_field(
                                     ui,
                                     egui_phosphor::regular::TIMER,
                                     "Interval",
@@ -347,7 +346,7 @@ impl DataEditor {
             },
         );
         // Size is common-path — keep it outside collapsed Appearance.
-        sqyre_ui::widgets::drag_field(
+        crate::widgets::drag_field(
             ui,
             egui_phosphor::regular::RULER,
             "Size",
@@ -358,9 +357,9 @@ impl DataEditor {
                     .range(MIN_OVERLAY_BUTTON_SIZE..=MAX_OVERLAY_BUTTON_SIZE)
             },
         );
-        sqyre_ui::layout::collapsible_section(ui, "Appearance", "de_overlay_appearance", |ui| {
-            sqyre_ui::layout::wrapped_row(ui, |ui| {
-                sqyre_ui::widgets::drag_field(
+        crate::layout::collapsible_section(ui, "Appearance", "de_overlay_appearance", |ui| {
+            crate::layout::wrapped_row(ui, |ui| {
+                crate::widgets::drag_field(
                     ui,
                     egui_phosphor::regular::CIRCLE,
                     "Corner radius",
@@ -372,7 +371,7 @@ impl DataEditor {
                             .suffix(" px")
                     },
                 );
-                sqyre_ui::widgets::drag_field(
+                crate::widgets::drag_field(
                     ui,
                     egui_phosphor::regular::FRAME_CORNERS,
                     "Border width",
@@ -394,7 +393,7 @@ impl DataEditor {
             ui.horizontal(|ui| {
                 color_alpha_drag(ui, "Icon", &mut self.drafts.overlay.icon_color);
             });
-            sqyre_ui::layout::pair_labeled(
+            crate::layout::pair_labeled(
                 ui,
                 egui_phosphor::regular::HAND_POINTING,
                 "Icon hover",

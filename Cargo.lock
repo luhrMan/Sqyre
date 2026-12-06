@@ -5264,7 +5264,6 @@ dependencies = [
  "sqyre-ui",
  "sqyre-update",
  "sqyre-validate",
- "sqyre-varref",
  "sqyre-vision",
  "tempfile",
  "thiserror 2.0.21",

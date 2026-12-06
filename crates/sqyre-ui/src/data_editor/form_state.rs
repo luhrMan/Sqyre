@@ -2,7 +2,6 @@
 
 use super::form_fields::AtlasMember;
 use super::helpers::parse_i32;
-#[cfg(feature = "native-runtime")]
 use super::match_check;
 use super::{DataEditor, EditorTab};
 use sqyre_domain::{Macro, ScalarValue};
@@ -13,13 +12,13 @@ use sqyre_validate::{
 };
 
 /// Tab form lifecycle used by [`DataEditor`] dispatch.
-pub(crate) trait FormState {
+pub trait FormState {
     fn load(ed: &mut DataEditor, catalog: CatalogView<'_>, settings: &UserSettings);
     fn is_dirty(ed: &DataEditor, catalog: CatalogView<'_>, settings: &UserSettings) -> bool;
     fn is_valid(ed: &DataEditor, active_macro: Option<&Macro>) -> bool;
 }
 
-pub(crate) fn load_tab(
+pub fn load_tab(
     tab: EditorTab,
     ed: &mut DataEditor,
     catalog: CatalogView<'_>,
@@ -38,7 +37,7 @@ pub(crate) fn load_tab(
     }
 }
 
-pub(crate) fn dirty_tab(
+pub fn dirty_tab(
     tab: EditorTab,
     ed: &DataEditor,
     catalog: CatalogView<'_>,
@@ -57,7 +56,7 @@ pub(crate) fn dirty_tab(
     }
 }
 
-pub(crate) fn valid_tab(tab: EditorTab, ed: &DataEditor, active_macro: Option<&Macro>) -> bool {
+pub fn valid_tab(tab: EditorTab, ed: &DataEditor, active_macro: Option<&Macro>) -> bool {
     // Overlay has no name field.
     let name_ok = match tab {
         EditorTab::Overlay => true,
@@ -79,15 +78,15 @@ pub(crate) fn valid_tab(tab: EditorTab, ed: &DataEditor, active_macro: Option<&M
     }
 }
 
-pub(crate) struct ProgramsForm;
-pub(crate) struct ItemsForm;
-pub(crate) struct PointsForm;
-pub(crate) struct SearchAreasForm;
-pub(crate) struct MasksForm;
-pub(crate) struct AtlasesForm;
-pub(crate) struct ScreenCapForm;
-pub(crate) struct MatchCheckForm;
-pub(crate) struct OverlayForm;
+pub struct ProgramsForm;
+pub struct ItemsForm;
+pub struct PointsForm;
+pub struct SearchAreasForm;
+pub struct MasksForm;
+pub struct AtlasesForm;
+pub struct ScreenCapForm;
+pub struct MatchCheckForm;
+pub struct OverlayForm;
 
 impl FormState for ProgramsForm {
     fn load(ed: &mut DataEditor, catalog: CatalogView<'_>, _settings: &UserSettings) {
@@ -505,7 +504,6 @@ impl FormState for MatchCheckForm {
             return;
         };
         ed.drafts.name = item.name.clone();
-        #[cfg(feature = "native-runtime")]
         {
             ed.match_check.invalidate();
             ed.match_check.settings.paused = false;
@@ -523,8 +521,7 @@ impl FormState for MatchCheckForm {
     }
 
     fn is_valid(ed: &DataEditor, active_macro: Option<&Macro>) -> bool {
-        #[cfg(feature = "native-runtime")]
-        {
+        if crate::host::get().has_capture() {
             if ed.nav.selected_program.is_none() || ed.nav.selected_entity.is_none() {
                 return false;
             }
@@ -540,10 +537,7 @@ impl FormState for MatchCheckForm {
                 && !validate_numeric_expression(&ed.drafts.rect.right, active_macro).blocks_submit()
                 && !validate_numeric_expression(&ed.drafts.rect.bottom, active_macro)
                     .blocks_submit()
-        }
-        #[cfg(not(feature = "native-runtime"))]
-        {
-            let _ = (ed, active_macro);
+        } else {
             false
         }
     }
@@ -730,7 +724,7 @@ mod tests {
         btn.macro_name = "Macro".into();
         // Load maps an empty icon to the default id, so a blank config icon
         // would read dirty; set the resolved id to isolate the float checks.
-        btn.icon = sqyre_ui::overlay_icons::DEFAULT_ICON_ID.into();
+        btn.icon = crate::overlay_icons::DEFAULT_ICON_ID.into();
         btn.border_width = 0.25;
         settings.overlay.overlay_buttons.push(btn);
 

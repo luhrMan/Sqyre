@@ -13,7 +13,18 @@ use super::helpers::{
     collect_program_item_tags, form_absolute_xy, form_coord_literal, form_desktop_area, parse_i32,
 };
 use super::{DataEditor, EditorTab};
-use eframe::egui;
+use crate::data_editor_preview::{
+    paint_preview_coord_chip, paint_preview_floaters, paint_search_area_preview_sizes,
+    paint_zoomable_atlas_preview, show_file_hover, CardinalEdge, RecordFloater,
+};
+use crate::help;
+use crate::help_text as ht;
+use crate::overlay_icons;
+use crate::paint_ctx::CatalogPaint;
+use crate::preview_tooltip::PreviewKind;
+use crate::vars::VarTheme;
+use crate::widgets::{match_settings, SearchableComboOpts};
+use egui;
 use sqyre_domain::{
     collect_known_variable_names, CoordinateRef, KnownVariableNames, Macro, PROGRAM_DELIMITER,
 };
@@ -24,18 +35,6 @@ use sqyre_persist::{
     MAX_OVERLAY_GATE_INTERVAL_MS, MIN_OVERLAY_BORDER_WIDTH, MIN_OVERLAY_BUTTON_SIZE,
     MIN_OVERLAY_CORNER_RADIUS, MIN_OVERLAY_GATE_INTERVAL_MS,
 };
-use sqyre_ui::data_editor_preview::{
-    paint_preview_coord_chip, paint_preview_floaters, paint_search_area_preview_sizes,
-    paint_zoomable_atlas_preview, show_file_hover, CardinalEdge, RecordFloater,
-};
-use sqyre_ui::help;
-#[cfg(feature = "native-runtime")]
-use sqyre_ui::help_text as ht;
-use sqyre_ui::overlay_icons;
-use sqyre_ui::paint_ctx::CatalogPaint;
-use sqyre_ui::preview_tooltip::PreviewKind;
-use sqyre_ui::vars::VarTheme;
-use sqyre_ui::widgets::{match_settings, SearchableComboOpts};
 use sqyre_validate::{validate_entity_name, validate_numeric_expression};
 
 /// Read-only inputs every data-editor form shares.
@@ -58,14 +57,14 @@ pub(super) fn paint_fs_name_hint(ui: &mut egui::Ui, name: &str) {
         return;
     }
     if let Err(e) = validate_entity_name(name) {
-        sqyre_ui::widgets::error_icon(ui, &e.to_string());
+        crate::widgets::error_icon(ui, &e.to_string());
     }
 }
 
 /// Name label + content-sized edit + `DE_NAME` tip — the body of every
 /// catalog-entity Name row. Standalone rows go through [`paint_name_field`].
 pub(super) fn name_field_body(ui: &mut egui::Ui, name: &mut String) {
-    sqyre_ui::widgets::name_text_field(
+    crate::widgets::name_text_field(
         ui,
         egui_phosphor::regular::TEXT_T,
         "Name",
@@ -86,7 +85,7 @@ fn color_alpha_drag(ui: &mut egui::Ui, label: &str, color: &mut egui::Color32) {
     let mut alpha = color.a();
     if help::tip(
         ui.add(
-            sqyre_ui::widgets::num_entry(&mut alpha)
+            crate::widgets::num_entry(&mut alpha)
                 .range(0..=255)
                 .prefix("α "),
         ),
@@ -227,7 +226,7 @@ impl DataEditor {
             ui,
             rect,
             screen_click,
-            sqyre_ui::help_text::ED_REC_POINT,
+            crate::help_text::ED_REC_POINT,
             "Recording… left-click to capture.",
             ScreenClickBridge::arm_point,
         );
@@ -286,7 +285,7 @@ impl DataEditor {
     }
 
     fn paint_monitor_slot(&mut self, ui: &mut egui::Ui) {
-        sqyre_ui::widgets::drag_field(
+        crate::widgets::drag_field(
             ui,
             egui_phosphor::regular::MONITOR,
             "Monitor",
@@ -296,12 +295,12 @@ impl DataEditor {
         );
     }
 
-    pub(crate) fn load_form(&mut self, catalog: CatalogView<'_>, settings: &UserSettings) {
+    pub fn load_form(&mut self, catalog: CatalogView<'_>, settings: &UserSettings) {
         self.clear_status();
         form_state::load_tab(self.nav.tab, self, catalog, settings);
     }
 
-    pub(crate) fn load_overlay_form(&mut self, settings: &UserSettings) {
+    pub fn load_overlay_form(&mut self, settings: &UserSettings) {
         let Some(id) = self.nav.selected_entity.as_deref() else {
             self.reset_overlay_form();
             return;
@@ -330,17 +329,17 @@ impl DataEditor {
             super::form_fields::OverlayGateFields::from_config(&btn.visibility_gate);
     }
 
-    pub(crate) fn reset_overlay_form(&mut self) {
+    pub fn reset_overlay_form(&mut self) {
         self.drafts.overlay = super::form_fields::OverlayFields::default();
     }
 
-    pub(crate) fn reset_item_form(&mut self) {
+    pub fn reset_item_form(&mut self) {
         self.drafts.name.clear();
         self.reset_item_param_fields();
     }
 
     /// Tags / grid / mask buffers used by Items and ScreenCap New Item (keeps Name).
-    pub(crate) fn reset_item_param_fields(&mut self) {
+    pub fn reset_item_param_fields(&mut self) {
         self.drafts.cols = "1".into();
         self.drafts.rows = "1".into();
         self.drafts.item.stack_max = "0".into();
@@ -349,7 +348,7 @@ impl DataEditor {
         self.drafts.tag_draft.clear();
     }
 
-    pub(crate) fn reset_mask_form(&mut self) {
+    pub fn reset_mask_form(&mut self) {
         self.drafts.name.clear();
         self.drafts.mask.shape = "rectangle".into();
         self.drafts.mask.center_x = "50".into();
@@ -360,14 +359,14 @@ impl DataEditor {
         self.drafts.mask.inverse = false;
     }
 
-    pub(crate) fn reset_atlas_form(&mut self) {
+    pub fn reset_atlas_form(&mut self) {
         self.drafts.name.clear();
         self.drafts.atlas.members.clear();
         self.drafts.atlas.add.clear();
     }
 
     /// Returns true when a tag was committed this frame (auto-Update).
-    pub(crate) fn draw_form(
+    pub fn draw_form(
         &mut self,
         ui: &mut egui::Ui,
         paint: &mut CatalogPaint<'_>,
@@ -435,32 +434,11 @@ impl DataEditor {
             is_dark,
             ..
         } = ctx;
-        #[cfg(not(feature = "native-runtime"))]
-        {
-            let _ = (
-                catalog,
-                icons,
-                previews,
-                screen_click,
-                active_macro,
-                known,
-                is_dark,
-                settings,
-            );
-            sqyre_ui::widgets::error_icon(
-                ui,
-                &format!(
-                    "{} requires the desktop app.",
-                    EditorTab::MatchCheck.label()
-                ),
-            );
-        }
-        #[cfg(feature = "native-runtime")]
-        {
+        if crate::host::get().has_capture() {
+            use crate::data_editor_preview::variant_display_label;
+            use crate::pickers::CoordKind;
+            use crate::widgets::match_settings;
             use sqyre_domain::CoordinateRef;
-            use sqyre_ui::data_editor_preview::variant_display_label;
-            use sqyre_ui::pickers::CoordKind;
-            use sqyre_ui::widgets::match_settings;
 
             if self.nav.selected_entity.is_none() {
                 self.match_check.stop_compute();
@@ -469,15 +447,15 @@ impl DataEditor {
             paint_name_field(ui, &mut self.drafts.name);
             let ref_val = self.drafts.search_area.clone();
             let reference = CoordinateRef(ref_val.clone());
-            sqyre_ui::pickers::coord_ref_field(
+            crate::pickers::coord_ref_field(
                 ui,
                 catalog,
                 icons,
                 &mut self.prompts.window_picker,
                 CoordKind::SearchArea,
                 &ref_val,
-                sqyre_ui::pickers::CoordRefFieldOpts {
-                    icon: sqyre_ui::icons::SEARCH_AREA,
+                crate::pickers::CoordRefFieldOpts {
+                    icon: crate::icons::SEARCH_AREA,
                     pick_tip: "Pick search area or collection cell…",
                     display: reference.as_str(),
                     program: reference.program(),
@@ -509,7 +487,7 @@ impl DataEditor {
                     let mut label =
                         variant_display_label(&self.match_check.settings.variant).to_string();
                     let labels: Vec<&str> = variants.iter().map(|(_, l)| l.as_str()).collect();
-                    sqyre_ui::widgets::combo_str(
+                    crate::widgets::combo_str(
                         ui,
                         egui_phosphor::regular::STACK,
                         "Variant",
@@ -533,12 +511,12 @@ impl DataEditor {
                 &mut self.match_check.settings.match_method,
                 false,
             );
-            sqyre_ui::layout::advanced_section(ui, "de_matchcheck_match", |ui| {
+            crate::layout::advanced_section(ui, "de_matchcheck_match", |ui| {
                 match_settings::paint_match_method(ui, &mut self.match_check.settings.match_method);
                 match_settings::paint_plane_flip(ui, &mut self.match_check.settings.plane_flip);
             });
             help::tip(
-                sqyre_ui::layout::wrap_unit(ui, |ui| {
+                crate::layout::wrap_unit(ui, |ui| {
                     self.paint_monitor_slot(ui);
                 })
                 .response,
@@ -602,7 +580,7 @@ impl DataEditor {
                 } else {
                     "Resume live preview"
                 };
-                if sqyre_ui::widgets::icon_toggle(
+                if crate::widgets::icon_toggle(
                     ui,
                     &mut live,
                     tip,
@@ -633,7 +611,7 @@ impl DataEditor {
                     && can_compute
                     && self.match_check.cache.is_none()
                 {
-                    sqyre_ui::widgets::brand_spinner(ui);
+                    crate::widgets::brand_spinner(ui);
                     ui.weak("Computing heatmap…");
                 }
             });
@@ -644,11 +622,11 @@ impl DataEditor {
                 std::mem::take(&mut self.match_check.settings.capture_once)
             };
             let refresh = if manual_force {
-                sqyre_ui::preview_tooltip::PreviewRefresh::Hard
+                crate::preview_tooltip::PreviewRefresh::Hard
             } else if soft {
-                sqyre_ui::preview_tooltip::PreviewRefresh::Soft
+                crate::preview_tooltip::PreviewRefresh::Soft
             } else {
-                sqyre_ui::preview_tooltip::PreviewRefresh::None
+                crate::preview_tooltip::PreviewRefresh::None
             };
             // Freeze underlay swaps for the whole paint so an in-flight soft
             // capture cannot resize the texture under an active drag.
@@ -658,7 +636,7 @@ impl DataEditor {
             const FILL_SLACK: f32 = 1.0;
             let preview_h = (ui.available_height() - FILL_SLACK).max(120.0);
             let mut hover: Option<super::match_check::MatchCheckHover> = None;
-            let preview_w = (sqyre_ui::layout::visible_width(ui) - FILL_SLACK).max(1.0);
+            let preview_w = (crate::layout::visible_width(ui) - FILL_SLACK).max(1.0);
             ui.allocate_ui_with_layout(
                 egui::vec2(preview_w, preview_h),
                 egui::Layout::top_down(egui::Align::Min),
@@ -741,7 +719,7 @@ impl DataEditor {
                     cache.data.tmpl_h,
                 );
                 if cache.data.mask_missing {
-                    sqyre_ui::widgets::warn_icon(
+                    crate::widgets::warn_icon(
                         ui,
                         "Mask image missing or unreadable — preview ran unmasked.",
                     );
@@ -786,7 +764,7 @@ impl DataEditor {
             }
             if can_compute {
                 if preview_interacting
-                    || refresh != sqyre_ui::preview_tooltip::PreviewRefresh::None
+                    || refresh != crate::preview_tooltip::PreviewRefresh::None
                     || self.match_check.pending.is_some()
                     || self.match_check.settings.rematch_once
                     || self.match_check.settings.awaiting_panel
@@ -797,14 +775,22 @@ impl DataEditor {
                         .request_repaint_after(super::match_check::LIVE_INTERVAL);
                 }
             }
+        } else {
+            crate::widgets::error_icon(
+                ui,
+                &format!(
+                    "{} requires the desktop app.",
+                    EditorTab::MatchCheck.label()
+                ),
+            );
         }
     }
 
-    pub(crate) fn is_dirty(&self, catalog: CatalogView<'_>, settings: &UserSettings) -> bool {
+    pub fn is_dirty(&self, catalog: CatalogView<'_>, settings: &UserSettings) -> bool {
         form_state::dirty_tab(self.nav.tab, self, catalog, settings)
     }
 
-    pub(crate) fn form_valid(&self, active_macro: Option<&Macro>) -> bool {
+    pub fn form_valid(&self, active_macro: Option<&Macro>) -> bool {
         form_state::valid_tab(self.nav.tab, self, active_macro)
     }
 }

@@ -33,32 +33,27 @@ pub enum ScreenCapNameError {
     InvalidName(String, #[source] sqyre_validate::ValidateError),
 }
 
-#[cfg(any(test, feature = "native-runtime"))]
 use super::helpers::{parse_i32, unique_name};
 use super::{DataEditor, DataEditorCtx, EditorTab, PendingConfirm};
-use crate::icon_variants::{self, AddVariantError};
-use eframe::egui;
-use sqyre_domain::{CoordinateRef, Macro, PROGRAM_DELIMITER};
-#[cfg(any(test, feature = "native-runtime"))]
-use sqyre_persist::ProgramItem;
-use sqyre_persist::{screen_cap_path, CatalogView, ProgramCatalog, UserSettings};
-use sqyre_ui::data_editor_preview::{
+use crate::data_editor_preview::{
     fit_panel, fit_thumbnail, pixel_size_text, variant_display_label, variant_name_from_path,
 };
-use sqyre_ui::file_pick::PickPurpose;
-use sqyre_ui::icon_cache::IconCache;
-#[cfg(feature = "native-runtime")]
+use crate::file_pick::PickPurpose;
+use crate::icon_cache::IconCache;
+use crate::icon_variants::{self, AddVariantError};
+use egui;
+use sqyre_domain::{CoordinateRef, Macro, PROGRAM_DELIMITER};
+use sqyre_persist::ProgramItem;
+use sqyre_persist::{screen_cap_path, CatalogView, ProgramCatalog, UserSettings};
 use sqyre_validate::{validate_entity_name, validate_item_grid_fields};
 
 use std::path::PathBuf;
-#[cfg(feature = "native-runtime")]
 use std::sync::mpsc;
 use std::sync::mpsc::TryRecvError;
-#[cfg(feature = "native-runtime")]
 use std::thread;
 
 impl DataEditor {
-    pub(crate) fn paint_item_variants_ui(
+    pub fn paint_item_variants_ui(
         &mut self,
         ui: &mut egui::Ui,
         icons: &mut IconCache,
@@ -66,36 +61,36 @@ impl DataEditor {
         target: &str,
         item: &str,
     ) {
-        let paths = sqyre_ui::demo_icons::merged_variant_paths(catalog, target);
-        sqyre_ui::layout::section_separator(ui);
+        let paths = crate::demo_icons::merged_variant_paths(catalog, target);
+        crate::layout::section_separator(ui);
         // Cap to the visible row width — `set_min_width(available_width)` inside a
         // ScrollArea ratchets content wider than the viewport once a scrollbar
         // appears, which clips the trailing buttons.
         let row_w = ui.available_width().max(0.0);
-        let count = sqyre_ui::layout::count_text(paths.len());
-        let icon_side = sqyre_ui::widgets::icon_btn_side(ui);
-        let need = sqyre_ui::text::text_width(ui, "Icon variants", egui::TextStyle::Button)
-            + sqyre_ui::text::text_width(ui, &count, egui::TextStyle::Body)
+        let count = crate::layout::count_text(paths.len());
+        let icon_side = crate::widgets::icon_btn_side(ui);
+        let need = crate::text::text_width(ui, "Icon variants", egui::TextStyle::Button)
+            + crate::text::text_width(ui, &count, egui::TextStyle::Body)
             + icon_side * 2.0
             + ui.spacing().item_spacing.x * 4.0
             + 16.0;
         if need <= row_w {
             ui.allocate_ui_with_layout(
-                sqyre_ui::layout::row_min_size(ui, row_w),
+                crate::layout::row_min_size(ui, row_w),
                 egui::Layout::left_to_right(egui::Align::Center),
                 |ui| {
                     ui.label(egui::RichText::new("Icon variants").strong());
-                    sqyre_ui::widgets::right_button_row(ui, |ui| {
-                        if sqyre_ui::widgets::add_button(ui, "Add Icon Variant", true).clicked() {
+                    crate::widgets::right_button_row(ui, |ui| {
+                        if crate::widgets::add_button(ui, "Add Icon Variant", true).clicked() {
                             self.request_variant_pick();
                         }
-                        if sqyre_ui::widgets::icon_button(ui, "↻", "Refresh").clicked() {
+                        if crate::widgets::icon_button(ui, "↻", "Refresh").clicked() {
                             icons.invalidate_target(target);
                             for path in &paths {
                                 icons.invalidate_path(path);
                             }
                         }
-                        sqyre_ui::layout::count_suffix(ui, paths.len());
+                        crate::layout::count_suffix(ui, paths.len());
                     });
                 },
             );
@@ -103,14 +98,14 @@ impl DataEditor {
             ui.horizontal(|ui| {
                 ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
                 ui.label(egui::RichText::new("Icon variants").strong());
-                sqyre_ui::layout::count_suffix(ui, paths.len());
-                if sqyre_ui::widgets::icon_button(ui, "↻", "Refresh").clicked() {
+                crate::layout::count_suffix(ui, paths.len());
+                if crate::widgets::icon_button(ui, "↻", "Refresh").clicked() {
                     icons.invalidate_target(target);
                     for path in &paths {
                         icons.invalidate_path(path);
                     }
                 }
-                if sqyre_ui::widgets::add_button(ui, "Add Icon Variant", true).clicked() {
+                if crate::widgets::add_button(ui, "Add Icon Variant", true).clicked() {
                     self.request_variant_pick();
                 }
             });
@@ -119,16 +114,16 @@ impl DataEditor {
             let fallback = icons.for_target_or_fallback(ui.ctx(), catalog, target);
             let [tw, th] = fallback.size();
             let size = fit_panel(tw as f32, th as f32);
-            sqyre_ui::widgets::image_view::add_checkered_image(
+            crate::widgets::image_view::add_checkered_image(
                 ui,
                 &fallback,
                 size,
                 egui::Sense::hover(),
                 0.0,
-                sqyre_ui::widgets::image_view::CheckerboardEdge::Flush,
+                crate::widgets::image_view::CheckerboardEdge::Flush,
             );
             ui.small(pixel_size_text(tw as i32, th as i32));
-            sqyre_ui::widgets::empty_state(ui, "No icon variants on disk", None, None, None);
+            crate::widgets::empty_state(ui, "No icon variants on disk", None, None, None);
             return;
         }
         let on_disk = paths.iter().filter(|p| p.is_file()).count();
@@ -140,7 +135,7 @@ impl DataEditor {
         ui.horizontal_wrapped(|ui| {
             for path in &paths {
                 let variant = variant_name_from_path(path, item);
-                let is_demo = !path.is_file() && sqyre_ui::demo_icons::contains(path);
+                let is_demo = !path.is_file() && crate::demo_icons::contains(path);
                 let deny = is_demo || !can_delete || variant.is_empty() || variant == "Original";
                 let tex = icons.for_path(ui.ctx(), path);
                 let small_h = ui.text_style_height(&egui::TextStyle::Small);
@@ -162,13 +157,13 @@ impl DataEditor {
                             Some(tex) => {
                                 let [tw, th] = tex.size();
                                 let size = fit_thumbnail(tw as f32, th as f32);
-                                sqyre_ui::widgets::image_view::add_checkered_image(
+                                crate::widgets::image_view::add_checkered_image(
                                     ui,
                                     tex,
                                     size,
                                     egui::Sense::hover(),
                                     0.0,
-                                    sqyre_ui::widgets::image_view::CheckerboardEdge::Flush,
+                                    crate::widgets::image_view::CheckerboardEdge::Flush,
                                 );
                                 ui.small(pixel_size_text(tw as i32, th as i32));
                             }
@@ -183,7 +178,7 @@ impl DataEditor {
                     },
                 );
                 let menu_id = egui::Id::new(("icon_variant_menu", item, &variant));
-                if sqyre_ui::widgets::rect_danger_menu(
+                if crate::widgets::rect_danger_menu(
                     ui,
                     menu_id,
                     cell.response.rect,
@@ -199,12 +194,12 @@ impl DataEditor {
         });
     }
 
-    pub(crate) fn request_variant_pick(&mut self) {
+    pub fn request_variant_pick(&mut self) {
         if self.nav.selected_program.is_none() || self.nav.selected_entity.is_none() {
             self.set_err("Select an item first.");
             return;
         }
-        sqyre_ui::host::get().pick_file(
+        crate::host::get().pick_file(
             PickPurpose::IconVariant,
             "Add icon variant",
             Some(&screen_cap_path()),
@@ -212,7 +207,7 @@ impl DataEditor {
     }
 
     /// Finish [`Self::request_variant_pick`] with the chosen image.
-    pub(crate) fn add_picked_variant(
+    pub fn add_picked_variant(
         &mut self,
         catalog: CatalogView<'_>,
         icons: &mut IconCache,
@@ -234,7 +229,7 @@ impl DataEditor {
         }
     }
 
-    pub(crate) fn add_icon_variant(
+    pub fn add_icon_variant(
         &mut self,
         catalog: CatalogView<'_>,
         icons: &mut IconCache,
@@ -258,7 +253,7 @@ impl DataEditor {
                 icons.invalidate_target(&target);
                 self.set_ok(format!("Added variant “{added}”."));
 
-                sqyre_ui::host::play_cue(&settings.sound, sqyre_ui::host::SoundCue::Add);
+                crate::host::play_cue(&settings.sound, crate::host::SoundCue::Add);
             }
             Err(AddVariantError::Exists(e)) => {
                 self.prompts.confirm = Some(PendingConfirm::OverwriteVariant {
@@ -271,7 +266,7 @@ impl DataEditor {
         }
     }
 
-    pub(crate) fn overwrite_icon_variant(
+    pub fn overwrite_icon_variant(
         &mut self,
         catalog: CatalogView<'_>,
         icons: &mut IconCache,
@@ -297,7 +292,7 @@ impl DataEditor {
         }
     }
 
-    pub(crate) fn delete_icon_variant(
+    pub fn delete_icon_variant(
         &mut self,
         catalog: CatalogView<'_>,
         icons: &mut IconCache,
@@ -328,22 +323,22 @@ impl DataEditor {
                 icons.invalidate_target(&target);
                 self.set_ok(format!("Deleted variant “{variant}”."));
 
-                sqyre_ui::host::play_cue(&settings.sound, sqyre_ui::host::SoundCue::Delete);
+                crate::host::play_cue(&settings.sound, crate::host::SoundCue::Delete);
             }
             Err(e) => self.set_err(e.to_string()),
         }
     }
 
-    pub(crate) fn request_mask_image_pick(&mut self) {
+    pub fn request_mask_image_pick(&mut self) {
         if self.nav.selected_program.is_none() || self.nav.selected_entity.is_none() {
             self.set_err("Select a mask first.");
             return;
         }
-        sqyre_ui::host::get().pick_file(PickPurpose::MaskImage, "Upload mask image", None);
+        crate::host::get().pick_file(PickPurpose::MaskImage, "Upload mask image", None);
     }
 
     /// Finish [`Self::request_mask_image_pick`] with the chosen image.
-    pub(crate) fn upload_mask_image(
+    pub fn upload_mask_image(
         &mut self,
         catalog: CatalogView<'_>,
         icons: &mut IconCache,
@@ -361,7 +356,7 @@ impl DataEditor {
             if let Err(e) = std::fs::create_dir_all(parent) {
                 self.set_err(format!(
                     "create mask dir: {}",
-                    sqyre_ui::widgets::status_banner::user_error_detail(&e)
+                    crate::widgets::status_banner::user_error_detail(&e)
                 ));
                 return;
             }
@@ -369,7 +364,7 @@ impl DataEditor {
         match copy_image_as_png(&src, &dest) {
             Ok(()) => {
                 icons.invalidate_path(&dest);
-                sqyre_ui::host::get().search_images_changed(&dest);
+                crate::host::get().search_images_changed(&dest);
                 sqyre_persist::invalidate_icon_fs_cache_under(&dest);
                 self.set_ok("Uploaded mask image.");
             }
@@ -377,7 +372,7 @@ impl DataEditor {
         }
     }
 
-    pub(crate) fn remove_mask_image(&mut self, catalog: CatalogView<'_>, icons: &mut IconCache) {
+    pub fn remove_mask_image(&mut self, catalog: CatalogView<'_>, icons: &mut IconCache) {
         let (Some(prog), Some(mask)) = (
             self.nav.selected_program.clone(),
             self.nav.selected_entity.clone(),
@@ -388,13 +383,13 @@ impl DataEditor {
         match std::fs::remove_file(&path) {
             Ok(()) => {
                 icons.invalidate_path(&path);
-                sqyre_ui::host::get().search_images_changed(&path);
+                crate::host::get().search_images_changed(&path);
                 sqyre_persist::invalidate_icon_fs_cache_under(&path);
                 self.set_ok("Removed mask image.");
             }
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
                 icons.invalidate_path(&path);
-                sqyre_ui::host::get().search_images_changed(&path);
+                crate::host::get().search_images_changed(&path);
                 sqyre_persist::invalidate_icon_fs_cache_under(&path);
                 self.set_ok("Removed mask image.");
             }
@@ -405,7 +400,7 @@ impl DataEditor {
     /// Apply resolved search-area / collection-cell bounds into the form preview
     /// fields. Does **not** change the selected program/entity (Match Check keeps
     /// the chosen item when the search area changes).
-    pub(crate) fn apply_search_area_bounds(
+    pub fn apply_search_area_bounds(
         &mut self,
         catalog: CatalogView<'_>,
         coord: &CoordinateRef,
@@ -442,7 +437,7 @@ impl DataEditor {
     /// Seed ScreenCap form buffers from a search-area or collection-cell reference,
     /// and select that reference as the current entity (Screen Cap list row).
     /// Returns `true` when the reference resolved to desktop bounds.
-    pub(crate) fn apply_screen_cap_reference(
+    pub fn apply_screen_cap_reference(
         &mut self,
         catalog: CatalogView<'_>,
         coord: CoordinateRef,
@@ -476,7 +471,6 @@ impl DataEditor {
         true
     }
 
-    #[cfg(feature = "native-runtime")]
     fn screen_cap_name(&self) -> Result<String, ScreenCapNameError> {
         let name = self.drafts.name.trim().to_string();
         if name.is_empty() {
@@ -490,11 +484,10 @@ impl DataEditor {
         Ok(name)
     }
 
-    #[cfg(feature = "native-runtime")]
     fn screen_cap_preview_image(
         &self,
         catalog: CatalogView<'_>,
-        previews: &sqyre_ui::preview_tooltip::PreviewTooltipCache,
+        previews: &crate::preview_tooltip::PreviewTooltipCache,
     ) -> Result<std::sync::Arc<image::RgbaImage>, ScreenCapPreviewError> {
         let (Some(lx), Some(ty), Some(rx), Some(by)) = super::helpers::form_desktop_area(
             catalog,
@@ -522,21 +515,12 @@ impl DataEditor {
             ))
     }
 
-    pub(crate) fn save_screen_cap(
+    pub fn save_screen_cap(
         &mut self,
         catalog: CatalogView<'_>,
-        previews: &sqyre_ui::preview_tooltip::PreviewTooltipCache,
+        previews: &crate::preview_tooltip::PreviewTooltipCache,
     ) {
-        #[cfg(not(feature = "native-runtime"))]
-        {
-            let _ = (catalog, previews);
-            self.set_err(format!(
-                "{} requires the desktop app.",
-                EditorTab::ScreenCap.label()
-            ));
-        }
-        #[cfg(feature = "native-runtime")]
-        {
+        if crate::host::get().has_capture() {
             if self.jobs.screen_cap_pending.is_some() {
                 self.set_ok(format!("{}: saving…", EditorTab::ScreenCap.label()));
                 return;
@@ -600,24 +584,20 @@ impl DataEditor {
             });
             self.jobs.screen_cap_pending = Some(result_rx);
             self.set_ok(format!("{}: saving…", EditorTab::ScreenCap.label()));
-        }
-    }
-
-    pub(crate) fn create_item_from_screen_cap(
-        &mut self,
-        env: &mut DataEditorCtx<'_>,
-        previews: &sqyre_ui::preview_tooltip::PreviewTooltipCache,
-    ) {
-        #[cfg(not(feature = "native-runtime"))]
-        {
-            let _ = (env, previews);
+        } else {
             self.set_err(format!(
                 "{} requires the desktop app.",
                 EditorTab::ScreenCap.label()
             ));
         }
-        #[cfg(feature = "native-runtime")]
-        {
+    }
+
+    pub fn create_item_from_screen_cap(
+        &mut self,
+        env: &mut DataEditorCtx<'_>,
+        previews: &crate::preview_tooltip::PreviewTooltipCache,
+    ) {
+        if crate::host::get().has_capture() {
             let DataEditorCtx {
                 db,
                 macros,
@@ -678,7 +658,7 @@ impl DataEditor {
                     if let Err(e) = self.persist(db, macros, catalog) {
                         self.set_err(e.to_string());
                     } else {
-                        sqyre_ui::host::play_cue(&settings.sound, sqyre_ui::host::SoundCue::Add);
+                        crate::host::play_cue(&settings.sound, crate::host::SoundCue::Add);
                         self.set_ok(format!(
                             "{}: created item “{name}” with Original from capture.",
                             EditorTab::ScreenCap.label()
@@ -688,10 +668,15 @@ impl DataEditor {
                 }
                 Err(e) => self.set_err(format!("{}: {e}", EditorTab::ScreenCap.label())),
             }
+        } else {
+            self.set_err(format!(
+                "{} requires the desktop app.",
+                EditorTab::ScreenCap.label()
+            ));
         }
     }
 
-    pub(crate) fn poll_screen_cap(&mut self, ctx: &egui::Context) {
+    pub fn poll_screen_cap(&mut self, ctx: &egui::Context) {
         let Some(rx) = self.jobs.screen_cap_pending.as_ref() else {
             return;
         };
@@ -714,20 +699,13 @@ impl DataEditor {
         }
     }
 
-    pub(crate) fn start_collection_capture(
+    pub fn start_collection_capture(
         &mut self,
         catalog: CatalogView<'_>,
         program: &str,
         name: &str,
     ) -> Result<(), crate::collection_capture::CollectionCaptureError> {
-        #[cfg(not(feature = "native-runtime"))]
-        {
-            let _ = (catalog, program, name);
-            self.set_err("Search area capture requires the desktop app.");
-            Ok(())
-        }
-        #[cfg(feature = "native-runtime")]
-        {
+        if crate::host::get().has_capture() {
             use crate::collection_capture::{capture_search_area_to_png, search_area_capture_job};
             use std::sync::mpsc;
             use std::thread;
@@ -741,7 +719,7 @@ impl DataEditor {
             let (tx, rx) = mpsc::channel();
             thread::spawn(move || {
                 let result = (|| {
-                    let mut capturer = sqyre_ui::host::get().open_capturer().map_err(|e| {
+                    let mut capturer = crate::host::get().open_capturer().map_err(|e| {
                         crate::collection_capture::CollectionCaptureError::Capture(format!(
                             "collection capture: {e}"
                         ))
@@ -761,14 +739,17 @@ impl DataEditor {
                 Some(super::jobs::CollectionCapturePending { path, rx });
             self.set_ok("Search area: capturing…");
             Ok(())
+        } else {
+            self.set_err("Search area capture requires the desktop app.");
+            Ok(())
         }
     }
 
-    pub(crate) fn poll_collection_capture(
+    pub fn poll_collection_capture(
         &mut self,
         ctx: &egui::Context,
         catalog: &mut ProgramCatalog,
-        icons: &mut sqyre_ui::icon_cache::IconCache,
+        icons: &mut crate::icon_cache::IconCache,
     ) {
         use std::sync::mpsc::TryRecvError;
 
@@ -796,7 +777,6 @@ impl DataEditor {
     }
 }
 
-#[cfg(any(test, feature = "native-runtime"))]
 fn create_item_with_original(
     catalog: &mut ProgramCatalog,
     program: &str,

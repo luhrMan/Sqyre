@@ -12,10 +12,7 @@ mod app_host;
 mod catalog;
 #[cfg(feature = "native-runtime")]
 mod click_fx;
-#[cfg(feature = "native-runtime")]
-mod collection_capture;
 mod command_palette;
-mod data_editor;
 #[cfg(target_os = "linux")]
 mod desktop_entry;
 #[cfg(feature = "native-runtime")]
@@ -27,7 +24,6 @@ mod hotkey_focus_tags;
 mod test_scaffolding;
 
 mod hotkey_wake;
-mod icon_variants;
 #[cfg(all(target_os = "linux", feature = "native-runtime"))]
 mod linux_focused_keys;
 mod macro_record;
@@ -85,7 +81,6 @@ pub use settings::SettingsUi;
 use app_backends::RunState;
 use catalog::{prepare_catalog, seed_fresh_catalog};
 use command_palette::CommandPaletteUi;
-use data_editor::DataEditor;
 use eframe::egui;
 use macro_record::MacroRecordUi;
 use parking_lot::Mutex;
@@ -96,6 +91,7 @@ use sqyre_hotkeys::{
 use sqyre_persist::{CatalogView, Database, ProgramCatalog, UserSettings};
 use sqyre_ports::{SharedActionLog, SharedHighlighter, SharedRuntimeVars};
 use sqyre_ui::add_action::AddActionPicker;
+use sqyre_ui::data_editor::DataEditor;
 use sqyre_ui::icon_cache::IconCache;
 use sqyre_ui::macro_meta::MacroMetaUi;
 use sqyre_ui::macro_prompt_builder::MacroPromptBuilderUi;

@@ -116,7 +116,7 @@ pub(super) fn stamp_peak_kernel(
 
 /// How match-map coordinates map onto the display heatmap canvas.
 #[derive(Clone, Copy)]
-pub(crate) struct HeatmapStampMap {
+pub struct HeatmapStampMap {
     pub match_scale: f32,
     pub area_x0: f32,
     pub area_y0: f32,
@@ -139,7 +139,7 @@ impl HeatmapStampMap {
 }
 
 /// Build RGBA heatmap: compact peak kernels at match origins, graded colormap.
-pub(crate) fn scores_to_heatmap_rgba(
+pub fn scores_to_heatmap_rgba(
     map: &MatchMap,
     image_w: usize,
     image_h: usize,
@@ -213,7 +213,7 @@ pub(crate) fn scores_to_heatmap_rgba(
 }
 
 /// User-facing closeness percentage for a raw match score.
-pub(crate) fn closeness_percent(score: f32, method: MatchMethod) -> f32 {
+pub fn closeness_percent(score: f32, method: MatchMethod) -> f32 {
     score_norm_for_display(score, method) * 100.0
 }
 
@@ -249,7 +249,7 @@ pub(super) fn pooled_score_at(
 }
 
 /// Hover probe at a display underlay pixel (anywhere under the cursor).
-pub(crate) fn hover_at_image(
+pub fn hover_at_image(
     map: &MatchMap,
     ix: i32,
     iy: i32,
@@ -298,6 +298,6 @@ pub(crate) fn hover_at_image(
 }
 
 /// Hover inspection must not run while a drag is active (pan or click).
-pub(crate) fn heatmap_hover_allowed(pointer_down: bool, pan_dragging: bool) -> bool {
+pub fn heatmap_hover_allowed(pointer_down: bool, pan_dragging: bool) -> bool {
     !pointer_down && !pan_dragging
 }

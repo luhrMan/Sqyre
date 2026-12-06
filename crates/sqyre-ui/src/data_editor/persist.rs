@@ -2,24 +2,24 @@
 
 use super::helpers::{new_overlay_button_id, parse_i32, unique_name};
 use super::{DataEditor, DataEditorCtx, EditorTab, PendingConfirm};
+use crate::editor_programs::is_editor_listed_program;
+use crate::icon_cache::IconCache;
+use crate::overlay_icons;
+use crate::preview_tooltip::PreviewTooltipCache;
 use sqyre_domain::{Macro, ProgramEntityKind, ScalarValue};
 use sqyre_persist::{
     merge_fs_warning, CatalogView, Database, FsWarn, OverlayButtonConfig, ProgramAtlas,
     ProgramCatalog, ProgramItem, ProgramMask, ProgramPoint, ProgramSearchArea, UserSettings,
 };
 use sqyre_ports::ProcessIcon;
-use sqyre_ui::editor_programs::is_editor_listed_program;
-use sqyre_ui::icon_cache::IconCache;
-use sqyre_ui::overlay_icons;
-use sqyre_ui::preview_tooltip::PreviewTooltipCache;
 use sqyre_validate::validate_entity_name;
 
 pub(super) fn play_ui_add_sound(settings: &UserSettings) {
-    sqyre_ui::host::play_cue(&settings.sound, sqyre_ui::host::SoundCue::Add);
+    crate::host::play_cue(&settings.sound, crate::host::SoundCue::Add);
 }
 
 fn play_ui_delete_sound(settings: &UserSettings) {
-    sqyre_ui::host::play_cue(&settings.sound, sqyre_ui::host::SoundCue::Delete);
+    crate::host::play_cue(&settings.sound, crate::host::SoundCue::Delete);
 }
 
 /// Status after a successful save/delete when filesystem cascades may have failed.
@@ -86,7 +86,7 @@ pub(super) fn persist_running_program_icon(
         return;
     };
     if let Err(e) = save_process_icon_png(catalog, program, icon) {
-        sqyre_ui::log::warn(format!("save process icon for {program:?}: {e}"));
+        crate::log::warn(format!("save process icon for {program:?}: {e}"));
         return;
     }
     // Prefer the freshly saved file next time live OS lookup misses.
@@ -95,7 +95,7 @@ pub(super) fn persist_running_program_icon(
 }
 
 fn fetch_process_icon(process_path: &str, window_title: &str) -> Option<ProcessIcon> {
-    sqyre_ui::host::windows().process_icon(process_path, window_title)
+    crate::host::windows().process_icon(process_path, window_title)
 }
 
 /// Why saving a process icon PNG failed.
@@ -145,7 +145,7 @@ impl DataEditor {
             .ok_or_else(|| sqyre_persist::PersistError::NotFound("no program".into()))
     }
 
-    pub(crate) fn on_new(&mut self, env: &mut DataEditorCtx<'_>) {
+    pub fn on_new(&mut self, env: &mut DataEditorCtx<'_>) {
         let DataEditorCtx {
             db,
             macros,
@@ -389,11 +389,7 @@ impl DataEditor {
         }
     }
 
-    pub(crate) fn on_update(
-        &mut self,
-        env: &mut DataEditorCtx<'_>,
-        previews: &mut PreviewTooltipCache,
-    ) {
+    pub fn on_update(&mut self, env: &mut DataEditorCtx<'_>, previews: &mut PreviewTooltipCache) {
         // Check overwrite for renames onto existing keys
         if let Some((kind, name)) = self.would_overwrite(env.catalog) {
             self.prompts.confirm = Some(PendingConfirm::Overwrite { kind, name });
@@ -402,10 +398,7 @@ impl DataEditor {
         self.apply_update(env, false, previews);
     }
 
-    pub(crate) fn would_overwrite(
-        &self,
-        catalog: &ProgramCatalog,
-    ) -> Option<(&'static str, String)> {
+    pub fn would_overwrite(&self, catalog: &ProgramCatalog) -> Option<(&'static str, String)> {
         let new = self.drafts.name.trim();
         match self.nav.tab {
             EditorTab::Programs => {
@@ -469,7 +462,7 @@ impl DataEditor {
         None
     }
 
-    pub(crate) fn apply_update(
+    pub fn apply_update(
         &mut self,
         env: &mut DataEditorCtx<'_>,
         overwrite: bool,
@@ -617,7 +610,7 @@ impl DataEditor {
         }
     }
 
-    pub(crate) fn update_item(
+    pub fn update_item(
         &mut self,
         catalog: &mut ProgramCatalog,
         icons: &mut IconCache,
@@ -661,7 +654,7 @@ impl DataEditor {
         Ok(fs_warn)
     }
 
-    pub(crate) fn update_point(
+    pub fn update_point(
         &mut self,
         catalog: &mut ProgramCatalog,
         macros: &mut [Macro],
@@ -699,7 +692,7 @@ impl DataEditor {
         Ok(None)
     }
 
-    pub(crate) fn update_search_area(
+    pub fn update_search_area(
         &mut self,
         catalog: &mut ProgramCatalog,
         macros: &mut [Macro],
@@ -747,7 +740,7 @@ impl DataEditor {
         Ok(fs_warn)
     }
 
-    pub(crate) fn update_mask(
+    pub fn update_mask(
         &mut self,
         catalog: &mut ProgramCatalog,
         new_name: &str,
@@ -788,7 +781,7 @@ impl DataEditor {
         Ok(fs_warn)
     }
 
-    pub(crate) fn update_atlas(
+    pub fn update_atlas(
         &mut self,
         catalog: &mut ProgramCatalog,
         macros: &mut [Macro],
@@ -870,11 +863,7 @@ impl DataEditor {
         }
     }
 
-    pub(crate) fn on_delete(
-        &mut self,
-        env: &mut DataEditorCtx<'_>,
-        previews: &mut PreviewTooltipCache,
-    ) {
+    pub fn on_delete(&mut self, env: &mut DataEditorCtx<'_>, previews: &mut PreviewTooltipCache) {
         let DataEditorCtx {
             db,
             macros,
@@ -1017,13 +1006,13 @@ impl DataEditor {
         }
     }
 
-    pub(crate) fn persist(
+    pub fn persist(
         &mut self,
         db: &mut Database,
         macros: &[Macro],
         catalog: &mut ProgramCatalog,
     ) -> Result<(), sqyre_persist::PersistError> {
-        db.save_and_reload_catalog(macros, catalog, sqyre_ui::host::get().monitors())?;
+        db.save_and_reload_catalog(macros, catalog, crate::host::get().monitors())?;
         self.rebuild_list_cache(CatalogView::new(catalog));
         Ok(())
     }

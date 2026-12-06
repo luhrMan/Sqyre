@@ -5,10 +5,10 @@ use super::{
     image_to_content, no_match_box_caption, paint_mouse_follow_tooltip, score_passes,
     MatchCheckCache, MatchCheckHover, MatchSummary, ToleranceMatch,
 };
-use eframe::egui::{self, Color32};
+use crate::theme::tokens;
+use crate::widgets::image_view::{self, ImageViewTransform};
+use egui::{self, Color32};
 use sqyre_domain::MatchMethod;
-use sqyre_ui::theme::tokens;
-use sqyre_ui::widgets::image_view::{self, ImageViewTransform};
 
 pub(super) fn paint_match_box_caption(
     painter: &egui::Painter,
@@ -33,15 +33,11 @@ pub(super) fn paint_match_box_caption(
         .x
         .clamp(content.min.x, (content.max.x - size.x).max(content.min.x));
     let badge = egui::Rect::from_min_size(origin, size);
-    painter.rect_filled(
-        badge,
-        sqyre_ui::theme::RADIUS_SM,
-        sqyre_ui::theme::tokens().scrim,
-    );
+    painter.rect_filled(badge, crate::theme::RADIUS_SM, crate::theme::tokens().scrim);
     painter.galley(badge.min + pad, galley, color);
 }
 
-pub(crate) fn paint_tolerance_match_boxes(
+pub fn paint_tolerance_match_boxes(
     painter: &egui::Painter,
     content: egui::Rect,
     image_size: egui::Vec2,
@@ -72,7 +68,7 @@ pub(crate) fn paint_tolerance_match_boxes(
         painter.rect_stroke(
             rect,
             0.0,
-            egui::Stroke::new(sqyre_ui::theme::STROKE_FOCUS, color),
+            egui::Stroke::new(crate::theme::STROKE_FOCUS, color),
             egui::StrokeKind::Outside,
         );
         let pct = closeness_percent(summary.best_score, method);
@@ -104,7 +100,7 @@ pub(crate) fn paint_tolerance_match_boxes(
     }
 }
 
-pub(crate) fn paint_heatmap_overlay(
+pub fn paint_heatmap_overlay(
     ui: &mut egui::Ui,
     viewport: egui::Rect,
     image_size: egui::Vec2,

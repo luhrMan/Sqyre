@@ -5,9 +5,9 @@
 use super::super::DataEditor;
 use super::*;
 use crate::data_editor::form_fields::AtlasMember;
+use crate::data_editor_preview::{AtlasMemberMenuAction, AtlasPreviewMember};
 use sqyre_domain::{AtlasMemberId, AtlasMemberKind};
 use sqyre_persist::{CatalogView, UserSettings};
-use sqyre_ui::data_editor_preview::{AtlasMemberMenuAction, AtlasPreviewMember};
 
 impl DataEditor {
     pub(super) fn draw_atlases_form(
@@ -57,13 +57,13 @@ impl DataEditor {
             let can_add = parse_member_key(self.drafts.atlas.add.trim()).is_some();
             let mut add_clicked = false;
             let mut trailing = |ui: &mut egui::Ui| {
-                if sqyre_ui::widgets::add_button(ui, "Add member", can_add).clicked() {
+                if crate::widgets::add_button(ui, "Add member", can_add).clicked() {
                     add_clicked = true;
                 }
             };
-            let _ = sqyre_ui::widgets::labeled_searchable_combo(
+            let _ = crate::widgets::labeled_searchable_combo(
                 ui,
-                sqyre_ui::icons::ATLAS,
+                crate::icons::ATLAS,
                 "Members",
                 help::DE_ATLAS_MEMBERS,
                 "atlas_add_member",
@@ -166,7 +166,7 @@ impl DataEditor {
 
     /// Edit, Disable/Enable, or Delete on one atlas member. Draft-only until Update.
     /// Edit opens Search Areas or Points and drops unsaved atlas edits.
-    pub(crate) fn apply_atlas_member_action(
+    pub fn apply_atlas_member_action(
         &mut self,
         name: &str,
         kind: AtlasMemberKind,
@@ -208,7 +208,7 @@ impl DataEditor {
 }
 
 /// Search areas and points in the active resolution bucket that are not already members.
-pub(crate) fn atlas_add_options(
+pub fn atlas_add_options(
     catalog: CatalogView<'_>,
     program: &str,
     taken: &[AtlasMember],
@@ -283,14 +283,14 @@ fn atlas_member_color(ui: &egui::Ui, enabled: bool) -> egui::Color32 {
     } else {
         ui.visuals()
             .weak_text_color()
-            .gamma_multiply(sqyre_ui::tree::DISABLED_ROW_OPACITY)
+            .gamma_multiply(crate::tree::DISABLED_ROW_OPACITY)
     }
 }
 
 fn member_icon(kind: AtlasMemberKind) -> &'static str {
     match kind {
-        AtlasMemberKind::SearchArea => sqyre_ui::icons::SEARCH_AREA,
-        AtlasMemberKind::Point => sqyre_ui::icons::POINT,
+        AtlasMemberKind::SearchArea => crate::icons::SEARCH_AREA,
+        AtlasMemberKind::Point => crate::icons::POINT,
     }
 }
 
@@ -301,16 +301,16 @@ fn paint_atlas_member_row(
 ) -> (egui::Response, Option<AtlasMemberMenuAction>) {
     let label = atlas_member_label(member);
     let color = atlas_member_color(ui, member.enabled);
-    let row_h = sqyre_ui::layout::metrics::row_height(ui);
+    let row_h = crate::layout::metrics::row_height(ui);
     let (rect, resp) = ui.allocate_exact_size(
         egui::vec2(ui.available_width(), row_h),
         egui::Sense::click(),
     );
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, label.clone()));
-    sqyre_ui::widgets::paint_keyboard_focus_ring(ui, rect, &resp);
+    crate::widgets::paint_keyboard_focus_ring(ui, rect, &resp);
 
     let font = egui::TextStyle::Body.resolve(ui.style());
-    let icon = sqyre_ui::text::elide::single_line_galley(
+    let icon = crate::text::elide::single_line_galley(
         ui,
         member_icon(member.kind),
         font.clone(),
@@ -319,7 +319,7 @@ fn paint_atlas_member_row(
     );
     let gap = ui.spacing().item_spacing.x;
     let text_x = rect.left() + icon.size().x + gap;
-    let name = sqyre_ui::text::elide::single_line_galley(
+    let name = crate::text::elide::single_line_galley(
         ui,
         &label,
         font,
@@ -343,8 +343,8 @@ fn paint_atlas_member_row(
         member.kind.as_str(),
         member.name.as_str(),
     ));
-    let action = sqyre_ui::widgets::rect_context_menu(ui, menu_id, rect, Some(&resp), |ui| {
-        sqyre_ui::data_editor_preview::atlas_member_menu(ui, member.enabled)
+    let action = crate::widgets::rect_context_menu(ui, menu_id, rect, Some(&resp), |ui| {
+        crate::data_editor_preview::atlas_member_menu(ui, member.enabled)
     })
     .flatten();
     (resp, action)
@@ -477,13 +477,9 @@ mod tests {
         let mut harness = member_harness();
         open_member_menu(&mut harness, "Bag");
         assert!(harness.query_by_label("Edit").is_some());
-        assert!(harness
-            .query_by_label(sqyre_ui::tree::MENU_DISABLE)
-            .is_some());
+        assert!(harness.query_by_label(crate::tree::MENU_DISABLE).is_some());
         assert!(harness.query_by_label("Delete").is_some());
-        assert!(harness
-            .query_by_label(sqyre_ui::tree::MENU_ENABLE)
-            .is_none());
+        assert!(harness.query_by_label(crate::tree::MENU_ENABLE).is_none());
     }
 
     #[test]
@@ -491,17 +487,13 @@ mod tests {
         let mut harness = member_harness();
         open_member_menu(&mut harness, "Bag");
         harness
-            .get_by_label(sqyre_ui::tree::MENU_DISABLE)
+            .get_by_label(crate::tree::MENU_DISABLE)
             .click_accesskit();
         harness.run();
         assert!(!harness.state().editor.drafts.atlas.members[0].enabled);
         open_member_menu(&mut harness, "Bag (disabled)");
-        assert!(harness
-            .query_by_label(sqyre_ui::tree::MENU_DISABLE)
-            .is_none());
-        assert!(harness
-            .query_by_label(sqyre_ui::tree::MENU_ENABLE)
-            .is_some());
+        assert!(harness.query_by_label(crate::tree::MENU_DISABLE).is_none());
+        assert!(harness.query_by_label(crate::tree::MENU_ENABLE).is_some());
     }
 
     #[test]

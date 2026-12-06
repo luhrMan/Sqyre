@@ -602,7 +602,7 @@ fn replace_temporary_points(
     points: &[TempPoint],
 ) -> Result<usize, ReplaceTemporaryPointsError> {
     reset_temporary_program(catalog)?;
-    let live = crate::data_editor::helpers::sync_live_monitor_rects(catalog);
+    let live = sqyre_ui::data_editor::helpers::sync_live_monitor_rects(catalog);
     let mut n = 0;
     for pt in points.iter().filter(|p| p.save) {
         let name = pt.name.trim();

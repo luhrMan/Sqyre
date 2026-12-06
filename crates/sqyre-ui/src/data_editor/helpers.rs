@@ -3,7 +3,7 @@
 use sqyre_persist::{CatalogView, ProgramCatalog};
 use web_time::{SystemTime, UNIX_EPOCH};
 
-pub(crate) fn new_overlay_button_id() -> String {
+pub fn new_overlay_button_id() -> String {
     let ms = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_millis())
@@ -11,12 +11,12 @@ pub(crate) fn new_overlay_button_id() -> String {
     format!("btn-{ms}")
 }
 
-pub(crate) fn rgba_color(c: [u8; 4]) -> eframe::egui::Color32 {
-    sqyre_ui::theme::rgba(c)
+pub fn rgba_color(c: [u8; 4]) -> egui::Color32 {
+    crate::theme::rgba(c)
 }
 
 /// `#rrggbb` for persist, or empty when it matches the theme default.
-pub(crate) fn overlay_hex_or_empty(c: eframe::egui::Color32, default_hex: &str) -> String {
+pub fn overlay_hex_or_empty(c: egui::Color32, default_hex: &str) -> String {
     let hex = sqyre_domain::format_hex_color([c.r(), c.g(), c.b(), 255]);
     if hex.eq_ignore_ascii_case(default_hex) {
         String::new()
@@ -25,11 +25,11 @@ pub(crate) fn overlay_hex_or_empty(c: eframe::egui::Color32, default_hex: &str) 
     }
 }
 
-pub(crate) fn parse_i32(s: &str) -> Option<i32> {
+pub fn parse_i32(s: &str) -> Option<i32> {
     s.trim().parse().ok()
 }
 
-pub(crate) fn unique_name(base: &str, exists: impl Fn(&str) -> bool) -> String {
+pub fn unique_name(base: &str, exists: impl Fn(&str) -> bool) -> String {
     if !exists(base) {
         return base.to_string();
     }
@@ -43,8 +43,8 @@ pub(crate) fn unique_name(base: &str, exists: impl Fn(&str) -> bool) -> String {
 }
 
 /// Sorted unique tags across items in a program.
-pub(crate) fn collect_program_item_tags(catalog: CatalogView<'_>, program: &str) -> Vec<String> {
-    sqyre_ui::macro_meta::unique_sorted(
+pub fn collect_program_item_tags(catalog: CatalogView<'_>, program: &str) -> Vec<String> {
+    crate::macro_meta::unique_sorted(
         catalog
             .get(program)
             .map(|p| {
@@ -57,7 +57,7 @@ pub(crate) fn collect_program_item_tags(catalog: CatalogView<'_>, program: &str)
     )
 }
 
-pub(crate) fn uuid_simple() -> String {
+pub fn uuid_simple() -> String {
     let n = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_millis())
@@ -67,7 +67,7 @@ pub(crate) fn uuid_simple() -> String {
 
 /// Parse a form coordinate as a literal number suitable for live preview capture.
 /// Returns `None` for `{var}` refs and other non-numeric expressions.
-pub(crate) fn form_coord_literal(s: &str) -> Option<i32> {
+pub fn form_coord_literal(s: &str) -> Option<i32> {
     let s = s.trim();
     if s.is_empty() {
         return Some(0);
@@ -86,8 +86,8 @@ pub(crate) fn form_coord_literal(s: &str) -> Option<i32> {
 
 /// Live layout for record→relative conversion. Prefers capture/X11 over a stale
 /// catalog snapshot so slot assignment matches the rubber-band cover.
-pub(crate) fn live_monitor_rects(catalog: CatalogView<'_>) -> Vec<sqyre_persist::MonitorRect> {
-    let live: Vec<sqyre_persist::MonitorRect> = sqyre_ui::host::get()
+pub fn live_monitor_rects(catalog: CatalogView<'_>) -> Vec<sqyre_persist::MonitorRect> {
+    let live: Vec<sqyre_persist::MonitorRect> = crate::host::get()
         .monitors()
         .preferred_rects()
         .into_iter()
@@ -103,9 +103,7 @@ pub(crate) fn live_monitor_rects(catalog: CatalogView<'_>) -> Vec<sqyre_persist:
 }
 
 /// Prefer live rects, then persist them on the catalog when they are at least as rich.
-pub(crate) fn sync_live_monitor_rects(
-    catalog: &mut ProgramCatalog,
-) -> Vec<sqyre_persist::MonitorRect> {
+pub fn sync_live_monitor_rects(catalog: &mut ProgramCatalog) -> Vec<sqyre_persist::MonitorRect> {
     let live = live_monitor_rects(CatalogView::new(catalog));
     if !live.is_empty() {
         let cached = catalog.monitor_rects();
@@ -119,7 +117,7 @@ pub(crate) fn sync_live_monitor_rects(
 /// Origin of a 1-based monitor slot. Catalog layout first so this matches
 /// [`sqyre_persist::ProgramCatalog::resolve_search_area`]; live capture only
 /// when the catalog snapshot is empty.
-pub(crate) fn monitor_origin(catalog: CatalogView<'_>, monitor: u32) -> (i32, i32) {
+pub fn monitor_origin(catalog: CatalogView<'_>, monitor: u32) -> (i32, i32) {
     let slot = monitor.max(1) as usize;
     let cached = catalog.monitor_rects();
     let rects = if cached.is_empty() {
@@ -134,7 +132,7 @@ pub(crate) fn monitor_origin(catalog: CatalogView<'_>, monitor: u32) -> (i32, i3
 }
 
 /// Relative form literals → absolute desktop coords for capture preview.
-pub(crate) fn form_absolute_xy(
+pub fn form_absolute_xy(
     catalog: CatalogView<'_>,
     monitor: u32,
     x: Option<i32>,
@@ -144,7 +142,7 @@ pub(crate) fn form_absolute_xy(
     (x.map(|v| ox + v), y.map(|v| oy + v))
 }
 
-pub(crate) fn form_absolute_area(
+pub fn form_absolute_area(
     catalog: CatalogView<'_>,
     monitor: u32,
     lx: Option<i32>,
@@ -162,7 +160,7 @@ pub(crate) fn form_absolute_area(
 }
 
 /// Monitor-relative form strings → absolute desktop pixels for capture/preview.
-pub(crate) fn form_desktop_area(
+pub fn form_desktop_area(
     catalog: CatalogView<'_>,
     monitor: u32,
     left: &str,
@@ -180,7 +178,7 @@ pub(crate) fn form_desktop_area(
     )
 }
 
-pub(crate) fn copy_image_as_png(
+pub fn copy_image_as_png(
     src: &std::path::Path,
     dest: &std::path::Path,
 ) -> Result<(), CopyImageError> {
@@ -250,7 +248,7 @@ mod tests {
 
     #[test]
     fn item_tag_completion_filters() {
-        let opts = sqyre_ui::widgets::tags::tag_completion_options(
+        let opts = crate::widgets::tags::tag_completion_options(
             "hel",
             &["healing".into()],
             &[
@@ -299,7 +297,7 @@ mod tests {
 
     #[test]
     fn overlay_hex_or_empty_uses_default() {
-        let c = eframe::egui::Color32::from_rgb(0x12, 0x34, 0x56);
+        let c = egui::Color32::from_rgb(0x12, 0x34, 0x56);
         assert!(overlay_hex_or_empty(c, "#123456").is_empty());
         assert!(!overlay_hex_or_empty(c, "#000000").is_empty());
     }

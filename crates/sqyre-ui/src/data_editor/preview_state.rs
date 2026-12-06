@@ -2,11 +2,11 @@
 
 use super::mask_preview::{MaskItemsFilter, MaskScrimCache};
 use super::tabs::EditorTab;
-use sqyre_ui::widgets::image_view::ImageViewTransform;
+use crate::widgets::image_view::ImageViewTransform;
 
 /// Zoom/pan transform that resets when its identity key changes.
 #[derive(Clone, Debug)]
-pub(crate) struct KeyedPreview<K> {
+pub struct KeyedPreview<K> {
     pub transform: ImageViewTransform,
     pub key: Option<K>,
 }
@@ -22,14 +22,14 @@ impl<K> Default for KeyedPreview<K> {
 
 impl<K: PartialEq> KeyedPreview<K> {
     /// Reset the transform when `key` differs from the last synced value.
-    pub(crate) fn sync_key(&mut self, key: K) {
+    pub fn sync_key(&mut self, key: K) {
         if self.key.as_ref() != Some(&key) {
             self.transform.reset();
             self.key = Some(key);
         }
     }
 
-    pub(crate) fn clear(&mut self) {
+    pub fn clear(&mut self) {
         self.transform.reset();
         self.key = None;
     }
@@ -37,7 +37,7 @@ impl<K: PartialEq> KeyedPreview<K> {
 
 /// Preview view state owned by the Data Editor (session-only, never persisted).
 #[derive(Default)]
-pub(crate) struct PreviewState {
+pub struct PreviewState {
     /// Zoom/pan for the atlas plane preview (keyed by program+atlas).
     pub atlas: KeyedPreview<(String, String)>,
     /// Zoom/pan for point / search-area / ScreenCap / Collections panels
@@ -53,17 +53,17 @@ pub(crate) struct PreviewState {
 
 impl PreviewState {
     /// Request a hard refresh on the next preview paint.
-    pub(crate) fn request_force(&mut self) {
+    pub fn request_force(&mut self) {
         self.force = true;
     }
 
     /// Consume a pending hard-refresh request.
-    pub(crate) fn take_force(&mut self) -> bool {
+    pub fn take_force(&mut self) -> bool {
         std::mem::take(&mut self.force)
     }
 
     /// True while the user is panning the coordinate preview.
-    pub(crate) fn coord_panning(&self) -> bool {
+    pub fn coord_panning(&self) -> bool {
         self.coord.transform.pan_drag.is_some()
     }
 }
@@ -71,7 +71,7 @@ impl PreviewState {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use sqyre_ui::widgets::image_view::IMAGE_ZOOM_DEFAULT;
+    use crate::widgets::image_view::IMAGE_ZOOM_DEFAULT;
 
     #[test]
     fn keyed_preview_resets_transform_only_when_key_changes() {

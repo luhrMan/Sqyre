@@ -3,20 +3,20 @@
 mod heatmap;
 mod paint;
 use heatmap::similarity_rgb;
-pub(crate) use heatmap::{closeness_percent, scores_to_heatmap_rgba, HeatmapStampMap};
+pub use heatmap::{closeness_percent, scores_to_heatmap_rgba, HeatmapStampMap};
 #[cfg(test)]
-pub(crate) use heatmap::{heatmap_hover_allowed, hover_at_image};
-pub(crate) use paint::paint_heatmap_overlay;
+pub use heatmap::{heatmap_hover_allowed, hover_at_image};
+pub use paint::paint_heatmap_overlay;
 
 use crate::data_editor::EditorTab;
+use crate::data_editor_preview::variant_display_label;
 use crate::icon_variants::variant_path;
-use eframe::egui::{self, Color32, ColorImage, TextureHandle, TextureOptions};
+use crate::match_engine::{MatchEngine, MatchRequest};
+use crate::preview_tooltip::{PanelMatchSource, PreviewTooltipCache};
+use crate::theme::tokens;
+use egui::{self, Color32, ColorImage, TextureHandle, TextureOptions};
 use sqyre_domain::{MatchMap, MatchMethod, DEFAULT_MATCH_SCALE_PERCENT};
 use sqyre_persist::{CatalogView, ProgramCatalog};
-use sqyre_ui::data_editor_preview::variant_display_label;
-use sqyre_ui::match_engine::{MatchEngine, MatchRequest};
-use sqyre_ui::preview_tooltip::{PanelMatchSource, PreviewTooltipCache};
-use sqyre_ui::theme::tokens;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc;
 use std::thread;
@@ -24,11 +24,11 @@ use web_time::{Duration, Instant};
 
 const DEBOUNCE: Duration = Duration::from_millis(200);
 /// Wall-clock gap between live recapture+rematch cycles (~5 Hz).
-pub(crate) const LIVE_INTERVAL: Duration = Duration::from_millis(200);
+pub const LIVE_INTERVAL: Duration = Duration::from_millis(200);
 
 /// Peak match stats shown in the legend and best-match marker.
 #[derive(Clone, Copy, Debug, Default)]
-pub(crate) struct MatchSummary {
+pub struct MatchSummary {
     pub best_score: f32,
     pub best_x: i32,
     pub best_y: i32,
@@ -38,7 +38,7 @@ pub(crate) struct MatchSummary {
 
 /// Spatially clustered template match at or above tolerance (strict).
 #[derive(Clone, Debug)]
-pub(crate) struct ToleranceMatch {
+pub struct ToleranceMatch {
     pub x: i32,
     pub y: i32,
     pub score: f32,
@@ -46,7 +46,7 @@ pub(crate) struct ToleranceMatch {
 
 /// Shared match output carried by both the worker result and the
 /// uploaded-texture cache.
-pub(crate) struct MatchCheckData {
+pub struct MatchCheckData {
     pub fingerprint: String,
     pub match_map: MatchMap,
     /// Display underlay size (heatmap texture / paint space).
@@ -70,17 +70,17 @@ pub(crate) struct MatchCheckData {
     pub mask_missing: bool,
 }
 
-pub(crate) struct MatchCheckCache {
+pub struct MatchCheckCache {
     pub data: MatchCheckData,
     pub heatmap: TextureHandle,
 }
 
-pub(crate) struct MatchCheckResult {
+pub struct MatchCheckResult {
     pub data: MatchCheckData,
     pub heatmap_rgba: Vec<u8>,
 }
 
-pub(crate) struct MatchCheckHover {
+pub struct MatchCheckHover {
     pub x: i32,
     pub y: i32,
     pub score: f32,
@@ -90,7 +90,7 @@ pub(crate) struct MatchCheckHover {
 }
 
 /// Session-local match settings for MatchCheck (not persisted).
-pub(crate) struct MatchCheckSettings {
+pub struct MatchCheckSettings {
     pub tolerance: f64,
     pub blur: i32,
     pub match_scale_percent: i32,
@@ -135,7 +135,7 @@ impl Default for MatchCheckSettings {
 
 /// MatchCheck tool state: settings, background match job, uploaded heatmap.
 #[derive(Default)]
-pub(crate) struct MatchCheckTool {
+pub struct MatchCheckTool {
     pub settings: MatchCheckSettings,
     pub pending: Option<mpsc::Receiver<Result<MatchCheckResult, MatchCheckError>>>,
     pub cache: Option<MatchCheckCache>,
@@ -143,13 +143,13 @@ pub(crate) struct MatchCheckTool {
 
 impl MatchCheckTool {
     /// Drop the current result so the next frame rematches.
-    pub(crate) fn invalidate(&mut self) {
+    pub fn invalidate(&mut self) {
         self.cache = None;
         self.pending = None;
     }
 
     /// Stop live matching and pause until the user resumes.
-    pub(crate) fn stop_compute(&mut self) {
+    pub fn stop_compute(&mut self) {
         self.pending = None;
         self.cache = None;
         self.settings.last_inputs.clear();
@@ -161,7 +161,7 @@ impl MatchCheckTool {
 }
 
 /// Whether a live recapture+rematch should start now.
-pub(crate) fn live_refresh_due(settings: &MatchCheckSettings, pending: bool, now: Instant) -> bool {
+pub fn live_refresh_due(settings: &MatchCheckSettings, pending: bool, now: Instant) -> bool {
     if settings.paused
         || pending
         || settings.rematch_once
@@ -176,7 +176,7 @@ pub(crate) fn live_refresh_due(settings: &MatchCheckSettings, pending: bool, now
 }
 
 /// Arm a single live cycle: rate-limit, soft-recapture, rematch after the new frame.
-pub(crate) fn arm_live_cycle(settings: &mut MatchCheckSettings, now: Instant) {
+pub fn arm_live_cycle(settings: &mut MatchCheckSettings, now: Instant) {
     settings.last_live_at = Some(now);
     settings.capture_once = true;
     settings.awaiting_panel = true;
@@ -184,7 +184,7 @@ pub(crate) fn arm_live_cycle(settings: &mut MatchCheckSettings, now: Instant) {
 }
 
 /// All bounds are literal integers forming a non-empty rectangle.
-pub(crate) fn coords_displayable(
+pub fn coords_displayable(
     left: Option<i32>,
     top: Option<i32>,
     right: Option<i32>,
@@ -196,7 +196,7 @@ pub(crate) fn coords_displayable(
     }
 }
 
-pub(crate) fn can_compute_match_check(
+pub fn can_compute_match_check(
     catalog: CatalogView<'_>,
     prog: &str,
     item: &str,
@@ -214,7 +214,7 @@ pub(crate) fn can_compute_match_check(
         .unwrap_or(false)
 }
 
-pub(crate) fn fingerprint(
+pub fn fingerprint(
     prog: &str,
     item: &str,
     variant: &str,
@@ -236,7 +236,7 @@ pub(crate) fn fingerprint(
 }
 
 /// Map a match-space peak into display underlay pixels.
-pub(crate) fn match_xy_to_display(
+pub fn match_xy_to_display(
     mx: i32,
     my: i32,
     match_scale: f32,
@@ -264,7 +264,7 @@ pub(crate) fn match_xy_to_display(
 }
 
 /// Map a display underlay pixel into match-map space for hover pooling.
-pub(crate) fn display_xy_to_match(
+pub fn display_xy_to_match(
     ix: i32,
     iy: i32,
     match_scale: f32,
@@ -391,7 +391,7 @@ fn match_score_at(map: &MatchMap, x: i32, y: i32) -> Option<f32> {
     score.is_finite().then_some(score)
 }
 
-pub(crate) fn collect_tolerance_matches(
+pub fn collect_tolerance_matches(
     engine: &dyn MatchEngine,
     map: &MatchMap,
     tolerance: f32,
@@ -464,7 +464,7 @@ fn compute_match_summary(map: &MatchMap, method: MatchMethod, tolerance: f32) ->
     summary
 }
 
-pub(crate) fn spawn_compute(
+pub fn spawn_compute(
     fingerprint: String,
     source: PanelMatchSource,
     template_path: PathBuf,
@@ -479,7 +479,7 @@ pub(crate) fn spawn_compute(
     let (tx, job_rx) = mpsc::channel();
     thread::spawn(move || {
         let result = (|| {
-            let engine = sqyre_ui::host::get().match_engine().ok_or_else(|| {
+            let engine = crate::host::get().match_engine().ok_or_else(|| {
                 MatchCheckError::Port(sqyre_ports::PortError::not_configured("template matching"))
             })?;
             let out = compute_match(
@@ -576,7 +576,7 @@ pub(crate) fn spawn_compute(
     job_rx
 }
 
-pub(crate) fn finish_cache(ctx: &egui::Context, result: MatchCheckResult) -> MatchCheckCache {
+pub fn finish_cache(ctx: &egui::Context, result: MatchCheckResult) -> MatchCheckCache {
     let size = [result.data.image_w, result.data.image_h];
     let color = ColorImage::from_rgba_unmultiplied(size, &result.heatmap_rgba);
     let opts = TextureOptions::LINEAR.with_mipmap_mode(Some(egui::TextureFilter::Linear));
@@ -601,7 +601,7 @@ fn image_to_content(pos: egui::Pos2, content: egui::Rect, image_size: egui::Vec2
 }
 
 /// Caption for the best-peak box when nothing clears tolerance.
-pub(crate) fn no_match_box_caption(closeness_pct: f32) -> String {
+pub fn no_match_box_caption(closeness_pct: f32) -> String {
     format!("{closeness_pct:.1}% · no match")
 }
 
@@ -642,7 +642,7 @@ fn paint_mouse_follow_tooltip(
         .fixed_pos(pos)
         .interactable(false)
         .show(ctx, |ui| {
-            sqyre_ui::theme::popup_frame(ui).show(ui, |ui| {
+            crate::theme::popup_frame(ui).show(ui, |ui| {
                 ui.label(
                     egui::RichText::new(format!("{:.1}% match", h.closeness_pct))
                         .size(24.0)
@@ -669,7 +669,7 @@ fn paint_mouse_follow_tooltip(
         });
 }
 
-pub(crate) fn paint_legend(
+pub fn paint_legend(
     ui: &mut egui::Ui,
     summary: &MatchSummary,
     tolerance_match_count: usize,
@@ -736,7 +736,7 @@ pub(crate) fn paint_legend(
     });
 }
 
-pub(crate) fn inputs_key(
+pub fn inputs_key(
     prog: &str,
     item: &str,
     variant: &str,
@@ -774,7 +774,7 @@ pub(crate) fn inputs_key(
     )
 }
 
-pub(crate) fn resolve_template(
+pub fn resolve_template(
     catalog: CatalogView<'_>,
     prog: &str,
     item: &str,
@@ -783,18 +783,14 @@ pub(crate) fn resolve_template(
     variant_path(catalog, prog, item, variant).map_err(MatchCheckError::Persist)
 }
 
-pub(crate) fn default_variant(catalog: CatalogView<'_>, prog: &str, item: &str) -> String {
+pub fn default_variant(catalog: CatalogView<'_>, prog: &str, item: &str) -> String {
     crate::icon_variants::variant_names(catalog, prog, item)
         .into_iter()
         .next()
         .unwrap_or_default()
 }
 
-pub(crate) fn variant_options(
-    catalog: CatalogView<'_>,
-    prog: &str,
-    item: &str,
-) -> Vec<(String, String)> {
+pub fn variant_options(catalog: CatalogView<'_>, prog: &str, item: &str) -> Vec<(String, String)> {
     crate::icon_variants::variant_names(catalog, prog, item)
         .into_iter()
         .map(|name| {
@@ -804,7 +800,7 @@ pub(crate) fn variant_options(
         .collect()
 }
 
-pub(crate) fn should_request(
+pub fn should_request(
     settings: &MatchCheckSettings,
     inputs: &str,
     pending: bool,
@@ -822,7 +818,7 @@ pub(crate) fn should_request(
 }
 
 impl crate::data_editor::DataEditor {
-    pub(crate) fn request_match_check(
+    pub fn request_match_check(
         &mut self,
         catalog: CatalogView<'_>,
         left: Option<i32>,
@@ -947,7 +943,7 @@ impl crate::data_editor::DataEditor {
         self.match_check.pending = Some(job_rx);
     }
 
-    pub(crate) fn poll_match_check(
+    pub fn poll_match_check(
         &mut self,
         ctx: &egui::Context,
         catalog: &ProgramCatalog,
@@ -1011,7 +1007,7 @@ impl crate::data_editor::DataEditor {
                         self.set_err(format!(
                             "{}: {}",
                             EditorTab::MatchCheck.label(),
-                            sqyre_ui::widgets::status_banner::user_error_detail(&e)
+                            crate::widgets::status_banner::user_error_detail(&e)
                         ));
                     }
                     Err(std::sync::mpsc::TryRecvError::Empty) => {

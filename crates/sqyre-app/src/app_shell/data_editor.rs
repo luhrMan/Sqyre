@@ -5,13 +5,13 @@ use eframe::egui;
 use super::Page;
 use crate::SqyreApp;
 
-/// Build a [`crate::data_editor::DataEditorCtx`] from an app's disjoint parts.
+/// Build a [`sqyre_ui::data_editor::DataEditorCtx`] from an app's disjoint parts.
 /// A macro (not a `&mut self` method) so `icons` and `preview_tooltips`, both
 /// under `app.assets`, can be borrowed at once.
 #[macro_export]
 macro_rules! data_editor_ctx {
     ($app:expr, $ctx:expr, $pending_scale:expr) => {
-        &mut $crate::data_editor::DataEditorCtx {
+        &mut sqyre_ui::data_editor::DataEditorCtx {
             ctx: $ctx,
             db: &mut $app.workspace.db,
             macros: &mut $app.workspace.macros,

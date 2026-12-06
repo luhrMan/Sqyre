@@ -1,12 +1,12 @@
 //! App-wide command window (Ctrl/Cmd+K): add actions, jump to macros, open editors.
 
-use crate::data_editor::EditorTab;
 use crate::SqyreApp;
 use eframe::egui::{self, Sense};
 use sqyre_domain::{action_type_table, Macro};
 #[cfg(test)]
 use sqyre_persist::ProgramCatalog;
 use sqyre_persist::{CatalogView, OverlayButtonConfig};
+use sqyre_ui::data_editor::EditorTab;
 use sqyre_ui::editor_programs::is_editor_listed_program;
 use sqyre_ui::model::action_picker_category;
 use sqyre_ui::overlay_icons;

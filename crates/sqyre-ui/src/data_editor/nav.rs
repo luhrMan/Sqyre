@@ -5,7 +5,7 @@ use std::collections::HashMap;
 
 /// Cached left-list / program-selector data; invalidated via catalog generation.
 #[derive(Debug, Clone, Default)]
-pub(crate) struct ListCache {
+pub struct ListCache {
     pub catalog_generation: u64,
     pub resolution_key: String,
     pub tab: EditorTab,
@@ -17,27 +17,27 @@ pub(crate) struct ListCache {
 #[derive(Debug)]
 pub struct EditorNav {
     pub open: bool,
-    pub(crate) tab: EditorTab,
+    pub tab: EditorTab,
     /// Header search query — applies to the left list while `search_open`,
     /// and is preserved (unfiltered) while the field is hidden.
-    pub(crate) search: String,
+    pub search: String,
     /// Header search field is expanded (magnifier toggle).
-    pub(crate) search_open: bool,
+    pub search_open: bool,
     /// Left-list scope for entity tabs (flat selected program vs all programs).
-    pub(crate) search_scope: SearchScope,
+    pub search_scope: SearchScope,
     /// Draft for the Items / Match Check tag-priority chip editor (ephemeral).
-    pub(crate) items_tag_priority_draft: String,
+    pub items_tag_priority_draft: String,
     /// Selected program name (all tabs).
-    pub(crate) selected_program: Option<String>,
+    pub selected_program: Option<String>,
     /// Focused catalog program (from overlay last-foreign / active window).
     /// When set, New entity actions target this program.
-    pub(crate) focused_program_hint: Option<String>,
+    pub focused_program_hint: Option<String>,
     /// Selected entity within program (items / points / search areas).
-    pub(crate) selected_entity: Option<String>,
+    pub selected_entity: Option<String>,
     /// Expand + scroll the left list to [`Self::selected_program`] (armed on tab switch).
-    pub(crate) scroll_left_list_to_selection: bool,
+    pub scroll_left_list_to_selection: bool,
     /// Cached program/entity name lists keyed by catalog generation.
-    pub(crate) list_cache: ListCache,
+    pub list_cache: ListCache,
 }
 
 impl Default for EditorNav {

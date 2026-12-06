@@ -51,7 +51,6 @@ sqyre-ui = { path = "../sqyre-ui" }
 sqyre-ports = { path = "../sqyre-ports" }
 sqyre-persist = { path = "../sqyre-persist" }
 sqyre-validate = { path = "../sqyre-validate" }
-sqyre-varref = { path = "../sqyre-varref" }
 sqyre-executor = { path = "../sqyre-executor", optional = true }
 sqyre-serialize = { path = "../sqyre-serialize" }
 sqyre-capture = { path = "../sqyre-capture", optional = true }
