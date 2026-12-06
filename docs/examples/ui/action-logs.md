@@ -13,11 +13,11 @@ Per-action log window shows text / image / item entries with a card grid that gr
 ## Examples
 
 - the one where few pipeline items are logged → cards stay at max width  
-  `Test: crates/sqyre-app/src/action_logs_ui/mod.rs::few_items_stay_at_max_card_width`
+  `Test: crates/sqyre-ui/src/action_logs_ui/mod.rs::few_items_stay_at_max_card_width`
 - the one where many items are logged → cards fill the row and wrap  
-  `Test: crates/sqyre-app/src/action_logs_ui/mod.rs::many_items_fill_row_and_wrap`
+  `Test: crates/sqyre-ui/src/action_logs_ui/mod.rs::many_items_fill_row_and_wrap`
 - the one where the window is wider → another column appears  
-  `Test: crates/sqyre-app/src/action_logs_ui/mod.rs::wider_window_adds_columns`
+  `Test: crates/sqyre-ui/src/action_logs_ui/mod.rs::wider_window_adds_columns`
 
 
 ## Out of scope

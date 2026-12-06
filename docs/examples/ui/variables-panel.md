@@ -13,11 +13,11 @@ The Variables right-panel host edits declared macro variables and shows runtime 
 ## Examples
 
 - the one where Runtime has no snapshot → declared list reaches the window bottom
-  `Test: crates/sqyre-app/src/variables_panel.rs::short_runtime_list_reaches_window_bottom`
+  `Test: crates/sqyre-ui/src/variables_panel.rs::short_runtime_list_reaches_window_bottom`
 - the one where Built-ins descriptions wrap → no horizontal scrollbar
-  `Test: crates/sqyre-app/src/variables_panel.rs::builtins_list_has_no_horizontal_scrollbar`
+  `Test: crates/sqyre-ui/src/variables_panel.rs::builtins_list_has_no_horizontal_scrollbar`
 - the one where the runtime filter is a fuzzy subsequence → matching names stay, others drop
-  `Test: crates/sqyre-app/src/variables_panel.rs::runtime_filter_uses_fuzzy_subsequence`
+  `Test: crates/sqyre-ui/src/variables_panel.rs::runtime_filter_uses_fuzzy_subsequence`
 
 
 ## Out of scope
