@@ -15,7 +15,7 @@ use crate::pickers::PickerScrollOpts;
 use crate::preview_tooltip::{PreviewKind, PreviewTooltipCache};
 use crate::widgets::searchable_combo_popup;
 use egui;
-use sqyre_persist::{CatalogView, OverlayButtonConfig, ProgramCatalog, UserSettings};
+use sqyre_persist::{CatalogView, OverlayButtonConfig, UserSettings};
 use std::cell::Cell;
 use std::collections::HashMap;
 
@@ -33,31 +33,20 @@ impl DataEditor {
             return;
         }
         let tab = self.nav.tab;
-        let ids: Vec<egui::Id> = match tab {
-            EditorTab::Items | EditorTab::MatchCheck => program_names
-                .iter()
-                .map(|n| crate::pickers::items_icon_grid_collapse_id(n))
-                .collect(),
-            _ => program_names
-                .iter()
-                .map(|n| data_editor_list_collapse_id(tab, n))
-                .collect(),
-        };
-        crate::pickers::collapse_all_button(ui, ids.iter().copied(), |ctx, open| match tab {
-            EditorTab::Items | EditorTab::MatchCheck => {
-                crate::pickers::set_items_icon_grid_openness(
-                    ctx,
-                    program_names.iter().map(|n| n.as_str()),
-                    open,
-                );
-            }
-            _ => crate::pickers::set_collapsing_openness(
+        if !matches!(tab, EditorTab::Items | EditorTab::MatchCheck) {
+            crate::layout::expand_collapse_all_button(ui, list_id(tab));
+            return;
+        }
+        let ids: Vec<egui::Id> = program_names
+            .iter()
+            .map(|n| crate::pickers::items_icon_grid_collapse_id(n))
+            .collect();
+        crate::pickers::collapse_all_button(ui, ids.iter().copied(), |ctx, open| {
+            crate::pickers::set_items_icon_grid_openness(
                 ctx,
-                program_names
-                    .iter()
-                    .map(|n| data_editor_list_collapse_id(tab, n)),
+                program_names.iter().map(|n| n.as_str()),
                 open,
-            ),
+            );
         });
     }
 
@@ -69,445 +58,126 @@ impl DataEditor {
         previews: &mut PreviewTooltipCache,
         settings: &mut UserSettings,
     ) {
-        let id_salt = match self.nav.tab {
-            EditorTab::Programs => "data_editor_programs",
-            EditorTab::Items | EditorTab::Masks | EditorTab::ScreenCap | EditorTab::MatchCheck => {
-                "data_editor_items"
-            }
-            EditorTab::Overlay => "data_editor_overlay_list",
-            EditorTab::Points | EditorTab::SearchAreas | EditorTab::Atlases => "data_editor_coords",
-        };
-        let tab = self.nav.tab;
-        // Entity tabs list only the selected program by default; the All
-        // programs scope brings back the collapsible program sections.
-        let grouped =
-            matches!(self.nav.search_scope, SearchScope::AllPrograms) && tab != EditorTab::Programs;
+        if matches!(self.nav.tab, EditorTab::Items | EditorTab::MatchCheck) {
+            self.draw_items_grid(ui, catalog, icons, settings);
+        } else {
+            self.draw_entity_list(ui, catalog, icons, previews, settings);
+        }
+    }
+
+    /// Items / Match Check: the program item icon grid (grids are not lists).
+    fn draw_items_grid(
+        &mut self,
+        ui: &mut egui::Ui,
+        catalog: CatalogView<'_>,
+        icons: &mut IconCache,
+        settings: &mut UserSettings,
+    ) {
+        let grouped = matches!(self.nav.search_scope, SearchScope::AllPrograms);
         let mut opts = PickerScrollOpts::pane();
-        opts.id_salt = Some(id_salt);
+        opts.id_salt = Some("data_editor_items");
         // The query field lives in the window header, not the pane.
         opts.hint_text = None;
-
         let mut item_selection: Vec<String> = match (
-            self.nav.tab,
             self.nav.selected_program.as_deref(),
             self.nav.selected_entity.as_deref(),
         ) {
-            (EditorTab::Items | EditorTab::MatchCheck, Some(p), Some(e)) => {
-                vec![format!("{p}{}{e}", sqyre_domain::PROGRAM_DELIMITER)]
-            }
+            (Some(p), Some(e)) => vec![format!("{p}{}{e}", sqyre_domain::PROGRAM_DELIMITER)],
             _ => Vec::new(),
         };
         let mut clicked_program: Option<String> = None;
-        let mut clicked_entity: Option<(String, String)> = None;
-        let mut clicked_overlay: Option<(String, String)> = None;
-        let mut overlay_enabled_updates: Vec<(String, bool)> = Vec::new();
-        // (program, entity) picked from a row's right-click Delete; `None` entity = program.
         let mut delete_target: Option<(String, Option<String>)> = None;
-
-        // The header query filters only while its field is expanded; the text
-        // itself is kept while hidden.
         let search_open = self.nav.search_open;
         let mut search = if search_open {
             std::mem::take(&mut self.nav.search)
         } else {
             String::new()
         };
-        // Cells: group headers and row painters share the scroll arm without
-        // overlapping `&mut` borrows.
         let scroll_to = Cell::new(std::mem::take(&mut self.nav.scroll_left_list_to_selection));
-        let did_scroll = Cell::new(false);
-
         crate::pickers::picker_searchable_scroll(ui, &mut search, opts, |ui, q| {
             let mut visible = 0usize;
-            let entity = match self.nav.tab {
-                EditorTab::Programs => "programs",
-                EditorTab::Items | EditorTab::MatchCheck => "items",
-                EditorTab::Overlay => "overlay buttons",
-                EditorTab::Points => "points",
-                EditorTab::SearchAreas => "search areas",
-                EditorTab::Masks => "masks",
-                EditorTab::Atlases => "atlases",
-                EditorTab::ScreenCap => "captures",
-            };
-            match self.nav.tab {
-                EditorTab::Programs => {
-                    let mut first_top = true;
-                    for name in editor_program_names(catalog) {
-                        if !q.is_empty() && !crate::text::fuzzy_match_fold(q, name) {
-                            continue;
-                        }
-                        if !first_top {
-                            crate::layout::list_item_separator(ui);
-                        }
-                        first_top = false;
-                        visible += 1;
-                        let selected = self.nav.selected_program.as_deref() == Some(name.as_str());
-                        let resp = crate::icon_cache::paint_program_label(
-                            ui,
-                            catalog,
-                            icons,
-                            name,
-                            crate::icon_cache::ProgramLabelStyle::Selectable { selected },
-                            settings.ui.compact_program_headers,
-                        );
-                        if selected {
-                            list_scroll_to(ui, &resp, &scroll_to, &did_scroll);
-                        }
-                        if resp.clicked() {
-                            self.select_program(name, catalog, settings);
-                        }
-                        if crate::widgets::response_danger_menu(ui, &resp, "Delete") {
-                            delete_target = Some((name.clone(), None));
-                        }
+            ui.set_max_width(ui.available_width());
+            let mut item_menu = |ui: &mut egui::Ui, target: &str| {
+                if crate::widgets::menu_item_danger(ui, "Delete", true) {
+                    if let Some((prog, item)) = target.split_once(sqyre_domain::PROGRAM_DELIMITER) {
+                        delete_target = Some((prog.to_string(), Some(item.to_string())));
                     }
                 }
-                EditorTab::Items | EditorTab::MatchCheck => {
-                    ui.set_max_width(ui.available_width());
-                    let mut item_menu = |ui: &mut egui::Ui, target: &str| {
-                        if crate::widgets::menu_item_danger(ui, "Delete", true) {
-                            if let Some((prog, item)) =
-                                target.split_once(sqyre_domain::PROGRAM_DELIMITER)
-                            {
-                                delete_target = Some((prog.to_string(), Some(item.to_string())));
-                            }
-                        }
-                    };
-                    // Match Check reuses the items grid read-only.
-                    let menu: Option<&mut crate::pickers::IconCellMenu<'_>> =
-                        if matches!(self.nav.tab, EditorTab::Items) {
-                            Some(&mut item_menu)
-                        } else {
-                            None
-                        };
-                    let sort = settings.ui.data_editor_items_sort;
-                    let tag_priority = settings.ui.data_editor_items_tag_priority.as_slice();
-                    if grouped {
-                        // Program accordion (grid manages its own scroll flag).
-                        let mut grid_scroll = scroll_to.get();
-                        crate::pickers::paint_items_icon_grid(
-                            ui,
-                            catalog,
-                            icons,
-                            q,
-                            &mut item_selection,
-                            false,
-                            self.nav.selected_program.as_deref(),
-                            &mut clicked_program,
-                            settings.ui.compact_program_headers,
-                            settings.ui.show_empty_program_headers,
-                            Some(&mut grid_scroll),
-                            sort,
-                            tag_priority,
-                            menu,
-                        );
-                        scroll_to.set(grid_scroll);
-                        visible = catalog
-                            .program_names()
-                            .filter_map(|prog| {
-                                let pdata = catalog.get(prog)?;
-                                Some(
-                                    crate::pickers::program_item_targets(
-                                        pdata,
-                                        prog,
-                                        q,
-                                        true,
-                                        sort,
-                                        tag_priority,
-                                    )
-                                    .len(),
-                                )
-                            })
-                            .sum();
-                    } else if let Some(prog) = self.nav.selected_program.clone() {
-                        // Flat grid of just the selected program's items.
-                        if let Some(pdata) = catalog.get(&prog) {
-                            let targets = crate::pickers::program_item_targets(
+            };
+            // Match Check reuses the items grid read-only.
+            let menu: Option<&mut crate::pickers::IconCellMenu<'_>> =
+                if matches!(self.nav.tab, EditorTab::Items) {
+                    Some(&mut item_menu)
+                } else {
+                    None
+                };
+            let sort = settings.ui.data_editor_items_sort;
+            let tag_priority = settings.ui.data_editor_items_tag_priority.as_slice();
+            if grouped {
+                // Program accordion (grid manages its own scroll flag).
+                let mut grid_scroll = scroll_to.get();
+                crate::pickers::paint_items_icon_grid(
+                    ui,
+                    catalog,
+                    icons,
+                    q,
+                    &mut item_selection,
+                    false,
+                    self.nav.selected_program.as_deref(),
+                    &mut clicked_program,
+                    settings.ui.compact_program_headers,
+                    settings.ui.show_empty_program_headers,
+                    Some(&mut grid_scroll),
+                    sort,
+                    tag_priority,
+                    menu,
+                );
+                scroll_to.set(grid_scroll);
+                visible = catalog
+                    .program_names()
+                    .filter_map(|prog| {
+                        let pdata = catalog.get(prog)?;
+                        Some(
+                            crate::pickers::program_item_targets(
                                 pdata,
-                                &prog,
+                                prog,
                                 q,
-                                false,
+                                true,
                                 sort,
                                 tag_priority,
-                            );
-                            visible = crate::pickers::paint_program_items_grid(
-                                ui,
-                                catalog,
-                                icons,
-                                &targets,
-                                &mut item_selection,
-                                false,
-                                menu,
-                            );
-                        }
-                    }
-                }
-                EditorTab::Points
-                | EditorTab::SearchAreas
-                | EditorTab::Masks
-                | EditorTab::Atlases => {
-                    let kind = match self.nav.tab {
-                        EditorTab::Points => Some(PreviewKind::Point),
-                        EditorTab::SearchAreas => Some(PreviewKind::SearchArea),
-                        _ => None,
-                    };
-                    let progs = self.grouped_program_list(catalog, grouped);
-                    let mut g = GroupCtx {
-                        tab,
-                        catalog: catalog.inner(),
-                        icons: &mut *icons,
-                        grouped,
-                        compact_headers: settings.ui.compact_program_headers,
-                        scroll_to: &scroll_to,
-                        did_scroll: &did_scroll,
-                        clicked_program: &mut clicked_program,
-                    };
-                    let mut first_top = true;
-                    for prog in &progs {
-                        let entities = self.entity_names(catalog, prog);
-                        if entities.is_empty() && !settings.ui.show_empty_program_headers {
-                            continue;
-                        }
-                        // A program-name hit only matters in the grouped scope.
-                        let prog_match =
-                            grouped && (q.is_empty() || crate::text::fuzzy_match_fold(q, prog));
-                        let any_entity = entities
-                            .iter()
-                            .any(|e| q.is_empty() || crate::text::fuzzy_match_fold(q, e));
-                        if !prog_match && !any_entity {
-                            continue;
-                        }
-                        let prog_selected =
-                            self.nav.selected_program.as_deref() == Some(prog.as_str());
-                        let child_count = entities.len();
-                        if grouped {
-                            if !first_top {
-                                crate::layout::list_item_separator(ui);
-                            }
-                            first_top = false;
-                            visible += 1;
-                        }
-                        let separate_rows = !grouped;
-                        let rows = |ui: &mut egui::Ui, icons: &mut IconCache| {
-                            visible += entity_rows(
-                                ui,
-                                tab,
-                                kind,
-                                catalog,
-                                icons,
-                                previews,
-                                prog,
-                                &entities,
-                                prog_selected,
-                                self.nav.selected_entity.as_deref(),
-                                q,
-                                prog_match,
-                                separate_rows,
-                                &scroll_to,
-                                &did_scroll,
-                                &mut clicked_entity,
-                                &mut delete_target,
-                            );
-                        };
-                        program_rows_or_group(ui, &mut g, prog, child_count, prog_selected, rows);
-                    }
-                }
-                EditorTab::ScreenCap => {
-                    let progs = self.grouped_program_list(catalog, grouped);
-                    let mut g = GroupCtx {
-                        tab,
-                        catalog: catalog.inner(),
-                        icons: &mut *icons,
-                        grouped,
-                        compact_headers: settings.ui.compact_program_headers,
-                        scroll_to: &scroll_to,
-                        did_scroll: &did_scroll,
-                        clicked_program: &mut clicked_program,
-                    };
-                    let mut first_top = true;
-                    for prog in &progs {
-                        let search_areas = self.entity_names(catalog, prog);
-                        if search_areas.is_empty() && !settings.ui.show_empty_program_headers {
-                            continue;
-                        }
-                        let prog_match =
-                            grouped && (q.is_empty() || crate::text::fuzzy_match_fold(q, prog));
-                        let any_sa = search_areas
-                            .iter()
-                            .any(|e| q.is_empty() || crate::text::fuzzy_match_fold(q, e));
-                        if !prog_match && !any_sa {
-                            continue;
-                        }
-                        let prog_selected =
-                            self.nav.selected_program.as_deref() == Some(prog.as_str());
-                        let child_count = search_areas.len();
-                        if grouped {
-                            if !first_top {
-                                crate::layout::list_item_separator(ui);
-                            }
-                            first_top = false;
-                            visible += 1;
-                        }
-                        let separate_rows = !grouped;
-                        let rows = |ui: &mut egui::Ui, icons: &mut IconCache| {
-                            let in_collection =
-                                sqyre_domain::CoordinateRef(self.drafts.search_area.clone())
-                                    .is_collection();
-                            let mut first_row = true;
-                            for ent in &search_areas {
-                                if !q.is_empty()
-                                    && !crate::text::fuzzy_match_fold(q, ent)
-                                    && !prog_match
-                                {
-                                    continue;
-                                }
-                                if separate_rows {
-                                    if !first_row {
-                                        crate::layout::list_item_separator(ui);
-                                    }
-                                    first_row = false;
-                                }
-                                visible += 1;
-                                let selected = prog_selected
-                                    && self.nav.selected_entity.as_deref() == Some(ent.as_str())
-                                    && !in_collection;
-                                ui.horizontal(|ui| {
-                                    let resp = entity_row(
-                                        ui,
-                                        tab,
-                                        Some(PreviewKind::SearchArea),
-                                        catalog,
-                                        icons,
-                                        previews,
-                                        prog,
-                                        ent,
-                                        selected,
-                                    );
-                                    if selected {
-                                        list_scroll_to(ui, &resp, &scroll_to, &did_scroll);
-                                    }
-                                    if resp.clicked() {
-                                        clicked_entity = Some((prog.clone(), ent.clone()));
-                                    }
-                                    if let Some((rows, cols)) = search_area_grid(catalog, prog, ent)
-                                    {
-                                        if (rows > 1 || cols > 1)
-                                            && ui
-                                                .small_button(crate::icons::COLLECTION)
-                                                .on_hover_text("Pick cells")
-                                                .clicked()
-                                        {
-                                            self.open_screencap_cells(prog, ent, rows, cols);
-                                        }
-                                    }
-                                });
-                            }
-                        };
-                        program_rows_or_group(ui, &mut g, prog, child_count, prog_selected, rows);
-                    }
-                }
-                EditorTab::Overlay => {
-                    let live_preview = self.overlay_edit_preview();
-                    let progs: Vec<String> = if grouped {
-                        editor_program_names(catalog).cloned().collect()
-                    } else {
-                        self.nav.selected_program.clone().into_iter().collect()
-                    };
-                    let mut g = GroupCtx {
-                        tab,
-                        catalog: catalog.inner(),
-                        icons: &mut *icons,
-                        grouped,
-                        compact_headers: settings.ui.compact_program_headers,
-                        scroll_to: &scroll_to,
-                        did_scroll: &did_scroll,
-                        clicked_program: &mut clicked_program,
-                    };
-                    let mut first_top = true;
-                    for prog in &progs {
-                        let mut buttons: Vec<_> = settings
-                            .overlay
-                            .overlay_buttons
-                            .iter()
-                            .filter(|b| b.program == *prog)
-                            .cloned()
-                            .collect();
-                        buttons.sort_by(|a, b| {
-                            crate::macro_meta::cmp_display_name(a.display_name(), b.display_name())
-                                .then_with(|| a.id.cmp(&b.id))
-                        });
-                        if buttons.is_empty() && !settings.ui.show_empty_program_headers {
-                            continue;
-                        }
-                        let prog_match =
-                            grouped && (q.is_empty() || crate::text::fuzzy_match_fold(q, prog));
-                        let any_btn = buttons.iter().any(|b| {
-                            q.is_empty()
-                                || crate::text::fuzzy_match_fold(q, b.display_name())
-                                || crate::text::fuzzy_match_fold(q, &b.id)
-                        });
-                        if !prog_match && !any_btn {
-                            continue;
-                        }
-                        let prog_selected =
-                            self.nav.selected_program.as_deref() == Some(prog.as_str());
-                        let child_count = buttons.len();
-                        if grouped {
-                            if !first_top {
-                                crate::layout::list_item_separator(ui);
-                            }
-                            first_top = false;
-                            visible += 1;
-                        }
-                        let separate_rows = !grouped;
-                        let rows = |ui: &mut egui::Ui, _icons: &mut IconCache| {
-                            visible += overlay_button_rows(
-                                ui,
-                                prog,
-                                &buttons,
-                                live_preview.as_ref(),
-                                prog_selected,
-                                self.nav.selected_entity.as_deref(),
-                                q,
-                                prog_match,
-                                separate_rows,
-                                &scroll_to,
-                                &did_scroll,
-                                &mut clicked_overlay,
-                                &mut overlay_enabled_updates,
-                                &mut delete_target,
-                            );
-                        };
-                        program_rows_or_group(ui, &mut g, prog, child_count, prog_selected, rows);
-                    }
+                            )
+                            .len(),
+                        )
+                    })
+                    .sum();
+            } else if let Some(prog) = self.nav.selected_program.clone() {
+                // Flat grid of just the selected program's items.
+                if let Some(pdata) = catalog.get(&prog) {
+                    let targets = crate::pickers::program_item_targets(
+                        pdata,
+                        &prog,
+                        q,
+                        false,
+                        sort,
+                        tag_priority,
+                    );
+                    visible = crate::pickers::paint_program_items_grid(
+                        ui,
+                        catalog,
+                        icons,
+                        &targets,
+                        &mut item_selection,
+                        false,
+                        menu,
+                    );
                 }
             }
-            crate::widgets::list_vacancy(ui, q, visible, entity);
+            crate::widgets::list_vacancy(ui, q, visible, "items");
         });
         if search_open {
             self.nav.search = search;
         }
-
-        // Keep an unconsumed arm so a filtered-out selection can still scroll
-        // into view later; the header search field re-arms it on edits.
         self.nav.scroll_left_list_to_selection = scroll_to.get();
-
-        if !overlay_enabled_updates.is_empty() {
-            for (id, enabled) in &overlay_enabled_updates {
-                if let Some(btn) = settings
-                    .overlay
-                    .overlay_buttons
-                    .iter_mut()
-                    .find(|b| b.id == *id)
-                {
-                    btn.enabled = *enabled;
-                }
-                if self.nav.selected_entity.as_deref() == Some(id.as_str()) {
-                    self.drafts.overlay.enabled = *enabled;
-                }
-            }
-            self.persist_overlay_settings(settings);
-        }
-
         if let Some((prog, entity)) = delete_target {
             match entity {
                 Some(entity) => self.select_entity(&prog, &entity, catalog, settings),
@@ -516,19 +186,244 @@ impl DataEditor {
             self.request_delete_selected();
         } else if let Some(prog) = clicked_program {
             self.select_program(&prog, catalog, settings);
-        } else if let Some((prog, id)) = clicked_overlay {
-            self.select_entity(&prog, &id, catalog, settings);
-        } else if let Some((prog, ent)) = clicked_entity {
-            self.select_entity(&prog, &ent, catalog, settings);
-        } else if matches!(self.nav.tab, EditorTab::Items | EditorTab::MatchCheck) {
-            if let Some(target) = item_selection.first() {
-                if let Some((prog, item)) = target.split_once(sqyre_domain::PROGRAM_DELIMITER) {
-                    let changed = self.nav.selected_program.as_deref() != Some(prog)
-                        || self.nav.selected_entity.as_deref() != Some(item);
-                    if changed {
-                        self.select_entity(prog, item, catalog, settings);
+        } else if let Some(target) = item_selection.first() {
+            if let Some((prog, item)) = target.split_once(sqyre_domain::PROGRAM_DELIMITER) {
+                let changed = self.nav.selected_program.as_deref() != Some(prog)
+                    || self.nav.selected_entity.as_deref() != Some(item);
+                if changed {
+                    self.select_entity(prog, item, catalog, settings);
+                }
+            }
+        }
+    }
+
+    /// Programs, coordinates, masks, atlases, screen caps, and overlay buttons
+    /// on the shared [`crate::layout::ListView`]. Rows are keyed
+    /// `(program, entity)`; Programs rows use an empty entity.
+    fn draw_entity_list(
+        &mut self,
+        ui: &mut egui::Ui,
+        catalog: CatalogView<'_>,
+        icons: &mut IconCache,
+        previews: &mut PreviewTooltipCache,
+        settings: &mut UserSettings,
+    ) {
+        let tab = self.nav.tab;
+        // Entity tabs list only the selected program by default; the All
+        // programs scope groups every program under a header.
+        let grouped =
+            matches!(self.nav.search_scope, SearchScope::AllPrograms) && tab != EditorTab::Programs;
+        // The header query filters only while its field is expanded.
+        let q = if self.nav.search_open {
+            self.nav.search.clone()
+        } else {
+            String::new()
+        };
+        let ctx = ui.ctx().clone();
+        let mut program_icons: HashMap<String, egui::TextureId> = HashMap::new();
+        let mut icon_of = |icons: &mut IconCache, prog: &str| {
+            let tex = icons.for_program(&ctx, catalog, prog).map(|t| t.id());
+            if let Some(tex) = tex {
+                program_icons.insert(prog.to_owned(), tex);
+            }
+            tex
+        };
+
+        let mut rows: Vec<crate::layout::ListRow<RowKey>> = Vec::new();
+        let mut declared: Vec<String> = Vec::new();
+        let mut overlay_buttons: HashMap<String, OverlayButtonConfig> = HashMap::new();
+        let in_collection = tab == EditorTab::ScreenCap
+            && sqyre_domain::CoordinateRef(self.drafts.search_area.clone()).is_collection();
+        match tab {
+            EditorTab::Programs => {
+                for name in editor_program_names(catalog) {
+                    let tex = icon_of(icons, name);
+                    let mut row = crate::layout::ListRow::new((name.clone(), String::new()), name);
+                    if let Some(tex) = tex {
+                        row = row.image(tex);
+                    }
+                    rows.push(row);
+                }
+            }
+            EditorTab::Overlay => {
+                let live_preview = self.overlay_edit_preview();
+                let progs: Vec<String> = if grouped {
+                    editor_program_names(catalog).cloned().collect()
+                } else {
+                    self.nav.selected_program.clone().into_iter().collect()
+                };
+                for prog in &progs {
+                    let buttons: Vec<_> = settings
+                        .overlay
+                        .overlay_buttons
+                        .iter()
+                        .filter(|b| b.program == *prog)
+                        .collect();
+                    if grouped && (settings.ui.show_empty_program_headers || !buttons.is_empty()) {
+                        let _ = icon_of(icons, prog);
+                        declared.push(prog.clone());
+                    }
+                    for btn in buttons {
+                        let paint = live_preview
+                            .as_ref()
+                            .filter(|p| p.id == btn.id)
+                            .unwrap_or(btn);
+                        let mut row = crate::layout::ListRow::new(
+                            (prog.clone(), btn.id.clone()),
+                            paint.display_name(),
+                        )
+                        .keywords([btn.id.clone()])
+                        .weak(!btn.enabled);
+                        if !btn.enabled {
+                            row = row.hover(ht::ED_ROW_DISABLED);
+                        }
+                        if grouped {
+                            row = row.group(prog.clone());
+                        }
+                        rows.push(row);
+                        overlay_buttons.insert(btn.id.clone(), paint.clone());
                     }
                 }
+            }
+            EditorTab::Points
+            | EditorTab::SearchAreas
+            | EditorTab::Masks
+            | EditorTab::Atlases
+            | EditorTab::ScreenCap => {
+                for prog in self.grouped_program_list(catalog, grouped) {
+                    let entities = self.entity_names(catalog, &prog);
+                    if grouped && (settings.ui.show_empty_program_headers || !entities.is_empty()) {
+                        let _ = icon_of(icons, &prog);
+                        declared.push(prog.clone());
+                    }
+                    for ent in entities {
+                        let mut row = crate::layout::ListRow::new((prog.clone(), ent.clone()), ent);
+                        if grouped {
+                            row = row.group(prog.clone());
+                        }
+                        rows.push(row);
+                    }
+                }
+            }
+            EditorTab::Items | EditorTab::MatchCheck => unreachable!("items use the icon grid"),
+        }
+
+        let selected = match (
+            tab,
+            self.nav.selected_program.clone(),
+            self.nav.selected_entity.clone(),
+        ) {
+            (EditorTab::Programs, Some(p), _) => Some((p, String::new())),
+            (EditorTab::ScreenCap, Some(_), Some(_)) if in_collection => None,
+            (_, Some(p), Some(e)) => Some((p, e)),
+            _ => None,
+        };
+        let kind = match tab {
+            EditorTab::Points => Some(PreviewKind::Point),
+            EditorTab::SearchAreas | EditorTab::ScreenCap => Some(PreviewKind::SearchArea),
+            _ => None,
+        };
+        let scroll = std::mem::take(&mut self.nav.scroll_left_list_to_selection);
+        let mut list =
+            crate::layout::ListView::<RowKey, RowAction>::new(list_id(tab), tab_noun(tab))
+                .order(crate::layout::ListOrder::Given)
+                .query(&q)
+                .selected(selected)
+                .groups(declared)
+                .select_groups(true)
+                .selected_group(self.nav.selected_program.clone())
+                .group_icons(|prog| program_icons.get(prog).copied().into_iter().collect())
+                .compact_groups(settings.ui.compact_program_headers)
+                .separators(!grouped)
+                .scroll_to_selected(scroll)
+                .row_menu(|ui, (prog, ent)| {
+                    let entity = (!ent.is_empty()).then(|| ent.clone());
+                    if tab == EditorTab::Overlay {
+                        let enabled = overlay_buttons.get(ent).is_some_and(|b| b.enabled);
+                        let mut on = enabled;
+                        if ui
+                            .checkbox(&mut on, "Enabled")
+                            .on_hover_text(help::DE_OVERLAY_ENABLED)
+                            .changed()
+                        {
+                            return Some(RowAction::SetEnabled(ent.clone(), on));
+                        }
+                        if sqyre_persist::is_quick_access_hub_id(ent) {
+                            return None;
+                        }
+                    }
+                    crate::widgets::menu_item_danger(ui, "Delete", true)
+                        .then(|| RowAction::Delete(prog.clone(), entity))
+                })
+                .row_hover(|ui, resp, (prog, ent)| {
+                    if let Some(kind) = kind {
+                        previews.show_for_entity(ui, resp, catalog, prog, ent, kind);
+                    } else if tab == EditorTab::Masks {
+                        show_file_hover(
+                            ui,
+                            resp,
+                            icons,
+                            &catalog.mask_image_path(prog, ent),
+                            &format!("{prog}~{ent}"),
+                        );
+                    }
+                });
+        if tab == EditorTab::Overlay {
+            list = list
+                .size(crate::layout::RowSize::Thumb)
+                .row_leading(|ui, (_, id), side| {
+                    if let Some(btn) = overlay_buttons.get(id) {
+                        paint_overlay_list_thumb(ui, btn, side);
+                    }
+                });
+        }
+        if tab == EditorTab::ScreenCap {
+            list = list.row_trailing(|ui, (prog, ent)| {
+                let (rows, cols) = search_area_grid(catalog, prog, ent)?;
+                ((rows > 1 || cols > 1)
+                    && ui
+                        .small_button(crate::icons::COLLECTION)
+                        .on_hover_text("Pick cells")
+                        .clicked())
+                .then(|| RowAction::PickCells(prog.clone(), ent.clone(), rows, cols))
+            });
+        }
+        let out = list.show(ui, &rows);
+
+        match out.action {
+            Some(RowAction::Delete(prog, entity)) => {
+                match entity {
+                    Some(entity) => self.select_entity(&prog, &entity, catalog, settings),
+                    None => self.select_program(&prog, catalog, settings),
+                }
+                self.request_delete_selected();
+            }
+            Some(RowAction::SetEnabled(id, enabled)) => {
+                if let Some(btn) = settings
+                    .overlay
+                    .overlay_buttons
+                    .iter_mut()
+                    .find(|b| b.id == id)
+                {
+                    btn.enabled = enabled;
+                }
+                if self.nav.selected_entity.as_deref() == Some(id.as_str()) {
+                    self.drafts.overlay.enabled = enabled;
+                }
+                self.persist_overlay_settings(settings);
+            }
+            Some(RowAction::PickCells(prog, ent, rows, cols)) => {
+                self.open_screencap_cells(&prog, &ent, rows, cols);
+            }
+            None => {}
+        }
+        if let Some(prog) = out.group_clicked {
+            self.select_program(&prog, catalog, settings);
+        } else if let Some((prog, ent)) = out.selected {
+            if tab == EditorTab::Programs {
+                self.select_program(&prog, catalog, settings);
+            } else {
+                self.select_entity(&prog, &ent, catalog, settings);
             }
         }
     }
@@ -769,285 +664,36 @@ impl DataEditor {
     }
 }
 
-/// Scroll the armed selection row/header into view once (shared scroll flag).
-fn list_scroll_to(
-    ui: &mut egui::Ui,
-    resp: &egui::Response,
-    scroll_to: &Cell<bool>,
-    did_scroll: &Cell<bool>,
-) {
-    if scroll_to.get() && !did_scroll.get() {
-        ui.scroll_to_rect(resp.rect, Some(egui::Align::Center));
-        scroll_to.set(false);
-        did_scroll.set(true);
+/// `(program, entity)`; Programs rows use an empty entity.
+type RowKey = (String, String);
+
+/// What a row menu / row button asked for this frame.
+enum RowAction {
+    /// Delete the program (`None`) or one of its entities.
+    Delete(String, Option<String>),
+    /// Overlay button id → enabled.
+    SetEnabled(String, bool),
+    /// Screen Cap: open the cell picker (program, search area, rows, cols).
+    PickCells(String, String, i32, i32),
+}
+
+/// One list (and one open / closed group state) per tab.
+fn list_id(tab: EditorTab) -> egui::Id {
+    egui::Id::new(("data_editor_list", tab_collapse_key(tab)))
+}
+
+/// Plural for the empty state.
+fn tab_noun(tab: EditorTab) -> &'static str {
+    match tab {
+        EditorTab::Programs => "programs",
+        EditorTab::Items | EditorTab::MatchCheck => "items",
+        EditorTab::Overlay => "overlay buttons",
+        EditorTab::Points => "points",
+        EditorTab::SearchAreas => "search areas",
+        EditorTab::Masks => "masks",
+        EditorTab::Atlases => "atlases",
+        EditorTab::ScreenCap => "captures",
     }
-}
-
-/// Entity rows for one program; returns the number painted.
-#[expect(
-    clippy::too_many_arguments,
-    reason = "row painter: program entities plus click/scroll/delete outputs"
-)]
-fn entity_rows(
-    ui: &mut egui::Ui,
-    tab: EditorTab,
-    kind: Option<PreviewKind>,
-    catalog: CatalogView<'_>,
-    icons: &mut IconCache,
-    previews: &mut PreviewTooltipCache,
-    prog: &str,
-    entities: &[String],
-    prog_selected: bool,
-    selected_entity: Option<&str>,
-    q: &str,
-    prog_match: bool,
-    separate_rows: bool,
-    scroll_to: &Cell<bool>,
-    did_scroll: &Cell<bool>,
-    clicked_entity: &mut Option<(String, String)>,
-    delete_target: &mut Option<(String, Option<String>)>,
-) -> usize {
-    let mut visible = 0;
-    let mut first_row = true;
-    for ent in entities {
-        if !q.is_empty() && !crate::text::fuzzy_match_fold(q, ent) && !prog_match {
-            continue;
-        }
-        if separate_rows {
-            if !first_row {
-                crate::layout::list_item_separator(ui);
-            }
-            first_row = false;
-        }
-        visible += 1;
-        let selected = prog_selected && selected_entity == Some(ent.as_str());
-        let resp = entity_row(ui, tab, kind, catalog, icons, previews, prog, ent, selected);
-        if selected {
-            list_scroll_to(ui, &resp, scroll_to, did_scroll);
-        }
-        if resp.clicked() {
-            *clicked_entity = Some((prog.to_string(), ent.clone()));
-        }
-        if crate::widgets::response_danger_menu(ui, &resp, "Delete") {
-            *delete_target = Some((prog.to_string(), Some(ent.clone())));
-        }
-    }
-    visible
-}
-
-/// One entity row: selectable label + preview/file hover for the tab's kind.
-#[expect(
-    clippy::too_many_arguments,
-    reason = "row painter: preview kind plus catalog/icon/hover context"
-)]
-fn entity_row(
-    ui: &mut egui::Ui,
-    tab: EditorTab,
-    kind: Option<PreviewKind>,
-    catalog: CatalogView<'_>,
-    icons: &mut IconCache,
-    previews: &mut PreviewTooltipCache,
-    prog: &str,
-    ent: &str,
-    selected: bool,
-) -> egui::Response {
-    let resp = crate::layout::list_selectable_row(ui, |ui, width| {
-        ui.add(
-            egui::Button::selectable(selected, ent)
-                .wrap_mode(egui::TextWrapMode::Extend)
-                .min_size(crate::layout::row_min_size(ui, width)),
-        )
-    });
-    if let Some(kind) = kind {
-        previews.show_for_entity(ui, &resp, catalog, prog, ent, kind);
-    } else if matches!(tab, EditorTab::Masks) {
-        show_file_hover(
-            ui,
-            &resp,
-            icons,
-            &catalog.mask_image_path(prog, ent),
-            &format!("{prog}~{ent}"),
-        );
-    }
-    resp
-}
-
-/// Per-arm list context shared by every [`program_rows_or_group`] call.
-struct GroupCtx<'a> {
-    tab: EditorTab,
-    catalog: &'a ProgramCatalog,
-    icons: &'a mut IconCache,
-    grouped: bool,
-    compact_headers: bool,
-    scroll_to: &'a Cell<bool>,
-    did_scroll: &'a Cell<bool>,
-    clicked_program: &'a mut Option<String>,
-}
-
-/// Paint the program rows flat, or inside the collapsible group header when
-/// the editor is grouped by program.
-fn program_rows_or_group(
-    ui: &mut egui::Ui,
-    g: &mut GroupCtx<'_>,
-    prog: &str,
-    child_count: usize,
-    prog_selected: bool,
-    body: impl FnOnce(&mut egui::Ui, &mut IconCache),
-) {
-    if g.grouped {
-        program_group_section(
-            ui,
-            g.tab,
-            CatalogView::from(g.catalog),
-            g.icons,
-            g.compact_headers,
-            prog,
-            child_count,
-            prog_selected,
-            g.scroll_to,
-            g.did_scroll,
-            g.clicked_program,
-            body,
-        );
-    } else {
-        ui.set_max_width(ui.available_width());
-        body(ui, g.icons);
-    }
-}
-
-/// Collapsible program header (All programs scope) wrapping `body` rows.
-///
-/// `body` receives the forwarded `icons` — row painters need it too, so it
-/// cannot be borrowed by both the header and the rows at once.
-#[expect(
-    clippy::too_many_arguments,
-    reason = "shared group chrome: collapse state, scroll arm, and click output"
-)]
-fn program_group_section(
-    ui: &mut egui::Ui,
-    tab: EditorTab,
-    catalog: CatalogView<'_>,
-    icons: &mut IconCache,
-    compact_headers: bool,
-    prog: &str,
-    child_count: usize,
-    prog_selected: bool,
-    scroll_to: &Cell<bool>,
-    did_scroll: &Cell<bool>,
-    clicked_program: &mut Option<String>,
-    body: impl FnOnce(&mut egui::Ui, &mut IconCache),
-) {
-    let id = data_editor_list_collapse_id(tab, prog);
-    crate::layout::collapsing_state(ui, id, scroll_to.get() && prog_selected)
-        .show_header(ui, |ui| {
-            let resp = crate::icon_cache::paint_program_label(
-                ui,
-                catalog,
-                icons,
-                prog,
-                crate::icon_cache::ProgramLabelStyle::Header {
-                    selected: Some(prog_selected),
-                    child_count,
-                },
-                compact_headers,
-            );
-            if prog_selected {
-                list_scroll_to(ui, &resp, scroll_to, did_scroll);
-            }
-            if resp.clicked() {
-                *clicked_program = Some(prog.to_string());
-            }
-        })
-        .body(|ui| {
-            ui.set_max_width(ui.available_width());
-            body(ui, icons);
-        });
-}
-
-/// Overlay button rows for one program (thumb, name, context menu).
-/// Returns the number of rows painted.
-#[expect(
-    clippy::too_many_arguments,
-    reason = "row painter: per-program buttons plus click/enabled/delete outputs"
-)]
-fn overlay_button_rows(
-    ui: &mut egui::Ui,
-    prog: &str,
-    buttons: &[OverlayButtonConfig],
-    live_preview: Option<&OverlayButtonConfig>,
-    prog_selected: bool,
-    selected_entity: Option<&str>,
-    q: &str,
-    prog_match: bool,
-    separate_rows: bool,
-    scroll_to: &Cell<bool>,
-    did_scroll: &Cell<bool>,
-    clicked_overlay: &mut Option<(String, String)>,
-    enabled_updates: &mut Vec<(String, bool)>,
-    delete_target: &mut Option<(String, Option<String>)>,
-) -> usize {
-    let mut visible = 0;
-    let mut first_row = true;
-    for btn in buttons {
-        let display_name = btn.display_name();
-        if !q.is_empty()
-            && !crate::text::fuzzy_match_fold(q, display_name)
-            && !crate::text::fuzzy_match_fold(q, &btn.id)
-            && !prog_match
-        {
-            continue;
-        }
-        if separate_rows {
-            if !first_row {
-                crate::layout::list_item_separator(ui);
-            }
-            first_row = false;
-        }
-        visible += 1;
-        let selected = prog_selected && selected_entity == Some(btn.id.as_str());
-        let mut row_anchor = None;
-        let row = ui.horizontal(|ui| {
-            let paint = live_preview.filter(|p| p.id == btn.id).unwrap_or(btn);
-            let thumb = paint_overlay_list_thumb(ui, paint);
-            let mut name = egui::RichText::new(paint.display_name());
-            if !btn.enabled {
-                name = name.weak();
-            }
-            let mut label = ui.selectable_label(selected, name);
-            if !btn.enabled {
-                label = label.on_hover_text(ht::ED_ROW_DISABLED);
-            }
-            if selected {
-                list_scroll_to(ui, &label, scroll_to, did_scroll);
-            }
-            if thumb.clicked() || label.clicked() {
-                *clicked_overlay = Some((prog.to_string(), btn.id.clone()));
-            }
-            row_anchor = Some(label);
-        });
-        let menu_id = egui::Id::new(("overlay_row_menu", &btn.id));
-        crate::widgets::rect_context_menu(
-            ui,
-            menu_id,
-            row.response.rect,
-            row_anchor.as_ref(),
-            |ui| {
-                let mut enabled = btn.enabled;
-                if ui
-                    .checkbox(&mut enabled, "Enabled")
-                    .on_hover_text(help::DE_OVERLAY_ENABLED)
-                    .changed()
-                {
-                    enabled_updates.push((btn.id.clone(), enabled));
-                }
-                let can_delete = !sqyre_persist::is_quick_access_hub_id(&btn.id);
-                if can_delete && crate::widgets::menu_item_danger(ui, "Delete", true) {
-                    *delete_target = Some((prog.to_string(), Some(btn.id.clone())));
-                }
-            },
-        );
-    }
-    visible
 }
 
 fn search_area_grid(catalog: CatalogView<'_>, program: &str, name: &str) -> Option<(i32, i32)> {
@@ -1061,23 +707,15 @@ fn search_area_grid(catalog: CatalogView<'_>, program: &str, name: &str) -> Opti
     Some((sa.rows.max(1), sa.cols.max(1)))
 }
 
-fn data_editor_list_collapse_id(tab: EditorTab, program: &str) -> egui::Id {
-    egui::Id::new(("data_editor_list", tab_collapse_key(tab), program))
-}
-
 /// Miniature overlay button using the configured fill, border, radius, and icon colors.
-fn paint_overlay_list_thumb(ui: &mut egui::Ui, btn: &OverlayButtonConfig) -> egui::Response {
+fn paint_overlay_list_thumb(ui: &mut egui::Ui, btn: &OverlayButtonConfig, row_h: f32) {
     let icon = overlay_icons::resolve(&btn.icon);
-    let thumb = ui
-        .spacing()
-        .interact_size
-        .y
-        .max(crate::widgets::image_view::PROCESS_ICON_SIDE);
+    let thumb = (row_h - 4.0).max(1.0);
     let mut style = overlay_icons::OverlayPaintStyle::from_config(btn);
     let k = thumb / btn.size.max(1.0);
     style.corner_radius *= k;
     style.border_width *= k;
-    overlay_icons::style_preview_button(ui, icon, thumb, &style)
+    let _ = overlay_icons::style_preview_button(ui, icon, thumb, &style);
 }
 
 fn tab_collapse_key(tab: EditorTab) -> &'static str {
@@ -1192,6 +830,92 @@ mod tests {
         cat.set_resolution_key("1920x1080");
         cat.create_program("Game").unwrap();
         cat
+    }
+
+    struct ListHarness {
+        ed: DataEditor,
+        cat: ProgramCatalog,
+        icons: IconCache,
+        previews: PreviewTooltipCache,
+        settings: UserSettings,
+    }
+
+    fn points_harness(scope: SearchScope) -> egui_kittest::Harness<'static, ListHarness> {
+        let mut cat = catalog();
+        for name in ["Gate", "Altar"] {
+            cat.upsert_point(
+                "Game",
+                ProgramPoint {
+                    name: name.into(),
+                    monitor: 1,
+                    x: ScalarValue::Int(1),
+                    y: ScalarValue::Int(2),
+                },
+            )
+            .unwrap();
+        }
+        let ed = DataEditor {
+            nav: EditorNav {
+                tab: EditorTab::Points,
+                search_scope: scope,
+                selected_program: Some("Game".into()),
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        egui_kittest::Harness::builder()
+            .with_size(egui::vec2(300.0, 400.0))
+            .build_ui_state(
+                |ui, h: &mut ListHarness| {
+                    h.ed.draw_left_list(
+                        ui,
+                        CatalogView::from(&h.cat),
+                        &mut h.icons,
+                        &mut h.previews,
+                        &mut h.settings,
+                    );
+                },
+                ListHarness {
+                    ed,
+                    cat,
+                    icons: IconCache::new(),
+                    previews: PreviewTooltipCache::new(),
+                    settings: UserSettings::default(),
+                },
+            )
+    }
+
+    #[test]
+    fn clicking_a_point_row_selects_it() {
+        use egui_kittest::kittest::Queryable;
+        let mut harness = points_harness(SearchScope::SelectedProgram);
+        harness.run();
+        harness.get_by_label("Gate").click();
+        harness.run();
+        assert_eq!(
+            harness.state().ed.nav.selected_entity.as_deref(),
+            Some("Gate")
+        );
+    }
+
+    #[test]
+    fn all_programs_scope_groups_points_under_a_selectable_program_header() {
+        use egui_kittest::kittest::Queryable;
+        let mut harness = points_harness(SearchScope::AllPrograms);
+        harness.state_mut().ed.nav.selected_entity = Some("Altar".into());
+        harness.run();
+        assert!(
+            harness.query_by_label("Gate").is_some(),
+            "group starts open"
+        );
+        harness.get_by_label("Game").click();
+        harness.run();
+        let nav = &harness.state().ed.nav;
+        assert_eq!(nav.selected_program.as_deref(), Some("Game"));
+        assert_eq!(
+            nav.selected_entity, None,
+            "header click selects the program"
+        );
     }
 
     #[test]
