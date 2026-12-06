@@ -16,6 +16,7 @@ path = "src/main.rs"
 
 [dependencies]
 eframe = "0.36"
+egui-phosphor = { version = "0.14", default-features = false, features = ["regular"] }
 
 # Mirror the workspace lint policy; a standalone crate cannot inherit [workspace.lints].
 [lints.rust]

@@ -1,0 +1,110 @@
+//! Left-panel navigation scaffolding (egui-native + egui-phosphor icons).
+//!
+//! Buttons are a single icon with the name appended, justified left.
+//! A back button appears when navigation data has changed; back restores the
+//! previously shown nav view.
+//!
+//! What a button *leads to* (middle vs right pane) is intentionally left open
+//! pending navigation discussion; buttons emit `on_navigate` for now.
+
+use eframe::egui::{self, Align, Layout, Response, Ui};
+
+/// egui-phosphor back icon.
+pub const BACK_ICON: &str = egui_phosphor::regular::ARROW_LEFT;
+/// Default nav-button icon.
+pub const NAV_ICON: &str = egui_phosphor::regular::CIRCLE;
+
+/// A single navigation button.
+pub struct NavItem {
+    /// egui-phosphor icon glyph (`egui_phosphor::regular::*`).
+    pub icon: &'static str,
+    /// Appended name shown next to the icon.
+    pub name: String,
+}
+
+impl NavItem {
+    pub fn new(icon: &'static str, name: impl Into<String>) -> Self {
+        Self {
+            icon,
+            name: name.into(),
+        }
+    }
+}
+
+/// Scaffolded navigation state for a Main page's left panel.
+#[derive(Default)]
+pub struct NavModel {
+    /// Currently shown nav buttons.
+    items: Vec<NavItem>,
+    /// Previously shown nav views; back restores the last. Empty at root.
+    history: Vec<Vec<NavItem>>,
+}
+
+impl NavModel {
+    pub fn new(items: Vec<NavItem>) -> Self {
+        Self {
+            items,
+            history: Vec::new(),
+        }
+    }
+
+    pub fn items(&self) -> &[NavItem] {
+        &self.items
+    }
+
+    /// Whether back is shown: navigation data has changed from the root view.
+    pub fn can_go_back(&self) -> bool {
+        !self.history.is_empty()
+    }
+
+    /// Replace the current nav view, remembering it for back.
+    pub fn replace_items(&mut self, items: Vec<NavItem>) {
+        let previous = std::mem::replace(&mut self.items, items);
+        self.history.push(previous);
+    }
+
+    /// Restore the previous nav view. No-op at root.
+    pub fn go_back(&mut self) {
+        if let Some(previous) = self.history.pop() {
+            self.items = previous;
+        }
+    }
+}
+
+/// Only-`egui` full-width nav button: single icon + appended name, justified left.
+pub fn sqyre_nav_button(ui: &mut Ui, icon: &str, name: &str) -> Response {
+    let width = ui.available_width();
+    ui.with_layout(
+        Layout::left_to_right(Align::Center)
+            .with_main_align(Align::Min)
+            .with_main_justify(true),
+        |ui| {
+            ui.add(
+                egui::Button::new(format!("{icon} {name}"))
+                    .min_size(egui::vec2(width, ui.spacing().interact_size.y)),
+            )
+        },
+    )
+    .inner
+}
+
+/// Only-`egui` back button (`BACK_ICON` + "Back"), justified left.
+pub fn sqyre_back_button(ui: &mut Ui) -> Response {
+    sqyre_nav_button(ui, BACK_ICON, "Back")
+}
+
+/// Render the left-panel nav: optional back button + nav buttons.
+/// Scaffolding only; `on_navigate` receives the clicked item.
+pub fn sqyre_nav_panel(ui: &mut Ui, model: &mut NavModel, mut on_navigate: impl FnMut(&NavItem)) {
+    // Back only when navigation data has changed.
+    if model.can_go_back() && sqyre_back_button(ui).clicked() {
+        model.go_back();
+        return; // re-render restored view next frame
+    }
+
+    for item in model.items() {
+        if sqyre_nav_button(ui, item.icon, &item.name).clicked() {
+            on_navigate(item);
+        }
+    }
+}
