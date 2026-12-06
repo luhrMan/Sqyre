@@ -4,7 +4,6 @@ mod action_logs_ui;
 mod action_tooltip;
 mod add_action;
 mod app_backends;
-mod app_docs;
 mod app_macro_ops;
 mod app_run;
 #[cfg(any(all(target_os = "android", feature = "native-runtime"), test))]
@@ -24,7 +23,6 @@ mod demo_icons;
 mod desktop_entry;
 #[cfg(feature = "native-runtime")]
 mod diag;
-pub mod docs_fixture;
 #[cfg(any(
     test,
     target_os = "windows",
@@ -38,6 +36,8 @@ mod hotkey_chooser;
 #[cfg(feature = "native-runtime")]
 mod hotkey_focus_tags;
 mod hotkey_record;
+pub mod test_fixture;
+mod test_scaffolding;
 
 mod hotkey_wake;
 mod icon_cache;

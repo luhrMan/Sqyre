@@ -50,7 +50,7 @@ pub(crate) struct NameTagLayout {
 }
 
 impl MacroMetaUi {
-    pub(crate) fn open_delay_for_docs(&mut self) {
+    pub(crate) fn open_delay_for_tests(&mut self) {
         self.delay_open = true;
     }
 
@@ -372,7 +372,7 @@ fn glyph_width(ui: &egui::Ui, glyph: &str) -> f32 {
 
 /// Width of a label+widget pair aside from the widget: frame margin, stroke, icon, gap.
 fn pair_chrome(ui: &egui::Ui, glyph: &str) -> f32 {
-    glyph_width(ui, glyph) + 8.0 + 2.0 + crate::widgets::PAIR_SLOT_GAP
+    glyph_width(ui, glyph) + 8.0 + 2.0 + 4.0
 }
 
 fn name_chrome(ui: &egui::Ui, show_error: bool) -> f32 {

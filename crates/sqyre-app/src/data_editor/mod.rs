@@ -221,7 +221,7 @@ impl DataEditor {
         }
     }
 
-    pub(crate) fn open_tab_for_docs(
+    pub(crate) fn open_tab_for_tests(
         &mut self,
         tab: EditorTab,
         catalog: &ProgramCatalog,
@@ -307,7 +307,6 @@ impl DataEditor {
         egui::ScrollArea::vertical()
             .id_salt("de_shell_tabs")
             .show(ui, |ui| {
-                let mut first_section = true;
                 for sec in [
                     EditorSection::Programs,
                     EditorSection::Items,
@@ -317,10 +316,6 @@ impl DataEditor {
                     if !sec.is_available() {
                         continue;
                     }
-                    if !first_section {
-                        ui.add_space(4.0);
-                    }
-                    first_section = false;
                     ui.label(egui::RichText::new(sec.label()).strong().small());
                     for &t in sec.subtabs() {
                         if crate::widgets::nav_button(ui, t.icon(), t.label(), self.nav.tab == t)

@@ -726,7 +726,7 @@ mod visibility_tests {
 
     #[test]
     fn armed_recording_may_hide_main_window() {
-        let mut app = SqyreApp::for_docs();
+        let mut app = SqyreApp::for_tests();
         app.settings_ui.settings_mut().ui.hide_app_during_recording = true;
         app.hotkey.screen_click.arm_point();
         frame(&mut app);

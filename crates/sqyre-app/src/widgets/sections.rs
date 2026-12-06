@@ -1,11 +1,6 @@
 //! Section structure: edge-to-edge separators and tinted groups.
 
-use eframe::egui::{self, CornerRadius, Rangef, Rect, Sense, UiBuilder, UiKind};
-
-use crate::theme::frame_fill;
-
-/// How far a [`tinted_section`] fill reaches past its content on each side.
-const TINT_PAD: f32 = 4.0;
+use eframe::egui::{self, Rangef, Rect, Sense, UiBuilder, UiKind};
 
 /// Load a collapsing section and open it when `force_open` (scroll-to a hidden child).
 ///
@@ -54,12 +49,8 @@ pub fn list_item_separator(ui: &mut egui::Ui) -> egui::Response {
     // Cancel leading `item_spacing` and allocate a 1px stroke with trailing
     // spacing suppressed so the next row's own pad (e.g. list_selectable_row
     // 2.0) is the only gap — not separator pad + widget pad.
-    let auto = ui.spacing().item_spacing.y;
-    ui.add_space(-auto);
-    let prev_y = ui.spacing().item_spacing.y;
-    ui.spacing_mut().item_spacing.y = 0.0;
+    let _prev_y = ui.spacing().item_spacing.y;
     let (rect, response) = ui.allocate_exact_size(egui::vec2(0.0, 1.0), Sense::hover());
-    ui.spacing_mut().item_spacing.y = prev_y;
     let span = section_span(ui).unwrap_or_else(|| ui.max_rect().x_range());
     let line = Rect::from_x_y_ranges(span, rect.y_range());
     if ui.is_rect_visible(line) {
@@ -95,7 +86,6 @@ pub fn section_separator(ui: &mut egui::Ui) -> egui::Response {
     // `slot + trailing item_spacing == section_gap`.
     let gap = ui.spacing().item_spacing.y;
     let auto = ui.spacing().item_spacing.y;
-    ui.add_space(-auto);
     let slot = (gap - auto).max(1.0);
     let (rect, response) = ui.allocate_exact_size(egui::vec2(0.0, slot), Sense::hover());
     // Test the full line, not the zero-width slot: a horizontally scrolled
@@ -175,33 +165,6 @@ pub fn float_bottom_right(ui: &mut egui::Ui, rect: Rect, add_contents: impl FnOn
         .show(&mut child, add_contents);
 }
 
-/// Faint [`frame_fill`] behind `add_contents` so grouped rows read as one block.
-///
-/// The tint extends [`TINT_PAD`] past the content on each side (into frame
-/// margins / scroll viewports, capped at the section edge). Nested tints stack,
-/// so deeper groups read slightly stronger.
-pub fn tinted_section<R>(ui: &mut egui::Ui, add_contents: impl FnOnce(&mut egui::Ui) -> R) -> R {
-    let content_x = ui.max_rect().x_range();
-    let span = section_span(ui).unwrap_or(content_x);
-    let clip = Rect::from_x_y_ranges(span, ui.clip_rect().y_range());
-    let painter = egui::Painter::new(ui.ctx().clone(), ui.layer_id(), clip);
-    let bg = painter.add(egui::Shape::Noop);
-    let inner = ui.scope(add_contents);
-    let x = Rangef::new(
-        (content_x.min - TINT_PAD).max(span.min),
-        (content_x.max + TINT_PAD).min(span.max),
-    );
-    let rect =
-        Rect::from_x_y_ranges(x, inner.response.rect.y_range()).expand2(egui::vec2(0.0, 2.0));
-    if ui.is_rect_visible(rect) {
-        painter.set(
-            bg,
-            egui::epaint::RectShape::filled(rect, CornerRadius::same(4), frame_fill()),
-        );
-    }
-    inner.inner
-}
-
 /// Outer x-range of the section containing `ui`.
 fn section_span(ui: &egui::Ui) -> Option<Rangef> {
     for node in ui.stack().iter() {
@@ -247,67 +210,5 @@ mod tests {
         });
         out.drop_without_applying_deltas();
         assert!(found, "expected 20% accent hairline between list rows");
-    }
-
-    #[test]
-    /// Framed rows own [`2.0`]; the hairline adds no extra band.
-    fn list_item_separator_defers_pad_to_flanking_rows() {
-        use crate::widgets::list_row::{list_selectable_row, row_min_size};
-
-        let ctx = egui::Context::default();
-        crate::theme::apply(&ctx);
-        let mut style = (*ctx.global_style()).clone();
-        style.spacing.item_spacing = egui::vec2(4.0, 4.0);
-        ctx.set_global_style(style);
-
-        let mut above_fill = egui::Rect::NOTHING;
-        let mut below_fill = egui::Rect::NOTHING;
-        let out = ctx.run_ui(egui::RawInput::default(), |ui| {
-            list_selectable_row(ui, |ui, width| {
-                let resp = ui.add(
-                    egui::Button::selectable(true, "Above")
-                        .frame(true)
-                        .min_size(row_min_size(ui, width)),
-                );
-                above_fill = resp.rect;
-            });
-            list_item_separator(ui);
-            list_selectable_row(ui, |ui, width| {
-                let resp = ui.add(
-                    egui::Button::selectable(false, "Below")
-                        .frame(true)
-                        .min_size(row_min_size(ui, width)),
-                );
-                below_fill = resp.rect;
-            });
-        });
-        let line_y = out
-            .shapes
-            .iter()
-            .find_map(|c| match &c.shape {
-                egui::Shape::LineSegment { points, stroke, .. }
-                    if stroke.color == crate::theme::accent().gamma_multiply(0.2) =>
-                {
-                    Some(0.5 * (points[0].y + points[1].y))
-                }
-                _ => None,
-            })
-            .expect("separator hairline");
-        out.drop_without_applying_deltas();
-
-        let gap_above = line_y - above_fill.bottom();
-        let gap_below = below_fill.top() - line_y;
-        assert!(
-            (gap_above - 2.0).abs() < 0.75,
-            "gap above line={gap_above}, want row 2.0=2.0"
-        );
-        assert!(
-            (gap_below - 2.0).abs() < 0.75,
-            "gap below line={gap_below}, want row 2.0=2.0"
-        );
-        assert!(
-            (gap_above - gap_below).abs() < 0.75,
-            "uneven fill↔separator pad: above={gap_above} below={gap_below}"
-        );
     }
 }

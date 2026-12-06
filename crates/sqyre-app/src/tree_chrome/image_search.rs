@@ -210,7 +210,6 @@ pub(crate) fn paint_image_search_tag_filter_strip(
                         egui::Frame::NONE
                             .fill(fill)
                             .corner_radius(egui::CornerRadius::same(4))
-                            .inner_margin(egui::Margin::same(2.0 as i8))
                             .show(ui, |ui| {
                                 ui.horizontal(|ui| {
                                     {
@@ -338,7 +337,6 @@ pub(crate) fn paint_image_search_inclusion(
                 egui::Frame::NONE
                     .fill(fill)
                     .corner_radius(egui::CornerRadius::same(4))
-                    .inner_margin(egui::Margin::same(4.0 as i8))
                     .show(ui, |ui| {
                         ui.horizontal_wrapped(|ui| {
                             ui.label(egui::RichText::new(group.polarity_label()).small().strong());

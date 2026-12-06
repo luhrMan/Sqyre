@@ -19,7 +19,7 @@ use crate::tray;
 use crate::tree_state::TreeState;
 use crate::variables_panel;
 use crate::workspace::Workspace;
-use crate::{docs_fixture, SqyreApp};
+use crate::{test_fixture, SqyreApp};
 use eframe::egui;
 use parking_lot::Mutex;
 use sqyre_domain::{blank_action, Action, ActionKind, Macro};
@@ -74,7 +74,7 @@ fn walk_actions_mut(action: &mut Action, visit: &mut impl FnMut(&mut Action)) {
 
 #[doc(hidden)]
 impl SqyreApp {
-    pub fn for_docs() -> Self {
+    pub fn for_tests() -> Self {
         // Keep docs/screenshot/kittest harnesses at 1.0 PPP: AccessKit pointer clicks
         // and golden PNGs assume unscaled coordinates.
         let settings = UserSettings {
@@ -120,9 +120,9 @@ impl SqyreApp {
         let mut add_action_picker = AddActionPicker::default();
         add_action_picker.load_from_settings(settings_ui.settings());
 
-        let catalog = docs_fixture::demo_catalog();
-        let macros = docs_fixture::demo_macros();
-        let db = docs_fixture::demo_database(&macros, &catalog);
+        let catalog = test_fixture::demo_catalog();
+        let macros = test_fixture::demo_macros();
+        let db = test_fixture::demo_database(&macros, &catalog);
 
         let tree = TreeState {
             exec_fully_expanded: true,
@@ -219,7 +219,7 @@ impl SqyreApp {
             update: crate::update::UpdateManager::default(),
         };
         #[cfg(feature = "native-runtime")]
-        app.settings_ui.suppress_permission_probe_for_docs();
+        app.settings_ui.suppress_permission_probe_for_tests();
         if let Some(m) = app.workspace.macros.first() {
             app.workspace.macro_meta.sync_selection(0, m);
         }
@@ -232,66 +232,19 @@ impl SqyreApp {
             .open_main_right(crate::app_shell::MainRight::AddAction);
     }
 
-    pub fn open_command_palette_for_docs(&mut self) {
+    pub fn open_command_palette_for_tests(&mut self) {
         self.command_palette.open_palette();
     }
 
-    /// Whether the settings window is showing (docs / interaction harnesses).
-    pub fn docs_settings_open(&self) -> bool {
-        self.settings_ui.open
-    }
-
-    /// Whether the data editor window is showing (docs / interaction harnesses).
-    pub fn docs_shell_left_open(&self) -> bool {
-        self.shell.left_open
-    }
-
-    pub fn docs_data_editor_open(&self) -> bool {
-        self.data_editor.nav.open
-    }
-
-    /// Active Data Editor tab label (docs / interaction harnesses).
-    pub fn docs_data_editor_tab(&self) -> &'static str {
-        self.data_editor.nav.tab.label()
-    }
-
-    /// Icon+title face for a Data Editor tab combo choice (interaction harnesses).
-    pub fn docs_data_editor_tab_choice(name: &str) -> String {
-        let tab = DOCS_EDITOR_TABS
-            .iter()
-            .find(|(tab_name, _)| *tab_name == name)
-            .map(|(_, tab)| *tab)
-            .unwrap_or_else(|| panic!("unknown data editor tab: {name}"));
-        tab.choice_label()
-    }
-
-    /// Program catalog (docs / interaction harnesses).
-    pub fn docs_catalog(&self) -> &sqyre_persist::ProgramCatalog {
-        &self.workspace.catalog
-    }
-
-    /// Whether the command palette is showing (docs / interaction harnesses).
-    pub fn docs_command_palette_open(&self) -> bool {
-        self.command_palette.is_open()
-    }
     pub fn open_data_editor(&mut self) {
         self.shell
             .open_mode(crate::app_shell::ShellMode::DataEditor);
         // Coordinates → Points shows the post-ScreenCap tab strip with filled form data.
-        self.data_editor.open_points_for_docs(
+        self.data_editor.open_points_for_tests(
             "Demo Program",
             "center",
             CatalogView::from(&self.workspace.catalog),
         );
-    }
-
-    /// Open the data editor on the Programs tab (docs / interaction harnesses).
-    /// Unlike Points/SearchAreas, New here does not arm screen-click recording.
-    pub fn open_data_editor_programs_for_docs(&mut self) {
-        self.shell
-            .open_mode(crate::app_shell::ShellMode::DataEditor);
-        self.data_editor
-            .open_programs_for_docs(CatalogView::from(&self.workspace.catalog));
     }
 
     pub fn select_action(&mut self, id: sqyre_domain::ActionId) {
@@ -309,88 +262,62 @@ impl SqyreApp {
             .map(|a| a.id)
     }
 
-    /// First image-search action in the selected macro tree.
-    pub fn demo_image_search_id(&self) -> Option<sqyre_domain::ActionId> {
-        let m = self.workspace.macros.get(self.workspace.selected_macro)?;
-        let mut found = None;
-        m.root.walk(&mut |a| {
-            if found.is_none() && a.type_key() == "imagesearch" {
-                found = Some(a.id);
-            }
-        });
-        found
-    }
-
     /// Force all branch nodes open (same as run-time expand).
-    pub fn expand_all_branches_for_docs(&mut self) {
+    pub fn expand_all_branches_for_tests(&mut self) {
         self.tree.exec_fully_expanded = true;
     }
 
     /// Settings used for docs appearance (fonts / scale).
-    pub fn docs_settings(&self) -> &UserSettings {
+    pub fn test_settings(&self) -> &UserSettings {
         self.settings_ui.settings()
     }
 
     /// Mutable settings for docs / interaction harnesses.
-    pub fn docs_settings_mut(&mut self) -> &mut UserSettings {
+    pub fn test_settings_mut(&mut self) -> &mut UserSettings {
         self.settings_ui.settings_mut()
     }
 
     /// Open the settings window (integration / screenshot harnesses).
-    pub fn open_settings_for_docs(&mut self) {
+    pub fn open_settings_for_tests(&mut self) {
         self.shell.open_mode(crate::app_shell::ShellMode::Settings);
         // Docs harness paints without a live ctx here; focus re-arms on next open cycle.
         self.settings_ui.open = true;
     }
 
-    /// Open Settings → Appearance (docs screenshots of the sidebar layout).
-    pub fn open_settings_appearance_for_docs(&mut self) {
-        self.shell.open_mode(crate::app_shell::ShellMode::Settings);
-        self.settings_ui.open_appearance_for_docs();
-    }
-
-    pub fn settings_section_labels_for_docs() -> Vec<&'static str> {
-        SettingsUi::section_labels_for_docs()
-    }
-
-    pub fn open_settings_section_for_docs(&mut self, label: &str) {
+    pub fn open_settings_section_for_tests(&mut self, label: &str) {
         self.shell.open_mode(crate::app_shell::ShellMode::Settings);
         assert!(
-            self.settings_ui.open_section_for_docs(label),
+            self.settings_ui.open_section_for_tests(label),
             "unknown settings section: {label}"
         );
     }
 
     /// Seed Settings → move-data confirm (docs / kittest). Does not open a picker.
-    pub fn seed_move_data_confirm_for_docs(
+    pub fn seed_move_data_confirm_for_tests(
         &mut self,
         old_dir: std::path::PathBuf,
         new_dir: std::path::PathBuf,
     ) {
         self.settings_ui
-            .seed_move_data_confirm_for_docs(old_dir, new_dir);
+            .seed_move_data_confirm_for_tests(old_dir, new_dir);
     }
 
     /// Seed Settings → restore-backup confirm (docs / kittest). Does not open a picker.
-    pub fn seed_restore_backup_confirm_for_docs(&mut self, path: std::path::PathBuf) {
-        self.settings_ui.seed_restore_backup_confirm_for_docs(path);
+    pub fn seed_restore_backup_confirm_for_tests(&mut self, path: std::path::PathBuf) {
+        self.settings_ui.seed_restore_backup_confirm_for_tests(path);
     }
 
     /// Whether a settings confirm dialog is pending (docs / kittest).
-    pub fn docs_settings_confirm_pending(&self) -> bool {
-        self.settings_ui.docs_settings_confirm_pending()
+    pub fn test_settings_confirm_pending(&self) -> bool {
+        self.settings_ui.test_settings_confirm_pending()
     }
 
     /// Settings status line, if any (docs / kittest).
-    pub fn docs_settings_status(&self) -> Option<&str> {
-        self.settings_ui.docs_settings_status()
+    pub fn test_settings_status(&self) -> Option<&str> {
+        self.settings_ui.test_settings_status()
     }
 
-    pub fn data_editor_tab_names_for_docs() -> Vec<&'static str> {
-        DOCS_EDITOR_TABS.iter().map(|(name, _)| *name).collect()
-    }
-
-    pub fn open_data_editor_tab_for_docs(&mut self, name: &str) {
+    pub fn open_data_editor_tab_for_tests(&mut self, name: &str) {
         let tab = DOCS_EDITOR_TABS
             .iter()
             .find(|(tab_name, _)| *tab_name == name)
@@ -398,25 +325,25 @@ impl SqyreApp {
             .unwrap_or_else(|| panic!("unknown data editor tab: {name}"));
         self.shell
             .open_mode(crate::app_shell::ShellMode::DataEditor);
-        self.data_editor.open_tab_for_docs(
+        self.data_editor.open_tab_for_tests(
             tab,
             &self.workspace.catalog,
             self.settings_ui.settings(),
         );
     }
 
-    pub fn open_variables_panel_for_docs(&mut self, tab: &str) {
+    pub fn open_variables_panel_for_tests(&mut self, tab: &str) {
         let builtins = match tab {
             "runtime" => false,
             "builtins" => true,
             _ => panic!("unknown variables panel tab: {tab}"),
         };
-        self.variables_panel.open_for_docs(builtins);
+        self.variables_panel.open_for_tests(builtins);
         self.shell
             .open_main_right(crate::app_shell::MainRight::Variables);
     }
 
-    pub fn open_action_editor_for_docs(&mut self, type_key: &str) {
+    pub fn open_action_editor_for_tests(&mut self, type_key: &str) {
         let macro_idx = self.workspace.selected_macro;
         let mut action = find_action(&self.workspace.macros[macro_idx], type_key);
         if action.is_none() {
@@ -461,7 +388,7 @@ impl SqyreApp {
         );
     }
 
-    pub fn apply_stress_fixture_for_docs(&mut self) {
+    pub fn apply_stress_fixture_for_tests(&mut self) {
         let macro_idx = self.workspace.selected_macro;
         {
             let macro_ = &mut self.workspace.macros[macro_idx];
@@ -525,86 +452,38 @@ impl SqyreApp {
             .sync_selection(macro_idx, &self.workspace.macros[macro_idx]);
     }
 
-    pub fn open_logs_window_for_docs(&mut self) {
+    pub fn open_logs_window_for_tests(&mut self) {
         if let Some(action_id) = self.demo_first_action_id() {
             self.run_session.logs_window = Some(action_id);
             self.select_action(action_id);
         }
     }
 
-    pub fn open_yaml_builder_for_docs(&mut self) {
+    pub fn open_yaml_builder_for_tests(&mut self) {
         let selected = self.workspace.macros.get(self.workspace.selected_macro);
         self.macro_yaml_builder.open_builder(selected);
     }
 
-    pub fn open_ai_builder_for_docs(&mut self) {
+    pub fn open_ai_builder_for_tests(&mut self) {
         self.macro_prompt_builder.open_builder();
     }
 
-    pub fn open_delay_dialog_for_docs(&mut self) {
-        self.workspace.macro_meta.open_delay_for_docs();
-    }
-
-    /// Clear tags on the selected macro (docs / interaction harnesses).
-    pub fn clear_selected_macro_tags_for_docs(&mut self) {
-        if let Some(macro_) = self.workspace.macros.get_mut(self.workspace.selected_macro) {
-            macro_.tags.clear();
-        }
+    pub fn open_delay_dialog_for_tests(&mut self) {
+        self.workspace.macro_meta.open_delay_for_tests();
     }
 
     /// Show the macro list panel (docs / interaction harnesses).
-    pub fn open_macro_list_for_docs(&mut self) {
+    pub fn open_macro_list_for_tests(&mut self) {
         self.shell
             .open_main_right(crate::app_shell::MainRight::MacroList);
         self.macro_list.open = true;
     }
 
-    pub fn set_macro_list_open_for_docs(&mut self, open: bool) {
+    pub fn set_macro_list_open_for_tests(&mut self, open: bool) {
         self.macro_list.open = open;
         self.shell.right_open = open;
         if open {
             self.shell.main_right = crate::app_shell::MainRight::MacroList;
         }
-    }
-
-    /// Whether the macro list side panel is open (docs / interaction harnesses).
-    pub fn docs_macro_list_open(&self) -> bool {
-        self.macro_list.open
-    }
-
-    /// Number of macros currently loaded (docs / interaction harnesses).
-    pub fn docs_macro_count(&self) -> usize {
-        self.workspace.macros.len()
-    }
-
-    /// Selected macro name (docs / interaction harnesses).
-    pub fn docs_selected_macro_name(&self) -> Option<&str> {
-        self.workspace
-            .macros
-            .get(self.workspace.selected_macro)
-            .map(|m| m.name.as_str())
-    }
-
-    /// Open the macro-list delete confirm for the selected macro (docs / kittest).
-    pub fn request_delete_selected_macro_for_docs(&mut self) -> bool {
-        let Some(name) = self
-            .workspace
-            .macros
-            .get(self.workspace.selected_macro)
-            .map(|macro_| macro_.name.clone())
-        else {
-            return false;
-        };
-        self.macro_list.pending_delete = Some(name);
-        true
-    }
-
-    /// Root-loop child count of the selected macro (docs / interaction harnesses).
-    pub fn docs_selected_root_child_count(&self) -> usize {
-        self.workspace
-            .macros
-            .get(self.workspace.selected_macro)
-            .map(|m| m.root.children().len())
-            .unwrap_or(0)
     }
 }

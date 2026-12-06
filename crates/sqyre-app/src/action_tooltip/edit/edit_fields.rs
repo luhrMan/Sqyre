@@ -237,7 +237,7 @@ pub(super) fn string_list_field_opts(
 ) {
     let mut text = values.join("\n");
     let reserve = if trailing.is_some() {
-        crate::widgets::icon_btn_side(ui) + crate::widgets::PAIR_SLOT_GAP
+        crate::widgets::icon_btn_side(ui) + 4.0
     } else {
         0.0
     };

@@ -594,7 +594,6 @@ fn paint_bar(ctx: &egui::Context, add: impl FnOnce(&mut egui::Ui) -> Choice) -> 
                 .fill(theme::overlay_panel_fill())
                 .stroke(egui::Stroke::new(HAIRLINE, theme::accent()))
                 .corner_radius(egui::CornerRadius::same(PANEL_CORNER))
-                .inner_margin(egui::Margin::same(BAR_PAD))
                 .show(ui, |ui| {
                     ui.set_width((width - f32::from(BAR_PAD) * 2.0 - HAIRLINE * 2.0).max(1.0));
                     add(ui)

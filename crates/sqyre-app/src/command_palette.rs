@@ -1223,7 +1223,7 @@ mod tests {
     #[test]
     fn shell_tree_kinds_dispatch_through_run_command() {
         let ctx = egui::Context::default();
-        let mut app = crate::SqyreApp::for_docs();
+        let mut app = crate::SqyreApp::for_tests();
         for kind in shell_tree_dispatch_kinds() {
             // Smoke: each shared kind has a `run_command` arm (no panic).
             app.run_command(&ctx, kind);

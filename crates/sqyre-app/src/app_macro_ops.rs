@@ -1006,7 +1006,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         sqyre_persist::with_sqyre_dir_override(dir.path().to_path_buf(), || {
             sqyre_persist::initialize_directories().unwrap();
-            let mut app = SqyreApp::for_docs();
+            let mut app = SqyreApp::for_tests();
             app.workspace.persist_database().expect("initial save");
             make_unwritable(dir.path());
             f(&mut app);

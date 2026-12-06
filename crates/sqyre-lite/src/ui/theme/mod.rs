@@ -5,9 +5,12 @@
 //! borders. All numeric values are named consts (no magic numbers).
 
 pub mod brand;
+mod var;
 
 use eframe::egui::{self, Color32, Stroke};
+
 use std::sync::atomic::{AtomicU32, Ordering};
+use var::{ALPHA_OPAQUE, RGBA_A, RGBA_B, RGBA_CHANNELS, RGBA_G, RGBA_R, RGB_CHANNELS};
 
 /// Whether egui paints a button frame/background. `false` = no button
 /// background app-wide; constructors also pass `.frame(false)` explicitly.
@@ -57,7 +60,6 @@ const PRIMARY_B: u8 = 0x2e;
 /// Packed `r<<24|g<<16|b<<8|a` default accent (`PRIMARY`, opaque).
 const ACCENT_DEFAULT_PACKED: u32 = 0xdc9d_2eff;
 /// Opaque alpha byte.
-const ALPHA_OPAQUE: u8 = 0xff;
 /// Bit shift for the red channel in packed RGBA.
 const SHIFT_R: u32 = 24;
 /// Bit shift for the green channel in packed RGBA.
@@ -93,22 +95,12 @@ pub fn set_accent(rgb: Option<[u8; RGB_CHANNELS]>) {
     ACCENT.store(p, Ordering::Relaxed);
 }
 
-/// Number of RGB channels.
-const RGB_CHANNELS: usize = 3;
-
 /// Convert `[r,g,b,a]` to `Color32` (unmultiplied).
 pub fn rgba(c: [u8; RGBA_CHANNELS]) -> Color32 {
     Color32::from_rgba_unmultiplied(c[RGBA_R], c[RGBA_G], c[RGBA_B], c[RGBA_A])
 }
 
 /// Number of RGBA channels.
-const RGBA_CHANNELS: usize = 4;
-/// RGBA channel indices.
-const RGBA_R: usize = 0;
-const RGBA_G: usize = 1;
-const RGBA_B: usize = 2;
-const RGBA_A: usize = 3;
-
 /// Dim accent for selection / hover (`0x40` alpha).
 const ACCENT_DIM_ALPHA: u8 = 0x40;
 /// Half-opacity accent stroke alpha.
@@ -152,8 +144,8 @@ const WARN_B: u8 = 60;
 
 /// Selected-text stroke color — light cream readable on dim gold fill.
 const SELECTION_FG: egui::Color32 = egui::Color32::from_rgb(0xf5, 0xe6, 0xc0);
-/// Structural border stroke width.
-const BORDER_W: f32 = 1.0;
+/// Structural border stroke width. = [`crate::ui::ui_vars::UI_UNIT`].
+const BORDER_W: f32 = crate::ui::ui_vars::UI_UNIT;
 /// Text-cursor stroke width.
 const CURSOR_STROKE_W: f32 = 2.0;
 /// Selected-text stroke width.

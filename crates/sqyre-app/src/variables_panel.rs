@@ -64,7 +64,7 @@ impl EditState {
 }
 
 impl VariablesPanelUi {
-    pub(crate) fn open_for_docs(&mut self, builtins: bool) {
+    pub(crate) fn open_for_tests(&mut self, builtins: bool) {
         self.open = true;
         self.bottom_tab = if builtins {
             BottomTab::Builtins
@@ -583,8 +583,8 @@ mod tests {
         let ctx = egui::Context::default();
         crate::theme::apply(&ctx);
         let mut panel = VariablesPanelUi::default();
-        panel.open_for_docs(builtins);
-        let mut macro_ = crate::docs_fixture::demo_macro();
+        panel.open_for_tests(builtins);
+        let mut macro_ = crate::test_fixture::demo_macro();
         let runtime = SharedRuntimeVars::new();
         runtime.publish(
             &vars

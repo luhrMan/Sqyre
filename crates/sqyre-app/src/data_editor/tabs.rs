@@ -124,11 +124,6 @@ impl EditorTab {
         }
     }
 
-    /// Command-palette face: phosphor glyph + human title.
-    pub(crate) fn choice_label(self) -> String {
-        format!("{} {}", self.icon(), self.label())
-    }
-
     /// Capture / match tools that need a desktop runtime.
     #[cfg_attr(
         not(test),
@@ -199,6 +194,10 @@ impl EditorTab {
             Self::Overlay => Some("overlay button"),
             Self::ScreenCap | Self::MatchCheck => None,
         }
+    }
+    #[cfg(test)]
+    fn choice_label(&self) -> String {
+        format!("{} {}", self.icon(), self.label())
     }
 }
 

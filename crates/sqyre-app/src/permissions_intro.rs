@@ -78,7 +78,7 @@ impl PermissionsIntro {
             let scroll_h =
                 (layout.bounds.height() - layout.margin.y - ui.min_rect().height() - footer_h)
                     .max(ui.spacing().interact_size.y);
-            crate::widgets::show_scroll_edge_fit(
+            crate::widgets::show_scroll_edge(
                 ui,
                 egui::ScrollArea::vertical()
                     .id_salt("sqyre_permissions_intro_body")

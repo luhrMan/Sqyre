@@ -298,11 +298,6 @@ impl MacroOverlay {
         Arc::clone(&self.running_macro)
     }
 
-    /// Mark which macro is running so the host can paint the busy sweep.
-    pub fn set_running_macro(&self, name: Option<String>) {
-        *self.running_macro.lock() = name;
-    }
-
     /// Install the worker's stop flag. Later presses during a run call it on the host thread.
     #[cfg(any(target_os = "linux", target_os = "windows"))]
     pub fn set_run_stop(&self, stop: sqyre_hotkeys::StopFlag) {

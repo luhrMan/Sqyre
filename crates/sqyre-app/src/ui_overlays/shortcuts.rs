@@ -153,7 +153,7 @@ mod shortcut_tests {
         sqyre_persist::with_sqyre_dir_override(dir.path().to_path_buf(), || {
             sqyre_persist::initialize_directories().unwrap();
 
-            let mut idle = SqyreApp::for_docs();
+            let mut idle = SqyreApp::for_tests();
             let scale = idle.settings_ui.settings().ui.ui_scale;
             feed(&mut idle, egui::Key::K, egui::Modifiers::COMMAND);
             assert!(idle.command_palette.is_open());
@@ -162,19 +162,19 @@ mod shortcut_tests {
             feed(&mut idle, egui::Key::A, egui::Modifiers::COMMAND);
             assert!(idle.add_action_picker.open);
 
-            let mut hotkey = SqyreApp::for_docs();
+            let mut hotkey = SqyreApp::for_tests();
             let scale = hotkey.settings_ui.settings().ui.ui_scale;
             let keys = hotkey.run_session.macro_hotkeys.clone();
             hotkey.hotkey_record.open(&keys);
             assert_shortcuts_idle(&mut hotkey, scale);
 
-            let mut key = SqyreApp::for_docs();
+            let mut key = SqyreApp::for_tests();
             let scale = key.settings_ui.settings().ui.ui_scale;
             let keys = key.run_session.macro_hotkeys.clone();
             key.key_record.open(&keys);
             assert_shortcuts_idle(&mut key, scale);
 
-            let mut macro_rec = SqyreApp::for_docs();
+            let mut macro_rec = SqyreApp::for_tests();
             let scale = macro_rec.settings_ui.settings().ui.ui_scale;
             let keys = macro_rec.run_session.macro_hotkeys.clone();
             let bridge = macro_rec.hotkey.macro_record_bridge.clone();
@@ -207,7 +207,7 @@ mod overlay_gate_tests {
 
     #[test]
     fn armed_recording_clears_overlay_buttons() {
-        let mut screen = SqyreApp::for_docs();
+        let mut screen = SqyreApp::for_tests();
         let mut button = sqyre_persist::OverlayButtonConfig::new("rec-test", "General");
         button.macro_name = "Demo Macro".into();
         screen
@@ -219,7 +219,7 @@ mod overlay_gate_tests {
         screen.hotkey.screen_click.arm_point();
         arm_and_sync(&mut screen);
 
-        let mut macro_rec = SqyreApp::for_docs();
+        let mut macro_rec = SqyreApp::for_tests();
         let mut button = sqyre_persist::OverlayButtonConfig::new("rec-test", "General");
         button.macro_name = "Demo Macro".into();
         macro_rec

@@ -5,19 +5,23 @@
 //! widgets stay unpaired. Any widget kind is accepted in any slot.
 //!
 //! Minimal v1 modeled on `sqyre-app`'s `widgets::pair`, but standalone: only
-//! `egui` natives, no `sqyre-widgets`. One rounded frame ([`PAIR_STROKE_W`]
-//! reserved before layout; hover only changes color), text-edit fill, hairline
+//! `egui` natives, no `sqyre-widgets`. One rounded frame ([`UI_UNIT`] reserved
+//! before layout; hover only changes color; width [`UI_UNIT`]),
+//! text-edit fill, hairline
 //! dividers between slots, inner chrome stripped so the pair reads as one
 //! outline. Leading label icons are semantic: hover + AccessKit name = field
 //! name. Trailing slots are actions.
 //!
-//! Deferred (sqyre-app parity, later): `wrap_unit` reflow so icon + control
-//! never split across a wrapped row, leading-icon press focus forwarding,
-//! combo-menu re-open, `pair_row_height`.
+//! Paired-icon button: pressing/clicking the leading icon **activates/focuses
+//! its paired widget** — `icon_gesture` on `lead_rect` -> `focus_following_widget`
+//! (surrender + `FocusDirection::Next`) + `SurrenderFocusOn::Never` around the
+//! paired widget, for **every** variant (shared `paint_pair`). Combo-menu
+//! re-open not included. Deferred (sqyre-app parity, later): `wrap_unit` reflow
+//! so icon + control never split across a wrapped row, `pair_row_height`.
 
 use eframe::egui::{self, Color32, Stroke};
 
-use crate::ui::ui_vars::{PAIR_DIVIDER_INSET, PAIR_STROKE_MIN_WIDTH, PAIR_STROKE_W};
+use crate::ui::ui_vars::UI_UNIT;
 
 /// Leading icon + widget in one shared frame.
 ///
@@ -76,17 +80,18 @@ pub fn pair_slots<R>(
     paint_pair(ui, &mut leading, &mut widget, trailing)
 }
 
-/// Semantic icon standing in for a field's text label.
+/// Paired-icon **button**: frameless [`crate::ui::sqyre_frameless_button`]
+/// standing in for a field's text label; pressing it activates/focuses the
+/// paired widget.
 ///
-/// Hovering shows `name`; the accessible name is `name`. Put it in the
-/// leading slot of a [`pair_leading`] / [`pair_labeled`] frame so the glyph
-/// and the control share one frame.
+/// Hovering shows `name`; the accessible name is `name`; `egui::WidgetType::Button`.
+/// Put it in the leading slot of a [`pair_leading`] / [`pair_labeled`] frame
+/// so the glyph and the control share one frame.
 pub fn pair_label(ui: &mut egui::Ui, icon: &str, name: &str) -> egui::Response {
-    let resp = ui
-        .add(egui::Label::new(egui::RichText::new(icon)).sense(egui::Sense::hover()))
-        .on_hover_text(name);
-    resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Label, true, name.to_owned()));
-    resp
+    // Frameless button: the paired icon is itself a button that
+    // activates/focuses its paired widget (see `paint_pair`). Hover + accessible
+    // name = `name`. `paint_pair` reads `lead_rect`; no `note_icon_button_took_pointer`.
+    super::sqyre_frameless_button(ui, icon, name)
 }
 
 fn paint_pair<R>(
@@ -96,7 +101,8 @@ fn paint_pair<R>(
     trailing: &mut [&mut dyn FnMut(&mut egui::Ui)],
 ) -> egui::InnerResponse<R> {
     let mut prepared = egui::Frame::new()
-        .stroke(Stroke::new(PAIR_STROKE_W, Color32::TRANSPARENT))
+        .stroke(Stroke::new(UI_UNIT, Color32::TRANSPARENT))
+        .inner_margin(egui::Margin::same(UI_UNIT as i8))
         .begin(ui);
     strip_inner_chrome(&mut prepared.content_ui);
 
@@ -108,7 +114,23 @@ fn paint_pair<R>(
         .horizontal(|ui| {
             let rect = ui.scope(|ui| leading(ui)).response.rect;
             lead_rect = Some(rect);
+            // Paired-icon button -> activate/focus the paired widget.
+            let gesture = icon_gesture(ui, rect);
+            let saved_surrender = ui.ctx().options(|o| o.input_options.surrender_focus_on);
+            if gesture.pressed {
+                // Focus the control before it is built; keep it on release.
+                focus_following_widget(ui);
+            }
+            if gesture.pressed || gesture.clicked {
+                ui.ctx().options_mut(|o| {
+                    o.input_options.surrender_focus_on = egui::SurrenderFocusOn::Never
+                });
+            }
             let scoped = ui.scope(|ui| widget(ui));
+            if gesture.pressed || gesture.clicked {
+                ui.ctx()
+                    .options_mut(|o| o.input_options.surrender_focus_on = saved_surrender);
+            }
             widget_rect = scoped.response.rect;
             let result = scoped.inner;
             for slot in trailing.iter_mut() {
@@ -129,8 +151,9 @@ fn paint_pair<R>(
     } else {
         &ui.visuals().widgets.inactive
     };
-    let stroke = Stroke::new(PAIR_STROKE_W, visuals.bg_stroke.color);
-    paint_dividers(ui, lead_rect, widget_rect, &trail_rects, stroke);
+    let stroke = Stroke::new(UI_UNIT, visuals.bg_stroke.color);
+    let divider = Stroke::new(UI_UNIT, visuals.bg_stroke.color);
+    paint_dividers(ui, lead_rect, widget_rect, &trail_rects, divider);
     prepared.frame = prepared
         .frame
         .corner_radius(visuals.corner_radius)
@@ -138,6 +161,40 @@ fn paint_pair<R>(
         .stroke(stroke);
     let response = prepared.end(ui);
     egui::InnerResponse::new(result, response)
+}
+
+/// Pointer went down, or finished a click, on the paired icon.
+#[derive(Clone, Copy, Default)]
+struct IconGesture {
+    pressed: bool,
+    clicked: bool,
+}
+
+fn icon_gesture(ui: &egui::Ui, rect: egui::Rect) -> IconGesture {
+    if !ui.is_enabled() {
+        return IconGesture::default();
+    }
+    ui.input(|i| {
+        let on_icon = i
+            .pointer
+            .interact_pos()
+            .is_some_and(|pos| rect.contains(pos));
+        IconGesture {
+            pressed: on_icon && i.pointer.primary_pressed(),
+            clicked: on_icon && i.pointer.primary_clicked(),
+        }
+    })
+}
+
+/// Move keyboard focus to the next focusable widget painted after this call
+/// (the paired widget); release-over-icon then keeps focus.
+fn focus_following_widget(ui: &egui::Ui) {
+    ui.memory_mut(|mem| {
+        if let Some(id) = mem.focused() {
+            mem.surrender_focus(id);
+        }
+        mem.move_focus(egui::FocusDirection::Next);
+    });
 }
 
 /// Drop inner controls' boxes so the pair frame is the only outline.
@@ -164,10 +221,6 @@ fn paint_dividers(
     trail: &[egui::Rect],
     stroke: Stroke,
 ) {
-    let mut stroke = stroke;
-    if stroke.width < PAIR_STROKE_MIN_WIDTH {
-        stroke.width = PAIR_STROKE_W;
-    }
     if let Some(lead) = lead {
         vline_between(ui, lead, widget, stroke);
     }
@@ -180,13 +233,13 @@ fn paint_dividers(
 
 fn vline_between(ui: &egui::Ui, left: egui::Rect, right: egui::Rect, stroke: Stroke) {
     let band = left.union(right);
-    if band.height() <= PAIR_DIVIDER_INSET * 2.0 {
+    if band.height() <= UI_UNIT * 6.0 {
         return;
     }
     let x = (left.right() + right.left()) * 0.5;
     ui.painter().vline(
         x,
-        (band.top() + PAIR_DIVIDER_INSET)..=(band.bottom() - PAIR_DIVIDER_INSET),
+        (band.top() + UI_UNIT * 3.0)..=(band.bottom() - UI_UNIT * 3.0),
         stroke,
     );
 }
@@ -194,6 +247,7 @@ fn vline_between(ui: &egui::Ui, left: egui::Rect, right: egui::Rect, stroke: Str
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::ui::ui_vars::UI_UNIT;
 
     fn run(add: impl FnMut(&mut egui::Ui)) -> egui::FullOutput {
         let ctx = egui::Context::default();
@@ -323,6 +377,90 @@ mod tests {
             "leading + per-trailing hairlines expected, got {}",
             hairlines(&output)
         );
+        output.drop_without_applying_deltas();
+    }
+
+    #[test]
+    fn paired_icon_is_a_frameless_button() {
+        let output = run(|ui| {
+            pair_label(ui, "X", "field");
+        });
+        let painted = texts(&output);
+        assert!(
+            painted.iter().any(|t| t.contains('X')),
+            "icon glyph paints: {painted:?}"
+        );
+        // frameless button paints no resting background of its own
+        let filled = output
+            .shapes
+            .iter()
+            .filter(|clipped| match &clipped.shape {
+                egui::Shape::Rect(rect) => rect.fill.a() > 0,
+                _ => false,
+            })
+            .count();
+        assert_eq!(filled, 0, "resting paired icon button has no background");
+        output.drop_without_applying_deltas();
+    }
+
+    #[test]
+    fn icon_gesture_is_idle_without_pointer_on_icon() {
+        let ctx = egui::Context::default();
+        let mut gesture = IconGesture::default();
+        ctx.run_ui(egui::RawInput::default(), |ui| {
+            gesture = icon_gesture(
+                ui,
+                egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(10.0, 10.0)),
+            );
+        })
+        .drop_without_applying_deltas();
+        assert!(
+            !gesture.pressed && !gesture.clicked,
+            "no pointer on icon ⇒ idle"
+        );
+    }
+
+    #[test]
+    fn frame_stroke_width_tracks_ui_unit() {
+        let output = run(|ui| {
+            pair_labeled(ui, "X", "Name", |ui| {
+                ui.label("v");
+            });
+        });
+        let frame = output
+            .shapes
+            .iter()
+            .find_map(|clipped| match &clipped.shape {
+                egui::Shape::Rect(rect) if rect.fill.a() > 0 => Some(rect),
+                _ => None,
+            })
+            .expect("paired frame paints a filled rect");
+        assert_eq!(frame.stroke.width, UI_UNIT, "frame stroke width == UI_UNIT");
+        output.drop_without_applying_deltas();
+    }
+
+    #[test]
+    fn divider_stroke_width_tracks_ui_unit() {
+        let output = run(|ui| {
+            pair_leading(
+                ui,
+                |ui| {
+                    pair_label(ui, "L", "field");
+                },
+                |ui| {
+                    ui.label("value");
+                },
+            );
+        });
+        let hairline = output
+            .shapes
+            .iter()
+            .find_map(|clipped| match &clipped.shape {
+                egui::Shape::LineSegment { stroke, .. } => Some(stroke.width),
+                _ => None,
+            })
+            .expect("hairline divider paints a line segment");
+        assert_eq!(hairline, UI_UNIT, "hairline width == UI_UNIT");
         output.drop_without_applying_deltas();
     }
 

@@ -29,7 +29,6 @@ pub fn right_button_row(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui)) {
             .layout(egui::Layout::right_to_left(egui::Align::Center)),
     );
     add(&mut row);
-    ui.add_space(h);
 }
 
 /// Outcome of a confirm + cancel row.

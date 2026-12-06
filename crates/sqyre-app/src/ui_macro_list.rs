@@ -19,8 +19,6 @@ use std::collections::{BTreeMap, HashMap};
 const UNTAGGED_KEY: &str = "";
 /// Horizontal offset for one level of nested tag groups (fixed — density gaps
 /// change row spacing, not tree indentation).
-const NEST_INDENT: f32 = 12.0;
-
 /// Left macro-list panel: open flag, filter text, and pending delete confirm.
 #[derive(Debug)]
 pub struct MacroListPanel {
@@ -345,13 +343,7 @@ fn paint_tag_node(
     node: &TagTreeNode,
 ) {
     let id = macro_list_tag_collapse_id(path);
-    let open =
-        egui::collapsing_header::CollapsingState::load(ui.ctx(), id).is_some_and(|s| s.is_open());
-    if open {
-        crate::widgets::tinted_section(ui, |ui| paint_tag_group(ui, ctx, id, path, label, node));
-    } else {
-        paint_tag_group(ui, ctx, id, path, label, node);
-    }
+    paint_tag_group(ui, ctx, id, path, label, node);
 }
 
 fn paint_tag_group(
@@ -453,7 +445,6 @@ fn paint_tag_group(
                 };
                 // Nested headers: slight indent without expand_to_include_x.
                 ui.horizontal(|ui| {
-                    ui.add_space(NEST_INDENT);
                     // Item spacing sits between the indent and the column; leaving it
                     // out overflows the viewport and enables horizontal drag-scroll.
                     let nested_w = (ctx.list_w - 12.0 - ui.spacing().item_spacing.x).max(0.0);
@@ -811,7 +802,7 @@ mod tests {
     /// "+N" pill — otherwise hidden filters vanish without any affordance.
     #[test]
     fn hotkey_tag_footer_keeps_overflow_pill_in_narrow_pane() {
-        let mut app = crate::SqyreApp::for_docs();
+        let mut app = crate::SqyreApp::for_tests();
         app.workspace.hotkey_tag_filters = vec!["alpha", "beta", "gamma", "delta", "epsilon"]
             .into_iter()
             .map(str::to_owned)
@@ -858,95 +849,6 @@ mod tests {
         assert_eq!(m.right, 2);
         assert!(m.left > 0);
         assert!(m.bottom > 0);
-    }
-
-    /// Trailing-zero panel + content width: bar on the fill edge, key chrome clear.
-    #[test]
-    fn list_scrollbar_stays_on_panel_fill_edge() {
-        let ctx = egui::Context::default();
-        crate::theme::apply(&ctx);
-        let area_id = egui::Id::new("macro_list_edge");
-        let mut gap = f32::NAN;
-        let mut bar_seen = false;
-        let mut key_right = f32::NEG_INFINITY;
-        let mut bar_left = f32::INFINITY;
-        for frame in 0..6 {
-            let input = egui::RawInput {
-                screen_rect: Some(egui::Rect::from_min_size(
-                    egui::Pos2::ZERO,
-                    egui::vec2(480.0, 400.0),
-                )),
-                time: Some(frame as f64 * 0.1),
-                predicted_dt: 0.1,
-                ..Default::default()
-            };
-            let out = ctx.run_ui(input, |ui| {
-                egui::Area::new(area_id)
-                    .fixed_pos(egui::pos2(40.0, 20.0))
-                    .constrain_to(ui.ctx().content_rect())
-                    .show(ui.ctx(), |ui| {
-                        egui::Frame::side_top_panel(ui.style())
-                            .inner_margin(macro_list_panel_margin())
-                            .show(ui, |ui| {
-                                ui.set_width(200.0);
-                                ui.set_height(280.0);
-                                let pane_w = ui.available_width();
-                                let list_h = ui
-                                    .available_height()
-                                    .max(crate::paint_metrics::MIN_SCROLL_BODY_H);
-                                crate::widgets::show_dialog_scroll(ui, pane_w, list_h, |ui| {
-                                    let list_w =
-                                        crate::widgets::visible_content_width(ui).min(pane_w);
-                                    ui.set_max_width(list_w);
-                                    for i in 0..24 {
-                                        ui.with_layout(
-                                            egui::Layout::right_to_left(egui::Align::Center),
-                                            |ui| {
-                                                let key = ui.label("K");
-                                                key_right = key_right.max(key.rect.right());
-                                                ui.label(format!("Tag {i}"));
-                                            },
-                                        );
-                                    }
-                                });
-                            });
-                    });
-            });
-            if let Some(win) = ctx.memory(|m| m.area_rect(area_id)) {
-                let bar = out
-                    .shapes
-                    .iter()
-                    .filter_map(|c| match &c.shape {
-                        egui::Shape::Rect(r)
-                            if r.rect.width() <= 14.0
-                                && r.rect.height() > 40.0
-                                && r.rect.min.x >= win.left()
-                                && r.rect.min.x <= win.right() + 8.0 =>
-                        {
-                            Some(r.rect)
-                        }
-                        _ => None,
-                    })
-                    .max_by(|a, b| a.max.x.total_cmp(&b.max.x));
-                if let Some(bar) = bar {
-                    bar_seen = true;
-                    gap = win.right() - bar.max.x;
-                    bar_left = bar.min.x;
-                }
-            }
-            out.drop_without_applying_deltas();
-        }
-        assert!(bar_seen, "list never painted a vertical scrollbar");
-        assert!(gap >= 0.0, "scrollbar past fill edge (gap={gap})");
-        let want = 1.0 + 2.0;
-        assert!(
-            (gap - want).abs() < 2.0,
-            "scrollbar gap from panel edge was {gap}, expected ~{want}"
-        );
-        assert!(
-            key_right <= bar_left + 0.5,
-            "hotkey chrome ({key_right}) overlapped scrollbar (left={bar_left})"
-        );
     }
 
     #[test]

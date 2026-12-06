@@ -1461,20 +1461,20 @@ mod delete_key_tests {
 
     #[test]
     fn recorders_block_tree_delete() {
-        let idle = SqyreApp::for_docs();
+        let idle = SqyreApp::for_tests();
         assert!(owns(&idle));
 
-        let mut hotkey = SqyreApp::for_docs();
+        let mut hotkey = SqyreApp::for_tests();
         let keys = hotkey.run_session.macro_hotkeys.clone();
         hotkey.hotkey_record.open(&keys);
         assert!(!owns(&hotkey));
 
-        let mut key = SqyreApp::for_docs();
+        let mut key = SqyreApp::for_tests();
         let keys = key.run_session.macro_hotkeys.clone();
         key.key_record.open(&keys);
         assert!(!owns(&key));
 
-        let mut macro_rec = SqyreApp::for_docs();
+        let mut macro_rec = SqyreApp::for_tests();
         let keys = macro_rec.run_session.macro_hotkeys.clone();
         let bridge = macro_rec.hotkey.macro_record_bridge.clone();
         assert!(macro_rec
@@ -1594,7 +1594,7 @@ mod tail_void_tests {
             let sibling = wait();
             let sibling_id = sibling.id;
 
-            let mut app = SqyreApp::for_docs();
+            let mut app = SqyreApp::for_tests();
             app.tree.exec_fully_expanded = false;
             app.workspace.macros[0].root = root_loop(vec![branch, sibling]);
 

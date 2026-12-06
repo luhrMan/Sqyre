@@ -262,7 +262,7 @@ pub(crate) fn show_action_view_tip(
                 // The frame's max height is the cap. A second `max_height` on
                 // the scroll pins the bar inside the frame padding.
                 // Wheel claiming in `claim_view_tip_scroll` tracks Y offset.
-                let out = crate::widgets::show_scroll_edge_fit(
+                let out = crate::widgets::show_scroll_edge(
                     ui,
                     egui::ScrollArea::vertical()
                         .id_salt("view_tip_body")

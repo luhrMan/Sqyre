@@ -29,11 +29,6 @@ pub fn muted_fg() -> Color32 {
     Color32::from_gray(140)
 }
 
-/// Veil over the main window while a blocking modal (YAML Macro Builder) is open.
-pub fn modal_scrim() -> Color32 {
-    rgba([0, 0, 0, 180])
-}
-
 /// Numbers, booleans and `null` in the YAML Macro Builder editor.
 pub fn syntax_literal() -> Color32 {
     Color32::from_rgb(110, 160, 230)
@@ -151,11 +146,6 @@ pub fn preview_plain_fg() -> Color32 {
 /// Underlay behind screen captures and capture outlines (must read over any image).
 pub fn capture_underlay() -> Color32 {
     Color32::BLACK
-}
-
-/// Main-window clear color behind the egui surface.
-pub fn window_clear_color() -> Color32 {
-    Color32::from_rgb(0x1a, 0x1a, 0x1a)
 }
 
 /// Selected card / list stroke (active accent).

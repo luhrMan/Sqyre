@@ -64,15 +64,15 @@ pub(crate) use num_or_var::{
 pub use num_or_var::{num_or_var_field, NumOrVarOpts};
 pub use overflow::text_width;
 pub(crate) use pair::pair_slots;
-pub use pair::{pair_icon, pair_labeled, pair_leading, pair_row_height, PAIR_SLOT_GAP};
+pub use pair::{pair_icon, pair_labeled, pair_leading, pair_row_height};
 pub use row_ids::{remove_row_id, stable_row_ids};
 pub use scroll::{
     enable_dense_row_extend, show_dialog_scroll, show_dialog_scroll_mod, show_overflow,
-    show_scroll_edge, show_scroll_edge_fit, SCROLL_SOURCE_NO_DRAG,
+    show_scroll_edge, SCROLL_SOURCE_NO_DRAG,
 };
 pub use sections::{
     advanced_section, collapsible_header, collapsible_section, collapsing_state,
-    float_bottom_right, list_item_separator, section_separator, tinted_section,
+    float_bottom_right, list_item_separator, section_separator,
 };
 pub(crate) use spinner::{brand_spinner, loading_line};
 pub use sqyre_widgets::{

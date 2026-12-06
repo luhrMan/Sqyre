@@ -59,14 +59,14 @@ pub const BRAND_LABEL: &str = "Sqyre";
 /// egui texture-cache key for the decoded brand icon.
 pub const BRAND_TEXTURE_KEY: &str = "sqyre-lite-brand";
 
-// --- Paired widget --------------------------------------------------------
+// --- Spacing --------------------------------------------------------------
+// ONE singular value. No custom spacing consts. `apply_theme` applies it once.
 
-/// Paired-widget outline width; reserved before layout, hover recolors only.
-pub const PAIR_STROKE_W: f32 = 1.0;
-/// Hairline divider end inset inside a paired-widget slot gap.
-pub const PAIR_DIVIDER_INSET: f32 = 3.0;
-/// Hairline width floor; widths below this are bumped to [`PAIR_STROKE_W`].
-pub const PAIR_STROKE_MIN_WIDTH: f32 = 0.5;
+/// **Single global spacing unit** (points). Set once; `apply_theme ->
+/// apply_unit` applies it to `egui::Style.spacing`. No custom margin/stroke/
+/// padding knobs. NOT a literal one-scalar (egui separates `Spacing`, `Margin`,
+/// `Stroke`, `Visuals`, `SeparatorStyle`).
+pub const UI_UNIT: f32 = 20.0;
 
 // --- Paired fields --------------------------------------------------------
 
@@ -89,12 +89,39 @@ pub fn apply_theme(ctx: &egui::Context) {
     ctx.set_visuals_of(egui::Theme::Dark, crate::ui::theme::sqyre_dark_visuals());
     ctx.all_styles_mut(|style| {
         style.visuals.button_frame = crate::ui::theme::BUTTON_FRAME;
+        apply_unit(style, UI_UNIT);
     });
+}
+
+/// Apply singular `UI_UNIT` spacing to `egui::Style.spacing`. No custom knobs.
+/// `egui::Margin` (`i8`) derived from `f32` `unit`. `SeparatorStyle` not settable.
+pub fn apply_unit(style: &mut egui::Style, unit: f32) {
+    let padded = egui::Vec2::splat(unit);
+    let margin = unit as i8;
+    style.spacing.item_spacing = padded;
+    style.spacing.button_padding = padded;
+    style.spacing.window_margin = egui::Margin::same(margin);
+    style.spacing.menu_margin = egui::Margin::same(margin);
+    style.spacing.indent = unit;
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn apply_theme_sets_global_spacing_from_ui_unit() {
+        let ctx = egui::Context::default();
+        apply_theme(&ctx);
+        let spacing = ctx.style_of(egui::Theme::Dark).spacing.clone();
+        assert_eq!(
+            spacing.item_spacing,
+            egui::Vec2::splat(UI_UNIT),
+            "apply_theme -> apply_unit sets global Spacing::item_spacing from UI_UNIT"
+        );
+        assert_eq!(spacing.button_padding, egui::Vec2::splat(UI_UNIT));
+        assert_eq!(spacing.window_margin, egui::Margin::same(UI_UNIT as i8));
+    }
 
     #[test]
     fn apply_theme_applies_sqyre_visuals_and_frameless_buttons() {

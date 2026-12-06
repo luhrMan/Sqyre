@@ -994,23 +994,72 @@ mod tests {
     }
 
     #[test]
-    fn entity_name_rejects_path_escape() {
-        assert!(validate_entity_name("Demo").is_ok());
-        assert!(validate_entity_name("Item Name").is_ok());
-        assert!(validate_entity_name("Item-v2").is_ok());
-        assert!(validate_entity_name("").is_err());
-        assert!(validate_entity_name(".").is_err());
-        assert!(validate_entity_name("..").is_err());
-        assert!(validate_entity_name("../etc").is_err());
-        assert!(validate_entity_name("a/b").is_err());
-        assert!(validate_entity_name("a\\b").is_err());
-        assert!(validate_entity_name("/abs").is_err());
-        assert!(validate_entity_name("C:foo").is_err());
-        assert!(validate_entity_name("has\0nul").is_err());
-    }
+    fn entity_name_validation_table() {
+        for name in [
+            "Demo",
+            "Item Name",
+            "Item-v2",
+            // Windows device-name exceptions stay valid.
+            "console",
+            "Item.v2",
+            // `~` is invalid for catalog entity names, but these names are not `~`.
+            "Item Name",
+            // Windows trims padded names; reject raw string, keep unpadded valid.
+            "Item",
+            "Item Name",
+        ] {
+            assert!(
+                validate_entity_name(name).is_ok(),
+                "expected valid: {name:?}"
+            );
+        }
 
-    #[test]
-    fn entity_name_rejects_windows_linux_forbidden_chars() {
+        for name in [
+            "",
+            ".",
+            "..",
+            // Path escape / absolute forms.
+            "../etc",
+            "a/b",
+            "a\\b",
+            "/abs",
+            // Windows drive + NUL + forbidden names.
+            "C:foo",
+            "has\0nul",
+            // Colon mid-name previously slipped past the drive-prefix-only check and
+            // produced 0-byte / extensionless ScreenCap files via Windows ADS.
+            "Potion:Red",
+            "a<b",
+            "a>b",
+            "a\"b",
+            "a|b",
+            "a?b",
+            "a*b",
+            "ends.",
+            "CON",
+            "nul.txt",
+            "com1",
+            "LPT9",
+            // `~` joins program~entity keys; a name containing it would misparse
+            // at every split_once(PROGRAM_DELIMITER) site and corrupt prefix
+            // renames (rename "a" → "c" would rewrite "a~b"'s keys).
+            "a~b",
+            "~lead",
+            "trail~",
+            "a~b~c",
+            // Windows normalizes "Item " → "Item", so a padded name would pass
+            // validation yet alias another entity's file. Reject the raw string.
+            "Item ",
+            " Item",
+            "  ",
+            "Item\t",
+        ] {
+            assert!(
+                validate_entity_name(name).is_err(),
+                "expected invalid: {name:?}"
+            );
+        }
+
         for c in FS_FORBIDDEN_FILENAME_CHARS {
             let name = format!("item{c}name");
             assert!(
@@ -1018,47 +1067,8 @@ mod tests {
                 "expected reject for {c:?} in {name:?}"
             );
         }
-        // Colon mid-name previously slipped past the drive-prefix-only check and
-        // produced 0-byte / extensionless ScreenCap files via Windows ADS.
-        assert!(validate_entity_name("Potion:Red").is_err());
-        assert!(validate_entity_name("a<b").is_err());
-        assert!(validate_entity_name("a>b").is_err());
-        assert!(validate_entity_name("a\"b").is_err());
-        assert!(validate_entity_name("a|b").is_err());
-        assert!(validate_entity_name("a?b").is_err());
-        assert!(validate_entity_name("a*b").is_err());
-        assert!(validate_entity_name("ends.").is_err());
-        assert!(validate_entity_name("CON").is_err());
-        assert!(validate_entity_name("nul.txt").is_err());
-        assert!(validate_entity_name("com1").is_err());
-        assert!(validate_entity_name("LPT9").is_err());
-        assert!(validate_entity_name("console").is_ok());
-        assert!(validate_entity_name("Item.v2").is_ok());
-    }
 
-    #[test]
-    fn entity_name_rejects_program_delimiter() {
-        // `~` joins program~entity keys; a name containing it would misparse
-        // at every split_once(PROGRAM_DELIMITER) site and corrupt prefix
-        // renames (rename "a" → "c" would rewrite "a~b"'s keys).
-        assert!(validate_entity_name("a~b").is_err());
-        assert!(validate_entity_name("~lead").is_err());
-        assert!(validate_entity_name("trail~").is_err());
-        assert!(validate_entity_name("a~b~c").is_err());
-        assert!(validate_entity_name("Item Name").is_ok());
         assert!(!is_safe_fs_entity_name("a~b"));
-    }
-
-    #[test]
-    fn entity_name_rejects_surrounding_whitespace() {
-        // Windows normalizes "Item " → "Item", so a padded name would pass
-        // validation yet alias another entity's file. Reject the raw string.
-        assert!(validate_entity_name("Item ").is_err());
-        assert!(validate_entity_name(" Item").is_err());
-        assert!(validate_entity_name("  ").is_err());
-        assert!(validate_entity_name("Item\t").is_err());
-        assert!(validate_entity_name("Item").is_ok());
-        assert!(validate_entity_name("Item Name").is_ok());
     }
 
     #[test]

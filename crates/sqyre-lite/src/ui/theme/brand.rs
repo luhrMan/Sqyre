@@ -4,27 +4,17 @@
 //! SVG to egui-ready straight-alpha RGBA. UI variables (`BRAND_*`) live in
 //! [`crate::ui::ui_vars`]; only code lives here.
 
-use eframe::egui;
-use egui::{Ui, Vec2};
+use eframe::egui::{self, Ui, Vec2};
 
 use crate::ui::ui_vars::{BRAND_ICON, BRAND_ICON_SIZE, BRAND_LABEL, BRAND_TEXTURE_KEY};
 
 // --- RGBA / SVG rasterization --------------------------------------------
 
-/// Bytes per pixel in RGBA.
-const RGBA_CHANNELS: usize = 4;
-/// Index of the alpha channel within an RGBA pixel.
-const ALPHA_CHANNEL: usize = 3;
-/// Index of the red channel.
-const RED_CHANNEL: usize = 0;
-/// Index of the green channel.
-const GREEN_CHANNEL: usize = 1;
-/// Index of the blue channel.
-const BLUE_CHANNEL: usize = 2;
+use super::var::{ALPHA_OPAQUE, RGBA_A, RGBA_B, RGBA_CHANNELS, RGBA_G, RGBA_R};
+
 /// Fully transparent alpha (no contribution).
 const NO_ALPHA: u8 = 0;
-/// Fully opaque alpha (u8 max).
-const FULL_ALPHA: u8 = u8::MAX;
+
 /// Neutral color byte (black / no channel contribution).
 const NO_COLOR: u8 = 0;
 /// Alpha divisor converting `u8` alpha to a `0.0..=1.0` factor.
@@ -110,16 +100,16 @@ pub fn svg_rgba(svg: &[u8], size: u32) -> Option<(Vec<u8>, u32, u32)> {
 /// tiny-skia stores premultiplied RGBA; egui `ColorImage` wants straight alpha.
 fn unpremultiply_rgba(rgba: &mut [u8]) {
     for px in rgba.as_chunks_mut::<RGBA_CHANNELS>().0 {
-        let a = px[ALPHA_CHANNEL];
+        let a = px[RGBA_A];
         if a == NO_ALPHA {
-            px[RED_CHANNEL] = NO_COLOR;
-            px[GREEN_CHANNEL] = NO_COLOR;
-            px[BLUE_CHANNEL] = NO_COLOR;
-        } else if a < FULL_ALPHA {
+            px[RGBA_R] = NO_COLOR;
+            px[RGBA_G] = NO_COLOR;
+            px[RGBA_B] = NO_COLOR;
+        } else if a < ALPHA_OPAQUE {
             let af = f32::from(a) / ALPHA_MAX_F32;
-            px[RED_CHANNEL] = rescale_color(px[RED_CHANNEL], af);
-            px[GREEN_CHANNEL] = rescale_color(px[GREEN_CHANNEL], af);
-            px[BLUE_CHANNEL] = rescale_color(px[BLUE_CHANNEL], af);
+            px[RGBA_R] = rescale_color(px[RGBA_R], af);
+            px[RGBA_G] = rescale_color(px[RGBA_G], af);
+            px[RGBA_B] = rescale_color(px[RGBA_B], af);
         }
     }
 }
@@ -150,7 +140,7 @@ mod tests {
             rgba.as_chunks::<RGBA_CHANNELS>()
                 .0
                 .iter()
-                .any(|px| px[ALPHA_CHANNEL] > NO_ALPHA),
+                .any(|px| px[RGBA_A] > NO_ALPHA),
             "rasterized brand SVG must contain opaque pixels"
         );
     }

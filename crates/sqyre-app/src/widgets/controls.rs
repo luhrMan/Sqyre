@@ -39,18 +39,7 @@ pub fn image_icon_button(
     response.widget_info(|| WidgetInfo::labeled(WidgetType::Button, enabled, tip));
     response.on_hover_text(tip).on_disabled_hover_text(tip)
 }
-
-/// Icon-only button with an optically centered glyph and no resting frame.
-/// Hover and press draw the same interactive fill as the brand button
-/// (`frame_when_inactive(false)`).
-///
-/// `tip` is the AccessKit name and hover text (required for actionable icons).
-/// Consolidated `icon name` navigation button. `icon name`, no button
-/// background, `name` stays the accessible label. Same shape everywhere.
 pub fn nav_button(ui: &mut egui::Ui, icon: &str, name: &str, selected: bool) -> egui::Response {
-    // Icon-only nav button: no text shown, no text selection/drag, not keyboard-
-    // focusable, no resting frame; hover highlight + `selected`; `name` is the
-    // AccessKit / hover label. Button-similar.
     let enabled = ui.is_enabled();
     let resp = ui.add(
         egui::Button::new(icon)

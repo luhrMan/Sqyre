@@ -7,7 +7,7 @@
 //!
 //! | Helper | Use |
 //! |--------|-----|
-//! | [`dialog_scroll`] / [`scroll_both`] | Default for lists, forms, floater bodies — both axes; H-bar when content is wider |
+//! | [`dialog_scroll`] / `egui::ScrollArea::both` | Default for lists, forms, floater bodies — both axes; H-bar when content is wider |
 //! | [`egui::ScrollArea::vertical`] | Intentional V-only: wrapping grids, tip bodies capped with wrap, surfaces that clip rows |
 //! | [`show_overflow`] | Chrome painted directly when it fits; both-axis scroll only after a measured overflow |
 //!
@@ -27,10 +27,7 @@ pub const SCROLL_SOURCE_NO_DRAG: ScrollSource = ScrollSource {
     mouse_wheel: true,
 };
 
-/// Bidirectional [`egui::ScrollArea`] with click-drag scrolling enabled.
-pub fn scroll_both() -> egui::ScrollArea {
-    egui::ScrollArea::both()
-}
+// `scroll_both` inlined to `egui::ScrollArea::both`.
 
 /// Bidirectional scroll that fills a capped viewport without expanding the parent.
 ///
@@ -38,7 +35,7 @@ pub fn scroll_both() -> egui::ScrollArea {
 /// width and ratchets windows off-screen; enabling both axes keeps width at the
 /// viewport (`(true, false) => inner_size` in egui).
 pub fn dialog_scroll(max_w: f32, max_h: f32) -> egui::ScrollArea {
-    scroll_both()
+    egui::ScrollArea::both()
         .auto_shrink([false, false])
         .max_width(max_w.max(1.0))
         .max_height(max_h.max(1.0))
@@ -54,14 +51,7 @@ pub fn show_scroll_edge<R>(
     scroll.show(ui, add_contents)
 }
 
-/// Same as [`show_scroll_edge`] (kept for call-site clarity on content-sized tips).
-pub fn show_scroll_edge_fit<R>(
-    ui: &mut egui::Ui,
-    scroll: egui::ScrollArea,
-    add_contents: impl FnOnce(&mut egui::Ui) -> R,
-) -> egui::containers::scroll_area::ScrollAreaOutput<R> {
-    scroll.show(ui, add_contents)
-}
+// `show_scroll_edge` merged into `show_scroll_edge`.
 
 /// [`dialog_scroll`] shown in place.
 pub fn show_dialog_scroll<R>(
@@ -225,7 +215,7 @@ pub fn show_overflow<R>(
         } else {
             remembered.y.max(row)
         };
-        let out = scroll_both()
+        let out = egui::ScrollArea::both()
             .id_salt(id)
             .scroll_source(SCROLL_SOURCE_NO_DRAG)
             .auto_shrink([false, true])
@@ -461,29 +451,27 @@ mod tests {
             let pane = egui::Rect::from_min_size(ui.max_rect().min, egui::vec2(400.0, 300.0));
             let mut pane_ui = ui.new_child(egui::UiBuilder::new().max_rect(pane));
             pane_ui.set_clip_rect(pane);
-            egui::Frame::new()
-                .inner_margin(egui::Margin::same(8.0 as i8))
-                .show(&mut pane_ui, |ui| {
-                    let content = ui.max_rect();
-                    frame_right = content.max.x + 8.0;
-                    // Column leaves a real gap to the frame edge.
-                    let column =
-                        egui::Rect::from_min_size(content.min, egui::vec2(200.0, content.height()));
-                    let mut column_ui = ui.new_child(egui::UiBuilder::new().max_rect(column));
-                    let avail_max = column_ui.available_rect_before_wrap().max;
-                    let out = show_scroll_edge(
-                        &mut column_ui,
-                        egui::ScrollArea::vertical().auto_shrink([false, false]),
-                        |ui| {
-                            ui.allocate_space(egui::vec2(50.0, 500.0));
-                        },
-                    );
-                    viewport = out.inner_rect;
-                    assert!(
-                        (viewport.max.x - avail_max.x).abs() < 1.0,
-                        "column-bound scroll expanded {viewport:?} past {avail_max:?}",
-                    );
-                });
+            egui::Frame::new().show(&mut pane_ui, |ui| {
+                let content = ui.max_rect();
+                frame_right = content.max.x + 8.0;
+                // Column leaves a real gap to the frame edge.
+                let column =
+                    egui::Rect::from_min_size(content.min, egui::vec2(200.0, content.height()));
+                let mut column_ui = ui.new_child(egui::UiBuilder::new().max_rect(column));
+                let avail_max = column_ui.available_rect_before_wrap().max;
+                let out = show_scroll_edge(
+                    &mut column_ui,
+                    egui::ScrollArea::vertical().auto_shrink([false, false]),
+                    |ui| {
+                        ui.allocate_space(egui::vec2(50.0, 500.0));
+                    },
+                );
+                viewport = out.inner_rect;
+                assert!(
+                    (viewport.max.x - avail_max.x).abs() < 1.0,
+                    "column-bound scroll expanded {viewport:?} past {avail_max:?}",
+                );
+            });
         })
         .drop_without_applying_deltas();
         assert!(

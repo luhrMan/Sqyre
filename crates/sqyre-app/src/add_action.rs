@@ -1,5 +1,3 @@
-//! Add Action picker dialog.
-//!
 //! Hover a tile ~1s for a **view** tip of that type’s defaults. Pencil (or
 //! right-click a tile) opens **edit** (persisted in user settings). Left-click
 //! inserts a clone into the tree.

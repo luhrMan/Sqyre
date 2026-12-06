@@ -435,7 +435,7 @@ fn search_edit(
     // Each trailing slot (eraser, extra icon) keeps its own gap so it stays
     // inside the pair instead of past the pane edge.
     let room = finite_room(ui);
-    let slot = crate::widgets::icon_btn_side(ui) + crate::widgets::PAIR_SLOT_GAP;
+    let slot = crate::widgets::icon_btn_side(ui) + 4.0;
     let width = (room - trailing_slots as f32 * slot).max(24.0);
     let resp = hint_labeled_text_edit(
         ui,

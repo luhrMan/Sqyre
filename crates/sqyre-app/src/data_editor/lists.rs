@@ -618,7 +618,7 @@ impl DataEditor {
     }
 
     /// Open Coordinates → Points with a filled entity (docs screenshots).
-    pub(crate) fn open_points_for_docs(
+    pub(crate) fn open_points_for_tests(
         &mut self,
         program: &str,
         point: &str,
@@ -628,13 +628,6 @@ impl DataEditor {
         self.nav.open = true;
         self.switch_tab(EditorTab::Points, catalog, &settings);
         self.select_entity(program, point, catalog, &settings);
-    }
-
-    /// Open the editor on the Programs tab (docs / interaction harnesses).
-    pub(crate) fn open_programs_for_docs(&mut self, catalog: CatalogView<'_>) {
-        let settings = UserSettings::default();
-        self.nav.open = true;
-        self.switch_tab(EditorTab::Programs, catalog, &settings);
     }
 
     pub(crate) fn select_entity(

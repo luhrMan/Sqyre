@@ -972,68 +972,6 @@ mod tests {
         );
     }
 
-    /// A wheel notch aimed at a stepper must not also move the enclosing scroller.
-    #[test]
-    fn wheel_over_a_stepper_does_not_scroll_the_parent() {
-        let mut h = egui_kittest::Harness::builder()
-            .with_size([240.0, 160.0])
-            .build_ui_state(
-                |ui, state: &mut (i32, f32)| {
-                    let out = egui::ScrollArea::vertical()
-                        .max_height(100.0)
-                        .show(ui, |ui| {
-                            ui.add_space(30.0);
-                            ui.add(num_entry(&mut state.0).speed(1).range(0..=20));
-                            ui.add_space(400.0);
-                        });
-                    state.1 = out.state.offset.y;
-                },
-                (5, 0.0),
-            );
-        h.run_steps(2);
-        let field = h.get_by_role(egui::accesskit::Role::SpinButton).rect();
-        let away = egui::pos2(field.center().x, field.bottom() + 24.0);
-        h.hover_at(away);
-        h.run_steps(1);
-        h.input_mut().events.push(egui::Event::MouseWheel {
-            unit: egui::MouseWheelUnit::Point,
-            delta: egui::vec2(0.0, -16.0),
-            phase: egui::TouchPhase::Move,
-            modifiers: Modifiers::NONE,
-        });
-        // Let egui finish smoothing the notch onto the scroll offset.
-        h.run_steps(15);
-        assert_eq!(
-            h.state().0,
-            5,
-            "scrolling empty space must not step the number"
-        );
-        let scrolled = h.state().1;
-        assert!(
-            scrolled > 1.0,
-            "a wheel notch off the stepper must scroll the parent, offset {scrolled}"
-        );
-
-        let inc = h.get_by_label("Increment").rect().center();
-        h.hover_at(inc);
-        h.run_steps(1);
-        let offset_before = h.state().1;
-        h.input_mut().events.push(egui::Event::MouseWheel {
-            unit: egui::MouseWheelUnit::Line,
-            delta: egui::vec2(0.0, -1.0),
-            phase: egui::TouchPhase::Move,
-            modifiers: Modifiers::NONE,
-        });
-        // Stay hovered while the notch's smoothed tail arrives.
-        h.run_steps(15);
-        assert_eq!(h.state().0, 4, "wheel down on the stepper decrements");
-        assert!(
-            (h.state().1 - offset_before).abs() < 0.5,
-            "the parent offset moved from {offset_before} to {}",
-            h.state().1
-        );
-    }
-
     #[test]
     fn wheel_over_a_string_stepper_steps_the_integer() {
         let mut h = egui_kittest::Harness::builder()

@@ -22,9 +22,9 @@ pub fn build_docs_harness(
     sqyre_persist::set_sqyre_dir_override(Some(dir.clone()));
     sqyre_persist::initialize_directories().unwrap();
     sqyre_ports::set_log_dir(Some(dir));
-    let mut app = SqyreApp::for_docs();
+    let mut app = SqyreApp::for_tests();
     setup(&mut app);
-    let settings = app.docs_settings().clone();
+    let settings = app.test_settings().clone();
     Harness::builder()
         .with_size(size)
         .with_os(OperatingSystem::Nix)

@@ -105,7 +105,7 @@ pub fn run_scene(scene: &str) {
 
     for size_case in SIZE_CASES {
         let mut harness = build_docs_harness(size_case.size, |app| {
-            app.docs_settings_mut().ui.ui_scale = size_case.ui_scale;
+            app.test_settings_mut().ui.ui_scale = size_case.ui_scale;
             setup_scene(app, scene);
         });
         let content_rect = harness.ctx.content_rect();
@@ -225,32 +225,32 @@ pub fn run_scene(scene: &str) {
 fn setup_scene(app: &mut sqyre_app::SqyreApp, scene: &str) {
     match scene {
         "main" => {
-            app.expand_all_branches_for_docs();
-            app.open_macro_list_for_docs();
+            app.expand_all_branches_for_tests();
+            app.open_macro_list_for_tests();
         }
         "main_no_list" => {
-            app.expand_all_branches_for_docs();
-            app.set_macro_list_open_for_docs(false);
+            app.expand_all_branches_for_tests();
+            app.set_macro_list_open_for_tests(false);
         }
         "add_action_picker" => app.open_add_action_picker(),
-        "command_palette" => app.open_command_palette_for_docs(),
+        "command_palette" => app.open_command_palette_for_tests(),
         "data_editor_points_form" => app.open_data_editor(),
         "main_stress" => {
-            app.apply_stress_fixture_for_docs();
-            app.expand_all_branches_for_docs();
-            app.open_macro_list_for_docs();
+            app.apply_stress_fixture_for_tests();
+            app.expand_all_branches_for_tests();
+            app.open_macro_list_for_tests();
         }
-        "logs_window" => app.open_logs_window_for_docs(),
-        "yaml_builder" => app.open_yaml_builder_for_docs(),
-        "ai_builder" => app.open_ai_builder_for_docs(),
-        "delay_dialog" => app.open_delay_dialog_for_docs(),
+        "logs_window" => app.open_logs_window_for_tests(),
+        "yaml_builder" => app.open_yaml_builder_for_tests(),
+        "ai_builder" => app.open_ai_builder_for_tests(),
+        "delay_dialog" => app.open_delay_dialog_for_tests(),
         "edit_imagesearch_stress" => {
-            app.apply_stress_fixture_for_docs();
-            app.open_action_editor_for_docs("imagesearch");
+            app.apply_stress_fixture_for_tests();
+            app.open_action_editor_for_tests("imagesearch");
         }
         "edit_type_stress" => {
-            app.apply_stress_fixture_for_docs();
-            app.open_action_editor_for_docs("type");
+            app.apply_stress_fixture_for_tests();
+            app.open_action_editor_for_tests("type");
         }
         _ if scene.starts_with("settings_") => {
             let section = scene.strip_prefix("settings_").unwrap();
@@ -264,19 +264,19 @@ fn setup_scene(app: &mut sqyre_app::SqyreApp, scene: &str) {
                 "appearance" => "Appearance",
                 _ => panic!("unknown settings scene: {scene}"),
             };
-            app.open_settings_section_for_docs(label);
+            app.open_settings_section_for_tests(label);
         }
         _ if scene.starts_with("data_editor_") => {
             let tab = scene.strip_prefix("data_editor_").unwrap();
-            app.open_data_editor_tab_for_docs(tab);
+            app.open_data_editor_tab_for_tests(tab);
         }
         _ if scene.starts_with("variables_") => {
             let tab = scene.strip_prefix("variables_").unwrap();
-            app.open_variables_panel_for_docs(tab);
+            app.open_variables_panel_for_tests(tab);
         }
         _ if scene.starts_with("edit_") => {
             let type_key = scene.strip_prefix("edit_").unwrap();
-            app.open_action_editor_for_docs(type_key);
+            app.open_action_editor_for_tests(type_key);
         }
         _ => panic!("unknown layout scene: {scene}"),
     }

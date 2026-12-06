@@ -82,15 +82,6 @@ pub struct SideSpec<'a> {
     pub open: &'a mut bool,
 }
 
-fn panel_margin() -> egui::Margin {
-    egui::Margin {
-        left: 8.0 as i8,
-        right: 2,
-        top: 2.0 as i8,
-        bottom: 8.0 as i8,
-    }
-}
-
 fn show_side(
     ui: &mut egui::Ui,
     left: bool,
@@ -105,9 +96,8 @@ fn show_side(
     panel
         .default_size(SIDE_DEFAULT_W)
         .resizable(true)
-        .frame(egui::Frame::side_top_panel(ui.style()).inner_margin(panel_margin()))
+        .frame(egui::Frame::side_top_panel(ui.style()))
         .show_collapsible(ui, spec.open, |ui| {
-            ui.add_space(4.0);
             add_contents(ui);
         });
 }
@@ -258,12 +248,7 @@ pub fn show_panels(app: &mut crate::SqyreApp, ui: &mut egui::Ui) {
             // Trailing [`2.0`] keeps the tree V-bar near the
             // side panel with tip/hit room. Left/top/bottom keep the usual
             // breathing room from the window chrome.
-            egui::Frame::central_panel(ui.style()).inner_margin(egui::Margin {
-                left: 8.0 as i8,
-                right: 2,
-                top: 4.0 as i8,
-                bottom: 4.0 as i8,
-            }),
+            egui::Frame::central_panel(ui.style()),
         )
         .show(ui, |ui| match app.shell.mode {
             ShellMode::Settings => settings::central(app, ui),

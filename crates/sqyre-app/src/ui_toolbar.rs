@@ -68,7 +68,6 @@ fn brand_header(app: &mut SqyreApp, ui: &mut egui::Ui) {
 
     // Top inset so name/tag fields are not flush with the panel edge (brand
     // glyph already sits inside its hit pad; the mid strip needs the same 2px).
-    ui.add_space(2.0);
 
     ui.vertical(|ui| {
         let _ = paint_brand_button(app, ui);
@@ -620,7 +619,7 @@ mod tests {
     /// Brand hit matches a name/tag pair frame (not the smaller bare icon buttons).
     #[test]
     fn brand_button_matches_pair_row_height() {
-        let mut app = crate::SqyreApp::for_docs();
+        let mut app = crate::SqyreApp::for_tests();
         let ctx = eframe::egui::Context::default();
         crate::settings::SettingsUi::install_fonts(&ctx, &sqyre_persist::UserSettings::default());
         crate::theme::apply(&ctx);
@@ -641,7 +640,7 @@ mod tests {
     /// Shell navigation and panel toggles do not leak back into the top bar.
     #[test]
     fn header_excludes_shell_navigation() {
-        let mut app = crate::SqyreApp::for_docs();
+        let mut app = crate::SqyreApp::for_tests();
         app.workspace.macros[0].name = "Header stack sample".into();
         let ctx = eframe::egui::Context::default();
         crate::settings::SettingsUi::install_fonts(&ctx, &sqyre_persist::UserSettings::default());
@@ -684,7 +683,7 @@ mod tests {
     /// hold both entries, and the name used to collapse to a sliver.
     #[test]
     fn narrow_header_shows_the_macro_name() {
-        let mut app = crate::SqyreApp::for_docs();
+        let mut app = crate::SqyreApp::for_tests();
         app.workspace.macros[0].name =
             "Inventory restock and backup routine for the evening".into();
         let ctx = eframe::egui::Context::default();
@@ -737,7 +736,7 @@ mod tests {
     /// Macro validation status sits immediately left of the Name field in the header.
     #[test]
     fn validation_icon_sits_left_of_name() {
-        let mut app = crate::SqyreApp::for_docs();
+        let mut app = crate::SqyreApp::for_tests();
         // Catalog delimiter makes the stored name fail `validate_macro`.
         app.workspace.macros[0].name = "bad~name".into();
         let ctx = eframe::egui::Context::default();
@@ -784,8 +783,8 @@ mod tests {
     /// Delay popup fields appear when open, hug the delay rows, and do not resize the footer chip.
     #[test]
     fn delay_popup_opens_from_timer_icon() {
-        let mut app = crate::SqyreApp::for_docs();
-        app.workspace.macro_meta.open_delay_for_docs();
+        let mut app = crate::SqyreApp::for_tests();
+        app.workspace.macro_meta.open_delay_for_tests();
         let ctx = eframe::egui::Context::default();
         crate::settings::SettingsUi::install_fonts(&ctx, &sqyre_persist::UserSettings::default());
         crate::theme::apply(&ctx);
@@ -868,7 +867,7 @@ mod tests {
     /// Hotkey / delay popups must not grow the footer chip — only the icons stay in-chip.
     #[test]
     fn hotkey_popup_keeps_footer_chip_hugged() {
-        let mut app = crate::SqyreApp::for_docs();
+        let mut app = crate::SqyreApp::for_tests();
         app.workspace.macros[0].hotkey = vec!["ctrl".into(), "shift".into(), "f1".into()];
         let ctx = eframe::egui::Context::default();
         crate::settings::SettingsUi::install_fonts(&ctx, &sqyre_persist::UserSettings::default());
@@ -934,7 +933,7 @@ mod tests {
     /// Run status used to live on a floating INFO icon; hover the play button instead.
     #[test]
     fn run_button_tooltip_shows_status() {
-        let mut app = crate::SqyreApp::for_docs();
+        let mut app = crate::SqyreApp::for_tests();
         *app.run_session.state.status.lock() = "Running Demo…".into();
         let ctx = eframe::egui::Context::default();
         crate::settings::SettingsUi::install_fonts(&ctx, &sqyre_persist::UserSettings::default());
@@ -1001,7 +1000,7 @@ mod tests {
     /// Native: status must not reappear as an INFO glyph in the footer float.
     #[test]
     fn footer_floats_omit_status_info_icon() {
-        let mut app = crate::SqyreApp::for_docs();
+        let mut app = crate::SqyreApp::for_tests();
         *app.run_session.state.status.lock() = "Running Demo…".into();
         let ctx = eframe::egui::Context::default();
         crate::settings::SettingsUi::install_fonts(&ctx, &sqyre_persist::UserSettings::default());

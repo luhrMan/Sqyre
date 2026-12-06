@@ -156,17 +156,17 @@ impl SettingsUi {
     }
 
     /// Open Settings on the Appearance section (docs / screenshot harnesses).
-    pub fn open_appearance_for_docs(&mut self) {
+    pub fn open_appearance_for_tests(&mut self) {
         self.open = true;
         self.active_section = SettingsSection::Appearance;
         self.search.clear();
     }
 
-    pub fn section_labels_for_docs() -> Vec<&'static str> {
+    pub fn section_labels_for_tests() -> Vec<&'static str> {
         SettingsSection::all().map(SettingsSection::label).collect()
     }
 
-    pub fn open_section_for_docs(&mut self, label: &str) -> bool {
+    pub fn open_section_for_tests(&mut self, label: &str) -> bool {
         let Some(section) = SettingsSection::all().find(|section| section.label() == label) else {
             return false;
         };
@@ -177,24 +177,24 @@ impl SettingsUi {
     }
 
     /// Seed the move-data confirm without a folder picker (docs / kittest).
-    pub fn seed_move_data_confirm_for_docs(&mut self, old_dir: PathBuf, new_dir: PathBuf) {
+    pub fn seed_move_data_confirm_for_tests(&mut self, old_dir: PathBuf, new_dir: PathBuf) {
         self.open = true;
         self.confirm = Some(PendingConfirm::MoveData { old_dir, new_dir });
     }
 
     /// Seed the restore-backup confirm without a file picker (docs / kittest).
-    pub fn seed_restore_backup_confirm_for_docs(&mut self, path: PathBuf) {
+    pub fn seed_restore_backup_confirm_for_tests(&mut self, path: PathBuf) {
         self.open = true;
         self.confirm = Some(PendingConfirm::RestoreBackup { path });
     }
 
     /// Whether a settings confirm is waiting for Yes/No or Overwrite/Merge.
-    pub fn docs_settings_confirm_pending(&self) -> bool {
+    pub fn test_settings_confirm_pending(&self) -> bool {
         self.confirm.is_some()
     }
 
     /// Settings status line, if one is showing (docs / kittest).
-    pub fn docs_settings_status(&self) -> Option<&str> {
+    pub fn test_settings_status(&self) -> Option<&str> {
         self.status_banner.status.as_deref()
     }
 
@@ -220,8 +220,8 @@ impl SettingsUi {
 
     /// Docs / kittest: skip the background permission probe so harness frames settle.
     #[cfg(feature = "native-runtime")]
-    pub fn suppress_permission_probe_for_docs(&mut self) {
-        self.permissions.suppress_for_docs();
+    pub fn suppress_permission_probe_for_tests(&mut self) {
+        self.permissions.suppress_for_tests();
     }
 
     /// At least one permission in Settings → Permissions needs the user's action.

@@ -63,7 +63,6 @@ impl PreviewTooltipCache {
         let combo_w = (body.width() - 8.0).clamp(120.0, 360.0);
         ui.scope_builder(egui::UiBuilder::new().max_rect(body), |ui| {
             ui.set_max_width(combo_w);
-            ui.add_space((body.height() * 0.3).min(72.0));
             if self.shot.status.is_empty() && self.shot.capture.is_none() {
                 ui.label(crate::app_shot::CHOOSE_HEADING);
             } else {

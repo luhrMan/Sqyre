@@ -11,9 +11,6 @@ use sqyre_widgets::{clear_icon_button_took_pointer, take_icon_button_took_pointe
 
 use super::wrap::wrap_unit;
 
-/// Space between the icon slot and the widget inside [`pair_icon`].
-pub const PAIR_SLOT_GAP: f32 = 4.0;
-
 /// Outline width reserved before layout. Hover only changes the color —
 /// a wider stroke after [`egui::Frame::begin`] makes the row a couple of
 /// pixels too wide, and a fill-width search field then flips in and out of
@@ -104,7 +101,6 @@ fn paint_pair<R>(
     let mut lead_rect = None;
     let mut widget_rect = egui::Rect::NOTHING;
     let mut trail_rects = Vec::with_capacity(trailing.len());
-    prepared.content_ui.spacing_mut().item_spacing = egui::Vec2::ZERO;
     let result = prepared
         .content_ui
         .horizontal(|ui| {
@@ -127,7 +123,6 @@ fn paint_pair<R>(
                     }
                 }
                 lead_rect = Some(rect);
-                ui.add_space(PAIR_SLOT_GAP);
             }
             let saved_surrender = ui.ctx().options(|o| o.input_options.surrender_focus_on);
             if gesture.pressed || gesture.clicked {
@@ -151,7 +146,6 @@ fn paint_pair<R>(
             widget_rect = scoped.response.rect;
             let result = scoped.inner;
             for slot in trailing.iter_mut() {
-                ui.add_space(PAIR_SLOT_GAP);
                 trail_rects.push(ui.scope(|ui| slot(ui)).response.rect);
             }
             result

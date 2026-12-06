@@ -62,8 +62,6 @@ pub(crate) struct TempPoint {
 }
 
 /// Horizontal offset aligning the "Nearby" hint under the point fields above it.
-const SUB_ROW_INDENT: f32 = 12.0 * 2.0;
-
 /// Result of Copy from the review window.
 pub(crate) struct MacroRecordCopy {
     pub maps: Vec<serde_yaml::Mapping>,
@@ -363,7 +361,6 @@ fn paint_review(review: &mut ReviewState, ui: MacroRecordShow<'_>) -> ReviewFram
                             });
                             if let Some(near) = nearby {
                                 ui.horizontal(|ui| {
-                                    ui.add_space(SUB_ROW_INDENT);
                                     ui.weak(format!("Nearby: {} ({} px)", near.display, near.dist));
                                     let linked =
                                         pt.link_to.as_deref() == Some(near.coord_ref.as_str());
