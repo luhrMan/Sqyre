@@ -7,13 +7,12 @@ use eframe::egui;
 use egui::scroll_area::{DragScroll, ScrollSource};
 use egui::{Align2, Area, CentralPanel, Id, Panel, ScrollArea, Ui, Vec2};
 
-/// Sqyre default for every [`ScrollArea`]: allow click-drag scrolling.
-pub const DEFAULT_DRAG_SCROLL: DragScroll = DragScroll::Always;
-
-/// Side-panel width floor as a fraction of window width (20%).
-pub const PANEL_MIN_FRAC: f32 = 0.20;
-/// Side-panel width ceiling as a fraction of window width (50%).
-pub const PANEL_MAX_FRAC: f32 = 0.50;
+use crate::ui_vars::{
+    BRAND_ICON, BRAND_ICON_SIZE, BRAND_LABEL, BRAND_TEXTURE_KEY, COLLAPSE_LEFT_ICON,
+    COLLAPSE_LEFT_TIP, COLLAPSE_RIGHT_ICON, COLLAPSE_RIGHT_TIP, DEFAULT_DRAG_SCROLL,
+    EXPAND_LEFT_ICON, EXPAND_LEFT_TIP, EXPAND_RIGHT_ICON, EXPAND_RIGHT_TIP, PANEL_MAX_FRAC,
+    PANEL_MIN_FRAC,
+};
 
 /// Only-`egui` `ScrollArea`, pre-configured with Sqyre defaults.
 ///
@@ -25,29 +24,47 @@ pub fn sqyre_scroll_area(drag: DragScroll) -> ScrollArea {
     })
 }
 
-/// Hover text + accessibility name for the left-panel collapse control.
-pub const COLLAPSE_LEFT_TIP: &str = "Collapse left panel";
-/// Hover text + accessibility name for the left-panel expand control.
-pub const EXPAND_LEFT_TIP: &str = "Expand left panel";
-/// Hover text + accessibility name for the right-panel collapse control.
-pub const COLLAPSE_RIGHT_TIP: &str = "Collapse right panel";
-/// Hover text + accessibility name for the right-panel expand control.
-pub const EXPAND_RIGHT_TIP: &str = "Expand right panel";
-
 /// Frameless icon button (no background); `tip` is hover text + accessibility name.
-fn sqyre_panel_toggle_button(ui: &mut Ui, glyph: &str, tip: &str) -> egui::Response {
+pub fn sqyre_frameless_button(ui: &mut Ui, glyph: &str, tip: &str) -> egui::Response {
     let response = ui.add(egui::Button::new(glyph).frame(false));
     response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, tip));
     response.on_hover_text(tip)
+}
+
+/// Only-`egui` Sqyre brand icon, rendered `BRAND_ICON_SIZE` square.
+/// Decoded once and cached as an egui texture keyed by `BRAND_TEXTURE_KEY`.
+pub fn sqyre_brand_icon(ui: &mut Ui) -> egui::Response {
+    let ctx = ui.ctx().clone();
+    let cache_key = Id::new(BRAND_TEXTURE_KEY);
+    let texture = ctx
+        .data(|d| d.get_temp::<egui::TextureHandle>(cache_key))
+        .unwrap_or_else(|| {
+            let image = image::load_from_memory(BRAND_ICON)
+                .expect("embedded Sqyre brand PNG must decode")
+                .to_rgba8();
+            let size = [image.width() as usize, image.height() as usize];
+            let color = egui::ColorImage::from_rgba_unmultiplied(size, image.as_raw());
+            let texture = ctx.load_texture(BRAND_TEXTURE_KEY, color, egui::TextureOptions::LINEAR);
+            ctx.data_mut(|d| d.insert_temp(cache_key, texture.clone()));
+            texture
+        });
+    let image = egui::Image::from_texture(egui::load::SizedTexture::new(
+        texture.id(),
+        texture.size_vec2(),
+    ))
+    .fit_to_exact_size(Vec2::splat(BRAND_ICON_SIZE))
+    .alt_text(BRAND_LABEL);
+    ui.add(image)
 }
 
 /// Reusable "Main page" shell. Scaffolding only; region contents are empty.
 ///
 /// Layout (egui natives, panels push neighbors when expanded/resized):
 /// - **Top toolbar** (`Panel::top`): spans the full window width; added first.
-///   A frameless collapse/expand control for the left panel is left-justified;
-///   caller `add_toolbar` contents render between; a frameless
-///   collapse/expand control for the right panel is right-justified.
+///   A Sqyre brand icon sits top-left; a frameless collapse/expand control for
+///   the left panel sits below it (left-justified); caller `add_toolbar`
+///   contents render between; a frameless collapse/expand control for the
+///   right panel is right-justified.
 /// - **Left panel** (`Panel::left`): collapsible, resizable, initially expanded;
 ///   width clamped to `PANEL_MIN_FRAC`..`PANEL_MAX_FRAC` of window width.
 /// - **Right panel** (`Panel::right`): collapsible, resizable, initially expanded;
@@ -75,27 +92,31 @@ pub fn sqyre_main_page(
     // Top toolbar spans the whole window width: added before any side panel.
     Panel::top(id.with("toolbar")).show(ui, |ui| {
         ui.horizontal(|ui| {
-            // Left-justified first control: collapse/expand the left panel.
-            let (left_glyph, left_tip) = if left_expanded {
-                (egui_phosphor::regular::CARET_LEFT, COLLAPSE_LEFT_TIP)
-            } else {
-                (egui_phosphor::regular::CARET_RIGHT, EXPAND_LEFT_TIP)
-            };
-            if sqyre_panel_toggle_button(ui, left_glyph, left_tip).clicked() {
-                left_expanded = !left_expanded;
-            }
+            // Left-justified cluster: brand icon on top, collapse-toggle below.
+            ui.vertical(|ui| {
+                sqyre_brand_icon(ui);
+                // Collapse/expand the left panel; sits below the brand icon.
+                let (left_glyph, left_tip) = if left_expanded {
+                    (COLLAPSE_LEFT_ICON, COLLAPSE_LEFT_TIP)
+                } else {
+                    (EXPAND_LEFT_ICON, EXPAND_LEFT_TIP)
+                };
+                if sqyre_frameless_button(ui, left_glyph, left_tip).clicked() {
+                    left_expanded = !left_expanded;
+                }
+            });
 
-            // Caller toolbar contents sit between the two panel toggles.
+            // Caller toolbar contents sit between the brand cluster and right toggle.
             add_toolbar(ui);
 
             // Right-justified last control: collapse/expand the right panel.
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 let (right_glyph, right_tip) = if right_expanded {
-                    (egui_phosphor::regular::CARET_RIGHT, COLLAPSE_RIGHT_TIP)
+                    (COLLAPSE_RIGHT_ICON, COLLAPSE_RIGHT_TIP)
                 } else {
-                    (egui_phosphor::regular::CARET_LEFT, EXPAND_RIGHT_TIP)
+                    (EXPAND_RIGHT_ICON, EXPAND_RIGHT_TIP)
                 };
-                if sqyre_panel_toggle_button(ui, right_glyph, right_tip).clicked() {
+                if sqyre_frameless_button(ui, right_glyph, right_tip).clicked() {
                     right_expanded = !right_expanded;
                 }
             });
@@ -272,10 +293,33 @@ mod tests {
     }
 
     #[test]
+    fn brand_icon_top_left_with_collapse_toggle_below() {
+        let mut harness = harness();
+        harness.run();
+
+        let brand = harness.get_by_label(BRAND_LABEL).rect();
+        let left = harness.get_by_label(COLLAPSE_LEFT_TIP).rect();
+
+        // Brand icon hugs the top-left; collapse-toggle sits below it.
+        assert!(
+            brand.left() < WIN_W / 4.0,
+            "brand at {brand:?}, window width {WIN_W}"
+        );
+        assert!(
+            left.left() < WIN_W / 4.0,
+            "left toggle at {left:?}, window width {WIN_W}"
+        );
+        assert!(
+            left.top() >= brand.bottom() - 1.0,
+            "collapse-toggle {left:?} should sit below brand {brand:?}"
+        );
+    }
+
+    #[test]
     fn panel_toggle_buttons_have_no_background() {
         let ctx = egui::Context::default();
         let output = ctx.run_ui(egui::RawInput::default(), |ui| {
-            sqyre_panel_toggle_button(ui, egui_phosphor::regular::CARET_LEFT, COLLAPSE_LEFT_TIP);
+            sqyre_frameless_button(ui, COLLAPSE_LEFT_ICON, COLLAPSE_LEFT_TIP);
         });
         let has_filled_rect = output.shapes.iter().any(|clipped| {
             matches!(
