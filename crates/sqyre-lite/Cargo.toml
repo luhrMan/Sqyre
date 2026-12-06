@@ -28,3 +28,6 @@ all = { level = "warn", priority = -1 }
 undocumented_unsafe_blocks = "warn"
 allow_attributes_without_reason = "warn"
 dbg_macro = "warn"
+
+[dev-dependencies]
+egui_kittest = "0.36"

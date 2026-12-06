@@ -1,6 +1,7 @@
 //! Left-panel navigation scaffolding (egui-native + egui-phosphor icons).
 //!
-//! Buttons are a single icon with the name appended, justified left.
+//! Buttons are a single icon with the name appended, justified left, with no
+//! background (frameless).
 //! A back button appears when navigation data has changed; back restores the
 //! previously shown nav view.
 //!
@@ -72,6 +73,7 @@ impl NavModel {
 }
 
 /// Only-`egui` full-width nav button: single icon + appended name, justified left.
+/// No background: frameless button.
 pub fn sqyre_nav_button(ui: &mut Ui, icon: &str, name: &str) -> Response {
     let width = ui.available_width();
     ui.with_layout(
@@ -81,6 +83,7 @@ pub fn sqyre_nav_button(ui: &mut Ui, icon: &str, name: &str) -> Response {
         |ui| {
             ui.add(
                 egui::Button::new(format!("{icon} {name}"))
+                    .frame(false)
                     .min_size(egui::vec2(width, ui.spacing().interact_size.y)),
             )
         },
@@ -139,6 +142,25 @@ mod tests {
         assert!(
             (width - available).abs() < 1.0,
             "button width {width} should fill available {available}"
+        );
+    }
+
+    #[test]
+    fn nav_button_has_no_background() {
+        let ctx = egui::Context::default();
+        let output = ctx.run_ui(egui::RawInput::default(), |ui| {
+            sqyre_nav_button(ui, NAV_ICON, "Home");
+        });
+        let has_filled_rect = output.shapes.iter().any(|clipped| {
+            matches!(
+                &clipped.shape,
+                egui::Shape::Rect(rect) if rect.fill != egui::Color32::TRANSPARENT
+            )
+        });
+        output.drop_without_applying_deltas();
+        assert!(
+            !has_filled_rect,
+            "frameless button must paint no background"
         );
     }
 }
