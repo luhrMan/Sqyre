@@ -158,8 +158,11 @@ impl<K> ListRow<K> {
 /// What happened this frame.
 #[derive(Debug, PartialEq)]
 pub struct ListResponse<K, A> {
-    /// Selection the user moved to (click or keys); caller stores it.
+    /// Primary row of a selection the user changed (click or keys); the
+    /// last of [`Self::selection`]. Single-select callers store this.
     pub selected: Option<K>,
+    /// Full new selection when the user changed it (multi-select callers).
+    pub selection: Option<Vec<K>>,
     /// Enter / double click on a row.
     pub activated: Option<K>,
     /// Context-menu result.
@@ -178,7 +181,8 @@ pub struct ListView<'a, K, A = ()> {
     order: ListOrder,
     query: &'a str,
     noun: &'a str,
-    selected: Option<K>,
+    selection: Vec<K>,
+    multi: bool,
     keys: bool,
     row_menu: Option<RowMenu<'a, K, A>>,
     group_menu: Option<GroupMenu<'a, A>>,
@@ -193,7 +197,8 @@ impl<'a, K: ListKey, A> ListView<'a, K, A> {
             order: ListOrder::ByLabel,
             query: "",
             noun,
-            selected: None,
+            selection: Vec::new(),
+            multi: false,
             keys: false,
             row_menu: None,
             group_menu: None,
@@ -216,9 +221,23 @@ impl<'a, K: ListKey, A> ListView<'a, K, A> {
         self
     }
 
-    /// Caller-owned selection. Changing it from outside scrolls it into view once.
+    /// Caller-owned single selection. Changing it from outside scrolls it into
+    /// view once.
     pub fn selected(mut self, selected: Option<K>) -> Self {
-        self.selected = selected;
+        self.selection = selected.into_iter().collect();
+        self
+    }
+
+    /// Caller-owned selection for a [`Self::multi_select`] list; the last key
+    /// is the primary (scroll / key-navigation anchor).
+    pub fn selection(mut self, selection: Vec<K>) -> Self {
+        self.selection = selection;
+        self
+    }
+
+    /// Allow ctrl / shift multi-selection (action tree). Off by default.
+    pub fn multi_select(mut self, multi: bool) -> Self {
+        self.multi = multi;
         self
     }
 
@@ -245,6 +264,7 @@ impl<'a, K: ListKey, A> ListView<'a, K, A> {
         let visible = level.row_count();
         let mut out = ListResponse {
             selected: None,
+            selection: None,
             activated: None,
             action: None,
             visible,
@@ -271,9 +291,7 @@ impl<'a, K: ListKey, A> ListView<'a, K, A> {
             }
         });
         let is_open = |state: &TreeViewState<Node<K>>, path: &str| {
-            state
-                .is_open(&Node::Group(path.to_owned()))
-                .unwrap_or(true)
+            state.is_open(&Node::Group(path.to_owned())).unwrap_or(true)
         };
 
         let mut order = Vec::new();
@@ -288,11 +306,15 @@ impl<'a, K: ListKey, A> ListView<'a, K, A> {
 
         let last_id = self.id.with("last_selected");
         let last = ui.data(|d| d.get_temp::<Option<K>>(last_id)).flatten();
-        let mut scroll = self.selected.is_some() && self.selected != last;
+        let primary = self.selection.last().cloned();
+        let mut scroll = primary.is_some() && primary != last;
+        let mut selection = self.selection;
         if self.keys {
-            if let Some(nav) = key_nav(ui, &row_keys, self.selected.as_ref()) {
+            if let Some(nav) = key_nav(ui, &row_keys, primary.as_ref()) {
                 match nav {
                     KeyNav::Move(k) => {
+                        selection = vec![k.clone()];
+                        out.selection = Some(selection.clone());
                         out.selected = Some(k);
                         scroll = true;
                     }
@@ -300,13 +322,9 @@ impl<'a, K: ListKey, A> ListView<'a, K, A> {
                 }
             }
         }
-        let current = out.selected.clone().or(self.selected.clone());
-        state.set_selected(
-            current
-                .clone()
-                .map(|k| vec![Node::Row(k)])
-                .unwrap_or_default(),
-        );
+        let current = selection.last().cloned();
+        let selected_nodes = |sel: &[K]| sel.iter().cloned().map(Node::Row).collect::<Vec<_>>();
+        state.set_selected(selected_nodes(&selection));
 
         let row_h = self.size.height(ui);
         let action = RefCell::new(None);
@@ -325,7 +343,7 @@ impl<'a, K: ListKey, A> ListView<'a, K, A> {
         .id_salt(id.with("scroll"))
         .show(ui, |ui| {
             let (resp, actions) = TreeView::new(id.with("view"))
-                .allow_multi_selection(false)
+                .allow_multi_selection(self.multi)
                 .allow_drag_and_drop(false)
                 .default_node_height(Some(row_h))
                 .show_state(ui, &mut state, |builder| {
@@ -351,20 +369,26 @@ impl<'a, K: ListKey, A> ListView<'a, K, A> {
 
         for a in actions {
             match a {
-                Action::SetSelected(sel) => match sel.as_slice() {
-                    [Node::Row(k)] if current.as_ref() != Some(k) => out.selected = Some(k.clone()),
-                    [Node::Group(path)] => {
-                        let open = is_open(&state, path);
-                        state.set_openness(Node::Group(path.clone()), !open);
-                        state.set_selected(
-                            current
-                                .clone()
-                                .map(|k| vec![Node::Row(k)])
-                                .unwrap_or_default(),
-                        );
+                Action::SetSelected(sel) => {
+                    let rows_sel: Vec<K> = sel
+                        .iter()
+                        .filter_map(|n| match n {
+                            Node::Row(k) => Some(k.clone()),
+                            Node::Group(_) => None,
+                        })
+                        .collect();
+                    if rows_sel.is_empty() {
+                        // Header click toggles the group; selection stays.
+                        if let Some(Node::Group(path)) = sel.last() {
+                            let open = is_open(&state, path);
+                            state.set_openness(Node::Group(path.clone()), !open);
+                        }
+                        state.set_selected(selected_nodes(&selection));
+                    } else if rows_sel != selection {
+                        out.selected = rows_sel.last().cloned();
+                        out.selection = Some(rows_sel);
                     }
-                    _ => {}
-                },
+                }
                 Action::Activate(act) => {
                     if let Some(Node::Row(k)) = act.selected.first() {
                         out.activated = Some(k.clone());
@@ -374,7 +398,7 @@ impl<'a, K: ListKey, A> ListView<'a, K, A> {
             }
         }
         state.store(ui, state_id);
-        let shown = out.selected.clone().or(self.selected);
+        let shown = out.selected.clone().or(current);
         ui.data_mut(|d| d.insert_temp(last_id, shown));
         out.action = action.into_inner();
         out
@@ -489,7 +513,12 @@ impl Level {
     }
 
     fn row_count(&self) -> usize {
-        self.rows.len() + self.groups.iter().map(|g| g.level.row_count()).sum::<usize>()
+        self.rows.len()
+            + self
+                .groups
+                .iter()
+                .map(|g| g.level.row_count())
+                .sum::<usize>()
     }
 
     fn for_each_group(&self, f: &mut impl FnMut(&str)) {
@@ -529,7 +558,9 @@ impl Level {
                 .default_open(true)
                 .height(row_h)
                 .label_ui(move |ui| {
-                    ui.add(egui::Label::new(egui::RichText::new(&label).strong()).selectable(false));
+                    ui.add(
+                        egui::Label::new(egui::RichText::new(&label).strong()).selectable(false),
+                    );
                     crate::layout::count_suffix(ui, count);
                 });
             if let Some(menu) = menus.group {
@@ -599,7 +630,9 @@ fn paint_row<K: ListKey>(ui: &mut egui::Ui, row: &ListRow<K>, row_h: f32) {
     if let Some(tip) = tip {
         // Hover-only: a click sense would steal the tree's selection clicks.
         let id = ui.id().with(("list_row_hover", &row.key));
-        let _ = ui.interact(rect, id, egui::Sense::hover()).on_hover_text(tip);
+        let _ = ui
+            .interact(rect, id, egui::Sense::hover())
+            .on_hover_text(tip);
     }
     match row.badge {
         Some(RowBadge::Warn) => crate::widgets::warn_badge(ui, rect),
@@ -669,7 +702,10 @@ mod tests {
 
     #[test]
     fn matched_overrides_label_match() {
-        let rows = vec![ListRow::new(1, "alpha").matched(false), ListRow::new(2, "zzz").matched(true)];
+        let rows = vec![
+            ListRow::new(1, "alpha").matched(false),
+            ListRow::new(2, "zzz").matched(true),
+        ];
         let level = build_level(&rows, "alpha", ListOrder::Given);
         assert_eq!(keys(&level, &rows), vec![Node::Row(2)]);
     }
@@ -733,6 +769,34 @@ mod tests {
         let r = run(&ctx, vec![key(egui::Key::Enter)], &rows, "", Some(3));
         assert_eq!(r.activated, Some(3));
         assert_eq!(r.visible, 4);
+    }
+
+    #[test]
+    fn multi_select_list_keeps_caller_selection_and_keys_collapse_to_one() {
+        let ctx = egui::Context::default();
+        crate::theme::apply(&ctx);
+        let rows = rows();
+        let mut out = None;
+        let mut output = ctx.run_ui(
+            egui::RawInput {
+                events: vec![key(egui::Key::ArrowDown)],
+                ..Default::default()
+            },
+            |ui| {
+                out = Some(
+                    ListView::<u32>::new(egui::Id::new("multi_list"), "things")
+                        .multi_select(true)
+                        .selection(vec![2, 1])
+                        .keys(true)
+                        .show(ui, &rows),
+                );
+            },
+        );
+        output.textures_delta.clear();
+        let r = out.expect("list painted");
+        // Primary is the last key (1); ↓ moves to the next painted row (Bob).
+        assert_eq!(r.selected, Some(4));
+        assert_eq!(r.selection, Some(vec![4]));
     }
 
     #[test]
