@@ -891,11 +891,11 @@ impl SqyreApp {
             CommandKind::OpenAddActionPicker => {
                 self.add_action_picker.open();
                 self.shell
-                    .open_main_right(crate::app_shell::MainRight::AddAction);
+                    .open_macro_right(crate::app_shell::MacroRight::AddAction);
             }
             CommandKind::OpenMacro { name } => {
                 self.shell
-                    .open_main_right(crate::app_shell::MainRight::MacroList);
+                    .open_macro_right(crate::app_shell::MacroRight::MacroList);
                 self.macro_list.open = true;
                 self.select_macro_by_name(&name);
             }
@@ -920,7 +920,7 @@ impl SqyreApp {
             CommandKind::OpenVariables => {
                 self.variables_panel.open = true;
                 self.shell
-                    .open_main_right(crate::app_shell::MainRight::Variables);
+                    .open_macro_right(crate::app_shell::MacroRight::Variables);
             }
             CommandKind::OpenAiMacroBuilder => {
                 // Builders share the middle pane; only one at a time.
@@ -945,7 +945,7 @@ impl SqyreApp {
             }
             CommandKind::ShowMacroList => {
                 self.shell
-                    .open_main_right(crate::app_shell::MainRight::MacroList);
+                    .open_macro_right(crate::app_shell::MacroRight::MacroList);
                 self.macro_list.open = true;
             }
             CommandKind::NewCatalogEntity { tab } => {

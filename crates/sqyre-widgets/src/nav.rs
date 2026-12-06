@@ -12,6 +12,28 @@ pub fn sqyre_frameless_button(ui: &mut Ui, glyph: &str, tip: &str) -> Response {
     response.on_hover_text(tip)
 }
 
+/// Frameless icon button with selectable (active) state; `tip` is hover text +
+/// accessible name. `selected` paints the active state + announces selection.
+pub fn sqyre_frameless_button_selected(
+    ui: &mut Ui,
+    glyph: &str,
+    tip: &str,
+    selected: bool,
+) -> Response {
+    let response = ui.add(
+        egui::Button::new(glyph)
+            .frame(true)
+            .selected(selected)
+            // No chrome when inactive + unselected; paint active state when selected.
+            .frame_when_inactive(selected),
+    );
+    let enabled = ui.is_enabled();
+    response.widget_info(|| {
+        egui::WidgetInfo::selected(egui::WidgetType::Button, enabled, selected, tip)
+    });
+    response.on_hover_text(tip)
+}
+
 /// Frameless nav button: single icon + appended name, full width, justified
 /// left, no background; `name` is hover text + accessible name.
 pub fn sqyre_nav_button(ui: &mut Ui, icon: &str, name: &str) -> Response {
@@ -72,6 +94,32 @@ mod tests {
         assert!(
             (width - available).abs() < 1.0,
             "button width {width} should fill available {available}"
+        );
+    }
+
+    #[test]
+    fn frameless_button_selected_paints_active_state() {
+        fn filled_rect_count(selected: bool) -> usize {
+            let ctx = egui::Context::default();
+            let output = ctx.run_ui(egui::RawInput::default(), |ui| {
+                sqyre_frameless_button_selected(ui, "X", "Macros", selected);
+            });
+            let n = output
+                .shapes
+                .iter()
+                .filter(|clipped| {
+                    matches!(
+                        &clipped.shape,
+                        egui::Shape::Rect(rect) if rect.fill != egui::Color32::TRANSPARENT
+                    )
+                })
+                .count();
+            output.drop_without_applying_deltas();
+            n
+        }
+        assert!(
+            filled_rect_count(true) > filled_rect_count(false),
+            "selected frameless button must paint active state"
         );
     }
 

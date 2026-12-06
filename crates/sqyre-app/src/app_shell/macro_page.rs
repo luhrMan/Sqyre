@@ -1,9 +1,9 @@
-//! Main-mode shell: nav left, macro tree middle, one right payload.
+//! Macro-page shell: nav left, macro tree middle, one right payload.
 
 use eframe::egui;
 use std::sync::atomic::Ordering;
 
-use super::MainRight;
+use super::MacroRight;
 use crate::SqyreApp;
 
 pub fn add_left(app: &mut SqyreApp, ui: &mut egui::Ui) {
@@ -12,13 +12,21 @@ pub fn add_left(app: &mut SqyreApp, ui: &mut egui::Ui) {
     crate::ui_toolbar::paint_builder_buttons(app, ui);
 }
 
-/// Main right payload (exactly one owns the right panel). Render read-only;
-/// `prepare_right` applies open/focus state, outputs applied after painting.
-pub fn add_right(app: &mut SqyreApp, ui: &mut egui::Ui) {
-    let main_right = app.shell.main_right;
-    match main_right {
-        MainRight::MacroList => crate::ui_macro_list::paint(app, ui),
-        MainRight::Variables => {
+/// Macro-page right panel: modular [`sqyre_widgets::PanelSlots`].
+/// Exactly one payload owns the right panel; `prepare_right` applies
+/// open/focus state, outputs applied after painting.
+pub fn right_panel(macro_right: MacroRight) -> sqyre_widgets::PanelSlots<'static, SqyreApp> {
+    use sqyre_widgets::PanelSlots;
+    match macro_right {
+        // Macro list: search + add in topbar, list in middle, data/status in bottom bar.
+        MacroRight::MacroList => PanelSlots {
+            add_top: Some(Box::new(|ui, app| crate::ui_macro_list::paint_top(app, ui))),
+            add_middle: Box::new(|ui, app| crate::ui_macro_list::paint_list(app, ui)),
+            add_bottom: Some(Box::new(|ui, app| {
+                crate::ui_macro_list::paint_bottom(app, ui)
+            })),
+        },
+        MacroRight::Variables => PanelSlots::middle(|ui: &mut egui::Ui, app: &mut SqyreApp| {
             if app.workspace.macros.is_empty() {
                 ui.label("No macros yet");
                 return;
@@ -37,8 +45,8 @@ pub fn add_right(app: &mut SqyreApp, ui: &mut egui::Ui) {
             ) {
                 app.persist_macro_at(idx);
             }
-        }
-        MainRight::AddAction => {
+        }),
+        MacroRight::AddAction => PanelSlots::middle(|ui: &mut egui::Ui, app: &mut SqyreApp| {
             if let Some(action) = app.paint_add_action_right(ui) {
                 let anchor = ui
                     .ctx()
@@ -46,24 +54,24 @@ pub fn add_right(app: &mut SqyreApp, ui: &mut egui::Ui) {
                     .unwrap_or_else(|| ui.ctx().content_rect().center());
                 app.insert_blank_action(action, anchor);
             }
-        }
+        }),
     }
 }
 
-/// Apply Main right-panel open/focus state (sqyre-lite collect-then-apply).
+/// Apply macro-page right-panel open/focus state (sqyre-lite collect-then-apply).
 pub fn prepare_right(app: &mut SqyreApp) {
-    match app.shell.main_right {
-        MainRight::MacroList => {
+    match app.shell.macro_right {
+        MacroRight::MacroList => {
             app.variables_panel.open = false;
             app.add_action_picker.open = false;
             app.macro_list.open = app.shell.right_open;
         }
-        MainRight::Variables => {
+        MacroRight::Variables => {
             app.add_action_picker.open = false;
             app.macro_list.open = false;
             app.variables_panel.open = true;
         }
-        MainRight::AddAction => {
+        MacroRight::AddAction => {
             app.variables_panel.open = false;
             app.macro_list.open = false;
             if !app.add_action_picker.open {
@@ -73,21 +81,21 @@ pub fn prepare_right(app: &mut SqyreApp) {
     }
 }
 
-/// Which middle surface is active in Main.
+/// Which middle surface is active on the macro page.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum MainCenter {
+pub enum MacroCenter {
     MacroTree,
     AiBuilder,
     YamlBuilder,
 }
 
-pub fn main_center(app: &SqyreApp) -> MainCenter {
+pub fn macro_center(app: &SqyreApp) -> MacroCenter {
     if app.macro_prompt_builder.open {
-        MainCenter::AiBuilder
+        MacroCenter::AiBuilder
     } else if app.macro_yaml_builder.open {
-        MainCenter::YamlBuilder
+        MacroCenter::YamlBuilder
     } else {
-        MainCenter::MacroTree
+        MacroCenter::MacroTree
     }
 }
 
@@ -124,13 +132,13 @@ fn render_yaml_builder(app: &mut SqyreApp, ui: &mut egui::Ui) {
 pub fn central(app: &mut SqyreApp, ui: &mut egui::Ui) {
     // Macro tree, AI Macro Builder, and YAML Macro Builder share one pane and
     // are interchangeable; only one surface is active.
-    match main_center(app) {
-        MainCenter::MacroTree => {}
-        MainCenter::AiBuilder => {
+    match macro_center(app) {
+        MacroCenter::MacroTree => {}
+        MacroCenter::AiBuilder => {
             render_ai_builder(app, ui);
             return;
         }
-        MainCenter::YamlBuilder => {
+        MacroCenter::YamlBuilder => {
             render_yaml_builder(app, ui);
             return;
         }
@@ -163,31 +171,9 @@ pub fn central(app: &mut SqyreApp, ui: &mut egui::Ui) {
             stop = true;
             return;
         }
-        let macro_list_open =
-            app.shell.right_open && matches!(app.shell.main_right, MainRight::MacroList);
-        let mut toggle_macro_list = false;
-        force_openness = crate::widgets::fill_row(
-            ui,
-            |ui| {
-                if ui
-                    .selectable_label(macro_list_open, "Macros")
-                    .on_hover_text("Show or hide the macro list")
-                    .clicked()
-                {
-                    toggle_macro_list = true;
-                }
-            },
-            |ui| crate::ui_toolbar::action_toolbar(app, ui, any_collapsed),
-        );
-        if toggle_macro_list {
-            if macro_list_open {
-                app.shell.right_open = false;
-                app.macro_list.open = false;
-            } else {
-                app.shell.open_main_right(MainRight::MacroList);
-                app.macro_list.open = true;
-            }
-        }
+        // The "Macros" toggle was removed: the shell's right-panel collapse
+        // toggle (top bar) already shows/hides the macro list.
+        force_openness = crate::ui_toolbar::action_toolbar(app, ui, any_collapsed);
     });
     if stop {
         return;
@@ -198,6 +184,34 @@ pub fn central(app: &mut SqyreApp, ui: &mut egui::Ui) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn macro_page_central_has_no_macros_button() {
+        // The "Macros" button was removed; right-panel collapse toggle does it.
+        let mut app = crate::SqyreApp::for_tests();
+        app.macro_prompt_builder.open = false;
+        app.macro_yaml_builder.open = false;
+        let ctx = egui::Context::default();
+        crate::settings::SettingsUi::install_fonts(&ctx, &sqyre_persist::UserSettings::default());
+        crate::theme::apply(&ctx);
+        let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(900.0, 600.0));
+        let out = ctx.run_ui(
+            egui::RawInput {
+                screen_rect: Some(screen),
+                ..Default::default()
+            },
+            |ui| central(&mut app, ui),
+        );
+        let has_macros_button = out.shapes.iter().any(|clipped| match &clipped.shape {
+            egui::Shape::Text(t) => t.galley.text() == "Macros",
+            _ => false,
+        });
+        out.drop_without_applying_deltas();
+        assert!(
+            !has_macros_button,
+            "no 'Macros' button in macro-page central toolbar"
+        );
+    }
 
     #[test]
     fn macro_tree_central_does_not_paint_floating_footer() {
@@ -234,7 +248,7 @@ mod tests {
 
         assert_eq!(
             floating_chips, 0,
-            "main::central must not paint footer_floats; sqyre_main_page::add_floating_buttons owns it"
+            "macro_page::central must not paint footer_floats; sqyre_main_page::add_floating_buttons owns it"
         );
     }
 }

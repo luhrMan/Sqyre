@@ -31,14 +31,16 @@ pub fn add_left(app: &mut SqyreApp, ui: &mut egui::Ui) {
         .paint_tabs(ui, &app.workspace.catalog, app.settings_ui.settings());
 }
 
-pub fn add_right(app: &mut SqyreApp, ui: &mut egui::Ui) {
-    let pending = app.viewport_scale.pending;
-    let de_ctx = ui.ctx().clone();
-    app.data_editor.paint_entities(
-        ui,
-        crate::data_editor_ctx!(app, &de_ctx, pending.as_ref()),
-        &mut app.assets.preview_tooltips,
-    );
+pub fn right_panel() -> sqyre_widgets::PanelSlots<'static, SqyreApp> {
+    sqyre_widgets::PanelSlots::middle(|ui: &mut egui::Ui, app: &mut SqyreApp| {
+        let pending = app.viewport_scale.pending;
+        let de_ctx = ui.ctx().clone();
+        app.data_editor.paint_entities(
+            ui,
+            crate::data_editor_ctx!(app, &de_ctx, pending.as_ref()),
+            &mut app.assets.preview_tooltips,
+        );
+    })
 }
 
 pub fn central(app: &mut SqyreApp, ui: &mut egui::Ui) {
@@ -52,6 +54,6 @@ pub fn central(app: &mut SqyreApp, ui: &mut egui::Ui) {
         &mut app.assets.preview_tooltips,
     );
     if !app.data_editor.nav.open {
-        app.shell.navigate_to(Page::MainPage);
+        app.shell.navigate_to(Page::MacroPage);
     }
 }

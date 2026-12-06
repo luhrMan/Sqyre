@@ -7,31 +7,71 @@ use egui::{Id, Panel, Ui};
 /// Default side-panel width; egui `PanelState` remembers resize afterward.
 pub const SIDE_DEFAULT_W: f32 = 200.0;
 
+/// Minimum side-panel width as a fraction of total available width (sqyre-lite).
+pub const MIN_SIDE_FRAC: f32 = 0.2;
+/// Maximum side-panel width as a fraction of total available width (sqyre-lite).
+pub const MAX_SIDE_FRAC: f32 = 0.45;
+
 /// **The** collapsible, resizable side panel. `panel` is `Panel::left/right`.
 ///
-/// Optional bottom bar across the panel below content.
+/// Modular three-part body: optional panel-local top bar, middle list/content,
+/// optional bottom bar. Width clamped to [`MIN_SIDE_FRAC`]..=[`MAX_SIDE_FRAC`]
+/// of `total_width`. `total_width` is the full width available to the shell
+/// before any side panels are added.
 pub fn sqyre_side_panel<'a, A>(
     ui: &mut Ui,
     panel: Panel,
     is_expanded: &mut bool,
     app: &mut A,
-    add_list: Slot<'a, A>,
-    add_panel_bottom: Option<Slot<'a, A>>,
+    slots: PanelSlots<'a, A>,
+    total_width: f32,
 ) {
+    let PanelSlots {
+        add_top,
+        add_middle,
+        add_bottom,
+    } = slots;
     panel
         .default_size(SIDE_DEFAULT_W)
         .resizable(true)
+        .min_size(total_width * MIN_SIDE_FRAC)
+        .max_size(total_width * MAX_SIDE_FRAC)
         .frame(egui::Frame::side_top_panel(ui.style()))
         .show_collapsible(ui, is_expanded, |ui| {
-            if let Some(add_panel_bottom) = add_panel_bottom {
-                egui::Panel::bottom(ui.id().with("panel_bottom"))
-                    .show(ui, |ui| add_panel_bottom(ui, app));
+            if let Some(add_top) = add_top {
+                egui::Panel::top(ui.id().with("panel_top")).show(ui, |ui| add_top(ui, app));
             }
-            add_list(ui, app);
+            if let Some(add_bottom) = add_bottom {
+                egui::Panel::bottom(ui.id().with("panel_bottom"))
+                    .show(ui, |ui| add_bottom(ui, app));
+            }
+            add_middle(ui, app);
         });
 }
 
 type Slot<'a, A> = Box<dyn FnOnce(&mut Ui, &mut A) + 'a>;
+
+/// Modular side-panel content: panel-local top bar + middle + bottom bar.
+/// `add_middle` is required; `add_top` / `add_bottom` are optional.
+pub struct PanelSlots<'a, A> {
+    /// Panel-local top bar (e.g. search + add).
+    pub add_top: Option<Slot<'a, A>>,
+    /// Middle content (list / body); fills remaining height.
+    pub add_middle: Slot<'a, A>,
+    /// Bottom bar (e.g. data / status).
+    pub add_bottom: Option<Slot<'a, A>>,
+}
+
+impl<'a, A> PanelSlots<'a, A> {
+    /// No top/bottom bars; just `add_middle`.
+    pub fn middle(add_middle: impl FnOnce(&mut Ui, &mut A) + 'a) -> Self {
+        Self {
+            add_top: None,
+            add_middle: Box::new(add_middle),
+            add_bottom: None,
+        }
+    }
+}
 
 /// Named top-toolbar slots; replaces a long positional `FnOnce` list.
 pub struct ToolbarSlots<'a, A> {
@@ -109,6 +149,9 @@ pub fn sqyre_top_toolbar<'a, A>(
                     |ui| add_row2(ui, app),
                 );
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    // Keep symmetric trailing space; right toggle must not sit
+                    // flush against the right edge like the left toggle's inset.
+                    ui.add_space(ui.spacing().item_spacing.x);
                     if crate::sqyre_frameless_button(
                         ui,
                         if *right_expanded { "▶" } else { "◀" },
@@ -131,17 +174,18 @@ pub fn sqyre_top_toolbar<'a, A>(
 /// Named one-page shell slots; replaces a long positional `FnOnce` list.
 pub struct ShellSlots<'a, A> {
     pub toolbar: ToolbarSlots<'a, A>,
-    pub add_left: Slot<'a, A>,
-    pub add_right: Slot<'a, A>,
+    /// Left panel (navigation); modular [`PanelSlots`].
+    pub left: PanelSlots<'a, A>,
+    /// Right panel; modular [`PanelSlots`].
+    pub right: PanelSlots<'a, A>,
     pub add_center: Slot<'a, A>,
     pub add_floating_buttons: Slot<'a, A>,
-    pub add_left_bottom: Slot<'a, A>,
 }
 
 /// Reusable one-page shell: top toolbar + collapsible left + right + central +
-/// floating buttons + persistent left bottom strip. egui persisted state keyed
-/// by `id`. Pure structure; contents caller-provided. `app` context threaded
-/// to each slot; `left_expanded`/`right_expanded` synced by caller.
+/// floating buttons. Each side panel is a modular [`PanelSlots`]. egui persisted
+/// state keyed by `id`. Pure structure; contents caller-provided. `app` context
+/// threaded to each slot; `left_expanded`/`right_expanded` synced by caller.
 pub fn sqyre_main_page<'a, A>(
     ui: &mut Ui,
     id: Id,
@@ -152,28 +196,30 @@ pub fn sqyre_main_page<'a, A>(
 ) {
     let ShellSlots {
         toolbar,
-        add_left,
-        add_right,
+        left,
+        right,
         add_center,
         add_floating_buttons,
-        add_left_bottom,
     } = slots;
     sqyre_top_toolbar(ui, id, left_expanded, right_expanded, app, toolbar);
+    // Total width before any side panels shrink it; panels clamp to a
+    // fraction of it ([`MIN_SIDE_FRAC`]..=[`MAX_SIDE_FRAC`]).
+    let total_width = ui.available_width();
     sqyre_side_panel(
         ui,
         Panel::left(id.with("left")),
         left_expanded,
         app,
-        add_left,
-        Some(add_left_bottom),
+        left,
+        total_width,
     );
     sqyre_side_panel(
         ui,
         Panel::right(id.with("right")),
         right_expanded,
         app,
-        add_right,
-        None,
+        right,
+        total_width,
     );
     egui::CentralPanel::default().show(ui, |ui| {
         crate::sqyre_scroll_area(crate::ScrollAxis::Vertical, crate::DragScroll::Never)
@@ -209,6 +255,102 @@ pub fn float_bottom_right(ui: &mut Ui, rect: egui::Rect, add_contents: impl FnOn
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn side_frac_limits_are_20_percent_to_45_percent() {
+        assert!((MIN_SIDE_FRAC - 0.2).abs() < f32::EPSILON);
+        assert!((MAX_SIDE_FRAC - 0.45).abs() < f32::EPSILON);
+    }
+
+    #[test]
+    fn side_panel_width_clamps_to_max_frac_of_total() {
+        let ctx = egui::Context::default();
+        let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(300.0, 400.0));
+        let total_width = 300.0;
+        let mut observed = 0.0_f32;
+        let mut app = ();
+        let out = ctx.run_ui(
+            egui::RawInput {
+                screen_rect: Some(screen),
+                ..Default::default()
+            },
+            |ui| {
+                sqyre_side_panel(
+                    ui,
+                    Panel::left(Id::new("t")),
+                    &mut true,
+                    &mut app,
+                    PanelSlots::middle(|ui, _| {
+                        observed = ui.max_rect().width();
+                    }),
+                    total_width,
+                );
+            },
+        );
+        out.drop_without_applying_deltas();
+        // default 200px would exceed 45% of 300; clamped to max.
+        assert!(
+            observed <= total_width * MAX_SIDE_FRAC + 1.0,
+            "panel width {observed} exceeded 45% of {total_width}"
+        );
+        assert!(
+            observed > total_width * MIN_SIDE_FRAC,
+            "panel too narrow: {observed}"
+        );
+    }
+
+    #[test]
+    fn right_panel_toggle_has_trailing_space() {
+        let ctx = egui::Context::default();
+        let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1000.0, 700.0));
+        let mut left = true;
+        let mut right = true;
+        let mut app = ();
+        let out = ctx.run_ui(
+            egui::RawInput {
+                screen_rect: Some(screen),
+                ..Default::default()
+            },
+            |ui| {
+                sqyre_main_page(
+                    ui,
+                    Id::new("t"),
+                    &mut left,
+                    &mut right,
+                    &mut app,
+                    ShellSlots {
+                        toolbar: ToolbarSlots::empty(),
+                        left: PanelSlots::middle(|_, _| {}),
+                        right: PanelSlots::middle(|_, _| {}),
+                        add_center: Box::new(|_, _| {}),
+                        add_floating_buttons: Box::new(|_, _| {}),
+                    },
+                );
+            },
+        );
+        let mut right_toggle_max_x = f32::MIN;
+        let mut left_toggle_min_x = f32::MAX;
+        for clipped in &out.shapes {
+            if let egui::Shape::Text(t) = &clipped.shape {
+                let r = t.galley.text();
+                if r == "\u{25B6}" || r == "▶" {
+                    right_toggle_max_x =
+                        right_toggle_max_x.max(clipped.shape.visual_bounding_rect().right());
+                }
+                if r == "\u{25C0}" || r == "◀" {
+                    left_toggle_min_x =
+                        left_toggle_min_x.min(clipped.shape.visual_bounding_rect().left());
+                }
+            }
+        }
+        out.drop_without_applying_deltas();
+        assert!(right_toggle_max_x > f32::MIN, "right toggle rendered");
+        assert!(
+            screen.right() - right_toggle_max_x > 0.5,
+            "right toggle flush with right edge: max_x={right_toggle_max_x} screen={}",
+            screen.right()
+        );
+    }
 
     #[test]
     fn float_bottom_right_has_no_outer_border() {

@@ -568,9 +568,14 @@ fn macro_list_panel_margin() -> egui::Margin {
     }
 }
 
-/// Macro list body for the shell right panel (panel chrome owned by [`crate::app_shell`]).
-pub fn paint(app: &mut SqyreApp, ui: &mut egui::Ui) {
-    let pane_w = ui.available_width();
+/// Stable id of the macro-list search field (focus queries across panel slots).
+fn macro_list_search_id() -> egui::Id {
+    egui::Id::new("macro_list_search")
+}
+
+/// Right-panel topbar for the macro list: search + add + expand/collapse-all.
+/// `list` slot receives this row's hover tip; New macro creates a macro.
+pub fn paint_top(app: &mut SqyreApp, ui: &mut egui::Ui) {
     // Expand/collapse-all trails the search row (picker convention);
     // New macro stays inside the search pair after the clear eraser.
     let (all_tree, all_untagged) = build_tag_tree(&app.workspace.macros, "");
@@ -602,7 +607,7 @@ pub fn paint(app: &mut SqyreApp, ui: &mut egui::Ui) {
                     hint: "Search macros or tags…",
                     focus_id: None,
                     clearable: true,
-                    stable_id: Some(egui::Id::new("macro_list_search")),
+                    stable_id: Some(macro_list_search_id()),
                     trailing: Some(crate::widgets::SearchTrailing {
                         glyph: egui_phosphor::regular::PLUS,
                         tip: "New macro",
@@ -612,37 +617,19 @@ pub fn paint(app: &mut SqyreApp, ui: &mut egui::Ui) {
             )
         },
     );
-    let search_resp = search.response.on_hover_text(ht::MLIST_SEARCH_TIP);
+    let _ = search.response.on_hover_text(ht::MLIST_SEARCH_TIP);
     if search.trailing_clicked {
         app.create_macro();
     }
-    // True load failures only (corrupt db / undecodable macros). Per-macro
-    // validation issues are shown on the macro rows and action tree.
-    // List-scoped: same color/prefix rules as StatusBanner panel footers.
-    if let Some(err) = &app.workspace.load_error {
-        StatusBanner::paint_prefixed_error(
-            ui,
-            PREFIX_LOAD_ERROR,
-            &crate::status_banner::user_error_detail(err.as_str()),
-        );
-    }
-    if let Some(warn) = &app.workspace.platform_warning {
-        StatusBanner::paint_warn(ui, warn);
-    }
-    if let Some(err) = &app.workspace.save_error {
-        StatusBanner::paint_prefixed_error(
-            ui,
-            PREFIX_SAVE_ERROR,
-            &crate::status_banner::user_error_detail(err.as_str()),
-        );
-    }
-    // Hotkeys summary is a small footer pinned under the list; tag pills
-    // add their inner margin above/below the Small text line.
-    let footer_h =
-        ui.text_style_height(&egui::TextStyle::Small) + 2.0 * 2.0 + ui.spacing().item_spacing.x;
-    let list_h = crate::paint_metrics::remaining_height(ui, footer_h);
+}
+
+/// Right-panel middle for the macro list: scrollable, filtered tag tree.
+pub fn paint_list(app: &mut SqyreApp, ui: &mut egui::Ui) {
+    let pane_w = ui.available_width();
     // Exact slot + clipped child: overflow from ScrollArea/collapsing headers
-    // must not widen the side panel's persisted size.
+    // must not widen the side panel's persisted size. Top/bottom bars are
+    // separate panels; the middle fills what remains.
+    let list_h = ui.available_height();
     let (list_rect, _) = ui.allocate_exact_size(egui::vec2(pane_w, list_h), egui::Sense::hover());
     let mut list_ui = ui.new_child(
         egui::UiBuilder::new()
@@ -650,6 +637,7 @@ pub fn paint(app: &mut SqyreApp, ui: &mut egui::Ui) {
             .layout(egui::Layout::top_down(egui::Align::Min)),
     );
     list_ui.set_clip_rect(list_rect.intersect(ui.clip_rect()));
+    let search_focused = ui.ctx().memory(|m| m.has_focus(macro_list_search_id()));
     sqyre_widgets::sqyre_scroll_area(
         sqyre_widgets::ScrollAxis::Both,
         sqyre_widgets::DragScroll::Never,
@@ -676,7 +664,7 @@ pub fn paint(app: &mut SqyreApp, ui: &mut egui::Ui) {
         // ↑↓ move the selection across visible rows, Enter hands focus to
         // the row, Esc clears the filter (or releases the field).
         let order = visible_macro_order(ui, &tree, &untagged);
-        if search_resp.has_focus() {
+        if search_focused {
             use pickers::ListNavAction;
             let nav = pickers::poll_list_nav(ui);
             match nav {
@@ -705,7 +693,8 @@ pub fn paint(app: &mut SqyreApp, ui: &mut egui::Ui) {
                     if !app.macro_list.filter.is_empty() {
                         app.macro_list.filter.clear();
                     } else {
-                        search_resp.surrender_focus();
+                        ui.ctx()
+                            .memory_mut(|m| m.surrender_focus(macro_list_search_id()));
                     }
                 }
                 ListNavAction::None => {}
@@ -775,7 +764,6 @@ pub fn paint(app: &mut SqyreApp, ui: &mut egui::Ui) {
             None => {}
         }
     });
-    paint_hotkey_tag_footer(app, ui);
 
     if let Some(name) = app.macro_list.pending_delete.clone() {
         let pending = app.viewport_scale.pending;
@@ -797,6 +785,34 @@ pub fn paint(app: &mut SqyreApp, ui: &mut egui::Ui) {
             app.macro_list.pending_delete = None;
         }
     }
+}
+
+/// Right-panel bottom bar for the macro list: data/status.
+/// Load/save/platform status banners + hotkey summary footer.
+pub fn paint_bottom(app: &mut SqyreApp, ui: &mut egui::Ui) {
+    // True load failures only (corrupt db / undecodable macros). Per-macro
+    // validation issues are shown on the macro rows and action tree.
+    // List-scoped: same color/prefix rules as StatusBanner panel footers.
+    if let Some(err) = &app.workspace.load_error {
+        StatusBanner::paint_prefixed_error(
+            ui,
+            PREFIX_LOAD_ERROR,
+            &crate::status_banner::user_error_detail(err.as_str()),
+        );
+    }
+    if let Some(warn) = &app.workspace.platform_warning {
+        StatusBanner::paint_warn(ui, warn);
+    }
+    if let Some(err) = &app.workspace.save_error {
+        StatusBanner::paint_prefixed_error(
+            ui,
+            PREFIX_SAVE_ERROR,
+            &crate::status_banner::user_error_detail(err.as_str()),
+        );
+    }
+    // Hotkeys summary is a small footer; tag pills add their inner margin
+    // above/below the Small text line.
+    paint_hotkey_tag_footer(app, ui);
 }
 
 #[cfg(test)]

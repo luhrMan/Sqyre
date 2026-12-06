@@ -10,11 +10,14 @@ pub mod scroll;
 pub mod shell;
 
 pub use egui::scroll_area::DragScroll;
-pub use nav::{sqyre_frameless_button, sqyre_nav_button, sqyre_nav_button_selected};
+pub use nav::{
+    sqyre_frameless_button, sqyre_frameless_button_selected, sqyre_nav_button,
+    sqyre_nav_button_selected,
+};
 pub use scroll::{sqyre_scroll_area, ScrollAxis, SCROLL_SOURCE_NO_DRAG};
 pub use shell::{
-    float_bottom_right, sqyre_main_page, sqyre_side_panel, sqyre_top_toolbar, ShellSlots,
-    ToolbarSlots, SIDE_DEFAULT_W,
+    float_bottom_right, sqyre_main_page, sqyre_side_panel, sqyre_top_toolbar, PanelSlots,
+    ShellSlots, ToolbarSlots, MAX_SIDE_FRAC, MIN_SIDE_FRAC, SIDE_DEFAULT_W,
 };
 
 // Scroll helpers + `SCROLL_SOURCE` + `with_item_spacing` removed; use raw

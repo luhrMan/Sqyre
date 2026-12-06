@@ -9,7 +9,9 @@ pub fn add_left(app: &mut SqyreApp, ui: &mut egui::Ui) {
     app.settings_ui.paint_nav(ui);
 }
 
-pub fn add_right(_app: &mut SqyreApp, _ui: &mut egui::Ui) {}
+pub fn right_panel() -> sqyre_widgets::PanelSlots<'static, SqyreApp> {
+    sqyre_widgets::PanelSlots::middle(|_ui: &mut egui::Ui, _app: &mut SqyreApp| {})
+}
 
 pub fn central(app: &mut SqyreApp, ui: &mut egui::Ui) {
     let ctx = ui.ctx().clone();
@@ -25,6 +27,6 @@ pub fn central(app: &mut SqyreApp, ui: &mut egui::Ui) {
         &app.run_session.macro_hotkeys,
     );
     if !app.settings_ui.open {
-        app.shell.navigate_to(super::Page::MainPage);
+        app.shell.navigate_to(super::Page::MacroPage);
     }
 }

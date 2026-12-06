@@ -29,14 +29,14 @@ fn toolbar_icon_colored(
 /// Page-specific widgets populating the middle of toolbar row 1.
 pub(crate) fn app_top_row1(app: &mut SqyreApp, ui: &mut egui::Ui) {
     match app.shell.page {
-        crate::app_shell::Page::MainPage => app_top_row1_main(app, ui),
+        crate::app_shell::Page::MacroPage => app_top_row1_macro(app, ui),
         crate::app_shell::Page::DataEditor => app_top_row1_data_editor(app, ui),
         crate::app_shell::Page::Settings => {}
     }
 }
 
 /// Main page row-1 middle: macro identity (name + tags).
-fn app_top_row1_main(app: &mut SqyreApp, ui: &mut egui::Ui) {
+fn app_top_row1_macro(app: &mut SqyreApp, ui: &mut egui::Ui) {
     let running = app.run_session.state.running.load(Ordering::SeqCst);
     if let Some(idx) = app.workspace.selected_macro_index() {
         let mid_w = ui.available_width();
@@ -415,8 +415,8 @@ pub fn paint_builder_buttons(app: &mut SqyreApp, ui: &mut egui::Ui) {
             app.run_command(ui.ctx(), entry.kind);
         }
     }
-    let tree_shown =
-        crate::app_shell::main::main_center(app) == crate::app_shell::main::MainCenter::MacroTree;
+    let tree_shown = crate::app_shell::macro_page::macro_center(app)
+        == crate::app_shell::macro_page::MacroCenter::MacroTree;
     if toolbar_icon(
         ui,
         egui_phosphor::regular::TREE_STRUCTURE,
@@ -429,8 +429,8 @@ pub fn paint_builder_buttons(app: &mut SqyreApp, ui: &mut egui::Ui) {
         app.macro_prompt_builder.open = false;
         app.macro_yaml_builder.open = false;
         debug_assert_eq!(
-            crate::app_shell::main::main_center(app),
-            crate::app_shell::main::MainCenter::MacroTree
+            crate::app_shell::macro_page::macro_center(app),
+            crate::app_shell::macro_page::MacroCenter::MacroTree
         );
     }
 }

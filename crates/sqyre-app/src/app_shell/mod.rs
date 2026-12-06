@@ -1,6 +1,6 @@
 //! Shared app chrome: top is caller-owned; push left/right panels; central middle.
 //!
-//! Data Editor and Settings use the same region contract as Main — no parallel
+//! Data Editor and Settings use the same region contract as MacroPage — no parallel
 //! `Window` hosts for those surfaces.
 
 use eframe::egui;
@@ -9,11 +9,11 @@ use eframe::egui;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 #[expect(
     clippy::enum_variant_names,
-    reason = "`MainPage` mirrors sqyre-lite `Page::MainPage`"
+    reason = "`MacroPage` names the macro view"
 )]
 pub enum Page {
     #[default]
-    MainPage,
+    MacroPage,
     DataEditor,
     Settings,
 }
@@ -21,7 +21,7 @@ pub enum Page {
 impl Page {
     /// `(target, icon, name)` icon-only page tabs, in display order (sqyre-lite).
     pub const NAV_TARGETS: &'static [(Page, &'static str, &'static str)] = &[
-        (Page::MainPage, egui_phosphor::regular::HOUSE, "Home"),
+        (Page::MacroPage, egui_phosphor::regular::HOUSE, "Macros"),
         (Page::Settings, egui_phosphor::regular::GEAR, "Settings"),
         (
             Page::DataEditor,
@@ -31,30 +31,30 @@ impl Page {
     ];
 }
 
-/// Main-mode right panel payload (mutually exclusive).
+/// Macro-page right panel payload (mutually exclusive).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum MainRight {
+pub enum MacroRight {
     #[default]
     MacroList,
     AddAction,
     Variables,
 }
 
-/// Collapse + which Main right payload is showing.
+/// Collapse + which macro-page right payload is showing.
 #[derive(Debug, Clone)]
 pub struct AppShell {
     pub page: Page,
-    pub main_right: MainRight,
+    pub macro_right: MacroRight,
     pub left_open: bool,
-    /// Right-panel open state, shared across Main / Data Editor (Settings has no right panel).
+    /// Right-panel open state, shared across Macro / Data Editor (Settings has no right panel).
     pub right_open: bool,
 }
 
 impl Default for AppShell {
     fn default() -> Self {
         Self {
-            page: Page::MainPage,
-            main_right: MainRight::MacroList,
+            page: Page::MacroPage,
+            macro_right: MacroRight::MacroList,
             left_open: true,
             right_open: true,
         }
@@ -71,16 +71,16 @@ impl AppShell {
         }
     }
 
-    pub fn open_main_right(&mut self, kind: MainRight) {
-        self.page = Page::MainPage;
-        self.main_right = kind;
+    pub fn open_macro_right(&mut self, kind: MacroRight) {
+        self.page = Page::MacroPage;
+        self.macro_right = kind;
         self.right_open = true;
     }
 
     pub fn navigate_to(&mut self, mode: Page) {
         self.page = mode;
         match mode {
-            Page::MainPage => {}
+            Page::MacroPage => {}
             Page::DataEditor => {
                 self.left_open = true;
                 self.right_open = true;
@@ -94,7 +94,7 @@ impl AppShell {
 }
 
 pub mod data_editor;
-pub mod main;
+pub mod macro_page;
 pub mod settings;
 
 /// Persist a boolean layout-chrome flag on user gesture + save settings.
@@ -137,7 +137,9 @@ pub fn persist_right_open(app: &mut crate::SqyreApp, open: bool) {
 pub fn shell_page_tabs(ui: &mut egui::Ui, active: Page, out: &mut Option<Page>) {
     ui.horizontal(|ui| {
         for (target, icon, name) in Page::NAV_TARGETS {
-            if sqyre_widgets::sqyre_frameless_button(ui, icon, name).clicked() && *target != active
+            let selected = *target == active;
+            if sqyre_widgets::sqyre_frameless_button_selected(ui, icon, name, selected).clicked()
+                && !selected
             {
                 *out = Some(*target);
             }
@@ -161,8 +163,8 @@ pub fn show_panels(app: &mut crate::SqyreApp, ui: &mut egui::Ui) {
     let prev_right = right;
 
     // Restore shell chrome; `sqyre_main_page` toggles `left`/`right`.
-    if matches!(mode, Page::MainPage) {
-        main::prepare_right(app);
+    if matches!(mode, Page::MacroPage) {
+        macro_page::prepare_right(app);
     }
 
     if undecorated {
@@ -192,35 +194,36 @@ pub fn show_panels(app: &mut crate::SqyreApp, ui: &mut egui::Ui) {
                 // page-specific row 2 middle defaults to empty
                 ..sqyre_widgets::ToolbarSlots::empty()
             },
-            // add_left
-            add_left: Box::new(|ui, app| match mode {
-                Page::MainPage => main::add_left(app, ui),
-                Page::Settings => settings::add_left(app, ui),
-                Page::DataEditor => data_editor::add_left(app, ui),
-            }),
-            // add_right
-            add_right: Box::new(|ui, app| match mode {
-                Page::MainPage => main::add_right(app, ui),
-                Page::Settings => settings::add_right(app, ui),
-                Page::DataEditor => data_editor::add_right(app, ui),
-            }),
             // add_center
             add_center: Box::new(|ui, app| match mode {
                 Page::Settings => settings::central(app, ui),
                 Page::DataEditor => data_editor::central(app, ui),
-                Page::MainPage => main::central(app, ui),
+                Page::MacroPage => macro_page::central(app, ui),
             }),
             // add_floating_buttons
             add_floating_buttons: Box::new(|ui, app| {
-                if mode == Page::MainPage {
+                if mode == Page::MacroPage {
                     crate::ui_toolbar::footer_floats(app, ui);
                 }
             }),
-            // add_left_bottom: persistent page tab strip (collect then apply)
-            add_left_bottom: Box::new(|ui, app| {
-                let active = app.shell.page;
-                shell_page_tabs(ui, active, &mut page_clicked);
-            }),
+            left: sqyre_widgets::PanelSlots {
+                add_top: None,
+                // page-specific left nav; persistent page tab strip in bottom bar
+                add_middle: Box::new(|ui, app| match mode {
+                    Page::MacroPage => macro_page::add_left(app, ui),
+                    Page::Settings => settings::add_left(app, ui),
+                    Page::DataEditor => data_editor::add_left(app, ui),
+                }),
+                // persistent page tab strip (collect then apply)
+                add_bottom: Some(Box::new(|ui, _app| {
+                    shell_page_tabs(ui, mode, &mut page_clicked);
+                })),
+            },
+            right: match mode {
+                Page::MacroPage => macro_page::right_panel(app.shell.macro_right),
+                Page::Settings => settings::right_panel(),
+                Page::DataEditor => data_editor::right_panel(),
+            },
         },
     );
 
@@ -236,7 +239,7 @@ pub fn show_panels(app: &mut crate::SqyreApp, ui: &mut egui::Ui) {
 
     // page tab navigation applied after paint
     if let Some(target) = page_clicked {
-        if target == Page::MainPage {
+        if target == Page::MacroPage {
             app.macro_prompt_builder.open = false;
             app.macro_yaml_builder.open = false;
         }
@@ -245,19 +248,19 @@ pub fn show_panels(app: &mut crate::SqyreApp, ui: &mut egui::Ui) {
 
     // page-specific post
     match mode {
-        Page::MainPage => {
-            if matches!(app.shell.main_right, MainRight::MacroList) {
+        Page::MacroPage => {
+            if matches!(app.shell.macro_right, MacroRight::MacroList) {
                 app.macro_list.open = right;
             }
         }
         Page::DataEditor => {
             if !app.data_editor.nav.open {
-                app.shell.navigate_to(Page::MainPage);
+                app.shell.navigate_to(Page::MacroPage);
             }
         }
         Page::Settings => {
             if !app.settings_ui.open {
-                app.shell.navigate_to(Page::MainPage);
+                app.shell.navigate_to(Page::MacroPage);
             }
         }
     }
@@ -300,10 +303,10 @@ mod tests {
                 self,
                 sqyre_widgets::ShellSlots {
                     toolbar: sqyre_widgets::ToolbarSlots::empty(),
-                    add_left: Box::new(|ui, _a| {
+                    left: sqyre_widgets::PanelSlots::middle(|ui, _a| {
                         ui.label("left child");
                     }),
-                    add_right: Box::new(|ui, _a| {
+                    right: sqyre_widgets::PanelSlots::middle(|ui, _a| {
                         ui.label("right child");
                         ui.allocate_space(ui.available_size());
                     }),
@@ -312,7 +315,6 @@ mod tests {
                         ui.label("middle child");
                     }),
                     add_floating_buttons: Box::new(|_ui, _a| {}),
-                    add_left_bottom: Box::new(|_ui, _a| {}),
                 },
             );
             self.left_open = left;
@@ -353,15 +355,15 @@ mod tests {
     }
 
     #[test]
-    fn open_main_right_forces_main_mode_and_opens_panel() {
+    fn open_macro_right_forces_macro_page_and_opens_panel() {
         let mut shell = AppShell {
             page: Page::Settings,
             right_open: false,
             ..Default::default()
         };
-        shell.open_main_right(MainRight::Variables);
-        assert_eq!(shell.page, Page::MainPage);
-        assert_eq!(shell.main_right, MainRight::Variables);
+        shell.open_macro_right(MacroRight::Variables);
+        assert_eq!(shell.page, Page::MacroPage);
+        assert_eq!(shell.macro_right, MacroRight::Variables);
         assert!(shell.right_open);
     }
 
@@ -374,6 +376,33 @@ mod tests {
         };
         shell.navigate_to(Page::DataEditor);
         assert!(shell.left_open && shell.right_open);
+    }
+
+    #[test]
+    fn macro_page_is_the_default_and_only_macro_view_name() {
+        assert_eq!(Page::default(), Page::MacroPage);
+        assert_eq!(Page::NAV_TARGETS[0].0, Page::MacroPage);
+        assert_eq!(Page::NAV_TARGETS[0].2, "Macros");
+    }
+
+    #[test]
+    fn page_tab_active_tab_is_selected() {
+        // Exactly one tab in the strip paints the active-state selection fill.
+        let ctx = egui::Context::default();
+        let out = ctx.run_ui(egui::RawInput::default(), |ui| {
+            let mut clicked = None;
+            shell_page_tabs(ui, Page::MacroPage, &mut clicked);
+        });
+        let filled = out
+            .shapes
+            .iter()
+            .filter(|clipped| match &clipped.shape {
+                egui::Shape::Rect(r) => r.fill != egui::Color32::TRANSPARENT,
+                _ => false,
+            })
+            .count();
+        out.drop_without_applying_deltas();
+        assert_eq!(filled, 1, "exactly one active tab is selected");
     }
 
     #[test]
