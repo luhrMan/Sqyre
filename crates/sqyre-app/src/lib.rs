@@ -8,6 +8,7 @@ mod app_shot;
 mod assets;
 use sqyre_ui::layout::{focus_nav, window_frame};
 use sqyre_ui::theme;
+mod app_host;
 mod catalog;
 #[cfg(feature = "native-runtime")]
 mod click_fx;
@@ -511,10 +512,8 @@ pub struct SqyreApp {
 impl SqyreApp {
     fn load() -> Self {
         #[cfg(feature = "native-runtime")]
-        {
-            sqyre_capture::wire_ports_capture_status();
-            native_host::install();
-        }
+        sqyre_capture::wire_ports_capture_status();
+        app_host::install();
         let settings = UserSettings::load_default().unwrap_or_else(|e| {
             sqyre_ui::log::warn(format!("failed to load settings: {e}"));
             let mut s = UserSettings::default();
@@ -846,24 +845,24 @@ impl SqyreApp {
             return;
         };
         match picked.purpose {
-            file_dialogs::PickPurpose::IconVariant => self.data_editor.add_picked_variant(
+            sqyre_ui::file_pick::PickPurpose::IconVariant => self.data_editor.add_picked_variant(
                 CatalogView::from(&self.workspace.catalog),
                 &mut self.assets.icon_cache,
                 self.settings_ui.settings(),
                 picked.path,
             ),
-            file_dialogs::PickPurpose::MaskImage => self.data_editor.upload_mask_image(
+            sqyre_ui::file_pick::PickPurpose::MaskImage => self.data_editor.upload_mask_image(
                 CatalogView::from(&self.workspace.catalog),
                 &mut self.assets.icon_cache,
                 picked.path,
             ),
-            purpose @ (file_dialogs::PickPurpose::RestoreBackup
-            | file_dialogs::PickPurpose::SqyreLocation
-            | file_dialogs::PickPurpose::HostSqyreLocation
-            | file_dialogs::PickPurpose::FinishSound
-            | file_dialogs::PickPurpose::AddSound
-            | file_dialogs::PickPurpose::DeleteSound
-            | file_dialogs::PickPurpose::BackupDir) => {
+            purpose @ (sqyre_ui::file_pick::PickPurpose::RestoreBackup
+            | sqyre_ui::file_pick::PickPurpose::SqyreLocation
+            | sqyre_ui::file_pick::PickPurpose::HostSqyreLocation
+            | sqyre_ui::file_pick::PickPurpose::FinishSound
+            | sqyre_ui::file_pick::PickPurpose::AddSound
+            | sqyre_ui::file_pick::PickPurpose::DeleteSound
+            | sqyre_ui::file_pick::PickPurpose::BackupDir) => {
                 self.settings_ui.apply_pick(purpose, picked.path);
             }
         }

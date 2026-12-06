@@ -95,10 +95,10 @@ impl SettingsUi {
                     .unwrap_or_else(|| path.trim().to_string())
             };
             ui.label(egui::RichText::new(name).weak().small());
-            if crate::file_dialogs::supported(purpose)
+            if sqyre_ui::host::get().can_pick_file(purpose)
                 && settings_choose_btn(ui, "Choose…").clicked()
             {
-                crate::file_dialogs::request(purpose, "Choose cue sound", None);
+                sqyre_ui::host::get().pick_file(purpose, "Choose cue sound", None);
             }
             if !field(&mut self.settings).trim().is_empty()
                 && sqyre_ui::widgets::icon_button(

@@ -36,7 +36,6 @@ pub enum ScreenCapNameError {
 #[cfg(any(test, feature = "native-runtime"))]
 use super::helpers::{parse_i32, unique_name};
 use super::{DataEditor, DataEditorCtx, EditorTab, PendingConfirm};
-use crate::file_dialogs::PickPurpose;
 use crate::icon_variants::{self, AddVariantError};
 use eframe::egui;
 use sqyre_domain::{CoordinateRef, Macro, PROGRAM_DELIMITER};
@@ -46,14 +45,11 @@ use sqyre_persist::{screen_cap_path, CatalogView, ProgramCatalog, UserSettings};
 use sqyre_ui::data_editor_preview::{
     fit_panel, fit_thumbnail, pixel_size_text, variant_display_label, variant_name_from_path,
 };
+use sqyre_ui::file_pick::PickPurpose;
 use sqyre_ui::icon_cache::IconCache;
 #[cfg(feature = "native-runtime")]
 use sqyre_validate::{validate_entity_name, validate_item_grid_fields};
-#[cfg(feature = "native-runtime")]
-use sqyre_vision::invalidate_search_masks_under;
 
-#[cfg(not(feature = "native-runtime"))]
-fn invalidate_search_masks_under(_path: &std::path::Path) {}
 use std::path::PathBuf;
 #[cfg(feature = "native-runtime")]
 use std::sync::mpsc;
@@ -208,7 +204,7 @@ impl DataEditor {
             self.set_err("Select an item first.");
             return;
         }
-        crate::file_dialogs::request(
+        sqyre_ui::host::get().pick_file(
             PickPurpose::IconVariant,
             "Add icon variant",
             Some(&screen_cap_path()),
@@ -262,11 +258,7 @@ impl DataEditor {
                 icons.invalidate_target(&target);
                 self.set_ok(format!("Added variant “{added}”."));
 
-                crate::sound::play_add_sound_if(
-                    settings.sound.play_add_sound,
-                    settings.sound.sound_volume,
-                    &settings.sound.add_sound_file,
-                );
+                sqyre_ui::host::play_cue(&settings.sound, sqyre_ui::host::SoundCue::Add);
             }
             Err(AddVariantError::Exists(e)) => {
                 self.prompts.confirm = Some(PendingConfirm::OverwriteVariant {
@@ -336,11 +328,7 @@ impl DataEditor {
                 icons.invalidate_target(&target);
                 self.set_ok(format!("Deleted variant “{variant}”."));
 
-                crate::sound::play_delete_sound_if(
-                    settings.sound.play_delete_sound,
-                    settings.sound.sound_volume,
-                    &settings.sound.delete_sound_file,
-                );
+                sqyre_ui::host::play_cue(&settings.sound, sqyre_ui::host::SoundCue::Delete);
             }
             Err(e) => self.set_err(e.to_string()),
         }
@@ -351,7 +339,7 @@ impl DataEditor {
             self.set_err("Select a mask first.");
             return;
         }
-        crate::file_dialogs::request(PickPurpose::MaskImage, "Upload mask image", None);
+        sqyre_ui::host::get().pick_file(PickPurpose::MaskImage, "Upload mask image", None);
     }
 
     /// Finish [`Self::request_mask_image_pick`] with the chosen image.
@@ -381,7 +369,7 @@ impl DataEditor {
         match copy_image_as_png(&src, &dest) {
             Ok(()) => {
                 icons.invalidate_path(&dest);
-                invalidate_search_masks_under(&dest);
+                sqyre_ui::host::get().search_images_changed(&dest);
                 sqyre_persist::invalidate_icon_fs_cache_under(&dest);
                 self.set_ok("Uploaded mask image.");
             }
@@ -400,13 +388,13 @@ impl DataEditor {
         match std::fs::remove_file(&path) {
             Ok(()) => {
                 icons.invalidate_path(&path);
-                invalidate_search_masks_under(&path);
+                sqyre_ui::host::get().search_images_changed(&path);
                 sqyre_persist::invalidate_icon_fs_cache_under(&path);
                 self.set_ok("Removed mask image.");
             }
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
                 icons.invalidate_path(&path);
-                invalidate_search_masks_under(&path);
+                sqyre_ui::host::get().search_images_changed(&path);
                 sqyre_persist::invalidate_icon_fs_cache_under(&path);
                 self.set_ok("Removed mask image.");
             }
@@ -690,11 +678,7 @@ impl DataEditor {
                     if let Err(e) = self.persist(db, macros, catalog) {
                         self.set_err(e.to_string());
                     } else {
-                        crate::sound::play_add_sound_if(
-                            settings.sound.play_add_sound,
-                            settings.sound.sound_volume,
-                            &settings.sound.add_sound_file,
-                        );
+                        sqyre_ui::host::play_cue(&settings.sound, sqyre_ui::host::SoundCue::Add);
                         self.set_ok(format!(
                             "{}: created item “{name}” with Original from capture.",
                             EditorTab::ScreenCap.label()
@@ -745,7 +729,6 @@ impl DataEditor {
         #[cfg(feature = "native-runtime")]
         {
             use crate::collection_capture::{capture_search_area_to_png, search_area_capture_job};
-            use crate::native_capture;
             use std::sync::mpsc;
             use std::thread;
 
@@ -758,13 +741,13 @@ impl DataEditor {
             let (tx, rx) = mpsc::channel();
             thread::spawn(move || {
                 let result = (|| {
-                    let mut capturer = native_capture::open_shared_run().map_err(|e| {
+                    let mut capturer = sqyre_ui::host::get().open_capturer().map_err(|e| {
                         crate::collection_capture::CollectionCaptureError::Capture(format!(
                             "collection capture: {e}"
                         ))
                     })?;
                     capture_search_area_to_png(
-                        &mut capturer,
+                        capturer.as_mut(),
                         left,
                         top,
                         right,

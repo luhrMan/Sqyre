@@ -34,20 +34,12 @@ impl SqyreApp {
 
     pub(crate) fn play_ui_add_sound(&self) {
         let s = self.settings_ui.settings();
-        crate::sound::play_add_sound_if(
-            s.sound.play_add_sound,
-            s.sound.sound_volume,
-            &s.sound.add_sound_file,
-        );
+        sqyre_ui::host::play_cue(&s.sound, sqyre_ui::host::SoundCue::Add);
     }
 
     pub(crate) fn play_ui_delete_sound(&self) {
         let s = self.settings_ui.settings();
-        crate::sound::play_delete_sound_if(
-            s.sound.play_delete_sound,
-            s.sound.sound_volume,
-            &s.sound.delete_sound_file,
-        );
+        sqyre_ui::host::play_cue(&s.sound, sqyre_ui::host::SoundCue::Delete);
     }
 
     pub(crate) fn selected_action_id(&self) -> Option<ActionId> {

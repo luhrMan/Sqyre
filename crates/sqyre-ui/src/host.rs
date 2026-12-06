@@ -5,12 +5,27 @@
 //! tests, builds without a native runtime) [`get`] returns [`NoHost`], whose
 //! defaults report every service as unavailable.
 
+use std::path::Path;
 use std::sync::{Arc, OnceLock};
 
 use sqyre_ports::{
     CaptureError, DesktopRect, MonitorLayout, NoMonitors, NoWindows, PreviewCapturer,
-    WindowDirectory,
+    ScreenCapturer, WindowDirectory,
 };
+
+use crate::file_pick::PickPurpose;
+
+/// UI feedback sounds the editor plays on create / delete.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SoundCue {
+    Add,
+    Delete,
+}
+
+/// Why opening a program's folder (or Android app info) failed.
+#[derive(Debug, thiserror::Error)]
+#[error("{0}")]
+pub struct RevealPathError(pub String);
 
 /// Platform UI for a preview with no saved screen to crop (Android offers an
 /// app picker that takes a fresh screenshot).
@@ -56,6 +71,51 @@ pub trait Host: Send + Sync {
     /// Replacement for the "no saved screen" error in previews.
     fn no_saved_screen_ui(&self) -> Option<&dyn NoSavedScreenUi> {
         None
+    }
+
+    /// Whether screen capture backs this build (screen caps, match check,
+    /// search-area capture, running-program import).
+    fn has_capture(&self) -> bool {
+        false
+    }
+
+    /// Open the shared blocking capturer for a worker thread.
+    fn open_capturer(&self) -> Result<Box<dyn ScreenCapturer + Send>, CaptureError> {
+        Err(CaptureError::UnsupportedPlatform)
+    }
+
+    /// Whether [`Self::pick_file`] can serve `purpose` on this platform.
+    fn can_pick_file(&self, _purpose: PickPurpose) -> bool {
+        false
+    }
+
+    /// Open a native file / folder picker. The result arrives later through
+    /// the shell, which routes it to the panel that asked by `purpose`.
+    fn pick_file(&self, _purpose: PickPurpose, _title: &str, _start: Option<&Path>) {}
+
+    /// Play a feedback cue (`custom_file` overrides the built-in sound when non-empty).
+    fn play_sound(&self, _cue: SoundCue, _volume: f32, _custom_file: &str) {}
+
+    /// Image files under `dir` changed on disk: drop cached search templates / masks.
+    fn search_images_changed(&self, _dir: &Path) {}
+
+    /// Open a program's folder in the file manager (Android: the app info
+    /// screen for a package name). `Ok` carries a short status message.
+    fn reveal_path(&self, _path: &str) -> Result<&'static str, RevealPathError> {
+        Err(RevealPathError(
+            "Opening folders is not available here.".into(),
+        ))
+    }
+}
+
+/// Play `cue` through the host when the user's sound settings enable it.
+pub fn play_cue(sound: &sqyre_persist::SoundSettings, cue: SoundCue) {
+    let (enabled, file) = match cue {
+        SoundCue::Add => (sound.play_add_sound, &sound.add_sound_file),
+        SoundCue::Delete => (sound.play_delete_sound, &sound.delete_sound_file),
+    };
+    if enabled {
+        get().play_sound(cue, sound.sound_volume, file);
     }
 }
 

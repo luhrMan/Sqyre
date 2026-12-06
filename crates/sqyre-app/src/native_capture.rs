@@ -4,8 +4,8 @@
 //! import `sqyre_capture` free functions directly. This module is the allowed
 //! app→capture edge for opening the shared session and reading layout.
 
-use sqyre_capture::{OsMonitorLayout, SharedRunCapturer};
-use sqyre_ports::{CaptureError, MonitorLayout, NotReady};
+use sqyre_capture::SharedRunCapturer;
+use sqyre_ports::{CaptureError, NotReady};
 
 /// Open (or reuse) the process-wide capturer as a [`ScreenCapturer`] wrapper.
 pub fn open_shared_run() -> Result<SharedRunCapturer, CaptureError> {
@@ -22,14 +22,4 @@ pub fn try_open_shared_run() -> Result<Option<SharedRunCapturer>, CaptureError> 
         ) => Ok(None),
         Err(e) => Err(e),
     }
-}
-
-/// Live monitor layout for catalog / overlay geometry.
-pub fn monitor_layout() -> OsMonitorLayout {
-    OsMonitorLayout
-}
-
-/// Preferred monitor rects via [`MonitorLayout`].
-pub fn preferred_rects() -> Vec<sqyre_ports::DesktopRect> {
-    monitor_layout().preferred_rects()
 }

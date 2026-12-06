@@ -15,19 +15,11 @@ use sqyre_ui::preview_tooltip::PreviewTooltipCache;
 use sqyre_validate::validate_entity_name;
 
 pub(super) fn play_ui_add_sound(settings: &UserSettings) {
-    crate::sound::play_add_sound_if(
-        settings.sound.play_add_sound,
-        settings.sound.sound_volume,
-        &settings.sound.add_sound_file,
-    );
+    sqyre_ui::host::play_cue(&settings.sound, sqyre_ui::host::SoundCue::Add);
 }
 
 fn play_ui_delete_sound(settings: &UserSettings) {
-    crate::sound::play_delete_sound_if(
-        settings.sound.play_delete_sound,
-        settings.sound.sound_volume,
-        &settings.sound.delete_sound_file,
-    );
+    sqyre_ui::host::play_cue(&settings.sound, sqyre_ui::host::SoundCue::Delete);
 }
 
 /// Status after a successful save/delete when filesystem cascades may have failed.

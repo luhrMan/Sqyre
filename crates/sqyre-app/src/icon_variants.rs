@@ -3,8 +3,6 @@
 use crate::data_editor::helpers::copy_image_as_png;
 use sqyre_domain::PROGRAM_DELIMITER;
 use sqyre_persist::{confined_join, CatalogView};
-#[cfg(feature = "native-runtime")]
-use sqyre_vision::invalidate_search_templates_under;
 use std::path::{Path, PathBuf};
 use thiserror::Error;
 
@@ -246,8 +244,7 @@ pub fn delete_variant(
 fn invalidate_item_templates(catalog: CatalogView<'_>, program: &str, item: &str) {
     let prefix = catalog.icons_dir(program).join(item);
     sqyre_persist::invalidate_icon_fs_cache_under(&prefix);
-    #[cfg(feature = "native-runtime")]
-    invalidate_search_templates_under(&prefix);
+    sqyre_ui::host::get().search_images_changed(&prefix);
 }
 
 #[cfg(test)]

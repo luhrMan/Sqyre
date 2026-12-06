@@ -10,14 +10,13 @@ use sqyre_ui::overlay_icons;
 
 /// Primary-monitor desktop rect `(x, y, w, h)` for centering new overlay buttons.
 pub(crate) fn primary_overlay_screen_rect(catalog: &ProgramCatalog) -> (f32, f32, f32, f32) {
-    #[cfg(feature = "native-runtime")]
+    if let Some(r) = sqyre_ui::host::get()
+        .monitors()
+        .preferred_rects()
+        .into_iter()
+        .find(|r| r.w > 1 && r.h > 1)
     {
-        if let Some(r) = crate::native_capture::preferred_rects()
-            .into_iter()
-            .find(|r| r.w > 1 && r.h > 1)
-        {
-            return (r.x as f32, r.y as f32, r.w as f32, r.h as f32);
-        }
+        return (r.x as f32, r.y as f32, r.w as f32, r.h as f32);
     }
     let key = catalog.resolution_key();
     if let Some((w, h)) = key.split_once('x') {

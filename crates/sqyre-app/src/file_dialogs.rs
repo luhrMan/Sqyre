@@ -12,39 +12,19 @@
 //! `content://` trees that `std::fs` cannot open, so folder picks are desktop-only.
 //!
 use parking_lot::Mutex;
+use sqyre_ui::file_pick::PickPurpose;
 use std::path::{Path, PathBuf};
 
-/// What a pick is for; decides the filter and where the result goes.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-
-pub(crate) enum PickPurpose {
-    /// Image for a new icon variant of the selected item (stored as PNG).
-    IconVariant,
-    /// Raster image for the selected mask.
-    MaskImage,
-    /// Backup zip to restore.
-    RestoreBackup,
-    /// Folder for the `.sqyre` data directory.
-    SqyreLocation,
-    /// Flatpak: host `~/.sqyre` (or its parent) through the portal.
-    HostSqyreLocation,
-    /// MP3 played when a macro finishes.
-    FinishSound,
-    /// MP3 played when an item is added.
-    AddSound,
-    /// MP3 played when an item is deleted.
-    DeleteSound,
-    /// Folder that receives backup zips.
-    BackupDir,
-}
-
-impl PickPurpose {
-    fn kind(self) -> PickKind {
-        match self {
-            Self::IconVariant | Self::MaskImage => PickKind::Image,
-            Self::RestoreBackup => PickKind::Zip,
-            Self::SqyreLocation | Self::HostSqyreLocation | Self::BackupDir => PickKind::Folder,
-            Self::FinishSound | Self::AddSound | Self::DeleteSound => PickKind::Audio,
+/// File-type filter for a pick.
+fn kind(purpose: PickPurpose) -> PickKind {
+    match purpose {
+        PickPurpose::IconVariant | PickPurpose::MaskImage => PickKind::Image,
+        PickPurpose::RestoreBackup => PickKind::Zip,
+        PickPurpose::SqyreLocation | PickPurpose::HostSqyreLocation | PickPurpose::BackupDir => {
+            PickKind::Folder
+        }
+        PickPurpose::FinishSound | PickPurpose::AddSound | PickPurpose::DeleteSound => {
+            PickKind::Audio
         }
     }
 }
@@ -96,7 +76,7 @@ static PICK: Mutex<PickState> = Mutex::new(PickState {
 
 /// Whether this build can pick files for `purpose` at all (hide the control otherwise).
 pub(crate) fn supported(purpose: PickPurpose) -> bool {
-    match purpose.kind() {
+    match kind(purpose) {
         PickKind::Folder => !cfg!(target_os = "android"),
         PickKind::Image | PickKind::Zip | PickKind::Audio => true,
     }
@@ -128,7 +108,7 @@ pub(crate) fn take_picked() -> Option<Picked> {
 
 #[cfg(not(target_os = "android"))]
 mod platform {
-    use super::{PickKind, PickPurpose, PickState};
+    use super::{kind, PickKind, PickPurpose, PickState};
     use std::path::{Path, PathBuf};
 
     pub(super) fn open(
@@ -141,7 +121,7 @@ mod platform {
         if let Some(start) = start {
             dialog = dialog.set_directory(start);
         }
-        let picked = match purpose.kind() {
+        let picked = match kind(purpose) {
             PickKind::Image => dialog
                 .add_filter("Images", &["png", "jpg", "jpeg", "bmp"])
                 .pick_file(),
@@ -166,7 +146,7 @@ mod platform {
 
 #[cfg(target_os = "android")]
 mod platform {
-    use super::{PickPurpose, PickState};
+    use super::{kind, PickPurpose, PickState};
     use std::path::{Path, PathBuf};
 
     pub(super) fn open(
@@ -176,7 +156,7 @@ mod platform {
         _start: Option<&Path>,
     ) {
         let id = sqyre_android::picks().begin();
-        if let Err(e) = sqyre_android::bridge::pick_document(id, purpose.kind().mime_types()) {
+        if let Err(e) = sqyre_android::bridge::pick_document(id, kind(purpose).mime_types()) {
             state.open = None;
             sqyre_ui::log::warn(format!("file picker: {e}"));
         }
@@ -197,11 +177,11 @@ mod tests {
 
     #[test]
     fn purposes_map_to_filters() {
-        assert_eq!(PickPurpose::IconVariant.kind(), PickKind::Image);
-        assert_eq!(PickPurpose::MaskImage.kind(), PickKind::Image);
-        assert_eq!(PickPurpose::RestoreBackup.kind(), PickKind::Zip);
-        assert_eq!(PickPurpose::SqyreLocation.kind(), PickKind::Folder);
-        assert_eq!(PickPurpose::HostSqyreLocation.kind(), PickKind::Folder);
+        assert_eq!(kind(PickPurpose::IconVariant), PickKind::Image);
+        assert_eq!(kind(PickPurpose::MaskImage), PickKind::Image);
+        assert_eq!(kind(PickPurpose::RestoreBackup), PickKind::Zip);
+        assert_eq!(kind(PickPurpose::SqyreLocation), PickKind::Folder);
+        assert_eq!(kind(PickPurpose::HostSqyreLocation), PickKind::Folder);
         assert!(PickKind::Image.mime_types().contains(&"image/jpeg"));
         assert_eq!(PickKind::Zip.mime_types(), ["application/zip"]);
     }

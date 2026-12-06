@@ -48,7 +48,7 @@ impl SettingsUi {
                         )),
                     }
                 }
-                if crate::file_dialogs::supported(PickPurpose::SqyreLocation)
+                if sqyre_ui::host::get().can_pick_file(PickPurpose::SqyreLocation)
                     && settings_choose_btn(ui, "Choose location…").clicked()
                 {
                     self.choose_sqyre_location();
@@ -135,10 +135,10 @@ impl SettingsUi {
                     .small(),
             );
             ui.horizontal_wrapped(|ui| {
-                if crate::file_dialogs::supported(PickPurpose::BackupDir)
+                if sqyre_ui::host::get().can_pick_file(PickPurpose::BackupDir)
                     && settings_choose_btn(ui, ht::SET_BACKUP_DIR).clicked()
                 {
-                    crate::file_dialogs::request(
+                    sqyre_ui::host::get().pick_file(
                         PickPurpose::BackupDir,
                         "Choose backups folder",
                         Some(&backups_dir()),
@@ -239,7 +239,7 @@ impl SettingsUi {
     pub fn request_restore_backup(&mut self) {
         let start = backups_dir();
         let start = if start.exists() { start } else { sqyre_dir() };
-        crate::file_dialogs::request(
+        sqyre_ui::host::get().pick_file(
             PickPurpose::RestoreBackup,
             "Restore from backup",
             Some(&start),
@@ -284,7 +284,7 @@ impl SettingsUi {
             .parent()
             .map(PathBuf::from)
             .unwrap_or_else(sqyre_dir);
-        crate::file_dialogs::request(
+        sqyre_ui::host::get().pick_file(
             PickPurpose::SqyreLocation,
             "Choose .sqyre location",
             Some(&start),
@@ -297,7 +297,7 @@ impl SettingsUi {
             .map(PathBuf::from)
             .filter(|p| !p.as_os_str().is_empty())
             .unwrap_or_else(sqyre_dir);
-        crate::file_dialogs::request(
+        sqyre_ui::host::get().pick_file(
             PickPurpose::HostSqyreLocation,
             "Select host ~/.sqyre (or your Home folder)",
             Some(&start),

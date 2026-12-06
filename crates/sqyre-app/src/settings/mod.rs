@@ -1,9 +1,9 @@
 //! User Settings window.
 
-use crate::file_dialogs::PickPurpose;
 use eframe::egui::{self, Color32};
 use sqyre_domain::Macro;
 use sqyre_domain::{parse_hex_color, ACTION_COLOR_CATEGORIES};
+use sqyre_ui::file_pick::PickPurpose;
 use sqyre_ui::help_text as ht;
 use sqyre_ui::widgets::status_banner::StatusBanner;
 

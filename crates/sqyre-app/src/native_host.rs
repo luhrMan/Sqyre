@@ -1,5 +1,5 @@
-//! The native [`Host`]: capture-backed window directory, preview frames, and
-//! monitor layout for `sqyre-ui`, installed once at startup.
+//! Capture-backed window directory, preview frames, and monitor layout for
+//! `sqyre-ui` (native runtime only).
 
 use std::sync::Arc;
 
@@ -10,13 +10,9 @@ use sqyre_ports::{
 };
 use sqyre_ui::host::Host;
 
-/// Install [`NativeHost`] into `sqyre_ui::host`.
-pub fn install() {
-    sqyre_ui::host::install(Arc::new(NativeHost::default()));
-}
-
+/// Capture-backed [`Host`] services; [`crate::app_host::AppHost`] forwards to it.
 #[derive(Default)]
-struct NativeHost {
+pub(crate) struct NativeHost {
     windows: OsWindowDirectory,
     monitors: OsMonitorLayout,
     #[cfg(target_os = "android")]

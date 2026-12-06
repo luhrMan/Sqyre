@@ -84,20 +84,6 @@ pub fn play_delete_sound(volume: f32, custom_file: &str) {
     );
 }
 
-/// Play the add cue when enabled in settings.
-pub fn play_add_sound_if(enabled: bool, volume: f32, custom_file: &str) {
-    if enabled {
-        play_add_sound(volume, custom_file);
-    }
-}
-
-/// Play the delete cue when enabled in settings.
-pub fn play_delete_sound_if(enabled: bool, volume: f32, custom_file: &str) {
-    if enabled {
-        play_delete_sound(volume, custom_file);
-    }
-}
-
 /// PulseAudio (including PipeWire's pulse socket) instead of ALSA.
 ///
 /// cpal's ALSA host loads `libasound_module_pcm_pipewire.so` from the library's

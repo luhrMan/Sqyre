@@ -21,6 +21,7 @@ pub mod data_editor_preview;
 pub mod demo_data;
 pub mod demo_icons;
 pub mod editor_programs;
+pub mod file_pick;
 pub mod help;
 pub mod help_text;
 pub mod host;
