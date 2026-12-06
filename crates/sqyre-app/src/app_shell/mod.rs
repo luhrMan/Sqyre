@@ -208,7 +208,11 @@ pub fn show_panels(app: &mut crate::SqyreApp, ui: &mut egui::Ui) {
                 }
             }),
             left: sqyre_ui::layout::PanelSlots {
-                add_top: None,
+                // page-specific left top bar (search lives here)
+                add_top: match mode {
+                    Page::Settings => Some(Box::new(|ui, app| settings::add_left_top(app, ui))),
+                    Page::MacroPage | Page::DataEditor => None,
+                },
                 // page-specific left nav; persistent page tab strip in bottom bar
                 add_middle: Box::new(|ui, app| match mode {
                     Page::MacroPage => macro_page::add_left(app, ui),

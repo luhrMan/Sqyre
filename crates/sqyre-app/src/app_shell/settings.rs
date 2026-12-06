@@ -1,4 +1,4 @@
-//! Settings-mode shell: section nav left, body middle, no right panel.
+//! Settings-mode shell: search + section nav left, body middle, right panel.
 
 use eframe::egui;
 
@@ -12,6 +12,11 @@ pub fn add_left(app: &mut SqyreApp, ui: &mut egui::Ui) {
     #[cfg(not(feature = "native-runtime"))]
     let permissions: Option<&dyn PermissionsSection> = None;
     app.settings_ui.paint_nav(ui, permissions);
+}
+
+/// Left panel top bar: the settings search field.
+pub fn add_left_top(app: &mut SqyreApp, ui: &mut egui::Ui) {
+    app.settings_ui.paint_search(ui);
 }
 
 pub fn right_panel() -> sqyre_ui::layout::PanelSlots<'static, SqyreApp> {

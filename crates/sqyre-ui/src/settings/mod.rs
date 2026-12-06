@@ -60,7 +60,7 @@ enum PendingConfirm {
     RestoreBackup { path: PathBuf },
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 enum SettingsSection {
     #[default]
     General,
@@ -139,6 +139,8 @@ pub struct SettingsUi {
     panic_record: crate::record::key::KeyRecordUi,
     /// Features / sections this frame can show (refreshed each paint).
     avail: Avail,
+    /// The left top-bar search field has focus (section keys follow it).
+    search_focused: bool,
 }
 
 /// What the current build and shell offer the Settings page.
@@ -343,6 +345,31 @@ impl SettingsUi {
         };
     }
 
+    /// Shell left top bar: the settings search field. Typing jumps to the
+    /// first section that still matches when the active one stops matching.
+    pub fn paint_search(&mut self, ui: &mut egui::Ui) {
+        let out = crate::widgets::search_field(
+            ui,
+            &mut self.search,
+            crate::widgets::SearchFieldOpts {
+                hint: "Search settings…",
+                focus_id: Some(settings_window_id()),
+                clearable: true,
+                stable_id: Some(settings_window_id().with("search")),
+                trailing: None,
+            },
+        );
+        if out.changed && !self.search.trim().is_empty() {
+            let q = self.search.trim().to_ascii_lowercase();
+            if !self.active_section.visible(&q, self.avail) {
+                if let Some(section) = SettingsSection::all().find(|s| s.visible(&q, self.avail)) {
+                    self.active_section = section;
+                }
+            }
+        }
+        self.search_focused = out.response.has_focus();
+    }
+
     /// Shell left: section list for the current search filter. `permissions`
     /// is the shell's Permissions section, if this build has one.
     pub fn paint_nav(&mut self, ui: &mut egui::Ui, permissions: Option<&dyn PermissionsSection>) {
@@ -353,39 +380,39 @@ impl SettingsUi {
             self.active_section = visible[0];
         }
         let permissions_missing = permissions.is_some_and(|p| p.has_missing());
-        crate::layout::sqyre_scroll_area(
-            crate::layout::ScrollAxis::Vertical,
-            crate::layout::DragScroll::Never,
-        )
-        .id_salt("settings_sections")
-        .show(ui, |ui| {
-            for section in visible.iter().copied() {
+        let rows: Vec<_> = SettingsSection::all()
+            .filter(|s| !s.is_permissions() || self.avail.permissions)
+            .map(|section| {
                 let warn = permissions_missing && section.is_permissions();
-                let response = crate::widgets::sqyre_nav_button_selected(
-                    ui,
-                    egui_phosphor::regular::CIRCLE,
-                    section.label(),
-                    self.active_section == section,
-                );
+                let row = crate::layout::ListRow::new(section, section.label())
+                    .icon(egui_phosphor::regular::CIRCLE)
+                    .matched(section.visible(&q, self.avail))
+                    .badge(warn.then_some(crate::layout::RowBadge::Warn));
                 if warn {
-                    crate::widgets::warn_badge(ui, response.rect);
-                }
-                let tip = if warn {
-                    "A permission is missing. ↑↓ to switch sections"
+                    row.hover("A permission is missing.")
                 } else {
-                    "↑↓ to switch sections"
-                };
-                if response.on_hover_text(tip).clicked() {
-                    self.active_section = section;
+                    row
                 }
-            }
-            if visible.is_empty() {
-                crate::widgets::list_vacancy(ui, &q, 0, "settings");
-            }
-        });
+            })
+            .collect();
+        let keys = self.search_focused
+            || (crate::layout::focus_nav::is_top_layer(ui.ctx(), ui.layer_id())
+                && !crate::layout::focus_nav::focused_in_layer(ui.ctx(), ui.layer_id()));
+        let out = crate::layout::ListView::<SettingsSection>::new(
+            egui::Id::new("settings_sections"),
+            "settings",
+        )
+        .order(crate::layout::ListOrder::Given)
+        .query(&q)
+        .selected(Some(self.active_section))
+        .keys(keys)
+        .show(ui, &rows);
+        if let Some(section) = out.selected {
+            self.active_section = section;
+        }
     }
 
-    /// Shell middle: search + active section body.
+    /// Shell middle: active section body.
     pub fn paint_body(
         &mut self,
         ui: &mut egui::Ui,
@@ -408,31 +435,6 @@ impl SettingsUi {
             }
         }
 
-        let search_focused = crate::layout::show_overflow(ui, "settings_search", 1.0, |ui| {
-            let out = crate::widgets::search_field(
-                ui,
-                &mut self.search,
-                crate::widgets::SearchFieldOpts {
-                    hint: "Search settings…",
-                    focus_id: Some(settings_window_id()),
-                    clearable: true,
-                    stable_id: Some(settings_window_id().with("search")),
-                    trailing: None,
-                },
-            );
-            if out.changed && !self.search.trim().is_empty() {
-                let q = self.search.trim().to_ascii_lowercase();
-                if !self.active_section.visible(&q, self.avail) {
-                    if let Some(section) =
-                        SettingsSection::all().find(|s| s.visible(&q, self.avail))
-                    {
-                        self.active_section = section;
-                    }
-                }
-            }
-            out.response.has_focus()
-        });
-
         let footer = if self.status_banner.status.is_some() {
             40.0
         } else {
@@ -449,25 +451,6 @@ impl SettingsUi {
         let visible_sections = self.visible_sections();
         if !visible_sections.is_empty() && !visible_sections.contains(&self.active_section) {
             self.active_section = visible_sections[0];
-        }
-
-        let allow_section_keys = search_focused
-            || (crate::layout::focus_nav::is_top_layer(ui.ctx(), ui.layer_id())
-                && !crate::layout::focus_nav::focused_in_layer(ui.ctx(), ui.layer_id()));
-        if allow_section_keys && !visible_sections.is_empty() {
-            let mut idx = visible_sections
-                .iter()
-                .position(|s| *s == self.active_section)
-                .unwrap_or(0);
-            let down = ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::ArrowDown));
-            let up = ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::ArrowUp));
-            if down {
-                idx = (idx + 1).min(visible_sections.len() - 1);
-                self.active_section = visible_sections[idx];
-            } else if up {
-                idx = idx.saturating_sub(1);
-                self.active_section = visible_sections[idx];
-            }
         }
 
         let mut body_ui = ui.new_child(
@@ -669,7 +652,10 @@ mod tests {
                     let ctx = ui.ctx().clone();
                     ui.horizontal(|ui| {
                         ui.set_width(160.0);
-                        settings.paint_nav(ui, None);
+                        ui.vertical(|ui| {
+                            settings.paint_search(ui);
+                            settings.paint_nav(ui, None);
+                        });
                     });
                     settings.paint_body(
                         ui,
