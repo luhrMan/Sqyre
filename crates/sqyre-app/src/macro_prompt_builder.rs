@@ -1,11 +1,11 @@
 //! Local AI Macro Builder: NL editor with `@` autocomplete, prompt copy, YAML import.
 
 use crate::data_editor::helpers::is_editor_listed_program;
-use crate::help_text as ht;
 use eframe::egui::{self, text::CCursor, text_edit::TextEditState, Key, Modifiers};
 use egui::text_selection::CCursorRange;
 use sqyre_domain::{action_type_table, Macro, PROGRAM_DELIMITER};
 use sqyre_persist::CatalogView;
+use sqyre_ui::help_text as ht;
 
 const WINDOW_ID: &str = "sqyre_macro_prompt_builder";
 const AC_LIMIT: usize = 16;
@@ -87,7 +87,7 @@ impl MacroPromptBuilderUi {
         let suggestions = collect_suggestions(macros, catalog);
         let mut outcome = PromptBuilderOutcome::None;
         // Esc after fill body so an open `@` autocomplete consumes Esc first.
-        if crate::widgets::consume_escape(ui) {
+        if sqyre_ui::widgets::consume_escape(ui) {
             self.open = false;
             return PromptBuilderOutcome::None;
         }
@@ -108,9 +108,9 @@ impl MacroPromptBuilderUi {
         // viewport cap, so capped per-editor scrolls pushed editor rects under
         // the button rows. Inside a single scroll every widget is sequential —
         // nothing can overlap, and short windows scroll instead of clipping.
-        let w = crate::widgets::visible_width(ui);
+        let w = sqyre_ui::layout::visible_width(ui);
         let h = ui.available_height();
-        crate::widgets::show_dialog_scroll_mod(
+        sqyre_ui::layout::show_dialog_scroll_mod(
             ui,
             w,
             h,
@@ -143,12 +143,12 @@ impl MacroPromptBuilderUi {
             NL_ROWS,
         );
 
-        crate::widgets::show_overflow(ui, "prompt_generate", 1.0, |ui| {
+        sqyre_ui::layout::show_overflow(ui, "prompt_generate", 1.0, |ui| {
             ui.horizontal(|ui| {
                 if ui
                     .add_enabled(
                         !self.nl_draft.trim().is_empty(),
-                        crate::widgets::IconButton::new(
+                        sqyre_ui::widgets::IconButton::new(
                             egui_phosphor::regular::SPARKLE,
                             ht::PROMPT_GENERATE,
                             None,
@@ -162,7 +162,7 @@ impl MacroPromptBuilderUi {
                 if ui
                     .add_enabled(
                         !self.generated_prompt.is_empty(),
-                        crate::widgets::IconButton::new(
+                        sqyre_ui::widgets::IconButton::new(
                             egui_phosphor::regular::COPY,
                             ht::PROMPT_COPY,
                             None,
@@ -176,7 +176,7 @@ impl MacroPromptBuilderUi {
             });
         });
 
-        crate::widgets::section_separator(ui);
+        sqyre_ui::layout::section_separator(ui);
         ui.label(egui::RichText::new("Generated prompt").strong());
         let mut prompt = self.generated_prompt.clone();
         ui.add(
@@ -188,7 +188,7 @@ impl MacroPromptBuilderUi {
                 .font(egui::TextStyle::Monospace),
         );
 
-        crate::widgets::section_separator(ui);
+        sqyre_ui::layout::section_separator(ui);
         ui.label(egui::RichText::new("Import AI response").strong());
         ui.small("Paste the YAML macro returned by the AI (no markdown fences).");
         ui.add(
@@ -200,12 +200,12 @@ impl MacroPromptBuilderUi {
                 .font(egui::TextStyle::Monospace),
         );
 
-        crate::widgets::show_overflow(ui, "prompt_import", 1.0, |ui| {
+        sqyre_ui::layout::show_overflow(ui, "prompt_import", 1.0, |ui| {
             ui.horizontal(|ui| {
                 if ui
                     .add_enabled(
                         !self.import_yaml.trim().is_empty(),
-                        crate::widgets::IconButton::new(
+                        sqyre_ui::widgets::IconButton::new(
                             egui_phosphor::regular::LIST_CHECKS,
                             ht::PROMPT_VALIDATE,
                             None,
@@ -225,10 +225,10 @@ impl MacroPromptBuilderUi {
                 if ui
                     .add_enabled(
                         !self.import_yaml.trim().is_empty(),
-                        crate::widgets::IconButton::new(
+                        sqyre_ui::widgets::IconButton::new(
                             egui_phosphor::regular::PLUS,
                             ht::PROMPT_IMPORT,
-                            Some(crate::theme::MACRO_START),
+                            Some(sqyre_ui::theme::MACRO_START),
                         ),
                     )
                     .clicked()
@@ -247,9 +247,9 @@ impl MacroPromptBuilderUi {
 
         if let Some(msg) = &self.status {
             if self.status_error {
-                crate::widgets::error_icon(ui, msg);
+                sqyre_ui::widgets::error_icon(ui, msg);
             } else {
-                ui.colored_label(crate::theme::ok_fg(), msg);
+                ui.colored_label(sqyre_ui::theme::ok_fg(), msg);
             }
         }
     }

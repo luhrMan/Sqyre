@@ -373,7 +373,8 @@ pub(super) fn host_loop(
                 if let Some(btn) = state.buttons.get_mut(&id) {
                     // 50 ms busy tick → advance the traversal fraction so the
                     // sweep rate matches egui's `time * SWEEP_PER_SEC`.
-                    btn.busy_phase = (btn.busy_phase + crate::brand_s::SWEEP_PER_SEC * 0.05) % 1.0;
+                    btn.busy_phase =
+                        (btn.busy_phase + sqyre_ui::theme::brand_s::SWEEP_PER_SEC * 0.05) % 1.0;
                 }
                 if let Some(btn) = state.buttons.get(&id) {
                     if !btn.mapped {

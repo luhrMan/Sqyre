@@ -71,35 +71,35 @@ impl DataEditor {
         item: &str,
     ) {
         let paths = crate::demo_icons::merged_variant_paths(catalog, target);
-        crate::widgets::section_separator(ui);
+        sqyre_ui::layout::section_separator(ui);
         // Cap to the visible row width — `set_min_width(available_width)` inside a
         // ScrollArea ratchets content wider than the viewport once a scrollbar
         // appears, which clips the trailing buttons.
         let row_w = ui.available_width().max(0.0);
-        let count = crate::widgets::count_text(paths.len());
-        let icon_side = crate::widgets::icon_btn_side(ui);
-        let need = crate::widgets::text_width(ui, "Icon variants", egui::TextStyle::Button)
-            + crate::widgets::text_width(ui, &count, egui::TextStyle::Body)
+        let count = sqyre_ui::layout::count_text(paths.len());
+        let icon_side = sqyre_ui::widgets::icon_btn_side(ui);
+        let need = sqyre_ui::text::text_width(ui, "Icon variants", egui::TextStyle::Button)
+            + sqyre_ui::text::text_width(ui, &count, egui::TextStyle::Body)
             + icon_side * 2.0
             + ui.spacing().item_spacing.x * 4.0
             + 16.0;
         if need <= row_w {
             ui.allocate_ui_with_layout(
-                crate::widgets::row_min_size(ui, row_w),
+                sqyre_ui::layout::row_min_size(ui, row_w),
                 egui::Layout::left_to_right(egui::Align::Center),
                 |ui| {
                     ui.label(egui::RichText::new("Icon variants").strong());
-                    crate::widgets::right_button_row(ui, |ui| {
-                        if crate::widgets::add_button(ui, "Add Icon Variant", true).clicked() {
+                    sqyre_ui::widgets::right_button_row(ui, |ui| {
+                        if sqyre_ui::widgets::add_button(ui, "Add Icon Variant", true).clicked() {
                             self.request_variant_pick();
                         }
-                        if crate::widgets::icon_button(ui, "↻", "Refresh").clicked() {
+                        if sqyre_ui::widgets::icon_button(ui, "↻", "Refresh").clicked() {
                             icons.invalidate_target(target);
                             for path in &paths {
                                 icons.invalidate_path(path);
                             }
                         }
-                        crate::widgets::count_suffix(ui, paths.len());
+                        sqyre_ui::layout::count_suffix(ui, paths.len());
                     });
                 },
             );
@@ -107,14 +107,14 @@ impl DataEditor {
             ui.horizontal(|ui| {
                 ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
                 ui.label(egui::RichText::new("Icon variants").strong());
-                crate::widgets::count_suffix(ui, paths.len());
-                if crate::widgets::icon_button(ui, "↻", "Refresh").clicked() {
+                sqyre_ui::layout::count_suffix(ui, paths.len());
+                if sqyre_ui::widgets::icon_button(ui, "↻", "Refresh").clicked() {
                     icons.invalidate_target(target);
                     for path in &paths {
                         icons.invalidate_path(path);
                     }
                 }
-                if crate::widgets::add_button(ui, "Add Icon Variant", true).clicked() {
+                if sqyre_ui::widgets::add_button(ui, "Add Icon Variant", true).clicked() {
                     self.request_variant_pick();
                 }
             });
@@ -123,16 +123,16 @@ impl DataEditor {
             let fallback = icons.for_target_or_fallback(ui.ctx(), catalog, target);
             let [tw, th] = fallback.size();
             let size = fit_panel(tw as f32, th as f32);
-            crate::image_view::add_checkered_image(
+            sqyre_ui::widgets::image_view::add_checkered_image(
                 ui,
                 &fallback,
                 size,
                 egui::Sense::hover(),
                 0.0,
-                crate::image_view::CheckerboardEdge::Flush,
+                sqyre_ui::widgets::image_view::CheckerboardEdge::Flush,
             );
             ui.small(pixel_size_text(tw as i32, th as i32));
-            crate::widgets::empty_state(ui, "No icon variants on disk", None, None, None);
+            sqyre_ui::widgets::empty_state(ui, "No icon variants on disk", None, None, None);
             return;
         }
         let on_disk = paths.iter().filter(|p| p.is_file()).count();
@@ -166,13 +166,13 @@ impl DataEditor {
                             Some(tex) => {
                                 let [tw, th] = tex.size();
                                 let size = fit_thumbnail(tw as f32, th as f32);
-                                crate::image_view::add_checkered_image(
+                                sqyre_ui::widgets::image_view::add_checkered_image(
                                     ui,
                                     tex,
                                     size,
                                     egui::Sense::hover(),
                                     0.0,
-                                    crate::image_view::CheckerboardEdge::Flush,
+                                    sqyre_ui::widgets::image_view::CheckerboardEdge::Flush,
                                 );
                                 ui.small(pixel_size_text(tw as i32, th as i32));
                             }
@@ -187,7 +187,7 @@ impl DataEditor {
                     },
                 );
                 let menu_id = egui::Id::new(("icon_variant_menu", item, &variant));
-                if crate::widgets::rect_danger_menu(
+                if sqyre_ui::widgets::rect_danger_menu(
                     ui,
                     menu_id,
                     cell.response.rect,
@@ -373,7 +373,7 @@ impl DataEditor {
             if let Err(e) = std::fs::create_dir_all(parent) {
                 self.set_err(format!(
                     "create mask dir: {}",
-                    crate::status_banner::user_error_detail(&e)
+                    sqyre_ui::widgets::status_banner::user_error_detail(&e)
                 ));
                 return;
             }

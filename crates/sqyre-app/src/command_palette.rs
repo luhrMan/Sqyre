@@ -3,8 +3,6 @@
 use crate::data_editor::helpers::is_editor_listed_program;
 use crate::data_editor::EditorTab;
 use crate::overlay_icons;
-use crate::pickers::fuzzy_match_fold;
-use crate::widgets::VectorIcon;
 use crate::SqyreApp;
 use eframe::egui::{self, Sense};
 use sqyre_domain::{action_type_table, Macro};
@@ -12,6 +10,8 @@ use sqyre_domain::{action_type_table, Macro};
 use sqyre_persist::ProgramCatalog;
 use sqyre_persist::{CatalogView, OverlayButtonConfig};
 use sqyre_ui::model::action_picker_category;
+use sqyre_ui::text::fuzzy_match_fold;
+use sqyre_ui::widgets::VectorIcon;
 
 const WINDOW_ID: &str = "sqyre_command_palette";
 const MAX_VISIBLE_ROWS: usize = 8;
@@ -131,7 +131,7 @@ impl CommandPaletteUi {
         &mut self,
         ctx: &egui::Context,
         commands: &[CommandItem],
-        pending_scale: Option<&crate::widgets::ViewportScaleEvent>,
+        pending_scale: Option<&sqyre_ui::layout::ViewportScaleEvent>,
     ) -> Option<CommandKind> {
         if !self.open {
             return None;
@@ -161,13 +161,13 @@ impl CommandPaletteUi {
                 }
             });
 
-        let constrain = crate::widgets::dialog_constrain_rect(ctx);
+        let constrain = sqyre_ui::layout::dialog_constrain_rect(ctx);
         let width = (constrain.width() * WIDTH_FRACTION)
-            .clamp(crate::widgets::FLOATER_MIN_PALETTE[0], MAX_WIDTH)
+            .clamp(sqyre_ui::layout::FLOATER_MIN_PALETTE[0], MAX_WIDTH)
             .min(constrain.width());
         let top = (constrain.height() * TOP_FRACTION).clamp(MIN_TOP, MAX_TOP);
         let mut open = self.open;
-        crate::widgets::fit_dialog_popup(
+        sqyre_ui::layout::fit_dialog_popup(
             egui::Window::new("Command palette")
                 .title_bar(false)
                 .collapsible(false)
@@ -188,10 +188,10 @@ impl CommandPaletteUi {
                 return;
             }
 
-            let search_out = crate::widgets::search_field(
+            let search_out = sqyre_ui::widgets::search_field(
                 ui,
                 &mut self.query,
-                crate::widgets::SearchFieldOpts {
+                sqyre_ui::widgets::SearchFieldOpts {
                     hint: "Add action, open macro, new item…",
                     focus_id: None,
                     clearable: false,
@@ -204,7 +204,7 @@ impl CommandPaletteUi {
                 self.focus_search = false;
             }
             query_changed = search_out.changed;
-            crate::widgets::section_separator(ui);
+            sqyre_ui::layout::section_separator(ui);
 
             let filtered = filter_ranked(&self.query, commands);
             if query_changed {
@@ -212,7 +212,7 @@ impl CommandPaletteUi {
                 self.scroll_selected = true;
             }
             if filtered.is_empty() {
-                crate::widgets::list_vacancy(ui, &self.query, 0, "commands");
+                sqyre_ui::widgets::list_vacancy(ui, &self.query, 0, "commands");
                 return;
             }
             let before = self.selected;
@@ -224,14 +224,14 @@ impl CommandPaletteUi {
                 self.scroll_selected = true;
             }
 
-            let row_h = crate::paint_metrics::list_row_height(ui);
+            let row_h = sqyre_ui::layout::metrics::list_row_height(ui);
             let row_pitch = row_h + ui.spacing().item_spacing.y;
             let rows = filtered.len().min(MAX_VISIBLE_ROWS) as f32;
-            let screen_room = crate::widgets::dialog_constrain_rect(ui.ctx()).bottom()
+            let screen_room = sqyre_ui::layout::dialog_constrain_rect(ui.ctx()).bottom()
                 - ui.cursor().top()
                 - ui.spacing().window_margin.bottomf();
             let list_h = (rows * row_pitch).min(screen_room.max(row_pitch));
-            let list_w = crate::widgets::visible_width(ui);
+            let list_w = sqyre_ui::layout::visible_width(ui);
             sqyre_ui::layout::sqyre_scroll_area(
                 sqyre_ui::layout::ScrollAxis::Both,
                 sqyre_ui::layout::DragScroll::Never,
@@ -239,7 +239,7 @@ impl CommandPaletteUi {
             .max_width((list_w).max(1.0))
             .max_height((list_h).max(1.0))
             .show(ui, |ui| {
-                crate::widgets::enable_dense_row_extend(ui);
+                sqyre_ui::layout::enable_dense_row_extend(ui);
                 for (i, item) in filtered.iter().enumerate() {
                     let resp = command_row(ui, item, i == self.selected);
                     if resp.clicked() {
@@ -262,7 +262,7 @@ impl CommandPaletteUi {
 }
 
 fn command_row(ui: &mut egui::Ui, item: &CommandItem, selected: bool) -> egui::Response {
-    crate::widgets::list_selectable_row(ui, |ui, width| {
+    sqyre_ui::layout::list_selectable_row(ui, |ui, width| {
         let font = egui::TextStyle::Body.resolve(ui.style());
         let text_color = ui.visuals().text_color();
         let icon_side = font.size;
@@ -292,7 +292,7 @@ fn command_row(ui: &mut egui::Ui, item: &CommandItem, selected: bool) -> egui::R
         let button = egui::Button::selectable(selected, atoms)
             .shortcut_text(hint)
             .wrap_mode(egui::TextWrapMode::Extend)
-            .min_size(crate::widgets::row_min_size(ui, width))
+            .min_size(sqyre_ui::layout::row_min_size(ui, width))
             .corner_radius(egui::CornerRadius::same(4));
         let response = if let Some(icon) = vector_icon {
             let out = button.atom_ui(ui);

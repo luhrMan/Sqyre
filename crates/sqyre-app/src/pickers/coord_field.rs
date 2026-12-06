@@ -38,10 +38,10 @@ pub fn coord_ref_field(
 ) -> bool {
     let mut cleared = false;
     let mut hover = Some(hover);
-    crate::widgets::pair_leading(
+    sqyre_ui::layout::pair_leading(
         ui,
         |ui| {
-            if crate::widgets::entity_pick_button(ui, opts.icon, opts.pick_tip).clicked() {
+            if sqyre_ui::widgets::entity_pick_button(ui, opts.icon, opts.pick_tip).clicked() {
                 *picker = ActivePicker::Coord {
                     kind,
                     search: String::new(),
@@ -81,7 +81,7 @@ pub fn coord_ref_field(
                 }
             }
             if let Some(tip) = opts.clear_tip {
-                if crate::widgets::clear_icon_button(ui, tip).clicked() {
+                if sqyre_ui::widgets::clear_icon_button(ui, tip).clicked() {
                     cleared = true;
                 }
             }

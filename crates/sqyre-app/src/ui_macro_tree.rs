@@ -1,7 +1,6 @@
 //! Macro action tree: TreeView, DnD/scroll gestures, row chrome wiring, highlights.
 
 use crate::action_tooltip;
-use crate::action_tooltip::help;
 use crate::paint_ctx::{CatalogPaint, RecordBridges, TipUiCtx, TreePaint, VarTheme};
 use crate::tree_chrome::{self, RowAction, RowHighlight, RowInteraction};
 use crate::tree_dnd;
@@ -11,6 +10,7 @@ use crate::SqyreApp;
 use eframe::egui;
 use egui_ltreeview::{Action as TreeAction, NodeBuilder, TreeView, TreeViewBuilder, TreeViewState};
 use sqyre_domain::{Action, ActionId, InsertSlot, Macro};
+use sqyre_ui::help;
 use std::collections::HashSet;
 use std::sync::atomic::Ordering;
 
@@ -67,7 +67,7 @@ pub fn show(app: &mut SqyreApp, ui: &mut egui::Ui, force_openness: Option<bool>)
                 sqyre_ui::layout::DragScroll::Never,
             )
             .id_salt("macro_tree_scroll")
-            .scroll_source(crate::widgets::SCROLL_SOURCE_NO_DRAG)
+            .scroll_source(sqyre_ui::layout::SCROLL_SOURCE_NO_DRAG)
             .auto_shrink([false, false]))
             .show(ui, |ui| {
                 // Decide reorder vs drag-scroll before TreeView so
@@ -218,7 +218,7 @@ pub fn show(app: &mut SqyreApp, ui: &mut egui::Ui, force_openness: Option<bool>)
                 let root = &app.workspace.macros[idx].root;
                 let root_children = root.children();
                 if root_children.is_empty() {
-                    let _ = crate::widgets::empty_state(
+                    let _ = sqyre_ui::widgets::empty_state(
                         ui,
                         "No actions yet",
                         Some("Use Add Action to build this macro."),
@@ -230,7 +230,7 @@ pub fn show(app: &mut SqyreApp, ui: &mut egui::Ui, force_openness: Option<bool>)
                     .tree
                     .known_vars_cached(&app.workspace.macros[idx])
                     .clone();
-                let interact_y = crate::paint_metrics::row_height(ui);
+                let interact_y = sqyre_ui::layout::metrics::row_height(ui);
                 let primary_id = app.tree.selected_actions.last().copied();
                 let selected_action = primary_id.and_then(|id| root.find_by_id(id));
                 let paint_revision = app.tree.paint_revision;
@@ -287,7 +287,7 @@ pub fn show(app: &mut SqyreApp, ui: &mut egui::Ui, force_openness: Option<bool>)
                     let (_, tree_actions) = TreeView::new(id)
                         .allow_drag_and_drop(allow_dnd)
                         .allow_multi_selection(true)
-                        .default_node_height(Some(crate::paint_metrics::default_row_height(
+                        .default_node_height(Some(sqyre_ui::layout::metrics::default_row_height(
                             interact_y,
                         )))
                         .show_state(
@@ -332,7 +332,7 @@ pub fn show(app: &mut SqyreApp, ui: &mut egui::Ui, force_openness: Option<bool>)
                 if let Some(target) = scroll_to {
                     if !scrolled_follow {
                         if let Some(row_i) = flattened_visible_index(root, target) {
-                            let row_h = crate::paint_metrics::row_height(&tree_ui)
+                            let row_h = sqyre_ui::layout::metrics::row_height(&tree_ui)
                                 + tree_ui.spacing().item_spacing.y;
                             let y = tree_origin.y + row_i as f32 * row_h;
                             let rect = egui::Rect::from_min_size(
@@ -901,7 +901,7 @@ fn tree_owns_delete(app: &SqyreApp, ui: &egui::Ui, tree_id: egui::Id) -> bool {
         return true;
     }
     ui.memory(|m| m.focused().is_none())
-        && crate::focus_nav::is_top_layer(ui.ctx(), egui::LayerId::background())
+        && sqyre_ui::layout::focus_nav::is_top_layer(ui.ctx(), egui::LayerId::background())
 }
 
 /// Apply Ctrl/Cmd toggle, Shift range, or plain single-select for tip-covered rows.
@@ -1190,7 +1190,7 @@ fn build_else_dir(
         .else_children()
         .map(|kids| kids.len())
         .unwrap_or(0);
-    let row_h = crate::paint_metrics::default_row_height(walk.interact_y);
+    let row_h = sqyre_ui::layout::metrics::default_row_height(walk.interact_y);
     let should_scroll = walk.scroll_to == Some(else_id);
     let is_open = builder.node(
         NodeBuilder::dir(else_id)
@@ -1221,7 +1221,7 @@ fn build_else_dir(
                     *walk.scrolled_follow = true;
                 }
                 let menu_id = egui::Id::new(("else_row_menu", ui.layer_id(), else_id));
-                let menu_action = crate::widgets::rect_context_menu(
+                let menu_action = sqyre_ui::widgets::rect_context_menu(
                     ui,
                     menu_id,
                     row_rect,
@@ -1600,7 +1600,7 @@ mod tail_void_tests {
                 &ctx,
                 &sqyre_persist::UserSettings::default(),
             );
-            crate::theme::apply(&ctx);
+            sqyre_ui::theme::apply(&ctx);
 
             let mut t = 0.0;
             for _ in 0..3 {

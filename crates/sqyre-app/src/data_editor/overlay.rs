@@ -47,7 +47,7 @@ impl DataEditor {
         if let Err(e) = settings.save_default() {
             self.set_err(format!(
                 "Failed to save overlay settings: {}",
-                crate::status_banner::user_error_detail(&e)
+                sqyre_ui::widgets::status_banner::user_error_detail(&e)
             ));
             false
         } else {
@@ -162,7 +162,7 @@ impl DataEditor {
         &mut self,
         ctx: &egui::Context,
         settings: &mut UserSettings,
-        pending_scale: Option<&crate::widgets::ViewportScaleEvent>,
+        pending_scale: Option<&sqyre_ui::layout::ViewportScaleEvent>,
     ) {
         let Some(button_id) = self.prompts.overlay_icon_picker_for.clone() else {
             return;
@@ -181,17 +181,17 @@ impl DataEditor {
         // Bounds only (no Window scroll). `fill_resize_body` pins content to the
         // Resize region so fill widgets cannot ratchet/lock the window size.
         // Salt bump drops huge sizes persisted from earlier ratchets.
-        let constrain = crate::widgets::dialog_constrain_rect(ctx).size();
+        let constrain = sqyre_ui::layout::dialog_constrain_rect(ctx).size();
         let picker_id = egui::Id::new(("overlay_icon_picker", "resize_v4"));
         // When viewport-scaling, skip the tighter max override so the one-frame
         // min==max clamp from fit_dialog_popup is not widened/undone.
-        let window = crate::widgets::fit_dialog_popup(
+        let window = sqyre_ui::layout::fit_dialog_popup(
             egui::Window::new("Choose overlay icon")
                 .open(&mut open)
                 .collapsible(false)
                 .resizable(true)
                 .default_size([420.0, 480.0])
-                .min_size(crate::widgets::FLOATER_MIN_MODAL)
+                .min_size(sqyre_ui::layout::FLOATER_MIN_MODAL)
                 .default_pos(egui::pos2(120.0, 80.0)),
             ctx,
             picker_id,
@@ -204,8 +204,8 @@ impl DataEditor {
             window.max_size(egui::vec2(constrain.x.min(720.0), constrain.y.min(900.0)))
         };
         window.show(ctx, |ui| {
-            let body = crate::widgets::fill_resize_body(ui, |ui| {
-                crate::action_tooltip::help::label(ui, egui_phosphor::regular::SMILEY, "Icons");
+            let body = sqyre_ui::layout::fill_resize_body(ui, |ui| {
+                sqyre_ui::help::label(ui, egui_phosphor::regular::SMILEY, "Icons");
                 if let Some(id) = overlay_icons::show_icon_picker_grid(
                     ui,
                     &current,
@@ -215,11 +215,8 @@ impl DataEditor {
                     close = true;
                 }
             });
-            crate::action_tooltip::help::tip(
-                body,
-                crate::action_tooltip::help::DE_OVERLAY_ICON_PICKER,
-            );
-            close |= crate::widgets::consume_escape(ui);
+            sqyre_ui::help::tip(body, sqyre_ui::help::DE_OVERLAY_ICON_PICKER);
+            close |= sqyre_ui::widgets::consume_escape(ui);
         });
         if !open || close {
             self.prompts.overlay_icon_picker_for = None;

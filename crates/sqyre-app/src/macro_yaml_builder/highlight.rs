@@ -6,7 +6,7 @@ use std::sync::Arc;
 use eframe::egui::{self, text::LayoutJob, Color32, FontId, Galley, TextFormat};
 use sqyre_ui::model::nested_var_ref_color;
 
-use crate::theme::{accent, contrast_fg, ok_fg, rgba, syntax_literal};
+use sqyre_ui::theme::{accent, contrast_fg, ok_fg, rgba, syntax_literal};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Tok {

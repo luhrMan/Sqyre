@@ -8,8 +8,8 @@ use sqyre_ports::DesktopRect;
 const MIN_CAPTURE_SIZE: i32 = 320;
 const CAPTURE_PADDING: i32 = (12.0 * 4.0) as i32;
 /// Preview tip panel mins — height shares the compact floater floor.
-const PANEL_MIN_W: f32 = crate::widgets::W_VAR;
-const PANEL_MIN_H: f32 = crate::widgets::FLOATER_MIN_COMPACT[1];
+const PANEL_MIN_W: f32 = sqyre_ui::widgets::W_VAR;
+const PANEL_MIN_H: f32 = sqyre_ui::layout::FLOATER_MIN_COMPACT[1];
 /// Slack so filling remaining height does not trip ScrollArea overflow (rounding / bar hysteresis).
 const PANEL_FILL_SLACK: f32 = 1.0;
 /// Half-size of the desktop outline box drawn around a point (px).
@@ -83,7 +83,7 @@ pub(super) fn fit_display(ui: &egui::Ui, w: f32, h: f32) -> Vec2 {
     // Cap at the visible bound: tip bodies live in vertical-only scroll areas
     // that do not clip horizontally, so a fixed-size image would paint past
     // the tip edge when the host is narrower than DISPLAY_MAX_W.
-    let max_w = DISPLAY_MAX_W.min(crate::widgets::visible_content_width(ui));
+    let max_w = DISPLAY_MAX_W.min(sqyre_ui::layout::visible_content_width(ui));
     let scale = (max_w / w).min(DISPLAY_MAX_H / h).min(1.0);
     Vec2::new(w * scale, h * scale)
 }
@@ -346,7 +346,7 @@ mod tests {
                 let w = right.max_rect().width();
                 let h = right
                     .available_height()
-                    .max(crate::paint_metrics::MIN_SCROLL_BODY_H);
+                    .max(sqyre_ui::layout::metrics::MIN_SCROLL_BODY_H);
                 let out = sqyre_ui::layout::sqyre_scroll_area(
                     sqyre_ui::layout::ScrollAxis::Both,
                     sqyre_ui::layout::DragScroll::Never,
@@ -362,7 +362,7 @@ mod tests {
                         egui::TextEdit::singleline(&mut String::from("Point"))
                             .desired_width(f32::INFINITY),
                     );
-                    crate::widgets::section_separator(ui);
+                    sqyre_ui::layout::section_separator(ui);
                     let size = panel_viewport_size(ui);
                     ui.allocate_exact_size(size, egui::Sense::hover());
                 });

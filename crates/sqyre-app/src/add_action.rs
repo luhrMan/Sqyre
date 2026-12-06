@@ -7,7 +7,6 @@ use crate::action_tooltip::{
 };
 use crate::paint_ctx::{CatalogPaint, EditFieldsCtx, RecordBridges, TipUiCtx};
 use crate::pickers::{self, ActivePicker};
-use crate::widgets::SaveCancel;
 use eframe::egui::{
     self, Color32, CornerRadius, Key, Modifiers, Sense, Vec2, WidgetInfo, WidgetType,
 };
@@ -17,6 +16,7 @@ use sqyre_serialize::{action_from_map, action_to_map};
 use sqyre_ui::model::{
     action_icon_glyph, action_pastel_color, ordered_action_templates, ActionPickerSort,
 };
+use sqyre_ui::widgets::SaveCancel;
 use sqyre_validate::validate_action_persist;
 use std::collections::HashMap;
 use web_time::{Duration, Instant};
@@ -259,8 +259,8 @@ impl AddActionPicker {
                         return true;
                     }
                     let label = action_type_label(t.action_type).to_ascii_lowercase();
-                    pickers::fuzzy_match_fold(&q, t.action_type)
-                        || pickers::fuzzy_match_fold(&q, &label)
+                    sqyre_ui::text::fuzzy_match_fold(&q, t.action_type)
+                        || sqyre_ui::text::fuzzy_match_fold(&q, &label)
                 })
                 .collect();
             let ordered = ordered_action_templates(&filtered, self.sort);
@@ -270,10 +270,10 @@ impl AddActionPicker {
                 }
             }
 
-            let search_out = crate::widgets::search_field(
+            let search_out = sqyre_ui::widgets::search_field(
                 ui,
                 &mut self.filter,
-                crate::widgets::SearchFieldOpts {
+                sqyre_ui::widgets::SearchFieldOpts {
                     hint: "Search actions…",
                     focus_id: Some(focus_id),
                     clearable: false,
@@ -290,12 +290,16 @@ impl AddActionPicker {
                 self.selected = 0;
             }
             ui.horizontal_wrapped(|ui| {
-                crate::widgets::icon_button(ui, egui_phosphor::regular::QUESTION, HOVER_DELAY_HINT);
+                sqyre_ui::widgets::icon_button(
+                    ui,
+                    egui_phosphor::regular::QUESTION,
+                    HOVER_DELAY_HINT,
+                );
                 let edit_enabled = !ordered.is_empty() && !editing;
                 if ui
                     .add_enabled(
                         edit_enabled,
-                        crate::widgets::IconButton::new(
+                        sqyre_ui::widgets::IconButton::new(
                             egui_phosphor::regular::PENCIL_SIMPLE,
                             EDIT_DEFAULTS_TIP,
                             None,
@@ -308,7 +312,7 @@ impl AddActionPicker {
                         edit_request = Some((t.action_type.to_string(), anchor));
                     }
                 }
-                crate::widgets::combo_enum(
+                sqyre_ui::widgets::combo_enum(
                     ui,
                     egui_phosphor::regular::SORT_ASCENDING,
                     "Sort",
@@ -318,10 +322,10 @@ impl AddActionPicker {
                     ActionPickerSort::label,
                 );
             });
-            crate::widgets::section_separator(ui);
+            sqyre_ui::layout::section_separator(ui);
 
             let list_h = pickers::popup_scroll_max_height(ui, 0.0);
-            let list_w = crate::widgets::visible_width(ui);
+            let list_w = sqyre_ui::layout::visible_width(ui);
             sqyre_ui::layout::sqyre_scroll_area(
                 sqyre_ui::layout::ScrollAxis::Both,
                 sqyre_ui::layout::DragScroll::Never,
@@ -332,11 +336,11 @@ impl AddActionPicker {
                 ui.set_max_width(list_w);
                 ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
                 if ordered.is_empty() {
-                    crate::widgets::list_vacancy(ui, &q, 0, "actions");
+                    sqyre_ui::widgets::list_vacancy(ui, &q, 0, "actions");
                     return;
                 }
                 let font = egui::TextStyle::Small.resolve(ui.style());
-                let icon_side = crate::widgets::action_icon_side(font.size);
+                let icon_side = sqyre_ui::widgets::action_icon_side(font.size);
                 let lead = icon_side + font.size * 0.5;
                 let tile_w = ordered
                     .iter()
@@ -439,7 +443,7 @@ impl AddActionPicker {
         }
         self.open = open;
         if !self.open {
-            crate::widgets::reset_focus_search(&ctx, egui::Id::new("Add Action"));
+            sqyre_ui::widgets::reset_focus_search(&ctx, egui::Id::new("Add Action"));
             self.tip = None;
             self.hover_pending = None;
         }
@@ -489,7 +493,7 @@ impl AddActionPicker {
         let owns_escape = match &self.tip {
             Some(DefaultsTip::Edit(edit)) => {
                 !matches!(edit.picker, ActivePicker::None)
-                    || crate::focus_nav::is_top_layer(
+                    || sqyre_ui::layout::focus_nav::is_top_layer(
                         ctx,
                         egui::LayerId::new(egui::Order::Middle, default_edit_id(&edit.action_type)),
                     )
@@ -524,7 +528,7 @@ impl AddActionPicker {
         };
         let label = action_type_label(&type_key);
         let is_dark = theme.is_dark;
-        let pastel = crate::theme::rgba(action_pastel_color(&type_key, is_dark));
+        let pastel = sqyre_ui::theme::rgba(action_pastel_color(&type_key, is_dark));
 
         if let Some(DefaultsTip::Edit(edit)) = self.tip.as_mut() {
             let result = pickers::show_active_picker(
@@ -549,7 +553,7 @@ impl AddActionPicker {
             matches!(&self.tip, Some(DefaultsTip::Edit(edit)) if edit.save_enabled());
 
         let edit_id = default_edit_id(&type_key);
-        crate::widgets::fit_dialog_popup(
+        sqyre_ui::layout::fit_dialog_popup(
             egui::Window::new(format!("Default: {label}"))
                 .open(&mut open)
                 .title_bar(true)
@@ -557,13 +561,13 @@ impl AddActionPicker {
                 .resizable(true)
                 .default_pos(anchor + Vec2::new(8.0, 0.0))
                 .default_size([340.0, 360.0])
-                .min_size(crate::widgets::FLOATER_MIN_COMPACT),
+                .min_size(sqyre_ui::layout::FLOATER_MIN_COMPACT),
             ctx,
             edit_id,
             *pending_scale,
         )
         .show(ctx, |ui| {
-            crate::widgets::fill_resize_body(ui, |ui| {
+            sqyre_ui::layout::fill_resize_body(ui, |ui| {
                 match paint_action_edit_header(
                     ui,
                     label,
@@ -578,7 +582,7 @@ impl AddActionPicker {
                     SaveCancel::None => {}
                 }
                 let list_h = pickers::popup_scroll_max_height(ui, 0.0);
-                let list_w = crate::widgets::visible_width(ui);
+                let list_w = sqyre_ui::layout::visible_width(ui);
                 sqyre_ui::layout::sqyre_scroll_area(
                     sqyre_ui::layout::ScrollAxis::Both,
                     sqyre_ui::layout::DragScroll::Never,
@@ -648,7 +652,7 @@ fn paint_tile_selection(painter: &egui::Painter, rect: egui::Rect) {
     painter.rect_stroke(
         rect,
         CornerRadius::same(5),
-        egui::Stroke::new(1.5, crate::theme::accent()),
+        egui::Stroke::new(1.5, sqyre_ui::theme::accent()),
         egui::StrokeKind::Inside,
     );
 }
@@ -662,11 +666,11 @@ fn picker_tile(
 ) -> egui::Response {
     let pastel = action_pastel_color(tmpl.action_type, is_dark);
     let fill = Color32::from_rgba_unmultiplied(pastel[0], pastel[1], pastel[2], pastel[3]);
-    let fg = crate::theme::contrast_fg(fill);
+    let fg = sqyre_ui::theme::contrast_fg(fill);
     let font = egui::TextStyle::Small.resolve(ui.style());
-    let icon_side = crate::widgets::action_icon_side(font.size);
+    let icon_side = sqyre_ui::widgets::action_icon_side(font.size);
     let lead = icon_side + font.size * 0.5;
-    let glyph_font = crate::widgets::action_glyph_font(icon_side, font.family.clone());
+    let glyph_font = sqyre_ui::widgets::action_glyph_font(icon_side, font.family.clone());
     let galley = ui
         .painter()
         .layout_no_wrap(tmpl.label.to_string(), font, fg);
@@ -699,9 +703,9 @@ fn picker_tile(
         ),
         Vec2::splat(icon_side),
     );
-    match crate::widgets::VectorIcon::for_action(sample) {
+    match sqyre_ui::widgets::VectorIcon::for_action(sample) {
         Some(icon) => icon.paint(ui.painter(), icon_rect, fg),
-        None => crate::theme::paint_text_centered(
+        None => sqyre_ui::theme::paint_text_centered(
             ui,
             icon_rect,
             action_icon_glyph(sample),
@@ -715,7 +719,7 @@ fn picker_tile(
     );
     ui.painter().galley(text_pos, galley, Color32::PLACEHOLDER);
 
-    crate::widgets::paint_keyboard_focus_ring(ui, rect, &response);
+    sqyre_ui::widgets::paint_keyboard_focus_ring(ui, rect, &response);
     let tip = format!("Add {}", tmpl.label);
     response.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, tip.clone()));
     response.on_hover_text(tip)
@@ -866,7 +870,7 @@ mod tests {
             let (rect, _) = ui.allocate_exact_size(egui::vec2(96.0, 28.0), Sense::hover());
             paint_tile_selection(ui.painter(), rect);
         });
-        let accent = crate::theme::accent();
+        let accent = sqyre_ui::theme::accent();
         let outside = out.shapes.iter().any(|clipped| match &clipped.shape {
             egui::Shape::Rect(rect) => {
                 rect.stroke.color == accent && rect.stroke_kind == egui::StrokeKind::Outside

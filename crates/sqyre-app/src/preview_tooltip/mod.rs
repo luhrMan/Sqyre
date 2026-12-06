@@ -7,7 +7,6 @@ mod spec;
 
 pub use spec::coordinate_ref_for_preview;
 
-use crate::image_view::ImageViewTransform;
 use eframe::egui::{self, TextureHandle};
 use geometry::{desktop_outline_rect, same_capture_region, PreviewCoords};
 use image::RgbaImage;
@@ -20,6 +19,7 @@ use sqyre_capture::OsCapturer;
 use sqyre_domain::{CoordinateRef, Macro};
 use sqyre_persist::CatalogView;
 use sqyre_ports::CaptureError;
+use sqyre_ui::widgets::image_view::ImageViewTransform;
 use std::collections::HashMap;
 use std::sync::mpsc::Receiver;
 use std::sync::Arc;
@@ -385,7 +385,7 @@ impl PreviewTooltipCache {
             Err(EntityPreviewError::NonLiteral) => {
                 show_preview_hover_ui(response, |ui| {
                     ui.label(format!("{program}~{name}"));
-                    ui.colored_label(crate::theme::error_fg(), LITERAL_COORDS_MSG);
+                    ui.colored_label(sqyre_ui::theme::error_fg(), LITERAL_COORDS_MSG);
                 });
             }
             Err(EntityPreviewError::Missing) => {
@@ -440,9 +440,9 @@ impl PreviewTooltipCache {
             Err(err) if choose_app => self.paint_no_saved_screen_inline(ui, &err.to_string()),
             Err(err) => {
                 if interactive {
-                    crate::widgets::error_icon(ui, &err.to_string());
+                    sqyre_ui::widgets::error_icon(ui, &err.to_string());
                 } else {
-                    ui.colored_label(crate::theme::error_fg(), err.to_string());
+                    ui.colored_label(sqyre_ui::theme::error_fg(), err.to_string());
                 }
             }
         }

@@ -13,19 +13,15 @@ use super::helpers::{
     collect_program_item_tags, form_absolute_xy, form_coord_literal, form_desktop_area, parse_i32,
 };
 use super::{DataEditor, EditorTab};
-use crate::action_tooltip::help;
 use crate::data_editor_preview::{
     paint_preview_coord_chip, paint_preview_floaters, paint_search_area_preview_sizes,
     paint_zoomable_atlas_preview, show_file_hover, CardinalEdge, RecordFloater,
 };
-#[cfg(feature = "native-runtime")]
-use crate::help_text as ht;
 use crate::overlay_icons;
 use crate::paint_ctx::CatalogPaint;
 use crate::paint_ctx::VarTheme;
 use crate::pickers;
 use crate::preview_tooltip::PreviewKind;
-use crate::widgets::{match_settings, SearchableComboOpts};
 use eframe::egui;
 use sqyre_domain::{
     collect_known_variable_names, CoordinateRef, KnownVariableNames, Macro, PROGRAM_DELIMITER,
@@ -37,6 +33,10 @@ use sqyre_persist::{
     MAX_OVERLAY_GATE_INTERVAL_MS, MIN_OVERLAY_BORDER_WIDTH, MIN_OVERLAY_BUTTON_SIZE,
     MIN_OVERLAY_CORNER_RADIUS, MIN_OVERLAY_GATE_INTERVAL_MS,
 };
+use sqyre_ui::help;
+#[cfg(feature = "native-runtime")]
+use sqyre_ui::help_text as ht;
+use sqyre_ui::widgets::{match_settings, SearchableComboOpts};
 use sqyre_validate::{validate_entity_name, validate_numeric_expression};
 
 /// Read-only inputs every data-editor form shares.
@@ -59,14 +59,14 @@ pub(super) fn paint_fs_name_hint(ui: &mut egui::Ui, name: &str) {
         return;
     }
     if let Err(e) = validate_entity_name(name) {
-        crate::widgets::error_icon(ui, &e.to_string());
+        sqyre_ui::widgets::error_icon(ui, &e.to_string());
     }
 }
 
 /// Name label + content-sized edit + `DE_NAME` tip — the body of every
 /// catalog-entity Name row. Standalone rows go through [`paint_name_field`].
 pub(super) fn name_field_body(ui: &mut egui::Ui, name: &mut String) {
-    crate::widgets::name_text_field(
+    sqyre_ui::widgets::name_text_field(
         ui,
         egui_phosphor::regular::TEXT_T,
         "Name",
@@ -87,7 +87,7 @@ fn color_alpha_drag(ui: &mut egui::Ui, label: &str, color: &mut egui::Color32) {
     let mut alpha = color.a();
     if help::tip(
         ui.add(
-            crate::widgets::num_entry(&mut alpha)
+            sqyre_ui::widgets::num_entry(&mut alpha)
                 .range(0..=255)
                 .prefix("α "),
         ),
@@ -228,7 +228,7 @@ impl DataEditor {
             ui,
             rect,
             screen_click,
-            crate::help_text::ED_REC_POINT,
+            sqyre_ui::help_text::ED_REC_POINT,
             "Recording… left-click to capture.",
             ScreenClickBridge::arm_point,
         );
@@ -287,7 +287,7 @@ impl DataEditor {
     }
 
     fn paint_monitor_slot(&mut self, ui: &mut egui::Ui) {
-        crate::widgets::drag_field(
+        sqyre_ui::widgets::drag_field(
             ui,
             egui_phosphor::regular::MONITOR,
             "Monitor",
@@ -448,7 +448,7 @@ impl DataEditor {
                 is_dark,
                 settings,
             );
-            crate::widgets::error_icon(
+            sqyre_ui::widgets::error_icon(
                 ui,
                 &format!(
                     "{} requires the desktop app.",
@@ -460,8 +460,8 @@ impl DataEditor {
         {
             use crate::data_editor_preview::variant_display_label;
             use crate::pickers::CoordKind;
-            use crate::widgets::match_settings;
             use sqyre_domain::CoordinateRef;
+            use sqyre_ui::widgets::match_settings;
 
             if self.nav.selected_entity.is_none() {
                 self.match_check.stop_compute();
@@ -478,7 +478,7 @@ impl DataEditor {
                 CoordKind::SearchArea,
                 &ref_val,
                 pickers::CoordRefFieldOpts {
-                    icon: crate::model_icons::SEARCH_AREA,
+                    icon: sqyre_ui::icons::SEARCH_AREA,
                     pick_tip: "Pick search area or collection cell…",
                     display: reference.as_str(),
                     program: reference.program(),
@@ -510,7 +510,7 @@ impl DataEditor {
                     let mut label =
                         variant_display_label(&self.match_check.settings.variant).to_string();
                     let labels: Vec<&str> = variants.iter().map(|(_, l)| l.as_str()).collect();
-                    crate::widgets::combo_str(
+                    sqyre_ui::widgets::combo_str(
                         ui,
                         egui_phosphor::regular::STACK,
                         "Variant",
@@ -534,12 +534,12 @@ impl DataEditor {
                 &mut self.match_check.settings.match_method,
                 false,
             );
-            crate::widgets::advanced_section(ui, "de_matchcheck_match", |ui| {
+            sqyre_ui::layout::advanced_section(ui, "de_matchcheck_match", |ui| {
                 match_settings::paint_match_method(ui, &mut self.match_check.settings.match_method);
                 match_settings::paint_plane_flip(ui, &mut self.match_check.settings.plane_flip);
             });
             help::tip(
-                crate::widgets::wrap_unit(ui, |ui| {
+                sqyre_ui::layout::wrap_unit(ui, |ui| {
                     self.paint_monitor_slot(ui);
                 })
                 .response,
@@ -603,7 +603,7 @@ impl DataEditor {
                 } else {
                     "Resume live preview"
                 };
-                if crate::widgets::icon_toggle(
+                if sqyre_ui::widgets::icon_toggle(
                     ui,
                     &mut live,
                     tip,
@@ -634,7 +634,7 @@ impl DataEditor {
                     && can_compute
                     && self.match_check.cache.is_none()
                 {
-                    crate::widgets::brand_spinner(ui);
+                    sqyre_ui::widgets::brand_spinner(ui);
                     ui.weak("Computing heatmap…");
                 }
             });
@@ -659,7 +659,7 @@ impl DataEditor {
             const FILL_SLACK: f32 = 1.0;
             let preview_h = (ui.available_height() - FILL_SLACK).max(120.0);
             let mut hover: Option<super::match_check::MatchCheckHover> = None;
-            let preview_w = (crate::widgets::visible_width(ui) - FILL_SLACK).max(1.0);
+            let preview_w = (sqyre_ui::layout::visible_width(ui) - FILL_SLACK).max(1.0);
             ui.allocate_ui_with_layout(
                 egui::vec2(preview_w, preview_h),
                 egui::Layout::top_down(egui::Align::Min),
@@ -742,7 +742,7 @@ impl DataEditor {
                     cache.data.tmpl_h,
                 );
                 if cache.data.mask_missing {
-                    crate::widgets::warn_icon(
+                    sqyre_ui::widgets::warn_icon(
                         ui,
                         "Mask image missing or unreadable — preview ran unmasked.",
                     );

@@ -33,7 +33,7 @@ pub(crate) fn new_overlay_button_id() -> String {
 }
 
 pub(crate) fn rgba_color(c: [u8; 4]) -> eframe::egui::Color32 {
-    crate::theme::rgba(c)
+    sqyre_ui::theme::rgba(c)
 }
 
 /// `#rrggbb` for persist, or empty when it matches the theme default.
@@ -295,7 +295,7 @@ mod tests {
 
     #[test]
     fn item_tag_completion_filters() {
-        let opts = crate::widgets::tags::tag_completion_options(
+        let opts = sqyre_ui::widgets::tags::tag_completion_options(
             "hel",
             &["healing".into()],
             &[

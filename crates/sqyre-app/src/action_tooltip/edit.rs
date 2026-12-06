@@ -14,20 +14,21 @@ use self::edit_pickers::{
     cells_picker_row, paint_coord_preview, picker_display_row, point_picker_row,
 };
 use super::sections::{tip_advanced, tip_section, tip_wrapped_section};
-use super::{help, help as h};
 use crate::icon_cache::IconCache;
 use crate::paint_ctx::{EditFieldsCtx, RecordBridges};
 use crate::pickers::{self, ActivePicker};
 use crate::preview_tooltip::PreviewKind;
 use crate::tree_chrome;
 use crate::var_pills::{self};
-use crate::widgets::{combo_enum, drag_field, text_field, wrap_unit, wrapped_row, W_TEXT, W_VAR};
 use eframe::egui;
 use sqyre_domain::{
     Action, ActionKind, ItemSortBy, ItemSortThen, MAX_SMOOTH_DELAY_MS, MAX_TYPE_DELAY_MS,
     MIN_SMOOTH_DELAY_MS, MIN_TYPE_DELAY_MS,
 };
 use sqyre_persist::CatalogView;
+use sqyre_ui::layout::{wrap_unit, wrapped_row};
+use sqyre_ui::widgets::{combo_enum, drag_field, text_field, W_TEXT, W_VAR};
+use sqyre_ui::{help, help as h};
 
 /// Why a tooltip-edit draft cannot be applied to live.
 #[derive(Debug, thiserror::Error)]
@@ -138,7 +139,7 @@ pub fn paint_edit_fields(
                         let record_enabled = !hotkey_record.is_open() && !key_record.is_open();
                         let mut record_clicked = false;
                         let mut trailing = |ui: &mut egui::Ui| {
-                            if crate::widgets::record_icon_button(
+                            if sqyre_ui::widgets::record_icon_button(
                                 ui,
                                 "Record continue chord",
                                 record_enabled,
@@ -176,10 +177,10 @@ pub fn paint_edit_fields(
                 // ScrollArea's unbounded height and ratchets the tip to the screen.
                 ui.horizontal(|ui| {
                     help::tip(
-                        crate::widgets::mouse_button_picker(ui, button),
+                        sqyre_ui::widgets::mouse_button_picker(ui, button),
                         h::CLICK_BUTTON,
                     );
-                    crate::widgets::press_state_column(ui, state, h::CLICK_STATE);
+                    sqyre_ui::widgets::press_state_column(ui, state, h::CLICK_STATE);
                 });
             });
         }
@@ -198,14 +199,18 @@ pub fn paint_edit_fields(
                 // Own unit so the button wraps below the field instead of
                 // overflowing the tip's clip on narrow panels.
                 wrap_unit(ui, |ui| {
-                    if crate::widgets::record_icon_button(ui, "Record a key", !key_record.is_open())
-                        .clicked()
+                    if sqyre_ui::widgets::record_icon_button(
+                        ui,
+                        "Record a key",
+                        !key_record.is_open(),
+                    )
+                    .clicked()
                     {
                         key_record.open(macro_hotkeys);
                     }
                 });
                 wrap_unit(ui, |ui| {
-                    crate::widgets::press_state_column(ui, state, h::KEY_STATE);
+                    sqyre_ui::widgets::press_state_column(ui, state, h::KEY_STATE);
                 });
             });
         }
@@ -285,21 +290,21 @@ pub fn paint_edit_fields(
             // Stack vertically; path wraps so long executables stay inside the tip.
             if !*previous {
                 tip_section(ui, |ui| {
-                    crate::widgets::text_field_opts(
+                    sqyre_ui::widgets::text_field_opts(
                         ui,
-                        crate::model_icons::WINDOW,
+                        sqyre_ui::icons::WINDOW,
                         "Window title",
                         h::FOCUS_TITLE,
                         window_title,
-                        crate::widgets::TextFieldOpts {
+                        sqyre_ui::widgets::TextFieldOpts {
                             width: f32::INFINITY,
                         },
                     );
                     let mut pick = false;
-                    crate::widgets::pair_leading(
+                    sqyre_ui::layout::pair_leading(
                         ui,
                         |ui| {
-                            pick = crate::widgets::entity_pick_button(
+                            pick = sqyre_ui::widgets::entity_pick_button(
                                 ui,
                                 egui_phosphor::regular::TERMINAL_WINDOW,
                                 "Pick process window…",
@@ -318,7 +323,7 @@ pub fn paint_edit_fields(
                             if process_path.contains(['\n', '\r']) {
                                 process_path.retain(|c| c != '\n' && c != '\r');
                             }
-                            let width = crate::widgets::fields::finite_room(ui).max(24.0);
+                            let width = sqyre_ui::widgets::fields::finite_room(ui).max(24.0);
                             let path_rows = path_wrap_rows(width, process_path);
                             help::tip(
                                 ui.add(
@@ -342,7 +347,7 @@ pub fn paint_edit_fields(
             tip_wrapped_section(ui, |ui| {
                 if picker_display_row(
                     ui,
-                    crate::model_icons::MACRO,
+                    sqyre_ui::icons::MACRO,
                     "Macro",
                     h::RUN_MACRO,
                     macro_name.as_str(),
@@ -560,7 +565,7 @@ fn targets_editor(
     } = edit;
     wrapped_row(ui, |ui| {
         help::tip(ui.label(egui::RichText::new("Items").strong()), h::IS_ITEMS);
-        if crate::widgets::entity_pick_button(ui, crate::model_icons::ITEM, h::IS_ITEMS).clicked() {
+        if sqyre_ui::widgets::entity_pick_button(ui, sqyre_ui::icons::ITEM, h::IS_ITEMS).clicked() {
             *picker = ActivePicker::Items {
                 search: String::new(),
                 staged: targets.clone(),
@@ -605,12 +610,12 @@ fn targets_editor(
             h::IS_TAG_PRIORITY,
         );
         let program_icons = icons.program_name_icons(ui.ctx(), catalog);
-        let edit = crate::widgets::tag_chip_editor(
+        let edit = sqyre_ui::widgets::tag_chip_editor(
             ui,
             tag_priority,
             &mut draft,
             &suggestions,
-            crate::widgets::TagChipOptions {
+            sqyre_ui::widgets::TagChipOptions {
                 enabled: true,
                 show_add_button: true,
                 label_name: None,

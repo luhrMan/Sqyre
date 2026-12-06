@@ -107,20 +107,20 @@ impl EditorTab {
     }
 
     /// Semantic glyph prefixed onto command-palette tab choices. Entity tabs use the
-    /// canonical [`crate::model_icons`] glyph so the same model looks the same
+    /// canonical [`sqyre_ui::icons`] glyph so the same model looks the same
     /// app-wide.
     pub(crate) fn icon(self) -> &'static str {
         use egui_phosphor::regular::*;
         match self {
-            Self::Programs => crate::model_icons::PROGRAM,
-            Self::Items => crate::model_icons::ITEM,
-            Self::Masks => crate::model_icons::MASK,
+            Self::Programs => sqyre_ui::icons::PROGRAM,
+            Self::Items => sqyre_ui::icons::ITEM,
+            Self::Masks => sqyre_ui::icons::MASK,
             Self::ScreenCap => CAMERA,
             Self::MatchCheck => MAGNIFYING_GLASS,
-            Self::Points => crate::model_icons::POINT,
-            Self::SearchAreas => crate::model_icons::SEARCH_AREA,
-            Self::Atlases => crate::model_icons::ATLAS,
-            Self::Overlay => crate::model_icons::OVERLAY,
+            Self::Points => sqyre_ui::icons::POINT,
+            Self::SearchAreas => sqyre_ui::icons::SEARCH_AREA,
+            Self::Atlases => sqyre_ui::icons::ATLAS,
+            Self::Overlay => sqyre_ui::icons::OVERLAY,
         }
     }
 

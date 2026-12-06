@@ -2,8 +2,8 @@
 
 use super::geometry::{desktop_outline_rect, fit_display, panel_viewport_size, PreviewCoords};
 use super::{PreviewKind, PreviewTooltipCache, CAPTURE_PENDING, DISPLAY_MAX_H, DISPLAY_MAX_W};
-use crate::image_view::{self, ImageViewTransform};
 use eframe::egui::{self, TextureHandle, Vec2};
+use sqyre_ui::widgets::image_view::{self, ImageViewTransform};
 
 /// Point-marker ring radius in capture pixels (the raster ring sat near r = 7–8).
 const POINT_RING_RADIUS: f32 = 7.5;
@@ -24,7 +24,7 @@ impl PreviewTooltipCache {
             self.paint_app_shot_inline(ui);
         }
         #[cfg(not(target_os = "android"))]
-        crate::widgets::error_icon(ui, err);
+        sqyre_ui::widgets::error_icon(ui, err);
     }
 
     pub(super) fn paint_no_saved_screen_panel(
@@ -58,7 +58,7 @@ impl PreviewTooltipCache {
         let desired = panel_viewport_size(ui);
         let (rect, _) = ui.allocate_exact_size(desired, egui::Sense::hover());
         ui.painter()
-            .rect_filled(rect, 4.0, crate::theme::preview_status_fill());
+            .rect_filled(rect, 4.0, sqyre_ui::theme::preview_status_fill());
         let body = rect.shrink(12.0);
         let combo_w = (body.width() - 8.0).clamp(120.0, 360.0);
         ui.scope_builder(egui::UiBuilder::new().max_rect(body), |ui| {
@@ -86,7 +86,7 @@ impl PreviewTooltipCache {
         if self.shot.capture.is_some() {
             ui.label(self.shot.status.as_str());
         } else if !self.shot.status.is_empty() {
-            ui.colored_label(crate::theme::error_fg(), self.shot.status.as_str());
+            ui.colored_label(sqyre_ui::theme::error_fg(), self.shot.status.as_str());
         }
     }
 
@@ -205,16 +205,16 @@ fn paint_preview_status_waking(ui: &mut egui::Ui, caption: &str, err: &str, waki
     let box_size = image_view::fit_in_box_no_upscale(
         DISPLAY_MAX_W,
         DISPLAY_MAX_H,
-        crate::widgets::visible_content_width(ui),
+        sqyre_ui::layout::visible_content_width(ui),
         DISPLAY_MAX_H,
     );
     let (rect, _) = ui.allocate_exact_size(box_size, egui::Sense::click());
     ui.painter()
-        .rect_filled(rect, 4.0, crate::theme::preview_status_fill());
+        .rect_filled(rect, 4.0, sqyre_ui::theme::preview_status_fill());
     if waking {
         paint_wake_spinner(ui, rect);
     } else {
-        paint_preview_message(ui, rect, err, crate::theme::error_fg(), 0.0);
+        paint_preview_message(ui, rect, err, sqyre_ui::theme::error_fg(), 0.0);
     }
     ui.add(egui::Label::new(caption).wrap());
 }
@@ -232,15 +232,15 @@ fn paint_wake_spinner(ui: &mut egui::Ui, rect: egui::Rect) {
         egui::WidgetInfo::labeled(
             egui::WidgetType::ProgressIndicator,
             true,
-            crate::help_text::CAPTURE_WAKE,
+            sqyre_ui::help_text::CAPTURE_WAKE,
         )
     });
-    resp.on_hover_text(crate::help_text::CAPTURE_WAKE);
+    resp.on_hover_text(sqyre_ui::help_text::CAPTURE_WAKE);
     if ui.is_rect_visible(at) {
         let glyph = egui::Rect::from_center_size(at.center(), at.size() * 0.92);
-        sqyre_overlay::icons::paint_trace_spinner(ui, glyph, sqyre_ui::theme::accent());
+        sqyre_ui::widgets::paint_trace_spinner(ui, glyph, sqyre_ui::theme::accent());
         ui.ctx()
-            .request_repaint_after(sqyre_overlay::icons::SPINNER_TICK);
+            .request_repaint_after(sqyre_ui::widgets::SPINNER_TICK);
     }
 }
 
@@ -320,7 +320,7 @@ pub(super) fn paint_preview_panel_image(
     let content = image_view::image_content_rect(viewport, image_size, view.zoom, view.pan);
     {
         let painter = ui.painter_at(viewport);
-        painter.rect_filled(viewport, 0.0, crate::theme::preview_viewport_fill());
+        painter.rect_filled(viewport, 0.0, sqyre_ui::theme::preview_viewport_fill());
         image_view::paint_checkerboard(
             &painter,
             content,
@@ -350,7 +350,7 @@ pub(super) fn paint_preview_panel_placeholder(
     // the middle is what opens the error (see `attach_preview_error_icon`).
     let (rect, _) = ui.allocate_exact_size(desired, egui::Sense::hover());
     ui.painter()
-        .rect_filled(rect, 4.0, crate::theme::preview_status_fill());
+        .rect_filled(rect, 4.0, sqyre_ui::theme::preview_status_fill());
     if err == CAPTURE_PENDING {
         paint_wake_spinner(ui, rect);
     } else {
@@ -369,10 +369,10 @@ fn paint_blinking_marker(painter: &egui::Painter, content: egui::Rect, marker: P
     if !content.is_positive() || !marker_in_frame(marker) {
         return;
     }
-    if !crate::image_view::preview_marker_blink_on(painter.ctx()) {
+    if !sqyre_ui::widgets::image_view::preview_marker_blink_on(painter.ctx()) {
         return;
     }
-    let color = crate::theme::preview_grid_stroke();
+    let color = sqyre_ui::theme::preview_grid_stroke();
     let (sx, sy) = marker_scale(content, marker);
     let scale = (sx + sy) * 0.5;
     let stroke_px = match marker {
@@ -478,7 +478,7 @@ mod tests {
                 paint_preview_status_waking(ui, "point", CAPTURE_PENDING, true);
             });
         h.run_steps(1);
-        h.get_by_label(crate::help_text::CAPTURE_WAKE);
+        h.get_by_label(sqyre_ui::help_text::CAPTURE_WAKE);
     }
 
     fn input(screen: egui::Rect, time: f64, events: Vec<egui::Event>) -> egui::RawInput {
@@ -692,7 +692,7 @@ mod tests {
         let bound = egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(220.0, 600.0));
         let out = ctx.run_ui(egui::RawInput::default(), |ui| {
             ui.scope_builder(egui::UiBuilder::new().max_rect(bound), |ui| {
-                crate::theme::framed_section(ui, |ui| {
+                sqyre_ui::theme::framed_section(ui, |ui| {
                     paint_preview(
                         ui,
                         &tex,
@@ -706,7 +706,7 @@ mod tests {
                         },
                     );
                 });
-                crate::theme::framed_section(ui, |ui| {
+                sqyre_ui::theme::framed_section(ui, |ui| {
                     paint_preview_status(ui, "cap", "failed");
                 });
             });
@@ -742,7 +742,7 @@ mod tests {
             src_h: 100,
         };
         let shapes = paint_marker_at(0.0, marker);
-        let color = crate::theme::preview_grid_stroke();
+        let color = sqyre_ui::theme::preview_grid_stroke();
         let outline = shapes.iter().find_map(|c| match &c.shape {
             egui::Shape::Rect(r) if r.stroke.color == color => Some(r),
             _ => None,
@@ -770,7 +770,7 @@ mod tests {
         };
         let content = egui::Rect::from_min_size(egui::pos2(10.0, 20.0), egui::vec2(100.0, 100.0));
         let shapes = paint_marker_in(0.0, content, marker);
-        let color = crate::theme::preview_grid_stroke();
+        let color = sqyre_ui::theme::preview_grid_stroke();
         let circle = shapes.iter().find_map(|c| match &c.shape {
             egui::Shape::Circle(circle) if circle.stroke.color == color => Some(circle),
             _ => None,

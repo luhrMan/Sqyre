@@ -1,13 +1,13 @@
 //! Window top bar (brand / macro identity), footer (delay / hotkey / builders), and action chrome.
 
-use crate::help_text as ht;
 use crate::macro_meta::collect_macro_tag_completions;
-use crate::theme;
 use crate::SqyreApp;
 use eframe::egui::{self, Color32};
 use sqyre_hotkeys::{format_hotkey, HotkeyTrigger};
 use sqyre_persist::CatalogView;
+use sqyre_ui::help_text as ht;
 use sqyre_ui::model::action_pastel_color;
+use sqyre_ui::theme;
 use std::sync::atomic::Ordering;
 
 /// Compact toolbar control: icon glyph + hover label.
@@ -23,7 +23,10 @@ fn toolbar_icon_colored(
     enabled: bool,
     color: Option<Color32>,
 ) -> egui::Response {
-    ui.add_enabled(enabled, crate::widgets::IconButton::new(glyph, tip, color))
+    ui.add_enabled(
+        enabled,
+        sqyre_ui::widgets::IconButton::new(glyph, tip, color),
+    )
 }
 
 /// Page-specific widgets populating the middle of toolbar row 1.
@@ -54,7 +57,7 @@ fn app_top_row1_macro(app: &mut SqyreApp, ui: &mut egui::Ui) {
 /// Data Editor row-1 middle: screen-click + status banner.
 fn app_top_row1_data_editor(app: &mut SqyreApp, ui: &mut egui::Ui) {
     if let Some(msg) = app.hotkey.screen_click.status_label() {
-        ui.colored_label(crate::theme::accent(), msg);
+        ui.colored_label(sqyre_ui::theme::accent(), msg);
         ui.ctx().request_repaint();
     }
     app.data_editor.status_banner.paint(ui);
@@ -63,13 +66,13 @@ fn app_top_row1_data_editor(app: &mut SqyreApp, ui: &mut egui::Ui) {
 /// Permanent window chrome populating the top-right of toolbar row 1.
 pub(crate) fn app_top_window(app: &mut SqyreApp, ui: &mut egui::Ui, undecorated: bool) {
     if undecorated {
-        crate::window_frame::window_control_buttons(ui);
+        sqyre_ui::layout::window_frame::window_control_buttons(ui);
     }
     show_update_banner(app, ui);
 }
 
 /// Brand / command palette hit target at the top-left of the window.
-/// Hit size matches [`crate::widgets::pair_row_height`] (name/tag pair frames);
+/// Hit size matches [`sqyre_ui::layout::pair_row_height`] (name/tag pair frames);
 /// hover/press/focus chrome comes from `sqyre_ui::widgets` shared icon chrome.
 /// While a macro runs the shield keeps its outline and the S becomes
 /// the animated trace spinner shared with overlay buttons and loading slots.
@@ -85,7 +88,7 @@ pub(crate) fn paint_brand_button(app: &mut SqyreApp, ui: &mut egui::Ui) -> egui:
     } else {
         ht::TB_PALETTE
     };
-    let side = crate::widgets::pair_row_height(ui);
+    let side = sqyre_ui::layout::pair_row_height(ui);
     let (hit_rect, icon_resp) =
         ui.allocate_exact_size(egui::Vec2::splat(side), egui::Sense::click());
     let icon_resp = icon_resp
@@ -127,11 +130,11 @@ pub(crate) fn paint_brand_button(app: &mut SqyreApp, ui: &mut egui::Ui) -> egui:
                     hit_rect.height() * (104.25 / 128.0),
                 ),
         );
-        sqyre_overlay::icons::paint_trace_spinner(ui, s_rect, sqyre_ui::theme::accent());
+        sqyre_ui::widgets::paint_trace_spinner(ui, s_rect, sqyre_ui::theme::accent());
         // Pace like the run-glow pulse — a bare request_repaint can be
         // dropped on an idle window (see hotkey_wake), freezing the icon.
         ui.ctx()
-            .request_repaint_after(sqyre_overlay::icons::SPINNER_TICK);
+            .request_repaint_after(sqyre_ui::widgets::SPINNER_TICK);
     } else {
         let tex = app.assets.icon_cache.sqyre_fallback(ui.ctx());
         ui.painter().image(
@@ -154,7 +157,7 @@ fn paint_name_and_tags(app: &mut SqyreApp, ui: &mut egui::Ui, idx: usize, meta_e
         .map(|e| format!("Validation: {e}"));
     // Left of the Name widget (same mid strip as name/tags).
     if let Some(err) = &validation_err {
-        crate::widgets::error_icon(ui, err);
+        sqyre_ui::widgets::error_icon(ui, err);
     }
     app.workspace
         .macro_meta
@@ -203,9 +206,9 @@ fn paint_run_glow(
     color: egui::Color32,
     animate: bool,
 ) {
-    let pulse = crate::widgets::glow_pulse_if(ui, animate);
+    let pulse = sqyre_ui::widgets::glow_pulse_if(ui, animate);
     let rounding = ui.visuals().widgets.inactive.corner_radius;
-    let halo = crate::widgets::glow_halo_shapes(rect, rounding, color, pulse);
+    let halo = sqyre_ui::widgets::glow_halo_shapes(rect, rounding, color, pulse);
     ui.painter().set(slot, egui::Shape::Vec(halo));
 }
 
@@ -276,7 +279,7 @@ fn paint_run_stop(app: &mut SqyreApp, ui: &mut egui::Ui, running: bool) {
             app.start_macro(ui.ctx());
         }
     }
-    crate::widgets::section_separator(ui);
+    sqyre_ui::layout::section_separator(ui);
 }
 
 fn show_update_banner(app: &mut SqyreApp, ui: &mut egui::Ui) {
@@ -319,7 +322,8 @@ pub fn show_meta_and_hotkey(app: &mut SqyreApp) -> bool {
 /// Returns `true` when the hotkey floater should close (record modal opened).
 fn paint_hotkey_controls(app: &mut SqyreApp, ui: &mut egui::Ui, idx: usize, running: bool) -> bool {
     let mut dismiss_floater = false;
-    if crate::widgets::record_icon_button(ui, "Record a global hotkey chord", !running).clicked() {
+    if sqyre_ui::widgets::record_icon_button(ui, "Record a global hotkey chord", !running).clicked()
+    {
         app.hotkey_record.open(&app.run_session.macro_hotkeys);
         // Record opens a separate modal — dismiss the floater so it does not
         // linger under the recorder (nested-popups: parent closes when leaving).
@@ -328,7 +332,7 @@ fn paint_hotkey_controls(app: &mut SqyreApp, ui: &mut egui::Ui, idx: usize, runn
     if toolbar_icon_colored(
         ui,
         egui_phosphor::regular::ERASER,
-        crate::action_tooltip::help::META_HOTKEY_CLEAR,
+        sqyre_ui::help::META_HOTKEY_CLEAR,
         !running && !app.workspace.macros[idx].hotkey.is_empty(),
         Some(theme::MACRO_STOP),
     )
@@ -340,14 +344,14 @@ fn paint_hotkey_controls(app: &mut SqyreApp, ui: &mut egui::Ui, idx: usize, runn
     let mut on_press =
         HotkeyTrigger::parse(&app.workspace.macros[idx].hotkey_trigger) == HotkeyTrigger::Press;
     let tip = if on_press {
-        crate::action_tooltip::help::META_HOTKEY_PRESS
+        sqyre_ui::help::META_HOTKEY_PRESS
     } else {
-        crate::action_tooltip::help::META_HOTKEY_RELEASE
+        sqyre_ui::help::META_HOTKEY_RELEASE
     };
     let toggled = ui
         .add_enabled(
             !running,
-            crate::widgets::IconToggle::new(
+            sqyre_ui::widgets::IconToggle::new(
                 &mut on_press,
                 tip,
                 egui_phosphor::regular::HAND_TAP,
@@ -487,7 +491,7 @@ pub fn action_toolbar(
         {
             app.run_command(ui.ctx(), CommandKind::OpenAddActionPicker);
         }
-        if crate::widgets::record_icon_button(ui, "Record actions (Esc to finish)", !running)
+        if sqyre_ui::widgets::record_icon_button(ui, "Record actions (Esc to finish)", !running)
             .clicked()
             && app.macro_record.open(
                 &app.run_session.macro_hotkeys,
@@ -504,7 +508,7 @@ pub fn action_toolbar(
         if toolbar_icon_colored(ui, "x", "Variables", true, Some(vars_color)).clicked() {
             app.run_command(ui.ctx(), CommandKind::OpenVariables);
         }
-        crate::widgets::section_separator(ui);
+        sqyre_ui::layout::section_separator(ui);
         if toolbar_icon(ui, "📄", "Copy (Ctrl+C)", can_copy && !running).clicked() {
             app.run_command(ui.ctx(), CommandKind::CopySelection);
         }
@@ -544,12 +548,12 @@ mod tests {
         let mut app = crate::SqyreApp::for_tests();
         let ctx = eframe::egui::Context::default();
         crate::settings::SettingsUi::install_fonts(&ctx, &sqyre_persist::UserSettings::default());
-        crate::theme::apply(&ctx);
+        sqyre_ui::theme::apply(&ctx);
         crate::settings::SettingsUi::apply_appearance(&ctx, app.settings_ui.settings());
         let mut expected = 0.0;
         let mut brand_h = 0.0;
         let out = ctx.run_ui(eframe::egui::RawInput::default(), |ui| {
-            expected = crate::widgets::pair_row_height(ui);
+            expected = sqyre_ui::layout::pair_row_height(ui);
             brand_h = super::paint_brand_button(&mut app, ui).height();
         });
         out.drop_without_applying_deltas();
@@ -566,7 +570,7 @@ mod tests {
         app.workspace.macros[0].name = "Header stack sample".into();
         let ctx = eframe::egui::Context::default();
         crate::settings::SettingsUi::install_fonts(&ctx, &sqyre_persist::UserSettings::default());
-        crate::theme::apply(&ctx);
+        sqyre_ui::theme::apply(&ctx);
         crate::settings::SettingsUi::apply_appearance(&ctx, app.settings_ui.settings());
         let screen = eframe::egui::Rect::from_min_size(
             eframe::egui::Pos2::ZERO,
@@ -663,7 +667,7 @@ mod tests {
         app.workspace.macros[0].name = "bad~name".into();
         let ctx = eframe::egui::Context::default();
         crate::settings::SettingsUi::install_fonts(&ctx, &sqyre_persist::UserSettings::default());
-        crate::theme::apply(&ctx);
+        sqyre_ui::theme::apply(&ctx);
         crate::settings::SettingsUi::apply_appearance(&ctx, app.settings_ui.settings());
         let screen = eframe::egui::Rect::from_min_size(
             eframe::egui::Pos2::ZERO,
@@ -709,7 +713,7 @@ mod tests {
         app.workspace.macro_meta.open_delay_for_tests();
         let ctx = eframe::egui::Context::default();
         crate::settings::SettingsUi::install_fonts(&ctx, &sqyre_persist::UserSettings::default());
-        crate::theme::apply(&ctx);
+        sqyre_ui::theme::apply(&ctx);
         crate::settings::SettingsUi::apply_appearance(&ctx, app.settings_ui.settings());
         let screen = eframe::egui::Rect::from_min_size(
             eframe::egui::Pos2::ZERO,
@@ -793,7 +797,7 @@ mod tests {
         app.workspace.macros[0].hotkey = vec!["ctrl".into(), "shift".into(), "f1".into()];
         let ctx = eframe::egui::Context::default();
         crate::settings::SettingsUi::install_fonts(&ctx, &sqyre_persist::UserSettings::default());
-        crate::theme::apply(&ctx);
+        sqyre_ui::theme::apply(&ctx);
         crate::settings::SettingsUi::apply_appearance(&ctx, app.settings_ui.settings());
         let screen = eframe::egui::Rect::from_min_size(
             eframe::egui::Pos2::ZERO,
@@ -859,7 +863,7 @@ mod tests {
         *app.run_session.state.status.lock() = "Running Demo…".into();
         let ctx = eframe::egui::Context::default();
         crate::settings::SettingsUi::install_fonts(&ctx, &sqyre_persist::UserSettings::default());
-        crate::theme::apply(&ctx);
+        sqyre_ui::theme::apply(&ctx);
         crate::settings::SettingsUi::apply_appearance(&ctx, app.settings_ui.settings());
         let screen = eframe::egui::Rect::from_min_size(
             eframe::egui::Pos2::ZERO,
@@ -926,7 +930,7 @@ mod tests {
         *app.run_session.state.status.lock() = "Running Demo…".into();
         let ctx = eframe::egui::Context::default();
         crate::settings::SettingsUi::install_fonts(&ctx, &sqyre_persist::UserSettings::default());
-        crate::theme::apply(&ctx);
+        sqyre_ui::theme::apply(&ctx);
         crate::settings::SettingsUi::apply_appearance(&ctx, app.settings_ui.settings());
         let screen = eframe::egui::Rect::from_min_size(
             eframe::egui::Pos2::ZERO,

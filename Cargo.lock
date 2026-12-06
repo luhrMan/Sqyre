@@ -5244,7 +5244,6 @@ dependencies = [
  "ksni",
  "parking_lot 0.13.0",
  "rayon",
- "resvg",
  "rfd",
  "rodio",
  "serde_json",
@@ -5465,7 +5464,9 @@ version = "0.1.0"
 dependencies = [
  "egui",
  "egui-phosphor",
+ "egui_kittest",
  "parking_lot 0.13.0",
+ "resvg",
  "sqyre-domain",
  "sqyre-varref",
 ]

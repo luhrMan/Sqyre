@@ -21,11 +21,11 @@
 //! during recording (GSR-style) so portal captures exclude Sqyre; selection uses the
 //! translucent input cover and a deferred HUD viewport.
 
-use crate::theme;
 use eframe::egui::{self, Pos2, TextStyle, Vec2, ViewportBuilder, ViewportClass, ViewportId};
 use sqyre_capture::{SelectionGrab, SelectionOutline};
 use sqyre_hotkeys::ScreenClickBridge;
 use sqyre_ports::{event_log, mark_site, DesktopRect};
+use sqyre_ui::theme;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::thread::{self, JoinHandle};
@@ -42,7 +42,7 @@ const HUD_PAD_X: f32 = 12.0 * 2.0;
 /// Vertical label pad (`8.0` × 2).
 const HUD_PAD_Y: f32 = 8.0 * 2.0;
 /// Width floor — same compact floater rung as tips / small dialogs.
-const HUD_MIN_W: f32 = crate::widgets::FLOATER_MIN_COMPACT[0];
+const HUD_MIN_W: f32 = sqyre_ui::layout::FLOATER_MIN_COMPACT[0];
 /// Single-line banner height floor (`8.0` × 4 + `4.0`).
 const HUD_MIN_H: f32 = 8.0 * 4.0 + 4.0;
 /// Frame stroke is drawn outside the content; include it in the OS window size.
@@ -881,7 +881,7 @@ fn hud_position(monitor: DesktopRect, at_top: bool, hud_w: f32, hud_h: f32, ppp:
 
 fn hud_frame(_ctx: &egui::Context) -> egui::Frame {
     egui::Frame::NONE
-        .fill(crate::theme::overlay_panel_fill())
+        .fill(sqyre_ui::theme::overlay_panel_fill())
         .stroke(egui::Stroke::new(HUD_STROKE, theme::accent()))
         .corner_radius(egui::CornerRadius::same(
             crate::overlay_chrome::PANEL_CORNER,
@@ -968,7 +968,7 @@ mod tests {
         assert_eq!(HUD_MARGIN, 12.0);
         assert_eq!(HUD_PAD_X, 12.0 * 2.0);
         assert_eq!(HUD_PAD_Y, 8.0 * 2.0);
-        assert_eq!(HUD_MIN_W, crate::widgets::FLOATER_MIN_COMPACT[0]);
+        assert_eq!(HUD_MIN_W, sqyre_ui::layout::FLOATER_MIN_COMPACT[0]);
         assert_eq!(HUD_MIN_H, 8.0 * 4.0 + 4.0);
         assert_eq!(HUD_STROKE, crate::overlay_chrome::HAIRLINE);
         assert_eq!(HUD_WIDTH_SLACK, 8.0 * 10.0);

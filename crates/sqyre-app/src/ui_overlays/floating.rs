@@ -11,7 +11,7 @@ use super::overlay_sync::action_display_name;
 pub fn show_logs_window(
     app: &mut SqyreApp,
     ctx: &egui::Context,
-    pending_scale: Option<&crate::widgets::ViewportScaleEvent>,
+    pending_scale: Option<&sqyre_ui::layout::ViewportScaleEvent>,
 ) {
     let Some(action_id) = app.run_session.logs_window else {
         return;
@@ -93,8 +93,8 @@ const PROJECTION_GATE_POLL: std::time::Duration = std::time::Duration::from_mill
 #[cfg(all(feature = "native-runtime", target_os = "android"))]
 fn show_projection_run_gate(app: &mut SqyreApp, ctx: &egui::Context) {
     use crate::app_run::{PendingProjectionRun, ProjectionGate};
-    use crate::widgets::{ConfirmCancel, ConfirmChoice, ConfirmKind};
     use sqyre_android::{bridge, frames, Projection};
+    use sqyre_ui::widgets::{ConfirmCancel, ConfirmChoice, ConfirmKind};
 
     if app.lifecycle.pending_projection_run.is_none() {
         if let Some(macro_name) = crate::app_run::take_android_projection_request() {
@@ -134,7 +134,7 @@ fn show_projection_run_gate(app: &mut SqyreApp, ctx: &egui::Context) {
     let id = egui::Id::new("sqyre_projection_run_gate");
     let mut request = false;
     let mut cancel = false;
-    crate::widgets::show_modal_popup(ctx, id, |ui, _| {
+    sqyre_ui::layout::show_modal_popup(ctx, id, |ui, _| {
         ui.label(
             egui::RichText::new("Screen recording needed")
                 .strong()
@@ -157,7 +157,7 @@ fn show_projection_run_gate(app: &mut SqyreApp, ctx: &egui::Context) {
                     .weak()
                     .small(),
                 );
-                match crate::widgets::confirm_cancel_row(ui, "Continue", true) {
+                match sqyre_ui::widgets::confirm_cancel_row(ui, "Continue", true) {
                     ConfirmCancel::Confirm => request = true,
                     ConfirmCancel::Cancel => cancel = true,
                     ConfirmCancel::None => {}
@@ -165,19 +165,19 @@ fn show_projection_run_gate(app: &mut SqyreApp, ctx: &egui::Context) {
             }
             ProjectionGate::Waiting => {
                 ui.horizontal(|ui| {
-                    crate::widgets::brand_spinner(ui);
+                    sqyre_ui::widgets::brand_spinner(ui);
                     ui.weak("Waiting for Android's screen recording prompt…");
                 });
-                cancel = crate::widgets::dismiss_row(ui, true);
+                cancel = sqyre_ui::layout::dismiss_row(ui, true);
             }
             ProjectionGate::Denied => {
-                crate::widgets::warn_icon(ui, "Screen recording was declined.");
+                sqyre_ui::widgets::warn_icon(ui, "Screen recording was declined.");
                 ui.label(
                     egui::RichText::new(format!("\"{macro_name}\" cannot run without it."))
                         .weak()
                         .small(),
                 );
-                match crate::widgets::confirm_choice_row(
+                match sqyre_ui::widgets::confirm_choice_row(
                     ui,
                     &[("Try again", ConfirmKind::Primary)],
                     Some(0),

@@ -1,10 +1,10 @@
 //! CPU rasterizer for native overlay buttons (colors, radius, Phosphor icon).
 
-use crate::brand_s;
 use egui_phosphor::Variant;
 #[cfg(any(target_os = "linux", target_os = "windows"))]
 use fontdue::layout::{CoordinateSystem, Layout, LayoutSettings, TextStyle};
 use fontdue::Font;
+use sqyre_ui::theme::brand_s;
 use std::sync::OnceLock;
 
 /// Raster tip pad (paint). Shared spacing tokens removed.

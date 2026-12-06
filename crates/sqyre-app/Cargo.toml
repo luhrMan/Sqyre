@@ -46,7 +46,6 @@ egui = { workspace = true }
 egui-phosphor = { workspace = true }
 egui_ltreeview = { workspace = true }
 image = { workspace = true }
-resvg = { workspace = true }
 sqyre-domain = { path = "../sqyre-domain" }
 sqyre-ui = { path = "../sqyre-ui" }
 sqyre-ports = { path = "../sqyre-ports" }
@@ -96,6 +95,7 @@ sqyre-android = { path = "../sqyre-android" }
 winit = { version = "0.30", features = ["android-native-activity"] }
 
 [dev-dependencies]
+sqyre-ui = { path = "../sqyre-ui", features = ["test-util"] }
 tempfile = { workspace = true }
 egui_kittest = { version = "0.36", features = ["wgpu", "snapshot", "eframe"] }
 image = { workspace = true }

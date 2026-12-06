@@ -342,10 +342,10 @@ impl SettingsUi {
                     self.settings.runtime.panic_key.trim().to_string()
                 };
                 ui.label(egui::RichText::new(label).monospace());
-                if crate::widgets::record_icon_button(ui, ht::SET_PANIC_KEY, true).clicked() {
+                if sqyre_ui::widgets::record_icon_button(ui, ht::SET_PANIC_KEY, true).clicked() {
                     self.panic_record.open(macro_hotkeys);
                 }
-                if crate::widgets::icon_button(
+                if sqyre_ui::widgets::icon_button(
                     ui,
                     egui_phosphor::regular::ARROW_COUNTER_CLOCKWISE,
                     "Reset panic key to Esc",
@@ -355,7 +355,7 @@ impl SettingsUi {
                     self.settings.runtime.panic_key = "esc".to_string();
                     self.mark_dirty();
                 }
-                if crate::widgets::clear_icon_button(ui, "Disable panic/stop key").clicked() {
+                if sqyre_ui::widgets::clear_icon_button(ui, "Disable panic/stop key").clicked() {
                     self.settings.runtime.panic_key.clear();
                     self.mark_dirty();
                 }
@@ -367,11 +367,11 @@ impl SettingsUi {
                 ui.label("Hotkey pressed while its macro is running:")
                     .on_hover_text(ht::SET_RETRIGGER);
                 let mut policy = self.settings.runtime.hotkey_while_running;
-                crate::widgets::show_combo_ui(
+                sqyre_ui::widgets::show_combo_ui(
                     ui,
                     "settings_hotkey_while_running",
                     policy.label(),
-                    crate::widgets::ComboUiOpts::default(),
+                    sqyre_ui::widgets::ComboUiOpts::default(),
                     |ui| {
                         for p in HotkeyWhileRunning::ALL {
                             ui.selectable_value(&mut policy, p, p.label());
@@ -392,11 +392,11 @@ impl SettingsUi {
                 let mut trigger = sqyre_hotkeys::HotkeyTrigger::parse(
                     &self.settings.runtime.default_hotkey_trigger,
                 );
-                crate::widgets::show_combo_ui(
+                sqyre_ui::widgets::show_combo_ui(
                     ui,
                     "settings_default_hotkey_trigger",
                     trigger.as_str(),
-                    crate::widgets::ComboUiOpts::default(),
+                    sqyre_ui::widgets::ComboUiOpts::default(),
                     |ui| {
                         ui.selectable_value(
                             &mut trigger,
@@ -466,7 +466,7 @@ impl SettingsUi {
                 let mut v = self.settings.runtime.log_image_max_edge;
                 if ui
                     .add(
-                        crate::widgets::num_entry(&mut v)
+                        sqyre_ui::widgets::num_entry(&mut v)
                             .range(
                                 sqyre_persist::MIN_LOG_IMAGE_MAX_EDGE
                                     ..=sqyre_persist::MAX_LOG_IMAGE_MAX_EDGE,
@@ -489,7 +489,7 @@ impl SettingsUi {
                 if ui
                     .add_enabled(
                         saved > 0,
-                        crate::widgets::IconButton::new(
+                        sqyre_ui::widgets::IconButton::new(
                             egui_phosphor::regular::ARROW_COUNTER_CLOCKWISE,
                             ht::SET_RESET_ACTION_DEFAULTS,
                             None,

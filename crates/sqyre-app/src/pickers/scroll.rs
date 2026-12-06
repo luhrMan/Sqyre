@@ -17,7 +17,7 @@ pub enum ListNavAction {
 
 /// ↑↓ / Enter / Esc for an open list or picker. Prefer over ad-hoc `key_pressed`.
 pub fn poll_list_nav(ui: &mut egui::Ui) -> ListNavAction {
-    if crate::widgets::consume_escape(ui) {
+    if sqyre_ui::widgets::consume_escape(ui) {
         ListNavAction::Cancel
     } else if ui.input_mut(|i| i.consume_key(Modifiers::NONE, Key::ArrowDown)) {
         ListNavAction::Down
@@ -152,8 +152,8 @@ pub fn picker_searchable_scroll_ex(
         // row then exists only for the trailing buttons.
         let has_search = opts.hint_text.is_some();
         if has_search || trailing.is_some() {
-            crate::widgets::show_overflow(ui, "picker_search_row", 1.0, |ui| {
-                crate::widgets::fill_row(
+            sqyre_ui::layout::show_overflow(ui, "picker_search_row", 1.0, |ui| {
+                sqyre_ui::widgets::fill_row(
                     ui,
                     |ui| {
                         if let Some(trailing) = trailing.as_mut() {
@@ -166,10 +166,10 @@ pub fn picker_searchable_scroll_ex(
                         }
                         // Fill leftover width without a fixed TextEdit min (default ~200)
                         // that would floor the data-editor left pane above the split clamp.
-                        let out = crate::widgets::search_field(
+                        let out = sqyre_ui::widgets::search_field(
                             ui,
                             search,
-                            crate::widgets::SearchFieldOpts {
+                            sqyre_ui::widgets::SearchFieldOpts {
                                 hint: opts.hint_text.unwrap_or_default(),
                                 focus_id,
                                 clearable,
@@ -185,7 +185,7 @@ pub fn picker_searchable_scroll_ex(
             });
         }
         if let Some(below) = below_search.as_mut() {
-            crate::widgets::show_overflow(ui, "picker_below_search", 0.45, |ui| {
+            sqyre_ui::layout::show_overflow(ui, "picker_below_search", 0.45, |ui| {
                 below(ui);
             });
         }
@@ -200,14 +200,14 @@ pub fn picker_searchable_scroll_ex(
         popup_scroll_max_height(ui, opts.footer_reserve)
     } else {
         ui.available_height()
-            .max(crate::paint_metrics::MIN_SCROLL_BODY_H)
+            .max(sqyre_ui::layout::metrics::MIN_SCROLL_BODY_H)
     };
     // Bidirectional: vertical-only + auto_shrink(false) expands to content width
     // and can push dialog edges off-screen when the pane is narrow.
     // Viewport uses the full lane so the bar sits on the pane/separator edge;
     // body content stays left of the floating overlay.
     let max_w = ui.available_width().max(1.0);
-    let scroll = crate::widgets::show_dialog_scroll_mod(
+    let scroll = sqyre_ui::layout::show_dialog_scroll_mod(
         ui,
         max_w,
         max_h,
@@ -221,7 +221,7 @@ pub fn picker_searchable_scroll_ex(
             // same inset from the content budget so access nodes and paint agree.
             let left_inset = (ui.clip_rect().left() - ui.cursor().min.x).max(0.0);
             let content_w =
-                (crate::widgets::visible_content_width(ui).min(max_w) - left_inset).max(1.0);
+                (sqyre_ui::layout::visible_content_width(ui).min(max_w) - left_inset).max(1.0);
             let body_rect = egui::Rect::from_min_size(
                 ui.cursor().min + egui::vec2(left_inset, 0.0),
                 egui::vec2(content_w, ui.available_height().max(1.0)),
@@ -245,12 +245,12 @@ pub fn picker_searchable_scroll_ex(
 
 /// Finite height for scroll panes inside popup / dialog windows.
 ///
-/// Uses [`crate::widgets::visible_height`] so resizable dialogs fill with the
+/// Uses [`sqyre_ui::layout::visible_height`] so resizable dialogs fill with the
 /// window without treating leftover room toward Window `max_size` as a minimum
 /// (that ratchets the window open — see `fill_resize_body`).
 ///
 /// `footer_reserve` is space still to be laid out below the scroll (buttons, status).
 pub fn popup_scroll_max_height(ui: &egui::Ui, footer_reserve: f32) -> f32 {
-    (crate::widgets::visible_height(ui) - footer_reserve)
-        .max(crate::paint_metrics::MIN_SCROLL_BODY_H)
+    (sqyre_ui::layout::visible_height(ui) - footer_reserve)
+        .max(sqyre_ui::layout::metrics::MIN_SCROLL_BODY_H)
 }

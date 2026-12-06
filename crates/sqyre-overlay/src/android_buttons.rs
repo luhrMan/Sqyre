@@ -6,7 +6,6 @@
 //! of waiting for the next egui frame. While a macro is running and press-to-stop
 //! is on, the same tap calls [`sqyre_android::request_stop`].
 
-use crate::brand_s::SWEEP_PER_SEC;
 use crate::button_visibility::{clamp_origin, shown_buttons, AndroidButtonSpec};
 use crate::raster::{self, ButtonPaint};
 use crate::OverlayButtonMove;
@@ -17,6 +16,7 @@ use sqyre_android::{
 };
 use sqyre_capture::get_active_window;
 use sqyre_ports::note;
+use sqyre_ui::theme::brand_s::SWEEP_PER_SEC;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;

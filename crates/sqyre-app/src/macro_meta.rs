@@ -1,8 +1,8 @@
 //! Macro name, delay, and tags toolbar widgets.
 
-use crate::action_tooltip::help;
 use eframe::egui::{self, TextureHandle};
 use sqyre_domain::Macro;
+use sqyre_ui::help;
 use std::collections::HashMap;
 
 const DELAY_MIN: i32 = 0;
@@ -83,7 +83,7 @@ impl MacroMetaUi {
         let mut out = MetaMutations::default();
 
         let framed =
-            crate::widgets::pair_labeled(ui, egui_phosphor::regular::TEXT_T, "Name", |ui| {
+            sqyre_ui::layout::pair_labeled(ui, egui_phosphor::regular::TEXT_T, "Name", |ui| {
                 let edit = ui.add_enabled(
                     enabled,
                     egui::TextEdit::singleline(&mut self.name_draft)
@@ -92,7 +92,7 @@ impl MacroMetaUi {
                         .hint_text("Macro name"),
                 );
                 if let Some(err) = &self.name_error {
-                    crate::widgets::error_icon(ui, err);
+                    sqyre_ui::widgets::error_icon(ui, err);
                 }
                 edit
             });
@@ -157,10 +157,10 @@ impl MacroMetaUi {
             // One point of slack so rounding cannot push the tag past the clip.
             let budget = (avail - gap - tag_w - 1.0).max(1.0);
             let edit_limit = (budget - chrome).max(1.0);
-            let floor = crate::widgets::fields::name_edit_floor(ui);
+            let floor = sqyre_ui::widgets::fields::name_edit_floor(ui);
             // Content widths against the shared-row budget (pane UI, not inside
             // a wrap_unit) decide whether focus should reflow.
-            let name_want = crate::widgets::fields::name_edit_width_limited(
+            let name_want = sqyre_ui::widgets::fields::name_edit_width_limited(
                 ui,
                 &self.name_draft,
                 "Macro name",
@@ -168,7 +168,7 @@ impl MacroMetaUi {
             );
             let tag_want = relaxed_tag_width(ui, &self.tag_draft, avail);
             let name_needs_room = name_want > edit_limit + 0.5;
-            let tag_needs_room = tag_want > crate::widgets::tags::TAG_DRAFT_WIDTH + 0.5;
+            let tag_needs_room = tag_want > sqyre_ui::widgets::tags::TAG_DRAFT_WIDTH + 0.5;
             let relax = edit_limit < floor
                 || (name_focused && name_needs_room)
                 || (tag_focused && tag_needs_room);
@@ -188,7 +188,7 @@ impl MacroMetaUi {
                 let name_w = if fill_name {
                     name_limit
                 } else {
-                    crate::widgets::fields::name_edit_width_limited(
+                    sqyre_ui::widgets::fields::name_edit_width_limited(
                         ui,
                         &self.name_draft,
                         "Macro name",
@@ -197,12 +197,12 @@ impl MacroMetaUi {
                 };
                 let (meta, name_rect) =
                     self.paint_name_row(ui, m, other_macro_names, enabled, name_w, name_id);
-                let (tag_edit, tag_rect) = crate::widgets::tag_draft_editor(
+                let (tag_edit, tag_rect) = sqyre_ui::widgets::tag_draft_editor(
                     ui,
                     &mut m.tags,
                     &mut self.tag_draft,
                     all_tags,
-                    crate::widgets::TagChipOptions {
+                    sqyre_ui::widgets::TagChipOptions {
                         enabled,
                         show_add_button: true,
                         label_name: Some("Tags"),
@@ -221,7 +221,7 @@ impl MacroMetaUi {
                 (meta, name_rect, tag_rect, tag_edit.changed)
             };
             let (mut meta, name_rect, tag_rect, draft_changed) = if relax {
-                crate::widgets::wrapped_row(ui, paint_fields).inner
+                sqyre_ui::layout::wrapped_row(ui, paint_fields).inner
             } else {
                 ui.horizontal(paint_fields).inner
             };
@@ -235,7 +235,7 @@ impl MacroMetaUi {
             // the window chrome (Data Editor / Settings / list toggle) stays on
             // the same plane as a tagged header instead of dropping under the brand.
             let (chips_changed, chips_rect) = {
-                let (changed, rect) = crate::widgets::tag_chip_list(
+                let (changed, rect) = sqyre_ui::widgets::tag_chip_list(
                     ui,
                     &mut m.tags,
                     enabled,
@@ -268,10 +268,10 @@ impl MacroMetaUi {
         let tip = format_delay_tooltip(m);
         let resp = ui.add_enabled(
             enabled,
-            crate::widgets::IconButton::new(
+            sqyre_ui::widgets::IconButton::new(
                 egui_phosphor::regular::TIMER,
                 &tip,
-                self.delay_open.then_some(crate::theme::accent()),
+                self.delay_open.then_some(sqyre_ui::theme::accent()),
             ),
         );
         if resp.clicked() {
@@ -327,7 +327,7 @@ impl MacroMetaUi {
 
     /// Key icon toggle; returns the response so the caller can anchor a popup.
     pub fn paint_hotkey_toggle(&mut self, ui: &mut egui::Ui) -> egui::Response {
-        crate::widgets::icon_toggle(
+        sqyre_ui::widgets::icon_toggle(
             ui,
             &mut self.hotkey_open,
             "Hotkey",
@@ -339,7 +339,7 @@ impl MacroMetaUi {
 
 fn delay_row(ui: &mut egui::Ui, icon: &str, name: &str, tip: &str, value: &mut i32) -> bool {
     let before = *value;
-    crate::widgets::drag_field(ui, icon, name, tip, value, |d| {
+    sqyre_ui::widgets::drag_field(ui, icon, name, tip, value, |d| {
         d.range(DELAY_MIN..=DELAY_MAX).speed(1).suffix(" ms")
     });
     *value != before
@@ -386,14 +386,14 @@ fn name_chrome(ui: &egui::Ui, show_error: bool) -> f32 {
 /// Width of the tag field (icon, draft, Add) so the name can stop before it.
 fn tag_input_width(ui: &egui::Ui) -> f32 {
     pair_chrome(ui, egui_phosphor::regular::TAG)
-        + crate::widgets::tags::TAG_DRAFT_WIDTH
-        + crate::widgets::icon_btn_side(ui)
+        + sqyre_ui::widgets::tags::TAG_DRAFT_WIDTH
+        + sqyre_ui::widgets::icon_btn_side(ui)
 }
 
 /// Draft width while the name and tag wrap: at least the resting field, wide
 /// enough for `draft`, and never wider than the pane.
 fn relaxed_tag_width(ui: &egui::Ui, draft: &str, pane: f32) -> f32 {
-    let mut wanted = crate::widgets::tags::TAG_DRAFT_WIDTH;
+    let mut wanted = sqyre_ui::widgets::tags::TAG_DRAFT_WIDTH;
     if !draft.trim().is_empty() {
         let text_w = ui
             .painter()
@@ -408,7 +408,7 @@ fn relaxed_tag_width(ui: &egui::Ui, draft: &str, pane: f32) -> f32 {
     }
     let max = (pane
         - pair_chrome(ui, egui_phosphor::regular::TAG)
-        - crate::widgets::icon_btn_side(ui)
+        - sqyre_ui::widgets::icon_btn_side(ui)
         - ui.spacing().item_spacing.x
         - 4.0)
         .max(1.0);
@@ -482,8 +482,8 @@ pub(crate) fn unique_sorted(mut items: Vec<String>) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::widgets::tags::{remove_tag, tag_completion_options, try_add_tag};
     use sqyre_domain::Macro;
+    use sqyre_ui::widgets::tags::{remove_tag, tag_completion_options, try_add_tag};
 
     fn m(name: &str, tags: &[&str]) -> Macro {
         let mut macro_ = Macro::new(name, 0, Vec::new());

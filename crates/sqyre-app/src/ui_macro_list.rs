@@ -1,18 +1,19 @@
 //! Left macro list panel and delete confirmation.
 
-use crate::help_text as ht;
-use crate::icon_cache::{IconCache, PROCESS_ICON_SIDE};
+use crate::icon_cache::IconCache;
 use crate::pickers;
-use crate::status_banner::{StatusBanner, PREFIX_LOAD_ERROR, PREFIX_SAVE_ERROR};
-use crate::widgets::elide::{elide_to_width, text_hover_if};
-use crate::widgets::tags::{
-    filters_cover_path, normalize_tag_path, program_icon_for_tag, tag_pill, tag_pill_width,
-};
 use crate::SqyreApp;
 use eframe::egui::{self, TextureHandle};
 use sqyre_domain::Macro;
 use sqyre_hotkeys::format_hotkey;
 use sqyre_persist::CatalogView;
+use sqyre_ui::help_text as ht;
+use sqyre_ui::text::elide::{elide_to_width, text_hover_if};
+use sqyre_ui::widgets::image_view::PROCESS_ICON_SIDE;
+use sqyre_ui::widgets::status_banner::{StatusBanner, PREFIX_LOAD_ERROR, PREFIX_SAVE_ERROR};
+use sqyre_ui::widgets::tags::{
+    filters_cover_path, normalize_tag_path, program_icon_for_tag, tag_pill, tag_pill_width,
+};
 use std::collections::{BTreeMap, HashMap};
 
 /// Empty-string group key for macros with no tags.
@@ -87,7 +88,7 @@ fn macro_list_item_text(
     let name_font = egui::FontSelection::Default.resolve(style);
     let name = elide_to_width(ui, &m.name, max_text_width, name_font);
     let name_color = if validation_error.is_some() {
-        crate::theme::error_fg()
+        sqyre_ui::theme::error_fg()
     } else {
         style.visuals.text_color()
     };
@@ -258,15 +259,15 @@ fn paint_macro_rows(
         let validation_err = sqyre_validate::validate_macro(m)
             .err()
             .map(|e| e.to_string());
-        let (mut resp, label_elided) = crate::widgets::list_selectable_row(ui, |ui, width| {
+        let (mut resp, label_elided) = sqyre_ui::layout::list_selectable_row(ui, |ui, width| {
             let width = width.min(list_w);
-            let text_width = crate::widgets::content_width_after_button_pad(ui, width);
+            let text_width = sqyre_ui::layout::content_width_after_button_pad(ui, width);
             let (label, label_elided) =
                 macro_list_item_text(ui, m, text_width, validation_err.as_deref());
             let resp = ui.add(
                 egui::Button::selectable(app.workspace.selected_macro == i, label)
                     .wrap_mode(egui::TextWrapMode::Extend)
-                    .min_size(crate::widgets::row_min_size(ui, width)),
+                    .min_size(sqyre_ui::layout::row_min_size(ui, width)),
             );
             (resp, label_elided)
         });
@@ -287,7 +288,7 @@ fn paint_macro_rows(
             resp = text_hover_if(resp, &full_text, label_elided);
         }
         if validation_err.is_some() {
-            crate::widgets::error_badge(ui, resp.rect);
+            sqyre_ui::widgets::error_badge(ui, resp.rect);
         }
         if i == app.workspace.selected_macro {
             if nav.scroll {
@@ -303,14 +304,14 @@ fn paint_macro_rows(
             *row_action = Some(MacroRowAction::Select(i));
         }
         // Multi-tag macros paint once per tag; the row id keeps each copy's menu separate.
-        if let Some(action) = crate::widgets::response_context_menu(ui, &resp, |ui| {
+        if let Some(action) = sqyre_ui::widgets::response_context_menu(ui, &resp, |ui| {
             if ui
                 .add_enabled(true, egui::Button::new("Duplicate"))
                 .clicked()
             {
                 return Some(MacroRowAction::Duplicate(i));
             }
-            if crate::widgets::menu_item_danger(ui, "Delete", true) {
+            if sqyre_ui::widgets::menu_item_danger(ui, "Delete", true) {
                 return Some(MacroRowAction::Delete(i));
             }
             None
@@ -375,7 +376,7 @@ fn paint_tag_group(
                 let hotkey_resp = ui
                     .add_enabled(
                         !parent_covered,
-                        crate::widgets::IconToggle::new(
+                        sqyre_ui::widgets::IconToggle::new(
                             &mut hotkeys_on,
                             "Hotkeys",
                             egui_phosphor::regular::KEY,
@@ -407,7 +408,7 @@ fn paint_tag_group(
                         }
                     }
                     let font = egui::FontSelection::Default.resolve(ui.style());
-                    let count_text = crate::widgets::count_text(count);
+                    let count_text = sqyre_ui::layout::count_text(count);
                     if !hide_name {
                         let count_w = ui
                             .painter()
@@ -423,7 +424,7 @@ fn paint_tag_group(
                         );
                         text_hover_if(resp, label, header_text.elided);
                     }
-                    crate::widgets::count_suffix(ui, count);
+                    sqyre_ui::layout::count_suffix(ui, count);
                 });
             });
         })
@@ -519,7 +520,7 @@ fn paint_hotkey_tag_footer(app: &mut SqyreApp, ui: &mut egui::Ui) {
             let label = tag_header_label(tag);
             let resp = tag_pill(ui, label, program_icon_for_tag(Some(&program_icons), label))
                 .on_hover_text(ht::MLIST_ROW_OPTIONS);
-            if crate::widgets::rect_danger_menu(
+            if sqyre_ui::widgets::rect_danger_menu(
                 ui,
                 ui.id().with(("hotkey_tag_pill", i, tag)),
                 resp.rect,
@@ -584,7 +585,7 @@ pub fn paint_top(app: &mut SqyreApp, ui: &mut egui::Ui) {
     if !all_untagged.is_empty() {
         collapse_paths.push(UNTAGGED_KEY.to_string());
     }
-    let search = crate::widgets::fill_row(
+    let search = sqyre_ui::widgets::fill_row(
         ui,
         |ui| {
             if collapse_paths.is_empty() {
@@ -600,18 +601,18 @@ pub fn paint_top(app: &mut SqyreApp, ui: &mut egui::Ui) {
             });
         },
         |ui| {
-            crate::widgets::search_field(
+            sqyre_ui::widgets::search_field(
                 ui,
                 &mut app.macro_list.filter,
-                crate::widgets::SearchFieldOpts {
+                sqyre_ui::widgets::SearchFieldOpts {
                     hint: "Search macros or tags…",
                     focus_id: None,
                     clearable: true,
                     stable_id: Some(macro_list_search_id()),
-                    trailing: Some(crate::widgets::SearchTrailing {
+                    trailing: Some(sqyre_ui::widgets::SearchTrailing {
                         glyph: egui_phosphor::regular::PLUS,
                         tip: "New macro",
-                        color: Some(crate::theme::MACRO_START),
+                        color: Some(sqyre_ui::theme::MACRO_START),
                     }),
                 },
             )
@@ -646,7 +647,7 @@ pub fn paint_list(app: &mut SqyreApp, ui: &mut egui::Ui) {
     .max_height((list_h).max(1.0))
     .show(&mut list_ui, |ui| {
         // Full viewport for the bar edge; content chrome stays left of the overlay.
-        let list_w = crate::widgets::visible_content_width(ui).min(pane_w);
+        let list_w = sqyre_ui::layout::visible_content_width(ui).min(pane_w);
         ui.set_max_width(list_w);
         let filter = app.macro_list.filter.trim().to_string();
         let (tree, untagged) = build_tag_tree(&app.workspace.macros, &filter);
@@ -703,18 +704,18 @@ pub fn paint_list(app: &mut SqyreApp, ui: &mut egui::Ui) {
         let has_visible = !tree.children.is_empty() || !untagged.is_empty();
         if !has_visible {
             if app.workspace.macros.is_empty() {
-                let clicked = crate::widgets::empty_state(
+                let clicked = sqyre_ui::widgets::empty_state(
                     ui,
                     "No macros yet",
                     Some("Create a macro to get started."),
-                    Some(crate::widgets::EmptyCta::Add("New macro")),
+                    Some(sqyre_ui::widgets::EmptyCta::Add("New macro")),
                     None,
                 );
-                if clicked == crate::widgets::EmptyStateAction::Primary {
+                if clicked == sqyre_ui::widgets::EmptyStateAction::Primary {
                     app.create_macro();
                 }
             } else {
-                crate::widgets::list_vacancy(ui, &filter, 0, "macros");
+                sqyre_ui::widgets::list_vacancy(ui, &filter, 0, "macros");
             }
         }
         {
@@ -730,14 +731,14 @@ pub fn paint_list(app: &mut SqyreApp, ui: &mut egui::Ui) {
             let mut first_top = true;
             for (seg, child) in &tree.children {
                 if !first_top {
-                    crate::widgets::list_item_separator(ui);
+                    sqyre_ui::layout::list_item_separator(ui);
                 }
                 first_top = false;
                 paint_tag_node(ui, &mut ctx, seg, seg, child);
             }
             if !untagged.is_empty() {
                 if !first_top {
-                    crate::widgets::list_item_separator(ui);
+                    sqyre_ui::layout::list_item_separator(ui);
                 }
                 let untagged_node = TagTreeNode {
                     macros: untagged,
@@ -768,17 +769,17 @@ pub fn paint_list(app: &mut SqyreApp, ui: &mut egui::Ui) {
     if let Some(name) = app.macro_list.pending_delete.clone() {
         let pending = app.viewport_scale.pending;
         let open =
-            crate::widgets::confirm_window(ui.ctx(), "Delete Macro", pending.as_ref(), |ui| {
+            sqyre_ui::layout::confirm_window(ui.ctx(), "Delete Macro", pending.as_ref(), |ui| {
                 ui.label(format!("Delete macro \"{name}\"?"));
-                match crate::widgets::confirm_cancel_row(ui, "Delete", true) {
-                    crate::widgets::ConfirmCancel::Cancel => {
+                match sqyre_ui::widgets::confirm_cancel_row(ui, "Delete", true) {
+                    sqyre_ui::widgets::ConfirmCancel::Cancel => {
                         app.macro_list.pending_delete = None;
                     }
-                    crate::widgets::ConfirmCancel::Confirm => {
+                    sqyre_ui::widgets::ConfirmCancel::Confirm => {
                         app.macro_list.pending_delete = None;
                         app.delete_macro_named(&name);
                     }
-                    crate::widgets::ConfirmCancel::None => {}
+                    sqyre_ui::widgets::ConfirmCancel::None => {}
                 }
             });
         if !open {
@@ -797,7 +798,7 @@ pub fn paint_bottom(app: &mut SqyreApp, ui: &mut egui::Ui) {
         StatusBanner::paint_prefixed_error(
             ui,
             PREFIX_LOAD_ERROR,
-            &crate::status_banner::user_error_detail(err.as_str()),
+            &sqyre_ui::widgets::status_banner::user_error_detail(err.as_str()),
         );
     }
     if let Some(warn) = &app.workspace.platform_warning {
@@ -807,7 +808,7 @@ pub fn paint_bottom(app: &mut SqyreApp, ui: &mut egui::Ui) {
         StatusBanner::paint_prefixed_error(
             ui,
             PREFIX_SAVE_ERROR,
-            &crate::status_banner::user_error_detail(err.as_str()),
+            &sqyre_ui::widgets::status_banner::user_error_detail(err.as_str()),
         );
     }
     // Hotkeys summary is a small footer; tag pills add their inner margin

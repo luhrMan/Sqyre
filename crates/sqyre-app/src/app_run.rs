@@ -557,7 +557,10 @@ mod native_run {
                         "Finished.".into()
                     }
                     Ok(Err(e)) => {
-                        format!("Error: {}", crate::status_banner::user_error_detail(&e))
+                        format!(
+                            "Error: {}",
+                            sqyre_ui::widgets::status_banner::user_error_detail(&e)
+                        )
                     }
                     Err(_) => {
                         sqyre_ports::note("overlay: run worker panicked; cleared running");

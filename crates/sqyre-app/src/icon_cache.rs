@@ -2,12 +2,12 @@
 
 use crate::assets;
 use crate::demo_icons;
-use crate::image_view;
-use crate::widgets::elide::{elide_to_width, text_hover_if};
 use crate::window_types::ProcessIcon;
 use eframe::egui::{self, Color32, ColorImage, TextureHandle, TextureOptions, Vec2};
 use sqyre_domain::PROGRAM_DELIMITER;
 use sqyre_persist::CatalogView;
+use sqyre_ui::text::elide::{elide_to_width, text_hover_if};
+use sqyre_ui::widgets::image_view;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
@@ -18,8 +18,8 @@ const FALLBACK_KEY: &str = "__sqyre_fallback__";
 /// Raster size for the brand fallback texture (displayed smaller in UI).
 const FALLBACK_PX: u32 = 128;
 /// Display size for OS process icons in lists / forms.
-/// Process / program list icon — same side as tree chrome [`crate::paint_metrics::ICON_SIZE`].
-pub const PROCESS_ICON_SIDE: f32 = crate::paint_metrics::ICON_SIZE;
+/// Process / program list icon — same side as tree chrome [`sqyre_ui::layout::metrics::ICON_SIZE`].
+use sqyre_ui::widgets::image_view::{paint_process_icon, PROCESS_ICON_SIDE};
 
 fn icon_texture_options() -> TextureOptions {
     // NEAREST, no mipmaps: LINEAR+mipmap washout turns hairline catalog icons
@@ -137,7 +137,7 @@ impl IconCache {
     /// macro runs so [`paint_trace_spinner`] can animate the S *inside* the
     /// shield instead of replacing it outright.
     ///
-    /// [`paint_trace_spinner`]: sqyre_overlay::icons::paint_trace_spinner
+    /// [`paint_trace_spinner`]: sqyre_ui::widgets::paint_trace_spinner
     pub fn sqyre_shell(&mut self, ctx: &egui::Context) -> TextureHandle {
         if let Some(t) = &self.shell {
             return t.clone();
@@ -507,17 +507,6 @@ pub fn paint_icon_thumb_at(
     rect
 }
 
-/// Draw a square process icon (non-interactive).
-pub fn paint_process_icon(ui: &mut egui::Ui, tex: &TextureHandle, side: f32) {
-    let side = side.max(1.0);
-    ui.add(
-        egui::Image::new((tex.id(), Vec2::splat(side)))
-            .fit_to_exact_size(Vec2::splat(side))
-            .maintain_aspect_ratio(true)
-            .sense(egui::Sense::hover()),
-    );
-}
-
 /// How to render a catalog program name next to its OS icon.
 #[derive(Debug, Clone, Copy)]
 pub enum ProgramLabelStyle {
@@ -558,7 +547,7 @@ pub fn paint_program_label(
                     .fit_to_exact_size(Vec2::splat(PROCESS_ICON_SIDE))
                     .maintain_aspect_ratio(true)
             });
-            crate::widgets::list_selectable_row(ui, |ui, width| {
+            sqyre_ui::layout::list_selectable_row(ui, |ui, width| {
                 let icon_width = if icon.is_some() {
                     PROCESS_ICON_SIDE + ui.spacing().item_spacing.x
                 } else {
@@ -567,7 +556,7 @@ pub fn paint_program_label(
                 let display = elide_to_width(
                     ui,
                     program,
-                    crate::widgets::text_budget_with_leading(ui, width, icon_width, 0.0),
+                    sqyre_ui::layout::text_budget_with_leading(ui, width, icon_width, 0.0),
                     egui::TextStyle::Button.resolve(ui.style()),
                 );
                 let rich = egui::RichText::new(display.text);
@@ -581,7 +570,7 @@ pub fn paint_program_label(
                         .frame_when_inactive(selected)
                         .frame(true)
                         .wrap_mode(egui::TextWrapMode::Extend)
-                        .min_size(crate::widgets::row_min_size(ui, width)),
+                        .min_size(sqyre_ui::layout::row_min_size(ui, width)),
                 );
                 text_hover_if(response, program, display.elided)
             })
@@ -598,12 +587,12 @@ fn paint_program_header(
     hide_name: bool,
 ) -> egui::Response {
     let row_w = ui.available_width().max(0.0);
-    let count = crate::widgets::count_text(child_count);
+    let count = sqyre_ui::layout::count_text(child_count);
     let gap = ui.spacing().item_spacing.x;
     let icon_w = tex.map(|_| PROCESS_ICON_SIDE + gap).unwrap_or(0.0);
-    let count_w = crate::widgets::text_width(ui, &count, egui::TextStyle::Body);
+    let count_w = sqyre_ui::text::text_width(ui, &count, egui::TextStyle::Body);
     let name_budget =
-        crate::widgets::text_budget_with_leading(ui, row_w, icon_w + count_w + gap * 2.0, 0.0);
+        sqyre_ui::layout::text_budget_with_leading(ui, row_w, icon_w + count_w + gap * 2.0, 0.0);
     let display = elide_to_width(
         ui,
         program,
@@ -612,12 +601,12 @@ fn paint_program_header(
     );
     let response = ui
         .allocate_ui_with_layout(
-            crate::widgets::row_min_size(ui, row_w),
+            sqyre_ui::layout::row_min_size(ui, row_w),
             egui::Layout::left_to_right(egui::Align::Center),
             |ui| {
                 let title_resp = paint_program_title(ui, &display.text, tex, selected, hide_name);
-                crate::widgets::right_button_row(ui, |ui| {
-                    crate::widgets::count_suffix(ui, child_count);
+                sqyre_ui::widgets::right_button_row(ui, |ui| {
+                    sqyre_ui::layout::count_suffix(ui, child_count);
                 });
                 title_resp
             },

@@ -69,7 +69,7 @@ fn paint_target_thumb(
             size.x,
             size.y,
             3.0,
-            Some(crate::theme::frame_fill()),
+            Some(sqyre_ui::theme::frame_fill()),
         );
     } else {
         let chrome = ui.visuals().widgets.noninteractive;
@@ -184,7 +184,7 @@ pub(crate) fn paint_image_search_tag_filter_strip(
     if groups.is_empty() {
         return;
     }
-    let width = crate::widgets::visible_content_width(ui).max(1.0);
+    let width = sqyre_ui::layout::visible_content_width(ui).max(1.0);
     let slot = width / groups.len() as f32;
     let row_h = image_search_tag_filter_strip_height();
     let _thumb_gap = egui::vec2(TARGET_THUMB_GAP, ui.spacing().item_spacing.y);
@@ -193,14 +193,14 @@ pub(crate) fn paint_image_search_tag_filter_strip(
         {
             for group in &groups {
                 let fill = if group.include {
-                    crate::theme::tag_include_fill()
+                    sqyre_ui::theme::tag_include_fill()
                 } else {
-                    crate::theme::tag_exclude_fill()
+                    sqyre_ui::theme::tag_exclude_fill()
                 };
                 let pill = if group.include {
-                    crate::theme::MACRO_START
+                    sqyre_ui::theme::MACRO_START
                 } else {
-                    crate::theme::MACRO_STOP
+                    sqyre_ui::theme::MACRO_STOP
                 };
                 ui.allocate_ui_with_layout(
                     egui::vec2(slot, row_h),
@@ -308,7 +308,7 @@ pub(crate) fn paint_image_search_inclusion(
     );
 
     if !inc.target_tags.is_empty() {
-        crate::widgets::title_with_count(
+        sqyre_ui::layout::title_with_count(
             ui,
             egui::RichText::new("Tags").small().strong(),
             inc.target_tags.len(),
@@ -330,9 +330,9 @@ pub(crate) fn paint_image_search_inclusion(
             };
             for group in &groups {
                 let fill = if group.include {
-                    crate::theme::tag_include_fill()
+                    sqyre_ui::theme::tag_include_fill()
                 } else {
-                    crate::theme::tag_exclude_fill()
+                    sqyre_ui::theme::tag_exclude_fill()
                 };
                 egui::Frame::NONE
                     .fill(fill)
@@ -375,7 +375,7 @@ pub(crate) fn paint_image_search_inclusion(
         return;
     }
 
-    crate::widgets::title_with_count(
+    sqyre_ui::layout::title_with_count(
         ui,
         egui::RichText::new("Items").small().strong(),
         display.len(),
@@ -651,8 +651,8 @@ pub(crate) fn inclusion_test_input() -> egui::RawInput {
 /// Include (green) and exclude (red) blocks name the demo tags.
 #[cfg(test)]
 pub(crate) fn assert_painted_inclusion(shapes: &[egui::epaint::ClippedShape]) {
-    let include = crate::theme::tag_include_fill();
-    let exclude = crate::theme::tag_exclude_fill();
+    let include = sqyre_ui::theme::tag_include_fill();
+    let exclude = sqyre_ui::theme::tag_exclude_fill();
     let mut saw_include = false;
     let mut saw_exclude = false;
     let mut texts = String::new();

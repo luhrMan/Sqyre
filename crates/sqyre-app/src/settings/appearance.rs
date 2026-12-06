@@ -121,11 +121,11 @@ impl SettingsUi {
             ui.horizontal(|ui| {
                 ui.label("Font family:").on_hover_text(ht::SET_FONT_FAMILY);
                 let mut family = self.settings.ui.ui_font_family;
-                crate::widgets::show_combo_ui(
+                sqyre_ui::widgets::show_combo_ui(
                     ui,
                     "settings_ui_font_family",
                     family.label(),
-                    crate::widgets::ComboUiOpts::default(),
+                    sqyre_ui::widgets::ComboUiOpts::default(),
                     |ui| {
                         for f in UiFontFamily::ALL {
                             ui.selectable_value(&mut family, f, f.label());
@@ -145,7 +145,7 @@ impl SettingsUi {
                 ui.label("Code font size:").on_hover_text(ht::SET_MONO_SIZE);
                 let mut v = self.settings.ui.mono_font_size;
                 if ui
-                    .add(crate::widgets::num_entry(&mut v).range(0..=40).speed(1))
+                    .add(sqyre_ui::widgets::num_entry(&mut v).range(0..=40).speed(1))
                     .on_hover_text(ht::SET_MONO_SIZE)
                     .changed()
                 {
@@ -230,7 +230,7 @@ impl SettingsUi {
                 ui.horizontal_wrapped(|ui| {
                     ui.label(label);
                     // Keep right-aligned controls clear of the floating V-bar overlay.
-                    crate::widgets::right_button_row(ui, |ui| {
+                    sqyre_ui::widgets::right_button_row(ui, |ui| {
                         if settings_reset_btn(ui, "Reset to default").clicked() {
                             self.settings.ui.action_colors.set(key, String::new());
                             clear_custom_action_color(key);

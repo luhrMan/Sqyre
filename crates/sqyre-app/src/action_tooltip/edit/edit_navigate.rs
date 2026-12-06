@@ -2,17 +2,17 @@
 
 use super::edit_fields::chord_hotkey_field;
 use crate::action_tooltip::sections::{tip_advanced, tip_section, tip_wrapped_section};
-use crate::action_tooltip::{help, help as h};
 use crate::hotkey_record::HotkeyRecordUi;
 use crate::paint_ctx::{CatalogPaint, VarTheme};
 use crate::recorded_action::{ChordRecordTarget, NavChordSlot};
 use crate::var_pills;
-use crate::widgets::{
-    combo_enum, labeled_searchable_combo, text_field, SearchableComboOpts, W_VAR,
-};
 use eframe::egui;
 use sqyre_domain::{MouseButton, NavPressMode, NavSelectDevice};
 use sqyre_hotkeys::MacroHotkeyBridge;
+use sqyre_ui::widgets::{
+    combo_enum, labeled_searchable_combo, text_field, SearchableComboOpts, W_VAR,
+};
+use sqyre_ui::{help, help as h};
 
 pub(super) fn paint_navigate_select(
     ui: &mut egui::Ui,
@@ -29,7 +29,7 @@ pub(super) fn paint_navigate_select(
                 |ctx: &egui::Context, name: &str| paint.icons.for_program(ctx, paint.catalog, name);
             let _ = labeled_searchable_combo(
                 ui,
-                crate::model_icons::PROGRAM,
+                sqyre_ui::icons::PROGRAM,
                 "Program",
                 h::NAV_PROGRAM,
                 "nav_program",
@@ -59,7 +59,7 @@ pub(super) fn paint_navigate_select(
             };
             let _ = labeled_searchable_combo(
                 ui,
-                crate::model_icons::ATLAS,
+                sqyre_ui::icons::ATLAS,
                 "Atlas",
                 h::NAV_ATLAS,
                 "nav_atlas",
@@ -244,7 +244,7 @@ pub(super) fn paint_navigate_select(
             } = theme;
             for (icon, label, value, tip) in [
                 (
-                    crate::model_icons::ATLAS,
+                    sqyre_ui::icons::ATLAS,
                     "In atlas",
                     &mut data.inputs.atlas,
                     h::NAV_IN_ATLAS,
@@ -262,7 +262,7 @@ pub(super) fn paint_navigate_select(
                     h::NAV_IN_COL,
                 ),
                 (
-                    crate::model_icons::COLLECTION,
+                    sqyre_ui::icons::COLLECTION,
                     "In collection",
                     &mut data.inputs.collection,
                     h::NAV_IN_COLLECTION,
@@ -286,7 +286,7 @@ pub(super) fn paint_navigate_select(
                     h::NAV_OUT_REF,
                 ),
                 (
-                    crate::model_icons::ATLAS,
+                    sqyre_ui::icons::ATLAS,
                     "Output atlas",
                     &mut data.outputs.output_atlas,
                     h::NAV_OUT_ATLAS,
@@ -304,7 +304,7 @@ pub(super) fn paint_navigate_select(
                     h::NAV_OUT_COL,
                 ),
                 (
-                    crate::model_icons::COLLECTION,
+                    sqyre_ui::icons::COLLECTION,
                     "Output collection",
                     &mut data.outputs.output_collection,
                     h::NAV_OUT_COLLECTION,

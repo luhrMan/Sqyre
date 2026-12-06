@@ -7,10 +7,10 @@ use super::sections;
 use super::{apply_picker_result, TooltipState};
 use crate::paint_ctx::{CatalogPaint, EditFieldsCtx, RecordBridges, TipUiCtx, VarTheme};
 use crate::pickers::{self, ActivePicker};
-use crate::widgets::SaveCancel;
 use eframe::egui::{self, Key, Order, Vec2};
 use sqyre_domain::{action_type_label, Action, ActionId, Macro};
 use sqyre_ui::model::action_pastel_color;
+use sqyre_ui::widgets::SaveCancel;
 
 pub(super) fn edit_tip_area_id(action_id: ActionId) -> egui::Id {
     // Bump salt when changing default/min/max sizing so persisted locked sizes are discarded.
@@ -100,8 +100,8 @@ pub(super) fn show_edit_window(
     };
 
     let label = action_type_label(type_key);
-    let pastel = crate::theme::rgba(action_pastel_color(type_key, is_dark));
-    let screen = crate::widgets::dialog_constrain_rect(ctx);
+    let pastel = sqyre_ui::theme::rgba(action_pastel_color(type_key, is_dark));
+    let screen = sqyre_ui::layout::dialog_constrain_rect(ctx);
     let max_w = tip_max_width(screen.width());
     // Grow with content from a modest default; ScrollArea caps at the window height.
     // Type pill + Save row + separator + popup frame margins (density-aware).
@@ -159,7 +159,7 @@ pub(super) fn show_edit_window(
     // `auto_fit` is set. Default width matches the view tip; user can drag
     // wider (up to the dialog edge margin) or narrower (down to min_size).
     // `fit_dialog_popup` already caps max_size to `dialog_constrain_rect`.
-    crate::widgets::fit_dialog_popup(
+    sqyre_ui::layout::fit_dialog_popup(
         egui::Window::new(label)
             .open(&mut open)
             .title_bar(false)
@@ -167,14 +167,14 @@ pub(super) fn show_edit_window(
             .resizable(true)
             .default_pos(anchor + Vec2::new(12.0, 12.0))
             .default_size([max_w, 1.0])
-            .min_size([crate::widgets::FLOATER_MIN_COMPACT[0], fit_min_h])
-            .frame(crate::theme::popup_frame_ctx(ctx)),
+            .min_size([sqyre_ui::layout::FLOATER_MIN_COMPACT[0], fit_min_h])
+            .frame(sqyre_ui::theme::popup_frame_ctx(ctx)),
         ctx,
         area_id,
         *pending_scale,
     )
     .show(ctx, |ui| {
-        crate::widgets::fill_resize_body(ui, |ui| {
+        sqyre_ui::layout::fill_resize_body(ui, |ui| {
             let (err, save_enabled) = match state {
                 TooltipState::Edit(edit) => (edit.error.as_deref(), edit.save_enabled()),
                 _ => (None, false),
@@ -207,7 +207,7 @@ pub(super) fn show_edit_window(
                     .min(max_scroll_h);
                 // No x-shrink: the window is user-resized, not content-sized, so
                 // a shrunk viewport would float the V-bar left of the frame edge.
-                let measured = crate::widgets::show_dialog_scroll_mod(
+                let measured = sqyre_ui::layout::show_dialog_scroll_mod(
                     ui,
                     ui.available_width(),
                     scroll_h,
@@ -273,8 +273,8 @@ pub(super) fn show_edit_window(
                 // this window owns the key, or another window is on top (same
                 // layering rule as Escape).
                 if matches!(state, TooltipState::Edit(edit) if matches!(edit.picker, ActivePicker::None))
-                    && crate::focus_nav::is_top_layer(ui.ctx(), ui.layer_id())
-                    && !crate::focus_nav::focused_in_layer(ui.ctx(), ui.layer_id())
+                    && sqyre_ui::layout::focus_nav::is_top_layer(ui.ctx(), ui.layer_id())
+                    && !sqyre_ui::layout::focus_nav::focused_in_layer(ui.ctx(), ui.layer_id())
                 {
                     save = true;
                 }

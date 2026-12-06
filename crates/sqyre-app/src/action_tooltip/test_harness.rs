@@ -30,7 +30,7 @@ impl TipHarness {
         let known_vars = sqyre_domain::collect_known_variable_names(&macro_);
         let macros = vec![(macro_.name.clone(), macro_.tags.clone())];
         let ctx = egui::Context::default();
-        crate::theme::apply(&ctx);
+        sqyre_ui::theme::apply(&ctx);
         Self {
             ctx,
             state,

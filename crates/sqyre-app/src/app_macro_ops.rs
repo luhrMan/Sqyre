@@ -2,11 +2,11 @@
 
 use crate::tree_clipboard;
 use crate::tree_history::TreeHistory;
-use crate::widgets::tags::{normalize_tag_path, tag_is_under_or_eq};
 use crate::SqyreApp;
 use eframe::egui;
 use sqyre_domain::{Action, ActionId, InsertSlot, Macro};
 use sqyre_hotkeys::{HotkeyTrigger, MacroHotkeyBinding};
+use sqyre_ui::widgets::tags::{normalize_tag_path, tag_is_under_or_eq};
 
 /// Whether `m` should receive hotkeys under `filters`.
 /// Empty = none (no Hotkeys key icons on); `""` entry = untagged; otherwise a macro
@@ -194,7 +194,7 @@ impl SqyreApp {
         crate::log::warn(format_args!("{action}: {err}"));
         *self.run_session.state.status.lock() = format!(
             "{action} failed: {}",
-            crate::status_banner::user_error_detail(err)
+            sqyre_ui::widgets::status_banner::user_error_detail(err)
         );
     }
 
@@ -492,7 +492,7 @@ impl SqyreApp {
                 crate::log::warn(format_args!("rename macro overlay refs: {e}"));
                 *self.run_session.state.status.lock() = format!(
                     "Rename macro: overlay settings save failed: {}",
-                    crate::status_banner::user_error_detail(&e)
+                    sqyre_ui::widgets::status_banner::user_error_detail(&e)
                 );
             }
         }
@@ -638,7 +638,7 @@ impl SqyreApp {
                 crate::log::warn(format_args!("{}: {e}", label.to_lowercase()));
                 *self.run_session.state.status.lock() = format!(
                     "{label} failed: {}",
-                    crate::status_banner::user_error_detail(&e)
+                    sqyre_ui::widgets::status_banner::user_error_detail(&e)
                 );
             }
         }
@@ -752,7 +752,7 @@ impl SqyreApp {
             Err(e) => {
                 *self.run_session.state.status.lock() = format!(
                     "Copy failed: {}",
-                    crate::status_banner::user_error_detail(&e)
+                    sqyre_ui::widgets::status_banner::user_error_detail(&e)
                 );
                 return false;
             }
@@ -762,7 +762,7 @@ impl SqyreApp {
         if let Err(e) = sqyre_serialize::action_from_map(&map) {
             *self.run_session.state.status.lock() = format!(
                 "Copy failed: {}",
-                crate::status_banner::user_error_detail(&e)
+                sqyre_ui::widgets::status_banner::user_error_detail(&e)
             );
             return false;
         }
@@ -787,7 +787,7 @@ impl SqyreApp {
             if let Err(e) = sqyre_serialize::action_from_map(map) {
                 *self.run_session.state.status.lock() = format!(
                     "Copy failed: {}",
-                    crate::status_banner::user_error_detail(&e)
+                    sqyre_ui::widgets::status_banner::user_error_detail(&e)
                 );
                 return false;
             }
@@ -820,7 +820,7 @@ impl SqyreApp {
                 Err(e) => {
                     *self.run_session.state.status.lock() = format!(
                         "Paste failed: {}",
-                        crate::status_banner::user_error_detail(&e)
+                        sqyre_ui::widgets::status_banner::user_error_detail(&e)
                     );
                     return false;
                 }
@@ -834,7 +834,7 @@ impl SqyreApp {
             ) {
                 *self.run_session.state.status.lock() = format!(
                     "Paste failed: {}",
-                    crate::status_banner::user_error_detail(&e)
+                    sqyre_ui::widgets::status_banner::user_error_detail(&e)
                 );
                 return false;
             }

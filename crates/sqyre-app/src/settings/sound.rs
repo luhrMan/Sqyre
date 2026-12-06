@@ -101,7 +101,7 @@ impl SettingsUi {
                 crate::file_dialogs::request(purpose, "Choose cue sound", None);
             }
             if !field(&mut self.settings).trim().is_empty()
-                && crate::widgets::icon_button(
+                && sqyre_ui::widgets::icon_button(
                     ui,
                     egui_phosphor::regular::HOUSE,
                     "Use built-in sound",

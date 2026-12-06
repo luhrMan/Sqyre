@@ -10,7 +10,6 @@
     allow(dead_code, reason = "editor builds keep only the icon catalog")
 )]
 
-mod brand_s;
 pub mod icons;
 
 /// Positioned, styled overlay button face shared by the per-platform spec DTOs

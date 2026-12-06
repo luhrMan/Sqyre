@@ -13,7 +13,7 @@ const MAX_W: f32 = 360.0;
 /// Title band above chooser rows (Small label); not a list-row metric.
 const TITLE_H: f32 = 12.0 + 8.0 + 2.0;
 
-/// Match [`crate::theme::popup_frame`] padding when sizing the chooser viewport.
+/// Match [`sqyre_ui::theme::popup_frame`] padding when sizing the chooser viewport.
 fn chooser_pad(ctx: &egui::Context) -> egui::Vec2 {
     let m = egui::Frame::popup(ctx.global_style().as_ref()).inner_margin;
     egui::vec2(f32::from(m.left), f32::from(m.top))
@@ -354,7 +354,7 @@ impl SqyreApp {
         let mut dismiss = false;
         ctx.show_viewport_immediate(id, builder, |ctx, _class| {
             egui::CentralPanel::default()
-                .frame(crate::theme::popup_frame_ctx(ctx))
+                .frame(sqyre_ui::theme::popup_frame_ctx(ctx))
                 .show(ctx, |ui| {
                     paint_chooser_body(
                         ui,
@@ -423,19 +423,19 @@ fn paint_chooser_body(
     for (i, name) in names.iter().enumerate() {
         let is_sel = i == *selected;
         let width = ui.available_width();
-        let text = crate::widgets::elide::elide_to_width(
+        let text = sqyre_ui::text::elide::elide_to_width(
             ui,
             name,
-            crate::widgets::content_width_after_button_pad(ui, width),
+            sqyre_ui::layout::content_width_after_button_pad(ui, width),
             egui::TextStyle::Button.resolve(ui.style()),
         );
         let resp = ui.add_sized(
-            crate::widgets::row_min_size(ui, width),
+            sqyre_ui::layout::row_min_size(ui, width),
             egui::Button::new(text.text)
                 .selected(is_sel)
                 .wrap_mode(egui::TextWrapMode::Extend),
         );
-        let resp = crate::widgets::elide::text_hover_if(resp, name, text.elided);
+        let resp = sqyre_ui::text::elide::text_hover_if(resp, name, text.elided);
         if resp.clicked() {
             *picked = Some(name.clone());
         } else if resp.hovered() {
@@ -443,7 +443,7 @@ fn paint_chooser_body(
         }
     }
     // Esc already handled by `poll_list_nav` above; button-only footer.
-    if crate::widgets::dismiss_row(ui, false) {
+    if sqyre_ui::layout::dismiss_row(ui, false) {
         *dismiss = true;
     }
 }

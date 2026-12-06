@@ -204,8 +204,8 @@ fn pick_items_footer_shows_compact_tag_filters_only() {
 
 /// Tag filters sit in a tree-sized footer row. The resolved search-set "Items" grid is absent.
 fn assert_compact_tag_filter_footer(shapes: &[eframe::egui::epaint::ClippedShape]) {
-    let include = crate::theme::tag_include_fill();
-    let exclude = crate::theme::tag_exclude_fill();
+    let include = sqyre_ui::theme::tag_include_fill();
+    let exclude = sqyre_ui::theme::tag_exclude_fill();
     let mut include_h = 0.0_f32;
     let mut exclude_h = 0.0_f32;
     let mut texts = String::new();

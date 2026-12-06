@@ -5,14 +5,14 @@ use crate::pickers::{
     paint_collection_cell_picker, paint_coord_ref_list, paint_items_icon_grid, CollectionCellPick,
     CoordKind,
 };
-use crate::widgets::{
-    confirm_cancel_row, reset_focus_search, search_field, ConfirmCancel, FloaterOpts,
-    SearchFieldOpts, FLOATER_MIN_PICKER,
-};
 use eframe::egui;
 use parking_lot::Mutex;
 use sqyre_domain::{PromptQuestion, PromptQuestionKind, PROGRAM_DELIMITER};
 use sqyre_ports::{PortError, RunPrompt};
+use sqyre_ui::layout::{FloaterOpts, FLOATER_MIN_PICKER};
+use sqyre_ui::widgets::{
+    confirm_cancel_row, reset_focus_search, search_field, ConfirmCancel, SearchFieldOpts,
+};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{sync_channel, Receiver, SyncSender};
 use std::sync::Arc;
@@ -129,7 +129,7 @@ impl RunPromptHost {
         &self,
         ctx: &egui::Context,
         paint: &mut CatalogPaint<'_>,
-        pending_scale: Option<&crate::widgets::ViewportScaleEvent>,
+        pending_scale: Option<&sqyre_ui::layout::ViewportScaleEvent>,
     ) -> bool {
         let mut guard = self.inner.lock();
         let Some(active) = guard.as_mut() else {
@@ -154,7 +154,7 @@ impl RunPromptHost {
             active.focus_primed = true;
         }
 
-        crate::widgets::show_floater(
+        sqyre_ui::layout::show_floater(
             ctx,
             FloaterOpts::panel(
                 title,
@@ -195,9 +195,9 @@ impl RunPromptHost {
                     },
                 );
 
-                let list_w = crate::widgets::visible_width(ui);
+                let list_w = sqyre_ui::layout::visible_width(ui);
                 let footer_h = ui.spacing().interact_size.y + ui.spacing().item_spacing.y;
-                let list_h = crate::paint_metrics::remaining_height(ui, footer_h);
+                let list_h = sqyre_ui::layout::metrics::remaining_height(ui, footer_h);
                 sqyre_ui::layout::sqyre_scroll_area(
                     sqyre_ui::layout::ScrollAxis::Both,
                     sqyre_ui::layout::DragScroll::Never,
@@ -345,13 +345,13 @@ fn paint_atlas_list(
         rows.sort_unstable();
         visible += rows.len();
         let salt = format!("prompt_atlas_{prog}");
-        crate::widgets::collapsible_header(prog, &salt)
+        sqyre_ui::layout::collapsible_header(prog, &salt)
             .default_open(true)
             .show(ui, |ui| {
                 for name in rows {
                     let target = format!("{prog}{PROGRAM_DELIMITER}{name}");
                     let selected = current == &target;
-                    let clicked = crate::widgets::list_selectable_row(ui, |ui, _| {
+                    let clicked = sqyre_ui::layout::list_selectable_row(ui, |ui, _| {
                         ui.selectable_label(selected, format!("  {name}")).clicked()
                     });
                     if clicked {
@@ -360,7 +360,7 @@ fn paint_atlas_list(
                 }
             });
     }
-    crate::widgets::list_vacancy(ui, &q, visible, "atlases");
+    sqyre_ui::widgets::list_vacancy(ui, &q, visible, "atlases");
 }
 
 /// Apply prompt answers into the macro variable store.

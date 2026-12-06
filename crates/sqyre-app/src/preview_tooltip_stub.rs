@@ -1,9 +1,9 @@
 //! Browser editor: coordinate previews without live screen capture.
 
-use crate::image_view::ImageViewTransform;
 use eframe::egui;
 use sqyre_domain::{Action, ActionKind, CoordinateRef};
 use sqyre_persist::{CatalogView, ProgramCatalog};
+use sqyre_ui::widgets::image_view::ImageViewTransform;
 
 const UNAVAILABLE: &str = "Live screen preview requires the desktop app.";
 
@@ -69,9 +69,9 @@ impl PreviewTooltipCache {
         interactive: bool,
     ) {
         if interactive {
-            crate::widgets::error_icon(ui, UNAVAILABLE);
+            sqyre_ui::widgets::error_icon(ui, UNAVAILABLE);
         } else {
-            ui.colored_label(crate::theme::error_fg(), UNAVAILABLE);
+            ui.colored_label(sqyre_ui::theme::error_fg(), UNAVAILABLE);
         }
     }
 
@@ -153,7 +153,7 @@ fn paint_unavailable_panel(ui: &mut egui::Ui, _view: &mut ImageViewTransform) ->
     let desired = crate::data_editor_preview::fit_panel(ui.available_width(), 220.0);
     let (rect, _) = ui.allocate_exact_size(desired, egui::Sense::hover());
     ui.painter()
-        .rect_filled(rect, 4.0, crate::theme::preview_status_fill());
+        .rect_filled(rect, 4.0, sqyre_ui::theme::preview_status_fill());
     crate::data_editor_preview::attach_preview_error_icon(ui, rect, UNAVAILABLE);
     crate::data_editor_preview::paint_preview_frame(ui.painter(), rect);
     rect

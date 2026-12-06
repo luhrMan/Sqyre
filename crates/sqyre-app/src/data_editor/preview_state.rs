@@ -2,7 +2,7 @@
 
 use super::mask_preview::{MaskItemsFilter, MaskScrimCache};
 use super::tabs::EditorTab;
-use crate::image_view::ImageViewTransform;
+use sqyre_ui::widgets::image_view::ImageViewTransform;
 
 /// Zoom/pan transform that resets when its identity key changes.
 #[derive(Clone, Debug)]
@@ -71,7 +71,7 @@ impl PreviewState {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::image_view::IMAGE_ZOOM_DEFAULT;
+    use sqyre_ui::widgets::image_view::IMAGE_ZOOM_DEFAULT;
 
     #[test]
     fn keyed_preview_resets_transform_only_when_key_changes() {

@@ -7,11 +7,11 @@
 //! whatever comes to the front.
 
 use crate::app_shot::{shot_follow_up, taking_picture_of, AppList, ShotFollowUp};
-use crate::help_text as ht;
-use crate::theme;
 use eframe::egui::{self, Color32, ColorImage, Order, Pos2, Rect, TextureHandle, TextureOptions};
 use sqyre_android::{bridge, frames, AndroidError, Frame, Projection};
 use sqyre_hotkeys::ScreenClickBridge;
+use sqyre_ui::help_text as ht;
+use sqyre_ui::theme;
 use std::sync::mpsc::{self, Receiver, TryRecvError};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -221,7 +221,7 @@ impl ScreenPick {
                         ctx.request_repaint_after(POLL);
                         paint_bar(ctx, |ui| {
                             ui.horizontal(|ui| {
-                                crate::widgets::brand_spinner(ui);
+                                sqyre_ui::widgets::brand_spinner(ui);
                                 ui.label(taking_picture_of(&of));
                             });
                             cancel_row(ui)
@@ -237,7 +237,7 @@ impl ScreenPick {
             State::Failed(message) => {
                 let message = message.clone();
                 paint_bar(ctx, |ui| {
-                    crate::widgets::error_icon(ui, &message);
+                    sqyre_ui::widgets::error_icon(ui, &message);
                     let mut choice = cancel_row(ui);
                     if ui.small_button("Try again").clicked() {
                         choice = Choice::Retake;
@@ -570,10 +570,10 @@ fn paint_pick(
             {
                 choice = Choice::Retake;
             }
-            match crate::widgets::save_row(ui, can_save) {
-                crate::widgets::SaveCancel::Save => choice = Choice::Save,
-                crate::widgets::SaveCancel::Cancel => choice = Choice::Cancel,
-                crate::widgets::SaveCancel::None => {}
+            match sqyre_ui::widgets::save_row(ui, can_save) {
+                sqyre_ui::widgets::SaveCancel::Save => choice = Choice::Save,
+                sqyre_ui::widgets::SaveCancel::Cancel => choice = Choice::Cancel,
+                sqyre_ui::widgets::SaveCancel::None => {}
             }
         });
         choice
@@ -606,7 +606,7 @@ fn paint_bar(ctx: &egui::Context, add: impl FnOnce(&mut egui::Ui) -> Choice) -> 
 /// Esc is the cancel — the pick already tells the user (record floater tip /
 /// capture hint) and the bar has no window chrome to repeat it on.
 fn cancel_row(ui: &mut egui::Ui) -> Choice {
-    if crate::widgets::consume_escape(ui) {
+    if sqyre_ui::widgets::consume_escape(ui) {
         Choice::Cancel
     } else {
         Choice::None

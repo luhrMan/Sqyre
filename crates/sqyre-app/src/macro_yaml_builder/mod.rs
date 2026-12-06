@@ -4,8 +4,6 @@ mod context;
 mod highlight;
 
 use crate::data_editor::helpers::is_editor_listed_program;
-use crate::help_text as ht;
-use crate::status_banner::StatusBanner;
 use context::{
     enter_edit, find_yaml_context, shift_lines, Completion, EnterEdit, EntityKind, YamlContext,
     INDENT,
@@ -19,6 +17,8 @@ use sqyre_domain::{
 };
 use sqyre_persist::{CatalogView, MacroYamlBuilderDrafts, MacroYamlDraftEntry};
 use sqyre_serialize::{action_to_map, encode_macro_to_yaml};
+use sqyre_ui::help_text as ht;
+use sqyre_ui::widgets::status_banner::StatusBanner;
 use sqyre_validate::{
     prepare_import_macro_yaml, prepare_macro_yaml, report_macro_yaml, YamlValidateReport,
 };
@@ -28,7 +28,7 @@ const AC_LIMIT: usize = 24;
 const SAVE_DEBOUNCE_SECS: f64 = 0.75;
 const VALIDATE_DEBOUNCE_SECS: f64 = 0.35;
 /// Autocomplete popup size budget (points).
-const AC_POPUP_MAX_H: f32 = crate::widgets::SUGGEST_POPUP_MAX_H;
+const AC_POPUP_MAX_H: f32 = sqyre_ui::layout::SUGGEST_POPUP_MAX_H;
 const AC_POPUP_MAX_W: f32 = 320.0;
 
 /// Outcome from one frame of the builder modal.
@@ -313,7 +313,7 @@ impl MacroYamlBuilderUi {
             .bound_name
             .clone()
             .unwrap_or_else(|| "(new macro)".into());
-        crate::widgets::show_overflow(ui, "yaml_bound_name", 1.0, |ui| {
+        sqyre_ui::layout::show_overflow(ui, "yaml_bound_name", 1.0, |ui| {
             ui.horizontal(|ui| {
                 ui.label(egui::RichText::new(bound).strong().heading());
                 if self.is_dirty() {
@@ -327,7 +327,7 @@ impl MacroYamlBuilderUi {
             )
             .weak(),
         );
-        crate::widgets::section_separator(ui);
+        sqyre_ui::layout::section_separator(ui);
 
         if self.draft_choice == DraftChoice::Stale {
             StatusBanner::paint_warn(
@@ -335,7 +335,7 @@ impl MacroYamlBuilderUi {
                 "A saved draft no longer matches the current macro. Choose which to load.",
             );
             ui.horizontal(|ui| {
-                if crate::widgets::icon_button(
+                if sqyre_ui::widgets::icon_button(
                     ui,
                     egui_phosphor::regular::ARROW_CLOCKWISE,
                     ht::YAML_RELOAD_TREE,
@@ -349,7 +349,7 @@ impl MacroYamlBuilderUi {
                         self.drafts.remove(name);
                     }
                 }
-                if crate::widgets::icon_button(
+                if sqyre_ui::widgets::icon_button(
                     ui,
                     egui_phosphor::regular::CLOCK_COUNTER_CLOCKWISE,
                     ht::YAML_RESTORE_DRAFT,
@@ -363,7 +363,7 @@ impl MacroYamlBuilderUi {
                     self.draft_choice = DraftChoice::None;
                 }
             });
-            crate::widgets::section_separator(ui);
+            sqyre_ui::layout::section_separator(ui);
         }
 
         // Reserve footer (separator + buttons + optional status) so the editor fills the rest.
@@ -381,17 +381,17 @@ impl MacroYamlBuilderUi {
         let room = (avail - footer_h).max(0.0);
         // Keep the button row on screen. The 120px floor only applies when the
         // pane is already tall enough for it.
-        let editor_h = if room >= crate::widgets::FLOATER_MIN_COMPACT[1] {
+        let editor_h = if room >= sqyre_ui::layout::FLOATER_MIN_COMPACT[1] {
             room
         } else {
-            room.max(crate::paint_metrics::MIN_SCROLL_BODY_H)
+            room.max(sqyre_ui::layout::metrics::MIN_SCROLL_BODY_H)
         };
 
         let suggestions = collect_runtime_suggestions(macros, catalog);
         let editor_id = egui::Id::new(WINDOW_ID).with("yaml");
-        crate::widgets::show_dialog_scroll_mod(
+        sqyre_ui::layout::show_dialog_scroll_mod(
             ui,
-            crate::widgets::visible_width(ui),
+            sqyre_ui::layout::visible_width(ui),
             editor_h,
             |s| s.id_salt("yaml_scroll"),
             |ui| {
@@ -403,10 +403,10 @@ impl MacroYamlBuilderUi {
             self.validate_since = Some(ui.ctx().input(|i| i.time));
         }
 
-        crate::widgets::section_separator(ui);
-        crate::widgets::show_overflow(ui, "yaml_footer", 1.0, |ui| {
+        sqyre_ui::layout::section_separator(ui);
+        sqyre_ui::layout::show_overflow(ui, "yaml_footer", 1.0, |ui| {
             ui.horizontal_wrapped(|ui| {
-                if crate::widgets::icon_button(
+                if sqyre_ui::widgets::icon_button(
                     ui,
                     egui_phosphor::regular::LIST_CHECKS,
                     ht::YAML_VALIDATE,
@@ -427,10 +427,10 @@ impl MacroYamlBuilderUi {
                 if ui
                     .add_enabled(
                         has_yaml,
-                        crate::widgets::IconButton::new(
+                        sqyre_ui::widgets::IconButton::new(
                             egui_phosphor::regular::PLUS,
                             ht::YAML_IMPORT_NEW,
-                            Some(crate::theme::MACRO_START),
+                            Some(sqyre_ui::theme::MACRO_START),
                         ),
                     )
                     .clicked()
@@ -451,7 +451,7 @@ impl MacroYamlBuilderUi {
                 } else {
                     "No unapplied changes"
                 };
-                if crate::widgets::dirty_action_button(ui, "Apply", can_apply)
+                if sqyre_ui::widgets::dirty_action_button(ui, "Apply", can_apply)
                     .on_hover_text(ht::YAML_IMPORT_REPLACE)
                     .on_disabled_hover_text(apply_disabled)
                     .clicked()
@@ -468,7 +468,7 @@ impl MacroYamlBuilderUi {
         self.status.paint(ui);
 
         // Esc closes the modal when autocomplete is not consuming it.
-        if crate::widgets::consume_escape(ui) {
+        if sqyre_ui::widgets::consume_escape(ui) {
             *request_close = true;
         }
     }
@@ -883,7 +883,7 @@ fn yaml_text_edit(
             .max_width((popup_w).max(1.0))
             .max_height((popup_h).max(1.0))
             .show(ui, |ui| {
-                crate::widgets::enable_dense_row_extend(ui);
+                sqyre_ui::layout::enable_dense_row_extend(ui);
                 paint_rows(ui);
             });
         } else {

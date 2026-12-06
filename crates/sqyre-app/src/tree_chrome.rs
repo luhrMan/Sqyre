@@ -2,19 +2,19 @@
 
 use crate::icon_cache::IconCache;
 use crate::paint_ctx::VarTheme;
-use crate::paint_metrics;
-use crate::theme::{
-    highlight_cursor_fill, highlight_invalid_fill, highlight_owner_fill, highlight_progress_fill,
-    paint_galley_centered,
-};
 use crate::var_pills;
-use crate::widgets::elide::{single_line_galley, text_hover_if};
 use eframe::egui::{self, Color32, Sense, Stroke, Vec2};
 use sqyre_domain::{
     action_type_label, parse_hex_color, Action, ActionId, ActionKind, KnownVariableNames,
 };
 use sqyre_persist::CatalogView;
+use sqyre_ui::layout::metrics;
 use sqyre_ui::model::{action_icon_glyph, action_pastel_color, ActionDisplay, SummaryPill};
+use sqyre_ui::text::elide::{single_line_galley, text_hover_if};
+use sqyre_ui::theme::{
+    highlight_cursor_fill, highlight_invalid_fill, highlight_owner_fill, highlight_progress_fill,
+    paint_galley_centered,
+};
 use std::collections::HashMap;
 
 mod image_search;
@@ -29,7 +29,7 @@ pub(crate) use image_search::{
     paint_image_search_tooltip_thumbs, ImageSearchInclusion,
 };
 
-use paint_metrics::{ICON_SIZE, PILL_OUTER_RADIUS};
+use metrics::{ICON_SIZE, PILL_OUTER_RADIUS};
 const PILL_RADIUS: f32 = PILL_OUTER_RADIUS;
 /// Item thumbnail max height — match action cell so rows stay uniform.
 const TARGET_THUMB_MAX_H: f32 = ICON_SIZE;
@@ -40,7 +40,7 @@ const TARGET_THUMB_GAP: f32 = 2.0;
 
 /// Row height for a painted tree label (item thumbs fit in the standard band).
 pub fn action_row_height(_action: &Action, interact_y: f32) -> f32 {
-    paint_metrics::default_row_height(interact_y)
+    metrics::default_row_height(interact_y)
 }
 
 fn type_badge_side(ui: &egui::Ui) -> f32 {
@@ -140,11 +140,11 @@ impl Default for RowInteraction {
 }
 
 fn rgba(c: [u8; 4]) -> Color32 {
-    crate::theme::rgba(c)
+    sqyre_ui::theme::rgba(c)
 }
 
 /// Foreground that contrasts with a pastel/solid fill (relative luminance).
-pub(crate) use crate::theme::contrast_fg;
+use sqyre_ui::theme::contrast_fg;
 
 /// Grab hand over a reorder spot; closed hand while that reorder drag is active.
 ///
@@ -176,12 +176,12 @@ pub(crate) fn set_drag_handle_cursor(ui: &egui::Ui, handles: &[egui::Rect], reor
 
 /// Trailing grip that marks the row as reorderable.
 fn paint_drag_grip(ui: &mut egui::Ui) -> egui::Response {
-    let tip = crate::help_text::ACTION_ROW_DRAG;
+    let tip = sqyre_ui::help_text::ACTION_ROW_DRAG;
     let size = Vec2::splat(type_badge_side(ui));
     let (rect, resp) = ui.allocate_exact_size(size, Sense::hover());
     let font = egui::TextStyle::Small.resolve(ui.style());
     let fg = ui.visuals().weak_text_color();
-    crate::theme::paint_text_centered(
+    sqyre_ui::theme::paint_text_centered(
         ui,
         rect,
         egui_phosphor::regular::DOTS_SIX_VERTICAL,
@@ -225,13 +225,13 @@ pub fn paint_action_icon(
     } else {
         label.to_owned()
     };
-    let side = crate::widgets::action_icon_side(font.size).min(rect.width() - 2.0);
-    if let Some(icon) = crate::widgets::VectorIcon::for_action(action) {
+    let side = sqyre_ui::widgets::action_icon_side(font.size).min(rect.width() - 2.0);
+    if let Some(icon) = sqyre_ui::widgets::VectorIcon::for_action(action) {
         let icon_rect = egui::Rect::from_center_size(rect.center(), Vec2::splat(side));
         icon.paint(ui.painter(), icon_rect, fg);
     } else {
-        let glyph_font = crate::widgets::action_glyph_font(side, font.family);
-        crate::theme::paint_text_centered(ui, rect, action_icon_glyph(action), glyph_font, fg);
+        let glyph_font = sqyre_ui::widgets::action_glyph_font(side, font.family);
+        sqyre_ui::theme::paint_text_centered(ui, rect, action_icon_glyph(action), glyph_font, fg);
     }
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Label, true, access.clone()));
     resp.on_hover_text(hover)
@@ -307,9 +307,9 @@ pub(crate) fn paint_summary_pill_cell(
     view_tip: bool,
 ) -> egui::Response {
     let prev_h = ui.spacing().interact_size.y;
-    crate::widgets::with_interact_height(ui, band_h, |ui| {
-        crate::widgets::wrap_unit(ui, |ui| {
-            crate::widgets::with_interact_height(ui, prev_h, |ui| {
+    sqyre_ui::layout::with_interact_height(ui, band_h, |ui| {
+        sqyre_ui::layout::wrap_unit(ui, |ui| {
+            sqyre_ui::layout::with_interact_height(ui, prev_h, |ui| {
                 if let ActionKind::FocusWindow {
                     process_path,
                     window_title,
@@ -360,7 +360,7 @@ fn paint_color_swatch(ui: &mut egui::Ui, hex: &str) -> Option<egui::Response> {
         rect,
         3.0,
         fill,
-        crate::theme::inner_stroke(),
+        sqyre_ui::theme::inner_stroke(),
         egui::StrokeKind::Outside,
     );
     Some(resp)
@@ -388,7 +388,7 @@ pub fn paint_action_row(
     let mut tip_hovered = false;
     let visually_disabled = row_visually_disabled(action.disabled, ancestor_disabled);
     // Match TreeView node height.
-    let interact_y = paint_metrics::row_height(ui);
+    let interact_y = metrics::row_height(ui);
     let row_h = action_row_height(action, interact_y);
 
     // egui_ltreeview remembers a content-based min width, so `available_width` can stay
@@ -517,7 +517,8 @@ pub fn paint_action_row(
                                                 }
 
                                                 if let Some(err) = validation_error {
-                                                    let badge = crate::widgets::error_icon(ui, err);
+                                                    let badge =
+                                                        sqyre_ui::widgets::error_icon(ui, err);
                                                     if badge.hovered() {
                                                         tip_hovered = true;
                                                     }
@@ -526,29 +527,28 @@ pub fn paint_action_row(
                                         };
                                         let overflow_now = if pills_overflow {
                                             let width = ui.available_width().max(1.0);
-                                            let out =
-                                                crate::widgets::show_dialog_scroll_mod(
-                                                    ui,
-                                                    width,
-                                                    row_h,
-                                                    |scroll| {
-                                                        scroll
-                                                .id_salt(pills_id)
-                                                .scroll_source(
-                                                    crate::widgets::SCROLL_SOURCE_NO_DRAG,
-                                                )
-                                                .min_scrolled_width(1.0)
-                                                    },
-                                                    |ui| {
-                                                        ui.with_layout(
+                                            let out = sqyre_ui::layout::show_dialog_scroll_mod(
+                                                ui,
+                                                width,
+                                                row_h,
+                                                |scroll| {
+                                                    scroll
+                                                        .id_salt(pills_id)
+                                                        .scroll_source(
+                                                            sqyre_ui::layout::SCROLL_SOURCE_NO_DRAG,
+                                                        )
+                                                        .min_scrolled_width(1.0)
+                                                },
+                                                |ui| {
+                                                    ui.with_layout(
                                                 egui::Layout::left_to_right(egui::Align::Center),
                                                 |ui| {
-                                                    crate::widgets::enable_dense_row_extend(ui);
+                                                    sqyre_ui::layout::enable_dense_row_extend(ui);
                                                     paint(ui);
                                                 },
                                             );
-                                                    },
-                                                );
+                                                },
+                                            );
                                             out.content_size.x > width + 8.0
                                         } else {
                                             paint(ui);
@@ -594,7 +594,7 @@ pub fn paint_action_row(
 
     let menu_id = egui::Id::new(("action_row_menu", our_layer, action.id));
     let action_click =
-        crate::widgets::rect_context_menu(ui, menu_id, sense_rect, Some(&sense), |ui| {
+        sqyre_ui::widgets::rect_context_menu(ui, menu_id, sense_rect, Some(&sense), |ui| {
             if ui.add_enabled(true, egui::Button::new("Edit")).clicked() {
                 return RowAction::Edit;
             }
@@ -620,7 +620,7 @@ pub fn paint_action_row(
             {
                 return RowAction::ToggleDisabled;
             }
-            if crate::widgets::menu_item_danger(ui, "Delete", true) {
+            if sqyre_ui::widgets::menu_item_danger(ui, "Delete", true) {
                 return RowAction::Delete;
             }
             RowAction::None
@@ -675,10 +675,10 @@ pub(crate) fn paint_row_highlight(ui: &mut egui::Ui, rect: egui::Rect, highlight
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::image_view;
     use egui_kittest::kittest::Queryable;
     use sqyre_domain::{ActionKind, CoordinateRef, PressState, ScalarValue};
     use sqyre_persist::{CatalogView, ProgramCatalog};
+    use sqyre_ui::widgets::image_view;
 
     fn with_ui(mut f: impl FnMut(&mut egui::Ui)) {
         let ctx = egui::Context::default();
@@ -697,7 +697,7 @@ mod tests {
     #[test]
     fn row_height_stays_uniform_with_image_search_targets() {
         let interact = 18.0;
-        assert_eq!(paint_metrics::default_row_height(interact), ICON_SIZE);
+        assert_eq!(metrics::default_row_height(interact), ICON_SIZE);
 
         let wait = Action::new(ActionKind::timed_wait(ScalarValue::Int(100)));
         assert_eq!(action_row_height(&wait, interact), ICON_SIZE);
@@ -760,7 +760,7 @@ mod tests {
             ctx.run_ui(egui::RawInput::default(), |ui| {
                 ui.set_max_width(400.0);
                 ui.horizontal_wrapped(|ui| {
-                    let band_h = paint_metrics::summary_pill_height(ui);
+                    let band_h = metrics::summary_pill_height(ui);
                     cells = action
                         .tree_summary_pills()
                         .iter()
@@ -906,7 +906,7 @@ mod tests {
         harness.run_steps(2);
         assert!(
             harness
-                .query_by_label(crate::help_text::ACTION_ROW_DRAG)
+                .query_by_label(sqyre_ui::help_text::ACTION_ROW_DRAG)
                 .is_some(),
             "grip must expose AccessKit / hover name"
         );
@@ -1323,7 +1323,7 @@ mod tests {
                     let rect =
                         egui::Rect::from_min_size(egui::pos2(8.0, 8.0), egui::vec2(200.0, 24.0));
                     let anchor = ui.interact(rect, ui.id().with("else"), egui::Sense::click());
-                    if let Some(action) = crate::widgets::rect_context_menu(
+                    if let Some(action) = sqyre_ui::widgets::rect_context_menu(
                         ui,
                         ui.id().with("else-menu"),
                         rect,

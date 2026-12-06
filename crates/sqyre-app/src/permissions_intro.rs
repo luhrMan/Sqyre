@@ -62,7 +62,7 @@ impl PermissionsIntro {
         let mut confirmed = false;
         let id = egui::Id::new("sqyre_permissions_intro");
         // Continue is the only way out: Esc and backdrop clicks (`should_close`) are ignored.
-        crate::widgets::show_modal_popup(ctx, id, |ui, layout| {
+        sqyre_ui::layout::show_modal_popup(ctx, id, |ui, layout| {
             ui.label(RichText::new("Before you start").strong().heading());
             ui.label(
                 RichText::new(
@@ -70,7 +70,7 @@ impl PermissionsIntro {
                 )
                 .weak(),
             );
-            crate::widgets::section_separator(ui);
+            sqyre_ui::layout::section_separator(ui);
             // Footer (Continue) stays outside the scroll. Reserve one interact
             // row plus egui `item_spacing`; the separator above owns no extra band.
             let footer_h = ui.spacing().interact_size.y + ui.spacing().item_spacing.y;
@@ -100,12 +100,12 @@ impl PermissionsIntro {
                 );
             });
             if self.showing() {
-                let clicked = crate::widgets::confirm_icon_button(ui, "Continue").clicked();
+                let clicked = sqyre_ui::widgets::confirm_icon_button(ui, "Continue").clicked();
                 let enter = ui.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Enter));
                 confirmed = clicked || enter;
             } else {
                 ui.horizontal(|ui| {
-                    crate::widgets::brand_spinner(ui);
+                    sqyre_ui::widgets::brand_spinner(ui);
                     ui.weak("Waiting for the system prompts…");
                 });
             }
@@ -343,7 +343,7 @@ mod tests {
         let rect = ctx
             .memory(|m| m.area_rect(egui::Id::new("sqyre_permissions_intro")))
             .expect("intro area painted");
-        let bounds = crate::widgets::dialog_constrain_rect(&ctx);
+        let bounds = sqyre_ui::layout::dialog_constrain_rect(&ctx);
         assert!(
             rect.height() < bounds.height() * 0.4,
             "intro {rect:?} must hug content, not fill {bounds:?}"
@@ -369,7 +369,7 @@ mod tests {
         let rect = ctx
             .memory(|m| m.area_rect(egui::Id::new("sqyre_permissions_intro")))
             .expect("intro area painted");
-        let bounds = crate::widgets::dialog_constrain_rect(&ctx);
+        let bounds = sqyre_ui::layout::dialog_constrain_rect(&ctx);
         assert!(
             bounds.expand(0.5).contains_rect(rect),
             "intro {rect:?} must stay inside {bounds:?}"

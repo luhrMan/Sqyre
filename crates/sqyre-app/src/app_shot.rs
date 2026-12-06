@@ -3,8 +3,8 @@
 //! Android previews and point / search-area recording need a still of some other
 //! app. When none has been seen yet, the user picks one here and Sqyre screenshots it.
 
-use crate::help_text as ht;
 use eframe::egui;
+use sqyre_ui::help_text as ht;
 use std::sync::mpsc::{Receiver, TryRecvError};
 use thiserror::Error;
 
@@ -95,7 +95,7 @@ pub(crate) fn paint_shot_combo(
     selected: &mut String,
     width: Option<f32>,
 ) -> bool {
-    use crate::widgets::fields::searchable::{searchable_combo, SearchableComboOpts};
+    use sqyre_ui::widgets::fields::searchable::{searchable_combo, SearchableComboOpts};
     searchable_combo(
         ui,
         id_salt,
@@ -190,21 +190,21 @@ impl AppList {
     ) -> Option<ShotApp> {
         let failed = match &self.phase {
             Phase::Idle | Phase::Loading(_) => {
-                crate::widgets::loading_line(ui, "Loading apps…");
+                sqyre_ui::widgets::loading_line(ui, "Loading apps…");
                 return None;
             }
             Phase::Failed(message) => Some(message.clone()),
             Phase::Ready => None,
         };
         if let Some(message) = failed {
-            ui.colored_label(crate::theme::error_fg(), message);
+            ui.colored_label(sqyre_ui::theme::error_fg(), message);
             if ui.small_button("Try again").clicked() {
                 self.phase = Phase::Idle;
             }
             return None;
         }
         if self.apps.is_empty() {
-            crate::widgets::empty_state(ui, "No other apps to open", None, None, None);
+            sqyre_ui::widgets::empty_state(ui, "No other apps to open", None, None, None);
             return None;
         }
         let labels = option_labels(&self.apps);

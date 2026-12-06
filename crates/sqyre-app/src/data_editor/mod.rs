@@ -24,7 +24,6 @@ use crate::icon_cache::IconCache;
 use crate::paint_ctx::CatalogPaint;
 use crate::pickers::{self, PickerResult};
 use crate::preview_tooltip::PreviewTooltipCache;
-use crate::status_banner::StatusBanner;
 use dialogs::{ConfirmSubject, EditorPrompts, PendingConfirm};
 use eframe::egui;
 use form_fields::FormDrafts;
@@ -35,6 +34,7 @@ use preview_state::PreviewState;
 use sqyre_domain::Macro;
 use sqyre_hotkeys::ScreenClickBridge;
 use sqyre_persist::{CatalogView, Database, OverlayButtonConfig, ProgramCatalog, UserSettings};
+use sqyre_ui::widgets::status_banner::StatusBanner;
 use tabs::EditorSection;
 pub(crate) use tabs::EditorTab;
 
@@ -50,7 +50,7 @@ pub struct DataEditorCtx<'a> {
     pub settings: &'a mut UserSettings,
     /// Live hotkey tag selection. A program rename rewrites name tags here too.
     pub hotkey_tag_filters: &'a mut Vec<String>,
-    pub pending_scale: Option<&'a crate::widgets::ViewportScaleEvent>,
+    pub pending_scale: Option<&'a sqyre_ui::layout::ViewportScaleEvent>,
 }
 
 #[derive(Default)]
@@ -321,7 +321,7 @@ impl DataEditor {
                 }
                 ui.label(egui::RichText::new(sec.label()).strong().small());
                 for &t in sec.subtabs() {
-                    if crate::widgets::sqyre_nav_button_selected(
+                    if sqyre_ui::widgets::sqyre_nav_button_selected(
                         ui,
                         t.icon(),
                         t.label(),
@@ -366,7 +366,7 @@ impl DataEditor {
     ) {
         self.ui_form_pane(ui, env, selected_macro, previews);
         self.consume_delete_selection(ui);
-        if crate::widgets::consume_escape(ui) {
+        if sqyre_ui::widgets::consume_escape(ui) {
             self.nav.open = false;
         }
     }
@@ -573,7 +573,10 @@ impl DataEditor {
 
         let rem = ui.available_size();
         let (body_rect, _) = ui.allocate_exact_size(
-            rem.max(egui::vec2(1.0, crate::paint_metrics::MIN_SCROLL_BODY_H)),
+            rem.max(egui::vec2(
+                1.0,
+                sqyre_ui::layout::metrics::MIN_SCROLL_BODY_H,
+            )),
             egui::Sense::hover(),
         );
 
@@ -585,15 +588,15 @@ impl DataEditor {
         );
         form_ui.set_clip_rect(body_rect.intersect(ui.clip_rect()));
         let content_w = form_ui.max_rect().width();
-        crate::widgets::show_dialog_scroll_mod(
+        sqyre_ui::layout::show_dialog_scroll_mod(
             &mut form_ui,
             content_w,
             body_rect
                 .height()
-                .max(crate::paint_metrics::MIN_SCROLL_BODY_H),
+                .max(sqyre_ui::layout::metrics::MIN_SCROLL_BODY_H),
             |s| s.id_salt("data_editor_form"),
             |ui| {
-                crate::widgets::clamp_row_right_to_clip(ui);
+                sqyre_ui::layout::clamp_row_right_to_clip(ui);
                 let form_w = (ui.available_width() - 1.0).max(1.0);
                 ui.set_max_width(form_w);
                 let macros: &[Macro] = env.macros;
@@ -618,7 +621,7 @@ impl DataEditor {
                 let valid = self.form_valid(env.macros.get(selected_macro));
                 let save_enabled = dirty && valid;
                 let save_clicked =
-                    crate::widgets::dirty_action_button(ui, "Save", save_enabled).clicked();
+                    sqyre_ui::widgets::dirty_action_button(ui, "Save", save_enabled).clicked();
                 let save_enter = save_enabled
                     && self.enter_commits_update(ui)
                     && ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Enter));
@@ -631,7 +634,7 @@ impl DataEditor {
                     .entity_noun()
                     .map(|noun| format!("New {noun}"))
                     .unwrap_or_else(|| "New".to_owned());
-                if crate::widgets::add_button(ui, &new_tip, true).clicked() {
+                if sqyre_ui::widgets::add_button(ui, &new_tip, true).clicked() {
                     self.on_new(env);
                 }
                 let delete_tip = self
@@ -640,7 +643,7 @@ impl DataEditor {
                     .entity_noun()
                     .map(|noun| format!("Delete {noun}"))
                     .unwrap_or_else(|| "Delete".to_owned());
-                if crate::widgets::remove_icon_button(
+                if sqyre_ui::widgets::remove_icon_button(
                     ui,
                     &delete_tip,
                     self.selected_delete_label().is_some(),
@@ -698,15 +701,15 @@ impl DataEditor {
         !self.prompts.any_open()
             && !ui.ctx().any_popup_open()
             && !ui.ctx().text_edit_focused()
-            && crate::focus_nav::is_top_layer(ui.ctx(), ui.layer_id())
+            && sqyre_ui::layout::focus_nav::is_top_layer(ui.ctx(), ui.layer_id())
     }
 
     /// Enter → Update only when this window is in front and no overlay owns the key.
     fn enter_commits_update(&self, ui: &egui::Ui) -> bool {
         !self.prompts.any_open()
             && !ui.ctx().any_popup_open()
-            && !crate::focus_nav::focused_in_layer(ui.ctx(), ui.layer_id())
-            && crate::focus_nav::is_top_layer(ui.ctx(), ui.layer_id())
+            && !sqyre_ui::layout::focus_nav::focused_in_layer(ui.ctx(), ui.layer_id())
+            && sqyre_ui::layout::focus_nav::is_top_layer(ui.ctx(), ui.layer_id())
     }
 
     pub(crate) fn set_ok(&mut self, msg: impl Into<String>) {

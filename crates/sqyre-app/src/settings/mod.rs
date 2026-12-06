@@ -1,11 +1,11 @@
 //! User Settings window.
 
 use crate::file_dialogs::PickPurpose;
-use crate::help_text as ht;
-use crate::status_banner::StatusBanner;
 use eframe::egui::{self, Color32};
 use sqyre_domain::Macro;
 use sqyre_domain::{parse_hex_color, ACTION_COLOR_CATEGORIES};
+use sqyre_ui::help_text as ht;
+use sqyre_ui::widgets::status_banner::StatusBanner;
 
 use sqyre_persist::{
     backups_dir, create_backup, import_backup, list_backups, open_sqyre_dir, prune_backups,
@@ -201,7 +201,7 @@ impl SettingsUi {
     /// Open the settings window (re-arms search focus).
     pub fn request_open(&mut self, ctx: &egui::Context) {
         self.open = true;
-        crate::widgets::reset_focus_search(ctx, settings_window_id());
+        sqyre_ui::widgets::reset_focus_search(ctx, settings_window_id());
     }
 
     pub fn settings(&self) -> &UserSettings {
@@ -257,7 +257,7 @@ impl SettingsUi {
         // (same codepoints; Proportional keeps Regular).
         egui_phosphor::add_font_bytes_as_family(
             &mut fonts,
-            crate::widgets::PHOSPHOR_FILL_FAMILY,
+            sqyre_ui::widgets::PHOSPHOR_FILL_FAMILY,
             egui_phosphor::Variant::Fill.font_bytes(),
         );
         crate::overlay_icons::register_phosphor_family(&mut fonts);
@@ -313,7 +313,7 @@ impl SettingsUi {
             crate::desktop_entry::set_autostart(settings.data.launch_on_login);
         }
         Self::install_fonts(ctx, settings);
-        crate::theme::apply(ctx);
+        sqyre_ui::theme::apply(ctx);
 
         let mut style = (*ctx.global_style()).clone();
         let base = settings.ui.ui_font_size.max(10) as f32;
@@ -398,7 +398,7 @@ impl SettingsUi {
         if let Err(e) = self.settings.save_default() {
             self.set_err(format!(
                 "Failed to save settings: {}",
-                crate::status_banner::user_error_detail(&e)
+                sqyre_ui::widgets::status_banner::user_error_detail(&e)
             ));
             return;
         }
@@ -428,7 +428,7 @@ impl SettingsUi {
         ctx: &egui::Context,
         data: &mut SettingsData<'_>,
         macro_hotkeys: &sqyre_hotkeys::MacroHotkeyBridge,
-        pending_scale: Option<&crate::widgets::ViewportScaleEvent>,
+        pending_scale: Option<&sqyre_ui::layout::ViewportScaleEvent>,
     ) {
         if !self.open {
             return;
@@ -469,14 +469,14 @@ impl SettingsUi {
         .show(ui, |ui| {
             for section in visible.iter().copied() {
                 let warn = permissions_missing && section.is_permissions();
-                let response = crate::widgets::sqyre_nav_button_selected(
+                let response = sqyre_ui::widgets::sqyre_nav_button_selected(
                     ui,
                     egui_phosphor::regular::CIRCLE,
                     section.label(),
                     self.active_section == section,
                 );
                 if warn {
-                    crate::widgets::warn_badge(ui, response.rect);
+                    sqyre_ui::widgets::warn_badge(ui, response.rect);
                 }
                 let tip = if warn {
                     "A permission is missing. ↑↓ to switch sections"
@@ -488,7 +488,7 @@ impl SettingsUi {
                 }
             }
             if visible.is_empty() {
-                crate::widgets::list_vacancy(ui, &q, 0, "settings");
+                sqyre_ui::widgets::list_vacancy(ui, &q, 0, "settings");
             }
         });
     }
@@ -503,7 +503,7 @@ impl SettingsUi {
         macro_hotkeys: &sqyre_hotkeys::MacroHotkeyBridge,
     ) {
         // Esc: clear search first, then close (shell returns to Main).
-        if crate::widgets::consume_escape(ui) {
+        if sqyre_ui::widgets::consume_escape(ui) {
             if !self.search.is_empty() {
                 self.search.clear();
             } else {
@@ -511,11 +511,11 @@ impl SettingsUi {
             }
         }
 
-        let search_focused = crate::widgets::show_overflow(ui, "settings_search", 1.0, |ui| {
-            let out = crate::widgets::search_field(
+        let search_focused = sqyre_ui::layout::show_overflow(ui, "settings_search", 1.0, |ui| {
+            let out = sqyre_ui::widgets::search_field(
                 ui,
                 &mut self.search,
-                crate::widgets::SearchFieldOpts {
+                sqyre_ui::widgets::SearchFieldOpts {
                     hint: "Search settings…",
                     focus_id: Some(settings_window_id()),
                     clearable: true,
@@ -541,7 +541,7 @@ impl SettingsUi {
         };
         let rem = ui.available_size();
         let (outer, _) = ui.allocate_exact_size(rem, egui::Sense::hover());
-        let body_h = (outer.height() - footer).max(crate::paint_metrics::MIN_SCROLL_BODY_H);
+        let body_h = (outer.height() - footer).max(sqyre_ui::layout::metrics::MIN_SCROLL_BODY_H);
         let body_rect = egui::Rect::from_min_size(outer.min, egui::vec2(outer.width(), body_h));
         let footer_rect =
             egui::Rect::from_min_max(egui::pos2(outer.min.x, outer.min.y + body_h), outer.max);
@@ -553,8 +553,8 @@ impl SettingsUi {
         }
 
         let allow_section_keys = search_focused
-            || (crate::focus_nav::is_top_layer(ui.ctx(), ui.layer_id())
-                && !crate::focus_nav::focused_in_layer(ui.ctx(), ui.layer_id()));
+            || (sqyre_ui::layout::focus_nav::is_top_layer(ui.ctx(), ui.layer_id())
+                && !sqyre_ui::layout::focus_nav::focused_in_layer(ui.ctx(), ui.layer_id()));
         if allow_section_keys && !visible_sections.is_empty() {
             let mut idx = visible_sections
                 .iter()
@@ -578,20 +578,20 @@ impl SettingsUi {
         );
         body_ui.set_clip_rect(body_rect.intersect(ui.clip_rect()));
         let content_w = body_ui.max_rect().width();
-        crate::widgets::show_dialog_scroll_mod(
+        sqyre_ui::layout::show_dialog_scroll_mod(
             &mut body_ui,
             content_w,
             body_h,
             |s| s.id_salt("user_settings_content"),
             |ui| {
-                crate::widgets::clamp_row_right_to_clip(ui);
+                sqyre_ui::layout::clamp_row_right_to_clip(ui);
                 if visible_sections.is_empty() {
-                    crate::widgets::list_vacancy(ui, &q, 0, "settings");
+                    sqyre_ui::widgets::list_vacancy(ui, &q, 0, "settings");
                     return;
                 }
                 let section = self.active_section;
                 ui.label(egui::RichText::new(section.label()).strong());
-                crate::widgets::section_separator(ui);
+                sqyre_ui::layout::section_separator(ui);
                 let section_hit = match section {
                     SettingsSection::General => query_matches(&q, SECTION_GENERAL),
                     SettingsSection::Macros => query_matches(&q, SECTION_MACROS),
@@ -632,7 +632,7 @@ impl SettingsUi {
         }
 
         if !self.open {
-            crate::widgets::reset_focus_search(ctx, settings_window_id());
+            sqyre_ui::widgets::reset_focus_search(ctx, settings_window_id());
         }
     }
 }

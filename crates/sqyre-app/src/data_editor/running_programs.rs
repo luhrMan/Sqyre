@@ -187,7 +187,7 @@ impl DataEditor {
                 self.jobs.running_programs_pending = None;
                 self.set_err(format!(
                     "Could not list running programs: {}",
-                    crate::status_banner::user_error_detail(&e)
+                    sqyre_ui::widgets::status_banner::user_error_detail(&e)
                 ));
                 return;
             }
@@ -233,7 +233,7 @@ impl DataEditor {
                 Err(e) => failed.push(format!(
                     "{}: {}",
                     p.name,
-                    crate::status_banner::user_error_detail(&e)
+                    sqyre_ui::widgets::status_banner::user_error_detail(&e)
                 )),
             }
         }

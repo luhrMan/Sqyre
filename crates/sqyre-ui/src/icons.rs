@@ -1,0 +1,32 @@
+//! Canonical Phosphor glyph per model — one icon per entity kind, app-wide.
+//!
+//! Field labels, picker buttons, Data Editor tab combo choices, and list rows
+//! must all use these consts so the same model reads as the same icon everywhere.
+
+use egui_phosphor::regular;
+
+/// Catalog program (and the default stand-in for a bound app).
+pub const PROGRAM: &str = regular::APP_WINDOW;
+/// Running OS window (window picker, Focus Window target).
+pub const WINDOW: &str = regular::APP_WINDOW;
+/// Catalog item (image-search target).
+pub const ITEM: &str = regular::IMAGE;
+/// Image mask (shape or PNG that excludes part of a search area).
+pub const MASK: &str = regular::SELECTION_INVERSE;
+/// Catalog point (monitor + X/Y).
+pub const POINT: &str = regular::MAP_PIN;
+/// Catalog search area (monitor + LTRB rect).
+pub const SEARCH_AREA: &str = regular::SELECTION;
+/// Collection (rows × cols grid over a search area).
+pub const COLLECTION: &str = regular::GRID_FOUR;
+/// Atlas (ordered set of collections for navigation) — the world the
+/// collections map out.
+pub const ATLAS: &str = regular::GLOBE;
+/// Floating overlay button.
+pub const OVERLAY: &str = regular::CURSOR_CLICK;
+/// Macro (run-macro target, macro pickers).
+pub const MACRO: &str = regular::MAGIC_WAND;
+/// Browse affordance when a field has **no** kind glyph (Settings Choose, …).
+/// Catalog ref rows use the kind glyph itself via `entity_pick_button` — do not
+/// twin [`POINT`] / [`SEARCH_AREA`] / … with this trailing icon.
+pub const PICK: &str = regular::LIST_MAGNIFYING_GLASS;

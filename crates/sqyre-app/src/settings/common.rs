@@ -455,7 +455,7 @@ pub(crate) const APPEARANCE_SETTINGS: &[&[&str]] = &[
 pub(crate) fn query_matches(q: &str, keywords: &[&str]) -> bool {
     keywords
         .iter()
-        .any(|k| crate::pickers::fuzzy_match_fold(q, k))
+        .any(|k| sqyre_ui::text::fuzzy_match_fold(q, k))
 }
 
 pub(crate) fn setting_visible(q: &str, section_hit: bool, keywords: &[&str]) -> bool {
@@ -477,11 +477,11 @@ pub(crate) fn dirty_num<Num: egui::emath::Numeric>(
     ui: &mut egui::Ui,
     value: &mut Num,
     tip: &str,
-    configure: impl FnOnce(crate::widgets::NumEntry<'_, Num>) -> crate::widgets::NumEntry<'_, Num>,
+    configure: impl FnOnce(sqyre_ui::widgets::NumEntry<'_, Num>) -> sqyre_ui::widgets::NumEntry<'_, Num>,
 ) -> bool {
     let mut v = *value;
     let changed = ui
-        .add(configure(crate::widgets::num_entry(&mut v)))
+        .add(configure(sqyre_ui::widgets::num_entry(&mut v)))
         .on_hover_text(tip)
         .changed();
     if changed {
@@ -495,7 +495,7 @@ pub(crate) fn dirty_i32(
     ui: &mut egui::Ui,
     value: &mut i32,
     tip: &str,
-    configure: impl FnOnce(crate::widgets::NumEntry<'_, i32>) -> crate::widgets::NumEntry<'_, i32>,
+    configure: impl FnOnce(sqyre_ui::widgets::NumEntry<'_, i32>) -> sqyre_ui::widgets::NumEntry<'_, i32>,
 ) -> bool {
     dirty_num(ui, value, tip, configure)
 }
@@ -506,7 +506,7 @@ pub(crate) fn dirty_labeled_num<Num: egui::emath::Numeric>(
     value: &mut Num,
     label: impl Into<egui::WidgetText>,
     tip: &str,
-    configure: impl FnOnce(crate::widgets::NumEntry<'_, Num>) -> crate::widgets::NumEntry<'_, Num>,
+    configure: impl FnOnce(sqyre_ui::widgets::NumEntry<'_, Num>) -> sqyre_ui::widgets::NumEntry<'_, Num>,
 ) -> bool {
     let mut dirty = false;
     ui.horizontal(|ui| {
@@ -521,7 +521,7 @@ pub(crate) fn dirty_f32(
     ui: &mut egui::Ui,
     value: &mut f32,
     tip: &str,
-    configure: impl FnOnce(crate::widgets::NumEntry<'_, f32>) -> crate::widgets::NumEntry<'_, f32>,
+    configure: impl FnOnce(sqyre_ui::widgets::NumEntry<'_, f32>) -> sqyre_ui::widgets::NumEntry<'_, f32>,
 ) -> bool {
     dirty_num(ui, value, tip, configure)
 }
@@ -534,18 +534,18 @@ pub(crate) fn section_visible(q: &str, section_keywords: &[&str], settings: &[&[
 
 /// Tip-named Reset chrome (Settings keeps checkbox prose; action verbs are icons).
 pub(crate) fn settings_reset_btn(ui: &mut egui::Ui, tip: &str) -> egui::Response {
-    crate::widgets::icon_button(ui, egui_phosphor::regular::ARROW_COUNTER_CLOCKWISE, tip)
+    sqyre_ui::widgets::icon_button(ui, egui_phosphor::regular::ARROW_COUNTER_CLOCKWISE, tip)
 }
 
 // Folder/file pickers are desktop-only; wasm drops those call sites via `cfg!`
 // / `#[cfg(not(wasm))]`, so the helpers are unused on that target.
 
 pub(crate) fn settings_choose_btn(ui: &mut egui::Ui, tip: &str) -> egui::Response {
-    crate::widgets::pick_icon_button(ui, tip)
+    sqyre_ui::widgets::pick_icon_button(ui, tip)
 }
 
 pub(crate) fn settings_folder_btn(ui: &mut egui::Ui, tip: &str) -> egui::Response {
-    crate::widgets::icon_button(ui, egui_phosphor::regular::FOLDER_OPEN, tip)
+    sqyre_ui::widgets::icon_button(ui, egui_phosphor::regular::FOLDER_OPEN, tip)
 }
 
 /// Bold title for a group of settings within a section page.
@@ -563,7 +563,7 @@ pub(crate) fn advanced_header(
     add_contents: impl FnOnce(&mut egui::Ui),
 ) {
     let force_open = !q.is_empty() && knobs.iter().any(|kw| query_matches(q, kw));
-    crate::widgets::collapsible_header("Advanced", id_salt)
+    sqyre_ui::layout::collapsible_header("Advanced", id_salt)
         .open(force_open.then_some(true))
         .show(ui, add_contents);
 }
@@ -572,7 +572,7 @@ pub(crate) fn appearance_section_visible(q: &str) -> bool {
     section_visible(q, SECTION_APPEARANCE, APPEARANCE_SETTINGS)
         || ACTION_COLOR_CATEGORIES
             .iter()
-            .any(|&(_, label)| crate::pickers::fuzzy_match_fold(q, label))
+            .any(|&(_, label)| sqyre_ui::text::fuzzy_match_fold(q, label))
 }
 
 /// If the user picked `.sqyre` itself, use it; otherwise treat the pick as its parent.

@@ -5,10 +5,10 @@ use super::{
     image_to_content, no_match_box_caption, paint_mouse_follow_tooltip, score_passes,
     MatchCheckCache, MatchCheckHover, MatchSummary, ToleranceMatch,
 };
-use crate::image_view::{self, ImageViewTransform};
-use crate::theme::{match_fail_fg, match_pass_fg, match_within_fg};
 use eframe::egui::{self, Color32};
 use sqyre_domain::MatchMethod;
+use sqyre_ui::theme::{match_fail_fg, match_pass_fg, match_within_fg};
+use sqyre_ui::widgets::image_view::{self, ImageViewTransform};
 
 pub(super) fn paint_match_box_caption(
     painter: &egui::Painter,
@@ -33,7 +33,7 @@ pub(super) fn paint_match_box_caption(
         .x
         .clamp(content.min.x, (content.max.x - size.x).max(content.min.x));
     let badge = egui::Rect::from_min_size(origin, size);
-    painter.rect_filled(badge, 3.0, crate::theme::preview_scrim());
+    painter.rect_filled(badge, 3.0, sqyre_ui::theme::preview_scrim());
     painter.galley(badge.min + pad, galley, color);
 }
 

@@ -7,12 +7,12 @@ impl SettingsUi {
     pub(super) fn draw_general(&mut self, ui: &mut egui::Ui, q: &str, section_hit: bool) {
         if setting_visible(q, section_hit, SETTING_LOG_META) {
             ui.horizontal(|ui| {
-                if crate::action_tooltip::help::tip(
+                if sqyre_ui::help::tip(
                     ui.checkbox(
                         &mut self.settings.runtime.save_meta_images,
                         "Log Meta Images",
                     ),
-                    crate::action_tooltip::help::SETTING_LOG_META,
+                    sqyre_ui::help::SETTING_LOG_META,
                 )
                 .changed()
                 {
@@ -150,7 +150,7 @@ impl SettingsUi {
                     let mut v = self.settings.runtime.memory_logging_interval_ms;
                     if ui
                         .add(
-                            crate::widgets::num_entry(&mut v)
+                            sqyre_ui::widgets::num_entry(&mut v)
                                 .range(
                                     sqyre_persist::MIN_MEMORY_SAMPLE_INTERVAL_MS
                                         ..=sqyre_persist::MAX_MEMORY_SAMPLE_INTERVAL_MS,

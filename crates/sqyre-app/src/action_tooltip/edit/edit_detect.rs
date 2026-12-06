@@ -9,14 +9,10 @@ use super::edit_fields::{
     coords_editor, detection_branch_editor, search_area_section, var_ref_field,
 };
 use super::targets_editor;
-use crate::action_tooltip::help as h;
 use crate::action_tooltip::sections::{tip_advanced, tip_section, tip_wrapped_section};
 use crate::paint_ctx::{CatalogPaint, VarTheme};
 use crate::pickers::ActivePicker;
 use crate::var_pills;
-use crate::widgets::{
-    combo_enum, configure_match_blur_drag, drag_field, match_settings, text_field, wrap_unit, W_VAR,
-};
 use eframe::egui;
 use sqyre_domain::{
     clamp_color_tolerance, clamp_ocr_resize, clamp_ocr_threshold, parse_hex_color, CoordinateRef,
@@ -25,6 +21,11 @@ use sqyre_domain::{
     MIN_OCR_THRESHOLD,
 };
 use sqyre_hotkeys::ScreenClickBridge;
+use sqyre_ui::help as h;
+use sqyre_ui::layout::wrap_unit;
+use sqyre_ui::widgets::{
+    combo_enum, configure_match_blur_drag, drag_field, match_settings, text_field, W_VAR,
+};
 
 /// Name + search area — the always-visible detection header.
 fn detection_primary_header(
@@ -252,12 +253,12 @@ pub(super) fn paint_find_pixel_fields(
                 ui.painter().rect(
                     rect,
                     3.0,
-                    crate::theme::rgba(rgba),
-                    crate::theme::inner_stroke(),
+                    sqyre_ui::theme::rgba(rgba),
+                    sqyre_ui::theme::inner_stroke(),
                     egui::StrokeKind::Outside,
                 );
             }
-            if crate::widgets::record_icon_button(
+            if sqyre_ui::widgets::record_icon_button(
                 ui,
                 "Click on screen to sample pixel color",
                 !screen_click.is_armed(),

@@ -1,8 +1,8 @@
 //! Shared keyboard-nav selectable list body for modal pickers.
 
 use super::scroll::maybe_scroll_to;
-use crate::widgets::list_vacancy;
 use eframe::egui;
+use sqyre_ui::widgets::list_vacancy;
 
 /// Vacancy / scroll chrome for [`paint_nav_rows`].
 pub struct NavListChrome<'a> {
@@ -64,11 +64,11 @@ pub fn paint_nav_selectable_rows<T>(
         rows,
         is_selected,
         |ui, row, selected| {
-            crate::widgets::list_selectable_row(ui, |ui, width| {
+            sqyre_ui::layout::list_selectable_row(ui, |ui, width| {
                 ui.add(
                     egui::Button::selectable(selected, label(row))
                         .wrap_mode(egui::TextWrapMode::Extend)
-                        .min_size(crate::widgets::row_min_size(ui, width)),
+                        .min_size(sqyre_ui::layout::row_min_size(ui, width)),
                 )
             })
         },

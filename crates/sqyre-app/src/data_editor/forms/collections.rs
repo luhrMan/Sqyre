@@ -57,13 +57,13 @@ impl DataEditor {
             let can_add = parse_member_key(self.drafts.atlas.add.trim()).is_some();
             let mut add_clicked = false;
             let mut trailing = |ui: &mut egui::Ui| {
-                if crate::widgets::add_button(ui, "Add member", can_add).clicked() {
+                if sqyre_ui::widgets::add_button(ui, "Add member", can_add).clicked() {
                     add_clicked = true;
                 }
             };
-            let _ = crate::widgets::labeled_searchable_combo(
+            let _ = sqyre_ui::widgets::labeled_searchable_combo(
                 ui,
-                crate::model_icons::ATLAS,
+                sqyre_ui::icons::ATLAS,
                 "Members",
                 help::DE_ATLAS_MEMBERS,
                 "atlas_add_member",
@@ -289,8 +289,8 @@ fn atlas_member_color(ui: &egui::Ui, enabled: bool) -> egui::Color32 {
 
 fn member_icon(kind: AtlasMemberKind) -> &'static str {
     match kind {
-        AtlasMemberKind::SearchArea => crate::model_icons::SEARCH_AREA,
-        AtlasMemberKind::Point => crate::model_icons::POINT,
+        AtlasMemberKind::SearchArea => sqyre_ui::icons::SEARCH_AREA,
+        AtlasMemberKind::Point => sqyre_ui::icons::POINT,
     }
 }
 
@@ -301,16 +301,16 @@ fn paint_atlas_member_row(
 ) -> (egui::Response, Option<AtlasMemberMenuAction>) {
     let label = atlas_member_label(member);
     let color = atlas_member_color(ui, member.enabled);
-    let row_h = crate::paint_metrics::row_height(ui);
+    let row_h = sqyre_ui::layout::metrics::row_height(ui);
     let (rect, resp) = ui.allocate_exact_size(
         egui::vec2(ui.available_width(), row_h),
         egui::Sense::click(),
     );
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, label.clone()));
-    crate::widgets::paint_keyboard_focus_ring(ui, rect, &resp);
+    sqyre_ui::widgets::paint_keyboard_focus_ring(ui, rect, &resp);
 
     let font = egui::TextStyle::Body.resolve(ui.style());
-    let icon = crate::widgets::elide::single_line_galley(
+    let icon = sqyre_ui::text::elide::single_line_galley(
         ui,
         member_icon(member.kind),
         font.clone(),
@@ -319,7 +319,7 @@ fn paint_atlas_member_row(
     );
     let gap = ui.spacing().item_spacing.x;
     let text_x = rect.left() + icon.size().x + gap;
-    let name = crate::widgets::elide::single_line_galley(
+    let name = sqyre_ui::text::elide::single_line_galley(
         ui,
         &label,
         font,
@@ -343,7 +343,7 @@ fn paint_atlas_member_row(
         member.kind.as_str(),
         member.name.as_str(),
     ));
-    let action = crate::widgets::rect_context_menu(ui, menu_id, rect, Some(&resp), |ui| {
+    let action = sqyre_ui::widgets::rect_context_menu(ui, menu_id, rect, Some(&resp), |ui| {
         crate::data_editor_preview::atlas_member_menu(ui, member.enabled)
     })
     .flatten();

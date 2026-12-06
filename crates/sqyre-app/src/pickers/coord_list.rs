@@ -1,11 +1,11 @@
 use super::items_grid::set_collapsing_openness;
-use super::query::fuzzy_match_fold;
 use super::scroll::maybe_scroll_to;
 use super::types::{CollectionCellPick, CoordKind};
 use crate::paint_ctx::CatalogPaint;
 use crate::preview_tooltip::PreviewKind;
 use eframe::egui;
 use sqyre_domain::{CoordinateRef, PROGRAM_DELIMITER};
+use sqyre_ui::text::fuzzy_match_fold;
 
 pub fn coord_list_collapse_id(kind: CoordKind, program: &str) -> egui::Id {
     let kind_key = match kind {
@@ -58,7 +58,7 @@ pub fn paint_coord_ref_list(
     let current_ref = CoordinateRef(current.clone());
     let mut did_scroll = false;
     // Caller owns the scroll (picker_searchable_scroll / fill_resize body).
-    let list_w = crate::widgets::visible_width(ui);
+    let list_w = sqyre_ui::layout::visible_width(ui);
     let entity_plural = match kind {
         CoordKind::Point => "points",
         CoordKind::SearchArea => "search areas",
@@ -143,7 +143,7 @@ pub fn paint_coord_ref_list(
         // Absolute id so expand/collapse-all (outside this ui stack) can target the same state.
         let id = coord_list_collapse_id(kind, prog);
         // Open the group that holds the current selection so scroll-to can find it.
-        crate::widgets::collapsing_state(ui, id, *scroll_to_selection && contains_selection)
+        sqyre_ui::layout::collapsing_state(ui, id, *scroll_to_selection && contains_selection)
             .show_header(ui, |ui| {
                 crate::icon_cache::paint_program_label(
                     ui,
@@ -184,7 +184,7 @@ pub fn paint_coord_ref_list(
                         }
                         if gridded
                             && ui
-                                .small_button(crate::model_icons::COLLECTION)
+                                .small_button(sqyre_ui::icons::COLLECTION)
                                 .on_hover_text("Pick cells")
                                 .clicked()
                         {
@@ -202,7 +202,7 @@ pub fn paint_coord_ref_list(
                 }
             });
     }
-    crate::widgets::list_vacancy(ui, &q, visible, entity_plural);
+    sqyre_ui::widgets::list_vacancy(ui, &q, visible, entity_plural);
     if *scroll_to_selection && !did_scroll {
         // Selection not visible under current filter — don't keep retrying every frame.
         *scroll_to_selection = false;
@@ -244,7 +244,7 @@ mod tests {
                 // Mirror paint_coord_ref_list's height choice.
                 list_h = body
                     .available_height()
-                    .max(crate::paint_metrics::MIN_SCROLL_BODY_H);
+                    .max(sqyre_ui::layout::metrics::MIN_SCROLL_BODY_H);
                 let list_w = body.available_width();
                 sqyre_ui::layout::sqyre_scroll_area(
                     sqyre_ui::layout::ScrollAxis::Both,

@@ -1,7 +1,46 @@
-//! Buttons, toggles, confirm rows, and other shared egui controls.
+//! Buttons, fields, chips, menus, and other shared egui controls.
 
+mod action_icons;
+pub mod context_menu;
+pub mod controls;
+pub mod empty_state;
+pub mod fields;
+pub mod image_view;
+pub mod match_settings;
 pub mod minimal_toggle;
 pub mod nav;
+pub mod num_entry;
+mod spinner;
+pub mod status_banner;
+pub mod tags;
+#[cfg(any(test, feature = "test-util"))]
+pub mod test_util;
+
+pub use action_icons::{action_glyph_font, action_icon_side, VectorIcon};
+pub use context_menu::{
+    context_menu_popup, menu_item_danger, parent_popup, rect_context_menu, rect_danger_menu,
+    register_nested_popup, response_context_menu, response_danger_menu, row_context_menu,
+};
+pub use controls::{
+    add_button, entity_pick_button, error_badge, error_icon, image_icon_button,
+    mouse_button_picker, pick_icon_button, press_state_column, press_state_toggle,
+    record_icon_button, remove_icon_button, warn_badge, warn_icon,
+};
+pub use empty_state::{empty_state, list_vacancy, list_vacancy_copy, EmptyCta, EmptyStateAction};
+pub use fields::{
+    combo_condition_operator, combo_enum, combo_str, combo_str_labeled, drag_field,
+    drag_field_enabled, fill_row, hint_labeled_text_edit, labeled_searchable_combo,
+    name_edit_width, name_text_field, num_text_edit, num_text_field_opts, reset_focus_search,
+    search_field, searchable_combo_popup, show_combo_ui, text_field, text_field_opts, ComboUiOpts,
+    HintLabeledEditOpts, NumFieldOpts, SearchFieldOpts, SearchTrailing, SearchableComboOpts,
+    TextFieldOpts, W_TEXT, W_VAR,
+};
+pub use match_settings::configure_match_blur_drag;
+pub use num_entry::{num_entry, NumEntry};
+pub use spinner::{
+    brand_spinner, brand_spinner_sized, loading_line, paint_trace_spinner, SPINNER_TICK,
+};
+pub use tags::{tag_chip_editor, tag_chip_list, tag_draft_editor, TagChipOptions};
 
 pub use nav::{
     sqyre_frameless_button, sqyre_frameless_button_selected, sqyre_nav_button,

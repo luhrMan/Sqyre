@@ -4,16 +4,16 @@ use super::helpers::{default_editor_program, editor_program_names, is_editor_lis
 use super::nav::ListCache;
 use super::tabs::SearchScope;
 use super::{DataEditor, EditorTab};
-use crate::action_tooltip::help;
 use crate::data_editor_preview::show_file_hover;
-use crate::help_text as ht;
 use crate::icon_cache::IconCache;
 use crate::overlay_icons;
 use crate::pickers::{self, PickerScrollOpts};
 use crate::preview_tooltip::{PreviewKind, PreviewTooltipCache};
-use crate::widgets::searchable_combo_popup;
 use eframe::egui;
 use sqyre_persist::{CatalogView, OverlayButtonConfig, ProgramCatalog, UserSettings};
+use sqyre_ui::help;
+use sqyre_ui::help_text as ht;
+use sqyre_ui::widgets::searchable_combo_popup;
 use std::cell::Cell;
 use std::collections::HashMap;
 
@@ -131,11 +131,11 @@ impl DataEditor {
                 EditorTab::Programs => {
                     let mut first_top = true;
                     for name in editor_program_names(catalog) {
-                        if !q.is_empty() && !pickers::fuzzy_match_fold(q, name) {
+                        if !q.is_empty() && !sqyre_ui::text::fuzzy_match_fold(q, name) {
                             continue;
                         }
                         if !first_top {
-                            crate::widgets::list_item_separator(ui);
+                            sqyre_ui::layout::list_item_separator(ui);
                         }
                         first_top = false;
                         visible += 1;
@@ -154,7 +154,7 @@ impl DataEditor {
                         if resp.clicked() {
                             self.select_program(name, catalog, settings);
                         }
-                        if crate::widgets::response_danger_menu(ui, &resp, "Delete") {
+                        if sqyre_ui::widgets::response_danger_menu(ui, &resp, "Delete") {
                             delete_target = Some((name.clone(), None));
                         }
                     }
@@ -162,7 +162,7 @@ impl DataEditor {
                 EditorTab::Items | EditorTab::MatchCheck => {
                     ui.set_max_width(ui.available_width());
                     let mut item_menu = |ui: &mut egui::Ui, target: &str| {
-                        if crate::widgets::menu_item_danger(ui, "Delete", true) {
+                        if sqyre_ui::widgets::menu_item_danger(ui, "Delete", true) {
                             if let Some((prog, item)) =
                                 target.split_once(sqyre_domain::PROGRAM_DELIMITER)
                             {
@@ -267,10 +267,10 @@ impl DataEditor {
                         }
                         // A program-name hit only matters in the grouped scope.
                         let prog_match =
-                            grouped && (q.is_empty() || pickers::fuzzy_match_fold(q, prog));
+                            grouped && (q.is_empty() || sqyre_ui::text::fuzzy_match_fold(q, prog));
                         let any_entity = entities
                             .iter()
-                            .any(|e| q.is_empty() || pickers::fuzzy_match_fold(q, e));
+                            .any(|e| q.is_empty() || sqyre_ui::text::fuzzy_match_fold(q, e));
                         if !prog_match && !any_entity {
                             continue;
                         }
@@ -279,7 +279,7 @@ impl DataEditor {
                         let child_count = entities.len();
                         if grouped {
                             if !first_top {
-                                crate::widgets::list_item_separator(ui);
+                                sqyre_ui::layout::list_item_separator(ui);
                             }
                             first_top = false;
                             visible += 1;
@@ -328,10 +328,10 @@ impl DataEditor {
                             continue;
                         }
                         let prog_match =
-                            grouped && (q.is_empty() || pickers::fuzzy_match_fold(q, prog));
+                            grouped && (q.is_empty() || sqyre_ui::text::fuzzy_match_fold(q, prog));
                         let any_sa = search_areas
                             .iter()
-                            .any(|e| q.is_empty() || pickers::fuzzy_match_fold(q, e));
+                            .any(|e| q.is_empty() || sqyre_ui::text::fuzzy_match_fold(q, e));
                         if !prog_match && !any_sa {
                             continue;
                         }
@@ -340,7 +340,7 @@ impl DataEditor {
                         let child_count = search_areas.len();
                         if grouped {
                             if !first_top {
-                                crate::widgets::list_item_separator(ui);
+                                sqyre_ui::layout::list_item_separator(ui);
                             }
                             first_top = false;
                             visible += 1;
@@ -353,14 +353,14 @@ impl DataEditor {
                             let mut first_row = true;
                             for ent in &search_areas {
                                 if !q.is_empty()
-                                    && !pickers::fuzzy_match_fold(q, ent)
+                                    && !sqyre_ui::text::fuzzy_match_fold(q, ent)
                                     && !prog_match
                                 {
                                     continue;
                                 }
                                 if separate_rows {
                                     if !first_row {
-                                        crate::widgets::list_item_separator(ui);
+                                        sqyre_ui::layout::list_item_separator(ui);
                                     }
                                     first_row = false;
                                 }
@@ -390,7 +390,7 @@ impl DataEditor {
                                     {
                                         if (rows > 1 || cols > 1)
                                             && ui
-                                                .small_button(crate::model_icons::COLLECTION)
+                                                .small_button(sqyre_ui::icons::COLLECTION)
                                                 .on_hover_text("Pick cells")
                                                 .clicked()
                                         {
@@ -437,11 +437,11 @@ impl DataEditor {
                             continue;
                         }
                         let prog_match =
-                            grouped && (q.is_empty() || pickers::fuzzy_match_fold(q, prog));
+                            grouped && (q.is_empty() || sqyre_ui::text::fuzzy_match_fold(q, prog));
                         let any_btn = buttons.iter().any(|b| {
                             q.is_empty()
-                                || pickers::fuzzy_match_fold(q, b.display_name())
-                                || pickers::fuzzy_match_fold(q, &b.id)
+                                || sqyre_ui::text::fuzzy_match_fold(q, b.display_name())
+                                || sqyre_ui::text::fuzzy_match_fold(q, &b.id)
                         });
                         if !prog_match && !any_btn {
                             continue;
@@ -451,7 +451,7 @@ impl DataEditor {
                         let child_count = buttons.len();
                         if grouped {
                             if !first_top {
-                                crate::widgets::list_item_separator(ui);
+                                sqyre_ui::layout::list_item_separator(ui);
                             }
                             first_top = false;
                             visible += 1;
@@ -479,7 +479,7 @@ impl DataEditor {
                     }
                 }
             }
-            crate::widgets::list_vacancy(ui, q, visible, entity);
+            sqyre_ui::widgets::list_vacancy(ui, q, visible, entity);
         });
         if search_open {
             self.nav.search = search;
@@ -708,7 +708,7 @@ impl DataEditor {
                 let resp = ui.add(
                     egui::Button::image(egui::Image::new((
                         tex.id(),
-                        egui::Vec2::splat(crate::icon_cache::PROCESS_ICON_SIDE),
+                        egui::Vec2::splat(sqyre_ui::widgets::image_view::PROCESS_ICON_SIDE),
                     )))
                     .frame_when_inactive(false)
                     .selected(open),
@@ -718,10 +718,10 @@ impl DataEditor {
                 });
                 resp.on_hover_text(&tip)
             }
-            None => ui.add(crate::widgets::IconButton::new(
-                crate::model_icons::PROGRAM,
+            None => ui.add(sqyre_ui::widgets::IconButton::new(
+                sqyre_ui::icons::PROGRAM,
                 &tip,
-                open.then_some(crate::theme::accent()),
+                open.then_some(sqyre_ui::theme::accent()),
             )),
         };
         debug_assert_eq!(
@@ -752,7 +752,7 @@ impl DataEditor {
             ui,
             &resp,
             &mut current,
-            crate::widgets::SearchableComboOpts {
+            sqyre_ui::widgets::SearchableComboOpts {
                 options: &names,
                 empty_text: sqyre_domain::EMPTY_NONE,
                 none_label: None,
@@ -812,12 +812,12 @@ fn entity_rows(
     let mut visible = 0;
     let mut first_row = true;
     for ent in entities {
-        if !q.is_empty() && !pickers::fuzzy_match_fold(q, ent) && !prog_match {
+        if !q.is_empty() && !sqyre_ui::text::fuzzy_match_fold(q, ent) && !prog_match {
             continue;
         }
         if separate_rows {
             if !first_row {
-                crate::widgets::list_item_separator(ui);
+                sqyre_ui::layout::list_item_separator(ui);
             }
             first_row = false;
         }
@@ -830,7 +830,7 @@ fn entity_rows(
         if resp.clicked() {
             *clicked_entity = Some((prog.to_string(), ent.clone()));
         }
-        if crate::widgets::response_danger_menu(ui, &resp, "Delete") {
+        if sqyre_ui::widgets::response_danger_menu(ui, &resp, "Delete") {
             *delete_target = Some((prog.to_string(), Some(ent.clone())));
         }
     }
@@ -853,11 +853,11 @@ fn entity_row(
     ent: &str,
     selected: bool,
 ) -> egui::Response {
-    let resp = crate::widgets::list_selectable_row(ui, |ui, width| {
+    let resp = sqyre_ui::layout::list_selectable_row(ui, |ui, width| {
         ui.add(
             egui::Button::selectable(selected, ent)
                 .wrap_mode(egui::TextWrapMode::Extend)
-                .min_size(crate::widgets::row_min_size(ui, width)),
+                .min_size(sqyre_ui::layout::row_min_size(ui, width)),
         )
     });
     if let Some(kind) = kind {
@@ -940,7 +940,7 @@ fn program_group_section(
     body: impl FnOnce(&mut egui::Ui, &mut IconCache),
 ) {
     let id = data_editor_list_collapse_id(tab, prog);
-    crate::widgets::collapsing_state(ui, id, scroll_to.get() && prog_selected)
+    sqyre_ui::layout::collapsing_state(ui, id, scroll_to.get() && prog_selected)
         .show_header(ui, |ui| {
             let resp = crate::icon_cache::paint_program_label(
                 ui,
@@ -993,15 +993,15 @@ fn overlay_button_rows(
     for btn in buttons {
         let display_name = btn.display_name();
         if !q.is_empty()
-            && !pickers::fuzzy_match_fold(q, display_name)
-            && !pickers::fuzzy_match_fold(q, &btn.id)
+            && !sqyre_ui::text::fuzzy_match_fold(q, display_name)
+            && !sqyre_ui::text::fuzzy_match_fold(q, &btn.id)
             && !prog_match
         {
             continue;
         }
         if separate_rows {
             if !first_row {
-                crate::widgets::list_item_separator(ui);
+                sqyre_ui::layout::list_item_separator(ui);
             }
             first_row = false;
         }
@@ -1028,7 +1028,7 @@ fn overlay_button_rows(
             row_anchor = Some(label);
         });
         let menu_id = egui::Id::new(("overlay_row_menu", &btn.id));
-        crate::widgets::rect_context_menu(
+        sqyre_ui::widgets::rect_context_menu(
             ui,
             menu_id,
             row.response.rect,
@@ -1043,7 +1043,7 @@ fn overlay_button_rows(
                     enabled_updates.push((btn.id.clone(), enabled));
                 }
                 let can_delete = !sqyre_persist::is_quick_access_hub_id(&btn.id);
-                if can_delete && crate::widgets::menu_item_danger(ui, "Delete", true) {
+                if can_delete && sqyre_ui::widgets::menu_item_danger(ui, "Delete", true) {
                     *delete_target = Some((prog.to_string(), Some(btn.id.clone())));
                 }
             },
@@ -1074,7 +1074,7 @@ fn paint_overlay_list_thumb(ui: &mut egui::Ui, btn: &OverlayButtonConfig) -> egu
         .spacing()
         .interact_size
         .y
-        .max(crate::icon_cache::PROCESS_ICON_SIDE);
+        .max(sqyre_ui::widgets::image_view::PROCESS_ICON_SIDE);
     let mut style = overlay_icons::OverlayPaintStyle::from_config(btn);
     let k = thumb / btn.size.max(1.0);
     style.corner_radius *= k;

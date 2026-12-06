@@ -1,6 +1,5 @@
 //! User Settings → Permissions: background probe + status rows.
 
-use crate::help_text as ht;
 use eframe::egui::{self, Color32, RichText};
 use sqyre_hotkeys::{
     open_system_shortcuts, system_shortcuts_configurable, system_shortcuts_status,
@@ -9,6 +8,7 @@ use sqyre_hotkeys::{
 use sqyre_probe::{
     build_permission_items, run_probe, PermissionEligibility, PermissionItem, ProbeOptions,
 };
+use sqyre_ui::help_text as ht;
 use std::sync::mpsc::{self, TryRecvError};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -200,18 +200,18 @@ impl PermissionsPanel {
             ui.label(
                 RichText::new("Desktop permissions")
                     .strong()
-                    .color(crate::theme::accent()),
+                    .color(sqyre_ui::theme::accent()),
             );
             if self.running
                 || self.refresh_when_capture_ready
                 || sqyre_ports::shared_capturer_is_opening()
             {
-                crate::widgets::brand_spinner(ui);
+                sqyre_ui::widgets::brand_spinner(ui);
                 ui.weak("Checking…");
             }
             // The scroll clip is inset by the reserved scrollbar lane, but
             // max_rect is not — right_button_row clamps before right-aligning.
-            crate::widgets::right_button_row(ui, |ui| {
+            sqyre_ui::widgets::right_button_row(ui, |ui| {
                 if ui
                     .add_enabled(!self.running, egui::Button::new("Refresh").small())
                     .on_hover_text(ht::PERM_REFRESH)
@@ -230,11 +230,11 @@ impl PermissionsPanel {
         );
 
         if let Some(err) = &self.error {
-            crate::widgets::error_icon(ui, err);
+            sqyre_ui::widgets::error_icon(ui, err);
         }
 
         if (self.running || self.refresh_when_capture_ready) && self.items.is_empty() {
-            crate::widgets::loading_line(
+            sqyre_ui::widgets::loading_line(
                 ui,
                 RichText::new("Probing screen capture, portals, and input access…").weak(),
             );
@@ -242,14 +242,14 @@ impl PermissionsPanel {
         }
 
         if self.items.is_empty() && !self.running {
-            let action = crate::widgets::empty_state(
+            let action = sqyre_ui::widgets::empty_state(
                 ui,
                 "No permission data yet",
                 Some("Refresh runs checks for screen capture, portals, and input access."),
-                Some(crate::widgets::EmptyCta::Refresh("Refresh")),
+                Some(sqyre_ui::widgets::EmptyCta::Refresh("Refresh")),
                 None,
             );
-            if action == crate::widgets::EmptyStateAction::Primary {
+            if action == sqyre_ui::widgets::EmptyStateAction::Primary {
                 self.refresh(ctx);
             }
             return;
@@ -358,7 +358,7 @@ fn apply_system_shortcuts_status(item: &mut PermissionItem, status: SystemShortc
             PermissionEligibility::Needed,
             format!(
                 "Desktop shortcuts failed ({}). Hotkeys fall back to input devices.",
-                crate::status_banner::user_error_detail(&e)
+                sqyre_ui::widgets::status_banner::user_error_detail(&e)
             ),
         ),
     };
@@ -419,7 +419,7 @@ fn paint_permission_row(
         );
         ui.label(RichText::new(item.summary).weak().small());
         if let Some(detail) = &item.detail {
-            crate::widgets::warn_icon(ui, detail);
+            sqyre_ui::widgets::warn_icon(ui, detail);
         }
         for step in &item.setup_steps {
             ui.label(RichText::new(format!("• {step}")).small());
@@ -479,11 +479,11 @@ fn paint_permission_row(
 
 fn eligibility_color(status: PermissionEligibility) -> Color32 {
     match status {
-        PermissionEligibility::Granted => crate::theme::ok_fg(),
-        PermissionEligibility::Needed => crate::theme::warn_fg(),
-        PermissionEligibility::Checking => crate::theme::accent(),
-        PermissionEligibility::NotRequired => crate::theme::muted_fg(),
-        PermissionEligibility::Unavailable => crate::theme::error_fg(),
+        PermissionEligibility::Granted => sqyre_ui::theme::ok_fg(),
+        PermissionEligibility::Needed => sqyre_ui::theme::warn_fg(),
+        PermissionEligibility::Checking => sqyre_ui::theme::accent(),
+        PermissionEligibility::NotRequired => sqyre_ui::theme::muted_fg(),
+        PermissionEligibility::Unavailable => sqyre_ui::theme::error_fg(),
     }
 }
 

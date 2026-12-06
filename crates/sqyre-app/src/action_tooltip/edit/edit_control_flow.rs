@@ -1,16 +1,16 @@
 //! Control-flow action editors (loop, while, if, for-each-row, break/continue).
 
 use super::edit_fields::{condition_editor, list_columns_editor, scalar_field};
-use super::help as h;
 use crate::action_tooltip::sections::{tip_section, tip_wrapped_section};
 use crate::paint_ctx::VarTheme;
 use crate::pickers::options;
-use crate::widgets::{combo_str_labeled, drag_field, text_field};
 use eframe::egui;
 use sqyre_domain::{
     ConditionBlock, KnownVariableNames, ListColumn, LoopJumpMode, Macro, ScalarValue,
 };
 use sqyre_persist::MAX_WHILE_MAX_ITERATIONS;
+use sqyre_ui::help as h;
+use sqyre_ui::widgets::{combo_str_labeled, drag_field, text_field};
 
 pub(super) fn paint_loop_jump(ui: &mut egui::Ui, mode: &mut LoopJumpMode) {
     tip_wrapped_section(ui, |ui| {

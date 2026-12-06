@@ -16,7 +16,7 @@ pub use desktop::PermissionsPanel;
 /// Card around one permission row — shared `section_frame` styling so the
 /// panel matches other framed groups in the app.
 fn row_frame(ui: &egui::Ui) -> egui::Frame {
-    crate::theme::section_frame(ui)
+    sqyre_ui::theme::section_frame(ui)
 }
 
 /// Row title (hover shows `tip`) with the status icon right-aligned; the status
@@ -33,14 +33,14 @@ fn row_header(
     color: Color32,
     loading: bool,
 ) {
-    crate::widgets::fill_row(
+    sqyre_ui::widgets::fill_row(
         ui,
         |ui| {
             if loading {
-                let resp = crate::widgets::brand_spinner(ui);
+                let resp = sqyre_ui::widgets::brand_spinner(ui);
                 resp.on_hover_text(status);
             } else {
-                crate::widgets::controls::status_icon(ui, glyph, color, status);
+                sqyre_ui::widgets::controls::status_icon(ui, glyph, color, status);
             }
         },
         |ui| {

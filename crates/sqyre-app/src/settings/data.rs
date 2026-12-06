@@ -44,7 +44,7 @@ impl SettingsUi {
                         Ok(()) => self.set_ok("Opened data folder."),
                         Err(e) => self.set_err(format!(
                             "Open folder failed: {}",
-                            crate::status_banner::user_error_detail(&e)
+                            sqyre_ui::widgets::status_banner::user_error_detail(&e)
                         )),
                     }
                 }
@@ -170,12 +170,16 @@ impl SettingsUi {
             }
 
             ui.horizontal(|ui| {
-                if crate::widgets::icon_button(ui, egui_phosphor::regular::ARCHIVE, "Back up now")
-                    .clicked()
+                if sqyre_ui::widgets::icon_button(
+                    ui,
+                    egui_phosphor::regular::ARCHIVE,
+                    "Back up now",
+                )
+                .clicked()
                 {
                     self.run_manual_backup();
                 }
-                if crate::widgets::icon_button(
+                if sqyre_ui::widgets::icon_button(
                     ui,
                     egui_phosphor::regular::UPLOAD_SIMPLE,
                     "Restore from backup…",
@@ -195,14 +199,14 @@ impl SettingsUi {
                 if let Err(e) = prune_backups(keep) {
                     self.set_err(format!(
                         "Backup created but prune failed: {}",
-                        crate::status_banner::user_error_detail(&e)
+                        sqyre_ui::widgets::status_banner::user_error_detail(&e)
                     ));
                 }
                 self.note_backup_success(&path);
             }
             Err(e) => self.set_err(format!(
                 "Backup failed: {}",
-                crate::status_banner::user_error_detail(&e)
+                sqyre_ui::widgets::status_banner::user_error_detail(&e)
             )),
         }
     }
@@ -213,7 +217,7 @@ impl SettingsUi {
         crate::log::warn(format_args!("automatic backup failed: {err}"));
         self.set_err(format!(
             "Automatic backup failed: {}",
-            crate::status_banner::user_error_detail(err)
+            sqyre_ui::widgets::status_banner::user_error_detail(err)
         ));
     }
 
@@ -329,12 +333,12 @@ impl SettingsUi {
         &mut self,
         ctx: &egui::Context,
         confirm: PendingConfirm,
-        pending_scale: Option<&crate::widgets::ViewportScaleEvent>,
+        pending_scale: Option<&sqyre_ui::layout::ViewportScaleEvent>,
         data: &mut SettingsData<'_>,
     ) {
         match &confirm {
             PendingConfirm::MoveData { old_dir, new_dir } => {
-                let open = crate::widgets::confirm_window(
+                let open = sqyre_ui::layout::confirm_window(
                     ctx,
                     "Move existing data?",
                     pending_scale,
@@ -345,18 +349,18 @@ impl SettingsUi {
                         new_dir.display()
                     ));
                         // Enter → Yes (index 1).
-                        match crate::widgets::confirm_choice_row(
+                        match sqyre_ui::widgets::confirm_choice_row(
                             ui,
                             &[
-                                ("No", crate::widgets::ConfirmKind::Primary),
-                                ("Yes", crate::widgets::ConfirmKind::Primary),
+                                ("No", sqyre_ui::widgets::ConfirmKind::Primary),
+                                ("Yes", sqyre_ui::widgets::ConfirmKind::Primary),
                             ],
                             Some(1),
                         ) {
-                            crate::widgets::ConfirmChoice::Cancel => {
+                            sqyre_ui::widgets::ConfirmChoice::Cancel => {
                                 self.confirm = None;
                             }
-                            crate::widgets::ConfirmChoice::Choice(0) => {
+                            sqyre_ui::widgets::ConfirmChoice::Choice(0) => {
                                 let old = old_dir.clone();
                                 let new = new_dir.clone();
                                 self.confirm = None;
@@ -369,7 +373,7 @@ impl SettingsUi {
                                     data.catalog,
                                 );
                             }
-                            crate::widgets::ConfirmChoice::Choice(1) => {
+                            sqyre_ui::widgets::ConfirmChoice::Choice(1) => {
                                 let old = old_dir.clone();
                                 let new = new_dir.clone();
                                 self.confirm = None;
@@ -382,8 +386,8 @@ impl SettingsUi {
                                     data.catalog,
                                 );
                             }
-                            crate::widgets::ConfirmChoice::Choice(_)
-                            | crate::widgets::ConfirmChoice::None => {}
+                            sqyre_ui::widgets::ConfirmChoice::Choice(_)
+                            | sqyre_ui::widgets::ConfirmChoice::None => {}
                         }
                     },
                 );
@@ -392,7 +396,7 @@ impl SettingsUi {
                 }
             }
             PendingConfirm::RestoreBackup { path } => {
-                let open = crate::widgets::confirm_window(
+                let open = sqyre_ui::layout::confirm_window(
                     ctx,
                     "Import backup?",
                     pending_scale,
@@ -402,18 +406,18 @@ impl SettingsUi {
                         path.display()
                     ));
                         // Enter → Overwrite (index 0); both are intentional verbs.
-                        match crate::widgets::confirm_choice_row(
+                        match sqyre_ui::widgets::confirm_choice_row(
                             ui,
                             &[
-                                ("Overwrite", crate::widgets::ConfirmKind::Destructive),
-                                ("Merge", crate::widgets::ConfirmKind::Primary),
+                                ("Overwrite", sqyre_ui::widgets::ConfirmKind::Destructive),
+                                ("Merge", sqyre_ui::widgets::ConfirmKind::Primary),
                             ],
                             Some(0),
                         ) {
-                            crate::widgets::ConfirmChoice::Cancel => {
+                            sqyre_ui::widgets::ConfirmChoice::Cancel => {
                                 self.confirm = None;
                             }
-                            crate::widgets::ConfirmChoice::Choice(0) => {
+                            sqyre_ui::widgets::ConfirmChoice::Choice(0) => {
                                 let path = path.clone();
                                 self.confirm = None;
                                 self.apply_restore_backup(
@@ -424,7 +428,7 @@ impl SettingsUi {
                                     data.catalog,
                                 );
                             }
-                            crate::widgets::ConfirmChoice::Choice(1) => {
+                            sqyre_ui::widgets::ConfirmChoice::Choice(1) => {
                                 let path = path.clone();
                                 self.confirm = None;
                                 self.apply_restore_backup(
@@ -435,8 +439,8 @@ impl SettingsUi {
                                     data.catalog,
                                 );
                             }
-                            crate::widgets::ConfirmChoice::Choice(_)
-                            | crate::widgets::ConfirmChoice::None => {}
+                            sqyre_ui::widgets::ConfirmChoice::Choice(_)
+                            | sqyre_ui::widgets::ConfirmChoice::None => {}
                         }
                     },
                 );
@@ -458,7 +462,7 @@ impl SettingsUi {
         if let Err(e) = import_backup(&path, mode) {
             self.set_err(format!(
                 "Import failed: {}",
-                crate::status_banner::user_error_detail(&e)
+                sqyre_ui::widgets::status_banner::user_error_detail(&e)
             ));
             return;
         }
@@ -506,7 +510,7 @@ impl SettingsUi {
                 self.reload_requested = true;
                 self.set_err(format!(
                     "Imported archive but failed to load db.yaml: {}",
-                    crate::status_banner::user_error_detail(&e)
+                    sqyre_ui::widgets::status_banner::user_error_detail(&e)
                 ));
             }
         }
@@ -525,7 +529,7 @@ impl SettingsUi {
             if let Err(e) = move_dir(&old_dir, &new_dir) {
                 self.set_err(format!(
                     "Move failed: {}",
-                    crate::status_banner::user_error_detail(&e)
+                    sqyre_ui::widgets::status_banner::user_error_detail(&e)
                 ));
                 return;
             }
@@ -573,7 +577,7 @@ impl SettingsUi {
                 self.set_err(format!(
                     "Switched to {} but failed to load db.yaml: {}",
                     path.display(),
-                    crate::status_banner::user_error_detail(&e)
+                    sqyre_ui::widgets::status_banner::user_error_detail(&e)
                 ));
             }
         }

@@ -171,7 +171,7 @@ pub fn show_panels(app: &mut crate::SqyreApp, ui: &mut egui::Ui) {
     if undecorated {
         // Interact first so later chrome keeps click priority; empty gaps still
         // drag/double-click the native window.
-        crate::window_frame::top_bar_window_drag(ui, ui.max_rect());
+        sqyre_ui::layout::window_frame::top_bar_window_drag(ui, ui.max_rect());
     }
 
     sqyre_ui::layout::sqyre_main_page(
@@ -293,7 +293,7 @@ mod tests {
 
     impl ShellFixture {
         fn show(&mut self, ui: &mut egui::Ui) {
-            crate::theme::apply(ui.ctx());
+            sqyre_ui::theme::apply(ui.ctx());
             let mut left = self.left_open;
             let mut right = self.right_open;
             sqyre_ui::layout::sqyre_main_page(

@@ -51,11 +51,6 @@ pub struct OverlayIcon {
 /// Default icon when settings store an empty / unknown id.
 pub const DEFAULT_ICON_ID: &str = "play";
 
-/// Repaint cadence for the brand trace spinner (~20 fps): egui callers must
-/// pace with `request_repaint_after(SPINNER_TICK)` — a bare `request_repaint`
-/// can be dropped on an idle window, freezing the animation.
-pub const SPINNER_TICK: std::time::Duration = std::time::Duration::from_millis(50);
-
 const PHOSPHOR_FAMILY: &str = "phosphor";
 
 /// Font for painting Phosphor catalog glyphs (overlay buttons, command palette).
@@ -168,9 +163,9 @@ pub(crate) fn paint_glyph_contents(
         // The spinner replaces the icon outright while the macro runs.
         let spin_rect = egui::Rect::from_center_size(
             icon_rect.center(),
-            icon_rect.size() * crate::brand_s::FACE_FILL,
+            icon_rect.size() * sqyre_ui::theme::brand_s::FACE_FILL,
         );
-        paint_trace_spinner(ui, spin_rect, style.icon_hover);
+        sqyre_ui::widgets::paint_trace_spinner(ui, spin_rect, style.icon_hover);
     } else if style.brand {
         paint_brand_mark(
             ui,
@@ -200,7 +195,7 @@ pub(crate) fn paint_glyph_contents(
 /// Full Sqyre shield logo (same PNG as native overlay faces), tinted by `color`'s alpha.
 fn paint_brand_mark(ui: &mut egui::Ui, rect: egui::Rect, color: Color32) {
     let tex = brand_logo_texture(ui.ctx());
-    let side = rect.width().min(rect.height()) * crate::brand_s::FACE_FILL;
+    let side = rect.width().min(rect.height()) * sqyre_ui::theme::brand_s::FACE_FILL;
     let logo = egui::Rect::from_center_size(rect.center(), egui::vec2(side, side));
     // Preserve logo colors; multiply by alpha only (matches native `draw_brand_mark`).
     let tint = Color32::from_white_alpha(color.a());
@@ -242,82 +237,6 @@ fn brand_logo_rgba() -> &'static (u32, u32, Vec<u8>) {
     })
 }
 
-/// Draw the brand trace spinner from `ui.input.time` (no per-frame
-/// request_repaint): the two S half-strokes drawn as themselves, gated by
-/// a sweep window — one gap travels down the S's own figure-8 (upper lobe
-/// then lower lobe) and wraps invisibly through the open tips. `rect` is
-/// where the glyph box goes (letterboxed to keep the S's aspect) — callers
-/// control the margin. Same per-pixel gate as the native raster, so the
-/// frames are identical. Shared with `sqyre-app`'s loading spinner.
-pub fn paint_trace_spinner(ui: &mut egui::Ui, rect: egui::Rect, color: Color32) {
-    let phase = ui.input(|i| i.time) as f32 * crate::brand_s::SWEEP_PER_SEC;
-    let tex = trace_frame_texture(ui, phase);
-    let scale =
-        (rect.width() / crate::brand_s::GLYPH_W).min(rect.height() / crate::brand_s::GLYPH_H);
-    let glyph = egui::Rect::from_center_size(
-        rect.center(),
-        egui::vec2(
-            crate::brand_s::GLYPH_W * scale,
-            crate::brand_s::GLYPH_H * scale,
-        ),
-    );
-    ui.painter().image(
-        tex.id(),
-        glyph,
-        egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
-        color,
-    );
-}
-
-/// This frame's S with the sweep window applied per-pixel — the same
-/// coverage math as `raster::draw_spinner`, so egui and native frames
-/// match. Rebuilt once per frame (every spinner in a frame shares `phase`,
-/// which derives from `ui.input.time`) — far cheaper than a mesh that
-/// smears the gap across the ring holes.
-fn trace_frame_texture(ui: &egui::Ui, phase: f32) -> egui::TextureHandle {
-    let id = egui::Id::new("sqyre_overlay_s_trace_frame");
-    let frame = ui.ctx().cumulative_frame_nr();
-    let cached: Option<egui::TextureHandle> = ui.ctx().data_mut(|d| {
-        let tex = d.get_temp::<egui::TextureHandle>(id)?;
-        (d.get_temp::<u64>(id.with("frame_nr"))? == frame).then_some(tex)
-    });
-    if let Some(tex) = cached {
-        return tex;
-    }
-
-    let (up, down) = (
-        crate::brand_s::half_mask(true),
-        crate::brand_s::half_mask(false),
-    );
-    let (w, h) = (up.w as usize, up.h as usize);
-    let mask_scale = up.h as f32 / crate::brand_s::GLYPH_H;
-    let mut rgba = vec![0u8; w * h * 4];
-    for py in 0..h {
-        let y = (py as f32 + 0.5) / mask_scale - crate::brand_s::GLYPH_H * 0.5;
-        for px in 0..w {
-            let x = (px as f32 + 0.5) / mask_scale - crate::brand_s::GLYPH_W * 0.5;
-            let i = py * w + px;
-            let a =
-                up.alpha[i].max(down.alpha[i]) as f32 * crate::brand_s::trace_weight(x, y, phase);
-            rgba[i * 4..i * 4 + 4].copy_from_slice(&[0xff, 0xff, 0xff, a.round() as u8]);
-        }
-    }
-    let image = egui::ColorImage::from_rgba_unmultiplied([w, h], &rgba);
-    let opts = egui::TextureOptions::LINEAR;
-    let tex = match ui.ctx().data_mut(|d| d.get_temp::<egui::TextureHandle>(id)) {
-        Some(mut tex) => {
-            tex.set(image, opts);
-            tex
-        }
-        None => ui.ctx().load_texture("sqyre-overlay-s-trace", image, opts),
-    };
-    ui.ctx().data_mut(|d| {
-        d.insert_temp(id, tex.clone());
-        d.insert_temp(id.with("frame_nr"), frame);
-    });
-    tex
-}
-
 /// Alpha coverage of the brand S inside the shield SVG's shared `0 0 128 128`
 /// viewBox, at `res`×`res` — for compositing the shield shell (S erased)
 /// behind an animated S in sqyre-app.
@@ -326,12 +245,12 @@ pub fn s_shield_coverage(res: u32) -> Vec<u8> {
     // space is `40.5 20.25 46.75 84`, so its center sits at (63.875, 62.25).
     let s = res as f32 / 128.0;
     let (cx, cy) = (
-        40.5 + crate::brand_s::GLYPH_W * 0.5,
-        20.25 + crate::brand_s::GLYPH_H * 0.5,
+        40.5 + sqyre_ui::theme::brand_s::GLYPH_W * 0.5,
+        20.25 + sqyre_ui::theme::brand_s::GLYPH_H * 0.5,
     );
     let mut cov = vec![0.0f32; (res * res) as usize];
-    for half in crate::brand_s::halves() {
-        crate::brand_s::rasterize_into(&mut cov, res, res, half, |x, y| {
+    for half in sqyre_ui::theme::brand_s::halves() {
+        sqyre_ui::theme::brand_s::rasterize_into(&mut cov, res, res, half, |x, y| {
             ((x + cx) * s, (y + cy) * s)
         });
     }

@@ -1,8 +1,8 @@
 //! Shared chord-record modal chrome for key and hotkey capture.
 
-use crate::widgets::{fit_dialog_popup, ViewportScaleEvent};
 use eframe::egui;
 use sqyre_hotkeys::{chord_fully_released, MacroHotkeyBridge};
+use sqyre_ui::layout::{fit_dialog_popup, ViewportScaleEvent};
 use std::collections::HashSet;
 
 /// Centered non-resizable record dialog.

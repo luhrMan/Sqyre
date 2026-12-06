@@ -12,7 +12,7 @@ pub(super) const TIP_WRAP_W: f32 = 380.0;
 
 /// Short-line / body floor — shared compact floater width (was a parallel 200).
 pub(super) fn tip_min_w() -> f32 {
-    crate::widgets::FLOATER_MIN_COMPACT[0]
+    sqyre_ui::layout::FLOATER_MIN_COMPACT[0]
 }
 
 /// Leading-icon allowance when measuring tip type/param rows as text.
@@ -30,7 +30,7 @@ pub(super) const TIP_FALLBACK_ORIGIN: f32 = 8.0 * 5.0;
 /// Half the egui constrain rect (window/viewport), with `FLOATER_MIN_COMPACT`
 /// as the floor on narrow windows.
 pub(super) fn tip_max_width(screen_w: f32) -> f32 {
-    (screen_w * TIP_MAX_WIDTH_FRACTION).max(crate::widgets::FLOATER_MIN_COMPACT[0])
+    (screen_w * TIP_MAX_WIDTH_FRACTION).max(sqyre_ui::layout::FLOATER_MIN_COMPACT[0])
 }
 
 #[cfg(test)]
@@ -39,7 +39,7 @@ mod tests {
 
     #[test]
     fn tip_max_width_scales_with_viewport() {
-        let floor = crate::widgets::FLOATER_MIN_COMPACT[0];
+        let floor = sqyre_ui::layout::FLOATER_MIN_COMPACT[0];
         // Narrow viewport: still at least the floater floor.
         assert_eq!(tip_max_width(300.0), floor);
         // Otherwise half the constrain width.
@@ -49,7 +49,7 @@ mod tests {
 
     #[test]
     fn tip_geometry_uses_shared_tokens() {
-        assert_eq!(tip_min_w(), crate::widgets::FLOATER_MIN_COMPACT[0]);
+        assert_eq!(tip_min_w(), sqyre_ui::layout::FLOATER_MIN_COMPACT[0]);
         assert_eq!(TIP_POINTER_ALONG, 12.0 + 2.0);
         assert_eq!(TIP_POINTER_BACK, 8.0);
         assert_eq!(TIP_FALLBACK_ORIGIN, 8.0 * 5.0);

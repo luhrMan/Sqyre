@@ -14,5 +14,14 @@ workspace = true
 egui = { workspace = true }
 egui-phosphor = { workspace = true }
 parking_lot = { workspace = true }
+resvg = { workspace = true }
+egui_kittest = { version = "0.36", optional = true }
 sqyre-domain = { path = "../sqyre-domain" }
 sqyre-varref = { path = "../sqyre-varref" }
+
+[features]
+# Exposes `widgets::test_util` (egui_kittest helpers) to downstream crate tests.
+test-util = ["dep:egui_kittest"]
+
+[dev-dependencies]
+egui_kittest = { version = "0.36" }

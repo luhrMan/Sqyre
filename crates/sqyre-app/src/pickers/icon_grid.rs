@@ -2,11 +2,11 @@ use super::types::{
     EDIT_CELL, EDIT_CELL_MAX, EDIT_GAP, EDIT_THUMB, GRID_CELL, GRID_GAP, GRID_THUMB,
 };
 use crate::icon_cache::IconCache;
-use crate::image_view;
-use crate::theme::{picker_drop_stroke, picker_selected_fill, picker_selected_stroke};
 use eframe::egui::{self, Sense, Vec2};
 use sqyre_domain::PROGRAM_DELIMITER;
 use sqyre_persist::CatalogView;
+use sqyre_ui::theme::{picker_drop_stroke, picker_selected_fill, picker_selected_stroke};
+use sqyre_ui::widgets::image_view;
 
 pub(crate) fn item_tooltip_parts(catalog: CatalogView<'_>, target: &str) -> (String, Vec<String>) {
     let Some((program, rest)) = target.split_once(PROGRAM_DELIMITER) else {
@@ -53,7 +53,7 @@ fn paint_item_icon_tooltip(
     name: &str,
     tags: &[String],
 ) {
-    ui.set_max_width(280.0_f32.min(crate::widgets::visible_content_width(ui)));
+    ui.set_max_width(280.0_f32.min(sqyre_ui::layout::visible_content_width(ui)));
     ui.label(egui::RichText::new(name).strong().small());
 
     let paths = crate::demo_icons::merged_variant_paths(catalog, target);
@@ -107,7 +107,7 @@ fn paint_item_icon_tooltip(
     let color = ui.visuals().hyperlink_color;
     let program_icons = icons.program_name_icons(ui.ctx(), catalog);
     for tag in tags {
-        let icon = crate::widgets::tags::program_icon_for_tag(Some(&program_icons), tag);
+        let icon = sqyre_ui::widgets::tags::program_icon_for_tag(Some(&program_icons), tag);
         if let Some(tex) = icon {
             ui.horizontal(|ui| {
                 let (rect, _) =
@@ -302,7 +302,7 @@ fn icon_grid_cell(
             egui::StrokeKind::Inside,
         );
     }
-    crate::widgets::paint_keyboard_focus_ring(ui, body, &resp);
+    sqyre_ui::widgets::paint_keyboard_focus_ring(ui, body, &resp);
 
     let (name, _) = item_tooltip_parts(catalog, target);
     let enabled = ui.is_enabled();
@@ -376,7 +376,7 @@ pub fn paint_even_icon_grid(
     }
     // Visible clip ∩ max_rect, minus floating scrollbar overlay — not leftover
     // room toward Window max_size, and not width the bar will cover.
-    let avail = crate::widgets::visible_content_width(ui);
+    let avail = sqyre_ui::layout::visible_content_width(ui);
     let (style, gap) = metrics_for(kind, targets.len(), avail);
     // A pane narrower than one cell used to clip the cell. Size the row to the
     // cell so the parent scroll can reach it; wide panes keep the old cap.
@@ -471,7 +471,7 @@ pub fn paint_even_icon_grid(
                             };
                             if cell_removable || cell_menu.is_some() {
                                 let menu_id = cell_id.with("menu");
-                                crate::widgets::rect_context_menu(
+                                sqyre_ui::widgets::rect_context_menu(
                                     ui,
                                     menu_id,
                                     cell_rect,
@@ -481,7 +481,9 @@ pub fn paint_even_icon_grid(
                                             menu(ui, target);
                                         }
                                         if cell_removable
-                                            && crate::widgets::menu_item_danger(ui, "Remove", true)
+                                            && sqyre_ui::widgets::menu_item_danger(
+                                                ui, "Remove", true,
+                                            )
                                         {
                                             if let Some(on_remove) = ops.on_remove.as_mut() {
                                                 on_remove(k);

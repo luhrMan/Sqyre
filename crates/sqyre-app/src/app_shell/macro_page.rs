@@ -144,21 +144,21 @@ pub fn central(app: &mut SqyreApp, ui: &mut egui::Ui) {
         }
     }
     if app.workspace.macros.is_empty() {
-        let clicked = crate::widgets::show_overflow(ui, "empty_macros", 1.0, |ui| {
-            crate::widgets::empty_state(
+        let clicked = sqyre_ui::layout::show_overflow(ui, "empty_macros", 1.0, |ui| {
+            sqyre_ui::widgets::empty_state(
                 ui,
                 "No macros yet",
                 Some("Create a macro or import a backup to get started."),
-                Some(crate::widgets::EmptyCta::Add("New macro")),
-                Some(crate::widgets::EmptyCta::Import("Import backup")),
+                Some(sqyre_ui::widgets::EmptyCta::Add("New macro")),
+                Some(sqyre_ui::widgets::EmptyCta::Import("Import backup")),
             )
         });
         match clicked {
-            crate::widgets::EmptyStateAction::Primary => app.create_macro(),
-            crate::widgets::EmptyStateAction::Secondary => {
+            sqyre_ui::widgets::EmptyStateAction::Primary => app.create_macro(),
+            sqyre_ui::widgets::EmptyStateAction::Secondary => {
                 app.settings_ui.request_restore_backup();
             }
-            crate::widgets::EmptyStateAction::None => {}
+            sqyre_ui::widgets::EmptyStateAction::None => {}
         }
         return;
     }
@@ -166,7 +166,7 @@ pub fn central(app: &mut SqyreApp, ui: &mut egui::Ui) {
     let any_collapsed = crate::ui_macro_tree::any_branch_collapsed(app, ui);
     let mut force_openness = None;
     let mut stop = false;
-    crate::widgets::show_overflow(ui, "editor_chrome", 0.7, |ui| {
+    sqyre_ui::layout::show_overflow(ui, "editor_chrome", 0.7, |ui| {
         if !crate::ui_toolbar::show_meta_and_hotkey(app) {
             stop = true;
             return;
@@ -193,7 +193,7 @@ mod tests {
         app.macro_yaml_builder.open = false;
         let ctx = egui::Context::default();
         crate::settings::SettingsUi::install_fonts(&ctx, &sqyre_persist::UserSettings::default());
-        crate::theme::apply(&ctx);
+        sqyre_ui::theme::apply(&ctx);
         let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(900.0, 600.0));
         let out = ctx.run_ui(
             egui::RawInput {
@@ -222,7 +222,7 @@ mod tests {
 
         let ctx = egui::Context::default();
         crate::settings::SettingsUi::install_fonts(&ctx, &sqyre_persist::UserSettings::default());
-        crate::theme::apply(&ctx);
+        sqyre_ui::theme::apply(&ctx);
         let window_fill = ctx.global_style().visuals.window_fill;
         let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(900.0, 600.0));
         let out = ctx.run_ui(

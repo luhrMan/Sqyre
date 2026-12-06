@@ -6,9 +6,9 @@
 use crate::data_editor_preview::variant_display_label;
 use crate::icon_cache::IconCache;
 use crate::pickers::ActivePicker;
-use crate::widgets::ViewportScaleEvent;
 use eframe::egui;
 use sqyre_persist::CatalogView;
+use sqyre_ui::layout::ViewportScaleEvent;
 use std::path::PathBuf;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -102,8 +102,8 @@ impl EditorPrompts {
                 ("Overwrite", "Overwrite")
             }
         };
-        let mut outcome = crate::widgets::ConfirmCancel::None;
-        let open = crate::widgets::confirm_window(ctx, title, pending_scale, |ui| {
+        let mut outcome = sqyre_ui::widgets::ConfirmCancel::None;
+        let open = sqyre_ui::layout::confirm_window(ctx, title, pending_scale, |ui| {
             match &confirm {
                 PendingConfirm::Delete { label } => {
                     ui.horizontal(|ui| {
@@ -137,18 +137,18 @@ impl EditorPrompts {
                     ));
                 }
             }
-            outcome = crate::widgets::confirm_cancel_row(ui, confirm_label, true);
+            outcome = sqyre_ui::widgets::confirm_cancel_row(ui, confirm_label, true);
         });
         match outcome {
-            crate::widgets::ConfirmCancel::Confirm => {
+            sqyre_ui::widgets::ConfirmCancel::Confirm => {
                 self.confirm = None;
                 Some(confirm)
             }
-            crate::widgets::ConfirmCancel::Cancel => {
+            sqyre_ui::widgets::ConfirmCancel::Cancel => {
                 self.confirm = None;
                 None
             }
-            crate::widgets::ConfirmCancel::None => {
+            sqyre_ui::widgets::ConfirmCancel::None => {
                 if !open {
                     self.confirm = None;
                 }
@@ -168,14 +168,14 @@ impl EditorPrompts {
         };
         let mut submit = false;
         let mut cancel = false;
-        let open = crate::widgets::confirm_window(ctx, "Add Icon Variant", pending_scale, |ui| {
+        let open = sqyre_ui::layout::confirm_window(ctx, "Add Icon Variant", pending_scale, |ui| {
             ui.label("Variant name");
-            let name_w = crate::widgets::name_edit_width(ui, &self.variant_name_draft, "");
+            let name_w = sqyre_ui::widgets::name_edit_width(ui, &self.variant_name_draft, "");
             ui.add(egui::TextEdit::singleline(&mut self.variant_name_draft).desired_width(name_w));
-            match crate::widgets::confirm_cancel_row(ui, "Add", true) {
-                crate::widgets::ConfirmCancel::Cancel => cancel = true,
-                crate::widgets::ConfirmCancel::Confirm => submit = true,
-                crate::widgets::ConfirmCancel::None => {}
+            match sqyre_ui::widgets::confirm_cancel_row(ui, "Add", true) {
+                sqyre_ui::widgets::ConfirmCancel::Cancel => cancel = true,
+                sqyre_ui::widgets::ConfirmCancel::Confirm => submit = true,
+                sqyre_ui::widgets::ConfirmCancel::None => {}
             }
         });
         if !open || cancel || submit {

@@ -9,9 +9,9 @@ use super::scroll::{
 use super::types::{ActivePicker, CoordKind, PickerResult};
 use super::window::{poll_window_picker_load, refresh_window_picker};
 use crate::paint_ctx::CatalogPaint;
-use crate::widgets::{list_vacancy, reset_focus_search};
 use eframe::egui;
 use sqyre_domain::{CoordinateRef, ItemSortBy, ItemSortThen};
+use sqyre_ui::widgets::{list_vacancy, reset_focus_search};
 
 pub fn show_active_picker(
     ctx: &egui::Context,
@@ -20,7 +20,7 @@ pub fn show_active_picker(
     // `(name, tags)` — tags are used by the macro search bar.
     macros: &[(String, Vec<String>)],
     compact_program_headers: bool,
-    pending_scale: Option<&crate::widgets::ViewportScaleEvent>,
+    pending_scale: Option<&sqyre_ui::layout::ViewportScaleEvent>,
 ) -> PickerResult {
     let mut result = PickerResult::None;
     let mut open = picker.is_open();
@@ -62,13 +62,13 @@ pub fn show_active_picker(
     let mut back = false;
 
     // Bounds only — pickers own their ScrollAreas (nav handles Esc locally).
-    crate::widgets::show_floater(
+    sqyre_ui::layout::show_floater(
         ctx,
-        crate::widgets::FloaterOpts::panel(
+        sqyre_ui::layout::FloaterOpts::panel(
             title,
             focus_id,
             &mut open,
-            crate::widgets::FLOATER_MIN_PICKER,
+            sqyre_ui::layout::FLOATER_MIN_PICKER,
             [560.0, 460.0],
             pending_scale,
         )
@@ -158,7 +158,7 @@ pub fn show_active_picker(
                                         .iter()
                                         .filter(|(name, item)| {
                                             q.is_empty()
-                                                || crate::pickers::fuzzy_match_fold(q, prog)
+                                                || sqyre_ui::text::fuzzy_match_fold(q, prog)
                                                 || query_matches_name_or_tags(q, name, &item.tags)
                                         })
                                         .count(),
@@ -176,16 +176,16 @@ pub fn show_active_picker(
                             .data(|d| d.get_temp::<String>(draft_id))
                             .unwrap_or_default();
                         let program_icons = paint.icons.program_name_icons(ui.ctx(), paint.catalog);
-                        let _ = crate::widgets::tag_chip_editor(
+                        let _ = sqyre_ui::widgets::tag_chip_editor(
                             ui,
                             tags,
                             &mut draft,
                             &suggestions,
-                            crate::widgets::TagChipOptions {
+                            sqyre_ui::widgets::TagChipOptions {
                                 enabled: true,
                                 show_add_button: true,
                                 label_name: None,
-                                draft_hover: Some(crate::action_tooltip::help::IS_TARGET_TAGS),
+                                draft_hover: Some(sqyre_ui::help::IS_TARGET_TAGS),
                                 draft_hint: Some("Tag filters…"),
                                 reorderable: false,
                                 signed_filters: true,
@@ -383,18 +383,21 @@ pub fn show_active_picker(
                     let mut opts = PickerScrollOpts::pane().with_hint(Some("Search windows…"));
                     let mut trailing = |ui: &mut egui::Ui| {
                         if let Some(err) = load_error.as_ref() {
-                            crate::widgets::error_icon(ui, err.as_str());
+                            sqyre_ui::widgets::error_icon(ui, err.as_str());
                         }
                         let tip = if loading { "Refreshing…" } else { "Refresh" };
                         refresh_clicked = ui
-                            .add_enabled(!loading, crate::widgets::IconButton::new("↻", tip, None))
+                            .add_enabled(
+                                !loading,
+                                sqyre_ui::widgets::IconButton::new("↻", tip, None),
+                            )
                             .clicked();
                     };
                     opts.trailing = Some(&mut trailing);
                     let search_changed =
                         picker_searchable_scroll_ex(ui, search, opts, Some(focus_id), |ui, q| {
                             if loading {
-                                crate::widgets::loading_line(ui, "Loading windows…");
+                                sqyre_ui::widgets::loading_line(ui, "Loading windows…");
                             }
                             let rows: Vec<&crate::window_types::WindowInfo> = windows
                                 .iter()
@@ -434,11 +437,11 @@ pub fn show_active_picker(
                                             let icon = egui::Image::new((
                                                 tex.id(),
                                                 egui::Vec2::splat(
-                                                    crate::icon_cache::PROCESS_ICON_SIDE,
+                                                    sqyre_ui::widgets::image_view::PROCESS_ICON_SIDE,
                                                 ),
                                             ))
                                             .fit_to_exact_size(egui::Vec2::splat(
-                                                crate::icon_cache::PROCESS_ICON_SIDE,
+                                                sqyre_ui::widgets::image_view::PROCESS_ICON_SIDE,
                                             ))
                                             .maintain_aspect_ratio(true);
                                             ui.selectable_label(selected, (icon, label))
@@ -489,7 +492,7 @@ pub fn show_active_picker(
                 true
             };
             sqyre_ui::layout::float_bottom_right(ui, body_rect, |ui| {
-                if crate::widgets::dirty_action_button(ui, "Save", save_enabled).clicked() {
+                if sqyre_ui::widgets::dirty_action_button(ui, "Save", save_enabled).clicked() {
                     save = true;
                 }
             });

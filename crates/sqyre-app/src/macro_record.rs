@@ -1,13 +1,11 @@
 //! Macro recording: capture moves/clicks/keys/waits until Esc, then review/copy.
 
 use crate::action_tooltip::{self, TooltipState};
-use crate::help_text as ht;
 use crate::hotkey_record::HotkeyRecordUi;
 use crate::icon_cache::IconCache;
 use crate::key_record::KeyRecordUi;
 use crate::paint_ctx::{CatalogPaint, RecordBridges, TipUiCtx, VarTheme};
 use crate::preview_tooltip::PreviewTooltipCache;
-use crate::status_banner::StatusBanner;
 use crate::tree_chrome::{self, RowAction, RowHighlight, RowInteraction};
 use eframe::egui;
 use sqyre_domain::{
@@ -18,7 +16,9 @@ use sqyre_hotkeys::{
     MacroHotkeyBridge, MacroRecordBridge, MacroRecordEvent, RecordMouseButton, ScreenClickBridge,
 };
 use sqyre_persist::{CatalogView, ProgramCatalog, ProgramPoint};
+use sqyre_ui::help_text as ht;
 use sqyre_ui::model::SummaryPill;
+use sqyre_ui::widgets::status_banner::StatusBanner;
 use std::collections::{HashMap, HashSet};
 use std::time::{Duration, Instant};
 use thiserror::Error;
@@ -88,7 +88,7 @@ pub(crate) struct MacroRecordShow<'a> {
     pub screen_click: &'a ScreenClickBridge,
     pub macros: &'a [(String, Vec<String>)],
     pub compact_program_headers: bool,
-    pub pending_scale: Option<&'a crate::widgets::ViewportScaleEvent>,
+    pub pending_scale: Option<&'a sqyre_ui::layout::ViewportScaleEvent>,
     pub thresholds: RecordThresholds,
 }
 
@@ -292,7 +292,7 @@ fn paint_review(review: &mut ReviewState, ui: MacroRecordShow<'_>) -> ReviewFram
     let mut adopt_nearby: Option<(usize, String, String)> = None;
     let known_vars = collect_known_variable_names(draft);
 
-    let screen = crate::widgets::dialog_constrain_rect(ctx);
+    let screen = sqyre_ui::layout::dialog_constrain_rect(ctx);
     let default_w = (screen.width() * 0.75).max(480.0);
     let default_h = (screen.height() * 0.50).max(320.0);
     let default_pos = egui::pos2(
@@ -301,13 +301,13 @@ fn paint_review(review: &mut ReviewState, ui: MacroRecordShow<'_>) -> ReviewFram
     );
 
     let mut open = true;
-    crate::widgets::show_floater(
+    sqyre_ui::layout::show_floater(
         ctx,
-        crate::widgets::FloaterOpts::panel(
+        sqyre_ui::layout::FloaterOpts::panel(
             "Recorded actions",
             egui::Id::new("sqyre_macro_record_review"),
             &mut open,
-            crate::widgets::FLOATER_MIN_PICKER,
+            sqyre_ui::layout::FLOATER_MIN_PICKER,
             [default_w, default_h],
             pending_scale,
         )
@@ -318,16 +318,16 @@ fn paint_review(review: &mut ReviewState, ui: MacroRecordShow<'_>) -> ReviewFram
             ui.label(
                 "Hover for view tip, middle-click or double-click to edit, right-click for Edit, Disable, or Delete. Copy and paste into a macro.",
             );
-            crate::widgets::section_separator(ui);
+            sqyre_ui::layout::section_separator(ui);
 
             if !points.is_empty() {
-                crate::widgets::heading_with_count(ui, "Temporary points", points.len());
+                sqyre_ui::layout::heading_with_count(ui, "Temporary points", points.len());
                 ui.label(format!(
                     "Saved into program “{TEMPORARY_PROGRAM}” at the current resolution (replaced each recording). Enabled points are drawn on screen."
                 ));
                 let points_h = (ui.available_height() * 0.28).clamp(96.0, 220.0);
-                let points_w = crate::widgets::visible_width(ui);
-                crate::widgets::show_dialog_scroll_mod(
+                let points_w = sqyre_ui::layout::visible_width(ui);
+                sqyre_ui::layout::show_dialog_scroll_mod(
                     ui,
                     points_w,
                     points_h,
@@ -343,7 +343,7 @@ fn paint_review(review: &mut ReviewState, ui: MacroRecordShow<'_>) -> ReviewFram
                                 if enabled.changed() && pt.save {
                                     pt.link_to = None;
                                 }
-                                let name_w = crate::widgets::name_edit_width(ui, &pt.name, "");
+                                let name_w = sqyre_ui::widgets::name_edit_width(ui, &pt.name, "");
                                 let name = ui.add(
                                     egui::TextEdit::singleline(&mut pt.name).desired_width(name_w),
                                 );
@@ -353,11 +353,19 @@ fn paint_review(review: &mut ReviewState, ui: MacroRecordShow<'_>) -> ReviewFram
                                     pt.link_to = None;
                                 }
                                 ui.label("X");
-                                ui.add(crate::widgets::num_entry(&mut pt.x).speed(1).suffix(" px"))
-                                    .on_hover_text(ht::REC_SCREEN_X);
+                                ui.add(
+                                    sqyre_ui::widgets::num_entry(&mut pt.x)
+                                        .speed(1)
+                                        .suffix(" px"),
+                                )
+                                .on_hover_text(ht::REC_SCREEN_X);
                                 ui.label("Y");
-                                ui.add(crate::widgets::num_entry(&mut pt.y).speed(1).suffix(" px"))
-                                    .on_hover_text(ht::REC_SCREEN_Y);
+                                ui.add(
+                                    sqyre_ui::widgets::num_entry(&mut pt.y)
+                                        .speed(1)
+                                        .suffix(" px"),
+                                )
+                                .on_hover_text(ht::REC_SCREEN_Y);
                             });
                             if let Some(near) = nearby {
                                 ui.horizontal(|ui| {
@@ -382,7 +390,7 @@ fn paint_review(review: &mut ReviewState, ui: MacroRecordShow<'_>) -> ReviewFram
                         }
                     },
                 );
-                if crate::widgets::icon_button(
+                if sqyre_ui::widgets::icon_button(
                     ui,
                     egui_phosphor::regular::FLOPPY_DISK,
                     "Save selected points",
@@ -391,17 +399,17 @@ fn paint_review(review: &mut ReviewState, ui: MacroRecordShow<'_>) -> ReviewFram
                 {
                     save_points = true;
                 }
-                crate::widgets::section_separator(ui);
+                sqyre_ui::layout::section_separator(ui);
             }
 
             let action_count = draft.root.children().len();
-            crate::widgets::heading_with_count(ui, "Actions", action_count);
+            sqyre_ui::layout::heading_with_count(ui, "Actions", action_count);
             // Leave room for Copy (+ status) so the list grows with the window.
             let footer_reserve = if status.is_set() { 60.0 } else { 40.0 };
             let actions_h = (ui.available_height() - footer_reserve)
-                .max(crate::paint_metrics::MIN_EDITOR_BODY_H);
-            let actions_w = crate::widgets::visible_width(ui);
-            crate::widgets::show_dialog_scroll_mod(
+                .max(sqyre_ui::layout::metrics::MIN_EDITOR_BODY_H);
+            let actions_w = sqyre_ui::layout::visible_width(ui);
+            sqyre_ui::layout::show_dialog_scroll_mod(
                 ui,
                 actions_w,
                 actions_h,
@@ -432,7 +440,7 @@ fn paint_review(review: &mut ReviewState, ui: MacroRecordShow<'_>) -> ReviewFram
                 },
             );
 
-            crate::widgets::section_separator(ui);
+            sqyre_ui::layout::section_separator(ui);
             ui.horizontal(|ui| {
                 if ui.small_button("Copy").clicked() {
                     copy = true;
@@ -441,8 +449,8 @@ fn paint_review(review: &mut ReviewState, ui: MacroRecordShow<'_>) -> ReviewFram
             status.paint(ui);
             // Title-bar ✕ + Esc close — no painted Close twin.
             if !close
-                && !crate::focus_nav::focused_in_layer(ui.ctx(), ui.layer_id())
-                && crate::widgets::consume_escape(ui)
+                && !sqyre_ui::layout::focus_nav::focused_in_layer(ui.ctx(), ui.layer_id())
+                && sqyre_ui::widgets::consume_escape(ui)
             {
                 close = true;
             }
@@ -525,7 +533,7 @@ fn paint_review(review: &mut ReviewState, ui: MacroRecordShow<'_>) -> ReviewFram
             }
             Err(e) => status.set_err(format!(
                 "Save points failed: {}",
-                crate::status_banner::user_error_detail(&e)
+                sqyre_ui::widgets::status_banner::user_error_detail(&e)
             )),
         }
     }
@@ -537,7 +545,7 @@ fn paint_review(review: &mut ReviewState, ui: MacroRecordShow<'_>) -> ReviewFram
         if let Err(e) = replace_temporary_points(catalog, points) {
             status.set_err(format!(
                 "Copy failed (points): {}",
-                crate::status_banner::user_error_detail(&e)
+                sqyre_ui::widgets::status_banner::user_error_detail(&e)
             ));
             return ReviewFrame::Continue { catalog_changed };
         }
@@ -548,7 +556,7 @@ fn paint_review(review: &mut ReviewState, ui: MacroRecordShow<'_>) -> ReviewFram
             Err(e) => {
                 status.set_err(format!(
                     "Copy failed: {}",
-                    crate::status_banner::user_error_detail(&e)
+                    sqyre_ui::widgets::status_banner::user_error_detail(&e)
                 ));
                 return ReviewFrame::Continue { catalog_changed };
             }

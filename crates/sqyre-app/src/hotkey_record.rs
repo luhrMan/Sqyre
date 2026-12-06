@@ -2,9 +2,9 @@
 
 use crate::chord_record::{poll_waiting_release, record_modal};
 use crate::recorded_action::ChordRecordTarget;
-use crate::widgets::dismiss_row;
 use eframe::egui;
 use sqyre_hotkeys::{format_hotkey, MacroHotkeyBridge};
+use sqyre_ui::layout::dismiss_row;
 use web_time::{Duration, Instant};
 
 const STABLE_FOR: Duration = Duration::from_secs(1);
@@ -51,7 +51,7 @@ impl HotkeyRecordUi {
         &mut self,
         ctx: &egui::Context,
         macro_hotkeys: &MacroHotkeyBridge,
-        pending_scale: Option<&crate::widgets::ViewportScaleEvent>,
+        pending_scale: Option<&sqyre_ui::layout::ViewportScaleEvent>,
     ) -> Option<(Vec<String>, ChordRecordTarget)> {
         match self {
             Self::Closed => None,
@@ -100,7 +100,7 @@ impl HotkeyRecordUi {
                     ui.label(
                         "Hold your hotkey. When it stays unchanged for 1 second, it will be saved.\nUse Cancel to dismiss (Esc when no keys are held).",
                     );
-                    crate::widgets::section_separator(ui);
+                    sqyre_ui::layout::section_separator(ui);
                     let display = if last_chord.is_empty() {
                         "(no keys)".to_string()
                     } else {

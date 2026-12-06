@@ -4,7 +4,6 @@ mod edit;
 mod edit_header;
 mod edit_shell;
 mod geom;
-pub(crate) mod help;
 mod sections;
 #[cfg(test)]
 mod test_harness;
@@ -378,7 +377,7 @@ fn tip_owns_escape(state: &TooltipState, ctx: &egui::Context) -> bool {
         TooltipState::View { .. } => true,
         TooltipState::Edit(edit) => {
             !matches!(edit.picker, ActivePicker::None)
-                || crate::focus_nav::is_top_layer(
+                || sqyre_ui::layout::focus_nav::is_top_layer(
                     ctx,
                     egui::LayerId::new(Order::Middle, edit_tip_area_id(edit.action_id)),
                 )

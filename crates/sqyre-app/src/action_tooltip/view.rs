@@ -208,13 +208,13 @@ pub(crate) fn show_action_view_tip(
     let description = action_type_description(type_key);
     let params = action.display_params_for_tree();
     let (_, extra) = split_display_params(&params);
-    let pastel = crate::theme::rgba(action_pastel_color(type_key, is_dark));
+    let pastel = sqyre_ui::theme::rgba(action_pastel_color(type_key, is_dark));
     let coord_preview = crate::preview_tooltip::coordinate_ref_for_preview(action);
     let summary_pills = action.tree_summary_pills();
 
     // Prefer growing left when near the right edge so constrain() is less likely
     // to slide the tip over the hovered row (which would steal hover).
-    let screen = crate::widgets::dialog_constrain_rect(ctx);
+    let screen = sqyre_ui::layout::dialog_constrain_rect(ctx);
     let max_w = tip_max_width(screen.width());
     let preferred_w = tip_preferred_width(ctx, action, &extra, catalog, max_w);
     let near_right = pointer.x + TIP_POINTER_ALONG + max_w > screen.right();
@@ -250,7 +250,7 @@ pub(crate) fn show_action_view_tip(
         })
         .constrain_to(screen)
         .show(ctx, |ui| {
-            crate::theme::popup_frame(ui).show(ui, |ui| {
+            sqyre_ui::theme::popup_frame(ui).show(ui, |ui| {
                 // Area content is capped at last frame's size; lift both axes so
                 // the tip can grow up to the constrain rect before scrolling.
                 // Width uses the content-derived preferred width, not `max_w`,
@@ -274,7 +274,7 @@ pub(crate) fn show_action_view_tip(
                     if !summary_pills.is_empty() {
                         sections::tip_wrapped_section(ui, |ui| {
                             {
-                                let band_h = crate::paint_metrics::summary_pill_height(ui);
+                                let band_h = sqyre_ui::layout::metrics::summary_pill_height(ui);
                                 for pill in &summary_pills {
                                     tree_chrome::paint_summary_pill_cell(
                                         ui,
@@ -346,7 +346,7 @@ pub(crate) fn show_action_view_tip(
                                         known_vars,
                                         is_dark,
                                         if p.minimal() == CoordinateRef::UNSET_LABEL {
-                                            crate::theme::warn_fg()
+                                            sqyre_ui::theme::warn_fg()
                                         } else {
                                             ui.visuals().text_color()
                                         },

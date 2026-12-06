@@ -2,16 +2,11 @@
 
 use super::edit_pickers::{paint_coord_preview, search_area_picker_row};
 use crate::action_tooltip::sections::{tip_section, tip_wrapped_section};
-use crate::action_tooltip::{help, help as h};
+use crate::num_or_var::{num_or_var_field, NumOrVarOpts};
 use crate::paint_ctx::{CatalogPaint, VarTheme};
 use crate::pickers::{options, ActivePicker};
 use crate::preview_tooltip::PreviewKind;
-use crate::theme;
 use crate::var_pills::{self, VarFieldOpts};
-use crate::widgets::{
-    collapsible_header, combo_condition_operator, combo_enum, combo_str_labeled,
-    drag_field_enabled, num_or_var_field, pair_labeled, text_field, NumOrVarOpts, W_TEXT, W_VAR,
-};
 use eframe::egui;
 use sqyre_domain::{
     ConditionBlock, ConditionClause, CoordinateOutputs, CoordinateRef, DetectionBranch,
@@ -20,6 +15,13 @@ use sqyre_domain::{
     MIN_DETECTION_INTERVAL_MS,
 };
 use sqyre_persist::MAX_WHILE_MAX_ITERATIONS;
+use sqyre_ui::layout::{collapsible_header, pair_labeled};
+use sqyre_ui::theme;
+use sqyre_ui::widgets::{
+    combo_condition_operator, combo_enum, combo_str_labeled, drag_field_enabled, text_field,
+    W_TEXT, W_VAR,
+};
+use sqyre_ui::{help, help as h};
 use sqyre_validate::{
     preview_calculate, validate_numeric_expression, validate_set_variable_value,
     validate_variable_references, EntryValidation,
@@ -183,7 +185,7 @@ pub(super) fn chord_hotkey_field(
     let mut clear_clicked = false;
     let can_clear = !chord.is_empty();
     let mut record_slot = |ui: &mut egui::Ui| {
-        if crate::widgets::record_icon_button(ui, "Record hotkey", record_enabled).clicked() {
+        if sqyre_ui::widgets::record_icon_button(ui, "Record hotkey", record_enabled).clicked() {
             record_clicked = true;
         }
     };
@@ -191,10 +193,10 @@ pub(super) fn chord_hotkey_field(
         if ui
             .add_enabled(
                 can_clear,
-                crate::widgets::IconButton::new(
+                sqyre_ui::widgets::IconButton::new(
                     egui_phosphor::regular::ERASER,
                     "Clear hotkey",
-                    Some(crate::theme::MACRO_STOP),
+                    Some(sqyre_ui::theme::MACRO_STOP),
                 ),
             )
             .clicked()
@@ -202,7 +204,7 @@ pub(super) fn chord_hotkey_field(
             clear_clicked = true;
         }
     };
-    crate::widgets::pair_slots(
+    sqyre_ui::layout::pair_slots(
         ui,
         |ui| {
             help::label(ui, icon, label);
@@ -237,12 +239,12 @@ pub(super) fn string_list_field_opts(
 ) {
     let mut text = values.join("\n");
     let reserve = if trailing.is_some() {
-        crate::widgets::icon_btn_side(ui) + 4.0
+        sqyre_ui::widgets::icon_btn_side(ui) + 4.0
     } else {
         0.0
     };
     let mut edit = |ui: &mut egui::Ui| {
-        let width = (crate::widgets::fields::finite_room(ui) - reserve).max(24.0);
+        let width = (sqyre_ui::widgets::fields::finite_room(ui) - reserve).max(24.0);
         help::tip(
             ui.add(
                 egui::TextEdit::multiline(&mut text)
@@ -255,7 +257,7 @@ pub(super) fn string_list_field_opts(
     let changed = if label.is_empty() {
         edit(ui).changed()
     } else if let Some(slot) = trailing.as_mut() {
-        crate::widgets::pair_icon(
+        sqyre_ui::layout::pair_icon(
             ui,
             |ui| {
                 help::label(ui, icon, label);
@@ -307,7 +309,7 @@ pub(super) fn yaml_value_field(
                     ui.close();
                 }
             }
-            crate::widgets::section_separator(ui);
+            sqyre_ui::layout::section_separator(ui);
             for c in EXPRESSION_CONSTANTS {
                 if ui
                     .add_enabled(true, egui::Button::new((*c).to_string()))
@@ -458,11 +460,11 @@ pub(super) fn wait_editor_primary(ui: &mut egui::Ui, wait: &mut WaitTilFoundConf
     let is_repeat = wait.uses_max_iterations();
     pair_labeled(ui, egui_phosphor::regular::TIMER, "Wait mode", |ui| {
         let selected_plain = repeat_mode_plain(wait.repeat_mode);
-        let response = crate::widgets::show_combo_ui(
+        let response = sqyre_ui::widgets::show_combo_ui(
             ui,
             "Wait mode",
             selected_plain,
-            crate::widgets::ComboUiOpts {
+            sqyre_ui::widgets::ComboUiOpts {
                 truncate: true,
                 ..Default::default()
             },
@@ -491,7 +493,7 @@ pub(super) fn wait_editor_primary(ui: &mut egui::Ui, wait: &mut WaitTilFoundConf
             },
         )
         .response;
-        if crate::widgets::elide::combo_text_elided(ui, &response, selected_plain) {
+        if sqyre_ui::text::elide::combo_text_elided(ui, &response, selected_plain) {
             response.on_hover_text(format!("{selected_plain}\n\n{}", h::WAIT_MODE));
         } else {
             help::tip(response, h::WAIT_MODE);
@@ -537,11 +539,11 @@ pub(super) fn wait_editor_repeat_loop(ui: &mut egui::Ui, wait: &mut WaitTilFound
                 } else {
                     "Off (use Wait mode)"
                 };
-                let response = crate::widgets::show_combo_ui(
+                let response = sqyre_ui::widgets::show_combo_ui(
                     ui,
                     "Loop mode",
                     selected_plain,
-                    crate::widgets::ComboUiOpts {
+                    sqyre_ui::widgets::ComboUiOpts {
                         truncate: true,
                         ..Default::default()
                     },
@@ -647,8 +649,8 @@ pub(super) fn list_header(ui: &mut egui::Ui, title: &str, count: usize, add_help
     // shrink horizontally — see egui-layout-gotchas.
     ui.horizontal(|ui| {
         ui.label(title);
-        crate::widgets::count_suffix(ui, count);
-        let btn = crate::widgets::add_button(ui, &format!("Add {}", title.to_lowercase()), true)
+        sqyre_ui::layout::count_suffix(ui, count);
+        let btn = sqyre_ui::widgets::add_button(ui, &format!("Add {}", title.to_lowercase()), true)
             .on_hover_text(add_help);
         if btn.clicked() {
             add = true;
@@ -659,7 +661,7 @@ pub(super) fn list_header(ui: &mut egui::Ui, title: &str, count: usize, add_help
 
 /// Right-click Remove menu for one repeatable list row; true when picked.
 pub(super) fn remove_row_menu(ui: &egui::Ui, resp: &egui::Response) -> bool {
-    crate::widgets::rect_danger_menu(
+    sqyre_ui::widgets::rect_danger_menu(
         ui,
         ui.id().with("remove_row_menu"),
         resp.rect,
@@ -680,7 +682,7 @@ pub(super) fn clauses_editor(
         clauses.push(ConditionClause::default());
     }
     let mut remove: Option<usize> = None;
-    let row_ids = crate::widgets::stable_row_ids(ui, "clauses", clauses.len());
+    let row_ids = sqyre_ui::layout::stable_row_ids(ui, "clauses", clauses.len());
     for (i, clause) in clauses.iter_mut().enumerate() {
         // Unique id so each clause's "op" ComboBox is distinct (same label salt).
         ui.push_id(row_ids[i], |ui| {
@@ -720,7 +722,7 @@ pub(super) fn clauses_editor(
     }
     if let Some(i) = remove {
         clauses.remove(i);
-        crate::widgets::remove_row_id(ui, "clauses", i);
+        sqyre_ui::layout::remove_row_id(ui, "clauses", i);
     }
 }
 
@@ -735,11 +737,11 @@ pub(super) fn list_columns_editor(
         sources.push(ListColumn::default());
     }
     let mut remove: Option<usize> = None;
-    let row_ids = crate::widgets::stable_row_ids(ui, "foreach_sources", sources.len());
+    let row_ids = sqyre_ui::layout::stable_row_ids(ui, "foreach_sources", sources.len());
     for (i, col) in sources.iter_mut().enumerate() {
         ui.push_id(row_ids[i], |ui| {
             if i > 0 {
-                crate::widgets::section_separator(ui);
+                sqyre_ui::layout::section_separator(ui);
             }
             let frame = theme::section_frame(ui).show(ui, |ui| {
                 var_ref_field(
@@ -778,7 +780,7 @@ pub(super) fn list_columns_editor(
     }
     if let Some(i) = remove {
         sources.remove(i);
-        crate::widgets::remove_row_id(ui, "foreach_sources", i);
+        sqyre_ui::layout::remove_row_id(ui, "foreach_sources", i);
     }
 }
 
@@ -793,14 +795,14 @@ pub(super) fn prompt_questions_editor(
     }
     let mut remove: Option<usize> = None;
     let can_remove = questions.len() > 1;
-    let row_ids = crate::widgets::stable_row_ids(ui, "prompt_questions", questions.len());
+    let row_ids = sqyre_ui::layout::stable_row_ids(ui, "prompt_questions", questions.len());
     for (i, q) in questions.iter_mut().enumerate() {
         ui.push_id(row_ids[i], |ui| {
             if i > 0 {
-                crate::widgets::section_separator(ui);
+                sqyre_ui::layout::section_separator(ui);
             }
             let frame = theme::section_frame(ui).show(ui, |ui| {
-                crate::widgets::text_field(
+                sqyre_ui::widgets::text_field(
                     ui,
                     egui_phosphor::regular::CHAT_TEXT,
                     "Label",
@@ -834,7 +836,7 @@ pub(super) fn prompt_questions_editor(
     }
     if let Some(i) = remove {
         questions.remove(i);
-        crate::widgets::remove_row_id(ui, "prompt_questions", i);
+        sqyre_ui::layout::remove_row_id(ui, "prompt_questions", i);
     }
     if questions.is_empty() {
         questions.push(sqyre_domain::PromptQuestion::default());
@@ -853,11 +855,11 @@ pub(super) fn assignments_editor(
     }
     let mut remove: Option<usize> = None;
     let can_remove = assignments.len() > 1;
-    let row_ids = crate::widgets::stable_row_ids(ui, "assignments", assignments.len());
+    let row_ids = sqyre_ui::layout::stable_row_ids(ui, "assignments", assignments.len());
     for (i, a) in assignments.iter_mut().enumerate() {
         ui.push_id(row_ids[i], |ui| {
             if i > 0 {
-                crate::widgets::section_separator(ui);
+                sqyre_ui::layout::section_separator(ui);
             }
             let frame = theme::section_frame(ui).show(ui, |ui| {
                 var_pills::var_name_text_edit(
@@ -887,7 +889,7 @@ pub(super) fn assignments_editor(
     }
     if let Some(i) = remove {
         assignments.remove(i);
-        crate::widgets::remove_row_id(ui, "assignments", i);
+        sqyre_ui::layout::remove_row_id(ui, "assignments", i);
     }
     if assignments.is_empty() {
         assignments.push(VariableAssignment::default());

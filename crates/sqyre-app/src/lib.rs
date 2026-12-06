@@ -9,6 +9,8 @@ mod app_run;
 #[cfg(any(all(target_os = "android", feature = "native-runtime"), test))]
 mod app_shot;
 mod assets;
+use sqyre_ui::layout::{focus_nav, window_frame};
+use sqyre_ui::theme;
 mod catalog;
 mod chord_record;
 #[cfg(feature = "native-runtime")]
@@ -30,8 +32,6 @@ mod diag;
 ))]
 mod egui_keys;
 mod file_dialogs;
-mod focus_nav;
-mod help_text;
 mod hotkey_chooser;
 #[cfg(feature = "native-runtime")]
 mod hotkey_focus_tags;
@@ -42,7 +42,6 @@ mod test_scaffolding;
 mod hotkey_wake;
 mod icon_cache;
 mod icon_variants;
-mod image_view;
 mod key_record;
 #[cfg(all(target_os = "linux", feature = "native-runtime"))]
 mod linux_focused_keys;
@@ -53,7 +52,6 @@ mod macro_record;
 mod macro_yaml_builder;
 #[cfg(feature = "native-runtime")]
 mod mem_diag;
-mod model_icons;
 #[cfg(feature = "native-runtime")]
 mod native_capture;
 /// Phosphor overlay icon catalog + paint helpers (lives in `sqyre-overlay`).
@@ -69,7 +67,6 @@ mod overlay_context;
 #[cfg(all(feature = "native-runtime", feature = "overlay-buttons"))]
 mod overlay_visibility;
 mod paint_ctx;
-mod paint_metrics;
 #[cfg(feature = "native-runtime")]
 mod permissions_intro;
 #[cfg(feature = "native-runtime")]
@@ -97,10 +94,9 @@ mod settings;
 mod single_instance;
 
 mod sound;
-mod status_banner;
-pub mod theme;
 
 mod app_shell;
+mod num_or_var;
 mod tray;
 mod tree_chrome;
 mod tree_clipboard;
@@ -116,11 +112,9 @@ mod ui_toolbar;
 mod update;
 mod var_pills;
 mod variables_panel;
-mod widgets;
 #[cfg(target_os = "windows")]
 mod win_focused_keys;
 
-mod window_frame;
 mod window_types;
 mod workspace;
 
@@ -551,7 +545,7 @@ pub struct SqyreApp {
 
     tray: tray::SystemTray,
     /// Main-viewport size tracker for proportional floating-dialog scale.
-    viewport_scale: crate::widgets::ViewportScaleState,
+    viewport_scale: sqyre_ui::layout::ViewportScaleState,
     /// Background update check / download (native only).
     update: update::UpdateManager,
 }
@@ -687,7 +681,7 @@ impl SqyreApp {
                         Err(e) => {
                             let warning = format!(
                                 "OCR unavailable: {}",
-                                crate::status_banner::user_error_detail(&e)
+                                sqyre_ui::widgets::status_banner::user_error_detail(&e)
                             );
                             crate::log::warn(&warning);
                             Some(warning)
@@ -796,7 +790,7 @@ impl SqyreApp {
             shell: app_shell::AppShell::default(),
 
             tray: tray::SystemTray::default(),
-            viewport_scale: crate::widgets::ViewportScaleState::default(),
+            viewport_scale: sqyre_ui::layout::ViewportScaleState::default(),
 
             update: update::UpdateManager::default(),
         };
@@ -1018,7 +1012,7 @@ impl eframe::App for SqyreApp {
         #[cfg(feature = "native-runtime")]
         if sqyre_ports::pipewire_stream_waking() {
             ui.ctx()
-                .request_repaint_after(sqyre_overlay::icons::SPINNER_TICK);
+                .request_repaint_after(sqyre_ui::widgets::SPINNER_TICK);
         }
 
         let borderless = !self.settings_ui.settings().ui.window_decorations;

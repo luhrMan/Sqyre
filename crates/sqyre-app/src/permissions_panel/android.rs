@@ -21,9 +21,9 @@ impl Status {
 
     fn color(self) -> Color32 {
         match self {
-            Self::Granted => crate::theme::ok_fg(),
-            Self::Needed => crate::theme::warn_fg(),
-            Self::Unknown => crate::theme::error_fg(),
+            Self::Granted => sqyre_ui::theme::ok_fg(),
+            Self::Needed => sqyre_ui::theme::warn_fg(),
+            Self::Unknown => sqyre_ui::theme::error_fg(),
         }
     }
 
@@ -107,7 +107,7 @@ impl PermissionsPanel {
         ui.label(
             RichText::new("Android permissions")
                 .strong()
-                .color(crate::theme::accent()),
+                .color(sqyre_ui::theme::accent()),
         );
         ui.label(
             RichText::new("Grant these so macros can see the screen, tap, type, and be stopped.")
@@ -151,7 +151,7 @@ fn paint_row(ui: &mut egui::Ui, row: &Row) -> Option<Fix> {
         );
         ui.label(RichText::new(row.summary).weak().small());
         if let Some(detail) = &row.detail {
-            crate::widgets::warn_icon(ui, detail);
+            sqyre_ui::widgets::warn_icon(ui, detail);
         }
         let b = &row.button;
         if ui
@@ -208,7 +208,7 @@ fn accessibility(enabled: Result<bool, AndroidError>) -> Row {
             Status::Unknown,
             Some(format!(
                 "Could not check: {}",
-                crate::status_banner::user_error_detail(&e)
+                sqyre_ui::widgets::status_banner::user_error_detail(&e)
             )),
         ),
     };
@@ -239,7 +239,7 @@ fn notifications(enabled: Result<bool, AndroidError>) -> Row {
             Status::Unknown,
             Some(format!(
                 "Could not check: {}",
-                crate::status_banner::user_error_detail(&e)
+                sqyre_ui::widgets::status_banner::user_error_detail(&e)
             )),
         ),
     };

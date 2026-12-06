@@ -46,7 +46,7 @@ impl SettingsUi {
                 let mut v = self.settings.data.update_check_interval_hours;
                 if ui
                     .add(
-                        crate::widgets::num_entry(&mut v)
+                        sqyre_ui::widgets::num_entry(&mut v)
                             .range(
                                 sqyre_persist::MIN_UPDATE_CHECK_INTERVAL_HOURS
                                     ..=sqyre_persist::MAX_UPDATE_CHECK_INTERVAL_HOURS,
@@ -85,7 +85,7 @@ impl SettingsUi {
                 if ui
                     .add_enabled(
                         !busy,
-                        crate::widgets::IconButton::new(
+                        sqyre_ui::widgets::IconButton::new(
                             egui_phosphor::regular::ARROW_CLOCKWISE,
                             ht::SET_UPDATE_NOW,
                             None,
@@ -101,7 +101,7 @@ impl SettingsUi {
                         if ui
                             .add_enabled(
                                 !busy,
-                                crate::widgets::IconButton::new(
+                                sqyre_ui::widgets::IconButton::new(
                                     egui_phosphor::regular::DOWNLOAD_SIMPLE,
                                     "Download & install",
                                     None,
@@ -112,7 +112,7 @@ impl SettingsUi {
                         update.start_download();
                     }
                     UpdateState::Ready { .. }
-                        if crate::widgets::icon_button(
+                        if sqyre_ui::widgets::icon_button(
                             ui,
                             egui_phosphor::regular::ARROW_CLOCKWISE,
                             "Restart to finish",
@@ -146,7 +146,7 @@ impl SettingsUi {
                 UpdateState::Checking | UpdateState::Downloading { .. }
             );
             if busy {
-                crate::widgets::loading_line(ui, egui::RichText::new(status).weak().small());
+                sqyre_ui::widgets::loading_line(ui, egui::RichText::new(status).weak().small());
             } else {
                 ui.label(egui::RichText::new(status).weak().small());
             }

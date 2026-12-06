@@ -1,18 +1,18 @@
 //! Macro variable declarations panel.
 
-use crate::action_tooltip::help;
-use crate::help_text as ht;
-use crate::status_banner::StatusBanner;
 use eframe::egui;
 use sqyre_domain::{builtin_variable_catalog, Macro, VariableDecl, VariableType};
 use sqyre_ports::SharedRuntimeVars;
+use sqyre_ui::help;
+use sqyre_ui::help_text as ht;
+use sqyre_ui::widgets::status_banner::StatusBanner;
 use sqyre_validate::validate_variable_assignment_name;
 
 /// Default bottom-pane share when declared + runtime/builtins split the body.
 const BOTTOM_SHARE: f32 = 0.38;
 /// Soft floors for the split (height shares the compact floater ladder).
-const MIN_BOTTOM_H: f32 = crate::widgets::FLOATER_MIN_COMPACT[1] - (8.0 * 2.0 + 4.0);
-const MIN_TOP_H: f32 = crate::widgets::FLOATER_MIN_COMPACT[1];
+const MIN_BOTTOM_H: f32 = sqyre_ui::layout::FLOATER_MIN_COMPACT[1] - (8.0 * 2.0 + 4.0);
+const MIN_TOP_H: f32 = sqyre_ui::layout::FLOATER_MIN_COMPACT[1];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 enum BottomTab {
@@ -157,8 +157,8 @@ impl VariablesPanelUi {
         ui.add_enabled_ui(enabled, |ui| {
             persist |= self.body(ui, macro_, top_h);
         });
-        crate::widgets::section_separator(ui);
-        crate::widgets::show_overflow(ui, "var_tabs", 1.0, |ui| {
+        sqyre_ui::layout::section_separator(ui);
+        sqyre_ui::layout::show_overflow(ui, "var_tabs", 1.0, |ui| {
             ui.horizontal_wrapped(|ui| {
                 ui.selectable_value(&mut self.bottom_tab, BottomTab::Runtime, "Runtime")
                     .on_hover_text(help::VAR_TAB_RUNTIME);
@@ -166,7 +166,7 @@ impl VariablesPanelUi {
                     .on_hover_text(help::VAR_TAB_BUILTINS);
             });
         });
-        crate::widgets::section_separator(ui);
+        sqyre_ui::layout::section_separator(ui);
         let section_h = match self.bottom_tab {
             BottomTab::Runtime => self.show_runtime(ui, runtime_snap, running, bottom_h),
             BottomTab::Builtins => self.show_builtins(ui, num_monitors, bottom_h),
@@ -183,7 +183,7 @@ impl VariablesPanelUi {
         }
 
         // Esc after body so inline edits cancel first.
-        if crate::widgets::consume_escape(ui) {
+        if sqyre_ui::widgets::consume_escape(ui) {
             self.open = false;
         }
         if running {
@@ -203,7 +203,7 @@ impl VariablesPanelUi {
     ) -> f32 {
         let start = ui.cursor().min.y;
         snap.sort_by(|(a, _), (b, _)| crate::macro_meta::cmp_display_name(a, b));
-        crate::widgets::heading_with_count(
+        sqyre_ui::layout::heading_with_count(
             ui,
             if running {
                 "Live runtime"
@@ -221,7 +221,7 @@ impl VariablesPanelUi {
                     Some("Run a macro to capture them."),
                 )
             };
-            let _ = crate::widgets::empty_state(ui, title, body, None, None);
+            let _ = sqyre_ui::widgets::empty_state(ui, title, body, None, None);
             return ui.cursor().min.y - start;
         }
         let chrome = ui.cursor().min.y - start;
@@ -236,21 +236,21 @@ impl VariablesPanelUi {
                 hint_text: Some("Filter runtime variables…"),
                 clearable: true,
                 stable_id: Some(egui::Id::new("runtime_vars_filter")),
-                max_height: Some(max_h.max(crate::paint_metrics::MIN_SCROLL_BODY_H)),
+                max_height: Some(max_h.max(sqyre_ui::layout::metrics::MIN_SCROLL_BODY_H)),
                 use_visible_cap: false,
             },
             |ui, q| {
-                crate::widgets::enable_dense_row_extend(ui);
+                sqyre_ui::layout::enable_dense_row_extend(ui);
                 let filtered: Vec<_> = snap
                     .iter()
                     .filter(|(name, value)| {
                         q.is_empty()
-                            || crate::pickers::fuzzy_match_fold(q, name)
-                            || crate::pickers::fuzzy_match_fold(q, value)
+                            || sqyre_ui::text::fuzzy_match_fold(q, name)
+                            || sqyre_ui::text::fuzzy_match_fold(q, value)
                     })
                     .collect();
                 if filtered.is_empty() {
-                    crate::widgets::list_vacancy(ui, q, 0, "variables");
+                    sqyre_ui::widgets::list_vacancy(ui, q, 0, "variables");
                     return;
                 }
                 for (name, value) in filtered {
@@ -277,8 +277,8 @@ impl VariablesPanelUi {
             .weak(),
         );
         let catalog = builtin_variable_catalog(num_monitors);
-        let list_h = (max_h - 18.0 - 8.0).max(crate::paint_metrics::MIN_SCROLL_BODY_H);
-        let list_w = crate::widgets::visible_width(ui);
+        let list_h = (max_h - 18.0 - 8.0).max(sqyre_ui::layout::metrics::MIN_SCROLL_BODY_H);
+        let list_w = sqyre_ui::layout::visible_width(ui);
         let chrome = ui.cursor().min.y - start;
         let out = sqyre_ui::layout::sqyre_scroll_area(
             sqyre_ui::layout::ScrollAxis::Both,
@@ -303,11 +303,11 @@ impl VariablesPanelUi {
     fn body(&mut self, ui: &mut egui::Ui, macro_: &mut Macro, max_h: f32) -> bool {
         let mut persist = false;
 
-        let pane = crate::widgets::visible_width(ui);
-        let count = crate::widgets::count_text(macro_.variable_decls.len());
-        let need = crate::widgets::text_width(ui, "Declared variables", egui::TextStyle::Heading)
-            + crate::widgets::text_width(ui, &count, egui::TextStyle::Body)
-            + crate::widgets::text_width(ui, "+ Add", egui::TextStyle::Button)
+        let pane = sqyre_ui::layout::visible_width(ui);
+        let count = sqyre_ui::layout::count_text(macro_.variable_decls.len());
+        let need = sqyre_ui::text::text_width(ui, "Declared variables", egui::TextStyle::Heading)
+            + sqyre_ui::text::text_width(ui, &count, egui::TextStyle::Body)
+            + sqyre_ui::text::text_width(ui, "+ Add", egui::TextStyle::Button)
             + ui.spacing().button_padding.x * 2.0
             + ui.spacing().item_spacing.x * 4.0
             + 16.0;
@@ -315,12 +315,12 @@ impl VariablesPanelUi {
             ui.with_layout(egui::Layout::top_down_justified(egui::Align::LEFT), |ui| {
                 ui.set_max_width(pane);
                 ui.horizontal(|ui| {
-                    crate::action_tooltip::help::tip(
+                    sqyre_ui::help::tip(
                         ui.heading("Declared variables"),
-                        crate::action_tooltip::help::VARS_DECLARED,
+                        sqyre_ui::help::VARS_DECLARED,
                     );
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if crate::widgets::add_button(ui, "Add variable", true).clicked() {
+                        if sqyre_ui::widgets::add_button(ui, "Add variable", true).clicked() {
                             self.editing = Some(EditState {
                                 index: None,
                                 name: String::new(),
@@ -334,20 +334,20 @@ impl VariablesPanelUi {
                             });
                             self.status_banner.clear();
                         }
-                        crate::widgets::count_suffix(ui, macro_.variable_decls.len());
+                        sqyre_ui::layout::count_suffix(ui, macro_.variable_decls.len());
                     });
                 });
             });
         } else {
-            crate::widgets::show_overflow(ui, "var_declared_header", 1.0, |ui| {
+            sqyre_ui::layout::show_overflow(ui, "var_declared_header", 1.0, |ui| {
                 ui.horizontal(|ui| {
                     ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
-                    crate::action_tooltip::help::tip(
+                    sqyre_ui::help::tip(
                         ui.heading("Declared variables"),
-                        crate::action_tooltip::help::VARS_DECLARED,
+                        sqyre_ui::help::VARS_DECLARED,
                     );
-                    crate::widgets::count_suffix(ui, macro_.variable_decls.len());
-                    if crate::widgets::add_button(ui, "Add variable", true).clicked() {
+                    sqyre_ui::layout::count_suffix(ui, macro_.variable_decls.len());
+                    if sqyre_ui::widgets::add_button(ui, "Add variable", true).clicked() {
                         self.editing = Some(EditState {
                             index: None,
                             name: String::new(),
@@ -364,10 +364,10 @@ impl VariablesPanelUi {
                 });
             });
         }
-        crate::widgets::search_field(
+        sqyre_ui::widgets::search_field(
             ui,
             &mut self.declared_filter,
-            crate::widgets::SearchFieldOpts {
+            sqyre_ui::widgets::SearchFieldOpts {
                 hint: "Filter declared variables…",
                 focus_id: None,
                 clearable: true,
@@ -375,7 +375,7 @@ impl VariablesPanelUi {
                 trailing: None,
             },
         );
-        crate::widgets::section_separator(ui);
+        sqyre_ui::layout::section_separator(ui);
 
         let mut remove_idx: Option<usize> = None;
         let mut start_edit: Option<usize> = None;
@@ -388,9 +388,9 @@ impl VariablesPanelUi {
             0.0
         };
         let list_h =
-            (max_h - crate::paint_metrics::MIN_EDITOR_BODY_H - edit_reserve - status_reserve)
-                .max(crate::paint_metrics::MIN_EDITOR_BODY_H);
-        let list_w = crate::widgets::visible_width(ui);
+            (max_h - sqyre_ui::layout::metrics::MIN_EDITOR_BODY_H - edit_reserve - status_reserve)
+                .max(sqyre_ui::layout::metrics::MIN_EDITOR_BODY_H);
+        let list_w = sqyre_ui::layout::visible_width(ui);
         let declared_q = self.declared_filter.trim().to_ascii_lowercase();
 
         sqyre_ui::layout::sqyre_scroll_area(
@@ -400,9 +400,9 @@ impl VariablesPanelUi {
         .max_width((list_w).max(1.0))
         .max_height((list_h).max(1.0))
         .show(ui, |ui| {
-            crate::widgets::enable_dense_row_extend(ui);
+            sqyre_ui::layout::enable_dense_row_extend(ui);
             if macro_.variable_decls.is_empty() {
-                crate::widgets::list_vacancy(ui, "", 0, "declared variables");
+                sqyre_ui::widgets::list_vacancy(ui, "", 0, "declared variables");
                 return;
             }
             let mut any = false;
@@ -428,17 +428,17 @@ impl VariablesPanelUi {
                     .response
                     .on_hover_text(ht::VARS_ROW_MENU);
                 let menu_id = egui::Id::new(("declared_var_menu", &d.name));
-                crate::widgets::row_context_menu(ui, menu_id, row.rect, Some(&row), |ui| {
+                sqyre_ui::widgets::row_context_menu(ui, menu_id, row.rect, Some(&row), |ui| {
                     if ui.add_enabled(true, egui::Button::new("Edit")).clicked() {
                         start_edit = Some(i);
                     }
-                    if crate::widgets::menu_item_danger(ui, "Remove", true) {
+                    if sqyre_ui::widgets::menu_item_danger(ui, "Remove", true) {
                         remove_idx = Some(i);
                     }
                 });
             }
             if !any {
-                crate::widgets::list_vacancy(ui, &declared_q, 0, "variables");
+                sqyre_ui::widgets::list_vacancy(ui, &declared_q, 0, "variables");
             }
         });
 
@@ -469,7 +469,7 @@ impl VariablesPanelUi {
         }
 
         if let Some(edit) = self.editing.clone() {
-            crate::widgets::section_separator(ui);
+            sqyre_ui::layout::section_separator(ui);
             ui.heading(if edit.index.is_some() {
                 "Edit variable"
             } else {
@@ -486,15 +486,15 @@ impl VariablesPanelUi {
     fn edit_form(&mut self, ui: &mut egui::Ui, macro_: &mut Macro, mut edit: EditState) -> bool {
         let mut persist = false;
 
-        crate::widgets::text_field_opts(
+        sqyre_ui::widgets::text_field_opts(
             ui,
             egui_phosphor::regular::TEXT_T,
             "Name",
             help::VAR_NAME,
             &mut edit.name,
-            crate::widgets::TextFieldOpts { width: 160.0 },
+            sqyre_ui::widgets::TextFieldOpts { width: 160.0 },
         );
-        crate::widgets::pair_labeled(ui, egui_phosphor::regular::LIST_BULLETS, "Type", |ui| {
+        sqyre_ui::layout::pair_labeled(ui, egui_phosphor::regular::LIST_BULLETS, "Type", |ui| {
             for (label, ty) in [
                 ("auto", VariableType::Auto),
                 ("text", VariableType::Text),
@@ -509,37 +509,37 @@ impl VariablesPanelUi {
                 }
             }
         });
-        crate::widgets::num_text_field_opts(
+        sqyre_ui::widgets::num_text_field_opts(
             ui,
             egui_phosphor::regular::FUNCTION,
             "Initial",
             help::VAR_INITIAL,
             &mut edit.initial_value,
-            crate::widgets::NumFieldOpts {
+            sqyre_ui::widgets::NumFieldOpts {
                 width: 220.0,
                 range: i32::MIN..=i32::MAX,
             },
         );
-        crate::widgets::text_field_opts(
+        sqyre_ui::widgets::text_field_opts(
             ui,
             egui_phosphor::regular::CHAT_TEXT,
             "Description",
             help::VAR_DESC,
             &mut edit.description,
-            crate::widgets::TextFieldOpts { width: 280.0 },
+            sqyre_ui::widgets::TextFieldOpts { width: 280.0 },
         );
 
-        match crate::widgets::save_row(ui, edit.save_enabled()) {
-            crate::widgets::SaveCancel::Cancel => {
+        match sqyre_ui::widgets::save_row(ui, edit.save_enabled()) {
+            sqyre_ui::widgets::SaveCancel::Cancel => {
                 self.editing = None;
                 self.status_banner.clear();
                 return false;
             }
-            crate::widgets::SaveCancel::None => {
+            sqyre_ui::widgets::SaveCancel::None => {
                 self.editing = Some(edit);
                 return false;
             }
-            crate::widgets::SaveCancel::Save => {}
+            sqyre_ui::widgets::SaveCancel::Save => {}
         }
 
         let trimmed = edit.name.trim().to_string();
@@ -593,7 +593,7 @@ mod tests {
         screen: egui::Vec2,
     ) -> (egui::Rect, Vec<egui::epaint::ClippedShape>) {
         let ctx = egui::Context::default();
-        crate::theme::apply(&ctx);
+        sqyre_ui::theme::apply(&ctx);
         let mut panel = VariablesPanelUi::default();
         panel.open_for_tests(builtins);
         let mut macro_ = crate::test_fixture::demo_macro();
@@ -638,8 +638,8 @@ mod tests {
         let filtered: Vec<_> = rows
             .iter()
             .filter(|(name, value)| {
-                crate::pickers::fuzzy_match_fold(q, name)
-                    || crate::pickers::fuzzy_match_fold(q, value)
+                sqyre_ui::text::fuzzy_match_fold(q, name)
+                    || sqyre_ui::text::fuzzy_match_fold(q, value)
             })
             .map(|(name, _)| *name)
             .collect();

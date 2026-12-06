@@ -3,9 +3,9 @@
 //! The row slides a short way and reveals an action icon in the gap; release
 //! eases it back (cancel / edit) or off the pane (delete) before the delete applies.
 
-use crate::theme;
 use eframe::egui::{self, emath::TSTransform, Vec2};
 use sqyre_domain::ActionId;
+use sqyre_ui::theme;
 
 /// A drag counts as a swipe when |dx| exceeds this multiple of |dy|.
 const AXIS_RATIO: f32 = 2.0;

@@ -1,14 +1,14 @@
 //! Coordinate / search-area picker rows.
 
-use crate::action_tooltip::{help, help as h};
 use crate::paint_ctx::CatalogPaint;
 use crate::pickers::{self, ActivePicker, CoordKind};
 use crate::preview_tooltip::{PreviewKind, PreviewTooltipCache};
-use crate::theme;
 use crate::var_pills::{self};
 use eframe::egui;
 use sqyre_domain::CoordinateRef;
 use sqyre_persist::CatalogView;
+use sqyre_ui::theme;
+use sqyre_ui::{help, help as h};
 use sqyre_validate::EntryValidation;
 
 /// Kind glyph is the pick button; value sits beside it. Returns true on pick.
@@ -21,10 +21,10 @@ pub(super) fn picker_display_row(
 ) -> bool {
     let mut clicked = false;
     let tip = format!("Pick {label}…");
-    crate::widgets::pair_leading(
+    sqyre_ui::layout::pair_leading(
         ui,
         |ui| {
-            clicked = crate::widgets::entity_pick_button(ui, icon, &tip).clicked();
+            clicked = sqyre_ui::widgets::entity_pick_button(ui, icon, &tip).clicked();
         },
         |ui| {
             help::tip(
@@ -53,7 +53,7 @@ pub(super) fn paint_coord_preview(
     let mut force = false;
     ui.horizontal(|ui| {
         ui.label(egui::RichText::new("Preview").strong());
-        if crate::widgets::icon_button(ui, "↻", "Refresh").clicked() {
+        if sqyre_ui::widgets::icon_button(ui, "↻", "Refresh").clicked() {
             force = true;
         }
     });
@@ -68,7 +68,7 @@ pub(super) fn point_picker_row(
 ) {
     coord_picker_row(
         ui,
-        crate::model_icons::POINT,
+        sqyre_ui::icons::POINT,
         "Point",
         h::MOVE_POINT,
         paint,
@@ -86,7 +86,7 @@ pub(super) fn search_area_picker_row(
 ) {
     coord_picker_row(
         ui,
-        crate::model_icons::SEARCH_AREA,
+        sqyre_ui::icons::SEARCH_AREA,
         "Search area",
         h::SEARCH_AREA,
         paint,
@@ -104,7 +104,7 @@ pub(super) fn cells_picker_row(
 ) {
     coord_picker_row(
         ui,
-        crate::model_icons::COLLECTION,
+        sqyre_ui::icons::COLLECTION,
         "Cells",
         h::FOREACH_CELLS,
         paint,

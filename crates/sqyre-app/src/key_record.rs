@@ -1,9 +1,9 @@
 //! Single-key record dialog.
 
 use crate::chord_record::{poll_waiting_release, record_modal};
-use crate::widgets::dismiss_row;
 use eframe::egui;
 use sqyre_hotkeys::MacroHotkeyBridge;
+use sqyre_ui::layout::dismiss_row;
 use std::time::Duration;
 
 #[derive(Debug, Clone, Default)]
@@ -36,7 +36,7 @@ impl KeyRecordUi {
         &mut self,
         ctx: &egui::Context,
         macro_hotkeys: &MacroHotkeyBridge,
-        pending_scale: Option<&crate::widgets::ViewportScaleEvent>,
+        pending_scale: Option<&sqyre_ui::layout::ViewportScaleEvent>,
     ) -> Option<String> {
         match self {
             Self::Closed => None,
@@ -63,7 +63,7 @@ impl KeyRecordUi {
                     ui.label(
                         "Press the key you want to use.\nThe first key you press is saved.\nUse Cancel to dismiss without saving.",
                     );
-                    crate::widgets::section_separator(ui);
+                    sqyre_ui::layout::section_separator(ui);
                     ui.monospace("(no key)");
                     // Escape is recordable — button only (no Esc dismiss).
                     cancel = dismiss_row(ui, false);

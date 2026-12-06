@@ -27,7 +27,7 @@ impl DataEditor {
             .is_some_and(sqyre_persist::is_quick_access_hub_id);
         let icon = overlay_icons::resolve(&self.drafts.overlay.icon);
         let field_name = if hub { "Brand" } else { icon.label };
-        crate::widgets::pair_labeled(ui, egui_phosphor::regular::SMILEY, field_name, |ui| {
+        sqyre_ui::layout::pair_labeled(ui, egui_phosphor::regular::SMILEY, field_name, |ui| {
             let mut preview_cfg = OverlayButtonConfig::new(
                 if hub {
                     sqyre_persist::QUICK_ACCESS_HUB_ID
@@ -64,14 +64,14 @@ impl DataEditor {
             ui.weak("Drag on screen to move; snaps to a screen edge.");
         } else {
             let macro_names: Vec<String> = macros.iter().map(|m| m.name.clone()).collect();
-            let _ = crate::widgets::labeled_searchable_combo(
+            let _ = sqyre_ui::widgets::labeled_searchable_combo(
                 ui,
-                crate::model_icons::MACRO,
+                sqyre_ui::icons::MACRO,
                 "Macro",
                 help::DE_OVERLAY_MACRO,
                 "overlay_form_macro",
                 &mut self.drafts.overlay.macro_name,
-                crate::widgets::SearchableComboOpts {
+                sqyre_ui::widgets::SearchableComboOpts {
                     options: &macro_names,
                     empty_text: "(pick macro)",
                     none_label: Some(sqyre_domain::EMPTY_NONE),
@@ -104,7 +104,7 @@ impl DataEditor {
                 CoordKind::Point,
                 &point_val,
                 pickers::CoordRefFieldOpts {
-                    icon: crate::model_icons::POINT,
+                    icon: sqyre_ui::icons::POINT,
                     pick_tip: "Pick point…",
                     display,
                     program: point.program(),
@@ -132,8 +132,8 @@ impl DataEditor {
         }
         let point_set = !hub && !self.drafts.overlay.point.trim().is_empty();
         ui.add_enabled_ui(!point_set, |ui| {
-            crate::widgets::wrapped_row(ui, |ui| {
-                crate::widgets::drag_field(
+            sqyre_ui::layout::wrapped_row(ui, |ui| {
+                sqyre_ui::widgets::drag_field(
                     ui,
                     egui_phosphor::regular::ARROWS_HORIZONTAL,
                     "X",
@@ -145,7 +145,7 @@ impl DataEditor {
                     &mut self.drafts.overlay.x,
                     |d| d.speed(1.0).suffix(" px"),
                 );
-                crate::widgets::drag_field(
+                sqyre_ui::widgets::drag_field(
                     ui,
                     egui_phosphor::regular::ARROWS_VERTICAL,
                     "Y",
@@ -168,7 +168,7 @@ impl DataEditor {
             ui.weak(format!("Position from point → ({rx:.0}, {ry:.0})"));
         }
         if hub {
-            crate::widgets::drag_field(
+            sqyre_ui::widgets::drag_field(
                 ui,
                 egui_phosphor::regular::RULER,
                 "Size",
@@ -183,7 +183,7 @@ impl DataEditor {
             {
                 let mut opacity = i32::from(self.drafts.overlay.icon_color.a());
                 let before = opacity;
-                crate::widgets::drag_field(
+                sqyre_ui::widgets::drag_field(
                     ui,
                     egui_phosphor::regular::DROP,
                     "Opacity",
@@ -203,7 +203,7 @@ impl DataEditor {
             }
             return false;
         }
-        crate::widgets::collapsible_section(
+        sqyre_ui::layout::collapsible_section(
             ui,
             "Show only when image found",
             "de_overlay_gate",
@@ -233,7 +233,7 @@ impl DataEditor {
                             CoordKind::SearchArea,
                             &area_val,
                             pickers::CoordRefFieldOpts {
-                                icon: crate::model_icons::SEARCH_AREA,
+                                icon: sqyre_ui::icons::SEARCH_AREA,
                                 pick_tip: "Pick search area…",
                                 display,
                                 program: area.program(),
@@ -259,12 +259,12 @@ impl DataEditor {
                             self.drafts.overlay.gate.search_area.clear();
                         }
                     }
-                    crate::widgets::pair_leading(
+                    sqyre_ui::layout::pair_leading(
                         ui,
                         |ui| {
-                            if crate::widgets::entity_pick_button(
+                            if sqyre_ui::widgets::entity_pick_button(
                                 ui,
-                                crate::model_icons::ITEM,
+                                sqyre_ui::icons::ITEM,
                                 "Add / edit gate items",
                             )
                             .clicked()
@@ -322,9 +322,9 @@ impl DataEditor {
                         &mut self.drafts.overlay.gate.match_scale_percent,
                         &mut self.drafts.overlay.gate.match_method,
                         |ui, method| {
-                            crate::widgets::advanced_section(ui, "de_overlay_gate_adv", |ui| {
+                            sqyre_ui::layout::advanced_section(ui, "de_overlay_gate_adv", |ui| {
                                 match_settings::paint_match_method(ui, method);
-                                crate::widgets::drag_field(
+                                sqyre_ui::widgets::drag_field(
                                     ui,
                                     egui_phosphor::regular::TIMER,
                                     "Interval",
@@ -346,7 +346,7 @@ impl DataEditor {
             },
         );
         // Size is common-path — keep it outside collapsed Appearance.
-        crate::widgets::drag_field(
+        sqyre_ui::widgets::drag_field(
             ui,
             egui_phosphor::regular::RULER,
             "Size",
@@ -357,9 +357,9 @@ impl DataEditor {
                     .range(MIN_OVERLAY_BUTTON_SIZE..=MAX_OVERLAY_BUTTON_SIZE)
             },
         );
-        crate::widgets::collapsible_section(ui, "Appearance", "de_overlay_appearance", |ui| {
-            crate::widgets::wrapped_row(ui, |ui| {
-                crate::widgets::drag_field(
+        sqyre_ui::layout::collapsible_section(ui, "Appearance", "de_overlay_appearance", |ui| {
+            sqyre_ui::layout::wrapped_row(ui, |ui| {
+                sqyre_ui::widgets::drag_field(
                     ui,
                     egui_phosphor::regular::CIRCLE,
                     "Corner radius",
@@ -371,7 +371,7 @@ impl DataEditor {
                             .suffix(" px")
                     },
                 );
-                crate::widgets::drag_field(
+                sqyre_ui::widgets::drag_field(
                     ui,
                     egui_phosphor::regular::FRAME_CORNERS,
                     "Border width",
@@ -393,7 +393,7 @@ impl DataEditor {
             ui.horizontal(|ui| {
                 color_alpha_drag(ui, "Icon", &mut self.drafts.overlay.icon_color);
             });
-            crate::widgets::pair_labeled(
+            sqyre_ui::layout::pair_labeled(
                 ui,
                 egui_phosphor::regular::HAND_POINTING,
                 "Icon hover",

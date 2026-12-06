@@ -4,8 +4,8 @@
 
 use super::super::DataEditor;
 use super::*;
-use crate::help_text as ht;
 use sqyre_persist::CatalogView;
+use sqyre_ui::help_text as ht;
 
 impl DataEditor {
     pub(super) fn draw_programs_form(
@@ -97,12 +97,12 @@ impl DataEditor {
         } else {
             vec![name_tag]
         };
-        crate::widgets::tag_chip_editor(
+        sqyre_ui::widgets::tag_chip_editor(
             ui,
             &mut self.drafts.tags,
             &mut self.drafts.tag_draft,
             &macro_tag_completions,
-            crate::widgets::TagChipOptions {
+            sqyre_ui::widgets::TagChipOptions {
                 label_name: Some("Macro tags"),
                 draft_hover: Some(help::DE_PROGRAM_MACRO_TAGS),
                 locked: &locked,
@@ -147,12 +147,12 @@ impl DataEditor {
             .map(|prog| collect_program_item_tags(catalog, prog))
             .unwrap_or_default();
         let program_icons = icons.program_name_icons(ui.ctx(), catalog);
-        let tag_submit = crate::widgets::tag_chip_editor(
+        let tag_submit = sqyre_ui::widgets::tag_chip_editor(
             ui,
             &mut self.drafts.tags,
             &mut self.drafts.tag_draft,
             &program_tags,
-            crate::widgets::TagChipOptions {
+            sqyre_ui::widgets::TagChipOptions {
                 label_name: Some("Tags"),
                 draft_hover: Some(help::DE_TAGS),
                 program_icons: Some(&program_icons),
@@ -160,7 +160,7 @@ impl DataEditor {
             },
         )
         .submitted;
-        crate::widgets::wrapped_row(ui, |ui| {
+        sqyre_ui::layout::wrapped_row(ui, |ui| {
             for (icon, label, help_text, value, range) in [
                 (
                     egui_phosphor::regular::COLUMNS,
@@ -184,13 +184,13 @@ impl DataEditor {
                     0..=i32::MAX,
                 ),
             ] {
-                crate::widgets::num_text_field_opts(
+                sqyre_ui::widgets::num_text_field_opts(
                     ui,
                     icon,
                     label,
                     help_text,
                     value,
-                    crate::widgets::NumFieldOpts { width: 80.0, range },
+                    sqyre_ui::widgets::NumFieldOpts { width: 80.0, range },
                 );
             }
         });
@@ -217,14 +217,14 @@ impl DataEditor {
                 &format!("{prog}~{name}"),
             );
         };
-        let _ = crate::widgets::labeled_searchable_combo(
+        let _ = sqyre_ui::widgets::labeled_searchable_combo(
             ui,
-            crate::model_icons::MASK,
+            sqyre_ui::icons::MASK,
             "Mask",
             help::DE_MASK,
             "item_mask",
             &mut self.drafts.item.mask,
-            crate::widgets::SearchableComboOpts {
+            sqyre_ui::widgets::SearchableComboOpts {
                 options: &masks,
                 empty_text: sqyre_domain::EMPTY_NONE,
                 none_label: Some(sqyre_domain::EMPTY_NONE),
@@ -294,19 +294,19 @@ fn paint_running_program_row(
     let mut pick = false;
     let mut clear = false;
     let mut reveal = None;
-    crate::widgets::pair_leading(
+    sqyre_ui::layout::pair_leading(
         ui,
         |ui| {
             pick = match process_icon {
-                Some(tex) => crate::widgets::image_icon_button(
+                Some(tex) => sqyre_ui::widgets::image_icon_button(
                     ui,
                     tex,
-                    crate::icon_cache::PROCESS_ICON_SIDE,
+                    sqyre_ui::widgets::image_view::PROCESS_ICON_SIDE,
                     ht::ED_PICK_WINDOW,
                 )
                 .clicked(),
                 None => {
-                    crate::widgets::icon_button(ui, crate::model_icons::WINDOW, ht::ED_PICK_WINDOW)
+                    sqyre_ui::widgets::icon_button(ui, sqyre_ui::icons::WINDOW, ht::ED_PICK_WINDOW)
                         .clicked()
                 }
             };
@@ -316,10 +316,10 @@ fn paint_running_program_row(
             if ui
                 .add_enabled(
                     has_bound,
-                    crate::widgets::IconButton::new(
+                    sqyre_ui::widgets::IconButton::new(
                         egui_phosphor::regular::ERASER,
                         "Clear",
-                        has_bound.then_some(crate::theme::MACRO_STOP),
+                        has_bound.then_some(sqyre_ui::theme::MACRO_STOP),
                     ),
                 )
                 .clicked()
@@ -331,7 +331,8 @@ fn paint_running_program_row(
                 help::DE_RUNNING_PROGRAM,
             );
             if !path.is_empty()
-                && crate::widgets::icon_button(ui, egui_phosphor::regular::FOLDER, path).clicked()
+                && sqyre_ui::widgets::icon_button(ui, egui_phosphor::regular::FOLDER, path)
+                    .clicked()
             {
                 reveal = Some(path.to_string());
             }
@@ -353,7 +354,7 @@ fn paint_running_program_row(
 struct OpenRevealedPathError(String);
 
 fn open_revealed_path(path: &str) -> Result<&'static str, OpenRevealedPathError> {
-    let detail = |e: &dyn std::fmt::Display| crate::status_banner::user_error_detail(e);
+    let detail = |e: &dyn std::fmt::Display| sqyre_ui::widgets::status_banner::user_error_detail(e);
     #[cfg(target_os = "android")]
     {
         sqyre_android::bridge::open_app_info(path)
@@ -422,7 +423,7 @@ mod tests {
     fn unbound_row_has_one_window_glyph() {
         let ctx = egui::Context::default();
         let (output, row) = paint_row(&ctx, Vec::new(), None, "", "", 0);
-        assert_eq!(glyph_centers(&output, crate::model_icons::WINDOW).len(), 1);
+        assert_eq!(glyph_centers(&output, sqyre_ui::icons::WINDOW).len(), 1);
         assert!(glyph_centers(&output, egui_phosphor::regular::FOLDER).is_empty());
         assert!(!row.pick);
         output.drop_without_applying_deltas();
@@ -444,7 +445,7 @@ mod tests {
             "Cursor Agents",
             0,
         );
-        assert!(glyph_centers(&output, crate::model_icons::WINDOW).is_empty());
+        assert!(glyph_centers(&output, sqyre_ui::icons::WINDOW).is_empty());
         assert_eq!(
             glyph_centers(&output, egui_phosphor::regular::FOLDER).len(),
             1
@@ -527,7 +528,7 @@ mod tests {
     fn window_glyph_click_picks_a_window() {
         let ctx = egui::Context::default();
         let (output, _) = paint_row(&ctx, Vec::new(), None, "", "", 0);
-        let window = glyph_centers(&output, crate::model_icons::WINDOW);
+        let window = glyph_centers(&output, sqyre_ui::icons::WINDOW);
         assert_eq!(window.len(), 1);
         output.drop_without_applying_deltas();
         let pos = window[0];

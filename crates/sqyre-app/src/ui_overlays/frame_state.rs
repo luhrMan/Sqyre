@@ -248,7 +248,7 @@ fn note_pixel_sample_failure(app: &mut SqyreApp, detail: &str) {
     crate::log::warn(format!("sample pixel color: {detail}"));
     let msg = format!(
         "Pixel sample failed: {}",
-        crate::status_banner::user_error_detail(detail)
+        sqyre_ui::widgets::status_banner::user_error_detail(detail)
     );
     app.tree.tooltip.note_recorded_color_error(msg.clone());
     app.add_action_picker.note_recorded_color_error(msg.clone());
@@ -270,7 +270,7 @@ fn poll_scheduled_backup(app: &mut SqyreApp, ctx: &egui::Context) {
                 app.settings_ui.note_backup_failure(&e.to_string());
                 *app.run_session.state.status.lock() = format!(
                     "Automatic backup failed: {}",
-                    crate::status_banner::user_error_detail(&e)
+                    sqyre_ui::widgets::status_banner::user_error_detail(&e)
                 );
             }
             Err(mpsc::TryRecvError::Empty) => {
@@ -399,7 +399,7 @@ fn poll_deferred_capture_probe(app: &mut SqyreApp, ctx: &egui::Context) {
         Ok(Err(warn)) => {
             let warn = format!(
                 "Screen capture unavailable: {}",
-                crate::status_banner::user_error_detail(&warn)
+                sqyre_ui::widgets::status_banner::user_error_detail(&warn)
             );
             app.lifecycle.portal_probe.pending = None;
             app.lifecycle.portal_probe.finished = true;

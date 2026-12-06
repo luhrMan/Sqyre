@@ -7,9 +7,9 @@ use super::super::mask_preview::{
 };
 use super::super::{DataEditor, PendingConfirm};
 use super::*;
-use crate::help_text as ht;
-use crate::image_view;
 use sqyre_domain::PROGRAM_DELIMITER;
+use sqyre_ui::help_text as ht;
+use sqyre_ui::widgets::image_view;
 
 impl DataEditor {
     /// The four area-edge chips (`form_rect.top/bottom/left/right`) shared by the
@@ -102,25 +102,25 @@ impl DataEditor {
         paint_name_field(ui, &mut self.drafts.name);
         let rows = parse_i32(&self.drafts.rows).unwrap_or(1).max(1);
         let cols = parse_i32(&self.drafts.cols).unwrap_or(1).max(1);
-        crate::widgets::wrapped_row(ui, |ui| {
-            crate::widgets::num_text_field_opts(
+        sqyre_ui::layout::wrapped_row(ui, |ui| {
+            sqyre_ui::widgets::num_text_field_opts(
                 ui,
                 egui_phosphor::regular::ROWS,
                 "Rows",
                 help::DE_COLLECTION_ROWS,
                 &mut self.drafts.rows,
-                crate::widgets::NumFieldOpts {
+                sqyre_ui::widgets::NumFieldOpts {
                     width: 80.0,
                     range: 1..=i32::MAX,
                 },
             );
-            crate::widgets::num_text_field_opts(
+            sqyre_ui::widgets::num_text_field_opts(
                 ui,
                 egui_phosphor::regular::COLUMNS,
                 "Cols",
                 help::DE_COLLECTION_COLS,
                 &mut self.drafts.cols,
-                crate::widgets::NumFieldOpts {
+                sqyre_ui::widgets::NumFieldOpts {
                     width: 80.0,
                     range: 1..=i32::MAX,
                 },
@@ -133,13 +133,13 @@ impl DataEditor {
             let path = catalog.search_area_image_path(&prog, &area_name);
             let capturing = self.jobs.collection_capture_pending.is_some();
             let mut replace = false;
-            crate::widgets::wrapped_row(ui, |ui| {
+            sqyre_ui::layout::wrapped_row(ui, |ui| {
                 let tip = if path.is_file() {
                     ht::ED_COLLECTION_IMAGE
                 } else {
                     ht::ED_COLLECTION_IMAGE_MISSING
                 };
-                let img = crate::widgets::icon_button(ui, egui_phosphor::regular::IMAGE, tip);
+                let img = sqyre_ui::widgets::icon_button(ui, egui_phosphor::regular::IMAGE, tip);
                 show_file_hover(
                     ui,
                     &img,
@@ -150,7 +150,7 @@ impl DataEditor {
                 if ui
                     .add_enabled(
                         !capturing,
-                        crate::widgets::IconButton::new(
+                        sqyre_ui::widgets::IconButton::new(
                             egui_phosphor::regular::CAMERA,
                             ht::ED_REPLACE_COLLECTION_IMAGE,
                             None,
@@ -161,7 +161,7 @@ impl DataEditor {
                     replace = true;
                 }
                 if capturing {
-                    crate::widgets::brand_spinner(ui);
+                    sqyre_ui::widgets::brand_spinner(ui);
                 }
             });
             if replace && !capturing {
@@ -233,30 +233,30 @@ impl DataEditor {
         // fill_row trailing is right-to-left: first widget is rightmost.
         let mut upload_clicked = false;
         let mut remove_clicked = false;
-        crate::widgets::fill_row(
+        sqyre_ui::widgets::fill_row(
             ui,
             |ui| {
                 remove_clicked = ui
                     .add_enabled(
                         has_image,
-                        crate::widgets::IconButton::new(
+                        sqyre_ui::widgets::IconButton::new(
                             egui_phosphor::regular::ERASER,
                             ht::ED_REMOVE_MASK_IMAGE,
-                            Some(crate::theme::MACRO_STOP),
+                            Some(sqyre_ui::theme::MACRO_STOP),
                         ),
                     )
                     .clicked();
                 upload_clicked = ui
                     .add_enabled(
                         can_upload,
-                        crate::widgets::IconButton::new(
+                        sqyre_ui::widgets::IconButton::new(
                             egui_phosphor::regular::UPLOAD_SIMPLE,
                             ht::ED_UPLOAD_IMAGE,
                             None,
                         ),
                     )
                     .clicked();
-                let thumb = crate::widgets::icon_btn_side(ui);
+                let thumb = sqyre_ui::widgets::icon_btn_side(ui);
                 let (thumb_rect, _) =
                     ui.allocate_exact_size(egui::vec2(thumb, thumb), egui::Sense::hover());
                 image_view::paint_checkerboard(
@@ -305,7 +305,7 @@ impl DataEditor {
         }
 
         if !has_image {
-            crate::widgets::pair_labeled(ui, egui_phosphor::regular::SHAPES, "Shape", |ui| {
+            sqyre_ui::layout::pair_labeled(ui, egui_phosphor::regular::SHAPES, "Shape", |ui| {
                 help::tip(
                     ui.selectable_value(
                         &mut self.drafts.mask.shape,
@@ -325,16 +325,16 @@ impl DataEditor {
                     help::DE_MASK_INVERSE,
                 );
             });
-            crate::widgets::advanced_section(ui, "de_mask_geometry", |ui| {
+            sqyre_ui::layout::advanced_section(ui, "de_mask_geometry", |ui| {
                 let numeric =
                     |ui: &mut egui::Ui, icon: &str, label: &str, value: &mut String, help: &str| {
                         let validation = validate_numeric_expression(value, active_macro);
-                        crate::widgets::num_or_var_field(
+                        crate::num_or_var::num_or_var_field(
                             ui,
                             icon,
                             label,
                             value,
-                            crate::widgets::NumOrVarOpts {
+                            crate::num_or_var::NumOrVarOpts {
                                 width: f32::INFINITY,
                                 range: None,
                                 theme: VarTheme {
@@ -387,10 +387,10 @@ impl DataEditor {
             });
         }
 
-        crate::widgets::section_separator(ui);
-        crate::widgets::combo_enum(
+        sqyre_ui::layout::section_separator(ui);
+        sqyre_ui::widgets::combo_enum(
             ui,
-            crate::model_icons::ITEM,
+            sqyre_ui::icons::ITEM,
             "Items",
             help::DE_MASK_ITEMS_FILTER,
             &mut self.previews.mask_items_filter,
@@ -403,7 +403,7 @@ impl DataEditor {
         );
 
         let Some(prog) = self.nav.selected_program.as_deref() else {
-            crate::widgets::list_vacancy(ui, "", 0, "items");
+            sqyre_ui::widgets::list_vacancy(ui, "", 0, "items");
             return;
         };
         let mask_name = self.nav.selected_entity.as_deref().unwrap_or("");
@@ -429,7 +429,7 @@ impl DataEditor {
                 MaskItemsFilter::AllItems => "items",
                 MaskItemsFilter::UsingThisMask => "items using this mask",
             };
-            crate::widgets::list_vacancy(ui, "", 0, entity);
+            sqyre_ui::widgets::list_vacancy(ui, "", 0, entity);
             return;
         }
 
@@ -493,7 +493,7 @@ impl DataEditor {
         paint_name_field(ui, &mut self.drafts.name);
         self.paint_item_param_fields(ui, catalog, icons);
         help::tip(
-            crate::widgets::wrap_unit(ui, |ui| {
+            sqyre_ui::layout::wrap_unit(ui, |ui| {
                 self.paint_monitor_slot(ui);
             })
             .response,
@@ -520,7 +520,7 @@ impl DataEditor {
         // Slack width like `panel_viewport_size` so show_dialog_scroll_mod does not show
         // a purposeless H-bar from fill-available content.
         const FILL_SLACK: f32 = 1.0;
-        let wrap_w = (crate::widgets::visible_width(ui) - FILL_SLACK).max(1.0);
+        let wrap_w = (sqyre_ui::layout::visible_width(ui) - FILL_SLACK).max(1.0);
         // spacing + 8px gap + spacing + button (+ 1px slack).
         let footer_h = spacing * 2.0 + 8.0 + ui.spacing().interact_size.y + 1.0;
         let preview_h = (ui.available_height() - footer_h).max(120.0);
@@ -556,7 +556,7 @@ impl DataEditor {
         let saving = self.jobs.screen_cap_pending.is_some();
         ui.horizontal(|ui| {
             if saving {
-                crate::widgets::brand_spinner(ui);
+                sqyre_ui::widgets::brand_spinner(ui);
             }
             let save_tip = if saving {
                 "Saving…".to_owned()
@@ -566,7 +566,7 @@ impl DataEditor {
             if ui
                 .add_enabled(
                     !saving,
-                    crate::widgets::IconButton::new(
+                    sqyre_ui::widgets::IconButton::new(
                         egui_phosphor::regular::FLOPPY_DISK,
                         &save_tip,
                         None,
@@ -578,7 +578,7 @@ impl DataEditor {
                 ui.ctx().request_repaint();
             }
             if help::tip(
-                crate::widgets::add_button(ui, "New item", !saving),
+                sqyre_ui::widgets::add_button(ui, "New item", !saving),
                 help::DE_SCREENCAP_NEW_ITEM,
             )
             .clicked()

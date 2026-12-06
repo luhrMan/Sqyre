@@ -1,11 +1,11 @@
 use super::types::{CellDrag, CollectionCellPick};
 use crate::data_editor_preview::paint_grid_overlay_painter;
-use crate::help_text as ht;
 use crate::icon_cache::IconCache;
-use crate::image_view::{self};
-use crate::theme::{cell_selection_fill, cell_selection_stroke};
 use eframe::egui::{self, Color32, Pos2, Sense, Vec2};
 use sqyre_persist::CatalogView;
+use sqyre_ui::help_text as ht;
+use sqyre_ui::theme::{cell_selection_fill, cell_selection_stroke};
+use sqyre_ui::widgets::image_view::{self};
 
 fn fit_panel(w: f32, h: f32) -> Vec2 {
     crate::data_editor_preview::fit_panel(w, h)
@@ -28,7 +28,7 @@ pub fn paint_collection_cell_picker(
             *back = true;
         }
         crate::icon_cache::paint_program_icon(ui, catalog, icons, &pick.program);
-        crate::action_tooltip::help::tip(
+        sqyre_ui::help::tip(
             ui.label(
                 egui::RichText::new(format!(
                     "Select cells — {}~{}",
@@ -36,13 +36,13 @@ pub fn paint_collection_cell_picker(
                 ))
                 .strong(),
             ),
-            crate::action_tooltip::help::DE_COLLECTION_CELL_ZOOM,
+            sqyre_ui::help::DE_COLLECTION_CELL_ZOOM,
         );
-        crate::widgets::right_button_row(ui, |ui| {
+        sqyre_ui::widgets::right_button_row(ui, |ui| {
             if ui
                 .add_enabled(
                     pick.view.needs_reset_button(),
-                    crate::widgets::IconButton::new(
+                    sqyre_ui::widgets::IconButton::new(
                         egui_phosphor::regular::CORNERS_IN,
                         ht::PICK_FIT_VIEW,
                         None,
@@ -100,13 +100,13 @@ pub fn paint_collection_cell_picker(
                 Color32::WHITE,
             );
         } else {
-            painter.rect_filled(viewport, 0.0, crate::theme::preview_unavailable_fill());
+            painter.rect_filled(viewport, 0.0, sqyre_ui::theme::preview_unavailable_fill());
             painter.text(
                 viewport.center(),
                 egui::Align2::CENTER_CENTER,
                 "No collection image",
                 body_font,
-                crate::theme::preview_unavailable_fg(),
+                sqyre_ui::theme::preview_unavailable_fg(),
             );
         }
         paint_grid_overlay_painter(&painter, content, pick.rows, pick.cols);

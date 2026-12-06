@@ -5,13 +5,13 @@
 //! detection, they are hidden for the whole macro (and excluded from capture
 //! with `WDA_EXCLUDEFROMCAPTURE` until the hide lands).
 
-use crate::brand_s::SWEEP_PER_SEC;
 use crate::host_common::{
     point_in_rounded_rect, tip_refresh_decision, HubFanHost, TipButtonView, TipRefreshInput,
 };
 use crate::raster::{self, tip_corner_px, ButtonPaint, TIP_CORNER_PX};
 use parking_lot::Mutex;
 use sqyre_ports::{event_log, mark_site, note};
+use sqyre_ui::theme::brand_s::SWEEP_PER_SEC;
 use std::cell::Cell;
 use std::collections::HashMap;
 use std::mem::size_of;

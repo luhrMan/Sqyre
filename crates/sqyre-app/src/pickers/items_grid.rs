@@ -1,11 +1,12 @@
 use super::icon_grid::{paint_even_icon_grid, IconCellMenu, IconGridKind, IconGridOps};
-use super::query::{fuzzy_match_fold, query_matches_name_or_tags};
+use super::query::query_matches_name_or_tags;
 use super::scroll::maybe_scroll_to;
-use crate::help_text as ht;
 use crate::icon_cache::IconCache;
 use eframe::egui;
 use sqyre_domain::PROGRAM_DELIMITER;
 use sqyre_persist::{CatalogView, ProgramData};
+use sqyre_ui::help_text as ht;
+use sqyre_ui::text::fuzzy_match_fold;
 
 pub fn items_icon_grid_collapse_id(program: &str) -> egui::Id {
     egui::Id::new(("items_icon_grid", program))
@@ -58,7 +59,7 @@ pub fn collapse_all_button(
             "Collapse all",
         )
     };
-    if crate::widgets::icon_button(ui, icon, tip).clicked() {
+    if sqyre_ui::widgets::icon_button(ui, icon, tip).clicked() {
         // Match the macro-tree toolbar: expand when any group is closed.
         on_set(ui.ctx(), any_collapsed);
     }
@@ -234,7 +235,7 @@ pub fn paint_items_icon_grid(
         }
 
         if !first_top {
-            crate::widgets::list_item_separator(ui);
+            sqyre_ui::layout::list_item_separator(ui);
         }
         first_top = false;
 
@@ -242,7 +243,7 @@ pub fn paint_items_icon_grid(
         // Absolute id so expand/collapse-all (outside this ui stack) can target the same state.
         let id = items_icon_grid_collapse_id(prog);
         let want_scroll = scroll_to_selected_program.as_ref().is_some_and(|s| **s) && prog_selected;
-        crate::widgets::collapsing_state(ui, id, want_scroll)
+        sqyre_ui::layout::collapsing_state(ui, id, want_scroll)
             .show_header(ui, |ui| {
                 let resp = crate::icon_cache::paint_program_label(
                     ui,
