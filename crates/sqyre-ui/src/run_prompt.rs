@@ -323,44 +323,39 @@ fn paint_atlas_list(
     search: &str,
     current: &mut String,
 ) {
-    let q = search.trim().to_ascii_lowercase();
-    let mut visible = 0usize;
+    /// Rows shown before the nested list scrolls (the prompt body scrolls too).
+    const MAX_ROWS: usize = 8;
+    let mut rows = Vec::new();
     for prog in catalog.program_names() {
         let Some(pdata) = catalog.get(prog) else {
             continue;
         };
-        let mut rows: Vec<&str> = pdata
-            .atlases
-            .keys()
-            .map(String::as_str)
-            .filter(|name| {
-                q.is_empty()
-                    || name.to_ascii_lowercase().contains(&q)
-                    || prog.to_ascii_lowercase().contains(&q)
-            })
-            .collect();
-        if rows.is_empty() {
-            continue;
+        for name in pdata.atlases.keys() {
+            rows.push(
+                crate::layout::ListRow::new(
+                    format!("{prog}{PROGRAM_DELIMITER}{name}"),
+                    name.clone(),
+                )
+                .group(prog.clone()),
+            );
         }
-        rows.sort_unstable();
-        visible += rows.len();
-        let salt = format!("prompt_atlas_{prog}");
-        crate::layout::collapsible_header(prog, &salt)
-            .default_open(true)
-            .show(ui, |ui| {
-                for name in rows {
-                    let target = format!("{prog}{PROGRAM_DELIMITER}{name}");
-                    let selected = current == &target;
-                    let clicked = crate::layout::list_selectable_row(ui, |ui, _| {
-                        ui.selectable_label(selected, format!("  {name}")).clicked()
-                    });
-                    if clicked {
-                        *current = target;
-                    }
-                }
-            });
     }
-    crate::widgets::list_vacancy(ui, &q, visible, "atlases");
+    let q = search.trim();
+    let shown =
+        rows.iter().filter(|r| r.matches_query(q)).count() + catalog.program_names().count();
+    let row_h = crate::layout::RowSize::Compact.height(ui);
+    let list_h = shown.clamp(1, MAX_ROWS) as f32 * row_h;
+    let out = ui
+        .allocate_ui(egui::vec2(ui.available_width(), list_h), |ui| {
+            crate::layout::ListView::<String>::new(egui::Id::new("prompt_atlases"), "atlases")
+                .query(q)
+                .selected((!current.is_empty()).then(|| current.clone()))
+                .show(ui, &rows)
+        })
+        .inner;
+    if let Some(target) = out.selected {
+        *current = target;
+    }
 }
 
 /// Apply prompt answers into the macro variable store.
@@ -406,6 +401,31 @@ mod tests {
             macro_.variables.get("Item").map(|v| v.as_display()),
             Some("Game~Sword".into())
         );
+    }
+
+    #[test]
+    fn clicking_an_atlas_picks_program_and_name() {
+        use egui_kittest::kittest::Queryable;
+        let mut cat = sqyre_persist::ProgramCatalog::default();
+        cat.create_program("Game").unwrap();
+        cat.upsert_atlas(
+            "Game",
+            sqyre_persist::ProgramAtlas {
+                name: "Town".into(),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        let mut harness = egui_kittest::Harness::new_ui_state(
+            |ui, current: &mut String| {
+                paint_atlas_list(ui, sqyre_persist::CatalogView::from(&cat), "", current);
+            },
+            String::new(),
+        );
+        harness.run();
+        harness.get_by_label("Town").click();
+        harness.run();
+        assert_eq!(*harness.state(), format!("Game{PROGRAM_DELIMITER}Town"));
     }
 
     #[test]
