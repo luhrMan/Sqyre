@@ -121,7 +121,7 @@ pub(crate) fn hub_overlay_buttons(
         // Raw desktop coords — host drag owns the face until drop snaps.
         return vec![hub_face(hub, hub.x, hub.y, size_pt)];
     }
-    let (mon_x, mon_y, mon_w, mon_h) = monitor_for_point(hub.x, hub.y);
+    let (mon_x, mon_y, mon_w, mon_h) = sqyre_ui::desktop::monitor_for_point(hub.x, hub.y);
     // Preserve up to 50% edge overhang from the stored desktop position.
     let (edge, hx, hy) = snap_hub_xy_to_monitor(hub.x, hub.y, size_px, mon_x, mon_y, mon_w, mon_h);
     let mut out = vec![hub_face(hub, hx, hy, size_pt)];
@@ -346,44 +346,6 @@ fn clamp_rect_to_monitor(
     let max_x = (mon_x + mon_w - size).max(mon_x);
     let max_y = (mon_y + mon_h - size).max(mon_y);
     (x.clamp(mon_x, max_x), y.clamp(mon_y, max_y))
-}
-
-#[cfg(all(feature = "native-runtime", feature = "overlay-buttons"))]
-fn primary_monitor_points() -> (f32, f32, f32, f32) {
-    {
-        let rects = sqyre_ports::preferred_monitor_rects();
-        if let Some(r) = rects.first() {
-            return (r.x as f32, r.y as f32, r.w as f32, r.h as f32);
-        }
-    }
-    (
-        0.0,
-        0.0,
-        sqyre_persist::DEFAULT_OVERLAY_FALLBACK_SCREEN_W,
-        sqyre_persist::DEFAULT_OVERLAY_FALLBACK_SCREEN_H,
-    )
-}
-
-/// Monitor containing `(x, y)`, or primary.
-#[cfg(all(feature = "native-runtime", feature = "overlay-buttons"))]
-pub(crate) fn monitor_for_point(x: f32, y: f32) -> (f32, f32, f32, f32) {
-    {
-        let rects = sqyre_ports::preferred_monitor_rects();
-        for r in &rects {
-            let rx = r.x as f32;
-            let ry = r.y as f32;
-            let rw = r.w as f32;
-            let rh = r.h as f32;
-            if x >= rx && x < rx + rw && y >= ry && y < ry + rh {
-                return (rx, ry, rw, rh);
-            }
-        }
-        if let Some(r) = rects.first() {
-            return (r.x as f32, r.y as f32, r.w as f32, r.h as f32);
-        }
-    }
-    let _ = (x, y);
-    primary_monitor_points()
 }
 
 impl SqyreApp {

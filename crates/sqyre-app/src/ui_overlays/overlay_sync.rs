@@ -218,7 +218,7 @@ fn apply_overlay_and_hub_moves(
             let size_px = (size_pt * ppp).round().max(1.0);
             let x = m.x as f32;
             let y = m.y as f32;
-            let (mon_x, mon_y, mon_w, mon_h) = crate::quick_access::monitor_for_point(x, y);
+            let (mon_x, mon_y, mon_w, mon_h) = sqyre_ui::desktop::monitor_for_point(x, y);
             let (_edge, sx, sy) =
                 sqyre_persist::snap_hub_xy_to_monitor(x, y, size_px, mon_x, mon_y, mon_w, mon_h);
             relocated.push((m.id, sx.round() as i32, sy.round() as i32));

@@ -133,7 +133,7 @@ impl DataEditor {
             {
                 let size_px = (btn.size * ppp.max(0.01)).round().max(1.0);
                 let (mon_x, mon_y, mon_w, mon_h) =
-                    crate::quick_access::monitor_for_point(btn.x, btn.y);
+                    sqyre_ui::desktop::monitor_for_point(btn.x, btn.y);
                 let _ = sqyre_persist::snap_hub_button_to_monitor(
                     btn, mon_x, mon_y, mon_w, mon_h, size_px,
                 );
