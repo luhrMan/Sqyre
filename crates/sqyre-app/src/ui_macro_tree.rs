@@ -62,10 +62,13 @@ pub fn show(app: &mut SqyreApp, ui: &mut egui::Ui, force_openness: Option<bool>)
             // Vertical only: action rows clip to the visible pane width, so an H-bar
             // would only reflect egui_ltreeview's min_width ratchet (see new_child
             // below). auto_shrink false keeps the viewport filled when content is short.
-            let scroll_out = (egui::ScrollArea::vertical()
-                .id_salt("macro_tree_scroll")
-                .scroll_source(crate::widgets::SCROLL_SOURCE_NO_DRAG)
-                .auto_shrink([false, false]))
+            let scroll_out = (sqyre_widgets::sqyre_scroll_area(
+                sqyre_widgets::ScrollAxis::Vertical,
+                sqyre_widgets::DragScroll::Never,
+            )
+            .id_salt("macro_tree_scroll")
+            .scroll_source(crate::widgets::SCROLL_SOURCE_NO_DRAG)
+            .auto_shrink([false, false]))
             .show(ui, |ui| {
                 // Decide reorder vs drag-scroll before TreeView so
                 // allow_drag_and_drop can suppress a non-handle drag.

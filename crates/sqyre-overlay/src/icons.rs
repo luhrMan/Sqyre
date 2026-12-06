@@ -528,25 +528,28 @@ pub fn show_icon_picker_grid(
     // (not the full icon catalog). auto_shrink x=true keeps width ≤ parent so
     // Resize can shrink the window. Vertical-only: icons wrap (no H-scroll).
     // Scroll helper removed; raw egui `ScrollArea`. Spacing left to egui defaults.
-    egui::ScrollArea::vertical()
-        .max_width(view.x)
-        .max_height(view.y)
-        .content_margin(extra)
-        .auto_shrink([true, false])
-        .show(&mut grid, |ui| {
-            ui.set_max_width(ui.available_width());
-            // Wrapped row: min_size is one cell, not a full-width Grid row that
-            // locks the window to available_width.
-            ui.horizontal_wrapped(|ui| {
-                for icon in &icons {
-                    let selected = icon.id == current_id
-                        || (current_id.trim().is_empty() && icon.id == DEFAULT_ICON_ID);
-                    if icon_glyph_button(ui, icon, selected, CELL).clicked() {
-                        picked = Some(icon.id);
-                    }
+    sqyre_widgets::sqyre_scroll_area(
+        sqyre_widgets::ScrollAxis::Vertical,
+        sqyre_widgets::DragScroll::Never,
+    )
+    .max_width(view.x)
+    .max_height(view.y)
+    .content_margin(extra)
+    .auto_shrink([true, false])
+    .show(&mut grid, |ui| {
+        ui.set_max_width(ui.available_width());
+        // Wrapped row: min_size is one cell, not a full-width Grid row that
+        // locks the window to available_width.
+        ui.horizontal_wrapped(|ui| {
+            for icon in &icons {
+                let selected = icon.id == current_id
+                    || (current_id.trim().is_empty() && icon.id == DEFAULT_ICON_ID);
+                if icon_glyph_button(ui, icon, selected, CELL).clicked() {
+                    picked = Some(icon.id);
                 }
-            });
+            }
         });
+    });
     picked
 }
 

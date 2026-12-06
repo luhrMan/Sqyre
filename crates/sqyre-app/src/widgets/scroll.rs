@@ -1,6 +1,6 @@
 //! Shared [`egui::ScrollArea`] builders for panels, floaters, and pickers.
 //!
-//! Prefer these over ad-hoc `ScrollArea::vertical()` / `::both()` so drag-scroll,
+//! Prefer these over ad-hoc `sqyre_widgets::sqyre_scroll_area(sqyre_widgets::ScrollAxis::Vertical, sqyre_widgets::DragScroll::Never)` / `::both()` so drag-scroll,
 //! viewport caps, and horizontal overflow stay consistent.
 //!
 //! # When to use which
@@ -188,18 +188,21 @@ pub fn show_overflow<R>(
         } else {
             remembered.y.max(row)
         };
-        let out = egui::ScrollArea::both()
-            .id_salt(id)
-            .scroll_source(SCROLL_SOURCE_NO_DRAG)
-            .auto_shrink([false, true])
-            .min_scrolled_width(1.0)
-            .min_scrolled_height(1.0)
-            .max_width(scroll_w)
-            .max_height(scroll_h)
-            .show(ui, |ui| {
-                enable_dense_row_extend(ui);
-                add_contents(ui)
-            });
+        let out = sqyre_widgets::sqyre_scroll_area(
+            sqyre_widgets::ScrollAxis::Both,
+            sqyre_widgets::DragScroll::Never,
+        )
+        .id_salt(id)
+        .scroll_source(SCROLL_SOURCE_NO_DRAG)
+        .auto_shrink([false, true])
+        .min_scrolled_width(1.0)
+        .min_scrolled_height(1.0)
+        .max_width(scroll_w)
+        .max_height(scroll_h)
+        .show(ui, |ui| {
+            enable_dense_row_extend(ui);
+            add_contents(ui)
+        });
         ui.ctx()
             .data_mut(|d| d.insert_temp(size_id, out.content_size));
         out.inner

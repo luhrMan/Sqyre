@@ -78,12 +78,15 @@ impl PermissionsIntro {
             let scroll_h =
                 (layout.bounds.height() - layout.margin.y - ui.min_rect().height() - footer_h)
                     .max(ui.spacing().interact_size.y);
-            (egui::ScrollArea::vertical()
-                .id_salt("sqyre_permissions_intro_body")
-                // Modal width is fixed; shrinking X would float the V-bar
-                // off the frame edge. Y still hugs the content height.
-                .auto_shrink([false, true])
-                .max_height(scroll_h))
+            (sqyre_widgets::sqyre_scroll_area(
+                sqyre_widgets::ScrollAxis::Vertical,
+                sqyre_widgets::DragScroll::Never,
+            )
+            .id_salt("sqyre_permissions_intro_body")
+            // Modal width is fixed; shrinking X would float the V-bar
+            // off the frame edge. Y still hugs the content height.
+            .auto_shrink([false, true])
+            .max_height(scroll_h))
             .show(ui, |ui| {
                 for item in &self.items {
                     paint_item(ui, ctx, item);

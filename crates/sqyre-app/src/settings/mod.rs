@@ -461,33 +461,36 @@ impl SettingsUi {
             self.active_section = visible[0];
         }
         let permissions_missing = self.permissions_missing();
-        egui::ScrollArea::vertical()
-            .id_salt("settings_sections")
-            .show(ui, |ui| {
-                for section in visible.iter().copied() {
-                    let warn = permissions_missing && section.is_permissions();
-                    let response = crate::widgets::sqyre_nav_button_selected(
-                        ui,
-                        egui_phosphor::regular::CIRCLE,
-                        section.label(),
-                        self.active_section == section,
-                    );
-                    if warn {
-                        crate::widgets::warn_badge(ui, response.rect);
-                    }
-                    let tip = if warn {
-                        "A permission is missing. ↑↓ to switch sections"
-                    } else {
-                        "↑↓ to switch sections"
-                    };
-                    if response.on_hover_text(tip).clicked() {
-                        self.active_section = section;
-                    }
+        sqyre_widgets::sqyre_scroll_area(
+            sqyre_widgets::ScrollAxis::Vertical,
+            sqyre_widgets::DragScroll::Never,
+        )
+        .id_salt("settings_sections")
+        .show(ui, |ui| {
+            for section in visible.iter().copied() {
+                let warn = permissions_missing && section.is_permissions();
+                let response = crate::widgets::sqyre_nav_button_selected(
+                    ui,
+                    egui_phosphor::regular::CIRCLE,
+                    section.label(),
+                    self.active_section == section,
+                );
+                if warn {
+                    crate::widgets::warn_badge(ui, response.rect);
                 }
-                if visible.is_empty() {
-                    crate::widgets::list_vacancy(ui, &q, 0, "settings");
+                let tip = if warn {
+                    "A permission is missing. ↑↓ to switch sections"
+                } else {
+                    "↑↓ to switch sections"
+                };
+                if response.on_hover_text(tip).clicked() {
+                    self.active_section = section;
                 }
-            });
+            }
+            if visible.is_empty() {
+                crate::widgets::list_vacancy(ui, &q, 0, "settings");
+            }
+        });
     }
 
     /// Shell middle: search + active section body.

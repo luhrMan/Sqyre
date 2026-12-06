@@ -158,12 +158,15 @@ pub(super) fn show_flush_combo_scroll<R>(
 ) -> R {
     ui.set_max_height(max_height);
     ui.set_min_width(ui.available_width());
-    egui::ScrollArea::vertical()
-        .show(ui, |ui| {
-            ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
-            add_contents(ui)
-        })
-        .inner
+    sqyre_widgets::sqyre_scroll_area(
+        sqyre_widgets::ScrollAxis::Vertical,
+        sqyre_widgets::DragScroll::Never,
+    )
+    .show(ui, |ui| {
+        ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
+        add_contents(ui)
+    })
+    .inner
 }
 
 pub fn combo_str(

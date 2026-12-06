@@ -304,33 +304,36 @@ impl DataEditor {
         settings: &UserSettings,
     ) {
         let mut next = self.nav.tab;
-        egui::ScrollArea::vertical()
-            .id_salt("de_shell_tabs")
-            .show(ui, |ui| {
-                for sec in [
-                    EditorSection::Programs,
-                    EditorSection::Items,
-                    EditorSection::Coordinates,
-                    EditorSection::Tools,
-                ] {
-                    if !sec.is_available() {
-                        continue;
-                    }
-                    ui.label(egui::RichText::new(sec.label()).strong().small());
-                    for &t in sec.subtabs() {
-                        if crate::widgets::sqyre_nav_button_selected(
-                            ui,
-                            t.icon(),
-                            t.label(),
-                            self.nav.tab == t,
-                        )
-                        .clicked()
-                        {
-                            next = t;
-                        }
+        sqyre_widgets::sqyre_scroll_area(
+            sqyre_widgets::ScrollAxis::Vertical,
+            sqyre_widgets::DragScroll::Never,
+        )
+        .id_salt("de_shell_tabs")
+        .show(ui, |ui| {
+            for sec in [
+                EditorSection::Programs,
+                EditorSection::Items,
+                EditorSection::Coordinates,
+                EditorSection::Tools,
+            ] {
+                if !sec.is_available() {
+                    continue;
+                }
+                ui.label(egui::RichText::new(sec.label()).strong().small());
+                for &t in sec.subtabs() {
+                    if crate::widgets::sqyre_nav_button_selected(
+                        ui,
+                        t.icon(),
+                        t.label(),
+                        self.nav.tab == t,
+                    )
+                    .clicked()
+                    {
+                        next = t;
                     }
                 }
-            });
+            }
+        });
         if next != self.nav.tab {
             self.switch_tab(next, CatalogView::new(catalog), settings);
         }
