@@ -2,17 +2,17 @@
 
 ## Story
 
-One shared push-panel shell (top toolbar, collapsible left nav, middle, collapsible right); every side panel is a modular `sqyre_widgets::PanelSlots` (`add_top` + `add_middle` + `add_bottom`) hosts `app_shell::Page` (`MacroPage`, `DataEditor`, `Settings`) — not separate floating windows for those surfaces. Navigation is `app_shell::Page` + `navigate_to`, one shell every frame, **no back stack**; pages are `Page::NAV_TARGETS` icon tabs.
+One shared push-panel shell (top toolbar, collapsible left nav, middle, collapsible right); every side panel is a modular `sqyre_ui::layout::PanelSlots` (`add_top` + `add_middle` + `add_bottom`) hosts `app_shell::Page` (`MacroPage`, `DataEditor`, `Settings`) — not separate floating windows for those surfaces. Navigation is `app_shell::Page` + `navigate_to`, one shell every frame, **no back stack**; pages are `Page::NAV_TARGETS` icon tabs.
 
 ## Rules
 
 - Left and right sides are egui push panels; collapsing a side grows the middle; left/right share one `app_shell::show_side`.
 - Left and right are symmetric `egui::Panel::left/right(...).default_size(SIDE_DEFAULT_W).resizable(true).min_size(MIN_SIDE_FRAC).max_size(MAX_SIDE_FRAC).show_collapsible(...)`. `MIN_SIDE_FRAC`=0.2 / `MAX_SIDE_FRAC`=0.45 clamp panel width to 20%..45% of total available width (sqyre-lite); egui persists resize inside the parent; no app-level persisted width fraction; no `left_frac`, `app_shell_left_frac`, `main_right_split`, `data_editor_right_split`.
-  `Test: crates/sqyre-widgets/src/shell.rs::side_panel_width_clamps_to_max_frac_of_total`
-  `Test: crates/sqyre-widgets/src/shell.rs::side_frac_limits_are_20_percent_to_45_percent`
-- Collapse/reopen controls live on the shared top bar's **bottom row** (`sqyre_widgets::sqyre_top_toolbar` panel toggles (app `app_shell` syncs + `persist_left_open`/`persist_right_open`); frameless, justified left/right); a collapsed side renders nothing (no strip). The right toggle has trailing space (not flush with the right edge).
-  `Test: crates/sqyre-widgets/src/shell.rs::right_panel_toggle_has_trailing_space`
-- Navigation buttons are sqyre-lite **frameless** (no background) with hover + accessible name; panel nav uses `sqyre_widgets::sqyre_nav_button_selected` (icon + name, selected); page tabs are icon-only `sqyre_widgets::sqyre_frameless_button_selected` (selected state on active tab) in a persistent bottom strip (`app_shell::shell_page_tabs`); shell toggles `◀`/`▶`.
+  `Test: crates/sqyre-ui/src/layout/shell.rs::side_panel_width_clamps_to_max_frac_of_total`
+  `Test: crates/sqyre-ui/src/layout/shell.rs::side_frac_limits_are_20_percent_to_45_percent`
+- Collapse/reopen controls live on the shared top bar's **bottom row** (`sqyre_ui::layout::sqyre_top_toolbar` panel toggles (app `app_shell` syncs + `persist_left_open`/`persist_right_open`); frameless, justified left/right); a collapsed side renders nothing (no strip). The right toggle has trailing space (not flush with the right edge).
+  `Test: crates/sqyre-ui/src/layout/shell.rs::right_panel_toggle_has_trailing_space`
+- Navigation buttons are sqyre-lite **frameless** (no background) with hover + accessible name; panel nav uses `sqyre_ui::widgets::sqyre_nav_button_selected` (icon + name, selected); page tabs are icon-only `sqyre_ui::widgets::sqyre_frameless_button_selected` (selected state on active tab) in a persistent bottom strip (`app_shell::shell_page_tabs`); shell toggles `◀`/`▶`.
 - **Right panel modular slots**: list in middle; search + add in panel-local top bar; data/status in bottom bar (macro list: `ui_macro_list::paint_top` / `paint_list` / `paint_bottom`).
 - **Left panel**: current-tab navigation sections; page-specific nav in middle + persistent page-tab strip in bottom.
 - Macro page (`Page::MacroPage`, `app_shell::macro_page`, `MacroRight`, `MacroCenter`); `app_top_row1_macro`.
@@ -21,7 +21,7 @@ One shared push-panel shell (top toolbar, collapsible left nav, middle, collapsi
 - Data Editor left lists model tabs; right lists entities for the active tab; middle is the form.
 - Settings left lists sections; middle is the section body; right panel present; all three `Page`s share the same shell + left + right + top toolbar.
 - Floaters remain only for palette, tips, record, confirms, and similar overlays.
-- `sqyre_main_page` takes named `ShellSlots` / `ToolbarSlots` / `PanelSlots`; floating strips use `sqyre_widgets::float_bottom_right`.
+- `sqyre_main_page` takes named `ShellSlots` / `ToolbarSlots` / `PanelSlots`; floating strips use `sqyre_ui::layout::float_bottom_right`.
 - `macro_page::central` does not paint `footer_floats`; only `sqyre_main_page::add_floating_buttons` invokes `footer_floats`, once.
   `Test: crates/sqyre-app/src/app_shell/macro_page.rs::macro_tree_central_does_not_paint_floating_footer`
 
@@ -37,7 +37,7 @@ One shared push-panel shell (top toolbar, collapsible left nav, middle, collapsi
   `Test: crates/sqyre-app/src/app_shell/mod.rs::collapsed_side_renders_nothing_and_middle_grows`
 - the one where the active page tab shows it is selected
   `Test: crates/sqyre-app/src/app_shell/mod.rs::page_tab_active_tab_is_selected`
-  `Test: crates/sqyre-widgets/src/nav.rs::frameless_button_selected_paints_active_state`
+  `Test: crates/sqyre-ui/src/widgets/nav.rs::frameless_button_selected_paints_active_state`
 - the one where the main page is the macro page
   `Test: crates/sqyre-app/src/app_shell/mod.rs::macro_page_is_the_default_and_only_macro_view_name`
 - the one where no "Macros" button is painted; the collapse toggle shows/hides the macro list

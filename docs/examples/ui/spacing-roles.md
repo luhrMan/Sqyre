@@ -33,7 +33,7 @@ helper); name the role + value at the call site with a concrete reason and a tes
 - separators do not mutate `item_spacing`
   `Test: crates/sqyre-app/src/widgets/sections.rs::separators_do_not_mutate_spacing`
 - floating strips use egui `window_margin` and no outer border
-  `Test: crates/sqyre-widgets/src/shell.rs::float_bottom_right_has_no_outer_border`
+  `Test: crates/sqyre-ui/src/layout/shell.rs::float_bottom_right_has_no_outer_border`
 
 ## Questions
 

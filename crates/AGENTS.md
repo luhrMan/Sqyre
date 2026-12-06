@@ -15,7 +15,7 @@ sqyre-ports  ← traits, errors, geometry, shared diag façade
         ↑
 sqyre-capture / platform adapters implement ports
         ↑
-sqyre-domain ← sqyre-persist, -serialize, -validate, -ui-model
+sqyre-domain ← sqyre-persist, -serialize, -validate, -ui
 ```
 
 - `sqyre-domain` never imports app, capture, executor, or overlay. `sqyre-ports` never imports app, executor, capture, or overlay.

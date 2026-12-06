@@ -11,7 +11,7 @@
 - the one where a dialog body tries `set_min_width(available)` inside `fill_resize_body` → window width stays stable and far below the constrain rect  
   `Test: crates/sqyre-app/src/widgets/dialogs.rs::fill_resize_body_stops_available_as_min_from_growing_window`
 - the one where a confirm footer is right-aligned in a wide offered rect → row min width does not reach the right edge  
-  `Test: crates/sqyre-widgets/src/lib.rs::confirm_row_right_aligns_without_inflating_width`
+  `Test: crates/sqyre-ui/src/widgets/mod.rs::confirm_row_right_aligns_without_inflating_width`
 - the one where a column inside a padded frame is narrower than the frame → scroll does not expand past the gap or inflate the parent  
   `Test: crates/sqyre-app/src/widgets/scroll.rs::column_bound_scroll_does_not_expand_past_a_gap`
 - the one where a fill-row hosts TextEdit + trailing button → parent pane is not widened past its max  
@@ -22,9 +22,9 @@
 
 - Tip hug / tip ratchet (see [tooltip-ratchet.md](tooltip-ratchet.md))
 - Cell selection stroke geometry (see [spacing-roles.md](spacing-roles.md))
-- Overlay picker layout in `sqyre-overlay` (cannot import `sqyre-app`; share portable pieces through `sqyre-widgets`, keep overlay-only policy local)
+- Overlay picker layout in `sqyre-overlay` (cannot import `sqyre-app`; share portable pieces through `sqyre-ui`, keep overlay-only policy local)
 - When Delete / overwrite must confirm (see [destructive-confirm.md](destructive-confirm.md), [choice-confirms.md](choice-confirms.md))
 
 ## Implementation note (not acceptance criteria)
 
-Prefer `show_floater` / `FloaterOpts` for panel windows (`fit_dialog_popup` + optional `fill_resize_body` / Esc). Use lower-level `fit_dialog_popup` / `fill_resize_body` for specialized chrome. `fill_row` for trailing controls (`desired_width(INFINITY)`, trailing first). Scroll via `sqyre_widgets::sqyre_scroll_area` (one constructor) / `popup_scroll_max_height`. Footers via `save_row` / `confirm_*_row` / `dismiss_row` (`right_button_row`) — never bare `Layout::right_to_left` in auto-sized surfaces. Do not `set_min_width(available)` / uncapped `ScrollArea` / fill `TextEdit` + siblings left-to-right.
+Prefer `show_floater` / `FloaterOpts` for panel windows (`fit_dialog_popup` + optional `fill_resize_body` / Esc). Use lower-level `fit_dialog_popup` / `fill_resize_body` for specialized chrome. `fill_row` for trailing controls (`desired_width(INFINITY)`, trailing first). Scroll via `sqyre_ui::widgets::sqyre_scroll_area` (one constructor) / `popup_scroll_max_height`. Footers via `save_row` / `confirm_*_row` / `dismiss_row` (`right_button_row`) — never bare `Layout::right_to_left` in auto-sized surfaces. Do not `set_min_width(available)` / uncapped `ScrollArea` / fill `TextEdit` + siblings left-to-right.

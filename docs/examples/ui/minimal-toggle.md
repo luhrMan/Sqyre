@@ -16,11 +16,11 @@ Provide the smallest useful toggle: a stable label, one boolean selection state,
 ## Examples
 
 - the one where a new model is constructed → label is preserved, selection matches the argument, default is empty + unselected  
-  `Test: crates/sqyre-widgets/src/minimal_toggle.rs::new_defaults_to_unselected_and_preserves_label`
+  `Test: crates/sqyre-ui/src/widgets/minimal_toggle.rs::new_defaults_to_unselected_and_preserves_label`
 - the one where `toggle()` is called → selection flips once, label is unchanged  
-  `Test: crates/sqyre-widgets/src/minimal_toggle.rs::toggle_flips_selected_without_changing_label`
+  `Test: crates/sqyre-ui/src/widgets/minimal_toggle.rs::toggle_flips_selected_without_changing_label`
 - the one where egui renders a passive frame → stable label is rendered and model is not mutated without a click  
-  `Test: crates/sqyre-widgets/src/minimal_toggle.rs::widget_renders_without_toggling_on_passive_frame`
+  `Test: crates/sqyre-ui/src/widgets/minimal_toggle.rs::widget_renders_without_toggling_on_passive_frame`
 - the one where a full `egui_kittest` app receives clicks → first click selects, second click unselects  
   `Test: crates/sqyre-app/tests/minimal_toggle.rs::full_app_click_toggles_selected_and_click_again_restores`
 
