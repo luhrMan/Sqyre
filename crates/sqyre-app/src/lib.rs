@@ -1,7 +1,5 @@
 //! egui shell: load macros from `~/.sqyre`.
 
-mod action_logs_ui;
-mod add_action;
 mod app_backends;
 mod app_macro_ops;
 mod app_run;
@@ -25,17 +23,13 @@ mod file_dialogs;
 mod hotkey_chooser;
 #[cfg(feature = "native-runtime")]
 mod hotkey_focus_tags;
-pub mod test_fixture;
 mod test_scaffolding;
 
 mod hotkey_wake;
 mod icon_variants;
 #[cfg(all(target_os = "linux", feature = "native-runtime"))]
 mod linux_focused_keys;
-mod log;
-mod macro_prompt_builder;
 mod macro_record;
-mod macro_yaml_builder;
 #[cfg(feature = "native-runtime")]
 mod mem_diag;
 #[cfg(feature = "native-runtime")]
@@ -64,7 +58,6 @@ mod preview_app_shot;
 mod quick_access;
 #[cfg(feature = "native-runtime")]
 mod recording_overlay;
-mod run_prompt;
 mod run_session;
 #[cfg(all(target_os = "android", feature = "native-runtime"))]
 mod screen_pick;
@@ -79,15 +72,12 @@ mod sound;
 mod app_shell;
 mod tray;
 mod tree_clipboard;
-mod tree_history;
-mod tree_state;
 mod ui_macro_list;
 mod ui_macro_tree;
 mod ui_overlays;
 mod ui_toolbar;
 
 mod update;
-mod variables_panel;
 #[cfg(target_os = "windows")]
 mod win_focused_keys;
 
@@ -95,15 +85,12 @@ mod workspace;
 
 pub use settings::SettingsUi;
 
-use add_action::AddActionPicker;
 use app_backends::RunState;
 use catalog::{apply_main_monitor_resolution, ensure_general_program_seeded, prepare_catalog};
 use command_palette::CommandPaletteUi;
 use data_editor::DataEditor;
 use eframe::egui;
-use macro_prompt_builder::MacroPromptBuilderUi;
 use macro_record::MacroRecordUi;
-use macro_yaml_builder::MacroYamlBuilderUi;
 use parking_lot::Mutex;
 use run_session::RunSession;
 use sqyre_hotkeys::{
@@ -111,13 +98,16 @@ use sqyre_hotkeys::{
 };
 use sqyre_persist::{CatalogView, Database, ProgramCatalog, UserSettings};
 use sqyre_ports::{SharedActionLog, SharedHighlighter, SharedRuntimeVars};
+use sqyre_ui::add_action::AddActionPicker;
 use sqyre_ui::icon_cache::IconCache;
 use sqyre_ui::macro_meta::MacroMetaUi;
+use sqyre_ui::macro_prompt_builder::MacroPromptBuilderUi;
+use sqyre_ui::macro_yaml_builder::MacroYamlBuilderUi;
 use sqyre_ui::preview_tooltip::PreviewTooltipCache;
 use sqyre_ui::record::hotkey::HotkeyRecordUi;
 use sqyre_ui::record::key::KeyRecordUi;
+use sqyre_ui::tree::state::TreeState;
 use std::sync::Arc;
-use tree_state::TreeState;
 use workspace::Workspace;
 
 /// Install the global Rayon pool from user settings (once per process).
@@ -132,7 +122,7 @@ fn apply_worker_thread_pool(worker_threads: i32) {
         .build_global()
     {
         Ok(()) => {}
-        Err(e) => crate::log::warn(format!("worker thread pool already set: {e}")),
+        Err(e) => sqyre_ui::log::warn(format!("worker thread pool already set: {e}")),
     }
 }
 
@@ -151,7 +141,7 @@ fn android_main(app: winit::platform::android::activity::AndroidApp) {
     let mut options = native_options();
     options.android_app = Some(app);
     if let Err(e) = run_with(options) {
-        crate::log::warn(format!("eframe exited with error: {e}"));
+        sqyre_ui::log::warn(format!("eframe exited with error: {e}"));
     }
 }
 
@@ -262,11 +252,11 @@ fn run_with(options: eframe::NativeOptions) -> eframe::Result<()> {
     let instance_lock = match single_instance::try_acquire() {
         Ok(Some(lock)) => Some(lock),
         Ok(None) => {
-            crate::log::warn("Sqyre is already running");
+            sqyre_ui::log::warn("Sqyre is already running");
             std::process::exit(0);
         }
         Err(e) => {
-            crate::log::warn(format!("failed to acquire instance lock: {e}"));
+            sqyre_ui::log::warn(format!("failed to acquire instance lock: {e}"));
             std::process::exit(1);
         }
     };
@@ -299,7 +289,7 @@ fn run_with(options: eframe::NativeOptions) -> eframe::Result<()> {
         Err(e) if is_gl_startup_error(&e) => {
             // VMs / RDP / basic display drivers often expose only GDI's GL 1.1;
             // wgpu (DX12, WARP fallback) still runs, with opaque overlay buttons.
-            crate::log::warn(format!("OpenGL unavailable ({e}); falling back to wgpu"));
+            sqyre_ui::log::warn(format!("OpenGL unavailable ({e}); falling back to wgpu"));
             let mut options = native_options();
             options.renderer = eframe::Renderer::Wgpu;
             launch(options)
@@ -503,7 +493,7 @@ pub struct SqyreApp {
     command_palette: CommandPaletteUi,
     data_editor: DataEditor,
     settings_ui: SettingsUi,
-    variables_panel: variables_panel::VariablesPanelUi,
+    variables_panel: sqyre_ui::variables_panel::VariablesPanelUi,
     macro_prompt_builder: MacroPromptBuilderUi,
     macro_yaml_builder: MacroYamlBuilderUi,
     /// Recording / click-FX / macro-button / screen-pick overlay hosts.
@@ -532,7 +522,7 @@ impl SqyreApp {
             native_host::install();
         }
         let settings = UserSettings::load_default().unwrap_or_else(|e| {
-            crate::log::warn(format!("failed to load settings: {e}"));
+            sqyre_ui::log::warn(format!("failed to load settings: {e}"));
             let mut s = UserSettings::default();
             // Same as load_from_path: clamp seeds the Quick Access hub on first run.
             s.clamp();
@@ -580,7 +570,7 @@ impl SqyreApp {
         let hotkey_callbacks = HotkeyCallbacks {
             on_escape_stop: Arc::new(move || stop.request_stop()),
             on_failsafe: Arc::new(|| {
-                crate::log::warn(format!(
+                sqyre_ui::log::warn(format!(
                     "failsafe {} — exiting",
                     sqyre_hotkeys::FAILSAFE_LABEL
                 ));
@@ -590,7 +580,7 @@ impl SqyreApp {
             on_macro_hotkey: Arc::new(move |name| {
                 crate::hotkey_wake::queue_macro_hotkey(&pending_for_cb, &repaint_for_cb, name);
             }),
-            on_warn: Arc::new(crate::log::warn),
+            on_warn: Arc::new(sqyre_ui::log::warn),
             panic_key: Arc::clone(&panic_key_slot),
         };
         #[cfg(feature = "native-runtime")]
@@ -601,13 +591,13 @@ impl SqyreApp {
             Some(hotkey_callbacks)
         } else {
             if let Err(e) = hotkeys.start(hotkey_callbacks) {
-                crate::log::warn(format!("failed to start global hotkeys: {e}"));
+                sqyre_ui::log::warn(format!("failed to start global hotkeys: {e}"));
             }
             None
         };
         #[cfg(not(feature = "native-runtime"))]
         if let Err(e) = hotkeys.start(hotkey_callbacks) {
-            crate::log::warn(format!("failed to start global hotkeys: {e}"));
+            sqyre_ui::log::warn(format!("failed to start global hotkeys: {e}"));
         }
 
         let highlighter = SharedHighlighter::new();
@@ -660,7 +650,7 @@ impl SqyreApp {
                                 "OCR unavailable: {}",
                                 sqyre_ui::widgets::status_banner::user_error_detail(&e)
                             );
-                            crate::log::warn(&warning);
+                            sqyre_ui::log::warn(&warning);
                             Some(warning)
                         }
                     };
@@ -706,8 +696,8 @@ impl SqyreApp {
                 highlighter,
                 click_fx: sqyre_ports::SharedClickFx::new(),
                 logs_window: None,
-                logs_state: action_logs_ui::LogsWindowState::default(),
-                run_prompt: crate::run_prompt::RunPromptHost::default(),
+                logs_state: sqyre_ui::action_logs_ui::LogsWindowState::default(),
+                run_prompt: sqyre_ui::run_prompt::RunPromptHost::default(),
             },
             tree: TreeState::default(),
             hotkey: HotkeyHost {
@@ -733,7 +723,7 @@ impl SqyreApp {
             command_palette: CommandPaletteUi::default(),
             data_editor: DataEditor::default(),
             settings_ui,
-            variables_panel: variables_panel::VariablesPanelUi::default(),
+            variables_panel: sqyre_ui::variables_panel::VariablesPanelUi::default(),
             macro_prompt_builder: MacroPromptBuilderUi::default(),
             macro_yaml_builder: MacroYamlBuilderUi::default(),
             overlay: OverlayShell {
@@ -800,7 +790,7 @@ impl SqyreApp {
             return;
         };
         if let Err(e) = self.hotkey.hotkeys.start(callbacks) {
-            crate::log::warn(format!("failed to start global hotkeys: {e}"));
+            sqyre_ui::log::warn(format!("failed to start global hotkeys: {e}"));
         }
     }
 
@@ -1143,7 +1133,7 @@ impl SqyreApp {
             self.add_action_picker
                 .store_into_settings(self.settings_ui.settings_mut());
             if let Err(e) = self.settings_ui.save_settings() {
-                crate::log::warn(format!("save action defaults: {e}"));
+                sqyre_ui::log::warn(format!("save action defaults: {e}"));
             }
         }
         picked

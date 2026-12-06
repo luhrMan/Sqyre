@@ -241,12 +241,12 @@ impl RecordingOverlay {
                     }
                     Err(e) => {
                         self.grab_failed = true;
-                        crate::log::warn(format_args!("selection grab arm failed: {e}"));
+                        sqyre_ui::log::warn(format_args!("selection grab arm failed: {e}"));
                     }
                 },
                 Err(e) => {
                     self.grab_failed = true;
-                    crate::log::warn(format_args!("selection grab unavailable: {e}"));
+                    sqyre_ui::log::warn(format_args!("selection grab unavailable: {e}"));
                 }
             }
         }
@@ -257,7 +257,7 @@ impl RecordingOverlay {
             };
             if !grab.is_armed() {
                 if let Err(e) = grab.arm() {
-                    crate::log::warn(format_args!("selection grab re-arm failed: {e}"));
+                    sqyre_ui::log::warn(format_args!("selection grab re-arm failed: {e}"));
                     true
                 } else {
                     screen_click.set_grab_owns_input(true);
@@ -338,7 +338,7 @@ impl RecordingOverlay {
                 }
                 Err(e) => {
                     self.snapshot_failed = true;
-                    crate::log::warn(format_args!("selection cover unavailable: {e}"));
+                    sqyre_ui::log::warn(format_args!("selection cover unavailable: {e}"));
                     return false;
                 }
             }
@@ -428,7 +428,7 @@ impl RecordingOverlay {
                 Ok(o) => self.outline = Some(o),
                 Err(e) => {
                     self.outline_failed = true;
-                    crate::log::warn(format_args!("selection outline unavailable: {e}"));
+                    sqyre_ui::log::warn(format_args!("selection outline unavailable: {e}"));
                 }
             }
         }
@@ -531,7 +531,7 @@ impl RecordingOverlay {
                 Ok(overlay) => self.markers = Some(overlay),
                 Err(e) => {
                     self.markers_failed = true;
-                    crate::log::warn(format_args!("record point markers unavailable: {e}"));
+                    sqyre_ui::log::warn(format_args!("record point markers unavailable: {e}"));
                     return;
                 }
             }
@@ -599,7 +599,7 @@ impl RecordingOverlay {
                 Ok(o) => self.outline = Some(o),
                 Err(e) => {
                     self.outline_failed = true;
-                    crate::log::warn(format_args!("selection outline unavailable: {e}"));
+                    sqyre_ui::log::warn(format_args!("selection outline unavailable: {e}"));
                 }
             }
         }

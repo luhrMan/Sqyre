@@ -13,9 +13,12 @@
 //!
 //! No app, executor, capture, or overlay types. See `docs/examples/ui/`.
 
+pub mod action_logs_ui;
 pub mod action_tooltip;
+pub mod add_action;
 pub mod assets;
 pub mod data_editor_preview;
+pub mod demo_data;
 pub mod demo_icons;
 pub mod editor_programs;
 pub mod help;
@@ -24,14 +27,19 @@ pub mod host;
 pub mod icon_cache;
 pub mod icons;
 pub mod layout;
+pub mod log;
 pub mod macro_meta;
+pub mod macro_prompt_builder;
+pub mod macro_yaml_builder;
 pub mod model;
 pub mod paint_ctx;
 pub mod pickers;
 pub mod preview_tooltip;
 pub mod record;
+pub mod run_prompt;
 pub mod text;
 pub mod theme;
 pub mod tree;
+pub mod variables_panel;
 pub mod vars;
 pub mod widgets;

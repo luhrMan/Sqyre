@@ -53,7 +53,7 @@ pub fn install() {
         (icon, APP_ICON_SVG.to_vec()),
     ] {
         if let Err(e) = write_if_changed(&path, &contents) {
-            crate::log::warn(format!("desktop entry: {}: {e}", path.display()));
+            sqyre_ui::log::warn(format!("desktop entry: {}: {e}", path.display()));
         }
     }
 }
@@ -77,7 +77,7 @@ pub fn set_autostart(enabled: bool) {
     if !enabled {
         if desktop.exists() {
             if let Err(e) = std::fs::remove_file(&desktop) {
-                crate::log::warn(format!("autostart entry: {}: {e}", desktop.display()));
+                sqyre_ui::log::warn(format!("autostart entry: {}: {e}", desktop.display()));
             }
         }
         return;
@@ -86,7 +86,7 @@ pub fn set_autostart(enabled: bool) {
         return;
     };
     if let Err(e) = write_if_changed(&desktop, desktop_entry(&exec).as_bytes()) {
-        crate::log::warn(format!("autostart entry: {}: {e}", desktop.display()));
+        sqyre_ui::log::warn(format!("autostart entry: {}: {e}", desktop.display()));
     }
 }
 

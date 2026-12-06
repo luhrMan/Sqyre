@@ -1,6 +1,5 @@
 //! Macro action tree: TreeView, DnD/scroll gestures, row chrome wiring, highlights.
 
-use crate::tree_history::{TreeHistory, TreeSnapshot};
 use crate::SqyreApp;
 use eframe::egui;
 use egui_ltreeview::{Action as TreeAction, NodeBuilder, TreeView, TreeViewBuilder, TreeViewState};
@@ -8,12 +7,13 @@ use sqyre_domain::{Action, ActionId, InsertSlot, Macro};
 use sqyre_ui::help;
 use sqyre_ui::paint_ctx::{CatalogPaint, RecordBridges, TipUiCtx, TreePaint};
 use sqyre_ui::tree::chrome::{RowAction, RowHighlight, RowInteraction};
+use sqyre_ui::tree::history::{TreeHistory, TreeSnapshot};
 use sqyre_ui::tree::swipe::{SwipeAction, SwipeSettle};
 use sqyre_ui::vars::VarTheme;
 use std::collections::HashSet;
 use std::sync::atomic::Ordering;
 
-pub use crate::tree_state::TreeDragMode;
+pub use sqyre_ui::tree::state::TreeDragMode;
 
 /// Match egui `ScrollArea` kinetic scrolling (points / second).
 const TREE_SCROLL_STOP_SPEED: f32 = 20.0;

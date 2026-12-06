@@ -178,7 +178,7 @@ mod platform {
         let id = sqyre_android::picks().begin();
         if let Err(e) = sqyre_android::bridge::pick_document(id, purpose.kind().mime_types()) {
             state.open = None;
-            crate::log::warn(format!("file picker: {e}"));
+            sqyre_ui::log::warn(format!("file picker: {e}"));
         }
     }
 

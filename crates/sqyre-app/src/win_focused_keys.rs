@@ -85,7 +85,7 @@ pub fn feed_focused_keyboard(app: &mut SqyreApp, ctx: &egui::Context) {
         if app.hotkey.screen_click.on_escape() {
             // Point/area recording takes Esc; don't also stop macros.
         } else if sqyre_hotkeys::failsafe_modifiers_held(&pressed) {
-            crate::log::warn(format_args!(
+            sqyre_ui::log::warn(format_args!(
                 "failsafe {} — exiting",
                 sqyre_hotkeys::FAILSAFE_LABEL
             ));

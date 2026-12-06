@@ -51,6 +51,6 @@ Follow the Rust API Guidelines. Library crates use `thiserror` enums.
 
 ## Logging
 
-- Use the `sqyre_ports` diag façade for native diagnostics, executor run logging through `Executor::log` / `log_timing`, and `crate::log::warn` for app user-facing stderr.
+- Use the `sqyre_ports` diag façade for native diagnostics, executor run logging through `Executor::log` / `log_timing`, and `sqyre_ui::log::warn` for app user-facing stderr.
 - Lower crates return errors; a detached thread with no caller may use `eprintln!("sqyre-<crate>: …")`. `println!` belongs only in CLI bins, `--version`/`--help`, and `build.rs`. No `tracing`, `env_logger`, or `log`.
 - Never log restore tokens, typed text, or clipboard contents. Do not add per-frame or per-action hot-path diag spam.

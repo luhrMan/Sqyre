@@ -1,13 +1,12 @@
 //! Per-frame shell bookkeeping (hotkeys, backup, updates, …).
 
-use crate::add_action::AddActionPicker;
 use crate::catalog::apply_main_monitor_resolution;
 use crate::data_editor::DataEditor;
 #[cfg(feature = "native-runtime")]
 use crate::pixel_color;
-use crate::variables_panel;
 use crate::SqyreApp;
 use eframe::egui;
+use sqyre_ui::add_action::AddActionPicker;
 use sqyre_ui::icon_cache::IconCache;
 use sqyre_ui::preview_tooltip::PreviewTooltipCache;
 use std::sync::atomic::Ordering;
@@ -68,7 +67,7 @@ pub fn sync_frame_state(app: &mut SqyreApp, ctx: &egui::Context) {
         app.data_editor = DataEditor::default();
         app.data_editor.nav.open = editor_open;
         let vars_open = app.variables_panel.open;
-        app.variables_panel = variables_panel::VariablesPanelUi::default();
+        app.variables_panel = sqyre_ui::variables_panel::VariablesPanelUi::default();
         app.variables_panel.open = vars_open;
         app.macro_list.pending_delete = None;
         app.assets.icon_cache = IconCache::new();
@@ -245,7 +244,7 @@ pub fn sync_frame_state(app: &mut SqyreApp, ctx: &egui::Context) {
 /// sample was going (edit dialogs) plus the toolbar status line.
 #[cfg(feature = "native-runtime")]
 fn note_pixel_sample_failure(app: &mut SqyreApp, detail: &str) {
-    crate::log::warn(format!("sample pixel color: {detail}"));
+    sqyre_ui::log::warn(format!("sample pixel color: {detail}"));
     let msg = format!(
         "Pixel sample failed: {}",
         sqyre_ui::widgets::status_banner::user_error_detail(detail)

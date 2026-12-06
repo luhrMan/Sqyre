@@ -143,7 +143,7 @@ mod linux_pulse {
     pub(super) fn play(bytes: std::borrow::Cow<'static, [u8]>, volume: f32) {
         if let Err(stage) = play_inner(bytes, volume) {
             cap_log("SOUND", "fail", &format!("stage={stage}"));
-            crate::log::warn(format!("cue sound skipped ({stage})"));
+            sqyre_ui::log::warn(format!("cue sound skipped ({stage})"));
         }
     }
 

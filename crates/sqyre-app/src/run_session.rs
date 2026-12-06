@@ -1,13 +1,13 @@
 //! Macro execution lifecycle and observability.
 
-use crate::action_logs_ui::LogsWindowState;
 use crate::app_backends::RunState;
-use crate::run_prompt::RunPromptHost;
 use sqyre_domain::ActionId;
 #[cfg(any(feature = "native-runtime", target_os = "windows"))]
 use sqyre_hotkeys::ContinueWaitBridge;
 use sqyre_hotkeys::MacroHotkeyBridge;
 use sqyre_ports::{SharedActionLog, SharedClickFx, SharedHighlighter, SharedRuntimeVars};
+use sqyre_ui::action_logs_ui::LogsWindowState;
+use sqyre_ui::run_prompt::RunPromptHost;
 
 pub(crate) struct RunSession {
     pub(crate) state: RunState,

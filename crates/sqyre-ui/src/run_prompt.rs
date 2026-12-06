@@ -1,18 +1,18 @@
 //! Runtime Prompt dialog: worker blocks on [`RunPromptHost`]; UI paints pickers.
 
-use eframe::egui;
-use parking_lot::Mutex;
-use sqyre_domain::{PromptQuestion, PromptQuestionKind, PROGRAM_DELIMITER};
-use sqyre_ports::{PortError, RunPrompt};
-use sqyre_ui::layout::{FloaterOpts, FLOATER_MIN_PICKER};
-use sqyre_ui::paint_ctx::CatalogPaint;
-use sqyre_ui::pickers::{
+use crate::layout::{FloaterOpts, FLOATER_MIN_PICKER};
+use crate::paint_ctx::CatalogPaint;
+use crate::pickers::{
     paint_collection_cell_picker, paint_coord_ref_list, paint_items_icon_grid, CollectionCellPick,
     CoordKind,
 };
-use sqyre_ui::widgets::{
+use crate::widgets::{
     confirm_cancel_row, reset_focus_search, search_field, ConfirmCancel, SearchFieldOpts,
 };
+use egui;
+use parking_lot::Mutex;
+use sqyre_domain::{PromptQuestion, PromptQuestionKind, PROGRAM_DELIMITER};
+use sqyre_ports::{PortError, RunPrompt};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{sync_channel, Receiver, SyncSender};
 use std::sync::Arc;
@@ -20,7 +20,7 @@ use std::time::Duration;
 
 /// Shared host: worker posts a request; UI fills drafts and replies.
 #[derive(Clone, Default)]
-pub(crate) struct RunPromptHost {
+pub struct RunPromptHost {
     inner: Arc<Mutex<Option<ActivePrompt>>>,
 }
 
@@ -125,11 +125,11 @@ fn wait_for_reply(
 
 impl RunPromptHost {
     /// Paint the prompt dialog when a worker is waiting. Returns true when open.
-    pub(crate) fn paint(
+    pub fn paint(
         &self,
         ctx: &egui::Context,
         paint: &mut CatalogPaint<'_>,
-        pending_scale: Option<&sqyre_ui::layout::ViewportScaleEvent>,
+        pending_scale: Option<&crate::layout::ViewportScaleEvent>,
     ) -> bool {
         let mut guard = self.inner.lock();
         let Some(active) = guard.as_mut() else {
@@ -154,7 +154,7 @@ impl RunPromptHost {
             active.focus_primed = true;
         }
 
-        sqyre_ui::layout::show_floater(
+        crate::layout::show_floater(
             ctx,
             FloaterOpts::panel(
                 title,
@@ -195,12 +195,12 @@ impl RunPromptHost {
                     },
                 );
 
-                let list_w = sqyre_ui::layout::visible_width(ui);
+                let list_w = crate::layout::visible_width(ui);
                 let footer_h = ui.spacing().interact_size.y + ui.spacing().item_spacing.y;
-                let list_h = sqyre_ui::layout::metrics::remaining_height(ui, footer_h);
-                sqyre_ui::layout::sqyre_scroll_area(
-                    sqyre_ui::layout::ScrollAxis::Both,
-                    sqyre_ui::layout::DragScroll::Never,
+                let list_h = crate::layout::metrics::remaining_height(ui, footer_h);
+                crate::layout::sqyre_scroll_area(
+                    crate::layout::ScrollAxis::Both,
+                    crate::layout::DragScroll::Never,
                 )
                 .max_width((list_w).max(1.0))
                 .max_height((list_h).max(1.0))
@@ -345,13 +345,13 @@ fn paint_atlas_list(
         rows.sort_unstable();
         visible += rows.len();
         let salt = format!("prompt_atlas_{prog}");
-        sqyre_ui::layout::collapsible_header(prog, &salt)
+        crate::layout::collapsible_header(prog, &salt)
             .default_open(true)
             .show(ui, |ui| {
                 for name in rows {
                     let target = format!("{prog}{PROGRAM_DELIMITER}{name}");
                     let selected = current == &target;
-                    let clicked = sqyre_ui::layout::list_selectable_row(ui, |ui, _| {
+                    let clicked = crate::layout::list_selectable_row(ui, |ui, _| {
                         ui.selectable_label(selected, format!("  {name}")).clicked()
                     });
                     if clicked {
@@ -360,12 +360,12 @@ fn paint_atlas_list(
                 }
             });
     }
-    sqyre_ui::widgets::list_vacancy(ui, &q, visible, "atlases");
+    crate::widgets::list_vacancy(ui, &q, visible, "atlases");
 }
 
 /// Apply prompt answers into the macro variable store.
 #[cfg(test)]
-pub(crate) fn apply_prompt_answers(
+pub fn apply_prompt_answers(
     macro_: &mut sqyre_domain::Macro,
     questions: &[PromptQuestion],
     answers: &[String],
@@ -384,11 +384,11 @@ pub(crate) fn apply_prompt_answers(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::icon_cache::IconCache;
+    use crate::preview_tooltip::PreviewTooltipCache;
     use egui::RawInput;
     use sqyre_domain::{PromptQuestion, PromptQuestionKind};
     use sqyre_persist::ProgramCatalog;
-    use sqyre_ui::icon_cache::IconCache;
-    use sqyre_ui::preview_tooltip::PreviewTooltipCache;
     use std::sync::atomic::AtomicBool;
     use std::thread;
     use std::time::{Duration, Instant};

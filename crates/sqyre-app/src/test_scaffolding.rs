@@ -1,7 +1,5 @@
 //! Docs / screenshot helpers for in-memory demo app state.
 
-use crate::action_logs_ui::LogsWindowState;
-use crate::add_action::AddActionPicker;
 use crate::app_backends::RunState;
 use crate::data_editor::{DataEditor, EditorTab};
 use crate::macro_record::MacroRecordUi;
@@ -9,6 +7,8 @@ use crate::macro_record::MacroRecordUi;
 use crate::recording_overlay::RecordingOverlay;
 use crate::run_session::RunSession;
 use crate::settings::SettingsUi;
+use sqyre_ui::action_logs_ui::LogsWindowState;
+use sqyre_ui::add_action::AddActionPicker;
 use sqyre_ui::icon_cache::IconCache;
 use sqyre_ui::macro_meta::MacroMetaUi;
 use sqyre_ui::preview_tooltip::PreviewTooltipCache;
@@ -16,10 +16,8 @@ use sqyre_ui::record::hotkey::HotkeyRecordUi;
 use sqyre_ui::record::key::KeyRecordUi;
 
 use crate::tray;
-use crate::tree_state::TreeState;
-use crate::variables_panel;
 use crate::workspace::Workspace;
-use crate::{test_fixture, SqyreApp};
+use crate::SqyreApp;
 use eframe::egui;
 use parking_lot::Mutex;
 use sqyre_domain::{blank_action, Action, ActionKind, Macro};
@@ -29,6 +27,7 @@ use sqyre_overlay::MacroOverlay;
 use sqyre_persist::CatalogView;
 use sqyre_persist::UserSettings;
 use sqyre_ports::{SharedActionLog, SharedHighlighter, SharedRuntimeVars};
+use sqyre_ui::tree::state::TreeState;
 use std::sync::Arc;
 
 const DOCS_EDITOR_TABS: &[(&str, EditorTab)] = &[
@@ -120,9 +119,9 @@ impl SqyreApp {
         let mut add_action_picker = AddActionPicker::default();
         add_action_picker.load_from_settings(settings_ui.settings());
 
-        let catalog = test_fixture::demo_catalog();
-        let macros = test_fixture::demo_macros();
-        let db = test_fixture::demo_database(&macros, &catalog);
+        let catalog = sqyre_ui::demo_data::demo_catalog();
+        let macros = sqyre_ui::demo_data::demo_macros();
+        let db = sqyre_ui::demo_data::demo_database(&macros, &catalog);
 
         let tree = TreeState {
             exec_fully_expanded: true,
@@ -152,7 +151,7 @@ impl SqyreApp {
                 click_fx: sqyre_ports::SharedClickFx::new(),
                 logs_window: None,
                 logs_state: LogsWindowState::default(),
-                run_prompt: crate::run_prompt::RunPromptHost::default(),
+                run_prompt: sqyre_ui::run_prompt::RunPromptHost::default(),
             },
             tree,
             hotkey: crate::HotkeyHost {
@@ -178,9 +177,9 @@ impl SqyreApp {
             command_palette: crate::command_palette::CommandPaletteUi::default(),
             data_editor: DataEditor::default(),
             settings_ui,
-            variables_panel: variables_panel::VariablesPanelUi::default(),
-            macro_prompt_builder: crate::macro_prompt_builder::MacroPromptBuilderUi::default(),
-            macro_yaml_builder: crate::macro_yaml_builder::MacroYamlBuilderUi::default(),
+            variables_panel: sqyre_ui::variables_panel::VariablesPanelUi::default(),
+            macro_prompt_builder: sqyre_ui::macro_prompt_builder::MacroPromptBuilderUi::default(),
+            macro_yaml_builder: sqyre_ui::macro_yaml_builder::MacroYamlBuilderUi::default(),
             overlay: crate::OverlayShell {
                 hidden_for_recording: false,
                 #[cfg(feature = "native-runtime")]

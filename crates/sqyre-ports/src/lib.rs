@@ -317,6 +317,24 @@ pub trait MonitorLayout {
     fn primary_scale(&self) -> Option<f32>;
 }
 
+/// A [`MonitorLayout`] with no displays (tests, builds without capture).
+#[derive(Debug, Clone, Copy, Default)]
+pub struct NoMonitors;
+
+impl MonitorLayout for NoMonitors {
+    fn preferred_rects(&self) -> Vec<DesktopRect> {
+        Vec::new()
+    }
+
+    fn primary_resolution_key(&self) -> Option<String> {
+        None
+    }
+
+    fn primary_scale(&self) -> Option<f32> {
+        None
+    }
+}
+
 /// Catalog item metadata (name, stack size, grid dimensions, tags) for icon lookups.
 #[derive(Debug, Clone, Default)]
 pub struct ItemMeta {

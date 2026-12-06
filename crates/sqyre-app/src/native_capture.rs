@@ -33,8 +33,3 @@ pub fn monitor_layout() -> OsMonitorLayout {
 pub fn preferred_rects() -> Vec<sqyre_ports::DesktopRect> {
     monitor_layout().preferred_rects()
 }
-
-/// Display count via [`MonitorLayout`].
-pub fn monitor_count() -> usize {
-    monitor_layout().count()
-}

@@ -105,10 +105,10 @@ fn render_ai_builder(app: &mut SqyreApp, ui: &mut egui::Ui) {
         .macro_prompt_builder
         .show_in_pane(ui, &app.workspace.macros, catalog)
     {
-        crate::macro_prompt_builder::PromptBuilderOutcome::ImportMacro(macro_) => {
+        sqyre_ui::macro_prompt_builder::PromptBuilderOutcome::ImportMacro(macro_) => {
             app.import_macro_from_prompt_builder(*macro_);
         }
-        crate::macro_prompt_builder::PromptBuilderOutcome::None => {}
+        sqyre_ui::macro_prompt_builder::PromptBuilderOutcome::None => {}
     }
 }
 
@@ -119,13 +119,13 @@ fn render_yaml_builder(app: &mut SqyreApp, ui: &mut egui::Ui) {
         .macro_yaml_builder
         .show_in_pane(ui, &app.workspace.macros, catalog, running)
     {
-        crate::macro_yaml_builder::YamlBuilderOutcome::ApplyMacro(macro_) => {
+        sqyre_ui::macro_yaml_builder::YamlBuilderOutcome::ApplyMacro(macro_) => {
             app.apply_macro_from_yaml_builder(*macro_);
         }
-        crate::macro_yaml_builder::YamlBuilderOutcome::ImportMacro(macro_) => {
+        sqyre_ui::macro_yaml_builder::YamlBuilderOutcome::ImportMacro(macro_) => {
             app.import_macro_from_yaml_builder(*macro_);
         }
-        crate::macro_yaml_builder::YamlBuilderOutcome::None => {}
+        sqyre_ui::macro_yaml_builder::YamlBuilderOutcome::None => {}
     }
 }
 

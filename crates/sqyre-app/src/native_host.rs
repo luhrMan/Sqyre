@@ -4,8 +4,10 @@
 use std::sync::Arc;
 
 use image::RgbaImage;
-use sqyre_capture::{OsCapturer, OsWindowDirectory};
-use sqyre_ports::{CaptureError, DesktopRect, PreviewCapturer, ScreenCapturer, WindowDirectory};
+use sqyre_capture::{OsCapturer, OsMonitorLayout, OsWindowDirectory};
+use sqyre_ports::{
+    CaptureError, DesktopRect, MonitorLayout, PreviewCapturer, ScreenCapturer, WindowDirectory,
+};
 use sqyre_ui::host::Host;
 
 /// Install [`NativeHost`] into `sqyre_ui::host`.
@@ -16,6 +18,7 @@ pub fn install() {
 #[derive(Default)]
 struct NativeHost {
     windows: OsWindowDirectory,
+    monitors: OsMonitorLayout,
     #[cfg(target_os = "android")]
     app_shot: crate::preview_app_shot::PreviewAppShot,
 }
@@ -30,8 +33,12 @@ impl Host for NativeHost {
         Ok(Arc::new(OsPreviews(capturer)))
     }
 
+    fn monitors(&self) -> &dyn MonitorLayout {
+        &self.monitors
+    }
+
     fn monitor_rects(&self) -> Vec<DesktopRect> {
-        let preferred = crate::native_capture::preferred_rects();
+        let preferred = self.monitors.preferred_rects();
         if !preferred.is_empty() {
             return preferred;
         }

@@ -47,18 +47,16 @@ pub(super) fn counts_text(entries: &[ActionLogEntry], visible: &[usize]) -> Stri
 /// Filter predicate: kind toggle + fuzzy query over text / labels / finds.
 pub(super) fn entry_matches(e: &ActionLogEntry, q: &str, kinds: &KindFilter) -> bool {
     match e {
-        ActionLogEntry::Text(line) => kinds.text && sqyre_ui::text::fuzzy_match_fold(q, line),
+        ActionLogEntry::Text(line) => kinds.text && crate::text::fuzzy_match_fold(q, line),
         // Section headers are structure, not content — keep them whenever text
         // lines are shown so collapsed groups still label themselves.
         ActionLogEntry::Section(_) => kinds.text,
         ActionLogEntry::Finds { text, finds } => {
             kinds.text
-                && (sqyre_ui::text::fuzzy_match_fold(q, text)
+                && (crate::text::fuzzy_match_fold(q, text)
                     || finds.iter().any(|f| find_matches(f, q)))
         }
-        ActionLogEntry::Image(img) => {
-            kinds.images && sqyre_ui::text::fuzzy_match_fold(q, &img.label)
-        }
+        ActionLogEntry::Image(img) => kinds.images && crate::text::fuzzy_match_fold(q, &img.label),
         ActionLogEntry::ItemPipeline {
             title,
             summary,
@@ -67,11 +65,9 @@ pub(super) fn entry_matches(e: &ActionLogEntry, q: &str, kinds: &KindFilter) -> 
             ..
         } => {
             kinds.items
-                && (sqyre_ui::text::fuzzy_match_fold(q, title)
-                    || sqyre_ui::text::fuzzy_match_fold(q, summary)
-                    || details
-                        .iter()
-                        .any(|d| sqyre_ui::text::fuzzy_match_fold(q, d))
+                && (crate::text::fuzzy_match_fold(q, title)
+                    || crate::text::fuzzy_match_fold(q, summary)
+                    || details.iter().any(|d| crate::text::fuzzy_match_fold(q, d))
                     || finds.iter().any(|f| find_matches(f, q)))
         }
     }
@@ -79,10 +75,10 @@ pub(super) fn entry_matches(e: &ActionLogEntry, q: &str, kinds: &KindFilter) -> 
 
 /// Fuzzy-match a find's label and detail (e.g. OCR text found inside the box).
 pub(super) fn find_matches(f: &LogFind, q: &str) -> bool {
-    sqyre_ui::text::fuzzy_match_fold(q, &f.label)
+    crate::text::fuzzy_match_fold(q, &f.label)
         || f.detail
             .as_deref()
-            .is_some_and(|d| sqyre_ui::text::fuzzy_match_fold(q, d))
+            .is_some_and(|d| crate::text::fuzzy_match_fold(q, d))
 }
 
 /// One run of filtered entries under a section header — `label: None` is the

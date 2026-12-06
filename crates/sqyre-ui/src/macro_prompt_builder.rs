@@ -1,11 +1,11 @@
 //! Local AI Macro Builder: NL editor with `@` autocomplete, prompt copy, YAML import.
 
-use eframe::egui::{self, text::CCursor, text_edit::TextEditState, Key, Modifiers};
+use crate::editor_programs::is_editor_listed_program;
+use crate::help_text as ht;
 use egui::text_selection::CCursorRange;
+use egui::{self, text::CCursor, text_edit::TextEditState, Key, Modifiers};
 use sqyre_domain::{action_type_table, Macro, PROGRAM_DELIMITER};
 use sqyre_persist::CatalogView;
-use sqyre_ui::editor_programs::is_editor_listed_program;
-use sqyre_ui::help_text as ht;
 
 const WINDOW_ID: &str = "sqyre_macro_prompt_builder";
 const AC_LIMIT: usize = 16;
@@ -39,7 +39,7 @@ pub struct Suggestion {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct IncompleteAt {
+pub struct IncompleteAt {
     /// Character index of `@`.
     pub start_char: usize,
     /// Text after `@` up to the cursor (may include `kind:…`).
@@ -87,7 +87,7 @@ impl MacroPromptBuilderUi {
         let suggestions = collect_suggestions(macros, catalog);
         let mut outcome = PromptBuilderOutcome::None;
         // Esc after fill body so an open `@` autocomplete consumes Esc first.
-        if sqyre_ui::widgets::consume_escape(ui) {
+        if crate::widgets::consume_escape(ui) {
             self.open = false;
             return PromptBuilderOutcome::None;
         }
@@ -108,9 +108,9 @@ impl MacroPromptBuilderUi {
         // viewport cap, so capped per-editor scrolls pushed editor rects under
         // the button rows. Inside a single scroll every widget is sequential —
         // nothing can overlap, and short windows scroll instead of clipping.
-        let w = sqyre_ui::layout::visible_width(ui);
+        let w = crate::layout::visible_width(ui);
         let h = ui.available_height();
-        sqyre_ui::layout::show_dialog_scroll_mod(
+        crate::layout::show_dialog_scroll_mod(
             ui,
             w,
             h,
@@ -143,12 +143,12 @@ impl MacroPromptBuilderUi {
             NL_ROWS,
         );
 
-        sqyre_ui::layout::show_overflow(ui, "prompt_generate", 1.0, |ui| {
+        crate::layout::show_overflow(ui, "prompt_generate", 1.0, |ui| {
             ui.horizontal(|ui| {
                 if ui
                     .add_enabled(
                         !self.nl_draft.trim().is_empty(),
-                        sqyre_ui::widgets::IconButton::new(
+                        crate::widgets::IconButton::new(
                             egui_phosphor::regular::SPARKLE,
                             ht::PROMPT_GENERATE,
                             None,
@@ -162,7 +162,7 @@ impl MacroPromptBuilderUi {
                 if ui
                     .add_enabled(
                         !self.generated_prompt.is_empty(),
-                        sqyre_ui::widgets::IconButton::new(
+                        crate::widgets::IconButton::new(
                             egui_phosphor::regular::COPY,
                             ht::PROMPT_COPY,
                             None,
@@ -176,7 +176,7 @@ impl MacroPromptBuilderUi {
             });
         });
 
-        sqyre_ui::layout::section_separator(ui);
+        crate::layout::section_separator(ui);
         ui.label(egui::RichText::new("Generated prompt").strong());
         let mut prompt = self.generated_prompt.clone();
         ui.add(
@@ -188,7 +188,7 @@ impl MacroPromptBuilderUi {
                 .font(egui::TextStyle::Monospace),
         );
 
-        sqyre_ui::layout::section_separator(ui);
+        crate::layout::section_separator(ui);
         ui.label(egui::RichText::new("Import AI response").strong());
         ui.small("Paste the YAML macro returned by the AI (no markdown fences).");
         ui.add(
@@ -200,12 +200,12 @@ impl MacroPromptBuilderUi {
                 .font(egui::TextStyle::Monospace),
         );
 
-        sqyre_ui::layout::show_overflow(ui, "prompt_import", 1.0, |ui| {
+        crate::layout::show_overflow(ui, "prompt_import", 1.0, |ui| {
             ui.horizontal(|ui| {
                 if ui
                     .add_enabled(
                         !self.import_yaml.trim().is_empty(),
-                        sqyre_ui::widgets::IconButton::new(
+                        crate::widgets::IconButton::new(
                             egui_phosphor::regular::LIST_CHECKS,
                             ht::PROMPT_VALIDATE,
                             None,
@@ -225,10 +225,10 @@ impl MacroPromptBuilderUi {
                 if ui
                     .add_enabled(
                         !self.import_yaml.trim().is_empty(),
-                        sqyre_ui::widgets::IconButton::new(
+                        crate::widgets::IconButton::new(
                             egui_phosphor::regular::PLUS,
                             ht::PROMPT_IMPORT,
-                            Some(sqyre_ui::theme::tokens().run_start),
+                            Some(crate::theme::tokens().run_start),
                         ),
                     )
                     .clicked()
@@ -247,9 +247,9 @@ impl MacroPromptBuilderUi {
 
         if let Some(msg) = &self.status {
             if self.status_error {
-                sqyre_ui::widgets::error_icon(ui, msg);
+                crate::widgets::error_icon(ui, msg);
             } else {
-                ui.colored_label(sqyre_ui::theme::tokens().success, msg);
+                ui.colored_label(crate::theme::tokens().success, msg);
             }
         }
     }
@@ -260,7 +260,7 @@ impl MacroPromptBuilderUi {
     }
 
     /// Status line after a successful import (called from app shell).
-    pub(crate) fn set_status_after_import(&mut self, msg: impl Into<String>) {
+    pub fn set_status_after_import(&mut self, msg: impl Into<String>) {
         self.set_status(msg, false);
     }
 }
@@ -407,7 +407,7 @@ fn show_at_autocomplete(
         .data_mut(|d| d.insert_temp(ac_id.with("open"), true));
 
     let popup_width = response.rect.width().max(220.0);
-    sqyre_ui::vars::pills::show_autocomplete_popup(
+    crate::vars::pills::show_autocomplete_popup(
         response,
         ac_id.with("popup"),
         popup_width,
@@ -448,7 +448,7 @@ fn show_at_autocomplete(
 }
 
 /// Find an open `@…` span ending at `cursor_char`.
-pub(crate) fn find_incomplete_at_token(text: &str, cursor_char: usize) -> Option<IncompleteAt> {
+pub fn find_incomplete_at_token(text: &str, cursor_char: usize) -> Option<IncompleteAt> {
     let before: String = text.chars().take(cursor_char).collect();
     let start_byte = before.rfind('@')?;
     // Abort if `@` is mid-word (e.g. email).
@@ -469,7 +469,7 @@ pub(crate) fn find_incomplete_at_token(text: &str, cursor_char: usize) -> Option
     })
 }
 
-pub(crate) fn apply_at_completion(
+pub fn apply_at_completion(
     value: &mut String,
     start_char: usize,
     cursor_char: usize,
@@ -481,7 +481,7 @@ pub(crate) fn apply_at_completion(
     start_char + insert.chars().count()
 }
 
-pub(crate) fn collect_suggestions(macros: &[Macro], catalog: CatalogView<'_>) -> Vec<Suggestion> {
+pub fn collect_suggestions(macros: &[Macro], catalog: CatalogView<'_>) -> Vec<Suggestion> {
     let mut out = Vec::new();
     out.push(Suggestion {
         kind: SuggestionKind::KindPrefix,
@@ -603,7 +603,7 @@ fn nonempty_or(name: &str, key: &str) -> String {
     }
 }
 
-pub(crate) fn filter_suggestions(all: &[Suggestion], query: &str, limit: usize) -> Vec<Suggestion> {
+pub fn filter_suggestions(all: &[Suggestion], query: &str, limit: usize) -> Vec<Suggestion> {
     let q = query.to_ascii_lowercase();
     let (kind_filter, needle) = parse_query_filter(&q);
 

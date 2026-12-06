@@ -2,6 +2,8 @@
 
 pub mod chrome;
 pub mod dnd;
+pub mod history;
+pub mod state;
 pub mod swipe;
 
 /// Right-click entry: skip the action when the macro runs.

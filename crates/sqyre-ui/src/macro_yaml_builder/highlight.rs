@@ -3,10 +3,10 @@
 use std::ops::Range;
 use std::sync::Arc;
 
-use eframe::egui::{self, text::LayoutJob, Color32, FontId, Galley, TextFormat};
-use sqyre_ui::model::nested_var_ref_color;
+use crate::model::nested_var_ref_color;
+use egui::{self, text::LayoutJob, Color32, FontId, Galley, TextFormat};
 
-use sqyre_ui::theme::{contrast_fg, rgba, tokens};
+use crate::theme::{contrast_fg, rgba, tokens};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Tok {

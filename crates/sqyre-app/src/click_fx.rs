@@ -38,7 +38,7 @@ impl ClickFxOverlay {
                 Ok(host) => self.host = Some(host),
                 Err(e) => {
                     self.host_failed = true;
-                    crate::log::warn(format_args!("click effect host unavailable: {e}"));
+                    sqyre_ui::log::warn(format_args!("click effect host unavailable: {e}"));
                     return;
                 }
             }

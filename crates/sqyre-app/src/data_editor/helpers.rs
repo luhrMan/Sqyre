@@ -87,17 +87,16 @@ pub(crate) fn form_coord_literal(s: &str) -> Option<i32> {
 /// Live layout for record→relative conversion. Prefers capture/X11 over a stale
 /// catalog snapshot so slot assignment matches the rubber-band cover.
 pub(crate) fn live_monitor_rects(catalog: CatalogView<'_>) -> Vec<sqyre_persist::MonitorRect> {
-    #[cfg(feature = "native-runtime")]
-    {
-        let live: Vec<sqyre_persist::MonitorRect> = crate::native_capture::preferred_rects()
-            .into_iter()
-            .map(|r| (r.x, r.y, r.w, r.h))
-            .collect();
-        if !live.is_empty() {
-            let cached = catalog.monitor_rects();
-            if cached.is_empty() || live.len() >= cached.len() {
-                return live;
-            }
+    let live: Vec<sqyre_persist::MonitorRect> = sqyre_ui::host::get()
+        .monitors()
+        .preferred_rects()
+        .into_iter()
+        .map(|r| (r.x, r.y, r.w, r.h))
+        .collect();
+    if !live.is_empty() {
+        let cached = catalog.monitor_rects();
+        if cached.is_empty() || live.len() >= cached.len() {
+            return live;
         }
     }
     catalog.monitor_rects().to_vec()

@@ -17,6 +17,7 @@ egui_ltreeview = { workspace = true }
 image = { workspace = true }
 parking_lot = { workspace = true }
 resvg = { workspace = true }
+serde_yaml = { workspace = true }
 thiserror = { workspace = true }
 web-time = { workspace = true }
 egui_kittest = { version = "0.36", optional = true }
@@ -24,6 +25,7 @@ sqyre-domain = { path = "../sqyre-domain" }
 sqyre-hotkeys = { path = "../sqyre-hotkeys" }
 sqyre-persist = { path = "../sqyre-persist" }
 sqyre-ports = { path = "../sqyre-ports" }
+sqyre-serialize = { path = "../sqyre-serialize" }
 sqyre-validate = { path = "../sqyre-validate" }
 sqyre-varref = { path = "../sqyre-varref" }
 

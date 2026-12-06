@@ -1,11 +1,11 @@
 //! Macro CRUD, tree clipboard, and undo/redo for SqyreApp.
 
 use crate::tree_clipboard;
-use crate::tree_history::TreeHistory;
 use crate::SqyreApp;
 use eframe::egui;
 use sqyre_domain::{Action, ActionId, InsertSlot, Macro};
 use sqyre_hotkeys::{HotkeyTrigger, MacroHotkeyBinding};
+use sqyre_ui::tree::history::TreeHistory;
 use sqyre_ui::widgets::tags::{normalize_tag_path, tag_is_under_or_eq};
 
 /// Whether `m` should receive hotkeys under `filters`.
@@ -96,7 +96,7 @@ impl SqyreApp {
         }
         self.settings_ui.settings_mut().runtime.hotkey_tag_filters = filter;
         if let Err(e) = self.settings_ui.save_settings() {
-            crate::log::warn(format!("failed to save hotkey tag filter: {e}"));
+            sqyre_ui::log::warn(format!("failed to save hotkey tag filter: {e}"));
         }
     }
 
@@ -191,7 +191,7 @@ impl SqyreApp {
     /// [`Workspace::persist_database`] already sets [`Workspace::save_error`] (macro-list banner);
     /// this also pushes the same failure into the always-visible run status.
     pub(crate) fn report_persist_failure(&mut self, action: &str, err: &str) {
-        crate::log::warn(format_args!("{action}: {err}"));
+        sqyre_ui::log::warn(format_args!("{action}: {err}"));
         *self.run_session.state.status.lock() = format!(
             "{action} failed: {}",
             sqyre_ui::widgets::status_banner::user_error_detail(err)
@@ -334,7 +334,7 @@ impl SqyreApp {
         self.record_tree_mutation();
 
         let old = self.workspace.macros[idx].clone();
-        crate::macro_yaml_builder::reconcile_action_uids(&old.root, &mut incoming.root);
+        sqyre_ui::macro_yaml_builder::reconcile_action_uids(&old.root, &mut incoming.root);
         // Keep root id stable.
         incoming.root.id = sqyre_domain::ActionId::root();
         incoming.init_runtime_variables();
@@ -489,7 +489,7 @@ impl SqyreApp {
             self.data_editor
                 .rename_overlay_form_macro(&old_name, &new_name);
             if let Err(e) = self.settings_ui.save_settings() {
-                crate::log::warn(format_args!("rename macro overlay refs: {e}"));
+                sqyre_ui::log::warn(format_args!("rename macro overlay refs: {e}"));
                 *self.run_session.state.status.lock() = format!(
                     "Rename macro: overlay settings save failed: {}",
                     sqyre_ui::widgets::status_banner::user_error_detail(&e)
@@ -521,7 +521,7 @@ impl SqyreApp {
                 self.data_editor
                     .rename_overlay_form_macro(&new_name, &old_name);
                 if let Err(se) = self.settings_ui.save_settings() {
-                    crate::log::warn(format_args!("rename macro rollback overlay refs: {se}"));
+                    sqyre_ui::log::warn(format_args!("rename macro rollback overlay refs: {se}"));
                 }
             }
             if let Some(hist) = self.tree.histories.remove(&new_name) {
@@ -635,7 +635,7 @@ impl SqyreApp {
                 self.refresh_macro_hotkey_bindings();
             }
             Err(e) => {
-                crate::log::warn(format_args!("{}: {e}", label.to_lowercase()));
+                sqyre_ui::log::warn(format_args!("{}: {e}", label.to_lowercase()));
                 *self.run_session.state.status.lock() = format!(
                     "{label} failed: {}",
                     sqyre_ui::widgets::status_banner::user_error_detail(&e)

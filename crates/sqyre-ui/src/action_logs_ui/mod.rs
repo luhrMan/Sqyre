@@ -2,15 +2,15 @@
 //! keyboard navigation, follow-while-running, and hover/click "where found"
 //! find markers that highlight detections in logged images and on the desktop.
 
-use eframe::egui::{self, ColorImage, Key, Modifiers, TextureHandle, TextureOptions};
+use crate::help_text as ht;
+use crate::preview_tooltip::PreviewTooltipCache;
+use crate::theme::tokens;
+use crate::widgets::image_view::{self, ImageViewTransform};
+use egui::{self, ColorImage, Key, Modifiers, TextureHandle, TextureOptions};
 use sqyre_domain::ActionId;
 use sqyre_ports::{
     lines_for, ActionLogEntry, FindContext, ImageAnnotation, LogFind, LogImage, SharedActionLog,
 };
-use sqyre_ui::help_text as ht;
-use sqyre_ui::preview_tooltip::PreviewTooltipCache;
-use sqyre_ui::theme::tokens;
-use sqyre_ui::widgets::image_view::{self, ImageViewTransform};
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -140,7 +140,7 @@ pub fn show_logs_window(
     state: &mut LogsWindowState,
     previews: &mut PreviewTooltipCache,
     is_running: bool,
-    pending_scale: Option<&sqyre_ui::layout::ViewportScaleEvent>,
+    pending_scale: Option<&crate::layout::ViewportScaleEvent>,
 ) -> LogsNav {
     state.ensure_action(action_id, is_running);
     let entries = action_log.entries_for(action_id);
@@ -183,9 +183,9 @@ pub fn show_logs_window(
     let mut hovered_now: Option<(usize, usize)> = None;
     let id = egui::Id::new(("sqyre_logs", action_id.as_str()));
     // Esc cascade lives in the body (inspect → zoom → detail → search → close).
-    sqyre_ui::layout::show_floater(
+    crate::layout::show_floater(
         ctx,
-        sqyre_ui::layout::FloaterOpts::panel(
+        crate::layout::FloaterOpts::panel(
             title,
             id,
             &mut open,
@@ -205,12 +205,12 @@ pub fn show_logs_window(
                         visible.iter().map(|&i| entries[i].clone()).collect();
                     ui.ctx().copy_text(lines_for(&filtered).join("\n"));
                 }
-                if sqyre_ui::widgets::clear_icon_button(ui, "Clear this action's log entries")
+                if crate::widgets::clear_icon_button(ui, "Clear this action's log entries")
                     .clicked()
                 {
                     action_log.clear_for(action_id);
                 }
-                sqyre_ui::widgets::icon_toggle(
+                crate::widgets::icon_toggle(
                     ui,
                     &mut state.follow,
                     "Keep scrolled to the newest entries while the macro runs",
@@ -222,10 +222,10 @@ pub fn show_logs_window(
             });
 
             // ── Search + kind toggles ───────────────────────────────────────
-            let search_out = sqyre_ui::widgets::search_field(
+            let search_out = crate::widgets::search_field(
                 ui,
                 &mut state.search,
-                sqyre_ui::widgets::SearchFieldOpts {
+                crate::widgets::SearchFieldOpts {
                     hint: "Filter logs…  ( / )",
                     focus_id: None,
                     clearable: true,
@@ -245,10 +245,10 @@ pub fn show_logs_window(
                     state.kinds.items = !state.kinds.items;
                 }
             });
-            sqyre_ui::layout::section_separator(ui);
+            crate::layout::section_separator(ui);
 
             // ── Keys (top-layer only) ───────────────────────────────────────
-            let top = sqyre_ui::layout::focus_nav::is_top_layer(ui.ctx(), ui.layer_id());
+            let top = crate::layout::focus_nav::is_top_layer(ui.ctx(), ui.layer_id());
             if top {
                 if ui.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Slash))
                     || ui.input_mut(|i| i.consume_key(Modifiers::COMMAND, Key::F))
@@ -273,7 +273,7 @@ pub fn show_logs_window(
             }
 
             // ── Esc cascade: inspect tip → zoom → detail → search → unpin → close
-            if sqyre_ui::widgets::consume_escape(ui) {
+            if crate::widgets::consume_escape(ui) {
                 if state.inspect.is_some() {
                     state.inspect = None;
                 } else if state.zoom.is_some() {
@@ -291,13 +291,13 @@ pub fn show_logs_window(
             }
 
             // ── Body ────────────────────────────────────────────────────────
-            let list_h = sqyre_ui::pickers::popup_scroll_max_height(ui, 0.0);
+            let list_h = crate::pickers::popup_scroll_max_height(ui, 0.0);
             if state.zoom.is_some() {
                 show_zoom_view(ui, action_id, state, &entries, list_h, top);
             } else {
-                let list_w = sqyre_ui::layout::visible_width(ui);
+                let list_w = crate::layout::visible_width(ui);
                 let stick = state.follow && is_running;
-                sqyre_ui::layout::show_dialog_scroll_mod(
+                crate::layout::show_dialog_scroll_mod(
                     ui,
                     list_w,
                     list_h,
@@ -305,7 +305,7 @@ pub fn show_logs_window(
                     |ui| {
                         ui.set_max_width(list_w);
                         if entries.is_empty() {
-                            sqyre_ui::widgets::empty_state(
+                            crate::widgets::empty_state(
                                 ui,
                                 "No logs yet",
                                 Some("Run the macro to see entries here."),
@@ -586,7 +586,7 @@ fn show_find_chip(
                     let size = image_view::fit_in_box(
                         tw as f32,
                         th as f32,
-                        360.0_f32.min(sqyre_ui::layout::visible_content_width(ui)),
+                        360.0_f32.min(crate::layout::visible_content_width(ui)),
                         270.0,
                     );
                     let (disp, _) = ui.allocate_exact_size(size, egui::Sense::hover());
@@ -639,7 +639,7 @@ fn show_list(
     hovered_now: &mut Option<(usize, usize)>,
 ) {
     if visible.is_empty() {
-        sqyre_ui::widgets::list_vacancy(ui, &state.search, 0, "entries");
+        crate::widgets::list_vacancy(ui, &state.search, 0, "entries");
         return;
     }
     let avail_w = ui.available_width().max(120.0);
@@ -736,7 +736,7 @@ const CARD_GAP: f32 = 8.0;
 const CARD_THUMB_INSET: f32 = 18.0 + 8.0 + 2.0;
 
 /// Even-row gallery: more columns as the window widens; cards stretch between
-/// [`CARD_MIN`] and [`CARD_MAX`]. Uses [`sqyre_ui::layout::visible_width`] so the
+/// [`CARD_MIN`] and [`CARD_MAX`]. Uses [`crate::layout::visible_width`] so the
 /// row count cannot ratchet the Logs window toward `max_size`.
 fn item_gallery_metrics(count: usize, avail_w: f32) -> (f32, usize) {
     if count == 0 {
@@ -744,7 +744,7 @@ fn item_gallery_metrics(count: usize, avail_w: f32) -> (f32, usize) {
     }
     let avail = avail_w.max(CARD_MIN);
     let fit = |cell: f32| {
-        sqyre_ui::pickers::grid_column_count_for_width(avail, cell, CARD_GAP)
+        crate::pickers::grid_column_count_for_width(avail, cell, CARD_GAP)
             .min(count)
             .max(1)
     };
@@ -766,7 +766,7 @@ fn flush_item_gallery(
     if pending.is_empty() {
         return;
     }
-    sqyre_ui::layout::title_with_count(
+    crate::layout::title_with_count(
         ui,
         egui::RichText::new("Items — click an image to inspect processing & finds")
             .strong()
@@ -774,7 +774,7 @@ fn flush_item_gallery(
         pending.len(),
     );
 
-    let avail = sqyre_ui::layout::visible_content_width(ui);
+    let avail = crate::layout::visible_content_width(ui);
     let (card_w, cols) = item_gallery_metrics(pending.len(), avail);
     ui.scope(|ui| {
         ui.set_max_width(avail);
@@ -923,7 +923,7 @@ fn show_item_detail(
             ui.label(egui::RichText::new(title).strong());
         });
     });
-    sqyre_ui::layout::section_separator(ui);
+    crate::layout::section_separator(ui);
 
     if !finds.is_empty() {
         ui.label(
@@ -1036,7 +1036,7 @@ fn show_labeled_image(
                 state.inspect = None;
             }
         } else {
-            sqyre_ui::widgets::error_icon(ui, "Image unavailable");
+            crate::widgets::error_icon(ui, "Image unavailable");
         }
     });
 }
@@ -1064,7 +1064,7 @@ fn show_zoom_view(
             if ui
                 .add_enabled(
                     state.zoom_view.needs_reset_button(),
-                    sqyre_ui::widgets::IconButton::new(
+                    crate::widgets::IconButton::new(
                         egui_phosphor::regular::CORNERS_IN,
                         ht::LOGS_FIT_VIEW,
                         None,
@@ -1169,18 +1169,18 @@ fn show_zoom_view(
         for m in &marks {
             let stroke = match m.target {
                 Inspect::Find(..) => tokens().focus_stroke(),
-                Inspect::Annotation(_) => sqyre_ui::theme::tokens().image_mark_stroke(),
+                Inspect::Annotation(_) => crate::theme::tokens().image_mark_stroke(),
             };
             stroke_find_rect(&painter, content, image.width, image.height, m.rect, stroke);
         }
     } else {
-        painter.rect_filled(viewport, 0.0, sqyre_ui::theme::tokens().canvas_raised);
+        painter.rect_filled(viewport, 0.0, crate::theme::tokens().canvas_raised);
         painter.text(
             viewport.center(),
             egui::Align2::CENTER_CENTER,
             "(image unavailable)",
             egui::TextStyle::Body.resolve(ui.style()),
-            sqyre_ui::theme::tokens().canvas_label,
+            crate::theme::tokens().canvas_label,
         );
     }
     let _ = image_view::handle_pan_drag(&resp, viewport, image_size, &mut state.zoom_view);
@@ -1216,7 +1216,7 @@ fn show_zoom_view(
                     .pivot(egui::Align2::CENTER_BOTTOM)
                     .fixed_pos(mark.center_top() + egui::vec2(0.0, -6.0))
                     .show(ui.ctx(), |ui| {
-                        sqyre_ui::theme::popup_frame(ui).show(ui, |ui| {
+                        crate::theme::popup_frame(ui).show(ui, |ui| {
                             ui.label(egui::RichText::new(label).strong());
                             if let Some(d) = &detail {
                                 ui.label(d);
@@ -1268,7 +1268,7 @@ mod tests {
     fn many_items_fill_row_and_wrap() {
         let avail = 640.0;
         let (w, cols) = item_gallery_metrics(20, avail);
-        let max_cols = sqyre_ui::pickers::grid_column_count_for_width(avail, CARD_MIN, CARD_GAP);
+        let max_cols = crate::pickers::grid_column_count_for_width(avail, CARD_MIN, CARD_GAP);
         assert_eq!(cols, max_cols);
         let expected = (avail - CARD_GAP * (cols as f32 - 1.0)) / cols as f32;
         assert!((w - expected.clamp(CARD_MIN, CARD_MAX)).abs() < 0.01);

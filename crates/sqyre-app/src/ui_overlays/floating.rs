@@ -18,7 +18,7 @@ pub fn show_logs_window(
     };
     let title = format!("Logs — {}", action_display_name(app, action_id));
     let is_running = app.run_session.state.running.load(Ordering::SeqCst);
-    match crate::action_logs_ui::show_logs_window(
+    match sqyre_ui::action_logs_ui::show_logs_window(
         ctx,
         action_id,
         &title,
@@ -28,8 +28,8 @@ pub fn show_logs_window(
         is_running,
         pending_scale,
     ) {
-        crate::action_logs_ui::LogsNav::Stay => {}
-        crate::action_logs_ui::LogsNav::Close => {
+        sqyre_ui::action_logs_ui::LogsNav::Stay => {}
+        sqyre_ui::action_logs_ui::LogsNav::Close => {
             app.run_session.logs_window = None;
             app.run_session.logs_state.clear();
         }
@@ -204,7 +204,7 @@ fn show_projection_run_gate(app: &mut SqyreApp, ctx: &egui::Context) {
                 }
             }
             Err(e) => {
-                crate::log::warn(format_args!("projection run gate: {e}"));
+                sqyre_ui::log::warn(format_args!("projection run gate: {e}"));
             }
         }
     }
@@ -223,7 +223,7 @@ fn show_permissions_intro(app: &mut SqyreApp, ctx: &egui::Context) {
             .runtime
             .permissions_intro_done = true;
         if let Err(e) = app.settings_ui.save_settings() {
-            crate::log::warn(format!("save settings after permissions intro: {e}"));
+            sqyre_ui::log::warn(format!("save settings after permissions intro: {e}"));
         }
     }
     if !intro.finished() {

@@ -131,7 +131,7 @@ impl PermissionsPanel {
                 Fix::NotificationSettings => bridge::open_notification_settings(),
             };
             if let Err(e) = result {
-                crate::log::warn(format_args!("permissions: {fix:?} failed: {e}"));
+                sqyre_ui::log::warn(format_args!("permissions: {fix:?} failed: {e}"));
             }
         }
     }

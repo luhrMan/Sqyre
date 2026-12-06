@@ -7,7 +7,10 @@
 
 use std::sync::{Arc, OnceLock};
 
-use sqyre_ports::{CaptureError, DesktopRect, NoWindows, PreviewCapturer, WindowDirectory};
+use sqyre_ports::{
+    CaptureError, DesktopRect, MonitorLayout, NoMonitors, NoWindows, PreviewCapturer,
+    WindowDirectory,
+};
 
 /// Platform UI for a preview with no saved screen to crop (Android offers an
 /// app picker that takes a fresh screenshot).
@@ -32,9 +35,16 @@ pub trait Host: Send + Sync {
         Err(CaptureError::UnsupportedPlatform)
     }
 
-    /// Live monitor rects (virtual-desktop coordinates), empty when unknown.
+    /// Live OS monitor layout.
+    fn monitors(&self) -> &dyn MonitorLayout {
+        &NoMonitors
+    }
+
+    /// Best-effort live monitor rects for drawing a desktop map: the layout's
+    /// preferred rects, else sizes reported by an open capture session.
+    /// Empty when unknown.
     fn monitor_rects(&self) -> Vec<DesktopRect> {
-        Vec::new()
+        self.monitors().preferred_rects()
     }
 
     /// Whether previews may draw an outline on the real desktop. Android has

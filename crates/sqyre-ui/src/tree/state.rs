@@ -1,11 +1,11 @@
 //! Macro-tree editing UX: selection, undo/redo, drag gestures, clipboard.
 
-use crate::tree_history::TreeHistory;
-use eframe::egui;
+use crate::action_tooltip::TooltipState;
+use crate::model::SummaryPill;
+use crate::tree::history::TreeHistory;
+use crate::tree::swipe::SwipeSettle;
+use egui;
 use sqyre_domain::{collect_known_variable_names, ActionId, KnownVariableNames, Macro};
-use sqyre_ui::action_tooltip::TooltipState;
-use sqyre_ui::model::SummaryPill;
-use sqyre_ui::tree::swipe::SwipeSettle;
 use std::collections::{HashMap, HashSet};
 
 /// Active pointer gesture on the macro tree.
@@ -19,39 +19,39 @@ pub enum TreeDragMode {
     Swipe(ActionId),
 }
 
-pub(crate) struct TreeState {
+pub struct TreeState {
     /// Currently selected action ids in the macro tree (egui tree node ids).
     /// Empty = none; order matches TreeView (last is the primary for insert/paste).
-    pub(crate) selected_actions: Vec<ActionId>,
+    pub selected_actions: Vec<ActionId>,
     /// Per-macro undo/redo stacks keyed by macro name.
-    pub(crate) histories: HashMap<String, TreeHistory>,
+    pub histories: HashMap<String, TreeHistory>,
     /// Process-local action clipboard (one or more YAML maps without UIDs).
-    pub(crate) clipboard: Option<Vec<serde_yaml::Mapping>>,
+    pub clipboard: Option<Vec<serde_yaml::Mapping>>,
     /// Branches that were collapsed before execution expand.
-    pub(crate) pre_exec_closed: HashSet<ActionId>,
+    pub pre_exec_closed: HashSet<ActionId>,
     /// True while branches are force-opened for the active run.
-    pub(crate) exec_fully_expanded: bool,
+    pub exec_fully_expanded: bool,
     /// Last action scrolled into view for execution highlight follow.
-    pub(crate) last_exec_follow: Option<ActionId>,
+    pub last_exec_follow: Option<ActionId>,
     /// Prior-frame icon/pill rects; used to decide reorder vs drag-scroll.
-    pub(crate) drag_handles: Vec<egui::Rect>,
+    pub drag_handles: Vec<egui::Rect>,
     /// Prior-frame tree row rects; swipe target lookup.
-    pub(crate) swipe_rows: Vec<(ActionId, egui::Rect)>,
+    pub swipe_rows: Vec<(ActionId, egui::Rect)>,
     /// Finger travel (x) of the active swipe; egui drops `press_origin` on release.
-    pub(crate) swipe_dx: f32,
+    pub swipe_dx: f32,
     /// Row easing back (cancel / edit) or sliding out (delete) after a swipe.
-    pub(crate) swipe_settle: Option<SwipeSettle>,
+    pub swipe_settle: Option<SwipeSettle>,
     /// Active pointer gesture on the macro tree (idle / reorder / drag-scroll / swipe).
-    pub(crate) drag_mode: TreeDragMode,
+    pub drag_mode: TreeDragMode,
     /// Vertical coast velocity after a drag-scroll release (points/sec).
-    pub(crate) scroll_vel: f32,
-    pub(crate) tooltip: TooltipState,
+    pub scroll_vel: f32,
+    pub tooltip: TooltipState,
     /// Bumped on tree/variable edits; keys paint caches below.
-    pub(crate) paint_revision: u64,
+    pub paint_revision: u64,
     /// Cached known-vars for the selected macro at `paint_revision`.
-    pub(crate) known_vars_cache: Option<(String, u64, KnownVariableNames)>,
+    pub known_vars_cache: Option<(String, u64, KnownVariableNames)>,
     /// Cached summary pills per action at `paint_revision`.
-    pub(crate) pills_cache: HashMap<ActionId, (u64, Vec<SummaryPill>)>,
+    pub pills_cache: HashMap<ActionId, (u64, Vec<SummaryPill>)>,
 }
 
 impl Default for TreeState {
@@ -79,14 +79,14 @@ impl Default for TreeState {
 
 impl TreeState {
     /// Drop idle-frame caches after the macro tree or variable decls change.
-    pub(crate) fn invalidate_paint_cache(&mut self) {
+    pub fn invalidate_paint_cache(&mut self) {
         self.paint_revision = self.paint_revision.wrapping_add(1);
         self.known_vars_cache = None;
         self.pills_cache.clear();
     }
 
     /// Known variables for `macro_`, recomputed only when the paint revision or name changes.
-    pub(crate) fn known_vars_cached(&mut self, macro_: &Macro) -> &KnownVariableNames {
+    pub fn known_vars_cached(&mut self, macro_: &Macro) -> &KnownVariableNames {
         let rev = self.paint_revision;
         let stale = match &self.known_vars_cache {
             Some((name, cached_rev, _)) => name != &macro_.name || *cached_rev != rev,

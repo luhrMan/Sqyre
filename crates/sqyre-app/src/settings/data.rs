@@ -214,7 +214,7 @@ impl SettingsUi {
     /// Record a failed automatic backup in the Settings status line (the log
     /// keeps the same warning so diagnostics don't regress).
     pub fn note_backup_failure(&mut self, err: &str) {
-        crate::log::warn(format_args!("automatic backup failed: {err}"));
+        sqyre_ui::log::warn(format_args!("automatic backup failed: {err}"));
         self.set_err(format!(
             "Automatic backup failed: {}",
             sqyre_ui::widgets::status_banner::user_error_detail(err)
@@ -475,7 +475,7 @@ impl SettingsUi {
                 self.settings = loaded;
             }
             Err(e) => {
-                crate::log::warn(format_args!(
+                sqyre_ui::log::warn(format_args!(
                     "import succeeded but settings reload failed: {e}"
                 ));
             }

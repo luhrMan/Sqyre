@@ -229,7 +229,7 @@ mod native_run {
     #[cfg(target_os = "android")]
     fn mirror_run_status(msg: &str) {
         if let Err(e) = sqyre_android::bridge::set_run_status(msg) {
-            crate::log::warn(format_args!("run status notification: {e}"));
+            sqyre_ui::log::warn(format_args!("run status notification: {e}"));
         }
     }
 
@@ -380,7 +380,7 @@ mod native_run {
         click_fx: sqyre_ports::SharedClickFx,
         continue_wait: sqyre_hotkeys::ContinueWaitBridge,
         macro_hotkeys: sqyre_hotkeys::MacroHotkeyBridge,
-        run_prompt: crate::run_prompt::RunPromptHost,
+        run_prompt: sqyre_ui::run_prompt::RunPromptHost,
         running_macro: Arc<parking_lot::Mutex<Option<String>>>,
         close_matches: i32,
         variant_exit_early: bool,
@@ -490,7 +490,7 @@ mod native_run {
                     let focuser = OsWindowFocuser;
                     let ocr_engine = shared_ocrs()
                         .map_err(|e| {
-                            crate::log::warn(format_args!("{e}"));
+                            sqyre_ui::log::warn(format_args!("{e}"));
                             e
                         })
                         .ok();

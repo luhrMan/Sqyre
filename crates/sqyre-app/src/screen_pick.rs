@@ -364,7 +364,7 @@ fn finish_still() -> Result<Frame, CaptureFail> {
     let frame = settled_frame().map_err(|e| CaptureFail::Message(e.to_string()))?;
     if let Err(e) = bridge::show_shell() {
         // The still is ready either way; switching back to Sqyre by hand shows it.
-        crate::log::warn(format_args!("could not bring Sqyre back: {e}"));
+        sqyre_ui::log::warn(format_args!("could not bring Sqyre back: {e}"));
     }
     Ok(frame)
 }

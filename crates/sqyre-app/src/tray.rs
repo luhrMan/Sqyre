@@ -45,7 +45,7 @@ impl SystemTray {
         match install_inner(ctx, cmd_tx, cmd_rx, root_window) {
             Ok(tray) => tray,
             Err(err) => {
-                crate::log::warn(format_args!("system tray unavailable: {err}"));
+                sqyre_ui::log::warn(format_args!("system tray unavailable: {err}"));
                 Self::inactive()
             }
         }
