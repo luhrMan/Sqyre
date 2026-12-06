@@ -8,7 +8,7 @@
 use std::cell::RefCell;
 use std::hash::Hash;
 
-use egui_ltreeview::{Action, NodeBuilder, TreeView, TreeViewBuilder, TreeViewState};
+use egui_ltreeview::{Action, DirPosition, NodeBuilder, TreeView, TreeViewBuilder, TreeViewState};
 
 /// Row key bound: cheap to clone, comparable, storable in egui memory.
 pub trait ListKey: Clone + Eq + Hash + std::fmt::Debug + Send + Sync + 'static {}
@@ -17,6 +17,8 @@ impl<T: Clone + Eq + Hash + std::fmt::Debug + Send + Sync + 'static> ListKey for
 /// Tree node id: a group header (slash path) or a caller row.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 enum Node<K> {
+    /// Invisible flattened root so top-level rows have a drop parent.
+    Root,
     Group(String),
     Row(K),
 }
@@ -167,12 +169,35 @@ pub struct ListResponse<K, A> {
     pub activated: Option<K>,
     /// Context-menu result.
     pub action: Option<A>,
+    /// Rows the user dropped somewhere ([`ListView::drag`]); caller applies it.
+    pub moved: Option<ListMove<K>>,
     /// Rows shown under the current filter.
     pub visible: usize,
 }
 
+/// A finished drag: `rows` dropped into `group` (`None` = top level) at `at`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ListMove<K> {
+    pub rows: Vec<K>,
+    pub group: Option<String>,
+    pub at: ListDrop<K>,
+}
+
+/// Where inside the target group the dragged rows land.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ListDrop<K> {
+    First,
+    Last,
+    BeforeRow(K),
+    AfterRow(K),
+    BeforeGroup(String),
+    AfterGroup(String),
+}
+
 type RowMenu<'a, K, A> = Box<dyn FnMut(&mut egui::Ui, &K) -> Option<A> + 'a>;
 type GroupMenu<'a, A> = Box<dyn FnMut(&mut egui::Ui, &str) -> Option<A> + 'a>;
+type GroupIconsFn<'a> = dyn Fn(&str) -> Vec<egui::TextureId> + 'a;
+type GroupIcons<'a> = Box<GroupIconsFn<'a>>;
 
 /// **The** list constructor. See the module docs.
 pub struct ListView<'a, K, A = ()> {
@@ -186,6 +211,12 @@ pub struct ListView<'a, K, A = ()> {
     keys: bool,
     row_menu: Option<RowMenu<'a, K, A>>,
     group_menu: Option<GroupMenu<'a, A>>,
+    group_trailing: Option<GroupMenu<'a, A>>,
+    group_icons: Option<GroupIcons<'a>>,
+    compact_groups: bool,
+    groups_open: bool,
+    separators: bool,
+    drag: bool,
 }
 
 impl<'a, K: ListKey, A> ListView<'a, K, A> {
@@ -202,6 +233,12 @@ impl<'a, K: ListKey, A> ListView<'a, K, A> {
             keys: false,
             row_menu: None,
             group_menu: None,
+            group_trailing: None,
+            group_icons: None,
+            compact_groups: false,
+            groups_open: true,
+            separators: false,
+            drag: false,
         }
     }
 
@@ -258,6 +295,47 @@ impl<'a, K: ListKey, A> ListView<'a, K, A> {
         self
     }
 
+    /// Right-aligned widgets on each group header (e.g. a hotkey toggle);
+    /// returns an action when one is used.
+    pub fn group_trailing(
+        mut self,
+        trailing: impl FnMut(&mut egui::Ui, &str) -> Option<A> + 'a,
+    ) -> Self {
+        self.group_trailing = Some(Box::new(trailing));
+        self
+    }
+
+    /// Leading icons per group path (e.g. program icons on a tag folder).
+    pub fn group_icons(mut self, icons: impl Fn(&str) -> Vec<egui::TextureId> + 'a) -> Self {
+        self.group_icons = Some(Box::new(icons));
+        self
+    }
+
+    /// Icon-only group headers when a group has icons (label moves to hover).
+    pub fn compact_groups(mut self, compact: bool) -> Self {
+        self.compact_groups = compact;
+        self
+    }
+
+    /// Whether groups start open before the user toggles them. Default open.
+    pub fn groups_open(mut self, open: bool) -> Self {
+        self.groups_open = open;
+        self
+    }
+
+    /// Thin separators between rows.
+    pub fn separators(mut self, separators: bool) -> Self {
+        self.separators = separators;
+        self
+    }
+
+    /// Let the user drag rows to reorder or into groups; see
+    /// [`ListResponse::moved`].
+    pub fn drag(mut self, drag: bool) -> Self {
+        self.drag = drag;
+        self
+    }
+
     pub fn show(self, ui: &mut egui::Ui, rows: &[ListRow<K>]) -> ListResponse<K, A> {
         let q = self.query.trim();
         let level = build_level(rows, q, self.order);
@@ -267,6 +345,7 @@ impl<'a, K: ListKey, A> ListView<'a, K, A> {
             selection: None,
             activated: None,
             action: None,
+            moved: None,
             visible,
         };
         if visible == 0 {
@@ -290,8 +369,11 @@ impl<'a, K: ListKey, A> ListView<'a, K, A> {
                 state.set_openness(Node::Group(path.to_owned()), open);
             }
         });
+        let default_open = self.groups_open || !q.is_empty();
         let is_open = |state: &TreeViewState<Node<K>>, path: &str| {
-            state.is_open(&Node::Group(path.to_owned())).unwrap_or(true)
+            state
+                .is_open(&Node::Group(path.to_owned()))
+                .unwrap_or(default_open)
         };
 
         let mut order = Vec::new();
@@ -300,7 +382,7 @@ impl<'a, K: ListKey, A> ListView<'a, K, A> {
             .iter()
             .filter_map(|n| match n {
                 Node::Row(k) => Some(k),
-                Node::Group(_) => None,
+                Node::Root | Node::Group(_) => None,
             })
             .collect();
 
@@ -330,9 +412,17 @@ impl<'a, K: ListKey, A> ListView<'a, K, A> {
         let action = RefCell::new(None);
         let row_menu = self.row_menu.map(RefCell::new);
         let group_menu = self.group_menu.map(RefCell::new);
-        let menus = Menus {
+        let group_trailing = self.group_trailing.map(RefCell::new);
+        let hooks = Hooks {
             row: row_menu.as_ref(),
             group: group_menu.as_ref(),
+            trailing: group_trailing.as_ref(),
+            icons: self.group_icons.as_deref(),
+            compact: self.compact_groups,
+            default_open,
+            drag: self.drag,
+            separators: self.separators,
+            row_h,
             out: &action,
         };
         let id = self.id;
@@ -344,10 +434,17 @@ impl<'a, K: ListKey, A> ListView<'a, K, A> {
         .show(ui, |ui| {
             let (resp, actions) = TreeView::new(id.with("view"))
                 .allow_multi_selection(self.multi)
-                .allow_drag_and_drop(false)
+                .allow_drag_and_drop(self.drag)
                 .default_node_height(Some(row_h))
                 .show_state(ui, &mut state, |builder| {
-                    level.build(builder, rows, row_h, &menus);
+                    builder.node(
+                        NodeBuilder::dir(Node::Root)
+                            .flatten(true)
+                            .drop_allowed(self.drag)
+                            .default_open(true),
+                    );
+                    level.build(builder, rows, &hooks);
+                    builder.close_dir();
                 });
             if scroll {
                 if let Some(idx) = current
@@ -374,7 +471,7 @@ impl<'a, K: ListKey, A> ListView<'a, K, A> {
                         .iter()
                         .filter_map(|n| match n {
                             Node::Row(k) => Some(k.clone()),
-                            Node::Group(_) => None,
+                            Node::Root | Node::Group(_) => None,
                         })
                         .collect();
                     if rows_sel.is_empty() {
@@ -389,6 +486,7 @@ impl<'a, K: ListKey, A> ListView<'a, K, A> {
                         out.selection = Some(rows_sel);
                     }
                 }
+                Action::Move(dnd) => out.moved = list_move(dnd.source, dnd.target, dnd.position),
                 Action::Activate(act) => {
                     if let Some(Node::Row(k)) = act.selected.first() {
                         out.activated = Some(k.clone());
@@ -441,9 +539,51 @@ fn key_nav<K: Clone + PartialEq>(
     None
 }
 
-struct Menus<'m, 'a, K, A> {
+/// Translate a tree drop into a [`ListMove`]; drops of only group headers
+/// (or onto a row) are ignored.
+fn list_move<K: Clone>(
+    source: Vec<Node<K>>,
+    target: Node<K>,
+    position: DirPosition<Node<K>>,
+) -> Option<ListMove<K>> {
+    let rows: Vec<K> = source
+        .into_iter()
+        .filter_map(|n| match n {
+            Node::Row(k) => Some(k),
+            Node::Root | Node::Group(_) => None,
+        })
+        .collect();
+    if rows.is_empty() {
+        return None;
+    }
+    let group = match target {
+        Node::Root => None,
+        Node::Group(path) => Some(path),
+        Node::Row(_) => return None,
+    };
+    let at = match position {
+        DirPosition::First => ListDrop::First,
+        DirPosition::Last => ListDrop::Last,
+        DirPosition::Before(Node::Row(k)) => ListDrop::BeforeRow(k),
+        DirPosition::After(Node::Row(k)) => ListDrop::AfterRow(k),
+        DirPosition::Before(Node::Group(g)) => ListDrop::BeforeGroup(g),
+        DirPosition::After(Node::Group(g)) => ListDrop::AfterGroup(g),
+        DirPosition::Before(Node::Root) | DirPosition::After(Node::Root) => return None,
+    };
+    Some(ListMove { rows, group, at })
+}
+
+/// Per-show painting hooks shared by every node.
+struct Hooks<'m, 'a, K, A> {
     row: Option<&'m RefCell<RowMenu<'a, K, A>>>,
     group: Option<&'m RefCell<GroupMenu<'a, A>>>,
+    trailing: Option<&'m RefCell<GroupMenu<'a, A>>>,
+    icons: Option<&'m GroupIconsFn<'a>>,
+    compact: bool,
+    default_open: bool,
+    drag: bool,
+    separators: bool,
+    row_h: f32,
     out: &'m RefCell<Option<A>>,
 }
 
@@ -548,43 +688,54 @@ impl Level {
         &self,
         builder: &mut TreeViewBuilder<'_, Node<K>>,
         rows: &[ListRow<K>],
-        row_h: f32,
-        menus: &Menus<'_, '_, K, A>,
+        hooks: &Hooks<'_, '_, K, A>,
     ) {
+        let row_h = hooks.row_h;
         for g in &self.groups {
             let count = g.level.row_count();
-            let label = g.label.clone();
+            let icons = hooks.icons.map(|f| f(&g.path)).unwrap_or_default();
+            let (label, path) = (g.label.as_str(), g.path.as_str());
             let mut node = NodeBuilder::dir(Node::Group(g.path.clone()))
-                .default_open(true)
+                .default_open(hooks.default_open)
+                .drop_allowed(hooks.drag)
                 .height(row_h)
                 .label_ui(move |ui| {
-                    ui.add(
-                        egui::Label::new(egui::RichText::new(&label).strong()).selectable(false),
-                    );
-                    crate::layout::count_suffix(ui, count);
+                    if let Some(a) = paint_group(ui, label, path, count, &icons, hooks) {
+                        *hooks.out.borrow_mut() = Some(a);
+                    }
                 });
-            if let Some(menu) = menus.group {
-                let path = g.path.clone();
-                let out = menus.out;
+            if let Some(menu) = hooks.group {
+                let out = hooks.out;
                 node = node.context_menu(move |ui| {
-                    if let Some(a) = (menu.borrow_mut())(ui, &path) {
+                    if let Some(a) = (menu.borrow_mut())(ui, path) {
                         *out.borrow_mut() = Some(a);
                         ui.close();
                     }
                 });
             }
             builder.node(node);
-            g.level.build(builder, rows, row_h, menus);
+            g.level.build(builder, rows, hooks);
             builder.close_dir();
         }
-        for &i in &self.rows {
+        for (n, &i) in self.rows.iter().enumerate() {
             let row = &rows[i];
+            let separator = hooks.separators && n > 0;
             let mut node = NodeBuilder::leaf(Node::Row(row.key.clone()))
                 .activatable(true)
                 .height(row_h)
-                .label_ui(move |ui| paint_row(ui, row, row_h));
-            if let Some(menu) = menus.row {
-                let out = menus.out;
+                .label_ui(move |ui| {
+                    if separator {
+                        let r = ui.max_rect();
+                        ui.painter().hline(
+                            r.x_range(),
+                            r.top(),
+                            ui.visuals().widgets.noninteractive.bg_stroke,
+                        );
+                    }
+                    paint_row(ui, row, row_h);
+                });
+            if let Some(menu) = hooks.row {
+                let out = hooks.out;
                 node = node.context_menu(move |ui| {
                     if let Some(a) = (menu.borrow_mut())(ui, &row.key) {
                         *out.borrow_mut() = Some(a);
@@ -595,6 +746,51 @@ impl Level {
             builder.node(node);
         }
     }
+}
+
+/// Group header: [icons] + strong label (elided) + count, trailing widgets right.
+fn paint_group<K, A>(
+    ui: &mut egui::Ui,
+    label: &str,
+    path: &str,
+    count: usize,
+    icons: &[egui::TextureId],
+    hooks: &Hooks<'_, '_, K, A>,
+) -> Option<A> {
+    let mut action = None;
+    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+        if let Some(trailing) = hooks.trailing {
+            action = (trailing.borrow_mut())(ui, path);
+        }
+        ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+            let hide_name = hooks.compact && !icons.is_empty();
+            let side = crate::layout::metrics::ICON_SIZE;
+            for &tex in icons {
+                let icon = ui.add(
+                    egui::Image::new((tex, egui::Vec2::splat(side)))
+                        .fit_to_exact_size(egui::Vec2::splat(side))
+                        .sense(egui::Sense::hover()),
+                );
+                if hide_name {
+                    icon.on_hover_text(label);
+                }
+            }
+            let count_text = crate::layout::count_text(count);
+            if !hide_name {
+                let count_w = crate::text::text_width(ui, &count_text, egui::TextStyle::Body);
+                let budget =
+                    (ui.available_width() - count_w - ui.spacing().item_spacing.x).max(0.0);
+                let font = egui::TextStyle::Body.resolve(ui.style());
+                let elided = crate::text::elide::elide_to_width(ui, label, budget, font);
+                let resp = ui.add(
+                    egui::Label::new(egui::RichText::new(elided.text).strong()).selectable(false),
+                );
+                crate::text::elide::text_hover_if(resp, label, elided.elided);
+            }
+            crate::layout::count_suffix(ui, count);
+        });
+    });
+    action
 }
 
 fn paint_row<K: ListKey>(ui: &mut egui::Ui, row: &ListRow<K>, row_h: f32) {
@@ -658,6 +854,33 @@ mod tests {
         let mut out = Vec::new();
         level.visible_nodes(rows, &|_| true, &mut out);
         out
+    }
+
+    #[test]
+    fn drop_into_group_reports_rows_only() {
+        let m = list_move(
+            vec![Node::Row(1), Node::Group("g".into())],
+            Node::Group("tools".into()),
+            DirPosition::Before(Node::Row(2)),
+        );
+        assert_eq!(
+            m,
+            Some(ListMove {
+                rows: vec![1],
+                group: Some("tools".into()),
+                at: ListDrop::BeforeRow(2),
+            })
+        );
+        let top = list_move(vec![Node::Row(3)], Node::Root, DirPosition::Last);
+        assert_eq!(top.map(|m| m.group), Some(None));
+        assert_eq!(
+            list_move::<u32>(
+                vec![Node::Group("g".into())],
+                Node::Root,
+                DirPosition::First
+            ),
+            None
+        );
     }
 
     #[test]
