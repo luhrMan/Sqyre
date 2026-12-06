@@ -22,7 +22,7 @@ path = "src/main.rs"
 default = ["native-runtime", "hooks", "overlay-buttons"]
 # Wayland portals: ScreenCast + PipeWire (needs libpipewire ≥ 1.0 dev headers) and GlobalShortcuts.
 portal-capture = ["sqyre-capture/portal-capture", "sqyre-probe/portal-capture", "sqyre-hotkeys/portal-shortcuts"]
-native-runtime = ["dep:sqyre-executor", "dep:sqyre-vision", "dep:sqyre-match", "dep:sqyre-capture", "dep:sqyre-probe", "dep:rayon", "sqyre-overlay/runtime"]
+native-runtime = ["dep:sqyre-executor", "dep:sqyre-vision", "dep:sqyre-match", "dep:sqyre-capture", "dep:sqyre-probe", "dep:rayon", "dep:sqyre-overlay", "sqyre-overlay/runtime"]
 # OS global hotkeys (rdev). Disabled for editor-only builds (`--no-default-features`).
 hooks = ["sqyre-hotkeys/hooks"]
 # Floating macro overlay OS windows (Linux: native X11 host thread).
@@ -56,7 +56,7 @@ sqyre-executor = { path = "../sqyre-executor", optional = true }
 sqyre-serialize = { path = "../sqyre-serialize" }
 sqyre-capture = { path = "../sqyre-capture", optional = true }
 sqyre-hotkeys = { path = "../sqyre-hotkeys" }
-sqyre-overlay = { path = "../sqyre-overlay", default-features = false }
+sqyre-overlay = { path = "../sqyre-overlay", default-features = false, optional = true }
 sqyre-vision = { path = "../sqyre-vision", optional = true }
 sqyre-match = { path = "../sqyre-match", optional = true }
 rayon = { workspace = true, optional = true }
