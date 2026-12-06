@@ -14,8 +14,6 @@ use super::helpers::{
 };
 use super::{DataEditor, EditorTab};
 use crate::overlay_icons;
-use crate::paint_ctx::CatalogPaint;
-use crate::pickers;
 use eframe::egui;
 use sqyre_domain::{
     collect_known_variable_names, CoordinateRef, KnownVariableNames, Macro, PROGRAM_DELIMITER,
@@ -34,6 +32,7 @@ use sqyre_ui::data_editor_preview::{
 use sqyre_ui::help;
 #[cfg(feature = "native-runtime")]
 use sqyre_ui::help_text as ht;
+use sqyre_ui::paint_ctx::CatalogPaint;
 use sqyre_ui::preview_tooltip::PreviewKind;
 use sqyre_ui::vars::VarTheme;
 use sqyre_ui::widgets::{match_settings, SearchableComboOpts};
@@ -458,9 +457,9 @@ impl DataEditor {
         }
         #[cfg(feature = "native-runtime")]
         {
-            use crate::pickers::CoordKind;
             use sqyre_domain::CoordinateRef;
             use sqyre_ui::data_editor_preview::variant_display_label;
+            use sqyre_ui::pickers::CoordKind;
             use sqyre_ui::widgets::match_settings;
 
             if self.nav.selected_entity.is_none() {
@@ -470,14 +469,14 @@ impl DataEditor {
             paint_name_field(ui, &mut self.drafts.name);
             let ref_val = self.drafts.search_area.clone();
             let reference = CoordinateRef(ref_val.clone());
-            pickers::coord_ref_field(
+            sqyre_ui::pickers::coord_ref_field(
                 ui,
                 catalog,
                 icons,
                 &mut self.prompts.window_picker,
                 CoordKind::SearchArea,
                 &ref_val,
-                pickers::CoordRefFieldOpts {
+                sqyre_ui::pickers::CoordRefFieldOpts {
                     icon: sqyre_ui::icons::SEARCH_AREA,
                     pick_tip: "Pick search area or collection cell…",
                     display: reference.as_str(),

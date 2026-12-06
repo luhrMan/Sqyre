@@ -1,28 +1,7 @@
 //! Shared parsing / naming helpers for the data editor.
 
-use sqyre_domain::{GENERAL_PROGRAM, TEMPORARY_PROGRAM};
 use sqyre_persist::{CatalogView, ProgramCatalog};
 use web_time::{SystemTime, UNIX_EPOCH};
-
-/// Recording scratch program — omitted from Data Editor lists and selectors.
-pub(crate) fn is_editor_listed_program(name: &str) -> bool {
-    name != TEMPORARY_PROGRAM
-}
-
-pub(crate) fn editor_program_names(catalog: CatalogView<'_>) -> impl Iterator<Item = &String> {
-    catalog
-        .program_names()
-        .filter(|n| is_editor_listed_program(n))
-}
-
-/// Program a program dropdown defaults to: `General` when seeded, else the
-/// first listed program.
-pub(crate) fn default_editor_program(catalog: CatalogView<'_>) -> Option<String> {
-    if catalog.get(GENERAL_PROGRAM).is_some() {
-        return Some(GENERAL_PROGRAM.to_string());
-    }
-    editor_program_names(catalog).next().cloned()
-}
 
 pub(crate) fn new_overlay_button_id() -> String {
     let ms = SystemTime::now()
@@ -75,16 +54,6 @@ pub(crate) fn collect_program_item_tags(catalog: CatalogView<'_>, program: &str)
                     .collect()
             })
             .unwrap_or_default(),
-    )
-}
-
-/// Sorted unique tags across all editor-listed programs.
-pub(crate) fn collect_all_item_tags(catalog: CatalogView<'_>) -> Vec<String> {
-    sqyre_ui::macro_meta::unique_sorted(
-        editor_program_names(catalog)
-            .filter_map(|n| catalog.get(n))
-            .flat_map(|p| p.items.values().flat_map(|it| it.tags.iter().cloned()))
-            .collect(),
     )
 }
 
@@ -248,19 +217,6 @@ mod tests {
     use super::*;
     use sqyre_domain::ScalarValue;
     use sqyre_persist::{CatalogView, ProgramCatalog, ProgramItem};
-
-    #[test]
-    fn editor_lists_omit_temporary_program() {
-        let mut cat = ProgramCatalog::default();
-        cat.create_program("Game").unwrap();
-        cat.create_program(TEMPORARY_PROGRAM).unwrap();
-        let names: Vec<_> = editor_program_names(CatalogView::from(&cat))
-            .map(|s| s.as_str())
-            .collect();
-        assert_eq!(names, ["Game"]);
-        assert!(!is_editor_listed_program(TEMPORARY_PROGRAM));
-        assert!(is_editor_listed_program("Game"));
-    }
 
     #[test]
     fn unique_name_appends_suffix() {

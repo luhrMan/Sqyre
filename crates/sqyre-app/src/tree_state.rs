@@ -1,9 +1,9 @@
 //! Macro-tree editing UX: selection, undo/redo, drag gestures, clipboard.
 
-use crate::action_tooltip::TooltipState;
 use crate::tree_history::TreeHistory;
 use eframe::egui;
 use sqyre_domain::{collect_known_variable_names, ActionId, KnownVariableNames, Macro};
+use sqyre_ui::action_tooltip::TooltipState;
 use sqyre_ui::model::SummaryPill;
 use sqyre_ui::tree::swipe::SwipeSettle;
 use std::collections::{HashMap, HashSet};

@@ -3,7 +3,7 @@
 //! search field.
 
 use super::tabs::{EditorTab, SearchScope};
-use super::{helpers, DataEditor};
+use super::DataEditor;
 use eframe::egui;
 use sqyre_persist::{CatalogView, ProgramCatalog, UserSettings};
 use sqyre_ui::icon_cache::IconCache;
@@ -172,7 +172,9 @@ impl DataEditor {
                     // Stroke only — menu rows already have item_spacing.
                     ui.add(egui::Separator::default().spacing(0.0));
                     ui.label(egui::RichText::new("Tag priority").strong().small());
-                    let suggestions = helpers::collect_all_item_tags(CatalogView::from(catalog));
+                    let suggestions = sqyre_ui::editor_programs::collect_all_item_tags(
+                        CatalogView::from(catalog),
+                    );
                     let program_icons =
                         icons.program_name_icons(ui.ctx(), CatalogView::from(catalog));
                     let edit = sqyre_ui::widgets::tag_chip_editor(

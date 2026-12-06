@@ -1,14 +1,13 @@
 //! Macro action tree: TreeView, DnD/scroll gestures, row chrome wiring, highlights.
 
-use crate::action_tooltip;
-use crate::paint_ctx::{CatalogPaint, RecordBridges, TipUiCtx, TreePaint};
-use crate::tree_chrome::{self, RowAction, RowHighlight, RowInteraction};
 use crate::tree_history::{TreeHistory, TreeSnapshot};
 use crate::SqyreApp;
 use eframe::egui;
 use egui_ltreeview::{Action as TreeAction, NodeBuilder, TreeView, TreeViewBuilder, TreeViewState};
 use sqyre_domain::{Action, ActionId, InsertSlot, Macro};
 use sqyre_ui::help;
+use sqyre_ui::paint_ctx::{CatalogPaint, RecordBridges, TipUiCtx, TreePaint};
+use sqyre_ui::tree::chrome::{RowAction, RowHighlight, RowInteraction};
 use sqyre_ui::tree::swipe::{SwipeAction, SwipeSettle};
 use sqyre_ui::vars::VarTheme;
 use std::collections::HashSet;
@@ -374,7 +373,7 @@ pub fn show(app: &mut SqyreApp, ui: &mut egui::Ui, force_openness: Option<bool>)
         }
         app.tree.swipe_rows.push((*aid, interaction.row_rect));
     }
-    tree_chrome::set_drag_handle_cursor(
+    sqyre_ui::tree::chrome::set_drag_handle_cursor(
         ui,
         &app.tree.drag_handles,
         matches!(app.tree.drag_mode, TreeDragMode::Reorder),
@@ -441,10 +440,15 @@ pub fn show(app: &mut SqyreApp, ui: &mut egui::Ui, force_openness: Option<bool>)
         }
         if let Some(action) = app.workspace.macros[idx].root.find_by_id(*aid) {
             let action = action.clone();
-            action_tooltip::ingest_row(&mut app.tree.tooltip, &action, *interaction, pointer);
+            sqyre_ui::action_tooltip::ingest_row(
+                &mut app.tree.tooltip,
+                &action,
+                *interaction,
+                pointer,
+            );
         }
     }
-    action_tooltip::end_hover_pass(&mut app.tree.tooltip, any_view_hover);
+    sqyre_ui::action_tooltip::end_hover_pass(&mut app.tree.tooltip, any_view_hover);
     if let Some((aid, SwipeAction::Edit)) = swipe_done {
         if let Some(action) = app.workspace.macros[idx].root.find_by_id(aid) {
             let action = action.clone();
@@ -511,7 +515,7 @@ pub fn show(app: &mut SqyreApp, ui: &mut egui::Ui, force_openness: Option<bool>)
                 compact_program_headers: app.settings_ui.settings().ui.compact_program_headers,
                 pending_scale: pending.as_ref(),
             };
-            action_tooltip::show(
+            sqyre_ui::action_tooltip::show(
                 &mut app.tree.tooltip,
                 ui.ctx(),
                 macro_,
@@ -1108,8 +1112,9 @@ fn build_tree(
     let action_id = action.id;
     let highlight = row_highlight_for(walk.tree, action);
     let should_scroll = walk.scroll_to == Some(action_id);
-    let row_h = tree_chrome::action_row_height(action, walk.interact_y);
-    let nested_disabled = tree_chrome::row_visually_disabled(action.disabled, ancestor_disabled);
+    let row_h = sqyre_ui::tree::chrome::action_row_height(action, walk.interact_y);
+    let nested_disabled =
+        sqyre_ui::tree::chrome::row_visually_disabled(action.disabled, ancestor_disabled);
 
     let handle_row = |ui: &mut egui::Ui, walk: &mut TreeWalk<'_>| {
         let tree = &mut *walk.tree;
@@ -1127,7 +1132,7 @@ fn build_tree(
             egui::Rect::from_min_max(row_min, egui::pos2(row_right, row_min.y + row_h));
         let interaction =
             sqyre_ui::tree::swipe::paint_row(ui, action_id, swipe_rect, swipe_offset, |ui| {
-                tree_chrome::paint_action_row(
+                sqyre_ui::tree::chrome::paint_action_row(
                     ui,
                     action,
                     tree.catalog,
@@ -1213,7 +1218,7 @@ fn build_else_dir(
                 );
                 let mut row_rect = resp.rect;
                 row_rect.set_right(ui.max_rect().right());
-                tree_chrome::paint_row_highlight(
+                sqyre_ui::tree::chrome::paint_row_highlight(
                     ui,
                     row_rect,
                     else_folder_highlight(detection.id, walk.tree.selected.last().copied()),
@@ -1228,7 +1233,7 @@ fn build_else_dir(
                     menu_id,
                     row_rect,
                     Some(&resp),
-                    tree_chrome::else_folder_menu,
+                    sqyre_ui::tree::chrome::else_folder_menu,
                 )
                 .unwrap_or_default();
                 if menu_action == RowAction::HideElse {

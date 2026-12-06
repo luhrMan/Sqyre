@@ -85,8 +85,8 @@ impl DataEditor {
             );
         }
         if !hub {
-            use crate::pickers::CoordKind;
             use sqyre_domain::CoordinateRef;
+            use sqyre_ui::pickers::CoordKind;
             let point_val = self.drafts.overlay.point.clone();
             let point = CoordinateRef(point_val.clone());
             let display = if point.is_empty() {
@@ -96,14 +96,14 @@ impl DataEditor {
             };
             let clear_tip = (!point_val.is_empty())
                 .then_some("Clear — use manual X/Y instead of a catalog point");
-            if pickers::coord_ref_field(
+            if sqyre_ui::pickers::coord_ref_field(
                 ui,
                 catalog,
                 icons,
                 &mut self.prompts.window_picker,
                 CoordKind::Point,
                 &point_val,
-                pickers::CoordRefFieldOpts {
+                sqyre_ui::pickers::CoordRefFieldOpts {
                     icon: sqyre_ui::icons::POINT,
                     pick_tip: "Pick point…",
                     display,
@@ -216,7 +216,7 @@ impl DataEditor {
                 });
                 ui.add_enabled_ui(self.drafts.overlay.gate.enabled, |ui| {
                     {
-                        use crate::pickers::CoordKind;
+                        use sqyre_ui::pickers::CoordKind;
                         let area_val = self.drafts.overlay.gate.search_area.clone();
                         let area = CoordinateRef(area_val.clone());
                         let display = if area.is_empty() {
@@ -225,14 +225,14 @@ impl DataEditor {
                             area.as_str()
                         };
                         let clear_tip = (!area_val.is_empty()).then_some("Clear search area");
-                        if pickers::coord_ref_field(
+                        if sqyre_ui::pickers::coord_ref_field(
                             ui,
                             catalog,
                             icons,
                             &mut self.prompts.window_picker,
                             CoordKind::SearchArea,
                             &area_val,
-                            pickers::CoordRefFieldOpts {
+                            sqyre_ui::pickers::CoordRefFieldOpts {
                                 icon: sqyre_ui::icons::SEARCH_AREA,
                                 pick_tip: "Pick search area…",
                                 display,
@@ -269,12 +269,13 @@ impl DataEditor {
                             )
                             .clicked()
                             {
-                                self.prompts.window_picker = pickers::ActivePicker::Items {
-                                    search: String::new(),
-                                    staged: self.drafts.overlay.gate.targets.clone(),
-                                    staged_tags: None,
-                                    inclusion_sort: None,
-                                };
+                                self.prompts.window_picker =
+                                    sqyre_ui::pickers::ActivePicker::Items {
+                                        search: String::new(),
+                                        staged: self.drafts.overlay.gate.targets.clone(),
+                                        staged_tags: None,
+                                        inclusion_sort: None,
+                                    };
                             }
                         },
                         |ui| {
@@ -298,14 +299,14 @@ impl DataEditor {
                         let mut on_remove = |i| {
                             remove = Some(i);
                         };
-                        pickers::paint_even_icon_grid(
+                        sqyre_ui::pickers::paint_even_icon_grid(
                             ui,
                             catalog,
                             icons,
                             &snapshot,
                             |_| true,
-                            pickers::IconGridKind::Targets { removable: true },
-                            pickers::IconGridOps {
+                            sqyre_ui::pickers::IconGridKind::Targets { removable: true },
+                            sqyre_ui::pickers::IconGridOps {
                                 on_remove: Some(&mut on_remove),
                                 ..Default::default()
                             },

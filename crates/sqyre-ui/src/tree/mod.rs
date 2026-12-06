@@ -1,5 +1,6 @@
 //! Macro tree interaction (swipe-to-reveal, drag-and-drop) and shared row constants.
 
+pub mod chrome;
 pub mod dnd;
 pub mod swipe;
 

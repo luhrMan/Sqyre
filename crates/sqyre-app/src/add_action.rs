@@ -2,20 +2,20 @@
 //! right-click a tile) opens **edit** (persisted in user settings). Left-click
 //! inserts a clone into the tree.
 
-use crate::action_tooltip::{
-    apply_picker_result, paint_action_edit_header, paint_edit_fields, show_action_view_tip,
-};
-use crate::paint_ctx::{CatalogPaint, EditFieldsCtx, RecordBridges, TipUiCtx};
-use crate::pickers::{self, ActivePicker};
 use eframe::egui::{
     self, Color32, CornerRadius, Key, Modifiers, Sense, Vec2, WidgetInfo, WidgetType,
 };
 use sqyre_domain::{action_templates, action_type_label, blank_action, Action, ActionTemplate};
 use sqyre_persist::UserSettings;
 use sqyre_serialize::{action_from_map, action_to_map};
+use sqyre_ui::action_tooltip::{
+    apply_picker_result, paint_action_edit_header, paint_edit_fields, show_action_view_tip,
+};
 use sqyre_ui::model::{
     action_icon_glyph, action_pastel_color, ordered_action_templates, ActionPickerSort,
 };
+use sqyre_ui::paint_ctx::{CatalogPaint, EditFieldsCtx, RecordBridges, TipUiCtx};
+use sqyre_ui::pickers::ActivePicker;
 use sqyre_ui::widgets::SaveCancel;
 use sqyre_validate::validate_action_persist;
 use std::collections::HashMap;
@@ -240,11 +240,11 @@ impl AddActionPicker {
 
         let focus_id = egui::Id::new("Add Action");
         let nav = if !editing {
-            pickers::poll_list_nav(ui)
+            sqyre_ui::pickers::poll_list_nav(ui)
         } else {
-            pickers::ListNavAction::None
+            sqyre_ui::pickers::ListNavAction::None
         };
-        if nav == pickers::ListNavAction::Cancel {
+        if nav == sqyre_ui::pickers::ListNavAction::Cancel {
             dismiss = true;
         }
 
@@ -264,7 +264,7 @@ impl AddActionPicker {
                 })
                 .collect();
             let ordered = ordered_action_templates(&filtered, self.sort);
-            if pickers::apply_list_nav(&mut self.selected, ordered.len(), nav) {
+            if sqyre_ui::pickers::apply_list_nav(&mut self.selected, ordered.len(), nav) {
                 if let Some(t) = ordered.get(self.selected) {
                     picked = self.create_action(t.action_type);
                 }
@@ -324,7 +324,7 @@ impl AddActionPicker {
             });
             sqyre_ui::layout::section_separator(ui);
 
-            let list_h = pickers::popup_scroll_max_height(ui, 0.0);
+            let list_h = sqyre_ui::pickers::popup_scroll_max_height(ui, 0.0);
             let list_w = sqyre_ui::layout::visible_width(ui);
             sqyre_ui::layout::sqyre_scroll_area(
                 sqyre_ui::layout::ScrollAxis::Both,
@@ -531,7 +531,7 @@ impl AddActionPicker {
         let pastel = sqyre_ui::theme::rgba(action_pastel_color(&type_key, is_dark));
 
         if let Some(DefaultsTip::Edit(edit)) = self.tip.as_mut() {
-            let result = pickers::show_active_picker(
+            let result = sqyre_ui::pickers::show_active_picker(
                 ctx,
                 &mut edit.picker,
                 paint,
@@ -581,7 +581,7 @@ impl AddActionPicker {
                     SaveCancel::Save => save = true,
                     SaveCancel::None => {}
                 }
-                let list_h = pickers::popup_scroll_max_height(ui, 0.0);
+                let list_h = sqyre_ui::pickers::popup_scroll_max_height(ui, 0.0);
                 let list_w = sqyre_ui::layout::visible_width(ui);
                 sqyre_ui::layout::sqyre_scroll_area(
                     sqyre_ui::layout::ScrollAxis::Both,
@@ -793,8 +793,8 @@ mod tests {
         let macro_hotkeys = sqyre_hotkeys::MacroHotkeyBridge::new();
         let screen_click = sqyre_hotkeys::ScreenClickBridge::new();
         let known_vars = sqyre_domain::KnownVariableNames::default();
-        let mut tip = crate::paint_ctx::TipUiCtx {
-            paint: crate::paint_ctx::CatalogPaint {
+        let mut tip = sqyre_ui::paint_ctx::TipUiCtx {
+            paint: sqyre_ui::paint_ctx::CatalogPaint {
                 catalog: sqyre_persist::CatalogView::from(&catalog),
                 icons: &mut icons,
                 previews: &mut previews,
@@ -803,7 +803,7 @@ mod tests {
                 known_vars: &known_vars,
                 is_dark: true,
             },
-            bridges: crate::paint_ctx::RecordBridges {
+            bridges: sqyre_ui::paint_ctx::RecordBridges {
                 key_record: &mut key_record,
                 hotkey_record: &mut hotkey_record,
                 macro_hotkeys: &macro_hotkeys,

@@ -3,7 +3,6 @@
 mod context;
 mod highlight;
 
-use crate::data_editor::helpers::is_editor_listed_program;
 use context::{
     enter_edit, find_yaml_context, shift_lines, Completion, EnterEdit, EntityKind, YamlContext,
     INDENT,
@@ -17,6 +16,7 @@ use sqyre_domain::{
 };
 use sqyre_persist::{CatalogView, MacroYamlBuilderDrafts, MacroYamlDraftEntry};
 use sqyre_serialize::{action_to_map, encode_macro_to_yaml};
+use sqyre_ui::editor_programs::is_editor_listed_program;
 use sqyre_ui::help_text as ht;
 use sqyre_ui::widgets::status_banner::StatusBanner;
 use sqyre_validate::{

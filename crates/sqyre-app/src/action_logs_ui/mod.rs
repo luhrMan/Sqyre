@@ -291,7 +291,7 @@ pub fn show_logs_window(
             }
 
             // ── Body ────────────────────────────────────────────────────────
-            let list_h = crate::pickers::popup_scroll_max_height(ui, 0.0);
+            let list_h = sqyre_ui::pickers::popup_scroll_max_height(ui, 0.0);
             if state.zoom.is_some() {
                 show_zoom_view(ui, action_id, state, &entries, list_h, top);
             } else {
@@ -744,7 +744,7 @@ fn item_gallery_metrics(count: usize, avail_w: f32) -> (f32, usize) {
     }
     let avail = avail_w.max(CARD_MIN);
     let fit = |cell: f32| {
-        crate::pickers::grid_column_count_for_width(avail, cell, CARD_GAP)
+        sqyre_ui::pickers::grid_column_count_for_width(avail, cell, CARD_GAP)
             .min(count)
             .max(1)
     };
@@ -1268,7 +1268,7 @@ mod tests {
     fn many_items_fill_row_and_wrap() {
         let avail = 640.0;
         let (w, cols) = item_gallery_metrics(20, avail);
-        let max_cols = crate::pickers::grid_column_count_for_width(avail, CARD_MIN, CARD_GAP);
+        let max_cols = sqyre_ui::pickers::grid_column_count_for_width(avail, CARD_MIN, CARD_GAP);
         assert_eq!(cols, max_cols);
         let expected = (avail - CARD_GAP * (cols as f32 - 1.0)) / cols as f32;
         assert!((w - expected.clamp(CARD_MIN, CARD_MAX)).abs() < 0.01);

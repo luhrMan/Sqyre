@@ -1,17 +1,18 @@
 //! Programs tab "Add running": one Program per process with an open window,
 //! or one per window title when several windows share a Wine/Proton runtime.
 
-use super::helpers::{is_editor_listed_program, unique_name};
+use super::helpers::unique_name;
 use super::persist::{persist_running_program_icon, play_ui_add_sound};
 use super::{DataEditor, DataEditorCtx};
 use sqyre_persist::ProgramCatalog;
 use sqyre_ports::{ProcessIcon, WindowInfo};
+use sqyre_ui::editor_programs::is_editor_listed_program;
 use sqyre_validate::FS_FORBIDDEN_FILENAME_CHARS;
 use std::collections::HashSet;
 use std::sync::mpsc::{self, TryRecvError};
 
 pub(super) type RunningProgramsRx =
-    mpsc::Receiver<Result<Vec<WindowInfo>, crate::pickers::FetchWindowsError>>;
+    mpsc::Receiver<Result<Vec<WindowInfo>, sqyre_ui::pickers::FetchWindowsError>>;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct NewRunningProgram {
@@ -172,7 +173,7 @@ impl DataEditor {
         let (tx, rx) = mpsc::channel();
         std::thread::spawn(move || {
             // Receiver dropped means the editor went away; nothing to report.
-            let _ = tx.send(crate::pickers::fetch_open_windows());
+            let _ = tx.send(sqyre_ui::pickers::fetch_open_windows());
         });
         self.jobs.running_programs_pending = Some(rx);
     }

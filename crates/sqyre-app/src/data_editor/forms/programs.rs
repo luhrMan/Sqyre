@@ -40,7 +40,7 @@ impl DataEditor {
         };
         let row = paint_running_program_row(ui, process_icon.as_ref(), &path, &title);
         if row.pick {
-            self.prompts.window_picker = pickers::open_window_picker(
+            self.prompts.window_picker = sqyre_ui::pickers::open_window_picker(
                 &self.drafts.program.process_path,
                 &self.drafts.program.window_title,
             );

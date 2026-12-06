@@ -397,7 +397,7 @@ fn paint_chooser_body(
     picked: &mut Option<String>,
     dismiss: &mut bool,
 ) {
-    use crate::pickers::{apply_list_nav, poll_list_nav, ListNavAction};
+    use sqyre_ui::pickers::{apply_list_nav, poll_list_nav, ListNavAction};
 
     let nav = poll_list_nav(ui);
     if nav == ListNavAction::Cancel {

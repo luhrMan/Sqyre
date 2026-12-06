@@ -1,10 +1,10 @@
 //! Local AI Macro Builder: NL editor with `@` autocomplete, prompt copy, YAML import.
 
-use crate::data_editor::helpers::is_editor_listed_program;
 use eframe::egui::{self, text::CCursor, text_edit::TextEditState, Key, Modifiers};
 use egui::text_selection::CCursorRange;
 use sqyre_domain::{action_type_table, Macro, PROGRAM_DELIMITER};
 use sqyre_persist::CatalogView;
+use sqyre_ui::editor_programs::is_editor_listed_program;
 use sqyre_ui::help_text as ht;
 
 const WINDOW_ID: &str = "sqyre_macro_prompt_builder";

@@ -225,10 +225,10 @@ impl VariablesPanelUi {
             return ui.cursor().min.y - start;
         }
         let chrome = ui.cursor().min.y - start;
-        let out = crate::pickers::picker_searchable_scroll(
+        let out = sqyre_ui::pickers::picker_searchable_scroll(
             ui,
             &mut self.runtime_filter,
-            crate::pickers::PickerScrollOpts {
+            sqyre_ui::pickers::PickerScrollOpts {
                 footer_reserve: 0.0,
                 trailing: None,
                 below_search: None,

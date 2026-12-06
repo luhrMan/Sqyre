@@ -1,6 +1,5 @@
 //! App-wide command window (Ctrl/Cmd+K): add actions, jump to macros, open editors.
 
-use crate::data_editor::helpers::is_editor_listed_program;
 use crate::data_editor::EditorTab;
 use crate::overlay_icons;
 use crate::SqyreApp;
@@ -9,6 +8,7 @@ use sqyre_domain::{action_type_table, Macro};
 #[cfg(test)]
 use sqyre_persist::ProgramCatalog;
 use sqyre_persist::{CatalogView, OverlayButtonConfig};
+use sqyre_ui::editor_programs::is_editor_listed_program;
 use sqyre_ui::model::action_picker_category;
 use sqyre_ui::text::fuzzy_match_fold;
 use sqyre_ui::widgets::VectorIcon;
@@ -182,8 +182,8 @@ impl CommandPaletteUi {
         .min_width(width)
         .max_width(width)
         .show(ctx, |ui| {
-            let nav = crate::pickers::poll_list_nav(ui);
-            if nav == crate::pickers::ListNavAction::Cancel {
+            let nav = sqyre_ui::pickers::poll_list_nav(ui);
+            if nav == sqyre_ui::pickers::ListNavAction::Cancel {
                 close = true;
                 return;
             }
@@ -216,7 +216,7 @@ impl CommandPaletteUi {
                 return;
             }
             let before = self.selected;
-            if crate::pickers::apply_list_nav(&mut self.selected, filtered.len(), nav) {
+            if sqyre_ui::pickers::apply_list_nav(&mut self.selected, filtered.len(), nav) {
                 run = Some(filtered[self.selected].kind.clone());
                 return;
             }

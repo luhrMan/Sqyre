@@ -458,14 +458,14 @@ impl DataEditor {
                 paint_mask_scrim_over(painter, icon_rect, tex);
             }
         };
-        pickers::paint_even_icon_grid(
+        sqyre_ui::pickers::paint_even_icon_grid(
             ui,
             catalog,
             icons,
             &targets,
             |_| false,
-            pickers::IconGridKind::Picker,
-            pickers::IconGridOps {
+            sqyre_ui::pickers::IconGridKind::Picker,
+            sqyre_ui::pickers::IconGridOps {
                 after_icon: Some(&mut after_icon),
                 ..Default::default()
             },

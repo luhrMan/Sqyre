@@ -1,9 +1,9 @@
 //! Floating dialog compose (data editor, settings, builders, logs, …).
 
-use crate::paint_ctx::CatalogPaint;
 use crate::SqyreApp;
 use eframe::egui;
 use sqyre_persist::CatalogView;
+use sqyre_ui::paint_ctx::CatalogPaint;
 use std::sync::atomic::Ordering;
 
 use super::overlay_sync::action_display_name;

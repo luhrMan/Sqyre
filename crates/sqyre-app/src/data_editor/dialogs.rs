@@ -3,12 +3,12 @@
 //! Draw methods return the user's decision; [`super::DataEditor`] applies it, so this
 //! module never imports the editor and can be exercised with a bare `egui::Context`.
 
-use crate::pickers::ActivePicker;
 use eframe::egui;
 use sqyre_persist::CatalogView;
 use sqyre_ui::data_editor_preview::variant_display_label;
 use sqyre_ui::icon_cache::IconCache;
 use sqyre_ui::layout::ViewportScaleEvent;
+use sqyre_ui::pickers::ActivePicker;
 use std::path::PathBuf;
 
 #[derive(Debug, Clone, PartialEq, Eq)]

@@ -1,15 +1,15 @@
 //! Runtime Prompt dialog: worker blocks on [`RunPromptHost`]; UI paints pickers.
 
-use crate::paint_ctx::CatalogPaint;
-use crate::pickers::{
-    paint_collection_cell_picker, paint_coord_ref_list, paint_items_icon_grid, CollectionCellPick,
-    CoordKind,
-};
 use eframe::egui;
 use parking_lot::Mutex;
 use sqyre_domain::{PromptQuestion, PromptQuestionKind, PROGRAM_DELIMITER};
 use sqyre_ports::{PortError, RunPrompt};
 use sqyre_ui::layout::{FloaterOpts, FLOATER_MIN_PICKER};
+use sqyre_ui::paint_ctx::CatalogPaint;
+use sqyre_ui::pickers::{
+    paint_collection_cell_picker, paint_coord_ref_list, paint_items_icon_grid, CollectionCellPick,
+    CoordKind,
+};
 use sqyre_ui::widgets::{
     confirm_cancel_row, reset_focus_search, search_field, ConfirmCancel, SearchFieldOpts,
 };

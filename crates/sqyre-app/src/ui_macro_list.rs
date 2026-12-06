@@ -1,6 +1,5 @@
 //! Left macro list panel and delete confirmation.
 
-use crate::pickers;
 use crate::SqyreApp;
 use eframe::egui::{self, TextureHandle};
 use sqyre_domain::Macro;
@@ -160,7 +159,7 @@ fn build_tag_tree(macros: &[Macro], filter: &str) -> (TagTreeNode, Vec<usize>) {
     let mut root = TagTreeNode::default();
     let mut untagged = Vec::new();
     for (i, m) in macros.iter().enumerate() {
-        if !pickers::query_matches_name_or_tags(filter, &m.name, &m.tags) {
+        if !sqyre_ui::pickers::query_matches_name_or_tags(filter, &m.name, &m.tags) {
             continue;
         }
         if m.tags.is_empty() {
@@ -592,8 +591,8 @@ pub fn paint_top(app: &mut SqyreApp, ui: &mut egui::Ui) {
                 return;
             }
             let ids = collapse_paths.iter().map(|p| macro_list_tag_collapse_id(p));
-            pickers::collapse_all_button(ui, ids, |ctx, open| {
-                pickers::set_collapsing_openness(
+            sqyre_ui::pickers::collapse_all_button(ui, ids, |ctx, open| {
+                sqyre_ui::pickers::set_collapsing_openness(
                     ctx,
                     collapse_paths.iter().map(|p| macro_list_tag_collapse_id(p)),
                     open,
@@ -666,8 +665,8 @@ pub fn paint_list(app: &mut SqyreApp, ui: &mut egui::Ui) {
         // the row, Esc clears the filter (or releases the field).
         let order = visible_macro_order(ui, &tree, &untagged);
         if search_focused {
-            use pickers::ListNavAction;
-            let nav = pickers::poll_list_nav(ui);
+            use sqyre_ui::pickers::ListNavAction;
+            let nav = sqyre_ui::pickers::poll_list_nav(ui);
             match nav {
                 ListNavAction::Up | ListNavAction::Down => {
                     if !order.is_empty() {

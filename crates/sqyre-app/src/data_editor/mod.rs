@@ -20,19 +20,19 @@ mod tabs;
 mod toolbar;
 mod variants;
 
-use crate::paint_ctx::CatalogPaint;
-use crate::pickers::{self, PickerResult};
 use dialogs::{ConfirmSubject, EditorPrompts, PendingConfirm};
 use eframe::egui;
 use form_fields::FormDrafts;
-use helpers::{default_editor_program, is_editor_listed_program};
 use jobs::BackgroundJobs;
 use nav::EditorNav;
 use preview_state::PreviewState;
 use sqyre_domain::Macro;
 use sqyre_hotkeys::ScreenClickBridge;
 use sqyre_persist::{CatalogView, Database, OverlayButtonConfig, ProgramCatalog, UserSettings};
+use sqyre_ui::editor_programs::{default_editor_program, is_editor_listed_program};
 use sqyre_ui::icon_cache::IconCache;
+use sqyre_ui::paint_ctx::CatalogPaint;
+use sqyre_ui::pickers::PickerResult;
 use sqyre_ui::preview_tooltip::PreviewTooltipCache;
 use sqyre_ui::widgets::status_banner::StatusBanner;
 use tabs::EditorSection;
@@ -439,7 +439,7 @@ impl DataEditor {
             .iter()
             .map(|m| (m.name.clone(), m.tags.clone()))
             .collect();
-        match pickers::show_active_picker(
+        match sqyre_ui::pickers::show_active_picker(
             env.ctx,
             &mut self.prompts.window_picker,
             &mut CatalogPaint {

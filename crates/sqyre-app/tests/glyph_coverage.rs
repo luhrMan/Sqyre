@@ -6,7 +6,6 @@ use std::path::{Path, PathBuf};
 
 use skrifa::MetadataProvider;
 
-
 const UI_CRATES: &[&str] = &["sqyre-app", "sqyre-overlay", "sqyre-ui"];
 
 fn rust_files(dir: &Path, out: &mut Vec<PathBuf>) {

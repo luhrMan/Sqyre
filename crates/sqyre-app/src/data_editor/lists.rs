@@ -1,17 +1,19 @@
 //! Left entity list + program selector (cached against catalog generation).
 
-use super::helpers::{default_editor_program, editor_program_names, is_editor_listed_program};
 use super::nav::ListCache;
 use super::tabs::SearchScope;
 use super::{DataEditor, EditorTab};
 use crate::overlay_icons;
-use crate::pickers::{self, PickerScrollOpts};
 use eframe::egui;
 use sqyre_persist::{CatalogView, OverlayButtonConfig, ProgramCatalog, UserSettings};
 use sqyre_ui::data_editor_preview::show_file_hover;
+use sqyre_ui::editor_programs::{
+    default_editor_program, editor_program_names, is_editor_listed_program,
+};
 use sqyre_ui::help;
 use sqyre_ui::help_text as ht;
 use sqyre_ui::icon_cache::IconCache;
+use sqyre_ui::pickers::PickerScrollOpts;
 use sqyre_ui::preview_tooltip::{PreviewKind, PreviewTooltipCache};
 use sqyre_ui::widgets::searchable_combo_popup;
 use std::cell::Cell;
@@ -34,22 +36,22 @@ impl DataEditor {
         let ids: Vec<egui::Id> = match tab {
             EditorTab::Items | EditorTab::MatchCheck => program_names
                 .iter()
-                .map(|n| pickers::items_icon_grid_collapse_id(n))
+                .map(|n| sqyre_ui::pickers::items_icon_grid_collapse_id(n))
                 .collect(),
             _ => program_names
                 .iter()
                 .map(|n| data_editor_list_collapse_id(tab, n))
                 .collect(),
         };
-        pickers::collapse_all_button(ui, ids.iter().copied(), |ctx, open| match tab {
+        sqyre_ui::pickers::collapse_all_button(ui, ids.iter().copied(), |ctx, open| match tab {
             EditorTab::Items | EditorTab::MatchCheck => {
-                pickers::set_items_icon_grid_openness(
+                sqyre_ui::pickers::set_items_icon_grid_openness(
                     ctx,
                     program_names.iter().map(|n| n.as_str()),
                     open,
                 );
             }
-            _ => pickers::set_collapsing_openness(
+            _ => sqyre_ui::pickers::set_collapsing_openness(
                 ctx,
                 program_names
                     .iter()
@@ -115,7 +117,7 @@ impl DataEditor {
         let scroll_to = Cell::new(std::mem::take(&mut self.nav.scroll_left_list_to_selection));
         let did_scroll = Cell::new(false);
 
-        pickers::picker_searchable_scroll(ui, &mut search, opts, |ui, q| {
+        sqyre_ui::pickers::picker_searchable_scroll(ui, &mut search, opts, |ui, q| {
             let mut visible = 0usize;
             let entity = match self.nav.tab {
                 EditorTab::Programs => "programs",
@@ -171,7 +173,7 @@ impl DataEditor {
                         }
                     };
                     // Match Check reuses the items grid read-only.
-                    let menu: Option<&mut pickers::IconCellMenu<'_>> =
+                    let menu: Option<&mut sqyre_ui::pickers::IconCellMenu<'_>> =
                         if matches!(self.nav.tab, EditorTab::Items) {
                             Some(&mut item_menu)
                         } else {
@@ -182,7 +184,7 @@ impl DataEditor {
                     if grouped {
                         // Program accordion (grid manages its own scroll flag).
                         let mut grid_scroll = scroll_to.get();
-                        pickers::paint_items_icon_grid(
+                        sqyre_ui::pickers::paint_items_icon_grid(
                             ui,
                             catalog,
                             icons,
@@ -204,7 +206,7 @@ impl DataEditor {
                             .filter_map(|prog| {
                                 let pdata = catalog.get(prog)?;
                                 Some(
-                                    pickers::program_item_targets(
+                                    sqyre_ui::pickers::program_item_targets(
                                         pdata,
                                         prog,
                                         q,
@@ -219,7 +221,7 @@ impl DataEditor {
                     } else if let Some(prog) = self.nav.selected_program.clone() {
                         // Flat grid of just the selected program's items.
                         if let Some(pdata) = catalog.get(&prog) {
-                            let targets = pickers::program_item_targets(
+                            let targets = sqyre_ui::pickers::program_item_targets(
                                 pdata,
                                 &prog,
                                 q,
@@ -227,7 +229,7 @@ impl DataEditor {
                                 sort,
                                 tag_priority,
                             );
-                            visible = pickers::paint_program_items_grid(
+                            visible = sqyre_ui::pickers::paint_program_items_grid(
                                 ui,
                                 catalog,
                                 icons,
@@ -660,12 +662,13 @@ impl DataEditor {
             };
         self.nav.selected_program = Some(prog.to_string());
         self.nav.selected_entity = Some(name.to_string());
-        self.prompts.window_picker = pickers::ActivePicker::Coord {
-            kind: pickers::CoordKind::SearchArea,
+        self.prompts.window_picker = sqyre_ui::pickers::ActivePicker::Coord {
+            kind: sqyre_ui::pickers::CoordKind::SearchArea,
             search: String::new(),
             value: self.drafts.search_area.clone(),
             cell_pick: Some(
-                pickers::CollectionCellPick::new(prog, name, rows, cols).with_initial_sel(initial),
+                sqyre_ui::pickers::CollectionCellPick::new(prog, name, rows, cols)
+                    .with_initial_sel(initial),
             ),
             scroll_to_selection: false,
         };

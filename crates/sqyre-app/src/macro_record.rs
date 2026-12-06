@@ -1,8 +1,5 @@
 //! Macro recording: capture moves/clicks/keys/waits until Esc, then review/copy.
 
-use crate::action_tooltip::{self, TooltipState};
-use crate::paint_ctx::{CatalogPaint, RecordBridges, TipUiCtx};
-use crate::tree_chrome::{self, RowAction, RowHighlight, RowInteraction};
 use eframe::egui;
 use sqyre_domain::{
     collect_known_variable_names, root_loop, Action, ActionId, ActionKind, CoordinateRef, Macro,
@@ -12,12 +9,15 @@ use sqyre_hotkeys::{
     MacroHotkeyBridge, MacroRecordBridge, MacroRecordEvent, RecordMouseButton, ScreenClickBridge,
 };
 use sqyre_persist::{CatalogView, ProgramCatalog, ProgramPoint};
+use sqyre_ui::action_tooltip::TooltipState;
 use sqyre_ui::help_text as ht;
 use sqyre_ui::icon_cache::IconCache;
 use sqyre_ui::model::SummaryPill;
+use sqyre_ui::paint_ctx::{CatalogPaint, RecordBridges, TipUiCtx};
 use sqyre_ui::preview_tooltip::PreviewTooltipCache;
 use sqyre_ui::record::hotkey::HotkeyRecordUi;
 use sqyre_ui::record::key::KeyRecordUi;
+use sqyre_ui::tree::chrome::{RowAction, RowHighlight, RowInteraction};
 use sqyre_ui::vars::VarTheme;
 use sqyre_ui::widgets::status_banner::StatusBanner;
 use std::collections::{HashMap, HashSet};
@@ -419,7 +419,7 @@ fn paint_review(review: &mut ReviewState, ui: MacroRecordShow<'_>) -> ReviewFram
                     ui.set_max_width(actions_w);
                     let actions: Vec<Action> = draft.root.children().to_vec();
                     for action in &actions {
-                        let interaction = tree_chrome::paint_action_row(
+                        let interaction = sqyre_ui::tree::chrome::paint_action_row(
                             ui,
                             action,
                             CatalogView::new(catalog),
@@ -489,10 +489,10 @@ fn paint_review(review: &mut ReviewState, ui: MacroRecordShow<'_>) -> ReviewFram
         }
         if let Some(action) = draft.root.find_by_id(*aid) {
             let action = action.clone();
-            action_tooltip::ingest_row(tooltip, &action, *interaction, pointer);
+            sqyre_ui::action_tooltip::ingest_row(tooltip, &action, *interaction, pointer);
         }
     }
-    action_tooltip::end_hover_pass(tooltip, any_view_hover);
+    sqyre_ui::action_tooltip::end_hover_pass(tooltip, any_view_hover);
 
     let was_editing = tooltip.is_editing();
     {
@@ -515,7 +515,7 @@ fn paint_review(review: &mut ReviewState, ui: MacroRecordShow<'_>) -> ReviewFram
             compact_program_headers,
             pending_scale,
         };
-        let _ = action_tooltip::show(tooltip, ctx, draft, macros, &mut tip_ui, |_| {});
+        let _ = sqyre_ui::action_tooltip::show(tooltip, ctx, draft, macros, &mut tip_ui, |_| {});
     }
     if was_editing && !tooltip.is_editing() {
         *paint_revision = paint_revision.wrapping_add(1);

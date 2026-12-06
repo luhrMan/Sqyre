@@ -1,7 +1,6 @@
 //! egui shell: load macros from `~/.sqyre`.
 
 mod action_logs_ui;
-mod action_tooltip;
 mod add_action;
 mod app_backends;
 mod app_macro_ops;
@@ -54,12 +53,10 @@ mod overlay_icons {
 mod overlay_context;
 #[cfg(all(feature = "native-runtime", feature = "overlay-buttons"))]
 mod overlay_visibility;
-mod paint_ctx;
 #[cfg(feature = "native-runtime")]
 mod permissions_intro;
 #[cfg(feature = "native-runtime")]
 mod permissions_panel;
-mod pickers;
 #[cfg(feature = "native-runtime")]
 mod pixel_color;
 #[cfg(all(target_os = "android", feature = "native-runtime"))]
@@ -81,7 +78,6 @@ mod sound;
 
 mod app_shell;
 mod tray;
-mod tree_chrome;
 mod tree_clipboard;
 mod tree_history;
 mod tree_state;
@@ -1019,7 +1015,7 @@ impl eframe::App for SqyreApp {
             return;
         }
 
-        action_tooltip::claim_view_tip_scroll(ui.ctx());
+        sqyre_ui::action_tooltip::claim_view_tip_scroll(ui.ctx());
         ui_overlays::show_floating_windows(self, ui.ctx());
 
         // The root viewport is transparent; translucent panel separators sit in
@@ -1097,7 +1093,7 @@ impl SqyreApp {
         &mut self,
         ui: &mut egui::Ui,
     ) -> Option<sqyre_domain::Action> {
-        use paint_ctx::{CatalogPaint, RecordBridges, TipUiCtx};
+        use sqyre_ui::paint_ctx::{CatalogPaint, RecordBridges, TipUiCtx};
         use sqyre_ui::vars::VarTheme;
 
         let catalog = CatalogView::from(&self.workspace.catalog);
