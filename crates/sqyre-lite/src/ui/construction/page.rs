@@ -6,8 +6,7 @@ use egui::{Align2, Area, CentralPanel, Id, Panel, Ui, Vec2};
 use crate::ui::sqyre_scroll_area;
 use crate::ui::ui_vars::DEFAULT_DRAG_SCROLL;
 
-use super::panel::sqyre_side_panel;
-use super::top_toolbar::sqyre_top_toolbar;
+use crate::ui::layout::{sqyre_side_panel, sqyre_top_toolbar};
 
 /// Reusable "Main page" shell. Scaffolding only; region contents are empty.
 ///
