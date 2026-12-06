@@ -25,6 +25,9 @@ notes.md
 /VERSION
 /target/
 /target-dhat/
+# Standalone sqyre-lite crate: own target dir + own lockfile (not a workspace member)
+crates/sqyre-lite/target/
+crates/sqyre-lite/Cargo.lock
 **/*.rs.bk
 
 # Linux packaging build artifacts
