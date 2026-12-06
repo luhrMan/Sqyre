@@ -2,6 +2,7 @@
 
 use crate::help;
 use crate::help_text as ht;
+use crate::layout::{ListOrder, ListRow, ListView};
 use crate::widgets::status_banner::StatusBanner;
 use egui;
 use sqyre_domain::{builtin_variable_catalog, Macro, VariableDecl, VariableType};
@@ -217,45 +218,36 @@ impl VariablesPanelUi {
             let _ = crate::widgets::empty_state(ui, title, body, None, None);
             return ui.cursor().min.y - start;
         }
-        let chrome = ui.cursor().min.y - start;
-        let out = crate::pickers::picker_searchable_scroll(
+        crate::widgets::search_field(
             ui,
             &mut self.runtime_filter,
-            crate::pickers::PickerScrollOpts {
-                footer_reserve: 0.0,
-                trailing: None,
-                below_search: None,
-                id_salt: Some("runtime_vars_scroll"),
-                hint_text: Some("Filter runtime variables…"),
+            crate::widgets::SearchFieldOpts {
+                hint: "Filter runtime variables…",
+                focus_id: None,
                 clearable: true,
                 stable_id: Some(egui::Id::new("runtime_vars_filter")),
-                max_height: Some(max_h.max(crate::layout::metrics::MIN_SCROLL_BODY_H)),
-                use_visible_cap: false,
-            },
-            |ui, q| {
-                crate::layout::enable_dense_row_extend(ui);
-                let filtered: Vec<_> = snap
-                    .iter()
-                    .filter(|(name, value)| {
-                        q.is_empty()
-                            || crate::text::fuzzy_match_fold(q, name)
-                            || crate::text::fuzzy_match_fold(q, value)
-                    })
-                    .collect();
-                if filtered.is_empty() {
-                    crate::widgets::list_vacancy(ui, q, 0, "variables");
-                    return;
-                }
-                for (name, value) in filtered {
-                    ui.horizontal(|ui| {
-                        ui.monospace(name);
-                        ui.label("=");
-                        ui.weak(value);
-                    });
-                }
+                trailing: None,
             },
         );
-        chrome + out.chrome_height + out.content_size.y
+        let chrome = ui.cursor().min.y - start;
+        let q = self.runtime_filter.trim().to_owned();
+        let rows: Vec<ListRow<String>> = snap
+            .into_iter()
+            .map(|(name, value)| {
+                ListRow::new(name.clone(), name)
+                    .keywords([value.clone()])
+                    .trailing(value)
+            })
+            .collect();
+        let shown = rows.iter().filter(|r| r.matches_query(&q)).count();
+        let list_h = hug_height(ui, shown, max_h - chrome);
+        ui.allocate_ui(egui::vec2(crate::layout::visible_width(ui), list_h), |ui| {
+            ListView::<String>::new(egui::Id::new("runtime_vars"), "variables")
+                .order(ListOrder::Given)
+                .query(&q)
+                .show(ui, &rows);
+        });
+        chrome + list_h
     }
 
     /// Paints the Built-ins section; returns its painted height like
@@ -270,27 +262,23 @@ impl VariablesPanelUi {
             .weak(),
         );
         let catalog = builtin_variable_catalog(num_monitors);
-        let list_h = (max_h - 18.0 - 8.0).max(crate::layout::metrics::MIN_SCROLL_BODY_H);
-        let list_w = crate::layout::visible_width(ui);
         let chrome = ui.cursor().min.y - start;
-        let out = crate::layout::sqyre_scroll_area(
-            crate::layout::ScrollAxis::Both,
-            crate::layout::DragScroll::Never,
-        )
-        .max_width((list_w).max(1.0))
-        .max_height((list_h).max(1.0))
-        .show(ui, |ui| {
-            for info in &catalog {
-                ui.horizontal(|ui| {
-                    ui.monospace(&info.name);
-                    // Wrap at the row's remaining width: `ui.horizontal` forces
-                    // Extend on children, which would otherwise report the full
-                    // sentence and trip a useless H-bar for a few px.
-                    ui.add(egui::Label::new(egui::RichText::new(info.description).weak()).wrap());
-                });
-            }
+        let rows: Vec<ListRow<String>> = catalog
+            .iter()
+            .map(|info| {
+                ListRow::new(
+                    info.name.clone(),
+                    format!("{} — {}", info.name, info.description),
+                )
+            })
+            .collect();
+        let list_h = hug_height(ui, rows.len(), max_h - chrome);
+        ui.allocate_ui(egui::vec2(crate::layout::visible_width(ui), list_h), |ui| {
+            ListView::<String>::new(egui::Id::new("builtin_vars"), "built-in variables")
+                .order(ListOrder::Given)
+                .show(ui, &rows);
         });
-        chrome + out.content_size.y
+        chrome + list_h
     }
 
     fn body(&mut self, ui: &mut egui::Ui, macro_: &mut Macro, max_h: f32) -> bool {
@@ -378,56 +366,53 @@ impl VariablesPanelUi {
             (max_h - crate::layout::metrics::MIN_EDITOR_BODY_H - edit_reserve - status_reserve)
                 .max(crate::layout::metrics::MIN_EDITOR_BODY_H);
         let list_w = crate::layout::visible_width(ui);
-        let declared_q = self.declared_filter.trim().to_ascii_lowercase();
-
-        crate::layout::sqyre_scroll_area(
-            crate::layout::ScrollAxis::Both,
-            crate::layout::DragScroll::Never,
-        )
-        .max_width((list_w).max(1.0))
-        .max_height((list_h).max(1.0))
-        .show(ui, |ui| {
-            crate::layout::enable_dense_row_extend(ui);
-            if macro_.variable_decls.is_empty() {
-                crate::widgets::list_vacancy(ui, "", 0, "declared variables");
-                return;
-            }
-            let mut any = false;
-            for (i, d) in macro_.variable_decls.iter().enumerate() {
-                if !declared_q.is_empty()
-                    && !d.name.to_ascii_lowercase().contains(&declared_q)
-                    && !d.description.to_ascii_lowercase().contains(&declared_q)
-                {
-                    continue;
+        let rows: Vec<ListRow<usize>> = macro_
+            .variable_decls
+            .iter()
+            .enumerate()
+            .map(|(i, d)| {
+                let mut trailing = d.type_.as_str().to_owned();
+                if !d.initial_value.trim().is_empty() {
+                    trailing.push_str(&format!(" = {}", d.initial_value));
                 }
-                any = true;
-                let row = ui
-                    .horizontal(|ui| {
-                        ui.monospace(&d.name);
-                        ui.label(d.type_.as_str());
-                        if !d.initial_value.trim().is_empty() {
-                            ui.weak(format!("= {}", d.initial_value));
-                        }
-                        if !d.description.trim().is_empty() {
-                            ui.weak(&d.description);
-                        }
-                    })
-                    .response
-                    .on_hover_text(ht::VARS_ROW_MENU);
-                let menu_id = egui::Id::new(("declared_var_menu", &d.name));
-                crate::widgets::row_context_menu(ui, menu_id, row.rect, Some(&row), |ui| {
-                    if ui.add_enabled(true, egui::Button::new("Edit")).clicked() {
-                        start_edit = Some(i);
+                let hover = if d.description.trim().is_empty() {
+                    ht::VARS_ROW_MENU.to_owned()
+                } else {
+                    format!("{}\n\n{}", d.description, ht::VARS_ROW_MENU)
+                };
+                ListRow::new(i, d.name.clone())
+                    .keywords([d.description.clone()])
+                    .trailing(trailing)
+                    .hover(hover)
+            })
+            .collect();
+        let editing = self.editing.as_ref().and_then(|e| e.index);
+        let q = self.declared_filter.trim().to_owned();
+        let out = ui
+            .allocate_ui(egui::vec2(list_w.max(1.0), list_h.max(1.0)), |ui| {
+                ListView::<usize, DeclaredAction>::new(
+                    egui::Id::new("declared_vars"),
+                    "declared variables",
+                )
+                .order(ListOrder::Given)
+                .query(&q)
+                .selected(editing)
+                .row_menu(|ui, &i| {
+                    if ui.button("Edit").clicked() {
+                        return Some(DeclaredAction::Edit(i));
                     }
-                    if crate::widgets::menu_item_danger(ui, "Remove", true) {
-                        remove_idx = Some(i);
-                    }
-                });
-            }
-            if !any {
-                crate::widgets::list_vacancy(ui, &declared_q, 0, "variables");
-            }
-        });
+                    crate::widgets::menu_item_danger(ui, "Remove", true)
+                        .then_some(DeclaredAction::Remove(i))
+                })
+                .show(ui, &rows)
+            })
+            .inner;
+        // Clicking a row edits it; the row menu also offers Remove.
+        match out.action {
+            Some(DeclaredAction::Edit(i)) => start_edit = Some(i),
+            Some(DeclaredAction::Remove(i)) => remove_idx = Some(i),
+            None => start_edit = out.clicked.or(start_edit),
+        }
 
         if let Some(i) = start_edit {
             if let Some(d) = macro_.variable_decls.get(i).cloned() {
@@ -569,6 +554,20 @@ impl VariablesPanelUi {
     }
 }
 
+/// Declared-variable row menu result.
+enum DeclaredAction {
+    Edit(usize),
+    Remove(usize),
+}
+
+/// List box height that hugs `rows` compact rows, capped at `max_h`.
+fn hug_height(ui: &egui::Ui, rows: usize, max_h: f32) -> f32 {
+    let row_h = crate::layout::RowSize::Compact.height(ui);
+    (rows.max(1) as f32 * row_h)
+        .min(max_h)
+        .max(crate::layout::metrics::MIN_SCROLL_BODY_H.min(max_h.max(row_h)))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -616,6 +615,42 @@ mod tests {
             out.drop_without_applying_deltas();
         }
         (host, last.unwrap())
+    }
+
+    #[test]
+    fn clicking_a_declared_variable_opens_its_edit_form() {
+        use egui_kittest::kittest::Queryable;
+        struct State {
+            panel: VariablesPanelUi,
+            macro_: Macro,
+            runtime: SharedRuntimeVars,
+        }
+        let mut macro_ = Macro::new("m", 0, Vec::new());
+        macro_.upsert_variable(VariableDecl {
+            name: "gold".into(),
+            type_: VariableType::Auto,
+            initial_value: String::new(),
+            description: String::new(),
+        });
+        let mut panel = VariablesPanelUi::default();
+        panel.open_for_tests(false);
+        let mut harness = egui_kittest::Harness::builder()
+            .with_size(egui::vec2(500.0, 600.0))
+            .build_ui_state(
+                |ui, st: &mut State| {
+                    let _ = st.panel.paint(ui, &mut st.macro_, true, &st.runtime, false);
+                },
+                State {
+                    panel,
+                    macro_,
+                    runtime: SharedRuntimeVars::new(),
+                },
+            );
+        harness.run();
+        harness.get_by_label("gold").click();
+        harness.run();
+        let editing = harness.state().panel.editing.as_ref().and_then(|e| e.index);
+        assert_eq!(editing, Some(0));
     }
 
     #[test]
