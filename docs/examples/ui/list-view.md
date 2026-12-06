@@ -39,7 +39,11 @@ so lists and trees share one implementation.
   name). Groups render as collapsible headers with counts and optional icons;
   nested paths nest. Expand/collapse-all acts on groups visible under the active
   filter. A filter hides empty groups and auto-expands groups with matches
-  (without changing the user's own open / closed state). Open / closed state
+  (without changing the user's own open / closed state). A group whose path
+  matches the filter shows all its rows. A list may declare groups that show
+  while empty (Data Editor programs with nothing yet).
+- **Selectable group headers.** A list may make headers selectable (Data Editor
+  program headers select the program); the chevron still opens / closes. Open / closed state
   lasts for the session only; it is not saved to settings.
 - **Group headers have menus.** A group header may carry its own context menu
   (e.g. "Rename tag" on a macro tag folder, "Delete program" on a Data Editor
@@ -90,6 +94,16 @@ so lists and trees share one implementation.
   the hotkey
 - the one where a macro fails validation → the row shows an error badge and the
   hover adds "Validation: …"
+- the one where a Data Editor point row is clicked → that point is selected
+  `Test: crates/sqyre-ui/src/data_editor/lists.rs::clicking_a_point_row_selects_it`
+- the one where All programs scope is on → points sit under an open program
+  header, and clicking the header selects the program
+  `Test: crates/sqyre-ui/src/data_editor/lists.rs::all_programs_scope_groups_points_under_a_selectable_program_header`
+- the one where a program name is typed → that program's rows all show
+  `Test: crates/sqyre-ui/src/layout/list_view.rs::group_name_match_reveals_all_its_rows`
+- the one where the selection sits in a closed group and scroll is requested →
+  the group opens
+  `Test: crates/sqyre-ui/src/layout/list_view.rs::scroll_to_selected_opens_the_rows_group`
 - the one where ↓ is pressed in the Data Editor entity list → the next entity is
   selected and scrolled into view
 - the one where the Settings section list is filtered to nothing → it shows the
@@ -128,7 +142,7 @@ Lists to migrate and what each hand-rolls today:
 | List | Search | Groups | Badge | Menu | Thumbs | Scroll-to |
 |------|--------|--------|-------|------|--------|-----------|
 | Macro list (`sqyre-app/src/ui_macro_list.rs`) | ✓ | tag folders | validation | Duplicate / Delete | program icons on folders | `RowNav` |
-| Data Editor entities / programs / overlay buttons (`sqyre-ui/src/data_editor/lists.rs`) | ✓ (toolbar) | program groups | — | Delete | overlay faces, previews on hover | `Cell` flags |
+| ~~Data Editor entities / programs / overlay buttons~~ — on `ListView` (Items / Match Check stay grids) | | | | | | |
 | ~~Settings sections~~ — on `ListView` | | | | | | |
 | Data Editor tab nav (`sqyre-ui/src/data_editor/mod.rs`) | — | sections | — | — | — | — |
 | Picker modals (`sqyre-ui/src/pickers/{modal,nav_list,coord_list}.rs`) | ✓ | programs | — | — | — | `maybe_scroll_to` |
