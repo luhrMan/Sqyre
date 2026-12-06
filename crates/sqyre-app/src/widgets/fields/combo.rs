@@ -158,9 +158,9 @@ pub(super) fn show_flush_combo_scroll<R>(
 ) -> R {
     ui.set_max_height(max_height);
     ui.set_min_width(ui.available_width());
-    sqyre_widgets::sqyre_scroll_area(
-        sqyre_widgets::ScrollAxis::Vertical,
-        sqyre_widgets::DragScroll::Never,
+    sqyre_ui::layout::sqyre_scroll_area(
+        sqyre_ui::layout::ScrollAxis::Vertical,
+        sqyre_ui::layout::DragScroll::Never,
     )
     .show(ui, |ui| {
         ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);

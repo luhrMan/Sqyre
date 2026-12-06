@@ -77,9 +77,9 @@ impl PermissionsIntro {
             let scroll_h =
                 (layout.bounds.height() - layout.margin.y - ui.min_rect().height() - footer_h)
                     .max(ui.spacing().interact_size.y);
-            (sqyre_widgets::sqyre_scroll_area(
-                sqyre_widgets::ScrollAxis::Vertical,
-                sqyre_widgets::DragScroll::Never,
+            (sqyre_ui::layout::sqyre_scroll_area(
+                sqyre_ui::layout::ScrollAxis::Vertical,
+                sqyre_ui::layout::DragScroll::Never,
             )
             .id_salt("sqyre_permissions_intro_body")
             // Modal width is fixed; shrinking X would float the V-bar

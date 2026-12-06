@@ -11,7 +11,7 @@ use sqyre_domain::{action_type_table, Macro};
 #[cfg(test)]
 use sqyre_persist::ProgramCatalog;
 use sqyre_persist::{CatalogView, OverlayButtonConfig};
-use sqyre_ui_model::action_picker_category;
+use sqyre_ui::model::action_picker_category;
 
 const WINDOW_ID: &str = "sqyre_command_palette";
 const MAX_VISIBLE_ROWS: usize = 8;
@@ -232,9 +232,9 @@ impl CommandPaletteUi {
                 - ui.spacing().window_margin.bottomf();
             let list_h = (rows * row_pitch).min(screen_room.max(row_pitch));
             let list_w = crate::widgets::visible_width(ui);
-            sqyre_widgets::sqyre_scroll_area(
-                sqyre_widgets::ScrollAxis::Both,
-                sqyre_widgets::DragScroll::Never,
+            sqyre_ui::layout::sqyre_scroll_area(
+                sqyre_ui::layout::ScrollAxis::Both,
+                sqyre_ui::layout::DragScroll::Never,
             )
             .max_width((list_w).max(1.0))
             .max_height((list_h).max(1.0))

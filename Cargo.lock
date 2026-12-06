@@ -5262,13 +5262,11 @@ dependencies = [
  "sqyre-ports",
  "sqyre-probe",
  "sqyre-serialize",
- "sqyre-ui-model",
- "sqyre-ui-theme",
+ "sqyre-ui",
  "sqyre-update",
  "sqyre-validate",
  "sqyre-varref",
  "sqyre-vision",
- "sqyre-widgets",
  "tempfile",
  "thiserror 2.0.21",
  "tray-icon",
@@ -5394,8 +5392,7 @@ dependencies = [
  "sqyre-hotkeys",
  "sqyre-persist",
  "sqyre-ports",
- "sqyre-ui-theme",
- "sqyre-widgets",
+ "sqyre-ui",
  "thiserror 2.0.21",
  "wayland-client",
  "wayland-protocols-wlr",
@@ -5463,19 +5460,14 @@ dependencies = [
 ]
 
 [[package]]
-name = "sqyre-ui-model"
-version = "0.1.0"
-dependencies = [
- "parking_lot 0.13.0",
- "sqyre-domain",
- "sqyre-varref",
-]
-
-[[package]]
-name = "sqyre-ui-theme"
+name = "sqyre-ui"
 version = "0.1.0"
 dependencies = [
  "egui",
+ "egui-phosphor",
+ "parking_lot 0.13.0",
+ "sqyre-domain",
+ "sqyre-varref",
 ]
 
 [[package]]
@@ -5530,15 +5522,6 @@ dependencies = [
  "sqyre-ports",
  "tempfile",
  "thiserror 2.0.21",
-]
-
-[[package]]
-name = "sqyre-widgets"
-version = "0.1.0"
-dependencies = [
- "egui",
- "egui-phosphor",
- "sqyre-ui-theme",
 ]
 
 [[package]]

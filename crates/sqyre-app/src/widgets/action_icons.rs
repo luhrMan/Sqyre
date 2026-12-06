@@ -4,7 +4,7 @@ use eframe::egui::{
     pos2, vec2, Color32, FontFamily, FontId, Painter, Pos2, Rect, Shape, Stroke, StrokeKind,
 };
 use sqyre_domain::{Action, ActionKind, MouseButton, PressState};
-use sqyre_ui_model::looks_like_var_ref;
+use sqyre_ui::model::looks_like_var_ref;
 
 /// Segments per quarter circle on the mouse body outline.
 const ARC_STEPS: usize = 6;

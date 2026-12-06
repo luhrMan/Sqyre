@@ -6,7 +6,7 @@ use eframe::egui::{
 };
 use egui::text_selection::CCursorRange;
 use sqyre_domain::{is_known_variable, KnownVariableNames};
-use sqyre_ui_model::{action_pastel_color, nested_var_ref_color, SummaryPill};
+use sqyre_ui::model::{action_pastel_color, nested_var_ref_color, SummaryPill};
 use sqyre_validate::EntryValidation;
 
 use crate::paint_ctx::VarTheme;
@@ -553,9 +553,9 @@ pub(crate) fn show_autocomplete_popup(
         .show(|ui| {
             ui.set_min_width(popup_width);
             ui.set_max_height(max_height);
-            sqyre_widgets::sqyre_scroll_area(
-                sqyre_widgets::ScrollAxis::Both,
-                sqyre_widgets::DragScroll::Never,
+            sqyre_ui::layout::sqyre_scroll_area(
+                sqyre_ui::layout::ScrollAxis::Both,
+                sqyre_ui::layout::DragScroll::Never,
             )
             .max_width((popup_width).max(1.0))
             .max_height((max_height).max(1.0))

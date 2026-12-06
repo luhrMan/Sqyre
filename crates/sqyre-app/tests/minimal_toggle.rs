@@ -1,7 +1,7 @@
 //! Full `egui_kittest` coverage for the minimal toggle base widget.
 
 use egui_kittest::kittest::Queryable;
-use sqyre_widgets::minimal_toggle::{minimal_toggle, MinimalToggleModel};
+use sqyre_ui::widgets::minimal_toggle::{minimal_toggle, MinimalToggleModel};
 
 struct MinimalToggleApp {
     model: MinimalToggleModel,

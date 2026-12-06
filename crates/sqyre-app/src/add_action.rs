@@ -14,7 +14,7 @@ use eframe::egui::{
 use sqyre_domain::{action_templates, action_type_label, blank_action, Action, ActionTemplate};
 use sqyre_persist::UserSettings;
 use sqyre_serialize::{action_from_map, action_to_map};
-use sqyre_ui_model::{
+use sqyre_ui::model::{
     action_icon_glyph, action_pastel_color, ordered_action_templates, ActionPickerSort,
 };
 use sqyre_validate::validate_action_persist;
@@ -322,9 +322,9 @@ impl AddActionPicker {
 
             let list_h = pickers::popup_scroll_max_height(ui, 0.0);
             let list_w = crate::widgets::visible_width(ui);
-            sqyre_widgets::sqyre_scroll_area(
-                sqyre_widgets::ScrollAxis::Both,
-                sqyre_widgets::DragScroll::Never,
+            sqyre_ui::layout::sqyre_scroll_area(
+                sqyre_ui::layout::ScrollAxis::Both,
+                sqyre_ui::layout::DragScroll::Never,
             )
             .max_width((list_w).max(1.0))
             .max_height((list_h).max(1.0))
@@ -579,9 +579,9 @@ impl AddActionPicker {
                 }
                 let list_h = pickers::popup_scroll_max_height(ui, 0.0);
                 let list_w = crate::widgets::visible_width(ui);
-                sqyre_widgets::sqyre_scroll_area(
-                    sqyre_widgets::ScrollAxis::Both,
-                    sqyre_widgets::DragScroll::Never,
+                sqyre_ui::layout::sqyre_scroll_area(
+                    sqyre_ui::layout::ScrollAxis::Both,
+                    sqyre_ui::layout::DragScroll::Never,
                 )
                 .max_width((list_w).max(1.0))
                 .max_height((list_h).max(1.0))

@@ -1,14 +1,14 @@
-//! Scroll helpers for panels, floaters, and pickers; construction goes through `sqyre_widgets::sqyre_scroll_area`.
+//! Scroll helpers for panels, floaters, and pickers; construction goes through `sqyre_ui::layout::sqyre_scroll_area`.
 //!
-//! Prefer these over ad-hoc `sqyre_widgets::sqyre_scroll_area(sqyre_widgets::ScrollAxis::Vertical, sqyre_widgets::DragScroll::Never)` / `::both()` so drag-scroll,
+//! Prefer these over ad-hoc `sqyre_ui::layout::sqyre_scroll_area(sqyre_ui::layout::ScrollAxis::Vertical, sqyre_ui::layout::DragScroll::Never)` / `::both()` so drag-scroll,
 //! viewport caps, and horizontal overflow stay consistent.
 //!
 //! # When to use which
 //!
 //! | Helper | Use |
 //! |--------|-----|
-//! | `sqyre_widgets::sqyre_scroll_area(ScrollAxis::Both, …)` | Default for lists, forms, floater bodies — both axes; H-bar when content is wider |
-//! | `sqyre_widgets::sqyre_scroll_area(ScrollAxis::Vertical, …)` | Intentional V-only: wrapping grids, tip bodies capped with wrap, surfaces that clip rows |
+//! | `sqyre_ui::layout::sqyre_scroll_area(ScrollAxis::Both, …)` | Default for lists, forms, floater bodies — both axes; H-bar when content is wider |
+//! | `sqyre_ui::layout::sqyre_scroll_area(ScrollAxis::Vertical, …)` | Intentional V-only: wrapping grids, tip bodies capped with wrap, surfaces that clip rows |
 //! | [`show_overflow`] | Chrome painted directly when it fits; both-axis scroll only after a measured overflow |
 //!
 //! For dense single-line rows that must not wrap, call [`enable_dense_row_extend`]
@@ -19,7 +19,7 @@
 use egui::containers::scroll_area::DragScroll;
 
 /// Scroll source for areas that implement their own drag-scroll (e.g. macro tree).
-pub use sqyre_widgets::SCROLL_SOURCE_NO_DRAG;
+pub use sqyre_ui::layout::SCROLL_SOURCE_NO_DRAG;
 
 /// Bidirectional scroll that fills a capped viewport without expanding the parent.
 ///
@@ -35,7 +35,7 @@ pub fn show_dialog_scroll_mod<R>(
     add_contents: impl FnOnce(&mut egui::Ui) -> R,
 ) -> egui::containers::scroll_area::ScrollAreaOutput<R> {
     modify(
-        sqyre_widgets::sqyre_scroll_area(sqyre_widgets::ScrollAxis::Both, DragScroll::Never)
+        sqyre_ui::layout::sqyre_scroll_area(sqyre_ui::layout::ScrollAxis::Both, DragScroll::Never)
             .max_width(max_w.max(1.0))
             .max_height(max_h.max(1.0)),
     )
@@ -183,9 +183,9 @@ pub fn show_overflow<R>(
         } else {
             remembered.y.max(row)
         };
-        let out = sqyre_widgets::sqyre_scroll_area(
-            sqyre_widgets::ScrollAxis::Both,
-            sqyre_widgets::DragScroll::Never,
+        let out = sqyre_ui::layout::sqyre_scroll_area(
+            sqyre_ui::layout::ScrollAxis::Both,
+            sqyre_ui::layout::DragScroll::Never,
         )
         .id_salt(id)
         .scroll_source(SCROLL_SOURCE_NO_DRAG)
@@ -430,9 +430,9 @@ mod tests {
                     egui::Rect::from_min_size(content.min, egui::vec2(200.0, content.height()));
                 let mut column_ui = ui.new_child(egui::UiBuilder::new().max_rect(column));
                 let avail_max = column_ui.available_rect_before_wrap().max;
-                let out = sqyre_widgets::sqyre_scroll_area(
-                    sqyre_widgets::ScrollAxis::Vertical,
-                    sqyre_widgets::DragScroll::Never,
+                let out = sqyre_ui::layout::sqyre_scroll_area(
+                    sqyre_ui::layout::ScrollAxis::Vertical,
+                    sqyre_ui::layout::DragScroll::Never,
                 )
                 .auto_shrink([false, false])
                 .show(&mut column_ui, |ui| {

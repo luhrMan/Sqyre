@@ -1,7 +1,7 @@
-//! Sqyre UI chrome: display params, tree summary pills, action colors and glyphs.
+//! Presentation model: display params, tree summary pills, action colors and glyphs.
 //!
 //! Semantic variable bindings ([`sqyre_domain::BindingRole`],
-//! [`sqyre_domain::VariableBinding`]) stay in `sqyre-domain`; this crate only
+//! [`sqyre_domain::VariableBinding`]) stay in `sqyre-domain`; this module only
 //! adds presentation (pill/tree/color) on top.
 
 mod action_picker;

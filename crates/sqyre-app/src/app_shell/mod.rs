@@ -138,7 +138,8 @@ pub fn shell_page_tabs(ui: &mut egui::Ui, active: Page, out: &mut Option<Page>) 
     ui.horizontal(|ui| {
         for (target, icon, name) in Page::NAV_TARGETS {
             let selected = *target == active;
-            if sqyre_widgets::sqyre_frameless_button_selected(ui, icon, name, selected).clicked()
+            if sqyre_ui::widgets::sqyre_frameless_button_selected(ui, icon, name, selected)
+                .clicked()
                 && !selected
             {
                 *out = Some(*target);
@@ -147,7 +148,7 @@ pub fn shell_page_tabs(ui: &mut egui::Ui, active: Page, out: &mut Option<Page>) 
     });
 }
 
-/// Shared shell (`sqyre_widgets::sqyre_main_page`): top toolbar + push left +
+/// Shared shell (`sqyre_ui::layout::sqyre_main_page`): top toolbar + push left +
 /// right + central + floating; collect-then-apply. All three `Page`s use the
 /// same constructors; only page contents + `add_left_bottom` differ.
 pub fn show_panels(app: &mut crate::SqyreApp, ui: &mut egui::Ui) {
@@ -173,14 +174,14 @@ pub fn show_panels(app: &mut crate::SqyreApp, ui: &mut egui::Ui) {
         crate::window_frame::top_bar_window_drag(ui, ui.max_rect());
     }
 
-    sqyre_widgets::sqyre_main_page(
+    sqyre_ui::layout::sqyre_main_page(
         ui,
         egui::Id::new("app_top_bar").with("shell"),
         &mut left,
         &mut right,
         app,
-        sqyre_widgets::ShellSlots {
-            toolbar: sqyre_widgets::ToolbarSlots {
+        sqyre_ui::layout::ShellSlots {
+            toolbar: sqyre_ui::layout::ToolbarSlots {
                 // top toolbar: page-specific row1 (permanents via sqyre_top_toolbar shared)
                 add_row1: Box::new(|ui, app| crate::ui_toolbar::app_top_row1(app, ui)),
                 // permanent brand (top-left)
@@ -192,7 +193,7 @@ pub fn show_panels(app: &mut crate::SqyreApp, ui: &mut egui::Ui) {
                     crate::ui_toolbar::app_top_window(app, ui, undecorated)
                 }),
                 // page-specific row 2 middle defaults to empty
-                ..sqyre_widgets::ToolbarSlots::empty()
+                ..sqyre_ui::layout::ToolbarSlots::empty()
             },
             // add_center
             add_center: Box::new(|ui, app| match mode {
@@ -206,7 +207,7 @@ pub fn show_panels(app: &mut crate::SqyreApp, ui: &mut egui::Ui) {
                     crate::ui_toolbar::footer_floats(app, ui);
                 }
             }),
-            left: sqyre_widgets::PanelSlots {
+            left: sqyre_ui::layout::PanelSlots {
                 add_top: None,
                 // page-specific left nav; persistent page tab strip in bottom bar
                 add_middle: Box::new(|ui, app| match mode {
@@ -295,18 +296,18 @@ mod tests {
             crate::theme::apply(ui.ctx());
             let mut left = self.left_open;
             let mut right = self.right_open;
-            sqyre_widgets::sqyre_main_page(
+            sqyre_ui::layout::sqyre_main_page(
                 ui,
                 egui::Id::new("fixture"),
                 &mut left,
                 &mut right,
                 self,
-                sqyre_widgets::ShellSlots {
-                    toolbar: sqyre_widgets::ToolbarSlots::empty(),
-                    left: sqyre_widgets::PanelSlots::middle(|ui, _a| {
+                sqyre_ui::layout::ShellSlots {
+                    toolbar: sqyre_ui::layout::ToolbarSlots::empty(),
+                    left: sqyre_ui::layout::PanelSlots::middle(|ui, _a| {
                         ui.label("left child");
                     }),
-                    right: sqyre_widgets::PanelSlots::middle(|ui, _a| {
+                    right: sqyre_ui::layout::PanelSlots::middle(|ui, _a| {
                         ui.label("right child");
                         ui.allocate_space(ui.available_size());
                     }),

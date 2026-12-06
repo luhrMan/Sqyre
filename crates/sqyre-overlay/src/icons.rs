@@ -30,10 +30,10 @@ impl OverlayPaintStyle {
                 sqyre_persist::MIN_OVERLAY_BORDER_WIDTH,
                 sqyre_persist::MAX_OVERLAY_BORDER_WIDTH,
             ),
-            border: sqyre_ui_theme::rgba(btn.border_rgba()),
-            bg: sqyre_ui_theme::rgba(btn.bg_rgba()),
-            icon: sqyre_ui_theme::rgba(btn.icon_rgba()),
-            icon_hover: sqyre_ui_theme::rgba(btn.icon_hover_rgba()),
+            border: sqyre_ui::theme::rgba(btn.border_rgba()),
+            bg: sqyre_ui::theme::rgba(btn.bg_rgba()),
+            icon: sqyre_ui::theme::rgba(btn.icon_rgba()),
+            icon_hover: sqyre_ui::theme::rgba(btn.icon_hover_rgba()),
             brand: btn.id == QUICK_ACCESS_HUB_ID || icon_id == QUICK_ACCESS_HUB_ICON,
         }
     }
@@ -187,7 +187,7 @@ pub(crate) fn paint_glyph_contents(
         } else {
             style.icon
         };
-        sqyre_ui_theme::paint_text_centered(
+        sqyre_ui::theme::paint_text_centered(
             ui,
             icon_rect,
             icon.glyph,
@@ -349,12 +349,12 @@ pub(crate) fn icon_glyph_button(
 ) -> egui::Response {
     let (rect, response) = ui.allocate_exact_size(egui::vec2(size, size), egui::Sense::click());
     paint_picker_chrome(ui, rect, selected, response.hovered());
-    sqyre_ui_theme::paint_text_centered(
+    sqyre_ui::theme::paint_text_centered(
         ui,
         rect,
         icon.glyph,
         glyph_font_id((size * 0.48).round()),
-        sqyre_ui_theme::accent(),
+        sqyre_ui::theme::accent(),
     );
     response.on_hover_text(icon.label)
 }
@@ -404,16 +404,16 @@ fn paint_overlay_chrome(
 
 fn paint_picker_chrome(ui: &mut egui::Ui, rect: egui::Rect, selected: bool, hovered: bool) {
     let fill = if selected {
-        sqyre_ui_theme::accent_dim()
+        sqyre_ui::theme::accent_dim()
     } else if hovered {
-        sqyre_ui_theme::chip_fill()
+        sqyre_ui::theme::chip_fill()
     } else {
-        sqyre_ui_theme::frame_fill()
+        sqyre_ui::theme::frame_fill()
     };
     let stroke = if selected || hovered {
-        egui::Stroke::new(1.5, sqyre_ui_theme::accent())
+        egui::Stroke::new(1.5, sqyre_ui::theme::accent())
     } else {
-        sqyre_ui_theme::inner_stroke()
+        sqyre_ui::theme::inner_stroke()
     };
     ui.painter()
         .rect_filled(rect, egui::CornerRadius::same(8), fill);
@@ -478,7 +478,7 @@ pub fn show_icon_picker_grid(
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             if ui
                 .add_enabled_ui(!search.is_empty(), |ui| {
-                    sqyre_widgets::clear_icon_button(ui, "Clear search").clicked()
+                    sqyre_ui::widgets::clear_icon_button(ui, "Clear search").clicked()
                 })
                 .inner
             {
@@ -528,9 +528,9 @@ pub fn show_icon_picker_grid(
     // (not the full icon catalog). auto_shrink x=true keeps width ≤ parent so
     // Resize can shrink the window. Vertical-only: icons wrap (no H-scroll).
     // Scroll helper removed; raw egui `ScrollArea`. Spacing left to egui defaults.
-    sqyre_widgets::sqyre_scroll_area(
-        sqyre_widgets::ScrollAxis::Vertical,
-        sqyre_widgets::DragScroll::Never,
+    sqyre_ui::layout::sqyre_scroll_area(
+        sqyre_ui::layout::ScrollAxis::Vertical,
+        sqyre_ui::layout::DragScroll::Never,
     )
     .max_width(view.x)
     .max_height(view.y)
@@ -590,10 +590,10 @@ mod tests {
         let s = OverlayPaintStyle::from_config(&OverlayButtonConfig::new("style", ""));
         assert!((s.corner_radius - 8.0).abs() < f32::EPSILON);
         assert!((s.border_width - 1.5).abs() < f32::EPSILON);
-        assert_eq!(s.border, sqyre_ui_theme::PRIMARY);
+        assert_eq!(s.border, sqyre_ui::theme::PRIMARY);
         assert_eq!(s.bg.a(), 0);
         assert_eq!(s.icon, Color32::from_rgb(0xf5, 0xe6, 0xc0));
-        assert_eq!(s.icon_hover, sqyre_ui_theme::PRIMARY);
+        assert_eq!(s.icon_hover, sqyre_ui::theme::PRIMARY);
         assert!(!s.brand);
     }
 

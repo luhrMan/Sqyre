@@ -1,23 +1,11 @@
-//! Shared egui widgets for `sqyre-app`, `sqyre-overlay`, and Android.
-//!
-//! Portable core below both apps (crate arrow `app`/`overlay` -> `sqyre-widgets`).
-//! No app or overlay types. See `docs/examples/ui/`.
+//! Buttons, toggles, confirm rows, and other shared egui controls.
 
-pub mod focus_nav;
 pub mod minimal_toggle;
 pub mod nav;
-pub mod scroll;
-pub mod shell;
 
-pub use egui::scroll_area::DragScroll;
 pub use nav::{
     sqyre_frameless_button, sqyre_frameless_button_selected, sqyre_nav_button,
     sqyre_nav_button_selected,
-};
-pub use scroll::{sqyre_scroll_area, ScrollAxis, SCROLL_SOURCE_NO_DRAG};
-pub use shell::{
-    float_bottom_right, sqyre_main_page, sqyre_side_panel, sqyre_top_toolbar, PanelSlots,
-    ShellSlots, ToolbarSlots, MAX_SIDE_FRAC, MIN_SIDE_FRAC, SIDE_DEFAULT_W,
 };
 
 // Scroll helpers + `SCROLL_SOURCE` + `with_item_spacing` removed; use raw
@@ -74,7 +62,7 @@ pub enum ConfirmChoice {
 /// Consume Esc only when `ui` is in the top window / popup (or a tooltip), so one
 /// press closes one surface instead of whichever window painted first.
 pub fn consume_escape(ui: &mut egui::Ui) -> bool {
-    focus_nav::is_top_layer(ui.ctx(), ui.layer_id())
+    crate::layout::focus_nav::is_top_layer(ui.ctx(), ui.layer_id())
         && ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape))
 }
 
@@ -84,8 +72,8 @@ pub fn consume_escape(ui: &mut egui::Ui) -> bool {
 pub fn poll_confirm_keys(ui: &mut egui::Ui) -> ConfirmCancel {
     if consume_escape(ui) {
         ConfirmCancel::Cancel
-    } else if focus_nav::is_top_layer(ui.ctx(), ui.layer_id())
-        && !focus_nav::focused_in_layer(ui.ctx(), ui.layer_id())
+    } else if crate::layout::focus_nav::is_top_layer(ui.ctx(), ui.layer_id())
+        && !crate::layout::focus_nav::focused_in_layer(ui.ctx(), ui.layer_id())
         && ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Enter))
     {
         ConfirmCancel::Confirm
@@ -98,7 +86,7 @@ fn confirm_button(ui: &mut egui::Ui, label: &str, kind: ConfirmKind) -> egui::Re
     match kind {
         ConfirmKind::Primary => ui.button(label),
         ConfirmKind::Destructive => {
-            ui.button(egui::RichText::new(label).color(sqyre_ui_theme::MACRO_STOP))
+            ui.button(egui::RichText::new(label).color(crate::theme::MACRO_STOP))
         }
     }
 }
@@ -177,8 +165,8 @@ fn poll_save_keys(ui: &mut egui::Ui, save_enabled: bool) -> SaveCancel {
     if consume_escape(ui) {
         SaveCancel::Cancel
     } else if save_enabled
-        && focus_nav::is_top_layer(ui.ctx(), ui.layer_id())
-        && !focus_nav::focused_in_layer(ui.ctx(), ui.layer_id())
+        && crate::layout::focus_nav::is_top_layer(ui.ctx(), ui.layer_id())
+        && !crate::layout::focus_nav::focused_in_layer(ui.ctx(), ui.layer_id())
         && ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Enter))
     {
         SaveCancel::Save
@@ -258,7 +246,7 @@ pub fn paint_keyboard_focus_ring(ui: &egui::Ui, rect: egui::Rect, response: &egu
     ui.painter().rect_stroke(
         rect.expand(1.5),
         egui::CornerRadius::same(4),
-        egui::Stroke::new(2.0, sqyre_ui_theme::accent()),
+        egui::Stroke::new(2.0, crate::theme::accent()),
         egui::StrokeKind::Outside,
     );
 }
@@ -327,13 +315,13 @@ pub fn icon_toggle(
         icon_btn_font(ui)
     };
     let fg = if *selected {
-        sqyre_ui_theme::accent()
+        crate::theme::accent()
     } else if enabled {
         visuals.text_color()
     } else {
         visuals.text_color().gamma_multiply(0.55)
     };
-    sqyre_ui_theme::paint_text_centered(ui, rect, glyph, font_id, fg);
+    crate::theme::paint_text_centered(ui, rect, glyph, font_id, fg);
     paint_keyboard_focus_ring(ui, rect, &response);
     let selected_now = *selected;
     response.widget_info(|| {
@@ -394,7 +382,7 @@ pub fn cancel_icon_button(ui: &mut egui::Ui, tip: &str) -> egui::Response {
         ui,
         egui_phosphor::regular::X,
         tip,
-        Some(sqyre_ui_theme::MACRO_STOP),
+        Some(crate::theme::MACRO_STOP),
     )
 }
 
@@ -405,7 +393,7 @@ pub fn clear_icon_button(ui: &mut egui::Ui, tip: &str) -> egui::Response {
         ui,
         egui_phosphor::regular::ERASER,
         tip,
-        Some(sqyre_ui_theme::MACRO_STOP),
+        Some(crate::theme::MACRO_STOP),
     )
 }
 
@@ -417,7 +405,7 @@ pub fn confirm_icon_button(ui: &mut egui::Ui, tip: &str) -> egui::Response {
         ui,
         egui_phosphor::regular::CHECK,
         tip,
-        Some(sqyre_ui_theme::MACRO_START),
+        Some(crate::theme::MACRO_START),
     )
 }
 
@@ -434,7 +422,7 @@ pub fn icon_button_inner(
     paint_icon_button_chrome(ui, rect, &response);
     let visuals = ui.style().interact(&response);
     let fg = color.unwrap_or(visuals.text_color());
-    sqyre_ui_theme::paint_text_centered(ui, rect, glyph, font_id, fg);
+    crate::theme::paint_text_centered(ui, rect, glyph, font_id, fg);
     paint_keyboard_focus_ring(ui, rect, &response);
     // Paired label→focus must not run when this button owns the press (entity
     // pick lead); otherwise focus lands on the next focusable sibling.
@@ -547,7 +535,7 @@ pub fn dirty_action_button(ui: &mut egui::Ui, tip: &str, enabled: bool) -> egui:
     let font_id = icon_btn_font(ui);
     let galley = ui
         .painter()
-        .layout_no_wrap(glyph.to_owned(), font_id, sqyre_ui_theme::accent());
+        .layout_no_wrap(glyph.to_owned(), font_id, crate::theme::accent());
     let size = egui::Vec2::new(
         galley.size().x + pad.x + pad.x,
         (galley.size().y + pad.y + pad.y).max(ui.spacing().interact_size.y),
@@ -560,18 +548,18 @@ pub fn dirty_action_button(ui: &mut egui::Ui, tip: &str, enabled: bool) -> egui:
     painter.extend(glow_halo_shapes(
         rect,
         rounding,
-        sqyre_ui_theme::accent(),
+        crate::theme::accent(),
         pulse,
     ));
 
     // Opaque body covers the halo center so nothing shows through the label.
     let tint = 0.12 + pulse * 0.22;
     let fill = egui::Color32::from_rgb(
-        ((1.0 - tint) * base_fill.r() as f32 + tint * sqyre_ui_theme::accent().r() as f32).round()
+        ((1.0 - tint) * base_fill.r() as f32 + tint * crate::theme::accent().r() as f32).round()
             as u8,
-        ((1.0 - tint) * base_fill.g() as f32 + tint * sqyre_ui_theme::accent().g() as f32).round()
+        ((1.0 - tint) * base_fill.g() as f32 + tint * crate::theme::accent().g() as f32).round()
             as u8,
-        ((1.0 - tint) * base_fill.b() as f32 + tint * sqyre_ui_theme::accent().b() as f32).round()
+        ((1.0 - tint) * base_fill.b() as f32 + tint * crate::theme::accent().b() as f32).round()
             as u8,
     );
     // Keep stroke width fixed — animating Inside stroke width can tessellate a midline.
@@ -579,10 +567,10 @@ pub fn dirty_action_button(ui: &mut egui::Ui, tip: &str, enabled: bool) -> egui:
     let stroke = if response.has_focus() {
         egui::Stroke::NONE
     } else {
-        egui::Stroke::new(1.0, sqyre_ui_theme::accent())
+        egui::Stroke::new(1.0, crate::theme::accent())
     };
     painter.rect(rect, rounding, fill, stroke, egui::StrokeKind::Inside);
-    sqyre_ui_theme::paint_galley_centered(ui, rect, galley, sqyre_ui_theme::accent());
+    crate::theme::paint_galley_centered(ui, rect, galley, crate::theme::accent());
     paint_keyboard_focus_ring(ui, rect, &response);
     response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, tip));
     response.on_hover_text(tip)

@@ -10,7 +10,7 @@ use crate::pickers::{self, ActivePicker};
 use crate::widgets::SaveCancel;
 use eframe::egui::{self, Key, Order, Vec2};
 use sqyre_domain::{action_type_label, Action, ActionId, Macro};
-use sqyre_ui_model::action_pastel_color;
+use sqyre_ui::model::action_pastel_color;
 
 pub(super) fn edit_tip_area_id(action_id: ActionId) -> egui::Id {
     // Bump salt when changing default/min/max sizing so persisted locked sizes are discarded.

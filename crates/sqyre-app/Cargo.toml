@@ -48,9 +48,7 @@ egui_ltreeview = { workspace = true }
 image = { workspace = true }
 resvg = { workspace = true }
 sqyre-domain = { path = "../sqyre-domain" }
-sqyre-ui-model = { path = "../sqyre-ui-model" }
-sqyre-ui-theme = { path = "../sqyre-ui-theme" }
-sqyre-widgets = { path = "../sqyre-widgets" }
+sqyre-ui = { path = "../sqyre-ui" }
 sqyre-ports = { path = "../sqyre-ports" }
 sqyre-persist = { path = "../sqyre-persist" }
 sqyre-validate = { path = "../sqyre-validate" }

@@ -9,8 +9,8 @@ pub fn add_left(app: &mut SqyreApp, ui: &mut egui::Ui) {
     app.settings_ui.paint_nav(ui);
 }
 
-pub fn right_panel() -> sqyre_widgets::PanelSlots<'static, SqyreApp> {
-    sqyre_widgets::PanelSlots::middle(|_ui: &mut egui::Ui, _app: &mut SqyreApp| {})
+pub fn right_panel() -> sqyre_ui::layout::PanelSlots<'static, SqyreApp> {
+    sqyre_ui::layout::PanelSlots::middle(|_ui: &mut egui::Ui, _app: &mut SqyreApp| {})
 }
 
 pub fn central(app: &mut SqyreApp, ui: &mut egui::Ui) {

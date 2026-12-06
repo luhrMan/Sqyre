@@ -20,7 +20,7 @@ use sqyre_persist::{
     DEFAULT_BACKUP_INTERVAL_HOURS, DEFAULT_BACKUP_MAX_KEEP, MAX_BACKUP_INTERVAL_HOURS,
     MAX_BACKUP_MAX_KEEP, MIN_BACKUP_INTERVAL_HOURS, MIN_BACKUP_MAX_KEEP,
 };
-use sqyre_ui_model::{clear_all_custom_action_colors, set_custom_action_color};
+use sqyre_ui::model::{clear_all_custom_action_colors, set_custom_action_color};
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -294,7 +294,7 @@ impl SettingsUi {
         ctx.set_zoom_factor(scale);
 
         // Accent feeds `theme::apply` visuals and every `theme::accent()` draw.
-        sqyre_ui_theme::set_accent(
+        sqyre_ui::theme::set_accent(
             sqyre_domain::parse_hex_color(settings.ui.accent_color.trim())
                 .map(|[r, g, b, _]| [r, g, b]),
         );
@@ -461,9 +461,9 @@ impl SettingsUi {
             self.active_section = visible[0];
         }
         let permissions_missing = self.permissions_missing();
-        sqyre_widgets::sqyre_scroll_area(
-            sqyre_widgets::ScrollAxis::Vertical,
-            sqyre_widgets::DragScroll::Never,
+        sqyre_ui::layout::sqyre_scroll_area(
+            sqyre_ui::layout::ScrollAxis::Vertical,
+            sqyre_ui::layout::DragScroll::Never,
         )
         .id_salt("settings_sections")
         .show(ui, |ui| {

@@ -7,7 +7,7 @@
 //! on the menu itself does.
 
 use eframe::egui::{self, Color32, Stroke};
-use sqyre_widgets::{clear_icon_button_took_pointer, take_icon_button_took_pointer};
+use sqyre_ui::widgets::{clear_icon_button_took_pointer, take_icon_button_took_pointer};
 
 use super::wrap::wrap_unit;
 

@@ -1,7 +1,7 @@
 //! Shared app dialog chrome and dismiss-only rows.
 
 use eframe::egui;
-use sqyre_widgets::right_button_row;
+use sqyre_ui::widgets::right_button_row;
 
 /// Keep floating dialogs at least this fraction of the viewport away from each edge.
 pub const DIALOG_EDGE_MARGIN_FRAC: f32 = 0.025;
@@ -478,7 +478,7 @@ pub fn show_floater(
 
 /// Consume Esc only when `ui` is in the top window / popup (or a tooltip), so one
 /// press closes one surface instead of whichever window painted first.
-pub use sqyre_widgets::consume_escape;
+pub use sqyre_ui::widgets::consume_escape;
 
 /// Cancel-only footer for record / dismiss-only dialogs **without** a title-bar
 /// close control (borderless / viewport chrome). Titled `fit_dialog_popup`

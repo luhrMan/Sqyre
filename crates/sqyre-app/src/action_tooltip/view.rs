@@ -13,7 +13,7 @@ use sqyre_domain::{
     action_type_description, action_type_label, Action, ActionId, ActionKind, CoordinateRef,
 };
 use sqyre_persist::CatalogView;
-use sqyre_ui_model::{action_pastel_color, split_display_params, ActionDisplay};
+use sqyre_ui::model::{action_pastel_color, split_display_params, ActionDisplay};
 
 pub(super) fn view_tip_area_id(action_id: ActionId) -> egui::Id {
     egui::Id::new(("action_hover_tip", action_id))
@@ -65,7 +65,7 @@ pub(super) fn view_tip_press_dismisses(ctx: &egui::Context, tip_id: egui::Id) ->
 pub(super) fn tip_preferred_width(
     ctx: &egui::Context,
     action: &Action,
-    extra: &[&sqyre_ui_model::DisplayParam],
+    extra: &[&sqyre_ui::model::DisplayParam],
     catalog: CatalogView<'_>,
     max_w: f32,
 ) -> f32 {
@@ -262,9 +262,9 @@ pub(crate) fn show_action_view_tip(
                 // The frame's max height is the cap. A second `max_height` on
                 // the scroll pins the bar inside the frame padding.
                 // Wheel claiming in `claim_view_tip_scroll` tracks Y offset.
-                let out = (sqyre_widgets::sqyre_scroll_area(
-                    sqyre_widgets::ScrollAxis::Vertical,
-                    sqyre_widgets::DragScroll::Never,
+                let out = (sqyre_ui::layout::sqyre_scroll_area(
+                    sqyre_ui::layout::ScrollAxis::Vertical,
+                    sqyre_ui::layout::DragScroll::Never,
                 )
                 .id_salt("view_tip_body")
                 .vertical_scroll_offset(offset))

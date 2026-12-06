@@ -238,7 +238,7 @@ fn paint_wake_spinner(ui: &mut egui::Ui, rect: egui::Rect) {
     resp.on_hover_text(crate::help_text::CAPTURE_WAKE);
     if ui.is_rect_visible(at) {
         let glyph = egui::Rect::from_center_size(at.center(), at.size() * 0.92);
-        sqyre_overlay::icons::paint_trace_spinner(ui, glyph, sqyre_ui_theme::accent());
+        sqyre_overlay::icons::paint_trace_spinner(ui, glyph, sqyre_ui::theme::accent());
         ui.ctx()
             .request_repaint_after(sqyre_overlay::icons::SPINNER_TICK);
     }

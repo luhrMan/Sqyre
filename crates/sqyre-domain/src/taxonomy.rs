@@ -3,8 +3,8 @@
 //!
 //! Labels are used by the executor (action logs) as well as the UI. Category
 //! labels (`color_category`) drive both the Add Action picker and Appearance
-//! color buckets; column order lives in `sqyre-ui-model`
-//! ([`sqyre_ui_model::ACTION_PICKER_CATEGORIES`]). Keep wire `type_key` values
+//! color buckets; column order lives in `sqyre_ui::model`
+//! ([`sqyre_ui::model::ACTION_PICKER_CATEGORIES`]). Keep wire `type_key` values
 //! stable.
 //!
 //! # Adding a kind

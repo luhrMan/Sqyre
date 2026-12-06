@@ -1,16 +1,18 @@
 [package]
-name = "sqyre-ui-model"
+name = "sqyre-ui"
 version = "0.1.0"
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
 homepage.workspace = true
-description = "Sqyre UI chrome: display params, tree summary pills, action colors/glyphs"
+description = "Sqyre UI layer: design tokens, egui visuals, layout, widgets, and presentation model"
 
 [lints]
 workspace = true
 
 [dependencies]
+egui = { workspace = true }
+egui-phosphor = { workspace = true }
 parking_lot = { workspace = true }
 sqyre-domain = { path = "../sqyre-domain" }
 sqyre-varref = { path = "../sqyre-varref" }

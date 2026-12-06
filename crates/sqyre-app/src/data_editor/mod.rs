@@ -304,9 +304,9 @@ impl DataEditor {
         settings: &UserSettings,
     ) {
         let mut next = self.nav.tab;
-        sqyre_widgets::sqyre_scroll_area(
-            sqyre_widgets::ScrollAxis::Vertical,
-            sqyre_widgets::DragScroll::Never,
+        sqyre_ui::layout::sqyre_scroll_area(
+            sqyre_ui::layout::ScrollAxis::Vertical,
+            sqyre_ui::layout::DragScroll::Never,
         )
         .id_salt("de_shell_tabs")
         .show(ui, |ui| {
@@ -613,7 +613,7 @@ impl DataEditor {
         );
 
         if !matches!(self.nav.tab, EditorTab::ScreenCap | EditorTab::MatchCheck) {
-            sqyre_widgets::float_bottom_right(ui, body_rect, |ui| {
+            sqyre_ui::layout::float_bottom_right(ui, body_rect, |ui| {
                 let dirty = self.is_dirty(CatalogView::new(env.catalog), env.settings);
                 let valid = self.form_valid(env.macros.get(selected_macro));
                 let save_enabled = dirty && valid;

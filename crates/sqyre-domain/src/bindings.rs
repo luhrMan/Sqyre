@@ -1,5 +1,5 @@
 //! Produced variable bindings (semantic output/value roles), independent of
-//! how they are rendered — see `sqyre-ui-model` for pill/tree chrome.
+//! how they are rendered — see `sqyre_ui::model` for pill/tree chrome.
 
 use crate::{Action, ActionKind, CoordinateOutputs, NavOutputs};
 

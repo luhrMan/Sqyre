@@ -638,9 +638,9 @@ pub fn paint_list(app: &mut SqyreApp, ui: &mut egui::Ui) {
     );
     list_ui.set_clip_rect(list_rect.intersect(ui.clip_rect()));
     let search_focused = ui.ctx().memory(|m| m.has_focus(macro_list_search_id()));
-    sqyre_widgets::sqyre_scroll_area(
-        sqyre_widgets::ScrollAxis::Both,
-        sqyre_widgets::DragScroll::Never,
+    sqyre_ui::layout::sqyre_scroll_area(
+        sqyre_ui::layout::ScrollAxis::Both,
+        sqyre_ui::layout::DragScroll::Never,
     )
     .max_width((pane_w).max(1.0))
     .max_height((list_h).max(1.0))

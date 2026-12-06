@@ -7,7 +7,7 @@ use crate::SqyreApp;
 use eframe::egui::{self, Color32};
 use sqyre_hotkeys::{format_hotkey, HotkeyTrigger};
 use sqyre_persist::CatalogView;
-use sqyre_ui_model::action_pastel_color;
+use sqyre_ui::model::action_pastel_color;
 use std::sync::atomic::Ordering;
 
 /// Compact toolbar control: icon glyph + hover label.
@@ -70,7 +70,7 @@ pub(crate) fn app_top_window(app: &mut SqyreApp, ui: &mut egui::Ui, undecorated:
 
 /// Brand / command palette hit target at the top-left of the window.
 /// Hit size matches [`crate::widgets::pair_row_height`] (name/tag pair frames);
-/// hover/press/focus chrome comes from `sqyre_widgets` shared icon chrome.
+/// hover/press/focus chrome comes from `sqyre_ui::widgets` shared icon chrome.
 /// While a macro runs the shield keeps its outline and the S becomes
 /// the animated trace spinner shared with overlay buttons and loading slots.
 pub(crate) fn paint_brand_button(app: &mut SqyreApp, ui: &mut egui::Ui) -> egui::Rect {
@@ -91,8 +91,8 @@ pub(crate) fn paint_brand_button(app: &mut SqyreApp, ui: &mut egui::Ui) -> egui:
     let icon_resp = icon_resp
         .on_hover_text(brand_tip)
         .on_hover_cursor(egui::CursorIcon::PointingHand);
-    sqyre_widgets::paint_icon_button_chrome(ui, hit_rect, &icon_resp);
-    sqyre_widgets::paint_keyboard_focus_ring(ui, hit_rect, &icon_resp);
+    sqyre_ui::widgets::paint_icon_button_chrome(ui, hit_rect, &icon_resp);
+    sqyre_ui::widgets::paint_keyboard_focus_ring(ui, hit_rect, &icon_resp);
     icon_resp.widget_info(|| {
         egui::WidgetInfo::labeled(
             egui::WidgetType::Button,
@@ -127,7 +127,7 @@ pub(crate) fn paint_brand_button(app: &mut SqyreApp, ui: &mut egui::Ui) -> egui:
                     hit_rect.height() * (104.25 / 128.0),
                 ),
         );
-        sqyre_overlay::icons::paint_trace_spinner(ui, s_rect, sqyre_ui_theme::accent());
+        sqyre_overlay::icons::paint_trace_spinner(ui, s_rect, sqyre_ui::theme::accent());
         // Pace like the run-glow pulse — a bare request_repaint can be
         // dropped on an idle window (see hotkey_wake), freezing the icon.
         ui.ctx()
@@ -443,7 +443,7 @@ pub fn footer_floats(app: &mut SqyreApp, ui: &mut egui::Ui) {
     }
     let running = app.run_session.state.running.load(Ordering::SeqCst);
     let idx = app.workspace.selected_macro_index().unwrap_or(0);
-    sqyre_widgets::float_bottom_right(ui, ui.clip_rect(), |ui| {
+    sqyre_ui::layout::float_bottom_right(ui, ui.clip_rect(), |ui| {
         // Right-to-left: hotkey, delay (builder triggers live in the left panel).
         paint_hotkey_menu(app, ui, idx, running);
         let delay_out = app.workspace.macro_meta.paint_delay_control(

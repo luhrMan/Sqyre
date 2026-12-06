@@ -4,7 +4,7 @@ use super::common::*;
 use super::*;
 use sqyre_domain::format_hex_color;
 use sqyre_domain::ACTION_COLOR_CATEGORIES;
-use sqyre_ui_model::{
+use sqyre_ui::model::{
     action_pastel_color, clear_all_custom_action_colors, clear_custom_action_color,
     default_action_pastel_color, sample_action_type_for_color_key, set_custom_action_color,
 };
@@ -91,7 +91,7 @@ impl SettingsUi {
         if setting_visible(q, section_hit, SETTING_ACCENT) {
             ui.horizontal(|ui| {
                 ui.label("Accent color:").on_hover_text(ht::SET_ACCENT);
-                let mut color = sqyre_ui_theme::accent();
+                let mut color = sqyre_ui::theme::accent();
                 if ui.color_edit_button_srgba(&mut color).changed() {
                     self.settings.ui.accent_color =
                         format_hex_color([color.r(), color.g(), color.b(), 255]);

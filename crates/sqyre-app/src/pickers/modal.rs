@@ -488,7 +488,7 @@ pub fn show_active_picker(
             } else {
                 true
             };
-            sqyre_widgets::float_bottom_right(ui, body_rect, |ui| {
+            sqyre_ui::layout::float_bottom_right(ui, body_rect, |ui| {
                 if crate::widgets::dirty_action_button(ui, "Save", save_enabled).clicked() {
                     save = true;
                 }

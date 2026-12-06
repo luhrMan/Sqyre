@@ -280,9 +280,9 @@ impl VariablesPanelUi {
         let list_h = (max_h - 18.0 - 8.0).max(crate::paint_metrics::MIN_SCROLL_BODY_H);
         let list_w = crate::widgets::visible_width(ui);
         let chrome = ui.cursor().min.y - start;
-        let out = sqyre_widgets::sqyre_scroll_area(
-            sqyre_widgets::ScrollAxis::Both,
-            sqyre_widgets::DragScroll::Never,
+        let out = sqyre_ui::layout::sqyre_scroll_area(
+            sqyre_ui::layout::ScrollAxis::Both,
+            sqyre_ui::layout::DragScroll::Never,
         )
         .max_width((list_w).max(1.0))
         .max_height((list_h).max(1.0))
@@ -393,9 +393,9 @@ impl VariablesPanelUi {
         let list_w = crate::widgets::visible_width(ui);
         let declared_q = self.declared_filter.trim().to_ascii_lowercase();
 
-        sqyre_widgets::sqyre_scroll_area(
-            sqyre_widgets::ScrollAxis::Both,
-            sqyre_widgets::DragScroll::Never,
+        sqyre_ui::layout::sqyre_scroll_area(
+            sqyre_ui::layout::ScrollAxis::Both,
+            sqyre_ui::layout::DragScroll::Never,
         )
         .max_width((list_w).max(1.0))
         .max_height((list_h).max(1.0))

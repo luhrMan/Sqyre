@@ -7,7 +7,7 @@ use crate::pickers::attach_item_icon_tooltip;
 use eframe::egui::{self, Color32, Sense, Vec2};
 use sqyre_domain::{Action, ActionKind};
 use sqyre_persist::CatalogView;
-use sqyre_ui_model::action_pastel_color;
+use sqyre_ui::model::action_pastel_color;
 use std::collections::HashMap;
 
 /// How many thumbs fit in `available`, leaving room for a `+N` pill when not all fit.

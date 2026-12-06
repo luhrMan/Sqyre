@@ -876,9 +876,9 @@ fn yaml_text_edit(
         };
         if needs_scroll {
             let popup_h = AC_POPUP_MAX_H;
-            sqyre_widgets::sqyre_scroll_area(
-                sqyre_widgets::ScrollAxis::Both,
-                sqyre_widgets::DragScroll::Never,
+            sqyre_ui::layout::sqyre_scroll_area(
+                sqyre_ui::layout::ScrollAxis::Both,
+                sqyre_ui::layout::DragScroll::Never,
             )
             .max_width((popup_w).max(1.0))
             .max_height((popup_h).max(1.0))

@@ -8,12 +8,7 @@ use skrifa::MetadataProvider;
 
 use sqyre_app::SettingsUi;
 
-const UI_CRATES: &[&str] = &[
-    "sqyre-app",
-    "sqyre-overlay",
-    "sqyre-ui-model",
-    "sqyre-ui-theme",
-];
+const UI_CRATES: &[&str] = &["sqyre-app", "sqyre-overlay", "sqyre-ui"];
 
 fn rust_files(dir: &Path, out: &mut Vec<PathBuf>) {
     let Ok(entries) = std::fs::read_dir(dir) else {

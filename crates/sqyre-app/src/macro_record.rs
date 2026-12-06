@@ -18,7 +18,7 @@ use sqyre_hotkeys::{
     MacroHotkeyBridge, MacroRecordBridge, MacroRecordEvent, RecordMouseButton, ScreenClickBridge,
 };
 use sqyre_persist::{CatalogView, ProgramCatalog, ProgramPoint};
-use sqyre_ui_model::SummaryPill;
+use sqyre_ui::model::SummaryPill;
 use std::collections::{HashMap, HashSet};
 use std::time::{Duration, Instant};
 use thiserror::Error;

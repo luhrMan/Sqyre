@@ -31,8 +31,8 @@ pub fn add_left(app: &mut SqyreApp, ui: &mut egui::Ui) {
         .paint_tabs(ui, &app.workspace.catalog, app.settings_ui.settings());
 }
 
-pub fn right_panel() -> sqyre_widgets::PanelSlots<'static, SqyreApp> {
-    sqyre_widgets::PanelSlots::middle(|ui: &mut egui::Ui, app: &mut SqyreApp| {
+pub fn right_panel() -> sqyre_ui::layout::PanelSlots<'static, SqyreApp> {
+    sqyre_ui::layout::PanelSlots::middle(|ui: &mut egui::Ui, app: &mut SqyreApp| {
         let pending = app.viewport_scale.pending;
         let de_ctx = ui.ctx().clone();
         app.data_editor.paint_entities(

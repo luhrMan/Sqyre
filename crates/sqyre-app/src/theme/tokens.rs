@@ -1,6 +1,6 @@
 //! Brand and semantic color tokens for the app.
 //!
-//! Shared brand colors live in [`sqyre_ui_theme`]; this module re-exports them
+//! Shared brand colors live in [`sqyre_ui::theme`]; this module re-exports them
 //! and adds app-only preview / selection / picker fills.
 //!
 //! Spacing tokens were removed; egui owns spacing. Re-introduce spacing per
@@ -8,7 +8,7 @@
 
 use eframe::egui::{Color32, Stroke};
 
-pub use sqyre_ui_theme::{
+pub use sqyre_ui::theme::{
     accent, accent_dim, chip_fill, contrast_fg, error_fg, frame_fill, inner_stroke, ok_fg,
     overlay_panel_fill, paint_galley_centered, paint_text_centered, panel_split_stroke, rgba,
     warn_fg, window_border_stroke, MACRO_START, MACRO_STOP, PRIMARY, WINDOW_BORDER_RADIUS,

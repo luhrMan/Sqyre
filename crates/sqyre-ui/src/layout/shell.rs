@@ -129,7 +129,7 @@ pub fn sqyre_top_toolbar<'a, A>(
             });
             // Row 2: panel collapse left + page widgets (middle) + collapse right.
             ui.horizontal(|ui| {
-                if crate::sqyre_frameless_button(
+                if crate::widgets::sqyre_frameless_button(
                     ui,
                     if *left_expanded { "◀" } else { "▶" },
                     if *left_expanded {
@@ -152,7 +152,7 @@ pub fn sqyre_top_toolbar<'a, A>(
                     // Keep symmetric trailing space; right toggle must not sit
                     // flush against the right edge like the left toggle's inset.
                     ui.add_space(ui.spacing().item_spacing.x);
-                    if crate::sqyre_frameless_button(
+                    if crate::widgets::sqyre_frameless_button(
                         ui,
                         if *right_expanded { "▶" } else { "◀" },
                         if *right_expanded {
@@ -222,8 +222,11 @@ pub fn sqyre_main_page<'a, A>(
         total_width,
     );
     egui::CentralPanel::default().show(ui, |ui| {
-        crate::sqyre_scroll_area(crate::ScrollAxis::Vertical, crate::DragScroll::Never)
-            .show(ui, |ui| add_center(ui, app));
+        crate::layout::sqyre_scroll_area(
+            crate::layout::ScrollAxis::Vertical,
+            crate::layout::DragScroll::Never,
+        )
+        .show(ui, |ui| add_center(ui, app));
         add_floating_buttons(ui, app);
     });
 }
@@ -385,12 +388,12 @@ mod tests {
 
         // First frame requests keyboard focus; second frame paints the focused state.
         let out = ctx.run_ui(raw_input(), |ui| {
-            crate::dirty_action_button(ui, "Save", true).request_focus();
+            crate::widgets::dirty_action_button(ui, "Save", true).request_focus();
         });
         out.drop_without_applying_deltas();
 
         let out = ctx.run_ui(raw_input(), |ui| {
-            let _ = crate::dirty_action_button(ui, "Save", true);
+            let _ = crate::widgets::dirty_action_button(ui, "Save", true);
         });
         let bordered_rects = out
             .shapes

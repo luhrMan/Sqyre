@@ -1,1 +1,1 @@
-pub use sqyre_widgets::focus_nav::*;
+pub use sqyre_ui::layout::focus_nav::*;

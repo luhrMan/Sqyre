@@ -12,11 +12,11 @@ pub fn add_left(app: &mut SqyreApp, ui: &mut egui::Ui) {
     crate::ui_toolbar::paint_builder_buttons(app, ui);
 }
 
-/// Macro-page right panel: modular [`sqyre_widgets::PanelSlots`].
+/// Macro-page right panel: modular [`sqyre_ui::layout::PanelSlots`].
 /// Exactly one payload owns the right panel; `prepare_right` applies
 /// open/focus state, outputs applied after painting.
-pub fn right_panel(macro_right: MacroRight) -> sqyre_widgets::PanelSlots<'static, SqyreApp> {
-    use sqyre_widgets::PanelSlots;
+pub fn right_panel(macro_right: MacroRight) -> sqyre_ui::layout::PanelSlots<'static, SqyreApp> {
+    use sqyre_ui::layout::PanelSlots;
     match macro_right {
         // Macro list: search + add in topbar, list in middle, data/status in bottom bar.
         MacroRight::MacroList => PanelSlots {

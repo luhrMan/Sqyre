@@ -73,13 +73,13 @@ pub use sections::{
     list_item_separator, section_separator,
 };
 pub(crate) use spinner::{brand_spinner, loading_line};
-pub use sqyre_widgets::{
+pub use sqyre_ui::widgets::{
     cancel_icon_button, clear_icon_button, confirm_cancel_row, confirm_choice_row,
     confirm_icon_button, dirty_action_button, icon_btn_side, icon_button, icon_toggle, save_row,
     sqyre_nav_button_selected, ConfirmCancel, ConfirmChoice, ConfirmKind, IconButton, IconToggle,
     SaveCancel, PHOSPHOR_FILL_FAMILY,
 };
-pub(crate) use sqyre_widgets::{
+pub(crate) use sqyre_ui::widgets::{
     glow_halo_shapes, glow_pulse_if, paint_keyboard_focus_ring, right_button_row,
 };
 pub use tags::{tag_chip_editor, tag_chip_list, tag_draft_editor, TagChipOptions};

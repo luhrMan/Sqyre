@@ -347,9 +347,9 @@ mod tests {
                 let h = right
                     .available_height()
                     .max(crate::paint_metrics::MIN_SCROLL_BODY_H);
-                let out = sqyre_widgets::sqyre_scroll_area(
-                    sqyre_widgets::ScrollAxis::Both,
-                    sqyre_widgets::DragScroll::Never,
+                let out = sqyre_ui::layout::sqyre_scroll_area(
+                    sqyre_ui::layout::ScrollAxis::Both,
+                    sqyre_ui::layout::DragScroll::Never,
                 )
                 .max_width((w).max(1.0))
                 .max_height((h).max(1.0))

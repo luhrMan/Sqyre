@@ -41,7 +41,7 @@ pub struct TreePaint<'a> {
     /// Primary selected action when it is a real node (not an Else folder sentinel).
     pub selected_action: Option<&'a sqyre_domain::Action>,
     /// Per-frame summary-pill cache (keyed by action id; filled on demand).
-    pub pills_cache: &'a mut HashMap<ActionId, (u64, Vec<sqyre_ui_model::SummaryPill>)>,
+    pub pills_cache: &'a mut HashMap<ActionId, (u64, Vec<sqyre_ui::model::SummaryPill>)>,
     pub paint_revision: u64,
     /// Show per-row Logs buttons (user "Log Meta Images" setting).
     pub show_logs: bool,

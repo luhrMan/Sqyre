@@ -5,7 +5,7 @@ use eframe::egui::{
 };
 
 use crate::theme::{accent, accent_dim, paint_text_centered, MACRO_STOP};
-use sqyre_widgets::{
+use sqyre_ui::widgets::{
     icon_btn_side, icon_button, note_icon_button_took_pointer, paint_icon_button_chrome,
     paint_keyboard_focus_ring, IconButton,
 };
@@ -528,7 +528,7 @@ mod tests {
     use super::*;
     use egui::{Event, RawInput};
     use sqyre_domain::{MouseButton, PressState};
-    use sqyre_widgets::icon_toggle;
+    use sqyre_ui::widgets::icon_toggle;
 
     #[test]
     fn cycle_index_wraps() {

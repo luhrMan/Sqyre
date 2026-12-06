@@ -685,9 +685,9 @@ fn tag_chip_editor_impl(
             .show(|ui| {
                 ui.set_min_width(popup_width);
                 ui.set_max_height(TAG_SUGGEST_POPUP_HEIGHT);
-                sqyre_widgets::sqyre_scroll_area(
-                    sqyre_widgets::ScrollAxis::Both,
-                    sqyre_widgets::DragScroll::Never,
+                sqyre_ui::layout::sqyre_scroll_area(
+                    sqyre_ui::layout::ScrollAxis::Both,
+                    sqyre_ui::layout::DragScroll::Never,
                 )
                 .max_width((popup_width).max(1.0))
                 .max_height((TAG_SUGGEST_POPUP_HEIGHT).max(1.0))

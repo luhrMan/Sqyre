@@ -1,6 +1,6 @@
 //! Hex color parsing and action-color category keys shared by vision
 //! (find-pixel), persist (settings), and UI chrome. Kept in domain so
-//! non-UI crates can depend on these without pulling in `sqyre-ui-model`.
+//! non-UI crates can depend on these without pulling in `sqyre_ui::model`.
 
 /// Category keys for customizable macro-tree action colors.
 pub const ACTION_COLOR_KEY_MOUSE_KEYBOARD: &str = "mouse_keyboard";
@@ -13,7 +13,7 @@ pub const ACTION_COLOR_KEY_DEFAULT: &str = "default";
 
 /// `(key, label)` for every customizable action color group.
 ///
-/// Label order (minus Default) matches Add Action picker columns in `sqyre-ui-model`.
+/// Label order (minus Default) matches Add Action picker columns in `sqyre_ui::model`.
 pub const ACTION_COLOR_CATEGORIES: &[(&str, &str)] = &[
     (ACTION_COLOR_KEY_MOUSE_KEYBOARD, "Mouse & Keyboard"),
     (ACTION_COLOR_KEY_DETECTION, "Detection"),
