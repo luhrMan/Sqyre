@@ -7,25 +7,25 @@ use eframe::egui;
 
 use crate::ui::{nav, sqyre_main_page, ui_vars};
 
-/// Run sqyre-lite: register egui-phosphor + apply theme, then the app.
-pub fn run() -> eframe::Result<()> {
-    eframe::run_native(
-        "sqyre-lite",
-        eframe::NativeOptions::default(),
-        Box::new(|cc| {
-            // Register egui-phosphor + apply sqyre-lite egui theme.
-            ui_vars::apply_theme(&cc.egui_ctx);
-            Ok(Box::new(SqyreLite {
-                nav: nav::NavModel::new(vec![nav::NavItem::new(ui_vars::NAV_ICON, "Home")]),
-            }))
-        }),
-    )
-}
-
 /// Application state.
 pub struct SqyreLite {
     /// Left-panel navigation scaffold.
     nav: nav::NavModel,
+}
+
+impl SqyreLite {
+    /// Construct sqyre-lite with the default navigation scaffold.
+    pub fn new() -> Self {
+        Self {
+            nav: nav::NavModel::new(vec![nav::NavItem::new(ui_vars::NAV_ICON, "Home")]),
+        }
+    }
+}
+
+impl Default for SqyreLite {
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 impl eframe::App for SqyreLite {
