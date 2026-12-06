@@ -193,5 +193,48 @@ pub fn central(app: &mut SqyreApp, ui: &mut egui::Ui) {
         return;
     }
     crate::ui_macro_tree::show(app, ui, force_openness);
-    crate::ui_toolbar::footer_floats(app, ui);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn macro_tree_central_does_not_paint_floating_footer() {
+        let mut app = crate::SqyreApp::for_tests();
+        assert!(!app.workspace.macros.is_empty());
+        app.macro_prompt_builder.open = false;
+        app.macro_yaml_builder.open = false;
+
+        let ctx = egui::Context::default();
+        crate::settings::SettingsUi::install_fonts(&ctx, &sqyre_persist::UserSettings::default());
+        crate::theme::apply(&ctx);
+        let window_fill = ctx.global_style().visuals.window_fill;
+        let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(900.0, 600.0));
+        let out = ctx.run_ui(
+            egui::RawInput {
+                screen_rect: Some(screen),
+                ..Default::default()
+            },
+            |ui| central(&mut app, ui),
+        );
+        let floating_chips = out
+            .shapes
+            .iter()
+            .filter(|clipped| match &clipped.shape {
+                egui::Shape::Rect(rect) => {
+                    rect.stroke.width == 0.0
+                        && rect.fill == window_fill
+                        && rect.rect.height() < 100.0
+                }
+                _ => false,
+            })
+            .count();
+        out.drop_without_applying_deltas();
+
+        assert_eq!(
+            floating_chips, 0,
+            "main::central must not paint footer_floats; sqyre_main_page::add_floating_buttons owns it"
+        );
+    }
 }
