@@ -182,8 +182,7 @@ impl CommandPaletteUi {
         .min_width(width)
         .max_width(width)
         .show(ctx, |ui| {
-            let nav = sqyre_ui::pickers::poll_list_nav(ui);
-            if nav == sqyre_ui::pickers::ListNavAction::Cancel {
+            if sqyre_ui::widgets::consume_escape(ui) {
                 close = true;
                 return;
             }
@@ -215,42 +214,46 @@ impl CommandPaletteUi {
                 sqyre_ui::widgets::list_vacancy(ui, &self.query, 0, "commands");
                 return;
             }
-            let before = self.selected;
-            if sqyre_ui::pickers::apply_list_nav(&mut self.selected, filtered.len(), nav) {
-                run = Some(filtered[self.selected].kind.clone());
-                return;
-            }
-            if self.selected != before {
-                self.scroll_selected = true;
-            }
-
             let row_h = sqyre_ui::layout::metrics::list_row_height(ui);
-            let row_pitch = row_h + ui.spacing().item_spacing.y;
-            let rows = filtered.len().min(MAX_VISIBLE_ROWS) as f32;
+            let rows_shown = filtered.len().min(MAX_VISIBLE_ROWS) as f32;
             let screen_room = sqyre_ui::layout::dialog_constrain_rect(ui.ctx()).bottom()
                 - ui.cursor().top()
                 - ui.spacing().window_margin.bottomf();
-            let list_h = (rows * row_pitch).min(screen_room.max(row_pitch));
+            let list_h = (rows_shown * row_h).min(screen_room.max(row_h));
             let list_w = sqyre_ui::layout::visible_width(ui);
-            sqyre_ui::layout::sqyre_scroll_area(
-                sqyre_ui::layout::ScrollAxis::Both,
-                sqyre_ui::layout::DragScroll::Never,
-            )
-            .max_width((list_w).max(1.0))
-            .max_height((list_h).max(1.0))
-            .show(ui, |ui| {
-                sqyre_ui::layout::enable_dense_row_extend(ui);
-                for (i, item) in filtered.iter().enumerate() {
-                    let resp = command_row(ui, item, i == self.selected);
-                    if resp.clicked() {
-                        run = Some(item.kind.clone());
-                    }
-                    if i == self.selected && self.scroll_selected {
-                        ui.scroll_to_rect(resp.rect, Some(egui::Align::Center));
-                        self.scroll_selected = false;
-                    }
-                }
-            });
+            // Ranked order is the palette's own: rows are pre-matched.
+            let rows: Vec<sqyre_ui::layout::ListRow<usize>> = filtered
+                .iter()
+                .enumerate()
+                .map(|(i, item)| {
+                    sqyre_ui::layout::ListRow::new(i, item.title.clone())
+                        .trailing(item.hint.clone())
+                        .matched(true)
+                })
+                .collect();
+            let selected = self.selected.min(filtered.len() - 1);
+            let scroll = std::mem::take(&mut self.scroll_selected);
+            let out = ui
+                .allocate_ui(egui::vec2(list_w.max(1.0), list_h.max(1.0)), |ui| {
+                    sqyre_ui::layout::ListView::<usize>::new(
+                        egui::Id::new(WINDOW_ID).with("list"),
+                        "commands",
+                    )
+                    .order(sqyre_ui::layout::ListOrder::Given)
+                    .query(&self.query)
+                    .selected(Some(selected))
+                    .keys(true)
+                    .scroll_to_selected(scroll)
+                    .row_leading(|ui, &i, _| paint_command_icon(ui, &filtered[i].icon))
+                    .show(ui, &rows)
+                })
+                .inner;
+            // A click or Enter runs; arrows only move the selection.
+            if let Some(i) = out.clicked.or(out.activated) {
+                run = Some(filtered[i].kind.clone());
+            } else if let Some(i) = out.selected {
+                self.selected = i;
+            }
         });
         if close || run.is_some() {
             self.close();
@@ -261,55 +264,27 @@ impl CommandPaletteUi {
     }
 }
 
-fn command_row(ui: &mut egui::Ui, item: &CommandItem, selected: bool) -> egui::Response {
-    sqyre_ui::layout::list_selectable_row(ui, |ui, width| {
-        let font = egui::TextStyle::Body.resolve(ui.style());
-        let text_color = ui.visuals().text_color();
-        let icon_side = font.size;
-        let title = egui::RichText::new(item.title.clone())
-            .font(font.clone())
-            .color(text_color);
-        let hint = egui::RichText::new(item.hint.clone())
-            .text_style(egui::TextStyle::Small)
-            .weak();
-        let icon_id = ui.next_auto_id();
-        let mut vector_icon = None;
-        let atoms = match &item.icon {
-            CommandIcon::Glyph(glyph) => egui::Atoms::new((
-                egui::RichText::new(*glyph)
-                    .font(sqyre_ui::theme::glyph_font_id(font.size))
-                    .color(text_color),
-                title,
-            )),
-            CommandIcon::Vector(icon) => {
-                vector_icon = Some(icon);
-                egui::Atoms::new((
-                    egui::Atom::custom(icon_id, egui::Vec2::splat(icon_side)),
-                    title,
-                ))
-            }
-        };
-        let button = egui::Button::selectable(selected, atoms)
-            .shortcut_text(hint)
-            .wrap_mode(egui::TextWrapMode::Extend)
-            .min_size(sqyre_ui::layout::row_min_size(ui, width))
-            .corner_radius(egui::CornerRadius::same(sqyre_ui::theme::RADIUS_SM));
-        let response = if let Some(icon) = vector_icon {
-            let out = button.atom_ui(ui);
-            if let Some(rect) = out.rect(icon_id) {
-                icon.paint(ui.painter(), rect, text_color);
-            }
-            out.response
-        } else {
-            ui.add(button)
-        };
-        let response = response.on_hover_cursor(egui::CursorIcon::PointingHand);
-        let title = item.title.clone();
-        response.widget_info(|| {
-            egui::WidgetInfo::labeled(egui::WidgetType::Button, true, title.clone())
-        });
-        response
-    })
+/// Leading glyph / vector icon for a palette row.
+fn paint_command_icon(ui: &mut egui::Ui, icon: &CommandIcon) {
+    let font = egui::TextStyle::Body.resolve(ui.style());
+    let color = ui.visuals().text_color();
+    match icon {
+        CommandIcon::Glyph(glyph) => {
+            ui.add(
+                egui::Label::new(
+                    egui::RichText::new(*glyph)
+                        .font(sqyre_ui::theme::glyph_font_id(font.size))
+                        .color(color),
+                )
+                .selectable(false),
+            );
+        }
+        CommandIcon::Vector(icon) => {
+            let (rect, _) =
+                ui.allocate_exact_size(egui::Vec2::splat(font.size), egui::Sense::hover());
+            icon.paint(ui.painter(), rect, color);
+        }
+    }
 }
 
 pub(crate) fn collect_commands(src: CommandSources<'_>) -> Vec<CommandItem> {
