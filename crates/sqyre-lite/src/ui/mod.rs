@@ -14,4 +14,7 @@ pub mod widgets;
 
 pub use layout::sqyre_main_page;
 pub use layout::sqyre_side_panel;
-pub use widgets::{sqyre_frameless_button, sqyre_list, sqyre_panel_top, sqyre_scroll_area};
+pub use widgets::{
+    pair_icon, pair_label, pair_labeled, pair_leading, pair_slots, sqyre_frameless_button,
+    sqyre_list, sqyre_panel_top, sqyre_scroll_area,
+};
