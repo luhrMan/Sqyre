@@ -26,48 +26,6 @@ fn toolbar_icon_colored(
     ui.add_enabled(enabled, crate::widgets::IconButton::new(glyph, tip, color))
 }
 
-/// Full-width simplified top toolbar (shared `sqyre_widgets::sqyre_top_toolbar`).
-///
-/// Permanents: brand (top-left), window controls + update banner (top-right),
-/// panel collapse/expand. Page-specific widgets populate the middle of row 1
-/// (macro identity / DataEditor status) and row 2. Must be shown before side panels.
-pub fn top_bar(app: &mut SqyreApp, ui: &mut egui::Ui) {
-    let undecorated = !app.settings_ui.settings().ui.window_decorations;
-    if undecorated {
-        // Interact first so later chrome keeps click priority; empty gaps still
-        // drag/double-click the native window.
-        crate::window_frame::top_bar_window_drag(ui, ui.max_rect());
-    }
-    let mut left = app.shell.left_open;
-    let mut right = app.shell.right_open;
-    let prev_left = left;
-    let prev_right = right;
-
-    sqyre_widgets::sqyre_top_toolbar(
-        ui,
-        egui::Id::new("app_top_bar"),
-        &mut left,
-        &mut right,
-        app,
-        |ui, app| {
-            let _ = paint_brand_button(app, ui);
-        },
-        |ui, app| app_top_row1(app, ui, undecorated),
-        |ui, app| app_top_window(app, ui, undecorated),
-        |_ui, _app| {},
-    );
-
-    // Apply after painting.
-    app.shell.left_open = left;
-    app.shell.right_open = right;
-    if left != prev_left {
-        crate::app_shell::persist_left_open(app, left);
-    }
-    if right != prev_right {
-        crate::app_shell::persist_right_open(app, right);
-    }
-}
-
 /// Page-specific widgets populating the middle of toolbar row 1.
 pub(crate) fn app_top_row1(app: &mut SqyreApp, ui: &mut egui::Ui, _undecorated: bool) {
     let running = app.run_session.state.running.load(Ordering::SeqCst);
@@ -632,7 +590,7 @@ mod tests {
                     ..Default::default()
                 },
                 |ui| {
-                    super::top_bar(&mut app, ui);
+                    crate::app_shell::show_panels(&mut app, ui);
                 },
             );
             for clipped in &out.shapes {
@@ -676,7 +634,7 @@ mod tests {
                     ..Default::default()
                 },
                 |ui| {
-                    super::top_bar(&mut app, ui);
+                    crate::app_shell::show_panels(&mut app, ui);
                 },
             );
             for clipped in &out.shapes {
@@ -729,7 +687,7 @@ mod tests {
                     ..Default::default()
                 },
                 |ui| {
-                    super::top_bar(&mut app, ui);
+                    crate::app_shell::show_panels(&mut app, ui);
                 },
             );
             for clipped in &out.shapes {

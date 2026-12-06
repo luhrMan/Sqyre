@@ -3,7 +3,7 @@
 use eframe::egui;
 use std::sync::atomic::Ordering;
 
-use super::{MainRight, Page};
+use super::MainRight;
 use crate::SqyreApp;
 
 pub fn add_left(app: &mut SqyreApp, ui: &mut egui::Ui) {

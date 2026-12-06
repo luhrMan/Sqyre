@@ -93,21 +93,9 @@ impl AppShell {
     }
 }
 
-/// Default side-panel width; egui `PanelState` remembers resize afterward.
-pub use sqyre_widgets::SIDE_DEFAULT_W;
-
 pub mod data_editor;
 pub mod main;
 pub mod settings;
-
-/// Left-panel id per mode (shared width + open-state key).
-pub fn left_panel_id(mode: Page) -> &'static str {
-    match mode {
-        Page::MainPage => "shell_nav_left",
-        Page::DataEditor => "shell_de_left",
-        Page::Settings => "shell_settings_left",
-    }
-}
 
 /// Persist a boolean layout-chrome flag on user gesture + save settings.
 fn persist_ui_bool(
