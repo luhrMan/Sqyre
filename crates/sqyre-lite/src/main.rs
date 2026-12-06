@@ -1,10 +1,12 @@
 //! Barebones Sqyre UI, built from the ground up.
 //!
 //! Second, standalone UI (`sqyre-lite`), independent of `sqyre-app`.
-//! Starts as an empty eframe/egui window; grow it from here.
+//! Starts as an empty eframe/egui scaffold; grow it from here.
 
 // Release GUI: no console window on Windows. Debug keeps a console for stderr.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+mod ui;
 
 use eframe::egui;
 
@@ -21,6 +23,15 @@ struct SqyreLite;
 
 impl eframe::App for SqyreLite {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
-        egui::CentralPanel::default().show(ui, |_ui| {});
+        // Scaffolding only: no content in any region yet.
+        ui::sqyre_main_page(
+            ui,
+            egui::Id::new("main_page"),
+            |_ui| {}, // top toolbar
+            |_ui| {}, // left panel
+            |_ui| {}, // right panel
+            |_ui| {}, // middle pane
+            |_ui| {}, // floating buttons
+        );
     }
 }
