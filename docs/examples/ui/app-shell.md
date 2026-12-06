@@ -43,6 +43,16 @@ One shared push-panel shell (top toolbar, collapsible left nav, middle, collapsi
 - the one where no "Macros" button is painted; the collapse toggle shows/hides the macro list
   `Test: crates/sqyre-app/src/app_shell/macro_page.rs::macro_page_central_has_no_macros_button`
 
+## Questions
+
+- **Settings right panel content.** Every page keeps a right panel (decided). What
+  does Settings show there: help for the hovered / focused setting, an outline of
+  the active section's rows, recently changed settings, or something else?
+- **Page contract.** Should each page implement one `Page` trait (toolbar middle,
+  left / center / right slots, floating buttons) so `show_panels` iterates pages
+  instead of matching on `Page` in five places? (Sequenced after
+  [list-view.md](list-view.md).)
+
 ## Out of scope
 
 - Command palette ranking (see [command-palette.md](command-palette.md))
