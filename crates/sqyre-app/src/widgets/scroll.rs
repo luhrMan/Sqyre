@@ -16,7 +16,7 @@
 //! caps content and hides H-overflow). Grids that should reflow use
 //! `horizontal_wrapped` instead. Macro tree stays V-only (egui_ltreeview width ratchet).
 
-use egui::containers::scroll_area::{DragScroll, ScrollSource};
+use egui::containers::scroll_area::DragScroll;
 
 // scroll helpers removed; raw egui::ScrollArea
 

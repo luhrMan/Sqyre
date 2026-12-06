@@ -78,8 +78,7 @@ pub(crate) use spinner::{brand_spinner, loading_line};
 pub use sqyre_widgets::{
     cancel_icon_button, clear_icon_button, confirm_cancel_row, confirm_choice_row,
     confirm_icon_button, dirty_action_button, icon_btn_side, icon_button, save_row,
-    sqyre_frameless_button, sqyre_nav_button, sqyre_nav_button_selected, ConfirmCancel,
-    ConfirmChoice, ConfirmKind, IconButton, SaveCancel,
+    sqyre_nav_button_selected, ConfirmCancel, ConfirmChoice, ConfirmKind, IconButton, SaveCancel,
 };
 pub(crate) use sqyre_widgets::{
     glow_halo_shapes, glow_pulse_if, paint_keyboard_focus_ring, right_button_row,

@@ -7,6 +7,10 @@ use eframe::egui;
 
 /// Which primary surface fills the shell.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[expect(
+    clippy::enum_variant_names,
+    reason = "`MainPage` mirrors sqyre-lite `Page::MainPage`"
+)]
 pub enum Page {
     #[default]
     MainPage,
@@ -116,11 +120,6 @@ fn show_side(
             egui::Panel::bottom(ui.id().with("panel_bottom")).show(ui, add_bottom);
             add_contents(ui);
         });
-}
-
-/// Push left panel (collapsible). Call before the right panel and CentralPanel.
-pub fn show_left(ui: &mut egui::Ui, spec: SideSpec<'_>, add_contents: impl FnOnce(&mut egui::Ui)) {
-    show_side(ui, true, spec, add_contents, |_ui| {});
 }
 
 /// Push right panel (collapsible). Call before CentralPanel.
@@ -315,8 +314,9 @@ mod tests {
     impl ShellFixture {
         fn show(&mut self, ui: &mut egui::Ui) {
             crate::theme::apply(ui.ctx());
-            show_left(
+            show_side(
                 ui,
+                true,
                 SideSpec {
                     id_salt: "fixture_left",
                     open: &mut self.left_open,
@@ -324,6 +324,7 @@ mod tests {
                 |ui| {
                     ui.label("left child");
                 },
+                |_ui| {},
             );
             show_right(
                 ui,
