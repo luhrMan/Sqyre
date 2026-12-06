@@ -16,13 +16,13 @@ Reorder a tree action by dragging from its type icon or the trailing grip — no
 ## Examples
 
 - the one where a Wait row’s drag handles are the type icon and a right-edge grip, with a gap between them  
-  `Test: crates/sqyre-app/src/tree_chrome.rs::paint_action_row_drag_handles_are_icon_and_grip_only`
+  `Test: crates/sqyre-ui/src/tree/chrome.rs::paint_action_row_drag_handles_are_icon_and_grip_only`
 - the one where a wide Image Search row keeps thumbs between the handles without growing the drag hit area across them  
-  `Test: crates/sqyre-app/src/tree_chrome.rs::image_search_row_drag_handles_stay_icon_and_grip`
+  `Test: crates/sqyre-ui/src/tree/chrome.rs::image_search_row_drag_handles_stay_icon_and_grip`
 - the one where the grip is labeled for AccessKit / hover  
-  `Test: crates/sqyre-app/src/tree_chrome.rs::paint_action_row_grip_exposes_drag_label`
+  `Test: crates/sqyre-ui/src/tree/chrome.rs::paint_action_row_grip_exposes_drag_label`
 - the one where the type icon and grip show the grab hand, the space between them does not, and a reorder drag closes the hand  
-  `Test: crates/sqyre-app/src/tree_chrome.rs::drag_spots_show_grab_cursor`
+  `Test: crates/sqyre-ui/src/tree/chrome.rs::drag_spots_show_grab_cursor`
 
 
 ## Out of scope

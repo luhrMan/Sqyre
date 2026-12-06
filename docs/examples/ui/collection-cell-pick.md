@@ -12,11 +12,11 @@ The grid is the search area's rows and columns. The background is the saved exam
 ## Examples
 
 - the one where a drag grows and then shrinks → cells outside the rectangle stay selected, and cells that were only in the larger preview do not  
-  `Test: crates/sqyre-app/src/pickers/collection_cell.rs::drag_union_keeps_cells_outside_and_shrinks`
+  `Test: crates/sqyre-ui/src/pickers/collection_cell.rs::drag_union_keeps_cells_outside_and_shrinks`
 - the one where a right-drag covers part of the selection → only cells inside that rectangle are removed  
-  `Test: crates/sqyre-app/src/pickers/collection_cell.rs::right_drag_removes_only_the_rectangle`
+  `Test: crates/sqyre-ui/src/pickers/collection_cell.rs::right_drag_removes_only_the_rectangle`
 - the one where two cells are selected → each cell's selection stroke stays inside that cell  
-  `Test: crates/sqyre-app/src/pickers/collection_cell.rs::disjoint_cells_each_stroke_inside`
+  `Test: crates/sqyre-ui/src/pickers/collection_cell.rs::disjoint_cells_each_stroke_inside`
 
 
 ## Out of scope

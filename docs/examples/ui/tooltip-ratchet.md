@@ -9,7 +9,7 @@
 ## Examples
 
 - the one where an item icon hover tip paints for many frames → tip width does not shrink frame-to-frame  
-  `Test: crates/sqyre-app/src/pickers/icon_grid.rs::item_tooltip_width_does_not_ratchet`
+  `Test: crates/sqyre-ui/src/pickers/icon_grid.rs::item_tooltip_width_does_not_ratchet`
 - the one where a preview error tip is hovered → width does not ratchet  
   `Test: crates/sqyre-ui/src/preview_tooltip/paint.rs::preview_error_tip_width_does_not_ratchet`
 - the one where a collection image file hover tip is shown → width does not ratchet  

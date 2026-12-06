@@ -19,17 +19,17 @@ Right-click an action to add an Else branch when that action has one, or to disa
 - the one where a new If has no Else row until right-click **Add else**  
   `Test: crates/sqyre-app/src/ui_macro_tree.rs::else_folder_stays_out_of_the_visible_tree_until_enabled`
 - the one where right-click on If offers Add else and Disable, and Wait does not offer Add else  
-  `Test: crates/sqyre-app/src/tree_chrome.rs::conditional_menu_adds_else_and_disables`
+  `Test: crates/sqyre-ui/src/tree/chrome.rs::conditional_menu_adds_else_and_disables`
 - the one where a disabled action is named as disabled and Enable is the menu entry  
-  `Test: crates/sqyre-app/src/tree_chrome.rs::disabled_row_is_labeled_and_offers_enable`
+  `Test: crates/sqyre-ui/src/tree/chrome.rs::disabled_row_is_labeled_and_offers_enable`
 - the one where Disable on Else hides the folder and keeps its child  
   `Test: crates/sqyre-domain/src/action/model.rs::else_folder_hidden_until_enabled_and_disable_keeps_children`
 - the one where the Else row menu is Disable and does not offer Delete  
-  `Test: crates/sqyre-app/src/tree_chrome.rs::else_folder_menu_hides_the_folder`
+  `Test: crates/sqyre-ui/src/tree/chrome.rs::else_folder_menu_hides_the_folder`
 - the one where a disabled Wait does not sleep, and a disabled loop does not run its child  
   `Test: crates/sqyre-executor/src/run.rs::disabled_action_does_not_run`
 - the one where a nested Wait under a disabled ancestor is labeled disabled but the menu still offers Disable  
-  `Test: crates/sqyre-app/src/tree_chrome.rs::nested_under_disabled_ancestor_is_labeled_disabled_but_menu_toggles_own_flag`
+  `Test: crates/sqyre-ui/src/tree/chrome.rs::nested_under_disabled_ancestor_is_labeled_disabled_but_menu_toggles_own_flag`
 - the one where a hidden Else does not run its child, and a visible Else does  
   `Test: crates/sqyre-executor/src/run.rs::hidden_else_does_not_run_its_children`
 - the one where a detection miss skips Else when the folder is hidden  

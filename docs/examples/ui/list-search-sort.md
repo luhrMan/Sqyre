@@ -9,7 +9,7 @@
 ## Examples
 
 - the one where display names are sorted → order is case-insensitive by name
-  `Test: crates/sqyre-app/src/pickers/tests.rs::sort_by_display_name_orders_case_insensitive`
+  `Test: crates/sqyre-ui/src/pickers/tests.rs::sort_by_display_name_orders_case_insensitive`
 - the one where the data-editor header search is typed → rows filter and the query is preserved
   `Test: crates/sqyre-app/tests/ui_interaction.rs::data_editor_header_search_filters_and_preserves_query`
 - the one where the data-editor program icon is clicked → model tabs stay in shell-left navigation and a searchable program dropdown opens from the icon

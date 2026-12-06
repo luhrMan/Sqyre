@@ -17,7 +17,7 @@
 - the one where the user clicks outside the parent and all nested rects → parent closes  
   `Test: crates/sqyre-ui/src/widgets/context_menu.rs::outside_click_closes_parent_popup`
 - the one where an edit tip sits above a foreground popup click → tip stays open  
-  `Test: crates/sqyre-app/src/action_tooltip/mod.rs::edit_tip_click_on_foreground_popup_stays_open`
+  `Test: crates/sqyre-ui/src/action_tooltip/mod.rs::edit_tip_click_on_foreground_popup_stays_open`
 - the one where Shift+F10 is pressed on a focused row → context menu opens  
   `Test: crates/sqyre-ui/src/widgets/context_menu.rs::shift_f10_opens_the_menu_for_the_focused_row`
 

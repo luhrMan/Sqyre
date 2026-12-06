@@ -20,25 +20,25 @@ Hover an action to read its view tip; click the action to pin that tip on screen
 ## Examples
 
 - the one where a primary click pins the follow tip at the pointer used for placement  
-  `Test: crates/sqyre-app/src/action_tooltip/mod.rs::primary_click_pins_view_at_pointer`
+  `Test: crates/sqyre-ui/src/action_tooltip/mod.rs::primary_click_pins_view_at_pointer`
 - the one where the pointer leaves all rows while pinned → tip stays  
-  `Test: crates/sqyre-app/src/action_tooltip/mod.rs::pinned_view_survives_hover_leave`
+  `Test: crates/sqyre-ui/src/action_tooltip/mod.rs::pinned_view_survives_hover_leave`
 - the one where another action is hovered while pinned → tip action id unchanged  
-  `Test: crates/sqyre-app/src/action_tooltip/mod.rs::pinned_view_ignores_hover_on_other_action`
+  `Test: crates/sqyre-ui/src/action_tooltip/mod.rs::pinned_view_ignores_hover_on_other_action`
 - the one where another action is primary-pressed while pinned → tip dismisses  
-  `Test: crates/sqyre-app/src/action_tooltip/mod.rs::click_other_action_dismisses_pinned`
+  `Test: crates/sqyre-ui/src/action_tooltip/mod.rs::click_other_action_dismisses_pinned`
 - the one where the user drags a pinned tip → tip moves and stays pinned  
 - the one where a later press outside the pinned tip dismisses it (release alone does not)  
-  `Test: crates/sqyre-app/src/action_tooltip/mod.rs::pinned_view_click_outside_dismisses`
+  `Test: crates/sqyre-ui/src/action_tooltip/mod.rs::pinned_view_click_outside_dismisses`
 - the one where a later right-click press dismisses the pinned tip outside it (release alone does not; not the opening pin frame)  
-  `Test: crates/sqyre-app/src/action_tooltip/mod.rs::pinned_view_right_click_dismisses`
+  `Test: crates/sqyre-ui/src/action_tooltip/mod.rs::pinned_view_right_click_dismisses`
 - the one where a right-click press inside the pinned tip dismisses it  
-  `Test: crates/sqyre-app/src/action_tooltip/mod.rs::pinned_view_right_click_inside_dismisses`
+  `Test: crates/sqyre-ui/src/action_tooltip/mod.rs::pinned_view_right_click_inside_dismisses`
 - the one where Esc dismisses a pinned view tip  
-  `Test: crates/sqyre-app/src/action_tooltip/mod.rs::escape_dismisses_view_and_edit`
+  `Test: crates/sqyre-ui/src/action_tooltip/mod.rs::escape_dismisses_view_and_edit`
 - the one where the view tip scrolls at several UI scales → the scrollbar stays on the tip edge (one stroke inside the border)  
 - the one where tip geometry constants are defined → min width and pointer gaps come from shared floater / `SPACE_*` tokens  
-  `Test: crates/sqyre-app/src/action_tooltip/geom.rs::tip_geometry_uses_shared_tokens`
+  `Test: crates/sqyre-ui/src/action_tooltip/geom.rs::tip_geometry_uses_shared_tokens`
 
 ## Questions
 
