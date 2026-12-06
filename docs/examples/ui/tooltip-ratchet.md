@@ -15,7 +15,7 @@
 - the one where a collection image file hover tip is shown → width does not ratchet  
   `Test: crates/sqyre-app/src/data_editor_preview.rs::collection_image_file_hover_tip_does_not_ratchet`
 - the one where a locked name-tag tip is shown → width does not ratchet  
-  `Test: crates/sqyre-app/src/widgets/tags.rs::locked_name_tag_tooltip_width_does_not_ratchet`
+  `Test: crates/sqyre-ui/src/widgets/tags.rs::locked_name_tag_tooltip_width_does_not_ratchet`
 - the one where a view tip has narrow content → tip height stays well below the dialog constrain rect  
   `Test: crates/sqyre-app/tests/ui_interaction.rs::view_tip_hugs_narrow_content`
 - the one where the delay popup is open → width hugs the three delay rows  
@@ -33,4 +33,4 @@ _(none — confirmed: no-ratchet + hug-content for tip/popup/menu surfaces)_
 
 ## Implementation note (not acceptance criteria)
 
-Self-sizing `Area`s (`UiKind::Tooltip` / `Popup` / `Menu`) size from last frame’s paint. Prefer `widgets::visible_size` / `visible_width` / `visible_height` / `visible_content_width` over tip-local `clip ∩ max_rect` math. Cookbook: `egui-interaction-testing` Patterns 1–2.
+Self-sizing `Area`s (`UiKind::Tooltip` / `Popup` / `Menu`) size from last frame’s paint. Prefer `sqyre_ui::layout::dialogs::visible_size` / `visible_width` / `visible_height` / `visible_content_width` over tip-local `clip ∩ max_rect` math. Cookbook: `egui-interaction-testing` Patterns 1–2.

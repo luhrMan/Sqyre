@@ -29,9 +29,9 @@ helper); name the role + value at the call site with a concrete reason and a tes
 ## Examples
 
 - egui-default list rows keep `item_spacing` / `button_padding` unchanged and fill available width
-  `Test: crates/sqyre-app/src/widgets/list_row.rs::list_selectable_row_uses_egui_spacing_and_full_width`
+  `Test: crates/sqyre-ui/src/layout/list_row.rs::list_selectable_row_uses_egui_spacing_and_full_width`
 - separators do not mutate `item_spacing`
-  `Test: crates/sqyre-app/src/widgets/sections.rs::separators_do_not_mutate_spacing`
+  `Test: crates/sqyre-ui/src/layout/sections.rs::separators_do_not_mutate_spacing`
 - floating strips use egui `window_margin` and no outer border
   `Test: crates/sqyre-ui/src/layout/shell.rs::float_bottom_right_has_no_outer_border`
 

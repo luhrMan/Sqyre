@@ -25,9 +25,9 @@
 - the one where macro-list expand/collapse-all runs with an active search → expand trails the filter
   `Test: crates/sqyre-app/tests/ui_interaction.rs::macro_list_expand_collapse_all_trails_search`
 - the one where the list query is empty vs non-empty → vacancy copy distinguishes “none yet” from “no match”
-  `Test: crates/sqyre-app/src/widgets/empty_state.rs::list_vacancy_copy_empty_vs_filter`
+  `Test: crates/sqyre-ui/src/widgets/empty_state.rs::list_vacancy_copy_empty_vs_filter`
 - the one where a narrow dense list host is empty → vacancy prose wraps inside the pane
-  `Test: crates/sqyre-app/src/widgets/empty_state.rs::vacancy_body_wraps_inside_narrow_extend_host`
+  `Test: crates/sqyre-ui/src/widgets/empty_state.rs::vacancy_body_wraps_inside_narrow_extend_host`
 
 
 ## Out of scope
@@ -38,4 +38,4 @@
 
 ## Implementation note (not acceptance criteria)
 
-Prefer `macro_meta::cmp_display_name` / `pickers::sort_by_display_name`, `widgets::search_field` / `searchable_combo`, `list_vacancy` / `empty_state`.
+Prefer `macro_meta::cmp_display_name` / `pickers::sort_by_display_name`, `sqyre_ui::widgets::search_field` / `searchable_combo`, `list_vacancy` / `empty_state`.

@@ -9,13 +9,13 @@
 ## Examples
 
 - the one where a dialog body tries `set_min_width(available)` inside `fill_resize_body` → window width stays stable and far below the constrain rect  
-  `Test: crates/sqyre-app/src/widgets/dialogs.rs::fill_resize_body_stops_available_as_min_from_growing_window`
+  `Test: crates/sqyre-ui/src/layout/dialogs.rs::fill_resize_body_stops_available_as_min_from_growing_window`
 - the one where a confirm footer is right-aligned in a wide offered rect → row min width does not reach the right edge  
   `Test: crates/sqyre-ui/src/widgets/mod.rs::confirm_row_right_aligns_without_inflating_width`
 - the one where a column inside a padded frame is narrower than the frame → scroll does not expand past the gap or inflate the parent  
-  `Test: crates/sqyre-app/src/widgets/scroll.rs::column_bound_scroll_does_not_expand_past_a_gap`
+  `Test: crates/sqyre-ui/src/layout/scroll_helpers.rs::column_bound_scroll_does_not_expand_past_a_gap`
 - the one where a fill-row hosts TextEdit + trailing button → parent pane is not widened past its max  
-  `Test: crates/sqyre-app/src/widgets/fields/tests.rs::fill_row_keeps_trailing_inside_pane_and_parent_unwidened`
+  `Test: crates/sqyre-ui/src/widgets/fields/tests.rs::fill_row_keeps_trailing_inside_pane_and_parent_unwidened`
 
 
 ## Out of scope

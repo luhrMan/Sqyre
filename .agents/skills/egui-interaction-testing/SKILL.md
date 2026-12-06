@@ -70,7 +70,7 @@ Precedent: `pickers/icon_grid.rs` `item_tooltip_width_does_not_ratchet` — comp
 
 ```rust
 let rect = ctx.memory(|m| m.area_rect(egui::Id::new("sqyre_permissions_intro"))).unwrap();
-let bounds = crate::widgets::dialog_constrain_rect(&ctx);
+let bounds = sqyre_ui::layout::dialog_constrain_rect(&ctx);
 assert!(rect.height() < bounds.height() * 0.4); // hugs content, not fills window
 ```
 

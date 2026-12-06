@@ -19,4 +19,4 @@
 
 ## Implementation note (not acceptance criteria)
 
-Use `widgets::advanced_section` / `tip_advanced` / `collapsible_section` — never raw `ui.collapsing` for that role.
+Use `sqyre_ui::layout::advanced_section` / `tip_advanced` / `collapsible_section` — never raw `ui.collapsing` for that role.

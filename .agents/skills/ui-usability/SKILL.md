@@ -15,7 +15,7 @@ Apply when **adding, changing, or reviewing** any user-visible UI in `sqyre-app`
 
 **Agent behavior:** if a change or existing panel violates a map or this checklist, **warn and suggest** a concrete fix—do not refuse the work or invent large refactors unless asked. When touching a list/panel, briefly audit neighbors on the same surface.
 
-Audience: casual automation beginners first. Prefer existing `theme::*` / `widgets::*` / `pickers::*` / `tip_*` helpers; extend opts instead of raw egui where a helper applies.
+Audience: casual automation beginners first. Prefer existing `sqyre_ui::theme::*` / `sqyre_ui::layout::*` / `sqyre_ui::widgets::*` / `pickers::*` / `tip_*` helpers; extend opts instead of raw egui where a helper applies.
 
 ## Checklist (new or touched UI)
 

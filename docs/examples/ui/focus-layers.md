@@ -25,4 +25,4 @@ _(none — confirmed: layer-safe key routing + Esc topmost-only are non-negotiab
 
 ## Implementation note (not acceptance criteria)
 
-Gate “may this surface take keys?” with `focus_nav::is_top_layer`, not `top_layer_id(Foreground).is_none()`. Prefer `widgets::consume_escape`. Arrow focus is locked to the top window via `focus_nav::lock_to_window`. Custom controls that need keys must `request_focus()` on pointer down/click and paint a visible focus state — `ui.interact` does not opt in. Cookbook: `egui-interaction-testing` Pattern 4.
+Gate “may this surface take keys?” with `sqyre_ui::layout::focus_nav::is_top_layer`, not `top_layer_id(Foreground).is_none()`. Prefer `sqyre_ui::widgets::consume_escape`. Arrow focus is locked to the top window via `focus_nav::lock_to_window`. Custom controls that need keys must `request_focus()` on pointer down/click and paint a visible focus state — `ui.interact` does not opt in. Cookbook: `egui-interaction-testing` Pattern 4.
