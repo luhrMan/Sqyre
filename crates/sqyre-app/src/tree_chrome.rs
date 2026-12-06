@@ -730,7 +730,7 @@ mod tests {
     #[test]
     fn wrapped_summary_pill_cells_share_vertical_band() {
         let ctx = egui::Context::default();
-        crate::settings::SettingsUi::install_fonts(&ctx, &sqyre_persist::UserSettings::default());
+        sqyre_ui::theme::install_fonts(&ctx, Default::default());
         let settings = sqyre_persist::UserSettings {
             ui: sqyre_persist::UiLayout {
                 ui_scale: 1.25,

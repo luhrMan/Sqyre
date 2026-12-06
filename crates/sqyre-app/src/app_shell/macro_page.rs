@@ -192,7 +192,7 @@ mod tests {
         app.macro_prompt_builder.open = false;
         app.macro_yaml_builder.open = false;
         let ctx = egui::Context::default();
-        crate::settings::SettingsUi::install_fonts(&ctx, &sqyre_persist::UserSettings::default());
+        sqyre_ui::theme::install_fonts(&ctx, Default::default());
         sqyre_ui::theme::apply(&ctx);
         let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(900.0, 600.0));
         let out = ctx.run_ui(
@@ -221,7 +221,7 @@ mod tests {
         app.macro_yaml_builder.open = false;
 
         let ctx = egui::Context::default();
-        crate::settings::SettingsUi::install_fonts(&ctx, &sqyre_persist::UserSettings::default());
+        sqyre_ui::theme::install_fonts(&ctx, Default::default());
         sqyre_ui::theme::apply(&ctx);
         let window_fill = ctx.global_style().visuals.window_fill;
         let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(900.0, 600.0));

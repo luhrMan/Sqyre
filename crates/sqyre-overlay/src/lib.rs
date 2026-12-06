@@ -118,6 +118,6 @@ pub use os_popup::{
 };
 
 pub use icons::{
-    catalog, glyph_font_id, register_phosphor_family, resolve, show_icon_picker_grid,
-    style_preview_button, OverlayIcon, OverlayPaintStyle, DEFAULT_ICON_ID,
+    catalog, resolve, show_icon_picker_grid, style_preview_button, OverlayIcon, OverlayPaintStyle,
+    DEFAULT_ICON_ID,
 };

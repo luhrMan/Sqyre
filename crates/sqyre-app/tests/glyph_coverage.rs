@@ -6,7 +6,6 @@ use std::path::{Path, PathBuf};
 
 use skrifa::MetadataProvider;
 
-use sqyre_app::SettingsUi;
 
 const UI_CRATES: &[&str] = &["sqyre-app", "sqyre-overlay", "sqyre-ui"];
 
@@ -109,7 +108,7 @@ fn is_ident(c: char) -> bool {
 #[test]
 fn ui_literals_have_glyphs() {
     let ctx = egui::Context::default();
-    SettingsUi::install_fonts(&ctx, &sqyre_persist::UserSettings::default());
+    sqyre_ui::theme::install_fonts(&ctx, Default::default());
     ctx.run_ui(egui::RawInput::default(), |_| {})
         .textures_delta
         .clear();

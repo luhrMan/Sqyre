@@ -46,9 +46,9 @@ mod native_host;
 /// Phosphor overlay icon catalog + paint helpers (lives in `sqyre-overlay`).
 mod overlay_icons {
     pub use sqyre_overlay::{
-        glyph_font_id, register_phosphor_family, resolve, show_icon_picker_grid,
-        style_preview_button, OverlayPaintStyle, DEFAULT_ICON_ID,
+        resolve, show_icon_picker_grid, style_preview_button, OverlayPaintStyle, DEFAULT_ICON_ID,
     };
+    pub use sqyre_ui::theme::glyph_font_id;
 }
 #[cfg(all(feature = "native-runtime", feature = "overlay-buttons"))]
 mod overlay_context;
@@ -286,7 +286,6 @@ fn run_with(options: eframe::NativeOptions) -> eframe::Result<()> {
                 #[cfg(all(feature = "native-runtime", target_os = "linux"))]
                 publish_x11_wm_class(cc.winit_window());
                 app.lifecycle.instance_lock = instance_lock.take();
-                SettingsUi::install_fonts(&cc.egui_ctx, app.settings_ui.settings());
                 SettingsUi::apply_appearance(&cc.egui_ctx, app.settings_ui.settings());
                 app.bind_hotkey_repaint(cc.egui_ctx.clone());
                 app.tray =

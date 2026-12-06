@@ -9,9 +9,11 @@
 //! role explicitly where needed (see `docs/examples/ui/spacing-roles.md`).
 
 pub mod brand_s;
+mod fonts;
 mod tokens;
 mod visuals;
 
+pub use fonts::*;
 pub use tokens::*;
 pub use visuals::*;
 

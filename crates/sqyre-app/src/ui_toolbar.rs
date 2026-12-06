@@ -550,7 +550,7 @@ mod tests {
     fn brand_button_matches_pair_row_height() {
         let mut app = crate::SqyreApp::for_tests();
         let ctx = eframe::egui::Context::default();
-        crate::settings::SettingsUi::install_fonts(&ctx, &sqyre_persist::UserSettings::default());
+        sqyre_ui::theme::install_fonts(&ctx, Default::default());
         sqyre_ui::theme::apply(&ctx);
         crate::settings::SettingsUi::apply_appearance(&ctx, app.settings_ui.settings());
         let mut expected = 0.0;
@@ -572,7 +572,7 @@ mod tests {
         let mut app = crate::SqyreApp::for_tests();
         app.workspace.macros[0].name = "Header stack sample".into();
         let ctx = eframe::egui::Context::default();
-        crate::settings::SettingsUi::install_fonts(&ctx, &sqyre_persist::UserSettings::default());
+        sqyre_ui::theme::install_fonts(&ctx, Default::default());
         sqyre_ui::theme::apply(&ctx);
         crate::settings::SettingsUi::apply_appearance(&ctx, app.settings_ui.settings());
         let screen = eframe::egui::Rect::from_min_size(
@@ -669,7 +669,7 @@ mod tests {
         // Catalog delimiter makes the stored name fail `validate_macro`.
         app.workspace.macros[0].name = "bad~name".into();
         let ctx = eframe::egui::Context::default();
-        crate::settings::SettingsUi::install_fonts(&ctx, &sqyre_persist::UserSettings::default());
+        sqyre_ui::theme::install_fonts(&ctx, Default::default());
         sqyre_ui::theme::apply(&ctx);
         crate::settings::SettingsUi::apply_appearance(&ctx, app.settings_ui.settings());
         let screen = eframe::egui::Rect::from_min_size(
@@ -715,7 +715,7 @@ mod tests {
         let mut app = crate::SqyreApp::for_tests();
         app.workspace.macro_meta.open_delay_for_tests();
         let ctx = eframe::egui::Context::default();
-        crate::settings::SettingsUi::install_fonts(&ctx, &sqyre_persist::UserSettings::default());
+        sqyre_ui::theme::install_fonts(&ctx, Default::default());
         sqyre_ui::theme::apply(&ctx);
         crate::settings::SettingsUi::apply_appearance(&ctx, app.settings_ui.settings());
         let screen = eframe::egui::Rect::from_min_size(
@@ -799,7 +799,7 @@ mod tests {
         let mut app = crate::SqyreApp::for_tests();
         app.workspace.macros[0].hotkey = vec!["ctrl".into(), "shift".into(), "f1".into()];
         let ctx = eframe::egui::Context::default();
-        crate::settings::SettingsUi::install_fonts(&ctx, &sqyre_persist::UserSettings::default());
+        sqyre_ui::theme::install_fonts(&ctx, Default::default());
         sqyre_ui::theme::apply(&ctx);
         crate::settings::SettingsUi::apply_appearance(&ctx, app.settings_ui.settings());
         let screen = eframe::egui::Rect::from_min_size(
@@ -865,7 +865,7 @@ mod tests {
         let mut app = crate::SqyreApp::for_tests();
         *app.run_session.state.status.lock() = "Running Demo…".into();
         let ctx = eframe::egui::Context::default();
-        crate::settings::SettingsUi::install_fonts(&ctx, &sqyre_persist::UserSettings::default());
+        sqyre_ui::theme::install_fonts(&ctx, Default::default());
         sqyre_ui::theme::apply(&ctx);
         crate::settings::SettingsUi::apply_appearance(&ctx, app.settings_ui.settings());
         let screen = eframe::egui::Rect::from_min_size(
@@ -932,7 +932,7 @@ mod tests {
         let mut app = crate::SqyreApp::for_tests();
         *app.run_session.state.status.lock() = "Running Demo…".into();
         let ctx = eframe::egui::Context::default();
-        crate::settings::SettingsUi::install_fonts(&ctx, &sqyre_persist::UserSettings::default());
+        sqyre_ui::theme::install_fonts(&ctx, Default::default());
         sqyre_ui::theme::apply(&ctx);
         crate::settings::SettingsUi::apply_appearance(&ctx, app.settings_ui.settings());
         let screen = eframe::egui::Rect::from_min_size(

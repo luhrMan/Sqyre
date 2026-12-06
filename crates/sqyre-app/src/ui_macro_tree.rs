@@ -1598,10 +1598,7 @@ mod tail_void_tests {
             app.workspace.macros[0].root = root_loop(vec![branch, sibling]);
 
             let ctx = egui::Context::default();
-            crate::settings::SettingsUi::install_fonts(
-                &ctx,
-                &sqyre_persist::UserSettings::default(),
-            );
+            sqyre_ui::theme::install_fonts(&ctx, Default::default());
             sqyre_ui::theme::apply(&ctx);
 
             let mut t = 0.0;

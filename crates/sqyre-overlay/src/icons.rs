@@ -1,8 +1,9 @@
 //! Phosphor icon catalog for floating macro overlay buttons.
 
-use egui::{self, Color32, FontFamily, FontId};
+use egui::{self, Color32};
 use egui_phosphor::regular::ICONS as PHOSPHOR_ICONS;
 use sqyre_persist::{OverlayButtonConfig, QUICK_ACCESS_HUB_ICON, QUICK_ACCESS_HUB_ID};
+use sqyre_ui::theme::glyph_font_id;
 use std::sync::OnceLock;
 
 /// Resolved paint style for an overlay button (from [`OverlayButtonConfig`]).
@@ -50,13 +51,6 @@ pub struct OverlayIcon {
 
 /// Default icon when settings store an empty / unknown id.
 pub const DEFAULT_ICON_ID: &str = "play";
-
-const PHOSPHOR_FAMILY: &str = "phosphor";
-
-/// Font for painting Phosphor catalog glyphs (overlay buttons, command palette).
-pub fn glyph_font_id(size: f32) -> FontId {
-    FontId::new(size, FontFamily::Name(PHOSPHOR_FAMILY.into()))
-}
 
 fn to_kebab(screaming: &str) -> String {
     screaming.to_ascii_lowercase().replace('_', "-")
@@ -109,19 +103,6 @@ pub fn resolve(id: &str) -> &'static OverlayIcon {
         .find(|i| i.id == id)
         .or(fallback)
         .expect("phosphor overlay catalog is empty")
-}
-
-/// Ensure the Phosphor font is registered for overlay glyph rendering.
-///
-/// Call after [`egui_phosphor::add_to_fonts`] so `font_data["phosphor"]` exists.
-pub fn register_phosphor_family(fonts: &mut egui::FontDefinitions) {
-    if !fonts.font_data.contains_key(PHOSPHOR_FAMILY) {
-        return;
-    }
-    fonts.families.insert(
-        FontFamily::Name(PHOSPHOR_FAMILY.into()),
-        vec![PHOSPHOR_FAMILY.to_owned()],
-    );
 }
 
 /// Allocate the interact / hit rect for an overlay glyph button.

@@ -20,9 +20,7 @@ struct SandboxApp {
 
 impl SandboxApp {
     fn new(cc: &eframe::CreationContext<'_>) -> Self {
-        let mut fonts = egui::FontDefinitions::default();
-        sqyre_overlay::register_phosphor_family(&mut fonts);
-        cc.egui_ctx.set_fonts(fonts);
+        sqyre_ui::theme::install_fonts(&cc.egui_ctx, Default::default());
 
         let mut btn = OverlayButtonConfig::new("sandbox", "Sandbox");
         btn.enabled = true;

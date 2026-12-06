@@ -242,62 +242,9 @@ impl SettingsUi {
             .map_err(SaveSettingsError::from)
     }
 
-    /// Ensure Hack is in the proportional fallback chain so geometric/arrow
-    /// symbols (e.g. ➔ ◫) are available — egui's default omits Hack there.
-    /// Also registers Phosphor for overlay button icons.
-    ///
-    /// `UiFontFamily::Monospace` moves Hack to the front of the proportional
-    /// family so all UI text renders mono; `Standard` keeps it as a fallback.
-    /// Rebuilt from `FontDefinitions::default()` every call, so switching the
-    /// family just re-runs this.
-    pub fn install_fonts(ctx: &egui::Context, settings: &UserSettings) {
-        let mut fonts = egui::FontDefinitions::default();
-        egui_phosphor::add_to_fonts(&mut fonts, egui_phosphor::Variant::Regular);
-        // Fill variant as a named family so outline vs filled icons can coexist
-        // (same codepoints; Proportional keeps Regular).
-        egui_phosphor::add_font_bytes_as_family(
-            &mut fonts,
-            sqyre_ui::widgets::PHOSPHOR_FILL_FAMILY,
-            egui_phosphor::Variant::Fill.font_bytes(),
-        );
-        crate::overlay_icons::register_phosphor_family(&mut fonts);
-        if let Some(prop) = fonts.families.get_mut(&egui::FontFamily::Proportional) {
-            if !prop.iter().any(|n| n == "Hack") {
-                // After Ubuntu (UI text), before emoji fallbacks; first overall
-                // when the whole UI renders monospace.
-                let insert_at =
-                    if settings.ui.ui_font_family == sqyre_persist::UiFontFamily::Monospace {
-                        0
-                    } else {
-                        prop.iter()
-                            .position(|n| n == "Ubuntu-Light")
-                            .map(|i| i + 1)
-                            .unwrap_or(0)
-                    };
-                prop.insert(insert_at, "Hack".to_owned());
-            }
-        }
-        ctx.set_fonts(fonts);
-    }
-
-    /// Apply appearance prefs to the egui context (Sqyre theme, fonts, scale).
+    /// Apply appearance prefs ([`sqyre_ui::theme::apply_appearance`]) and the
+    /// runtime toggles that live in the same settings pass.
     pub fn apply_appearance(ctx: &egui::Context, settings: &UserSettings) {
-        let scale = if settings.ui.ui_scale > 0.0 {
-            settings.ui.ui_scale
-        } else {
-            DEFAULT_UI_SCALE
-        };
-        // Ctrl+`+`/`-`/`0` edit `ui_scale` via `handle_zoom_keys`; egui's
-        // built-in keyboard zoom would bypass the persisted setting.
-        ctx.options_mut(|o| o.zoom_with_keyboard = false);
-        // Multiplies the OS scale (monitor DPI, Android density, browser pixel ratio).
-        ctx.set_zoom_factor(scale);
-
-        // Accent feeds `theme::apply` visuals and every `theme::tokens().accent` draw.
-        sqyre_ui::theme::set_accent(
-            sqyre_domain::parse_hex_color(settings.ui.accent_color.trim())
-                .map(|[r, g, b, _]| [r, g, b]),
-        );
         #[cfg(feature = "native-runtime")]
         {
             // `Some(true)` when the toggle is on; `None` keeps `SQYRE_DIAG` honored.
@@ -312,38 +259,7 @@ impl SettingsUi {
             #[cfg(target_os = "linux")]
             crate::desktop_entry::set_autostart(settings.data.launch_on_login);
         }
-        Self::install_fonts(ctx, settings);
-        sqyre_ui::theme::apply(ctx);
-
-        let mut style = (*ctx.global_style()).clone();
-        let base = settings.ui.ui_font_size.max(10) as f32;
-        let mono_base = if settings.ui.mono_font_size > 0 {
-            settings.ui.mono_font_size.max(8) as f32
-        } else {
-            base
-        };
-        use egui::TextStyle;
-        style.text_styles.insert(
-            TextStyle::Small,
-            egui::FontId::proportional((base * 0.85).round()),
-        );
-        style
-            .text_styles
-            .insert(TextStyle::Body, egui::FontId::proportional(base));
-        style
-            .text_styles
-            .insert(TextStyle::Button, egui::FontId::proportional(base));
-        // Heading also sizes the window title bar (egui allocates its buttons
-        // at the Heading row height), so a modest multiplier keeps dialogs slim.
-        style.text_styles.insert(
-            TextStyle::Heading,
-            egui::FontId::proportional((base * 1.15).round()),
-        );
-        style
-            .text_styles
-            .insert(TextStyle::Monospace, egui::FontId::monospace(mono_base));
-        // Spacing customs removed; egui owns scroll style, margins, spacing.
-        ctx.set_global_style(style);
+        sqyre_ui::theme::apply_appearance(ctx, &settings.ui);
     }
 
     /// Browser-style Ctrl+`+`/`=`/`-`/`0`: edits and persists `ui_scale`
