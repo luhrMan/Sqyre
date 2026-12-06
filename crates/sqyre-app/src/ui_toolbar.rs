@@ -27,10 +27,10 @@ fn toolbar_icon_colored(
 }
 
 /// Page-specific widgets populating the middle of toolbar row 1.
-pub(crate) fn app_top_row1(app: &mut SqyreApp, ui: &mut egui::Ui, _undecorated: bool) {
+pub(crate) fn app_top_row1(app: &mut SqyreApp, ui: &mut egui::Ui) {
     let running = app.run_session.state.running.load(Ordering::SeqCst);
     // Data Editor status (screen-click + status banner) lives in the top toolbar.
-    if app.shell.mode == crate::app_shell::Page::DataEditor {
+    if app.shell.page == crate::app_shell::Page::DataEditor {
         if let Some(msg) = app.hotkey.screen_click.status_label() {
             ui.colored_label(crate::theme::accent(), msg);
             ui.ctx().request_repaint();
@@ -38,7 +38,7 @@ pub(crate) fn app_top_row1(app: &mut SqyreApp, ui: &mut egui::Ui, _undecorated: 
         app.data_editor.status_banner.paint(ui);
     }
     // Macro identity (name + tags) on Main.
-    if app.shell.mode == crate::app_shell::Page::MainPage {
+    if app.shell.page == crate::app_shell::Page::MainPage {
         if let Some(idx) = app.workspace.selected_macro_index() {
             let mid_w = ui.available_width();
             if mid_w > 1.0 {

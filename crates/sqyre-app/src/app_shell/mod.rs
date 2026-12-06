@@ -43,7 +43,7 @@ pub enum MainRight {
 /// Collapse + which Main right payload is showing.
 #[derive(Debug, Clone)]
 pub struct AppShell {
-    pub mode: Page,
+    pub page: Page,
     pub main_right: MainRight,
     pub left_open: bool,
     /// Right-panel open state, shared across Main / Data Editor (Settings has no right panel).
@@ -53,7 +53,7 @@ pub struct AppShell {
 impl Default for AppShell {
     fn default() -> Self {
         Self {
-            mode: Page::MainPage,
+            page: Page::MainPage,
             main_right: MainRight::MacroList,
             left_open: true,
             right_open: true,
@@ -72,13 +72,13 @@ impl AppShell {
     }
 
     pub fn open_main_right(&mut self, kind: MainRight) {
-        self.mode = Page::MainPage;
+        self.page = Page::MainPage;
         self.main_right = kind;
         self.right_open = true;
     }
 
     pub fn navigate_to(&mut self, mode: Page) {
-        self.mode = mode;
+        self.page = mode;
         match mode {
             Page::MainPage => {}
             Page::DataEditor => {
@@ -151,7 +151,7 @@ pub fn shell_page_tabs(ui: &mut egui::Ui, active: Page, out: &mut Option<Page>) 
 pub fn show_panels(app: &mut crate::SqyreApp, ui: &mut egui::Ui) {
     app.persist_selected_macro();
 
-    let mode = app.shell.mode;
+    let mode = app.shell.page;
     let undecorated = !app.settings_ui.settings().ui.window_decorations;
 
     let mut left = app.shell.left_open;
@@ -181,7 +181,7 @@ pub fn show_panels(app: &mut crate::SqyreApp, ui: &mut egui::Ui) {
         &mut right,
         app,
         // top toolbar: page-specific row1 (permanents via sqyre_top_toolbar shared)
-        |ui, app| crate::ui_toolbar::app_top_row1(app, ui, undecorated),
+        |ui, app| crate::ui_toolbar::app_top_row1(app, ui),
         // add_left
         |ui, app| match mode {
             Page::MainPage => main::add_left(app, ui),
@@ -208,7 +208,7 @@ pub fn show_panels(app: &mut crate::SqyreApp, ui: &mut egui::Ui) {
         },
         // add_left_bottom: persistent page tab strip (collect then apply)
         |ui, app| {
-            let active = app.shell.mode;
+            let active = app.shell.page;
             shell_page_tabs(ui, active, &mut page_clicked);
         },
         // permanent brand (top-left)
@@ -354,12 +354,12 @@ mod tests {
     #[test]
     fn open_main_right_forces_main_mode_and_opens_panel() {
         let mut shell = AppShell {
-            mode: Page::Settings,
+            page: Page::Settings,
             right_open: false,
             ..Default::default()
         };
         shell.open_main_right(MainRight::Variables);
-        assert_eq!(shell.mode, Page::MainPage);
+        assert_eq!(shell.page, Page::MainPage);
         assert_eq!(shell.main_right, MainRight::Variables);
         assert!(shell.right_open);
     }
