@@ -160,7 +160,8 @@ Runnable images are tagged `ghcr.io/<owner>/<repo>-linux-build:<dockerfile-hash>
 | [.devcontainer/desktop/devcontainer.json](../.devcontainer/desktop/devcontainer.json) | Desktop devcontainer (`base`) + Docker-outside-of-Docker for `make windows` / packaging fallbacks |
 | [.devcontainer/android/devcontainer.json](../.devcontainer/android/devcontainer.json) | Android devcontainer (`android` stage) for `make android` / the emulator |
 | [scripts/windows/Dockerfile](../scripts/windows/Dockerfile) | MinGW cross image for `make windows` on Linux |
-| [crates/sqyre-app/assets/icons/](../crates/sqyre-app/assets/icons/) | Brand icons (embedded SVG) |
+| [crates/sqyre-ui/assets/](../crates/sqyre-ui/assets/) | Brand SVGs (embedded by sqyre-ui) |
+| [crates/sqyre-app/assets/icons/](../crates/sqyre-app/assets/icons/) | Packaging icons (PNG / ICO) |
 | [assets/ocr-models/](../assets/ocr-models/) | ocrs ONNX models embedded at compile time (`make ocr-models`, gitignored) |
 
 OCR models are embedded at compile time from `assets/ocr-models/`; `SQYRE_OCR_MODELS` overrides them with a directory (see above).

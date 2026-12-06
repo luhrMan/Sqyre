@@ -4,7 +4,7 @@ Sqyre is a Rust Cargo workspace (egui desktop automation app + Android); the rep
 
 ## Layout
 
-- `crates/sqyre-app` — GUI binary → `./bin/sqyre`; brand icons in `crates/sqyre-app/assets/`
+- `crates/sqyre-app` — GUI binary → `./bin/sqyre`; brand SVGs in `crates/sqyre-ui/assets/`, packaging icons in `crates/sqyre-app/assets/icons/`
 - Libs: `sqyre-domain`, `-ui`, `-serialize`, `-persist`, `-validate`, `-varref`, `-match`, `-vision`, `-ports`, `-capture`, `-executor`, `-hotkeys`, `-input`, `-overlay`, `-update`
 - Android: `sqyre-android` (only JNI crate) + Kotlin shell in `android/` → `make android`; see [`docs/ANDROID.md`](docs/ANDROID.md)
 - Tools: `sqyre-probe` (capability probe → `./bin/sqyre-probe`)

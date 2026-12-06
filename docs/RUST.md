@@ -8,7 +8,8 @@ Cargo workspace at the repo root (egui + PureCV). Shipped CI releases: Linux bin
 |------|------|
 | `Cargo.toml` | Workspace manifest |
 | `crates/*` | Library + app crates |
-| `crates/sqyre-app/assets/icons/` | Brand icons (embedded by the app) |
+| `crates/sqyre-ui/assets/` | Brand SVGs (app shield, steppers) embedded by `sqyre-ui` |
+| `crates/sqyre-app/assets/icons/` | Packaging icons (`sqyre.png`, `sqyre.ico`) rasterized from the brand SVG |
 | `assets/ocr-models/` | ocrs ONNX models, embedded at compile time (`make ocr-models`) |
 
 ## Crates
