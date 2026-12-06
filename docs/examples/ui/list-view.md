@@ -38,8 +38,9 @@ so lists and trees share one implementation.
 - **Groups are built in.** Rows may carry a group path (`"tag/sub"`, program
   name). Groups render as collapsible headers with counts and optional icons;
   nested paths nest. Expand/collapse-all acts on groups visible under the active
-  filter. A filter hides empty groups and auto-expands groups with matches.
-  Collapse state persists per list id.
+  filter. A filter hides empty groups and auto-expands groups with matches
+  (without changing the user's own open / closed state). Open / closed state
+  lasts for the session only; it is not saved to settings.
 - **Group headers have menus.** A group header may carry its own context menu
   (e.g. "Rename tag" on a macro tag folder, "Delete program" on a Data Editor
   program group).
@@ -48,10 +49,11 @@ so lists and trees share one implementation.
   caller applies it. The action tree's drag rules
   ([action-row-drag.md](action-row-drag.md), [action-tree-drop.md](action-tree-drop.md))
   run on the same mechanism.
-- **One selection model.** Single selection by key, everywhere (no
-  multi-select); the selected row scrolls into
-  view once when selection changes from outside the list (keyboard, command,
-  navigation) — never on every frame.
+- **One selection model.** The caller owns the selection by key. Lists are
+  single-select by default; a list may opt into ctrl / shift multi-select
+  (`multi_select(true)`, the action tree). The last selected key is the primary:
+  it anchors keys and scrolls into view once when the selection changes from
+  outside the list (keyboard, command, navigation) — never on every frame.
 - **Keyboard.** ↑/↓ move selection, Enter activates, Esc clears the search, then
   leaves the list ([focus-layers.md](focus-layers.md)). Same keys in every list
   that has keyboard focus.
@@ -90,7 +92,8 @@ so lists and trees share one implementation.
 ### Resolved (first round)
 
 - Row height → two sizes (compact text, thumbnail).
-- Multi-select → single selection only.
+- Multi-select → single by default; opt-in multi-select (action tree keeps it).
+- Group open / closed persistence → session only.
 - Drag → shared drag-and-drop; lists and trees share one implementation.
 - Command palette → `ListView`.
 - Action logs → `ListView`.
@@ -102,7 +105,6 @@ so lists and trees share one implementation.
 
 ## Out of scope
 
-- Multi-selection
 - Grids (item / icon pickers, overlay icon grid)
 - Page / panel layout (see [app-shell.md](app-shell.md))
 
