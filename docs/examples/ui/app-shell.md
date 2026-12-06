@@ -21,6 +21,12 @@ One shared push-panel shell (top toolbar, collapsible left nav, middle, collapsi
 - Data Editor left lists model tabs; right lists entities for the active tab; middle is the form.
 - Settings left lists sections; middle is the section body; right panel present; all three `Page`s share the same shell + left + right + top toolbar.
 - Floaters remain only for palette, tips, record, confirms, and similar overlays.
+- **Pickers take over the visible page's right panel** (no picker popups). A
+  picker opened from a surface on the current page (e.g. a point / item / macro
+  picker from the action edit tip on the macro page) replaces that page's right
+  panel payload. When the picker's parent is dismissed (the edit tip closes), the
+  right panel returns programmatically to the payload it showed before (e.g. the
+  macro list). *(proposed; test lands with the picker move)*
 - `sqyre_main_page` takes named `ShellSlots` / `ToolbarSlots` / `PanelSlots`; floating strips use `sqyre_ui::layout::float_bottom_right`.
 - `macro_page::central` does not paint `footer_floats`; only `sqyre_main_page::add_floating_buttons` invokes `footer_floats`, once.
   `Test: crates/sqyre-app/src/app_shell/macro_page.rs::macro_tree_central_does_not_paint_floating_footer`
@@ -48,11 +54,6 @@ One shared push-panel shell (top toolbar, collapsible left nav, middle, collapsi
 - **Settings right panel content.** Every page keeps a right panel (decided). What
   does Settings show there: help for the hovered / focused setting, an outline of
   the active section's rows, recently changed settings, or something else?
-- **Popups into the right panel.** Decided in [list-view.md](list-view.md):
-  list popups (macro / point / item pickers, add-action) are deprecated into the
-  right side panel. Which page owns each picker's right panel while it is open
-  (e.g. a point picker opened from an action edit tip on the macro page), and
-  does the previous right-panel payload come back when the pick finishes?
 - **Page contract.** Should each page implement one `Page` trait (toolbar middle,
   left / center / right slots, floating buttons) so `show_panels` iterates pages
   instead of matching on `Page` in five places? (Sequenced after

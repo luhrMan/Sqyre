@@ -2,8 +2,7 @@
 
 > **Status: draft for review.** Rules and examples below are proposals. Examples
 > marked *(proposed)* get a `Test:` citation when the behavior lands. First-round
-> answers are folded into the rules; the remaining **Question** blocks
-> implementation.
+> answers are folded into the rules; no open questions.
 
 ## Story
 
@@ -18,6 +17,9 @@ so lists and trees share one implementation.
 
 ## Rules (proposed)
 
+- **Built on `egui_ltreeview`.** `ListView` is a Sqyre wrapper over
+  `egui_ltreeview` (leaves, directories, drag-and-drop, keyboard, selection);
+  callers never use `egui_ltreeview` directly.
 - **One constructor.** A list is `ListView::new(id)` plus options, shown with
   `.show(ui, rows)`; it returns one `ListResponse` (clicked / activated / menu
   action / selection moved). Lists do not hand-roll `Button::selectable` rows,
@@ -85,15 +87,6 @@ so lists and trees share one implementation.
 
 ## Questions
 
-- **Foundation (recommended: build on `egui_ltreeview`).** The action tree already
-  uses `egui_ltreeview` 0.9, which provides leaves + collapsible directories,
-  per-node height, custom row content (`label_ui`), directory context menus,
-  drag-and-drop with drop positions, single selection, and keyboard navigation.
-  Proposal: `ListView` is a thin Sqyre wrapper over it (adding filter, sort,
-  vacancy, elision hover, badges, scroll-to-selected, theme tokens), and the
-  action tree moves onto the same wrapper. Alternative: a hand-written list with
-  our own drag code. Agree with building on `egui_ltreeview`?
-
 ### Resolved (first round)
 
 - Row height → two sizes (compact text, thumbnail).
@@ -104,6 +97,8 @@ so lists and trees share one implementation.
 - Group header menus → yes.
 - Search placement → side panel top bar; popups are deprecated into the right
   side panel.
+- Foundation → `ListView` wraps `egui_ltreeview`; the action tree moves onto the
+  same wrapper.
 
 ## Out of scope
 
