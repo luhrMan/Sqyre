@@ -159,6 +159,12 @@ impl<K> ListRow<K> {
         self
     }
 
+    /// Whether this row passes the filter `q` on its own (label, keywords,
+    /// or caller match; group-path hits aside).
+    pub fn matches_query(&self, q: &str) -> bool {
+        self.matches(q)
+    }
+
     fn matches(&self, q: &str) -> bool {
         if q.is_empty() {
             return true;
