@@ -59,6 +59,15 @@ pub const BRAND_LABEL: &str = "Sqyre";
 /// egui texture-cache key for the decoded brand icon.
 pub const BRAND_TEXTURE_KEY: &str = "sqyre-lite-brand";
 
+// --- Paired widget --------------------------------------------------------
+
+/// Paired-widget outline width; reserved before layout, hover recolors only.
+pub const PAIR_STROKE_W: f32 = 1.0;
+/// Hairline divider end inset inside a paired-widget slot gap.
+pub const PAIR_DIVIDER_INSET: f32 = 3.0;
+/// Hairline width floor; widths below this are bumped to [`PAIR_STROKE_W`].
+pub const PAIR_STROKE_MIN_WIDTH: f32 = 0.5;
+
 // --- egui theme -----------------------------------------------------------
 
 /// Apply sqyre-lite's egui `Style`/`Visuals` and fonts to `ctx`.

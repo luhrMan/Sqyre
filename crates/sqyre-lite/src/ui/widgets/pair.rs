@@ -17,8 +17,7 @@
 
 use eframe::egui::{self, Color32, Stroke};
 
-/// Outline width reserved before layout; hover only changes color.
-const PAIR_STROKE_W: f32 = 1.0;
+use crate::ui::ui_vars::{PAIR_DIVIDER_INSET, PAIR_STROKE_MIN_WIDTH, PAIR_STROKE_W};
 
 /// Leading icon + widget in one shared frame.
 ///
@@ -166,8 +165,8 @@ fn paint_dividers(
     stroke: Stroke,
 ) {
     let mut stroke = stroke;
-    if stroke.width < 0.5 {
-        stroke.width = 1.0;
+    if stroke.width < PAIR_STROKE_MIN_WIDTH {
+        stroke.width = PAIR_STROKE_W;
     }
     if let Some(lead) = lead {
         vline_between(ui, lead, widget, stroke);
@@ -181,13 +180,15 @@ fn paint_dividers(
 
 fn vline_between(ui: &egui::Ui, left: egui::Rect, right: egui::Rect, stroke: Stroke) {
     let band = left.union(right);
-    let inset = 3.0;
-    if band.height() <= inset * 2.0 {
+    if band.height() <= PAIR_DIVIDER_INSET * 2.0 {
         return;
     }
     let x = (left.right() + right.left()) * 0.5;
-    ui.painter()
-        .vline(x, (band.top() + inset)..=(band.bottom() - inset), stroke);
+    ui.painter().vline(
+        x,
+        (band.top() + PAIR_DIVIDER_INSET)..=(band.bottom() - PAIR_DIVIDER_INSET),
+        stroke,
+    );
 }
 
 #[cfg(test)]
