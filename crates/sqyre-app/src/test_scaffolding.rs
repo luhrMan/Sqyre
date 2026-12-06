@@ -5,7 +5,6 @@ use crate::macro_record::MacroRecordUi;
 #[cfg(feature = "native-runtime")]
 use crate::recording_overlay::RecordingOverlay;
 use crate::run_session::RunSession;
-use crate::settings::SettingsUi;
 use sqyre_ui::action_logs_ui::LogsWindowState;
 use sqyre_ui::add_action::AddActionPicker;
 use sqyre_ui::data_editor::{DataEditor, EditorTab};
@@ -14,6 +13,7 @@ use sqyre_ui::macro_meta::MacroMetaUi;
 use sqyre_ui::preview_tooltip::PreviewTooltipCache;
 use sqyre_ui::record::hotkey::HotkeyRecordUi;
 use sqyre_ui::record::key::KeyRecordUi;
+use sqyre_ui::settings::SettingsUi;
 
 use crate::tray;
 use crate::workspace::Workspace;
@@ -177,6 +177,8 @@ impl SqyreApp {
             command_palette: crate::command_palette::CommandPaletteUi::default(),
             data_editor: DataEditor::default(),
             settings_ui,
+            #[cfg(feature = "native-runtime")]
+            permissions: Default::default(),
             variables_panel: sqyre_ui::variables_panel::VariablesPanelUi::default(),
             macro_prompt_builder: sqyre_ui::macro_prompt_builder::MacroPromptBuilderUi::default(),
             macro_yaml_builder: sqyre_ui::macro_yaml_builder::MacroYamlBuilderUi::default(),
@@ -218,7 +220,7 @@ impl SqyreApp {
             update: crate::update::UpdateManager::default(),
         };
         #[cfg(feature = "native-runtime")]
-        app.settings_ui.suppress_permission_probe_for_tests();
+        app.permissions.suppress_for_tests();
         if let Some(m) = app.workspace.macros.first() {
             app.workspace.macro_meta.sync_selection(0, m);
         }

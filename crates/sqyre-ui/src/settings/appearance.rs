@@ -2,12 +2,12 @@
 
 use super::common::*;
 use super::*;
-use sqyre_domain::format_hex_color;
-use sqyre_domain::ACTION_COLOR_CATEGORIES;
-use sqyre_ui::model::{
+use crate::model::{
     action_pastel_color, clear_all_custom_action_colors, clear_custom_action_color,
     default_action_pastel_color, sample_action_type_for_color_key, set_custom_action_color,
 };
+use sqyre_domain::format_hex_color;
+use sqyre_domain::ACTION_COLOR_CATEGORIES;
 
 impl SettingsUi {
     pub(super) fn draw_appearance(
@@ -91,7 +91,7 @@ impl SettingsUi {
         if setting_visible(q, section_hit, SETTING_ACCENT) {
             ui.horizontal(|ui| {
                 ui.label("Accent color:").on_hover_text(ht::SET_ACCENT);
-                let mut color = sqyre_ui::theme::tokens().accent;
+                let mut color = crate::theme::tokens().accent;
                 if ui.color_edit_button_srgba(&mut color).changed() {
                     self.settings.ui.accent_color =
                         format_hex_color([color.r(), color.g(), color.b(), 255]);
@@ -101,12 +101,12 @@ impl SettingsUi {
                 let (rect, _) =
                     ui.allocate_exact_size(egui::vec2(22.0, 22.0), egui::Sense::hover());
                 ui.painter()
-                    .rect_filled(rect, sqyre_ui::theme::RADIUS_SM, color);
+                    .rect_filled(rect, crate::theme::RADIUS_SM, color);
                 ui.painter().rect_stroke(
                     rect,
-                    sqyre_ui::theme::RADIUS_SM,
+                    crate::theme::RADIUS_SM,
                     egui::Stroke::new(
-                        sqyre_ui::theme::STROKE_HAIRLINE,
+                        crate::theme::STROKE_HAIRLINE,
                         ui.visuals().widgets.noninteractive.bg_stroke.color,
                     ),
                     egui::StrokeKind::Outside,
@@ -125,11 +125,11 @@ impl SettingsUi {
             ui.horizontal(|ui| {
                 ui.label("Font family:").on_hover_text(ht::SET_FONT_FAMILY);
                 let mut family = self.settings.ui.ui_font_family;
-                sqyre_ui::widgets::show_combo_ui(
+                crate::widgets::show_combo_ui(
                     ui,
                     "settings_ui_font_family",
                     family.label(),
-                    sqyre_ui::widgets::ComboUiOpts::default(),
+                    crate::widgets::ComboUiOpts::default(),
                     |ui| {
                         for f in UiFontFamily::ALL {
                             ui.selectable_value(&mut family, f, f.label());
@@ -149,7 +149,7 @@ impl SettingsUi {
                 ui.label("Code font size:").on_hover_text(ht::SET_MONO_SIZE);
                 let mut v = self.settings.ui.mono_font_size;
                 if ui
-                    .add(sqyre_ui::widgets::num_entry(&mut v).range(0..=40).speed(1))
+                    .add(crate::widgets::num_entry(&mut v).range(0..=40).speed(1))
                     .on_hover_text(ht::SET_MONO_SIZE)
                     .changed()
                 {
@@ -234,7 +234,7 @@ impl SettingsUi {
                 ui.horizontal_wrapped(|ui| {
                     ui.label(label);
                     // Keep right-aligned controls clear of the floating V-bar overlay.
-                    sqyre_ui::widgets::right_button_row(ui, |ui| {
+                    crate::widgets::right_button_row(ui, |ui| {
                         if settings_reset_btn(ui, "Reset to default").clicked() {
                             self.settings.ui.action_colors.set(key, String::new());
                             clear_custom_action_color(key);
@@ -264,12 +264,12 @@ impl SettingsUi {
                         let (rect, _) =
                             ui.allocate_exact_size(egui::vec2(22.0, 22.0), egui::Sense::hover());
                         ui.painter()
-                            .rect_filled(rect, sqyre_ui::theme::RADIUS_SM, color);
+                            .rect_filled(rect, crate::theme::RADIUS_SM, color);
                         ui.painter().rect_stroke(
                             rect,
-                            sqyre_ui::theme::RADIUS_SM,
+                            crate::theme::RADIUS_SM,
                             egui::Stroke::new(
-                                sqyre_ui::theme::STROKE_HAIRLINE,
+                                crate::theme::STROKE_HAIRLINE,
                                 ui.visuals().widgets.noninteractive.bg_stroke.color,
                             ),
                             egui::StrokeKind::Outside,

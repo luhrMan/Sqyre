@@ -64,7 +64,7 @@ pub fn show_floating_windows(app: &mut SqyreApp, ctx: &egui::Context) {
     {
         app.settings_ui.show_modals(
             ctx,
-            &mut crate::settings::SettingsData {
+            &mut sqyre_ui::settings::SettingsData {
                 db: &mut app.workspace.db,
                 macros: &mut app.workspace.macros,
                 catalog: &mut app.workspace.catalog,

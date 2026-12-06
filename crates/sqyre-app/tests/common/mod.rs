@@ -2,7 +2,8 @@
 
 use egui::os::OperatingSystem;
 use egui_kittest::Harness;
-use sqyre_app::{theme, SettingsUi, SqyreApp};
+use sqyre_app::{theme, SqyreApp};
+use sqyre_ui::settings::SettingsUi;
 
 pub fn build_docs_harness(
     size: [f32; 2],

@@ -11,6 +11,7 @@ use sqyre_ports::{
 };
 use sqyre_ui::file_pick::PickPurpose;
 use sqyre_ui::host::{Host, RevealPathError, SoundCue};
+use sqyre_ui::settings::SettingsFeatures;
 
 /// Install [`AppHost`] into `sqyre_ui::host`. Call once, first thing at startup.
 pub fn install() {
@@ -41,6 +42,37 @@ impl Host for AppHost {
 
     fn reveal_path(&self, path: &str) -> Result<&'static str, RevealPathError> {
         reveal::reveal_path(path)
+    }
+
+    fn settings_features(&self) -> SettingsFeatures {
+        /// Launch-on-login is a desktop-entry feature (Linux only).
+        #[cfg(target_os = "linux")]
+        const AUTOSTART: bool = true;
+        #[cfg(not(target_os = "linux"))]
+        const AUTOSTART: bool = false;
+        SettingsFeatures {
+            worker_threads: cfg!(feature = "native-runtime"),
+            diagnostics: cfg!(feature = "native-runtime"),
+            autostart: AUTOSTART,
+            idle_capture_suspend: cfg!(all(target_os = "linux", feature = "native-runtime")),
+            restore_cursor: cfg!(any(feature = "native-runtime", target_os = "windows")),
+            flatpak: sqyre_update::is_flatpak_install(),
+        }
+    }
+
+    #[cfg(feature = "native-runtime")]
+    fn apply_runtime_settings(&self, settings: &sqyre_persist::UserSettings) {
+        // `Some(true)` when the toggle is on; `None` keeps `SQYRE_DIAG` honored.
+        sqyre_ports::set_disk_logging(settings.runtime.diagnostic_logging.then_some(true));
+        sqyre_ports::set_pipewire_suspend_on_idle(
+            settings.runtime.suspend_screen_capture_when_idle,
+        );
+        crate::mem_diag::set_enabled(
+            settings.runtime.memory_logging,
+            settings.runtime.memory_logging_interval_ms,
+        );
+        #[cfg(target_os = "linux")]
+        crate::desktop_entry::set_autostart(settings.data.launch_on_login);
     }
 
     #[cfg(feature = "native-runtime")]

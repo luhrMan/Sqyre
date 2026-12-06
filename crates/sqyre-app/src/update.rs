@@ -226,6 +226,48 @@ fn is_dev_version(version: &str) -> bool {
 }
 
 /// Drop the single-instance lock and re-exec / spawn the (updated) binary.
+impl sqyre_ui::settings::Updater for UpdateManager {
+    fn version(&self) -> &str {
+        SQYRE_VERSION
+    }
+
+    fn phase(&self) -> sqyre_ui::settings::UpdatePhase {
+        use sqyre_ui::settings::UpdatePhase;
+        match &self.state {
+            UpdateState::Idle => UpdatePhase::Idle,
+            UpdateState::Unavailable { reason } => UpdatePhase::Unavailable {
+                reason: reason.clone(),
+            },
+            UpdateState::Checking => UpdatePhase::Checking,
+            UpdateState::UpToDate => UpdatePhase::UpToDate,
+            UpdateState::Available { version, .. } => UpdatePhase::Available {
+                version: version.clone(),
+            },
+            UpdateState::Downloading { version } => UpdatePhase::Downloading {
+                version: version.clone(),
+            },
+            UpdateState::Ready { version } => UpdatePhase::Ready {
+                version: version.clone(),
+            },
+            UpdateState::Failed { message } => UpdatePhase::Failed {
+                message: message.clone(),
+            },
+        }
+    }
+
+    fn is_busy(&self) -> bool {
+        UpdateManager::is_busy(self)
+    }
+
+    fn start_check(&mut self, include_prerelease: bool) {
+        UpdateManager::start_check(self, include_prerelease);
+    }
+
+    fn start_download(&mut self) {
+        UpdateManager::start_download(self);
+    }
+}
+
 pub fn restart_app(instance_lock: &mut Option<crate::single_instance::InstanceLock>) {
     // Release lock before the new process tries to acquire it.
     *instance_lock = None;

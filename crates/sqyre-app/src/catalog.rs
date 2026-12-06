@@ -1,38 +1,15 @@
-#[cfg(feature = "native-runtime")]
+//! Executor port adapters over the program catalog and macro snapshot.
+
 use sqyre_domain::{CoordinateRef, Macro};
-use sqyre_persist::{Database, ProgramCatalog};
-#[cfg(feature = "native-runtime")]
 use sqyre_ports::{
     CollectionArea, CoordinateResolver, IconStore, ItemMeta, MacroLookup, PortError,
 };
-#[cfg(feature = "native-runtime")]
 use std::collections::BTreeMap;
-#[cfg(feature = "native-runtime")]
 use std::path::PathBuf;
-#[cfg(feature = "native-runtime")]
 use std::sync::Arc;
 
-/// Apply the OS monitor layout, seed `General` if needed, and save `db.yaml`
-/// when it changed. Failures are warned, not fatal.
-pub fn prepare_catalog(catalog: &mut ProgramCatalog, db: &mut Database) {
-    if let Err(e) = db.prepare_catalog(catalog, sqyre_ui::host::get().monitors()) {
-        sqyre_ui::log::warn(format_args!("failed to seed General program: {e}"));
-    }
-}
-
-/// Fresh catalog (no database loaded): apply the OS monitor layout and seed `General`.
-pub fn seed_fresh_catalog(catalog: &mut ProgramCatalog) {
-    let monitors = sqyre_ui::host::get().monitors();
-    catalog.apply_monitor_layout(monitors);
-    if let Err(e) = catalog.seed_general_program(monitors) {
-        sqyre_ui::log::warn(format_args!("failed to seed General program: {e}"));
-    }
-}
-
-#[cfg(feature = "native-runtime")]
 pub struct CatalogResolver<'a>(pub sqyre_persist::CatalogView<'a>);
 
-#[cfg(feature = "native-runtime")]
 impl CoordinateResolver for CatalogResolver<'_> {
     fn resolve_point(&self, r: &CoordinateRef, macro_: &Macro) -> Result<(i32, i32), PortError> {
         self.0.resolve_point(r, macro_)
@@ -80,10 +57,8 @@ impl CoordinateResolver for CatalogResolver<'_> {
     }
 }
 
-#[cfg(feature = "native-runtime")]
 pub struct CatalogIcons<'a>(pub sqyre_persist::CatalogView<'a>);
 
-#[cfg(feature = "native-runtime")]
 impl IconStore for CatalogIcons<'_> {
     fn variant_paths(&self, target: &str) -> Vec<PathBuf> {
         self.0.variant_paths(target)
@@ -118,10 +93,8 @@ impl IconStore for CatalogIcons<'_> {
 }
 
 /// Snapshot of macros available to RunMacro during a run.
-#[cfg(feature = "native-runtime")]
 pub struct SnapshotMacros(pub Arc<BTreeMap<String, Arc<Macro>>>);
 
-#[cfg(feature = "native-runtime")]
 impl MacroLookup for SnapshotMacros {
     fn get(&self, name: &str) -> Option<Arc<Macro>> {
         self.0.get(name).cloned()
@@ -132,6 +105,7 @@ impl MacroLookup for SnapshotMacros {
 mod tests {
     use super::*;
     use serde_yaml::Value;
+    use sqyre_persist::ProgramCatalog;
 
     fn sample_catalog() -> ProgramCatalog {
         let yaml = r#"
@@ -175,7 +149,6 @@ Game:
     }
 
     #[test]
-    #[cfg(feature = "native-runtime")]
     fn catalog_resolver_resolves_point_and_area() {
         let cat = sample_catalog();
         assert_eq!(
@@ -217,7 +190,6 @@ Game:
     }
 
     #[test]
-    #[cfg(feature = "native-runtime")]
     fn catalog_icons_expose_item_meta() {
         let cat = sample_catalog();
         let icons = CatalogIcons((&cat).into());
@@ -227,7 +199,6 @@ Game:
     }
 
     #[test]
-    #[cfg(feature = "native-runtime")]
     fn snapshot_macros_lookup() {
         let mut map = BTreeMap::new();
         map.insert("alpha".into(), Arc::new(Macro::new("alpha", 0, vec![])));

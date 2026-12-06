@@ -9,6 +9,7 @@ mod assets;
 use sqyre_ui::layout::{focus_nav, window_frame};
 use sqyre_ui::theme;
 mod app_host;
+#[cfg(feature = "native-runtime")]
 mod catalog;
 #[cfg(feature = "native-runtime")]
 mod click_fx;
@@ -56,7 +57,6 @@ mod run_session;
 mod screen_pick;
 #[cfg(any(all(target_os = "android", feature = "native-runtime"), test))]
 mod screen_pick_chrome;
-mod settings;
 
 mod single_instance;
 
@@ -76,10 +76,9 @@ mod win_focused_keys;
 
 mod workspace;
 
-pub use settings::SettingsUi;
+use sqyre_ui::settings::SettingsUi;
 
 use app_backends::RunState;
-use catalog::{prepare_catalog, seed_fresh_catalog};
 use command_palette::CommandPaletteUi;
 use eframe::egui;
 use macro_record::MacroRecordUi;
@@ -91,6 +90,7 @@ use sqyre_hotkeys::{
 use sqyre_persist::{CatalogView, Database, ProgramCatalog, UserSettings};
 use sqyre_ports::{SharedActionLog, SharedHighlighter, SharedRuntimeVars};
 use sqyre_ui::add_action::AddActionPicker;
+use sqyre_ui::catalog_seed::{prepare_catalog, seed_fresh_catalog};
 use sqyre_ui::data_editor::DataEditor;
 use sqyre_ui::icon_cache::IconCache;
 use sqyre_ui::macro_meta::MacroMetaUi;
@@ -486,6 +486,9 @@ pub struct SqyreApp {
     command_palette: CommandPaletteUi,
     data_editor: DataEditor,
     settings_ui: SettingsUi,
+    /// Settings → Permissions (OS permission probes).
+    #[cfg(feature = "native-runtime")]
+    permissions: permissions_panel::PermissionsPanel,
     variables_panel: sqyre_ui::variables_panel::VariablesPanelUi,
     macro_prompt_builder: MacroPromptBuilderUi,
     macro_yaml_builder: MacroYamlBuilderUi,
@@ -713,6 +716,8 @@ impl SqyreApp {
             command_palette: CommandPaletteUi::default(),
             data_editor: DataEditor::default(),
             settings_ui,
+            #[cfg(feature = "native-runtime")]
+            permissions: Default::default(),
             variables_panel: sqyre_ui::variables_panel::VariablesPanelUi::default(),
             macro_prompt_builder: MacroPromptBuilderUi::default(),
             macro_yaml_builder: MacroYamlBuilderUi::default(),

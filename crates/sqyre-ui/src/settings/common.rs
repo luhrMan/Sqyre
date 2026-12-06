@@ -1,18 +1,17 @@
 //! Shared Settings UI helpers and search keywords.
 
-use eframe::egui;
+use egui;
 use sqyre_domain::ACTION_COLOR_CATEGORIES;
 use std::path::PathBuf;
 
-pub(crate) const SECTION_GENERAL: &[&str] = &["general", "application", "behavior"];
-pub(crate) const SECTION_MACROS: &[&str] = &["macros", "macro"];
-pub(crate) const SUBSECTION_PLAYBACK: &[&str] = &["playback", "running", "execution"];
-pub(crate) const SUBSECTION_RECORDING: &[&str] = &["recording", "record"];
-pub(crate) const SUBSECTION_HOTKEYS: &[&str] = &["hotkeys", "hotkey", "shortcuts"];
-pub(crate) const SUBSECTION_IMAGE_SEARCH: &[&str] = &["image search", "detection"];
-pub(crate) const SECTION_SOUND: &[&str] = &["sound", "audio", "cue"];
-#[cfg(feature = "native-runtime")]
-pub(crate) const SECTION_PERMISSIONS: &[&str] = &[
+pub const SECTION_GENERAL: &[&str] = &["general", "application", "behavior"];
+pub const SECTION_MACROS: &[&str] = &["macros", "macro"];
+pub const SUBSECTION_PLAYBACK: &[&str] = &["playback", "running", "execution"];
+pub const SUBSECTION_RECORDING: &[&str] = &["recording", "record"];
+pub const SUBSECTION_HOTKEYS: &[&str] = &["hotkeys", "hotkey", "shortcuts"];
+pub const SUBSECTION_IMAGE_SEARCH: &[&str] = &["image search", "detection"];
+pub const SECTION_SOUND: &[&str] = &["sound", "audio", "cue"];
+pub const SECTION_PERMISSIONS: &[&str] = &[
     "permissions",
     "permission",
     "screen recording",
@@ -25,12 +24,12 @@ pub(crate) const SECTION_PERMISSIONS: &[&str] = &[
     "access",
     "revoke",
 ];
-pub(crate) const SECTION_DATA: &[&str] = &["data", "folder", "backup", "restore", "archive"];
+pub const SECTION_DATA: &[&str] = &["data", "folder", "backup", "restore", "archive"];
 
-pub(crate) const SECTION_UPDATES: &[&str] = &["updates", "github", "release", "version"];
-pub(crate) const SECTION_APPEARANCE: &[&str] = &["appearance", "theme", "display"];
+pub const SECTION_UPDATES: &[&str] = &["updates", "github", "release", "version"];
+pub const SECTION_APPEARANCE: &[&str] = &["appearance", "theme", "display"];
 
-pub(crate) const SETTING_LOG_META: &[&str] = &[
+pub const SETTING_LOG_META: &[&str] = &[
     "log meta images",
     "meta images",
     "ocr",
@@ -40,9 +39,9 @@ pub(crate) const SETTING_LOG_META: &[&str] = &[
     "log entries",
     "log cap",
 ];
-pub(crate) const SETTING_HIGHLIGHT_ACTION: &[&str] =
+pub const SETTING_HIGHLIGHT_ACTION: &[&str] =
     &["highlight", "executing action", "active action", "tint"];
-pub(crate) const SETTING_CLICK_FX: &[&str] = &[
+pub const SETTING_CLICK_FX: &[&str] = &[
     "click effect",
     "click",
     "flash",
@@ -50,18 +49,18 @@ pub(crate) const SETTING_CLICK_FX: &[&str] = &[
     "cursor",
     "clicks land",
 ];
-pub(crate) const SETTING_HIDE_WHILE_RECORDING: &[&str] =
+pub const SETTING_HIDE_WHILE_RECORDING: &[&str] =
     &["hide", "recording", "points", "search areas", "snapshot"];
-pub(crate) const SETTING_RELEASE_HELD: &[&str] = &[
+pub const SETTING_RELEASE_HELD: &[&str] = &[
     "release",
     "held keys",
     "held buttons",
     "inputs",
     "macro ends",
 ];
-pub(crate) const SETTING_OVERLAY_PRESS_STOPS: &[&str] =
+pub const SETTING_OVERLAY_PRESS_STOPS: &[&str] =
     &["overlay", "overlay button", "stop macro", "press"];
-pub(crate) const SETTING_OVERLAY_IN_DETECTION: &[&str] = &[
+pub const SETTING_OVERLAY_IN_DETECTION: &[&str] = &[
     "overlay",
     "overlay button",
     "detection",
@@ -69,7 +68,7 @@ pub(crate) const SETTING_OVERLAY_IN_DETECTION: &[&str] = &[
     "find pixel",
     "ocr",
 ];
-pub(crate) const SETTING_OVERLAY_OVER_SQYRE: &[&str] = &[
+pub const SETTING_OVERLAY_OVER_SQYRE: &[&str] = &[
     "overlay",
     "overlay button",
     "over sqyre",
@@ -77,7 +76,7 @@ pub(crate) const SETTING_OVERLAY_OVER_SQYRE: &[&str] = &[
     "show overlay",
     "sqyre window",
 ];
-pub(crate) const SETTING_HOTKEY_TAGS_FOCUSED: &[&str] = &[
+pub const SETTING_HOTKEY_TAGS_FOCUSED: &[&str] = &[
     "hotkey",
     "hotkeys",
     "tags",
@@ -86,8 +85,7 @@ pub(crate) const SETTING_HOTKEY_TAGS_FOCUSED: &[&str] = &[
     "program",
     "while focused",
 ];
-#[cfg(feature = "native-runtime")]
-pub(crate) const SETTING_WORKER_THREADS: &[&str] = &[
+pub const SETTING_WORKER_THREADS: &[&str] = &[
     "cpu",
     "cpus",
     "threads",
@@ -98,7 +96,7 @@ pub(crate) const SETTING_WORKER_THREADS: &[&str] = &[
     "cores",
     "image work",
 ];
-pub(crate) const SETTING_WHILE_BUDGET: &[&str] = &[
+pub const SETTING_WHILE_BUDGET: &[&str] = &[
     "while",
     "safety budget",
     "iterations",
@@ -108,7 +106,7 @@ pub(crate) const SETTING_WHILE_BUDGET: &[&str] = &[
     "stop endless",
     "advanced",
 ];
-pub(crate) const SETTING_RUN_MACRO_DEPTH: &[&str] = &[
+pub const SETTING_RUN_MACRO_DEPTH: &[&str] = &[
     "run macro",
     "nesting",
     "depth",
@@ -116,7 +114,7 @@ pub(crate) const SETTING_RUN_MACRO_DEPTH: &[&str] = &[
     "nested",
     "advanced",
 ];
-pub(crate) const SETTING_IMAGE_SEARCH_DISTANCE: &[&str] = &[
+pub const SETTING_IMAGE_SEARCH_DISTANCE: &[&str] = &[
     "image search",
     "close-match",
     "close match",
@@ -125,7 +123,7 @@ pub(crate) const SETTING_IMAGE_SEARCH_DISTANCE: &[&str] = &[
     "nearby",
     "advanced",
 ];
-pub(crate) const SETTING_VARIANT_EXIT_EARLY: &[&str] = &[
+pub const SETTING_VARIANT_EXIT_EARLY: &[&str] = &[
     "variant",
     "variants",
     "exit early",
@@ -135,15 +133,14 @@ pub(crate) const SETTING_VARIANT_EXIT_EARLY: &[&str] = &[
     "icon variants",
 ];
 
-pub(crate) const SETTING_FINISH_SOUND: &[&str] = &["finish sound", "macro finishes", "complete"];
-pub(crate) const SETTING_UI_SOUNDS: &[&str] = &["ui sounds", "adding", "deleting", "add/delete"];
-pub(crate) const SETTING_SOUND_VOLUME: &[&str] = &["volume", "sound volume"];
+pub const SETTING_FINISH_SOUND: &[&str] = &["finish sound", "macro finishes", "complete"];
+pub const SETTING_UI_SOUNDS: &[&str] = &["ui sounds", "adding", "deleting", "add/delete"];
+pub const SETTING_SOUND_VOLUME: &[&str] = &["volume", "sound volume"];
 
-pub(crate) const SETTING_SOUND_FILES: &[&str] =
+pub const SETTING_SOUND_FILES: &[&str] =
     &["sound file", "custom sound", "mp3", "cue file", "built-in"];
 
-#[cfg(feature = "native-runtime")]
-pub(crate) const SETTING_DIAGNOSTICS: &[&str] = &[
+pub const SETTING_DIAGNOSTICS: &[&str] = &[
     "diagnostic",
     "diagnostics",
     "diag",
@@ -153,8 +150,7 @@ pub(crate) const SETTING_DIAGNOSTICS: &[&str] = &[
     "crash",
     "log file",
 ];
-#[cfg(feature = "native-runtime")]
-pub(crate) const SETTING_MEMORY_LOG: &[&str] = &[
+pub const SETTING_MEMORY_LOG: &[&str] = &[
     "memory",
     "memory log",
     "mem.log",
@@ -164,16 +160,14 @@ pub(crate) const SETTING_MEMORY_LOG: &[&str] = &[
     "interval",
 ];
 
-pub(crate) const SETTING_CLOSE_TO_TRAY: &[&str] =
+pub const SETTING_CLOSE_TO_TRAY: &[&str] =
     &["close", "close to tray", "tray", "minimize", "quit", "exit"];
 
-pub(crate) const SETTING_START_MINIMIZED: &[&str] =
+pub const SETTING_START_MINIMIZED: &[&str] =
     &["start minimized", "tray", "startup", "launch", "hidden"];
-#[cfg(target_os = "linux")]
-pub(crate) const SETTING_AUTOSTART: &[&str] =
+pub const SETTING_AUTOSTART: &[&str] =
     &["autostart", "launch on login", "login", "boot", "startup"];
-#[cfg(all(target_os = "linux", feature = "native-runtime"))]
-pub(crate) const SETTING_SUSPEND_CAPTURE: &[&str] = &[
+pub const SETTING_SUSPEND_CAPTURE: &[&str] = &[
     "sleep",
     "idle",
     "screen capture",
@@ -182,12 +176,12 @@ pub(crate) const SETTING_SUSPEND_CAPTURE: &[&str] = &[
     "suspend",
     "pipewire",
 ];
-pub(crate) const SETTING_LAST_MACRO: &[&str] =
+pub const SETTING_LAST_MACRO: &[&str] =
     &["restore", "last macro", "remember", "reopen", "selected"];
 
-pub(crate) const SETTING_RESTORE_CURSOR: &[&str] =
+pub const SETTING_RESTORE_CURSOR: &[&str] =
     &["cursor", "restore cursor", "mouse position", "restore"];
-pub(crate) const SETTING_CLICK_FLASH_MS: &[&str] = &[
+pub const SETTING_CLICK_FLASH_MS: &[&str] = &[
     "click",
     "flash",
     "marker",
@@ -195,7 +189,7 @@ pub(crate) const SETTING_CLICK_FLASH_MS: &[&str] = &[
     "milliseconds",
     "advanced",
 ];
-pub(crate) const SETTING_RECORD_THRESHOLDS: &[&str] = &[
+pub const SETTING_RECORD_THRESHOLDS: &[&str] = &[
     "recording",
     "record",
     "threshold",
@@ -208,7 +202,7 @@ pub(crate) const SETTING_RECORD_THRESHOLDS: &[&str] = &[
     "advanced",
 ];
 
-pub(crate) const SETTING_PANIC_KEY: &[&str] = &[
+pub const SETTING_PANIC_KEY: &[&str] = &[
     "panic",
     "panic key",
     "stop key",
@@ -218,7 +212,7 @@ pub(crate) const SETTING_PANIC_KEY: &[&str] = &[
     "emergency",
     "record",
 ];
-pub(crate) const SETTING_RETRIGGER: &[&str] = &[
+pub const SETTING_RETRIGGER: &[&str] = &[
     "hotkey",
     "while running",
     "restart",
@@ -226,12 +220,12 @@ pub(crate) const SETTING_RETRIGGER: &[&str] = &[
     "already running",
     "running macro",
 ];
-pub(crate) const SETTING_DEFAULT_TRIGGER: &[&str] =
+pub const SETTING_DEFAULT_TRIGGER: &[&str] =
     &["hotkey", "trigger", "press", "release", "new macro", "fire"];
 
-pub(crate) const SUBSECTION_ACTION_DEFAULTS: &[&str] =
+pub const SUBSECTION_ACTION_DEFAULTS: &[&str] =
     &["defaults", "new actions", "new macros", "action defaults"];
-pub(crate) const SETTING_DEFAULT_DELAYS: &[&str] = &[
+pub const SETTING_DEFAULT_DELAYS: &[&str] = &[
     "delay",
     "delays",
     "keyboard",
@@ -239,7 +233,7 @@ pub(crate) const SETTING_DEFAULT_DELAYS: &[&str] = &[
     "new macro",
     "default",
 ];
-pub(crate) const SETTING_LOG_IMAGE_EDGE: &[&str] = &[
+pub const SETTING_LOG_IMAGE_EDGE: &[&str] = &[
     "log image",
     "max edge",
     "image size",
@@ -247,14 +241,14 @@ pub(crate) const SETTING_LOG_IMAGE_EDGE: &[&str] = &[
     "annotated",
     "advanced",
 ];
-pub(crate) const SETTING_ACTION_DEFAULTS_RESET: &[&str] = &[
+pub const SETTING_ACTION_DEFAULTS_RESET: &[&str] = &[
     "reset",
     "saved defaults",
     "action defaults",
     "save as default",
 ];
 
-pub(crate) const SETTING_BACKUP_DIR: &[&str] = &[
+pub const SETTING_BACKUP_DIR: &[&str] = &[
     "backup folder",
     "backup directory",
     "backups folder",
@@ -262,7 +256,7 @@ pub(crate) const SETTING_BACKUP_DIR: &[&str] = &[
     "backup location",
 ];
 
-pub(crate) const SETTING_UPDATE_INTERVAL: &[&str] = &[
+pub const SETTING_UPDATE_INTERVAL: &[&str] = &[
     "interval",
     "check every",
     "hours",
@@ -270,7 +264,7 @@ pub(crate) const SETTING_UPDATE_INTERVAL: &[&str] = &[
     "update check",
 ];
 
-pub(crate) const SETTING_UPDATE_PRERELEASE: &[&str] = &[
+pub const SETTING_UPDATE_PRERELEASE: &[&str] = &[
     "prerelease",
     "pre-release",
     "beta",
@@ -278,20 +272,17 @@ pub(crate) const SETTING_UPDATE_PRERELEASE: &[&str] = &[
     "rc",
 ];
 
-pub(crate) const SETTING_ACCENT: &[&str] = &[
+pub const SETTING_ACCENT: &[&str] = &[
     "accent",
     "accent color",
     "gold",
     "theme color",
     "highlight color",
 ];
-pub(crate) const SETTING_FONT_FAMILY: &[&str] =
-    &["font family", "monospace", "font", "typeface", "hack"];
-pub(crate) const SETTING_MONO_SIZE: &[&str] =
-    &["mono", "monospace", "code font", "font size", "yaml"];
+pub const SETTING_FONT_FAMILY: &[&str] = &["font family", "monospace", "font", "typeface", "hack"];
+pub const SETTING_MONO_SIZE: &[&str] = &["mono", "monospace", "code font", "font size", "yaml"];
 
-#[cfg(feature = "native-runtime")]
-pub(crate) const PERMISSIONS_PANEL: &[&str] = &[
+pub const PERMISSIONS_PANEL: &[&str] = &[
     "permissions",
     "screen recording",
     "input device",
@@ -308,7 +299,7 @@ pub(crate) const PERMISSIONS_PANEL: &[&str] = &[
     "notifications",
 ];
 
-pub(crate) const DATA_LOCATION: &[&str] = &[
+pub const DATA_LOCATION: &[&str] = &[
     "data folder",
     "data directory",
     sqyre_ports::APP_ID,
@@ -320,7 +311,7 @@ pub(crate) const DATA_LOCATION: &[&str] = &[
     "host",
     "sandbox",
 ];
-pub(crate) const DATA_BACKUP: &[&str] = &[
+pub const DATA_BACKUP: &[&str] = &[
     "backup",
     "automatic backups",
     "interval",
@@ -330,12 +321,12 @@ pub(crate) const DATA_BACKUP: &[&str] = &[
     "zip",
 ];
 
-pub(crate) const SETTING_UPDATE_VERSION: &[&str] = &["current version", "version"];
+pub const SETTING_UPDATE_VERSION: &[&str] = &["current version", "version"];
 
-pub(crate) const SETTING_AUTO_UPDATE: &[&str] =
+pub const SETTING_AUTO_UPDATE: &[&str] =
     &["check for updates", "startup", "auto update", "automatic"];
 
-pub(crate) const SETTING_UPDATE_ACTIONS: &[&str] = &[
+pub const SETTING_UPDATE_ACTIONS: &[&str] = &[
     "check now",
     "download",
     "install",
@@ -343,12 +334,11 @@ pub(crate) const SETTING_UPDATE_ACTIONS: &[&str] = &[
     "update status",
 ];
 
-pub(crate) const SETTING_COMPACT_HEADERS: &[&str] =
-    &["compact", "program headers", "icons", "headers"];
-pub(crate) const SETTING_EMPTY_HEADERS: &[&str] = &["empty", "program headers", "headers", "hide"];
-pub(crate) const SETTING_WINDOW_BORDER: &[&str] = &["window border", "border", "outline"];
+pub const SETTING_COMPACT_HEADERS: &[&str] = &["compact", "program headers", "icons", "headers"];
+pub const SETTING_EMPTY_HEADERS: &[&str] = &["empty", "program headers", "headers", "hide"];
+pub const SETTING_WINDOW_BORDER: &[&str] = &["window border", "border", "outline"];
 
-pub(crate) const SETTING_WINDOW_DECORATIONS: &[&str] = &[
+pub const SETTING_WINDOW_DECORATIONS: &[&str] = &[
     "os title bar",
     "title bar",
     "decorations",
@@ -356,8 +346,8 @@ pub(crate) const SETTING_WINDOW_DECORATIONS: &[&str] = &[
     "frameless",
     "window chrome",
 ];
-pub(crate) const SETTING_RUN_GLOW: &[&str] = &["run button", "glow", "pulse", "animation"];
-pub(crate) const SETTING_PREVIEW_OUTLINE: &[&str] = &[
+pub const SETTING_RUN_GLOW: &[&str] = &["run button", "glow", "pulse", "animation"];
+pub const SETTING_PREVIEW_OUTLINE: &[&str] = &[
     "preview",
     "preview outline",
     "desktop outline",
@@ -367,31 +357,37 @@ pub(crate) const SETTING_PREVIEW_OUTLINE: &[&str] = &[
     "monitor",
     "gold box",
 ];
-pub(crate) const SETTING_FONT_SIZE: &[&str] = &["font size", "font", "text size"];
-pub(crate) const SETTING_UI_SCALE: &[&str] = &["ui scale", "scale", "padding"];
-pub(crate) const SETTING_SPACING: &[&str] = &[
+pub const SETTING_FONT_SIZE: &[&str] = &["font size", "font", "text size"];
+pub const SETTING_UI_SCALE: &[&str] = &["ui scale", "scale", "padding"];
+pub const SETTING_SPACING: &[&str] = &[
     "spacing", "density", "padding", "margin", "gap", "compact", "spaced",
 ];
-pub(crate) const SETTING_ACTION_COLORS: &[&str] =
+pub const SETTING_ACTION_COLORS: &[&str] =
     &["action colors", "macro tree", "colors", "colour", "pastel"];
 
-pub(crate) const GENERAL_SETTINGS: &[&[&str]] = &[
-    SETTING_LOG_META,
-    #[cfg(feature = "native-runtime")]
-    SETTING_WORKER_THREADS,
-    SETTING_LAST_MACRO,
-    SETTING_CLOSE_TO_TRAY,
-    SETTING_START_MINIMIZED,
-    #[cfg(target_os = "linux")]
-    SETTING_AUTOSTART,
-    #[cfg(all(target_os = "linux", feature = "native-runtime"))]
-    SETTING_SUSPEND_CAPTURE,
-    #[cfg(feature = "native-runtime")]
-    SETTING_DIAGNOSTICS,
-    #[cfg(feature = "native-runtime")]
-    SETTING_MEMORY_LOG,
-];
-pub(crate) const MACROS_SETTINGS: &[&[&str]] = &[
+/// General-section rows for search, limited to what this build supports.
+pub fn general_settings(f: super::SettingsFeatures) -> Vec<&'static [&'static str]> {
+    let mut rows = vec![SETTING_LOG_META];
+    if f.worker_threads {
+        rows.push(SETTING_WORKER_THREADS);
+    }
+    rows.extend([
+        SETTING_LAST_MACRO,
+        SETTING_CLOSE_TO_TRAY,
+        SETTING_START_MINIMIZED,
+    ]);
+    if f.autostart {
+        rows.push(SETTING_AUTOSTART);
+    }
+    if f.idle_capture_suspend {
+        rows.push(SETTING_SUSPEND_CAPTURE);
+    }
+    if f.diagnostics {
+        rows.extend([SETTING_DIAGNOSTICS, SETTING_MEMORY_LOG]);
+    }
+    rows
+}
+pub const MACROS_SETTINGS: &[&[&str]] = &[
     SUBSECTION_PLAYBACK,
     SETTING_HIGHLIGHT_ACTION,
     SETTING_CLICK_FX,
@@ -419,24 +415,23 @@ pub(crate) const MACROS_SETTINGS: &[&[&str]] = &[
     SETTING_LOG_IMAGE_EDGE,
     SETTING_ACTION_DEFAULTS_RESET,
 ];
-pub(crate) const SOUND_SETTINGS: &[&[&str]] = &[
+pub const SOUND_SETTINGS: &[&[&str]] = &[
     SETTING_FINISH_SOUND,
     SETTING_UI_SOUNDS,
     SETTING_SOUND_VOLUME,
     SETTING_SOUND_FILES,
 ];
-#[cfg(feature = "native-runtime")]
-pub(crate) const PERMISSIONS_SETTINGS: &[&[&str]] = &[PERMISSIONS_PANEL];
-pub(crate) const DATA_SETTINGS: &[&[&str]] = &[DATA_LOCATION, DATA_BACKUP, SETTING_BACKUP_DIR];
+pub const PERMISSIONS_SETTINGS: &[&[&str]] = &[PERMISSIONS_PANEL];
+pub const DATA_SETTINGS: &[&[&str]] = &[DATA_LOCATION, DATA_BACKUP, SETTING_BACKUP_DIR];
 
-pub(crate) const UPDATES_SETTINGS: &[&[&str]] = &[
+pub const UPDATES_SETTINGS: &[&[&str]] = &[
     SETTING_UPDATE_VERSION,
     SETTING_AUTO_UPDATE,
     SETTING_UPDATE_ACTIONS,
     SETTING_UPDATE_INTERVAL,
     SETTING_UPDATE_PRERELEASE,
 ];
-pub(crate) const APPEARANCE_SETTINGS: &[&[&str]] = &[
+pub const APPEARANCE_SETTINGS: &[&[&str]] = &[
     SETTING_COMPACT_HEADERS,
     SETTING_EMPTY_HEADERS,
     SETTING_WINDOW_BORDER,
@@ -452,18 +447,16 @@ pub(crate) const APPEARANCE_SETTINGS: &[&[&str]] = &[
     SETTING_ACTION_COLORS,
 ];
 
-pub(crate) fn query_matches(q: &str, keywords: &[&str]) -> bool {
-    keywords
-        .iter()
-        .any(|k| sqyre_ui::text::fuzzy_match_fold(q, k))
+pub fn query_matches(q: &str, keywords: &[&str]) -> bool {
+    keywords.iter().any(|k| crate::text::fuzzy_match_fold(q, k))
 }
 
-pub(crate) fn setting_visible(q: &str, section_hit: bool, keywords: &[&str]) -> bool {
+pub fn setting_visible(q: &str, section_hit: bool, keywords: &[&str]) -> bool {
     q.is_empty() || section_hit || query_matches(q, keywords)
 }
 
 /// Checkbox that reports whether the caller should [`SettingsUi::mark_dirty`].
-pub(crate) fn dirty_checkbox(
+pub fn dirty_checkbox(
     ui: &mut egui::Ui,
     value: &mut bool,
     label: impl Into<egui::WidgetText>,
@@ -473,15 +466,15 @@ pub(crate) fn dirty_checkbox(
 }
 
 /// Numeric `num_entry` that writes back and reports whether to mark dirty.
-pub(crate) fn dirty_num<Num: egui::emath::Numeric>(
+pub fn dirty_num<Num: egui::emath::Numeric>(
     ui: &mut egui::Ui,
     value: &mut Num,
     tip: &str,
-    configure: impl FnOnce(sqyre_ui::widgets::NumEntry<'_, Num>) -> sqyre_ui::widgets::NumEntry<'_, Num>,
+    configure: impl FnOnce(crate::widgets::NumEntry<'_, Num>) -> crate::widgets::NumEntry<'_, Num>,
 ) -> bool {
     let mut v = *value;
     let changed = ui
-        .add(configure(sqyre_ui::widgets::num_entry(&mut v)))
+        .add(configure(crate::widgets::num_entry(&mut v)))
         .on_hover_text(tip)
         .changed();
     if changed {
@@ -491,22 +484,22 @@ pub(crate) fn dirty_num<Num: egui::emath::Numeric>(
 }
 
 /// Integer `num_entry` that writes back and reports whether to mark dirty.
-pub(crate) fn dirty_i32(
+pub fn dirty_i32(
     ui: &mut egui::Ui,
     value: &mut i32,
     tip: &str,
-    configure: impl FnOnce(sqyre_ui::widgets::NumEntry<'_, i32>) -> sqyre_ui::widgets::NumEntry<'_, i32>,
+    configure: impl FnOnce(crate::widgets::NumEntry<'_, i32>) -> crate::widgets::NumEntry<'_, i32>,
 ) -> bool {
     dirty_num(ui, value, tip, configure)
 }
 
 /// Labeled horizontal row: `label` + [`dirty_num`].
-pub(crate) fn dirty_labeled_num<Num: egui::emath::Numeric>(
+pub fn dirty_labeled_num<Num: egui::emath::Numeric>(
     ui: &mut egui::Ui,
     value: &mut Num,
     label: impl Into<egui::WidgetText>,
     tip: &str,
-    configure: impl FnOnce(sqyre_ui::widgets::NumEntry<'_, Num>) -> sqyre_ui::widgets::NumEntry<'_, Num>,
+    configure: impl FnOnce(crate::widgets::NumEntry<'_, Num>) -> crate::widgets::NumEntry<'_, Num>,
 ) -> bool {
     let mut dirty = false;
     ui.horizontal(|ui| {
@@ -517,45 +510,42 @@ pub(crate) fn dirty_labeled_num<Num: egui::emath::Numeric>(
 }
 
 /// Float `num_entry` that writes back and reports whether to mark dirty.
-pub(crate) fn dirty_f32(
+pub fn dirty_f32(
     ui: &mut egui::Ui,
     value: &mut f32,
     tip: &str,
-    configure: impl FnOnce(sqyre_ui::widgets::NumEntry<'_, f32>) -> sqyre_ui::widgets::NumEntry<'_, f32>,
+    configure: impl FnOnce(crate::widgets::NumEntry<'_, f32>) -> crate::widgets::NumEntry<'_, f32>,
 ) -> bool {
     dirty_num(ui, value, tip, configure)
 }
 
-pub(crate) fn section_visible(q: &str, section_keywords: &[&str], settings: &[&[&str]]) -> bool {
+pub fn section_visible(q: &str, section_keywords: &[&str], settings: &[&[&str]]) -> bool {
     q.is_empty()
         || query_matches(q, section_keywords)
         || settings.iter().any(|kw| query_matches(q, kw))
 }
 
 /// Tip-named Reset chrome (Settings keeps checkbox prose; action verbs are icons).
-pub(crate) fn settings_reset_btn(ui: &mut egui::Ui, tip: &str) -> egui::Response {
-    sqyre_ui::widgets::icon_button(ui, egui_phosphor::regular::ARROW_COUNTER_CLOCKWISE, tip)
+pub fn settings_reset_btn(ui: &mut egui::Ui, tip: &str) -> egui::Response {
+    crate::widgets::icon_button(ui, egui_phosphor::regular::ARROW_COUNTER_CLOCKWISE, tip)
 }
 
-// Folder/file pickers are desktop-only; wasm drops those call sites via `cfg!`
-// / `#[cfg(not(wasm))]`, so the helpers are unused on that target.
-
-pub(crate) fn settings_choose_btn(ui: &mut egui::Ui, tip: &str) -> egui::Response {
-    sqyre_ui::widgets::pick_icon_button(ui, tip)
+pub fn settings_choose_btn(ui: &mut egui::Ui, tip: &str) -> egui::Response {
+    crate::widgets::pick_icon_button(ui, tip)
 }
 
-pub(crate) fn settings_folder_btn(ui: &mut egui::Ui, tip: &str) -> egui::Response {
-    sqyre_ui::widgets::icon_button(ui, egui_phosphor::regular::FOLDER_OPEN, tip)
+pub fn settings_folder_btn(ui: &mut egui::Ui, tip: &str) -> egui::Response {
+    crate::widgets::icon_button(ui, egui_phosphor::regular::FOLDER_OPEN, tip)
 }
 
 /// Bold title for a group of settings within a section page.
-pub(crate) fn subsection_heading(ui: &mut egui::Ui, first: &mut bool, title: &str) {
+pub fn subsection_heading(ui: &mut egui::Ui, first: &mut bool, title: &str) {
     std::mem::take(first);
     ui.label(egui::RichText::new(title).strong());
 }
 
 /// Collapsed "Advanced" group, forced open while a non-empty query names one of its knobs.
-pub(crate) fn advanced_header(
+pub fn advanced_header(
     ui: &mut egui::Ui,
     id_salt: &str,
     q: &str,
@@ -563,20 +553,20 @@ pub(crate) fn advanced_header(
     add_contents: impl FnOnce(&mut egui::Ui),
 ) {
     let force_open = !q.is_empty() && knobs.iter().any(|kw| query_matches(q, kw));
-    sqyre_ui::layout::collapsible_header("Advanced", id_salt)
+    crate::layout::collapsible_header("Advanced", id_salt)
         .open(force_open.then_some(true))
         .show(ui, add_contents);
 }
 
-pub(crate) fn appearance_section_visible(q: &str) -> bool {
+pub fn appearance_section_visible(q: &str) -> bool {
     section_visible(q, SECTION_APPEARANCE, APPEARANCE_SETTINGS)
         || ACTION_COLOR_CATEGORIES
             .iter()
-            .any(|&(_, label)| sqyre_ui::text::fuzzy_match_fold(q, label))
+            .any(|&(_, label)| crate::text::fuzzy_match_fold(q, label))
 }
 
 /// If the user picked `.sqyre` itself, use it; otherwise treat the pick as its parent.
-pub(crate) fn resolve_sqyre_dir_from_pick(picked: PathBuf) -> PathBuf {
+pub fn resolve_sqyre_dir_from_pick(picked: PathBuf) -> PathBuf {
     if picked
         .file_name()
         .is_some_and(|n| n == sqyre_ports::APP_DIR_NAME)

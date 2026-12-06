@@ -7,12 +7,12 @@ impl SettingsUi {
     pub(super) fn draw_general(&mut self, ui: &mut egui::Ui, q: &str, section_hit: bool) {
         if setting_visible(q, section_hit, SETTING_LOG_META) {
             ui.horizontal(|ui| {
-                if sqyre_ui::help::tip(
+                if crate::help::tip(
                     ui.checkbox(
                         &mut self.settings.runtime.save_meta_images,
                         "Log Meta Images",
                     ),
-                    sqyre_ui::help::SETTING_LOG_META,
+                    crate::help::SETTING_LOG_META,
                 )
                 .changed()
                 {
@@ -37,8 +37,8 @@ impl SettingsUi {
             });
         }
 
-        #[cfg(feature = "native-runtime")]
-        if setting_visible(q, section_hit, SETTING_WORKER_THREADS) {
+        let features = self.avail.features;
+        if features.worker_threads && setting_visible(q, section_hit, SETTING_WORKER_THREADS) {
             let max = sqyre_persist::available_worker_threads();
             let tip = format!(
                 "How many CPU threads Sqyre may use for image search, find pixel, and capture conversion (1–{max} on this machine). Default is {} (16 or fewer). Restart Sqyre after changing.",
@@ -94,8 +94,8 @@ impl SettingsUi {
                 self.mark_dirty();
             }
 
-            #[cfg(target_os = "linux")]
-            if setting_visible(q, section_hit, SETTING_AUTOSTART)
+            if features.autostart
+                && setting_visible(q, section_hit, SETTING_AUTOSTART)
                 && dirty_checkbox(
                     ui,
                     &mut self.settings.data.launch_on_login,
@@ -106,8 +106,8 @@ impl SettingsUi {
                 self.mark_dirty();
             }
 
-            #[cfg(all(target_os = "linux", feature = "native-runtime"))]
-            if setting_visible(q, section_hit, SETTING_SUSPEND_CAPTURE)
+            if features.idle_capture_suspend
+                && setting_visible(q, section_hit, SETTING_SUSPEND_CAPTURE)
                 && dirty_checkbox(
                     ui,
                     &mut self.settings.runtime.suspend_screen_capture_when_idle,
@@ -119,8 +119,7 @@ impl SettingsUi {
             }
         }
 
-        #[cfg(feature = "native-runtime")]
-        {
+        if features.diagnostics {
             let show_diag = setting_visible(q, section_hit, SETTING_DIAGNOSTICS);
             let show_mem = setting_visible(q, section_hit, SETTING_MEMORY_LOG);
             if show_diag || show_mem {
@@ -150,7 +149,7 @@ impl SettingsUi {
                     let mut v = self.settings.runtime.memory_logging_interval_ms;
                     if ui
                         .add(
-                            sqyre_ui::widgets::num_entry(&mut v)
+                            crate::widgets::num_entry(&mut v)
                                 .range(
                                     sqyre_persist::MIN_MEMORY_SAMPLE_INTERVAL_MS
                                         ..=sqyre_persist::MAX_MEMORY_SAMPLE_INTERVAL_MS,

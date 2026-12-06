@@ -27,7 +27,7 @@ pub fn sync_frame_state(app: &mut SqyreApp, ctx: &egui::Context) {
     poll_deferred_capture_probe(app, ctx);
     #[cfg(feature = "native-runtime")]
     if app.lifecycle.permissions_intro.is_none() {
-        app.settings_ui.tick_permissions(ctx);
+        app.permissions.tick(ctx);
     }
 
     app.viewport_scale.sync(ctx);
@@ -391,7 +391,10 @@ fn poll_deferred_capture_probe(app: &mut SqyreApp, ctx: &egui::Context) {
             app.lifecycle.portal_probe.pending = None;
             app.lifecycle.portal_probe.finished = true;
             app.start_deferred_hotkeys();
-            crate::catalog::prepare_catalog(&mut app.workspace.catalog, &mut app.workspace.db);
+            sqyre_ui::catalog_seed::prepare_catalog(
+                &mut app.workspace.catalog,
+                &mut app.workspace.db,
+            );
             ctx.request_repaint();
         }
         Ok(Err(warn)) => {

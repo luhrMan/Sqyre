@@ -15,6 +15,7 @@ use sqyre_ports::{
 
 use crate::file_pick::PickPurpose;
 use crate::match_engine::MatchEngine;
+use crate::settings::SettingsFeatures;
 
 /// UI feedback sounds the editor plays on create / delete.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -79,6 +80,15 @@ pub trait Host: Send + Sync {
     fn has_capture(&self) -> bool {
         false
     }
+
+    /// Settings rows this platform build supports.
+    fn settings_features(&self) -> SettingsFeatures {
+        SettingsFeatures::default()
+    }
+
+    /// Apply settings that drive OS / runtime state (diagnostics logging,
+    /// capture idle suspend, autostart). Appearance is applied by the UI.
+    fn apply_runtime_settings(&self, _settings: &sqyre_persist::UserSettings) {}
 
     /// Template matcher for the Data Editor's match check.
     fn match_engine(&self) -> Option<&dyn MatchEngine> {

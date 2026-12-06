@@ -3,10 +3,15 @@
 use eframe::egui;
 
 use crate::SqyreApp;
+use sqyre_ui::settings::{PermissionsSection, SettingsServices};
 
 pub fn add_left(app: &mut SqyreApp, ui: &mut egui::Ui) {
     app.settings_ui.open = true;
-    app.settings_ui.paint_nav(ui);
+    #[cfg(feature = "native-runtime")]
+    let permissions: Option<&dyn PermissionsSection> = Some(&app.permissions);
+    #[cfg(not(feature = "native-runtime"))]
+    let permissions: Option<&dyn PermissionsSection> = None;
+    app.settings_ui.paint_nav(ui, permissions);
 }
 
 pub fn right_panel() -> sqyre_ui::layout::PanelSlots<'static, SqyreApp> {
@@ -15,16 +20,23 @@ pub fn right_panel() -> sqyre_ui::layout::PanelSlots<'static, SqyreApp> {
 
 pub fn central(app: &mut SqyreApp, ui: &mut egui::Ui) {
     let ctx = ui.ctx().clone();
+    #[cfg(feature = "native-runtime")]
+    let permissions: Option<&mut dyn PermissionsSection> = Some(&mut app.permissions);
+    #[cfg(not(feature = "native-runtime"))]
+    let permissions: Option<&mut dyn PermissionsSection> = None;
     app.settings_ui.paint_body(
         ui,
         &ctx,
-        &mut crate::settings::SettingsData {
+        &mut sqyre_ui::settings::SettingsData {
             db: &mut app.workspace.db,
             macros: &mut app.workspace.macros,
             catalog: &mut app.workspace.catalog,
         },
-        &mut app.update,
-        &app.run_session.macro_hotkeys,
+        SettingsServices {
+            updater: &mut app.update,
+            macro_hotkeys: &app.run_session.macro_hotkeys,
+            permissions,
+        },
     );
     if !app.settings_ui.open {
         app.shell.navigate_to(super::Page::MacroPage);

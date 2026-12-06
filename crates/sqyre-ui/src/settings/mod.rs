@@ -1,11 +1,11 @@
 //! User Settings window.
 
-use eframe::egui::{self, Color32};
+use crate::file_pick::PickPurpose;
+use crate::help_text as ht;
+use crate::widgets::status_banner::StatusBanner;
+use egui::{self, Color32};
 use sqyre_domain::Macro;
 use sqyre_domain::{parse_hex_color, ACTION_COLOR_CATEGORIES};
-use sqyre_ui::file_pick::PickPurpose;
-use sqyre_ui::help_text as ht;
-use sqyre_ui::widgets::status_banner::StatusBanner;
 
 use sqyre_persist::{
     backups_dir, create_backup, import_backup, list_backups, open_sqyre_dir, prune_backups,
@@ -16,11 +16,11 @@ use sqyre_persist::{
     MAX_UI_SCALE, MIN_UI_SCALE,
 };
 
+use crate::model::{clear_all_custom_action_colors, set_custom_action_color};
 use sqyre_persist::{
     DEFAULT_BACKUP_INTERVAL_HOURS, DEFAULT_BACKUP_MAX_KEEP, MAX_BACKUP_INTERVAL_HOURS,
     MAX_BACKUP_MAX_KEEP, MIN_BACKUP_INTERVAL_HOURS, MIN_BACKUP_MAX_KEEP,
 };
-use sqyre_ui::model::{clear_all_custom_action_colors, set_custom_action_color};
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -29,13 +29,16 @@ mod common;
 mod data;
 mod general;
 mod macros;
-#[cfg(feature = "native-runtime")]
 mod permissions;
+mod services;
 mod sound;
 
 mod updates;
 
 use common::*;
+pub use services::{
+    NoUpdater, PermissionsSection, SettingsFeatures, SettingsServices, UpdatePhase, Updater,
+};
 
 fn settings_window_id() -> egui::Id {
     egui::Id::new("User Settings")
@@ -63,7 +66,6 @@ enum SettingsSection {
     General,
     Macros,
     Sound,
-    #[cfg(feature = "native-runtime")]
     Permissions,
     Data,
 
@@ -77,7 +79,6 @@ impl SettingsSection {
             Self::General => "General",
             Self::Macros => "Macros",
             Self::Sound => "Sound",
-            #[cfg(feature = "native-runtime")]
             Self::Permissions => "Permissions",
             Self::Data => "Data",
 
@@ -86,13 +87,14 @@ impl SettingsSection {
         }
     }
 
-    fn visible(self, q: &str) -> bool {
+    fn visible(self, q: &str, avail: Avail) -> bool {
         match self {
-            Self::General => section_visible(q, SECTION_GENERAL, GENERAL_SETTINGS),
+            Self::General => section_visible(q, SECTION_GENERAL, &general_settings(avail.features)),
             Self::Macros => section_visible(q, SECTION_MACROS, MACROS_SETTINGS),
             Self::Sound => section_visible(q, SECTION_SOUND, SOUND_SETTINGS),
-            #[cfg(feature = "native-runtime")]
-            Self::Permissions => section_visible(q, SECTION_PERMISSIONS, PERMISSIONS_SETTINGS),
+            Self::Permissions => {
+                avail.permissions && section_visible(q, SECTION_PERMISSIONS, PERMISSIONS_SETTINGS)
+            }
             Self::Data => section_visible(q, SECTION_DATA, DATA_SETTINGS),
 
             Self::Updates => section_visible(q, SECTION_UPDATES, UPDATES_SETTINGS),
@@ -101,14 +103,7 @@ impl SettingsSection {
     }
 
     fn is_permissions(self) -> bool {
-        #[cfg(feature = "native-runtime")]
-        {
-            self == Self::Permissions
-        }
-        #[cfg(not(feature = "native-runtime"))]
-        {
-            false
-        }
+        self == Self::Permissions
     }
 
     fn all() -> impl Iterator<Item = Self> {
@@ -116,7 +111,6 @@ impl SettingsSection {
             Self::General,
             Self::Macros,
             Self::Sound,
-            #[cfg(feature = "native-runtime")]
             Self::Permissions,
             Self::Data,
             Self::Updates,
@@ -142,9 +136,17 @@ pub struct SettingsUi {
     /// Set when the user asks to restart after applying an update.
     pub restart_requested: bool,
     /// Single-key capture for the panic/stop key (global hotkeys are native-only).
-    panic_record: sqyre_ui::record::key::KeyRecordUi,
-    #[cfg(feature = "native-runtime")]
-    permissions: crate::permissions_panel::PermissionsPanel,
+    panic_record: crate::record::key::KeyRecordUi,
+    /// Features / sections this frame can show (refreshed each paint).
+    avail: Avail,
+}
+
+/// What the current build and shell offer the Settings page.
+#[derive(Debug, Clone, Copy, Default)]
+struct Avail {
+    features: SettingsFeatures,
+    /// The shell supplied a Permissions section.
+    permissions: bool,
 }
 
 impl SettingsUi {
@@ -201,7 +203,7 @@ impl SettingsUi {
     /// Open the settings window (re-arms search focus).
     pub fn request_open(&mut self, ctx: &egui::Context) {
         self.open = true;
-        sqyre_ui::widgets::reset_focus_search(ctx, settings_window_id());
+        crate::widgets::reset_focus_search(ctx, settings_window_id());
     }
 
     pub fn settings(&self) -> &UserSettings {
@@ -212,54 +214,17 @@ impl SettingsUi {
         &mut self.settings
     }
 
-    /// Background permission checks behind the missing-permission badge.
-    #[cfg(feature = "native-runtime")]
-    pub fn tick_permissions(&mut self, ctx: &egui::Context) {
-        self.permissions.tick(ctx);
-    }
-
-    /// Docs / kittest: skip the background permission probe so harness frames settle.
-    #[cfg(feature = "native-runtime")]
-    pub fn suppress_permission_probe_for_tests(&mut self) {
-        self.permissions.suppress_for_tests();
-    }
-
-    /// At least one permission in Settings → Permissions needs the user's action.
-    pub fn permissions_missing(&self) -> bool {
-        #[cfg(feature = "native-runtime")]
-        {
-            self.permissions.has_missing()
-        }
-        #[cfg(not(feature = "native-runtime"))]
-        {
-            false
-        }
-    }
-
     pub fn save_settings(&mut self) -> Result<(), SaveSettingsError> {
         self.settings
             .save_default()
             .map_err(SaveSettingsError::from)
     }
 
-    /// Apply appearance prefs ([`sqyre_ui::theme::apply_appearance`]) and the
-    /// runtime toggles that live in the same settings pass.
+    /// Apply appearance prefs ([`crate::theme::apply_appearance`]) and, through
+    /// the host, the runtime toggles that live in the same settings pass.
     pub fn apply_appearance(ctx: &egui::Context, settings: &UserSettings) {
-        #[cfg(feature = "native-runtime")]
-        {
-            // `Some(true)` when the toggle is on; `None` keeps `SQYRE_DIAG` honored.
-            sqyre_ports::set_disk_logging(settings.runtime.diagnostic_logging.then_some(true));
-            sqyre_ports::set_pipewire_suspend_on_idle(
-                settings.runtime.suspend_screen_capture_when_idle,
-            );
-            crate::mem_diag::set_enabled(
-                settings.runtime.memory_logging,
-                settings.runtime.memory_logging_interval_ms,
-            );
-            #[cfg(target_os = "linux")]
-            crate::desktop_entry::set_autostart(settings.data.launch_on_login);
-        }
-        sqyre_ui::theme::apply_appearance(ctx, &settings.ui);
+        crate::host::get().apply_runtime_settings(settings);
+        crate::theme::apply_appearance(ctx, &settings.ui);
     }
 
     /// Browser-style Ctrl+`+`/`=`/`-`/`0`: edits and persists `ui_scale`
@@ -314,7 +279,7 @@ impl SettingsUi {
         if let Err(e) = self.settings.save_default() {
             self.set_err(format!(
                 "Failed to save settings: {}",
-                sqyre_ui::widgets::status_banner::user_error_detail(&e)
+                crate::widgets::status_banner::user_error_detail(&e)
             ));
             return;
         }
@@ -344,7 +309,7 @@ impl SettingsUi {
         ctx: &egui::Context,
         data: &mut SettingsData<'_>,
         macro_hotkeys: &sqyre_hotkeys::MacroHotkeyBridge,
-        pending_scale: Option<&sqyre_ui::layout::ViewportScaleEvent>,
+        pending_scale: Option<&crate::layout::ViewportScaleEvent>,
     ) {
         if !self.open {
             return;
@@ -366,33 +331,44 @@ impl SettingsUi {
 
     fn visible_sections(&self) -> Vec<SettingsSection> {
         let q = self.search.trim().to_ascii_lowercase();
-        SettingsSection::all().filter(|s| s.visible(&q)).collect()
+        SettingsSection::all()
+            .filter(|s| s.visible(&q, self.avail))
+            .collect()
     }
 
-    /// Shell left: section list for the current search filter.
-    pub fn paint_nav(&mut self, ui: &mut egui::Ui) {
+    fn refresh_avail(&mut self, has_permissions: bool) {
+        self.avail = Avail {
+            features: crate::host::get().settings_features(),
+            permissions: has_permissions,
+        };
+    }
+
+    /// Shell left: section list for the current search filter. `permissions`
+    /// is the shell's Permissions section, if this build has one.
+    pub fn paint_nav(&mut self, ui: &mut egui::Ui, permissions: Option<&dyn PermissionsSection>) {
+        self.refresh_avail(permissions.is_some());
         let q = self.search.trim().to_ascii_lowercase();
         let visible = self.visible_sections();
         if !visible.is_empty() && !visible.contains(&self.active_section) {
             self.active_section = visible[0];
         }
-        let permissions_missing = self.permissions_missing();
-        sqyre_ui::layout::sqyre_scroll_area(
-            sqyre_ui::layout::ScrollAxis::Vertical,
-            sqyre_ui::layout::DragScroll::Never,
+        let permissions_missing = permissions.is_some_and(|p| p.has_missing());
+        crate::layout::sqyre_scroll_area(
+            crate::layout::ScrollAxis::Vertical,
+            crate::layout::DragScroll::Never,
         )
         .id_salt("settings_sections")
         .show(ui, |ui| {
             for section in visible.iter().copied() {
                 let warn = permissions_missing && section.is_permissions();
-                let response = sqyre_ui::widgets::sqyre_nav_button_selected(
+                let response = crate::widgets::sqyre_nav_button_selected(
                     ui,
                     egui_phosphor::regular::CIRCLE,
                     section.label(),
                     self.active_section == section,
                 );
                 if warn {
-                    sqyre_ui::widgets::warn_badge(ui, response.rect);
+                    crate::widgets::warn_badge(ui, response.rect);
                 }
                 let tip = if warn {
                     "A permission is missing. ↑↓ to switch sections"
@@ -404,7 +380,7 @@ impl SettingsUi {
                 }
             }
             if visible.is_empty() {
-                sqyre_ui::widgets::list_vacancy(ui, &q, 0, "settings");
+                crate::widgets::list_vacancy(ui, &q, 0, "settings");
             }
         });
     }
@@ -415,11 +391,16 @@ impl SettingsUi {
         ui: &mut egui::Ui,
         ctx: &egui::Context,
         data: &mut SettingsData<'_>,
-        update: &mut crate::update::UpdateManager,
-        macro_hotkeys: &sqyre_hotkeys::MacroHotkeyBridge,
+        services: SettingsServices<'_>,
     ) {
+        let SettingsServices {
+            updater,
+            macro_hotkeys,
+            mut permissions,
+        } = services;
+        self.refresh_avail(permissions.is_some());
         // Esc: clear search first, then close (shell returns to Main).
-        if sqyre_ui::widgets::consume_escape(ui) {
+        if crate::widgets::consume_escape(ui) {
             if !self.search.is_empty() {
                 self.search.clear();
             } else {
@@ -427,11 +408,11 @@ impl SettingsUi {
             }
         }
 
-        let search_focused = sqyre_ui::layout::show_overflow(ui, "settings_search", 1.0, |ui| {
-            let out = sqyre_ui::widgets::search_field(
+        let search_focused = crate::layout::show_overflow(ui, "settings_search", 1.0, |ui| {
+            let out = crate::widgets::search_field(
                 ui,
                 &mut self.search,
-                sqyre_ui::widgets::SearchFieldOpts {
+                crate::widgets::SearchFieldOpts {
                     hint: "Search settings…",
                     focus_id: Some(settings_window_id()),
                     clearable: true,
@@ -441,8 +422,10 @@ impl SettingsUi {
             );
             if out.changed && !self.search.trim().is_empty() {
                 let q = self.search.trim().to_ascii_lowercase();
-                if !self.active_section.visible(&q) {
-                    if let Some(section) = SettingsSection::all().find(|s| s.visible(&q)) {
+                if !self.active_section.visible(&q, self.avail) {
+                    if let Some(section) =
+                        SettingsSection::all().find(|s| s.visible(&q, self.avail))
+                    {
                         self.active_section = section;
                     }
                 }
@@ -457,7 +440,7 @@ impl SettingsUi {
         };
         let rem = ui.available_size();
         let (outer, _) = ui.allocate_exact_size(rem, egui::Sense::hover());
-        let body_h = (outer.height() - footer).max(sqyre_ui::layout::metrics::MIN_SCROLL_BODY_H);
+        let body_h = (outer.height() - footer).max(crate::layout::metrics::MIN_SCROLL_BODY_H);
         let body_rect = egui::Rect::from_min_size(outer.min, egui::vec2(outer.width(), body_h));
         let footer_rect =
             egui::Rect::from_min_max(egui::pos2(outer.min.x, outer.min.y + body_h), outer.max);
@@ -469,8 +452,8 @@ impl SettingsUi {
         }
 
         let allow_section_keys = search_focused
-            || (sqyre_ui::layout::focus_nav::is_top_layer(ui.ctx(), ui.layer_id())
-                && !sqyre_ui::layout::focus_nav::focused_in_layer(ui.ctx(), ui.layer_id()));
+            || (crate::layout::focus_nav::is_top_layer(ui.ctx(), ui.layer_id())
+                && !crate::layout::focus_nav::focused_in_layer(ui.ctx(), ui.layer_id()));
         if allow_section_keys && !visible_sections.is_empty() {
             let mut idx = visible_sections
                 .iter()
@@ -494,25 +477,24 @@ impl SettingsUi {
         );
         body_ui.set_clip_rect(body_rect.intersect(ui.clip_rect()));
         let content_w = body_ui.max_rect().width();
-        sqyre_ui::layout::show_dialog_scroll_mod(
+        crate::layout::show_dialog_scroll_mod(
             &mut body_ui,
             content_w,
             body_h,
             |s| s.id_salt("user_settings_content"),
             |ui| {
-                sqyre_ui::layout::clamp_row_right_to_clip(ui);
+                crate::layout::clamp_row_right_to_clip(ui);
                 if visible_sections.is_empty() {
-                    sqyre_ui::widgets::list_vacancy(ui, &q, 0, "settings");
+                    crate::widgets::list_vacancy(ui, &q, 0, "settings");
                     return;
                 }
                 let section = self.active_section;
                 ui.label(egui::RichText::new(section.label()).strong());
-                sqyre_ui::layout::section_separator(ui);
+                crate::layout::section_separator(ui);
                 let section_hit = match section {
                     SettingsSection::General => query_matches(&q, SECTION_GENERAL),
                     SettingsSection::Macros => query_matches(&q, SECTION_MACROS),
                     SettingsSection::Sound => query_matches(&q, SECTION_SOUND),
-                    #[cfg(feature = "native-runtime")]
                     SettingsSection::Permissions => query_matches(&q, SECTION_PERMISSIONS),
                     SettingsSection::Data => query_matches(&q, SECTION_DATA),
                     SettingsSection::Updates => query_matches(&q, SECTION_UPDATES),
@@ -522,8 +504,11 @@ impl SettingsUi {
                     SettingsSection::General => self.draw_general(ui, &q, section_hit),
                     SettingsSection::Macros => self.draw_macros(ui, &q, section_hit, macro_hotkeys),
                     SettingsSection::Sound => self.draw_sound(ui, &q, section_hit),
-                    #[cfg(feature = "native-runtime")]
-                    SettingsSection::Permissions => self.draw_permissions(ui, ctx, &q, section_hit),
+                    SettingsSection::Permissions => {
+                        if let Some(p) = &mut permissions {
+                            Self::draw_permissions(ui, ctx, &q, section_hit, &mut **p);
+                        }
+                    }
                     SettingsSection::Data => {
                         self.draw_data(ui, data.db, data.macros, data.catalog, &q, section_hit);
                         if setting_visible(&q, section_hit, DATA_LOCATION) {
@@ -531,7 +516,7 @@ impl SettingsUi {
                         }
                         self.draw_backup(ui, data.db, data.macros, data.catalog, &q, section_hit);
                     }
-                    SettingsSection::Updates => self.draw_updates(ui, update, &q, section_hit),
+                    SettingsSection::Updates => self.draw_updates(ui, updater, &q, section_hit),
                     SettingsSection::Appearance => self.draw_appearance(ui, ctx, &q, section_hit),
                 }
             },
@@ -548,7 +533,7 @@ impl SettingsUi {
         }
 
         if !self.open {
-            sqyre_ui::widgets::reset_focus_search(ctx, settings_window_id());
+            crate::widgets::reset_focus_search(ctx, settings_window_id());
         }
     }
 }
@@ -561,7 +546,11 @@ mod tests {
 
     #[test]
     fn empty_query_shows_every_section() {
-        assert!(section_visible("", SECTION_GENERAL, GENERAL_SETTINGS));
+        assert!(section_visible(
+            "",
+            SECTION_GENERAL,
+            &general_settings(SettingsFeatures::all())
+        ));
         assert!(section_visible("", SECTION_MACROS, MACROS_SETTINGS));
         assert!(section_visible("", SECTION_SOUND, SOUND_SETTINGS));
         assert!(appearance_section_visible(""));
@@ -596,7 +585,7 @@ mod tests {
         assert!(!section_visible(
             "volume",
             SECTION_GENERAL,
-            GENERAL_SETTINGS
+            &general_settings(SettingsFeatures::all())
         ));
         assert!(setting_visible("volume", false, SETTING_SOUND_VOLUME));
         assert!(!setting_visible("volume", false, SETTING_FINISH_SOUND));
@@ -640,7 +629,7 @@ mod tests {
         assert!(!section_visible(
             "image search",
             SECTION_GENERAL,
-            GENERAL_SETTINGS
+            &general_settings(SettingsFeatures::all())
         ));
     }
 
@@ -675,12 +664,12 @@ mod tests {
                     let mut macros = Vec::new();
                     let mut catalog = ProgramCatalog::default();
 
-                    let mut update = crate::update::UpdateManager::default();
+                    let mut updater = NoUpdater;
                     let macro_hotkeys = sqyre_hotkeys::MacroHotkeyBridge::new();
                     let ctx = ui.ctx().clone();
                     ui.horizontal(|ui| {
                         ui.set_width(160.0);
-                        settings.paint_nav(ui);
+                        settings.paint_nav(ui, None);
                     });
                     settings.paint_body(
                         ui,
@@ -690,8 +679,11 @@ mod tests {
                             macros: &mut macros,
                             catalog: &mut catalog,
                         },
-                        &mut update,
-                        &macro_hotkeys,
+                        SettingsServices {
+                            updater: &mut updater,
+                            macro_hotkeys: &macro_hotkeys,
+                            permissions: None,
+                        },
                     );
                 },
                 SettingsUi {

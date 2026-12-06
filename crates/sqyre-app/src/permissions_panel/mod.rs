@@ -13,6 +13,16 @@ pub use android::PermissionsPanel;
 #[cfg(not(target_os = "android"))]
 pub use desktop::PermissionsPanel;
 
+impl sqyre_ui::settings::PermissionsSection for PermissionsPanel {
+    fn paint(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
+        PermissionsPanel::paint(self, ui, ctx);
+    }
+
+    fn has_missing(&self) -> bool {
+        PermissionsPanel::has_missing(self)
+    }
+}
+
 /// Card around one permission row — shared `section_frame` styling so the
 /// panel matches other framed groups in the app.
 fn row_frame(ui: &egui::Ui) -> egui::Frame {

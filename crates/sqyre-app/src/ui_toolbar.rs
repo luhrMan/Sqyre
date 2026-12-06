@@ -552,7 +552,7 @@ mod tests {
         let ctx = eframe::egui::Context::default();
         sqyre_ui::theme::install_fonts(&ctx, Default::default());
         sqyre_ui::theme::apply(&ctx);
-        crate::settings::SettingsUi::apply_appearance(&ctx, app.settings_ui.settings());
+        sqyre_ui::settings::SettingsUi::apply_appearance(&ctx, app.settings_ui.settings());
         let mut expected = 0.0;
         let mut brand_h = 0.0;
         let out = ctx.run_ui(eframe::egui::RawInput::default(), |ui| {
@@ -574,7 +574,7 @@ mod tests {
         let ctx = eframe::egui::Context::default();
         sqyre_ui::theme::install_fonts(&ctx, Default::default());
         sqyre_ui::theme::apply(&ctx);
-        crate::settings::SettingsUi::apply_appearance(&ctx, app.settings_ui.settings());
+        sqyre_ui::settings::SettingsUi::apply_appearance(&ctx, app.settings_ui.settings());
         let screen = eframe::egui::Rect::from_min_size(
             eframe::egui::Pos2::ZERO,
             eframe::egui::vec2(900.0, 640.0),
@@ -671,7 +671,7 @@ mod tests {
         let ctx = eframe::egui::Context::default();
         sqyre_ui::theme::install_fonts(&ctx, Default::default());
         sqyre_ui::theme::apply(&ctx);
-        crate::settings::SettingsUi::apply_appearance(&ctx, app.settings_ui.settings());
+        sqyre_ui::settings::SettingsUi::apply_appearance(&ctx, app.settings_ui.settings());
         let screen = eframe::egui::Rect::from_min_size(
             eframe::egui::Pos2::ZERO,
             eframe::egui::vec2(900.0, 640.0),
@@ -717,7 +717,7 @@ mod tests {
         let ctx = eframe::egui::Context::default();
         sqyre_ui::theme::install_fonts(&ctx, Default::default());
         sqyre_ui::theme::apply(&ctx);
-        crate::settings::SettingsUi::apply_appearance(&ctx, app.settings_ui.settings());
+        sqyre_ui::settings::SettingsUi::apply_appearance(&ctx, app.settings_ui.settings());
         let screen = eframe::egui::Rect::from_min_size(
             eframe::egui::Pos2::ZERO,
             eframe::egui::vec2(900.0, 600.0),
@@ -801,7 +801,7 @@ mod tests {
         let ctx = eframe::egui::Context::default();
         sqyre_ui::theme::install_fonts(&ctx, Default::default());
         sqyre_ui::theme::apply(&ctx);
-        crate::settings::SettingsUi::apply_appearance(&ctx, app.settings_ui.settings());
+        sqyre_ui::settings::SettingsUi::apply_appearance(&ctx, app.settings_ui.settings());
         let screen = eframe::egui::Rect::from_min_size(
             eframe::egui::Pos2::ZERO,
             eframe::egui::vec2(900.0, 600.0),
@@ -867,7 +867,7 @@ mod tests {
         let ctx = eframe::egui::Context::default();
         sqyre_ui::theme::install_fonts(&ctx, Default::default());
         sqyre_ui::theme::apply(&ctx);
-        crate::settings::SettingsUi::apply_appearance(&ctx, app.settings_ui.settings());
+        sqyre_ui::settings::SettingsUi::apply_appearance(&ctx, app.settings_ui.settings());
         let screen = eframe::egui::Rect::from_min_size(
             eframe::egui::Pos2::ZERO,
             eframe::egui::vec2(900.0, 600.0),
@@ -934,7 +934,7 @@ mod tests {
         let ctx = eframe::egui::Context::default();
         sqyre_ui::theme::install_fonts(&ctx, Default::default());
         sqyre_ui::theme::apply(&ctx);
-        crate::settings::SettingsUi::apply_appearance(&ctx, app.settings_ui.settings());
+        sqyre_ui::settings::SettingsUi::apply_appearance(&ctx, app.settings_ui.settings());
         let screen = eframe::egui::Rect::from_min_size(
             eframe::egui::Pos2::ZERO,
             eframe::egui::vec2(900.0, 600.0),

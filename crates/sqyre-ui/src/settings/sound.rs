@@ -95,13 +95,13 @@ impl SettingsUi {
                     .unwrap_or_else(|| path.trim().to_string())
             };
             ui.label(egui::RichText::new(name).weak().small());
-            if sqyre_ui::host::get().can_pick_file(purpose)
+            if crate::host::get().can_pick_file(purpose)
                 && settings_choose_btn(ui, "Choose…").clicked()
             {
-                sqyre_ui::host::get().pick_file(purpose, "Choose cue sound", None);
+                crate::host::get().pick_file(purpose, "Choose cue sound", None);
             }
             if !field(&mut self.settings).trim().is_empty()
-                && sqyre_ui::widgets::icon_button(
+                && crate::widgets::icon_button(
                     ui,
                     egui_phosphor::regular::HOUSE,
                     "Use built-in sound",
