@@ -28,30 +28,41 @@ fn toolbar_icon_colored(
 
 /// Page-specific widgets populating the middle of toolbar row 1.
 pub(crate) fn app_top_row1(app: &mut SqyreApp, ui: &mut egui::Ui) {
-    let running = app.run_session.state.running.load(Ordering::SeqCst);
-    // Data Editor status (screen-click + status banner) lives in the top toolbar.
-    if app.shell.page == crate::app_shell::Page::DataEditor {
-        if let Some(msg) = app.hotkey.screen_click.status_label() {
-            ui.colored_label(crate::theme::accent(), msg);
-            ui.ctx().request_repaint();
-        }
-        app.data_editor.status_banner.paint(ui);
+    // Page-specific widgets populating the middle of toolbar row 1.
+    match app.shell.page {
+        crate::app_shell::Page::MainPage => app_top_row1_main(app, ui),
+        crate::app_shell::Page::DataEditor => app_top_row1_data_editor(app, ui),
+        crate::app_shell::Page::Settings => app_top_row1_settings(app, ui),
     }
-    // Macro identity (name + tags) on Main.
-    if app.shell.page == crate::app_shell::Page::MainPage {
-        if let Some(idx) = app.workspace.selected_macro_index() {
-            let mid_w = ui.available_width();
-            if mid_w > 1.0 {
-                ui.scope(|ui| {
-                    ui.set_width(mid_w);
-                    ui.with_layout(egui::Layout::left_to_right(egui::Align::Min), |ui| {
-                        paint_name_and_tags(app, ui, idx, !running);
-                    });
+}
+
+/// Main page row-1 middle: macro identity (name + tags).
+fn app_top_row1_main(app: &mut SqyreApp, ui: &mut egui::Ui) {
+    let running = app.run_session.state.running.load(Ordering::SeqCst);
+    if let Some(idx) = app.workspace.selected_macro_index() {
+        let mid_w = ui.available_width();
+        if mid_w > 1.0 {
+            ui.scope(|ui| {
+                ui.set_width(mid_w);
+                ui.with_layout(egui::Layout::left_to_right(egui::Align::Min), |ui| {
+                    paint_name_and_tags(app, ui, idx, !running);
                 });
-            }
+            });
         }
     }
 }
+
+/// Data Editor row-1 middle: screen-click + status banner.
+fn app_top_row1_data_editor(app: &mut SqyreApp, ui: &mut egui::Ui) {
+    if let Some(msg) = app.hotkey.screen_click.status_label() {
+        ui.colored_label(crate::theme::accent(), msg);
+        ui.ctx().request_repaint();
+    }
+    app.data_editor.status_banner.paint(ui);
+}
+
+/// Settings row-1 middle (page-specific widgets populate here per page).
+fn app_top_row1_settings(_app: &mut SqyreApp, _ui: &mut egui::Ui) {}
 
 /// Permanent window chrome populating the top-right of toolbar row 1.
 pub(crate) fn app_top_window(app: &mut SqyreApp, ui: &mut egui::Ui, undecorated: bool) {
