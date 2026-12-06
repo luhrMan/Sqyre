@@ -21,18 +21,18 @@
 ### Navigable
 
 - the one where settings search is typed through empty ↔ non-empty → the field keeps focus  
-  `Test: crates/sqyre-app/src/settings/mod.rs::search_keeps_focus_when_query_crosses_empty`
+  `Test: crates/sqyre-ui/src/settings/mod.rs::search_keeps_focus_when_query_crosses_empty`
 - the one where auto-compact is on and the viewport is at the editor floater floor → density becomes Compact; one point wider stays Spaced  
-  `Test: crates/sqyre-app/src/settings/mod.rs::narrow_viewport_compacts_only_when_enabled`
+  `Test: crates/sqyre-ui/src/settings/mod.rs::narrow_viewport_compacts_only_when_enabled`
 
 ### Searchable
 
 - the one where the query is a section title → settings in that section stay visible  
-  `Test: crates/sqyre-app/src/settings/mod.rs::section_title_reveals_all_settings_in_section`
+  `Test: crates/sqyre-ui/src/settings/mod.rs::section_title_reveals_all_settings_in_section`
 - the one where the query is “image search” → Macros section matches, General does not  
-  `Test: crates/sqyre-app/src/settings/mod.rs::image_search_matches_macros_not_general`
+  `Test: crates/sqyre-ui/src/settings/mod.rs::image_search_matches_macros_not_general`
 - the one where the query is “borderless” / “title bar” → OS title bar setting matches  
-  `Test: crates/sqyre-app/src/settings/mod.rs::borderless_matches_os_title_bar_setting`
+  `Test: crates/sqyre-ui/src/settings/mod.rs::borderless_matches_os_title_bar_setting`
 
 
 ## Out of scope
