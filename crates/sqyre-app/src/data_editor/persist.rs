@@ -1030,8 +1030,8 @@ impl DataEditor {
         db: &mut Database,
         macros: &[Macro],
         catalog: &mut ProgramCatalog,
-    ) -> Result<(), crate::workspace::PersistDatabaseError> {
-        crate::workspace::Workspace::persist_database_for_editor(db, macros, catalog)?;
+    ) -> Result<(), sqyre_persist::PersistError> {
+        db.save_and_reload_catalog(macros, catalog, sqyre_ui::host::get().monitors())?;
         self.rebuild_list_cache(CatalogView::new(catalog));
         Ok(())
     }

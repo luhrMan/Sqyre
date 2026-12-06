@@ -80,7 +80,7 @@ mod workspace;
 pub use settings::SettingsUi;
 
 use app_backends::RunState;
-use catalog::{apply_main_monitor_resolution, ensure_general_program_seeded, prepare_catalog};
+use catalog::{prepare_catalog, seed_fresh_catalog};
 use command_palette::CommandPaletteUi;
 use data_editor::DataEditor;
 use eframe::egui;
@@ -610,7 +610,7 @@ impl SqyreApp {
                 let mut catalog = Arc::unwrap_or_clone(db.program_catalog().unwrap_or_default());
                 let mut macros: Vec<_> = db.macros.values().cloned().collect();
                 macros.sort_by(|a, b| sqyre_ui::macro_meta::cmp_display_name(&a.name, &b.name));
-                let _ = prepare_catalog(&mut catalog, &mut db);
+                prepare_catalog(&mut catalog, &mut db);
                 let load_error = if load_warnings.is_empty() {
                     None
                 } else {
@@ -620,8 +620,7 @@ impl SqyreApp {
             }
             Err(e) => {
                 let mut catalog = ProgramCatalog::default();
-                apply_main_monitor_resolution(&mut catalog);
-                let _ = ensure_general_program_seeded(&mut catalog);
+                seed_fresh_catalog(&mut catalog);
                 (
                     Database::default(),
                     Vec::new(),

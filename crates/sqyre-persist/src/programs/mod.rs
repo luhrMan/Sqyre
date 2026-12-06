@@ -1,6 +1,7 @@
 //! Program catalog parsed from `db.yaml` programs section.
 
 mod encode;
+mod monitor_seed;
 mod mutate;
 mod name_tag;
 mod parse;

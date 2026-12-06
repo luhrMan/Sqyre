@@ -1,6 +1,5 @@
 //! Per-frame shell bookkeeping (hotkeys, backup, updates, …).
 
-use crate::catalog::apply_main_monitor_resolution;
 use crate::data_editor::DataEditor;
 #[cfg(feature = "native-runtime")]
 use crate::pixel_color;
@@ -55,7 +54,9 @@ pub fn sync_frame_state(app: &mut SqyreApp, ctx: &egui::Context) {
     );
     if app.settings_ui.reload_requested {
         app.settings_ui.reload_requested = false;
-        apply_main_monitor_resolution(&mut app.workspace.catalog);
+        app.workspace
+            .catalog
+            .apply_monitor_layout(sqyre_ui::host::get().monitors());
         app.workspace.selected_macro = 0;
         app.clear_selected_actions();
         app.tree.histories.clear();
@@ -390,9 +391,7 @@ fn poll_deferred_capture_probe(app: &mut SqyreApp, ctx: &egui::Context) {
             app.lifecycle.portal_probe.pending = None;
             app.lifecycle.portal_probe.finished = true;
             app.start_deferred_hotkeys();
-            apply_main_monitor_resolution(&mut app.workspace.catalog);
-            let _ =
-                crate::catalog::prepare_catalog(&mut app.workspace.catalog, &mut app.workspace.db);
+            crate::catalog::prepare_catalog(&mut app.workspace.catalog, &mut app.workspace.db);
             ctx.request_repaint();
         }
         Ok(Err(warn)) => {

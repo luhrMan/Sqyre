@@ -484,7 +484,7 @@ impl SettingsUi {
         match Database::load_default() {
             Ok(mut loaded) => {
                 let mut cat = Arc::unwrap_or_clone(loaded.program_catalog().unwrap_or_default());
-                let _ = crate::catalog::prepare_catalog(&mut cat, &mut loaded);
+                crate::catalog::prepare_catalog(&mut cat, &mut loaded);
                 let mut list: Vec<_> = loaded.macros.values().cloned().collect();
                 list.sort_by(|a, b| sqyre_ui::macro_meta::cmp_display_name(&a.name, &b.name));
                 *db = loaded;
@@ -505,8 +505,7 @@ impl SettingsUi {
                 *db = Database::default();
                 macros.clear();
                 *catalog = ProgramCatalog::default();
-                crate::catalog::apply_main_monitor_resolution(catalog);
-                let _ = crate::catalog::ensure_general_program_seeded(catalog);
+                crate::catalog::seed_fresh_catalog(catalog);
                 self.reload_requested = true;
                 self.set_err(format!(
                     "Imported archive but failed to load db.yaml: {}",
@@ -558,7 +557,7 @@ impl SettingsUi {
         match Database::load_default() {
             Ok(mut loaded) => {
                 let mut cat = Arc::unwrap_or_clone(loaded.program_catalog().unwrap_or_default());
-                let _ = crate::catalog::prepare_catalog(&mut cat, &mut loaded);
+                crate::catalog::prepare_catalog(&mut cat, &mut loaded);
                 let mut list: Vec<_> = loaded.macros.values().cloned().collect();
                 list.sort_by(|a, b| sqyre_ui::macro_meta::cmp_display_name(&a.name, &b.name));
                 *db = loaded;
@@ -571,8 +570,7 @@ impl SettingsUi {
                 *db = Database::default();
                 macros.clear();
                 *catalog = ProgramCatalog::default();
-                crate::catalog::apply_main_monitor_resolution(catalog);
-                let _ = crate::catalog::ensure_general_program_seeded(catalog);
+                crate::catalog::seed_fresh_catalog(catalog);
                 self.reload_requested = true;
                 self.set_err(format!(
                     "Switched to {} but failed to load db.yaml: {}",

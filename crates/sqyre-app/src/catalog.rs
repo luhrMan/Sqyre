@@ -1,6 +1,6 @@
 #[cfg(feature = "native-runtime")]
 use sqyre_domain::{CoordinateRef, Macro};
-use sqyre_persist::{ensure_general_program, Database, MonitorRect, ProgramCatalog};
+use sqyre_persist::{Database, ProgramCatalog};
 #[cfg(feature = "native-runtime")]
 use sqyre_ports::{
     CollectionArea, CoordinateResolver, IconStore, ItemMeta, MacroLookup, PortError,
@@ -12,113 +12,21 @@ use std::path::PathBuf;
 #[cfg(feature = "native-runtime")]
 use std::sync::Arc;
 
-/// Set catalog resolution + DPI scale from the primary monitor.
-/// Also refreshes live monitor layout for slot-relative coordinate resolve.
-/// No-op when capture is unavailable (headless / WASM editor).
-pub fn apply_main_monitor_resolution(catalog: &mut ProgramCatalog) {
-    #[cfg(feature = "native-runtime")]
-    {
-        use sqyre_ports::MonitorLayout;
-        let layout = crate::native_capture::monitor_layout();
-        if let Some(key) = layout.primary_resolution_key() {
-            catalog.set_resolution_key(key);
-        }
-        if let Some(scale) = layout.primary_scale() {
-            catalog.set_runtime_scale(scale);
-        }
-        let rects: Vec<MonitorRect> = layout
-            .preferred_rects()
-            .into_iter()
-            .map(|r| (r.x, r.y, r.w, r.h))
-            .collect();
-        // Never shrink the catalog layout from a transient incomplete source —
-        // that remaps slot identities (right display becomes "Monitor 1") and
-        // reseeds General over the wrong geometry.
-        let cached = catalog.monitor_rects();
-        if !rects.is_empty()
-            && rects.as_slice() != cached
-            && (cached.is_empty() || rects.len() >= cached.len())
-        {
-            catalog.set_monitor_rects(rects);
-        }
-    }
-    #[cfg(not(feature = "native-runtime"))]
-    {
-        let _ = catalog;
+/// Apply the OS monitor layout, seed `General` if needed, and save `db.yaml`
+/// when it changed. Failures are warned, not fatal.
+pub fn prepare_catalog(catalog: &mut ProgramCatalog, db: &mut Database) {
+    if let Err(e) = db.prepare_catalog(catalog, sqyre_ui::host::get().monitors()) {
+        sqyre_ui::log::warn(format_args!("failed to seed General program: {e}"));
     }
 }
 
-/// Live monitor rects for seeding, or a single display from the catalog resolution key.
-pub fn seed_monitor_rects(catalog: &ProgramCatalog) -> Vec<MonitorRect> {
-    #[cfg(feature = "native-runtime")]
-    {
-        use sqyre_ports::MonitorLayout;
-        let from_layout: Vec<MonitorRect> = crate::native_capture::monitor_layout()
-            .preferred_rects()
-            .into_iter()
-            .map(|r| (r.x, r.y, r.w, r.h))
-            .collect();
-        let cached = catalog.monitor_rects();
-        if !from_layout.is_empty() {
-            // Keep the richer cached layout when live briefly reports fewer outputs.
-            if !cached.is_empty() && from_layout.len() < cached.len() {
-                return cached.to_vec();
-            }
-            return from_layout;
-        }
-        if !cached.is_empty() {
-            return cached.to_vec();
-        }
+/// Fresh catalog (no database loaded): apply the OS monitor layout and seed `General`.
+pub fn seed_fresh_catalog(catalog: &mut ProgramCatalog) {
+    let monitors = sqyre_ui::host::get().monitors();
+    catalog.apply_monitor_layout(monitors);
+    if let Err(e) = catalog.seed_general_program(monitors) {
+        sqyre_ui::log::warn(format_args!("failed to seed General program: {e}"));
     }
-    let (w, h) = parse_resolution_wh(catalog.resolution_key()).unwrap_or((1920, 1080));
-    vec![(0, 0, w, h)]
-}
-
-fn parse_resolution_wh(key: &str) -> Option<(i32, i32)> {
-    let (w, h) = key.split_once('x')?;
-    Some((w.parse().ok()?, h.parse().ok()?))
-}
-
-/// Create/update the seeded `General` program when missing entries. Returns `true` if changed.
-pub fn ensure_general_program_seeded(catalog: &mut ProgramCatalog) -> bool {
-    let monitors = seed_monitor_rects(catalog);
-    catalog.set_monitor_rects(monitors.clone());
-    #[cfg(feature = "native-runtime")]
-    {
-        let n = monitors.len();
-        let layout = monitors
-            .iter()
-            .map(|&(x, y, w, h)| format!("{w}x{h}+{x}+{y}"))
-            .collect::<Vec<_>>()
-            .join(";");
-        sqyre_ports::event_log(
-            "SQYRE_GENERAL",
-            &[("monitors", &n.to_string()), ("layout", &layout)],
-        );
-    }
-    let changed = match ensure_general_program(catalog, &monitors) {
-        Ok(created) => created,
-        Err(e) => {
-            sqyre_ui::log::warn(format_args!("failed to seed General program: {e}"));
-            false
-        }
-    };
-    changed
-}
-
-/// Apply primary-monitor resolution, then seed `General` if needed and persist.
-/// Returns `true` when the catalog was written to `db`.
-pub fn prepare_catalog(catalog: &mut ProgramCatalog, db: &mut Database) -> bool {
-    apply_main_monitor_resolution(catalog);
-    if !ensure_general_program_seeded(catalog) {
-        return false;
-    }
-    db.set_programs_from_catalog(catalog);
-    if let Err(e) = db.save_default() {
-        sqyre_ui::log::warn(format_args!("failed to save seeded General program: {e}"));
-        return false;
-    }
-    true
 }
 
 #[cfg(feature = "native-runtime")]
@@ -326,14 +234,5 @@ Game:
         let snap = SnapshotMacros(Arc::new(map));
         assert!(snap.get("alpha").is_some());
         assert!(snap.get("missing").is_none());
-    }
-
-    #[test]
-    fn ensure_general_program_seeded_creates_general() {
-        let mut cat = ProgramCatalog::default();
-        cat.set_resolution_key("1920x1080");
-        assert!(ensure_general_program_seeded(&mut cat));
-        assert!(cat.get(sqyre_domain::GENERAL_PROGRAM).is_some());
-        assert!(!ensure_general_program_seeded(&mut cat));
     }
 }
