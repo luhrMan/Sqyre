@@ -1,8 +1,8 @@
-//! Construction (sqyre-lite): the concrete implementation that builds the UI.
+//! Construction (sqyre-lite): concrete implementation that builds the UI.
 //!
-//! Composes [`crate::ui::layout`] panels + [`crate::ui::widgets`] constructors
-//! into pages; contents are caller-provided.
+//! Builds concrete pages/apps on top of [`crate::ui::layout`] +
+//! [`crate::ui::widgets`]; contents are caller-provided.
 
 pub mod page;
 
-pub use page::sqyre_main_page;
+pub use page::{run, SqyreLite};
