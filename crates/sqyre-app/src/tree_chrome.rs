@@ -206,7 +206,7 @@ pub fn paint_action_icon(
         rect,
         5.0,
         pastel,
-        Stroke::new(1.0, pastel.gamma_multiply(0.7)),
+        Stroke::new(sqyre_ui::theme::STROKE_HAIRLINE, pastel.gamma_multiply(0.7)),
         egui::StrokeKind::Outside,
     );
     let fg = contrast_fg(pastel);

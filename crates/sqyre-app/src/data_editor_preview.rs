@@ -78,7 +78,7 @@ pub(crate) fn paint_preview_floaters(
             rect.min + egui::vec2(pad * 0.5, pad * 0.5),
             egui::vec2(row_w + pad, side + pad),
         ),
-        egui::CornerRadius::same(4),
+        egui::CornerRadius::same(sqyre_ui::theme::RADIUS_SM),
         theme::tokens().scrim,
     );
     let mut floats = ui.new_child(
@@ -218,7 +218,7 @@ pub(crate) fn paint_preview_coord_chip(
     let radius = 4.0;
     ui.painter().rect_filled(edit_rect, radius, fill);
     let border = var_pills::entry_validation_stroke(validation)
-        .unwrap_or_else(|| egui::Stroke::new(1.5, theme::tokens().accent));
+        .unwrap_or_else(|| egui::Stroke::new(sqyre_ui::theme::STROKE_MARK, theme::tokens().accent));
     ui.painter()
         .rect_stroke(edit_rect, radius, border, egui::StrokeKind::Outside);
 
@@ -254,7 +254,7 @@ pub(crate) fn paint_preview_coord_chip(
         ui.painter().rect_stroke(
             step,
             radius,
-            egui::Stroke::new(1.0, theme::tokens().accent),
+            egui::Stroke::new(sqyre_ui::theme::STROKE_HAIRLINE, theme::tokens().accent),
             egui::StrokeKind::Inside,
         );
     }
@@ -477,7 +477,7 @@ fn paint_preview_size_badge(ui: &egui::Ui, viewport: egui::Rect, lines: &[String
         if !viewport.intersects(rect) {
             continue;
         }
-        painter.rect_filled(rect, 3.0, fill);
+        painter.rect_filled(rect, sqyre_ui::theme::RADIUS_SM, fill);
         painter.galley(rect.min + pad, galley, egui::Color32::WHITE);
         y += rect.height() + 2.0;
     }
@@ -590,7 +590,7 @@ pub(crate) fn paint_grid_overlay_painter(
     }
     let rows = rows.max(1) as f32;
     let cols = cols.max(1) as f32;
-    let stroke = egui::Stroke::new(1.0, theme::tokens().danger);
+    let stroke = egui::Stroke::new(sqyre_ui::theme::STROKE_HAIRLINE, theme::tokens().danger);
     for i in 1..rows as i32 {
         let y = rect.top() + rect.height() * (i as f32) / rows;
         painter.hline(rect.x_range(), y, stroke);
@@ -911,7 +911,11 @@ pub(crate) fn paint_zoomable_atlas_preview(
             );
             let chip =
                 egui::Rect::from_center_size(rect.center(), galley.size() + egui::vec2(10.0, 4.0));
-            painter.rect_filled(chip, 3.0, theme::tokens().scrim_label);
+            painter.rect_filled(
+                chip,
+                sqyre_ui::theme::RADIUS_SM,
+                theme::tokens().scrim_label,
+            );
             painter.galley(chip.min + egui::vec2(5.0, 2.0), galley.clone(), label_color);
             if galley.elided {
                 ui.interact(
@@ -924,14 +928,15 @@ pub(crate) fn paint_zoomable_atlas_preview(
         }
 
         let fill = theme::tokens().info_tint;
-        let enabled_stroke = egui::Stroke::new(1.5, theme::tokens().info_line);
+        let enabled_stroke =
+            egui::Stroke::new(sqyre_ui::theme::STROKE_MARK, theme::tokens().info_line);
         let disabled_stroke = egui::Stroke::new(
-            1.5,
+            sqyre_ui::theme::STROKE_MARK,
             theme::tokens()
                 .info_line
                 .gamma_multiply(crate::tree_chrome::DISABLED_ROW_OPACITY),
         );
-        let arrow = egui::Stroke::new(2.0, theme::tokens().accent);
+        let arrow = egui::Stroke::new(sqyre_ui::theme::STROKE_FOCUS, theme::tokens().accent);
         let mut picked = None;
 
         for (i, node) in nodes.iter().enumerate() {
@@ -979,7 +984,7 @@ pub(crate) fn paint_zoomable_atlas_preview(
             } else {
                 painter.rect_filled(
                     rect,
-                    2.0,
+                    sqyre_ui::theme::RADIUS_XS,
                     fill.gamma_multiply(if enabled {
                         1.0
                     } else {
@@ -989,7 +994,7 @@ pub(crate) fn paint_zoomable_atlas_preview(
             }
             painter.rect_stroke(
                 rect,
-                2.0,
+                sqyre_ui::theme::RADIUS_XS,
                 if enabled {
                     enabled_stroke
                 } else {
@@ -1016,7 +1021,11 @@ pub(crate) fn paint_zoomable_atlas_preview(
                 (rect.width() - 6.0).max(0.0),
             );
             let chip = egui::Rect::from_min_size(label_pos, galley.size() + egui::vec2(6.0, 2.0));
-            painter.rect_filled(chip, 2.0, theme::tokens().scrim_label);
+            painter.rect_filled(
+                chip,
+                sqyre_ui::theme::RADIUS_XS,
+                theme::tokens().scrim_label,
+            );
             painter.galley(
                 label_pos + egui::vec2(3.0, 1.0),
                 galley.clone(),

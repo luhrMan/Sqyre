@@ -8,8 +8,8 @@ use egui::{self, Color32};
 /// List / chrome / process icon side — aligned with [`18.0`].
 pub const ICON_SIZE: f32 = 18.0;
 
-/// Outer summary / var-pill corner radius (between [`4.0`] and [`8.0`]).
-pub const PILL_OUTER_RADIUS: f32 = 5.0;
+/// Outer summary / var-pill corner radius (`radius-md`, same as tag chips).
+pub const PILL_OUTER_RADIUS: f32 = crate::theme::RADIUS_MD as f32;
 /// Nested chip radius inside an outer pill.
 pub const PILL_NESTED_RADIUS: f32 = PILL_OUTER_RADIUS - 1.0;
 

@@ -790,7 +790,8 @@ fn paint_tag_pill_fill(
         Sense::hover(),
     );
     if ui.is_rect_visible(rect) {
-        ui.painter().rect_filled(rect, 6.0, fill);
+        ui.painter()
+            .rect_filled(rect, crate::theme::RADIUS_MD, fill);
         let text_rect = if let Some(tex) = icon {
             let icon_rect = egui::Rect::from_center_size(
                 egui::pos2(rect.left() + pad * 0.5 + side * 0.5, rect.center().y),
@@ -926,8 +927,8 @@ fn paint_tag_chips(
             } else if drag.response.dnd_hover_payload::<usize>().is_some() {
                 ui.painter().rect_stroke(
                     drag.response.rect,
-                    6.0,
-                    egui::Stroke::new(1.5, crate::theme::tokens().run_start),
+                    crate::theme::RADIUS_MD,
+                    egui::Stroke::new(crate::theme::STROKE_MARK, crate::theme::tokens().run_start),
                     egui::StrokeKind::Outside,
                 );
             }

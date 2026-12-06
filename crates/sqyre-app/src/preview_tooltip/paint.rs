@@ -57,8 +57,11 @@ impl PreviewTooltipCache {
     ) -> egui::Rect {
         let desired = panel_viewport_size(ui);
         let (rect, _) = ui.allocate_exact_size(desired, egui::Sense::hover());
-        ui.painter()
-            .rect_filled(rect, 4.0, sqyre_ui::theme::tokens().canvas_raised);
+        ui.painter().rect_filled(
+            rect,
+            sqyre_ui::theme::RADIUS_SM,
+            sqyre_ui::theme::tokens().canvas_raised,
+        );
         let body = rect.shrink(12.0);
         let combo_w = (body.width() - 8.0).clamp(120.0, 360.0);
         ui.scope_builder(egui::UiBuilder::new().max_rect(body), |ui| {
@@ -209,8 +212,11 @@ fn paint_preview_status_waking(ui: &mut egui::Ui, caption: &str, err: &str, waki
         DISPLAY_MAX_H,
     );
     let (rect, _) = ui.allocate_exact_size(box_size, egui::Sense::click());
-    ui.painter()
-        .rect_filled(rect, 4.0, sqyre_ui::theme::tokens().canvas_raised);
+    ui.painter().rect_filled(
+        rect,
+        sqyre_ui::theme::RADIUS_SM,
+        sqyre_ui::theme::tokens().canvas_raised,
+    );
     if waking {
         paint_wake_spinner(ui, rect);
     } else {
@@ -349,8 +355,11 @@ pub(super) fn paint_preview_panel_placeholder(
     // Hover-only on the panel so a drag still scrolls the form. The icon in
     // the middle is what opens the error (see `attach_preview_error_icon`).
     let (rect, _) = ui.allocate_exact_size(desired, egui::Sense::hover());
-    ui.painter()
-        .rect_filled(rect, 4.0, sqyre_ui::theme::tokens().canvas_raised);
+    ui.painter().rect_filled(
+        rect,
+        sqyre_ui::theme::RADIUS_SM,
+        sqyre_ui::theme::tokens().canvas_raised,
+    );
     if err == CAPTURE_PENDING {
         paint_wake_spinner(ui, rect);
     } else {

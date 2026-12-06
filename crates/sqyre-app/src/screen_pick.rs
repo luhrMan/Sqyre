@@ -26,10 +26,10 @@ const SWITCH_WAIT: Duration = Duration::from_secs(5);
 const APP_SETTLE: Duration = Duration::from_millis(800);
 const FRAME_WAIT: Duration = Duration::from_secs(3);
 const POLL: Duration = Duration::from_millis(50);
-use crate::overlay_chrome::{HAIRLINE, PANEL_CORNER};
 use crate::screen_pick_chrome::{
     LOUPE_CORNER, LOUPE_SIDE, LOUPE_STROKE, LOUPE_ZOOM, OUTLINE_UNDERLAY, RING_RADIUS,
 };
+use sqyre_ui::theme::{RADIUS_MD, STROKE_HAIRLINE};
 
 const MARGIN: f32 = 12.0;
 const BAR_PAD: i8 = 4.0 as i8;
@@ -592,10 +592,12 @@ fn paint_bar(ctx: &egui::Context, add: impl FnOnce(&mut egui::Ui) -> Choice) -> 
         .show(ctx, |ui| {
             egui::Frame::NONE
                 .fill(theme::tokens().overlay_panel)
-                .stroke(egui::Stroke::new(HAIRLINE, theme::tokens().accent))
-                .corner_radius(egui::CornerRadius::same(PANEL_CORNER))
+                .stroke(egui::Stroke::new(STROKE_HAIRLINE, theme::tokens().accent))
+                .corner_radius(egui::CornerRadius::same(RADIUS_MD))
                 .show(ui, |ui| {
-                    ui.set_width((width - f32::from(BAR_PAD) * 2.0 - HAIRLINE * 2.0).max(1.0));
+                    ui.set_width(
+                        (width - f32::from(BAR_PAD) * 2.0 - STROKE_HAIRLINE * 2.0).max(1.0),
+                    );
                     add(ui)
                 })
                 .inner
@@ -626,7 +628,7 @@ fn unit_uv() -> Rect {
 fn outline_strokes() -> [egui::Stroke; 2] {
     [
         egui::Stroke::new(OUTLINE_UNDERLAY, theme::tokens().capture_underlay),
-        egui::Stroke::new(HAIRLINE, theme::tokens().accent),
+        egui::Stroke::new(STROKE_HAIRLINE, theme::tokens().accent),
     ]
 }
 

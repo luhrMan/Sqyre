@@ -61,7 +61,6 @@ mod overlay_icons {
         style_preview_button, OverlayPaintStyle, DEFAULT_ICON_ID,
     };
 }
-mod overlay_chrome;
 #[cfg(all(feature = "native-runtime", feature = "overlay-buttons"))]
 mod overlay_context;
 #[cfg(all(feature = "native-runtime", feature = "overlay-buttons"))]

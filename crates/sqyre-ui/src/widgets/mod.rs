@@ -284,8 +284,8 @@ pub fn paint_keyboard_focus_ring(ui: &egui::Ui, rect: egui::Rect, response: &egu
     }
     ui.painter().rect_stroke(
         rect.expand(1.5),
-        egui::CornerRadius::same(4),
-        egui::Stroke::new(2.0, crate::theme::tokens().accent),
+        egui::CornerRadius::same(crate::theme::RADIUS_SM),
+        egui::Stroke::new(crate::theme::STROKE_FOCUS, crate::theme::tokens().accent),
         egui::StrokeKind::Outside,
     );
 }
@@ -310,7 +310,7 @@ pub fn paint_icon_button_chrome(ui: &egui::Ui, rect: egui::Rect, response: &egui
     };
     ui.painter().rect(
         rect,
-        egui::CornerRadius::same(4),
+        egui::CornerRadius::same(crate::theme::RADIUS_SM),
         visuals.weak_bg_fill,
         stroke,
         egui::StrokeKind::Inside,
@@ -606,7 +606,7 @@ pub fn dirty_action_button(ui: &mut egui::Ui, tip: &str, enabled: bool) -> egui:
     let stroke = if response.has_focus() {
         egui::Stroke::NONE
     } else {
-        egui::Stroke::new(1.0, crate::theme::tokens().accent)
+        egui::Stroke::new(crate::theme::STROKE_HAIRLINE, crate::theme::tokens().accent)
     };
     painter.rect(rect, rounding, fill, stroke, egui::StrokeKind::Inside);
     crate::theme::paint_galley_centered(ui, rect, galley, crate::theme::tokens().accent);

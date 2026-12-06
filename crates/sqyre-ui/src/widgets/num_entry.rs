@@ -532,7 +532,7 @@ pub fn paint_steppers(
 
     for (zone, resp, up_flag) in [(up_rect, up, true), (down_rect, down, false)] {
         if enabled && (resp.hovered() || resp.is_pointer_button_down_on() || resp.has_focus()) {
-            painter.rect_filled(zone, 2.0, tokens().accent_selected);
+            painter.rect_filled(zone, crate::theme::RADIUS_XS, tokens().accent_selected);
         }
         let glyph_color = if enabled {
             tokens().accent
@@ -559,11 +559,11 @@ pub fn paint_steppers(
                 let dy = if up_flag { -s } else { s };
                 painter.line_segment(
                     [egui::pos2(c.x - s, c.y - dy), egui::pos2(c.x, c.y + dy)],
-                    Stroke::new(1.5, glyph_color),
+                    Stroke::new(crate::theme::STROKE_MARK, glyph_color),
                 );
                 painter.line_segment(
                     [egui::pos2(c.x, c.y + dy), egui::pos2(c.x + s, c.y - dy)],
-                    Stroke::new(1.5, glyph_color),
+                    Stroke::new(crate::theme::STROKE_MARK, glyph_color),
                 );
             }
         }
@@ -572,8 +572,8 @@ pub fn paint_steppers(
             // strokes 2pt, which overwhelms the 12pt stepper column.
             painter.rect_stroke(
                 zone.shrink(0.5),
-                egui::CornerRadius::same(2),
-                Stroke::new(1.0, tokens().accent),
+                egui::CornerRadius::same(crate::theme::RADIUS_XS),
+                Stroke::new(crate::theme::STROKE_HAIRLINE, tokens().accent),
                 egui::StrokeKind::Inside,
             );
         }

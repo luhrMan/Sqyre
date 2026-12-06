@@ -330,15 +330,21 @@ fn paint_picker_chrome(ui: &mut egui::Ui, rect: egui::Rect, selected: bool, hove
         sqyre_ui::theme::tokens().accent_wash
     };
     let stroke = if selected || hovered {
-        egui::Stroke::new(1.5, sqyre_ui::theme::tokens().accent)
+        egui::Stroke::new(
+            sqyre_ui::theme::STROKE_MARK,
+            sqyre_ui::theme::tokens().accent,
+        )
     } else {
         sqyre_ui::theme::tokens().frame_stroke()
     };
-    ui.painter()
-        .rect_filled(rect, egui::CornerRadius::same(8), fill);
+    ui.painter().rect_filled(
+        rect,
+        egui::CornerRadius::same(sqyre_ui::theme::RADIUS_LG),
+        fill,
+    );
     ui.painter().rect_stroke(
         rect,
-        egui::CornerRadius::same(8),
+        egui::CornerRadius::same(sqyre_ui::theme::RADIUS_LG),
         stroke,
         egui::StrokeKind::Outside,
     );

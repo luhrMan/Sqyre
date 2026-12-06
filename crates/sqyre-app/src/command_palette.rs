@@ -293,7 +293,7 @@ fn command_row(ui: &mut egui::Ui, item: &CommandItem, selected: bool) -> egui::R
             .shortcut_text(hint)
             .wrap_mode(egui::TextWrapMode::Extend)
             .min_size(sqyre_ui::layout::row_min_size(ui, width))
-            .corner_radius(egui::CornerRadius::same(4));
+            .corner_radius(egui::CornerRadius::same(sqyre_ui::theme::RADIUS_SM));
         let response = if let Some(icon) = vector_icon {
             let out = button.atom_ui(ui);
             if let Some(rect) = out.rect(icon_id) {

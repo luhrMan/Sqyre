@@ -209,7 +209,7 @@ pub(crate) fn paint_image_search_tag_filter_strip(
                         ui.set_max_width(slot);
                         egui::Frame::NONE
                             .fill(fill)
-                            .corner_radius(egui::CornerRadius::same(4))
+                            .corner_radius(egui::CornerRadius::same(sqyre_ui::theme::RADIUS_SM))
                             .show(ui, |ui| {
                                 ui.horizontal(|ui| {
                                     {
@@ -336,7 +336,7 @@ pub(crate) fn paint_image_search_inclusion(
                 };
                 egui::Frame::NONE
                     .fill(fill)
-                    .corner_radius(egui::CornerRadius::same(4))
+                    .corner_radius(egui::CornerRadius::same(sqyre_ui::theme::RADIUS_SM))
                     .show(ui, |ui| {
                         ui.horizontal_wrapped(|ui| {
                             ui.label(egui::RichText::new(group.polarity_label()).small().strong());

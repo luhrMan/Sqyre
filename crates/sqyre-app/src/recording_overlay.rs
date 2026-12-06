@@ -46,7 +46,7 @@ const HUD_MIN_W: f32 = sqyre_ui::layout::FLOATER_MIN_COMPACT[0];
 /// Single-line banner height floor (`8.0` × 4 + `4.0`).
 const HUD_MIN_H: f32 = 8.0 * 4.0 + 4.0;
 /// Frame stroke is drawn outside the content; include it in the OS window size.
-const HUD_STROKE: f32 = crate::overlay_chrome::HAIRLINE;
+const HUD_STROKE: f32 = sqyre_ui::theme::STROKE_HAIRLINE;
 /// First-frame width slack so status text can grow without resizing (`8.0` × 10).
 const HUD_WIDTH_SLACK: f32 = 8.0 * 10.0;
 /// Fraction of monitor height used as dead-band so the HUD does not flip every
@@ -883,9 +883,7 @@ fn hud_frame(_ctx: &egui::Context) -> egui::Frame {
     egui::Frame::NONE
         .fill(sqyre_ui::theme::tokens().overlay_panel)
         .stroke(egui::Stroke::new(HUD_STROKE, theme::tokens().accent))
-        .corner_radius(egui::CornerRadius::same(
-            crate::overlay_chrome::PANEL_CORNER,
-        ))
+        .corner_radius(egui::CornerRadius::same(sqyre_ui::theme::RADIUS_MD))
 }
 
 fn paint_hud_window(ctx: &egui::Context, text: &str, at_top: bool) {
@@ -978,7 +976,7 @@ mod tests {
         assert_eq!(HUD_PAD_Y, 8.0 * 2.0);
         assert_eq!(HUD_MIN_W, sqyre_ui::layout::FLOATER_MIN_COMPACT[0]);
         assert_eq!(HUD_MIN_H, 8.0 * 4.0 + 4.0);
-        assert_eq!(HUD_STROKE, crate::overlay_chrome::HAIRLINE);
+        assert_eq!(HUD_STROKE, sqyre_ui::theme::STROKE_HAIRLINE);
         assert_eq!(HUD_WIDTH_SLACK, 8.0 * 10.0);
         // Placement policy — not a spacing-scale step.
         assert_eq!(HUD_FLIP_HYSTERESIS, 0.18);

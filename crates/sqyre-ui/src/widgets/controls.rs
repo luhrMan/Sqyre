@@ -316,7 +316,7 @@ pub fn mouse_button_picker(
     let visuals = ui.style().interact(&response);
     let painter = ui.painter();
     let rounding = CornerRadius::same(body.width() as u8 / 2);
-    let stroke = Stroke::new(1.0, visuals.bg_stroke.color);
+    let stroke = Stroke::new(crate::theme::STROKE_HAIRLINE, visuals.bg_stroke.color);
 
     painter.rect_filled(body, rounding, visuals.bg_fill);
     painter.rect_stroke(body, rounding, stroke, egui::StrokeKind::Inside);
@@ -404,19 +404,19 @@ pub fn mouse_button_picker(
         let s = 3.5;
         painter.line_segment(
             [Pos2::new(cx - s, cy - 2.0), Pos2::new(cx, cy - 6.0)],
-            Stroke::new(1.5, chevron),
+            Stroke::new(crate::theme::STROKE_MARK, chevron),
         );
         painter.line_segment(
             [Pos2::new(cx + s, cy - 2.0), Pos2::new(cx, cy - 6.0)],
-            Stroke::new(1.5, chevron),
+            Stroke::new(crate::theme::STROKE_MARK, chevron),
         );
         painter.line_segment(
             [Pos2::new(cx - s, cy + 2.0), Pos2::new(cx, cy + 6.0)],
-            Stroke::new(1.5, chevron),
+            Stroke::new(crate::theme::STROKE_MARK, chevron),
         );
         painter.line_segment(
             [Pos2::new(cx + s, cy + 2.0), Pos2::new(cx, cy + 6.0)],
-            Stroke::new(1.5, chevron),
+            Stroke::new(crate::theme::STROKE_MARK, chevron),
         );
     }
 
@@ -496,7 +496,7 @@ pub fn press_state_toggle(
     painter.rect_stroke(
         rect,
         rounding,
-        Stroke::new(1.0, visuals.bg_stroke.color),
+        Stroke::new(crate::theme::STROKE_HAIRLINE, visuals.bg_stroke.color),
         egui::StrokeKind::Inside,
     );
 

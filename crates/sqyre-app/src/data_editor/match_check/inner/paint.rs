@@ -33,7 +33,11 @@ pub(super) fn paint_match_box_caption(
         .x
         .clamp(content.min.x, (content.max.x - size.x).max(content.min.x));
     let badge = egui::Rect::from_min_size(origin, size);
-    painter.rect_filled(badge, 3.0, sqyre_ui::theme::tokens().scrim);
+    painter.rect_filled(
+        badge,
+        sqyre_ui::theme::RADIUS_SM,
+        sqyre_ui::theme::tokens().scrim,
+    );
     painter.galley(badge.min + pad, galley, color);
 }
 
@@ -68,7 +72,7 @@ pub(crate) fn paint_tolerance_match_boxes(
         painter.rect_stroke(
             rect,
             0.0,
-            egui::Stroke::new(2.0, color),
+            egui::Stroke::new(sqyre_ui::theme::STROKE_FOCUS, color),
             egui::StrokeKind::Outside,
         );
         let pct = closeness_percent(summary.best_score, method);

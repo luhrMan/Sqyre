@@ -290,7 +290,7 @@ fn icon_grid_cell(
         ui.painter().rect_stroke(
             body,
             rounding,
-            egui::Stroke::new(2.0, tokens().accent),
+            egui::Stroke::new(sqyre_ui::theme::STROKE_FOCUS, tokens().accent),
             egui::StrokeKind::Inside,
         );
     } else {
@@ -444,8 +444,11 @@ pub fn paint_even_icon_grid(
                                 } else if drag.response.dnd_hover_payload::<usize>().is_some() {
                                     ui.painter().rect_stroke(
                                         drag.response.rect,
-                                        3.0,
-                                        egui::Stroke::new(2.0, tokens().accent),
+                                        sqyre_ui::theme::RADIUS_SM,
+                                        egui::Stroke::new(
+                                            sqyre_ui::theme::STROKE_FOCUS,
+                                            tokens().accent,
+                                        ),
                                         egui::StrokeKind::Outside,
                                     );
                                 }
@@ -564,7 +567,7 @@ mod tests {
             });
             let outside = out.shapes.iter().any(|clipped| match &clipped.shape {
                 egui::Shape::Rect(rect) => {
-                    rect.stroke == egui::Stroke::new(2.0, tokens().accent)
+                    rect.stroke == egui::Stroke::new(sqyre_ui::theme::STROKE_FOCUS, tokens().accent)
                         && rect.stroke_kind == egui::StrokeKind::Outside
                 }
                 _ => false,

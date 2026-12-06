@@ -208,7 +208,7 @@ fn paint_cell_selection_painter(
         painter.rect_stroke(
             sel_rect,
             0.0,
-            egui::Stroke::new(2.0, tokens().info_line),
+            egui::Stroke::new(sqyre_ui::theme::STROKE_FOCUS, tokens().info_line),
             egui::StrokeKind::Inside,
         );
     }
@@ -240,7 +240,7 @@ mod tests {
         });
         let outside = out.shapes.iter().any(|clipped| match &clipped.shape {
             egui::Shape::Rect(rect) => {
-                rect.stroke == egui::Stroke::new(2.0, tokens().info_line)
+                rect.stroke == egui::Stroke::new(sqyre_ui::theme::STROKE_FOCUS, tokens().info_line)
                     && rect.stroke_kind == egui::StrokeKind::Outside
             }
             _ => false,
@@ -248,7 +248,7 @@ mod tests {
         assert!(!outside, "collection cell selection stroke painted Outside");
         let inside = out.shapes.iter().any(|clipped| match &clipped.shape {
             egui::Shape::Rect(rect) => {
-                rect.stroke == egui::Stroke::new(2.0, tokens().info_line)
+                rect.stroke == egui::Stroke::new(sqyre_ui::theme::STROKE_FOCUS, tokens().info_line)
                     && rect.stroke_kind == egui::StrokeKind::Inside
             }
             _ => false,
@@ -270,7 +270,8 @@ mod tests {
             .iter()
             .filter(|clipped| match &clipped.shape {
                 egui::Shape::Rect(rect) => {
-                    rect.stroke == egui::Stroke::new(2.0, tokens().info_line)
+                    rect.stroke
+                        == egui::Stroke::new(sqyre_ui::theme::STROKE_FOCUS, tokens().info_line)
                         && rect.stroke_kind == egui::StrokeKind::Inside
                 }
                 _ => false,

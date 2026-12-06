@@ -100,11 +100,15 @@ impl SettingsUi {
                 }
                 let (rect, _) =
                     ui.allocate_exact_size(egui::vec2(22.0, 22.0), egui::Sense::hover());
-                ui.painter().rect_filled(rect, 3.0, color);
+                ui.painter()
+                    .rect_filled(rect, sqyre_ui::theme::RADIUS_SM, color);
                 ui.painter().rect_stroke(
                     rect,
-                    3.0,
-                    egui::Stroke::new(1.0, ui.visuals().widgets.noninteractive.bg_stroke.color),
+                    sqyre_ui::theme::RADIUS_SM,
+                    egui::Stroke::new(
+                        sqyre_ui::theme::STROKE_HAIRLINE,
+                        ui.visuals().widgets.noninteractive.bg_stroke.color,
+                    ),
                     egui::StrokeKind::Outside,
                 );
                 if !self.settings.ui.accent_color.trim().is_empty()
@@ -259,12 +263,13 @@ impl SettingsUi {
                         // Swatch preview
                         let (rect, _) =
                             ui.allocate_exact_size(egui::vec2(22.0, 22.0), egui::Sense::hover());
-                        ui.painter().rect_filled(rect, 3.0, color);
+                        ui.painter()
+                            .rect_filled(rect, sqyre_ui::theme::RADIUS_SM, color);
                         ui.painter().rect_stroke(
                             rect,
-                            3.0,
+                            sqyre_ui::theme::RADIUS_SM,
                             egui::Stroke::new(
-                                1.0,
+                                sqyre_ui::theme::STROKE_HAIRLINE,
                                 ui.visuals().widgets.noninteractive.bg_stroke.color,
                             ),
                             egui::StrokeKind::Outside,

@@ -651,8 +651,11 @@ const PICKER_TILE_PAD_Y: f32 = 4.0;
 fn paint_tile_selection(painter: &egui::Painter, rect: egui::Rect) {
     painter.rect_stroke(
         rect,
-        CornerRadius::same(5),
-        egui::Stroke::new(1.5, sqyre_ui::theme::tokens().accent),
+        CornerRadius::same(sqyre_ui::theme::RADIUS_MD),
+        egui::Stroke::new(
+            sqyre_ui::theme::STROKE_MARK,
+            sqyre_ui::theme::tokens().accent,
+        ),
         egui::StrokeKind::Inside,
     );
 }
@@ -688,11 +691,12 @@ fn picker_tile(
     } else {
         fill
     };
-    ui.painter().rect_filled(rect, CornerRadius::same(5), bg);
+    ui.painter()
+        .rect_filled(rect, CornerRadius::same(sqyre_ui::theme::RADIUS_MD), bg);
     ui.painter().rect_stroke(
         rect,
-        CornerRadius::same(5),
-        egui::Stroke::new(1.0, visuals.bg_stroke.color),
+        CornerRadius::same(sqyre_ui::theme::RADIUS_MD),
+        egui::Stroke::new(sqyre_ui::theme::STROKE_HAIRLINE, visuals.bg_stroke.color),
         egui::StrokeKind::Inside,
     );
 
