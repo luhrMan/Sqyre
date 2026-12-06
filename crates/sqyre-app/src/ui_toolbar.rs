@@ -689,16 +689,21 @@ mod tests {
                     crate::app_shell::show_panels(&mut app, ui);
                 },
             );
+            // The header paints first; the macro list (right panel) repeats
+            // the badge and name later, so keep each frame's first hit.
+            let (mut frame_icon, mut frame_name) = (None, None);
             for clipped in &out.shapes {
                 if let eframe::egui::Shape::Text(text) = &clipped.shape {
                     let label = text.galley.text();
                     if label == egui_phosphor::regular::X_CIRCLE {
-                        icon_x = Some(text.pos.x);
+                        frame_icon.get_or_insert(text.pos.x);
                     } else if label.contains("bad~name") {
-                        name_x = Some(text.pos.x);
+                        frame_name.get_or_insert(text.pos.x);
                     }
                 }
             }
+            icon_x = frame_icon.or(icon_x);
+            name_x = frame_name.or(name_x);
             out.drop_without_applying_deltas();
         }
         let icon_x = icon_x.expect("validation icon in the header");
