@@ -14,7 +14,6 @@ use self::edit_pickers::{
     cells_picker_row, paint_coord_preview, picker_display_row, point_picker_row,
 };
 use super::sections::{tip_advanced, tip_section, tip_wrapped_section};
-use crate::icon_cache::IconCache;
 use crate::paint_ctx::{EditFieldsCtx, RecordBridges};
 use crate::pickers::{self, ActivePicker};
 use crate::preview_tooltip::PreviewKind;
@@ -25,6 +24,7 @@ use sqyre_domain::{
     MIN_SMOOTH_DELAY_MS, MIN_TYPE_DELAY_MS,
 };
 use sqyre_persist::CatalogView;
+use sqyre_ui::icon_cache::IconCache;
 use sqyre_ui::layout::{wrap_unit, wrapped_row};
 use sqyre_ui::widgets::{combo_enum, drag_field, text_field, W_TEXT, W_VAR};
 use sqyre_ui::{help, help as h};
@@ -311,7 +311,7 @@ pub fn paint_edit_fields(
                             .clicked();
                         },
                         |ui| {
-                            crate::icon_cache::paint_leading_process_icon(
+                            sqyre_ui::icon_cache::paint_leading_process_icon(
                                 ui,
                                 paint.icons,
                                 process_path,
@@ -790,7 +790,7 @@ mod tests {
 
         let cat = crate::tree_chrome::inclusion_demo_catalog();
         let ctx = egui::Context::default();
-        let mut icons = crate::icon_cache::IconCache::new();
+        let mut icons = sqyre_ui::icon_cache::IconCache::new();
         let mut targets = Vec::new();
         let mut target_tags = vec!["+consumable".into(), "-junk".into()];
         let mut sort_by = ItemSortBy::Name;

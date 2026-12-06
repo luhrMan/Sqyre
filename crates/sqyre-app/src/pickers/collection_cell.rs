@@ -1,9 +1,9 @@
 use super::types::{CellDrag, CollectionCellPick};
 use crate::data_editor_preview::paint_grid_overlay_painter;
-use crate::icon_cache::IconCache;
 use eframe::egui::{self, Color32, Pos2, Sense, Vec2};
 use sqyre_persist::CatalogView;
 use sqyre_ui::help_text as ht;
+use sqyre_ui::icon_cache::IconCache;
 use sqyre_ui::theme::tokens;
 use sqyre_ui::widgets::image_view::{self};
 
@@ -27,7 +27,7 @@ pub fn paint_collection_cell_picker(
         if ui.small_button("◂ Back").clicked() {
             *back = true;
         }
-        crate::icon_cache::paint_program_icon(ui, catalog, icons, &pick.program);
+        sqyre_ui::icon_cache::paint_program_icon(ui, catalog, icons, &pick.program);
         sqyre_ui::help::tip(
             ui.label(
                 egui::RichText::new(format!(

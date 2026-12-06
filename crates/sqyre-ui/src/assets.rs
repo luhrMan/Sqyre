@@ -1,4 +1,12 @@
-//! Embedded brand rasterization: the S-stroke steppers and SVG→RGBA.
+//! Embedded brand art (app shield, S-stroke steppers) and SVG→RGBA rasterization.
+
+/// Sqyre app icon (shield + S). Packaging rasterizes this file to `sqyre.png` / `sqyre.ico`.
+pub const APP_ICON_SVG: &[u8] = include_bytes!("../assets/sqyre.svg");
+
+/// Rasterize [`APP_ICON_SVG`] to unpremultiplied RGBA at `size`×`size`.
+pub fn app_icon_rgba(size: u32) -> Option<(Vec<u8>, u32, u32)> {
+    svg_rgba(APP_ICON_SVG, size)
+}
 
 /// Upper stroke of the brand "S" — increment glyph on numeric entry steppers.
 pub const STEPPER_UP_SVG: &[u8] = include_bytes!("../assets/sqyre-stepper-up.svg");
@@ -48,6 +56,19 @@ fn unpremultiply_rgba(rgba: &mut [u8]) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn app_icon_svg_embedded() {
+        assert!(std::str::from_utf8(APP_ICON_SVG).unwrap().contains("<svg"));
+    }
+
+    #[test]
+    fn app_icon_rasterizes() {
+        let (rgba, w, h) = app_icon_rgba(64).expect("rasterize");
+        assert_eq!((w, h), (64, 64));
+        assert_eq!(rgba.len(), 64 * 64 * 4);
+        assert!(rgba.as_chunks::<4>().0.iter().any(|p| p[3] > 0));
+    }
 
     #[test]
     fn stepper_svgs_rasterize() {

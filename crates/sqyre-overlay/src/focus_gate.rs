@@ -4,11 +4,12 @@
 
 use sqyre_capture::{
     window_is_our_process, window_is_transient_shell_focus, window_matches_binding,
-    window_matches_program, WindowInfo,
+    window_matches_program,
 };
 use sqyre_domain::GENERAL_PROGRAM;
 use sqyre_persist::{OverlayButtonConfig, ProgramCatalog};
 use sqyre_ports::note;
+use sqyre_ports::WindowInfo;
 use web_time::{Duration, Instant};
 
 /// Fullscreen XWayland often reports no focus for the whole session.

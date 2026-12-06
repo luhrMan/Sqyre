@@ -1,10 +1,10 @@
 use super::types::{
     EDIT_CELL, EDIT_CELL_MAX, EDIT_GAP, EDIT_THUMB, GRID_CELL, GRID_GAP, GRID_THUMB,
 };
-use crate::icon_cache::IconCache;
 use eframe::egui::{self, Sense, Vec2};
 use sqyre_domain::PROGRAM_DELIMITER;
 use sqyre_persist::CatalogView;
+use sqyre_ui::icon_cache::IconCache;
 use sqyre_ui::theme::tokens;
 use sqyre_ui::widgets::image_view;
 
@@ -56,7 +56,7 @@ fn paint_item_icon_tooltip(
     ui.set_max_width(280.0_f32.min(sqyre_ui::layout::visible_content_width(ui)));
     ui.label(egui::RichText::new(name).strong().small());
 
-    let paths = crate::demo_icons::merged_variant_paths(catalog, target);
+    let paths = sqyre_ui::demo_icons::merged_variant_paths(catalog, target);
     if !paths.is_empty() {
         let item_key = target
             .split_once(PROGRAM_DELIMITER)
@@ -79,7 +79,7 @@ fn paint_item_icon_tooltip(
             );
             ui.horizontal(|ui| {
                 let (rect, _) = ui.allocate_exact_size(size, egui::Sense::hover());
-                crate::icon_cache::paint_icon_thumb_at(
+                sqyre_ui::icon_cache::paint_icon_thumb_at(
                     ui,
                     &tex,
                     rect.center(),
@@ -215,7 +215,7 @@ impl IconCellStyle {
         let tallest = row
             .iter()
             .map(|target| {
-                crate::icon_cache::stable_icon_thumb_size(
+                sqyre_ui::icon_cache::stable_icon_thumb_size(
                     ctx, catalog, icons, target, self.thumb, self.thumb,
                 )
                 .y
@@ -311,7 +311,7 @@ fn icon_grid_cell(
 
     let tex = icons.for_target_or_fallback(ui.ctx(), catalog, target);
     let icon_rect =
-        crate::icon_cache::paint_icon_thumb_at(ui, &tex, body.center(), thumb, thumb, 0.0, None);
+        sqyre_ui::icon_cache::paint_icon_thumb_at(ui, &tex, body.center(), thumb, thumb, 0.0, None);
     if let Some(cb) = after_icon.as_mut() {
         cb(ui.painter(), icon_rect, target);
     }
@@ -698,9 +698,9 @@ mod tests {
     /// section jump every second. Slot height must stay fixed across ticks.
     #[test]
     fn target_grid_row_height_stable_across_variant_rotation() {
-        crate::demo_icons::with_exclusive(|| {
-            crate::demo_icons::clear();
-            crate::demo_icons::register_item_variant_solid(
+        sqyre_ui::demo_icons::with_exclusive(|| {
+            sqyre_ui::demo_icons::clear();
+            sqyre_ui::demo_icons::register_item_variant_solid(
                 "Prog",
                 "Gate",
                 "wide",
@@ -708,7 +708,7 @@ mod tests {
                 16,
                 [255, 0, 0, 255],
             );
-            crate::demo_icons::register_item_variant_solid(
+            sqyre_ui::demo_icons::register_item_variant_solid(
                 "Prog",
                 "Gate",
                 "tall",
@@ -721,7 +721,7 @@ mod tests {
             let ctx = egui::Context::default();
             let mut icons = IconCache::new();
             for path in
-                crate::demo_icons::merged_variant_paths(CatalogView::from(&catalog), &target)
+                sqyre_ui::demo_icons::merged_variant_paths(CatalogView::from(&catalog), &target)
             {
                 assert!(
                     icons.for_path(&ctx, &path).is_some(),

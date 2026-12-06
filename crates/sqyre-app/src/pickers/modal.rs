@@ -399,7 +399,7 @@ pub fn show_active_picker(
                             if loading {
                                 sqyre_ui::widgets::loading_line(ui, "Loading windows…");
                             }
-                            let rows: Vec<&crate::window_types::WindowInfo> = windows
+                            let rows: Vec<&sqyre_ports::WindowInfo> = windows
                                 .iter()
                                 .filter(|w| query_matches_window(q, w))
                                 .collect();

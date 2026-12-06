@@ -4,8 +4,8 @@
 use super::helpers::{is_editor_listed_program, unique_name};
 use super::persist::{persist_running_program_icon, play_ui_add_sound};
 use super::{DataEditor, DataEditorCtx};
-use crate::window_types::{ProcessIcon, WindowInfo};
 use sqyre_persist::ProgramCatalog;
+use sqyre_ports::{ProcessIcon, WindowInfo};
 use sqyre_validate::FS_FORBIDDEN_FILENAME_CHARS;
 use std::collections::HashSet;
 use std::sync::mpsc::{self, TryRecvError};

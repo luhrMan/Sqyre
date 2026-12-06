@@ -138,7 +138,7 @@ impl DataEditor {
         &mut self,
         ui: &mut egui::Ui,
         catalog: CatalogView<'_>,
-        icons: &mut crate::icon_cache::IconCache,
+        icons: &mut sqyre_ui::icon_cache::IconCache,
     ) -> bool {
         let program_tags = self
             .nav

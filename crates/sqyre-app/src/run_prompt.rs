@@ -384,11 +384,11 @@ pub(crate) fn apply_prompt_answers(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::icon_cache::IconCache;
     use crate::preview_tooltip::PreviewTooltipCache;
     use egui::RawInput;
     use sqyre_domain::{PromptQuestion, PromptQuestionKind};
     use sqyre_persist::ProgramCatalog;
+    use sqyre_ui::icon_cache::IconCache;
     use std::sync::atomic::AtomicBool;
     use std::thread;
     use std::time::{Duration, Instant};

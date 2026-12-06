@@ -145,12 +145,12 @@ pub fn paint_coord_ref_list(
         // Open the group that holds the current selection so scroll-to can find it.
         sqyre_ui::layout::collapsing_state(ui, id, *scroll_to_selection && contains_selection)
             .show_header(ui, |ui| {
-                crate::icon_cache::paint_program_label(
+                sqyre_ui::icon_cache::paint_program_label(
                     ui,
                     catalog,
                     icons,
                     prog,
-                    crate::icon_cache::ProgramLabelStyle::Header {
+                    sqyre_ui::icon_cache::ProgramLabelStyle::Header {
                         selected: None,
                         child_count: rows.len(),
                     },

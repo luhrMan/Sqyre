@@ -1,11 +1,11 @@
 //! Macro tree row chrome: icon badge, pastel pills, swatches.
 
-use crate::icon_cache::IconCache;
 use eframe::egui::{self, Color32, Sense, Stroke, Vec2};
 use sqyre_domain::{
     action_type_label, parse_hex_color, Action, ActionId, ActionKind, KnownVariableNames,
 };
 use sqyre_persist::CatalogView;
+use sqyre_ui::icon_cache::IconCache;
 use sqyre_ui::layout::metrics;
 use sqyre_ui::model::{action_icon_glyph, action_pastel_color, ActionDisplay, SummaryPill};
 use sqyre_ui::text::elide::{single_line_galley, text_hover_if};
@@ -312,14 +312,16 @@ pub(crate) fn paint_summary_pill_cell(
                     previous: false,
                 } = &action.kind
                 {
-                    crate::icon_cache::paint_leading_process_icon(
+                    sqyre_ui::icon_cache::paint_leading_process_icon(
                         ui,
                         icons,
                         process_path,
                         window_title,
                     );
                 } else {
-                    crate::icon_cache::paint_leading_program_icon(ui, catalog, icons, &pill.text);
+                    sqyre_ui::icon_cache::paint_leading_program_icon(
+                        ui, catalog, icons, &pill.text,
+                    );
                 }
                 if view_tip {
                     sqyre_ui::vars::pills::paint_summary_pill_tip(

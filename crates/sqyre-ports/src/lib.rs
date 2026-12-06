@@ -17,6 +17,7 @@ mod port_error;
 mod portal_remote;
 mod runtime_vars;
 mod session_desktop;
+mod window;
 
 pub use action_log::{
     lines_for, ActionLogEntry, ActionLogger, FindContext, ImageAnnotation, LogFind, LogImage,
@@ -56,6 +57,7 @@ pub use port_error::PortError;
 pub use portal_remote::PortalRemoteInput;
 pub use runtime_vars::{RuntimeVarSink, SharedRuntimeVars};
 pub use session_desktop::{cosmic_desktop_session, desktop_name_is_cosmic};
+pub use window::{NoWindows, ProcessIcon, WindowDirectory, WindowInfo};
 
 use image::RgbaImage;
 use rayon::prelude::*;

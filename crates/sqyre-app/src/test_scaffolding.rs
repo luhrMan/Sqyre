@@ -4,13 +4,13 @@ use crate::action_logs_ui::LogsWindowState;
 use crate::add_action::AddActionPicker;
 use crate::app_backends::RunState;
 use crate::data_editor::{DataEditor, EditorTab};
-use crate::icon_cache::IconCache;
 use crate::macro_record::MacroRecordUi;
 use crate::preview_tooltip::PreviewTooltipCache;
 #[cfg(feature = "native-runtime")]
 use crate::recording_overlay::RecordingOverlay;
 use crate::run_session::RunSession;
 use crate::settings::SettingsUi;
+use sqyre_ui::icon_cache::IconCache;
 use sqyre_ui::macro_meta::MacroMetaUi;
 use sqyre_ui::record::hotkey::HotkeyRecordUi;
 use sqyre_ui::record::key::KeyRecordUi;

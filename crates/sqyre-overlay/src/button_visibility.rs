@@ -4,9 +4,8 @@
 //! sees a button, then map/unmaps image gates on that host. Android decides here
 //! because the activity stops drawing while another app is in front.
 
-use sqyre_capture::{
-    window_is_our_process, window_matches_binding, window_matches_program, WindowInfo,
-};
+use sqyre_capture::{window_is_our_process, window_matches_binding, window_matches_program};
+use sqyre_ports::WindowInfo;
 use std::collections::HashMap;
 
 /// One button the Android host may show. Positions are physical pixels.

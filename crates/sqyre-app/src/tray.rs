@@ -312,7 +312,7 @@ pub enum TrayError {
 
 #[cfg(any(target_os = "linux", target_os = "windows"))]
 fn load_tray_rgba(size: u32) -> Result<(Vec<u8>, u32, u32), TrayError> {
-    crate::assets::app_icon_rgba(size).ok_or(TrayError::Rasterize)
+    sqyre_ui::assets::app_icon_rgba(size).ok_or(TrayError::Rasterize)
 }
 
 #[cfg(any(target_os = "linux", target_os = "windows"))]

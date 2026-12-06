@@ -6,7 +6,8 @@
 //! `StartupWMClass` is the desktop id (`com.sqyre.app`), matching the X11
 //! WM_CLASS class/instance — not the binary name `sqyre`.
 
-use crate::assets::{APP_ICON_SVG, APP_ID};
+use crate::assets::APP_ID;
+use sqyre_ui::assets::APP_ICON_SVG;
 use std::path::{Path, PathBuf};
 
 /// Render the desktop entry. Keep in sync with

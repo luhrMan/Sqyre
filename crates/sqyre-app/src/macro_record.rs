@@ -1,7 +1,6 @@
 //! Macro recording: capture moves/clicks/keys/waits until Esc, then review/copy.
 
 use crate::action_tooltip::{self, TooltipState};
-use crate::icon_cache::IconCache;
 use crate::paint_ctx::{CatalogPaint, RecordBridges, TipUiCtx};
 use crate::preview_tooltip::PreviewTooltipCache;
 use crate::tree_chrome::{self, RowAction, RowHighlight, RowInteraction};
@@ -15,6 +14,7 @@ use sqyre_hotkeys::{
 };
 use sqyre_persist::{CatalogView, ProgramCatalog, ProgramPoint};
 use sqyre_ui::help_text as ht;
+use sqyre_ui::icon_cache::IconCache;
 use sqyre_ui::model::SummaryPill;
 use sqyre_ui::record::hotkey::HotkeyRecordUi;
 use sqyre_ui::record::key::KeyRecordUi;

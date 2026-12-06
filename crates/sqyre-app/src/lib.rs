@@ -19,7 +19,6 @@ mod collection_capture;
 mod command_palette;
 mod data_editor;
 mod data_editor_preview;
-mod demo_icons;
 #[cfg(target_os = "linux")]
 mod desktop_entry;
 #[cfg(feature = "native-runtime")]
@@ -32,7 +31,6 @@ pub mod test_fixture;
 mod test_scaffolding;
 
 mod hotkey_wake;
-mod icon_cache;
 mod icon_variants;
 #[cfg(all(target_os = "linux", feature = "native-runtime"))]
 mod linux_focused_keys;
@@ -99,7 +97,6 @@ mod variables_panel;
 #[cfg(target_os = "windows")]
 mod win_focused_keys;
 
-mod window_types;
 mod workspace;
 
 pub use settings::SettingsUi;
@@ -110,7 +107,6 @@ use catalog::{apply_main_monitor_resolution, ensure_general_program_seeded, prep
 use command_palette::CommandPaletteUi;
 use data_editor::DataEditor;
 use eframe::egui;
-use icon_cache::IconCache;
 use macro_prompt_builder::MacroPromptBuilderUi;
 use macro_record::MacroRecordUi;
 use macro_yaml_builder::MacroYamlBuilderUi;
@@ -122,6 +118,7 @@ use sqyre_hotkeys::{
 };
 use sqyre_persist::{CatalogView, Database, ProgramCatalog, UserSettings};
 use sqyre_ports::{SharedActionLog, SharedHighlighter, SharedRuntimeVars};
+use sqyre_ui::icon_cache::IconCache;
 use sqyre_ui::macro_meta::MacroMetaUi;
 use sqyre_ui::record::hotkey::HotkeyRecordUi;
 use sqyre_ui::record::key::KeyRecordUi;
@@ -537,7 +534,10 @@ pub struct SqyreApp {
 impl SqyreApp {
     fn load() -> Self {
         #[cfg(feature = "native-runtime")]
-        sqyre_capture::wire_ports_capture_status();
+        {
+            sqyre_capture::wire_ports_capture_status();
+            sqyre_ui::host::install_windows(std::sync::Arc::new(sqyre_capture::OsWindowDirectory));
+        }
         let settings = UserSettings::load_default().unwrap_or_else(|e| {
             crate::log::warn(format!("failed to load settings: {e}"));
             let mut s = UserSettings::default();

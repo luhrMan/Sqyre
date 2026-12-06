@@ -2,11 +2,12 @@
 
 use sqyre_capture::{
     get_active_window, window_is_our_process, window_is_transient_shell_focus,
-    window_matches_binding, window_matches_program, WindowInfo,
+    window_matches_binding, window_matches_program,
 };
 use sqyre_domain::GENERAL_PROGRAM;
 use sqyre_persist::CatalogView;
 use sqyre_ports::note;
+use sqyre_ports::WindowInfo;
 use std::time::{Duration, Instant};
 
 /// Throttle OS focus queries.

@@ -207,52 +207,19 @@ impl sqyre_ports::ScreenCapturer for SharedRunCapturer {
     }
 }
 
-/// RGBA icon extracted from an OS window or executable.
-#[derive(Debug, Clone)]
-pub struct ProcessIcon {
-    pub width: u32,
-    pub height: u32,
-    /// Unmultiplied RGBA, `width * height * 4` bytes.
-    pub rgba: Vec<u8>,
-}
+use sqyre_ports::{ProcessIcon, WindowDirectory, WindowInfo};
 
-/// One top-level application window for Focus Window picker UI.
-#[derive(Debug, Clone)]
-pub struct WindowInfo {
-    pub title: String,
-    pub process_name: String,
-    pub process_path: String,
-    /// Best-effort OS icon (filled by [`list_open_windows`] when available).
-    pub icon: Option<ProcessIcon>,
-}
+/// The OS [`WindowDirectory`]: [`list_open_windows`] + [`process_icon`].
+#[derive(Debug, Clone, Copy, Default)]
+pub struct OsWindowDirectory;
 
-impl PartialEq for WindowInfo {
-    fn eq(&self, other: &Self) -> bool {
-        self.title == other.title
-            && self.process_name == other.process_name
-            && self.process_path == other.process_path
+impl WindowDirectory for OsWindowDirectory {
+    fn open_windows(&self) -> Result<Vec<WindowInfo>, CaptureError> {
+        list_open_windows()
     }
-}
 
-impl Eq for WindowInfo {}
-
-impl WindowInfo {
-    /// Human-readable list line: `title  (name — path)`.
-    pub fn label(&self) -> String {
-        let title = self.title.trim();
-        let title = if title.is_empty() {
-            "(untitled)"
-        } else {
-            title
-        };
-        let name = self.process_name.trim();
-        let path = self.process_path.trim();
-        match (name.is_empty(), path.is_empty()) {
-            (false, false) => format!("{title}  ({name} — {path})"),
-            (false, true) => format!("{title}  ({name})"),
-            (true, false) => format!("{title}  ({path})"),
-            (true, true) => title.to_string(),
-        }
+    fn process_icon(&self, process_path: &str, window_title: &str) -> Option<ProcessIcon> {
+        process_icon(process_path, window_title)
     }
 }
 

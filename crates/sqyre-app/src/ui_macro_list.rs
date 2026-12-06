@@ -1,6 +1,5 @@
 //! Left macro list panel and delete confirmation.
 
-use crate::icon_cache::IconCache;
 use crate::pickers;
 use crate::SqyreApp;
 use eframe::egui::{self, TextureHandle};
@@ -8,6 +7,7 @@ use sqyre_domain::Macro;
 use sqyre_hotkeys::format_hotkey;
 use sqyre_persist::CatalogView;
 use sqyre_ui::help_text as ht;
+use sqyre_ui::icon_cache::IconCache;
 use sqyre_ui::text::elide::{elide_to_width, text_hover_if};
 use sqyre_ui::widgets::image_view::PROCESS_ICON_SIDE;
 use sqyre_ui::widgets::status_banner::{StatusBanner, PREFIX_LOAD_ERROR, PREFIX_SAVE_ERROR};

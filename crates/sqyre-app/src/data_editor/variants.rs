@@ -40,13 +40,13 @@ use crate::data_editor_preview::{
     fit_panel, fit_thumbnail, pixel_size_text, variant_display_label, variant_name_from_path,
 };
 use crate::file_dialogs::PickPurpose;
-use crate::icon_cache::IconCache;
 use crate::icon_variants::{self, AddVariantError};
 use eframe::egui;
 use sqyre_domain::{CoordinateRef, Macro, PROGRAM_DELIMITER};
 #[cfg(any(test, feature = "native-runtime"))]
 use sqyre_persist::ProgramItem;
 use sqyre_persist::{screen_cap_path, CatalogView, ProgramCatalog, UserSettings};
+use sqyre_ui::icon_cache::IconCache;
 #[cfg(feature = "native-runtime")]
 use sqyre_validate::{validate_entity_name, validate_item_grid_fields};
 #[cfg(feature = "native-runtime")]
@@ -70,7 +70,7 @@ impl DataEditor {
         target: &str,
         item: &str,
     ) {
-        let paths = crate::demo_icons::merged_variant_paths(catalog, target);
+        let paths = sqyre_ui::demo_icons::merged_variant_paths(catalog, target);
         sqyre_ui::layout::section_separator(ui);
         // Cap to the visible row width — `set_min_width(available_width)` inside a
         // ScrollArea ratchets content wider than the viewport once a scrollbar
@@ -144,7 +144,7 @@ impl DataEditor {
         ui.horizontal_wrapped(|ui| {
             for path in &paths {
                 let variant = variant_name_from_path(path, item);
-                let is_demo = !path.is_file() && crate::demo_icons::contains(path);
+                let is_demo = !path.is_file() && sqyre_ui::demo_icons::contains(path);
                 let deny = is_demo || !can_delete || variant.is_empty() || variant == "Original";
                 let tex = icons.for_path(ui.ctx(), path);
                 let small_h = ui.text_style_height(&egui::TextStyle::Small);
@@ -785,7 +785,7 @@ impl DataEditor {
         &mut self,
         ctx: &egui::Context,
         catalog: &mut ProgramCatalog,
-        icons: &mut crate::icon_cache::IconCache,
+        icons: &mut sqyre_ui::icon_cache::IconCache,
     ) {
         use std::sync::mpsc::TryRecvError;
 

@@ -15,15 +15,12 @@
 //!
 //! **Other OS:** no-op.
 
-#[cfg(any(target_os = "linux", target_os = "android", target_os = "windows"))]
 use crate::icons::{self as overlay_icons};
 #[cfg(any(target_os = "linux", target_os = "android", target_os = "windows"))]
 use crate::ButtonFace;
 use egui::{self};
 use parking_lot::Mutex;
-use sqyre_capture::{
-    get_active_window, window_is_our_process, window_is_transient_shell_focus, WindowInfo,
-};
+use sqyre_capture::{get_active_window, window_is_our_process, window_is_transient_shell_focus};
 #[cfg(any(target_os = "linux", target_os = "windows"))]
 use sqyre_persist::QUICK_ACCESS_HUB_DISMISS;
 use sqyre_persist::{OverlayButtonConfig, ProgramCatalog, QUICK_ACCESS_HUB_ID};
@@ -32,6 +29,8 @@ use sqyre_persist::{
     DEFAULT_OVERLAY_BUTTON_SIZE, MAX_OVERLAY_BUTTON_SIZE, MIN_OVERLAY_BUTTON_SIZE,
 };
 use sqyre_ports::note;
+#[cfg(any(target_os = "linux", target_os = "android", target_os = "windows"))]
+use sqyre_ports::WindowInfo;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;

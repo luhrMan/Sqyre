@@ -2,24 +2,17 @@ use super::types::ActivePicker;
 use eframe::egui;
 use std::sync::mpsc::{self, TryRecvError};
 
-#[cfg(feature = "native-runtime")]
-use crate::window_types::WindowInfo;
-#[cfg(feature = "native-runtime")]
+use sqyre_ports::WindowInfo;
 use std::thread;
 
-#[cfg(feature = "native-runtime")]
+/// List open windows through the installed [`sqyre_ui::host::windows`] directory.
 pub(crate) fn fetch_open_windows() -> Result<Vec<WindowInfo>, FetchWindowsError> {
-    use crate::window_types;
-    sqyre_capture::list_open_windows()
-        .map(|rows| {
-            rows.into_iter()
-                .map(window_types::window_info_from_capture)
-                .collect()
-        })
+    sqyre_ui::host::windows()
+        .open_windows()
         .map_err(FetchWindowsError::from)
 }
 
-/// `sqyre_capture::list_open_windows` failed.
+/// Listing open windows failed.
 #[derive(Debug, thiserror::Error)]
 #[error(transparent)]
 pub struct FetchWindowsError(#[from] sqyre_ports::CaptureError);
@@ -38,14 +31,9 @@ pub fn refresh_window_picker(picker: &mut ActivePicker) {
     }
     *load_error = None;
     let (tx, rx) = mpsc::channel();
-    #[cfg(feature = "native-runtime")]
     thread::spawn(move || {
         let _ = tx.send(fetch_open_windows());
     });
-    #[cfg(not(feature = "native-runtime"))]
-    {
-        let _ = tx.send(Ok(Vec::new()));
-    }
     *pending = Some(rx);
 }
 

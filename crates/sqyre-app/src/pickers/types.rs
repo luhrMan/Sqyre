@@ -1,8 +1,8 @@
 //! Shared entity pickers: item icon grids, point / search-area lists, collection cells,
 //! macros, and Focus Window live-window lists.
 
-use crate::window_types::WindowInfo;
 use sqyre_domain::{CellSelection, CoordinateRef, ItemSortBy, ItemSortThen};
+use sqyre_ports::WindowInfo;
 use sqyre_ui::widgets::image_view::ImageViewTransform;
 use std::sync::mpsc::Receiver;
 

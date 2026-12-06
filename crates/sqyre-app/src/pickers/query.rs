@@ -1,4 +1,4 @@
-use crate::window_types::WindowInfo;
+use sqyre_ports::WindowInfo;
 use sqyre_ui::text::fuzzy_match_fold;
 
 pub fn query_matches_name_or_tags(q: &str, name: &str, tags: &[String]) -> bool {

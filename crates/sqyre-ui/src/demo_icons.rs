@@ -2,12 +2,6 @@
 //!
 //! Production builds leave this store empty unless tests register icons.
 
-// Registration helpers are only called from unit tests.
-#![cfg_attr(
-    not(test),
-    expect(dead_code, reason = "demo icons are seeded only in tests")
-)]
-
 use image::{Rgba, RgbaImage};
 use sqyre_persist::images_path;
 use std::collections::HashMap;
@@ -36,15 +30,15 @@ fn item_index() -> &'static Mutex<HashMap<String, Vec<PathBuf>>> {
 }
 
 /// Serializes tests that mutate the global demo-icon store.
-#[cfg(test)]
+#[cfg(any(test, feature = "test-util"))]
 fn test_lock() -> &'static Mutex<()> {
     static LOCK: OnceLock<Mutex<()>> = OnceLock::new();
     LOCK.get_or_init(|| Mutex::new(()))
 }
 
 /// Run `f` while holding the demo-icon store lock (tests that seed / clear).
-#[cfg(test)]
-pub(crate) fn with_exclusive<R>(f: impl FnOnce() -> R) -> R {
+#[cfg(any(test, feature = "test-util"))]
+pub fn with_exclusive<R>(f: impl FnOnce() -> R) -> R {
     let _guard = test_lock().lock().unwrap_or_else(|e| e.into_inner());
     f()
 }
@@ -64,7 +58,7 @@ pub fn item_variant_path(program: &str, item: &str, variant: &str) -> PathBuf {
     }
 }
 
-#[cfg(test)]
+#[cfg(any(test, feature = "test-util"))]
 pub fn item_icon_path(program: &str, item: &str) -> PathBuf {
     item_variant_path(program, item, "")
 }
@@ -106,7 +100,7 @@ pub fn register_item_variant(
 }
 
 /// Register a solid `width`×`height` placeholder (tests that need non-square variants).
-#[cfg(test)]
+#[cfg(any(test, feature = "test-util"))]
 pub fn register_item_variant_solid(
     program: &str,
     item: &str,
@@ -151,7 +145,7 @@ pub fn variant_paths_for_target(target: &str) -> Vec<PathBuf> {
 }
 
 /// Path used for `program~item` when a demo icon was registered (primary / first).
-#[cfg(test)]
+#[cfg(any(test, feature = "test-util"))]
 pub fn path_for_item_target(target: &str) -> Option<PathBuf> {
     variant_paths_for_target(target).into_iter().next()
 }

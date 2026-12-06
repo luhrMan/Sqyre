@@ -3,13 +3,13 @@
 use crate::add_action::AddActionPicker;
 use crate::catalog::apply_main_monitor_resolution;
 use crate::data_editor::DataEditor;
-use crate::icon_cache::IconCache;
 #[cfg(feature = "native-runtime")]
 use crate::pixel_color;
 use crate::preview_tooltip::PreviewTooltipCache;
 use crate::variables_panel;
 use crate::SqyreApp;
 use eframe::egui;
+use sqyre_ui::icon_cache::IconCache;
 use std::sync::atomic::Ordering;
 
 use super::overlay_sync::sync_macro_overlay;

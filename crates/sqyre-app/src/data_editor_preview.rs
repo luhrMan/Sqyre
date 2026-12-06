@@ -1,7 +1,7 @@
-use crate::icon_cache::IconCache;
 use eframe::egui;
 use sqyre_domain::{KnownVariableNames, ScalarValue};
 use sqyre_persist::ProgramSearchArea;
+use sqyre_ui::icon_cache::IconCache;
 use sqyre_ui::text::elide::single_line_galley;
 use sqyre_ui::theme;
 use sqyre_ui::widgets::image_view::{self, ImageViewTransform};

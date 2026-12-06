@@ -2,15 +2,15 @@
 
 use super::helpers::{is_editor_listed_program, new_overlay_button_id, parse_i32, unique_name};
 use super::{DataEditor, DataEditorCtx, EditorTab, PendingConfirm};
-use crate::icon_cache::IconCache;
 use crate::overlay_icons;
 use crate::preview_tooltip::PreviewTooltipCache;
-use crate::window_types::ProcessIcon;
 use sqyre_domain::{Macro, ProgramEntityKind, ScalarValue};
 use sqyre_persist::{
     merge_fs_warning, CatalogView, Database, FsWarn, OverlayButtonConfig, ProgramAtlas,
     ProgramCatalog, ProgramItem, ProgramMask, ProgramPoint, ProgramSearchArea, UserSettings,
 };
+use sqyre_ports::ProcessIcon;
+use sqyre_ui::icon_cache::IconCache;
 use sqyre_validate::validate_entity_name;
 
 pub(super) fn play_ui_add_sound(settings: &UserSettings) {
@@ -102,19 +102,7 @@ pub(super) fn persist_running_program_icon(
 }
 
 fn fetch_process_icon(process_path: &str, window_title: &str) -> Option<ProcessIcon> {
-    #[cfg(feature = "native-runtime")]
-    {
-        sqyre_capture::process_icon(process_path, window_title).map(|i| ProcessIcon {
-            width: i.width,
-            height: i.height,
-            rgba: i.rgba,
-        })
-    }
-    #[cfg(not(feature = "native-runtime"))]
-    {
-        let _ = (process_path, window_title);
-        None
-    }
+    sqyre_ui::host::windows().process_icon(process_path, window_title)
 }
 
 /// Why saving a process icon PNG failed.

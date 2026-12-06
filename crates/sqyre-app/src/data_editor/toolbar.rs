@@ -4,9 +4,9 @@
 
 use super::tabs::{EditorTab, SearchScope};
 use super::{helpers, DataEditor};
-use crate::icon_cache::IconCache;
 use eframe::egui;
 use sqyre_persist::{CatalogView, ProgramCatalog, UserSettings};
+use sqyre_ui::icon_cache::IconCache;
 
 impl DataEditor {
     /// Entity-list chrome for the shell right panel (tabs live on the left).

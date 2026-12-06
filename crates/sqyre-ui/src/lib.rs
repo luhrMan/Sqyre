@@ -8,11 +8,17 @@
 //! - [`icons`]: entity-kind glyphs; [`assets`]: embedded brand SVGs.
 //! - [`model`]: egui-free presentation model (display params, action colors, glyphs).
 //!
+//! - [`host`]: native services the shell installs (window directory).
+//! - [`icon_cache`]: catalog / process icon textures.
+//!
 //! No app, executor, capture, or overlay types. See `docs/examples/ui/`.
 
 pub mod assets;
+pub mod demo_icons;
 pub mod help;
 pub mod help_text;
+pub mod host;
+pub mod icon_cache;
 pub mod icons;
 pub mod layout;
 pub mod macro_meta;

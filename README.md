@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="crates/sqyre-app/assets/icons/sqyre.svg" width="120" height="120" alt="Sqyre logo" />
+  <img src="crates/sqyre-ui/assets/sqyre.svg" width="120" height="120" alt="Sqyre logo" />
 </p>
 
 <h1 align="center">Sqyre</h1>

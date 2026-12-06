@@ -237,28 +237,6 @@ fn brand_logo_rgba() -> &'static (u32, u32, Vec<u8>) {
     })
 }
 
-/// Alpha coverage of the brand S inside the shield SVG's shared `0 0 128 128`
-/// viewBox, at `res`×`res` — for compositing the shield shell (S erased)
-/// behind an animated S in sqyre-app.
-pub fn s_shield_coverage(res: u32) -> Vec<u8> {
-    // Glyph space is origin-centered on the S; the S's viewBox in shield
-    // space is `40.5 20.25 46.75 84`, so its center sits at (63.875, 62.25).
-    let s = res as f32 / 128.0;
-    let (cx, cy) = (
-        40.5 + sqyre_ui::theme::brand_s::GLYPH_W * 0.5,
-        20.25 + sqyre_ui::theme::brand_s::GLYPH_H * 0.5,
-    );
-    let mut cov = vec![0.0f32; (res * res) as usize];
-    for half in sqyre_ui::theme::brand_s::halves() {
-        sqyre_ui::theme::brand_s::rasterize_into(&mut cov, res, res, half, |x, y| {
-            ((x + cx) * s, (y + cy) * s)
-        });
-    }
-    cov.iter()
-        .map(|c| (c.clamp(0.0, 1.0) * 255.0).round() as u8)
-        .collect()
-}
-
 /// Compact preview button used in the editor / picker (with selection chrome).
 pub(crate) fn icon_glyph_button(
     ui: &mut egui::Ui,

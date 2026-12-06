@@ -5,7 +5,6 @@ use super::nav::ListCache;
 use super::tabs::SearchScope;
 use super::{DataEditor, EditorTab};
 use crate::data_editor_preview::show_file_hover;
-use crate::icon_cache::IconCache;
 use crate::overlay_icons;
 use crate::pickers::{self, PickerScrollOpts};
 use crate::preview_tooltip::{PreviewKind, PreviewTooltipCache};
@@ -13,6 +12,7 @@ use eframe::egui;
 use sqyre_persist::{CatalogView, OverlayButtonConfig, ProgramCatalog, UserSettings};
 use sqyre_ui::help;
 use sqyre_ui::help_text as ht;
+use sqyre_ui::icon_cache::IconCache;
 use sqyre_ui::widgets::searchable_combo_popup;
 use std::cell::Cell;
 use std::collections::HashMap;
@@ -140,12 +140,12 @@ impl DataEditor {
                         first_top = false;
                         visible += 1;
                         let selected = self.nav.selected_program.as_deref() == Some(name.as_str());
-                        let resp = crate::icon_cache::paint_program_label(
+                        let resp = sqyre_ui::icon_cache::paint_program_label(
                             ui,
                             catalog,
                             icons,
                             name,
-                            crate::icon_cache::ProgramLabelStyle::Selectable { selected },
+                            sqyre_ui::icon_cache::ProgramLabelStyle::Selectable { selected },
                             settings.ui.compact_program_headers,
                         );
                         if selected {
@@ -945,12 +945,12 @@ fn program_group_section(
     let id = data_editor_list_collapse_id(tab, prog);
     sqyre_ui::layout::collapsing_state(ui, id, scroll_to.get() && prog_selected)
         .show_header(ui, |ui| {
-            let resp = crate::icon_cache::paint_program_label(
+            let resp = sqyre_ui::icon_cache::paint_program_label(
                 ui,
                 catalog,
                 icons,
                 prog,
-                crate::icon_cache::ProgramLabelStyle::Header {
+                sqyre_ui::icon_cache::ProgramLabelStyle::Header {
                     selected: Some(prog_selected),
                     child_count,
                 },

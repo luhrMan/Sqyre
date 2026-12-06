@@ -1,9 +1,9 @@
 //! Catalog coordinate row: kind-glyph pick button, program icon, monospace value.
 
 use super::types::{ActivePicker, CoordKind};
-use crate::icon_cache::IconCache;
 use eframe::egui;
 use sqyre_persist::CatalogView;
+use sqyre_ui::icon_cache::IconCache;
 
 /// Display options for [`coord_ref_field`]. Empty copy, color, truncation, and
 /// the clear eraser stay with the caller — those already differ per surface.
@@ -53,7 +53,7 @@ pub fn coord_ref_field(
         },
         |ui| {
             if let Some(prog) = opts.program {
-                crate::icon_cache::paint_program_icon(ui, catalog, icons, prog);
+                sqyre_ui::icon_cache::paint_program_icon(ui, catalog, icons, prog);
             }
             let mut text = egui::RichText::new(opts.display).monospace();
             if let Some(color) = opts.color {

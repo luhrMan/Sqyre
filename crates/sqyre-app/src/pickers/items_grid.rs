@@ -1,11 +1,11 @@
 use super::icon_grid::{paint_even_icon_grid, IconCellMenu, IconGridKind, IconGridOps};
 use super::query::query_matches_name_or_tags;
 use super::scroll::maybe_scroll_to;
-use crate::icon_cache::IconCache;
 use eframe::egui;
 use sqyre_domain::PROGRAM_DELIMITER;
 use sqyre_persist::{CatalogView, ProgramData};
 use sqyre_ui::help_text as ht;
+use sqyre_ui::icon_cache::IconCache;
 use sqyre_ui::text::fuzzy_match_fold;
 
 pub fn items_icon_grid_collapse_id(program: &str) -> egui::Id {
@@ -245,12 +245,12 @@ pub fn paint_items_icon_grid(
         let want_scroll = scroll_to_selected_program.as_ref().is_some_and(|s| **s) && prog_selected;
         sqyre_ui::layout::collapsing_state(ui, id, want_scroll)
             .show_header(ui, |ui| {
-                let resp = crate::icon_cache::paint_program_label(
+                let resp = sqyre_ui::icon_cache::paint_program_label(
                     ui,
                     catalog,
                     icons,
                     prog,
-                    crate::icon_cache::ProgramLabelStyle::Header {
+                    sqyre_ui::icon_cache::ProgramLabelStyle::Header {
                         selected: Some(prog_selected),
                         child_count: pdata.items.len(),
                     },

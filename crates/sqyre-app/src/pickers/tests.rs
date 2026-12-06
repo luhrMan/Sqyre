@@ -2,8 +2,8 @@ use super::icon_grid::{adaptive_icon_cell, grid_column_count_for_width, item_too
 use super::items_grid::{sort_by_display_name, toggle_select_all_filtered};
 use super::query::{query_matches_name_or_tags, query_matches_window};
 use super::types::{EDIT_CELL, EDIT_CELL_MAX, EDIT_GAP, GRID_CELL, GRID_GAP};
-use crate::window_types::WindowInfo;
 use sqyre_persist::{CatalogView, ProgramCatalog, ProgramData, ProgramItem};
+use sqyre_ports::WindowInfo;
 use std::collections::BTreeMap;
 
 #[test]
@@ -181,7 +181,7 @@ fn pick_items_footer_shows_compact_tag_filters_only() {
             tag_priority: Vec::new(),
         }),
     };
-    let mut icons = crate::icon_cache::IconCache::new();
+    let mut icons = sqyre_ui::icon_cache::IconCache::new();
     let mut previews = PreviewTooltipCache::without_capture();
     let mut last = None;
     for _ in 0..3 {

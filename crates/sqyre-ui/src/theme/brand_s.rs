@@ -7,7 +7,7 @@
 //! so one finishing loading hands off to the other.
 //!
 //! The `d` strings are copied verbatim from
-//! `crates/sqyre-app/assets/icons/sqyre-stepper-{up,down}.svg` (which
+//! `crates/sqyre-ui/assets/sqyre-stepper-{up,down}.svg` (which
 //! sqyre-app rasterizes via resvg); this crate draws the same curves
 //! dependency-free. The affine below composes each SVG's nested group/path
 //! transforms and re-centers the result on the shared viewBox
@@ -380,6 +380,25 @@ fn num(b: &[u8], i: &mut usize) -> f32 {
     let tok = std::str::from_utf8(&b[start..*i]).expect("S-path number is ASCII");
     tok.parse()
         .unwrap_or_else(|_| panic!("bad S-path number {tok:?}"))
+}
+
+/// Alpha coverage of the brand S inside the shield SVG's shared `0 0 128 128`
+/// viewBox, at `res`×`res` — for compositing the shield shell (S erased)
+/// behind an animated S (the app busy indicator).
+pub fn s_shield_coverage(res: u32) -> Vec<u8> {
+    // Glyph space is origin-centered on the S; the S's viewBox in shield
+    // space is `40.5 20.25 46.75 84`, so its center sits at (63.875, 62.25).
+    let s = res as f32 / 128.0;
+    let (cx, cy) = (40.5 + GLYPH_W * 0.5, 20.25 + GLYPH_H * 0.5);
+    let mut cov = vec![0.0f32; (res * res) as usize];
+    for half in halves() {
+        rasterize_into(&mut cov, res, res, half, |x, y| {
+            ((x + cx) * s, (y + cy) * s)
+        });
+    }
+    cov.iter()
+        .map(|c| (c.clamp(0.0, 1.0) * 255.0).round() as u8)
+        .collect()
 }
 
 #[cfg(test)]
