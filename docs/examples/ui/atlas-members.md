@@ -12,15 +12,15 @@ An atlas lists search areas and points from the active resolution bucket. A poin
 ## Examples
 
 - the one where a 1×1 search area and a point are both not yet members → both appear in the add list  
-  `Test: crates/sqyre-app/src/data_editor/forms/collections.rs::one_by_one_area_and_point_are_both_addable`
+  `Test: crates/sqyre-ui/src/data_editor/forms/collections.rs::one_by_one_area_and_point_are_both_addable`
 - the one where the member menu is open → Edit, Disable, and Delete are offered  
-  `Test: crates/sqyre-app/src/data_editor/forms/collections.rs::atlas_member_menu_offers_edit_disable_and_delete`
+  `Test: crates/sqyre-ui/src/data_editor/forms/collections.rs::atlas_member_menu_offers_edit_disable_and_delete`
 - the one where a member is disabled → the row says disabled and the menu offers Enable  
-  `Test: crates/sqyre-app/src/data_editor/forms/collections.rs::disabled_atlas_member_is_labeled_and_offers_enable`
+  `Test: crates/sqyre-ui/src/data_editor/forms/collections.rs::disabled_atlas_member_is_labeled_and_offers_enable`
 - the one where Delete is chosen → that member leaves the draft and the search area or point stays  
-  `Test: crates/sqyre-app/src/data_editor/forms/collections.rs::delete_removes_atlas_member_from_the_draft`
+  `Test: crates/sqyre-ui/src/data_editor/forms/collections.rs::delete_removes_atlas_member_from_the_draft`
 - the one where Edit is chosen on a search-area member → the editor switches to Search Areas  
-  `Test: crates/sqyre-app/src/data_editor/forms/collections.rs::edit_atlas_member_opens_the_search_area_tab`
+  `Test: crates/sqyre-ui/src/data_editor/forms/collections.rs::edit_atlas_member_opens_the_search_area_tab`
 
 
 ## Out of scope

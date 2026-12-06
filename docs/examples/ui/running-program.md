@@ -14,13 +14,13 @@ The program form identifies a bound app with one icon, and the folder opens that
 ## Examples
 
 - the one where no process icon is loaded → a single window glyph is the picker, and there is no folder  
-  `Test: crates/sqyre-app/src/data_editor/forms/programs.rs::unbound_row_has_one_window_glyph`
+  `Test: crates/sqyre-ui/src/data_editor/forms/programs.rs::unbound_row_has_one_window_glyph`
 - the one where a process icon is loaded → that icon replaces the window glyph, and the folder is present  
-  `Test: crates/sqyre-app/src/data_editor/forms/programs.rs::process_icon_replaces_the_window_glyph`
+  `Test: crates/sqyre-ui/src/data_editor/forms/programs.rs::process_icon_replaces_the_window_glyph`
 - the one where the folder is clicked → the row asks to open the path shown in its tooltip  
-  `Test: crates/sqyre-app/src/data_editor/forms/programs.rs::folder_click_reveals_the_tooltip_path`
+  `Test: crates/sqyre-ui/src/data_editor/forms/programs.rs::folder_click_reveals_the_tooltip_path`
 - the one where the window glyph is clicked → the row asks to pick a window  
-  `Test: crates/sqyre-app/src/data_editor/forms/programs.rs::window_glyph_click_picks_a_window`
+  `Test: crates/sqyre-ui/src/data_editor/forms/programs.rs::window_glyph_click_picks_a_window`
 - the one where the path is a file → Linux opens the parent directory and Windows selects the file  
   `Test: crates/sqyre-persist/src/settings/paths.rs::file_manager_directory_opens_a_directory_and_a_files_parent`  
   `Test: crates/sqyre-persist/src/settings/paths.rs::explorer_selects_a_file_and_opens_a_directory`
