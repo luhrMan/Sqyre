@@ -96,32 +96,6 @@ impl AppShell {
 /// Default side-panel width; egui `PanelState` remembers resize afterward.
 pub use sqyre_widgets::SIDE_DEFAULT_W;
 
-/// Config for one push side panel.
-pub struct SideSpec<'a> {
-    pub id_salt: &'static str,
-    pub open: &'a mut bool,
-}
-
-fn show_side(
-    ui: &mut egui::Ui,
-    left: bool,
-    spec: SideSpec<'_>,
-    add_contents: impl FnOnce(&mut egui::Ui),
-    add_bottom: impl FnOnce(&mut egui::Ui),
-) {
-    let panel = if left {
-        egui::Panel::left(spec.id_salt)
-    } else {
-        egui::Panel::right(spec.id_salt)
-    };
-    sqyre_widgets::sqyre_side_panel(ui, panel, spec.open, |_ui| {}, add_contents, add_bottom);
-}
-
-/// Push right panel (collapsible). Call before CentralPanel.
-pub fn show_right(ui: &mut egui::Ui, spec: SideSpec<'_>, add_contents: impl FnOnce(&mut egui::Ui)) {
-    show_side(ui, false, spec, add_contents, |_ui| {});
-}
-
 pub mod data_editor;
 pub mod main;
 pub mod settings;
@@ -169,44 +143,6 @@ pub fn persist_right_open(app: &mut crate::SqyreApp, open: bool) {
     );
 }
 
-/// Copy left-open state out of the shell, run `add_contents`, sync back.
-pub fn show_left_synced(
-    app: &mut crate::SqyreApp,
-    ui: &mut egui::Ui,
-    id_salt: &'static str,
-    add_contents: impl FnOnce(&mut crate::SqyreApp, &mut egui::Ui),
-) {
-    let mut open = app.shell.left_open;
-    let active = app.shell.mode;
-    let mut page_clicked: Option<Page> = None;
-    {
-        let app = &mut *app;
-        show_side(
-            ui,
-            true,
-            SideSpec {
-                id_salt,
-                open: &mut open,
-            },
-            |ui| add_contents(app, ui),
-            |ui| shell_page_tabs(ui, active, &mut page_clicked),
-        );
-    }
-    // Apply navigation after painting; single source of truth.
-    if let Some(target) = page_clicked {
-        if target == Page::MainPage {
-            app.macro_prompt_builder.open = false;
-            app.macro_yaml_builder.open = false;
-        }
-        app.shell.navigate_to(target);
-    }
-    let prev_open = app.shell.left_open;
-    app.shell.left_open = open;
-    if open != prev_open {
-        persist_left_open(app, open);
-    }
-}
-
 /// Persistent icon-only page tab strip (horizontal bar across the bottom of
 /// the left panel); frameless buttons; hover + accessible name; no back stack.
 /// Emits the clicked target; caller applies navigation after painting.
@@ -221,29 +157,106 @@ pub fn shell_page_tabs(ui: &mut egui::Ui, active: Page, out: &mut Option<Page>) 
     });
 }
 
-/// Top bar, push side panels, central surface, floating chrome.
+/// Shared shell (`sqyre_widgets::sqyre_main_page`): top toolbar + push left +
+/// right + central + floating; collect-then-apply. All three `Page`s use the
+/// same constructors; only page contents + `add_left_bottom` differ.
 pub fn show_panels(app: &mut crate::SqyreApp, ui: &mut egui::Ui) {
-    crate::ui_toolbar::top_bar(app, ui);
     app.persist_selected_macro();
 
-    match app.shell.mode {
-        Page::MainPage => main::panels(app, ui),
-        Page::Settings => settings::panels(app, ui),
-        Page::DataEditor => data_editor::panels(app, ui),
+    let mode = app.shell.mode;
+    let undecorated = !app.settings_ui.settings().ui.window_decorations;
+
+    let mut left = app.shell.left_open;
+    let mut right = app.shell.right_open;
+    let mut page_clicked: Option<Page> = None;
+    let prev_left = left;
+    let prev_right = right;
+
+    // Restore shell chrome; `sqyre_main_page` toggles `left`/`right`.
+    if matches!(mode, Page::MainPage) {
+        main::prepare_right(app);
     }
 
-    egui::CentralPanel::default()
-        .frame(
-            // Trailing [`2.0`] keeps the tree V-bar near the
-            // side panel with tip/hit room. Left/top/bottom keep the usual
-            // breathing room from the window chrome.
-            egui::Frame::central_panel(ui.style()),
-        )
-        .show(ui, |ui| match app.shell.mode {
+    let de_ctx = ui.ctx().clone();
+    let _ = de_ctx;
+
+    sqyre_widgets::sqyre_main_page(
+        ui,
+        egui::Id::new("app_top_bar").with("shell"),
+        &mut left,
+        &mut right,
+        app,
+        // top toolbar: page-specific row1 (permanents via sqyre_top_toolbar shared)
+        |ui, app| crate::ui_toolbar::app_top_row1(app, ui, undecorated),
+        // add_left
+        |ui, app| match mode {
+            Page::MainPage => main::add_left(app, ui),
+            Page::Settings => settings::add_left(app, ui),
+            Page::DataEditor => data_editor::add_left(app, ui),
+        },
+        // add_right
+        |ui, app| match mode {
+            Page::MainPage => main::add_right(app, ui),
+            Page::Settings => settings::add_right(app, ui),
+            Page::DataEditor => data_editor::add_right(app, ui),
+        },
+        // add_center
+        |ui, app| match mode {
             Page::Settings => settings::central(app, ui),
             Page::DataEditor => data_editor::central(app, ui),
             Page::MainPage => main::central(app, ui),
-        });
+        },
+        // add_floating_buttons
+        |ui, app| {
+            if mode == Page::MainPage {
+                crate::ui_toolbar::footer_floats(app, ui);
+            }
+        },
+        // add_left_bottom: persistent page tab strip (collect then apply)
+        |ui, app| {
+            let active = app.shell.mode;
+            shell_page_tabs(ui, active, &mut page_clicked);
+        },
+    );
+
+    // apply after painting
+    app.shell.left_open = left;
+    app.shell.right_open = right;
+    if left != prev_left {
+        persist_left_open(app, left);
+    }
+    if right != prev_right {
+        persist_right_open(app, right);
+    }
+    let _ = undecorated;
+
+    // page tab navigation applied after paint
+    if let Some(target) = page_clicked {
+        if target == Page::MainPage {
+            app.macro_prompt_builder.open = false;
+            app.macro_yaml_builder.open = false;
+        }
+        app.shell.navigate_to(target);
+    }
+
+    // page-specific post
+    match mode {
+        Page::MainPage => {
+            if matches!(app.shell.main_right, MainRight::MacroList) {
+                app.macro_list.open = right;
+            }
+        }
+        Page::DataEditor => {
+            if !app.data_editor.nav.open {
+                app.shell.navigate_to(Page::MainPage);
+            }
+        }
+        Page::Settings => {
+            if !app.settings_ui.open {
+                app.shell.navigate_to(Page::MainPage);
+            }
+        }
+    }
 }
 
 #[cfg(test)]
@@ -273,33 +286,31 @@ mod tests {
     impl ShellFixture {
         fn show(&mut self, ui: &mut egui::Ui) {
             crate::theme::apply(ui.ctx());
-            show_side(
+            let mut left = self.left_open;
+            let mut right = self.right_open;
+            sqyre_widgets::sqyre_main_page(
                 ui,
-                true,
-                SideSpec {
-                    id_salt: "fixture_left",
-                    open: &mut self.left_open,
-                },
-                |ui| {
+                egui::Id::new("fixture"),
+                &mut left,
+                &mut right,
+                self,
+                |_ui, _a| {},
+                |ui, _a| {
                     ui.label("left child");
                 },
-                |_ui| {},
-            );
-            show_right(
-                ui,
-                SideSpec {
-                    id_salt: "fixture_right",
-                    open: &mut self.right_open,
-                },
-                |ui| {
+                |ui, _a| {
                     ui.label("right child");
                     ui.allocate_space(ui.available_size());
                 },
+                |ui, a| {
+                    a.middle_rect = ui.max_rect();
+                    ui.label("middle child");
+                },
+                |_ui, _a| {},
+                |_ui, _a| {},
             );
-            egui::CentralPanel::default().show(ui, |ui| {
-                self.middle_rect = ui.max_rect();
-                ui.label("middle child");
-            });
+            self.left_open = left;
+            self.right_open = right;
         }
     }
 

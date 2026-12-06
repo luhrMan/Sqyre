@@ -3,17 +3,55 @@
 use eframe::egui;
 use std::sync::atomic::Ordering;
 
-use super::{MainRight, Page, SideSpec};
+use super::{MainRight, Page};
 use crate::SqyreApp;
 
-pub fn panels(app: &mut SqyreApp, ui: &mut egui::Ui) {
-    super::show_left_synced(app, ui, super::left_panel_id(Page::MainPage), |app, ui| {
-        // Page navigation lives in the persistent tab strip (bottom of left panel).
-        // AI / YAML Macro builder triggers (moved from floating buttons).
-        crate::ui_toolbar::paint_builder_buttons(app, ui);
-    });
+pub fn add_left(app: &mut SqyreApp, ui: &mut egui::Ui) {
+    // Page navigation lives in the persistent tab strip (bottom of left panel).
+    // AI / YAML Macro builder triggers (moved from floating buttons).
+    crate::ui_toolbar::paint_builder_buttons(app, ui);
+}
 
-    // Exactly one payload owns the right panel and its open/focus state.
+/// Main right payload (exactly one owns the right panel). Render read-only;
+/// `prepare_right` applies open/focus state, outputs applied after painting.
+pub fn add_right(app: &mut SqyreApp, ui: &mut egui::Ui) {
+    let main_right = app.shell.main_right;
+    match main_right {
+        MainRight::MacroList => crate::ui_macro_list::paint(app, ui),
+        MainRight::Variables => {
+            if app.workspace.macros.is_empty() {
+                ui.label("No macros yet");
+                return;
+            }
+            let idx = app
+                .workspace
+                .selected_macro
+                .min(app.workspace.macros.len() - 1);
+            let running = app.run_session.state.running.load(Ordering::SeqCst);
+            if app.variables_panel.paint(
+                ui,
+                &mut app.workspace.macros[idx],
+                !running,
+                &app.run_session.runtime_vars,
+                running,
+            ) {
+                app.persist_macro_at(idx);
+            }
+        }
+        MainRight::AddAction => {
+            if let Some(action) = app.paint_add_action_right(ui) {
+                let anchor = ui
+                    .ctx()
+                    .pointer_interact_pos()
+                    .unwrap_or_else(|| ui.ctx().content_rect().center());
+                app.insert_blank_action(action, anchor);
+            }
+        }
+    }
+}
+
+/// Apply Main right-panel open/focus state (sqyre-lite collect-then-apply).
+pub fn prepare_right(app: &mut SqyreApp) {
     match app.shell.main_right {
         MainRight::MacroList => {
             app.variables_panel.open = false;
@@ -32,76 +70,6 @@ pub fn panels(app: &mut SqyreApp, ui: &mut egui::Ui) {
                 app.add_action_picker.open();
             }
         }
-    }
-
-    let mut right_open = app.shell.right_open;
-    let main_right = app.shell.main_right;
-    let mut persist_vars_idx = None;
-    let mut picked_action = None;
-    {
-        let app = &mut *app;
-        super::show_right(
-            ui,
-            SideSpec {
-                id_salt: "shell_main_right",
-                open: &mut right_open,
-            },
-            |ui| match main_right {
-                MainRight::MacroList => crate::ui_macro_list::paint(app, ui),
-                MainRight::Variables => {
-                    if app.workspace.macros.is_empty() {
-                        ui.label("No macros yet");
-                        return;
-                    }
-                    let idx = app
-                        .workspace
-                        .selected_macro
-                        .min(app.workspace.macros.len() - 1);
-                    let running = app.run_session.state.running.load(Ordering::SeqCst);
-                    if app.variables_panel.paint(
-                        ui,
-                        &mut app.workspace.macros[idx],
-                        !running,
-                        &app.run_session.runtime_vars,
-                        running,
-                    ) {
-                        persist_vars_idx = Some(idx);
-                    }
-                }
-                MainRight::AddAction => {
-                    picked_action = app.paint_add_action_right(ui);
-                }
-            },
-        );
-    }
-    app.shell.right_open = right_open;
-    match main_right {
-        MainRight::MacroList => app.macro_list.open = right_open,
-        MainRight::Variables => {
-            if !app.variables_panel.open {
-                app.shell.right_open = false;
-            } else {
-                app.variables_panel.open = right_open;
-                if !right_open {
-                    app.shell.right_open = false;
-                }
-            }
-        }
-        MainRight::AddAction => {
-            if !app.add_action_picker.open {
-                app.shell.right_open = false;
-            }
-        }
-    }
-    if let Some(idx) = persist_vars_idx {
-        app.persist_macro_at(idx);
-    }
-    if let Some(action) = picked_action {
-        let anchor = ui
-            .ctx()
-            .pointer_interact_pos()
-            .unwrap_or_else(|| ui.ctx().content_rect().center());
-        app.insert_blank_action(action, anchor);
     }
 }
 

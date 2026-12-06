@@ -69,7 +69,7 @@ pub fn top_bar(app: &mut SqyreApp, ui: &mut egui::Ui) {
 }
 
 /// Page-specific widgets populating the middle of toolbar row 1.
-fn app_top_row1(app: &mut SqyreApp, ui: &mut egui::Ui, _undecorated: bool) {
+pub(crate) fn app_top_row1(app: &mut SqyreApp, ui: &mut egui::Ui, _undecorated: bool) {
     let running = app.run_session.state.running.load(Ordering::SeqCst);
     // Data Editor status (screen-click + status banner) lives in the top toolbar.
     if app.shell.mode == crate::app_shell::Page::DataEditor {
@@ -96,7 +96,7 @@ fn app_top_row1(app: &mut SqyreApp, ui: &mut egui::Ui, _undecorated: bool) {
 }
 
 /// Permanent window chrome populating the top-right of toolbar row 1.
-fn app_top_window(app: &mut SqyreApp, ui: &mut egui::Ui, undecorated: bool) {
+pub(crate) fn app_top_window(app: &mut SqyreApp, ui: &mut egui::Ui, undecorated: bool) {
     if undecorated {
         crate::window_frame::window_control_buttons(ui);
     }
@@ -108,7 +108,7 @@ fn app_top_window(app: &mut SqyreApp, ui: &mut egui::Ui, undecorated: bool) {
 /// the glyph is inset by [`2.0`] so hover chrome has pad around the
 /// shield. While a macro runs the shield keeps its outline and the S becomes
 /// the animated trace spinner shared with overlay buttons and loading slots.
-fn paint_brand_button(app: &mut SqyreApp, ui: &mut egui::Ui) -> egui::Rect {
+pub(crate) fn paint_brand_button(app: &mut SqyreApp, ui: &mut egui::Ui) -> egui::Rect {
     let running = app.run_session.state.running.load(Ordering::SeqCst);
     #[cfg(feature = "native-runtime")]
     let waking = sqyre_ports::pipewire_stream_waking();

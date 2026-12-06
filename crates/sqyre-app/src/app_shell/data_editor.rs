@@ -2,7 +2,7 @@
 
 use eframe::egui;
 
-use super::{Page, SideSpec};
+use super::Page;
 use crate::SqyreApp;
 
 /// Build a [`crate::data_editor::DataEditorCtx`] from an app's disjoint parts.
@@ -25,44 +25,20 @@ macro_rules! data_editor_ctx {
     };
 }
 
-pub fn panels(app: &mut SqyreApp, ui: &mut egui::Ui) {
+pub fn add_left(app: &mut SqyreApp, ui: &mut egui::Ui) {
     app.data_editor.nav.open = true;
-    super::show_left_synced(
-        app,
-        ui,
-        super::left_panel_id(Page::DataEditor),
-        |app, ui| {
-            app.data_editor
-                .paint_tabs(ui, &app.workspace.catalog, app.settings_ui.settings());
-        },
-    );
+    app.data_editor
+        .paint_tabs(ui, &app.workspace.catalog, app.settings_ui.settings());
+}
 
-    let mut right_open = app.shell.right_open;
+pub fn add_right(app: &mut SqyreApp, ui: &mut egui::Ui) {
     let pending = app.viewport_scale.pending;
     let de_ctx = ui.ctx().clone();
-    {
-        let app = &mut *app;
-        super::show_right(
-            ui,
-            SideSpec {
-                id_salt: "shell_de_right",
-                open: &mut right_open,
-            },
-            |ui| {
-                app.data_editor.paint_entities(
-                    ui,
-                    crate::data_editor_ctx!(app, &de_ctx, pending.as_ref()),
-                    &mut app.assets.preview_tooltips,
-                );
-            },
-        );
-    }
-    app.shell.right_open = right_open;
-    super::persist_right_open(app, right_open);
-
-    if !app.data_editor.nav.open {
-        app.shell.navigate_to(Page::MainPage);
-    }
+    app.data_editor.paint_entities(
+        ui,
+        crate::data_editor_ctx!(app, &de_ctx, pending.as_ref()),
+        &mut app.assets.preview_tooltips,
+    );
 }
 
 pub fn central(app: &mut SqyreApp, ui: &mut egui::Ui) {

@@ -10,22 +10,25 @@ pub const SIDE_DEFAULT_W: f32 = 200.0;
 /// **The** collapsible, resizable side panel. `panel` is `Panel::left/right`.
 ///
 /// Bottom bar across the panel below content; per-panel top toolbar slot.
-pub fn sqyre_side_panel(
+pub fn sqyre_side_panel<A>(
     ui: &mut Ui,
     panel: Panel,
     is_expanded: &mut bool,
-    add_panel_toolbar: impl FnOnce(&mut Ui),
-    add_list: impl FnOnce(&mut Ui),
-    add_panel_bottom: impl FnOnce(&mut Ui),
+    app: &mut A,
+    add_panel_toolbar: impl FnOnce(&mut Ui, &mut A),
+    add_list: impl FnOnce(&mut Ui, &mut A),
+    add_panel_bottom: impl FnOnce(&mut Ui, &mut A),
 ) {
     panel
         .default_size(SIDE_DEFAULT_W)
         .resizable(true)
         .frame(egui::Frame::side_top_panel(ui.style()))
         .show_collapsible(ui, is_expanded, |ui| {
-            egui::Panel::top(ui.id().with("panel_toolbar")).show(ui, add_panel_toolbar);
-            egui::Panel::bottom(ui.id().with("panel_bottom")).show(ui, add_panel_bottom);
-            add_list(ui);
+            egui::Panel::top(ui.id().with("panel_toolbar"))
+                .show(ui, |ui| add_panel_toolbar(ui, app));
+            egui::Panel::bottom(ui.id().with("panel_bottom"))
+                .show(ui, |ui| add_panel_bottom(ui, app));
+            add_list(ui, app);
         });
 }
 
@@ -112,31 +115,33 @@ pub fn sqyre_top_toolbar<A>(
 
 /// Reusable one-page shell: top toolbar + collapsible left + right + central +
 /// floating buttons + persistent left bottom strip. egui persisted state keyed
-/// by `id`. Pure structure; contents caller-provided.
+/// by `id`. Pure structure; contents caller-provided. `app` context threaded
+/// to each `FnOnce` slot; `left_expanded`/`right_expanded` synced by caller.
 #[expect(
     clippy::too_many_arguments,
     reason = "shell regions are independent FnOnce slots"
 )]
-pub fn sqyre_main_page(
+pub fn sqyre_main_page<A>(
     ui: &mut Ui,
     id: Id,
     left_expanded: &mut bool,
     right_expanded: &mut bool,
-    add_toolbar: impl FnOnce(&mut Ui),
-    add_left: impl FnOnce(&mut Ui),
-    add_right: impl FnOnce(&mut Ui),
-    add_center: impl FnOnce(&mut Ui),
-    add_floating_buttons: impl FnOnce(&mut Ui),
-    add_left_bottom: impl FnOnce(&mut Ui),
+    app: &mut A,
+    add_toolbar: impl FnOnce(&mut Ui, &mut A),
+    add_left: impl FnOnce(&mut Ui, &mut A),
+    add_right: impl FnOnce(&mut Ui, &mut A),
+    add_center: impl FnOnce(&mut Ui, &mut A),
+    add_floating_buttons: impl FnOnce(&mut Ui, &mut A),
+    add_left_bottom: impl FnOnce(&mut Ui, &mut A),
 ) {
     sqyre_top_toolbar(
         ui,
         id,
         left_expanded,
         right_expanded,
-        &mut (),
+        app,
         |_ui, _a| {},
-        |ui, _a| add_toolbar(ui),
+        |ui, a| add_toolbar(ui, a),
         |_ui, _a| {},
         |_ui, _a| {},
     );
@@ -144,25 +149,27 @@ pub fn sqyre_main_page(
         ui,
         Panel::left(id.with("left")),
         left_expanded,
-        |_ui| {},
-        add_left,
-        add_left_bottom,
+        app,
+        |_ui, _a| {},
+        |ui, a| add_left(ui, a),
+        |ui, a| add_left_bottom(ui, a),
     );
     sqyre_side_panel(
         ui,
         Panel::right(id.with("right")),
         right_expanded,
-        |_ui| {},
-        add_right,
-        |_ui| {},
+        app,
+        |_ui, _a| {},
+        |ui, a| add_right(ui, a),
+        |_ui, _a| {},
     );
     egui::CentralPanel::default().show(ui, |ui| {
         let floating_bounds = ui.max_rect();
         crate::sqyre_scroll_area(crate::ScrollAxis::Vertical, crate::DragScroll::Never)
-            .show(ui, add_center);
+            .show(ui, |ui| add_center(ui, app));
         egui::Area::new(id.with("floating_buttons"))
             .anchor(egui::Align2::RIGHT_BOTTOM, egui::Vec2::ZERO)
             .constrain_to(floating_bounds)
-            .show(ui.ctx(), add_floating_buttons);
+            .show(ui.ctx(), |ui| add_floating_buttons(ui, app));
     });
 }
