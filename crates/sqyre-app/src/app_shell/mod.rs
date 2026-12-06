@@ -85,13 +85,16 @@ impl AppShell {
                 self.left_open = true;
                 self.right_open = true;
             }
-            Page::Settings => self.left_open = true,
+            Page::Settings => {
+                self.left_open = true;
+                self.right_open = true;
+            }
         }
     }
 }
 
 /// Default side-panel width; egui `PanelState` remembers resize afterward.
-pub const SIDE_DEFAULT_W: f32 = 200.0;
+pub use sqyre_widgets::SIDE_DEFAULT_W;
 
 /// Config for one push side panel.
 pub struct SideSpec<'a> {
@@ -111,15 +114,7 @@ fn show_side(
     } else {
         egui::Panel::right(spec.id_salt)
     };
-    panel
-        .default_size(SIDE_DEFAULT_W)
-        .resizable(true)
-        .frame(egui::Frame::side_top_panel(ui.style()))
-        .show_collapsible(ui, spec.open, |ui| {
-            // Bottom bar across the panel, below the scrollable content.
-            egui::Panel::bottom(ui.id().with("panel_bottom")).show(ui, add_bottom);
-            add_contents(ui);
-        });
+    sqyre_widgets::sqyre_side_panel(ui, panel, spec.open, |_ui| {}, add_contents, add_bottom);
 }
 
 /// Push right panel (collapsible). Call before CentralPanel.
@@ -231,9 +226,6 @@ pub fn shell_toggle_left(app: &mut crate::SqyreApp, ui: &mut egui::Ui) {
 
 /// Right-panel collapse/reopen (placed under window controls, right side).
 pub fn shell_toggle_right(app: &mut crate::SqyreApp, ui: &mut egui::Ui) {
-    if matches!(app.shell.mode, Page::Settings) {
-        return;
-    }
     let right_open = app.shell.right_open;
     let right_tip = if right_open {
         "Collapse right panel"
@@ -401,14 +393,12 @@ mod tests {
     }
 
     #[test]
-    fn settings_does_not_change_right_visibility() {
+    fn settings_opens_right() {
         let mut shell = AppShell {
             right_open: false,
             ..Default::default()
         };
         shell.navigate_to(Page::Settings);
-        assert!(!shell.right_open);
-        shell.navigate_to(Page::MainPage);
-        assert!(!shell.right_open);
+        assert!(shell.right_open);
     }
 }

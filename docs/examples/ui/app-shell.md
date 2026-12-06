@@ -12,7 +12,7 @@ One shared push-panel shell (top toolbar, collapsible left nav, middle, collapsi
 - Navigation buttons are sqyre-lite **frameless** (no background) with hover + accessible name; panel nav uses `sqyre_widgets::sqyre_nav_button_selected` (icon + name, selected); page tabs are icon-only `sqyre_widgets::sqyre_frameless_button` in a persistent bottom strip (`app_shell::shell_page_tabs`); shell toggles `◀`/`▶`.
 - Main macro-tree toolbar selects Macro list, Add Action, or Variables; the right panel shows exactly one of those payloads (last control wins).
 - Data Editor left lists model tabs; right lists entities for the active tab; middle is the form.
-- Settings left lists sections; middle is the section body; right stays collapsed; `shell_toggle_right` is hidden.
+- Settings left lists sections; middle is the section body; right panel present; all three `Page`s share the same shell + left + right + top toolbar.
 - Floaters remain only for palette, tips, record, confirms, and similar overlays.
 
 ## Examples
