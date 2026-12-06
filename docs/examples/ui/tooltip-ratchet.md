@@ -11,9 +11,9 @@
 - the one where an item icon hover tip paints for many frames → tip width does not shrink frame-to-frame  
   `Test: crates/sqyre-app/src/pickers/icon_grid.rs::item_tooltip_width_does_not_ratchet`
 - the one where a preview error tip is hovered → width does not ratchet  
-  `Test: crates/sqyre-app/src/preview_tooltip/paint.rs::preview_error_tip_width_does_not_ratchet`
+  `Test: crates/sqyre-ui/src/preview_tooltip/paint.rs::preview_error_tip_width_does_not_ratchet`
 - the one where a collection image file hover tip is shown → width does not ratchet  
-  `Test: crates/sqyre-app/src/data_editor_preview.rs::collection_image_file_hover_tip_does_not_ratchet`
+  `Test: crates/sqyre-ui/src/data_editor_preview.rs::collection_image_file_hover_tip_does_not_ratchet`
 - the one where a locked name-tag tip is shown → width does not ratchet  
   `Test: crates/sqyre-ui/src/widgets/tags.rs::locked_name_tag_tooltip_width_does_not_ratchet`
 - the one where a view tip has narrow content → tip height stays well below the dialog constrain rect  
