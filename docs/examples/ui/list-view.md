@@ -45,6 +45,8 @@ so lists and trees share one implementation.
 - **Selectable group headers.** A list may make headers selectable (Data Editor
   program headers select the program); the chevron still opens / closes. Open / closed state
   lasts for the session only; it is not saved to settings.
+- **Catch-all group.** A list may collect rows without a group under a trailing
+  named group (macro list: "Untagged").
 - **Group headers have menus.** A group header may carry its own context menu
   (e.g. "Rename tag" on a macro tag folder, "Delete program" on a Data Editor
   program group).
@@ -112,7 +114,12 @@ so lists and trees share one implementation.
 - the one where Delete is chosen from an entity row menu → the shared destructive
   confirm opens
 - the one where the same entity appears under two groups (multi-tag macro) → each
-  copy has its own row id and menu
+  copy has its own row id and menu, and ↓ skips the copy
+  `Test: crates/sqyre-ui/src/layout/list_view.rs::repeated_key_paints_once_per_group_and_keys_skip_the_copy`
+  `Test: crates/sqyre-app/src/ui_macro_list.rs::multi_tag_appears_under_each_leaf`
+- the one where a macro tag header's key toggle is clicked → the tag joins the
+  hotkey filter
+  `Test: crates/sqyre-app/src/ui_macro_list.rs::tag_hotkey_toggle_reports_a_click`
 
 ## Questions
 
@@ -141,7 +148,7 @@ Lists to migrate and what each hand-rolls today:
 
 | List | Search | Groups | Badge | Menu | Thumbs | Scroll-to |
 |------|--------|--------|-------|------|--------|-----------|
-| Macro list (`sqyre-app/src/ui_macro_list.rs`) | ✓ | tag folders | validation | Duplicate / Delete | program icons on folders | `RowNav` |
+| ~~Macro list~~ — on `ListView` | | | | | | |
 | ~~Data Editor entities / programs / overlay buttons~~ — on `ListView` (Items / Match Check stay grids) | | | | | | |
 | ~~Settings sections~~ — on `ListView` | | | | | | |
 | Data Editor tab nav (`sqyre-ui/src/data_editor/mod.rs`) | — | sections | — | — | — | — |
