@@ -28,8 +28,8 @@ pub use list_row::{
     content_width_after_button_pad, list_selectable_row, row_min_size, text_budget_with_leading,
 };
 pub use list_view::{
-    expand_collapse_all_button, set_all_groups_open, ListDrop, ListKey, ListMove, ListOrder,
-    ListResponse, ListRow, ListView, RowBadge, RowLeading, RowSize,
+    expand_collapse_all_button, focus_list, set_all_groups_open, ListDrop, ListKey, ListMove,
+    ListOrder, ListResponse, ListRow, ListView, RowBadge, RowLeading, RowSize,
 };
 pub use pair::pair_slots;
 pub use pair::{pair_icon, pair_labeled, pair_leading, pair_row_height};

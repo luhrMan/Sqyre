@@ -20,7 +20,9 @@ enum Node<K> {
     /// Invisible flattened root so top-level rows have a drop parent.
     Root,
     Group(String),
-    Row(K),
+    /// A row instance: the group path it sits in (`""` = top level) + its key.
+    /// The same key may appear under several groups (multi-tag macros).
+    Row(String, K),
 }
 
 /// Row density; a list uses one size for every row.
@@ -99,6 +101,11 @@ impl<K> ListRow<K> {
         }
     }
 
+    /// This row's group path, if any.
+    pub fn group_path(&self) -> Option<&str> {
+        self.group.as_deref()
+    }
+
     /// Dimmed label (e.g. a disabled overlay button).
     pub fn weak(mut self, weak: bool) -> Self {
         self.weak = weak;
@@ -117,8 +124,9 @@ impl<K> ListRow<K> {
         self
     }
 
-    /// Group path; `/` nests (`"tag/sub"`). A row may appear once per group,
-    /// so callers give each copy a distinct key.
+    /// Group path; `/` nests (`"tag/sub"`). The same key may appear under
+    /// several groups (one `ListRow` per group): every copy highlights when
+    /// selected and keeps its own hover / menu.
     pub fn group(mut self, path: impl Into<String>) -> Self {
         self.group = Some(path.into());
         self
@@ -237,6 +245,7 @@ pub struct ListView<'a, K, A = ()> {
     select_groups: bool,
     selected_group: Option<String>,
     force_scroll: bool,
+    ungrouped: Option<&'a str>,
 }
 
 impl<'a, K: ListKey, A> ListView<'a, K, A> {
@@ -266,7 +275,15 @@ impl<'a, K: ListKey, A> ListView<'a, K, A> {
             select_groups: false,
             selected_group: None,
             force_scroll: false,
+            ungrouped: None,
         }
+    }
+
+    /// Put rows without a group under a trailing catch-all group with this
+    /// label (e.g. "Untagged"); its path is `""` in group callbacks.
+    pub fn ungrouped(mut self, label: &'a str) -> Self {
+        self.ungrouped = Some(label);
+        self
     }
 
     /// Custom leading content per row (e.g. a live overlay-button thumbnail);
@@ -415,7 +432,20 @@ impl<'a, K: ListKey, A> ListView<'a, K, A> {
 
     pub fn show(self, ui: &mut egui::Ui, rows: &[ListRow<K>]) -> ListResponse<K, A> {
         let q = self.query.trim();
-        let level = build_level(rows, q, self.order, &self.declared_groups);
+        let mut level = build_level(rows, q, self.order, &self.declared_groups);
+        if let Some(label) = self.ungrouped {
+            if !level.rows.is_empty() {
+                let loose = std::mem::take(&mut level.rows);
+                level.groups.push(Group {
+                    path: String::new(),
+                    label: label.to_owned(),
+                    level: Level {
+                        groups: Vec::new(),
+                        rows: loose,
+                    },
+                });
+            }
+        }
         let visible = level.row_count();
         let mut out = ListResponse {
             selected: None,
@@ -461,7 +491,12 @@ impl<'a, K: ListKey, A> ListView<'a, K, A> {
         let mut selection = self.selection;
         let mut order = level.visible_order(rows, &|p| is_open(&state, p));
         if self.keys {
-            let row_keys: Vec<&K> = order.iter().filter_map(Node::row).collect();
+            let mut row_keys: Vec<&K> = Vec::new();
+            for k in order.iter().filter_map(Node::row) {
+                if !row_keys.contains(&k) {
+                    row_keys.push(k);
+                }
+            }
             if let Some(nav) = key_nav(ui, &row_keys, primary.as_ref()) {
                 match nav {
                     KeyNav::Move(k) => {
@@ -475,27 +510,39 @@ impl<'a, K: ListKey, A> ListView<'a, K, A> {
             }
         }
         let current = selection.last().cloned();
-        let target = match &current {
-            Some(k) => Some(Node::Row(k.clone())),
-            None => self.selected_group.clone().map(Node::Group),
-        };
         if scroll {
             // Open the groups around the scroll target so it is painted.
-            let group_path = match &target {
-                Some(Node::Row(k)) => rows
+            let group_path = match &current {
+                Some(k) => rows
                     .iter()
                     .find(|r| r.key == *k)
                     .and_then(|r| r.group.clone()),
-                Some(Node::Group(g)) => g.rsplit_once('/').map(|(parent, _)| parent.to_owned()),
-                _ => None,
+                None => self
+                    .selected_group
+                    .as_deref()
+                    .and_then(|g| g.rsplit_once('/'))
+                    .map(|(parent, _)| parent.to_owned()),
+            };
+            let group_path = match (group_path, &current) {
+                (None, Some(_)) if self.ungrouped.is_some() => Some(String::new()),
+                (path, _) => path,
             };
             if let Some(path) = group_path {
+                if path.is_empty() {
+                    state.set_openness(Node::Group(String::new()), true);
+                }
                 for prefix in path_prefixes(&path) {
                     state.set_openness(Node::Group(prefix.to_owned()), true);
                 }
                 order = level.visible_order(rows, &|p| is_open(&state, p));
             }
         }
+        let target = match &current {
+            Some(k) => order.iter().find(|n| n.row() == Some(k)).cloned(),
+            None => self.selected_group.clone().map(Node::Group),
+        };
+        // Every instance of a selected key highlights (all groups, open or not).
+        let instances = level.visible_order(rows, &|_| true);
         let shown_nodes = |sel: &[K]| -> Vec<Node<K>> {
             if sel.is_empty() {
                 self.selected_group
@@ -504,7 +551,11 @@ impl<'a, K: ListKey, A> ListView<'a, K, A> {
                     .into_iter()
                     .collect()
             } else {
-                sel.iter().cloned().map(Node::Row).collect()
+                instances
+                    .iter()
+                    .filter(|n| n.row().is_some_and(|k| sel.contains(k)))
+                    .cloned()
+                    .collect()
             }
         };
         state.set_selected(shown_nodes(&selection));
@@ -550,7 +601,7 @@ impl<'a, K: ListKey, A> ListView<'a, K, A> {
                             .drop_allowed(self.drag)
                             .default_open(true),
                     );
-                    level.build(builder, rows, &hooks);
+                    level.build("", builder, rows, &hooks);
                     builder.close_dir();
                 });
             if scroll {
@@ -573,7 +624,12 @@ impl<'a, K: ListKey, A> ListView<'a, K, A> {
         for a in actions {
             match a {
                 Action::SetSelected(sel) => {
-                    let rows_sel: Vec<K> = sel.iter().filter_map(Node::row).cloned().collect();
+                    let mut rows_sel: Vec<K> = Vec::new();
+                    for k in sel.iter().filter_map(Node::row) {
+                        if !rows_sel.contains(k) {
+                            rows_sel.push(k.clone());
+                        }
+                    }
                     if rows_sel.is_empty() {
                         if let Some(Node::Group(path)) = sel.last() {
                             if self.select_groups {
@@ -592,7 +648,7 @@ impl<'a, K: ListKey, A> ListView<'a, K, A> {
                 }
                 Action::Move(dnd) => out.moved = list_move(dnd.source, dnd.target, dnd.position),
                 Action::Activate(act) => {
-                    if let Some(Node::Row(k)) = act.selected.first() {
+                    if let Some(Node::Row(_, k)) = act.selected.first() {
                         out.activated = Some(k.clone());
                     }
                 }
@@ -608,6 +664,11 @@ impl<'a, K: ListKey, A> ListView<'a, K, A> {
         out.action = action.into_inner();
         out
     }
+}
+
+/// Move keyboard focus into list `id` (e.g. Enter from the panel search field).
+pub fn focus_list(ctx: &egui::Context, id: egui::Id) {
+    ctx.memory_mut(|m| m.request_focus(id.with("view")));
 }
 
 /// Expand-all / collapse-all icon button for list `id`: expands when any group
@@ -644,7 +705,7 @@ fn path_prefixes(path: &str) -> impl Iterator<Item = &str> {
 impl<K> Node<K> {
     fn row(&self) -> Option<&K> {
         match self {
-            Node::Row(k) => Some(k),
+            Node::Row(_, k) => Some(k),
             Node::Root | Node::Group(_) => None,
         }
     }
@@ -696,7 +757,7 @@ fn list_move<K: Clone>(
     let rows: Vec<K> = source
         .into_iter()
         .filter_map(|n| match n {
-            Node::Row(k) => Some(k),
+            Node::Row(_, k) => Some(k),
             Node::Root | Node::Group(_) => None,
         })
         .collect();
@@ -706,13 +767,13 @@ fn list_move<K: Clone>(
     let group = match target {
         Node::Root => None,
         Node::Group(path) => Some(path),
-        Node::Row(_) => return None,
+        Node::Row(..) => return None,
     };
     let at = match position {
         DirPosition::First => ListDrop::First,
         DirPosition::Last => ListDrop::Last,
-        DirPosition::Before(Node::Row(k)) => ListDrop::BeforeRow(k),
-        DirPosition::After(Node::Row(k)) => ListDrop::AfterRow(k),
+        DirPosition::Before(Node::Row(_, k)) => ListDrop::BeforeRow(k),
+        DirPosition::After(Node::Row(_, k)) => ListDrop::AfterRow(k),
         DirPosition::Before(Node::Group(g)) => ListDrop::BeforeGroup(g),
         DirPosition::After(Node::Group(g)) => ListDrop::AfterGroup(g),
         DirPosition::Before(Node::Root) | DirPosition::After(Node::Root) => return None,
@@ -811,7 +872,7 @@ impl Level {
         is_open: &dyn Fn(&str) -> bool,
     ) -> Vec<Node<K>> {
         let mut out = Vec::new();
-        self.visible_nodes(rows, is_open, &mut out);
+        self.visible_nodes("", rows, is_open, &mut out);
         out
     }
 
@@ -842,6 +903,7 @@ impl Level {
     /// Painted order (groups first, then rows), skipping closed subtrees.
     fn visible_nodes<K: Clone>(
         &self,
+        path: &str,
         rows: &[ListRow<K>],
         is_open: &dyn Fn(&str) -> bool,
         out: &mut Vec<Node<K>>,
@@ -849,14 +911,19 @@ impl Level {
         for g in &self.groups {
             out.push(Node::Group(g.path.clone()));
             if is_open(&g.path) {
-                g.level.visible_nodes(rows, is_open, out);
+                g.level.visible_nodes(&g.path, rows, is_open, out);
             }
         }
-        out.extend(self.rows.iter().map(|&i| Node::Row(rows[i].key.clone())));
+        out.extend(
+            self.rows
+                .iter()
+                .map(|&i| Node::Row(path.to_owned(), rows[i].key.clone())),
+        );
     }
 
     fn build<K: ListKey, A>(
         &self,
+        path: &str,
         builder: &mut TreeViewBuilder<'_, Node<K>>,
         rows: &[ListRow<K>],
         hooks: &Hooks<'_, '_, K, A>,
@@ -885,13 +952,13 @@ impl Level {
                 });
             }
             builder.node(node);
-            g.level.build(builder, rows, hooks);
+            g.level.build(&g.path, builder, rows, hooks);
             builder.close_dir();
         }
         for (n, &i) in self.rows.iter().enumerate() {
             let row = &rows[i];
             let separator = hooks.separators && n > 0;
-            let mut node = NodeBuilder::leaf(Node::Row(row.key.clone()))
+            let mut node = NodeBuilder::leaf(Node::Row(path.to_owned(), row.key.clone()))
                 .activatable(true)
                 .height(row_h)
                 .label_ui(move |ui| {
@@ -977,7 +1044,7 @@ fn paint_row<K: ListKey, A>(
     // selection clicks, and later trailing widgets stay on top of it.
     let hover = ui.interact(
         rect,
-        ui.id().with(("list_row_hover", &row.key)),
+        ui.id().with(("list_row_hover", &row.group, &row.key)),
         egui::Sense::hover(),
     );
     let row_h = hooks.row_h;
@@ -1050,17 +1117,30 @@ mod tests {
     }
 
     fn keys(level: &Level, rows: &[ListRow<u32>]) -> Vec<Node<u32>> {
-        let mut out = Vec::new();
-        level.visible_nodes(rows, &|_| true, &mut out);
-        out
+        strip(level.visible_order(rows, &|_| true))
+    }
+
+    /// Drop row instance paths so expectations read as keys.
+    fn strip(nodes: Vec<Node<u32>>) -> Vec<Node<u32>> {
+        nodes
+            .into_iter()
+            .map(|n| match n {
+                Node::Row(_, k) => row(k),
+                other => other,
+            })
+            .collect()
+    }
+
+    fn row(k: u32) -> Node<u32> {
+        Node::Row(String::new(), k)
     }
 
     #[test]
     fn drop_into_group_reports_rows_only() {
         let m = list_move(
-            vec![Node::Row(1), Node::Group("g".into())],
+            vec![row(1), Node::Group("g".into())],
             Node::Group("tools".into()),
-            DirPosition::Before(Node::Row(2)),
+            DirPosition::Before(row(2)),
         );
         assert_eq!(
             m,
@@ -1070,7 +1150,7 @@ mod tests {
                 at: ListDrop::BeforeRow(2),
             })
         );
-        let top = list_move(vec![Node::Row(3)], Node::Root, DirPosition::Last);
+        let top = list_move(vec![row(3)], Node::Root, DirPosition::Last);
         assert_eq!(top.map(|m| m.group), Some(None));
         assert_eq!(
             list_move::<u32>(
@@ -1091,10 +1171,10 @@ mod tests {
             vec![
                 Node::Group("tools".into()),
                 Node::Group("tools/sub".into()),
-                Node::Row(2),
-                Node::Row(1),
-                Node::Row(4),
-                Node::Row(3),
+                row(2),
+                row(1),
+                row(4),
+                row(3),
             ]
         );
     }
@@ -1103,21 +1183,21 @@ mod tests {
     fn given_order_keeps_caller_order() {
         let rows = vec![ListRow::new(1, "z"), ListRow::new(2, "a")];
         let level = build_level(&rows, "", ListOrder::Given, &[]);
-        assert_eq!(keys(&level, &rows), vec![Node::Row(1), Node::Row(2)]);
+        assert_eq!(keys(&level, &rows), vec![row(1), row(2)]);
     }
 
     #[test]
     fn filter_hides_empty_groups_and_matches_keywords() {
         let rows = rows();
         let level = build_level(&rows, "hidden", ListOrder::ByLabel, &[]);
-        assert_eq!(keys(&level, &rows), vec![Node::Row(4)]);
+        assert_eq!(keys(&level, &rows), vec![row(4)]);
         let level = build_level(&rows, "alp", ListOrder::ByLabel, &[]);
         assert_eq!(
             keys(&level, &rows),
             vec![
                 Node::Group("tools".into()),
                 Node::Group("tools/sub".into()),
-                Node::Row(2),
+                row(2),
             ]
         );
     }
@@ -1131,8 +1211,8 @@ mod tests {
             vec![
                 Node::Group("tools".into()),
                 Node::Group("tools/sub".into()),
-                Node::Row(2),
-                Node::Row(1),
+                row(2),
+                row(1),
             ]
         );
     }
@@ -1147,7 +1227,7 @@ mod tests {
             vec![
                 Node::Group("Alpha".into()),
                 Node::Group("Beta".into()),
-                Node::Row(1)
+                row(1)
             ]
         );
         let level = build_level(&rows, "alp", ListOrder::Given, &declared);
@@ -1177,25 +1257,39 @@ mod tests {
     }
 
     #[test]
+    fn repeated_key_paints_once_per_group_and_keys_skip_the_copy() {
+        let rows = vec![
+            ListRow::new(1, "multi").group("a"),
+            ListRow::new(1, "multi").group("b"),
+            ListRow::new(2, "next").group("b"),
+        ];
+        let level = build_level(&rows, "", ListOrder::ByLabel, &[]);
+        let order = level.visible_order(&rows, &|_| true);
+        assert!(order.contains(&Node::Row("a".into(), 1)));
+        assert!(order.contains(&Node::Row("b".into(), 1)));
+        let ctx = egui::Context::default();
+        crate::theme::apply(&ctx);
+        // ↓ from the first copy lands on the next distinct key, not the copy.
+        let r = run(&ctx, vec![key(egui::Key::ArrowDown)], &rows, "", Some(1));
+        assert_eq!(r.selected, Some(2));
+    }
+
+    #[test]
     fn matched_overrides_label_match() {
         let rows = vec![
             ListRow::new(1, "alpha").matched(false),
             ListRow::new(2, "zzz").matched(true),
         ];
         let level = build_level(&rows, "alpha", ListOrder::Given, &[]);
-        assert_eq!(keys(&level, &rows), vec![Node::Row(2)]);
+        assert_eq!(keys(&level, &rows), vec![row(2)]);
     }
 
     #[test]
     fn closed_group_hides_its_rows_from_visible_order() {
         let rows = rows();
         let level = build_level(&rows, "", ListOrder::ByLabel, &[]);
-        let mut out = Vec::new();
-        level.visible_nodes(&rows, &|p| p != "tools", &mut out);
-        assert_eq!(
-            out,
-            vec![Node::Group("tools".into()), Node::Row(4), Node::Row(3)]
-        );
+        let out = strip(level.visible_order(&rows, &|p| p != "tools"));
+        assert_eq!(out, vec![Node::Group("tools".into()), row(4), row(3)]);
     }
 
     fn run(
