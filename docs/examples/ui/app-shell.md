@@ -15,6 +15,8 @@ One shared push-panel shell (top toolbar, collapsible left nav, middle, collapsi
 - Settings left lists sections; middle is the section body; right panel present; all three `Page`s share the same shell + left + right + top toolbar.
 - Floaters remain only for palette, tips, record, confirms, and similar overlays.
 - `sqyre_main_page` takes named `ShellSlots` / `ToolbarSlots`; floating strips use `sqyre_widgets::float_bottom_right`.
+- `main::central` does not paint `footer_floats`; only `sqyre_main_page::add_floating_buttons` invokes `footer_floats`, once.
+  `Test: crates/sqyre-app/src/app_shell/main.rs::macro_tree_central_does_not_paint_floating_footer`
 
 ## Examples
 
