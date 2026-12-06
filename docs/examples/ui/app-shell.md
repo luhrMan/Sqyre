@@ -48,6 +48,11 @@ One shared push-panel shell (top toolbar, collapsible left nav, middle, collapsi
 - **Settings right panel content.** Every page keeps a right panel (decided). What
   does Settings show there: help for the hovered / focused setting, an outline of
   the active section's rows, recently changed settings, or something else?
+- **Popups into the right panel.** Decided in [list-view.md](list-view.md):
+  list popups (macro / point / item pickers, add-action) are deprecated into the
+  right side panel. Which page owns each picker's right panel while it is open
+  (e.g. a point picker opened from an action edit tip on the macro page), and
+  does the previous right-panel payload come back when the pick finishes?
 - **Page contract.** Should each page implement one `Page` trait (toolbar middle,
   left / center / right slots, floating buttons) so `show_panels` iterates pages
   instead of matching on `Page` in five places? (Sequenced after

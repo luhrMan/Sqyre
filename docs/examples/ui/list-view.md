@@ -1,8 +1,9 @@
 # One list constructor builds every selectable list
 
 > **Status: draft for review.** Rules and examples below are proposals. Examples
-> marked *(proposed)* get a `Test:` citation when the behavior lands; resolve the
-> **Questions** before implementation starts.
+> marked *(proposed)* get a `Test:` citation when the behavior lands. First-round
+> answers are folded into the rules; the remaining **Question** blocks
+> implementation.
 
 ## Story
 
@@ -10,8 +11,10 @@ Every selectable list in Sqyre (macro list, Data Editor entities / programs /
 overlay buttons, Settings sections, Data Editor tabs, picker modals, command
 palette, add-action, variables, run prompt, action logs, coordinate lists) is
 built from one `sqyre_ui::layout::ListView` constructor, so filtering, grouping,
-selection, keyboard navigation, scroll-into-view, row chrome, context menus and
-empty states look and behave the same everywhere.
+selection, keyboard navigation, scroll-into-view, row chrome, context menus,
+drag-and-drop and empty states look and behave the same everywhere. The same
+constructor renders trees (the macro action tree, tag folders, program groups),
+so lists and trees share one implementation.
 
 ## Rules (proposed)
 
@@ -23,8 +26,10 @@ empty states look and behave the same everywhere.
   leading icon or thumbnail, optional trailing text (hotkey, count), optional
   badge (error / warn), optional hover body, enabled flag. The list owns layout,
   elision, and the elided-label hover ([elided-tooltips.md](elided-tooltips.md)).
-- **Filter + sort.** Optional built-in search field (panel top bar when the list
-  lives in a side panel). Fuzzy, case-insensitive match on label plus caller
+- **Two row sizes.** Compact text rows, and tall thumbnail rows (overlay buttons,
+  icon variants, action-log images). A list picks one size; rows do not mix.
+- **Filter + sort.** Optional built-in search field, always in the side panel's
+  top bar (lists live in side panels; see popups rule). Fuzzy, case-insensitive match on label plus caller
   keywords; default order is display-name, case-insensitive
   ([list-search-sort.md](list-search-sort.md)). Callers may supply a custom order
   (ranked command palette, chronological action logs).
@@ -33,7 +38,16 @@ empty states look and behave the same everywhere.
   nested paths nest. Expand/collapse-all acts on groups visible under the active
   filter. A filter hides empty groups and auto-expands groups with matches.
   Collapse state persists per list id.
-- **One selection model.** Single selection by key; the selected row scrolls into
+- **Group headers have menus.** A group header may carry its own context menu
+  (e.g. "Rename tag" on a macro tag folder, "Delete program" on a Data Editor
+  program group).
+- **Shared drag-and-drop.** A list may allow dragging rows to reorder and to drop
+  into a group; the list reports a move (row, target group, position) and the
+  caller applies it. The action tree's drag rules
+  ([action-row-drag.md](action-row-drag.md), [action-tree-drop.md](action-tree-drop.md))
+  run on the same mechanism.
+- **One selection model.** Single selection by key, everywhere (no
+  multi-select); the selected row scrolls into
   view once when selection changes from outside the list (keyboard, command,
   navigation) — never on every frame.
 - **Keyboard.** ↑/↓ move selection, Enter activates, Esc clears the search, then
@@ -45,6 +59,10 @@ empty states look and behave the same everywhere.
 - **Empty states.** "None yet" vs "no match for …" copy via `list_vacancy`, with
   the caller's noun.
 - **Separators** between rows are a list option, not per-caller code.
+- **Ordered lists.** The command palette (ranked) and action logs (chronological,
+  growing while a macro runs, thumbnail rows) are `ListView`s with a caller order.
+- **No list popups.** Picker modals and popup lists (add-action, macro / point /
+  item pickers) move into the right side panel; see [app-shell.md](app-shell.md).
 
 ## Examples (proposed)
 
@@ -67,27 +85,29 @@ empty states look and behave the same everywhere.
 
 ## Questions
 
-- **Row height / density.** One row height for all lists, or two sizes (compact
-  text rows vs thumbnail rows for overlay buttons, icon variants, logs)?
-- **Multi-select.** Does any list need multi-selection (bulk delete of entities or
-  macros), or is single selection enough for now?
-- **Drag reorder.** Should the shared list support drag-to-reorder or
-  drag-into-group (e.g. dragging a macro onto a tag folder), or stays out of
-  scope (the action tree keeps its own tree view)?
-- **Command palette.** Is the palette a `ListView` (ranked order, no groups), or
-  does it stay a separate widget because of its mixed command / macro rows?
-- **Action logs.** Logs are chronological with image thumbnails and grow while a
-  macro runs — in scope for `ListView`, or a separate log view?
-- **Group header actions.** Do group headers get their own context menu (e.g.
-  "Delete program" on a Data Editor program group, "Rename tag" on a macro tag
-  folder)?
-- **Search placement.** Always in the side panel's top bar, or may a list put its
-  search inline (picker modals, add-action popup)?
+- **Foundation (recommended: build on `egui_ltreeview`).** The action tree already
+  uses `egui_ltreeview` 0.9, which provides leaves + collapsible directories,
+  per-node height, custom row content (`label_ui`), directory context menus,
+  drag-and-drop with drop positions, single selection, and keyboard navigation.
+  Proposal: `ListView` is a thin Sqyre wrapper over it (adding filter, sort,
+  vacancy, elision hover, badges, scroll-to-selected, theme tokens), and the
+  action tree moves onto the same wrapper. Alternative: a hand-written list with
+  our own drag code. Agree with building on `egui_ltreeview`?
+
+### Resolved (first round)
+
+- Row height → two sizes (compact text, thumbnail).
+- Multi-select → single selection only.
+- Drag → shared drag-and-drop; lists and trees share one implementation.
+- Command palette → `ListView`.
+- Action logs → `ListView`.
+- Group header menus → yes.
+- Search placement → side panel top bar; popups are deprecated into the right
+  side panel.
 
 ## Out of scope
 
-- The macro action tree (`egui_ltreeview`; see [action-row-drag.md](action-row-drag.md),
-  [action-tree-drop.md](action-tree-drop.md))
+- Multi-selection
 - Grids (item / icon pickers, overlay icon grid)
 - Page / panel layout (see [app-shell.md](app-shell.md))
 
