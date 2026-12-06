@@ -1,4 +1,4 @@
-//! Shared [`egui::ScrollArea`] builders for panels, floaters, and pickers.
+//! Scroll helpers for panels, floaters, and pickers; construction goes through `sqyre_widgets::sqyre_scroll_area`.
 //!
 //! Prefer these over ad-hoc `sqyre_widgets::sqyre_scroll_area(sqyre_widgets::ScrollAxis::Vertical, sqyre_widgets::DragScroll::Never)` / `::both()` so drag-scroll,
 //! viewport caps, and horizontal overflow stay consistent.
@@ -7,12 +7,12 @@
 //!
 //! | Helper | Use |
 //! |--------|-----|
-//! | [`dialog_scroll`] / `egui::ScrollArea::both` | Default for lists, forms, floater bodies — both axes; H-bar when content is wider |
-//! | [`egui::ScrollArea::vertical`] | Intentional V-only: wrapping grids, tip bodies capped with wrap, surfaces that clip rows |
+//! | `sqyre_widgets::sqyre_scroll_area(ScrollAxis::Both, …)` | Default for lists, forms, floater bodies — both axes; H-bar when content is wider |
+//! | `sqyre_widgets::sqyre_scroll_area(ScrollAxis::Vertical, …)` | Intentional V-only: wrapping grids, tip bodies capped with wrap, surfaces that clip rows |
 //! | [`show_overflow`] | Chrome painted directly when it fits; both-axis scroll only after a measured overflow |
 //!
 //! For dense single-line rows that must not wrap, call [`enable_dense_row_extend`]
-//! inside a [`dialog_scroll`] body and **do not** `set_max_width(viewport)` (that
+//! inside a `sqyre_scroll_area(ScrollAxis::Both, …)` body and **do not** `set_max_width(viewport)` (that
 //! caps content and hides H-overflow). Grids that should reflow use
 //! `horizontal_wrapped` instead. Macro tree stays V-only (egui_ltreeview width ratchet).
 
@@ -23,19 +23,11 @@ use egui::containers::scroll_area::DragScroll;
 /// Scroll source for areas that implement their own drag-scroll (e.g. macro tree).
 pub use sqyre_widgets::SCROLL_SOURCE_NO_DRAG;
 
-// `scroll_both` inlined to `egui::ScrollArea::both`.
-
 /// Bidirectional scroll that fills a capped viewport without expanding the parent.
 ///
 /// Vertical-only `ScrollArea` + `auto_shrink([false, false])` expands to content
 /// width and ratchets windows off-screen; enabling both axes keeps width at the
 /// viewport (`(true, false) => inner_size` in egui).
-fn dialog_scroll(max_w: f32, max_h: f32) -> egui::ScrollArea {
-    sqyre_widgets::sqyre_scroll_area(sqyre_widgets::ScrollAxis::Both, DragScroll::Never)
-        .max_width(max_w.max(1.0))
-        .max_height(max_h.max(1.0))
-}
-
 /// Bidirectional scroll plus a builder hook (`id_salt`, `stick_to_bottom`, …).
 pub fn show_dialog_scroll_mod<R>(
     ui: &mut egui::Ui,
@@ -44,7 +36,12 @@ pub fn show_dialog_scroll_mod<R>(
     modify: impl FnOnce(egui::ScrollArea) -> egui::ScrollArea,
     add_contents: impl FnOnce(&mut egui::Ui) -> R,
 ) -> egui::containers::scroll_area::ScrollAreaOutput<R> {
-    modify(dialog_scroll(max_w, max_h)).show(ui, add_contents)
+    modify(
+        sqyre_widgets::sqyre_scroll_area(sqyre_widgets::ScrollAxis::Both, DragScroll::Never)
+            .max_width(max_w.max(1.0))
+            .max_height(max_h.max(1.0)),
+    )
+    .show(ui, add_contents)
 }
 
 /// Prefer Extend so dense horizontal rows report their intrinsic width to a parent
