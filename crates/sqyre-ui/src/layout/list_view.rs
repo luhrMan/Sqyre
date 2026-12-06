@@ -181,6 +181,8 @@ pub struct ListResponse<K, A> {
     pub selected: Option<K>,
     /// Full new selection when the user changed it (multi-select callers).
     pub selection: Option<Vec<K>>,
+    /// Row the pointer clicked this frame (even if it was already selected).
+    pub clicked: Option<K>,
     /// Enter / double click on a row.
     pub activated: Option<K>,
     /// Context-menu result.
@@ -450,6 +452,7 @@ impl<'a, K: ListKey, A> ListView<'a, K, A> {
         let mut out = ListResponse {
             selected: None,
             selection: None,
+            clicked: None,
             activated: None,
             action: None,
             group_clicked: None,
@@ -617,9 +620,10 @@ impl<'a, K: ListKey, A> ListView<'a, K, A> {
                     );
                 }
             }
-            actions
+            (actions, resp.clicked())
         })
         .inner;
+        let (actions, tree_clicked) = actions;
 
         for a in actions {
             match a {
@@ -654,6 +658,9 @@ impl<'a, K: ListKey, A> ListView<'a, K, A> {
                 }
                 _ => {}
             }
+        }
+        if tree_clicked {
+            out.clicked = state.selected().iter().rev().find_map(Node::row).cloned();
         }
         let mut any_closed = false;
         level.for_each_group(&mut |p| any_closed |= !is_open(&state, p));
@@ -1272,6 +1279,25 @@ mod tests {
         // ↓ from the first copy lands on the next distinct key, not the copy.
         let r = run(&ctx, vec![key(egui::Key::ArrowDown)], &rows, "", Some(1));
         assert_eq!(r.selected, Some(2));
+    }
+
+    #[test]
+    fn clicking_the_selected_row_still_reports_a_click() {
+        use egui_kittest::kittest::Queryable;
+        let rows = vec![ListRow::new(1u32, "alpha"), ListRow::new(2, "beta")];
+        let mut harness = egui_kittest::Harness::new_ui_state(
+            |ui, clicked: &mut Option<u32>| {
+                let out = ListView::<u32>::new(egui::Id::new("click_list"), "things")
+                    .selected(Some(1))
+                    .show(ui, &rows);
+                *clicked = out.clicked.or(*clicked);
+            },
+            None,
+        );
+        harness.run();
+        harness.get_by_label("alpha").click();
+        harness.run();
+        assert_eq!(*harness.state(), Some(1));
     }
 
     #[test]
