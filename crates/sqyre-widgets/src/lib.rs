@@ -8,6 +8,7 @@ pub mod minimal_toggle;
 pub mod nav;
 pub mod scroll;
 
+pub use egui::scroll_area::DragScroll;
 pub use nav::{sqyre_frameless_button, sqyre_nav_button, sqyre_nav_button_selected};
 pub use scroll::{sqyre_scroll_area, ScrollAxis, SCROLL_SOURCE_NO_DRAG};
 

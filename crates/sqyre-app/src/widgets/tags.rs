@@ -685,33 +685,34 @@ fn tag_chip_editor_impl(
             .show(|ui| {
                 ui.set_min_width(popup_width);
                 ui.set_max_height(TAG_SUGGEST_POPUP_HEIGHT);
-                crate::widgets::show_dialog_scroll(
-                    ui,
-                    popup_width,
-                    TAG_SUGGEST_POPUP_HEIGHT,
-                    |ui| {
-                        ui.set_max_width(popup_width);
-                        for (i, sug) in suggestions.iter().enumerate() {
-                            let selected = nav.selected == Some(i);
-                            let resp = paint_tag_suggestion(
-                                ui,
-                                sug.as_str(),
-                                selected,
-                                program_icon_for_tag(opts.program_icons, sug.as_str()),
-                            );
-                            if resp.clicked() {
-                                pending = Some(if opts.signed_filters {
-                                    signed_suggestion_raw(draft, sug)
-                                } else {
-                                    sug.clone()
-                                });
-                            }
-                            if selected {
-                                resp.scroll_to_me(None);
-                            }
+                sqyre_widgets::sqyre_scroll_area(
+                    sqyre_widgets::ScrollAxis::Both,
+                    sqyre_widgets::DragScroll::Never,
+                )
+                .max_width((popup_width).max(1.0))
+                .max_height((TAG_SUGGEST_POPUP_HEIGHT).max(1.0))
+                .show(ui, |ui| {
+                    ui.set_max_width(popup_width);
+                    for (i, sug) in suggestions.iter().enumerate() {
+                        let selected = nav.selected == Some(i);
+                        let resp = paint_tag_suggestion(
+                            ui,
+                            sug.as_str(),
+                            selected,
+                            program_icon_for_tag(opts.program_icons, sug.as_str()),
+                        );
+                        if resp.clicked() {
+                            pending = Some(if opts.signed_filters {
+                                signed_suggestion_raw(draft, sug)
+                            } else {
+                                sug.clone()
+                            });
                         }
-                    },
-                );
+                        if selected {
+                            resp.scroll_to_me(None);
+                        }
+                    }
+                });
             });
         if let Some(shown) = shown {
             // Inside `parent_popup` hosts (e.g. the data editor sort menu) a

@@ -876,7 +876,13 @@ fn yaml_text_edit(
         };
         if needs_scroll {
             let popup_h = AC_POPUP_MAX_H;
-            crate::widgets::show_dialog_scroll(ui, popup_w, popup_h, |ui| {
+            sqyre_widgets::sqyre_scroll_area(
+                sqyre_widgets::ScrollAxis::Both,
+                sqyre_widgets::DragScroll::Never,
+            )
+            .max_width((popup_w).max(1.0))
+            .max_height((popup_h).max(1.0))
+            .show(ui, |ui| {
                 crate::widgets::enable_dense_row_extend(ui);
                 paint_rows(ui);
             });

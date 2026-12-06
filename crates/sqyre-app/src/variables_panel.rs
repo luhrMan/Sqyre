@@ -280,7 +280,13 @@ impl VariablesPanelUi {
         let list_h = (max_h - 18.0 - 8.0).max(crate::paint_metrics::MIN_SCROLL_BODY_H);
         let list_w = crate::widgets::visible_width(ui);
         let chrome = ui.cursor().min.y - start;
-        let out = crate::widgets::show_dialog_scroll(ui, list_w, list_h, |ui| {
+        let out = sqyre_widgets::sqyre_scroll_area(
+            sqyre_widgets::ScrollAxis::Both,
+            sqyre_widgets::DragScroll::Never,
+        )
+        .max_width((list_w).max(1.0))
+        .max_height((list_h).max(1.0))
+        .show(ui, |ui| {
             for info in &catalog {
                 ui.horizontal(|ui| {
                     ui.monospace(&info.name);
@@ -387,7 +393,13 @@ impl VariablesPanelUi {
         let list_w = crate::widgets::visible_width(ui);
         let declared_q = self.declared_filter.trim().to_ascii_lowercase();
 
-        crate::widgets::show_dialog_scroll(ui, list_w, list_h, |ui| {
+        sqyre_widgets::sqyre_scroll_area(
+            sqyre_widgets::ScrollAxis::Both,
+            sqyre_widgets::DragScroll::Never,
+        )
+        .max_width((list_w).max(1.0))
+        .max_height((list_h).max(1.0))
+        .show(ui, |ui| {
             crate::widgets::enable_dense_row_extend(ui);
             if macro_.variable_decls.is_empty() {
                 crate::widgets::list_vacancy(ui, "", 0, "declared variables");

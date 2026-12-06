@@ -36,29 +36,7 @@ fn dialog_scroll(max_w: f32, max_h: f32) -> egui::ScrollArea {
         .max_height(max_h.max(1.0))
 }
 
-/// Show `scroll`. Scroll-host frames use [`2.0`]
-/// so the bar sits near the fill edge (spacing-roles example map) — no reclaim.
-pub fn show_scroll_edge<R>(
-    ui: &mut egui::Ui,
-    scroll: egui::ScrollArea,
-    add_contents: impl FnOnce(&mut egui::Ui) -> R,
-) -> egui::containers::scroll_area::ScrollAreaOutput<R> {
-    scroll.show(ui, add_contents)
-}
-
-// `show_scroll_edge` merged into `show_scroll_edge`.
-
-/// [`dialog_scroll`] shown in place.
-pub fn show_dialog_scroll<R>(
-    ui: &mut egui::Ui,
-    max_w: f32,
-    max_h: f32,
-    add_contents: impl FnOnce(&mut egui::Ui) -> R,
-) -> egui::containers::scroll_area::ScrollAreaOutput<R> {
-    show_dialog_scroll_mod(ui, max_w, max_h, |s| s, add_contents)
-}
-
-/// [`show_dialog_scroll`] plus a builder hook (`id_salt`, `stick_to_bottom`, …).
+/// Bidirectional scroll plus a builder hook (`id_salt`, `stick_to_bottom`, …).
 pub fn show_dialog_scroll_mod<R>(
     ui: &mut egui::Ui,
     max_w: f32,
@@ -454,13 +432,14 @@ mod tests {
                     egui::Rect::from_min_size(content.min, egui::vec2(200.0, content.height()));
                 let mut column_ui = ui.new_child(egui::UiBuilder::new().max_rect(column));
                 let avail_max = column_ui.available_rect_before_wrap().max;
-                let out = show_scroll_edge(
-                    &mut column_ui,
-                    egui::ScrollArea::vertical().auto_shrink([false, false]),
-                    |ui| {
-                        ui.allocate_space(egui::vec2(50.0, 500.0));
-                    },
-                );
+                let out = sqyre_widgets::sqyre_scroll_area(
+                    sqyre_widgets::ScrollAxis::Vertical,
+                    sqyre_widgets::DragScroll::Never,
+                )
+                .auto_shrink([false, false])
+                .show(&mut column_ui, |ui| {
+                    ui.allocate_space(egui::vec2(50.0, 500.0));
+                });
                 viewport = out.inner_rect;
                 assert!(
                     (viewport.max.x - avail_max.x).abs() < 1.0,

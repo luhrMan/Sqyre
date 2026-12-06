@@ -650,7 +650,13 @@ pub fn paint(app: &mut SqyreApp, ui: &mut egui::Ui) {
             .layout(egui::Layout::top_down(egui::Align::Min)),
     );
     list_ui.set_clip_rect(list_rect.intersect(ui.clip_rect()));
-    crate::widgets::show_dialog_scroll(&mut list_ui, pane_w, list_h, |ui| {
+    sqyre_widgets::sqyre_scroll_area(
+        sqyre_widgets::ScrollAxis::Both,
+        sqyre_widgets::DragScroll::Never,
+    )
+    .max_width((pane_w).max(1.0))
+    .max_height((list_h).max(1.0))
+    .show(&mut list_ui, |ui| {
         // Full viewport for the bar edge; content chrome stays left of the overlay.
         let list_w = crate::widgets::visible_content_width(ui).min(pane_w);
         ui.set_max_width(list_w);

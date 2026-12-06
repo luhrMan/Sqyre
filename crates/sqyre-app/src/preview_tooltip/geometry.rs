@@ -347,7 +347,13 @@ mod tests {
                 let h = right
                     .available_height()
                     .max(crate::paint_metrics::MIN_SCROLL_BODY_H);
-                let out = crate::widgets::show_dialog_scroll(&mut right, w, h, |ui| {
+                let out = sqyre_widgets::sqyre_scroll_area(
+                    sqyre_widgets::ScrollAxis::Both,
+                    sqyre_widgets::DragScroll::Never,
+                )
+                .max_width((w).max(1.0))
+                .max_height((h).max(1.0))
+                .show(&mut right, |ui| {
                     // Same 1px cap as data_editor `paint_form`.
                     let form_w = (ui.available_width() - 1.0).max(1.0);
                     ui.set_max_width(form_w);

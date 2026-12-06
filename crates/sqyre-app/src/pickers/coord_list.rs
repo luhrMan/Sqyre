@@ -246,7 +246,13 @@ mod tests {
                     .available_height()
                     .max(crate::paint_metrics::MIN_SCROLL_BODY_H);
                 let list_w = body.available_width();
-                crate::widgets::show_dialog_scroll(&mut body, list_w, list_h, |ui| {
+                sqyre_widgets::sqyre_scroll_area(
+                    sqyre_widgets::ScrollAxis::Both,
+                    sqyre_widgets::DragScroll::Never,
+                )
+                .max_width((list_w).max(1.0))
+                .max_height((list_h).max(1.0))
+                .show(&mut body, |ui| {
                     ui.label("row");
                 });
             },

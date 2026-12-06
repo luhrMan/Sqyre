@@ -67,8 +67,7 @@ pub(crate) use pair::pair_slots;
 pub use pair::{pair_icon, pair_labeled, pair_leading, pair_row_height};
 pub use row_ids::{remove_row_id, stable_row_ids};
 pub use scroll::{
-    enable_dense_row_extend, show_dialog_scroll, show_dialog_scroll_mod, show_overflow,
-    show_scroll_edge, SCROLL_SOURCE_NO_DRAG,
+    enable_dense_row_extend, show_dialog_scroll_mod, show_overflow, SCROLL_SOURCE_NO_DRAG,
 };
 pub use sections::{
     advanced_section, collapsible_header, collapsible_section, collapsing_state,

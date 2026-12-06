@@ -62,293 +62,287 @@ pub fn show(app: &mut SqyreApp, ui: &mut egui::Ui, force_openness: Option<bool>)
             // Vertical only: action rows clip to the visible pane width, so an H-bar
             // would only reflect egui_ltreeview's min_width ratchet (see new_child
             // below). auto_shrink false keeps the viewport filled when content is short.
-            let scroll_out = crate::widgets::show_scroll_edge(
-                ui,
-                egui::ScrollArea::vertical()
-                    .id_salt("macro_tree_scroll")
-                    .scroll_source(crate::widgets::SCROLL_SOURCE_NO_DRAG)
-                    .auto_shrink([false, false]),
-                |ui| {
-                    // Decide reorder vs drag-scroll before TreeView so
-                    // allow_drag_and_drop can suppress a non-handle drag.
-                    let (primary_down, primary_released, pointer_delta, pointer_vel_y, dt) = ui
-                        .input(|i| {
-                            (
-                                i.pointer.primary_down(),
-                                i.pointer.primary_released(),
-                                i.pointer.delta(),
-                                i.pointer.velocity().y,
-                                i.stable_dt.min(0.1),
-                            )
+            let scroll_out = (egui::ScrollArea::vertical()
+                .id_salt("macro_tree_scroll")
+                .scroll_source(crate::widgets::SCROLL_SOURCE_NO_DRAG)
+                .auto_shrink([false, false]))
+            .show(ui, |ui| {
+                // Decide reorder vs drag-scroll before TreeView so
+                // allow_drag_and_drop can suppress a non-handle drag.
+                let (primary_down, primary_released, pointer_delta, pointer_vel_y, dt) =
+                    ui.input(|i| {
+                        (
+                            i.pointer.primary_down(),
+                            i.pointer.primary_released(),
+                            i.pointer.delta(),
+                            i.pointer.velocity().y,
+                            i.stable_dt.min(0.1),
+                        )
+                    });
+                if primary_released && app.tree.drag_mode == TreeDragMode::Scroll {
+                    // Hand off to kinetic coast (same as egui ScrollArea).
+                    app.tree.scroll_vel = pointer_vel_y;
+                }
+                let swipe_row_w = |rows: &[(ActionId, egui::Rect)], aid: ActionId| {
+                    rows.iter()
+                        .find(|(id, _)| *id == aid)
+                        .map_or(0.0, |(_, r)| r.width())
+                };
+                if let TreeDragMode::Swipe(aid) = app.tree.drag_mode {
+                    if primary_down {
+                        if let Some(dx) = ui.input(|i| {
+                            Some(i.pointer.latest_pos()?.x - i.pointer.press_origin()?.x)
+                        }) {
+                            app.tree.swipe_dx = dx;
+                        }
+                    } else {
+                        // Released: Swipe→Idle happens at the end of this frame.
+                        let row_w = swipe_row_w(&app.tree.swipe_rows, aid);
+                        let dx = std::mem::take(&mut app.tree.swipe_dx);
+                        let act = tree_swipe::outcome(dx);
+                        let delete = act == Some(SwipeAction::Delete);
+                        app.tree.swipe_settle = Some(SwipeSettle {
+                            aid,
+                            offset: tree_swipe::rubber_band(dx),
+                            target: if delete { row_w } else { 0.0 },
+                            delete,
                         });
-                    if primary_released && app.tree.drag_mode == TreeDragMode::Scroll {
-                        // Hand off to kinetic coast (same as egui ScrollArea).
-                        app.tree.scroll_vel = pointer_vel_y;
-                    }
-                    let swipe_row_w = |rows: &[(ActionId, egui::Rect)], aid: ActionId| {
-                        rows.iter()
-                            .find(|(id, _)| *id == aid)
-                            .map_or(0.0, |(_, r)| r.width())
-                    };
-                    if let TreeDragMode::Swipe(aid) = app.tree.drag_mode {
-                        if primary_down {
-                            if let Some(dx) = ui.input(|i| {
-                                Some(i.pointer.latest_pos()?.x - i.pointer.press_origin()?.x)
-                            }) {
-                                app.tree.swipe_dx = dx;
-                            }
-                        } else {
-                            // Released: Swipe→Idle happens at the end of this frame.
-                            let row_w = swipe_row_w(&app.tree.swipe_rows, aid);
-                            let dx = std::mem::take(&mut app.tree.swipe_dx);
-                            let act = tree_swipe::outcome(dx);
-                            let delete = act == Some(SwipeAction::Delete);
-                            app.tree.swipe_settle = Some(SwipeSettle {
-                                aid,
-                                offset: tree_swipe::rubber_band(dx),
-                                target: if delete { row_w } else { 0.0 },
-                                delete,
-                            });
-                            if act == Some(SwipeAction::Edit) {
-                                swipe_done = Some((aid, SwipeAction::Edit));
-                            }
+                        if act == Some(SwipeAction::Edit) {
+                            swipe_done = Some((aid, SwipeAction::Edit));
                         }
                     }
-                    if let Some(mut settle) = app.tree.swipe_settle {
-                        if settle.step(dt) {
-                            if settle.delete {
-                                swipe_done = Some((settle.aid, SwipeAction::Delete));
-                            }
-                            app.tree.swipe_settle = None;
-                        } else {
-                            app.tree.swipe_settle = Some(settle);
-                            ui.ctx().request_repaint();
+                }
+                if let Some(mut settle) = app.tree.swipe_settle {
+                    if settle.step(dt) {
+                        if settle.delete {
+                            swipe_done = Some((settle.aid, SwipeAction::Delete));
                         }
-                    }
-                    if !primary_down {
-                        // Keep Scroll/Swipe through TreeView + Move handling this frame.
-                        // Clearing early re-enables DnD on drag_stopped and egui_ltreeview
-                        // emits a spurious Move (often empty sources) that records undo.
-                        if !matches!(
-                            app.tree.drag_mode,
-                            TreeDragMode::Scroll | TreeDragMode::Swipe(_)
-                        ) {
-                            app.tree.drag_mode = TreeDragMode::Idle;
-                        }
-                    } else if app.tree.drag_mode == TreeDragMode::Idle {
-                        let become_drag = ui.input(|i| !i.pointer.could_any_button_be_click());
-                        if become_drag {
-                            app.tree.scroll_vel = 0.0;
-                            // Only claim the gesture when press started on this
-                            // scroll surface — edit tooltips / other Windows sit
-                            // above and must keep drag-move and resize without
-                            // scrolling the tree underneath. View tips use
-                            // interactable(false) so layer_id_at still hits us.
-                            let tree_layer = ui.layer_id();
-                            let scroll_clip = ui.clip_rect();
-                            let (press_origin, latest) =
-                                ui.input(|i| (i.pointer.press_origin(), i.pointer.latest_pos()));
-                            let press_on_tree = press_origin.filter(|p| {
-                                scroll_clip.contains(*p)
-                                    && ui.ctx().layer_id_at(*p) == Some(tree_layer)
-                            });
-                            if let Some(origin) = press_on_tree {
-                                let travel = latest.map_or(egui::Vec2::ZERO, |p| p - origin);
-                                let swipe_row = if tree_swipe::is_swipe(travel) && !running {
-                                    app.tree
-                                        .swipe_rows
-                                        .iter()
-                                        .find(|(_, r)| r.contains(origin))
-                                        .map(|(id, _)| *id)
-                                        // Else folders have no action to delete or edit.
-                                        .filter(|id| {
-                                            app.workspace.macros[idx].root.find_by_id(*id).is_some()
-                                        })
-                                } else {
-                                    None
-                                };
-                                let on_handle =
-                                    app.tree.drag_handles.iter().any(|r| r.contains(origin));
-                                app.tree.drag_mode = if let Some(aid) = swipe_row {
-                                    // A row still sliding out finishes its delete now.
-                                    if let Some(prev) = app.tree.swipe_settle.take() {
-                                        if prev.delete {
-                                            swipe_done = Some((prev.aid, SwipeAction::Delete));
-                                        }
-                                    }
-                                    app.tree.swipe_dx = travel.x;
-                                    TreeDragMode::Swipe(aid)
-                                } else if on_handle {
-                                    TreeDragMode::Reorder
-                                } else {
-                                    TreeDragMode::Scroll
-                                };
-                            }
-                        }
-                    }
-                    if app.tree.drag_mode == TreeDragMode::Scroll {
-                        ui.scroll_with_delta_animation(
-                            pointer_delta,
-                            egui::style::ScrollAnimation::none(),
-                        );
-                    } else if app.tree.scroll_vel.abs() >= TREE_SCROLL_STOP_SPEED {
-                        ui.scroll_with_delta_animation(
-                            egui::vec2(0.0, app.tree.scroll_vel * dt),
-                            egui::style::ScrollAnimation::none(),
-                        );
-                        let friction = TREE_SCROLL_FRICTION * dt;
-                        if friction > app.tree.scroll_vel.abs() {
-                            app.tree.scroll_vel = 0.0;
-                        } else {
-                            app.tree.scroll_vel -= friction * app.tree.scroll_vel.signum();
-                            ui.ctx().request_repaint();
-                        }
+                        app.tree.swipe_settle = None;
                     } else {
+                        app.tree.swipe_settle = Some(settle);
+                        ui.ctx().request_repaint();
+                    }
+                }
+                if !primary_down {
+                    // Keep Scroll/Swipe through TreeView + Move handling this frame.
+                    // Clearing early re-enables DnD on drag_stopped and egui_ltreeview
+                    // emits a spurious Move (often empty sources) that records undo.
+                    if !matches!(
+                        app.tree.drag_mode,
+                        TreeDragMode::Scroll | TreeDragMode::Swipe(_)
+                    ) {
+                        app.tree.drag_mode = TreeDragMode::Idle;
+                    }
+                } else if app.tree.drag_mode == TreeDragMode::Idle {
+                    let become_drag = ui.input(|i| !i.pointer.could_any_button_be_click());
+                    if become_drag {
                         app.tree.scroll_vel = 0.0;
-                    }
-                    let allow_dnd = !running
-                        && matches!(
-                            app.tree.drag_mode,
-                            TreeDragMode::Idle | TreeDragMode::Reorder
-                        );
-
-                    let show_logs = app.settings_ui.settings().runtime.save_meta_images;
-                    let catalog = sqyre_persist::CatalogView::from(&app.workspace.catalog);
-                    let icons = &mut app.assets.icon_cache;
-                    let root = &app.workspace.macros[idx].root;
-                    let root_children = root.children();
-                    if root_children.is_empty() {
-                        let _ = crate::widgets::empty_state(
-                            ui,
-                            "No actions yet",
-                            Some("Use Add Action to build this macro."),
-                            None,
-                            None,
-                        );
-                    }
-                    let known_vars = app
-                        .tree
-                        .known_vars_cached(&app.workspace.macros[idx])
-                        .clone();
-                    let interact_y = crate::paint_metrics::row_height(ui);
-                    let primary_id = app.tree.selected_actions.last().copied();
-                    let selected_action = primary_id.and_then(|id| root.find_by_id(id));
-                    let paint_revision = app.tree.paint_revision;
-                    let mut tree_paint = TreePaint {
-                        catalog,
-                        icons,
-                        theme: VarTheme {
-                            known_vars: &known_vars,
-                            is_dark,
-                        },
-                        active_macro: &app.workspace.macros[idx],
-                        macro_name: &macro_name,
-                        hl_snap: &hl_snap,
-                        selected: &app.tree.selected_actions,
-                        selected_action,
-                        pills_cache: &mut app.tree.pills_cache,
-                        paint_revision,
-                        show_logs,
-                        swipe: match app.tree.drag_mode {
-                            TreeDragMode::Swipe(aid) if primary_down => {
-                                Some((aid, tree_swipe::rubber_band(app.tree.swipe_dx)))
-                            }
-                            _ => app.tree.swipe_settle.map(|s| (s.aid, s.offset)),
-                        },
-                    };
-                    // egui_ltreeview sizes to max(available, content) and ratchets
-                    // `state.min_width` upward only. A vertical ScrollArea with
-                    // auto_shrink(false) would adopt that width and stretch the
-                    // pane (or, with ScrollArea::both, show an extreme H-bar).
-                    // Paint in a new_child so the ratchet cannot advance the
-                    // ScrollArea; claim only the viewport width (rows already
-                    // clip to the visible edge). Cap available height so the
-                    // tree sizes to its nodes (same as the vertical scrollbar
-                    // fix); allocate_rect still grows content for V-scroll.
-                    let viewport_w = ui.available_width().max(1.0);
-                    let tree_origin = ui.cursor().min;
-                    let tree_max = egui::Rect::from_min_size(
-                        tree_origin,
-                        egui::vec2(viewport_w, f32::INFINITY),
-                    );
-                    let mut tree_ui = ui.new_child(
-                        egui::UiBuilder::new()
-                            .max_rect(tree_max)
-                            .layout(egui::Layout::top_down(egui::Align::Min)),
-                    );
-                    tree_ui.set_clip_rect(tree_max.intersect(ui.clip_rect()));
-                    tree_ui.set_max_width(viewport_w);
-                    tree_ui.set_max_height(0.0);
-                    // egui_ltreeview Hook indent clamps against an unnormalized clip rect
-                    // and panics when that rect is inverted (window resize / collapse).
-                    // Upstream #47 added normalize_rect but missed one Hook clamp site.
-                    // Skip the frame when invisible rather than panic.
-                    let tree_actions = if tree_ui.clip_rect().is_negative() {
-                        Vec::new()
-                    } else {
-                        let (_, tree_actions) = TreeView::new(id)
-                            .allow_drag_and_drop(allow_dnd)
-                            .allow_multi_selection(true)
-                            .default_node_height(Some(crate::paint_metrics::default_row_height(
-                                interact_y,
-                            )))
-                            .show_state(
-                                &mut tree_ui,
-                                &mut state,
-                                |builder: &mut TreeViewBuilder<'_, ActionId>| {
-                                    // Invisible flattened root so top-level rows have a parent for DnD
-                                    // Root loop is not painted.
-                                    builder.node(
-                                        NodeBuilder::dir(root_aid)
-                                            .flatten(true)
-                                            .drop_allowed(true)
-                                            .default_open(true),
-                                    );
-                                    let mut walk = TreeWalk {
-                                        open_logs: &mut open_logs,
-                                        delete_action: &mut delete_action,
-                                        add_else: &mut add_else,
-                                        toggle_disabled: &mut toggle_disabled,
-                                        hide_else: &mut hide_else,
-                                        row_events: &mut row_events,
-                                        tree: &mut tree_paint,
-                                        scroll_to,
-                                        scrolled_follow: &mut scrolled_follow,
-                                        interact_y,
-                                    };
-                                    for child in root_children {
-                                        build_tree(builder, child, &mut walk, false);
+                        // Only claim the gesture when press started on this
+                        // scroll surface — edit tooltips / other Windows sit
+                        // above and must keep drag-move and resize without
+                        // scrolling the tree underneath. View tips use
+                        // interactable(false) so layer_id_at still hits us.
+                        let tree_layer = ui.layer_id();
+                        let scroll_clip = ui.clip_rect();
+                        let (press_origin, latest) =
+                            ui.input(|i| (i.pointer.press_origin(), i.pointer.latest_pos()));
+                        let press_on_tree = press_origin.filter(|p| {
+                            scroll_clip.contains(*p) && ui.ctx().layer_id_at(*p) == Some(tree_layer)
+                        });
+                        if let Some(origin) = press_on_tree {
+                            let travel = latest.map_or(egui::Vec2::ZERO, |p| p - origin);
+                            let swipe_row = if tree_swipe::is_swipe(travel) && !running {
+                                app.tree
+                                    .swipe_rows
+                                    .iter()
+                                    .find(|(_, r)| r.contains(origin))
+                                    .map(|(id, _)| *id)
+                                    // Else folders have no action to delete or edit.
+                                    .filter(|id| {
+                                        app.workspace.macros[idx].root.find_by_id(*id).is_some()
+                                    })
+                            } else {
+                                None
+                            };
+                            let on_handle =
+                                app.tree.drag_handles.iter().any(|r| r.contains(origin));
+                            app.tree.drag_mode = if let Some(aid) = swipe_row {
+                                // A row still sliding out finishes its delete now.
+                                if let Some(prev) = app.tree.swipe_settle.take() {
+                                    if prev.delete {
+                                        swipe_done = Some((prev.aid, SwipeAction::Delete));
                                     }
-                                    builder.close_dir();
-                                },
-                            );
-                        tree_actions
-                    };
-                    let content_h = tree_ui.min_size().y.max(1.0);
-                    tree_content_rect =
-                        egui::Rect::from_min_size(tree_origin, egui::vec2(viewport_w, content_h));
-                    // Claim viewport width only — do not import TreeView's
-                    // ratcheted min_width into ScrollArea content_size.
-                    ui.allocate_exact_size(egui::vec2(viewport_w, content_h), egui::Sense::hover());
-                    // Off-clip rows skip label_ui — estimate Y so ScrollArea can still follow.
-                    if let Some(target) = scroll_to {
-                        if !scrolled_follow {
-                            if let Some(row_i) = flattened_visible_index(root, target) {
-                                let row_h = crate::paint_metrics::row_height(&tree_ui)
-                                    + tree_ui.spacing().item_spacing.y;
-                                let y = tree_origin.y + row_i as f32 * row_h;
-                                let rect = egui::Rect::from_min_size(
-                                    egui::pos2(tree_origin.x, y),
-                                    egui::vec2(viewport_w, row_h),
-                                );
-                                ui.scroll_to_rect(rect, Some(egui::Align::Center));
-                                scrolled_follow = true;
-                            }
+                                }
+                                app.tree.swipe_dx = travel.x;
+                                TreeDragMode::Swipe(aid)
+                            } else if on_handle {
+                                TreeDragMode::Reorder
+                            } else {
+                                TreeDragMode::Scroll
+                            };
                         }
                     }
+                }
+                if app.tree.drag_mode == TreeDragMode::Scroll {
+                    ui.scroll_with_delta_animation(
+                        pointer_delta,
+                        egui::style::ScrollAnimation::none(),
+                    );
+                } else if app.tree.scroll_vel.abs() >= TREE_SCROLL_STOP_SPEED {
+                    ui.scroll_with_delta_animation(
+                        egui::vec2(0.0, app.tree.scroll_vel * dt),
+                        egui::style::ScrollAnimation::none(),
+                    );
+                    let friction = TREE_SCROLL_FRICTION * dt;
+                    if friction > app.tree.scroll_vel.abs() {
+                        app.tree.scroll_vel = 0.0;
+                    } else {
+                        app.tree.scroll_vel -= friction * app.tree.scroll_vel.signum();
+                        ui.ctx().request_repaint();
+                    }
+                } else {
+                    app.tree.scroll_vel = 0.0;
+                }
+                let allow_dnd = !running
+                    && matches!(
+                        app.tree.drag_mode,
+                        TreeDragMode::Idle | TreeDragMode::Reorder
+                    );
+
+                let show_logs = app.settings_ui.settings().runtime.save_meta_images;
+                let catalog = sqyre_persist::CatalogView::from(&app.workspace.catalog);
+                let icons = &mut app.assets.icon_cache;
+                let root = &app.workspace.macros[idx].root;
+                let root_children = root.children();
+                if root_children.is_empty() {
+                    let _ = crate::widgets::empty_state(
+                        ui,
+                        "No actions yet",
+                        Some("Use Add Action to build this macro."),
+                        None,
+                        None,
+                    );
+                }
+                let known_vars = app
+                    .tree
+                    .known_vars_cached(&app.workspace.macros[idx])
+                    .clone();
+                let interact_y = crate::paint_metrics::row_height(ui);
+                let primary_id = app.tree.selected_actions.last().copied();
+                let selected_action = primary_id.and_then(|id| root.find_by_id(id));
+                let paint_revision = app.tree.paint_revision;
+                let mut tree_paint = TreePaint {
+                    catalog,
+                    icons,
+                    theme: VarTheme {
+                        known_vars: &known_vars,
+                        is_dark,
+                    },
+                    active_macro: &app.workspace.macros[idx],
+                    macro_name: &macro_name,
+                    hl_snap: &hl_snap,
+                    selected: &app.tree.selected_actions,
+                    selected_action,
+                    pills_cache: &mut app.tree.pills_cache,
+                    paint_revision,
+                    show_logs,
+                    swipe: match app.tree.drag_mode {
+                        TreeDragMode::Swipe(aid) if primary_down => {
+                            Some((aid, tree_swipe::rubber_band(app.tree.swipe_dx)))
+                        }
+                        _ => app.tree.swipe_settle.map(|s| (s.aid, s.offset)),
+                    },
+                };
+                // egui_ltreeview sizes to max(available, content) and ratchets
+                // `state.min_width` upward only. A vertical ScrollArea with
+                // auto_shrink(false) would adopt that width and stretch the
+                // pane (or, with ScrollArea::both, show an extreme H-bar).
+                // Paint in a new_child so the ratchet cannot advance the
+                // ScrollArea; claim only the viewport width (rows already
+                // clip to the visible edge). Cap available height so the
+                // tree sizes to its nodes (same as the vertical scrollbar
+                // fix); allocate_rect still grows content for V-scroll.
+                let viewport_w = ui.available_width().max(1.0);
+                let tree_origin = ui.cursor().min;
+                let tree_max =
+                    egui::Rect::from_min_size(tree_origin, egui::vec2(viewport_w, f32::INFINITY));
+                let mut tree_ui = ui.new_child(
+                    egui::UiBuilder::new()
+                        .max_rect(tree_max)
+                        .layout(egui::Layout::top_down(egui::Align::Min)),
+                );
+                tree_ui.set_clip_rect(tree_max.intersect(ui.clip_rect()));
+                tree_ui.set_max_width(viewport_w);
+                tree_ui.set_max_height(0.0);
+                // egui_ltreeview Hook indent clamps against an unnormalized clip rect
+                // and panics when that rect is inverted (window resize / collapse).
+                // Upstream #47 added normalize_rect but missed one Hook clamp site.
+                // Skip the frame when invisible rather than panic.
+                let tree_actions = if tree_ui.clip_rect().is_negative() {
+                    Vec::new()
+                } else {
+                    let (_, tree_actions) = TreeView::new(id)
+                        .allow_drag_and_drop(allow_dnd)
+                        .allow_multi_selection(true)
+                        .default_node_height(Some(crate::paint_metrics::default_row_height(
+                            interact_y,
+                        )))
+                        .show_state(
+                            &mut tree_ui,
+                            &mut state,
+                            |builder: &mut TreeViewBuilder<'_, ActionId>| {
+                                // Invisible flattened root so top-level rows have a parent for DnD
+                                // Root loop is not painted.
+                                builder.node(
+                                    NodeBuilder::dir(root_aid)
+                                        .flatten(true)
+                                        .drop_allowed(true)
+                                        .default_open(true),
+                                );
+                                let mut walk = TreeWalk {
+                                    open_logs: &mut open_logs,
+                                    delete_action: &mut delete_action,
+                                    add_else: &mut add_else,
+                                    toggle_disabled: &mut toggle_disabled,
+                                    hide_else: &mut hide_else,
+                                    row_events: &mut row_events,
+                                    tree: &mut tree_paint,
+                                    scroll_to,
+                                    scrolled_follow: &mut scrolled_follow,
+                                    interact_y,
+                                };
+                                for child in root_children {
+                                    build_tree(builder, child, &mut walk, false);
+                                }
+                                builder.close_dir();
+                            },
+                        );
                     tree_actions
-                },
-            );
+                };
+                let content_h = tree_ui.min_size().y.max(1.0);
+                tree_content_rect =
+                    egui::Rect::from_min_size(tree_origin, egui::vec2(viewport_w, content_h));
+                // Claim viewport width only — do not import TreeView's
+                // ratcheted min_width into ScrollArea content_size.
+                ui.allocate_exact_size(egui::vec2(viewport_w, content_h), egui::Sense::hover());
+                // Off-clip rows skip label_ui — estimate Y so ScrollArea can still follow.
+                if let Some(target) = scroll_to {
+                    if !scrolled_follow {
+                        if let Some(row_i) = flattened_visible_index(root, target) {
+                            let row_h = crate::paint_metrics::row_height(&tree_ui)
+                                + tree_ui.spacing().item_spacing.y;
+                            let y = tree_origin.y + row_i as f32 * row_h;
+                            let rect = egui::Rect::from_min_size(
+                                egui::pos2(tree_origin.x, y),
+                                egui::vec2(viewport_w, row_h),
+                            );
+                            ui.scroll_to_rect(rect, Some(egui::Align::Center));
+                            scrolled_follow = true;
+                        }
+                    }
+                }
+                tree_actions
+            });
             // Match egui ScrollArea: kill kinetic coast when offset clamps.
             // Positive scroll_with_delta.y decreases offset (toward top).
             tree_viewport = scroll_out.inner_rect;

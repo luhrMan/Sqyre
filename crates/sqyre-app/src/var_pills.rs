@@ -553,7 +553,13 @@ pub(crate) fn show_autocomplete_popup(
         .show(|ui| {
             ui.set_min_width(popup_width);
             ui.set_max_height(max_height);
-            crate::widgets::show_dialog_scroll(ui, popup_width, max_height, |ui| {
+            sqyre_widgets::sqyre_scroll_area(
+                sqyre_widgets::ScrollAxis::Both,
+                sqyre_widgets::DragScroll::Never,
+            )
+            .max_width((popup_width).max(1.0))
+            .max_height((max_height).max(1.0))
+            .show(ui, |ui| {
                 ui.set_max_width(popup_width);
                 add_suggestions(ui);
             });

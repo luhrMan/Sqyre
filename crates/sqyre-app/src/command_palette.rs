@@ -232,7 +232,13 @@ impl CommandPaletteUi {
                 - ui.spacing().window_margin.bottomf();
             let list_h = (rows * row_pitch).min(screen_room.max(row_pitch));
             let list_w = crate::widgets::visible_width(ui);
-            crate::widgets::show_dialog_scroll(ui, list_w, list_h, |ui| {
+            sqyre_widgets::sqyre_scroll_area(
+                sqyre_widgets::ScrollAxis::Both,
+                sqyre_widgets::DragScroll::Never,
+            )
+            .max_width((list_w).max(1.0))
+            .max_height((list_h).max(1.0))
+            .show(ui, |ui| {
                 crate::widgets::enable_dense_row_extend(ui);
                 for (i, item) in filtered.iter().enumerate() {
                     let resp = command_row(ui, item, i == self.selected);

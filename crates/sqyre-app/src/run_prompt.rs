@@ -198,7 +198,13 @@ impl RunPromptHost {
                 let list_w = crate::widgets::visible_width(ui);
                 let footer_h = ui.spacing().interact_size.y + ui.spacing().item_spacing.y;
                 let list_h = crate::paint_metrics::remaining_height(ui, footer_h);
-                crate::widgets::show_dialog_scroll(ui, list_w, list_h, |ui| {
+                sqyre_widgets::sqyre_scroll_area(
+                    sqyre_widgets::ScrollAxis::Both,
+                    sqyre_widgets::DragScroll::Never,
+                )
+                .max_width((list_w).max(1.0))
+                .max_height((list_h).max(1.0))
+                .show(ui, |ui| {
                     for (i, q) in active.questions.iter().enumerate() {
                         let label = if q.label.trim().is_empty() {
                             format!("Question {}", i + 1)

@@ -78,28 +78,25 @@ impl PermissionsIntro {
             let scroll_h =
                 (layout.bounds.height() - layout.margin.y - ui.min_rect().height() - footer_h)
                     .max(ui.spacing().interact_size.y);
-            crate::widgets::show_scroll_edge(
-                ui,
-                egui::ScrollArea::vertical()
-                    .id_salt("sqyre_permissions_intro_body")
-                    // Modal width is fixed; shrinking X would float the V-bar
-                    // off the frame edge. Y still hugs the content height.
-                    .auto_shrink([false, true])
-                    .max_height(scroll_h),
-                |ui| {
-                    for item in &self.items {
-                        paint_item(ui, ctx, item);
-                    }
-                    if let Some(note) = self.note {
-                        ui.label(RichText::new(note).weak().small());
-                    }
-                    ui.label(
-                        RichText::new("You can review these any time in Settings → Permissions.")
-                            .weak()
-                            .small(),
-                    );
-                },
-            );
+            (egui::ScrollArea::vertical()
+                .id_salt("sqyre_permissions_intro_body")
+                // Modal width is fixed; shrinking X would float the V-bar
+                // off the frame edge. Y still hugs the content height.
+                .auto_shrink([false, true])
+                .max_height(scroll_h))
+            .show(ui, |ui| {
+                for item in &self.items {
+                    paint_item(ui, ctx, item);
+                }
+                if let Some(note) = self.note {
+                    ui.label(RichText::new(note).weak().small());
+                }
+                ui.label(
+                    RichText::new("You can review these any time in Settings → Permissions.")
+                        .weak()
+                        .small(),
+                );
+            });
             if self.showing() {
                 let clicked = crate::widgets::confirm_icon_button(ui, "Continue").clicked();
                 let enter = ui.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Enter));

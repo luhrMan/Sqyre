@@ -262,100 +262,97 @@ pub(crate) fn show_action_view_tip(
                 // The frame's max height is the cap. A second `max_height` on
                 // the scroll pins the bar inside the frame padding.
                 // Wheel claiming in `claim_view_tip_scroll` tracks Y offset.
-                let out = crate::widgets::show_scroll_edge(
-                    ui,
-                    egui::ScrollArea::vertical()
-                        .id_salt("view_tip_body")
-                        .vertical_scroll_offset(offset),
-                    |ui| {
-                        tree_chrome::paint_pill_tip(ui, label, pastel);
-                        ui.label(egui::RichText::new(description).small().weak());
-                        if !summary_pills.is_empty() {
-                            sections::tip_wrapped_section(ui, |ui| {
-                                {
-                                    let band_h = crate::paint_metrics::summary_pill_height(ui);
-                                    for pill in &summary_pills {
-                                        tree_chrome::paint_summary_pill_cell(
-                                            ui,
-                                            action,
-                                            pill,
-                                            catalog,
-                                            icons,
-                                            VarTheme {
-                                                known_vars,
-                                                is_dark,
-                                            },
-                                            band_h,
-                                            true,
-                                        );
-                                    }
-                                };
-                            });
-                        }
-                        if let Some((coord_ref, kind)) = coord_preview {
+                let out = (egui::ScrollArea::vertical()
+                    .id_salt("view_tip_body")
+                    .vertical_scroll_offset(offset))
+                .show(ui, |ui| {
+                    tree_chrome::paint_pill_tip(ui, label, pastel);
+                    ui.label(egui::RichText::new(description).small().weak());
+                    if !summary_pills.is_empty() {
+                        sections::tip_wrapped_section(ui, |ui| {
+                            {
+                                let band_h = crate::paint_metrics::summary_pill_height(ui);
+                                for pill in &summary_pills {
+                                    tree_chrome::paint_summary_pill_cell(
+                                        ui,
+                                        action,
+                                        pill,
+                                        catalog,
+                                        icons,
+                                        VarTheme {
+                                            known_vars,
+                                            is_dark,
+                                        },
+                                        band_h,
+                                        true,
+                                    );
+                                }
+                            };
+                        });
+                    }
+                    if let Some((coord_ref, kind)) = coord_preview {
+                        sections::tip_section(ui, |ui| {
+                            previews.paint_for_coordinate_ref(
+                                ui, catalog, &coord_ref, kind, false, false,
+                            );
+                        });
+                    }
+                    if let ActionKind::ImageSearch(d) = &action.kind {
+                        if !d.targets.is_empty() || !d.target_tags.is_empty() {
                             sections::tip_section(ui, |ui| {
-                                previews.paint_for_coordinate_ref(
-                                    ui, catalog, &coord_ref, kind, false, false,
+                                tree_chrome::paint_image_search_tooltip_thumbs(
+                                    ui, action, catalog, icons,
                                 );
                             });
                         }
-                        if let ActionKind::ImageSearch(d) = &action.kind {
-                            if !d.targets.is_empty() || !d.target_tags.is_empty() {
-                                sections::tip_section(ui, |ui| {
-                                    tree_chrome::paint_image_search_tooltip_thumbs(
-                                        ui, action, catalog, icons,
+                    }
+                    if !extra.is_empty() {
+                        sections::tip_section(ui, |ui| {
+                            for p in &extra {
+                                ui.horizontal(|ui| {
+                                    ui.label(
+                                        egui::RichText::new(format!("{}:", p.label))
+                                            .small()
+                                            .strong(),
+                                    );
+                                    if p.label.eq_ignore_ascii_case("Program") {
+                                        crate::icon_cache::paint_program_icon(
+                                            ui,
+                                            catalog,
+                                            icons,
+                                            p.minimal(),
+                                        );
+                                    } else if p.label.eq_ignore_ascii_case("App") {
+                                        if let ActionKind::FocusWindow {
+                                            process_path,
+                                            window_title,
+                                            ..
+                                        } = &action.kind
+                                        {
+                                            crate::icon_cache::paint_leading_process_icon(
+                                                ui,
+                                                icons,
+                                                process_path,
+                                                window_title,
+                                            );
+                                        }
+                                    }
+                                    var_pills::paint_var_ref_content(
+                                        ui,
+                                        p.minimal(),
+                                        known_vars,
+                                        is_dark,
+                                        if p.minimal() == CoordinateRef::UNSET_LABEL {
+                                            crate::theme::warn_fg()
+                                        } else {
+                                            ui.visuals().text_color()
+                                        },
                                     );
                                 });
                             }
-                        }
-                        if !extra.is_empty() {
-                            sections::tip_section(ui, |ui| {
-                                for p in &extra {
-                                    ui.horizontal(|ui| {
-                                        ui.label(
-                                            egui::RichText::new(format!("{}:", p.label))
-                                                .small()
-                                                .strong(),
-                                        );
-                                        if p.label.eq_ignore_ascii_case("Program") {
-                                            crate::icon_cache::paint_program_icon(
-                                                ui,
-                                                catalog,
-                                                icons,
-                                                p.minimal(),
-                                            );
-                                        } else if p.label.eq_ignore_ascii_case("App") {
-                                            if let ActionKind::FocusWindow {
-                                                process_path,
-                                                window_title,
-                                                ..
-                                            } = &action.kind
-                                            {
-                                                crate::icon_cache::paint_leading_process_icon(
-                                                    ui,
-                                                    icons,
-                                                    process_path,
-                                                    window_title,
-                                                );
-                                            }
-                                        }
-                                        var_pills::paint_var_ref_content(
-                                            ui,
-                                            p.minimal(),
-                                            known_vars,
-                                            is_dark,
-                                            if p.minimal() == CoordinateRef::UNSET_LABEL {
-                                                crate::theme::warn_fg()
-                                            } else {
-                                                ui.visuals().text_color()
-                                            },
-                                        );
-                                    });
-                                }
-                            });
-                        }
-                    },
-                );
+                        });
+                    }
+                });
                 let max_offset = (out.content_size.y - out.inner_rect.height()).max(0.0);
                 ui.ctx().data_mut(|d| {
                     d.insert_temp(

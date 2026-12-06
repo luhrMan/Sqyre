@@ -322,7 +322,13 @@ impl AddActionPicker {
 
             let list_h = pickers::popup_scroll_max_height(ui, 0.0);
             let list_w = crate::widgets::visible_width(ui);
-            crate::widgets::show_dialog_scroll(ui, list_w, list_h, |ui| {
+            sqyre_widgets::sqyre_scroll_area(
+                sqyre_widgets::ScrollAxis::Both,
+                sqyre_widgets::DragScroll::Never,
+            )
+            .max_width((list_w).max(1.0))
+            .max_height((list_h).max(1.0))
+            .show(ui, |ui| {
                 ui.set_max_width(list_w);
                 ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
                 if ordered.is_empty() {
@@ -573,7 +579,13 @@ impl AddActionPicker {
                 }
                 let list_h = pickers::popup_scroll_max_height(ui, 0.0);
                 let list_w = crate::widgets::visible_width(ui);
-                crate::widgets::show_dialog_scroll(ui, list_w, list_h, |ui| {
+                sqyre_widgets::sqyre_scroll_area(
+                    sqyre_widgets::ScrollAxis::Both,
+                    sqyre_widgets::DragScroll::Never,
+                )
+                .max_width((list_w).max(1.0))
+                .max_height((list_h).max(1.0))
+                .show(ui, |ui| {
                     ui.set_max_width(list_w);
                     if let Some(DefaultsTip::Edit(edit)) = self.tip.as_mut() {
                         let mut fields = EditFieldsCtx {
