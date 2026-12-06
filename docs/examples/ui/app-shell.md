@@ -19,7 +19,7 @@ One shared push-panel shell (top toolbar, collapsible left nav, middle, collapsi
 - No "Macros" button in the macro-page central toolbar; right-panel collapse toggle shows/hides the macro list.
 - Macro-page toolbar selects Macro list, Add Action, or Variables; the right panel shows exactly one of those payloads (last control wins).
 - Data Editor left lists model tabs; right lists entities for the active tab; middle is the form.
-- Settings left lists sections; middle is the section body; right panel present; all three `Page`s share the same shell + left + right + top toolbar.
+- Settings left: search in the panel top bar, sections (`ListView`) in the middle; middle is the section body; right panel present; all three `Page`s share the same shell + left + right + top toolbar.
 - Floaters remain only for palette, tips, record, confirms, and similar overlays.
 - **Pickers take over the visible page's right panel** (no picker popups). A
   picker opened from a surface on the current page (e.g. a point / item / macro

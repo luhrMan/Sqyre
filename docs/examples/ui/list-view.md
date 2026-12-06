@@ -70,6 +70,18 @@ so lists and trees share one implementation.
 
 ## Examples (proposed)
 
+- the one where the list is filtered → empty groups are hidden and rows match on
+  label or keywords
+  `Test: crates/sqyre-ui/src/layout/list_view.rs::filter_hides_empty_groups_and_matches_keywords`
+- the one where ↑ / ↓ / Enter are pressed while the panel search has focus →
+  selection moves in painted order and Enter activates
+  `Test: crates/sqyre-ui/src/layout/list_view.rs::arrow_down_moves_selection_in_painted_order`
+- the one where collapse-all runs → rows inside closed groups are skipped by keys
+  `Test: crates/sqyre-ui/src/layout/list_view.rs::collapse_all_closes_groups_and_hides_rows_from_keys`
+- the one where a multi-select list gets ↓ → the selection collapses to the next
+  row after the primary
+  `Test: crates/sqyre-ui/src/layout/list_view.rs::multi_select_list_keeps_caller_selection_and_keys_collapse_to_one`
+
 - the one where the macro list is filtered by "bo" → only matching macros show,
   tag folders without matches are hidden, folders with matches are open
 - the one where expand-all runs while a filter is active → only the filtered
@@ -82,6 +94,7 @@ so lists and trees share one implementation.
   selected and scrolled into view
 - the one where the Settings section list is filtered to nothing → it shows the
   "no match" vacancy line, not a blank panel
+  `Test: crates/sqyre-ui/src/layout/list_view.rs::filtered_to_nothing_reports_no_visible_rows`
 - the one where Delete is chosen from an entity row menu → the shared destructive
   confirm opens
 - the one where the same entity appears under two groups (multi-tag macro) → each
@@ -116,7 +129,7 @@ Lists to migrate and what each hand-rolls today:
 |------|--------|--------|-------|------|--------|-----------|
 | Macro list (`sqyre-app/src/ui_macro_list.rs`) | ✓ | tag folders | validation | Duplicate / Delete | program icons on folders | `RowNav` |
 | Data Editor entities / programs / overlay buttons (`sqyre-ui/src/data_editor/lists.rs`) | ✓ (toolbar) | program groups | — | Delete | overlay faces, previews on hover | `Cell` flags |
-| Settings sections (`sqyre-ui/src/settings/mod.rs`) | ✓ | — | missing permission | — | — | — |
+| ~~Settings sections~~ — on `ListView` | | | | | | |
 | Data Editor tab nav (`sqyre-ui/src/data_editor/mod.rs`) | — | sections | — | — | — | — |
 | Picker modals (`sqyre-ui/src/pickers/{modal,nav_list,coord_list}.rs`) | ✓ | programs | — | — | — | `maybe_scroll_to` |
 | Command palette (`sqyre-app/src/command_palette.rs`) | ✓ | — | — | — | icons | ✓ |
