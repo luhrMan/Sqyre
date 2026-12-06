@@ -12,12 +12,12 @@ use rayon::prelude::*;
 use sqyre_domain::{
     action_type_label, expand_image_search_targets, grid_item_placements, ordered_item_targets,
     variant_name_from_path, Action, ActionKind, CatalogItemRef, CellSelection, GridPlacement,
-    ImageSearchData, ItemSortBy, ItemSortInfo, ItemSortThen, Macro, MatchMethod, PROGRAM_DELIMITER,
+    ImageSearchData, ItemSortBy, ItemSortInfo, ItemSortThen, Macro, MatchMap, MatchMethod,
+    PROGRAM_DELIMITER,
 };
 use sqyre_match::{
     blur_image_owned, cluster_points, find_peaks_for_method, match_template_with_prepared,
-    prepare_search, prepare_template, search_blur_kernel, ImageBuf, MatchError, MatchMap, Point,
-    SearchPrep,
+    prepare_search, prepare_template, search_blur_kernel, ImageBuf, MatchError, Point, SearchPrep,
 };
 use sqyre_ports::{highlight_clear, highlight_fill, FindContext, LogFind};
 use sqyre_vision::{

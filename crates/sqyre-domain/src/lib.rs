@@ -17,6 +17,7 @@ mod item_sort;
 mod keys;
 mod known_vars;
 mod macro_model;
+mod match_map;
 mod match_method;
 mod ocr_match;
 mod plane_flip;
@@ -57,6 +58,7 @@ pub use keys::{
 };
 pub use known_vars::*;
 pub use macro_model::*;
+pub use match_map::MatchMap;
 pub use match_method::MatchMethod;
 pub use ocr_match::OcrMatchMode;
 pub use plane_flip::PlaneFlip;

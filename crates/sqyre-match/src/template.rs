@@ -3,18 +3,10 @@ use parking_lot::Mutex;
 use rayon::prelude::*;
 use rustfft::num_complex::Complex;
 use rustfft::FftPlanner;
-use sqyre_domain::MatchMethod;
+use sqyre_domain::{MatchMap, MatchMethod};
 use std::collections::HashMap;
 use std::sync::Arc;
 use thiserror::Error;
-
-/// Correlation result map: size `(W−w+1)×(H−h+1)`, row-major `f32`.
-#[derive(Clone, Debug)]
-pub struct MatchMap {
-    pub width: usize,
-    pub height: usize,
-    pub scores: Vec<f32>,
-}
 
 #[derive(Debug, Error)]
 pub enum MatchError {

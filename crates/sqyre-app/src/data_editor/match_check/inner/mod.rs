@@ -11,10 +11,10 @@ pub(crate) use paint::paint_heatmap_overlay;
 use crate::data_editor::EditorTab;
 use crate::icon_variants::variant_path;
 use eframe::egui::{self, Color32, ColorImage, TextureHandle, TextureOptions};
-use sqyre_domain::{MatchMethod, DEFAULT_MATCH_SCALE_PERCENT};
+use sqyre_domain::{MatchMap, MatchMethod, DEFAULT_MATCH_SCALE_PERCENT};
 use sqyre_match::{
     blur_image_owned, find_peaks_for_method, match_template_with_prepared, prepare_search,
-    prepare_template, search_blur_kernel, MatchMap,
+    prepare_template, search_blur_kernel,
 };
 use sqyre_persist::{CatalogView, ProgramCatalog};
 use sqyre_ui::data_editor_preview::variant_display_label;

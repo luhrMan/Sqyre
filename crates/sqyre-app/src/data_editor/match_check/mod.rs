@@ -22,8 +22,8 @@ mod tests {
         match_xy_to_display, no_match_box_caption, scores_to_heatmap_rgba, HeatmapStampMap,
         MatchCheckSettings, MatchCheckTool, LIVE_INTERVAL,
     };
+    use sqyre_domain::MatchMap;
     use sqyre_domain::{MatchMethod, PlaneFlip};
-    use sqyre_match::MatchMap;
     use std::sync::mpsc;
     use web_time::{Duration, Instant};
 

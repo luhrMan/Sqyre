@@ -21,7 +21,7 @@ pub use peaks::{
 };
 pub use template::{
     clear_match_scratch, match_template, match_template_with_prepared, prepare_search,
-    prepare_template, MatchError, MatchMap, PreparedTemplate, SearchPrep,
+    prepare_template, MatchError, PreparedTemplate, SearchPrep,
 };
 
 pub use sqyre_domain::MatchMethod;

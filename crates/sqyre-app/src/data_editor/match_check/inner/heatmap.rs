@@ -3,8 +3,8 @@
 use super::{
     compute_match_summary, score_norm_for_display, score_passes, MatchCheckHover, MatchSummary,
 };
+use sqyre_domain::MatchMap;
 use sqyre_domain::MatchMethod;
-use sqyre_match::MatchMap;
 
 pub(super) const HEATMAP_VIZ_MARGIN: f32 = 0.12;
 
