@@ -91,7 +91,7 @@ impl SettingsUi {
         if setting_visible(q, section_hit, SETTING_ACCENT) {
             ui.horizontal(|ui| {
                 ui.label("Accent color:").on_hover_text(ht::SET_ACCENT);
-                let mut color = sqyre_ui::theme::accent();
+                let mut color = sqyre_ui::theme::tokens().accent;
                 if ui.color_edit_button_srgba(&mut color).changed() {
                     self.settings.ui.accent_color =
                         format_hex_color([color.r(), color.g(), color.b(), 255]);

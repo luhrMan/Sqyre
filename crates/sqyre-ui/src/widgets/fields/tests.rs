@@ -225,7 +225,7 @@ fn search_trailing_click_is_reported() {
                         trailing: Some(SearchTrailing {
                             glyph: egui_phosphor::regular::PLUS,
                             tip: "New macro",
-                            color: Some(crate::theme::MACRO_START),
+                            color: Some(crate::theme::tokens().run_start),
                         }),
                     },
                 );

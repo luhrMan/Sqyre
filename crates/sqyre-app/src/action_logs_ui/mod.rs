@@ -9,7 +9,7 @@ use sqyre_ports::{
     lines_for, ActionLogEntry, FindContext, ImageAnnotation, LogFind, LogImage, SharedActionLog,
 };
 use sqyre_ui::help_text as ht;
-use sqyre_ui::theme::selection_stroke;
+use sqyre_ui::theme::tokens;
 use sqyre_ui::widgets::image_view::{self, ImageViewTransform};
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -608,7 +608,7 @@ fn show_find_chip(
                         img.width,
                         img.height,
                         rect,
-                        selection_stroke(),
+                        tokens().focus_stroke(),
                     );
                 }
             }
@@ -829,7 +829,7 @@ fn show_item_card(
     let selected = state.selected_item == Some(entry_index);
     let focused = state.focused_item == Some(entry_index);
     let frame = egui::Frame::group(ui.style()).stroke(if selected || focused {
-        selection_stroke()
+        tokens().focus_stroke()
     } else {
         ui.visuals().widgets.noninteractive.bg_stroke
     });
@@ -1020,7 +1020,7 @@ fn show_labeled_image(
                     image.width,
                     image.height,
                     mark,
-                    selection_stroke(),
+                    tokens().focus_stroke(),
                 );
             }
             if resp.hovered() {
@@ -1168,19 +1168,19 @@ fn show_zoom_view(
         );
         for m in &marks {
             let stroke = match m.target {
-                Inspect::Find(..) => selection_stroke(),
-                Inspect::Annotation(_) => sqyre_ui::theme::annotation_stroke(),
+                Inspect::Find(..) => tokens().focus_stroke(),
+                Inspect::Annotation(_) => sqyre_ui::theme::tokens().image_mark_stroke(),
             };
             stroke_find_rect(&painter, content, image.width, image.height, m.rect, stroke);
         }
     } else {
-        painter.rect_filled(viewport, 0.0, sqyre_ui::theme::preview_unavailable_fill());
+        painter.rect_filled(viewport, 0.0, sqyre_ui::theme::tokens().canvas_raised);
         painter.text(
             viewport.center(),
             egui::Align2::CENTER_CENTER,
             "(image unavailable)",
             egui::TextStyle::Body.resolve(ui.style()),
-            sqyre_ui::theme::preview_unavailable_fg(),
+            sqyre_ui::theme::tokens().canvas_label,
         );
     }
     let _ = image_view::handle_pan_drag(&resp, viewport, image_size, &mut state.zoom_view);

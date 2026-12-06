@@ -4,7 +4,7 @@ use egui::{
     self, Color32, CornerRadius, Key, Modifiers, Pos2, Sense, Stroke, Vec2, WidgetInfo, WidgetType,
 };
 
-use crate::theme::{accent, accent_dim, paint_text_centered, MACRO_STOP};
+use crate::theme::{paint_text_centered, tokens};
 use crate::widgets::{
     icon_btn_side, icon_button, note_icon_button_took_pointer, paint_icon_button_chrome,
     paint_keyboard_focus_ring, IconButton,
@@ -77,7 +77,7 @@ fn corner_badge(ui: &mut egui::Ui, rect: egui::Rect, glyph: &str, color: Color32
 
 /// `⚠` corner badge for warnings on a host widget.
 pub fn warn_badge(ui: &mut egui::Ui, rect: egui::Rect) {
-    corner_badge(ui, rect, "⚠", crate::theme::warn_fg());
+    corner_badge(ui, rect, "⚠", crate::theme::tokens().warning);
 }
 
 /// `⊗` corner badge for errors on a host widget.
@@ -86,7 +86,7 @@ pub fn error_badge(ui: &mut egui::Ui, rect: egui::Rect) {
         ui,
         rect,
         egui_phosphor::regular::X_CIRCLE,
-        crate::theme::error_fg(),
+        crate::theme::tokens().danger,
     );
 }
 
@@ -150,7 +150,7 @@ pub fn error_icon(ui: &mut egui::Ui, tip: &str) -> egui::Response {
     status_icon(
         ui,
         egui_phosphor::regular::X_CIRCLE,
-        crate::theme::error_fg(),
+        crate::theme::tokens().danger,
         tip,
     )
 }
@@ -160,14 +160,14 @@ pub fn warn_icon(ui: &mut egui::Ui, tip: &str) -> egui::Response {
     status_icon(
         ui,
         egui_phosphor::regular::WARNING,
-        crate::theme::warn_fg(),
+        crate::theme::tokens().warning,
         tip,
     )
 }
 
 /// Icon-only record control (danger styling).
 pub fn record_icon_button(ui: &mut egui::Ui, tip: &str, enabled: bool) -> egui::Response {
-    ui.add_enabled(enabled, IconButton::new("●", tip, Some(MACRO_STOP)))
+    ui.add_enabled(enabled, IconButton::new("●", tip, Some(tokens().run_stop)))
 }
 
 /// Icon-only add control (`+` in start styling).
@@ -177,7 +177,7 @@ pub fn add_button(ui: &mut egui::Ui, tip: &str, enabled: bool) -> egui::Response
         IconButton::new(
             egui_phosphor::regular::PLUS,
             tip,
-            Some(crate::theme::MACRO_START),
+            Some(crate::theme::tokens().run_start),
         ),
     )
 }
@@ -186,7 +186,7 @@ pub fn add_button(ui: &mut egui::Ui, tip: &str, enabled: bool) -> egui::Response
 pub fn remove_icon_button(ui: &mut egui::Ui, tip: &str, enabled: bool) -> egui::Response {
     ui.add_enabled(
         enabled,
-        IconButton::new(egui_phosphor::regular::X, tip, Some(MACRO_STOP)),
+        IconButton::new(egui_phosphor::regular::X, tip, Some(tokens().run_stop)),
     )
 }
 
@@ -323,9 +323,9 @@ pub fn mouse_button_picker(
 
     let highlight = |b: MouseButton| -> Option<Color32> {
         if *button == b {
-            Some(accent())
+            Some(tokens().accent)
         } else if hover_btn == Some(b) {
-            Some(accent_dim())
+            Some(tokens().accent_selected)
         } else {
             None
         }
@@ -486,7 +486,7 @@ pub fn press_state_toggle(
 
     let visuals = ui.style().interact(&response);
     let track_fill = if matches!(*state, PressState::Down) {
-        accent()
+        tokens().accent
     } else {
         visuals.bg_fill
     };

@@ -373,7 +373,7 @@ fn paint_choose(ctx: &egui::Context, apps: &mut AppList, notice: &str) -> Choice
     paint_bar(ctx, |ui| {
         ui.label(egui::RichText::new(crate::app_shot::CHOOSE_HEADING).strong());
         if !notice.is_empty() {
-            ui.colored_label(theme::error_fg(), notice);
+            ui.colored_label(theme::tokens().danger, notice);
         }
         let shot = apps.show(ui, "screen_pick_app", Some(ui.available_width()));
         let mut choice = cancel_row(ui);
@@ -508,7 +508,7 @@ fn paint_pick(
             });
 
             let painter = ui.painter();
-            painter.rect_filled(rect, 0.0, theme::capture_underlay());
+            painter.rect_filled(rect, 0.0, theme::tokens().capture_underlay);
             painter.image(texture.id(), image, unit_uv(), Color32::WHITE);
             let to_screen = |p: Pos2| image.min + p.to_vec2() / px_per_point;
             match selection {
@@ -591,8 +591,8 @@ fn paint_bar(ctx: &egui::Context, add: impl FnOnce(&mut egui::Ui) -> Choice) -> 
         .fixed_pos(egui::pos2(content.center().x, content.bottom() - MARGIN))
         .show(ctx, |ui| {
             egui::Frame::NONE
-                .fill(theme::overlay_panel_fill())
-                .stroke(egui::Stroke::new(HAIRLINE, theme::accent()))
+                .fill(theme::tokens().overlay_panel)
+                .stroke(egui::Stroke::new(HAIRLINE, theme::tokens().accent))
                 .corner_radius(egui::CornerRadius::same(PANEL_CORNER))
                 .show(ui, |ui| {
                     ui.set_width((width - f32::from(BAR_PAD) * 2.0 - HAIRLINE * 2.0).max(1.0));
@@ -625,8 +625,8 @@ fn unit_uv() -> Rect {
 
 fn outline_strokes() -> [egui::Stroke; 2] {
     [
-        egui::Stroke::new(OUTLINE_UNDERLAY, theme::capture_underlay()),
-        egui::Stroke::new(HAIRLINE, theme::accent()),
+        egui::Stroke::new(OUTLINE_UNDERLAY, theme::tokens().capture_underlay),
+        egui::Stroke::new(HAIRLINE, theme::tokens().accent),
     ]
 }
 
@@ -639,7 +639,7 @@ fn paint_crosshair(painter: &egui::Painter, image: Rect, at: Pos2) {
 }
 
 fn paint_area(painter: &egui::Painter, area: Rect) {
-    painter.rect_filled(area, 0.0, theme::accent_dim());
+    painter.rect_filled(area, 0.0, theme::tokens().accent_selected);
     for stroke in outline_strokes() {
         painter.rect_stroke(area, 0.0, stroke, egui::StrokeKind::Middle);
     }
@@ -671,13 +671,13 @@ fn paint_loupe(
         egui::pos2(point.x / size.x, point.y / size.y),
         egui::vec2(span / size.x, span / size.y),
     );
-    painter.rect_filled(loupe, LOUPE_CORNER, theme::capture_underlay());
+    painter.rect_filled(loupe, LOUPE_CORNER, theme::tokens().capture_underlay);
     painter.image(texture.id(), loupe, uv, Color32::WHITE);
     paint_crosshair(painter, loupe, loupe.center());
     painter.rect_stroke(
         loupe,
         LOUPE_CORNER,
-        egui::Stroke::new(LOUPE_STROKE, theme::accent()),
+        egui::Stroke::new(LOUPE_STROKE, theme::tokens().accent),
         egui::StrokeKind::Outside,
     );
 }

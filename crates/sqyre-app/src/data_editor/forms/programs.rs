@@ -319,7 +319,7 @@ fn paint_running_program_row(
                     sqyre_ui::widgets::IconButton::new(
                         egui_phosphor::regular::ERASER,
                         "Clear",
-                        has_bound.then_some(sqyre_ui::theme::MACRO_STOP),
+                        has_bound.then_some(sqyre_ui::theme::tokens().run_stop),
                     ),
                 )
                 .clicked()

@@ -60,7 +60,10 @@ impl eframe::App for SandboxApp {
                 ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
             }
             if let Some(name) = &self.last_click {
-                ui.colored_label(sqyre_ui::theme::ok_fg(), format!("last click → {name}"));
+                ui.colored_label(
+                    sqyre_ui::theme::tokens().success,
+                    format!("last click → {name}"),
+                );
             }
         });
 

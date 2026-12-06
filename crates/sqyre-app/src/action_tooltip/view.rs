@@ -346,7 +346,7 @@ pub(crate) fn show_action_view_tip(
                                         known_vars,
                                         is_dark,
                                         if p.minimal() == CoordinateRef::UNSET_LABEL {
-                                            sqyre_ui::theme::warn_fg()
+                                            sqyre_ui::theme::tokens().warning
                                         } else {
                                             ui.visuals().text_color()
                                         },

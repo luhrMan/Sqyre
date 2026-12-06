@@ -1,234 +1,284 @@
-//! Brand and semantic color tokens for the app.
+//! The Sqyre token palette, radius scale, and stroke scale.
 //!
-//! Shared brand colors live in [`crate::theme`]; this module re-exports them
-//! and adds app-only preview / selection / picker fills.
-//!
-//! Spacing tokens were removed; egui owns spacing. Re-introduce spacing per
-//! role explicitly where needed (see `docs/examples/ui/spacing-roles.md`).
+//! One [`Tokens`] value holds every design color; [`tokens`] builds it from the
+//! active accent. Names and values match the Sqyre design system's
+//! `tokens.json` (kebab-case there, snake_case here). Action category colors
+//! are user-overridable and live in [`crate::model`] instead.
 
 use egui::{Color32, Stroke};
 
-use super::{accent, error_fg, rgba, warn_fg, MACRO_START, MACRO_STOP};
+use super::live_accent;
 
-/// Dark scrim behind preview overlay chips / editors.
-pub fn preview_scrim() -> Color32 {
-    rgba([16, 16, 16, 170])
+/// Gray 240: hovered text, headings, text on dark fills ([`super::contrast_fg`]).
+pub(super) const TEXT_STRONG: Color32 = Color32::from_gray(240);
+/// Text on fills brighter than Rec.601 luminance 140 ([`super::contrast_fg`]).
+pub(super) const TEXT_ON_LIGHT: Color32 = Color32::from_gray(30);
+
+/// egui controls: buttons, checkboxes, text fields, numeric steppers.
+pub const RADIUS_XS: u8 = 2;
+/// Section frames, icon-button hover chrome, keyboard focus ring, loupe frame.
+pub const RADIUS_SM: u8 = 4;
+/// Pills, tag chips, action badges, windows, menus, popups, overlay bars.
+pub const RADIUS_MD: u8 = 6;
+/// Main window border and floating overlay buttons.
+pub const RADIUS_LG: u8 = 8;
+
+/// Frames, separators, hover strokes, window border.
+pub const STROKE_HAIRLINE: f32 = 1.0;
+/// Validation outlines, include/exclude tag outline, monitor outline.
+pub const STROKE_MARK: f32 = 1.5;
+/// Keyboard focus ring, selection stroke, text cursor, loupe frame.
+pub const STROKE_FOCUS: f32 = 2.0;
+
+const _: () = assert!(RADIUS_XS < RADIUS_SM && RADIUS_SM < RADIUS_MD && RADIUS_MD < RADIUS_LG);
+const _: () = assert!(STROKE_HAIRLINE < STROKE_MARK && STROKE_MARK < STROKE_FOCUS);
+
+/// Every Sqyre design color, resolved against the active accent.
+///
+/// Rules (see the design system README): the accent ramp marks focus, hover,
+/// and selection only; status colors mark status only; `canvas*` and `viz_*`
+/// belong to imagery, never to chrome.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Tokens {
+    /// Sqyre gold, independent of the user's accent (brand mark, defaults).
+    pub brand_gold: Color32,
+    /// Text on [`Self::accent_selected`]; overlay button glyph default.
+    pub brand_cream: Color32,
+
+    /// Active accent: window stroke, hover/active strokes, links, cursor, focus.
+    pub accent: Color32,
+    /// Section frame fill (α 13).
+    pub accent_wash: Color32,
+    /// Tag chips, hovered weak fill, related-row owner highlight (α 28).
+    pub accent_tint: Color32,
+    /// Hovered widget fill (α 0x35).
+    pub accent_hover: Color32,
+    /// Selection fill, selected rows and grid cells, frame stroke (α 0x40).
+    pub accent_selected: Color32,
+    /// Pressed widget fill (α 0x50).
+    pub accent_pressed: Color32,
+    /// Separators, panel splitters, open-widget stroke, window border (α 0x80).
+    pub accent_line: Color32,
+
+    /// Text field and other input wells.
+    pub surface_sunken: Color32,
+    /// Window and panel fill.
+    pub surface: Color32,
+    /// Open combo / menu button fill.
+    pub surface_raised: Color32,
+    /// Resting button fill; neutral hairline.
+    pub control: Color32,
+    /// Hovered control fill when the accent wash is not used.
+    pub control_hover: Color32,
+    /// Pressed control fill.
+    pub control_pressed: Color32,
+    /// Labels, captions, dim states.
+    pub text_muted: Color32,
+    /// Interactive text.
+    pub text: Color32,
+    /// Hovered text, headings, text on dark fills.
+    pub text_strong: Color32,
+    /// Text on light fills.
+    pub text_on_light: Color32,
+
+    /// Error text and invalid strokes.
+    pub danger: Color32,
+    /// Invalid tree row background.
+    pub danger_tint: Color32,
+    /// Warning advisories, unresolved refs.
+    pub warning: Color32,
+    /// OK status line text.
+    pub success: Color32,
+    /// Execution progress sweep behind a running row.
+    pub success_tint: Color32,
+    /// Start macro / add controls, include (`+`) outline.
+    pub run_start: Color32,
+    /// Image Search include section fill.
+    pub run_start_tint: Color32,
+    /// Stop macro / remove controls.
+    pub run_stop: Color32,
+    /// Image Search exclude section fill.
+    pub run_stop_tint: Color32,
+    /// Execution cursor and other non-accent "where it is" markers.
+    pub info: Color32,
+    /// Execution cursor row; selections drawn over imagery.
+    pub info_tint: Color32,
+    /// Strokes over screenshots: collection bounds, cell selection, OCR boxes.
+    pub info_line: Color32,
+    /// Numbers, booleans, `null` in the YAML Macro Builder.
+    pub syntax_literal: Color32,
+
+    /// Backing under a capture; monitor-map desktop.
+    pub canvas: Color32,
+    /// Monitor fill; preview status / unavailable placeholders.
+    pub canvas_raised: Color32,
+    /// Monitor outline.
+    pub canvas_line: Color32,
+    /// Captions on canvas, monitor labels.
+    pub canvas_label: Color32,
+    /// Transparency checkerboard light square.
+    pub checker_light: Color32,
+    /// Transparency checkerboard dark square.
+    pub checker_dark: Color32,
+    /// Behind preview chips and in-image editors.
+    pub scrim: Color32,
+    /// Behind labels painted on screenshots.
+    pub scrim_label: Color32,
+    /// Floating macro / recording overlay panel.
+    pub overlay_panel: Color32,
+    /// Underlay behind captures and capture outlines (reads over any image).
+    pub capture_underlay: Color32,
+
+    /// MatchCheck best match passing (visualization only).
+    pub viz_pass: Color32,
+    /// MatchCheck best match below tolerance (visualization only).
+    pub viz_fail: Color32,
+    /// MatchCheck secondary within tolerance (visualization only).
+    pub viz_within: Color32,
 }
 
-/// Muted in-image annotation stroke (OCR boxes) — secondary to gold find marks.
-pub fn annotation_stroke() -> Stroke {
-    Stroke::new(1.0, Color32::from_rgb(90, 150, 200))
+/// `[r, g, b]` of `c` at alpha `a` (unmultiplied).
+fn with_alpha(c: Color32, a: u8) -> Color32 {
+    Color32::from_rgba_unmultiplied(c.r(), c.g(), c.b(), a)
 }
 
-/// Dim / not-required eligibility text (permissions panel).
-pub fn muted_fg() -> Color32 {
-    Color32::from_gray(140)
+/// The palette for this frame. Cheap: build it where you paint.
+pub fn tokens() -> Tokens {
+    let accent = live_accent();
+    let danger = Color32::from_rgb(220, 80, 80);
+    let run_start = Color32::from_rgb(0x36, 0xa2, 0x58);
+    let run_stop = Color32::from_rgb(0xe4, 0x41, 0x34);
+    let info = Color32::from_rgb(90, 160, 240);
+    Tokens {
+        brand_gold: super::BRAND_GOLD,
+        brand_cream: Color32::from_rgb(0xf5, 0xe6, 0xc0),
+
+        accent,
+        accent_wash: with_alpha(accent, 13),
+        accent_tint: with_alpha(accent, 28),
+        accent_hover: with_alpha(accent, 0x35),
+        accent_selected: with_alpha(accent, 0x40),
+        accent_pressed: with_alpha(accent, 0x50),
+        accent_line: with_alpha(accent, 0x80),
+
+        surface_sunken: Color32::from_gray(10),
+        surface: Color32::from_gray(27),
+        surface_raised: Color32::from_gray(45),
+        control: Color32::from_gray(60),
+        control_hover: Color32::from_gray(70),
+        control_pressed: Color32::from_gray(55),
+        text_muted: Color32::from_gray(140),
+        text: Color32::from_gray(180),
+        text_strong: TEXT_STRONG,
+        text_on_light: TEXT_ON_LIGHT,
+
+        danger,
+        danger_tint: with_alpha(danger, 45),
+        warning: Color32::from_rgb(220, 160, 60),
+        success: Color32::from_rgb(80, 160, 80),
+        success_tint: Color32::from_rgba_unmultiplied(90, 200, 130, 90),
+        run_start,
+        run_start_tint: with_alpha(run_start, 40),
+        run_stop,
+        run_stop_tint: with_alpha(run_stop, 40),
+        info,
+        info_tint: with_alpha(info, 70),
+        info_line: Color32::from_rgb(120, 180, 255),
+        syntax_literal: Color32::from_rgb(110, 160, 230),
+
+        canvas: Color32::from_gray(20),
+        canvas_raised: Color32::from_gray(36),
+        canvas_line: Color32::from_gray(90),
+        canvas_label: Color32::from_gray(200),
+        checker_light: Color32::from_gray(200),
+        checker_dark: Color32::from_gray(120),
+        scrim: Color32::from_rgba_unmultiplied(16, 16, 16, 170),
+        scrim_label: Color32::from_rgba_unmultiplied(0, 0, 0, 150),
+        overlay_panel: Color32::from_rgba_unmultiplied(20, 18, 14, 230),
+        capture_underlay: Color32::BLACK,
+
+        viz_pass: Color32::from_rgb(80, 255, 120),
+        viz_fail: Color32::from_rgb(255, 200, 60),
+        viz_within: Color32::from_rgb(120, 230, 180),
+    }
 }
 
-/// Numbers, booleans and `null` in the YAML Macro Builder editor.
-pub fn syntax_literal() -> Color32 {
-    Color32::from_rgb(110, 160, 230)
-}
+impl Tokens {
+    /// Inner card / preview frame: hairline in [`Self::accent_selected`].
+    pub fn frame_stroke(&self) -> Stroke {
+        Stroke::new(STROKE_HAIRLINE, self.accent_selected)
+    }
 
-/// Semi-opaque black behind labels on preview imagery.
-pub fn preview_label_dim() -> Color32 {
-    rgba([0, 0, 0, 150])
-}
+    /// Separators, panel splitters, main window border: hairline in [`Self::accent_line`].
+    pub fn split_stroke(&self) -> Stroke {
+        Stroke::new(STROKE_HAIRLINE, self.accent_line)
+    }
 
-// --- Preview / MatchCheck visualization tokens (not status chrome) ---
-// Analysis overlays keep distinct hues so pass/fail/within remain readable on
-// heatmaps. Status text and destructive accents must use `error_fg` / `warn_fg`
-// / `ok_fg` / `MACRO_*` instead of copying these RGB values.
+    /// Keyboard focus ring and selected card / row outline.
+    pub fn focus_stroke(&self) -> Stroke {
+        Stroke::new(STROKE_FOCUS, self.accent)
+    }
 
-/// Red grid / outline stroke on image previews (viz; aliases [`error_fg`]).
-pub fn preview_grid_stroke() -> Color32 {
-    error_fg()
-}
+    /// Marks drawn over screenshots (OCR boxes, collection bounds).
+    pub fn image_mark_stroke(&self) -> Stroke {
+        Stroke::new(STROKE_HAIRLINE, self.info_line)
+    }
 
-/// Warn stroke / label on preview atlas (unresolved collections).
-pub fn preview_warn_stroke() -> Color32 {
-    warn_fg()
-}
-
-/// Soft blue fill for collection bounds on atlas preview.
-pub fn preview_selection_fill() -> Color32 {
-    rgba([60, 100, 160, 60])
-}
-
-/// Blue stroke for collection bounds on atlas preview.
-pub fn preview_selection_stroke() -> Color32 {
-    Color32::from_rgb(120, 180, 255)
-}
-
-/// Best / passing match marker (MatchCheck viz).
-pub fn match_pass_fg() -> Color32 {
-    Color32::from_rgb(80, 255, 120)
-}
-
-/// Best match below tolerance (MatchCheck viz).
-pub fn match_fail_fg() -> Color32 {
-    Color32::from_rgb(255, 200, 60)
-}
-
-/// Secondary match within tolerance (MatchCheck viz).
-pub fn match_within_fg() -> Color32 {
-    Color32::from_rgb(120, 230, 180)
-}
-
-// --- Preview viewport / monitor-map fills ---
-// Dark neutrals backing rendered captures; distinct from panel chrome fills so
-// imagery reads as canvas, not UI surface.
-
-/// Backing painted under a shown capture inside an image viewport.
-pub fn preview_viewport_fill() -> Color32 {
-    Color32::from_gray(20)
-}
-
-/// Viewport fill when no image is available (behind the caption text).
-pub fn preview_unavailable_fill() -> Color32 {
-    Color32::from_gray(40)
-}
-
-/// Caption text on [`preview_unavailable_fill`].
-pub fn preview_unavailable_fg() -> Color32 {
-    Color32::LIGHT_GRAY
-}
-
-/// Status/error placeholder frame fill inside preview tips.
-pub fn preview_status_fill() -> Color32 {
-    Color32::from_gray(28)
-}
-
-/// Light square of the checkerboard under image previews (transparency cue).
-pub fn preview_checker_light() -> Color32 {
-    Color32::from_gray(200)
-}
-
-/// Dark square of the checkerboard under image previews (transparency cue).
-pub fn preview_checker_dark() -> Color32 {
-    Color32::from_gray(120)
-}
-
-/// Monitor-map desktop background.
-pub fn preview_monitor_bg() -> Color32 {
-    Color32::from_gray(22)
-}
-
-/// Monitor-map monitor fill.
-pub fn preview_monitor_fill() -> Color32 {
-    Color32::from_gray(36)
-}
-
-/// Monitor-map monitor outline.
-pub fn preview_monitor_stroke() -> Stroke {
-    Stroke::new(1.5, Color32::from_gray(90))
-}
-
-/// Monitor-map monitor label.
-pub fn preview_monitor_label() -> Color32 {
-    Color32::from_gray(200)
-}
-
-/// Label text painted over [`preview_label_dim`] chips.
-pub fn preview_label_fg() -> Color32 {
-    Color32::WHITE
-}
-
-/// Plain text painted inside the dark var-overlay edit field.
-pub fn preview_plain_fg() -> Color32 {
-    Color32::from_gray(230)
-}
-
-/// Underlay behind screen captures and capture outlines (must read over any image).
-pub fn capture_underlay() -> Color32 {
-    Color32::BLACK
-}
-
-/// Selected card / list stroke (active accent).
-pub fn selection_stroke() -> Stroke {
-    Stroke::new(2.0, accent())
-}
-
-/// Soft accent tint for related-row owner highlight.
-pub fn highlight_owner_fill() -> Color32 {
-    let c = accent();
-    rgba([c.r(), c.g(), c.b(), 0x28])
-}
-
-/// Soft error tint behind invalid tree rows (from [`error_fg`]).
-pub fn highlight_invalid_fill() -> Color32 {
-    let c = error_fg();
-    Color32::from_rgba_unmultiplied(c.r(), c.g(), c.b(), 45)
-}
-
-/// Soft green tint behind an Image Search include (`+`) tag section.
-pub fn tag_include_fill() -> Color32 {
-    Color32::from_rgba_unmultiplied(MACRO_START.r(), MACRO_START.g(), MACRO_START.b(), 40)
-}
-
-/// Soft red tint behind an Image Search exclude (`−`) tag section.
-pub fn tag_exclude_fill() -> Color32 {
-    Color32::from_rgba_unmultiplied(MACRO_STOP.r(), MACRO_STOP.g(), MACRO_STOP.b(), 40)
-}
-
-/// Soft blue fill for execution cursor row.
-pub fn highlight_cursor_fill() -> Color32 {
-    rgba([90, 160, 240, 70])
-}
-
-/// Soft green fill for execution progress overlay.
-pub fn highlight_progress_fill() -> Color32 {
-    rgba([90, 200, 130, 90])
-}
-
-/// Icon-grid selected cell fill.
-pub fn picker_selected_fill() -> Color32 {
-    rgba([80, 160, 100, 60])
-}
-
-/// Icon-grid selected cell stroke.
-pub fn picker_selected_stroke() -> Color32 {
-    Color32::from_rgb(60, 140, 80)
-}
-
-/// DnD drop-target hover stroke on icon grid.
-pub fn picker_drop_stroke() -> Color32 {
-    Color32::from_rgb(80, 140, 200)
-}
-
-/// Collection cell selection fill.
-pub fn cell_selection_fill() -> Color32 {
-    rgba([60, 160, 255, 70])
-}
-
-/// Collection cell selection stroke.
-pub fn cell_selection_stroke() -> Color32 {
-    Color32::from_rgb(40, 140, 255)
+    /// Monitor outline on the monitor map.
+    pub fn monitor_stroke(&self) -> Stroke {
+        Stroke::new(STROKE_MARK, self.canvas_line)
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::theme::{ok_fg, PRIMARY};
 
     #[test]
-    fn primary_is_sqyre_yellow() {
-        assert_eq!(PRIMARY, Color32::from_rgb(220, 157, 46));
-        assert_eq!(PRIMARY.to_array(), [0xdc, 0x9d, 0x2e, 0xff]);
+    fn accent_ramp_is_one_hue_at_fixed_alphas() {
+        let t = tokens();
+        let ramp = [
+            t.accent_wash,
+            t.accent_tint,
+            t.accent_hover,
+            t.accent_selected,
+            t.accent_pressed,
+            t.accent_line,
+        ];
+        let alphas: Vec<u8> = ramp.iter().map(|c| c.a()).collect();
+        assert_eq!(alphas, [13, 28, 0x35, 0x40, 0x50, 0x80]);
+        for c in ramp {
+            let [r, g, b, a] = c.to_srgba_unmultiplied();
+            assert_eq!(
+                Color32::from_rgba_unmultiplied(r, g, b, a),
+                with_alpha(t.accent, a)
+            );
+        }
     }
 
     #[test]
-    fn status_and_destructive_accents_share_semantic_helpers() {
-        assert_eq!(preview_grid_stroke(), error_fg());
-        assert_eq!(preview_warn_stroke(), warn_fg());
-        let err = error_fg();
-        assert_eq!(
-            highlight_invalid_fill(),
-            Color32::from_rgba_unmultiplied(err.r(), err.g(), err.b(), 45)
-        );
-        // MatchCheck viz tokens stay distinct from status chrome.
-        assert_ne!(match_pass_fg(), ok_fg());
-        assert_ne!(match_fail_fg(), warn_fg());
-        assert_ne!(match_fail_fg(), error_fg());
+    fn selection_family_is_accent_and_imagery_family_is_info() {
+        let t = tokens();
+        assert_eq!(t.focus_stroke().color, t.accent);
+        assert_eq!(t.image_mark_stroke().color, t.info_line);
+        assert_ne!(t.info, t.accent);
+    }
+
+    #[test]
+    fn status_and_viz_stay_distinct() {
+        let t = tokens();
+        assert_ne!(t.danger, t.warning);
+        assert_ne!(t.warning, t.success);
+        assert_ne!(t.viz_pass, t.success);
+        assert_ne!(t.viz_fail, t.warning);
+        assert_ne!(t.viz_fail, t.danger);
+    }
+
+    #[test]
+    fn danger_tint_and_run_tints_derive_from_their_base() {
+        let t = tokens();
+        assert_eq!(t.danger_tint, with_alpha(t.danger, 45));
+        assert_eq!(t.run_start_tint, with_alpha(t.run_start, 40));
+        assert_eq!(t.run_stop_tint, with_alpha(t.run_stop, 40));
     }
 }

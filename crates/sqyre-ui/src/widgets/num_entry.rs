@@ -6,7 +6,7 @@
 //! click — one wheel line per step — without scrolling a parent pane.
 
 use crate::assets;
-use crate::theme::{accent, accent_dim};
+use crate::theme::tokens;
 use egui::{
     self, Atom, Atoms, IntoAtoms, Key, Modifiers, Response, Sense, Stroke, TextureHandle,
     TextureOptions, Ui, Widget, WidgetInfo, WidgetType,
@@ -532,10 +532,10 @@ pub fn paint_steppers(
 
     for (zone, resp, up_flag) in [(up_rect, up, true), (down_rect, down, false)] {
         if enabled && (resp.hovered() || resp.is_pointer_button_down_on() || resp.has_focus()) {
-            painter.rect_filled(zone, 2.0, accent_dim());
+            painter.rect_filled(zone, 2.0, tokens().accent_selected);
         }
         let glyph_color = if enabled {
-            accent()
+            tokens().accent
         } else {
             ui.visuals().weak_text_color()
         };
@@ -573,7 +573,7 @@ pub fn paint_steppers(
             painter.rect_stroke(
                 zone.shrink(0.5),
                 egui::CornerRadius::same(2),
-                Stroke::new(1.0, accent()),
+                Stroke::new(1.0, tokens().accent),
                 egui::StrokeKind::Inside,
             );
         }

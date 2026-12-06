@@ -1173,14 +1173,14 @@ impl SqyreApp {
 }
 
 fn paint_window_border(ctx: &egui::Context) {
-    let stroke = theme::window_border_stroke();
+    let stroke = theme::tokens().split_stroke();
     ctx.layer_painter(egui::LayerId::new(
         egui::Order::Foreground,
         egui::Id::new("sqyre_window_border"),
     ))
     .rect_stroke(
         ctx.content_rect(),
-        theme::WINDOW_BORDER_RADIUS,
+        f32::from(theme::RADIUS_LG),
         stroke,
         egui::StrokeKind::Inside,
     );

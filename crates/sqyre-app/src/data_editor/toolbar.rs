@@ -45,7 +45,7 @@ impl DataEditor {
             egui_phosphor::regular::FUNNEL,
             "List scope",
             (self.nav.search_scope != SearchScope::SelectedProgram)
-                .then_some(sqyre_ui::theme::accent()),
+                .then_some(sqyre_ui::theme::tokens().accent),
         ));
         let mut scope = self.nav.search_scope;
         sqyre_ui::widgets::context_menu_popup(
@@ -70,7 +70,7 @@ impl DataEditor {
     /// (so the caller can focus the freshly-shown field).
     fn ui_search_toggle(&mut self, ui: &mut egui::Ui) -> bool {
         let (tip, color) = if self.nav.search_open {
-            ("Hide search", Some(sqyre_ui::theme::accent()))
+            ("Hide search", Some(sqyre_ui::theme::tokens().accent))
         } else {
             ("Search this tab's list", None)
         };
@@ -104,7 +104,7 @@ impl DataEditor {
                 sqyre_ui::widgets::IconButton::new(
                     egui_phosphor::regular::PERSON_SIMPLE_RUN,
                     sqyre_ui::help_text::ED_ADD_ALL_PROGRAMS,
-                    Some(sqyre_ui::theme::MACRO_START),
+                    Some(sqyre_ui::theme::tokens().run_start),
                 ),
             )
             .clicked()
@@ -130,7 +130,7 @@ impl DataEditor {
             egui_phosphor::regular::SORT_ASCENDING,
             "Sort items",
             (settings.ui.data_editor_items_sort != Sort::NameAsc)
-                .then_some(sqyre_ui::theme::accent()),
+                .then_some(sqyre_ui::theme::tokens().accent),
         ));
         // `Popup` (not `Menu`) kind + `parent_popup`: picking a radio,
         // editing the tag chips, clicking a tag suggestion, or using a

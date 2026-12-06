@@ -430,7 +430,7 @@ impl MacroYamlBuilderUi {
                         sqyre_ui::widgets::IconButton::new(
                             egui_phosphor::regular::PLUS,
                             ht::YAML_IMPORT_NEW,
-                            Some(sqyre_ui::theme::MACRO_START),
+                            Some(sqyre_ui::theme::tokens().run_start),
                         ),
                     )
                     .clicked()

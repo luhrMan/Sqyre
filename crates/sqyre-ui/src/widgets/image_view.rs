@@ -196,8 +196,8 @@ fn transparency_texture(ctx: &egui::Context) -> egui::TextureHandle {
         return tex;
     }
     let (light, dark) = (
-        crate::theme::preview_checker_light(),
-        crate::theme::preview_checker_dark(),
+        crate::theme::tokens().checker_light,
+        crate::theme::tokens().checker_dark,
     );
     let tex = ctx.load_texture(
         TRANSPARENCY_TEX_NAME,

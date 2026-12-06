@@ -58,7 +58,7 @@ impl PreviewTooltipCache {
         let desired = panel_viewport_size(ui);
         let (rect, _) = ui.allocate_exact_size(desired, egui::Sense::hover());
         ui.painter()
-            .rect_filled(rect, 4.0, sqyre_ui::theme::preview_status_fill());
+            .rect_filled(rect, 4.0, sqyre_ui::theme::tokens().canvas_raised);
         let body = rect.shrink(12.0);
         let combo_w = (body.width() - 8.0).clamp(120.0, 360.0);
         ui.scope_builder(egui::UiBuilder::new().max_rect(body), |ui| {
@@ -86,7 +86,7 @@ impl PreviewTooltipCache {
         if self.shot.capture.is_some() {
             ui.label(self.shot.status.as_str());
         } else if !self.shot.status.is_empty() {
-            ui.colored_label(sqyre_ui::theme::error_fg(), self.shot.status.as_str());
+            ui.colored_label(sqyre_ui::theme::tokens().danger, self.shot.status.as_str());
         }
     }
 
@@ -210,11 +210,11 @@ fn paint_preview_status_waking(ui: &mut egui::Ui, caption: &str, err: &str, waki
     );
     let (rect, _) = ui.allocate_exact_size(box_size, egui::Sense::click());
     ui.painter()
-        .rect_filled(rect, 4.0, sqyre_ui::theme::preview_status_fill());
+        .rect_filled(rect, 4.0, sqyre_ui::theme::tokens().canvas_raised);
     if waking {
         paint_wake_spinner(ui, rect);
     } else {
-        paint_preview_message(ui, rect, err, sqyre_ui::theme::error_fg(), 0.0);
+        paint_preview_message(ui, rect, err, sqyre_ui::theme::tokens().danger, 0.0);
     }
     ui.add(egui::Label::new(caption).wrap());
 }
@@ -238,7 +238,7 @@ fn paint_wake_spinner(ui: &mut egui::Ui, rect: egui::Rect) {
     resp.on_hover_text(sqyre_ui::help_text::CAPTURE_WAKE);
     if ui.is_rect_visible(at) {
         let glyph = egui::Rect::from_center_size(at.center(), at.size() * 0.92);
-        sqyre_ui::widgets::paint_trace_spinner(ui, glyph, sqyre_ui::theme::accent());
+        sqyre_ui::widgets::paint_trace_spinner(ui, glyph, sqyre_ui::theme::tokens().accent);
         ui.ctx()
             .request_repaint_after(sqyre_ui::widgets::SPINNER_TICK);
     }
@@ -320,7 +320,7 @@ pub(super) fn paint_preview_panel_image(
     let content = image_view::image_content_rect(viewport, image_size, view.zoom, view.pan);
     {
         let painter = ui.painter_at(viewport);
-        painter.rect_filled(viewport, 0.0, sqyre_ui::theme::preview_viewport_fill());
+        painter.rect_filled(viewport, 0.0, sqyre_ui::theme::tokens().canvas);
         image_view::paint_checkerboard(
             &painter,
             content,
@@ -350,7 +350,7 @@ pub(super) fn paint_preview_panel_placeholder(
     // the middle is what opens the error (see `attach_preview_error_icon`).
     let (rect, _) = ui.allocate_exact_size(desired, egui::Sense::hover());
     ui.painter()
-        .rect_filled(rect, 4.0, sqyre_ui::theme::preview_status_fill());
+        .rect_filled(rect, 4.0, sqyre_ui::theme::tokens().canvas_raised);
     if err == CAPTURE_PENDING {
         paint_wake_spinner(ui, rect);
     } else {
@@ -372,7 +372,7 @@ fn paint_blinking_marker(painter: &egui::Painter, content: egui::Rect, marker: P
     if !sqyre_ui::widgets::image_view::preview_marker_blink_on(painter.ctx()) {
         return;
     }
-    let color = sqyre_ui::theme::preview_grid_stroke();
+    let color = sqyre_ui::theme::tokens().danger;
     let (sx, sy) = marker_scale(content, marker);
     let scale = (sx + sy) * 0.5;
     let stroke_px = match marker {
@@ -742,7 +742,7 @@ mod tests {
             src_h: 100,
         };
         let shapes = paint_marker_at(0.0, marker);
-        let color = sqyre_ui::theme::preview_grid_stroke();
+        let color = sqyre_ui::theme::tokens().danger;
         let outline = shapes.iter().find_map(|c| match &c.shape {
             egui::Shape::Rect(r) if r.stroke.color == color => Some(r),
             _ => None,
@@ -770,7 +770,7 @@ mod tests {
         };
         let content = egui::Rect::from_min_size(egui::pos2(10.0, 20.0), egui::vec2(100.0, 100.0));
         let shapes = paint_marker_in(0.0, content, marker);
-        let color = sqyre_ui::theme::preview_grid_stroke();
+        let color = sqyre_ui::theme::tokens().danger;
         let circle = shapes.iter().find_map(|c| match &c.shape {
             egui::Shape::Circle(circle) if circle.stroke.color == color => Some(circle),
             _ => None,

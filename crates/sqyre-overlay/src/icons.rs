@@ -273,7 +273,7 @@ pub(crate) fn icon_glyph_button(
         rect,
         icon.glyph,
         glyph_font_id((size * 0.48).round()),
-        sqyre_ui::theme::accent(),
+        sqyre_ui::theme::tokens().accent,
     );
     response.on_hover_text(icon.label)
 }
@@ -323,16 +323,16 @@ fn paint_overlay_chrome(
 
 fn paint_picker_chrome(ui: &mut egui::Ui, rect: egui::Rect, selected: bool, hovered: bool) {
     let fill = if selected {
-        sqyre_ui::theme::accent_dim()
+        sqyre_ui::theme::tokens().accent_selected
     } else if hovered {
-        sqyre_ui::theme::chip_fill()
+        sqyre_ui::theme::tokens().accent_tint
     } else {
-        sqyre_ui::theme::frame_fill()
+        sqyre_ui::theme::tokens().accent_wash
     };
     let stroke = if selected || hovered {
-        egui::Stroke::new(1.5, sqyre_ui::theme::accent())
+        egui::Stroke::new(1.5, sqyre_ui::theme::tokens().accent)
     } else {
-        sqyre_ui::theme::inner_stroke()
+        sqyre_ui::theme::tokens().frame_stroke()
     };
     ui.painter()
         .rect_filled(rect, egui::CornerRadius::same(8), fill);
@@ -509,10 +509,10 @@ mod tests {
         let s = OverlayPaintStyle::from_config(&OverlayButtonConfig::new("style", ""));
         assert!((s.corner_radius - 8.0).abs() < f32::EPSILON);
         assert!((s.border_width - 1.5).abs() < f32::EPSILON);
-        assert_eq!(s.border, sqyre_ui::theme::PRIMARY);
+        assert_eq!(s.border, sqyre_ui::theme::BRAND_GOLD);
         assert_eq!(s.bg.a(), 0);
         assert_eq!(s.icon, Color32::from_rgb(0xf5, 0xe6, 0xc0));
-        assert_eq!(s.icon_hover, sqyre_ui::theme::PRIMARY);
+        assert_eq!(s.icon_hover, sqyre_ui::theme::BRAND_GOLD);
         assert!(!s.brand);
     }
 

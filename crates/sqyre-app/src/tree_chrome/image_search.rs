@@ -69,7 +69,7 @@ fn paint_target_thumb(
             size.x,
             size.y,
             3.0,
-            Some(sqyre_ui::theme::frame_fill()),
+            Some(sqyre_ui::theme::tokens().accent_wash),
         );
     } else {
         let chrome = ui.visuals().widgets.noninteractive;
@@ -193,14 +193,14 @@ pub(crate) fn paint_image_search_tag_filter_strip(
         {
             for group in &groups {
                 let fill = if group.include {
-                    sqyre_ui::theme::tag_include_fill()
+                    sqyre_ui::theme::tokens().run_start_tint
                 } else {
-                    sqyre_ui::theme::tag_exclude_fill()
+                    sqyre_ui::theme::tokens().run_stop_tint
                 };
                 let pill = if group.include {
-                    sqyre_ui::theme::MACRO_START
+                    sqyre_ui::theme::tokens().run_start
                 } else {
-                    sqyre_ui::theme::MACRO_STOP
+                    sqyre_ui::theme::tokens().run_stop
                 };
                 ui.allocate_ui_with_layout(
                     egui::vec2(slot, row_h),
@@ -330,9 +330,9 @@ pub(crate) fn paint_image_search_inclusion(
             };
             for group in &groups {
                 let fill = if group.include {
-                    sqyre_ui::theme::tag_include_fill()
+                    sqyre_ui::theme::tokens().run_start_tint
                 } else {
-                    sqyre_ui::theme::tag_exclude_fill()
+                    sqyre_ui::theme::tokens().run_stop_tint
                 };
                 egui::Frame::NONE
                     .fill(fill)
@@ -651,8 +651,8 @@ pub(crate) fn inclusion_test_input() -> egui::RawInput {
 /// Include (green) and exclude (red) blocks name the demo tags.
 #[cfg(test)]
 pub(crate) fn assert_painted_inclusion(shapes: &[egui::epaint::ClippedShape]) {
-    let include = sqyre_ui::theme::tag_include_fill();
-    let exclude = sqyre_ui::theme::tag_exclude_fill();
+    let include = sqyre_ui::theme::tokens().run_start_tint;
+    let exclude = sqyre_ui::theme::tokens().run_stop_tint;
     let mut saw_include = false;
     let mut saw_exclude = false;
     let mut texts = String::new();

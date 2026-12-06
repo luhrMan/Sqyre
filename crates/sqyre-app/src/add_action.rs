@@ -652,7 +652,7 @@ fn paint_tile_selection(painter: &egui::Painter, rect: egui::Rect) {
     painter.rect_stroke(
         rect,
         CornerRadius::same(5),
-        egui::Stroke::new(1.5, sqyre_ui::theme::accent()),
+        egui::Stroke::new(1.5, sqyre_ui::theme::tokens().accent),
         egui::StrokeKind::Inside,
     );
 }
@@ -870,7 +870,7 @@ mod tests {
             let (rect, _) = ui.allocate_exact_size(egui::vec2(96.0, 28.0), Sense::hover());
             paint_tile_selection(ui.painter(), rect);
         });
-        let accent = sqyre_ui::theme::accent();
+        let accent = sqyre_ui::theme::tokens().accent;
         let outside = out.shapes.iter().any(|clipped| match &clipped.shape {
             egui::Shape::Rect(rect) => {
                 rect.stroke.color == accent && rect.stroke_kind == egui::StrokeKind::Outside

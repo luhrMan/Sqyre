@@ -135,9 +135,9 @@ pub(super) fn coord_picker_row(
     let display = coord.display_label();
     let validation = coord_unset_validation(kind, coord);
     let color = if !validation.error.is_empty() {
-        theme::error_fg()
+        theme::tokens().danger
     } else if !validation.warning.is_empty() {
-        theme::warn_fg()
+        theme::tokens().warning
     } else {
         ui.visuals().text_color()
     };

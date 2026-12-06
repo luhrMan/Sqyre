@@ -246,7 +246,7 @@ fn menu_button(ui: &mut egui::Ui, text: impl Into<egui::WidgetText>, enabled: bo
 pub fn menu_item_danger(ui: &mut egui::Ui, label: &str, enabled: bool) -> bool {
     menu_button(
         ui,
-        egui::RichText::new(label).color(crate::theme::MACRO_STOP),
+        egui::RichText::new(label).color(crate::theme::tokens().run_stop),
         enabled,
     )
 }

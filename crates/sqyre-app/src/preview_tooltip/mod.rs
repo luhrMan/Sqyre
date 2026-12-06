@@ -385,7 +385,7 @@ impl PreviewTooltipCache {
             Err(EntityPreviewError::NonLiteral) => {
                 show_preview_hover_ui(response, |ui| {
                     ui.label(format!("{program}~{name}"));
-                    ui.colored_label(sqyre_ui::theme::error_fg(), LITERAL_COORDS_MSG);
+                    ui.colored_label(sqyre_ui::theme::tokens().danger, LITERAL_COORDS_MSG);
                 });
             }
             Err(EntityPreviewError::Missing) => {
@@ -442,7 +442,7 @@ impl PreviewTooltipCache {
                 if interactive {
                     sqyre_ui::widgets::error_icon(ui, &err.to_string());
                 } else {
-                    ui.colored_label(sqyre_ui::theme::error_fg(), err.to_string());
+                    ui.colored_label(sqyre_ui::theme::tokens().danger, err.to_string());
                 }
             }
         }

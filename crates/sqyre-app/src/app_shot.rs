@@ -197,7 +197,7 @@ impl AppList {
             Phase::Ready => None,
         };
         if let Some(message) = failed {
-            ui.colored_label(sqyre_ui::theme::error_fg(), message);
+            ui.colored_label(sqyre_ui::theme::tokens().danger, message);
             if ui.small_button("Try again").clicked() {
                 self.phase = Phase::Idle;
             }

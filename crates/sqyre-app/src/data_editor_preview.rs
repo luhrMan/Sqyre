@@ -79,7 +79,7 @@ pub(crate) fn paint_preview_floaters(
             egui::vec2(row_w + pad, side + pad),
         ),
         egui::CornerRadius::same(4),
-        theme::preview_scrim(),
+        theme::tokens().scrim,
     );
     let mut floats = ui.new_child(
         egui::UiBuilder::new()
@@ -214,11 +214,11 @@ pub(crate) fn paint_preview_coord_chip(
         (group, None)
     };
 
-    let fill = theme::preview_scrim();
+    let fill = theme::tokens().scrim;
     let radius = 4.0;
     ui.painter().rect_filled(edit_rect, radius, fill);
     let border = var_pills::entry_validation_stroke(validation)
-        .unwrap_or_else(|| egui::Stroke::new(1.5, theme::accent()));
+        .unwrap_or_else(|| egui::Stroke::new(1.5, theme::tokens().accent));
     ui.painter()
         .rect_stroke(edit_rect, radius, border, egui::StrokeKind::Outside);
 
@@ -254,7 +254,7 @@ pub(crate) fn paint_preview_coord_chip(
         ui.painter().rect_stroke(
             step,
             radius,
-            egui::Stroke::new(1.0, theme::accent()),
+            egui::Stroke::new(1.0, theme::tokens().accent),
             egui::StrokeKind::Inside,
         );
     }
@@ -264,7 +264,7 @@ pub(crate) fn paint_preview_coord_chip(
     let focus_editor = crate::num_or_var::take_var_focus(ui, mode_id);
 
     let resp = if show_overlay {
-        let plain_fg = theme::preview_plain_fg();
+        let plain_fg = theme::tokens().text_strong;
         let mut child = ui.new_child(egui::UiBuilder::new().max_rect(inner).layout(
             egui::Layout::centered_and_justified(egui::Direction::TopDown),
         ));
@@ -297,7 +297,7 @@ pub(crate) fn paint_preview_coord_chip(
             egui::Align2::CENTER_CENTER,
             n.to_string(),
             font,
-            theme::preview_plain_fg(),
+            theme::tokens().text_strong,
         );
         if resp.hovered() {
             ui.ctx().set_cursor_icon(egui::CursorIcon::ResizeHorizontal);
@@ -468,7 +468,7 @@ fn paint_preview_size_badge(ui: &egui::Ui, viewport: egui::Rect, lines: &[String
     let font = egui::TextStyle::Small.resolve(ui.style());
     let painter = ui.painter();
     let mut y = viewport.top() + 6.0;
-    let fill = theme::preview_scrim();
+    let fill = theme::tokens().scrim;
     for line in lines {
         let galley = painter.layout_no_wrap(line.clone(), font.clone(), egui::Color32::WHITE);
         let pad = egui::vec2(4.0, 2.0);
@@ -485,7 +485,12 @@ fn paint_preview_size_badge(ui: &egui::Ui, viewport: egui::Rect, lines: &[String
 
 /// 1px dim gold border around a Data Editor image preview.
 pub(crate) fn paint_preview_frame(painter: &egui::Painter, rect: egui::Rect) {
-    painter.rect_stroke(rect, 0.0, theme::inner_stroke(), egui::StrokeKind::Inside);
+    painter.rect_stroke(
+        rect,
+        0.0,
+        theme::tokens().frame_stroke(),
+        egui::StrokeKind::Inside,
+    );
 }
 
 /// Centered `⊗` for a failed preview, with `err` on hover, press, or tap.
@@ -500,7 +505,7 @@ pub(crate) fn attach_preview_error_icon(ui: &mut egui::Ui, rect: egui::Rect, err
         rect,
         egui_phosphor::regular::X_CIRCLE,
         egui::FontId::proportional(ui.text_style_height(&egui::TextStyle::Heading)),
-        sqyre_ui::theme::error_fg(),
+        sqyre_ui::theme::tokens().danger,
     );
     // Row height (`interact_size.y`) is shorter than a finger. The icon sits in
     // empty preview space, so the hit uses the wider interact axis.
@@ -585,7 +590,7 @@ pub(crate) fn paint_grid_overlay_painter(
     }
     let rows = rows.max(1) as f32;
     let cols = cols.max(1) as f32;
-    let stroke = egui::Stroke::new(1.0, theme::preview_grid_stroke());
+    let stroke = egui::Stroke::new(1.0, theme::tokens().danger);
     for i in 1..rows as i32 {
         let y = rect.top() + rect.height() * (i as f32) / rows;
         painter.hline(rect.x_range(), y, stroke);
@@ -883,12 +888,12 @@ pub(crate) fn paint_zoomable_atlas_preview(
     let small = egui::TextStyle::Small.resolve(ui.style());
     {
         let painter = ui.painter_at(viewport);
-        painter.rect_filled(viewport, 0.0, theme::preview_monitor_bg());
+        painter.rect_filled(viewport, 0.0, theme::tokens().canvas);
 
         // One rectangle per monitor with identity + size label.
-        let mon_fill = theme::preview_monitor_fill();
-        let mon_stroke = theme::preview_monitor_stroke();
-        let label_color = theme::preview_monitor_label();
+        let mon_fill = theme::tokens().canvas_raised;
+        let mon_stroke = theme::tokens().monitor_stroke();
+        let label_color = theme::tokens().canvas_label;
         for (i, &(mx, my, mw, mh)) in monitors.iter().enumerate() {
             let rect = egui::Rect::from_min_max(
                 to_screen(mx, my),
@@ -906,7 +911,7 @@ pub(crate) fn paint_zoomable_atlas_preview(
             );
             let chip =
                 egui::Rect::from_center_size(rect.center(), galley.size() + egui::vec2(10.0, 4.0));
-            painter.rect_filled(chip, 3.0, theme::preview_label_dim());
+            painter.rect_filled(chip, 3.0, theme::tokens().scrim_label);
             painter.galley(chip.min + egui::vec2(5.0, 2.0), galley.clone(), label_color);
             if galley.elided {
                 ui.interact(
@@ -918,14 +923,15 @@ pub(crate) fn paint_zoomable_atlas_preview(
             }
         }
 
-        let fill = theme::preview_selection_fill();
-        let enabled_stroke = egui::Stroke::new(1.5, theme::preview_selection_stroke());
+        let fill = theme::tokens().info_tint;
+        let enabled_stroke = egui::Stroke::new(1.5, theme::tokens().info_line);
         let disabled_stroke = egui::Stroke::new(
             1.5,
-            theme::preview_selection_stroke()
+            theme::tokens()
+                .info_line
                 .gamma_multiply(crate::tree_chrome::DISABLED_ROW_OPACITY),
         );
-        let arrow = egui::Stroke::new(2.0, theme::accent());
+        let arrow = egui::Stroke::new(2.0, theme::tokens().accent);
         let mut picked = None;
 
         for (i, node) in nodes.iter().enumerate() {
@@ -950,9 +956,11 @@ pub(crate) fn paint_zoomable_atlas_preview(
                     rect.center(),
                     5.0,
                     if enabled {
-                        theme::accent()
+                        theme::tokens().accent
                     } else {
-                        theme::accent().gamma_multiply(crate::tree_chrome::DISABLED_ROW_OPACITY)
+                        theme::tokens()
+                            .accent
+                            .gamma_multiply(crate::tree_chrome::DISABLED_ROW_OPACITY)
                     },
                 );
             } else if let Some(Some(tex)) = textures.get(i) {
@@ -995,7 +1003,7 @@ pub(crate) fn paint_zoomable_atlas_preview(
             // Label with a small dark chip so it stays readable over capture images.
             let label_pos = egui::pos2(rect.left() + 4.0, rect.top() + 4.0);
             let label = node.member.name.clone();
-            let label_color = theme::preview_label_fg().gamma_multiply(if enabled {
+            let label_color = theme::tokens().text_strong.gamma_multiply(if enabled {
                 1.0
             } else {
                 crate::tree_chrome::DISABLED_ROW_OPACITY
@@ -1008,7 +1016,7 @@ pub(crate) fn paint_zoomable_atlas_preview(
                 (rect.width() - 6.0).max(0.0),
             );
             let chip = egui::Rect::from_min_size(label_pos, galley.size() + egui::vec2(6.0, 2.0));
-            painter.rect_filled(chip, 2.0, theme::preview_label_dim());
+            painter.rect_filled(chip, 2.0, theme::tokens().scrim_label);
             painter.galley(
                 label_pos + egui::vec2(3.0, 1.0),
                 galley.clone(),
@@ -1342,7 +1350,7 @@ mod tests {
 
     #[test]
     fn collection_grid_blinks_off_like_a_cursor() {
-        let color = theme::preview_grid_stroke();
+        let color = theme::tokens().danger;
         let count_at = |time: f64| {
             let ctx = egui::Context::default();
             let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(200.0, 160.0));

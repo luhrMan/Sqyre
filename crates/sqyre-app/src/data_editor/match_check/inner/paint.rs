@@ -7,7 +7,7 @@ use super::{
 };
 use eframe::egui::{self, Color32};
 use sqyre_domain::MatchMethod;
-use sqyre_ui::theme::{match_fail_fg, match_pass_fg, match_within_fg};
+use sqyre_ui::theme::tokens;
 use sqyre_ui::widgets::image_view::{self, ImageViewTransform};
 
 pub(super) fn paint_match_box_caption(
@@ -33,7 +33,7 @@ pub(super) fn paint_match_box_caption(
         .x
         .clamp(content.min.x, (content.max.x - size.x).max(content.min.x));
     let badge = egui::Rect::from_min_size(origin, size);
-    painter.rect_filled(badge, 3.0, sqyre_ui::theme::preview_scrim());
+    painter.rect_filled(badge, 3.0, sqyre_ui::theme::tokens().scrim);
     painter.galley(badge.min + pad, galley, color);
 }
 
@@ -64,7 +64,7 @@ pub(crate) fn paint_tolerance_match_boxes(
             image_size,
         );
         let rect = egui::Rect::from_min_size(top_left, box_size);
-        let color = match_fail_fg();
+        let color = tokens().viz_fail;
         painter.rect_stroke(
             rect,
             0.0,
@@ -83,9 +83,9 @@ pub(crate) fn paint_tolerance_match_boxes(
         let top_left = image_to_content(egui::pos2(m.x as f32, m.y as f32), content, image_size);
         let rect = egui::Rect::from_min_size(top_left, box_size);
         let color = if is_best {
-            match_pass_fg()
+            tokens().viz_pass
         } else {
-            match_within_fg()
+            tokens().viz_within
         };
         painter.rect_stroke(
             rect,

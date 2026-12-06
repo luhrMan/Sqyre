@@ -5,7 +5,7 @@ use crate::icon_cache::IconCache;
 use eframe::egui::{self, Sense, Vec2};
 use sqyre_domain::PROGRAM_DELIMITER;
 use sqyre_persist::CatalogView;
-use sqyre_ui::theme::{picker_drop_stroke, picker_selected_fill, picker_selected_stroke};
+use sqyre_ui::theme::tokens;
 use sqyre_ui::widgets::image_view;
 
 pub(crate) fn item_tooltip_parts(catalog: CatalogView<'_>, target: &str) -> (String, Vec<String>) {
@@ -278,7 +278,7 @@ fn icon_grid_cell(
     // `contains_pointer`: when wrapped in `dnd_drag_source`, the outer drag
     // interact steals exclusive `hovered()`, but the pointer is still here.
     let fill = if selected {
-        picker_selected_fill()
+        tokens().accent_selected
     } else if resp.contains_pointer() {
         ui.visuals().widgets.hovered.bg_fill
     } else {
@@ -290,7 +290,7 @@ fn icon_grid_cell(
         ui.painter().rect_stroke(
             body,
             rounding,
-            egui::Stroke::new(2.0, picker_selected_stroke()),
+            egui::Stroke::new(2.0, tokens().accent),
             egui::StrokeKind::Inside,
         );
     } else {
@@ -445,7 +445,7 @@ pub fn paint_even_icon_grid(
                                     ui.painter().rect_stroke(
                                         drag.response.rect,
                                         3.0,
-                                        egui::Stroke::new(2.0, picker_drop_stroke()),
+                                        egui::Stroke::new(2.0, tokens().accent),
                                         egui::StrokeKind::Outside,
                                     );
                                 }
@@ -564,7 +564,7 @@ mod tests {
             });
             let outside = out.shapes.iter().any(|clipped| match &clipped.shape {
                 egui::Shape::Rect(rect) => {
-                    rect.stroke == egui::Stroke::new(2.0, picker_selected_stroke())
+                    rect.stroke == egui::Stroke::new(2.0, tokens().accent)
                         && rect.stroke_kind == egui::StrokeKind::Outside
                 }
                 _ => false,

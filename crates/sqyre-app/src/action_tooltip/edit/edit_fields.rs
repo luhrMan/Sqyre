@@ -196,7 +196,7 @@ pub(super) fn chord_hotkey_field(
                 sqyre_ui::widgets::IconButton::new(
                     egui_phosphor::regular::ERASER,
                     "Clear hotkey",
-                    Some(sqyre_ui::theme::MACRO_STOP),
+                    Some(sqyre_ui::theme::tokens().run_stop),
                 ),
             )
             .clicked()

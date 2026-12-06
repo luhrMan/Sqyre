@@ -88,7 +88,7 @@ fn macro_list_item_text(
     let name_font = egui::FontSelection::Default.resolve(style);
     let name = elide_to_width(ui, &m.name, max_text_width, name_font);
     let name_color = if validation_error.is_some() {
-        sqyre_ui::theme::error_fg()
+        sqyre_ui::theme::tokens().danger
     } else {
         style.visuals.text_color()
     };
@@ -612,7 +612,7 @@ pub fn paint_top(app: &mut SqyreApp, ui: &mut egui::Ui) {
                     trailing: Some(sqyre_ui::widgets::SearchTrailing {
                         glyph: egui_phosphor::regular::PLUS,
                         tip: "New macro",
-                        color: Some(sqyre_ui::theme::MACRO_START),
+                        color: Some(sqyre_ui::theme::tokens().run_start),
                     }),
                 },
             )

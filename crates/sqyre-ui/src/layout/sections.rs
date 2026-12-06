@@ -33,7 +33,9 @@ pub const ACCENT_HAIRLINE_ALPHA: f32 = 0.2;
 pub fn list_item_separator(ui: &mut egui::Ui) -> egui::Response {
     let stroke = egui::Stroke::new(
         HAIRLINE_STROKE,
-        crate::theme::accent().gamma_multiply(ACCENT_HAIRLINE_ALPHA),
+        crate::theme::tokens()
+            .accent
+            .gamma_multiply(ACCENT_HAIRLINE_ALPHA),
     );
     if ui.layout().main_dir().is_horizontal() {
         return ui
@@ -174,7 +176,7 @@ mod tests {
     fn list_item_separator_paints_accent_at_20_percent() {
         let ctx = egui::Context::default();
         ctx.set_visuals(crate::theme::dark_visuals());
-        let want = crate::theme::accent().gamma_multiply(0.2);
+        let want = crate::theme::tokens().accent.gamma_multiply(0.2);
         let out = ctx.run_ui(egui::RawInput::default(), |ui| {
             ui.label("a");
             list_item_separator(ui);

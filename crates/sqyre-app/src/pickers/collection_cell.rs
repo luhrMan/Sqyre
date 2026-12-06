@@ -4,7 +4,7 @@ use crate::icon_cache::IconCache;
 use eframe::egui::{self, Color32, Pos2, Sense, Vec2};
 use sqyre_persist::CatalogView;
 use sqyre_ui::help_text as ht;
-use sqyre_ui::theme::{cell_selection_fill, cell_selection_stroke};
+use sqyre_ui::theme::tokens;
 use sqyre_ui::widgets::image_view::{self};
 
 fn fit_panel(w: f32, h: f32) -> Vec2 {
@@ -100,13 +100,13 @@ pub fn paint_collection_cell_picker(
                 Color32::WHITE,
             );
         } else {
-            painter.rect_filled(viewport, 0.0, sqyre_ui::theme::preview_unavailable_fill());
+            painter.rect_filled(viewport, 0.0, sqyre_ui::theme::tokens().canvas_raised);
             painter.text(
                 viewport.center(),
                 egui::Align2::CENTER_CENTER,
                 "No collection image",
                 body_font,
-                sqyre_ui::theme::preview_unavailable_fg(),
+                sqyre_ui::theme::tokens().canvas_label,
             );
         }
         paint_grid_overlay_painter(&painter, content, pick.rows, pick.cols);
@@ -204,11 +204,11 @@ fn paint_cell_selection_painter(
             ),
             egui::pos2(rect.left() + col as f32 * cw, rect.top() + row as f32 * ch),
         );
-        painter.rect_filled(sel_rect, 0.0, cell_selection_fill());
+        painter.rect_filled(sel_rect, 0.0, tokens().info_tint);
         painter.rect_stroke(
             sel_rect,
             0.0,
-            egui::Stroke::new(2.0, cell_selection_stroke()),
+            egui::Stroke::new(2.0, tokens().info_line),
             egui::StrokeKind::Inside,
         );
     }
@@ -240,7 +240,7 @@ mod tests {
         });
         let outside = out.shapes.iter().any(|clipped| match &clipped.shape {
             egui::Shape::Rect(rect) => {
-                rect.stroke == egui::Stroke::new(2.0, cell_selection_stroke())
+                rect.stroke == egui::Stroke::new(2.0, tokens().info_line)
                     && rect.stroke_kind == egui::StrokeKind::Outside
             }
             _ => false,
@@ -248,7 +248,7 @@ mod tests {
         assert!(!outside, "collection cell selection stroke painted Outside");
         let inside = out.shapes.iter().any(|clipped| match &clipped.shape {
             egui::Shape::Rect(rect) => {
-                rect.stroke == egui::Stroke::new(2.0, cell_selection_stroke())
+                rect.stroke == egui::Stroke::new(2.0, tokens().info_line)
                     && rect.stroke_kind == egui::StrokeKind::Inside
             }
             _ => false,
@@ -270,7 +270,7 @@ mod tests {
             .iter()
             .filter(|clipped| match &clipped.shape {
                 egui::Shape::Rect(rect) => {
-                    rect.stroke == egui::Stroke::new(2.0, cell_selection_stroke())
+                    rect.stroke == egui::Stroke::new(2.0, tokens().info_line)
                         && rect.stroke_kind == egui::StrokeKind::Inside
                 }
                 _ => false,

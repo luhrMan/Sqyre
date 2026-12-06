@@ -1,8 +1,8 @@
 //! MatchCheck: live template-match heatmap over a search-area preview.
 //!
-//! Legend / marker colors use app theme viz tokens (`match_pass_fg`,
-//! `match_fail_fg`, `match_within_fg`) — not status `error_fg` / `warn_fg` /
-//! `ok_fg`, which are reserved for chrome and banners.
+//! Legend / marker colors use the `viz_*` tokens (`viz_pass`,
+//! `viz_fail`, `viz_within`) — not status `danger` / `warning` /
+//! `success`, which are reserved for chrome and banners.
 
 #[cfg(feature = "native-runtime")]
 #[expect(

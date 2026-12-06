@@ -57,7 +57,7 @@ fn app_top_row1_macro(app: &mut SqyreApp, ui: &mut egui::Ui) {
 /// Data Editor row-1 middle: screen-click + status banner.
 fn app_top_row1_data_editor(app: &mut SqyreApp, ui: &mut egui::Ui) {
     if let Some(msg) = app.hotkey.screen_click.status_label() {
-        ui.colored_label(sqyre_ui::theme::accent(), msg);
+        ui.colored_label(sqyre_ui::theme::tokens().accent, msg);
         ui.ctx().request_repaint();
     }
     app.data_editor.status_banner.paint(ui);
@@ -130,7 +130,7 @@ pub(crate) fn paint_brand_button(app: &mut SqyreApp, ui: &mut egui::Ui) -> egui:
                     hit_rect.height() * (104.25 / 128.0),
                 ),
         );
-        sqyre_ui::widgets::paint_trace_spinner(ui, s_rect, sqyre_ui::theme::accent());
+        sqyre_ui::widgets::paint_trace_spinner(ui, s_rect, sqyre_ui::theme::tokens().accent);
         // Pace like the run-glow pulse — a bare request_repaint can be
         // dropped on an idle window (see hotkey_wake), freezing the icon.
         ui.ctx()
@@ -229,14 +229,14 @@ fn paint_run_stop(app: &mut SqyreApp, ui: &mut egui::Ui, running: bool) {
         } else {
             format!("{status}\n\n{action}")
         };
-        ("⏹", tip, theme::MACRO_STOP)
+        ("⏹", tip, theme::tokens().run_stop)
     } else {
         let tip = if status.is_empty() {
             "Run".to_owned()
         } else {
             format!("{status}\n\nRun")
         };
-        ("▶", tip, theme::MACRO_START)
+        ("▶", tip, theme::tokens().run_start)
     };
     let button = toolbar_icon_colored(ui, icon, &tip, true, Some(color));
     #[cfg(feature = "native-runtime")]
@@ -290,7 +290,7 @@ fn show_update_banner(app: &mut SqyreApp, ui: &mut egui::Ui) {
             let version = version.clone();
             ui.horizontal(|ui| {
                 ui.colored_label(
-                    theme::ok_fg(),
+                    theme::tokens().success,
                     format!("v{version} installed — restart to finish"),
                 );
                 if ui.small_button("Restart").clicked() {
@@ -302,7 +302,10 @@ fn show_update_banner(app: &mut SqyreApp, ui: &mut egui::Ui) {
     }
     let version = app.update.available_version().unwrap_or("?").to_string();
     ui.horizontal(|ui| {
-        ui.colored_label(theme::ok_fg(), format!("Update available: v{version}"));
+        ui.colored_label(
+            theme::tokens().success,
+            format!("Update available: v{version}"),
+        );
         if ui.small_button("Download & install").clicked() {
             app.update.start_download();
         }
@@ -334,7 +337,7 @@ fn paint_hotkey_controls(app: &mut SqyreApp, ui: &mut egui::Ui, idx: usize, runn
         egui_phosphor::regular::ERASER,
         sqyre_ui::help::META_HOTKEY_CLEAR,
         !running && !app.workspace.macros[idx].hotkey.is_empty(),
-        Some(theme::MACRO_STOP),
+        Some(theme::tokens().run_stop),
     )
     .clicked()
     {
@@ -485,7 +488,7 @@ pub fn action_toolbar(
             "+",
             "Add Action (Ctrl+A)",
             !running,
-            Some(theme::MACRO_START),
+            Some(theme::tokens().run_start),
         )
         .clicked()
         {

@@ -811,7 +811,7 @@ fn paint_tag_pill_fill(
 }
 
 /// One read-only tag pill — same chrome as the editor chips ([`paint_tag_chips`]):
-/// PRIMARY fill, 6px radius, Small contrast text inside a 2.0 margin.
+/// Accent fill, 6px radius, Small contrast text inside a 2.0 margin.
 /// `icon` is painted inside the pill ahead of the label when present.
 /// Interaction (hover text, context menu) is the caller's; the returned
 /// response covers the painted pill.
@@ -820,7 +820,7 @@ pub fn tag_pill(
     label: &str,
     icon: Option<&egui::TextureHandle>,
 ) -> egui::Response {
-    paint_tag_pill_fill(ui, label, crate::theme::accent(), icon)
+    paint_tag_pill_fill(ui, label, crate::theme::tokens().accent, icon)
 }
 
 fn paint_tag_chips(
@@ -839,9 +839,9 @@ fn paint_tag_chips(
     let mut toggle: Option<usize> = None;
     let mut overflow: usize = 0;
     let fill = if enabled {
-        crate::theme::accent()
+        crate::theme::tokens().accent
     } else {
-        crate::theme::accent().gamma_multiply(0.5)
+        crate::theme::tokens().accent.gamma_multiply(0.5)
     };
 
     for (i, tag) in tags.iter().enumerate() {
@@ -927,7 +927,7 @@ fn paint_tag_chips(
                 ui.painter().rect_stroke(
                     drag.response.rect,
                     6.0,
-                    egui::Stroke::new(1.5, crate::theme::MACRO_START),
+                    egui::Stroke::new(1.5, crate::theme::tokens().run_start),
                     egui::StrokeKind::Outside,
                 );
             }
@@ -1145,9 +1145,9 @@ fn paint_locked_tags(ui: &mut egui::Ui, opts: &TagChipOptions<'_>, single_row: b
         return;
     }
     let fill = if opts.enabled {
-        crate::theme::accent()
+        crate::theme::tokens().accent
     } else {
-        crate::theme::accent().gamma_multiply(0.5)
+        crate::theme::tokens().accent.gamma_multiply(0.5)
     };
     for tag in opts.locked {
         let label = tag.trim();

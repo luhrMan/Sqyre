@@ -848,8 +848,8 @@ pub fn paint_entry_validation_icon(ui: &mut egui::Ui, v: &EntryValidation) {
 /// Stroke color for compact validated chips (error > warning > none).
 pub fn entry_validation_stroke(v: &EntryValidation) -> Option<Stroke> {
     match validation_level(v) {
-        ValidationLevel::Error => Some(Stroke::new(1.5, sqyre_ui::theme::error_fg())),
-        ValidationLevel::Warning => Some(Stroke::new(1.5, sqyre_ui::theme::warn_fg())),
+        ValidationLevel::Error => Some(Stroke::new(1.5, sqyre_ui::theme::tokens().danger)),
+        ValidationLevel::Warning => Some(Stroke::new(1.5, sqyre_ui::theme::tokens().warning)),
         ValidationLevel::None => None,
     }
 }

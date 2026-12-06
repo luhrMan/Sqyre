@@ -242,7 +242,7 @@ impl DataEditor {
                         sqyre_ui::widgets::IconButton::new(
                             egui_phosphor::regular::ERASER,
                             ht::ED_REMOVE_MASK_IMAGE,
-                            Some(sqyre_ui::theme::MACRO_STOP),
+                            Some(sqyre_ui::theme::tokens().run_stop),
                         ),
                     )
                     .clicked();

@@ -63,8 +63,10 @@ impl StatusBanner {
             crate::widgets::error_icon(ui, msg.as_ref());
         } else {
             ui.add(
-                egui::Label::new(egui::RichText::new(msg.as_ref()).color(crate::theme::ok_fg()))
-                    .wrap(),
+                egui::Label::new(
+                    egui::RichText::new(msg.as_ref()).color(crate::theme::tokens().success),
+                )
+                .wrap(),
             );
         }
     }

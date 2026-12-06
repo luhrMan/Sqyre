@@ -37,8 +37,8 @@ impl SwipeAction {
 
     fn color(self) -> egui::Color32 {
         match self {
-            Self::Delete => theme::MACRO_STOP,
-            Self::Edit => theme::accent(),
+            Self::Delete => theme::tokens().run_stop,
+            Self::Edit => theme::tokens().accent,
         }
     }
 

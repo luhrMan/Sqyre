@@ -19,7 +19,7 @@ use sqyre_match::{
     prepare_template, search_blur_kernel, MatchMap,
 };
 use sqyre_persist::{CatalogView, ProgramCatalog};
-use sqyre_ui::theme::{match_fail_fg, match_pass_fg, match_within_fg};
+use sqyre_ui::theme::tokens;
 use sqyre_vision::{
     get_cached_blurred_template, get_cached_image_mask, remap_point_to_source, rgba_to_rgb_buf,
     scale_for_match,
@@ -648,9 +648,9 @@ fn paint_mouse_follow_tooltip(
     );
 
     let pct_color = if h.passes {
-        match_pass_fg()
+        tokens().viz_pass
     } else {
-        match_fail_fg()
+        tokens().viz_fail
     };
     let status = if h.passes { "pass" } else { "below tolerance" };
 
@@ -744,11 +744,11 @@ pub(crate) fn paint_legend(
             ui.weak(format!("template {tmpl_w}×{tmpl_h}"));
         }
         if summary.best_passes {
-            ui.colored_label(match_pass_fg(), "■ best match");
+            ui.colored_label(tokens().viz_pass, "■ best match");
         } else if summary.best_score.is_finite() {
-            ui.colored_label(match_fail_fg(), "■ best (below tolerance)");
+            ui.colored_label(tokens().viz_fail, "■ best (below tolerance)");
         }
-        ui.colored_label(match_within_fg(), "□ within tolerance");
+        ui.colored_label(tokens().viz_within, "□ within tolerance");
     });
 }
 

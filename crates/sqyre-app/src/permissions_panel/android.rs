@@ -21,9 +21,9 @@ impl Status {
 
     fn color(self) -> Color32 {
         match self {
-            Self::Granted => sqyre_ui::theme::ok_fg(),
-            Self::Needed => sqyre_ui::theme::warn_fg(),
-            Self::Unknown => sqyre_ui::theme::error_fg(),
+            Self::Granted => sqyre_ui::theme::tokens().success,
+            Self::Needed => sqyre_ui::theme::tokens().warning,
+            Self::Unknown => sqyre_ui::theme::tokens().danger,
         }
     }
 
@@ -107,7 +107,7 @@ impl PermissionsPanel {
         ui.label(
             RichText::new("Android permissions")
                 .strong()
-                .color(sqyre_ui::theme::accent()),
+                .color(sqyre_ui::theme::tokens().accent),
         );
         ui.label(
             RichText::new("Grant these so macros can see the screen, tap, type, and be stopped.")

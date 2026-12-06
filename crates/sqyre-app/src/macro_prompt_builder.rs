@@ -228,7 +228,7 @@ impl MacroPromptBuilderUi {
                         sqyre_ui::widgets::IconButton::new(
                             egui_phosphor::regular::PLUS,
                             ht::PROMPT_IMPORT,
-                            Some(sqyre_ui::theme::MACRO_START),
+                            Some(sqyre_ui::theme::tokens().run_start),
                         ),
                     )
                     .clicked()
@@ -249,7 +249,7 @@ impl MacroPromptBuilderUi {
             if self.status_error {
                 sqyre_ui::widgets::error_icon(ui, msg);
             } else {
-                ui.colored_label(sqyre_ui::theme::ok_fg(), msg);
+                ui.colored_label(sqyre_ui::theme::tokens().success, msg);
             }
         }
     }

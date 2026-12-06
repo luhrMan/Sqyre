@@ -125,7 +125,7 @@ fn confirm_button(ui: &mut egui::Ui, label: &str, kind: ConfirmKind) -> egui::Re
     match kind {
         ConfirmKind::Primary => ui.button(label),
         ConfirmKind::Destructive => {
-            ui.button(egui::RichText::new(label).color(crate::theme::MACRO_STOP))
+            ui.button(egui::RichText::new(label).color(crate::theme::tokens().run_stop))
         }
     }
 }
@@ -285,7 +285,7 @@ pub fn paint_keyboard_focus_ring(ui: &egui::Ui, rect: egui::Rect, response: &egu
     ui.painter().rect_stroke(
         rect.expand(1.5),
         egui::CornerRadius::same(4),
-        egui::Stroke::new(2.0, crate::theme::accent()),
+        egui::Stroke::new(2.0, crate::theme::tokens().accent),
         egui::StrokeKind::Outside,
     );
 }
@@ -354,7 +354,7 @@ pub fn icon_toggle(
         icon_btn_font(ui)
     };
     let fg = if *selected {
-        crate::theme::accent()
+        crate::theme::tokens().accent
     } else if enabled {
         visuals.text_color()
     } else {
@@ -421,7 +421,7 @@ pub fn cancel_icon_button(ui: &mut egui::Ui, tip: &str) -> egui::Response {
         ui,
         egui_phosphor::regular::X,
         tip,
-        Some(crate::theme::MACRO_STOP),
+        Some(crate::theme::tokens().run_stop),
     )
 }
 
@@ -432,7 +432,7 @@ pub fn clear_icon_button(ui: &mut egui::Ui, tip: &str) -> egui::Response {
         ui,
         egui_phosphor::regular::ERASER,
         tip,
-        Some(crate::theme::MACRO_STOP),
+        Some(crate::theme::tokens().run_stop),
     )
 }
 
@@ -444,7 +444,7 @@ pub fn confirm_icon_button(ui: &mut egui::Ui, tip: &str) -> egui::Response {
         ui,
         egui_phosphor::regular::CHECK,
         tip,
-        Some(crate::theme::MACRO_START),
+        Some(crate::theme::tokens().run_start),
     )
 }
 
@@ -572,9 +572,9 @@ pub fn dirty_action_button(ui: &mut egui::Ui, tip: &str, enabled: bool) -> egui:
     let base_fill = visuals.weak_bg_fill;
     let pad = ui.spacing().button_padding;
     let font_id = icon_btn_font(ui);
-    let galley = ui
-        .painter()
-        .layout_no_wrap(glyph.to_owned(), font_id, crate::theme::accent());
+    let galley =
+        ui.painter()
+            .layout_no_wrap(glyph.to_owned(), font_id, crate::theme::tokens().accent);
     let size = egui::Vec2::new(
         galley.size().x + pad.x + pad.x,
         (galley.size().y + pad.y + pad.y).max(ui.spacing().interact_size.y),
@@ -587,29 +587,29 @@ pub fn dirty_action_button(ui: &mut egui::Ui, tip: &str, enabled: bool) -> egui:
     painter.extend(glow_halo_shapes(
         rect,
         rounding,
-        crate::theme::accent(),
+        crate::theme::tokens().accent,
         pulse,
     ));
 
     // Opaque body covers the halo center so nothing shows through the label.
     let tint = 0.12 + pulse * 0.22;
     let fill = egui::Color32::from_rgb(
-        ((1.0 - tint) * base_fill.r() as f32 + tint * crate::theme::accent().r() as f32).round()
-            as u8,
-        ((1.0 - tint) * base_fill.g() as f32 + tint * crate::theme::accent().g() as f32).round()
-            as u8,
-        ((1.0 - tint) * base_fill.b() as f32 + tint * crate::theme::accent().b() as f32).round()
-            as u8,
+        ((1.0 - tint) * base_fill.r() as f32 + tint * crate::theme::tokens().accent.r() as f32)
+            .round() as u8,
+        ((1.0 - tint) * base_fill.g() as f32 + tint * crate::theme::tokens().accent.g() as f32)
+            .round() as u8,
+        ((1.0 - tint) * base_fill.b() as f32 + tint * crate::theme::tokens().accent.b() as f32)
+            .round() as u8,
     );
     // Keep stroke width fixed — animating Inside stroke width can tessellate a midline.
     // Keyboard focus is painted once by `paint_keyboard_focus_ring`.
     let stroke = if response.has_focus() {
         egui::Stroke::NONE
     } else {
-        egui::Stroke::new(1.0, crate::theme::accent())
+        egui::Stroke::new(1.0, crate::theme::tokens().accent)
     };
     painter.rect(rect, rounding, fill, stroke, egui::StrokeKind::Inside);
-    crate::theme::paint_galley_centered(ui, rect, galley, crate::theme::accent());
+    crate::theme::paint_galley_centered(ui, rect, galley, crate::theme::tokens().accent);
     paint_keyboard_focus_ring(ui, rect, &response);
     response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, tip));
     response.on_hover_text(tip)

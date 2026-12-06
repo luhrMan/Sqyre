@@ -6,7 +6,7 @@ use std::sync::Arc;
 use eframe::egui::{self, text::LayoutJob, Color32, FontId, Galley, TextFormat};
 use sqyre_ui::model::nested_var_ref_color;
 
-use sqyre_ui::theme::{accent, contrast_fg, ok_fg, rgba, syntax_literal};
+use sqyre_ui::theme::{contrast_fg, rgba, tokens};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Tok {
@@ -47,9 +47,9 @@ impl Palette {
         match tok {
             Tok::Text => {}
             Tok::Punct | Tok::Comment => f.color = self.weak,
-            Tok::Key => f.color = accent(),
-            Tok::Str => f.color = ok_fg(),
-            Tok::Literal => f.color = syntax_literal(),
+            Tok::Key => f.color = tokens().accent,
+            Tok::Str => f.color = tokens().success,
+            Tok::Literal => f.color = tokens().syntax_literal,
             Tok::Var => {
                 f.background = self.var_bg;
                 f.color = contrast_fg(self.var_bg);

@@ -1,6 +1,6 @@
 //! Live mask scrim overlay for the Masks data-editor items grid.
 //!
-//! Transparent pixels = kept for matching; [`sqyre_ui::theme::preview_scrim`] =
+//! Transparent pixels = kept for matching; `tokens().scrim` =
 //! excluded. Built from the current (unsaved) form state so geometry edits
 //! update the preview immediately.
 
@@ -202,7 +202,7 @@ pub(crate) fn ensure_mask_scrim(
             return Some(c.tex.clone());
         }
     }
-    let scrim = sqyre_ui::theme::preview_scrim();
+    let scrim = sqyre_ui::theme::tokens().scrim;
     let rgba = match &fingerprint {
         MaskScrimFingerprint::Shape { size, params } => {
             let s = *size as usize;
@@ -283,7 +283,7 @@ mod tests {
         let p = rect_params(true);
         assert!(shape_keeps_pixel(16, 16, 32, 32, &p));
         assert!(!shape_keeps_pixel(0, 0, 32, 32, &p));
-        let scrim = sqyre_ui::theme::preview_scrim();
+        let scrim = sqyre_ui::theme::tokens().scrim;
         let rgba = build_shape_scrim_rgba(32, 32, &p, scrim);
         // Center kept → transparent.
         let c = (16 * 32 + 16) * 4;
@@ -312,7 +312,7 @@ mod tests {
         let src = [
             255, 255, 255, 255, 0, 0, 0, 255, 0, 0, 0, 255, 255, 255, 255, 255,
         ];
-        let scrim = sqyre_ui::theme::preview_scrim();
+        let scrim = sqyre_ui::theme::tokens().scrim;
         let expected = scrim.to_srgba_unmultiplied();
         let out = build_png_scrim_rgba(&src, 2, 2, 2, 2, scrim);
         assert_eq!(&out[0..4], &[0, 0, 0, 0]);

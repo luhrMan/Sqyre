@@ -11,10 +11,7 @@ use sqyre_persist::CatalogView;
 use sqyre_ui::layout::metrics;
 use sqyre_ui::model::{action_icon_glyph, action_pastel_color, ActionDisplay, SummaryPill};
 use sqyre_ui::text::elide::{single_line_galley, text_hover_if};
-use sqyre_ui::theme::{
-    highlight_cursor_fill, highlight_invalid_fill, highlight_owner_fill, highlight_progress_fill,
-    paint_galley_centered,
-};
+use sqyre_ui::theme::{paint_galley_centered, tokens};
 use std::collections::HashMap;
 
 mod image_search;
@@ -360,7 +357,7 @@ fn paint_color_swatch(ui: &mut egui::Ui, hex: &str) -> Option<egui::Response> {
         rect,
         3.0,
         fill,
-        sqyre_ui::theme::inner_stroke(),
+        sqyre_ui::theme::tokens().frame_stroke(),
         egui::StrokeKind::Outside,
     );
     Some(resp)
@@ -568,7 +565,7 @@ pub fn paint_action_row(
 
     if validation_error.is_some() {
         ui.painter()
-            .rect_filled(row.response.rect, 0.0, highlight_invalid_fill());
+            .rect_filled(row.response.rect, 0.0, tokens().danger_tint);
     }
     paint_row_highlight(ui, row.response.rect, highlight);
 
@@ -657,17 +654,17 @@ pub(crate) fn paint_row_highlight(ui: &mut egui::Ui, rect: egui::Rect, highlight
     match highlight {
         RowHighlight::None => {}
         RowHighlight::Cursor => {
-            ui.painter().rect_filled(rect, 0.0, highlight_cursor_fill());
+            ui.painter().rect_filled(rect, 0.0, tokens().info_tint);
         }
         RowHighlight::Fill(frac) => {
             let frac = frac.clamp(0.0, 1.0);
             let mut fill_rect = rect;
             fill_rect.max.x = fill_rect.min.x + fill_rect.width() * frac;
             ui.painter()
-                .rect_filled(fill_rect, 0.0, highlight_progress_fill());
+                .rect_filled(fill_rect, 0.0, tokens().success_tint);
         }
         RowHighlight::Owner => {
-            ui.painter().rect_filled(rect, 0.0, highlight_owner_fill());
+            ui.painter().rect_filled(rect, 0.0, tokens().accent_tint);
         }
     }
 }

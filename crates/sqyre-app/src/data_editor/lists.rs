@@ -721,7 +721,7 @@ impl DataEditor {
             None => ui.add(sqyre_ui::widgets::IconButton::new(
                 sqyre_ui::icons::PROGRAM,
                 &tip,
-                open.then_some(sqyre_ui::theme::accent()),
+                open.then_some(sqyre_ui::theme::tokens().accent),
             )),
         };
         debug_assert_eq!(

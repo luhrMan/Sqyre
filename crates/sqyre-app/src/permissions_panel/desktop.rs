@@ -200,7 +200,7 @@ impl PermissionsPanel {
             ui.label(
                 RichText::new("Desktop permissions")
                     .strong()
-                    .color(sqyre_ui::theme::accent()),
+                    .color(sqyre_ui::theme::tokens().accent),
             );
             if self.running
                 || self.refresh_when_capture_ready
@@ -479,11 +479,11 @@ fn paint_permission_row(
 
 fn eligibility_color(status: PermissionEligibility) -> Color32 {
     match status {
-        PermissionEligibility::Granted => sqyre_ui::theme::ok_fg(),
-        PermissionEligibility::Needed => sqyre_ui::theme::warn_fg(),
-        PermissionEligibility::Checking => sqyre_ui::theme::accent(),
-        PermissionEligibility::NotRequired => sqyre_ui::theme::muted_fg(),
-        PermissionEligibility::Unavailable => sqyre_ui::theme::error_fg(),
+        PermissionEligibility::Granted => sqyre_ui::theme::tokens().success,
+        PermissionEligibility::Needed => sqyre_ui::theme::tokens().warning,
+        PermissionEligibility::Checking => sqyre_ui::theme::tokens().accent,
+        PermissionEligibility::NotRequired => sqyre_ui::theme::tokens().text_muted,
+        PermissionEligibility::Unavailable => sqyre_ui::theme::tokens().danger,
     }
 }
 

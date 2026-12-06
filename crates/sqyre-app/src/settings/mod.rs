@@ -293,7 +293,7 @@ impl SettingsUi {
         // Multiplies the OS scale (monitor DPI, Android density, browser pixel ratio).
         ctx.set_zoom_factor(scale);
 
-        // Accent feeds `theme::apply` visuals and every `theme::accent()` draw.
+        // Accent feeds `theme::apply` visuals and every `theme::tokens().accent` draw.
         sqyre_ui::theme::set_accent(
             sqyre_domain::parse_hex_color(settings.ui.accent_color.trim())
                 .map(|[r, g, b, _]| [r, g, b]),

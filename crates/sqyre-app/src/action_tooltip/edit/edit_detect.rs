@@ -254,7 +254,7 @@ pub(super) fn paint_find_pixel_fields(
                     rect,
                     3.0,
                     sqyre_ui::theme::rgba(rgba),
-                    sqyre_ui::theme::inner_stroke(),
+                    sqyre_ui::theme::tokens().frame_stroke(),
                     egui::StrokeKind::Outside,
                 );
             }

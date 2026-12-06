@@ -271,7 +271,7 @@ impl MacroMetaUi {
             sqyre_ui::widgets::IconButton::new(
                 egui_phosphor::regular::TIMER,
                 &tip,
-                self.delay_open.then_some(sqyre_ui::theme::accent()),
+                self.delay_open.then_some(sqyre_ui::theme::tokens().accent),
             ),
         );
         if resp.clicked() {
