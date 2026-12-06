@@ -21,11 +21,7 @@ use egui::containers::scroll_area::{DragScroll, ScrollSource};
 // scroll helpers removed; raw egui::ScrollArea
 
 /// Scroll source for areas that implement their own drag-scroll (e.g. macro tree).
-pub const SCROLL_SOURCE_NO_DRAG: ScrollSource = ScrollSource {
-    scroll_bar: true,
-    drag: DragScroll::Never,
-    mouse_wheel: true,
-};
+pub use sqyre_widgets::SCROLL_SOURCE_NO_DRAG;
 
 // `scroll_both` inlined to `egui::ScrollArea::both`.
 
@@ -35,8 +31,7 @@ pub const SCROLL_SOURCE_NO_DRAG: ScrollSource = ScrollSource {
 /// width and ratchets windows off-screen; enabling both axes keeps width at the
 /// viewport (`(true, false) => inner_size` in egui).
 pub fn dialog_scroll(max_w: f32, max_h: f32) -> egui::ScrollArea {
-    egui::ScrollArea::both()
-        .auto_shrink([false, false])
+    sqyre_widgets::sqyre_scroll_area(sqyre_widgets::ScrollAxis::Both, DragScroll::Never)
         .max_width(max_w.max(1.0))
         .max_height(max_h.max(1.0))
 }

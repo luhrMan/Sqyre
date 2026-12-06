@@ -6,8 +6,10 @@
 pub mod focus_nav;
 pub mod minimal_toggle;
 pub mod nav;
+pub mod scroll;
 
 pub use nav::{sqyre_frameless_button, sqyre_nav_button, sqyre_nav_button_selected};
+pub use scroll::{sqyre_scroll_area, ScrollAxis, SCROLL_SOURCE_NO_DRAG};
 
 // Scroll helpers + `SCROLL_SOURCE` + `with_item_spacing` removed; use raw
 // `egui::ScrollArea` and egui default spacing. Re-introduce per role later.
