@@ -68,6 +68,13 @@ pub const PAIR_DIVIDER_INSET: f32 = 3.0;
 /// Hairline width floor; widths below this are bumped to [`PAIR_STROKE_W`].
 pub const PAIR_STROKE_MIN_WIDTH: f32 = 0.5;
 
+// --- Paired fields --------------------------------------------------------
+
+/// Semantic icon for a Name field (stands in for a text label).
+pub const NAME_ICON: &str = egui_phosphor::regular::TEXT_T;
+/// Field name shown on hover + as accessible name for a Name field.
+pub const NAME_LABEL: &str = "Name";
+
 // --- egui theme -----------------------------------------------------------
 
 /// Apply sqyre-lite's egui `Style`/`Visuals` and fonts to `ctx`.
