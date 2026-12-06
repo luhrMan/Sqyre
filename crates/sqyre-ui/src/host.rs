@@ -14,6 +14,7 @@ use sqyre_ports::{
 };
 
 use crate::file_pick::PickPurpose;
+use crate::match_engine::MatchEngine;
 
 /// UI feedback sounds the editor plays on create / delete.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -77,6 +78,11 @@ pub trait Host: Send + Sync {
     /// search-area capture, running-program import).
     fn has_capture(&self) -> bool {
         false
+    }
+
+    /// Template matcher for the Data Editor's match check.
+    fn match_engine(&self) -> Option<&dyn MatchEngine> {
+        None
     }
 
     /// Open the shared blocking capturer for a worker thread.

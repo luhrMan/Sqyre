@@ -79,6 +79,11 @@ impl Host for AppHost {
     }
 
     #[cfg(feature = "native-runtime")]
+    fn match_engine(&self) -> Option<&dyn sqyre_ui::match_engine::MatchEngine> {
+        Some(&crate::match_engine::OsMatchEngine)
+    }
+
+    #[cfg(feature = "native-runtime")]
     fn open_capturer(&self) -> Result<Box<dyn ScreenCapturer + Send>, CaptureError> {
         Ok(Box::new(crate::native_capture::open_shared_run()?))
     }

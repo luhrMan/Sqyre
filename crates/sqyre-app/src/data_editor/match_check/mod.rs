@@ -263,10 +263,29 @@ mod tests {
         .is_none());
     }
 
+    /// Reports every cell as a peak so the test exercises score filtering only.
+    struct EveryCell;
+
+    impl sqyre_ui::match_engine::MatchEngine for EveryCell {
+        fn match_template(
+            &self,
+            _req: sqyre_ui::match_engine::MatchRequest<'_>,
+        ) -> Result<sqyre_ui::match_engine::MatchOutput, sqyre_ports::PortError> {
+            Err(sqyre_ports::PortError::not_configured("test"))
+        }
+
+        fn peaks(&self, map: &MatchMap, _: f32, _: i32, _: MatchMethod) -> Vec<(i32, i32)> {
+            (0..map.height as i32)
+                .flat_map(|y| (0..map.width as i32).map(move |x| (x, y)))
+                .collect()
+        }
+    }
+
     #[test]
     fn collect_tolerance_matches_filters_weak_peaks() {
         let map = map(4, 1, &[0.38, 0.39, 0.96, 0.41]);
-        let matches = collect_tolerance_matches(&map, 0.95, 0, MatchMethod::CcoeffNormed);
+        let matches =
+            collect_tolerance_matches(&EveryCell, &map, 0.95, 0, MatchMethod::CcoeffNormed);
         assert_eq!(matches.len(), 1);
         assert_eq!(matches[0].x, 2);
         assert!(matches[0].score >= 0.95);

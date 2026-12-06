@@ -32,6 +32,8 @@ mod icon_variants;
 mod linux_focused_keys;
 mod macro_record;
 #[cfg(feature = "native-runtime")]
+mod match_engine;
+#[cfg(feature = "native-runtime")]
 mod mem_diag;
 #[cfg(feature = "native-runtime")]
 mod native_capture;

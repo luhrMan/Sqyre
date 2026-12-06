@@ -7,7 +7,10 @@
 
 #![cfg_attr(
     not(feature = "runtime"),
-    allow(dead_code, reason = "editor builds compile button specs without the live hosts")
+    allow(
+        dead_code,
+        reason = "editor builds compile button specs without the live hosts"
+    )
 )]
 
 /// Positioned, styled overlay button face shared by the per-platform spec DTOs

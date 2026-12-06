@@ -12,18 +12,11 @@ use crate::data_editor::EditorTab;
 use crate::icon_variants::variant_path;
 use eframe::egui::{self, Color32, ColorImage, TextureHandle, TextureOptions};
 use sqyre_domain::{MatchMap, MatchMethod, DEFAULT_MATCH_SCALE_PERCENT};
-use sqyre_match::{
-    blur_image_owned, find_peaks_for_method, match_template_with_prepared, prepare_search,
-    prepare_template, search_blur_kernel,
-};
 use sqyre_persist::{CatalogView, ProgramCatalog};
 use sqyre_ui::data_editor_preview::variant_display_label;
+use sqyre_ui::match_engine::{MatchEngine, MatchRequest};
 use sqyre_ui::preview_tooltip::{PanelMatchSource, PreviewTooltipCache};
 use sqyre_ui::theme::tokens;
-use sqyre_vision::{
-    get_cached_blurred_template, get_cached_image_mask, remap_point_to_source, rgba_to_rgb_buf,
-    scale_for_match,
-};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc;
 use std::thread;
@@ -254,11 +247,19 @@ pub(crate) fn match_xy_to_display(
     display_w: usize,
     display_h: usize,
 ) -> (i32, i32) {
-    let src = remap_point_to_source(sqyre_match::Point { x: mx, y: my }, match_scale);
+    // Match space → source pixels (inverse of the pre-match downscale).
+    let (src_x, src_y) = if (match_scale - 1.0).abs() < f32::EPSILON || match_scale <= 0.0 {
+        (mx, my)
+    } else {
+        (
+            (mx as f32 / match_scale).round() as i32,
+            (my as f32 / match_scale).round() as i32,
+        )
+    };
     let sx = src_w.max(1) as f32;
     let sy = src_h.max(1) as f32;
-    let dx = ((area_x0 + src.x as f32) * display_w as f32 / sx).round() as i32;
-    let dy = ((area_y0 + src.y as f32) * display_h as f32 / sy).round() as i32;
+    let dx = ((area_x0 + src_x as f32) * display_w as f32 / sx).round() as i32;
+    let dy = ((area_y0 + src_y as f32) * display_h as f32 / sy).round() as i32;
     (dx, dy)
 }
 
@@ -311,18 +312,16 @@ pub enum MatchCheckError {
     /// Empty search region.
     #[error("empty search region")]
     EmptySearchRegion,
-    /// Underlying template match / blur error.
-    #[error(transparent)]
-    Match(#[from] sqyre_match::MatchError),
     /// Catalog / variant resolution failed.
     #[error(transparent)]
     Persist(#[from] sqyre_persist::PersistError),
-    /// `sqyre-ports` lookup (cached template, etc.).
+    /// Matcher failure (template load, blur, correlation) or no matcher in this build.
     #[error(transparent)]
     Port(#[from] sqyre_ports::PortError),
 }
 
 fn compute_match(
+    engine: &dyn MatchEngine,
     source: &PanelMatchSource,
     template_path: &Path,
     mask_path: Option<&Path>,
@@ -339,55 +338,33 @@ fn compute_match(
     if source.region.width() == 0 || source.region.height() == 0 {
         return Err(MatchCheckError::EmptySearchRegion);
     }
-    let search = rgba_to_rgb_buf(&source.region);
-    let kernel = search_blur_kernel(blur);
-    let search_blurred = if kernel > 0 {
-        blur_image_owned(search, kernel).map_err(MatchCheckError::Match)?
-    } else {
-        search
-    };
-    let template_full = get_cached_blurred_template(template_path, kernel, plane_flip)
-        .map_err(MatchCheckError::Port)?;
-    let mask_full = mask_path.and_then(|p| {
-        get_cached_image_mask(p, template_full.height, template_full.width, plane_flip)
-    });
-    let mask_missing = mask_path.is_some() && mask_full.is_none();
-    let scaled = scale_for_match(
-        &search_blurred,
-        template_full.as_ref(),
-        mask_full.as_ref().map(|m| m.as_slice()),
+    let out = engine.match_template(MatchRequest {
+        region: &source.region,
+        template_path,
+        mask_path,
+        blur,
         match_scale_percent,
-    );
-    let tmpl_match_w = scaled.template.width;
-    let tmpl_match_h = scaled.template.height;
-    let prepared = prepare_template(&scaled.template, scaled.mask.as_deref(), method)
-        .map_err(MatchCheckError::Match)?;
-    let search_prep = prepare_search(&scaled.search);
-    let map = match_template_with_prepared(
-        &scaled.search,
-        &scaled.template,
-        &prepared,
-        Some(&search_prep),
-    )
-    .map_err(MatchCheckError::Match)?;
+        method,
+        plane_flip,
+    })?;
     let sx = source.src_w.max(1) as f32;
     let sy = source.src_h.max(1) as f32;
-    let tmpl_display_w = ((template_full.width as f32) * display_w as f32 / sx)
+    let tmpl_display_w = ((out.template_w as f32) * display_w as f32 / sx)
         .round()
         .max(1.0) as usize;
-    let tmpl_display_h = ((template_full.height as f32) * display_h as f32 / sy)
+    let tmpl_display_h = ((out.template_h as f32) * display_h as f32 / sy)
         .round()
         .max(1.0) as usize;
     Ok(ComputeMatchOut {
-        map,
+        map: out.map,
         display_w,
         display_h,
         tmpl_display_w,
         tmpl_display_h,
-        tmpl_match_w,
-        tmpl_match_h,
-        match_scale: scaled.scale,
-        mask_missing,
+        tmpl_match_w: out.template_match_w,
+        tmpl_match_h: out.template_match_h,
+        match_scale: out.match_scale,
+        mask_missing: out.mask_missing,
     })
 }
 
@@ -415,21 +392,19 @@ fn match_score_at(map: &MatchMap, x: i32, y: i32) -> Option<f32> {
 }
 
 pub(crate) fn collect_tolerance_matches(
+    engine: &dyn MatchEngine,
     map: &MatchMap,
     tolerance: f32,
     close_matches_distance: i32,
     method: MatchMethod,
 ) -> Vec<ToleranceMatch> {
-    find_peaks_for_method(map, tolerance, close_matches_distance, method)
+    engine
+        .peaks(map, tolerance, close_matches_distance, method)
         .into_iter()
-        .filter_map(|pt| {
-            let score = match_score_at(map, pt.x, pt.y)?;
+        .filter_map(|(x, y)| {
+            let score = match_score_at(map, x, y)?;
             if score_passes(score, method, tolerance) {
-                Some(ToleranceMatch {
-                    x: pt.x,
-                    y: pt.y,
-                    score,
-                })
+                Some(ToleranceMatch { x, y, score })
             } else {
                 None
             }
@@ -504,7 +479,11 @@ pub(crate) fn spawn_compute(
     let (tx, job_rx) = mpsc::channel();
     thread::spawn(move || {
         let result = (|| {
+            let engine = sqyre_ui::host::get().match_engine().ok_or_else(|| {
+                MatchCheckError::Port(sqyre_ports::PortError::not_configured("template matching"))
+            })?;
             let out = compute_match(
+                engine,
                 &source,
                 &template_path,
                 mask_path.as_deref(),
@@ -543,28 +522,33 @@ pub(crate) fn spawn_compute(
             );
             summary.best_x = best_dx;
             summary.best_y = best_dy;
-            let tolerance_matches =
-                collect_tolerance_matches(&out.map, tolerance, close_matches_distance, method)
-                    .into_iter()
-                    .map(|m| {
-                        let (x, y) = match_xy_to_display(
-                            m.x,
-                            m.y,
-                            out.match_scale,
-                            source.area_x0,
-                            source.area_y0,
-                            source.src_w,
-                            source.src_h,
-                            out.display_w,
-                            out.display_h,
-                        );
-                        ToleranceMatch {
-                            x,
-                            y,
-                            score: m.score,
-                        }
-                    })
-                    .collect();
+            let tolerance_matches = collect_tolerance_matches(
+                engine,
+                &out.map,
+                tolerance,
+                close_matches_distance,
+                method,
+            )
+            .into_iter()
+            .map(|m| {
+                let (x, y) = match_xy_to_display(
+                    m.x,
+                    m.y,
+                    out.match_scale,
+                    source.area_x0,
+                    source.area_y0,
+                    source.src_w,
+                    source.src_h,
+                    out.display_w,
+                    out.display_h,
+                );
+                ToleranceMatch {
+                    x,
+                    y,
+                    score: m.score,
+                }
+            })
+            .collect();
             Ok(MatchCheckResult {
                 data: MatchCheckData {
                     fingerprint,
