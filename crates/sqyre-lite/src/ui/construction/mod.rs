@@ -4,6 +4,7 @@
 //! [`crate::ui::layout`] + [`crate::ui::widgets`].
 
 pub mod app;
+pub mod nav;
 pub mod pages;
 
 pub use app::run;
