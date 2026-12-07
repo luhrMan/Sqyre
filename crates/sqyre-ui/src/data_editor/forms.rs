@@ -101,18 +101,7 @@ fn paint_coord_chips(
     chips: &mut [(&mut String, CardinalEdge, &str, &str)],
 ) {
     for (value, edge, placeholder, help_text) in chips {
-        let validation = validate_numeric_expression(value, vars.active_macro);
-        paint_preview_coord_chip(
-            ui,
-            rect,
-            *edge,
-            placeholder,
-            value,
-            vars.theme.known_vars,
-            vars.theme.is_dark,
-            &validation,
-            help_text,
-        );
+        paint_preview_coord_chip(ui, rect, *edge, placeholder, value, vars, help_text);
     }
 }
 

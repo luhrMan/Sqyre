@@ -1,11 +1,13 @@
 use crate::icons::cache::IconCache;
+use crate::paint_ctx::VarScope;
 use crate::text::elide::single_line_galley;
 use crate::theme;
+use crate::vars::VarTheme;
 use crate::widgets::image_view::{self, ImageViewTransform};
 use crate::widgets::pill::{paint_pill_galley, pill_size, PILL_PAD};
-use sqyre_domain::{KnownVariableNames, ScalarValue};
+use sqyre_domain::ScalarValue;
 use sqyre_persist::ProgramSearchArea;
-use sqyre_validate::EntryValidation;
+use sqyre_validate::validate_numeric_expression;
 
 /// Screen-record arm drawn in the preview floater row. `enabled=false` while a
 /// recording is armed — the app is not the click target then; Esc cancels (see
@@ -139,22 +141,22 @@ pub(crate) enum CardinalEdge {
 
 /// Coord chip overlaid on a preview edge: sizes to text, Sqyre yellow border,
 /// and in number mode a pure integer drags and steps like [`crate::widgets::num_entry`].
-/// Right-click switches to the variable text entry and stays there.
-#[expect(
-    clippy::too_many_arguments,
-    reason = "chip overlays one preview edge with edit + validation"
-)]
+/// Right-click switches to the variable text entry and stays there. The border
+/// shows `value` validated as a numeric expression in `vars.active_macro`.
 pub(crate) fn paint_preview_coord_chip(
     ui: &mut egui::Ui,
     preview: egui::Rect,
     edge: CardinalEdge,
     placeholder: &str,
     value: &mut String,
-    known: &KnownVariableNames,
-    is_dark: bool,
-    validation: &EntryValidation,
+    vars: VarScope<'_>,
     help: &str,
 ) {
+    let VarTheme {
+        known_vars: known,
+        is_dark,
+    } = vars.theme;
+    let validation = &validate_numeric_expression(value, vars.active_macro);
     const PAD_X: f32 = 8.0;
     const MIN_EDIT_W: f32 = 28.0;
     const CHIP_H: f32 = 22.0;
@@ -1084,7 +1086,7 @@ pub(crate) fn paint_zoomable_atlas_preview(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use sqyre_domain::ScalarValue;
+    use sqyre_domain::{KnownVariableNames, ScalarValue};
 
     #[test]
     fn enabled_layout_omits_disabled_members() {
@@ -1168,9 +1170,13 @@ mod tests {
                         CardinalEdge::Top,
                         "left",
                         v,
-                        &KnownVariableNames::default(),
-                        true,
-                        &EntryValidation::default(),
+                        VarScope {
+                            theme: VarTheme {
+                                known_vars: &KnownVariableNames::default(),
+                                is_dark: true,
+                            },
+                            active_macro: None,
+                        },
                         "",
                     );
                 },
@@ -1212,9 +1218,13 @@ mod tests {
                         CardinalEdge::Top,
                         "left",
                         v,
-                        &KnownVariableNames::default(),
-                        true,
-                        &EntryValidation::default(),
+                        VarScope {
+                            theme: VarTheme {
+                                known_vars: &KnownVariableNames::default(),
+                                is_dark: true,
+                            },
+                            active_macro: None,
+                        },
                         "",
                     );
                 },
@@ -1269,9 +1279,13 @@ mod tests {
                         CardinalEdge::Top,
                         "left",
                         v,
-                        &KnownVariableNames::default(),
-                        true,
-                        &EntryValidation::default(),
+                        VarScope {
+                            theme: VarTheme {
+                                known_vars: &KnownVariableNames::default(),
+                                is_dark: true,
+                            },
+                            active_macro: None,
+                        },
                         "",
                     );
                 },
