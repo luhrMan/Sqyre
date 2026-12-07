@@ -80,15 +80,14 @@ fn color_alpha_drag(ui: &mut egui::Ui, label: &str, color: &mut egui::Color32) {
     ui.label(label);
     ui.color_edit_button_srgba(color);
     let mut alpha = color.a();
-    if help::tip(
-        ui.add(
+    if ui
+        .add(
             crate::widgets::num_entry(&mut alpha)
                 .range(0..=255)
-                .prefix("α "),
-        ),
-        help::DE_OVERLAY_ALPHA_NONE,
-    )
-    .changed()
+                .prefix("α ")
+                .tip(help::DE_OVERLAY_ALPHA_NONE),
+        )
+        .changed()
     {
         *color = egui::Color32::from_rgba_unmultiplied(color.r(), color.g(), color.b(), alpha);
     }

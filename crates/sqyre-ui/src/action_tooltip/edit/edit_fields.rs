@@ -192,13 +192,11 @@ pub(super) fn string_list_field_opts(
     };
     let mut edit = |ui: &mut egui::Ui| {
         let width = (crate::widgets::fields::finite_room(ui) - reserve).max(24.0);
-        help::tip(
-            ui.add(
-                crate::widgets::TextEdit::multiline(&mut text)
-                    .width(crate::widgets::TextWidth::Fixed(width))
-                    .rows(3),
-            ),
-            help_text,
+        ui.add(
+            crate::widgets::TextEdit::multiline(&mut text)
+                .width(crate::widgets::TextWidth::Fixed(width))
+                .rows(3)
+                .tip(help_text),
         )
     };
     let changed = if label.is_empty() {

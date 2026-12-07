@@ -156,9 +156,9 @@ impl SettingsUi {
                                         ..=sqyre_persist::MAX_MEMORY_SAMPLE_INTERVAL_MS,
                                 )
                                 .speed(500)
-                                .suffix(" ms"),
+                                .suffix(" ms")
+                                .tip(ht::SET_MEM_INTERVAL),
                         )
-                        .on_hover_text(ht::SET_MEM_INTERVAL)
                         .changed()
                     {
                         self.settings.runtime.memory_logging_interval_ms = v;

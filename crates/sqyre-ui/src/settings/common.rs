@@ -478,8 +478,7 @@ pub(crate) fn dirty_num<Num: egui::emath::Numeric>(
 ) -> bool {
     let mut v = *value;
     let changed = ui
-        .add(configure(crate::widgets::num_entry(&mut v)))
-        .on_hover_text(tip)
+        .add(configure(crate::widgets::num_entry(&mut v)).tip(tip))
         .changed();
     if changed {
         *value = v;

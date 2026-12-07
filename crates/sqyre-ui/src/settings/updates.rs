@@ -50,9 +50,9 @@ impl SettingsUi {
                                     ..=sqyre_persist::MAX_UPDATE_CHECK_INTERVAL_HOURS,
                             )
                             .speed(1)
-                            .suffix(" hours"),
+                            .suffix(" hours")
+                            .tip(ht::SET_UPDATE_INTERVAL),
                     )
-                    .on_hover_text(ht::SET_UPDATE_INTERVAL)
                     .changed()
                 {
                     self.settings.data.update_check_interval_hours = v;

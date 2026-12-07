@@ -478,9 +478,9 @@ impl SettingsUi {
                                     ..=sqyre_persist::MAX_LOG_IMAGE_MAX_EDGE,
                             )
                             .speed(32)
-                            .suffix(" px"),
+                            .suffix(" px")
+                            .tip(ht::SET_LOG_IMAGE_EDGE),
                     )
-                    .on_hover_text(ht::SET_LOG_IMAGE_EDGE)
                     .changed()
                 {
                     self.settings.runtime.log_image_max_edge = v;

@@ -363,11 +363,19 @@ fn paint_review(review: &mut ReviewState, ui: MacroRecordShow<'_>) -> ReviewFram
                                     pt.link_to = None;
                                 }
                                 ui.label("X");
-                                ui.add(crate::widgets::num_entry(&mut pt.x).speed(1).suffix(" px"))
-                                    .on_hover_text(ht::REC_SCREEN_X);
+                                ui.add(
+                                    crate::widgets::num_entry(&mut pt.x)
+                                        .speed(1)
+                                        .suffix(" px")
+                                        .tip(ht::REC_SCREEN_X),
+                                );
                                 ui.label("Y");
-                                ui.add(crate::widgets::num_entry(&mut pt.y).speed(1).suffix(" px"))
-                                    .on_hover_text(ht::REC_SCREEN_Y);
+                                ui.add(
+                                    crate::widgets::num_entry(&mut pt.y)
+                                        .speed(1)
+                                        .suffix(" px")
+                                        .tip(ht::REC_SCREEN_Y),
+                                );
                             });
                             if let Some(near) = nearby {
                                 ui.horizontal(|ui| {

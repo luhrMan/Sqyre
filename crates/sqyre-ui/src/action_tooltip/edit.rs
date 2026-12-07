@@ -320,15 +320,13 @@ pub(crate) fn paint_edit_fields(
                             }
                             let width = crate::widgets::fields::finite_room(ui).max(24.0);
                             let path_rows = path_wrap_rows(width, process_path);
-                            help::tip(
-                                ui.add(
-                                    crate::widgets::TextEdit::multiline(process_path)
-                                        .width(crate::widgets::TextWidth::Fixed(width))
-                                        .rows(path_rows)
-                                        .return_key(None)
-                                        .hint("/path/to/app"),
-                                ),
-                                h::FOCUS_PROCESS,
+                            ui.add(
+                                crate::widgets::TextEdit::multiline(process_path)
+                                    .width(crate::widgets::TextWidth::Fixed(width))
+                                    .rows(path_rows)
+                                    .return_key(None)
+                                    .hint("/path/to/app")
+                                    .tip(h::FOCUS_PROCESS),
                             );
                         },
                     );

@@ -38,6 +38,7 @@ pub(crate) struct NumEntry<'a, Num: egui::emath::Numeric> {
     suffix: Option<Atoms<'a>>,
     min_decimals: usize,
     max_decimals: Option<usize>,
+    tip: &'a str,
 }
 
 /// Numeric entry box with trailing increment/decrement steppers.
@@ -50,6 +51,7 @@ pub(crate) fn num_entry<Num: egui::emath::Numeric>(value: &mut Num) -> NumEntry<
         suffix: None,
         min_decimals: 0,
         max_decimals: None,
+        tip: "",
     }
 }
 
@@ -84,6 +86,12 @@ impl<'a, Num: egui::emath::Numeric> NumEntry<'a, Num> {
         self
     }
 
+    /// Hover help; empty shows no tooltip.
+    pub(crate) fn tip(mut self, tip: &'a str) -> Self {
+        self.tip = tip;
+        self
+    }
+
     /// Fixed decimals shown (see [`egui::DragValue::fixed_decimals`]).
     pub(crate) fn fixed_decimals(mut self, num_decimals: usize) -> Self {
         self.min_decimals = num_decimals;
@@ -102,6 +110,7 @@ impl<Num: egui::emath::Numeric> Widget for NumEntry<'_, Num> {
             suffix,
             min_decimals,
             max_decimals,
+            tip,
         } = self;
         // Whole-unit button steps by default: egui's integral drag speed (0.25)
         // is a drag nicety, useless as a click step.
@@ -150,7 +159,7 @@ impl<Num: egui::emath::Numeric> Widget for NumEntry<'_, Num> {
             *value = v;
             response.mark_changed();
         }
-        response
+        crate::help::tip(response, tip)
     }
 }
 

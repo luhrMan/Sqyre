@@ -51,9 +51,10 @@ pub(crate) fn text_field(
     width: TextWidth,
 ) {
     crate::layout::pair_labeled(ui, field.icon, field.label, |ui| {
-        help::tip(
-            ui.add(crate::widgets::TextEdit::singleline(value).width(width)),
-            field.help,
+        ui.add(
+            crate::widgets::TextEdit::singleline(value)
+                .width(width)
+                .tip(field.help),
         );
     });
 }
@@ -116,13 +117,11 @@ pub(crate) fn num_text_field(
     opts: NumFieldOpts,
 ) {
     crate::layout::pair_labeled(ui, field.icon, field.label, |ui| {
-        help::tip(
-            ui.add(
-                crate::widgets::TextEdit::singleline(value)
-                    .width(TextWidth::Fixed(opts.width))
-                    .steppers(opts.range.clone()),
-            ),
-            field.help,
+        ui.add(
+            crate::widgets::TextEdit::singleline(value)
+                .width(TextWidth::Fixed(opts.width))
+                .steppers(opts.range.clone())
+                .tip(field.help),
         );
     });
 }
@@ -342,6 +341,6 @@ pub(crate) fn drag_field<Num: egui::emath::Numeric>(
     configure: impl Fn(NumEntry<'_, Num>) -> NumEntry<'_, Num>,
 ) {
     crate::layout::pair_labeled(ui, field.icon, field.label, |ui| {
-        help::tip(ui.add(configure(num_entry(value))), field.help);
+        ui.add(configure(num_entry(value)).tip(field.help));
     });
 }

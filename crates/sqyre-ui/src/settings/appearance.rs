@@ -145,8 +145,12 @@ impl SettingsUi {
                 ui.label("Code font size:").on_hover_text(ht::SET_MONO_SIZE);
                 let mut v = self.settings.ui.mono_font_size;
                 if ui
-                    .add(crate::widgets::num_entry(&mut v).range(0..=40).speed(1))
-                    .on_hover_text(ht::SET_MONO_SIZE)
+                    .add(
+                        crate::widgets::num_entry(&mut v)
+                            .range(0..=40)
+                            .speed(1)
+                            .tip(ht::SET_MONO_SIZE),
+                    )
                     .changed()
                 {
                     self.settings.ui.mono_font_size = v;

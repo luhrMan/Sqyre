@@ -33,6 +33,7 @@ pub(crate) struct TextEdit<'a> {
     multiline: bool,
     id: Option<egui::Id>,
     hint: &'a str,
+    tip: &'a str,
     width: Option<TextWidth>,
     rows: Option<usize>,
     font: Option<egui::TextStyle>,
@@ -49,6 +50,7 @@ impl<'a> TextEdit<'a> {
             multiline,
             id: None,
             hint: "",
+            tip: "",
             width: None,
             rows: None,
             font: None,
@@ -76,6 +78,12 @@ impl<'a> TextEdit<'a> {
     /// Placeholder text, also announced as the AccessKit name.
     pub(crate) fn hint(mut self, hint: &'a str) -> Self {
         self.hint = hint;
+        self
+    }
+
+    /// Hover help; empty shows no tooltip.
+    pub(crate) fn tip(mut self, tip: &'a str) -> Self {
+        self.tip = tip;
         self
     }
 
@@ -131,6 +139,7 @@ impl<'a> TextEdit<'a> {
             multiline,
             id,
             hint,
+            tip,
             width,
             rows,
             font,
@@ -177,7 +186,8 @@ impl<'a> TextEdit<'a> {
         if steppers.is_some() {
             edit = edit.margin(super::num_entry::TEXT_STEPPER_MARGIN);
         }
-        let output = edit.show(ui);
+        let mut output = edit.show(ui);
+        output.response.response = crate::help::tip(output.response.response, tip);
         if let Some(range) = steppers {
             let resp = &output.response.response;
             super::num_entry::string_steppers(ui, resp.id, resp.rect, text, range);
