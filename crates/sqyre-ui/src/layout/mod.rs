@@ -12,13 +12,13 @@ pub mod scroll;
 mod scroll_helpers;
 pub mod sections;
 pub mod shell;
+mod viewport;
 pub mod window_frame;
 pub mod wrap;
 
 pub(crate) use dialogs::show_modal_popup;
 pub(crate) use dialogs::{
-    clamp_row_right_to_clip, confirm_window, dialog_constrain_rect, fill_resize_body,
-    fit_dialog_popup, show_floater, visible_content_width, visible_height, visible_width,
+    confirm_window, dialog_constrain_rect, fill_resize_body, fit_dialog_popup, show_floater,
     FloaterOpts, FLOATER_MIN_COMPACT, FLOATER_MIN_MODAL, FLOATER_MIN_PALETTE, FLOATER_MIN_PICKER,
     SUGGEST_POPUP_MAX_H,
 };
@@ -43,5 +43,8 @@ pub(crate) use sections::{
 pub(crate) use shell::float_bottom_right;
 pub use shell::{
     sqyre_main_page, sqyre_top_toolbar, PanelSlots, ShellPage, ShellSlots, ToolbarSlots,
+};
+pub(crate) use viewport::{
+    clamp_row_right_to_clip, visible_content_width, visible_height, visible_width,
 };
 pub(crate) use wrap::{with_interact_height, wrap_unit, wrapped_row};
