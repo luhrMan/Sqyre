@@ -37,7 +37,10 @@ impl MinimalToggleModel {
 
 /// Render a minimal toggle; only `Response::clicked()` toggles `model`.
 pub fn minimal_toggle(ui: &mut egui::Ui, model: &mut MinimalToggleModel) -> egui::Response {
-    let response = ui.selectable_label(model.is_selected(), model.label());
+    let response = ui.add(crate::widgets::Button::chip(
+        model.label(),
+        model.is_selected(),
+    ));
     if response.clicked() {
         model.toggle();
     }

@@ -118,12 +118,9 @@ pub(crate) fn num_or_var_menu(
     } else {
         ht::NUM_OR_VAR_NUMBER
     };
-    let number = ui
-        .selectable_label(!variable_mode, "Number")
-        .on_hover_text(number_tip);
+    let number = ui.add(crate::widgets::Button::chip("Number", !variable_mode).tip(number_tip));
     let variable = ui
-        .selectable_label(variable_mode, "Variable")
-        .on_hover_text(ht::NUM_OR_VAR_VARIABLE);
+        .add(crate::widgets::Button::chip("Variable", variable_mode).tip(ht::NUM_OR_VAR_VARIABLE));
     if number.clicked() {
         Some(NumOrVarChoice::Number)
     } else if variable.clicked() {

@@ -404,7 +404,10 @@ pub(super) fn wait_editor_primary(ui: &mut egui::Ui, wait: &mut WaitTilFoundConf
             |ui| {
                 for mode in PRIMARY_WAIT_MODES {
                     if ui
-                        .selectable_label(wait.repeat_mode == mode, repeat_mode_plain(mode))
+                        .add(crate::widgets::Button::chip(
+                            repeat_mode_plain(mode),
+                            wait.repeat_mode == mode,
+                        ))
                         .clicked()
                     {
                         wait.repeat_mode = mode;
@@ -416,7 +419,10 @@ pub(super) fn wait_editor_primary(ui: &mut egui::Ui, wait: &mut WaitTilFoundConf
                     ui.add(egui::Separator::default().spacing(0.0));
                     for mode in REPEAT_LOOP_MODES {
                         if ui
-                            .selectable_label(wait.repeat_mode == mode, repeat_mode_plain(mode))
+                            .add(crate::widgets::Button::chip(
+                                repeat_mode_plain(mode),
+                                wait.repeat_mode == mode,
+                            ))
                             .clicked()
                         {
                             wait.repeat_mode = mode;
@@ -482,7 +488,10 @@ pub(super) fn wait_editor_repeat_loop(ui: &mut egui::Ui, wait: &mut WaitTilFound
                     },
                     |ui| {
                         if ui
-                            .selectable_label(!is_repeat, "Off (use Wait mode)")
+                            .add(crate::widgets::Button::chip(
+                                "Off (use Wait mode)",
+                                !is_repeat,
+                            ))
                             .clicked()
                             && is_repeat
                         {
@@ -490,7 +499,10 @@ pub(super) fn wait_editor_repeat_loop(ui: &mut egui::Ui, wait: &mut WaitTilFound
                         }
                         for mode in REPEAT_LOOP_MODES {
                             if ui
-                                .selectable_label(wait.repeat_mode == mode, repeat_mode_plain(mode))
+                                .add(crate::widgets::Button::chip(
+                                    repeat_mode_plain(mode),
+                                    wait.repeat_mode == mode,
+                                ))
                                 .clicked()
                             {
                                 wait.repeat_mode = mode;

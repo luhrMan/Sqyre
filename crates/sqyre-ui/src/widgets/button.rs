@@ -97,10 +97,7 @@ pub(crate) struct Button<'a> {
 
 #[cfg_attr(
     not(test),
-    expect(
-        dead_code,
-        reason = "chip and menu call sites migrate in the next commits"
-    )
+    expect(dead_code, reason = "menu call sites migrate in the next commit")
 )]
 impl<'a> Button<'a> {
     fn new(content: ButtonContent<'a>, frame: ButtonFrame) -> Self {

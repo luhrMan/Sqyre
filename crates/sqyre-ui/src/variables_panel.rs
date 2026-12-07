@@ -479,8 +479,7 @@ impl VariablesPanelUi {
                 ("number", VariableType::Number),
             ] {
                 if ui
-                    .selectable_label(edit.type_ == ty, label)
-                    .on_hover_text(help::VAR_TYPE)
+                    .add(crate::widgets::Button::chip(label, edit.type_ == ty).tip(help::VAR_TYPE))
                     .clicked()
                 {
                     edit.type_ = ty;

@@ -261,13 +261,22 @@ pub fn show_logs_window(
             );
             let search_resp = search_out.response;
             ui.horizontal(|ui| {
-                if ui.selectable_label(state.kinds.text, "Text").clicked() {
+                if ui
+                    .add(crate::widgets::Button::chip("Text", state.kinds.text))
+                    .clicked()
+                {
                     state.kinds.text = !state.kinds.text;
                 }
-                if ui.selectable_label(state.kinds.images, "Images").clicked() {
+                if ui
+                    .add(crate::widgets::Button::chip("Images", state.kinds.images))
+                    .clicked()
+                {
                     state.kinds.images = !state.kinds.images;
                 }
-                if ui.selectable_label(state.kinds.items, "Items").clicked() {
+                if ui
+                    .add(crate::widgets::Button::chip("Items", state.kinds.items))
+                    .clicked()
+                {
                     state.kinds.items = !state.kinds.items;
                 }
             });
@@ -545,7 +554,7 @@ fn show_find_chip(
     hovered_now: &mut Option<(usize, usize)>,
 ) {
     let pinned = state.pinned_find == Some((entry_idx, find_idx));
-    let resp = ui.add(egui::Button::new(&find.label).small().selected(pinned));
+    let resp = ui.add(crate::widgets::Button::chip(&find.label, pinned));
     if resp.hovered() {
         *hovered_now = Some((entry_idx, find_idx));
     }
