@@ -12,7 +12,7 @@
 use egui;
 
 /// Temporarily set `interact_size.y`, run `f`, then restore the previous value.
-pub fn with_interact_height<R>(
+pub(crate) fn with_interact_height<R>(
     ui: &mut egui::Ui,
     height: f32,
     f: impl FnOnce(&mut egui::Ui) -> R,
@@ -25,7 +25,7 @@ pub fn with_interact_height<R>(
 }
 
 /// Left-to-right row that wraps, spaced like tip sections and form rows.
-pub fn wrapped_row<R>(
+pub(crate) fn wrapped_row<R>(
     ui: &mut egui::Ui,
     add_contents: impl FnOnce(&mut egui::Ui) -> R,
 ) -> egui::InnerResponse<R> {
@@ -46,7 +46,7 @@ pub fn wrapped_row<R>(
 /// centering, so each unit requests its measured height. Width still follows
 /// the content on this frame. A vertical parent has no sibling to align and
 /// stays a plain `ui.horizontal`.
-pub fn wrap_unit<R>(
+pub(crate) fn wrap_unit<R>(
     ui: &mut egui::Ui,
     mut add_contents: impl FnMut(&mut egui::Ui) -> R,
 ) -> egui::InnerResponse<R> {

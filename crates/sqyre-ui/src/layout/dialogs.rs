@@ -4,7 +4,7 @@ use crate::widgets::right_button_row;
 use egui;
 
 /// Keep floating dialogs at least this fraction of the viewport away from each edge.
-pub const DIALOG_EDGE_MARGIN_FRAC: f32 = 0.025;
+pub(crate) const DIALOG_EDGE_MARGIN_FRAC: f32 = 0.025;
 
 /// Minimum content-rect size delta (points) before treating the OS window as resized.
 const VIEWPORT_SIZE_EPSILON: f32 = 1.0;
@@ -15,7 +15,7 @@ const MODAL_BODY_MAX_WIDTH: f32 = 440.0;
 /// Bounds available to a fixed Modal body, including its frame margin for
 /// callers that divide the remaining height between scrolling content and a footer.
 #[derive(Debug, Clone, Copy)]
-pub struct ModalPopupLayout {
+pub(crate) struct ModalPopupLayout {
     pub bounds: egui::Rect,
     pub margin: egui::Vec2,
 }
@@ -25,7 +25,7 @@ pub struct ModalPopupLayout {
 /// This is the fixed-Modal counterpart to [`fit_dialog_popup`]'s `egui::Window`
 /// chrome. Dismissal stays with the caller: the Modal response is deliberately
 /// not interpreted as a close request.
-pub fn show_modal_popup(
+pub(crate) fn show_modal_popup(
     ctx: &egui::Context,
     id: egui::Id,
     add_contents: impl FnOnce(&mut egui::Ui, ModalPopupLayout),
@@ -49,32 +49,32 @@ pub fn show_modal_popup(
 
 /// Compact floater floor (defaults editor, tip-adjacent popups).
 /// Shared max height for autocomplete / tag-suggest popups (YAML + tags).
-pub const SUGGEST_POPUP_MAX_H: f32 = 180.0;
+pub(crate) const SUGGEST_POPUP_MAX_H: f32 = 180.0;
 
-pub const FLOATER_MIN_COMPACT: [f32; 2] = [220.0, 120.0];
+pub(crate) const FLOATER_MIN_COMPACT: [f32; 2] = [220.0, 120.0];
 /// Small modal floor (overlay icon picker).
-pub const FLOATER_MIN_MODAL: [f32; 2] = [320.0, 280.0];
+pub(crate) const FLOATER_MIN_MODAL: [f32; 2] = [320.0, 280.0];
 /// Medium panel floor (Variables).
 /// Large editor / settings floor (Data Editor left+right, Settings width).
 // `FLOATER_MIN_EDITOR` removed; only used by auto-compact spacing (removed).
 /// Searchable picker floor (items / coords / macros / windows).
-pub const FLOATER_MIN_PICKER: [f32; 2] = [400.0, 280.0];
+pub(crate) const FLOATER_MIN_PICKER: [f32; 2] = [400.0, 280.0];
 /// Command palette floor.
-pub const FLOATER_MIN_PALETTE: [f32; 2] = [400.0, 200.0];
+pub(crate) const FLOATER_MIN_PALETTE: [f32; 2] = [400.0, 200.0];
 /// Old/new [`egui::Context::content_rect`] for one frame after an OS window resize.
 ///
 /// Floating dialogs apply this via [`fit_dialog_popup`] so
 /// their size and position keep the same fraction of the viewport.
 #[derive(Debug, Clone, Copy)]
 pub struct ViewportScaleEvent {
-    pub old_content: egui::Rect,
-    pub new_content: egui::Rect,
+    pub(crate) old_content: egui::Rect,
+    pub(crate) new_content: egui::Rect,
 }
 
 /// Main-viewport size tracker + one-frame scale event for floating dialogs.
 #[derive(Debug, Default, Clone)]
 pub struct ViewportScaleState {
-    pub last_content: Option<egui::Rect>,
+    pub(crate) last_content: Option<egui::Rect>,
     pub pending: Option<ViewportScaleEvent>,
 }
 
@@ -103,7 +103,7 @@ fn viewport_size_changed(a: egui::Rect, b: egui::Rect) -> bool {
 /// so open floaters are not relayout'd on every configure. The coalesced event
 /// fires on the first size delta after release. WM-driven size changes without
 /// a held click (tiling, maximize, harness zoom) still emit immediately.
-pub fn sync_viewport_window_scale(
+pub(crate) fn sync_viewport_window_scale(
     ctx: &egui::Context,
     last_content: &mut Option<egui::Rect>,
     pending: &mut Option<ViewportScaleEvent>,
@@ -176,7 +176,7 @@ fn apply_pending_viewport_scale<'a>(
 }
 
 /// [`egui::Context::content_rect`] inset by [`DIALOG_EDGE_MARGIN_FRAC`] on each side.
-pub fn dialog_constrain_rect(ctx: &egui::Context) -> egui::Rect {
+pub(crate) fn dialog_constrain_rect(ctx: &egui::Context) -> egui::Rect {
     let rect = ctx.content_rect();
     rect.shrink2(egui::vec2(
         rect.width() * DIALOG_EDGE_MARGIN_FRAC,
@@ -225,7 +225,7 @@ fn fit_dialog_common<'a>(
 /// own size and `clip_rect` the constrain rect, so clip ∩ max_rect ratchets
 /// narrower every frame — wrapped text collapses to one-character rows. Their
 /// real bound is the constrain rect the surface positions within.
-pub fn visible_size(ui: &egui::Ui) -> egui::Vec2 {
+pub(crate) fn visible_size(ui: &egui::Ui) -> egui::Vec2 {
     let constrain = dialog_constrain_rect(ui.ctx()).size();
     if ui.stack().contained_in(egui::UiKind::Tooltip)
         || ui.stack().contained_in(egui::UiKind::Popup)
@@ -258,12 +258,12 @@ fn visible_axis(avail: f32, clip: f32, max_rect: f32, constrain: f32) -> f32 {
 }
 
 /// [`visible_size`].x
-pub fn visible_width(ui: &egui::Ui) -> f32 {
+pub(crate) fn visible_width(ui: &egui::Ui) -> f32 {
     visible_size(ui).x
 }
 
 /// [`visible_size`].y
-pub fn visible_height(ui: &egui::Ui) -> f32 {
+pub(crate) fn visible_height(ui: &egui::Ui) -> f32 {
     visible_size(ui).y
 }
 
@@ -274,7 +274,7 @@ pub fn visible_height(ui: &egui::Ui) -> f32 {
 /// hit rect — overlay the content edge: this returns `bar_width` under the
 /// app style. Subtract when sizing columns or anchoring chrome to the
 /// visible right edge.
-pub fn floating_scrollbar_overlay_width(ui: &egui::Ui) -> f32 {
+pub(crate) fn floating_scrollbar_overlay_width(ui: &egui::Ui) -> f32 {
     let scroll = &ui.spacing().scroll;
     if scroll.floating {
         (scroll.bar_width - scroll.floating_allocated_width).max(0.0)
@@ -284,7 +284,7 @@ pub fn floating_scrollbar_overlay_width(ui: &egui::Ui) -> f32 {
 }
 
 /// [`visible_width`] minus [`floating_scrollbar_overlay_width`] (at least 1px).
-pub fn visible_content_width(ui: &egui::Ui) -> f32 {
+pub(crate) fn visible_content_width(ui: &egui::Ui) -> f32 {
     (visible_width(ui) - floating_scrollbar_overlay_width(ui)).max(1.0)
 }
 
@@ -297,7 +297,7 @@ pub fn visible_content_width(ui: &egui::Ui) -> f32 {
 /// content, immediately before the right-aligned widgets. For rows that must
 /// also clear a floating scrollbar's overlay, see
 /// [`floating_scrollbar_overlay_width`].
-pub fn clamp_row_right_to_clip(ui: &mut egui::Ui) {
+pub(crate) fn clamp_row_right_to_clip(ui: &mut egui::Ui) {
     // Clip is the paint bound, max_rect the layout bound — take the tighter of
     // the two. In bare test contexts the clip can be wider, where
     // `set_max_width` to the clip would expand the row past its pane.
@@ -320,7 +320,10 @@ pub fn clamp_row_right_to_clip(ui: &mut egui::Ui) {
 ///
 /// Use with [`fit_dialog_popup`]: an outer Window scroll would make
 /// `available_size` track `max_size` and defeat this.
-pub fn fill_resize_body(ui: &mut egui::Ui, add_body: impl FnOnce(&mut egui::Ui)) -> egui::Response {
+pub(crate) fn fill_resize_body(
+    ui: &mut egui::Ui,
+    add_body: impl FnOnce(&mut egui::Ui),
+) -> egui::Response {
     let cap = dialog_constrain_rect(ui.ctx()).size();
     let avail = ui.available_size();
     let size = egui::vec2(avail.x.min(cap.x).max(1.0), avail.y.min(cap.y).max(1.0));
@@ -344,7 +347,7 @@ pub fn fill_resize_body(ui: &mut egui::Ui, add_body: impl FnOnce(&mut egui::Ui))
 /// inner scroll (Add Action, defaults edit, Variables, Settings, Data Editor,
 /// pickers, action logs, recorded-actions review). An outer Window scroll
 /// nests badly with those and defeats resize fill.
-pub fn fit_dialog_popup<'a>(
+pub(crate) fn fit_dialog_popup<'a>(
     window: egui::Window<'a>,
     ctx: &egui::Context,
     id: egui::Id,
@@ -354,23 +357,23 @@ pub fn fit_dialog_popup<'a>(
 }
 
 /// Shared options for [`show_floater`] — Window + fit + optional fill/Esc.
-pub struct FloaterOpts<'a> {
+pub(crate) struct FloaterOpts<'a> {
     pub title: egui::WidgetText,
     pub id: egui::Id,
     pub open: &'a mut bool,
-    pub min_size: [f32; 2],
-    pub default_size: [f32; 2],
+    pub(crate) min_size: [f32; 2],
+    pub(crate) default_size: [f32; 2],
     pub pending_scale: Option<&'a ViewportScaleEvent>,
-    pub collapsible: bool,
+    pub(crate) collapsible: bool,
     pub resizable: bool,
     /// Wrap `add_contents` in [`fill_resize_body`] (resizable panel bodies).
-    pub fill_body: bool,
-    pub title_bar: bool,
+    pub(crate) fill_body: bool,
+    pub(crate) title_bar: bool,
     pub order: Option<egui::Order>,
     pub anchor: Option<(egui::Align2, egui::Vec2)>,
-    pub default_pos: Option<egui::Pos2>,
+    pub(crate) default_pos: Option<egui::Pos2>,
     /// When true, [`consume_escape`] after the body clears `*open`.
-    pub escape_closes: bool,
+    pub(crate) escape_closes: bool,
 }
 
 impl<'a> FloaterOpts<'a> {
@@ -401,7 +404,7 @@ impl<'a> FloaterOpts<'a> {
         }
     }
 
-    pub fn collapsible(mut self, collapsible: bool) -> Self {
+    pub(crate) fn collapsible(mut self, collapsible: bool) -> Self {
         self.collapsible = collapsible;
         self
     }
@@ -411,7 +414,7 @@ impl<'a> FloaterOpts<'a> {
         self
     }
 
-    pub fn default_pos(mut self, pos: egui::Pos2) -> Self {
+    pub(crate) fn default_pos(mut self, pos: egui::Pos2) -> Self {
         self.default_pos = Some(pos);
         self
     }
@@ -422,7 +425,7 @@ impl<'a> FloaterOpts<'a> {
 /// Prefer this over hand-rolling `Window::new` + fit + fill for panel floaters.
 /// Leave specialized chrome (command palette, chord record, tip shells) on the
 /// lower-level helpers.
-pub fn show_floater(
+pub(crate) fn show_floater(
     ctx: &egui::Context,
     opts: FloaterOpts<'_>,
     add_contents: impl FnOnce(&mut egui::Ui),
@@ -487,7 +490,7 @@ use crate::widgets::consume_escape;
 /// Right-aligned like [`confirm_cancel_row`] (Cancel at the right edge). When
 /// `esc_dismisses`, Esc is consumed as Cancel (same path as confirms). Pass
 /// `false` when Escape is a recordable key (single-key record modal).
-pub fn dismiss_row(ui: &mut egui::Ui, esc_dismisses: bool) -> bool {
+pub(crate) fn dismiss_row(ui: &mut egui::Ui, esc_dismisses: bool) -> bool {
     let mut cancel = false;
     right_button_row(ui, |ui| {
         if crate::widgets::cancel_icon_button(ui, "Cancel").clicked() {
@@ -505,7 +508,7 @@ pub fn dismiss_row(ui: &mut egui::Ui, esc_dismisses: bool) -> bool {
 /// Runs `body` inside the window and returns `false` once the user has closed
 /// it via the titlebar close control (callers should clear their pending-confirm
 /// state in that case, same as an explicit Cancel).
-pub fn confirm_window(
+pub(crate) fn confirm_window(
     ctx: &egui::Context,
     title: &str,
     pending_scale: Option<&ViewportScaleEvent>,

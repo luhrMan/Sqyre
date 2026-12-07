@@ -16,8 +16,10 @@ use std::collections::HashMap;
 mod image_search;
 use image_search::paint_image_search_extras;
 #[cfg(test)]
-pub use image_search::{assert_painted_inclusion, inclusion_demo_catalog, inclusion_test_input};
-pub use image_search::{
+pub(crate) use image_search::{
+    assert_painted_inclusion, inclusion_demo_catalog, inclusion_test_input,
+};
+pub(crate) use image_search::{
     cached_sorted_image_search_targets, image_search_tag_filter_strip_height,
     image_search_tip_tag_groups, paint_image_search_inclusion, paint_image_search_tag_filter_strip,
     paint_image_search_tooltip_thumbs, ImageSearchInclusion,
@@ -33,7 +35,7 @@ const TARGET_THUMB_MAX_W: f32 = 12.0 + 8.0 + 8.0 + 2.0;
 const TARGET_THUMB_GAP: f32 = 2.0;
 
 /// Row height for a painted tree label (item thumbs fit in the standard band).
-pub fn action_row_height(_action: &Action, interact_y: f32) -> f32 {
+pub(crate) fn action_row_height(_action: &Action, interact_y: f32) -> f32 {
     metrics::default_row_height(interact_y)
 }
 
@@ -42,11 +44,11 @@ fn type_badge_side(ui: &egui::Ui) -> f32 {
 }
 
 /// Right-click entry: show an Else folder on an action that can own one.
-pub const MENU_ADD_ELSE: &str = "Add else";
+pub(crate) const MENU_ADD_ELSE: &str = "Add else";
 use crate::tree::{DISABLED_ROW_OPACITY, MENU_DISABLE, MENU_ENABLE};
 
 /// True when this row should paint grayed — own Disable flag or a disabled ancestor.
-pub fn row_visually_disabled(action_disabled: bool, ancestor_disabled: bool) -> bool {
+pub(crate) fn row_visually_disabled(action_disabled: bool, ancestor_disabled: bool) -> bool {
     action_disabled || ancestor_disabled
 }
 
@@ -67,7 +69,7 @@ pub enum RowAction {
 }
 
 /// Menu body for an Else folder row.
-pub fn else_folder_menu(ui: &mut egui::Ui) -> RowAction {
+pub(crate) fn else_folder_menu(ui: &mut egui::Ui) -> RowAction {
     if ui
         .add_enabled(true, egui::Button::new(MENU_DISABLE))
         .clicked()
@@ -80,7 +82,7 @@ pub fn else_folder_menu(ui: &mut egui::Ui) -> RowAction {
 
 /// Execution / related-selection highlight overlay for a tree row.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
-pub enum RowHighlight {
+pub(crate) enum RowHighlight {
     #[default]
     None,
     Cursor,
@@ -92,24 +94,24 @@ pub enum RowHighlight {
 
 /// Row hover / click signals for the action tooltip state machine.
 #[derive(Debug, Clone, Copy, PartialEq)]
-pub struct RowInteraction {
+pub(crate) struct RowInteraction {
     pub action: RowAction,
     pub hovered: bool,
     /// Pointer over the row, treating non-interactable tooltip layers as transparent
     /// (view tip clickthrough) but not other windows covering the tree.
-    pub pointer_in_row: bool,
-    pub double_clicked: bool,
+    pub(crate) pointer_in_row: bool,
+    pub(crate) double_clicked: bool,
     /// Middle button released over the row. Opens the edit tooltip.
-    pub middle_clicked: bool,
-    pub primary_clicked: bool,
+    pub(crate) middle_clicked: bool,
+    pub(crate) primary_clicked: bool,
     /// Primary button went down over the row this frame (press, not release).
-    pub primary_pressed: bool,
+    pub(crate) primary_pressed: bool,
     /// Label content rect (for execution highlight follow / scroll).
-    pub row_rect: egui::Rect,
+    pub(crate) row_rect: egui::Rect,
     /// Type icon `[0]` and trailing grip `[1]`. Tree DnD starts only when the
     /// press origin is inside one of these (kept disjoint so pills / empty
     /// space stay free for scroll and tip hover).
-    pub drag_handle_rects: [egui::Rect; 2],
+    pub(crate) drag_handle_rects: [egui::Rect; 2],
 }
 
 impl Default for RowInteraction {
@@ -139,7 +141,7 @@ use crate::theme::contrast_fg;
 ///
 /// A scroll or swipe that is already dragging keeps the default cursor, even
 /// if the pointer crosses a spot. A covering window or menu does too.
-pub fn set_drag_handle_cursor(ui: &egui::Ui, handles: &[egui::Rect], reorder_drag: bool) {
+pub(crate) fn set_drag_handle_cursor(ui: &egui::Ui, handles: &[egui::Rect], reorder_drag: bool) {
     if reorder_drag {
         ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
         return;
@@ -182,7 +184,7 @@ fn paint_drag_grip(ui: &mut egui::Ui) -> egui::Response {
 }
 
 /// Paint the pastel type badge with a glyph.
-pub fn paint_action_icon(
+pub(crate) fn paint_action_icon(
     ui: &mut egui::Ui,
     action: &Action,
     is_dark: bool,
@@ -226,11 +228,11 @@ pub fn paint_action_icon(
     resp.on_hover_text(hover)
 }
 
-pub fn paint_pill_pub(ui: &mut egui::Ui, text: &str, fill: Color32) -> egui::Response {
+pub(crate) fn paint_pill_pub(ui: &mut egui::Ui, text: &str, fill: Color32) -> egui::Response {
     paint_pill(ui, text, fill, true)
 }
 
-pub fn paint_pill_tip(ui: &mut egui::Ui, text: &str, fill: Color32) -> egui::Response {
+pub(crate) fn paint_pill_tip(ui: &mut egui::Ui, text: &str, fill: Color32) -> egui::Response {
     let fg = contrast_fg(fill);
     let font = egui::TextStyle::Small.resolve(ui.style());
     let full = ui.painter().layout_no_wrap(text.to_owned(), font, fg);
@@ -285,7 +287,7 @@ fn paint_pill(ui: &mut egui::Ui, text: &str, fill: Color32, show_hover: bool) ->
     clippy::too_many_arguments,
     reason = "summary pill cell carries rendering context and layout options"
 )]
-pub fn paint_summary_pill_cell(
+pub(crate) fn paint_summary_pill_cell(
     ui: &mut egui::Ui,
     action: &Action,
     pill: &SummaryPill,
@@ -360,7 +362,7 @@ fn paint_color_swatch(ui: &mut egui::Ui, hex: &str) -> Option<egui::Response> {
     clippy::too_many_arguments,
     reason = "row paint: catalog, theme, highlight, pills cache, and chrome flags"
 )]
-pub fn paint_action_row(
+pub(crate) fn paint_action_row(
     ui: &mut egui::Ui,
     action: &Action,
     catalog: CatalogView<'_>,
@@ -642,7 +644,7 @@ pub fn paint_action_row(
     }
 }
 
-pub fn paint_row_highlight(ui: &mut egui::Ui, rect: egui::Rect, highlight: RowHighlight) {
+pub(crate) fn paint_row_highlight(ui: &mut egui::Ui, rect: egui::Rect, highlight: RowHighlight) {
     match highlight {
         RowHighlight::None => {}
         RowHighlight::Cursor => {

@@ -10,7 +10,7 @@
 )]
 mod inner;
 
-pub use inner::*;
+pub(crate) use inner::*;
 
 #[cfg(test)]
 mod tests {

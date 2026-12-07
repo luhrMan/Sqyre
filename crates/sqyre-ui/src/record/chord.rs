@@ -6,7 +6,7 @@ use sqyre_hotkeys::{chord_fully_released, MacroHotkeyBridge};
 use std::collections::HashSet;
 
 /// Centered non-resizable record dialog.
-pub fn record_modal(
+pub(crate) fn record_modal(
     ctx: &egui::Context,
     title: &str,
     pending_scale: Option<&ViewportScaleEvent>,
@@ -27,7 +27,7 @@ pub fn record_modal(
 /// Waiting-for-release step: resume hotkeys when chord is up, else show hint.
 ///
 /// Returns `true` when release completed (caller should close).
-pub fn poll_waiting_release(
+pub(crate) fn poll_waiting_release(
     ctx: &egui::Context,
     macro_hotkeys: &MacroHotkeyBridge,
     chord: &[String],

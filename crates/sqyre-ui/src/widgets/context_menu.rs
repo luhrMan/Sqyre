@@ -59,7 +59,7 @@ fn context_menu_key_pressed(ui: &egui::Ui, anchor: Option<&egui::Response>) -> b
 /// Show the menu `id`, opening it this frame when `open_now`: at the pointer
 /// for clicks, or beside `open_at` (the anchor widget's rect) for keyboard.
 /// Closes on any click; returns the contents' result while open.
-pub fn context_menu_popup<R>(
+pub(crate) fn context_menu_popup<R>(
     ui: &egui::Ui,
     id: egui::Id,
     open_now: bool,
@@ -97,7 +97,7 @@ fn nested_rects_id() -> egui::Id {
 /// would dismiss the whole popup family. Popups nested inside a [`parent_popup`]
 /// call this each frame so the parent's outside-click check treats clicks
 /// inside them as inside the family.
-pub fn register_nested_popup(ctx: &egui::Context, rect: egui::Rect) {
+pub(crate) fn register_nested_popup(ctx: &egui::Context, rect: egui::Rect) {
     ctx.data_mut(|d| {
         let mut rects = d
             .get_temp::<Vec<egui::Rect>>(nested_rects_id())
@@ -124,7 +124,7 @@ pub fn register_nested_popup(ctx: &egui::Context, rect: egui::Rect) {
 /// `Memory::popups`: that slot holds a single popup per viewport, so a nested
 /// `open_memory` context menu would evict the parent popup it was opened from.
 /// [`Popup::is_id_open`] / [`Popup::close_all`] therefore do not see it.
-pub fn parent_popup<'a, R>(
+pub(crate) fn parent_popup<'a, R>(
     popup: egui::Popup<'a>,
     open: &'a mut bool,
     add_contents: impl FnOnce(&mut egui::Ui) -> R,
@@ -165,7 +165,7 @@ pub fn parent_popup<'a, R>(
 /// `anchor` is the focusable response the rect stands for: Shift+F10 while it
 /// has focus opens the menu beside it. Pass `None` when nothing in `rect` can
 /// hold keyboard focus.
-pub fn rect_context_menu<R>(
+pub(crate) fn rect_context_menu<R>(
     ui: &egui::Ui,
     id: egui::Id,
     rect: egui::Rect,
@@ -179,7 +179,7 @@ pub fn rect_context_menu<R>(
 }
 
 /// Right-click menu for a widget, using its rect (works for hover-only rows).
-pub fn response_context_menu<R>(
+pub(crate) fn response_context_menu<R>(
     ui: &egui::Ui,
     resp: &egui::Response,
     add_contents: impl FnOnce(&mut egui::Ui) -> R,
@@ -193,25 +193,8 @@ pub fn response_context_menu<R>(
     )
 }
 
-/// Right-click menu stretched to the current row's right edge.
-pub fn row_context_menu<R>(
-    ui: &egui::Ui,
-    id: egui::Id,
-    rect: egui::Rect,
-    anchor: Option<&egui::Response>,
-    add_contents: impl FnOnce(&mut egui::Ui) -> R,
-) -> Option<R> {
-    rect_context_menu(
-        ui,
-        id,
-        rect.with_max_x(ui.max_rect().right()),
-        anchor,
-        add_contents,
-    )
-}
-
 /// Right-click `rect` to open a menu with one destructive entry.
-pub fn rect_danger_menu(
+pub(crate) fn rect_danger_menu(
     ui: &egui::Ui,
     id: egui::Id,
     rect: egui::Rect,
@@ -225,25 +208,13 @@ pub fn rect_danger_menu(
     .unwrap_or(false)
 }
 
-/// [`rect_danger_menu`] on a widget response.
-pub fn response_danger_menu(ui: &egui::Ui, resp: &egui::Response, label: &str) -> bool {
-    rect_danger_menu(
-        ui,
-        resp.id.with("danger_menu"),
-        resp.rect,
-        Some(resp),
-        label,
-        true,
-    )
-}
-
 fn menu_button(ui: &mut egui::Ui, text: impl Into<egui::WidgetText>, enabled: bool) -> bool {
     ui.add_enabled(enabled, egui::Button::new(text)).clicked()
 }
 
 /// Plain menu entry.
 /// Destructive menu entry (delete / remove), tinted like inline delete buttons were.
-pub fn menu_item_danger(ui: &mut egui::Ui, label: &str, enabled: bool) -> bool {
+pub(crate) fn menu_item_danger(ui: &mut egui::Ui, label: &str, enabled: bool) -> bool {
     menu_button(
         ui,
         egui::RichText::new(label).color(crate::theme::tokens().run_stop),

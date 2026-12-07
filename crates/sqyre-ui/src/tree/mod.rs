@@ -1,15 +1,15 @@
 //! Macro tree interaction (swipe-to-reveal, drag-and-drop) and shared row constants.
 
 pub mod chrome;
-pub mod dnd;
+pub(crate) mod dnd;
 pub mod history;
 pub mod state;
 pub mod swipe;
 pub mod view;
 
 /// Right-click entry: skip the action when the macro runs.
-pub const MENU_DISABLE: &str = "Disable";
+pub(crate) const MENU_DISABLE: &str = "Disable";
 /// Right-click entry: run a disabled action again.
-pub const MENU_ENABLE: &str = "Enable";
+pub(crate) const MENU_ENABLE: &str = "Enable";
 /// Disabled rows stay in the tree at this opacity.
-pub const DISABLED_ROW_OPACITY: f32 = 0.45;
+pub(crate) const DISABLED_ROW_OPACITY: f32 = 0.45;

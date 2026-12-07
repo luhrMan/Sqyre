@@ -1,8 +1,8 @@
 //! Text measurement, elision, and fuzzy matching for labels and pickers.
 
-pub mod elide;
+pub(crate) mod elide;
 mod fuzzy;
 mod measure;
 
-pub use fuzzy::fuzzy_match_fold;
-pub use measure::text_width;
+pub(crate) use fuzzy::fuzzy_match_fold;
+pub(crate) use measure::text_width;

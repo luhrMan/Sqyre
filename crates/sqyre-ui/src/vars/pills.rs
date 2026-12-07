@@ -65,7 +65,7 @@ fn paint_plain_segment(ui: &mut egui::Ui, text: &str, color: Color32) {
 }
 
 /// Compact nested chip for a variable name.
-pub fn paint_nested_var_chip(
+pub(crate) fn paint_nested_var_chip(
     ui: &mut egui::Ui,
     name: &str,
     known: &KnownVariableNames,
@@ -88,7 +88,7 @@ pub fn paint_nested_var_chip(
 ///
 /// `plain_fg` colors non-ref text at full opacity (same as surrounding labels); variable
 /// refs are distinguished only by their nested pill background.
-pub fn paint_var_ref_content(
+pub(crate) fn paint_var_ref_content(
     ui: &mut egui::Ui,
     text: &str,
     known: &KnownVariableNames,
@@ -157,7 +157,7 @@ fn outer_frame(
 }
 
 /// Outer action pastel pill wrapping segmented var-ref content.
-pub fn paint_value_pill(
+pub(crate) fn paint_value_pill(
     ui: &mut egui::Ui,
     text: &str,
     action_type: &str,
@@ -188,7 +188,7 @@ pub fn paint_value_pill(
 }
 
 /// Labeled outer pill whose value is a variable-name chip.
-pub fn paint_variable_name_pill(
+pub(crate) fn paint_variable_name_pill(
     ui: &mut egui::Ui,
     label: &str,
     var_name: &str,
@@ -212,7 +212,7 @@ pub fn paint_variable_name_pill(
     })
 }
 
-pub fn paint_summary_pill_limited(
+pub(crate) fn paint_summary_pill_limited(
     ui: &mut egui::Ui,
     action_type: &str,
     pill: &SummaryPill,
@@ -221,7 +221,7 @@ pub fn paint_summary_pill_limited(
     max_width: f32,
     show_hover: bool,
 ) -> egui::Response {
-    let full = summary_pill_text(pill);
+    let full = pill.display_text();
     let font = egui::TextStyle::Small.resolve(ui.style());
     let full_width = ui
         .painter()
@@ -244,7 +244,7 @@ pub fn paint_summary_pill_limited(
     }
 }
 
-pub fn paint_summary_pill_tip(
+pub(crate) fn paint_summary_pill_tip(
     ui: &mut egui::Ui,
     action_type: &str,
     pill: &SummaryPill,
@@ -257,7 +257,7 @@ pub fn paint_summary_pill_tip(
     // `${}` / mid-row pills paint at natural segmented width so the unit moves
     // to the next row. Long plain Type text that already owns the tip column
     // may still wrap inside the frame (AccessKit keeps the full string).
-    let full = summary_pill_text(pill);
+    let full = pill.display_text();
     let font = egui::TextStyle::Small.resolve(ui.style());
     let fill = summary_fill(action_type, pill, is_dark);
     let full_width = ui
@@ -287,13 +287,6 @@ pub fn paint_summary_pill_tip(
     match &pill.prefix {
         Some(label) => paint_variable_name_pill(ui, label, &pill.text, action_type, known, is_dark),
         None => paint_value_pill(ui, &pill.text, action_type, known, is_dark),
-    }
-}
-
-fn summary_pill_text(pill: &SummaryPill) -> String {
-    match &pill.prefix {
-        Some(prefix) => format!("{prefix}: {}", pill.text),
-        None => pill.text.clone(),
     }
 }
 
@@ -449,7 +442,7 @@ fn take_var_ac_keys(ui: &mut egui::Ui, was_open: bool) -> (bool, bool, bool, boo
 /// infinite min size and ratchets parent windows forever. Use
 /// [`crate::layout::visible_width`] (not `available_width`) so fill does not
 /// claim leftover room toward Window `max_size`.
-pub fn resolve_edit_width(ui: &egui::Ui, desired_width: f32, reserve_trailing: f32) -> f32 {
+pub(crate) fn resolve_edit_width(ui: &egui::Ui, desired_width: f32, reserve_trailing: f32) -> f32 {
     if desired_width.is_finite() {
         desired_width.max(0.0)
     } else {
@@ -457,7 +450,7 @@ pub fn resolve_edit_width(ui: &egui::Ui, desired_width: f32, reserve_trailing: f
     }
 }
 
-pub fn validation_icon_reserve(ui: &egui::Ui, validation: &EntryValidation) -> f32 {
+pub(crate) fn validation_icon_reserve(ui: &egui::Ui, validation: &EntryValidation) -> f32 {
     match validation_level(validation) {
         ValidationLevel::None => 0.0,
         ValidationLevel::Warning | ValidationLevel::Error => 18.0 + ui.spacing().item_spacing.x,
@@ -468,7 +461,7 @@ pub fn validation_icon_reserve(ui: &egui::Ui, validation: &EntryValidation) -> f
 ///
 /// Call before the editor widget is shown so an open popup's nav keys never
 /// reach it; pass the result to [`show_var_ref_autocomplete`].
-pub fn var_ref_autocomplete_keys(ui: &mut egui::Ui, id: egui::Id) -> AutocompleteKeys {
+pub(crate) fn var_ref_autocomplete_keys(ui: &mut egui::Ui, id: egui::Id) -> AutocompleteKeys {
     let ac_id = id.with("var_ac");
     let was_open = ui
         .ctx()
@@ -528,7 +521,7 @@ fn var_ref_text_edit(
 ///
 /// Grouped because four adjacent bools are trivially transposed at the call.
 #[derive(Clone, Copy, Default)]
-pub struct AutocompleteKeys {
+pub(crate) struct AutocompleteKeys {
     down: bool,
     up: bool,
     accept: bool,
@@ -537,7 +530,7 @@ pub struct AutocompleteKeys {
 
 /// Shared suggestion-popup chrome; callers retain token grammar, key routing,
 /// suggestion filtering, and row content. A leaf popup needs no nested registration.
-pub fn show_autocomplete_popup(
+pub(crate) fn show_autocomplete_popup(
     response: &egui::Response,
     id: egui::Id,
     popup_width: f32,
@@ -569,7 +562,7 @@ pub fn show_autocomplete_popup(
 /// `{` popup anchored to an already-shown TextEdit (`response`, `id`) —
 /// shared by [`var_ref_text_edit`] and overlaid editors like preview coord
 /// chips that place the widget manually. `${` does not open variable completion.
-pub fn show_var_ref_autocomplete(
+pub(crate) fn show_var_ref_autocomplete(
     ui: &mut egui::Ui,
     edit_id: egui::Id,
     response: &egui::Response,
@@ -778,7 +771,7 @@ fn chip_or_edit(
     clippy::too_many_arguments,
     reason = "var-name editor: icon, label, theme, width, and help text"
 )]
-pub fn var_name_text_edit(
+pub(crate) fn var_name_text_edit(
     ui: &mut egui::Ui,
     icon: &str,
     label: &str,
@@ -814,7 +807,7 @@ pub fn var_name_text_edit(
 
 /// Severity of a validated entry. Error beats warning beats none.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ValidationLevel {
+pub(crate) enum ValidationLevel {
     None,
     Warning,
     Error,
@@ -822,7 +815,7 @@ pub enum ValidationLevel {
 
 /// Single predicate for a validated entry: error iff `error` non-empty;
 /// warning iff `warning` non-empty and no error; error > warning > none.
-pub fn validation_level(v: &EntryValidation) -> ValidationLevel {
+pub(crate) fn validation_level(v: &EntryValidation) -> ValidationLevel {
     if !v.error.is_empty() {
         ValidationLevel::Error
     } else if !v.warning.is_empty() {
@@ -833,7 +826,7 @@ pub fn validation_level(v: &EntryValidation) -> ValidationLevel {
 }
 
 /// Trailing error/warning icon. Errors take priority.
-pub fn paint_entry_validation_icon(ui: &mut egui::Ui, v: &EntryValidation) {
+pub(crate) fn paint_entry_validation_icon(ui: &mut egui::Ui, v: &EntryValidation) {
     match validation_level(v) {
         ValidationLevel::Error => {
             crate::widgets::error_icon(ui, v.error.as_str());
@@ -846,7 +839,7 @@ pub fn paint_entry_validation_icon(ui: &mut egui::Ui, v: &EntryValidation) {
 }
 
 /// Stroke color for compact validated chips (error > warning > none).
-pub fn entry_validation_stroke(v: &EntryValidation) -> Option<Stroke> {
+pub(crate) fn entry_validation_stroke(v: &EntryValidation) -> Option<Stroke> {
     match validation_level(v) {
         ValidationLevel::Error => Some(Stroke::new(
             crate::theme::STROKE_MARK,
@@ -861,7 +854,7 @@ pub fn entry_validation_stroke(v: &EntryValidation) -> Option<Stroke> {
 }
 
 /// Hover tip for a validated entry (error preferred).
-pub fn entry_validation_tip(v: &EntryValidation) -> Option<&str> {
+pub(crate) fn entry_validation_tip(v: &EntryValidation) -> Option<&str> {
     match validation_level(v) {
         ValidationLevel::Error => Some(v.error.as_str()),
         ValidationLevel::Warning => Some(v.warning.as_str()),
@@ -873,9 +866,9 @@ pub fn entry_validation_tip(v: &EntryValidation) -> Option<&str> {
 ///
 /// Presentation of one var-ref field, separate from its value and theme.
 #[derive(Clone, Copy)]
-pub struct VarFieldOpts<'a> {
+pub(crate) struct VarFieldOpts<'a> {
     /// Finite width, or [`f32::INFINITY`] to fill the remaining row.
-    pub desired_width: f32,
+    pub(crate) desired_width: f32,
     pub validation: &'a EntryValidation,
     /// Phosphor glyph for the field icon.
     pub icon: &'a str,
@@ -885,7 +878,7 @@ pub struct VarFieldOpts<'a> {
 
 /// Pass a finite width, or [`f32::INFINITY`] to fill the remaining row
 /// (after the label, leaving room for a validation icon when present).
-pub fn validated_var_ref_edit(
+pub(crate) fn validated_var_ref_edit(
     ui: &mut egui::Ui,
     label: &str,
     value: &mut String,
@@ -898,7 +891,7 @@ pub fn validated_var_ref_edit(
     });
 }
 
-pub fn paint_validated_var_ref(
+pub(crate) fn paint_validated_var_ref(
     ui: &mut egui::Ui,
     label: &str,
     value: &mut String,
@@ -941,7 +934,7 @@ pub fn paint_validated_var_ref(
 /// Multiline var-ref field with live validation icon.
 ///
 /// Pass a finite width, or [`f32::INFINITY`] to fill available width.
-pub fn validated_var_ref_multiline_edit(
+pub(crate) fn validated_var_ref_multiline_edit(
     ui: &mut egui::Ui,
     label: &str,
     value: &mut String,

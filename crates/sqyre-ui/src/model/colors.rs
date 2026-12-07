@@ -18,7 +18,7 @@ fn action_color_key(action_type: &str) -> &'static str {
 }
 
 /// Sample action type used when previewing a category swatch.
-pub fn sample_action_type_for_color_key(category_key: &str) -> &'static str {
+pub(crate) fn sample_action_type_for_color_key(category_key: &str) -> &'static str {
     match category_key {
         ACTION_COLOR_KEY_MOUSE_KEYBOARD => "click",
         ACTION_COLOR_KEY_DETECTION => "imagesearch",
@@ -31,14 +31,14 @@ pub fn sample_action_type_for_color_key(category_key: &str) -> &'static str {
 }
 
 /// Store a user-chosen color for a category key.
-pub fn set_custom_action_color(category_key: &str, rgba: [u8; 4]) {
+pub(crate) fn set_custom_action_color(category_key: &str, rgba: [u8; 4]) {
     let mut guard = CUSTOM_ACTION_COLORS.write();
     let map = guard.get_or_insert_with(HashMap::new);
     map.insert(category_key.to_string(), rgba);
 }
 
 /// Remove a user override for a category key.
-pub fn clear_custom_action_color(category_key: &str) {
+pub(crate) fn clear_custom_action_color(category_key: &str) {
     let mut guard = CUSTOM_ACTION_COLORS.write();
     if let Some(map) = guard.as_mut() {
         map.remove(category_key);
@@ -46,13 +46,13 @@ pub fn clear_custom_action_color(category_key: &str) {
 }
 
 /// Remove every user override.
-pub fn clear_all_custom_action_colors() {
+pub(crate) fn clear_all_custom_action_colors() {
     *CUSTOM_ACTION_COLORS.write() = None;
 }
 
 /// Category pastel color, light/dark theme.
 /// Uses a user override when one is set; otherwise the built-in pastel.
-pub fn action_pastel_color(action_type: &str, is_dark: bool) -> [u8; 4] {
+pub(crate) fn action_pastel_color(action_type: &str, is_dark: bool) -> [u8; 4] {
     let t = action_type.trim().to_ascii_lowercase();
     if t != "warning" {
         let key = action_color_key(&t);
@@ -68,7 +68,7 @@ pub fn action_pastel_color(action_type: &str, is_dark: bool) -> [u8; 4] {
 }
 
 /// Built-in pastel, ignoring user overrides.
-pub fn default_action_pastel_color(action_type: &str, is_dark: bool) -> [u8; 4] {
+pub(crate) fn default_action_pastel_color(action_type: &str, is_dark: bool) -> [u8; 4] {
     let t = action_type.trim().to_ascii_lowercase();
     if t == "warning" {
         return if is_dark {
@@ -102,7 +102,7 @@ pub fn default_action_pastel_color(action_type: &str, is_dark: bool) -> [u8; 4] 
 }
 
 /// Nested `{var}` chip fill.
-pub fn nested_var_ref_color(is_dark: bool) -> [u8; 4] {
+pub(crate) fn nested_var_ref_color(is_dark: bool) -> [u8; 4] {
     if is_dark {
         [0x46, 0x62, 0x78, 0xFF]
     } else {

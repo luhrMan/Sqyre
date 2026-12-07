@@ -6,7 +6,7 @@ use sqyre_persist::{confined_join, CatalogView};
 use std::path::{Path, PathBuf};
 use thiserror::Error;
 
-pub use sqyre_domain::variant_name_from_path;
+pub(crate) use sqyre_domain::variant_name_from_path;
 
 const MAX_VARIANTS: usize = 100;
 #[cfg(test)]
@@ -14,13 +14,13 @@ const PNG_SIGNATURE: [u8; 8] = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A];
 
 #[derive(Debug, Clone, Error)]
 #[error("variant '{variant_name}' already exists")]
-pub struct VariantExistsError {
-    pub variant_name: String,
+pub(crate) struct VariantExistsError {
+    pub(crate) variant_name: String,
 }
 
 /// `Err` when `item`/`variant` from `db.yaml` is not a safe path component —
 /// imported names reach the filesystem here.
-pub fn variant_path(
+pub(crate) fn variant_path(
     catalog: CatalogView<'_>,
     program: &str,
     item: &str,
@@ -36,7 +36,7 @@ pub fn variant_path(
         .map_err(|e| sqyre_persist::PersistError::UnsafePath(format!("unsafe icon path: {e}")))
 }
 
-pub fn variant_names(catalog: CatalogView<'_>, program: &str, item: &str) -> Vec<String> {
+pub(crate) fn variant_names(catalog: CatalogView<'_>, program: &str, item: &str) -> Vec<String> {
     let target = format!("{program}{PROGRAM_DELIMITER}{item}");
     let mut names: Vec<String> = catalog
         .variant_paths(&target)
@@ -50,7 +50,7 @@ pub fn variant_names(catalog: CatalogView<'_>, program: &str, item: &str) -> Vec
 
 #[cfg(test)]
 #[derive(Debug, Error)]
-pub enum PngFileError {
+pub(crate) enum PngFileError {
     #[error("file path cannot be empty")]
     EmptyPath,
     #[error("file does not exist")]
@@ -66,7 +66,7 @@ pub enum PngFileError {
 }
 
 #[cfg(test)]
-pub fn validate_png_file(path: &Path) -> Result<(), PngFileError> {
+pub(crate) fn validate_png_file(path: &Path) -> Result<(), PngFileError> {
     if path.as_os_str().is_empty() {
         return Err(PngFileError::EmptyPath);
     }
@@ -105,7 +105,7 @@ fn sanitize_variant_name(name: &str) -> Result<String, sqyre_validate::ValidateE
 }
 
 #[derive(Debug, Error)]
-pub enum AddVariantError {
+pub(crate) enum AddVariantError {
     #[error(transparent)]
     Exists(VariantExistsError),
     #[error(transparent)]
@@ -156,7 +156,7 @@ fn prepare_new_variant(
     Ok((name, dest))
 }
 
-pub fn add_variant(
+pub(crate) fn add_variant(
     catalog: CatalogView<'_>,
     program: &str,
     item: &str,
@@ -170,7 +170,7 @@ pub fn add_variant(
 }
 
 /// Write `img` as a new variant PNG. The first variant is always named `Original`.
-pub fn add_variant_image(
+pub(crate) fn add_variant_image(
     catalog: CatalogView<'_>,
     program: &str,
     item: &str,
@@ -183,7 +183,7 @@ pub fn add_variant_image(
     Ok(name)
 }
 
-pub fn overwrite_variant(
+pub(crate) fn overwrite_variant(
     catalog: CatalogView<'_>,
     program: &str,
     item: &str,
@@ -207,7 +207,7 @@ pub fn overwrite_variant(
     Ok(())
 }
 
-pub fn delete_variant(
+pub(crate) fn delete_variant(
     catalog: CatalogView<'_>,
     program: &str,
     item: &str,

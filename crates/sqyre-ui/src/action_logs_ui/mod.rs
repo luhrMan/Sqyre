@@ -55,7 +55,7 @@ pub struct LogsWindowState {
     action: Option<ActionId>,
     textures: HashMap<TexKey, (usize, TextureHandle)>,
     /// Entry index of the selected [`ActionLogEntry::ItemPipeline`], if any.
-    pub selected_item: Option<usize>,
+    pub(crate) selected_item: Option<usize>,
     zoom: Option<ZoomedImage>,
     zoom_view: ImageViewTransform,
     search: String,

@@ -8,15 +8,16 @@ use std::hash::Hash;
 use super::combo::{show_combo_ui, show_flush_combo_scroll, ComboUiOpts};
 
 /// Callback for option (and closed-button) hover in [`searchable_combo`].
-pub type ComboOptionHover<'a> = dyn FnMut(&mut egui::Ui, &egui::Response, &str) + 'a;
+pub(crate) type ComboOptionHover<'a> = dyn FnMut(&mut egui::Ui, &egui::Response, &str) + 'a;
 
 /// Leading icon for combo options / closed selection in [`searchable_combo`].
-pub type ComboOptionIcon<'a> = dyn FnMut(&egui::Context, &str) -> Option<egui::TextureHandle> + 'a;
+pub(crate) type ComboOptionIcon<'a> =
+    dyn FnMut(&egui::Context, &str) -> Option<egui::TextureHandle> + 'a;
 
 /// Display-only label transform for combo options and the closed button in
 /// [`searchable_combo`] — e.g. appending a count ("Demo Program (3)").
 /// Fuzzy matching and the stored `value` still use the raw option string.
-pub type ComboOptionLabel<'a> = dyn FnMut(&str) -> String + 'a;
+pub(crate) type ComboOptionLabel<'a> = dyn FnMut(&str) -> String + 'a;
 
 /// Popup list height for searchable combos (egui default [`Spacing::combo_height`] is only 200).
 ///
@@ -28,24 +29,24 @@ fn searchable_combo_popup_height(ctx: &egui::Context) -> f32 {
 }
 
 /// Options for [`searchable_combo`].
-pub struct SearchableComboOpts<'a> {
+pub(crate) struct SearchableComboOpts<'a> {
     /// Options shown in the popup list.
     pub options: &'a [String],
     /// Closed-button label while `value` is empty.
-    pub empty_text: &'a str,
+    pub(crate) empty_text: &'a str,
     /// `Some` offers an empty-string option with that label.
-    pub none_label: Option<&'a str>,
+    pub(crate) none_label: Option<&'a str>,
     /// Fixed button/popup width; `None` = content/row width.
     pub width: Option<f32>,
     /// Per-option hover callback (also on the closed button when `value` is
     /// non-empty). Use for image/preview tooltips while browsing the popup.
-    pub on_option_hover: Option<&'a mut ComboOptionHover<'a>>,
+    pub(crate) on_option_hover: Option<&'a mut ComboOptionHover<'a>>,
     /// Leading icon drawn on each option row and, when `closed_icon` is set,
     /// beside the closed button.
-    pub option_icon: Option<&'a mut ComboOptionIcon<'a>>,
+    pub(crate) option_icon: Option<&'a mut ComboOptionIcon<'a>>,
     /// Paint the selected option's icon beside the closed button too. Turn
     /// off when an adjacent control already shows the selection's icon.
-    pub closed_icon: bool,
+    pub(crate) closed_icon: bool,
     /// Display label transform (counts, decorations); `None` shows the raw option.
     pub option_label: Option<&'a mut ComboOptionLabel<'a>>,
 }
@@ -61,7 +62,7 @@ pub struct SearchableComboOpts<'a> {
     clippy::too_many_arguments,
     reason = "label chrome + SearchableComboOpts + optional trailing slot"
 )]
-pub fn labeled_searchable_combo(
+pub(crate) fn labeled_searchable_combo(
     ui: &mut egui::Ui,
     icon: &str,
     label: &str,
@@ -103,7 +104,7 @@ pub fn labeled_searchable_combo(
 ///
 /// Uses fuzzy subsequence matching. Returns the combo button response;
 /// `changed` is set when the selection changes.
-pub fn searchable_combo(
+pub(crate) fn searchable_combo(
     ui: &mut egui::Ui,
     id_salt: impl Hash + std::fmt::Debug,
     value: &mut String,
@@ -211,7 +212,7 @@ pub fn searchable_combo(
 /// The button stays the closed face. Clicking it toggles this popup. Returns
 /// whether `value` changed. `empty_text` and `closed_icon` apply only to
 /// [`searchable_combo`]'s own closed button and are ignored here.
-pub fn searchable_combo_popup(
+pub(crate) fn searchable_combo_popup(
     ui: &mut egui::Ui,
     button: &egui::Response,
     value: &mut String,

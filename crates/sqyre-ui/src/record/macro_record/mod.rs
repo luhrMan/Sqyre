@@ -31,13 +31,13 @@ use std::time::Duration;
 #[derive(Debug, Clone, Copy)]
 pub struct RecordThresholds {
     /// Minimum gap (ms) before inserting a Wait between recorded actions.
-    pub wait_ms: i64,
+    pub(crate) wait_ms: i64,
     /// Collapse mouse-move samples closer than this (pixels).
-    pub move_min_px: i32,
+    pub(crate) move_min_px: i32,
     /// Collapse Tap when press→release is at most this (ms).
-    pub tap_max_ms: i64,
+    pub(crate) tap_max_ms: i64,
     /// Max Chebyshev distance (px) to surface a nearby saved-point recommendation.
-    pub snap_point_px: i32,
+    pub(crate) snap_point_px: i32,
 }
 
 impl RecordThresholds {
@@ -52,9 +52,9 @@ impl RecordThresholds {
 }
 
 #[derive(Debug, Clone)]
-pub struct TempPoint {
+pub(crate) struct TempPoint {
     /// Name used when the Move action was created (for rename → ref rewrite).
-    pub original_name: String,
+    pub(crate) original_name: String,
     pub name: String,
     pub x: i32,
     pub y: i32,
@@ -62,7 +62,7 @@ pub struct TempPoint {
     pub save: bool,
     /// When set, Move actions link to this existing catalog point (`Program~Name`)
     /// instead of `{TEMPORARY_PROGRAM}~{name}`.
-    pub link_to: Option<String>,
+    pub(crate) link_to: Option<String>,
 }
 
 /// Horizontal offset aligning the "Nearby" hint under the point fields above it.

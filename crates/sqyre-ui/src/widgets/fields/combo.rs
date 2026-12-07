@@ -5,14 +5,14 @@ use super::text::selected_text_hover;
 
 /// Options for [`show_combo_ui`].
 #[derive(Clone, Copy)]
-pub struct ComboUiOpts {
+pub(crate) struct ComboUiOpts {
     /// Fixed closed-button / popup width; `None` uses [`egui::Spacing::combo_width`].
     pub width: Option<f32>,
     /// Max popup body height; `None` uses [`egui::Spacing::combo_height`].
     pub height: Option<f32>,
     /// Truncate the closed-button label.
     pub truncate: bool,
-    pub close_behavior: egui::PopupCloseBehavior,
+    pub(crate) close_behavior: egui::PopupCloseBehavior,
 }
 
 impl Default for ComboUiOpts {
@@ -29,7 +29,7 @@ impl Default for ComboUiOpts {
 /// Like [`egui::ComboBox::show_ui`], but with a trailing-pad scroll-host frame so the
 /// floating bar sits near the fill edge (spacing-roles example map). Do not use
 /// [`egui::ComboBox::show_ui`] — its capped ScrollArea keeps the bar inset.
-pub fn show_combo_ui<R>(
+pub(crate) fn show_combo_ui<R>(
     ui: &mut egui::Ui,
     id_salt: impl egui::AsIdSalt,
     selected_text: impl Into<egui::WidgetText>,
@@ -169,7 +169,7 @@ pub(super) fn show_flush_combo_scroll<R>(
     .inner
 }
 
-pub fn combo_str(
+pub(crate) fn combo_str(
     ui: &mut egui::Ui,
     icon: &str,
     label: &str,
@@ -214,7 +214,7 @@ pub fn combo_str(
     });
 }
 
-pub fn combo_condition_operator(
+pub(crate) fn combo_condition_operator(
     ui: &mut egui::Ui,
     icon: &str,
     label: &str,
@@ -235,7 +235,7 @@ pub fn combo_condition_operator(
 }
 
 /// ComboBox over a closed set of copyable enum values.
-pub fn combo_enum<T: Copy + PartialEq>(
+pub(crate) fn combo_enum<T: Copy + PartialEq>(
     ui: &mut egui::Ui,
     icon: &str,
     label: &str,
@@ -269,7 +269,7 @@ pub fn combo_enum<T: Copy + PartialEq>(
 ///
 /// When `value` is empty, the closed button and open-list highlight use
 /// `empty_default` / its label without writing into `value` until the user picks.
-pub fn combo_str_labeled(
+pub(crate) fn combo_str_labeled(
     ui: &mut egui::Ui,
     icon: &str,
     label: &str,

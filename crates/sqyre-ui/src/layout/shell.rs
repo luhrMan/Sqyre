@@ -5,12 +5,12 @@
 use egui::{Id, Panel, Ui};
 
 /// Default side-panel width; egui `PanelState` remembers resize afterward.
-pub const SIDE_DEFAULT_W: f32 = 200.0;
+pub(crate) const SIDE_DEFAULT_W: f32 = 200.0;
 
 /// Minimum side-panel width as a fraction of total available width (sqyre-lite).
-pub const MIN_SIDE_FRAC: f32 = 0.2;
+pub(crate) const MIN_SIDE_FRAC: f32 = 0.2;
 /// Maximum side-panel width as a fraction of total available width (sqyre-lite).
-pub const MAX_SIDE_FRAC: f32 = 0.45;
+pub(crate) const MAX_SIDE_FRAC: f32 = 0.45;
 
 /// **The** collapsible, resizable side panel. `panel` is `Panel::left/right`.
 ///
@@ -18,7 +18,7 @@ pub const MAX_SIDE_FRAC: f32 = 0.45;
 /// optional bottom bar. Width clamped to [`MIN_SIDE_FRAC`]..=[`MAX_SIDE_FRAC`]
 /// of `total_width`. `total_width` is the full width available to the shell
 /// before any side panels are added.
-pub fn sqyre_side_panel<'a, A>(
+pub(crate) fn sqyre_side_panel<'a, A>(
     ui: &mut Ui,
     panel: Panel,
     is_expanded: &mut bool,
@@ -261,7 +261,11 @@ pub fn sqyre_main_page<'a, A>(
 ///
 /// Lists under a floating Save should fill remaining height rather than
 /// reserving a dead band — the strip overlays the scroll edge.
-pub fn float_bottom_right(ui: &mut Ui, rect: egui::Rect, add_contents: impl FnOnce(&mut Ui)) {
+pub(crate) fn float_bottom_right(
+    ui: &mut Ui,
+    rect: egui::Rect,
+    add_contents: impl FnOnce(&mut Ui),
+) {
     let margin = ui.spacing().window_margin;
     let strip_h = ui.spacing().interact_size.y + f32::from(margin.top) + f32::from(margin.bottom);
     let strip =

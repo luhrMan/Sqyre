@@ -181,7 +181,7 @@ pub fn claim_view_tip_scroll(ctx: &egui::Context) {
 /// `pinned_at` freezes placement at that pointer; `None` follows the live pointer.
 /// When pinned, `pin_drag` offsets placement and the tip is draggable; returns this
 /// frame's drag delta for the caller to accumulate.
-pub fn show_action_view_tip(
+pub(crate) fn show_action_view_tip(
     ctx: &egui::Context,
     tip_id: egui::Id,
     action: &Action,

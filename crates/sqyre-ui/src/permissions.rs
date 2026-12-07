@@ -206,7 +206,7 @@ pub struct IntroItem {
 }
 
 /// Popup id (also its area id).
-pub const INTRO_ID: &str = "sqyre_permissions_intro";
+pub(crate) const INTRO_ID: &str = "sqyre_permissions_intro";
 
 /// First-start popup listing `items`. `waiting` swaps Continue for a spinner
 /// while the host walks the OS prompts. Continue (or Enter) is the only way

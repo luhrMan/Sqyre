@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 
 /// Why a collection capture + save failed.
 #[derive(Debug, thiserror::Error)]
-pub enum CollectionCaptureError {
+pub(crate) enum CollectionCaptureError {
     /// `search area has no name`.
     #[error("search area has no name")]
     NoName,
@@ -23,7 +23,7 @@ pub enum CollectionCaptureError {
 }
 
 /// Resolve paths/coords on the UI thread; capture runs on a worker.
-pub fn search_area_capture_job(
+pub(crate) fn search_area_capture_job(
     catalog: CatalogView<'_>,
     program: &str,
     name: &str,
@@ -34,7 +34,7 @@ pub fn search_area_capture_job(
 }
 
 /// Blocking capture+save used by worker threads with an injected capturer.
-pub fn capture_search_area_to_png(
+pub(crate) fn capture_search_area_to_png(
     capturer: &mut dyn ScreenCapturer,
     left: i32,
     top: i32,
@@ -47,7 +47,7 @@ pub fn capture_search_area_to_png(
 
 /// Capture using an injected [`ScreenCapturer`] (tests use `SolidCapturer`).
 #[cfg(test)]
-pub fn capture_and_save_search_area_image_with(
+pub(crate) fn capture_and_save_search_area_image_with(
     capturer: &mut dyn ScreenCapturer,
     catalog: CatalogView<'_>,
     program: &str,
@@ -58,7 +58,7 @@ pub fn capture_and_save_search_area_image_with(
 }
 
 /// Resolve a search area to screen coordinates.
-pub fn resolve_search_area_capture_rect(
+pub(crate) fn resolve_search_area_capture_rect(
     catalog: CatalogView<'_>,
     program: &str,
     name: &str,
@@ -75,7 +75,7 @@ pub fn resolve_search_area_capture_rect(
 }
 
 /// Capture a search-area rectangle and write PNG to `path`.
-pub fn capture_rect_and_save_png_with(
+pub(crate) fn capture_rect_and_save_png_with(
     capturer: &mut dyn ScreenCapturer,
     left: i32,
     top: i32,

@@ -12,7 +12,7 @@ use sqyre_persist::CatalogView;
 use std::path::PathBuf;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum PendingConfirm {
+pub(crate) enum PendingConfirm {
     Delete {
         label: String,
     },
@@ -32,35 +32,35 @@ pub enum PendingConfirm {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum VariantPrompt {
+pub(crate) enum VariantPrompt {
     /// Ask for a name before adding a non-first variant.
     Name { source: PathBuf },
 }
 
 /// Selection the confirm body describes (program icon, mask entity name).
 #[derive(Debug, Clone, Copy, Default)]
-pub struct ConfirmSubject<'a> {
+pub(crate) struct ConfirmSubject<'a> {
     pub program: Option<&'a str>,
     pub entity: Option<&'a str>,
 }
 
 /// Modal prompt state owned by the Data Editor.
 #[derive(Debug, Default)]
-pub struct EditorPrompts {
+pub(crate) struct EditorPrompts {
     pub confirm: Option<PendingConfirm>,
-    pub variant_prompt: Option<VariantPrompt>,
-    pub variant_name_draft: String,
+    pub(crate) variant_prompt: Option<VariantPrompt>,
+    pub(crate) variant_name_draft: String,
     /// Overlay button id whose icon picker popup is open.
-    pub overlay_icon_picker_for: Option<String>,
+    pub(crate) overlay_icon_picker_for: Option<String>,
     /// Filter text for the overlay icon picker.
-    pub overlay_icon_search: String,
+    pub(crate) overlay_icon_search: String,
     /// Running-window / coordinate / items picker for the active form.
-    pub window_picker: ActivePicker,
+    pub(crate) window_picker: ActivePicker,
 }
 
 impl EditorPrompts {
     /// Any prompt that owns keyboard input (Enter / Delete) over the editor body.
-    pub fn any_open(&self) -> bool {
+    pub(crate) fn any_open(&self) -> bool {
         self.confirm.is_some()
             || self.variant_prompt.is_some()
             || self.window_picker.is_open()
@@ -68,23 +68,23 @@ impl EditorPrompts {
     }
 
     /// Close prompts tied to the current entity selection.
-    pub fn clear_entity_prompts(&mut self) {
+    pub(crate) fn clear_entity_prompts(&mut self) {
         self.variant_prompt = None;
         self.overlay_icon_picker_for = None;
     }
 
-    pub fn ask_variant_name(&mut self, source: PathBuf) {
+    pub(crate) fn ask_variant_name(&mut self, source: PathBuf) {
         self.variant_name_draft.clear();
         self.variant_prompt = Some(VariantPrompt::Name { source });
     }
 
-    pub fn open_overlay_icon_picker(&mut self, button_id: String) {
+    pub(crate) fn open_overlay_icon_picker(&mut self, button_id: String) {
         self.overlay_icon_search.clear();
         self.overlay_icon_picker_for = Some(button_id);
     }
 
     /// Draw the pending confirm; returns it once the user confirms.
-    pub fn draw_confirm(
+    pub(crate) fn draw_confirm(
         &mut self,
         ctx: &egui::Context,
         catalog: CatalogView<'_>,
@@ -158,7 +158,7 @@ impl EditorPrompts {
     }
 
     /// Draw the variant-name prompt; returns `(name, source)` on submit.
-    pub fn draw_variant_name_prompt(
+    pub(crate) fn draw_variant_name_prompt(
         &mut self,
         ctx: &egui::Context,
         pending_scale: Option<&ViewportScaleEvent>,

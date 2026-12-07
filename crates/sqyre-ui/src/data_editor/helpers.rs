@@ -3,7 +3,7 @@
 use sqyre_persist::{CatalogView, ProgramCatalog};
 use web_time::{SystemTime, UNIX_EPOCH};
 
-pub fn new_overlay_button_id() -> String {
+pub(crate) fn new_overlay_button_id() -> String {
     let ms = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_millis())
@@ -11,12 +11,12 @@ pub fn new_overlay_button_id() -> String {
     format!("btn-{ms}")
 }
 
-pub fn rgba_color(c: [u8; 4]) -> egui::Color32 {
+pub(crate) fn rgba_color(c: [u8; 4]) -> egui::Color32 {
     crate::theme::rgba(c)
 }
 
 /// `#rrggbb` for persist, or empty when it matches the theme default.
-pub fn overlay_hex_or_empty(c: egui::Color32, default_hex: &str) -> String {
+pub(crate) fn overlay_hex_or_empty(c: egui::Color32, default_hex: &str) -> String {
     let hex = sqyre_domain::format_hex_color([c.r(), c.g(), c.b(), 255]);
     if hex.eq_ignore_ascii_case(default_hex) {
         String::new()
@@ -25,11 +25,11 @@ pub fn overlay_hex_or_empty(c: egui::Color32, default_hex: &str) -> String {
     }
 }
 
-pub fn parse_i32(s: &str) -> Option<i32> {
+pub(crate) fn parse_i32(s: &str) -> Option<i32> {
     s.trim().parse().ok()
 }
 
-pub fn unique_name(base: &str, exists: impl Fn(&str) -> bool) -> String {
+pub(crate) fn unique_name(base: &str, exists: impl Fn(&str) -> bool) -> String {
     if !exists(base) {
         return base.to_string();
     }
@@ -43,7 +43,7 @@ pub fn unique_name(base: &str, exists: impl Fn(&str) -> bool) -> String {
 }
 
 /// Sorted unique tags across items in a program.
-pub fn collect_program_item_tags(catalog: CatalogView<'_>, program: &str) -> Vec<String> {
+pub(crate) fn collect_program_item_tags(catalog: CatalogView<'_>, program: &str) -> Vec<String> {
     crate::macro_meta::unique_sorted(
         catalog
             .get(program)
@@ -57,7 +57,7 @@ pub fn collect_program_item_tags(catalog: CatalogView<'_>, program: &str) -> Vec
     )
 }
 
-pub fn uuid_simple() -> String {
+pub(crate) fn uuid_simple() -> String {
     let n = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_millis())
@@ -67,7 +67,7 @@ pub fn uuid_simple() -> String {
 
 /// Parse a form coordinate as a literal number suitable for live preview capture.
 /// Returns `None` for `{var}` refs and other non-numeric expressions.
-pub fn form_coord_literal(s: &str) -> Option<i32> {
+pub(crate) fn form_coord_literal(s: &str) -> Option<i32> {
     let s = s.trim();
     if s.is_empty() {
         return Some(0);
@@ -86,7 +86,7 @@ pub fn form_coord_literal(s: &str) -> Option<i32> {
 
 /// Live layout for record→relative conversion. Prefers capture/X11 over a stale
 /// catalog snapshot so slot assignment matches the rubber-band cover.
-pub fn live_monitor_rects(catalog: CatalogView<'_>) -> Vec<sqyre_persist::MonitorRect> {
+pub(crate) fn live_monitor_rects(catalog: CatalogView<'_>) -> Vec<sqyre_persist::MonitorRect> {
     let live: Vec<sqyre_persist::MonitorRect> = crate::host::get()
         .monitors()
         .preferred_rects()
@@ -103,7 +103,9 @@ pub fn live_monitor_rects(catalog: CatalogView<'_>) -> Vec<sqyre_persist::Monito
 }
 
 /// Prefer live rects, then persist them on the catalog when they are at least as rich.
-pub fn sync_live_monitor_rects(catalog: &mut ProgramCatalog) -> Vec<sqyre_persist::MonitorRect> {
+pub(crate) fn sync_live_monitor_rects(
+    catalog: &mut ProgramCatalog,
+) -> Vec<sqyre_persist::MonitorRect> {
     let live = live_monitor_rects(CatalogView::new(catalog));
     if !live.is_empty() {
         let cached = catalog.monitor_rects();
@@ -117,7 +119,7 @@ pub fn sync_live_monitor_rects(catalog: &mut ProgramCatalog) -> Vec<sqyre_persis
 /// Origin of a 1-based monitor slot. Catalog layout first so this matches
 /// [`sqyre_persist::ProgramCatalog::resolve_search_area`]; live capture only
 /// when the catalog snapshot is empty.
-pub fn monitor_origin(catalog: CatalogView<'_>, monitor: u32) -> (i32, i32) {
+pub(crate) fn monitor_origin(catalog: CatalogView<'_>, monitor: u32) -> (i32, i32) {
     let slot = monitor.max(1) as usize;
     let cached = catalog.monitor_rects();
     let rects = if cached.is_empty() {
@@ -132,7 +134,7 @@ pub fn monitor_origin(catalog: CatalogView<'_>, monitor: u32) -> (i32, i32) {
 }
 
 /// Relative form literals → absolute desktop coords for capture preview.
-pub fn form_absolute_xy(
+pub(crate) fn form_absolute_xy(
     catalog: CatalogView<'_>,
     monitor: u32,
     x: Option<i32>,
@@ -142,7 +144,7 @@ pub fn form_absolute_xy(
     (x.map(|v| ox + v), y.map(|v| oy + v))
 }
 
-pub fn form_absolute_area(
+pub(crate) fn form_absolute_area(
     catalog: CatalogView<'_>,
     monitor: u32,
     lx: Option<i32>,
@@ -160,7 +162,7 @@ pub fn form_absolute_area(
 }
 
 /// Monitor-relative form strings → absolute desktop pixels for capture/preview.
-pub fn form_desktop_area(
+pub(crate) fn form_desktop_area(
     catalog: CatalogView<'_>,
     monitor: u32,
     left: &str,
@@ -178,7 +180,7 @@ pub fn form_desktop_area(
     )
 }
 
-pub fn copy_image_as_png(
+pub(crate) fn copy_image_as_png(
     src: &std::path::Path,
     dest: &std::path::Path,
 ) -> Result<(), CopyImageError> {
@@ -194,7 +196,7 @@ pub fn copy_image_as_png(
 
 /// Why copying an image as PNG failed.
 #[derive(Debug, thiserror::Error)]
-pub enum CopyImageError {
+pub(crate) enum CopyImageError {
     /// `read` failed.
     #[error("read: {0}")]
     Read(#[source] std::io::Error),

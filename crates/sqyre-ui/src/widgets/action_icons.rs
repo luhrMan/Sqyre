@@ -10,12 +10,12 @@ use sqyre_domain::{Action, ActionKind, MouseButton, PressState};
 const ARC_STEPS: usize = 6;
 
 /// Edge of an action icon (vector or glyph) shown beside `font_size` text.
-pub fn action_icon_side(font_size: f32) -> f32 {
+pub(crate) fn action_icon_side(font_size: f32) -> f32 {
     font_size * 1.6
 }
 
 /// Font for a glyph icon filling an `action_icon_side` square.
-pub fn action_glyph_font(side: f32, family: FontFamily) -> FontId {
+pub(crate) fn action_glyph_font(side: f32, family: FontFamily) -> FontId {
     FontId::new(side * 0.85, family)
 }
 
@@ -52,7 +52,7 @@ pub enum VectorIcon {
 impl VectorIcon {
     /// Icon shared by every action of `type_key`, or `None` when it uses a font glyph
     /// (or needs the action itself, see [`Self::for_action`]).
-    pub fn for_type(type_key: &str) -> Option<Self> {
+    pub(crate) fn for_type(type_key: &str) -> Option<Self> {
         match type_key {
             "move" => Some(Self::MouseDrag),
             "imagesearch" => Some(Self::ImageSearch),
@@ -62,7 +62,7 @@ impl VectorIcon {
     }
 
     /// Icon for `action`, reflecting its mouse button or key.
-    pub fn for_action(action: &Action) -> Option<Self> {
+    pub(crate) fn for_action(action: &Action) -> Option<Self> {
         match &action.kind {
             ActionKind::Click { button, .. } => Some(Self::Mouse(*button)),
             ActionKind::Key { key, state } => Some(Self::Key {

@@ -30,13 +30,13 @@ pub enum EmptyCta {
 
 /// Title + optional body for a list vacancy (zero rows or filter miss).
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ListVacancyCopy {
+pub(crate) struct ListVacancyCopy {
     pub title: String,
     pub body: &'static str,
 }
 
 /// Copy for an empty or filter-miss list body (`entity_plural` e.g. `"macros"`).
-pub fn list_vacancy_copy(query: &str, entity_plural: &str) -> ListVacancyCopy {
+pub(crate) fn list_vacancy_copy(query: &str, entity_plural: &str) -> ListVacancyCopy {
     if query.trim().is_empty() {
         ListVacancyCopy {
             title: format!("No {entity_plural} yet"),
@@ -117,7 +117,7 @@ pub fn empty_state(
 }
 
 /// Titled empty / no-match copy inside a filtered list body (no CTAs).
-pub fn list_vacancy(ui: &mut egui::Ui, query: &str, visible: usize, entity_plural: &str) {
+pub(crate) fn list_vacancy(ui: &mut egui::Ui, query: &str, visible: usize, entity_plural: &str) {
     if visible > 0 {
         return;
     }

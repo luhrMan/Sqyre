@@ -51,7 +51,7 @@ impl SwipeAction {
 }
 
 /// Whether drag travel since press is horizontal enough to be a row swipe.
-pub fn is_swipe(travel: Vec2) -> bool {
+pub(crate) fn is_swipe(travel: Vec2) -> bool {
     travel.x.abs() > AXIS_RATIO * travel.y.abs()
 }
 
@@ -61,7 +61,7 @@ pub fn outcome(dx: f32) -> Option<SwipeAction> {
 }
 
 /// Row offset for finger travel `dx`: 1:1 up to the resist point, then damped.
-pub fn rubber_band(dx: f32) -> f32 {
+pub(crate) fn rubber_band(dx: f32) -> f32 {
     let mag = dx.abs();
     let out = if mag <= RESIST_AT {
         mag
@@ -73,7 +73,7 @@ pub fn rubber_band(dx: f32) -> f32 {
 
 /// Row easing toward `target` after release; deletes on arrival when `delete`.
 #[derive(Debug, Clone, Copy, PartialEq)]
-pub struct SwipeSettle {
+pub(crate) struct SwipeSettle {
     pub aid: ActionId,
     pub offset: f32,
     pub target: f32,
@@ -94,7 +94,7 @@ impl SwipeSettle {
 }
 
 /// Paint `add_row` shifted by `offset`, with the action icon in the revealed gap.
-pub fn paint_row<R>(
+pub(crate) fn paint_row<R>(
     ui: &mut egui::Ui,
     aid: ActionId,
     row: egui::Rect,

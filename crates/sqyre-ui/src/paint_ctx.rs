@@ -24,20 +24,20 @@ pub struct RecordBridges<'a> {
     pub screen_click: &'a ScreenClickBridge,
 }
 
-pub struct TreePaint<'a> {
+pub(crate) struct TreePaint<'a> {
     pub catalog: CatalogView<'a>,
     pub icons: &'a mut IconCache,
     pub theme: VarTheme<'a>,
-    pub active_macro: &'a sqyre_domain::Macro,
+    pub(crate) active_macro: &'a sqyre_domain::Macro,
     pub macro_name: &'a str,
     pub hl_snap: &'a HighlightSnapshot,
     /// Currently selected tree nodes (action or Else folder sentinels).
     pub selected: &'a [ActionId],
     /// Primary selected action when it is a real node (not an Else folder sentinel).
-    pub selected_action: Option<&'a sqyre_domain::Action>,
+    pub(crate) selected_action: Option<&'a sqyre_domain::Action>,
     /// Per-frame summary-pill cache (keyed by action id; filled on demand).
-    pub pills_cache: &'a mut HashMap<ActionId, (u64, Vec<crate::model::SummaryPill>)>,
-    pub paint_revision: u64,
+    pub(crate) pills_cache: &'a mut HashMap<ActionId, (u64, Vec<crate::model::SummaryPill>)>,
+    pub(crate) paint_revision: u64,
     /// Show per-row Logs buttons (user "Log Meta Images" setting).
     pub show_logs: bool,
     /// Row being swiped (or settling) and its horizontal offset.
@@ -53,10 +53,10 @@ pub struct TipUiCtx<'a> {
 }
 
 /// Bundled args for [`crate::action_tooltip::edit::paint_edit_fields`].
-pub struct EditFieldsCtx<'a> {
+pub(crate) struct EditFieldsCtx<'a> {
     pub paint: CatalogPaint<'a>,
     pub bridges: RecordBridges<'a>,
     pub theme: VarTheme<'a>,
     pub macros: &'a [(String, Vec<String>)],
-    pub active_macro: Option<&'a sqyre_domain::Macro>,
+    pub(crate) active_macro: Option<&'a sqyre_domain::Macro>,
 }

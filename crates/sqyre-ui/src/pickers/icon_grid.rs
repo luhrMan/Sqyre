@@ -8,7 +8,7 @@ use egui::{self, Sense, Vec2};
 use sqyre_domain::PROGRAM_DELIMITER;
 use sqyre_persist::CatalogView;
 
-pub fn item_tooltip_parts(catalog: CatalogView<'_>, target: &str) -> (String, Vec<String>) {
+pub(crate) fn item_tooltip_parts(catalog: CatalogView<'_>, target: &str) -> (String, Vec<String>) {
     let Some((program, rest)) = target.split_once(PROGRAM_DELIMITER) else {
         return (target.to_string(), Vec::new());
     };
@@ -28,7 +28,7 @@ pub fn item_tooltip_parts(catalog: CatalogView<'_>, target: &str) -> (String, Ve
 }
 
 /// Rich hover tooltip: bold name, vertical 12×12 variant rows, then italic tags.
-pub fn attach_item_icon_tooltip(
+pub(crate) fn attach_item_icon_tooltip(
     response: &egui::Response,
     catalog: CatalogView<'_>,
     icons: &mut IconCache,
@@ -135,7 +135,7 @@ const MIN_COLUMN_VISIBLE_FRAC: f32 = 0.8;
 ///
 /// A column is counted only when at least [`MIN_COLUMN_VISIBLE_FRAC`] of its
 /// cell width lies inside the budget (not merely a few pixels of overflow).
-pub fn grid_column_count_for_width(avail_w: f32, cell: f32, gap: f32) -> usize {
+pub(crate) fn grid_column_count_for_width(avail_w: f32, cell: f32, gap: f32) -> usize {
     let cell = cell.max(1.0);
     let gap = gap.max(0.0);
     let avail = avail_w.max(0.0);
@@ -150,7 +150,7 @@ pub fn grid_column_count_for_width(avail_w: f32, cell: f32, gap: f32) -> usize {
 
 /// How an icon grid sizes cells.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum IconGridKind {
+pub(crate) enum IconGridKind {
     /// Catalog / picker: fixed cell size.
     Picker,
     /// Image Search target list: larger cells when few items, shrinking toward
@@ -179,7 +179,7 @@ impl IconGridKind {
 }
 
 /// Cell edge that fills one row when possible, clamped to `[min_cell, max_cell]`.
-pub fn adaptive_icon_cell(
+pub(crate) fn adaptive_icon_cell(
     count: usize,
     avail_w: f32,
     min_cell: f32,
@@ -322,17 +322,17 @@ fn icon_grid_cell(
 }
 
 /// Extra right-click menu entries for a grid cell, given its target.
-pub type IconCellMenu<'a> = dyn FnMut(&mut egui::Ui, &str) + 'a;
+pub(crate) type IconCellMenu<'a> = dyn FnMut(&mut egui::Ui, &str) + 'a;
 /// Primary click on a cell: `(index, target)`.
-pub type IconCellClick<'a> = dyn FnMut(usize, &str) + 'a;
+pub(crate) type IconCellClick<'a> = dyn FnMut(usize, &str) + 'a;
 /// Remove (or similar) for one displayed index.
-pub type IconIndexClick<'a> = dyn FnMut(usize) + 'a;
+pub(crate) type IconIndexClick<'a> = dyn FnMut(usize) + 'a;
 /// Drag-reorder `(from_index, to_index)` in the displayed slice.
-pub type IconReorder<'a> = dyn FnMut(usize, usize) + 'a;
+pub(crate) type IconReorder<'a> = dyn FnMut(usize, usize) + 'a;
 /// Whether a target may show Remove.
-pub type IconTargetPred<'a> = dyn Fn(&str) -> bool + 'a;
+pub(crate) type IconTargetPred<'a> = dyn Fn(&str) -> bool + 'a;
 /// After the icon thumb is painted: `(painter, fitted_icon_rect, target)`.
-pub type IconAfterIcon<'a> = dyn FnMut(&egui::Painter, egui::Rect, &str) + 'a;
+pub(crate) type IconAfterIcon<'a> = dyn FnMut(&egui::Painter, egui::Rect, &str) + 'a;
 
 /// Click, remove, and reorder behavior for [`paint_even_icon_grid`].
 ///
@@ -341,12 +341,12 @@ pub type IconAfterIcon<'a> = dyn FnMut(&egui::Painter, egui::Rect, &str) + 'a;
 /// Extra menu entries stay a separate argument so their lifetime is not tied to
 /// these callbacks.
 #[derive(Default)]
-pub struct IconGridOps<'a> {
-    pub on_cell: Option<&'a mut IconCellClick<'a>>,
-    pub on_remove: Option<&'a mut IconIndexClick<'a>>,
-    pub on_reorder: Option<&'a mut IconReorder<'a>>,
-    pub is_removable: Option<&'a IconTargetPred<'a>>,
-    pub after_icon: Option<&'a mut IconAfterIcon<'a>>,
+pub(crate) struct IconGridOps<'a> {
+    pub(crate) on_cell: Option<&'a mut IconCellClick<'a>>,
+    pub(crate) on_remove: Option<&'a mut IconIndexClick<'a>>,
+    pub(crate) on_reorder: Option<&'a mut IconReorder<'a>>,
+    pub(crate) is_removable: Option<&'a IconTargetPred<'a>>,
+    pub(crate) after_icon: Option<&'a mut IconAfterIcon<'a>>,
 }
 
 /// Lay out `targets` in even rows (no column stretch, no staircase wrap).
@@ -361,7 +361,7 @@ pub struct IconGridOps<'a> {
     clippy::too_many_arguments,
     reason = "grid inputs plus ops; menu lifetime stays separate"
 )]
-pub fn paint_even_icon_grid(
+pub(crate) fn paint_even_icon_grid(
     ui: &mut egui::Ui,
     catalog: CatalogView<'_>,
     icons: &mut IconCache,

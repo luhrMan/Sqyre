@@ -362,7 +362,7 @@ fn paint_atlas_list(
 
 /// Apply prompt answers into the macro variable store.
 #[cfg(test)]
-pub fn apply_prompt_answers(
+pub(crate) fn apply_prompt_answers(
     macro_: &mut sqyre_domain::Macro,
     questions: &[PromptQuestion],
     answers: &[String],

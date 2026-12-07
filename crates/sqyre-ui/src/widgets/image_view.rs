@@ -8,7 +8,7 @@ const PREVIEW_MARKER_BLINK_ON: f64 = 0.53;
 const PREVIEW_MARKER_BLINK_PERIOD: f64 = PREVIEW_MARKER_BLINK_ON * 2.0;
 
 /// Whether `time_secs` (egui input time) falls in the visible half of the blink.
-pub fn preview_marker_visible_at(time_secs: f64) -> bool {
+pub(crate) fn preview_marker_visible_at(time_secs: f64) -> bool {
     let t = if time_secs.is_finite() {
         time_secs.max(0.0)
     } else {
@@ -21,7 +21,7 @@ pub fn preview_marker_visible_at(time_secs: f64) -> bool {
 ///
 /// Schedules a repaint at the next on/off edge so the mark keeps blinking
 /// while the preview is on screen, without a continuous repaint.
-pub fn preview_marker_blink_on(ctx: &egui::Context) -> bool {
+pub(crate) fn preview_marker_blink_on(ctx: &egui::Context) -> bool {
     let time = ctx.input(|i| i.time);
     let t = if time.is_finite() { time.max(0.0) } else { 0.0 };
     let into = t.rem_euclid(PREVIEW_MARKER_BLINK_PERIOD);
@@ -42,7 +42,7 @@ const IMAGE_ZOOM_MIN: f32 = 0.5;
 const IMAGE_ZOOM_MAX: f32 = 16.0;
 /// Fit-relative zoom at reset / first open: slightly under 1 so images aren't flush
 /// with the viewport edges (padding on the constraining axis).
-pub const IMAGE_ZOOM_DEFAULT: f32 = 0.92;
+pub(crate) const IMAGE_ZOOM_DEFAULT: f32 = 0.92;
 /// Relative zoom change per mouse-wheel notch (~50px of `smooth_scroll_delta`).
 const IMAGE_ZOOM_WHEEL_STEP: f32 = 0.035;
 /// Typical egui wheel notch size in points of `smooth_scroll_delta.y`.
@@ -54,9 +54,9 @@ const IMAGE_PAN_EDGE_PAD: f32 = 8.0 * 4.0;
 #[derive(Debug, Clone)]
 pub struct ImageViewTransform {
     pub zoom: f32,
-    pub pan: Vec2,
+    pub(crate) pan: Vec2,
     /// Pointer start + pan at drag start while panning.
-    pub pan_drag: Option<(Pos2, Vec2)>,
+    pub(crate) pan_drag: Option<(Pos2, Vec2)>,
 }
 
 impl Default for ImageViewTransform {
@@ -76,25 +76,25 @@ impl ImageViewTransform {
         self.pan_drag = None;
     }
 
-    pub fn is_zoomed(&self) -> bool {
+    pub(crate) fn is_zoomed(&self) -> bool {
         self.zoom > 1.01
     }
 
-    pub fn needs_reset_button(&self) -> bool {
+    pub(crate) fn needs_reset_button(&self) -> bool {
         self.zoom != IMAGE_ZOOM_DEFAULT || self.pan != Vec2::ZERO
     }
 
     /// Whether to show the zoom percentage (hidden at the default fit-out zoom).
-    pub fn shows_zoom_label(&self) -> bool {
+    pub(crate) fn shows_zoom_label(&self) -> bool {
         (self.zoom - IMAGE_ZOOM_DEFAULT).abs() > 0.005
     }
 }
 
-pub fn clamp_image_zoom(z: f32) -> f32 {
+pub(crate) fn clamp_image_zoom(z: f32) -> f32 {
     z.clamp(IMAGE_ZOOM_MIN, IMAGE_ZOOM_MAX)
 }
 
-pub fn scroll_zoom_factor(delta_y: f32) -> f32 {
+pub(crate) fn scroll_zoom_factor(delta_y: f32) -> f32 {
     if delta_y == 0.0 {
         return 1.0;
     }
@@ -103,7 +103,7 @@ pub fn scroll_zoom_factor(delta_y: f32) -> f32 {
 }
 
 /// Displayed image rect inside the viewport.
-pub fn image_content_rect(
+pub(crate) fn image_content_rect(
     viewport: egui::Rect,
     image_size: Vec2,
     zoom: f32,
@@ -124,7 +124,12 @@ pub fn image_content_rect(
     egui::Rect::from_min_size(egui::pos2(x, y), Vec2::new(w, h))
 }
 
-pub fn clamp_image_pan(viewport: egui::Rect, image_size: Vec2, zoom: f32, mut pan: Vec2) -> Vec2 {
+pub(crate) fn clamp_image_pan(
+    viewport: egui::Rect,
+    image_size: Vec2,
+    zoom: f32,
+    mut pan: Vec2,
+) -> Vec2 {
     let content = image_content_rect(viewport, image_size, zoom, pan);
     let pad = IMAGE_PAN_EDGE_PAD;
     if content.width() <= viewport.width() {
@@ -154,7 +159,7 @@ pub fn clamp_image_pan(viewport: egui::Rect, image_size: Vec2, zoom: f32, mut pa
     pan
 }
 
-pub fn zoom_image_at_cursor(
+pub(crate) fn zoom_image_at_cursor(
     viewport: egui::Rect,
     image_size: Vec2,
     zoom: f32,
@@ -215,7 +220,7 @@ fn transparency_texture(ctx: &egui::Context) -> egui::TextureHandle {
 
 /// How the transparency checkerboard meets the image rectangle.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum CheckerboardEdge {
+pub(crate) enum CheckerboardEdge {
     /// One point past each side, so a capture or collection boundary reads
     /// against the surrounding UI.
     Outset,
@@ -227,7 +232,7 @@ pub enum CheckerboardEdge {
 /// Checkerboard painted under image content so transparent pixels — and hence
 /// the real image edges — are visible. Paint before the image; `corner_radius`
 /// matches whatever rounding the image on top applies.
-pub fn paint_checkerboard(
+pub(crate) fn paint_checkerboard(
     painter: &egui::Painter,
     rect: egui::Rect,
     corner_radius: f32,
@@ -252,7 +257,7 @@ pub fn paint_checkerboard(
 /// Widget form of [`paint_checkerboard`]: allocate `size`, draw the board under
 /// it, then `ui.put` an `egui::Image` on top. Used by previews outside the
 /// zoomable viewports, which paint `Painter::image` directly.
-pub fn add_checkered_image(
+pub(crate) fn add_checkered_image(
     ui: &mut egui::Ui,
     tex: &egui::TextureHandle,
     size: Vec2,
@@ -274,7 +279,7 @@ pub fn add_checkered_image(
 ///
 /// Dimensions below 1.0 are treated as 1.0 to avoid a divide-by-zero or
 /// negative scale for degenerate source sizes.
-pub fn fit_scale(w: f32, h: f32, max_w: f32, max_h: f32) -> f32 {
+pub(crate) fn fit_scale(w: f32, h: f32, max_w: f32, max_h: f32) -> f32 {
     let w = w.max(1.0);
     let h = h.max(1.0);
     (max_w / w).min(max_h / h)
@@ -283,7 +288,7 @@ pub fn fit_scale(w: f32, h: f32, max_w: f32, max_h: f32) -> f32 {
 /// Fit `w`×`h` inside a `max_w`×`max_h` box, preserving aspect ratio.
 ///
 /// May scale up past the source size; see [`fit_in_box_no_upscale`] to cap at 1×.
-pub fn fit_in_box(w: f32, h: f32, max_w: f32, max_h: f32) -> Vec2 {
+pub(crate) fn fit_in_box(w: f32, h: f32, max_w: f32, max_h: f32) -> Vec2 {
     let scale = fit_scale(w, h, max_w, max_h);
     Vec2::new(w.max(1.0) * scale, h.max(1.0) * scale)
 }
@@ -291,13 +296,13 @@ pub fn fit_in_box(w: f32, h: f32, max_w: f32, max_h: f32) -> Vec2 {
 /// Shortest painted side for catalog thumbs. Hairline sources (e.g. 80×2 UI
 /// chrome) otherwise collapse below a pixel at fractional `pixels_per_point`
 /// and AA into white noise.
-pub const ICON_THUMB_MIN_SIDE: f32 = 4.0;
+pub(crate) const ICON_THUMB_MIN_SIDE: f32 = 4.0;
 
 /// Letterbox an item icon inside a thumb cell (always show the full image).
 ///
 /// Floors the short side to [`ICON_THUMB_MIN_SIDE`] (clamped to the cell) so
 /// extreme-aspect strips stay visible instead of sub-pixel sparkle.
-pub fn fit_icon_thumb(w: f32, h: f32, max_w: f32, max_h: f32) -> Vec2 {
+pub(crate) fn fit_icon_thumb(w: f32, h: f32, max_w: f32, max_h: f32) -> Vec2 {
     let size = fit_in_box(w, h, max_w, max_h);
     let min_x = ICON_THUMB_MIN_SIDE.min(max_w);
     let min_y = ICON_THUMB_MIN_SIDE.min(max_h);
@@ -306,7 +311,7 @@ pub fn fit_icon_thumb(w: f32, h: f32, max_w: f32, max_h: f32) -> Vec2 {
 
 /// Fit `w`×`h` inside a `max_w`×`max_h` box, preserving aspect ratio, without
 /// enlarging sources that are already smaller than the box.
-pub fn fit_in_box_no_upscale(w: f32, h: f32, max_w: f32, max_h: f32) -> Vec2 {
+pub(crate) fn fit_in_box_no_upscale(w: f32, h: f32, max_w: f32, max_h: f32) -> Vec2 {
     let scale = fit_scale(w, h, max_w, max_h).min(1.0);
     Vec2::new(w.max(1.0) * scale, h.max(1.0) * scale)
 }
@@ -315,7 +320,7 @@ pub fn fit_in_box_no_upscale(w: f32, h: f32, max_w: f32, max_h: f32) -> Vec2 {
 ///
 /// Consumes [`egui::InputState::smooth_scroll_delta`] so a nesting
 /// [`egui::ScrollArea`] does not also scroll when the user zooms the preview.
-pub fn handle_scroll_zoom(
+pub(crate) fn handle_scroll_zoom(
     ui: &egui::Ui,
     viewport: egui::Rect,
     image_size: Vec2,
@@ -341,7 +346,7 @@ pub fn handle_scroll_zoom(
 }
 
 /// Primary-drag pans when zoomed. Returns true if this interaction consumed the drag.
-pub fn handle_pan_drag(
+pub(crate) fn handle_pan_drag(
     resp: &egui::Response,
     viewport: egui::Rect,
     image_size: Vec2,
@@ -372,7 +377,7 @@ pub fn handle_pan_drag(
 
 /// Middle-drag pans when zoomed. Returns true while that pan owns the pointer,
 /// so a selection drag can use the primary and secondary buttons.
-pub fn handle_middle_pan(
+pub(crate) fn handle_middle_pan(
     ui: &egui::Ui,
     resp: &egui::Response,
     viewport: egui::Rect,
@@ -412,10 +417,10 @@ pub fn handle_middle_pan(
 }
 
 /// Side of a catalog process icon (matches the list row icon size).
-pub const PROCESS_ICON_SIDE: f32 = crate::layout::metrics::ICON_SIZE;
+pub(crate) const PROCESS_ICON_SIDE: f32 = crate::layout::metrics::ICON_SIZE;
 
 /// Draw a square process icon (non-interactive).
-pub fn paint_process_icon(ui: &mut egui::Ui, tex: &egui::TextureHandle, side: f32) {
+pub(crate) fn paint_process_icon(ui: &mut egui::Ui, tex: &egui::TextureHandle, side: f32) {
     let side = side.max(1.0);
     ui.add(
         egui::Image::new((tex.id(), egui::Vec2::splat(side)))

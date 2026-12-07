@@ -162,7 +162,7 @@ pub(super) fn paint_image_search_extras(
 }
 
 /// One-row height of the Pick items footer tag strip (tree-sized thumbs).
-pub fn image_search_tag_filter_strip_height() -> f32 {
+pub(crate) fn image_search_tag_filter_strip_height() -> f32 {
     TARGET_THUMB_MAX_H + 2.0 * 2.0
 }
 
@@ -170,7 +170,7 @@ pub fn image_search_tag_filter_strip_height() -> f32 {
 ///
 /// The Pick items dialog already shows explicit picks in the catalog grid, so this
 /// strip lists only tag-filter members and does not repeat the resolved search set.
-pub fn paint_image_search_tag_filter_strip(
+pub(crate) fn paint_image_search_tag_filter_strip(
     ui: &mut egui::Ui,
     catalog: CatalogView<'_>,
     icons: &mut IconCache,
@@ -275,14 +275,14 @@ fn paint_filter_thumbs(
 }
 
 /// Inputs for the shared include / exclude summary (view tip and edit tip).
-pub struct ImageSearchInclusion<'a> {
+pub(crate) struct ImageSearchInclusion<'a> {
     pub targets: &'a [String],
-    pub target_tags: &'a [String],
+    pub(crate) target_tags: &'a [String],
     pub sort_by: sqyre_domain::ItemSortBy,
-    pub sort_then: sqyre_domain::ItemSortThen,
-    pub tag_priority: &'a [String],
+    pub(crate) sort_then: sqyre_domain::ItemSortThen,
+    pub(crate) tag_priority: &'a [String],
     /// Cell sizing and Remove for the resolved Items grid. Tag-member grids stay read-only.
-    pub items_kind: crate::pickers::IconGridKind,
+    pub(crate) items_kind: crate::pickers::IconGridKind,
 }
 
 /// Color-coded tag blocks (include / exclude) plus the resolved search-set grid.
@@ -290,7 +290,7 @@ pub struct ImageSearchInclusion<'a> {
 /// The view tip and edit tip call this. Pick items uses
 /// [`paint_image_search_tag_filter_strip`] instead: explicit picks are already in
 /// the catalog grid, so that dialog only shows tag filters, at tree-icon size.
-pub fn paint_image_search_inclusion(
+pub(crate) fn paint_image_search_inclusion(
     ui: &mut egui::Ui,
     catalog: CatalogView<'_>,
     icons: &mut IconCache,
@@ -392,7 +392,7 @@ pub fn paint_image_search_inclusion(
     );
 }
 
-pub fn paint_image_search_tooltip_thumbs(
+pub(crate) fn paint_image_search_tooltip_thumbs(
     ui: &mut egui::Ui,
     action: &Action,
     catalog: CatalogView<'_>,
@@ -441,7 +441,7 @@ pub fn paint_image_search_tooltip_thumbs(
 
 /// One Image Search tag filter for the view tip: polarity, display name, members.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ImageSearchTipTagGroup {
+pub(crate) struct ImageSearchTipTagGroup {
     pub include: bool,
     pub name: String,
     pub members: Vec<String>,
@@ -449,7 +449,7 @@ pub struct ImageSearchTipTagGroup {
 
 impl ImageSearchTipTagGroup {
     /// User-facing polarity glyph (`+` include / `−` exclude). Never a wire key.
-    pub fn polarity_label(&self) -> &'static str {
+    pub(crate) fn polarity_label(&self) -> &'static str {
         if self.include {
             "+"
         } else {
@@ -464,7 +464,7 @@ impl ImageSearchTipTagGroup {
 /// and none of the `−`). Exclude tags list every item carrying that tag.
 /// Member order matches the action's Search sorting (`sort_by` / `sort_then` /
 /// `tag_priority`) so the view tip agrees with the edit tip.
-pub fn image_search_tip_tag_groups(
+pub(crate) fn image_search_tip_tag_groups(
     catalog: CatalogView<'_>,
     target_tags: &[String],
     sort_by: sqyre_domain::ItemSortBy,
@@ -509,7 +509,7 @@ pub fn image_search_tip_tag_groups(
 /// Tree rows repaint every frame and `sorted_image_search_targets` expands tag
 /// filters against the whole catalog each call — a hotspot for jank on large
 /// catalogs. Identical inputs share one entry; catalog mutations invalidate it.
-pub fn cached_sorted_image_search_targets(
+pub(crate) fn cached_sorted_image_search_targets(
     ctx: &egui::Context,
     catalog: CatalogView<'_>,
     targets: &[String],
@@ -551,7 +551,7 @@ pub fn cached_sorted_image_search_targets(
 }
 
 /// Display / search order for Image Search targets (explicit + tag expansion).
-pub fn sorted_image_search_targets(
+pub(crate) fn sorted_image_search_targets(
     catalog: CatalogView<'_>,
     targets: &[String],
     target_tags: &[String],
@@ -596,7 +596,7 @@ fn catalog_item_refs(catalog: CatalogView<'_>) -> Vec<sqyre_domain::CatalogItemR
 
 /// Catalog with one include tag (`consumable`) and one exclude tag (`junk`).
 #[cfg(test)]
-pub fn inclusion_demo_catalog() -> sqyre_persist::ProgramCatalog {
+pub(crate) fn inclusion_demo_catalog() -> sqyre_persist::ProgramCatalog {
     use sqyre_persist::{ProgramCatalog, ProgramData, ProgramItem};
     use std::collections::BTreeMap;
 
@@ -638,7 +638,7 @@ pub fn inclusion_demo_catalog() -> sqyre_persist::ProgramCatalog {
 }
 
 #[cfg(test)]
-pub fn inclusion_test_input() -> egui::RawInput {
+pub(crate) fn inclusion_test_input() -> egui::RawInput {
     egui::RawInput {
         screen_rect: Some(egui::Rect::from_min_size(
             egui::Pos2::ZERO,
@@ -650,7 +650,7 @@ pub fn inclusion_test_input() -> egui::RawInput {
 
 /// Include (green) and exclude (red) blocks name the demo tags.
 #[cfg(test)]
-pub fn assert_painted_inclusion(shapes: &[egui::epaint::ClippedShape]) {
+pub(crate) fn assert_painted_inclusion(shapes: &[egui::epaint::ClippedShape]) {
     let include = crate::theme::tokens().run_start_tint;
     let exclude = crate::theme::tokens().run_stop_tint;
     let mut saw_include = false;

@@ -6,7 +6,7 @@ use sqyre_domain::{Action, ActionKind, CoordinateRef, Macro, ScalarValue, PROGRA
 use sqyre_persist::{CatalogView, ProgramPoint, ProgramSearchArea};
 
 /// Coordinate ref + preview kind for actions that show point/search-area captures.
-pub fn coordinate_ref_for_preview(action: &Action) -> Option<(CoordinateRef, PreviewKind)> {
+pub(crate) fn coordinate_ref_for_preview(action: &Action) -> Option<(CoordinateRef, PreviewKind)> {
     match &action.kind {
         ActionKind::Move { point, .. } if !point.is_empty() => {
             Some((point.clone(), PreviewKind::Point))

@@ -17,13 +17,13 @@ fn tolerance_help(method: MatchMethod) -> &'static str {
     }
 }
 
-pub fn configure_match_blur_drag<Num: egui::emath::Numeric>(
+pub(crate) fn configure_match_blur_drag<Num: egui::emath::Numeric>(
     d: NumEntry<'_, Num>,
 ) -> NumEntry<'_, Num> {
     d.speed(1).range(MIN_MATCH_BLUR..=MAX_MATCH_BLUR)
 }
 
-pub fn configure_match_scale_drag<Num: egui::emath::Numeric>(
+pub(crate) fn configure_match_scale_drag<Num: egui::emath::Numeric>(
     d: NumEntry<'_, Num>,
 ) -> NumEntry<'_, Num> {
     d.speed(1)
@@ -31,7 +31,7 @@ pub fn configure_match_scale_drag<Num: egui::emath::Numeric>(
         .suffix("%")
 }
 
-pub fn configure_match_tolerance_drag<Num: egui::emath::Numeric>(
+pub(crate) fn configure_match_tolerance_drag<Num: egui::emath::Numeric>(
     d: NumEntry<'_, Num>,
 ) -> NumEntry<'_, Num> {
     d.speed(0.01)
@@ -40,7 +40,7 @@ pub fn configure_match_tolerance_drag<Num: egui::emath::Numeric>(
 }
 
 /// Tolerance + blur + match scale (+ optional method combo).
-pub fn paint_match_settings(
+pub(crate) fn paint_match_settings(
     ui: &mut egui::Ui,
     tolerance: &mut f64,
     blur: &mut i32,
@@ -87,7 +87,7 @@ pub fn paint_match_settings(
 /// The caller owns the disclosure: image search uses `tip_advanced`; forms use
 /// `advanced_section`. `advanced` receives `match_method` so it is not borrowed
 /// twice.
-pub fn paint_match_settings_advanced(
+pub(crate) fn paint_match_settings_advanced(
     ui: &mut egui::Ui,
     tolerance: &mut f64,
     blur: &mut i32,
@@ -107,7 +107,7 @@ pub fn paint_match_settings_advanced(
 }
 
 /// Match method combo only (everyday [`MatchMethod::ui_label`] names).
-pub fn paint_match_method(ui: &mut egui::Ui, match_method: &mut MatchMethod) {
+pub(crate) fn paint_match_method(ui: &mut egui::Ui, match_method: &mut MatchMethod) {
     let mut method_label = match_method.ui_label().to_string();
     let method_opts: Vec<&str> = MatchMethod::UI_ORDER.iter().map(|m| m.ui_label()).collect();
     combo_str(
@@ -128,7 +128,7 @@ pub fn paint_match_method(ui: &mut egui::Ui, match_method: &mut MatchMethod) {
 }
 
 /// Plane flip combo (Image Search Advanced + Match Check).
-pub fn paint_plane_flip(ui: &mut egui::Ui, plane_flip: &mut PlaneFlip) {
+pub(crate) fn paint_plane_flip(ui: &mut egui::Ui, plane_flip: &mut PlaneFlip) {
     combo_enum(
         ui,
         egui_phosphor::regular::ARROWS_LEFT_RIGHT,

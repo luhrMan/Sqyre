@@ -9,10 +9,10 @@ mod colors;
 mod display;
 mod icons;
 
-pub use action_picker::*;
-pub use colors::*;
-pub use display::*;
-pub use icons::*;
+pub(crate) use action_picker::*;
+pub(crate) use colors::*;
+pub(crate) use display::*;
+pub(crate) use icons::*;
 
 #[cfg(test)]
 mod tests {

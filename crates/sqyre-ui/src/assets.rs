@@ -9,13 +9,13 @@ pub fn app_icon_rgba(size: u32) -> Option<(Vec<u8>, u32, u32)> {
 }
 
 /// Upper stroke of the brand "S" — increment glyph on numeric entry steppers.
-pub const STEPPER_UP_SVG: &[u8] = include_bytes!("../assets/sqyre-stepper-up.svg");
+pub(crate) const STEPPER_UP_SVG: &[u8] = include_bytes!("../assets/sqyre-stepper-up.svg");
 
 /// Lower stroke of the brand "S" — decrement glyph on numeric entry steppers.
-pub const STEPPER_DOWN_SVG: &[u8] = include_bytes!("../assets/sqyre-stepper-down.svg");
+pub(crate) const STEPPER_DOWN_SVG: &[u8] = include_bytes!("../assets/sqyre-stepper-down.svg");
 
 /// Rasterize an SVG to unpremultiplied RGBA fitted inside `size`×`size`.
-pub fn svg_rgba(svg: &[u8], size: u32) -> Option<(Vec<u8>, u32, u32)> {
+pub(crate) fn svg_rgba(svg: &[u8], size: u32) -> Option<(Vec<u8>, u32, u32)> {
     if size == 0 {
         return None;
     }

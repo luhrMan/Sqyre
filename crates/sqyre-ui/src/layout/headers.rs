@@ -3,12 +3,12 @@
 use egui;
 
 /// The `(n)` count string [`count_suffix`] paints — also for width pre-measure.
-pub fn count_text(count: usize) -> String {
+pub(crate) fn count_text(count: usize) -> String {
     format!("({count})")
 }
 
 /// Weak `(count)` label.
-pub fn count_suffix(ui: &mut egui::Ui, count: usize) {
+pub(crate) fn count_suffix(ui: &mut egui::Ui, count: usize) {
     ui.label(egui::RichText::new(count_text(count)).weak());
 }
 
@@ -38,7 +38,7 @@ fn count_row(
 ///
 /// Sized to its text so content-sized sections (framed tips, cards) do not
 /// stretch to full width; panel headers use [`heading_with_count`].
-pub fn title_with_count(
+pub(crate) fn title_with_count(
     ui: &mut egui::Ui,
     title: impl Into<egui::WidgetText>,
     count: usize,
@@ -52,7 +52,7 @@ pub fn title_with_count(
 }
 
 /// Heading on the left, `(count)` right-aligned across the panel.
-pub fn heading_with_count(ui: &mut egui::Ui, title: &str, count: usize) -> egui::Response {
+pub(crate) fn heading_with_count(ui: &mut egui::Ui, title: &str, count: usize) -> egui::Response {
     count_row(
         ui,
         |ui| ui.add(egui::Label::new(egui::RichText::new(title).heading()).selectable(false)),

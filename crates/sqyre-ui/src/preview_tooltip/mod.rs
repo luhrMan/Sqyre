@@ -5,8 +5,8 @@ mod geometry;
 mod paint;
 mod spec;
 
-pub use geometry::panel_viewport_size;
-pub use spec::coordinate_ref_for_preview;
+pub(crate) use geometry::panel_viewport_size;
+pub(crate) use spec::coordinate_ref_for_preview;
 
 use crate::widgets::image_view::ImageViewTransform;
 use egui::{self, TextureHandle};
@@ -29,7 +29,7 @@ use web_time::{Duration, Instant};
 const TOOLTIP_MAX_DIM: u32 = 640;
 /// Data-editor panel previews stretch with the window and support zoom.
 const PANEL_MAX_DIM: u32 = 1600;
-pub const DISPLAY_MAX_W: f32 = 260.0;
+pub(crate) const DISPLAY_MAX_W: f32 = 260.0;
 const DISPLAY_MAX_H: f32 = 195.0;
 const CACHE_MAX: usize = 24;
 /// How long to remember a failed capture before trying again (manual ↻ clears sooner).
@@ -43,28 +43,28 @@ const LITERAL_COORDS_MSG: &str = "Preview needs literal coordinates";
 const CAPTURE_PENDING: &str = "Capturing…";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum PreviewKind {
+pub(crate) enum PreviewKind {
     Point,
     SearchArea,
 }
 
 /// Full-res Match Check inputs plus the downscaled underlay they paint onto.
 #[derive(Clone)]
-pub struct PanelMatchSource {
+pub(crate) struct PanelMatchSource {
     /// Exclusive search-area crop at capture resolution (Image Search parity).
     pub region: Arc<RgbaImage>,
     /// Downscaled panel texture pixels for heatmap alignment.
     pub display: Arc<RgbaImage>,
     /// Exclusive area origin inside the pre-downscale capture (`PreviewMarker::Area`).
-    pub area_x0: f32,
-    pub area_y0: f32,
-    pub src_w: u32,
-    pub src_h: u32,
+    pub(crate) area_x0: f32,
+    pub(crate) area_y0: f32,
+    pub(crate) src_w: u32,
+    pub(crate) src_h: u32,
 }
 
 /// How a panel/tooltip capture should refresh.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub enum PreviewRefresh {
+pub(crate) enum PreviewRefresh {
     /// Reuse the cached texture when present.
     #[default]
     None,
@@ -167,11 +167,11 @@ impl PreviewTooltipCache {
     }
 
     /// Freeze finished capture swaps (and soft-refresh starts) while the user drags.
-    pub fn set_hold_pending_swaps(&mut self, hold: bool) {
+    pub(crate) fn set_hold_pending_swaps(&mut self, hold: bool) {
         self.hold_pending_swaps = hold;
     }
 
-    pub fn invalidate_entity(&mut self, name: &str) {
+    pub(crate) fn invalidate_entity(&mut self, name: &str) {
         if name.is_empty() {
             self.clear();
             return;
@@ -214,7 +214,7 @@ impl PreviewTooltipCache {
     ///
     /// ScreenCap Save uses this so the PNG matches the screenshot the user is looking at
     /// instead of grabbing the live desktop (which can include Sqyre and disrupt the flow).
-    pub fn screen_cap_image(
+    pub(crate) fn screen_cap_image(
         &self,
         left: i32,
         top: i32,
@@ -231,7 +231,7 @@ impl PreviewTooltipCache {
     ///
     /// Matching uses [`PanelMatchSource::region`] (same pixels as Image Search).
     /// Heatmap/boxes map onto the downscaled [`PanelMatchSource::display`] underlay.
-    pub fn panel_match_source(
+    pub(crate) fn panel_match_source(
         &self,
         left: i32,
         top: i32,
@@ -263,7 +263,13 @@ impl PreviewTooltipCache {
     }
 
     /// True while a soft/hard panel search-area capture is still in flight.
-    pub fn panel_search_area_pending(&self, left: i32, top: i32, right: i32, bottom: i32) -> bool {
+    pub(crate) fn panel_search_area_pending(
+        &self,
+        left: i32,
+        top: i32,
+        right: i32,
+        bottom: i32,
+    ) -> bool {
         let key = format!("panel:sa:{left}:{top}:{right}:{bottom}");
         self.pending.contains_key(&key)
     }
@@ -323,25 +329,25 @@ impl PreviewTooltipCache {
     /// Whether hovered/pinned rects can be outlined on the real desktop.
     /// (Always true natively except Android; the WASM stub returns false so the
     /// Logs window can show a "requires the desktop app" hint.)
-    pub fn desktop_outlines_supported(&self) -> bool {
+    pub(crate) fn desktop_outlines_supported(&self) -> bool {
         !cfg!(target_os = "android")
     }
 
     /// Pin a desktop outline at an absolute `(l,t,r,b)` rect — Logs window find
     /// markers on click. Re-request each frame while pinned; consumed by
     /// [`Self::take_desktop_outline`].
-    pub fn request_outline_abs(&mut self, rect: (i32, i32, i32, i32)) {
+    pub(crate) fn request_outline_abs(&mut self, rect: (i32, i32, i32, i32)) {
         self.desktop_outline = Some(rect);
     }
 
     /// Hover variant of [`Self::request_outline_abs`]; wins over the pinned
     /// request for the frame, same as list-row hovers.
-    pub fn request_outline_abs_hover(&mut self, rect: (i32, i32, i32, i32)) {
+    pub(crate) fn request_outline_abs_hover(&mut self, rect: (i32, i32, i32, i32)) {
         self.desktop_outline_hover = Some(rect);
     }
 
     /// Paint an egui hover tooltip for a program entity list row.
-    pub fn show_for_entity(
+    pub(crate) fn show_for_entity(
         &mut self,
         ui: &mut egui::Ui,
         response: &egui::Response,
@@ -394,7 +400,7 @@ impl PreviewTooltipCache {
     /// `interactive` is whether the host surface accepts hover: the edit window
     /// does, so errors collapse to an icon + tooltip; the view tip is a
     /// non-interactive [`egui::Area`] where hover never fires, so it keeps text.
-    pub fn paint_for_coordinate_ref(
+    pub(crate) fn paint_for_coordinate_ref(
         &mut self,
         ui: &mut egui::Ui,
         catalog: CatalogView<'_>,
@@ -446,7 +452,7 @@ impl PreviewTooltipCache {
 
     /// Hover tooltip variant of [`Self::paint_for_coordinate_ref`]. `help` is the
     /// labeled field's description, shown under the ref name in the tooltip.
-    pub fn show_for_coordinate_ref(
+    pub(crate) fn show_for_coordinate_ref(
         &mut self,
         ui: &mut egui::Ui,
         response: &egui::Response,
@@ -499,7 +505,7 @@ impl PreviewTooltipCache {
     /// Embedded form-panel preview for a point (uses form field coords).
     /// Returns the viewport rect for cardinal coord overlays.
     /// Pass `None` for a coordinate that is a variable or non-literal expression.
-    pub fn paint_point_panel(
+    pub(crate) fn paint_point_panel(
         &mut self,
         ui: &mut egui::Ui,
         x: Option<i32>,
@@ -544,7 +550,7 @@ impl PreviewTooltipCache {
         clippy::too_many_arguments,
         reason = "search-area panel: optional LTRB literals, grid, refresh, and view transform"
     )]
-    pub fn paint_search_area_panel(
+    pub(crate) fn paint_search_area_panel(
         &mut self,
         ui: &mut egui::Ui,
         left: Option<i32>,

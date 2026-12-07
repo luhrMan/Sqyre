@@ -1,13 +1,13 @@
 //! Data Editor shell surface: Programs (Overlay) / Items (Masks) / Coordinates / Tools.
 
 mod dialogs;
-pub mod form_fields;
+pub(crate) mod form_fields;
 mod form_state;
 mod forms;
 pub mod helpers;
 mod jobs;
 mod lists;
-pub mod mask_preview;
+pub(crate) mod mask_preview;
 mod match_check;
 pub mod nav;
 mod overlay;
@@ -660,7 +660,7 @@ impl DataEditor {
     }
 
     /// Ask to delete the selected program / entity (list row right-click → Delete).
-    pub fn request_delete_selected(&mut self) {
+    pub(crate) fn request_delete_selected(&mut self) {
         if let Some(label) = self.selected_delete_label() {
             self.prompts.confirm = Some(PendingConfirm::Delete { label });
         }
@@ -697,12 +697,12 @@ impl DataEditor {
         self.status_banner.set_ok(msg);
     }
 
-    pub fn set_err(&mut self, msg: impl Into<String>) {
+    pub(crate) fn set_err(&mut self, msg: impl Into<String>) {
         self.status_banner.set_err(msg);
     }
 
     /// Selected program name; sets the UI error and returns `None` when unset.
-    pub fn selected_program_or_err(&mut self) -> Option<String> {
+    pub(crate) fn selected_program_or_err(&mut self) -> Option<String> {
         let prog = self.nav.selected_program.clone();
         if prog.is_none() {
             self.set_err("Select a program first.");
@@ -710,7 +710,7 @@ impl DataEditor {
         prog
     }
 
-    pub fn clear_status(&mut self) {
+    pub(crate) fn clear_status(&mut self) {
         self.status_banner.clear();
     }
 }

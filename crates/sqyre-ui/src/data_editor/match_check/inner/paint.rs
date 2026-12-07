@@ -37,7 +37,7 @@ pub(super) fn paint_match_box_caption(
     painter.galley(badge.min + pad, galley, color);
 }
 
-pub fn paint_tolerance_match_boxes(
+pub(crate) fn paint_tolerance_match_boxes(
     painter: &egui::Painter,
     content: egui::Rect,
     image_size: egui::Vec2,
@@ -100,7 +100,7 @@ pub fn paint_tolerance_match_boxes(
     }
 }
 
-pub fn paint_heatmap_overlay(
+pub(crate) fn paint_heatmap_overlay(
     ui: &mut egui::Ui,
     viewport: egui::Rect,
     image_size: egui::Vec2,

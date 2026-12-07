@@ -74,7 +74,7 @@ impl VariablesPanelUi {
         };
     }
 
-    pub fn sync_macro(&mut self, macro_name: &str) {
+    pub(crate) fn sync_macro(&mut self, macro_name: &str) {
         if self.synced_macro == macro_name {
             return;
         }

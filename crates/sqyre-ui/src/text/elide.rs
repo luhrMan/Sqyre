@@ -5,13 +5,13 @@ use std::sync::Arc;
 
 /// Elided display text and whether any content was hidden.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Elided {
+pub(crate) struct Elided {
     pub text: String,
-    pub elided: bool,
+    pub(crate) elided: bool,
 }
 
 /// Elide `text` to a single line that fits `max_width`, appending `…` only when needed.
-pub fn elide_to_width(ui: &Ui, text: &str, max_width: f32, font: FontId) -> Elided {
+pub(crate) fn elide_to_width(ui: &Ui, text: &str, max_width: f32, font: FontId) -> Elided {
     if text.is_empty() {
         return Elided {
             text: String::new(),
@@ -70,7 +70,7 @@ pub fn elide_to_width(ui: &Ui, text: &str, max_width: f32, font: FontId) -> Elid
 }
 
 /// Lay out a single-line galley, using an ellipsis when it exceeds `max_width`.
-pub fn single_line_galley(
+pub(crate) fn single_line_galley(
     ui: &Ui,
     text: &str,
     font: FontId,
@@ -97,7 +97,7 @@ pub fn single_line_galley(
 }
 
 /// Attach the complete text when `resp` represents an elided string.
-pub fn text_hover_if(resp: Response, full: &str, elided: bool) -> Response {
+pub(crate) fn text_hover_if(resp: Response, full: &str, elided: bool) -> Response {
     if elided {
         resp.on_hover_text(full)
     } else {
@@ -105,7 +105,7 @@ pub fn text_hover_if(resp: Response, full: &str, elided: bool) -> Response {
     }
 }
 
-pub fn combo_text_elided(ui: &Ui, response: &Response, text: &str) -> bool {
+pub(crate) fn combo_text_elided(ui: &Ui, response: &Response, text: &str) -> bool {
     let text_width = crate::text::text_width(ui, text, TextStyle::Button);
     let chrome = ui.spacing().icon_spacing + ui.spacing().icon_width;
     let text_budget =

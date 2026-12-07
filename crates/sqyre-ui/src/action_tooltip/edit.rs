@@ -30,7 +30,7 @@ use sqyre_persist::CatalogView;
 
 /// Why a tooltip-edit draft cannot be applied to live.
 #[derive(Debug, thiserror::Error)]
-pub enum ApplyDraftError {
+pub(crate) enum ApplyDraftError {
     /// Draft `ActionId` differs from live `ActionId`.
     #[error("draft id {draft} != live id {live}")]
     IdMismatch { draft: String, live: String },
@@ -40,7 +40,7 @@ pub enum ApplyDraftError {
 }
 
 /// Copy draft fields onto `live`, keeping `live`'s then/else children.
-pub fn apply_draft_preserving_children(
+pub(crate) fn apply_draft_preserving_children(
     live: &mut Action,
     draft: Action,
 ) -> Result<(), ApplyDraftError> {
@@ -65,7 +65,7 @@ pub fn apply_draft_preserving_children(
     Ok(())
 }
 
-pub fn paint_edit_fields(
+pub(crate) fn paint_edit_fields(
     ui: &mut egui::Ui,
     draft: &mut Action,
     picker: &mut ActivePicker,

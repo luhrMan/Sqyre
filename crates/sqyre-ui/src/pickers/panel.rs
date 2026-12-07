@@ -2,7 +2,7 @@ use super::collection_cell::paint_collection_cell_picker;
 use super::coord_list::paint_coord_ref_list;
 use super::items_grid::paint_items_icon_grid;
 use super::query::query_matches_name_or_tags;
-use super::scroll::{picker_searchable_scroll_ex, PickerScrollOpts, HINT_LIST};
+use super::scroll::{picker_searchable_scroll, PickerScrollOpts, HINT_LIST};
 use super::types::{ActivePicker, CoordKind, PickerResult};
 use super::window::{poll_window_picker_load, refresh_window_picker};
 use crate::paint_ctx::CatalogPaint;
@@ -15,7 +15,7 @@ use sqyre_domain::{CoordinateRef, ItemSortBy, ItemSortThen};
 /// row with a close button, the list or grid, and a floating Save. Closing,
 /// Esc or Save resets `picker` to [`ActivePicker::None`] and the panel goes
 /// back to its page content.
-pub fn paint_picker_panel(
+pub(crate) fn paint_picker_panel(
     ui: &mut egui::Ui,
     picker: &mut ActivePicker,
     paint: &mut CatalogPaint<'_>,
@@ -134,7 +134,8 @@ pub fn paint_picker_panel(
                 );
             };
             opts.trailing = Some(&mut trailing);
-            picker_searchable_scroll_ex(ui, search, opts, Some(focus_id), |ui, q| {
+            opts.focus_id = Some(focus_id);
+            picker_searchable_scroll(ui, search, opts, |ui, q| {
                 paint_items_icon_grid(
                     ui,
                     paint.catalog,

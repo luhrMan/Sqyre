@@ -26,7 +26,7 @@ pub fn pair_row_height(ui: &egui::Ui) -> f32 {
 }
 
 /// Field icon and the control it names, in one [`pair_leading`] frame.
-pub fn pair_labeled<R>(
+pub(crate) fn pair_labeled<R>(
     ui: &mut egui::Ui,
     icon: &str,
     name: &str,
@@ -42,7 +42,7 @@ pub fn pair_labeled<R>(
 }
 
 /// Icon on the left, widget on the right, one shared frame.
-pub fn pair_leading<R>(
+pub(crate) fn pair_leading<R>(
     ui: &mut egui::Ui,
     mut leading: impl FnMut(&mut egui::Ui),
     mut widget: impl FnMut(&mut egui::Ui) -> R,
@@ -60,7 +60,7 @@ pub fn pair_leading<R>(
 /// focus stroke, but their own fill and border are suppressed so the pair is
 /// one outline. The pair is a [`wrap_unit`]: a wrapping row never splits the
 /// icon from its widget. Use [`pair_leading`] when there is no trailing icon.
-pub fn pair_icon<R>(
+pub(crate) fn pair_icon<R>(
     ui: &mut egui::Ui,
     mut leading: impl FnMut(&mut egui::Ui),
     mut widget: impl FnMut(&mut egui::Ui) -> R,
@@ -76,7 +76,7 @@ pub fn pair_icon<R>(
 ///
 /// Each trailing closure is its own slot: a hairline sits in the gap before it,
 /// same as [`pair_icon`]'s single trailing icon.
-pub fn pair_slots<R>(
+pub(crate) fn pair_slots<R>(
     ui: &mut egui::Ui,
     mut leading: impl FnMut(&mut egui::Ui),
     mut widget: impl FnMut(&mut egui::Ui) -> R,

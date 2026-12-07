@@ -15,20 +15,20 @@ pub(super) const TEXT_STRONG: Color32 = Color32::from_gray(240);
 pub(super) const TEXT_ON_LIGHT: Color32 = Color32::from_gray(30);
 
 /// egui controls: buttons, checkboxes, text fields, numeric steppers.
-pub const RADIUS_XS: u8 = 2;
+pub(crate) const RADIUS_XS: u8 = 2;
 /// Section frames, icon-button hover chrome, keyboard focus ring, loupe frame.
-pub const RADIUS_SM: u8 = 4;
+pub(crate) const RADIUS_SM: u8 = 4;
 /// Pills, tag chips, action badges, windows, menus, popups, overlay bars.
-pub const RADIUS_MD: u8 = 6;
+pub(crate) const RADIUS_MD: u8 = 6;
 /// Main window border and floating overlay buttons.
 pub const RADIUS_LG: u8 = 8;
 
 /// Frames, separators, hover strokes, window border.
-pub const STROKE_HAIRLINE: f32 = 1.0;
+pub(crate) const STROKE_HAIRLINE: f32 = 1.0;
 /// Validation outlines, include/exclude tag outline, monitor outline.
-pub const STROKE_MARK: f32 = 1.5;
+pub(crate) const STROKE_MARK: f32 = 1.5;
 /// Keyboard focus ring, selection stroke, text cursor, loupe frame.
-pub const STROKE_FOCUS: f32 = 2.0;
+pub(crate) const STROKE_FOCUS: f32 = 2.0;
 
 const _: () = assert!(RADIUS_XS < RADIUS_SM && RADIUS_SM < RADIUS_MD && RADIUS_MD < RADIUS_LG);
 const _: () = assert!(STROKE_HAIRLINE < STROKE_MARK && STROKE_MARK < STROKE_FOCUS);
@@ -41,100 +41,100 @@ const _: () = assert!(STROKE_HAIRLINE < STROKE_MARK && STROKE_MARK < STROKE_FOCU
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Tokens {
     /// Sqyre gold, independent of the user's accent (brand mark, defaults).
-    pub brand_gold: Color32,
+    pub(crate) brand_gold: Color32,
     /// Text on [`Self::accent_selected`]; overlay button glyph default.
-    pub brand_cream: Color32,
+    pub(crate) brand_cream: Color32,
 
     /// Active accent: window stroke, hover/active strokes, links, cursor, focus.
-    pub accent: Color32,
+    pub(crate) accent: Color32,
     /// Section frame fill (α 13).
-    pub accent_wash: Color32,
+    pub(crate) accent_wash: Color32,
     /// Tag chips, hovered weak fill, related-row owner highlight (α 28).
-    pub accent_tint: Color32,
+    pub(crate) accent_tint: Color32,
     /// Hovered widget fill (α 0x35).
-    pub accent_hover: Color32,
+    pub(crate) accent_hover: Color32,
     /// Selection fill, selected rows and grid cells, frame stroke (α 0x40).
-    pub accent_selected: Color32,
+    pub(crate) accent_selected: Color32,
     /// Pressed widget fill (α 0x50).
-    pub accent_pressed: Color32,
+    pub(crate) accent_pressed: Color32,
     /// Separators, panel splitters, open-widget stroke, window border (α 0x80).
-    pub accent_line: Color32,
+    pub(crate) accent_line: Color32,
 
     /// Text field and other input wells.
-    pub surface_sunken: Color32,
+    pub(crate) surface_sunken: Color32,
     /// Window and panel fill.
     pub surface: Color32,
     /// Open combo / menu button fill.
-    pub surface_raised: Color32,
+    pub(crate) surface_raised: Color32,
     /// Resting button fill; neutral hairline.
     pub control: Color32,
     /// Hovered control fill when the accent wash is not used.
-    pub control_hover: Color32,
+    pub(crate) control_hover: Color32,
     /// Pressed control fill.
-    pub control_pressed: Color32,
+    pub(crate) control_pressed: Color32,
     /// Labels, captions, dim states.
-    pub text_muted: Color32,
+    pub(crate) text_muted: Color32,
     /// Interactive text.
     pub text: Color32,
     /// Hovered text, headings, text on dark fills.
-    pub text_strong: Color32,
+    pub(crate) text_strong: Color32,
     /// Text on light fills.
-    pub text_on_light: Color32,
+    pub(crate) text_on_light: Color32,
 
     /// Error text and invalid strokes.
-    pub danger: Color32,
+    pub(crate) danger: Color32,
     /// Invalid tree row background.
-    pub danger_tint: Color32,
+    pub(crate) danger_tint: Color32,
     /// Warning advisories, unresolved refs.
     pub warning: Color32,
     /// OK status line text.
     pub success: Color32,
     /// Execution progress sweep behind a running row.
-    pub success_tint: Color32,
+    pub(crate) success_tint: Color32,
     /// Start macro / add controls, include (`+`) outline.
-    pub run_start: Color32,
+    pub(crate) run_start: Color32,
     /// Image Search include section fill.
-    pub run_start_tint: Color32,
+    pub(crate) run_start_tint: Color32,
     /// Stop macro / remove controls.
     pub run_stop: Color32,
     /// Image Search exclude section fill.
-    pub run_stop_tint: Color32,
+    pub(crate) run_stop_tint: Color32,
     /// Execution cursor and other non-accent "where it is" markers.
     pub info: Color32,
     /// Execution cursor row; selections drawn over imagery.
-    pub info_tint: Color32,
+    pub(crate) info_tint: Color32,
     /// Strokes over screenshots: collection bounds, cell selection, OCR boxes.
-    pub info_line: Color32,
+    pub(crate) info_line: Color32,
     /// Numbers, booleans, `null` in the YAML Macro Builder.
-    pub syntax_literal: Color32,
+    pub(crate) syntax_literal: Color32,
 
     /// Backing under a capture; monitor-map desktop.
     pub canvas: Color32,
     /// Monitor fill; preview status / unavailable placeholders.
-    pub canvas_raised: Color32,
+    pub(crate) canvas_raised: Color32,
     /// Monitor outline.
-    pub canvas_line: Color32,
+    pub(crate) canvas_line: Color32,
     /// Captions on canvas, monitor labels.
-    pub canvas_label: Color32,
+    pub(crate) canvas_label: Color32,
     /// Transparency checkerboard light square.
-    pub checker_light: Color32,
+    pub(crate) checker_light: Color32,
     /// Transparency checkerboard dark square.
-    pub checker_dark: Color32,
+    pub(crate) checker_dark: Color32,
     /// Behind preview chips and in-image editors.
-    pub scrim: Color32,
+    pub(crate) scrim: Color32,
     /// Behind labels painted on screenshots.
-    pub scrim_label: Color32,
+    pub(crate) scrim_label: Color32,
     /// Floating macro / recording overlay panel.
-    pub overlay_panel: Color32,
+    pub(crate) overlay_panel: Color32,
     /// Underlay behind captures and capture outlines (reads over any image).
-    pub capture_underlay: Color32,
+    pub(crate) capture_underlay: Color32,
 
     /// MatchCheck best match passing (visualization only).
-    pub viz_pass: Color32,
+    pub(crate) viz_pass: Color32,
     /// MatchCheck best match below tolerance (visualization only).
-    pub viz_fail: Color32,
+    pub(crate) viz_fail: Color32,
     /// MatchCheck secondary within tolerance (visualization only).
-    pub viz_within: Color32,
+    pub(crate) viz_within: Color32,
 }
 
 /// `[r, g, b]` of `c` at alpha `a` (unmultiplied).
@@ -205,7 +205,7 @@ pub fn tokens() -> Tokens {
 
 impl Tokens {
     /// Inner card / preview frame: hairline in [`Self::accent_selected`].
-    pub fn frame_stroke(&self) -> Stroke {
+    pub(crate) fn frame_stroke(&self) -> Stroke {
         Stroke::new(STROKE_HAIRLINE, self.accent_selected)
     }
 
@@ -215,17 +215,17 @@ impl Tokens {
     }
 
     /// Keyboard focus ring and selected card / row outline.
-    pub fn focus_stroke(&self) -> Stroke {
+    pub(crate) fn focus_stroke(&self) -> Stroke {
         Stroke::new(STROKE_FOCUS, self.accent)
     }
 
     /// Marks drawn over screenshots (OCR boxes, collection bounds).
-    pub fn image_mark_stroke(&self) -> Stroke {
+    pub(crate) fn image_mark_stroke(&self) -> Stroke {
         Stroke::new(STROKE_HAIRLINE, self.info_line)
     }
 
     /// Monitor outline on the monitor map.
-    pub fn monitor_stroke(&self) -> Stroke {
+    pub(crate) fn monitor_stroke(&self) -> Stroke {
         Stroke::new(STROKE_MARK, self.canvas_line)
     }
 }

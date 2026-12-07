@@ -22,7 +22,7 @@ fn set_id(ui: &egui::Ui, salt: &str) -> egui::Id {
 /// Fresh ids are appended when the list grows; trailing extras are dropped when
 /// it shrinks. Pair with [`remove_row_id`] so deletion keeps ids aligned with
 /// the surviving elements.
-pub fn stable_row_ids(ui: &egui::Ui, salt: &str, len: usize) -> Vec<egui::Id> {
+pub(crate) fn stable_row_ids(ui: &egui::Ui, salt: &str, len: usize) -> Vec<egui::Id> {
     let key = set_id(ui, salt);
     ui.ctx().data_mut(|d| {
         let set = d.get_temp_mut_or_insert_with::<RowIdSet>(key, RowIdSet::default);
@@ -36,7 +36,7 @@ pub fn stable_row_ids(ui: &egui::Ui, salt: &str, len: usize) -> Vec<egui::Id> {
 }
 
 /// Drop the id at `index` after removing that element from the data list.
-pub fn remove_row_id(ui: &egui::Ui, salt: &str, index: usize) {
+pub(crate) fn remove_row_id(ui: &egui::Ui, salt: &str, index: usize) {
     let key = set_id(ui, salt);
     ui.ctx().data_mut(|d| {
         if let Some(mut set) = d.get_temp::<RowIdSet>(key) {

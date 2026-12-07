@@ -18,20 +18,21 @@ use sqyre_validate::validate_action_persist;
 
 use crate::paint_ctx::TipUiCtx;
 
-pub use edit::apply_draft_preserving_children;
-pub use edit::paint_edit_fields;
-pub use edit_header::paint_action_edit_header;
+pub(crate) use edit::apply_draft_preserving_children;
+pub(crate) use edit::paint_edit_fields;
+pub(crate) use edit_header::paint_action_edit_header;
 use edit_shell::edit_tip_area_id;
 use edit_shell::show_edit_window;
 use geom::TIP_FALLBACK_ORIGIN;
-pub use view::{claim_view_tip_scroll, show_action_view_tip};
+pub use view::claim_view_tip_scroll;
+pub(crate) use view::show_action_view_tip;
 use view::{show_view_tip, view_tip_area_id, view_tip_press_dismisses};
 
 /// Pinned edit payload (boxed so [`TooltipState`] stays small).
 #[derive(Debug, Clone)]
 pub struct TooltipEdit {
     pub action_id: ActionId,
-    pub draft: Action,
+    pub(crate) draft: Action,
     /// Snapshot at open; Save enables when `draft` differs (or provisional insert).
     baseline: Action,
     pub error: Option<String>,
@@ -40,9 +41,9 @@ pub struct TooltipEdit {
     pub picker: ActivePicker,
     /// When true, Cancel / Escape / close removes this action from the tree
     /// (used for freshly inserted blank actions that were never saved).
-    pub discard_on_cancel: bool,
+    pub(crate) discard_on_cancel: bool,
     /// Extra ids removed with the provisional action (e.g. auto-paired key/click Up).
-    pub discard_companions: Vec<ActionId>,
+    pub(crate) discard_companions: Vec<ActionId>,
     /// Unclipped height of the fields column from the last frame.
     fields_height: f32,
     /// While true, size the window height to content (capped at screen max).
@@ -105,7 +106,7 @@ impl TooltipState {
     }
 
     /// True when a view tip is stuck at a frozen placement.
-    pub fn is_view_pinned(&self) -> bool {
+    pub(crate) fn is_view_pinned(&self) -> bool {
         matches!(
             self,
             Self::View {
@@ -123,7 +124,7 @@ impl TooltipState {
         }
     }
 
-    pub fn open_view(&mut self, action_id: ActionId) {
+    pub(crate) fn open_view(&mut self, action_id: ActionId) {
         if self.is_editing() || self.is_view_pinned() {
             return;
         }
@@ -135,7 +136,7 @@ impl TooltipState {
     }
 
     /// Pin the view tip using the pointer position that drives placement.
-    pub fn pin_view(&mut self, action_id: ActionId, pointer: egui::Pos2) {
+    pub(crate) fn pin_view(&mut self, action_id: ActionId, pointer: egui::Pos2) {
         if self.is_editing() {
             return;
         }
@@ -197,7 +198,7 @@ impl TooltipState {
         discard
     }
 
-    pub fn dismiss_view(&mut self) {
+    pub(crate) fn dismiss_view(&mut self) {
         if matches!(self, Self::View { .. }) {
             *self = Self::Hidden;
         }
@@ -208,7 +209,7 @@ impl TooltipState {
     /// tree shows that incompleteness via [`sqyre_validate::validate_action`].
     /// `before_mutate` runs after validation succeeds and before the tree is changed
     /// (for undo snapshots); it receives the pre-mutation root.
-    pub fn try_save_validated(
+    pub(crate) fn try_save_validated(
         &mut self,
         root: &mut Action,
         macro_: Option<&Macro>,
@@ -298,7 +299,7 @@ impl TooltipState {
 
     /// Escape handling. Returns `(consumed, discard_ids)` — discard_ids is set when a
     /// provisional new-action edit is fully cancelled.
-    pub fn handle_escape(&mut self) -> (bool, Vec<ActionId>) {
+    pub(crate) fn handle_escape(&mut self) -> (bool, Vec<ActionId>) {
         match self {
             Self::Hidden => (false, Vec::new()),
             Self::Edit(edit)
@@ -333,7 +334,7 @@ impl TooltipState {
 }
 
 /// Process one row's interaction against the tooltip state.
-pub fn ingest_row(
+pub(crate) fn ingest_row(
     state: &mut TooltipState,
     action: &Action,
     interaction: RowInteraction,
@@ -384,7 +385,7 @@ pub fn ingest_row(
 }
 
 /// After all rows: if nothing hovered and we are in an unpinned View, hide.
-pub fn end_hover_pass(state: &mut TooltipState, any_view_hover: bool) {
+pub(crate) fn end_hover_pass(state: &mut TooltipState, any_view_hover: bool) {
     if matches!(
         state,
         TooltipState::View {
@@ -492,7 +493,7 @@ pub fn show(
     }
 }
 
-pub fn apply_picker_result(draft: &mut Action, result: PickerResult) {
+pub(crate) fn apply_picker_result(draft: &mut Action, result: PickerResult) {
     match result {
         PickerResult::None => {}
         PickerResult::Items {

@@ -10,7 +10,7 @@ use std::collections::{HashMap, HashSet};
 
 /// Active pointer gesture on the macro tree.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum TreeDragMode {
+pub(crate) enum TreeDragMode {
     #[default]
     Idle,
     Reorder,
@@ -28,7 +28,7 @@ pub struct TreeState {
     /// Process-local action clipboard (one or more YAML maps without UIDs).
     pub clipboard: Option<Vec<serde_yaml::Mapping>>,
     /// Branches that were collapsed before execution expand.
-    pub pre_exec_closed: HashSet<ActionId>,
+    pub(crate) pre_exec_closed: HashSet<ActionId>,
     /// True while branches are force-opened for the active run.
     pub exec_fully_expanded: bool,
     /// Last action scrolled into view for execution highlight follow.
@@ -38,20 +38,20 @@ pub struct TreeState {
     /// Prior-frame tree row rects; swipe target lookup.
     pub swipe_rows: Vec<(ActionId, egui::Rect)>,
     /// Finger travel (x) of the active swipe; egui drops `press_origin` on release.
-    pub swipe_dx: f32,
+    pub(crate) swipe_dx: f32,
     /// Row easing back (cancel / edit) or sliding out (delete) after a swipe.
-    pub swipe_settle: Option<SwipeSettle>,
+    pub(crate) swipe_settle: Option<SwipeSettle>,
     /// Active pointer gesture on the macro tree (idle / reorder / drag-scroll / swipe).
-    pub drag_mode: TreeDragMode,
+    pub(crate) drag_mode: TreeDragMode,
     /// Vertical coast velocity after a drag-scroll release (points/sec).
-    pub scroll_vel: f32,
+    pub(crate) scroll_vel: f32,
     pub tooltip: TooltipState,
     /// Bumped on tree/variable edits; keys paint caches below.
-    pub paint_revision: u64,
+    pub(crate) paint_revision: u64,
     /// Cached known-vars for the selected macro at `paint_revision`.
-    pub known_vars_cache: Option<(String, u64, KnownVariableNames)>,
+    pub(crate) known_vars_cache: Option<(String, u64, KnownVariableNames)>,
     /// Cached summary pills per action at `paint_revision`.
-    pub pills_cache: HashMap<ActionId, (u64, Vec<SummaryPill>)>,
+    pub(crate) pills_cache: HashMap<ActionId, (u64, Vec<SummaryPill>)>,
 }
 
 impl Default for TreeState {

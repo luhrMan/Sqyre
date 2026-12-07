@@ -9,14 +9,14 @@ use std::path::{Path, PathBuf};
 
 /// Which program items the Masks form preview grid shows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum MaskItemsFilter {
+pub(crate) enum MaskItemsFilter {
     #[default]
     AllItems,
     UsingThisMask,
 }
 
 impl MaskItemsFilter {
-    pub const ALL: [Self; 2] = [Self::AllItems, Self::UsingThisMask];
+    pub(crate) const ALL: [Self; 2] = [Self::AllItems, Self::UsingThisMask];
 
     pub fn label(self) -> &'static str {
         match self {
@@ -28,13 +28,13 @@ impl MaskItemsFilter {
 
 /// Shape geometry used when no mask PNG is on disk.
 #[derive(Debug, Clone, Copy, PartialEq)]
-pub struct MaskShapeParams {
+pub(crate) struct MaskShapeParams {
     pub circle: bool,
-    pub inverse: bool,
+    pub(crate) inverse: bool,
     /// Horizontal center as percent of width (0–100).
-    pub center_x: f32,
+    pub(crate) center_x: f32,
     /// Vertical center as percent of height (0–100).
-    pub center_y: f32,
+    pub(crate) center_y: f32,
     /// Rectangle width percent (ignored for circle).
     pub base: f32,
     /// Rectangle height percent (ignored for circle).
@@ -57,13 +57,13 @@ enum MaskScrimFingerprint {
 }
 
 /// Cached egui texture for the items-grid scrim.
-pub struct MaskScrimCache {
+pub(crate) struct MaskScrimCache {
     fingerprint: MaskScrimFingerprint,
     tex: TextureHandle,
 }
 
 /// Parse a mask percent field; `{var}` / empty / garbage → `default`.
-pub fn mask_percent(s: &str, default: f32) -> f32 {
+pub(crate) fn mask_percent(s: &str, default: f32) -> f32 {
     let t = s.trim();
     if t.is_empty() || t.contains('$') || t.contains('{') {
         return default;
@@ -72,7 +72,13 @@ pub fn mask_percent(s: &str, default: f32) -> f32 {
 }
 
 /// Whether pixel `(x, y)` in a `w`×`h` image is kept by `params`.
-pub fn shape_keeps_pixel(x: usize, y: usize, w: usize, h: usize, p: &MaskShapeParams) -> bool {
+pub(crate) fn shape_keeps_pixel(
+    x: usize,
+    y: usize,
+    w: usize,
+    h: usize,
+    p: &MaskShapeParams,
+) -> bool {
     let w = w.max(1) as f32;
     let h = h.max(1) as f32;
     let cx = p.center_x / 100.0 * w;
@@ -100,7 +106,12 @@ pub fn shape_keeps_pixel(x: usize, y: usize, w: usize, h: usize, p: &MaskShapePa
 ///
 /// Output is unmultiplied so [`ColorImage::from_rgba_unmultiplied`] keeps the
 /// intended alpha (egui `Color32` channels are premultiplied).
-pub fn build_shape_scrim_rgba(w: usize, h: usize, p: &MaskShapeParams, scrim: Color32) -> Vec<u8> {
+pub(crate) fn build_shape_scrim_rgba(
+    w: usize,
+    h: usize,
+    p: &MaskShapeParams,
+    scrim: Color32,
+) -> Vec<u8> {
     let mut out = vec![0u8; w * h * 4];
     let [sr, sg, sb, sa] = scrim.to_srgba_unmultiplied();
     for y in 0..h {
@@ -118,7 +129,7 @@ pub fn build_shape_scrim_rgba(w: usize, h: usize, p: &MaskShapeParams, scrim: Co
 }
 
 /// RGBA bytes from a mask PNG (any channel > 0 = kept). `src` is raw RGBA.
-pub fn build_png_scrim_rgba(
+pub(crate) fn build_png_scrim_rgba(
     src_rgba: &[u8],
     src_w: usize,
     src_h: usize,
@@ -166,7 +177,7 @@ fn load_mask_png_rgba(path: &Path) -> Option<(usize, usize, Vec<u8>)> {
 }
 
 /// Ensure `cache` holds a scrim texture for the current mask form inputs.
-pub fn ensure_mask_scrim(
+pub(crate) fn ensure_mask_scrim(
     ctx: &egui::Context,
     cache: &mut Option<MaskScrimCache>,
     size: u32,
@@ -214,7 +225,11 @@ pub fn ensure_mask_scrim(
 }
 
 /// Paint a cached scrim stretched over `icon_rect`.
-pub fn paint_mask_scrim_over(painter: &egui::Painter, icon_rect: egui::Rect, tex: &TextureHandle) {
+pub(crate) fn paint_mask_scrim_over(
+    painter: &egui::Painter,
+    icon_rect: egui::Rect,
+    tex: &TextureHandle,
+) {
     if !icon_rect.is_positive() {
         return;
     }

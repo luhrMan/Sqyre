@@ -100,7 +100,7 @@ fn fetch_process_icon(process_path: &str, window_title: &str) -> Option<ProcessI
 
 /// Why saving a process icon PNG failed.
 #[derive(Debug, thiserror::Error)]
-pub enum SaveProcessIconError {
+pub(crate) enum SaveProcessIconError {
     /// `create process icons dir` failed.
     #[error("create process icons dir: {0}")]
     CreateDir(String),
@@ -145,7 +145,7 @@ impl DataEditor {
             .ok_or_else(|| sqyre_persist::PersistError::NotFound("no program".into()))
     }
 
-    pub fn on_new(&mut self, env: &mut DataEditorCtx<'_>) {
+    pub(crate) fn on_new(&mut self, env: &mut DataEditorCtx<'_>) {
         let DataEditorCtx {
             db,
             macros,
@@ -389,7 +389,11 @@ impl DataEditor {
         }
     }
 
-    pub fn on_update(&mut self, env: &mut DataEditorCtx<'_>, previews: &mut PreviewTooltipCache) {
+    pub(crate) fn on_update(
+        &mut self,
+        env: &mut DataEditorCtx<'_>,
+        previews: &mut PreviewTooltipCache,
+    ) {
         // Check overwrite for renames onto existing keys
         if let Some((kind, name)) = self.would_overwrite(env.catalog) {
             self.prompts.confirm = Some(PendingConfirm::Overwrite { kind, name });
@@ -398,7 +402,10 @@ impl DataEditor {
         self.apply_update(env, false, previews);
     }
 
-    pub fn would_overwrite(&self, catalog: &ProgramCatalog) -> Option<(&'static str, String)> {
+    pub(crate) fn would_overwrite(
+        &self,
+        catalog: &ProgramCatalog,
+    ) -> Option<(&'static str, String)> {
         let new = self.drafts.name.trim();
         match self.nav.tab {
             EditorTab::Programs => {
@@ -462,7 +469,7 @@ impl DataEditor {
         None
     }
 
-    pub fn apply_update(
+    pub(crate) fn apply_update(
         &mut self,
         env: &mut DataEditorCtx<'_>,
         overwrite: bool,
@@ -610,7 +617,7 @@ impl DataEditor {
         }
     }
 
-    pub fn update_item(
+    pub(crate) fn update_item(
         &mut self,
         catalog: &mut ProgramCatalog,
         icons: &mut IconCache,
@@ -654,7 +661,7 @@ impl DataEditor {
         Ok(fs_warn)
     }
 
-    pub fn update_point(
+    pub(crate) fn update_point(
         &mut self,
         catalog: &mut ProgramCatalog,
         macros: &mut [Macro],
@@ -692,7 +699,7 @@ impl DataEditor {
         Ok(None)
     }
 
-    pub fn update_search_area(
+    pub(crate) fn update_search_area(
         &mut self,
         catalog: &mut ProgramCatalog,
         macros: &mut [Macro],
@@ -740,7 +747,7 @@ impl DataEditor {
         Ok(fs_warn)
     }
 
-    pub fn update_mask(
+    pub(crate) fn update_mask(
         &mut self,
         catalog: &mut ProgramCatalog,
         new_name: &str,
@@ -781,7 +788,7 @@ impl DataEditor {
         Ok(fs_warn)
     }
 
-    pub fn update_atlas(
+    pub(crate) fn update_atlas(
         &mut self,
         catalog: &mut ProgramCatalog,
         macros: &mut [Macro],
@@ -863,7 +870,11 @@ impl DataEditor {
         }
     }
 
-    pub fn on_delete(&mut self, env: &mut DataEditorCtx<'_>, previews: &mut PreviewTooltipCache) {
+    pub(crate) fn on_delete(
+        &mut self,
+        env: &mut DataEditorCtx<'_>,
+        previews: &mut PreviewTooltipCache,
+    ) {
         let DataEditorCtx {
             db,
             macros,

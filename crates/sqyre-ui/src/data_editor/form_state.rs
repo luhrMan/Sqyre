@@ -12,13 +12,13 @@ use sqyre_validate::{
 };
 
 /// Tab form lifecycle used by [`DataEditor`] dispatch.
-pub trait FormState {
+pub(crate) trait FormState {
     fn load(ed: &mut DataEditor, catalog: CatalogView<'_>, settings: &UserSettings);
     fn is_dirty(ed: &DataEditor, catalog: CatalogView<'_>, settings: &UserSettings) -> bool;
     fn is_valid(ed: &DataEditor, active_macro: Option<&Macro>) -> bool;
 }
 
-pub fn load_tab(
+pub(crate) fn load_tab(
     tab: EditorTab,
     ed: &mut DataEditor,
     catalog: CatalogView<'_>,
@@ -37,7 +37,7 @@ pub fn load_tab(
     }
 }
 
-pub fn dirty_tab(
+pub(crate) fn dirty_tab(
     tab: EditorTab,
     ed: &DataEditor,
     catalog: CatalogView<'_>,
@@ -56,7 +56,7 @@ pub fn dirty_tab(
     }
 }
 
-pub fn valid_tab(tab: EditorTab, ed: &DataEditor, active_macro: Option<&Macro>) -> bool {
+pub(crate) fn valid_tab(tab: EditorTab, ed: &DataEditor, active_macro: Option<&Macro>) -> bool {
     // Overlay has no name field.
     let name_ok = match tab {
         EditorTab::Overlay => true,
@@ -78,15 +78,15 @@ pub fn valid_tab(tab: EditorTab, ed: &DataEditor, active_macro: Option<&Macro>) 
     }
 }
 
-pub struct ProgramsForm;
-pub struct ItemsForm;
-pub struct PointsForm;
-pub struct SearchAreasForm;
-pub struct MasksForm;
-pub struct AtlasesForm;
-pub struct ScreenCapForm;
-pub struct MatchCheckForm;
-pub struct OverlayForm;
+pub(crate) struct ProgramsForm;
+pub(crate) struct ItemsForm;
+pub(crate) struct PointsForm;
+pub(crate) struct SearchAreasForm;
+pub(crate) struct MasksForm;
+pub(crate) struct AtlasesForm;
+pub(crate) struct ScreenCapForm;
+pub(crate) struct MatchCheckForm;
+pub(crate) struct OverlayForm;
 
 impl FormState for ProgramsForm {
     fn load(ed: &mut DataEditor, catalog: CatalogView<'_>, _settings: &UserSettings) {

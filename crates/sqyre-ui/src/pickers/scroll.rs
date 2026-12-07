@@ -1,13 +1,13 @@
 use egui::{self, Key, Modifiers};
 
 /// Default search hint for popup pickers.
-pub const HINT_LIST: &str = "Search…";
+pub(crate) const HINT_LIST: &str = "Search…";
 /// Default search hint for fixed left panes (data editor).
-pub const HINT_PANE: &str = "Search programs or names…";
+pub(crate) const HINT_PANE: &str = "Search programs or names…";
 
 /// Local list/dialog keys (consumed so they do not leak under the surface).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ListNavAction {
+pub(crate) enum ListNavAction {
     None,
     Up,
     Down,
@@ -16,7 +16,7 @@ pub enum ListNavAction {
 }
 
 /// ↑↓ / Enter / Esc for an open list or picker. Prefer over ad-hoc `key_pressed`.
-pub fn poll_list_nav(ui: &mut egui::Ui) -> ListNavAction {
+pub(crate) fn poll_list_nav(ui: &mut egui::Ui) -> ListNavAction {
     if crate::widgets::consume_escape(ui) {
         ListNavAction::Cancel
     } else if ui.input_mut(|i| i.consume_key(Modifiers::NONE, Key::ArrowDown)) {
@@ -31,7 +31,7 @@ pub fn poll_list_nav(ui: &mut egui::Ui) -> ListNavAction {
 }
 
 /// Move `selected` within `0..len` for ↑↓. Returns whether Enter should activate.
-pub fn apply_list_nav(selected: &mut usize, len: usize, action: ListNavAction) -> bool {
+pub(crate) fn apply_list_nav(selected: &mut usize, len: usize, action: ListNavAction) -> bool {
     if len == 0 {
         *selected = 0;
         return false;
@@ -51,7 +51,7 @@ pub fn apply_list_nav(selected: &mut usize, len: usize, action: ListNavAction) -
     }
 }
 
-pub fn maybe_scroll_to(ui: &mut egui::Ui, resp: &egui::Response, scroll: &mut bool) {
+pub(crate) fn maybe_scroll_to(ui: &mut egui::Ui, resp: &egui::Response, scroll: &mut bool) {
     if *scroll {
         ui.scroll_to_rect(resp.rect, Some(egui::Align::Center));
         *scroll = false;
@@ -59,34 +59,27 @@ pub fn maybe_scroll_to(ui: &mut egui::Ui, resp: &egui::Response, scroll: &mut bo
 }
 
 /// Options for [`picker_searchable_scroll`].
-pub struct PickerScrollOpts<'a> {
+pub(crate) struct PickerScrollOpts<'a> {
     /// Space still laid out below the scroll (Save/Cancel). Use `0` when the list fills the pane.
-    pub footer_reserve: f32,
+    pub(crate) footer_reserve: f32,
     /// Extra widgets after the search field (e.g. Refresh).
-    pub trailing: Option<&'a mut dyn FnMut(&mut egui::Ui)>,
+    pub(crate) trailing: Option<&'a mut dyn FnMut(&mut egui::Ui)>,
     /// Widgets between the search row and the scroll (outside drag-scroll).
-    pub below_search: Option<&'a mut dyn FnMut(&mut egui::Ui)>,
+    pub(crate) below_search: Option<&'a mut dyn FnMut(&mut egui::Ui)>,
     pub id_salt: Option<&'static str>,
     /// Placeholder text inside the search field.
-    pub hint_text: Option<&'a str>,
+    pub(crate) hint_text: Option<&'a str>,
     /// Red eraser that clears the query.
-    pub clearable: bool,
+    pub(crate) clearable: bool,
     /// Stable edit id so a sibling eraser does not drop keyboard focus.
-    pub stable_id: Option<egui::Id>,
+    pub(crate) stable_id: Option<egui::Id>,
+    /// One-shot search focus target.
+    pub(crate) focus_id: Option<egui::Id>,
     /// Viewport height. `None` uses the footer/pane rule.
-    pub max_height: Option<f32>,
+    pub(crate) max_height: Option<f32>,
     /// Use [`popup_scroll_max_height`] even when [`Self::footer_reserve`] is 0
     /// (dialogs that cap to the visible window, not the leftover ui height).
-    pub use_visible_cap: bool,
-}
-
-/// Search row plus the scroll under it.
-pub struct PickerScrollOutput {
-    pub search_changed: bool,
-    /// Content size of the scroll body (not the viewport claim).
-    pub content_size: egui::Vec2,
-    /// Height of the search row and the below-search widgets.
-    pub chrome_height: f32,
+    pub(crate) use_visible_cap: bool,
 }
 
 impl PickerScrollOpts<'_> {
@@ -100,13 +93,14 @@ impl PickerScrollOpts<'_> {
             hint_text: Some(HINT_PANE),
             clearable: false,
             stable_id: None,
+            focus_id: None,
             max_height: None,
             use_visible_cap: false,
         }
     }
 
     /// Override search placeholder (or `None` to hide).
-    pub fn with_hint(mut self, hint: Option<&'static str>) -> Self {
+    pub(crate) fn with_hint(mut self, hint: Option<&'static str>) -> Self {
         self.hint_text = hint;
         self
     }
@@ -121,26 +115,12 @@ impl PickerScrollOpts<'_> {
 /// share this chrome). `body` receives the lowercase trimmed query.
 ///
 /// Scroll height is measured after the search row so the pane fits remaining space.
-/// Returns whether search text changed this frame (callers can re-arm scroll-to-selection).
-pub fn picker_searchable_scroll(
-    ui: &mut egui::Ui,
-    search: &mut String,
-    opts: PickerScrollOpts<'_>,
-    body: impl FnMut(&mut egui::Ui, &str),
-) -> PickerScrollOutput {
-    picker_searchable_scroll_ex(ui, search, opts, None, body)
-}
-
-/// Like [`picker_searchable_scroll`], with optional one-shot search focus (`focus_id`).
-pub fn picker_searchable_scroll_ex(
+pub(crate) fn picker_searchable_scroll(
     ui: &mut egui::Ui,
     search: &mut String,
     mut opts: PickerScrollOpts<'_>,
-    focus_id: Option<egui::Id>,
     mut body: impl FnMut(&mut egui::Ui, &str),
-) -> PickerScrollOutput {
-    let mut search_changed = false;
-    let chrome_start = ui.min_rect().height();
+) {
     // Run trailing / below-search in a scope so their borrows end before `body`
     // (body often needs the same locals, e.g. data-editor tag priority).
     {
@@ -152,11 +132,11 @@ pub fn picker_searchable_scroll_ex(
         // row then exists only for the trailing buttons.
         let has_search = opts.hint_text.is_some();
         if has_search || trailing.is_some() {
-            search_changed = picker_search_row(
+            picker_search_row(
                 ui,
                 search,
                 opts.hint_text,
-                focus_id,
+                opts.focus_id,
                 clearable,
                 stable_id,
                 trailing,
@@ -168,7 +148,6 @@ pub fn picker_searchable_scroll_ex(
             });
         }
     }
-    let chrome_height = ui.min_rect().height() - chrome_start;
     let q = search.trim().to_ascii_lowercase();
     // Fixed panes use remaining height. Dialogs that pass `use_visible_cap`
     // (or a real footer) cap to the visible window instead.
@@ -185,7 +164,7 @@ pub fn picker_searchable_scroll_ex(
     // Viewport uses the full lane so the bar sits on the pane/separator edge;
     // body content stays left of the floating overlay.
     let max_w = ui.available_width().max(1.0);
-    let scroll = crate::layout::show_dialog_scroll_mod(
+    crate::layout::show_dialog_scroll_mod(
         ui,
         max_w,
         max_h,
@@ -214,17 +193,12 @@ pub fn picker_searchable_scroll_ex(
             ui.advance_cursor_after_rect(body_ui.min_rect());
         },
     );
-    PickerScrollOutput {
-        search_changed,
-        content_size: scroll.content_size,
-        chrome_height,
-    }
 }
 
 /// The picker search row: `trailing` widgets (refresh, expand-all) beside a
 /// search field filling the rest. `hint: None` hides the field. Returns
 /// whether the query changed.
-pub fn picker_search_row(
+pub(crate) fn picker_search_row(
     ui: &mut egui::Ui,
     search: &mut String,
     hint: Option<&str>,
@@ -273,7 +247,7 @@ pub fn picker_search_row(
 /// (that ratchets the window open — see `fill_resize_body`).
 ///
 /// `footer_reserve` is space still to be laid out below the scroll (buttons, status).
-pub fn popup_scroll_max_height(ui: &egui::Ui, footer_reserve: f32) -> f32 {
+pub(crate) fn popup_scroll_max_height(ui: &egui::Ui, footer_reserve: f32) -> f32 {
     (crate::layout::visible_height(ui) - footer_reserve)
         .max(crate::layout::metrics::MIN_SCROLL_BODY_H)
 }

@@ -22,7 +22,7 @@ use std::collections::HashMap;
 impl DataEditor {
     /// Expand/collapse-all for All-programs entity lists. Sits beside the
     /// list-scope funnel and is omitted unless that grouped view is active.
-    pub fn paint_list_expand_collapse(&self, ui: &mut egui::Ui, catalog: CatalogView<'_>) {
+    pub(crate) fn paint_list_expand_collapse(&self, ui: &mut egui::Ui, catalog: CatalogView<'_>) {
         let grouped = matches!(self.nav.search_scope, SearchScope::AllPrograms)
             && self.nav.tab != EditorTab::Programs;
         if !grouped {
@@ -50,7 +50,7 @@ impl DataEditor {
         });
     }
 
-    pub fn draw_left_list(
+    pub(crate) fn draw_left_list(
         &mut self,
         ui: &mut egui::Ui,
         catalog: CatalogView<'_>,
@@ -449,7 +449,7 @@ impl DataEditor {
     }
 
     /// Cached entity keys for `program` on the current tab.
-    pub fn entity_names(&mut self, catalog: CatalogView<'_>, program: &str) -> Vec<String> {
+    pub(crate) fn entity_names(&mut self, catalog: CatalogView<'_>, program: &str) -> Vec<String> {
         self.ensure_list_cache(catalog);
         self.nav
             .list_cache
@@ -469,7 +469,7 @@ impl DataEditor {
         }
     }
 
-    pub fn ensure_list_cache(&mut self, catalog: CatalogView<'_>) {
+    pub(crate) fn ensure_list_cache(&mut self, catalog: CatalogView<'_>) {
         let gen = catalog.generation();
         let res = catalog.resolution_key();
         if self.nav.list_cache.catalog_generation == gen
@@ -481,7 +481,7 @@ impl DataEditor {
         self.rebuild_list_cache(catalog);
     }
 
-    pub fn rebuild_list_cache(&mut self, catalog: CatalogView<'_>) {
+    pub(crate) fn rebuild_list_cache(&mut self, catalog: CatalogView<'_>) {
         let gen = catalog.generation();
         let res = catalog.resolution_key().to_string();
         let tab = self.nav.tab;
@@ -500,7 +500,7 @@ impl DataEditor {
         };
     }
 
-    pub fn select_program(
+    pub(crate) fn select_program(
         &mut self,
         name: &str,
         catalog: CatalogView<'_>,
@@ -522,7 +522,7 @@ impl DataEditor {
         self.select_entity(program, point, catalog, &settings);
     }
 
-    pub fn select_entity(
+    pub(crate) fn select_entity(
         &mut self,
         program: &str,
         entity: &str,
@@ -563,7 +563,7 @@ impl DataEditor {
 
     /// Program icon in the tab bar. Click opens a searchable program dropdown;
     /// the icon stays the closed face (bound process icon, or the program glyph).
-    pub fn program_selector(
+    pub(crate) fn program_selector(
         &mut self,
         ui: &mut egui::Ui,
         catalog: CatalogView<'_>,

@@ -6,7 +6,7 @@
 use sqyre_domain::{action_color_category, ActionTemplate};
 
 /// Picker category order (labels match taxonomy `color_category` / Appearance).
-pub const ACTION_PICKER_CATEGORIES: &[&str] = &[
+pub(crate) const ACTION_PICKER_CATEGORIES: &[&str] = &[
     "Mouse & Keyboard",
     "Detection",
     "Variables",
@@ -16,7 +16,7 @@ pub const ACTION_PICKER_CATEGORIES: &[&str] = &[
 ];
 
 /// Category for the Add Action picker grid.
-pub fn action_picker_category(action_type: &str) -> &'static str {
+pub(crate) fn action_picker_category(action_type: &str) -> &'static str {
     let cat = action_color_category(action_type);
     if cat.is_empty() {
         "Miscellaneous"
@@ -27,7 +27,7 @@ pub fn action_picker_category(action_type: &str) -> &'static str {
 
 /// Tile order for the Add Action picker grid.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum ActionPickerSort {
+pub(crate) enum ActionPickerSort {
     /// [`ACTION_PICKER_CATEGORIES`] order; table order within each category.
     #[default]
     Category,
@@ -36,7 +36,7 @@ pub enum ActionPickerSort {
 }
 
 impl ActionPickerSort {
-    pub const ALL: &'static [Self] = &[Self::Category, Self::NameAsc, Self::NameDesc];
+    pub(crate) const ALL: &'static [Self] = &[Self::Category, Self::NameAsc, Self::NameDesc];
 
     pub const fn label(self) -> &'static str {
         match self {
@@ -49,7 +49,7 @@ impl ActionPickerSort {
 
 /// Order filtered picker templates for the flat grid (`sort` semantics above).
 /// Stable: equal keys keep the action-type-table order.
-pub fn ordered_action_templates<'a>(
+pub(crate) fn ordered_action_templates<'a>(
     templates: &[&'a ActionTemplate],
     sort: ActionPickerSort,
 ) -> Vec<&'a ActionTemplate> {

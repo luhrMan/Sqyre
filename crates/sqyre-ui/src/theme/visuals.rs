@@ -8,7 +8,7 @@ use egui::{self, CornerRadius, Stroke, Visuals};
 use super::{tokens, RADIUS_SM, STROKE_FOCUS, STROKE_HAIRLINE};
 
 /// egui dark visuals mapped onto the Sqyre [`Tokens`](super::Tokens).
-pub fn dark_visuals() -> Visuals {
+pub(crate) fn dark_visuals() -> Visuals {
     let t = tokens();
     let mut v = Visuals::dark();
 
@@ -49,26 +49,26 @@ pub fn apply(ctx: &egui::Context) {
 // `popup_frame*` scroll margins) removed; egui owns scroll spacing.
 
 /// `Frame::popup` with egui default inner margin — the one popup chrome frame.
-pub fn popup_frame(ui: &egui::Ui) -> egui::Frame {
+pub(crate) fn popup_frame(ui: &egui::Ui) -> egui::Frame {
     egui::Frame::popup(ui.style())
 }
 
 /// [`popup_frame`] from a context (permissions Modal, edit-tip Window frame).
-pub fn popup_frame_ctx(ctx: &egui::Context) -> egui::Frame {
+pub(crate) fn popup_frame_ctx(ctx: &egui::Context) -> egui::Frame {
     egui::Frame::popup(ctx.global_style().as_ref())
 }
 
 /// Slim window title bar for [`crate::layout::fit_dialog_popup`].
 ///
 /// Spacing customs removed; egui owns title-frame margins.
-pub fn compact_title_frame(style: &egui::Style) -> egui::Frame {
+pub(crate) fn compact_title_frame(style: &egui::Style) -> egui::Frame {
     egui::Frame::window(style)
 }
 
 /// Rounded group frame: `accent-wash` fill, `accent-selected` hairline, `radius-sm`.
 ///
 /// Inner margin removed; egui owns frame spacing.
-pub fn section_frame(ui: &egui::Ui) -> egui::Frame {
+pub(crate) fn section_frame(ui: &egui::Ui) -> egui::Frame {
     egui::Frame::group(ui.style())
         .fill(tokens().accent_wash)
         .stroke(tokens().frame_stroke())
@@ -76,7 +76,7 @@ pub fn section_frame(ui: &egui::Ui) -> egui::Frame {
 }
 
 /// Full-width framed card.
-pub fn framed_section(ui: &mut egui::Ui, add_contents: impl FnOnce(&mut egui::Ui)) {
+pub(crate) fn framed_section(ui: &mut egui::Ui, add_contents: impl FnOnce(&mut egui::Ui)) {
     // Cap width *inside* the frame. Measuring outside and then applying
     // `set_max_width` ignores inner_margin/stroke, so the right border clips.
     // Clip-anchored: the reserved scrollbar lane insets the clip, not max_rect.

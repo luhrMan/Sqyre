@@ -13,20 +13,20 @@ pub(super) struct CollectionCapturePending {
 
 /// ScreenCap / collection / running-program jobs and related one-shot flags.
 #[derive(Default)]
-pub struct BackgroundJobs {
+pub(crate) struct BackgroundJobs {
     /// After New Point/Search Area: auto-arm record and persist on capture.
-    pub save_after_record: bool,
+    pub(crate) save_after_record: bool,
     /// Program rename changed macro or hotkey tags; refresh bindings after paint.
-    pub hotkey_refresh: bool,
+    pub(crate) hotkey_refresh: bool,
     /// Background ScreenCap capture+save; polled each frame.
-    pub screen_cap_pending:
+    pub(crate) screen_cap_pending:
         Option<mpsc::Receiver<Result<String, crate::data_editor::variants::ScreenCapSaveError>>>,
     /// Create a catalog item from the current ScreenCap preview (processed after paint).
-    pub screen_cap_new_item: bool,
+    pub(crate) screen_cap_new_item: bool,
     /// Background collection image capture+save; polled each frame.
-    pub collection_capture_pending: Option<CollectionCapturePending>,
+    pub(crate) collection_capture_pending: Option<CollectionCapturePending>,
     /// Background open-window fetch for Programs "Add running".
-    pub running_programs_pending: Option<RunningProgramsRx>,
+    pub(crate) running_programs_pending: Option<RunningProgramsRx>,
 }
 
 impl BackgroundJobs {

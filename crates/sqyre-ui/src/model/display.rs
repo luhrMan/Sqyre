@@ -7,7 +7,7 @@ use sqyre_domain::{
 
 /// One display parameter.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct DisplayParam {
+pub(crate) struct DisplayParam {
     pub label: String,
     pub value: String,
     pub extra: bool,
@@ -36,7 +36,9 @@ impl DisplayParam {
 }
 
 /// Summary (inline) and extra (tooltip-only) params, excluding Type and empties.
-pub fn split_display_params(params: &[DisplayParam]) -> (Vec<&DisplayParam>, Vec<&DisplayParam>) {
+pub(crate) fn split_display_params(
+    params: &[DisplayParam],
+) -> (Vec<&DisplayParam>, Vec<&DisplayParam>) {
     let mut summary = Vec::new();
     let mut extra = Vec::new();
     for p in params {
@@ -57,13 +59,13 @@ pub fn split_display_params(params: &[DisplayParam]) -> (Vec<&DisplayParam>, Vec
 
 /// One inline tree pill (value-only, or labeled output binding).
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct SummaryPill {
+pub(crate) struct SummaryPill {
     pub text: String,
     pub prefix: Option<String>,
 }
 
 impl SummaryPill {
-    pub fn display_text(&self) -> String {
+    pub(crate) fn display_text(&self) -> String {
         match &self.prefix {
             Some(p) => format!("{p}: {}", self.text),
             None => self.text.clone(),
@@ -72,7 +74,7 @@ impl SummaryPill {
 }
 
 /// Wait / repeat mode summary shown in the tree and tooltips.
-pub trait WaitDisplay {
+pub(crate) trait WaitDisplay {
     fn display_wait_mode(&self, instant_label: &str) -> String;
 }
 
@@ -113,7 +115,7 @@ impl WaitDisplay for WaitTilFoundConfig {
 }
 
 /// One-line condition clause summary (e.g. `{a} == 1`).
-pub trait ConditionDisplay {
+pub(crate) trait ConditionDisplay {
     fn summary(&self) -> String;
 }
 
@@ -173,7 +175,7 @@ fn format_float(f: f64) -> String {
 }
 
 /// Params for tree/tooltip display, plus derived tree pills.
-pub trait ActionDisplay {
+pub(crate) trait ActionDisplay {
     /// Params for tree/tooltip display.
     fn display_params(&self) -> Vec<DisplayParam>;
 

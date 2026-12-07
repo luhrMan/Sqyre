@@ -14,7 +14,7 @@ use crate::widgets::{
 ///
 /// `tip` is the AccessKit name and hover text. The image is centered in the
 /// button; `image_side` is the painted icon, not the click target.
-pub fn image_icon_button(
+pub(crate) fn image_icon_button(
     ui: &mut egui::Ui,
     tex: &egui::TextureHandle,
     image_side: f32,
@@ -43,7 +43,7 @@ pub fn image_icon_button(
 /// (Settings path Choose, section chrome, …). Catalog ref rows use
 /// [`entity_pick_button`] as the leading pair slot instead — never twin a
 /// kind glyph with this trailing browse icon.
-pub fn pick_icon_button(ui: &mut egui::Ui, tip: &str) -> egui::Response {
+pub(crate) fn pick_icon_button(ui: &mut egui::Ui, tip: &str) -> egui::Response {
     icon_button(ui, crate::icons::PICK, tip)
 }
 
@@ -52,7 +52,11 @@ pub fn pick_icon_button(ui: &mut egui::Ui, tip: &str) -> egui::Response {
 ///
 /// `tip` is AccessKit name + hover ("Pick point…", …). Put this in
 /// [`super::pair_leading`] / [`super::pair_icon`]'s leading slot.
-pub fn entity_pick_button(ui: &mut egui::Ui, entity_icon: &str, tip: &str) -> egui::Response {
+pub(crate) fn entity_pick_button(
+    ui: &mut egui::Ui,
+    entity_icon: &str,
+    tip: &str,
+) -> egui::Response {
     icon_button(ui, entity_icon, tip)
 }
 
@@ -76,12 +80,12 @@ fn corner_badge(ui: &mut egui::Ui, rect: egui::Rect, glyph: &str, color: Color32
 }
 
 /// `⚠` corner badge for warnings on a host widget.
-pub fn warn_badge(ui: &mut egui::Ui, rect: egui::Rect) {
+pub(crate) fn warn_badge(ui: &mut egui::Ui, rect: egui::Rect) {
     corner_badge(ui, rect, "⚠", crate::theme::tokens().warning);
 }
 
 /// `⊗` corner badge for errors on a host widget.
-pub fn error_badge(ui: &mut egui::Ui, rect: egui::Rect) {
+pub(crate) fn error_badge(ui: &mut egui::Ui, rect: egui::Rect) {
     corner_badge(
         ui,
         rect,
@@ -100,7 +104,12 @@ pub fn error_badge(ui: &mut egui::Ui, rect: egui::Rect) {
 ///
 /// Uses Phosphor glyphs (Proportional fallback) — emoji ✕/⚠ often render as
 /// missing-glyph tofu with the Ubuntu/Hack chain.
-pub fn status_icon(ui: &mut egui::Ui, glyph: &str, color: Color32, tip: &str) -> egui::Response {
+pub(crate) fn status_icon(
+    ui: &mut egui::Ui,
+    glyph: &str,
+    color: Color32,
+    tip: &str,
+) -> egui::Response {
     let enabled = ui.is_enabled();
     let resp = ui.add(
         egui::Label::new(egui::RichText::new(glyph).color(color))
@@ -115,7 +124,7 @@ pub fn status_icon(ui: &mut egui::Ui, glyph: &str, color: Color32, tip: &str) ->
 /// Show `tip` for `resp` on hover, while it is pressed, and after a tap until
 /// another click. The press path does not wait out `tooltip_delay` and does
 /// not use the hover-only early-out that drops a finger press.
-pub fn reveal_status_tip(ui: &egui::Ui, resp: &egui::Response, tip: &str) {
+pub(crate) fn reveal_status_tip(ui: &egui::Ui, resp: &egui::Response, tip: &str) {
     let id = resp.id.with("status_tip_open");
     if resp.clicked() {
         let open = ui.ctx().data(|d| d.get_temp::<bool>(id).unwrap_or(false));
@@ -156,7 +165,7 @@ pub fn error_icon(ui: &mut egui::Ui, tip: &str) -> egui::Response {
 }
 
 /// `⚠` warning marker — hover, press, or tap shows the warning text.
-pub fn warn_icon(ui: &mut egui::Ui, tip: &str) -> egui::Response {
+pub(crate) fn warn_icon(ui: &mut egui::Ui, tip: &str) -> egui::Response {
     status_icon(
         ui,
         egui_phosphor::regular::WARNING,
@@ -166,12 +175,12 @@ pub fn warn_icon(ui: &mut egui::Ui, tip: &str) -> egui::Response {
 }
 
 /// Icon-only record control (danger styling).
-pub fn record_icon_button(ui: &mut egui::Ui, tip: &str, enabled: bool) -> egui::Response {
+pub(crate) fn record_icon_button(ui: &mut egui::Ui, tip: &str, enabled: bool) -> egui::Response {
     ui.add_enabled(enabled, IconButton::new("●", tip, Some(tokens().run_stop)))
 }
 
 /// Icon-only add control (`+` in start styling).
-pub fn add_button(ui: &mut egui::Ui, tip: &str, enabled: bool) -> egui::Response {
+pub(crate) fn add_button(ui: &mut egui::Ui, tip: &str, enabled: bool) -> egui::Response {
     ui.add_enabled(
         enabled,
         IconButton::new(
@@ -183,7 +192,7 @@ pub fn add_button(ui: &mut egui::Ui, tip: &str, enabled: bool) -> egui::Response
 }
 
 /// Icon-only remove/delete control (`✕` in danger styling).
-pub fn remove_icon_button(ui: &mut egui::Ui, tip: &str, enabled: bool) -> egui::Response {
+pub(crate) fn remove_icon_button(ui: &mut egui::Ui, tip: &str, enabled: bool) -> egui::Response {
     ui.add_enabled(
         enabled,
         IconButton::new(egui_phosphor::regular::X, tip, Some(tokens().run_stop)),
@@ -262,7 +271,7 @@ fn valued_control_info(enabled: bool, name: &str, value: &str) -> WidgetInfo {
 ///
 /// Left / right buttons, center wheel (middle), lower body (scroll).
 /// Arrow keys cycle when focused; AccessKit announces name + current button.
-pub fn mouse_button_picker(
+pub(crate) fn mouse_button_picker(
     ui: &mut egui::Ui,
     button: &mut sqyre_domain::MouseButton,
 ) -> egui::Response {
@@ -429,7 +438,7 @@ pub fn mouse_button_picker(
 }
 
 /// Up / toggle / Tap / Down column used beside Click and Key editors.
-pub fn press_state_column(
+pub(crate) fn press_state_column(
     ui: &mut egui::Ui,
     state: &mut sqyre_domain::PressState,
     help_text: &str,
@@ -447,7 +456,7 @@ pub fn press_state_column(
 /// Vertical up / tap / down switch for Click/Key press state.
 ///
 /// Top = up, middle = tap, bottom = down. Click a zone to set; arrows cycle when focused.
-pub fn press_state_toggle(
+pub(crate) fn press_state_toggle(
     ui: &mut egui::Ui,
     state: &mut sqyre_domain::PressState,
 ) -> egui::Response {

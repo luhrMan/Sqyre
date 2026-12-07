@@ -27,7 +27,7 @@ use crate::layout::SCROLL_SOURCE_NO_DRAG;
 /// width and ratchets windows off-screen; enabling both axes keeps width at the
 /// viewport (`(true, false) => inner_size` in egui).
 /// Bidirectional scroll plus a builder hook (`id_salt`, `stick_to_bottom`, …).
-pub fn show_dialog_scroll_mod<R>(
+pub(crate) fn show_dialog_scroll_mod<R>(
     ui: &mut egui::Ui,
     max_w: f32,
     max_h: f32,
@@ -44,7 +44,7 @@ pub fn show_dialog_scroll_mod<R>(
 
 /// Prefer Extend so dense horizontal rows report their intrinsic width to a parent
 /// `show_dialog_scroll_mod` / `sqyre_scroll_area(ScrollAxis::Both, …)` (H-bar when narrower).
-pub fn enable_dense_row_extend(ui: &mut egui::Ui) {
+pub(crate) fn enable_dense_row_extend(ui: &mut egui::Ui) {
     ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
 }
 

@@ -7,20 +7,20 @@ use sqyre_ports::WindowInfo;
 use std::sync::mpsc::Receiver;
 
 /// Fixed cell size (thumb + padding; no under-icon label).
-pub const GRID_CELL: f32 = 64.0;
-pub const GRID_THUMB: f32 = 52.0;
-pub const GRID_GAP: f32 = 6.0;
+pub(crate) const GRID_CELL: f32 = 64.0;
+pub(crate) const GRID_THUMB: f32 = 52.0;
+pub(crate) const GRID_GAP: f32 = 6.0;
 /// Compact cells for Image Search tip edit.
 /// Floor when many targets share a row; [`EDIT_CELL_MAX`] is used for few items.
-pub const EDIT_CELL: f32 = 40.0;
-pub const EDIT_THUMB: f32 = 36.0;
-pub const EDIT_CELL_MAX: f32 = 112.0;
-pub const EDIT_GAP: f32 = 6.0;
+pub(crate) const EDIT_CELL: f32 = 40.0;
+pub(crate) const EDIT_THUMB: f32 = 36.0;
+pub(crate) const EDIT_CELL_MAX: f32 = 112.0;
+pub(crate) const EDIT_GAP: f32 = 6.0;
 /// In-progress collection cell selection (1-based inclusive).
 #[derive(Debug, Clone)]
 pub struct CollectionCellPick {
     pub program: String,
-    pub collection: String,
+    pub(crate) collection: String,
     pub rows: i32,
     pub cols: i32,
     /// Selected cells. Empty until the user clicks or drags.
@@ -56,18 +56,18 @@ impl CollectionCellPick {
         }
     }
 
-    pub fn with_initial_sel(mut self, sel: Option<CellSelection>) -> Self {
+    pub(crate) fn with_initial_sel(mut self, sel: Option<CellSelection>) -> Self {
         if let Some(sel) = sel {
             self.sel = sel;
         }
         self
     }
 
-    pub fn reset_view(&mut self) {
+    pub(crate) fn reset_view(&mut self) {
         self.view.reset();
     }
 
-    pub fn to_ref(&self) -> Option<CoordinateRef> {
+    pub(crate) fn to_ref(&self) -> Option<CoordinateRef> {
         if self.sel.is_empty() {
             None
         } else {
@@ -84,8 +84,8 @@ impl CollectionCellPick {
 #[derive(Debug, Clone)]
 pub struct ItemsPickSort {
     pub sort_by: ItemSortBy,
-    pub sort_then: ItemSortThen,
-    pub tag_priority: Vec<String>,
+    pub(crate) sort_then: ItemSortThen,
+    pub(crate) tag_priority: Vec<String>,
 }
 
 /// Which modal picker is open from an action edit tip (or similar).
@@ -199,7 +199,7 @@ pub enum CoordKind {
 }
 
 #[derive(Debug, Clone)]
-pub enum PickerResult {
+pub(crate) enum PickerResult {
     None,
     /// Explicit item targets; `target_tags` is set when the Image Search filter
     /// editor was shown in the picker.
@@ -221,14 +221,14 @@ impl ActivePicker {
         !matches!(self, Self::None)
     }
 
-    pub fn cell_pick_mut(&mut self) -> Option<&mut Option<CollectionCellPick>> {
+    pub(crate) fn cell_pick_mut(&mut self) -> Option<&mut Option<CollectionCellPick>> {
         match self {
             Self::Coord { cell_pick, .. } => Some(cell_pick),
             _ => None,
         }
     }
 
-    pub fn coord_kind(&self) -> Option<CoordKind> {
+    pub(crate) fn coord_kind(&self) -> Option<CoordKind> {
         match self {
             Self::Coord { kind, .. } => Some(*kind),
             _ => None,

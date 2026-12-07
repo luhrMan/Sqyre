@@ -7,9 +7,9 @@ use sqyre_persist::CatalogView;
 
 /// Display options for [`coord_ref_field`]. Empty copy, color, truncation, and
 /// the clear eraser stay with the caller — those already differ per surface.
-pub struct CoordRefFieldOpts<'a> {
+pub(crate) struct CoordRefFieldOpts<'a> {
     pub icon: &'a str,
-    pub pick_tip: &'a str,
+    pub(crate) pick_tip: &'a str,
     pub display: &'a str,
     /// Program whose icon sits in front of the value. `None` skips it.
     pub program: Option<&'a str>,
@@ -18,7 +18,7 @@ pub struct CoordRefFieldOpts<'a> {
     /// Truncate to the row and reserve a trailing slot (validation icon).
     pub truncate: bool,
     /// Red eraser. `None` hides it. Pass `None` while the value is empty.
-    pub clear_tip: Option<&'a str>,
+    pub(crate) clear_tip: Option<&'a str>,
 }
 
 /// Pick button and optional clear eraser for one coordinate reference.
@@ -26,7 +26,7 @@ pub struct CoordRefFieldOpts<'a> {
     clippy::too_many_arguments,
     reason = "catalog paint + picker + opts; hover stays a trailing closure"
 )]
-pub fn coord_ref_field(
+pub(crate) fn coord_ref_field(
     ui: &mut egui::Ui,
     catalog: CatalogView<'_>,
     icons: &mut IconCache,

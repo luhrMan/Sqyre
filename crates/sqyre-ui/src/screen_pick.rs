@@ -16,17 +16,17 @@ const MARGIN: f32 = 12.0;
 const BAR_PAD: i8 = 4;
 
 /// Loupe edge length (tool policy — not a spacing-scale step).
-pub const LOUPE_SIDE: f32 = 128.0;
+pub(crate) const LOUPE_SIDE: f32 = 128.0;
 /// Magnification inside the loupe (tool policy).
-pub const LOUPE_ZOOM: f32 = 4.0;
+pub(crate) const LOUPE_ZOOM: f32 = 4.0;
 /// Crosshair / loupe-flip radius (`8.0` + `2.0`).
-pub const RING_RADIUS: f32 = 8.0 + 2.0;
+pub(crate) const RING_RADIUS: f32 = 8.0 + 2.0;
 /// Loupe frame corner radius (`radius-sm`).
-pub const LOUPE_CORNER: f32 = RADIUS_SM as f32;
+pub(crate) const LOUPE_CORNER: f32 = RADIUS_SM as f32;
 /// Loupe accent stroke width (`stroke-focus`: glass frame).
-pub const LOUPE_STROKE: f32 = STROKE_FOCUS;
+pub(crate) const LOUPE_STROKE: f32 = STROKE_FOCUS;
 /// Underlay outline weight outside the accent hairline.
-pub const OUTLINE_UNDERLAY: f32 = 2.0 + STROKE_HAIRLINE;
+pub(crate) const OUTLINE_UNDERLAY: f32 = 2.0 + STROKE_HAIRLINE;
 
 /// Sentence above the app dropdown.
 pub const CHOOSE_HEADING: &str = "Choose an app to take a screenshot of";
@@ -70,7 +70,7 @@ impl Selection {
     }
 
     /// A point always saves; an area needs a nonzero width and height.
-    pub fn can_save(&self) -> bool {
+    pub(crate) fn can_save(&self) -> bool {
         match self {
             Self::Point(_) => true,
             Self::Area(area) => area.is_some_and(|(a, b)| {

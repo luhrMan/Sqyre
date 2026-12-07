@@ -137,7 +137,7 @@ pub fn play_cue(sound: &sqyre_persist::SoundSettings, cue: SoundCue) {
 
 /// The [`Host`] used before [`install`]: no windows, no capture, no monitors.
 #[derive(Debug, Clone, Copy, Default)]
-pub struct NoHost;
+pub(crate) struct NoHost;
 
 impl Host for NoHost {}
 

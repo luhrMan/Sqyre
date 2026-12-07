@@ -6,7 +6,7 @@ use egui::{self, Rangef, Rect, Sense, UiKind};
 ///
 /// Returns the state so the caller can `show_header` / `body` without building both
 /// closures in one call — header and body often share a mutable icon cache.
-pub fn collapsing_state(
+pub(crate) fn collapsing_state(
     ui: &egui::Ui,
     id: egui::Id,
     force_open: bool,
@@ -26,11 +26,11 @@ pub fn collapsing_state(
 ///
 /// Prefer this over [`section_separator`] between list entries.
 /// Hairline rule stroke width for list separators.
-pub const HAIRLINE_STROKE: f32 = 1.0;
+pub(crate) const HAIRLINE_STROKE: f32 = 1.0;
 /// Accent hairline opacity (`list_item_separator` paints accent at 20%).
-pub const ACCENT_HAIRLINE_ALPHA: f32 = 0.2;
+pub(crate) const ACCENT_HAIRLINE_ALPHA: f32 = 0.2;
 
-pub fn list_item_separator(ui: &mut egui::Ui) -> egui::Response {
+pub(crate) fn list_item_separator(ui: &mut egui::Ui) -> egui::Response {
     let stroke = egui::Stroke::new(
         HAIRLINE_STROKE,
         crate::theme::tokens()
@@ -65,7 +65,7 @@ pub fn list_item_separator(ui: &mut egui::Ui) -> egui::Response {
 /// ancestor (panel, window, card, popup) through its inner margin.
 ///
 /// In horizontal layouts this is a compact vertical [`egui::Separator`].
-pub fn section_separator(ui: &mut egui::Ui) -> egui::Response {
+pub(crate) fn section_separator(ui: &mut egui::Ui) -> egui::Response {
     if ui.layout().main_dir().is_horizontal() {
         // Stroke-only slot; neighbors already have `item_spacing` (egui's 6px
         // default spacing looked like a hole in button rows).
@@ -98,7 +98,7 @@ pub fn section_separator(ui: &mut egui::Ui) -> egui::Response {
 /// For the standard expert bucket use [`advanced_section`]; pass a feature
 /// name ("Appearance", …) when a whole optional group is being hidden.
 /// `id_salt` keeps open state stable per call site.
-pub fn collapsible_section<R>(
+pub(crate) fn collapsible_section<R>(
     ui: &mut egui::Ui,
     title: &str,
     id_salt: &str,
@@ -109,7 +109,7 @@ pub fn collapsible_section<R>(
 
 /// The header [`collapsible_section`] uses, for callers that need
 /// `.open(…)` / `.show_unindented(…)` before showing.
-pub fn collapsible_header(title: &str, id_salt: &str) -> egui::CollapsingHeader {
+pub(crate) fn collapsible_header(title: &str, id_salt: &str) -> egui::CollapsingHeader {
     egui::CollapsingHeader::new(title)
         .default_open(false)
         .id_salt(id_salt)
@@ -117,7 +117,7 @@ pub fn collapsible_header(title: &str, id_salt: &str) -> egui::CollapsingHeader 
 
 /// Standard "Advanced" disclosure — collapsed by default. Every form/tooltip
 /// puts its expert fields behind this instead of ad-hoc collapses.
-pub fn advanced_section<R>(
+pub(crate) fn advanced_section<R>(
     ui: &mut egui::Ui,
     id_salt: &str,
     add_contents: impl FnOnce(&mut egui::Ui) -> R,

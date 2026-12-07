@@ -50,7 +50,7 @@ pub struct OverlayIcon {
 }
 
 /// Default icon when settings store an empty / unknown id.
-pub const DEFAULT_ICON_ID: &str = "play";
+pub(crate) const DEFAULT_ICON_ID: &str = "play";
 
 fn to_kebab(screaming: &str) -> String {
     screaming.to_ascii_lowercase().replace('_', "-")
@@ -224,7 +224,7 @@ pub(crate) fn icon_glyph_button(
 }
 
 /// Compact preview that mirrors a button's configured appearance.
-pub fn style_preview_button(
+pub(crate) fn style_preview_button(
     ui: &mut egui::Ui,
     icon: &OverlayIcon,
     size: f32,
@@ -328,7 +328,7 @@ fn frame_fill_margin(ui: &egui::Ui) -> egui::Margin {
 /// Must be shown inside a sized parent (prefer [`crate`]-side `fill_resize_body`
 /// in a `fit_dialog_popup` Window). Do not place this in a Window that also has
 /// `.scroll(...)` — nested scroll + fill widgets ratchet toward `max_size`.
-pub fn show_icon_picker_grid(
+pub(crate) fn show_icon_picker_grid(
     ui: &mut egui::Ui,
     current_id: &str,
     search: &mut String,

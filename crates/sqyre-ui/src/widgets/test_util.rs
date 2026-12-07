@@ -3,7 +3,7 @@
 use egui;
 
 /// Primary/secondary click at `at` with a short settle so AccessKit nodes update.
-pub fn pointer_click<T: 'static>(
+pub(crate) fn pointer_click<T: 'static>(
     harness: &mut egui_kittest::Harness<'_, T>,
     at: egui::Pos2,
     button: egui::PointerButton,

@@ -36,9 +36,9 @@ mod sound;
 mod updates;
 
 use common::*;
-pub use services::{
-    NoUpdater, PermissionsSection, SettingsFeatures, SettingsServices, UpdatePhase, Updater,
-};
+#[cfg(test)]
+pub(crate) use services::NoUpdater;
+pub use services::{PermissionsSection, SettingsFeatures, SettingsServices, UpdatePhase, Updater};
 
 fn settings_window_id() -> egui::Id {
     egui::Id::new("User Settings")
@@ -157,17 +157,6 @@ impl SettingsUi {
             settings,
             ..Self::default()
         }
-    }
-
-    /// Open Settings on the Appearance section (docs / screenshot harnesses).
-    pub fn open_appearance_for_tests(&mut self) {
-        self.open = true;
-        self.active_section = SettingsSection::Appearance;
-        self.search.clear();
-    }
-
-    pub fn section_labels_for_tests() -> Vec<&'static str> {
-        SettingsSection::all().map(SettingsSection::label).collect()
     }
 
     pub fn open_section_for_tests(&mut self, label: &str) -> bool {

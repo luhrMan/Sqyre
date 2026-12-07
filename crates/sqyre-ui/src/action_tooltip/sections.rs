@@ -16,7 +16,7 @@ use crate::theme;
 use egui;
 
 /// Sqyre-framed section (full-width vertical content).
-pub fn tip_section(ui: &mut egui::Ui, add_contents: impl FnOnce(&mut egui::Ui)) {
+pub(crate) fn tip_section(ui: &mut egui::Ui, add_contents: impl FnOnce(&mut egui::Ui)) {
     theme::framed_section(ui, add_contents);
 }
 
@@ -24,7 +24,7 @@ pub fn tip_section(ui: &mut egui::Ui, add_contents: impl FnOnce(&mut egui::Ui)) 
 ///
 /// Prefer this for compact fields (pills, checkboxes, drag values, short labeled edits).
 /// Multi-line editors and icon grids should use [`tip_section`] instead so they stay full-width.
-pub fn tip_wrapped_section(ui: &mut egui::Ui, add_contents: impl FnOnce(&mut egui::Ui)) {
+pub(crate) fn tip_wrapped_section(ui: &mut egui::Ui, add_contents: impl FnOnce(&mut egui::Ui)) {
     tip_section(ui, |ui| {
         crate::layout::wrapped_row(ui, add_contents);
     });
@@ -37,7 +37,7 @@ fn edit_tip_refit_id() -> egui::Id {
 }
 
 /// Consume a pending edit-tooltip height re-fit request (set by [`tip_advanced`]).
-pub fn take_edit_tip_refit(ctx: &egui::Context) -> bool {
+pub(crate) fn take_edit_tip_refit(ctx: &egui::Context) -> bool {
     ctx.data_mut(|d| d.remove_temp::<bool>(edit_tip_refit_id()).unwrap_or(false))
 }
 
@@ -45,7 +45,7 @@ pub fn take_edit_tip_refit(ctx: &egui::Context) -> bool {
 ///
 /// Clicking the header requests an edit-tooltip height re-fit so newly shown
 /// (or hidden) widgets resize the window instead of only scrolling.
-pub fn tip_advanced(ui: &mut egui::Ui, add_contents: impl FnOnce(&mut egui::Ui)) {
+pub(crate) fn tip_advanced(ui: &mut egui::Ui, add_contents: impl FnOnce(&mut egui::Ui)) {
     let id = ui.make_persistent_id(ADVANCED_ID_SALT);
     let response = crate::layout::advanced_section(ui, ADVANCED_ID_SALT, add_contents);
     // `changed` is set when the open state toggles (click or `.open(…)`).

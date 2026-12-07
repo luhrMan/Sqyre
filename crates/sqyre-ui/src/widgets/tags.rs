@@ -8,7 +8,7 @@ use std::collections::HashMap;
 const TAG_SUGGEST_POPUP_HEIGHT: f32 = crate::layout::dialogs::SUGGEST_POPUP_MAX_H;
 
 /// Draft field width inside the tag pair (icon and Add sit outside this).
-pub const TAG_DRAFT_WIDTH: f32 = 140.0;
+pub(crate) const TAG_DRAFT_WIDTH: f32 = 140.0;
 
 /// Gap between a program icon and the tag text inside a pill or menu row.
 const TAG_ICON_GAP: f32 = 4.0;
@@ -27,7 +27,7 @@ pub fn normalize_tag_path(tag: &str) -> String {
 ///
 /// Signed filters (`+Game`, `−Game/raid`) use the bare name. Missing keys and an
 /// absent map paint the tag with no icon.
-pub fn program_icon_for_tag<'a, T>(
+pub(crate) fn program_icon_for_tag<'a, T>(
     icons: Option<&'a HashMap<String, T>>,
     tag: &str,
 ) -> Option<&'a T> {
@@ -71,7 +71,7 @@ fn pill_outer_size(text: egui::Vec2, has_icon: bool) -> egui::Vec2 {
 }
 
 /// Width of a tag pill, including a leading program icon when `has_icon`.
-pub fn tag_pill_width(ui: &egui::Ui, text: &str, has_icon: bool) -> f32 {
+pub(crate) fn tag_pill_width(ui: &egui::Ui, text: &str, has_icon: bool) -> f32 {
     let galley = ui.painter().layout_no_wrap(
         text.to_owned(),
         egui::TextStyle::Small.resolve(ui.style()),
@@ -181,14 +181,14 @@ pub fn tag_is_under_or_eq(tag: &str, prefix: &str) -> bool {
 }
 
 /// True when `filters` contains `path` or an ancestor path that covers it.
-pub fn filters_cover_path(filters: &[String], path: &str) -> bool {
+pub(crate) fn filters_cover_path(filters: &[String], path: &str) -> bool {
     filters.iter().any(|f| tag_is_under_or_eq(path, f))
 }
 
 /// Filter `all_tags` by shared fuzzy subsequence match, excluding tags already present.
 ///
 /// Empty `search` returns every unused tag (full dropdown on focus).
-pub fn tag_completion_options(
+pub(crate) fn tag_completion_options(
     search: &str,
     already: &[String],
     all_tags: &[String],
@@ -204,7 +204,7 @@ pub fn tag_completion_options(
 
 /// Try to append a trimmed unique tag. Returns true when the list changed.
 /// Paths are normalized (`a//b/` → `a/b`) so nested tags stay consistent.
-pub fn try_add_tag(tags: &mut Vec<String>, raw: &str) -> bool {
+pub(crate) fn try_add_tag(tags: &mut Vec<String>, raw: &str) -> bool {
     let t = normalize_tag_path(raw);
     if t.is_empty() || tags.iter().any(|x| normalize_tag_path(x) == t) {
         return false;
@@ -214,7 +214,7 @@ pub fn try_add_tag(tags: &mut Vec<String>, raw: &str) -> bool {
 }
 
 /// Remove the first matching tag. Returns true when the list changed.
-pub fn remove_tag(tags: &mut Vec<String>, tag: &str) -> bool {
+pub(crate) fn remove_tag(tags: &mut Vec<String>, tag: &str) -> bool {
     let before = tags.len();
     tags.retain(|t| t != tag);
     tags.len() != before
@@ -225,7 +225,7 @@ pub fn remove_tag(tags: &mut Vec<String>, tag: &str) -> bool {
 /// Bare input defaults to include (`+`). If the same tag name already exists with
 /// either polarity, the polarity is updated (or left unchanged) and returns whether
 /// the list changed.
-pub fn try_add_signed_tag_filter(tags: &mut Vec<String>, raw: &str) -> bool {
+pub(crate) fn try_add_signed_tag_filter(tags: &mut Vec<String>, raw: &str) -> bool {
     let (include, name) = match sqyre_domain::parse_tag_filter(raw) {
         Some((inc, name)) => (inc, normalize_tag_path(&name)),
         None => {
@@ -252,7 +252,7 @@ pub fn try_add_signed_tag_filter(tags: &mut Vec<String>, raw: &str) -> bool {
 }
 
 /// Toggle include/exclude polarity of a stored signed filter chip.
-pub fn toggle_signed_tag_filter(tags: &mut [String], index: usize) -> bool {
+pub(crate) fn toggle_signed_tag_filter(tags: &mut [String], index: usize) -> bool {
     let Some(entry) = tags.get_mut(index) else {
         return false;
     };
@@ -267,7 +267,7 @@ pub fn toggle_signed_tag_filter(tags: &mut [String], index: usize) -> bool {
 /// present (ignoring `+`/`-` polarity on `already`).
 ///
 /// Empty `search` returns every unused tag (full dropdown on focus).
-pub fn tag_completion_options_signed(
+pub(crate) fn tag_completion_options_signed(
     search: &str,
     already: &[String],
     all_tags: &[String],
@@ -293,11 +293,11 @@ fn tag_filter_bare_name(raw: &str) -> Option<String> {
 
 /// Result of one [`tag_chip_editor`] frame.
 #[derive(Debug, Clone, Copy, Default)]
-pub struct TagChipEdit {
+pub(crate) struct TagChipEdit {
     /// `tags` was mutated (add or remove).
     pub changed: bool,
     /// A tag was committed (Enter, Add, or suggestion). Caller should persist/update.
-    pub submitted: bool,
+    pub(crate) submitted: bool,
 }
 
 /// `None` = draft field; `Some(i)` = suggestion index.
@@ -427,7 +427,7 @@ fn signed_suggestion_raw(draft: &str, name: &str) -> String {
 /// Paint removable chips + draft field (+ optional Add button) + suggestion dropdown.
 ///
 /// Returns whether `tags` changed and whether a tag was committed.
-pub fn tag_chip_editor(
+pub(crate) fn tag_chip_editor(
     ui: &mut egui::Ui,
     tags: &mut Vec<String>,
     draft: &mut String,
@@ -442,7 +442,7 @@ pub fn tag_chip_editor(
 /// Same ids, suggestions, and commit behavior as [`tag_chip_editor`]. The rect
 /// is the pair (or the draft row when there is no label icon). Chips are
 /// painted separately with [`tag_chip_list`].
-pub fn tag_draft_editor(
+pub(crate) fn tag_draft_editor(
     ui: &mut egui::Ui,
     tags: &mut Vec<String>,
     draft: &mut String,
@@ -468,7 +468,7 @@ fn tag_chip_row_height(ui: &egui::Ui) -> f32 {
 /// Created-tag chips, wrapping within the row. Returns whether `tags` changed
 /// and the row's rectangle. An empty list still reserves one chip-row of height
 /// so callers keep a stable band under the draft field.
-pub fn tag_chip_list(
+pub(crate) fn tag_chip_list(
     ui: &mut egui::Ui,
     tags: &mut Vec<String>,
     enabled: bool,
@@ -816,7 +816,7 @@ fn paint_tag_pill_fill(
 /// `icon` is painted inside the pill ahead of the label when present.
 /// Interaction (hover text, context menu) is the caller's; the returned
 /// response covers the painted pill.
-pub fn tag_pill(
+pub(crate) fn tag_pill(
     ui: &mut egui::Ui,
     label: &str,
     icon: Option<&egui::TextureHandle>,
@@ -1062,34 +1062,34 @@ fn paint_tag_draft(
 }
 
 #[derive(Clone, Copy)]
-pub struct TagChipOptions<'a> {
+pub(crate) struct TagChipOptions<'a> {
     pub enabled: bool,
-    pub show_add_button: bool,
+    pub(crate) show_add_button: bool,
     /// Field name for the tag icon ahead of the draft entry; `None` paints no icon.
-    pub label_name: Option<&'a str>,
+    pub(crate) label_name: Option<&'a str>,
     /// Icon tooltip / draft hover text.
-    pub draft_hover: Option<&'a str>,
+    pub(crate) draft_hover: Option<&'a str>,
     /// Override the draft field hint (and AccessKit name when empty).
-    pub draft_hint: Option<&'a str>,
+    pub(crate) draft_hint: Option<&'a str>,
     /// When true, chips can be drag-reordered (tag priority lists).
-    pub reorderable: bool,
+    pub(crate) reorderable: bool,
     /// When true, chips are Image Search `+`/`−` filters with a polarity toggle.
-    pub signed_filters: bool,
+    pub(crate) signed_filters: bool,
     /// When true, keep one horizontal row; chips past the pane edge collapse
     /// into a `+N` pill instead of wrapping.
-    pub single_row: bool,
+    pub(crate) single_row: bool,
     /// Chips painted ahead of `tags` that cannot be added again or removed.
     pub locked: &'a [String],
     /// Hover text for [`Self::locked`] chips.
-    pub locked_hover: Option<&'a str>,
+    pub(crate) locked_hover: Option<&'a str>,
     /// Program name → process icon. A chip or suggestion paints the icon when
     /// its tag, or the tag's first path segment, is a key.
-    pub program_icons: Option<&'a HashMap<String, egui::TextureHandle>>,
+    pub(crate) program_icons: Option<&'a HashMap<String, egui::TextureHandle>>,
     /// Draft entry width. `None` keeps [`TAG_DRAFT_WIDTH`].
-    pub draft_width: Option<f32>,
+    pub(crate) draft_width: Option<f32>,
     /// Stable draft [`egui::Id`]. `None` derives one from the current [`egui::Ui`],
     /// which changes if the editor moves between a fixed row and a wrapping row.
-    pub draft_id: Option<egui::Id>,
+    pub(crate) draft_id: Option<egui::Id>,
 }
 
 impl Default for TagChipOptions<'_> {

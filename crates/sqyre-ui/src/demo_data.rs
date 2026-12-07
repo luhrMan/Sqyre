@@ -66,7 +66,7 @@ pub fn demo_catalog() -> ProgramCatalog {
 }
 
 /// Primary demo macro: focus → move → image search (found/else) → loop.
-pub fn demo_macro() -> Macro {
+pub(crate) fn demo_macro() -> Macro {
     let mut focus = blank_action("focuswindow").expect("focuswindow");
     if let ActionKind::FocusWindow {
         process_path,
@@ -154,7 +154,7 @@ pub fn demo_macro() -> Macro {
 }
 
 /// Second macro so the Macros sidebar shows tags / hotkeys.
-pub fn demo_utility_macro() -> Macro {
+pub(crate) fn demo_utility_macro() -> Macro {
     let mut wait = blank_action("wait").expect("wait");
     if let ActionKind::Wait { time, .. } = &mut wait.kind {
         *time = ScalarValue::Int(250);

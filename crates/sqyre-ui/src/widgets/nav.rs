@@ -6,7 +6,7 @@
 use egui::{Response, Ui};
 
 /// Frameless icon button (no background); `tip` is hover text + accessible name.
-pub fn sqyre_frameless_button(ui: &mut Ui, glyph: &str, tip: &str) -> Response {
+pub(crate) fn sqyre_frameless_button(ui: &mut Ui, glyph: &str, tip: &str) -> Response {
     let response = ui.add(egui::Button::new(glyph).frame(false));
     response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, tip));
     response.on_hover_text(tip)
@@ -14,7 +14,7 @@ pub fn sqyre_frameless_button(ui: &mut Ui, glyph: &str, tip: &str) -> Response {
 
 /// Frameless icon button with selectable (active) state; `tip` is hover text +
 /// accessible name. `selected` paints the active state + announces selection.
-pub fn sqyre_frameless_button_selected(
+pub(crate) fn sqyre_frameless_button_selected(
     ui: &mut Ui,
     glyph: &str,
     tip: &str,

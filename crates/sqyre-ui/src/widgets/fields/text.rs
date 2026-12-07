@@ -7,12 +7,12 @@ use egui;
 use std::ops::RangeInclusive;
 
 /// Standard single-line text edit width.
-pub const W_TEXT: f32 = 220.0;
+pub(crate) const W_TEXT: f32 = 220.0;
 /// Standard variable / scalar ref edit width.
-pub const W_VAR: f32 = 160.0;
+pub(crate) const W_VAR: f32 = 160.0;
 
 /// Focus the search field once when a picker/dialog opens (`id` should be stable per window).
-pub fn focus_search_once(ui: &mut egui::Ui, id: egui::Id, resp: &egui::Response) {
+pub(crate) fn focus_search_once(ui: &mut egui::Ui, id: egui::Id, resp: &egui::Response) {
     let key = id.with("focus_search_once");
     let needs = ui.ctx().data_mut(|d| *d.get_temp_mut_or(key, true));
     if needs {
@@ -22,17 +22,17 @@ pub fn focus_search_once(ui: &mut egui::Ui, id: egui::Id, resp: &egui::Response)
 }
 
 /// Clear one-shot focus so the next open focuses again.
-pub fn reset_focus_search(ctx: &egui::Context, id: egui::Id) {
+pub(crate) fn reset_focus_search(ctx: &egui::Context, id: egui::Id) {
     ctx.data_mut(|d| d.insert_temp(id.with("focus_search_once"), true));
 }
 
 /// Options for [`hint_labeled_text_edit`].
 #[derive(Clone, Copy)]
-pub struct HintLabeledEditOpts {
+pub(crate) struct HintLabeledEditOpts {
     /// Stable widget id (needed when siblings appear/disappear around the field).
     pub id: Option<egui::Id>,
     /// `TextEdit::desired_width`; `None` leaves egui's default.
-    pub desired_width: Option<f32>,
+    pub(crate) desired_width: Option<f32>,
     /// When false, the edit is shown disabled.
     pub enabled: bool,
 }
@@ -50,7 +50,7 @@ impl Default for HintLabeledEditOpts {
 /// Single-line edit whose AccessKit name is the hint (hint alone is not a name).
 ///
 /// Shared by search rows, tag drafts, and DE header search — same AT contract.
-pub fn hint_labeled_text_edit(
+pub(crate) fn hint_labeled_text_edit(
     ui: &mut egui::Ui,
     value: &mut String,
     hint: &str,
@@ -103,13 +103,19 @@ pub(super) fn selected_text_hover(
     help::tip(response, help_text)
 }
 
-pub fn text_field(ui: &mut egui::Ui, icon: &str, label: &str, help_text: &str, value: &mut String) {
+pub(crate) fn text_field(
+    ui: &mut egui::Ui,
+    icon: &str,
+    label: &str,
+    help_text: &str,
+    value: &mut String,
+) {
     text_field_opts(ui, icon, label, help_text, value, TextFieldOpts::default());
 }
 
 /// Options for [`text_field_opts`].
 #[derive(Clone, Copy)]
-pub struct TextFieldOpts {
+pub(crate) struct TextFieldOpts {
     /// `desired_width` for the edit; default is [`W_TEXT`].
     pub width: f32,
 }
@@ -121,7 +127,7 @@ impl Default for TextFieldOpts {
 }
 
 /// [`text_field`] with explicit options.
-pub fn text_field_opts(
+pub(crate) fn text_field_opts(
     ui: &mut egui::Ui,
     icon: &str,
     label: &str,
@@ -144,7 +150,7 @@ pub fn text_field_opts(
 
 /// Labeled Name edit that hugs its text via [`name_edit_width`] (catalog entities,
 /// rename rows). Prefer this over a raw [`egui::TextEdit`] for Name fields.
-pub fn name_text_field(
+pub(crate) fn name_text_field(
     ui: &mut egui::Ui,
     icon: &str,
     label: &str,
@@ -163,12 +169,12 @@ pub fn name_text_field(
 /// Width for a content-sized Name edit: hugs the text (or `hint` while empty),
 /// grows as the text fills, and stops at the row's visible width — the
 /// singleline scrolls inside the box past that.
-pub fn name_edit_width(ui: &egui::Ui, text: &str, hint: &str) -> f32 {
+pub(crate) fn name_edit_width(ui: &egui::Ui, text: &str, hint: &str) -> f32 {
     name_edit_width_limited(ui, text, hint, f32::INFINITY)
 }
 
 /// Narrowest name entry that still shows a few characters (`interact_size.y * 4`).
-pub fn name_edit_floor(ui: &egui::Ui) -> f32 {
+pub(crate) fn name_edit_floor(ui: &egui::Ui) -> f32 {
     ui.spacing().interact_size.y * 4.0
 }
 
@@ -176,7 +182,7 @@ pub fn name_edit_floor(ui: &egui::Ui) -> f32 {
 ///
 /// Below the usual floor the field still shrinks so a neighbor can stay on
 /// the row; past the cap the singleline scrolls inside the box.
-pub fn name_edit_width_limited(ui: &egui::Ui, text: &str, hint: &str, limit: f32) -> f32 {
+pub(crate) fn name_edit_width_limited(ui: &egui::Ui, text: &str, hint: &str, limit: f32) -> f32 {
     let shown = if text.trim().is_empty() { hint } else { text };
     let font = egui::TextStyle::Body.resolve(ui.style());
     let text_w = ui
@@ -203,7 +209,7 @@ pub fn name_edit_width_limited(ui: &egui::Ui, text: &str, hint: &str, limit: f32
 
 /// Options for [`num_text_field_opts`].
 #[derive(Clone)]
-pub struct NumFieldOpts {
+pub(crate) struct NumFieldOpts {
     /// `desired_width` for the edit; default is [`W_TEXT`].
     pub width: f32,
     /// Accepted integer range (the steppers clamp to it).
@@ -211,7 +217,7 @@ pub struct NumFieldOpts {
 }
 
 /// Labeled integer-capable text field (see [`num_text_edit`]).
-pub fn num_text_field_opts(
+pub(crate) fn num_text_field_opts(
     ui: &mut egui::Ui,
     icon: &str,
     label: &str,
@@ -230,7 +236,7 @@ pub fn num_text_field_opts(
 /// [`egui::TextEdit`] with the S-stroke stepper column reserved on its right
 /// edge — the same steppers [`num_entry`] fields get. Steppers appear only
 /// while `value` parses as a pure integer; steps clamp to `range`.
-pub fn num_text_edit(
+pub(crate) fn num_text_edit(
     ui: &mut egui::Ui,
     value: &mut String,
     width: f32,
@@ -252,7 +258,7 @@ pub fn num_text_edit(
 /// past the pane edge; egui then widens the parent region, so right-aligned
 /// footers and later full-width content stay off-screen at any window size.
 /// `trailing` is laid out right-to-left: the first widget added is rightmost.
-pub fn fill_row<R>(
+pub(crate) fn fill_row<R>(
     ui: &mut egui::Ui,
     trailing: impl FnOnce(&mut egui::Ui),
     fill: impl FnOnce(&mut egui::Ui) -> R,
@@ -272,37 +278,37 @@ pub fn fill_row<R>(
 }
 
 /// Options for [`search_field`].
-pub struct SearchFieldOpts<'a> {
+pub(crate) struct SearchFieldOpts<'a> {
     /// Placeholder inside the field; empty for none.
     pub hint: &'a str,
     /// Focus the field once when this surface opens
     /// ([`focus_search_once`] keyed off this window/picker id).
     pub focus_id: Option<egui::Id>,
     /// Trailing red eraser that empties the field while it has text.
-    pub clearable: bool,
+    pub(crate) clearable: bool,
     /// Pinned field id — needed when a sibling drawn before the field (e.g.
     /// the toggling clear eraser) would shift the auto id and drop keyboard focus.
-    pub stable_id: Option<egui::Id>,
+    pub(crate) stable_id: Option<egui::Id>,
     /// Icon button inside the pair, after the clear eraser.
-    pub trailing: Option<SearchTrailing<'a>>,
+    pub(crate) trailing: Option<SearchTrailing<'a>>,
 }
 
 /// Trailing icon drawn inside a [`search_field`] pair.
-pub struct SearchTrailing<'a> {
+pub(crate) struct SearchTrailing<'a> {
     pub glyph: &'a str,
     pub tip: &'a str,
     pub color: Option<egui::Color32>,
 }
 
 /// Outcome of [`search_field`].
-pub struct SearchFieldResp {
+pub(crate) struct SearchFieldResp {
     /// The field's response — the magnifier's when the field drops for width.
     /// `has_focus` / `request_focus` / `surrender_focus` apply to it.
     pub response: egui::Response,
     /// Query text changed this frame (edit or eraser clear — `value` is already updated).
     pub changed: bool,
     /// The [`SearchFieldOpts::trailing`] icon was clicked this frame.
-    pub trailing_clicked: bool,
+    pub(crate) trailing_clicked: bool,
 }
 
 /// Magnifier + fill-width filter field (+ optional trailing clear eraser) — the
@@ -311,7 +317,7 @@ pub struct SearchFieldResp {
 /// The magnifier, the edit, the eraser, and any [`SearchTrailing`] share one
 /// [`super::pair_icon`] frame. Wrap the row in [`super::show_overflow`] or a
 /// [`fill_row`] slot when siblings share the row.
-pub fn search_field(
+pub(crate) fn search_field(
     ui: &mut egui::Ui,
     value: &mut String,
     opts: SearchFieldOpts<'_>,
@@ -394,7 +400,7 @@ pub fn search_field(
 }
 
 /// Remaining width that is actually finite: layout budget, else the clip.
-pub fn finite_room(ui: &egui::Ui) -> f32 {
+pub(crate) fn finite_room(ui: &egui::Ui) -> f32 {
     let avail = ui.available_width();
     let clip = (ui.clip_rect().right() - ui.cursor().left()).max(0.0);
     if avail.is_finite() && clip.is_finite() {
@@ -454,7 +460,7 @@ fn search_edit(
 }
 
 /// Labeled numeric entry (no `.prefix`); configure speed/range/etc via `configure`.
-pub fn drag_field<Num: egui::emath::Numeric>(
+pub(crate) fn drag_field<Num: egui::emath::Numeric>(
     ui: &mut egui::Ui,
     icon: &str,
     label: &str,
@@ -465,7 +471,7 @@ pub fn drag_field<Num: egui::emath::Numeric>(
     drag_field_enabled(ui, icon, label, help_text, value, true, configure);
 }
 
-pub fn drag_field_enabled<Num: egui::emath::Numeric>(
+pub(crate) fn drag_field_enabled<Num: egui::emath::Numeric>(
     ui: &mut egui::Ui,
     icon: &str,
     label: &str,

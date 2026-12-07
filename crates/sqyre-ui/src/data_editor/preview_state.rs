@@ -6,8 +6,8 @@ use crate::widgets::image_view::ImageViewTransform;
 
 /// Zoom/pan transform that resets when its identity key changes.
 #[derive(Clone, Debug)]
-pub struct KeyedPreview<K> {
-    pub transform: ImageViewTransform,
+pub(crate) struct KeyedPreview<K> {
+    pub(crate) transform: ImageViewTransform,
     pub key: Option<K>,
 }
 
@@ -22,7 +22,7 @@ impl<K> Default for KeyedPreview<K> {
 
 impl<K: PartialEq> KeyedPreview<K> {
     /// Reset the transform when `key` differs from the last synced value.
-    pub fn sync_key(&mut self, key: K) {
+    pub(crate) fn sync_key(&mut self, key: K) {
         if self.key.as_ref() != Some(&key) {
             self.transform.reset();
             self.key = Some(key);
@@ -37,33 +37,33 @@ impl<K: PartialEq> KeyedPreview<K> {
 
 /// Preview view state owned by the Data Editor (session-only, never persisted).
 #[derive(Default)]
-pub struct PreviewState {
+pub(crate) struct PreviewState {
     /// Zoom/pan for the atlas plane preview (keyed by program+atlas).
     pub atlas: KeyedPreview<(String, String)>,
     /// Zoom/pan for point / search-area / ScreenCap / Collections panels
     /// (keyed by tab+program+entity).
-    pub coord: KeyedPreview<(EditorTab, String, String)>,
+    pub(crate) coord: KeyedPreview<(EditorTab, String, String)>,
     /// One-frame `force` armed by the preview's floating refresh button.
     force: bool,
     /// Masks-tab items grid filter.
-    pub mask_items_filter: MaskItemsFilter,
+    pub(crate) mask_items_filter: MaskItemsFilter,
     /// Cached scrim texture for the Masks items preview.
-    pub mask_scrim_cache: Option<MaskScrimCache>,
+    pub(crate) mask_scrim_cache: Option<MaskScrimCache>,
 }
 
 impl PreviewState {
     /// Request a hard refresh on the next preview paint.
-    pub fn request_force(&mut self) {
+    pub(crate) fn request_force(&mut self) {
         self.force = true;
     }
 
     /// Consume a pending hard-refresh request.
-    pub fn take_force(&mut self) -> bool {
+    pub(crate) fn take_force(&mut self) -> bool {
         std::mem::take(&mut self.force)
     }
 
     /// True while the user is panning the coordinate preview.
-    pub fn coord_panning(&self) -> bool {
+    pub(crate) fn coord_panning(&self) -> bool {
         self.coord.transform.pan_drag.is_some()
     }
 }

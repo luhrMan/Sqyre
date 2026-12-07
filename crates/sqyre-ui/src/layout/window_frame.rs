@@ -4,7 +4,7 @@ use egui::{self, CursorIcon, ResizeDirection, ViewportCommand};
 use std::sync::atomic::{AtomicBool, Ordering};
 
 /// Thickness of the invisible edge/corner resize grips (logical points).
-pub const RESIZE_EDGE: f32 = 6.0;
+pub(crate) const RESIZE_EDGE: f32 = 6.0;
 
 const BORDERLESS_RESIZE_ACTIVE_ID: &str = "sqyre_borderless_resize_active";
 const BORDERLESS_RESIZE_DIR_ID: &str = "sqyre_borderless_resize_dir";
@@ -20,7 +20,7 @@ pub fn is_borderless_resize_active() -> bool {
 }
 
 /// Which edge/corner grip contains `pos`, if any.
-pub fn resize_direction_at(
+pub(crate) fn resize_direction_at(
     rect: egui::Rect,
     pos: egui::Pos2,
     edge: f32,
@@ -49,7 +49,7 @@ pub fn resize_direction_at(
 ///
 /// Shrinks top/left/right by [`RESIZE_EDGE`] so north/corner grips never share
 /// an interact rect with [`top_bar_window_drag`]'s `StartDrag`.
-pub fn top_bar_drag_rect(bar_rect: egui::Rect, edge: f32) -> egui::Rect {
+pub(crate) fn top_bar_drag_rect(bar_rect: egui::Rect, edge: f32) -> egui::Rect {
     if !bar_rect.is_positive() || edge <= 0.0 {
         return bar_rect;
     }
@@ -216,7 +216,7 @@ pub fn top_bar_window_drag(ui: &mut egui::Ui, bar_rect: egui::Rect) {
 /// Minimize / maximize / close when the OS title bar is hidden.
 ///
 /// Call inside a right-to-left layout so Close lands rightmost (OS order).
-pub fn window_control_buttons(ui: &mut egui::Ui) {
+pub(crate) fn window_control_buttons(ui: &mut egui::Ui) {
     if crate::widgets::icon_button(ui, egui_phosphor::regular::X, "Close").clicked() {
         ui.ctx().send_viewport_cmd(ViewportCommand::Close);
     }

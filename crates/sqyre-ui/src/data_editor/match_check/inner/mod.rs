@@ -3,10 +3,10 @@
 mod heatmap;
 mod paint;
 use heatmap::similarity_rgb;
-pub use heatmap::{closeness_percent, scores_to_heatmap_rgba, HeatmapStampMap};
+pub(crate) use heatmap::{closeness_percent, scores_to_heatmap_rgba, HeatmapStampMap};
 #[cfg(test)]
-pub use heatmap::{heatmap_hover_allowed, hover_at_image};
-pub use paint::paint_heatmap_overlay;
+pub(crate) use heatmap::{heatmap_hover_allowed, hover_at_image};
+pub(crate) use paint::paint_heatmap_overlay;
 
 use crate::data_editor::EditorTab;
 use crate::data_editor_preview::variant_display_label;
@@ -24,92 +24,92 @@ use web_time::{Duration, Instant};
 
 const DEBOUNCE: Duration = Duration::from_millis(200);
 /// Wall-clock gap between live recapture+rematch cycles (~5 Hz).
-pub const LIVE_INTERVAL: Duration = Duration::from_millis(200);
+pub(crate) const LIVE_INTERVAL: Duration = Duration::from_millis(200);
 
 /// Peak match stats shown in the legend and best-match marker.
 #[derive(Clone, Copy, Debug, Default)]
-pub struct MatchSummary {
-    pub best_score: f32,
-    pub best_x: i32,
-    pub best_y: i32,
-    pub best_passes: bool,
-    pub peaks_above: usize,
+pub(crate) struct MatchSummary {
+    pub(crate) best_score: f32,
+    pub(crate) best_x: i32,
+    pub(crate) best_y: i32,
+    pub(crate) best_passes: bool,
+    pub(crate) peaks_above: usize,
 }
 
 /// Spatially clustered template match at or above tolerance (strict).
 #[derive(Clone, Debug)]
-pub struct ToleranceMatch {
+pub(crate) struct ToleranceMatch {
     pub x: i32,
     pub y: i32,
-    pub score: f32,
+    pub(crate) score: f32,
 }
 
 /// Shared match output carried by both the worker result and the
 /// uploaded-texture cache.
-pub struct MatchCheckData {
-    pub fingerprint: String,
-    pub match_map: MatchMap,
+pub(crate) struct MatchCheckData {
+    pub(crate) fingerprint: String,
+    pub(crate) match_map: MatchMap,
     /// Display underlay size (heatmap texture / paint space).
-    pub image_w: usize,
-    pub image_h: usize,
+    pub(crate) image_w: usize,
+    pub(crate) image_h: usize,
     /// Template footprint in display pixels (match boxes).
     pub tmpl_w: usize,
     pub tmpl_h: usize,
     /// Template footprint in match-map space (hover pooling).
-    pub tmpl_match_w: usize,
-    pub tmpl_match_h: usize,
+    pub(crate) tmpl_match_w: usize,
+    pub(crate) tmpl_match_h: usize,
     /// Factor applied before matching (`1.0` = full-res region).
     pub match_scale: f32,
-    pub area_x0: f32,
-    pub area_y0: f32,
-    pub src_w: u32,
-    pub src_h: u32,
+    pub(crate) area_x0: f32,
+    pub(crate) area_y0: f32,
+    pub(crate) src_w: u32,
+    pub(crate) src_h: u32,
     pub summary: MatchSummary,
-    pub tolerance_matches: Vec<ToleranceMatch>,
+    pub(crate) tolerance_matches: Vec<ToleranceMatch>,
     /// A mask was configured but unreadable — the preview ran unmasked.
     pub mask_missing: bool,
 }
 
-pub struct MatchCheckCache {
+pub(crate) struct MatchCheckCache {
     pub data: MatchCheckData,
-    pub heatmap: TextureHandle,
+    pub(crate) heatmap: TextureHandle,
 }
 
-pub struct MatchCheckResult {
+pub(crate) struct MatchCheckResult {
     pub data: MatchCheckData,
-    pub heatmap_rgba: Vec<u8>,
+    pub(crate) heatmap_rgba: Vec<u8>,
 }
 
-pub struct MatchCheckHover {
+pub(crate) struct MatchCheckHover {
     pub x: i32,
     pub y: i32,
-    pub score: f32,
+    pub(crate) score: f32,
     /// 0–100 display closeness for the hovered image pixel.
-    pub closeness_pct: f32,
+    pub(crate) closeness_pct: f32,
     pub passes: bool,
 }
 
 /// Session-local match settings for MatchCheck (not persisted).
-pub struct MatchCheckSettings {
+pub(crate) struct MatchCheckSettings {
     pub tolerance: f64,
     pub blur: i32,
     pub match_scale_percent: i32,
     pub match_method: MatchMethod,
     pub plane_flip: sqyre_domain::PlaneFlip,
     pub variant: String,
-    pub refresh_gen: u64,
-    pub last_inputs: String,
-    pub last_request: Option<Instant>,
+    pub(crate) refresh_gen: u64,
+    pub(crate) last_inputs: String,
+    pub(crate) last_request: Option<Instant>,
     /// When true, live recapture/rematch and debounced retries are suppressed until ↻ or unpause.
     pub paused: bool,
     /// When the last live cycle was armed (gates [`LIVE_INTERVAL`]).
-    pub last_live_at: Option<Instant>,
+    pub(crate) last_live_at: Option<Instant>,
     /// One-shot soft panel recapture (keeps the last frame visible).
-    pub capture_once: bool,
+    pub(crate) capture_once: bool,
     /// Wait for the soft panel capture to finish before rematching.
-    pub awaiting_panel: bool,
+    pub(crate) awaiting_panel: bool,
     /// Keep retrying a forced rematch until a worker is spawned.
-    pub rematch_once: bool,
+    pub(crate) rematch_once: bool,
 }
 
 impl Default for MatchCheckSettings {
@@ -135,7 +135,7 @@ impl Default for MatchCheckSettings {
 
 /// MatchCheck tool state: settings, background match job, uploaded heatmap.
 #[derive(Default)]
-pub struct MatchCheckTool {
+pub(crate) struct MatchCheckTool {
     pub settings: MatchCheckSettings,
     pub pending: Option<mpsc::Receiver<Result<MatchCheckResult, MatchCheckError>>>,
     pub cache: Option<MatchCheckCache>,
@@ -149,7 +149,7 @@ impl MatchCheckTool {
     }
 
     /// Stop live matching and pause until the user resumes.
-    pub fn stop_compute(&mut self) {
+    pub(crate) fn stop_compute(&mut self) {
         self.pending = None;
         self.cache = None;
         self.settings.last_inputs.clear();
@@ -161,7 +161,7 @@ impl MatchCheckTool {
 }
 
 /// Whether a live recapture+rematch should start now.
-pub fn live_refresh_due(settings: &MatchCheckSettings, pending: bool, now: Instant) -> bool {
+pub(crate) fn live_refresh_due(settings: &MatchCheckSettings, pending: bool, now: Instant) -> bool {
     if settings.paused
         || pending
         || settings.rematch_once
@@ -176,7 +176,7 @@ pub fn live_refresh_due(settings: &MatchCheckSettings, pending: bool, now: Insta
 }
 
 /// Arm a single live cycle: rate-limit, soft-recapture, rematch after the new frame.
-pub fn arm_live_cycle(settings: &mut MatchCheckSettings, now: Instant) {
+pub(crate) fn arm_live_cycle(settings: &mut MatchCheckSettings, now: Instant) {
     settings.last_live_at = Some(now);
     settings.capture_once = true;
     settings.awaiting_panel = true;
@@ -184,7 +184,7 @@ pub fn arm_live_cycle(settings: &mut MatchCheckSettings, now: Instant) {
 }
 
 /// All bounds are literal integers forming a non-empty rectangle.
-pub fn coords_displayable(
+pub(crate) fn coords_displayable(
     left: Option<i32>,
     top: Option<i32>,
     right: Option<i32>,
@@ -196,7 +196,7 @@ pub fn coords_displayable(
     }
 }
 
-pub fn can_compute_match_check(
+pub(crate) fn can_compute_match_check(
     catalog: CatalogView<'_>,
     prog: &str,
     item: &str,
@@ -214,7 +214,7 @@ pub fn can_compute_match_check(
         .unwrap_or(false)
 }
 
-pub fn fingerprint(
+pub(crate) fn fingerprint(
     prog: &str,
     item: &str,
     variant: &str,
@@ -236,7 +236,7 @@ pub fn fingerprint(
 }
 
 /// Map a match-space peak into display underlay pixels.
-pub fn match_xy_to_display(
+pub(crate) fn match_xy_to_display(
     mx: i32,
     my: i32,
     match_scale: f32,
@@ -264,7 +264,7 @@ pub fn match_xy_to_display(
 }
 
 /// Map a display underlay pixel into match-map space for hover pooling.
-pub fn display_xy_to_match(
+pub(crate) fn display_xy_to_match(
     ix: i32,
     iy: i32,
     match_scale: f32,
@@ -305,7 +305,7 @@ struct ComputeMatchOut {
 /// Match the template against the full-res exclusive search-area crop.
 /// Why match-check computation failed.
 #[derive(Debug, thiserror::Error)]
-pub enum MatchCheckError {
+pub(crate) enum MatchCheckError {
     /// Empty display image.
     #[error("empty display image")]
     EmptyDisplay,
@@ -391,7 +391,7 @@ fn match_score_at(map: &MatchMap, x: i32, y: i32) -> Option<f32> {
     score.is_finite().then_some(score)
 }
 
-pub fn collect_tolerance_matches(
+pub(crate) fn collect_tolerance_matches(
     engine: &dyn MatchEngine,
     map: &MatchMap,
     tolerance: f32,
@@ -464,7 +464,7 @@ fn compute_match_summary(map: &MatchMap, method: MatchMethod, tolerance: f32) ->
     summary
 }
 
-pub fn spawn_compute(
+pub(crate) fn spawn_compute(
     fingerprint: String,
     source: PanelMatchSource,
     template_path: PathBuf,
@@ -576,7 +576,7 @@ pub fn spawn_compute(
     job_rx
 }
 
-pub fn finish_cache(ctx: &egui::Context, result: MatchCheckResult) -> MatchCheckCache {
+pub(crate) fn finish_cache(ctx: &egui::Context, result: MatchCheckResult) -> MatchCheckCache {
     let size = [result.data.image_w, result.data.image_h];
     let color = ColorImage::from_rgba_unmultiplied(size, &result.heatmap_rgba);
     let opts = TextureOptions::LINEAR.with_mipmap_mode(Some(egui::TextureFilter::Linear));
@@ -601,7 +601,7 @@ fn image_to_content(pos: egui::Pos2, content: egui::Rect, image_size: egui::Vec2
 }
 
 /// Caption for the best-peak box when nothing clears tolerance.
-pub fn no_match_box_caption(closeness_pct: f32) -> String {
+pub(crate) fn no_match_box_caption(closeness_pct: f32) -> String {
     format!("{closeness_pct:.1}% · no match")
 }
 
@@ -669,7 +669,7 @@ fn paint_mouse_follow_tooltip(
         });
 }
 
-pub fn paint_legend(
+pub(crate) fn paint_legend(
     ui: &mut egui::Ui,
     summary: &MatchSummary,
     tolerance_match_count: usize,
@@ -736,7 +736,7 @@ pub fn paint_legend(
     });
 }
 
-pub fn inputs_key(
+pub(crate) fn inputs_key(
     prog: &str,
     item: &str,
     variant: &str,
@@ -774,7 +774,7 @@ pub fn inputs_key(
     )
 }
 
-pub fn resolve_template(
+pub(crate) fn resolve_template(
     catalog: CatalogView<'_>,
     prog: &str,
     item: &str,
@@ -783,14 +783,18 @@ pub fn resolve_template(
     variant_path(catalog, prog, item, variant).map_err(MatchCheckError::Persist)
 }
 
-pub fn default_variant(catalog: CatalogView<'_>, prog: &str, item: &str) -> String {
+pub(crate) fn default_variant(catalog: CatalogView<'_>, prog: &str, item: &str) -> String {
     crate::icon_variants::variant_names(catalog, prog, item)
         .into_iter()
         .next()
         .unwrap_or_default()
 }
 
-pub fn variant_options(catalog: CatalogView<'_>, prog: &str, item: &str) -> Vec<(String, String)> {
+pub(crate) fn variant_options(
+    catalog: CatalogView<'_>,
+    prog: &str,
+    item: &str,
+) -> Vec<(String, String)> {
     crate::icon_variants::variant_names(catalog, prog, item)
         .into_iter()
         .map(|name| {
@@ -800,7 +804,7 @@ pub fn variant_options(catalog: CatalogView<'_>, prog: &str, item: &str) -> Vec<
         .collect()
 }
 
-pub fn should_request(
+pub(crate) fn should_request(
     settings: &MatchCheckSettings,
     inputs: &str,
     pending: bool,
@@ -818,7 +822,7 @@ pub fn should_request(
 }
 
 impl crate::data_editor::DataEditor {
-    pub fn request_match_check(
+    pub(crate) fn request_match_check(
         &mut self,
         catalog: CatalogView<'_>,
         left: Option<i32>,
@@ -943,7 +947,7 @@ impl crate::data_editor::DataEditor {
         self.match_check.pending = Some(job_rx);
     }
 
-    pub fn poll_match_check(
+    pub(crate) fn poll_match_check(
         &mut self,
         ctx: &egui::Context,
         catalog: &ProgramCatalog,

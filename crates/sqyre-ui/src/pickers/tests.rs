@@ -1,9 +1,8 @@
 use super::icon_grid::{adaptive_icon_cell, grid_column_count_for_width, item_tooltip_parts};
 use super::items_grid::{sort_by_display_name, toggle_select_all_filtered};
-use super::query::{query_matches_name_or_tags, query_matches_window};
+use super::query::query_matches_name_or_tags;
 use super::types::{EDIT_CELL, EDIT_CELL_MAX, EDIT_GAP, GRID_CELL, GRID_GAP};
 use sqyre_persist::{CatalogView, ProgramCatalog, ProgramData, ProgramItem};
-use sqyre_ports::WindowInfo;
 use std::collections::BTreeMap;
 
 #[test]
@@ -89,21 +88,6 @@ fn item_tooltip_parts_resolves_name_and_tags() {
     let (name, tags) = item_tooltip_parts(CatalogView::from(&cat), "Missing~Item");
     assert_eq!(name, "Item");
     assert!(tags.is_empty());
-}
-
-#[test]
-fn window_query_matches_title_name_or_path() {
-    let w = WindowInfo {
-        title: "Inbox — Mail".into(),
-        process_name: "thunderbird".into(),
-        process_path: "/usr/lib/thunderbird/thunderbird".into(),
-        icon: None,
-    };
-    assert!(query_matches_window("", &w));
-    assert!(query_matches_window("inbox", &w));
-    assert!(query_matches_window("THUNDER", &w));
-    assert!(query_matches_window("/usr/lib/thunder", &w));
-    assert!(!query_matches_window("firefox", &w));
 }
 
 #[test]

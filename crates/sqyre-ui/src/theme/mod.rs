@@ -20,7 +20,7 @@ pub use visuals::*;
 use egui::{self, Color32};
 
 /// Sqyre gold (`#dc9d2e`): the brand color and the default accent.
-pub const BRAND_GOLD: Color32 = Color32::from_rgb(0xdc, 0x9d, 0x2e);
+pub(crate) const BRAND_GOLD: Color32 = Color32::from_rgb(0xdc, 0x9d, 0x2e);
 
 /// Packed `r<<24|g<<16|b<<8|a` of the active accent (starts as [`BRAND_GOLD`]).
 static ACCENT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0xdc9d_2eff);
@@ -31,7 +31,7 @@ fn live_accent() -> Color32 {
 }
 
 /// Set the active accent. `None` restores the [`BRAND_GOLD`] default.
-pub fn set_accent(rgb: Option<[u8; 3]>) {
+pub(crate) fn set_accent(rgb: Option<[u8; 3]>) {
     let p = match rgb {
         Some([r, g, b]) => ((r as u32) << 24) | ((g as u32) << 16) | ((b as u32) << 8) | 0xff,
         None => 0xdc9d_2eff,
@@ -45,7 +45,7 @@ pub fn rgba(c: [u8; 4]) -> Color32 {
 }
 
 /// Foreground that contrasts with a pastel/solid fill (Rec.601 luminance).
-pub fn contrast_fg(bg: Color32) -> Color32 {
+pub(crate) fn contrast_fg(bg: Color32) -> Color32 {
     let lum = 0.299 * bg.r() as f32 + 0.587 * bg.g() as f32 + 0.114 * bg.b() as f32;
     if lum > 140.0 {
         TEXT_ON_LIGHT
@@ -55,7 +55,7 @@ pub fn contrast_fg(bg: Color32) -> Color32 {
 }
 
 /// Place galley so its ink (mesh bounds) is centered in `rect`.
-pub fn paint_galley_centered(
+pub(crate) fn paint_galley_centered(
     ui: &mut egui::Ui,
     rect: egui::Rect,
     galley: std::sync::Arc<egui::Galley>,
@@ -73,7 +73,7 @@ pub fn paint_galley_centered(
 }
 
 /// Layout and paint a single-line glyph/text optically centered in `rect`.
-pub fn paint_text_centered(
+pub(crate) fn paint_text_centered(
     ui: &mut egui::Ui,
     rect: egui::Rect,
     text: impl Into<String>,

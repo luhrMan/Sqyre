@@ -7,7 +7,7 @@ use sqyre_domain::{CoordinateRef, PROGRAM_DELIMITER};
 use std::collections::HashMap;
 
 /// The coord picker list's [`ListView`] id (open groups, expand-all).
-pub fn coord_list_id(kind: CoordKind) -> egui::Id {
+pub(crate) fn coord_list_id(kind: CoordKind) -> egui::Id {
     egui::Id::new((
         "coord_ref_list",
         match kind {
@@ -19,7 +19,7 @@ pub fn coord_list_id(kind: CoordKind) -> egui::Id {
 
 /// Height the coord list takes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum CoordListHeight {
+pub(crate) enum CoordListHeight {
     /// Fill the rest of the host (picker panel).
     Fill,
     /// Hug the rows up to this many (inside another scroll, e.g. run prompt).
@@ -34,7 +34,7 @@ pub enum CoordListHeight {
     clippy::too_many_arguments,
     reason = "picker list: query, selection, kind, cells, scroll, and sizing in one paint"
 )]
-pub fn paint_coord_ref_list(
+pub(crate) fn paint_coord_ref_list(
     ui: &mut egui::Ui,
     paint: &mut CatalogPaint<'_>,
     search: &str,

@@ -9,7 +9,7 @@ use sqyre_persist::{
 };
 
 /// Primary-monitor desktop rect `(x, y, w, h)` for centering new overlay buttons.
-pub fn primary_overlay_screen_rect(catalog: &ProgramCatalog) -> (f32, f32, f32, f32) {
+pub(crate) fn primary_overlay_screen_rect(catalog: &ProgramCatalog) -> (f32, f32, f32, f32) {
     if let Some(r) = crate::host::get()
         .monitors()
         .preferred_rects()
@@ -35,7 +35,7 @@ pub fn primary_overlay_screen_rect(catalog: &ProgramCatalog) -> (f32, f32, f32, 
 }
 
 /// Centered default `(x, y)` for a new overlay button on the primary monitor.
-pub fn default_overlay_xy(catalog: &ProgramCatalog, index: usize) -> (f32, f32) {
+pub(crate) fn default_overlay_xy(catalog: &ProgramCatalog, index: usize) -> (f32, f32) {
     let (sx, sy, sw, sh) = primary_overlay_screen_rect(catalog);
     default_overlay_position(sx, sy, sw, sh, DEFAULT_OVERLAY_BUTTON_SIZE, index)
 }
@@ -85,7 +85,7 @@ impl DataEditor {
         }
     }
 
-    pub fn apply_overlay_update(&mut self, settings: &mut UserSettings, ppp: f32) {
+    pub(crate) fn apply_overlay_update(&mut self, settings: &mut UserSettings, ppp: f32) {
         let Some(id) = self.nav.selected_entity.clone() else {
             self.set_err("Select an overlay button first.");
             return;
@@ -149,7 +149,7 @@ impl DataEditor {
         }
     }
 
-    pub fn draw_overlay_icon_picker(
+    pub(crate) fn draw_overlay_icon_picker(
         &mut self,
         ctx: &egui::Context,
         settings: &mut UserSettings,

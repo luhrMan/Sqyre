@@ -51,7 +51,7 @@ pub(super) struct YamlContext {
     pub completion: Completion,
     pub query: String,
     /// Text from line start up to the key (`indent` or `indent- `); stub expansion reuses it.
-    pub line_prefix: String,
+    pub(crate) line_prefix: String,
 }
 
 /// One parsed source line.

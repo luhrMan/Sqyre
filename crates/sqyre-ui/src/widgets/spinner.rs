@@ -18,7 +18,7 @@ pub const SPINNER_TICK: std::time::Duration = std::time::Duration::from_millis(5
 /// where the glyph box goes (letterboxed to keep the S's aspect) — callers
 /// control the margin. Same per-pixel gate as the native raster, so the
 /// frames are identical. Shared with the native overlay busy indicator.
-pub fn paint_trace_spinner(ui: &mut egui::Ui, rect: egui::Rect, color: egui::Color32) {
+pub(crate) fn paint_trace_spinner(ui: &mut egui::Ui, rect: egui::Rect, color: egui::Color32) {
     let phase = ui.input(|i| i.time) as f32 * crate::theme::brand_s::SWEEP_PER_SEC;
     let tex = trace_frame_texture(ui, phase);
     let scale = (rect.width() / crate::theme::brand_s::GLYPH_W)
@@ -88,12 +88,12 @@ fn trace_frame_texture(ui: &egui::Ui, phase: f32) -> egui::TextureHandle {
 }
 
 /// Brand loading spinner sized like [`egui::Spinner`] (`interact_size.y`).
-pub fn brand_spinner(ui: &mut Ui) -> Response {
+pub(crate) fn brand_spinner(ui: &mut Ui) -> Response {
     brand_spinner_sized(ui, ui.spacing().interact_size.y)
 }
 
 /// Brand loading spinner at an explicit square side (points).
-pub fn brand_spinner_sized(ui: &mut Ui, side: f32) -> Response {
+pub(crate) fn brand_spinner_sized(ui: &mut Ui, side: f32) -> Response {
     let (rect, response) = ui.allocate_exact_size(egui::vec2(side, side), Sense::hover());
     response.widget_info(|| WidgetInfo::new(WidgetType::ProgressIndicator));
     if !ui.is_rect_visible(rect) {

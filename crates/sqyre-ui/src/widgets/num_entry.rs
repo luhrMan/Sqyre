@@ -30,7 +30,7 @@ const REPEAT_INTERVAL: f64 = 0.08;
 /// Builder mirrors the `DragValue` options used across the app; the steppers
 /// increment/decrement by [`Self::speed`] (1 when unset) clamped to
 /// [`Self::range`].
-pub struct NumEntry<'a, Num: egui::emath::Numeric> {
+pub(crate) struct NumEntry<'a, Num: egui::emath::Numeric> {
     value: &'a mut Num,
     speed: Option<f64>,
     range: Option<RangeInclusive<f64>>,
@@ -41,7 +41,7 @@ pub struct NumEntry<'a, Num: egui::emath::Numeric> {
 }
 
 /// Numeric entry box with trailing increment/decrement steppers.
-pub fn num_entry<Num: egui::emath::Numeric>(value: &mut Num) -> NumEntry<'_, Num> {
+pub(crate) fn num_entry<Num: egui::emath::Numeric>(value: &mut Num) -> NumEntry<'_, Num> {
     NumEntry {
         value,
         speed: None,
@@ -55,7 +55,7 @@ pub fn num_entry<Num: egui::emath::Numeric>(value: &mut Num) -> NumEntry<'_, Num
 
 impl<'a, Num: egui::emath::Numeric> NumEntry<'a, Num> {
     /// Drag speed and stepper increment (see [`egui::DragValue::speed`]).
-    pub fn speed(mut self, speed: impl Into<f64>) -> Self {
+    pub(crate) fn speed(mut self, speed: impl Into<f64>) -> Self {
         self.speed = Some(speed.into());
         self
     }
@@ -73,19 +73,19 @@ impl<'a, Num: egui::emath::Numeric> NumEntry<'a, Num> {
     }
 
     /// Suffix inside the entry box (see [`egui::DragValue::suffix`]).
-    pub fn suffix(mut self, suffix: impl IntoAtoms<'a>) -> Self {
+    pub(crate) fn suffix(mut self, suffix: impl IntoAtoms<'a>) -> Self {
         self.suffix = Some(suffix.into_atoms());
         self
     }
 
     /// Maximum decimals shown (see [`egui::DragValue::max_decimals`]).
-    pub fn max_decimals(mut self, max_decimals: usize) -> Self {
+    pub(crate) fn max_decimals(mut self, max_decimals: usize) -> Self {
         self.max_decimals = Some(max_decimals);
         self
     }
 
     /// Fixed decimals shown (see [`egui::DragValue::fixed_decimals`]).
-    pub fn fixed_decimals(mut self, num_decimals: usize) -> Self {
+    pub(crate) fn fixed_decimals(mut self, num_decimals: usize) -> Self {
         self.min_decimals = num_decimals;
         self.max_decimals = Some(num_decimals);
         self
@@ -156,7 +156,7 @@ impl<Num: egui::emath::Numeric> Widget for NumEntry<'_, Num> {
 
 /// Pure integer literal (no `{var}` / expressions) — string fields can only
 /// step while the text is a plain number.
-pub fn pure_i32(s: &str) -> Option<i32> {
+pub(crate) fn pure_i32(s: &str) -> Option<i32> {
     let t = s.trim();
     if t.is_empty() || sqyre_varref::contains(t) {
         return None;
@@ -166,7 +166,7 @@ pub fn pure_i32(s: &str) -> Option<i32> {
 
 /// Text margin reserving the stepper column inside a string field's
 /// [`egui::TextEdit`] (egui's default is `Margin::symmetric(4, 2)`).
-pub const TEXT_STEPPER_MARGIN: egui::Margin = egui::Margin {
+pub(crate) const TEXT_STEPPER_MARGIN: egui::Margin = egui::Margin {
     left: 4,
     right: 4 + STEPPER_W as i8 + STEPPER_INSET as i8,
     top: 2,
@@ -177,7 +177,7 @@ pub const TEXT_STEPPER_MARGIN: egui::Margin = egui::Margin {
 /// same column as the `DragValue` steppers. Active only while `value` is a
 /// pure integer (see [`pure_i32`]); steps clamp to `range`. `field_id` is the
 /// field's own id so sibling fields get distinct steppers.
-pub fn string_steppers(
+pub(crate) fn string_steppers(
     ui: &mut Ui,
     field_id: egui::Id,
     rect: egui::Rect,
@@ -232,7 +232,7 @@ pub fn string_steppers(
 }
 
 /// Rasterized S-stroke glyph for one stepper half, cached per `Context`.
-pub fn stepper_texture(ui: &Ui, up: bool) -> Option<TextureHandle> {
+pub(crate) fn stepper_texture(ui: &Ui, up: bool) -> Option<TextureHandle> {
     let id = egui::Id::new(("sqyre_num_entry_stepper", up));
     if let Some(tex) = ui.ctx().data_mut(|d| d.get_temp::<TextureHandle>(id)) {
         return Some(tex);
@@ -297,7 +297,7 @@ fn apply_step<Num: egui::emath::Numeric>(
 /// one line ([`egui::InputOptions::line_scroll_speed`]). Vertical wheel
 /// motion is consumed so a parent [`egui::ScrollArea`] stays put. Ctrl/Cmd
 /// scroll stays a zoom, and Shift scroll stays horizontal.
-pub fn scroll_steps(ui: &Ui, id: egui::Id, rect: egui::Rect) -> f64 {
+pub(crate) fn scroll_steps(ui: &Ui, id: egui::Id, rect: egui::Rect) -> f64 {
     let key = id.with("wheel");
     if !ui.is_enabled() || !ui.rect_contains_pointer(rect) {
         ui.ctx().data_mut(|d| d.remove::<f64>(key));
@@ -373,7 +373,7 @@ fn wheel_lines(
 ///
 /// State is `(press_time, ticks_fired)` in ctx temp data. `now < press` can
 /// only mean the clock restarted mid-hold; treat it as a fresh press.
-pub fn step_fires(ui: &Ui, response: &Response) -> f64 {
+pub(crate) fn step_fires(ui: &Ui, response: &Response) -> f64 {
     let state = ui.ctx().data(|d| d.get_temp::<(f64, u64)>(response.id));
     // egui stops reporting a held press as down-on a click-only widget once it
     // passes `Options::max_click_duration` (a press that old can't become a
@@ -435,7 +435,7 @@ pub fn step_fires(ui: &Ui, response: &Response) -> f64 {
 }
 
 /// Arrow keys on a focused stepper half (mirrors the DragValue's own ↑/↓).
-pub fn arrow_step(ui: &Ui, response: &Response, up: bool) -> bool {
+pub(crate) fn arrow_step(ui: &Ui, response: &Response, up: bool) -> bool {
     if !response.has_focus() {
         return false;
     }
@@ -444,7 +444,7 @@ pub fn arrow_step(ui: &Ui, response: &Response, up: bool) -> bool {
 }
 
 /// Largest aspect-preserving rect for the glyph inside `zone`, centered.
-pub fn glyph_rect(zone: egui::Rect, tex: &TextureHandle) -> egui::Rect {
+pub(crate) fn glyph_rect(zone: egui::Rect, tex: &TextureHandle) -> egui::Rect {
     let [tw, th] = tex.size();
     let aspect = tw as f32 / th as f32;
     let zone = zone.shrink2(egui::vec2(0.0, GLYPH_PAD));
@@ -519,7 +519,7 @@ fn steppers<Num: egui::emath::Numeric>(
 
 /// Paint the stepper column: hover wash + S-stroke glyphs at full opacity.
 /// Shared by [`num_entry`] fields and the image-preview coord chips.
-pub fn paint_steppers(
+pub(crate) fn paint_steppers(
     ui: &Ui,
     rect: egui::Rect,
     up_rect: egui::Rect,

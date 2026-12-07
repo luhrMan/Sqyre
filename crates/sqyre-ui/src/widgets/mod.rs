@@ -5,29 +5,31 @@ pub mod context_menu;
 pub mod controls;
 pub mod empty_state;
 pub mod fields;
-pub mod image_view;
-pub mod match_settings;
+pub(crate) mod image_view;
+pub(crate) mod match_settings;
 pub mod minimal_toggle;
 pub mod nav;
-pub mod num_entry;
+pub(crate) mod num_entry;
 mod spinner;
 pub mod status_banner;
 pub mod tags;
-#[cfg(any(test, feature = "test-util"))]
-pub mod test_util;
+#[cfg(test)]
+pub(crate) mod test_util;
 
-pub use action_icons::{action_glyph_font, action_icon_side, VectorIcon};
-pub use context_menu::{
+pub(crate) use action_icons::{action_glyph_font, action_icon_side, VectorIcon};
+pub(crate) use context_menu::{
     context_menu_popup, menu_item_danger, parent_popup, rect_context_menu, rect_danger_menu,
-    register_nested_popup, response_context_menu, response_danger_menu, row_context_menu,
+    register_nested_popup, response_context_menu,
 };
-pub use controls::{
-    add_button, entity_pick_button, error_badge, error_icon, image_icon_button,
-    mouse_button_picker, pick_icon_button, press_state_column, press_state_toggle,
-    record_icon_button, remove_icon_button, warn_badge, warn_icon,
+pub use controls::error_icon;
+pub(crate) use controls::{
+    add_button, entity_pick_button, error_badge, image_icon_button, mouse_button_picker,
+    pick_icon_button, press_state_column, press_state_toggle, record_icon_button,
+    remove_icon_button, warn_badge, warn_icon,
 };
-pub use empty_state::{empty_state, list_vacancy, list_vacancy_copy, EmptyCta, EmptyStateAction};
-pub use fields::{
+pub use empty_state::{empty_state, EmptyCta, EmptyStateAction};
+pub(crate) use empty_state::{list_vacancy, list_vacancy_copy};
+pub(crate) use fields::{
     combo_condition_operator, combo_enum, combo_str, combo_str_labeled, drag_field,
     drag_field_enabled, fill_row, hint_labeled_text_edit, labeled_searchable_combo,
     name_edit_width, name_text_field, num_text_edit, num_text_field_opts, reset_focus_search,
@@ -35,14 +37,13 @@ pub use fields::{
     HintLabeledEditOpts, NumFieldOpts, SearchFieldOpts, SearchTrailing, SearchableComboOpts,
     TextFieldOpts, W_TEXT, W_VAR,
 };
-pub use match_settings::configure_match_blur_drag;
-pub use num_entry::{num_entry, NumEntry};
-pub use spinner::{
-    brand_spinner, brand_spinner_sized, loading_line, paint_trace_spinner, SPINNER_TICK,
-};
-pub use tags::{tag_chip_editor, tag_chip_list, tag_draft_editor, TagChipOptions};
+pub(crate) use match_settings::configure_match_blur_drag;
+pub(crate) use num_entry::{num_entry, NumEntry};
+pub(crate) use spinner::{brand_spinner, paint_trace_spinner};
+pub use spinner::{loading_line, SPINNER_TICK};
+pub(crate) use tags::{tag_chip_editor, tag_chip_list, tag_draft_editor, TagChipOptions};
 
-pub use nav::{sqyre_frameless_button, sqyre_frameless_button_selected};
+pub(crate) use nav::{sqyre_frameless_button, sqyre_frameless_button_selected};
 
 // Scroll helpers + `SCROLL_SOURCE` + `with_item_spacing` removed; use raw
 // `egui::ScrollArea` and egui default spacing. Re-introduce per role later.
@@ -52,7 +53,7 @@ pub use nav::{sqyre_frameless_button, sqyre_frameless_button_selected};
 /// `with_layout(right_to_left)` would report the whole offered width as
 /// `min_size`, stretching auto-sized dialogs; painting into a floating child
 /// anchors buttons to the right edge while the row stays as wide as content.
-pub fn right_button_row(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui)) {
+pub(crate) fn right_button_row(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui)) {
     // Clip is paint bound, `max_rect` layout bound.
     let right = ui.max_rect().right().min(ui.clip_rect().right());
     let h = ui.spacing().interact_size.y;
@@ -71,7 +72,7 @@ pub fn right_button_row(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui)) {
 
 /// Outcome of a confirm + cancel row.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ConfirmCancel {
+pub(crate) enum ConfirmCancel {
     None,
     Confirm,
     Cancel,
@@ -79,7 +80,7 @@ pub enum ConfirmCancel {
 
 /// Visual role for a confirm-choice button.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ConfirmKind {
+pub(crate) enum ConfirmKind {
     /// Neutral primary (Overwrite, Yes, Add, …).
     Primary,
     /// Destructive primary (Delete, …).
@@ -88,7 +89,7 @@ pub enum ConfirmKind {
 
 /// Outcome of a multi-choice confirm row (Cancel + labeled choices).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ConfirmChoice {
+pub(crate) enum ConfirmChoice {
     None,
     Cancel,
     /// Index into the choices slice.
@@ -97,7 +98,7 @@ pub enum ConfirmChoice {
 
 /// Consume Esc only when `ui` is in the top window / popup (or a tooltip), so one
 /// press closes one surface instead of whichever window painted first.
-pub fn consume_escape(ui: &mut egui::Ui) -> bool {
+pub(crate) fn consume_escape(ui: &mut egui::Ui) -> bool {
     crate::layout::focus_nav::is_top_layer(ui.ctx(), ui.layer_id())
         && ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape))
 }
@@ -105,7 +106,7 @@ pub fn consume_escape(ui: &mut egui::Ui) -> bool {
 /// Esc → cancel; Enter → confirm for top-level confirm popups. Keys are
 /// consumed so they do not leak. Enter only when confirm is top window and no
 /// focused widget inside it owns the key.
-pub fn poll_confirm_keys(ui: &mut egui::Ui) -> ConfirmCancel {
+pub(crate) fn poll_confirm_keys(ui: &mut egui::Ui) -> ConfirmCancel {
     if consume_escape(ui) {
         ConfirmCancel::Cancel
     } else if crate::layout::focus_nav::is_top_layer(ui.ctx(), ui.layer_id())
@@ -131,7 +132,11 @@ fn confirm_button(ui: &mut egui::Ui, label: &str, kind: ConfirmKind) -> egui::Re
 /// reads as no / yes. `confirm_label` is the action verb (**Delete**,
 /// **Overwrite**, …), kept as the check button's hover text and AccessKit name.
 /// `Enter` confirms and `Esc` cancels.
-pub fn confirm_cancel_row(ui: &mut egui::Ui, confirm_label: &str, ready: bool) -> ConfirmCancel {
+pub(crate) fn confirm_cancel_row(
+    ui: &mut egui::Ui,
+    confirm_label: &str,
+    ready: bool,
+) -> ConfirmCancel {
     let mut out = ConfirmCancel::None;
     right_button_row(ui, |ui| {
         // Confirm (click + Enter) is gated on `ready`; Cancel / Esc always work.
@@ -157,7 +162,7 @@ pub fn confirm_cancel_row(ui: &mut egui::Ui, confirm_label: &str, ready: bool) -
 /// Cancel + one or more labeled choice buttons, right-aligned.
 ///
 /// `Esc` → Cancel. `Enter` → `enter_choice` when `Some`.
-pub fn confirm_choice_row(
+pub(crate) fn confirm_choice_row(
     ui: &mut egui::Ui,
     choices: &[(&str, ConfirmKind)],
     enter_choice: Option<usize>,
@@ -189,7 +194,7 @@ pub fn confirm_choice_row(
 
 /// Outcome of a Save row.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum SaveCancel {
+pub(crate) enum SaveCancel {
     None,
     Save,
     Cancel,
@@ -216,7 +221,7 @@ fn poll_save_keys(ui: &mut egui::Ui, save_enabled: bool) -> SaveCancel {
 ///
 /// Save glows while `save_enabled` (dirty pending work). `Esc` cancels; `Enter`
 /// saves only when `save_enabled` and egui is not routing keys to a text field.
-pub fn save_row(ui: &mut egui::Ui, save_enabled: bool) -> SaveCancel {
+pub(crate) fn save_row(ui: &mut egui::Ui, save_enabled: bool) -> SaveCancel {
     paint_save_row(ui, save_enabled).0
 }
 
@@ -246,36 +251,40 @@ fn icon_button_took_pointer_id() -> egui::Id {
 
 /// Mark an icon button as owning the current press so a paired label does not
 /// forward focus into its value slot.
-pub fn note_icon_button_took_pointer(ui: &egui::Ui) {
+pub(crate) fn note_icon_button_took_pointer(ui: &egui::Ui) {
     ui.ctx()
         .data_mut(|d| d.insert_temp(icon_button_took_pointer_id(), true));
 }
 
-pub fn clear_icon_button_took_pointer(ui: &egui::Ui) {
+pub(crate) fn clear_icon_button_took_pointer(ui: &egui::Ui) {
     ui.ctx()
         .data_mut(|d| d.remove_temp::<bool>(icon_button_took_pointer_id()));
 }
 
-pub fn take_icon_button_took_pointer(ui: &egui::Ui) -> bool {
+pub(crate) fn take_icon_button_took_pointer(ui: &egui::Ui) -> bool {
     ui.ctx()
         .data_mut(|d| d.remove_temp::<bool>(icon_button_took_pointer_id()))
         .unwrap_or(false)
 }
 
-pub fn icon_btn_font(ui: &egui::Ui) -> egui::FontId {
+pub(crate) fn icon_btn_font(ui: &egui::Ui) -> egui::FontId {
     egui::TextStyle::Button.resolve(ui.style())
 }
 
 /// Square side for icon-only buttons — sized like a single-line entry box
 /// (`TextEdit` = Body row height + `symmetric(4,2)` margins) so buttons and
 /// fields sharing a row read at the same height at every Font size.
-pub fn icon_btn_side(ui: &egui::Ui) -> f32 {
+pub(crate) fn icon_btn_side(ui: &egui::Ui) -> f32 {
     let margin = egui::Margin::symmetric(4, 2);
     ui.text_style_height(&egui::TextStyle::Body) + f32::from(margin.top) + f32::from(margin.bottom)
 }
 
 /// High-contrast focus ring for custom painted controls (Tab / AccessKit focus).
-pub fn paint_keyboard_focus_ring(ui: &egui::Ui, rect: egui::Rect, response: &egui::Response) {
+pub(crate) fn paint_keyboard_focus_ring(
+    ui: &egui::Ui,
+    rect: egui::Rect,
+    response: &egui::Response,
+) {
     if !response.has_focus() {
         return;
     }
@@ -289,7 +298,7 @@ pub fn paint_keyboard_focus_ring(ui: &egui::Ui, rect: egui::Rect, response: &egu
 
 /// Hover and press fill for icon buttons. Resting and disabled glyphs stay bare.
 /// Keyboard focus is painted once by [`paint_keyboard_focus_ring`].
-pub fn paint_icon_button_chrome(ui: &egui::Ui, rect: egui::Rect, response: &egui::Response) {
+pub(crate) fn paint_icon_button_chrome(ui: &egui::Ui, rect: egui::Rect, response: &egui::Response) {
     if !response.enabled() {
         return;
     }
@@ -315,13 +324,13 @@ pub fn paint_icon_button_chrome(ui: &egui::Ui, rect: egui::Rect, response: &egui
 }
 
 /// Named font family for Phosphor Fill (outline Regular stays on Proportional).
-pub const PHOSPHOR_FILL_FAMILY: &str = "phosphor-fill";
+pub(crate) const PHOSPHOR_FILL_FAMILY: &str = "phosphor-fill";
 
 /// Icon-only on/off toggle: outline glyph when off, filled glyph when on.
 ///
 /// `tip` is the AccessKit name and hover text. Returns a response whose
 /// `changed()` is true when the user toggled `selected`.
-pub fn icon_toggle(
+pub(crate) fn icon_toggle(
     ui: &mut egui::Ui,
     selected: &mut bool,
     tip: &str,
@@ -367,11 +376,11 @@ pub fn icon_toggle(
 }
 
 /// [`icon_toggle`] as a [`egui::Widget`] — see [`IconButton`].
-pub struct IconToggle<'a> {
+pub(crate) struct IconToggle<'a> {
     pub selected: &'a mut bool,
     pub tip: &'a str,
-    pub outline_glyph: &'a str,
-    pub filled_glyph: &'a str,
+    pub(crate) outline_glyph: &'a str,
+    pub(crate) filled_glyph: &'a str,
 }
 
 impl<'a> IconToggle<'a> {
@@ -407,13 +416,13 @@ impl egui::Widget for IconToggle<'_> {
 /// (`frame_when_inactive(false)`).
 ///
 /// `tip` is the AccessKit name and hover text (required for actionable icons).
-pub fn icon_button(ui: &mut egui::Ui, glyph: &str, tip: &str) -> egui::Response {
+pub(crate) fn icon_button(ui: &mut egui::Ui, glyph: &str, tip: &str) -> egui::Response {
     icon_button_inner(ui, glyph, tip, None)
 }
 
 /// Red `✕` — cancel / dismiss / abort (dialog no, close a floater, disarm a
 /// picker). `tip` names what is cancelled.
-pub fn cancel_icon_button(ui: &mut egui::Ui, tip: &str) -> egui::Response {
+pub(crate) fn cancel_icon_button(ui: &mut egui::Ui, tip: &str) -> egui::Response {
     icon_button_inner(
         ui,
         egui_phosphor::regular::X,
@@ -424,7 +433,7 @@ pub fn cancel_icon_button(ui: &mut egui::Ui, tip: &str) -> egui::Response {
 
 /// Red eraser — empties a field, selection, filter, or binding. `tip` names
 /// what is cleared. Cancel / dismiss stays [`cancel_icon_button`].
-pub fn clear_icon_button(ui: &mut egui::Ui, tip: &str) -> egui::Response {
+pub(crate) fn clear_icon_button(ui: &mut egui::Ui, tip: &str) -> egui::Response {
     icon_button_inner(
         ui,
         egui_phosphor::regular::ERASER,
@@ -436,7 +445,7 @@ pub fn clear_icon_button(ui: &mut egui::Ui, tip: &str) -> egui::Response {
 /// Green `✓` — the yes side of confirm rows (`no` is [`cancel_icon_button`]).
 /// `tip` keeps the action verb ("Delete", "Overwrite", …) as the AccessKit
 /// name and hover text.
-pub fn confirm_icon_button(ui: &mut egui::Ui, tip: &str) -> egui::Response {
+pub(crate) fn confirm_icon_button(ui: &mut egui::Ui, tip: &str) -> egui::Response {
     icon_button_inner(
         ui,
         egui_phosphor::regular::CHECK,
@@ -445,7 +454,7 @@ pub fn confirm_icon_button(ui: &mut egui::Ui, tip: &str) -> egui::Response {
     )
 }
 
-pub fn icon_button_inner(
+pub(crate) fn icon_button_inner(
     ui: &mut egui::Ui,
     glyph: &str,
     tip: &str,
@@ -473,7 +482,7 @@ pub fn icon_button_inner(
 /// [`egui::Ui::add_enabled`] requires. (`add_enabled_ui` wraps content in a
 /// scope child that owns the rest of a wrapping row, so a single disabled icon
 /// could never move to the next row and painted past the clip.)
-pub struct IconButton<'a> {
+pub(crate) struct IconButton<'a> {
     pub glyph: &'a str,
     pub tip: &'a str,
     pub color: Option<egui::Color32>,
@@ -498,7 +507,7 @@ const GLOW_FRAME: std::time::Duration = std::time::Duration::from_millis(50);
 ///
 /// Schedules the next frame only while the viewport is focused and not minimized;
 /// otherwise the glow freezes until something else repaints.
-pub fn glow_pulse(ui: &egui::Ui) -> f32 {
+pub(crate) fn glow_pulse(ui: &egui::Ui) -> f32 {
     let (t, visible) = ui.input(|i| {
         let vp = i.viewport();
         (
@@ -513,7 +522,7 @@ pub fn glow_pulse(ui: &egui::Ui) -> f32 {
 }
 
 /// [`glow_pulse`] while `animate`, else a steady full glow that schedules no repaints.
-pub fn glow_pulse_if(ui: &egui::Ui, animate: bool) -> f32 {
+pub(crate) fn glow_pulse_if(ui: &egui::Ui, animate: bool) -> f32 {
     if animate {
         glow_pulse(ui)
     } else {
@@ -525,7 +534,7 @@ pub fn glow_pulse_if(ui: &egui::Ui, animate: bool) -> f32 {
 ///
 /// Filled (not concentric `rect_stroke`s) so epaint stroke tessellation cannot
 /// leave a midline seam.
-pub fn glow_halo_shapes(
+pub(crate) fn glow_halo_shapes(
     rect: egui::Rect,
     rounding: egui::CornerRadius,
     color: egui::Color32,
@@ -558,7 +567,7 @@ pub fn glow_halo_shapes(
 ///
 /// Disabled state matches a normal `add_enabled(false, …)` icon button. The glow
 /// holds steady and only pulses (see [`glow_pulse`]) while hovered.
-pub fn dirty_action_button(ui: &mut egui::Ui, tip: &str, enabled: bool) -> egui::Response {
+pub(crate) fn dirty_action_button(ui: &mut egui::Ui, tip: &str, enabled: bool) -> egui::Response {
     let glyph = egui_phosphor::regular::FLOPPY_DISK;
     if !enabled {
         return ui.add_enabled(false, IconButton::new(glyph, tip, None));

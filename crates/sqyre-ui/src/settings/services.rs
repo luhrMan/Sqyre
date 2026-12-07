@@ -28,7 +28,7 @@ pub enum UpdatePhase {
 
 impl UpdatePhase {
     /// A check or download is running.
-    pub fn is_working(&self) -> bool {
+    pub(crate) fn is_working(&self) -> bool {
         matches!(self, Self::Checking | Self::Downloading { .. })
     }
 }
@@ -45,9 +45,11 @@ pub trait Updater {
 }
 
 /// Updater for builds without self-update (tests, editor-only builds).
+#[cfg(test)]
 #[derive(Debug, Default)]
-pub struct NoUpdater;
+pub(crate) struct NoUpdater;
 
+#[cfg(test)]
 impl Updater for NoUpdater {
     fn version(&self) -> &str {
         "0.0.0-dev"

@@ -15,7 +15,12 @@ use sqyre_hotkeys::{format_hotkey, HotkeyTrigger};
 use sqyre_persist::CatalogView;
 
 /// Compact toolbar control: icon glyph + hover label.
-pub fn toolbar_icon(ui: &mut egui::Ui, glyph: &str, tip: &str, enabled: bool) -> egui::Response {
+pub(crate) fn toolbar_icon(
+    ui: &mut egui::Ui,
+    glyph: &str,
+    tip: &str,
+    enabled: bool,
+) -> egui::Response {
     toolbar_icon_colored(ui, glyph, tip, enabled, None)
 }
 

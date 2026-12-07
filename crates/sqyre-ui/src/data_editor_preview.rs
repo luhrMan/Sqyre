@@ -2,7 +2,6 @@ use crate::icon_cache::IconCache;
 use crate::text::elide::single_line_galley;
 use crate::theme;
 use crate::widgets::image_view::{self, ImageViewTransform};
-use egui;
 use sqyre_domain::{KnownVariableNames, ScalarValue};
 use sqyre_persist::ProgramSearchArea;
 use sqyre_validate::EntryValidation;
@@ -11,14 +10,14 @@ use sqyre_validate::EntryValidation;
 /// recording is armed — the app is not the click target then; Esc cancels (see
 /// `ScreenClickBridge::status_label`).
 #[derive(Clone, Copy)]
-pub struct RecordFloater<'a> {
+pub(crate) struct RecordFloater<'a> {
     pub tip: &'a str,
     pub enabled: bool,
 }
 
 /// Which floater buttons fired this frame.
 #[derive(Clone, Copy, Default)]
-pub struct FloaterClicks {
+pub(crate) struct FloaterClicks {
     /// Refresh — reload the texture / re-capture.
     pub refresh: bool,
     /// Record — arm a screen-click recording.
@@ -29,7 +28,7 @@ pub struct FloaterClicks {
 /// top-left corner. `refresh` hides the button for previews with nothing to
 /// reload (atlas); `fit_tip` names the surface ("Fit image in viewport" /
 /// "Fit plane in viewport"); `record` appends the screen-record arm.
-pub fn paint_preview_floaters(
+pub(crate) fn paint_preview_floaters(
     ui: &mut egui::Ui,
     rect: egui::Rect,
     refresh: bool,
@@ -130,7 +129,7 @@ pub fn paint_preview_floaters(
 }
 
 #[derive(Clone, Copy)]
-pub enum CardinalEdge {
+pub(crate) enum CardinalEdge {
     Top,
     Bottom,
     Left,
@@ -144,7 +143,7 @@ pub enum CardinalEdge {
     clippy::too_many_arguments,
     reason = "chip overlays one preview edge with edit + validation"
 )]
-pub fn paint_preview_coord_chip(
+pub(crate) fn paint_preview_coord_chip(
     ui: &mut egui::Ui,
     preview: egui::Rect,
     edge: CardinalEdge,
@@ -369,11 +368,11 @@ pub fn paint_preview_coord_chip(
     }
 }
 
-pub fn variant_name_from_path(path: &std::path::Path, item: &str) -> String {
+pub(crate) fn variant_name_from_path(path: &std::path::Path, item: &str) -> String {
     sqyre_domain::variant_name_from_path(path, item)
 }
 
-pub fn variant_display_label(name: &str) -> &str {
+pub(crate) fn variant_display_label(name: &str) -> &str {
     if name.is_empty() {
         "(default)"
     } else {
@@ -381,13 +380,13 @@ pub fn variant_display_label(name: &str) -> &str {
     }
 }
 
-pub fn fit_thumbnail(w: f32, h: f32) -> egui::Vec2 {
+pub(crate) fn fit_thumbnail(w: f32, h: f32) -> egui::Vec2 {
     const MAX: f32 = 96.0;
     image_view::fit_in_box_no_upscale(w, h, MAX, MAX)
 }
 
 /// Exclusive `[lx, rx) × [ty, by)` size in pixels.
-pub fn exclusive_pixel_size(lx: i32, ty: i32, rx: i32, by: i32) -> Option<(i32, i32)> {
+pub(crate) fn exclusive_pixel_size(lx: i32, ty: i32, rx: i32, by: i32) -> Option<(i32, i32)> {
     let (lx, rx) = if lx <= rx { (lx, rx) } else { (rx, lx) };
     let (ty, by) = if ty <= by { (ty, by) } else { (by, ty) };
     let w = rx - lx;
@@ -395,7 +394,7 @@ pub fn exclusive_pixel_size(lx: i32, ty: i32, rx: i32, by: i32) -> Option<(i32, 
     (w > 0 && h > 0).then_some((w, h))
 }
 
-pub fn pixel_size_text(w: i32, h: i32) -> String {
+pub(crate) fn pixel_size_text(w: i32, h: i32) -> String {
     format!("{w}×{h} px")
 }
 
@@ -410,7 +409,7 @@ fn literal_i32(v: &ScalarValue) -> Option<i32> {
         .or_else(|| t.parse::<f64>().ok().map(|f| f as i32))
 }
 
-pub fn search_area_pixel_size(sa: &ProgramSearchArea) -> Option<(i32, i32)> {
+pub(crate) fn search_area_pixel_size(sa: &ProgramSearchArea) -> Option<(i32, i32)> {
     exclusive_pixel_size(
         literal_i32(&sa.left_x)?,
         literal_i32(&sa.top_y)?,
@@ -420,7 +419,7 @@ pub fn search_area_pixel_size(sa: &ProgramSearchArea) -> Option<(i32, i32)> {
 }
 
 /// First-cell exclusive size for a `rows`×`cols` split of `area_w`×`area_h`.
-pub fn collection_cell_pixel_size(
+pub(crate) fn collection_cell_pixel_size(
     area_w: i32,
     area_h: i32,
     rows: i32,
@@ -431,7 +430,7 @@ pub fn collection_cell_pixel_size(
     exclusive_pixel_size(lx, ty, rx, by)
 }
 
-pub fn area_size_from_opts(
+pub(crate) fn area_size_from_opts(
     left: Option<i32>,
     top: Option<i32>,
     right: Option<i32>,
@@ -440,7 +439,7 @@ pub fn area_size_from_opts(
     exclusive_pixel_size(left?, top?, right?, bottom?)
 }
 
-pub fn paint_search_area_preview_sizes(
+pub(crate) fn paint_search_area_preview_sizes(
     ui: &egui::Ui,
     viewport: egui::Rect,
     left: Option<i32>,
@@ -487,7 +486,7 @@ fn paint_preview_size_badge(ui: &egui::Ui, viewport: egui::Rect, lines: &[String
 }
 
 /// 1px dim gold border around a Data Editor image preview.
-pub fn paint_preview_frame(painter: &egui::Painter, rect: egui::Rect) {
+pub(crate) fn paint_preview_frame(painter: &egui::Painter, rect: egui::Rect) {
     painter.rect_stroke(
         rect,
         0.0,
@@ -502,7 +501,7 @@ pub fn paint_preview_frame(painter: &egui::Painter, rect: egui::Rect) {
 /// the panel is placed under it, which is off the bottom of a phone. The icon
 /// senses clicks so a finger press counts — a hover-only widget is not hovered
 /// while the finger is down, and the tip closes again on release.
-pub fn attach_preview_error_icon(ui: &mut egui::Ui, rect: egui::Rect, err: &str) {
+pub(crate) fn attach_preview_error_icon(ui: &mut egui::Ui, rect: egui::Rect, err: &str) {
     crate::theme::paint_text_centered(
         ui,
         rect,
@@ -531,7 +530,7 @@ pub fn attach_preview_error_icon(ui: &mut egui::Ui, rect: egui::Rect, err: &str)
     crate::widgets::controls::reveal_status_tip(ui, &resp, err);
 }
 
-pub fn show_file_hover(
+pub(crate) fn show_file_hover(
     ui: &mut egui::Ui,
     response: &egui::Response,
     icons: &mut IconCache,
@@ -573,11 +572,16 @@ pub fn show_file_hover(
 const FIT_PANEL_MAX_W: f32 = 340.0;
 const FIT_PANEL_MAX_H: f32 = 240.0;
 
-pub fn fit_panel(w: f32, h: f32) -> egui::Vec2 {
+pub(crate) fn fit_panel(w: f32, h: f32) -> egui::Vec2 {
     image_view::fit_in_box_no_upscale(w, h, FIT_PANEL_MAX_W, FIT_PANEL_MAX_H)
 }
 
-pub fn paint_grid_overlay_painter(painter: &egui::Painter, rect: egui::Rect, rows: i32, cols: i32) {
+pub(crate) fn paint_grid_overlay_painter(
+    painter: &egui::Painter,
+    rect: egui::Rect,
+    rows: i32,
+    cols: i32,
+) {
     if !rect.is_positive() {
         return;
     }
@@ -657,14 +661,14 @@ fn atlas_plane_desktop_bounds(
 
 /// Right-click action on one atlas collection, in the member list or on the plane.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum AtlasMemberMenuAction {
+pub(crate) enum AtlasMemberMenuAction {
     Edit,
     ToggleEnabled,
     Delete,
 }
 
 /// Menu shared by an atlas member row and a collection rectangle on the plane.
-pub fn atlas_member_menu(ui: &mut egui::Ui, enabled: bool) -> Option<AtlasMemberMenuAction> {
+pub(crate) fn atlas_member_menu(ui: &mut egui::Ui, enabled: bool) -> Option<AtlasMemberMenuAction> {
     if ui.add_enabled(true, egui::Button::new("Edit")).clicked() {
         return Some(AtlasMemberMenuAction::Edit);
     }
@@ -683,7 +687,7 @@ pub fn atlas_member_menu(ui: &mut egui::Ui, enabled: bool) -> Option<AtlasMember
 }
 
 /// One draft member passed into the atlas plane.
-pub struct AtlasPreviewMember<'a> {
+pub(crate) struct AtlasPreviewMember<'a> {
     pub name: &'a str,
     pub kind: sqyre_domain::AtlasMemberKind,
     pub enabled: bool,
@@ -716,7 +720,7 @@ fn enabled_layout_nodes(
 ///
 /// Disabled members stay on the plane but are left out of [`AtlasLayout`], so
 /// neighbor arrows connect around them. Returns a right-click menu pick.
-pub fn paint_zoomable_atlas_preview(
+pub(crate) fn paint_zoomable_atlas_preview(
     ui: &mut egui::Ui,
     icons: &mut IconCache,
     catalog: sqyre_persist::CatalogView<'_>,

@@ -8,10 +8,13 @@
 use std::cell::RefCell;
 use std::hash::Hash;
 
-use egui_ltreeview::{Action, DirPosition, NodeBuilder, TreeView, TreeViewBuilder, TreeViewState};
+use egui_ltreeview::{Action, NodeBuilder, TreeView, TreeViewBuilder, TreeViewState};
 
 /// Row key bound: cheap to clone, comparable, storable in egui memory.
-pub trait ListKey: Clone + Eq + Hash + std::fmt::Debug + Send + Sync + 'static {}
+pub(crate) trait ListKey:
+    Clone + Eq + Hash + std::fmt::Debug + Send + Sync + 'static
+{
+}
 impl<T: Clone + Eq + Hash + std::fmt::Debug + Send + Sync + 'static> ListKey for T {}
 
 /// Tree node id: a group header (slash path) or a caller row.
@@ -27,7 +30,7 @@ enum Node<K> {
 
 /// Row density; a list uses one size for every row.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum RowSize {
+pub(crate) enum RowSize {
     /// Text rows ([`crate::layout::metrics::list_row_height`]).
     #[default]
     Compact,
@@ -48,7 +51,7 @@ impl RowSize {
 /// Row order: case-insensitive by label, or the caller's order (ranked / logical /
 /// chronological). Groups follow the same rule.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum ListOrder {
+pub(crate) enum ListOrder {
     #[default]
     ByLabel,
     Given,
@@ -56,7 +59,7 @@ pub enum ListOrder {
 
 /// Leading row content.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub enum RowLeading {
+pub(crate) enum RowLeading {
     /// Phosphor glyph.
     Icon(&'static str),
     /// Square thumbnail sized to the row.
@@ -65,14 +68,14 @@ pub enum RowLeading {
 
 /// Corner badge on a row.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum RowBadge {
+pub(crate) enum RowBadge {
     Warn,
     Error,
 }
 
 /// One row, as data.
 #[derive(Clone, Debug)]
-pub struct ListRow<K> {
+pub(crate) struct ListRow<K> {
     pub key: K,
     pub label: String,
     keywords: Vec<String>,
@@ -102,7 +105,8 @@ impl<K> ListRow<K> {
     }
 
     /// This row's group path, if any.
-    pub fn group_path(&self) -> Option<&str> {
+    #[cfg(test)]
+    pub(crate) fn group_path(&self) -> Option<&str> {
         self.group.as_deref()
     }
 
@@ -113,7 +117,10 @@ impl<K> ListRow<K> {
     }
 
     /// Extra search terms besides the label.
-    pub fn keywords<S: Into<String>>(mut self, keywords: impl IntoIterator<Item = S>) -> Self {
+    pub(crate) fn keywords<S: Into<String>>(
+        mut self,
+        keywords: impl IntoIterator<Item = S>,
+    ) -> Self {
         self.keywords = keywords.into_iter().map(Into::into).collect();
         self
     }
@@ -143,7 +150,7 @@ impl<K> ListRow<K> {
     }
 
     /// Weak right-aligned text (hotkey, count).
-    pub fn trailing(mut self, text: impl Into<String>) -> Self {
+    pub(crate) fn trailing(mut self, text: impl Into<String>) -> Self {
         self.trailing = Some(text.into());
         self
     }
@@ -161,7 +168,7 @@ impl<K> ListRow<K> {
 
     /// Whether this row passes the filter `q` on its own (label, keywords,
     /// or caller match; group-path hits aside).
-    pub fn matches_query(&self, q: &str) -> bool {
+    pub(crate) fn matches_query(&self, q: &str) -> bool {
         self.matches(q)
     }
 
@@ -181,43 +188,19 @@ impl<K> ListRow<K> {
 
 /// What happened this frame.
 #[derive(Debug, PartialEq)]
-pub struct ListResponse<K, A> {
-    /// Primary row of a selection the user changed (click or keys); the
-    /// last of [`Self::selection`]. Single-select callers store this.
+pub(crate) struct ListResponse<K, A> {
+    /// Row the user selected this frame (click or keys).
     pub selected: Option<K>,
-    /// Full new selection when the user changed it (multi-select callers).
-    pub selection: Option<Vec<K>>,
     /// Row the pointer clicked this frame (even if it was already selected).
     pub clicked: Option<K>,
     /// Enter / double click on a row.
-    pub activated: Option<K>,
+    pub(crate) activated: Option<K>,
     /// Context-menu result.
     pub action: Option<A>,
     /// Group header clicked in a [`ListView::select_groups`] list.
-    pub group_clicked: Option<String>,
-    /// Rows the user dropped somewhere ([`ListView::drag`]); caller applies it.
-    pub moved: Option<ListMove<K>>,
+    pub(crate) group_clicked: Option<String>,
     /// Rows shown under the current filter.
     pub visible: usize,
-}
-
-/// A finished drag: `rows` dropped into `group` (`None` = top level) at `at`.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct ListMove<K> {
-    pub rows: Vec<K>,
-    pub group: Option<String>,
-    pub at: ListDrop<K>,
-}
-
-/// Where inside the target group the dragged rows land.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum ListDrop<K> {
-    First,
-    Last,
-    BeforeRow(K),
-    AfterRow(K),
-    BeforeGroup(String),
-    AfterGroup(String),
 }
 
 type RowMenu<'a, K, A> = Box<dyn FnMut(&mut egui::Ui, &K) -> Option<A> + 'a>;
@@ -229,23 +212,20 @@ type GroupIconsFn<'a> = dyn Fn(&str) -> Vec<egui::TextureId> + 'a;
 type GroupIcons<'a> = Box<GroupIconsFn<'a>>;
 
 /// **The** list constructor. See the module docs.
-pub struct ListView<'a, K, A = ()> {
+pub(crate) struct ListView<'a, K, A = ()> {
     id: egui::Id,
     size: RowSize,
     order: ListOrder,
     query: &'a str,
     noun: &'a str,
-    selection: Vec<K>,
-    multi: bool,
+    selected: Option<K>,
     keys: bool,
     row_menu: Option<RowMenu<'a, K, A>>,
-    group_menu: Option<GroupMenu<'a, A>>,
     group_trailing: Option<GroupMenu<'a, A>>,
     group_icons: Option<GroupIcons<'a>>,
     compact_groups: bool,
     groups_open: bool,
     separators: bool,
-    drag: bool,
     row_leading: Option<RowLeadingFn<'a, K>>,
     row_trailing: Option<RowTrailingFn<'a, K, A>>,
     row_hover: Option<RowHoverFn<'a, K>>,
@@ -267,17 +247,14 @@ impl<'a, K: ListKey, A> ListView<'a, K, A> {
             order: ListOrder::ByLabel,
             query: "",
             noun,
-            selection: Vec::new(),
-            multi: false,
+            selected: None,
             keys: false,
             row_menu: None,
-            group_menu: None,
             group_trailing: None,
             group_icons: None,
             compact_groups: false,
             groups_open: true,
             separators: false,
-            drag: false,
             row_leading: None,
             row_trailing: None,
             row_hover: None,
@@ -293,7 +270,7 @@ impl<'a, K: ListKey, A> ListView<'a, K, A> {
 
     /// Groups open by default even when [`Self::groups_open`] is false (e.g.
     /// the latest log attempt). A user toggle still wins for the session.
-    pub fn open_groups(mut self, paths: Vec<String>) -> Self {
+    pub(crate) fn open_groups(mut self, paths: Vec<String>) -> Self {
         self.open_groups = paths;
         self
     }
@@ -301,28 +278,28 @@ impl<'a, K: ListKey, A> ListView<'a, K, A> {
     /// Take the rows' natural height instead of scrolling inside the given
     /// space — for a list inside a host's own scroll (e.g. the action logs,
     /// which also hold a card gallery and stick to the bottom).
-    pub fn fit_content(mut self, fit: bool) -> Self {
+    pub(crate) fn fit_content(mut self, fit: bool) -> Self {
         self.fit_content = fit;
         self
     }
 
     /// Put rows without a group under a trailing catch-all group with this
     /// label (e.g. "Untagged"); its path is `""` in group callbacks.
-    pub fn ungrouped(mut self, label: &'a str) -> Self {
+    pub(crate) fn ungrouped(mut self, label: &'a str) -> Self {
         self.ungrouped = Some(label);
         self
     }
 
     /// Custom leading content per row (e.g. a live overlay-button thumbnail);
     /// gets the row height. Replaces [`ListRow::icon`] / [`ListRow::image`].
-    pub fn row_leading(mut self, leading: impl FnMut(&mut egui::Ui, &K, f32) + 'a) -> Self {
+    pub(crate) fn row_leading(mut self, leading: impl FnMut(&mut egui::Ui, &K, f32) + 'a) -> Self {
         self.row_leading = Some(Box::new(leading));
         self
     }
 
     /// Right-aligned widgets per row (e.g. a "Pick cells" button); returns an
     /// action when one is used.
-    pub fn row_trailing(
+    pub(crate) fn row_trailing(
         mut self,
         trailing: impl FnMut(&mut egui::Ui, &K) -> Option<A> + 'a,
     ) -> Self {
@@ -331,7 +308,10 @@ impl<'a, K: ListKey, A> ListView<'a, K, A> {
     }
 
     /// Custom hover per row given the row's hover response (preview tooltips).
-    pub fn row_hover(mut self, hover: impl FnMut(&mut egui::Ui, &egui::Response, &K) + 'a) -> Self {
+    pub(crate) fn row_hover(
+        mut self,
+        hover: impl FnMut(&mut egui::Ui, &egui::Response, &K) + 'a,
+    ) -> Self {
         self.row_hover = Some(Box::new(hover));
         self
     }
@@ -345,20 +325,20 @@ impl<'a, K: ListKey, A> ListView<'a, K, A> {
 
     /// Group headers are selectable: a header click reports
     /// [`ListResponse::group_clicked`] instead of toggling; the chevron toggles.
-    pub fn select_groups(mut self, select: bool) -> Self {
+    pub(crate) fn select_groups(mut self, select: bool) -> Self {
         self.select_groups = select;
         self
     }
 
     /// Highlighted group header when no row is selected.
-    pub fn selected_group(mut self, path: Option<String>) -> Self {
+    pub(crate) fn selected_group(mut self, path: Option<String>) -> Self {
         self.selected_group = path;
         self
     }
 
     /// Scroll the selection (row, else selected group) into view this frame,
     /// opening its groups (e.g. after the filter changes).
-    pub fn scroll_to_selected(mut self, scroll: bool) -> Self {
+    pub(crate) fn scroll_to_selected(mut self, scroll: bool) -> Self {
         self.force_scroll = scroll;
         self
     }
@@ -382,20 +362,7 @@ impl<'a, K: ListKey, A> ListView<'a, K, A> {
     /// Caller-owned single selection. Changing it from outside scrolls it into
     /// view once.
     pub fn selected(mut self, selected: Option<K>) -> Self {
-        self.selection = selected.into_iter().collect();
-        self
-    }
-
-    /// Caller-owned selection for a [`Self::multi_select`] list; the last key
-    /// is the primary (scroll / key-navigation anchor).
-    pub fn selection(mut self, selection: Vec<K>) -> Self {
-        self.selection = selection;
-        self
-    }
-
-    /// Allow ctrl / shift multi-selection (action tree). Off by default.
-    pub fn multi_select(mut self, multi: bool) -> Self {
-        self.multi = multi;
+        self.selected = selected;
         self
     }
 
@@ -406,19 +373,17 @@ impl<'a, K: ListKey, A> ListView<'a, K, A> {
         self
     }
 
-    pub fn row_menu(mut self, menu: impl FnMut(&mut egui::Ui, &K) -> Option<A> + 'a) -> Self {
+    pub(crate) fn row_menu(
+        mut self,
+        menu: impl FnMut(&mut egui::Ui, &K) -> Option<A> + 'a,
+    ) -> Self {
         self.row_menu = Some(Box::new(menu));
-        self
-    }
-
-    pub fn group_menu(mut self, menu: impl FnMut(&mut egui::Ui, &str) -> Option<A> + 'a) -> Self {
-        self.group_menu = Some(Box::new(menu));
         self
     }
 
     /// Right-aligned widgets on each group header (e.g. a hotkey toggle);
     /// returns an action when one is used.
-    pub fn group_trailing(
+    pub(crate) fn group_trailing(
         mut self,
         trailing: impl FnMut(&mut egui::Ui, &str) -> Option<A> + 'a,
     ) -> Self {
@@ -427,19 +392,19 @@ impl<'a, K: ListKey, A> ListView<'a, K, A> {
     }
 
     /// Leading icons per group path (e.g. program icons on a tag folder).
-    pub fn group_icons(mut self, icons: impl Fn(&str) -> Vec<egui::TextureId> + 'a) -> Self {
+    pub(crate) fn group_icons(mut self, icons: impl Fn(&str) -> Vec<egui::TextureId> + 'a) -> Self {
         self.group_icons = Some(Box::new(icons));
         self
     }
 
     /// Icon-only group headers when a group has icons (label moves to hover).
-    pub fn compact_groups(mut self, compact: bool) -> Self {
+    pub(crate) fn compact_groups(mut self, compact: bool) -> Self {
         self.compact_groups = compact;
         self
     }
 
     /// Whether groups start open before the user toggles them. Default open.
-    pub fn groups_open(mut self, open: bool) -> Self {
+    pub(crate) fn groups_open(mut self, open: bool) -> Self {
         self.groups_open = open;
         self
     }
@@ -447,13 +412,6 @@ impl<'a, K: ListKey, A> ListView<'a, K, A> {
     /// Thin separators between rows.
     pub fn separators(mut self, separators: bool) -> Self {
         self.separators = separators;
-        self
-    }
-
-    /// Let the user drag rows to reorder or into groups; see
-    /// [`ListResponse::moved`].
-    pub fn drag(mut self, drag: bool) -> Self {
-        self.drag = drag;
         self
     }
 
@@ -476,12 +434,10 @@ impl<'a, K: ListKey, A> ListView<'a, K, A> {
         let visible = level.row_count();
         let mut out = ListResponse {
             selected: None,
-            selection: None,
             clicked: None,
             activated: None,
             action: None,
             group_clicked: None,
-            moved: None,
             visible,
         };
         if visible == 0 && level.groups.is_empty() {
@@ -516,9 +472,9 @@ impl<'a, K: ListKey, A> ListView<'a, K, A> {
 
         let last_id = self.id.with("last_selected");
         let last = ui.data(|d| d.get_temp::<Option<K>>(last_id)).flatten();
-        let primary = self.selection.last().cloned();
+        let primary = self.selected.clone();
         let mut scroll = self.force_scroll || (primary.is_some() && primary != last);
-        let mut selection = self.selection;
+        let mut selection: Vec<K> = self.selected.into_iter().collect();
         let mut order = level.visible_order(rows, &|p| is_open(&state, p));
         if self.keys {
             let mut row_keys: Vec<&K> = Vec::new();
@@ -531,7 +487,6 @@ impl<'a, K: ListKey, A> ListView<'a, K, A> {
                 match nav {
                     KeyNav::Move(k) => {
                         selection = vec![k.clone()];
-                        out.selection = Some(selection.clone());
                         out.selected = Some(k);
                         scroll = true;
                     }
@@ -593,14 +548,12 @@ impl<'a, K: ListKey, A> ListView<'a, K, A> {
         let row_h = self.size.height(ui);
         let action = RefCell::new(None);
         let row_menu = self.row_menu.map(RefCell::new);
-        let group_menu = self.group_menu.map(RefCell::new);
         let group_trailing = self.group_trailing.map(RefCell::new);
         let row_leading = self.row_leading.map(RefCell::new);
         let row_trailing = self.row_trailing.map(RefCell::new);
         let row_hover = self.row_hover.map(RefCell::new);
         let hooks = Hooks {
             row: row_menu.as_ref(),
-            group: group_menu.as_ref(),
             trailing: group_trailing.as_ref(),
             icons: self.group_icons.as_deref(),
             row_leading: row_leading.as_ref(),
@@ -608,7 +561,6 @@ impl<'a, K: ListKey, A> ListView<'a, K, A> {
             row_hover: row_hover.as_ref(),
             compact: self.compact_groups,
             default_open: &opens,
-            drag: self.drag,
             separators: self.separators,
             row_h,
             out: &action,
@@ -617,14 +569,14 @@ impl<'a, K: ListKey, A> ListView<'a, K, A> {
         let fit = self.fit_content;
         let mut paint_tree = |ui: &mut egui::Ui| {
             let (resp, actions) = TreeView::new(id.with("view"))
-                .allow_multi_selection(self.multi)
-                .allow_drag_and_drop(self.drag)
+                .allow_multi_selection(false)
+                .allow_drag_and_drop(false)
                 .default_node_height(Some(row_h))
                 .show_state(ui, &mut state, |builder| {
                     builder.node(
                         NodeBuilder::dir(Node::Root)
                             .flatten(true)
-                            .drop_allowed(self.drag)
+                            .drop_allowed(false)
                             .default_open(true),
                     );
                     level.build("", builder, rows, &hooks);
@@ -680,10 +632,8 @@ impl<'a, K: ListKey, A> ListView<'a, K, A> {
                         state.set_selected(shown_nodes(&selection));
                     } else if rows_sel != selection {
                         out.selected = rows_sel.last().cloned();
-                        out.selection = Some(rows_sel);
                     }
                 }
-                Action::Move(dnd) => out.moved = list_move(dnd.source, dnd.target, dnd.position),
                 Action::Activate(act) => {
                     if let Some(Node::Row(_, k)) = act.selected.first() {
                         out.activated = Some(k.clone());
@@ -707,14 +657,14 @@ impl<'a, K: ListKey, A> ListView<'a, K, A> {
 }
 
 /// Move keyboard focus into list `id` (e.g. Enter from the panel search field).
-pub fn focus_list(ctx: &egui::Context, id: egui::Id) {
+pub(crate) fn focus_list(ctx: &egui::Context, id: egui::Id) {
     ctx.memory_mut(|m| m.request_focus(id.with("view")));
 }
 
 /// Expand-all / collapse-all icon button for list `id`: expands when any group
 /// visible under the filter is closed, else collapses. Reflects the list's
 /// previous frame.
-pub fn expand_collapse_all_button(ui: &mut egui::Ui, id: egui::Id) {
+pub(crate) fn expand_collapse_all_button(ui: &mut egui::Ui, id: egui::Id) {
     let any_closed = ui
         .data(|d| d.get_temp::<bool>(any_closed_id(id)))
         .unwrap_or(false);
@@ -753,7 +703,7 @@ impl<K> Node<K> {
 
 /// Open (`true`) or close every group visible under the list's current filter;
 /// applied on the list's next [`ListView::show`].
-pub fn set_all_groups_open(ctx: &egui::Context, id: egui::Id, open: bool) {
+pub(crate) fn set_all_groups_open(ctx: &egui::Context, id: egui::Id, open: bool) {
     ctx.data_mut(|d| d.insert_temp(set_all_id(id), open));
 }
 
@@ -787,44 +737,9 @@ fn key_nav<K: Clone + PartialEq>(
     None
 }
 
-/// Translate a tree drop into a [`ListMove`]; drops of only group headers
-/// (or onto a row) are ignored.
-fn list_move<K: Clone>(
-    source: Vec<Node<K>>,
-    target: Node<K>,
-    position: DirPosition<Node<K>>,
-) -> Option<ListMove<K>> {
-    let rows: Vec<K> = source
-        .into_iter()
-        .filter_map(|n| match n {
-            Node::Row(_, k) => Some(k),
-            Node::Root | Node::Group(_) => None,
-        })
-        .collect();
-    if rows.is_empty() {
-        return None;
-    }
-    let group = match target {
-        Node::Root => None,
-        Node::Group(path) => Some(path),
-        Node::Row(..) => return None,
-    };
-    let at = match position {
-        DirPosition::First => ListDrop::First,
-        DirPosition::Last => ListDrop::Last,
-        DirPosition::Before(Node::Row(_, k)) => ListDrop::BeforeRow(k),
-        DirPosition::After(Node::Row(_, k)) => ListDrop::AfterRow(k),
-        DirPosition::Before(Node::Group(g)) => ListDrop::BeforeGroup(g),
-        DirPosition::After(Node::Group(g)) => ListDrop::AfterGroup(g),
-        DirPosition::Before(Node::Root) | DirPosition::After(Node::Root) => return None,
-    };
-    Some(ListMove { rows, group, at })
-}
-
 /// Per-show painting hooks shared by every node.
 struct Hooks<'m, 'a, K, A> {
     row: Option<&'m RefCell<RowMenu<'a, K, A>>>,
-    group: Option<&'m RefCell<GroupMenu<'a, A>>>,
     trailing: Option<&'m RefCell<GroupMenu<'a, A>>>,
     icons: Option<&'m GroupIconsFn<'a>>,
     row_leading: Option<&'m RefCell<RowLeadingFn<'a, K>>>,
@@ -832,7 +747,6 @@ struct Hooks<'m, 'a, K, A> {
     row_hover: Option<&'m RefCell<RowHoverFn<'a, K>>>,
     compact: bool,
     default_open: &'m dyn Fn(&str) -> bool,
-    drag: bool,
     separators: bool,
     row_h: f32,
     out: &'m RefCell<Option<A>>,
@@ -973,24 +887,15 @@ impl Level {
             let count = g.level.row_count();
             let icons = hooks.icons.map(|f| f(&g.path)).unwrap_or_default();
             let (label, path) = (g.label.as_str(), g.path.as_str());
-            let mut node = NodeBuilder::dir(Node::Group(g.path.clone()))
+            let node = NodeBuilder::dir(Node::Group(g.path.clone()))
                 .default_open((hooks.default_open)(&g.path))
-                .drop_allowed(hooks.drag)
+                .drop_allowed(false)
                 .height(row_h)
                 .label_ui(move |ui| {
                     if let Some(a) = paint_group(ui, label, path, count, &icons, hooks) {
                         *hooks.out.borrow_mut() = Some(a);
                     }
                 });
-            if let Some(menu) = hooks.group {
-                let out = hooks.out;
-                node = node.context_menu(move |ui| {
-                    if let Some(a) = (menu.borrow_mut())(ui, path) {
-                        *out.borrow_mut() = Some(a);
-                        ui.close();
-                    }
-                });
-            }
             builder.node(node);
             g.level.build(&g.path, builder, rows, hooks);
             builder.close_dir();
@@ -1173,33 +1078,6 @@ mod tests {
 
     fn row(k: u32) -> Node<u32> {
         Node::Row(String::new(), k)
-    }
-
-    #[test]
-    fn drop_into_group_reports_rows_only() {
-        let m = list_move(
-            vec![row(1), Node::Group("g".into())],
-            Node::Group("tools".into()),
-            DirPosition::Before(row(2)),
-        );
-        assert_eq!(
-            m,
-            Some(ListMove {
-                rows: vec![1],
-                group: Some("tools".into()),
-                at: ListDrop::BeforeRow(2),
-            })
-        );
-        let top = list_move(vec![row(3)], Node::Root, DirPosition::Last);
-        assert_eq!(top.map(|m| m.group), Some(None));
-        assert_eq!(
-            list_move::<u32>(
-                vec![Node::Group("g".into())],
-                Node::Root,
-                DirPosition::First
-            ),
-            None
-        );
     }
 
     #[test]
@@ -1426,34 +1304,6 @@ mod tests {
         let r = run(&ctx, vec![key(egui::Key::Enter)], &rows, "", Some(3));
         assert_eq!(r.activated, Some(3));
         assert_eq!(r.visible, 4);
-    }
-
-    #[test]
-    fn multi_select_list_keeps_caller_selection_and_keys_collapse_to_one() {
-        let ctx = egui::Context::default();
-        crate::theme::apply(&ctx);
-        let rows = rows();
-        let mut out = None;
-        let mut output = ctx.run_ui(
-            egui::RawInput {
-                events: vec![key(egui::Key::ArrowDown)],
-                ..Default::default()
-            },
-            |ui| {
-                out = Some(
-                    ListView::<u32>::new(egui::Id::new("multi_list"), "things")
-                        .multi_select(true)
-                        .selection(vec![2, 1])
-                        .keys(true)
-                        .show(ui, &rows),
-                );
-            },
-        );
-        output.textures_delta.clear();
-        let r = out.expect("list painted");
-        // Primary is the last key (1); ↓ moves to the next painted row (Bob).
-        assert_eq!(r.selected, Some(4));
-        assert_eq!(r.selection, Some(vec![4]));
     }
 
     #[test]

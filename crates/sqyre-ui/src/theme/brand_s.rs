@@ -177,7 +177,7 @@ pub struct Mask {
 const MASK_H: u32 = 128;
 
 /// Alpha coverage of one S half over the whole glyph box.
-pub fn half_mask(up: bool) -> &'static Mask {
+pub(crate) fn half_mask(up: bool) -> &'static Mask {
     static MASKS: [OnceLock<Mask>; 2] = [OnceLock::new(), OnceLock::new()];
     let idx = usize::from(!up); // halves()[0] is the upper stroke
     MASKS[idx].get_or_init(|| {
@@ -204,7 +204,7 @@ pub fn half_mask(up: bool) -> &'static Mask {
 ///
 /// Scanline fill sampled at four sub-rows per pixel row with fractional span
 /// ends: enough antialiasing for ~1px edges at button sizes.
-pub fn rasterize_into(
+pub(crate) fn rasterize_into(
     dst: &mut [f32],
     bw: u32,
     bh: u32,
@@ -385,7 +385,7 @@ fn num(b: &[u8], i: &mut usize) -> f32 {
 /// Alpha coverage of the brand S inside the shield SVG's shared `0 0 128 128`
 /// viewBox, at `res`×`res` — for compositing the shield shell (S erased)
 /// behind an animated S (the app busy indicator).
-pub fn s_shield_coverage(res: u32) -> Vec<u8> {
+pub(crate) fn s_shield_coverage(res: u32) -> Vec<u8> {
     // Glyph space is origin-centered on the S; the S's viewBox in shield
     // space is `40.5 20.25 46.75 84`, so its center sits at (63.875, 62.25).
     let s = res as f32 / 128.0;

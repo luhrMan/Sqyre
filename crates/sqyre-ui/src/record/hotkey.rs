@@ -30,7 +30,11 @@ impl HotkeyRecordUi {
     }
 
     /// Record for a specific destination (e.g. a Navigate Select chord slot).
-    pub fn open_for(&mut self, macro_hotkeys: &MacroHotkeyBridge, target: ChordRecordTarget) {
+    pub(crate) fn open_for(
+        &mut self,
+        macro_hotkeys: &MacroHotkeyBridge,
+        target: ChordRecordTarget,
+    ) {
         if !matches!(self, Self::Closed) {
             return;
         }

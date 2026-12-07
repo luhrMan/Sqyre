@@ -8,12 +8,12 @@ use egui;
 use sqyre_domain::PROGRAM_DELIMITER;
 use sqyre_persist::{CatalogView, ProgramData};
 
-pub fn items_icon_grid_collapse_id(program: &str) -> egui::Id {
+pub(crate) fn items_icon_grid_collapse_id(program: &str) -> egui::Id {
     egui::Id::new(("items_icon_grid", program))
 }
 
 /// Set open/closed for every program group in the items icon grid.
-pub fn set_items_icon_grid_openness<'a>(
+pub(crate) fn set_items_icon_grid_openness<'a>(
     ctx: &egui::Context,
     programs: impl IntoIterator<Item = &'a str>,
     open: bool,
@@ -26,7 +26,7 @@ pub fn set_items_icon_grid_openness<'a>(
 }
 
 /// Store open/closed for each collapsing id (expand/collapse-all).
-pub fn set_collapsing_openness(
+pub(crate) fn set_collapsing_openness(
     ctx: &egui::Context,
     ids: impl IntoIterator<Item = egui::Id>,
     open: bool,
@@ -42,7 +42,7 @@ pub fn set_collapsing_openness(
 /// Expand/collapse-all toggle for grouped model lists — trails the search row
 /// (pickers, Data Editor, macro list). Expand all while any group is closed;
 /// Collapse all once every group is open.
-pub fn collapse_all_button(
+pub(crate) fn collapse_all_button(
     ui: &mut egui::Ui,
     ids: impl IntoIterator<Item = egui::Id>,
     mut on_set: impl FnMut(&egui::Context, bool),
@@ -69,7 +69,7 @@ pub fn collapse_all_button(
 ///
 /// `match_program` makes a program-name hit keep every item (program-grouped
 /// lists); flat single-program lists pass `false` so only name/tag hits show.
-pub fn program_item_targets(
+pub(crate) fn program_item_targets(
     pdata: &ProgramData,
     prog: &str,
     q: &str,
@@ -119,7 +119,7 @@ pub fn program_item_targets(
 
 /// One program's icon grid body: a Select-all row when `multi`, then the even
 /// grid. Returns the number of cells painted.
-pub fn paint_program_items_grid(
+pub(crate) fn paint_program_items_grid(
     ui: &mut egui::Ui,
     catalog: CatalogView<'_>,
     icons: &mut IconCache,
@@ -201,7 +201,7 @@ pub fn paint_program_items_grid(
     clippy::too_many_arguments,
     reason = "accordion grid: selection mode plus optional program click / item menu"
 )]
-pub fn paint_items_icon_grid(
+pub(crate) fn paint_items_icon_grid(
     ui: &mut egui::Ui,
     catalog: CatalogView<'_>,
     icons: &mut IconCache,
@@ -287,7 +287,7 @@ pub fn paint_items_icon_grid(
 }
 
 /// Toggle: if every `filtered` target is selected, remove them; otherwise add missing ones.
-pub fn toggle_select_all_filtered(selected: &mut Vec<String>, filtered: &[String]) {
+pub(crate) fn toggle_select_all_filtered(selected: &mut Vec<String>, filtered: &[String]) {
     if filtered.is_empty() {
         return;
     }
@@ -305,7 +305,7 @@ pub fn toggle_select_all_filtered(selected: &mut Vec<String>, filtered: &[String
 
 /// Sort `(key, display_name)` rows by display name (case-insensitive), then key.
 #[cfg(test)]
-pub fn sort_by_display_name(rows: &mut [(String, String)]) {
+pub(crate) fn sort_by_display_name(rows: &mut [(String, String)]) {
     rows.sort_by(|a, b| {
         a.1.to_ascii_lowercase()
             .cmp(&b.1.to_ascii_lowercase())

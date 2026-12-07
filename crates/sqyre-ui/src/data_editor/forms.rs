@@ -45,7 +45,7 @@ use sqyre_validate::{validate_entity_name, validate_numeric_expression};
 pub(super) struct FormCtx<'a> {
     pub screen_click: &'a ScreenClickBridge,
     pub macros: &'a [Macro],
-    pub active_macro: Option<&'a Macro>,
+    pub(crate) active_macro: Option<&'a Macro>,
     pub known: &'a KnownVariableNames,
     /// `ui.visuals().dark_mode`, sampled once per frame.
     pub is_dark: bool,
@@ -295,12 +295,12 @@ impl DataEditor {
         );
     }
 
-    pub fn load_form(&mut self, catalog: CatalogView<'_>, settings: &UserSettings) {
+    pub(crate) fn load_form(&mut self, catalog: CatalogView<'_>, settings: &UserSettings) {
         self.clear_status();
         form_state::load_tab(self.nav.tab, self, catalog, settings);
     }
 
-    pub fn load_overlay_form(&mut self, settings: &UserSettings) {
+    pub(crate) fn load_overlay_form(&mut self, settings: &UserSettings) {
         let Some(id) = self.nav.selected_entity.as_deref() else {
             self.reset_overlay_form();
             return;
@@ -329,17 +329,17 @@ impl DataEditor {
             super::form_fields::OverlayGateFields::from_config(&btn.visibility_gate);
     }
 
-    pub fn reset_overlay_form(&mut self) {
+    pub(crate) fn reset_overlay_form(&mut self) {
         self.drafts.overlay = super::form_fields::OverlayFields::default();
     }
 
-    pub fn reset_item_form(&mut self) {
+    pub(crate) fn reset_item_form(&mut self) {
         self.drafts.name.clear();
         self.reset_item_param_fields();
     }
 
     /// Tags / grid / mask buffers used by Items and ScreenCap New Item (keeps Name).
-    pub fn reset_item_param_fields(&mut self) {
+    pub(crate) fn reset_item_param_fields(&mut self) {
         self.drafts.cols = "1".into();
         self.drafts.rows = "1".into();
         self.drafts.item.stack_max = "0".into();
@@ -348,7 +348,7 @@ impl DataEditor {
         self.drafts.tag_draft.clear();
     }
 
-    pub fn reset_mask_form(&mut self) {
+    pub(crate) fn reset_mask_form(&mut self) {
         self.drafts.name.clear();
         self.drafts.mask.shape = "rectangle".into();
         self.drafts.mask.center_x = "50".into();
@@ -359,14 +359,14 @@ impl DataEditor {
         self.drafts.mask.inverse = false;
     }
 
-    pub fn reset_atlas_form(&mut self) {
+    pub(crate) fn reset_atlas_form(&mut self) {
         self.drafts.name.clear();
         self.drafts.atlas.members.clear();
         self.drafts.atlas.add.clear();
     }
 
     /// Returns true when a tag was committed this frame (auto-Update).
-    pub fn draw_form(
+    pub(crate) fn draw_form(
         &mut self,
         ui: &mut egui::Ui,
         paint: &mut CatalogPaint<'_>,
@@ -786,11 +786,11 @@ impl DataEditor {
         }
     }
 
-    pub fn is_dirty(&self, catalog: CatalogView<'_>, settings: &UserSettings) -> bool {
+    pub(crate) fn is_dirty(&self, catalog: CatalogView<'_>, settings: &UserSettings) -> bool {
         form_state::dirty_tab(self.nav.tab, self, catalog, settings)
     }
 
-    pub fn form_valid(&self, active_macro: Option<&Macro>) -> bool {
+    pub(crate) fn form_valid(&self, active_macro: Option<&Macro>) -> bool {
         form_state::valid_tab(self.nav.tab, self, active_macro)
     }
 }

@@ -12,13 +12,13 @@ use std::ops::RangeInclusive;
 
 /// Which editor the field is showing.
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub enum NumOrVarChoice {
+pub(crate) enum NumOrVarChoice {
     Number,
     Variable,
 }
 
 /// Presentation of one number-or-variable field, separate from its value.
-pub struct NumOrVarOpts<'a> {
+pub(crate) struct NumOrVarOpts<'a> {
     /// Finite width, or [`f32::INFINITY`] to fill the remaining row.
     pub width: f32,
     /// Clamp for the numeric stepper. `None` leaves it unbounded.
@@ -30,7 +30,7 @@ pub struct NumOrVarOpts<'a> {
 }
 
 /// Labeled number stepper or variable text entry. Right-click switches.
-pub fn num_or_var_field(
+pub(crate) fn num_or_var_field(
     ui: &mut egui::Ui,
     icon: &str,
     label: &str,
@@ -88,7 +88,7 @@ pub fn num_or_var_field(
 }
 
 /// Hover text plus the shared right-click hint.
-pub fn num_or_var_hover(help: &str) -> String {
+pub(crate) fn num_or_var_hover(help: &str) -> String {
     if help.is_empty() {
         ht::NUM_OR_VAR_SWITCH.to_owned()
     } else {
@@ -97,18 +97,18 @@ pub fn num_or_var_hover(help: &str) -> String {
 }
 
 /// True when `value` is non-empty and not a finite numeric literal.
-pub fn non_literal(value: &str) -> bool {
+pub(crate) fn non_literal(value: &str) -> bool {
     let t = value.trim();
     !t.is_empty() && parse_literal(t).is_none()
 }
 
 /// Variable text entry: the user asked for it, or the value is not a literal.
-pub fn variable_entry(ui: &egui::Ui, mode_id: egui::Id, value: &str) -> bool {
+pub(crate) fn variable_entry(ui: &egui::Ui, mode_id: egui::Id, value: &str) -> bool {
     non_literal(value) || ui.data(|d| d.get_temp::<bool>(mode_id)).unwrap_or(false)
 }
 
 /// Number / Variable menu. `variable_mode` marks the entry that is showing.
-pub fn num_or_var_menu(
+pub(crate) fn num_or_var_menu(
     ui: &mut egui::Ui,
     variable_mode: bool,
     non_literal: bool,
@@ -136,7 +136,7 @@ pub fn num_or_var_menu(
 /// Apply a menu choice. Number on a non-literal replaces it with `0`, or the
 /// range start when that is higher. Variable asks the next frame's editor to
 /// take focus ([`take_var_focus`]).
-pub fn apply_num_or_var_choice(
+pub(crate) fn apply_num_or_var_choice(
     ui: &egui::Ui,
     mode_id: egui::Id,
     value: &mut String,
@@ -161,7 +161,7 @@ pub fn apply_num_or_var_choice(
 
 /// One-shot: the user just chose Variable, so the editor built this frame
 /// should take keyboard focus. Clears the flag.
-pub fn take_var_focus(ui: &egui::Ui, mode_id: egui::Id) -> bool {
+pub(crate) fn take_var_focus(ui: &egui::Ui, mode_id: egui::Id) -> bool {
     let key = mode_id.with("focus_var");
     let pending = ui.data(|d| d.get_temp::<bool>(key)).unwrap_or(false);
     if pending {
@@ -216,7 +216,7 @@ fn number_fallback(range: Option<&RangeInclusive<f64>>) -> f64 {
     range.start().max(0.0).clamp(*range.start(), *range.end())
 }
 
-pub fn format_literal(v: f64) -> String {
+pub(crate) fn format_literal(v: f64) -> String {
     if !v.is_finite() {
         return "0".to_owned();
     }

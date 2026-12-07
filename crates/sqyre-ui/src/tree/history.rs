@@ -83,7 +83,7 @@ impl TreeHistory {
     /// Snapshot using a specific root (pre-mutation) and meta from `macro_`.
     ///
     /// Used when the live macro is already mutably borrowed for the root edit.
-    pub fn take_snapshot_parts(
+    pub(crate) fn take_snapshot_parts(
         root: &Action,
         meta: &Macro,
         selected: Vec<ActionId>,

@@ -23,7 +23,7 @@ pub enum PromptBuilderOutcome {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum SuggestionKind {
+pub(crate) enum SuggestionKind {
     Action,
     Macro,
     Entity,
@@ -31,7 +31,7 @@ pub enum SuggestionKind {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Suggestion {
+pub(crate) struct Suggestion {
     pub kind: SuggestionKind,
     pub label: String,
     pub insert: String,
@@ -39,9 +39,9 @@ pub struct Suggestion {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct IncompleteAt {
+pub(crate) struct IncompleteAt {
     /// Character index of `@`.
-    pub start_char: usize,
+    pub(crate) start_char: usize,
     /// Text after `@` up to the cursor (may include `kind:…`).
     pub query: String,
 }
@@ -448,7 +448,7 @@ fn show_at_autocomplete(
 }
 
 /// Find an open `@…` span ending at `cursor_char`.
-pub fn find_incomplete_at_token(text: &str, cursor_char: usize) -> Option<IncompleteAt> {
+pub(crate) fn find_incomplete_at_token(text: &str, cursor_char: usize) -> Option<IncompleteAt> {
     let before: String = text.chars().take(cursor_char).collect();
     let start_byte = before.rfind('@')?;
     // Abort if `@` is mid-word (e.g. email).
@@ -469,7 +469,7 @@ pub fn find_incomplete_at_token(text: &str, cursor_char: usize) -> Option<Incomp
     })
 }
 
-pub fn apply_at_completion(
+pub(crate) fn apply_at_completion(
     value: &mut String,
     start_char: usize,
     cursor_char: usize,
@@ -481,7 +481,7 @@ pub fn apply_at_completion(
     start_char + insert.chars().count()
 }
 
-pub fn collect_suggestions(macros: &[Macro], catalog: CatalogView<'_>) -> Vec<Suggestion> {
+pub(crate) fn collect_suggestions(macros: &[Macro], catalog: CatalogView<'_>) -> Vec<Suggestion> {
     let mut out = Vec::new();
     out.push(Suggestion {
         kind: SuggestionKind::KindPrefix,
@@ -603,7 +603,7 @@ fn nonempty_or(name: &str, key: &str) -> String {
     }
 }
 
-pub fn filter_suggestions(all: &[Suggestion], query: &str, limit: usize) -> Vec<Suggestion> {
+pub(crate) fn filter_suggestions(all: &[Suggestion], query: &str, limit: usize) -> Vec<Suggestion> {
     let q = query.to_ascii_lowercase();
     let (kind_filter, needle) = parse_query_filter(&q);
 
@@ -680,7 +680,7 @@ fn parse_query_filter(q: &str) -> (Option<&str>, &str) {
 // ── Prompt generation ───────────────────────────────────────────────────────
 
 /// Build a schema- and catalog-aware prompt for an external AI tool.
-pub fn build_prompt(user_nl: &str, macros: &[Macro], catalog: CatalogView<'_>) -> String {
+pub(crate) fn build_prompt(user_nl: &str, macros: &[Macro], catalog: CatalogView<'_>) -> String {
     let mut out = String::with_capacity(4096);
     out.push_str(SYSTEM_PROMPT_HEADER);
     out.push_str("\n\n## Allowed action types\n");

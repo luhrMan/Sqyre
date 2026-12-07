@@ -139,7 +139,7 @@ fn nearest_by_distance(from: Rect, candidates: &[(Id, Rect)]) -> Option<Id> {
 /// modal). Focus only counts when it lives in this layer or one of its
 /// registered sublayers (combo popups, context menus). A stale focused id
 /// with no widget record can't consume the key and doesn't count.
-pub fn focused_in_layer(ctx: &egui::Context, layer: LayerId) -> bool {
+pub(crate) fn focused_in_layer(ctx: &egui::Context, layer: LayerId) -> bool {
     let Some(focused) = ctx.memory(|m| m.focused()) else {
         return false;
     };
@@ -155,7 +155,7 @@ pub fn focused_in_layer(ctx: &egui::Context, layer: LayerId) -> bool {
 ///
 /// Tooltip-order layers float above every window, so they always qualify;
 /// sublayers (e.g. a palette window over its dismiss area) count as their parent.
-pub fn is_top_layer(ctx: &egui::Context, layer: LayerId) -> bool {
+pub(crate) fn is_top_layer(ctx: &egui::Context, layer: LayerId) -> bool {
     if matches!(layer.order, Order::Tooltip | Order::Debug) {
         return true;
     }

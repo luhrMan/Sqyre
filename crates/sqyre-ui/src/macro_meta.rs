@@ -23,18 +23,22 @@ pub struct MacroMetaUi {
 
 /// Mutations requested by the meta toolbar (applied by the app shell).
 #[derive(Debug, Default)]
-pub struct MetaMutations {
+pub(crate) struct MetaMutations {
     pub rename_to: Option<String>,
     pub persist: bool,
 }
 
 /// Painted geometry of the name field, tag field, and created-tag row.
-pub struct NameTagLayout {
-    pub mutations: MetaMutations,
+#[cfg_attr(
+    not(test),
+    expect(dead_code, reason = "geometry is read by the header layout test")
+)]
+pub(crate) struct NameTagLayout {
+    pub(crate) mutations: MetaMutations,
     /// Read by the header layout test; production only needs [`Self::mutations`].
-    pub name_rect: egui::Rect,
-    pub tag_rect: egui::Rect,
-    pub chips_rect: Option<egui::Rect>,
+    pub(crate) name_rect: egui::Rect,
+    pub(crate) tag_rect: egui::Rect,
+    pub(crate) chips_rect: Option<egui::Rect>,
 }
 
 impl MacroMetaUi {
@@ -59,7 +63,7 @@ impl MacroMetaUi {
     /// Name entry row. `name_w` is the TextEdit desired width (hug or fill).
     ///
     /// `name_id` stays put when the row wraps, so keyboard focus survives.
-    pub fn paint_name_row(
+    pub(crate) fn paint_name_row(
         &mut self,
         ui: &mut egui::Ui,
         m: &mut Macro,
@@ -120,7 +124,7 @@ impl MacroMetaUi {
     /// keeps a short name from collapsing onto its own row. Wrapped fields then
     /// take the pane width so the text is editable instead of scrolling in a
     /// sliver.
-    pub fn paint_name_and_tags(
+    pub(crate) fn paint_name_and_tags(
         &mut self,
         ui: &mut egui::Ui,
         m: &mut Macro,
@@ -247,7 +251,7 @@ impl MacroMetaUi {
     }
 
     /// Timer icon; opens a popup of delay fields anchored to the icon.
-    pub fn paint_delay_control(
+    pub(crate) fn paint_delay_control(
         &mut self,
         ui: &mut egui::Ui,
         m: &mut Macro,
@@ -314,7 +318,7 @@ impl MacroMetaUi {
     }
 
     /// Key icon toggle; returns the response so the caller can anchor a popup.
-    pub fn paint_hotkey_toggle(&mut self, ui: &mut egui::Ui) -> egui::Response {
+    pub(crate) fn paint_hotkey_toggle(&mut self, ui: &mut egui::Ui) -> egui::Response {
         crate::widgets::icon_toggle(
             ui,
             &mut self.hotkey_open,
@@ -420,7 +424,7 @@ fn validate_rename(
 
 /// Why a macro rename was rejected.
 #[derive(Debug, thiserror::Error)]
-pub enum RenameMacroError {
+pub(crate) enum RenameMacroError {
     /// `sqyre_validate::validate_entity_name` rejected the name.
     #[error(transparent)]
     InvalidName(#[from] sqyre_validate::ValidateError),
@@ -437,14 +441,14 @@ pub fn cmp_display_name(a: &str, b: &str) -> std::cmp::Ordering {
 }
 
 /// Sorted unique tags across macros (for completion).
-pub fn collect_all_macro_tags(macros: &[Macro]) -> Vec<String> {
+pub(crate) fn collect_all_macro_tags(macros: &[Macro]) -> Vec<String> {
     unique_sorted(macros.iter().flat_map(|m| m.tags.iter().cloned()).collect())
 }
 
 /// Macro tags plus each program's name tag, for completion.
 ///
 /// The recording scratch program is omitted; it is not a catalog the user tags against.
-pub fn collect_macro_tag_completions(
+pub(crate) fn collect_macro_tag_completions(
     macros: &[Macro],
     program_names: impl IntoIterator<Item = impl AsRef<str>>,
 ) -> Vec<String> {
@@ -461,7 +465,7 @@ pub fn collect_macro_tag_completions(
     unique_sorted(tags)
 }
 
-pub fn unique_sorted(mut items: Vec<String>) -> Vec<String> {
+pub(crate) fn unique_sorted(mut items: Vec<String>) -> Vec<String> {
     items.sort_by(|a, b| cmp_display_name(a, b));
     items.dedup();
     items

@@ -6,7 +6,7 @@ use egui::ScrollArea;
 
 /// Scroll axis selection for [`sqyre_scroll_area`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum ScrollAxis {
+pub(crate) enum ScrollAxis {
     /// Vertical only.
     #[default]
     Vertical,
@@ -15,7 +15,7 @@ pub enum ScrollAxis {
 }
 
 /// Scroll source for areas that implement their own drag-scroll (e.g. macro tree).
-pub const SCROLL_SOURCE_NO_DRAG: ScrollSource = ScrollSource {
+pub(crate) const SCROLL_SOURCE_NO_DRAG: ScrollSource = ScrollSource {
     scroll_bar: true,
     drag: DragScroll::Never,
     mouse_wheel: true,
@@ -23,7 +23,7 @@ pub const SCROLL_SOURCE_NO_DRAG: ScrollSource = ScrollSource {
 
 /// **The** scroll-area constructor. `drag` controls click-drag scrolling;
 /// `ScrollAxis::Both` fills a capped viewport without expanding the parent.
-pub fn sqyre_scroll_area(axis: ScrollAxis, drag: DragScroll) -> ScrollArea {
+pub(crate) fn sqyre_scroll_area(axis: ScrollAxis, drag: DragScroll) -> ScrollArea {
     let base = match axis {
         ScrollAxis::Vertical => ScrollArea::vertical(),
         ScrollAxis::Both => ScrollArea::both().auto_shrink([false, false]),

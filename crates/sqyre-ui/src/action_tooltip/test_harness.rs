@@ -27,7 +27,7 @@ pub(super) struct TipHarness {
 }
 
 impl TipHarness {
-    pub fn from_macro(macro_: Macro, state: TooltipState) -> Self {
+    pub(crate) fn from_macro(macro_: Macro, state: TooltipState) -> Self {
         let known_vars = sqyre_domain::collect_known_variable_names(&macro_);
         let macros = vec![(macro_.name.clone(), macro_.tags.clone())];
         let ctx = egui::Context::default();
@@ -50,7 +50,7 @@ impl TipHarness {
         }
     }
 
-    pub fn from_action(action: &Action, state: TooltipState) -> Self {
+    pub(crate) fn from_action(action: &Action, state: TooltipState) -> Self {
         Self::from_macro(
             Macro {
                 name: "m".into(),
@@ -89,7 +89,7 @@ impl TipHarness {
     }
 
     /// Run one frame of [`show`]. `before` paints optional chrome (e.g. a shield).
-    pub fn frame_with(
+    pub(crate) fn frame_with(
         &mut self,
         events: Vec<egui::Event>,
         mut before: impl FnMut(&mut egui::Ui),
@@ -163,14 +163,14 @@ impl ViewTipHost {
         let _ = self.harness.frame(events);
     }
 
-    pub fn tip_rect(&self) -> egui::Rect {
+    pub(crate) fn tip_rect(&self) -> egui::Rect {
         self.harness
             .ctx
             .memory(|m| m.area_rect(view_tip_area_id(self.action_id)))
             .expect("pinned view tip area")
     }
 
-    pub fn is_pinned(&self) -> bool {
+    pub(crate) fn is_pinned(&self) -> bool {
         self.harness.state.is_view_pinned()
     }
 }
@@ -216,7 +216,7 @@ impl EditTipHost {
     }
 
     /// Press and release in one frame — the shape of the click that opens the editor.
-    pub fn click_same_frame(&mut self, pos: egui::Pos2) {
+    pub(crate) fn click_same_frame(&mut self, pos: egui::Pos2) {
         let mut events = TipHarness::pointer(pos, true);
         events.extend(TipHarness::pointer(pos, false));
         self.frame(events);
@@ -231,7 +231,7 @@ impl EditTipHost {
         self.harness.state.is_editing()
     }
 
-    pub fn window_rect(&self) -> egui::Rect {
+    pub(crate) fn window_rect(&self) -> egui::Rect {
         let id = self.harness.state.action_id().expect("edit open");
         self.harness
             .ctx
@@ -239,7 +239,7 @@ impl EditTipHost {
             .expect("edit window rect")
     }
 
-    pub fn close_button_center(&self) -> egui::Pos2 {
+    pub(crate) fn close_button_center(&self) -> egui::Pos2 {
         let id = self.harness.state.action_id().expect("edit open");
         let layer = egui::LayerId::new(egui::Order::Middle, edit_tip_area_id(id));
         let win = self.window_rect();

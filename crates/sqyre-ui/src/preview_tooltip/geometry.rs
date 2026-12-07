@@ -56,7 +56,7 @@ pub(super) fn same_capture_region(a: PreviewCoords, b: PreviewCoords) -> bool {
     }
 }
 
-pub fn panel_viewport_size(ui: &egui::Ui) -> Vec2 {
+pub(crate) fn panel_viewport_size(ui: &egui::Ui) -> Vec2 {
     // Same slack on both axes: egui shows a bar when
     // `limit_rect.*.ceil() < content_size`, and filling `available_*` exactly
     // (plus content_max_rect pixel rounding inside ScrollArea) lands a

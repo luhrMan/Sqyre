@@ -1,7 +1,7 @@
 //! Variable references in fields: pills, validated var-ref edits, number-or-variable entries.
 
-pub mod num_or_var;
-pub mod pills;
+pub(crate) mod num_or_var;
+pub(crate) mod pills;
 
 use sqyre_domain::KnownVariableNames;
 

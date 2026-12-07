@@ -5,10 +5,10 @@ use sqyre_persist::{UiFontFamily, UiLayout, DEFAULT_UI_SCALE};
 
 /// Font family name of the Phosphor (regular) glyphs used by overlay buttons
 /// and the command palette.
-pub const PHOSPHOR_FAMILY: &str = "phosphor";
+pub(crate) const PHOSPHOR_FAMILY: &str = "phosphor";
 
 /// Font for painting Phosphor catalog glyphs.
-pub fn glyph_font_id(size: f32) -> egui::FontId {
+pub(crate) fn glyph_font_id(size: f32) -> egui::FontId {
     egui::FontId::new(size, egui::FontFamily::Name(PHOSPHOR_FAMILY.into()))
 }
 

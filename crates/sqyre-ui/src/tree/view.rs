@@ -13,7 +13,7 @@ use egui_ltreeview::{Action as TreeAction, NodeBuilder, TreeView, TreeViewBuilde
 use sqyre_domain::{Action, ActionId, InsertSlot, Macro};
 use std::collections::HashSet;
 
-pub use crate::tree::state::TreeDragMode;
+pub(crate) use crate::tree::state::TreeDragMode;
 
 /// What the macro tree reads and edits.
 pub struct MacroTreeCtx<'a> {

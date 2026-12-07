@@ -578,7 +578,7 @@ impl SettingsUi {
     }
 }
 
-pub fn format_last_backup(unix: i64) -> String {
+pub(crate) fn format_last_backup(unix: i64) -> String {
     if unix <= 0 {
         return "Last backup: never".into();
     }

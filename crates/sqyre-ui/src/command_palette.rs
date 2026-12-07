@@ -79,7 +79,7 @@ pub struct CommandItem {
     pub hint: String,
     pub icon: CommandIcon,
     pub kind: CommandKind,
-    pub keywords: Vec<String>,
+    pub(crate) keywords: Vec<String>,
 }
 
 pub struct CommandSources<'a> {
@@ -416,13 +416,13 @@ const NAV_AFTER_TABS: &[NavCommand] = &[
     },
 ];
 
-pub struct BuilderMenuEntry {
+pub(crate) struct BuilderMenuEntry {
     pub label: String,
     pub kind: CommandKind,
 }
 
 /// Toolbar Macro Builders menu. Same rows the palette lists as "Open …".
-pub fn builder_menu_entries() -> Vec<BuilderMenuEntry> {
+pub(crate) fn builder_menu_entries() -> Vec<BuilderMenuEntry> {
     NAV_AFTER_TABS
         .iter()
         .filter_map(|cmd| {
@@ -730,7 +730,7 @@ fn action_icon(type_key: &str) -> CommandIcon {
 }
 
 /// Empty query keeps collect-order static commands only (no macros / catalog entities).
-pub fn filter_ranked<'a>(query: &str, items: &'a [CommandItem]) -> Vec<&'a CommandItem> {
+pub(crate) fn filter_ranked<'a>(query: &str, items: &'a [CommandItem]) -> Vec<&'a CommandItem> {
     let q = query.trim();
     if q.is_empty() {
         return items

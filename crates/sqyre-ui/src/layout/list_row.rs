@@ -3,24 +3,32 @@
 use crate::layout::metrics::list_row_height;
 
 /// Min size for a selectable list / nav / palette row (`width` × [`list_row_height`]).
-pub fn row_min_size(ui: &egui::Ui, width: f32) -> egui::Vec2 {
+pub(crate) fn row_min_size(ui: &egui::Ui, width: f32) -> egui::Vec2 {
     egui::vec2(width, list_row_height(ui))
 }
 
 /// Inner text budget of a button/row after horizontal `button_padding`.
-pub fn content_width_after_button_pad(ui: &egui::Ui, width: f32) -> f32 {
+pub(crate) fn content_width_after_button_pad(ui: &egui::Ui, width: f32) -> f32 {
     let pad = ui.spacing().button_padding.x;
     (width - 2.0 * pad).max(0.0)
 }
 
 /// Elide budget after measured leading/trailing chrome (include gaps in those widths).
-pub fn text_budget_with_leading(ui: &egui::Ui, row_w: f32, leading_w: f32, trailing_w: f32) -> f32 {
+pub(crate) fn text_budget_with_leading(
+    ui: &egui::Ui,
+    row_w: f32,
+    leading_w: f32,
+    trailing_w: f32,
+) -> f32 {
     (content_width_after_button_pad(ui, row_w) - leading_w - trailing_w).max(0.0)
 }
 
 /// Paint a framed list row. Spacing uses egui defaults; icon/text stay
 /// left-justified inside the fill.
-pub fn list_selectable_row<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui, f32) -> R) -> R {
+pub(crate) fn list_selectable_row<R>(
+    ui: &mut egui::Ui,
+    add: impl FnOnce(&mut egui::Ui, f32) -> R,
+) -> R {
     let width = ui.available_width().max(1.0);
     ui.horizontal(|ui| {
         ui.allocate_ui_with_layout(

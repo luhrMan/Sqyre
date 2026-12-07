@@ -139,10 +139,8 @@ impl SqyreApp {
         let macros = sqyre_ui::demo_data::demo_macros();
         let db = sqyre_ui::demo_data::demo_database(&macros, &catalog);
 
-        let tree = TreeState {
-            exec_fully_expanded: true,
-            ..TreeState::default()
-        };
+        let mut tree = TreeState::default();
+        tree.exec_fully_expanded = true;
 
         let mut app = Self {
             workspace: Workspace {

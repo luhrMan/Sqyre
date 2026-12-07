@@ -6,7 +6,7 @@ use sqyre_ports::WindowInfo;
 use std::thread;
 
 /// List open windows through the installed [`crate::host::windows`] directory.
-pub fn fetch_open_windows() -> Result<Vec<WindowInfo>, FetchWindowsError> {
+pub(crate) fn fetch_open_windows() -> Result<Vec<WindowInfo>, FetchWindowsError> {
     crate::host::windows()
         .open_windows()
         .map_err(FetchWindowsError::from)
@@ -17,7 +17,7 @@ pub fn fetch_open_windows() -> Result<Vec<WindowInfo>, FetchWindowsError> {
 #[error(transparent)]
 pub struct FetchWindowsError(#[from] sqyre_ports::CaptureError);
 
-pub fn refresh_window_picker(picker: &mut ActivePicker) {
+pub(crate) fn refresh_window_picker(picker: &mut ActivePicker) {
     let ActivePicker::Window {
         load_error,
         pending,
@@ -38,7 +38,7 @@ pub fn refresh_window_picker(picker: &mut ActivePicker) {
 }
 
 /// Apply a finished background window-list fetch; request repaint while still loading.
-pub fn poll_window_picker_load(picker: &mut ActivePicker, ctx: &egui::Context) {
+pub(crate) fn poll_window_picker_load(picker: &mut ActivePicker, ctx: &egui::Context) {
     let ActivePicker::Window {
         windows,
         load_error,
@@ -74,7 +74,7 @@ pub fn poll_window_picker_load(picker: &mut ActivePicker, ctx: &egui::Context) {
 }
 
 /// Open a Focus Window picker and kick off a background window-list fetch.
-pub fn open_window_picker(process_path: &str, window_title: &str) -> ActivePicker {
+pub(crate) fn open_window_picker(process_path: &str, window_title: &str) -> ActivePicker {
     let mut picker = ActivePicker::Window {
         search: String::new(),
         process_path: process_path.to_string(),

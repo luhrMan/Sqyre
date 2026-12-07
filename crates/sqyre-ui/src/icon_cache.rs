@@ -59,7 +59,7 @@ impl IconCache {
     ///
     /// Falls back to in-memory [`demo_icons`] placeholders when no file exists
     /// (WASM demo seed).
-    pub fn for_target(
+    pub(crate) fn for_target(
         &mut self,
         ctx: &egui::Context,
         catalog: CatalogView<'_>,
@@ -87,7 +87,7 @@ impl IconCache {
     }
 
     /// Item icon, or the embedded Sqyre brand SVG (rasterized) when no variant exists.
-    pub fn for_target_or_fallback(
+    pub(crate) fn for_target_or_fallback(
         &mut self,
         ctx: &egui::Context,
         catalog: CatalogView<'_>,
@@ -98,7 +98,7 @@ impl IconCache {
     }
 
     /// One variant PNG for `program~item`, cycling through variants every second.
-    pub fn for_target_random_variant(
+    pub(crate) fn for_target_random_variant(
         &mut self,
         ctx: &egui::Context,
         catalog: CatalogView<'_>,
@@ -120,7 +120,7 @@ impl IconCache {
         None
     }
 
-    pub fn sqyre_fallback(&mut self, ctx: &egui::Context) -> TextureHandle {
+    pub(crate) fn sqyre_fallback(&mut self, ctx: &egui::Context) -> TextureHandle {
         if let Some(t) = &self.fallback {
             return t.clone();
         }
@@ -137,7 +137,7 @@ impl IconCache {
     /// shield instead of replacing it outright.
     ///
     /// [`paint_trace_spinner`]: crate::widgets::paint_trace_spinner
-    pub fn sqyre_shell(&mut self, ctx: &egui::Context) -> TextureHandle {
+    pub(crate) fn sqyre_shell(&mut self, ctx: &egui::Context) -> TextureHandle {
         if let Some(t) = &self.shell {
             return t.clone();
         }
@@ -156,7 +156,7 @@ impl IconCache {
 
     /// Load an arbitrary image path into a retained texture.
     /// Also resolves in-memory [`demo_icons`] when the path is not on disk.
-    pub fn for_path(&mut self, ctx: &egui::Context, path: &Path) -> Option<TextureHandle> {
+    pub(crate) fn for_path(&mut self, ctx: &egui::Context, path: &Path) -> Option<TextureHandle> {
         if let Some(t) = self.textures.get(path) {
             return Some(t.clone());
         }
@@ -167,7 +167,7 @@ impl IconCache {
     ///
     /// Uses a previously seeded texture when the window picker already supplied
     /// [`ProcessIcon`] bytes; otherwise asks [`crate::host::windows`].
-    pub fn for_process(
+    pub(crate) fn for_process(
         &mut self,
         ctx: &egui::Context,
         process_path: &str,
@@ -195,7 +195,7 @@ impl IconCache {
     /// Prefers the PNG under [`ProgramCatalog::process_icon_path`] so catalog
     /// identity stays stable when several programs share one executable (Proton).
     /// Falls back to a live OS / seeded icon when no PNG is saved yet.
-    pub fn for_program(
+    pub(crate) fn for_program(
         &mut self,
         ctx: &egui::Context,
         catalog: CatalogView<'_>,
@@ -216,7 +216,7 @@ impl IconCache {
     /// Process icon for each program that has one, keyed by the program's name.
     ///
     /// Programs with an empty process path, or no decodable icon, are omitted.
-    pub fn program_name_icons(
+    pub(crate) fn program_name_icons(
         &mut self,
         ctx: &egui::Context,
         catalog: CatalogView<'_>,
@@ -232,7 +232,7 @@ impl IconCache {
     }
 
     /// Seed / refresh the process-icon cache from a listed window's icon bytes.
-    pub fn seed_process_icon(
+    pub(crate) fn seed_process_icon(
         &mut self,
         ctx: &egui::Context,
         process_path: &str,
@@ -249,7 +249,7 @@ impl IconCache {
     }
 
     /// RGBA retained for a process identity (from picker seed or live OS fetch).
-    pub fn process_icon_bytes(
+    pub(crate) fn process_icon_bytes(
         &self,
         process_path: &str,
         window_title: &str,
@@ -262,7 +262,7 @@ impl IconCache {
     }
 
     /// Drop sticky miss + texture for a process identity so the next lookup re-fetches.
-    pub fn invalidate_process(&mut self, process_path: &str, window_title: &str) {
+    pub(crate) fn invalidate_process(&mut self, process_path: &str, window_title: &str) {
         let key = process_identity_key(process_path, window_title, "");
         if key.is_empty() {
             return;
@@ -273,7 +273,7 @@ impl IconCache {
     }
 
     /// Cached process icon only (no OS fetch). Uses title/name when path is empty.
-    pub fn cached_process_for(
+    pub(crate) fn cached_process_for(
         &self,
         process_path: &str,
         window_title: &str,
@@ -287,7 +287,7 @@ impl IconCache {
     }
 
     /// Drop a cached texture so the next load re-reads from disk / demo store.
-    pub fn invalidate_path(&mut self, path: &Path) {
+    pub(crate) fn invalidate_path(&mut self, path: &Path) {
         self.textures.remove(path);
 
         self.pending.remove(path);
@@ -298,7 +298,7 @@ impl IconCache {
     /// Call this after adding, overwriting, or deleting icon variants. Path-only
     /// invalidation is not enough: [`for_target`] remembers empty results and
     /// would keep showing the fallback until restart.
-    pub fn invalidate_target(&mut self, target: &str) {
+    pub(crate) fn invalidate_target(&mut self, target: &str) {
         self.missing.remove(target);
     }
 
@@ -307,7 +307,7 @@ impl IconCache {
     /// Item renames can reuse a destination path that previously held another
     /// item's texture, so invalidate by filename even after the old file has
     /// already been moved or deleted.
-    pub fn invalidate_item(&mut self, catalog: CatalogView<'_>, program: &str, item: &str) {
+    pub(crate) fn invalidate_item(&mut self, catalog: CatalogView<'_>, program: &str, item: &str) {
         let icons_dir = catalog.icons_dir(program);
         self.textures
             .retain(|path, _| !is_item_icon_path(path, &icons_dir, item));
@@ -433,7 +433,7 @@ fn rotating_variant_index(target: &str, count: usize, time_secs: f64) -> usize {
 ///
 /// Takes the component-wise max fitted size across every known variant so a wide
 /// frame followed by a tall one cannot resize grids, tree thumbs, or sibling layout.
-pub fn stable_icon_thumb_size(
+pub(crate) fn stable_icon_thumb_size(
     ctx: &egui::Context,
     catalog: CatalogView<'_>,
     icons: &mut IconCache,
@@ -460,7 +460,7 @@ pub fn stable_icon_thumb_size(
 }
 
 /// Paint a catalog/item icon centered at `center`, fitting inside `max_w`×`max_h`.
-pub fn paint_icon_thumb_at(
+pub(crate) fn paint_icon_thumb_at(
     ui: &egui::Ui,
     tex: &TextureHandle,
     center: egui::Pos2,
@@ -493,7 +493,7 @@ pub fn paint_icon_thumb_at(
 
 /// How to render a catalog program name next to its OS icon.
 #[derive(Debug, Clone, Copy)]
-pub enum ProgramLabelStyle {
+pub(crate) enum ProgramLabelStyle {
     /// Strong 16px header; child count is painted flush-right of the name.
     /// `selected: None` → non-interactive label.
     Header {
@@ -506,7 +506,7 @@ pub enum ProgramLabelStyle {
 ///
 /// When `compact` is true and the program has a process icon, header styles omit the
 /// name (full name on hover) and keep the child count on the right.
-pub fn paint_program_label(
+pub(crate) fn paint_program_label(
     ui: &mut egui::Ui,
     catalog: CatalogView<'_>,
     icons: &mut IconCache,
@@ -606,7 +606,7 @@ fn paint_program_title(
 }
 
 /// Paint a program's process icon when bound; returns whether an icon was drawn.
-pub fn paint_program_icon(
+pub(crate) fn paint_program_icon(
     ui: &mut egui::Ui,
     catalog: CatalogView<'_>,
     icons: &mut IconCache,
@@ -620,7 +620,7 @@ pub fn paint_program_icon(
 }
 
 /// Leading OS icon for a catalog program name or `program~…` ref string.
-pub fn paint_leading_program_icon(
+pub(crate) fn paint_leading_program_icon(
     ui: &mut egui::Ui,
     catalog: CatalogView<'_>,
     icons: &mut IconCache,
@@ -641,7 +641,7 @@ pub fn paint_leading_program_icon(
 }
 
 /// Leading OS icon for a Focus Window process path (+ optional title hint).
-pub fn paint_leading_process_icon(
+pub(crate) fn paint_leading_process_icon(
     ui: &mut egui::Ui,
     icons: &mut IconCache,
     process_path: &str,

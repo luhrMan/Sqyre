@@ -166,7 +166,7 @@ impl DataEditor {
 
     /// Edit, Disable/Enable, or Delete on one atlas member. Draft-only until Update.
     /// Edit opens Search Areas or Points and drops unsaved atlas edits.
-    pub fn apply_atlas_member_action(
+    pub(crate) fn apply_atlas_member_action(
         &mut self,
         name: &str,
         kind: AtlasMemberKind,
@@ -208,7 +208,7 @@ impl DataEditor {
 }
 
 /// Search areas and points in the active resolution bucket that are not already members.
-pub fn atlas_add_options(
+pub(crate) fn atlas_add_options(
     catalog: CatalogView<'_>,
     program: &str,
     taken: &[AtlasMember],

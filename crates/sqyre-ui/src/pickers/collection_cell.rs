@@ -16,7 +16,7 @@ fn fit_panel(w: f32, h: f32) -> Vec2 {
 /// Left click adds a cell. Left drag unions a rectangle onto the cells already
 /// selected. Right click removes a cell. Right drag subtracts a rectangle.
 /// Wheel zooms. Middle-drag pans when zoomed. `back` is set by ◂ Back.
-pub fn paint_collection_cell_picker(
+pub(crate) fn paint_collection_cell_picker(
     ui: &mut egui::Ui,
     catalog: CatalogView<'_>,
     icons: &mut IconCache,

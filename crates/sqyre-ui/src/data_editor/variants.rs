@@ -4,7 +4,7 @@ use super::helpers::copy_image_as_png;
 
 /// Why saving a ScreenCap failed.
 #[derive(Debug, thiserror::Error)]
-pub enum ScreenCapSaveError {
+pub(crate) enum ScreenCapSaveError {
     /// `create_dir_all` for the screen-cap directory failed.
     #[error("create dir: {0}")]
     CreateDir(#[from] std::io::Error),
@@ -14,7 +14,7 @@ pub enum ScreenCapSaveError {
 }
 /// Why a ScreenCap preview image cannot be produced.
 #[derive(Debug, thiserror::Error)]
-pub enum ScreenCapPreviewError {
+pub(crate) enum ScreenCapPreviewError {
     /// Capture rect invalid or empty.
     #[error("{0}: invalid capture dimensions.")]
     InvalidCaptureDimensions(String),
@@ -24,7 +24,7 @@ pub enum ScreenCapPreviewError {
 }
 /// Why a ScreenCap name is invalid.
 #[derive(Debug, thiserror::Error)]
-pub enum ScreenCapNameError {
+pub(crate) enum ScreenCapNameError {
     /// No name entered.
     #[error("{0}: enter a name.")]
     Empty(String),
@@ -53,7 +53,7 @@ use std::sync::mpsc::TryRecvError;
 use std::thread;
 
 impl DataEditor {
-    pub fn paint_item_variants_ui(
+    pub(crate) fn paint_item_variants_ui(
         &mut self,
         ui: &mut egui::Ui,
         icons: &mut IconCache,
@@ -194,7 +194,7 @@ impl DataEditor {
         });
     }
 
-    pub fn request_variant_pick(&mut self) {
+    pub(crate) fn request_variant_pick(&mut self) {
         if self.nav.selected_program.is_none() || self.nav.selected_entity.is_none() {
             self.set_err("Select an item first.");
             return;
@@ -229,7 +229,7 @@ impl DataEditor {
         }
     }
 
-    pub fn add_icon_variant(
+    pub(crate) fn add_icon_variant(
         &mut self,
         catalog: CatalogView<'_>,
         icons: &mut IconCache,
@@ -266,7 +266,7 @@ impl DataEditor {
         }
     }
 
-    pub fn overwrite_icon_variant(
+    pub(crate) fn overwrite_icon_variant(
         &mut self,
         catalog: CatalogView<'_>,
         icons: &mut IconCache,
@@ -292,7 +292,7 @@ impl DataEditor {
         }
     }
 
-    pub fn delete_icon_variant(
+    pub(crate) fn delete_icon_variant(
         &mut self,
         catalog: CatalogView<'_>,
         icons: &mut IconCache,
@@ -329,7 +329,7 @@ impl DataEditor {
         }
     }
 
-    pub fn request_mask_image_pick(&mut self) {
+    pub(crate) fn request_mask_image_pick(&mut self) {
         if self.nav.selected_program.is_none() || self.nav.selected_entity.is_none() {
             self.set_err("Select a mask first.");
             return;
@@ -372,7 +372,7 @@ impl DataEditor {
         }
     }
 
-    pub fn remove_mask_image(&mut self, catalog: CatalogView<'_>, icons: &mut IconCache) {
+    pub(crate) fn remove_mask_image(&mut self, catalog: CatalogView<'_>, icons: &mut IconCache) {
         let (Some(prog), Some(mask)) = (
             self.nav.selected_program.clone(),
             self.nav.selected_entity.clone(),
@@ -400,7 +400,7 @@ impl DataEditor {
     /// Apply resolved search-area / collection-cell bounds into the form preview
     /// fields. Does **not** change the selected program/entity (Match Check keeps
     /// the chosen item when the search area changes).
-    pub fn apply_search_area_bounds(
+    pub(crate) fn apply_search_area_bounds(
         &mut self,
         catalog: CatalogView<'_>,
         coord: &CoordinateRef,
@@ -437,7 +437,7 @@ impl DataEditor {
     /// Seed ScreenCap form buffers from a search-area or collection-cell reference,
     /// and select that reference as the current entity (Screen Cap list row).
     /// Returns `true` when the reference resolved to desktop bounds.
-    pub fn apply_screen_cap_reference(
+    pub(crate) fn apply_screen_cap_reference(
         &mut self,
         catalog: CatalogView<'_>,
         coord: CoordinateRef,
@@ -515,7 +515,7 @@ impl DataEditor {
             ))
     }
 
-    pub fn save_screen_cap(
+    pub(crate) fn save_screen_cap(
         &mut self,
         catalog: CatalogView<'_>,
         previews: &crate::preview_tooltip::PreviewTooltipCache,
@@ -592,7 +592,7 @@ impl DataEditor {
         }
     }
 
-    pub fn create_item_from_screen_cap(
+    pub(crate) fn create_item_from_screen_cap(
         &mut self,
         env: &mut DataEditorCtx<'_>,
         previews: &crate::preview_tooltip::PreviewTooltipCache,
@@ -676,7 +676,7 @@ impl DataEditor {
         }
     }
 
-    pub fn poll_screen_cap(&mut self, ctx: &egui::Context) {
+    pub(crate) fn poll_screen_cap(&mut self, ctx: &egui::Context) {
         let Some(rx) = self.jobs.screen_cap_pending.as_ref() else {
             return;
         };
@@ -699,7 +699,7 @@ impl DataEditor {
         }
     }
 
-    pub fn start_collection_capture(
+    pub(crate) fn start_collection_capture(
         &mut self,
         catalog: CatalogView<'_>,
         program: &str,
@@ -745,7 +745,7 @@ impl DataEditor {
         }
     }
 
-    pub fn poll_collection_capture(
+    pub(crate) fn poll_collection_capture(
         &mut self,
         ctx: &egui::Context,
         catalog: &mut ProgramCatalog,
@@ -802,7 +802,7 @@ fn create_item_with_original(
 
 /// Why creating an item with an original image failed.
 #[derive(Debug, thiserror::Error)]
-pub enum CreateItemError {
+pub(crate) enum CreateItemError {
     /// `catalog.upsert_item` failed.
     #[error(transparent)]
     Catalog(#[from] sqyre_persist::PersistError),

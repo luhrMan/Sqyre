@@ -1,7 +1,7 @@
 //! Subsequence fuzzy matching for search fields and pickers.
 
 /// Subsequence fuzzy match: each needle char appears in order in haystack.
-pub fn fuzzy_match_fold(needle: &str, haystack: &str) -> bool {
+pub(crate) fn fuzzy_match_fold(needle: &str, haystack: &str) -> bool {
     if needle.is_empty() {
         return true;
     }

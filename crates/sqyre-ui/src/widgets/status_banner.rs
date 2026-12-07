@@ -1,9 +1,9 @@
 use egui;
 
 /// Prefix for workspace / list-scoped load failures (macro list).
-pub const PREFIX_LOAD_ERROR: &str = "Load error";
+pub(crate) const PREFIX_LOAD_ERROR: &str = "Load error";
 /// Prefix for workspace / list-scoped save failures (macro list).
-pub const PREFIX_SAVE_ERROR: &str = "Save error";
+pub(crate) const PREFIX_SAVE_ERROR: &str = "Save error";
 
 /// Trim an arbitrary error to one short line for status/banner text.
 ///
@@ -24,7 +24,7 @@ pub fn user_error_detail(e: impl std::fmt::Display) -> String {
 #[derive(Debug, Clone, Default)]
 pub struct StatusBanner {
     pub status: Option<String>,
-    pub status_error: bool,
+    pub(crate) status_error: bool,
 }
 
 impl StatusBanner {
@@ -33,7 +33,7 @@ impl StatusBanner {
         self.status_error = false;
     }
 
-    pub fn set_err(&mut self, msg: impl Into<String>) {
+    pub(crate) fn set_err(&mut self, msg: impl Into<String>) {
         self.status = Some(msg.into());
         self.status_error = true;
     }
@@ -43,7 +43,7 @@ impl StatusBanner {
         self.status_error = false;
     }
 
-    pub fn is_set(&self) -> bool {
+    pub(crate) fn is_set(&self) -> bool {
         self.status.is_some()
     }
 
@@ -58,7 +58,7 @@ impl StatusBanner {
     }
 
     /// Paint an ok line, or an error icon whose hover tooltip carries `msg`.
-    pub fn paint_line(ui: &mut egui::Ui, msg: impl AsRef<str>, error: bool) {
+    pub(crate) fn paint_line(ui: &mut egui::Ui, msg: impl AsRef<str>, error: bool) {
         if error {
             crate::widgets::error_icon(ui, msg.as_ref());
         } else {
@@ -72,12 +72,12 @@ impl StatusBanner {
     }
 
     /// Paint a prefixed error (`"{prefix}: {detail}"`) as an icon + tooltip.
-    pub fn paint_prefixed_error(ui: &mut egui::Ui, prefix: &str, detail: &str) {
+    pub(crate) fn paint_prefixed_error(ui: &mut egui::Ui, prefix: &str, detail: &str) {
         Self::paint_line(ui, format!("{prefix}: {detail}"), true);
     }
 
     /// Paint a warning advisory as an icon + tooltip.
-    pub fn paint_warn(ui: &mut egui::Ui, msg: impl AsRef<str>) {
+    pub(crate) fn paint_warn(ui: &mut egui::Ui, msg: impl AsRef<str>) {
         crate::widgets::warn_icon(ui, msg.as_ref());
     }
 }

@@ -88,8 +88,8 @@ pub(super) fn paint_conditional(
 pub(super) struct ForEachRowFields<'a> {
     pub name: &'a mut String,
     pub sources: &'a mut Vec<ListColumn>,
-    pub start_row: &'a mut ScalarValue,
-    pub end_row: &'a mut ScalarValue,
+    pub(crate) start_row: &'a mut ScalarValue,
+    pub(crate) end_row: &'a mut ScalarValue,
 }
 
 pub(super) fn paint_foreach_row(
