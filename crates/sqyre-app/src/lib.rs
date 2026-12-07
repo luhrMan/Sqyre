@@ -54,8 +54,6 @@ mod recording_overlay;
 mod run_session;
 #[cfg(all(target_os = "android", feature = "native-runtime"))]
 mod screen_pick;
-#[cfg(any(all(target_os = "android", feature = "native-runtime"), test))]
-mod screen_pick_chrome;
 
 mod single_instance;
 

@@ -27,27 +27,15 @@ impl NoSavedScreenUi for PreviewAppShot {
 
     fn panel(&self, ui: &mut egui::Ui, _err: &str) -> egui::Rect {
         let mut shot = self.0.lock();
-        let desired = sqyre_ui::preview_tooltip::panel_viewport_size(ui);
-        let (rect, _) = ui.allocate_exact_size(desired, egui::Sense::hover());
-        ui.painter().rect_filled(
-            rect,
-            sqyre_ui::theme::RADIUS_SM,
-            sqyre_ui::theme::tokens().canvas_raised,
-        );
-        let body = rect.shrink(12.0);
-        let combo_w = (body.width() - 8.0).clamp(120.0, 360.0);
-        ui.scope_builder(egui::UiBuilder::new().max_rect(body), |ui| {
-            ui.set_max_width(combo_w);
+        sqyre_ui::screen_pick::paint_shot_panel(ui, |ui, combo_w| {
             if shot.status.is_empty() && shot.capture.is_none() {
-                ui.label(crate::app_shot::CHOOSE_HEADING);
+                ui.label(sqyre_ui::screen_pick::CHOOSE_HEADING);
             } else {
                 shot.paint_status(ui);
             }
             shot.prepare(ui.ctx());
             shot.start_if_chosen(ui, "panel_app_shot", Some(combo_w));
-        });
-        sqyre_ui::data_editor_preview::paint_preview_frame(ui.painter(), rect);
-        rect
+        })
     }
 }
 
@@ -77,11 +65,7 @@ impl ShotState {
     }
 
     fn paint_status(&self, ui: &mut egui::Ui) {
-        if self.capture.is_some() {
-            ui.label(self.status.as_str());
-        } else if !self.status.is_empty() {
-            ui.colored_label(sqyre_ui::theme::tokens().danger, self.status.as_str());
-        }
+        sqyre_ui::screen_pick::paint_shot_status(ui, self.capture.is_some(), &self.status);
     }
 
     fn start_if_chosen(&mut self, ui: &mut egui::Ui, id_salt: &str, width: Option<f32>) {
@@ -91,7 +75,7 @@ impl ShotState {
         if self.capture.is_some() {
             return;
         }
-        self.status = crate::app_shot::taking_picture_of(app.shown());
+        self.status = sqyre_ui::screen_pick::taking_picture_of(app.shown());
         self.capture = Some(crate::screen_pick::spawn_app_shot(
             ui.ctx(),
             app.package,

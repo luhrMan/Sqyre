@@ -4,12 +4,8 @@
 //! app. When none has been seen yet, the user picks one here and Sqyre screenshots it.
 
 use eframe::egui;
-use sqyre_ui::help_text as ht;
 use std::sync::mpsc::{Receiver, TryRecvError};
 use thiserror::Error;
-
-/// Sentence above the dropdown.
-pub(crate) const CHOOSE_HEADING: &str = "Choose an app to take a screenshot of";
 
 /// One app the user can open and screenshot.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -57,12 +53,6 @@ pub(crate) fn shot_follow_up(
     }
 }
 
-/// Status line while a still is being taken. `name` is [`ShotApp::shown`] or
-/// "the previous app".
-pub(crate) fn taking_picture_of(name: &str) -> String {
-    format!("Taking a picture of {name}…")
-}
-
 /// Closed-combo and popup text. Two apps with the same label keep the package.
 pub(crate) fn option_label(apps: &[ShotApp], app: &ShotApp) -> String {
     let name = app.shown();
@@ -84,35 +74,6 @@ pub(crate) fn option_labels(apps: &[ShotApp]) -> Vec<String> {
 
 pub(crate) fn find_by_option<'a>(apps: &'a [ShotApp], option: &str) -> Option<&'a ShotApp> {
     apps.iter().find(|app| option_label(apps, app) == option)
-}
-
-/// Searchable app dropdown. `selected` stores the option label from [`option_label`].
-/// Returns whether the selection changed.
-pub(crate) fn paint_shot_combo(
-    ui: &mut egui::Ui,
-    id_salt: &str,
-    options: &[String],
-    selected: &mut String,
-    width: Option<f32>,
-) -> bool {
-    use sqyre_ui::widgets::fields::searchable::{searchable_combo, SearchableComboOpts};
-    searchable_combo(
-        ui,
-        id_salt,
-        selected,
-        SearchableComboOpts {
-            options,
-            empty_text: "Choose an app",
-            none_label: None,
-            width,
-            on_option_hover: None,
-            option_icon: None,
-            closed_icon: false,
-            option_label: None,
-        },
-    )
-    .on_hover_text(ht::PICK_CHOOSE_APP)
-    .changed()
 }
 
 #[derive(Default)]
@@ -188,28 +149,18 @@ impl AppList {
         id_salt: &str,
         width: Option<f32>,
     ) -> Option<ShotApp> {
-        let failed = match &self.phase {
-            Phase::Idle | Phase::Loading(_) => {
-                sqyre_ui::widgets::loading_line(ui, "Loading apps…");
-                return None;
-            }
-            Phase::Failed(message) => Some(message.clone()),
-            Phase::Ready => None,
-        };
-        if let Some(message) = failed {
-            ui.colored_label(sqyre_ui::theme::tokens().danger, message);
-            if ui.small_button("Try again").clicked() {
-                self.phase = Phase::Idle;
-            }
-            return None;
-        }
-        if self.apps.is_empty() {
-            sqyre_ui::widgets::empty_state(ui, "No other apps to open", None, None, None);
-            return None;
-        }
+        use sqyre_ui::screen_pick::{paint_app_list, AppListView};
         let labels = option_labels(&self.apps);
-        let changed = paint_shot_combo(ui, id_salt, &labels, &mut self.selected, width);
-        if !changed {
+        let view = match &self.phase {
+            Phase::Idle | Phase::Loading(_) => AppListView::Loading,
+            Phase::Failed(message) => AppListView::Failed(message),
+            Phase::Ready => AppListView::Ready(&labels),
+        };
+        let out = paint_app_list(ui, view, &mut self.selected, id_salt, width);
+        if out.retry {
+            self.phase = Phase::Idle;
+        }
+        if !out.picked {
             return None;
         }
         find_by_option(&self.apps, &self.selected).cloned()
@@ -303,8 +254,6 @@ mod tests {
             shot_follow_up(false, false, "Screen recording was not allowed.".into()),
             ShotFollowUp::ShowError("Screen recording was not allowed.".into())
         );
-        assert_eq!(taking_picture_of("Maps"), "Taking a picture of Maps…");
-        assert!(!CHOOSE_HEADING.is_empty());
     }
 
     #[test]
