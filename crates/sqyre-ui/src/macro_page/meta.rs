@@ -1,6 +1,7 @@
 //! Macro name, delay, and tags toolbar widgets.
 
 use crate::help;
+use crate::widgets::FieldLabel;
 use egui::{self, TextureHandle};
 use sqyre_domain::Macro;
 use std::collections::HashMap;
@@ -321,7 +322,7 @@ impl MacroMetaUi {
 
 fn delay_row(ui: &mut egui::Ui, icon: &str, name: &str, tip: &str, value: &mut i32) -> bool {
     let before = *value;
-    crate::widgets::drag_field(ui, icon, name, tip, value, |d| {
+    crate::widgets::drag_field(ui, FieldLabel::new(icon, name, tip), value, |d| {
         d.range(DELAY_MIN..=DELAY_MAX).speed(1).suffix(" ms")
     });
     *value != before

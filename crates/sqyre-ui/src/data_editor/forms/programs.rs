@@ -5,6 +5,7 @@
 use super::super::DataEditor;
 use super::*;
 use crate::help::chrome as ht;
+use crate::widgets::FieldLabel;
 use sqyre_persist::CatalogView;
 
 impl DataEditor {
@@ -184,11 +185,9 @@ impl DataEditor {
                     0..=i32::MAX,
                 ),
             ] {
-                crate::widgets::num_text_field_opts(
+                crate::widgets::num_text_field(
                     ui,
-                    icon,
-                    label,
-                    help_text,
+                    FieldLabel::new(icon, label, help_text),
                     value,
                     crate::widgets::NumFieldOpts { width: 80.0, range },
                 );
@@ -219,11 +218,7 @@ impl DataEditor {
         };
         let _ = crate::widgets::labeled_searchable_combo(
             ui,
-            crate::widgets::FieldLabel {
-                icon: crate::icons::MASK,
-                label: "Mask",
-                help: help::DE_MASK,
-            },
+            FieldLabel::new(crate::icons::MASK, "Mask", help::DE_MASK),
             "item_mask",
             &mut self.drafts.item.mask,
             crate::widgets::SearchableComboOpts {

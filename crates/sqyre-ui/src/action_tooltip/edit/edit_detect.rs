@@ -18,6 +18,7 @@ use crate::vars::VarTheme;
 use crate::widgets::{
     combo_enum, configure_match_blur_drag, drag_field, match_settings, text_field, W_VAR,
 };
+use crate::widgets::{FieldLabel, TextWidth};
 use egui;
 use sqyre_domain::{
     clamp_color_tolerance, clamp_ocr_resize, clamp_ocr_threshold, parse_hex_color, CoordinateRef,
@@ -36,7 +37,12 @@ fn detection_primary_header(
     search_area: &mut CoordinateRef,
 ) {
     tip_wrapped_section(ui, |ui| {
-        text_field(ui, egui_phosphor::regular::TEXT_T, "Name", h::NAME, name);
+        text_field(
+            ui,
+            FieldLabel::new(egui_phosphor::regular::TEXT_T, "Name", h::NAME),
+            name,
+            TextWidth::Default,
+        );
     });
     search_area_section(ui, paint, search_area, picker);
 }
@@ -158,9 +164,7 @@ pub(super) fn paint_ocr_fields(
         );
         combo_enum(
             ui,
-            egui_phosphor::regular::EQUALS,
-            "Match",
-            h::OCR_MATCH,
+            FieldLabel::new(egui_phosphor::regular::EQUALS, "Match", h::OCR_MATCH),
             match_mode,
             &OcrMatchMode::ALL,
             OcrMatchMode::ui_label,
@@ -174,18 +178,18 @@ pub(super) fn paint_ocr_fields(
         *blur = sqyre_domain::clamp_match_blur(*blur);
         drag_field(
             ui,
-            egui_phosphor::regular::DROP,
-            "Blur",
-            h::OCR_BLUR,
+            FieldLabel::new(egui_phosphor::regular::DROP, "Blur", h::OCR_BLUR),
             blur,
             configure_match_blur_drag,
         );
         *min_threshold = clamp_ocr_threshold(*min_threshold);
         drag_field(
             ui,
-            egui_phosphor::regular::FADERS,
-            "Min threshold",
-            h::OCR_MIN_THRESHOLD,
+            FieldLabel::new(
+                egui_phosphor::regular::FADERS,
+                "Min threshold",
+                h::OCR_MIN_THRESHOLD,
+            ),
             min_threshold,
             |d| d.speed(1).range(MIN_OCR_THRESHOLD..=MAX_OCR_THRESHOLD),
         );
@@ -196,9 +200,7 @@ pub(super) fn paint_ocr_fields(
             *resize = clamp_ocr_resize(*resize);
             drag_field(
                 ui,
-                egui_phosphor::regular::ARROWS_OUT,
-                "Resize",
-                h::OCR_RESIZE,
+                FieldLabel::new(egui_phosphor::regular::ARROWS_OUT, "Resize", h::OCR_RESIZE),
                 resize,
                 |d| d.speed(0.01).range(MIN_OCR_RESIZE..=MAX_OCR_RESIZE),
             );
@@ -266,9 +268,11 @@ pub(super) fn paint_find_pixel_fields(
         *color_tolerance = clamp_color_tolerance(*color_tolerance);
         drag_field(
             ui,
-            egui_phosphor::regular::FADERS,
-            "Color tolerance",
-            h::PIXEL_TOLERANCE,
+            FieldLabel::new(
+                egui_phosphor::regular::FADERS,
+                "Color tolerance",
+                h::PIXEL_TOLERANCE,
+            ),
             color_tolerance,
             |d| d.speed(1).range(MIN_COLOR_TOLERANCE..=MAX_COLOR_TOLERANCE),
         );

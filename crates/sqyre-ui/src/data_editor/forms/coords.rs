@@ -9,6 +9,7 @@ use super::super::{DataEditor, PendingConfirm};
 use super::*;
 use crate::help::chrome as ht;
 use crate::widgets::image_view;
+use crate::widgets::FieldLabel;
 use sqyre_domain::PROGRAM_DELIMITER;
 
 impl DataEditor {
@@ -92,22 +93,26 @@ impl DataEditor {
         let rows = parse_i32(&self.drafts.rows).unwrap_or(1).max(1);
         let cols = parse_i32(&self.drafts.cols).unwrap_or(1).max(1);
         crate::layout::wrapped_row(ui, |ui| {
-            crate::widgets::num_text_field_opts(
+            crate::widgets::num_text_field(
                 ui,
-                egui_phosphor::regular::ROWS,
-                "Rows",
-                help::DE_COLLECTION_ROWS,
+                FieldLabel::new(
+                    egui_phosphor::regular::ROWS,
+                    "Rows",
+                    help::DE_COLLECTION_ROWS,
+                ),
                 &mut self.drafts.rows,
                 crate::widgets::NumFieldOpts {
                     width: 80.0,
                     range: 1..=i32::MAX,
                 },
             );
-            crate::widgets::num_text_field_opts(
+            crate::widgets::num_text_field(
                 ui,
-                egui_phosphor::regular::COLUMNS,
-                "Cols",
-                help::DE_COLLECTION_COLS,
+                FieldLabel::new(
+                    egui_phosphor::regular::COLUMNS,
+                    "Cols",
+                    help::DE_COLLECTION_COLS,
+                ),
                 &mut self.drafts.cols,
                 crate::widgets::NumFieldOpts {
                     width: 80.0,
@@ -362,9 +367,7 @@ impl DataEditor {
         crate::layout::section_separator(ui);
         crate::widgets::combo_enum(
             ui,
-            crate::icons::ITEM,
-            "Items",
-            help::DE_MASK_ITEMS_FILTER,
+            FieldLabel::new(crate::icons::ITEM, "Items", help::DE_MASK_ITEMS_FILTER),
             &mut self.previews.mask_items_filter,
             &MaskItemsFilter::ALL,
             MaskItemsFilter::label,

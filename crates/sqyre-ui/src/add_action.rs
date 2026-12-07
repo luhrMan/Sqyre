@@ -9,6 +9,7 @@ use crate::model::{ordered_action_templates, ActionPickerSort};
 use crate::paint_ctx::{CatalogPaint, EditFieldsCtx, RecordBridges, TipUiCtx, VarScope};
 use crate::pickers::ActivePicker;
 use crate::widgets::ConfirmCancel;
+use crate::widgets::FieldLabel;
 use egui::{self, Color32, CornerRadius, Key, Modifiers, Sense, Vec2, WidgetInfo, WidgetType};
 use sqyre_domain::{action_templates, blank_action, Action, ActionTemplate, ActionType};
 use sqyre_persist::UserSettings;
@@ -328,9 +329,11 @@ impl AddActionPicker {
                 }
                 crate::widgets::combo_enum(
                     ui,
-                    egui_phosphor::regular::SORT_ASCENDING,
-                    "Sort",
-                    "Order of tiles in this picker.",
+                    FieldLabel::new(
+                        egui_phosphor::regular::SORT_ASCENDING,
+                        "Sort",
+                        "Order of tiles in this picker.",
+                    ),
                     &mut self.sort,
                     ActionPickerSort::ALL,
                     ActionPickerSort::label,

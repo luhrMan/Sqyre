@@ -6,6 +6,7 @@ use super::super::DataEditor;
 use super::*;
 use crate::data_editor::form_fields::AtlasMember;
 use crate::data_editor::preview::{AtlasMemberMenuAction, AtlasPreviewMember};
+use crate::widgets::FieldLabel;
 use sqyre_domain::{AtlasMemberId, AtlasMemberKind};
 use sqyre_persist::{CatalogView, UserSettings};
 
@@ -66,11 +67,7 @@ impl DataEditor {
             };
             let _ = crate::widgets::labeled_searchable_combo(
                 ui,
-                crate::widgets::FieldLabel {
-                    icon: crate::icons::ATLAS,
-                    label: "Members",
-                    help: help::DE_ATLAS_MEMBERS,
-                },
+                FieldLabel::new(crate::icons::ATLAS, "Members", help::DE_ATLAS_MEMBERS),
                 "atlas_add_member",
                 &mut self.drafts.atlas.add,
                 SearchableComboOpts {

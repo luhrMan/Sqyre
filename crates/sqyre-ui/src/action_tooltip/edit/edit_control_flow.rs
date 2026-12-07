@@ -6,6 +6,7 @@ use crate::help as h;
 use crate::paint_ctx::VarScope;
 use crate::pickers::options;
 use crate::widgets::{combo_str_labeled, drag_field, text_field};
+use crate::widgets::{FieldLabel, TextWidth};
 use egui;
 use sqyre_domain::{ConditionBlock, ListColumn, LoopJumpMode, ScalarValue};
 use sqyre_persist::MAX_WHILE_MAX_ITERATIONS;
@@ -15,9 +16,11 @@ pub(super) fn paint_loop_jump(ui: &mut egui::Ui, mode: &mut LoopJumpMode) {
         let mut mode_s = mode.as_str().to_string();
         combo_str_labeled(
             ui,
-            egui_phosphor::regular::ARROWS_DOWN_UP,
-            "Mode",
-            h::LOOP_JUMP_MODE,
+            FieldLabel::new(
+                egui_phosphor::regular::ARROWS_DOWN_UP,
+                "Mode",
+                h::LOOP_JUMP_MODE,
+            ),
             &mut mode_s,
             options::LOOP_JUMP_MODES,
             "break",
@@ -41,7 +44,12 @@ pub(super) fn paint_loop(
             count,
             vars,
         );
-        text_field(ui, egui_phosphor::regular::TEXT_T, "Name", h::NAME, name);
+        text_field(
+            ui,
+            FieldLabel::new(egui_phosphor::regular::TEXT_T, "Name", h::NAME),
+            name,
+            TextWidth::Default,
+        );
     });
 }
 
@@ -54,9 +62,11 @@ pub(super) fn paint_while(
     condition_editor(ui, condition, vars, |ui| {
         drag_field(
             ui,
-            egui_phosphor::regular::REPEAT,
-            "Max iterations",
-            h::MAX_ITERATIONS,
+            FieldLabel::new(
+                egui_phosphor::regular::REPEAT,
+                "Max iterations",
+                h::MAX_ITERATIONS,
+            ),
             max_iterations,
             |d| d.speed(1).range(0..=MAX_WHILE_MAX_ITERATIONS),
         );
@@ -94,7 +104,12 @@ pub(super) fn paint_foreach_row(
         end_row,
     } = fields;
     tip_wrapped_section(ui, |ui| {
-        text_field(ui, egui_phosphor::regular::TEXT_T, "Name", h::NAME, name);
+        text_field(
+            ui,
+            FieldLabel::new(egui_phosphor::regular::TEXT_T, "Name", h::NAME),
+            name,
+            TextWidth::Default,
+        );
         scalar_field(
             ui,
             egui_phosphor::regular::ARROW_UP,

@@ -4,6 +4,7 @@
 
 use super::super::DataEditor;
 use super::*;
+use crate::widgets::FieldLabel;
 
 impl DataEditor {
     pub(super) fn draw_overlay_form(
@@ -66,11 +67,7 @@ impl DataEditor {
             let macro_names: Vec<String> = macros.iter().map(|m| m.name.clone()).collect();
             let _ = crate::widgets::labeled_searchable_combo(
                 ui,
-                crate::widgets::FieldLabel {
-                    icon: crate::icons::MACRO,
-                    label: "Macro",
-                    help: help::DE_OVERLAY_MACRO,
-                },
+                FieldLabel::new(crate::icons::MACRO, "Macro", help::DE_OVERLAY_MACRO),
                 "overlay_form_macro",
                 &mut self.drafts.overlay.macro_name,
                 crate::widgets::SearchableComboOpts {
@@ -137,25 +134,29 @@ impl DataEditor {
             crate::layout::wrapped_row(ui, |ui| {
                 crate::widgets::drag_field(
                     ui,
-                    egui_phosphor::regular::ARROWS_HORIZONTAL,
-                    "X",
-                    if hub {
-                        help::DE_OVERLAY_HUB
-                    } else {
-                        help::DE_OVERLAY_X
-                    },
+                    FieldLabel::new(
+                        egui_phosphor::regular::ARROWS_HORIZONTAL,
+                        "X",
+                        if hub {
+                            help::DE_OVERLAY_HUB
+                        } else {
+                            help::DE_OVERLAY_X
+                        },
+                    ),
                     &mut self.drafts.overlay.x,
                     |d| d.speed(1.0).suffix(" px"),
                 );
                 crate::widgets::drag_field(
                     ui,
-                    egui_phosphor::regular::ARROWS_VERTICAL,
-                    "Y",
-                    if hub {
-                        help::DE_OVERLAY_HUB
-                    } else {
-                        help::DE_OVERLAY_Y
-                    },
+                    FieldLabel::new(
+                        egui_phosphor::regular::ARROWS_VERTICAL,
+                        "Y",
+                        if hub {
+                            help::DE_OVERLAY_HUB
+                        } else {
+                            help::DE_OVERLAY_Y
+                        },
+                    ),
                     &mut self.drafts.overlay.y,
                     |d| d.speed(1.0).suffix(" px"),
                 );
@@ -172,9 +173,11 @@ impl DataEditor {
         if hub {
             crate::widgets::drag_field(
                 ui,
-                egui_phosphor::regular::RULER,
-                "Size",
-                help::DE_OVERLAY_HUB_SIZE,
+                FieldLabel::new(
+                    egui_phosphor::regular::RULER,
+                    "Size",
+                    help::DE_OVERLAY_HUB_SIZE,
+                ),
                 &mut self.drafts.overlay.size,
                 |d| {
                     d.speed(1)
@@ -187,9 +190,11 @@ impl DataEditor {
                 let before = opacity;
                 crate::widgets::drag_field(
                     ui,
-                    egui_phosphor::regular::DROP,
-                    "Opacity",
-                    help::DE_OVERLAY_HUB_OPACITY,
+                    FieldLabel::new(
+                        egui_phosphor::regular::DROP,
+                        "Opacity",
+                        help::DE_OVERLAY_HUB_OPACITY,
+                    ),
                     &mut opacity,
                     |d| d.range(0..=255).speed(1),
                 );
@@ -327,9 +332,11 @@ impl DataEditor {
                                 match_settings::paint_match_method(ui, method);
                                 crate::widgets::drag_field(
                                     ui,
-                                    egui_phosphor::regular::TIMER,
-                                    "Interval",
-                                    help::DE_OVERLAY_GATE_INTERVAL,
+                                    FieldLabel::new(
+                                        egui_phosphor::regular::TIMER,
+                                        "Interval",
+                                        help::DE_OVERLAY_GATE_INTERVAL,
+                                    ),
                                     &mut self.drafts.overlay.gate.interval_ms,
                                     |d| {
                                         d.speed(50)
@@ -349,9 +356,7 @@ impl DataEditor {
         // Size is common-path — keep it outside collapsed Appearance.
         crate::widgets::drag_field(
             ui,
-            egui_phosphor::regular::RULER,
-            "Size",
-            help::DE_OVERLAY_SIZE,
+            FieldLabel::new(egui_phosphor::regular::RULER, "Size", help::DE_OVERLAY_SIZE),
             &mut self.drafts.overlay.size,
             |d| {
                 d.speed(1)
@@ -362,9 +367,11 @@ impl DataEditor {
             crate::layout::wrapped_row(ui, |ui| {
                 crate::widgets::drag_field(
                     ui,
-                    egui_phosphor::regular::CIRCLE,
-                    "Corner radius",
-                    help::DE_OVERLAY_RADIUS,
+                    FieldLabel::new(
+                        egui_phosphor::regular::CIRCLE,
+                        "Corner radius",
+                        help::DE_OVERLAY_RADIUS,
+                    ),
                     &mut self.drafts.overlay.corner_radius,
                     |d| {
                         d.speed(0.5)
@@ -374,9 +381,11 @@ impl DataEditor {
                 );
                 crate::widgets::drag_field(
                     ui,
-                    egui_phosphor::regular::FRAME_CORNERS,
-                    "Border width",
-                    help::DE_OVERLAY_BORDER,
+                    FieldLabel::new(
+                        egui_phosphor::regular::FRAME_CORNERS,
+                        "Border width",
+                        help::DE_OVERLAY_BORDER,
+                    ),
                     &mut self.drafts.overlay.border_width,
                     |d| {
                         d.speed(0.1)

@@ -1,5 +1,6 @@
 use super::searchable::searchable_combo;
 use super::*;
+use crate::widgets::{FieldLabel, TextWidth};
 use egui;
 
 #[test]
@@ -317,8 +318,18 @@ fn name_text_field_hugs_text_via_name_edit_width() {
         floor = name_edit_floor(ui);
         short_w = name_edit_width(ui, &short, "");
         long_w = name_edit_width(ui, &long, "");
-        name_text_field(ui, egui_phosphor::regular::TEXT_T, "Name", "", &mut short);
-        name_text_field(ui, egui_phosphor::regular::TEXT_T, "Name", "", &mut long);
+        text_field(
+            ui,
+            FieldLabel::new(egui_phosphor::regular::TEXT_T, "Name", ""),
+            &mut short,
+            TextWidth::Name,
+        );
+        text_field(
+            ui,
+            FieldLabel::new(egui_phosphor::regular::TEXT_T, "Name", ""),
+            &mut long,
+            TextWidth::Name,
+        );
     })
     .drop_without_applying_deltas();
     assert!(short_w >= floor);

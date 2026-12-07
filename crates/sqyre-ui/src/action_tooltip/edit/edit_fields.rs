@@ -10,10 +10,8 @@ use crate::theme;
 use crate::vars::num_or_var::{num_or_var_field, NumOrVarOpts};
 use crate::vars::pills::VarFieldOpts;
 use crate::vars::VarTheme;
-use crate::widgets::{
-    combo_condition_operator, combo_enum, combo_str_labeled, drag_field_enabled, text_field,
-    W_TEXT, W_VAR,
-};
+use crate::widgets::{combo_enum, combo_str_labeled, drag_field, text_field, W_TEXT, W_VAR};
+use crate::widgets::{FieldLabel, TextWidth};
 use crate::{help, help as h};
 use egui;
 use sqyre_domain::{
@@ -322,10 +320,9 @@ pub(super) fn condition_editor(
     tip_wrapped_section(ui, |ui| {
         text_field(
             ui,
-            egui_phosphor::regular::TEXT_T,
-            "Name",
-            h::NAME,
+            FieldLabel::new(egui_phosphor::regular::TEXT_T, "Name", h::NAME),
             &mut condition.name,
+            TextWidth::Default,
         );
         let mut all = condition.match_mode != MatchMode::Any;
         if help::tip(
@@ -440,27 +437,33 @@ pub(super) fn wait_editor_primary(ui: &mut egui::Ui, wait: &mut WaitTilFoundConf
     });
     // Once → timing off; wait/repeat modes → timing.
     let timing_enabled = wait.uses_timing();
-    drag_field_enabled(
-        ui,
-        egui_phosphor::regular::CLOCK,
-        "Wait seconds",
-        h::WAIT_SECONDS,
-        &mut wait.wait_til_found_seconds,
-        timing_enabled,
-        |d| d.speed(0.1).range(0.0..=1_000_000.0).max_decimals(3),
-    );
-    drag_field_enabled(
-        ui,
-        egui_phosphor::regular::TIMER,
-        "Interval ms",
-        h::WAIT_INTERVAL,
-        &mut wait.wait_til_found_interval_ms,
-        timing_enabled,
-        |d| {
-            d.speed(1)
-                .range(MIN_DETECTION_INTERVAL_MS..=MAX_DETECTION_INTERVAL_MS)
-        },
-    );
+    ui.add_enabled_ui(timing_enabled, |ui| {
+        drag_field(
+            ui,
+            FieldLabel::new(
+                egui_phosphor::regular::CLOCK,
+                "Wait seconds",
+                h::WAIT_SECONDS,
+            ),
+            &mut wait.wait_til_found_seconds,
+            |d| d.speed(0.1).range(0.0..=1_000_000.0).max_decimals(3),
+        )
+    });
+    ui.add_enabled_ui(timing_enabled, |ui| {
+        drag_field(
+            ui,
+            FieldLabel::new(
+                egui_phosphor::regular::TIMER,
+                "Interval ms",
+                h::WAIT_INTERVAL,
+            ),
+            &mut wait.wait_til_found_interval_ms,
+            |d| {
+                d.speed(1)
+                    .range(MIN_DETECTION_INTERVAL_MS..=MAX_DETECTION_INTERVAL_MS)
+            },
+        )
+    });
 }
 
 /// Repeat-as-loop disclosure (same shell, fewer common-path cards).
@@ -513,15 +516,18 @@ pub(super) fn wait_editor_repeat_loop(ui: &mut egui::Ui, wait: &mut WaitTilFound
                 .response;
                 help::tip(response, h::WAIT_LOOP_MODE);
             });
-            drag_field_enabled(
-                ui,
-                egui_phosphor::regular::REPEAT,
-                "Max iterations",
-                h::WAIT_MAX_ITER,
-                &mut wait.max_iterations,
-                is_repeat,
-                |d| d.speed(1).range(0..=MAX_WHILE_MAX_ITERATIONS),
-            );
+            ui.add_enabled_ui(is_repeat, |ui| {
+                drag_field(
+                    ui,
+                    FieldLabel::new(
+                        egui_phosphor::regular::REPEAT,
+                        "Max iterations",
+                        h::WAIT_MAX_ITER,
+                    ),
+                    &mut wait.max_iterations,
+                    |d| d.speed(1).range(0..=MAX_WHILE_MAX_ITERATIONS),
+                )
+            });
         });
     });
     // Collapsed headers need a section gap before the next sibling (open bodies
@@ -557,27 +563,33 @@ pub(super) fn coords_editor(
 pub(super) fn order_editor(ui: &mut egui::Ui, order: &mut MatchOrder) {
     combo_enum(
         ui,
-        egui_phosphor::regular::SQUARES_FOUR,
-        "Grouping",
-        h::ORDER_GROUPING,
+        FieldLabel::new(
+            egui_phosphor::regular::SQUARES_FOUR,
+            "Grouping",
+            h::ORDER_GROUPING,
+        ),
         &mut order.grouping,
         MatchGrouping::ALL,
         MatchGrouping::label,
     );
     combo_str_labeled(
         ui,
-        egui_phosphor::regular::ARROWS_LEFT_RIGHT,
-        "Horizontal",
-        h::ORDER_HORIZONTAL,
+        FieldLabel::new(
+            egui_phosphor::regular::ARROWS_LEFT_RIGHT,
+            "Horizontal",
+            h::ORDER_HORIZONTAL,
+        ),
         &mut order.horizontal,
         options::ORDER_HORIZONTAL,
         "left_to_right",
     );
     combo_str_labeled(
         ui,
-        egui_phosphor::regular::ARROWS_DOWN_UP,
-        "Vertical",
-        h::ORDER_VERTICAL,
+        FieldLabel::new(
+            egui_phosphor::regular::ARROWS_DOWN_UP,
+            "Vertical",
+            h::ORDER_VERTICAL,
+        ),
         &mut order.vertical,
         options::ORDER_VERTICAL,
         "top_to_bottom",
@@ -639,12 +651,12 @@ pub(super) fn clauses_editor(
                     &mut clause.left,
                     vars,
                 );
-                combo_condition_operator(
+                combo_enum(
                     ui,
-                    egui_phosphor::regular::EQUALS,
-                    "op",
-                    h::CLAUSE_OP,
+                    FieldLabel::new(egui_phosphor::regular::EQUALS, "op", h::CLAUSE_OP),
                     &mut clause.operator,
+                    sqyre_domain::ConditionOperator::ALL,
+                    sqyre_domain::ConditionOperator::as_str,
                 );
                 condition_operand_field(
                     ui,
@@ -736,10 +748,9 @@ pub(super) fn prompt_questions_editor(
             let frame = theme::section_frame(ui).show(ui, |ui| {
                 crate::widgets::text_field(
                     ui,
-                    egui_phosphor::regular::CHAT_TEXT,
-                    "Label",
-                    h::PROMPT_LABEL,
+                    FieldLabel::new(egui_phosphor::regular::CHAT_TEXT, "Label", h::PROMPT_LABEL),
                     &mut q.label,
+                    TextWidth::Default,
                 );
                 crate::vars::pills::var_name_text_edit(
                     ui,
@@ -752,9 +763,7 @@ pub(super) fn prompt_questions_editor(
                 );
                 combo_enum(
                     ui,
-                    egui_phosphor::regular::CUBE,
-                    "Ask for",
-                    h::PROMPT_KIND,
+                    FieldLabel::new(egui_phosphor::regular::CUBE, "Ask for", h::PROMPT_KIND),
                     &mut q.kind,
                     sqyre_domain::PromptQuestionKind::ALL,
                     sqyre_domain::PromptQuestionKind::ui_label,

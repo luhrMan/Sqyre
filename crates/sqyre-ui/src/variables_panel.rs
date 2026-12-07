@@ -4,6 +4,7 @@ use crate::help;
 use crate::help::chrome as ht;
 use crate::layout::{ListOrder, ListRow, ListView};
 use crate::widgets::status_banner::StatusBanner;
+use crate::widgets::{FieldLabel, TextWidth};
 use egui;
 use sqyre_domain::{builtin_variable_catalog, Macro, VariableDecl, VariableType};
 use sqyre_ports::SharedRuntimeVars;
@@ -470,13 +471,11 @@ impl VariablesPanelUi {
     fn edit_form(&mut self, ui: &mut egui::Ui, macro_: &mut Macro, mut edit: EditState) -> bool {
         let mut persist = false;
 
-        crate::widgets::text_field_opts(
+        crate::widgets::text_field(
             ui,
-            egui_phosphor::regular::TEXT_T,
-            "Name",
-            help::VAR_NAME,
+            FieldLabel::new(egui_phosphor::regular::TEXT_T, "Name", help::VAR_NAME),
             &mut edit.name,
-            crate::widgets::TextFieldOpts { width: 160.0 },
+            TextWidth::Fixed(160.0),
         );
         crate::layout::pair_labeled(ui, egui_phosphor::regular::LIST_BULLETS, "Type", |ui| {
             for (label, ty) in [
@@ -492,24 +491,28 @@ impl VariablesPanelUi {
                 }
             }
         });
-        crate::widgets::num_text_field_opts(
+        crate::widgets::num_text_field(
             ui,
-            egui_phosphor::regular::FUNCTION,
-            "Initial",
-            help::VAR_INITIAL,
+            FieldLabel::new(
+                egui_phosphor::regular::FUNCTION,
+                "Initial",
+                help::VAR_INITIAL,
+            ),
             &mut edit.initial_value,
             crate::widgets::NumFieldOpts {
                 width: 220.0,
                 range: i32::MIN..=i32::MAX,
             },
         );
-        crate::widgets::text_field_opts(
+        crate::widgets::text_field(
             ui,
-            egui_phosphor::regular::CHAT_TEXT,
-            "Description",
-            help::VAR_DESC,
+            FieldLabel::new(
+                egui_phosphor::regular::CHAT_TEXT,
+                "Description",
+                help::VAR_DESC,
+            ),
             &mut edit.description,
-            crate::widgets::TextFieldOpts { width: 280.0 },
+            TextWidth::Fixed(280.0),
         );
 
         match crate::widgets::save_row(ui, edit.save_enabled()) {

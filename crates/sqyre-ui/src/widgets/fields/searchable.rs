@@ -1,4 +1,5 @@
 //! Form field helpers (text, search, combo).
+use super::FieldLabel;
 use crate::help;
 use crate::text::elide::{combo_text_elided, text_hover_if};
 use crate::text::fuzzy_match_fold;
@@ -49,14 +50,6 @@ pub(crate) struct SearchableComboOpts<'a> {
     pub(crate) closed_icon: bool,
     /// Display label transform (counts, decorations); `None` shows the raw option.
     pub option_label: Option<&'a mut ComboOptionLabel<'a>>,
-}
-
-/// Leading icon, label, and hover tip of a labeled field.
-#[derive(Clone, Copy)]
-pub(crate) struct FieldLabel<'a> {
-    pub icon: &'a str,
-    pub label: &'a str,
-    pub help: &'a str,
 }
 
 /// Labeled [`searchable_combo`]: icon pair, hover tip, optional trailing control.

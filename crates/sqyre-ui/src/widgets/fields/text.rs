@@ -103,65 +103,36 @@ pub(super) fn selected_text_hover(
     help::tip(response, help_text)
 }
 
+/// Width of a [`text_field`] edit.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum TextWidth {
+    /// [`W_TEXT`].
+    Default,
+    Fixed(f32),
+    /// The row's remaining finite width.
+    Fill,
+    /// Hug the text via [`name_edit_width`] (catalog entities, rename rows).
+    /// Prefer this over a raw [`egui::TextEdit`] for Name fields.
+    Name,
+}
+
+/// Labeled single-line text edit.
 pub(crate) fn text_field(
     ui: &mut egui::Ui,
-    icon: &str,
-    label: &str,
-    help_text: &str,
+    field: super::FieldLabel<'_>,
     value: &mut String,
+    width: TextWidth,
 ) {
-    text_field_opts(ui, icon, label, help_text, value, TextFieldOpts::default());
-}
-
-/// Options for [`text_field_opts`].
-#[derive(Clone, Copy)]
-pub(crate) struct TextFieldOpts {
-    /// `desired_width` for the edit; default is [`W_TEXT`].
-    pub width: f32,
-}
-
-impl Default for TextFieldOpts {
-    fn default() -> Self {
-        Self { width: W_TEXT }
-    }
-}
-
-/// [`text_field`] with explicit options.
-pub(crate) fn text_field_opts(
-    ui: &mut egui::Ui,
-    icon: &str,
-    label: &str,
-    help_text: &str,
-    value: &mut String,
-    opts: TextFieldOpts,
-) {
-    crate::layout::pair_labeled(ui, icon, label, |ui| {
-        let width = if opts.width.is_finite() {
-            opts.width
-        } else {
-            finite_room(ui).max(24.0)
+    crate::layout::pair_labeled(ui, field.icon, field.label, |ui| {
+        let width = match width {
+            TextWidth::Default => W_TEXT,
+            TextWidth::Fixed(w) => w,
+            TextWidth::Fill => finite_room(ui).max(24.0),
+            TextWidth::Name => name_edit_width(ui, value, ""),
         };
         help::tip(
             ui.add(egui::TextEdit::singleline(value).desired_width(width)),
-            help_text,
-        );
-    });
-}
-
-/// Labeled Name edit that hugs its text via [`name_edit_width`] (catalog entities,
-/// rename rows). Prefer this over a raw [`egui::TextEdit`] for Name fields.
-pub(crate) fn name_text_field(
-    ui: &mut egui::Ui,
-    icon: &str,
-    label: &str,
-    help_text: &str,
-    value: &mut String,
-) {
-    crate::layout::pair_labeled(ui, icon, label, |ui| {
-        let width = name_edit_width(ui, value, "");
-        help::tip(
-            ui.add(egui::TextEdit::singleline(value).desired_width(width)),
-            help_text,
+            field.help,
         );
     });
 }
@@ -207,7 +178,7 @@ pub(crate) fn name_edit_width_limited(ui: &egui::Ui, text: &str, hint: &str, lim
     w.clamp(floor, room)
 }
 
-/// Options for [`num_text_field_opts`].
+/// Options for [`num_text_field`].
 #[derive(Clone)]
 pub(crate) struct NumFieldOpts {
     /// `desired_width` for the edit; default is [`W_TEXT`].
@@ -217,18 +188,16 @@ pub(crate) struct NumFieldOpts {
 }
 
 /// Labeled integer-capable text field (see [`num_text_edit`]).
-pub(crate) fn num_text_field_opts(
+pub(crate) fn num_text_field(
     ui: &mut egui::Ui,
-    icon: &str,
-    label: &str,
-    help_text: &str,
+    field: super::FieldLabel<'_>,
     value: &mut String,
     opts: NumFieldOpts,
 ) {
-    crate::layout::pair_labeled(ui, icon, label, |ui| {
+    crate::layout::pair_labeled(ui, field.icon, field.label, |ui| {
         help::tip(
             crate::widgets::num_text_edit(ui, value, opts.width, opts.range.clone()),
-            help_text,
+            field.help,
         );
     });
 }
@@ -462,28 +431,11 @@ fn search_edit(
 /// Labeled numeric entry (no `.prefix`); configure speed/range/etc via `configure`.
 pub(crate) fn drag_field<Num: egui::emath::Numeric>(
     ui: &mut egui::Ui,
-    icon: &str,
-    label: &str,
-    help_text: &str,
+    field: super::FieldLabel<'_>,
     value: &mut Num,
     configure: impl Fn(NumEntry<'_, Num>) -> NumEntry<'_, Num>,
 ) {
-    drag_field_enabled(ui, icon, label, help_text, value, true, configure);
-}
-
-pub(crate) fn drag_field_enabled<Num: egui::emath::Numeric>(
-    ui: &mut egui::Ui,
-    icon: &str,
-    label: &str,
-    help_text: &str,
-    value: &mut Num,
-    enabled: bool,
-    configure: impl Fn(NumEntry<'_, Num>) -> NumEntry<'_, Num>,
-) {
-    crate::layout::pair_labeled(ui, icon, label, |ui| {
-        help::tip(
-            ui.add_enabled(enabled, configure(num_entry(value))),
-            help_text,
-        );
+    crate::layout::pair_labeled(ui, field.icon, field.label, |ui| {
+        help::tip(ui.add(configure(num_entry(value))), field.help);
     });
 }

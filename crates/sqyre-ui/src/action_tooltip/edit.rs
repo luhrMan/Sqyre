@@ -20,6 +20,7 @@ use crate::paint_ctx::{EditFieldsCtx, RecordBridges};
 use crate::pickers::{self, ActivePicker};
 use crate::preview_tooltip::PreviewKind;
 use crate::widgets::{combo_enum, drag_field, text_field, W_TEXT, W_VAR};
+use crate::widgets::{FieldLabel, TextWidth};
 use crate::{help, help as h};
 use egui;
 use sqyre_domain::{
@@ -97,9 +98,7 @@ pub(crate) fn paint_edit_fields(
             tip_wrapped_section(ui, |ui| {
                 combo_enum(
                     ui,
-                    egui_phosphor::regular::TIMER,
-                    "Mode",
-                    h::WAIT_TIMING,
+                    FieldLabel::new(egui_phosphor::regular::TIMER, "Mode", h::WAIT_TIMING),
                     mode,
                     sqyre_domain::WaitMode::ALL,
                     sqyre_domain::WaitMode::ui_label,
@@ -221,9 +220,7 @@ pub(crate) fn paint_edit_fields(
                 );
                 drag_field(
                     ui,
-                    egui_phosphor::regular::TIMER,
-                    "Delay ms",
-                    h::TYPE_DELAY,
+                    FieldLabel::new(egui_phosphor::regular::TIMER, "Delay ms", h::TYPE_DELAY),
                     delay_ms,
                     |d| d.speed(1).range(MIN_TYPE_DELAY_MS..=MAX_TYPE_DELAY_MS),
                 );
@@ -247,25 +244,31 @@ pub(crate) fn paint_edit_fields(
                 tip_wrapped_section(ui, |ui| {
                     drag_field(
                         ui,
-                        egui_phosphor::regular::TIMER,
-                        "Smooth low",
-                        h::MOVE_SMOOTH_LOW,
+                        FieldLabel::new(
+                            egui_phosphor::regular::TIMER,
+                            "Smooth low",
+                            h::MOVE_SMOOTH_LOW,
+                        ),
                         smooth_low,
                         |d| d.speed(0.01).range(0.0..=1.0),
                     );
                     drag_field(
                         ui,
-                        egui_phosphor::regular::TIMER,
-                        "Smooth high",
-                        h::MOVE_SMOOTH_HIGH,
+                        FieldLabel::new(
+                            egui_phosphor::regular::TIMER,
+                            "Smooth high",
+                            h::MOVE_SMOOTH_HIGH,
+                        ),
                         smooth_high,
                         |d| d.speed(0.01).range(0.0..=1.0),
                     );
                     drag_field(
                         ui,
-                        egui_phosphor::regular::TIMER,
-                        "Smooth delay ms",
-                        h::MOVE_SMOOTH_DELAY,
+                        FieldLabel::new(
+                            egui_phosphor::regular::TIMER,
+                            "Smooth delay ms",
+                            h::MOVE_SMOOTH_DELAY,
+                        ),
                         smooth_delay_ms,
                         |d| d.speed(1).range(MIN_SMOOTH_DELAY_MS..=MAX_SMOOTH_DELAY_MS),
                     );
@@ -283,15 +286,11 @@ pub(crate) fn paint_edit_fields(
             // Stack vertically; path wraps so long executables stay inside the tip.
             if !*previous {
                 tip_section(ui, |ui| {
-                    crate::widgets::text_field_opts(
+                    crate::widgets::text_field(
                         ui,
-                        crate::icons::WINDOW,
-                        "Window title",
-                        h::FOCUS_TITLE,
+                        FieldLabel::new(crate::icons::WINDOW, "Window title", h::FOCUS_TITLE),
                         window_title,
-                        crate::widgets::TextFieldOpts {
-                            width: f32::INFINITY,
-                        },
+                        TextWidth::Fill,
                     );
                     let mut pick = false;
                     crate::layout::pair_leading(
@@ -441,7 +440,12 @@ pub(crate) fn paint_edit_fields(
         }
         ActionKind::ForEachCell { name, cells, .. } => {
             tip_wrapped_section(ui, |ui| {
-                text_field(ui, egui_phosphor::regular::TEXT_T, "Name", h::NAME, name);
+                text_field(
+                    ui,
+                    FieldLabel::new(egui_phosphor::regular::TEXT_T, "Name", h::NAME),
+                    name,
+                    TextWidth::Default,
+                );
             });
             tip_section(ui, |ui| {
                 cells_picker_row(ui, &mut *paint, cells, picker);
@@ -480,7 +484,12 @@ pub(crate) fn paint_edit_fields(
             subactions: _,
         } => {
             tip_wrapped_section(ui, |ui| {
-                text_field(ui, egui_phosphor::regular::TEXT_T, "Name", h::NAME, name);
+                text_field(
+                    ui,
+                    FieldLabel::new(egui_phosphor::regular::TEXT_T, "Name", h::NAME),
+                    name,
+                    TextWidth::Default,
+                );
                 help::tip(
                     ui.checkbox(exit, "Exit Navigate Select after branch"),
                     h::NAV_KEY_EXIT,
@@ -534,9 +543,11 @@ fn targets_editor(
         }
         combo_enum(
             ui,
-            egui_phosphor::regular::SORT_ASCENDING,
-            "Sort by",
-            h::IS_SEARCH_SORTING,
+            FieldLabel::new(
+                egui_phosphor::regular::SORT_ASCENDING,
+                "Sort by",
+                h::IS_SEARCH_SORTING,
+            ),
             sort_by,
             ItemSortBy::ALL,
             ItemSortBy::label,
@@ -544,9 +555,11 @@ fn targets_editor(
         if *sort_by != ItemSortBy::Manual {
             combo_enum(
                 ui,
-                egui_phosphor::regular::ARROWS_DOWN_UP,
-                "Then",
-                h::IS_SORT_THEN,
+                FieldLabel::new(
+                    egui_phosphor::regular::ARROWS_DOWN_UP,
+                    "Then",
+                    h::IS_SORT_THEN,
+                ),
                 sort_then,
                 ItemSortThen::ALL,
                 ItemSortThen::label,

@@ -171,13 +171,11 @@ pub(super) fn show_flush_combo_scroll<R>(
 
 pub(crate) fn combo_str(
     ui: &mut egui::Ui,
-    icon: &str,
-    label: &str,
-    help_text: &str,
+    field: super::FieldLabel<'_>,
     value: &mut String,
     options: &[&str],
 ) {
-    crate::layout::pair_labeled(ui, icon, label, |ui| {
+    crate::layout::pair_labeled(ui, field.icon, field.label, |ui| {
         let display = if value.is_empty() {
             sqyre_domain::EMPTY_UNSET.to_string()
         } else {
@@ -189,7 +187,7 @@ pub(crate) fn combo_str(
         }
         let response = show_combo_ui(
             ui,
-            label,
+            field.label,
             display.clone(),
             ComboUiOpts {
                 truncate: true,
@@ -210,45 +208,23 @@ pub(crate) fn combo_str(
             },
         )
         .response;
-        selected_text_hover(ui, response, &display, help_text);
+        selected_text_hover(ui, response, &display, field.help);
     });
-}
-
-pub(crate) fn combo_condition_operator(
-    ui: &mut egui::Ui,
-    icon: &str,
-    label: &str,
-    help_text: &str,
-    value: &mut sqyre_domain::ConditionOperator,
-) {
-    use sqyre_domain::ConditionOperator;
-
-    combo_enum(
-        ui,
-        icon,
-        label,
-        help_text,
-        value,
-        ConditionOperator::ALL,
-        ConditionOperator::as_str,
-    );
 }
 
 /// ComboBox over a closed set of copyable enum values.
 pub(crate) fn combo_enum<T: Copy + PartialEq>(
     ui: &mut egui::Ui,
-    icon: &str,
-    label: &str,
-    help_text: &str,
+    field: super::FieldLabel<'_>,
     value: &mut T,
     options: &[T],
     display: impl Fn(T) -> &'static str,
 ) {
-    crate::layout::pair_labeled(ui, icon, label, |ui| {
+    crate::layout::pair_labeled(ui, field.icon, field.label, |ui| {
         let selected = display(*value);
         let response = show_combo_ui(
             ui,
-            label,
+            field.label,
             selected,
             ComboUiOpts {
                 truncate: true,
@@ -261,7 +237,7 @@ pub(crate) fn combo_enum<T: Copy + PartialEq>(
             },
         )
         .response;
-        selected_text_hover(ui, response, selected, help_text);
+        selected_text_hover(ui, response, selected, field.help);
     });
 }
 
@@ -271,14 +247,12 @@ pub(crate) fn combo_enum<T: Copy + PartialEq>(
 /// `empty_default` / its label without writing into `value` until the user picks.
 pub(crate) fn combo_str_labeled(
     ui: &mut egui::Ui,
-    icon: &str,
-    label: &str,
-    help_text: &str,
+    field: super::FieldLabel<'_>,
     value: &mut String,
     options: &[(&str, &str)],
     empty_default: &str,
 ) {
-    crate::layout::pair_labeled(ui, icon, label, |ui| {
+    crate::layout::pair_labeled(ui, field.icon, field.label, |ui| {
         let empty_label = options
             .iter()
             .find(|(v, _)| *v == empty_default)
@@ -304,7 +278,7 @@ pub(crate) fn combo_str_labeled(
         }
         let response = show_combo_ui(
             ui,
-            label,
+            field.label,
             display.clone(),
             ComboUiOpts {
                 truncate: true,
@@ -324,6 +298,6 @@ pub(crate) fn combo_str_labeled(
             },
         )
         .response;
-        selected_text_hover(ui, response, &display, help_text);
+        selected_text_hover(ui, response, &display, field.help);
     });
 }

@@ -6,6 +6,7 @@ use crate::paint_ctx::CatalogPaint;
 use crate::record::hotkey::HotkeyRecordUi;
 use crate::record::target::{ChordRecordTarget, NavChordSlot};
 use crate::vars::VarTheme;
+use crate::widgets::TextWidth;
 use crate::widgets::{
     combo_enum, labeled_searchable_combo, text_field, FieldLabel, SearchableComboOpts, W_VAR,
 };
@@ -29,11 +30,7 @@ pub(super) fn paint_navigate_select(
                 |ctx: &egui::Context, name: &str| paint.icons.for_program(ctx, paint.catalog, name);
             let _ = labeled_searchable_combo(
                 ui,
-                FieldLabel {
-                    icon: crate::icons::PROGRAM,
-                    label: "Program",
-                    help: h::NAV_PROGRAM,
-                },
+                FieldLabel::new(crate::icons::PROGRAM, "Program", h::NAV_PROGRAM),
                 "nav_program",
                 &mut data.program,
                 SearchableComboOpts {
@@ -61,11 +58,7 @@ pub(super) fn paint_navigate_select(
             };
             let _ = labeled_searchable_combo(
                 ui,
-                FieldLabel {
-                    icon: crate::icons::ATLAS,
-                    label: "Atlas",
-                    help: h::NAV_ATLAS,
-                },
+                FieldLabel::new(crate::icons::ATLAS, "Atlas", h::NAV_ATLAS),
                 "nav_atlas",
                 &mut data.atlas,
                 SearchableComboOpts {
@@ -208,34 +201,39 @@ pub(super) fn paint_navigate_select(
         tip_wrapped_section(ui, |ui| {
             combo_enum(
                 ui,
-                egui_phosphor::regular::MOUSE,
-                "Select device",
-                h::NAV_SELECT_DEVICE,
+                FieldLabel::new(
+                    egui_phosphor::regular::MOUSE,
+                    "Select device",
+                    h::NAV_SELECT_DEVICE,
+                ),
                 &mut data.select.device,
                 NavSelectDevice::ALL,
                 NavSelectDevice::label,
             );
             combo_enum(
                 ui,
-                egui_phosphor::regular::MOUSE,
-                "Select button",
-                h::NAV_SELECT_BUTTON,
+                FieldLabel::new(
+                    egui_phosphor::regular::MOUSE,
+                    "Select button",
+                    h::NAV_SELECT_BUTTON,
+                ),
                 &mut data.select.button,
                 MouseButton::ALL,
                 MouseButton::label,
             );
             text_field(
                 ui,
-                egui_phosphor::regular::KEY,
-                "Select key",
-                h::NAV_SELECT_KEY,
+                FieldLabel::new(egui_phosphor::regular::KEY, "Select key", h::NAV_SELECT_KEY),
                 &mut data.select.key,
+                TextWidth::Default,
             );
             combo_enum(
                 ui,
-                egui_phosphor::regular::HAND_POINTING,
-                "Select press mode",
-                h::NAV_SELECT_PRESS,
+                FieldLabel::new(
+                    egui_phosphor::regular::HAND_POINTING,
+                    "Select press mode",
+                    h::NAV_SELECT_PRESS,
+                ),
                 &mut data.select.press_mode,
                 NavPressMode::ALL,
                 NavPressMode::label,

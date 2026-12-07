@@ -24,6 +24,7 @@ use crate::preview_tooltip::AreaEdges;
 use crate::preview_tooltip::PreviewKind;
 use crate::vars::VarTheme;
 use crate::widgets::{match_settings, SearchableComboOpts};
+use crate::widgets::{FieldLabel, TextWidth};
 use egui;
 use sqyre_domain::{collect_known_variable_names, CoordinateRef, Macro, PROGRAM_DELIMITER};
 use sqyre_hotkeys::ScreenClickBridge;
@@ -61,12 +62,11 @@ pub(super) fn paint_fs_name_hint(ui: &mut egui::Ui, name: &str) {
 /// Name label + content-sized edit + `DE_NAME` tip — the body of every
 /// catalog-entity Name row. Standalone rows go through [`paint_name_field`].
 pub(super) fn name_field_body(ui: &mut egui::Ui, name: &mut String) {
-    crate::widgets::name_text_field(
+    crate::widgets::text_field(
         ui,
-        egui_phosphor::regular::TEXT_T,
-        "Name",
-        help::DE_NAME,
+        FieldLabel::new(egui_phosphor::regular::TEXT_T, "Name", help::DE_NAME),
         name,
+        TextWidth::Name,
     );
 }
 
@@ -244,9 +244,7 @@ impl DataEditor {
     fn paint_monitor_slot(&mut self, ui: &mut egui::Ui) {
         crate::widgets::drag_field(
             ui,
-            egui_phosphor::regular::MONITOR,
-            "Monitor",
-            help::DE_MONITOR,
+            FieldLabel::new(egui_phosphor::regular::MONITOR, "Monitor", help::DE_MONITOR),
             &mut self.drafts.monitor,
             |d| d.speed(1).range(1..=8),
         );
@@ -446,9 +444,7 @@ impl DataEditor {
                     let labels: Vec<&str> = variants.iter().map(|(_, l)| l.as_str()).collect();
                     crate::widgets::combo_str(
                         ui,
-                        egui_phosphor::regular::STACK,
-                        "Variant",
-                        "",
+                        FieldLabel::new(egui_phosphor::regular::STACK, "Variant", ""),
                         &mut label,
                         &labels,
                     );
