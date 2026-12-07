@@ -54,7 +54,7 @@ pub(super) fn paint_fs_name_hint(ui: &mut egui::Ui, name: &str) {
         return;
     }
     if let Err(e) = validate_entity_name(name) {
-        crate::widgets::error_icon(ui, &e.to_string());
+        crate::widgets::status_icon(ui, crate::widgets::Severity::Error, &e.to_string());
     }
 }
 
@@ -649,8 +649,9 @@ impl DataEditor {
                     self.match_check.settings.scoring(),
                 );
                 if cache.data.mask_missing {
-                    crate::widgets::warn_icon(
+                    crate::widgets::status_icon(
                         ui,
+                        crate::widgets::Severity::Warn,
                         "Mask image missing or unreadable — preview ran unmasked.",
                     );
                 }
@@ -703,8 +704,9 @@ impl DataEditor {
                 }
             }
         } else {
-            crate::widgets::error_icon(
+            crate::widgets::status_icon(
                 ui,
+                crate::widgets::Severity::Error,
                 &format!(
                     "{} requires the desktop app.",
                     EditorTab::MatchCheck.label()

@@ -476,7 +476,11 @@ pub(crate) fn paint_action_row(
                                                 }
 
                                                 if let Some(err) = validation_error {
-                                                    let badge = crate::widgets::error_icon(ui, err);
+                                                    let badge = crate::widgets::status_icon(
+                                                        ui,
+                                                        crate::widgets::Severity::Error,
+                                                        err,
+                                                    );
                                                     if badge.hovered() {
                                                         tip_hovered = true;
                                                     }

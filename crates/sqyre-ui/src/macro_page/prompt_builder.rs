@@ -241,7 +241,7 @@ impl MacroPromptBuilderUi {
 
         if let Some(msg) = &self.status {
             if self.status_error {
-                crate::widgets::error_icon(ui, msg);
+                crate::widgets::status_icon(ui, crate::widgets::Severity::Error, msg);
             } else {
                 ui.colored_label(crate::theme::tokens().success, msg);
             }

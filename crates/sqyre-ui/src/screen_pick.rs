@@ -112,7 +112,7 @@ pub fn paint_capturing(ctx: &egui::Context, of: &str) -> PickChoice {
 /// Bar after a failed capture.
 pub fn paint_failed(ctx: &egui::Context, message: &str) -> PickChoice {
     paint_bar(ctx, |ui| {
-        crate::widgets::error_icon(ui, message);
+        crate::widgets::status_icon(ui, crate::widgets::Severity::Error, message);
         let mut choice = cancel_row(ui);
         if ui.add(crate::widgets::Button::text("Try again")).clicked() {
             choice = PickChoice::Retake;

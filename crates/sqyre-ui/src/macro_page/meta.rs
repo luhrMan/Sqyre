@@ -84,7 +84,7 @@ impl MacroMetaUi {
                         .hint_text("Macro name"),
                 );
                 if let Some(err) = &self.name_error {
-                    crate::widgets::error_icon(ui, err);
+                    crate::widgets::status_icon(ui, crate::widgets::Severity::Error, err);
                 }
                 edit
             });

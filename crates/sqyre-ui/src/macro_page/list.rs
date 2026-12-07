@@ -5,7 +5,7 @@
 
 use crate::help::chrome as ht;
 use crate::icons::cache::IconCache;
-use crate::layout::{ListRow, ListView, RowBadge};
+use crate::layout::{ListRow, ListView};
 use crate::widgets::status_banner::{StatusBanner, PREFIX_LOAD_ERROR, PREFIX_SAVE_ERROR};
 use crate::widgets::tags::{
     filters_cover_path, normalize_tag_path, program_icon_for_tag, tag_pill,
@@ -122,7 +122,7 @@ fn macro_rows(macros: &[Macro]) -> Vec<ListRow<usize>> {
         let base = || {
             let mut row = ListRow::new(i, m.name.clone())
                 .keywords(m.tags.iter().cloned())
-                .badge(err.as_ref().map(|_| RowBadge::Error));
+                .badge(err.as_ref().map(|_| crate::widgets::Severity::Error));
             if !m.hotkey.is_empty() {
                 row = row.trailing(format_hotkey(&m.hotkey));
             }

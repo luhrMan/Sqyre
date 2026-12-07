@@ -24,7 +24,7 @@ pub(crate) fn paint_action_edit_header(
                 ui.label(text);
             }
             if let Some(err) = error {
-                crate::widgets::error_icon(ui, err);
+                crate::widgets::status_icon(ui, crate::widgets::Severity::Error, err);
             }
             if show_close {
                 // Close is the rightmost control; Save sits just to its left.

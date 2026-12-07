@@ -790,7 +790,11 @@ pub(crate) fn paint_zoomable_atlas_preview(
         .collect();
 
     if !unresolved.is_empty() {
-        crate::widgets::warn_icon(ui, &format!("Unresolved: {}", unresolved.join(", ")));
+        crate::widgets::status_icon(
+            ui,
+            crate::widgets::Severity::Warn,
+            &format!("Unresolved: {}", unresolved.join(", ")),
+        );
     }
     if nodes.is_empty() {
         crate::widgets::empty_state(

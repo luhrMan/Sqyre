@@ -60,7 +60,7 @@ impl StatusBanner {
     /// Paint an ok line, or an error icon whose hover tooltip carries `msg`.
     pub(crate) fn paint_line(ui: &mut egui::Ui, msg: impl AsRef<str>, error: bool) {
         if error {
-            crate::widgets::error_icon(ui, msg.as_ref());
+            crate::widgets::status_icon(ui, crate::widgets::Severity::Error, msg.as_ref());
         } else {
             ui.add(
                 egui::Label::new(
@@ -78,7 +78,7 @@ impl StatusBanner {
 
     /// Paint a warning advisory as an icon + tooltip.
     pub(crate) fn paint_warn(ui: &mut egui::Ui, msg: impl AsRef<str>) {
-        crate::widgets::warn_icon(ui, msg.as_ref());
+        crate::widgets::status_icon(ui, crate::widgets::Severity::Warn, msg.as_ref());
     }
 }
 

@@ -68,7 +68,11 @@ pub fn show_projection_gate(
                 cancel = crate::widgets::dismiss_row(ui, true);
             }
             ProjectionGate::Denied => {
-                crate::widgets::warn_icon(ui, "Screen recording was declined.");
+                crate::widgets::status_icon(
+                    ui,
+                    crate::widgets::Severity::Warn,
+                    "Screen recording was declined.",
+                );
                 ui.label(
                     egui::RichText::new(format!("\"{macro_name}\" cannot run without it."))
                         .weak()

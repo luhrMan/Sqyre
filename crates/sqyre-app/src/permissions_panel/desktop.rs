@@ -211,7 +211,7 @@ impl PermissionsPanel {
         }
 
         if let Some(err) = &self.error {
-            sqyre_ui::widgets::error_icon(ui, err);
+            sqyre_ui::widgets::status_icon(ui, sqyre_ui::widgets::Severity::Error, err);
         }
 
         if (self.running || self.refresh_when_capture_ready) && self.items.is_empty() {

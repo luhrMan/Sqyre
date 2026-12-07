@@ -66,13 +66,6 @@ pub(crate) enum RowLeading {
     Image(egui::TextureId),
 }
 
-/// Corner badge on a row.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum RowBadge {
-    Warn,
-    Error,
-}
-
 /// One row, as data.
 #[derive(Clone, Debug)]
 pub(crate) struct ListRow<K> {
@@ -83,7 +76,7 @@ pub(crate) struct ListRow<K> {
     group: Option<String>,
     leading: Option<RowLeading>,
     trailing: Option<String>,
-    badge: Option<RowBadge>,
+    badge: Option<crate::widgets::Severity>,
     hover: Option<String>,
     weak: bool,
 }
@@ -155,7 +148,7 @@ impl<K> ListRow<K> {
         self
     }
 
-    pub fn badge(mut self, badge: Option<RowBadge>) -> Self {
+    pub fn badge(mut self, badge: Option<crate::widgets::Severity>) -> Self {
         self.badge = badge;
         self
     }
@@ -1042,10 +1035,8 @@ fn paint_row<K: ListKey, A>(
     if let Some(on_hover) = hooks.row_hover {
         (on_hover.borrow_mut())(ui, &hover, &row.key);
     }
-    match row.badge {
-        Some(RowBadge::Warn) => crate::widgets::warn_badge(ui, rect),
-        Some(RowBadge::Error) => crate::widgets::error_badge(ui, rect),
-        None => {}
+    if let Some(severity) = row.badge {
+        crate::widgets::status_badge(ui, rect, severity);
     }
     action
 }

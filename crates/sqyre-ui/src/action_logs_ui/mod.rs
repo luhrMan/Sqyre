@@ -834,7 +834,11 @@ fn paint_log_leading(
                     }
                 }
                 None => {
-                    let _ = crate::widgets::error_icon(ui, "Image unavailable");
+                    let _ = crate::widgets::status_icon(
+                        ui,
+                        crate::widgets::Severity::Error,
+                        "Image unavailable",
+                    );
                 }
             }
             return;
@@ -1208,7 +1212,7 @@ fn show_labeled_image(
                 state.inspect = None;
             }
         } else {
-            crate::widgets::error_icon(ui, "Image unavailable");
+            crate::widgets::status_icon(ui, crate::widgets::Severity::Error, "Image unavailable");
         }
     });
 }

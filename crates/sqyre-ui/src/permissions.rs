@@ -131,7 +131,7 @@ fn paint_row<A: Clone>(ui: &mut egui::Ui, row: &PermRow<A>) -> Option<A> {
         row_header(ui, row);
         ui.label(RichText::new(row.summary).weak().small());
         if let Some(detail) = &row.detail {
-            crate::widgets::warn_icon(ui, detail);
+            crate::widgets::status_icon(ui, crate::widgets::Severity::Warn, detail);
         }
         for step in &row.setup_steps {
             ui.label(RichText::new(format!("• {step}")).small());
@@ -168,7 +168,7 @@ fn row_header<A>(ui: &mut egui::Ui, row: &PermRow<A>) {
             if status == PermStatus::Checking {
                 crate::widgets::brand_spinner(ui).on_hover_text(status.label());
             } else {
-                crate::widgets::controls::status_icon(
+                crate::widgets::controls::status_glyph(
                     ui,
                     status.glyph(),
                     status.color(),

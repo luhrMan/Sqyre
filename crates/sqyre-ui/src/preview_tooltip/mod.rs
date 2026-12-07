@@ -446,7 +446,11 @@ impl PreviewTooltipCache {
             Err(err) if choose_app => self.paint_no_saved_screen_inline(ui, &err.to_string()),
             Err(err) => {
                 if interactive {
-                    crate::widgets::error_icon(ui, &err.to_string());
+                    crate::widgets::status_icon(
+                        ui,
+                        crate::widgets::Severity::Error,
+                        &err.to_string(),
+                    );
                 } else {
                     ui.colored_label(crate::theme::tokens().danger, err.to_string());
                 }

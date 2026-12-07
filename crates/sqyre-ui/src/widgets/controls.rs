@@ -79,19 +79,34 @@ fn corner_badge(ui: &mut egui::Ui, rect: egui::Rect, glyph: &str, color: Color32
     paint_text_centered(ui, badge, glyph, font_id, color);
 }
 
-/// `⚠` corner badge for warnings on a host widget.
-pub(crate) fn warn_badge(ui: &mut egui::Ui, rect: egui::Rect) {
-    corner_badge(ui, rect, "⚠", crate::theme::tokens().warning);
+/// Warning or error marker; picks the glyph and theme color.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Severity {
+    Warn,
+    Error,
 }
 
-/// `⊗` corner badge for errors on a host widget.
-pub(crate) fn error_badge(ui: &mut egui::Ui, rect: egui::Rect) {
-    corner_badge(
-        ui,
-        rect,
-        egui_phosphor::regular::X_CIRCLE,
-        crate::theme::tokens().danger,
-    );
+impl Severity {
+    /// Phosphor glyph (Proportional fallback) — emoji ✕/⚠ often render as
+    /// missing-glyph tofu with the Ubuntu/Hack chain.
+    fn glyph(self) -> &'static str {
+        match self {
+            Self::Warn => egui_phosphor::regular::WARNING,
+            Self::Error => egui_phosphor::regular::X_CIRCLE,
+        }
+    }
+
+    fn color(self) -> Color32 {
+        match self {
+            Self::Warn => tokens().warning,
+            Self::Error => tokens().danger,
+        }
+    }
+}
+
+/// Severity corner badge on a host widget's `rect`.
+pub(crate) fn status_badge(ui: &mut egui::Ui, rect: egui::Rect, severity: Severity) {
+    corner_badge(ui, rect, severity.glyph(), severity.color());
 }
 
 /// Severity glyph with the message it replaces in the tooltip / AccessKit
@@ -102,9 +117,8 @@ pub(crate) fn error_badge(ui: &mut egui::Ui, rect: egui::Rect) {
 /// open: a finger is not a hover, and egui will not open a hover tooltip for
 /// a [`Sense::hover`] widget while a button is down, then hides it on release.
 ///
-/// Uses Phosphor glyphs (Proportional fallback) — emoji ✕/⚠ often render as
-/// missing-glyph tofu with the Ubuntu/Hack chain.
-pub(crate) fn status_icon(
+/// Prefer [`status_icon`]; this takes a custom glyph and color.
+pub(crate) fn status_glyph(
     ui: &mut egui::Ui,
     glyph: &str,
     color: Color32,
@@ -154,24 +168,9 @@ fn show_status_tip(resp: &egui::Response, tip: &str) {
     });
 }
 
-/// `⊗` error marker — hover, press, or tap shows the error text.
-pub fn error_icon(ui: &mut egui::Ui, tip: &str) -> egui::Response {
-    status_icon(
-        ui,
-        egui_phosphor::regular::X_CIRCLE,
-        crate::theme::tokens().danger,
-        tip,
-    )
-}
-
-/// `⚠` warning marker — hover, press, or tap shows the warning text.
-pub(crate) fn warn_icon(ui: &mut egui::Ui, tip: &str) -> egui::Response {
-    status_icon(
-        ui,
-        egui_phosphor::regular::WARNING,
-        crate::theme::tokens().warning,
-        tip,
-    )
+/// Severity marker — hover, press, or tap shows `tip` (see [`status_glyph`]).
+pub fn status_icon(ui: &mut egui::Ui, severity: Severity, tip: &str) -> egui::Response {
+    status_glyph(ui, severity.glyph(), severity.color(), tip)
 }
 
 /// Visual / keyboard order for [`press_state_toggle`] (top → bottom).
@@ -599,7 +598,7 @@ mod tests {
         let tip = "Image unavailable";
         let mut icon = egui::Pos2::ZERO;
         run_frame(&ctx, screen, 0.0, vec![], |ui| {
-            icon = error_icon(ui, tip).rect.center();
+            icon = status_icon(ui, Severity::Error, tip).rect.center();
         })
         .drop_without_applying_deltas();
 
@@ -609,13 +608,13 @@ mod tests {
             0.2,
             vec![egui::Event::PointerMoved(icon), pointer_button(icon, true)],
             |ui| {
-                let _ = error_icon(ui, tip);
+                let _ = status_icon(ui, Severity::Error, tip);
             },
         )
         .drop_without_applying_deltas();
         // Opening frame is a sizing pass; the held frame is what the user sees.
         let pressed = run_frame(&ctx, screen, 0.4, vec![], |ui| {
-            let _ = error_icon(ui, tip);
+            let _ = status_icon(ui, Severity::Error, tip);
         });
         let press_ok = text_on_screen(&pressed.shapes, screen, tip);
         pressed.drop_without_applying_deltas();
@@ -627,7 +626,7 @@ mod tests {
             0.6,
             vec![pointer_button(icon, false), egui::Event::PointerGone],
             |ui| {
-                let _ = error_icon(ui, tip);
+                let _ = status_icon(ui, Severity::Error, tip);
             },
         );
         let stay_ok = text_on_screen(&stayed.shapes, screen, tip);

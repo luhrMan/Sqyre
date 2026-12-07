@@ -737,10 +737,10 @@ pub(crate) fn validation_level(v: &EntryValidation) -> ValidationLevel {
 pub(crate) fn paint_entry_validation_icon(ui: &mut egui::Ui, v: &EntryValidation) {
     match validation_level(v) {
         ValidationLevel::Error => {
-            crate::widgets::error_icon(ui, v.error.as_str());
+            crate::widgets::status_icon(ui, crate::widgets::Severity::Error, v.error.as_str());
         }
         ValidationLevel::Warning => {
-            crate::widgets::warn_icon(ui, v.warning.as_str());
+            crate::widgets::status_icon(ui, crate::widgets::Severity::Warn, v.warning.as_str());
         }
         ValidationLevel::None => {}
     }

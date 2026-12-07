@@ -21,7 +21,7 @@ impl PreviewTooltipCache {
         match crate::host::get().no_saved_screen_ui() {
             Some(hook) => hook.inline(ui, err),
             None => {
-                crate::widgets::error_icon(ui, err);
+                crate::widgets::status_icon(ui, crate::widgets::Severity::Error, err);
             }
         }
     }

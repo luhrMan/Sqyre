@@ -312,7 +312,7 @@ pub(crate) fn paint_picker_panel(
             let mut refresh_clicked = false;
             let mut trailing = |ui: &mut egui::Ui| {
                 if let Some(err) = load_error.as_ref() {
-                    crate::widgets::error_icon(ui, err.as_str());
+                    crate::widgets::status_icon(ui, crate::widgets::Severity::Error, err.as_str());
                 }
                 let tip = if loading { "Refreshing…" } else { "Refresh" };
                 refresh_clicked = ui

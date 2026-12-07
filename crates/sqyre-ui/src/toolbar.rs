@@ -150,7 +150,7 @@ fn paint_name_and_tags(ui: &mut egui::Ui, cx: IdentityCtx<'_>) -> IdentityOut {
         .map(|e| format!("Validation: {e}"));
     // Left of the Name widget (same mid strip as name/tags).
     if let Some(err) = &validation_err {
-        crate::widgets::error_icon(ui, err);
+        crate::widgets::status_icon(ui, crate::widgets::Severity::Error, err);
     }
     meta.sync_selection(idx, &macros[idx]);
     let other_names: Vec<String> = macros.iter().map(|m| m.name.clone()).collect();

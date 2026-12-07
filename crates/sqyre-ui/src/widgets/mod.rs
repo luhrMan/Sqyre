@@ -24,11 +24,11 @@ pub(crate) use context_menu::{
     context_menu_popup, menu_item, menu_item_danger, rect_context_menu, rect_danger_menu,
     response_context_menu,
 };
-pub use controls::error_icon;
 pub(crate) use controls::{
-    entity_pick_button, error_badge, image_icon_button, mouse_button_picker, pick_icon_button,
-    press_state_column, press_state_toggle, warn_badge, warn_icon,
+    entity_pick_button, image_icon_button, mouse_button_picker, pick_icon_button,
+    press_state_column, press_state_toggle, status_badge,
 };
+pub use controls::{status_icon, Severity};
 pub use empty_state::{empty_state, EmptyCta, EmptyStateAction};
 pub(crate) use empty_state::{list_vacancy, list_vacancy_copy};
 pub(crate) use fields::{

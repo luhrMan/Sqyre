@@ -360,7 +360,7 @@ impl SettingsUi {
                 let row = crate::layout::ListRow::new(section, section.label())
                     .icon(egui_phosphor::regular::CIRCLE)
                     .matched(section.visible(&q, self.avail))
-                    .badge(warn.then_some(crate::layout::RowBadge::Warn));
+                    .badge(warn.then_some(crate::widgets::Severity::Warn));
                 if warn {
                     row.hover("A permission is missing.")
                 } else {
