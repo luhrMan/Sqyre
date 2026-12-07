@@ -29,17 +29,8 @@ fn toolbar_icon_colored(
     )
 }
 
-/// Page-specific widgets populating the middle of toolbar row 1.
-pub(crate) fn app_top_row1(app: &mut SqyreApp, ui: &mut egui::Ui) {
-    match app.shell.page {
-        crate::app_shell::Page::MacroPage => app_top_row1_macro(app, ui),
-        crate::app_shell::Page::DataEditor => app_top_row1_data_editor(app, ui),
-        crate::app_shell::Page::Settings => {}
-    }
-}
-
 /// Main page row-1 middle: macro identity (name + tags).
-fn app_top_row1_macro(app: &mut SqyreApp, ui: &mut egui::Ui) {
+pub(crate) fn app_top_row1_macro(app: &mut SqyreApp, ui: &mut egui::Ui) {
     let running = app.run_session.state.running.load(Ordering::SeqCst);
     if let Some(idx) = app.workspace.selected_macro_index() {
         let mid_w = ui.available_width();
@@ -55,7 +46,7 @@ fn app_top_row1_macro(app: &mut SqyreApp, ui: &mut egui::Ui) {
 }
 
 /// Data Editor row-1 middle: screen-click + status banner.
-fn app_top_row1_data_editor(app: &mut SqyreApp, ui: &mut egui::Ui) {
+pub(crate) fn app_top_row1_data_editor(app: &mut SqyreApp, ui: &mut egui::Ui) {
     if let Some(msg) = app.hotkey.screen_click.status_label() {
         ui.colored_label(sqyre_ui::theme::tokens().accent, msg);
         ui.ctx().request_repaint();

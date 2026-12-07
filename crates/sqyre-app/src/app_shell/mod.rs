@@ -19,6 +19,15 @@ pub enum Page {
 }
 
 impl Page {
+    /// What this page puts in each shell region.
+    pub fn shell(self) -> &'static dyn sqyre_ui::layout::ShellPage<crate::SqyreApp> {
+        match self {
+            Page::MacroPage => &macro_page::MacroPageShell,
+            Page::DataEditor => &data_editor::DataEditorShell,
+            Page::Settings => &settings::SettingsShell,
+        }
+    }
+
     /// `(target, icon, name)` icon-only page tabs, in display order (sqyre-lite).
     pub const NAV_TARGETS: &'static [(Page, &'static str, &'static str)] = &[
         (Page::MacroPage, egui_phosphor::regular::HOUSE, "Macros"),
@@ -164,10 +173,8 @@ pub fn show_panels(app: &mut crate::SqyreApp, ui: &mut egui::Ui) {
     let prev_left = left;
     let prev_right = right;
 
-    // Restore shell chrome; `sqyre_main_page` toggles `left`/`right`.
-    if matches!(mode, Page::MacroPage) {
-        macro_page::prepare_right(app);
-    }
+    let page = mode.shell();
+    page.prepare(app);
     // An open picker owns the right panel (shown even when collapsed; the
     // stored open state is left alone so closing the picker restores it).
     let picker = picker_panel::open_host(app, mode);
@@ -189,8 +196,8 @@ pub fn show_panels(app: &mut crate::SqyreApp, ui: &mut egui::Ui) {
         app,
         sqyre_ui::layout::ShellSlots {
             toolbar: sqyre_ui::layout::ToolbarSlots {
-                // top toolbar: page-specific row1 (permanents via sqyre_top_toolbar shared)
-                add_row1: Box::new(|ui, app| crate::ui_toolbar::app_top_row1(app, ui)),
+                // page-specific middle of row 1 (permanents via sqyre_top_toolbar)
+                add_row1: Box::new(|ui, app| page.toolbar(ui, app)),
                 // permanent brand (top-left)
                 add_brand: Box::new(|ui, app| {
                     crate::ui_toolbar::paint_brand_button(app, ui);
@@ -199,43 +206,20 @@ pub fn show_panels(app: &mut crate::SqyreApp, ui: &mut egui::Ui) {
                 add_window_controls: Box::new(|ui, app| {
                     crate::ui_toolbar::app_top_window(app, ui, undecorated)
                 }),
-                // page-specific row 2 middle defaults to empty
                 ..sqyre_ui::layout::ToolbarSlots::empty()
             },
-            // add_center
-            add_center: Box::new(|ui, app| match mode {
-                Page::Settings => settings::central(app, ui),
-                Page::DataEditor => data_editor::central(app, ui),
-                Page::MacroPage => macro_page::central(app, ui),
-            }),
-            // add_floating_buttons
-            add_floating_buttons: Box::new(|ui, app| {
-                if mode == Page::MacroPage {
-                    crate::ui_toolbar::footer_floats(app, ui);
-                }
-            }),
+            add_center: Box::new(|ui, app| page.center(ui, app)),
+            add_floating_buttons: Box::new(|ui, app| page.floating(ui, app)),
             left: sqyre_ui::layout::PanelSlots {
-                // page-specific left top bar (search lives here)
-                add_top: match mode {
-                    Page::Settings => Some(Box::new(|ui, app| settings::add_left_top(app, ui))),
-                    Page::MacroPage | Page::DataEditor => None,
-                },
-                // page-specific left nav; persistent page tab strip in bottom bar
-                add_middle: Box::new(|ui, app| match mode {
-                    Page::MacroPage => macro_page::add_left(app, ui),
-                    Page::Settings => settings::add_left(app, ui),
-                    Page::DataEditor => data_editor::add_left(app, ui),
-                }),
                 // persistent page tab strip (collect then apply)
                 add_bottom: Some(Box::new(|ui, _app| {
                     shell_page_tabs(ui, mode, &mut page_clicked);
                 })),
+                ..page.left()
             },
-            right: match (picker, mode) {
-                (Some(host), _) => picker_panel::right_panel(host),
-                (None, Page::MacroPage) => macro_page::right_panel(app.shell.macro_right),
-                (None, Page::Settings) => settings::right_panel(),
-                (None, Page::DataEditor) => data_editor::right_panel(),
+            right: match picker {
+                Some(host) => picker_panel::right_panel(host),
+                None => page.right(app),
             },
         },
     );
@@ -267,24 +251,7 @@ pub fn show_panels(app: &mut crate::SqyreApp, ui: &mut egui::Ui) {
         app.shell.navigate_to(target);
     }
 
-    // page-specific post
-    match mode {
-        Page::MacroPage => {
-            if matches!(app.shell.macro_right, MacroRight::MacroList) {
-                app.macro_list.open = right;
-            }
-        }
-        Page::DataEditor => {
-            if !app.data_editor.nav.open {
-                app.shell.navigate_to(Page::MacroPage);
-            }
-        }
-        Page::Settings => {
-            if !app.settings_ui.open {
-                app.shell.navigate_to(Page::MacroPage);
-            }
-        }
-    }
+    page.finish(app, right);
 }
 
 #[cfg(test)]

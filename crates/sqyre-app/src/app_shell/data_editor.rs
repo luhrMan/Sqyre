@@ -4,6 +4,30 @@ use eframe::egui;
 
 use super::Page;
 use crate::SqyreApp;
+use sqyre_ui::layout::{PanelSlots, ShellPage};
+
+/// The Data Editor: model tabs left, form center, entities right.
+pub struct DataEditorShell;
+
+impl ShellPage<SqyreApp> for DataEditorShell {
+    fn toolbar(&self, ui: &mut egui::Ui, app: &mut SqyreApp) {
+        crate::ui_toolbar::app_top_row1_data_editor(app, ui);
+    }
+    fn left(&self) -> PanelSlots<'static, SqyreApp> {
+        PanelSlots::middle(|ui: &mut egui::Ui, app: &mut SqyreApp| add_left(app, ui))
+    }
+    fn right(&self, _app: &SqyreApp) -> PanelSlots<'static, SqyreApp> {
+        right_panel()
+    }
+    fn center(&self, ui: &mut egui::Ui, app: &mut SqyreApp) {
+        central(app, ui);
+    }
+    fn finish(&self, app: &mut SqyreApp, _right_open: bool) {
+        if !app.data_editor.nav.open {
+            app.shell.navigate_to(Page::MacroPage);
+        }
+    }
+}
 
 /// Build a [`sqyre_ui::data_editor::DataEditorCtx`] from an app's disjoint parts.
 /// A macro (not a `&mut self` method) so `icons` and `preview_tooltips`, both

@@ -42,6 +42,6 @@ pub use sections::{
 };
 pub use shell::{
     float_bottom_right, sqyre_main_page, sqyre_side_panel, sqyre_top_toolbar, PanelSlots,
-    ShellSlots, ToolbarSlots, MAX_SIDE_FRAC, MIN_SIDE_FRAC, SIDE_DEFAULT_W,
+    ShellPage, ShellSlots, ToolbarSlots, MAX_SIDE_FRAC, MIN_SIDE_FRAC, SIDE_DEFAULT_W,
 };
 pub use wrap::{with_interact_height, wrap_unit, wrapped_row};

@@ -182,6 +182,28 @@ pub struct ShellSlots<'a, A> {
     pub add_floating_buttons: Slot<'a, A>,
 }
 
+/// One page of the shell. The shell owns the chrome (brand, window controls,
+/// panel collapse, the page tab strip under the left panel); a page fills the
+/// toolbar middle, both side panels, the center, and the floating buttons.
+/// Hosts keep one value per page and hand the visible one to the shell, so
+/// adding a page never touches the shell's region code.
+pub trait ShellPage<A> {
+    /// Open / focus state for this frame, before anything paints.
+    fn prepare(&self, _app: &mut A) {}
+    /// Middle of toolbar row 1.
+    fn toolbar(&self, _ui: &mut Ui, _app: &mut A) {}
+    /// Left panel top + middle (the shell owns its bottom bar).
+    fn left(&self) -> PanelSlots<'static, A>;
+    /// Right panel; every page keeps one.
+    fn right(&self, app: &A) -> PanelSlots<'static, A>;
+    /// Center surface.
+    fn center(&self, ui: &mut Ui, app: &mut A);
+    /// Buttons floating over the center.
+    fn floating(&self, _ui: &mut Ui, _app: &mut A) {}
+    /// After painting, with the right panel's open state.
+    fn finish(&self, _app: &mut A, _right_open: bool) {}
+}
+
 /// Reusable one-page shell: top toolbar + collapsible left + right + central +
 /// floating buttons. Each side panel is a modular [`PanelSlots`]. egui persisted
 /// state keyed by `id`. Pure structure; contents caller-provided. `app` context

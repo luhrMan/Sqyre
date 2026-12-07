@@ -5,6 +5,37 @@ use std::sync::atomic::Ordering;
 
 use super::MacroRight;
 use crate::SqyreApp;
+use sqyre_ui::layout::{PanelSlots, ShellPage};
+
+/// The macro page: builder buttons left, macro tree (or a builder) center, one
+/// right payload (macro list, add action, variables).
+pub struct MacroPageShell;
+
+impl ShellPage<SqyreApp> for MacroPageShell {
+    fn prepare(&self, app: &mut SqyreApp) {
+        prepare_right(app);
+    }
+    fn toolbar(&self, ui: &mut egui::Ui, app: &mut SqyreApp) {
+        crate::ui_toolbar::app_top_row1_macro(app, ui);
+    }
+    fn left(&self) -> PanelSlots<'static, SqyreApp> {
+        PanelSlots::middle(|ui: &mut egui::Ui, app: &mut SqyreApp| add_left(app, ui))
+    }
+    fn right(&self, app: &SqyreApp) -> PanelSlots<'static, SqyreApp> {
+        right_panel(app.shell.macro_right)
+    }
+    fn center(&self, ui: &mut egui::Ui, app: &mut SqyreApp) {
+        central(app, ui);
+    }
+    fn floating(&self, ui: &mut egui::Ui, app: &mut SqyreApp) {
+        crate::ui_toolbar::footer_floats(app, ui);
+    }
+    fn finish(&self, app: &mut SqyreApp, right_open: bool) {
+        if matches!(app.shell.macro_right, MacroRight::MacroList) {
+            app.macro_list.open = right_open;
+        }
+    }
+}
 
 pub fn add_left(app: &mut SqyreApp, ui: &mut egui::Ui) {
     // Page navigation lives in the persistent tab strip (bottom of left panel).

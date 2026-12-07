@@ -3,7 +3,33 @@
 use eframe::egui;
 
 use crate::SqyreApp;
+use sqyre_ui::layout::{PanelSlots, ShellPage};
 use sqyre_ui::settings::{PermissionsSection, SettingsServices};
+
+/// Settings: search + sections left, section body center, right panel (empty
+/// for now — later advanced options for the basic settings).
+pub struct SettingsShell;
+
+impl ShellPage<SqyreApp> for SettingsShell {
+    fn left(&self) -> PanelSlots<'static, SqyreApp> {
+        PanelSlots {
+            add_top: Some(Box::new(|ui, app| add_left_top(app, ui))),
+            add_middle: Box::new(|ui, app| add_left(app, ui)),
+            add_bottom: None,
+        }
+    }
+    fn right(&self, _app: &SqyreApp) -> PanelSlots<'static, SqyreApp> {
+        right_panel()
+    }
+    fn center(&self, ui: &mut egui::Ui, app: &mut SqyreApp) {
+        central(app, ui);
+    }
+    fn finish(&self, app: &mut SqyreApp, _right_open: bool) {
+        if !app.settings_ui.open {
+            app.shell.navigate_to(super::Page::MacroPage);
+        }
+    }
+}
 
 pub fn add_left(app: &mut SqyreApp, ui: &mut egui::Ui) {
     app.settings_ui.open = true;

@@ -32,6 +32,10 @@ One shared push-panel shell (top toolbar, collapsible left nav, middle, collapsi
   collapsed afterwards. Clicks in the picker panel do not dismiss its parent tip.
   `Test: crates/sqyre-app/src/app_shell/picker_panel.rs::edit_tip_picker_takes_over_the_collapsed_right_panel_until_closed`
   `Test: crates/sqyre-ui/src/action_tooltip/mod.rs::edit_tip_click_outside_ignored_while_a_picker_is_open`
+- Each page implements `sqyre_ui::layout::ShellPage` (prepare, toolbar middle,
+  left, right, center, floating, finish); the shell paints `Page::shell()` and
+  never matches on the page. The shell owns the brand, window controls, page
+  tab strip and picker takeover.
 - `sqyre_main_page` takes named `ShellSlots` / `ToolbarSlots` / `PanelSlots`; floating strips use `sqyre_ui::layout::float_bottom_right`.
 - `macro_page::central` does not paint `footer_floats`; only `sqyre_main_page::add_floating_buttons` invokes `footer_floats`, once.
   `Test: crates/sqyre-app/src/app_shell/macro_page.rs::macro_tree_central_does_not_paint_floating_footer`
@@ -59,10 +63,13 @@ One shared push-panel shell (top toolbar, collapsible left nav, middle, collapsi
 - **Settings right panel content.** Every page keeps a right panel (decided). What
   does Settings show there: help for the hovered / focused setting, an outline of
   the active section's rows, recently changed settings, or something else?
+  A: we'll decide later, it should probably have advanced settings for basic settings or something
 - **Page contract.** Should each page implement one `Page` trait (toolbar middle,
   left / center / right slots, floating buttons) so `show_panels` iterates pages
   instead of matching on `Page` in five places? (Sequenced after
   [list-view.md](list-view.md).)
+  A: yes please, anywhere that can consolidate code/calls
+  *(done: `ShellPage`)*
 
 ## Out of scope
 
