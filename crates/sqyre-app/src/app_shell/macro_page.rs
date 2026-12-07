@@ -188,7 +188,6 @@ fn paint_add_action_right(app: &mut SqyreApp, ui: &mut egui::Ui) -> Option<sqyre
     picked
 }
 
-
 /// Apply what the macro list asked for.
 fn apply_macro_list(app: &mut SqyreApp, intent: MacroListIntent) {
     match intent {

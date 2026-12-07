@@ -1,6 +1,6 @@
 //! User Settings → Permissions: background probe + status rows.
 
-use eframe::egui::{self, Color32, RichText};
+use eframe::egui::{self, RichText};
 use sqyre_hotkeys::{
     open_system_shortcuts, system_shortcuts_configurable, system_shortcuts_status,
     SystemShortcutsStatus,
@@ -9,6 +9,7 @@ use sqyre_probe::{
     build_permission_items, run_probe, PermissionEligibility, PermissionItem, ProbeOptions,
 };
 use sqyre_ui::help_text as ht;
+use sqyre_ui::permissions::{paint_header, PermButton, PermRow, PermStatus};
 use std::sync::mpsc::{self, TryRecvError};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -196,38 +197,18 @@ impl PermissionsPanel {
             ctx.request_repaint_after(Duration::from_millis(250));
         }
 
-        ui.horizontal(|ui| {
-            ui.label(
-                RichText::new("Desktop permissions")
-                    .strong()
-                    .color(sqyre_ui::theme::tokens().accent),
-            );
-            if self.running
-                || self.refresh_when_capture_ready
-                || sqyre_ports::shared_capturer_is_opening()
-            {
-                sqyre_ui::widgets::brand_spinner(ui);
-                ui.weak("Checking…");
-            }
-            // The scroll clip is inset by the reserved scrollbar lane, but
-            // max_rect is not — right_button_row clamps before right-aligning.
-            sqyre_ui::widgets::right_button_row(ui, |ui| {
-                if ui
-                    .add_enabled(!self.running, egui::Button::new("Refresh").small())
-                    .on_hover_text(ht::PERM_REFRESH)
-                    .clicked()
-                {
-                    self.refresh(ctx);
-                }
-            });
-        });
-        ui.label(
-            RichText::new(
-                "Grant these so capture, recording, hotkeys, and macro playback work on your session.",
-            )
-            .weak()
-            .small(),
-        );
+        let busy = self.running
+            || self.refresh_when_capture_ready
+            || sqyre_ports::shared_capturer_is_opening();
+        if paint_header(
+            ui,
+            "Desktop permissions",
+            "Grant these so capture, recording, hotkeys, and macro playback work on your session.",
+            busy,
+            Some(!self.running),
+        ) {
+            self.refresh(ctx);
+        }
 
         if let Some(err) = &self.error {
             sqyre_ui::widgets::error_icon(ui, err);
@@ -255,15 +236,16 @@ impl PermissionsPanel {
             return;
         }
 
-        for item in self.items.clone() {
-            match paint_permission_row(ui, ctx, &item) {
-                PermissionRowAction::ShareScreen => {
+        let rows: Vec<_> = self.items.iter().map(permission_row).collect();
+        if let Some(action) = sqyre_ui::permissions::paint_rows(ui, &rows) {
+            match action {
+                RowAction::ShareScreen => {
                     sqyre_ports::request_portal_screencast_picker();
                     self.refresh_when_capture_ready = true;
                     self.update_live_status();
                     ctx.request_repaint();
                 }
-                PermissionRowAction::Revoke => {
+                RowAction::Revoke => {
                     sqyre_ports::revoke_portal_grants();
                     mark_portal_permissions_revoked(&mut self.items);
                     self.update_live_status();
@@ -272,11 +254,10 @@ impl PermissionsPanel {
                     self.refresh_when_capture_ready = false;
                     ctx.request_repaint();
                 }
-                PermissionRowAction::SystemShortcuts => {
+                RowAction::SystemShortcuts => {
                     open_system_shortcuts();
                     ctx.request_repaint_after(Duration::from_millis(300));
                 }
-                PermissionRowAction::None => {}
             }
         }
     }
@@ -382,8 +363,8 @@ fn mark_portal_permissions_revoked(items: &mut [PermissionItem]) {
     }
 }
 
-enum PermissionRowAction {
-    None,
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum RowAction {
     ShareScreen,
     Revoke,
     SystemShortcuts,
@@ -400,100 +381,66 @@ fn system_shortcuts_button() -> Option<&'static str> {
     }
 }
 
-fn paint_permission_row(
-    ui: &mut egui::Ui,
-    ctx: &egui::Context,
-    item: &PermissionItem,
-) -> PermissionRowAction {
-    let mut action = PermissionRowAction::None;
-    let portal_session = sqyre_ports::shared_capturer_open_may_block();
-    super::row_frame(ui).show(ui, |ui| {
-        super::row_header(
-            ui,
-            item.title,
-            item.tooltip.as_deref().unwrap_or(item.summary),
-            item.eligibility.label(),
-            eligibility_glyph(item.eligibility),
-            eligibility_color(item.eligibility),
-            item.eligibility == PermissionEligibility::Checking,
-        );
-        ui.label(RichText::new(item.summary).weak().small());
-        if let Some(detail) = &item.detail {
-            sqyre_ui::widgets::warn_icon(ui, detail);
-        }
-        for step in &item.setup_steps {
-            ui.label(RichText::new(format!("• {step}")).small());
-        }
-        if let Some(cmd) = &item.copy_command {
-            ui.horizontal(|ui| {
-                ui.monospace(cmd);
-                if ui.small_button("Copy").clicked() {
-                    ctx.copy_text(cmd.clone());
-                }
-            });
-        }
-        let share_screen = item.id == "screen_recording" && portal_session;
-        let revoke = item.portal_grant_revocable() && portal_session;
-        let shortcuts = (item.id == "global_shortcuts")
-            .then(system_shortcuts_button)
-            .flatten();
-        if share_screen || revoke || shortcuts.is_some() {
-            ui.horizontal(|ui| {
-                if let Some(label) = shortcuts {
-                    if ui
-                        .button(label)
-                        .on_hover_text(ht::PERM_SHORTCUT_SETTINGS)
-                        .clicked()
-                    {
-                        action = PermissionRowAction::SystemShortcuts;
-                    }
-                }
-                if share_screen {
-                    let label = if item.eligibility == PermissionEligibility::Granted {
-                        "Change shared screen"
-                    } else {
-                        "Share screen"
-                    };
-                    let enabled = !sqyre_ports::shared_capturer_is_opening();
-                    if ui
-                        .add_enabled(enabled, egui::Button::new(label).small())
-                        .on_hover_text(ht::PERM_PORTAL_PICKER)
-                        .clicked()
-                    {
-                        action = PermissionRowAction::ShareScreen;
-                    }
-                }
-                if revoke
-                    && ui
-                        .button("Revoke")
-                        .on_hover_text(ht::PERM_FORGET_GRANT)
-                        .clicked()
-                {
-                    action = PermissionRowAction::Revoke;
-                }
-            });
-        }
-    });
-    action
-}
-
-fn eligibility_color(status: PermissionEligibility) -> Color32 {
-    match status {
-        PermissionEligibility::Granted => sqyre_ui::theme::tokens().success,
-        PermissionEligibility::Needed => sqyre_ui::theme::tokens().warning,
-        PermissionEligibility::Checking => sqyre_ui::theme::tokens().accent,
-        PermissionEligibility::NotRequired => sqyre_ui::theme::tokens().text_muted,
-        PermissionEligibility::Unavailable => sqyre_ui::theme::tokens().danger,
+fn status(eligibility: PermissionEligibility) -> PermStatus {
+    match eligibility {
+        PermissionEligibility::Granted => PermStatus::Granted,
+        PermissionEligibility::Needed => PermStatus::Needed,
+        PermissionEligibility::Checking => PermStatus::Checking,
+        PermissionEligibility::NotRequired => PermStatus::NotRequired,
+        PermissionEligibility::Unavailable => PermStatus::Unavailable,
     }
 }
 
-fn eligibility_glyph(status: PermissionEligibility) -> &'static str {
-    match status {
-        PermissionEligibility::Granted => egui_phosphor::regular::CHECK_CIRCLE,
-        PermissionEligibility::Needed => egui_phosphor::regular::WARNING,
-        PermissionEligibility::Checking => egui_phosphor::regular::CLOCK,
-        PermissionEligibility::NotRequired => egui_phosphor::regular::MINUS_CIRCLE,
-        PermissionEligibility::Unavailable => egui_phosphor::regular::X_CIRCLE,
+/// The card for one probe item, with the buttons this session can act on.
+fn permission_row(item: &PermissionItem) -> PermRow<RowAction> {
+    let portal_session = sqyre_ports::shared_capturer_open_may_block();
+    let mut buttons = Vec::new();
+    if let Some(label) = (item.id == "global_shortcuts")
+        .then(system_shortcuts_button)
+        .flatten()
+    {
+        buttons.push(PermButton {
+            label,
+            tip: ht::PERM_SHORTCUT_SETTINGS,
+            enabled: true,
+            small: false,
+            action: RowAction::SystemShortcuts,
+        });
+    }
+    if item.id == "screen_recording" && portal_session {
+        buttons.push(PermButton {
+            label: if item.eligibility == PermissionEligibility::Granted {
+                "Change shared screen"
+            } else {
+                "Share screen"
+            },
+            tip: ht::PERM_PORTAL_PICKER,
+            enabled: !sqyre_ports::shared_capturer_is_opening(),
+            small: true,
+            action: RowAction::ShareScreen,
+        });
+    }
+    if item.portal_grant_revocable() && portal_session {
+        buttons.push(PermButton {
+            label: "Revoke",
+            tip: ht::PERM_FORGET_GRANT,
+            enabled: true,
+            small: false,
+            action: RowAction::Revoke,
+        });
+    }
+    PermRow {
+        title: item.title,
+        tip: item
+            .tooltip
+            .clone()
+            .unwrap_or_else(|| item.summary.to_string()),
+        summary: item.summary,
+        status: status(item.eligibility),
+        detail: item.detail.clone(),
+        setup_steps: item.setup_steps.clone(),
+        copy_command: item.copy_command.clone(),
+        buttons,
     }
 }
 

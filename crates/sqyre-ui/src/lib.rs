@@ -44,6 +44,7 @@ pub mod match_engine;
 pub mod model;
 pub mod overlay_icons;
 pub mod paint_ctx;
+pub mod permissions;
 pub mod pickers;
 pub mod preview_tooltip;
 pub mod record;

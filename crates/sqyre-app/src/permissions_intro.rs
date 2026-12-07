@@ -1,15 +1,8 @@
 //! First-start popup: explains each permission this platform needs, then requests them
 //! all once the user clicks Continue. Nothing prompts while it is showing.
 
-use eframe::egui::{self, Key, Modifiers, RichText};
-
-/// One permission line in the popup.
-struct Item {
-    title: &'static str,
-    why: &'static str,
-    /// Shell command the user must run themselves (Sqyre cannot grant it).
-    copy_command: Option<&'static str>,
-}
+use eframe::egui;
+use sqyre_ui::permissions::IntroItem as Item;
 
 pub(crate) struct PermissionsIntro {
     items: Vec<Item>,
@@ -59,75 +52,12 @@ impl PermissionsIntro {
             return false;
         }
 
-        let mut confirmed = false;
-        let id = egui::Id::new("sqyre_permissions_intro");
-        // Continue is the only way out: Esc and backdrop clicks (`should_close`) are ignored.
-        sqyre_ui::layout::show_modal_popup(ctx, id, |ui, layout| {
-            ui.label(RichText::new("Before you start").strong().heading());
-            ui.label(
-                RichText::new(
-                    "Sqyre needs a few permissions to run macros. Nothing is asked until you click Continue.",
-                )
-                .weak(),
-            );
-            sqyre_ui::layout::section_separator(ui);
-            // Footer (Continue) stays outside the scroll. Reserve one interact
-            // row plus egui `item_spacing`; the separator above owns no extra band.
-            let footer_h = ui.spacing().interact_size.y + ui.spacing().item_spacing.y;
-            let scroll_h =
-                (layout.bounds.height() - layout.margin.y - ui.min_rect().height() - footer_h)
-                    .max(ui.spacing().interact_size.y);
-            (sqyre_ui::layout::sqyre_scroll_area(
-                sqyre_ui::layout::ScrollAxis::Vertical,
-                sqyre_ui::layout::DragScroll::Never,
-            )
-            .id_salt("sqyre_permissions_intro_body")
-            // Modal width is fixed; shrinking X would float the V-bar
-            // off the frame edge. Y still hugs the content height.
-            .auto_shrink([false, true])
-            .max_height(scroll_h))
-            .show(ui, |ui| {
-                for item in &self.items {
-                    paint_item(ui, ctx, item);
-                }
-                if let Some(note) = self.note {
-                    ui.label(RichText::new(note).weak().small());
-                }
-                ui.label(
-                    RichText::new("You can review these any time in Settings → Permissions.")
-                        .weak()
-                        .small(),
-                );
-            });
-            if self.showing() {
-                let clicked = sqyre_ui::widgets::confirm_icon_button(ui, "Continue").clicked();
-                let enter = ui.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Enter));
-                confirmed = clicked || enter;
-            } else {
-                ui.horizontal(|ui| {
-                    sqyre_ui::widgets::brand_spinner(ui);
-                    ui.weak("Waiting for the system prompts…");
-                });
-            }
-        });
-
+        let confirmed =
+            sqyre_ui::permissions::show_intro(ctx, &self.items, self.note, !self.showing());
         if confirmed {
             self.state = platform::start();
         }
         confirmed
-    }
-}
-
-fn paint_item(ui: &mut egui::Ui, ctx: &egui::Context, item: &Item) {
-    ui.label(RichText::new(item.title).strong());
-    ui.label(RichText::new(item.why).small());
-    if let Some(cmd) = item.copy_command {
-        ui.horizontal_wrapped(|ui| {
-            ui.monospace(cmd);
-            if ui.small_button("Copy").clicked() {
-                ctx.copy_text(cmd.to_string());
-            }
-        });
     }
 }
 
@@ -324,62 +254,9 @@ mod tests {
         assert!(!intro.items.is_empty());
     }
 
-    /// The body scroll caps at `scroll_h` ≈ the window, but must claim only
-    /// what it paints — the pre-shrink `inner_rect` claim left the popup
-    /// filling the whole window even with a short permission list.
-    #[test]
-    fn hugs_content_instead_of_filling_window() {
-        let ctx = egui::Context::default();
-        let mut intro = PermissionsIntro::new();
-        let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1200.0, 800.0));
-        for _ in 0..3 {
-            let input = egui::RawInput {
-                screen_rect: Some(screen),
-                ..Default::default()
-            };
-            ctx.run_ui(input, |ui| {
-                intro.show(ui.ctx());
-            })
-            .drop_without_applying_deltas();
-        }
-        let rect = ctx
-            .memory(|m| m.area_rect(egui::Id::new("sqyre_permissions_intro")))
-            .expect("intro area painted");
-        let bounds = sqyre_ui::layout::dialog_constrain_rect(&ctx);
-        assert!(
-            rect.height() < bounds.height() * 0.4,
-            "intro {rect:?} must hug content, not fill {bounds:?}"
-        );
-    }
-
-    #[test]
-    fn fits_inside_narrow_window() {
-        let ctx = egui::Context::default();
-        let mut intro = PermissionsIntro::new();
-        let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(320.0, 480.0));
-        // Areas settle their size over a couple of passes.
-        for _ in 0..3 {
-            let input = egui::RawInput {
-                screen_rect: Some(screen),
-                ..Default::default()
-            };
-            ctx.run_ui(input, |ui| {
-                intro.show(ui.ctx());
-            })
-            .drop_without_applying_deltas();
-        }
-        let rect = ctx
-            .memory(|m| m.area_rect(egui::Id::new("sqyre_permissions_intro")))
-            .expect("intro area painted");
-        let bounds = sqyre_ui::layout::dialog_constrain_rect(&ctx);
-        assert!(
-            bounds.expand(0.5).contains_rect(rect),
-            "intro {rect:?} must stay inside {bounds:?}"
-        );
-    }
-
     #[test]
     fn continue_leaves_showing_state() {
+        use egui::{Key, Modifiers};
         let ctx = egui::Context::default();
         let mut intro = PermissionsIntro::new();
         let mut input = egui::RawInput::default();

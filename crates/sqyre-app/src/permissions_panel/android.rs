@@ -1,40 +1,8 @@
 //! Settings → Permissions on Android: what the phone shell needs to run macros.
 
-use eframe::egui::{self, Color32, RichText};
+use eframe::egui;
 use sqyre_android::{bridge, frames, AndroidError, Projection};
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Status {
-    Granted,
-    Needed,
-    Unknown,
-}
-
-impl Status {
-    fn label(self) -> &'static str {
-        match self {
-            Self::Granted => "Granted",
-            Self::Needed => "Needed",
-            Self::Unknown => "Unknown",
-        }
-    }
-
-    fn color(self) -> Color32 {
-        match self {
-            Self::Granted => sqyre_ui::theme::tokens().success,
-            Self::Needed => sqyre_ui::theme::tokens().warning,
-            Self::Unknown => sqyre_ui::theme::tokens().danger,
-        }
-    }
-
-    fn glyph(self) -> &'static str {
-        match self {
-            Self::Granted => egui_phosphor::regular::CHECK_CIRCLE,
-            Self::Needed => egui_phosphor::regular::WARNING,
-            Self::Unknown => egui_phosphor::regular::X_CIRCLE,
-        }
-    }
-}
+use sqyre_ui::permissions::{paint_header, PermButton, PermRow, PermStatus};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Fix {
@@ -43,21 +11,7 @@ enum Fix {
     NotificationSettings,
 }
 
-struct Row {
-    title: &'static str,
-    summary: &'static str,
-    status: Status,
-    detail: Option<String>,
-    button: RowButton,
-}
-
-/// Every row has one button that opens its prompt or system settings page.
-struct RowButton {
-    label: &'static str,
-    tip: &'static str,
-    fix: Fix,
-    enabled: bool,
-}
+type Row = PermRow<Fix>;
 
 /// System-settings rows are read over JNI only when the page opens or Sqyre returns to
 /// the front (also while Settings is closed, for the missing-permission badge); screen
@@ -83,7 +37,10 @@ impl PermissionsPanel {
     /// A projection that has not started yet does not count: it is requested per run.
     pub fn has_missing(&self) -> bool {
         frames().projection() == Projection::Stopped
-            || self.system_rows.iter().any(|r| r.status == Status::Needed)
+            || self
+                .system_rows
+                .iter()
+                .any(|r| r.status == PermStatus::Needed)
     }
 
     fn refresh_system_rows(&mut self, force: bool) {
@@ -104,23 +61,17 @@ impl PermissionsPanel {
         self.refresh_system_rows(opened);
         let recording = screen_recording(frames().projection());
 
-        ui.label(
-            RichText::new("Android permissions")
-                .strong()
-                .color(sqyre_ui::theme::tokens().accent),
+        paint_header(
+            ui,
+            "Android permissions",
+            "Grant these so macros can see the screen, tap, type, and be stopped.",
+            false,
+            None,
         );
-        ui.label(
-            RichText::new("Grant these so macros can see the screen, tap, type, and be stopped.")
-                .weak()
-                .small(),
-        );
-
-        let mut clicked = None;
-        for row in std::iter::once(&recording).chain(&self.system_rows) {
-            if let Some(fix) = paint_row(ui, row) {
-                clicked = Some(fix);
-            }
-        }
+        let rows: Vec<Row> = std::iter::once(recording)
+            .chain(self.system_rows.iter().cloned())
+            .collect();
+        let clicked = sqyre_ui::permissions::paint_rows(ui, &rows);
         if let Some(fix) = clicked {
             let result = match fix {
                 Fix::AllowRecording => {
@@ -137,123 +88,109 @@ impl PermissionsPanel {
     }
 }
 
-fn paint_row(ui: &mut egui::Ui, row: &Row) -> Option<Fix> {
-    let mut clicked = None;
-    super::row_frame(ui).show(ui, |ui| {
-        super::row_header(
-            ui,
-            row.title,
-            row.summary,
-            row.status.label(),
-            row.status.glyph(),
-            row.status.color(),
-            false,
-        );
-        ui.label(RichText::new(row.summary).weak().small());
-        if let Some(detail) = &row.detail {
-            sqyre_ui::widgets::warn_icon(ui, detail);
-        }
-        let b = &row.button;
-        if ui
-            .add_enabled(b.enabled, egui::Button::new(b.label).small())
-            .on_hover_text(b.tip)
-            .on_disabled_hover_text(b.tip)
-            .clicked()
-        {
-            clicked = Some(b.fix);
-        }
-    });
-    clicked
-}
-
 fn screen_recording(projection: Projection) -> Row {
     let (status, detail) = match projection {
-        Projection::Running => (Status::Granted, None),
+        Projection::Running => (PermStatus::Granted, None),
         Projection::NotStarted => (
-            Status::Needed,
+            PermStatus::Needed,
             Some("Android asks again each time Sqyre starts.".to_string()),
         ),
         Projection::Stopped => (
-            Status::Needed,
+            PermStatus::Needed,
             Some("Screen recording was denied or stopped.".to_string()),
         ),
     };
     let running = projection == Projection::Running;
+    let summary = "Lets image search, OCR, Find Pixel, and previews see the screen.";
     Row {
         title: "Screen recording",
-        summary: "Lets image search, OCR, Find Pixel, and previews see the screen.",
+        tip: summary.to_string(),
+        summary,
         status,
         detail,
-        button: RowButton {
+        setup_steps: Vec::new(),
+        copy_command: None,
+        buttons: vec![PermButton {
             label: "Allow screen recording",
             tip: if running {
                 "Already allowed until Sqyre closes."
             } else {
                 "Show Android's screen recording prompt."
             },
-            fix: Fix::AllowRecording,
             enabled: !running,
-        },
+            small: true,
+            action: Fix::AllowRecording,
+        }],
     }
 }
 
 fn accessibility(enabled: Result<bool, AndroidError>) -> Row {
     let (status, detail) = match enabled {
-        Ok(true) => (Status::Granted, None),
+        Ok(true) => (PermStatus::Granted, None),
         Ok(false) => (
-            Status::Needed,
+            PermStatus::Needed,
             Some("Turn on Sqyre under Accessibility → Installed apps.".to_string()),
         ),
         Err(e) => (
-            Status::Unknown,
+            PermStatus::Unknown,
             Some(format!(
                 "Could not check: {}",
                 sqyre_ui::widgets::status_banner::user_error_detail(&e)
             )),
         ),
     };
+    let summary = "Lets macros tap, swipe, type text, and tell which app is in front.";
     Row {
         title: "Accessibility service",
-        summary: "Lets macros tap, swipe, type text, and tell which app is in front.",
+        tip: summary.to_string(),
+        summary,
         status,
         detail,
-        button: RowButton {
+        setup_steps: Vec::new(),
+        copy_command: None,
+        buttons: vec![PermButton {
             label: "Open accessibility settings",
             tip: "Open Android's accessibility settings to turn Sqyre on or off.",
-            fix: Fix::AccessibilitySettings,
             enabled: true,
-        },
+            small: true,
+            action: Fix::AccessibilitySettings,
+        }],
     }
 }
 
 fn notifications(enabled: Result<bool, AndroidError>) -> Row {
     let (status, detail) = match enabled {
-        Ok(true) => (Status::Granted, None),
+        Ok(true) => (PermStatus::Granted, None),
         Ok(false) => (
-            Status::Needed,
+            PermStatus::Needed,
             Some(
                 "Without them, a running macro can only be stopped from inside Sqyre.".to_string(),
             ),
         ),
         Err(e) => (
-            Status::Unknown,
+            PermStatus::Unknown,
             Some(format!(
                 "Could not check: {}",
                 sqyre_ui::widgets::status_banner::user_error_detail(&e)
             )),
         ),
     };
+    let summary =
+        "Shows Stop and Continue for a running macro on the screen recording notification.";
     Row {
         title: "Notifications",
-        summary:
-            "Shows Stop and Continue for a running macro on the screen recording notification.",
+        tip: summary.to_string(),
+        summary,
         status,
         detail,
-        button: RowButton {
+        setup_steps: Vec::new(),
+        copy_command: None,
+        buttons: vec![PermButton {
             label: "Open notification settings",
             tip: "Open Sqyre's notification settings.",
-            fix: Fix::NotificationSettings,
             enabled: true,
-        },
+            small: true,
+            action: Fix::NotificationSettings,
+        }],
     }
 }
