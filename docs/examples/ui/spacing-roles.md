@@ -34,6 +34,10 @@ helper); name the role + value at the call site with a concrete reason and a tes
   `Test: crates/sqyre-ui/src/layout/sections.rs::separators_do_not_mutate_spacing`
 - floating strips use egui `window_margin` and no outer border
   `Test: crates/sqyre-ui/src/layout/shell.rs::float_bottom_right_has_no_outer_border`
+- pills are one role: summary pills, tag chips, `+N` markers, filter groups and
+  canvas label chips share `PILL_RADIUS` (`RADIUS_MD`) and `PILL_PAD` (4×2);
+  only a variable chip nested inside a pill is smaller
+  `Test: crates/sqyre-ui/src/widgets/pill.rs::every_pill_uses_the_shared_radius_and_padding`
 
 ## Questions
 
