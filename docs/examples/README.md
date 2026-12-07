@@ -44,7 +44,6 @@ Rules may stand without examples when the constraint is obvious. Every **Example
 
 | Theme | Map |
 |-------|-----|
-| Minimal toggle base widget | [ui/minimal-toggle.md](ui/minimal-toggle.md) |
 | Usability index (links only) | [ui/usability.md](ui/usability.md) |
 | Lists sort / filter / empty | [ui/list-search-sort.md](ui/list-search-sort.md) |
 | One list constructor (draft) | [ui/list-view.md](ui/list-view.md) |

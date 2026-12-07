@@ -11,7 +11,6 @@ mod glow;
 mod icon_button;
 pub(crate) mod image_view;
 pub(crate) mod match_settings;
-pub mod minimal_toggle;
 pub(crate) mod num_entry;
 pub(crate) mod pill;
 mod popups;
