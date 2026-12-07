@@ -5,7 +5,7 @@ use super::geom::{
     TIP_POINTER_BACK, TIP_WRAP_W,
 };
 use super::sections;
-use crate::model::{action_pastel_color, split_display_params, ActionDisplay};
+use crate::model::{split_display_params, ActionDisplay};
 use crate::paint_ctx::CatalogPaint;
 use crate::vars::VarTheme;
 use egui::{self, Order, Vec2};
@@ -207,7 +207,7 @@ pub(crate) fn show_action_view_tip(
     let description = action_type_description(type_key);
     let params = action.display_params_for_tree();
     let (_, extra) = split_display_params(&params);
-    let pastel = crate::theme::rgba(action_pastel_color(type_key, is_dark));
+    let pastel = crate::theme::action_color(ctx, type_key, is_dark);
     let coord_preview = crate::preview_tooltip::coordinate_ref_for_preview(action);
     let summary_pills = action.tree_summary_pills();
 

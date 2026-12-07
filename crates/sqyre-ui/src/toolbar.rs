@@ -7,7 +7,6 @@ use crate::command_palette::{builder_menu_entries, CommandKind};
 use crate::help::chrome as ht;
 use crate::icons::cache::IconCache;
 use crate::macro_page::meta::{collect_macro_tag_completions, MacroMetaUi};
-use crate::model::action_pastel_color;
 use crate::theme;
 use egui::Color32;
 use sqyre_domain::Macro;
@@ -438,7 +437,7 @@ pub fn paint_action_toolbar(ui: &mut egui::Ui, cx: ActionToolbarCtx<'_>) -> Acti
             out.record = true;
         }
         // Light-theme variables pastel reads better as a glyph on dark chrome.
-        let vars_color = theme::rgba(action_pastel_color("setvariable", false));
+        let vars_color = crate::theme::action_color(ui.ctx(), "setvariable", false);
         command(
             ui,
             "x",

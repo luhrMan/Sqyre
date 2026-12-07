@@ -2,10 +2,7 @@
 
 use super::common::*;
 use super::*;
-use crate::model::{
-    action_pastel_color, clear_all_custom_action_colors, clear_custom_action_color,
-    default_action_pastel_color, sample_action_type_for_color_key, set_custom_action_color,
-};
+use crate::model::sample_action_type_for_color_key;
 use sqyre_domain::format_hex_color;
 use sqyre_domain::ACTION_COLOR_CATEGORIES;
 
@@ -235,26 +232,19 @@ impl SettingsUi {
                     crate::widgets::right_button_row(ui, |ui| {
                         if settings_reset_btn(ui, "Reset to default").clicked() {
                             self.settings.ui.action_colors.set(key, String::new());
-                            clear_custom_action_color(key);
+                            crate::theme::set_action_colors(ctx, &self.settings.ui.action_colors);
                             self.mark_dirty();
                         }
 
                         let sample = sample_action_type_for_color_key(key);
-                        let current = if self.settings.ui.action_colors.get(key).is_empty() {
-                            default_action_pastel_color(sample, is_dark)
-                        } else {
-                            action_pastel_color(sample, is_dark)
-                        };
-                        let mut color = Color32::from_rgba_unmultiplied(
-                            current[0], current[1], current[2], current[3],
-                        );
+                        let mut color = crate::theme::action_color(ctx, sample, is_dark);
                         if ui.color_edit_button_srgba(&mut color).changed() {
                             let rgba = [color.r(), color.g(), color.b(), 255];
                             self.settings
                                 .ui
                                 .action_colors
                                 .set(key, format_hex_color(rgba));
-                            set_custom_action_color(key, rgba);
+                            crate::theme::set_action_colors(ctx, &self.settings.ui.action_colors);
                             self.mark_dirty();
                         }
 
@@ -280,7 +270,7 @@ impl SettingsUi {
                 && settings_reset_btn(ui, "Reset all action colors").clicked()
             {
                 self.settings.ui.action_colors.clear_all();
-                clear_all_custom_action_colors();
+                crate::theme::set_action_colors(ctx, &self.settings.ui.action_colors);
                 self.mark_dirty();
             }
         }

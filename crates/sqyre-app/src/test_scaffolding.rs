@@ -112,7 +112,6 @@ impl SqyreApp {
             },
             ..UserSettings::default()
         };
-        SettingsUi::apply_action_colors(&settings);
 
         let hotkeys: Box<dyn HotkeyService> = Box::new(NullHotkeys::default());
         #[cfg(any(feature = "native-runtime", target_os = "windows"))]

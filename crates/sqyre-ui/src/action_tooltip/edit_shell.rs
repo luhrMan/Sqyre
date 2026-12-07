@@ -5,7 +5,6 @@ use super::edit_header::paint_action_edit_header;
 use super::geom::{tip_max_width, TIP_FALLBACK_ORIGIN};
 use super::sections;
 use super::TooltipState;
-use crate::model::action_pastel_color;
 use crate::paint_ctx::{CatalogPaint, EditFieldsCtx, RecordBridges, TipUiCtx};
 use crate::pickers::ActivePicker;
 use crate::vars::VarTheme;
@@ -100,7 +99,7 @@ pub(super) fn show_edit_window(
     };
 
     let label = action_type_label(type_key);
-    let pastel = crate::theme::rgba(action_pastel_color(type_key, is_dark));
+    let pastel = crate::theme::action_color(ctx, type_key, is_dark);
     let screen = crate::layout::dialog_constrain_rect(ctx);
     let max_w = tip_max_width(screen.width());
     // Grow with content from a modest default; ScrollArea caps at the window height.

@@ -5,7 +5,7 @@
 use crate::action_tooltip::{
     apply_picker_result, paint_action_edit_header, paint_edit_fields, show_action_view_tip,
 };
-use crate::model::{action_pastel_color, ordered_action_templates, ActionPickerSort};
+use crate::model::{ordered_action_templates, ActionPickerSort};
 use crate::paint_ctx::{CatalogPaint, EditFieldsCtx, RecordBridges, TipUiCtx};
 use crate::pickers::ActivePicker;
 use crate::widgets::ConfirmCancel;
@@ -543,7 +543,7 @@ impl AddActionPicker {
         };
         let label = action_type_label(&type_key);
         let is_dark = theme.is_dark;
-        let pastel = crate::theme::rgba(action_pastel_color(&type_key, is_dark));
+        let pastel = crate::theme::action_color(ctx, &type_key, is_dark);
 
         let mut save = false;
         let mut cancel = false;
@@ -665,8 +665,7 @@ fn picker_tile(
     is_dark: bool,
     width: f32,
 ) -> egui::Response {
-    let pastel = action_pastel_color(tmpl.action_type, is_dark);
-    let fill = Color32::from_rgba_unmultiplied(pastel[0], pastel[1], pastel[2], pastel[3]);
+    let fill = crate::theme::action_color(ui.ctx(), tmpl.action_type, is_dark);
     let fg = crate::theme::contrast_fg(fill);
     let font = egui::TextStyle::Small.resolve(ui.style());
     let icon_side = crate::icons::action::action_icon_side(font.size);

@@ -102,43 +102,46 @@ mod tests {
 
     #[test]
     fn pastel_wait_differs_from_mouse() {
-        clear_all_custom_action_colors();
-        let wait = action_pastel_color("wait", false);
-        let click = action_pastel_color("click", false);
+        let wait = default_action_pastel_color("wait", false);
+        let click = default_action_pastel_color("click", false);
         assert_ne!(wait, click);
     }
 
     #[test]
     fn foreachrow_matches_loop_pastel_and_misc_is_distinct() {
-        clear_all_custom_action_colors();
         for is_dark in [false, true] {
             assert_eq!(
-                action_pastel_color("foreachrow", is_dark),
-                action_pastel_color("loop", is_dark)
+                default_action_pastel_color("foreachrow", is_dark),
+                default_action_pastel_color("loop", is_dark)
             );
             assert_ne!(
-                action_pastel_color("focuswindow", is_dark),
-                action_pastel_color("loop", is_dark)
+                default_action_pastel_color("focuswindow", is_dark),
+                default_action_pastel_color("loop", is_dark)
             );
         }
     }
 
     #[test]
     fn custom_action_color_overrides_builtin() {
-        clear_all_custom_action_colors();
-        let custom = [0x11, 0x22, 0x33, 0xFF];
-        set_custom_action_color(sqyre_domain::ACTION_COLOR_KEY_MOUSE_KEYBOARD, custom);
-        assert_eq!(action_pastel_color("click", false), custom);
-        assert_ne!(
-            action_pastel_color("click", false),
-            default_action_pastel_color("click", false)
+        let mut prefs = sqyre_persist::ActionColorPrefs::default();
+        prefs.set(
+            sqyre_domain::ACTION_COLOR_KEY_MOUSE_KEYBOARD,
+            "#112233".to_string(),
         );
-        clear_custom_action_color(sqyre_domain::ACTION_COLOR_KEY_MOUSE_KEYBOARD);
+        let custom = ActionColorOverrides::from_prefs(&prefs);
+        assert_eq!(custom.pastel("click", false), [0x11, 0x22, 0x33, 0xFF]);
         assert_eq!(
-            action_pastel_color("click", false),
+            custom.pastel("wait", false),
+            default_action_pastel_color("wait", false)
+        );
+        assert_eq!(
+            custom.pastel("warning", false),
+            default_action_pastel_color("warning", false)
+        );
+        assert_eq!(
+            ActionColorOverrides::default().pastel("click", false),
             default_action_pastel_color("click", false)
         );
-        clear_all_custom_action_colors();
     }
 
     #[test]
@@ -421,8 +424,8 @@ mod tests {
     #[test]
     fn pastel_dark_differs_from_light() {
         assert_ne!(
-            action_pastel_color("click", false),
-            action_pastel_color("click", true)
+            default_action_pastel_color("click", false),
+            default_action_pastel_color("click", true)
         );
         assert_ne!(nested_var_ref_color(false), nested_var_ref_color(true));
     }

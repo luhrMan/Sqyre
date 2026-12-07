@@ -1,10 +1,9 @@
 //! Image-search thumbnails, overflow pill, and view-tip helpers for tree rows.
 
-use super::{paint_pill, rgba, TARGET_THUMB_GAP, TARGET_THUMB_MAX_H, TARGET_THUMB_MAX_W};
+use super::{paint_pill, TARGET_THUMB_GAP, TARGET_THUMB_MAX_H, TARGET_THUMB_MAX_W};
 use crate::icons::cache::IconCache;
 use crate::pickers::attach_item_icon_tooltip;
 
-use crate::model::action_pastel_color;
 use egui::{self, Color32, Sense, Vec2};
 use sqyre_domain::{Action, ActionKind};
 use sqyre_persist::CatalogView;
@@ -101,7 +100,7 @@ pub(super) fn paint_image_search_extras(
         &d.tag_priority,
     );
     let mut tip_hovered = false;
-    let pastel = rgba(action_pastel_color(action.type_key(), is_dark));
+    let pastel = crate::theme::action_color(ui.ctx(), action.type_key(), is_dark);
     let _thumb_gap = egui::vec2(TARGET_THUMB_GAP, ui.spacing().item_spacing.y);
     {
         let count_pill = paint_pill(

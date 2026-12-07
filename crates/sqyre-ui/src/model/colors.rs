@@ -3,15 +3,12 @@
 //! Hex parse/format helpers and category keys live in [`sqyre_domain::color`]
 //! so vision and persist can use them without depending on UI chrome.
 
-use parking_lot::RwLock;
 use sqyre_domain::{
-    action_color_key as taxonomy_color_key, ACTION_COLOR_KEY_CONTROL_FLOW,
-    ACTION_COLOR_KEY_DETECTION, ACTION_COLOR_KEY_MISCELLANEOUS, ACTION_COLOR_KEY_MOUSE_KEYBOARD,
-    ACTION_COLOR_KEY_VARIABLES, ACTION_COLOR_KEY_WAIT,
+    action_color_key as taxonomy_color_key, parse_hex_color, ACTION_COLOR_CATEGORIES,
+    ACTION_COLOR_KEY_CONTROL_FLOW, ACTION_COLOR_KEY_DETECTION, ACTION_COLOR_KEY_MISCELLANEOUS,
+    ACTION_COLOR_KEY_MOUSE_KEYBOARD, ACTION_COLOR_KEY_VARIABLES, ACTION_COLOR_KEY_WAIT,
 };
-use std::collections::HashMap;
-
-static CUSTOM_ACTION_COLORS: RwLock<Option<HashMap<String, [u8; 4]>>> = RwLock::new(None);
+use sqyre_persist::ActionColorPrefs;
 
 fn action_color_key(action_type: &str) -> &'static str {
     taxonomy_color_key(action_type)
@@ -30,41 +27,35 @@ pub(crate) fn sample_action_type_for_color_key(category_key: &str) -> &'static s
     }
 }
 
-/// Store a user-chosen color for a category key.
-pub(crate) fn set_custom_action_color(category_key: &str, rgba: [u8; 4]) {
-    let mut guard = CUSTOM_ACTION_COLORS.write();
-    let map = guard.get_or_insert_with(HashMap::new);
-    map.insert(category_key.to_string(), rgba);
+/// The user's category color overrides, parsed from settings. The theme keeps
+/// one per egui context (`theme::action_color`).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(crate) struct ActionColorOverrides {
+    by_key: Vec<(&'static str, [u8; 4])>,
 }
 
-/// Remove a user override for a category key.
-pub(crate) fn clear_custom_action_color(category_key: &str) {
-    let mut guard = CUSTOM_ACTION_COLORS.write();
-    if let Some(map) = guard.as_mut() {
-        map.remove(category_key);
+impl ActionColorOverrides {
+    /// Every category whose preference holds a valid hex color.
+    pub(crate) fn from_prefs(prefs: &ActionColorPrefs) -> Self {
+        let by_key = ACTION_COLOR_CATEGORIES
+            .iter()
+            .filter_map(|&(key, _)| parse_hex_color(prefs.get(key)).map(|c| (key, c)))
+            .collect();
+        Self { by_key }
     }
-}
 
-/// Remove every user override.
-pub(crate) fn clear_all_custom_action_colors() {
-    *CUSTOM_ACTION_COLORS.write() = None;
-}
-
-/// Category pastel color, light/dark theme.
-/// Uses a user override when one is set; otherwise the built-in pastel.
-pub(crate) fn action_pastel_color(action_type: &str, is_dark: bool) -> [u8; 4] {
-    let t = action_type.trim().to_ascii_lowercase();
-    if t != "warning" {
-        let key = action_color_key(&t);
-        if let Some(c) = CUSTOM_ACTION_COLORS
-            .read()
-            .as_ref()
-            .and_then(|m| m.get(key).copied())
-        {
-            return c;
+    /// Category pastel for `action_type`: the override when one is set,
+    /// otherwise the built-in pastel. `"warning"` is never overridden.
+    pub(crate) fn pastel(&self, action_type: &str, is_dark: bool) -> [u8; 4] {
+        let t = action_type.trim().to_ascii_lowercase();
+        if t != "warning" {
+            let key = action_color_key(&t);
+            if let Some(&(_, c)) = self.by_key.iter().find(|(k, _)| *k == key) {
+                return c;
+            }
         }
+        default_action_pastel_color(action_type, is_dark)
     }
-    default_action_pastel_color(action_type, is_dark)
 }
 
 /// Built-in pastel, ignoring user overrides.

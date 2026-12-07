@@ -8,11 +8,13 @@
 //! Spacing is intentionally left to egui defaults; re-introduce spacing per
 //! role explicitly where needed (see `docs/examples/ui/spacing-roles.md`).
 
+mod action_colors;
 pub mod brand_s;
 mod fonts;
 mod tokens;
 mod visuals;
 
+pub(crate) use action_colors::{action_color, set_action_colors};
 pub use fonts::*;
 pub use tokens::*;
 pub use visuals::*;

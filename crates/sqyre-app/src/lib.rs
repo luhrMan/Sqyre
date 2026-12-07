@@ -518,7 +518,6 @@ impl SqyreApp {
         });
         settings.apply_sqyre_dir_override();
         settings.apply_backup_dir_override();
-        SettingsUi::apply_action_colors(&settings);
         #[cfg(feature = "native-runtime")]
         apply_worker_thread_pool(settings.runtime.worker_threads);
 

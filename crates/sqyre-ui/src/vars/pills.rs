@@ -1,6 +1,6 @@
 //! Nested variable-reference chips and unfocused entry overlays.
 
-use crate::model::{action_pastel_color, nested_var_ref_color, SummaryPill};
+use crate::model::{nested_var_ref_color, SummaryPill};
 use egui::text_selection::CCursorRange;
 use egui::{
     self, text::CCursor, text_edit::TextEditState, Color32, Key, Modifiers, Sense, Stroke, Vec2,
@@ -14,9 +14,9 @@ use crate::widgets::pill::{pill_width, Pill, NESTED_PAD, PILL_PAD, PILL_RADIUS};
 
 const VAR_AC_LIMIT: usize = 12;
 
-fn nested_fill(unknown: bool, is_dark: bool) -> Color32 {
+fn nested_fill(ctx: &egui::Context, unknown: bool, is_dark: bool) -> Color32 {
     if unknown {
-        rgba(action_pastel_color("warning", is_dark))
+        crate::theme::action_color(ctx, "warning", is_dark)
     } else {
         rgba(nested_var_ref_color(is_dark))
     }
@@ -40,7 +40,7 @@ pub(crate) fn paint_nested_var_chip(
     is_dark: bool,
 ) -> egui::Response {
     let unknown = !is_known_variable(known, name);
-    let fill = nested_fill(unknown, is_dark);
+    let fill = nested_fill(ui.ctx(), unknown, is_dark);
     let shown = Pill::new(name.trim(), fill).nested().show(ui);
     ui.interact(
         shown.rect,
@@ -129,9 +129,9 @@ pub(crate) fn paint_value_pill(
     is_dark: bool,
 ) -> egui::Response {
     let fill = if text == sqyre_domain::CoordinateRef::UNSET_LABEL {
-        rgba(action_pastel_color("warning", is_dark))
+        crate::theme::action_color(ui.ctx(), "warning", is_dark)
     } else {
-        rgba(action_pastel_color(action_type, is_dark))
+        crate::theme::action_color(ui.ctx(), action_type, is_dark)
     };
     let plain_fg = contrast_fg(fill);
     // Paint segments directly into outer_frame's LTR layout so name pills and
@@ -160,7 +160,7 @@ pub(crate) fn paint_variable_name_pill(
     known: &KnownVariableNames,
     is_dark: bool,
 ) -> egui::Response {
-    let fill = rgba(action_pastel_color(action_type, is_dark));
+    let fill = crate::theme::action_color(ui.ctx(), action_type, is_dark);
     let name = var_name.trim();
     let fg = contrast_fg(fill);
     // Paint directly into outer_frame's LTR Center layout (no nested horizontal).
@@ -191,7 +191,7 @@ pub(crate) fn paint_summary_pill_limited(
         return paint_flat_summary_pill(
             ui,
             &full,
-            summary_fill(action_type, pill, is_dark),
+            summary_fill(ui.ctx(), action_type, pill, is_dark),
             max_width,
             show_hover,
         );
@@ -216,7 +216,7 @@ pub(crate) fn paint_summary_pill_tip(
     // to the next row. Long plain Type text that already owns the tip column
     // may still wrap inside the frame (AccessKit keeps the full string).
     let full = pill.display_text();
-    let fill = summary_fill(action_type, pill, is_dark);
+    let fill = summary_fill(ui.ctx(), action_type, pill, is_dark);
     let full_width = pill_width(ui, &full, false);
     let at_row_start = ui.cursor().min.x <= ui.max_rect().left() + 0.5;
     if full_width > ui.available_width() && at_row_start && !sqyre_varref::contains(&pill.text) {
@@ -240,11 +240,16 @@ pub(crate) fn paint_summary_pill_tip(
     }
 }
 
-fn summary_fill(action_type: &str, pill: &SummaryPill, is_dark: bool) -> Color32 {
+fn summary_fill(
+    ctx: &egui::Context,
+    action_type: &str,
+    pill: &SummaryPill,
+    is_dark: bool,
+) -> Color32 {
     if pill.text == sqyre_domain::CoordinateRef::UNSET_LABEL {
-        rgba(action_pastel_color("warning", is_dark))
+        crate::theme::action_color(ctx, "warning", is_dark)
     } else {
-        rgba(action_pastel_color(action_type, is_dark))
+        crate::theme::action_color(ctx, action_type, is_dark)
     }
 }
 

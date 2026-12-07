@@ -3,7 +3,7 @@
 use crate::icons::action::action_icon_glyph;
 use crate::icons::cache::IconCache;
 use crate::layout::metrics;
-use crate::model::{action_pastel_color, ActionDisplay, SummaryPill};
+use crate::model::{ActionDisplay, SummaryPill};
 use crate::theme::tokens;
 use crate::vars::VarTheme;
 use egui::{self, Color32, Sense, Stroke, Vec2};
@@ -191,7 +191,7 @@ pub(crate) fn paint_action_icon(
 ) -> egui::Response {
     let type_key = action.type_key();
     let label = action_type_label(type_key);
-    let pastel = rgba(action_pastel_color(type_key, is_dark));
+    let pastel = crate::theme::action_color(ui.ctx(), type_key, is_dark);
     let font = egui::TextStyle::Small.resolve(ui.style());
     let size = Vec2::splat(type_badge_side(ui));
     let (rect, resp) = ui.allocate_exact_size(size, Sense::hover());

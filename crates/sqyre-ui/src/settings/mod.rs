@@ -3,9 +3,8 @@
 use crate::file_pick::PickPurpose;
 use crate::help::chrome as ht;
 use crate::widgets::status_banner::StatusBanner;
-use egui::{self, Color32};
+use egui;
 use sqyre_domain::Macro;
-use sqyre_domain::{parse_hex_color, ACTION_COLOR_CATEGORIES};
 
 use sqyre_persist::{
     backups_dir, create_backup, import_backup, list_backups, open_sqyre_dir, prune_backups,
@@ -16,7 +15,6 @@ use sqyre_persist::{
     MAX_UI_SCALE, MIN_UI_SCALE,
 };
 
-use crate::model::{clear_all_custom_action_colors, set_custom_action_color};
 use sqyre_persist::{
     DEFAULT_BACKUP_INTERVAL_HOURS, DEFAULT_BACKUP_MAX_KEEP, MAX_BACKUP_INTERVAL_HOURS,
     MAX_BACKUP_MAX_KEEP, MIN_BACKUP_INTERVAL_HOURS, MIN_BACKUP_MAX_KEEP,
@@ -249,20 +247,6 @@ impl SettingsUi {
         self.settings.ui.ui_scale = scale;
         self.persist();
         Self::apply_appearance(ctx, &self.settings);
-    }
-
-    /// Load action-color overrides from settings into the domain map.
-    pub fn apply_action_colors(settings: &UserSettings) {
-        clear_all_custom_action_colors();
-        for &(key, _) in ACTION_COLOR_CATEGORIES {
-            let hex = settings.ui.action_colors.get(key);
-            if hex.is_empty() {
-                continue;
-            }
-            if let Some(rgba) = parse_hex_color(hex) {
-                set_custom_action_color(key, rgba);
-            }
-        }
     }
 
     pub fn persist(&mut self) {

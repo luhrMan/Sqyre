@@ -467,8 +467,9 @@ impl SettingsUi {
         match UserSettings::load_default() {
             Ok(loaded) => {
                 loaded.apply_sqyre_dir_override();
-                Self::apply_action_colors(&loaded);
                 self.settings = loaded;
+                // Re-applies the restored appearance (accent, fonts, action colors).
+                self.mark_dirty();
             }
             Err(e) => {
                 crate::log::warn(format_args!(

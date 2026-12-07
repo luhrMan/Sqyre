@@ -71,6 +71,7 @@ pub fn apply_appearance(ctx: &egui::Context, ui: &UiLayout) {
     super::set_accent(
         sqyre_domain::parse_hex_color(ui.accent_color.trim()).map(|[r, g, b, _]| [r, g, b]),
     );
+    super::set_action_colors(ctx, &ui.action_colors);
     install_fonts(ctx, ui.ui_font_family);
     super::apply(ctx);
 
