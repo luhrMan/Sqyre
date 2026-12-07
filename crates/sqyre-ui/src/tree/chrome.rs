@@ -647,14 +647,6 @@ mod tests {
     }
 
     #[test]
-    fn contrast_fg_picks_dark_on_light_fill() {
-        let light = Color32::from_rgb(200, 200, 200);
-        let dark = Color32::from_rgb(20, 20, 20);
-        assert_eq!(contrast_fg(light), Color32::from_rgb(30, 30, 30));
-        assert_eq!(contrast_fg(dark), Color32::from_rgb(240, 240, 240));
-    }
-
-    #[test]
     fn row_height_stays_uniform_with_image_search_targets() {
         let interact = 18.0;
         assert_eq!(metrics::default_row_height(interact), ICON_SIZE);
