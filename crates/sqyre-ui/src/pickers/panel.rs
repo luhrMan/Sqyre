@@ -1,6 +1,6 @@
 use super::collection_cell::paint_collection_cell_picker;
 use super::coord_list::paint_coord_ref_list;
-use super::items_grid::paint_items_icon_grid;
+use super::items_grid::{paint_items_icon_grid, ItemsGridOpts};
 use super::query::query_matches_name_or_tags;
 use super::scroll::{picker_searchable_scroll, PickerScrollOpts, HINT_LIST};
 use super::types::{ActivePicker, CoordKind, PickerResult};
@@ -142,15 +142,13 @@ pub(crate) fn paint_picker_panel(
                     paint.icons,
                     q,
                     staged,
-                    true,
-                    None,
                     &mut header_click,
-                    compact_program_headers,
-                    false,
-                    None,
-                    sqyre_domain::CatalogItemSort::NameAsc,
-                    &[],
-                    None,
+                    ItemsGridOpts {
+                        multi: true,
+                        compact_program_headers,
+                        item_sort: sqyre_domain::CatalogItemSort::NameAsc,
+                        ..Default::default()
+                    },
                 );
                 let visible: usize = paint
                     .catalog

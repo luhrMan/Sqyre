@@ -446,7 +446,6 @@ impl DataEditor {
                 after_icon: Some(&mut after_icon),
                 ..Default::default()
             },
-            None,
         );
     }
 

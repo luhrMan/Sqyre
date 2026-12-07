@@ -164,9 +164,11 @@ pub(crate) fn paint_program_items_grid(
         IconGridKind::Picker,
         IconGridOps {
             on_cell: Some(&mut on_cell),
+            // Shorten the menu's object lifetime to the grid borrow (`&mut` is
+            // invariant, so `Option` will not coerce it on its own).
+            cell_menu: item_menu.map(|m| m as &mut IconCellMenu<'_>),
             ..Default::default()
         },
-        item_menu,
     );
     if let Some(target) = clicked {
         let is_sel = selected.iter().any(|t| t == &target);
@@ -183,40 +185,48 @@ pub(crate) fn paint_program_items_grid(
     targets.len()
 }
 
-/// Program accordion of item icon grids. Click toggles membership in `selected` when
-/// `multi` is true; otherwise replaces selection with the clicked target.
-/// When `multi`, each program header includes an All control over filtered targets
-/// (items picker tri-state / All button).
-///
-/// When `selected_program` / `clicked_program` are used (data editor), program headers
-/// are selectable and write the clicked program name into `clicked_program`.
-///
-/// When `scroll_to_selected_program` is armed, expand the selected program header and
-/// scroll it into view (data editor tab switch).
-///
-/// `item_menu` fills the right-click menu of each item cell.
-///
-/// Programs with no items are skipped unless `show_empty_programs` is set.
-#[expect(
-    clippy::too_many_arguments,
-    reason = "accordion grid: selection mode plus optional program click / item menu"
-)]
+/// How [`paint_items_icon_grid`] selects, orders, and decorates its programs.
+#[derive(Default)]
+pub(crate) struct ItemsGridOpts<'a> {
+    /// Click toggles membership in the selection; otherwise it replaces it.
+    /// Each program header then also gets an All control over its filtered targets.
+    pub multi: bool,
+    /// Highlighted program header (data editor); headers report clicks either way.
+    pub selected_program: Option<&'a str>,
+    pub compact_program_headers: bool,
+    /// Keep programs that have no items (they are skipped otherwise).
+    pub show_empty_programs: bool,
+    /// When armed, expand the selected program header and scroll it into view
+    /// (data editor tab switch); cleared once handled.
+    pub scroll_to_selected_program: Option<&'a mut bool>,
+    pub item_sort: sqyre_domain::CatalogItemSort,
+    pub tag_priority: &'a [String],
+    /// Fills the right-click menu of each item cell.
+    pub item_menu: Option<&'a mut IconCellMenu<'a>>,
+}
+
+/// Program accordion of item icon grids filtered by `search`; see
+/// [`ItemsGridOpts`] for selection behavior. A clicked program header writes
+/// its name into `clicked_program`.
 pub(crate) fn paint_items_icon_grid(
     ui: &mut egui::Ui,
     catalog: CatalogView<'_>,
     icons: &mut IconCache,
     search: &str,
     selected: &mut Vec<String>,
-    multi: bool,
-    selected_program: Option<&str>,
     clicked_program: &mut Option<String>,
-    compact_program_headers: bool,
-    show_empty_programs: bool,
-    mut scroll_to_selected_program: Option<&mut bool>,
-    item_sort: sqyre_domain::CatalogItemSort,
-    tag_priority: &[String],
-    mut item_menu: Option<&mut IconCellMenu<'_>>,
+    opts: ItemsGridOpts<'_>,
 ) {
+    let ItemsGridOpts {
+        multi,
+        selected_program,
+        compact_program_headers,
+        show_empty_programs,
+        mut scroll_to_selected_program,
+        item_sort,
+        tag_priority,
+        mut item_menu,
+    } = opts;
     let q = search.trim().to_ascii_lowercase();
     let pane_w = ui.available_width();
     ui.set_max_width(pane_w);

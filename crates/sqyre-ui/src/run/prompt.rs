@@ -4,7 +4,7 @@ use crate::layout::{FloaterOpts, FLOATER_MIN_PICKER};
 use crate::paint_ctx::CatalogPaint;
 use crate::pickers::{
     paint_collection_cell_picker, paint_coord_ref_list, paint_items_icon_grid, CollectionCellPick,
-    CoordKind, CoordListHeight,
+    CoordKind, CoordListHeight, ItemsGridOpts,
 };
 use crate::widgets::{
     confirm_cancel_row, reset_focus_search, search_field, ConfirmCancel, SearchFieldOpts,
@@ -264,15 +264,13 @@ impl RunPromptHost {
                                     paint.icons,
                                     &active.search,
                                     staged,
-                                    true,
-                                    None,
                                     &mut header_click,
-                                    true,
-                                    false,
-                                    None,
-                                    sqyre_domain::CatalogItemSort::NameAsc,
-                                    &[],
-                                    None,
+                                    ItemsGridOpts {
+                                        multi: true,
+                                        compact_program_headers: true,
+                                        item_sort: sqyre_domain::CatalogItemSort::NameAsc,
+                                        ..Default::default()
+                                    },
                                 );
                             }
                             (PromptQuestionKind::Atlas, Some(QuestionDraft::Ref(value))) => {

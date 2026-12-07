@@ -253,23 +253,29 @@ fn metrics_for(kind: IconGridKind, count: usize, avail_w: f32) -> (IconCellStyle
     }
 }
 
+/// One cell of an even icon grid: its target, selection, and box size.
+struct GridCell<'t> {
+    target: &'t str,
+    selected: bool,
+    style: IconCellStyle,
+    row_h: f32,
+}
+
 /// Paint a selectable `cell_w`×`row_h` icon cell (no under-icon label).
 /// Returns `(cell_clicked, cell_response)`.
-#[expect(
-    clippy::too_many_arguments,
-    reason = "cell layout plus optional after_icon overlay callback"
-)]
 fn icon_grid_cell(
     ui: &mut egui::Ui,
     catalog: CatalogView<'_>,
     icons: &mut IconCache,
-    target: &str,
-    selected: bool,
-    style: IconCellStyle,
-    row_h: f32,
+    grid_cell: GridCell<'_>,
     after_icon: &mut Option<&mut IconAfterIcon<'_>>,
 ) -> (bool, egui::Response) {
-    let IconCellStyle { cell, thumb } = style;
+    let GridCell {
+        target,
+        selected,
+        style: IconCellStyle { cell, thumb },
+        row_h,
+    } = grid_cell;
     let rounding = 4.0;
 
     let desired = Vec2::new(cell, row_h);
@@ -334,12 +340,11 @@ pub(crate) type IconTargetPred<'a> = dyn Fn(&str) -> bool + 'a;
 /// After the icon thumb is painted: `(painter, fitted_icon_rect, target)`.
 pub(crate) type IconAfterIcon<'a> = dyn FnMut(&egui::Painter, egui::Rect, &str) + 'a;
 
-/// Click, remove, and reorder behavior for [`paint_even_icon_grid`].
+/// Click, remove, reorder, and menu behavior for [`paint_even_icon_grid`].
 ///
 /// [`Default`] paints a display-only grid. `is_removable: None` allows Remove on
 /// every target (still gated by [`IconGridKind::Targets`] `{ removable: true }`).
-/// Extra menu entries stay a separate argument so their lifetime is not tied to
-/// these callbacks.
+/// `cell_menu` adds right-click entries above Remove.
 #[derive(Default)]
 pub(crate) struct IconGridOps<'a> {
     pub(crate) on_cell: Option<&'a mut IconCellClick<'a>>,
@@ -347,6 +352,7 @@ pub(crate) struct IconGridOps<'a> {
     pub(crate) on_reorder: Option<&'a mut IconReorder<'a>>,
     pub(crate) is_removable: Option<&'a IconTargetPred<'a>>,
     pub(crate) after_icon: Option<&'a mut IconAfterIcon<'a>>,
+    pub(crate) cell_menu: Option<&'a mut IconCellMenu<'a>>,
 }
 
 /// Lay out `targets` in even rows (no column stretch, no staircase wrap).
@@ -354,13 +360,9 @@ pub(crate) struct IconGridOps<'a> {
 /// When `ops.on_reorder` is set, dragging a cell onto another reorders the list
 /// (`from_index`, `to_index` in the displayed `targets` slice).
 ///
-/// Right-clicking a cell opens a menu with `cell_menu` entries, then Remove when
+/// Right-clicking a cell opens a menu with `ops.cell_menu` entries, then Remove when
 /// [`IconGridKind::Targets`] has `removable: true`, `ops.on_remove` is set, and
 /// `ops.is_removable` allows it (e.g. no Remove on tag-filter-only Image Search matches).
-#[expect(
-    clippy::too_many_arguments,
-    reason = "grid inputs plus ops; menu lifetime stays separate"
-)]
 pub(crate) fn paint_even_icon_grid(
     ui: &mut egui::Ui,
     catalog: CatalogView<'_>,
@@ -369,7 +371,6 @@ pub(crate) fn paint_even_icon_grid(
     is_selected: impl Fn(&str) -> bool,
     kind: IconGridKind,
     mut ops: IconGridOps<'_>,
-    mut cell_menu: Option<&mut IconCellMenu<'_>>,
 ) {
     if targets.is_empty() {
         return;
@@ -421,10 +422,12 @@ pub(crate) fn paint_even_icon_grid(
                                         ui,
                                         catalog,
                                         icons,
-                                        target,
-                                        sel,
-                                        style,
-                                        row_h,
+                                        GridCell {
+                                            target,
+                                            selected: sel,
+                                            style,
+                                            row_h,
+                                        },
                                         &mut ops.after_icon,
                                     );
                                     if clicked {
@@ -458,10 +461,12 @@ pub(crate) fn paint_even_icon_grid(
                                     ui,
                                     catalog,
                                     icons,
-                                    target,
-                                    sel,
-                                    style,
-                                    row_h,
+                                    GridCell {
+                                        target,
+                                        selected: sel,
+                                        style,
+                                        row_h,
+                                    },
                                     &mut ops.after_icon,
                                 );
                                 attach_item_icon_tooltip(&cell, catalog, icons, target);
@@ -472,7 +477,7 @@ pub(crate) fn paint_even_icon_grid(
                                 }
                                 (cell.rect, Some(cell))
                             };
-                            if cell_removable || cell_menu.is_some() {
+                            if cell_removable || ops.cell_menu.is_some() {
                                 let menu_id = cell_id.with("menu");
                                 crate::widgets::rect_context_menu(
                                     ui,
@@ -480,7 +485,7 @@ pub(crate) fn paint_even_icon_grid(
                                     cell_rect,
                                     cell_anchor.as_ref(),
                                     |ui| {
-                                        if let Some(menu) = cell_menu.as_mut() {
+                                        if let Some(menu) = ops.cell_menu.as_mut() {
                                             menu(ui, target);
                                         }
                                         if cell_removable
@@ -533,7 +538,6 @@ mod tests {
                     after_icon: Some(&mut after_icon),
                     ..Default::default()
                 },
-                None,
             );
         });
         out.drop_without_applying_deltas();
@@ -560,7 +564,6 @@ mod tests {
                     |_| true,
                     IconGridKind::Picker,
                     IconGridOps::default(),
-                    None,
                 );
             });
             let outside = out.shapes.iter().any(|clipped| match &clipped.shape {
@@ -670,7 +673,6 @@ mod tests {
                         on_reorder: Some(&mut reorder),
                         ..Default::default()
                     },
-                    None,
                 );
             });
             let tip = out.shapes.iter().any(|clipped| {
@@ -760,7 +762,6 @@ mod tests {
                             on_reorder: Some(&mut reorder),
                             ..Default::default()
                         },
-                        None,
                     );
                     heights.push(ui.cursor().min.y - y0);
                 });

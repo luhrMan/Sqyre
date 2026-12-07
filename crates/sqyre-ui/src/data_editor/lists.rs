@@ -121,15 +121,17 @@ impl DataEditor {
                     icons,
                     q,
                     &mut item_selection,
-                    false,
-                    self.nav.selected_program.as_deref(),
                     &mut clicked_program,
-                    settings.ui.compact_program_headers,
-                    settings.ui.show_empty_program_headers,
-                    Some(&mut grid_scroll),
-                    sort,
-                    tag_priority,
-                    menu,
+                    crate::pickers::ItemsGridOpts {
+                        multi: false,
+                        selected_program: self.nav.selected_program.as_deref(),
+                        compact_program_headers: settings.ui.compact_program_headers,
+                        show_empty_programs: settings.ui.show_empty_program_headers,
+                        scroll_to_selected_program: Some(&mut grid_scroll),
+                        item_sort: sort,
+                        tag_priority,
+                        item_menu: menu,
+                    },
                 );
                 scroll_to.set(grid_scroll);
                 visible = catalog

@@ -309,7 +309,6 @@ impl DataEditor {
                                 on_remove: Some(&mut on_remove),
                                 ..Default::default()
                             },
-                            None,
                         );
                         if let Some(i) = remove {
                             self.drafts.overlay.gate.targets.remove(i);

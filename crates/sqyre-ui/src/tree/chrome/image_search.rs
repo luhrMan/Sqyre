@@ -339,7 +339,6 @@ pub(crate) fn paint_image_search_inclusion(
                                     count: sizing_count,
                                 },
                                 crate::pickers::IconGridOps::default(),
-                                None,
                             );
                         });
                     }
@@ -371,7 +370,6 @@ pub(crate) fn paint_image_search_inclusion(
         |_| false,
         inc.items_kind,
         items_ops,
-        None,
     );
 }
 
