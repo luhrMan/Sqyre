@@ -19,6 +19,7 @@ pub mod status_banner;
 pub mod tags;
 #[cfg(test)]
 pub(crate) mod test_util;
+mod text_edit;
 
 pub(crate) use context_menu::{
     context_menu_popup, menu_item, menu_item_danger, rect_context_menu, rect_danger_menu,
@@ -32,11 +33,10 @@ pub use controls::{status_icon, Severity};
 pub use empty_state::{empty_state, EmptyCta, EmptyStateAction};
 pub(crate) use empty_state::{list_vacancy, list_vacancy_copy};
 pub(crate) use fields::{
-    combo_enum, combo_str, combo_str_labeled, drag_field, fill_row, hint_labeled_text_edit,
-    labeled_searchable_combo, name_edit_width, num_text_edit, num_text_field, reset_focus_search,
-    search_field, searchable_combo_popup, show_combo_ui, text_field, ComboUiOpts, FieldLabel,
-    HintLabeledEditOpts, NumFieldOpts, SearchFieldOpts, SearchTrailing, SearchableComboOpts,
-    TextWidth, W_TEXT, W_VAR,
+    combo_enum, combo_str, combo_str_labeled, drag_field, fill_row, labeled_searchable_combo,
+    name_edit_width, num_text_field, reset_focus_search, search_field, searchable_combo_popup,
+    show_combo_ui, text_field, ComboUiOpts, FieldLabel, NumFieldOpts, SearchFieldOpts,
+    SearchTrailing, SearchableComboOpts, W_TEXT, W_VAR,
 };
 pub(crate) use match_settings::configure_match_blur_drag;
 pub(crate) use num_entry::{num_entry, NumEntry};
@@ -59,3 +59,4 @@ pub(crate) use icon_button::{
     paint_icon_button_chrome, paint_keyboard_focus_ring, take_icon_button_took_pointer, IconToggle,
     PHOSPHOR_FILL_FAMILY,
 };
+pub(crate) use text_edit::{TextEdit, TextWidth};

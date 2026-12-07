@@ -429,30 +429,16 @@ fn var_ref_text_edit(
 ) -> egui::Response {
     let keys = var_ref_autocomplete_keys(ui, id);
 
-    let output = if let Some(rows) = multiline {
-        egui::TextEdit::multiline(value)
-            .id(id)
-            .desired_width(desired_width)
-            .desired_rows(rows)
-            .show(ui)
-    } else {
-        egui::TextEdit::singleline(value)
-            .id(id)
-            .desired_width(desired_width)
-            .margin(crate::widgets::num_entry::TEXT_STEPPER_MARGIN)
-            .show(ui)
-    };
-    if multiline.is_none() {
+    let edit = match multiline {
+        Some(rows) => crate::widgets::TextEdit::multiline(value).rows(rows),
         // Same S-stroke column as `num_entry`; appears only while the text is
         // a pure integer (`{var}`/expression content gets plain text editing).
-        crate::widgets::num_entry::string_steppers(
-            ui,
-            id,
-            output.response.rect,
-            value,
-            i32::MIN..=i32::MAX,
-        );
-    }
+        None => crate::widgets::TextEdit::singleline(value).steppers(i32::MIN..=i32::MAX),
+    };
+    let output = edit
+        .id(id)
+        .width(crate::widgets::TextWidth::Fixed(desired_width))
+        .show(ui);
 
     let cursor_char = output.cursor_range.map(|r| r.primary.index.0);
     show_var_ref_autocomplete(ui, id, &output.response, value, cursor_char, known, keys);
@@ -704,9 +690,9 @@ pub(crate) fn var_name_text_edit(
             |ui, value| paint_nested_var_chip(ui, value, known_vars, is_dark),
             |ui, id, value| {
                 ui.add(
-                    egui::TextEdit::singleline(value)
+                    crate::widgets::TextEdit::singleline(value)
                         .id(id)
-                        .desired_width(width),
+                        .width(crate::widgets::TextWidth::Fixed(width)),
                 )
             },
         );
@@ -1021,7 +1007,11 @@ mod tests {
                         opts,
                         |ui, v| paint_nested_var_chip(ui, v, &known, true),
                         |ui, id, v| {
-                            ui.add(egui::TextEdit::singleline(v).id(id).desired_width(160.0))
+                            ui.add(
+                                crate::widgets::TextEdit::singleline(v)
+                                    .id(id)
+                                    .width(crate::widgets::TextWidth::Fixed(160.0)),
+                            )
                         },
                     );
                     // Click near the left edge of the slot (on the chip, not the pad).
@@ -1034,7 +1024,11 @@ mod tests {
                         opts,
                         |ui, v| paint_nested_var_chip(ui, v, &known, true),
                         |ui, id, v| {
-                            ui.add(egui::TextEdit::singleline(v).id(id).desired_width(160.0))
+                            ui.add(
+                                crate::widgets::TextEdit::singleline(v)
+                                    .id(id)
+                                    .width(crate::widgets::TextWidth::Fixed(160.0)),
+                            )
                         },
                     );
                 });
@@ -1072,7 +1066,11 @@ mod tests {
                         opts,
                         |ui, v| paint_nested_var_chip(ui, v, &known, true),
                         |ui, id, v| {
-                            ui.add(egui::TextEdit::singleline(v).id(id).desired_width(160.0))
+                            ui.add(
+                                crate::widgets::TextEdit::singleline(v)
+                                    .id(id)
+                                    .width(crate::widgets::TextWidth::Fixed(160.0)),
+                            )
                         },
                     );
                     chip_or_edit(
@@ -1083,7 +1081,11 @@ mod tests {
                         opts,
                         |ui, v| paint_nested_var_chip(ui, v, &known, true),
                         |ui, id, v| {
-                            ui.add(egui::TextEdit::singleline(v).id(id).desired_width(160.0))
+                            ui.add(
+                                crate::widgets::TextEdit::singleline(v)
+                                    .id(id)
+                                    .width(crate::widgets::TextWidth::Fixed(160.0)),
+                            )
                         },
                     );
                 });
@@ -1112,7 +1114,11 @@ mod tests {
                         opts,
                         |ui, v| paint_nested_var_chip(ui, v, &known, true),
                         |ui, id, v| {
-                            ui.add(egui::TextEdit::singleline(v).id(id).desired_width(160.0))
+                            ui.add(
+                                crate::widgets::TextEdit::singleline(v)
+                                    .id(id)
+                                    .width(crate::widgets::TextWidth::Fixed(160.0)),
+                            )
                         },
                     );
                     chip_or_edit(
@@ -1123,7 +1129,11 @@ mod tests {
                         opts,
                         |ui, v| paint_nested_var_chip(ui, v, &known, true),
                         |ui, id, v| {
-                            ui.add(egui::TextEdit::singleline(v).id(id).desired_width(160.0))
+                            ui.add(
+                                crate::widgets::TextEdit::singleline(v)
+                                    .id(id)
+                                    .width(crate::widgets::TextWidth::Fixed(160.0)),
+                            )
                         },
                     );
                 });

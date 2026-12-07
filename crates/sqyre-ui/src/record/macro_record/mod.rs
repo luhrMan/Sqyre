@@ -353,7 +353,8 @@ fn paint_review(review: &mut ReviewState, ui: MacroRecordShow<'_>) -> ReviewFram
                                 }
                                 let name_w = crate::widgets::name_edit_width(ui, &pt.name, "");
                                 let name = ui.add(
-                                    egui::TextEdit::singleline(&mut pt.name).desired_width(name_w),
+                                    crate::widgets::TextEdit::singleline(&mut pt.name)
+                                        .width(crate::widgets::TextWidth::Fixed(name_w)),
                                 );
                                 // Editing the name after linking drops the link so refs
                                 // follow temporary~name again.

@@ -16,8 +16,11 @@ fn fill_row_keeps_trailing_inside_pane_and_parent_unwidened() {
             &mut pane_ui,
             |ui| button = ui.add(crate::widgets::Button::text("Refresh")).rect,
             |ui| {
-                ui.add(egui::TextEdit::singleline(&mut text).desired_width(f32::INFINITY))
-                    .rect
+                ui.add(
+                    crate::widgets::TextEdit::singleline(&mut text)
+                        .width(crate::widgets::TextWidth::Fixed(f32::INFINITY)),
+                )
+                .rect
             },
         );
         assert!(
@@ -143,14 +146,18 @@ fn searchable_combo_popup_filters_from_icon_and_closes_on_pick() {
 /// String fields get the same S-stroke steppers as `num_entry`: active
 /// while the text is a pure integer, steps clamped to range.
 #[test]
-fn num_text_edit_steps_and_clamps_integers() {
+fn text_edit_steppers_step_and_clamp_integers() {
     use egui_kittest::kittest::Queryable;
 
     let mut h = egui_kittest::Harness::builder()
         .with_size([200.0, 60.0])
         .build_ui_state(
             |ui, v: &mut String| {
-                crate::widgets::num_text_edit(ui, v, 80.0, 1..=9);
+                ui.add(
+                    crate::widgets::TextEdit::singleline(v)
+                        .width(TextWidth::Fixed(80.0))
+                        .steppers(1..=9),
+                );
             },
             "8".to_owned(),
         );
@@ -250,7 +257,7 @@ fn search_trailing_click_is_reported() {
 
 /// `{var}`/text content isn't steppable — no zones are registered.
 #[test]
-fn num_text_edit_hides_steppers_for_non_integers() {
+fn text_edit_steppers_hide_for_non_integers() {
     use egui_kittest::kittest::Queryable;
 
     for value in ["{x}", "abc", ""] {
@@ -258,7 +265,11 @@ fn num_text_edit_hides_steppers_for_non_integers() {
             .with_size([200.0, 60.0])
             .build_ui_state(
                 |ui, v: &mut String| {
-                    crate::widgets::num_text_edit(ui, v, 80.0, 1..=9);
+                    ui.add(
+                        crate::widgets::TextEdit::singleline(v)
+                            .width(TextWidth::Fixed(80.0))
+                            .steppers(1..=9),
+                    );
                 },
                 value.to_owned(),
             );
@@ -272,22 +283,18 @@ fn num_text_edit_hides_steppers_for_non_integers() {
 }
 
 #[test]
-fn hint_labeled_text_edit_exposes_hint_as_accesskit_name() {
+fn text_edit_hint_is_accesskit_name() {
     use egui_kittest::kittest::Queryable;
 
     let mut harness = egui_kittest::Harness::builder()
         .with_size([300.0, 40.0])
         .build_ui_state(
             |ui, value: &mut String| {
-                let _ = hint_labeled_text_edit(
-                    ui,
-                    value,
-                    "Search Points…",
-                    HintLabeledEditOpts {
-                        id: Some(egui::Id::new("hint_labeled_test")),
-                        desired_width: Some(120.0),
-                        enabled: true,
-                    },
+                let _ = ui.add(
+                    crate::widgets::TextEdit::singleline(value)
+                        .id(egui::Id::new("hint_labeled_test"))
+                        .hint("Search Points…")
+                        .width(TextWidth::Fixed(120.0)),
                 );
             },
             String::new(),

@@ -329,11 +329,11 @@ pub(crate) fn paint_preview_coord_chip(
         let mut edit = ui.new_child(egui::UiBuilder::new().max_rect(inner).layout(
             egui::Layout::centered_and_justified(egui::Direction::TopDown),
         ));
-        let output = egui::TextEdit::singleline(value)
+        let output = crate::widgets::TextEdit::singleline(value)
             .id(id)
             .frame(egui::Frame::NONE)
-            .hint_text(placeholder)
-            .desired_width(inner.width())
+            .hint(placeholder)
+            .width(crate::widgets::TextWidth::Fixed(inner.width()))
             .show(&mut edit);
         let cursor_char = output.cursor_range.map(|r| r.primary.index.0);
         crate::vars::pills::show_var_ref_autocomplete(

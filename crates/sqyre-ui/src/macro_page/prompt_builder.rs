@@ -175,11 +175,11 @@ impl MacroPromptBuilderUi {
         ui.label(egui::RichText::new("Generated prompt").strong());
         let mut prompt = self.generated_prompt.clone();
         ui.add(
-            egui::TextEdit::multiline(&mut prompt)
+            crate::widgets::TextEdit::multiline(&mut prompt)
                 .id(egui::Id::new(WINDOW_ID).with("prompt"))
-                .desired_width(f32::INFINITY)
-                .desired_rows(PROMPT_ROWS)
-                .interactive(false)
+                .width(crate::widgets::TextWidth::Fixed(f32::INFINITY))
+                .rows(PROMPT_ROWS)
+                .read_only()
                 .font(egui::TextStyle::Monospace),
         );
 
@@ -187,11 +187,11 @@ impl MacroPromptBuilderUi {
         ui.label(egui::RichText::new("Import AI response").strong());
         ui.small("Paste the YAML macro returned by the AI (no markdown fences).");
         ui.add(
-            egui::TextEdit::multiline(&mut self.import_yaml)
+            crate::widgets::TextEdit::multiline(&mut self.import_yaml)
                 .id(egui::Id::new(WINDOW_ID).with("yaml"))
-                .desired_width(f32::INFINITY)
-                .desired_rows(YAML_ROWS)
-                .hint_text("name: …\nroot:\n  type: loop\n  …")
+                .width(crate::widgets::TextWidth::Fixed(f32::INFINITY))
+                .rows(YAML_ROWS)
+                .hint("name: …\nroot:\n type: loop\n …")
                 .font(egui::TextStyle::Monospace),
         );
 
@@ -275,11 +275,11 @@ fn at_ref_text_edit(
         .unwrap_or(false);
     let (down, up, accept, dismiss) = take_ac_keys(ui, was_open);
 
-    let output = egui::TextEdit::multiline(value)
+    let output = crate::widgets::TextEdit::multiline(value)
         .id(id)
-        .desired_width(f32::INFINITY)
-        .desired_rows(rows)
-        .hint_text(
+        .width(crate::widgets::TextWidth::Fixed(f32::INFINITY))
+        .rows(rows)
+        .hint(
             "e.g. Click @entity:General~Monitor 1 Center when @action:imagesearch finds the button",
         )
         .show(ui);

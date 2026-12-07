@@ -225,7 +225,7 @@ pub(super) fn paint_navigate_select(
                 ui,
                 FieldLabel::new(egui_phosphor::regular::KEY, "Select key", h::NAV_SELECT_KEY),
                 &mut data.select.key,
-                TextWidth::Default,
+                TextWidth::Standard,
             );
             combo_enum(
                 ui,

@@ -48,7 +48,7 @@ pub(super) fn paint_loop(
             ui,
             FieldLabel::new(egui_phosphor::regular::TEXT_T, "Name", h::NAME),
             name,
-            TextWidth::Default,
+            TextWidth::Standard,
         );
     });
 }
@@ -108,7 +108,7 @@ pub(super) fn paint_foreach_row(
             ui,
             FieldLabel::new(egui_phosphor::regular::TEXT_T, "Name", h::NAME),
             name,
-            TextWidth::Default,
+            TextWidth::Standard,
         );
         scalar_field(
             ui,

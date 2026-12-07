@@ -887,15 +887,14 @@ fn paint_tag_draft(
     } else {
         "Add tag…"
     };
-    let mut tag_resp = crate::widgets::hint_labeled_text_edit(
-        ui,
-        draft,
-        hint,
-        crate::widgets::HintLabeledEditOpts {
-            id: Some(draft_id),
-            desired_width: Some(opts.draft_width.unwrap_or(TAG_DRAFT_WIDTH)),
-            enabled: opts.enabled,
-        },
+    let mut tag_resp = ui.add_enabled(
+        opts.enabled,
+        crate::widgets::TextEdit::singleline(draft)
+            .id(draft_id)
+            .hint(hint)
+            .width(crate::widgets::TextWidth::Fixed(
+                opts.draft_width.unwrap_or(TAG_DRAFT_WIDTH),
+            )),
     );
     if let Some(tip) = opts.draft_hover {
         tag_resp = tag_resp.on_hover_text(tip);

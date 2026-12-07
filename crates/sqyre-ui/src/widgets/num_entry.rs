@@ -978,7 +978,10 @@ mod tests {
             .with_size([200.0, 60.0])
             .build_ui_state(
                 |ui, value: &mut String| {
-                    let resp = ui.add(egui::TextEdit::singleline(value).desired_width(80.0));
+                    let resp = ui.add(
+                        crate::widgets::TextEdit::singleline(value)
+                            .width(crate::widgets::TextWidth::Fixed(80.0)),
+                    );
                     string_steppers(ui, resp.id, resp.rect, value, 1..=9);
                 },
                 "8".to_owned(),

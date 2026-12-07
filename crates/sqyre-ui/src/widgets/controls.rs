@@ -715,7 +715,7 @@ mod tests {
             let mut s = String::new();
             run_ui(&ctx, RawInput::default(), |ui| {
                 let btn = icon_button(ui, "↻", "Refresh");
-                let edit = ui.add(egui::TextEdit::singleline(&mut s));
+                let edit = ui.add(crate::widgets::TextEdit::singleline(&mut s));
                 assert!(
                     (btn.rect.height() - edit.rect.height()).abs() < 0.5,
                     "font={font_px}: icon button {} vs entry box {}",

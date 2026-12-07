@@ -213,9 +213,9 @@ impl RunPromptHost {
                         match (&q.kind, active.drafts.get_mut(i)) {
                             (PromptQuestionKind::Text, Some(QuestionDraft::Text(s))) => {
                                 ui.add(
-                                    egui::TextEdit::singleline(s)
-                                        .desired_width(f32::INFINITY)
-                                        .hint_text("Answer"),
+                                    crate::widgets::TextEdit::singleline(s)
+                                        .width(crate::widgets::TextWidth::Fixed(f32::INFINITY))
+                                        .hint("Answer"),
                                 );
                             }
                             (PromptQuestionKind::Point, Some(QuestionDraft::Ref(value))) => {

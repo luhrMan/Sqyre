@@ -194,9 +194,9 @@ pub(super) fn string_list_field_opts(
         let width = (crate::widgets::fields::finite_room(ui) - reserve).max(24.0);
         help::tip(
             ui.add(
-                egui::TextEdit::multiline(&mut text)
-                    .desired_width(width)
-                    .desired_rows(3),
+                crate::widgets::TextEdit::multiline(&mut text)
+                    .width(crate::widgets::TextWidth::Fixed(width))
+                    .rows(3),
             ),
             help_text,
         )
@@ -322,7 +322,7 @@ pub(super) fn condition_editor(
             ui,
             FieldLabel::new(egui_phosphor::regular::TEXT_T, "Name", h::NAME),
             &mut condition.name,
-            TextWidth::Default,
+            TextWidth::Standard,
         );
         let mut all = condition.match_mode != MatchMode::Any;
         if help::tip(
@@ -750,7 +750,7 @@ pub(super) fn prompt_questions_editor(
                     ui,
                     FieldLabel::new(egui_phosphor::regular::CHAT_TEXT, "Label", h::PROMPT_LABEL),
                     &mut q.label,
-                    TextWidth::Default,
+                    TextWidth::Standard,
                 );
                 crate::vars::pills::var_name_text_edit(
                     ui,

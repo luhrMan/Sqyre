@@ -3,6 +3,7 @@ use crate::help;
 use crate::help::chrome as ht;
 use crate::text::elide::{combo_text_elided, text_hover_if};
 use crate::widgets::num_entry::{num_entry, NumEntry};
+use crate::widgets::TextWidth;
 use egui;
 use std::ops::RangeInclusive;
 
@@ -26,67 +27,6 @@ pub(crate) fn reset_focus_search(ctx: &egui::Context, id: egui::Id) {
     ctx.data_mut(|d| d.insert_temp(id.with("focus_search_once"), true));
 }
 
-/// Options for [`hint_labeled_text_edit`].
-#[derive(Clone, Copy)]
-pub(crate) struct HintLabeledEditOpts {
-    /// Stable widget id (needed when siblings appear/disappear around the field).
-    pub id: Option<egui::Id>,
-    /// `TextEdit::desired_width`; `None` leaves egui's default.
-    pub(crate) desired_width: Option<f32>,
-    /// When false, the edit is shown disabled.
-    pub enabled: bool,
-}
-
-impl Default for HintLabeledEditOpts {
-    fn default() -> Self {
-        Self {
-            id: None,
-            desired_width: None,
-            enabled: true,
-        }
-    }
-}
-
-/// Single-line edit whose AccessKit name is the hint (hint alone is not a name).
-///
-/// Shared by search rows, tag drafts, and DE header search — same AT contract.
-pub(crate) fn hint_labeled_text_edit(
-    ui: &mut egui::Ui,
-    value: &mut String,
-    hint: &str,
-    opts: HintLabeledEditOpts,
-) -> egui::Response {
-    let HintLabeledEditOpts {
-        id,
-        desired_width,
-        enabled,
-    } = opts;
-    let mut edit = egui::TextEdit::singleline(value);
-    if let Some(id) = id {
-        edit = edit.id(id);
-    }
-    if let Some(w) = desired_width {
-        edit = edit.desired_width(w);
-    }
-    if !hint.is_empty() {
-        edit = edit.hint_text(hint);
-    }
-    // Prefer `ui.add` when enabled so AccessKit typing updates the bound string
-    // the same way raw TextEdit call sites do (see DE header / tag draft).
-    let resp = if enabled {
-        ui.add(edit)
-    } else {
-        ui.add_enabled(false, edit)
-    };
-    if !hint.is_empty() {
-        let label = hint.to_owned();
-        resp.widget_info(|| {
-            egui::WidgetInfo::labeled(egui::WidgetType::TextEdit, enabled, label.clone())
-        });
-    }
-    resp
-}
-
 pub(super) fn selected_text_hover(
     ui: &egui::Ui,
     response: egui::Response,
@@ -103,19 +43,6 @@ pub(super) fn selected_text_hover(
     help::tip(response, help_text)
 }
 
-/// Width of a [`text_field`] edit.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) enum TextWidth {
-    /// [`W_TEXT`].
-    Default,
-    Fixed(f32),
-    /// The row's remaining finite width.
-    Fill,
-    /// Hug the text via [`name_edit_width`] (catalog entities, rename rows).
-    /// Prefer this over a raw [`egui::TextEdit`] for Name fields.
-    Name,
-}
-
 /// Labeled single-line text edit.
 pub(crate) fn text_field(
     ui: &mut egui::Ui,
@@ -124,14 +51,8 @@ pub(crate) fn text_field(
     width: TextWidth,
 ) {
     crate::layout::pair_labeled(ui, field.icon, field.label, |ui| {
-        let width = match width {
-            TextWidth::Default => W_TEXT,
-            TextWidth::Fixed(w) => w,
-            TextWidth::Fill => finite_room(ui).max(24.0),
-            TextWidth::Name => name_edit_width(ui, value, ""),
-        };
         help::tip(
-            ui.add(egui::TextEdit::singleline(value).desired_width(width)),
+            ui.add(crate::widgets::TextEdit::singleline(value).width(width)),
             field.help,
         );
     });
@@ -196,28 +117,14 @@ pub(crate) fn num_text_field(
 ) {
     crate::layout::pair_labeled(ui, field.icon, field.label, |ui| {
         help::tip(
-            crate::widgets::num_text_edit(ui, value, opts.width, opts.range.clone()),
+            ui.add(
+                crate::widgets::TextEdit::singleline(value)
+                    .width(TextWidth::Fixed(opts.width))
+                    .steppers(opts.range.clone()),
+            ),
             field.help,
         );
     });
-}
-
-/// [`egui::TextEdit`] with the S-stroke stepper column reserved on its right
-/// edge — the same steppers [`num_entry`] fields get. Steppers appear only
-/// while `value` parses as a pure integer; steps clamp to `range`.
-pub(crate) fn num_text_edit(
-    ui: &mut egui::Ui,
-    value: &mut String,
-    width: f32,
-    range: RangeInclusive<i32>,
-) -> egui::Response {
-    let resp = ui.add(
-        egui::TextEdit::singleline(value)
-            .desired_width(width)
-            .margin(crate::widgets::num_entry::TEXT_STEPPER_MARGIN),
-    );
-    crate::widgets::num_entry::string_steppers(ui, resp.id, resp.rect, value, range);
-    resp
 }
 
 /// One row whose `fill` content (e.g. a `desired_width(f32::INFINITY)` field)
@@ -412,16 +319,13 @@ fn search_edit(
     let room = finite_room(ui);
     let slot = crate::widgets::icon_btn_side(ui) + 4.0;
     let width = (room - trailing_slots as f32 * slot).max(24.0);
-    let resp = hint_labeled_text_edit(
-        ui,
-        value,
-        hint,
-        HintLabeledEditOpts {
-            id: stable_id,
-            desired_width: Some(width),
-            enabled: true,
-        },
-    );
+    let mut edit = crate::widgets::TextEdit::singleline(value)
+        .hint(hint)
+        .width(TextWidth::Fixed(width));
+    if let Some(id) = stable_id {
+        edit = edit.id(id);
+    }
+    let resp = ui.add(edit);
     if let Some(fid) = focus_id {
         focus_search_once(ui, fid, &resp);
     }

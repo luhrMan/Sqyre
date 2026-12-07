@@ -12,9 +12,8 @@ pub(crate) use searchable::{
     labeled_searchable_combo, searchable_combo_popup, SearchableComboOpts,
 };
 pub(crate) use text::{
-    drag_field, fill_row, hint_labeled_text_edit, name_edit_width, num_text_edit, num_text_field,
-    reset_focus_search, search_field, text_field, HintLabeledEditOpts, NumFieldOpts,
-    SearchFieldOpts, SearchTrailing, TextWidth, W_TEXT, W_VAR,
+    drag_field, fill_row, name_edit_width, num_text_field, reset_focus_search, search_field,
+    text_field, NumFieldOpts, SearchFieldOpts, SearchTrailing, W_TEXT, W_VAR,
 };
 
 /// Leading icon, label, and hover tip of a labeled field.

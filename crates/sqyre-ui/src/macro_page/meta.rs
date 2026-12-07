@@ -79,10 +79,10 @@ impl MacroMetaUi {
             crate::layout::pair_labeled(ui, egui_phosphor::regular::TEXT_T, "Name", |ui| {
                 let edit = ui.add_enabled(
                     enabled,
-                    egui::TextEdit::singleline(&mut self.name_draft)
+                    crate::widgets::TextEdit::singleline(&mut self.name_draft)
                         .id(name_id)
-                        .desired_width(name_w)
-                        .hint_text("Macro name"),
+                        .width(crate::widgets::TextWidth::Fixed(name_w))
+                        .hint("Macro name"),
                 );
                 if let Some(err) = &self.name_error {
                     crate::widgets::status_icon(ui, crate::widgets::Severity::Error, err);

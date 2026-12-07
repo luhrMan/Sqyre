@@ -359,8 +359,8 @@ mod tests {
                     ui.set_max_width(form_w);
                     ui.label("Name");
                     ui.add(
-                        egui::TextEdit::singleline(&mut String::from("Point"))
-                            .desired_width(f32::INFINITY),
+                        crate::widgets::TextEdit::singleline(&mut String::from("Point"))
+                            .width(crate::widgets::TextWidth::Fixed(f32::INFINITY)),
                     );
                     crate::layout::section_separator(ui);
                     let size = panel_viewport_size(ui);

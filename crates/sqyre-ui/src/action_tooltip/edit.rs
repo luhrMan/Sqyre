@@ -319,11 +319,11 @@ pub(crate) fn paint_edit_fields(
                             let path_rows = path_wrap_rows(width, process_path);
                             help::tip(
                                 ui.add(
-                                    egui::TextEdit::multiline(process_path)
-                                        .desired_width(width)
-                                        .desired_rows(path_rows)
+                                    crate::widgets::TextEdit::multiline(process_path)
+                                        .width(crate::widgets::TextWidth::Fixed(width))
+                                        .rows(path_rows)
                                         .return_key(None)
-                                        .hint_text("/path/to/app"),
+                                        .hint("/path/to/app"),
                                 ),
                                 h::FOCUS_PROCESS,
                             );
@@ -444,7 +444,7 @@ pub(crate) fn paint_edit_fields(
                     ui,
                     FieldLabel::new(egui_phosphor::regular::TEXT_T, "Name", h::NAME),
                     name,
-                    TextWidth::Default,
+                    TextWidth::Standard,
                 );
             });
             tip_section(ui, |ui| {
@@ -488,7 +488,7 @@ pub(crate) fn paint_edit_fields(
                     ui,
                     FieldLabel::new(egui_phosphor::regular::TEXT_T, "Name", h::NAME),
                     name,
-                    TextWidth::Default,
+                    TextWidth::Standard,
                 );
                 help::tip(
                     ui.checkbox(exit, "Exit Navigate Select after branch"),

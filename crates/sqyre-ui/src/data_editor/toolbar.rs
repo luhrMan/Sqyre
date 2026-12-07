@@ -226,16 +226,12 @@ impl DataEditor {
         // not [`search_field`] (which adds another magnifier + pair chrome).
         let width = crate::widgets::name_edit_width(ui, &self.nav.search, &hint)
             .min((ui.available_width() * 0.45).max(80.0));
-        let resp = crate::widgets::hint_labeled_text_edit(
-            ui,
-            &mut self.nav.search,
-            &hint,
-            crate::widgets::HintLabeledEditOpts {
+        let resp = ui.add(
+            crate::widgets::TextEdit::singleline(&mut self.nav.search)
                 // Stable id: the toggling field would otherwise drop keyboard focus.
-                id: Some(egui::Id::new("de_header_search")),
-                desired_width: Some(width),
-                enabled: true,
-            },
+                .id(egui::Id::new("de_header_search"))
+                .hint(&hint)
+                .width(crate::widgets::TextWidth::Fixed(width)),
         );
         if just_opened {
             resp.request_focus();

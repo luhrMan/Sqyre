@@ -369,10 +369,10 @@ fn paint_searchable_combo_menu(
     // min_size — `available_width()` here ratchets the combo wider and
     // never shrinks back.
     let search_resp = ui.add(
-        egui::TextEdit::singleline(&mut search)
+        crate::widgets::TextEdit::singleline(&mut search)
             .id(search_id)
-            .hint_text("Search…")
-            .desired_width(f32::INFINITY),
+            .hint("Search…")
+            .width(crate::widgets::TextWidth::Fixed(f32::INFINITY)),
     );
     let already_focused = ui
         .ctx()

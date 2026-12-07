@@ -341,7 +341,10 @@ mod tests {
                 },
                 |ui| {
                     edit_rect = ui
-                        .add(egui::TextEdit::singleline(&mut value).desired_width(120.0))
+                        .add(
+                            crate::widgets::TextEdit::singleline(&mut value)
+                                .width(crate::widgets::TextWidth::Fixed(120.0)),
+                        )
                         .rect;
                 },
             );
@@ -387,10 +390,16 @@ mod tests {
                     ui.vertical(|ui| {
                         ui.horizontal(|ui| {
                             pair_labeled(ui, "T", "Name", |ui| {
-                                ui.add(egui::TextEdit::singleline(&mut name).desired_width(160.0));
+                                ui.add(
+                                    crate::widgets::TextEdit::singleline(&mut name)
+                                        .width(crate::widgets::TextWidth::Fixed(160.0)),
+                                );
                             });
                             pair_labeled(ui, "#", "Tags", |ui| {
-                                ui.add(egui::TextEdit::singleline(&mut tags).desired_width(140.0));
+                                ui.add(
+                                    crate::widgets::TextEdit::singleline(&mut tags)
+                                        .width(crate::widgets::TextWidth::Fixed(140.0)),
+                                );
                             });
                         });
                     });
@@ -431,7 +440,10 @@ mod tests {
                     },
                     |ui| {
                         edit_rect = ui
-                            .add(egui::TextEdit::singleline(&mut value).desired_width(120.0))
+                            .add(
+                                crate::widgets::TextEdit::singleline(&mut value)
+                                    .width(crate::widgets::TextWidth::Fixed(120.0)),
+                            )
                             .rect;
                     },
                 );
@@ -455,7 +467,10 @@ mod tests {
                     },
                     |ui| {
                         hovered = ui
-                            .add(egui::TextEdit::singleline(&mut value).desired_width(120.0))
+                            .add(
+                                crate::widgets::TextEdit::singleline(&mut value)
+                                    .width(crate::widgets::TextWidth::Fixed(120.0)),
+                            )
                             .hovered();
                     },
                 );
@@ -589,7 +604,10 @@ mod tests {
         let text_focused = focus_after_icon_press("T", |ui, focused| {
             pair_labeled(ui, "T", "Name", |ui| {
                 *focused = ui
-                    .add(egui::TextEdit::singleline(&mut name).desired_width(140.0))
+                    .add(
+                        crate::widgets::TextEdit::singleline(&mut name)
+                            .width(crate::widgets::TextWidth::Fixed(140.0)),
+                    )
                     .has_focus();
             });
         });
@@ -725,10 +743,16 @@ mod tests {
                 |ui| {
                     ui.horizontal(|ui| {
                         pair_labeled(ui, "T", "Name", |ui| {
-                            ui.add(egui::TextEdit::singleline(&mut name).desired_width(120.0));
+                            ui.add(
+                                crate::widgets::TextEdit::singleline(&mut name)
+                                    .width(crate::widgets::TextWidth::Fixed(120.0)),
+                            );
                         });
                         pair_labeled(ui, "#", "Tags", |ui| {
-                            ui.add(egui::TextEdit::singleline(&mut tags).desired_width(120.0));
+                            ui.add(
+                                crate::widgets::TextEdit::singleline(&mut tags)
+                                    .width(crate::widgets::TextWidth::Fixed(120.0)),
+                            );
                         });
                     });
                 },
@@ -752,12 +776,18 @@ mod tests {
                 ui.horizontal(|ui| {
                     pair_labeled(ui, "T", "Name", |ui| {
                         name_focus = ui
-                            .add(egui::TextEdit::singleline(&mut name).desired_width(120.0))
+                            .add(
+                                crate::widgets::TextEdit::singleline(&mut name)
+                                    .width(crate::widgets::TextWidth::Fixed(120.0)),
+                            )
                             .has_focus();
                     });
                     pair_labeled(ui, "#", "Tags", |ui| {
                         tag_focus = ui
-                            .add(egui::TextEdit::singleline(&mut tags).desired_width(120.0))
+                            .add(
+                                crate::widgets::TextEdit::singleline(&mut tags)
+                                    .width(crate::widgets::TextWidth::Fixed(120.0)),
+                            )
                             .has_focus();
                     });
                 });
@@ -791,7 +821,10 @@ mod tests {
                             ui.label("S");
                         },
                         |ui| {
-                            ui.add(egui::TextEdit::singleline(&mut value).desired_width(140.0));
+                            ui.add(
+                                crate::widgets::TextEdit::singleline(&mut value)
+                                    .width(crate::widgets::TextWidth::Fixed(140.0)),
+                            );
                         },
                         |ui| {
                             trail = ui.add(crate::widgets::Button::text("X")).rect;
@@ -821,7 +854,10 @@ mod tests {
                     },
                     |ui| {
                         focused = ui
-                            .add(egui::TextEdit::singleline(&mut value).desired_width(140.0))
+                            .add(
+                                crate::widgets::TextEdit::singleline(&mut value)
+                                    .width(crate::widgets::TextWidth::Fixed(140.0)),
+                            )
                             .has_focus();
                     },
                     |ui| {
@@ -855,7 +891,10 @@ mod tests {
                     },
                     |ui| {
                         focused = ui
-                            .add(egui::TextEdit::singleline(&mut value).desired_width(140.0))
+                            .add(
+                                crate::widgets::TextEdit::singleline(&mut value)
+                                    .width(crate::widgets::TextWidth::Fixed(140.0)),
+                            )
                             .has_focus();
                     },
                     |ui| {

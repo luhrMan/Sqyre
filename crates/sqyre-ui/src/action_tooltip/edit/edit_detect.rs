@@ -41,7 +41,7 @@ fn detection_primary_header(
             ui,
             FieldLabel::new(egui_phosphor::regular::TEXT_T, "Name", h::NAME),
             name,
-            TextWidth::Default,
+            TextWidth::Standard,
         );
     });
     search_area_section(ui, paint, search_area, picker);

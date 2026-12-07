@@ -352,9 +352,9 @@ pub(crate) fn show_icon_picker_grid(
                 search.clear();
             }
             ui.add(
-                egui::TextEdit::singleline(search)
-                    .desired_width(f32::INFINITY)
-                    .hint_text("e.g. play, lightning, mouse"),
+                crate::widgets::TextEdit::singleline(search)
+                    .width(crate::widgets::TextWidth::Fixed(f32::INFINITY))
+                    .hint("e.g. play, lightning, mouse"),
             );
         });
     });
