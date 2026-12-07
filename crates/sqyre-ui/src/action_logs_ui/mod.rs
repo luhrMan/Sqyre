@@ -129,21 +129,41 @@ impl LogsWindowState {
     }
 }
 
-/// Draw the floating Logs window for `action_id`.
-#[expect(
-    clippy::too_many_arguments,
-    reason = "window needs entries, caches, previews, and run state"
-)]
+/// Which action the Logs window shows, and whether its macro is running.
+pub struct LogsTarget<'a> {
+    pub action_id: ActionId,
+    /// Window title.
+    pub title: &'a str,
+    /// Macro running now: the list follows new entries when Follow is on.
+    pub is_running: bool,
+}
+
+/// Per-frame inputs the Logs window's painters share.
+#[derive(Clone, Copy)]
+struct LogsView<'a> {
+    /// Keys the window's textures and list ids.
+    action_id: ActionId,
+    /// The action's log entries this frame.
+    entries: &'a [ActionLogEntry],
+    /// Live desktop outlines available; otherwise find hovers always carry
+    /// the context image.
+    outlines_ok: bool,
+}
+
+/// Draw the floating Logs window for `target.action_id`.
 pub fn show_logs_window(
     ctx: &egui::Context,
-    action_id: ActionId,
-    title: &str,
+    target: LogsTarget<'_>,
     action_log: &SharedActionLog,
     state: &mut LogsWindowState,
     previews: &mut PreviewTooltipCache,
-    is_running: bool,
     pending_scale: Option<&crate::layout::ViewportScaleEvent>,
 ) -> LogsNav {
+    let LogsTarget {
+        action_id,
+        title,
+        is_running,
+    } = target;
     state.ensure_action(action_id, is_running);
     let entries = action_log.entries_for(action_id);
     if entries.len() < state.last_len {
@@ -180,6 +200,11 @@ pub fn show_logs_window(
 
     let counts = counts_text(&entries, &visible);
     let outlines_ok = previews.desktop_outlines_supported();
+    let view = LogsView {
+        action_id,
+        entries: &entries,
+        outlines_ok,
+    };
     let mut nav = LogsNav::Stay;
     let mut open = true;
     let mut hovered_now: Option<(usize, usize)> = None;
@@ -315,41 +340,9 @@ pub fn show_logs_window(
                                 None,
                             );
                         } else if let Some(sel) = state.selected_item {
-                            if let Some(ActionLogEntry::ItemPipeline {
-                                title,
-                                summary,
-                                steps,
-                                details,
-                                finds,
-                                ..
-                            }) = entries.get(sel)
-                            {
-                                show_item_detail(
-                                    ui,
-                                    action_id,
-                                    state,
-                                    &entries,
-                                    &items,
-                                    outlines_ok,
-                                    sel,
-                                    title,
-                                    summary,
-                                    details,
-                                    finds,
-                                    steps,
-                                    &mut hovered_now,
-                                );
-                            }
+                            show_item_detail(ui, view, state, &items, sel, &mut hovered_now);
                         } else {
-                            show_list(
-                                ui,
-                                action_id,
-                                state,
-                                &entries,
-                                &visible,
-                                outlines_ok,
-                                &mut hovered_now,
-                            );
+                            show_list(ui, view, state, &visible, &mut hovered_now);
                         }
                     },
                 );
@@ -541,19 +534,14 @@ fn stroke_find_rect(
     }
 }
 
-#[expect(
-    clippy::too_many_arguments,
-    reason = "find chip needs entry context, window state, and hover out-param"
-)]
+/// `(entry_idx, find_idx)` locates `find`; `visible` lists the entries painted
+/// in the scroll this frame.
 fn show_find_chip(
     ui: &mut egui::Ui,
-    action_id: ActionId,
+    view: LogsView<'_>,
     state: &mut LogsWindowState,
-    entries: &[ActionLogEntry],
     visible: &[usize],
-    outlines_ok: bool,
-    entry_idx: usize,
-    find_idx: usize,
+    (entry_idx, find_idx): (usize, usize),
     find: &LogFind,
     hovered_now: &mut Option<(usize, usize)>,
 ) {
@@ -571,37 +559,28 @@ fn show_find_chip(
     }
     // On platforms without live desktop outlines the hover tooltip is the only
     // place to see the location — always show the context image there.
-    let displayed = outlines_ok && context_displayed(entries, visible, state, entry_idx, find);
+    let displayed =
+        view.outlines_ok && context_displayed(view.entries, visible, state, entry_idx, find);
     resp.on_hover_ui(|ui| {
-        find_hover_ui(
-            ui,
-            action_id,
-            state,
-            entries,
-            (entry_idx, find_idx),
-            find,
-            !displayed,
-            outlines_ok,
-        );
+        find_hover_ui(ui, view, state, (entry_idx, find_idx), find, !displayed);
     });
 }
 
 /// Hover body for a find: its context image with the find stroked (when not
 /// already on screen), the screen rect, and the pin hint.
-#[expect(
-    clippy::too_many_arguments,
-    reason = "find hover needs entry context, texture cache, and pin state"
-)]
 fn find_hover_ui(
     ui: &mut egui::Ui,
-    action_id: ActionId,
+    view: LogsView<'_>,
     state: &mut LogsWindowState,
-    entries: &[ActionLogEntry],
     (entry_idx, find_idx): (usize, usize),
     find: &LogFind,
     show_context: bool,
-    outlines_ok: bool,
 ) {
+    let LogsView {
+        action_id,
+        entries,
+        outlines_ok,
+    } = view;
     let pinned = state.pinned_find == Some((entry_idx, find_idx));
     if show_context {
         if let Some((img, rect)) = find_context_image(entries, entry_idx, find) {
@@ -704,13 +683,14 @@ fn section_paths(chunks: &[SectionChunk<'_>]) -> Vec<Option<String>> {
 
 fn show_list(
     ui: &mut egui::Ui,
-    action_id: ActionId,
+    view: LogsView<'_>,
     state: &mut LogsWindowState,
-    entries: &[ActionLogEntry],
     visible: &[usize],
-    outlines_ok: bool,
     hovered_now: &mut Option<(usize, usize)>,
 ) {
+    let LogsView {
+        action_id, entries, ..
+    } = view;
     if visible.is_empty() {
         crate::widgets::list_vacancy(ui, &state.search, 0, "entries");
         return;
@@ -772,16 +752,7 @@ fn show_list(
         })
         .row_hover(|ui, resp, key| {
             let (state, hovered) = &mut *cell.borrow_mut();
-            log_row_hover(
-                ui,
-                action_id,
-                state,
-                entries,
-                resp,
-                *key,
-                outlines_ok,
-                hovered,
-            );
+            log_row_hover(ui, view, state, resp, *key, hovered);
         })
         .show(ui, &rows);
         let state = cell.into_inner().0;
@@ -869,22 +840,19 @@ fn paint_log_leading(
     ui.add(egui::Label::new(icon).selectable(false));
 }
 
-#[expect(
-    clippy::too_many_arguments,
-    reason = "row hover needs entry context, texture cache, and the hover out-param"
-)]
 /// Row hover: a find reports itself (desktop outline, marks) and shows its
 /// context; an image shows a larger preview with its marks.
 fn log_row_hover(
     ui: &mut egui::Ui,
-    action_id: ActionId,
+    view: LogsView<'_>,
     state: &mut LogsWindowState,
-    entries: &[ActionLogEntry],
     resp: &egui::Response,
     key: LogKey,
-    outlines_ok: bool,
     hovered_now: &mut Option<(usize, usize)>,
 ) {
+    let LogsView {
+        action_id, entries, ..
+    } = view;
     match key {
         LogKey::Find(e, f) => {
             let Some(find) = find_at(entries, (e, f)) else {
@@ -894,16 +862,7 @@ fn log_row_hover(
                 *hovered_now = Some((e, f));
             }
             resp.clone().on_hover_ui(|ui| {
-                find_hover_ui(
-                    ui,
-                    action_id,
-                    state,
-                    entries,
-                    (e, f),
-                    find,
-                    true,
-                    outlines_ok,
-                );
+                find_hover_ui(ui, view, state, (e, f), find, true);
             });
         }
         LogKey::Entry(i) => {
@@ -993,9 +952,13 @@ fn flush_item_gallery(
                             else {
                                 continue;
                             };
-                            let rect = show_item_card(
-                                ui, action_id, state, idx, title, summary, thumbnail, card_w,
-                            );
+                            let card = ItemCard {
+                                entry_index: idx,
+                                title,
+                                summary,
+                                thumbnail,
+                            };
+                            let rect = show_item_card(ui, action_id, state, card, card_w);
                             if state.scroll_to_focused && state.focused_item == Some(idx) {
                                 ui.scroll_to_rect(rect, Some(egui::Align::Center));
                                 state.scroll_to_focused = false;
@@ -1010,20 +973,27 @@ fn flush_item_gallery(
     pending.clear();
 }
 
-#[expect(
-    clippy::too_many_arguments,
-    reason = "log card: cache, entry identity, captions, and image payloads"
-)]
+/// One [`ActionLogEntry::ItemPipeline`] as a gallery card.
+struct ItemCard<'a> {
+    entry_index: usize,
+    title: &'a str,
+    summary: &'a str,
+    thumbnail: &'a LogImage,
+}
+
 fn show_item_card(
     ui: &mut egui::Ui,
     action_id: ActionId,
     state: &mut LogsWindowState,
-    entry_index: usize,
-    title: &str,
-    summary: &str,
-    thumbnail: &LogImage,
+    card: ItemCard<'_>,
     card_w: f32,
 ) -> egui::Rect {
+    let ItemCard {
+        entry_index,
+        title,
+        summary,
+        thumbnail,
+    } = card;
     let selected = state.selected_item == Some(entry_index);
     let focused = state.focused_item == Some(entry_index);
     let frame = egui::Frame::group(ui.style()).stroke(if selected || focused {
@@ -1075,25 +1045,30 @@ fn show_item_card(
     .rect
 }
 
-#[expect(
-    clippy::too_many_arguments,
-    reason = "item detail: cache, entry context, find rows, and hover out-param"
-)]
+/// Detail page for the [`ActionLogEntry::ItemPipeline`] at `entry_index`;
+/// `items` orders Prev/Next.
 fn show_item_detail(
     ui: &mut egui::Ui,
-    action_id: ActionId,
+    view: LogsView<'_>,
     state: &mut LogsWindowState,
-    entries: &[ActionLogEntry],
     items: &[usize],
-    outlines_ok: bool,
     entry_index: usize,
-    title: &str,
-    summary: &str,
-    details: &[String],
-    finds: &[LogFind],
-    steps: &[LogImage],
     hovered_now: &mut Option<(usize, usize)>,
 ) {
+    let Some(ActionLogEntry::ItemPipeline {
+        title,
+        summary,
+        steps,
+        details,
+        finds,
+        ..
+    }) = view.entries.get(entry_index)
+    else {
+        return;
+    };
+    let LogsView {
+        action_id, entries, ..
+    } = view;
     let pos = items.iter().position(|&i| i == entry_index);
     ui.horizontal(|ui| {
         if ui.small_button("◂ Back").clicked() {
@@ -1133,18 +1108,7 @@ fn show_item_detail(
             ui.horizontal(|ui| {
                 // No list entries are painted in detail view — `&[]` so Image
                 // contexts (if any ever appear here) fall back to tooltips.
-                show_find_chip(
-                    ui,
-                    action_id,
-                    state,
-                    entries,
-                    &[],
-                    outlines_ok,
-                    entry_index,
-                    fi,
-                    f,
-                    hovered_now,
-                );
+                show_find_chip(ui, view, state, &[], (entry_index, fi), f, hovered_now);
                 let (l, t, r, b) = f.screen;
                 ui.weak(format!(
                     "({l},{t})–({r},{b}) · {}×{}",
@@ -1484,7 +1448,12 @@ mod tests {
             .build_ui_state(
                 move |ui, state: &mut LogsWindowState| {
                     let mut hovered = None;
-                    show_list(ui, action_id, state, &entries, &visible, true, &mut hovered);
+                    let view = LogsView {
+                        action_id,
+                        entries: &entries,
+                        outlines_ok: true,
+                    };
+                    show_list(ui, view, state, &visible, &mut hovered);
                 },
                 LogsWindowState::default(),
             )

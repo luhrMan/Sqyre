@@ -20,12 +20,14 @@ pub fn show_logs_window(
     let is_running = app.run_session.state.running.load(Ordering::SeqCst);
     match sqyre_ui::action_logs_ui::show_logs_window(
         ctx,
-        action_id,
-        &title,
+        sqyre_ui::action_logs_ui::LogsTarget {
+            action_id,
+            title: &title,
+            is_running,
+        },
         &app.run_session.action_log,
         &mut app.run_session.logs_state,
         &mut app.assets.preview_tooltips,
-        is_running,
         pending_scale,
     ) {
         sqyre_ui::action_logs_ui::LogsNav::Stay => {}
