@@ -44,7 +44,6 @@ winresource = "0.1"
 eframe = { workspace = true, features = ["glow", "wgpu", "persistence"] }
 egui = { workspace = true }
 egui-phosphor = { workspace = true }
-egui_ltreeview = { workspace = true }
 image = { workspace = true }
 sqyre-domain = { path = "../sqyre-domain" }
 sqyre-ui = { path = "../sqyre-ui" }
