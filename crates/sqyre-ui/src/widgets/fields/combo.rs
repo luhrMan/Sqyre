@@ -169,49 +169,6 @@ pub(super) fn show_flush_combo_scroll<R>(
     .inner
 }
 
-pub(crate) fn combo_str(
-    ui: &mut egui::Ui,
-    field: super::FieldLabel<'_>,
-    value: &mut String,
-    options: &[&str],
-) {
-    crate::layout::pair_labeled(ui, field.icon, field.label, |ui| {
-        let display = if value.is_empty() {
-            sqyre_domain::EMPTY_UNSET.to_string()
-        } else {
-            value.clone()
-        };
-        let mut custom = None;
-        if !options.contains(&value.as_str()) && !value.is_empty() {
-            custom = Some(value.clone());
-        }
-        let response = show_combo_ui(
-            ui,
-            field.label,
-            display.clone(),
-            ComboUiOpts {
-                truncate: true,
-                ..Default::default()
-            },
-            |ui| {
-                for opt in options {
-                    let text = if opt.is_empty() {
-                        sqyre_domain::EMPTY_UNSET
-                    } else {
-                        opt
-                    };
-                    ui.selectable_value(value, (*opt).to_string(), text);
-                }
-                if let Some(c) = custom {
-                    ui.selectable_value(value, c.clone(), c);
-                }
-            },
-        )
-        .response;
-        selected_text_hover(ui, response, &display, field.help);
-    });
-}
-
 /// ComboBox over a closed set of copyable enum values.
 pub(crate) fn combo_enum<T: Copy + PartialEq>(
     ui: &mut egui::Ui,
@@ -241,11 +198,13 @@ pub(crate) fn combo_enum<T: Copy + PartialEq>(
     });
 }
 
-/// Like [`combo_str`], but each option is `(stored value, display label)`.
+/// ComboBox over a string-stored value; each option is `(stored value, display
+/// label)`. A stored value outside `options` stays listed as a custom entry.
 ///
 /// When `value` is empty, the closed button and open-list highlight use
-/// `empty_default` / its label without writing into `value` until the user picks.
-pub(crate) fn combo_str_labeled(
+/// `empty_default` / its label (or [`sqyre_domain::EMPTY_UNSET`] when no option
+/// stores `empty_default`) without writing into `value` until the user picks.
+pub(crate) fn combo_str(
     ui: &mut egui::Ui,
     field: super::FieldLabel<'_>,
     value: &mut String,
@@ -257,7 +216,7 @@ pub(crate) fn combo_str_labeled(
             .iter()
             .find(|(v, _)| *v == empty_default)
             .map(|(_, l)| *l)
-            .unwrap_or(empty_default);
+            .unwrap_or(sqyre_domain::EMPTY_UNSET);
         let display = if value.is_empty() {
             empty_label.to_string()
         } else {

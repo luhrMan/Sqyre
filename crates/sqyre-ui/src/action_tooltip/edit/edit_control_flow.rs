@@ -5,7 +5,7 @@ use crate::action_tooltip::sections::{tip_section, tip_wrapped_section};
 use crate::help as h;
 use crate::paint_ctx::VarScope;
 use crate::pickers::options;
-use crate::widgets::{combo_str_labeled, drag_field, text_field};
+use crate::widgets::{combo_str, drag_field, text_field};
 use crate::widgets::{FieldLabel, TextWidth};
 use egui;
 use sqyre_domain::{ConditionBlock, ListColumn, LoopJumpMode, ScalarValue};
@@ -14,7 +14,7 @@ use sqyre_persist::MAX_WHILE_MAX_ITERATIONS;
 pub(super) fn paint_loop_jump(ui: &mut egui::Ui, mode: &mut LoopJumpMode) {
     tip_wrapped_section(ui, |ui| {
         let mut mode_s = mode.as_str().to_string();
-        combo_str_labeled(
+        combo_str(
             ui,
             FieldLabel::new(
                 egui_phosphor::regular::ARROWS_DOWN_UP,

@@ -389,7 +389,6 @@ impl DataEditor {
             screen_click, vars, ..
         } = ctx;
         if crate::host::get().has_capture() {
-            use crate::data_editor::preview::variant_display_label;
             use crate::pickers::CoordKind;
             use crate::widgets::match_settings;
             use sqyre_domain::CoordinateRef;
@@ -438,20 +437,21 @@ impl DataEditor {
             ) {
                 let variants = super::match_check::variant_options(catalog, prog, item);
                 if !variants.is_empty() {
-                    let mut label =
-                        variant_display_label(&self.match_check.settings.variant).to_string();
-                    let labels: Vec<&str> = variants.iter().map(|(_, l)| l.as_str()).collect();
+                    let options: Vec<(&str, &str)> = variants
+                        .iter()
+                        .map(|(name, label)| (name.as_str(), label.as_str()))
+                        .collect();
+                    let mut variant = self.match_check.settings.variant.clone();
                     crate::widgets::combo_str(
                         ui,
                         FieldLabel::new(egui_phosphor::regular::STACK, "Variant", ""),
-                        &mut label,
-                        &labels,
+                        &mut variant,
+                        &options,
+                        "",
                     );
-                    if let Some((name, _)) = variants.iter().find(|(_, l)| l == &label) {
-                        if name != &self.match_check.settings.variant {
-                            self.match_check.settings.variant = name.clone();
-                            self.match_check.invalidate();
-                        }
+                    if variant != self.match_check.settings.variant {
+                        self.match_check.settings.variant = variant;
+                        self.match_check.invalidate();
                     }
                 }
             }

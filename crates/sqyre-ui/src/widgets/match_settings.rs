@@ -2,7 +2,7 @@
 
 use crate::help as h;
 use crate::widgets::FieldLabel;
-use crate::widgets::{combo_enum, combo_str, drag_field, NumEntry};
+use crate::widgets::{combo_enum, drag_field, NumEntry};
 use egui;
 use sqyre_domain::{
     clamp_match_blur, clamp_match_scale_percent, clamp_match_tolerance, MatchMethod, PlaneFlip,
@@ -107,21 +107,13 @@ pub(crate) fn paint_match_settings_advanced(
 
 /// Match method combo only (everyday [`MatchMethod::ui_label`] names).
 pub(crate) fn paint_match_method(ui: &mut egui::Ui, match_method: &mut MatchMethod) {
-    let mut method_label = match_method.ui_label().to_string();
-    let method_opts: Vec<&str> = MatchMethod::UI_ORDER.iter().map(|m| m.ui_label()).collect();
-    combo_str(
+    combo_enum(
         ui,
         FieldLabel::new(egui_phosphor::regular::FUNCTION, "Method", h::IS_METHOD),
-        &mut method_label,
-        &method_opts,
+        match_method,
+        &MatchMethod::UI_ORDER,
+        MatchMethod::ui_label,
     );
-    if let Some(m) = MatchMethod::UI_ORDER
-        .iter()
-        .copied()
-        .find(|m| m.ui_label() == method_label)
-    {
-        *match_method = m;
-    }
 }
 
 /// Plane flip combo (Image Search Advanced + Match Check).

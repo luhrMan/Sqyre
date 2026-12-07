@@ -7,7 +7,7 @@ mod text;
 #[cfg(test)]
 mod tests;
 
-pub(crate) use combo::{combo_enum, combo_str, combo_str_labeled, show_combo_ui, ComboUiOpts};
+pub(crate) use combo::{combo_enum, combo_str, show_combo_ui, ComboUiOpts};
 pub(crate) use searchable::{
     labeled_searchable_combo, searchable_combo_popup, SearchableComboOpts,
 };

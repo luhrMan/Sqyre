@@ -10,7 +10,7 @@ use crate::theme;
 use crate::vars::num_or_var::{num_or_var_field, NumOrVarOpts};
 use crate::vars::pills::VarFieldOpts;
 use crate::vars::VarTheme;
-use crate::widgets::{combo_enum, combo_str_labeled, drag_field, text_field, W_TEXT, W_VAR};
+use crate::widgets::{combo_enum, combo_str, drag_field, text_field, W_TEXT, W_VAR};
 use crate::widgets::{FieldLabel, TextWidth};
 use crate::{help, help as h};
 use egui;
@@ -571,7 +571,7 @@ pub(super) fn order_editor(ui: &mut egui::Ui, order: &mut MatchOrder) {
         MatchGrouping::ALL,
         MatchGrouping::label,
     );
-    combo_str_labeled(
+    combo_str(
         ui,
         FieldLabel::new(
             egui_phosphor::regular::ARROWS_LEFT_RIGHT,
@@ -582,7 +582,7 @@ pub(super) fn order_editor(ui: &mut egui::Ui, order: &mut MatchOrder) {
         options::ORDER_HORIZONTAL,
         "left_to_right",
     );
-    combo_str_labeled(
+    combo_str(
         ui,
         FieldLabel::new(
             egui_phosphor::regular::ARROWS_DOWN_UP,
