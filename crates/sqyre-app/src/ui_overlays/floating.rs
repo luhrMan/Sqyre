@@ -94,7 +94,7 @@ const PROJECTION_GATE_POLL: std::time::Duration = std::time::Duration::from_mill
 fn show_projection_run_gate(app: &mut SqyreApp, ctx: &egui::Context) {
     use crate::app_run::PendingProjectionRun;
     use sqyre_android::{bridge, frames, Projection};
-    use sqyre_ui::run_gate::{GateIntent, ProjectionGate};
+    use sqyre_ui::run::gate::{GateIntent, ProjectionGate};
 
     if app.lifecycle.pending_projection_run.is_none() {
         if let Some(macro_name) = crate::app_run::take_android_projection_request() {
@@ -131,7 +131,7 @@ fn show_projection_run_gate(app: &mut SqyreApp, ctx: &egui::Context) {
     let state = pending.state;
     ctx.request_repaint_after(PROJECTION_GATE_POLL);
 
-    let intent = sqyre_ui::run_gate::show_projection_gate(ctx, &macro_name, state);
+    let intent = sqyre_ui::run::gate::show_projection_gate(ctx, &macro_name, state);
     let cancel = intent == Some(GateIntent::Cancel);
     let request = intent == Some(GateIntent::Request);
     if cancel {

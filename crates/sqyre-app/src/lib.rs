@@ -685,7 +685,7 @@ impl SqyreApp {
                 click_fx: sqyre_ports::SharedClickFx::new(),
                 logs_window: None,
                 logs_state: sqyre_ui::action_logs_ui::LogsWindowState::default(),
-                run_prompt: sqyre_ui::run_prompt::RunPromptHost::default(),
+                run_prompt: sqyre_ui::run::prompt::RunPromptHost::default(),
             },
             tree: TreeState::default(),
             hotkey: HotkeyHost {

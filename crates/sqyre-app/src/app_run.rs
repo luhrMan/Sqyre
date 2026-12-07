@@ -10,7 +10,7 @@ use eframe::egui;
 #[derive(Debug)]
 pub(crate) struct PendingProjectionRun {
     pub macro_name: String,
-    pub state: sqyre_ui::run_gate::ProjectionGate,
+    pub state: sqyre_ui::run::gate::ProjectionGate,
 }
 
 impl SqyreApp {
@@ -301,7 +301,7 @@ mod native_run {
             if needs_projection_consent(&self.workspace.macros[idx], &self.workspace.macros) {
                 self.lifecycle.pending_projection_run = Some(PendingProjectionRun {
                     macro_name: self.workspace.macros[idx].name.clone(),
-                    state: sqyre_ui::run_gate::ProjectionGate::Ask,
+                    state: sqyre_ui::run::gate::ProjectionGate::Ask,
                 });
                 sqyre_ports::event_log("SQYRE_OVERLAY", &[("start", "gate"), ("name", name)]);
                 ctx.request_repaint();
@@ -365,7 +365,7 @@ mod native_run {
         click_fx: sqyre_ports::SharedClickFx,
         continue_wait: sqyre_hotkeys::ContinueWaitBridge,
         macro_hotkeys: sqyre_hotkeys::MacroHotkeyBridge,
-        run_prompt: sqyre_ui::run_prompt::RunPromptHost,
+        run_prompt: sqyre_ui::run::prompt::RunPromptHost,
         running_macro: Arc<parking_lot::Mutex<Option<String>>>,
         close_matches: i32,
         variant_exit_early: bool,
