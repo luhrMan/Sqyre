@@ -494,8 +494,6 @@ pub fn paint_icon_thumb_at(
 /// How to render a catalog program name next to its OS icon.
 #[derive(Debug, Clone, Copy)]
 pub enum ProgramLabelStyle {
-    /// Plain selectable list row.
-    Selectable { selected: bool },
     /// Strong 16px header; child count is painted flush-right of the name.
     /// `selected: None` → non-interactive label.
     Header {
@@ -524,41 +522,6 @@ pub fn paint_program_label(
             selected,
             child_count,
         } => paint_program_header(ui, program, tex.as_ref(), selected, child_count, hide_name),
-        ProgramLabelStyle::Selectable { selected } => {
-            // Flat program rows have no child count; always keep the name.
-            let icon = tex.as_ref().map(|tex| {
-                egui::Image::new((tex.id(), Vec2::splat(PROCESS_ICON_SIDE)))
-                    .fit_to_exact_size(Vec2::splat(PROCESS_ICON_SIDE))
-                    .maintain_aspect_ratio(true)
-            });
-            crate::layout::list_selectable_row(ui, |ui, width| {
-                let icon_width = if icon.is_some() {
-                    PROCESS_ICON_SIDE + ui.spacing().item_spacing.x
-                } else {
-                    0.0
-                };
-                let display = elide_to_width(
-                    ui,
-                    program,
-                    crate::layout::text_budget_with_leading(ui, width, icon_width, 0.0),
-                    egui::TextStyle::Button.resolve(ui.style()),
-                );
-                let rich = egui::RichText::new(display.text);
-                let button = match &icon {
-                    Some(icon) => egui::Button::image_and_text(icon.clone(), rich),
-                    None => egui::Button::new(rich),
-                };
-                let response = ui.add(
-                    button
-                        .selected(selected)
-                        .frame_when_inactive(selected)
-                        .frame(true)
-                        .wrap_mode(egui::TextWrapMode::Extend)
-                        .min_size(crate::layout::row_min_size(ui, width)),
-                );
-                text_hover_if(response, program, display.elided)
-            })
-        }
     }
 }
 
