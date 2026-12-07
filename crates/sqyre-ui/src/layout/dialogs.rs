@@ -265,8 +265,9 @@ pub(crate) struct FloaterOpts<'a> {
     pub title: egui::WidgetText,
     pub id: egui::Id,
     pub open: &'a mut bool,
-    pub(crate) min_size: [f32; 2],
-    pub(crate) default_size: [f32; 2],
+    /// `None` auto-sizes to the body (confirm prompts).
+    pub(crate) min_size: Option<[f32; 2]>,
+    pub(crate) default_size: Option<[f32; 2]>,
     pub(crate) collapsible: bool,
     pub resizable: bool,
     /// Wrap `add_contents` in [`fill_resize_body`] (resizable panel bodies).
@@ -296,14 +297,36 @@ impl<'a> FloaterOpts<'a> {
             title: title.into(),
             id,
             open,
-            min_size,
-            default_size,
+            min_size: Some(min_size),
+            default_size: Some(default_size),
             collapsible: true,
             resizable: true,
             fill_body: true,
             title_bar: true,
             order: None,
             anchor: None,
+            default_pos: None,
+            max_size: None,
+            escape_closes: false,
+        }
+    }
+
+    /// Centered, auto-sized, non-resizable confirm prompt in the foreground —
+    /// shared by delete/overwrite/replace confirms. The titlebar close clears
+    /// `*open`; callers treat that like an explicit Cancel.
+    pub(crate) fn confirm(title: &str, open: &'a mut bool) -> Self {
+        Self {
+            title: title.into(),
+            id: egui::Id::new(("sqyre_confirm", title)),
+            open,
+            min_size: None,
+            default_size: None,
+            collapsible: false,
+            resizable: false,
+            fill_body: false,
+            title_bar: true,
+            order: Some(egui::Order::Foreground),
+            anchor: Some((egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)),
             default_pos: None,
             max_size: None,
             escape_closes: false,
@@ -368,9 +391,13 @@ pub(crate) fn show_floater(
         .open(&mut open_flag)
         .collapsible(collapsible)
         .resizable(resizable)
-        .default_size(default_size)
-        .min_size(min_size)
         .title_bar(title_bar);
+    if let Some(size) = default_size {
+        window = window.default_size(size);
+    }
+    if let Some(size) = min_size {
+        window = window.min_size(size);
+    }
     if let Some(order) = order {
         window = window.order(order);
     }
@@ -397,32 +424,6 @@ pub(crate) fn show_floater(
         }
     });
     *open = open_flag && !escaped;
-}
-
-/// Centered, non-resizable popup chrome shared by delete/overwrite confirm prompts.
-///
-/// Runs `body` inside the window and returns `false` once the user has closed
-/// it via the titlebar close control (callers should clear their pending-confirm
-/// state in that case, same as an explicit Cancel).
-pub(crate) fn confirm_window(
-    ctx: &egui::Context,
-    title: &str,
-    body: impl FnOnce(&mut egui::Ui),
-) -> bool {
-    let mut open = true;
-    let id = egui::Id::new(("sqyre_confirm", title));
-    fit_dialog_popup(
-        egui::Window::new(title)
-            .collapsible(false)
-            .resizable(false)
-            .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
-            .order(egui::Order::Foreground)
-            .open(&mut open),
-        ctx,
-        id,
-    )
-    .show(ctx, body);
-    open
 }
 
 #[cfg(test)]

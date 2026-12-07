@@ -19,8 +19,8 @@ pub mod wrap;
 pub(crate) use dialogs::show_modal_popup;
 pub use dialogs::sync_viewport_scale;
 pub(crate) use dialogs::{
-    confirm_window, dialog_constrain_rect, fill_resize_body, fit_dialog_popup, show_floater,
-    FloaterOpts, FLOATER_MIN_COMPACT, FLOATER_MIN_MODAL, FLOATER_MIN_PALETTE, FLOATER_MIN_PICKER,
+    dialog_constrain_rect, fill_resize_body, fit_dialog_popup, show_floater, FloaterOpts,
+    FLOATER_MIN_COMPACT, FLOATER_MIN_MODAL, FLOATER_MIN_PALETTE, FLOATER_MIN_PICKER,
 };
 pub(crate) use egui::scroll_area::DragScroll;
 pub(crate) use headers::{count_suffix, count_text, heading_with_count, title_with_count};

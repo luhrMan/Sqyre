@@ -390,19 +390,24 @@ impl MacroListPanel {
         }
 
         if let Some(name) = self.pending_delete.clone() {
-            let open = crate::layout::confirm_window(ui.ctx(), "Delete Macro", |ui| {
-                ui.label(format!("Delete macro \"{name}\"?"));
-                match crate::widgets::confirm_cancel_row(ui, "Delete", true) {
-                    crate::widgets::ConfirmCancel::Cancel => {
-                        self.pending_delete = None;
+            let mut open = true;
+            crate::layout::show_floater(
+                ui.ctx(),
+                crate::layout::FloaterOpts::confirm("Delete Macro", &mut open),
+                |ui| {
+                    ui.label(format!("Delete macro \"{name}\"?"));
+                    match crate::widgets::confirm_cancel_row(ui, "Delete", true) {
+                        crate::widgets::ConfirmCancel::Cancel => {
+                            self.pending_delete = None;
+                        }
+                        crate::widgets::ConfirmCancel::Confirm => {
+                            self.pending_delete = None;
+                            intents.push(MacroListIntent::Delete(name.clone()));
+                        }
+                        crate::widgets::ConfirmCancel::None => {}
                     }
-                    crate::widgets::ConfirmCancel::Confirm => {
-                        self.pending_delete = None;
-                        intents.push(MacroListIntent::Delete(name.clone()));
-                    }
-                    crate::widgets::ConfirmCancel::None => {}
-                }
-            });
+                },
+            );
             if !open {
                 self.pending_delete = None;
             }
