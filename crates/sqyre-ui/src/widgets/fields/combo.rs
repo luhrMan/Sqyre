@@ -312,7 +312,9 @@ pub(crate) fn combo_str_labeled(
             },
             |ui| {
                 for &(stored, shown) in options {
-                    if ui.selectable_label(current == stored, shown).clicked() {
+                    #[expect(clippy::disallowed_methods, reason = "list row in a dropdown / suggestion popup, not a button (out of widgets::Button scope)")]
+                    let picked = ui.selectable_label(current == stored, shown).clicked();
+                    if picked {
                         *value = stored.to_string();
                     }
                 }

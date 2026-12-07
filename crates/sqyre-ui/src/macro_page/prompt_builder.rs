@@ -405,6 +405,10 @@ fn show_at_autocomplete(
         for (i, sug) in filtered.iter().enumerate() {
             let selected = i == nav.selected;
             let row = format!("{}  —  {}", sug.insert, sug.hint);
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "list row in a dropdown / suggestion popup, not a button (out of widgets::Button scope)"
+            )]
             let resp = ui.selectable_label(selected, egui::RichText::new(row).monospace());
             if resp.clicked() {
                 chosen = Some(sug.clone());

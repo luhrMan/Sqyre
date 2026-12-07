@@ -549,6 +549,10 @@ pub(crate) fn show_var_ref_autocomplete(
         for (i, name) in suggestions.iter().enumerate() {
             let selected = i == nav.selected;
             let label = format_ref_insertion(name);
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "list row in a dropdown / suggestion popup, not a button (out of widgets::Button scope)"
+            )]
             let resp = ui.selectable_label(selected, egui::RichText::new(label).monospace());
             if resp.clicked() {
                 chosen = Some(name.clone());

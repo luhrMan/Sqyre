@@ -580,6 +580,10 @@ fn paint_program_title(
     });
     // `hide_name` is only set when an icon is present.
     match (selected, hide_name, icon) {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "selectable program row with an image, not a button"
+        )]
         (Some(selected), true, Some(icon)) => ui.selectable_label(selected, icon),
         (Some(selected), false, Some(icon)) => ui.add(
             egui::Button::selectable(selected, (icon, egui::RichText::new(program).strong()))

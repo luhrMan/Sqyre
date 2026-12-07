@@ -1405,7 +1405,10 @@ mod tests {
                 ..Default::default()
             };
             let out = ctx.run_ui(input, |ui| {
-                let resp = ui.put(cell, egui::Button::new(egui_phosphor::regular::IMAGE));
+                let resp = ui.put(
+                    cell,
+                    crate::widgets::Button::text(egui_phosphor::regular::IMAGE),
+                );
                 show_file_hover(ui, &resp, &mut icons, &path, needle);
             });
             let tip_w = out.shapes.iter().find_map(|clipped| match &clipped.shape {

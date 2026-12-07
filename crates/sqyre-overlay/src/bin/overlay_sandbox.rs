@@ -54,7 +54,12 @@ impl eframe::App for SandboxApp {
             ui.heading("sqyre-overlay sandbox (native X11)");
             ui.label("Override-redirect button is a separate X11 window (not egui viewport).");
             ui.label("Hover the button for a native tip; clicks stay on the X11 thread.");
-            if ui.button("Quit").clicked() {
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "dev sandbox outside sqyre-ui; widgets::Button is crate-private"
+            )]
+            let quit = ui.button("Quit").clicked();
+            if quit {
                 ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
             }
             if let Some(name) = &self.last_click {

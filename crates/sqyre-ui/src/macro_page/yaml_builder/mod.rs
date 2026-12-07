@@ -852,6 +852,10 @@ fn yaml_text_edit(
                 for (i, s) in filtered.iter().enumerate() {
                     let selected = i == st.selected;
                     let label = format!("{}  —  {}", s.label, s.hint);
+                    #[expect(
+                        clippy::disallowed_methods,
+                        reason = "list row in a dropdown / suggestion popup, not a button (out of widgets::Button scope)"
+                    )]
                     let resp =
                         ui.selectable_label(selected, egui::RichText::new(label).monospace());
                     if selected && selection_moved && needs_scroll {

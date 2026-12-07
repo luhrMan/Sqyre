@@ -449,6 +449,10 @@ fn paint_searchable_combo_menu(
     changed
 }
 
+#[expect(
+    clippy::disallowed_methods,
+    reason = "list row in a dropdown / suggestion popup, not a button (out of widgets::Button scope)"
+)]
 fn paint_combo_option(
     ui: &mut egui::Ui,
     value: &mut String,
