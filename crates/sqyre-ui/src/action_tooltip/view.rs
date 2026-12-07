@@ -6,7 +6,7 @@ use super::geom::{
 };
 use super::sections;
 use crate::model::{split_display_params, ActionDisplay};
-use crate::paint_ctx::CatalogPaint;
+use crate::paint_ctx::{CatalogPaint, PillPaint};
 use crate::vars::VarTheme;
 use egui::{self, Order, Vec2};
 use sqyre_domain::{Action, ActionId, ActionKind, CoordinateRef};
@@ -277,11 +277,13 @@ pub(crate) fn show_action_view_tip(
                                         ui,
                                         action,
                                         pill,
-                                        catalog,
-                                        icons,
-                                        VarTheme {
-                                            known_vars,
-                                            is_dark,
+                                        &mut PillPaint {
+                                            catalog,
+                                            icons,
+                                            theme: VarTheme {
+                                                known_vars,
+                                                is_dark,
+                                            },
                                         },
                                         band_h,
                                         true,

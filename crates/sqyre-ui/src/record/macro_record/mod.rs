@@ -12,11 +12,11 @@ use crate::action_tooltip::TooltipState;
 use crate::help::chrome as ht;
 use crate::icons::cache::IconCache;
 use crate::model::SummaryPill;
-use crate::paint_ctx::{CatalogPaint, RecordBridges, TipUiCtx};
+use crate::paint_ctx::{CatalogPaint, PillPaint, RecordBridges, TipUiCtx};
 use crate::preview_tooltip::PreviewTooltipCache;
 use crate::record::hotkey::HotkeyRecordUi;
 use crate::record::key::KeyRecordUi;
-use crate::tree::chrome::{RowAction, RowHighlight, RowInteraction};
+use crate::tree::chrome::{RowAction, RowChrome, RowHighlight, RowInteraction};
 use crate::vars::VarTheme;
 use crate::widgets::status_banner::StatusBanner;
 use sqyre_domain::{
@@ -426,16 +426,22 @@ fn paint_review(review: &mut ReviewState, ui: MacroRecordShow<'_>) -> ReviewFram
                         let interaction = crate::tree::chrome::paint_action_row(
                             ui,
                             action,
-                            CatalogView::new(catalog),
-                            icons,
-                            &known_vars,
-                            is_dark,
-                            RowHighlight::None,
+                            &mut PillPaint {
+                                catalog: CatalogView::new(catalog),
+                                icons,
+                                theme: VarTheme {
+                                    known_vars: &known_vars,
+                                    is_dark,
+                                },
+                            },
                             pills_cache,
                             *paint_revision,
-                            None,
-                            false,
-                            false,
+                            RowChrome {
+                                highlight: RowHighlight::None,
+                                validation_error: None,
+                                show_logs: false,
+                                ancestor_disabled: false,
+                            },
                         );
                         if interaction.action == RowAction::Delete {
                             delete_id = Some(action.id);

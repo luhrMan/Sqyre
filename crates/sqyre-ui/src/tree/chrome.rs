@@ -1,14 +1,12 @@
 //! Macro tree row chrome: icon badge, pastel pills, swatches.
 
 use crate::icons::action::action_icon_glyph;
-use crate::icons::cache::IconCache;
 use crate::layout::metrics;
 use crate::model::{ActionDisplay, SummaryPill};
+use crate::paint_ctx::PillPaint;
 use crate::theme::tokens;
-use crate::vars::VarTheme;
 use egui::{self, Color32, Sense, Stroke, Vec2};
-use sqyre_domain::{parse_hex_color, Action, ActionId, ActionKind, KnownVariableNames};
-use sqyre_persist::CatalogView;
+use sqyre_domain::{parse_hex_color, Action, ActionId, ActionKind};
 use std::collections::HashMap;
 
 mod image_search;
@@ -255,20 +253,19 @@ fn paint_pill(ui: &mut egui::Ui, text: &str, fill: Color32, show_hover: bool) ->
 /// `ui.horizontal` alone starts at `interact_size.y`; when the pill is taller, the
 /// parent row grows after the first cell and later cells center lower (wrapped
 /// tooltip rows) or overflow the row clip (tree rows).
-#[expect(
-    clippy::too_many_arguments,
-    reason = "summary pill cell carries rendering context and layout options"
-)]
 pub(crate) fn paint_summary_pill_cell(
     ui: &mut egui::Ui,
     action: &Action,
     pill: &SummaryPill,
-    catalog: CatalogView<'_>,
-    icons: &mut IconCache,
-    theme: VarTheme<'_>,
+    paint: &mut PillPaint<'_>,
     band_h: f32,
     view_tip: bool,
 ) -> egui::Response {
+    let PillPaint {
+        catalog,
+        icons,
+        theme,
+    } = paint;
     let prev_h = ui.spacing().interact_size.y;
     crate::layout::with_interact_height(ui, band_h, |ui| {
         crate::layout::wrap_unit(ui, |ui| {
@@ -286,7 +283,9 @@ pub(crate) fn paint_summary_pill_cell(
                         window_title,
                     );
                 } else {
-                    crate::icons::cache::paint_leading_program_icon(ui, catalog, icons, &pill.text);
+                    crate::icons::cache::paint_leading_program_icon(
+                        ui, *catalog, icons, &pill.text,
+                    );
                 }
                 if view_tip {
                     crate::vars::pills::paint_summary_pill_tip(
@@ -329,25 +328,31 @@ fn paint_color_swatch(ui: &mut egui::Ui, hex: &str) -> Option<egui::Response> {
     Some(resp)
 }
 
+/// Per-row state for [`paint_action_row`] beyond what it paints with.
+pub(crate) struct RowChrome<'a> {
+    pub highlight: RowHighlight,
+    pub validation_error: Option<&'a str>,
+    /// Show the row's Logs button (user "Log Meta Images" setting).
+    pub show_logs: bool,
+    pub ancestor_disabled: bool,
+}
+
 /// Full tree-row label content. Tooltip show/hide is handled by `action_tooltip`.
-#[expect(
-    clippy::too_many_arguments,
-    reason = "row paint: catalog, theme, highlight, pills cache, and chrome flags"
-)]
 pub(crate) fn paint_action_row(
     ui: &mut egui::Ui,
     action: &Action,
-    catalog: CatalogView<'_>,
-    icons: &mut IconCache,
-    known_vars: &KnownVariableNames,
-    is_dark: bool,
-    highlight: RowHighlight,
+    paint: &mut PillPaint<'_>,
     pills_cache: &mut HashMap<ActionId, (u64, Vec<SummaryPill>)>,
     paint_revision: u64,
-    validation_error: Option<&str>,
-    show_logs: bool,
-    ancestor_disabled: bool,
+    chrome: RowChrome<'_>,
 ) -> RowInteraction {
+    let RowChrome {
+        highlight,
+        validation_error,
+        show_logs,
+        ancestor_disabled,
+    } = chrome;
+    let is_dark = paint.theme.is_dark;
     let mut tip_hovered = false;
     let visually_disabled = row_visually_disabled(action.disabled, ancestor_disabled);
     // Match TreeView node height.
@@ -451,17 +456,7 @@ pub(crate) fn paint_action_row(
                                                 };
                                                 for pill in pills {
                                                     let resp = paint_summary_pill_cell(
-                                                        ui,
-                                                        action,
-                                                        pill,
-                                                        catalog,
-                                                        icons,
-                                                        VarTheme {
-                                                            known_vars,
-                                                            is_dark,
-                                                        },
-                                                        row_h,
-                                                        false,
+                                                        ui, action, pill, paint, row_h, false,
                                                     );
                                                     if resp.hovered() {
                                                         tip_hovered = true;
@@ -473,7 +468,11 @@ pub(crate) fn paint_action_row(
                                                 }
                                                 if matches!(action.kind, ActionKind::ImageSearch(_))
                                                     && paint_image_search_extras(
-                                                        ui, action, catalog, icons, is_dark,
+                                                        ui,
+                                                        action,
+                                                        paint.catalog,
+                                                        paint.icons,
+                                                        is_dark,
                                                     )
                                                 {
                                                     tip_hovered = true;
@@ -638,9 +637,11 @@ pub(crate) fn paint_row_highlight(ui: &mut egui::Ui, rect: egui::Rect, highlight
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::icons::cache::IconCache;
+    use crate::vars::VarTheme;
     use crate::widgets::image_view;
     use egui_kittest::kittest::Queryable;
-    use sqyre_domain::{ActionKind, CoordinateRef, PressState, ScalarValue};
+    use sqyre_domain::{ActionKind, CoordinateRef, KnownVariableNames, PressState, ScalarValue};
     use sqyre_persist::{CatalogView, ProgramCatalog};
 
     fn with_ui(mut f: impl FnMut(&mut egui::Ui)) {
@@ -728,21 +729,16 @@ mod tests {
                         .tree_summary_pills()
                         .iter()
                         .map(|pill| {
-                            let theme = VarTheme {
-                                known_vars: &known,
-                                is_dark: true,
+                            let mut paint = PillPaint {
+                                catalog: CatalogView::from(&catalog),
+                                icons: &mut icons,
+                                theme: VarTheme {
+                                    known_vars: &known,
+                                    is_dark: true,
+                                },
                             };
-                            paint_summary_pill_cell(
-                                ui,
-                                &action,
-                                pill,
-                                CatalogView::from(&catalog),
-                                &mut icons,
-                                theme,
-                                band_h,
-                                false,
-                            )
-                            .rect
+                            paint_summary_pill_cell(ui, &action, pill, &mut paint, band_h, false)
+                                .rect
                         })
                         .collect();
                 });
@@ -1108,16 +1104,22 @@ mod tests {
         paint_action_row(
             ui,
             action,
-            CatalogView::from(&catalog),
-            &mut IconCache::new(),
-            &KnownVariableNames::default(),
-            is_dark,
-            RowHighlight::None,
+            &mut PillPaint {
+                catalog: CatalogView::from(&catalog),
+                icons: &mut IconCache::new(),
+                theme: VarTheme {
+                    known_vars: &KnownVariableNames::default(),
+                    is_dark,
+                },
+            },
             &mut HashMap::new(),
             0,
-            None,
-            true,
-            ancestor_disabled,
+            RowChrome {
+                highlight: RowHighlight::None,
+                validation_error: None,
+                show_logs: true,
+                ancestor_disabled,
+            },
         )
     }
 
@@ -1143,16 +1145,22 @@ mod tests {
         paint_action_row(
             ui,
             &search,
-            CatalogView::from(&catalog),
-            &mut IconCache::new(),
-            &KnownVariableNames::default(),
-            true,
-            RowHighlight::None,
+            &mut PillPaint {
+                catalog: CatalogView::from(&catalog),
+                icons: &mut IconCache::new(),
+                theme: VarTheme {
+                    known_vars: &KnownVariableNames::default(),
+                    is_dark: true,
+                },
+            },
             &mut HashMap::new(),
             0,
-            None,
-            true,
-            false,
+            RowChrome {
+                highlight: RowHighlight::None,
+                validation_error: None,
+                show_logs: true,
+                ancestor_disabled: false,
+            },
         )
     }
 

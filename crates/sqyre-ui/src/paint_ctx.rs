@@ -17,6 +17,14 @@ pub struct CatalogPaint<'a> {
     pub previews: &'a mut PreviewTooltipCache,
 }
 
+/// Catalog + icon cache + var theme: what a summary-pill cell or tree row
+/// needs to paint its leading icon and pills.
+pub(crate) struct PillPaint<'a> {
+    pub catalog: CatalogView<'a>,
+    pub icons: &'a mut IconCache,
+    pub theme: VarTheme<'a>,
+}
+
 pub struct RecordBridges<'a> {
     pub key_record: &'a mut KeyRecordUi,
     pub hotkey_record: &'a mut HotkeyRecordUi,

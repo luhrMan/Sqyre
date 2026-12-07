@@ -4,8 +4,8 @@
 //! persists the macro when [`MacroTreeOut::persist`] is set.
 
 use crate::help;
-use crate::paint_ctx::{CatalogPaint, RecordBridges, TipUiCtx, TreePaint};
-use crate::tree::chrome::{RowAction, RowHighlight, RowInteraction};
+use crate::paint_ctx::{CatalogPaint, PillPaint, RecordBridges, TipUiCtx, TreePaint};
+use crate::tree::chrome::{RowAction, RowChrome, RowHighlight, RowInteraction};
 use crate::tree::history::{TreeHistory, TreeSnapshot};
 use crate::tree::swipe::{SwipeAction, SwipeSettle};
 use crate::vars::VarTheme;
@@ -1193,16 +1193,19 @@ fn build_tree(
                 crate::tree::chrome::paint_action_row(
                     ui,
                     action,
-                    tree.catalog,
-                    tree.icons,
-                    tree.theme.known_vars,
-                    tree.theme.is_dark,
-                    highlight,
+                    &mut PillPaint {
+                        catalog: tree.catalog,
+                        icons: tree.icons,
+                        theme: tree.theme,
+                    },
                     tree.pills_cache,
                     tree.paint_revision,
-                    validation_error.as_deref(),
-                    tree.show_logs,
-                    ancestor_disabled,
+                    RowChrome {
+                        highlight,
+                        validation_error: validation_error.as_deref(),
+                        show_logs: tree.show_logs,
+                        ancestor_disabled,
+                    },
                 )
             });
         if should_scroll {
