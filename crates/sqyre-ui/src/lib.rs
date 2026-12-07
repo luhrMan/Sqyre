@@ -47,4 +47,5 @@ pub mod toolbar;
 pub mod tree;
 pub mod variables_panel;
 pub mod vars;
+pub mod wake;
 pub mod widgets;

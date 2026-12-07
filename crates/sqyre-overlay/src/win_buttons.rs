@@ -1093,7 +1093,7 @@ fn poll_hub_fan_outside_dismiss(state: &mut HostState) {
         }
     }
     if let Some(ctx) = &state.wake {
-        crate::pending_wake::wake_until_drained(ctx, &state.pending);
+        crate::pending_wake::OVERLAY_WAKER.wake_until_drained(ctx, &state.pending);
     }
 }
 
@@ -1160,7 +1160,7 @@ fn on_button_down(state: &mut HostState, id: &str, client_x: i32, client_y: i32)
         }
     }
     if let Some(ctx) = &state.wake {
-        crate::pending_wake::wake_until_drained(ctx, &state.pending);
+        crate::pending_wake::OVERLAY_WAKER.wake_until_drained(ctx, &state.pending);
     }
 }
 

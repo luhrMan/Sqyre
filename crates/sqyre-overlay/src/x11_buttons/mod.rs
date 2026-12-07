@@ -1670,7 +1670,7 @@ fn fire_overlay_click(state: &mut HostState, id: &str, macro_name: String) {
     // Macro mouse/focus often restacks the game above us — re-raise now.
     visibility::raise_all_hits(state);
     if let Some(ctx) = &state.wake {
-        crate::pending_wake::wake_until_drained(ctx, &state.pending);
+        crate::pending_wake::OVERLAY_WAKER.wake_until_drained(ctx, &state.pending);
     }
 }
 

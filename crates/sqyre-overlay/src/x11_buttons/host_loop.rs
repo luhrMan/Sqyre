@@ -353,7 +353,7 @@ pub(super) fn host_loop(
 
         // Overlay clicks enqueue here, but start_macro only runs on a ROOT frame.
         // A single request_repaint is often ignored while a fullscreen game has
-        // focus (same reason hotkeys use hotkey_wake). Keep nudging until drain.
+        // focus (same reason hotkeys use sqyre_ui::wake). Keep nudging until drain.
         if !state.pending.lock().is_empty() {
             if let Some(ctx) = &state.wake {
                 ctx.request_repaint();
