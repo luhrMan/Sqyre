@@ -10,7 +10,7 @@ use crate::model::{
 };
 use crate::paint_ctx::{CatalogPaint, EditFieldsCtx, RecordBridges, TipUiCtx};
 use crate::pickers::ActivePicker;
-use crate::widgets::SaveCancel;
+use crate::widgets::ConfirmCancel;
 use egui::{self, Color32, CornerRadius, Key, Modifiers, Sense, Vec2, WidgetInfo, WidgetType};
 use sqyre_domain::{action_templates, action_type_label, blank_action, Action, ActionTemplate};
 use sqyre_persist::UserSettings;
@@ -582,9 +582,9 @@ impl AddActionPicker {
                     save_enabled,
                     false,
                 ) {
-                    SaveCancel::Cancel => cancel = true,
-                    SaveCancel::Save => save = true,
-                    SaveCancel::None => {}
+                    ConfirmCancel::Cancel => cancel = true,
+                    ConfirmCancel::Confirm => save = true,
+                    ConfirmCancel::None => {}
                 }
                 let list_h = crate::pickers::popup_scroll_max_height(ui, 0.0);
                 let list_w = crate::layout::visible_width(ui);

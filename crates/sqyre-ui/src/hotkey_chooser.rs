@@ -123,7 +123,7 @@ fn paint_chooser_body(
     if let Some(i) = out.selected {
         *selected = i;
     }
-    if crate::layout::dismiss_row(ui, false) {
+    if crate::widgets::dismiss_row(ui, false) {
         *dismiss = true;
     }
 }

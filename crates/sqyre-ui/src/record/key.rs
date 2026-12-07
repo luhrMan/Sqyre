@@ -1,7 +1,7 @@
 //! Single-key record dialog.
 
-use crate::layout::dismiss_row;
 use crate::record::chord::{poll_waiting_release, record_modal};
+use crate::widgets::dismiss_row;
 use egui;
 use sqyre_hotkeys::MacroHotkeyBridge;
 use std::time::Duration;

@@ -1,8 +1,8 @@
 //! Macro hotkey record dialog.
 
-use crate::layout::dismiss_row;
 use crate::record::chord::{poll_waiting_release, record_modal};
 use crate::record::target::ChordRecordTarget;
+use crate::widgets::dismiss_row;
 use egui;
 use sqyre_hotkeys::{format_hotkey, MacroHotkeyBridge};
 use web_time::{Duration, Instant};

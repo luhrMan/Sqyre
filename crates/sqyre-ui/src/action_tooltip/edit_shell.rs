@@ -9,7 +9,7 @@ use crate::model::action_pastel_color;
 use crate::paint_ctx::{CatalogPaint, EditFieldsCtx, RecordBridges, TipUiCtx};
 use crate::pickers::ActivePicker;
 use crate::vars::VarTheme;
-use crate::widgets::SaveCancel;
+use crate::widgets::ConfirmCancel;
 use egui::{self, Key, Order, Vec2};
 use sqyre_domain::{action_type_label, Action, ActionId, Macro};
 
@@ -167,9 +167,9 @@ pub(super) fn show_edit_window(
                 _ => (None, false),
             };
             match paint_action_edit_header(ui, label, pastel, None, err, save_enabled, true) {
-                SaveCancel::Cancel => cancel = true,
-                SaveCancel::Save => save = true,
-                SaveCancel::None => {}
+                ConfirmCancel::Cancel => cancel = true,
+                ConfirmCancel::Confirm => save = true,
+                ConfirmCancel::None => {}
             }
             if let TooltipState::Edit(edit) = state {
                 let mut fields = EditFieldsCtx {

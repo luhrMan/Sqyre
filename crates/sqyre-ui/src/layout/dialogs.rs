@@ -1,6 +1,6 @@
 //! Shared app dialog chrome and dismiss-only rows.
 
-use crate::widgets::{consume_escape, right_button_row};
+use crate::widgets::consume_escape;
 use egui;
 
 /// Keep floating dialogs at least this fraction of the viewport away from each edge.
@@ -474,26 +474,6 @@ pub(crate) fn show_floater(
         }
     });
     *open = open_flag && !escaped;
-}
-
-/// Cancel-only footer for record / dismiss-only dialogs **without** a title-bar
-/// close control (borderless / viewport chrome). Titled `fit_dialog_popup`
-/// windows use the title-bar ✕ plus Esc instead — do not paint a Cancel twin.
-///
-/// Right-aligned like [`confirm_cancel_row`] (Cancel at the right edge). When
-/// `esc_dismisses`, Esc is consumed as Cancel (same path as confirms). Pass
-/// `false` when Escape is a recordable key (single-key record modal).
-pub(crate) fn dismiss_row(ui: &mut egui::Ui, esc_dismisses: bool) -> bool {
-    let mut cancel = false;
-    right_button_row(ui, |ui| {
-        if crate::widgets::cancel_icon_button(ui, "Cancel").clicked() {
-            cancel = true;
-        }
-    });
-    if !cancel && esc_dismisses && consume_escape(ui) {
-        cancel = true;
-    }
-    cancel
 }
 
 /// Centered, non-resizable popup chrome shared by delete/overwrite confirm prompts.

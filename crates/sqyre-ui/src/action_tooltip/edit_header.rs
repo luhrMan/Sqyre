@@ -1,6 +1,6 @@
 //! Shared header chrome for tree action edit and Add Action defaults edit.
 
-use crate::widgets::{save_row, SaveCancel};
+use crate::widgets::{save_row, ConfirmCancel};
 use egui::{self, Color32};
 
 /// Pill + optional subtitle + right-aligned Save, then separator. `error` becomes a
@@ -15,9 +15,9 @@ pub(crate) fn paint_action_edit_header(
     error: Option<&str>,
     save_enabled: bool,
     show_close: bool,
-) -> SaveCancel {
+) -> ConfirmCancel {
     let outcome = crate::layout::show_overflow(ui, "action_edit_header", 1.0, |ui| {
-        let mut outcome = SaveCancel::None;
+        let mut outcome = ConfirmCancel::None;
         ui.horizontal(|ui| {
             crate::tree::chrome::paint_pill_pub(ui, label, pastel);
             if let Some(text) = subtitle {
@@ -32,10 +32,10 @@ pub(crate) fn paint_action_edit_header(
                     if crate::widgets::cancel_icon_button(ui, crate::help_text::EDIT_TIP_CLOSE)
                         .clicked()
                     {
-                        outcome = SaveCancel::Cancel;
+                        outcome = ConfirmCancel::Cancel;
                     }
                     let row = save_row(ui, save_enabled);
-                    if outcome == SaveCancel::None {
+                    if outcome == ConfirmCancel::None {
                         outcome = row;
                     }
                 });

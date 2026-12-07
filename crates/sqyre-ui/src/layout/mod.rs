@@ -17,7 +17,7 @@ pub mod wrap;
 
 pub(crate) use dialogs::show_modal_popup;
 pub(crate) use dialogs::{
-    clamp_row_right_to_clip, confirm_window, dialog_constrain_rect, dismiss_row, fill_resize_body,
+    clamp_row_right_to_clip, confirm_window, dialog_constrain_rect, fill_resize_body,
     fit_dialog_popup, show_floater, visible_content_width, visible_height, visible_width,
     FloaterOpts, FLOATER_MIN_COMPACT, FLOATER_MIN_MODAL, FLOATER_MIN_PALETTE, FLOATER_MIN_PICKER,
     SUGGEST_POPUP_MAX_H,

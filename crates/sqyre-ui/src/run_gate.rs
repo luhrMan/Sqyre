@@ -65,7 +65,7 @@ pub fn show_projection_gate(
                     crate::widgets::brand_spinner(ui);
                     ui.weak("Waiting for Android's screen recording prompt…");
                 });
-                cancel = crate::layout::dismiss_row(ui, true);
+                cancel = crate::widgets::dismiss_row(ui, true);
             }
             ProjectionGate::Denied => {
                 crate::widgets::warn_icon(ui, "Screen recording was declined.");

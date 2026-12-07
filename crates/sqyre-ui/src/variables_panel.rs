@@ -508,16 +508,16 @@ impl VariablesPanelUi {
         );
 
         match crate::widgets::save_row(ui, edit.save_enabled()) {
-            crate::widgets::SaveCancel::Cancel => {
+            crate::widgets::ConfirmCancel::Cancel => {
                 self.editing = None;
                 self.status_banner.clear();
                 return false;
             }
-            crate::widgets::SaveCancel::None => {
+            crate::widgets::ConfirmCancel::None => {
                 self.editing = Some(edit);
                 return false;
             }
-            crate::widgets::SaveCancel::Save => {}
+            crate::widgets::ConfirmCancel::Confirm => {}
         }
 
         let trimmed = edit.name.trim().to_string();
