@@ -4,10 +4,10 @@ use super::edit;
 use super::edit_header::paint_action_edit_header;
 use super::geom::{tip_max_width, TIP_FALLBACK_ORIGIN};
 use super::sections;
-use super::{apply_picker_result, TooltipState};
+use super::TooltipState;
 use crate::model::action_pastel_color;
 use crate::paint_ctx::{CatalogPaint, EditFieldsCtx, RecordBridges, TipUiCtx};
-use crate::pickers::{self, ActivePicker};
+use crate::pickers::ActivePicker;
 use crate::vars::VarTheme;
 use crate::widgets::SaveCancel;
 use egui::{self, Key, Order, Vec2};
@@ -91,7 +91,6 @@ pub(super) fn show_edit_window(
         paint,
         theme,
         bridges,
-        compact_program_headers,
         pending_scale,
     } = ui;
     let VarTheme { is_dark, .. } = *theme;
@@ -118,19 +117,6 @@ pub(super) fn show_edit_window(
         f32::from(m.top + m.bottom) + row * 2.0 + 8.0 + 4.0
     };
     let max_scroll_h = (screen.height() - edit_chrome).max(8.0 * 12.0 + 4.0);
-
-    // Picker modal first (foreground); apply result onto draft.
-    if let TooltipState::Edit(edit) = state {
-        let result = pickers::show_active_picker(
-            ctx,
-            &mut edit.picker,
-            paint,
-            macros,
-            *compact_program_headers,
-            *pending_scale,
-        );
-        apply_picker_result(&mut edit.draft, result);
-    }
 
     let catalog = paint.catalog;
     let CatalogPaint {
@@ -291,10 +277,12 @@ pub(super) fn show_edit_window(
     // The click that opened the editor is still in this frame's input, and the
     // window was not visible last frame, so that click does not dismiss it.
     // Clicks on a popup, menu, or picker (layers above the window) stay with
-    // that surface. Record modals and an armed screen click own the pointer.
+    // that surface. Record modals, an armed screen click, and an open picker
+    // (painted in the page's right panel) own the pointer.
     let record_busy = bridges.key_record.is_open()
         || bridges.hotkey_record.is_open()
-        || bridges.screen_click.is_armed();
+        || bridges.screen_click.is_armed()
+        || state.picker_open();
     if !cancel && edit_tip_clicked_outside(ctx, area_id, record_busy) {
         cancel = true;
     }

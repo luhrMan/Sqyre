@@ -88,7 +88,6 @@ pub(crate) struct MacroRecordShow<'a> {
     pub hotkey_record: &'a mut HotkeyRecordUi,
     pub screen_click: &'a ScreenClickBridge,
     pub macros: &'a [(String, Vec<String>)],
-    pub compact_program_headers: bool,
     pub pending_scale: Option<&'a sqyre_ui::layout::ViewportScaleEvent>,
     pub thresholds: RecordThresholds,
 }
@@ -115,6 +114,19 @@ pub(crate) enum MacroRecordUi {
 }
 
 impl MacroRecordUi {
+    /// The review's action tip, while reviewing.
+    pub(crate) fn tooltip_mut(&mut self) -> Option<&mut TooltipState> {
+        match self {
+            Self::Review(review) => Some(&mut review.tooltip),
+            Self::Closed | Self::Recording => None,
+        }
+    }
+
+    /// True while the review's edit tip has a picker open.
+    pub(crate) fn picker_open(&self) -> bool {
+        matches!(self, Self::Review(review) if review.tooltip.picker_open())
+    }
+
     pub fn open(
         &mut self,
         macro_hotkeys: &MacroHotkeyBridge,
@@ -150,7 +162,6 @@ impl MacroRecordUi {
             hotkey_record,
             screen_click,
             macros,
-            compact_program_headers,
             pending_scale,
             thresholds,
         } = ui;
@@ -227,7 +238,6 @@ impl MacroRecordUi {
                     hotkey_record,
                     screen_click,
                     macros,
-                    compact_program_headers,
                     pending_scale,
                     thresholds,
                 },
@@ -270,7 +280,6 @@ fn paint_review(review: &mut ReviewState, ui: MacroRecordShow<'_>) -> ReviewFram
         hotkey_record,
         screen_click,
         macros,
-        compact_program_headers,
         pending_scale,
         thresholds,
     } = ui;
@@ -512,7 +521,6 @@ fn paint_review(review: &mut ReviewState, ui: MacroRecordShow<'_>) -> ReviewFram
                 macro_hotkeys,
                 screen_click,
             },
-            compact_program_headers,
             pending_scale,
         };
         let _ = sqyre_ui::action_tooltip::show(tooltip, ctx, draft, macros, &mut tip_ui, |_| {});
@@ -1291,7 +1299,6 @@ mod tests {
                     hotkey_record: &mut hotkey_record,
                     screen_click: &screen_click,
                     macros: &macros,
-                    compact_program_headers: false,
                     pending_scale: None,
                     thresholds: RecordThresholds::from_settings(
                         &sqyre_persist::UserSettings::default(),

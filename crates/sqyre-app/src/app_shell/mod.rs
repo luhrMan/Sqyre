@@ -95,6 +95,7 @@ impl AppShell {
 
 pub mod data_editor;
 pub mod macro_page;
+pub mod picker_panel;
 pub mod settings;
 
 /// Persist a boolean layout-chrome flag on user gesture + save settings.
@@ -167,6 +168,12 @@ pub fn show_panels(app: &mut crate::SqyreApp, ui: &mut egui::Ui) {
     if matches!(mode, Page::MacroPage) {
         macro_page::prepare_right(app);
     }
+    // An open picker owns the right panel (shown even when collapsed; the
+    // stored open state is left alone so closing the picker restores it).
+    let picker = picker_panel::open_host(app, mode);
+    if picker.is_some() {
+        right = true;
+    }
 
     if undecorated {
         // Interact first so later chrome keeps click priority; empty gaps still
@@ -224,16 +231,25 @@ pub fn show_panels(app: &mut crate::SqyreApp, ui: &mut egui::Ui) {
                     shell_page_tabs(ui, mode, &mut page_clicked);
                 })),
             },
-            right: match mode {
-                Page::MacroPage => macro_page::right_panel(app.shell.macro_right),
-                Page::Settings => settings::right_panel(),
-                Page::DataEditor => data_editor::right_panel(),
+            right: match (picker, mode) {
+                (Some(host), _) => picker_panel::right_panel(host),
+                (None, Page::MacroPage) => macro_page::right_panel(app.shell.macro_right),
+                (None, Page::Settings) => settings::right_panel(),
+                (None, Page::DataEditor) => data_editor::right_panel(),
             },
         },
     );
 
     // apply after painting
     app.shell.left_open = left;
+    if picker.is_some() {
+        right = prev_right;
+    }
+    // Pickers open / close in the central paint, after the right panel —
+    // paint again so the panel follows this frame's change.
+    if picker_panel::open_host(app, mode) != picker {
+        ui.ctx().request_repaint();
+    }
     app.shell.right_open = right;
     if left != prev_left {
         persist_left_open(app, left);

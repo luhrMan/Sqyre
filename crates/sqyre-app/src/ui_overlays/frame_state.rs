@@ -180,7 +180,6 @@ pub fn sync_frame_state(app: &mut SqyreApp, ctx: &egui::Context) {
             hotkey_record: &mut app.hotkey_record,
             screen_click: &app.hotkey.screen_click,
             macros: &macros,
-            compact_program_headers: app.settings_ui.settings().ui.compact_program_headers,
             pending_scale: pending.as_ref(),
             thresholds: crate::macro_record::RecordThresholds::from_settings(
                 app.settings_ui.settings(),

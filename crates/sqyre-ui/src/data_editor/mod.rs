@@ -394,7 +394,6 @@ impl DataEditor {
             self.apply_confirm(confirmed, env, previews);
         }
         self.draw_overlay_icon_picker(ctx, env.settings, env.pending_scale);
-        self.poll_form_picker(env, previews);
         self.poll_screen_cap(ctx);
         if self.jobs.screen_cap_new_item {
             self.jobs.screen_cap_new_item = false;
@@ -405,8 +404,16 @@ impl DataEditor {
         self.poll_running_programs(env);
     }
 
-    fn poll_form_picker(
+    /// True while a form picker is open (it owns the right panel).
+    pub fn picker_open(&self) -> bool {
+        self.prompts.window_picker.is_open()
+    }
+
+    /// Paint the open form picker into the right panel and apply a Save to
+    /// the form drafts.
+    pub fn paint_form_picker(
         &mut self,
+        ui: &mut egui::Ui,
         env: &mut DataEditorCtx<'_>,
         previews: &mut PreviewTooltipCache,
     ) {
@@ -418,8 +425,8 @@ impl DataEditor {
             .iter()
             .map(|m| (m.name.clone(), m.tags.clone()))
             .collect();
-        match crate::pickers::show_active_picker(
-            env.ctx,
+        match crate::pickers::paint_picker_panel(
+            ui,
             &mut self.prompts.window_picker,
             &mut CatalogPaint {
                 catalog: sqyre_persist::CatalogView::new(env.catalog),
@@ -428,7 +435,6 @@ impl DataEditor {
             },
             &macro_opts,
             env.settings.ui.compact_program_headers,
-            env.pending_scale,
         ) {
             PickerResult::Window {
                 process_path,

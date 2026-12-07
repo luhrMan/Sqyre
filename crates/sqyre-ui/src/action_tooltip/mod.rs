@@ -9,6 +9,7 @@ mod sections;
 mod test_harness;
 mod view;
 
+use crate::paint_ctx::CatalogPaint;
 use crate::pickers::{ActivePicker, PickerResult};
 use crate::tree::chrome::RowInteraction;
 use egui::{self, Key, Modifiers, Order};
@@ -73,6 +74,32 @@ pub enum TooltipState {
 }
 
 impl TooltipState {
+    /// True while the edit tip has a picker open (it owns the page's right panel).
+    pub fn picker_open(&self) -> bool {
+        matches!(self, Self::Edit(edit) if edit.picker.is_open())
+    }
+
+    /// Paint the edit tip's open picker into the right panel and apply a Save
+    /// onto the draft.
+    pub fn paint_picker(
+        &mut self,
+        ui: &mut egui::Ui,
+        paint: &mut CatalogPaint<'_>,
+        macros: &[(String, Vec<String>)],
+        compact_program_headers: bool,
+    ) {
+        if let Self::Edit(edit) = self {
+            let result = crate::pickers::paint_picker_panel(
+                ui,
+                &mut edit.picker,
+                paint,
+                macros,
+                compact_program_headers,
+            );
+            apply_picker_result(&mut edit.draft, result);
+        }
+    }
+
     pub fn is_editing(&self) -> bool {
         matches!(self, Self::Edit { .. })
     }
@@ -1149,6 +1176,28 @@ mod tests {
             !host.editing(),
             "a click outside both surfaces still closes"
         );
+    }
+
+    #[test]
+    fn edit_tip_click_outside_ignored_while_a_picker_is_open() {
+        let action = wait_action(40);
+        let mut host = EditTipHost::open(&action, egui::pos2(280.0, 160.0), false);
+        if let TooltipState::Edit(edit) = &mut host.harness.state {
+            edit.picker = ActivePicker::Macro {
+                search: String::new(),
+                value: String::new(),
+                scroll_to_selection: false,
+            };
+        }
+        host.frame(Vec::new());
+        host.frame(Vec::new());
+        // The picker paints in the page's right panel, outside the tip.
+        host.click(egui::pos2(8.0, 8.0));
+        assert!(
+            host.editing(),
+            "a click in the picker panel leaves the editor open"
+        );
+        assert!(host.harness.state.picker_open());
     }
 
     #[test]

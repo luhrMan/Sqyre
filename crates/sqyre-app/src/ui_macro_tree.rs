@@ -512,7 +512,6 @@ pub fn show(app: &mut SqyreApp, ui: &mut egui::Ui, force_openness: Option<bool>)
                     macro_hotkeys: &app.run_session.macro_hotkeys,
                     screen_click: &app.hotkey.screen_click,
                 },
-                compact_program_headers: app.settings_ui.settings().ui.compact_program_headers,
                 pending_scale: pending.as_ref(),
             };
             sqyre_ui::action_tooltip::show(

@@ -26,7 +26,12 @@ One shared push-panel shell (top toolbar, collapsible left nav, middle, collapsi
   picker from the action edit tip on the macro page) replaces that page's right
   panel payload. When the picker's parent is dismissed (the edit tip closes), the
   right panel returns programmatically to the payload it showed before (e.g. the
-  macro list). *(proposed; test lands with the picker move)*
+  macro list). Nothing is stored: each frame the shell asks which host (edit
+  tip, add-action defaults tip, record review tip, Data Editor form) has a
+  picker open. A collapsed right panel is shown for the picker and stays
+  collapsed afterwards. Clicks in the picker panel do not dismiss its parent tip.
+  `Test: crates/sqyre-app/src/app_shell/picker_panel.rs::edit_tip_picker_takes_over_the_collapsed_right_panel_until_closed`
+  `Test: crates/sqyre-ui/src/action_tooltip/mod.rs::edit_tip_click_outside_ignored_while_a_picker_is_open`
 - `sqyre_main_page` takes named `ShellSlots` / `ToolbarSlots` / `PanelSlots`; floating strips use `sqyre_ui::layout::float_bottom_right`.
 - `macro_page::central` does not paint `footer_floats`; only `sqyre_main_page::add_floating_buttons` invokes `footer_floats`, once.
   `Test: crates/sqyre-app/src/app_shell/macro_page.rs::macro_tree_central_does_not_paint_floating_footer`

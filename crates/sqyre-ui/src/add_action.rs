@@ -91,6 +91,32 @@ impl DefaultsTip {
 }
 
 impl AddActionPicker {
+    /// True while the defaults edit tip has a picker open.
+    pub fn picker_open(&self) -> bool {
+        matches!(&self.tip, Some(DefaultsTip::Edit(edit)) if edit.picker.is_open())
+    }
+
+    /// Paint the defaults tip's open picker into the right panel and apply a
+    /// Save onto its draft.
+    pub fn paint_picker(
+        &mut self,
+        ui: &mut egui::Ui,
+        paint: &mut CatalogPaint<'_>,
+        macros: &[(String, Vec<String>)],
+        compact_program_headers: bool,
+    ) {
+        if let Some(DefaultsTip::Edit(edit)) = self.tip.as_mut() {
+            let result = crate::pickers::paint_picker_panel(
+                ui,
+                &mut edit.picker,
+                paint,
+                macros,
+                compact_program_headers,
+            );
+            apply_picker_result(&mut edit.draft, result);
+        }
+    }
+
     pub fn open(&mut self) {
         self.open = true;
         self.filter.clear();
@@ -476,7 +502,6 @@ impl AddActionPicker {
             paint,
             theme,
             bridges,
-            compact_program_headers,
             pending_scale,
         } = tip;
 
@@ -521,18 +546,6 @@ impl AddActionPicker {
         let label = action_type_label(&type_key);
         let is_dark = theme.is_dark;
         let pastel = crate::theme::rgba(action_pastel_color(&type_key, is_dark));
-
-        if let Some(DefaultsTip::Edit(edit)) = self.tip.as_mut() {
-            let result = crate::pickers::show_active_picker(
-                ctx,
-                &mut edit.picker,
-                paint,
-                macros,
-                *compact_program_headers,
-                *pending_scale,
-            );
-            apply_picker_result(&mut edit.draft, result);
-        }
 
         let mut save = false;
         let mut cancel = false;
@@ -798,7 +811,6 @@ mod tests {
                 macro_hotkeys: &macro_hotkeys,
                 screen_click: &screen_click,
             },
-            compact_program_headers: false,
             pending_scale: None,
         };
         let _ = picker.paint(ui, &mut tip, &[], |_| {});

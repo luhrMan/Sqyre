@@ -7,7 +7,7 @@
 ## Story
 
 Every selectable list in Sqyre (macro list, Data Editor entities / programs /
-overlay buttons, Settings sections, Data Editor tabs, picker modals, command
+overlay buttons, Settings sections, Data Editor tabs, picker lists, command
 palette, add-action, variables, run prompt, action logs, coordinate lists) is
 built from one `sqyre_ui::layout::ListView` constructor, so filtering, grouping,
 selection, keyboard navigation, scroll-into-view, row chrome, context menus,
@@ -71,8 +71,9 @@ so lists and trees share one implementation.
 - **Separators** between rows are a list option, not per-caller code.
 - **Ordered lists.** The command palette (ranked) and action logs (chronological,
   growing while a macro runs, thumbnail rows) are `ListView`s with a caller order.
-- **No list popups.** Picker modals and popup lists (add-action, macro / point /
-  item pickers) move into the right side panel; see [app-shell.md](app-shell.md).
+- **No list popups.** Pickers (macro / window / point / search area / items /
+  cells) paint in the visible page's right panel; see [app-shell.md](app-shell.md).
+  Add-action is a tile grid in the macro page's right panel.
 
 ## Examples (proposed)
 

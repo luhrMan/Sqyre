@@ -191,7 +191,7 @@ fn pick_items_footer_shows_compact_tag_filters_only() {
             previews: &mut previews,
         };
         let out = ctx.run_ui(crate::tree::chrome::inclusion_test_input(), |ui| {
-            let _ = super::show_active_picker(ui.ctx(), &mut picker, &mut paint, &[], false, None);
+            let _ = super::paint_picker_panel(ui, &mut picker, &mut paint, &[], false);
         });
         if let Some(prev) = last.replace(out) {
             prev.drop_without_applying_deltas();

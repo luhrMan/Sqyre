@@ -122,7 +122,6 @@ impl TipHarness {
                     macro_hotkeys: &self.macro_hotkeys,
                     screen_click: &self.screen_click,
                 },
-                compact_program_headers: false,
                 pending_scale: None,
             };
             discarded = show(
