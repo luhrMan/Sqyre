@@ -20,7 +20,8 @@ impl<'a> Checkbox<'a> {
         }
     }
 
-    /// Hover help; empty shows no tooltip.
+    /// Hover help; empty shows no tooltip. With an empty label it is also the
+    /// AccessKit name, so screen readers never announce a nameless checkbox.
     pub(crate) fn tip(mut self, tip: &'a str) -> Self {
         self.tip = tip;
         self
@@ -29,11 +30,18 @@ impl<'a> Checkbox<'a> {
 
 impl egui::Widget for Checkbox<'_> {
     fn ui(self, ui: &mut egui::Ui) -> egui::Response {
+        let unlabeled = self.label.is_empty();
         #[expect(
             clippy::disallowed_methods,
             reason = "the one place the raw egui checkbox is built"
         )]
         let response = ui.add(egui::Checkbox::new(self.checked, self.label));
+        if unlabeled && !self.tip.is_empty() {
+            let (enabled, checked, name) = (response.enabled(), *self.checked, self.tip);
+            response.widget_info(|| {
+                egui::WidgetInfo::selected(egui::WidgetType::Checkbox, enabled, checked, name)
+            });
+        }
         crate::help::tip(response, self.tip)
     }
 }
@@ -41,7 +49,10 @@ impl egui::Widget for Checkbox<'_> {
 #[cfg(test)]
 mod tests {
     use egui::accesskit::Role;
-    use egui_kittest::{kittest::Queryable, Harness};
+    use egui_kittest::{
+        kittest::{NodeT, Queryable},
+        Harness,
+    };
 
     use super::Checkbox;
 
@@ -59,5 +70,18 @@ mod tests {
         harness.get_by_role(Role::CheckBox).click();
         harness.run();
         assert_eq!(*harness.state(), (true, true));
+    }
+
+    /// An icon-row checkbox with no visible label is named by its tip.
+    #[test]
+    fn unlabeled_checkbox_is_named_by_its_tip() {
+        let harness = Harness::new_ui_state(
+            |ui, checked: &mut bool| {
+                ui.add(Checkbox::new(checked, "").tip("Save into catalog"));
+            },
+            false,
+        );
+        let node = harness.get_by_label("Save into catalog");
+        assert_eq!(node.accesskit_node().role(), Role::CheckBox);
     }
 }
