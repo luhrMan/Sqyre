@@ -68,10 +68,9 @@ pub(crate) fn paint_picker_panel(
         ui.strong(title);
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             if ui
-                .add(crate::widgets::IconButton::new(
+                .add(crate::widgets::Button::icon(
                     egui_phosphor::regular::X,
                     "Close",
-                    None,
                 ))
                 .clicked()
             {
@@ -317,7 +316,7 @@ pub(crate) fn paint_picker_panel(
                 }
                 let tip = if loading { "Refreshing…" } else { "Refresh" };
                 refresh_clicked = ui
-                    .add_enabled(!loading, crate::widgets::IconButton::new("↻", tip, None))
+                    .add_enabled(!loading, crate::widgets::Button::icon("↻", tip))
                     .clicked();
             };
             let search_changed = super::picker_search_row(

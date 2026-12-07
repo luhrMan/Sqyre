@@ -316,10 +316,12 @@ fn paint_running_program_row(
             if ui
                 .add_enabled(
                     has_bound,
-                    crate::widgets::IconButton::new(
-                        egui_phosphor::regular::ERASER,
-                        "Clear",
-                        has_bound.then_some(crate::theme::tokens().run_stop),
+                    crate::widgets::Button::icon(egui_phosphor::regular::ERASER, "Clear").tone(
+                        if has_bound {
+                            crate::widgets::ButtonTone::Danger
+                        } else {
+                            crate::widgets::ButtonTone::Default
+                        },
                     ),
                 )
                 .clicked()

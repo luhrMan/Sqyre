@@ -139,10 +139,9 @@ impl DataEditor {
                 if ui
                     .add_enabled(
                         !capturing,
-                        crate::widgets::IconButton::new(
+                        crate::widgets::Button::icon(
                             egui_phosphor::regular::CAMERA,
                             ht::ED_REPLACE_COLLECTION_IMAGE,
-                            None,
                         ),
                     )
                     .clicked()
@@ -216,20 +215,19 @@ impl DataEditor {
                 remove_clicked = ui
                     .add_enabled(
                         has_image,
-                        crate::widgets::IconButton::new(
+                        crate::widgets::Button::icon(
                             egui_phosphor::regular::ERASER,
                             ht::ED_REMOVE_MASK_IMAGE,
-                            Some(crate::theme::tokens().run_stop),
-                        ),
+                        )
+                        .tone(crate::widgets::ButtonTone::Danger),
                     )
                     .clicked();
                 upload_clicked = ui
                     .add_enabled(
                         can_upload,
-                        crate::widgets::IconButton::new(
+                        crate::widgets::Button::icon(
                             egui_phosphor::regular::UPLOAD_SIMPLE,
                             ht::ED_UPLOAD_IMAGE,
-                            None,
                         ),
                     )
                     .clicked();
@@ -525,11 +523,7 @@ impl DataEditor {
             if ui
                 .add_enabled(
                     !saving,
-                    crate::widgets::IconButton::new(
-                        egui_phosphor::regular::FLOPPY_DISK,
-                        &save_tip,
-                        None,
-                    ),
+                    crate::widgets::Button::icon(egui_phosphor::regular::FLOPPY_DISK, &save_tip),
                 )
                 .clicked()
             {

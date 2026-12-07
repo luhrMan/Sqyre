@@ -1226,10 +1226,9 @@ fn show_zoom_view(
             if ui
                 .add_enabled(
                     state.zoom_view.needs_reset_button(),
-                    crate::widgets::IconButton::new(
+                    crate::widgets::Button::icon(
                         egui_phosphor::regular::CORNERS_IN,
                         ht::LOGS_FIT_VIEW,
-                        None,
                     ),
                 )
                 .clicked()

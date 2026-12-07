@@ -42,12 +42,13 @@ impl DataEditor {
             return;
         }
         // Tinted while a non-default scope is active since the icon can't show the selection.
-        let scope_btn = ui.add(crate::widgets::IconButton::new(
-            egui_phosphor::regular::FUNNEL,
-            "List scope",
-            (self.nav.search_scope != SearchScope::SelectedProgram)
-                .then_some(crate::theme::tokens().accent),
-        ));
+        let scope_btn = ui.add(
+            crate::widgets::Button::icon(egui_phosphor::regular::FUNNEL, "List scope").tone(
+                crate::widgets::ButtonTone::accent_if(
+                    self.nav.search_scope != SearchScope::SelectedProgram,
+                ),
+            ),
+        );
         let mut scope = self.nav.search_scope;
         crate::widgets::context_menu_popup(
             ui,
@@ -70,16 +71,15 @@ impl DataEditor {
     /// Magnifier toggle; returns true on the click that opened the search pair
     /// (so the caller can focus the freshly-shown field).
     fn ui_search_toggle(&mut self, ui: &mut egui::Ui) -> bool {
-        let (tip, color) = if self.nav.search_open {
-            ("Hide search", Some(crate::theme::tokens().accent))
+        let tip = if self.nav.search_open {
+            "Hide search"
         } else {
-            ("Search this tab's list", None)
+            "Search this tab's list"
         };
-        let toggle = ui.add(crate::widgets::IconButton::new(
-            egui_phosphor::regular::MAGNIFYING_GLASS,
-            tip,
-            color,
-        ));
+        let tone = crate::widgets::ButtonTone::accent_if(self.nav.search_open);
+        let toggle = ui.add(
+            crate::widgets::Button::icon(egui_phosphor::regular::MAGNIFYING_GLASS, tip).tone(tone),
+        );
         let just_opened = toggle.clicked() && !self.nav.search_open;
         if toggle.clicked() {
             self.nav.search_open = !self.nav.search_open;
@@ -101,11 +101,11 @@ impl DataEditor {
         if ui
             .add_enabled(
                 !pending,
-                crate::widgets::IconButton::new(
+                crate::widgets::Button::icon(
                     egui_phosphor::regular::PERSON_SIMPLE_RUN,
                     crate::help::chrome::ED_ADD_ALL_PROGRAMS,
-                    Some(crate::theme::tokens().run_start),
-                ),
+                )
+                .tone(crate::widgets::ButtonTone::Start),
             )
             .clicked()
         {
@@ -126,12 +126,12 @@ impl DataEditor {
             return;
         }
         use sqyre_domain::CatalogItemSort as Sort;
-        let sort_btn = ui.add(crate::widgets::IconButton::new(
-            egui_phosphor::regular::SORT_ASCENDING,
-            "Sort items",
-            (settings.ui.data_editor_items_sort != Sort::NameAsc)
-                .then_some(crate::theme::tokens().accent),
-        ));
+        let sort_btn = ui.add(
+            crate::widgets::Button::icon(egui_phosphor::regular::SORT_ASCENDING, "Sort items")
+                .tone(crate::widgets::ButtonTone::accent_if(
+                    settings.ui.data_editor_items_sort != Sort::NameAsc,
+                )),
+        );
         // `Popup` (not `Menu`) kind + `parent_popup`: picking a radio,
         // editing the tag chips, clicking a tag suggestion, or using a
         // chip's right-click menu must not dismiss it — those nested

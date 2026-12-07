@@ -612,11 +612,10 @@ impl DataEditor {
                 });
                 resp.on_hover_text(&tip)
             }
-            None => ui.add(crate::widgets::IconButton::new(
-                crate::icons::PROGRAM,
-                &tip,
-                open.then_some(crate::theme::tokens().accent),
-            )),
+            None => ui.add(
+                crate::widgets::Button::icon(crate::icons::PROGRAM, &tip)
+                    .tone(crate::widgets::ButtonTone::accent_if(open)),
+            ),
         };
         debug_assert_eq!(
             resp.id, button_id,

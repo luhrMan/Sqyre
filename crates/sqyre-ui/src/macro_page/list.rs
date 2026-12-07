@@ -291,7 +291,7 @@ impl MacroListPanel {
                         trailing: Some(crate::widgets::SearchTrailing {
                             glyph: egui_phosphor::regular::PLUS,
                             tip: "New macro",
-                            color: Some(crate::theme::tokens().run_start),
+                            tone: crate::widgets::ButtonTone::Start,
                         }),
                     },
                 )

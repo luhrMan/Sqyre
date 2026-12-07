@@ -260,11 +260,8 @@ impl MacroMetaUi {
         let tip = format_delay_tooltip(m);
         let resp = ui.add_enabled(
             enabled,
-            crate::widgets::IconButton::new(
-                egui_phosphor::regular::TIMER,
-                &tip,
-                self.delay_open.then_some(crate::theme::tokens().accent),
-            ),
+            crate::widgets::Button::icon(egui_phosphor::regular::TIMER, &tip)
+                .tone(crate::widgets::ButtonTone::accent_if(self.delay_open)),
         );
         if resp.clicked() {
             self.delay_open = !self.delay_open;

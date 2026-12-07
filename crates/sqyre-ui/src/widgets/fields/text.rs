@@ -297,7 +297,7 @@ pub(crate) struct SearchFieldOpts<'a> {
 pub(crate) struct SearchTrailing<'a> {
     pub glyph: &'a str,
     pub tip: &'a str,
-    pub color: Option<egui::Color32>,
+    pub tone: crate::widgets::ButtonTone,
 }
 
 /// Outcome of [`search_field`].
@@ -331,14 +331,14 @@ pub(crate) fn search_field(
     } = opts;
     // `body` holds the `&mut String`, so snapshot emptiness before it is built.
     let has_text = !value.is_empty();
-    let trailing = trailing.map(|action| (action.glyph, action.tip, action.color));
+    let trailing = trailing.map(|action| (action.glyph, action.tip, action.tone));
     // egui never allocates a TextEdit narrower than 24px (`MIN_WIDTH`), so
     // below that the field's rect underlaps what follows it. A sliver-wide
     // field is unusable anyway — drop it and keep the icon.
     if ui.available_width() < 24.0 {
         let response = search_icon(ui);
-        let trailing_clicked = trailing.is_some_and(|(glyph, tip, color)| {
-            ui.add(crate::widgets::IconButton::new(glyph, tip, color))
+        let trailing_clicked = trailing.is_some_and(|(glyph, tip, tone)| {
+            ui.add(crate::widgets::Button::icon(glyph, tip).tone(tone))
                 .clicked()
         });
         return SearchFieldResp {
@@ -366,9 +366,9 @@ pub(crate) fn search_field(
             cleared = crate::widgets::clear_icon_button(ui, "Clear search").clicked();
         };
         let mut extra_slot = |ui: &mut egui::Ui| {
-            if let Some((glyph, tip, color)) = trailing {
+            if let Some((glyph, tip, tone)) = trailing {
                 trailing_clicked = ui
-                    .add(crate::widgets::IconButton::new(glyph, tip, color))
+                    .add(crate::widgets::Button::icon(glyph, tip).tone(tone))
                     .clicked();
             }
         };

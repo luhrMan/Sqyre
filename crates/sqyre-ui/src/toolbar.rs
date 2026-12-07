@@ -8,7 +8,7 @@ use crate::help::chrome as ht;
 use crate::icons::cache::IconCache;
 use crate::macro_page::meta::{collect_macro_tag_completions, MacroMetaUi};
 use crate::theme;
-use egui::Color32;
+use crate::widgets::ButtonTone;
 use sqyre_domain::Macro;
 use sqyre_hotkeys::{format_hotkey, HotkeyTrigger};
 use sqyre_persist::CatalogView;
@@ -20,7 +20,7 @@ pub(crate) fn toolbar_icon(
     tip: &str,
     enabled: bool,
 ) -> egui::Response {
-    toolbar_icon_colored(ui, glyph, tip, enabled, None)
+    toolbar_icon_colored(ui, glyph, tip, enabled, ButtonTone::Default)
 }
 
 fn toolbar_icon_colored(
@@ -28,9 +28,9 @@ fn toolbar_icon_colored(
     glyph: &str,
     tip: &str,
     enabled: bool,
-    color: Option<Color32>,
+    tone: ButtonTone,
 ) -> egui::Response {
-    ui.add_enabled(enabled, crate::widgets::IconButton::new(glyph, tip, color))
+    ui.add_enabled(enabled, crate::widgets::Button::icon(glyph, tip).tone(tone))
 }
 
 /// Brand / command palette hit target at the top-left of the window. Hit size
@@ -345,7 +345,7 @@ fn paint_hotkey_controls(
         egui_phosphor::regular::ERASER,
         crate::help::META_HOTKEY_CLEAR,
         !running && !macro_.hotkey.is_empty(),
-        Some(theme::tokens().run_stop),
+        ButtonTone::Danger,
     )
     .clicked()
     {
@@ -417,9 +417,9 @@ pub fn paint_action_toolbar(ui: &mut egui::Ui, cx: ActionToolbarCtx<'_>) -> Acti
                            glyph: &str,
                            tip: &str,
                            enabled: bool,
-                           color: Option<Color32>,
+                           tone: ButtonTone,
                            kind: CommandKind| {
-            if toolbar_icon_colored(ui, glyph, tip, enabled, color).clicked() {
+            if toolbar_icon_colored(ui, glyph, tip, enabled, tone).clicked() {
                 out.command = Some(kind);
             }
         };
@@ -428,7 +428,7 @@ pub fn paint_action_toolbar(ui: &mut egui::Ui, cx: ActionToolbarCtx<'_>) -> Acti
             "+",
             "Add Action (Ctrl+A)",
             !running,
-            Some(theme::tokens().run_start),
+            ButtonTone::Start,
             CommandKind::OpenAddActionPicker,
         );
         if crate::widgets::record_icon_button(ui, "Record actions (Esc to finish)", !running)
@@ -444,7 +444,7 @@ pub fn paint_action_toolbar(ui: &mut egui::Ui, cx: ActionToolbarCtx<'_>) -> Acti
             "x",
             "Variables",
             true,
-            Some(vars_color),
+            ButtonTone::Custom(vars_color),
             CommandKind::OpenVariables,
         );
         crate::layout::section_separator(ui);
@@ -454,7 +454,7 @@ pub fn paint_action_toolbar(ui: &mut egui::Ui, cx: ActionToolbarCtx<'_>) -> Acti
             "📄",
             "Copy (Ctrl+C)",
             copy,
-            None,
+            ButtonTone::Default,
             CommandKind::CopySelection,
         );
         command(
@@ -462,7 +462,7 @@ pub fn paint_action_toolbar(ui: &mut egui::Ui, cx: ActionToolbarCtx<'_>) -> Acti
             "✂",
             "Cut (Ctrl+X)",
             copy,
-            None,
+            ButtonTone::Default,
             CommandKind::CutSelection,
         );
         command(
@@ -470,7 +470,7 @@ pub fn paint_action_toolbar(ui: &mut egui::Ui, cx: ActionToolbarCtx<'_>) -> Acti
             "📋",
             "Paste (Ctrl+V)",
             cx.can_paste && !running,
-            None,
+            ButtonTone::Default,
             CommandKind::PasteClipboard,
         );
         command(
@@ -478,7 +478,7 @@ pub fn paint_action_toolbar(ui: &mut egui::Ui, cx: ActionToolbarCtx<'_>) -> Acti
             "↺",
             "Undo (Ctrl+Z)",
             cx.can_undo && !running,
-            None,
+            ButtonTone::Default,
             CommandKind::UndoTree,
         );
         command(
@@ -486,7 +486,7 @@ pub fn paint_action_toolbar(ui: &mut egui::Ui, cx: ActionToolbarCtx<'_>) -> Acti
             "↻",
             "Redo (Ctrl+Y)",
             cx.can_redo && !running,
-            None,
+            ButtonTone::Default,
             CommandKind::RedoTree,
         );
         let expand = cx.any_collapsed.unwrap_or(false);
@@ -526,7 +526,7 @@ fn paint_run_glow(
 /// `Some(true)` for Run, `Some(false)` for Stop.
 fn paint_run_stop(ui: &mut egui::Ui, running: bool, status: &str, glow: bool) -> Option<bool> {
     let glow = (running || glow).then(|| ui.painter().add(egui::Shape::Noop));
-    let (icon, tip, color) = if running {
+    let (icon, tip, tone, color) = if running {
         let action = format!(
             "Stop (Esc). {} exits Sqyre (failsafe).",
             sqyre_hotkeys::FAILSAFE_LABEL
@@ -536,16 +536,16 @@ fn paint_run_stop(ui: &mut egui::Ui, running: bool, status: &str, glow: bool) ->
         } else {
             format!("{status}\n\n{action}")
         };
-        ("⏹", tip, theme::tokens().run_stop)
+        ("⏹", tip, ButtonTone::Danger, theme::tokens().run_stop)
     } else {
         let tip = if status.is_empty() {
             "Run".to_owned()
         } else {
             format!("{status}\n\nRun")
         };
-        ("▶", tip, theme::tokens().run_start)
+        ("▶", tip, ButtonTone::Start, theme::tokens().run_start)
     };
-    let button = toolbar_icon_colored(ui, icon, &tip, true, Some(color));
+    let button = toolbar_icon_colored(ui, icon, &tip, true, tone);
     if running {
         log_stop_button_pointer(ui, &button);
     }

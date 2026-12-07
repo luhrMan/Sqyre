@@ -489,10 +489,9 @@ impl SettingsUi {
                 if ui
                     .add_enabled(
                         saved > 0,
-                        crate::widgets::IconButton::new(
+                        crate::widgets::Button::icon(
                             egui_phosphor::regular::ARROW_COUNTER_CLOCKWISE,
                             ht::SET_RESET_ACTION_DEFAULTS,
-                            None,
                         ),
                     )
                     .clicked()

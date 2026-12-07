@@ -42,10 +42,9 @@ pub(crate) fn paint_collection_cell_picker(
             if ui
                 .add_enabled(
                     pick.view.needs_reset_button(),
-                    crate::widgets::IconButton::new(
+                    crate::widgets::Button::icon(
                         egui_phosphor::regular::CORNERS_IN,
                         ht::PICK_FIT_VIEW,
-                        None,
                     ),
                 )
                 .clicked()

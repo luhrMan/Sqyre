@@ -422,11 +422,11 @@ impl MacroYamlBuilderUi {
                 if ui
                     .add_enabled(
                         has_yaml,
-                        crate::widgets::IconButton::new(
+                        crate::widgets::Button::icon(
                             egui_phosphor::regular::PLUS,
                             ht::YAML_IMPORT_NEW,
-                            Some(crate::theme::tokens().run_start),
-                        ),
+                        )
+                        .tone(crate::widgets::ButtonTone::Start),
                     )
                     .clicked()
                 {

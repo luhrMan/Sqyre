@@ -314,10 +314,9 @@ impl AddActionPicker {
                 if ui
                     .add_enabled(
                         edit_enabled,
-                        crate::widgets::IconButton::new(
+                        crate::widgets::Button::icon(
                             egui_phosphor::regular::PENCIL_SIMPLE,
                             EDIT_DEFAULTS_TIP,
-                            None,
                         ),
                     )
                     .clicked()

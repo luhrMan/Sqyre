@@ -108,11 +108,7 @@ pub(crate) fn paint_preview_floaters(
                 let enabled = view.needs_reset_button();
                 let resp = ui.add_enabled(
                     enabled,
-                    crate::widgets::IconButton::new(
-                        egui_phosphor::regular::CORNERS_IN,
-                        fit_tip,
-                        None,
-                    ),
+                    crate::widgets::Button::icon(egui_phosphor::regular::CORNERS_IN, fit_tip),
                 );
                 if resp.clicked() {
                     view.reset();

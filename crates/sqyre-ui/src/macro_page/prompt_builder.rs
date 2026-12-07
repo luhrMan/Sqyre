@@ -148,10 +148,9 @@ impl MacroPromptBuilderUi {
                 if ui
                     .add_enabled(
                         !self.nl_draft.trim().is_empty(),
-                        crate::widgets::IconButton::new(
+                        crate::widgets::Button::icon(
                             egui_phosphor::regular::SPARKLE,
                             ht::PROMPT_GENERATE,
-                            None,
                         ),
                     )
                     .clicked()
@@ -162,11 +161,7 @@ impl MacroPromptBuilderUi {
                 if ui
                     .add_enabled(
                         !self.generated_prompt.is_empty(),
-                        crate::widgets::IconButton::new(
-                            egui_phosphor::regular::COPY,
-                            ht::PROMPT_COPY,
-                            None,
-                        ),
+                        crate::widgets::Button::icon(egui_phosphor::regular::COPY, ht::PROMPT_COPY),
                     )
                     .clicked()
                 {
@@ -205,10 +200,9 @@ impl MacroPromptBuilderUi {
                 if ui
                     .add_enabled(
                         !self.import_yaml.trim().is_empty(),
-                        crate::widgets::IconButton::new(
+                        crate::widgets::Button::icon(
                             egui_phosphor::regular::LIST_CHECKS,
                             ht::PROMPT_VALIDATE,
-                            None,
                         ),
                     )
                     .clicked()
@@ -225,11 +219,11 @@ impl MacroPromptBuilderUi {
                 if ui
                     .add_enabled(
                         !self.import_yaml.trim().is_empty(),
-                        crate::widgets::IconButton::new(
+                        crate::widgets::Button::icon(
                             egui_phosphor::regular::PLUS,
                             ht::PROMPT_IMPORT,
-                            Some(crate::theme::tokens().run_start),
-                        ),
+                        )
+                        .tone(crate::widgets::ButtonTone::Start),
                     )
                     .clicked()
                 {

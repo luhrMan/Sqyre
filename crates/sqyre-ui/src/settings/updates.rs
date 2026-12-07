@@ -83,10 +83,9 @@ impl SettingsUi {
                 if ui
                     .add_enabled(
                         !busy,
-                        crate::widgets::IconButton::new(
+                        crate::widgets::Button::icon(
                             egui_phosphor::regular::ARROW_CLOCKWISE,
                             ht::SET_UPDATE_NOW,
-                            None,
                         ),
                     )
                     .clicked()
@@ -99,10 +98,9 @@ impl SettingsUi {
                         if ui
                             .add_enabled(
                                 !busy,
-                                crate::widgets::IconButton::new(
+                                crate::widgets::Button::icon(
                                     egui_phosphor::regular::DOWNLOAD_SIMPLE,
                                     "Download & install",
-                                    None,
                                 ),
                             )
                             .clicked() =>

@@ -7,7 +7,7 @@ use egui::{
 use crate::theme::{paint_text_centered, tokens};
 use crate::widgets::{
     icon_btn_side, icon_button, note_icon_button_took_pointer, paint_icon_button_chrome,
-    paint_keyboard_focus_ring, IconButton,
+    paint_keyboard_focus_ring, Button, ButtonTone,
 };
 
 /// Square image button with the same hit size and hover chrome as [`icon_button`].
@@ -176,18 +176,14 @@ pub(crate) fn warn_icon(ui: &mut egui::Ui, tip: &str) -> egui::Response {
 
 /// Icon-only record control (danger styling).
 pub(crate) fn record_icon_button(ui: &mut egui::Ui, tip: &str, enabled: bool) -> egui::Response {
-    ui.add_enabled(enabled, IconButton::new("●", tip, Some(tokens().run_stop)))
+    ui.add_enabled(enabled, Button::icon("●", tip).tone(ButtonTone::Danger))
 }
 
 /// Icon-only add control (`+` in start styling).
 pub(crate) fn add_button(ui: &mut egui::Ui, tip: &str, enabled: bool) -> egui::Response {
     ui.add_enabled(
         enabled,
-        IconButton::new(
-            egui_phosphor::regular::PLUS,
-            tip,
-            Some(crate::theme::tokens().run_start),
-        ),
+        Button::icon(egui_phosphor::regular::PLUS, tip).tone(ButtonTone::Start),
     )
 }
 
@@ -195,7 +191,7 @@ pub(crate) fn add_button(ui: &mut egui::Ui, tip: &str, enabled: bool) -> egui::R
 pub(crate) fn remove_icon_button(ui: &mut egui::Ui, tip: &str, enabled: bool) -> egui::Response {
     ui.add_enabled(
         enabled,
-        IconButton::new(egui_phosphor::regular::X, tip, Some(tokens().run_stop)),
+        Button::icon(egui_phosphor::regular::X, tip).tone(ButtonTone::Danger),
     )
 }
 
@@ -544,7 +540,7 @@ mod tests {
         assert_eq!(cycle_index(3, 1, -1), 0);
     }
 
-    /// A disabled `IconButton` added via `Ui::add_enabled` must still wrap like a
+    /// A disabled icon `Button` added via `Ui::add_enabled` must still wrap like a
     /// normal widget inside `horizontal_wrapped` — a scope child (e.g.
     /// `add_enabled_ui`) owns the rest of the row and paints past the clip.
     #[test]
@@ -555,7 +551,7 @@ mod tests {
             let mut pane_ui = ui.new_child(egui::UiBuilder::new().max_rect(pane));
             pane_ui.horizontal_wrapped(|ui| {
                 for _ in 0..4 {
-                    ui.add_enabled(false, IconButton::new("↻", "icon", None));
+                    ui.add_enabled(false, Button::icon("↻", "icon"));
                 }
             });
             assert!(

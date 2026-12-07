@@ -1,6 +1,7 @@
 //! Pulsing accent glow and the dirty-state Save button that wears it.
 
-use super::icon_button::{icon_btn_font, paint_keyboard_focus_ring, IconButton};
+use super::button::Button;
+use super::icon_button::{icon_btn_font, paint_keyboard_focus_ring};
 
 /// Repaint interval for pulsing glows (~20 fps; the pulse is slow enough to stay smooth).
 const GLOW_FRAME: std::time::Duration = std::time::Duration::from_millis(50);
@@ -72,7 +73,7 @@ pub(crate) fn glow_halo_shapes(
 pub(crate) fn dirty_action_button(ui: &mut egui::Ui, tip: &str, enabled: bool) -> egui::Response {
     let glyph = egui_phosphor::regular::FLOPPY_DISK;
     if !enabled {
-        return ui.add_enabled(false, IconButton::new(glyph, tip, None));
+        return ui.add_enabled(false, Button::icon(glyph, tip));
     }
 
     let visuals = ui.style().visuals.widgets.inactive;

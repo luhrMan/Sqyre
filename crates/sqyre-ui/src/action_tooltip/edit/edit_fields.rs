@@ -139,11 +139,8 @@ pub(super) fn chord_hotkey_field(
         if ui
             .add_enabled(
                 can_clear,
-                crate::widgets::IconButton::new(
-                    egui_phosphor::regular::ERASER,
-                    "Clear hotkey",
-                    Some(crate::theme::tokens().run_stop),
-                ),
+                crate::widgets::Button::icon(egui_phosphor::regular::ERASER, "Clear hotkey")
+                    .tone(crate::widgets::ButtonTone::Danger),
             )
             .clicked()
         {
