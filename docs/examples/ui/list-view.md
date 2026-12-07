@@ -141,7 +141,10 @@ so lists and trees share one implementation.
 
 ## Out of scope
 
-- Grids (item / icon pickers, overlay icon grid)
+- Grids (item / icon pickers, overlay icon grid, add-action tiles, mask item
+  previews)
+- Field dropdowns that share a text field's focus (tag suggestions, var-ref
+  autocomplete, searchable combos)
 - Page / panel layout (see [app-shell.md](app-shell.md))
 
 ## Inventory (implementation note, not acceptance criteria)
@@ -155,12 +158,13 @@ Lists to migrate and what each hand-rolls today:
 | ~~Settings sections~~ — on `ListView` | | | | | | |
 | Data Editor tab nav (`sqyre-ui/src/data_editor/mod.rs`) | — | sections | — | — | — | — |
 | ~~Picker lists (macro, window, point / search area)~~ — on `ListView` (Items picker stays a grid) | | | | | | |
-| Command palette (`sqyre-app/src/command_palette.rs`) | ✓ | — | — | — | icons | ✓ |
-| Add action (`sqyre-ui/src/add_action.rs`) | ✓ | — | — | — | — | — |
-| Variables panel (`sqyre-ui/src/variables_panel.rs`) | ✓ | — | — | ✓ | — | — |
-| Run prompt (`sqyre-ui/src/run_prompt.rs`) | ✓ | — | — | — | — | — |
+| ~~Command palette~~ — on `ListView` | | | | | | |
+| Add action — tile grid (out of scope) | | | | | | |
+| ~~Variables panel~~ — on `ListView` | | | | | | |
+| ~~Run prompt~~ — on `ListView` | | | | | | |
+| ~~Hotkey chooser~~ — on `ListView` | | | | | | |
 | Action logs (`sqyre-ui/src/action_logs_ui/mod.rs`) | ✓ | — | — | — | images | ✓ |
-| Coordinate lists (`sqyre-ui/src/data_editor/forms/coords.rs`) | — | — | — | — | previews | — |
+| Mask item previews (`data_editor/forms/coords.rs`) — icon grid (out of scope) | | | | | | |
 
 Shared pieces that exist and would be absorbed: `layout::list_selectable_row`,
 `layout::row_min_size`, `pickers::nav_list::paint_nav_rows`, `widgets::list_vacancy`,
