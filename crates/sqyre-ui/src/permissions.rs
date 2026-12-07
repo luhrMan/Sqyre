@@ -76,9 +76,71 @@ pub struct PermRow<A> {
     pub buttons: Vec<PermButton<A>>,
 }
 
+/// Everything the Settings → Permissions page shows; the host fills it from
+/// its probe (desktop) or system queries (Android).
+pub struct PermPanel<'a, A> {
+    pub title: &'a str,
+    /// One line under the title.
+    pub blurb: &'a str,
+    /// Spinner + "Checking…" beside the title.
+    pub busy: bool,
+    /// `Some(enabled)` shows Refresh.
+    pub refresh: Option<bool>,
+    /// Probe failure, shown above the rows.
+    pub error: Option<&'a str>,
+    /// While no rows exist yet: the loading line in their place.
+    pub loading: Option<&'a str>,
+    /// With no rows and nothing loading: `(title, body)` of an empty state
+    /// whose call to action is Refresh.
+    pub empty: Option<(&'a str, &'a str)>,
+    pub rows: &'a [PermRow<A>],
+}
+
+/// What the user asked of a [`PermPanel`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PermPanelAction<A> {
+    Refresh,
+    /// A row button's action.
+    Row(A),
+}
+
+/// Paint the Settings → Permissions page. Returns the user's request.
+pub fn paint_panel<A: Clone>(
+    ui: &mut egui::Ui,
+    panel: PermPanel<'_, A>,
+) -> Option<PermPanelAction<A>> {
+    let mut action = None;
+    if paint_header(ui, panel.title, panel.blurb, panel.busy, panel.refresh) {
+        action = Some(PermPanelAction::Refresh);
+    }
+    if let Some(err) = panel.error {
+        crate::widgets::status_icon(ui, crate::widgets::Severity::Error, err);
+    }
+    if panel.rows.is_empty() {
+        if let Some(loading) = panel.loading {
+            crate::widgets::loading_line(ui, RichText::new(loading).weak());
+        } else if let Some((title, body)) = panel.empty {
+            let cta = crate::widgets::empty_state(
+                ui,
+                title,
+                Some(body),
+                Some(crate::widgets::EmptyCta::Refresh("Refresh")),
+                None,
+            );
+            if cta == crate::widgets::EmptyStateAction::Primary {
+                action = Some(PermPanelAction::Refresh);
+            }
+        }
+        return action;
+    }
+    paint_rows(ui, panel.rows)
+        .map(PermPanelAction::Row)
+        .or(action)
+}
+
 /// Panel heading: accent title, optional busy spinner, optional Refresh
 /// (`Some(enabled)`), and a one-line blurb. Returns whether Refresh was clicked.
-pub fn paint_header(
+fn paint_header(
     ui: &mut egui::Ui,
     title: &str,
     blurb: &str,
@@ -115,7 +177,7 @@ pub fn paint_header(
 }
 
 /// Paint `rows` as cards. Returns the clicked button's action.
-pub fn paint_rows<A: Clone>(ui: &mut egui::Ui, rows: &[PermRow<A>]) -> Option<A> {
+fn paint_rows<A: Clone>(ui: &mut egui::Ui, rows: &[PermRow<A>]) -> Option<A> {
     let mut clicked = None;
     for row in rows {
         if let Some(a) = paint_row(ui, row) {

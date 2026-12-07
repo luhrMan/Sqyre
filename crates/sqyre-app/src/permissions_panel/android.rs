@@ -2,7 +2,7 @@
 
 use eframe::egui;
 use sqyre_android::{bridge, frames, AndroidError, Projection};
-use sqyre_ui::permissions::{paint_header, PermButton, PermRow, PermStatus};
+use sqyre_ui::permissions::{PermButton, PermPanel, PermPanelAction, PermRow, PermStatus};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Fix {
@@ -61,18 +61,23 @@ impl PermissionsPanel {
         self.refresh_system_rows(opened);
         let recording = screen_recording(frames().projection());
 
-        paint_header(
-            ui,
-            "Android permissions",
-            "Grant these so macros can see the screen, tap, type, and be stopped.",
-            false,
-            None,
-        );
         let rows: Vec<Row> = std::iter::once(recording)
             .chain(self.system_rows.iter().cloned())
             .collect();
-        let clicked = sqyre_ui::permissions::paint_rows(ui, &rows);
-        if let Some(fix) = clicked {
+        let clicked = sqyre_ui::permissions::paint_panel(
+            ui,
+            PermPanel {
+                title: "Android permissions",
+                blurb: "Grant these so macros can see the screen, tap, type, and be stopped.",
+                busy: false,
+                refresh: None,
+                error: None,
+                loading: None,
+                empty: None,
+                rows: &rows,
+            },
+        );
+        if let Some(PermPanelAction::Row(fix)) = clicked {
             let result = match fix {
                 Fix::AllowRecording => {
                     frames().rearm();

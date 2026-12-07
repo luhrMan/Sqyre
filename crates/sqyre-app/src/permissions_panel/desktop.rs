@@ -1,6 +1,6 @@
 //! User Settings → Permissions: background probe + status rows.
 
-use eframe::egui::{self, RichText};
+use eframe::egui;
 use sqyre_hotkeys::{
     open_system_shortcuts, system_shortcuts_configurable, system_shortcuts_status,
     SystemShortcutsStatus,
@@ -9,7 +9,7 @@ use sqyre_probe::{
     build_permission_items, run_probe, PermissionEligibility, PermissionItem, ProbeOptions,
 };
 use sqyre_ui::help::chrome as ht;
-use sqyre_ui::permissions::{paint_header, PermButton, PermRow, PermStatus};
+use sqyre_ui::permissions::{PermButton, PermPanel, PermPanelAction, PermRow, PermStatus};
 use std::sync::mpsc::{self, TryRecvError};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -200,52 +200,34 @@ impl PermissionsPanel {
         let busy = self.running
             || self.refresh_when_capture_ready
             || sqyre_ports::shared_capturer_is_opening();
-        if paint_header(
-            ui,
-            "Desktop permissions",
-            "Grant these so capture, recording, hotkeys, and macro playback work on your session.",
-            busy,
-            Some(!self.running),
-        ) {
-            self.refresh(ctx);
-        }
-
-        if let Some(err) = &self.error {
-            sqyre_ui::widgets::status_icon(ui, sqyre_ui::widgets::Severity::Error, err);
-        }
-
-        if (self.running || self.refresh_when_capture_ready) && self.items.is_empty() {
-            sqyre_ui::widgets::loading_line(
-                ui,
-                RichText::new("Probing screen capture, portals, and input access…").weak(),
-            );
-            return;
-        }
-
-        if self.items.is_empty() && !self.running {
-            let action = sqyre_ui::widgets::empty_state(
-                ui,
-                "No permission data yet",
-                Some("Refresh runs checks for screen capture, portals, and input access."),
-                Some(sqyre_ui::widgets::EmptyCta::Refresh("Refresh")),
-                None,
-            );
-            if action == sqyre_ui::widgets::EmptyStateAction::Primary {
-                self.refresh(ctx);
-            }
-            return;
-        }
-
         let rows: Vec<_> = self.items.iter().map(permission_row).collect();
-        if let Some(action) = sqyre_ui::permissions::paint_rows(ui, &rows) {
+        let probing = self.running || self.refresh_when_capture_ready;
+        let action = sqyre_ui::permissions::paint_panel(
+            ui,
+            PermPanel {
+                title: "Desktop permissions",
+                blurb: "Grant these so capture, recording, hotkeys, and macro playback work on your session.",
+                busy,
+                refresh: Some(!self.running),
+                error: self.error.as_deref(),
+                loading: probing.then_some("Probing screen capture, portals, and input access…"),
+                empty: Some((
+                    "No permission data yet",
+                    "Refresh runs checks for screen capture, portals, and input access.",
+                )),
+                rows: &rows,
+            },
+        );
+        if let Some(action) = action {
             match action {
-                RowAction::ShareScreen => {
+                PermPanelAction::Refresh => self.refresh(ctx),
+                PermPanelAction::Row(RowAction::ShareScreen) => {
                     sqyre_ports::request_portal_screencast_picker();
                     self.refresh_when_capture_ready = true;
                     self.update_live_status();
                     ctx.request_repaint();
                 }
-                RowAction::Revoke => {
+                PermPanelAction::Row(RowAction::Revoke) => {
                     sqyre_ports::revoke_portal_grants();
                     mark_portal_permissions_revoked(&mut self.items);
                     self.update_live_status();
@@ -254,7 +236,7 @@ impl PermissionsPanel {
                     self.refresh_when_capture_ready = false;
                     ctx.request_repaint();
                 }
-                RowAction::SystemShortcuts => {
+                PermPanelAction::Row(RowAction::SystemShortcuts) => {
                     open_system_shortcuts();
                     ctx.request_repaint_after(Duration::from_millis(300));
                 }
