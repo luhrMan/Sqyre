@@ -13,8 +13,8 @@
   `Test: crates/sqyre-app/tests/ui_interaction.rs::command_palette_focuses_search_on_open`
 - the one where a searchable combo opens → search focuses once and keeps the query  
   `Test: crates/sqyre-ui/src/widgets/fields/tests.rs::searchable_combo_focuses_search_once_and_keeps_query`
-- hint-labeled edits expose the hint as AccessKit name (tag draft / DE header / search)  
-  `Test: crates/sqyre-ui/src/widgets/fields/tests.rs::hint_labeled_text_edit_exposes_hint_as_accesskit_name`
+- every `widgets::TextEdit` with a hint exposes the hint as its AccessKit name (tag draft / DE header / search)  
+  `Test: crates/sqyre-ui/src/widgets/fields/tests.rs::text_edit_hint_is_accesskit_name`
 
 ## Questions
 
