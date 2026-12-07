@@ -100,7 +100,7 @@ pub(super) fn paint_image_search_extras(
         &d.tag_priority,
     );
     let mut tip_hovered = false;
-    let pastel = crate::theme::action_color(ui.ctx(), action.type_key(), is_dark);
+    let pastel = crate::theme::action_color(ui.ctx(), action.action_type(), is_dark);
     let _thumb_gap = egui::vec2(TARGET_THUMB_GAP, ui.spacing().item_spacing.y);
     {
         let count_pill = paint_pill(

@@ -1,45 +1,34 @@
 //! Blank action factories for the Add Action picker.
 
-use crate::{action_type_table, Action, ActionKind};
+use crate::{action_type_table, Action, ActionKind, ActionType};
 
-/// One picker entry: label, type key, category, and a fresh blank [`Action`].
-#[derive(Debug, Clone)]
+/// One picker entry: label and type.
+#[derive(Debug, Clone, Copy)]
 pub struct ActionTemplate {
     pub label: &'static str,
-    pub action_type: &'static str,
-    /// Prototype resolved when the list is built, so [`Self::create`] cannot
-    /// fail on a taxonomy row that has no matching [`ActionKind`].
-    kind: ActionKind,
+    pub action_type: ActionType,
 }
 
 impl ActionTemplate {
     pub fn create(&self) -> Action {
-        Action::new(self.kind.clone())
+        blank_action(self.action_type)
     }
 }
 
-/// All addable action kinds for the picker ([`ACTION_KIND_COUNT`]; Calculate folded into Set).
-///
-/// A taxonomy row whose type key has no [`ActionKind`] is skipped rather than
-/// panicking later in the picker; `templates_cover_all_kinds` fails loudly if
-/// the table and [`ActionKind::from_type_key`] ever drift apart.
+/// All addable action kinds for the picker, in taxonomy order.
 pub fn action_templates() -> Vec<ActionTemplate> {
     action_type_table()
         .iter()
-        .filter_map(|m| {
-            Some(ActionTemplate {
-                label: m.label,
-                action_type: m.type_key,
-                kind: ActionKind::from_type_key(m.type_key)?,
-            })
+        .map(|m| ActionTemplate {
+            label: m.label,
+            action_type: m.action_type,
         })
         .collect()
 }
 
-/// Build a blank action with a fresh UID for the given type key.
-pub fn blank_action(action_type: &str) -> Option<Action> {
-    let kind = ActionKind::from_type_key(action_type)?;
-    Some(Action::new(kind))
+/// A blank action of `action_type` with a fresh UID.
+pub fn blank_action(action_type: ActionType) -> Action {
+    Action::new(ActionKind::blank(action_type))
 }
 
 /// Convenience for tests: wrap a kind with a fresh id.
@@ -61,7 +50,7 @@ macro_rules! test_action {
 mod tests {
     use super::*;
     use crate::{
-        action_type_label, PressState, ScalarValue, WaitMode, ACTION_KIND_COUNT, CELL_COORDINATES,
+        PressState, ScalarValue, WaitMode, ACTION_KIND_COUNT, CELL_COORDINATES,
         DEFAULT_SEARCH_AREA, DEFAULT_SMOOTH_LOW, DEFAULT_WAIT_TIME_MS, GENERAL_PROGRAM,
         IMAGE_SEARCH_REFERENCE, PROGRAM_DELIMITER,
     };
@@ -76,35 +65,21 @@ mod tests {
         );
         for tmpl in &t {
             let a = tmpl.create();
-            assert_eq!(a.type_key(), tmpl.action_type);
+            assert_eq!(a.action_type(), tmpl.action_type);
             assert!(!a.id.is_root());
-            assert_ne!(
-                action_type_label(tmpl.action_type),
-                "Unknown",
-                "template {:?} missing from taxonomy",
-                tmpl.action_type
-            );
         }
     }
 
     #[test]
-    fn every_blank_maps_back_to_taxonomy() {
-        for m in action_type_table() {
-            let a = blank_action(m.type_key).expect("taxonomy row must have blank_kind");
-            assert_eq!(a.type_key(), m.type_key);
-            assert_eq!(action_type_label(a.type_key()), m.label);
+    fn every_blank_is_its_own_type() {
+        for &t in ActionType::ALL {
+            assert_eq!(blank_action(t).action_type(), t);
         }
-    }
-
-    #[test]
-    fn blank_unknown_is_none() {
-        assert!(blank_action("calculate").is_none());
-        assert!(blank_action("nope").is_none());
     }
 
     #[test]
     fn blank_wait_defaults_to_one_second() {
-        let a = blank_action("wait").unwrap();
+        let a = blank_action(ActionType::Wait);
         match a.kind {
             ActionKind::Wait { mode, time, .. } => {
                 assert_eq!(mode, WaitMode::Timed);
@@ -116,7 +91,7 @@ mod tests {
 
     #[test]
     fn blank_move_has_expected_defaults() {
-        let a = blank_action("move").unwrap();
+        let a = blank_action(ActionType::Move);
         match a.kind {
             ActionKind::Move {
                 smooth, smooth_low, ..
@@ -143,13 +118,17 @@ mod tests {
 
     #[test]
     fn blank_detection_kinds_seed_move_to_match() {
-        for key in ["imagesearch", "ocr", "findpixel"] {
-            let a = blank_action(key).unwrap();
+        for key in [
+            ActionType::ImageSearch,
+            ActionType::Ocr,
+            ActionType::FindPixel,
+        ] {
+            let a = blank_action(key);
             let (search_area, subs) = match &a.kind {
                 ActionKind::ImageSearch(d) => (&d.search_area, &d.detection.subactions),
                 ActionKind::Ocr(d) => (&d.search_area, &d.detection.subactions),
                 ActionKind::FindPixel(d) => (&d.search_area, &d.detection.subactions),
-                other => panic!("expected detection kind for {key}, got {other:?}"),
+                other => panic!("expected detection kind for {key:?}, got {other:?}"),
             };
             assert_eq!(
                 search_area.as_str(),
@@ -161,7 +140,7 @@ mod tests {
 
     #[test]
     fn blank_foreachcell_seeds_move_to_cell() {
-        let a = blank_action("foreachcell").unwrap();
+        let a = blank_action(ActionType::ForEachCell);
         match &a.kind {
             ActionKind::ForEachCell { subactions, .. } => {
                 assert_seeded_move(subactions, CELL_COORDINATES);
@@ -172,14 +151,14 @@ mod tests {
 
     #[test]
     fn blank_click_and_key_default_to_tap() {
-        let click = blank_action("click").unwrap();
+        let click = blank_action(ActionType::Click);
         match click.kind {
             ActionKind::Click { state, .. } => assert_eq!(state, PressState::Tap),
             other => panic!("expected Click, got {other:?}"),
         }
         assert!(click.matching_release().is_none());
 
-        let key = blank_action("key").unwrap();
+        let key = blank_action(ActionType::Key);
         match key.kind {
             ActionKind::Key { state, .. } => assert_eq!(state, PressState::Tap),
             other => panic!("expected Key, got {other:?}"),
@@ -192,7 +171,7 @@ mod tests {
         use crate::{
             NavOutputs, NAV_VAR_ATLAS, NAV_VAR_COL, NAV_VAR_COLLECTION, NAV_VAR_REF, NAV_VAR_ROW,
         };
-        let a = blank_action("navigateselect").unwrap();
+        let a = blank_action(ActionType::NavigateSelect);
         match a.kind {
             ActionKind::NavigateSelect(data) => {
                 assert_eq!(data.inputs.atlas, NAV_VAR_ATLAS);

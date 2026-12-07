@@ -8,8 +8,8 @@ use crate::error::{ExecError, FlowSignal, Result};
 use crate::navigate::{execute_navigate_key, execute_navigate_select};
 use crate::search::{execute_find_pixel, execute_image_search, execute_ocr};
 use sqyre_domain::{
-    action_type_label, Action, ActionId, ActionKind, LoopJumpMode, Macro, MouseButton, PressState,
-    ScalarValue, WaitMode,
+    Action, ActionId, ActionKind, LoopJumpMode, Macro, MouseButton, PressState, ScalarValue,
+    WaitMode,
 };
 use sqyre_ports::{clear_highlights, highlight_cursor};
 use std::collections::BTreeSet;
@@ -60,7 +60,7 @@ pub fn execute_macro_with(macro_: &mut Macro, deps: ExecDeps<'_>) -> Result<()> 
 fn action_headline(action: &Action) -> String {
     format!(
         "{}: {}",
-        action_type_label(action.type_key()),
+        action.action_type().label(),
         action.display_name()
     )
 }
@@ -105,7 +105,7 @@ fn apply_delay(exec: &mut Executor<'_>, action: &Action, macro_: &Macro) -> Resu
     if macro_.global_delay > 0 {
         exec.interruptible_sleep(macro_.global_delay)?;
     }
-    match sqyre_domain::action_delay_class(action.type_key()) {
+    match action.action_type().delay_class() {
         sqyre_domain::DelayClass::Keyboard if macro_.keyboard_delay > 0 => {
             exec.interruptible_sleep(macro_.keyboard_delay)?;
         }

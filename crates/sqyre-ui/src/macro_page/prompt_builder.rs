@@ -499,7 +499,7 @@ pub(crate) fn collect_suggestions(macros: &[Macro], catalog: CatalogView<'_>) ->
         out.push(Suggestion {
             kind: SuggestionKind::Action,
             label: meta.label.to_string(),
-            insert: format!("@action:{}", meta.type_key),
+            insert: format!("@action:{}", meta.action_type.key()),
             hint: meta.description.to_string(),
         });
     }
@@ -680,7 +680,9 @@ pub(crate) fn build_prompt(user_nl: &str, macros: &[Macro], catalog: CatalogView
     for meta in action_type_table() {
         out.push_str(&format!(
             "- `{}` ({}) — {}\n",
-            meta.type_key, meta.label, meta.description
+            meta.action_type.key(),
+            meta.label,
+            meta.description
         ));
     }
 
@@ -833,9 +835,7 @@ Return ONLY the macro YAML document, starting with `name:`."#;
 #[cfg(test)]
 mod tests {
     use super::*;
-    use sqyre_domain::{
-        root_loop, Action, ActionKind, ScalarValue, GENERAL_PROGRAM, WIRE_TYPE_KEYS,
-    };
+    use sqyre_domain::{root_loop, Action, ActionKind, ScalarValue, GENERAL_PROGRAM};
     use sqyre_persist::{
         ensure_general_program, ProgramCatalog, ProgramItem, ProgramPoint, ProgramSearchArea,
     };
@@ -934,7 +934,7 @@ mod tests {
             &macros,
             CatalogView::from(&cat),
         );
-        for key in WIRE_TYPE_KEYS {
+        for key in sqyre_domain::ActionType::ALL.iter().map(|t| t.key()) {
             assert!(
                 prompt.contains(&format!("`{key}`")),
                 "missing wire key {key} in prompt"

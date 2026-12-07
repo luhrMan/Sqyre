@@ -421,7 +421,7 @@ const MACRO_FIELDS: &[WireField] = &[
     f!("variables", WireFieldKind::ObjectList, VARIABLE_DECL_FIELDS),
 ];
 
-/// Descriptors for every wire action type (same order as [`WIRE_TYPE_KEYS`]).
+/// Descriptors for every wire action type (same order as [`crate::ActionType::ALL`]).
 pub const ACTION_WIRE_DESCS: &[ActionWireDesc] = &[
     ActionWireDesc {
         type_key: "loop",
@@ -757,15 +757,16 @@ pub fn assert_enum_tables_match_domain() {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::WIRE_TYPE_KEYS;
+    use crate::ActionType;
 
     #[test]
     fn every_wire_type_has_exactly_one_desc() {
-        assert_eq!(ACTION_WIRE_DESCS.len(), WIRE_TYPE_KEYS.len());
-        for key in WIRE_TYPE_KEYS {
+        assert_eq!(ACTION_WIRE_DESCS.len(), ActionType::ALL.len());
+        for t in ActionType::ALL {
+            let key = t.key();
             let matches: Vec<_> = ACTION_WIRE_DESCS
                 .iter()
-                .filter(|d| d.type_key == *key)
+                .filter(|d| d.type_key == key)
                 .collect();
             assert_eq!(matches.len(), 1, "type {key}");
         }
@@ -777,9 +778,9 @@ mod tests {
         let one_of = schema["$defs"]["action"]["oneOf"]
             .as_array()
             .expect("oneOf");
-        assert_eq!(one_of.len(), WIRE_TYPE_KEYS.len());
-        for (i, key) in WIRE_TYPE_KEYS.iter().enumerate() {
-            assert_eq!(one_of[i]["properties"]["type"]["const"], *key);
+        assert_eq!(one_of.len(), ActionType::ALL.len());
+        for (i, t) in ActionType::ALL.iter().enumerate() {
+            assert_eq!(one_of[i]["properties"]["type"]["const"], t.key());
             assert_eq!(one_of[i]["additionalProperties"], false);
         }
         assert_eq!(schema["additionalProperties"], false);

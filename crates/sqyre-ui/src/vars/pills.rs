@@ -11,12 +11,13 @@ use sqyre_validate::EntryValidation;
 use crate::theme::{contrast_fg, paint_galley_centered, rgba};
 use crate::vars::VarTheme;
 use crate::widgets::pill::{pill_width, Pill, NESTED_PAD, PILL_PAD, PILL_RADIUS};
+use sqyre_domain::ActionType;
 
 const VAR_AC_LIMIT: usize = 12;
 
-fn nested_fill(ctx: &egui::Context, unknown: bool, is_dark: bool) -> Color32 {
+fn nested_fill(unknown: bool, is_dark: bool) -> Color32 {
     if unknown {
-        crate::theme::action_color(ctx, "warning", is_dark)
+        crate::theme::warning_color(is_dark)
     } else {
         rgba(nested_var_ref_color(is_dark))
     }
@@ -40,7 +41,7 @@ pub(crate) fn paint_nested_var_chip(
     is_dark: bool,
 ) -> egui::Response {
     let unknown = !is_known_variable(known, name);
-    let fill = nested_fill(ui.ctx(), unknown, is_dark);
+    let fill = nested_fill(unknown, is_dark);
     let shown = Pill::new(name.trim(), fill).nested().show(ui);
     ui.interact(
         shown.rect,
@@ -124,12 +125,12 @@ fn outer_frame(
 pub(crate) fn paint_value_pill(
     ui: &mut egui::Ui,
     text: &str,
-    action_type: &str,
+    action_type: ActionType,
     known: &KnownVariableNames,
     is_dark: bool,
 ) -> egui::Response {
     let fill = if text == sqyre_domain::CoordinateRef::UNSET_LABEL {
-        crate::theme::action_color(ui.ctx(), "warning", is_dark)
+        crate::theme::warning_color(is_dark)
     } else {
         crate::theme::action_color(ui.ctx(), action_type, is_dark)
     };
@@ -156,7 +157,7 @@ pub(crate) fn paint_variable_name_pill(
     ui: &mut egui::Ui,
     label: &str,
     var_name: &str,
-    action_type: &str,
+    action_type: ActionType,
     known: &KnownVariableNames,
     is_dark: bool,
 ) -> egui::Response {
@@ -178,7 +179,7 @@ pub(crate) fn paint_variable_name_pill(
 
 pub(crate) fn paint_summary_pill_limited(
     ui: &mut egui::Ui,
-    action_type: &str,
+    action_type: ActionType,
     pill: &SummaryPill,
     known: &KnownVariableNames,
     is_dark: bool,
@@ -204,7 +205,7 @@ pub(crate) fn paint_summary_pill_limited(
 
 pub(crate) fn paint_summary_pill_tip(
     ui: &mut egui::Ui,
-    action_type: &str,
+    action_type: ActionType,
     pill: &SummaryPill,
     known: &KnownVariableNames,
     is_dark: bool,
@@ -242,12 +243,12 @@ pub(crate) fn paint_summary_pill_tip(
 
 fn summary_fill(
     ctx: &egui::Context,
-    action_type: &str,
+    action_type: ActionType,
     pill: &SummaryPill,
     is_dark: bool,
 ) -> Color32 {
     if pill.text == sqyre_domain::CoordinateRef::UNSET_LABEL {
-        crate::theme::action_color(ctx, "warning", is_dark)
+        crate::theme::warning_color(is_dark)
     } else {
         crate::theme::action_color(ctx, action_type, is_dark)
     }
@@ -1169,14 +1170,21 @@ mod tests {
         let ctx = egui::Context::default();
         let known = known_variable_set(["count"]);
         ctx.run_ui(egui::RawInput::default(), |ui| {
-            paint_value_pill(ui, "1+{count}", "setvariable", &known, false);
-            paint_variable_name_pill(ui, "Variable", "count", "setvariable", &known, false);
+            paint_value_pill(ui, "1+{count}", ActionType::SetVariable, &known, false);
+            paint_variable_name_pill(
+                ui,
+                "Variable",
+                "count",
+                ActionType::SetVariable,
+                &known,
+                false,
+            );
             paint_nested_var_chip(ui, "missing", &known, false);
             let pill = SummaryPill {
                 text: "{step}".into(),
                 prefix: None,
             };
-            paint_summary_pill_tip(ui, "setvariable", &pill, &known, true);
+            paint_summary_pill_tip(ui, ActionType::SetVariable, &pill, &known, true);
         })
         .drop_without_applying_deltas();
     }
@@ -1199,8 +1207,15 @@ mod tests {
             ctx.run_ui(egui::RawInput::default(), |ui| {
                 let row_h = crate::layout::metrics::row_height(ui);
                 ui.horizontal(|ui| {
-                    let value = paint_value_pill(ui, "{count}", "click", &known, true);
-                    let name = paint_variable_name_pill(ui, "Var", "count", "click", &known, true);
+                    let value = paint_value_pill(ui, "{count}", ActionType::Click, &known, true);
+                    let name = paint_variable_name_pill(
+                        ui,
+                        "Var",
+                        "count",
+                        ActionType::Click,
+                        &known,
+                        true,
+                    );
                     for pill in [value, name] {
                         assert!(
                             pill.rect.height() <= row_h + 0.01,
@@ -1220,10 +1235,18 @@ mod tests {
         let known = known_variable_set(["foundY"]);
         ctx.run_ui(egui::RawInput::default(), |ui| {
             ui.horizontal(|ui| {
-                let name =
-                    paint_variable_name_pill(ui, "Variable", "foundY", "setvariable", &known, true);
-                let plain = paint_value_pill(ui, "foundY -10", "setvariable", &known, true);
-                let with_ref = paint_value_pill(ui, "{foundY} -10", "setvariable", &known, true);
+                let name = paint_variable_name_pill(
+                    ui,
+                    "Variable",
+                    "foundY",
+                    ActionType::SetVariable,
+                    &known,
+                    true,
+                );
+                let plain =
+                    paint_value_pill(ui, "foundY -10", ActionType::SetVariable, &known, true);
+                let with_ref =
+                    paint_value_pill(ui, "{foundY} -10", ActionType::SetVariable, &known, true);
                 for (label, value) in [("plain", plain), ("ref", with_ref)] {
                     assert!(
                         (name.rect.height() - value.rect.height()).abs() < 0.5,
@@ -1271,7 +1294,7 @@ mod tests {
             };
             let out = ctx.run_ui(input, |ui| {
                 // Unconstrained reference: segmented expression pill height.
-                ref_h = paint_value_pill(ui, &expr.text, "setvariable", &known, true)
+                ref_h = paint_value_pill(ui, &expr.text, ActionType::SetVariable, &known, true)
                     .rect
                     .height();
                 ui.set_width(tip_w);
@@ -1296,7 +1319,13 @@ mod tests {
                             spacer_max_y = spacer.rect.max.y;
                             let painted = crate::layout::wrap_unit(ui, |ui| {
                                 crate::layout::with_interact_height(ui, prev_h, |ui| {
-                                    paint_summary_pill_tip(ui, "setvariable", &expr, &known, true)
+                                    paint_summary_pill_tip(
+                                        ui,
+                                        ActionType::SetVariable,
+                                        &expr,
+                                        &known,
+                                        true,
+                                    )
                                 })
                             })
                             .inner;

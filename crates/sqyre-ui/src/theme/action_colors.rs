@@ -1,8 +1,9 @@
 //! Action category colors per egui context: the built-in pastels with the
 //! user's Settings → Appearance overrides applied.
 
-use crate::model::{default_action_pastel_color, ActionColorOverrides};
+use crate::model::{default_category_pastel, warning_pastel, ActionColorOverrides};
 use egui::Color32;
+use sqyre_domain::ActionType;
 use sqyre_persist::ActionColorPrefs;
 use std::sync::Arc;
 
@@ -16,13 +17,23 @@ pub(crate) fn set_action_colors(ctx: &egui::Context, prefs: &ActionColorPrefs) {
     ctx.data_mut(|d| d.insert_temp(overrides_id(), overrides));
 }
 
-/// Category pastel for `action_type` on `ctx`, with the installed overrides.
-pub(crate) fn action_color(ctx: &egui::Context, action_type: &str, is_dark: bool) -> Color32 {
+/// Pastel of color category `color_key` on `ctx`, with the installed overrides.
+pub(crate) fn category_color(ctx: &egui::Context, color_key: &str, is_dark: bool) -> Color32 {
     let rgba = match ctx.data(|d| d.get_temp::<Arc<ActionColorOverrides>>(overrides_id())) {
-        Some(overrides) => overrides.pastel(action_type, is_dark),
-        None => default_action_pastel_color(action_type, is_dark),
+        Some(overrides) => overrides.pastel(color_key, is_dark),
+        None => default_category_pastel(color_key, is_dark),
     };
     super::rgba(rgba)
+}
+
+/// Pastel of `action_type`'s color category on `ctx`.
+pub(crate) fn action_color(ctx: &egui::Context, action_type: ActionType, is_dark: bool) -> Color32 {
+    category_color(ctx, action_type.color_key(), is_dark)
+}
+
+/// Fill for unset/unknown values (never overridden).
+pub(crate) fn warning_color(is_dark: bool) -> Color32 {
+    super::rgba(warning_pastel(is_dark))
 }
 
 #[cfg(test)]
@@ -38,17 +49,20 @@ mod tests {
         let plain = egui::Context::default();
         set_action_colors(&styled, &prefs);
         assert_eq!(
-            action_color(&styled, "click", false),
+            action_color(&styled, ActionType::Click, false),
             Color32::from_rgb(0x11, 0x22, 0x33)
         );
         assert_eq!(
-            action_color(&plain, "click", false),
-            super::super::rgba(default_action_pastel_color("click", false))
+            action_color(&plain, ActionType::Click, false),
+            super::super::rgba(default_category_pastel(
+                ACTION_COLOR_KEY_MOUSE_KEYBOARD,
+                false
+            ))
         );
         set_action_colors(&styled, &ActionColorPrefs::default());
         assert_eq!(
-            action_color(&styled, "click", false),
-            action_color(&plain, "click", false)
+            action_color(&styled, ActionType::Click, false),
+            action_color(&plain, ActionType::Click, false)
         );
     }
 }

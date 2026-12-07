@@ -8,8 +8,7 @@ use crate::ctx::{Executor, RunChildrenFn};
 use crate::error::{ExecError, Result};
 use crate::log_draw::{draw_rect_rgb, scale_rect_for_log};
 use sqyre_domain::{
-    action_type_label, cell_containing, Action, ActionKind, CellSelection, Macro, OcrData,
-    ScalarValue,
+    cell_containing, Action, ActionKind, CellSelection, Macro, OcrData, ScalarValue,
 };
 use sqyre_match::ImageBuf;
 use sqyre_ports::{CollectionArea, FindContext, ImageAnnotation, LogFind};
@@ -43,7 +42,7 @@ pub(crate) fn execute_ocr(
         ..
     } = d.as_ref();
     let action_id = action.id;
-    let label = action_type_label(action.type_key());
+    let label = action.action_type().label();
     let resolved_target =
         crate::resolve::resolve_text(target, macro_).unwrap_or_else(|_| target.clone());
     let ocr_params = OcrRunParams {

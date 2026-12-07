@@ -20,7 +20,7 @@ use crate::workspace::Workspace;
 use crate::SqyreApp;
 use eframe::egui;
 use parking_lot::Mutex;
-use sqyre_domain::{blank_action, Action, ActionKind, Macro};
+use sqyre_domain::{blank_action, Action, ActionKind, ActionType, Macro};
 use sqyre_hotkeys::{HotkeyService, MacroRecordBridge, NullHotkeys, ScreenClickBridge};
 #[cfg(feature = "native-runtime")]
 use sqyre_overlay::MacroOverlay;
@@ -42,11 +42,11 @@ const DOCS_EDITOR_TABS: &[(&str, EditorTab)] = &[
     ("overlay", EditorTab::Overlay),
 ];
 
-fn find_action(macro_: &Macro, type_key: &str) -> Option<Action> {
+fn find_action(macro_: &Macro, action_type: ActionType) -> Option<Action> {
     let mut found = None;
     for child in macro_.root.children() {
         child.walk(&mut |action| {
-            if found.is_none() && action.type_key() == type_key {
+            if found.is_none() && action.action_type() == action_type {
                 found = Some(action.clone());
             }
         });
@@ -356,26 +356,28 @@ impl SqyreApp {
             .open_macro_right(crate::app_shell::MacroRight::Variables);
     }
 
-    pub fn open_action_editor_for_tests(&mut self, type_key: &str) {
+    pub fn open_action_editor_for_tests(&mut self, action_type: ActionType) {
         let macro_idx = self.workspace.selected_macro;
-        let mut action = find_action(&self.workspace.macros[macro_idx], type_key);
+        let mut action = find_action(&self.workspace.macros[macro_idx], action_type);
         if action.is_none() {
-            let blank = blank_action(type_key)
-                .unwrap_or_else(|| panic!("unknown action type key: {type_key}"));
+            let blank = blank_action(action_type);
             let macro_ = &mut self.workspace.macros[macro_idx];
-            if matches!(type_key, "loopjump" | "navigateselect") {
+            if matches!(
+                action_type,
+                ActionType::LoopJump | ActionType::NavigateSelect
+            ) {
                 let loop_idx = macro_
                     .root
                     .children()
                     .iter()
-                    .position(|child| child.type_key() == "loop");
+                    .position(|child| child.action_type() == ActionType::Loop);
                 if let Some(loop_idx) = loop_idx {
                     macro_.root.children_mut().unwrap()[loop_idx]
                         .children_mut()
                         .expect("loop action has children")
                         .push(blank.clone());
                 } else {
-                    let mut parent = blank_action("loop").expect("loop action");
+                    let mut parent = blank_action(ActionType::Loop);
                     parent
                         .children_mut()
                         .expect("loop action has children")

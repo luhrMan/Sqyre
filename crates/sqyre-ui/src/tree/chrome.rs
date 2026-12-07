@@ -7,9 +7,7 @@ use crate::model::{ActionDisplay, SummaryPill};
 use crate::theme::tokens;
 use crate::vars::VarTheme;
 use egui::{self, Color32, Sense, Stroke, Vec2};
-use sqyre_domain::{
-    action_type_label, parse_hex_color, Action, ActionId, ActionKind, KnownVariableNames,
-};
+use sqyre_domain::{parse_hex_color, Action, ActionId, ActionKind, KnownVariableNames};
 use sqyre_persist::CatalogView;
 use std::collections::HashMap;
 
@@ -189,9 +187,9 @@ pub(crate) fn paint_action_icon(
     is_dark: bool,
     visually_disabled: bool,
 ) -> egui::Response {
-    let type_key = action.type_key();
-    let label = action_type_label(type_key);
-    let pastel = crate::theme::action_color(ui.ctx(), type_key, is_dark);
+    let action_type = action.action_type();
+    let label = action_type.label();
+    let pastel = crate::theme::action_color(ui.ctx(), action_type, is_dark);
     let font = egui::TextStyle::Small.resolve(ui.style());
     let size = Vec2::splat(type_badge_side(ui));
     let (rect, resp) = ui.allocate_exact_size(size, Sense::hover());
@@ -293,7 +291,7 @@ pub(crate) fn paint_summary_pill_cell(
                 if view_tip {
                     crate::vars::pills::paint_summary_pill_tip(
                         ui,
-                        action.type_key(),
+                        action.action_type(),
                         pill,
                         theme.known_vars,
                         theme.is_dark,
@@ -302,7 +300,7 @@ pub(crate) fn paint_summary_pill_cell(
                     let budget = (ui.clip_rect().right() - ui.cursor().left()).max(0.0);
                     crate::vars::pills::paint_summary_pill_limited(
                         ui,
-                        action.type_key(),
+                        action.action_type(),
                         pill,
                         theme.known_vars,
                         theme.is_dark,
@@ -1190,7 +1188,7 @@ mod tests {
                     picked: RowAction::None,
                 },
             );
-        let label = format!("{} (disabled)", action_type_label("wait"));
+        let label = format!("{} (disabled)", sqyre_domain::ActionType::Wait.label());
         open_row_menu(&mut harness, &label);
         assert!(harness.query_by_label(MENU_ENABLE).is_none());
         harness.get_by_label(MENU_DISABLE).click_accesskit();
@@ -1271,7 +1269,7 @@ mod tests {
         let mut action = Action::new(ActionKind::timed_wait(ScalarValue::Int(1)));
         action.disabled = true;
         let mut harness = menu_harness(action);
-        let label = format!("{} (disabled)", action_type_label("wait"));
+        let label = format!("{} (disabled)", sqyre_domain::ActionType::Wait.label());
         open_row_menu(&mut harness, &label);
         assert!(harness.query_by_label(MENU_DISABLE).is_none());
         harness.get_by_label(MENU_ENABLE).click_accesskit();

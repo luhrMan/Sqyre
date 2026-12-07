@@ -1,8 +1,8 @@
 //! Display params and tree summary pills for actions.
 
 use sqyre_domain::{
-    action_type_label, Action, ActionKind, ConditionClause, ConditionOperator, CoordinateRef,
-    LoopJumpMode, MatchMode, RepeatMode, ScalarValue, WaitMode, WaitTilFoundConfig, EMPTY_NOT_SET,
+    Action, ActionKind, ConditionClause, ConditionOperator, CoordinateRef, LoopJumpMode, MatchMode,
+    RepeatMode, ScalarValue, WaitMode, WaitTilFoundConfig, EMPTY_NOT_SET,
 };
 
 /// One display parameter.
@@ -193,7 +193,7 @@ impl ActionDisplay for Action {
 
     fn display_params_for_tree(&self) -> Vec<DisplayParam> {
         let params = self.display_params();
-        if self.type_key() != "imagesearch" {
+        if self.action_type() != sqyre_domain::ActionType::ImageSearch {
             return params;
         }
         params
@@ -238,10 +238,7 @@ trait ActionKindDisplay {
 impl ActionKindDisplay for ActionKind {
     fn display_params(&self) -> Vec<DisplayParam> {
         // User-visible Type always uses taxonomy labels; wire keys stay serde-only.
-        let mut params = vec![DisplayParam::new(
-            "Type",
-            action_type_label(self.type_key()),
-        )];
+        let mut params = vec![DisplayParam::new("Type", self.action_type().label())];
         match self {
             Self::Wait {
                 mode: WaitMode::Timed,

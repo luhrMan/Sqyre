@@ -1,13 +1,11 @@
 //! Single registry for ActionKind wire `type` strings.
 //!
-//! Generates serde discriminant tags, [`ActionKind::type_key`], and
-//! [`WIRE_TYPE_KEYS`] so those cannot drift apart.
+//! Generates serde discriminant tags, the fieldless [`ActionType`] (with its
+//! wire keys), and [`ActionKind::action_type`] / [`ActionKind::type_key`] so
+//! those cannot drift apart.
 
 use super::ActionKind;
 use serde::{Deserialize, Serialize};
-
-/// Wire `type` keys in enum / serde order (not picker order).
-pub const WIRE_TYPE_KEYS: &[&str] = WIRE_TYPE_KEYS_INNER;
 
 macro_rules! define_action_wire_keys {
     (
@@ -37,19 +35,55 @@ macro_rules! define_action_wire_keys {
             }
         )*
 
-        const WIRE_TYPE_KEYS_INNER: &[&str] = &[
-            $($fkey,)+
-            $($nkey,)+
-            $($ukey,)*
-        ];
+        /// Which [`ActionKind`] variant an action is, without its fields: the
+        /// key for taxonomy metadata (label, icon, color, delay class).
+        #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+        pub enum ActionType {
+            $($Fields,)+
+            $($Newtype,)+
+            $($Unit,)*
+        }
 
-        impl ActionKind {
-            pub fn type_key(&self) -> &'static str {
+        impl ActionType {
+            /// Every type, in wire order (not picker order).
+            pub const ALL: &'static [ActionType] = &[
+                $(Self::$Fields,)+
+                $(Self::$Newtype,)+
+                $(Self::$Unit,)*
+            ];
+
+            /// Wire `type` string.
+            pub fn key(self) -> &'static str {
                 match self {
-                    $(Self::$Fields { .. } => $fkey,)+
-                    $(Self::$Newtype(_) => $nkey,)+
+                    $(Self::$Fields => $fkey,)+
+                    $(Self::$Newtype => $nkey,)+
                     $(Self::$Unit => $ukey,)*
                 }
+            }
+
+            /// Type for a wire `type` string.
+            pub fn from_key(key: &str) -> Option<Self> {
+                match key {
+                    $($fkey => Some(Self::$Fields),)+
+                    $($nkey => Some(Self::$Newtype),)+
+                    $($ukey => Some(Self::$Unit),)*
+                    _ => None,
+                }
+            }
+        }
+
+        impl ActionKind {
+            pub fn action_type(&self) -> ActionType {
+                match self {
+                    $(Self::$Fields { .. } => ActionType::$Fields,)+
+                    $(Self::$Newtype(_) => ActionType::$Newtype,)+
+                    $(Self::$Unit => ActionType::$Unit,)*
+                }
+            }
+
+            /// Wire `type` string of this kind.
+            pub fn type_key(&self) -> &'static str {
+                self.action_type().key()
             }
         }
     };

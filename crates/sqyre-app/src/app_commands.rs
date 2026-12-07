@@ -8,10 +8,8 @@ impl SqyreApp {
     /// Dispatch a shell command from the palette, toolbar, or shortcuts.
     pub(crate) fn run_command(&mut self, ctx: &egui::Context, kind: CommandKind) {
         match kind {
-            CommandKind::AddAction { type_key } => {
-                let Some(action) = self.add_action_picker.create_action(&type_key) else {
-                    return;
-                };
+            CommandKind::AddAction { action_type } => {
+                let action = self.add_action_picker.create_action(action_type);
                 let anchor = ctx
                     .pointer_interact_pos()
                     .unwrap_or_else(|| ctx.content_rect().center());

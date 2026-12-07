@@ -437,7 +437,8 @@ pub fn paint_action_toolbar(ui: &mut egui::Ui, cx: ActionToolbarCtx<'_>) -> Acti
             out.record = true;
         }
         // Light-theme variables pastel reads better as a glyph on dark chrome.
-        let vars_color = crate::theme::action_color(ui.ctx(), "setvariable", false);
+        let vars_color =
+            crate::theme::action_color(ui.ctx(), sqyre_domain::ActionType::SetVariable, false);
         command(
             ui,
             "x",

@@ -246,11 +246,11 @@ fn setup_scene(app: &mut sqyre_app::SqyreApp, scene: &str) {
         "delay_dialog" => app.open_delay_dialog_for_tests(),
         "edit_imagesearch_stress" => {
             app.apply_stress_fixture_for_tests();
-            app.open_action_editor_for_tests("imagesearch");
+            app.open_action_editor_for_tests(sqyre_domain::ActionType::ImageSearch);
         }
         "edit_type_stress" => {
             app.apply_stress_fixture_for_tests();
-            app.open_action_editor_for_tests("type");
+            app.open_action_editor_for_tests(sqyre_domain::ActionType::Type);
         }
         _ if scene.starts_with("settings_") => {
             let section = scene.strip_prefix("settings_").unwrap();
@@ -276,7 +276,9 @@ fn setup_scene(app: &mut sqyre_app::SqyreApp, scene: &str) {
         }
         _ if scene.starts_with("edit_") => {
             let type_key = scene.strip_prefix("edit_").unwrap();
-            app.open_action_editor_for_tests(type_key);
+            let action_type = sqyre_domain::ActionType::from_key(type_key)
+                .unwrap_or_else(|| panic!("unknown action type in scene {scene}"));
+            app.open_action_editor_for_tests(action_type);
         }
         _ => panic!("unknown layout scene: {scene}"),
     }

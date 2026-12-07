@@ -263,13 +263,13 @@ mod tests {
         );
         for tmpl in templates {
             let action = tmpl.create();
-            assert_eq!(action.type_key(), tmpl.action_type);
+            assert_eq!(action.action_type(), tmpl.action_type);
             let encoded = action_to_map(&action).unwrap();
             let decoded = action_from_map(&encoded).unwrap();
             assert_eq!(
-                decoded.type_key(),
+                decoded.action_type(),
                 tmpl.action_type,
-                "type_key mismatch for {}",
+                "type mismatch for {:?}",
                 tmpl.action_type
             );
             let reencoded = action_to_map(&decoded).unwrap();
@@ -277,7 +277,7 @@ mod tests {
             assert_eq!(
                 kind_ignoring_ids(decoded),
                 kind_ignoring_ids(redecoded),
-                "encode/decode not idempotent for {}",
+                "encode/decode not idempotent for {:?}",
                 tmpl.action_type
             );
         }
@@ -544,7 +544,10 @@ searcharea: Game~Arena
         );
         assert_eq!(action_from_map(&map).unwrap().kind, action.kind);
 
-        let named = action_to_map(&sqyre_domain::blank_action("focuswindow").unwrap()).unwrap();
+        let named = action_to_map(&sqyre_domain::blank_action(
+            sqyre_domain::ActionType::FocusWindow,
+        ))
+        .unwrap();
         assert!(named.get(Value::String("previous".into())).is_none());
     }
 
@@ -580,7 +583,7 @@ waittilfoundseconds: 0.25
             let action = tmpl.create();
             let encoded = action_to_map(&action).expect("encode");
             let decoded = action_from_map(&encoded).expect("decode");
-            prop_assert_eq!(decoded.type_key(), tmpl.action_type);
+            prop_assert_eq!(decoded.action_type(), tmpl.action_type);
             let reencoded = action_to_map(&decoded).expect("re-encode");
             let redecoded = action_from_map(&reencoded).expect("re-decode");
             prop_assert_eq!(kind_ignoring_ids(decoded), kind_ignoring_ids(redecoded));

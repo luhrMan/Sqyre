@@ -4,10 +4,9 @@
 use crate::data_editor::EditorTab;
 use crate::editor_programs::is_editor_listed_program;
 use crate::icons::action::VectorIcon;
-use crate::model::action_picker_category;
 use crate::text::fuzzy_match_fold;
 use egui::{self, Sense};
-use sqyre_domain::{action_type_table, Macro};
+use sqyre_domain::{action_type_table, ActionType, Macro};
 #[cfg(test)]
 use sqyre_persist::ProgramCatalog;
 use sqyre_persist::{CatalogView, OverlayButtonConfig};
@@ -27,7 +26,7 @@ const CREATE_SCORE_PENALTY: u32 = 40;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CommandKind {
     AddAction {
-        type_key: String,
+        action_type: ActionType,
     },
     /// Open the Add Action picker (browse / filter all types).
     OpenAddActionPicker,
@@ -489,16 +488,15 @@ fn push_new_entities(out: &mut Vec<CommandItem>) {
 
 fn push_actions(out: &mut Vec<CommandItem>) {
     for meta in action_type_table() {
-        let category = action_picker_category(meta.type_key);
+        let action_type = meta.action_type;
+        let category = action_type.color_category();
         out.push(CommandItem {
             title: format!("Add {}", meta.label),
             hint: "Action".into(),
-            icon: action_icon(meta.type_key),
-            kind: CommandKind::AddAction {
-                type_key: meta.type_key.to_string(),
-            },
+            icon: action_icon(action_type),
+            kind: CommandKind::AddAction { action_type },
             keywords: vec![
-                meta.type_key.to_string(),
+                action_type.key().to_string(),
                 meta.label.to_string(),
                 category.to_string(),
                 meta.description.to_string(),
@@ -703,28 +701,31 @@ fn ph(id: &str) -> CommandIcon {
     CommandIcon::Glyph(crate::icons::overlay::resolve(id).glyph)
 }
 
-fn action_icon(type_key: &str) -> CommandIcon {
-    if let Some(icon) = VectorIcon::for_type(type_key) {
+fn action_icon(action_type: ActionType) -> CommandIcon {
+    if let Some(icon) = VectorIcon::for_type(action_type) {
         return CommandIcon::Vector(icon);
     }
-    ph(match type_key {
-        "click" => "mouse",
-        "key" => "key",
-        "type" => "keyboard",
-        "ocr" => "text-aa",
-        "findpixel" => "drop",
-        "setvariable" => "equals",
-        "savevariable" => "floppy-disk",
-        "loop" | "while" => "arrows-clockwise",
-        "loopjump" => "stop",
-        "foreachrow" => "list-bullets",
-        "conditional" => "question",
-        "wait" => "timer",
-        "focuswindow" => "app-window",
-        "runmacro" => "play",
-        "navigateselect" => "crosshair",
-        "navigatekey" => "key",
-        _ => "plus",
+    ph(match action_type {
+        ActionType::Click => "mouse",
+        ActionType::Key | ActionType::NavigateKey => "key",
+        ActionType::Type => "keyboard",
+        ActionType::Ocr => "text-aa",
+        ActionType::FindPixel => "drop",
+        ActionType::SetVariable => "equals",
+        ActionType::SaveVariable => "floppy-disk",
+        ActionType::Loop | ActionType::While => "arrows-clockwise",
+        ActionType::LoopJump => "stop",
+        ActionType::ForEachRow => "list-bullets",
+        ActionType::Conditional => "question",
+        ActionType::Wait => "timer",
+        ActionType::FocusWindow => "app-window",
+        ActionType::RunMacro => "play",
+        ActionType::NavigateSelect => "crosshair",
+        // Prompt has no palette glyph; the rest draw vector icons above.
+        ActionType::Prompt
+        | ActionType::Move
+        | ActionType::ImageSearch
+        | ActionType::ForEachCell => "plus",
     })
 }
 

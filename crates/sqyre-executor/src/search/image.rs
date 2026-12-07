@@ -10,7 +10,7 @@ use crate::error::{ExecError, FlowSignal, Result, SearchError};
 use crate::log_draw::{crop_match_preview, draw_rect_rgb};
 use rayon::prelude::*;
 use sqyre_domain::{
-    action_type_label, expand_image_search_targets, grid_item_placements, ordered_item_targets,
+    expand_image_search_targets, grid_item_placements, ordered_item_targets,
     variant_name_from_path, Action, ActionKind, CatalogItemRef, CellSelection, GridPlacement,
     ImageSearchData, ItemSortBy, ItemSortInfo, ItemSortThen, Macro, MatchMap, MatchMethod,
     PROGRAM_DELIMITER,
@@ -56,7 +56,7 @@ pub(crate) fn execute_image_search(
     } = d.as_ref();
     highlight_fill(exec.deps.highlighter, &macro_.name, action.id, 0.0);
     let action_id = action.id;
-    let label = action_type_label(action.type_key());
+    let label = action.action_type().label();
     let catalog_refs: Vec<CatalogItemRef> = exec
         .deps
         .icons

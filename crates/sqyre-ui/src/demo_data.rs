@@ -1,8 +1,8 @@
 //! Fixed demo data for README / docs screenshots.
 
 use sqyre_domain::{
-    blank_action, root_loop, ActionKind, CoordinateOutputs, CoordinateRef, Macro, PressState,
-    ScalarValue, VariableDecl, VariableType, PROGRAM_DELIMITER,
+    root_loop, ActionKind, CoordinateOutputs, CoordinateRef, Macro, PressState, ScalarValue,
+    VariableDecl, VariableType, PROGRAM_DELIMITER,
 };
 use sqyre_persist::{Database, ProgramCatalog, ProgramItem, ProgramPoint, ProgramSearchArea};
 
@@ -67,7 +67,7 @@ pub fn demo_catalog() -> ProgramCatalog {
 
 /// Primary demo macro: focus → move → image search (found/else) → loop.
 pub(crate) fn demo_macro() -> Macro {
-    let mut focus = blank_action("focuswindow").expect("focuswindow");
+    let mut focus = sqyre_domain::blank_action(sqyre_domain::ActionType::FocusWindow);
     if let ActionKind::FocusWindow {
         process_path,
         window_title,
@@ -79,30 +79,30 @@ pub(crate) fn demo_macro() -> Macro {
         *window_title = "Text Editor".into();
     }
 
-    let mut move_act = blank_action("move").expect("move");
+    let mut move_act = sqyre_domain::blank_action(sqyre_domain::ActionType::Move);
     if let ActionKind::Move { point, smooth, .. } = &mut move_act.kind {
         *point = prog_ref("center");
         *smooth = true;
     }
 
-    let mut click = blank_action("click").expect("click");
+    let mut click = sqyre_domain::blank_action(sqyre_domain::ActionType::Click);
     if let ActionKind::Click { button, state } = &mut click.kind {
         *button = sqyre_domain::MouseButton::Left;
         *state = PressState::Down;
     }
 
-    let mut type_act = blank_action("type").expect("type");
+    let mut type_act = sqyre_domain::blank_action(sqyre_domain::ActionType::Type);
     if let ActionKind::Type { text, delay_ms } = &mut type_act.kind {
         *text = "Hello, Sqyre!".into();
         *delay_ms = 40;
     }
 
-    let mut wait = blank_action("wait").expect("wait");
+    let mut wait = sqyre_domain::blank_action(sqyre_domain::ActionType::Wait);
     if let ActionKind::Wait { time, .. } = &mut wait.kind {
         *time = ScalarValue::Int(500);
     }
 
-    let mut image_search = blank_action("imagesearch").expect("imagesearch");
+    let mut image_search = sqyre_domain::blank_action(sqyre_domain::ActionType::ImageSearch);
     if let ActionKind::ImageSearch(d) = &mut image_search.kind {
         d.name = "Find button".into();
         d.targets = vec![target_ref("Find button")];
@@ -114,13 +114,13 @@ pub(crate) fn demo_macro() -> Macro {
         d.detection.else_actions = vec![type_act, wait];
     }
 
-    let mut key = blank_action("key").expect("key");
+    let mut key = sqyre_domain::blank_action(sqyre_domain::ActionType::Key);
     if let ActionKind::Key { key, state } = &mut key.kind {
         *key = "enter".into();
         *state = PressState::Down;
     }
 
-    let mut loop_act = blank_action("loop").expect("loop");
+    let mut loop_act = sqyre_domain::blank_action(sqyre_domain::ActionType::Loop);
     if let ActionKind::Loop {
         count, subactions, ..
     } = &mut loop_act.kind
@@ -155,7 +155,7 @@ pub(crate) fn demo_macro() -> Macro {
 
 /// Second macro so the Macros sidebar shows tags / hotkeys.
 pub(crate) fn demo_utility_macro() -> Macro {
-    let mut wait = blank_action("wait").expect("wait");
+    let mut wait = sqyre_domain::blank_action(sqyre_domain::ActionType::Wait);
     if let ActionKind::Wait { time, .. } = &mut wait.kind {
         *time = ScalarValue::Int(250);
     }

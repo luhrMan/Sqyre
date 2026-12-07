@@ -10,7 +10,7 @@ use crate::pickers::ActivePicker;
 use crate::vars::VarTheme;
 use crate::widgets::ConfirmCancel;
 use egui::{self, Key, Order, Vec2};
-use sqyre_domain::{action_type_label, Action, ActionId, Macro};
+use sqyre_domain::{Action, ActionId, Macro};
 
 pub(super) fn edit_tip_area_id(action_id: ActionId) -> egui::Id {
     // Bump salt when changing default/min/max sizing so persisted locked sizes are discarded.
@@ -93,13 +93,13 @@ pub(super) fn show_edit_window(
         pending_scale,
     } = ui;
     let VarTheme { is_dark, .. } = *theme;
-    let (action_id, anchor, type_key) = match state {
-        TooltipState::Edit(edit) => (edit.action_id, edit.anchor, edit.draft.type_key()),
+    let (action_id, anchor, action_type) = match state {
+        TooltipState::Edit(edit) => (edit.action_id, edit.anchor, edit.draft.action_type()),
         _ => return Vec::new(),
     };
 
-    let label = action_type_label(type_key);
-    let pastel = crate::theme::action_color(ctx, type_key, is_dark);
+    let label = action_type.label();
+    let pastel = crate::theme::action_color(ctx, action_type, is_dark);
     let screen = crate::layout::dialog_constrain_rect(ctx);
     let max_w = tip_max_width(screen.width());
     // Grow with content from a modest default; ScrollArea caps at the window height.

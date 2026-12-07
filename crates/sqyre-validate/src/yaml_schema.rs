@@ -324,11 +324,11 @@ pub fn unique_macro_name(base: &str, existing: &[String]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use sqyre_domain::{blank_action, ActionKind, Macro, WIRE_TYPE_KEYS};
+    use sqyre_domain::{blank_action, ActionKind, ActionType, Macro};
 
     // Local helper: encode blank actions via domain + serialize.
     fn encode_blank(type_key: &str) -> String {
-        let action = blank_action(type_key).expect(type_key);
+        let action = blank_action(ActionType::from_key(type_key).expect(type_key));
         let mut m = Macro::new("stub", 0, vec![]);
         // Root must stay a loop; nest blank under root for non-loop types.
         if matches!(action.kind, ActionKind::Loop { .. }) && type_key == "loop" {
@@ -442,7 +442,8 @@ root:
 
     #[test]
     fn every_blank_action_schema_and_decode() {
-        for key in WIRE_TYPE_KEYS {
+        for t in ActionType::ALL {
+            let key = t.key();
             let yaml = encode_blank(key);
             let value: YamlValue = serde_yaml::from_str(&yaml).unwrap();
             let report = validate_macro_yaml_schema(&value);

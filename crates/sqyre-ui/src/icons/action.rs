@@ -5,7 +5,7 @@ use crate::vars::looks_like_var_ref;
 use egui::{
     pos2, vec2, Color32, FontFamily, FontId, Painter, Pos2, Rect, Shape, Stroke, StrokeKind,
 };
-use sqyre_domain::{action_icon, Action, ActionKind, LoopJumpMode, MouseButton, PressState};
+use sqyre_domain::{Action, ActionKind, ActionType, LoopJumpMode, MouseButton, PressState};
 
 pub(crate) fn action_icon_glyph(action: &Action) -> &'static str {
     match &action.kind {
@@ -13,7 +13,7 @@ pub(crate) fn action_icon_glyph(action: &Action) -> &'static str {
             LoopJumpMode::Break => "⏹",
             LoopJumpMode::Continue => "⏭",
         },
-        _ => action_icon(action.type_key()),
+        _ => action.action_type().icon(),
     }
 }
 
@@ -61,13 +61,13 @@ pub enum VectorIcon {
 }
 
 impl VectorIcon {
-    /// Icon shared by every action of `type_key`, or `None` when it uses a font glyph
-    /// (or needs the action itself, see [`Self::for_action`]).
-    pub(crate) fn for_type(type_key: &str) -> Option<Self> {
-        match type_key {
-            "move" => Some(Self::MouseDrag),
-            "imagesearch" => Some(Self::ImageSearch),
-            "foreachcell" => Some(Self::Grid),
+    /// Icon shared by every action of `action_type`, or `None` when it uses a
+    /// font glyph (or needs the action itself, see [`Self::for_action`]).
+    pub(crate) fn for_type(action_type: ActionType) -> Option<Self> {
+        match action_type {
+            ActionType::Move => Some(Self::MouseDrag),
+            ActionType::ImageSearch => Some(Self::ImageSearch),
+            ActionType::ForEachCell => Some(Self::Grid),
             _ => None,
         }
     }
@@ -80,7 +80,7 @@ impl VectorIcon {
                 label: key_label(key),
                 pressed: !matches!(state, PressState::Up),
             }),
-            _ => Self::for_type(action.type_key()),
+            _ => Self::for_type(action.action_type()),
         }
     }
 
@@ -320,7 +320,6 @@ fn paint_keycap(painter: &Painter, rect: Rect, color: Color32, label: &str, pres
 mod tests {
     use super::*;
     use egui;
-    use sqyre_domain::blank_action;
 
     fn key(key: &str, state: PressState) -> Action {
         Action::new(ActionKind::Key {
@@ -373,14 +372,20 @@ mod tests {
 
     #[test]
     fn type_icons_cover_move_image_search_and_grid() {
-        assert_eq!(VectorIcon::for_type("move"), Some(VectorIcon::MouseDrag));
         assert_eq!(
-            VectorIcon::for_type("imagesearch"),
+            VectorIcon::for_type(ActionType::Move),
+            Some(VectorIcon::MouseDrag)
+        );
+        assert_eq!(
+            VectorIcon::for_type(ActionType::ImageSearch),
             Some(VectorIcon::ImageSearch)
         );
-        assert_eq!(VectorIcon::for_type("foreachcell"), Some(VectorIcon::Grid));
-        assert_eq!(VectorIcon::for_type("click"), None);
-        assert_eq!(VectorIcon::for_type("wait"), None);
+        assert_eq!(
+            VectorIcon::for_type(ActionType::ForEachCell),
+            Some(VectorIcon::Grid)
+        );
+        assert_eq!(VectorIcon::for_type(ActionType::Click), None);
+        assert_eq!(VectorIcon::for_type(ActionType::Wait), None);
     }
 
     #[test]
@@ -413,9 +418,9 @@ mod tests {
 
     #[test]
     fn action_icon_falls_back_to_type_icon() {
-        let cell = blank_action("foreachcell").expect("foreachcell blank");
+        let cell = sqyre_domain::blank_action(sqyre_domain::ActionType::ForEachCell);
         assert_eq!(VectorIcon::for_action(&cell), Some(VectorIcon::Grid));
-        let wait = blank_action("wait").expect("wait blank");
+        let wait = sqyre_domain::blank_action(sqyre_domain::ActionType::Wait);
         assert_eq!(VectorIcon::for_action(&wait), None);
     }
 

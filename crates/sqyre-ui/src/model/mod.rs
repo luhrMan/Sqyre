@@ -83,16 +83,23 @@ mod tests {
 
     #[test]
     fn type_param_uses_taxonomy_label_not_wire_key() {
-        use sqyre_domain::{action_type_label, blank_action};
+        use sqyre_domain::{blank_action, ActionType};
 
-        for key in ["imagesearch", "findpixel", "setvariable", "move", "ocr"] {
-            let a = blank_action(key).unwrap_or_else(|| panic!("blank_action({key})"));
+        for t in [
+            ActionType::ImageSearch,
+            ActionType::FindPixel,
+            ActionType::SetVariable,
+            ActionType::Move,
+            ActionType::Ocr,
+        ] {
+            let key = t.key();
+            let a = blank_action(t);
             let typ = a
                 .display_params()
                 .into_iter()
                 .find(|p| p.label.eq_ignore_ascii_case("Type"))
                 .unwrap_or_else(|| panic!("Type param missing for {key}"));
-            assert_eq!(typ.value, action_type_label(key), "Type for {key}");
+            assert_eq!(typ.value, t.label(), "Type for {key}");
             assert_ne!(
                 typ.value, key,
                 "Type must not expose wire key {key:?} when taxonomy has a label"
@@ -101,23 +108,14 @@ mod tests {
     }
 
     #[test]
-    fn pastel_wait_differs_from_mouse() {
-        let wait = default_action_pastel_color("wait", false);
-        let click = default_action_pastel_color("click", false);
-        assert_ne!(wait, click);
-    }
-
-    #[test]
-    fn foreachrow_matches_loop_pastel_and_misc_is_distinct() {
+    fn every_color_category_has_its_own_pastel() {
         for is_dark in [false, true] {
-            assert_eq!(
-                default_action_pastel_color("foreachrow", is_dark),
-                default_action_pastel_color("loop", is_dark)
-            );
-            assert_ne!(
-                default_action_pastel_color("focuswindow", is_dark),
-                default_action_pastel_color("loop", is_dark)
-            );
+            let pastels: std::collections::HashSet<_> = sqyre_domain::ACTION_COLOR_CATEGORIES
+                .iter()
+                .map(|&(key, _)| default_category_pastel(key, is_dark))
+                .collect();
+            assert_eq!(pastels.len(), sqyre_domain::ACTION_COLOR_CATEGORIES.len());
+            assert!(!pastels.contains(&warning_pastel(is_dark)));
         }
     }
 
@@ -128,19 +126,16 @@ mod tests {
             sqyre_domain::ACTION_COLOR_KEY_MOUSE_KEYBOARD,
             "#112233".to_string(),
         );
+        use sqyre_domain::{ACTION_COLOR_KEY_MOUSE_KEYBOARD as MK, ACTION_COLOR_KEY_WAIT as WAIT};
         let custom = ActionColorOverrides::from_prefs(&prefs);
-        assert_eq!(custom.pastel("click", false), [0x11, 0x22, 0x33, 0xFF]);
+        assert_eq!(custom.pastel(MK, false), [0x11, 0x22, 0x33, 0xFF]);
         assert_eq!(
-            custom.pastel("wait", false),
-            default_action_pastel_color("wait", false)
+            custom.pastel(WAIT, false),
+            default_category_pastel(WAIT, false)
         );
         assert_eq!(
-            custom.pastel("warning", false),
-            default_action_pastel_color("warning", false)
-        );
-        assert_eq!(
-            ActionColorOverrides::default().pastel("click", false),
-            default_action_pastel_color("click", false)
+            ActionColorOverrides::default().pastel(MK, false),
+            default_category_pastel(MK, false)
         );
     }
 
@@ -424,8 +419,8 @@ mod tests {
     #[test]
     fn pastel_dark_differs_from_light() {
         assert_ne!(
-            default_action_pastel_color("click", false),
-            default_action_pastel_color("click", true)
+            default_category_pastel(sqyre_domain::ACTION_COLOR_KEY_MOUSE_KEYBOARD, false),
+            default_category_pastel(sqyre_domain::ACTION_COLOR_KEY_MOUSE_KEYBOARD, true)
         );
         assert_ne!(nested_var_ref_color(false), nested_var_ref_color(true));
     }

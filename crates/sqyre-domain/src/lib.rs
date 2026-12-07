@@ -27,7 +27,6 @@ mod set_value;
 mod taxonomy;
 mod variables;
 
-pub use action::WIRE_TYPE_KEYS;
 pub use action::*;
 pub use atlas::{
     assemble_atlas_nodes, AtlasLayout, AtlasMemberFault, AtlasMemberId, AtlasMemberKind,
@@ -68,9 +67,5 @@ pub use set_value::{
     expand_variable_refs, looks_like_arithmetic, resolve_scalar_int, resolve_set_variable_value,
     resolve_variables_in_text, text_has_var_ref,
 };
-pub use taxonomy::{
-    action_color_category, action_color_key, action_delay_class, action_icon,
-    action_type_description, action_type_label, action_type_table, ActionTypeMeta, DelayClass,
-    ACTION_KIND_COUNT,
-};
+pub use taxonomy::{action_type_table, ActionTypeMeta, DelayClass, ACTION_KIND_COUNT};
 pub use variables::*;

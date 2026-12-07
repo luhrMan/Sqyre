@@ -9,9 +9,7 @@ use crate::model::{split_display_params, ActionDisplay};
 use crate::paint_ctx::CatalogPaint;
 use crate::vars::VarTheme;
 use egui::{self, Order, Vec2};
-use sqyre_domain::{
-    action_type_description, action_type_label, Action, ActionId, ActionKind, CoordinateRef,
-};
+use sqyre_domain::{Action, ActionId, ActionKind, CoordinateRef};
 use sqyre_persist::CatalogView;
 
 pub(super) fn view_tip_area_id(action_id: ActionId) -> egui::Id {
@@ -68,15 +66,15 @@ pub(super) fn tip_preferred_width(
     catalog: CatalogView<'_>,
     max_w: f32,
 ) -> f32 {
-    let type_key = action.type_key();
+    let action_type = action.action_type();
     let font = egui::TextStyle::Small.resolve(ctx.global_style().as_ref());
     let text_w = |s: String| {
         ctx.fonts_mut(|f| f.layout_no_wrap(s, font.clone(), egui::Color32::WHITE))
             .size()
             .x
     };
-    let mut w = text_w(action_type_description(type_key).to_owned())
-        .max(text_w(action_type_label(type_key).to_owned()) + TIP_ICON_CHROME + 4.0)
+    let mut w = text_w(action_type.description().to_owned())
+        .max(text_w(action_type.label().to_owned()) + TIP_ICON_CHROME + 4.0)
         .clamp(tip_min_w(), TIP_WRAP_W);
     for p in extra {
         w = w.max(text_w(format!("{}: {}", p.label, p.minimal())) + TIP_ICON_CHROME);
@@ -202,12 +200,12 @@ pub(crate) fn show_action_view_tip(
     let Some(pointer) = pinned_at.or_else(|| ctx.pointer_interact_pos()) else {
         return egui::Vec2::ZERO;
     };
-    let type_key = action.type_key();
-    let label = action_type_label(type_key);
-    let description = action_type_description(type_key);
+    let action_type = action.action_type();
+    let label = action_type.label();
+    let description = action_type.description();
     let params = action.display_params_for_tree();
     let (_, extra) = split_display_params(&params);
-    let pastel = crate::theme::action_color(ctx, type_key, is_dark);
+    let pastel = crate::theme::action_color(ctx, action_type, is_dark);
     let coord_preview = crate::preview_tooltip::coordinate_ref_for_preview(action);
     let summary_pills = action.tree_summary_pills();
 

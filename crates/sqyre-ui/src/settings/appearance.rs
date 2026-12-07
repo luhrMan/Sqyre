@@ -2,7 +2,6 @@
 
 use super::common::*;
 use super::*;
-use crate::model::sample_action_type_for_color_key;
 use sqyre_domain::format_hex_color;
 use sqyre_domain::ACTION_COLOR_CATEGORIES;
 
@@ -236,8 +235,7 @@ impl SettingsUi {
                             self.mark_dirty();
                         }
 
-                        let sample = sample_action_type_for_color_key(key);
-                        let mut color = crate::theme::action_color(ctx, sample, is_dark);
+                        let mut color = crate::theme::category_color(ctx, key, is_dark);
                         if ui.color_edit_button_srgba(&mut color).changed() {
                             let rgba = [color.r(), color.g(), color.b(), 255];
                             self.settings

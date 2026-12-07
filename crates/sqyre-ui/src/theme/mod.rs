@@ -14,7 +14,7 @@ mod fonts;
 mod tokens;
 mod visuals;
 
-pub(crate) use action_colors::{action_color, set_action_colors};
+pub(crate) use action_colors::{action_color, category_color, set_action_colors, warning_color};
 pub use fonts::*;
 pub use tokens::*;
 pub use visuals::*;

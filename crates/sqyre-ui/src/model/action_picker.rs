@@ -1,9 +1,10 @@
 //! Add Action picker tile order.
 //!
-//! Category labels come from taxonomy [`sqyre_domain::action_color_category`] so the
-//! picker and Appearance color buckets share one IA (no divergent lookup table).
+//! Category labels come from taxonomy [`sqyre_domain::ActionType::color_category`]
+//! so the picker and Appearance color buckets share one IA (no divergent lookup
+//! table).
 
-use sqyre_domain::{action_color_category, ActionTemplate};
+use sqyre_domain::ActionTemplate;
 
 /// Picker category order (labels match taxonomy `color_category` / Appearance).
 pub(crate) const ACTION_PICKER_CATEGORIES: &[&str] = &[
@@ -14,16 +15,6 @@ pub(crate) const ACTION_PICKER_CATEGORIES: &[&str] = &[
     "Wait",
     "Miscellaneous",
 ];
-
-/// Category for the Add Action picker grid.
-pub(crate) fn action_picker_category(action_type: &str) -> &'static str {
-    let cat = action_color_category(action_type);
-    if cat.is_empty() {
-        "Miscellaneous"
-    } else {
-        cat
-    }
-}
 
 /// Tile order for the Add Action picker grid.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -54,12 +45,12 @@ pub(crate) fn ordered_action_templates<'a>(
     sort: ActionPickerSort,
 ) -> Vec<&'a ActionTemplate> {
     let mut ordered = templates.to_vec();
-    let name_key = |t: &&ActionTemplate| (t.label.to_ascii_lowercase(), t.action_type);
+    let name_key = |t: &&ActionTemplate| (t.label.to_ascii_lowercase(), t.action_type.key());
     match sort {
         ActionPickerSort::Category => ordered.sort_by_key(|t| {
             ACTION_PICKER_CATEGORIES
                 .iter()
-                .position(|c| *c == action_picker_category(t.action_type))
+                .position(|c| *c == t.action_type.color_category())
                 .unwrap_or(ACTION_PICKER_CATEGORIES.len())
         }),
         ActionPickerSort::NameAsc => ordered.sort_by_key(name_key),
@@ -72,25 +63,28 @@ pub(crate) fn ordered_action_templates<'a>(
 mod tests {
     use super::*;
     use sqyre_domain::{
-        action_color_category, action_templates, action_type_table, ActionTemplate,
-        ACTION_COLOR_CATEGORIES, ACTION_COLOR_KEY_DEFAULT, ACTION_COLOR_KEY_WAIT, WIRE_TYPE_KEYS,
+        action_templates, ActionTemplate, ActionType, ACTION_COLOR_CATEGORIES,
+        ACTION_COLOR_KEY_DEFAULT, ACTION_COLOR_KEY_WAIT,
     };
 
     #[test]
     fn control_flow_picker_buckets() {
-        assert_eq!(action_picker_category("loop"), "Control flow");
-        assert_eq!(action_picker_category("foreachrow"), "Control flow");
-        assert_eq!(action_picker_category("foreachcell"), "Control flow");
-        assert_eq!(action_picker_category("conditional"), "Control flow");
-        assert_eq!(action_picker_category("loopjump"), "Control flow");
-        assert_eq!(action_picker_category("navigateselect"), "Miscellaneous");
-        assert_eq!(action_picker_category("navigatekey"), "Miscellaneous");
+        for t in [
+            ActionType::Loop,
+            ActionType::ForEachRow,
+            ActionType::ForEachCell,
+            ActionType::Conditional,
+            ActionType::LoopJump,
+        ] {
+            assert_eq!(t.color_category(), "Control flow", "{t:?}");
+        }
+        assert_eq!(ActionType::NavigateSelect.color_category(), "Miscellaneous");
+        assert_eq!(ActionType::NavigateKey.color_category(), "Miscellaneous");
     }
 
     #[test]
     fn wait_pause_picker_bucket_matches_appearance() {
-        assert_eq!(action_picker_category("wait"), "Wait");
-        assert_eq!(action_picker_category("wait"), "Wait");
+        assert_eq!(ActionType::Wait.color_category(), "Wait");
         assert!(ACTION_PICKER_CATEGORIES.contains(&"Wait"));
         assert!(
             ACTION_COLOR_CATEGORIES
@@ -101,24 +95,12 @@ mod tests {
     }
 
     #[test]
-    fn every_wire_key_has_picker_category_in_columns() {
-        for key in WIRE_TYPE_KEYS {
-            let cat = action_picker_category(key);
+    fn every_type_has_a_picker_column() {
+        for &t in ActionType::ALL {
+            let cat = t.color_category();
             assert!(
                 ACTION_PICKER_CATEGORIES.contains(&cat),
-                "picker category {cat:?} for {key} missing from ACTION_PICKER_CATEGORIES"
-            );
-        }
-    }
-
-    #[test]
-    fn picker_category_matches_taxonomy_color_category() {
-        for m in action_type_table() {
-            assert_eq!(
-                action_picker_category(m.type_key),
-                action_color_category(m.type_key),
-                "picker vs taxonomy diverge for {}",
-                m.type_key
+                "picker category {cat:?} for {t:?} missing from ACTION_PICKER_CATEGORIES"
             );
         }
     }
@@ -133,9 +115,13 @@ mod tests {
         for t in &ordered {
             let pos = ACTION_PICKER_CATEGORIES
                 .iter()
-                .position(|c| *c == action_picker_category(t.action_type))
+                .position(|c| *c == t.action_type.color_category())
                 .unwrap_or(usize::MAX);
-            assert!(pos >= last, "category order regressed at {}", t.action_type);
+            assert!(
+                pos >= last,
+                "category order regressed at {:?}",
+                t.action_type
+            );
             last = pos;
         }
     }

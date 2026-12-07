@@ -15,7 +15,6 @@ pub use macro_codec::{
 pub use yaml_guard::check_yaml_safety;
 
 use serde_yaml::Value;
-use sqyre_domain::WIRE_TYPE_KEYS;
 use thiserror::Error;
 
 #[derive(Debug, Error)]
@@ -78,7 +77,7 @@ pub(crate) fn validate_action_type_keys(value: &Value) -> Result<()> {
         .get(Value::String("type".into()))
         .and_then(|v| v.as_str())
         .ok_or_else(|| SerializeError::msg("action missing type"))?;
-    if !WIRE_TYPE_KEYS.contains(&type_key) {
+    if sqyre_domain::ActionType::from_key(type_key).is_none() {
         return Err(SerializeError::msg(format!(
             "unknown action type {type_key:?}"
         )));

@@ -12,9 +12,7 @@ use context::{
 };
 use egui::text_selection::CCursorRange;
 use egui::{self, text::CCursor, text_edit::TextEditState, Key, Modifiers};
-use sqyre_domain::{
-    action_type_label, blank_action, Action, Macro, PROGRAM_DELIMITER, WIRE_TYPE_KEYS,
-};
+use sqyre_domain::{blank_action, Action, ActionType, Macro, PROGRAM_DELIMITER};
 use sqyre_persist::{CatalogView, MacroYamlBuilderDrafts, MacroYamlDraftEntry};
 use sqyre_serialize::{action_to_map, encode_macro_to_yaml};
 use sqyre_validate::{
@@ -567,12 +565,12 @@ pub fn reconcile_action_uids(old: &Action, new: &mut Action) {
 
 fn collect_runtime_suggestions(macros: &[Macro], catalog: CatalogView<'_>) -> Vec<Suggestion> {
     let mut out = Vec::new();
-    for key in WIRE_TYPE_KEYS {
+    for t in ActionType::ALL {
         out.push(Suggestion {
             kind: SuggestionKind::Type,
-            label: (*key).into(),
-            insert: (*key).into(),
-            hint: action_type_label(key).into(),
+            label: t.key().into(),
+            insert: t.key().into(),
+            hint: t.label().into(),
             program: String::new(),
         });
     }
@@ -712,7 +710,7 @@ fn suggestions_for_context(ctx: &YamlContext, runtime: &[Suggestion]) -> Vec<Sug
 /// Blank `type_key` action as YAML; the first line starts with `line_prefix`
 /// (e.g. `  - `) and the rest align under it.
 fn blank_action_stub_yaml(type_key: &str, line_prefix: &str) -> Option<String> {
-    let action = blank_action(type_key)?;
+    let action = blank_action(ActionType::from_key(type_key)?);
     let map = action_to_map(&action).ok()?;
     let raw = serde_yaml::to_string(&serde_yaml::Value::Mapping(map)).ok()?;
     let rest_prefix = " ".repeat(line_prefix.len());

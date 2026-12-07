@@ -7,7 +7,7 @@ mod action_serde;
 #[path = "wire_keys.rs"]
 mod wire_keys;
 
-pub use wire_keys::WIRE_TYPE_KEYS;
+pub use wire_keys::ActionType;
 
 pub use crate::match_method::MatchMethod;
 use crate::{
@@ -1418,60 +1418,60 @@ fn detection_with_move() -> DetectionBranch {
     }
 }
 
-/// Default [`ActionKind`] for a wire type key (Add Action / taxonomy blanks).
-fn blank_kind(action_type: &str) -> Option<ActionKind> {
-    Some(match action_type.trim().to_ascii_lowercase().as_str() {
-        "move" => ActionKind::Move {
+/// Default [`ActionKind`] for each type (Add Action / taxonomy blanks).
+fn blank_kind(action_type: ActionType) -> ActionKind {
+    match action_type {
+        ActionType::Move => ActionKind::Move {
             point: CoordinateRef::default(),
             smooth: true,
             smooth_low: DEFAULT_SMOOTH_LOW,
             smooth_high: DEFAULT_SMOOTH_HIGH,
             smooth_delay_ms: DEFAULT_SMOOTH_DELAY_MS,
         },
-        "click" => ActionKind::Click {
+        ActionType::Click => ActionKind::Click {
             button: MouseButton::Left,
             state: PressState::Tap,
         },
-        "key" => ActionKind::Key {
+        ActionType::Key => ActionKind::Key {
             key: "ctrl".into(),
             state: PressState::Tap,
         },
-        "type" => ActionKind::Type {
+        ActionType::Type => ActionKind::Type {
             text: String::new(),
             delay_ms: 0,
         },
-        "wait" => ActionKind::timed_wait(ScalarValue::Int(DEFAULT_WAIT_TIME_MS)),
-        "prompt" => ActionKind::Prompt {
+        ActionType::Wait => ActionKind::timed_wait(ScalarValue::Int(DEFAULT_WAIT_TIME_MS)),
+        ActionType::Prompt => ActionKind::Prompt {
             message: String::new(),
             questions: default_prompt_questions(),
         },
-        "focuswindow" => ActionKind::FocusWindow {
+        ActionType::FocusWindow => ActionKind::FocusWindow {
             process_path: String::new(),
             window_title: String::new(),
             previous: false,
         },
-        "runmacro" => ActionKind::RunMacro {
+        ActionType::RunMacro => ActionKind::RunMacro {
             macro_name: String::new(),
         },
-        "conditional" => ActionKind::Conditional {
+        ActionType::Conditional => ActionKind::Conditional {
             condition: ConditionBlock::default(),
             subactions: Vec::new(),
             else_actions: Vec::new(),
         },
-        "loop" => ActionKind::Loop {
+        ActionType::Loop => ActionKind::Loop {
             name: String::new(),
             count: ScalarValue::Int(1),
             subactions: Vec::new(),
         },
-        "while" => ActionKind::While {
+        ActionType::While => ActionKind::While {
             condition: ConditionBlock::default(),
             max_iterations: 0,
             subactions: Vec::new(),
         },
-        "loopjump" => ActionKind::LoopJump {
+        ActionType::LoopJump => ActionKind::LoopJump {
             mode: LoopJumpMode::Break,
         },
-        "imagesearch" => ActionKind::ImageSearch(Box::new(ImageSearchData {
+        ActionType::ImageSearch => ActionKind::ImageSearch(Box::new(ImageSearchData {
             tolerance: 0.95,
             blur: 5,
             match_scale_percent: DEFAULT_MATCH_SCALE_PERCENT,
@@ -1480,49 +1480,48 @@ fn blank_kind(action_type: &str) -> Option<ActionKind> {
             detection: detection_with_move(),
             ..Default::default()
         })),
-        "ocr" => ActionKind::Ocr(Box::new(OcrData {
+        ActionType::Ocr => ActionKind::Ocr(Box::new(OcrData {
             target: "template".into(),
             resize: 1.0,
             search_area: general_entity_ref(DEFAULT_SEARCH_AREA),
             detection: detection_with_move(),
             ..Default::default()
         })),
-        "findpixel" => ActionKind::FindPixel(Box::new(FindPixelData {
+        ActionType::FindPixel => ActionKind::FindPixel(Box::new(FindPixelData {
             target_color: "ffffff".into(),
             search_area: general_entity_ref(DEFAULT_SEARCH_AREA),
             detection: detection_with_move(),
             ..Default::default()
         })),
-        "setvariable" => ActionKind::SetVariable {
+        ActionType::SetVariable => ActionKind::SetVariable {
             assignments: vec![VariableAssignment::default()],
         },
-        "foreachrow" => ActionKind::ForEachRow {
+        ActionType::ForEachRow => ActionKind::ForEachRow {
             name: String::new(),
             sources: vec![ListColumn::default()],
             start_row: ScalarValue::Int(1),
             end_row: ScalarValue::Null,
             subactions: Vec::new(),
         },
-        "foreachcell" => ActionKind::ForEachCell {
+        ActionType::ForEachCell => ActionKind::ForEachCell {
             name: String::new(),
             cells: CoordinateRef::default(),
             subactions: move_children(general_entity_ref(CELL_COORDINATES)),
         },
-        "savevariable" => ActionKind::SaveVariable {
+        ActionType::SaveVariable => ActionKind::SaveVariable {
             variable_name: String::new(),
             destination: String::new(),
             append: false,
             append_newline: false,
         },
-        "navigateselect" => ActionKind::NavigateSelect(Box::default()),
-        "navigatekey" => ActionKind::NavigateKey {
+        ActionType::NavigateSelect => ActionKind::NavigateSelect(Box::default()),
+        ActionType::NavigateKey => ActionKind::NavigateKey {
             name: String::new(),
             chord: Vec::new(),
             exit: false,
             subactions: Vec::new(),
         },
-        _ => return None,
-    })
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -1626,9 +1625,9 @@ pub enum ActionKind {
 }
 
 impl ActionKind {
-    /// Default instance for a YAML/wire type key (`"wait"`, `"imagesearch"`, …).
-    pub fn from_type_key(key: &str) -> Option<Self> {
-        blank_kind(key)
+    /// Default instance of `action_type` (what Add Action inserts).
+    pub fn blank(action_type: ActionType) -> Self {
+        blank_kind(action_type)
     }
 
     /// Timed wait; continue-key fields stay empty.
@@ -1760,8 +1759,7 @@ impl ActionKind {
     }
 
     pub fn display_name(&self) -> String {
-        use crate::action_type_label;
-        let label = action_type_label(self.type_key());
+        let label = self.action_type().label();
         match self {
             Self::Loop { name, .. }
             | Self::ForEachRow { name, .. }
@@ -1871,7 +1869,7 @@ mod tests {
     use crate::DEFAULT_WAIT_TIME_MS;
 
     fn kind(key: &str) -> ActionKind {
-        ActionKind::from_type_key(key).unwrap_or_else(|| panic!("no blank kind for {key}"))
+        ActionKind::blank(ActionType::from_key(key).unwrap_or_else(|| panic!("no type {key}")))
     }
 
     const BRANCH_KEYS: &[&str] = &[
@@ -2505,6 +2503,10 @@ impl Action {
 
     pub fn type_key(&self) -> &'static str {
         self.kind.type_key()
+    }
+
+    pub fn action_type(&self) -> ActionType {
+        self.kind.action_type()
     }
 
     pub fn is_branch(&self) -> bool {

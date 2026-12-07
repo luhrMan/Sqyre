@@ -6,7 +6,7 @@ use super::common::{
 };
 use crate::ctx::{Executor, RunChildrenFn};
 use crate::error::{ExecError, Result};
-use sqyre_domain::{action_type_label, cell_containing, Action, ActionKind, FindPixelData, Macro};
+use sqyre_domain::{cell_containing, Action, ActionKind, FindPixelData, Macro};
 use sqyre_ports::{DesktopRect, FindContext, LogFind, LogImage};
 use sqyre_vision::find_pixels_clustered;
 use std::sync::Arc;
@@ -36,7 +36,7 @@ pub(crate) fn execute_find_pixel(
     } = d.as_ref();
 
     let action_id = action.id;
-    let label = action_type_label(action.type_key());
+    let label = action.action_type().label();
     let else_enabled = action.else_folder_visible();
     let search_area = crate::resolve::resolve_coord_ref(search_area, macro_)?;
     let mut ctx = DetectionCtx::new(action_id, label, &search_area, &[], detection, run_children);

@@ -4,28 +4,11 @@
 //! so vision and persist can use them without depending on UI chrome.
 
 use sqyre_domain::{
-    action_color_key as taxonomy_color_key, parse_hex_color, ACTION_COLOR_CATEGORIES,
-    ACTION_COLOR_KEY_CONTROL_FLOW, ACTION_COLOR_KEY_DETECTION, ACTION_COLOR_KEY_MISCELLANEOUS,
-    ACTION_COLOR_KEY_MOUSE_KEYBOARD, ACTION_COLOR_KEY_VARIABLES, ACTION_COLOR_KEY_WAIT,
+    parse_hex_color, ACTION_COLOR_CATEGORIES, ACTION_COLOR_KEY_CONTROL_FLOW,
+    ACTION_COLOR_KEY_DETECTION, ACTION_COLOR_KEY_MISCELLANEOUS, ACTION_COLOR_KEY_MOUSE_KEYBOARD,
+    ACTION_COLOR_KEY_VARIABLES, ACTION_COLOR_KEY_WAIT,
 };
 use sqyre_persist::ActionColorPrefs;
-
-fn action_color_key(action_type: &str) -> &'static str {
-    taxonomy_color_key(action_type)
-}
-
-/// Sample action type used when previewing a category swatch.
-pub(crate) fn sample_action_type_for_color_key(category_key: &str) -> &'static str {
-    match category_key {
-        ACTION_COLOR_KEY_MOUSE_KEYBOARD => "click",
-        ACTION_COLOR_KEY_DETECTION => "imagesearch",
-        ACTION_COLOR_KEY_VARIABLES => "setvariable",
-        ACTION_COLOR_KEY_CONTROL_FLOW => "loop",
-        ACTION_COLOR_KEY_MISCELLANEOUS => "focuswindow",
-        ACTION_COLOR_KEY_WAIT => "wait",
-        _ => "",
-    }
-}
 
 /// The user's category color overrides, parsed from settings. The theme keeps
 /// one per egui context (`theme::action_color`).
@@ -44,34 +27,30 @@ impl ActionColorOverrides {
         Self { by_key }
     }
 
-    /// Category pastel for `action_type`: the override when one is set,
-    /// otherwise the built-in pastel. `"warning"` is never overridden.
-    pub(crate) fn pastel(&self, action_type: &str, is_dark: bool) -> [u8; 4] {
-        let t = action_type.trim().to_ascii_lowercase();
-        if t != "warning" {
-            let key = action_color_key(&t);
-            if let Some(&(_, c)) = self.by_key.iter().find(|(k, _)| *k == key) {
-                return c;
-            }
-        }
-        default_action_pastel_color(action_type, is_dark)
+    /// Pastel of color category `color_key` ([`sqyre_domain::ActionType::color_key`]):
+    /// the override when one is set, otherwise the built-in pastel.
+    pub(crate) fn pastel(&self, color_key: &str, is_dark: bool) -> [u8; 4] {
+        self.by_key
+            .iter()
+            .find(|(k, _)| *k == color_key)
+            .map(|&(_, c)| c)
+            .unwrap_or_else(|| default_category_pastel(color_key, is_dark))
     }
 }
 
-/// Built-in pastel, ignoring user overrides.
-pub(crate) fn default_action_pastel_color(action_type: &str, is_dark: bool) -> [u8; 4] {
-    let t = action_type.trim().to_ascii_lowercase();
-    if t == "warning" {
-        return if is_dark {
-            [0x8A, 0x5A, 0x2A, 0xFF]
-        } else {
-            [0xF0, 0xC0, 0x6A, 0xFF]
-        };
-    }
-    let key = action_color_key(&t);
-
+/// Fill for unset/unknown values: not a category, so never overridden.
+pub(crate) fn warning_pastel(is_dark: bool) -> [u8; 4] {
     if is_dark {
-        return match key {
+        [0x8A, 0x5A, 0x2A, 0xFF]
+    } else {
+        [0xF0, 0xC0, 0x6A, 0xFF]
+    }
+}
+
+/// Built-in pastel of color category `color_key`, ignoring user overrides.
+pub(crate) fn default_category_pastel(color_key: &str, is_dark: bool) -> [u8; 4] {
+    if is_dark {
+        return match color_key {
             ACTION_COLOR_KEY_WAIT => [0x7B, 0x4E, 0x3E, 0xFF],
             ACTION_COLOR_KEY_MOUSE_KEYBOARD => [0x5E, 0x6B, 0x4A, 0xFF],
             ACTION_COLOR_KEY_DETECTION => [0x5A, 0x4A, 0x44, 0xFF],
@@ -81,7 +60,7 @@ pub(crate) fn default_action_pastel_color(action_type: &str, is_dark: bool) -> [
             _ => [0x5C, 0x54, 0x49, 0xFF],
         };
     }
-    match key {
+    match color_key {
         ACTION_COLOR_KEY_WAIT => [0xC9, 0x8D, 0x6A, 0xFF],
         ACTION_COLOR_KEY_MOUSE_KEYBOARD => [0xA1, 0xB0, 0x7A, 0xFF],
         ACTION_COLOR_KEY_DETECTION => [0xB4, 0x9A, 0x84, 0xFF],
