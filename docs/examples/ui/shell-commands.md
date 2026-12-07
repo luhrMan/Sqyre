@@ -15,10 +15,10 @@ Toolbar buttons, keyboard shortcuts, and the command palette invoke the same `Co
 - the one where a recorder is open → clipboard / undo shortcuts do not mutate the tree  
   `Test: crates/sqyre-app/src/ui_overlays/shortcuts.rs::shortcuts_do_not_fire_while_recorders_open`
 - the one where editor and builder menus are built → entries are palette `CommandKind`s  
-  `Test: crates/sqyre-app/src/command_palette.rs::editor_menu_and_builder_menu_are_palette_commands`
+  `Test: crates/sqyre-ui/src/command_palette.rs::editor_menu_and_builder_menu_are_palette_commands`
 - the one where toolbar / shortcut tree ops are listed → they share `CommandKind`s, stay out of the palette catalog (except Add Action), and dispatch via `run_command`  
-  `Test: crates/sqyre-app/src/command_palette.rs::shell_tree_kinds_are_static_and_absent_from_palette_catalog`  
-  `Test: crates/sqyre-app/src/command_palette.rs::shell_tree_kinds_dispatch_through_run_command`
+  `Test: crates/sqyre-ui/src/command_palette.rs::shell_tree_kinds_are_static_and_absent_from_palette_catalog`  
+  `Test: crates/sqyre-app/src/app_commands.rs::shell_tree_kinds_dispatch_through_run_command`
 
 
 ## Out of scope

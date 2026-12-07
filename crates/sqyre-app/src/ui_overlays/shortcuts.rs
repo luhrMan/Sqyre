@@ -65,7 +65,7 @@ pub fn handle_shortcuts(app: &mut SqyreApp, ui: &mut egui::Ui) {
         if running {
             return;
         }
-        use crate::command_palette::CommandKind;
+        use sqyre_ui::command_palette::CommandKind;
         if cut {
             app.run_command(ui.ctx(), CommandKind::CutSelection);
         } else if copy {
@@ -94,7 +94,7 @@ pub fn show_command_palette(app: &mut SqyreApp, ctx: &egui::Context) {
     }
     let running = app.run_session.state.running.load(Ordering::SeqCst);
     let commands =
-        crate::command_palette::collect_commands(crate::command_palette::CommandSources {
+        sqyre_ui::command_palette::collect_commands(sqyre_ui::command_palette::CommandSources {
             macros: &app.workspace.macros,
             catalog: (&app.workspace.catalog).into(),
             overlay_buttons: &app.settings_ui.settings().overlay.overlay_buttons,

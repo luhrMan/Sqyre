@@ -8,12 +8,12 @@ mod app_shot;
 mod assets;
 use sqyre_ui::layout::{focus_nav, window_frame};
 use sqyre_ui::theme;
+mod app_commands;
 mod app_host;
 #[cfg(feature = "native-runtime")]
 mod catalog;
 #[cfg(feature = "native-runtime")]
 mod click_fx;
-mod command_palette;
 #[cfg(target_os = "linux")]
 mod desktop_entry;
 #[cfg(feature = "native-runtime")]
@@ -78,7 +78,6 @@ mod workspace;
 use sqyre_ui::settings::SettingsUi;
 
 use app_backends::RunState;
-use command_palette::CommandPaletteUi;
 use eframe::egui;
 use macro_record::MacroRecordUi;
 use parking_lot::Mutex;
@@ -90,6 +89,7 @@ use sqyre_persist::{CatalogView, Database, ProgramCatalog, UserSettings};
 use sqyre_ports::{SharedActionLog, SharedHighlighter, SharedRuntimeVars};
 use sqyre_ui::add_action::AddActionPicker;
 use sqyre_ui::catalog_seed::{prepare_catalog, seed_fresh_catalog};
+use sqyre_ui::command_palette::CommandPaletteUi;
 use sqyre_ui::data_editor::DataEditor;
 use sqyre_ui::icon_cache::IconCache;
 use sqyre_ui::macro_meta::MacroMetaUi;

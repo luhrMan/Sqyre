@@ -1,0 +1,165 @@
+//! Runs a [`CommandKind`] from the palette, toolbar, or shortcuts.
+
+use crate::SqyreApp;
+use eframe::egui;
+use sqyre_ui::command_palette::CommandKind;
+
+impl SqyreApp {
+    /// Dispatch a shell command from the palette, toolbar, or shortcuts.
+    pub(crate) fn run_command(&mut self, ctx: &egui::Context, kind: CommandKind) {
+        match kind {
+            CommandKind::AddAction { type_key } => {
+                let Some(action) = self.add_action_picker.create_action(&type_key) else {
+                    return;
+                };
+                let anchor = ctx
+                    .pointer_interact_pos()
+                    .unwrap_or_else(|| ctx.content_rect().center());
+                self.insert_blank_action(action, anchor);
+            }
+            CommandKind::OpenAddActionPicker => {
+                self.add_action_picker.open();
+                self.shell
+                    .open_macro_right(crate::app_shell::MacroRight::AddAction);
+            }
+            CommandKind::OpenMacro { name } => {
+                self.shell
+                    .open_macro_right(crate::app_shell::MacroRight::MacroList);
+                self.macro_list.open = true;
+                self.select_macro_by_name(&name);
+            }
+            CommandKind::NewMacro => self.create_macro(),
+            CommandKind::OpenDataEditor => {
+                self.shell.navigate_to(crate::app_shell::Page::DataEditor);
+                self.data_editor.request_open(ctx);
+            }
+            CommandKind::OpenEditorTab { tab } => {
+                self.shell.navigate_to(crate::app_shell::Page::DataEditor);
+                self.data_editor.open_tab(
+                    ctx,
+                    tab,
+                    &self.workspace.catalog,
+                    self.settings_ui.settings(),
+                );
+            }
+            CommandKind::OpenSettings => {
+                self.shell.navigate_to(crate::app_shell::Page::Settings);
+                self.settings_ui.request_open(ctx);
+            }
+            CommandKind::OpenVariables => {
+                self.variables_panel.open = true;
+                self.shell
+                    .open_macro_right(crate::app_shell::MacroRight::Variables);
+            }
+            CommandKind::OpenAiMacroBuilder => {
+                // Builders share the middle pane; only one at a time.
+                self.macro_yaml_builder.open = false;
+                self.macro_prompt_builder.open_builder();
+            }
+            CommandKind::OpenYamlMacroBuilder => {
+                // Builders share the middle pane; only one at a time.
+                self.macro_prompt_builder.open = false;
+                if self
+                    .run_session
+                    .state
+                    .running
+                    .load(std::sync::atomic::Ordering::SeqCst)
+                {
+                    *self.run_session.state.status.lock() =
+                        "Cannot open YAML Macro Builder while a macro is running.".into();
+                } else {
+                    let selected = self.workspace.macros.get(self.workspace.selected_macro);
+                    self.macro_yaml_builder.open_builder(selected);
+                }
+            }
+            CommandKind::ShowMacroList => {
+                self.shell
+                    .open_macro_right(crate::app_shell::MacroRight::MacroList);
+                self.macro_list.open = true;
+            }
+            CommandKind::NewCatalogEntity { tab } => {
+                self.shell.navigate_to(crate::app_shell::Page::DataEditor);
+                self.refresh_focused_program_hint();
+                let pending = self.viewport_scale.pending;
+                self.data_editor
+                    .open_new(tab, crate::data_editor_ctx!(self, ctx, pending.as_ref()));
+            }
+            CommandKind::OpenProgram { name } => {
+                self.shell.navigate_to(crate::app_shell::Page::DataEditor);
+                self.data_editor.open_program(
+                    ctx,
+                    &name,
+                    &self.workspace.catalog,
+                    self.settings_ui.settings(),
+                );
+            }
+            CommandKind::OpenCatalogEntity {
+                tab,
+                program,
+                entity,
+            } => {
+                self.shell.navigate_to(crate::app_shell::Page::DataEditor);
+                self.data_editor.open_entity(
+                    ctx,
+                    tab,
+                    &program,
+                    &entity,
+                    &self.workspace.catalog,
+                    self.settings_ui.settings(),
+                );
+            }
+            CommandKind::CopySelection => {
+                let _ = self.copy_selection(ctx);
+            }
+            CommandKind::CutSelection => {
+                let _ = self.cut_selection(ctx);
+            }
+            CommandKind::PasteClipboard => {
+                let _ = self.paste_clipboard();
+            }
+            CommandKind::UndoTree => {
+                self.undo_tree();
+            }
+            CommandKind::RedoTree => {
+                self.redo_tree();
+            }
+            CommandKind::NudgeSelection { up } => {
+                let _ = self.nudge_selection(up);
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Toolbar + shortcut tree/shell ops share these `CommandKind`s.
+    fn shell_tree_dispatch_kinds() -> [CommandKind; 8] {
+        [
+            CommandKind::CopySelection,
+            CommandKind::CutSelection,
+            CommandKind::PasteClipboard,
+            CommandKind::UndoTree,
+            CommandKind::RedoTree,
+            CommandKind::NudgeSelection { up: true },
+            CommandKind::NudgeSelection { up: false },
+            CommandKind::OpenAddActionPicker,
+        ]
+    }
+
+    #[test]
+    fn shell_tree_kinds_dispatch_through_run_command() {
+        let ctx = egui::Context::default();
+        let mut app = crate::SqyreApp::for_tests();
+        for kind in shell_tree_dispatch_kinds() {
+            // Smoke: each shared kind has a `run_command` arm (no panic).
+            app.run_command(&ctx, kind);
+        }
+        app.run_command(&ctx, CommandKind::OpenVariables);
+        assert!(
+            app.variables_panel.open,
+            "OpenVariables must go through the same dispatch as the toolbar"
+        );
+    }
+}

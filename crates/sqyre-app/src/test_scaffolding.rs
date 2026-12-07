@@ -174,7 +174,7 @@ impl SqyreApp {
                 preview_tooltips: PreviewTooltipCache::without_capture(),
             },
             add_action_picker,
-            command_palette: crate::command_palette::CommandPaletteUi::default(),
+            command_palette: sqyre_ui::command_palette::CommandPaletteUi::default(),
             data_editor: DataEditor::default(),
             settings_ui,
             #[cfg(feature = "native-runtime")]

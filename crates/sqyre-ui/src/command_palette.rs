@@ -1,17 +1,17 @@
-//! App-wide command window (Ctrl/Cmd+K): add actions, jump to macros, open editors.
+//! App-wide command window (Ctrl/Cmd+K): add actions, jump to macros, open
+//! editors. Returns the chosen [`CommandKind`]; the host runs it.
 
-use crate::SqyreApp;
-use eframe::egui::{self, Sense};
+use crate::data_editor::EditorTab;
+use crate::editor_programs::is_editor_listed_program;
+use crate::model::action_picker_category;
+use crate::overlay_icons;
+use crate::text::fuzzy_match_fold;
+use crate::widgets::VectorIcon;
+use egui::{self, Sense};
 use sqyre_domain::{action_type_table, Macro};
 #[cfg(test)]
 use sqyre_persist::ProgramCatalog;
 use sqyre_persist::{CatalogView, OverlayButtonConfig};
-use sqyre_ui::data_editor::EditorTab;
-use sqyre_ui::editor_programs::is_editor_listed_program;
-use sqyre_ui::model::action_picker_category;
-use sqyre_ui::overlay_icons;
-use sqyre_ui::text::fuzzy_match_fold;
-use sqyre_ui::widgets::VectorIcon;
 
 const WINDOW_ID: &str = "sqyre_command_palette";
 const MAX_VISIBLE_ROWS: usize = 8;
@@ -24,9 +24,9 @@ const MIN_TOP: f32 = 48.0;
 const MAX_TOP: f32 = 180.0;
 const CREATE_SCORE_PENALTY: u32 = 40;
 
-/// Shell / palette / toolbar / shortcut actions — one dispatch via [`SqyreApp::run_command`].
+/// Shell / palette / toolbar / shortcut actions — the host dispatches each one.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) enum CommandKind {
+pub enum CommandKind {
     AddAction {
         type_key: String,
     },
@@ -68,13 +68,13 @@ pub(crate) enum CommandKind {
 }
 
 #[derive(Debug, Clone)]
-pub(crate) enum CommandIcon {
+pub enum CommandIcon {
     Glyph(&'static str),
     Vector(VectorIcon),
 }
 
 #[derive(Debug, Clone)]
-pub(crate) struct CommandItem {
+pub struct CommandItem {
     pub title: String,
     pub hint: String,
     pub icon: CommandIcon,
@@ -82,7 +82,7 @@ pub(crate) struct CommandItem {
     pub keywords: Vec<String>,
 }
 
-pub(crate) struct CommandSources<'a> {
+pub struct CommandSources<'a> {
     pub macros: &'a [Macro],
     pub catalog: CatalogView<'a>,
     pub overlay_buttons: &'a [OverlayButtonConfig],
@@ -90,7 +90,7 @@ pub(crate) struct CommandSources<'a> {
 }
 
 #[derive(Debug, Default)]
-pub(crate) struct CommandPaletteUi {
+pub struct CommandPaletteUi {
     open: bool,
     query: String,
     selected: usize,
@@ -99,7 +99,7 @@ pub(crate) struct CommandPaletteUi {
 }
 
 impl CommandPaletteUi {
-    pub(crate) fn open_palette(&mut self) {
+    pub fn open_palette(&mut self) {
         self.open = true;
         self.query.clear();
         self.selected = 0;
@@ -107,7 +107,7 @@ impl CommandPaletteUi {
         self.scroll_selected = true;
     }
 
-    pub(crate) fn close(&mut self) {
+    pub fn close(&mut self) {
         self.open = false;
         self.query.clear();
         self.selected = 0;
@@ -115,7 +115,7 @@ impl CommandPaletteUi {
         self.scroll_selected = false;
     }
 
-    pub(crate) fn toggle(&mut self) {
+    pub fn toggle(&mut self) {
         if self.open {
             self.close();
         } else {
@@ -123,15 +123,15 @@ impl CommandPaletteUi {
         }
     }
 
-    pub(crate) fn is_open(&self) -> bool {
+    pub fn is_open(&self) -> bool {
         self.open
     }
 
-    pub(crate) fn show(
+    pub fn show(
         &mut self,
         ctx: &egui::Context,
         commands: &[CommandItem],
-        pending_scale: Option<&sqyre_ui::layout::ViewportScaleEvent>,
+        pending_scale: Option<&crate::layout::ViewportScaleEvent>,
     ) -> Option<CommandKind> {
         if !self.open {
             return None;
@@ -161,13 +161,13 @@ impl CommandPaletteUi {
                 }
             });
 
-        let constrain = sqyre_ui::layout::dialog_constrain_rect(ctx);
+        let constrain = crate::layout::dialog_constrain_rect(ctx);
         let width = (constrain.width() * WIDTH_FRACTION)
-            .clamp(sqyre_ui::layout::FLOATER_MIN_PALETTE[0], MAX_WIDTH)
+            .clamp(crate::layout::FLOATER_MIN_PALETTE[0], MAX_WIDTH)
             .min(constrain.width());
         let top = (constrain.height() * TOP_FRACTION).clamp(MIN_TOP, MAX_TOP);
         let mut open = self.open;
-        sqyre_ui::layout::fit_dialog_popup(
+        crate::layout::fit_dialog_popup(
             egui::Window::new("Command palette")
                 .title_bar(false)
                 .collapsible(false)
@@ -182,15 +182,15 @@ impl CommandPaletteUi {
         .min_width(width)
         .max_width(width)
         .show(ctx, |ui| {
-            if sqyre_ui::widgets::consume_escape(ui) {
+            if crate::widgets::consume_escape(ui) {
                 close = true;
                 return;
             }
 
-            let search_out = sqyre_ui::widgets::search_field(
+            let search_out = crate::widgets::search_field(
                 ui,
                 &mut self.query,
-                sqyre_ui::widgets::SearchFieldOpts {
+                crate::widgets::SearchFieldOpts {
                     hint: "Add action, open macro, new item…",
                     focus_id: None,
                     clearable: false,
@@ -203,7 +203,7 @@ impl CommandPaletteUi {
                 self.focus_search = false;
             }
             query_changed = search_out.changed;
-            sqyre_ui::layout::section_separator(ui);
+            crate::layout::section_separator(ui);
 
             let filtered = filter_ranked(&self.query, commands);
             if query_changed {
@@ -211,22 +211,22 @@ impl CommandPaletteUi {
                 self.scroll_selected = true;
             }
             if filtered.is_empty() {
-                sqyre_ui::widgets::list_vacancy(ui, &self.query, 0, "commands");
+                crate::widgets::list_vacancy(ui, &self.query, 0, "commands");
                 return;
             }
-            let row_h = sqyre_ui::layout::metrics::list_row_height(ui);
+            let row_h = crate::layout::metrics::list_row_height(ui);
             let rows_shown = filtered.len().min(MAX_VISIBLE_ROWS) as f32;
-            let screen_room = sqyre_ui::layout::dialog_constrain_rect(ui.ctx()).bottom()
+            let screen_room = crate::layout::dialog_constrain_rect(ui.ctx()).bottom()
                 - ui.cursor().top()
                 - ui.spacing().window_margin.bottomf();
             let list_h = (rows_shown * row_h).min(screen_room.max(row_h));
-            let list_w = sqyre_ui::layout::visible_width(ui);
+            let list_w = crate::layout::visible_width(ui);
             // Ranked order is the palette's own: rows are pre-matched.
-            let rows: Vec<sqyre_ui::layout::ListRow<usize>> = filtered
+            let rows: Vec<crate::layout::ListRow<usize>> = filtered
                 .iter()
                 .enumerate()
                 .map(|(i, item)| {
-                    sqyre_ui::layout::ListRow::new(i, item.title.clone())
+                    crate::layout::ListRow::new(i, item.title.clone())
                         .trailing(item.hint.clone())
                         .matched(true)
                 })
@@ -235,11 +235,11 @@ impl CommandPaletteUi {
             let scroll = std::mem::take(&mut self.scroll_selected);
             let out = ui
                 .allocate_ui(egui::vec2(list_w.max(1.0), list_h.max(1.0)), |ui| {
-                    sqyre_ui::layout::ListView::<usize>::new(
+                    crate::layout::ListView::<usize>::new(
                         egui::Id::new(WINDOW_ID).with("list"),
                         "commands",
                     )
-                    .order(sqyre_ui::layout::ListOrder::Given)
+                    .order(crate::layout::ListOrder::Given)
                     .query(&self.query)
                     .selected(Some(selected))
                     .keys(true)
@@ -273,7 +273,7 @@ fn paint_command_icon(ui: &mut egui::Ui, icon: &CommandIcon) {
             ui.add(
                 egui::Label::new(
                     egui::RichText::new(*glyph)
-                        .font(sqyre_ui::theme::glyph_font_id(font.size))
+                        .font(crate::theme::glyph_font_id(font.size))
                         .color(color),
                 )
                 .selectable(false),
@@ -287,7 +287,7 @@ fn paint_command_icon(ui: &mut egui::Ui, icon: &CommandIcon) {
     }
 }
 
-pub(crate) fn collect_commands(src: CommandSources<'_>) -> Vec<CommandItem> {
+pub fn collect_commands(src: CommandSources<'_>) -> Vec<CommandItem> {
     let mut out = Vec::new();
     let has_macros = !src.macros.is_empty();
     let mutating = !src.running;
@@ -416,13 +416,13 @@ const NAV_AFTER_TABS: &[NavCommand] = &[
     },
 ];
 
-pub(crate) struct BuilderMenuEntry {
+pub struct BuilderMenuEntry {
     pub label: String,
     pub kind: CommandKind,
 }
 
 /// Toolbar Macro Builders menu. Same rows the palette lists as "Open …".
-pub(crate) fn builder_menu_entries() -> Vec<BuilderMenuEntry> {
+pub fn builder_menu_entries() -> Vec<BuilderMenuEntry> {
     NAV_AFTER_TABS
         .iter()
         .filter_map(|cmd| {
@@ -730,7 +730,7 @@ fn action_icon(type_key: &str) -> CommandIcon {
 }
 
 /// Empty query keeps collect-order static commands only (no macros / catalog entities).
-pub(crate) fn filter_ranked<'a>(query: &str, items: &'a [CommandItem]) -> Vec<&'a CommandItem> {
+pub fn filter_ranked<'a>(query: &str, items: &'a [CommandItem]) -> Vec<&'a CommandItem> {
     let q = query.trim();
     if q.is_empty() {
         return items
@@ -848,132 +848,6 @@ fn score_field(query: &str, haystack: &str) -> Option<u32> {
         return Some(20);
     }
     Some(100 + u32::try_from(h.len().saturating_sub(n.len())).unwrap_or(u32::MAX))
-}
-
-impl SqyreApp {
-    /// Dispatch a shell command from the palette, toolbar, or shortcuts.
-    pub(crate) fn run_command(&mut self, ctx: &egui::Context, kind: CommandKind) {
-        match kind {
-            CommandKind::AddAction { type_key } => {
-                let Some(action) = self.add_action_picker.create_action(&type_key) else {
-                    return;
-                };
-                let anchor = ctx
-                    .pointer_interact_pos()
-                    .unwrap_or_else(|| ctx.content_rect().center());
-                self.insert_blank_action(action, anchor);
-            }
-            CommandKind::OpenAddActionPicker => {
-                self.add_action_picker.open();
-                self.shell
-                    .open_macro_right(crate::app_shell::MacroRight::AddAction);
-            }
-            CommandKind::OpenMacro { name } => {
-                self.shell
-                    .open_macro_right(crate::app_shell::MacroRight::MacroList);
-                self.macro_list.open = true;
-                self.select_macro_by_name(&name);
-            }
-            CommandKind::NewMacro => self.create_macro(),
-            CommandKind::OpenDataEditor => {
-                self.shell.navigate_to(crate::app_shell::Page::DataEditor);
-                self.data_editor.request_open(ctx);
-            }
-            CommandKind::OpenEditorTab { tab } => {
-                self.shell.navigate_to(crate::app_shell::Page::DataEditor);
-                self.data_editor.open_tab(
-                    ctx,
-                    tab,
-                    &self.workspace.catalog,
-                    self.settings_ui.settings(),
-                );
-            }
-            CommandKind::OpenSettings => {
-                self.shell.navigate_to(crate::app_shell::Page::Settings);
-                self.settings_ui.request_open(ctx);
-            }
-            CommandKind::OpenVariables => {
-                self.variables_panel.open = true;
-                self.shell
-                    .open_macro_right(crate::app_shell::MacroRight::Variables);
-            }
-            CommandKind::OpenAiMacroBuilder => {
-                // Builders share the middle pane; only one at a time.
-                self.macro_yaml_builder.open = false;
-                self.macro_prompt_builder.open_builder();
-            }
-            CommandKind::OpenYamlMacroBuilder => {
-                // Builders share the middle pane; only one at a time.
-                self.macro_prompt_builder.open = false;
-                if self
-                    .run_session
-                    .state
-                    .running
-                    .load(std::sync::atomic::Ordering::SeqCst)
-                {
-                    *self.run_session.state.status.lock() =
-                        "Cannot open YAML Macro Builder while a macro is running.".into();
-                } else {
-                    let selected = self.workspace.macros.get(self.workspace.selected_macro);
-                    self.macro_yaml_builder.open_builder(selected);
-                }
-            }
-            CommandKind::ShowMacroList => {
-                self.shell
-                    .open_macro_right(crate::app_shell::MacroRight::MacroList);
-                self.macro_list.open = true;
-            }
-            CommandKind::NewCatalogEntity { tab } => {
-                self.shell.navigate_to(crate::app_shell::Page::DataEditor);
-                self.refresh_focused_program_hint();
-                let pending = self.viewport_scale.pending;
-                self.data_editor
-                    .open_new(tab, crate::data_editor_ctx!(self, ctx, pending.as_ref()));
-            }
-            CommandKind::OpenProgram { name } => {
-                self.shell.navigate_to(crate::app_shell::Page::DataEditor);
-                self.data_editor.open_program(
-                    ctx,
-                    &name,
-                    &self.workspace.catalog,
-                    self.settings_ui.settings(),
-                );
-            }
-            CommandKind::OpenCatalogEntity {
-                tab,
-                program,
-                entity,
-            } => {
-                self.shell.navigate_to(crate::app_shell::Page::DataEditor);
-                self.data_editor.open_entity(
-                    ctx,
-                    tab,
-                    &program,
-                    &entity,
-                    &self.workspace.catalog,
-                    self.settings_ui.settings(),
-                );
-            }
-            CommandKind::CopySelection => {
-                let _ = self.copy_selection(ctx);
-            }
-            CommandKind::CutSelection => {
-                let _ = self.cut_selection(ctx);
-            }
-            CommandKind::PasteClipboard => {
-                let _ = self.paste_clipboard();
-            }
-            CommandKind::UndoTree => {
-                self.undo_tree();
-            }
-            CommandKind::RedoTree => {
-                self.redo_tree();
-            }
-            CommandKind::NudgeSelection { up } => {
-                let _ = self.nudge_selection(up);
-            }
-        }
-    }
 }
 
 #[cfg(test)]
@@ -1194,21 +1068,6 @@ mod tests {
                 "tree op {kind:?} must not be a palette catalog row"
             );
         }
-    }
-
-    #[test]
-    fn shell_tree_kinds_dispatch_through_run_command() {
-        let ctx = egui::Context::default();
-        let mut app = crate::SqyreApp::for_tests();
-        for kind in shell_tree_dispatch_kinds() {
-            // Smoke: each shared kind has a `run_command` arm (no panic).
-            app.run_command(&ctx, kind);
-        }
-        app.run_command(&ctx, CommandKind::OpenVariables);
-        assert!(
-            app.variables_panel.open,
-            "OpenVariables must go through the same dispatch as the toolbar"
-        );
     }
 
     #[test]

@@ -14,15 +14,15 @@ Ctrl/Cmd+K opens a type-to-filter command list that jumps to macros, catalog ent
 ## Examples
 
 - the one where the query is empty → macros and catalog entities are excluded  
-  `Test: crates/sqyre-app/src/command_palette.rs::empty_query_excludes_macros_and_entities`
+  `Test: crates/sqyre-ui/src/command_palette.rs::empty_query_excludes_macros_and_entities`
 - the one where the user types a short action prefix → Add Click ranks ahead of weaker hits  
-  `Test: crates/sqyre-app/src/command_palette.rs::clk_ranks_add_click`
+  `Test: crates/sqyre-ui/src/command_palette.rs::clk_ranks_add_click`
 - the one where a model/entity name is typed → open-entity beats create  
-  `Test: crates/sqyre-app/src/command_palette.rs::typing_model_name_opens_entity_before_create`
+  `Test: crates/sqyre-ui/src/command_palette.rs::typing_model_name_opens_entity_before_create`
 - the one where a macro is running → mutating commands disappear from the list  
-  `Test: crates/sqyre-app/src/command_palette.rs::running_omits_mutating_commands`
+  `Test: crates/sqyre-ui/src/command_palette.rs::running_omits_mutating_commands`
 - the one where the user types “add action” → browse picker ranks before individual types  
-  `Test: crates/sqyre-app/src/command_palette.rs::typing_add_action_opens_browse_picker_first`
+  `Test: crates/sqyre-ui/src/command_palette.rs::typing_add_action_opens_browse_picker_first`
 
 
 ## Out of scope

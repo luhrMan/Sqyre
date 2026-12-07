@@ -19,6 +19,7 @@ pub mod add_action;
 pub mod assets;
 pub mod catalog_seed;
 pub mod collection_capture;
+pub mod command_palette;
 pub mod data_editor;
 pub mod data_editor_preview;
 pub mod demo_data;

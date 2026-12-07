@@ -405,7 +405,7 @@ fn paint_hotkey_menu(app: &mut SqyreApp, ui: &mut egui::Ui, idx: usize, running:
 /// AI + YAML Macro Builder triggers as separate buttons (not a dropdown),
 /// plus a third option returning the macro tree to the middle pane.
 pub fn paint_builder_buttons(app: &mut SqyreApp, ui: &mut egui::Ui) {
-    for entry in crate::command_palette::builder_menu_entries() {
+    for entry in sqyre_ui::command_palette::builder_menu_entries() {
         if ui
             .add_enabled(true, egui::Button::new(&entry.label))
             .clicked()
@@ -473,7 +473,7 @@ pub fn action_toolbar(
         let can_paste = app.can_paste_clipboard();
         let can_undo = app.can_undo();
         let can_redo = app.can_redo();
-        use crate::command_palette::CommandKind;
+        use sqyre_ui::command_palette::CommandKind;
         if toolbar_icon_colored(
             ui,
             "+",
