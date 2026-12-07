@@ -92,9 +92,9 @@ const PROJECTION_GATE_POLL: std::time::Duration = std::time::Duration::from_mill
 /// queued run starts itself once the projection reports `Running`.
 #[cfg(all(feature = "native-runtime", target_os = "android"))]
 fn show_projection_run_gate(app: &mut SqyreApp, ctx: &egui::Context) {
-    use crate::app_run::{PendingProjectionRun, ProjectionGate};
+    use crate::app_run::PendingProjectionRun;
     use sqyre_android::{bridge, frames, Projection};
-    use sqyre_ui::widgets::{ConfirmCancel, ConfirmChoice, ConfirmKind};
+    use sqyre_ui::run_gate::{GateIntent, ProjectionGate};
 
     if app.lifecycle.pending_projection_run.is_none() {
         if let Some(macro_name) = crate::app_run::take_android_projection_request() {
@@ -131,65 +131,9 @@ fn show_projection_run_gate(app: &mut SqyreApp, ctx: &egui::Context) {
     let state = pending.state;
     ctx.request_repaint_after(PROJECTION_GATE_POLL);
 
-    let id = egui::Id::new("sqyre_projection_run_gate");
-    let mut request = false;
-    let mut cancel = false;
-    sqyre_ui::layout::show_modal_popup(ctx, id, |ui, _| {
-        ui.label(
-            egui::RichText::new("Screen recording needed")
-                .strong()
-                .heading(),
-        );
-        match state {
-            ProjectionGate::Ask => {
-                ui.label(
-                    egui::RichText::new(format!(
-                        "\"{macro_name}\" reads the screen — image search, OCR, and \
-                             find pixel can't see it without recording."
-                    ))
-                    .weak(),
-                );
-                ui.label(
-                    egui::RichText::new(
-                        "Android will ask to record the screen. The macro starts right \
-                             after it is allowed.",
-                    )
-                    .weak()
-                    .small(),
-                );
-                match sqyre_ui::widgets::confirm_cancel_row(ui, "Continue", true) {
-                    ConfirmCancel::Confirm => request = true,
-                    ConfirmCancel::Cancel => cancel = true,
-                    ConfirmCancel::None => {}
-                }
-            }
-            ProjectionGate::Waiting => {
-                ui.horizontal(|ui| {
-                    sqyre_ui::widgets::brand_spinner(ui);
-                    ui.weak("Waiting for Android's screen recording prompt…");
-                });
-                cancel = sqyre_ui::layout::dismiss_row(ui, true);
-            }
-            ProjectionGate::Denied => {
-                sqyre_ui::widgets::warn_icon(ui, "Screen recording was declined.");
-                ui.label(
-                    egui::RichText::new(format!("\"{macro_name}\" cannot run without it."))
-                        .weak()
-                        .small(),
-                );
-                match sqyre_ui::widgets::confirm_choice_row(
-                    ui,
-                    &[("Try again", ConfirmKind::Primary)],
-                    Some(0),
-                ) {
-                    ConfirmChoice::Choice(0) => request = true,
-                    ConfirmChoice::Cancel => cancel = true,
-                    ConfirmChoice::Choice(_) | ConfirmChoice::None => {}
-                }
-            }
-        }
-    });
-
+    let intent = sqyre_ui::run_gate::show_projection_gate(ctx, &macro_name, state);
+    let cancel = intent == Some(GateIntent::Cancel);
+    let request = intent == Some(GateIntent::Request);
     if cancel {
         *app.run_session.state.status.lock() = format!("Cancelled — \"{macro_name}\" was not run.");
         app.lifecycle.pending_projection_run = None;

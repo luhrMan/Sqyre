@@ -3,23 +3,6 @@
 use crate::SqyreApp;
 use eframe::egui;
 
-/// Android consent-gate state for [`PendingProjectionRun`].
-///
-/// A detection loop faster than an accessibility screenshot still needs a
-/// MediaProjection token, and that token is single-use since Android 14
-/// (`MEDIA_PROJECTION_PREVENTS_REUSING_CONSENT`). The run parks here while a
-/// modal explains and fires the system dialog.
-#[cfg(all(target_os = "android", feature = "native-runtime"))]
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum ProjectionGate {
-    /// The modal is explaining; the system dialog has not been fired yet.
-    Ask,
-    /// The consent dialog was fired — waiting for Running (grant) or Stopped.
-    Waiting,
-    /// The dialog was dismissed without consent; offer a retry.
-    Denied,
-}
-
 /// A macro with a fast detection loop, queued while MediaProjection consent is
 /// requested. `ui_overlays::show_projection_run_gate` paints the modal and calls
 /// `start_macro_by_name` once the projection reports Running.
@@ -27,7 +10,7 @@ pub(crate) enum ProjectionGate {
 #[derive(Debug)]
 pub(crate) struct PendingProjectionRun {
     pub macro_name: String,
-    pub state: ProjectionGate,
+    pub state: sqyre_ui::run_gate::ProjectionGate,
 }
 
 impl SqyreApp {
@@ -316,7 +299,7 @@ mod native_run {
             if needs_projection_consent(&self.workspace.macros[idx], &self.workspace.macros) {
                 self.lifecycle.pending_projection_run = Some(PendingProjectionRun {
                     macro_name: self.workspace.macros[idx].name.clone(),
-                    state: ProjectionGate::Ask,
+                    state: sqyre_ui::run_gate::ProjectionGate::Ask,
                 });
                 sqyre_ports::event_log("SQYRE_OVERLAY", &[("start", "gate"), ("name", name)]);
                 ctx.request_repaint();

@@ -47,6 +47,7 @@ pub mod paint_ctx;
 pub mod pickers;
 pub mod preview_tooltip;
 pub mod record;
+pub mod run_gate;
 pub mod run_prompt;
 pub mod settings;
 pub mod text;
