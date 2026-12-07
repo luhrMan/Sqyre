@@ -254,6 +254,8 @@ pub struct ListView<'a, K, A = ()> {
     selected_group: Option<String>,
     force_scroll: bool,
     ungrouped: Option<&'a str>,
+    open_groups: Vec<String>,
+    fit_content: bool,
 }
 
 impl<'a, K: ListKey, A> ListView<'a, K, A> {
@@ -284,7 +286,24 @@ impl<'a, K: ListKey, A> ListView<'a, K, A> {
             selected_group: None,
             force_scroll: false,
             ungrouped: None,
+            open_groups: Vec::new(),
+            fit_content: false,
         }
+    }
+
+    /// Groups open by default even when [`Self::groups_open`] is false (e.g.
+    /// the latest log attempt). A user toggle still wins for the session.
+    pub fn open_groups(mut self, paths: Vec<String>) -> Self {
+        self.open_groups = paths;
+        self
+    }
+
+    /// Take the rows' natural height instead of scrolling inside the given
+    /// space — for a list inside a host's own scroll (e.g. the action logs,
+    /// which also hold a card gallery and stick to the bottom).
+    pub fn fit_content(mut self, fit: bool) -> Self {
+        self.fit_content = fit;
+        self
     }
 
     /// Put rows without a group under a trailing catch-all group with this
@@ -438,7 +457,7 @@ impl<'a, K: ListKey, A> ListView<'a, K, A> {
         self
     }
 
-    pub fn show(self, ui: &mut egui::Ui, rows: &[ListRow<K>]) -> ListResponse<K, A> {
+    pub fn show(mut self, ui: &mut egui::Ui, rows: &[ListRow<K>]) -> ListResponse<K, A> {
         let q = self.query.trim();
         let mut level = build_level(rows, q, self.order, &self.declared_groups);
         if let Some(label) = self.ungrouped {
@@ -487,10 +506,12 @@ impl<'a, K: ListKey, A> ListView<'a, K, A> {
             }
         });
         let default_open = self.groups_open || !q.is_empty();
+        let open_groups = std::mem::take(&mut self.open_groups);
+        let opens = |path: &str| default_open || open_groups.iter().any(|g| g == path);
         let is_open = |state: &TreeViewState<Node<K>>, path: &str| {
             state
                 .is_open(&Node::Group(path.to_owned()))
-                .unwrap_or(default_open)
+                .unwrap_or_else(|| opens(path))
         };
 
         let last_id = self.id.with("last_selected");
@@ -586,19 +607,15 @@ impl<'a, K: ListKey, A> ListView<'a, K, A> {
             row_trailing: row_trailing.as_ref(),
             row_hover: row_hover.as_ref(),
             compact: self.compact_groups,
-            default_open,
+            default_open: &opens,
             drag: self.drag,
             separators: self.separators,
             row_h,
             out: &action,
         };
         let id = self.id;
-        let actions = crate::layout::sqyre_scroll_area(
-            crate::layout::ScrollAxis::Vertical,
-            crate::layout::DragScroll::Never,
-        )
-        .id_salt(id.with("scroll"))
-        .show(ui, |ui| {
+        let fit = self.fit_content;
+        let mut paint_tree = |ui: &mut egui::Ui| {
             let (resp, actions) = TreeView::new(id.with("view"))
                 .allow_multi_selection(self.multi)
                 .allow_drag_and_drop(self.drag)
@@ -627,8 +644,18 @@ impl<'a, K: ListKey, A> ListView<'a, K, A> {
                 }
             }
             (actions, resp.clicked())
-        })
-        .inner;
+        };
+        let actions = if fit {
+            paint_tree(ui)
+        } else {
+            crate::layout::sqyre_scroll_area(
+                crate::layout::ScrollAxis::Vertical,
+                crate::layout::DragScroll::Never,
+            )
+            .id_salt(id.with("scroll"))
+            .show(ui, paint_tree)
+            .inner
+        };
         let (actions, tree_clicked) = actions;
 
         for a in actions {
@@ -804,7 +831,7 @@ struct Hooks<'m, 'a, K, A> {
     row_trailing: Option<&'m RefCell<RowTrailingFn<'a, K, A>>>,
     row_hover: Option<&'m RefCell<RowHoverFn<'a, K>>>,
     compact: bool,
-    default_open: bool,
+    default_open: &'m dyn Fn(&str) -> bool,
     drag: bool,
     separators: bool,
     row_h: f32,
@@ -947,7 +974,7 @@ impl Level {
             let icons = hooks.icons.map(|f| f(&g.path)).unwrap_or_default();
             let (label, path) = (g.label.as_str(), g.path.as_str());
             let mut node = NodeBuilder::dir(Node::Group(g.path.clone()))
-                .default_open(hooks.default_open)
+                .default_open((hooks.default_open)(&g.path))
                 .drop_allowed(hooks.drag)
                 .height(row_h)
                 .label_ui(move |ui| {
@@ -1322,6 +1349,34 @@ mod tests {
         let level = build_level(&rows, "", ListOrder::ByLabel, &[]);
         let out = strip(level.visible_order(&rows, &|p| p != "tools"));
         assert_eq!(out, vec![Node::Group("tools".into()), row(4), row(3)]);
+    }
+
+    #[test]
+    fn open_groups_open_only_the_listed_groups() {
+        let rows = vec![
+            ListRow::new(1u32, "early").group("Attempt 1"),
+            ListRow::new(2u32, "late").group("Attempt 2"),
+        ];
+        let ctx = egui::Context::default();
+        let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+            let _ = ListView::<u32>::new(egui::Id::new("open_groups"), "entries")
+                .order(ListOrder::Given)
+                .groups_open(false)
+                .open_groups(vec!["Attempt 2".into()])
+                .fit_content(true)
+                .show(ui, &rows);
+        });
+        output.textures_delta.clear();
+        let texts: Vec<String> = output
+            .shapes
+            .iter()
+            .filter_map(|c| match &c.shape {
+                egui::Shape::Text(t) => Some(t.galley.text().to_owned()),
+                _ => None,
+            })
+            .collect();
+        assert!(texts.iter().any(|t| t == "late"), "{texts:?}");
+        assert!(!texts.iter().any(|t| t == "early"), "{texts:?}");
     }
 
     fn run(
