@@ -1,6 +1,5 @@
 //! Cached egui textures for program-catalog item PNGs and OS process icons.
 
-use crate::demo_icons;
 use crate::text::elide::{elide_to_width, text_hover_if};
 use crate::widgets::image_view;
 use egui::{self, Color32, ColorImage, TextureHandle, TextureOptions, Vec2};
@@ -73,7 +72,7 @@ impl IconCache {
             None => {
                 // Do not sticky-miss while a decode is still in flight.
 
-                let waiting = demo_icons::merged_variant_paths(catalog, target)
+                let waiting = crate::icons::demo::merged_variant_paths(catalog, target)
                     .iter()
                     .any(|p| self.pending.contains_key(p.as_path()));
                 if !waiting {
@@ -104,7 +103,7 @@ impl IconCache {
         catalog: CatalogView<'_>,
         target: &str,
     ) -> Option<TextureHandle> {
-        let paths = demo_icons::merged_variant_paths(catalog, target);
+        let paths = crate::icons::demo::merged_variant_paths(catalog, target);
         if paths.is_empty() {
             return None;
         }
@@ -364,7 +363,7 @@ impl IconCache {
         // Demo assets and WASM: decode on the UI thread (tiny / no background threads).
 
         {
-            if demo_icons::contains(path) {
+            if crate::icons::demo::contains(path) {
                 let tex = load_texture(ctx, path)?;
                 self.textures.insert(path.to_path_buf(), tex.clone());
                 return Some(tex);
@@ -441,7 +440,7 @@ pub(crate) fn stable_icon_thumb_size(
     max_w: f32,
     max_h: f32,
 ) -> Vec2 {
-    let paths = demo_icons::merged_variant_paths(catalog, target);
+    let paths = crate::icons::demo::merged_variant_paths(catalog, target);
     let mut size = Vec2::ZERO;
     for path in &paths {
         if let Some(tex) = icons.for_path(ctx, path) {
@@ -693,7 +692,7 @@ fn load_texture(ctx: &egui::Context, path: &Path) -> Option<TextureHandle> {
     if let Ok(bytes) = sqyre_ports::read_file_capped(path, sqyre_ports::MAX_IMAGE_FILE_BYTES) {
         return load_png_bytes(ctx, &path.to_string_lossy(), &bytes);
     }
-    let demo = demo_icons::get(path)?;
+    let demo = crate::icons::demo::get(path)?;
     let color =
         ColorImage::from_rgba_unmultiplied([demo.width as usize, demo.height as usize], &demo.rgba);
     Some(ctx.load_texture(path.to_string_lossy(), color, icon_texture_options()))
@@ -831,9 +830,9 @@ mod tests {
 
     #[test]
     fn stable_icon_thumb_size_uses_max_across_variants() {
-        crate::demo_icons::with_exclusive(|| {
-            crate::demo_icons::clear();
-            crate::demo_icons::register_item_variant_solid(
+        crate::icons::demo::with_exclusive(|| {
+            crate::icons::demo::clear();
+            crate::icons::demo::register_item_variant_solid(
                 "Prog",
                 "Item",
                 "wide",
@@ -841,7 +840,7 @@ mod tests {
                 16,
                 [255, 0, 0, 255],
             );
-            crate::demo_icons::register_item_variant_solid(
+            crate::icons::demo::register_item_variant_solid(
                 "Prog",
                 "Item",
                 "tall",
@@ -853,7 +852,9 @@ mod tests {
             let ctx = egui::Context::default();
             let mut icons = IconCache::new();
             let target = "Prog~Item";
-            for path in demo_icons::merged_variant_paths(CatalogView::from(&catalog), target) {
+            for path in
+                crate::icons::demo::merged_variant_paths(CatalogView::from(&catalog), target)
+            {
                 assert!(icons.for_path(&ctx, &path).is_some());
             }
             let slot = stable_icon_thumb_size(

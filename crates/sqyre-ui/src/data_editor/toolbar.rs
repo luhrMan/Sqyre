@@ -4,7 +4,7 @@
 
 use super::tabs::{EditorTab, SearchScope};
 use super::DataEditor;
-use crate::icon_cache::IconCache;
+use crate::icons::cache::IconCache;
 use egui;
 use sqyre_persist::{CatalogView, ProgramCatalog, UserSettings};
 

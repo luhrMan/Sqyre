@@ -1,4 +1,4 @@
-//! Floating macro overlay buttons (icon catalog: `sqyre_ui::overlay_icons`).
+//! Floating macro overlay buttons (icon catalog: `sqyre_ui::icons::overlay`).
 //!
 //! Split from `sqyre-app` so overlay input/compositor work can iterate without
 //! rebuilding the full desktop shell. Live buttons ship with `native-runtime`

@@ -10,7 +10,7 @@ pub(crate) use paint::paint_heatmap_overlay;
 
 use crate::data_editor::EditorTab;
 use crate::data_editor_preview::variant_display_label;
-use crate::icon_variants::variant_path;
+use crate::icons::variants::variant_path;
 use crate::match_engine::{MatchEngine, MatchRequest};
 use crate::preview_tooltip::{PanelMatchSource, PreviewTooltipCache};
 use crate::theme::tokens;
@@ -784,7 +784,7 @@ pub(crate) fn resolve_template(
 }
 
 pub(crate) fn default_variant(catalog: CatalogView<'_>, prog: &str, item: &str) -> String {
-    crate::icon_variants::variant_names(catalog, prog, item)
+    crate::icons::variants::variant_names(catalog, prog, item)
         .into_iter()
         .next()
         .unwrap_or_default()
@@ -795,7 +795,7 @@ pub(crate) fn variant_options(
     prog: &str,
     item: &str,
 ) -> Vec<(String, String)> {
-    crate::icon_variants::variant_names(catalog, prog, item)
+    crate::icons::variants::variant_names(catalog, prog, item)
         .into_iter()
         .map(|name| {
             let label = variant_display_label(&name).to_string();

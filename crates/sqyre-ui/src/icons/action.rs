@@ -1,10 +1,21 @@
-//! Vector action-type icons for types with no fitting font glyph.
+//! Action-type icons: the font glyph per action, and vector icons for types
+//! with no fitting glyph.
 
-use crate::model::looks_like_var_ref;
+use crate::vars::looks_like_var_ref;
 use egui::{
     pos2, vec2, Color32, FontFamily, FontId, Painter, Pos2, Rect, Shape, Stroke, StrokeKind,
 };
-use sqyre_domain::{Action, ActionKind, MouseButton, PressState};
+use sqyre_domain::{action_icon, Action, ActionKind, LoopJumpMode, MouseButton, PressState};
+
+pub(crate) fn action_icon_glyph(action: &Action) -> &'static str {
+    match &action.kind {
+        ActionKind::LoopJump { mode } => match mode {
+            LoopJumpMode::Break => "⏹",
+            LoopJumpMode::Continue => "⏭",
+        },
+        _ => action_icon(action.type_key()),
+    }
+}
 
 /// Segments per quarter circle on the mouse body outline.
 const ARC_STEPS: usize = 6;

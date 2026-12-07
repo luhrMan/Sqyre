@@ -1,7 +1,17 @@
-//! Canonical Phosphor glyph per model — one icon per entity kind, app-wide.
+//! Icons: the canonical Phosphor glyph per entity kind (this module), action
+//! icons, the texture cache, item variants, overlay button glyphs, and test
+//! placeholders.
+//!
+//! Entity kind glyphs below are one icon per entity kind, app-wide.
 //!
 //! Field labels, picker buttons, Data Editor tab combo choices, and list rows
 //! must all use these consts so the same model reads as the same icon everywhere.
+
+pub(crate) mod action;
+pub mod cache;
+pub(crate) mod demo;
+pub mod overlay;
+pub(crate) mod variants;
 
 use egui_phosphor::regular;
 

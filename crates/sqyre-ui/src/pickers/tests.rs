@@ -165,7 +165,7 @@ fn pick_items_footer_shows_compact_tag_filters_only() {
             tag_priority: Vec::new(),
         }),
     };
-    let mut icons = crate::icon_cache::IconCache::new();
+    let mut icons = crate::icons::cache::IconCache::new();
     let mut previews = PreviewTooltipCache::without_capture();
     let mut last = None;
     for _ in 0..3 {

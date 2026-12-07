@@ -194,7 +194,7 @@ mod tests {
             },
         )
         .unwrap();
-        let mut icons = crate::icon_cache::IconCache::new();
+        let mut icons = crate::icons::cache::IconCache::new();
         let mut previews = crate::preview_tooltip::PreviewTooltipCache::new();
         let mut harness = egui_kittest::Harness::new_ui_state(
             |ui, current: &mut String| {

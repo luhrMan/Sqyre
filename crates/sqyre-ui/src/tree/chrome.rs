@@ -1,8 +1,9 @@
 //! Macro tree row chrome: icon badge, pastel pills, swatches.
 
-use crate::icon_cache::IconCache;
+use crate::icons::action::action_icon_glyph;
+use crate::icons::cache::IconCache;
 use crate::layout::metrics;
-use crate::model::{action_icon_glyph, action_pastel_color, ActionDisplay, SummaryPill};
+use crate::model::{action_pastel_color, ActionDisplay, SummaryPill};
 use crate::theme::tokens;
 use crate::vars::VarTheme;
 use egui::{self, Color32, Sense, Stroke, Vec2};
@@ -214,12 +215,12 @@ pub(crate) fn paint_action_icon(
     } else {
         label.to_owned()
     };
-    let side = crate::widgets::action_icon_side(font.size).min(rect.width() - 2.0);
-    if let Some(icon) = crate::widgets::VectorIcon::for_action(action) {
+    let side = crate::icons::action::action_icon_side(font.size).min(rect.width() - 2.0);
+    if let Some(icon) = crate::icons::action::VectorIcon::for_action(action) {
         let icon_rect = egui::Rect::from_center_size(rect.center(), Vec2::splat(side));
         icon.paint(ui.painter(), icon_rect, fg);
     } else {
-        let glyph_font = crate::widgets::action_glyph_font(side, font.family);
+        let glyph_font = crate::icons::action::action_glyph_font(side, font.family);
         crate::theme::paint_text_centered(ui, rect, action_icon_glyph(action), glyph_font, fg);
     }
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Label, true, access.clone()));
@@ -280,14 +281,14 @@ pub(crate) fn paint_summary_pill_cell(
                     previous: false,
                 } = &action.kind
                 {
-                    crate::icon_cache::paint_leading_process_icon(
+                    crate::icons::cache::paint_leading_process_icon(
                         ui,
                         icons,
                         process_path,
                         window_title,
                     );
                 } else {
-                    crate::icon_cache::paint_leading_program_icon(ui, catalog, icons, &pill.text);
+                    crate::icons::cache::paint_leading_program_icon(ui, catalog, icons, &pill.text);
                 }
                 if view_tip {
                     crate::vars::pills::paint_summary_pill_tip(

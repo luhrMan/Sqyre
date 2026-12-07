@@ -85,7 +85,7 @@ use sqyre_ui::add_action::AddActionPicker;
 use sqyre_ui::catalog_seed::{prepare_catalog, seed_fresh_catalog};
 use sqyre_ui::command_palette::CommandPaletteUi;
 use sqyre_ui::data_editor::DataEditor;
-use sqyre_ui::icon_cache::IconCache;
+use sqyre_ui::icons::cache::IconCache;
 use sqyre_ui::macro_meta::MacroMetaUi;
 use sqyre_ui::macro_prompt_builder::MacroPromptBuilderUi;
 use sqyre_ui::macro_yaml_builder::MacroYamlBuilderUi;

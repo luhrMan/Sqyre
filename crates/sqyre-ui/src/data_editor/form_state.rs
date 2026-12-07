@@ -724,7 +724,7 @@ mod tests {
         btn.macro_name = "Macro".into();
         // Load maps an empty icon to the default id, so a blank config icon
         // would read dirty; set the resolved id to isolate the float checks.
-        btn.icon = crate::overlay_icons::DEFAULT_ICON_ID.into();
+        btn.icon = crate::icons::overlay::DEFAULT_ICON_ID.into();
         btn.border_width = 0.25;
         settings.overlay.overlay_buttons.push(btn);
 

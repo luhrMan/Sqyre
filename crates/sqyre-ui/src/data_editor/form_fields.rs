@@ -1,7 +1,6 @@
 //! Per-tab form buffers grouped off [`super::DataEditor`].
 
 use crate::data_editor::helpers::{overlay_hex_or_empty, rgba_color};
-use crate::overlay_icons;
 use egui;
 use sqyre_persist::{
     default_overlay_position, OverlayButtonConfig, OverlayVisibilityGate, OverlayVisibilityMode,
@@ -115,7 +114,7 @@ impl Default for OverlayFields {
         Self {
             macro_name: String::new(),
             enabled: true,
-            icon: overlay_icons::DEFAULT_ICON_ID.into(),
+            icon: crate::icons::overlay::DEFAULT_ICON_ID.into(),
             point: String::new(),
             x,
             y,

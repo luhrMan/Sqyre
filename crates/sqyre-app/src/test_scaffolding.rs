@@ -7,7 +7,7 @@ use crate::run_session::RunSession;
 use sqyre_ui::action_logs_ui::LogsWindowState;
 use sqyre_ui::add_action::AddActionPicker;
 use sqyre_ui::data_editor::{DataEditor, EditorTab};
-use sqyre_ui::icon_cache::IconCache;
+use sqyre_ui::icons::cache::IconCache;
 use sqyre_ui::macro_meta::MacroMetaUi;
 use sqyre_ui::preview_tooltip::PreviewTooltipCache;
 use sqyre_ui::record::hotkey::HotkeyRecordUi;

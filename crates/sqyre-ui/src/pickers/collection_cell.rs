@@ -1,7 +1,7 @@
 use super::types::{CellDrag, CollectionCellPick};
 use crate::data_editor_preview::paint_grid_overlay_painter;
 use crate::help_text as ht;
-use crate::icon_cache::IconCache;
+use crate::icons::cache::IconCache;
 use crate::theme::tokens;
 use crate::widgets::image_view::{self};
 use egui::{self, Color32, Pos2, Sense, Vec2};
@@ -27,7 +27,7 @@ pub(crate) fn paint_collection_cell_picker(
         if ui.small_button("◂ Back").clicked() {
             *back = true;
         }
-        crate::icon_cache::paint_program_icon(ui, catalog, icons, &pick.program);
+        crate::icons::cache::paint_program_icon(ui, catalog, icons, &pick.program);
         crate::help::tip(
             ui.label(
                 egui::RichText::new(format!(

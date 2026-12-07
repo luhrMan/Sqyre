@@ -10,7 +10,7 @@ use convert::{
 
 use crate::action_tooltip::TooltipState;
 use crate::help_text as ht;
-use crate::icon_cache::IconCache;
+use crate::icons::cache::IconCache;
 use crate::model::SummaryPill;
 use crate::paint_ctx::{CatalogPaint, RecordBridges, TipUiCtx};
 use crate::preview_tooltip::PreviewTooltipCache;

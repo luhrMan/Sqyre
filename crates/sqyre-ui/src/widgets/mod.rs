@@ -1,6 +1,5 @@
 //! Buttons, fields, chips, menus, and other shared egui controls.
 
-mod action_icons;
 mod button_rows;
 pub mod context_menu;
 pub mod controls;
@@ -21,7 +20,6 @@ pub mod tags;
 #[cfg(test)]
 pub(crate) mod test_util;
 
-pub(crate) use action_icons::{action_glyph_font, action_icon_side, VectorIcon};
 pub(crate) use context_menu::{
     context_menu_popup, menu_item_danger, rect_context_menu, rect_danger_menu,
     response_context_menu,

@@ -3,8 +3,7 @@
 use super::helpers::{new_overlay_button_id, parse_i32, unique_name};
 use super::{DataEditor, DataEditorCtx, EditorTab, PendingConfirm};
 use crate::editor_programs::is_editor_listed_program;
-use crate::icon_cache::IconCache;
-use crate::overlay_icons;
+use crate::icons::cache::IconCache;
 use crate::preview_tooltip::PreviewTooltipCache;
 use sqyre_domain::{Macro, ProgramEntityKind, ScalarValue};
 use sqyre_persist::{
@@ -332,7 +331,7 @@ impl DataEditor {
                     .filter(|b| b.program == prog)
                     .count();
                 let mut btn = OverlayButtonConfig::new(new_overlay_button_id(), &prog);
-                btn.icon = overlay_icons::DEFAULT_ICON_ID.into();
+                btn.icon = crate::icons::overlay::DEFAULT_ICON_ID.into();
                 let (x, y) = super::overlay::default_overlay_xy(catalog, n);
                 btn.x = x;
                 btn.y = y;

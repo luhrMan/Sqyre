@@ -5,9 +5,7 @@
 use crate::action_tooltip::{
     apply_picker_result, paint_action_edit_header, paint_edit_fields, show_action_view_tip,
 };
-use crate::model::{
-    action_icon_glyph, action_pastel_color, ordered_action_templates, ActionPickerSort,
-};
+use crate::model::{action_pastel_color, ordered_action_templates, ActionPickerSort};
 use crate::paint_ctx::{CatalogPaint, EditFieldsCtx, RecordBridges, TipUiCtx};
 use crate::pickers::ActivePicker;
 use crate::widgets::ConfirmCancel;
@@ -358,7 +356,7 @@ impl AddActionPicker {
                     return;
                 }
                 let font = egui::TextStyle::Small.resolve(ui.style());
-                let icon_side = crate::widgets::action_icon_side(font.size);
+                let icon_side = crate::icons::action::action_icon_side(font.size);
                 let lead = icon_side + font.size * 0.5;
                 let tile_w = ordered
                     .iter()
@@ -671,9 +669,9 @@ fn picker_tile(
     let fill = Color32::from_rgba_unmultiplied(pastel[0], pastel[1], pastel[2], pastel[3]);
     let fg = crate::theme::contrast_fg(fill);
     let font = egui::TextStyle::Small.resolve(ui.style());
-    let icon_side = crate::widgets::action_icon_side(font.size);
+    let icon_side = crate::icons::action::action_icon_side(font.size);
     let lead = icon_side + font.size * 0.5;
-    let glyph_font = crate::widgets::action_glyph_font(icon_side, font.family.clone());
+    let glyph_font = crate::icons::action::action_glyph_font(icon_side, font.family.clone());
     let galley = ui
         .painter()
         .layout_no_wrap(tmpl.label.to_string(), font, fg);
@@ -707,12 +705,12 @@ fn picker_tile(
         ),
         Vec2::splat(icon_side),
     );
-    match crate::widgets::VectorIcon::for_action(sample) {
+    match crate::icons::action::VectorIcon::for_action(sample) {
         Some(icon) => icon.paint(ui.painter(), icon_rect, fg),
         None => crate::theme::paint_text_centered(
             ui,
             icon_rect,
-            action_icon_glyph(sample),
+            crate::icons::action::action_icon_glyph(sample),
             glyph_font,
             fg,
         ),
@@ -786,7 +784,7 @@ mod tests {
 
     fn show_picker(ui: &mut egui::Ui, picker: &mut AddActionPicker) {
         let catalog = sqyre_persist::ProgramCatalog::default();
-        let mut icons = crate::icon_cache::IconCache::new();
+        let mut icons = crate::icons::cache::IconCache::new();
         let mut previews = crate::preview_tooltip::PreviewTooltipCache::without_capture();
         let mut key_record = crate::record::key::KeyRecordUi::default();
         let mut hotkey_record = crate::record::hotkey::HotkeyRecordUi::default();

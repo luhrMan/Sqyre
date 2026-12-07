@@ -1,4 +1,4 @@
-use crate::icon_cache::IconCache;
+use crate::icons::cache::IconCache;
 use crate::text::elide::single_line_galley;
 use crate::theme;
 use crate::widgets::image_view::{self, ImageViewTransform};

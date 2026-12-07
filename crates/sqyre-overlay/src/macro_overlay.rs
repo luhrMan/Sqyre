@@ -30,7 +30,6 @@ use sqyre_persist::{
 use sqyre_ports::note;
 #[cfg(any(target_os = "linux", target_os = "android", target_os = "windows"))]
 use sqyre_ports::WindowInfo;
-use sqyre_ui::overlay_icons;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
@@ -949,12 +948,12 @@ fn button_face(btn: &OverlayButtonConfig, ppp: f32) -> ButtonFace {
         DEFAULT_OVERLAY_BUTTON_SIZE
     }
     .clamp(MIN_OVERLAY_BUTTON_SIZE, MAX_OVERLAY_BUTTON_SIZE);
-    let style = overlay_icons::OverlayPaintStyle::from_config(btn);
+    let style = sqyre_ui::icons::overlay::OverlayPaintStyle::from_config(btn);
     let brand = btn.id == QUICK_ACCESS_HUB_ID || btn.icon.trim() == "sqyre-brand";
     let glyph = if brand {
         '\u{0}'
     } else {
-        overlay_icons::resolve(&btn.icon)
+        sqyre_ui::icons::overlay::resolve(&btn.icon)
             .glyph
             .chars()
             .next()

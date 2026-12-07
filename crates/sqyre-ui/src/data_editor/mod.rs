@@ -19,7 +19,7 @@ mod toolbar;
 mod variants;
 
 use crate::editor_programs::{default_editor_program, is_editor_listed_program};
-use crate::icon_cache::IconCache;
+use crate::icons::cache::IconCache;
 use crate::paint_ctx::CatalogPaint;
 use crate::pickers::PickerResult;
 use crate::preview_tooltip::PreviewTooltipCache;

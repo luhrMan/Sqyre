@@ -19,7 +19,6 @@ use crate::data_editor_preview::{
 };
 use crate::help;
 use crate::help_text as ht;
-use crate::overlay_icons;
 use crate::paint_ctx::CatalogPaint;
 use crate::preview_tooltip::PreviewKind;
 use crate::vars::VarTheme;
@@ -315,7 +314,7 @@ impl DataEditor {
         self.drafts.overlay.macro_name = btn.macro_name.clone();
         self.drafts.overlay.enabled = btn.enabled;
         self.drafts.overlay.icon = if btn.icon.trim().is_empty() {
-            overlay_icons::DEFAULT_ICON_ID.into()
+            crate::icons::overlay::DEFAULT_ICON_ID.into()
         } else {
             btn.icon.clone()
         };

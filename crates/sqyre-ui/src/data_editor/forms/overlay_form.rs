@@ -25,7 +25,7 @@ impl DataEditor {
             .selected_entity
             .as_deref()
             .is_some_and(sqyre_persist::is_quick_access_hub_id);
-        let icon = overlay_icons::resolve(&self.drafts.overlay.icon);
+        let icon = crate::icons::overlay::resolve(&self.drafts.overlay.icon);
         let field_name = if hub { "Brand" } else { icon.label };
         crate::layout::pair_labeled(ui, egui_phosphor::regular::SMILEY, field_name, |ui| {
             let mut preview_cfg = OverlayButtonConfig::new(
@@ -43,8 +43,8 @@ impl DataEditor {
                 preview_cfg.border_alpha = 0;
                 preview_cfg.bg_alpha = 0;
             }
-            let style = overlay_icons::OverlayPaintStyle::from_config(&preview_cfg);
-            let preview = overlay_icons::style_preview_button(ui, icon, 48.0, &style)
+            let style = crate::icons::overlay::OverlayPaintStyle::from_config(&preview_cfg);
+            let preview = crate::icons::overlay::style_preview_button(ui, icon, 48.0, &style)
                 .on_hover_text(if hub {
                     help::DE_OVERLAY_HUB
                 } else {

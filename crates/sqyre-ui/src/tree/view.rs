@@ -22,7 +22,7 @@ pub struct MacroTreeCtx<'a> {
     /// Selected macro index (clamped here).
     pub selected_macro: &'a mut usize,
     pub catalog: sqyre_persist::CatalogView<'a>,
-    pub icons: &'a mut crate::icon_cache::IconCache,
+    pub icons: &'a mut crate::icons::cache::IconCache,
     pub previews: &'a mut crate::preview_tooltip::PreviewTooltipCache,
     pub key_record: &'a mut crate::record::key::KeyRecordUi,
     pub hotkey_record: &'a mut crate::record::hotkey::HotkeyRecordUi,

@@ -9,8 +9,7 @@ use crate::editor_programs::{
 };
 use crate::help;
 use crate::help_text as ht;
-use crate::icon_cache::IconCache;
-use crate::overlay_icons;
+use crate::icons::cache::IconCache;
 use crate::pickers::PickerScrollOpts;
 use crate::preview_tooltip::{PreviewKind, PreviewTooltipCache};
 use crate::widgets::searchable_combo_popup;
@@ -709,13 +708,13 @@ fn search_area_grid(catalog: CatalogView<'_>, program: &str, name: &str) -> Opti
 
 /// Miniature overlay button using the configured fill, border, radius, and icon colors.
 fn paint_overlay_list_thumb(ui: &mut egui::Ui, btn: &OverlayButtonConfig, row_h: f32) {
-    let icon = overlay_icons::resolve(&btn.icon);
+    let icon = crate::icons::overlay::resolve(&btn.icon);
     let thumb = (row_h - 4.0).max(1.0);
-    let mut style = overlay_icons::OverlayPaintStyle::from_config(btn);
+    let mut style = crate::icons::overlay::OverlayPaintStyle::from_config(btn);
     let k = thumb / btn.size.max(1.0);
     style.corner_radius *= k;
     style.border_width *= k;
-    let _ = overlay_icons::style_preview_button(ui, icon, thumb, &style);
+    let _ = crate::icons::overlay::style_preview_button(ui, icon, thumb, &style);
 }
 
 fn tab_collapse_key(tab: EditorTab) -> &'static str {

@@ -1,7 +1,6 @@
 //! Overlay button settings persist + icon picker window.
 
 use super::DataEditor;
-use crate::overlay_icons;
 use egui;
 use sqyre_persist::{
     default_overlay_position, ProgramCatalog, UserSettings, DEFAULT_OVERLAY_BUTTON_SIZE,
@@ -190,7 +189,7 @@ impl DataEditor {
                 let body = ui
                     .scope(|ui| {
                         crate::help::label(ui, egui_phosphor::regular::SMILEY, "Icons");
-                        if let Some(id) = overlay_icons::show_icon_picker_grid(
+                        if let Some(id) = crate::icons::overlay::show_icon_picker_grid(
                             ui,
                             &current,
                             &mut self.prompts.overlay_icon_search,

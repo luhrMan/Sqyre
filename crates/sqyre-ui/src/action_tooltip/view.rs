@@ -318,7 +318,7 @@ pub(crate) fn show_action_view_tip(
                                             .strong(),
                                     );
                                     if p.label.eq_ignore_ascii_case("Program") {
-                                        crate::icon_cache::paint_program_icon(
+                                        crate::icons::cache::paint_program_icon(
                                             ui,
                                             catalog,
                                             icons,
@@ -331,7 +331,7 @@ pub(crate) fn show_action_view_tip(
                                             ..
                                         } = &action.kind
                                         {
-                                            crate::icon_cache::paint_leading_process_icon(
+                                            crate::icons::cache::paint_leading_process_icon(
                                                 ui,
                                                 icons,
                                                 process_path,

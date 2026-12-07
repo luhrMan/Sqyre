@@ -2,7 +2,7 @@ use super::icon_grid::{paint_even_icon_grid, IconCellMenu, IconGridKind, IconGri
 use super::query::query_matches_name_or_tags;
 use super::scroll::maybe_scroll_to;
 use crate::help_text as ht;
-use crate::icon_cache::IconCache;
+use crate::icons::cache::IconCache;
 use crate::text::fuzzy_match_fold;
 use egui;
 use sqyre_domain::PROGRAM_DELIMITER;
@@ -245,12 +245,12 @@ pub(crate) fn paint_items_icon_grid(
         let want_scroll = scroll_to_selected_program.as_ref().is_some_and(|s| **s) && prog_selected;
         crate::layout::collapsing_state(ui, id, want_scroll)
             .show_header(ui, |ui| {
-                let resp = crate::icon_cache::paint_program_label(
+                let resp = crate::icons::cache::paint_program_label(
                     ui,
                     catalog,
                     icons,
                     prog,
-                    crate::icon_cache::ProgramLabelStyle::Header {
+                    crate::icons::cache::ProgramLabelStyle::Header {
                         selected: Some(prog_selected),
                         child_count: pdata.items.len(),
                     },

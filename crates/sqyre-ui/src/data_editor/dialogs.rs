@@ -4,7 +4,7 @@
 //! module never imports the editor and can be exercised with a bare `egui::Context`.
 
 use crate::data_editor_preview::variant_display_label;
-use crate::icon_cache::IconCache;
+use crate::icons::cache::IconCache;
 use crate::layout::ViewportScaleEvent;
 use crate::pickers::ActivePicker;
 use egui;
@@ -108,7 +108,7 @@ impl EditorPrompts {
                 PendingConfirm::Delete { label } => {
                     ui.horizontal(|ui| {
                         if let Some(prog) = subject.program {
-                            crate::icon_cache::paint_program_icon(ui, catalog, icons, prog);
+                            crate::icons::cache::paint_program_icon(ui, catalog, icons, prog);
                         }
                         ui.label(format!("Delete {label}? This cannot be undone."));
                     });

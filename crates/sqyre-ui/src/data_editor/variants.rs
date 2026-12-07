@@ -39,8 +39,8 @@ use crate::data_editor_preview::{
     fit_panel, fit_thumbnail, pixel_size_text, variant_display_label, variant_name_from_path,
 };
 use crate::file_pick::PickPurpose;
-use crate::icon_cache::IconCache;
-use crate::icon_variants::{self, AddVariantError};
+use crate::icons::cache::IconCache;
+use crate::icons::variants::AddVariantError;
 use egui;
 use sqyre_domain::{CoordinateRef, Macro, PROGRAM_DELIMITER};
 use sqyre_persist::ProgramItem;
@@ -61,7 +61,7 @@ impl DataEditor {
         target: &str,
         item: &str,
     ) {
-        let paths = crate::demo_icons::merged_variant_paths(catalog, target);
+        let paths = crate::icons::demo::merged_variant_paths(catalog, target);
         crate::layout::section_separator(ui);
         // Cap to the visible row width — `set_min_width(available_width)` inside a
         // ScrollArea ratchets content wider than the viewport once a scrollbar
@@ -135,7 +135,7 @@ impl DataEditor {
         ui.horizontal_wrapped(|ui| {
             for path in &paths {
                 let variant = variant_name_from_path(path, item);
-                let is_demo = !path.is_file() && crate::demo_icons::contains(path);
+                let is_demo = !path.is_file() && crate::icons::demo::contains(path);
                 let deny = is_demo || !can_delete || variant.is_empty() || variant == "Original";
                 let tex = icons.for_path(ui.ctx(), path);
                 let small_h = ui.text_style_height(&egui::TextStyle::Small);
@@ -221,7 +221,7 @@ impl DataEditor {
             self.set_err("Select an item first.");
             return;
         };
-        let existing = icon_variants::variant_names(catalog, &prog, &item);
+        let existing = crate::icons::variants::variant_names(catalog, &prog, &item);
         if existing.is_empty() {
             self.add_icon_variant(catalog, icons, settings, "Original", &path);
         } else {
@@ -244,9 +244,11 @@ impl DataEditor {
             self.set_err("Select an item first.");
             return;
         };
-        match icon_variants::add_variant(catalog, &prog, &item, name, source) {
+        match crate::icons::variants::add_variant(catalog, &prog, &item, name, source) {
             Ok(added) => {
-                if let Ok(path) = icon_variants::variant_path(catalog, &prog, &item, &added) {
+                if let Ok(path) =
+                    crate::icons::variants::variant_path(catalog, &prog, &item, &added)
+                {
                     icons.invalidate_path(&path);
                 }
                 let target = format!("{prog}{PROGRAM_DELIMITER}{item}");
@@ -279,9 +281,11 @@ impl DataEditor {
         ) else {
             return;
         };
-        match icon_variants::overwrite_variant(catalog, &prog, &item, variant, source) {
+        match crate::icons::variants::overwrite_variant(catalog, &prog, &item, variant, source) {
             Ok(()) => {
-                if let Ok(path) = icon_variants::variant_path(catalog, &prog, &item, variant) {
+                if let Ok(path) =
+                    crate::icons::variants::variant_path(catalog, &prog, &item, variant)
+                {
                     icons.invalidate_path(&path);
                 }
                 let target = format!("{prog}{PROGRAM_DELIMITER}{item}");
@@ -305,7 +309,7 @@ impl DataEditor {
         ) else {
             return;
         };
-        let names = icon_variants::variant_names(catalog, &prog, &item);
+        let names = crate::icons::variants::variant_names(catalog, &prog, &item);
         if names.len() <= 1 {
             self.set_err("Cannot delete the last icon variant.");
             return;
@@ -314,9 +318,11 @@ impl DataEditor {
             self.set_err("The 'Original' variant cannot be deleted.");
             return;
         }
-        match icon_variants::delete_variant(catalog, &prog, &item, variant) {
+        match crate::icons::variants::delete_variant(catalog, &prog, &item, variant) {
             Ok(()) => {
-                if let Ok(path) = icon_variants::variant_path(catalog, &prog, &item, variant) {
+                if let Ok(path) =
+                    crate::icons::variants::variant_path(catalog, &prog, &item, variant)
+                {
                     icons.invalidate_path(&path);
                 }
                 let target = format!("{prog}{PROGRAM_DELIMITER}{item}");
@@ -646,7 +652,7 @@ impl DataEditor {
             match create_item_with_original(catalog, &prog, item, img.as_ref()) {
                 Ok(name) => {
                     let target = format!("{prog}{PROGRAM_DELIMITER}{name}");
-                    if let Ok(path) = icon_variants::variant_path(
+                    if let Ok(path) = crate::icons::variants::variant_path(
                         CatalogView::new(catalog),
                         &prog,
                         &name,
@@ -749,7 +755,7 @@ impl DataEditor {
         &mut self,
         ctx: &egui::Context,
         catalog: &mut ProgramCatalog,
-        icons: &mut crate::icon_cache::IconCache,
+        icons: &mut crate::icons::cache::IconCache,
     ) {
         use std::sync::mpsc::TryRecvError;
 
@@ -790,7 +796,8 @@ fn create_item_with_original(
     catalog
         .upsert_item(program, item)
         .map_err(CreateItemError::Catalog)?;
-    if let Err(e) = icon_variants::add_variant_image(CatalogView::new(catalog), program, &name, img)
+    if let Err(e) =
+        crate::icons::variants::add_variant_image(CatalogView::new(catalog), program, &name, img)
     {
         return Err(match catalog.delete_item(program, &name) {
             Ok(_) => CreateItemError::AddVariant(e.to_string()),
@@ -934,11 +941,15 @@ mod tests {
         let item = cat.get("Game").unwrap().items.get("Potion").unwrap();
         assert_eq!(item.grid_cols, 1);
         assert_eq!(item.grid_rows, 1);
-        let path =
-            icon_variants::variant_path(CatalogView::from(&cat), "Game", "Potion", "Original")
-                .unwrap();
+        let path = crate::icons::variants::variant_path(
+            CatalogView::from(&cat),
+            "Game",
+            "Potion",
+            "Original",
+        )
+        .unwrap();
         assert!(path.is_file());
-        assert!(icon_variants::validate_png_file(&path).is_ok());
+        assert!(crate::icons::variants::validate_png_file(&path).is_ok());
     }
 
     #[test]
@@ -974,7 +985,7 @@ mod tests {
             create_item_with_original(&mut cat, "Game", sample_item("Potion"), &img).unwrap();
         assert_eq!(name, "Potion 2");
         assert!(cat.get("Game").unwrap().items.contains_key("Potion 2"));
-        assert!(icon_variants::variant_path(
+        assert!(crate::icons::variants::variant_path(
             CatalogView::from(&cat),
             "Game",
             "Potion 2",

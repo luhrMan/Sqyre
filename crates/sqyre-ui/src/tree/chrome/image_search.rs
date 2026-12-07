@@ -1,7 +1,7 @@
 //! Image-search thumbnails, overflow pill, and view-tip helpers for tree rows.
 
 use super::{paint_pill, rgba, TARGET_THUMB_GAP, TARGET_THUMB_MAX_H, TARGET_THUMB_MAX_W};
-use crate::icon_cache::IconCache;
+use crate::icons::cache::IconCache;
 use crate::pickers::attach_item_icon_tooltip;
 
 use crate::model::action_pastel_color;
@@ -39,7 +39,7 @@ fn target_thumb_size(
     icons: &mut IconCache,
     target: &str,
 ) -> Vec2 {
-    crate::icon_cache::stable_icon_thumb_size(
+    crate::icons::cache::stable_icon_thumb_size(
         ui.ctx(),
         catalog,
         icons,
@@ -58,7 +58,7 @@ fn paint_target_thumb(
     let size = target_thumb_size(ui, catalog, icons, target);
     let (slot_rect, slot_resp) = ui.allocate_exact_size(size, Sense::hover());
     if let Some(tex) = icons.for_target(ui.ctx(), catalog, target) {
-        crate::icon_cache::paint_icon_thumb_at(
+        crate::icons::cache::paint_icon_thumb_at(
             ui,
             &tex,
             slot_rect.center(),

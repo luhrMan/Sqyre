@@ -7,16 +7,16 @@
 mod action_picker;
 mod colors;
 mod display;
-mod icons;
 
 pub(crate) use action_picker::*;
 pub(crate) use colors::*;
 pub(crate) use display::*;
-pub(crate) use icons::*;
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::icons::action::action_icon_glyph;
+    use crate::vars::looks_like_var_ref;
     use sqyre_domain::{
         root_loop, Action, ActionKind, ConditionBlock, ConditionOperator, CoordinateOutputs,
         CoordinateRef, DetectionBranch, MatchMode, RepeatMode, ScalarValue, VariableAssignment,

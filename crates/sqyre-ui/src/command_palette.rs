@@ -3,10 +3,9 @@
 
 use crate::data_editor::EditorTab;
 use crate::editor_programs::is_editor_listed_program;
+use crate::icons::action::VectorIcon;
 use crate::model::action_picker_category;
-use crate::overlay_icons;
 use crate::text::fuzzy_match_fold;
-use crate::widgets::VectorIcon;
 use egui::{self, Sense};
 use sqyre_domain::{action_type_table, Macro};
 #[cfg(test)]
@@ -630,7 +629,7 @@ fn push_overlay_buttons(out: &mut Vec<CommandItem>, overlay_buttons: &[OverlayBu
         out.push(CommandItem {
             title,
             hint: format!("Overlay · {program}"),
-            icon: CommandIcon::Glyph(overlay_icons::resolve(&btn.icon).glyph),
+            icon: CommandIcon::Glyph(crate::icons::overlay::resolve(&btn.icon).glyph),
             kind: CommandKind::OpenCatalogEntity {
                 tab: EditorTab::Overlay,
                 program: btn.program.clone(),
@@ -701,7 +700,7 @@ fn item(
 }
 
 fn ph(id: &str) -> CommandIcon {
-    CommandIcon::Glyph(overlay_icons::resolve(id).glyph)
+    CommandIcon::Glyph(crate::icons::overlay::resolve(id).glyph)
 }
 
 fn action_icon(type_key: &str) -> CommandIcon {
@@ -1207,7 +1206,7 @@ mod tests {
             "crosshair",
         ] {
             assert_eq!(
-                overlay_icons::resolve(id).id,
+                crate::icons::overlay::resolve(id).id,
                 id,
                 "unknown phosphor id {id}"
             );

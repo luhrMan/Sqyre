@@ -4,7 +4,7 @@
 //! [`MacroListIntent`]s for the host to apply.
 
 use crate::help_text as ht;
-use crate::icon_cache::IconCache;
+use crate::icons::cache::IconCache;
 use crate::layout::{ListRow, ListView, RowBadge};
 use crate::widgets::status_banner::{StatusBanner, PREFIX_LOAD_ERROR, PREFIX_SAVE_ERROR};
 use crate::widgets::tags::{

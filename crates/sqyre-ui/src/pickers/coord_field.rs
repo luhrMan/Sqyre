@@ -1,7 +1,7 @@
 //! Catalog coordinate row: kind-glyph pick button, program icon, monospace value.
 
 use super::types::{ActivePicker, CoordKind};
-use crate::icon_cache::IconCache;
+use crate::icons::cache::IconCache;
 use egui;
 use sqyre_persist::CatalogView;
 
@@ -53,7 +53,7 @@ pub(crate) fn coord_ref_field(
         },
         |ui| {
             if let Some(prog) = opts.program {
-                crate::icon_cache::paint_program_icon(ui, catalog, icons, prog);
+                crate::icons::cache::paint_program_icon(ui, catalog, icons, prog);
             }
             let mut text = egui::RichText::new(opts.display).monospace();
             if let Some(color) = opts.color {

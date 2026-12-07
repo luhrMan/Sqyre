@@ -1,6 +1,6 @@
 //! Shared borrow bundles for UI painters (avoids long argument lists).
 
-use crate::icon_cache::IconCache;
+use crate::icons::cache::IconCache;
 use crate::preview_tooltip::PreviewTooltipCache;
 use crate::record::hotkey::HotkeyRecordUi;
 use crate::record::key::KeyRecordUi;
