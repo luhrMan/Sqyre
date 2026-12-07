@@ -11,7 +11,7 @@ pub(crate) use combo::{
     combo_condition_operator, combo_enum, combo_str, combo_str_labeled, show_combo_ui, ComboUiOpts,
 };
 pub(crate) use searchable::{
-    labeled_searchable_combo, searchable_combo_popup, SearchableComboOpts,
+    labeled_searchable_combo, searchable_combo_popup, FieldLabel, SearchableComboOpts,
 };
 pub(crate) use text::{
     drag_field, drag_field_enabled, fill_row, hint_labeled_text_edit, name_edit_width,

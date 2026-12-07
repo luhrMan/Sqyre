@@ -7,7 +7,7 @@ use crate::record::hotkey::HotkeyRecordUi;
 use crate::record::target::{ChordRecordTarget, NavChordSlot};
 use crate::vars::VarTheme;
 use crate::widgets::{
-    combo_enum, labeled_searchable_combo, text_field, SearchableComboOpts, W_VAR,
+    combo_enum, labeled_searchable_combo, text_field, FieldLabel, SearchableComboOpts, W_VAR,
 };
 use crate::{help, help as h};
 use egui;
@@ -29,9 +29,11 @@ pub(super) fn paint_navigate_select(
                 |ctx: &egui::Context, name: &str| paint.icons.for_program(ctx, paint.catalog, name);
             let _ = labeled_searchable_combo(
                 ui,
-                crate::icons::PROGRAM,
-                "Program",
-                h::NAV_PROGRAM,
+                FieldLabel {
+                    icon: crate::icons::PROGRAM,
+                    label: "Program",
+                    help: h::NAV_PROGRAM,
+                },
                 "nav_program",
                 &mut data.program,
                 SearchableComboOpts {
@@ -59,9 +61,11 @@ pub(super) fn paint_navigate_select(
             };
             let _ = labeled_searchable_combo(
                 ui,
-                crate::icons::ATLAS,
-                "Atlas",
-                h::NAV_ATLAS,
+                FieldLabel {
+                    icon: crate::icons::ATLAS,
+                    label: "Atlas",
+                    help: h::NAV_ATLAS,
+                },
                 "nav_atlas",
                 &mut data.atlas,
                 SearchableComboOpts {

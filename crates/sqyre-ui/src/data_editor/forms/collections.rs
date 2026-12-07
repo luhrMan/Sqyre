@@ -63,9 +63,11 @@ impl DataEditor {
             };
             let _ = crate::widgets::labeled_searchable_combo(
                 ui,
-                crate::icons::ATLAS,
-                "Members",
-                help::DE_ATLAS_MEMBERS,
+                crate::widgets::FieldLabel {
+                    icon: crate::icons::ATLAS,
+                    label: "Members",
+                    help: help::DE_ATLAS_MEMBERS,
+                },
                 "atlas_add_member",
                 &mut self.drafts.atlas.add,
                 SearchableComboOpts {

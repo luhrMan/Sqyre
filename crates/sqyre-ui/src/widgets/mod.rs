@@ -37,8 +37,8 @@ pub(crate) use fields::{
     drag_field_enabled, fill_row, hint_labeled_text_edit, labeled_searchable_combo,
     name_edit_width, name_text_field, num_text_edit, num_text_field_opts, reset_focus_search,
     search_field, searchable_combo_popup, show_combo_ui, text_field, text_field_opts, ComboUiOpts,
-    HintLabeledEditOpts, NumFieldOpts, SearchFieldOpts, SearchTrailing, SearchableComboOpts,
-    TextFieldOpts, W_TEXT, W_VAR,
+    FieldLabel, HintLabeledEditOpts, NumFieldOpts, SearchFieldOpts, SearchTrailing,
+    SearchableComboOpts, TextFieldOpts, W_TEXT, W_VAR,
 };
 pub(crate) use match_settings::configure_match_blur_drag;
 pub(crate) use num_entry::{num_entry, NumEntry};

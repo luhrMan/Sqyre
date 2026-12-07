@@ -51,6 +51,14 @@ pub(crate) struct SearchableComboOpts<'a> {
     pub option_label: Option<&'a mut ComboOptionLabel<'a>>,
 }
 
+/// Leading icon, label, and hover tip of a labeled field.
+#[derive(Clone, Copy)]
+pub(crate) struct FieldLabel<'a> {
+    pub icon: &'a str,
+    pub label: &'a str,
+    pub help: &'a str,
+}
+
 /// Labeled [`searchable_combo`]: icon pair, hover tip, optional trailing control.
 ///
 /// Writes `value` in place. Returns whether the selection changed.
@@ -58,20 +66,19 @@ pub(crate) struct SearchableComboOpts<'a> {
 ///
 /// [`super::wrap_unit`] may probe the pair body before painting it, so `opts`
 /// is rebuilt each call (callbacks re-borrowed) and `id_salt` must be `Copy`.
-#[expect(
-    clippy::too_many_arguments,
-    reason = "label chrome + SearchableComboOpts + optional trailing slot"
-)]
 pub(crate) fn labeled_searchable_combo(
     ui: &mut egui::Ui,
-    icon: &str,
-    label: &str,
-    help_text: &str,
+    field: FieldLabel<'_>,
     id_salt: impl Hash + std::fmt::Debug + Copy,
     value: &mut String,
     opts: SearchableComboOpts<'_>,
     mut trailing: Option<&mut dyn FnMut(&mut egui::Ui)>,
 ) -> bool {
+    let FieldLabel {
+        icon,
+        label,
+        help: help_text,
+    } = field;
     let before = value.clone();
     let mut opts = Some(opts);
     crate::layout::pair_labeled(ui, icon, label, |ui| {
@@ -146,9 +153,11 @@ pub(crate) fn searchable_combo(
         // on this horizontal child `ui` (its id differs from the caller's). A mismatch
         // re-requests search focus every frame, which flickers the Android soft keyboard.
         let button_id = ui.make_persistent_id(egui::IdSalt::new(&id_salt));
-        let popup_id = button_id.with("popup");
-        let search_id = button_id.with("search");
-        let focused_id = button_id.with("search_focused");
+        let ids = ComboMenuIds {
+            popup: button_id.with("popup"),
+            search: button_id.with("search"),
+            focused: button_id.with("search_focused"),
+        };
 
         if let Some(tex) = closed_tex.as_ref() {
             crate::widgets::image_view::paint_process_icon(
@@ -171,12 +180,12 @@ pub(crate) fn searchable_combo(
                 changed = paint_searchable_combo_menu(
                     ui,
                     value,
-                    popup_id,
-                    search_id,
-                    focused_id,
-                    options,
-                    none_label,
-                    orphan.as_deref(),
+                    ids,
+                    ComboEntries {
+                        options,
+                        none_label,
+                        orphan: orphan.as_deref(),
+                    },
                     &mut option_icon,
                     &mut option_label,
                     &mut on_option_hover,
@@ -184,8 +193,8 @@ pub(crate) fn searchable_combo(
             },
         );
 
-        if !egui::Popup::is_id_open(ui.ctx(), popup_id) {
-            clear_combo_query(ui.ctx(), search_id, focused_id);
+        if !egui::Popup::is_id_open(ui.ctx(), ids.popup) {
+            clear_combo_query(ui.ctx(), ids);
         }
 
         if !value.is_empty() {
@@ -231,8 +240,11 @@ pub(crate) fn searchable_combo_popup(
 
     let orphan = (!value.is_empty() && !options.iter().any(|o| o == value)).then(|| value.clone());
     let popup_id = egui::Popup::default_response_id(button);
-    let search_id = popup_id.with("search");
-    let focused_id = popup_id.with("search_focused");
+    let ids = ComboMenuIds {
+        popup: popup_id,
+        search: popup_id.with("search"),
+        focused: popup_id.with("search_focused"),
+    };
     let menu_width = width.unwrap_or_else(|| {
         searchable_popup_width(
             ui,
@@ -255,12 +267,12 @@ pub(crate) fn searchable_combo_popup(
                 paint_searchable_combo_menu(
                     ui,
                     value,
-                    popup_id,
-                    search_id,
-                    focused_id,
-                    options,
-                    none_label,
-                    orphan.as_deref(),
+                    ids,
+                    ComboEntries {
+                        options,
+                        none_label,
+                        orphan: orphan.as_deref(),
+                    },
                     &mut option_icon,
                     &mut option_label,
                     &mut on_option_hover,
@@ -269,7 +281,7 @@ pub(crate) fn searchable_combo_popup(
         });
 
     if !egui::Popup::is_id_open(ui.ctx(), popup_id) {
-        clear_combo_query(ui.ctx(), search_id, focused_id);
+        clear_combo_query(ui.ctx(), ids);
     }
     changed
 }
@@ -311,30 +323,51 @@ fn searchable_popup_width(
     width.min(cap)
 }
 
-fn clear_combo_query(ctx: &egui::Context, search_id: egui::Id, focused_id: egui::Id) {
+/// Ids of one searchable combo popup: the popup, its search box, and the
+/// one-shot "search box focused" flag.
+#[derive(Clone, Copy)]
+struct ComboMenuIds {
+    popup: egui::Id,
+    search: egui::Id,
+    focused: egui::Id,
+}
+
+/// Rows a searchable combo menu lists, before filtering.
+#[derive(Clone, Copy)]
+struct ComboEntries<'a> {
+    options: &'a [String],
+    /// `Some` offers an empty-string option with that label.
+    none_label: Option<&'a str>,
+    /// Current value missing from `options`, shown so it stays selectable.
+    orphan: Option<&'a str>,
+}
+
+fn clear_combo_query(ctx: &egui::Context, ids: ComboMenuIds) {
     ctx.data_mut(|d| {
-        d.remove::<String>(search_id);
-        d.remove::<bool>(focused_id);
+        d.remove::<String>(ids.search);
+        d.remove::<bool>(ids.focused);
     });
 }
 
-#[expect(
-    clippy::too_many_arguments,
-    reason = "shared searchable-combo menu: ids, options, and the three option callbacks"
-)]
 fn paint_searchable_combo_menu(
     ui: &mut egui::Ui,
     value: &mut String,
-    popup_id: egui::Id,
-    search_id: egui::Id,
-    focused_id: egui::Id,
-    options: &[String],
-    none_label: Option<&str>,
-    orphan: Option<&str>,
+    ids: ComboMenuIds,
+    entries: ComboEntries<'_>,
     option_icon: &mut Option<&mut ComboOptionIcon<'_>>,
     option_label: &mut Option<&mut ComboOptionLabel<'_>>,
     on_option_hover: &mut Option<&mut ComboOptionHover<'_>>,
 ) -> bool {
+    let ComboMenuIds {
+        popup: popup_id,
+        search: search_id,
+        focused: focused_id,
+    } = ids;
+    let ComboEntries {
+        options,
+        none_label,
+        orphan,
+    } = entries;
     let mut search = ui
         .ctx()
         .data(|d| d.get_temp::<String>(search_id))

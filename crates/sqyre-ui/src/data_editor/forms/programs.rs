@@ -219,9 +219,11 @@ impl DataEditor {
         };
         let _ = crate::widgets::labeled_searchable_combo(
             ui,
-            crate::icons::MASK,
-            "Mask",
-            help::DE_MASK,
+            crate::widgets::FieldLabel {
+                icon: crate::icons::MASK,
+                label: "Mask",
+                help: help::DE_MASK,
+            },
             "item_mask",
             &mut self.drafts.item.mask,
             crate::widgets::SearchableComboOpts {

@@ -66,9 +66,11 @@ impl DataEditor {
             let macro_names: Vec<String> = macros.iter().map(|m| m.name.clone()).collect();
             let _ = crate::widgets::labeled_searchable_combo(
                 ui,
-                crate::icons::MACRO,
-                "Macro",
-                help::DE_OVERLAY_MACRO,
+                crate::widgets::FieldLabel {
+                    icon: crate::icons::MACRO,
+                    label: "Macro",
+                    help: help::DE_OVERLAY_MACRO,
+                },
                 "overlay_form_macro",
                 &mut self.drafts.overlay.macro_name,
                 crate::widgets::SearchableComboOpts {
