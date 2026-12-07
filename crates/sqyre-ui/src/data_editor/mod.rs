@@ -284,37 +284,27 @@ impl DataEditor {
         catalog: &ProgramCatalog,
         settings: &UserSettings,
     ) {
-        let mut next = self.nav.tab;
-        crate::layout::sqyre_scroll_area(
-            crate::layout::ScrollAxis::Vertical,
-            crate::layout::DragScroll::Never,
-        )
-        .id_salt("de_shell_tabs")
-        .show(ui, |ui| {
-            for sec in [
-                EditorSection::Programs,
-                EditorSection::Items,
-                EditorSection::Coordinates,
-                EditorSection::Tools,
-            ] {
-                if !sec.is_available() {
-                    continue;
-                }
-                ui.label(egui::RichText::new(sec.label()).strong().small());
-                for &t in sec.subtabs() {
-                    if crate::widgets::sqyre_nav_button_selected(
-                        ui,
-                        t.icon(),
-                        t.label(),
-                        self.nav.tab == t,
-                    )
-                    .clicked()
-                    {
-                        next = t;
-                    }
-                }
-            }
-        });
+        let rows: Vec<crate::layout::ListRow<EditorTab>> = [
+            EditorSection::Programs,
+            EditorSection::Items,
+            EditorSection::Coordinates,
+            EditorSection::Tools,
+        ]
+        .into_iter()
+        .filter(|sec| sec.is_available())
+        .flat_map(|sec| {
+            sec.subtabs().iter().map(move |&t| {
+                crate::layout::ListRow::new(t, t.label())
+                    .icon(t.icon())
+                    .group(sec.label())
+            })
+        })
+        .collect();
+        let out = crate::layout::ListView::<EditorTab>::new(egui::Id::new("de_shell_tabs"), "tabs")
+            .order(crate::layout::ListOrder::Given)
+            .selected(Some(self.nav.tab))
+            .show(ui, &rows);
+        let next = out.selected.unwrap_or(self.nav.tab);
         if next != self.nav.tab {
             self.switch_tab(next, CatalogView::new(catalog), settings);
         }

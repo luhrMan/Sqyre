@@ -42,10 +42,7 @@ pub use spinner::{
 };
 pub use tags::{tag_chip_editor, tag_chip_list, tag_draft_editor, TagChipOptions};
 
-pub use nav::{
-    sqyre_frameless_button, sqyre_frameless_button_selected, sqyre_nav_button,
-    sqyre_nav_button_selected,
-};
+pub use nav::{sqyre_frameless_button, sqyre_frameless_button_selected};
 
 // Scroll helpers + `SCROLL_SOURCE` + `with_item_spacing` removed; use raw
 // `egui::ScrollArea` and egui default spacing. Re-introduce per role later.

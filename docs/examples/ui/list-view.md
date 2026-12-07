@@ -114,6 +114,8 @@ so lists and trees share one implementation.
   `Test: crates/sqyre-ui/src/layout/list_view.rs::filtered_to_nothing_reports_no_visible_rows`
 - the one where a point is clicked in the point picker → `program␟key` is picked
   `Test: crates/sqyre-ui/src/pickers/coord_list.rs::clicking_a_point_picks_program_and_key`
+- the one where a Data Editor tab row is clicked → the editor switches tab
+  `Test: crates/sqyre-ui/src/data_editor/lists.rs::clicking_a_tab_row_switches_the_editor_tab`
 - the one where Delete is chosen from an entity row menu → the shared destructive
   confirm opens
 - the one where the same entity appears under two groups (multi-tag macro) → each
@@ -157,7 +159,7 @@ Lists to migrate and what each hand-rolls today:
 | ~~Macro list~~ — on `ListView` | | | | | | |
 | ~~Data Editor entities / programs / overlay buttons~~ — on `ListView` (Items / Match Check stay grids) | | | | | | |
 | ~~Settings sections~~ — on `ListView` | | | | | | |
-| Data Editor tab nav (`sqyre-ui/src/data_editor/mod.rs`) | — | sections | — | — | — | — |
+| ~~Data Editor tab nav~~ — on `ListView` (sections are groups) | | | | | | |
 | ~~Picker lists (macro, window, point / search area)~~ — on `ListView` (Items picker stays a grid) | | | | | | |
 | ~~Command palette~~ — on `ListView` | | | | | | |
 | Add action — tile grid (out of scope) | | | | | | |

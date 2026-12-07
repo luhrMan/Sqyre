@@ -899,6 +899,30 @@ mod tests {
     }
 
     #[test]
+    fn clicking_a_tab_row_switches_the_editor_tab() {
+        use egui_kittest::kittest::Queryable;
+        let mut harness = egui_kittest::Harness::builder()
+            .with_size(egui::vec2(240.0, 500.0))
+            .build_ui_state(
+                |ui, h: &mut ListHarness| {
+                    h.ed.paint_tabs(ui, &h.cat, &h.settings);
+                },
+                ListHarness {
+                    ed: DataEditor::default(),
+                    cat: catalog(),
+                    icons: IconCache::new(),
+                    previews: PreviewTooltipCache::new(),
+                    settings: UserSettings::default(),
+                },
+            );
+        crate::theme::install_fonts(&harness.ctx, Default::default());
+        harness.run();
+        harness.get_by_label("Search Areas").click();
+        harness.run();
+        assert_eq!(harness.state().ed.nav.tab, EditorTab::SearchAreas);
+    }
+
+    #[test]
     fn all_programs_scope_groups_points_under_a_selectable_program_header() {
         use egui_kittest::kittest::Queryable;
         let mut harness = points_harness(SearchScope::AllPrograms);
