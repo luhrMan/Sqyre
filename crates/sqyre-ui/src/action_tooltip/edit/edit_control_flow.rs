@@ -3,13 +3,11 @@
 use super::edit_fields::{condition_editor, list_columns_editor, scalar_field};
 use crate::action_tooltip::sections::{tip_section, tip_wrapped_section};
 use crate::help as h;
+use crate::paint_ctx::VarScope;
 use crate::pickers::options;
-use crate::vars::VarTheme;
 use crate::widgets::{combo_str_labeled, drag_field, text_field};
 use egui;
-use sqyre_domain::{
-    ConditionBlock, KnownVariableNames, ListColumn, LoopJumpMode, Macro, ScalarValue,
-};
+use sqyre_domain::{ConditionBlock, ListColumn, LoopJumpMode, ScalarValue};
 use sqyre_persist::MAX_WHILE_MAX_ITERATIONS;
 
 pub(super) fn paint_loop_jump(ui: &mut egui::Ui, mode: &mut LoopJumpMode) {
@@ -32,9 +30,7 @@ pub(super) fn paint_loop(
     ui: &mut egui::Ui,
     name: &mut String,
     count: &mut ScalarValue,
-    known_vars: &KnownVariableNames,
-    is_dark: bool,
-    active_macro: Option<&Macro>,
+    vars: VarScope<'_>,
 ) {
     tip_wrapped_section(ui, |ui| {
         scalar_field(
@@ -43,9 +39,7 @@ pub(super) fn paint_loop(
             "Count",
             h::LOOP_COUNT,
             count,
-            known_vars,
-            is_dark,
-            active_macro,
+            vars,
         );
         text_field(ui, egui_phosphor::regular::TEXT_T, "Name", h::NAME, name);
     });
@@ -55,11 +49,9 @@ pub(super) fn paint_while(
     ui: &mut egui::Ui,
     condition: &mut ConditionBlock,
     max_iterations: &mut i32,
-    known_vars: &KnownVariableNames,
-    is_dark: bool,
-    active_macro: Option<&Macro>,
+    vars: VarScope<'_>,
 ) {
-    condition_editor(ui, condition, known_vars, is_dark, active_macro, |ui| {
+    condition_editor(ui, condition, vars, |ui| {
         drag_field(
             ui,
             egui_phosphor::regular::REPEAT,
@@ -74,11 +66,9 @@ pub(super) fn paint_while(
 pub(super) fn paint_conditional(
     ui: &mut egui::Ui,
     condition: &mut ConditionBlock,
-    known_vars: &KnownVariableNames,
-    is_dark: bool,
-    active_macro: Option<&Macro>,
+    vars: VarScope<'_>,
 ) {
-    condition_editor(ui, condition, known_vars, is_dark, active_macro, |_| {});
+    condition_editor(ui, condition, vars, |_| {});
 }
 
 /// Borrowed [`ActionKind::ForEachRow`] fields. Same pattern as detection
@@ -95,8 +85,7 @@ pub(super) struct ForEachRowFields<'a> {
 pub(super) fn paint_foreach_row(
     ui: &mut egui::Ui,
     fields: ForEachRowFields<'_>,
-    theme: VarTheme<'_>,
-    active_macro: Option<&Macro>,
+    vars: VarScope<'_>,
 ) {
     let ForEachRowFields {
         name,
@@ -112,9 +101,7 @@ pub(super) fn paint_foreach_row(
             "Start row",
             h::FOREACH_START,
             start_row,
-            theme.known_vars,
-            theme.is_dark,
-            active_macro,
+            vars,
         );
         scalar_field(
             ui,
@@ -122,12 +109,10 @@ pub(super) fn paint_foreach_row(
             "End row",
             h::FOREACH_END,
             end_row,
-            theme.known_vars,
-            theme.is_dark,
-            active_macro,
+            vars,
         );
     });
     tip_section(ui, |ui| {
-        list_columns_editor(ui, sources, theme.known_vars, theme.is_dark, active_macro);
+        list_columns_editor(ui, sources, vars);
     });
 }

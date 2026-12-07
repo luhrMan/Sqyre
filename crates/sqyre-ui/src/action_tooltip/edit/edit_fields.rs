@@ -3,13 +3,12 @@
 use super::edit_pickers::{paint_coord_preview, search_area_picker_row};
 use crate::action_tooltip::sections::{tip_section, tip_wrapped_section};
 use crate::layout::{collapsible_header, pair_labeled};
-use crate::paint_ctx::CatalogPaint;
+use crate::paint_ctx::{CatalogPaint, VarScope};
 use crate::pickers::{options, ActivePicker};
 use crate::preview_tooltip::PreviewKind;
 use crate::theme;
 use crate::vars::num_or_var::{num_or_var_field, NumOrVarOpts};
 use crate::vars::pills::VarFieldOpts;
-use crate::vars::VarTheme;
 use crate::widgets::{
     combo_condition_operator, combo_enum, combo_str_labeled, drag_field_enabled, text_field,
     W_TEXT, W_VAR,
@@ -18,33 +17,26 @@ use crate::{help, help as h};
 use egui;
 use sqyre_domain::{
     ConditionBlock, ConditionClause, CoordinateOutputs, CoordinateRef, DetectionBranch,
-    KnownVariableNames, ListColumn, Macro, MatchGrouping, MatchMode, MatchOrder, RepeatMode,
-    ScalarValue, VariableAssignment, WaitTilFoundConfig, MAX_DETECTION_INTERVAL_MS,
-    MIN_DETECTION_INTERVAL_MS,
+    KnownVariableNames, ListColumn, MatchGrouping, MatchMode, MatchOrder, RepeatMode, ScalarValue,
+    VariableAssignment, WaitTilFoundConfig, MAX_DETECTION_INTERVAL_MS, MIN_DETECTION_INTERVAL_MS,
 };
 use sqyre_persist::MAX_WHILE_MAX_ITERATIONS;
 use sqyre_validate::{
     preview_calculate, validate_numeric_expression, validate_set_variable_value,
-    validate_variable_references, EntryValidation,
+    validate_variable_references,
 };
 
-#[expect(
-    clippy::too_many_arguments,
-    reason = "field editor: icon, label, help, value, and shared var theme context"
-)]
 pub(super) fn scalar_field(
     ui: &mut egui::Ui,
     icon: &str,
     label: &str,
     help_text: &str,
     value: &mut ScalarValue,
-    known_vars: &KnownVariableNames,
-    is_dark: bool,
-    active_macro: Option<&Macro>,
+    vars: VarScope<'_>,
 ) {
     let mut text = value.as_display();
     let before = text.clone();
-    let validation = validate_numeric_expression(&text, active_macro);
+    let validation = validate_numeric_expression(&text, vars.active_macro);
     num_or_var_field(
         ui,
         icon,
@@ -53,10 +45,7 @@ pub(super) fn scalar_field(
         NumOrVarOpts {
             width: W_VAR,
             range: None,
-            theme: VarTheme {
-                known_vars,
-                is_dark,
-            },
+            theme: vars.theme,
             validation: &validation,
             help: help_text,
         },
@@ -66,34 +55,24 @@ pub(super) fn scalar_field(
     }
 }
 
-/// Shared scalar edit body: validated var-ref text field + commit on change.
-#[expect(
-    clippy::too_many_arguments,
-    reason = "field editor: icon, label, help, value, theme, and validation/commit"
-)]
-pub(super) fn scalar_value_edit(
+/// Condition L/R operands: plain text (including spaces) is allowed; only
+/// arithmetic-looking values are expression-checked — same rules as Set value.
+pub(super) fn condition_operand_field(
     ui: &mut egui::Ui,
     icon: &str,
     label: &str,
     help_text: &str,
     value: &mut ScalarValue,
-    known_vars: &KnownVariableNames,
-    is_dark: bool,
-    active_macro: Option<&Macro>,
-    validate: fn(&str, Option<&Macro>) -> EntryValidation,
-    commit: impl Fn(&mut ScalarValue, String),
+    vars: VarScope<'_>,
 ) {
     let mut text = value.as_display();
     let before = text.clone();
-    let validation = validate(&text, active_macro);
+    let validation = validate_set_variable_value(&text, vars.active_macro);
     crate::vars::pills::validated_var_ref_edit(
         ui,
         label,
         &mut text,
-        VarTheme {
-            known_vars,
-            is_dark,
-        },
+        vars.theme,
         VarFieldOpts {
             desired_width: W_VAR,
             validation: &validation,
@@ -102,60 +81,25 @@ pub(super) fn scalar_value_edit(
         },
     );
     if text != before {
-        commit(value, text);
+        *value = ScalarValue::String(text);
     }
 }
 
-/// Condition L/R operands: plain text (including spaces) is allowed; only
-/// arithmetic-looking values are expression-checked — same rules as Set value.
-#[expect(
-    clippy::too_many_arguments,
-    reason = "field editor: icon, label, help, value, and shared var theme context"
-)]
-pub(super) fn condition_operand_field(
-    ui: &mut egui::Ui,
-    icon: &str,
-    label: &str,
-    help_text: &str,
-    value: &mut ScalarValue,
-    known_vars: &KnownVariableNames,
-    is_dark: bool,
-    active_macro: Option<&Macro>,
-) {
-    scalar_value_edit(
-        ui,
-        icon,
-        label,
-        help_text,
-        value,
-        known_vars,
-        is_dark,
-        active_macro,
-        validate_set_variable_value,
-        |v, text| *v = ScalarValue::String(text),
-    );
-}
-
-#[expect(
-    clippy::too_many_arguments,
-    reason = "var-ref editor: icon, label, theme, help, width, and validation context"
-)]
 pub(super) fn var_ref_field(
     ui: &mut egui::Ui,
     icon: &str,
     label: &str,
     value: &mut String,
-    theme: VarTheme<'_>,
     help_text: &str,
     desired_width: f32,
-    active_macro: Option<&Macro>,
+    vars: VarScope<'_>,
 ) {
-    let validation = validate_variable_references(value, active_macro);
+    let validation = validate_variable_references(value, vars.active_macro);
     crate::vars::pills::validated_var_ref_edit(
         ui,
         label,
         value,
-        theme,
+        vars.theme,
         VarFieldOpts {
             desired_width,
             validation: &validation,
@@ -290,9 +234,7 @@ pub(super) fn yaml_value_field(
     icon: &str,
     label: &str,
     value: &mut ScalarValue,
-    known_vars: &KnownVariableNames,
-    is_dark: bool,
-    active_macro: Option<&Macro>,
+    vars: VarScope<'_>,
 ) {
     let mut text = set_value_edit_text(value);
     let before = text.clone();
@@ -334,15 +276,12 @@ pub(super) fn yaml_value_field(
         text.push_str(&token);
     }
 
-    let validation = validate_set_variable_value(&text, active_macro);
+    let validation = validate_set_variable_value(&text, vars.active_macro);
     crate::vars::pills::validated_var_ref_multiline_edit(
         ui,
         label,
         &mut text,
-        VarTheme {
-            known_vars,
-            is_dark,
-        },
+        vars.theme,
         2,
         VarFieldOpts {
             desired_width: f32::INFINITY,
@@ -353,7 +292,7 @@ pub(super) fn yaml_value_field(
     );
 
     // Live preview.
-    if let Some(m) = active_macro {
+    if let Some(m) = vars.active_macro {
         if let Ok(preview) = preview_calculate(&text, m) {
             if !preview.is_empty() {
                 ui.weak(format!("Preview: {preview}"));
@@ -376,9 +315,7 @@ const EXPRESSION_CONSTANTS: &[&str] = &["~pi", "~e"];
 pub(super) fn condition_editor(
     ui: &mut egui::Ui,
     condition: &mut ConditionBlock,
-    known_vars: &KnownVariableNames,
-    is_dark: bool,
-    active_macro: Option<&Macro>,
+    vars: VarScope<'_>,
     extra: impl FnOnce(&mut egui::Ui),
 ) {
     tip_wrapped_section(ui, |ui| {
@@ -401,13 +338,7 @@ pub(super) fn condition_editor(
         extra(ui);
     });
     tip_section(ui, |ui| {
-        clauses_editor(
-            ui,
-            &mut condition.clauses,
-            known_vars,
-            is_dark,
-            active_macro,
-        );
+        clauses_editor(ui, &mut condition.clauses, vars);
     });
 }
 
@@ -675,9 +606,7 @@ pub(super) fn remove_row_menu(ui: &egui::Ui, resp: &egui::Response) -> bool {
 pub(super) fn clauses_editor(
     ui: &mut egui::Ui,
     clauses: &mut Vec<ConditionClause>,
-    known_vars: &KnownVariableNames,
-    is_dark: bool,
-    active_macro: Option<&Macro>,
+    vars: VarScope<'_>,
 ) {
     if list_header(ui, "Clauses", clauses.len(), h::CLAUSE_ADD) {
         clauses.push(ConditionClause::default());
@@ -694,9 +623,7 @@ pub(super) fn clauses_editor(
                     "L",
                     h::CLAUSE_LEFT,
                     &mut clause.left,
-                    known_vars,
-                    is_dark,
-                    active_macro,
+                    vars,
                 );
                 combo_condition_operator(
                     ui,
@@ -711,9 +638,7 @@ pub(super) fn clauses_editor(
                     "R",
                     h::CLAUSE_RIGHT,
                     &mut clause.right,
-                    known_vars,
-                    is_dark,
-                    active_macro,
+                    vars,
                 );
             });
             if remove_row_menu(ui, &row.response) {
@@ -730,9 +655,7 @@ pub(super) fn clauses_editor(
 pub(super) fn list_columns_editor(
     ui: &mut egui::Ui,
     sources: &mut Vec<ListColumn>,
-    known_vars: &KnownVariableNames,
-    is_dark: bool,
-    active_macro: Option<&Macro>,
+    vars: VarScope<'_>,
 ) {
     if list_header(ui, "Sources", sources.len(), h::FOREACH_ADD_SOURCE) {
         sources.push(ListColumn::default());
@@ -750,21 +673,17 @@ pub(super) fn list_columns_editor(
                     egui_phosphor::regular::LIST_BULLETS,
                     "Source",
                     &mut col.source,
-                    VarTheme {
-                        known_vars,
-                        is_dark,
-                    },
                     h::FOREACH_SOURCE,
                     W_TEXT,
-                    active_macro,
+                    vars,
                 );
                 crate::vars::pills::var_name_text_edit(
                     ui,
                     egui_phosphor::regular::BRACKETS_CURLY,
                     "Output var",
                     &mut col.output_var,
-                    known_vars,
-                    is_dark,
+                    vars.theme.known_vars,
+                    vars.theme.is_dark,
                     W_VAR,
                     h::FOREACH_OUTPUT,
                 );
@@ -847,9 +766,7 @@ pub(super) fn prompt_questions_editor(
 pub(super) fn assignments_editor(
     ui: &mut egui::Ui,
     assignments: &mut Vec<VariableAssignment>,
-    known_vars: &KnownVariableNames,
-    is_dark: bool,
-    active_macro: Option<&Macro>,
+    vars: VarScope<'_>,
 ) {
     if list_header(ui, "Assignments", assignments.len(), h::SET_ADD_ASSIGNMENT) {
         assignments.push(VariableAssignment::default());
@@ -868,8 +785,8 @@ pub(super) fn assignments_editor(
                     egui_phosphor::regular::BRACKETS_CURLY,
                     "Variable",
                     &mut a.variable_name,
-                    known_vars,
-                    is_dark,
+                    vars.theme.known_vars,
+                    vars.theme.is_dark,
                     W_VAR,
                     h::SET_VAR,
                 );
@@ -878,9 +795,7 @@ pub(super) fn assignments_editor(
                     egui_phosphor::regular::FUNCTION,
                     "Value (text, {ref}, or expression)",
                     &mut a.value,
-                    known_vars,
-                    is_dark,
-                    active_macro,
+                    vars,
                 );
             });
             if can_remove && remove_row_menu(ui, &frame.response) {

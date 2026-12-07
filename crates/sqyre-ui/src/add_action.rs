@@ -6,7 +6,7 @@ use crate::action_tooltip::{
     apply_picker_result, paint_action_edit_header, paint_edit_fields, show_action_view_tip,
 };
 use crate::model::{ordered_action_templates, ActionPickerSort};
-use crate::paint_ctx::{CatalogPaint, EditFieldsCtx, RecordBridges, TipUiCtx};
+use crate::paint_ctx::{CatalogPaint, EditFieldsCtx, RecordBridges, TipUiCtx, VarScope};
 use crate::pickers::ActivePicker;
 use crate::widgets::ConfirmCancel;
 use egui::{self, Color32, CornerRadius, Key, Modifiers, Sense, Vec2, WidgetInfo, WidgetType};
@@ -599,9 +599,11 @@ impl AddActionPicker {
                                 macro_hotkeys: bridges.macro_hotkeys,
                                 screen_click: bridges.screen_click,
                             },
-                            theme: *theme,
+                            vars: VarScope {
+                                theme: *theme,
+                                active_macro: None,
+                            },
                             macros,
-                            active_macro: None,
                         };
                         paint_edit_fields(ui, &mut edit.draft, &mut edit.picker, &mut fields);
                     }

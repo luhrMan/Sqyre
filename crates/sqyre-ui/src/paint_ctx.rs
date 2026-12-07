@@ -44,6 +44,14 @@ pub(crate) struct TreePaint<'a> {
     pub swipe: Option<(ActionId, f32)>,
 }
 
+/// Var-pill theme plus the macro whose variables are in scope: what every
+/// validated field editor needs to paint pills and check references.
+#[derive(Clone, Copy)]
+pub(crate) struct VarScope<'a> {
+    pub theme: VarTheme<'a>,
+    pub(crate) active_macro: Option<&'a sqyre_domain::Macro>,
+}
+
 /// Catalog paint + var theme + recording bridges (action tooltip / defaults edit).
 pub struct TipUiCtx<'a> {
     pub paint: CatalogPaint<'a>,
@@ -56,7 +64,6 @@ pub struct TipUiCtx<'a> {
 pub(crate) struct EditFieldsCtx<'a> {
     pub paint: CatalogPaint<'a>,
     pub bridges: RecordBridges<'a>,
-    pub theme: VarTheme<'a>,
+    pub vars: VarScope<'a>,
     pub macros: &'a [(String, Vec<String>)],
-    pub(crate) active_macro: Option<&'a sqyre_domain::Macro>,
 }

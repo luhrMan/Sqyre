@@ -5,7 +5,7 @@ use super::edit_header::paint_action_edit_header;
 use super::geom::{tip_max_width, TIP_FALLBACK_ORIGIN};
 use super::sections;
 use super::TooltipState;
-use crate::paint_ctx::{CatalogPaint, EditFieldsCtx, RecordBridges, TipUiCtx};
+use crate::paint_ctx::{CatalogPaint, EditFieldsCtx, RecordBridges, TipUiCtx, VarScope};
 use crate::pickers::ActivePicker;
 use crate::vars::VarTheme;
 use crate::widgets::ConfirmCancel;
@@ -183,9 +183,11 @@ pub(super) fn show_edit_window(
                         macro_hotkeys: bridges.macro_hotkeys,
                         screen_click: bridges.screen_click,
                     },
-                    theme: *theme,
+                    vars: VarScope {
+                        theme: *theme,
+                        active_macro: Some(&*macro_),
+                    },
                     macros,
-                    active_macro: Some(&*macro_),
                 };
                 let scroll_h = ui
                     .available_height()

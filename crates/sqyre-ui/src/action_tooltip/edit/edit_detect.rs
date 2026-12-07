@@ -12,7 +12,7 @@ use super::targets_editor;
 use crate::action_tooltip::sections::{tip_advanced, tip_section, tip_wrapped_section};
 use crate::help as h;
 use crate::layout::wrap_unit;
-use crate::paint_ctx::CatalogPaint;
+use crate::paint_ctx::{CatalogPaint, VarScope};
 use crate::pickers::ActivePicker;
 use crate::vars::VarTheme;
 use crate::widgets::{
@@ -21,7 +21,7 @@ use crate::widgets::{
 use egui;
 use sqyre_domain::{
     clamp_color_tolerance, clamp_ocr_resize, clamp_ocr_threshold, parse_hex_color, CoordinateRef,
-    DetectionBranch, FindPixelData, ImageSearchData, Macro, MatchMethod, OcrData, OcrMatchMode,
+    DetectionBranch, FindPixelData, ImageSearchData, MatchMethod, OcrData, OcrMatchMode,
     MAX_COLOR_TOLERANCE, MAX_OCR_RESIZE, MAX_OCR_THRESHOLD, MIN_COLOR_TOLERANCE, MIN_OCR_RESIZE,
     MIN_OCR_THRESHOLD,
 };
@@ -118,8 +118,7 @@ pub(super) fn paint_ocr_fields(
     ui: &mut egui::Ui,
     paint: &mut CatalogPaint<'_>,
     picker: &mut ActivePicker,
-    theme: VarTheme<'_>,
-    active_macro: Option<&Macro>,
+    vars: VarScope<'_>,
     data: &mut OcrData,
 ) {
     let OcrData {
@@ -144,8 +143,8 @@ pub(super) fn paint_ocr_fields(
             egui_phosphor::regular::BRACKETS_CURLY,
             "Output variable",
             output_variable,
-            theme.known_vars,
-            theme.is_dark,
+            vars.theme.known_vars,
+            vars.theme.is_dark,
             W_VAR,
             h::OCR_OUTPUT,
         );
@@ -154,10 +153,9 @@ pub(super) fn paint_ocr_fields(
             egui_phosphor::regular::TEXT_T,
             "Target",
             target,
-            theme,
             h::OCR_TARGET,
             W_VAR,
-            active_macro,
+            vars,
         );
         combo_enum(
             ui,
@@ -193,7 +191,7 @@ pub(super) fn paint_ocr_fields(
             |d| d.speed(1).range(MIN_OCR_THRESHOLD..=MAX_OCR_THRESHOLD),
         );
     });
-    detection_common_fields(ui, theme, detection);
+    detection_common_fields(ui, vars.theme, detection);
     tip_advanced(ui, |ui| {
         tip_wrapped_section(ui, |ui| {
             *resize = clamp_ocr_resize(*resize);
@@ -222,8 +220,7 @@ pub(super) fn paint_find_pixel_fields(
     ui: &mut egui::Ui,
     paint: &mut CatalogPaint<'_>,
     picker: &mut ActivePicker,
-    theme: VarTheme<'_>,
-    active_macro: Option<&Macro>,
+    vars: VarScope<'_>,
     screen_click: &ScreenClickBridge,
     data: &mut FindPixelData,
 ) {
@@ -242,10 +239,9 @@ pub(super) fn paint_find_pixel_fields(
                 egui_phosphor::regular::EYEDROPPER,
                 "Target color",
                 target_color,
-                theme,
                 h::PIXEL_COLOR,
                 W_VAR,
-                active_macro,
+                vars,
             );
             if let Some(rgba) = parse_hex_color(target_color) {
                 let size = egui::vec2(16.0, 16.0);
@@ -278,5 +274,5 @@ pub(super) fn paint_find_pixel_fields(
             |d| d.speed(1).range(MIN_COLOR_TOLERANCE..=MAX_COLOR_TOLERANCE),
         );
     });
-    detection_common_fields(ui, theme, detection);
+    detection_common_fields(ui, vars.theme, detection);
 }

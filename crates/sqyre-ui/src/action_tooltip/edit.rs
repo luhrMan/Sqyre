@@ -74,9 +74,8 @@ pub(crate) fn paint_edit_fields(
     let EditFieldsCtx {
         paint,
         bridges,
-        theme,
+        vars,
         macros: _macros,
-        active_macro,
     } = ctx;
     let RecordBridges {
         key_record,
@@ -84,7 +83,8 @@ pub(crate) fn paint_edit_fields(
         macro_hotkeys,
         screen_click,
     } = bridges;
-    let active_macro = *active_macro;
+    let vars = *vars;
+    let theme = vars.theme;
     match &mut draft.kind {
         ActionKind::LoopJump { mode } => edit_control_flow::paint_loop_jump(ui, mode),
         ActionKind::Wait {
@@ -114,9 +114,7 @@ pub(crate) fn paint_edit_fields(
                             "Time (ms)",
                             h::WAIT_TIME,
                             time,
-                            theme.known_vars,
-                            theme.is_dark,
-                            active_macro,
+                            vars,
                         );
                     });
                 }
@@ -127,10 +125,9 @@ pub(crate) fn paint_edit_fields(
                             egui_phosphor::regular::CHAT_TEXT,
                             "Message",
                             message,
-                            *theme,
                             h::WAIT_CONTINUE_MESSAGE,
                             W_TEXT,
-                            active_macro,
+                            vars,
                         );
                     });
                     tip_section(ui, |ui| {
@@ -189,10 +186,9 @@ pub(crate) fn paint_edit_fields(
                     egui_phosphor::regular::KEY,
                     "Key",
                     key,
-                    *theme,
                     h::KEY,
                     W_VAR,
-                    active_macro,
+                    vars,
                 );
                 // Own unit so the button wraps below the field instead of
                 // overflowing the tip's clip on narrow panels.
@@ -215,10 +211,9 @@ pub(crate) fn paint_edit_fields(
                     egui_phosphor::regular::KEYBOARD,
                     "Text",
                     text,
-                    *theme,
                     h::TYPE_TEXT,
                     W_VAR,
-                    active_macro,
+                    vars,
                 );
                 drag_field(
                     ui,
@@ -361,10 +356,9 @@ pub(crate) fn paint_edit_fields(
                     egui_phosphor::regular::CHAT_TEXT,
                     "Message",
                     message,
-                    *theme,
                     h::PROMPT_MESSAGE,
                     W_TEXT,
-                    active_macro,
+                    vars,
                 );
             });
             tip_section(ui, |ui| {
@@ -373,13 +367,7 @@ pub(crate) fn paint_edit_fields(
         }
         ActionKind::SetVariable { assignments } => {
             tip_section(ui, |ui| {
-                assignments_editor(
-                    ui,
-                    assignments,
-                    theme.known_vars,
-                    theme.is_dark,
-                    active_macro,
-                );
+                assignments_editor(ui, assignments, vars);
             });
         }
         ActionKind::SaveVariable {
@@ -404,10 +392,9 @@ pub(crate) fn paint_edit_fields(
                     egui_phosphor::regular::FOLDER,
                     "Destination",
                     destination,
-                    *theme,
                     h::SAVE_DEST,
                     W_VAR,
-                    active_macro,
+                    vars,
                 );
             });
             tip_wrapped_section(ui, |ui| {
@@ -419,37 +406,17 @@ pub(crate) fn paint_edit_fields(
             });
         }
         ActionKind::Loop { name, count, .. } => {
-            edit_control_flow::paint_loop(
-                ui,
-                name,
-                count,
-                theme.known_vars,
-                theme.is_dark,
-                active_macro,
-            );
+            edit_control_flow::paint_loop(ui, name, count, vars);
         }
         ActionKind::While {
             condition,
             max_iterations,
             ..
         } => {
-            edit_control_flow::paint_while(
-                ui,
-                condition,
-                max_iterations,
-                theme.known_vars,
-                theme.is_dark,
-                active_macro,
-            );
+            edit_control_flow::paint_while(ui, condition, max_iterations, vars);
         }
         ActionKind::Conditional { condition, .. } => {
-            edit_control_flow::paint_conditional(
-                ui,
-                condition,
-                theme.known_vars,
-                theme.is_dark,
-                active_macro,
-            );
+            edit_control_flow::paint_conditional(ui, condition, vars);
         }
         ActionKind::ForEachRow {
             name,
@@ -466,8 +433,7 @@ pub(crate) fn paint_edit_fields(
                     start_row,
                     end_row,
                 },
-                *theme,
-                active_macro,
+                vars,
             );
         }
         ActionKind::ForEachCell { name, cells, .. } => {
@@ -486,27 +452,19 @@ pub(crate) fn paint_edit_fields(
             });
         }
         ActionKind::ImageSearch(d) => {
-            edit_detect::paint_image_search_fields(ui, &mut *paint, picker, *theme, d);
+            edit_detect::paint_image_search_fields(ui, &mut *paint, picker, theme, d);
         }
         ActionKind::Ocr(d) => {
-            edit_detect::paint_ocr_fields(ui, &mut *paint, picker, *theme, active_macro, d);
+            edit_detect::paint_ocr_fields(ui, &mut *paint, picker, vars, d);
         }
         ActionKind::FindPixel(d) => {
-            edit_detect::paint_find_pixel_fields(
-                ui,
-                &mut *paint,
-                picker,
-                *theme,
-                active_macro,
-                screen_click,
-                d,
-            );
+            edit_detect::paint_find_pixel_fields(ui, &mut *paint, picker, vars, screen_click, d);
         }
         ActionKind::NavigateSelect(data) => {
             edit_navigate::paint_navigate_select(
                 ui,
                 &mut *paint,
-                *theme,
+                theme,
                 data,
                 hotkey_record,
                 macro_hotkeys,
