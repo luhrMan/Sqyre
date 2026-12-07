@@ -394,7 +394,6 @@ pub(crate) fn show_icon_picker_grid(
     // Explicit max viewport: ScrollArea's outer min_size stays at the viewport
     // (not the full icon catalog). auto_shrink x=true keeps width ≤ parent so
     // Resize can shrink the window. Vertical-only: icons wrap (no H-scroll).
-    // Scroll helper removed; raw egui `ScrollArea`. Spacing left to egui defaults.
     crate::layout::sqyre_scroll_area(
         crate::layout::ScrollAxis::Vertical,
         crate::layout::DragScroll::Never,

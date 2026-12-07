@@ -1,6 +1,6 @@
 //! Shared app dialog chrome and dismiss-only rows.
 
-use crate::widgets::right_button_row;
+use crate::widgets::{consume_escape, right_button_row};
 use egui;
 
 /// Keep floating dialogs at least this fraction of the viewport away from each edge.
@@ -47,16 +47,13 @@ pub(crate) fn show_modal_popup(
         });
 }
 
-/// Compact floater floor (defaults editor, tip-adjacent popups).
 /// Shared max height for autocomplete / tag-suggest popups (YAML + tags).
 pub(crate) const SUGGEST_POPUP_MAX_H: f32 = 180.0;
 
+/// Compact floater floor (defaults editor, tip-adjacent popups).
 pub(crate) const FLOATER_MIN_COMPACT: [f32; 2] = [220.0, 120.0];
 /// Small modal floor (overlay icon picker).
 pub(crate) const FLOATER_MIN_MODAL: [f32; 2] = [320.0, 280.0];
-/// Medium panel floor (Variables).
-/// Large editor / settings floor (Data Editor left+right, Settings width).
-// `FLOATER_MIN_EDITOR` removed; only used by auto-compact spacing (removed).
 /// Searchable picker floor (items / coords / macros / windows).
 pub(crate) const FLOATER_MIN_PICKER: [f32; 2] = [400.0, 280.0];
 /// Command palette floor.
@@ -478,10 +475,6 @@ pub(crate) fn show_floater(
     });
     *open = open_flag && !escaped;
 }
-
-/// Consume Esc only when `ui` is in the top window / popup (or a tooltip), so one
-/// press closes one surface instead of whichever window painted first.
-use crate::widgets::consume_escape;
 
 /// Cancel-only footer for record / dismiss-only dialogs **without** a title-bar
 /// close control (borderless / viewport chrome). Titled `fit_dialog_popup`

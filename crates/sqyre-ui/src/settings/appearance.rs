@@ -215,8 +215,6 @@ impl SettingsUi {
             self.ui_scale_apply_pending = false;
         }
 
-        // Spacing density setting removed; egui owns spacing.
-
         let show_colors = setting_visible(q, section_hit, SETTING_ACTION_COLORS)
             || ACTION_COLOR_CATEGORIES
                 .iter()

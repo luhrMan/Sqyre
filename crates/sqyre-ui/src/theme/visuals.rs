@@ -44,10 +44,6 @@ pub fn apply(ctx: &egui::Context) {
     ctx.set_visuals_of(egui::Theme::Dark, dark_visuals());
 }
 
-// Scroll-spacing customs (`scroll_style`, `apply_scroll_host_spacing`,
-// `2.0`, `chrome_inner_margin*`, `scroll_host_margin`,
-// `popup_frame*` scroll margins) removed; egui owns scroll spacing.
-
 /// `Frame::popup` with egui default inner margin — the one popup chrome frame.
 pub(crate) fn popup_frame(ui: &egui::Ui) -> egui::Frame {
     egui::Frame::popup(ui.style())
@@ -59,15 +55,11 @@ pub(crate) fn popup_frame_ctx(ctx: &egui::Context) -> egui::Frame {
 }
 
 /// Slim window title bar for [`crate::layout::fit_dialog_popup`].
-///
-/// Spacing customs removed; egui owns title-frame margins.
 pub(crate) fn compact_title_frame(style: &egui::Style) -> egui::Frame {
     egui::Frame::window(style)
 }
 
 /// Rounded group frame: `accent-wash` fill, `accent-selected` hairline, `radius-sm`.
-///
-/// Inner margin removed; egui owns frame spacing.
 pub(crate) fn section_frame(ui: &egui::Ui) -> egui::Frame {
     egui::Frame::group(ui.style())
         .fill(tokens().accent_wash)
@@ -84,7 +76,6 @@ pub(crate) fn framed_section(ui: &mut egui::Ui, add_contents: impl FnOnce(&mut e
         crate::layout::clamp_row_right_to_clip(ui);
         add_contents(ui);
     });
-    // Section-gap spacing removed; egui owns spacing between widgets.
 }
 
 #[cfg(test)]

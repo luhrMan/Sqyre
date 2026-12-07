@@ -101,6 +101,5 @@ pub fn apply_appearance(ctx: &egui::Context, ui: &UiLayout) {
     style
         .text_styles
         .insert(TextStyle::Monospace, egui::FontId::monospace(mono_base));
-    // Spacing customs removed; egui owns scroll style, margins, spacing.
     ctx.set_global_style(style);
 }

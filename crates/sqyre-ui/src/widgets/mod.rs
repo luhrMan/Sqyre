@@ -45,9 +45,6 @@ pub(crate) use tags::{tag_chip_editor, tag_chip_list, tag_draft_editor, TagChipO
 
 pub(crate) use nav::{sqyre_frameless_button, sqyre_frameless_button_selected};
 
-// Scroll helpers + `SCROLL_SOURCE` + `with_item_spacing` removed; use raw
-// `egui::ScrollArea` and egui default spacing. Re-introduce per role later.
-
 /// Right-anchored button strip that only claims its height.
 ///
 /// `with_layout(right_to_left)` would report the whole offered width as

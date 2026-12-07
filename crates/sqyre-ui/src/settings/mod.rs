@@ -529,10 +529,7 @@ mod tests {
     }
 
     #[test]
-    fn narrow_viewport_compacts_only_when_enabled() {
-        // Spacing density (`UiDensity`, narrow-viewport auto-compact) removed;
-        // egui owns spacing. Keep test asserting apply_appearance leaves egui
-        // default spacing untouched at narrow widths.
+    fn apply_appearance_keeps_egui_spacing() {
         let ctx = egui::Context::default();
         let settings = UserSettings::default();
         let before = ctx.global_style().as_ref().spacing.item_spacing;

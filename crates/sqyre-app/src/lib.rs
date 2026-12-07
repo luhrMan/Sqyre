@@ -973,8 +973,6 @@ impl eframe::App for SqyreApp {
 
         let borderless = !self.settings_ui.settings().ui.window_decorations;
 
-        // Re-fit spacing when the viewport crosses the auto-compact threshold.
-        // Spacing density sync removed; egui owns spacing.
         // Poll background tasks before floating windows so Settings sees fresh update state.
         ui_overlays::sync_frame_state(self, ui.ctx());
         #[cfg(all(not(target_arch = "wasm32"), feature = "native-runtime"))]
