@@ -1,19 +1,22 @@
-//! Tree editing on the selected macro: action selection, undo/redo history,
+//! Editing the macro library and the selected macro's tree: create,
+//! duplicate, delete and rename macros; action selection, undo/redo history,
 //! the process-local action clipboard, nudge and insert.
 //!
 //! [`MacroEditor`] borrows the workspace and tree state for one operation.
-//! Persisting, hotkey refresh, status text and sounds stay with `SqyreApp`,
-//! which acts on what each operation returns.
+//! Library edits save as they go and put memory back when the save fails.
+//! Hotkey refresh, status text and sounds stay with `SqyreApp`, which acts on
+//! what each operation returns.
 
 use crate::tree_clipboard;
 use crate::workspace::Workspace;
 use eframe::egui;
-use sqyre_domain::{Action, ActionId, InsertSlot};
+use sqyre_domain::{Action, ActionId, InsertSlot, Macro};
+use sqyre_ui::macro_page::meta::cmp_display_name;
 use sqyre_ui::tree::history::{TreeHistory, TreeHistoryError};
 use sqyre_ui::tree::state::TreeState;
 use sqyre_ui::widgets::status_banner::user_error_detail;
 
-/// A clipboard edit that failed; `Display` is the status-line text.
+/// An edit that failed; `Display` is the status-line text.
 #[derive(Debug, thiserror::Error)]
 #[error("{op} failed: {detail}")]
 pub(crate) struct EditError {
@@ -106,7 +109,7 @@ impl MacroEditor<'_> {
             }
             self.workspace
                 .macros
-                .sort_by(|a, b| sqyre_ui::macro_page::meta::cmp_display_name(&a.name, &b.name));
+                .sort_by(|a, b| cmp_display_name(&a.name, &b.name));
             self.select_macro_by_name(&restored);
         }
         self.set_selected_actions(selected);
@@ -293,6 +296,117 @@ impl MacroEditor<'_> {
         true
     }
 
+    /// Apply `edit` to the macro list and save. When the save fails, the
+    /// list and the macro selection go back to how they were before `edit`.
+    fn save_or_restore<T>(
+        &mut self,
+        op: &'static str,
+        edit: impl FnOnce(&mut Workspace) -> T,
+    ) -> Result<T, EditError> {
+        let macros = self.workspace.macros.clone();
+        let selected = self.workspace.selected_macro;
+        let out = edit(self.workspace);
+        if let Err(e) = self.workspace.persist_database() {
+            self.workspace.macros = macros;
+            self.workspace.selected_macro = selected;
+            return Err(EditError::new(op, e));
+        }
+        Ok(out)
+    }
+
+    /// Add `m` under a name no other macro uses, save, and select it.
+    /// Returns the name it was saved under.
+    pub(crate) fn add_macro(
+        &mut self,
+        op: &'static str,
+        mut m: Macro,
+    ) -> Result<String, EditError> {
+        let existing: Vec<String> = self
+            .workspace
+            .macros
+            .iter()
+            .map(|m| m.name.clone())
+            .collect();
+        m.name = sqyre_validate::unique_macro_name(&m.name, &existing);
+        let name = m.name.clone();
+        self.save_or_restore(op, |ws| {
+            ws.macros.push(m);
+            ws.macros.sort_by(|a, b| cmp_display_name(&a.name, &b.name));
+        })?;
+        self.select_macro_by_name(&name);
+        Ok(name)
+    }
+
+    /// Save a copy of the selected macro (without its hotkey, so the copy
+    /// doesn't steal the chord) and select it. `Ok(None)` when no macro is
+    /// selected.
+    pub(crate) fn duplicate_selected_macro(&mut self) -> Result<Option<String>, EditError> {
+        let Some(idx) = self.workspace.selected_macro_index() else {
+            return Ok(None);
+        };
+        let mut dup = self.workspace.macros[idx].clone();
+        dup.name = format!("{} copy", dup.name);
+        dup.hotkey.clear();
+        self.add_macro("Duplicate macro", dup).map(Some)
+    }
+
+    /// Delete the macro called `name` and save; its undo history goes only
+    /// after the save succeeds. `Ok(false)` when there is no such macro.
+    pub(crate) fn delete_macro_named(&mut self, name: &str) -> Result<bool, EditError> {
+        let Some(pos) = self.workspace.macros.iter().position(|m| m.name == name) else {
+            return Ok(false);
+        };
+        self.save_or_restore("Delete macro", |ws| {
+            ws.macros.remove(pos);
+        })?;
+        self.tree.histories.remove(name);
+        self.clear_selected_actions();
+        self.tree.tooltip.cancel();
+        if let Some(i) = self.workspace.selected_macro_index() {
+            self.workspace.selected_macro = i;
+            self.workspace
+                .macro_meta
+                .sync_selection(i, &self.workspace.macros[i]);
+        } else {
+            self.workspace.selected_macro = 0;
+        }
+        Ok(true)
+    }
+
+    /// Rename the selected macro, rewrite Run Macro refs to it, and save; its
+    /// undo history follows the new name only after the save succeeds.
+    /// Returns the old name; `Ok(None)` when nothing changed.
+    pub(crate) fn rename_selected_macro(
+        &mut self,
+        new_name: &str,
+    ) -> Result<Option<String>, EditError> {
+        let Some(idx) = self.workspace.selected_macro_index() else {
+            return Ok(None);
+        };
+        let old_name = self.workspace.macros[idx].name.clone();
+        if old_name == new_name {
+            return Ok(None);
+        }
+        self.save_or_restore("Rename macro", |ws| {
+            ws.macros[idx].name = new_name.to_string();
+            for m in &mut ws.macros {
+                m.rename_macro_reference(&old_name, new_name);
+            }
+            ws.macros.sort_by(|a, b| cmp_display_name(&a.name, &b.name));
+            if let Some(i) = ws.macros.iter().position(|m| m.name == new_name) {
+                ws.selected_macro = i;
+            }
+        })?;
+        if let Some(h) = self.tree.histories.remove(&old_name) {
+            self.tree.histories.insert(new_name.to_string(), h);
+        }
+        let i = self.workspace.selected_macro;
+        self.workspace
+            .macro_meta
+            .sync_selection(i, &self.workspace.macros[i]);
+        Ok(Some(old_name))
+    }
+
     /// Copy the selected action, then remove it. Returns the removed id;
     /// `Ok(None)` when nothing is selected.
     pub(crate) fn cut_selection(
@@ -408,5 +522,84 @@ mod tests {
         };
         assert!(!ed.copy_selection(&ctx).unwrap());
         assert!(!ed.paste_clipboard().unwrap());
+    }
+
+    /// Every library edit puts the macro list, selection and undo history
+    /// back when the save fails, and names itself in the error.
+    #[test]
+    #[cfg(unix)]
+    fn library_edits_roll_back_when_the_save_fails() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        sqyre_persist::with_sqyre_dir_override(dir.path().to_path_buf(), || {
+            sqyre_persist::initialize_directories().unwrap();
+            let mut ws = workspace(vec![Macro::new("a", 0, Vec::new()), macro_with(Vec::new())]);
+            let mut tree = TreeState::default();
+            let mut ed = MacroEditor {
+                workspace: &mut ws,
+                tree: &mut tree,
+            };
+            ed.workspace.persist_database().expect("initial save");
+            ed.select_macro_by_name("m");
+            ed.record_tree_mutation();
+            let set_mode = |mode| {
+                std::fs::set_permissions(dir.path(), std::fs::Permissions::from_mode(mode))
+                    .unwrap();
+            };
+            set_mode(0o555);
+
+            let failures = [
+                ed.add_macro("Create macro", Macro::new("new", 0, Vec::new()))
+                    .map(drop),
+                ed.duplicate_selected_macro().map(drop),
+                ed.delete_macro_named("m").map(drop),
+                ed.rename_selected_macro("renamed").map(drop),
+            ];
+            set_mode(0o755);
+
+            let ops: Vec<String> = failures
+                .into_iter()
+                .map(|r| r.unwrap_err().to_string())
+                .collect();
+            for (msg, op) in ops.iter().zip([
+                "Create macro",
+                "Duplicate macro",
+                "Delete macro",
+                "Rename macro",
+            ]) {
+                assert!(msg.starts_with(&format!("{op} failed:")), "{msg}");
+            }
+            let names: Vec<_> = ed
+                .workspace
+                .macros
+                .iter()
+                .map(|m| m.name.as_str())
+                .collect();
+            assert_eq!(names, ["a", "m"]);
+            assert_eq!(ed.workspace.selected_macro, 1);
+            assert!(ed.can_undo(), "history stays under the old name");
+            assert!(ed.workspace.save_error.is_some());
+        });
+    }
+
+    #[test]
+    fn rename_and_delete_carry_the_undo_history_with_the_macro() {
+        let dir = tempfile::tempdir().unwrap();
+        sqyre_persist::with_sqyre_dir_override(dir.path().to_path_buf(), || {
+            sqyre_persist::initialize_directories().unwrap();
+            let mut ws = workspace(vec![macro_with(Vec::new())]);
+            let mut tree = TreeState::default();
+            let mut ed = MacroEditor {
+                workspace: &mut ws,
+                tree: &mut tree,
+            };
+            ed.record_tree_mutation();
+            assert_eq!(ed.rename_selected_macro("z").unwrap().as_deref(), Some("m"));
+            assert!(ed.can_undo());
+            assert!(!ed.tree.histories.contains_key("m"));
+            assert!(ed.delete_macro_named("z").unwrap());
+            assert!(ed.tree.histories.is_empty());
+            assert!(ed.workspace.macros.is_empty());
+        });
     }
 }

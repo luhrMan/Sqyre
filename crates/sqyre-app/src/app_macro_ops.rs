@@ -1,7 +1,7 @@
-//! Macro CRUD and hotkey bindings for SqyreApp, plus the app side (persist,
-//! status, sounds) of [`MacroEditor`] tree edits.
+//! Hotkey bindings for SqyreApp, plus the app side (hotkey refresh, status,
+//! sounds, builder drafts) of [`MacroEditor`] library and tree edits.
 
-use crate::macro_editor::MacroEditor;
+use crate::macro_editor::{EditError, MacroEditor};
 use crate::SqyreApp;
 use eframe::egui;
 use sqyre_domain::{Action, Macro};
@@ -186,19 +186,6 @@ impl SqyreApp {
         }
     }
 
-    pub(crate) fn unique_macro_name(&self, base: &str) -> String {
-        if !self.workspace.macros.iter().any(|m| m.name == base) {
-            return base.to_string();
-        }
-        for i in 2.. {
-            let candidate = format!("{base} {i}");
-            if !self.workspace.macros.iter().any(|m| m.name == candidate) {
-                return candidate;
-            }
-        }
-        unreachable!()
-    }
-
     /// Save the selected macro's name so the next launch reopens it.
     pub(crate) fn persist_selected_macro(&mut self) {
         let Some(name) = self
@@ -217,46 +204,42 @@ impl SqyreApp {
     }
 
     pub(crate) fn create_macro(&mut self) {
-        let name = self.unique_macro_name("new macro");
-        let mut m = Macro::new(name.clone(), 0, vec![]);
+        let mut m = Macro::new("new macro", 0, vec![]);
         {
             let s = self.settings_ui.settings();
             m.keyboard_delay = s.runtime.default_keyboard_delay_ms;
             m.mouse_delay = s.runtime.default_mouse_delay_ms;
             m.hotkey_trigger = s.runtime.default_hotkey_trigger.clone();
         }
-        self.workspace.macros.push(m);
-        self.workspace
-            .macros
-            .sort_by(|a, b| sqyre_ui::macro_page::meta::cmp_display_name(&a.name, &b.name));
-        if let Err(e) = self.workspace.persist_database() {
-            self.workspace.macros.retain(|m| m.name != name);
-            self.report_persist_failure("Create macro", &e.to_string());
-            return;
+        let result = self.editor().add_macro("Create macro", m);
+        if self.finish_library_edit(result).is_some() {
+            self.play_ui_add_sound();
         }
-        self.refresh_macro_hotkey_bindings();
-        self.select_macro_by_name(&name);
-        self.play_ui_add_sound();
+    }
+
+    /// App side of a library edit: refresh hotkeys on success, report the
+    /// failure otherwise.
+    fn finish_library_edit<T>(&mut self, result: Result<T, EditError>) -> Option<T> {
+        match result {
+            Ok(out) => {
+                self.refresh_macro_hotkey_bindings();
+                Some(out)
+            }
+            Err(e) => {
+                sqyre_ui::log::warn(&e);
+                self.show_status(e);
+                None
+            }
+        }
     }
 
     /// Insert a decoded macro from the AI Macro Builder (name already uniquified).
     pub(crate) fn import_macro_from_prompt_builder(&mut self, macro_: Macro) {
-        let name = macro_.name.clone();
-        // Defensive: re-uniquify in case the library changed since validate.
-        let name = self.unique_macro_name(&name);
-        let mut macro_ = macro_;
-        macro_.name = name.clone();
-        self.workspace.macros.push(macro_);
-        self.workspace
-            .macros
-            .sort_by(|a, b| sqyre_ui::macro_page::meta::cmp_display_name(&a.name, &b.name));
-        if let Err(e) = self.workspace.persist_database() {
-            self.workspace.macros.retain(|m| m.name != name);
-            self.report_persist_failure("Import AI macro", &e.to_string());
+        // add_macro re-uniquifies in case the library changed since validate.
+        let result = self.editor().add_macro("Import AI macro", macro_);
+        let Some(name) = self.finish_library_edit(result) else {
             return;
-        }
-        self.refresh_macro_hotkey_bindings();
-        self.select_macro_by_name(&name);
+        };
         self.play_ui_add_sound();
         *self.run_session.state.status.lock() = format!("Imported macro \"{name}\".");
         self.macro_prompt_builder
@@ -354,99 +337,44 @@ impl SqyreApp {
 
     /// Insert a decoded macro from the YAML Macro Builder (name already uniquified).
     pub(crate) fn import_macro_from_yaml_builder(&mut self, macro_: Macro) {
-        let name = macro_.name.clone();
-        let name = self.unique_macro_name(&name);
-        let mut macro_ = macro_;
-        macro_.name = name.clone();
-        self.workspace.macros.push(macro_);
-        self.workspace
-            .macros
-            .sort_by(|a, b| sqyre_ui::macro_page::meta::cmp_display_name(&a.name, &b.name));
-        if let Err(e) = self.workspace.persist_database() {
-            self.workspace.macros.retain(|m| m.name != name);
-            self.report_persist_failure("Import YAML macro", &e.to_string());
+        let result = self.editor().add_macro("Import YAML macro", macro_);
+        let Some(name) = self.finish_library_edit(result) else {
             return;
-        }
-        self.refresh_macro_hotkey_bindings();
-        self.select_macro_by_name(&name);
+        };
         self.play_ui_add_sound();
         *self.run_session.state.status.lock() = format!("Imported macro \"{name}\".");
         self.macro_yaml_builder.on_imported(&name);
     }
 
     pub(crate) fn duplicate_selected_macro(&mut self) {
-        let Some(idx) = self.workspace.selected_macro_index() else {
-            return;
-        };
-        let src_name = self.workspace.macros[idx].name.clone();
-        let mut dup = self.workspace.macros[idx].clone();
-        dup.name = self.unique_macro_name(&format!("{src_name} copy"));
-        // Clear hotkey so duplicate doesn't steal the source chord.
-        dup.hotkey.clear();
-        let name = dup.name.clone();
-        self.workspace.macros.push(dup);
-        self.workspace
-            .macros
-            .sort_by(|a, b| sqyre_ui::macro_page::meta::cmp_display_name(&a.name, &b.name));
-        if let Err(e) = self.workspace.persist_database() {
-            self.workspace.macros.retain(|m| m.name != name);
-            self.report_persist_failure("Duplicate macro", &e.to_string());
-            return;
+        let result = self.editor().duplicate_selected_macro();
+        if let Some(Some(_)) = self.finish_library_edit(result) {
+            self.play_ui_add_sound();
         }
-        self.refresh_macro_hotkey_bindings();
-        self.select_macro_by_name(&name);
-        self.play_ui_add_sound();
     }
 
     pub(crate) fn delete_macro_named(&mut self, name: &str) {
-        let Some(pos) = self.workspace.macros.iter().position(|m| m.name == name) else {
-            return;
-        };
-        // Persist first; only drop history / YAML drafts after disk agrees.
-        let removed = self.workspace.macros.remove(pos);
-        if let Err(e) = self.workspace.persist_database() {
-            self.workspace.macros.insert(pos, removed);
-            self.report_persist_failure("Delete macro", &e.to_string());
+        let result = self.editor().delete_macro_named(name);
+        if self.finish_library_edit(result) != Some(true) {
             return;
         }
-        self.tree.histories.remove(name);
         self.macro_yaml_builder.on_macro_deleted(name);
-        self.refresh_macro_hotkey_bindings();
         self.play_ui_delete_sound();
-        if self.workspace.macros.is_empty() {
-            self.workspace.selected_macro = 0;
-            self.editor().clear_selected_actions();
-            self.tree.tooltip.cancel();
-            return;
-        }
-        self.workspace.selected_macro = self.workspace.selected_macro_index().unwrap_or(0);
-        self.editor().clear_selected_actions();
-        self.tree.tooltip.cancel();
-        self.workspace.macro_meta.sync_selection(
-            self.workspace.selected_macro,
-            &self.workspace.macros[self.workspace.selected_macro],
-        );
     }
 
     /// Rename the selected macro and rewrite Run Macro / overlay button refs.
     pub(crate) fn rename_selected_macro(&mut self, new_name: String) {
-        let Some(idx) = self.workspace.selected_macro_index() else {
+        let result = self.editor().rename_selected_macro(&new_name);
+        let Some(Some(old_name)) = self.finish_library_edit(result) else {
             return;
         };
-        let old_name = self.workspace.macros[idx].name.clone();
-        if old_name == new_name {
-            return;
-        }
-
-        self.workspace.macros[idx].name = new_name.clone();
-        for m in &mut self.workspace.macros {
-            m.rename_macro_reference(&old_name, &new_name);
-        }
-        let overlay_changed = self
+        self.macro_yaml_builder
+            .on_macro_renamed(&old_name, &new_name);
+        if self
             .settings_ui
             .settings_mut()
-            .rename_overlay_macro(&old_name, &new_name);
-        if overlay_changed {
+            .rename_overlay_macro(&old_name, &new_name)
+        {
             self.data_editor
                 .rename_overlay_form_macro(&old_name, &new_name);
             if let Err(e) = self.settings_ui.save_settings() {
@@ -457,59 +385,6 @@ impl SqyreApp {
                 );
             }
         }
-        if let Some(hist) = self.tree.histories.remove(&old_name) {
-            self.tree.histories.insert(new_name.clone(), hist);
-        }
-        self.macro_yaml_builder
-            .on_macro_renamed(&old_name, &new_name);
-        if let Err(e) = self.workspace.persist_database() {
-            // Roll memory (+ overlay / history / YAML drafts) back to the old name.
-            if let Some(i) = self
-                .workspace
-                .macros
-                .iter()
-                .position(|m| m.name == new_name)
-            {
-                self.workspace.macros[i].name = old_name.clone();
-            }
-            for m in &mut self.workspace.macros {
-                m.rename_macro_reference(&new_name, &old_name);
-            }
-            if overlay_changed {
-                self.settings_ui
-                    .settings_mut()
-                    .rename_overlay_macro(&new_name, &old_name);
-                self.data_editor
-                    .rename_overlay_form_macro(&new_name, &old_name);
-                if let Err(se) = self.settings_ui.save_settings() {
-                    sqyre_ui::log::warn(format_args!("rename macro rollback overlay refs: {se}"));
-                }
-            }
-            if let Some(hist) = self.tree.histories.remove(&new_name) {
-                self.tree.histories.insert(old_name.clone(), hist);
-            }
-            self.macro_yaml_builder
-                .on_macro_renamed(&new_name, &old_name);
-            self.report_persist_failure("Rename macro", &e.to_string());
-            return;
-        }
-        self.refresh_macro_hotkey_bindings();
-
-        self.workspace
-            .macros
-            .sort_by(|a, b| sqyre_ui::macro_page::meta::cmp_display_name(&a.name, &b.name));
-        if let Some(i) = self
-            .workspace
-            .macros
-            .iter()
-            .position(|m| m.name == new_name)
-        {
-            self.workspace.selected_macro = i;
-        }
-        self.workspace.macro_meta.sync_selection(
-            self.workspace.selected_macro,
-            &self.workspace.macros[self.workspace.selected_macro],
-        );
     }
 
     pub(crate) fn apply_hotkey_to_selected(
@@ -777,65 +652,6 @@ mod tests {
                 "status={}",
                 status_text(app)
             );
-        });
-    }
-
-    #[test]
-    #[cfg(unix)]
-    fn duplicate_macro_rolls_back_and_surfaces_persist_failure() {
-        with_unwritable_db_dir(|app| {
-            let before = app.workspace.macros.len();
-            assert!(before > 0);
-            app.workspace.selected_macro = 0;
-            let names_before: Vec<_> = app
-                .workspace
-                .macros
-                .iter()
-                .map(|m| m.name.clone())
-                .collect();
-            app.duplicate_selected_macro();
-            assert_eq!(app.workspace.macros.len(), before);
-            assert_eq!(
-                app.workspace
-                    .macros
-                    .iter()
-                    .map(|m| m.name.clone())
-                    .collect::<Vec<_>>(),
-                names_before
-            );
-            assert!(app.workspace.save_error.is_some());
-            assert!(status_text(app).starts_with("Duplicate macro failed:"));
-        });
-    }
-
-    #[test]
-    #[cfg(unix)]
-    fn delete_macro_rolls_back_and_surfaces_persist_failure() {
-        with_unwritable_db_dir(|app| {
-            let before = app.workspace.macros.len();
-            assert!(before > 0);
-            let name = app.workspace.macros[0].name.clone();
-            app.delete_macro_named(&name);
-            assert_eq!(app.workspace.macros.len(), before);
-            assert!(app.workspace.macros.iter().any(|m| m.name == name));
-            assert!(app.workspace.save_error.is_some());
-            assert!(status_text(app).starts_with("Delete macro failed:"));
-        });
-    }
-
-    #[test]
-    #[cfg(unix)]
-    fn rename_macro_rolls_back_and_surfaces_persist_failure() {
-        with_unwritable_db_dir(|app| {
-            assert!(!app.workspace.macros.is_empty());
-            app.workspace.selected_macro = 0;
-            let old = app.workspace.macros[0].name.clone();
-            let new_name = format!("{old} renamed-ws3");
-            app.rename_selected_macro(new_name.clone());
-            assert!(app.workspace.macros.iter().any(|m| m.name == old));
-            assert!(!app.workspace.macros.iter().any(|m| m.name == new_name));
-            assert!(app.workspace.save_error.is_some());
-            assert!(status_text(app).starts_with("Rename macro failed:"));
         });
     }
 }
