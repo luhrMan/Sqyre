@@ -277,6 +277,27 @@ pub fn float_bottom_right(ui: &mut Ui, rect: egui::Rect, add_contents: impl FnOn
         .show(&mut child, add_contents);
 }
 
+/// Icon-only page tab strip: frameless buttons with hover + accessible name,
+/// `(target, icon, name)` in display order. Returns the clicked other page.
+pub fn page_tabs<P: Copy + PartialEq>(
+    ui: &mut Ui,
+    targets: &[(P, &str, &str)],
+    active: P,
+) -> Option<P> {
+    let mut clicked = None;
+    ui.horizontal(|ui| {
+        for &(target, icon, name) in targets {
+            let selected = target == active;
+            if crate::widgets::sqyre_frameless_button_selected(ui, icon, name, selected).clicked()
+                && !selected
+            {
+                clicked = Some(target);
+            }
+        }
+    });
+    clicked
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

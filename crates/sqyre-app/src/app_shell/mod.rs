@@ -143,23 +143,6 @@ pub fn persist_right_open(app: &mut crate::SqyreApp, open: bool) {
     );
 }
 
-/// Persistent icon-only page tab strip (horizontal bar across the bottom of
-/// the left panel); frameless buttons; hover + accessible name; no back stack.
-/// Emits the clicked target; caller applies navigation after painting.
-pub fn shell_page_tabs(ui: &mut egui::Ui, active: Page, out: &mut Option<Page>) {
-    ui.horizontal(|ui| {
-        for (target, icon, name) in Page::NAV_TARGETS {
-            let selected = *target == active;
-            if sqyre_ui::widgets::sqyre_frameless_button_selected(ui, icon, name, selected)
-                .clicked()
-                && !selected
-            {
-                *out = Some(*target);
-            }
-        }
-    });
-}
-
 /// Shared shell (`sqyre_ui::layout::sqyre_main_page`): top toolbar + push left +
 /// right + central + floating; collect-then-apply. All three `Page`s use the
 /// same constructors; only page contents + `add_left_bottom` differ.
@@ -215,7 +198,10 @@ pub fn show_panels(app: &mut crate::SqyreApp, ui: &mut egui::Ui) {
             left: sqyre_ui::layout::PanelSlots {
                 // persistent page tab strip (collect then apply)
                 add_bottom: Some(Box::new(|ui, _app| {
-                    shell_page_tabs(ui, mode, &mut page_clicked);
+                    if let Some(p) = sqyre_ui::layout::shell::page_tabs(ui, Page::NAV_TARGETS, mode)
+                    {
+                        page_clicked = Some(p);
+                    }
                 })),
                 ..page.left()
             },
@@ -380,8 +366,7 @@ mod tests {
         // Exactly one tab in the strip paints the active-state selection fill.
         let ctx = egui::Context::default();
         let out = ctx.run_ui(egui::RawInput::default(), |ui| {
-            let mut clicked = None;
-            shell_page_tabs(ui, Page::MacroPage, &mut clicked);
+            let _ = sqyre_ui::layout::shell::page_tabs(ui, Page::NAV_TARGETS, Page::MacroPage);
         });
         let filled = out
             .shapes
