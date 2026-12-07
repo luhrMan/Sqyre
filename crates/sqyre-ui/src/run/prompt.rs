@@ -4,7 +4,7 @@ use crate::layout::{FloaterOpts, FLOATER_MIN_PICKER};
 use crate::paint_ctx::CatalogPaint;
 use crate::pickers::{
     paint_collection_cell_picker, paint_coord_ref_list, paint_items_icon_grid, CollectionCellPick,
-    CoordKind, CoordListHeight, ItemsGridOpts,
+    CoordKind, CoordListHeight, CoordListOpts, ItemsGridOpts,
 };
 use crate::widgets::{
     confirm_cancel_row, reset_focus_search, search_field, ConfirmCancel, SearchFieldOpts,
@@ -228,11 +228,13 @@ impl RunPromptHost {
                                     paint,
                                     &active.search,
                                     value,
-                                    CoordKind::Point,
                                     &mut cell,
                                     &mut false,
-                                    true,
-                                    CoordListHeight::Rows(8),
+                                    CoordListOpts {
+                                        kind: CoordKind::Point,
+                                        compact_program_headers: true,
+                                        height: CoordListHeight::Rows(8),
+                                    },
                                 );
                             }
                             (PromptQuestionKind::SearchArea, Some(QuestionDraft::Ref(value))) => {
@@ -246,11 +248,13 @@ impl RunPromptHost {
                                     paint,
                                     &active.search,
                                     value,
-                                    CoordKind::SearchArea,
                                     &mut cell,
                                     &mut false,
-                                    true,
-                                    CoordListHeight::Rows(8),
+                                    CoordListOpts {
+                                        kind: CoordKind::SearchArea,
+                                        compact_program_headers: true,
+                                        height: CoordListHeight::Rows(8),
+                                    },
                                 );
                                 if let Some(pick) = cell {
                                     active.cell_pick = Some((i, pick));

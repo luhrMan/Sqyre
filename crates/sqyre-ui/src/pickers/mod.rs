@@ -16,7 +16,7 @@ mod window;
 
 pub(crate) use collection_cell::paint_collection_cell_picker;
 pub(crate) use coord_field::{coord_ref_field, CoordRefFieldOpts};
-pub(crate) use coord_list::{paint_coord_ref_list, CoordListHeight};
+pub(crate) use coord_list::{paint_coord_ref_list, CoordListHeight, CoordListOpts};
 pub(crate) use icon_grid::*;
 pub(crate) use items_grid::*;
 pub(crate) use panel::*;

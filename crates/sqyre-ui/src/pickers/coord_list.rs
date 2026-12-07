@@ -26,25 +26,32 @@ pub(crate) enum CoordListHeight {
     Rows(usize),
 }
 
+/// What [`paint_coord_ref_list`] lists and how it lays out.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct CoordListOpts {
+    pub kind: CoordKind,
+    pub compact_program_headers: bool,
+    pub height: CoordListHeight,
+}
+
 /// Point / search-area references grouped by program on a [`ListView`].
 /// Rows are keyed `program␟key`; a collection cell selection highlights its
 /// search area. Gridded search areas offer Pick cells. Returns whether Enter
 /// activated the selection.
-#[expect(
-    clippy::too_many_arguments,
-    reason = "picker list: query, selection, kind, cells, scroll, and sizing in one paint"
-)]
 pub(crate) fn paint_coord_ref_list(
     ui: &mut egui::Ui,
     paint: &mut CatalogPaint<'_>,
     search: &str,
     current: &mut String,
-    kind: CoordKind,
     cell_pick: &mut Option<CollectionCellPick>,
     scroll_to_selection: &mut bool,
-    compact_program_headers: bool,
-    height: CoordListHeight,
+    opts: CoordListOpts,
 ) -> bool {
+    let CoordListOpts {
+        kind,
+        compact_program_headers,
+        height,
+    } = opts;
     let catalog = paint.catalog;
     let CatalogPaint {
         icons, previews, ..
@@ -208,11 +215,13 @@ mod tests {
                     &mut paint,
                     "",
                     current,
-                    CoordKind::Point,
                     &mut None,
                     &mut false,
-                    false,
-                    CoordListHeight::Fill,
+                    CoordListOpts {
+                        kind: CoordKind::Point,
+                        compact_program_headers: false,
+                        height: CoordListHeight::Fill,
+                    },
                 );
             },
             String::new(),

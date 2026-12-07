@@ -253,11 +253,13 @@ pub(crate) fn paint_picker_panel(
                     paint,
                     search,
                     value,
-                    kind,
                     cell_pick,
                     scroll_to_selection,
-                    compact_program_headers,
-                    super::CoordListHeight::Fill,
+                    super::CoordListOpts {
+                        kind,
+                        compact_program_headers,
+                        height: super::CoordListHeight::Fill,
+                    },
                 );
             }
         }
