@@ -1,4 +1,6 @@
-//! Macro action tree: TreeView, DnD/scroll gestures, row chrome wiring,
+//! Macro action tree: [`show`] runs one frame in stages (pane paint in
+//! `pane`, gestures in `gestures`, then row commands, the action tip,
+//! TreeView actions, and end-of-frame keys). Also row chrome wiring,
 //! highlights, the action tooltip, and tree edits (delete, Else folders,
 //! disable, reorder) with undo history. Paints from [`MacroTreeCtx`]; the host
 //! persists the macro when [`MacroTreeOut::persist`] is set.
@@ -23,6 +25,9 @@ mod build;
 use build::*;
 mod highlight;
 pub(crate) use highlight::*;
+mod gestures;
+mod pane;
+use pane::{paint_tree_pane, PaintedTree};
 
 /// What the macro tree reads and edits.
 pub struct MacroTreeCtx<'a> {
@@ -96,357 +101,65 @@ fn discard_provisional_actions(cx: &mut MacroTreeCtx<'_>, idx: usize, action_ids
     }
 }
 
-/// Match egui `ScrollArea` kinetic scrolling (points / second).
-const TREE_SCROLL_STOP_SPEED: f32 = 20.0;
-/// Match egui `ScrollArea` friction (points / second²).
-const TREE_SCROLL_FRICTION: f32 = 1000.0;
 pub fn show(
     cx: &mut MacroTreeCtx<'_>,
     ui: &mut egui::Ui,
     force_openness: Option<bool>,
 ) -> MacroTreeOut {
     let mut out = MacroTreeOut::default();
-    let out = &mut out;
-    let running = cx.running;
     let idx = (*cx.selected_macro).min(cx.macros.len().saturating_sub(1));
     *cx.selected_macro = idx;
-
-    let mut open_logs: Option<ActionId> = None;
-    let mut delete_action: Option<ActionId> = None;
-    let mut add_else: Option<ActionId> = None;
-    let mut toggle_disabled: Option<ActionId> = None;
-    let mut hide_else: Option<ActionId> = None;
-    let mut row_events: Vec<(ActionId, RowInteraction)> = Vec::new();
-    let is_dark = ui.visuals().dark_mode;
-    let root_aid = cx.macros[idx].root.id;
-    let macro_name = cx.macros[idx].name.clone();
-    let hl_snap = cx.hl_snap.clone();
     let id = ui.make_persistent_id(("macro_tree", idx));
     let mut state = TreeViewState::<ActionId>::load(ui, id).unwrap_or_default();
     if let Some(open) = force_openness {
         set_all_branches_openness(&cx.macros[idx].root, &mut state, open);
     }
     sync_execution_expand(
-        running,
+        cx.running,
         &cx.macros[idx].root,
         &mut state,
         &mut cx.tree.exec_fully_expanded,
         &mut cx.tree.pre_exec_closed,
         &mut cx.tree.last_exec_follow,
     );
-    let follow = highlight_follow_target(&hl_snap);
+    let follow = highlight_follow_target(&cx.hl_snap);
     let scroll_to = follow.filter(|id| cx.tree.last_exec_follow != Some(*id));
-    let mut scrolled_follow = false;
-    let mut swipe_done: Option<(ActionId, SwipeAction)> = None;
-    // Painted tree vs the scroll pane. The gap under the rows is not a node;
-    // a reorder drag there is an insert at the end of the root.
-    let mut tree_content_rect = egui::Rect::NOTHING;
-    let mut tree_viewport = egui::Rect::NOTHING;
-    let actions = ui
-        .scope(|ui| {
-            // Custom drag-scroll below (DnD handle vs content); disable egui drag.
-            // Vertical only: action rows clip to the visible pane width, so an H-bar
-            // would only reflect egui_ltreeview's min_width ratchet (see new_child
-            // below). auto_shrink false keeps the viewport filled when content is short.
-            let scroll_out = (crate::layout::sqyre_scroll_area(
-                crate::layout::ScrollAxis::Vertical,
-                crate::layout::DragScroll::Never,
-            )
-            .id_salt("macro_tree_scroll")
-            .scroll_source(crate::layout::SCROLL_SOURCE_NO_DRAG)
-            .auto_shrink([false, false]))
-            .show(ui, |ui| {
-                // Decide reorder vs drag-scroll before TreeView so
-                // allow_drag_and_drop can suppress a non-handle drag.
-                let (primary_down, primary_released, pointer_delta, pointer_vel_y, dt) =
-                    ui.input(|i| {
-                        (
-                            i.pointer.primary_down(),
-                            i.pointer.primary_released(),
-                            i.pointer.delta(),
-                            i.pointer.velocity().y,
-                            i.stable_dt.min(0.1),
-                        )
-                    });
-                if primary_released && cx.tree.drag_mode == TreeDragMode::Scroll {
-                    // Hand off to kinetic coast (same as egui ScrollArea).
-                    cx.tree.scroll_vel = pointer_vel_y;
-                }
-                let swipe_row_w = |rows: &[(ActionId, egui::Rect)], aid: ActionId| {
-                    rows.iter()
-                        .find(|(id, _)| *id == aid)
-                        .map_or(0.0, |(_, r)| r.width())
-                };
-                if let TreeDragMode::Swipe(aid) = cx.tree.drag_mode {
-                    if primary_down {
-                        if let Some(dx) = ui.input(|i| {
-                            Some(i.pointer.latest_pos()?.x - i.pointer.press_origin()?.x)
-                        }) {
-                            cx.tree.swipe_dx = dx;
-                        }
-                    } else {
-                        // Released: Swipe→Idle happens at the end of this frame.
-                        let row_w = swipe_row_w(&cx.tree.swipe_rows, aid);
-                        let dx = std::mem::take(&mut cx.tree.swipe_dx);
-                        let act = crate::tree::swipe::outcome(dx);
-                        let delete = act == Some(SwipeAction::Delete);
-                        cx.tree.swipe_settle = Some(SwipeSettle {
-                            aid,
-                            offset: crate::tree::swipe::rubber_band(dx),
-                            target: if delete { row_w } else { 0.0 },
-                            delete,
-                        });
-                        if act == Some(SwipeAction::Edit) {
-                            swipe_done = Some((aid, SwipeAction::Edit));
-                        }
-                    }
-                }
-                if let Some(mut settle) = cx.tree.swipe_settle {
-                    if settle.step(dt) {
-                        if settle.delete {
-                            swipe_done = Some((settle.aid, SwipeAction::Delete));
-                        }
-                        cx.tree.swipe_settle = None;
-                    } else {
-                        cx.tree.swipe_settle = Some(settle);
-                        ui.ctx().request_repaint();
-                    }
-                }
-                if !primary_down {
-                    // Keep Scroll/Swipe through TreeView + Move handling this frame.
-                    // Clearing early re-enables DnD on drag_stopped and egui_ltreeview
-                    // emits a spurious Move (often empty sources) that records undo.
-                    if !matches!(
-                        cx.tree.drag_mode,
-                        TreeDragMode::Scroll | TreeDragMode::Swipe(_)
-                    ) {
-                        cx.tree.drag_mode = TreeDragMode::Idle;
-                    }
-                } else if cx.tree.drag_mode == TreeDragMode::Idle {
-                    let become_drag = ui.input(|i| !i.pointer.could_any_button_be_click());
-                    if become_drag {
-                        cx.tree.scroll_vel = 0.0;
-                        // Only claim the gesture when press started on this
-                        // scroll surface — edit tooltips / other Windows sit
-                        // above and must keep drag-move and resize without
-                        // scrolling the tree underneath. View tips use
-                        // interactable(false) so layer_id_at still hits us.
-                        let tree_layer = ui.layer_id();
-                        let scroll_clip = ui.clip_rect();
-                        let (press_origin, latest) =
-                            ui.input(|i| (i.pointer.press_origin(), i.pointer.latest_pos()));
-                        let press_on_tree = press_origin.filter(|p| {
-                            scroll_clip.contains(*p) && ui.ctx().layer_id_at(*p) == Some(tree_layer)
-                        });
-                        if let Some(origin) = press_on_tree {
-                            let travel = latest.map_or(egui::Vec2::ZERO, |p| p - origin);
-                            let swipe_row = if crate::tree::swipe::is_swipe(travel) && !running {
-                                cx.tree
-                                    .swipe_rows
-                                    .iter()
-                                    .find(|(_, r)| r.contains(origin))
-                                    .map(|(id, _)| *id)
-                                    // Else folders have no action to delete or edit.
-                                    .filter(|id| cx.macros[idx].root.find_by_id(*id).is_some())
-                            } else {
-                                None
-                            };
-                            let on_handle = cx.tree.drag_handles.iter().any(|r| r.contains(origin));
-                            cx.tree.drag_mode = if let Some(aid) = swipe_row {
-                                // A row still sliding out finishes its delete now.
-                                if let Some(prev) = cx.tree.swipe_settle.take() {
-                                    if prev.delete {
-                                        swipe_done = Some((prev.aid, SwipeAction::Delete));
-                                    }
-                                }
-                                cx.tree.swipe_dx = travel.x;
-                                TreeDragMode::Swipe(aid)
-                            } else if on_handle {
-                                TreeDragMode::Reorder
-                            } else {
-                                TreeDragMode::Scroll
-                            };
-                        }
-                    }
-                }
-                if cx.tree.drag_mode == TreeDragMode::Scroll {
-                    ui.scroll_with_delta_animation(
-                        pointer_delta,
-                        egui::style::ScrollAnimation::none(),
-                    );
-                } else if cx.tree.scroll_vel.abs() >= TREE_SCROLL_STOP_SPEED {
-                    ui.scroll_with_delta_animation(
-                        egui::vec2(0.0, cx.tree.scroll_vel * dt),
-                        egui::style::ScrollAnimation::none(),
-                    );
-                    let friction = TREE_SCROLL_FRICTION * dt;
-                    if friction > cx.tree.scroll_vel.abs() {
-                        cx.tree.scroll_vel = 0.0;
-                    } else {
-                        cx.tree.scroll_vel -= friction * cx.tree.scroll_vel.signum();
-                        ui.ctx().request_repaint();
-                    }
-                } else {
-                    cx.tree.scroll_vel = 0.0;
-                }
-                let allow_dnd = !running
-                    && matches!(
-                        cx.tree.drag_mode,
-                        TreeDragMode::Idle | TreeDragMode::Reorder
-                    );
 
-                let show_logs = cx.show_logs;
-                let catalog = cx.catalog;
-                let icons = &mut *cx.icons;
-                let root = &cx.macros[idx].root;
-                let root_children = root.children();
-                if root_children.is_empty() {
-                    let _ = crate::widgets::empty_state(
-                        ui,
-                        "No actions yet",
-                        Some("Use Add Action to build this macro."),
-                        None,
-                        None,
-                    );
-                }
-                let known_vars = cx.tree.known_vars_cached(&cx.macros[idx]).clone();
-                let interact_y = crate::layout::metrics::row_height(ui);
-                let primary_id = cx.tree.selected_actions.last().copied();
-                let selected_action = primary_id.and_then(|id| root.find_by_id(id));
-                let paint_revision = cx.tree.paint_revision;
-                let mut tree_paint = TreePaint {
-                    catalog,
-                    icons,
-                    theme: VarTheme {
-                        known_vars: &known_vars,
-                        is_dark,
-                    },
-                    active_macro: &cx.macros[idx],
-                    macro_name: &macro_name,
-                    hl_snap: &hl_snap,
-                    selected: &cx.tree.selected_actions,
-                    selected_action,
-                    pills_cache: &mut cx.tree.pills_cache,
-                    paint_revision,
-                    show_logs,
-                    swipe: match cx.tree.drag_mode {
-                        TreeDragMode::Swipe(aid) if primary_down => {
-                            Some((aid, crate::tree::swipe::rubber_band(cx.tree.swipe_dx)))
-                        }
-                        _ => cx.tree.swipe_settle.map(|s| (s.aid, s.offset)),
-                    },
-                };
-                // egui_ltreeview sizes to max(available, content) and ratchets
-                // `state.min_width` upward only. A vertical ScrollArea with
-                // auto_shrink(false) would adopt that width and stretch the
-                // pane (or, with ScrollArea::both, show an extreme H-bar).
-                // Paint in a new_child so the ratchet cannot advance the
-                // ScrollArea; claim only the viewport width (rows already
-                // clip to the visible edge). Cap available height so the
-                // tree sizes to its nodes (same as the vertical scrollbar
-                // fix); allocate_rect still grows content for V-scroll.
-                let viewport_w = ui.available_width().max(1.0);
-                let tree_origin = ui.cursor().min;
-                let tree_max =
-                    egui::Rect::from_min_size(tree_origin, egui::vec2(viewport_w, f32::INFINITY));
-                let mut tree_ui = ui.new_child(
-                    egui::UiBuilder::new()
-                        .max_rect(tree_max)
-                        .layout(egui::Layout::top_down(egui::Align::Min)),
-                );
-                tree_ui.set_clip_rect(tree_max.intersect(ui.clip_rect()));
-                tree_ui.set_max_width(viewport_w);
-                tree_ui.set_max_height(0.0);
-                // egui_ltreeview Hook indent clamps against an unnormalized clip rect
-                // and panics when that rect is inverted (window resize / collapse).
-                // Upstream #47 added normalize_rect but missed one Hook clamp site.
-                // Skip the frame when invisible rather than panic.
-                let tree_actions = if tree_ui.clip_rect().is_negative() {
-                    Vec::new()
-                } else {
-                    let (_, tree_actions) = TreeView::new(id)
-                        .allow_drag_and_drop(allow_dnd)
-                        .allow_multi_selection(true)
-                        .default_node_height(Some(crate::layout::metrics::default_row_height(
-                            interact_y,
-                        )))
-                        .show_state(
-                            &mut tree_ui,
-                            &mut state,
-                            |builder: &mut TreeViewBuilder<'_, ActionId>| {
-                                // Invisible flattened root so top-level rows have a parent for DnD
-                                // Root loop is not painted.
-                                builder.node(
-                                    NodeBuilder::dir(root_aid)
-                                        .flatten(true)
-                                        .drop_allowed(true)
-                                        .default_open(true),
-                                );
-                                let mut walk = TreeWalk {
-                                    open_logs: &mut open_logs,
-                                    delete_action: &mut delete_action,
-                                    add_else: &mut add_else,
-                                    toggle_disabled: &mut toggle_disabled,
-                                    hide_else: &mut hide_else,
-                                    row_events: &mut row_events,
-                                    tree: &mut tree_paint,
-                                    scroll_to,
-                                    scrolled_follow: &mut scrolled_follow,
-                                    interact_y,
-                                };
-                                for child in root_children {
-                                    build_tree(builder, child, &mut walk, false);
-                                }
-                                builder.close_dir();
-                            },
-                        );
-                    tree_actions
-                };
-                let content_h = tree_ui.min_size().y.max(1.0);
-                tree_content_rect =
-                    egui::Rect::from_min_size(tree_origin, egui::vec2(viewport_w, content_h));
-                // Claim viewport width only — do not import TreeView's
-                // ratcheted min_width into ScrollArea content_size.
-                ui.allocate_exact_size(egui::vec2(viewport_w, content_h), egui::Sense::hover());
-                // Off-clip rows skip label_ui — estimate Y so ScrollArea can still follow.
-                if let Some(target) = scroll_to {
-                    if !scrolled_follow {
-                        if let Some(row_i) = flattened_visible_index(root, target) {
-                            let row_h = crate::layout::metrics::row_height(&tree_ui)
-                                + tree_ui.spacing().item_spacing.y;
-                            let y = tree_origin.y + row_i as f32 * row_h;
-                            let rect = egui::Rect::from_min_size(
-                                egui::pos2(tree_origin.x, y),
-                                egui::vec2(viewport_w, row_h),
-                            );
-                            ui.scroll_to_rect(rect, Some(egui::Align::Center));
-                            scrolled_follow = true;
-                        }
-                    }
-                }
-                tree_actions
-            });
-            // Match egui ScrollArea: kill kinetic coast when offset clamps.
-            // Positive scroll_with_delta.y decreases offset (toward top).
-            tree_viewport = scroll_out.inner_rect;
-            let max_offset_y =
-                (scroll_out.content_size.y - scroll_out.inner_rect.height()).max(0.0);
-            let y = scroll_out.state.offset.y;
-            if (y <= 0.0 && cx.tree.scroll_vel > 0.0)
-                || (y >= max_offset_y && cx.tree.scroll_vel < 0.0)
-            {
-                cx.tree.scroll_vel = 0.0;
-            }
-            scroll_out.inner
-        })
-        .inner;
-    if scrolled_follow {
+    let painted = paint_tree_pane(cx, ui, id, idx, &mut state, scroll_to);
+    if painted.rows.scrolled_follow {
         cx.tree.last_exec_follow = follow;
     }
+    store_row_geometry(cx, ui, &painted.rows.events);
+    apply_row_commands(
+        cx,
+        &mut out,
+        ui,
+        RowFrame {
+            id,
+            idx,
+            state: &mut state,
+            rows: &painted.rows,
+            swipe_done: painted.swipe_done,
+            actions: &painted.actions,
+        },
+    );
+    feed_row_hover(cx, ui, idx, &painted.rows.events, painted.swipe_done);
+    show_action_tip(cx, &mut out, ui, idx);
+    apply_tree_actions(cx, &mut out, ui, id, idx, painted);
+    finish_frame(cx, &mut out, ui, id, idx, &mut state);
+    state.store(ui, id);
+    out
+}
 
+/// Remember drag handles and row rects for next frame's gesture decision.
+fn store_row_geometry(
+    cx: &mut MacroTreeCtx<'_>,
+    ui: &egui::Ui,
+    events: &[(ActionId, RowInteraction)],
+) {
     cx.tree.drag_handles.clear();
     cx.tree.swipe_rows.clear();
-    for (aid, interaction) in &row_events {
+    for (aid, interaction) in events {
         for r in interaction.drag_handle_rects {
             if r.width() > 0.0 && r.height() > 0.0 {
                 cx.tree.drag_handles.push(r);
@@ -459,10 +172,38 @@ pub fn show(
         &cx.tree.drag_handles,
         matches!(cx.tree.drag_mode, TreeDragMode::Reorder),
     );
-    match swipe_done {
-        Some((aid, SwipeAction::Delete)) => delete_action = Some(aid),
-        Some((_, SwipeAction::Edit)) | None => {}
-    }
+}
+
+/// What [`apply_row_commands`] needs from the painted frame.
+struct RowFrame<'a> {
+    id: egui::Id,
+    idx: usize,
+    state: &'a mut TreeViewState<ActionId>,
+    rows: &'a RowOutputs,
+    swipe_done: Option<(ActionId, SwipeAction)>,
+    actions: &'a [TreeAction<ActionId>],
+}
+
+/// Selection from the clickthrough row overlay, then the row menu / swipe
+/// edits (logs, delete, Else folders, disable).
+fn apply_row_commands(
+    cx: &mut MacroTreeCtx<'_>,
+    out: &mut MacroTreeOut,
+    ui: &egui::Ui,
+    frame: RowFrame<'_>,
+) {
+    let RowFrame {
+        id,
+        idx,
+        state,
+        rows,
+        swipe_done,
+        actions,
+    } = frame;
+    let delete_action = match swipe_done {
+        Some((aid, SwipeAction::Delete)) => Some(aid),
+        Some((_, SwipeAction::Edit)) | None => rows.delete_action,
+    };
 
     // Row overlay is clickthrough (Sense::hover + geometric clicks). When a
     // view tip covers the row, TreeView never sees the click — select here.
@@ -472,11 +213,11 @@ pub fn show(
         .any(|a| matches!(a, TreeAction::SetSelected(_)));
     if !treeview_set_selected {
         let modifiers = ui.input(|i| i.modifiers);
-        for (aid, interaction) in &row_events {
+        for (aid, interaction) in &rows.events {
             if !interaction.primary_clicked {
                 continue;
             }
-            apply_overlay_selection(&mut state, &cx.macros[idx].root, *aid, modifiers);
+            apply_overlay_selection(state, &cx.macros[idx].root, *aid, modifiers);
             cx.tree.selected_actions = state.selected().clone();
             // Keep TreeView focused so egui_ltreeview paints selection.bg_fill
             // (Sqyre yellow); unfocused selection falls back to gray.
@@ -484,7 +225,7 @@ pub fn show(
             break;
         }
     }
-    if let Some(aid) = open_logs {
+    if let Some(aid) = rows.open_logs {
         *cx.logs_window = Some(aid);
         // The Logs window follows the primary selected action — select the row
         // so the window stays on it instead of snapping to prior selection.
@@ -496,26 +237,35 @@ pub fn show(
             state.set_selected(cx.tree.selected_actions.clone());
         }
     }
-    if let Some(aid) = add_else {
+    if let Some(aid) = rows.add_else {
         if enable_else_folder(cx, out, idx, aid) {
             state.set_openness(aid, true);
             state.set_openness(ActionId::else_folder(aid), true);
         }
     }
-    if let Some(aid) = toggle_disabled {
+    if let Some(aid) = rows.toggle_disabled {
         toggle_action_disabled(cx, out, idx, aid);
     }
-    if let Some(else_id) = hide_else {
+    if let Some(else_id) = rows.hide_else {
         hide_else_folder(cx, out, idx, else_id);
         state.set_selected(cx.tree.selected_actions.clone());
     }
+}
 
+/// Feed row hover to the action tip; a finished swipe-to-edit opens it.
+fn feed_row_hover(
+    cx: &mut MacroTreeCtx<'_>,
+    ui: &egui::Ui,
+    idx: usize,
+    events: &[(ActionId, RowInteraction)],
+    swipe_done: Option<(ActionId, SwipeAction)>,
+) {
     let pointer = ui.ctx().pointer_interact_pos();
     let mut any_view_hover = false;
     let swiping =
         matches!(cx.tree.drag_mode, TreeDragMode::Swipe(_)) || cx.tree.swipe_settle.is_some();
     // Prefer edit-open from any row; otherwise last hovered wins for view.
-    for (aid, interaction) in row_events.iter().filter(|_| !swiping) {
+    for (aid, interaction) in events.iter().filter(|_| !swiping) {
         if interaction.hovered || interaction.pointer_in_row {
             any_view_hover = true;
         }
@@ -528,96 +278,118 @@ pub fn show(
     if let Some((aid, SwipeAction::Edit)) = swipe_done {
         if let Some(action) = cx.macros[idx].root.find_by_id(aid) {
             let action = action.clone();
-            let anchor = row_events
+            let anchor = events
                 .iter()
                 .find(|(id, _)| *id == aid)
                 .map_or(egui::pos2(40.0, 40.0), |(_, r)| r.row_rect.left_bottom());
             cx.tree.tooltip.open_edit(&action, anchor);
         }
     }
+}
 
-    {
-        let selected = cx.tree.selected_actions.clone();
-        let name = cx.macros[idx].name.clone();
-        let catalog = cx.catalog;
-        let icons = &mut *cx.icons;
-        let previews = &mut *cx.previews;
-        let macros: Vec<(String, Vec<String>)> = cx
-            .macros
-            .iter()
-            .map(|m| (m.name.clone(), m.tags.clone()))
-            .collect();
-        // Snapshot before tooltip may mutate; record via borrow-split.
-        let mut pending_record: Option<TreeSnapshot> = None;
-        let meta_for_snap = {
-            let m = &cx.macros[idx];
-            Macro {
-                name: m.name.clone(),
-                root: sqyre_domain::root_loop(vec![]),
-                global_delay: m.global_delay,
-                keyboard_delay: m.keyboard_delay,
-                mouse_delay: m.mouse_delay,
-                hotkey: m.hotkey.clone(),
-                hotkey_trigger: m.hotkey_trigger.clone(),
-                tags: m.tags.clone(),
-                variable_decls: m.variable_decls.clone(),
-                variables: Default::default(),
-            }
+/// Paint the action tip; a saved edit records undo and persists, a cancelled
+/// provisional insert is dropped.
+fn show_action_tip(cx: &mut MacroTreeCtx<'_>, out: &mut MacroTreeOut, ui: &egui::Ui, idx: usize) {
+    let is_dark = ui.visuals().dark_mode;
+    let selected = cx.tree.selected_actions.clone();
+    let name = cx.macros[idx].name.clone();
+    let catalog = cx.catalog;
+    let icons = &mut *cx.icons;
+    let previews = &mut *cx.previews;
+    let macros: Vec<(String, Vec<String>)> = cx
+        .macros
+        .iter()
+        .map(|m| (m.name.clone(), m.tags.clone()))
+        .collect();
+    // Snapshot before tooltip may mutate; record via borrow-split.
+    let mut pending_record: Option<TreeSnapshot> = None;
+    let meta_for_snap = {
+        let m = &cx.macros[idx];
+        Macro {
+            name: m.name.clone(),
+            root: sqyre_domain::root_loop(vec![]),
+            global_delay: m.global_delay,
+            keyboard_delay: m.keyboard_delay,
+            mouse_delay: m.mouse_delay,
+            hotkey: m.hotkey.clone(),
+            hotkey_trigger: m.hotkey_trigger.clone(),
+            tags: m.tags.clone(),
+            variable_decls: m.variable_decls.clone(),
+            variables: Default::default(),
+        }
+    };
+    let known_vars = cx.tree.known_vars_cached(&cx.macros[idx]).clone();
+    let discarded = {
+        let macro_ = &mut cx.macros[idx];
+        let mut tip_ui = TipUiCtx {
+            paint: CatalogPaint {
+                catalog,
+                icons,
+                previews,
+            },
+            theme: VarTheme {
+                known_vars: &known_vars,
+                is_dark,
+            },
+            bridges: RecordBridges {
+                key_record: &mut *cx.key_record,
+                hotkey_record: &mut *cx.hotkey_record,
+                macro_hotkeys: cx.macro_hotkeys,
+                screen_click: cx.screen_click,
+            },
         };
-        let known_vars = cx.tree.known_vars_cached(&cx.macros[idx]).clone();
-        let discarded = {
-            let macro_ = &mut cx.macros[idx];
-            let mut tip_ui = TipUiCtx {
-                paint: CatalogPaint {
-                    catalog,
-                    icons,
-                    previews,
-                },
-                theme: VarTheme {
-                    known_vars: &known_vars,
-                    is_dark,
-                },
-                bridges: RecordBridges {
-                    key_record: &mut *cx.key_record,
-                    hotkey_record: &mut *cx.hotkey_record,
-                    macro_hotkeys: cx.macro_hotkeys,
-                    screen_click: cx.screen_click,
-                },
-            };
-            crate::action_tooltip::show(
-                &mut cx.tree.tooltip,
-                ui.ctx(),
-                macro_,
-                &macros,
-                &mut tip_ui,
-                |root_before| {
-                    if pending_record.is_none() {
-                        if let Ok(snap) = TreeHistory::take_snapshot_parts(
-                            root_before,
-                            &meta_for_snap,
-                            selected.clone(),
-                        ) {
-                            pending_record = Some(snap);
-                        }
+        crate::action_tooltip::show(
+            &mut cx.tree.tooltip,
+            ui.ctx(),
+            macro_,
+            &macros,
+            &mut tip_ui,
+            |root_before| {
+                if pending_record.is_none() {
+                    if let Ok(snap) = TreeHistory::take_snapshot_parts(
+                        root_before,
+                        &meta_for_snap,
+                        selected.clone(),
+                    ) {
+                        pending_record = Some(snap);
                     }
-                },
-            )
-        };
-        if let Some(snap) = pending_record {
-            cx.tree
-                .histories
-                .entry(name.clone())
-                .or_default()
-                .push_snapshot(snap);
-            cx.tree.invalidate_paint_cache();
-            // Saved an edit (including first save of a provisional insert).
-            out.persist = true;
-        }
-        if !discarded.is_empty() {
-            discard_provisional_actions(cx, idx, &discarded);
-        }
+                }
+            },
+        )
+    };
+    if let Some(snap) = pending_record {
+        cx.tree
+            .histories
+            .entry(name.clone())
+            .or_default()
+            .push_snapshot(snap);
+        cx.tree.invalidate_paint_cache();
+        // Saved an edit (including first save of a provisional insert).
+        out.persist = true;
     }
+    if !discarded.is_empty() {
+        discard_provisional_actions(cx, idx, &discarded);
+    }
+}
 
+/// TreeView selection, drag markers, and reorder drops (including the void
+/// under the last row).
+fn apply_tree_actions(
+    cx: &mut MacroTreeCtx<'_>,
+    out: &mut MacroTreeOut,
+    ui: &mut egui::Ui,
+    id: egui::Id,
+    idx: usize,
+    painted: PaintedTree,
+) {
+    let running = cx.running;
+    let root_aid = cx.macros[idx].root.id;
+    let PaintedTree {
+        actions,
+        content_rect,
+        viewport,
+        ..
+    } = painted;
     let mut pending_move: Option<(Vec<ActionId>, ActionId, InsertSlot)> = None;
     let gesture_blocked = matches!(
         cx.tree.drag_mode,
@@ -664,21 +436,21 @@ pub fn show(
                 if root_tail_void_drop(
                     &cx.macros[idx].root,
                     root_aid,
-                    tree_content_rect,
-                    tree_viewport,
+                    content_rect,
+                    viewport,
                     dnd.position,
                     &dnd.source,
                     reorder_blocked,
                 ) =>
             {
-                paint_root_tail_drop_marker(ui, tree_content_rect, tree_viewport);
+                paint_root_tail_drop_marker(ui, content_rect, viewport);
             }
             TreeAction::MoveExternal(dnd)
                 if root_tail_void_drop(
                     &cx.macros[idx].root,
                     root_aid,
-                    tree_content_rect,
-                    tree_viewport,
+                    content_rect,
+                    viewport,
                     dnd.position,
                     &dnd.source,
                     reorder_blocked,
@@ -705,6 +477,17 @@ pub fn show(
             }
         }
     }
+}
+
+/// End of frame: settle the drag mode, keep Logs on the selection, Delete key.
+fn finish_frame(
+    cx: &mut MacroTreeCtx<'_>,
+    out: &mut MacroTreeOut,
+    ui: &mut egui::Ui,
+    id: egui::Id,
+    idx: usize,
+    state: &mut TreeViewState<ActionId>,
+) {
     // Finish deferred Scroll/Swipe→Idle now that TreeView Move/Drag are handled.
     if matches!(
         cx.tree.drag_mode,
@@ -732,8 +515,6 @@ pub fn show(
             state.set_selected(cx.tree.selected_actions.clone());
         }
     }
-    state.store(ui, id);
-    std::mem::take(out)
 }
 
 /// A reorder release in the empty pane under the tree appends to the root.

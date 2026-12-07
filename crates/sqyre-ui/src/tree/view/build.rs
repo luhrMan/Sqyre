@@ -2,18 +2,26 @@
 
 use super::*;
 
-/// Mutable outputs + shared paint context threaded through the recursive
+/// What the painted rows asked for this frame; applied after TreeView.
+#[derive(Default)]
+pub(super) struct RowOutputs {
+    pub(super) open_logs: Option<ActionId>,
+    pub(super) delete_action: Option<ActionId>,
+    pub(super) add_else: Option<ActionId>,
+    pub(super) toggle_disabled: Option<ActionId>,
+    pub(super) hide_else: Option<ActionId>,
+    /// Every painted row's geometry and pointer state.
+    pub(super) events: Vec<(ActionId, RowInteraction)>,
+    /// The run-follow target was scrolled into view.
+    pub(super) scrolled_follow: bool,
+}
+
+/// Row outputs + shared paint context threaded through the recursive
 /// action-tree walk.
 pub(super) struct TreeWalk<'a> {
-    pub(super) open_logs: &'a mut Option<ActionId>,
-    pub(super) delete_action: &'a mut Option<ActionId>,
-    pub(super) add_else: &'a mut Option<ActionId>,
-    pub(super) toggle_disabled: &'a mut Option<ActionId>,
-    pub(super) hide_else: &'a mut Option<ActionId>,
-    pub(super) row_events: &'a mut Vec<(ActionId, RowInteraction)>,
+    pub(super) out: &'a mut RowOutputs,
     pub(super) tree: &'a mut TreePaint<'a>,
     pub(super) scroll_to: Option<ActionId>,
-    pub(super) scrolled_follow: &'a mut bool,
     pub(super) interact_y: f32,
 }
 
@@ -66,16 +74,16 @@ pub(super) fn build_tree(
             });
         if should_scroll {
             ui.scroll_to_rect(interaction.row_rect, Some(egui::Align::Center));
-            *walk.scrolled_follow = true;
+            walk.out.scrolled_follow = true;
         }
         match interaction.action {
-            RowAction::Logs => *walk.open_logs = Some(action_id),
-            RowAction::Delete => *walk.delete_action = Some(action_id),
-            RowAction::AddElse => *walk.add_else = Some(action_id),
-            RowAction::ToggleDisabled => *walk.toggle_disabled = Some(action_id),
+            RowAction::Logs => walk.out.open_logs = Some(action_id),
+            RowAction::Delete => walk.out.delete_action = Some(action_id),
+            RowAction::AddElse => walk.out.add_else = Some(action_id),
+            RowAction::ToggleDisabled => walk.out.toggle_disabled = Some(action_id),
             RowAction::Edit | RowAction::None | RowAction::HideElse => {}
         }
-        walk.row_events.push((action_id, interaction));
+        walk.out.events.push((action_id, interaction));
     };
 
     if action.is_branch() {
@@ -142,7 +150,7 @@ pub(super) fn build_else_dir(
                 );
                 if should_scroll {
                     ui.scroll_to_rect(row_rect, Some(egui::Align::Center));
-                    *walk.scrolled_follow = true;
+                    walk.out.scrolled_follow = true;
                 }
                 let menu_id = egui::Id::new(("else_row_menu", ui.layer_id(), else_id));
                 let menu_action = crate::widgets::rect_context_menu(
@@ -154,10 +162,10 @@ pub(super) fn build_else_dir(
                 )
                 .unwrap_or_default();
                 if menu_action == RowAction::HideElse {
-                    *walk.hide_else = Some(else_id);
+                    walk.out.hide_else = Some(else_id);
                 }
                 let menu_idle = menu_action == RowAction::None;
-                walk.row_events.push((
+                walk.out.events.push((
                     else_id,
                     RowInteraction {
                         action: menu_action,
