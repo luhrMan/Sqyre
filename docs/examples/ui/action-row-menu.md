@@ -17,7 +17,7 @@ Right-click an action to add an Else branch when that action has one, or to disa
 ## Examples
 
 - the one where a new If has no Else row until right-click **Add else**  
-  `Test: crates/sqyre-app/src/ui_macro_tree.rs::else_folder_stays_out_of_the_visible_tree_until_enabled`
+  `Test: crates/sqyre-ui/src/tree/view.rs::else_folder_stays_out_of_the_visible_tree_until_enabled`
 - the one where right-click on If offers Add else and Disable, and Wait does not offer Add else  
   `Test: crates/sqyre-ui/src/tree/chrome.rs::conditional_menu_adds_else_and_disables`
 - the one where a disabled action is named as disabled and Enable is the menu entry  

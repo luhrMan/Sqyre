@@ -5,6 +5,7 @@ pub mod dnd;
 pub mod history;
 pub mod state;
 pub mod swipe;
+pub mod view;
 
 /// Right-click entry: skip the action when the macro runs.
 pub const MENU_DISABLE: &str = "Disable";

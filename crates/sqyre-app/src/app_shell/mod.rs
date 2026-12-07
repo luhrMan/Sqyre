@@ -104,6 +104,7 @@ impl AppShell {
 
 pub mod data_editor;
 pub mod macro_page;
+pub mod macro_tree;
 pub mod picker_panel;
 pub mod settings;
 pub mod toolbar;

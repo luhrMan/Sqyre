@@ -251,7 +251,7 @@ pub fn central(app: &mut SqyreApp, ui: &mut egui::Ui) {
         return;
     }
     // Collapse state shares the tree's parent id — keep this outside the chrome strip.
-    let any_collapsed = crate::ui_macro_tree::any_branch_collapsed(app, ui);
+    let any_collapsed = crate::app_shell::macro_tree::any_branch_collapsed(app, ui);
     let mut force_openness = None;
     let mut stop = false;
     sqyre_ui::layout::show_overflow(ui, "editor_chrome", 0.7, |ui| {
@@ -266,7 +266,7 @@ pub fn central(app: &mut SqyreApp, ui: &mut egui::Ui) {
     if stop {
         return;
     }
-    crate::ui_macro_tree::show(app, ui, force_openness);
+    crate::app_shell::macro_tree::show(app, ui, force_openness);
 }
 
 #[cfg(test)]

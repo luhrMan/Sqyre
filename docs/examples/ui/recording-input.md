@@ -44,7 +44,7 @@ Macro-action, hotkey-chord, single-key, and screen-click capture each own their 
 - the one where Ctrl+K, zoom, or Ctrl+A is pressed with a recorder open → the palette stays closed, scale is unchanged, and Add Action stays closed; the same chords fire when every recorder is closed  
   `Test: crates/sqyre-app/src/ui_overlays/shortcuts.rs::shortcuts_do_not_fire_while_recorders_open`
 - the one where the macro tree would own Delete, then a recorder opens → Delete is no longer owned  
-  `Test: crates/sqyre-app/src/ui_macro_tree.rs::recorders_block_tree_delete`
+  `Test: crates/sqyre-app/src/app_shell/macro_tree.rs::recorders_block_tree_delete`
 - the one where an enabled overlay button exists and screen-click or macro-action capture is armed → the hosted button list is cleared and the quick-access fan closes  
   `Test: crates/sqyre-app/src/ui_overlays/shortcuts.rs::armed_recording_clears_overlay_buttons`
 - the one where Android screen-pick loupe chrome is defined → corner/stroke come from the `sqyre_ui::theme` `RADIUS_*` / `STROKE_*` scales (loupe side/zoom stay named tool policy)  

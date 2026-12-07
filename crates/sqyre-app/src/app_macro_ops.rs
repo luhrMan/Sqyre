@@ -58,10 +58,6 @@ impl SqyreApp {
         self.tree.selected_actions = vec![id];
     }
 
-    pub(crate) fn remove_from_selection(&mut self, id: ActionId) {
-        self.tree.selected_actions.retain(|&a| a != id);
-    }
-
     /// Drop stale filter entries when no macro still carries that tag (or a nested path under it).
     /// Returns `true` when the filter set changed.
     pub(crate) fn sanitize_hotkey_tag_filter(&mut self) -> bool {
@@ -913,28 +909,6 @@ impl SqyreApp {
             .open_edit_new(&action, edit_anchor, companions);
         self.play_ui_add_sound();
         true
-    }
-
-    pub(crate) fn discard_provisional_actions(&mut self, action_ids: &[ActionId]) {
-        if action_ids.is_empty() {
-            return;
-        }
-        let Some(idx) = self.workspace.selected_macro_index() else {
-            return;
-        };
-        for &action_id in action_ids {
-            let _ = self.workspace.macros[idx].root.remove_by_id(action_id);
-            self.remove_from_selection(action_id);
-            if self.run_session.logs_window == Some(action_id) {
-                self.run_session.logs_window = None;
-                self.run_session.logs_state.clear();
-            }
-        }
-        // Drop the undo entry recorded for the provisional insert so Undo is a no-op.
-        let name = self.workspace.macros[idx].name.clone();
-        if let Some(hist) = self.tree.histories.get_mut(&name) {
-            hist.pop_last_undo();
-        }
     }
 
     pub(crate) fn cut_selection(&mut self, ctx: &egui::Context) -> bool {

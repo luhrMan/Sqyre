@@ -1,28 +1,107 @@
-//! Macro action tree: TreeView, DnD/scroll gestures, row chrome wiring, highlights.
+//! Macro action tree: TreeView, DnD/scroll gestures, row chrome wiring,
+//! highlights, the action tooltip, and tree edits (delete, Else folders,
+//! disable, reorder) with undo history. Paints from [`MacroTreeCtx`]; the host
+//! persists the macro when [`MacroTreeOut::persist`] is set.
 
-use crate::SqyreApp;
-use eframe::egui;
+use crate::help;
+use crate::paint_ctx::{CatalogPaint, RecordBridges, TipUiCtx, TreePaint};
+use crate::tree::chrome::{RowAction, RowHighlight, RowInteraction};
+use crate::tree::history::{TreeHistory, TreeSnapshot};
+use crate::tree::swipe::{SwipeAction, SwipeSettle};
+use crate::vars::VarTheme;
 use egui_ltreeview::{Action as TreeAction, NodeBuilder, TreeView, TreeViewBuilder, TreeViewState};
 use sqyre_domain::{Action, ActionId, InsertSlot, Macro};
-use sqyre_ui::help;
-use sqyre_ui::paint_ctx::{CatalogPaint, RecordBridges, TipUiCtx, TreePaint};
-use sqyre_ui::tree::chrome::{RowAction, RowHighlight, RowInteraction};
-use sqyre_ui::tree::history::{TreeHistory, TreeSnapshot};
-use sqyre_ui::tree::swipe::{SwipeAction, SwipeSettle};
-use sqyre_ui::vars::VarTheme;
 use std::collections::HashSet;
-use std::sync::atomic::Ordering;
 
-pub use sqyre_ui::tree::state::TreeDragMode;
+pub use crate::tree::state::TreeDragMode;
+
+/// What the macro tree reads and edits.
+pub struct MacroTreeCtx<'a> {
+    pub tree: &'a mut crate::tree::state::TreeState,
+    pub macros: &'a mut [Macro],
+    /// Selected macro index (clamped here).
+    pub selected_macro: &'a mut usize,
+    pub catalog: sqyre_persist::CatalogView<'a>,
+    pub icons: &'a mut crate::icon_cache::IconCache,
+    pub previews: &'a mut crate::preview_tooltip::PreviewTooltipCache,
+    pub key_record: &'a mut crate::record::key::KeyRecordUi,
+    pub hotkey_record: &'a mut crate::record::hotkey::HotkeyRecordUi,
+    pub macro_hotkeys: &'a sqyre_hotkeys::MacroHotkeyBridge,
+    pub screen_click: &'a sqyre_hotkeys::ScreenClickBridge,
+    /// Run highlight for this frame.
+    pub hl_snap: sqyre_ports::HighlightSnapshot,
+    pub running: bool,
+    /// Rows offer "Logs" (saved meta images on).
+    pub show_logs: bool,
+    pub pending_scale: Option<&'a crate::layout::ViewportScaleEvent>,
+    /// Action whose Logs window is open; follows the selection.
+    pub logs_window: &'a mut Option<ActionId>,
+    pub logs_state: &'a mut crate::action_logs_ui::LogsWindowState,
+    /// A host modal (recorder, palette, builder, picker…) owns the keyboard:
+    /// Delete does not reach the tree.
+    pub modal_open: bool,
+}
+
+impl MacroTreeCtx<'_> {
+    fn selected_macro_index(&self) -> Option<usize> {
+        (!self.macros.is_empty()).then(|| (*self.selected_macro).min(self.macros.len() - 1))
+    }
+}
+
+/// What the host applies after the tree painted.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct MacroTreeOut {
+    /// The selected macro changed — persist it.
+    pub persist: bool,
+    /// Actions were deleted (delete sound).
+    pub deleted: bool,
+}
+
+/// Push an undo snapshot of the selected macro before an edit.
+fn record_tree_mutation(cx: &mut MacroTreeCtx<'_>, idx: usize) {
+    let selected = cx.tree.selected_actions.clone();
+    let name = cx.macros[idx].name.clone();
+    let Ok(snap) = TreeHistory::take_snapshot(&cx.macros[idx], selected) else {
+        return;
+    };
+    cx.tree
+        .histories
+        .entry(name)
+        .or_default()
+        .push_snapshot(snap);
+    cx.tree.invalidate_paint_cache();
+}
+
+/// Drop provisional inserts the edit tip cancelled, and their undo entry.
+fn discard_provisional_actions(cx: &mut MacroTreeCtx<'_>, idx: usize, action_ids: &[ActionId]) {
+    for &action_id in action_ids {
+        let _ = cx.macros[idx].root.remove_by_id(action_id);
+        cx.tree.selected_actions.retain(|&a| a != action_id);
+        if *cx.logs_window == Some(action_id) {
+            *cx.logs_window = None;
+            cx.logs_state.clear();
+        }
+    }
+    let name = cx.macros[idx].name.clone();
+    if let Some(hist) = cx.tree.histories.get_mut(&name) {
+        hist.pop_last_undo();
+    }
+}
 
 /// Match egui `ScrollArea` kinetic scrolling (points / second).
 const TREE_SCROLL_STOP_SPEED: f32 = 20.0;
 /// Match egui `ScrollArea` friction (points / second²).
 const TREE_SCROLL_FRICTION: f32 = 1000.0;
-pub fn show(app: &mut SqyreApp, ui: &mut egui::Ui, force_openness: Option<bool>) {
-    let running = app.run_session.state.running.load(Ordering::SeqCst);
-    let idx = app.workspace.selected_macro_index().unwrap_or(0);
-    app.workspace.selected_macro = idx;
+pub fn show(
+    cx: &mut MacroTreeCtx<'_>,
+    ui: &mut egui::Ui,
+    force_openness: Option<bool>,
+) -> MacroTreeOut {
+    let mut out = MacroTreeOut::default();
+    let out = &mut out;
+    let running = cx.running;
+    let idx = (*cx.selected_macro).min(cx.macros.len().saturating_sub(1));
+    *cx.selected_macro = idx;
 
     let mut open_logs: Option<ActionId> = None;
     let mut delete_action: Option<ActionId> = None;
@@ -31,24 +110,24 @@ pub fn show(app: &mut SqyreApp, ui: &mut egui::Ui, force_openness: Option<bool>)
     let mut hide_else: Option<ActionId> = None;
     let mut row_events: Vec<(ActionId, RowInteraction)> = Vec::new();
     let is_dark = ui.visuals().dark_mode;
-    let root_aid = app.workspace.macros[idx].root.id;
-    let macro_name = app.workspace.macros[idx].name.clone();
-    let hl_snap = app.run_session.highlighter.snapshot();
+    let root_aid = cx.macros[idx].root.id;
+    let macro_name = cx.macros[idx].name.clone();
+    let hl_snap = cx.hl_snap.clone();
     let id = ui.make_persistent_id(("macro_tree", idx));
     let mut state = TreeViewState::<ActionId>::load(ui, id).unwrap_or_default();
     if let Some(open) = force_openness {
-        set_all_branches_openness(&app.workspace.macros[idx].root, &mut state, open);
+        set_all_branches_openness(&cx.macros[idx].root, &mut state, open);
     }
     sync_execution_expand(
         running,
-        &app.workspace.macros[idx].root,
+        &cx.macros[idx].root,
         &mut state,
-        &mut app.tree.exec_fully_expanded,
-        &mut app.tree.pre_exec_closed,
-        &mut app.tree.last_exec_follow,
+        &mut cx.tree.exec_fully_expanded,
+        &mut cx.tree.pre_exec_closed,
+        &mut cx.tree.last_exec_follow,
     );
     let follow = highlight_follow_target(&hl_snap);
-    let scroll_to = follow.filter(|id| app.tree.last_exec_follow != Some(*id));
+    let scroll_to = follow.filter(|id| cx.tree.last_exec_follow != Some(*id));
     let mut scrolled_follow = false;
     let mut swipe_done: Option<(ActionId, SwipeAction)> = None;
     // Painted tree vs the scroll pane. The gap under the rows is not a node;
@@ -61,12 +140,12 @@ pub fn show(app: &mut SqyreApp, ui: &mut egui::Ui, force_openness: Option<bool>)
             // Vertical only: action rows clip to the visible pane width, so an H-bar
             // would only reflect egui_ltreeview's min_width ratchet (see new_child
             // below). auto_shrink false keeps the viewport filled when content is short.
-            let scroll_out = (sqyre_ui::layout::sqyre_scroll_area(
-                sqyre_ui::layout::ScrollAxis::Vertical,
-                sqyre_ui::layout::DragScroll::Never,
+            let scroll_out = (crate::layout::sqyre_scroll_area(
+                crate::layout::ScrollAxis::Vertical,
+                crate::layout::DragScroll::Never,
             )
             .id_salt("macro_tree_scroll")
-            .scroll_source(sqyre_ui::layout::SCROLL_SOURCE_NO_DRAG)
+            .scroll_source(crate::layout::SCROLL_SOURCE_NO_DRAG)
             .auto_shrink([false, false]))
             .show(ui, |ui| {
                 // Decide reorder vs drag-scroll before TreeView so
@@ -81,31 +160,31 @@ pub fn show(app: &mut SqyreApp, ui: &mut egui::Ui, force_openness: Option<bool>)
                             i.stable_dt.min(0.1),
                         )
                     });
-                if primary_released && app.tree.drag_mode == TreeDragMode::Scroll {
+                if primary_released && cx.tree.drag_mode == TreeDragMode::Scroll {
                     // Hand off to kinetic coast (same as egui ScrollArea).
-                    app.tree.scroll_vel = pointer_vel_y;
+                    cx.tree.scroll_vel = pointer_vel_y;
                 }
                 let swipe_row_w = |rows: &[(ActionId, egui::Rect)], aid: ActionId| {
                     rows.iter()
                         .find(|(id, _)| *id == aid)
                         .map_or(0.0, |(_, r)| r.width())
                 };
-                if let TreeDragMode::Swipe(aid) = app.tree.drag_mode {
+                if let TreeDragMode::Swipe(aid) = cx.tree.drag_mode {
                     if primary_down {
                         if let Some(dx) = ui.input(|i| {
                             Some(i.pointer.latest_pos()?.x - i.pointer.press_origin()?.x)
                         }) {
-                            app.tree.swipe_dx = dx;
+                            cx.tree.swipe_dx = dx;
                         }
                     } else {
                         // Released: Swipe→Idle happens at the end of this frame.
-                        let row_w = swipe_row_w(&app.tree.swipe_rows, aid);
-                        let dx = std::mem::take(&mut app.tree.swipe_dx);
-                        let act = sqyre_ui::tree::swipe::outcome(dx);
+                        let row_w = swipe_row_w(&cx.tree.swipe_rows, aid);
+                        let dx = std::mem::take(&mut cx.tree.swipe_dx);
+                        let act = crate::tree::swipe::outcome(dx);
                         let delete = act == Some(SwipeAction::Delete);
-                        app.tree.swipe_settle = Some(SwipeSettle {
+                        cx.tree.swipe_settle = Some(SwipeSettle {
                             aid,
-                            offset: sqyre_ui::tree::swipe::rubber_band(dx),
+                            offset: crate::tree::swipe::rubber_band(dx),
                             target: if delete { row_w } else { 0.0 },
                             delete,
                         });
@@ -114,14 +193,14 @@ pub fn show(app: &mut SqyreApp, ui: &mut egui::Ui, force_openness: Option<bool>)
                         }
                     }
                 }
-                if let Some(mut settle) = app.tree.swipe_settle {
+                if let Some(mut settle) = cx.tree.swipe_settle {
                     if settle.step(dt) {
                         if settle.delete {
                             swipe_done = Some((settle.aid, SwipeAction::Delete));
                         }
-                        app.tree.swipe_settle = None;
+                        cx.tree.swipe_settle = None;
                     } else {
-                        app.tree.swipe_settle = Some(settle);
+                        cx.tree.swipe_settle = Some(settle);
                         ui.ctx().request_repaint();
                     }
                 }
@@ -130,15 +209,15 @@ pub fn show(app: &mut SqyreApp, ui: &mut egui::Ui, force_openness: Option<bool>)
                     // Clearing early re-enables DnD on drag_stopped and egui_ltreeview
                     // emits a spurious Move (often empty sources) that records undo.
                     if !matches!(
-                        app.tree.drag_mode,
+                        cx.tree.drag_mode,
                         TreeDragMode::Scroll | TreeDragMode::Swipe(_)
                     ) {
-                        app.tree.drag_mode = TreeDragMode::Idle;
+                        cx.tree.drag_mode = TreeDragMode::Idle;
                     }
-                } else if app.tree.drag_mode == TreeDragMode::Idle {
+                } else if cx.tree.drag_mode == TreeDragMode::Idle {
                     let become_drag = ui.input(|i| !i.pointer.could_any_button_be_click());
                     if become_drag {
-                        app.tree.scroll_vel = 0.0;
+                        cx.tree.scroll_vel = 0.0;
                         // Only claim the gesture when press started on this
                         // scroll surface — edit tooltips / other Windows sit
                         // above and must keep drag-move and resize without
@@ -153,29 +232,26 @@ pub fn show(app: &mut SqyreApp, ui: &mut egui::Ui, force_openness: Option<bool>)
                         });
                         if let Some(origin) = press_on_tree {
                             let travel = latest.map_or(egui::Vec2::ZERO, |p| p - origin);
-                            let swipe_row = if sqyre_ui::tree::swipe::is_swipe(travel) && !running {
-                                app.tree
+                            let swipe_row = if crate::tree::swipe::is_swipe(travel) && !running {
+                                cx.tree
                                     .swipe_rows
                                     .iter()
                                     .find(|(_, r)| r.contains(origin))
                                     .map(|(id, _)| *id)
                                     // Else folders have no action to delete or edit.
-                                    .filter(|id| {
-                                        app.workspace.macros[idx].root.find_by_id(*id).is_some()
-                                    })
+                                    .filter(|id| cx.macros[idx].root.find_by_id(*id).is_some())
                             } else {
                                 None
                             };
-                            let on_handle =
-                                app.tree.drag_handles.iter().any(|r| r.contains(origin));
-                            app.tree.drag_mode = if let Some(aid) = swipe_row {
+                            let on_handle = cx.tree.drag_handles.iter().any(|r| r.contains(origin));
+                            cx.tree.drag_mode = if let Some(aid) = swipe_row {
                                 // A row still sliding out finishes its delete now.
-                                if let Some(prev) = app.tree.swipe_settle.take() {
+                                if let Some(prev) = cx.tree.swipe_settle.take() {
                                     if prev.delete {
                                         swipe_done = Some((prev.aid, SwipeAction::Delete));
                                     }
                                 }
-                                app.tree.swipe_dx = travel.x;
+                                cx.tree.swipe_dx = travel.x;
                                 TreeDragMode::Swipe(aid)
                             } else if on_handle {
                                 TreeDragMode::Reorder
@@ -185,39 +261,39 @@ pub fn show(app: &mut SqyreApp, ui: &mut egui::Ui, force_openness: Option<bool>)
                         }
                     }
                 }
-                if app.tree.drag_mode == TreeDragMode::Scroll {
+                if cx.tree.drag_mode == TreeDragMode::Scroll {
                     ui.scroll_with_delta_animation(
                         pointer_delta,
                         egui::style::ScrollAnimation::none(),
                     );
-                } else if app.tree.scroll_vel.abs() >= TREE_SCROLL_STOP_SPEED {
+                } else if cx.tree.scroll_vel.abs() >= TREE_SCROLL_STOP_SPEED {
                     ui.scroll_with_delta_animation(
-                        egui::vec2(0.0, app.tree.scroll_vel * dt),
+                        egui::vec2(0.0, cx.tree.scroll_vel * dt),
                         egui::style::ScrollAnimation::none(),
                     );
                     let friction = TREE_SCROLL_FRICTION * dt;
-                    if friction > app.tree.scroll_vel.abs() {
-                        app.tree.scroll_vel = 0.0;
+                    if friction > cx.tree.scroll_vel.abs() {
+                        cx.tree.scroll_vel = 0.0;
                     } else {
-                        app.tree.scroll_vel -= friction * app.tree.scroll_vel.signum();
+                        cx.tree.scroll_vel -= friction * cx.tree.scroll_vel.signum();
                         ui.ctx().request_repaint();
                     }
                 } else {
-                    app.tree.scroll_vel = 0.0;
+                    cx.tree.scroll_vel = 0.0;
                 }
                 let allow_dnd = !running
                     && matches!(
-                        app.tree.drag_mode,
+                        cx.tree.drag_mode,
                         TreeDragMode::Idle | TreeDragMode::Reorder
                     );
 
-                let show_logs = app.settings_ui.settings().runtime.save_meta_images;
-                let catalog = sqyre_persist::CatalogView::from(&app.workspace.catalog);
-                let icons = &mut app.assets.icon_cache;
-                let root = &app.workspace.macros[idx].root;
+                let show_logs = cx.show_logs;
+                let catalog = cx.catalog;
+                let icons = &mut *cx.icons;
+                let root = &cx.macros[idx].root;
                 let root_children = root.children();
                 if root_children.is_empty() {
-                    let _ = sqyre_ui::widgets::empty_state(
+                    let _ = crate::widgets::empty_state(
                         ui,
                         "No actions yet",
                         Some("Use Add Action to build this macro."),
@@ -225,14 +301,11 @@ pub fn show(app: &mut SqyreApp, ui: &mut egui::Ui, force_openness: Option<bool>)
                         None,
                     );
                 }
-                let known_vars = app
-                    .tree
-                    .known_vars_cached(&app.workspace.macros[idx])
-                    .clone();
-                let interact_y = sqyre_ui::layout::metrics::row_height(ui);
-                let primary_id = app.tree.selected_actions.last().copied();
+                let known_vars = cx.tree.known_vars_cached(&cx.macros[idx]).clone();
+                let interact_y = crate::layout::metrics::row_height(ui);
+                let primary_id = cx.tree.selected_actions.last().copied();
                 let selected_action = primary_id.and_then(|id| root.find_by_id(id));
-                let paint_revision = app.tree.paint_revision;
+                let paint_revision = cx.tree.paint_revision;
                 let mut tree_paint = TreePaint {
                     catalog,
                     icons,
@@ -240,19 +313,19 @@ pub fn show(app: &mut SqyreApp, ui: &mut egui::Ui, force_openness: Option<bool>)
                         known_vars: &known_vars,
                         is_dark,
                     },
-                    active_macro: &app.workspace.macros[idx],
+                    active_macro: &cx.macros[idx],
                     macro_name: &macro_name,
                     hl_snap: &hl_snap,
-                    selected: &app.tree.selected_actions,
+                    selected: &cx.tree.selected_actions,
                     selected_action,
-                    pills_cache: &mut app.tree.pills_cache,
+                    pills_cache: &mut cx.tree.pills_cache,
                     paint_revision,
                     show_logs,
-                    swipe: match app.tree.drag_mode {
+                    swipe: match cx.tree.drag_mode {
                         TreeDragMode::Swipe(aid) if primary_down => {
-                            Some((aid, sqyre_ui::tree::swipe::rubber_band(app.tree.swipe_dx)))
+                            Some((aid, crate::tree::swipe::rubber_band(cx.tree.swipe_dx)))
                         }
-                        _ => app.tree.swipe_settle.map(|s| (s.aid, s.offset)),
+                        _ => cx.tree.swipe_settle.map(|s| (s.aid, s.offset)),
                     },
                 };
                 // egui_ltreeview sizes to max(available, content) and ratchets
@@ -286,7 +359,7 @@ pub fn show(app: &mut SqyreApp, ui: &mut egui::Ui, force_openness: Option<bool>)
                     let (_, tree_actions) = TreeView::new(id)
                         .allow_drag_and_drop(allow_dnd)
                         .allow_multi_selection(true)
-                        .default_node_height(Some(sqyre_ui::layout::metrics::default_row_height(
+                        .default_node_height(Some(crate::layout::metrics::default_row_height(
                             interact_y,
                         )))
                         .show_state(
@@ -331,7 +404,7 @@ pub fn show(app: &mut SqyreApp, ui: &mut egui::Ui, force_openness: Option<bool>)
                 if let Some(target) = scroll_to {
                     if !scrolled_follow {
                         if let Some(row_i) = flattened_visible_index(root, target) {
-                            let row_h = sqyre_ui::layout::metrics::row_height(&tree_ui)
+                            let row_h = crate::layout::metrics::row_height(&tree_ui)
                                 + tree_ui.spacing().item_spacing.y;
                             let y = tree_origin.y + row_i as f32 * row_h;
                             let rect = egui::Rect::from_min_size(
@@ -351,32 +424,32 @@ pub fn show(app: &mut SqyreApp, ui: &mut egui::Ui, force_openness: Option<bool>)
             let max_offset_y =
                 (scroll_out.content_size.y - scroll_out.inner_rect.height()).max(0.0);
             let y = scroll_out.state.offset.y;
-            if (y <= 0.0 && app.tree.scroll_vel > 0.0)
-                || (y >= max_offset_y && app.tree.scroll_vel < 0.0)
+            if (y <= 0.0 && cx.tree.scroll_vel > 0.0)
+                || (y >= max_offset_y && cx.tree.scroll_vel < 0.0)
             {
-                app.tree.scroll_vel = 0.0;
+                cx.tree.scroll_vel = 0.0;
             }
             scroll_out.inner
         })
         .inner;
     if scrolled_follow {
-        app.tree.last_exec_follow = follow;
+        cx.tree.last_exec_follow = follow;
     }
 
-    app.tree.drag_handles.clear();
-    app.tree.swipe_rows.clear();
+    cx.tree.drag_handles.clear();
+    cx.tree.swipe_rows.clear();
     for (aid, interaction) in &row_events {
         for r in interaction.drag_handle_rects {
             if r.width() > 0.0 && r.height() > 0.0 {
-                app.tree.drag_handles.push(r);
+                cx.tree.drag_handles.push(r);
             }
         }
-        app.tree.swipe_rows.push((*aid, interaction.row_rect));
+        cx.tree.swipe_rows.push((*aid, interaction.row_rect));
     }
-    sqyre_ui::tree::chrome::set_drag_handle_cursor(
+    crate::tree::chrome::set_drag_handle_cursor(
         ui,
-        &app.tree.drag_handles,
-        matches!(app.tree.drag_mode, TreeDragMode::Reorder),
+        &cx.tree.drag_handles,
+        matches!(cx.tree.drag_mode, TreeDragMode::Reorder),
     );
     match swipe_done {
         Some((aid, SwipeAction::Delete)) => delete_action = Some(aid),
@@ -395,8 +468,8 @@ pub fn show(app: &mut SqyreApp, ui: &mut egui::Ui, force_openness: Option<bool>)
             if !interaction.primary_clicked {
                 continue;
             }
-            apply_overlay_selection(&mut state, &app.workspace.macros[idx].root, *aid, modifiers);
-            app.set_selected_actions(state.selected().clone());
+            apply_overlay_selection(&mut state, &cx.macros[idx].root, *aid, modifiers);
+            cx.tree.selected_actions = state.selected().clone();
             // Keep TreeView focused so egui_ltreeview paints selection.bg_fill
             // (Sqyre yellow); unfocused selection falls back to gray.
             ui.memory_mut(|m| m.request_focus(id));
@@ -404,70 +477,64 @@ pub fn show(app: &mut SqyreApp, ui: &mut egui::Ui, force_openness: Option<bool>)
         }
     }
     if let Some(aid) = open_logs {
-        app.run_session.logs_window = Some(aid);
+        *cx.logs_window = Some(aid);
         // The Logs window follows the primary selected action — select the row
         // so the window stays on it instead of snapping to prior selection.
         state.set_selected(vec![aid]);
-        app.set_selected_actions(vec![aid]);
+        cx.tree.selected_actions = vec![aid];
     }
     if let Some(aid) = delete_action {
-        if remove_actions(app, idx, &[aid]) {
-            state.set_selected(app.tree.selected_actions.clone());
+        if remove_actions(cx, out, idx, &[aid]) {
+            state.set_selected(cx.tree.selected_actions.clone());
         }
     }
     if let Some(aid) = add_else {
-        if enable_else_folder(app, idx, aid) {
+        if enable_else_folder(cx, out, idx, aid) {
             state.set_openness(aid, true);
             state.set_openness(ActionId::else_folder(aid), true);
         }
     }
     if let Some(aid) = toggle_disabled {
-        toggle_action_disabled(app, idx, aid);
+        toggle_action_disabled(cx, out, idx, aid);
     }
     if let Some(else_id) = hide_else {
-        hide_else_folder(app, idx, else_id);
-        state.set_selected(app.tree.selected_actions.clone());
+        hide_else_folder(cx, out, idx, else_id);
+        state.set_selected(cx.tree.selected_actions.clone());
     }
 
     let pointer = ui.ctx().pointer_interact_pos();
     let mut any_view_hover = false;
     let swiping =
-        matches!(app.tree.drag_mode, TreeDragMode::Swipe(_)) || app.tree.swipe_settle.is_some();
+        matches!(cx.tree.drag_mode, TreeDragMode::Swipe(_)) || cx.tree.swipe_settle.is_some();
     // Prefer edit-open from any row; otherwise last hovered wins for view.
     for (aid, interaction) in row_events.iter().filter(|_| !swiping) {
         if interaction.hovered || interaction.pointer_in_row {
             any_view_hover = true;
         }
-        if let Some(action) = app.workspace.macros[idx].root.find_by_id(*aid) {
+        if let Some(action) = cx.macros[idx].root.find_by_id(*aid) {
             let action = action.clone();
-            sqyre_ui::action_tooltip::ingest_row(
-                &mut app.tree.tooltip,
-                &action,
-                *interaction,
-                pointer,
-            );
+            crate::action_tooltip::ingest_row(&mut cx.tree.tooltip, &action, *interaction, pointer);
         }
     }
-    sqyre_ui::action_tooltip::end_hover_pass(&mut app.tree.tooltip, any_view_hover);
+    crate::action_tooltip::end_hover_pass(&mut cx.tree.tooltip, any_view_hover);
     if let Some((aid, SwipeAction::Edit)) = swipe_done {
-        if let Some(action) = app.workspace.macros[idx].root.find_by_id(aid) {
+        if let Some(action) = cx.macros[idx].root.find_by_id(aid) {
             let action = action.clone();
             let anchor = row_events
                 .iter()
                 .find(|(id, _)| *id == aid)
                 .map_or(egui::pos2(40.0, 40.0), |(_, r)| r.row_rect.left_bottom());
-            app.tree.tooltip.open_edit(&action, anchor);
+            cx.tree.tooltip.open_edit(&action, anchor);
         }
     }
 
     {
-        let selected = app.tree.selected_actions.clone();
-        let name = app.workspace.macros[idx].name.clone();
-        let catalog = sqyre_persist::CatalogView::from(&app.workspace.catalog);
-        let icons = &mut app.assets.icon_cache;
-        let previews = &mut app.assets.preview_tooltips;
-        let macros: Vec<(String, Vec<String>)> = app
-            .workspace
+        let selected = cx.tree.selected_actions.clone();
+        let name = cx.macros[idx].name.clone();
+        let catalog = cx.catalog;
+        let icons = &mut *cx.icons;
+        let previews = &mut *cx.previews;
+        let macros: Vec<(String, Vec<String>)> = cx
             .macros
             .iter()
             .map(|m| (m.name.clone(), m.tags.clone()))
@@ -475,7 +542,7 @@ pub fn show(app: &mut SqyreApp, ui: &mut egui::Ui, force_openness: Option<bool>)
         // Snapshot before tooltip may mutate; record via borrow-split.
         let mut pending_record: Option<TreeSnapshot> = None;
         let meta_for_snap = {
-            let m = &app.workspace.macros[idx];
+            let m = &cx.macros[idx];
             Macro {
                 name: m.name.clone(),
                 root: sqyre_domain::root_loop(vec![]),
@@ -489,13 +556,10 @@ pub fn show(app: &mut SqyreApp, ui: &mut egui::Ui, force_openness: Option<bool>)
                 variables: Default::default(),
             }
         };
-        let known_vars = app
-            .tree
-            .known_vars_cached(&app.workspace.macros[idx])
-            .clone();
-        let pending = app.viewport_scale.pending;
+        let known_vars = cx.tree.known_vars_cached(&cx.macros[idx]).clone();
+        let pending = cx.pending_scale;
         let discarded = {
-            let macro_ = &mut app.workspace.macros[idx];
+            let macro_ = &mut cx.macros[idx];
             let mut tip_ui = TipUiCtx {
                 paint: CatalogPaint {
                     catalog,
@@ -507,15 +571,15 @@ pub fn show(app: &mut SqyreApp, ui: &mut egui::Ui, force_openness: Option<bool>)
                     is_dark,
                 },
                 bridges: RecordBridges {
-                    key_record: &mut app.key_record,
-                    hotkey_record: &mut app.hotkey_record,
-                    macro_hotkeys: &app.run_session.macro_hotkeys,
-                    screen_click: &app.hotkey.screen_click,
+                    key_record: &mut *cx.key_record,
+                    hotkey_record: &mut *cx.hotkey_record,
+                    macro_hotkeys: cx.macro_hotkeys,
+                    screen_click: cx.screen_click,
                 },
-                pending_scale: pending.as_ref(),
+                pending_scale: pending,
             };
-            sqyre_ui::action_tooltip::show(
-                &mut app.tree.tooltip,
+            crate::action_tooltip::show(
+                &mut cx.tree.tooltip,
                 ui.ctx(),
                 macro_,
                 &macros,
@@ -534,23 +598,23 @@ pub fn show(app: &mut SqyreApp, ui: &mut egui::Ui, force_openness: Option<bool>)
             )
         };
         if let Some(snap) = pending_record {
-            app.tree
+            cx.tree
                 .histories
                 .entry(name.clone())
                 .or_default()
                 .push_snapshot(snap);
-            app.tree.invalidate_paint_cache();
+            cx.tree.invalidate_paint_cache();
             // Saved an edit (including first save of a provisional insert).
-            app.persist_macro_at(idx);
+            out.persist = true;
         }
         if !discarded.is_empty() {
-            app.discard_provisional_actions(&discarded);
+            discard_provisional_actions(cx, idx, &discarded);
         }
     }
 
     let mut pending_move: Option<(Vec<ActionId>, ActionId, InsertSlot)> = None;
     let gesture_blocked = matches!(
-        app.tree.drag_mode,
+        cx.tree.drag_mode,
         TreeDragMode::Scroll | TreeDragMode::Swipe(_)
     );
     // Release clears Reorder→Idle before this loop, so a real drop still lands.
@@ -559,7 +623,7 @@ pub fn show(app: &mut SqyreApp, ui: &mut egui::Ui, force_openness: Option<bool>)
     for action in actions {
         match action {
             TreeAction::SetSelected(sel) => {
-                app.set_selected_actions(sel);
+                cx.tree.selected_actions = sel;
                 // Focus the tree (not surrender): yellow selection needs has_focus,
                 // and taking focus clears any TextEdit so Ctrl+C/V hit tree shortcuts.
                 ui.memory_mut(|m| m.request_focus(id));
@@ -569,7 +633,7 @@ pub fn show(app: &mut SqyreApp, ui: &mut egui::Ui, force_openness: Option<bool>)
                     continue;
                 }
                 let target_aid = dnd.target;
-                let Some(slot) = sqyre_ui::tree::dnd::insert_slot_from_dir_position(dnd.position)
+                let Some(slot) = crate::tree::dnd::insert_slot_from_dir_position(dnd.position)
                 else {
                     continue;
                 };
@@ -582,8 +646,8 @@ pub fn show(app: &mut SqyreApp, ui: &mut egui::Ui, force_openness: Option<bool>)
                 }
                 // Disallow dropping a node into itself / a descendant while dragging.
                 let target_aid = dnd.target;
-                if sqyre_ui::tree::dnd::is_invalid_tree_drop_any(
-                    &app.workspace.macros[idx].root,
+                if crate::tree::dnd::is_invalid_tree_drop_any(
+                    &cx.macros[idx].root,
                     &dnd.source,
                     target_aid,
                 ) {
@@ -592,7 +656,7 @@ pub fn show(app: &mut SqyreApp, ui: &mut egui::Ui, force_openness: Option<bool>)
             }
             TreeAction::DragExternal(dnd)
                 if root_tail_void_drop(
-                    &app.workspace.macros[idx].root,
+                    &cx.macros[idx].root,
                     root_aid,
                     tree_content_rect,
                     tree_viewport,
@@ -605,7 +669,7 @@ pub fn show(app: &mut SqyreApp, ui: &mut egui::Ui, force_openness: Option<bool>)
             }
             TreeAction::MoveExternal(dnd)
                 if root_tail_void_drop(
-                    &app.workspace.macros[idx].root,
+                    &cx.macros[idx].root,
                     root_aid,
                     tree_content_rect,
                     tree_viewport,
@@ -621,18 +685,14 @@ pub fn show(app: &mut SqyreApp, ui: &mut egui::Ui, force_openness: Option<bool>)
     }
     if let Some((sources, parent, slot)) = pending_move {
         if !sources.is_empty() {
-            app.record_tree_mutation();
-            match app.workspace.macros[idx]
-                .root
-                .move_actions(&sources, parent, slot)
-            {
+            record_tree_mutation(cx, idx);
+            match cx.macros[idx].root.move_actions(&sources, parent, slot) {
                 Ok(()) => {
-                    let _ = app.persist_macro_at(idx);
+                    out.persist = true;
                 }
                 Err(_) => {
                     // Undo the optimistic history push; tree was not changed.
-                    if let Some(hist) = app.tree.histories.get_mut(&app.workspace.macros[idx].name)
-                    {
+                    if let Some(hist) = cx.tree.histories.get_mut(&cx.macros[idx].name) {
                         hist.pop_last_undo();
                     }
                 }
@@ -641,32 +701,33 @@ pub fn show(app: &mut SqyreApp, ui: &mut egui::Ui, force_openness: Option<bool>)
     }
     // Finish deferred Scroll/Swipe→Idle now that TreeView Move/Drag are handled.
     if matches!(
-        app.tree.drag_mode,
+        cx.tree.drag_mode,
         TreeDragMode::Scroll | TreeDragMode::Swipe(_)
     ) && !ui.input(|i| i.pointer.primary_down())
     {
-        app.tree.drag_mode = TreeDragMode::Idle;
+        cx.tree.drag_mode = TreeDragMode::Idle;
     }
 
     // The open Logs window follows the primary selected action — clicking the
     // tree changes which action's logs are shown.
-    if app.run_session.logs_window.is_some() {
-        if let Some(&sel) = app.tree.selected_actions.last() {
-            if app.workspace.macros[idx].root.find_by_id(sel).is_some() {
-                app.run_session.logs_window = Some(sel);
+    if cx.logs_window.is_some() {
+        if let Some(&sel) = cx.tree.selected_actions.last() {
+            if cx.macros[idx].root.find_by_id(sel).is_some() {
+                *cx.logs_window = Some(sel);
             }
         }
     }
 
     // Delete removes the current selection (same nodes the row menu deletes).
     // Runs after TreeView selection changes so the key sees this frame's rows.
-    if tree_delete_key(app, ui, id) {
-        let ids = app.tree.selected_actions.clone();
-        if remove_actions(app, idx, &ids) {
-            state.set_selected(app.tree.selected_actions.clone());
+    if tree_delete_key(cx, ui, id) {
+        let ids = cx.tree.selected_actions.clone();
+        if remove_actions(cx, out, idx, &ids) {
+            state.set_selected(cx.tree.selected_actions.clone());
         }
     }
     state.store(ui, id);
+    std::mem::take(out)
 }
 
 /// A reorder release in the empty pane under the tree appends to the root.
@@ -681,8 +742,8 @@ fn root_tail_void_drop(
 ) -> bool {
     !reorder_blocked
         && !sources.is_empty()
-        && sqyre_ui::tree::dnd::pointer_in_tree_tail_void(content, viewport, pos)
-        && !sqyre_ui::tree::dnd::is_invalid_tree_drop_any(root, sources, root_id)
+        && crate::tree::dnd::pointer_in_tree_tail_void(content, viewport, pos)
+        && !crate::tree::dnd::is_invalid_tree_drop_any(root, sources, root_id)
 }
 
 /// Same stroke as `egui_ltreeview`'s between-row marker, drawn under the last row.
@@ -714,9 +775,14 @@ fn action_deletable(root: &Action, id: ActionId) -> bool {
 
 /// Drop `ids` from the selected macro. One undo step. Returns whether anything
 /// was removed.
-fn remove_actions(app: &mut SqyreApp, idx: usize, ids: &[ActionId]) -> bool {
+fn remove_actions(
+    cx: &mut MacroTreeCtx<'_>,
+    out: &mut MacroTreeOut,
+    idx: usize,
+    ids: &[ActionId],
+) -> bool {
     let doomed: Vec<ActionId> = {
-        let root = &app.workspace.macros[idx].root;
+        let root = &cx.macros[idx].root;
         ids.iter()
             .copied()
             .filter(|id| action_deletable(root, *id))
@@ -725,102 +791,112 @@ fn remove_actions(app: &mut SqyreApp, idx: usize, ids: &[ActionId]) -> bool {
     if doomed.is_empty() {
         return false;
     }
-    app.record_tree_mutation();
+    record_tree_mutation(cx, idx);
     let mut removed = false;
     for aid in doomed {
-        if app.workspace.macros[idx].root.remove_by_id(aid).is_some() {
+        if cx.macros[idx].root.remove_by_id(aid).is_some() {
             removed = true;
         }
     }
     if !removed {
-        let name = app.workspace.macros[idx].name.clone();
-        if let Some(hist) = app.tree.histories.get_mut(&name) {
+        let name = cx.macros[idx].name.clone();
+        if let Some(hist) = cx.tree.histories.get_mut(&name) {
             hist.pop_last_undo();
         }
         return false;
     }
-    let alive: Vec<ActionId> = app
+    let alive: Vec<ActionId> = cx
         .tree
         .selected_actions
         .iter()
         .copied()
-        .filter(|id| {
-            app.workspace.macros[idx]
-                .root
-                .resolve_tree_id(*id)
-                .is_some()
-        })
+        .filter(|id| cx.macros[idx].root.resolve_tree_id(*id).is_some())
         .collect();
-    app.set_selected_actions(alive);
-    if let Some(logs) = app.run_session.logs_window {
-        if app.workspace.macros[idx].root.find_by_id(logs).is_none() {
-            app.run_session.logs_window = None;
-            app.run_session.logs_state.clear();
+    cx.tree.selected_actions = alive;
+    if let Some(logs) = *cx.logs_window {
+        if cx.macros[idx].root.find_by_id(logs).is_none() {
+            *cx.logs_window = None;
+            cx.logs_state.clear();
         }
     }
-    if app
+    if cx
         .tree
         .tooltip
         .action_id()
-        .is_some_and(|id| app.workspace.macros[idx].root.find_by_id(id).is_none())
+        .is_some_and(|id| cx.macros[idx].root.find_by_id(id).is_none())
     {
-        app.tree.tooltip.cancel();
+        cx.tree.tooltip.cancel();
     }
-    app.persist_macro_at(idx);
-    app.play_ui_delete_sound();
+    out.persist = true;
+    out.deleted = true;
     true
 }
 
-fn commit_tree_edit(app: &mut SqyreApp, idx: usize, changed: bool) {
+fn commit_tree_edit(cx: &mut MacroTreeCtx<'_>, out: &mut MacroTreeOut, idx: usize, changed: bool) {
     if changed {
-        app.persist_macro_at(idx);
+        out.persist = true;
         return;
     }
-    let name = app.workspace.macros[idx].name.clone();
-    if let Some(hist) = app.tree.histories.get_mut(&name) {
+    let name = cx.macros[idx].name.clone();
+    if let Some(hist) = cx.tree.histories.get_mut(&name) {
         hist.pop_last_undo();
     }
 }
 
-fn enable_else_folder(app: &mut SqyreApp, idx: usize, id: ActionId) -> bool {
-    app.record_tree_mutation();
-    let changed = app.workspace.macros[idx]
+fn enable_else_folder(
+    cx: &mut MacroTreeCtx<'_>,
+    out: &mut MacroTreeOut,
+    idx: usize,
+    id: ActionId,
+) -> bool {
+    record_tree_mutation(cx, idx);
+    let changed = cx.macros[idx]
         .root
         .find_by_id_mut(id)
         .is_some_and(Action::enable_else_folder);
-    commit_tree_edit(app, idx, changed);
+    commit_tree_edit(cx, out, idx, changed);
     changed
 }
 
-fn toggle_action_disabled(app: &mut SqyreApp, idx: usize, id: ActionId) {
+fn toggle_action_disabled(
+    cx: &mut MacroTreeCtx<'_>,
+    out: &mut MacroTreeOut,
+    idx: usize,
+    id: ActionId,
+) {
     if id.is_root() {
         return;
     }
-    app.record_tree_mutation();
-    let changed = app.workspace.macros[idx]
+    record_tree_mutation(cx, idx);
+    let changed = cx.macros[idx]
         .root
         .find_by_id_mut(id)
         .is_some_and(|action| {
             action.disabled = !action.disabled;
             true
         });
-    commit_tree_edit(app, idx, changed);
+    commit_tree_edit(cx, out, idx, changed);
 }
 
-fn hide_else_folder(app: &mut SqyreApp, idx: usize, else_id: ActionId) {
+fn hide_else_folder(
+    cx: &mut MacroTreeCtx<'_>,
+    out: &mut MacroTreeOut,
+    idx: usize,
+    else_id: ActionId,
+) {
     let owner_id = ActionId::else_folder_owner(else_id);
-    app.record_tree_mutation();
-    let changed = app.workspace.macros[idx]
+    record_tree_mutation(cx, idx);
+    let changed = cx.macros[idx]
         .root
         .find_by_id_mut(owner_id)
         .is_some_and(Action::disable_else_folder);
     if !changed {
-        commit_tree_edit(app, idx, false);
+        commit_tree_edit(cx, out, idx, false);
         return;
     }
-    let hidden = else_subtree_ids(&app.workspace.macros[idx].root, owner_id);
-    drop_hidden_from_ui(app, &hidden);
-    app.persist_macro_at(idx);
+    let hidden = else_subtree_ids(&cx.macros[idx].root, owner_id);
+    drop_hidden_from_ui(cx, &hidden);
+    out.persist = true;
 }
 
 fn else_subtree_ids(root: &Action, owner_id: ActionId) -> Vec<ActionId> {
@@ -835,69 +911,55 @@ fn else_subtree_ids(root: &Action, owner_id: ActionId) -> Vec<ActionId> {
     ids
 }
 
-fn drop_hidden_from_ui(app: &mut SqyreApp, hidden: &[ActionId]) {
+fn drop_hidden_from_ui(cx: &mut MacroTreeCtx<'_>, hidden: &[ActionId]) {
     let hidden_set: HashSet<ActionId> = hidden.iter().copied().collect();
-    let alive: Vec<ActionId> = app
+    let alive: Vec<ActionId> = cx
         .tree
         .selected_actions
         .iter()
         .copied()
         .filter(|id| !hidden_set.contains(id))
         .collect();
-    if alive.len() != app.tree.selected_actions.len() {
-        app.set_selected_actions(alive);
+    if alive.len() != cx.tree.selected_actions.len() {
+        cx.tree.selected_actions = alive;
     }
-    if app
-        .run_session
-        .logs_window
-        .is_some_and(|id| hidden_set.contains(&id))
-    {
-        app.run_session.logs_window = None;
-        app.run_session.logs_state.clear();
+    if (*cx.logs_window).is_some_and(|id| hidden_set.contains(&id)) {
+        *cx.logs_window = None;
+        cx.logs_state.clear();
     }
-    if app
+    if cx
         .tree
         .tooltip
         .action_id()
         .is_some_and(|id| hidden_set.contains(&id))
     {
-        app.tree.tooltip.cancel();
+        cx.tree.tooltip.cancel();
     }
 }
 
 /// Delete key removes the tree selection when this tree owns the keyboard.
-fn tree_delete_key(app: &SqyreApp, ui: &mut egui::Ui, tree_id: egui::Id) -> bool {
-    let Some(idx) = app.workspace.selected_macro_index() else {
+fn tree_delete_key(cx: &MacroTreeCtx<'_>, ui: &mut egui::Ui, tree_id: egui::Id) -> bool {
+    let Some(idx) = cx.selected_macro_index() else {
         return false;
     };
-    let deletable = app
+    let deletable = cx
         .tree
         .selected_actions
         .iter()
-        .any(|id| action_deletable(&app.workspace.macros[idx].root, *id));
-    if !deletable || !tree_owns_delete(app, ui, tree_id) {
+        .any(|id| action_deletable(&cx.macros[idx].root, *id));
+    if !deletable || !tree_owns_delete(cx, ui, tree_id) {
         return false;
     }
     ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Delete))
 }
 
-fn tree_owns_delete(app: &SqyreApp, ui: &egui::Ui, tree_id: egui::Id) -> bool {
-    if app.run_session.state.running.load(Ordering::SeqCst)
-        || app.tree.tooltip.is_editing()
-        || app.hotkey_record.is_open()
-        || app.key_record.is_open()
-        || app.macro_record.is_open()
-        || app.command_palette.is_open()
-        || app.add_action_picker.open
-        || app.macro_yaml_builder.is_open()
-        || app.macro_prompt_builder.is_open()
+fn tree_owns_delete(cx: &MacroTreeCtx<'_>, ui: &egui::Ui, tree_id: egui::Id) -> bool {
+    if cx.running
+        || cx.modal_open
+        || cx.tree.tooltip.is_editing()
         || ui.ctx().text_edit_focused()
         || ui.ctx().any_popup_open()
     {
-        return false;
-    }
-    #[cfg(feature = "native-runtime")]
-    if app.lifecycle.permissions_intro.is_some() {
         return false;
     }
     // Row click requests this id; arrow keys only move selection while it is focused.
@@ -905,7 +967,7 @@ fn tree_owns_delete(app: &SqyreApp, ui: &egui::Ui, tree_id: egui::Id) -> bool {
         return true;
     }
     ui.memory(|m| m.focused().is_none())
-        && sqyre_ui::layout::focus_nav::is_top_layer(ui.ctx(), egui::LayerId::background())
+        && crate::layout::focus_nav::is_top_layer(ui.ctx(), egui::LayerId::background())
 }
 
 /// Apply Ctrl/Cmd toggle, Shift range, or plain single-select for tip-covered rows.
@@ -976,18 +1038,15 @@ fn flattened_visible_ids(root: &Action) -> Vec<ActionId> {
 
 /// Whether the selected macro's tree has a collapsed branch; `None` when it has no branches.
 /// `ui` must be the one later passed to [`show`] so the tree state id matches.
-pub fn any_branch_collapsed(app: &SqyreApp, ui: &mut egui::Ui) -> Option<bool> {
-    let idx = app
-        .workspace
-        .selected_macro
-        .min(app.workspace.macros.len().checked_sub(1)?);
+pub fn any_branch_collapsed(macros: &[Macro], selected: usize, ui: &mut egui::Ui) -> Option<bool> {
+    let idx = selected.min(macros.len().checked_sub(1)?);
     let id = ui.make_persistent_id(("macro_tree", idx));
     let state = TreeViewState::<ActionId>::load(ui, id).unwrap_or_default();
     // Unset openness matches NodeBuilder::dir default_open(true).
     let closed = |id: ActionId| !state.is_open(&id).unwrap_or(true);
     let mut has_branch = false;
     let mut collapsed = false;
-    app.workspace.macros[idx].root.walk(&mut |action| {
+    macros[idx].root.walk(&mut |action| {
         if action.is_branch() && !action.id.is_root() {
             has_branch = true;
             collapsed |= closed(action.id)
@@ -1111,9 +1170,9 @@ fn build_tree(
     let action_id = action.id;
     let highlight = row_highlight_for(walk.tree, action);
     let should_scroll = walk.scroll_to == Some(action_id);
-    let row_h = sqyre_ui::tree::chrome::action_row_height(action, walk.interact_y);
+    let row_h = crate::tree::chrome::action_row_height(action, walk.interact_y);
     let nested_disabled =
-        sqyre_ui::tree::chrome::row_visually_disabled(action.disabled, ancestor_disabled);
+        crate::tree::chrome::row_visually_disabled(action.disabled, ancestor_disabled);
 
     let handle_row = |ui: &mut egui::Ui, walk: &mut TreeWalk<'_>| {
         let tree = &mut *walk.tree;
@@ -1130,8 +1189,8 @@ fn build_tree(
         let swipe_rect =
             egui::Rect::from_min_max(row_min, egui::pos2(row_right, row_min.y + row_h));
         let interaction =
-            sqyre_ui::tree::swipe::paint_row(ui, action_id, swipe_rect, swipe_offset, |ui| {
-                sqyre_ui::tree::chrome::paint_action_row(
+            crate::tree::swipe::paint_row(ui, action_id, swipe_rect, swipe_offset, |ui| {
+                crate::tree::chrome::paint_action_row(
                     ui,
                     action,
                     tree.catalog,
@@ -1196,7 +1255,7 @@ fn build_else_dir(
         .else_children()
         .map(|kids| kids.len())
         .unwrap_or(0);
-    let row_h = sqyre_ui::layout::metrics::default_row_height(walk.interact_y);
+    let row_h = crate::layout::metrics::default_row_height(walk.interact_y);
     let should_scroll = walk.scroll_to == Some(else_id);
     let is_open = builder.node(
         NodeBuilder::dir(else_id)
@@ -1204,7 +1263,7 @@ fn build_else_dir(
             .height(row_h)
             .label_ui(|ui| {
                 if ancestor_disabled {
-                    ui.set_opacity(sqyre_ui::tree::DISABLED_ROW_OPACITY);
+                    ui.set_opacity(crate::tree::DISABLED_ROW_OPACITY);
                 }
                 let resp = help::tip(
                     ui.add(
@@ -1217,7 +1276,7 @@ fn build_else_dir(
                 );
                 let mut row_rect = resp.rect;
                 row_rect.set_right(ui.max_rect().right());
-                sqyre_ui::tree::chrome::paint_row_highlight(
+                crate::tree::chrome::paint_row_highlight(
                     ui,
                     row_rect,
                     else_folder_highlight(detection.id, walk.tree.selected.last().copied()),
@@ -1227,12 +1286,12 @@ fn build_else_dir(
                     *walk.scrolled_follow = true;
                 }
                 let menu_id = egui::Id::new(("else_row_menu", ui.layer_id(), else_id));
-                let menu_action = sqyre_ui::widgets::rect_context_menu(
+                let menu_action = crate::widgets::rect_context_menu(
                     ui,
                     menu_id,
                     row_rect,
                     Some(&resp),
-                    sqyre_ui::tree::chrome::else_folder_menu,
+                    crate::tree::chrome::else_folder_menu,
                 )
                 .unwrap_or_default();
                 if menu_action == RowAction::HideElse {
@@ -1438,56 +1497,6 @@ mod highlight_ui_tests {
 }
 
 #[cfg(test)]
-mod delete_key_tests {
-    use super::tree_owns_delete;
-    use crate::SqyreApp;
-    use eframe::egui;
-
-    fn owns(app: &SqyreApp) -> bool {
-        let ctx = egui::Context::default();
-        let mut owns = false;
-        ctx.run_ui(
-            egui::RawInput {
-                screen_rect: Some(egui::Rect::from_min_size(
-                    egui::Pos2::ZERO,
-                    egui::vec2(800.0, 600.0),
-                )),
-                ..Default::default()
-            },
-            |ui| {
-                owns = tree_owns_delete(app, ui, egui::Id::new("tree"));
-            },
-        )
-        .drop_without_applying_deltas();
-        owns
-    }
-
-    #[test]
-    fn recorders_block_tree_delete() {
-        let idle = SqyreApp::for_tests();
-        assert!(owns(&idle));
-
-        let mut hotkey = SqyreApp::for_tests();
-        let keys = hotkey.run_session.macro_hotkeys.clone();
-        hotkey.hotkey_record.open(&keys);
-        assert!(!owns(&hotkey));
-
-        let mut key = SqyreApp::for_tests();
-        let keys = key.run_session.macro_hotkeys.clone();
-        key.key_record.open(&keys);
-        assert!(!owns(&key));
-
-        let mut macro_rec = SqyreApp::for_tests();
-        let keys = macro_rec.run_session.macro_hotkeys.clone();
-        let bridge = macro_rec.hotkey.macro_record_bridge.clone();
-        assert!(macro_rec
-            .macro_record
-            .open(&keys, &bridge, &mut macro_rec.workspace.catalog));
-        assert!(!owns(&macro_rec));
-    }
-}
-
-#[cfg(test)]
 mod else_visibility_tests {
     use super::flattened_visible_ids;
     use sqyre_domain::{root_loop, Action, ActionId, ActionKind, ScalarValue};
@@ -1524,175 +1533,5 @@ mod else_visibility_tests {
         assert!(!visible.contains(&else_id));
         assert!(!visible.contains(&child_id));
         assert!(root.find_by_id(child_id).is_some());
-    }
-}
-
-#[cfg(test)]
-mod tail_void_tests {
-    use super::show;
-    use crate::SqyreApp;
-    use sqyre_domain::{root_loop, Action, ActionId, ActionKind, ScalarValue};
-
-    fn wait() -> Action {
-        Action::new(ActionKind::timed_wait(ScalarValue::Int(1)))
-    }
-
-    fn frame(
-        ctx: &egui::Context,
-        app: &mut SqyreApp,
-        time: f64,
-        events: Vec<egui::Event>,
-    ) -> egui::FullOutput {
-        let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(900.0, 800.0));
-        ctx.run_ui(
-            egui::RawInput {
-                screen_rect: Some(screen),
-                time: Some(time),
-                predicted_dt: 0.05,
-                events,
-                ..Default::default()
-            },
-            |ui| show(app, ui, None),
-        )
-    }
-
-    fn pointer_move(pos: egui::Pos2) -> egui::Event {
-        egui::Event::PointerMoved(pos)
-    }
-
-    fn pointer_button(pos: egui::Pos2, pressed: bool) -> egui::Event {
-        egui::Event::PointerButton {
-            pos,
-            button: egui::PointerButton::Primary,
-            pressed,
-            modifiers: egui::Modifiers::NONE,
-        }
-    }
-
-    /// Rightmost drag handle whose center sits in `row` (the grip).
-    fn grip_in_row(app: &SqyreApp, row: egui::Rect) -> egui::Pos2 {
-        app.tree
-            .drag_handles
-            .iter()
-            .filter(|handle| row.contains(handle.center()))
-            .max_by(|a, b| a.center().x.total_cmp(&b.center().x))
-            .map(|handle| handle.center())
-            .unwrap_or_else(|| panic!("no drag grip inside {row:?}"))
-    }
-
-    #[test]
-    fn drop_in_tail_void_appends_to_root() {
-        let dir = std::env::temp_dir().join(format!("sqyre-tail-void-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
-        sqyre_persist::with_sqyre_dir_override(dir.clone(), || {
-            let nested = wait();
-            let nested_id = nested.id;
-            let branch = Action::new(ActionKind::Loop {
-                name: "inner".into(),
-                count: ScalarValue::Int(1),
-                subactions: vec![nested],
-            });
-            let branch_id = branch.id;
-            let sibling = wait();
-            let sibling_id = sibling.id;
-
-            let mut app = SqyreApp::for_tests();
-            app.tree.exec_fully_expanded = false;
-            app.workspace.macros[0].root = root_loop(vec![branch, sibling]);
-
-            let ctx = egui::Context::default();
-            sqyre_ui::theme::install_fonts(&ctx, Default::default());
-            sqyre_ui::theme::apply(&ctx);
-
-            let mut t = 0.0;
-            for _ in 0..3 {
-                frame(&ctx, &mut app, t, Vec::new()).drop_without_applying_deltas();
-                t += 0.05;
-            }
-
-            let row = app
-                .tree
-                .swipe_rows
-                .iter()
-                .find(|(id, _)| *id == nested_id)
-                .map(|(_, rect)| *rect)
-                .unwrap_or_else(|| panic!("nested row missing: {:?}", app.tree.swipe_rows));
-            let last_bottom = app
-                .tree
-                .swipe_rows
-                .iter()
-                .map(|(_, rect)| rect.bottom())
-                .fold(0.0_f32, f32::max);
-            let grip = grip_in_row(&app, row);
-            let void = egui::pos2(grip.x, (last_bottom + 140.0).min(760.0));
-            assert!(
-                void.y > last_bottom + 40.0,
-                "void {void:?} must sit below the last row {last_bottom}"
-            );
-
-            frame(
-                &ctx,
-                &mut app,
-                t,
-                vec![pointer_move(grip), pointer_button(grip, true)],
-            )
-            .drop_without_applying_deltas();
-            t += 0.05;
-            // Jump into the void. The press stays on the grip, so this becomes a reorder.
-            frame(&ctx, &mut app, t, vec![pointer_move(void)]).drop_without_applying_deltas();
-            t += 0.05;
-            let hovering = frame(&ctx, &mut app, t, vec![pointer_move(void)]);
-            let saw_tail_line = hovering.shapes.iter().any(|clipped| match &clipped.shape {
-                egui::Shape::Rect(rect) => {
-                    let h = rect.rect.height();
-                    h > 1.5
-                        && h < 5.0
-                        && rect.rect.width() > 80.0
-                        && rect.rect.top() >= last_bottom - 4.0
-                }
-                _ => false,
-            });
-            hovering.drop_without_applying_deltas();
-            assert!(
-                saw_tail_line,
-                "dragging in the void should paint the end-of-root marker"
-            );
-            let still_nested = app.workspace.macros[0]
-                .root
-                .find_by_id(branch_id)
-                .and_then(|branch| branch.children().iter().find(|child| child.id == nested_id))
-                .is_some();
-            assert!(
-                still_nested,
-                "the drop commits on release, not while hovering"
-            );
-
-            t += 0.05;
-            frame(
-                &ctx,
-                &mut app,
-                t,
-                vec![pointer_move(void), pointer_button(void, false)],
-            )
-            .drop_without_applying_deltas();
-
-            let root_ids: Vec<ActionId> = app.workspace.macros[0]
-                .root
-                .children()
-                .iter()
-                .map(|child| child.id)
-                .collect();
-            assert_eq!(
-                root_ids,
-                vec![branch_id, sibling_id, nested_id],
-                "the void drop appends the nested action to the root"
-            );
-            assert!(app.workspace.macros[0]
-                .root
-                .find_by_id(branch_id)
-                .is_some_and(|branch| branch.children().is_empty()));
-        });
-        let _ = std::fs::remove_dir_all(&dir);
     }
 }
