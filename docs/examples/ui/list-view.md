@@ -74,9 +74,11 @@ so lists and trees share one implementation.
   Log entries are rows (thumbnail, click opens the zoom view, sections are
   groups); the item-card gallery stays a responsive grid.
 - **The action tree stays on `egui_ltreeview`** with its own chrome (pills, run
-  highlight, swipe), Else folders and drop rules. It shares `ListView`'s
-  selection, drag-move reporting and arrow-key pieces instead of becoming a
-  `ListView`.
+  highlight, swipe), Else folders and drop rules. It shares `ListView`'s base:
+  multi-select, drag and arrow keys come from `egui_ltreeview` for both. The
+  drop mapping differs by target (`ListDrop` vs the domain `InsertSlot`, in
+  `sqyre_ui::tree::dnd`), and the tip-covered-row Ctrl / Shift select has one
+  caller, so neither is extracted.
 - **No list popups.** Pickers (macro / window / point / search area / items /
   cells) paint in the visible page's right panel; see [app-shell.md](app-shell.md).
   Add-action is a tile grid in the macro page's right panel.
