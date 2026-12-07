@@ -169,22 +169,24 @@ pub fn sync_frame_state(app: &mut SqyreApp, ctx: &egui::Context) {
             .iter()
             .map(|m| (m.name.clone(), m.tags.clone()))
             .collect();
-        let result = app.macro_record.show(crate::macro_record::MacroRecordShow {
-            ctx,
-            macro_hotkeys: &app.run_session.macro_hotkeys,
-            bridge: &app.hotkey.macro_record_bridge,
-            catalog: &mut app.workspace.catalog,
-            icons: &mut app.assets.icon_cache,
-            previews: &mut app.assets.preview_tooltips,
-            key_record: &mut app.key_record,
-            hotkey_record: &mut app.hotkey_record,
-            screen_click: &app.hotkey.screen_click,
-            macros: &macros,
-            pending_scale: pending.as_ref(),
-            thresholds: crate::macro_record::RecordThresholds::from_settings(
-                app.settings_ui.settings(),
-            ),
-        });
+        let result = app
+            .macro_record
+            .show(sqyre_ui::record::macro_record::MacroRecordShow {
+                ctx,
+                macro_hotkeys: &app.run_session.macro_hotkeys,
+                bridge: &app.hotkey.macro_record_bridge,
+                catalog: &mut app.workspace.catalog,
+                icons: &mut app.assets.icon_cache,
+                previews: &mut app.assets.preview_tooltips,
+                key_record: &mut app.key_record,
+                hotkey_record: &mut app.hotkey_record,
+                screen_click: &app.hotkey.screen_click,
+                macros: &macros,
+                pending_scale: pending.as_ref(),
+                thresholds: sqyre_ui::record::macro_record::RecordThresholds::from_settings(
+                    app.settings_ui.settings(),
+                ),
+            });
         if result.catalog_changed {
             if let Err(e) = app.workspace.persist_database() {
                 app.report_persist_failure("Save after macro-record points", &e.to_string());

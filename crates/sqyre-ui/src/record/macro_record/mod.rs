@@ -1,32 +1,35 @@
 //! Macro recording: capture moves/clicks/keys/waits until Esc, then review/copy.
 
-use eframe::egui;
+mod convert;
+
+use convert::{
+    actions_to_clipboard, actions_to_yaml_text, events_to_actions, live_record_points,
+    nearby_saved_point, replace_temporary_points, reset_temporary_program,
+    sync_move_refs_to_points,
+};
+
+use crate::action_tooltip::TooltipState;
+use crate::help_text as ht;
+use crate::icon_cache::IconCache;
+use crate::model::SummaryPill;
+use crate::paint_ctx::{CatalogPaint, RecordBridges, TipUiCtx};
+use crate::preview_tooltip::PreviewTooltipCache;
+use crate::record::hotkey::HotkeyRecordUi;
+use crate::record::key::KeyRecordUi;
+use crate::tree::chrome::{RowAction, RowHighlight, RowInteraction};
+use crate::vars::VarTheme;
+use crate::widgets::status_banner::StatusBanner;
 use sqyre_domain::{
-    collect_known_variable_names, root_loop, Action, ActionId, ActionKind, CoordinateRef, Macro,
-    MouseButton, PressState, ScalarValue, GENERAL_PROGRAM, PROGRAM_DELIMITER, TEMPORARY_PROGRAM,
+    collect_known_variable_names, root_loop, Action, ActionId, Macro, TEMPORARY_PROGRAM,
 };
-use sqyre_hotkeys::{
-    MacroHotkeyBridge, MacroRecordBridge, MacroRecordEvent, RecordMouseButton, ScreenClickBridge,
-};
-use sqyre_persist::{CatalogView, ProgramCatalog, ProgramPoint};
-use sqyre_ui::action_tooltip::TooltipState;
-use sqyre_ui::help_text as ht;
-use sqyre_ui::icon_cache::IconCache;
-use sqyre_ui::model::SummaryPill;
-use sqyre_ui::paint_ctx::{CatalogPaint, RecordBridges, TipUiCtx};
-use sqyre_ui::preview_tooltip::PreviewTooltipCache;
-use sqyre_ui::record::hotkey::HotkeyRecordUi;
-use sqyre_ui::record::key::KeyRecordUi;
-use sqyre_ui::tree::chrome::{RowAction, RowHighlight, RowInteraction};
-use sqyre_ui::vars::VarTheme;
-use sqyre_ui::widgets::status_banner::StatusBanner;
-use std::collections::{HashMap, HashSet};
-use std::time::{Duration, Instant};
-use thiserror::Error;
+use sqyre_hotkeys::{MacroHotkeyBridge, MacroRecordBridge, ScreenClickBridge};
+use sqyre_persist::{CatalogView, ProgramCatalog};
+use std::collections::HashMap;
+use std::time::Duration;
 
 /// Recording thresholds from Settings → Recording.
 #[derive(Debug, Clone, Copy)]
-pub(crate) struct RecordThresholds {
+pub struct RecordThresholds {
     /// Minimum gap (ms) before inserting a Wait between recorded actions.
     pub wait_ms: i64,
     /// Collapse mouse-move samples closer than this (pixels).
@@ -38,7 +41,7 @@ pub(crate) struct RecordThresholds {
 }
 
 impl RecordThresholds {
-    pub(crate) fn from_settings(s: &sqyre_persist::UserSettings) -> Self {
+    pub fn from_settings(s: &sqyre_persist::UserSettings) -> Self {
         Self {
             wait_ms: s.runtime.record_wait_threshold_ms,
             move_min_px: s.runtime.record_move_min_distance,
@@ -49,7 +52,7 @@ impl RecordThresholds {
 }
 
 #[derive(Debug, Clone)]
-pub(crate) struct TempPoint {
+pub struct TempPoint {
     /// Name used when the Move action was created (for rename → ref rewrite).
     pub original_name: String,
     pub name: String,
@@ -64,20 +67,20 @@ pub(crate) struct TempPoint {
 
 /// Horizontal offset aligning the "Nearby" hint under the point fields above it.
 /// Result of Copy from the review window.
-pub(crate) struct MacroRecordCopy {
+pub struct MacroRecordCopy {
     pub maps: Vec<serde_yaml::Mapping>,
     pub yaml: String,
 }
 
 /// Outcome of one [`MacroRecordUi::show`] frame.
-pub(crate) struct MacroRecordShowResult {
+pub struct MacroRecordShowResult {
     pub copy: Option<MacroRecordCopy>,
     /// Catalog was mutated (temporary program wipe / point upsert) — persist `db.yaml`.
     pub catalog_changed: bool,
 }
 
 /// Borrowed UI deps for the recorded-actions review popup.
-pub(crate) struct MacroRecordShow<'a> {
+pub struct MacroRecordShow<'a> {
     pub ctx: &'a egui::Context,
     pub macro_hotkeys: &'a MacroHotkeyBridge,
     pub bridge: &'a MacroRecordBridge,
@@ -88,12 +91,12 @@ pub(crate) struct MacroRecordShow<'a> {
     pub hotkey_record: &'a mut HotkeyRecordUi,
     pub screen_click: &'a ScreenClickBridge,
     pub macros: &'a [(String, Vec<String>)],
-    pub pending_scale: Option<&'a sqyre_ui::layout::ViewportScaleEvent>,
+    pub pending_scale: Option<&'a crate::layout::ViewportScaleEvent>,
     pub thresholds: RecordThresholds,
 }
 
 #[derive(Debug, Clone)]
-pub(crate) struct ReviewState {
+pub struct ReviewState {
     /// Synthetic macro whose root children are the recorded actions.
     draft: Macro,
     points: Vec<TempPoint>,
@@ -104,7 +107,7 @@ pub(crate) struct ReviewState {
 }
 
 #[derive(Debug, Clone, Default)]
-pub(crate) enum MacroRecordUi {
+pub enum MacroRecordUi {
     #[default]
     Closed,
     /// Capturing input via [`MacroRecordBridge`].
@@ -115,7 +118,7 @@ pub(crate) enum MacroRecordUi {
 
 impl MacroRecordUi {
     /// The review's action tip, while reviewing.
-    pub(crate) fn tooltip_mut(&mut self) -> Option<&mut TooltipState> {
+    pub fn tooltip_mut(&mut self) -> Option<&mut TooltipState> {
         match self {
             Self::Review(review) => Some(&mut review.tooltip),
             Self::Closed | Self::Recording => None,
@@ -123,7 +126,7 @@ impl MacroRecordUi {
     }
 
     /// True while the review's edit tip has a picker open.
-    pub(crate) fn picker_open(&self) -> bool {
+    pub fn picker_open(&self) -> bool {
         matches!(self, Self::Review(review) if review.tooltip.picker_open())
     }
 
@@ -302,7 +305,7 @@ fn paint_review(review: &mut ReviewState, ui: MacroRecordShow<'_>) -> ReviewFram
     let mut adopt_nearby: Option<(usize, String, String)> = None;
     let known_vars = collect_known_variable_names(draft);
 
-    let screen = sqyre_ui::layout::dialog_constrain_rect(ctx);
+    let screen = crate::layout::dialog_constrain_rect(ctx);
     let default_w = (screen.width() * 0.75).max(480.0);
     let default_h = (screen.height() * 0.50).max(320.0);
     let default_pos = egui::pos2(
@@ -311,13 +314,13 @@ fn paint_review(review: &mut ReviewState, ui: MacroRecordShow<'_>) -> ReviewFram
     );
 
     let mut open = true;
-    sqyre_ui::layout::show_floater(
+    crate::layout::show_floater(
         ctx,
-        sqyre_ui::layout::FloaterOpts::panel(
+        crate::layout::FloaterOpts::panel(
             "Recorded actions",
             egui::Id::new("sqyre_macro_record_review"),
             &mut open,
-            sqyre_ui::layout::FLOATER_MIN_PICKER,
+            crate::layout::FLOATER_MIN_PICKER,
             [default_w, default_h],
             pending_scale,
         )
@@ -328,16 +331,16 @@ fn paint_review(review: &mut ReviewState, ui: MacroRecordShow<'_>) -> ReviewFram
             ui.label(
                 "Hover for view tip, middle-click or double-click to edit, right-click for Edit, Disable, or Delete. Copy and paste into a macro.",
             );
-            sqyre_ui::layout::section_separator(ui);
+            crate::layout::section_separator(ui);
 
             if !points.is_empty() {
-                sqyre_ui::layout::heading_with_count(ui, "Temporary points", points.len());
+                crate::layout::heading_with_count(ui, "Temporary points", points.len());
                 ui.label(format!(
                     "Saved into program “{TEMPORARY_PROGRAM}” at the current resolution (replaced each recording). Enabled points are drawn on screen."
                 ));
                 let points_h = (ui.available_height() * 0.28).clamp(96.0, 220.0);
-                let points_w = sqyre_ui::layout::visible_width(ui);
-                sqyre_ui::layout::show_dialog_scroll_mod(
+                let points_w = crate::layout::visible_width(ui);
+                crate::layout::show_dialog_scroll_mod(
                     ui,
                     points_w,
                     points_h,
@@ -353,7 +356,7 @@ fn paint_review(review: &mut ReviewState, ui: MacroRecordShow<'_>) -> ReviewFram
                                 if enabled.changed() && pt.save {
                                     pt.link_to = None;
                                 }
-                                let name_w = sqyre_ui::widgets::name_edit_width(ui, &pt.name, "");
+                                let name_w = crate::widgets::name_edit_width(ui, &pt.name, "");
                                 let name = ui.add(
                                     egui::TextEdit::singleline(&mut pt.name).desired_width(name_w),
                                 );
@@ -363,19 +366,11 @@ fn paint_review(review: &mut ReviewState, ui: MacroRecordShow<'_>) -> ReviewFram
                                     pt.link_to = None;
                                 }
                                 ui.label("X");
-                                ui.add(
-                                    sqyre_ui::widgets::num_entry(&mut pt.x)
-                                        .speed(1)
-                                        .suffix(" px"),
-                                )
-                                .on_hover_text(ht::REC_SCREEN_X);
+                                ui.add(crate::widgets::num_entry(&mut pt.x).speed(1).suffix(" px"))
+                                    .on_hover_text(ht::REC_SCREEN_X);
                                 ui.label("Y");
-                                ui.add(
-                                    sqyre_ui::widgets::num_entry(&mut pt.y)
-                                        .speed(1)
-                                        .suffix(" px"),
-                                )
-                                .on_hover_text(ht::REC_SCREEN_Y);
+                                ui.add(crate::widgets::num_entry(&mut pt.y).speed(1).suffix(" px"))
+                                    .on_hover_text(ht::REC_SCREEN_Y);
                             });
                             if let Some(near) = nearby {
                                 ui.horizontal(|ui| {
@@ -400,7 +395,7 @@ fn paint_review(review: &mut ReviewState, ui: MacroRecordShow<'_>) -> ReviewFram
                         }
                     },
                 );
-                if sqyre_ui::widgets::icon_button(
+                if crate::widgets::icon_button(
                     ui,
                     egui_phosphor::regular::FLOPPY_DISK,
                     "Save selected points",
@@ -409,17 +404,17 @@ fn paint_review(review: &mut ReviewState, ui: MacroRecordShow<'_>) -> ReviewFram
                 {
                     save_points = true;
                 }
-                sqyre_ui::layout::section_separator(ui);
+                crate::layout::section_separator(ui);
             }
 
             let action_count = draft.root.children().len();
-            sqyre_ui::layout::heading_with_count(ui, "Actions", action_count);
+            crate::layout::heading_with_count(ui, "Actions", action_count);
             // Leave room for Copy (+ status) so the list grows with the window.
             let footer_reserve = if status.is_set() { 60.0 } else { 40.0 };
             let actions_h = (ui.available_height() - footer_reserve)
-                .max(sqyre_ui::layout::metrics::MIN_EDITOR_BODY_H);
-            let actions_w = sqyre_ui::layout::visible_width(ui);
-            sqyre_ui::layout::show_dialog_scroll_mod(
+                .max(crate::layout::metrics::MIN_EDITOR_BODY_H);
+            let actions_w = crate::layout::visible_width(ui);
+            crate::layout::show_dialog_scroll_mod(
                 ui,
                 actions_w,
                 actions_h,
@@ -428,7 +423,7 @@ fn paint_review(review: &mut ReviewState, ui: MacroRecordShow<'_>) -> ReviewFram
                     ui.set_max_width(actions_w);
                     let actions: Vec<Action> = draft.root.children().to_vec();
                     for action in &actions {
-                        let interaction = sqyre_ui::tree::chrome::paint_action_row(
+                        let interaction = crate::tree::chrome::paint_action_row(
                             ui,
                             action,
                             CatalogView::new(catalog),
@@ -450,7 +445,7 @@ fn paint_review(review: &mut ReviewState, ui: MacroRecordShow<'_>) -> ReviewFram
                 },
             );
 
-            sqyre_ui::layout::section_separator(ui);
+            crate::layout::section_separator(ui);
             ui.horizontal(|ui| {
                 if ui.small_button("Copy").clicked() {
                     copy = true;
@@ -459,8 +454,8 @@ fn paint_review(review: &mut ReviewState, ui: MacroRecordShow<'_>) -> ReviewFram
             status.paint(ui);
             // Title-bar ✕ + Esc close — no painted Close twin.
             if !close
-                && !sqyre_ui::layout::focus_nav::focused_in_layer(ui.ctx(), ui.layer_id())
-                && sqyre_ui::widgets::consume_escape(ui)
+                && !crate::layout::focus_nav::focused_in_layer(ui.ctx(), ui.layer_id())
+                && crate::widgets::consume_escape(ui)
             {
                 close = true;
             }
@@ -498,10 +493,10 @@ fn paint_review(review: &mut ReviewState, ui: MacroRecordShow<'_>) -> ReviewFram
         }
         if let Some(action) = draft.root.find_by_id(*aid) {
             let action = action.clone();
-            sqyre_ui::action_tooltip::ingest_row(tooltip, &action, *interaction, pointer);
+            crate::action_tooltip::ingest_row(tooltip, &action, *interaction, pointer);
         }
     }
-    sqyre_ui::action_tooltip::end_hover_pass(tooltip, any_view_hover);
+    crate::action_tooltip::end_hover_pass(tooltip, any_view_hover);
 
     let was_editing = tooltip.is_editing();
     {
@@ -523,7 +518,7 @@ fn paint_review(review: &mut ReviewState, ui: MacroRecordShow<'_>) -> ReviewFram
             },
             pending_scale,
         };
-        let _ = sqyre_ui::action_tooltip::show(tooltip, ctx, draft, macros, &mut tip_ui, |_| {});
+        let _ = crate::action_tooltip::show(tooltip, ctx, draft, macros, &mut tip_ui, |_| {});
     }
     if was_editing && !tooltip.is_editing() {
         *paint_revision = paint_revision.wrapping_add(1);
@@ -542,7 +537,7 @@ fn paint_review(review: &mut ReviewState, ui: MacroRecordShow<'_>) -> ReviewFram
             }
             Err(e) => status.set_err(format!(
                 "Save points failed: {}",
-                sqyre_ui::widgets::status_banner::user_error_detail(&e)
+                crate::widgets::status_banner::user_error_detail(&e)
             )),
         }
     }
@@ -554,7 +549,7 @@ fn paint_review(review: &mut ReviewState, ui: MacroRecordShow<'_>) -> ReviewFram
         if let Err(e) = replace_temporary_points(catalog, points) {
             status.set_err(format!(
                 "Copy failed (points): {}",
-                sqyre_ui::widgets::status_banner::user_error_detail(&e)
+                crate::widgets::status_banner::user_error_detail(&e)
             ));
             return ReviewFrame::Continue { catalog_changed };
         }
@@ -565,7 +560,7 @@ fn paint_review(review: &mut ReviewState, ui: MacroRecordShow<'_>) -> ReviewFram
             Err(e) => {
                 status.set_err(format!(
                     "Copy failed: {}",
-                    sqyre_ui::widgets::status_banner::user_error_detail(&e)
+                    crate::widgets::status_banner::user_error_detail(&e)
                 ));
                 return ReviewFrame::Continue { catalog_changed };
             }
@@ -585,485 +580,12 @@ fn paint_review(review: &mut ReviewState, ui: MacroRecordShow<'_>) -> ReviewFram
     }
 }
 
-fn reset_temporary_program(
-    catalog: &mut ProgramCatalog,
-) -> Result<(), sqyre_persist::PersistError> {
-    if catalog.get(TEMPORARY_PROGRAM).is_none() {
-        catalog.create_program(TEMPORARY_PROGRAM)?;
-    } else {
-        catalog.clear_points(TEMPORARY_PROGRAM)?;
-    }
-    Ok(())
-}
-
-#[derive(Debug, Error)]
-enum ReplaceTemporaryPointsError {
-    #[error(transparent)]
-    Persist(#[from] sqyre_persist::PersistError),
-    #[error("point name cannot be empty")]
-    EmptyPointName,
-}
-
-/// Wipe [`TEMPORARY_PROGRAM`] and upsert checked points (full replace).
-fn replace_temporary_points(
-    catalog: &mut ProgramCatalog,
-    points: &[TempPoint],
-) -> Result<usize, ReplaceTemporaryPointsError> {
-    reset_temporary_program(catalog)?;
-    let live = sqyre_ui::data_editor::helpers::sync_live_monitor_rects(catalog);
-    let mut n = 0;
-    for pt in points.iter().filter(|p| p.save) {
-        let name = pt.name.trim();
-        if name.is_empty() {
-            return Err(ReplaceTemporaryPointsError::EmptyPointName);
-        }
-        let (monitor, rx, ry) = sqyre_persist::absolute_point_to_relative(&live, pt.x, pt.y);
-        catalog.upsert_point(
-            TEMPORARY_PROGRAM,
-            ProgramPoint {
-                name: name.to_string(),
-                monitor,
-                x: ScalarValue::Int(rx as i64),
-                y: ScalarValue::Int(ry as i64),
-            },
-        )?;
-        n += 1;
-    }
-    Ok(n)
-}
-
-fn sync_move_refs_to_points(actions: &mut [Action], points: &mut [TempPoint]) {
-    for action in actions {
-        let ActionKind::Move { point, .. } = &mut action.kind else {
-            continue;
-        };
-        let entity = point.name().to_string();
-        let full = point.as_str().to_string();
-        for pt in points.iter() {
-            let matches = entity == pt.original_name
-                || entity == pt.name.trim()
-                || full == pt.original_name
-                || pt.link_to.as_deref() == Some(full.as_str());
-            if !matches {
-                continue;
-            }
-            let target = pt
-                .link_to
-                .as_deref()
-                .filter(|s| !s.trim().is_empty())
-                .map(str::to_string)
-                .unwrap_or_else(|| {
-                    format!("{TEMPORARY_PROGRAM}{PROGRAM_DELIMITER}{}", pt.name.trim())
-                });
-            *point = CoordinateRef(target);
-            break;
-        }
-    }
-    for pt in points.iter_mut() {
-        if let Some(link) = pt.link_to.as_deref() {
-            pt.original_name = link.to_string();
-        } else {
-            pt.original_name = pt.name.trim().to_string();
-        }
-    }
-}
-
-fn actions_to_clipboard(
-    actions: &[Action],
-) -> Result<Vec<serde_yaml::Mapping>, sqyre_serialize::SerializeError> {
-    let mut maps = Vec::with_capacity(actions.len());
-    for action in actions {
-        let map = sqyre_serialize::action_to_map(action)?;
-        sqyre_serialize::action_from_map(&map)?;
-        maps.push(map);
-    }
-    Ok(maps)
-}
-
-fn actions_to_yaml_text(actions: &[Action]) -> Result<String, sqyre_serialize::SerializeError> {
-    let mut docs = Vec::with_capacity(actions.len());
-    for action in actions {
-        let map = sqyre_serialize::action_to_map(action)?;
-        let text = serde_yaml::to_string(&serde_yaml::Value::Mapping(map))
-            .map_err(sqyre_serialize::SerializeError::Yaml)?;
-        docs.push(text.trim().to_string());
-    }
-    Ok(docs.join("\n"))
-}
-
-fn events_to_actions(
-    events: &[MacroRecordEvent],
-    started: Instant,
-    catalog: &ProgramCatalog,
-    t: &RecordThresholds,
-) -> (Vec<Action>, Vec<TempPoint>) {
-    let compressed = compress_events(events);
-    let mut actions = Vec::new();
-    let mut points = Vec::new();
-    let mut used_names = existing_point_names(catalog);
-    let mut last_t = started;
-    let mut last_move: Option<(i32, i32)> = None;
-    let mut pending_key: Option<(String, Instant)> = None;
-    let mut pending_btn: Option<(RecordMouseButton, Instant)> = None;
-
-    let flush_wait = |actions: &mut Vec<Action>, last_t: &mut Instant, at: Instant| {
-        let ms = at.duration_since(*last_t).as_millis() as i64;
-        if ms >= t.wait_ms {
-            actions.push(Action::new(ActionKind::timed_wait(ScalarValue::Int(ms))));
-        }
-        *last_t = at;
-    };
-
-    let ensure_move = |actions: &mut Vec<Action>,
-                       points: &mut Vec<TempPoint>,
-                       used_names: &mut HashSet<String>,
-                       last_move: &mut Option<(i32, i32)>,
-                       last_t: &mut Instant,
-                       x: i32,
-                       y: i32,
-                       at: Instant| {
-        if *last_move == Some((x, y)) {
-            return;
-        }
-        flush_wait(actions, last_t, at);
-        let name = next_temp_point_name(used_names);
-        used_names.insert(name.clone());
-        points.push(TempPoint {
-            original_name: name.clone(),
-            name: name.clone(),
-            x,
-            y,
-            save: true,
-            link_to: None,
-        });
-        actions.push(Action::new(ActionKind::Move {
-            point: CoordinateRef(format!("{TEMPORARY_PROGRAM}{PROGRAM_DELIMITER}{name}")),
-            smooth: true,
-            smooth_low: 0.05,
-            smooth_high: 0.20,
-            smooth_delay_ms: 1,
-        }));
-        *last_move = Some((x, y));
-        *last_t = at;
-    };
-
-    for ev in &compressed {
-        match ev {
-            MacroRecordEvent::MouseMove { x, y, at } => {
-                if last_move.is_none_or(|(lx, ly)| {
-                    (x - lx).abs() >= t.move_min_px || (y - ly).abs() >= t.move_min_px
-                }) {
-                    ensure_move(
-                        &mut actions,
-                        &mut points,
-                        &mut used_names,
-                        &mut last_move,
-                        &mut last_t,
-                        *x,
-                        *y,
-                        *at,
-                    );
-                }
-            }
-            MacroRecordEvent::Button {
-                button,
-                pressed,
-                x,
-                y,
-                at,
-            } => {
-                if *pressed {
-                    if let Some((prev_btn, prev_at)) = pending_btn.take() {
-                        flush_wait(&mut actions, &mut last_t, prev_at);
-                        actions.push(click_action(prev_btn, PressState::Down));
-                        last_t = prev_at;
-                    }
-                    ensure_move(
-                        &mut actions,
-                        &mut points,
-                        &mut used_names,
-                        &mut last_move,
-                        &mut last_t,
-                        *x,
-                        *y,
-                        *at,
-                    );
-                    pending_btn = Some((*button, *at));
-                } else if let Some((prev_btn, prev_at)) = pending_btn.take() {
-                    if prev_btn == *button {
-                        let held = at.duration_since(prev_at).as_millis();
-                        flush_wait(&mut actions, &mut last_t, prev_at);
-                        if held <= t.tap_max_ms.max(0) as u128 {
-                            actions.push(click_action(*button, PressState::Tap));
-                        } else {
-                            actions.push(click_action(*button, PressState::Down));
-                            actions.push(click_action(*button, PressState::Up));
-                        }
-                        last_t = *at;
-                    } else {
-                        flush_wait(&mut actions, &mut last_t, prev_at);
-                        actions.push(click_action(prev_btn, PressState::Down));
-                        flush_wait(&mut actions, &mut last_t, *at);
-                        actions.push(click_action(*button, PressState::Up));
-                        last_t = *at;
-                    }
-                } else {
-                    flush_wait(&mut actions, &mut last_t, *at);
-                    actions.push(click_action(*button, PressState::Up));
-                    last_t = *at;
-                }
-            }
-            MacroRecordEvent::Key { name, pressed, at } => {
-                if *pressed {
-                    if let Some((prev, _)) = pending_key.as_ref() {
-                        if prev == name {
-                            // Duplicate down (OS auto-repeat / dual sync) — keep hold.
-                            continue;
-                        }
-                        let (prev, prev_at) = pending_key.take().expect("pending");
-                        flush_wait(&mut actions, &mut last_t, prev_at);
-                        actions.push(key_action(&prev, PressState::Down));
-                        last_t = prev_at;
-                    }
-                    pending_key = Some((name.clone(), *at));
-                } else if let Some((prev, prev_at)) = pending_key.take() {
-                    if prev == *name {
-                        let held = at.duration_since(prev_at).as_millis();
-                        flush_wait(&mut actions, &mut last_t, prev_at);
-                        if held <= t.tap_max_ms.max(0) as u128 {
-                            actions.push(key_action(name, PressState::Tap));
-                        } else {
-                            actions.push(key_action(name, PressState::Down));
-                            actions.push(key_action(name, PressState::Up));
-                        }
-                        last_t = *at;
-                    } else {
-                        flush_wait(&mut actions, &mut last_t, prev_at);
-                        actions.push(key_action(&prev, PressState::Down));
-                        flush_wait(&mut actions, &mut last_t, *at);
-                        actions.push(key_action(name, PressState::Up));
-                        last_t = *at;
-                    }
-                } else {
-                    flush_wait(&mut actions, &mut last_t, *at);
-                    actions.push(key_action(name, PressState::Up));
-                    last_t = *at;
-                }
-            }
-        }
-    }
-
-    if let Some((btn, at)) = pending_btn.take() {
-        flush_wait(&mut actions, &mut last_t, at);
-        actions.push(click_action(btn, PressState::Down));
-    }
-    if let Some((key, at)) = pending_key.take() {
-        flush_wait(&mut actions, &mut last_t, at);
-        actions.push(key_action(&key, PressState::Down));
-    }
-
-    (actions, points)
-}
-
-fn compress_events(events: &[MacroRecordEvent]) -> Vec<MacroRecordEvent> {
-    let mut out = Vec::new();
-    let mut last_move: Option<(i32, i32)> = None;
-    for ev in events {
-        match ev {
-            MacroRecordEvent::MouseMove { x, y, at } => {
-                if last_move == Some((*x, *y)) {
-                    continue;
-                }
-                if let Some(MacroRecordEvent::MouseMove { .. }) = out.last() {
-                    out.pop();
-                }
-                last_move = Some((*x, *y));
-                out.push(MacroRecordEvent::MouseMove {
-                    x: *x,
-                    y: *y,
-                    at: *at,
-                });
-            }
-            MacroRecordEvent::Key {
-                name,
-                pressed: true,
-                ..
-            } => {
-                // Drop OS auto-repeat downs while this key is still held.
-                let already_down = out.iter().rev().find_map(|e| match e {
-                    MacroRecordEvent::Key {
-                        name: n, pressed, ..
-                    } if n == name => Some(*pressed),
-                    _ => None,
-                }) == Some(true);
-                if already_down {
-                    continue;
-                }
-                out.push(ev.clone());
-            }
-            other => {
-                out.push(other.clone());
-            }
-        }
-    }
-    out
-}
-
-fn existing_point_names(catalog: &ProgramCatalog) -> HashSet<String> {
-    let mut names = HashSet::new();
-    if let Some(prog) = catalog.get(TEMPORARY_PROGRAM) {
-        for bucket in prog.points.values() {
-            for name in bucket.keys() {
-                names.insert(name.clone());
-            }
-        }
-    }
-    names
-}
-
-struct NearbyPoint {
-    /// Full `Program~Name` coordinate ref.
-    coord_ref: String,
-    /// Catalog point key / name for the TempPoint name field.
-    name: String,
-    /// UI label, e.g. `General~Rec001` or just the name when in General.
-    display: String,
-    dist: i32,
-}
-
-/// Nearest saved catalog point within `snap_px` (Chebyshev), if any.
-fn nearby_saved_point(
-    catalog: &ProgramCatalog,
-    pt: &TempPoint,
-    snap_px: i32,
-) -> Option<NearbyPoint> {
-    let empty = Macro::new("", 0, vec![]);
-    let mut best: Option<NearbyPoint> = None;
-    for prog in catalog.program_names() {
-        if prog == TEMPORARY_PROGRAM {
-            continue;
-        }
-        let Some(pdata) = catalog.get(prog) else {
-            continue;
-        };
-        let Some(bucket) = pdata
-            .points
-            .get(catalog.resolution_key())
-            .or_else(|| pdata.points.values().next())
-        else {
-            continue;
-        };
-        for (key, saved) in bucket {
-            let display_name = if saved.name.trim().is_empty() {
-                key.as_str()
-            } else {
-                saved.name.as_str()
-            };
-            let coord = format!("{prog}{PROGRAM_DELIMITER}{key}");
-            let Ok((sx, sy)) = catalog.resolve_point(&CoordinateRef(coord.clone()), &empty) else {
-                continue;
-            };
-            let dist = (sx - pt.x).abs().max((sy - pt.y).abs());
-            if dist > snap_px {
-                continue;
-            }
-            let better = best
-                .as_ref()
-                .is_none_or(|b| dist < b.dist || (dist == b.dist && coord < b.coord_ref));
-            if better {
-                let display = if prog == GENERAL_PROGRAM {
-                    display_name.to_string()
-                } else {
-                    format!("{prog}{PROGRAM_DELIMITER}{display_name}")
-                };
-                best = Some(NearbyPoint {
-                    coord_ref: coord,
-                    name: key.clone(),
-                    display,
-                    dist,
-                });
-            }
-        }
-    }
-    best
-}
-
-fn next_temp_point_name(used: &HashSet<String>) -> String {
-    for i in 1..10_000 {
-        let name = format!("Rec{i:03}");
-        if !used.contains(&name) {
-            return name;
-        }
-    }
-    format!("Rec{}", used.len() + 1)
-}
-
-fn click_action(button: RecordMouseButton, state: PressState) -> Action {
-    Action::new(ActionKind::Click {
-        button: MouseButton::parse(button.as_str()),
-        state,
-    })
-}
-
-fn key_action(key: &str, state: PressState) -> Action {
-    Action::new(ActionKind::Key {
-        key: key.to_string(),
-        state,
-    })
-}
-
-/// Move points that would be created from the live event stream (same distance
-/// rules as [`events_to_actions`]), for on-screen crosshairs while recording.
-#[cfg(any(test, feature = "native-runtime"))]
-fn live_record_points(events: &[MacroRecordEvent], t: &RecordThresholds) -> Vec<TempPoint> {
-    let compressed = compress_events(events);
-    let mut out = Vec::new();
-    let mut last_move: Option<(i32, i32)> = None;
-    let push = |out: &mut Vec<TempPoint>, last_move: &mut Option<(i32, i32)>, x: i32, y: i32| {
-        if *last_move == Some((x, y)) {
-            return;
-        }
-        let name = format!("Rec{:03}", out.len() + 1);
-        out.push(TempPoint {
-            original_name: name.clone(),
-            name,
-            x,
-            y,
-            save: true,
-            link_to: None,
-        });
-        *last_move = Some((x, y));
-    };
-    for ev in &compressed {
-        match ev {
-            MacroRecordEvent::MouseMove { x, y, .. }
-                if last_move.is_none_or(|(lx, ly)| {
-                    (x - lx).abs() >= t.move_min_px || (y - ly).abs() >= t.move_min_px
-                }) =>
-            {
-                push(&mut out, &mut last_move, *x, *y);
-            }
-            MacroRecordEvent::Button {
-                x,
-                y,
-                pressed: true,
-                ..
-            } => {
-                push(&mut out, &mut last_move, *x, *y);
-            }
-            _ => {}
-        }
-    }
-    out
-}
-
 /// Desktop pixels to mark while recording or reviewing.
 ///
 /// Drawn by the recording overlay as override-redirect / topmost windows.
 /// egui deferred viewports cannot be positioned on Wayland, so they stacked
 /// in a cascade down the middle of the screen.
-#[cfg(any(test, feature = "native-runtime"))]
-pub(crate) fn desktop_marker_points(
+pub fn desktop_marker_points(
     ui: &MacroRecordUi,
     bridge: &MacroRecordBridge,
     thresholds: &RecordThresholds,
@@ -1085,8 +607,11 @@ pub(crate) fn desktop_marker_points(
 
 #[cfg(test)]
 mod tests {
+    use super::convert::*;
     use super::*;
-    use eframe::egui;
+    use sqyre_domain::{ActionKind, PressState};
+    use sqyre_hotkeys::{MacroRecordEvent, RecordMouseButton};
+    use std::time::Instant;
 
     #[test]
     fn compress_keeps_last_move_before_click() {

@@ -27,7 +27,6 @@ mod test_scaffolding;
 mod hotkey_wake;
 #[cfg(all(target_os = "linux", feature = "native-runtime"))]
 mod linux_focused_keys;
-mod macro_record;
 #[cfg(feature = "native-runtime")]
 mod match_engine;
 #[cfg(feature = "native-runtime")]
@@ -77,7 +76,6 @@ use sqyre_ui::settings::SettingsUi;
 
 use app_backends::RunState;
 use eframe::egui;
-use macro_record::MacroRecordUi;
 use parking_lot::Mutex;
 use run_session::RunSession;
 use sqyre_hotkeys::{
@@ -96,6 +94,7 @@ use sqyre_ui::macro_yaml_builder::MacroYamlBuilderUi;
 use sqyre_ui::preview_tooltip::PreviewTooltipCache;
 use sqyre_ui::record::hotkey::HotkeyRecordUi;
 use sqyre_ui::record::key::KeyRecordUi;
+use sqyre_ui::record::macro_record::MacroRecordUi;
 use sqyre_ui::tree::state::TreeState;
 use std::sync::Arc;
 use workspace::Workspace;

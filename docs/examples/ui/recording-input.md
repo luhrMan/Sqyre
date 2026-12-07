@@ -19,9 +19,9 @@ Macro-action, hotkey-chord, single-key, and screen-click capture each own their 
 - the one where macro-action capture receives `a` then Esc → recording stops, the event list has no Esc, and the review actions include `a` but not Esc  
   `Test: crates/sqyre-hotkeys/src/macro_record.rs::records_keys_until_esc`  
   `Test: crates/sqyre-hotkeys/src/macro_record.rs::esc_stops_recording`  
-  `Test: crates/sqyre-app/src/macro_record.rs::macro_record_esc_finishes_resumes_and_omits_esc`
+  `Test: crates/sqyre-ui/src/record/macro_record/mod.rs::macro_record_esc_finishes_resumes_and_omits_esc`
 - the one where macro-action capture is cancelled → hotkeys resume, the UI closes, and no events remain  
-  `Test: crates/sqyre-app/src/macro_record.rs::macro_record_cancel_resumes_hotkeys`
+  `Test: crates/sqyre-ui/src/record/macro_record/mod.rs::macro_record_cancel_resumes_hotkeys`
 - the one where the hotkey dialog is open with an empty chord and Esc is pressed → the dialog closes and hotkeys resume  
   `Test: crates/sqyre-ui/src/record/hotkey.rs::esc_with_empty_chord_dismisses_and_resumes`
 - the one where Esc is held in the hotkey dialog → Esc joins the chord (`esc`) and a further Escape press does not dismiss  

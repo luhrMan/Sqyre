@@ -1,7 +1,6 @@
 //! Docs / screenshot helpers for in-memory demo app state.
 
 use crate::app_backends::RunState;
-use crate::macro_record::MacroRecordUi;
 #[cfg(feature = "native-runtime")]
 use crate::recording_overlay::RecordingOverlay;
 use crate::run_session::RunSession;
@@ -13,6 +12,7 @@ use sqyre_ui::macro_meta::MacroMetaUi;
 use sqyre_ui::preview_tooltip::PreviewTooltipCache;
 use sqyre_ui::record::hotkey::HotkeyRecordUi;
 use sqyre_ui::record::key::KeyRecordUi;
+use sqyre_ui::record::macro_record::MacroRecordUi;
 use sqyre_ui::settings::SettingsUi;
 
 use crate::tray;

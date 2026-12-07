@@ -151,10 +151,12 @@ impl SqyreApp {
                 preview_outline,
                 self.overlay.hidden_for_recording,
             );
-            let markers = crate::macro_record::desktop_marker_points(
+            let markers = sqyre_ui::record::macro_record::desktop_marker_points(
                 &self.macro_record,
                 &self.hotkey.macro_record_bridge,
-                &crate::macro_record::RecordThresholds::from_settings(self.settings_ui.settings()),
+                &sqyre_ui::record::macro_record::RecordThresholds::from_settings(
+                    self.settings_ui.settings(),
+                ),
             );
             self.overlay.recording_overlay.sync_point_markers(&markers);
             #[cfg(target_os = "android")]
