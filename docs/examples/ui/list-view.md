@@ -114,10 +114,10 @@ grouped trees (tag folders, program groups).
 - the one where the same entity appears under two groups (multi-tag macro) → each
   copy has its own row id and menu, and ↓ skips the copy
   `Test: crates/sqyre-ui/src/layout/list_view.rs::repeated_key_paints_once_per_group_and_keys_skip_the_copy`
-  `Test: crates/sqyre-ui/src/macro_list.rs::multi_tag_appears_under_each_leaf`
+  `Test: crates/sqyre-ui/src/macro_page/list.rs::multi_tag_appears_under_each_leaf`
 - the one where a macro tag header's key toggle is clicked → the tag joins the
   hotkey filter
-  `Test: crates/sqyre-ui/src/macro_list.rs::tag_hotkey_toggle_reports_a_click`
+  `Test: crates/sqyre-ui/src/macro_page/list.rs::tag_hotkey_toggle_reports_a_click`
 
 ## Questions
 
@@ -165,4 +165,4 @@ Lists to migrate and what each hand-rolls today:
 Shared pieces that exist and would be absorbed: `layout::list_selectable_row`,
 `layout::row_min_size`, `pickers::nav_list::paint_nav_rows`, `widgets::list_vacancy`,
 `widgets::search_field`, `widgets::response_context_menu` /
-`response_danger_menu`, `macro_meta::cmp_display_name`.
+`rect_danger_menu`, `macro_page::meta::cmp_display_name`.

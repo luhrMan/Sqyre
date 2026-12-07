@@ -22,7 +22,7 @@ Removing catalog entities or macros asks for confirm; Delete while typing never 
 - the one where Delete is pressed on a selected macro-tree action → action is removed immediately (no confirm)  
   `Test: crates/sqyre-app/tests/ui_interaction.rs::delete_key_removes_selected_macro_action`
 - the one where a confirm footer is right-aligned in a wide offered rect → row does not inflate the dialog  
-  `Test: crates/sqyre-ui/src/widgets/mod.rs::confirm_row_right_aligns_without_inflating_width`
+  `Test: crates/sqyre-ui/src/widgets/button_rows.rs::confirm_row_right_aligns_without_inflating_width`
 - the one where macro-list Delete opens the confirm and Enter removes the macro  
   `Test: crates/sqyre-app/tests/ui_interaction.rs::enter_confirms_macro_list_delete`
 

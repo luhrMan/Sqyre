@@ -13,7 +13,7 @@ One shared push-panel shell (top toolbar, collapsible left nav, middle, collapsi
 - Collapse/reopen controls live on the shared top bar's **bottom row** (`sqyre_ui::layout::sqyre_top_toolbar` panel toggles (app `app_shell` syncs + `persist_left_open`/`persist_right_open`); frameless, justified left/right); a collapsed side renders nothing (no strip). The right toggle has trailing space (not flush with the right edge).
   `Test: crates/sqyre-ui/src/layout/shell.rs::right_panel_toggle_has_trailing_space`
 - Navigation buttons are sqyre-lite **frameless** (no background) with hover + accessible name; panel nav lists are `ListView`s (icon + name rows, selected); page tabs are icon-only `sqyre_ui::widgets::sqyre_frameless_button_selected` (selected state on active tab) in a persistent bottom strip (`sqyre_ui::layout::shell::page_tabs`); shell toggles `◀`/`▶`.
-- **Right panel modular slots**: list in middle; search + add in panel-local top bar; data/status in bottom bar (macro list: `sqyre_ui::macro_list::MacroListPanel::paint_top` / `paint_list` / `paint_bottom`, intents applied by the app).
+- **Right panel modular slots**: list in middle; search + add in panel-local top bar; data/status in bottom bar (macro list: `sqyre_ui::macro_page::list::MacroListPanel::paint_top` / `paint_list` / `paint_bottom`, intents applied by the app).
 - **Left panel**: current-tab navigation sections; page-specific nav in middle + persistent page-tab strip in bottom.
 - Macro page (`Page::MacroPage`, `app_shell::macro_page`, `MacroRight`, `MacroCenter`); `app_top_row1_macro`.
 - No "Macros" button in the macro-page central toolbar; right-panel collapse toggle shows/hides the macro list.

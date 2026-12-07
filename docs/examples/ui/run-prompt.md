@@ -14,9 +14,9 @@ While a macro waits on Prompt, the main window shows one dialog whose sections m
 ## Examples
 
 - the one where every question draft is empty → Confirm stays gated (`is_ready` false)  
-  `Test: crates/sqyre-ui/src/run_prompt.rs::tests::prompt_confirm_stays_gated_until_drafts_ready`
+  `Test: crates/sqyre-ui/src/run/prompt.rs::tests::prompt_confirm_stays_gated_until_drafts_ready`
 - the one where Esc is pressed on the Prompt dialog → the worker receives cancel / stopped  
-  `Test: crates/sqyre-ui/src/run_prompt.rs::tests::prompt_dialog_esc_cancels`
+  `Test: crates/sqyre-ui/src/run/prompt.rs::tests::prompt_dialog_esc_cancels`
 
 
 ## Out of scope
