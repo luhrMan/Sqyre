@@ -19,7 +19,7 @@
 - the one where a view tip has narrow content → tip height stays well below the dialog constrain rect  
   `Test: crates/sqyre-app/tests/ui_interaction.rs::view_tip_hugs_narrow_content`
 - the one where the delay popup is open → width hugs the three delay rows  
-  `Test: crates/sqyre-app/src/ui_toolbar.rs::delay_popup_opens_from_timer_icon`
+  `Test: crates/sqyre-app/src/app_shell/toolbar.rs::delay_popup_opens_from_timer_icon`
 
 ## Questions
 

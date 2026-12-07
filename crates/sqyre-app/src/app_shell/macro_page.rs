@@ -18,7 +18,7 @@ impl ShellPage<SqyreApp> for MacroPageShell {
         prepare_right(app);
     }
     fn toolbar(&self, ui: &mut egui::Ui, app: &mut SqyreApp) {
-        crate::ui_toolbar::app_top_row1_macro(app, ui);
+        crate::app_shell::toolbar::app_top_row1_macro(app, ui);
     }
     fn left(&self) -> PanelSlots<'static, SqyreApp> {
         PanelSlots::middle(|ui: &mut egui::Ui, app: &mut SqyreApp| add_left(app, ui))
@@ -30,7 +30,7 @@ impl ShellPage<SqyreApp> for MacroPageShell {
         central(app, ui);
     }
     fn floating(&self, ui: &mut egui::Ui, app: &mut SqyreApp) {
-        crate::ui_toolbar::footer_floats(app, ui);
+        crate::app_shell::toolbar::footer_floats(app, ui);
     }
     fn finish(&self, app: &mut SqyreApp, right_open: bool) {
         if matches!(app.shell.macro_right, MacroRight::MacroList) {
@@ -42,7 +42,7 @@ impl ShellPage<SqyreApp> for MacroPageShell {
 pub fn add_left(app: &mut SqyreApp, ui: &mut egui::Ui) {
     // Page navigation lives in the persistent tab strip (bottom of left panel).
     // AI / YAML Macro builder triggers (moved from floating buttons).
-    crate::ui_toolbar::paint_builder_buttons(app, ui);
+    crate::app_shell::toolbar::paint_builder_buttons(app, ui);
 }
 
 /// Macro-page right panel: modular [`sqyre_ui::layout::PanelSlots`].
@@ -255,13 +255,13 @@ pub fn central(app: &mut SqyreApp, ui: &mut egui::Ui) {
     let mut force_openness = None;
     let mut stop = false;
     sqyre_ui::layout::show_overflow(ui, "editor_chrome", 0.7, |ui| {
-        if !crate::ui_toolbar::show_meta_and_hotkey(app) {
+        if !crate::app_shell::toolbar::show_meta_and_hotkey(app) {
             stop = true;
             return;
         }
         // The "Macros" toggle was removed: the shell's right-panel collapse
         // toggle (top bar) already shows/hides the macro list.
-        force_openness = crate::ui_toolbar::action_toolbar(app, ui, any_collapsed);
+        force_openness = crate::app_shell::toolbar::action_toolbar(app, ui, any_collapsed);
     });
     if stop {
         return;

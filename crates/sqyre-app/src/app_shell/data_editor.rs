@@ -11,7 +11,7 @@ pub struct DataEditorShell;
 
 impl ShellPage<SqyreApp> for DataEditorShell {
     fn toolbar(&self, ui: &mut egui::Ui, app: &mut SqyreApp) {
-        crate::ui_toolbar::app_top_row1_data_editor(app, ui);
+        crate::app_shell::toolbar::app_top_row1_data_editor(app, ui);
     }
     fn left(&self) -> PanelSlots<'static, SqyreApp> {
         PanelSlots::middle(|ui: &mut egui::Ui, app: &mut SqyreApp| add_left(app, ui))

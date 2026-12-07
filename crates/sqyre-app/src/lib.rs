@@ -67,7 +67,6 @@ mod tray;
 mod tree_clipboard;
 mod ui_macro_tree;
 mod ui_overlays;
-mod ui_toolbar;
 
 mod update;
 #[cfg(target_os = "windows")]

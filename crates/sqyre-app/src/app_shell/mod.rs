@@ -106,6 +106,7 @@ pub mod data_editor;
 pub mod macro_page;
 pub mod picker_panel;
 pub mod settings;
+pub mod toolbar;
 
 /// Persist a boolean layout-chrome flag on user gesture + save settings.
 fn persist_ui_bool(
@@ -200,11 +201,11 @@ pub fn show_panels(app: &mut crate::SqyreApp, ui: &mut egui::Ui) {
                 add_row1: Box::new(|ui, app| page.toolbar(ui, app)),
                 // permanent brand (top-left)
                 add_brand: Box::new(|ui, app| {
-                    crate::ui_toolbar::paint_brand_button(app, ui);
+                    crate::app_shell::toolbar::paint_brand_button(app, ui);
                 }),
                 // permanent window controls + update banner (top-right)
                 add_window_controls: Box::new(|ui, app| {
-                    crate::ui_toolbar::app_top_window(app, ui, undecorated)
+                    crate::app_shell::toolbar::app_top_window(app, ui, undecorated)
                 }),
                 ..sqyre_ui::layout::ToolbarSlots::empty()
             },

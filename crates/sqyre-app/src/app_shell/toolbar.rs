@@ -1,309 +1,83 @@
-//! Window top bar (brand / macro identity), footer (delay / hotkey / builders), and action chrome.
+//! Toolbar glue: builds [`sqyre_ui::toolbar`] contexts from the app and
+//! applies what they report.
 
 use crate::SqyreApp;
-use eframe::egui::{self, Color32};
-use sqyre_hotkeys::{format_hotkey, HotkeyTrigger};
+use eframe::egui;
 use sqyre_persist::CatalogView;
-use sqyre_ui::help_text as ht;
-use sqyre_ui::macro_meta::collect_macro_tag_completions;
-use sqyre_ui::model::action_pastel_color;
-use sqyre_ui::theme;
+use sqyre_ui::toolbar::{ActionToolbarCtx, BuilderIntent, IdentityCtx, UpdateBanner, UpdateIntent};
 use std::sync::atomic::Ordering;
 
-/// Compact toolbar control: icon glyph + hover label.
-pub fn toolbar_icon(ui: &mut egui::Ui, glyph: &str, tip: &str, enabled: bool) -> egui::Response {
-    toolbar_icon_colored(ui, glyph, tip, enabled, None)
+fn running(app: &SqyreApp) -> bool {
+    app.run_session.state.running.load(Ordering::SeqCst)
 }
 
-/// Compact toolbar control with an optional fixed glyph color.
-fn toolbar_icon_colored(
-    ui: &mut egui::Ui,
-    glyph: &str,
-    tip: &str,
-    enabled: bool,
-    color: Option<Color32>,
-) -> egui::Response {
-    ui.add_enabled(
-        enabled,
-        sqyre_ui::widgets::IconButton::new(glyph, tip, color),
-    )
-}
-
-/// Main page row-1 middle: macro identity (name + tags).
+/// Macro page row-1 middle: the selected macro's name and tags.
 pub(crate) fn app_top_row1_macro(app: &mut SqyreApp, ui: &mut egui::Ui) {
-    let running = app.run_session.state.running.load(Ordering::SeqCst);
-    if let Some(idx) = app.workspace.selected_macro_index() {
-        let mid_w = ui.available_width();
-        if mid_w > 1.0 {
-            ui.scope(|ui| {
-                ui.set_width(mid_w);
-                ui.with_layout(egui::Layout::left_to_right(egui::Align::Min), |ui| {
-                    paint_name_and_tags(app, ui, idx, !running);
-                });
-            });
-        }
-    }
-}
-
-/// Data Editor row-1 middle: screen-click + status banner.
-pub(crate) fn app_top_row1_data_editor(app: &mut SqyreApp, ui: &mut egui::Ui) {
-    if let Some(msg) = app.hotkey.screen_click.status_label() {
-        ui.colored_label(sqyre_ui::theme::tokens().accent, msg);
-        ui.ctx().request_repaint();
-    }
-    app.data_editor.status_banner.paint(ui);
-}
-
-/// Permanent window chrome populating the top-right of toolbar row 1.
-pub(crate) fn app_top_window(app: &mut SqyreApp, ui: &mut egui::Ui, undecorated: bool) {
-    if undecorated {
-        sqyre_ui::layout::window_frame::window_control_buttons(ui);
-    }
-    show_update_banner(app, ui);
-}
-
-/// Brand / command palette hit target at the top-left of the window.
-/// Hit size matches [`sqyre_ui::layout::pair_row_height`] (name/tag pair frames);
-/// hover/press/focus chrome comes from `sqyre_ui::widgets` shared icon chrome.
-/// While a macro runs the shield keeps its outline and the S becomes
-/// the animated trace spinner shared with overlay buttons and loading slots.
-pub(crate) fn paint_brand_button(app: &mut SqyreApp, ui: &mut egui::Ui) -> egui::Rect {
-    let running = app.run_session.state.running.load(Ordering::SeqCst);
-    #[cfg(feature = "native-runtime")]
-    let waking = sqyre_ports::pipewire_stream_waking();
-    #[cfg(not(feature = "native-runtime"))]
-    let waking = false;
-    let busy = running || waking;
-    let brand_tip = if waking {
-        ht::CAPTURE_WAKE
-    } else {
-        ht::TB_PALETTE
+    let Some(idx) = app.workspace.selected_macro_index() else {
+        return;
     };
-    let side = sqyre_ui::layout::pair_row_height(ui);
-    let (hit_rect, icon_resp) =
-        ui.allocate_exact_size(egui::Vec2::splat(side), egui::Sense::click());
-    let icon_resp = icon_resp
-        .on_hover_text(brand_tip)
-        .on_hover_cursor(egui::CursorIcon::PointingHand);
-    sqyre_ui::widgets::paint_icon_button_chrome(ui, hit_rect, &icon_resp);
-    sqyre_ui::widgets::paint_keyboard_focus_ring(ui, hit_rect, &icon_resp);
-    icon_resp.widget_info(|| {
-        egui::WidgetInfo::labeled(
-            egui::WidgetType::Button,
-            ui.is_enabled(),
-            if waking {
-                ht::CAPTURE_WAKE
-            } else {
-                sqyre_ports::APP_NAME
-            },
-        )
-    });
-    if busy {
-        // The shield stays; the S inside it becomes the trace spinner —
-        // drawn into a hollow cut by `sqyre_shell` at the S's exact
-        // viewBox region (`40.5 20.25 46.75 84` of the 128×128 shield).
-        let shell = app.assets.icon_cache.sqyre_shell(ui.ctx());
-        ui.painter().image(
-            shell.id(),
-            hit_rect,
-            egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
-            egui::Color32::WHITE,
-        );
-        let s_rect = egui::Rect::from_min_max(
-            hit_rect.min
-                + egui::vec2(
-                    hit_rect.width() * (40.5 / 128.0),
-                    hit_rect.height() * (20.25 / 128.0),
-                ),
-            hit_rect.min
-                + egui::vec2(
-                    hit_rect.width() * (87.25 / 128.0),
-                    hit_rect.height() * (104.25 / 128.0),
-                ),
-        );
-        sqyre_ui::widgets::paint_trace_spinner(ui, s_rect, sqyre_ui::theme::tokens().accent);
-        // Pace like the run-glow pulse — a bare request_repaint can be
-        // dropped on an idle window (see hotkey_wake), freezing the icon.
-        ui.ctx()
-            .request_repaint_after(sqyre_ui::widgets::SPINNER_TICK);
-    } else {
-        let tex = app.assets.icon_cache.sqyre_fallback(ui.ctx());
-        ui.painter().image(
-            tex.id(),
-            hit_rect,
-            egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
-            egui::Color32::WHITE,
-        );
-    }
-    if icon_resp.clicked() {
-        app.command_palette.open_palette();
-    }
-    hit_rect
-}
-
-/// Selected macro's name entry, tag field to its right, created tags below.
-fn paint_name_and_tags(app: &mut SqyreApp, ui: &mut egui::Ui, idx: usize, meta_enabled: bool) {
-    let validation_err = sqyre_validate::validate_macro(&app.workspace.macros[idx])
-        .err()
-        .map(|e| format!("Validation: {e}"));
-    // Left of the Name widget (same mid strip as name/tags).
-    if let Some(err) = &validation_err {
-        sqyre_ui::widgets::error_icon(ui, err);
-    }
-    app.workspace
-        .macro_meta
-        .sync_selection(idx, &app.workspace.macros[idx]);
-    let other_names: Vec<String> = app
-        .workspace
-        .macros
-        .iter()
-        .map(|m| m.name.clone())
-        .collect();
-    let all_tags = collect_macro_tag_completions(
-        &app.workspace.macros,
-        app.workspace
-            .catalog
-            .program_names()
-            .map(|name| name.as_str()),
-    );
-    let program_icons = app
-        .assets
-        .icon_cache
-        .program_name_icons(ui.ctx(), CatalogView::from(&app.workspace.catalog));
-    let m = &mut app.workspace.macros[idx];
-    let laid = app.workspace.macro_meta.paint_name_and_tags(
+    let enabled = !running(app);
+    let ws = &mut app.workspace;
+    let out = sqyre_ui::toolbar::paint_macro_identity(
         ui,
-        m,
-        &other_names,
-        &all_tags,
-        meta_enabled,
-        Some(&program_icons),
+        IdentityCtx {
+            macros: &mut ws.macros,
+            idx,
+            meta: &mut ws.macro_meta,
+            catalog: CatalogView::from(&ws.catalog),
+            icons: &mut app.assets.icon_cache,
+            enabled,
+        },
     );
-    if laid.mutations.persist {
+    if out.persist {
         app.persist_macro_at(idx);
     }
-    if let Some(new_name) = laid.mutations.rename_to {
+    if let Some(new_name) = out.rename_to {
         app.rename_selected_macro(new_name);
     }
 }
 
-/// Halo behind the Run / Stop button, painted into a slot reserved before the button.
-/// Pulses only when `animate`; otherwise it holds full strength so idle frames need no
-/// repaint.
-fn paint_run_glow(
-    ui: &egui::Ui,
-    slot: egui::layers::ShapeIdx,
-    rect: egui::Rect,
-    color: egui::Color32,
-    animate: bool,
-) {
-    let pulse = sqyre_ui::widgets::glow_pulse_if(ui, animate);
-    let rounding = ui.visuals().widgets.inactive.corner_radius;
-    let halo = sqyre_ui::widgets::glow_halo_shapes(rect, rounding, color, pulse);
-    ui.painter().set(slot, egui::Shape::Vec(halo));
+/// Data Editor row-1 middle: screen-click status + the editor's banner.
+pub(crate) fn app_top_row1_data_editor(app: &mut SqyreApp, ui: &mut egui::Ui) {
+    let screen_click = app.hotkey.screen_click.status_label();
+    app.data_editor.paint_toolbar(ui, screen_click.as_deref());
 }
 
-/// Run button that becomes a red-glowing Stop button while a macro runs, followed by a separator.
-///
-/// Macro run status (formerly a floating INFO icon) lives in this button's hover tip.
-fn paint_run_stop(app: &mut SqyreApp, ui: &mut egui::Ui, running: bool) {
-    let status = app.run_session.state.status.lock().clone();
-    let glow = (running || app.settings_ui.settings().ui.run_button_glow)
-        .then(|| ui.painter().add(egui::Shape::Noop));
-    let (icon, tip, color) = if running {
-        let action = format!(
-            "Stop (Esc). {} exits Sqyre (failsafe).",
-            sqyre_hotkeys::FAILSAFE_LABEL
-        );
-        let tip = if status.is_empty() {
-            action
-        } else {
-            format!("{status}\n\n{action}")
-        };
-        ("⏹", tip, theme::tokens().run_stop)
-    } else {
-        let tip = if status.is_empty() {
-            "Run".to_owned()
-        } else {
-            format!("{status}\n\nRun")
-        };
-        ("▶", tip, theme::tokens().run_start)
-    };
-    let button = toolbar_icon_colored(ui, icon, &tip, true, Some(color));
-    #[cfg(feature = "native-runtime")]
-    if running {
-        let (pressed, released, pos, focused) = ui.input(|i| {
-            (
-                i.pointer.any_pressed(),
-                i.pointer.any_released(),
-                i.pointer.interact_pos(),
-                i.focused,
-            )
-        });
-        if pressed || released {
-            let layer = pos.and_then(|p| ui.ctx().layer_id_at(p));
-            sqyre_ports::event_log(
-                "SQYRE_STOPBTN",
-                &[
-                    ("phase", if pressed { "press" } else { "release" }),
-                    ("pos", &format!("{pos:?}").replace(' ', "")),
-                    ("rect", &format!("{:?}", button.rect).replace(' ', "")),
-                    ("layer", &format!("{layer:?}").replace(' ', "")),
-                    (
-                        "btn_layer",
-                        &format!("{:?}", ui.layer_id()).replace(' ', ""),
-                    ),
-                    ("hovered", if button.hovered() { "yes" } else { "no" }),
-                    ("clicked", if button.clicked() { "yes" } else { "no" }),
-                    ("focused", if focused { "yes" } else { "no" }),
-                ],
-            );
-        }
-    }
-    if let Some(slot) = glow {
-        paint_run_glow(ui, slot, button.rect, color, running || button.hovered());
-    }
-    if button.clicked() {
-        if running {
-            app.request_stop();
-        } else {
-            app.start_macro(ui.ctx());
-        }
-    }
-    sqyre_ui::layout::section_separator(ui);
-}
-
-fn show_update_banner(app: &mut SqyreApp, ui: &mut egui::Ui) {
+/// Permanent window chrome populating the top-right of toolbar row 1.
+pub(crate) fn app_top_window(app: &mut SqyreApp, ui: &mut egui::Ui, undecorated: bool) {
     use crate::update::UpdateState;
-
-    if !app.update.show_banner() {
-        if let UpdateState::Ready { version } = &app.update.state {
-            let version = version.clone();
-            ui.horizontal(|ui| {
-                ui.colored_label(
-                    theme::tokens().success,
-                    format!("v{version} installed — restart to finish"),
-                );
-                if ui.small_button("Restart").clicked() {
-                    crate::update::restart_app(&mut app.lifecycle.instance_lock);
-                }
-            });
+    let banner = if app.update.show_banner() {
+        UpdateBanner::Available {
+            version: app.update.available_version().unwrap_or("?").to_owned(),
         }
-        return;
+    } else if let UpdateState::Ready { version } = &app.update.state {
+        UpdateBanner::Installed {
+            version: version.clone(),
+        }
+    } else {
+        UpdateBanner::Hidden
+    };
+    match sqyre_ui::toolbar::paint_window_chrome(ui, undecorated, &banner) {
+        Some(UpdateIntent::Restart) => crate::update::restart_app(&mut app.lifecycle.instance_lock),
+        Some(UpdateIntent::Download) => app.update.start_download(),
+        Some(UpdateIntent::Dismiss) => app.update.dismiss_banner(),
+        None => {}
     }
-    let version = app.update.available_version().unwrap_or("?").to_string();
-    ui.horizontal(|ui| {
-        ui.colored_label(
-            theme::tokens().success,
-            format!("Update available: v{version}"),
-        );
-        if ui.small_button("Download & install").clicked() {
-            app.update.start_download();
-        }
-        if ui.small_button("Dismiss").clicked() {
-            app.update.dismiss_banner();
-        }
-    });
+}
+
+/// Brand / command palette button at the top-left.
+pub(crate) fn paint_brand_button(app: &mut SqyreApp, ui: &mut egui::Ui) -> egui::Rect {
+    #[cfg(feature = "native-runtime")]
+    let waking = sqyre_ports::pipewire_stream_waking();
+    #[cfg(not(feature = "native-runtime"))]
+    let waking = false;
+    let running = running(app);
+    let (rect, clicked) =
+        sqyre_ui::toolbar::paint_brand_button(ui, &mut app.assets.icon_cache, running, waking);
+    if clicked {
+        app.command_palette.open_palette();
+    }
+    rect
 }
 
 /// Keep the selected-macro index valid before painting the action toolbar / tree.
@@ -313,225 +87,85 @@ pub fn show_meta_and_hotkey(app: &mut SqyreApp) -> bool {
     !app.workspace.macros.is_empty()
 }
 
-/// Returns `true` when the hotkey floater should close (record modal opened).
-fn paint_hotkey_controls(app: &mut SqyreApp, ui: &mut egui::Ui, idx: usize, running: bool) -> bool {
-    let mut dismiss_floater = false;
-    if sqyre_ui::widgets::record_icon_button(ui, "Record a global hotkey chord", !running).clicked()
-    {
-        app.hotkey_record.open(&app.run_session.macro_hotkeys);
-        // Record opens a separate modal — dismiss the floater so it does not
-        // linger under the recorder (nested-popups: parent closes when leaving).
-        dismiss_floater = true;
-    }
-    if toolbar_icon_colored(
-        ui,
-        egui_phosphor::regular::ERASER,
-        sqyre_ui::help::META_HOTKEY_CLEAR,
-        !running && !app.workspace.macros[idx].hotkey.is_empty(),
-        Some(theme::tokens().run_stop),
-    )
-    .clicked()
-    {
-        app.apply_hotkey_to_selected(Vec::new(), None);
-    }
-
-    let mut on_press =
-        HotkeyTrigger::parse(&app.workspace.macros[idx].hotkey_trigger) == HotkeyTrigger::Press;
-    let tip = if on_press {
-        sqyre_ui::help::META_HOTKEY_PRESS
-    } else {
-        sqyre_ui::help::META_HOTKEY_RELEASE
-    };
-    let toggled = ui
-        .add_enabled(
-            !running,
-            sqyre_ui::widgets::IconToggle::new(
-                &mut on_press,
-                tip,
-                egui_phosphor::regular::HAND_TAP,
-                egui_phosphor::fill::HAND_TAP,
-            ),
-        )
-        .changed();
-    if toggled {
-        let trigger = if on_press {
-            HotkeyTrigger::Press
-        } else {
-            HotkeyTrigger::Release
-        };
-        let chord = app.workspace.macros[idx].hotkey.clone();
-        app.apply_hotkey_to_selected(chord, Some(trigger));
-    }
-    dismiss_floater
-}
-
-/// Key icon that pops up the chord label and hotkey edit controls.
-fn paint_hotkey_menu(app: &mut SqyreApp, ui: &mut egui::Ui, idx: usize, running: bool) {
-    let resp = app.workspace.macro_meta.paint_hotkey_toggle(ui);
-    let hk_label = {
-        let m = &app.workspace.macros[idx];
-        if m.hotkey.is_empty() {
-            sqyre_domain::EMPTY_NOT_SET.to_string()
-        } else {
-            format_hotkey(&m.hotkey)
-        }
-    };
-    // Local open flag so the popup borrow does not overlap `&mut app` inside.
-    let mut open = app.workspace.macro_meta.hotkey_open;
-    let mut dismiss = false;
-    egui::Popup::from_response(&resp)
-        .id(egui::Id::new("macro_hotkey_popup"))
-        .kind(egui::PopupKind::Popup)
-        .align(egui::RectAlign::TOP_END)
-        .align_alternatives(&[
-            egui::RectAlign::TOP_START,
-            egui::RectAlign::TOP,
-            egui::RectAlign::LEFT_END,
-        ])
-        .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
-        .open_bool(&mut open)
-        .show(|ui| {
-            ui.horizontal(|ui| {
-                ui.weak(hk_label);
-                dismiss = paint_hotkey_controls(app, ui, idx, running);
-            });
-        });
-    if dismiss {
-        open = false;
-    }
-    app.workspace.macro_meta.hotkey_open = open;
-}
-
-/// AI + YAML Macro Builder triggers as separate buttons (not a dropdown),
-/// plus a third option returning the macro tree to the middle pane.
+/// Builder triggers + Macro tree in the macro page's left panel.
 pub fn paint_builder_buttons(app: &mut SqyreApp, ui: &mut egui::Ui) {
-    for entry in sqyre_ui::command_palette::builder_menu_entries() {
-        if ui
-            .add_enabled(true, egui::Button::new(&entry.label))
-            .clicked()
-        {
-            app.run_command(ui.ctx(), entry.kind);
-        }
-    }
     let tree_shown = crate::app_shell::macro_page::macro_center(app)
         == crate::app_shell::macro_page::MacroCenter::MacroTree;
-    if toolbar_icon(
-        ui,
-        egui_phosphor::regular::TREE_STRUCTURE,
-        "Macro tree",
-        tree_shown,
-    )
-    .clicked()
-    {
-        // Close any open builder so the macro tree appears in the middle.
-        app.macro_prompt_builder.open = false;
-        app.macro_yaml_builder.open = false;
-        debug_assert_eq!(
-            crate::app_shell::macro_page::macro_center(app),
-            crate::app_shell::macro_page::MacroCenter::MacroTree
-        );
+    match sqyre_ui::toolbar::paint_builder_buttons(ui, tree_shown) {
+        Some(BuilderIntent::Command(kind)) => app.run_command(ui.ctx(), kind),
+        Some(BuilderIntent::ShowTree) => {
+            app.macro_prompt_builder.open = false;
+            app.macro_yaml_builder.open = false;
+        }
+        None => {}
     }
 }
 
-/// Floating delay / hotkey / builder icons pinned to the central panel's
-/// bottom-right corner. Each opens a popup from its icon.
+/// Floating hotkey / delay icons over the macro tree.
 pub fn footer_floats(app: &mut SqyreApp, ui: &mut egui::Ui) {
     if app.workspace.macros.is_empty() {
         return;
     }
-    let running = app.run_session.state.running.load(Ordering::SeqCst);
+    let running = running(app);
     let idx = app.workspace.selected_macro_index().unwrap_or(0);
-    sqyre_ui::layout::float_bottom_right(ui, ui.clip_rect(), |ui| {
-        // Right-to-left: hotkey, delay (builder triggers live in the left panel).
-        paint_hotkey_menu(app, ui, idx, running);
-        let delay_out = app.workspace.macro_meta.paint_delay_control(
-            ui,
-            &mut app.workspace.macros[idx],
-            !running,
-        );
-        if delay_out.persist {
-            app.persist_macro_at(idx);
-        }
-        // Native: run status lives on the play/stop tip. Wasm has no run button,
-        // so keep the hoverable INFO glyph here for import/export messages.
-    });
+    let ws = &mut app.workspace;
+    let out = sqyre_ui::toolbar::paint_footer_floats(
+        ui,
+        &mut ws.macros[idx],
+        &mut ws.macro_meta,
+        running,
+    );
+    if out.record_hotkey {
+        app.hotkey_record.open(&app.run_session.macro_hotkeys);
+    }
+    if let Some((chord, trigger)) = out.set_hotkey {
+        app.apply_hotkey_to_selected(chord, trigger);
+    }
+    if out.persist {
+        app.persist_macro_at(idx);
+    }
 }
 
-/// Action chrome (run/stop, add/vars/clipboard/history/expand-or-collapse).
-/// `any_collapsed` comes from [`crate::ui_macro_tree::any_branch_collapsed`].
-/// Returns expand/collapse force.
+/// Action chrome over the macro tree. Returns expand/collapse force.
 pub fn action_toolbar(
     app: &mut SqyreApp,
     ui: &mut egui::Ui,
     any_collapsed: Option<bool>,
 ) -> Option<bool> {
-    let running = app.run_session.state.running.load(Ordering::SeqCst);
-    let mut force_openness: Option<bool> = None;
-    ui.horizontal_wrapped(|ui| {
-        paint_run_stop(app, ui, running);
-        let can_copy = app.can_copy_selection();
-        let can_paste = app.can_paste_clipboard();
-        let can_undo = app.can_undo();
-        let can_redo = app.can_redo();
-        use sqyre_ui::command_palette::CommandKind;
-        if toolbar_icon_colored(
-            ui,
-            "+",
-            "Add Action (Ctrl+A)",
-            !running,
-            Some(theme::tokens().run_start),
+    let status = app.run_session.state.status.lock().clone();
+    let out = sqyre_ui::toolbar::paint_action_toolbar(
+        ui,
+        ActionToolbarCtx {
+            running: running(app),
+            status: &status,
+            run_glow: app.settings_ui.settings().ui.run_button_glow,
+            can_copy: app.can_copy_selection(),
+            can_paste: app.can_paste_clipboard(),
+            can_undo: app.can_undo(),
+            can_redo: app.can_redo(),
+            any_collapsed,
+        },
+    );
+    match out.run {
+        Some(true) => app.start_macro(ui.ctx()),
+        Some(false) => app.request_stop(),
+        None => {}
+    }
+    if out.record
+        && app.macro_record.open(
+            &app.run_session.macro_hotkeys,
+            &app.hotkey.macro_record_bridge,
+            &mut app.workspace.catalog,
         )
-        .clicked()
-        {
-            app.run_command(ui.ctx(), CommandKind::OpenAddActionPicker);
+    {
+        if let Err(e) = app.workspace.persist_database() {
+            app.report_persist_failure("Save after record prep", &e.to_string());
         }
-        if sqyre_ui::widgets::record_icon_button(ui, "Record actions (Esc to finish)", !running)
-            .clicked()
-            && app.macro_record.open(
-                &app.run_session.macro_hotkeys,
-                &app.hotkey.macro_record_bridge,
-                &mut app.workspace.catalog,
-            )
-        {
-            if let Err(e) = app.workspace.persist_database() {
-                app.report_persist_failure("Save after record prep", &e.to_string());
-            }
-        }
-        // Light-theme variables pastel reads better as a glyph on dark chrome.
-        let vars_color = theme::rgba(action_pastel_color("setvariable", false));
-        if toolbar_icon_colored(ui, "x", "Variables", true, Some(vars_color)).clicked() {
-            app.run_command(ui.ctx(), CommandKind::OpenVariables);
-        }
-        sqyre_ui::layout::section_separator(ui);
-        if toolbar_icon(ui, "📄", "Copy (Ctrl+C)", can_copy && !running).clicked() {
-            app.run_command(ui.ctx(), CommandKind::CopySelection);
-        }
-        if toolbar_icon(ui, "✂", "Cut (Ctrl+X)", can_copy && !running).clicked() {
-            app.run_command(ui.ctx(), CommandKind::CutSelection);
-        }
-        if toolbar_icon(ui, "📋", "Paste (Ctrl+V)", can_paste && !running).clicked() {
-            app.run_command(ui.ctx(), CommandKind::PasteClipboard);
-        }
-        if toolbar_icon(ui, "↺", "Undo (Ctrl+Z)", can_undo && !running).clicked() {
-            app.run_command(ui.ctx(), CommandKind::UndoTree);
-        }
-        if toolbar_icon(ui, "↻", "Redo (Ctrl+Y)", can_redo && !running).clicked() {
-            app.run_command(ui.ctx(), CommandKind::RedoTree);
-        }
-        let expand = any_collapsed.unwrap_or(false);
-        let (glyph, tip) = if expand {
-            (egui_phosphor::regular::TREE_VIEW, "Expand all branches")
-        } else {
-            (
-                egui_phosphor::regular::SQUARE_SPLIT_VERTICAL,
-                "Collapse all branches",
-            )
-        };
-        if toolbar_icon(ui, glyph, tip, any_collapsed.is_some()).clicked() {
-            force_openness = Some(expand);
-        }
-    });
-    force_openness
+    }
+    if let Some(kind) = out.command {
+        app.run_command(ui.ctx(), kind);
+    }
+    out.force_openness
 }
 
 #[cfg(test)]

@@ -102,7 +102,7 @@ pub fn brand_spinner_sized(ui: &mut Ui, side: f32) -> Response {
     let glyph = egui::Rect::from_center_size(rect.center(), rect.size() * 0.92);
     paint_trace_spinner(ui, glyph, crate::theme::tokens().accent);
     // Animated — request_repaint_after, not a bare request_repaint, which can
-    // be dropped on an idle window and freeze the sweep (see ui_toolbar).
+    // be dropped on an idle window and freeze the sweep (see sqyre_ui::toolbar).
     ui.ctx().request_repaint_after(SPINNER_TICK);
     response
 }

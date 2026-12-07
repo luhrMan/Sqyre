@@ -310,6 +310,16 @@ impl DataEditor {
         }
     }
 
+    /// Toolbar middle: screen-click status (while armed) and the editor's
+    /// status banner.
+    pub fn paint_toolbar(&mut self, ui: &mut egui::Ui, screen_click: Option<&str>) {
+        if let Some(msg) = screen_click {
+            ui.colored_label(crate::theme::tokens().accent, msg);
+            ui.ctx().request_repaint();
+        }
+        self.status_banner.paint(ui);
+    }
+
     /// Shell right: entity list + list chrome for the active tab.
     pub fn paint_entities(
         &mut self,

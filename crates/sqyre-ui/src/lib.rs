@@ -50,6 +50,7 @@ pub mod run_prompt;
 pub mod settings;
 pub mod text;
 pub mod theme;
+pub mod toolbar;
 pub mod tree;
 pub mod variables_panel;
 pub mod vars;
