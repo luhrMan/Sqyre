@@ -5,9 +5,14 @@ use crate::icons::cache::IconCache;
 use egui;
 use sqyre_persist::CatalogView;
 
-/// Display options for [`coord_ref_field`]. Empty copy, color, truncation, and
-/// the clear eraser stay with the caller — those already differ per surface.
+/// What [`coord_ref_field`] edits and how it shows it. Empty copy, color,
+/// truncation, and the clear eraser stay with the caller — those already
+/// differ per surface.
 pub(crate) struct CoordRefFieldOpts<'a> {
+    /// Kind of reference the pick button opens the picker for.
+    pub kind: CoordKind,
+    /// Current reference; seeds the picker's selection.
+    pub value: &'a str,
     pub icon: &'a str,
     pub(crate) pick_tip: &'a str,
     pub display: &'a str,
@@ -22,17 +27,11 @@ pub(crate) struct CoordRefFieldOpts<'a> {
 }
 
 /// Pick button and optional clear eraser for one coordinate reference.
-#[expect(
-    clippy::too_many_arguments,
-    reason = "catalog paint + picker + opts; hover stays a trailing closure"
-)]
 pub(crate) fn coord_ref_field(
     ui: &mut egui::Ui,
     catalog: CatalogView<'_>,
     icons: &mut IconCache,
     picker: &mut ActivePicker,
-    kind: CoordKind,
-    value: &str,
     opts: CoordRefFieldOpts<'_>,
     hover: impl FnOnce(&mut egui::Ui, &egui::Response),
 ) -> bool {
@@ -43,9 +42,9 @@ pub(crate) fn coord_ref_field(
         |ui| {
             if crate::widgets::entity_pick_button(ui, opts.icon, opts.pick_tip).clicked() {
                 *picker = ActivePicker::Coord {
-                    kind,
+                    kind: opts.kind,
                     search: String::new(),
-                    value: value.to_string(),
+                    value: opts.value.to_string(),
                     cell_pick: None,
                     scroll_to_selection: true,
                 };

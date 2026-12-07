@@ -101,9 +101,9 @@ impl DataEditor {
                 catalog,
                 icons,
                 &mut self.prompts.window_picker,
-                CoordKind::Point,
-                &point_val,
                 crate::pickers::CoordRefFieldOpts {
+                    kind: CoordKind::Point,
+                    value: &point_val,
                     icon: crate::icons::POINT,
                     pick_tip: "Pick point…",
                     display,
@@ -230,9 +230,9 @@ impl DataEditor {
                             catalog,
                             icons,
                             &mut self.prompts.window_picker,
-                            CoordKind::SearchArea,
-                            &area_val,
                             crate::pickers::CoordRefFieldOpts {
+                                kind: CoordKind::SearchArea,
+                                value: &area_val,
                                 icon: crate::icons::SEARCH_AREA,
                                 pick_tip: "Pick search area…",
                                 display,

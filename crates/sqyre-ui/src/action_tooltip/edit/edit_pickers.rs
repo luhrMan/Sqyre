@@ -67,12 +67,14 @@ pub(super) fn point_picker_row(
 ) {
     coord_picker_row(
         ui,
-        crate::icons::POINT,
-        "Point",
-        h::MOVE_POINT,
+        CoordRow {
+            icon: crate::icons::POINT,
+            label: "Point",
+            help: h::MOVE_POINT,
+            kind: CoordKind::Point,
+        },
         paint,
         point,
-        CoordKind::Point,
         picker,
     );
 }
@@ -85,12 +87,14 @@ pub(super) fn search_area_picker_row(
 ) {
     coord_picker_row(
         ui,
-        crate::icons::SEARCH_AREA,
-        "Search area",
-        h::SEARCH_AREA,
+        CoordRow {
+            icon: crate::icons::SEARCH_AREA,
+            label: "Search area",
+            help: h::SEARCH_AREA,
+            kind: CoordKind::SearchArea,
+        },
         paint,
         area,
-        CoordKind::SearchArea,
         picker,
     );
 }
@@ -103,30 +107,40 @@ pub(super) fn cells_picker_row(
 ) {
     coord_picker_row(
         ui,
-        crate::icons::COLLECTION,
-        "Cells",
-        h::FOREACH_CELLS,
+        CoordRow {
+            icon: crate::icons::COLLECTION,
+            label: "Cells",
+            help: h::FOREACH_CELLS,
+            kind: CoordKind::SearchArea,
+        },
         paint,
         cells,
-        CoordKind::SearchArea,
         picker,
     );
 }
 
-#[expect(
-    clippy::too_many_arguments,
-    reason = "coord picker row: icon, label, help, paint context, and picker state"
-)]
+/// Fixed chrome of one coordinate picker row: what it picks and how it reads.
+#[derive(Clone, Copy)]
+pub(super) struct CoordRow {
+    pub icon: &'static str,
+    pub label: &'static str,
+    pub help: &'static str,
+    pub kind: CoordKind,
+}
+
 pub(super) fn coord_picker_row(
     ui: &mut egui::Ui,
-    icon: &str,
-    label: &str,
-    help_text: &str,
+    row: CoordRow,
     paint: &mut CatalogPaint<'_>,
     coord: &mut CoordinateRef,
-    kind: CoordKind,
     picker: &mut ActivePicker,
 ) {
+    let CoordRow {
+        icon,
+        label,
+        help: help_text,
+        kind,
+    } = row;
     let catalog = paint.catalog;
     let CatalogPaint {
         icons, previews, ..
@@ -146,9 +160,9 @@ pub(super) fn coord_picker_row(
         catalog,
         icons,
         picker,
-        kind,
-        coord.as_str(),
         pickers::CoordRefFieldOpts {
+            kind,
+            value: coord.as_str(),
             icon,
             pick_tip: &pick_tip,
             display,

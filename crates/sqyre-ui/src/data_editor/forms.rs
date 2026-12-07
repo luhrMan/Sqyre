@@ -409,9 +409,9 @@ impl DataEditor {
                 catalog,
                 icons,
                 &mut self.prompts.window_picker,
-                CoordKind::SearchArea,
-                &ref_val,
                 crate::pickers::CoordRefFieldOpts {
+                    kind: CoordKind::SearchArea,
+                    value: &ref_val,
                     icon: crate::icons::SEARCH_AREA,
                     pick_tip: "Pick search area or collection cell…",
                     display: reference.as_str(),
