@@ -59,7 +59,7 @@ pub(crate) fn glow_halo_shapes(
             egui::Shape::rect_filled(
                 rect.expand(expand),
                 glow_round,
-                egui::Color32::from_rgba_unmultiplied(color.r(), color.g(), color.b(), alpha),
+                crate::theme::with_alpha(color, alpha),
             )
         })
         .collect()

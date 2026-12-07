@@ -89,7 +89,7 @@ fn color_alpha_drag(ui: &mut egui::Ui, label: &str, color: &mut egui::Color32) {
         )
         .changed()
     {
-        *color = egui::Color32::from_rgba_unmultiplied(color.r(), color.g(), color.b(), alpha);
+        *color = crate::theme::with_alpha(*color, alpha);
     }
 }
 

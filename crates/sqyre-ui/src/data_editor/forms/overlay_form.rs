@@ -199,11 +199,8 @@ impl DataEditor {
                     |d| d.range(0..=255).speed(1),
                 );
                 if opacity != before {
-                    let c = self.drafts.overlay.icon_color;
-                    self.drafts.overlay.icon_color = egui::Color32::from_rgba_unmultiplied(
-                        c.r(),
-                        c.g(),
-                        c.b(),
+                    self.drafts.overlay.icon_color = crate::theme::with_alpha(
+                        self.drafts.overlay.icon_color,
                         opacity.clamp(0, 255) as u8,
                     );
                 }

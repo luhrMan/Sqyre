@@ -137,9 +137,10 @@ pub struct Tokens {
     pub(crate) viz_within: Color32,
 }
 
-/// `[r, g, b]` of `c` at alpha `a` (unmultiplied).
-fn with_alpha(c: Color32, a: u8) -> Color32 {
-    Color32::from_rgba_unmultiplied(c.r(), c.g(), c.b(), a)
+/// `c`'s color at unmultiplied alpha `a`, whatever `c`'s own alpha was.
+pub(crate) fn with_alpha(c: Color32, a: u8) -> Color32 {
+    let [r, g, b, _] = c.to_srgba_unmultiplied();
+    Color32::from_rgba_unmultiplied(r, g, b, a)
 }
 
 /// The palette for this frame. Cheap: build it where you paint.
@@ -280,5 +281,17 @@ mod tests {
         assert_eq!(t.danger_tint, with_alpha(t.danger, 45));
         assert_eq!(t.run_start_tint, with_alpha(t.run_start, 40));
         assert_eq!(t.run_stop_tint, with_alpha(t.run_stop, 40));
+    }
+
+    /// Re-alpha-ing a translucent color keeps its hue instead of darkening
+    /// the premultiplied channels.
+    #[test]
+    fn with_alpha_keeps_color_of_translucent_input() {
+        let c = Color32::from_rgba_unmultiplied(200, 100, 50, 128);
+        let out = with_alpha(with_alpha(c, 64), 255);
+        // 8-bit premultiplied storage rounds by a couple of steps at most.
+        for (got, want) in [(out.r(), 200), (out.g(), 100), (out.b(), 50)] {
+            assert!(got.abs_diff(want) <= 2, "{out:?} drifted from #C86432");
+        }
     }
 }
