@@ -12,7 +12,7 @@ One shared push-panel shell (top toolbar, collapsible left nav, middle, collapsi
   `Test: crates/sqyre-ui/src/layout/shell.rs::side_frac_limits_are_20_percent_to_45_percent`
 - Collapse/reopen controls live on the shared top bar's **bottom row** (`sqyre_ui::layout::sqyre_top_toolbar` panel toggles (app `app_shell` syncs + `persist_left_open`/`persist_right_open`); frameless, justified left/right); a collapsed side renders nothing (no strip). The right toggle has trailing space (not flush with the right edge).
   `Test: crates/sqyre-ui/src/layout/shell.rs::right_panel_toggle_has_trailing_space`
-- Navigation buttons are sqyre-lite **frameless** (no background) with hover + accessible name; panel nav lists are `ListView`s (icon + name rows, selected); page tabs are icon-only `sqyre_ui::widgets::sqyre_frameless_button_selected` (selected state on active tab) in a persistent bottom strip (`sqyre_ui::layout::shell::page_tabs`); shell toggles `◀`/`▶`.
+- Navigation buttons are sqyre-lite **frameless** (no background) with hover + accessible name; panel nav lists are `ListView`s (icon + name rows, selected); page tabs are icon-only `widgets::Button::icon(..).selected(..)` (selected state on active tab) in a persistent bottom strip (`sqyre_ui::layout::shell::page_tabs`); shell toggles `◀`/`▶`.
 - **Right panel modular slots**: list in middle; search + add in panel-local top bar; data/status in bottom bar (macro list: `sqyre_ui::macro_page::list::MacroListPanel::paint_top` / `paint_list` / `paint_bottom`, intents applied by the app).
 - **Left panel**: current-tab navigation sections; page-specific nav in middle + persistent page-tab strip in bottom.
 - Macro page (`Page::MacroPage`, `app_shell::macro_page`, `MacroRight`, `MacroCenter`); `app_top_row1_macro`.
@@ -52,7 +52,7 @@ One shared push-panel shell (top toolbar, collapsible left nav, middle, collapsi
   `Test: crates/sqyre-app/src/app_shell/mod.rs::collapsed_side_renders_nothing_and_middle_grows`
 - the one where the active page tab shows it is selected
   `Test: crates/sqyre-app/src/app_shell/mod.rs::page_tab_active_tab_is_selected`
-  `Test: crates/sqyre-ui/src/widgets/nav.rs::frameless_button_selected_paints_active_state`
+  `Test: crates/sqyre-ui/src/widgets/button.rs::selected_icon_paints_active_state`
 - the one where the main page is the macro page
   `Test: crates/sqyre-app/src/app_shell/mod.rs::macro_page_is_the_default_and_only_macro_view_name`
 - the one where no "Macros" button is painted; the collapse toggle shows/hides the macro list
