@@ -3,7 +3,7 @@
 //! Draw methods return the user's decision; [`super::DataEditor`] applies it, so this
 //! module never imports the editor and can be exercised with a bare `egui::Context`.
 
-use crate::data_editor_preview::variant_display_label;
+use crate::data_editor::preview::variant_display_label;
 use crate::icons::cache::IconCache;
 use crate::layout::ViewportScaleEvent;
 use crate::pickers::ActivePicker;

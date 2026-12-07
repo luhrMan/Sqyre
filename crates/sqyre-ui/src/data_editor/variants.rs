@@ -35,7 +35,7 @@ pub(crate) enum ScreenCapNameError {
 
 use super::helpers::{parse_i32, unique_name};
 use super::{DataEditor, DataEditorCtx, EditorTab, PendingConfirm};
-use crate::data_editor_preview::{
+use crate::data_editor::preview::{
     fit_panel, fit_thumbnail, pixel_size_text, variant_display_label, variant_name_from_path,
 };
 use crate::file_pick::PickPurpose;
@@ -710,9 +710,11 @@ impl DataEditor {
         catalog: CatalogView<'_>,
         program: &str,
         name: &str,
-    ) -> Result<(), crate::collection_capture::CollectionCaptureError> {
+    ) -> Result<(), crate::data_editor::collection_capture::CollectionCaptureError> {
         if crate::host::get().has_capture() {
-            use crate::collection_capture::{capture_search_area_to_png, search_area_capture_job};
+            use crate::data_editor::collection_capture::{
+                capture_search_area_to_png, search_area_capture_job,
+            };
             use std::sync::mpsc;
             use std::thread;
 
@@ -726,9 +728,9 @@ impl DataEditor {
             thread::spawn(move || {
                 let result = (|| {
                     let mut capturer = crate::host::get().open_capturer().map_err(|e| {
-                        crate::collection_capture::CollectionCaptureError::Capture(format!(
-                            "collection capture: {e}"
-                        ))
+                        crate::data_editor::collection_capture::CollectionCaptureError::Capture(
+                            format!("collection capture: {e}"),
+                        )
                     })?;
                     capture_search_area_to_png(
                         capturer.as_mut(),

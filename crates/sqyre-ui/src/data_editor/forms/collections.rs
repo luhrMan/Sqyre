@@ -5,7 +5,7 @@
 use super::super::DataEditor;
 use super::*;
 use crate::data_editor::form_fields::AtlasMember;
-use crate::data_editor_preview::{AtlasMemberMenuAction, AtlasPreviewMember};
+use crate::data_editor::preview::{AtlasMemberMenuAction, AtlasPreviewMember};
 use sqyre_domain::{AtlasMemberId, AtlasMemberKind};
 use sqyre_persist::{CatalogView, UserSettings};
 
@@ -344,7 +344,7 @@ fn paint_atlas_member_row(
         member.name.as_str(),
     ));
     let action = crate::widgets::rect_context_menu(ui, menu_id, rect, Some(&resp), |ui| {
-        crate::data_editor_preview::atlas_member_menu(ui, member.enabled)
+        crate::data_editor::preview::atlas_member_menu(ui, member.enabled)
     })
     .flatten();
     (resp, action)

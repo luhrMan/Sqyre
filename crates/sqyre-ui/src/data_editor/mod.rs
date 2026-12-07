@@ -1,5 +1,6 @@
 //! Data Editor shell surface: Programs (Overlay) / Items (Masks) / Coordinates / Tools.
 
+pub(crate) mod collection_capture;
 mod dialogs;
 pub(crate) mod form_fields;
 mod form_state;
@@ -12,6 +13,7 @@ mod match_check;
 pub mod nav;
 mod overlay;
 mod persist;
+pub(crate) mod preview;
 mod preview_state;
 mod running_programs;
 mod tabs;

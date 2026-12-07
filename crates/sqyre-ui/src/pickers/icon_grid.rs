@@ -88,12 +88,12 @@ fn paint_item_icon_tooltip(
                     0.0,
                     None,
                 );
-                let variant = crate::data_editor_preview::variant_name_from_path(path, item_key);
+                let variant = crate::data_editor::preview::variant_name_from_path(path, item_key);
                 ui.label(
                     egui::RichText::new(format!(
                         "{}  {}",
-                        crate::data_editor_preview::variant_display_label(&variant),
-                        crate::data_editor_preview::pixel_size_text(tw as i32, th as i32)
+                        crate::data_editor::preview::variant_display_label(&variant),
+                        crate::data_editor::preview::pixel_size_text(tw as i32, th as i32)
                     ))
                     .small(),
                 );

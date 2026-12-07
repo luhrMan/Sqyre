@@ -1,5 +1,5 @@
 use super::types::{CellDrag, CollectionCellPick};
-use crate::data_editor_preview::paint_grid_overlay_painter;
+use crate::data_editor::preview::paint_grid_overlay_painter;
 use crate::help::chrome as ht;
 use crate::icons::cache::IconCache;
 use crate::theme::tokens;
@@ -8,7 +8,7 @@ use egui::{self, Color32, Pos2, Sense, Vec2};
 use sqyre_persist::CatalogView;
 
 fn fit_panel(w: f32, h: f32) -> Vec2 {
-    crate::data_editor_preview::fit_panel(w, h)
+    crate::data_editor::preview::fit_panel(w, h)
 }
 
 /// Interactive collection image + rows×cols overlay.

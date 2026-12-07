@@ -8,7 +8,8 @@ use super::running_programs::RunningProgramsRx;
 /// Collection-image capture+save job polled each frame.
 pub(super) struct CollectionCapturePending {
     pub path: PathBuf,
-    pub rx: mpsc::Receiver<Result<(), crate::collection_capture::CollectionCaptureError>>,
+    pub rx:
+        mpsc::Receiver<Result<(), crate::data_editor::collection_capture::CollectionCaptureError>>,
 }
 
 /// ScreenCap / collection / running-program jobs and related one-shot flags.

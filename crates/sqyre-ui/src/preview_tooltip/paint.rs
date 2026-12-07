@@ -106,7 +106,7 @@ pub(super) fn paint_preview(
         ui.label(
             egui::RichText::new(format!(
                 "Preview {}",
-                crate::data_editor_preview::pixel_size_text(tw as i32, th as i32)
+                crate::data_editor::preview::pixel_size_text(tw as i32, th as i32)
             ))
             .weak()
             .small(),
@@ -252,7 +252,7 @@ pub(super) fn paint_preview_panel_image(
             egui::Color32::WHITE,
         );
         paint_blinking_marker(&painter, content, marker);
-        crate::data_editor_preview::paint_preview_frame(&painter, viewport);
+        crate::data_editor::preview::paint_preview_frame(&painter, viewport);
     }
     let _ = image_view::handle_pan_drag(&resp, viewport, image_size, view);
     viewport
@@ -275,9 +275,9 @@ pub(super) fn paint_preview_panel_placeholder(
     if err == CAPTURE_PENDING {
         paint_wake_spinner(ui, rect);
     } else {
-        crate::data_editor_preview::attach_preview_error_icon(ui, rect, err);
+        crate::data_editor::preview::attach_preview_error_icon(ui, rect, err);
     }
-    crate::data_editor_preview::paint_preview_frame(ui.painter(), rect);
+    crate::data_editor::preview::paint_preview_frame(ui.painter(), rect);
     rect
 }
 

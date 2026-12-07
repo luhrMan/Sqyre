@@ -8,8 +8,8 @@ pub(crate) use heatmap::{closeness_percent, scores_to_heatmap_rgba, HeatmapStamp
 pub(crate) use heatmap::{heatmap_hover_allowed, hover_at_image};
 pub(crate) use paint::paint_heatmap_overlay;
 
+use crate::data_editor::preview::variant_display_label;
 use crate::data_editor::EditorTab;
-use crate::data_editor_preview::variant_display_label;
 use crate::icons::variants::variant_path;
 use crate::match_engine::{MatchEngine, MatchRequest};
 use crate::preview_tooltip::{PanelMatchSource, PreviewTooltipCache};

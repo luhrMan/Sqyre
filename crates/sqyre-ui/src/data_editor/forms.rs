@@ -13,7 +13,7 @@ use super::helpers::{
     collect_program_item_tags, form_absolute_xy, form_coord_literal, form_desktop_area, parse_i32,
 };
 use super::{DataEditor, EditorTab};
-use crate::data_editor_preview::{
+use crate::data_editor::preview::{
     paint_preview_coord_chip, paint_preview_floaters, paint_search_area_preview_sizes,
     paint_zoomable_atlas_preview, show_file_hover, CardinalEdge, RecordFloater,
 };
@@ -434,7 +434,7 @@ impl DataEditor {
             ..
         } = ctx;
         if crate::host::get().has_capture() {
-            use crate::data_editor_preview::variant_display_label;
+            use crate::data_editor::preview::variant_display_label;
             use crate::pickers::CoordKind;
             use crate::widgets::match_settings;
             use sqyre_domain::CoordinateRef;

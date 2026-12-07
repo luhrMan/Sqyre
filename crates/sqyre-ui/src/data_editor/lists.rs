@@ -3,7 +3,7 @@
 use super::nav::ListCache;
 use super::tabs::SearchScope;
 use super::{DataEditor, EditorTab};
-use crate::data_editor_preview::show_file_hover;
+use crate::data_editor::preview::show_file_hover;
 use crate::editor_programs::{
     default_editor_program, editor_program_names, is_editor_listed_program,
 };

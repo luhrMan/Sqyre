@@ -569,10 +569,10 @@ impl PreviewTooltipCache {
         };
         let key = format!("panel:sa:{left}:{top}:{right}:{bottom}");
         let caption =
-            match crate::data_editor_preview::exclusive_pixel_size(left, top, right, bottom) {
+            match crate::data_editor::preview::exclusive_pixel_size(left, top, right, bottom) {
                 Some((w, h)) => format!(
                     "Left: {left}, Top: {top}, Right: {right}, Bottom: {bottom}\n· area {}",
-                    crate::data_editor_preview::pixel_size_text(w, h)
+                    crate::data_editor::preview::pixel_size_text(w, h)
                 ),
                 None => format!("Left: {left}, Top: {top}, Right: {right}, Bottom: {bottom}"),
             };

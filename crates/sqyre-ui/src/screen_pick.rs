@@ -361,7 +361,7 @@ pub fn paint_shot_panel(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui, f32))
         ui.set_max_width(combo_w);
         add(ui, combo_w);
     });
-    crate::data_editor_preview::paint_preview_frame(ui.painter(), rect);
+    crate::data_editor::preview::paint_preview_frame(ui.painter(), rect);
     rect
 }
 
