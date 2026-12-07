@@ -136,7 +136,13 @@ impl PreviewTooltipCache {
                 // Recapture without dropping the visible frame. Sync platforms may
                 // finish immediately — prefer that result; otherwise keep `ready`.
                 let fresh = refresh.waits_for_fresh_frame();
-                match self.spawn_capture(ctx, key, caption, coords, max_dim, keep_region, fresh) {
+                let req = CaptureRequest {
+                    coords,
+                    max_dim,
+                    keep_region,
+                    fresh,
+                };
+                match self.spawn_capture(ctx, key, caption, req) {
                     Ok(fresh) => return Ok(fresh),
                     Err(_) => return Ok(ready),
                 }
@@ -152,8 +158,13 @@ impl PreviewTooltipCache {
             self.failures.remove(key);
         }
 
-        let fresh = refresh.waits_for_fresh_frame();
-        self.spawn_capture(ctx, key, caption, coords, max_dim, keep_region, fresh)
+        let req = CaptureRequest {
+            coords,
+            max_dim,
+            keep_region,
+            fresh: refresh.waits_for_fresh_frame(),
+        };
+        self.spawn_capture(ctx, key, caption, req)
     }
 
     fn ready_from_entry(&mut self, key: &str) -> Option<ReadyPreview> {
@@ -167,20 +178,14 @@ impl PreviewTooltipCache {
         Some(ready)
     }
 
-    #[expect(
-        clippy::too_many_arguments,
-        reason = "capture spawn needs key/caption/coords plus dim and freshness flags"
-    )]
     fn spawn_capture(
         &mut self,
         ctx: &egui::Context,
         key: &str,
         caption: &str,
-        coords: PreviewCoords,
-        max_dim: u32,
-        keep_region: bool,
-        fresh: bool,
+        req: CaptureRequest,
     ) -> Result<ReadyPreview, PreviewError> {
+        let coords = req.coords;
         if self.pending.contains_key(key) {
             ctx.request_repaint();
             return Err(PreviewError::Pending);
@@ -194,10 +199,10 @@ impl PreviewTooltipCache {
         #[cfg(target_os = "windows")]
         {
             mark_site("preview:capture_sync");
-            match capture_preview(capturer.as_ref(), coords, max_dim, fresh, keep_region) {
+            match capture_preview(capturer.as_ref(), req) {
                 Ok(captured) => {
                     self.failures.remove(key);
-                    self.finish_texture(ctx, key, caption, coords, captured, keep_region)
+                    self.finish_texture(ctx, key, caption, coords, captured, req.keep_region)
                 }
                 Err(e) => {
                     let no_saved = matches!(e, CaptureError::NoSavedScreen);
@@ -223,13 +228,7 @@ impl PreviewTooltipCache {
         {
             let (tx, rx) = std::sync::mpsc::channel();
             thread::spawn(move || {
-                let _ = tx.send(capture_preview(
-                    capturer.as_ref(),
-                    coords,
-                    max_dim,
-                    fresh,
-                    keep_region,
-                ));
+                let _ = tx.send(capture_preview(capturer.as_ref(), req));
             });
             self.pending.insert(
                 key.to_string(),
@@ -371,13 +370,28 @@ impl PreviewTooltipCache {
     }
 }
 
+/// What one preview capture grabs, at what size, and how.
+#[derive(Clone, Copy)]
+struct CaptureRequest {
+    coords: PreviewCoords,
+    /// Longest edge of the downscaled preview.
+    max_dim: u32,
+    /// Also keep the full-res region (panel match source).
+    keep_region: bool,
+    /// Wait for a frame newer than the last one.
+    fresh: bool,
+}
+
 fn capture_preview(
     capturer: &dyn PreviewCapturer,
-    coords: PreviewCoords,
-    max_dim: u32,
-    fresh: bool,
-    keep_region: bool,
+    req: CaptureRequest,
 ) -> Result<CapturedPreview, CaptureError> {
+    let CaptureRequest {
+        coords,
+        max_dim,
+        keep_region,
+        fresh,
+    } = req;
     let capture_rect = |bounds: DesktopRect| capturer.capture_rect(bounds, fresh);
     let vb = capturer.virtual_bounds()?;
     match coords {
