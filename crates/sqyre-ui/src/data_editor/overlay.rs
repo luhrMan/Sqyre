@@ -169,46 +169,40 @@ impl DataEditor {
         let current = self.drafts.overlay.icon.clone();
         let mut open = true;
         let mut close = false;
-        // Bounds only (no Window scroll). `fill_resize_body` pins content to the
-        // Resize region so fill widgets cannot ratchet/lock the window size.
-        // Salt bump drops huge sizes persisted from earlier ratchets.
         let constrain = crate::layout::dialog_constrain_rect(ctx).size();
+        // Salt bump drops huge sizes persisted from earlier ratchets.
         let picker_id = egui::Id::new(("overlay_icon_picker", "resize_v4"));
-        // When viewport-scaling, skip the tighter max override so the one-frame
-        // min==max clamp from fit_dialog_popup is not widened/undone.
-        let window = crate::layout::fit_dialog_popup(
-            egui::Window::new("Choose overlay icon")
-                .open(&mut open)
-                .collapsible(false)
-                .resizable(true)
-                .default_size([420.0, 480.0])
-                .min_size(crate::layout::FLOATER_MIN_MODAL)
-                .default_pos(egui::pos2(120.0, 80.0)),
+        crate::layout::show_floater(
             ctx,
-            picker_id,
-            pending_scale,
+            crate::layout::FloaterOpts::panel(
+                "Choose overlay icon",
+                picker_id,
+                &mut open,
+                crate::layout::FLOATER_MIN_MODAL,
+                [420.0, 480.0],
+                pending_scale,
+            )
+            .collapsible(false)
+            .default_pos(egui::pos2(120.0, 80.0))
+            .max_size(egui::vec2(constrain.x.min(720.0), constrain.y.min(900.0)))
+            .escape_closes(true),
+            |ui| {
+                let body = ui
+                    .scope(|ui| {
+                        crate::help::label(ui, egui_phosphor::regular::SMILEY, "Icons");
+                        if let Some(id) = overlay_icons::show_icon_picker_grid(
+                            ui,
+                            &current,
+                            &mut self.prompts.overlay_icon_search,
+                        ) {
+                            self.drafts.overlay.icon = id.to_string();
+                            close = true;
+                        }
+                    })
+                    .response;
+                crate::help::tip(body, crate::help::DE_OVERLAY_ICON_PICKER);
+            },
         );
-        let window = if pending_scale.is_some() {
-            window
-        } else {
-            // Cap below full screen so a layout bug cannot fill the monitor.
-            window.max_size(egui::vec2(constrain.x.min(720.0), constrain.y.min(900.0)))
-        };
-        window.show(ctx, |ui| {
-            let body = crate::layout::fill_resize_body(ui, |ui| {
-                crate::help::label(ui, egui_phosphor::regular::SMILEY, "Icons");
-                if let Some(id) = overlay_icons::show_icon_picker_grid(
-                    ui,
-                    &current,
-                    &mut self.prompts.overlay_icon_search,
-                ) {
-                    self.drafts.overlay.icon = id.to_string();
-                    close = true;
-                }
-            });
-            crate::help::tip(body, crate::help::DE_OVERLAY_ICON_PICKER);
-            close |= crate::widgets::consume_escape(ui);
-        });
         if !open || close {
             self.prompts.overlay_icon_picker_for = None;
         }

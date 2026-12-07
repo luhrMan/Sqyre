@@ -369,6 +369,10 @@ pub(crate) struct FloaterOpts<'a> {
     pub order: Option<egui::Order>,
     pub anchor: Option<(egui::Align2, egui::Vec2)>,
     pub(crate) default_pos: Option<egui::Pos2>,
+    /// Cap below the dialog bounds so a layout bug cannot fill the monitor.
+    /// Not applied on a viewport-resize frame, where [`fit_dialog_popup`]
+    /// pins the size.
+    pub(crate) max_size: Option<egui::Vec2>,
     /// When true, [`consume_escape`] after the body clears `*open`.
     pub(crate) escape_closes: bool,
 }
@@ -397,6 +401,7 @@ impl<'a> FloaterOpts<'a> {
             order: None,
             anchor: None,
             default_pos: None,
+            max_size: None,
             escape_closes: false,
         }
     }
@@ -413,6 +418,16 @@ impl<'a> FloaterOpts<'a> {
 
     pub(crate) fn default_pos(mut self, pos: egui::Pos2) -> Self {
         self.default_pos = Some(pos);
+        self
+    }
+
+    pub(crate) fn max_size(mut self, size: egui::Vec2) -> Self {
+        self.max_size = Some(size);
+        self
+    }
+
+    pub(crate) fn escape_closes(mut self, closes: bool) -> Self {
+        self.escape_closes = closes;
         self
     }
 }
@@ -441,6 +456,7 @@ pub(crate) fn show_floater(
         order,
         anchor,
         default_pos,
+        max_size,
         escape_closes,
     } = opts;
 
@@ -462,8 +478,12 @@ pub(crate) fn show_floater(
         window = window.default_pos(pos);
     }
 
+    let mut window = fit_dialog_popup(window, ctx, id, pending_scale);
+    if let (Some(max), None) = (max_size, pending_scale) {
+        window = window.max_size(max);
+    }
     let mut escaped = false;
-    fit_dialog_popup(window, ctx, id, pending_scale).show(ctx, |ui| {
+    window.show(ctx, |ui| {
         if fill_body {
             fill_resize_body(ui, add_contents);
         } else {

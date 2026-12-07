@@ -558,21 +558,19 @@ impl AddActionPicker {
             matches!(&self.tip, Some(DefaultsTip::Edit(edit)) if edit.save_enabled());
 
         let edit_id = default_edit_id(&type_key);
-        crate::layout::fit_dialog_popup(
-            egui::Window::new(format!("Default: {label}"))
-                .open(&mut open)
-                .title_bar(true)
-                .collapsible(false)
-                .resizable(true)
-                .default_pos(anchor + Vec2::new(8.0, 0.0))
-                .default_size([340.0, 360.0])
-                .min_size(crate::layout::FLOATER_MIN_COMPACT),
+        crate::layout::show_floater(
             ctx,
-            edit_id,
-            *pending_scale,
-        )
-        .show(ctx, |ui| {
-            crate::layout::fill_resize_body(ui, |ui| {
+            crate::layout::FloaterOpts::panel(
+                format!("Default: {label}"),
+                edit_id,
+                &mut open,
+                crate::layout::FLOATER_MIN_COMPACT,
+                [340.0, 360.0],
+                *pending_scale,
+            )
+            .collapsible(false)
+            .default_pos(anchor + Vec2::new(8.0, 0.0)),
+            |ui| {
                 match paint_action_edit_header(
                     ui,
                     label,
@@ -616,8 +614,8 @@ impl AddActionPicker {
                         paint_edit_fields(ui, &mut edit.draft, &mut edit.picker, &mut fields);
                     }
                 });
-            });
-        });
+            },
+        );
 
         if !open || cancel {
             self.tip = None;
