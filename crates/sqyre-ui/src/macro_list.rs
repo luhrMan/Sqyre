@@ -8,7 +8,7 @@ use crate::icon_cache::IconCache;
 use crate::layout::{ListRow, ListView, RowBadge};
 use crate::widgets::status_banner::{StatusBanner, PREFIX_LOAD_ERROR, PREFIX_SAVE_ERROR};
 use crate::widgets::tags::{
-    filters_cover_path, normalize_tag_path, program_icon_for_tag, tag_pill, tag_pill_width,
+    filters_cover_path, normalize_tag_path, program_icon_for_tag, tag_pill,
 };
 use sqyre_domain::Macro;
 use sqyre_hotkeys::format_hotkey;
@@ -197,7 +197,7 @@ fn paint_hotkey_tag_footer(
     }
     let program_icons = icons.program_name_icons(ui.ctx(), catalog);
     let pill_w = |ui: &egui::Ui, text: &str| {
-        tag_pill_width(
+        crate::widgets::pill::pill_width(
             ui,
             text,
             program_icon_for_tag(Some(&program_icons), text).is_some(),
@@ -256,7 +256,8 @@ fn paint_hotkey_tag_footer(
                 .collect::<Vec<_>>()
                 .join(", ");
             let tip = format!("{overflow} more: {hidden}");
-            if ui.cursor().left() + tag_pill_width(ui, &count, false) <= row_right {
+            if ui.cursor().left() + crate::widgets::pill::pill_width(ui, &count, false) <= row_right
+            {
                 tag_pill(ui, &count, None).on_hover_text(tip);
             } else {
                 header.on_hover_text(tip);

@@ -1,6 +1,7 @@
 //! Removable tag chips with draft entry and completion suggestions.
 
 use crate::help_text as ht;
+use crate::widgets::pill::{paint_pill_icon, pill_height, pill_width, Pill, PILL_ICON_GAP};
 use egui::{self, Key, Modifiers, PopupCloseBehavior, RectAlign, Sense};
 use std::collections::HashMap;
 
@@ -9,9 +10,6 @@ const TAG_SUGGEST_POPUP_HEIGHT: f32 = crate::layout::dialogs::SUGGEST_POPUP_MAX_
 
 /// Draft field width inside the tag pair (icon and Add sit outside this).
 pub(crate) const TAG_DRAFT_WIDTH: f32 = 140.0;
-
-/// Gap between a program icon and the tag text inside a pill or menu row.
-const TAG_ICON_GAP: f32 = 4.0;
 
 /// Collapse `/`-separated tag paths: trim, drop empty segments, rejoin.
 /// `" combat/pve/ "` → `"combat/pve"`; `"///"` → `""`.
@@ -48,58 +46,8 @@ pub(crate) fn program_icon_for_tag<'a, T>(
     }
 }
 
-/// Icon side inside a Small-text pill: tall enough to read, short enough that
-/// the pill stays the text line when the font is already that tall.
-fn tag_icon_side(text_h: f32) -> f32 {
-    text_h.clamp(12.0, crate::widgets::image_view::PROCESS_ICON_SIDE)
-}
-
-/// Extra pill width for a leading icon, and the icon's side length.
-fn tag_icon_extra(text_h: f32, has_icon: bool) -> (f32, f32) {
-    if has_icon {
-        let side = tag_icon_side(text_h);
-        (side + TAG_ICON_GAP, side)
-    } else {
-        (0.0, 0.0)
-    }
-}
-
-fn pill_outer_size(text: egui::Vec2, has_icon: bool) -> egui::Vec2 {
-    let (extra_w, side) = tag_icon_extra(text.y, has_icon);
-    let pad = 2.0 * 2.0;
-    egui::vec2(text.x + pad + extra_w, text.y.max(side) + pad)
-}
-
-/// Width of a tag pill, including a leading program icon when `has_icon`.
-pub(crate) fn tag_pill_width(ui: &egui::Ui, text: &str, has_icon: bool) -> f32 {
-    let galley = ui.painter().layout_no_wrap(
-        text.to_owned(),
-        egui::TextStyle::Small.resolve(ui.style()),
-        egui::Color32::WHITE,
-    );
-    pill_outer_size(galley.size(), has_icon).x
-}
-
 /// Paint `tex` fitted inside a `side` square centered at `center`. Returns the
 /// fitted rect. Uses the texture id directly so the icon is not a loading slot.
-fn paint_tag_icon(
-    ui: &egui::Ui,
-    tex: &egui::TextureHandle,
-    center: egui::Pos2,
-    side: f32,
-) -> egui::Rect {
-    let [tw, th] = tex.size();
-    let size = crate::widgets::image_view::fit_icon_thumb(tw as f32, th as f32, side, side);
-    let rect = egui::Rect::from_center_size(center, size);
-    ui.painter().image(
-        tex.id(),
-        rect,
-        egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
-        egui::Color32::WHITE,
-    );
-    rect
-}
-
 fn paint_tag_suggestion(
     ui: &mut egui::Ui,
     label: &str,
@@ -137,7 +85,7 @@ fn paint_tag_suggestion(
                     .rect_filled(rect, visuals.corner_radius, visuals.bg_fill);
             }
             let pad = ui.spacing().button_padding.x;
-            let icon_rect = paint_tag_icon(
+            let icon_rect = paint_pill_icon(
                 ui,
                 tex,
                 egui::pos2(rect.left() + pad + side * 0.5, rect.center().y),
@@ -150,7 +98,7 @@ fn paint_tag_suggestion(
             );
             let text_rect = egui::Rect::from_min_size(
                 egui::pos2(
-                    icon_rect.right() + TAG_ICON_GAP,
+                    icon_rect.right() + PILL_ICON_GAP,
                     rect.center().y - galley.size().y * 0.5,
                 ),
                 galley.size(),
@@ -457,12 +405,7 @@ pub(crate) fn tag_draft_editor(
 /// The macro header reserves this even when a macro has no tags so Data Editor /
 /// Settings / list-toggle stay on the same plane as a tagged header.
 fn tag_chip_row_height(ui: &egui::Ui) -> f32 {
-    let galley = ui.painter().layout_no_wrap(
-        "Ag".to_owned(),
-        egui::TextStyle::Small.resolve(ui.style()),
-        egui::Color32::WHITE,
-    );
-    pill_outer_size(galley.size(), false).y
+    pill_height(ui)
 }
 
 /// Created-tag chips, wrapping within the row. Returns whether `tags` changed
@@ -670,7 +613,7 @@ fn tag_chip_editor_impl(
             .iter()
             .any(|sug| program_icon_for_tag(opts.program_icons, sug).is_some())
         {
-            crate::widgets::image_view::PROCESS_ICON_SIDE + TAG_ICON_GAP
+            crate::widgets::image_view::PROCESS_ICON_SIDE + PILL_ICON_GAP
         } else {
             0.0
         };
@@ -763,56 +706,8 @@ fn tag_chip_editor_impl(
     (edit, widget_rect)
 }
 
-/// Allocate + paint a Small-text pill: `fill` rounded rect, `2.0` padding,
-/// ink optically centered with [`crate::theme::paint_galley_centered`] (galley
-/// line boxes sit high — centering the mesh like `paint_pill`/`paint_keycap`
-/// keeps the text visually centered). No `Frame`: frame children inherit the
-/// parent layout, which mis-centers inside `ui.horizontal`.
-///
-/// `icon` sits inside the pill, ahead of the text. The text stays optically
-/// centered in its own box so the icon does not pull it off the baseline.
-fn paint_tag_pill_fill(
-    ui: &mut egui::Ui,
-    text: &str,
-    fill: egui::Color32,
-    icon: Option<&egui::TextureHandle>,
-) -> egui::Response {
-    let fg = crate::theme::contrast_fg(fill);
-    let galley = ui.painter().layout_no_wrap(
-        text.to_owned(),
-        egui::TextStyle::Small.resolve(ui.style()),
-        fg,
-    );
-    let pad = 2.0 * 2.0;
-    let (_, side) = tag_icon_extra(galley.size().y, icon.is_some());
-    let (rect, response) = ui.allocate_exact_size(
-        pill_outer_size(galley.size(), icon.is_some()),
-        Sense::hover(),
-    );
-    if ui.is_rect_visible(rect) {
-        ui.painter()
-            .rect_filled(rect, crate::theme::RADIUS_MD, fill);
-        let text_rect = if let Some(tex) = icon {
-            let icon_rect = egui::Rect::from_center_size(
-                egui::pos2(rect.left() + pad * 0.5 + side * 0.5, rect.center().y),
-                egui::Vec2::splat(side),
-            );
-            paint_tag_icon(ui, tex, icon_rect.center(), side);
-            let left = icon_rect.right() + TAG_ICON_GAP;
-            egui::Rect::from_min_size(
-                egui::pos2(left, rect.center().y - galley.size().y * 0.5),
-                galley.size(),
-            )
-        } else {
-            rect
-        };
-        crate::theme::paint_galley_centered(ui, text_rect, galley, fg);
-    }
-    response
-}
-
-/// One read-only tag pill — same chrome as the editor chips ([`paint_tag_chips`]):
-/// Accent fill, 6px radius, Small contrast text inside a 2.0 margin.
+/// One read-only tag pill (accent [`Pill`]) — same chrome as the editor chips
+/// ([`paint_tag_chips`]).
 /// `icon` is painted inside the pill ahead of the label when present.
 /// Interaction (hover text, context menu) is the caller's; the returned
 /// response covers the painted pill.
@@ -821,7 +716,9 @@ pub(crate) fn tag_pill(
     label: &str,
     icon: Option<&egui::TextureHandle>,
 ) -> egui::Response {
-    paint_tag_pill_fill(ui, label, crate::theme::tokens().accent, icon)
+    Pill::new(label, crate::theme::tokens().accent)
+        .icon(icon)
+        .show(ui)
 }
 
 fn paint_tag_chips(
@@ -859,15 +756,9 @@ fn paint_tag_chips(
         // which never triggers the parent's `main_wrap` — and `available_width`
         // reports the whole row width, not the remainder. A chip that doesn't
         // fit the remaining cursor span would sit past the row end and clip.
-        let shown_text = format!("{polarity}{label}");
-        let label_galley = ui.painter().layout_no_wrap(
-            shown_text,
-            egui::TextStyle::Small.resolve(ui.style()),
-            egui::Color32::WHITE,
-        );
         let icon = program_icon_for_tag(program_icons, &label).cloned();
-        let (icon_extra, _) = tag_icon_extra(label_galley.size().y, icon.is_some());
-        let chip_w = label_galley.size().x + 2.0 * 2.0 + icon_extra;
+        let chip_w = pill_width(ui, &format!("{polarity}{label}"), icon.is_some());
+        let chrome_w = pill_width(ui, "", icon.is_some());
         // `Frame`/`dnd` children expand `region.max_rect` as they allocate, so
         // `available_rect_before_wrap` over-reports space near the pane edge.
         // Wrap when the chip would cross the painted clip instead.
@@ -892,17 +783,13 @@ fn paint_tag_chips(
             let row_right = ui.max_rect().right().min(ui.clip_rect().right());
             let budget = (row_right
                 - ui.cursor().left()
-                - 2.0 * 2.0
-                - icon_extra
+                - chrome_w
                 - if signed_filters { 10.0 } else { 0.0 })
             .max(20.0);
             let shown = crate::text::elide::elide_to_width(ui, label.as_str(), budget, chip_font);
-            let resp = paint_tag_pill_fill(
-                ui,
-                &format!("{polarity}{}", shown.text),
-                fill,
-                icon.as_ref(),
-            );
+            let resp = Pill::new(&format!("{polarity}{}", shown.text), fill)
+                .icon(icon.as_ref())
+                .show(ui);
             if enabled && !signed_filters {
                 let tip = if shown.elided {
                     format!("{label} — right-click for options.")
@@ -981,19 +868,11 @@ fn paint_tag_chips(
     if overflow > 0 {
         let label = format!("+{overflow}");
         let hidden = tags[tags.len() - overflow..].join(", ");
-        let chip_w = ui
-            .painter()
-            .layout_no_wrap(
-                label.clone(),
-                egui::TextStyle::Small.resolve(ui.style()),
-                egui::Color32::WHITE,
-            )
-            .size()
-            .x
-            + 2.0 * 2.0;
+        let chip_w = pill_width(ui, &label, false);
         let row_right = ui.max_rect().right().min(ui.clip_rect().right());
         if ui.cursor().left() + chip_w <= row_right {
-            paint_tag_pill_fill(ui, &label, fill, None)
+            Pill::new(&label, fill)
+                .show(ui)
                 .on_hover_text(format!("{overflow} more: {hidden}"));
         }
     }
@@ -1155,13 +1034,8 @@ fn paint_locked_tags(ui: &mut egui::Ui, opts: &TagChipOptions<'_>, single_row: b
         if label.is_empty() {
             continue;
         }
-        let galley = ui.painter().layout_no_wrap(
-            label.to_owned(),
-            egui::TextStyle::Small.resolve(ui.style()),
-            egui::Color32::WHITE,
-        );
         let icon = program_icon_for_tag(opts.program_icons, label).cloned();
-        let chip_w = pill_outer_size(galley.size(), icon.is_some()).x;
+        let chip_w = pill_width(ui, label, icon.is_some());
         let row_right = ui.max_rect().right().min(ui.clip_rect().right());
         let at_row_start = ui.cursor().left() <= ui.max_rect().left() + 0.5;
         if ui.cursor().left() + chip_w > row_right && (single_row || !at_row_start) {
@@ -1170,7 +1044,7 @@ fn paint_locked_tags(ui: &mut egui::Ui, opts: &TagChipOptions<'_>, single_row: b
             }
             ui.end_row();
         }
-        let resp = paint_tag_pill_fill(ui, label, fill, icon.as_ref());
+        let resp = Pill::new(label, fill).icon(icon.as_ref()).show(ui);
         let resp = if let Some(tip) = opts.locked_hover {
             resp.on_hover_text(tip)
         } else {

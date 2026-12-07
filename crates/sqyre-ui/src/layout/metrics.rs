@@ -8,11 +8,6 @@ use egui::{self, Color32};
 /// List / chrome / process icon side — aligned with [`18.0`].
 pub(crate) const ICON_SIZE: f32 = 18.0;
 
-/// Outer summary / var-pill corner radius (`radius-md`, same as tag chips).
-pub(crate) const PILL_OUTER_RADIUS: f32 = crate::theme::RADIUS_MD as f32;
-/// Nested chip radius inside an outer pill.
-pub(crate) const PILL_NESTED_RADIUS: f32 = PILL_OUTER_RADIUS - 1.0;
-
 /// Soft floor for scrollable list / body panes (points).
 pub(crate) const MIN_SCROLL_BODY_H: f32 = 8.0 * 5.0;
 /// Soft floor for editor panes that need more than a short scroll strip.
@@ -35,11 +30,6 @@ pub(crate) fn remaining_height(ui: &egui::Ui, reserve: f32) -> f32 {
     (ui.available_height() - reserve).max(MIN_SCROLL_BODY_H)
 }
 
-/// Nested chip horizontal pad (paint inset; off the 2/4/8/12 layout scale).
-pub(crate) const PILL_NESTED_PAD_X: f32 = 3.0;
-/// Nested chip vertical pad (paint inset; off the layout scale).
-pub(crate) const PILL_NESTED_PAD_Y: f32 = 1.0;
-
 /// Tallest summary pill (outer chrome around a nested chip) at the current Small font.
 ///
 /// Measured from a laid-out galley, not `text_style_height`, so pixel-snapped
@@ -52,7 +42,7 @@ pub(crate) fn summary_pill_height(ui: &egui::Ui) -> f32 {
         .layout_no_wrap("Ag".to_owned(), font, Color32::WHITE)
         .size()
         .y;
-    let h = text_h + (2.0 + PILL_NESTED_PAD_Y) * 2.0;
+    let h = text_h + (crate::widgets::pill::PILL_PAD.y + crate::widgets::pill::NESTED_PAD.y) * 2.0;
     let ppp = ui.ctx().pixels_per_point();
     (h * ppp).ceil() / ppp
 }
@@ -88,7 +78,6 @@ mod tests {
     #[test]
     fn compact_metrics_share_list_row_and_space_scale() {
         assert_eq!(ICON_SIZE, 18.0);
-        assert_eq!(PILL_NESTED_RADIUS, PILL_OUTER_RADIUS - 1.0);
         assert_eq!(MIN_SCROLL_BODY_H, 40.0);
         assert_eq!(MIN_EDITOR_BODY_H, 80.0);
         // available 100, reserve 70 → 30 → floor at MIN_SCROLL_BODY_H.

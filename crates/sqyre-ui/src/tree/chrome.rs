@@ -3,8 +3,7 @@
 use crate::icon_cache::IconCache;
 use crate::layout::metrics;
 use crate::model::{action_icon_glyph, action_pastel_color, ActionDisplay, SummaryPill};
-use crate::text::elide::{single_line_galley, text_hover_if};
-use crate::theme::{paint_galley_centered, tokens};
+use crate::theme::tokens;
 use crate::vars::VarTheme;
 use egui::{self, Color32, Sense, Stroke, Vec2};
 use sqyre_domain::{
@@ -25,8 +24,7 @@ pub(crate) use image_search::{
     paint_image_search_tooltip_thumbs, ImageSearchInclusion,
 };
 
-use metrics::{ICON_SIZE, PILL_OUTER_RADIUS};
-const PILL_RADIUS: f32 = PILL_OUTER_RADIUS;
+use metrics::ICON_SIZE;
 /// Item thumbnail max height — match action cell so rows stay uniform.
 const TARGET_THUMB_MAX_H: f32 = ICON_SIZE;
 /// Cap very wide icons so a row cannot grow unboundedly.
@@ -233,49 +231,24 @@ pub(crate) fn paint_pill_pub(ui: &mut egui::Ui, text: &str, fill: Color32) -> eg
 }
 
 pub(crate) fn paint_pill_tip(ui: &mut egui::Ui, text: &str, fill: Color32) -> egui::Response {
-    let fg = contrast_fg(fill);
-    let font = egui::TextStyle::Small.resolve(ui.style());
-    let full = ui.painter().layout_no_wrap(text.to_owned(), font, fg);
-    let pad = Vec2::new(4.0 * 2.0, 2.0 * 2.0);
-    if full.size().x + pad.x > ui.available_width() {
-        return egui::Frame::new()
-            .fill(fill)
-            .corner_radius(egui::CornerRadius::same(PILL_RADIUS as u8))
+    if crate::widgets::pill::pill_width(ui, text, false) > ui.available_width() {
+        return crate::widgets::pill::pill_frame(fill)
             .show(ui, |ui| {
-                ui.add(egui::Label::new(egui::RichText::new(text).color(fg)).wrap())
+                let fg = contrast_fg(fill);
+                ui.add(egui::Label::new(egui::RichText::new(text).small().color(fg)).wrap())
             })
             .response;
     }
     paint_pill(ui, text, fill, false)
 }
 
+/// Pill elided to the row's clip, with the full text on hover when asked.
 fn paint_pill(ui: &mut egui::Ui, text: &str, fill: Color32, show_hover: bool) -> egui::Response {
-    // Allocate through the parent layout (unlike Frame::show, which top-aligns in
-    // available_rect and ignores Align::Center — that drifted pills below the tree icon).
-    let fg = contrast_fg(fill);
-    let font = egui::TextStyle::Small.resolve(ui.style());
-    let pad = Vec2::new(4.0 * 2.0, 2.0 * 2.0);
-    let max_width = (ui.clip_rect().right() - ui.cursor().left() - pad.x).max(0.0);
-    let full = ui
-        .painter()
-        .layout_no_wrap(text.to_owned(), font.clone(), fg);
-    let galley = if full.size().x > max_width {
-        single_line_galley(ui, text, font, fg, max_width)
-    } else {
-        full
-    };
-    let size = galley.size() + pad;
-    let (rect, response) = ui.allocate_exact_size(size, Sense::hover());
-    ui.painter().rect(
-        rect,
-        PILL_RADIUS,
-        fill,
-        Stroke::NONE,
-        egui::StrokeKind::Inside,
-    );
-    let was_elided = galley.elided;
-    paint_galley_centered(ui, rect, galley, fg);
-    text_hover_if(response, text, show_hover && was_elided)
+    let row_left = (ui.clip_rect().right() - ui.cursor().left()).max(0.0);
+    crate::widgets::pill::Pill::new(text, fill)
+        .max_width(row_left)
+        .hover_when_elided(show_hover)
+        .show(ui)
 }
 
 /// Leading program/window icon + summary pill, vertically centered in a `band_h` cell.

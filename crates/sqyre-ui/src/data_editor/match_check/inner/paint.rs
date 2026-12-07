@@ -17,10 +17,9 @@ pub(super) fn paint_match_box_caption(
     text: &str,
     color: Color32,
 ) {
-    let font = egui::FontId::proportional(12.0);
+    let font = painter.ctx().global_style().text_styles[&egui::TextStyle::Small].clone();
     let galley = painter.layout_no_wrap(text.to_owned(), font, color);
-    let pad = egui::vec2(5.0, 2.0);
-    let size = galley.size() + pad * 2.0;
+    let size = crate::widgets::pill::pill_size(galley.size());
     // Prefer above the box; fall inside the top edge if that would clip.
     let mut origin = egui::pos2(
         box_rect.center().x - size.x * 0.5,
@@ -33,8 +32,13 @@ pub(super) fn paint_match_box_caption(
         .x
         .clamp(content.min.x, (content.max.x - size.x).max(content.min.x));
     let badge = egui::Rect::from_min_size(origin, size);
-    painter.rect_filled(badge, crate::theme::RADIUS_SM, crate::theme::tokens().scrim);
-    painter.galley(badge.min + pad, galley, color);
+    crate::widgets::pill::paint_pill_galley(
+        painter,
+        badge,
+        crate::theme::tokens().scrim,
+        galley,
+        color,
+    );
 }
 
 pub(crate) fn paint_tolerance_match_boxes(

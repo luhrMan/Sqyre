@@ -30,11 +30,7 @@ fn image_search_visible_thumbs(
 }
 
 fn overflow_pill_width(ui: &egui::Ui, hidden: usize) -> f32 {
-    let font = egui::TextStyle::Small.resolve(ui.style());
-    let galley = ui
-        .painter()
-        .layout_no_wrap(format!("+{hidden}"), font, Color32::WHITE);
-    galley.size().x + 4.0 * 2.0
+    crate::widgets::pill::pill_width(ui, &format!("+{hidden}"), false)
 }
 
 fn target_thumb_size(
@@ -163,7 +159,7 @@ pub(super) fn paint_image_search_extras(
 
 /// One-row height of the Pick items footer tag strip (tree-sized thumbs).
 pub(crate) fn image_search_tag_filter_strip_height() -> f32 {
-    TARGET_THUMB_MAX_H + 2.0 * 2.0
+    TARGET_THUMB_MAX_H + crate::widgets::pill::PILL_PAD.y * 2.0
 }
 
 /// Include / exclude tag filters as one short row of tree-sized thumbs.
@@ -207,28 +203,19 @@ pub(crate) fn paint_image_search_tag_filter_strip(
                     egui::Layout::left_to_right(egui::Align::Center),
                     |ui| {
                         ui.set_max_width(slot);
-                        egui::Frame::NONE
-                            .fill(fill)
-                            .corner_radius(egui::CornerRadius::same(crate::theme::RADIUS_SM))
-                            .show(ui, |ui| {
-                                ui.horizontal(|ui| {
-                                    {
-                                        ui.label(
-                                            egui::RichText::new(group.polarity_label())
-                                                .small()
-                                                .strong(),
-                                        );
-                                        ui.label(egui::RichText::new(group.name.as_str()).small());
-                                        paint_filter_thumbs(
-                                            ui,
-                                            catalog,
-                                            icons,
-                                            &group.members,
-                                            pill,
-                                        );
-                                    };
-                                });
+                        crate::widgets::pill::pill_frame(fill).show(ui, |ui| {
+                            ui.horizontal(|ui| {
+                                {
+                                    ui.label(
+                                        egui::RichText::new(group.polarity_label())
+                                            .small()
+                                            .strong(),
+                                    );
+                                    ui.label(egui::RichText::new(group.name.as_str()).small());
+                                    paint_filter_thumbs(ui, catalog, icons, &group.members, pill);
+                                };
                             });
+                        });
                     },
                 );
             }
@@ -334,33 +321,30 @@ pub(crate) fn paint_image_search_inclusion(
                 } else {
                     crate::theme::tokens().run_stop_tint
                 };
-                egui::Frame::NONE
-                    .fill(fill)
-                    .corner_radius(egui::CornerRadius::same(crate::theme::RADIUS_SM))
-                    .show(ui, |ui| {
-                        ui.horizontal_wrapped(|ui| {
-                            ui.label(egui::RichText::new(group.polarity_label()).small().strong());
-                            ui.label(egui::RichText::new(group.name.as_str()).small());
-                        });
-                        if group.members.is_empty() {
-                            ui.label(egui::RichText::new(sqyre_domain::EMPTY_NONE).small().weak());
-                        } else {
-                            ui.push_id(("is_tip_tag", group.include, group.name.as_str()), |ui| {
-                                crate::pickers::paint_even_icon_grid(
-                                    ui,
-                                    catalog,
-                                    icons,
-                                    &group.members,
-                                    |_| false,
-                                    crate::pickers::IconGridKind::TargetsSizedAs {
-                                        count: sizing_count,
-                                    },
-                                    crate::pickers::IconGridOps::default(),
-                                    None,
-                                );
-                            });
-                        }
+                crate::widgets::pill::pill_frame(fill).show(ui, |ui| {
+                    ui.horizontal_wrapped(|ui| {
+                        ui.label(egui::RichText::new(group.polarity_label()).small().strong());
+                        ui.label(egui::RichText::new(group.name.as_str()).small());
                     });
+                    if group.members.is_empty() {
+                        ui.label(egui::RichText::new(sqyre_domain::EMPTY_NONE).small().weak());
+                    } else {
+                        ui.push_id(("is_tip_tag", group.include, group.name.as_str()), |ui| {
+                            crate::pickers::paint_even_icon_grid(
+                                ui,
+                                catalog,
+                                icons,
+                                &group.members,
+                                |_| false,
+                                crate::pickers::IconGridKind::TargetsSizedAs {
+                                    count: sizing_count,
+                                },
+                                crate::pickers::IconGridOps::default(),
+                                None,
+                            );
+                        });
+                    }
+                });
             }
         }
     }

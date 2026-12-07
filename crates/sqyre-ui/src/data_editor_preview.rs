@@ -2,6 +2,7 @@ use crate::icon_cache::IconCache;
 use crate::text::elide::single_line_galley;
 use crate::theme;
 use crate::widgets::image_view::{self, ImageViewTransform};
+use crate::widgets::pill::{paint_pill_galley, pill_size, PILL_PAD};
 use sqyre_domain::{KnownVariableNames, ScalarValue};
 use sqyre_persist::ProgramSearchArea;
 use sqyre_validate::EntryValidation;
@@ -875,12 +876,16 @@ pub(crate) fn paint_zoomable_atlas_preview(
                 &label,
                 small.clone(),
                 label_color,
-                (rect.width() - 10.0).max(0.0),
+                (rect.width() - PILL_PAD.x * 2.0).max(0.0),
             );
-            let chip =
-                egui::Rect::from_center_size(rect.center(), galley.size() + egui::vec2(10.0, 4.0));
-            painter.rect_filled(chip, crate::theme::RADIUS_SM, theme::tokens().scrim_label);
-            painter.galley(chip.min + egui::vec2(5.0, 2.0), galley.clone(), label_color);
+            let chip = egui::Rect::from_center_size(rect.center(), pill_size(galley.size()));
+            paint_pill_galley(
+                &painter,
+                chip,
+                theme::tokens().scrim_label,
+                galley.clone(),
+                label_color,
+            );
             if galley.elided {
                 ui.interact(
                     chip,
@@ -980,12 +985,13 @@ pub(crate) fn paint_zoomable_atlas_preview(
                 &label,
                 small.clone(),
                 label_color,
-                (rect.width() - 6.0).max(0.0),
+                (rect.width() - PILL_PAD.x * 2.0).max(0.0),
             );
-            let chip = egui::Rect::from_min_size(label_pos, galley.size() + egui::vec2(6.0, 2.0));
-            painter.rect_filled(chip, crate::theme::RADIUS_XS, theme::tokens().scrim_label);
-            painter.galley(
-                label_pos + egui::vec2(3.0, 1.0),
+            let chip = egui::Rect::from_min_size(label_pos, pill_size(galley.size()));
+            paint_pill_galley(
+                &painter,
+                chip,
+                theme::tokens().scrim_label,
                 galley.clone(),
                 label_color,
             );

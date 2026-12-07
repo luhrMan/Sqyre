@@ -10,6 +10,7 @@ pub(crate) mod match_settings;
 pub mod minimal_toggle;
 pub mod nav;
 pub(crate) mod num_entry;
+pub(crate) mod pill;
 mod spinner;
 pub mod status_banner;
 pub mod tags;

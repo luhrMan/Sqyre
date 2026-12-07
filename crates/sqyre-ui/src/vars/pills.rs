@@ -9,17 +9,11 @@ use egui::{
 use sqyre_domain::{is_known_variable, KnownVariableNames};
 use sqyre_validate::EntryValidation;
 
-use crate::layout::metrics::{PILL_NESTED_PAD_X, PILL_NESTED_PAD_Y};
-use crate::text::elide::{single_line_galley, text_hover_if};
 use crate::theme::{contrast_fg, paint_galley_centered, rgba};
 use crate::vars::VarTheme;
+use crate::widgets::pill::{pill_width, Pill, NESTED_PAD, PILL_PAD, PILL_RADIUS};
 
 const VAR_AC_LIMIT: usize = 12;
-
-const NESTED_MARGIN_X: i8 = PILL_NESTED_PAD_X as i8;
-const NESTED_MARGIN_Y: i8 = PILL_NESTED_PAD_Y as i8;
-const NESTED_RADIUS: f32 = crate::layout::metrics::PILL_NESTED_RADIUS;
-const OUTER_RADIUS: f32 = crate::layout::metrics::PILL_OUTER_RADIUS;
 
 fn nested_fill(unknown: bool, is_dark: bool) -> Color32 {
     if unknown {
@@ -29,37 +23,12 @@ fn nested_fill(unknown: bool, is_dark: bool) -> Color32 {
     }
 }
 
-fn paint_text_chip(
-    ui: &mut egui::Ui,
-    text: &str,
-    fill: Color32,
-    radius: f32,
-    margin_x: i8,
-    margin_y: i8,
-    id_salt: impl std::hash::Hash + std::fmt::Debug,
-) -> egui::Response {
-    // allocate_exact_size (not Frame::show / Label) so text can be centered in the chrome.
-    let fg = contrast_fg(fill);
-    let font = egui::TextStyle::Small.resolve(ui.style());
-    let galley = ui.painter().layout_no_wrap(text.to_owned(), font, fg);
-    let pad = Vec2::new(margin_x as f32 * 2.0, margin_y as f32 * 2.0);
-    let size = galley.size() + pad;
-    let (rect, _) = ui.allocate_exact_size(size, Sense::hover());
-    ui.painter()
-        .rect(rect, radius, fill, Stroke::NONE, egui::StrokeKind::Inside);
-    paint_galley_centered(ui, rect, galley, fg);
-    ui.interact(rect, ui.id().with(id_salt), Sense::hover())
-}
-
 /// Plain text segment (no chrome): same content-band height as a nested var chip
 /// so `Variable:` / ` -10` share tops and bottoms with adjacent chips.
 fn paint_plain_segment(ui: &mut egui::Ui, text: &str, color: Color32) {
     let font = egui::TextStyle::Small.resolve(ui.style());
     let galley = ui.painter().layout_no_wrap(text.to_owned(), font, color);
-    let size = Vec2::new(
-        galley.size().x,
-        galley.size().y + NESTED_MARGIN_Y as f32 * 2.0,
-    );
+    let size = Vec2::new(galley.size().x, galley.size().y + NESTED_PAD.y * 2.0);
     let (rect, _) = ui.allocate_exact_size(size, Sense::hover());
     paint_galley_centered(ui, rect, galley, color);
 }
@@ -73,14 +42,11 @@ pub(crate) fn paint_nested_var_chip(
 ) -> egui::Response {
     let unknown = !is_known_variable(known, name);
     let fill = nested_fill(unknown, is_dark);
-    paint_text_chip(
-        ui,
-        name.trim(),
-        fill,
-        NESTED_RADIUS,
-        NESTED_MARGIN_X,
-        NESTED_MARGIN_Y,
-        ("nested_var_chip", name),
+    let shown = Pill::new(name.trim(), fill).nested().show(ui);
+    ui.interact(
+        shown.rect,
+        ui.id().with(("nested_var_chip", name)),
+        Sense::hover(),
     )
 }
 
@@ -132,13 +98,12 @@ fn outer_frame(
     // Measure content, then allocate chrome via allocate_exact_size (Frame::show
     // top-aligns and ignores parent Align::Center).
     let content_size = measure_content_size(ui, &mut add_contents);
-    let margin = Vec2::new(4.0, 2.0);
-    let size = content_size + margin * 2.0;
+    let size = content_size + PILL_PAD * 2.0;
     let (rect, _) = ui.allocate_exact_size(size, Sense::hover());
     if fill.a() > 0 {
         ui.painter().rect(
             rect,
-            OUTER_RADIUS,
+            PILL_RADIUS,
             fill,
             Stroke::NONE,
             egui::StrokeKind::Inside,
@@ -222,13 +187,7 @@ pub(crate) fn paint_summary_pill_limited(
     show_hover: bool,
 ) -> egui::Response {
     let full = pill.display_text();
-    let font = egui::TextStyle::Small.resolve(ui.style());
-    let full_width = ui
-        .painter()
-        .layout_no_wrap(full.clone(), font, Color32::WHITE)
-        .size()
-        .x
-        + 4.0 * 2.0;
+    let full_width = pill_width(ui, &full, false);
     if full_width > max_width {
         return paint_flat_summary_pill(
             ui,
@@ -258,26 +217,18 @@ pub(crate) fn paint_summary_pill_tip(
     // to the next row. Long plain Type text that already owns the tip column
     // may still wrap inside the frame (AccessKit keeps the full string).
     let full = pill.display_text();
-    let font = egui::TextStyle::Small.resolve(ui.style());
     let fill = summary_fill(action_type, pill, is_dark);
-    let full_width = ui
-        .painter()
-        .layout_no_wrap(full.clone(), font, Color32::WHITE)
-        .size()
-        .x
-        + 4.0 * 2.0;
+    let full_width = pill_width(ui, &full, false);
     let at_row_start = ui.cursor().min.x <= ui.max_rect().left() + 0.5;
     if full_width > ui.available_width() && at_row_start && !sqyre_varref::contains(&pill.text) {
         // Long plain Type text: wrap inside the tip column (AccessKit exposes
         // the full string for hover disclosure tests). `${}` expressions never
         // take this path — they stay single-line segmented chips.
         let fg = contrast_fg(fill);
-        return egui::Frame::new()
-            .fill(fill)
-            .corner_radius(egui::CornerRadius::same(OUTER_RADIUS as u8))
+        return crate::widgets::pill::pill_frame(fill)
             .show(ui, |ui| {
                 ui.add(
-                    egui::Label::new(egui::RichText::new(full).color(fg))
+                    egui::Label::new(egui::RichText::new(full).small().color(fg))
                         .wrap()
                         .selectable(false),
                 )
@@ -305,24 +256,10 @@ fn paint_flat_summary_pill(
     max_width: f32,
     show_hover: bool,
 ) -> egui::Response {
-    let fg = contrast_fg(fill);
-    let font = egui::TextStyle::Small.resolve(ui.style());
-    let pad = Vec2::new(4.0 * 2.0, 2.0 * 2.0);
-    let galley = single_line_galley(ui, full, font, fg, (max_width - pad.x).max(0.0));
-    let (rect, response) = ui.allocate_exact_size(galley.size() + pad, Sense::hover());
-    ui.painter().rect(
-        rect,
-        OUTER_RADIUS,
-        fill,
-        Stroke::NONE,
-        egui::StrokeKind::Inside,
-    );
-    paint_galley_centered(ui, rect, galley.clone(), fg);
-    if show_hover {
-        text_hover_if(response, full, galley.elided)
-    } else {
-        response
-    }
+    Pill::new(full, fill)
+        .max_width(max_width)
+        .hover_when_elided(show_hover)
+        .show(ui)
 }
 
 fn should_show_var_ref_overlay(text: &str, focused: bool) -> bool {
