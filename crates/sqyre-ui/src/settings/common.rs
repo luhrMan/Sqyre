@@ -465,7 +465,8 @@ pub(crate) fn dirty_checkbox(
     label: impl Into<egui::WidgetText>,
     tip: &str,
 ) -> bool {
-    ui.checkbox(value, label).on_hover_text(tip).changed()
+    ui.add(crate::widgets::Checkbox::new(value, label).tip(tip))
+        .changed()
 }
 
 /// Numeric `num_entry` that writes back and reports whether to mark dirty.

@@ -343,8 +343,10 @@ impl DataEditor {
                         let enabled = overlay_buttons.get(ent).is_some_and(|b| b.enabled);
                         let mut on = enabled;
                         if ui
-                            .checkbox(&mut on, "Enabled")
-                            .on_hover_text(help::DE_OVERLAY_ENABLED)
+                            .add(
+                                crate::widgets::Checkbox::new(&mut on, "Enabled")
+                                    .tip(help::DE_OVERLAY_ENABLED),
+                            )
                             .changed()
                         {
                             return Some(RowAction::SetEnabled(ent.clone(), on));

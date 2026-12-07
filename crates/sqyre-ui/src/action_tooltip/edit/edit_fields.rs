@@ -325,11 +325,12 @@ pub(super) fn condition_editor(
             TextWidth::Standard,
         );
         let mut all = condition.match_mode != MatchMode::Any;
-        if help::tip(
-            ui.checkbox(&mut all, "Match all (uncheck = any)"),
-            h::MATCH_ALL,
-        )
-        .changed()
+        if ui
+            .add(
+                crate::widgets::Checkbox::new(&mut all, "Match all (uncheck = any)")
+                    .tip(h::MATCH_ALL),
+            )
+            .changed()
         {
             condition.match_mode = if all { MatchMode::All } else { MatchMode::Any };
         }
@@ -712,10 +713,13 @@ pub(super) fn list_columns_editor(
                     W_VAR,
                     h::FOREACH_OUTPUT,
                 );
-                help::tip(ui.checkbox(&mut col.is_file, "Is file"), h::FOREACH_IS_FILE);
-                help::tip(
-                    ui.checkbox(&mut col.skip_blank_lines, "Skip blank lines"),
-                    h::FOREACH_SKIP_BLANK,
+                ui.add(
+                    crate::widgets::Checkbox::new(&mut col.is_file, "Is file")
+                        .tip(h::FOREACH_IS_FILE),
+                );
+                ui.add(
+                    crate::widgets::Checkbox::new(&mut col.skip_blank_lines, "Skip blank lines")
+                        .tip(h::FOREACH_SKIP_BLANK),
                 );
             });
             if remove_row_menu(ui, &frame.response) {

@@ -2,6 +2,7 @@
 
 mod button;
 mod button_rows;
+mod checkbox;
 pub mod context_menu;
 pub mod controls;
 pub mod empty_state;
@@ -52,6 +53,7 @@ pub(crate) use button_rows::{
     confirm_cancel_row, confirm_choice_row, consume_escape, dismiss_row, right_button_row,
     save_row, ConfirmCancel, ConfirmChoice, ConfirmKind,
 };
+pub(crate) use checkbox::Checkbox;
 pub(crate) use glow::{dirty_action_button, glow_halo_shapes, glow_pulse_if};
 pub(crate) use icon_button::{
     clear_icon_button_took_pointer, icon_btn_side, note_icon_button_took_pointer,

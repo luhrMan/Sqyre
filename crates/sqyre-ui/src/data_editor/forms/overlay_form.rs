@@ -216,9 +216,12 @@ impl DataEditor {
             "de_overlay_gate",
             |ui| {
                 ui.horizontal(|ui| {
-                    help::tip(
-                        ui.checkbox(&mut self.drafts.overlay.gate.enabled, "Enabled"),
-                        help::DE_OVERLAY_GATE,
+                    ui.add(
+                        crate::widgets::Checkbox::new(
+                            &mut self.drafts.overlay.gate.enabled,
+                            "Enabled",
+                        )
+                        .tip(help::DE_OVERLAY_GATE),
                     );
                 });
                 ui.add_enabled_ui(self.drafts.overlay.gate.enabled, |ui| {

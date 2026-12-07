@@ -7,14 +7,15 @@ impl SettingsUi {
     pub(super) fn draw_general(&mut self, ui: &mut egui::Ui, q: &str, section_hit: bool) {
         if setting_visible(q, section_hit, SETTING_LOG_META) {
             ui.horizontal(|ui| {
-                if crate::help::tip(
-                    ui.checkbox(
-                        &mut self.settings.runtime.save_meta_images,
-                        "Log Meta Images",
-                    ),
-                    crate::help::SETTING_LOG_META,
-                )
-                .changed()
+                if ui
+                    .add(
+                        crate::widgets::Checkbox::new(
+                            &mut self.settings.runtime.save_meta_images,
+                            "Log Meta Images",
+                        )
+                        .tip(crate::help::SETTING_LOG_META),
+                    )
+                    .changed()
                 {
                     self.mark_dirty();
                 }

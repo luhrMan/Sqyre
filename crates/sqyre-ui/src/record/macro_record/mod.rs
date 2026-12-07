@@ -345,9 +345,10 @@ fn paint_review(review: &mut ReviewState, ui: MacroRecordShow<'_>) -> ReviewFram
                         for (i, pt) in points.iter_mut().enumerate() {
                             let nearby = nearby_saved_point(catalog, pt, thresholds.snap_point_px);
                             ui.horizontal(|ui| {
-                                let enabled = ui
-                                    .checkbox(&mut pt.save, "")
-                                    .on_hover_text(ht::REC_SAVE_CATALOG);
+                                let enabled = ui.add(
+                                    crate::widgets::Checkbox::new(&mut pt.save, "")
+                                        .tip(ht::REC_SAVE_CATALOG),
+                                );
                                 if enabled.changed() && pt.save {
                                     pt.link_to = None;
                                 }

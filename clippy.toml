@@ -1,7 +1,8 @@
 # Buttons go through sqyre-ui's widgets::Button (shared height, chrome, tone,
 # focus ring, tip, AccessKit); text edits go through widgets::TextEdit (width,
-# hint-as-name AccessKit, steppers). List rows and grid cells that are not
-# buttons, and edits egui-specific enough to need the raw builder, opt out with
+# hint-as-name AccessKit, steppers); checkboxes go through widgets::Checkbox
+# (help tip). List rows and grid cells that are not buttons, and edits
+# egui-specific enough to need the raw builder, opt out with
 # a reasoned `#[expect(clippy::disallowed_methods)]`.
 disallowed-methods = [
     { path = "egui::Ui::button", reason = "use widgets::Button::text" },
@@ -10,4 +11,6 @@ disallowed-methods = [
     { path = "egui::Button::new", reason = "use widgets::Button (text, icon, chip, menu)" },
     { path = "egui::TextEdit::singleline", reason = "use widgets::TextEdit::singleline" },
     { path = "egui::TextEdit::multiline", reason = "use widgets::TextEdit::multiline" },
+    { path = "egui::Ui::checkbox", reason = "use widgets::Checkbox (help tip)" },
+    { path = "egui::Checkbox::new", reason = "use widgets::Checkbox (help tip)" },
 ]

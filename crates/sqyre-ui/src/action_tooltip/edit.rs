@@ -156,9 +156,9 @@ pub(crate) fn paint_edit_fields(
                         }
                     });
                     tip_wrapped_section(ui, |ui| {
-                        help::tip(
-                            ui.checkbox(pass_through, "Pass through"),
-                            h::WAIT_PASS_THROUGH,
+                        ui.add(
+                            crate::widgets::Checkbox::new(pass_through, "Pass through")
+                                .tip(h::WAIT_PASS_THROUGH),
                         );
                     });
                 }
@@ -238,7 +238,7 @@ pub(crate) fn paint_edit_fields(
                 paint_coord_preview(ui, paint.catalog, paint.previews, point, PreviewKind::Point);
             });
             tip_wrapped_section(ui, |ui| {
-                help::tip(ui.checkbox(smooth, "Smooth"), h::MOVE_SMOOTH);
+                ui.add(crate::widgets::Checkbox::new(smooth, "Smooth").tip(h::MOVE_SMOOTH));
             });
             tip_advanced(ui, |ui| {
                 tip_wrapped_section(ui, |ui| {
@@ -281,7 +281,10 @@ pub(crate) fn paint_edit_fields(
             previous,
         } => {
             tip_wrapped_section(ui, |ui| {
-                help::tip(ui.checkbox(previous, "Previous window"), h::FOCUS_PREVIOUS);
+                ui.add(
+                    crate::widgets::Checkbox::new(previous, "Previous window")
+                        .tip(h::FOCUS_PREVIOUS),
+                );
             });
             // Stack vertically; path wraps so long executables stay inside the tip.
             if !*previous {
@@ -400,10 +403,10 @@ pub(crate) fn paint_edit_fields(
                 );
             });
             tip_wrapped_section(ui, |ui| {
-                help::tip(ui.checkbox(append, "Append"), h::SAVE_APPEND);
-                help::tip(
-                    ui.checkbox(append_newline, "Append newline"),
-                    h::SAVE_NEWLINE,
+                ui.add(crate::widgets::Checkbox::new(append, "Append").tip(h::SAVE_APPEND));
+                ui.add(
+                    crate::widgets::Checkbox::new(append_newline, "Append newline")
+                        .tip(h::SAVE_NEWLINE),
                 );
             });
         }
@@ -490,9 +493,9 @@ pub(crate) fn paint_edit_fields(
                     name,
                     TextWidth::Standard,
                 );
-                help::tip(
-                    ui.checkbox(exit, "Exit Navigate Select after branch"),
-                    h::NAV_KEY_EXIT,
+                ui.add(
+                    crate::widgets::Checkbox::new(exit, "Exit Navigate Select after branch")
+                        .tip(h::NAV_KEY_EXIT),
                 );
             });
             tip_section(ui, |ui| {

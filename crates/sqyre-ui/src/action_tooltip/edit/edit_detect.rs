@@ -169,9 +169,9 @@ pub(super) fn paint_ocr_fields(
             &OcrMatchMode::ALL,
             OcrMatchMode::ui_label,
         );
-        h::tip(
-            ui.checkbox(case_sensitive, "Case sensitive"),
-            h::OCR_CASE_SENSITIVE,
+        ui.add(
+            crate::widgets::Checkbox::new(case_sensitive, "Case sensitive")
+                .tip(h::OCR_CASE_SENSITIVE),
         );
     });
     tip_wrapped_section(ui, |ui| {
@@ -204,14 +204,14 @@ pub(super) fn paint_ocr_fields(
                 resize,
                 |d| d.speed(0.01).range(MIN_OCR_RESIZE..=MAX_OCR_RESIZE),
             );
-            h::tip(ui.checkbox(grayscale, "Grayscale"), h::OCR_GRAYSCALE);
-            h::tip(
-                ui.checkbox(threshold_otsu, "Auto black/white cutoff"),
-                h::OCR_OTSU,
+            ui.add(crate::widgets::Checkbox::new(grayscale, "Grayscale").tip(h::OCR_GRAYSCALE));
+            ui.add(
+                crate::widgets::Checkbox::new(threshold_otsu, "Auto black/white cutoff")
+                    .tip(h::OCR_OTSU),
             );
-            h::tip(
-                ui.checkbox(threshold_invert, "Invert light/dark"),
-                h::OCR_INVERT,
+            ui.add(
+                crate::widgets::Checkbox::new(threshold_invert, "Invert light/dark")
+                    .tip(h::OCR_INVERT),
             );
         });
     });

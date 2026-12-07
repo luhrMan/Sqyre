@@ -303,9 +303,9 @@ impl DataEditor {
                 );
             });
             ui.horizontal(|ui| {
-                help::tip(
-                    ui.checkbox(&mut self.drafts.mask.inverse, "Inverse"),
-                    help::DE_MASK_INVERSE,
+                ui.add(
+                    crate::widgets::Checkbox::new(&mut self.drafts.mask.inverse, "Inverse")
+                        .tip(help::DE_MASK_INVERSE),
                 );
             });
             crate::layout::advanced_section(ui, "de_mask_geometry", |ui| {

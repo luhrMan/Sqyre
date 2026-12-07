@@ -174,28 +174,28 @@ pub(super) fn paint_navigate_select(
     });
     tip_advanced(ui, |ui| {
         tip_wrapped_section(ui, |ui| {
-            help::tip(
-                ui.checkbox(&mut data.options.wrap_edges, "Wrap edges"),
-                h::NAV_WRAP,
+            ui.add(
+                crate::widgets::Checkbox::new(&mut data.options.wrap_edges, "Wrap edges")
+                    .tip(h::NAV_WRAP),
             );
-            help::tip(
-                ui.checkbox(
+            ui.add(
+                crate::widgets::Checkbox::new(
                     &mut data.options.move_cursor_with_nav,
                     "Move cursor with nav",
-                ),
-                h::NAV_MOVE_CURSOR,
+                )
+                .tip(h::NAV_MOVE_CURSOR),
             );
-            help::tip(
-                ui.checkbox(&mut data.options.smooth, "Smooth"),
-                h::NAV_SMOOTH,
+            ui.add(
+                crate::widgets::Checkbox::new(&mut data.options.smooth, "Smooth")
+                    .tip(h::NAV_SMOOTH),
             );
-            help::tip(
-                ui.checkbox(&mut data.options.pass_through, "Pass through"),
-                h::NAV_PASS_THROUGH,
+            ui.add(
+                crate::widgets::Checkbox::new(&mut data.options.pass_through, "Pass through")
+                    .tip(h::NAV_PASS_THROUGH),
             );
-            help::tip(
-                ui.checkbox(&mut data.options.hold_repeat, "Hold repeat"),
-                h::NAV_HOLD_REPEAT,
+            ui.add(
+                crate::widgets::Checkbox::new(&mut data.options.hold_repeat, "Hold repeat")
+                    .tip(h::NAV_HOLD_REPEAT),
             );
         });
         tip_wrapped_section(ui, |ui| {
