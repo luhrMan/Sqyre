@@ -238,10 +238,6 @@ pub(super) fn paint_navigate_select(
             );
         });
         tip_wrapped_section(ui, |ui| {
-            let VarTheme {
-                known_vars,
-                is_dark,
-            } = theme;
             for (icon, label, value, tip) in [
                 (
                     crate::icons::ATLAS,
@@ -268,16 +264,10 @@ pub(super) fn paint_navigate_select(
                     h::NAV_IN_COLLECTION,
                 ),
             ] {
-                crate::vars::pills::var_name_text_edit(
-                    ui, icon, label, value, known_vars, is_dark, W_VAR, tip,
-                );
+                crate::vars::pills::var_name_text_edit(ui, icon, label, value, theme, W_VAR, tip);
             }
         });
         tip_wrapped_section(ui, |ui| {
-            let VarTheme {
-                known_vars,
-                is_dark,
-            } = theme;
             for (icon, label, value, tip) in [
                 (
                     egui_phosphor::regular::BRACKETS_CURLY,
@@ -310,9 +300,7 @@ pub(super) fn paint_navigate_select(
                     h::NAV_OUT_COLLECTION,
                 ),
             ] {
-                crate::vars::pills::var_name_text_edit(
-                    ui, icon, label, value, known_vars, is_dark, W_VAR, tip,
-                );
+                crate::vars::pills::var_name_text_edit(ui, icon, label, value, theme, W_VAR, tip);
             }
         });
     });

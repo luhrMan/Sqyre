@@ -48,7 +48,7 @@ fn detection_common_fields(
     detection: &mut DetectionBranch,
 ) {
     tip_wrapped_section(ui, |ui| {
-        coords_editor(ui, &mut detection.coords, theme.known_vars, theme.is_dark);
+        coords_editor(ui, &mut detection.coords, theme);
     });
     detection_branch_editor(ui, detection);
 }
@@ -143,8 +143,7 @@ pub(super) fn paint_ocr_fields(
             egui_phosphor::regular::BRACKETS_CURLY,
             "Output variable",
             output_variable,
-            vars.theme.known_vars,
-            vars.theme.is_dark,
+            vars.theme,
             W_VAR,
             h::OCR_OUTPUT,
         );

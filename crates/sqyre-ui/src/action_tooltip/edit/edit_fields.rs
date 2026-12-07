@@ -9,6 +9,7 @@ use crate::preview_tooltip::PreviewKind;
 use crate::theme;
 use crate::vars::num_or_var::{num_or_var_field, NumOrVarOpts};
 use crate::vars::pills::VarFieldOpts;
+use crate::vars::VarTheme;
 use crate::widgets::{
     combo_condition_operator, combo_enum, combo_str_labeled, drag_field_enabled, text_field,
     W_TEXT, W_VAR,
@@ -16,9 +17,9 @@ use crate::widgets::{
 use crate::{help, help as h};
 use egui;
 use sqyre_domain::{
-    ConditionBlock, ConditionClause, CoordinateOutputs, CoordinateRef, DetectionBranch,
-    KnownVariableNames, ListColumn, MatchGrouping, MatchMode, MatchOrder, RepeatMode, ScalarValue,
-    VariableAssignment, WaitTilFoundConfig, MAX_DETECTION_INTERVAL_MS, MIN_DETECTION_INTERVAL_MS,
+    ConditionBlock, ConditionClause, CoordinateOutputs, CoordinateRef, DetectionBranch, ListColumn,
+    MatchGrouping, MatchMode, MatchOrder, RepeatMode, ScalarValue, VariableAssignment,
+    WaitTilFoundConfig, MAX_DETECTION_INTERVAL_MS, MIN_DETECTION_INTERVAL_MS,
 };
 use sqyre_persist::MAX_WHILE_MAX_ITERATIONS;
 use sqyre_validate::{
@@ -519,16 +520,14 @@ pub(super) fn wait_editor_repeat_loop(ui: &mut egui::Ui, wait: &mut WaitTilFound
 pub(super) fn coords_editor(
     ui: &mut egui::Ui,
     coords: &mut CoordinateOutputs,
-    known_vars: &KnownVariableNames,
-    is_dark: bool,
+    theme: VarTheme<'_>,
 ) {
     crate::vars::pills::var_name_text_edit(
         ui,
         egui_phosphor::regular::ARROWS_HORIZONTAL,
         "Output X",
         &mut coords.output_x_variable,
-        known_vars,
-        is_dark,
+        theme,
         W_VAR,
         h::OUT_X,
     );
@@ -537,8 +536,7 @@ pub(super) fn coords_editor(
         egui_phosphor::regular::ARROWS_VERTICAL,
         "Output Y",
         &mut coords.output_y_variable,
-        known_vars,
-        is_dark,
+        theme,
         W_VAR,
         h::OUT_Y,
     );
@@ -682,8 +680,7 @@ pub(super) fn list_columns_editor(
                     egui_phosphor::regular::BRACKETS_CURLY,
                     "Output var",
                     &mut col.output_var,
-                    vars.theme.known_vars,
-                    vars.theme.is_dark,
+                    vars.theme,
                     W_VAR,
                     h::FOREACH_OUTPUT,
                 );
@@ -707,8 +704,7 @@ pub(super) fn list_columns_editor(
 pub(super) fn prompt_questions_editor(
     ui: &mut egui::Ui,
     questions: &mut Vec<sqyre_domain::PromptQuestion>,
-    known_vars: &KnownVariableNames,
-    is_dark: bool,
+    theme: VarTheme<'_>,
 ) {
     if list_header(ui, "Questions", questions.len(), h::PROMPT_ADD_QUESTION) {
         questions.push(sqyre_domain::PromptQuestion::default());
@@ -734,8 +730,7 @@ pub(super) fn prompt_questions_editor(
                     egui_phosphor::regular::BRACKETS_CURLY,
                     "Variable",
                     &mut q.variable_name,
-                    known_vars,
-                    is_dark,
+                    theme,
                     W_VAR,
                     h::PROMPT_VAR,
                 );
@@ -785,8 +780,7 @@ pub(super) fn assignments_editor(
                     egui_phosphor::regular::BRACKETS_CURLY,
                     "Variable",
                     &mut a.variable_name,
-                    vars.theme.known_vars,
-                    vars.theme.is_dark,
+                    vars.theme,
                     W_VAR,
                     h::SET_VAR,
                 );

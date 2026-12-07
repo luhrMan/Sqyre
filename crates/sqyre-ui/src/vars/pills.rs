@@ -672,20 +672,19 @@ fn chip_or_edit(
 }
 
 /// Variable-name field that becomes a nested chip when unfocused.
-#[expect(
-    clippy::too_many_arguments,
-    reason = "var-name editor: icon, label, theme, width, and help text"
-)]
 pub(crate) fn var_name_text_edit(
     ui: &mut egui::Ui,
     icon: &str,
     label: &str,
     value: &mut String,
-    known: &KnownVariableNames,
-    is_dark: bool,
+    theme: VarTheme<'_>,
     desired_width: f32,
     help: &str,
 ) {
+    let VarTheme {
+        known_vars,
+        is_dark,
+    } = theme;
     crate::layout::pair_labeled(ui, icon, label, |ui| {
         let width = resolve_edit_width(ui, desired_width, 0.0);
         let _resp = chip_or_edit(
@@ -698,7 +697,7 @@ pub(crate) fn var_name_text_edit(
                 show_overlay: should_show_var_name_overlay,
                 help,
             },
-            |ui, value| paint_nested_var_chip(ui, value, known, is_dark),
+            |ui, value| paint_nested_var_chip(ui, value, known_vars, is_dark),
             |ui, id, value| {
                 ui.add(
                     egui::TextEdit::singleline(value)

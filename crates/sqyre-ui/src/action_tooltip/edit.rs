@@ -362,7 +362,7 @@ pub(crate) fn paint_edit_fields(
                 );
             });
             tip_section(ui, |ui| {
-                prompt_questions_editor(ui, questions, theme.known_vars, theme.is_dark);
+                prompt_questions_editor(ui, questions, theme);
             });
         }
         ActionKind::SetVariable { assignments } => {
@@ -382,8 +382,7 @@ pub(crate) fn paint_edit_fields(
                     egui_phosphor::regular::BRACKETS_CURLY,
                     "Variable",
                     variable_name,
-                    theme.known_vars,
-                    theme.is_dark,
+                    theme,
                     W_VAR,
                     h::SAVE_VAR,
                 );
