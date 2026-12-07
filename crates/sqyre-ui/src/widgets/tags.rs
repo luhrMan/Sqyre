@@ -900,8 +900,10 @@ fn paint_tag_draft(
     if let Some(tip) = opts.draft_hover {
         tag_resp = tag_resp.on_hover_text(tip);
     }
-    let add_clicked =
-        opts.show_add_button && crate::widgets::add_button(ui, "Add tag", opts.enabled).clicked();
+    let add_clicked = opts.show_add_button
+        && ui
+            .add_enabled(opts.enabled, crate::widgets::Button::add("Add tag"))
+            .clicked();
     if opts.enabled && add_clicked {
         let added = commit_tag(tags, draft, opts);
         if added {

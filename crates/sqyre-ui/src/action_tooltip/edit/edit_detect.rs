@@ -253,12 +253,12 @@ pub(super) fn paint_find_pixel_fields(
                     egui::StrokeKind::Outside,
                 );
             }
-            if crate::widgets::record_icon_button(
-                ui,
-                "Click on screen to sample pixel color",
-                !screen_click.is_armed(),
-            )
-            .clicked()
+            if ui
+                .add_enabled(
+                    !screen_click.is_armed(),
+                    crate::widgets::Button::record("Click on screen to sample pixel color"),
+                )
+                .clicked()
             {
                 screen_click.arm_color();
             }

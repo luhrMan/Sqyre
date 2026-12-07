@@ -4,7 +4,7 @@
 //! [`Button`] owns sizing ([`icon_btn_side`] tall, so buttons and entry boxes
 //! share a row height), resting / hover / press / selected chrome, the keyboard
 //! focus ring, tone colors, hover text, and the AccessKit name. Presets
-//! ([`super::icon_button`], [`super::add_button`], [`super::menu_item`], …) only
+//! ([`super::icon_button`], [`Button::add`], [`super::menu_item`], …) only
 //! pick content and tone. Raw `egui::Button` / `Ui::button` / `Ui::small_button`
 //! / `Ui::selectable_label` are disallowed outside this module (`clippy.toml`).
 
@@ -117,6 +117,21 @@ impl<'a> Button<'a> {
     /// Bare square glyph button; `tip` is the hover text and AccessKit name.
     pub(crate) fn icon(glyph: &'a str, tip: &'a str) -> Self {
         Self::new(ButtonContent::Icon(glyph), ButtonFrame::Bare).tip(tip)
+    }
+
+    /// Icon-only add control (`+` in start styling).
+    pub(crate) fn add(tip: &'a str) -> Self {
+        Self::icon(egui_phosphor::regular::PLUS, tip).tone(ButtonTone::Start)
+    }
+
+    /// Icon-only remove/delete control (`✕` in danger styling).
+    pub(crate) fn remove(tip: &'a str) -> Self {
+        Self::icon(egui_phosphor::regular::X, tip).tone(ButtonTone::Danger)
+    }
+
+    /// Icon-only record control (`●` in danger styling).
+    pub(crate) fn record(tip: &'a str) -> Self {
+        Self::icon("●", tip).tone(ButtonTone::Danger)
     }
 
     /// Bare selectable chip / segment / list choice: fill marks `selected`.
@@ -322,6 +337,32 @@ impl egui::Widget for Button<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn selected_icon_paints_active_state() {
+        fn filled_rect_count(selected: bool) -> usize {
+            let ctx = egui::Context::default();
+            let output = ctx.run_ui(egui::RawInput::default(), |ui| {
+                ui.add(Button::icon("X", "Macros").selected(selected));
+            });
+            let n = output
+                .shapes
+                .iter()
+                .filter(|clipped| {
+                    matches!(
+                        &clipped.shape,
+                        egui::Shape::Rect(rect) if rect.fill != egui::Color32::TRANSPARENT
+                    )
+                })
+                .count();
+            output.drop_without_applying_deltas();
+            n
+        }
+        assert!(
+            filled_rect_count(true) > filled_rect_count(false),
+            "selected icon button must paint active state"
+        );
+    }
 
     fn rect_of(b: impl FnOnce(&mut egui::Ui) -> egui::Response) -> (egui::Rect, f32) {
         let ctx = egui::Context::default();

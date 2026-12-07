@@ -304,7 +304,10 @@ impl VariablesPanelUi {
                 ui.horizontal(|ui| {
                     crate::help::tip(ui.heading("Declared variables"), crate::help::VARS_DECLARED);
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if crate::widgets::add_button(ui, "Add variable", true).clicked() {
+                        if ui
+                            .add(crate::widgets::Button::add("Add variable"))
+                            .clicked()
+                        {
                             self.editing = Some(EditState {
                                 index: None,
                                 name: String::new(),
@@ -328,7 +331,10 @@ impl VariablesPanelUi {
                     ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
                     crate::help::tip(ui.heading("Declared variables"), crate::help::VARS_DECLARED);
                     crate::layout::count_suffix(ui, macro_.variable_decls.len());
-                    if crate::widgets::add_button(ui, "Add variable", true).clicked() {
+                    if ui
+                        .add(crate::widgets::Button::add("Add variable"))
+                        .clicked()
+                    {
                         self.editing = Some(EditState {
                             index: None,
                             name: String::new(),

@@ -131,7 +131,13 @@ pub(super) fn chord_hotkey_field(
     let mut clear_clicked = false;
     let can_clear = !chord.is_empty();
     let mut record_slot = |ui: &mut egui::Ui| {
-        if crate::widgets::record_icon_button(ui, "Record hotkey", record_enabled).clicked() {
+        if ui
+            .add_enabled(
+                record_enabled,
+                crate::widgets::Button::record("Record hotkey"),
+            )
+            .clicked()
+        {
             record_clicked = true;
         }
     };
@@ -586,7 +592,11 @@ pub(super) fn list_header(ui: &mut egui::Ui, title: &str, count: usize, add_help
     ui.horizontal(|ui| {
         ui.label(title);
         crate::layout::count_suffix(ui, count);
-        let btn = crate::widgets::add_button(ui, &format!("Add {}", title.to_lowercase()), true)
+        let btn = ui
+            .add(crate::widgets::Button::add(&format!(
+                "Add {}",
+                title.to_lowercase()
+            )))
             .on_hover_text(add_help);
         if btn.clicked() {
             add = true;

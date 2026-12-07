@@ -134,12 +134,12 @@ pub(crate) fn paint_edit_fields(
                         let record_enabled = !hotkey_record.is_open() && !key_record.is_open();
                         let mut record_clicked = false;
                         let mut trailing = |ui: &mut egui::Ui| {
-                            if crate::widgets::record_icon_button(
-                                ui,
-                                "Record continue chord",
-                                record_enabled,
-                            )
-                            .clicked()
+                            if ui
+                                .add_enabled(
+                                    record_enabled,
+                                    crate::widgets::Button::record("Record continue chord"),
+                                )
+                                .clicked()
                             {
                                 record_clicked = true;
                             }
@@ -193,7 +193,11 @@ pub(crate) fn paint_edit_fields(
                 // Own unit so the button wraps below the field instead of
                 // overflowing the tip's clip on narrow panels.
                 wrap_unit(ui, |ui| {
-                    if crate::widgets::record_icon_button(ui, "Record a key", !key_record.is_open())
+                    if ui
+                        .add_enabled(
+                            !key_record.is_open(),
+                            crate::widgets::Button::record("Record a key"),
+                        )
                         .clicked()
                     {
                         key_record.open(macro_hotkeys);

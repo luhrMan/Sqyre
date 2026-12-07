@@ -81,7 +81,10 @@ impl DataEditor {
                 |ui| {
                     ui.label(egui::RichText::new("Icon variants").strong());
                     crate::widgets::right_button_row(ui, |ui| {
-                        if crate::widgets::add_button(ui, "Add Icon Variant", true).clicked() {
+                        if ui
+                            .add(crate::widgets::Button::add("Add Icon Variant"))
+                            .clicked()
+                        {
                             self.request_variant_pick();
                         }
                         if crate::widgets::icon_button(ui, "↻", "Refresh").clicked() {
@@ -105,7 +108,10 @@ impl DataEditor {
                         icons.invalidate_path(path);
                     }
                 }
-                if crate::widgets::add_button(ui, "Add Icon Variant", true).clicked() {
+                if ui
+                    .add(crate::widgets::Button::add("Add Icon Variant"))
+                    .clicked()
+                {
                     self.request_variant_pick();
                 }
             });

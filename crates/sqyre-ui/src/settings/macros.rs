@@ -342,7 +342,10 @@ impl SettingsUi {
                     self.settings.runtime.panic_key.trim().to_string()
                 };
                 ui.label(egui::RichText::new(label).monospace());
-                if crate::widgets::record_icon_button(ui, ht::SET_PANIC_KEY, true).clicked() {
+                if ui
+                    .add(crate::widgets::Button::record(ht::SET_PANIC_KEY))
+                    .clicked()
+                {
                     self.panic_record.open(macro_hotkeys);
                 }
                 if crate::widgets::icon_button(

@@ -617,7 +617,7 @@ impl DataEditor {
                     .entity_noun()
                     .map(|noun| format!("New {noun}"))
                     .unwrap_or_else(|| "New".to_owned());
-                if crate::widgets::add_button(ui, &new_tip, true).clicked() {
+                if ui.add(crate::widgets::Button::add(&new_tip)).clicked() {
                     self.on_new(env);
                 }
                 let delete_tip = self
@@ -626,12 +626,12 @@ impl DataEditor {
                     .entity_noun()
                     .map(|noun| format!("Delete {noun}"))
                     .unwrap_or_else(|| "Delete".to_owned());
-                if crate::widgets::remove_icon_button(
-                    ui,
-                    &delete_tip,
-                    self.selected_delete_label().is_some(),
-                )
-                .clicked()
+                if ui
+                    .add_enabled(
+                        self.selected_delete_label().is_some(),
+                        crate::widgets::Button::remove(&delete_tip),
+                    )
+                    .clicked()
                 {
                     self.request_delete_selected();
                 }

@@ -129,16 +129,16 @@ pub fn sqyre_top_toolbar<'a, A>(
             });
             // Row 2: panel collapse left + page widgets (middle) + collapse right.
             ui.horizontal(|ui| {
-                if crate::widgets::sqyre_frameless_button(
-                    ui,
-                    if *left_expanded { "◀" } else { "▶" },
-                    if *left_expanded {
-                        "Collapse left panel"
-                    } else {
-                        "Expand left panel"
-                    },
-                )
-                .clicked()
+                if ui
+                    .add(crate::widgets::Button::icon(
+                        if *left_expanded { "◀" } else { "▶" },
+                        if *left_expanded {
+                            "Collapse left panel"
+                        } else {
+                            "Expand left panel"
+                        },
+                    ))
+                    .clicked()
                 {
                     *left_expanded = !*left_expanded;
                 }
@@ -152,16 +152,16 @@ pub fn sqyre_top_toolbar<'a, A>(
                     // Keep symmetric trailing space; right toggle must not sit
                     // flush against the right edge like the left toggle's inset.
                     ui.add_space(ui.spacing().item_spacing.x);
-                    if crate::widgets::sqyre_frameless_button(
-                        ui,
-                        if *right_expanded { "▶" } else { "◀" },
-                        if *right_expanded {
-                            "Collapse right panel"
-                        } else {
-                            "Expand right panel"
-                        },
-                    )
-                    .clicked()
+                    if ui
+                        .add(crate::widgets::Button::icon(
+                            if *right_expanded { "▶" } else { "◀" },
+                            if *right_expanded {
+                                "Collapse right panel"
+                            } else {
+                                "Expand right panel"
+                            },
+                        ))
+                        .clicked()
                     {
                         *right_expanded = !*right_expanded;
                     }
@@ -292,7 +292,9 @@ pub fn page_tabs<P: Copy + PartialEq>(
     ui.horizontal(|ui| {
         for &(target, icon, name) in targets {
             let selected = target == active;
-            if crate::widgets::sqyre_frameless_button_selected(ui, icon, name, selected).clicked()
+            if ui
+                .add(crate::widgets::Button::icon(icon, name).selected(selected))
+                .clicked()
                 && !selected
             {
                 clicked = Some(target);

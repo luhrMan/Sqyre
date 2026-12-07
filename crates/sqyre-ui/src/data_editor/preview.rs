@@ -118,7 +118,10 @@ pub(crate) fn paint_preview_floaters(
                 }
             }
             if let Some(record) = record {
-                if crate::widgets::record_icon_button(ui, record.tip, record.enabled).clicked() {
+                if ui
+                    .add_enabled(record.enabled, crate::widgets::Button::record(record.tip))
+                    .clicked()
+                {
                     clicks.record = true;
                 }
             }

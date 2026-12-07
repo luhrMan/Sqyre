@@ -11,7 +11,6 @@ mod icon_button;
 pub(crate) mod image_view;
 pub(crate) mod match_settings;
 pub mod minimal_toggle;
-pub mod nav;
 pub(crate) mod num_entry;
 pub(crate) mod pill;
 mod popups;
@@ -27,9 +26,8 @@ pub(crate) use context_menu::{
 };
 pub use controls::error_icon;
 pub(crate) use controls::{
-    add_button, entity_pick_button, error_badge, image_icon_button, mouse_button_picker,
-    pick_icon_button, press_state_column, press_state_toggle, record_icon_button,
-    remove_icon_button, warn_badge, warn_icon,
+    entity_pick_button, error_badge, image_icon_button, mouse_button_picker, pick_icon_button,
+    press_state_column, press_state_toggle, warn_badge, warn_icon,
 };
 pub use empty_state::{empty_state, EmptyCta, EmptyStateAction};
 pub(crate) use empty_state::{list_vacancy, list_vacancy_copy};
@@ -49,8 +47,6 @@ pub(crate) use popups::{
 pub(crate) use spinner::{brand_spinner, paint_trace_spinner};
 pub use spinner::{loading_line, SPINNER_TICK};
 pub(crate) use tags::{tag_chip_editor, tag_chip_list, tag_draft_editor, TagChipOptions};
-
-pub(crate) use nav::{sqyre_frameless_button, sqyre_frameless_button_selected};
 
 pub(crate) use button::{install_control_row_height, Button, ButtonTone};
 pub(crate) use button_rows::{

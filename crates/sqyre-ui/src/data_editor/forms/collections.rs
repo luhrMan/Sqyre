@@ -57,7 +57,10 @@ impl DataEditor {
             let can_add = parse_member_key(self.drafts.atlas.add.trim()).is_some();
             let mut add_clicked = false;
             let mut trailing = |ui: &mut egui::Ui| {
-                if crate::widgets::add_button(ui, "Add member", can_add).clicked() {
+                if ui
+                    .add_enabled(can_add, crate::widgets::Button::add("Add member"))
+                    .clicked()
+                {
                     add_clicked = true;
                 }
             };

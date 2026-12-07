@@ -337,7 +337,13 @@ fn paint_hotkey_controls(
     out: &mut FooterOut,
 ) -> bool {
     let mut dismiss = false;
-    if crate::widgets::record_icon_button(ui, "Record a global hotkey chord", !running).clicked() {
+    if ui
+        .add_enabled(
+            !running,
+            crate::widgets::Button::record("Record a global hotkey chord"),
+        )
+        .clicked()
+    {
         out.record_hotkey = true;
         // Record opens a separate modal — dismiss the popup so it does not
         // linger under the recorder (nested-popups: parent closes when leaving).
@@ -434,7 +440,11 @@ pub fn paint_action_toolbar(ui: &mut egui::Ui, cx: ActionToolbarCtx<'_>) -> Acti
             ButtonTone::Start,
             CommandKind::OpenAddActionPicker,
         );
-        if crate::widgets::record_icon_button(ui, "Record actions (Esc to finish)", !running)
+        if ui
+            .add_enabled(
+                !running,
+                crate::widgets::Button::record("Record actions (Esc to finish)"),
+            )
             .clicked()
         {
             out.record = true;

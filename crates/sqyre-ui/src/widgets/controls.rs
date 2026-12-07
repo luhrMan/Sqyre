@@ -7,7 +7,7 @@ use egui::{
 use crate::theme::{paint_text_centered, tokens};
 use crate::widgets::{
     icon_btn_side, icon_button, note_icon_button_took_pointer, paint_icon_button_chrome,
-    paint_keyboard_focus_ring, Button, ButtonTone,
+    paint_keyboard_focus_ring,
 };
 
 /// Square image button with the same hit size and hover chrome as [`icon_button`].
@@ -171,27 +171,6 @@ pub(crate) fn warn_icon(ui: &mut egui::Ui, tip: &str) -> egui::Response {
         egui_phosphor::regular::WARNING,
         crate::theme::tokens().warning,
         tip,
-    )
-}
-
-/// Icon-only record control (danger styling).
-pub(crate) fn record_icon_button(ui: &mut egui::Ui, tip: &str, enabled: bool) -> egui::Response {
-    ui.add_enabled(enabled, Button::icon("●", tip).tone(ButtonTone::Danger))
-}
-
-/// Icon-only add control (`+` in start styling).
-pub(crate) fn add_button(ui: &mut egui::Ui, tip: &str, enabled: bool) -> egui::Response {
-    ui.add_enabled(
-        enabled,
-        Button::icon(egui_phosphor::regular::PLUS, tip).tone(ButtonTone::Start),
-    )
-}
-
-/// Icon-only remove/delete control (`✕` in danger styling).
-pub(crate) fn remove_icon_button(ui: &mut egui::Ui, tip: &str, enabled: bool) -> egui::Response {
-    ui.add_enabled(
-        enabled,
-        Button::icon(egui_phosphor::regular::X, tip).tone(ButtonTone::Danger),
     )
 }
 
@@ -551,7 +530,7 @@ mod tests {
             let mut pane_ui = ui.new_child(egui::UiBuilder::new().max_rect(pane));
             pane_ui.horizontal_wrapped(|ui| {
                 for _ in 0..4 {
-                    ui.add_enabled(false, Button::icon("↻", "icon"));
+                    ui.add_enabled(false, crate::widgets::Button::icon("↻", "icon"));
                 }
             });
             assert!(

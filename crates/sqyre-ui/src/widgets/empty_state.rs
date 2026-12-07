@@ -4,7 +4,7 @@
 
 use egui;
 
-use super::{add_button, icon_button};
+use super::{icon_button, Button};
 
 /// Which optional action button was clicked, if any.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -18,7 +18,7 @@ pub enum EmptyStateAction {
 /// Icon chrome for an empty-state CTA — tip is the AccessKit / hover name.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum EmptyCta {
-    /// Green `+` ([`add_button`]).
+    /// Green `+` ([`Button::add`]).
     Add(&'static str),
     /// Import / download glyph.
     Import(&'static str),
@@ -52,7 +52,7 @@ pub(crate) fn list_vacancy_copy(query: &str, entity_plural: &str) -> ListVacancy
 
 fn paint_empty_cta(ui: &mut egui::Ui, cta: EmptyCta) -> bool {
     match cta {
-        EmptyCta::Add(tip) => add_button(ui, tip, true).clicked(),
+        EmptyCta::Add(tip) => ui.add(Button::add(tip)).clicked(),
         EmptyCta::Import(tip) => {
             icon_button(ui, egui_phosphor::regular::DOWNLOAD_SIMPLE, tip).clicked()
         }

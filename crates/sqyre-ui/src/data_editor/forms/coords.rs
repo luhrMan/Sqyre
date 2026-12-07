@@ -531,7 +531,7 @@ impl DataEditor {
                 ui.ctx().request_repaint();
             }
             if help::tip(
-                crate::widgets::add_button(ui, "New item", !saving),
+                ui.add_enabled(!saving, crate::widgets::Button::add("New item")),
                 help::DE_SCREENCAP_NEW_ITEM,
             )
             .clicked()
