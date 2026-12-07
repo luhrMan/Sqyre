@@ -7,6 +7,7 @@ mod app_run;
 mod app_shot;
 mod assets;
 mod macro_editor;
+mod status_line;
 use sqyre_ui::layout::{focus_nav, window_frame};
 use sqyre_ui::theme;
 mod app_commands;

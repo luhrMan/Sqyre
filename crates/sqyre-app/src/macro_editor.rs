@@ -7,6 +7,7 @@
 //! Hotkey refresh, status text and sounds stay with `SqyreApp`, which acts on
 //! what each operation returns.
 
+use crate::status_line::OpError;
 use crate::tree_clipboard;
 use crate::workspace::Workspace;
 use eframe::egui;
@@ -14,24 +15,6 @@ use sqyre_domain::{Action, ActionId, InsertSlot, Macro};
 use sqyre_ui::macro_page::meta::cmp_display_name;
 use sqyre_ui::tree::history::{TreeHistory, TreeHistoryError};
 use sqyre_ui::tree::state::TreeState;
-use sqyre_ui::widgets::status_banner::user_error_detail;
-
-/// An edit that failed; `Display` is the status-line text.
-#[derive(Debug, thiserror::Error)]
-#[error("{op} failed: {detail}")]
-pub(crate) struct EditError {
-    op: &'static str,
-    detail: String,
-}
-
-impl EditError {
-    fn new(op: &'static str, cause: impl std::fmt::Display) -> Self {
-        Self {
-            op,
-            detail: user_error_detail(cause),
-        }
-    }
-}
 
 pub(crate) struct MacroEditor<'a> {
     pub(crate) workspace: &'a mut Workspace,
@@ -168,14 +151,14 @@ impl MacroEditor<'_> {
     }
 
     /// Copy the selected action. `Ok(false)` when nothing is selected.
-    pub(crate) fn copy_selection(&mut self, ctx: &egui::Context) -> Result<bool, EditError> {
+    pub(crate) fn copy_selection(&mut self, ctx: &egui::Context) -> Result<bool, OpError> {
         let Some(action) = self.selected_action() else {
             return Ok(false);
         };
-        let map = sqyre_serialize::action_to_map(action).map_err(|e| EditError::new("Copy", e))?;
+        let map = sqyre_serialize::action_to_map(action).map_err(|e| OpError::new("Copy", e))?;
         // Round-trip through the same nest-depth/type-key decode gates paste
         // uses, so a corrupt map can never land in the clipboard.
-        sqyre_serialize::action_from_map(&map).map_err(|e| EditError::new("Copy", e))?;
+        sqyre_serialize::action_from_map(&map).map_err(|e| OpError::new("Copy", e))?;
         self.tree.clipboard = Some(vec![map]);
         // egui-winit only emits Event::Paste when the OS clipboard is non-empty.
         // Action data stays process-local; this sentinel just unblocks Ctrl+V.
@@ -190,12 +173,12 @@ impl MacroEditor<'_> {
         ctx: &egui::Context,
         maps: Vec<serde_yaml::Mapping>,
         yaml_preview: &str,
-    ) -> Result<bool, EditError> {
+    ) -> Result<bool, OpError> {
         if maps.is_empty() {
             return Ok(false);
         }
         for map in &maps {
-            sqyre_serialize::action_from_map(map).map_err(|e| EditError::new("Copy", e))?;
+            sqyre_serialize::action_from_map(map).map_err(|e| OpError::new("Copy", e))?;
         }
         self.tree.clipboard = Some(maps);
         // Prefer human-readable YAML so the OS clipboard is useful; paste still
@@ -210,7 +193,7 @@ impl MacroEditor<'_> {
 
     /// Insert the clipboard below the selection and select the last pasted
     /// action. `Ok(false)` when there is no macro or nothing to paste.
-    pub(crate) fn paste_clipboard(&mut self) -> Result<bool, EditError> {
+    pub(crate) fn paste_clipboard(&mut self) -> Result<bool, OpError> {
         let Some(idx) = self.workspace.selected_macro_index() else {
             return Ok(false);
         };
@@ -220,19 +203,19 @@ impl MacroEditor<'_> {
         let mut new_actions = Vec::with_capacity(clip.len());
         for map in &clip {
             let new_action =
-                sqyre_serialize::action_from_map(map).map_err(|e| EditError::new("Paste", e))?;
+                sqyre_serialize::action_from_map(map).map_err(|e| OpError::new("Paste", e))?;
             sqyre_validate::validate_action_tree_persist(
                 &new_action,
                 Some(&self.workspace.macros[idx]),
             )
-            .map_err(|e| EditError::new("Paste", e))?;
+            .map_err(|e| OpError::new("Paste", e))?;
             new_actions.push(new_action);
         }
         let Some((parent, slot)) = tree_clipboard::insert_location_below_selection(
             &self.workspace.macros[idx].root,
             self.selected_action_id(),
         ) else {
-            return Err(EditError::new("Paste", "no valid insert location"));
+            return Err(OpError::new("Paste", "no valid insert location"));
         };
         self.record_tree_mutation();
         let mut anchor_slot = slot;
@@ -242,7 +225,7 @@ impl MacroEditor<'_> {
             self.workspace.macros[idx]
                 .root
                 .insert_at(parent, anchor_slot, new_action)
-                .map_err(|_| EditError::new("Paste", "could not insert action"))?;
+                .map_err(|_| OpError::new("Paste", "could not insert action"))?;
             last_id = Some(id);
             anchor_slot = InsertSlot::After(id);
         }
@@ -302,25 +285,21 @@ impl MacroEditor<'_> {
         &mut self,
         op: &'static str,
         edit: impl FnOnce(&mut Workspace) -> T,
-    ) -> Result<T, EditError> {
+    ) -> Result<T, OpError> {
         let macros = self.workspace.macros.clone();
         let selected = self.workspace.selected_macro;
         let out = edit(self.workspace);
         if let Err(e) = self.workspace.persist_database() {
             self.workspace.macros = macros;
             self.workspace.selected_macro = selected;
-            return Err(EditError::new(op, e));
+            return Err(OpError::new(op, e));
         }
         Ok(out)
     }
 
     /// Add `m` under a name no other macro uses, save, and select it.
     /// Returns the name it was saved under.
-    pub(crate) fn add_macro(
-        &mut self,
-        op: &'static str,
-        mut m: Macro,
-    ) -> Result<String, EditError> {
+    pub(crate) fn add_macro(&mut self, op: &'static str, mut m: Macro) -> Result<String, OpError> {
         let existing: Vec<String> = self
             .workspace
             .macros
@@ -340,7 +319,7 @@ impl MacroEditor<'_> {
     /// Save a copy of the selected macro (without its hotkey, so the copy
     /// doesn't steal the chord) and select it. `Ok(None)` when no macro is
     /// selected.
-    pub(crate) fn duplicate_selected_macro(&mut self) -> Result<Option<String>, EditError> {
+    pub(crate) fn duplicate_selected_macro(&mut self) -> Result<Option<String>, OpError> {
         let Some(idx) = self.workspace.selected_macro_index() else {
             return Ok(None);
         };
@@ -352,7 +331,7 @@ impl MacroEditor<'_> {
 
     /// Delete the macro called `name` and save; its undo history goes only
     /// after the save succeeds. `Ok(false)` when there is no such macro.
-    pub(crate) fn delete_macro_named(&mut self, name: &str) -> Result<bool, EditError> {
+    pub(crate) fn delete_macro_named(&mut self, name: &str) -> Result<bool, OpError> {
         let Some(pos) = self.workspace.macros.iter().position(|m| m.name == name) else {
             return Ok(false);
         };
@@ -379,7 +358,7 @@ impl MacroEditor<'_> {
     pub(crate) fn rename_selected_macro(
         &mut self,
         new_name: &str,
-    ) -> Result<Option<String>, EditError> {
+    ) -> Result<Option<String>, OpError> {
         let Some(idx) = self.workspace.selected_macro_index() else {
             return Ok(None);
         };
@@ -412,7 +391,7 @@ impl MacroEditor<'_> {
     pub(crate) fn cut_selection(
         &mut self,
         ctx: &egui::Context,
-    ) -> Result<Option<ActionId>, EditError> {
+    ) -> Result<Option<ActionId>, OpError> {
         if !self.copy_selection(ctx)? {
             return Ok(None);
         }

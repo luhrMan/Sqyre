@@ -1,5 +1,6 @@
 //! Macro run/stop and recording visibility for SqyreApp.
 
+use crate::status_line::OpError;
 use crate::SqyreApp;
 use eframe::egui;
 
@@ -92,7 +93,7 @@ impl SqyreApp {
         #[cfg(feature = "native-runtime")]
         sqyre_ports::mark_site("run:stop:requested");
         self.run_session.state.stop.request_stop();
-        *self.run_session.state.status.lock() = "Stop requested…".into();
+        self.run_session.state.status.set_ok("Stop requested…");
     }
 
     /// Main window is unmapped for an armed screen-click or macro-action capture.
@@ -170,8 +171,10 @@ impl SqyreApp {
 
     #[cfg(not(feature = "native-runtime"))]
     pub(crate) fn start_macro_by_name(&mut self, _name: &str, _ctx: &egui::Context) {
-        *self.run_session.state.status.lock() =
-            "Run is not available in the browser editor.".into();
+        self.run_session
+            .state
+            .status
+            .set_err(&OpError::new("Run", "not available in the browser editor."));
     }
 }
 
@@ -182,6 +185,7 @@ mod native_run {
         os_automation, trim_process_heap, BridgeContinueWait, StopWatchAutomation,
     };
     use crate::catalog::{CatalogIcons, CatalogResolver, SnapshotMacros};
+    use crate::status_line::StatusLine;
     use sqyre_capture::{shared_capturer, OsWindowFocuser, SharedRunCapturer};
     use sqyre_domain::Macro;
     use sqyre_executor::{execute_macro_with, ExecDeps, OcrEngine};
@@ -192,6 +196,14 @@ mod native_run {
     use std::sync::atomic::{AtomicBool, Ordering};
     use std::sync::Arc;
     use std::thread;
+
+    const ALREADY_RUNNING: &str = "already running — stop it first.";
+    const NO_SUCH_MACRO: &str = "no macro by that name.";
+
+    /// Why `Run "{name}"` did not start, for the status line.
+    fn run_refused(name: &str, why: impl std::fmt::Display) -> OpError {
+        OpError::new(format!("Run \"{name}\""), why)
+    }
 
     /// Clears `running` and wakes the UI even if the worker panics mid-macro.
     /// Without this, overlay buttons stay busy and `start_macro_by_name` no-ops forever.
@@ -236,14 +248,14 @@ mod native_run {
                     match self.settings_ui.settings().runtime.hotkey_while_running {
                         sqyre_persist::HotkeyWhileRunning::Stop => {
                             self.request_stop();
-                            *self.run_session.state.status.lock() = "Stopping…".into();
+                            self.run_session.state.status.set_ok("Stopping…");
                             ctx.request_repaint();
                             return;
                         }
                         sqyre_persist::HotkeyWhileRunning::Restart => {
                             self.request_stop();
                             self.hotkey.start_when_idle = Some(name.to_string());
-                            *self.run_session.state.status.lock() = "Restarting…".into();
+                            self.run_session.state.status.set_ok("Restarting…");
                             ctx.request_repaint();
                             return;
                         }
@@ -262,8 +274,10 @@ mod native_run {
                         ("name", name),
                     ],
                 );
-                *self.run_session.state.status.lock() =
-                    format!("Already running — stop first to run \"{name}\".");
+                self.run_session
+                    .state
+                    .status
+                    .set_err(&run_refused(name, ALREADY_RUNNING));
                 ctx.request_repaint();
                 return;
             }
@@ -283,12 +297,18 @@ mod native_run {
                         ("name", name),
                     ],
                 );
-                *self.run_session.state.status.lock() = format!("No macro named \"{name}\".");
+                self.run_session
+                    .state
+                    .status
+                    .set_err(&run_refused(name, NO_SUCH_MACRO));
                 ctx.request_repaint();
                 return;
             };
             if let Err(e) = sqyre_validate::validate_macro(&self.workspace.macros[idx]) {
-                *self.run_session.state.status.lock() = format!("Cannot run {name}: {e}");
+                self.run_session
+                    .state
+                    .status
+                    .set_err(&run_refused(name, &e));
                 sqyre_ports::note(&format!(
                     "overlay: start skipped invalid-macro name={name} err={e}"
                 ));
@@ -322,7 +342,7 @@ mod native_run {
                     catalog: self.workspace.catalog.clone(),
                     ctx: ctx.clone(),
                     running: Arc::clone(&self.run_session.state.running),
-                    status: Arc::clone(&self.run_session.state.status),
+                    status: self.run_session.state.status.clone(),
                     stop: self.run_session.state.stop.clone(),
                     action_log: self.run_session.action_log.clone(),
                     runtime_vars: self.run_session.runtime_vars.clone(),
@@ -357,7 +377,7 @@ mod native_run {
         catalog: sqyre_persist::ProgramCatalog,
         ctx: egui::Context,
         running: Arc<AtomicBool>,
-        status: Arc<parking_lot::Mutex<String>>,
+        status: StatusLine,
         stop: sqyre_hotkeys::StopFlag,
         action_log: sqyre_ports::SharedActionLog,
         runtime_vars: sqyre_ports::SharedRuntimeVars,
@@ -427,7 +447,7 @@ mod native_run {
             };
             running.store(true, Ordering::SeqCst);
             let running_msg = format!("Running {}…", macro_.name);
-            *status.lock() = running_msg.clone();
+            status.set_ok(&running_msg);
             #[cfg(target_os = "android")]
             mirror_run_status(&running_msg);
             *running_macro.lock() = Some(macro_.name.clone());
@@ -556,10 +576,10 @@ mod native_run {
                         "Crashed (see crash.log).".into()
                     }
                 };
-                *status.lock() = msg.clone();
+                status.set_ok(&msg);
                 #[cfg(target_os = "android")]
                 mirror_run_status(&msg);
-                let done = status.lock().clone().replace(' ', "_");
+                let done = status.text().replace(' ', "_");
                 sqyre_ports::note(&format!("overlay: run done status={done}"));
             });
         }
@@ -611,7 +631,7 @@ mod native_run {
             macros: app.workspace.macros.clone(),
             catalog: app.workspace.catalog.clone(),
             running: Arc::clone(&app.run_session.state.running),
-            status: Arc::clone(&app.run_session.state.status),
+            status: app.run_session.state.status.clone(),
             stop: app.run_session.state.stop.clone(),
             action_log: app.run_session.action_log.clone(),
             runtime_vars: app.run_session.runtime_vars.clone(),
@@ -659,7 +679,7 @@ mod native_run {
             return;
         };
         if kit.running.load(Ordering::SeqCst) {
-            *kit.status.lock() = format!("Already running — stop first to run \"{name}\".");
+            kit.status.set_err(&run_refused(name, ALREADY_RUNNING));
             kit.ctx.request_repaint();
             return;
         }
@@ -668,12 +688,12 @@ mod native_run {
             .iter()
             .position(|m| m.name.eq_ignore_ascii_case(name))
         else {
-            *kit.status.lock() = format!("No macro named \"{name}\".");
+            kit.status.set_err(&run_refused(name, NO_SUCH_MACRO));
             kit.ctx.request_repaint();
             return;
         };
         if let Err(e) = sqyre_validate::validate_macro(&kit.macros[idx]) {
-            *kit.status.lock() = format!("Cannot run {name}: {e}");
+            kit.status.set_err(&run_refused(name, &e));
             kit.ctx.request_repaint();
             return;
         }

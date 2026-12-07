@@ -132,7 +132,7 @@ pub fn action_toolbar(
     ui: &mut egui::Ui,
     any_collapsed: Option<bool>,
 ) -> Option<bool> {
-    let status = app.run_session.state.status.lock().clone();
+    let status = app.run_session.state.status.text();
     let out = sqyre_ui::toolbar::paint_action_toolbar(
         ui,
         ActionToolbarCtx {
@@ -159,7 +159,7 @@ pub fn action_toolbar(
         )
     {
         if let Err(e) = app.workspace.persist_database() {
-            app.report_persist_failure("Save after record prep", &e.to_string());
+            app.report_persist_failure("Save after record prep", &e);
         }
     }
     if let Some(kind) = out.command {
@@ -493,7 +493,7 @@ mod tests {
     #[test]
     fn run_button_tooltip_shows_status() {
         let mut app = crate::SqyreApp::for_tests();
-        *app.run_session.state.status.lock() = "Running Demo…".into();
+        app.run_session.state.status.set_ok("Running Demo…");
         let ctx = eframe::egui::Context::default();
         sqyre_ui::theme::install_fonts(&ctx, Default::default());
         sqyre_ui::theme::apply(&ctx);
@@ -560,7 +560,7 @@ mod tests {
     #[test]
     fn footer_floats_omit_status_info_icon() {
         let mut app = crate::SqyreApp::for_tests();
-        *app.run_session.state.status.lock() = "Running Demo…".into();
+        app.run_session.state.status.set_ok("Running Demo…");
         let ctx = eframe::egui::Context::default();
         sqyre_ui::theme::install_fonts(&ctx, Default::default());
         sqyre_ui::theme::apply(&ctx);

@@ -1,7 +1,8 @@
 //! Hotkey bindings for SqyreApp, plus the app side (hotkey refresh, status,
 //! sounds, builder drafts) of [`MacroEditor`] library and tree edits.
 
-use crate::macro_editor::{EditError, MacroEditor};
+use crate::macro_editor::MacroEditor;
+use crate::status_line::OpError;
 use crate::SqyreApp;
 use eframe::egui;
 use sqyre_domain::{Action, Macro};
@@ -162,12 +163,16 @@ impl SqyreApp {
     ///
     /// [`Workspace::persist_database`] already sets [`Workspace::save_error`] (macro-list banner);
     /// this also pushes the same failure into the always-visible run status.
-    pub(crate) fn report_persist_failure(&mut self, action: &str, err: &str) {
-        sqyre_ui::log::warn(format_args!("{action}: {err}"));
-        *self.run_session.state.status.lock() = format!(
-            "{action} failed: {}",
-            sqyre_ui::widgets::status_banner::user_error_detail(err)
-        );
+    pub(crate) fn report_persist_failure(
+        &self,
+        op: &'static str,
+        err: &sqyre_persist::PersistError,
+    ) {
+        sqyre_ui::log::warn(format_args!("{op}: {err}"));
+        self.run_session
+            .state
+            .status
+            .set_err(&OpError::new(op, err));
     }
 
     pub(crate) fn persist_macro_at(&mut self, idx: usize) -> bool {
@@ -180,7 +185,7 @@ impl SqyreApp {
                 true
             }
             Err(e) => {
-                self.report_persist_failure("Save macro", &e.to_string());
+                self.report_persist_failure("Save macro", &e);
                 false
             }
         }
@@ -219,7 +224,7 @@ impl SqyreApp {
 
     /// App side of a library edit: refresh hotkeys on success, report the
     /// failure otherwise.
-    fn finish_library_edit<T>(&mut self, result: Result<T, EditError>) -> Option<T> {
+    fn finish_library_edit<T>(&mut self, result: Result<T, OpError>) -> Option<T> {
         match result {
             Ok(out) => {
                 self.refresh_macro_hotkey_bindings();
@@ -227,7 +232,7 @@ impl SqyreApp {
             }
             Err(e) => {
                 sqyre_ui::log::warn(&e);
-                self.show_status(e);
+                self.run_session.state.status.set_err(&e);
                 None
             }
         }
@@ -241,7 +246,10 @@ impl SqyreApp {
             return;
         };
         self.play_ui_add_sound();
-        *self.run_session.state.status.lock() = format!("Imported macro \"{name}\".");
+        self.run_session
+            .state
+            .status
+            .set_ok(format_args!("Imported macro \"{name}\"."));
         self.macro_prompt_builder
             .set_status_after_import(format!("Imported \"{name}\"."));
     }
@@ -254,7 +262,10 @@ impl SqyreApp {
         let old_name = self.workspace.macros[idx].name.clone();
         let new_name = incoming.name.trim().to_string();
         if new_name.is_empty() {
-            *self.run_session.state.status.lock() = "Apply failed: macro name is empty.".into();
+            self.run_session
+                .state
+                .status
+                .set_err(&OpError::new("Apply", "macro name is empty."));
             return;
         }
         // Reject collisions with other macros.
@@ -265,8 +276,10 @@ impl SqyreApp {
             .enumerate()
             .any(|(i, m)| i != idx && m.name == new_name)
         {
-            *self.run_session.state.status.lock() =
-                format!("Apply failed: a macro named \"{new_name}\" already exists.");
+            self.run_session.state.status.set_err(&OpError::new(
+                "Apply",
+                format_args!("a macro named \"{new_name}\" already exists."),
+            ));
             self.macro_yaml_builder.set_status_message(
                 format!("Name \"{new_name}\" is already used — rename in YAML first."),
                 true,
@@ -316,7 +329,7 @@ impl SqyreApp {
             if let Some(h) = self.tree.histories.get_mut(&old_name) {
                 h.pop_last_undo();
             }
-            self.report_persist_failure("Apply YAML macro", &e.to_string());
+            self.report_persist_failure("Apply YAML macro", &e);
             return;
         }
 
@@ -332,7 +345,10 @@ impl SqyreApp {
         if let Some(m) = self.workspace.macros.get(self.workspace.selected_macro) {
             self.macro_yaml_builder.on_applied(m);
         }
-        *self.run_session.state.status.lock() = format!("Applied YAML to \"{new_name}\".");
+        self.run_session
+            .state
+            .status
+            .set_ok(format_args!("Applied YAML to \"{new_name}\"."));
     }
 
     /// Insert a decoded macro from the YAML Macro Builder (name already uniquified).
@@ -342,7 +358,10 @@ impl SqyreApp {
             return;
         };
         self.play_ui_add_sound();
-        *self.run_session.state.status.lock() = format!("Imported macro \"{name}\".");
+        self.run_session
+            .state
+            .status
+            .set_ok(format_args!("Imported macro \"{name}\"."));
         self.macro_yaml_builder.on_imported(&name);
     }
 
@@ -379,10 +398,10 @@ impl SqyreApp {
                 .rename_overlay_form_macro(&old_name, &new_name);
             if let Err(e) = self.settings_ui.save_settings() {
                 sqyre_ui::log::warn(format_args!("rename macro overlay refs: {e}"));
-                *self.run_session.state.status.lock() = format!(
-                    "Rename macro: overlay settings save failed: {}",
-                    sqyre_ui::widgets::status_banner::user_error_detail(&e)
-                );
+                self.run_session
+                    .state
+                    .status
+                    .set_err(&OpError::new("Save overlay settings", &e));
             }
         }
     }
@@ -416,10 +435,6 @@ impl SqyreApp {
         self.editor().select_macro_by_name(name);
     }
 
-    fn show_status(&self, msg: impl std::fmt::Display) {
-        *self.run_session.state.status.lock() = msg.to_string();
-    }
-
     /// Persist the selected macro after an editor change.
     fn persist_selected_edit(&mut self) {
         if let Some(idx) = self.workspace.selected_macro_index() {
@@ -444,17 +459,17 @@ impl SqyreApp {
             Ok(true) => {
                 if let Err(e) = self.workspace.persist_database() {
                     let _ = self.editor().step_history(!undo);
-                    self.report_persist_failure(label, &e.to_string());
+                    self.report_persist_failure(label, &e);
                     return;
                 }
                 self.refresh_macro_hotkey_bindings();
             }
             Err(e) => {
                 sqyre_ui::log::warn(format_args!("{}: {e}", label.to_lowercase()));
-                self.show_status(format_args!(
-                    "{label} failed: {}",
-                    sqyre_ui::widgets::status_banner::user_error_detail(&e)
-                ));
+                self.run_session
+                    .state
+                    .status
+                    .set_err(&OpError::new(label, &e));
             }
         }
     }
@@ -472,7 +487,7 @@ impl SqyreApp {
         match self.editor().copy_selection(ctx) {
             Ok(copied) => copied,
             Err(e) => {
-                self.show_status(e);
+                self.run_session.state.status.set_err(&e);
                 false
             }
         }
@@ -488,7 +503,7 @@ impl SqyreApp {
         match self.editor().set_action_clipboard(ctx, maps, yaml_preview) {
             Ok(set) => set,
             Err(e) => {
-                self.show_status(e);
+                self.run_session.state.status.set_err(&e);
                 false
             }
         }
@@ -503,7 +518,7 @@ impl SqyreApp {
                 true
             }
             Err(e) => {
-                self.show_status(e);
+                self.run_session.state.status.set_err(&e);
                 false
             }
         }
@@ -524,7 +539,7 @@ impl SqyreApp {
             Ok(Some(id)) => id,
             Ok(None) => return false,
             Err(e) => {
-                self.show_status(e);
+                self.run_session.state.status.set_err(&e);
                 return false;
             }
         };
@@ -585,7 +600,7 @@ mod tests {
 
     #[cfg(unix)]
     fn status_text(app: &SqyreApp) -> String {
-        app.run_session.state.status.lock().clone()
+        app.run_session.state.status.text()
     }
 
     #[test]

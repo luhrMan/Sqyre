@@ -1,5 +1,6 @@
 //! Runs a [`CommandKind`] from the palette, toolbar, or shortcuts.
 
+use crate::status_line::OpError;
 use crate::SqyreApp;
 use eframe::egui;
 use sqyre_ui::command_palette::CommandKind;
@@ -63,8 +64,10 @@ impl SqyreApp {
                     .running
                     .load(std::sync::atomic::Ordering::SeqCst)
                 {
-                    *self.run_session.state.status.lock() =
-                        "Cannot open YAML Macro Builder while a macro is running.".into();
+                    self.run_session.state.status.set_err(&OpError::new(
+                        "Open YAML Macro Builder",
+                        "a macro is running.",
+                    ));
                 } else {
                     let selected = self.workspace.macros.get(self.workspace.selected_macro);
                     self.macro_yaml_builder.open_builder(selected);

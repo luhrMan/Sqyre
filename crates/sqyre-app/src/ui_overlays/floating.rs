@@ -135,7 +135,10 @@ fn show_projection_run_gate(app: &mut SqyreApp, ctx: &egui::Context) {
     let cancel = intent == Some(GateIntent::Cancel);
     let request = intent == Some(GateIntent::Request);
     if cancel {
-        *app.run_session.state.status.lock() = format!("Cancelled — \"{macro_name}\" was not run.");
+        app.run_session
+            .state
+            .status
+            .set_ok(format_args!("Cancelled — \"{macro_name}\" was not run."));
         app.lifecycle.pending_projection_run = None;
         return;
     }

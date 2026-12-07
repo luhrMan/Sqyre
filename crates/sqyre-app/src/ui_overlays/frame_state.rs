@@ -2,6 +2,7 @@
 
 #[cfg(feature = "native-runtime")]
 use crate::pixel_color;
+use crate::status_line::OpError;
 use crate::SqyreApp;
 use eframe::egui;
 use sqyre_ui::add_action::AddActionPicker;
@@ -189,7 +190,7 @@ pub fn sync_frame_state(app: &mut SqyreApp, ctx: &egui::Context) {
             });
         if result.catalog_changed {
             if let Err(e) = app.workspace.persist_database() {
-                app.report_persist_failure("Save after macro-record points", &e.to_string());
+                app.report_persist_failure("Save after macro-record points", &e);
             }
         }
         result.copy
@@ -247,13 +248,11 @@ pub fn sync_frame_state(app: &mut SqyreApp, ctx: &egui::Context) {
 #[cfg(feature = "native-runtime")]
 fn note_pixel_sample_failure(app: &mut SqyreApp, detail: &str) {
     sqyre_ui::log::warn(format!("sample pixel color: {detail}"));
-    let msg = format!(
-        "Pixel sample failed: {}",
-        sqyre_ui::widgets::status_banner::user_error_detail(detail)
-    );
-    app.tree.tooltip.note_recorded_color_error(msg.clone());
-    app.add_action_picker.note_recorded_color_error(msg.clone());
-    *app.run_session.state.status.lock() = msg;
+    let err = OpError::new("Pixel sample", detail);
+    app.tree.tooltip.note_recorded_color_error(err.to_string());
+    app.add_action_picker
+        .note_recorded_color_error(err.to_string());
+    app.run_session.state.status.set_err(&err);
 }
 
 fn poll_scheduled_backup(app: &mut SqyreApp, ctx: &egui::Context) {
@@ -269,10 +268,10 @@ fn poll_scheduled_backup(app: &mut SqyreApp, ctx: &egui::Context) {
             }
             Ok(Err(e)) => {
                 app.settings_ui.note_backup_failure(&e.to_string());
-                *app.run_session.state.status.lock() = format!(
-                    "Automatic backup failed: {}",
-                    sqyre_ui::widgets::status_banner::user_error_detail(&e)
-                );
+                app.run_session
+                    .state
+                    .status
+                    .set_err(&OpError::new("Automatic backup", &e));
             }
             Err(mpsc::TryRecvError::Empty) => {
                 app.lifecycle.tasks.backup = Some(rx);
@@ -282,8 +281,10 @@ fn poll_scheduled_backup(app: &mut SqyreApp, ctx: &egui::Context) {
             Err(mpsc::TryRecvError::Disconnected) => {
                 app.settings_ui
                     .note_backup_failure("backup worker stopped unexpectedly");
-                *app.run_session.state.status.lock() =
-                    "Automatic backup failed (worker stopped).".to_string();
+                app.run_session
+                    .state
+                    .status
+                    .set_err(&OpError::new("Automatic backup", "worker stopped."));
             }
         }
     }

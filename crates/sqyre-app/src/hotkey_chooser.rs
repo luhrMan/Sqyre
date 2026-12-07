@@ -276,7 +276,7 @@ impl SqyreApp {
         if self.run_session.state.running.load(Ordering::SeqCst) {
             self.request_stop();
             self.hotkey.start_when_idle = Some(name);
-            *self.run_session.state.status.lock() = "Stopping…".into();
+            self.run_session.state.status.set_ok("Stopping…");
         } else {
             self.hotkey.start_when_idle = None;
             self.start_macro_by_name(&name, ctx);

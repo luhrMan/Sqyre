@@ -1,6 +1,6 @@
 //! Runtime adapters shared by macro execution (OCR, continue-wait, stop-watch).
 
-use parking_lot::Mutex;
+use crate::status_line::StatusLine;
 use sqyre_hotkeys::StopFlag;
 #[cfg(feature = "native-runtime")]
 use sqyre_hotkeys::{ContinueWaitBridge, HotkeyError, MacroHotkeyBridge};
@@ -58,7 +58,7 @@ impl sqyre_ports::ContinueKeyWaiter for BridgeContinueWait {
 pub(crate) struct RunState {
     pub(crate) stop: StopFlag,
     pub(crate) running: Arc<AtomicBool>,
-    pub(crate) status: Arc<Mutex<String>>,
+    pub(crate) status: StatusLine,
 }
 
 impl Default for RunState {
@@ -66,7 +66,7 @@ impl Default for RunState {
         Self {
             stop: StopFlag::new(),
             running: Arc::new(AtomicBool::new(false)),
-            status: Arc::new(Mutex::new(String::new())),
+            status: StatusLine::default(),
         }
     }
 }
