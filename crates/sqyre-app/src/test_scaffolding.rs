@@ -8,7 +8,7 @@ use sqyre_ui::action_logs_ui::LogsWindowState;
 use sqyre_ui::add_action::AddActionPicker;
 use sqyre_ui::data_editor::{DataEditor, EditorTab};
 use sqyre_ui::icons::cache::IconCache;
-use sqyre_ui::macro_meta::MacroMetaUi;
+use sqyre_ui::macro_page::meta::MacroMetaUi;
 use sqyre_ui::preview_tooltip::PreviewTooltipCache;
 use sqyre_ui::record::hotkey::HotkeyRecordUi;
 use sqyre_ui::record::key::KeyRecordUi;
@@ -194,8 +194,9 @@ impl SqyreApp {
             #[cfg(feature = "native-runtime")]
             permissions: Default::default(),
             variables_panel: sqyre_ui::variables_panel::VariablesPanelUi::default(),
-            macro_prompt_builder: sqyre_ui::macro_prompt_builder::MacroPromptBuilderUi::default(),
-            macro_yaml_builder: sqyre_ui::macro_yaml_builder::MacroYamlBuilderUi::default(),
+            macro_prompt_builder:
+                sqyre_ui::macro_page::prompt_builder::MacroPromptBuilderUi::default(),
+            macro_yaml_builder: sqyre_ui::macro_page::yaml_builder::MacroYamlBuilderUi::default(),
             overlay: crate::OverlayShell {
                 hidden_for_recording: false,
                 #[cfg(feature = "native-runtime")]
@@ -225,7 +226,7 @@ impl SqyreApp {
             },
             quick_access: crate::quick_access::QuickAccessFan::default(),
             // Match product default so main-window goldens include the Macros sidebar.
-            macro_list: sqyre_ui::macro_list::MacroListPanel::default(),
+            macro_list: sqyre_ui::macro_page::list::MacroListPanel::default(),
             shell: crate::app_shell::AppShell::default(),
 
             tray: tray::SystemTray::default(),

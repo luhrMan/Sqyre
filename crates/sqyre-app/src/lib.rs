@@ -86,9 +86,9 @@ use sqyre_ui::catalog_seed::{prepare_catalog, seed_fresh_catalog};
 use sqyre_ui::command_palette::CommandPaletteUi;
 use sqyre_ui::data_editor::DataEditor;
 use sqyre_ui::icons::cache::IconCache;
-use sqyre_ui::macro_meta::MacroMetaUi;
-use sqyre_ui::macro_prompt_builder::MacroPromptBuilderUi;
-use sqyre_ui::macro_yaml_builder::MacroYamlBuilderUi;
+use sqyre_ui::macro_page::meta::MacroMetaUi;
+use sqyre_ui::macro_page::prompt_builder::MacroPromptBuilderUi;
+use sqyre_ui::macro_page::yaml_builder::MacroYamlBuilderUi;
 use sqyre_ui::preview_tooltip::PreviewTooltipCache;
 use sqyre_ui::record::hotkey::HotkeyRecordUi;
 use sqyre_ui::record::key::KeyRecordUi;
@@ -493,7 +493,7 @@ pub struct SqyreApp {
     /// Edge hub radial fan animation state.
     quick_access: quick_access::QuickAccessFan,
     /// Left macro-list panel (open, filter, delete confirm).
-    macro_list: sqyre_ui::macro_list::MacroListPanel,
+    macro_list: sqyre_ui::macro_page::list::MacroListPanel,
     /// Shared push-panel shell (Main / Data Editor / Settings).
     shell: app_shell::AppShell,
 
@@ -603,7 +603,8 @@ impl SqyreApp {
             Ok((mut db, load_warnings)) => {
                 let mut catalog = Arc::unwrap_or_clone(db.program_catalog().unwrap_or_default());
                 let mut macros: Vec<_> = db.macros.values().cloned().collect();
-                macros.sort_by(|a, b| sqyre_ui::macro_meta::cmp_display_name(&a.name, &b.name));
+                macros
+                    .sort_by(|a, b| sqyre_ui::macro_page::meta::cmp_display_name(&a.name, &b.name));
                 prepare_catalog(&mut catalog, &mut db);
                 let load_error = if load_warnings.is_empty() {
                     None
@@ -742,7 +743,7 @@ impl SqyreApp {
                 hotkeys_deferred,
             },
             quick_access: quick_access::QuickAccessFan::default(),
-            macro_list: sqyre_ui::macro_list::MacroListPanel::default(),
+            macro_list: sqyre_ui::macro_page::list::MacroListPanel::default(),
             shell: app_shell::AppShell::default(),
 
             tray: tray::SystemTray::default(),

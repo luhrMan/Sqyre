@@ -482,7 +482,7 @@ impl SettingsUi {
                 let mut cat = Arc::unwrap_or_clone(loaded.program_catalog().unwrap_or_default());
                 crate::catalog_seed::prepare_catalog(&mut cat, &mut loaded);
                 let mut list: Vec<_> = loaded.macros.values().cloned().collect();
-                list.sort_by(|a, b| crate::macro_meta::cmp_display_name(&a.name, &b.name));
+                list.sort_by(|a, b| crate::macro_page::meta::cmp_display_name(&a.name, &b.name));
                 *db = loaded;
                 *macros = list;
                 *catalog = cat;
@@ -555,7 +555,7 @@ impl SettingsUi {
                 let mut cat = Arc::unwrap_or_clone(loaded.program_catalog().unwrap_or_default());
                 crate::catalog_seed::prepare_catalog(&mut cat, &mut loaded);
                 let mut list: Vec<_> = loaded.macros.values().cloned().collect();
-                list.sort_by(|a, b| crate::macro_meta::cmp_display_name(&a.name, &b.name));
+                list.sort_by(|a, b| crate::macro_page::meta::cmp_display_name(&a.name, &b.name));
                 *db = loaded;
                 *macros = list;
                 *catalog = cat;

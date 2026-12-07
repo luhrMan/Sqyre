@@ -2,7 +2,7 @@
 
 use sqyre_domain::Macro;
 use sqyre_persist::{Database, ProgramCatalog};
-use sqyre_ui::macro_meta::MacroMetaUi;
+use sqyre_ui::macro_page::meta::MacroMetaUi;
 
 pub(crate) struct Workspace {
     pub(crate) db: Database,

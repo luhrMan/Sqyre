@@ -25,7 +25,7 @@ pub(crate) fn default_editor_program(catalog: CatalogView<'_>) -> Option<String>
 
 /// Sorted unique tags across all editor-listed programs.
 pub(crate) fn collect_all_item_tags(catalog: CatalogView<'_>) -> Vec<String> {
-    crate::macro_meta::unique_sorted(
+    crate::macro_page::meta::unique_sorted(
         editor_program_names(catalog)
             .filter_map(|n| catalog.get(n))
             .flat_map(|p| p.items.values().flat_map(|it| it.tags.iter().cloned()))

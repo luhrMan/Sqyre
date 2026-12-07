@@ -7,7 +7,7 @@ use super::MacroRight;
 use crate::SqyreApp;
 use sqyre_persist::CatalogView;
 use sqyre_ui::layout::{PanelSlots, ShellPage};
-use sqyre_ui::macro_list::{MacroListCtx, MacroListIntent, MacroListPanel, MacroListStatus};
+use sqyre_ui::macro_page::list::{MacroListCtx, MacroListIntent, MacroListPanel, MacroListStatus};
 
 /// The macro page: builder buttons left, macro tree (or a builder) center, one
 /// right payload (macro list, add action, variables).
@@ -245,10 +245,10 @@ fn render_ai_builder(app: &mut SqyreApp, ui: &mut egui::Ui) {
         .macro_prompt_builder
         .show_in_pane(ui, &app.workspace.macros, catalog)
     {
-        sqyre_ui::macro_prompt_builder::PromptBuilderOutcome::ImportMacro(macro_) => {
+        sqyre_ui::macro_page::prompt_builder::PromptBuilderOutcome::ImportMacro(macro_) => {
             app.import_macro_from_prompt_builder(*macro_);
         }
-        sqyre_ui::macro_prompt_builder::PromptBuilderOutcome::None => {}
+        sqyre_ui::macro_page::prompt_builder::PromptBuilderOutcome::None => {}
     }
 }
 
@@ -259,13 +259,13 @@ fn render_yaml_builder(app: &mut SqyreApp, ui: &mut egui::Ui) {
         .macro_yaml_builder
         .show_in_pane(ui, &app.workspace.macros, catalog, running)
     {
-        sqyre_ui::macro_yaml_builder::YamlBuilderOutcome::ApplyMacro(macro_) => {
+        sqyre_ui::macro_page::yaml_builder::YamlBuilderOutcome::ApplyMacro(macro_) => {
             app.apply_macro_from_yaml_builder(*macro_);
         }
-        sqyre_ui::macro_yaml_builder::YamlBuilderOutcome::ImportMacro(macro_) => {
+        sqyre_ui::macro_page::yaml_builder::YamlBuilderOutcome::ImportMacro(macro_) => {
             app.import_macro_from_yaml_builder(*macro_);
         }
-        sqyre_ui::macro_yaml_builder::YamlBuilderOutcome::None => {}
+        sqyre_ui::macro_page::yaml_builder::YamlBuilderOutcome::None => {}
     }
 }
 
@@ -284,7 +284,7 @@ pub fn central(app: &mut SqyreApp, ui: &mut egui::Ui) {
         }
     }
     if app.workspace.macros.is_empty() {
-        let clicked = sqyre_ui::macro_list::paint_empty_macros(ui);
+        let clicked = sqyre_ui::macro_page::list::paint_empty_macros(ui);
         match clicked {
             sqyre_ui::widgets::EmptyStateAction::Primary => app.create_macro(),
             sqyre_ui::widgets::EmptyStateAction::Secondary => {

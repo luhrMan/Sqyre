@@ -44,7 +44,7 @@ pub(crate) fn unique_name(base: &str, exists: impl Fn(&str) -> bool) -> String {
 
 /// Sorted unique tags across items in a program.
 pub(crate) fn collect_program_item_tags(catalog: CatalogView<'_>, program: &str) -> Vec<String> {
-    crate::macro_meta::unique_sorted(
+    crate::macro_page::meta::unique_sorted(
         catalog
             .get(program)
             .map(|p| {

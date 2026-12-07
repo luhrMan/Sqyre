@@ -6,7 +6,7 @@
 use crate::command_palette::{builder_menu_entries, CommandKind};
 use crate::help::chrome as ht;
 use crate::icons::cache::IconCache;
-use crate::macro_meta::{collect_macro_tag_completions, MacroMetaUi};
+use crate::macro_page::meta::{collect_macro_tag_completions, MacroMetaUi};
 use crate::model::action_pastel_color;
 use crate::theme;
 use egui::Color32;

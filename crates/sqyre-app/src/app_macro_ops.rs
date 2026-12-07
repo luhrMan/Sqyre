@@ -255,7 +255,7 @@ impl SqyreApp {
         self.workspace.macros.push(m);
         self.workspace
             .macros
-            .sort_by(|a, b| sqyre_ui::macro_meta::cmp_display_name(&a.name, &b.name));
+            .sort_by(|a, b| sqyre_ui::macro_page::meta::cmp_display_name(&a.name, &b.name));
         if let Err(e) = self.workspace.persist_database() {
             self.workspace.macros.retain(|m| m.name != name);
             self.report_persist_failure("Create macro", &e.to_string());
@@ -276,7 +276,7 @@ impl SqyreApp {
         self.workspace.macros.push(macro_);
         self.workspace
             .macros
-            .sort_by(|a, b| sqyre_ui::macro_meta::cmp_display_name(&a.name, &b.name));
+            .sort_by(|a, b| sqyre_ui::macro_page::meta::cmp_display_name(&a.name, &b.name));
         if let Err(e) = self.workspace.persist_database() {
             self.workspace.macros.retain(|m| m.name != name);
             self.report_persist_failure("Import AI macro", &e.to_string());
@@ -322,7 +322,7 @@ impl SqyreApp {
         self.record_tree_mutation();
 
         let old = self.workspace.macros[idx].clone();
-        sqyre_ui::macro_yaml_builder::reconcile_action_uids(&old.root, &mut incoming.root);
+        sqyre_ui::macro_page::yaml_builder::reconcile_action_uids(&old.root, &mut incoming.root);
         // Keep root id stable.
         incoming.root.id = sqyre_domain::ActionId::root();
         incoming.init_runtime_variables();
@@ -338,7 +338,7 @@ impl SqyreApp {
                 .on_macro_renamed(&old_name, &new_name);
             self.workspace
                 .macros
-                .sort_by(|a, b| sqyre_ui::macro_meta::cmp_display_name(&a.name, &b.name));
+                .sort_by(|a, b| sqyre_ui::macro_page::meta::cmp_display_name(&a.name, &b.name));
         }
 
         if let Err(e) = self.workspace.persist_database() {
@@ -388,7 +388,7 @@ impl SqyreApp {
         self.workspace.macros.push(macro_);
         self.workspace
             .macros
-            .sort_by(|a, b| sqyre_ui::macro_meta::cmp_display_name(&a.name, &b.name));
+            .sort_by(|a, b| sqyre_ui::macro_page::meta::cmp_display_name(&a.name, &b.name));
         if let Err(e) = self.workspace.persist_database() {
             self.workspace.macros.retain(|m| m.name != name);
             self.report_persist_failure("Import YAML macro", &e.to_string());
@@ -414,7 +414,7 @@ impl SqyreApp {
         self.workspace.macros.push(dup);
         self.workspace
             .macros
-            .sort_by(|a, b| sqyre_ui::macro_meta::cmp_display_name(&a.name, &b.name));
+            .sort_by(|a, b| sqyre_ui::macro_page::meta::cmp_display_name(&a.name, &b.name));
         if let Err(e) = self.workspace.persist_database() {
             self.workspace.macros.retain(|m| m.name != name);
             self.report_persist_failure("Duplicate macro", &e.to_string());
@@ -524,7 +524,7 @@ impl SqyreApp {
 
         self.workspace
             .macros
-            .sort_by(|a, b| sqyre_ui::macro_meta::cmp_display_name(&a.name, &b.name));
+            .sort_by(|a, b| sqyre_ui::macro_page::meta::cmp_display_name(&a.name, &b.name));
         if let Some(i) = self
             .workspace
             .macros
@@ -606,9 +606,9 @@ impl SqyreApp {
                     if let Some(h) = self.tree.histories.remove(&name) {
                         self.tree.histories.insert(new_name.clone(), h);
                     }
-                    self.workspace
-                        .macros
-                        .sort_by(|a, b| sqyre_ui::macro_meta::cmp_display_name(&a.name, &b.name));
+                    self.workspace.macros.sort_by(|a, b| {
+                        sqyre_ui::macro_page::meta::cmp_display_name(&a.name, &b.name)
+                    });
                     self.select_macro_by_name(&new_name);
                 }
                 self.set_selected_actions(selected);
@@ -658,7 +658,7 @@ impl SqyreApp {
             }
             self.workspace
                 .macros
-                .sort_by(|a, b| sqyre_ui::macro_meta::cmp_display_name(&a.name, &b.name));
+                .sort_by(|a, b| sqyre_ui::macro_page::meta::cmp_display_name(&a.name, &b.name));
             self.select_macro_by_name(&restored);
         }
         self.set_selected_actions(selected);
