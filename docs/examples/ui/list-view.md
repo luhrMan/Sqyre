@@ -71,6 +71,12 @@ so lists and trees share one implementation.
 - **Separators** between rows are a list option, not per-caller code.
 - **Ordered lists.** The command palette (ranked) and action logs (chronological,
   growing while a macro runs, thumbnail rows) are `ListView`s with a caller order.
+  Log entries are rows (thumbnail, click opens the zoom view, sections are
+  groups); the item-card gallery stays a responsive grid.
+- **The action tree stays on `egui_ltreeview`** with its own chrome (pills, run
+  highlight, swipe), Else folders and drop rules. It shares `ListView`'s
+  selection, drag-move reporting and arrow-key pieces instead of becoming a
+  `ListView`.
 - **No list popups.** Pickers (macro / window / point / search area / items /
   cells) paint in the visible page's right panel; see [app-shell.md](app-shell.md).
   Add-action is a tile grid in the macro page's right panel.
@@ -166,7 +172,7 @@ Lists to migrate and what each hand-rolls today:
 | ~~Variables panel~~ — on `ListView` | | | | | | |
 | ~~Run prompt~~ — on `ListView` | | | | | | |
 | ~~Hotkey chooser~~ — on `ListView` | | | | | | |
-| Action logs (`sqyre-ui/src/action_logs_ui/mod.rs`) | ✓ | — | — | — | images | ✓ |
+| ~~Action logs entries~~ — on `ListView` (item cards stay a grid) | | | | | | |
 | Mask item previews (`data_editor/forms/coords.rs`) — icon grid (out of scope) | | | | | | |
 
 Shared pieces that exist and would be absorbed: `layout::list_selectable_row`,

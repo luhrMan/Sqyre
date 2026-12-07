@@ -3,6 +3,7 @@
 //! find markers that highlight detections in logged images and on the desktop.
 
 use crate::help_text as ht;
+use crate::layout::{ListOrder, ListRow, ListView};
 use crate::preview_tooltip::PreviewTooltipCache;
 use crate::theme::tokens;
 use crate::widgets::image_view::{self, ImageViewTransform};
@@ -11,6 +12,7 @@ use sqyre_domain::ActionId;
 use sqyre_ports::{
     lines_for, ActionLogEntry, FindContext, ImageAnnotation, LogFind, LogImage, SharedActionLog,
 };
+use std::cell::RefCell;
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -69,11 +71,11 @@ pub struct LogsWindowState {
     /// Click-inspected mark in the zoom view — its tooltip stays up until
     /// another click or Esc.
     inspect: Option<Inspect>,
-    /// Per-section open overrides keyed by the section entry's index; absent
-    /// means the default — only the latest attempt section is expanded.
-    sections: HashMap<usize, bool>,
-    /// Entry count seen last frame — a shrink means the log was cleared and a
-    /// new run may reuse "Attempt N" labels, so stale toggles are dropped.
+    /// Bumped when the log shrinks (cleared / new run): the entry list's id
+    /// changes, so section toggles from a run that may reuse "Attempt N"
+    /// labels are dropped. Only the latest attempt opens by default.
+    generation: u64,
+    /// Entry count seen last frame.
     last_len: usize,
     /// Stick the list scroll to the newest entries.
     follow: bool,
@@ -145,7 +147,7 @@ pub fn show_logs_window(
     state.ensure_action(action_id, is_running);
     let entries = action_log.entries_for(action_id);
     if entries.len() < state.last_len {
-        state.sections.clear();
+        state.generation = state.generation.wrapping_add(1);
     }
     state.last_len = entries.len();
     let q = state.search.trim().to_string();
@@ -571,62 +573,133 @@ fn show_find_chip(
     // place to see the location — always show the context image there.
     let displayed = outlines_ok && context_displayed(entries, visible, state, entry_idx, find);
     resp.on_hover_ui(|ui| {
-        if !displayed {
-            if let Some((img, rect)) = find_context_image(entries, entry_idx, find) {
-                if let Some(tex) = state.texture(
-                    ui.ctx(),
-                    action_id,
-                    TexKey::FindCtx {
-                        entry: entry_idx,
-                        find: find_idx,
-                    },
-                    img,
-                ) {
-                    let [tw, th] = tex.size();
-                    let size = image_view::fit_in_box(
-                        tw as f32,
-                        th as f32,
-                        360.0_f32.min(crate::layout::visible_content_width(ui)),
-                        270.0,
-                    );
-                    let (disp, _) = ui.allocate_exact_size(size, egui::Sense::hover());
-                    image_view::paint_checkerboard(
-                        ui.painter(),
-                        disp,
-                        0.0,
-                        image_view::CheckerboardEdge::Outset,
-                    );
-                    ui.painter().image(
-                        tex.id(),
-                        disp,
-                        egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
-                        egui::Color32::WHITE,
-                    );
-                    stroke_find_rect(
-                        ui.painter(),
-                        disp,
-                        img.width,
-                        img.height,
-                        rect,
-                        tokens().focus_stroke(),
-                    );
-                }
+        find_hover_ui(
+            ui,
+            action_id,
+            state,
+            entries,
+            (entry_idx, find_idx),
+            find,
+            !displayed,
+            outlines_ok,
+        );
+    });
+}
+
+/// Hover body for a find: its context image with the find stroked (when not
+/// already on screen), the screen rect, and the pin hint.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "find hover needs entry context, texture cache, and pin state"
+)]
+fn find_hover_ui(
+    ui: &mut egui::Ui,
+    action_id: ActionId,
+    state: &mut LogsWindowState,
+    entries: &[ActionLogEntry],
+    (entry_idx, find_idx): (usize, usize),
+    find: &LogFind,
+    show_context: bool,
+    outlines_ok: bool,
+) {
+    let pinned = state.pinned_find == Some((entry_idx, find_idx));
+    if show_context {
+        if let Some((img, rect)) = find_context_image(entries, entry_idx, find) {
+            let key = TexKey::FindCtx {
+                entry: entry_idx,
+                find: find_idx,
+            };
+            if let Some(tex) = state.texture(ui.ctx(), action_id, key, img) {
+                paint_hover_image(ui, &tex, img, &[rect]);
             }
         }
-        let (l, t, r, b) = find.screen;
-        ui.small(format!(
-            "screen ({l},{t})–({r},{b})\n· {}×{}",
-            (r - l).max(0),
-            (b - t).max(0)
-        ));
-        if pinned {
-            ui.weak("click to unpin · Esc unpins");
-        } else if outlines_ok {
-            ui.weak("click to pin on desktop");
-        } else {
-            ui.weak("click to pin");
-        }
-    });
+    }
+    let (l, t, r, b) = find.screen;
+    ui.small(format!(
+        "screen ({l},{t})–({r},{b})\n· {}×{}",
+        (r - l).max(0),
+        (b - t).max(0)
+    ));
+    if pinned {
+        ui.weak("click to unpin · Esc unpins");
+    } else if outlines_ok {
+        ui.weak("click to pin on desktop");
+    } else {
+        ui.weak("click to pin");
+    }
+}
+
+/// A log image fitted to a hover box (360×270 max) with `marks` stroked.
+fn paint_hover_image(
+    ui: &mut egui::Ui,
+    tex: &TextureHandle,
+    img: &LogImage,
+    marks: &[(i32, i32, i32, i32)],
+) {
+    let [tw, th] = tex.size();
+    let size = image_view::fit_in_box(
+        tw as f32,
+        th as f32,
+        360.0_f32.min(crate::layout::visible_content_width(ui)),
+        270.0,
+    );
+    let (disp, _) = ui.allocate_exact_size(size, egui::Sense::hover());
+    image_view::paint_checkerboard(
+        ui.painter(),
+        disp,
+        0.0,
+        image_view::CheckerboardEdge::Outset,
+    );
+    ui.painter().image(
+        tex.id(),
+        disp,
+        egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
+        egui::Color32::WHITE,
+    );
+    for &mark in marks {
+        stroke_find_rect(
+            ui.painter(),
+            disp,
+            img.width,
+            img.height,
+            mark,
+            tokens().focus_stroke(),
+        );
+    }
+}
+
+/// A row of the entry list.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+enum LogKey {
+    /// Entry index (text line, image, or a finds line).
+    Entry(usize),
+    /// `(entry index, find index)` — one find under a finds line.
+    Find(usize, usize),
+}
+
+/// Group path per section chunk: the label, `/` kept flat and repeats made
+/// unique. The leading chunk is "Start" when sections follow, else ungrouped.
+fn section_paths(chunks: &[SectionChunk<'_>]) -> Vec<Option<String>> {
+    let sectioned = chunks.iter().any(|c| c.label.is_some());
+    let mut seen: Vec<String> = Vec::new();
+    chunks
+        .iter()
+        .map(|c| {
+            let base = match c.label {
+                Some(label) => label.replace('/', "∕"),
+                None if sectioned => "Start".to_owned(),
+                None => return None,
+            };
+            let mut path = base.clone();
+            let mut n = 2;
+            while seen.contains(&path) {
+                path = format!("{base} ({n})");
+                n += 1;
+            }
+            seen.push(path.clone());
+            Some(path)
+        })
+        .collect()
 }
 
 fn show_list(
@@ -642,91 +715,216 @@ fn show_list(
         crate::widgets::list_vacancy(ui, &state.search, 0, "entries");
         return;
     }
-    let avail_w = ui.available_width().max(120.0);
     let chunks = section_chunks(entries, visible);
-    // Only the latest attempt section is expanded by default; explicit toggles
-    // persist per section until the action's logs are cleared or replaced.
-    let last_sectioned = chunks.iter().rposition(|c| c.label.is_some());
+    let paths = section_paths(&chunks);
+    let mut rows: Vec<ListRow<LogKey>> = Vec::new();
     let mut pending_items: Vec<(usize, &ActionLogEntry)> = Vec::new();
-    for (ci, chunk) in chunks.iter().enumerate() {
-        let open = match chunk.label {
-            None => true,
-            Some(label) => {
-                let open = state
-                    .sections
-                    .get(&chunk.key)
-                    .copied()
-                    .unwrap_or(last_sectioned == Some(ci));
-                let caret = if open {
-                    egui_phosphor::regular::CARET_DOWN
-                } else {
-                    egui_phosphor::regular::CARET_RIGHT
-                };
-                let n = chunk.indices.len();
-                let header = format!(
-                    "{caret}  {label} — {n} {}",
-                    if n == 1 { "entry" } else { "entries" }
-                );
-                if ui
-                    .add(
-                        egui::Button::new(egui::RichText::new(header).strong().small())
-                            .frame(false),
-                    )
-                    .clicked()
-                {
-                    state.sections.insert(chunk.key, !open);
-                }
-                open
-            }
+    for (chunk, path) in chunks.iter().zip(&paths) {
+        let mut push = |row: ListRow<LogKey>| {
+            rows.push(match path {
+                Some(p) => row.group(p.clone()),
+                None => row,
+            });
         };
-        if !open {
-            continue;
-        }
-        ui.indent(egui::Id::new(("logs_section", ci)), |ui| {
-            for &i in &chunk.indices {
-                match &entries[i] {
-                    ActionLogEntry::Text(line) => {
-                        ui.monospace(line);
-                    }
-                    ActionLogEntry::Section(_) => {}
-                    ActionLogEntry::Image(img) => {
-                        show_labeled_image(
-                            ui,
-                            action_id,
-                            state,
-                            entries,
-                            TexKey::Entry(i),
-                            img,
-                            avail_w,
-                        );
-                    }
-                    ActionLogEntry::ItemPipeline { .. } => {
-                        pending_items.push((i, &entries[i]));
-                    }
-                    ActionLogEntry::Finds { text, finds } => {
-                        ui.monospace(text);
-                        ui.horizontal_wrapped(|ui| {
-                            for (fi, f) in finds.iter().enumerate() {
-                                show_find_chip(
-                                    ui,
-                                    action_id,
-                                    state,
-                                    entries,
-                                    visible,
-                                    outlines_ok,
-                                    i,
-                                    fi,
-                                    f,
-                                    hovered_now,
-                                );
-                            }
-                        });
+        for &i in &chunk.indices {
+            match &entries[i] {
+                ActionLogEntry::Text(line) => push(ListRow::new(LogKey::Entry(i), line.clone())),
+                ActionLogEntry::Section(_) => {}
+                ActionLogEntry::Image(img) => push(
+                    ListRow::new(LogKey::Entry(i), img.label.clone())
+                        .trailing(format!("{}×{}", img.width, img.height)),
+                ),
+                ActionLogEntry::ItemPipeline { .. } => pending_items.push((i, &entries[i])),
+                ActionLogEntry::Finds { text, finds } => {
+                    push(ListRow::new(LogKey::Entry(i), text.clone()));
+                    for (fi, f) in finds.iter().enumerate() {
+                        push(ListRow::new(LogKey::Find(i, fi), f.label.clone()));
                     }
                 }
             }
-        });
+        }
+    }
+    // The latest attempt (and the lead-in before any attempt) open by default.
+    let open: Vec<String> = paths
+        .iter()
+        .flatten()
+        .filter(|p| p.as_str() == "Start")
+        .chain(paths.iter().rev().flatten().find(|p| p.as_str() != "Start"))
+        .cloned()
+        .collect();
+
+    if !rows.is_empty() {
+        let pinned = state.pinned_find.map(|(e, f)| LogKey::Find(e, f));
+        let generation = state.generation;
+        let cell = RefCell::new((&mut *state, &mut *hovered_now));
+        let out = ListView::<LogKey>::new(
+            egui::Id::new(("action_log_entries", action_id.as_str())).with(generation),
+            "entries",
+        )
+        .order(ListOrder::Given)
+        .groups_open(false)
+        .open_groups(open)
+        .fit_content(true)
+        .selected(pinned)
+        .row_leading(|ui, key, row_h| {
+            let (state, _) = &mut *cell.borrow_mut();
+            paint_log_leading(ui, action_id, state, entries, *key, row_h);
+        })
+        .row_hover(|ui, resp, key| {
+            let (state, hovered) = &mut *cell.borrow_mut();
+            log_row_hover(
+                ui,
+                action_id,
+                state,
+                entries,
+                resp,
+                *key,
+                outlines_ok,
+                hovered,
+            );
+        })
+        .show(ui, &rows);
+        let state = cell.into_inner().0;
+        match out.clicked {
+            Some(LogKey::Find(e, f)) => {
+                state.pinned_find = (state.pinned_find != Some((e, f))).then_some((e, f));
+            }
+            Some(LogKey::Entry(i)) => {
+                if let Some(ActionLogEntry::Image(img)) = entries.get(i) {
+                    state.zoom = Some(ZoomedImage {
+                        key: TexKey::Entry(i),
+                        image: img.clone(),
+                    });
+                    state.zoom_view.reset();
+                    state.inspect = None;
+                }
+            }
+            None => {}
+        }
     }
     flush_item_gallery(ui, action_id, state, &mut pending_items);
+}
+
+/// Leading cell: an image thumbnail with active find marks, or the row icon.
+fn paint_log_leading(
+    ui: &mut egui::Ui,
+    action_id: ActionId,
+    state: &mut LogsWindowState,
+    entries: &[ActionLogEntry],
+    key: LogKey,
+    row_h: f32,
+) {
+    let icon = match (
+        key,
+        entries.get(match key {
+            LogKey::Entry(i) | LogKey::Find(i, _) => i,
+        }),
+    ) {
+        (LogKey::Entry(i), Some(ActionLogEntry::Image(img))) => {
+            let side = (row_h - 4.0).max(1.0);
+            let (rect, _) =
+                ui.allocate_exact_size(egui::vec2(side * 1.5, side), egui::Sense::hover());
+            match state.texture(ui.ctx(), action_id, TexKey::Entry(i), img) {
+                Some(tex) => {
+                    let [tw, th] = tex.size();
+                    let disp = egui::Rect::from_center_size(
+                        rect.center(),
+                        image_view::fit_in_box(tw as f32, th as f32, rect.width(), rect.height()),
+                    );
+                    image_view::paint_checkerboard(
+                        ui.painter(),
+                        disp,
+                        0.0,
+                        image_view::CheckerboardEdge::Outset,
+                    );
+                    ui.painter().image(
+                        tex.id(),
+                        disp,
+                        egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
+                        egui::Color32::WHITE,
+                    );
+                    for mark in find_marks_for_image(entries, state, img) {
+                        stroke_find_rect(
+                            ui.painter(),
+                            disp,
+                            img.width,
+                            img.height,
+                            mark,
+                            tokens().focus_stroke(),
+                        );
+                    }
+                }
+                None => {
+                    let _ = crate::widgets::error_icon(ui, "Image unavailable");
+                }
+            }
+            return;
+        }
+        (LogKey::Entry(_), Some(ActionLogEntry::Finds { .. })) => {
+            egui_phosphor::regular::MAGNIFYING_GLASS
+        }
+        (LogKey::Find(..), _) => egui_phosphor::regular::CROSSHAIR,
+        _ => return,
+    };
+    ui.add(egui::Label::new(icon).selectable(false));
+}
+
+#[expect(
+    clippy::too_many_arguments,
+    reason = "row hover needs entry context, texture cache, and the hover out-param"
+)]
+/// Row hover: a find reports itself (desktop outline, marks) and shows its
+/// context; an image shows a larger preview with its marks.
+fn log_row_hover(
+    ui: &mut egui::Ui,
+    action_id: ActionId,
+    state: &mut LogsWindowState,
+    entries: &[ActionLogEntry],
+    resp: &egui::Response,
+    key: LogKey,
+    outlines_ok: bool,
+    hovered_now: &mut Option<(usize, usize)>,
+) {
+    match key {
+        LogKey::Find(e, f) => {
+            let Some(find) = find_at(entries, (e, f)) else {
+                return;
+            };
+            if resp.hovered() {
+                *hovered_now = Some((e, f));
+            }
+            resp.clone().on_hover_ui(|ui| {
+                find_hover_ui(
+                    ui,
+                    action_id,
+                    state,
+                    entries,
+                    (e, f),
+                    find,
+                    true,
+                    outlines_ok,
+                );
+            });
+        }
+        LogKey::Entry(i) => {
+            if let Some(ActionLogEntry::Image(img)) = entries.get(i) {
+                if resp.hovered() {
+                    ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+                }
+                resp.clone().on_hover_ui(|ui| {
+                    if let Some(tex) = state.texture(ui.ctx(), action_id, TexKey::Entry(i), img) {
+                        paint_hover_image(
+                            ui,
+                            &tex,
+                            img,
+                            &find_marks_for_image(entries, state, img),
+                        );
+                    }
+                    ui.weak(ht::LOGS_ZOOM_TIP);
+                });
+            }
+        }
+    }
 }
 
 const CARD_MIN: f32 = 112.0;
@@ -1255,7 +1453,93 @@ fn fit_thumb(w: f32, h: f32, max_edge: f32) -> egui::Vec2 {
 
 #[cfg(test)]
 mod tests {
+    use super::*;
     use super::{item_gallery_metrics, CARD_GAP, CARD_MAX, CARD_MIN};
+
+    fn entries() -> Vec<ActionLogEntry> {
+        let img = LogImage::from_rgba("Capture".into(), 2, 2, vec![255; 16]).expect("2×2 rgba");
+        vec![
+            ActionLogEntry::Section("Attempt 1".into()),
+            ActionLogEntry::Text("first try".into()),
+            ActionLogEntry::Section("Attempt 2".into()),
+            ActionLogEntry::Image(img),
+            ActionLogEntry::Finds {
+                text: "2 found".into(),
+                finds: vec![LogFind {
+                    label: "Find #1".into(),
+                    detail: None,
+                    screen: (1, 2, 3, 4),
+                    context: None,
+                }],
+            },
+        ]
+    }
+
+    fn list_harness() -> egui_kittest::Harness<'static, LogsWindowState> {
+        let entries = entries();
+        let visible: Vec<usize> = (0..entries.len()).collect();
+        let action_id = ActionId::new();
+        egui_kittest::Harness::builder()
+            .with_size(egui::vec2(360.0, 300.0))
+            .build_ui_state(
+                move |ui, state: &mut LogsWindowState| {
+                    let mut hovered = None;
+                    show_list(ui, action_id, state, &entries, &visible, true, &mut hovered);
+                },
+                LogsWindowState::default(),
+            )
+    }
+
+    #[test]
+    fn clicking_a_find_row_pins_it_and_again_unpins() {
+        use egui_kittest::kittest::Queryable;
+        let mut harness = list_harness();
+        harness.run();
+        harness.get_by_label("Find #1").click();
+        harness.run();
+        assert_eq!(harness.state().pinned_find, Some((4, 0)));
+        harness.get_by_label("Find #1").click();
+        harness.run();
+        assert_eq!(harness.state().pinned_find, None);
+    }
+
+    #[test]
+    fn clicking_an_image_row_opens_the_zoom_view() {
+        use egui_kittest::kittest::Queryable;
+        let mut harness = list_harness();
+        harness.run();
+        harness.get_by_label("Capture").click();
+        harness.run();
+        assert!(harness.state().zoom.is_some());
+    }
+
+    #[test]
+    fn only_the_latest_attempt_opens_by_default() {
+        use egui_kittest::kittest::Queryable;
+        let mut harness = list_harness();
+        harness.run();
+        assert!(harness.query_by_label("first try").is_none());
+        assert!(harness.query_by_label("2 found").is_some());
+    }
+
+    #[test]
+    fn section_paths_are_unique_and_flat() {
+        let entries = vec![
+            ActionLogEntry::Text("lead".into()),
+            ActionLogEntry::Section("A/B".into()),
+            ActionLogEntry::Section("A/B".into()),
+        ];
+        let visible: Vec<usize> = (0..entries.len()).collect();
+        let chunks = section_chunks(&entries, &visible);
+        assert_eq!(
+            section_paths(&chunks),
+            vec![
+                Some("Start".to_owned()),
+                Some("A∕B".to_owned()),
+                Some("A∕B (2)".to_owned()),
+            ]
+        );
+    }
 
     #[test]
     fn few_items_stay_at_max_card_width() {

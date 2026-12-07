@@ -85,8 +85,6 @@ pub(super) fn find_matches(f: &LogFind, q: &str) -> bool {
 /// leading unsectioned run (actions that never emit markers render flat).
 pub(super) struct SectionChunk<'a> {
     pub(super) label: Option<&'a str>,
-    /// Index of the `Section` entry — stable toggle key within this snapshot.
-    pub(super) key: usize,
     /// Indices into `entries`, already filtered.
     pub(super) indices: Vec<usize>,
 }
@@ -98,7 +96,6 @@ pub(super) fn section_chunks<'a>(
 ) -> Vec<SectionChunk<'a>> {
     let mut chunks = vec![SectionChunk {
         label: None,
-        key: 0,
         indices: Vec::new(),
     }];
     let mut vi = 0usize;
@@ -110,7 +107,6 @@ pub(super) fn section_chunks<'a>(
         if let ActionLogEntry::Section(label) = e {
             chunks.push(SectionChunk {
                 label: Some(label.as_str()),
-                key: i,
                 indices: Vec::new(),
             });
         } else if in_visible {
