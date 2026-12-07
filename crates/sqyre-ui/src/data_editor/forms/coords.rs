@@ -54,11 +54,7 @@ impl DataEditor {
         let catalog = paint.catalog;
         let CatalogPaint { previews, .. } = paint;
         let FormCtx {
-            screen_click,
-            active_macro,
-            known,
-            is_dark,
-            ..
+            screen_click, vars, ..
         } = ctx;
         paint_name_field(ui, &mut self.drafts.name);
         self.paint_monitor_slot(ui);
@@ -71,7 +67,7 @@ impl DataEditor {
         self.sync_coord_preview_view();
         let force = self.previews.take_force();
         let rect = previews.paint_point_panel(ui, x, y, force, &mut self.previews.coord.transform);
-        self.paint_point_tail(ui, rect, screen_click, known, is_dark, active_macro);
+        self.paint_point_tail(ui, rect, screen_click, vars);
     }
 
     pub(super) fn draw_search_areas_form(
@@ -84,13 +80,6 @@ impl DataEditor {
         let CatalogPaint {
             icons, previews, ..
         } = paint;
-        let FormCtx {
-            screen_click,
-            active_macro,
-            known,
-            is_dark,
-            ..
-        } = ctx;
         let (lx, ty, rx, by) = form_desktop_area(
             catalog,
             self.drafts.monitor,
@@ -192,12 +181,8 @@ impl DataEditor {
             rect,
             preview_image_size,
             (lx, ty, rx, by),
-            screen_click,
             ht::ED_REC_AREA,
-            "Recording… click two corners.",
-            known,
-            is_dark,
-            active_macro,
+            ctx,
         );
     }
 
@@ -209,12 +194,7 @@ impl DataEditor {
     ) {
         let catalog = paint.catalog;
         let CatalogPaint { icons, .. } = paint;
-        let FormCtx {
-            active_macro,
-            known,
-            is_dark,
-            ..
-        } = ctx;
+        let FormCtx { vars, .. } = ctx;
         let has_image = self
             .nav
             .selected_program
@@ -328,7 +308,7 @@ impl DataEditor {
             crate::layout::advanced_section(ui, "de_mask_geometry", |ui| {
                 let numeric =
                     |ui: &mut egui::Ui, icon: &str, label: &str, value: &mut String, help: &str| {
-                        let validation = validate_numeric_expression(value, active_macro);
+                        let validation = validate_numeric_expression(value, vars.active_macro);
                         crate::vars::num_or_var::num_or_var_field(
                             ui,
                             icon,
@@ -337,10 +317,7 @@ impl DataEditor {
                             crate::vars::num_or_var::NumOrVarOpts {
                                 width: f32::INFINITY,
                                 range: None,
-                                theme: VarTheme {
-                                    known_vars: known,
-                                    is_dark,
-                                },
+                                theme: vars.theme,
                                 validation: &validation,
                                 help,
                             },
@@ -483,13 +460,6 @@ impl DataEditor {
         let CatalogPaint {
             icons, previews, ..
         } = paint;
-        let FormCtx {
-            screen_click,
-            active_macro,
-            known,
-            is_dark,
-            ..
-        } = ctx;
         paint_name_field(ui, &mut self.drafts.name);
         self.paint_item_param_fields(ui, catalog, icons);
         help::tip(
@@ -544,12 +514,8 @@ impl DataEditor {
                     rect,
                     preview_image_size,
                     (lx, ty, rx, by),
-                    screen_click,
                     ht::ED_REC_CAPTURE,
-                    "Recording… click two corners.",
-                    known,
-                    is_dark,
-                    active_macro,
+                    ctx,
                 );
             },
         );

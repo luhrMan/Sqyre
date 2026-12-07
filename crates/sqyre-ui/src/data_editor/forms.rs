@@ -19,14 +19,12 @@ use crate::data_editor::preview::{
 };
 use crate::help;
 use crate::help::chrome as ht;
-use crate::paint_ctx::CatalogPaint;
+use crate::paint_ctx::{CatalogPaint, VarScope};
 use crate::preview_tooltip::PreviewKind;
 use crate::vars::VarTheme;
 use crate::widgets::{match_settings, SearchableComboOpts};
 use egui;
-use sqyre_domain::{
-    collect_known_variable_names, CoordinateRef, KnownVariableNames, Macro, PROGRAM_DELIMITER,
-};
+use sqyre_domain::{collect_known_variable_names, CoordinateRef, Macro, PROGRAM_DELIMITER};
 use sqyre_hotkeys::ScreenClickBridge;
 use sqyre_persist::{
     screen_cap_path, CatalogView, OverlayButtonConfig, UserSettings, DEFAULT_OVERLAY_BUTTON_SIZE,
@@ -44,10 +42,9 @@ use sqyre_validate::{validate_entity_name, validate_numeric_expression};
 pub(super) struct FormCtx<'a> {
     pub screen_click: &'a ScreenClickBridge,
     pub macros: &'a [Macro],
-    pub(crate) active_macro: Option<&'a Macro>,
-    pub known: &'a KnownVariableNames,
-    /// `ui.visuals().dark_mode`, sampled once per frame.
-    pub is_dark: bool,
+    /// Known vars + `ui.visuals().dark_mode` (sampled once per frame) and
+    /// the macro whose variables are in scope.
+    pub vars: VarScope<'a>,
 }
 
 pub(super) fn paint_fs_name_hint(ui: &mut egui::Ui, name: &str) {
@@ -100,21 +97,19 @@ fn color_alpha_drag(ui: &mut egui::Ui, label: &str, color: &mut egui::Color32) {
 fn paint_coord_chips(
     ui: &mut egui::Ui,
     rect: egui::Rect,
-    known: &KnownVariableNames,
-    is_dark: bool,
-    active_macro: Option<&Macro>,
+    vars: VarScope<'_>,
     chips: &mut [(&mut String, CardinalEdge, &str, &str)],
 ) {
     for (value, edge, placeholder, help_text) in chips {
-        let validation = validate_numeric_expression(value, active_macro);
+        let validation = validate_numeric_expression(value, vars.active_macro);
         paint_preview_coord_chip(
             ui,
             rect,
             *edge,
             placeholder,
             value,
-            known,
-            is_dark,
+            vars.theme.known_vars,
+            vars.theme.is_dark,
             &validation,
             help_text,
         );
@@ -185,30 +180,17 @@ impl DataEditor {
     }
 
     /// Size badge and edge chips under a search-area preview.
-    #[expect(
-        clippy::too_many_arguments,
-        reason = "preview rect + edges + var theme; shared by three area forms"
-    )]
     fn paint_area_chips(
         &mut self,
         ui: &mut egui::Ui,
         rect: egui::Rect,
         preview_image_size: egui::Vec2,
         edges: (Option<i32>, Option<i32>, Option<i32>, Option<i32>),
-        known: &KnownVariableNames,
-        is_dark: bool,
-        active_macro: Option<&Macro>,
+        vars: VarScope<'_>,
     ) {
         let (lx, ty, rx, by) = edges;
         paint_search_area_preview_sizes(ui, rect, lx, ty, rx, by, preview_image_size);
-        paint_coord_chips(
-            ui,
-            rect,
-            known,
-            is_dark,
-            active_macro,
-            &mut self.area_edge_fields(),
-        );
+        paint_coord_chips(ui, rect, vars, &mut self.area_edge_fields());
     }
 
     /// Point record control and the X/Y chips on the preview.
@@ -217,9 +199,7 @@ impl DataEditor {
         ui: &mut egui::Ui,
         rect: egui::Rect,
         screen_click: &ScreenClickBridge,
-        known: &KnownVariableNames,
-        is_dark: bool,
-        active_macro: Option<&Macro>,
+        vars: VarScope<'_>,
     ) {
         self.paint_preview_controls(
             ui,
@@ -232,9 +212,7 @@ impl DataEditor {
         paint_coord_chips(
             ui,
             rect,
-            known,
-            is_dark,
-            active_macro,
+            vars,
             &mut [
                 (
                     &mut self.drafts.point.x,
@@ -254,33 +232,23 @@ impl DataEditor {
 
     /// Record controls, size badge, and edge chips. Pixel check paints its heatmap
     /// between [`Self::paint_area_record`] and [`Self::paint_area_chips`] instead.
-    #[expect(
-        clippy::too_many_arguments,
-        reason = "record tips + edge chips + var theme; shared by search-area forms"
-    )]
     fn paint_search_area_tail(
         &mut self,
         ui: &mut egui::Ui,
         rect: egui::Rect,
         preview_image_size: egui::Vec2,
         edges: (Option<i32>, Option<i32>, Option<i32>, Option<i32>),
-        screen_click: &ScreenClickBridge,
         record_tip: &'static str,
-        recording_msg: &'static str,
-        known: &KnownVariableNames,
-        is_dark: bool,
-        active_macro: Option<&Macro>,
+        ctx: FormCtx<'_>,
     ) {
-        self.paint_area_record(ui, rect, screen_click, record_tip, recording_msg);
-        self.paint_area_chips(
+        self.paint_area_record(
             ui,
             rect,
-            preview_image_size,
-            edges,
-            known,
-            is_dark,
-            active_macro,
+            ctx.screen_click,
+            record_tip,
+            "Recording… click two corners.",
         );
+        self.paint_area_chips(ui, rect, preview_image_size, edges, ctx.vars);
     }
 
     fn paint_monitor_slot(&mut self, ui: &mut egui::Ui) {
@@ -380,9 +348,13 @@ impl DataEditor {
         let ctx = FormCtx {
             screen_click,
             macros,
-            active_macro,
-            known: &known,
-            is_dark: ui.visuals().dark_mode,
+            vars: VarScope {
+                theme: VarTheme {
+                    known_vars: &known,
+                    is_dark: ui.visuals().dark_mode,
+                },
+                active_macro,
+            },
         };
         match self.nav.tab {
             EditorTab::Programs => self.draw_programs_form(ui, paint, ctx),
@@ -427,11 +399,7 @@ impl DataEditor {
             icons, previews, ..
         } = paint;
         let FormCtx {
-            screen_click,
-            active_macro,
-            known,
-            is_dark,
-            ..
+            screen_click, vars, ..
         } = ctx;
         if crate::host::get().has_capture() {
             use crate::data_editor::preview::variant_display_label;
@@ -694,15 +662,7 @@ impl DataEditor {
                             );
                         }
                     }
-                    self.paint_area_chips(
-                        ui,
-                        rect,
-                        preview_image_size,
-                        (lx, ty, rx, by),
-                        known,
-                        is_dark,
-                        active_macro,
-                    );
+                    self.paint_area_chips(ui, rect, preview_image_size, (lx, ty, rx, by), vars);
                 },
             );
             previews.set_hold_pending_swaps(false);
