@@ -58,7 +58,7 @@ pub fn sync_frame_state(app: &mut SqyreApp, ctx: &egui::Context) {
             .catalog
             .apply_monitor_layout(sqyre_ui::host::get().monitors());
         app.workspace.selected_macro = 0;
-        app.clear_selected_actions();
+        app.editor().clear_selected_actions();
         app.tree.histories.clear();
         app.tree.tooltip.cancel();
         app.add_action_picker = AddActionPicker::default();

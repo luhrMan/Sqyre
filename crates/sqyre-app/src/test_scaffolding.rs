@@ -262,7 +262,7 @@ impl SqyreApp {
     }
 
     pub fn select_action(&mut self, id: sqyre_domain::ActionId) {
-        self.select_one_action(id);
+        self.editor().select_one_action(id);
     }
 
     /// First top-level action under the demo macro root (skips the root loop).

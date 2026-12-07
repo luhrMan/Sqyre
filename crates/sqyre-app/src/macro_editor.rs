@@ -1,0 +1,412 @@
+//! Tree editing on the selected macro: action selection, undo/redo history,
+//! the process-local action clipboard, nudge and insert.
+//!
+//! [`MacroEditor`] borrows the workspace and tree state for one operation.
+//! Persisting, hotkey refresh, status text and sounds stay with `SqyreApp`,
+//! which acts on what each operation returns.
+
+use crate::tree_clipboard;
+use crate::workspace::Workspace;
+use eframe::egui;
+use sqyre_domain::{Action, ActionId, InsertSlot};
+use sqyre_ui::tree::history::{TreeHistory, TreeHistoryError};
+use sqyre_ui::tree::state::TreeState;
+use sqyre_ui::widgets::status_banner::user_error_detail;
+
+/// A clipboard edit that failed; `Display` is the status-line text.
+#[derive(Debug, thiserror::Error)]
+#[error("{op} failed: {detail}")]
+pub(crate) struct EditError {
+    op: &'static str,
+    detail: String,
+}
+
+impl EditError {
+    fn new(op: &'static str, cause: impl std::fmt::Display) -> Self {
+        Self {
+            op,
+            detail: user_error_detail(cause),
+        }
+    }
+}
+
+pub(crate) struct MacroEditor<'a> {
+    pub(crate) workspace: &'a mut Workspace,
+    pub(crate) tree: &'a mut TreeState,
+}
+
+impl MacroEditor<'_> {
+    pub(crate) fn selected_action_id(&self) -> Option<ActionId> {
+        self.tree.selected_actions.last().copied()
+    }
+
+    pub(crate) fn set_selected_actions(&mut self, ids: Vec<ActionId>) {
+        self.tree.selected_actions = ids;
+    }
+
+    pub(crate) fn clear_selected_actions(&mut self) {
+        self.tree.selected_actions.clear();
+    }
+
+    pub(crate) fn select_one_action(&mut self, id: ActionId) {
+        self.tree.selected_actions = vec![id];
+    }
+
+    /// Select the macro called `name` (no-op when there is none).
+    pub(crate) fn select_macro_by_name(&mut self, name: &str) {
+        if let Some(i) = self.workspace.macros.iter().position(|m| m.name == name) {
+            self.workspace.selected_macro = i;
+            self.clear_selected_actions();
+            self.tree.tooltip.cancel();
+            self.workspace
+                .macro_meta
+                .sync_selection(i, &self.workspace.macros[i]);
+        }
+    }
+
+    /// Snapshot the selected macro onto its undo history before an edit.
+    pub(crate) fn record_tree_mutation(&mut self) {
+        let Some(idx) = self.workspace.selected_macro_index() else {
+            return;
+        };
+        let selected = self.tree.selected_actions.clone();
+        let name = self.workspace.macros[idx].name.clone();
+        let Ok(snap) = TreeHistory::take_snapshot(&self.workspace.macros[idx], selected) else {
+            return;
+        };
+        self.tree
+            .histories
+            .entry(name)
+            .or_default()
+            .push_snapshot(snap);
+        self.tree.invalidate_paint_cache();
+    }
+
+    /// Apply one undo (`undo`) or redo step to the selected macro in memory.
+    /// `Ok(false)` when no macro is selected.
+    pub(crate) fn step_history(&mut self, undo: bool) -> Result<bool, TreeHistoryError> {
+        let Some(idx) = self.workspace.selected_macro_index() else {
+            return Ok(false);
+        };
+        let name = self.workspace.macros[idx].name.clone();
+        let mut selected = self.tree.selected_actions.clone();
+        let mut history = self.tree.histories.remove(&name).unwrap_or_default();
+        let result = if undo {
+            history.undo(&mut self.workspace.macros[idx], &mut selected)
+        } else {
+            history.redo(&mut self.workspace.macros[idx], &mut selected)
+        };
+        self.tree.histories.insert(name.clone(), history);
+        result?;
+        // History may have restored a rename: move the history to the new key.
+        let restored = self.workspace.macros[idx].name.clone();
+        if restored != name {
+            if let Some(h) = self.tree.histories.remove(&name) {
+                self.tree.histories.insert(restored.clone(), h);
+            }
+            self.workspace
+                .macros
+                .sort_by(|a, b| sqyre_ui::macro_page::meta::cmp_display_name(&a.name, &b.name));
+            self.select_macro_by_name(&restored);
+        }
+        self.set_selected_actions(selected);
+        self.tree.tooltip.cancel();
+        self.tree.invalidate_paint_cache();
+        Ok(true)
+    }
+
+    pub(crate) fn can_undo(&self) -> bool {
+        self.selected_history().is_some_and(|h| h.can_undo())
+    }
+
+    pub(crate) fn can_redo(&self) -> bool {
+        self.selected_history().is_some_and(|h| h.can_redo())
+    }
+
+    fn selected_history(&self) -> Option<&TreeHistory> {
+        let idx = self.workspace.selected_macro_index()?;
+        self.tree.histories.get(&self.workspace.macros[idx].name)
+    }
+
+    /// Shift selected actions one slot among siblings (`up` = Alt+Up).
+    /// `true` when the tree changed.
+    pub(crate) fn nudge_selection(&mut self, up: bool) -> bool {
+        let Some(idx) = self.workspace.selected_macro_index() else {
+            return false;
+        };
+        let selected = self.tree.selected_actions.clone();
+        if self.workspace.macros[idx]
+            .root
+            .sibling_nudge_plan(&selected, up)
+            .is_none()
+        {
+            return false;
+        }
+        self.record_tree_mutation();
+        self.workspace.macros[idx]
+            .root
+            .nudge_siblings(&selected, up)
+    }
+
+    /// The selected non-root action, when one exists in the selected macro.
+    fn selected_action(&self) -> Option<&Action> {
+        let idx = self.workspace.selected_macro_index()?;
+        let aid = self.selected_action_id().filter(|a| !a.is_root())?;
+        self.workspace.macros[idx].root.find_by_id(aid)
+    }
+
+    pub(crate) fn can_copy_selection(&self) -> bool {
+        self.selected_action().is_some()
+    }
+
+    pub(crate) fn can_paste_clipboard(&self) -> bool {
+        self.tree.clipboard.as_ref().is_some_and(|c| !c.is_empty())
+            && !self.workspace.macros.is_empty()
+    }
+
+    /// Copy the selected action. `Ok(false)` when nothing is selected.
+    pub(crate) fn copy_selection(&mut self, ctx: &egui::Context) -> Result<bool, EditError> {
+        let Some(action) = self.selected_action() else {
+            return Ok(false);
+        };
+        let map = sqyre_serialize::action_to_map(action).map_err(|e| EditError::new("Copy", e))?;
+        // Round-trip through the same nest-depth/type-key decode gates paste
+        // uses, so a corrupt map can never land in the clipboard.
+        sqyre_serialize::action_from_map(&map).map_err(|e| EditError::new("Copy", e))?;
+        self.tree.clipboard = Some(vec![map]);
+        // egui-winit only emits Event::Paste when the OS clipboard is non-empty.
+        // Action data stays process-local; this sentinel just unblocks Ctrl+V.
+        ctx.copy_text(String::from("sqyre-action"));
+        Ok(true)
+    }
+
+    /// Set the clipboard to a list of action maps (macro record Copy).
+    /// `Ok(false)` when `maps` is empty.
+    pub(crate) fn set_action_clipboard(
+        &mut self,
+        ctx: &egui::Context,
+        maps: Vec<serde_yaml::Mapping>,
+        yaml_preview: &str,
+    ) -> Result<bool, EditError> {
+        if maps.is_empty() {
+            return Ok(false);
+        }
+        for map in &maps {
+            sqyre_serialize::action_from_map(map).map_err(|e| EditError::new("Copy", e))?;
+        }
+        self.tree.clipboard = Some(maps);
+        // Prefer human-readable YAML so the OS clipboard is useful; paste still
+        // uses the process-local maps.
+        if yaml_preview.is_empty() {
+            ctx.copy_text(String::from("sqyre-action"));
+        } else {
+            ctx.copy_text(yaml_preview.to_string());
+        }
+        Ok(true)
+    }
+
+    /// Insert the clipboard below the selection and select the last pasted
+    /// action. `Ok(false)` when there is no macro or nothing to paste.
+    pub(crate) fn paste_clipboard(&mut self) -> Result<bool, EditError> {
+        let Some(idx) = self.workspace.selected_macro_index() else {
+            return Ok(false);
+        };
+        let Some(clip) = self.tree.clipboard.clone().filter(|c| !c.is_empty()) else {
+            return Ok(false);
+        };
+        let mut new_actions = Vec::with_capacity(clip.len());
+        for map in &clip {
+            let new_action =
+                sqyre_serialize::action_from_map(map).map_err(|e| EditError::new("Paste", e))?;
+            sqyre_validate::validate_action_tree_persist(
+                &new_action,
+                Some(&self.workspace.macros[idx]),
+            )
+            .map_err(|e| EditError::new("Paste", e))?;
+            new_actions.push(new_action);
+        }
+        let Some((parent, slot)) = tree_clipboard::insert_location_below_selection(
+            &self.workspace.macros[idx].root,
+            self.selected_action_id(),
+        ) else {
+            return Err(EditError::new("Paste", "no valid insert location"));
+        };
+        self.record_tree_mutation();
+        let mut anchor_slot = slot;
+        let mut last_id = None;
+        for new_action in new_actions {
+            let id = new_action.id;
+            self.workspace.macros[idx]
+                .root
+                .insert_at(parent, anchor_slot, new_action)
+                .map_err(|_| EditError::new("Paste", "could not insert action"))?;
+            last_id = Some(id);
+            anchor_slot = InsertSlot::After(id);
+        }
+        if let Some(id) = last_id {
+            self.select_one_action(id);
+        }
+        self.tree.tooltip.cancel();
+        Ok(true)
+    }
+
+    /// Insert a blank action below the current selection and open a
+    /// provisional edit tip: Cancel removes it again, Save persists it.
+    ///
+    /// Key/click actions inserted as [`sqyre_domain::PressState::Down`] also
+    /// get a matching `Up` sibling right below (discarded together on Cancel).
+    pub(crate) fn insert_blank_action(&mut self, action: Action, edit_anchor: egui::Pos2) -> bool {
+        let new_id = action.id;
+        let Some(idx) = self.workspace.selected_macro_index() else {
+            return false;
+        };
+        let Some((parent, slot)) = tree_clipboard::insert_location_below_selection(
+            &self.workspace.macros[idx].root,
+            self.selected_action_id(),
+        ) else {
+            return false;
+        };
+        let release = action.matching_release();
+        self.record_tree_mutation();
+        if self.workspace.macros[idx]
+            .root
+            .insert_at(parent, slot, action.clone())
+            .is_err()
+        {
+            return false;
+        }
+        let mut companions = Vec::new();
+        if let Some(release) = release {
+            let release_id = release.id;
+            if self.workspace.macros[idx]
+                .root
+                .insert_at(parent, InsertSlot::After(new_id), release)
+                .is_ok()
+            {
+                companions.push(release_id);
+            }
+        }
+        self.select_one_action(new_id);
+        self.tree
+            .tooltip
+            .open_edit_new(&action, edit_anchor, companions);
+        true
+    }
+
+    /// Copy the selected action, then remove it. Returns the removed id;
+    /// `Ok(None)` when nothing is selected.
+    pub(crate) fn cut_selection(
+        &mut self,
+        ctx: &egui::Context,
+    ) -> Result<Option<ActionId>, EditError> {
+        if !self.copy_selection(ctx)? {
+            return Ok(None);
+        }
+        let Some(idx) = self.workspace.selected_macro_index() else {
+            return Ok(None);
+        };
+        let Some(aid) = self.selected_action_id().filter(|a| !a.is_root()) else {
+            return Ok(None);
+        };
+        self.record_tree_mutation();
+        let _ = self.workspace.macros[idx].root.remove_by_id(aid);
+        self.clear_selected_actions();
+        self.tree.tooltip.cancel();
+        Ok(Some(aid))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use sqyre_domain::{blank_action, root_loop, ActionType, Macro};
+    use sqyre_persist::{Database, ProgramCatalog};
+
+    fn workspace(macros: Vec<Macro>) -> Workspace {
+        Workspace {
+            db: Database::default(),
+            macros,
+            catalog: ProgramCatalog::default(),
+            selected_macro: 0,
+            load_error: None,
+            platform_warning: None,
+            save_error: None,
+            macro_meta: Default::default(),
+            hotkey_tag_filters: Vec::new(),
+        }
+    }
+
+    fn macro_with(children: Vec<Action>) -> Macro {
+        let mut m = Macro::new("m", 0, Vec::new());
+        m.root = root_loop(children);
+        m
+    }
+
+    fn child_types(ws: &Workspace) -> Vec<ActionType> {
+        ws.macros[0]
+            .root
+            .children()
+            .iter()
+            .map(Action::action_type)
+            .collect()
+    }
+
+    #[test]
+    fn cut_then_paste_restores_the_action_and_undo_reverts_the_paste() {
+        let wait = blank_action(ActionType::Wait);
+        let click = blank_action(ActionType::Click);
+        let wait_id = wait.id;
+        let mut ws = workspace(vec![macro_with(vec![wait, click])]);
+        let mut tree = TreeState::default();
+        let ctx = egui::Context::default();
+        let mut ed = MacroEditor {
+            workspace: &mut ws,
+            tree: &mut tree,
+        };
+        ed.select_one_action(wait_id);
+        assert_eq!(ed.cut_selection(&ctx).unwrap(), Some(wait_id));
+        assert!(ed.can_paste_clipboard());
+        assert!(ed.paste_clipboard().unwrap());
+        assert_eq!(
+            child_types(ed.workspace),
+            [ActionType::Click, ActionType::Wait]
+        );
+        assert!(ed.can_undo());
+        assert!(ed.step_history(true).unwrap());
+        assert_eq!(child_types(ed.workspace), [ActionType::Click]);
+        assert!(ed.can_redo());
+    }
+
+    #[test]
+    fn nudge_moves_the_selection_and_reports_no_change_at_the_edge() {
+        let wait = blank_action(ActionType::Wait);
+        let click = blank_action(ActionType::Click);
+        let click_id = click.id;
+        let mut ws = workspace(vec![macro_with(vec![wait, click])]);
+        let mut tree = TreeState::default();
+        let mut ed = MacroEditor {
+            workspace: &mut ws,
+            tree: &mut tree,
+        };
+        ed.select_one_action(click_id);
+        assert!(ed.nudge_selection(true));
+        assert_eq!(
+            child_types(ed.workspace),
+            [ActionType::Click, ActionType::Wait]
+        );
+        assert!(!ed.nudge_selection(true));
+    }
+
+    #[test]
+    fn copy_with_nothing_selected_is_a_no_op() {
+        let mut ws = workspace(vec![macro_with(vec![blank_action(ActionType::Wait)])]);
+        let mut tree = TreeState::default();
+        let ctx = egui::Context::default();
+        let mut ed = MacroEditor {
+            workspace: &mut ws,
+            tree: &mut tree,
+        };
+        assert!(!ed.copy_selection(&ctx).unwrap());
+        assert!(!ed.paste_clipboard().unwrap());
+    }
+}

@@ -6,6 +6,7 @@ mod app_run;
 #[cfg(any(all(target_os = "android", feature = "native-runtime"), test))]
 mod app_shot;
 mod assets;
+mod macro_editor;
 use sqyre_ui::layout::{focus_nav, window_frame};
 use sqyre_ui::theme;
 mod app_commands;
