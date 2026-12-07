@@ -34,6 +34,7 @@ pub mod icon_variants;
 pub mod icons;
 pub mod layout;
 pub mod log;
+pub mod macro_list;
 pub mod macro_meta;
 pub mod macro_prompt_builder;
 pub mod macro_yaml_builder;

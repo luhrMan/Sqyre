@@ -211,7 +211,7 @@ impl SqyreApp {
             },
             quick_access: crate::quick_access::QuickAccessFan::default(),
             // Match product default so main-window goldens include the Macros sidebar.
-            macro_list: crate::ui_macro_list::MacroListPanel::default(),
+            macro_list: sqyre_ui::macro_list::MacroListPanel::default(),
             shell: crate::app_shell::AppShell::default(),
 
             tray: tray::SystemTray::default(),

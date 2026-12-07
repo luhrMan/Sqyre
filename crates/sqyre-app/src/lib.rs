@@ -65,7 +65,6 @@ mod sound;
 mod app_shell;
 mod tray;
 mod tree_clipboard;
-mod ui_macro_list;
 mod ui_macro_tree;
 mod ui_overlays;
 mod ui_toolbar;
@@ -499,7 +498,7 @@ pub struct SqyreApp {
     /// Edge hub radial fan animation state.
     quick_access: quick_access::QuickAccessFan,
     /// Left macro-list panel (open, filter, delete confirm).
-    macro_list: crate::ui_macro_list::MacroListPanel,
+    macro_list: sqyre_ui::macro_list::MacroListPanel,
     /// Shared push-panel shell (Main / Data Editor / Settings).
     shell: app_shell::AppShell,
 
@@ -748,7 +747,7 @@ impl SqyreApp {
                 hotkeys_deferred,
             },
             quick_access: quick_access::QuickAccessFan::default(),
-            macro_list: crate::ui_macro_list::MacroListPanel::default(),
+            macro_list: sqyre_ui::macro_list::MacroListPanel::default(),
             shell: app_shell::AppShell::default(),
 
             tray: tray::SystemTray::default(),

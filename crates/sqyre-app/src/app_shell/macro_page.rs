@@ -5,7 +5,9 @@ use std::sync::atomic::Ordering;
 
 use super::MacroRight;
 use crate::SqyreApp;
+use sqyre_persist::CatalogView;
 use sqyre_ui::layout::{PanelSlots, ShellPage};
+use sqyre_ui::macro_list::{MacroListCtx, MacroListIntent, MacroListPanel, MacroListStatus};
 
 /// The macro page: builder buttons left, macro tree (or a builder) center, one
 /// right payload (macro list, add action, variables).
@@ -51,10 +53,50 @@ pub fn right_panel(macro_right: MacroRight) -> sqyre_ui::layout::PanelSlots<'sta
     match macro_right {
         // Macro list: search + add in topbar, list in middle, data/status in bottom bar.
         MacroRight::MacroList => PanelSlots {
-            add_top: Some(Box::new(|ui, app| crate::ui_macro_list::paint_top(app, ui))),
-            add_middle: Box::new(|ui, app| crate::ui_macro_list::paint_list(app, ui)),
+            add_top: Some(Box::new(|ui, app| {
+                let has_macros = !app.workspace.macros.is_empty();
+                if let Some(intent) = app.macro_list.paint_top(ui, has_macros) {
+                    apply_macro_list(app, intent);
+                }
+            })),
+            add_middle: Box::new(|ui, app| {
+                let pending = app.viewport_scale.pending;
+                let intents = app.macro_list.paint_list(
+                    ui,
+                    MacroListCtx {
+                        macros: &app.workspace.macros,
+                        selected: app.workspace.selected_macro,
+                        hotkey_tag_filters: &app.workspace.hotkey_tag_filters,
+                        catalog: CatalogView::from(&app.workspace.catalog),
+                        icons: &mut app.assets.icon_cache,
+                        compact_program_headers: app
+                            .settings_ui
+                            .settings()
+                            .ui
+                            .compact_program_headers,
+                        pending_scale: pending.as_ref(),
+                    },
+                );
+                for intent in intents {
+                    apply_macro_list(app, intent);
+                }
+            }),
             add_bottom: Some(Box::new(|ui, app| {
-                crate::ui_macro_list::paint_bottom(app, ui)
+                let ws = &app.workspace;
+                let intent = MacroListPanel::paint_bottom(
+                    ui,
+                    MacroListStatus {
+                        load_error: ws.load_error.as_deref(),
+                        platform_warning: ws.platform_warning.as_deref(),
+                        save_error: ws.save_error.as_deref(),
+                    },
+                    &ws.hotkey_tag_filters,
+                    CatalogView::from(&ws.catalog),
+                    &mut app.assets.icon_cache,
+                );
+                if let Some(intent) = intent {
+                    apply_macro_list(app, intent);
+                }
             })),
         },
         MacroRight::Variables => PanelSlots::middle(|ui: &mut egui::Ui, app: &mut SqyreApp| {
@@ -86,6 +128,21 @@ pub fn right_panel(macro_right: MacroRight) -> sqyre_ui::layout::PanelSlots<'sta
                 app.insert_blank_action(action, anchor);
             }
         }),
+    }
+}
+
+/// Apply what the macro list asked for.
+fn apply_macro_list(app: &mut SqyreApp, intent: MacroListIntent) {
+    match intent {
+        MacroListIntent::Create => app.create_macro(),
+        MacroListIntent::Select(i) => {
+            app.workspace.selected_macro = i;
+            app.tree.selected_actions.clear();
+            app.tree.tooltip.cancel();
+        }
+        MacroListIntent::Duplicate(_) => app.duplicate_selected_macro(),
+        MacroListIntent::Delete(name) => app.delete_macro_named(&name),
+        MacroListIntent::ToggleTag(tag) => app.toggle_hotkey_tag_filter(tag),
     }
 }
 

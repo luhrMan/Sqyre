@@ -129,10 +129,10 @@ so lists and trees share one implementation.
 - the one where the same entity appears under two groups (multi-tag macro) → each
   copy has its own row id and menu, and ↓ skips the copy
   `Test: crates/sqyre-ui/src/layout/list_view.rs::repeated_key_paints_once_per_group_and_keys_skip_the_copy`
-  `Test: crates/sqyre-app/src/ui_macro_list.rs::multi_tag_appears_under_each_leaf`
+  `Test: crates/sqyre-ui/src/macro_list.rs::multi_tag_appears_under_each_leaf`
 - the one where a macro tag header's key toggle is clicked → the tag joins the
   hotkey filter
-  `Test: crates/sqyre-app/src/ui_macro_list.rs::tag_hotkey_toggle_reports_a_click`
+  `Test: crates/sqyre-ui/src/macro_list.rs::tag_hotkey_toggle_reports_a_click`
 
 ## Questions
 
