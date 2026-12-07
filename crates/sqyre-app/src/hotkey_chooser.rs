@@ -397,20 +397,10 @@ fn paint_chooser_body(
     picked: &mut Option<String>,
     dismiss: &mut bool,
 ) {
-    use sqyre_ui::pickers::{apply_list_nav, poll_list_nav, ListNavAction};
-
-    let nav = poll_list_nav(ui);
-    if nav == ListNavAction::Cancel {
+    if sqyre_ui::widgets::consume_escape(ui) {
         *dismiss = true;
         return;
     }
-    if apply_list_nav(selected, names.len(), nav) {
-        if let Some(name) = names.get(*selected) {
-            *picked = Some(name.clone());
-            return;
-        }
-    }
-
     ui.label(
         egui::RichText::new(if chord_label.is_empty() {
             "Choose macro".to_string()
@@ -420,29 +410,29 @@ fn paint_chooser_body(
         .small()
         .weak(),
     );
-    for (i, name) in names.iter().enumerate() {
-        let is_sel = i == *selected;
-        let width = ui.available_width();
-        let text = sqyre_ui::text::elide::elide_to_width(
-            ui,
-            name,
-            sqyre_ui::layout::content_width_after_button_pad(ui, width),
-            egui::TextStyle::Button.resolve(ui.style()),
-        );
-        let resp = ui.add_sized(
-            sqyre_ui::layout::row_min_size(ui, width),
-            egui::Button::new(text.text)
-                .selected(is_sel)
-                .wrap_mode(egui::TextWrapMode::Extend),
-        );
-        let resp = sqyre_ui::text::elide::text_hover_if(resp, name, text.elided);
-        if resp.clicked() {
-            *picked = Some(name.clone());
-        } else if resp.hovered() {
-            *selected = i;
-        }
+    let rows: Vec<sqyre_ui::layout::ListRow<usize>> = names
+        .iter()
+        .enumerate()
+        .map(|(i, name)| sqyre_ui::layout::ListRow::new(i, name.clone()))
+        .collect();
+    // Few rows at the cursor: the box hugs them all (no scrolling).
+    let list_h = names.len().max(1) as f32 * sqyre_ui::layout::RowSize::Compact.height(ui);
+    let out = ui
+        .allocate_ui(egui::vec2(ui.available_width(), list_h), |ui| {
+            sqyre_ui::layout::ListView::<usize>::new(egui::Id::new("hotkey_chooser_list"), "macros")
+                .order(sqyre_ui::layout::ListOrder::Given)
+                .selected(Some((*selected).min(names.len().saturating_sub(1))))
+                .keys(true)
+                .show(ui, &rows)
+        })
+        .inner;
+    if let Some(i) = out.clicked.or(out.activated) {
+        *picked = names.get(i).cloned();
+        return;
     }
-    // Esc already handled by `poll_list_nav` above; button-only footer.
+    if let Some(i) = out.selected {
+        *selected = i;
+    }
     if sqyre_ui::layout::dismiss_row(ui, false) {
         *dismiss = true;
     }
@@ -458,6 +448,24 @@ mod tests {
         macro_.hotkey = hotkey.iter().map(|s| (*s).to_string()).collect();
         macro_.hotkey_trigger = trigger.into();
         macro_
+    }
+
+    #[test]
+    fn clicking_a_chooser_row_picks_that_macro() {
+        use egui_kittest::kittest::Queryable;
+        let names = vec!["Alpha".to_owned(), "Beta".to_owned()];
+        let mut harness = egui_kittest::Harness::new_ui_state(
+            |ui, picked: &mut Option<String>| {
+                let mut selected = 0;
+                let mut dismiss = false;
+                paint_chooser_body(ui, "Ctrl+A", &names, &mut selected, picked, &mut dismiss);
+            },
+            None,
+        );
+        harness.run();
+        harness.get_by_label("Beta").click();
+        harness.run();
+        assert_eq!(harness.state().as_deref(), Some("Beta"));
     }
 
     #[test]
