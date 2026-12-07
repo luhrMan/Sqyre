@@ -530,14 +530,14 @@ impl DataEditor {
                 } else {
                     "Resume live preview"
                 };
-                if crate::widgets::icon_toggle(
-                    ui,
-                    &mut live,
-                    tip,
-                    egui_phosphor::regular::PLAY,
-                    egui_phosphor::regular::PAUSE,
-                )
-                .changed()
+                if ui
+                    .add(crate::widgets::IconToggle::new(
+                        &mut live,
+                        tip,
+                        egui_phosphor::regular::PLAY,
+                        egui_phosphor::regular::PAUSE,
+                    ))
+                    .changed()
                 {
                     self.match_check.settings.paused = !live;
                     if live {

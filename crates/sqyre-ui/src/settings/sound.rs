@@ -101,12 +101,12 @@ impl SettingsUi {
                 crate::host::get().pick_file(purpose, "Choose cue sound", None);
             }
             if !field(&mut self.settings).trim().is_empty()
-                && crate::widgets::icon_button(
-                    ui,
-                    egui_phosphor::regular::HOUSE,
-                    "Use built-in sound",
-                )
-                .clicked()
+                && ui
+                    .add(crate::widgets::Button::icon(
+                        egui_phosphor::regular::HOUSE,
+                        "Use built-in sound",
+                    ))
+                    .clicked()
             {
                 field(&mut self.settings).clear();
                 self.mark_dirty();

@@ -330,12 +330,12 @@ impl MacroYamlBuilderUi {
                 "A saved draft no longer matches the current macro. Choose which to load.",
             );
             ui.horizontal(|ui| {
-                if crate::widgets::icon_button(
-                    ui,
-                    egui_phosphor::regular::ARROW_CLOCKWISE,
-                    ht::YAML_RELOAD_TREE,
-                )
-                .clicked()
+                if ui
+                    .add(crate::widgets::Button::icon(
+                        egui_phosphor::regular::ARROW_CLOCKWISE,
+                        ht::YAML_RELOAD_TREE,
+                    ))
+                    .clicked()
                 {
                     self.yaml = self.base_yaml.clone();
                     self.draft_choice = DraftChoice::None;
@@ -344,12 +344,12 @@ impl MacroYamlBuilderUi {
                         self.drafts.remove(name);
                     }
                 }
-                if crate::widgets::icon_button(
-                    ui,
-                    egui_phosphor::regular::CLOCK_COUNTER_CLOCKWISE,
-                    ht::YAML_RESTORE_DRAFT,
-                )
-                .clicked()
+                if ui
+                    .add(crate::widgets::Button::icon(
+                        egui_phosphor::regular::CLOCK_COUNTER_CLOCKWISE,
+                        ht::YAML_RESTORE_DRAFT,
+                    ))
+                    .clicked()
                 {
                     if let Some(entry) = self.stale_draft.take() {
                         self.yaml = entry.yaml;
@@ -401,12 +401,12 @@ impl MacroYamlBuilderUi {
         crate::layout::section_separator(ui);
         crate::layout::show_overflow(ui, "yaml_footer", 1.0, |ui| {
             ui.horizontal_wrapped(|ui| {
-                if crate::widgets::icon_button(
-                    ui,
-                    egui_phosphor::regular::LIST_CHECKS,
-                    ht::YAML_VALIDATE,
-                )
-                .clicked()
+                if ui
+                    .add(crate::widgets::Button::icon(
+                        egui_phosphor::regular::LIST_CHECKS,
+                        ht::YAML_VALIDATE,
+                    ))
+                    .clicked()
                 {
                     self.last_report = report_macro_yaml(&self.yaml);
                     self.last_validated_yaml = self.yaml.clone();

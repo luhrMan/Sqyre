@@ -29,7 +29,10 @@ pub(crate) fn paint_action_edit_header(
             if show_close {
                 // Close is the rightmost control; Save sits just to its left.
                 crate::widgets::right_button_row(ui, |ui| {
-                    if crate::widgets::cancel_icon_button(ui, crate::help::chrome::EDIT_TIP_CLOSE)
+                    if ui
+                        .add(crate::widgets::Button::cancel(
+                            crate::help::chrome::EDIT_TIP_CLOSE,
+                        ))
                         .clicked()
                     {
                         outcome = ConfirmCancel::Cancel;

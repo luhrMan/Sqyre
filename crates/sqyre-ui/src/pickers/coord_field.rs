@@ -80,7 +80,7 @@ pub(crate) fn coord_ref_field(
                 }
             }
             if let Some(tip) = opts.clear_tip {
-                if crate::widgets::clear_icon_button(ui, tip).clicked() {
+                if ui.add(crate::widgets::Button::clear(tip)).clicked() {
                     cleared = true;
                 }
             }

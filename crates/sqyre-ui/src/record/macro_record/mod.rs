@@ -390,12 +390,12 @@ fn paint_review(review: &mut ReviewState, ui: MacroRecordShow<'_>) -> ReviewFram
                         }
                     },
                 );
-                if crate::widgets::icon_button(
-                    ui,
-                    egui_phosphor::regular::FLOPPY_DISK,
-                    "Save selected points",
-                )
-                .clicked()
+                if ui
+                    .add(crate::widgets::Button::icon(
+                        egui_phosphor::regular::FLOPPY_DISK,
+                        "Save selected points",
+                    ))
+                    .clicked()
                 {
                     save_points = true;
                 }

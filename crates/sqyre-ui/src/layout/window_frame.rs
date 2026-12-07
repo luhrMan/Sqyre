@@ -217,7 +217,13 @@ pub fn top_bar_window_drag(ui: &mut egui::Ui, bar_rect: egui::Rect) {
 ///
 /// Call inside a right-to-left layout so Close lands rightmost (OS order).
 pub(crate) fn window_control_buttons(ui: &mut egui::Ui) {
-    if crate::widgets::icon_button(ui, egui_phosphor::regular::X, "Close").clicked() {
+    if ui
+        .add(crate::widgets::Button::icon(
+            egui_phosphor::regular::X,
+            "Close",
+        ))
+        .clicked()
+    {
         ui.ctx().send_viewport_cmd(ViewportCommand::Close);
     }
     let maximized = ui.input(|i| i.viewport().maximized.unwrap_or(false));
@@ -226,11 +232,17 @@ pub(crate) fn window_control_buttons(ui: &mut egui::Ui) {
     } else {
         (egui_phosphor::regular::ARROWS_OUT_SIMPLE, "Maximize")
     };
-    if crate::widgets::icon_button(ui, glyph, tip).clicked() {
+    if ui.add(crate::widgets::Button::icon(glyph, tip)).clicked() {
         ui.ctx()
             .send_viewport_cmd(ViewportCommand::Maximized(!maximized));
     }
-    if crate::widgets::icon_button(ui, egui_phosphor::regular::MINUS, "Minimize").clicked() {
+    if ui
+        .add(crate::widgets::Button::icon(
+            egui_phosphor::regular::MINUS,
+            "Minimize",
+        ))
+        .clicked()
+    {
         ui.ctx().send_viewport_cmd(ViewportCommand::Minimized(true));
     }
 }

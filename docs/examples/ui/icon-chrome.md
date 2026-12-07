@@ -21,4 +21,4 @@
 
 ## Implementation note (not acceptance criteria)
 
-Prefer `icon_button` / `help::label` / Phosphor / `VectorIcon`. Spacing uses egui defaults (see [`spacing-roles.md`](spacing-roles.md)).
+Prefer `Button::icon` / `help::label` / Phosphor / `VectorIcon`. Spacing uses egui defaults (see [`spacing-roles.md`](spacing-roles.md)).

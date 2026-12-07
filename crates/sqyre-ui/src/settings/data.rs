@@ -170,17 +170,21 @@ impl SettingsUi {
             }
 
             ui.horizontal(|ui| {
-                if crate::widgets::icon_button(ui, egui_phosphor::regular::ARCHIVE, "Back up now")
+                if ui
+                    .add(crate::widgets::Button::icon(
+                        egui_phosphor::regular::ARCHIVE,
+                        "Back up now",
+                    ))
                     .clicked()
                 {
                     self.run_manual_backup();
                 }
-                if crate::widgets::icon_button(
-                    ui,
-                    egui_phosphor::regular::UPLOAD_SIMPLE,
-                    "Restore from backup…",
-                )
-                .clicked()
+                if ui
+                    .add(crate::widgets::Button::icon(
+                        egui_phosphor::regular::UPLOAD_SIMPLE,
+                        "Restore from backup…",
+                    ))
+                    .clicked()
                 {
                     self.request_restore_backup();
                 }

@@ -310,13 +310,12 @@ impl MacroMetaUi {
 
     /// Key icon toggle; returns the response so the caller can anchor a popup.
     pub(crate) fn paint_hotkey_toggle(&mut self, ui: &mut egui::Ui) -> egui::Response {
-        crate::widgets::icon_toggle(
-            ui,
+        ui.add(crate::widgets::IconToggle::new(
             &mut self.hotkey_open,
             "Hotkey",
             egui_phosphor::regular::KEY,
             egui_phosphor::fill::KEY,
-        )
+        ))
     }
 }
 

@@ -108,12 +108,12 @@ impl SettingsUi {
                         update.start_download();
                     }
                     UpdatePhase::Ready { .. }
-                        if crate::widgets::icon_button(
-                            ui,
-                            egui_phosphor::regular::ARROW_CLOCKWISE,
-                            "Restart to finish",
-                        )
-                        .clicked() =>
+                        if ui
+                            .add(crate::widgets::Button::icon(
+                                egui_phosphor::regular::ARROW_CLOCKWISE,
+                                "Restart to finish",
+                            ))
+                            .clicked() =>
                     {
                         self.restart_requested = true;
                     }

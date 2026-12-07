@@ -669,7 +669,7 @@ pub(crate) fn expand_collapse_all_button(ui: &mut egui::Ui, id: egui::Id) {
             "Collapse all",
         )
     };
-    if crate::widgets::icon_button(ui, icon, tip).clicked() {
+    if ui.add(crate::widgets::Button::icon(icon, tip)).clicked() {
         set_all_groups_open(ui.ctx(), id, any_closed);
     }
 }

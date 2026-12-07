@@ -87,7 +87,10 @@ impl DataEditor {
                         {
                             self.request_variant_pick();
                         }
-                        if crate::widgets::icon_button(ui, "↻", "Refresh").clicked() {
+                        if ui
+                            .add(crate::widgets::Button::icon("↻", "Refresh"))
+                            .clicked()
+                        {
                             icons.invalidate_target(target);
                             for path in &paths {
                                 icons.invalidate_path(path);
@@ -102,7 +105,10 @@ impl DataEditor {
                 ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
                 ui.label(egui::RichText::new("Icon variants").strong());
                 crate::layout::count_suffix(ui, paths.len());
-                if crate::widgets::icon_button(ui, "↻", "Refresh").clicked() {
+                if ui
+                    .add(crate::widgets::Button::icon("↻", "Refresh"))
+                    .clicked()
+                {
                     icons.invalidate_target(target);
                     for path in &paths {
                         icons.invalidate_path(path);

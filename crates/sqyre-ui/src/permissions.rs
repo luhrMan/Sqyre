@@ -261,7 +261,9 @@ pub fn show_intro(
                 ui.weak("Waiting for the system prompts…");
             });
         } else {
-            let clicked = crate::widgets::confirm_icon_button(ui, "Continue").clicked();
+            let clicked = ui
+                .add(crate::widgets::Button::confirm("Continue"))
+                .clicked();
             let enter = ui.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Enter));
             confirmed = clicked || enter;
         }

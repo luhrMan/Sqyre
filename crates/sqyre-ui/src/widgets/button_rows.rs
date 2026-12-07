@@ -3,7 +3,6 @@
 
 use super::button::{Button, ButtonTone};
 use super::glow::dirty_action_button;
-use super::icon_button::{cancel_icon_button, confirm_icon_button};
 
 /// Right-anchored button strip that only claims its height.
 ///
@@ -98,11 +97,11 @@ pub(crate) fn confirm_cancel_row(
     right_button_row(ui, |ui| {
         // Confirm (click + Enter) is gated on `ready`; Cancel / Esc always work.
         ui.add_enabled_ui(ready, |ui| {
-            if confirm_icon_button(ui, confirm_label).clicked() {
+            if ui.add(Button::confirm(confirm_label)).clicked() {
                 out = ConfirmCancel::Confirm;
             }
         });
-        if cancel_icon_button(ui, "Cancel").clicked() {
+        if ui.add(Button::cancel("Cancel")).clicked() {
             out = ConfirmCancel::Cancel;
         }
     });
@@ -127,7 +126,7 @@ pub(crate) fn confirm_choice_row(
                 out = ConfirmChoice::Choice(i);
             }
         }
-        if cancel_icon_button(ui, "Cancel").clicked() {
+        if ui.add(Button::cancel("Cancel")).clicked() {
             out = ConfirmChoice::Cancel;
         }
     });
@@ -179,7 +178,7 @@ fn paint_save_row(ui: &mut egui::Ui, save_enabled: bool) -> (ConfirmCancel, egui
 pub(crate) fn dismiss_row(ui: &mut egui::Ui, esc_dismisses: bool) -> bool {
     let mut cancel = false;
     right_button_row(ui, |ui| {
-        if crate::widgets::cancel_icon_button(ui, "Cancel").clicked() {
+        if ui.add(crate::widgets::Button::cancel("Cancel")).clicked() {
             cancel = true;
         }
     });

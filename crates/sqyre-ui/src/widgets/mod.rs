@@ -54,8 +54,7 @@ pub(crate) use button_rows::{
 };
 pub(crate) use glow::{dirty_action_button, glow_halo_shapes, glow_pulse_if};
 pub(crate) use icon_button::{
-    cancel_icon_button, clear_icon_button, clear_icon_button_took_pointer, confirm_icon_button,
-    icon_btn_side, icon_button, icon_toggle, note_icon_button_took_pointer,
+    clear_icon_button_took_pointer, icon_btn_side, note_icon_button_took_pointer,
     paint_icon_button_chrome, paint_keyboard_focus_ring, take_icon_button_took_pointer, IconToggle,
     PHOSPHOR_FILL_FAMILY,
 };

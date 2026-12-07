@@ -348,17 +348,20 @@ impl SettingsUi {
                 {
                     self.panic_record.open(macro_hotkeys);
                 }
-                if crate::widgets::icon_button(
-                    ui,
-                    egui_phosphor::regular::ARROW_COUNTER_CLOCKWISE,
-                    "Reset panic key to Esc",
-                )
-                .clicked()
+                if ui
+                    .add(crate::widgets::Button::icon(
+                        egui_phosphor::regular::ARROW_COUNTER_CLOCKWISE,
+                        "Reset panic key to Esc",
+                    ))
+                    .clicked()
                 {
                     self.settings.runtime.panic_key = "esc".to_string();
                     self.mark_dirty();
                 }
-                if crate::widgets::clear_icon_button(ui, "Disable panic/stop key").clicked() {
+                if ui
+                    .add(crate::widgets::Button::clear("Disable panic/stop key"))
+                    .clicked()
+                {
                     self.settings.runtime.panic_key.clear();
                     self.mark_dirty();
                 }

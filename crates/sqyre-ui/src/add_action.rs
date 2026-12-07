@@ -310,7 +310,10 @@ impl AddActionPicker {
                 self.selected = 0;
             }
             ui.horizontal_wrapped(|ui| {
-                crate::widgets::icon_button(ui, egui_phosphor::regular::QUESTION, HOVER_DELAY_HINT);
+                ui.add(crate::widgets::Button::icon(
+                    egui_phosphor::regular::QUESTION,
+                    HOVER_DELAY_HINT,
+                ));
                 let edit_enabled = !ordered.is_empty() && !editing;
                 if ui
                     .add_enabled(

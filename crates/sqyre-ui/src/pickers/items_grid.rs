@@ -59,7 +59,7 @@ pub(crate) fn collapse_all_button(
             "Collapse all",
         )
     };
-    if crate::widgets::icon_button(ui, icon, tip).clicked() {
+    if ui.add(crate::widgets::Button::icon(icon, tip)).clicked() {
         // Match the macro-tree toolbar: expand when any group is closed.
         on_set(ui.ctx(), any_collapsed);
     }

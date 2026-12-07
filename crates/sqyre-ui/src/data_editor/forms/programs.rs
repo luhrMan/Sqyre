@@ -302,7 +302,11 @@ fn paint_running_program_row(
                     ht::ED_PICK_WINDOW,
                 )
                 .clicked(),
-                None => crate::widgets::icon_button(ui, crate::icons::WINDOW, ht::ED_PICK_WINDOW)
+                None => ui
+                    .add(crate::widgets::Button::icon(
+                        crate::icons::WINDOW,
+                        ht::ED_PICK_WINDOW,
+                    ))
                     .clicked(),
             };
         },
@@ -328,7 +332,12 @@ fn paint_running_program_row(
                 help::DE_RUNNING_PROGRAM,
             );
             if !path.is_empty()
-                && crate::widgets::icon_button(ui, egui_phosphor::regular::FOLDER, path).clicked()
+                && ui
+                    .add(crate::widgets::Button::icon(
+                        egui_phosphor::regular::FOLDER,
+                        path,
+                    ))
+                    .clicked()
             {
                 reveal = Some(path.to_string());
             }

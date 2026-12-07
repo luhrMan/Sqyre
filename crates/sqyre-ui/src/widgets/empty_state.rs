@@ -4,7 +4,7 @@
 
 use egui;
 
-use super::{icon_button, Button};
+use super::Button;
 
 /// Which optional action button was clicked, if any.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -53,12 +53,12 @@ pub(crate) fn list_vacancy_copy(query: &str, entity_plural: &str) -> ListVacancy
 fn paint_empty_cta(ui: &mut egui::Ui, cta: EmptyCta) -> bool {
     match cta {
         EmptyCta::Add(tip) => ui.add(Button::add(tip)).clicked(),
-        EmptyCta::Import(tip) => {
-            icon_button(ui, egui_phosphor::regular::DOWNLOAD_SIMPLE, tip).clicked()
-        }
-        EmptyCta::Refresh(tip) => {
-            icon_button(ui, egui_phosphor::regular::ARROW_CLOCKWISE, tip).clicked()
-        }
+        EmptyCta::Import(tip) => ui
+            .add(Button::icon(egui_phosphor::regular::DOWNLOAD_SIMPLE, tip))
+            .clicked(),
+        EmptyCta::Refresh(tip) => ui
+            .add(Button::icon(egui_phosphor::regular::ARROW_CLOCKWISE, tip))
+            .clicked(),
     }
 }
 

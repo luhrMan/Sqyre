@@ -345,7 +345,8 @@ pub(crate) fn show_icon_picker_grid(
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             if ui
                 .add_enabled_ui(!search.is_empty(), |ui| {
-                    crate::widgets::clear_icon_button(ui, "Clear search").clicked()
+                    ui.add(crate::widgets::Button::clear("Clear search"))
+                        .clicked()
                 })
                 .inner
             {

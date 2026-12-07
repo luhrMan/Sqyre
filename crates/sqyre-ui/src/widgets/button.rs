@@ -4,7 +4,7 @@
 //! [`Button`] owns sizing ([`icon_btn_side`] tall, so buttons and entry boxes
 //! share a row height), resting / hover / press / selected chrome, the keyboard
 //! focus ring, tone colors, hover text, and the AccessKit name. Presets
-//! ([`super::icon_button`], [`Button::add`], [`super::menu_item`], …) only
+//! ([`Button::icon`], [`Button::cancel`], [`Button::add`], [`super::menu_item`], …) only
 //! pick content and tone. Raw `egui::Button` / `Ui::button` / `Ui::small_button`
 //! / `Ui::selectable_label` are disallowed outside this module (`clippy.toml`).
 
@@ -127,6 +127,25 @@ impl<'a> Button<'a> {
     /// Icon-only remove/delete control (`✕` in danger styling).
     pub(crate) fn remove(tip: &'a str) -> Self {
         Self::icon(egui_phosphor::regular::X, tip).tone(ButtonTone::Danger)
+    }
+
+    /// Red `✕` — cancel / dismiss / abort (dialog no, close a floater, disarm a
+    /// picker). `tip` names what is cancelled.
+    pub(crate) fn cancel(tip: &'a str) -> Self {
+        Self::icon(egui_phosphor::regular::X, tip).tone(ButtonTone::Danger)
+    }
+
+    /// Red eraser — empties a field, selection, filter, or binding. `tip` names
+    /// what is cleared. Cancel / dismiss stays [`Self::cancel`].
+    pub(crate) fn clear(tip: &'a str) -> Self {
+        Self::icon(egui_phosphor::regular::ERASER, tip).tone(ButtonTone::Danger)
+    }
+
+    /// Green `✓` — the yes side of confirm rows (`no` is [`Self::cancel`]).
+    /// `tip` keeps the action verb ("Delete", "Overwrite", …) as the AccessKit
+    /// name and hover text.
+    pub(crate) fn confirm(tip: &'a str) -> Self {
+        Self::icon(egui_phosphor::regular::CHECK, tip).tone(ButtonTone::Start)
     }
 
     /// Icon-only record control (`●` in danger styling).

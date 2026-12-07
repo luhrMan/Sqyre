@@ -223,18 +223,20 @@ pub fn show_logs_window(
                         visible.iter().map(|&i| entries[i].clone()).collect();
                     ui.ctx().copy_text(lines_for(&filtered).join("\n"));
                 }
-                if crate::widgets::clear_icon_button(ui, "Clear this action's log entries")
+                if ui
+                    .add(crate::widgets::Button::clear(
+                        "Clear this action's log entries",
+                    ))
                     .clicked()
                 {
                     action_log.clear_for(action_id);
                 }
-                crate::widgets::icon_toggle(
-                    ui,
+                ui.add(crate::widgets::IconToggle::new(
                     &mut state.follow,
                     "Keep scrolled to the newest entries while the macro runs",
                     egui_phosphor::regular::ARROW_DOWN,
                     egui_phosphor::fill::ARROW_DOWN,
-                );
+                ));
                 // Title-bar ✕ + Esc close this window — no painted Close twin.
                 ui.weak(&counts);
             });

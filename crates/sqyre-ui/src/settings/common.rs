@@ -530,7 +530,10 @@ pub(crate) fn section_visible(q: &str, section_keywords: &[&str], settings: &[&[
 
 /// Tip-named Reset chrome (Settings keeps checkbox prose; action verbs are icons).
 pub(crate) fn settings_reset_btn(ui: &mut egui::Ui, tip: &str) -> egui::Response {
-    crate::widgets::icon_button(ui, egui_phosphor::regular::ARROW_COUNTER_CLOCKWISE, tip)
+    ui.add(crate::widgets::Button::icon(
+        egui_phosphor::regular::ARROW_COUNTER_CLOCKWISE,
+        tip,
+    ))
 }
 
 pub(crate) fn settings_choose_btn(ui: &mut egui::Ui, tip: &str) -> egui::Response {
@@ -538,7 +541,10 @@ pub(crate) fn settings_choose_btn(ui: &mut egui::Ui, tip: &str) -> egui::Respons
 }
 
 pub(crate) fn settings_folder_btn(ui: &mut egui::Ui, tip: &str) -> egui::Response {
-    crate::widgets::icon_button(ui, egui_phosphor::regular::FOLDER_OPEN, tip)
+    ui.add(crate::widgets::Button::icon(
+        egui_phosphor::regular::FOLDER_OPEN,
+        tip,
+    ))
 }
 
 /// Bold title for a group of settings within a section page.

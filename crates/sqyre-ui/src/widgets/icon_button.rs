@@ -1,5 +1,5 @@
-//! Icon button presets on [`super::button::Button`], their sizing, the focus
-//! ring, and the press flag paired labels read.
+//! Icon button sizing, the icon toggle, the focus ring, and the press flag
+//! paired labels read. Icon presets live on [`super::button::Button`].
 
 use super::button::{Button, ButtonTone};
 
@@ -66,38 +66,18 @@ pub(crate) const PHOSPHOR_FILL_FAMILY: &str = "phosphor-fill";
 
 /// Icon-only on/off toggle: outline glyph when off, filled accent glyph when on.
 ///
-/// `tip` is the AccessKit name and hover text. Returns a response whose
-/// `changed()` is true when the user toggled `selected`.
-pub(crate) fn icon_toggle(
-    ui: &mut egui::Ui,
-    selected: &mut bool,
-    tip: &str,
-    outline_glyph: &str,
-    filled_glyph: &str,
-) -> egui::Response {
-    let (glyph, tone) = if *selected {
-        (filled_glyph, ButtonTone::Accent)
-    } else {
-        (outline_glyph, ButtonTone::Default)
-    };
-    let mut response = ui.add(Button::icon(glyph, tip).tone(tone).toggle(*selected));
-    if ui.is_enabled() && response.clicked() {
-        *selected = !*selected;
-        response.mark_changed();
-    }
-    response
-}
-
-/// [`icon_toggle`] as a [`egui::Widget`] for [`egui::Ui::add_enabled`].
+/// `tip` is the AccessKit name and hover text. The response's `changed()` is
+/// true when the user toggled `selected`.
+#[must_use = "add the toggle to a Ui"]
 pub(crate) struct IconToggle<'a> {
-    pub selected: &'a mut bool,
-    pub tip: &'a str,
-    pub(crate) outline_glyph: &'a str,
-    pub(crate) filled_glyph: &'a str,
+    selected: &'a mut bool,
+    tip: &'a str,
+    outline_glyph: &'a str,
+    filled_glyph: &'a str,
 }
 
 impl<'a> IconToggle<'a> {
-    pub fn new(
+    pub(crate) fn new(
         selected: &'a mut bool,
         tip: &'a str,
         outline_glyph: &'a str,
@@ -114,37 +94,21 @@ impl<'a> IconToggle<'a> {
 
 impl egui::Widget for IconToggle<'_> {
     fn ui(self, ui: &mut egui::Ui) -> egui::Response {
-        icon_toggle(
-            ui,
-            self.selected,
-            self.tip,
-            self.outline_glyph,
-            self.filled_glyph,
-        )
+        let on = *self.selected;
+        let glyph = if on {
+            self.filled_glyph
+        } else {
+            self.outline_glyph
+        };
+        let mut response = ui.add(
+            Button::icon(glyph, self.tip)
+                .tone(ButtonTone::accent_if(on))
+                .toggle(on),
+        );
+        if ui.is_enabled() && response.clicked() {
+            *self.selected = !on;
+            response.mark_changed();
+        }
+        response
     }
-}
-
-/// Bare icon-only button. `tip` is the AccessKit name and hover text
-/// (required for actionable icons).
-pub(crate) fn icon_button(ui: &mut egui::Ui, glyph: &str, tip: &str) -> egui::Response {
-    ui.add(Button::icon(glyph, tip))
-}
-
-/// Red `✕` — cancel / dismiss / abort (dialog no, close a floater, disarm a
-/// picker). `tip` names what is cancelled.
-pub(crate) fn cancel_icon_button(ui: &mut egui::Ui, tip: &str) -> egui::Response {
-    ui.add(Button::icon(egui_phosphor::regular::X, tip).tone(ButtonTone::Danger))
-}
-
-/// Red eraser — empties a field, selection, filter, or binding. `tip` names
-/// what is cleared. Cancel / dismiss stays [`cancel_icon_button`].
-pub(crate) fn clear_icon_button(ui: &mut egui::Ui, tip: &str) -> egui::Response {
-    ui.add(Button::icon(egui_phosphor::regular::ERASER, tip).tone(ButtonTone::Danger))
-}
-
-/// Green `✓` — the yes side of confirm rows (`no` is [`cancel_icon_button`]).
-/// `tip` keeps the action verb ("Delete", "Overwrite", …) as the AccessKit
-/// name and hover text.
-pub(crate) fn confirm_icon_button(ui: &mut egui::Ui, tip: &str) -> egui::Response {
-    ui.add(Button::icon(egui_phosphor::regular::CHECK, tip).tone(ButtonTone::Start))
 }

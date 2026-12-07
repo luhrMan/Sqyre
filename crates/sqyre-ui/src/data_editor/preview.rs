@@ -95,12 +95,12 @@ pub(crate) fn paint_preview_floaters(
     {
         floats.horizontal(|ui| {
             if refresh
-                && crate::widgets::icon_button(
-                    ui,
-                    egui_phosphor::regular::ARROW_CLOCKWISE,
-                    "Refresh",
-                )
-                .clicked()
+                && ui
+                    .add(crate::widgets::Button::icon(
+                        egui_phosphor::regular::ARROW_CLOCKWISE,
+                        "Refresh",
+                    ))
+                    .clicked()
             {
                 clicks.refresh = true;
             }

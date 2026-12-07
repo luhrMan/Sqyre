@@ -133,7 +133,10 @@ impl DataEditor {
                 } else {
                     ht::ED_COLLECTION_IMAGE_MISSING
                 };
-                let img = crate::widgets::icon_button(ui, egui_phosphor::regular::IMAGE, tip);
+                let img = ui.add(crate::widgets::Button::icon(
+                    egui_phosphor::regular::IMAGE,
+                    tip,
+                ));
                 show_file_hover(
                     ui,
                     &img,

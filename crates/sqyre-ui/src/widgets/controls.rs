@@ -6,11 +6,11 @@ use egui::{
 
 use crate::theme::{paint_text_centered, tokens};
 use crate::widgets::{
-    icon_btn_side, icon_button, note_icon_button_took_pointer, paint_icon_button_chrome,
-    paint_keyboard_focus_ring,
+    icon_btn_side, note_icon_button_took_pointer, paint_icon_button_chrome,
+    paint_keyboard_focus_ring, Button,
 };
 
-/// Square image button with the same hit size and hover chrome as [`icon_button`].
+/// Square image button with the same hit size and hover chrome as [`Button::icon`].
 ///
 /// `tip` is the AccessKit name and hover text. The image is centered in the
 /// button; `image_side` is the painted icon, not the click target.
@@ -44,7 +44,7 @@ pub(crate) fn image_icon_button(
 /// [`entity_pick_button`] as the leading pair slot instead — never twin a
 /// kind glyph with this trailing browse icon.
 pub(crate) fn pick_icon_button(ui: &mut egui::Ui, tip: &str) -> egui::Response {
-    icon_button(ui, crate::icons::PICK, tip)
+    ui.add(Button::icon(crate::icons::PICK, tip))
 }
 
 /// Leading affordance for a catalog / entity ref field: the kind glyph **is**
@@ -57,7 +57,7 @@ pub(crate) fn entity_pick_button(
     entity_icon: &str,
     tip: &str,
 ) -> egui::Response {
-    icon_button(ui, entity_icon, tip)
+    ui.add(Button::icon(entity_icon, tip))
 }
 
 /// Small glyph badge inside the top-right corner of `rect` (e.g. a button's
@@ -506,7 +506,7 @@ pub(crate) fn press_state_toggle(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::widgets::icon_toggle;
+    use crate::widgets::IconToggle;
     use egui::{Event, RawInput};
     use sqyre_domain::{MouseButton, PressState};
 
@@ -554,9 +554,9 @@ mod tests {
                 ..Default::default()
             },
             |ui| {
-                idle_rect = icon_button(ui, "↻", "Refresh").rect;
+                idle_rect = ui.add(Button::icon("↻", "Refresh")).rect;
                 let mut on = false;
-                toggle_rect = icon_toggle(ui, &mut on, "Pin", "☆", "★").rect;
+                toggle_rect = ui.add(IconToggle::new(&mut on, "Pin", "☆", "★")).rect;
             },
         );
         assert!(
@@ -577,7 +577,7 @@ mod tests {
                 ..Default::default()
             },
             |ui| {
-                hover_rect = icon_button(ui, "↻", "Refresh").rect;
+                hover_rect = ui.add(Button::icon("↻", "Refresh")).rect;
             },
         );
         assert!(
@@ -714,7 +714,7 @@ mod tests {
             ctx.set_global_style(style);
             let mut s = String::new();
             run_ui(&ctx, RawInput::default(), |ui| {
-                let btn = icon_button(ui, "↻", "Refresh");
+                let btn = ui.add(Button::icon("↻", "Refresh"));
                 let edit = ui.add(crate::widgets::TextEdit::singleline(&mut s));
                 assert!(
                     (btn.rect.height() - edit.rect.height()).abs() < 0.5,

@@ -239,7 +239,9 @@ pub(crate) fn search_field(
         .inner
     } else {
         let mut clear_slot = |ui: &mut egui::Ui| {
-            cleared = crate::widgets::clear_icon_button(ui, "Clear search").clicked();
+            cleared = ui
+                .add(crate::widgets::Button::clear("Clear search"))
+                .clicked();
         };
         let mut extra_slot = |ui: &mut egui::Ui| {
             if let Some((glyph, tip, tone)) = trailing {
