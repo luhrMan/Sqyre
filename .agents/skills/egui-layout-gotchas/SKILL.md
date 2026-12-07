@@ -31,11 +31,11 @@ Index: [`docs/examples/README.md`](../../../docs/examples/README.md). Headless t
 
 | Helper | Use |
 |--------|-----|
-| `fill_resize_body` | Window body that must fill but stay resizable |
+| `show_floater` / `FloaterOpts` | Every floating window; `fill_body` for a body that must fill but stay resizable |
 | `fill_row` | Fill-width field with trailing buttons on the same row |
 | `visible_size` / `visible_width` / `visible_height` | Layout budget—`UiKind`-aware |
 | `visible_content_width` | Width minus floating scrollbar overlay |
-| `fit_dialog_popup` / `dialog_constrain_rect` | Dialog max bounds |
+| `dialog_constrain_rect` | Dialog max bounds |
 | `parent_popup` / `register_nested_popup` | Parent popup that stays open over nested layers |
 | `confirm_cancel_row` / `confirm_choice_row` / `dismiss_row` / `save_row` | Right-aligned dialog buttons via `right_button_row` |
 | `show_scroll_edge` / `show_overflow` / `show_combo_ui` / `sqyre_scroll_area` | Plain scroll; near-flush egui defaults (combos: use `show_combo_ui`, not raw `ComboBox::show_ui`) |
