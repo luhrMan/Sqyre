@@ -36,7 +36,6 @@ impl KeyRecordUi {
         &mut self,
         ctx: &egui::Context,
         macro_hotkeys: &MacroHotkeyBridge,
-        pending_scale: Option<&crate::layout::ViewportScaleEvent>,
     ) -> Option<String> {
         match self {
             Self::Closed => None,
@@ -48,7 +47,6 @@ impl KeyRecordUi {
                     &chord,
                     "Record key",
                     "Release the key to finish…",
-                    pending_scale,
                 ) {
                     *self = Self::Closed;
                 }
@@ -59,7 +57,7 @@ impl KeyRecordUi {
                 let captured = pressed.first().cloned();
 
                 let mut cancel = false;
-                record_modal(ctx, "Record key", pending_scale, |ui| {
+                record_modal(ctx, "Record key", |ui| {
                     ui.label(
                         "Press the key you want to use.\nThe first key you press is saved.\nUse Cancel to dismiss without saving.",
                     );
@@ -106,7 +104,7 @@ mod tests {
             .with_size(egui::vec2(640.0, 480.0))
             .build_ui_state(
                 |ui, host: &mut Host| {
-                    if let Some(key) = host.ui.show(ui.ctx(), &host.keys, None) {
+                    if let Some(key) = host.ui.show(ui.ctx(), &host.keys) {
                         host.saved = Some(key);
                     }
                 },

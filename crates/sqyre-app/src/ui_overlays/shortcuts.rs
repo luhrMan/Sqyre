@@ -100,8 +100,7 @@ pub fn show_command_palette(app: &mut SqyreApp, ctx: &egui::Context) {
             overlay_buttons: &app.settings_ui.settings().overlay.overlay_buttons,
             running,
         });
-    let pending = app.viewport_scale.pending;
-    if let Some(kind) = app.command_palette.show(ctx, &commands, pending.as_ref()) {
+    if let Some(kind) = app.command_palette.show(ctx, &commands) {
         app.run_command(ctx, kind);
     }
 }

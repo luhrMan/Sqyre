@@ -152,7 +152,6 @@ impl DataEditor {
         &mut self,
         ctx: &egui::Context,
         settings: &mut UserSettings,
-        pending_scale: Option<&crate::layout::ViewportScaleEvent>,
     ) {
         let Some(button_id) = self.prompts.overlay_icon_picker_for.clone() else {
             return;
@@ -179,7 +178,6 @@ impl DataEditor {
                 &mut open,
                 crate::layout::FLOATER_MIN_MODAL,
                 [420.0, 480.0],
-                pending_scale,
             )
             .collapsible(false)
             .default_pos(egui::pos2(120.0, 80.0))

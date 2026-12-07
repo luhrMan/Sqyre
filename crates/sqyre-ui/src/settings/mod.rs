@@ -284,15 +284,14 @@ impl SettingsUi {
         ctx: &egui::Context,
         data: &mut SettingsData<'_>,
         macro_hotkeys: &sqyre_hotkeys::MacroHotkeyBridge,
-        pending_scale: Option<&crate::layout::ViewportScaleEvent>,
     ) {
         if !self.open {
             return;
         }
         if let Some(confirm) = self.confirm.clone() {
-            self.draw_confirm(ctx, confirm, pending_scale, data);
+            self.draw_confirm(ctx, confirm, data);
         }
-        if let Some(key) = self.panic_record.show(ctx, macro_hotkeys, pending_scale) {
+        if let Some(key) = self.panic_record.show(ctx, macro_hotkeys) {
             self.settings.runtime.panic_key = key;
             self.mark_dirty();
         }

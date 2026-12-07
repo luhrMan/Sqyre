@@ -8,11 +8,7 @@ use std::sync::atomic::Ordering;
 
 use super::overlay_sync::action_display_name;
 
-pub fn show_logs_window(
-    app: &mut SqyreApp,
-    ctx: &egui::Context,
-    pending_scale: Option<&sqyre_ui::layout::ViewportScaleEvent>,
-) {
+pub fn show_logs_window(app: &mut SqyreApp, ctx: &egui::Context) {
     let Some(action_id) = app.run_session.logs_window else {
         return;
     };
@@ -28,7 +24,6 @@ pub fn show_logs_window(
         &app.run_session.action_log,
         &mut app.run_session.logs_state,
         &mut app.assets.preview_tooltips,
-        pending_scale,
     ) {
         sqyre_ui::action_logs_ui::LogsNav::Stay => {}
         sqyre_ui::action_logs_ui::LogsNav::Close => {
@@ -40,23 +35,18 @@ pub fn show_logs_window(
 
 /// Data editor, settings, variables, add-action picker, logs.
 pub fn show_floating_windows(app: &mut SqyreApp, ctx: &egui::Context) {
-    // Copy so later `&mut app` borrows do not conflict with a pending ref.
-    let pending = app.viewport_scale.pending;
-    let pending_scale = pending.as_ref();
     {
         let mut paint = CatalogPaint {
             catalog: CatalogView::from(&app.workspace.catalog),
             icons: &mut app.assets.icon_cache,
             previews: &mut app.assets.preview_tooltips,
         };
-        app.run_session
-            .run_prompt
-            .paint(ctx, &mut paint, pending_scale);
+        app.run_session.run_prompt.paint(ctx, &mut paint);
     }
-    show_logs_window(app, ctx, pending_scale);
+    show_logs_window(app, ctx);
     app.refresh_focused_program_hint();
     app.data_editor.show_modals(
-        crate::data_editor_ctx!(app, ctx, pending_scale),
+        crate::data_editor_ctx!(app, ctx),
         &mut app.assets.preview_tooltips,
     );
     if app.data_editor.take_hotkey_refresh() {
@@ -72,7 +62,6 @@ pub fn show_floating_windows(app: &mut SqyreApp, ctx: &egui::Context) {
                 catalog: &mut app.workspace.catalog,
             },
             &app.run_session.macro_hotkeys,
-            pending_scale,
         );
         if app.settings_ui.restart_requested {
             app.settings_ui.restart_requested = false;

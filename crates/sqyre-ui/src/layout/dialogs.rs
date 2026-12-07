@@ -61,27 +61,36 @@ pub(crate) const FLOATER_MIN_PALETTE: [f32; 2] = [400.0, 200.0];
 /// Floating dialogs apply this via [`fit_dialog_popup`] so
 /// their size and position keep the same fraction of the viewport.
 #[derive(Debug, Clone, Copy)]
-pub struct ViewportScaleEvent {
+struct ViewportScaleEvent {
     pub(crate) old_content: egui::Rect,
     pub(crate) new_content: egui::Rect,
 }
 
-/// Main-viewport size tracker + one-frame scale event for floating dialogs.
+/// Main-viewport size tracker + one-frame scale event, kept in context temp data.
 #[derive(Debug, Default, Clone)]
-pub struct ViewportScaleState {
-    pub(crate) last_content: Option<egui::Rect>,
-    pub pending: Option<ViewportScaleEvent>,
+struct ViewportScaleState {
+    last_content: Option<egui::Rect>,
+    pending: Option<ViewportScaleEvent>,
 }
 
-impl ViewportScaleState {
-    /// Update from the current content rect; sets [`Self::pending`] for one frame on resize.
-    pub fn sync(&mut self, ctx: &egui::Context) {
-        sync_viewport_window_scale(ctx, &mut self.last_content, &mut self.pending);
-    }
+fn viewport_scale_id() -> egui::Id {
+    egui::Id::new("sqyre_viewport_scale")
+}
 
-    pub fn pending_ref(&self) -> Option<&ViewportScaleEvent> {
-        self.pending.as_ref()
-    }
+/// Track the OS window size for floating dialogs. Call once per frame before
+/// any dialog shows; on a resize, [`fit_dialog_popup`] rescales open dialogs
+/// for that one frame.
+pub fn sync_viewport_scale(ctx: &egui::Context) {
+    let mut state: ViewportScaleState =
+        ctx.data(|d| d.get_temp(viewport_scale_id()).unwrap_or_default());
+    sync_viewport_window_scale(ctx, &mut state.last_content, &mut state.pending);
+    ctx.data_mut(|d| d.insert_temp(viewport_scale_id(), state));
+}
+
+/// This frame's viewport resize, if [`sync_viewport_scale`] saw one.
+fn pending_viewport_scale(ctx: &egui::Context) -> Option<ViewportScaleEvent> {
+    ctx.data(|d| d.get_temp::<ViewportScaleState>(viewport_scale_id()))
+        .and_then(|s| s.pending)
 }
 
 fn viewport_size_changed(a: egui::Rect, b: egui::Rect) -> bool {
@@ -98,7 +107,7 @@ fn viewport_size_changed(a: egui::Rect, b: egui::Rect) -> bool {
 /// so open floaters are not relayout'd on every configure. The coalesced event
 /// fires on the first size delta after release. WM-driven size changes without
 /// a held click (tiling, maximize, harness zoom) still emit immediately.
-pub(crate) fn sync_viewport_window_scale(
+fn sync_viewport_window_scale(
     ctx: &egui::Context,
     last_content: &mut Option<egui::Rect>,
     pending: &mut Option<ViewportScaleEvent>,
@@ -188,7 +197,6 @@ fn fit_dialog_common<'a>(
     window: egui::Window<'a>,
     ctx: &egui::Context,
     id: egui::Id,
-    pending_scale: Option<&ViewportScaleEvent>,
 ) -> egui::Window<'a> {
     let window = window.id(id);
     let window = apply_dialog_bounds(window, ctx);
@@ -196,8 +204,8 @@ fn fit_dialog_common<'a>(
     let window = window.title_frame(crate::theme::compact_title_frame(
         ctx.global_style().as_ref(),
     ));
-    match pending_scale {
-        Some(pending) => apply_pending_viewport_scale(window, ctx, id, pending),
+    match pending_viewport_scale(ctx) {
+        Some(pending) => apply_pending_viewport_scale(window, ctx, id, &pending),
         None => window,
     }
 }
@@ -248,9 +256,8 @@ pub(crate) fn fit_dialog_popup<'a>(
     window: egui::Window<'a>,
     ctx: &egui::Context,
     id: egui::Id,
-    pending_scale: Option<&ViewportScaleEvent>,
 ) -> egui::Window<'a> {
-    fit_dialog_common(window, ctx, id, pending_scale)
+    fit_dialog_common(window, ctx, id)
 }
 
 /// Shared options for [`show_floater`] — Window + fit + optional fill/Esc.
@@ -260,7 +267,6 @@ pub(crate) struct FloaterOpts<'a> {
     pub open: &'a mut bool,
     pub(crate) min_size: [f32; 2],
     pub(crate) default_size: [f32; 2],
-    pub pending_scale: Option<&'a ViewportScaleEvent>,
     pub(crate) collapsible: bool,
     pub resizable: bool,
     /// Wrap `add_contents` in [`fill_resize_body`] (resizable panel bodies).
@@ -285,7 +291,6 @@ impl<'a> FloaterOpts<'a> {
         open: &'a mut bool,
         min_size: [f32; 2],
         default_size: [f32; 2],
-        pending_scale: Option<&'a ViewportScaleEvent>,
     ) -> Self {
         Self {
             title: title.into(),
@@ -293,7 +298,6 @@ impl<'a> FloaterOpts<'a> {
             open,
             min_size,
             default_size,
-            pending_scale,
             collapsible: true,
             resizable: true,
             fill_body: true,
@@ -348,7 +352,6 @@ pub(crate) fn show_floater(
         open,
         min_size,
         default_size,
-        pending_scale,
         collapsible,
         resizable,
         fill_body,
@@ -378,8 +381,8 @@ pub(crate) fn show_floater(
         window = window.default_pos(pos);
     }
 
-    let mut window = fit_dialog_popup(window, ctx, id, pending_scale);
-    if let (Some(max), None) = (max_size, pending_scale) {
+    let mut window = fit_dialog_popup(window, ctx, id);
+    if let (Some(max), None) = (max_size, pending_viewport_scale(ctx)) {
         window = window.max_size(max);
     }
     let mut escaped = false;
@@ -404,7 +407,6 @@ pub(crate) fn show_floater(
 pub(crate) fn confirm_window(
     ctx: &egui::Context,
     title: &str,
-    pending_scale: Option<&ViewportScaleEvent>,
     body: impl FnOnce(&mut egui::Ui),
 ) -> bool {
     let mut open = true;
@@ -418,7 +420,6 @@ pub(crate) fn confirm_window(
             .open(&mut open),
         ctx,
         id,
-        pending_scale,
     )
     .show(ctx, body);
     open
@@ -574,6 +575,21 @@ mod tests {
         );
     }
 
+    /// The context-held tracker reports a resize for exactly the frame it happens.
+    #[test]
+    fn sync_viewport_scale_exposes_one_frame_event_on_context() {
+        let ctx = egui::Context::default();
+        let mut seen = Vec::new();
+        for (w, h) in [(800.0, 600.0), (640.0, 480.0), (640.0, 480.0)] {
+            ctx.run_ui(screen(w, h), |ui| {
+                sync_viewport_scale(ui.ctx());
+                seen.push(pending_viewport_scale(ui.ctx()).is_some());
+            })
+            .drop_without_applying_deltas();
+        }
+        assert_eq!(seen, [false, true, false]);
+    }
+
     /// Adversarial child (`set_min_width(available)`) must not ratchet a
     /// `fill_resize_body` window toward the constrain rect across frames.
     #[test]
@@ -599,7 +615,6 @@ mod tests {
                         .default_size([420.0, 320.0]),
                     &ctx,
                     id,
-                    None,
                 )
                 .show(&ctx, |ui| {
                     fill_resize_body(ui, |ui| {

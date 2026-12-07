@@ -33,7 +33,6 @@ pub struct MacroTreeCtx<'a> {
     pub running: bool,
     /// Rows offer "Logs" (saved meta images on).
     pub show_logs: bool,
-    pub pending_scale: Option<&'a crate::layout::ViewportScaleEvent>,
     /// Action whose Logs window is open; follows the selection.
     pub logs_window: &'a mut Option<ActionId>,
     pub logs_state: &'a mut crate::action_logs_ui::LogsWindowState,
@@ -557,7 +556,6 @@ pub fn show(
             }
         };
         let known_vars = cx.tree.known_vars_cached(&cx.macros[idx]).clone();
-        let pending = cx.pending_scale;
         let discarded = {
             let macro_ = &mut cx.macros[idx];
             let mut tip_ui = TipUiCtx {
@@ -576,7 +574,6 @@ pub fn show(
                     macro_hotkeys: cx.macro_hotkeys,
                     screen_click: cx.screen_click,
                 },
-                pending_scale: pending,
             };
             crate::action_tooltip::show(
                 &mut cx.tree.tooltip,

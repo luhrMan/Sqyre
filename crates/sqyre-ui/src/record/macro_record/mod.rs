@@ -91,7 +91,6 @@ pub struct MacroRecordShow<'a> {
     pub hotkey_record: &'a mut HotkeyRecordUi,
     pub screen_click: &'a ScreenClickBridge,
     pub macros: &'a [(String, Vec<String>)],
-    pub pending_scale: Option<&'a crate::layout::ViewportScaleEvent>,
     pub thresholds: RecordThresholds,
 }
 
@@ -165,7 +164,6 @@ impl MacroRecordUi {
             hotkey_record,
             screen_click,
             macros,
-            pending_scale,
             thresholds,
         } = ui;
         match self {
@@ -241,7 +239,6 @@ impl MacroRecordUi {
                     hotkey_record,
                     screen_click,
                     macros,
-                    pending_scale,
                     thresholds,
                 },
             ) {
@@ -283,7 +280,6 @@ fn paint_review(review: &mut ReviewState, ui: MacroRecordShow<'_>) -> ReviewFram
         hotkey_record,
         screen_click,
         macros,
-        pending_scale,
         thresholds,
     } = ui;
     let ReviewState {
@@ -322,7 +318,6 @@ fn paint_review(review: &mut ReviewState, ui: MacroRecordShow<'_>) -> ReviewFram
             &mut open,
             crate::layout::FLOATER_MIN_PICKER,
             [default_w, default_h],
-            pending_scale,
         )
         .collapsible(false)
         .default_pos(default_pos),
@@ -521,7 +516,6 @@ fn paint_review(review: &mut ReviewState, ui: MacroRecordShow<'_>) -> ReviewFram
                 macro_hotkeys,
                 screen_click,
             },
-            pending_scale,
         };
         let _ = crate::action_tooltip::show(tooltip, ctx, draft, macros, &mut tip_ui, |_| {});
     }
@@ -829,7 +823,6 @@ mod tests {
                     hotkey_record: &mut hotkey_record,
                     screen_click: &screen_click,
                     macros: &macros,
-                    pending_scale: None,
                     thresholds: RecordThresholds::from_settings(
                         &sqyre_persist::UserSettings::default(),
                     ),

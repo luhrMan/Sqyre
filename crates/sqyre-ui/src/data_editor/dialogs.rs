@@ -5,7 +5,6 @@
 
 use crate::data_editor::preview::variant_display_label;
 use crate::icons::cache::IconCache;
-use crate::layout::ViewportScaleEvent;
 use crate::pickers::ActivePicker;
 use egui;
 use sqyre_persist::CatalogView;
@@ -90,7 +89,6 @@ impl EditorPrompts {
         catalog: CatalogView<'_>,
         icons: &mut IconCache,
         subject: ConfirmSubject<'_>,
-        pending_scale: Option<&ViewportScaleEvent>,
     ) -> Option<PendingConfirm> {
         let confirm = self.confirm.clone()?;
         let (title, confirm_label) = match &confirm {
@@ -103,7 +101,7 @@ impl EditorPrompts {
             }
         };
         let mut outcome = crate::widgets::ConfirmCancel::None;
-        let open = crate::layout::confirm_window(ctx, title, pending_scale, |ui| {
+        let open = crate::layout::confirm_window(ctx, title, |ui| {
             match &confirm {
                 PendingConfirm::Delete { label } => {
                     ui.horizontal(|ui| {
@@ -161,14 +159,13 @@ impl EditorPrompts {
     pub(crate) fn draw_variant_name_prompt(
         &mut self,
         ctx: &egui::Context,
-        pending_scale: Option<&ViewportScaleEvent>,
     ) -> Option<(String, PathBuf)> {
         let Some(VariantPrompt::Name { source }) = self.variant_prompt.clone() else {
             return None;
         };
         let mut submit = false;
         let mut cancel = false;
-        let open = crate::layout::confirm_window(ctx, "Add Icon Variant", pending_scale, |ui| {
+        let open = crate::layout::confirm_window(ctx, "Add Icon Variant", |ui| {
             ui.label("Variant name");
             let name_w = crate::widgets::name_edit_width(ui, &self.variant_name_draft, "");
             ui.add(egui::TextEdit::singleline(&mut self.variant_name_draft).desired_width(name_w));
@@ -263,7 +260,6 @@ mod tests {
                         CatalogView::from(&cat),
                         &mut icons,
                         ConfirmSubject::default(),
-                        None,
                     );
                     assert!(confirmed.is_none(), "no click yet");
                 },
@@ -310,7 +306,6 @@ mod tests {
                         CatalogView::from(&cat),
                         &mut icons,
                         ConfirmSubject::default(),
-                        None,
                     );
                 },
             );
@@ -336,7 +331,6 @@ mod tests {
                 CatalogView::from(&cat),
                 &mut icons,
                 ConfirmSubject::default(),
-                None,
             );
         });
         out.drop_without_applying_deltas();
@@ -375,7 +369,6 @@ mod tests {
                         CatalogView::from(&cat),
                         &mut icons,
                         ConfirmSubject::default(),
-                        None,
                     );
                     assert!(confirmed.is_none(), "no Enter yet");
                 },
@@ -409,7 +402,6 @@ mod tests {
                 CatalogView::from(&cat),
                 &mut icons,
                 ConfirmSubject::default(),
-                None,
             );
         });
         let painted_verb = out.shapes.iter().any(|clipped| match &clipped.shape {

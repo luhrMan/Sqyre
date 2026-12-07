@@ -90,7 +90,6 @@ pub(super) fn show_edit_window(
         paint,
         theme,
         bridges,
-        pending_scale,
     } = ui;
     let VarTheme { is_dark, .. } = *theme;
     let (action_id, anchor, action_type) = match state {
@@ -157,7 +156,6 @@ pub(super) fn show_edit_window(
             .frame(crate::theme::popup_frame_ctx(ctx)),
         ctx,
         area_id,
-        *pending_scale,
     )
     .show(ctx, |ui| {
         crate::layout::fill_resize_body(ui, |ui| {

@@ -55,7 +55,6 @@ impl HotkeyRecordUi {
         &mut self,
         ctx: &egui::Context,
         macro_hotkeys: &MacroHotkeyBridge,
-        pending_scale: Option<&crate::layout::ViewportScaleEvent>,
     ) -> Option<(Vec<String>, ChordRecordTarget)> {
         match self {
             Self::Closed => None,
@@ -66,7 +65,6 @@ impl HotkeyRecordUi {
                     chord,
                     "Record hotkey",
                     "Release the hotkey to finish…",
-                    pending_scale,
                 ) {
                     *self = Self::Closed;
                 }
@@ -100,7 +98,7 @@ impl HotkeyRecordUi {
                 // Esc dismisses only while no keys are held (Esc may join the chord).
                 let esc_dismisses = last_chord.is_empty();
                 let mut cancel = false;
-                record_modal(ctx, "Record hotkey", pending_scale, |ui| {
+                record_modal(ctx, "Record hotkey", |ui| {
                     ui.label(
                         "Hold your hotkey. When it stays unchanged for 1 second, it will be saved.\nUse Cancel to dismiss (Esc when no keys are held).",
                     );
@@ -159,7 +157,7 @@ mod tests {
             .with_size(egui::vec2(640.0, 480.0))
             .build_ui_state(
                 |ui, host: &mut Host| {
-                    let _ = host.ui.show(ui.ctx(), &host.keys, None);
+                    let _ = host.ui.show(ui.ctx(), &host.keys);
                 },
                 Host {
                     ui: HotkeyRecordUi::default(),

@@ -445,9 +445,8 @@ impl SqyreApp {
 
     fn quick_access_new_entity(&mut self, tab: EditorTab, ctx: &egui::Context) {
         self.refresh_focused_program_hint();
-        let pending = self.viewport_scale.pending;
         self.data_editor
-            .open_new(tab, crate::data_editor_ctx!(self, ctx, pending.as_ref()));
+            .open_new(tab, crate::data_editor_ctx!(self, ctx));
     }
 
     fn quick_access_screen_cap(&mut self, ctx: &egui::Context) {

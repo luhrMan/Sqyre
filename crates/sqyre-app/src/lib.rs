@@ -501,7 +501,6 @@ pub struct SqyreApp {
 
     tray: tray::SystemTray,
     /// Main-viewport size tracker for proportional floating-dialog scale.
-    viewport_scale: sqyre_ui::layout::ViewportScaleState,
     /// Background update check / download (native only).
     update: update::UpdateManager,
 }
@@ -748,7 +747,6 @@ impl SqyreApp {
             shell: app_shell::AppShell::default(),
 
             tray: tray::SystemTray::default(),
-            viewport_scale: sqyre_ui::layout::ViewportScaleState::default(),
 
             update: update::UpdateManager::default(),
         };

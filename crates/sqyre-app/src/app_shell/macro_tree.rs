@@ -24,7 +24,6 @@ pub fn show(app: &mut SqyreApp, ui: &mut egui::Ui, force_openness: Option<bool>)
             hl_snap: app.run_session.highlighter.snapshot(),
             running: app.run_session.state.running.load(Ordering::SeqCst),
             show_logs: app.settings_ui.settings().runtime.save_meta_images,
-            pending_scale: app.viewport_scale.pending.as_ref(),
             logs_window: &mut app.run_session.logs_window,
             logs_state: &mut app.run_session.logs_state,
             modal_open,

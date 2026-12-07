@@ -60,7 +60,6 @@ pub fn right_panel(macro_right: MacroRight) -> sqyre_ui::layout::PanelSlots<'sta
                 }
             })),
             add_middle: Box::new(|ui, app| {
-                let pending = app.viewport_scale.pending;
                 let intents = app.macro_list.paint_list(
                     ui,
                     MacroListCtx {
@@ -74,7 +73,6 @@ pub fn right_panel(macro_right: MacroRight) -> sqyre_ui::layout::PanelSlots<'sta
                             .settings()
                             .ui
                             .compact_program_headers,
-                        pending_scale: pending.as_ref(),
                     },
                 );
                 for intent in intents {
@@ -151,7 +149,6 @@ fn paint_add_action_right(app: &mut SqyreApp, ui: &mut egui::Ui) -> Option<sqyre
     };
     let mut defaults_to_persist = false;
     let is_dark = ui.ctx().global_style().visuals.dark_mode;
-    let pending = app.viewport_scale.pending;
     let mut tip = TipUiCtx {
         paint: CatalogPaint {
             catalog,
@@ -168,7 +165,6 @@ fn paint_add_action_right(app: &mut SqyreApp, ui: &mut egui::Ui) -> Option<sqyre
             macro_hotkeys: &app.run_session.macro_hotkeys,
             screen_click: &app.hotkey.screen_click,
         },
-        pending_scale: pending.as_ref(),
     };
     let picked = app.add_action_picker.paint(ui, &mut tip, &macros, |_| {
         defaults_to_persist = true;

@@ -493,7 +493,6 @@ impl AddActionPicker {
             paint,
             theme,
             bridges,
-            pending_scale,
         } = tip;
 
         // Escape: close nested pickers first, then the edit tip.
@@ -557,7 +556,6 @@ impl AddActionPicker {
                 &mut open,
                 crate::layout::FLOATER_MIN_COMPACT,
                 [340.0, 360.0],
-                *pending_scale,
             )
             .collapsible(false)
             .default_pos(anchor + Vec2::new(8.0, 0.0)),
@@ -801,7 +799,6 @@ mod tests {
                 macro_hotkeys: &macro_hotkeys,
                 screen_click: &screen_click,
             },
-            pending_scale: None,
         };
         let _ = picker.paint(ui, &mut tip, &[], |_| {});
     }

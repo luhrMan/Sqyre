@@ -34,7 +34,7 @@ impl ShellPage<SqyreApp> for DataEditorShell {
 /// under `app.assets`, can be borrowed at once.
 #[macro_export]
 macro_rules! data_editor_ctx {
-    ($app:expr, $ctx:expr, $pending_scale:expr) => {
+    ($app:expr, $ctx:expr) => {
         &mut sqyre_ui::data_editor::DataEditorCtx {
             ctx: $ctx,
             db: &mut $app.workspace.db,
@@ -44,7 +44,6 @@ macro_rules! data_editor_ctx {
             screen_click: &$app.hotkey.screen_click,
             settings: $app.settings_ui.settings_mut(),
             hotkey_tag_filters: &mut $app.workspace.hotkey_tag_filters,
-            pending_scale: $pending_scale,
         }
     };
 }
@@ -57,23 +56,21 @@ pub fn add_left(app: &mut SqyreApp, ui: &mut egui::Ui) {
 
 pub fn right_panel() -> sqyre_ui::layout::PanelSlots<'static, SqyreApp> {
     sqyre_ui::layout::PanelSlots::middle(|ui: &mut egui::Ui, app: &mut SqyreApp| {
-        let pending = app.viewport_scale.pending;
         let de_ctx = ui.ctx().clone();
         app.data_editor.paint_entities(
             ui,
-            crate::data_editor_ctx!(app, &de_ctx, pending.as_ref()),
+            crate::data_editor_ctx!(app, &de_ctx),
             &mut app.assets.preview_tooltips,
         );
     })
 }
 
 pub fn central(app: &mut SqyreApp, ui: &mut egui::Ui) {
-    let pending = app.viewport_scale.pending;
     let selected = app.workspace.selected_macro;
     let de_ctx = ui.ctx().clone();
     app.data_editor.paint_form(
         ui,
-        crate::data_editor_ctx!(app, &de_ctx, pending.as_ref()),
+        crate::data_editor_ctx!(app, &de_ctx),
         selected,
         &mut app.assets.preview_tooltips,
     );

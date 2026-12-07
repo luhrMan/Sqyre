@@ -81,9 +81,8 @@ impl SqyreApp {
             CommandKind::NewCatalogEntity { tab } => {
                 self.shell.navigate_to(crate::app_shell::Page::DataEditor);
                 self.refresh_focused_program_hint();
-                let pending = self.viewport_scale.pending;
                 self.data_editor
-                    .open_new(tab, crate::data_editor_ctx!(self, ctx, pending.as_ref()));
+                    .open_new(tab, crate::data_editor_ctx!(self, ctx));
             }
             CommandKind::OpenProgram { name } => {
                 self.shell.navigate_to(crate::app_shell::Page::DataEditor);

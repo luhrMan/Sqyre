@@ -125,12 +125,7 @@ fn wait_for_reply(
 
 impl RunPromptHost {
     /// Paint the prompt dialog when a worker is waiting. Returns true when open.
-    pub fn paint(
-        &self,
-        ctx: &egui::Context,
-        paint: &mut CatalogPaint<'_>,
-        pending_scale: Option<&crate::layout::ViewportScaleEvent>,
-    ) -> bool {
+    pub fn paint(&self, ctx: &egui::Context, paint: &mut CatalogPaint<'_>) -> bool {
         let mut guard = self.inner.lock();
         let Some(active) = guard.as_mut() else {
             return false;
@@ -162,7 +157,6 @@ impl RunPromptHost {
                 &mut open,
                 FLOATER_MIN_PICKER,
                 [560.0, 480.0],
-                pending_scale,
             )
             .collapsible(false)
             .order(egui::Order::Foreground),
@@ -486,7 +480,7 @@ mod tests {
                 previews: &mut previews,
             };
             ctx.run_ui(input, |_| {
-                host.paint(&ctx, &mut paint, None);
+                host.paint(&ctx, &mut paint);
             })
             .drop_without_applying_deltas();
         };

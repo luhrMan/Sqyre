@@ -41,11 +41,10 @@ pub fn right_panel(host: PickerHost) -> sqyre_ui::layout::PanelSlots<'static, Sq
 
 fn paint(app: &mut SqyreApp, ui: &mut egui::Ui, host: PickerHost) {
     if host == PickerHost::DataEditorForm {
-        let pending = app.viewport_scale.pending;
         let de_ctx = ui.ctx().clone();
         app.data_editor.paint_form_picker(
             ui,
-            crate::data_editor_ctx!(app, &de_ctx, pending.as_ref()),
+            crate::data_editor_ctx!(app, &de_ctx),
             &mut app.assets.preview_tooltips,
         );
         return;

@@ -157,7 +157,6 @@ pub fn show_logs_window(
     action_log: &SharedActionLog,
     state: &mut LogsWindowState,
     previews: &mut PreviewTooltipCache,
-    pending_scale: Option<&crate::layout::ViewportScaleEvent>,
 ) -> LogsNav {
     let LogsTarget {
         action_id,
@@ -212,14 +211,7 @@ pub fn show_logs_window(
     // Esc cascade lives in the body (inspect → zoom → detail → search → close).
     crate::layout::show_floater(
         ctx,
-        crate::layout::FloaterOpts::panel(
-            title,
-            id,
-            &mut open,
-            [420.0, 280.0],
-            [640.0, 560.0],
-            pending_scale,
-        ),
+        crate::layout::FloaterOpts::panel(title, id, &mut open, [420.0, 280.0], [640.0, 560.0]),
         |ui| {
             // ── Toolbar ─────────────────────────────────────────────────────
             ui.horizontal(|ui| {

@@ -42,7 +42,6 @@ pub struct MacroListCtx<'a> {
     pub catalog: CatalogView<'a>,
     pub icons: &'a mut IconCache,
     pub compact_program_headers: bool,
-    pub pending_scale: Option<&'a crate::layout::ViewportScaleEvent>,
 }
 
 /// Workspace status shown under the list.
@@ -391,20 +390,19 @@ impl MacroListPanel {
         }
 
         if let Some(name) = self.pending_delete.clone() {
-            let open =
-                crate::layout::confirm_window(ui.ctx(), "Delete Macro", cx.pending_scale, |ui| {
-                    ui.label(format!("Delete macro \"{name}\"?"));
-                    match crate::widgets::confirm_cancel_row(ui, "Delete", true) {
-                        crate::widgets::ConfirmCancel::Cancel => {
-                            self.pending_delete = None;
-                        }
-                        crate::widgets::ConfirmCancel::Confirm => {
-                            self.pending_delete = None;
-                            intents.push(MacroListIntent::Delete(name.clone()));
-                        }
-                        crate::widgets::ConfirmCancel::None => {}
+            let open = crate::layout::confirm_window(ui.ctx(), "Delete Macro", |ui| {
+                ui.label(format!("Delete macro \"{name}\"?"));
+                match crate::widgets::confirm_cancel_row(ui, "Delete", true) {
+                    crate::widgets::ConfirmCancel::Cancel => {
+                        self.pending_delete = None;
                     }
-                });
+                    crate::widgets::ConfirmCancel::Confirm => {
+                        self.pending_delete = None;
+                        intents.push(MacroListIntent::Delete(name.clone()));
+                    }
+                    crate::widgets::ConfirmCancel::None => {}
+                }
+            });
             if !open {
                 self.pending_delete = None;
             }

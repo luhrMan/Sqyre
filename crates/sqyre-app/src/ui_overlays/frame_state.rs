@@ -31,7 +31,7 @@ pub fn sync_frame_state(app: &mut SqyreApp, ctx: &egui::Context) {
         app.permissions.tick(ctx);
     }
 
-    app.viewport_scale.sync(ctx);
+    sqyre_ui::layout::sync_viewport_scale(ctx);
 
     // Keep highlighter enable flag in sync with the preference.
     let highlight_on = app.settings_ui.settings().runtime.highlight_active_action;
@@ -141,11 +141,7 @@ pub fn sync_frame_state(app: &mut SqyreApp, ctx: &egui::Context) {
         app.start_chosen_macro(name, ctx);
     }
 
-    if let Some((chord, target)) = app.hotkey_record.show(
-        ctx,
-        &app.run_session.macro_hotkeys,
-        app.viewport_scale.pending_ref(),
-    ) {
+    if let Some((chord, target)) = app.hotkey_record.show(ctx, &app.run_session.macro_hotkeys) {
         if !app.tree.tooltip.apply_recorded_chord(chord.clone(), target)
             && !app
                 .add_action_picker
@@ -154,16 +150,11 @@ pub fn sync_frame_state(app: &mut SqyreApp, ctx: &egui::Context) {
             app.apply_hotkey_to_selected(chord, None);
         }
     }
-    if let Some(key) = app.key_record.show(
-        ctx,
-        &app.run_session.macro_hotkeys,
-        app.viewport_scale.pending_ref(),
-    ) {
+    if let Some(key) = app.key_record.show(ctx, &app.run_session.macro_hotkeys) {
         app.tree.tooltip.apply_recorded_key(key.clone());
         app.add_action_picker.apply_recorded_key(key);
     }
     if let Some(copied) = {
-        let pending = app.viewport_scale.pending;
         let macros: Vec<(String, Vec<String>)> = app
             .workspace
             .macros
@@ -183,7 +174,6 @@ pub fn sync_frame_state(app: &mut SqyreApp, ctx: &egui::Context) {
                 hotkey_record: &mut app.hotkey_record,
                 screen_click: &app.hotkey.screen_click,
                 macros: &macros,
-                pending_scale: pending.as_ref(),
                 thresholds: sqyre_ui::record::macro_record::RecordThresholds::from_settings(
                     app.settings_ui.settings(),
                 ),

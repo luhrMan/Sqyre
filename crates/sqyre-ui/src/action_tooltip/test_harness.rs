@@ -122,7 +122,6 @@ impl TipHarness {
                     macro_hotkeys: &self.macro_hotkeys,
                     screen_click: &self.screen_click,
                 },
-                pending_scale: None,
             };
             discarded = show(
                 &mut self.state,

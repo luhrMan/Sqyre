@@ -50,7 +50,6 @@ pub struct DataEditorCtx<'a> {
     pub settings: &'a mut UserSettings,
     /// Live hotkey tag selection. A program rename rewrites name tags here too.
     pub hotkey_tag_filters: &'a mut Vec<String>,
-    pub pending_scale: Option<&'a crate::layout::ViewportScaleEvent>,
 }
 
 #[derive(Default)]
@@ -370,10 +369,7 @@ impl DataEditor {
         }
         self.poll_screen_click(env, previews);
         let ctx = env.ctx;
-        if let Some((name, source)) = self
-            .prompts
-            .draw_variant_name_prompt(ctx, env.pending_scale)
-        {
+        if let Some((name, source)) = self.prompts.draw_variant_name_prompt(ctx) {
             self.add_icon_variant(
                 CatalogView::new(env.catalog),
                 env.icons,
@@ -386,16 +382,13 @@ impl DataEditor {
             program: self.nav.selected_program.as_deref(),
             entity: self.nav.selected_entity.as_deref(),
         };
-        if let Some(confirmed) = self.prompts.draw_confirm(
-            ctx,
-            CatalogView::new(env.catalog),
-            env.icons,
-            subject,
-            env.pending_scale,
-        ) {
+        if let Some(confirmed) =
+            self.prompts
+                .draw_confirm(ctx, CatalogView::new(env.catalog), env.icons, subject)
+        {
             self.apply_confirm(confirmed, env, previews);
         }
-        self.draw_overlay_icon_picker(ctx, env.settings, env.pending_scale);
+        self.draw_overlay_icon_picker(ctx, env.settings);
         self.poll_screen_cap(ctx);
         if self.jobs.screen_cap_new_item {
             self.jobs.screen_cap_new_item = false;

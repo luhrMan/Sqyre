@@ -229,7 +229,6 @@ impl SqyreApp {
             shell: crate::app_shell::AppShell::default(),
 
             tray: tray::SystemTray::default(),
-            viewport_scale: sqyre_ui::layout::ViewportScaleState::default(),
 
             update: crate::update::UpdateManager::default(),
         };

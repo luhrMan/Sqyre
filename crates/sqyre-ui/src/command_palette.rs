@@ -125,12 +125,7 @@ impl CommandPaletteUi {
         self.open
     }
 
-    pub fn show(
-        &mut self,
-        ctx: &egui::Context,
-        commands: &[CommandItem],
-        pending_scale: Option<&crate::layout::ViewportScaleEvent>,
-    ) -> Option<CommandKind> {
+    pub fn show(&mut self, ctx: &egui::Context, commands: &[CommandItem]) -> Option<CommandKind> {
         if !self.open {
             return None;
         }
@@ -175,7 +170,6 @@ impl CommandPaletteUi {
                 .open(&mut open),
             ctx,
             egui::Id::new(WINDOW_ID),
-            pending_scale,
         )
         .min_width(width)
         .max_width(width)
