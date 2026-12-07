@@ -12,10 +12,10 @@ use crate::data_editor::preview::variant_display_label;
 use crate::data_editor::EditorTab;
 use crate::icons::variants::variant_path;
 use crate::match_engine::{MatchEngine, MatchRequest};
-use crate::preview_tooltip::{PanelMatchSource, PreviewTooltipCache};
+use crate::preview_tooltip::{AreaEdges, PanelMatchSource, PreviewTooltipCache};
 use crate::theme::tokens;
 use egui::{self, Color32, ColorImage, TextureHandle, TextureOptions};
-use sqyre_domain::{MatchMap, MatchMethod, DEFAULT_MATCH_SCALE_PERCENT};
+use sqyre_domain::{MatchMap, MatchMethod, PlaneFlip, DEFAULT_MATCH_SCALE_PERCENT};
 use sqyre_persist::{CatalogView, ProgramCatalog};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc;
@@ -25,6 +25,62 @@ use web_time::{Duration, Instant};
 const DEBOUNCE: Duration = Duration::from_millis(200);
 /// Wall-clock gap between live recapture+rematch cycles (~5 Hz).
 pub(crate) const LIVE_INTERVAL: Duration = Duration::from_millis(200);
+
+/// Matcher settings: what the template match runs with.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct MatchParams {
+    pub blur: i32,
+    pub match_scale_percent: i32,
+    pub method: MatchMethod,
+    pub plane_flip: PlaneFlip,
+}
+
+/// How a raw score is judged: the method's direction plus the tolerance.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Scoring {
+    pub method: MatchMethod,
+    pub tolerance: f32,
+}
+
+/// Everything a match result depends on; [`MatchInputs::key`] decides when to rematch.
+pub(crate) struct MatchInputs<'a> {
+    pub prog: &'a str,
+    pub item: &'a str,
+    pub variant: &'a str,
+    pub edges: AreaEdges,
+    pub params: MatchParams,
+    pub tolerance: f64,
+    pub(crate) refresh_gen: u64,
+    pub(crate) close_matches_distance: i32,
+}
+
+impl MatchInputs<'_> {
+    /// Fingerprint of these inputs; empty unless every edge is a literal.
+    pub(crate) fn key(&self) -> String {
+        let Self {
+            prog,
+            item,
+            variant,
+            edges,
+            params:
+                MatchParams {
+                    blur,
+                    match_scale_percent,
+                    method,
+                    plane_flip,
+                },
+            tolerance,
+            refresh_gen,
+            close_matches_distance,
+        } = self;
+        let (Some(lx), Some(ty), Some(rx), Some(by)) = edges else {
+            return String::new();
+        };
+        format!(
+            "{prog}\0{item}\0{variant}\0{lx},{ty},{rx},{by}\0{blur}\0{match_scale_percent}\0{method:?}\0{plane_flip:?}\0{tolerance}\0{refresh_gen}\0{close_matches_distance}"
+        )
+    }
+}
 
 /// Peak match stats shown in the legend and best-match marker.
 #[derive(Clone, Copy, Debug, Default)]
@@ -49,21 +105,14 @@ pub(crate) struct ToleranceMatch {
 pub(crate) struct MatchCheckData {
     pub(crate) fingerprint: String,
     pub(crate) match_map: MatchMap,
-    /// Display underlay size (heatmap texture / paint space).
-    pub(crate) image_w: usize,
-    pub(crate) image_h: usize,
+    /// Match map → display underlay mapping (and the display size).
+    pub(crate) stamp: HeatmapStampMap,
     /// Template footprint in display pixels (match boxes).
     pub tmpl_w: usize,
     pub tmpl_h: usize,
     /// Template footprint in match-map space (hover pooling).
     pub(crate) tmpl_match_w: usize,
     pub(crate) tmpl_match_h: usize,
-    /// Factor applied before matching (`1.0` = full-res region).
-    pub match_scale: f32,
-    pub(crate) area_x0: f32,
-    pub(crate) area_y0: f32,
-    pub(crate) src_w: u32,
-    pub(crate) src_h: u32,
     pub summary: MatchSummary,
     pub(crate) tolerance_matches: Vec<ToleranceMatch>,
     /// A mask was configured but unreadable — the preview ran unmasked.
@@ -110,6 +159,45 @@ pub(crate) struct MatchCheckSettings {
     pub(crate) awaiting_panel: bool,
     /// Keep retrying a forced rematch until a worker is spawned.
     pub(crate) rematch_once: bool,
+}
+
+impl MatchCheckSettings {
+    pub(crate) fn params(&self) -> MatchParams {
+        MatchParams {
+            blur: self.blur,
+            match_scale_percent: self.match_scale_percent,
+            method: self.match_method,
+            plane_flip: self.plane_flip,
+        }
+    }
+
+    pub(crate) fn scoring(&self) -> Scoring {
+        Scoring {
+            method: self.match_method,
+            tolerance: self.tolerance as f32,
+        }
+    }
+
+    /// This tool's inputs for `prog`/`item` over `edges` at `refresh_gen`.
+    pub(crate) fn inputs<'a>(
+        &'a self,
+        prog: &'a str,
+        item: &'a str,
+        edges: AreaEdges,
+        refresh_gen: u64,
+        close_matches_distance: i32,
+    ) -> MatchInputs<'a> {
+        MatchInputs {
+            prog,
+            item,
+            variant: &self.variant,
+            edges,
+            params: self.params(),
+            tolerance: self.tolerance,
+            refresh_gen,
+            close_matches_distance,
+        }
+    }
 }
 
 impl Default for MatchCheckSettings {
@@ -184,13 +272,8 @@ pub(crate) fn arm_live_cycle(settings: &mut MatchCheckSettings, now: Instant) {
 }
 
 /// All bounds are literal integers forming a non-empty rectangle.
-pub(crate) fn coords_displayable(
-    left: Option<i32>,
-    top: Option<i32>,
-    right: Option<i32>,
-    bottom: Option<i32>,
-) -> bool {
-    match (left, top, right, bottom) {
+pub(crate) fn coords_displayable(edges: AreaEdges) -> bool {
+    match edges {
         (Some(lx), Some(ty), Some(rx), Some(by)) => rx > lx && by > ty,
         _ => false,
     }
@@ -201,93 +284,14 @@ pub(crate) fn can_compute_match_check(
     prog: &str,
     item: &str,
     variant: &str,
-    left: Option<i32>,
-    top: Option<i32>,
-    right: Option<i32>,
-    bottom: Option<i32>,
+    edges: AreaEdges,
 ) -> bool {
-    if !coords_displayable(left, top, right, bottom) {
+    if !coords_displayable(edges) {
         return false;
     }
     resolve_template(catalog, prog, item, variant)
         .map(|p| p.is_file())
         .unwrap_or(false)
-}
-
-pub(crate) fn fingerprint(
-    prog: &str,
-    item: &str,
-    variant: &str,
-    lx: i32,
-    ty: i32,
-    rx: i32,
-    by: i32,
-    blur: i32,
-    match_scale_percent: i32,
-    method: MatchMethod,
-    plane_flip: sqyre_domain::PlaneFlip,
-    tolerance: f64,
-    refresh_gen: u64,
-    close_matches_distance: i32,
-) -> String {
-    format!(
-        "{prog}\0{item}\0{variant}\0{lx},{ty},{rx},{by}\0{blur}\0{match_scale_percent}\0{method:?}\0{plane_flip:?}\0{tolerance}\0{refresh_gen}\0{close_matches_distance}"
-    )
-}
-
-/// Map a match-space peak into display underlay pixels.
-pub(crate) fn match_xy_to_display(
-    mx: i32,
-    my: i32,
-    match_scale: f32,
-    area_x0: f32,
-    area_y0: f32,
-    src_w: u32,
-    src_h: u32,
-    display_w: usize,
-    display_h: usize,
-) -> (i32, i32) {
-    // Match space → source pixels (inverse of the pre-match downscale).
-    let (src_x, src_y) = if (match_scale - 1.0).abs() < f32::EPSILON || match_scale <= 0.0 {
-        (mx, my)
-    } else {
-        (
-            (mx as f32 / match_scale).round() as i32,
-            (my as f32 / match_scale).round() as i32,
-        )
-    };
-    let sx = src_w.max(1) as f32;
-    let sy = src_h.max(1) as f32;
-    let dx = ((area_x0 + src_x as f32) * display_w as f32 / sx).round() as i32;
-    let dy = ((area_y0 + src_y as f32) * display_h as f32 / sy).round() as i32;
-    (dx, dy)
-}
-
-/// Map a display underlay pixel into match-map space for hover pooling.
-pub(crate) fn display_xy_to_match(
-    ix: i32,
-    iy: i32,
-    match_scale: f32,
-    area_x0: f32,
-    area_y0: f32,
-    src_w: u32,
-    src_h: u32,
-    display_w: usize,
-    display_h: usize,
-) -> Option<(i32, i32)> {
-    if display_w == 0 || display_h == 0 || src_w == 0 || src_h == 0 {
-        return None;
-    }
-    let src_x = ix as f32 * src_w as f32 / display_w as f32;
-    let src_y = iy as f32 * src_h as f32 / display_h as f32;
-    let region_x = src_x - area_x0;
-    let region_y = src_y - area_y0;
-    if region_x < 0.0 || region_y < 0.0 {
-        return None;
-    }
-    let mx = (region_x * match_scale).round() as i32;
-    let my = (region_y * match_scale).round() as i32;
-    Some((mx, my))
 }
 
 struct ComputeMatchOut {
@@ -325,11 +329,14 @@ fn compute_match(
     source: &PanelMatchSource,
     template_path: &Path,
     mask_path: Option<&Path>,
-    blur: i32,
-    match_scale_percent: i32,
-    method: MatchMethod,
-    plane_flip: sqyre_domain::PlaneFlip,
+    params: MatchParams,
 ) -> Result<ComputeMatchOut, MatchCheckError> {
+    let MatchParams {
+        blur,
+        match_scale_percent,
+        method,
+        plane_flip,
+    } = params;
     let display_w = source.display.width() as usize;
     let display_h = source.display.height() as usize;
     if display_w == 0 || display_h == 0 {
@@ -394,10 +401,10 @@ fn match_score_at(map: &MatchMap, x: i32, y: i32) -> Option<f32> {
 pub(crate) fn collect_tolerance_matches(
     engine: &dyn MatchEngine,
     map: &MatchMap,
-    tolerance: f32,
+    scoring: Scoring,
     close_matches_distance: i32,
-    method: MatchMethod,
 ) -> Vec<ToleranceMatch> {
+    let Scoring { method, tolerance } = scoring;
     engine
         .peaks(map, tolerance, close_matches_distance, method)
         .into_iter()
@@ -469,13 +476,14 @@ pub(crate) fn spawn_compute(
     source: PanelMatchSource,
     template_path: PathBuf,
     mask_path: Option<PathBuf>,
-    blur: i32,
-    match_scale_percent: i32,
-    method: MatchMethod,
-    plane_flip: sqyre_domain::PlaneFlip,
+    params: MatchParams,
     tolerance: f32,
     close_matches_distance: i32,
 ) -> mpsc::Receiver<Result<MatchCheckResult, MatchCheckError>> {
+    let scoring = Scoring {
+        method: params.method,
+        tolerance,
+    };
     let (tx, job_rx) = mpsc::channel();
     thread::spawn(move || {
         let result = (|| {
@@ -487,10 +495,7 @@ pub(crate) fn spawn_compute(
                 &source,
                 &template_path,
                 mask_path.as_deref(),
-                blur,
-                match_scale_percent,
-                method,
-                plane_flip,
+                params,
             )?;
             let stamp = HeatmapStampMap {
                 match_scale: out.match_scale,
@@ -498,72 +503,34 @@ pub(crate) fn spawn_compute(
                 area_y0: source.area_y0,
                 src_w: source.src_w,
                 src_h: source.src_h,
+                display_w: out.display_w,
+                display_h: out.display_h,
             };
-            let (heatmap_rgba, mut summary) = scores_to_heatmap_rgba(
-                &out.map,
-                out.display_w,
-                out.display_h,
-                out.tmpl_display_w,
-                out.tmpl_display_h,
-                method,
-                tolerance,
-                stamp,
-            );
-            let (best_dx, best_dy) = match_xy_to_display(
-                summary.best_x,
-                summary.best_y,
-                out.match_scale,
-                source.area_x0,
-                source.area_y0,
-                source.src_w,
-                source.src_h,
-                out.display_w,
-                out.display_h,
-            );
+            let (heatmap_rgba, mut summary) = scores_to_heatmap_rgba(&out.map, scoring, stamp);
+            let (best_dx, best_dy) = stamp.match_to_display(summary.best_x, summary.best_y);
             summary.best_x = best_dx;
             summary.best_y = best_dy;
-            let tolerance_matches = collect_tolerance_matches(
-                engine,
-                &out.map,
-                tolerance,
-                close_matches_distance,
-                method,
-            )
-            .into_iter()
-            .map(|m| {
-                let (x, y) = match_xy_to_display(
-                    m.x,
-                    m.y,
-                    out.match_scale,
-                    source.area_x0,
-                    source.area_y0,
-                    source.src_w,
-                    source.src_h,
-                    out.display_w,
-                    out.display_h,
-                );
-                ToleranceMatch {
-                    x,
-                    y,
-                    score: m.score,
-                }
-            })
-            .collect();
+            let tolerance_matches =
+                collect_tolerance_matches(engine, &out.map, scoring, close_matches_distance)
+                    .into_iter()
+                    .map(|m| {
+                        let (x, y) = stamp.match_to_display(m.x, m.y);
+                        ToleranceMatch {
+                            x,
+                            y,
+                            score: m.score,
+                        }
+                    })
+                    .collect();
             Ok(MatchCheckResult {
                 data: MatchCheckData {
                     fingerprint,
                     match_map: out.map,
-                    image_w: out.display_w,
-                    image_h: out.display_h,
+                    stamp,
                     tmpl_w: out.tmpl_display_w,
                     tmpl_h: out.tmpl_display_h,
                     tmpl_match_w: out.tmpl_match_w,
                     tmpl_match_h: out.tmpl_match_h,
-                    match_scale: out.match_scale,
-                    area_x0: source.area_x0,
-                    area_y0: source.area_y0,
-                    src_w: source.src_w,
-                    src_h: source.src_h,
                     summary,
                     tolerance_matches,
                     mask_missing: out.mask_missing,
@@ -577,7 +544,7 @@ pub(crate) fn spawn_compute(
 }
 
 pub(crate) fn finish_cache(ctx: &egui::Context, result: MatchCheckResult) -> MatchCheckCache {
-    let size = [result.data.image_w, result.data.image_h];
+    let size = [result.data.stamp.display_w, result.data.stamp.display_h];
     let color = ColorImage::from_rgba_unmultiplied(size, &result.heatmap_rgba);
     let opts = TextureOptions::LINEAR.with_mipmap_mode(Some(egui::TextureFilter::Linear));
     let heatmap = ctx.load_texture(
@@ -671,14 +638,14 @@ fn paint_mouse_follow_tooltip(
 
 pub(crate) fn paint_legend(
     ui: &mut egui::Ui,
-    summary: &MatchSummary,
-    tolerance_match_count: usize,
+    data: &MatchCheckData,
     hover: Option<&MatchCheckHover>,
-    method: MatchMethod,
-    tolerance: f32,
-    tmpl_w: usize,
-    tmpl_h: usize,
+    scoring: Scoring,
 ) {
+    let Scoring { method, tolerance } = scoring;
+    let summary = &data.summary;
+    let tolerance_match_count = data.tolerance_matches.len();
+    let (tmpl_w, tmpl_h) = (data.tmpl_w, data.tmpl_h);
     ui.horizontal(|ui| {
         // Color scale bar
         let (bar, _) = ui.allocate_exact_size(egui::vec2(120.0, 10.0), egui::Sense::hover());
@@ -736,44 +703,6 @@ pub(crate) fn paint_legend(
     });
 }
 
-pub(crate) fn inputs_key(
-    prog: &str,
-    item: &str,
-    variant: &str,
-    left: Option<i32>,
-    top: Option<i32>,
-    right: Option<i32>,
-    bottom: Option<i32>,
-    blur: i32,
-    match_scale_percent: i32,
-    method: MatchMethod,
-    plane_flip: sqyre_domain::PlaneFlip,
-    tolerance: f64,
-    refresh_gen: u64,
-    close_matches_distance: i32,
-) -> String {
-    let (lx, ty, rx, by) = match (left, top, right, bottom) {
-        (Some(lx), Some(ty), Some(rx), Some(by)) => (lx, ty, rx, by),
-        _ => return String::new(),
-    };
-    fingerprint(
-        prog,
-        item,
-        variant,
-        lx,
-        ty,
-        rx,
-        by,
-        blur,
-        match_scale_percent,
-        method,
-        plane_flip,
-        tolerance,
-        refresh_gen,
-        close_matches_distance,
-    )
-}
-
 pub(crate) fn resolve_template(
     catalog: CatalogView<'_>,
     prog: &str,
@@ -825,10 +754,7 @@ impl crate::data_editor::DataEditor {
     pub(crate) fn request_match_check(
         &mut self,
         catalog: CatalogView<'_>,
-        left: Option<i32>,
-        top: Option<i32>,
-        right: Option<i32>,
-        bottom: Option<i32>,
+        edges: AreaEdges,
         force: bool,
         close_matches_distance: i32,
         source: Option<PanelMatchSource>,
@@ -850,10 +776,7 @@ impl crate::data_editor::DataEditor {
             prog,
             item,
             &self.match_check.settings.variant,
-            left,
-            top,
-            right,
-            bottom,
+            edges,
         ) {
             self.match_check.stop_compute();
             return;
@@ -863,22 +786,11 @@ impl crate::data_editor::DataEditor {
         } else {
             self.match_check.settings.refresh_gen
         };
-        let inputs = inputs_key(
-            prog,
-            item,
-            &self.match_check.settings.variant,
-            left,
-            top,
-            right,
-            bottom,
-            self.match_check.settings.blur,
-            self.match_check.settings.match_scale_percent,
-            self.match_check.settings.match_method,
-            self.match_check.settings.plane_flip,
-            self.match_check.settings.tolerance,
-            refresh_gen,
-            close_matches_distance,
-        );
+        let inputs = self
+            .match_check
+            .settings
+            .inputs(prog, item, edges, refresh_gen, close_matches_distance)
+            .key();
         if inputs.is_empty() {
             self.match_check.stop_compute();
             return;
@@ -935,10 +847,7 @@ impl crate::data_editor::DataEditor {
             source,
             template_path,
             mask_path,
-            self.match_check.settings.blur,
-            self.match_check.settings.match_scale_percent,
-            self.match_check.settings.match_method,
-            self.match_check.settings.plane_flip,
+            self.match_check.settings.params(),
             tolerance,
             close_matches_distance,
         );
@@ -960,7 +869,7 @@ impl crate::data_editor::DataEditor {
             return;
         }
         use crate::data_editor::helpers::form_desktop_area;
-        let (lx, ty, rx, by) = form_desktop_area(
+        let edges = form_desktop_area(
             CatalogView::from(catalog),
             self.drafts.monitor,
             &self.drafts.rect.left,
@@ -977,10 +886,7 @@ impl crate::data_editor::DataEditor {
                 prog,
                 item,
                 &self.match_check.settings.variant,
-                lx,
-                ty,
-                rx,
-                by,
+                edges,
             ),
             _ => false,
         };

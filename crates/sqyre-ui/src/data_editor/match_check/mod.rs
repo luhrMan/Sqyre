@@ -4,10 +4,6 @@
 //! `viz_fail`, `viz_within`) — not status `danger` / `warning` /
 //! `success`, which are reserved for chrome and banners.
 
-#[expect(
-    clippy::too_many_arguments,
-    reason = "pixel-check helpers share LTRB, match settings, and cache payloads"
-)]
 mod inner;
 
 pub(crate) use inner::*;
@@ -16,14 +12,18 @@ pub(crate) use inner::*;
 mod tests {
     use super::inner::{
         arm_live_cycle, closeness_percent, collect_tolerance_matches, coords_displayable,
-        display_xy_to_match, fingerprint, heatmap_hover_allowed, hover_at_image, live_refresh_due,
-        match_xy_to_display, no_match_box_caption, scores_to_heatmap_rgba, HeatmapStampMap,
-        MatchCheckSettings, MatchCheckTool, LIVE_INTERVAL,
+        heatmap_hover_allowed, hover_at_image, live_refresh_due, no_match_box_caption,
+        scores_to_heatmap_rgba, HeatmapStampMap, MatchCheckSettings, MatchCheckTool, MatchInputs,
+        MatchParams, Scoring, LIVE_INTERVAL,
     };
     use sqyre_domain::MatchMap;
     use sqyre_domain::{MatchMethod, PlaneFlip};
     use std::sync::mpsc;
     use web_time::{Duration, Instant};
+
+    fn scoring(method: MatchMethod, tolerance: f32) -> Scoring {
+        Scoring { method, tolerance }
+    }
 
     fn map(w: usize, h: usize, scores: &[f32]) -> MatchMap {
         MatchMap {
@@ -42,12 +42,7 @@ mod tests {
         let map = map(11, 1, &scores);
         let (rgba, summary) = scores_to_heatmap_rgba(
             &map,
-            11,
-            1,
-            1,
-            1,
-            MatchMethod::CcoeffNormed,
-            0.9,
+            scoring(MatchMethod::CcoeffNormed, 0.9),
             HeatmapStampMap::display_space(11, 1),
         );
         assert_eq!(rgba.len(), 11 * 4);
@@ -66,12 +61,7 @@ mod tests {
         let map = map(11, 1, &scores);
         let (rgba, summary) = scores_to_heatmap_rgba(
             &map,
-            11,
-            1,
-            1,
-            1,
-            MatchMethod::SqdiffNormed,
-            0.5,
+            scoring(MatchMethod::SqdiffNormed, 0.5),
             HeatmapStampMap::display_space(11, 1),
         );
         assert!(summary.best_score < 0.2);
@@ -87,15 +77,33 @@ mod tests {
     #[test]
     fn match_xy_maps_through_area_and_display_scale() {
         // Region peak (4,2) with area origin (10,20) on 100x100 src → 50x50 display.
-        let (dx, dy) = match_xy_to_display(4, 2, 1.0, 10.0, 20.0, 100, 100, 50, 50);
+        let stamp = HeatmapStampMap {
+            match_scale: 1.0,
+            area_x0: 10.0,
+            area_y0: 20.0,
+            src_w: 100,
+            src_h: 100,
+            display_w: 50,
+            display_h: 50,
+        };
+        let (dx, dy) = stamp.match_to_display(4, 2);
         assert_eq!((dx, dy), (7, 11));
-        let back = display_xy_to_match(dx, dy, 1.0, 10.0, 20.0, 100, 100, 50, 50).unwrap();
+        let back = stamp.display_to_match(dx, dy).unwrap();
         assert_eq!(back, (4, 2));
     }
 
     #[test]
     fn match_xy_remaps_half_scale_peaks() {
-        let (dx, dy) = match_xy_to_display(4, 2, 0.5, 0.0, 0.0, 40, 20, 40, 20);
+        let stamp = HeatmapStampMap {
+            match_scale: 0.5,
+            area_x0: 0.0,
+            area_y0: 0.0,
+            src_w: 40,
+            src_h: 20,
+            display_w: 40,
+            display_h: 20,
+        };
+        let (dx, dy) = stamp.match_to_display(4, 2);
         assert_eq!((dx, dy), (8, 4));
     }
 
@@ -104,12 +112,7 @@ mod tests {
         let map = map(1, 1, &[1.0]);
         let (rgba, _) = scores_to_heatmap_rgba(
             &map,
-            20,
-            20,
-            8,
-            8,
-            MatchMethod::CcoeffNormed,
-            0.9,
+            scoring(MatchMethod::CcoeffNormed, 0.9),
             HeatmapStampMap::display_space(20, 20),
         );
         let painted = rgba.chunks(4).filter(|p| p[3] > 0).count();
@@ -122,12 +125,7 @@ mod tests {
         let map = map(1, 1, &[0.1]);
         let (rgba, _) = scores_to_heatmap_rgba(
             &map,
-            4,
-            4,
-            2,
-            2,
-            MatchMethod::CcoeffNormed,
-            0.95,
+            scoring(MatchMethod::CcoeffNormed, 0.95),
             HeatmapStampMap::display_space(4, 4),
         );
         // Far below tolerance — should not paint any heat.
@@ -144,12 +142,7 @@ mod tests {
         let map = map(4, 1, &[0.38, 0.39, 0.40, 0.41]);
         let (rgba, _) = scores_to_heatmap_rgba(
             &map,
-            8,
-            2,
-            2,
-            1,
-            MatchMethod::CcoeffNormed,
-            0.95,
+            scoring(MatchMethod::CcoeffNormed, 0.95),
             HeatmapStampMap::display_space(8, 2),
         );
         let painted = rgba.chunks(4).filter(|p| p[3] > 0).count();
@@ -158,10 +151,10 @@ mod tests {
 
     #[test]
     fn coords_displayable_rejects_invalid_bounds() {
-        assert!(!coords_displayable(None, Some(0), Some(10), Some(10)));
-        assert!(!coords_displayable(Some(0), Some(0), Some(0), Some(10)));
-        assert!(!coords_displayable(Some(10), Some(0), Some(0), Some(10)));
-        assert!(coords_displayable(Some(0), Some(0), Some(10), Some(10)));
+        assert!(!coords_displayable((None, Some(0), Some(10), Some(10))));
+        assert!(!coords_displayable((Some(0), Some(0), Some(0), Some(10))));
+        assert!(!coords_displayable((Some(10), Some(0), Some(0), Some(10))));
+        assert!(coords_displayable((Some(0), Some(0), Some(10), Some(10))));
     }
 
     #[test]
@@ -169,28 +162,20 @@ mod tests {
         let map = map(2, 2, &[0.5, 0.6, 0.7, 0.8]);
         assert!(hover_at_image(
             &map,
-            -1,
-            0,
+            (-1, 0),
             1,
             1,
-            MatchMethod::CcoeffNormed,
-            0.5,
-            HeatmapStampMap::display_space(2, 2),
-            2,
-            2,
+            scoring(MatchMethod::CcoeffNormed, 0.5),
+            HeatmapStampMap::display_space(2, 2)
         )
         .is_none());
         let h = hover_at_image(
             &map,
-            0,
-            0,
+            (0, 0),
             1,
             1,
-            MatchMethod::CcoeffNormed,
-            0.4,
+            scoring(MatchMethod::CcoeffNormed, 0.4),
             HeatmapStampMap::display_space(2, 2),
-            2,
-            2,
         )
         .unwrap();
         assert!((h.closeness_pct - 50.0).abs() < 0.1);
@@ -208,15 +193,11 @@ mod tests {
         // Pixel inside the high-score template block should inherit 0.95.
         let h = hover_at_image(
             &map,
-            1,
-            0,
+            (1, 0),
             2,
             1,
-            MatchMethod::CcoeffNormed,
-            0.9,
+            scoring(MatchMethod::CcoeffNormed, 0.9),
             HeatmapStampMap::display_space(2, 1),
-            2,
-            1,
         )
         .unwrap();
         assert!((h.closeness_pct - 95.0).abs() < 0.1);
@@ -228,15 +209,11 @@ mod tests {
         let map = map(2, 1, &[0.85, 0.95]);
         let h = hover_at_image(
             &map,
-            0,
-            0,
+            (0, 0),
             1,
             1,
-            MatchMethod::CcoeffNormed,
-            0.95,
+            scoring(MatchMethod::CcoeffNormed, 0.95),
             HeatmapStampMap::display_space(2, 1),
-            2,
-            1,
         )
         .expect("near-miss should be hoverable");
         assert!(!h.passes);
@@ -248,15 +225,11 @@ mod tests {
         let map = map(2, 1, &[0.5, 0.95]);
         assert!(hover_at_image(
             &map,
-            0,
-            0,
+            (0, 0),
             1,
             1,
-            MatchMethod::CcoeffNormed,
-            0.95,
-            HeatmapStampMap::display_space(2, 1),
-            2,
-            1,
+            scoring(MatchMethod::CcoeffNormed, 0.95),
+            HeatmapStampMap::display_space(2, 1)
         )
         .is_none());
     }
@@ -282,8 +255,12 @@ mod tests {
     #[test]
     fn collect_tolerance_matches_filters_weak_peaks() {
         let map = map(4, 1, &[0.38, 0.39, 0.96, 0.41]);
-        let matches =
-            collect_tolerance_matches(&EveryCell, &map, 0.95, 0, MatchMethod::CcoeffNormed);
+        let matches = collect_tolerance_matches(
+            &EveryCell,
+            &map,
+            scoring(MatchMethod::CcoeffNormed, 0.95),
+            0,
+        );
         assert_eq!(matches.len(), 1);
         assert_eq!(matches[0].x, 2);
         assert!(matches[0].score >= 0.95);
@@ -345,38 +322,23 @@ mod tests {
 
     #[test]
     fn fingerprint_includes_plane_flip() {
-        let none = fingerprint(
-            "Prog",
-            "Item",
-            "",
-            0,
-            0,
-            10,
-            10,
-            0,
-            100,
-            MatchMethod::CcoeffNormed,
-            PlaneFlip::None,
-            0.95,
-            0,
-            8,
-        );
-        let horiz = fingerprint(
-            "Prog",
-            "Item",
-            "",
-            0,
-            0,
-            10,
-            10,
-            0,
-            100,
-            MatchMethod::CcoeffNormed,
-            PlaneFlip::Horizontal,
-            0.95,
-            0,
-            8,
-        );
+        let inputs = |plane_flip| MatchInputs {
+            prog: "Prog",
+            item: "Item",
+            variant: "",
+            edges: (Some(0), Some(0), Some(10), Some(10)),
+            params: MatchParams {
+                blur: 0,
+                match_scale_percent: 100,
+                method: MatchMethod::CcoeffNormed,
+                plane_flip,
+            },
+            tolerance: 0.95,
+            refresh_gen: 0,
+            close_matches_distance: 8,
+        };
+        let none = inputs(PlaneFlip::None).key();
+        let horiz = inputs(PlaneFlip::Horizontal).key();
         assert_ne!(none, horiz);
         assert!(horiz.contains("Horizontal"));
     }

@@ -2,6 +2,7 @@
 
 use super::{
     compute_match_summary, score_norm_for_display, score_passes, MatchCheckHover, MatchSummary,
+    Scoring,
 };
 use sqyre_domain::MatchMap;
 use sqyre_domain::MatchMethod;
@@ -76,52 +77,81 @@ pub(super) fn score_better(a: f32, b: f32, method: MatchMethod) -> bool {
     }
 }
 
-/// Stamp a compact soft kernel at match origin `(ox, oy)`.
-/// `pooled` keeps the best raw score; `weight` keeps max radial falloff for that score.
-pub(super) fn stamp_peak_kernel(
-    pooled: &mut [f32],
-    weight: &mut [f32],
+/// Display-sized pooling buffers the heatmap's peak kernels stamp into.
+struct PeakCanvas {
+    /// Best raw score per display pixel.
+    pooled: Vec<f32>,
+    /// Max radial falloff for the pooled score.
+    weight: Vec<f32>,
     image_w: usize,
     image_h: usize,
-    ox: i32,
-    oy: i32,
-    score: f32,
-    method: MatchMethod,
-) {
-    let r = HEATMAP_PEAK_RADIUS;
-    let r2 = (r * r) as f32;
-    for dy in -r..=r {
-        for dx in -r..=r {
-            let dist2 = (dx * dx + dy * dy) as f32;
-            if dist2 > r2 {
-                continue;
-            }
-            let px = ox + dx;
-            let py = oy + dy;
-            if px < 0 || py < 0 || px as usize >= image_w || py as usize >= image_h {
-                continue;
-            }
-            let falloff = 1.0 - (dist2 / r2).sqrt();
-            let idx = py as usize * image_w + px as usize;
-            let cur = pooled[idx];
-            if !cur.is_finite() || score_better(score, cur, method) {
-                pooled[idx] = score;
-                weight[idx] = falloff;
-            } else if (score - cur).abs() <= f32::EPSILON {
-                weight[idx] = weight[idx].max(falloff);
+}
+
+impl PeakCanvas {
+    fn new(image_w: usize, image_h: usize, method: MatchMethod) -> Self {
+        let init = if method.higher_is_better() {
+            f32::NEG_INFINITY
+        } else {
+            f32::INFINITY
+        };
+        Self {
+            pooled: vec![init; image_w * image_h],
+            weight: vec![0.0; image_w * image_h],
+            image_w,
+            image_h,
+        }
+    }
+
+    /// Stamp a compact soft kernel at match origin `(ox, oy)`.
+    fn stamp_peak_kernel(&mut self, ox: i32, oy: i32, score: f32, method: MatchMethod) {
+        let Self {
+            pooled,
+            weight,
+            image_w,
+            image_h,
+        } = self;
+        let (image_w, image_h) = (*image_w, *image_h);
+        let r = HEATMAP_PEAK_RADIUS;
+        let r2 = (r * r) as f32;
+        for dy in -r..=r {
+            for dx in -r..=r {
+                let dist2 = (dx * dx + dy * dy) as f32;
+                if dist2 > r2 {
+                    continue;
+                }
+                let px = ox + dx;
+                let py = oy + dy;
+                if px < 0 || py < 0 || px as usize >= image_w || py as usize >= image_h {
+                    continue;
+                }
+                let falloff = 1.0 - (dist2 / r2).sqrt();
+                let idx = py as usize * image_w + px as usize;
+                let cur = pooled[idx];
+                if !cur.is_finite() || score_better(score, cur, method) {
+                    pooled[idx] = score;
+                    weight[idx] = falloff;
+                } else if (score - cur).abs() <= f32::EPSILON {
+                    weight[idx] = weight[idx].max(falloff);
+                }
             }
         }
     }
 }
 
 /// How match-map coordinates map onto the display heatmap canvas.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 pub(crate) struct HeatmapStampMap {
+    /// Factor applied before matching (`1.0` = full-res region).
     pub match_scale: f32,
+    /// Search-area origin in source pixels.
     pub(crate) area_x0: f32,
     pub(crate) area_y0: f32,
+    /// Source capture size.
     pub(crate) src_w: u32,
     pub(crate) src_h: u32,
+    /// Display underlay size (heatmap texture / paint space).
+    pub(crate) display_w: usize,
+    pub(crate) display_h: usize,
 }
 
 impl HeatmapStampMap {
@@ -134,74 +164,102 @@ impl HeatmapStampMap {
             area_y0: 0.0,
             src_w: image_w.max(1) as u32,
             src_h: image_h.max(1) as u32,
+            display_w: image_w,
+            display_h: image_h,
         }
+    }
+
+    /// Map a match-space peak into display underlay pixels.
+    pub(crate) fn match_to_display(self, mx: i32, my: i32) -> (i32, i32) {
+        let Self {
+            match_scale,
+            area_x0,
+            area_y0,
+            src_w,
+            src_h,
+            display_w,
+            display_h,
+        } = self;
+        // Match space → source pixels (inverse of the pre-match downscale).
+        let (src_x, src_y) = if (match_scale - 1.0).abs() < f32::EPSILON || match_scale <= 0.0 {
+            (mx, my)
+        } else {
+            (
+                (mx as f32 / match_scale).round() as i32,
+                (my as f32 / match_scale).round() as i32,
+            )
+        };
+        let sx = src_w.max(1) as f32;
+        let sy = src_h.max(1) as f32;
+        let dx = ((area_x0 + src_x as f32) * display_w as f32 / sx).round() as i32;
+        let dy = ((area_y0 + src_y as f32) * display_h as f32 / sy).round() as i32;
+        (dx, dy)
+    }
+
+    /// Map a display underlay pixel into match-map space for hover pooling.
+    pub(crate) fn display_to_match(self, ix: i32, iy: i32) -> Option<(i32, i32)> {
+        let Self {
+            match_scale,
+            area_x0,
+            area_y0,
+            src_w,
+            src_h,
+            display_w,
+            display_h,
+        } = self;
+        if display_w == 0 || display_h == 0 || src_w == 0 || src_h == 0 {
+            return None;
+        }
+        let src_x = ix as f32 * src_w as f32 / display_w as f32;
+        let src_y = iy as f32 * src_h as f32 / display_h as f32;
+        let region_x = src_x - area_x0;
+        let region_y = src_y - area_y0;
+        if region_x < 0.0 || region_y < 0.0 {
+            return None;
+        }
+        let mx = (region_x * match_scale).round() as i32;
+        let my = (region_y * match_scale).round() as i32;
+        Some((mx, my))
     }
 }
 
-/// Build RGBA heatmap: compact peak kernels at match origins, graded colormap.
+/// Build an RGBA heatmap the size of `stamp`'s display: compact peak kernels
+/// at match origins, graded colormap.
 pub(crate) fn scores_to_heatmap_rgba(
     map: &MatchMap,
-    image_w: usize,
-    image_h: usize,
-    _tmpl_w: usize,
-    _tmpl_h: usize,
-    method: MatchMethod,
-    tolerance: f32,
+    scoring: Scoring,
     stamp: HeatmapStampMap,
 ) -> (Vec<u8>, MatchSummary) {
+    let Scoring { method, tolerance } = scoring;
+    let (image_w, image_h) = (stamp.display_w, stamp.display_h);
     let summary = compute_match_summary(map, method, tolerance);
     let mut rgba = vec![0u8; image_w * image_h * 4];
     if map.width == 0 || map.height == 0 || image_w == 0 || image_h == 0 {
         return (rgba, summary);
     }
 
-    let init = if method.higher_is_better() {
-        f32::NEG_INFINITY
-    } else {
-        f32::INFINITY
-    };
-    let mut pooled = vec![init; image_w * image_h];
-    let mut weight = vec![0.0f32; image_w * image_h];
+    let mut canvas = PeakCanvas::new(image_w, image_h, method);
     for y in 0..map.height {
         for x in 0..map.width {
             let score = map.scores[y * map.width + x];
             if !score_pools_in_heatmap(score, method, tolerance) {
                 continue;
             }
-            let (ox, oy) = super::match_xy_to_display(
-                x as i32,
-                y as i32,
-                stamp.match_scale,
-                stamp.area_x0,
-                stamp.area_y0,
-                stamp.src_w,
-                stamp.src_h,
-                image_w,
-                image_h,
-            );
-            stamp_peak_kernel(
-                &mut pooled,
-                &mut weight,
-                image_w,
-                image_h,
-                ox,
-                oy,
-                score,
-                method,
-            );
+            let (ox, oy) = stamp.match_to_display(x as i32, y as i32);
+            canvas.stamp_peak_kernel(ox, oy, score, method);
         }
     }
 
     for py in 0..image_h {
         for px in 0..image_w {
             let idx = py * image_w + px;
-            let score = pooled[idx];
+            let score = canvas.pooled[idx];
             if !score.is_finite() {
                 continue;
             }
             let norm = score_norm_for_display(score, method);
             let mut px_rgba = pixel_rgba(score, norm, method, tolerance);
-            px_rgba[3] = ((px_rgba[3] as f32) * weight[idx].clamp(0.0, 1.0)).round() as u8;
+            px_rgba[3] = ((px_rgba[3] as f32) * canvas.weight[idx].clamp(0.0, 1.0)).round() as u8;
             if px_rgba[3] == 0 {
                 continue;
             }
@@ -225,9 +283,9 @@ pub(super) fn pooled_score_at(
     py: usize,
     tmpl_w: usize,
     tmpl_h: usize,
-    method: MatchMethod,
-    tolerance: f32,
+    scoring: Scoring,
 ) -> Option<f32> {
+    let Scoring { method, tolerance } = scoring;
     let mut best: Option<f32> = None;
     for my in 0..map.height {
         for mx in 0..map.width {
@@ -248,33 +306,21 @@ pub(super) fn pooled_score_at(
     best
 }
 
-/// Hover probe at a display underlay pixel (anywhere under the cursor).
+/// Hover probe at display underlay pixel `(ix, iy)` (anywhere under the cursor);
+/// `tmpl_match_w`×`tmpl_match_h` is the template footprint in match-map space.
 pub(crate) fn hover_at_image(
     map: &MatchMap,
-    ix: i32,
-    iy: i32,
+    (ix, iy): (i32, i32),
     tmpl_match_w: usize,
     tmpl_match_h: usize,
-    method: MatchMethod,
-    tolerance: f32,
+    scoring: Scoring,
     stamp: HeatmapStampMap,
-    display_w: usize,
-    display_h: usize,
 ) -> Option<MatchCheckHover> {
+    let Scoring { method, tolerance } = scoring;
     if ix < 0 || iy < 0 {
         return None;
     }
-    let (mx, my) = super::display_xy_to_match(
-        ix,
-        iy,
-        stamp.match_scale,
-        stamp.area_x0,
-        stamp.area_y0,
-        stamp.src_w,
-        stamp.src_h,
-        display_w,
-        display_h,
-    )?;
+    let (mx, my) = stamp.display_to_match(ix, iy)?;
     if mx < 0 || my < 0 {
         return None;
     }
@@ -284,8 +330,7 @@ pub(crate) fn hover_at_image(
         my as usize,
         tmpl_match_w,
         tmpl_match_h,
-        method,
-        tolerance,
+        scoring,
     )?;
     let passes = score_passes(score, method, tolerance);
     Some(MatchCheckHover {

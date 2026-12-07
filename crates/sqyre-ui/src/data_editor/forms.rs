@@ -479,7 +479,7 @@ impl DataEditor {
                 .response,
                 help::DE_MATCHCHECK_BOUNDS,
             );
-            let (lx, ty, rx, by) = form_desktop_area(
+            let edges = form_desktop_area(
                 catalog,
                 self.drafts.monitor,
                 &self.drafts.rect.left,
@@ -499,10 +499,7 @@ impl DataEditor {
                 prog,
                 item,
                 &self.match_check.settings.variant,
-                lx,
-                ty,
-                rx,
-                by,
+                edges,
             );
             if !can_compute {
                 self.match_check.stop_compute();
@@ -601,7 +598,7 @@ impl DataEditor {
                     ui.set_max_width(preview_w);
                     let (rect, preview_image_size) = previews.paint_search_area_panel(
                         ui,
-                        (lx, ty, rx, by),
+                        edges,
                         None,
                         refresh,
                         &mut self.previews.coord.transform,
@@ -614,55 +611,42 @@ impl DataEditor {
                         "Recording… click two corners.",
                     );
                     if let Some(cache) = &self.match_check.cache {
-                        let inputs = super::match_check::inputs_key(
-                            self.nav.selected_program.as_deref().unwrap_or(""),
-                            self.nav.selected_entity.as_deref().unwrap_or(""),
-                            &self.match_check.settings.variant,
-                            lx,
-                            ty,
-                            rx,
-                            by,
-                            self.match_check.settings.blur,
-                            self.match_check.settings.match_scale_percent,
-                            self.match_check.settings.match_method,
-                            self.match_check.settings.plane_flip,
-                            self.match_check.settings.tolerance,
-                            self.match_check.settings.refresh_gen,
-                            settings.runtime.image_search_close_matches_distance,
-                        );
+                        let inputs = self
+                            .match_check
+                            .settings
+                            .inputs(
+                                self.nav.selected_program.as_deref().unwrap_or(""),
+                                self.nav.selected_entity.as_deref().unwrap_or(""),
+                                edges,
+                                self.match_check.settings.refresh_gen,
+                                settings.runtime.image_search_close_matches_distance,
+                            )
+                            .key();
                         // Keep the prior overlay while capture/rematch is in flight.
                         if cache.data.fingerprint == inputs
                             || self.match_check.pending.is_some()
                             || self.match_check.settings.awaiting_panel
                         {
-                            let image_size =
-                                egui::vec2(cache.data.image_w as f32, cache.data.image_h as f32);
                             super::match_check::paint_heatmap_overlay(
                                 ui,
                                 rect,
-                                image_size,
                                 &self.previews.coord.transform,
                                 cache,
                                 &mut hover,
-                                self.match_check.settings.match_method,
-                                self.match_check.settings.tolerance as f32,
+                                self.match_check.settings.scoring(),
                             );
                         }
                     }
-                    self.paint_area_chips(ui, rect, preview_image_size, (lx, ty, rx, by), vars);
+                    self.paint_area_chips(ui, rect, preview_image_size, edges, vars);
                 },
             );
             previews.set_hold_pending_swaps(false);
             if let Some(cache) = &self.match_check.cache {
                 super::match_check::paint_legend(
                     ui,
-                    &cache.data.summary,
-                    cache.data.tolerance_matches.len(),
+                    &cache.data,
                     hover.as_ref(),
-                    self.match_check.settings.match_method,
-                    self.match_check.settings.tolerance as f32,
-                    cache.data.tmpl_w,
-                    cache.data.tmpl_h,
+                    self.match_check.settings.scoring(),
                 );
                 if cache.data.mask_missing {
                     crate::widgets::warn_icon(
@@ -672,13 +656,13 @@ impl DataEditor {
                 }
             }
             if can_compute {
-                let panel_pending = match (lx, ty, rx, by) {
+                let panel_pending = match edges {
                     (Some(l), Some(t), Some(r), Some(b)) => {
                         previews.panel_search_area_pending(l, t, r, b)
                     }
                     _ => false,
                 };
-                let source = match (lx, ty, rx, by) {
+                let source = match edges {
                     (Some(l), Some(t), Some(r), Some(b)) => previews.panel_match_source(l, t, r, b),
                     _ => None,
                 };
@@ -695,10 +679,7 @@ impl DataEditor {
                 if !preview_interacting || self.match_check.cache.is_none() {
                     self.request_match_check(
                         catalog,
-                        lx,
-                        ty,
-                        rx,
-                        by,
+                        edges,
                         force_match,
                         settings.runtime.image_search_close_matches_distance,
                         source,

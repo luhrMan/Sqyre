@@ -3,12 +3,11 @@
 use super::heatmap::{closeness_percent, heatmap_hover_allowed, hover_at_image};
 use super::{
     image_to_content, no_match_box_caption, paint_mouse_follow_tooltip, score_passes,
-    MatchCheckCache, MatchCheckHover, MatchSummary, ToleranceMatch,
+    MatchCheckCache, MatchCheckData, MatchCheckHover, Scoring,
 };
 use crate::theme::tokens;
 use crate::widgets::image_view::{self, ImageViewTransform};
 use egui::{self, Color32};
-use sqyre_domain::MatchMethod;
 
 pub(super) fn paint_match_box_caption(
     painter: &egui::Painter,
@@ -41,17 +40,18 @@ pub(super) fn paint_match_box_caption(
     );
 }
 
+/// Template-sized boxes over `data`'s tolerance matches (or its best miss).
 pub(crate) fn paint_tolerance_match_boxes(
     painter: &egui::Painter,
     content: egui::Rect,
     image_size: egui::Vec2,
-    summary: &MatchSummary,
-    tolerance_matches: &[ToleranceMatch],
-    tmpl_w: usize,
-    tmpl_h: usize,
-    method: MatchMethod,
-    tolerance: f32,
+    data: &MatchCheckData,
+    scoring: Scoring,
 ) {
+    let Scoring { method, tolerance } = scoring;
+    let summary = &data.summary;
+    let tolerance_matches = &data.tolerance_matches;
+    let (tmpl_w, tmpl_h) = (data.tmpl_w, data.tmpl_h);
     if tmpl_w == 0 || tmpl_h == 0 || !summary.best_score.is_finite() {
         return;
     }
@@ -107,13 +107,13 @@ pub(crate) fn paint_tolerance_match_boxes(
 pub(crate) fn paint_heatmap_overlay(
     ui: &mut egui::Ui,
     viewport: egui::Rect,
-    image_size: egui::Vec2,
     view: &ImageViewTransform,
     cache: &MatchCheckCache,
     hover: &mut Option<MatchCheckHover>,
-    method: MatchMethod,
-    tolerance: f32,
+    scoring: Scoring,
 ) {
+    let stamp = cache.data.stamp;
+    let image_size = egui::vec2(stamp.display_w as f32, stamp.display_h as f32);
     let content = image_view::image_content_rect(viewport, image_size, view.zoom, view.pan);
     let painter = ui.painter_at(viewport);
     painter.image(
@@ -122,17 +122,7 @@ pub(crate) fn paint_heatmap_overlay(
         egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
         Color32::WHITE,
     );
-    paint_tolerance_match_boxes(
-        &painter,
-        content,
-        image_size,
-        &cache.data.summary,
-        &cache.data.tolerance_matches,
-        cache.data.tmpl_w,
-        cache.data.tmpl_h,
-        method,
-        tolerance,
-    );
+    paint_tolerance_match_boxes(&painter, content, image_size, &cache.data, scoring);
 
     *hover = None;
     // Read the pointer without `ui.interact` — a second interactable over the
@@ -147,28 +137,17 @@ pub(crate) fn paint_heatmap_overlay(
         let scale_y = image_size.y / content.height().max(1.0);
         let ix = ((pos.x - content.min.x) * scale_x).floor() as i32;
         let iy = ((pos.y - content.min.y) * scale_y).floor() as i32;
-        let stamp = super::HeatmapStampMap {
-            match_scale: cache.data.match_scale,
-            area_x0: cache.data.area_x0,
-            area_y0: cache.data.area_y0,
-            src_w: cache.data.src_w,
-            src_h: cache.data.src_h,
-        };
         *hover = hover_at_image(
             &cache.data.match_map,
-            ix,
-            iy,
+            (ix, iy),
             cache.data.tmpl_match_w,
             cache.data.tmpl_match_h,
-            method,
-            tolerance,
+            scoring,
             stamp,
-            cache.data.image_w,
-            cache.data.image_h,
         );
     }
     if let (Some(h), Some(pointer)) = (hover.as_ref(), hover_pos) {
-        let tol_pct = Some(tolerance * 100.0);
+        let tol_pct = Some(scoring.tolerance * 100.0);
         paint_mouse_follow_tooltip(ui.ctx(), pointer, viewport, h, tol_pct);
         ui.ctx().request_repaint();
     }
