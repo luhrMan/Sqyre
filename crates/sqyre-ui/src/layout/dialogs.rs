@@ -383,8 +383,11 @@ impl<'a> FloaterOpts<'a> {
         self
     }
 
+    /// First-open position; replaces any anchor (an anchored window cannot be
+    /// placed or moved).
     pub(crate) fn default_pos(mut self, pos: egui::Pos2) -> Self {
         self.default_pos = Some(pos);
+        self.anchor = None;
         self
     }
 
@@ -486,6 +489,35 @@ pub(crate) fn show_floater(
 mod tests {
     use super::*;
     use egui::{Event, Key, Modifiers, RawInput};
+
+    #[test]
+    fn default_pos_places_a_fixed_floater_instead_of_centering_it() {
+        let ctx = egui::Context::default();
+        let id = egui::Id::new("placed_floater");
+        let pos = egui::pos2(60.0, 50.0);
+        for _ in 0..3 {
+            let input = RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(900.0, 700.0),
+                )),
+                ..Default::default()
+            };
+            ctx.run_ui(input, |ui| {
+                let ctx = ui.ctx().clone();
+                show_floater(
+                    &ctx,
+                    FloaterOpts::fixed("placed", id).default_pos(pos),
+                    |ui| {
+                        ui.label("body");
+                    },
+                );
+            })
+            .drop_without_applying_deltas();
+        }
+        let rect = ctx.memory(|m| m.area_rect(id)).expect("floater shown");
+        assert_eq!(rect.min, pos);
+    }
 
     #[test]
     fn consume_escape_only_in_top_window() {
