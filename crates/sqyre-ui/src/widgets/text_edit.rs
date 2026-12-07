@@ -121,6 +121,10 @@ impl<'a> TextEdit<'a> {
         self
     }
 
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the TextEdit primitive wraps the raw egui builder"
+    )]
     pub(crate) fn show(self, ui: &mut egui::Ui) -> TextEditOutput {
         let Self {
             text,

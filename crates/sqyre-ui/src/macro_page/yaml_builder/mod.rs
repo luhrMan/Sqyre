@@ -769,6 +769,10 @@ fn yaml_text_edit(
 
     let gutter = highlight::gutter_width(ui, value);
     let mut layouter = highlight::yaml_layouter(ui);
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "code editor: syntax layouter, Tab lock_focus and gutter margin need the raw egui builder"
+    )]
     let output = egui::TextEdit::multiline(value)
         .id(id)
         // Keep Tab in the editor (indent) instead of moving focus.
