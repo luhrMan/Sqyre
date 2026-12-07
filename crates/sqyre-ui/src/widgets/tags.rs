@@ -829,7 +829,7 @@ fn paint_tag_chips(
                     } else {
                         "Include (+)"
                     };
-                    if ui.add_enabled(true, egui::Button::new(flip)).clicked() {
+                    if crate::widgets::menu_item(ui, flip, true) {
                         toggle = Some(i);
                     }
                 }

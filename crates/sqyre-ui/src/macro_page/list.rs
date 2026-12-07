@@ -361,7 +361,7 @@ impl MacroListPanel {
                         .then(|| RowAction::ToggleTag(path.to_owned()))
                 })
                 .row_menu(|ui, &i| {
-                    if ui.button("Duplicate").clicked() {
+                    if crate::widgets::menu_item(ui, "Duplicate", true) {
                         return Some(RowAction::Duplicate(i));
                     }
                     crate::widgets::menu_item_danger(ui, "Delete", true)

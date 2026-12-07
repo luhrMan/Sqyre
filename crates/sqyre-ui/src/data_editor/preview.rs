@@ -668,7 +668,7 @@ pub(crate) enum AtlasMemberMenuAction {
 
 /// Menu shared by an atlas member row and a collection rectangle on the plane.
 pub(crate) fn atlas_member_menu(ui: &mut egui::Ui, enabled: bool) -> Option<AtlasMemberMenuAction> {
-    if ui.add_enabled(true, egui::Button::new("Edit")).clicked() {
+    if crate::widgets::menu_item(ui, "Edit", true) {
         return Some(AtlasMemberMenuAction::Edit);
     }
     let toggle = if enabled {
@@ -676,7 +676,7 @@ pub(crate) fn atlas_member_menu(ui: &mut egui::Ui, enabled: bool) -> Option<Atla
     } else {
         crate::tree::MENU_ENABLE
     };
-    if ui.add_enabled(true, egui::Button::new(toggle)).clicked() {
+    if crate::widgets::menu_item(ui, toggle, true) {
         return Some(AtlasMemberMenuAction::ToggleEnabled);
     }
     if crate::widgets::menu_item_danger(ui, "Delete", true) {

@@ -242,20 +242,14 @@ pub(super) fn yaml_value_field(
     ui.horizontal(|ui| {
         ui.menu_button("f(x)", |ui| {
             for f in EXPRESSION_FUNCTIONS {
-                if ui
-                    .add_enabled(true, egui::Button::new(format!("{f}( )")))
-                    .clicked()
-                {
+                if crate::widgets::menu_item(ui, &format!("{f}( )"), true) {
                     insert = Some(format!("{f}()"));
                     ui.close();
                 }
             }
             crate::layout::section_separator(ui);
             for c in EXPRESSION_CONSTANTS {
-                if ui
-                    .add_enabled(true, egui::Button::new((*c).to_string()))
-                    .clicked()
-                {
+                if crate::widgets::menu_item(ui, c, true) {
                     insert = Some((*c).to_string());
                     ui.close();
                 }

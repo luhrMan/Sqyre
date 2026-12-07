@@ -91,14 +91,10 @@ pub(crate) struct Button<'a> {
     selected: Option<bool>,
     role: ButtonRole,
     fill_glyph: bool,
-    fill_width: bool,
-    align_left: bool,
+    /// Menu entry: left-aligned label over the whole justified frame.
+    menu: bool,
 }
 
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "menu call sites migrate in the next commit")
-)]
 impl<'a> Button<'a> {
     fn new(content: ButtonContent<'a>, frame: ButtonFrame) -> Self {
         Self {
@@ -109,8 +105,7 @@ impl<'a> Button<'a> {
             selected: None,
             role: ButtonRole::Button,
             fill_glyph: false,
-            fill_width: false,
-            align_left: false,
+            menu: false,
         }
     }
 
@@ -129,11 +124,10 @@ impl<'a> Button<'a> {
         Self::new(ButtonContent::Text(text), ButtonFrame::Bare).selected(selected)
     }
 
-    /// Bare full-width, left-aligned menu entry.
+    /// Bare left-aligned menu entry; fills the row in a justified menu layout.
     pub(crate) fn menu(text: &'a str) -> Self {
         let mut b = Self::new(ButtonContent::Text(text), ButtonFrame::Bare);
-        b.fill_width = true;
-        b.align_left = true;
+        b.menu = true;
         b
     }
 
@@ -277,13 +271,11 @@ impl egui::Widget for Button<'_> {
             ButtonContent::Icon(_) => side,
             _ => (galley.size().x + 2.0 * pad_x).max(side),
         };
-        let width = if self.fill_width {
-            width.max(ui.available_width())
-        } else {
-            width
-        };
         let (rect, response) =
             ui.allocate_exact_size(egui::vec2(width, side), egui::Sense::click());
+        // A justified menu column widens the frame past the label; the entry
+        // highlights across all of it.
+        let rect = if self.menu { response.rect } else { rect };
 
         if ui.is_rect_visible(rect) {
             let paint_selected = self.role == ButtonRole::Button && self.selected == Some(true);
@@ -294,7 +286,7 @@ impl egui::Widget for Button<'_> {
                 .tone
                 .color()
                 .unwrap_or_else(|| ui.style().interact(&response).text_color());
-            if self.align_left {
+            if self.menu {
                 let pos = egui::pos2(rect.left() + pad_x, rect.center().y - galley.size().y / 2.0);
                 ui.painter().galley(pos, galley, fg);
             } else {
@@ -356,12 +348,15 @@ mod tests {
     }
 
     #[test]
-    fn menu_entry_fills_row_width() {
+    fn menu_entry_fills_justified_menu_width() {
         let (menu, _) = rect_of(|ui| {
-            let w = ui.available_width();
-            let r = ui.add(Button::menu("Edit"));
-            assert_eq!(r.rect.width(), w);
-            r
+            ui.with_layout(egui::Layout::top_down_justified(egui::Align::LEFT), |ui| {
+                ui.set_width(200.0);
+                let r = ui.add(Button::menu("Edit"));
+                assert_eq!(r.rect.width(), 200.0);
+                r
+            })
+            .inner
         });
         assert!(menu.width() > 0.0);
     }

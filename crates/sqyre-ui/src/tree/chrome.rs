@@ -65,10 +65,7 @@ pub enum RowAction {
 
 /// Menu body for an Else folder row.
 pub(crate) fn else_folder_menu(ui: &mut egui::Ui) -> RowAction {
-    if ui
-        .add_enabled(true, egui::Button::new(MENU_DISABLE))
-        .clicked()
-    {
+    if crate::widgets::menu_item(ui, MENU_DISABLE, true) {
         RowAction::HideElse
     } else {
         RowAction::None
@@ -557,17 +554,15 @@ pub(crate) fn paint_action_row(
     let menu_id = egui::Id::new(("action_row_menu", our_layer, action.id));
     let action_click =
         crate::widgets::rect_context_menu(ui, menu_id, sense_rect, Some(&sense), |ui| {
-            if ui.add_enabled(true, egui::Button::new("Edit")).clicked() {
+            if crate::widgets::menu_item(ui, "Edit", true) {
                 return RowAction::Edit;
             }
-            if show_logs && ui.add_enabled(true, egui::Button::new("Logs")).clicked() {
+            if show_logs && crate::widgets::menu_item(ui, "Logs", true) {
                 return RowAction::Logs;
             }
             if action.has_else_folder()
                 && !action.else_folder_visible()
-                && ui
-                    .add_enabled(true, egui::Button::new(MENU_ADD_ELSE))
-                    .clicked()
+                && crate::widgets::menu_item(ui, MENU_ADD_ELSE, true)
             {
                 return RowAction::AddElse;
             }
@@ -576,10 +571,7 @@ pub(crate) fn paint_action_row(
             } else {
                 MENU_DISABLE
             };
-            if ui
-                .add_enabled(true, egui::Button::new(enable_label))
-                .clicked()
-            {
+            if crate::widgets::menu_item(ui, enable_label, true) {
                 return RowAction::ToggleDisabled;
             }
             if crate::widgets::menu_item_danger(ui, "Delete", true) {

@@ -3,6 +3,7 @@
 //! Per-element actions (edit, delete, remove, toggle) live in these menus rather
 //! than as inline buttons beside the element.
 
+use super::button::{Button, ButtonTone};
 use super::popups::register_nested_popup;
 use egui::{self, containers::menu::menu_style, Popup, PopupAnchor, PopupKind};
 
@@ -130,18 +131,15 @@ pub(crate) fn rect_danger_menu(
     .unwrap_or(false)
 }
 
-fn menu_button(ui: &mut egui::Ui, text: impl Into<egui::WidgetText>, enabled: bool) -> bool {
-    ui.add_enabled(enabled, egui::Button::new(text)).clicked()
+/// Plain menu entry; true when clicked.
+pub(crate) fn menu_item(ui: &mut egui::Ui, label: &str, enabled: bool) -> bool {
+    ui.add_enabled(enabled, Button::menu(label)).clicked()
 }
 
-/// Plain menu entry.
-/// Destructive menu entry (delete / remove), tinted like inline delete buttons were.
+/// Destructive menu entry (delete / remove), tinted like inline delete buttons.
 pub(crate) fn menu_item_danger(ui: &mut egui::Ui, label: &str, enabled: bool) -> bool {
-    menu_button(
-        ui,
-        egui::RichText::new(label).color(crate::theme::tokens().run_stop),
-        enabled,
-    )
+    ui.add_enabled(enabled, Button::menu(label).tone(ButtonTone::Danger))
+        .clicked()
 }
 
 #[cfg(test)]
@@ -162,7 +160,7 @@ mod tests {
                     let anchor = ui.interact(rect, ui.id().with("row"), egui::Sense::click());
                     *open =
                         rect_context_menu(ui, ui.id().with("menu"), rect, Some(&anchor), |ui| {
-                            ui.add_enabled(true, egui::Button::new("Delete")).clicked()
+                            menu_item(ui, "Delete", true)
                         })
                         .is_some();
                 },

@@ -404,7 +404,7 @@ impl VariablesPanelUi {
                 .query(&q)
                 .selected(editing)
                 .row_menu(|ui, &i| {
-                    if ui.button("Edit").clicked() {
+                    if crate::widgets::menu_item(ui, "Edit", true) {
                         return Some(DeclaredAction::Edit(i));
                     }
                     crate::widgets::menu_item_danger(ui, "Remove", true)
