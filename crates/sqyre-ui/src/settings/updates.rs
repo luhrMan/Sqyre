@@ -8,17 +8,14 @@ impl SettingsUi {
         &mut self,
         ui: &mut egui::Ui,
         update: &mut dyn Updater,
-        q: &str,
-        section_hit: bool,
+        rows: &mut SettingsRows<'_>,
     ) {
-        let flatpak = self.avail.features.flatpak;
-
-        if setting_visible(q, section_hit, SETTING_UPDATE_VERSION) {
+        if rows.shows(&SETTING_UPDATE_VERSION) {
             ui.label(format!("Current version: {}", update.version()));
         }
 
-        if flatpak {
-            if setting_visible(q, section_hit, SETTING_UPDATE_ACTIONS) {
+        if rows.features().flatpak {
+            if rows.shows(&SETTING_UPDATE_ACTIONS) {
                 ui.label(
                     "Flatpak install: updates come from flatpak update or your software center \
                      (in-app self-replace is not supported).",
@@ -27,57 +24,46 @@ impl SettingsUi {
             return;
         }
 
-        if setting_visible(q, section_hit, SETTING_AUTO_UPDATE)
-            && dirty_checkbox(
-                ui,
-                &mut self.settings.data.auto_update_check,
-                "Check for updates on startup",
-                ht::SET_UPDATE_CHECK,
-            )
-        {
-            self.mark_dirty();
-        }
+        rows.checkbox(
+            ui,
+            &SETTING_AUTO_UPDATE,
+            &mut self.settings.data.auto_update_check,
+            "Check for updates on startup",
+            ht::SET_UPDATE_CHECK,
+        );
 
-        if setting_visible(q, section_hit, SETTING_UPDATE_INTERVAL) {
-            ui.horizontal(|ui| {
-                ui.label("Check for updates every:");
-                let mut v = self.settings.data.update_check_interval_hours;
-                if ui
-                    .add(
-                        crate::widgets::num_entry(&mut v)
-                            .range(
-                                sqyre_persist::MIN_UPDATE_CHECK_INTERVAL_HOURS
-                                    ..=sqyre_persist::MAX_UPDATE_CHECK_INTERVAL_HOURS,
-                            )
-                            .speed(1)
-                            .suffix(" hours")
-                            .tip(ht::SET_UPDATE_INTERVAL),
+        rows.row(&SETTING_UPDATE_INTERVAL, || {
+            let changed = dirty_labeled_num(
+                ui,
+                &mut self.settings.data.update_check_interval_hours,
+                "Check for updates every:",
+                ht::SET_UPDATE_INTERVAL,
+                |e| {
+                    e.range(
+                        sqyre_persist::MIN_UPDATE_CHECK_INTERVAL_HOURS
+                            ..=sqyre_persist::MAX_UPDATE_CHECK_INTERVAL_HOURS,
                     )
-                    .changed()
-                {
-                    self.settings.data.update_check_interval_hours = v;
-                    self.mark_dirty();
-                }
-            });
+                    .speed(1)
+                    .suffix(" hours")
+                },
+            );
             ui.label(
                 egui::RichText::new("0 hours checks once per launch.")
                     .small()
                     .weak(),
             );
-        }
+            changed
+        });
 
-        if setting_visible(q, section_hit, SETTING_UPDATE_PRERELEASE)
-            && dirty_checkbox(
-                ui,
-                &mut self.settings.data.update_include_prerelease,
-                "Include pre-release versions",
-                ht::SET_UPDATE_PRERELEASE,
-            )
-        {
-            self.mark_dirty();
-        }
+        rows.checkbox(
+            ui,
+            &SETTING_UPDATE_PRERELEASE,
+            &mut self.settings.data.update_include_prerelease,
+            "Include pre-release versions",
+            ht::SET_UPDATE_PRERELEASE,
+        );
 
-        if setting_visible(q, section_hit, SETTING_UPDATE_ACTIONS) {
+        if rows.shows(&SETTING_UPDATE_ACTIONS) {
             ui.horizontal(|ui| {
                 let busy = update.is_busy();
                 if ui

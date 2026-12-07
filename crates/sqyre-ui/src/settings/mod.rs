@@ -28,6 +28,7 @@ mod data;
 mod general;
 mod macros;
 mod permissions;
+mod rows;
 mod services;
 mod sound;
 
@@ -85,18 +86,29 @@ impl SettingsSection {
         }
     }
 
+    /// This section's rows and keywords.
+    fn spec(self) -> &'static SettingSection {
+        match self {
+            Self::General => &GENERAL_SECTION,
+            Self::Macros => &MACROS_SECTION,
+            Self::Sound => &SOUND_SECTION,
+            Self::Permissions => &PERMISSIONS_SECTION,
+            Self::Data => &DATA_SECTION,
+            Self::Updates => &UPDATES_SECTION,
+            Self::Appearance => &APPEARANCE_SECTION,
+        }
+    }
+
     fn visible(self, q: &str, avail: Avail) -> bool {
         match self {
-            Self::General => section_visible(q, SECTION_GENERAL, &general_settings(avail.features)),
-            Self::Macros => section_visible(q, SECTION_MACROS, MACROS_SETTINGS),
-            Self::Sound => section_visible(q, SECTION_SOUND, SOUND_SETTINGS),
-            Self::Permissions => {
-                avail.permissions && section_visible(q, SECTION_PERMISSIONS, PERMISSIONS_SETTINGS)
+            Self::Permissions if !avail.permissions => false,
+            Self::Appearance => {
+                self.spec().matches(q, avail.features)
+                    || sqyre_domain::ACTION_COLOR_CATEGORIES
+                        .iter()
+                        .any(|&(_, label)| action_color_label_matches(q, label))
             }
-            Self::Data => section_visible(q, SECTION_DATA, DATA_SETTINGS),
-
-            Self::Updates => section_visible(q, SECTION_UPDATES, UPDATES_SETTINGS),
-            Self::Appearance => appearance_section_visible(q),
+            _ => self.spec().matches(q, avail.features),
         }
     }
 
@@ -384,6 +396,44 @@ impl SettingsUi {
         }
     }
 
+    /// Paint `section`'s rows for `q`; any changed value marks Settings dirty.
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "one section dispatch per body paint"
+    )]
+    fn draw_section<'q>(
+        &mut self,
+        section: SettingsSection,
+        ui: &mut egui::Ui,
+        ctx: &egui::Context,
+        q: &'q str,
+        data: &mut SettingsData<'_>,
+        updater: &mut dyn Updater,
+        macro_hotkeys: &sqyre_hotkeys::MacroHotkeyBridge,
+        permissions: Option<&mut (dyn PermissionsSection + '_)>,
+    ) -> SettingsRows<'q> {
+        let mut rows = SettingsRows::new(q, section.spec(), self.avail.features);
+        match section {
+            SettingsSection::General => self.draw_general(ui, &mut rows),
+            SettingsSection::Macros => self.draw_macros(ui, &mut rows, macro_hotkeys),
+            SettingsSection::Sound => self.draw_sound(ui, &mut rows),
+            SettingsSection::Permissions => {
+                if let Some(p) = permissions {
+                    Self::draw_permissions(ui, ctx, &mut rows, p);
+                }
+            }
+            SettingsSection::Data => {
+                self.draw_data(ui, data.db, data.macros, data.catalog, &mut rows);
+            }
+            SettingsSection::Updates => self.draw_updates(ui, updater, &mut rows),
+            SettingsSection::Appearance => self.draw_appearance(ui, ctx, &mut rows),
+        }
+        if rows.is_dirty() {
+            self.mark_dirty();
+        }
+        rows
+    }
+
     /// Shell middle: active section body.
     pub fn paint_body(
         &mut self,
@@ -395,7 +445,7 @@ impl SettingsUi {
         let SettingsServices {
             updater,
             macro_hotkeys,
-            mut permissions,
+            permissions,
         } = services;
         self.refresh_avail(permissions.is_some());
         // Esc: clear search first, then close (shell returns to Main).
@@ -446,34 +496,16 @@ impl SettingsUi {
                 let section = self.active_section;
                 ui.label(egui::RichText::new(section.label()).strong());
                 crate::layout::section_separator(ui);
-                let section_hit = match section {
-                    SettingsSection::General => query_matches(&q, SECTION_GENERAL),
-                    SettingsSection::Macros => query_matches(&q, SECTION_MACROS),
-                    SettingsSection::Sound => query_matches(&q, SECTION_SOUND),
-                    SettingsSection::Permissions => query_matches(&q, SECTION_PERMISSIONS),
-                    SettingsSection::Data => query_matches(&q, SECTION_DATA),
-                    SettingsSection::Updates => query_matches(&q, SECTION_UPDATES),
-                    SettingsSection::Appearance => query_matches(&q, SECTION_APPEARANCE),
-                };
-                match section {
-                    SettingsSection::General => self.draw_general(ui, &q, section_hit),
-                    SettingsSection::Macros => self.draw_macros(ui, &q, section_hit, macro_hotkeys),
-                    SettingsSection::Sound => self.draw_sound(ui, &q, section_hit),
-                    SettingsSection::Permissions => {
-                        if let Some(p) = &mut permissions {
-                            Self::draw_permissions(ui, ctx, &q, section_hit, &mut **p);
-                        }
-                    }
-                    SettingsSection::Data => {
-                        self.draw_data(ui, data.db, data.macros, data.catalog, &q, section_hit);
-                        if setting_visible(&q, section_hit, DATA_LOCATION) {
-                            setting_visible(&q, section_hit, DATA_BACKUP);
-                        }
-                        self.draw_backup(ui, data.db, data.macros, data.catalog, &q, section_hit);
-                    }
-                    SettingsSection::Updates => self.draw_updates(ui, updater, &q, section_hit),
-                    SettingsSection::Appearance => self.draw_appearance(ui, ctx, &q, section_hit),
-                }
+                self.draw_section(
+                    section,
+                    ui,
+                    ctx,
+                    &q,
+                    data,
+                    updater,
+                    macro_hotkeys,
+                    permissions,
+                );
             },
         );
 
@@ -499,16 +531,23 @@ mod tests {
     use egui_kittest::kittest::Queryable;
     use sqyre_persist::{Database, ProgramCatalog};
 
+    fn all_avail() -> Avail {
+        Avail {
+            features: SettingsFeatures::all(),
+            permissions: true,
+        }
+    }
+
+    /// `row` of `section` shows for query `q` with every feature on.
+    fn row_shows(q: &str, section: &SettingSection, row: &rows::SettingRow) -> bool {
+        SettingsRows::new(q, section, SettingsFeatures::all()).visible(row)
+    }
+
     #[test]
     fn empty_query_shows_every_section() {
-        assert!(section_visible(
-            "",
-            SECTION_GENERAL,
-            &general_settings(SettingsFeatures::all())
-        ));
-        assert!(section_visible("", SECTION_MACROS, MACROS_SETTINGS));
-        assert!(section_visible("", SECTION_SOUND, SOUND_SETTINGS));
-        assert!(appearance_section_visible(""));
+        for section in SettingsSection::all() {
+            assert!(section.visible("", all_avail()), "{section:?}");
+        }
     }
 
     #[test]
@@ -533,56 +572,139 @@ mod tests {
 
     #[test]
     fn volume_matches_sound_not_general() {
-        assert!(section_visible("volume", SECTION_SOUND, SOUND_SETTINGS));
-        assert!(!section_visible(
-            "volume",
-            SECTION_GENERAL,
-            &general_settings(SettingsFeatures::all())
-        ));
-        assert!(setting_visible("volume", false, SETTING_SOUND_VOLUME));
-        assert!(!setting_visible("volume", false, SETTING_FINISH_SOUND));
+        assert!(SettingsSection::Sound.visible("volume", all_avail()));
+        assert!(!SettingsSection::General.visible("volume", all_avail()));
+        assert!(row_shows("volume", &SOUND_SECTION, &SETTING_SOUND_VOLUME));
+        assert!(!row_shows("volume", &SOUND_SECTION, &SETTING_FINISH_SOUND));
     }
 
     #[test]
     fn detection_matches_appearance_color_row() {
-        assert!(appearance_section_visible("detection"));
-        assert!(setting_visible("detection", false, &["Detection"]));
-        assert!(!setting_visible("detection", false, SETTING_FONT_SIZE));
+        assert!(SettingsSection::Appearance.visible("detection", all_avail()));
+        assert!(action_color_label_matches("detection", "Detection"));
+        assert!(!row_shows(
+            "detection",
+            &APPEARANCE_SECTION,
+            &SETTING_FONT_SIZE
+        ));
     }
 
     #[test]
     fn borderless_matches_os_title_bar_setting() {
-        assert!(appearance_section_visible("borderless"));
-        assert!(setting_visible(
-            "borderless",
-            false,
-            SETTING_WINDOW_DECORATIONS
-        ));
-        assert!(setting_visible(
-            "title bar",
-            false,
-            SETTING_WINDOW_DECORATIONS
-        ));
+        assert!(SettingsSection::Appearance.visible("borderless", all_avail()));
+        for q in ["borderless", "title bar"] {
+            assert!(row_shows(
+                q,
+                &APPEARANCE_SECTION,
+                &SETTING_WINDOW_DECORATIONS
+            ));
+        }
     }
 
     #[test]
     fn section_title_reveals_all_settings_in_section() {
-        assert!(setting_visible("general", true, SETTING_LOG_META));
-        assert!(setting_visible("macros", true, SETTING_WHILE_BUDGET));
+        assert!(row_shows("general", &GENERAL_SECTION, &SETTING_LOG_META));
+        assert!(row_shows("macros", &MACROS_SECTION, &SETTING_WHILE_BUDGET));
     }
 
     #[test]
     fn image_search_matches_macros_not_general() {
-        assert!(section_visible(
-            "image search",
-            SECTION_MACROS,
-            MACROS_SETTINGS
-        ));
-        assert!(!section_visible(
-            "image search",
-            SECTION_GENERAL,
-            &general_settings(SettingsFeatures::all())
-        ));
+        assert!(SettingsSection::Macros.visible("image search", all_avail()));
+        assert!(!SettingsSection::General.visible("image search", all_avail()));
+    }
+
+    /// A row the build cannot show does not pull its section into search.
+    #[test]
+    fn gated_row_does_not_match_without_its_feature() {
+        let none = Avail {
+            features: SettingsFeatures::default(),
+            permissions: true,
+        };
+        assert!(SettingsSection::General.visible("autostart", all_avail()));
+        assert!(!SettingsSection::General.visible("autostart", none));
+        assert!(!SettingsSection::Macros.visible("mouse position", none));
+    }
+
+    /// The backups folder is its own row: searching for it shows it.
+    #[test]
+    fn backup_folder_search_shows_backup_folder_row() {
+        assert!(SettingsSection::Data.visible("destination", all_avail()));
+        assert!(row_shows("destination", &DATA_SECTION, &SETTING_BACKUP_DIR));
+        assert!(!row_shows("destination", &DATA_SECTION, &DATA_BACKUP));
+    }
+
+    struct NoPermissions;
+
+    impl PermissionsSection for NoPermissions {
+        fn paint(&mut self, _ui: &mut egui::Ui, _ctx: &egui::Context) {}
+
+        fn has_missing(&self) -> bool {
+            false
+        }
+    }
+
+    /// Every row a section declares for search is one its body paints, and
+    /// the body paints no undeclared row (each feature set this build knows).
+    #[test]
+    fn every_declared_row_is_painted() {
+        let flatpak = SettingsFeatures {
+            flatpak: true,
+            ..SettingsFeatures::all()
+        };
+        for features in [
+            SettingsFeatures::all(),
+            SettingsFeatures::default(),
+            flatpak,
+        ] {
+            for section in SettingsSection::all() {
+                let mut settings = SettingsUi {
+                    avail: Avail {
+                        features,
+                        permissions: true,
+                    },
+                    ..SettingsUi::default()
+                };
+                let mut shown = Vec::new();
+                let ctx = egui::Context::default();
+                ctx.run_ui(egui::RawInput::default(), |ui| {
+                    let mut db = Database::default();
+                    let mut macros = Vec::new();
+                    let mut catalog = ProgramCatalog::default();
+                    let mut updater = NoUpdater;
+                    let macro_hotkeys = sqyre_hotkeys::MacroHotkeyBridge::new();
+                    let ctx = ui.ctx().clone();
+                    let rows = settings.draw_section(
+                        section,
+                        ui,
+                        &ctx,
+                        "",
+                        &mut SettingsData {
+                            db: &mut db,
+                            macros: &mut macros,
+                            catalog: &mut catalog,
+                        },
+                        &mut updater,
+                        &macro_hotkeys,
+                        Some(&mut NoPermissions),
+                    );
+                    shown = rows.shown;
+                })
+                .drop_without_applying_deltas();
+                for row in section.spec().rows().filter(|r| (r.gate)(features)) {
+                    assert!(
+                        shown.contains(&row.keywords),
+                        "{section:?} declares {:?} but never paints it ({features:?})",
+                        row.keywords
+                    );
+                }
+                for painted in &shown {
+                    assert!(
+                        section.spec().rows().any(|r| r.keywords == *painted),
+                        "{section:?} paints undeclared row {painted:?}"
+                    );
+                }
+            }
+        }
     }
 
     fn press_key(harness: &mut egui_kittest::Harness<'_, SettingsUi>, key: egui::Key) {
@@ -698,13 +820,17 @@ mod tests {
 
     #[test]
     fn subsection_title_reveals_its_settings() {
-        assert!(query_matches("playback", SUBSECTION_PLAYBACK));
-        assert!(setting_visible("playback", true, SETTING_RUN_MACRO_DEPTH));
-        assert!(!setting_visible(
-            "playback",
-            false,
-            SETTING_VARIANT_EXIT_EARLY
-        ));
+        let mut rows = SettingsRows::new("playback", &MACROS_SECTION, SettingsFeatures::all());
+        let mut depth = false;
+        let mut variant = false;
+        rows.group(&SUBSECTION_PLAYBACK, |rows| {
+            depth = rows.visible(&SETTING_RUN_MACRO_DEPTH);
+        });
+        rows.group(&SUBSECTION_IMAGE_SEARCH, |rows| {
+            variant = rows.visible(&SETTING_VARIANT_EXIT_EARLY);
+        });
+        assert!(depth);
+        assert!(!variant);
     }
 }
 

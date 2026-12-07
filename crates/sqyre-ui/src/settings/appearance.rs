@@ -10,88 +10,70 @@ impl SettingsUi {
         &mut self,
         ui: &mut egui::Ui,
         ctx: &egui::Context,
-        q: &str,
-        section_hit: bool,
+        rows: &mut SettingsRows<'_>,
     ) {
-        if setting_visible(q, section_hit, SETTING_COMPACT_HEADERS)
-            && dirty_checkbox(
-                ui,
-                &mut self.settings.ui.compact_program_headers,
-                "Compact program headers with icons",
-                ht::SET_ICON_HEADERS,
-            )
-        {
-            self.mark_dirty();
-        }
+        rows.checkbox(
+            ui,
+            &SETTING_COMPACT_HEADERS,
+            &mut self.settings.ui.compact_program_headers,
+            "Compact program headers with icons",
+            ht::SET_ICON_HEADERS,
+        );
 
-        if setting_visible(q, section_hit, SETTING_EMPTY_HEADERS)
-            && dirty_checkbox(
-                ui,
-                &mut self.settings.ui.show_empty_program_headers,
-                "Show empty program headers",
-                ht::SET_KEEP_HEADERS,
-            )
-        {
-            self.mark_dirty();
-        }
+        rows.checkbox(
+            ui,
+            &SETTING_EMPTY_HEADERS,
+            &mut self.settings.ui.show_empty_program_headers,
+            "Show empty program headers",
+            ht::SET_KEEP_HEADERS,
+        );
 
-        if setting_visible(q, section_hit, SETTING_WINDOW_BORDER)
-            && dirty_checkbox(
-                ui,
-                &mut self.settings.ui.window_border,
-                "Window border",
-                ht::SET_WIN_OUTLINE,
-            )
-        {
-            self.mark_dirty();
-        }
+        rows.checkbox(
+            ui,
+            &SETTING_WINDOW_BORDER,
+            &mut self.settings.ui.window_border,
+            "Window border",
+            ht::SET_WIN_OUTLINE,
+        );
 
-        if setting_visible(q, section_hit, SETTING_WINDOW_DECORATIONS)
-            && dirty_checkbox(
-                ui,
-                &mut self.settings.ui.window_decorations,
-                "OS title bar",
-                ht::SET_WIN_DECORATIONS,
-            )
-        {
+        if rows.checkbox(
+            ui,
+            &SETTING_WINDOW_DECORATIONS,
+            &mut self.settings.ui.window_decorations,
+            "OS title bar",
+            ht::SET_WIN_DECORATIONS,
+        ) {
             ctx.send_viewport_cmd(egui::ViewportCommand::Decorations(
                 self.settings.ui.window_decorations,
             ));
             // Keep resize grips even after OS chrome is removed.
             ctx.send_viewport_cmd(egui::ViewportCommand::Resizable(true));
-            self.mark_dirty();
         }
 
-        if setting_visible(q, section_hit, SETTING_RUN_GLOW)
-            && dirty_checkbox(
-                ui,
-                &mut self.settings.ui.run_button_glow,
-                "Glowing Run button",
-                ht::SET_RUN_GLOW,
-            )
-        {
-            self.mark_dirty();
-        }
+        rows.checkbox(
+            ui,
+            &SETTING_RUN_GLOW,
+            &mut self.settings.ui.run_button_glow,
+            "Glowing Run button",
+            ht::SET_RUN_GLOW,
+        );
 
-        if setting_visible(q, section_hit, SETTING_PREVIEW_OUTLINE)
-            && dirty_checkbox(
-                ui,
-                &mut self.settings.ui.preview_desktop_outline,
-                "Outline preview locations on the desktop",
-                ht::SET_PREVIEW_OUTLINE,
-            )
-        {
-            self.mark_dirty();
-        }
+        rows.checkbox(
+            ui,
+            &SETTING_PREVIEW_OUTLINE,
+            &mut self.settings.ui.preview_desktop_outline,
+            "Outline preview locations on the desktop",
+            ht::SET_PREVIEW_OUTLINE,
+        );
 
-        if setting_visible(q, section_hit, SETTING_ACCENT) {
+        if rows.shows(&SETTING_ACCENT) {
             ui.horizontal(|ui| {
                 ui.label("Accent color:").on_hover_text(ht::SET_ACCENT);
                 let mut color = crate::theme::tokens().accent;
                 if ui.color_edit_button_srgba(&mut color).changed() {
                     self.settings.ui.accent_color =
                         format_hex_color([color.r(), color.g(), color.b(), 255]);
-                    self.mark_dirty();
+                    rows.mark_dirty();
                     Self::apply_appearance(ctx, &self.settings);
                 }
                 let (rect, _) =
@@ -111,13 +93,13 @@ impl SettingsUi {
                     && settings_reset_btn(ui, "Reset accent color").clicked()
                 {
                     self.settings.ui.accent_color.clear();
-                    self.mark_dirty();
+                    rows.mark_dirty();
                     Self::apply_appearance(ctx, &self.settings);
                 }
             });
         }
 
-        if setting_visible(q, section_hit, SETTING_FONT_FAMILY) {
+        if rows.shows(&SETTING_FONT_FAMILY) {
             ui.horizontal(|ui| {
                 ui.label("Font family:").on_hover_text(ht::SET_FONT_FAMILY);
                 let mut family = self.settings.ui.ui_font_family;
@@ -134,13 +116,13 @@ impl SettingsUi {
                 );
                 if family != self.settings.ui.ui_font_family {
                     self.settings.ui.ui_font_family = family;
-                    self.mark_dirty();
+                    rows.mark_dirty();
                     Self::apply_appearance(ctx, &self.settings);
                 }
             });
         }
 
-        if setting_visible(q, section_hit, SETTING_MONO_SIZE) {
+        if rows.shows(&SETTING_MONO_SIZE) {
             ui.horizontal(|ui| {
                 ui.label("Code font size:").on_hover_text(ht::SET_MONO_SIZE);
                 let mut v = self.settings.ui.mono_font_size;
@@ -154,12 +136,12 @@ impl SettingsUi {
                     .changed()
                 {
                     self.settings.ui.mono_font_size = v;
-                    self.mark_dirty();
+                    rows.mark_dirty();
                     Self::apply_appearance(ctx, &self.settings);
                 }
                 if settings_reset_btn(ui, "Reset to default").clicked() {
                     self.settings.ui.mono_font_size = 0;
-                    self.mark_dirty();
+                    rows.mark_dirty();
                     Self::apply_appearance(ctx, &self.settings);
                 }
             });
@@ -170,7 +152,7 @@ impl SettingsUi {
             );
         }
 
-        if setting_visible(q, section_hit, SETTING_FONT_SIZE) {
+        if rows.shows(&SETTING_FONT_SIZE) {
             ui.horizontal(|ui| {
                 ui.label("Font size:");
                 if dirty_i32(
@@ -179,18 +161,18 @@ impl SettingsUi {
                     ht::SET_FONT_SIZE,
                     |e| e.range(10..=28).speed(1),
                 ) {
-                    self.mark_dirty();
+                    rows.mark_dirty();
                     Self::apply_appearance(ctx, &self.settings);
                 }
                 if settings_reset_btn(ui, "Reset to default").clicked() {
                     self.settings.ui.ui_font_size = DEFAULT_UI_FONT_SIZE;
-                    self.mark_dirty();
+                    rows.mark_dirty();
                     Self::apply_appearance(ctx, &self.settings);
                 }
             });
         }
 
-        if setting_visible(q, section_hit, SETTING_UI_SCALE) {
+        if rows.shows(&SETTING_UI_SCALE) {
             ui.horizontal(|ui| {
                 ui.label("UI scale:");
                 if dirty_f32(ui, &mut self.settings.ui.ui_scale, ht::SET_UI_SCALE, |e| {
@@ -198,12 +180,12 @@ impl SettingsUi {
                         .speed(0.1)
                         .fixed_decimals(1)
                 }) {
-                    self.mark_dirty();
+                    rows.mark_dirty();
                     self.ui_scale_apply_pending = true;
                 }
                 if settings_reset_btn(ui, "Reset to default").clicked() {
                     self.settings.ui.ui_scale = DEFAULT_UI_SCALE;
-                    self.mark_dirty();
+                    rows.mark_dirty();
                     self.ui_scale_apply_pending = false;
                     Self::apply_appearance(ctx, &self.settings);
                 }
@@ -215,18 +197,18 @@ impl SettingsUi {
             self.ui_scale_apply_pending = false;
         }
 
-        let show_colors = setting_visible(q, section_hit, SETTING_ACTION_COLORS)
+        let q = rows.query();
+        let all_colors = rows.shows(&SETTING_ACTION_COLORS);
+        if all_colors
             || ACTION_COLOR_CATEGORIES
                 .iter()
-                .any(|&(_, label)| setting_visible(q, false, &[label]));
-        if show_colors {
+                .any(|&(_, label)| action_color_label_matches(q, label))
+        {
             ui.label(egui::RichText::new("Macro tree action colors").strong());
 
             let is_dark = ui.visuals().dark_mode;
             for &(key, label) in ACTION_COLOR_CATEGORIES {
-                if !setting_visible(q, section_hit, SETTING_ACTION_COLORS)
-                    && !setting_visible(q, false, &[label])
-                {
+                if !all_colors && !action_color_label_matches(q, label) {
                     continue;
                 }
                 ui.horizontal_wrapped(|ui| {
@@ -236,7 +218,7 @@ impl SettingsUi {
                         if settings_reset_btn(ui, "Reset to default").clicked() {
                             self.settings.ui.action_colors.set(key, String::new());
                             crate::theme::set_action_colors(ctx, &self.settings.ui.action_colors);
-                            self.mark_dirty();
+                            rows.mark_dirty();
                         }
 
                         let mut color = crate::theme::category_color(ctx, key, is_dark);
@@ -247,7 +229,7 @@ impl SettingsUi {
                                 .action_colors
                                 .set(key, format_hex_color(rgba));
                             crate::theme::set_action_colors(ctx, &self.settings.ui.action_colors);
-                            self.mark_dirty();
+                            rows.mark_dirty();
                         }
 
                         // Swatch preview
@@ -268,12 +250,10 @@ impl SettingsUi {
                 });
             }
 
-            if setting_visible(q, section_hit, SETTING_ACTION_COLORS)
-                && settings_reset_btn(ui, "Reset all action colors").clicked()
-            {
+            if all_colors && settings_reset_btn(ui, "Reset all action colors").clicked() {
                 self.settings.ui.action_colors.clear_all();
                 crate::theme::set_action_colors(ctx, &self.settings.ui.action_colors);
-                self.mark_dirty();
+                rows.mark_dirty();
             }
         }
     }

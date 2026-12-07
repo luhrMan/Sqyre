@@ -11,14 +11,9 @@ impl SettingsUi {
         db: &mut Database,
         macros: &mut Vec<Macro>,
         catalog: &mut ProgramCatalog,
-        q: &str,
-        section_hit: bool,
+        rows: &mut SettingsRows<'_>,
     ) {
-        if !setting_visible(q, section_hit, DATA_LOCATION) {
-            return;
-        }
-
-        {
+        if rows.shows(&DATA_LOCATION) {
             let current = if self.settings.data.sqyre_dir.trim().is_empty() {
                 sqyre_dir()
             } else {
@@ -65,31 +60,22 @@ impl SettingsUi {
                 }
             });
         }
+        self.draw_backup(ui, rows);
     }
 
-    pub(super) fn draw_backup(
-        &mut self,
-        ui: &mut egui::Ui,
-        db: &mut Database,
-        macros: &mut Vec<Macro>,
-        catalog: &mut ProgramCatalog,
-        q: &str,
-        section_hit: bool,
-    ) {
-        if !setting_visible(q, section_hit, DATA_BACKUP) {
-            return;
-        }
-
-        {
-            let _ = (db, macros, catalog);
-
-            if dirty_checkbox(
-                ui,
-                &mut self.settings.data.backup_enabled,
-                "Automatic backups",
-                ht::SET_AUTO_BACKUP,
-            ) {
-                self.mark_dirty();
+    fn draw_backup(&mut self, ui: &mut egui::Ui, rows: &mut SettingsRows<'_>) {
+        if rows.shows(&DATA_BACKUP) {
+            if ui
+                .add(
+                    crate::widgets::Checkbox::new(
+                        &mut self.settings.data.backup_enabled,
+                        "Automatic backups",
+                    )
+                    .tip(ht::SET_AUTO_BACKUP),
+                )
+                .changed()
+            {
+                rows.mark_dirty();
             }
 
             ui.horizontal(|ui| {
@@ -103,11 +89,11 @@ impl SettingsUi {
                             .speed(1)
                     },
                 ) {
-                    self.mark_dirty();
+                    rows.mark_dirty();
                 }
                 if settings_reset_btn(ui, "Reset to default").clicked() {
                     self.settings.data.backup_interval_hours = DEFAULT_BACKUP_INTERVAL_HOURS;
-                    self.mark_dirty();
+                    rows.mark_dirty();
                 }
             });
 
@@ -119,14 +105,16 @@ impl SettingsUi {
                     ht::SET_BACKUP_KEEP,
                     |d| d.range(MIN_BACKUP_MAX_KEEP..=MAX_BACKUP_MAX_KEEP).speed(1),
                 ) {
-                    self.mark_dirty();
+                    rows.mark_dirty();
                 }
                 if settings_reset_btn(ui, "Reset to default").clicked() {
                     self.settings.data.backup_max_keep = DEFAULT_BACKUP_MAX_KEEP;
-                    self.mark_dirty();
+                    rows.mark_dirty();
                 }
             });
+        }
 
+        if rows.shows(&SETTING_BACKUP_DIR) {
             // The path is its own wrapping line. A horizontal row with the
             // buttons lets a long Windows path push Choose past the pane.
             ui.label(
@@ -149,9 +137,12 @@ impl SettingsUi {
                 {
                     self.settings.data.backup_dir.clear();
                     self.settings.apply_backup_dir_override();
-                    self.mark_dirty();
+                    rows.mark_dirty();
                 }
             });
+        }
+
+        if rows.shows(&DATA_BACKUP) {
             ui.label(
                 egui::RichText::new(format_last_backup(self.settings.data.last_backup_unix))
                     .weak()

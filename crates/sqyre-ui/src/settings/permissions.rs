@@ -7,13 +7,11 @@ impl SettingsUi {
     pub(super) fn draw_permissions(
         ui: &mut egui::Ui,
         ctx: &egui::Context,
-        q: &str,
-        section_hit: bool,
+        rows: &mut SettingsRows<'_>,
         permissions: &mut dyn PermissionsSection,
     ) {
-        if !setting_visible(q, section_hit, PERMISSIONS_PANEL) {
-            return;
+        if rows.shows(&PERMISSIONS_PANEL) {
+            permissions.paint(ui, ctx);
         }
-        permissions.paint(ui, ctx);
     }
 }

@@ -4,168 +4,135 @@ use super::common::*;
 use super::*;
 
 impl SettingsUi {
-    pub(super) fn draw_general(&mut self, ui: &mut egui::Ui, q: &str, section_hit: bool) {
-        if setting_visible(q, section_hit, SETTING_LOG_META) {
-            ui.horizontal(|ui| {
-                if ui
-                    .add(
-                        crate::widgets::Checkbox::new(
-                            &mut self.settings.runtime.save_meta_images,
-                            "Log Meta Images",
+    pub(super) fn draw_general(&mut self, ui: &mut egui::Ui, rows: &mut SettingsRows<'_>) {
+        rows.group(&GENERAL_ROWS, |rows| {
+            rows.row(&SETTING_LOG_META, || {
+                let mut changed = false;
+                ui.horizontal(|ui| {
+                    changed |= ui
+                        .add(
+                            crate::widgets::Checkbox::new(
+                                &mut self.settings.runtime.save_meta_images,
+                                "Log Meta Images",
+                            )
+                            .tip(crate::help::SETTING_LOG_META),
                         )
-                        .tip(crate::help::SETTING_LOG_META),
-                    )
-                    .changed()
-                {
-                    self.mark_dirty();
-                }
-                ui.label("Keep at most:");
-                if dirty_i32(
-                    ui,
-                    &mut self.settings.runtime.action_log_max_entries,
-                    ht::SET_LOG_CAP,
-                    |e| {
-                        e.range(
-                            sqyre_persist::MIN_ACTION_LOG_MAX_ENTRIES
-                                ..=sqyre_persist::MAX_ACTION_LOG_MAX_ENTRIES,
-                        )
-                        .speed(100)
-                        .suffix(" entries")
-                    },
-                ) {
-                    self.mark_dirty();
-                }
+                        .changed();
+                    ui.label("Keep at most:");
+                    changed |= dirty_i32(
+                        ui,
+                        &mut self.settings.runtime.action_log_max_entries,
+                        ht::SET_LOG_CAP,
+                        |e| {
+                            e.range(
+                                sqyre_persist::MIN_ACTION_LOG_MAX_ENTRIES
+                                    ..=sqyre_persist::MAX_ACTION_LOG_MAX_ENTRIES,
+                            )
+                            .speed(100)
+                            .suffix(" entries")
+                        },
+                    );
+                });
+                changed
             });
-        }
 
-        let features = self.avail.features;
-        if features.worker_threads && setting_visible(q, section_hit, SETTING_WORKER_THREADS) {
-            let max = sqyre_persist::available_worker_threads();
-            let tip = format!(
-                "How many CPU threads Sqyre may use for image search, find pixel, and capture conversion (1–{max} on this machine). Default is {} (16 or fewer). Restart Sqyre after changing.",
-                sqyre_persist::default_worker_threads()
-            );
-            ui.horizontal(|ui| {
-                ui.label("CPU threads for image work:");
-                if dirty_i32(ui, &mut self.settings.runtime.worker_threads, &tip, |e| {
-                    e.range(sqyre_persist::MIN_WORKER_THREADS..=max).speed(1)
-                }) {
-                    self.mark_dirty();
-                }
-                ui.label(format!("of {max}"));
+            rows.row(&SETTING_WORKER_THREADS, || {
+                let max = sqyre_persist::available_worker_threads();
+                let tip = format!(
+                    "How many CPU threads Sqyre may use for image search, find pixel, and capture conversion (1–{max} on this machine). Default is {} (16 or fewer). Restart Sqyre after changing.",
+                    sqyre_persist::default_worker_threads()
+                );
+                let mut changed = false;
+                ui.horizontal(|ui| {
+                    ui.label("CPU threads for image work:");
+                    changed = dirty_i32(ui, &mut self.settings.runtime.worker_threads, &tip, |e| {
+                        e.range(sqyre_persist::MIN_WORKER_THREADS..=max).speed(1)
+                    });
+                    ui.label(format!("of {max}"));
+                });
+                ui.label(
+                    egui::RichText::new("Restart Sqyre for a new thread count to take effect.")
+                        .small()
+                        .weak(),
+                );
+                changed
             });
-            ui.label(
-                egui::RichText::new("Restart Sqyre for a new thread count to take effect.")
-                    .small()
-                    .weak(),
-            );
-        }
 
-        if setting_visible(q, section_hit, SETTING_LAST_MACRO)
-            && dirty_checkbox(
+            rows.checkbox(
                 ui,
+                &SETTING_LAST_MACRO,
                 &mut self.settings.runtime.restore_last_macro,
                 "Re-select the last used macro on launch",
                 ht::SET_LAST_MACRO,
-            )
-        {
-            self.mark_dirty();
-        }
+            );
+            rows.checkbox(
+                ui,
+                &SETTING_CLOSE_TO_TRAY,
+                &mut self.settings.data.close_to_tray,
+                "Closing the window minimizes to the tray",
+                ht::SET_CLOSE_TO_TRAY,
+            );
+            rows.checkbox(
+                ui,
+                &SETTING_START_MINIMIZED,
+                &mut self.settings.data.start_minimized,
+                "Start in the tray",
+                ht::SET_START_MINIMIZED,
+            );
+            rows.checkbox(
+                ui,
+                &SETTING_AUTOSTART,
+                &mut self.settings.data.launch_on_login,
+                "Launch on login",
+                ht::SET_AUTOSTART,
+            );
+            rows.checkbox(
+                ui,
+                &SETTING_SUSPEND_CAPTURE,
+                &mut self.settings.runtime.suspend_screen_capture_when_idle,
+                "Sleep screen capture when idle",
+                ht::SET_SUSPEND_CAPTURE,
+            );
+        });
 
-        {
-            if setting_visible(q, section_hit, SETTING_CLOSE_TO_TRAY)
-                && dirty_checkbox(
-                    ui,
-                    &mut self.settings.data.close_to_tray,
-                    "Closing the window minimizes to the tray",
-                    ht::SET_CLOSE_TO_TRAY,
-                )
-            {
-                self.mark_dirty();
-            }
-
-            if setting_visible(q, section_hit, SETTING_START_MINIMIZED)
-                && dirty_checkbox(
-                    ui,
-                    &mut self.settings.data.start_minimized,
-                    "Start in the tray",
-                    ht::SET_START_MINIMIZED,
-                )
-            {
-                self.mark_dirty();
-            }
-
-            if features.autostart
-                && setting_visible(q, section_hit, SETTING_AUTOSTART)
-                && dirty_checkbox(
-                    ui,
-                    &mut self.settings.data.launch_on_login,
-                    "Launch on login",
-                    ht::SET_AUTOSTART,
-                )
-            {
-                self.mark_dirty();
-            }
-
-            if features.idle_capture_suspend
-                && setting_visible(q, section_hit, SETTING_SUSPEND_CAPTURE)
-                && dirty_checkbox(
-                    ui,
-                    &mut self.settings.runtime.suspend_screen_capture_when_idle,
-                    "Sleep screen capture when idle",
-                    ht::SET_SUSPEND_CAPTURE,
-                )
-            {
-                self.mark_dirty();
-            }
-        }
-
-        if features.diagnostics {
-            let show_diag = setting_visible(q, section_hit, SETTING_DIAGNOSTICS);
-            let show_mem = setting_visible(q, section_hit, SETTING_MEMORY_LOG);
-            if show_diag || show_mem {
-                ui.label(egui::RichText::new("Diagnostics").strong());
-            }
-            if show_diag
-                && dirty_checkbox(
-                    ui,
-                    &mut self.settings.runtime.diagnostic_logging,
-                    "Write diagnostic log (diag.log)",
-                    ht::SET_DIAG_LOG,
-                )
-            {
-                self.mark_dirty();
-            }
-            if show_mem {
+        rows.group(&GENERAL_DIAGNOSTICS, |rows| {
+            subsection_heading(ui, "Diagnostics");
+            rows.checkbox(
+                ui,
+                &SETTING_DIAGNOSTICS,
+                &mut self.settings.runtime.diagnostic_logging,
+                "Write diagnostic log (diag.log)",
+                ht::SET_DIAG_LOG,
+            );
+            rows.row(&SETTING_MEMORY_LOG, || {
+                let mut changed = false;
                 ui.horizontal(|ui| {
-                    if dirty_checkbox(
-                        ui,
-                        &mut self.settings.runtime.memory_logging,
-                        "Sample memory (mem.log)",
-                        ht::SET_MEM_LOG,
-                    ) {
-                        self.mark_dirty();
-                    }
-                    ui.label("every");
-                    let mut v = self.settings.runtime.memory_logging_interval_ms;
-                    if ui
+                    changed |= ui
                         .add(
-                            crate::widgets::num_entry(&mut v)
-                                .range(
-                                    sqyre_persist::MIN_MEMORY_SAMPLE_INTERVAL_MS
-                                        ..=sqyre_persist::MAX_MEMORY_SAMPLE_INTERVAL_MS,
-                                )
-                                .speed(500)
-                                .suffix(" ms")
-                                .tip(ht::SET_MEM_INTERVAL),
+                            crate::widgets::Checkbox::new(
+                                &mut self.settings.runtime.memory_logging,
+                                "Sample memory (mem.log)",
+                            )
+                            .tip(ht::SET_MEM_LOG),
                         )
-                        .changed()
-                    {
-                        self.settings.runtime.memory_logging_interval_ms = v;
-                        self.mark_dirty();
-                    }
+                        .changed();
+                    ui.label("every");
+                    changed |= dirty_num(
+                        ui,
+                        &mut self.settings.runtime.memory_logging_interval_ms,
+                        ht::SET_MEM_INTERVAL,
+                        |e| {
+                            e.range(
+                                sqyre_persist::MIN_MEMORY_SAMPLE_INTERVAL_MS
+                                    ..=sqyre_persist::MAX_MEMORY_SAMPLE_INTERVAL_MS,
+                            )
+                            .speed(500)
+                            .suffix(" ms")
+                        },
+                    );
                 });
-            }
-        }
+                changed
+            });
+        });
     }
 }

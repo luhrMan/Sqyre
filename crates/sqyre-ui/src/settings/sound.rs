@@ -4,37 +4,39 @@ use super::common::*;
 use super::*;
 
 impl SettingsUi {
-    pub(super) fn draw_sound(&mut self, ui: &mut egui::Ui, q: &str, section_hit: bool) {
-        if setting_visible(q, section_hit, SETTING_FINISH_SOUND)
-            && dirty_checkbox(
-                ui,
-                &mut self.settings.sound.play_finish_sound,
-                "Play a sound when a macro finishes",
-                ht::SET_FINISH_CUE,
-            )
-        {
-            self.mark_dirty();
-        }
+    pub(super) fn draw_sound(&mut self, ui: &mut egui::Ui, rows: &mut SettingsRows<'_>) {
+        rows.checkbox(
+            ui,
+            &SETTING_FINISH_SOUND,
+            &mut self.settings.sound.play_finish_sound,
+            "Play a sound when a macro finishes",
+            ht::SET_FINISH_CUE,
+        );
 
-        if setting_visible(q, section_hit, SETTING_UI_SOUNDS) {
-            let mut changed = dirty_checkbox(
-                ui,
-                &mut self.settings.sound.play_add_sound,
-                "Play a sound when adding",
-                ht::SET_ADD_DEL_CUES,
-            );
-            changed |= dirty_checkbox(
-                ui,
-                &mut self.settings.sound.play_delete_sound,
-                "Play a sound when deleting",
-                ht::SET_ADD_DEL_CUES,
-            );
-            if changed {
-                self.mark_dirty();
-            }
-        }
+        rows.row(&SETTING_UI_SOUNDS, || {
+            let add = ui
+                .add(
+                    crate::widgets::Checkbox::new(
+                        &mut self.settings.sound.play_add_sound,
+                        "Play a sound when adding",
+                    )
+                    .tip(ht::SET_ADD_DEL_CUES),
+                )
+                .changed();
+            let delete = ui
+                .add(
+                    crate::widgets::Checkbox::new(
+                        &mut self.settings.sound.play_delete_sound,
+                        "Play a sound when deleting",
+                    )
+                    .tip(ht::SET_ADD_DEL_CUES),
+                )
+                .changed();
+            add || delete
+        });
 
-        if setting_visible(q, section_hit, SETTING_SOUND_VOLUME) {
+        rows.row(&SETTING_SOUND_VOLUME, || {
+            let mut changed = false;
             ui.horizontal(|ui| {
                 ui.label("Sound volume:");
                 let mut pct = (self.settings.sound.sound_volume * 100.0).round() as i32;
@@ -44,37 +46,40 @@ impl SettingsUi {
                     .changed()
                 {
                     self.settings.sound.sound_volume = pct as f32 / 100.0;
-                    self.mark_dirty();
+                    changed = true;
                 }
             });
-        }
+            changed
+        });
 
-        if setting_visible(q, section_hit, SETTING_SOUND_FILES) {
-            self.sound_file_row(
+        rows.row(&SETTING_SOUND_FILES, || {
+            let finish = self.sound_file_row(
                 ui,
                 "Finish sound:",
                 PickPurpose::FinishSound,
                 ht::SET_FINISH_FILE,
                 |s| &mut s.sound.finish_sound_file,
             );
-            self.sound_file_row(
+            let add = self.sound_file_row(
                 ui,
                 "Add sound:",
                 PickPurpose::AddSound,
                 ht::SET_ADD_FILE,
                 |s| &mut s.sound.add_sound_file,
             );
-            self.sound_file_row(
+            let delete = self.sound_file_row(
                 ui,
                 "Delete sound:",
                 PickPurpose::DeleteSound,
                 ht::SET_DELETE_FILE,
                 |s| &mut s.sound.delete_sound_file,
             );
-        }
+            finish || add || delete
+        });
     }
 
     /// Cue-sound file row: current file name, a picker, and a built-in reset.
+    /// True when the reset cleared the file.
     pub(super) fn sound_file_row(
         &mut self,
         ui: &mut egui::Ui,
@@ -82,7 +87,8 @@ impl SettingsUi {
         purpose: PickPurpose,
         help: &str,
         field: impl Fn(&mut UserSettings) -> &mut String,
-    ) {
+    ) -> bool {
+        let mut changed = false;
         ui.horizontal(|ui| {
             ui.label(label).on_hover_text(help);
             let path = field(&mut self.settings);
@@ -109,8 +115,9 @@ impl SettingsUi {
                     .clicked()
             {
                 field(&mut self.settings).clear();
-                self.mark_dirty();
+                changed = true;
             }
         });
+        changed
     }
 }
