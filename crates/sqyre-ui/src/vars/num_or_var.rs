@@ -3,7 +3,7 @@
 //! Right-click switches. A value that is not a plain number stays on the
 //! variable entry until the user picks Number, which replaces it with a literal.
 
-use crate::help_text as ht;
+use crate::help::chrome as ht;
 use crate::vars::pills::{self, VarFieldOpts};
 use crate::vars::VarTheme;
 use egui;

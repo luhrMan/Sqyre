@@ -9,7 +9,7 @@ use convert::{
 };
 
 use crate::action_tooltip::TooltipState;
-use crate::help_text as ht;
+use crate::help::chrome as ht;
 use crate::icons::cache::IconCache;
 use crate::model::SummaryPill;
 use crate::paint_ctx::{CatalogPaint, RecordBridges, TipUiCtx};

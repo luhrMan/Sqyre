@@ -1,6 +1,6 @@
 //! Form field helpers (text, search, combo).
 use crate::help;
-use crate::help_text as ht;
+use crate::help::chrome as ht;
 use crate::text::elide::{combo_text_elided, text_hover_if};
 use crate::widgets::num_entry::{num_entry, NumEntry};
 use egui;

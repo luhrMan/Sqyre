@@ -103,7 +103,7 @@ pub fn paint_header(
             crate::widgets::right_button_row(ui, |ui| {
                 clicked = ui
                     .add_enabled(enabled, egui::Button::new("Refresh").small())
-                    .on_hover_text(crate::help_text::PERM_REFRESH)
+                    .on_hover_text(crate::help::chrome::PERM_REFRESH)
                     .clicked();
             });
         }

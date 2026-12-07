@@ -1,7 +1,7 @@
 //! Local AI Macro Builder: NL editor with `@` autocomplete, prompt copy, YAML import.
 
 use crate::editor_programs::is_editor_listed_program;
-use crate::help_text as ht;
+use crate::help::chrome as ht;
 use egui::text_selection::CCursorRange;
 use egui::{self, text::CCursor, text_edit::TextEditState, Key, Modifiers};
 use sqyre_domain::{action_type_table, Macro, PROGRAM_DELIMITER};

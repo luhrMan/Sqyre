@@ -158,10 +158,10 @@ fn paint_wake_spinner(ui: &mut egui::Ui, rect: egui::Rect) {
         egui::WidgetInfo::labeled(
             egui::WidgetType::ProgressIndicator,
             true,
-            crate::help_text::CAPTURE_WAKE,
+            crate::help::chrome::CAPTURE_WAKE,
         )
     });
-    resp.on_hover_text(crate::help_text::CAPTURE_WAKE);
+    resp.on_hover_text(crate::help::chrome::CAPTURE_WAKE);
     if ui.is_rect_visible(at) {
         let glyph = egui::Rect::from_center_size(at.center(), at.size() * 0.92);
         crate::widgets::paint_trace_spinner(ui, glyph, crate::theme::tokens().accent);
@@ -399,7 +399,7 @@ mod tests {
                 paint_preview_status_waking(ui, "point", CAPTURE_PENDING, true);
             });
         h.run_steps(1);
-        h.get_by_label(crate::help_text::CAPTURE_WAKE);
+        h.get_by_label(crate::help::chrome::CAPTURE_WAKE);
     }
 
     fn input(screen: egui::Rect, time: f64, events: Vec<egui::Event>) -> egui::RawInput {

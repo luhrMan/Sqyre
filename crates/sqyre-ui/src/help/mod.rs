@@ -4,6 +4,8 @@
 //! Field labels are semantic icons ([`label`]) whose tooltip is the field
 //! `name`; the paired widget carries the description via [`tip`].
 
+pub mod chrome;
+
 use egui;
 
 /// Apply hover text when `help` is non-empty.

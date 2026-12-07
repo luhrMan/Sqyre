@@ -1,7 +1,7 @@
 //! User Settings window.
 
 use crate::file_pick::PickPurpose;
-use crate::help_text as ht;
+use crate::help::chrome as ht;
 use crate::widgets::status_banner::StatusBanner;
 use egui::{self, Color32};
 use sqyre_domain::Macro;

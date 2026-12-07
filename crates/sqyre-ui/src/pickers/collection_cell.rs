@@ -1,6 +1,6 @@
 use super::types::{CellDrag, CollectionCellPick};
 use crate::data_editor_preview::paint_grid_overlay_painter;
-use crate::help_text as ht;
+use crate::help::chrome as ht;
 use crate::icons::cache::IconCache;
 use crate::theme::tokens;
 use crate::widgets::image_view::{self};

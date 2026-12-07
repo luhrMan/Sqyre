@@ -8,7 +8,7 @@ use crate::editor_programs::{
     default_editor_program, editor_program_names, is_editor_listed_program,
 };
 use crate::help;
-use crate::help_text as ht;
+use crate::help::chrome as ht;
 use crate::icons::cache::IconCache;
 use crate::pickers::PickerScrollOpts;
 use crate::preview_tooltip::{PreviewKind, PreviewTooltipCache};

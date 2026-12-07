@@ -2,7 +2,7 @@
 //! keyboard navigation, follow-while-running, and hover/click "where found"
 //! find markers that highlight detections in logged images and on the desktop.
 
-use crate::help_text as ht;
+use crate::help::chrome as ht;
 use crate::layout::{ListOrder, ListRow, ListView};
 use crate::preview_tooltip::PreviewTooltipCache;
 use crate::theme::tokens;

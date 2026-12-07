@@ -8,7 +8,7 @@ use sqyre_hotkeys::{
 use sqyre_probe::{
     build_permission_items, run_probe, PermissionEligibility, PermissionItem, ProbeOptions,
 };
-use sqyre_ui::help_text as ht;
+use sqyre_ui::help::chrome as ht;
 use sqyre_ui::permissions::{paint_header, PermButton, PermRow, PermStatus};
 use std::sync::mpsc::{self, TryRecvError};
 use std::thread;

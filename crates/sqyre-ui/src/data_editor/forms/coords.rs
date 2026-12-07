@@ -7,7 +7,7 @@ use super::super::mask_preview::{
 };
 use super::super::{DataEditor, PendingConfirm};
 use super::*;
-use crate::help_text as ht;
+use crate::help::chrome as ht;
 use crate::widgets::image_view;
 use sqyre_domain::PROGRAM_DELIMITER;
 

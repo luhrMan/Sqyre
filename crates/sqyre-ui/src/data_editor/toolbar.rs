@@ -103,7 +103,7 @@ impl DataEditor {
                 !pending,
                 crate::widgets::IconButton::new(
                     egui_phosphor::regular::PERSON_SIMPLE_RUN,
-                    crate::help_text::ED_ADD_ALL_PROGRAMS,
+                    crate::help::chrome::ED_ADD_ALL_PROGRAMS,
                     Some(crate::theme::tokens().run_start),
                 ),
             )

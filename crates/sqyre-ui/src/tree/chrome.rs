@@ -166,7 +166,7 @@ pub(crate) fn set_drag_handle_cursor(ui: &egui::Ui, handles: &[egui::Rect], reor
 
 /// Trailing grip that marks the row as reorderable.
 fn paint_drag_grip(ui: &mut egui::Ui) -> egui::Response {
-    let tip = crate::help_text::ACTION_ROW_DRAG;
+    let tip = crate::help::chrome::ACTION_ROW_DRAG;
     let size = Vec2::splat(type_badge_side(ui));
     let (rect, resp) = ui.allocate_exact_size(size, Sense::hover());
     let font = egui::TextStyle::Small.resolve(ui.style());
@@ -871,7 +871,7 @@ mod tests {
         harness.run_steps(2);
         assert!(
             harness
-                .query_by_label(crate::help_text::ACTION_ROW_DRAG)
+                .query_by_label(crate::help::chrome::ACTION_ROW_DRAG)
                 .is_some(),
             "grip must expose AccessKit / hover name"
         );

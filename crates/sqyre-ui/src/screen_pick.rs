@@ -5,7 +5,7 @@
 //! The host owns capture, the still's texture and the selection; these
 //! painters report what the user chose.
 
-use crate::help_text as ht;
+use crate::help::chrome as ht;
 use crate::theme::{self, RADIUS_MD, RADIUS_SM, STROKE_FOCUS, STROKE_HAIRLINE};
 use egui::{Color32, Order, Pos2, Rect, TextureHandle};
 

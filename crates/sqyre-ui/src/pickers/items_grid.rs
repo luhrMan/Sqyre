@@ -1,7 +1,7 @@
 use super::icon_grid::{paint_even_icon_grid, IconCellMenu, IconGridKind, IconGridOps};
 use super::query::query_matches_name_or_tags;
 use super::scroll::maybe_scroll_to;
-use crate::help_text as ht;
+use crate::help::chrome as ht;
 use crate::icons::cache::IconCache;
 use crate::text::fuzzy_match_fold;
 use egui;

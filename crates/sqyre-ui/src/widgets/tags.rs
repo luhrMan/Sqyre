@@ -1,6 +1,6 @@
 //! Removable tag chips with draft entry and completion suggestions.
 
-use crate::help_text as ht;
+use crate::help::chrome as ht;
 use crate::widgets::pill::{paint_pill_icon, pill_height, pill_width, Pill, PILL_ICON_GAP};
 use egui::{self, Key, Modifiers, Sense};
 use std::collections::HashMap;

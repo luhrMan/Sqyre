@@ -4,7 +4,7 @@
 //! - [`layout`]: app shell, side panels, dialogs, rows, sections, scroll, focus navigation.
 //! - [`widgets`]: buttons, fields, chips, menus, spinners, image views, status line.
 //! - [`text`]: text measurement, elision, fuzzy matching.
-//! - [`help`] / [`help_text`]: static tooltip registries (`h::` / `ht::`).
+//! - [`help`]: static tooltip registries (`h::` editor fields, `help::chrome` as `ht::`).
 //! - [`icons`]: entity-kind and action glyphs, icon textures, item variants,
 //!   overlay button glyphs; [`assets`]: embedded brand SVGs.
 //! - [`model`]: egui-free presentation model (display params, action colors).
@@ -27,7 +27,6 @@ pub mod desktop;
 pub(crate) mod editor_programs;
 pub mod file_pick;
 pub mod help;
-pub mod help_text;
 pub mod host;
 pub mod hotkey_chooser;
 pub mod icons;

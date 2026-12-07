@@ -4,7 +4,7 @@
 
 use super::super::DataEditor;
 use super::*;
-use crate::help_text as ht;
+use crate::help::chrome as ht;
 use sqyre_persist::CatalogView;
 
 impl DataEditor {

@@ -1,7 +1,7 @@
 //! Macro variable declarations panel.
 
 use crate::help;
-use crate::help_text as ht;
+use crate::help::chrome as ht;
 use crate::layout::{ListOrder, ListRow, ListView};
 use crate::widgets::status_banner::StatusBanner;
 use egui;

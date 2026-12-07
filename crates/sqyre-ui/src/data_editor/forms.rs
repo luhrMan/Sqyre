@@ -18,7 +18,7 @@ use crate::data_editor_preview::{
     paint_zoomable_atlas_preview, show_file_hover, CardinalEdge, RecordFloater,
 };
 use crate::help;
-use crate::help_text as ht;
+use crate::help::chrome as ht;
 use crate::paint_ctx::CatalogPaint;
 use crate::preview_tooltip::PreviewKind;
 use crate::vars::VarTheme;
@@ -225,7 +225,7 @@ impl DataEditor {
             ui,
             rect,
             screen_click,
-            crate::help_text::ED_REC_POINT,
+            crate::help::chrome::ED_REC_POINT,
             "Recording… left-click to capture.",
             ScreenClickBridge::arm_point,
         );

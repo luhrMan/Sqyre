@@ -4,7 +4,7 @@ mod context;
 mod highlight;
 
 use crate::editor_programs::is_editor_listed_program;
-use crate::help_text as ht;
+use crate::help::chrome as ht;
 use crate::widgets::status_banner::StatusBanner;
 use context::{
     enter_edit, find_yaml_context, shift_lines, Completion, EnterEdit, EntityKind, YamlContext,
