@@ -100,23 +100,18 @@ pub fn right_panel(macro_right: MacroRight) -> sqyre_ui::layout::PanelSlots<'sta
             })),
         },
         MacroRight::Variables => PanelSlots::middle(|ui: &mut egui::Ui, app: &mut SqyreApp| {
-            if app.workspace.macros.is_empty() {
-                ui.label("No macros yet");
-                return;
-            }
-            let idx = app
-                .workspace
-                .selected_macro
-                .min(app.workspace.macros.len() - 1);
+            let idx = app.workspace.selected_macro_index();
             let running = app.run_session.state.running.load(Ordering::SeqCst);
             if app.variables_panel.paint(
                 ui,
-                &mut app.workspace.macros[idx],
+                idx.map(|i| &mut app.workspace.macros[i]),
                 !running,
                 &app.run_session.runtime_vars,
                 running,
             ) {
-                app.persist_macro_at(idx);
+                if let Some(i) = idx {
+                    app.persist_macro_at(i);
+                }
             }
         }),
         MacroRight::AddAction => PanelSlots::middle(|ui: &mut egui::Ui, app: &mut SqyreApp| {
@@ -289,15 +284,7 @@ pub fn central(app: &mut SqyreApp, ui: &mut egui::Ui) {
         }
     }
     if app.workspace.macros.is_empty() {
-        let clicked = sqyre_ui::layout::show_overflow(ui, "empty_macros", 1.0, |ui| {
-            sqyre_ui::widgets::empty_state(
-                ui,
-                "No macros yet",
-                Some("Create a macro or import a backup to get started."),
-                Some(sqyre_ui::widgets::EmptyCta::Add("New macro")),
-                Some(sqyre_ui::widgets::EmptyCta::Import("Import backup")),
-            )
-        });
+        let clicked = sqyre_ui::macro_list::paint_empty_macros(ui);
         match clicked {
             sqyre_ui::widgets::EmptyStateAction::Primary => app.create_macro(),
             sqyre_ui::widgets::EmptyStateAction::Secondary => {

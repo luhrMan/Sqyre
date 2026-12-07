@@ -94,14 +94,20 @@ impl VariablesPanelUi {
 
     /// Paint into the shell right panel. Returns true when the caller should
     /// persist the macro. Esc closes the panel after inline edits cancel.
+    /// Variables of `macro_` (the selected macro; `None` when there are none).
+    /// Returns whether the macro changed and should be persisted.
     pub fn paint(
         &mut self,
         ui: &mut egui::Ui,
-        macro_: &mut Macro,
+        macro_: Option<&mut Macro>,
         enabled: bool,
         runtime_vars: &SharedRuntimeVars,
         running: bool,
     ) -> bool {
+        let Some(macro_) = macro_ else {
+            ui.label("No macros yet");
+            return false;
+        };
         if !self.open {
             return false;
         }
@@ -609,7 +615,7 @@ mod tests {
                 );
                 host_ui.set_clip_rect(rect.intersect(ui.clip_rect()));
                 host = host_ui.max_rect();
-                let _ = panel.paint(&mut host_ui, &mut macro_, true, &runtime, false);
+                let _ = panel.paint(&mut host_ui, Some(&mut macro_), true, &runtime, false);
             });
             last = Some(std::mem::take(&mut out.shapes));
             out.drop_without_applying_deltas();
@@ -638,7 +644,9 @@ mod tests {
             .with_size(egui::vec2(500.0, 600.0))
             .build_ui_state(
                 |ui, st: &mut State| {
-                    let _ = st.panel.paint(ui, &mut st.macro_, true, &st.runtime, false);
+                    let _ = st
+                        .panel
+                        .paint(ui, Some(&mut st.macro_), true, &st.runtime, false);
                 },
                 State {
                     panel,

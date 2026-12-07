@@ -442,6 +442,20 @@ impl MacroListPanel {
     }
 }
 
+/// Macro page center when there are no macros: New macro (primary) or Import
+/// backup (secondary).
+pub fn paint_empty_macros(ui: &mut egui::Ui) -> crate::widgets::EmptyStateAction {
+    crate::layout::show_overflow(ui, "empty_macros", 1.0, |ui| {
+        crate::widgets::empty_state(
+            ui,
+            "No macros yet",
+            Some("Create a macro or import a backup to get started."),
+            Some(crate::widgets::EmptyCta::Add("New macro")),
+            Some(crate::widgets::EmptyCta::Import("Import backup")),
+        )
+    })
+}
+
 /// Macro-list side panel pad: leading/top/bottom chrome; trailing for the V-bar.
 #[cfg(test)]
 fn macro_list_panel_margin() -> egui::Margin {
