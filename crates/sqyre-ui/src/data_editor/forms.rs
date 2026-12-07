@@ -20,6 +20,7 @@ use crate::data_editor::preview::{
 use crate::help;
 use crate::help::chrome as ht;
 use crate::paint_ctx::{CatalogPaint, VarScope};
+use crate::preview_tooltip::AreaEdges;
 use crate::preview_tooltip::PreviewKind;
 use crate::vars::VarTheme;
 use crate::widgets::{match_settings, SearchableComboOpts};
@@ -174,7 +175,7 @@ impl DataEditor {
         ui: &mut egui::Ui,
         rect: egui::Rect,
         preview_image_size: egui::Vec2,
-        edges: (Option<i32>, Option<i32>, Option<i32>, Option<i32>),
+        edges: AreaEdges,
         vars: VarScope<'_>,
     ) {
         let (lx, ty, rx, by) = edges;
@@ -226,7 +227,7 @@ impl DataEditor {
         ui: &mut egui::Ui,
         rect: egui::Rect,
         preview_image_size: egui::Vec2,
-        edges: (Option<i32>, Option<i32>, Option<i32>, Option<i32>),
+        edges: AreaEdges,
         record_tip: &'static str,
         ctx: FormCtx<'_>,
     ) {
@@ -600,10 +601,7 @@ impl DataEditor {
                     ui.set_max_width(preview_w);
                     let (rect, preview_image_size) = previews.paint_search_area_panel(
                         ui,
-                        lx,
-                        ty,
-                        rx,
-                        by,
+                        (lx, ty, rx, by),
                         None,
                         refresh,
                         &mut self.previews.coord.transform,

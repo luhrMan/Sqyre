@@ -168,10 +168,7 @@ impl DataEditor {
         };
         let (rect, preview_image_size) = previews.paint_search_area_panel(
             ui,
-            lx,
-            ty,
-            rx,
-            by,
+            (lx, ty, rx, by),
             Some((rows, cols)),
             refresh,
             &mut self.previews.coord.transform,
@@ -500,10 +497,7 @@ impl DataEditor {
                 ui.set_max_width(wrap_w);
                 let (rect, preview_image_size) = previews.paint_search_area_panel(
                     ui,
-                    lx,
-                    ty,
-                    rx,
-                    by,
+                    (lx, ty, rx, by),
                     None,
                     refresh,
                     &mut self.previews.coord.transform,

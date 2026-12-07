@@ -1,5 +1,6 @@
 //! Shared parsing / naming helpers for the data editor.
 
+use crate::preview_tooltip::AreaEdges;
 use sqyre_persist::{CatalogView, ProgramCatalog};
 use web_time::{SystemTime, UNIX_EPOCH};
 
@@ -151,7 +152,7 @@ pub(crate) fn form_absolute_area(
     ty: Option<i32>,
     rx: Option<i32>,
     by: Option<i32>,
-) -> (Option<i32>, Option<i32>, Option<i32>, Option<i32>) {
+) -> AreaEdges {
     let (ox, oy) = monitor_origin(catalog, monitor);
     (
         lx.map(|v| ox + v),
@@ -169,7 +170,7 @@ pub(crate) fn form_desktop_area(
     top: &str,
     right: &str,
     bottom: &str,
-) -> (Option<i32>, Option<i32>, Option<i32>, Option<i32>) {
+) -> AreaEdges {
     form_absolute_area(
         catalog,
         monitor,

@@ -39,6 +39,10 @@ const FAIL_CACHE_TTL: Duration = Duration::from_secs(60);
 const RETRY_FAIL_TTL: Duration = Duration::from_millis(500);
 const LITERAL_COORDS_MSG: &str = "Preview needs literal coordinates";
 
+/// Search-area edges `(left, top, right, bottom)` in desktop pixels; `None`
+/// where an edge is a variable or non-literal expression.
+pub(crate) type AreaEdges = (Option<i32>, Option<i32>, Option<i32>, Option<i32>);
+
 /// In-flight preview capture. A slept PipeWire stream shows a spinner instead.
 const CAPTURE_PENDING: &str = "Capturing…";
 
@@ -546,22 +550,15 @@ impl PreviewTooltipCache {
     ///
     /// `grid` paints blinking rows×cols lines over the area (Collections); it is
     /// paint-only and does not affect the capture cache key or ScreenCap crop.
-    #[expect(
-        clippy::too_many_arguments,
-        reason = "search-area panel: optional LTRB literals, grid, refresh, and view transform"
-    )]
     pub(crate) fn paint_search_area_panel(
         &mut self,
         ui: &mut egui::Ui,
-        left: Option<i32>,
-        top: Option<i32>,
-        right: Option<i32>,
-        bottom: Option<i32>,
+        edges: AreaEdges,
         grid: Option<(i32, i32)>,
         refresh: PreviewRefresh,
         view: &mut ImageViewTransform,
     ) -> (egui::Rect, egui::Vec2) {
-        let (Some(left), Some(top), Some(right), Some(bottom)) = (left, top, right, bottom) else {
+        let (Some(left), Some(top), Some(right), Some(bottom)) = edges else {
             return (
                 paint_preview_panel_placeholder(ui, LITERAL_COORDS_MSG, view),
                 egui::Vec2::ZERO,
