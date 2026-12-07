@@ -111,6 +111,8 @@ so lists and trees share one implementation.
 - the one where the Settings section list is filtered to nothing → it shows the
   "no match" vacancy line, not a blank panel
   `Test: crates/sqyre-ui/src/layout/list_view.rs::filtered_to_nothing_reports_no_visible_rows`
+- the one where a point is clicked in the point picker → `program␟key` is picked
+  `Test: crates/sqyre-ui/src/pickers/coord_list.rs::clicking_a_point_picks_program_and_key`
 - the one where Delete is chosen from an entity row menu → the shared destructive
   confirm opens
 - the one where the same entity appears under two groups (multi-tag macro) → each
@@ -152,7 +154,7 @@ Lists to migrate and what each hand-rolls today:
 | ~~Data Editor entities / programs / overlay buttons~~ — on `ListView` (Items / Match Check stay grids) | | | | | | |
 | ~~Settings sections~~ — on `ListView` | | | | | | |
 | Data Editor tab nav (`sqyre-ui/src/data_editor/mod.rs`) | — | sections | — | — | — | — |
-| Picker modals (`sqyre-ui/src/pickers/{modal,nav_list,coord_list}.rs`) | ✓ | programs | — | — | — | `maybe_scroll_to` |
+| ~~Picker lists (macro, window, point / search area)~~ — on `ListView` (Items picker stays a grid) | | | | | | |
 | Command palette (`sqyre-app/src/command_palette.rs`) | ✓ | — | — | — | icons | ✓ |
 | Add action (`sqyre-ui/src/add_action.rs`) | ✓ | — | — | — | — | — |
 | Variables panel (`sqyre-ui/src/variables_panel.rs`) | ✓ | — | — | ✓ | — | — |

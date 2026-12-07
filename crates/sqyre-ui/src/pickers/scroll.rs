@@ -144,7 +144,7 @@ pub fn picker_searchable_scroll_ex(
     // Run trailing / below-search in a scope so their borrows end before `body`
     // (body often needs the same locals, e.g. data-editor tag priority).
     {
-        let mut trailing = opts.trailing.take();
+        let trailing = opts.trailing.take();
         let mut below_search = opts.below_search.take();
         let clearable = opts.clearable;
         let stable_id = opts.stable_id;
@@ -152,37 +152,15 @@ pub fn picker_searchable_scroll_ex(
         // row then exists only for the trailing buttons.
         let has_search = opts.hint_text.is_some();
         if has_search || trailing.is_some() {
-            crate::layout::show_overflow(ui, "picker_search_row", 1.0, |ui| {
-                crate::widgets::fill_row(
-                    ui,
-                    |ui| {
-                        if let Some(trailing) = trailing.as_mut() {
-                            trailing(ui);
-                        }
-                    },
-                    |ui| {
-                        if !has_search {
-                            return;
-                        }
-                        // Fill leftover width without a fixed TextEdit min (default ~200)
-                        // that would floor the data-editor left pane above the split clamp.
-                        let out = crate::widgets::search_field(
-                            ui,
-                            search,
-                            crate::widgets::SearchFieldOpts {
-                                hint: opts.hint_text.unwrap_or_default(),
-                                focus_id,
-                                clearable,
-                                stable_id,
-                                trailing: None,
-                            },
-                        );
-                        if out.changed {
-                            search_changed = true;
-                        }
-                    },
-                );
-            });
+            search_changed = picker_search_row(
+                ui,
+                search,
+                opts.hint_text,
+                focus_id,
+                clearable,
+                stable_id,
+                trailing,
+            );
         }
         if let Some(below) = below_search.as_mut() {
             crate::layout::show_overflow(ui, "picker_below_search", 0.45, |ui| {
@@ -241,6 +219,51 @@ pub fn picker_searchable_scroll_ex(
         content_size: scroll.content_size,
         chrome_height,
     }
+}
+
+/// The picker search row: `trailing` widgets (refresh, expand-all) beside a
+/// search field filling the rest. `hint: None` hides the field. Returns
+/// whether the query changed.
+pub fn picker_search_row(
+    ui: &mut egui::Ui,
+    search: &mut String,
+    hint: Option<&str>,
+    focus_id: Option<egui::Id>,
+    clearable: bool,
+    stable_id: Option<egui::Id>,
+    mut trailing: Option<&mut (dyn FnMut(&mut egui::Ui) + '_)>,
+) -> bool {
+    let mut changed = false;
+    crate::layout::show_overflow(ui, "picker_search_row", 1.0, |ui| {
+        crate::widgets::fill_row(
+            ui,
+            |ui| {
+                if let Some(trailing) = trailing.as_mut() {
+                    trailing(ui);
+                }
+            },
+            |ui| {
+                let Some(hint) = hint else {
+                    return;
+                };
+                // Fill leftover width without a fixed TextEdit min (default ~200)
+                // that would floor a narrow pane above its split clamp.
+                changed = crate::widgets::search_field(
+                    ui,
+                    search,
+                    crate::widgets::SearchFieldOpts {
+                        hint,
+                        focus_id,
+                        clearable,
+                        stable_id,
+                        trailing: None,
+                    },
+                )
+                .changed;
+            },
+        );
+    });
+    changed
 }
 
 /// Finite height for scroll panes inside popup / dialog windows.

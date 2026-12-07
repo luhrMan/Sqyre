@@ -4,7 +4,7 @@ use crate::layout::{FloaterOpts, FLOATER_MIN_PICKER};
 use crate::paint_ctx::CatalogPaint;
 use crate::pickers::{
     paint_collection_cell_picker, paint_coord_ref_list, paint_items_icon_grid, CollectionCellPick,
-    CoordKind,
+    CoordKind, CoordListHeight,
 };
 use crate::widgets::{
     confirm_cancel_row, reset_focus_search, search_field, ConfirmCancel, SearchFieldOpts,
@@ -223,7 +223,7 @@ impl RunPromptHost {
                             }
                             (PromptQuestionKind::Point, Some(QuestionDraft::Ref(value))) => {
                                 let mut cell = None;
-                                paint_coord_ref_list(
+                                let _ = paint_coord_ref_list(
                                     ui,
                                     paint,
                                     &active.search,
@@ -232,6 +232,7 @@ impl RunPromptHost {
                                     &mut cell,
                                     &mut false,
                                     true,
+                                    CoordListHeight::Rows(8),
                                 );
                             }
                             (PromptQuestionKind::SearchArea, Some(QuestionDraft::Ref(value))) => {
@@ -240,7 +241,7 @@ impl RunPromptHost {
                                     .take()
                                     .filter(|(qi, _)| *qi == i)
                                     .map(|(_, p)| p);
-                                paint_coord_ref_list(
+                                let _ = paint_coord_ref_list(
                                     ui,
                                     paint,
                                     &active.search,
@@ -249,6 +250,7 @@ impl RunPromptHost {
                                     &mut cell,
                                     &mut false,
                                     true,
+                                    CoordListHeight::Rows(8),
                                 );
                                 if let Some(pick) = cell {
                                     active.cell_pick = Some((i, pick));

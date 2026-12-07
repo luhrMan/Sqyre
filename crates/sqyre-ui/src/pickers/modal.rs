@@ -1,11 +1,8 @@
 use super::collection_cell::paint_collection_cell_picker;
 use super::coord_list::paint_coord_ref_list;
 use super::items_grid::paint_items_icon_grid;
-use super::query::{query_matches_name_or_tags, query_matches_window};
-use super::scroll::{
-    apply_list_nav, picker_searchable_scroll_ex, poll_list_nav, ListNavAction, PickerScrollOpts,
-    HINT_LIST,
-};
+use super::query::query_matches_name_or_tags;
+use super::scroll::{picker_searchable_scroll_ex, PickerScrollOpts, HINT_LIST};
 use super::types::{ActivePicker, CoordKind, PickerResult};
 use super::window::{poll_window_picker_load, refresh_window_picker};
 use crate::paint_ctx::CatalogPaint;
@@ -76,17 +73,19 @@ pub fn show_active_picker(
         .order(egui::Order::Foreground),
         |ui| {
             let body_rect = ui.max_rect();
-            // Local Esc/Enter/↑↓ before body widgets.
-            let nav = poll_list_nav(ui);
-            if nav == ListNavAction::Cancel {
+            // Esc locally; list pickers take ↑↓ / Enter through their
+            // ListView, the items grid and cell picker save on Enter here.
+            if crate::widgets::consume_escape(ui) {
                 cancel = true;
-            } else if nav == ListNavAction::Activate
-                && !matches!(
-                    picker,
-                    ActivePicker::Macro { .. } | ActivePicker::Window { .. }
-                )
+            } else if matches!(
+                picker,
+                ActivePicker::Items { .. }
+                    | ActivePicker::Coord {
+                        cell_pick: Some(_),
+                        ..
+                    }
+            ) && ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Enter))
             {
-                // Macro/Window handle Activate after updating selection below.
                 save = true;
             }
 
@@ -235,42 +234,34 @@ pub fn show_active_picker(
                         );
                     } else {
                         let kind = *kind;
-                        let program_names: Vec<String> =
-                            paint.catalog.program_names().cloned().collect();
-                        let mut opts = PickerScrollOpts::pane().with_hint(Some(HINT_LIST));
                         let mut trailing = |ui: &mut egui::Ui| {
-                            super::collapse_all_button(
+                            crate::layout::expand_collapse_all_button(
                                 ui,
-                                program_names
-                                    .iter()
-                                    .map(|n| super::coord_list::coord_list_collapse_id(kind, n)),
-                                |ctx, open| {
-                                    super::set_coord_list_openness(
-                                        ctx,
-                                        kind,
-                                        program_names.iter().map(|n| n.as_str()),
-                                        open,
-                                    );
-                                },
+                                super::coord_list::coord_list_id(kind),
                             );
                         };
-                        opts.trailing = Some(&mut trailing);
-                        if picker_searchable_scroll_ex(ui, search, opts, Some(focus_id), |ui, q| {
-                            paint_coord_ref_list(
-                                ui,
-                                paint,
-                                q,
-                                value,
-                                kind,
-                                cell_pick,
-                                scroll_to_selection,
-                                compact_program_headers,
-                            );
-                        })
-                        .search_changed
-                        {
+                        if super::picker_search_row(
+                            ui,
+                            search,
+                            Some(HINT_LIST),
+                            Some(focus_id),
+                            false,
+                            None,
+                            Some(&mut trailing),
+                        ) {
                             *scroll_to_selection = true;
                         }
+                        save |= paint_coord_ref_list(
+                            ui,
+                            paint,
+                            search,
+                            value,
+                            kind,
+                            cell_pick,
+                            scroll_to_selection,
+                            compact_program_headers,
+                            super::CoordListHeight::Fill,
+                        );
                     }
                 }
                 ActivePicker::Macro {
@@ -278,61 +269,37 @@ pub fn show_active_picker(
                     value,
                     scroll_to_selection,
                 } => {
-                    let mut did_scroll = false;
-                    let q_nav = search.trim().to_ascii_lowercase();
-                    let mut filtered: Vec<&str> = macros
-                        .iter()
-                        .filter(|(name, tags)| query_matches_name_or_tags(&q_nav, name, tags))
-                        .map(|(n, _)| n.as_str())
-                        .collect();
-                    filtered.sort_by(|a, b| crate::macro_meta::cmp_display_name(a, b));
-                    let mut sel = filtered
-                        .iter()
-                        .position(|n| *n == value.as_str())
-                        .unwrap_or(0);
-                    if apply_list_nav(&mut sel, filtered.len(), nav) {
-                        if let Some(name) = filtered.get(sel) {
-                            *value = (*name).to_string();
-                            save = true;
-                        }
-                    } else if matches!(nav, ListNavAction::Up | ListNavAction::Down) {
-                        if let Some(name) = filtered.get(sel) {
-                            *value = (*name).to_string();
-                            *scroll_to_selection = true;
-                        }
-                    } else if nav == ListNavAction::Activate && filtered.is_empty() {
-                        // nothing
-                    }
-                    let search_changed = picker_searchable_scroll_ex(
+                    if super::picker_search_row(
                         ui,
                         search,
-                        PickerScrollOpts::pane().with_hint(Some("Search macros…")),
+                        Some("Search macros…"),
                         Some(focus_id),
-                        |ui, q| {
-                            let rows: Vec<&String> = macros
-                                .iter()
-                                .filter(|(name, tags)| query_matches_name_or_tags(q, name, tags))
-                                .map(|(name, _)| name)
-                                .collect();
-                            let selected = value.clone();
-                            did_scroll = super::paint_nav_selectable_rows(
-                                ui,
-                                rows,
-                                |name| selected == **name,
-                                |name| egui::RichText::new(name.as_str()).small(),
-                                |name| *value = (*name).clone(),
-                                scroll_to_selection,
-                                "macros",
-                                q,
-                            );
-                        },
-                    )
-                    .search_changed;
-                    if search_changed {
+                        false,
+                        None,
+                        None,
+                    ) {
                         *scroll_to_selection = true;
-                    } else if *scroll_to_selection && !did_scroll {
-                        *scroll_to_selection = false;
                     }
+                    let rows: Vec<crate::layout::ListRow<String>> = macros
+                        .iter()
+                        .map(|(name, tags)| {
+                            crate::layout::ListRow::new(name.clone(), name.clone())
+                                .keywords(tags.iter().cloned())
+                        })
+                        .collect();
+                    let out = crate::layout::ListView::<String>::new(
+                        egui::Id::new("macro_picker_list"),
+                        "macros",
+                    )
+                    .query(search.trim())
+                    .selected((!value.is_empty()).then(|| value.clone()))
+                    .keys(true)
+                    .scroll_to_selected(std::mem::take(scroll_to_selection))
+                    .show(ui, &rows);
+                    if let Some(name) = out.selected {
+                        *value = name;
+                    }
+                    save |= out.activated.is_some();
                 }
                 ActivePicker::Window {
                     search,
@@ -344,43 +311,7 @@ pub fn show_active_picker(
                     pending,
                 } => {
                     let loading = pending.is_some();
-                    let mut did_scroll = false;
                     let mut refresh_clicked = false;
-                    let q_preview = search.trim().to_ascii_lowercase();
-                    let filtered: Vec<usize> = windows
-                        .iter()
-                        .enumerate()
-                        .filter(|(_, w)| query_matches_window(&q_preview, w))
-                        .map(|(i, _)| i)
-                        .collect();
-                    let mut sel = filtered
-                        .iter()
-                        .position(|&i| {
-                            let w = &windows[i];
-                            window_title == &w.title
-                                && (process_path == &w.process_path
-                                    || (process_path == &w.title
-                                        && w.process_path.trim().is_empty())
-                                    || (process_path == &w.process_name
-                                        && !w.process_name.is_empty()))
-                        })
-                        .unwrap_or(0);
-                    if apply_list_nav(&mut sel, filtered.len(), nav) {
-                        if let Some(&i) = filtered.get(sel) {
-                            let w = &windows[i];
-                            *window_title = w.title.clone();
-                            *process_path = w.process_key();
-                            save = true;
-                        }
-                    } else if matches!(nav, ListNavAction::Up | ListNavAction::Down) {
-                        if let Some(&i) = filtered.get(sel) {
-                            let w = &windows[i];
-                            *window_title = w.title.clone();
-                            *process_path = w.process_key();
-                            *scroll_to_selection = true;
-                        }
-                    }
-                    let mut opts = PickerScrollOpts::pane().with_hint(Some("Search windows…"));
                     let mut trailing = |ui: &mut egui::Ui| {
                         if let Some(err) = load_error.as_ref() {
                             crate::widgets::error_icon(ui, err.as_str());
@@ -390,83 +321,77 @@ pub fn show_active_picker(
                             .add_enabled(!loading, crate::widgets::IconButton::new("↻", tip, None))
                             .clicked();
                     };
-                    opts.trailing = Some(&mut trailing);
-                    let search_changed =
-                        picker_searchable_scroll_ex(ui, search, opts, Some(focus_id), |ui, q| {
-                            if loading {
-                                crate::widgets::loading_line(ui, "Loading windows…");
+                    let search_changed = super::picker_search_row(
+                        ui,
+                        search,
+                        Some("Search windows…"),
+                        Some(focus_id),
+                        false,
+                        None,
+                        Some(&mut trailing),
+                    );
+                    if loading {
+                        crate::widgets::loading_line(ui, "Loading windows…");
+                    }
+                    let is_current = |w: &sqyre_ports::WindowInfo| {
+                        *window_title == w.title
+                            && (*process_path == w.process_path
+                                || (*process_path == w.title && w.process_path.trim().is_empty())
+                                || (*process_path == w.process_name && !w.process_name.is_empty()))
+                    };
+                    let selected = windows.iter().position(is_current);
+                    let rows: Vec<crate::layout::ListRow<usize>> = windows
+                        .iter()
+                        .enumerate()
+                        .map(|(i, w)| {
+                            let tex = match w.icon.as_ref() {
+                                Some(icon) => paint.icons.seed_process_icon(
+                                    ui.ctx(),
+                                    &w.process_path,
+                                    &w.title,
+                                    &w.process_name,
+                                    icon,
+                                ),
+                                None => paint.icons.cached_process_for(
+                                    &w.process_path,
+                                    &w.title,
+                                    &w.process_name,
+                                ),
+                            };
+                            let mut row = crate::layout::ListRow::new(i, w.label()).keywords([
+                                w.title.clone(),
+                                w.process_name.clone(),
+                                w.process_path.clone(),
+                            ]);
+                            if let Some(tex) = tex {
+                                row = row.image(tex.id());
                             }
-                            let rows: Vec<&sqyre_ports::WindowInfo> = windows
-                                .iter()
-                                .filter(|w| query_matches_window(q, w))
-                                .collect();
-                            let sel_title = window_title.clone();
-                            let sel_path = process_path.clone();
-                            did_scroll = super::paint_nav_rows(
-                                ui,
-                                rows,
-                                |w| {
-                                    sel_title == w.title
-                                        && (sel_path == w.process_path
-                                            || (sel_path == w.title
-                                                && w.process_path.trim().is_empty())
-                                            || (sel_path == w.process_name
-                                                && !w.process_name.is_empty()))
-                                },
-                                |ui, w, selected| {
-                                    let process_tex = match w.icon.as_ref() {
-                                        Some(icon) => paint.icons.seed_process_icon(
-                                            ui.ctx(),
-                                            &w.process_path,
-                                            &w.title,
-                                            &w.process_name,
-                                            icon,
-                                        ),
-                                        None => paint.icons.cached_process_for(
-                                            &w.process_path,
-                                            &w.title,
-                                            &w.process_name,
-                                        ),
-                                    };
-                                    let label = egui::RichText::new(w.label()).small();
-                                    match process_tex.as_ref() {
-                                        Some(tex) => {
-                                            let icon = egui::Image::new((
-                                                tex.id(),
-                                                egui::Vec2::splat(
-                                                    crate::widgets::image_view::PROCESS_ICON_SIDE,
-                                                ),
-                                            ))
-                                            .fit_to_exact_size(egui::Vec2::splat(
-                                                crate::widgets::image_view::PROCESS_ICON_SIDE,
-                                            ))
-                                            .maintain_aspect_ratio(true);
-                                            ui.selectable_label(selected, (icon, label))
-                                        }
-                                        None => ui.selectable_label(selected, label),
-                                    }
-                                },
-                                |w| {
-                                    *window_title = w.title.clone();
-                                    *process_path = w.process_key();
-                                },
-                                super::NavListChrome {
-                                    scroll_to_selection,
-                                    vacancy_noun: "windows",
-                                    q,
-                                    show_vacancy: !loading,
-                                },
-                            );
+                            row
                         })
-                        .search_changed;
+                        .collect();
+                    if !(loading && rows.is_empty()) {
+                        let out = crate::layout::ListView::<usize>::new(
+                            egui::Id::new("window_picker_list"),
+                            "windows",
+                        )
+                        .order(crate::layout::ListOrder::Given)
+                        .query(search.trim())
+                        .selected(selected)
+                        .keys(true)
+                        .scroll_to_selected(std::mem::take(scroll_to_selection))
+                        .show(ui, &rows);
+                        if let Some(w) = out.selected.and_then(|i| windows.get(i)) {
+                            *window_title = w.title.clone();
+                            *process_path = w.process_key();
+                        }
+                        save |= out.activated.is_some();
+                    }
                     if refresh_clicked && pending.is_none() {
                         refresh_windows = true;
                         *scroll_to_selection = true;
                         ui.ctx().request_repaint();
                     } else if search_changed {
                         *scroll_to_selection = true;
-                    } else if *scroll_to_selection && !did_scroll {
-                        *scroll_to_selection = false;
                     }
                 }
                 ActivePicker::None => {}
