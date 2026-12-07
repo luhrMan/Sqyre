@@ -57,7 +57,6 @@ pub struct PermButton<A> {
     pub label: &'static str,
     pub tip: &'static str,
     pub enabled: bool,
-    pub small: bool,
     pub action: A,
 }
 
@@ -102,8 +101,11 @@ pub fn paint_header(
             // max_rect is not — right_button_row clamps before right-aligning.
             crate::widgets::right_button_row(ui, |ui| {
                 clicked = ui
-                    .add_enabled(enabled, egui::Button::new("Refresh").small())
-                    .on_hover_text(crate::help::chrome::PERM_REFRESH)
+                    .add_enabled(
+                        enabled,
+                        crate::widgets::Button::text("Refresh")
+                            .tip(crate::help::chrome::PERM_REFRESH),
+                    )
                     .clicked();
             });
         }
@@ -140,14 +142,8 @@ fn paint_row<A: Clone>(ui: &mut egui::Ui, row: &PermRow<A>) -> Option<A> {
         if !row.buttons.is_empty() {
             ui.horizontal(|ui| {
                 for b in &row.buttons {
-                    let mut button = egui::Button::new(b.label);
-                    if b.small {
-                        button = button.small();
-                    }
                     if ui
-                        .add_enabled(b.enabled, button)
-                        .on_hover_text(b.tip)
-                        .on_disabled_hover_text(b.tip)
+                        .add_enabled(b.enabled, crate::widgets::Button::text(b.label).tip(b.tip))
                         .clicked()
                     {
                         clicked = Some(b.action.clone());
@@ -190,7 +186,7 @@ fn row_header<A>(ui: &mut egui::Ui, row: &PermRow<A>) {
 fn copy_line(ui: &mut egui::Ui, cmd: &str) {
     ui.horizontal_wrapped(|ui| {
         ui.monospace(cmd);
-        if ui.small_button("Copy").clicked() {
+        if ui.add(crate::widgets::Button::text("Copy")).clicked() {
             ui.ctx().copy_text(cmd.to_string());
         }
     });
@@ -365,7 +361,6 @@ mod tests {
                 label: "Share screen",
                 tip: "share",
                 enabled: true,
-                small: true,
                 action: 7_u8,
             }],
         }];

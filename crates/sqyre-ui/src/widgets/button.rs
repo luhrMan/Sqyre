@@ -14,13 +14,6 @@ use super::icon_button::{
 };
 
 /// What a [`Button`] shows.
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "text, chip, and menu call sites migrate in the next commits"
-    )
-)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum ButtonContent<'a> {
     /// A label.
@@ -69,13 +62,6 @@ impl ButtonTone {
 }
 
 /// How a [`Button`] is framed at rest.
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "text, chip, and menu call sites migrate in the next commits"
-    )
-)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum ButtonFrame {
     /// Control fill + hairline at rest (text buttons).
@@ -113,7 +99,7 @@ pub(crate) struct Button<'a> {
     not(test),
     expect(
         dead_code,
-        reason = "text, chip, and menu call sites migrate in the next commits"
+        reason = "chip and menu call sites migrate in the next commits"
     )
 )]
 impl<'a> Button<'a> {

@@ -118,7 +118,6 @@ fn screen_recording(projection: Projection) -> Row {
                 "Show Android's screen recording prompt."
             },
             enabled: !running,
-            small: true,
             action: Fix::AllowRecording,
         }],
     }
@@ -152,7 +151,6 @@ fn accessibility(enabled: Result<bool, AndroidError>) -> Row {
             label: "Open accessibility settings",
             tip: "Open Android's accessibility settings to turn Sqyre on or off.",
             enabled: true,
-            small: true,
             action: Fix::AccessibilitySettings,
         }],
     }
@@ -189,7 +187,6 @@ fn notifications(enabled: Result<bool, AndroidError>) -> Row {
             label: "Open notification settings",
             tip: "Open Sqyre's notification settings.",
             enabled: true,
-            small: true,
             action: Fix::NotificationSettings,
         }],
     }

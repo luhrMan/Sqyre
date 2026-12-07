@@ -264,7 +264,10 @@ pub(super) fn yaml_value_field(
         .response
         .on_hover_text(h::SET_FX);
         for op in EXPRESSION_OPERATORS {
-            if ui.small_button(*op).on_hover_text(h::SET_FX).clicked() {
+            if ui
+                .add(crate::widgets::Button::text(op).tip(h::SET_FX))
+                .clicked()
+            {
                 insert = Some((*op).to_string());
             }
         }

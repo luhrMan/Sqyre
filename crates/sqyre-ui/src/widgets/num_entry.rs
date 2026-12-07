@@ -714,7 +714,7 @@ mod tests {
             .with_size([300.0, 120.0])
             .build_ui_state(
                 |ui, value: &mut i32| {
-                    let response = ui.add_sized([12.0, 20.0], egui::Button::new("Increment"));
+                    let response = ui.add(crate::widgets::Button::text("Increment"));
                     let multiplier = step_fires(ui, &response);
                     if multiplier > 0.0 {
                         *value += multiplier as i32;

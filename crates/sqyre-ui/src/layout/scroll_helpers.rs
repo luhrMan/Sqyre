@@ -248,7 +248,7 @@ mod tests {
                 pane_ui.expand_to_include_rect(pane);
                 show_overflow(&mut pane_ui, "row", 1.0, |ui| {
                     ui.horizontal(|ui| {
-                        let _ = ui.button("Fits");
+                        let _ = ui.add(crate::widgets::Button::text("Fits"));
                     });
                 });
                 flag_id = Some(
@@ -288,7 +288,7 @@ mod tests {
                     ui.horizontal(|ui| {
                         ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
                         for label in ["Programs", "Items", "Coordinates", "Tools"] {
-                            let _ = ui.button(label);
+                            let _ = ui.add(crate::widgets::Button::text(label));
                         }
                     });
                 });
@@ -311,6 +311,7 @@ mod tests {
     #[test]
     fn h_bar_does_not_clip_row_content() {
         let ctx = egui::Context::default();
+        crate::widgets::install_control_row_height(&ctx);
         let mut clipped = Vec::new();
         for _ in 0..4 {
             ctx.run_ui(egui::RawInput::default(), |ui| {
@@ -319,7 +320,7 @@ mod tests {
                 pane_ui.set_clip_rect(pane);
                 pane_ui.horizontal(|ui| {
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        let _ = ui.button("X");
+                        let _ = ui.add(crate::widgets::Button::text("X"));
                         ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
                             show_overflow(ui, "row", 1.0, |ui| {
                                 ui.horizontal(|ui| {
@@ -332,13 +333,15 @@ mod tests {
                                         "Extra1",
                                         "Extra2",
                                     ] {
-                                        let resp = ui.button(label);
+                                        let resp = ui.add(crate::widgets::Button::text(label));
                                         // Buttons scrolled past the viewport
                                         // clip horizontally — expected. Only
                                         // the vertical extent (the H-bar lane)
-                                        // is checked.
+                                        // is checked. Rows snap to whole pixels while the
+                                        // font-derived button side is fractional, so
+                                        // less than half a pixel is not a clip.
                                         if resp.interact_rect.is_positive()
-                                            && resp.interact_rect.max.y < resp.rect.max.y
+                                            && resp.interact_rect.max.y < resp.rect.max.y - 0.5
                                         {
                                             clipped.push((label, resp.rect, resp.interact_rect));
                                         }
@@ -367,7 +370,7 @@ mod tests {
                     ui.horizontal(|ui| {
                         ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
                         for label in ["Programs", "Items", "Coordinates", "Tools"] {
-                            let _ = ui.button(label);
+                            let _ = ui.add(crate::widgets::Button::text(label));
                         }
                     });
                 });
@@ -468,8 +471,8 @@ mod tests {
                 pane_ui.expand_to_include_rect(pane);
                 show_overflow(&mut pane_ui, "editor_chrome", 0.7, |ui| {
                     ui.horizontal(|ui| {
-                        let _ = ui.button("Run");
-                        let _ = ui.button("Add");
+                        let _ = ui.add(crate::widgets::Button::text("Run"));
+                        let _ = ui.add(crate::widgets::Button::text("Add"));
                     });
                 });
                 tree_y.push(pane_ui.label("tree").rect.min.y);
@@ -503,7 +506,7 @@ mod tests {
                     ui.horizontal(|ui| {
                         ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
                         for label in ["Programs", "Items", "Coordinates", "Tools"] {
-                            let _ = ui.button(label);
+                            let _ = ui.add(crate::widgets::Button::text(label));
                         }
                     });
                 });
@@ -548,8 +551,8 @@ mod tests {
                                 ui.allocate_space(egui::vec2(200.0, 400.0));
                                 show_overflow(ui, "prompt_import", 1.0, |ui| {
                                     ui.horizontal(|ui| {
-                                        let _ = ui.button("Validate");
-                                        let _ = ui.button("Import");
+                                        let _ = ui.add(crate::widgets::Button::text("Validate"));
+                                        let _ = ui.add(crate::widgets::Button::text("Import"));
                                     });
                                 });
                             });

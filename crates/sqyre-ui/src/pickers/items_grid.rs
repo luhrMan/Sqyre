@@ -140,8 +140,7 @@ pub(crate) fn paint_program_items_grid(
     if multi {
         ui.horizontal(|ui| {
             if ui
-                .small_button(all_label)
-                .on_hover_text(ht::PICK_SELECT_ALL)
+                .add(crate::widgets::Button::text(all_label).tip(ht::PICK_SELECT_ALL))
                 .clicked()
             {
                 toggle_select_all_filtered(selected, targets);

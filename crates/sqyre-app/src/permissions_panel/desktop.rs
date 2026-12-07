@@ -403,7 +403,6 @@ fn permission_row(item: &PermissionItem) -> PermRow<RowAction> {
             label,
             tip: ht::PERM_SHORTCUT_SETTINGS,
             enabled: true,
-            small: false,
             action: RowAction::SystemShortcuts,
         });
     }
@@ -416,7 +415,6 @@ fn permission_row(item: &PermissionItem) -> PermRow<RowAction> {
             },
             tip: ht::PERM_PORTAL_PICKER,
             enabled: !sqyre_ports::shared_capturer_is_opening(),
-            small: true,
             action: RowAction::ShareScreen,
         });
     }
@@ -425,7 +423,6 @@ fn permission_row(item: &PermissionItem) -> PermRow<RowAction> {
             label: "Revoke",
             tip: ht::PERM_FORGET_GRANT,
             enabled: true,
-            small: false,
             action: RowAction::Revoke,
         });
     }

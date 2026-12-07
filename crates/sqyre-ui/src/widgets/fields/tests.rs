@@ -13,7 +13,7 @@ fn fill_row_keeps_trailing_inside_pane_and_parent_unwidened() {
         let mut button = egui::Rect::NOTHING;
         let field = fill_row(
             &mut pane_ui,
-            |ui| button = ui.button("Refresh").rect,
+            |ui| button = ui.add(crate::widgets::Button::text("Refresh")).rect,
             |ui| {
                 ui.add(egui::TextEdit::singleline(&mut text).desired_width(f32::INFINITY))
                     .rect
@@ -97,7 +97,7 @@ fn searchable_combo_popup_filters_from_icon_and_closes_on_pick() {
         .with_size([360.0, 280.0])
         .build_ui_state(
             |ui, value: &mut String| {
-                let resp = ui.button("Programs");
+                let resp = ui.add(crate::widgets::Button::text("Programs"));
                 searchable_combo_popup(
                     ui,
                     &resp,

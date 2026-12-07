@@ -173,7 +173,10 @@ impl RunPromptHost {
                     if back {
                         active.cell_pick = None;
                     } else if let Some(r) = pick.to_ref() {
-                        if ui.button("Use selection").clicked() {
+                        if ui
+                            .add(crate::widgets::Button::text("Use selection"))
+                            .clicked()
+                        {
                             if let Some(QuestionDraft::Ref(s)) = active.drafts.get_mut(*qi) {
                                 *s = r.0;
                             }

@@ -436,11 +436,11 @@ mod tests {
             ctx.run_ui(input, |ui| {
                 let ctx = ui.ctx().clone();
                 egui::Window::new("lower").show(&ctx, |ui| {
-                    let _ = ui.button("a");
+                    let _ = ui.add(crate::widgets::Button::text("a"));
                     hits.0 = consume_escape(ui);
                 });
                 egui::Window::new("upper").show(&ctx, |ui| {
-                    let _ = ui.button("b");
+                    let _ = ui.add(crate::widgets::Button::text("b"));
                     hits.1 = consume_escape(ui);
                 });
             })

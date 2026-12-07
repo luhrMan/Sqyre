@@ -1,6 +1,7 @@
 //! Right-aligned dialog footers: confirm / cancel, multi-choice, Save, dismiss,
 //! and the Esc / Enter rules they share.
 
+use super::button::{Button, ButtonTone};
 use super::glow::dirty_action_button;
 use super::icon_button::{cancel_icon_button, confirm_icon_button};
 
@@ -77,12 +78,11 @@ fn poll_confirm_keys(ui: &mut egui::Ui, enter_confirms: bool) -> ConfirmCancel {
 }
 
 fn confirm_button(ui: &mut egui::Ui, label: &str, kind: ConfirmKind) -> egui::Response {
-    match kind {
-        ConfirmKind::Primary => ui.button(label),
-        ConfirmKind::Destructive => {
-            ui.button(egui::RichText::new(label).color(crate::theme::tokens().run_stop))
-        }
-    }
+    let tone = match kind {
+        ConfirmKind::Primary => ButtonTone::Default,
+        ConfirmKind::Destructive => ButtonTone::Danger,
+    };
+    ui.add(Button::text(label).tone(tone))
 }
 
 /// Red `✕` cancel beside a green `✓` confirm at the right edge — the icon pair
@@ -353,7 +353,7 @@ mod tests {
         // Two warmup frames so the widgets exist in `prev_pass.widgets`.
         for _ in 0..2 {
             ctx.run_ui(RawInput::default(), |ui| {
-                bg_id = Some(ui.button("background").id);
+                bg_id = Some(ui.add(crate::widgets::Button::text("background")).id);
                 let ctx = ui.ctx().clone();
                 egui::Window::new("modal").show(&ctx, |ui| {
                     out = save_row(ui, true);
@@ -363,7 +363,7 @@ mod tests {
         }
         ctx.memory_mut(|m| m.request_focus(bg_id.unwrap()));
         ctx.run_ui(enter_press(), |ui| {
-            let _ = ui.button("background");
+            let _ = ui.add(crate::widgets::Button::text("background"));
             let ctx = ui.ctx().clone();
             egui::Window::new("modal").show(&ctx, |ui| {
                 out = save_row(ui, true);
@@ -384,7 +384,7 @@ mod tests {
             ctx.run_ui(RawInput::default(), |ui| {
                 let ctx = ui.ctx().clone();
                 egui::Window::new("modal").show(&ctx, |ui| {
-                    inside_id = Some(ui.button("inside").id);
+                    inside_id = Some(ui.add(crate::widgets::Button::text("inside")).id);
                     out = save_row(ui, true);
                 });
             })
@@ -394,7 +394,7 @@ mod tests {
         ctx.run_ui(enter_press(), |ui| {
             let ctx = ui.ctx().clone();
             egui::Window::new("modal").show(&ctx, |ui| {
-                let _ = ui.button("inside");
+                let _ = ui.add(crate::widgets::Button::text("inside"));
                 out = save_row(ui, true);
             });
         })

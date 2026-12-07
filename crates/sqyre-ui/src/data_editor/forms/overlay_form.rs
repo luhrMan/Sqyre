@@ -405,7 +405,10 @@ impl DataEditor {
                     );
                 },
             );
-            if ui.small_button("Reset appearance to defaults").clicked() {
+            if ui
+                .add(crate::widgets::Button::text("Reset appearance to defaults"))
+                .clicked()
+            {
                 self.drafts.overlay.reset_style();
             }
         });

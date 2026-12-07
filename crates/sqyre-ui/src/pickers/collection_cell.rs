@@ -24,7 +24,7 @@ pub(crate) fn paint_collection_cell_picker(
     back: &mut bool,
 ) {
     ui.horizontal(|ui| {
-        if ui.small_button("◂ Back").clicked() {
+        if ui.add(crate::widgets::Button::text("◂ Back")).clicked() {
             *back = true;
         }
         crate::icons::cache::paint_program_icon(ui, catalog, icons, &pick.program);

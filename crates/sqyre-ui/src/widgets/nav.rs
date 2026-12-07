@@ -7,9 +7,7 @@ use egui::{Response, Ui};
 
 /// Frameless icon button (no background); `tip` is hover text + accessible name.
 pub(crate) fn sqyre_frameless_button(ui: &mut Ui, glyph: &str, tip: &str) -> Response {
-    let response = ui.add(egui::Button::new(glyph).frame(false));
-    response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, tip));
-    response.on_hover_text(tip)
+    ui.add(crate::widgets::Button::icon(glyph, tip))
 }
 
 /// Frameless icon button with selectable (active) state; `tip` is hover text +
@@ -20,18 +18,7 @@ pub(crate) fn sqyre_frameless_button_selected(
     tip: &str,
     selected: bool,
 ) -> Response {
-    let response = ui.add(
-        egui::Button::new(glyph)
-            .frame(true)
-            .selected(selected)
-            // No chrome when inactive + unselected; paint active state when selected.
-            .frame_when_inactive(selected),
-    );
-    let enabled = ui.is_enabled();
-    response.widget_info(|| {
-        egui::WidgetInfo::selected(egui::WidgetType::Button, enabled, selected, tip)
-    });
-    response.on_hover_text(tip)
+    ui.add(crate::widgets::Button::icon(glyph, tip).selected(selected))
 }
 
 #[cfg(test)]

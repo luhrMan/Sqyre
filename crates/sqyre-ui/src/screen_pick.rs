@@ -114,7 +114,7 @@ pub fn paint_failed(ctx: &egui::Context, message: &str) -> PickChoice {
     paint_bar(ctx, |ui| {
         crate::widgets::error_icon(ui, message);
         let mut choice = cancel_row(ui);
-        if ui.small_button("Try again").clicked() {
+        if ui.add(crate::widgets::Button::text("Try again")).clicked() {
             choice = PickChoice::Retake;
         }
         choice
@@ -259,8 +259,7 @@ pub fn paint_pick(
         let mut choice = PickChoice::None;
         ui.horizontal(|ui| {
             if ui
-                .small_button("Retake")
-                .on_hover_text(ht::PICK_RETAKE_APP)
+                .add(crate::widgets::Button::text("Retake").tip(ht::PICK_RETAKE_APP))
                 .clicked()
             {
                 choice = PickChoice::Retake;
@@ -309,7 +308,7 @@ pub fn paint_app_list(
         }
         AppListView::Failed(message) => {
             ui.colored_label(theme::tokens().danger, message);
-            out.retry = ui.small_button("Try again").clicked();
+            out.retry = ui.add(crate::widgets::Button::text("Try again")).clicked();
         }
         AppListView::Ready([]) => {
             crate::widgets::empty_state(ui, "No other apps to open", None, None, None);

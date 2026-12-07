@@ -794,9 +794,7 @@ mod tests {
                             ui.add(egui::TextEdit::singleline(&mut value).desired_width(140.0));
                         },
                         |ui| {
-                            trail = ui
-                                .add(egui::Button::new("X").min_size(egui::vec2(18.0, 18.0)))
-                                .rect;
+                            trail = ui.add(crate::widgets::Button::text("X")).rect;
                         },
                     );
                 },
@@ -827,9 +825,7 @@ mod tests {
                             .has_focus();
                     },
                     |ui| {
-                        clicked = ui
-                            .add(egui::Button::new("X").min_size(egui::vec2(18.0, 18.0)))
-                            .clicked();
+                        clicked = ui.add(crate::widgets::Button::text("X")).clicked();
                     },
                 );
             },
@@ -863,9 +859,7 @@ mod tests {
                             .has_focus();
                     },
                     |ui| {
-                        clicked = ui
-                            .add(egui::Button::new("X").min_size(egui::vec2(18.0, 18.0)))
-                            .clicked();
+                        clicked = ui.add(crate::widgets::Button::text("X")).clicked();
                     },
                 );
             },

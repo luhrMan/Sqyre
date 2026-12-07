@@ -269,7 +269,7 @@ mod tests {
             .with_size(egui::vec2(480.0, 360.0))
             .build_ui_state(
                 |ui, (open, tags, draft): &mut FamilyState| {
-                    let btn = ui.button("Sort");
+                    let btn = ui.add(crate::widgets::Button::text("Sort"));
                     if btn.clicked() {
                         *open = !*open;
                     }

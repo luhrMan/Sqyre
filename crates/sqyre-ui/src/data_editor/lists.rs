@@ -383,8 +383,10 @@ impl DataEditor {
                 let (rows, cols) = search_area_grid(catalog, prog, ent)?;
                 ((rows > 1 || cols > 1)
                     && ui
-                        .small_button(crate::icons::COLLECTION)
-                        .on_hover_text("Pick cells")
+                        .add(crate::widgets::Button::icon(
+                            crate::icons::COLLECTION,
+                            "Pick cells",
+                        ))
                         .clicked())
                 .then(|| RowAction::PickCells(prog.clone(), ent.clone(), rows, cols))
             });

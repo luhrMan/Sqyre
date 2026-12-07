@@ -210,7 +210,7 @@ pub fn paint_window_chrome(
                     theme::tokens().success,
                     format!("v{version} installed — restart to finish"),
                 );
-                if ui.small_button("Restart").clicked() {
+                if ui.add(crate::widgets::Button::text("Restart")).clicked() {
                     intent = Some(UpdateIntent::Restart);
                 }
             });
@@ -221,10 +221,13 @@ pub fn paint_window_chrome(
                     theme::tokens().success,
                     format!("Update available: v{version}"),
                 );
-                if ui.small_button("Download & install").clicked() {
+                if ui
+                    .add(crate::widgets::Button::text("Download & install"))
+                    .clicked()
+                {
                     intent = Some(UpdateIntent::Download);
                 }
-                if ui.small_button("Dismiss").clicked() {
+                if ui.add(crate::widgets::Button::text("Dismiss")).clicked() {
                     intent = Some(UpdateIntent::Dismiss);
                 }
             });
@@ -246,7 +249,7 @@ pub enum BuilderIntent {
 pub fn paint_builder_buttons(ui: &mut egui::Ui, tree_shown: bool) -> Option<BuilderIntent> {
     let mut intent = None;
     for entry in builder_menu_entries() {
-        if ui.button(&entry.label).clicked() {
+        if ui.add(crate::widgets::Button::text(&entry.label)).clicked() {
             intent = Some(BuilderIntent::Command(entry.kind));
         }
     }

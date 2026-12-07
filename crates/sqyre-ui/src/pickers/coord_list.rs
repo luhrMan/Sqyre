@@ -157,8 +157,10 @@ pub(crate) fn paint_coord_ref_list(
                     (matches!(kind, CoordKind::SearchArea)
                         && (*r > 1 || *c > 1)
                         && ui
-                            .small_button(crate::icons::COLLECTION)
-                            .on_hover_text("Pick cells")
+                            .add(crate::widgets::Button::icon(
+                                crate::icons::COLLECTION,
+                                "Pick cells",
+                            ))
                             .clicked())
                     .then(|| (prog.clone(), key.clone(), *r, *c))
                 })

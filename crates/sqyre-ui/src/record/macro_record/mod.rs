@@ -380,11 +380,10 @@ fn paint_review(review: &mut ReviewState, ui: MacroRecordShow<'_>) -> ReviewFram
                                     if linked {
                                         ui.weak("linked");
                                     } else if ui
-                                        .small_button("Use")
-                                        .on_hover_text(format!(
+                                        .add(crate::widgets::Button::text("Use").tip(&format!(
                                             "Link Move to {} and skip saving a new point",
                                             near.display
-                                        ))
+                                        )))
                                         .clicked()
                                     {
                                         adopt_nearby =
@@ -453,7 +452,7 @@ fn paint_review(review: &mut ReviewState, ui: MacroRecordShow<'_>) -> ReviewFram
 
             crate::layout::section_separator(ui);
             ui.horizontal(|ui| {
-                if ui.small_button("Copy").clicked() {
+                if ui.add(crate::widgets::Button::text("Copy")).clicked() {
                     copy = true;
                 }
             });

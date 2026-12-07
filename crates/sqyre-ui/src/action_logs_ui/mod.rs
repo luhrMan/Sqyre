@@ -224,8 +224,7 @@ pub fn show_logs_window(
             // ── Toolbar ─────────────────────────────────────────────────────
             ui.horizontal(|ui| {
                 if ui
-                    .button("Copy text")
-                    .on_hover_text(ht::LOGS_COPY_FILTERED)
+                    .add(crate::widgets::Button::text("Copy text").tip(ht::LOGS_COPY_FILTERED))
                     .clicked()
                 {
                     let filtered: Vec<ActionLogEntry> =
@@ -1033,7 +1032,11 @@ fn show_item_card(
                     resp.on_hover_text(ht::LOGS_ITEM_STEPS);
                 }
                 if ui
-                    .small_button(if selected { "Open ▸" } else { "Inspect ▸" })
+                    .add(crate::widgets::Button::text(if selected {
+                        "Open ▸"
+                    } else {
+                        "Inspect ▸"
+                    }))
                     .clicked()
                 {
                     state.selected_item = Some(entry_index);
@@ -1071,21 +1074,19 @@ fn show_item_detail(
     } = view;
     let pos = items.iter().position(|&i| i == entry_index);
     ui.horizontal(|ui| {
-        if ui.small_button("◂ Back").clicked() {
+        if ui.add(crate::widgets::Button::text("◂ Back")).clicked() {
             state.selected_item = None;
         }
         if let Some(p) = pos {
             if ui
-                .small_button("◂ Prev")
-                .on_hover_text(ht::LOGS_PREV_ITEM)
+                .add(crate::widgets::Button::text("◂ Prev").tip(ht::LOGS_PREV_ITEM))
                 .clicked()
             {
                 state.selected_item = step_item(items, Some(entry_index), -1);
             }
             ui.weak(format!("{}/{}", p + 1, items.len()));
             if ui
-                .small_button("Next ▸")
-                .on_hover_text(ht::LOGS_NEXT_ITEM)
+                .add(crate::widgets::Button::text("Next ▸").tip(ht::LOGS_NEXT_ITEM))
                 .clicked()
             {
                 state.selected_item = step_item(items, Some(entry_index), 1);
@@ -1213,7 +1214,7 @@ fn show_zoom_view(
 ) {
     let start_y = ui.cursor().min.y;
     ui.horizontal(|ui| {
-        if ui.small_button("◂ Back").clicked() {
+        if ui.add(crate::widgets::Button::text("◂ Back")).clicked() {
             state.zoom = None;
             state.inspect = None;
             return;
