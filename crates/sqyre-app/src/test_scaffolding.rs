@@ -71,9 +71,25 @@ fn walk_actions_mut(action: &mut Action, visit: &mut impl FnMut(&mut Action)) {
     }
 }
 
+/// Keep tests and docs harnesses off the live desktop: capture-status ports
+/// answer idle (no monitors, no cursor, no portal) instead of querying X11 /
+/// the portal. Constructing a `MacroOverlay` wires the real hooks once; doing
+/// that first here makes every later wiring call a no-op, so the stubs stay.
+pub(crate) fn headless_capture_status() {
+    #[cfg(feature = "native-runtime")]
+    {
+        static ONCE: std::sync::Once = std::sync::Once::new();
+        ONCE.call_once(|| {
+            sqyre_capture::wire_ports_capture_status();
+            sqyre_ports::install_capture_status(sqyre_ports::CaptureStatusHooks::default());
+        });
+    }
+}
+
 #[doc(hidden)]
 impl SqyreApp {
     pub fn for_tests() -> Self {
+        headless_capture_status();
         // Keep docs/screenshot/kittest harnesses at 1.0 PPP: AccessKit pointer clicks
         // and golden PNGs assume unscaled coordinates.
         let settings = UserSettings {
