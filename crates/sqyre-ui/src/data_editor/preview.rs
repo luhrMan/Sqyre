@@ -99,14 +99,7 @@ pub(crate) fn paint_preview_floaters(
     let _gap_y = floats.spacing().item_spacing.y;
     {
         floats.horizontal(|ui| {
-            if refresh
-                && ui
-                    .add(crate::widgets::Button::icon(
-                        egui_phosphor::regular::ARROW_CLOCKWISE,
-                        "Refresh",
-                    ))
-                    .clicked()
-            {
+            if refresh && ui.add(crate::widgets::Button::refresh("Refresh")).clicked() {
                 clicks.refresh = true;
             }
             if let Some(view) = view {

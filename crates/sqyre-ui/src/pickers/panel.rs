@@ -316,7 +316,7 @@ pub(crate) fn paint_picker_panel(
                 }
                 let tip = if loading { "Refreshing…" } else { "Refresh" };
                 refresh_clicked = ui
-                    .add_enabled(!loading, crate::widgets::Button::icon("↻", tip))
+                    .add_enabled(!loading, crate::widgets::Button::refresh(tip))
                     .clicked();
             };
             let search_changed = super::picker_search_row(

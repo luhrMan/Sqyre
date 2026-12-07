@@ -661,7 +661,7 @@ mod tests {
                             ui.label("value");
                         },
                     );
-                    let _ = ui.add(crate::widgets::Button::icon("↻", "Refresh"));
+                    let _ = ui.add(crate::widgets::Button::refresh("Refresh"));
                 },
             );
             out.drop_without_applying_deltas();
@@ -688,7 +688,7 @@ mod tests {
                     },
                 );
                 refresh_focused = ui
-                    .add(crate::widgets::Button::icon("↻", "Refresh"))
+                    .add(crate::widgets::Button::refresh("Refresh"))
                     .has_focus();
             },
         );
@@ -717,7 +717,7 @@ mod tests {
                     },
                 );
                 refresh_focused = ui
-                    .add(crate::widgets::Button::icon("↻", "Refresh"))
+                    .add(crate::widgets::Button::refresh("Refresh"))
                     .has_focus();
             },
         );

@@ -4,7 +4,7 @@
 //! [`Button`] owns sizing ([`icon_btn_side`] tall, so buttons and entry boxes
 //! share a row height), resting / hover / press / selected chrome, the keyboard
 //! focus ring, tone colors, hover text, and the AccessKit name. Presets
-//! ([`Button::icon`], [`Button::cancel`], [`Button::add`], [`super::menu_item`], …) only
+//! ([`Button::icon`], [`Button::cancel`], [`Button::refresh`], [`Button::add`], [`super::menu_item`], …) only
 //! pick content and tone. Raw `egui::Button` / `Ui::button` / `Ui::small_button`
 //! / `Ui::selectable_label` are disallowed outside this module (`clippy.toml`).
 
@@ -146,6 +146,12 @@ impl<'a> Button<'a> {
     /// name and hover text.
     pub(crate) fn confirm(tip: &'a str) -> Self {
         Self::icon(egui_phosphor::regular::CHECK, tip).tone(ButtonTone::Start)
+    }
+
+    /// Clockwise arrow — refresh / reload / re-check. `tip` names what is
+    /// refreshed.
+    pub(crate) fn refresh(tip: &'a str) -> Self {
+        Self::icon(egui_phosphor::regular::ARROW_CLOCKWISE, tip)
     }
 
     /// Icon-only record control (`●` in danger styling).

@@ -331,10 +331,7 @@ impl MacroYamlBuilderUi {
             );
             ui.horizontal(|ui| {
                 if ui
-                    .add(crate::widgets::Button::icon(
-                        egui_phosphor::regular::ARROW_CLOCKWISE,
-                        ht::YAML_RELOAD_TREE,
-                    ))
+                    .add(crate::widgets::Button::refresh(ht::YAML_RELOAD_TREE))
                     .clicked()
                 {
                     self.yaml = self.base_yaml.clone();

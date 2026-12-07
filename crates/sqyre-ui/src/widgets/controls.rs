@@ -529,7 +529,7 @@ mod tests {
             let mut pane_ui = ui.new_child(egui::UiBuilder::new().max_rect(pane));
             pane_ui.horizontal_wrapped(|ui| {
                 for _ in 0..4 {
-                    ui.add_enabled(false, crate::widgets::Button::icon("↻", "icon"));
+                    ui.add_enabled(false, crate::widgets::Button::refresh("icon"));
                 }
             });
             assert!(
@@ -554,7 +554,7 @@ mod tests {
                 ..Default::default()
             },
             |ui| {
-                idle_rect = ui.add(Button::icon("↻", "Refresh")).rect;
+                idle_rect = ui.add(Button::refresh("Refresh")).rect;
                 let mut on = false;
                 toggle_rect = ui.add(IconToggle::new(&mut on, "Pin", "☆", "★")).rect;
             },
@@ -577,7 +577,7 @@ mod tests {
                 ..Default::default()
             },
             |ui| {
-                hover_rect = ui.add(Button::icon("↻", "Refresh")).rect;
+                hover_rect = ui.add(Button::refresh("Refresh")).rect;
             },
         );
         assert!(
@@ -714,7 +714,7 @@ mod tests {
             ctx.set_global_style(style);
             let mut s = String::new();
             run_ui(&ctx, RawInput::default(), |ui| {
-                let btn = ui.add(Button::icon("↻", "Refresh"));
+                let btn = ui.add(Button::refresh("Refresh"));
                 let edit = ui.add(crate::widgets::TextEdit::singleline(&mut s));
                 assert!(
                     (btn.rect.height() - edit.rect.height()).abs() < 0.5,

@@ -56,9 +56,7 @@ fn paint_empty_cta(ui: &mut egui::Ui, cta: EmptyCta) -> bool {
         EmptyCta::Import(tip) => ui
             .add(Button::icon(egui_phosphor::regular::DOWNLOAD_SIMPLE, tip))
             .clicked(),
-        EmptyCta::Refresh(tip) => ui
-            .add(Button::icon(egui_phosphor::regular::ARROW_CLOCKWISE, tip))
-            .clicked(),
+        EmptyCta::Refresh(tip) => ui.add(Button::refresh(tip)).clicked(),
     }
 }
 

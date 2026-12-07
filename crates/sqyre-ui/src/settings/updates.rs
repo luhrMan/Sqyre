@@ -81,13 +81,7 @@ impl SettingsUi {
             ui.horizontal(|ui| {
                 let busy = update.is_busy();
                 if ui
-                    .add_enabled(
-                        !busy,
-                        crate::widgets::Button::icon(
-                            egui_phosphor::regular::ARROW_CLOCKWISE,
-                            ht::SET_UPDATE_NOW,
-                        ),
-                    )
+                    .add_enabled(!busy, crate::widgets::Button::refresh(ht::SET_UPDATE_NOW))
                     .clicked()
                 {
                     update.start_check(self.settings.data.update_include_prerelease);

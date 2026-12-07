@@ -52,10 +52,7 @@ pub(super) fn paint_coord_preview(
     let mut force = false;
     ui.horizontal(|ui| {
         ui.label(egui::RichText::new("Preview").strong());
-        if ui
-            .add(crate::widgets::Button::icon("↻", "Refresh"))
-            .clicked()
-        {
+        if ui.add(crate::widgets::Button::refresh("Refresh")).clicked() {
             force = true;
         }
     });
