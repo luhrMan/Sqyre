@@ -5,8 +5,8 @@
 - A parent popup that opens nested layers (context menus, suggestion lists) must stay open while the user interacts inside those children.
 - Close the parent only on a click outside the parent **and** every registered nested rect, or via Esc / explicit close.
 - Parents that need this behavior use `sqyre_ui::widgets::parent_popup` with open state in temp data (`id.with("open")`), not egui’s single `Memory::popups` slot.
-- Nested menus/dropdowns call `sqyre_ui::widgets::register_nested_popup(ctx, rect)` each frame while open.
-- Leaf suggestion popups with **no** children may use `egui::Popup` directly; do not wrap every leaf in `parent_popup`.
+- Nested menus/dropdowns register their rect each frame while open (`register_nested_popup`; the context-menu and suggestion helpers do this).
+- Leaf popups with **no** children do not use `parent_popup`. Button-anchored leaves use `sqyre_ui::widgets::button_popup`; text-field suggestion dropdowns use `suggestion_popup` / `suggestion_list_popup`, which register themselves as nested so they work inside a parent. Call sites do not configure `egui::Popup` directly.
 
 ## Examples
 
@@ -23,7 +23,7 @@
 
 ## Questions
 
-_(none — confirmed: keep `parent_popup` / `register_nested_popup` for parents with children; leaves may stay raw)_
+_(none — confirmed: keep `parent_popup` / `register_nested_popup` for parents with children; leaves are not wrapped in `parent_popup`. 2026-12-06: leaves moved onto shared leaf helpers.)_
 
 ## Out of scope
 
