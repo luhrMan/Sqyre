@@ -8,7 +8,7 @@ Provide the smallest useful toggle: a stable label, one boolean selection state,
 
 - `MinimalToggleModel::default()` starts unselected with an empty label; `MinimalToggleModel::new(label, selected)` preserves the caller’s label and selection.
 - `toggle()` flips only `selected`; it does not change the label.
-- `minimal_toggle(ui, model)` renders a stable, AccessKit-labeled `selectable_label`; a passive frame does not mutate the model; only `Response::clicked()` toggles it.
+- `minimal_toggle(ui, model)` renders a stable, AccessKit-labeled `Button::chip`; a passive frame does not mutate the model; only `Response::clicked()` toggles it.
 - `minimal_toggle` returns `egui::Response`; callers own app persistence; no egui temp/persisted data is read or written; no `SqyreApp`, capture, hotkey, overlay, or platform state is touched.
 - No persistence in this base widget; no screenshot/layout golden initially; tests are headless and deterministic.
 - Keep pure view-model tests, widget `egui::Context::run_ui` tests, and full `egui_kittest` app tests; do not condense away distinct cases.

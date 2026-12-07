@@ -51,7 +51,7 @@ for frame in 0..10 {
         ..Default::default()
     };
     let out = ctx.run_ui(input, |ui| {
-        let resp = ui.put(cell, egui::Button::new(""));
+        let resp = ui.put(cell, crate::widgets::Button::text(""));
         attach_item_icon_tooltip(&resp, &catalog, &mut icons, target); // site under test
     });
     // assert on painted text galley widths across frames — catches the
