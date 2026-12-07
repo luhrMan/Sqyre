@@ -123,7 +123,6 @@ pub(super) fn show_edit_window(
 
     let mut save = false;
     let mut cancel = false;
-    let mut open = true;
 
     // Stable Area id (also keys egui's resize state as `area_id.with("resize")`).
     let area_id = edit_tip_area_id(action_id);
@@ -143,22 +142,18 @@ pub(super) fn show_edit_window(
     // Popup chrome (no title bar). Height is driven by `fit_min_h` while
     // `auto_fit` is set. Default width matches the view tip; user can drag
     // wider (up to the dialog edge margin) or narrower (down to min_size).
-    // `fit_dialog_popup` already caps max_size to `dialog_constrain_rect`.
-    crate::layout::fit_dialog_popup(
-        egui::Window::new(label)
-            .open(&mut open)
-            .title_bar(false)
-            .collapsible(false)
+    // `show_floater` already caps max_size to `dialog_constrain_rect`. No title
+    // bar, so no close control: Close, Escape, and click-outside cancel.
+    crate::layout::show_floater(
+        ctx,
+        crate::layout::FloaterOpts::fixed(label, area_id)
+            .popup(ctx)
             .resizable(true)
+            .fill_body(true)
             .default_pos(anchor + Vec2::new(12.0, 12.0))
             .default_size([max_w, 1.0])
-            .min_size([crate::layout::FLOATER_MIN_COMPACT[0], fit_min_h])
-            .frame(crate::theme::popup_frame_ctx(ctx)),
-        ctx,
-        area_id,
-    )
-    .show(ctx, |ui| {
-        crate::layout::fill_resize_body(ui, |ui| {
+            .min_size([crate::layout::FLOATER_MIN_COMPACT[0], fit_min_h]),
+        |ui| {
             let (err, save_enabled) = match state {
                 TooltipState::Edit(edit) => (edit.error.as_deref(), edit.save_enabled()),
                 _ => (None, false),
@@ -199,15 +194,11 @@ pub(super) fn show_edit_window(
                     scroll_h,
                     |s| s.id_salt("edit_fields"),
                     |ui| {
-                        edit::paint_edit_fields(
-                            ui,
-                            &mut edit.draft,
-                            &mut edit.picker,
-                            &mut fields,
-                        );
-                    })
-                    .content_size
-                    .y;
+                        edit::paint_edit_fields(ui, &mut edit.draft, &mut edit.picker, &mut fields);
+                    },
+                )
+                .content_size
+                .y;
                 let prev_h = edit.fields_height;
                 let height_stable = (measured - prev_h).abs() <= 1.0;
                 if !height_stable {
@@ -250,9 +241,7 @@ pub(super) fn show_edit_window(
                 }
             }
 
-            if ui.input(|i| i.key_pressed(Key::Enter))
-                && !ui.input(|i| i.modifiers.shift)
-            {
+            if ui.input(|i| i.key_pressed(Key::Enter)) && !ui.input(|i| i.modifiers.shift) {
                 // Don't steal Enter while a picker is open, a focused widget in
                 // this window owns the key, or another window is on top (same
                 // layering rule as Escape).
@@ -263,8 +252,8 @@ pub(super) fn show_edit_window(
                     save = true;
                 }
             }
-        });
-    });
+        },
+    );
 
     if edit_window_user_resized(ctx, area_id) {
         if let TooltipState::Edit(edit) = state {
@@ -286,7 +275,7 @@ pub(super) fn show_edit_window(
         cancel = true;
     }
 
-    if !open || cancel {
+    if cancel {
         return state.cancel();
     }
     if save {

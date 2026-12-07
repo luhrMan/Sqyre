@@ -6,14 +6,14 @@ use super::dialogs::dialog_constrain_rect;
 /// Visible layout budget for a Ui — not leftover room toward a Window `max_size`.
 ///
 /// egui [`Window`]s auto-expand to content `min_size` and do not shrink. Dialogs
-/// use [`fit_dialog_popup`], which sets `max_size` to the
+/// use [`super::show_floater`], which sets `max_size` to the
 /// screen constrain rect. Widgets that treat `available_width()` as a **minimum**
 /// (`set_width` / `set_min_width` / `TextEdit::desired_width` / column counts /
 /// `ScrollArea::auto_shrink([false, _])` without a max) therefore grow the window
 /// every frame until it hits the screen edge.
 ///
 /// Prefer the painted region (`clip_rect` ∩ `max_rect`), then clamp to available
-/// and the dialog constrain rect. Prefer [`fill_resize_body`] for Window bodies
+/// and the dialog constrain rect. Prefer `FloaterOpts::fill_body` for Window bodies
 /// whose children size themselves from available space.
 ///
 /// Popup surfaces ([`egui::UiKind::Tooltip`]/[`egui::UiKind::Popup`]/

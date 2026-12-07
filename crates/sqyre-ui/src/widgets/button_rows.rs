@@ -169,7 +169,7 @@ fn paint_save_row(ui: &mut egui::Ui, save_enabled: bool) -> (ConfirmCancel, egui
 }
 
 /// Cancel-only footer for record / dismiss-only dialogs **without** a title-bar
-/// close control (borderless / viewport chrome). Titled `fit_dialog_popup`
+/// close control (borderless / viewport chrome). Titled `show_floater`
 /// windows use the title-bar ✕ plus Esc instead — do not paint a Cancel twin.
 ///
 /// Right-aligned like [`confirm_cancel_row`] (Cancel at the right edge). When
@@ -345,6 +345,7 @@ mod tests {
     /// still holds focus (`egui_wants_keyboard_input` is global and used to
     /// swallow the keypress for every surface).
     #[test]
+    #[expect(clippy::disallowed_methods, reason = "bare windows stack test layers")]
     fn enter_saves_top_window_despite_background_focus() {
         let ctx = egui::Context::default();
         let mut bg_id = None;
@@ -375,6 +376,7 @@ mod tests {
     /// A focused widget *inside* the window owns Enter (activation/text), so
     /// the footer must not double-fire.
     #[test]
+    #[expect(clippy::disallowed_methods, reason = "bare windows stack test layers")]
     fn enter_does_not_save_while_widget_in_window_is_focused() {
         let ctx = egui::Context::default();
         let mut inside_id = None;
@@ -404,6 +406,7 @@ mod tests {
     /// With two overlapping windows, only the top one gets Enter-to-save.
     #[test]
     fn enter_saves_only_the_top_window() {
+        #[expect(clippy::disallowed_methods, reason = "bare windows stack test layers")]
         fn frame(ctx: &egui::Context, input: RawInput) -> (ConfirmCancel, ConfirmCancel) {
             let mut hits = (ConfirmCancel::None, ConfirmCancel::None);
             ctx.run_ui(input, |ui| {

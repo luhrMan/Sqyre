@@ -1,6 +1,6 @@
 //! Shared chord-record modal chrome for key and hotkey capture.
 
-use crate::layout::fit_dialog_popup;
+use crate::layout::{show_floater, FloaterOpts};
 use egui;
 use sqyre_hotkeys::{chord_fully_released, MacroHotkeyBridge};
 use std::collections::HashSet;
@@ -11,15 +11,11 @@ pub(crate) fn record_modal(
     title: &str,
     add_contents: impl FnOnce(&mut egui::Ui),
 ) {
-    fit_dialog_popup(
-        egui::Window::new(title)
-            .collapsible(false)
-            .resizable(false)
-            .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0]),
+    show_floater(
         ctx,
-        egui::Id::new(("sqyre_record_modal", title)),
-    )
-    .show(ctx, add_contents);
+        FloaterOpts::fixed(title, egui::Id::new(("sqyre_record_modal", title))),
+        add_contents,
+    );
 }
 
 /// Waiting-for-release step: resume hotkeys when chord is up, else show hint.

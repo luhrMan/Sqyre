@@ -13,4 +13,5 @@ disallowed-methods = [
     { path = "egui::TextEdit::multiline", reason = "use widgets::TextEdit::multiline" },
     { path = "egui::Ui::checkbox", reason = "use widgets::Checkbox (help tip)" },
     { path = "egui::Checkbox::new", reason = "use widgets::Checkbox (help tip)" },
+    { path = "egui::Window::new", reason = "use layout::show_floater (dialog bounds, viewport rescale)" },
 ]

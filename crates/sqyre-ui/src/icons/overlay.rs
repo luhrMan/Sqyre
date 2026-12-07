@@ -325,8 +325,8 @@ fn frame_fill_margin(ui: &egui::Ui) -> egui::Margin {
 
 /// Searchable grid of Phosphor icons; returns the newly selected id when clicked.
 ///
-/// Must be shown inside a sized parent (prefer [`crate`]-side `fill_resize_body`
-/// in a `fit_dialog_popup` Window). Do not place this in a Window that also has
+/// Must be shown inside a sized parent (prefer a `show_floater` Window with
+/// `fill_body`). Do not place this in a Window that also has
 /// `.scroll(...)` — nested scroll + fill widgets ratchet toward `max_size`.
 pub(crate) fn show_icon_picker_grid(
     ui: &mut egui::Ui,

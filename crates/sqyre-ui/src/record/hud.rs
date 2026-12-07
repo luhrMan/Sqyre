@@ -127,6 +127,10 @@ fn hud_frame(_ctx: &egui::Context) -> egui::Frame {
         .corner_radius(egui::CornerRadius::same(crate::theme::RADIUS_MD))
 }
 
+#[expect(
+    clippy::disallowed_methods,
+    reason = "anchored recording HUD, not a dialog: no dialog bounds or viewport rescale"
+)]
 pub fn paint_in_window(ctx: &egui::Context, text: &str, at_top: bool) {
     let anchor = if at_top {
         egui::Align2::CENTER_TOP

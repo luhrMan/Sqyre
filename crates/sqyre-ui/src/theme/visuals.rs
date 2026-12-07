@@ -57,7 +57,7 @@ pub(crate) fn popup_frame_ctx(ctx: &egui::Context) -> egui::Frame {
     egui::Frame::popup(ctx.global_style().as_ref())
 }
 
-/// Slim window title bar for [`crate::layout::fit_dialog_popup`].
+/// Slim window title bar for [`crate::layout::show_floater`].
 pub(crate) fn compact_title_frame(style: &egui::Style) -> egui::Frame {
     egui::Frame::window(style)
 }

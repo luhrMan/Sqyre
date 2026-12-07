@@ -23,7 +23,7 @@ pub(crate) struct ModalPopupLayout {
 
 /// Centered, width-capped [`egui::Modal`] with the shared popup frame.
 ///
-/// This is the fixed-Modal counterpart to [`fit_dialog_popup`]'s `egui::Window`
+/// This is the fixed-Modal counterpart to [`show_floater`]'s `egui::Window`
 /// chrome. Dismissal stays with the caller: the Modal response is deliberately
 /// not interpreted as a close request.
 pub(crate) fn show_modal_popup(
@@ -58,7 +58,7 @@ pub(crate) const FLOATER_MIN_PICKER: [f32; 2] = [400.0, 280.0];
 pub(crate) const FLOATER_MIN_PALETTE: [f32; 2] = [400.0, 200.0];
 /// Old/new [`egui::Context::content_rect`] for one frame after an OS window resize.
 ///
-/// Floating dialogs apply this via [`fit_dialog_popup`] so
+/// Floating dialogs apply this via [`show_floater`] so
 /// their size and position keep the same fraction of the viewport.
 #[derive(Debug, Clone, Copy)]
 struct ViewportScaleEvent {
@@ -78,7 +78,7 @@ fn viewport_scale_id() -> egui::Id {
 }
 
 /// Track the OS window size for floating dialogs. Call once per frame before
-/// any dialog shows; on a resize, [`fit_dialog_popup`] rescales open dialogs
+/// any dialog shows; on a resize, [`show_floater`] rescales open dialogs
 /// for that one frame.
 pub fn sync_viewport_scale(ctx: &egui::Context) {
     let mut state: ViewportScaleState =
@@ -193,11 +193,9 @@ fn apply_dialog_bounds<'a>(window: egui::Window<'a>, ctx: &egui::Context) -> egu
     window.constrain_to(rect).max_size(rect.size())
 }
 
-fn fit_dialog_common<'a>(
-    window: egui::Window<'a>,
-    ctx: &egui::Context,
-    id: egui::Id,
-) -> egui::Window<'a> {
+/// Keep a floating dialog inside [`dialog_constrain_rect`] with **no** outer
+/// scroll; on a viewport-resize frame, rescale it with the viewport.
+fn fit_dialog<'a>(window: egui::Window<'a>, ctx: &egui::Context, id: egui::Id) -> egui::Window<'a> {
     let window = window.id(id);
     let window = apply_dialog_bounds(window, ctx);
     // Title chrome SSOT lives next to `popup_frame` / `compact_title_frame`.
@@ -223,12 +221,9 @@ fn fit_dialog_common<'a>(
 /// reports a shrinking `min_size` and the window stair-steps toward its final
 /// size a few points per frame.
 ///
-/// Use with [`fit_dialog_popup`]: an outer Window scroll would make
+/// [`show_floater`] runs this for [`FloaterOpts::fill_body`]: an outer Window scroll would make
 /// `available_size` track `max_size` and defeat this.
-pub(crate) fn fill_resize_body(
-    ui: &mut egui::Ui,
-    add_body: impl FnOnce(&mut egui::Ui),
-) -> egui::Response {
+fn fill_resize_body(ui: &mut egui::Ui, add_body: impl FnOnce(&mut egui::Ui)) -> egui::Response {
     let cap = dialog_constrain_rect(ui.ctx()).size();
     let avail = ui.available_size();
     let size = egui::vec2(avail.x.min(cap.x).max(1.0), avail.y.min(cap.y).max(1.0));
@@ -244,40 +239,31 @@ pub(crate) fn fill_resize_body(
     resp
 }
 
-/// Keep a floating dialog inside [`dialog_constrain_rect`] with **no** outer
-/// scroll — for compact auto-sized confirms / record modals, and for panes that
-/// allocate their own body/footer and inner [`ScrollArea`]s.
-///
-/// Pair with [`fill_resize_body`] when the window is resizable and owns an
-/// inner scroll (Add Action, defaults edit, Variables, Settings, Data Editor,
-/// pickers, action logs, recorded-actions review). An outer Window scroll
-/// nests badly with those and defeats resize fill.
-pub(crate) fn fit_dialog_popup<'a>(
-    window: egui::Window<'a>,
-    ctx: &egui::Context,
-    id: egui::Id,
-) -> egui::Window<'a> {
-    fit_dialog_common(window, ctx, id)
-}
-
 /// Shared options for [`show_floater`] — Window + fit + optional fill/Esc.
 pub(crate) struct FloaterOpts<'a> {
     pub title: egui::WidgetText,
     pub id: egui::Id,
-    pub open: &'a mut bool,
+    /// Shows the title-bar close and receives it; `None` has no close control.
+    pub open: Option<&'a mut bool>,
     /// `None` auto-sizes to the body (confirm prompts).
     pub(crate) min_size: Option<[f32; 2]>,
     pub(crate) default_size: Option<[f32; 2]>,
     pub(crate) collapsible: bool,
     pub resizable: bool,
-    /// Wrap `add_contents` in [`fill_resize_body`] (resizable panel bodies).
+    /// Wrap `add_contents` in [`fill_resize_body`] (resizable panel bodies) —
+    /// for panes that own their inner [`egui::ScrollArea`]s. An outer Window
+    /// scroll nests badly with those and defeats resize fill.
     pub(crate) fill_body: bool,
     pub(crate) title_bar: bool,
+    /// Window frame; `None` keeps the theme's window frame.
+    pub(crate) frame: Option<egui::Frame>,
+    /// Fixed width (min = max); `None` sizes from content / `default_size`.
+    pub(crate) width: Option<f32>,
     pub order: Option<egui::Order>,
     pub anchor: Option<(egui::Align2, egui::Vec2)>,
     pub(crate) default_pos: Option<egui::Pos2>,
     /// Cap below the dialog bounds so a layout bug cannot fill the monitor.
-    /// Not applied on a viewport-resize frame, where [`fit_dialog_popup`]
+    /// Not applied on a viewport-resize frame, where [`show_floater`]
     /// pins the size.
     pub(crate) max_size: Option<egui::Vec2>,
     /// When true, [`consume_escape`] after the body clears `*open`.
@@ -296,13 +282,15 @@ impl<'a> FloaterOpts<'a> {
         Self {
             title: title.into(),
             id,
-            open,
+            open: Some(open),
             min_size: Some(min_size),
             default_size: Some(default_size),
             collapsible: true,
             resizable: true,
             fill_body: true,
             title_bar: true,
+            frame: None,
+            width: None,
             order: None,
             anchor: None,
             default_pos: None,
@@ -311,26 +299,78 @@ impl<'a> FloaterOpts<'a> {
         }
     }
 
-    /// Centered, auto-sized, non-resizable confirm prompt in the foreground —
-    /// shared by delete/overwrite/replace confirms. The titlebar close clears
-    /// `*open`; callers treat that like an explicit Cancel.
-    pub(crate) fn confirm(title: &str, open: &'a mut bool) -> Self {
+    /// Centered, auto-sized, non-resizable dialog with no close control —
+    /// the caller decides when it goes away (record modals).
+    pub(crate) fn fixed(title: impl Into<egui::WidgetText>, id: egui::Id) -> Self {
         Self {
             title: title.into(),
-            id: egui::Id::new(("sqyre_confirm", title)),
-            open,
+            id,
+            open: None,
             min_size: None,
             default_size: None,
             collapsible: false,
             resizable: false,
             fill_body: false,
             title_bar: true,
-            order: Some(egui::Order::Foreground),
+            frame: None,
+            width: None,
+            order: None,
             anchor: Some((egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)),
             default_pos: None,
             max_size: None,
             escape_closes: false,
         }
+    }
+
+    /// [`Self::fixed`] confirm prompt in the foreground — shared by
+    /// delete/overwrite/replace confirms. The titlebar close clears `*open`;
+    /// callers treat that like an explicit Cancel.
+    pub(crate) fn confirm(title: &str, open: &'a mut bool) -> Self {
+        let mut opts = Self::fixed(title, egui::Id::new(("sqyre_confirm", title)));
+        opts.open = Some(open);
+        opts.order(egui::Order::Foreground)
+    }
+
+    /// Popup-style floater: no title bar, popup frame.
+    pub(crate) fn popup(self, ctx: &egui::Context) -> Self {
+        let mut opts = self.title_bar(false);
+        opts.frame = Some(crate::theme::popup_frame_ctx(ctx));
+        opts
+    }
+
+    pub(crate) fn title_bar(mut self, title_bar: bool) -> Self {
+        self.title_bar = title_bar;
+        self
+    }
+
+    pub(crate) fn resizable(mut self, resizable: bool) -> Self {
+        self.resizable = resizable;
+        self
+    }
+
+    pub(crate) fn fill_body(mut self, fill_body: bool) -> Self {
+        self.fill_body = fill_body;
+        self
+    }
+
+    pub(crate) fn min_size(mut self, size: [f32; 2]) -> Self {
+        self.min_size = Some(size);
+        self
+    }
+
+    pub(crate) fn default_size(mut self, size: [f32; 2]) -> Self {
+        self.default_size = Some(size);
+        self
+    }
+
+    pub(crate) fn anchor(mut self, align: egui::Align2, offset: egui::Vec2) -> Self {
+        self.anchor = Some((align, offset));
+        self
+    }
+
+    pub(crate) fn width(mut self, width: f32) -> Self {
+        self.width = Some(width);
+        self
     }
 
     pub(crate) fn collapsible(mut self, collapsible: bool) -> Self {
@@ -359,11 +399,14 @@ impl<'a> FloaterOpts<'a> {
     }
 }
 
-/// Constrained floating window: `fit_dialog_popup` + optional [`fill_resize_body`] / Esc.
-///
-/// Prefer this over hand-rolling `Window::new` + fit + fill for panel floaters.
-/// Leave specialized chrome (command palette, chord record, tip shells) on the
-/// lower-level helpers.
+/// The one floating-window entry point: a Window kept inside
+/// [`dialog_constrain_rect`] (rescaled on viewport resize), plus optional
+/// [`fill_resize_body`] / Esc. Raw `egui::Window::new` is disallowed
+/// elsewhere (`clippy.toml`).
+#[expect(
+    clippy::disallowed_methods,
+    reason = "show_floater is the floating-window primitive"
+)]
 pub(crate) fn show_floater(
     ctx: &egui::Context,
     opts: FloaterOpts<'_>,
@@ -379,6 +422,8 @@ pub(crate) fn show_floater(
         resizable,
         fill_body,
         title_bar,
+        frame,
+        width,
         order,
         anchor,
         default_pos,
@@ -386,12 +431,18 @@ pub(crate) fn show_floater(
         escape_closes,
     } = opts;
 
-    let mut open_flag = *open;
+    let mut open_flag = open.as_deref().copied().unwrap_or(true);
     let mut window = egui::Window::new(title)
-        .open(&mut open_flag)
         .collapsible(collapsible)
         .resizable(resizable)
         .title_bar(title_bar);
+    if open.is_some() {
+        window = window.open(&mut open_flag);
+    }
+    if let Some(frame) = frame {
+        window = window.frame(frame);
+    }
+
     if let Some(size) = default_size {
         window = window.default_size(size);
     }
@@ -408,7 +459,10 @@ pub(crate) fn show_floater(
         window = window.default_pos(pos);
     }
 
-    let mut window = fit_dialog_popup(window, ctx, id);
+    let mut window = fit_dialog(window, ctx, id);
+    if let Some(w) = width {
+        window = window.min_width(w).max_width(w);
+    }
     if let (Some(max), None) = (max_size, pending_viewport_scale(ctx)) {
         window = window.max_size(max);
     }
@@ -423,7 +477,9 @@ pub(crate) fn show_floater(
             escaped = consume_escape(ui);
         }
     });
-    *open = open_flag && !escaped;
+    if let Some(open) = open {
+        *open = open_flag && !escaped;
+    }
 }
 
 #[cfg(test)]
@@ -433,6 +489,7 @@ mod tests {
 
     #[test]
     fn consume_escape_only_in_top_window() {
+        #[expect(clippy::disallowed_methods, reason = "bare windows stack test layers")]
         fn frame(ctx: &egui::Context, input: RawInput) -> (bool, bool) {
             let mut hits = (false, false);
             ctx.run_ui(input, |ui| {
@@ -610,19 +667,15 @@ mod tests {
             };
             ctx.run_ui(input, |ui| {
                 let ctx = ui.ctx().clone();
-                fit_dialog_popup(
-                    egui::Window::new("dlg")
-                        .resizable(true)
-                        .default_size([420.0, 320.0]),
+                let mut open = true;
+                show_floater(
                     &ctx,
-                    id,
-                )
-                .show(&ctx, |ui| {
-                    fill_resize_body(ui, |ui| {
+                    FloaterOpts::panel("dlg", id, &mut open, [100.0, 100.0], [420.0, 320.0]),
+                    |ui| {
                         ui.set_min_width(ui.available_width());
                         ui.label("body");
-                    });
-                });
+                    },
+                );
             })
             .drop_without_applying_deltas();
             let w = ctx.memory(|m| m.area_rect(id).map(|r| r.width()).unwrap_or(f32::NAN));

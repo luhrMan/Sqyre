@@ -159,98 +159,90 @@ impl CommandPaletteUi {
             .clamp(crate::layout::FLOATER_MIN_PALETTE[0], MAX_WIDTH)
             .min(constrain.width());
         let top = (constrain.height() * TOP_FRACTION).clamp(MIN_TOP, MAX_TOP);
-        let mut open = self.open;
-        crate::layout::fit_dialog_popup(
-            egui::Window::new("Command palette")
-                .title_bar(false)
-                .collapsible(false)
-                .resizable(false)
-                .anchor(egui::Align2::CENTER_TOP, [0.0, top])
-                .order(egui::Order::Foreground)
-                .open(&mut open),
+        crate::layout::show_floater(
             ctx,
-            egui::Id::new(WINDOW_ID),
-        )
-        .min_width(width)
-        .max_width(width)
-        .show(ctx, |ui| {
-            if crate::widgets::consume_escape(ui) {
-                close = true;
-                return;
-            }
+            crate::layout::FloaterOpts::fixed("Command palette", egui::Id::new(WINDOW_ID))
+                .title_bar(false)
+                .anchor(egui::Align2::CENTER_TOP, egui::vec2(0.0, top))
+                .order(egui::Order::Foreground)
+                .width(width),
+            |ui| {
+                if crate::widgets::consume_escape(ui) {
+                    close = true;
+                    return;
+                }
 
-            let search_out = crate::widgets::search_field(
-                ui,
-                &mut self.query,
-                crate::widgets::SearchFieldOpts {
-                    hint: "Add action, open macro, new item…",
-                    focus_id: None,
-                    clearable: false,
-                    stable_id: None,
-                    trailing: None,
-                },
-            );
-            if self.focus_search {
-                search_out.response.request_focus();
-                self.focus_search = false;
-            }
-            query_changed = search_out.changed;
-            crate::layout::section_separator(ui);
+                let search_out = crate::widgets::search_field(
+                    ui,
+                    &mut self.query,
+                    crate::widgets::SearchFieldOpts {
+                        hint: "Add action, open macro, new item…",
+                        focus_id: None,
+                        clearable: false,
+                        stable_id: None,
+                        trailing: None,
+                    },
+                );
+                if self.focus_search {
+                    search_out.response.request_focus();
+                    self.focus_search = false;
+                }
+                query_changed = search_out.changed;
+                crate::layout::section_separator(ui);
 
-            let filtered = filter_ranked(&self.query, commands);
-            if query_changed {
-                self.selected = 0;
-                self.scroll_selected = true;
-            }
-            if filtered.is_empty() {
-                crate::widgets::list_vacancy(ui, &self.query, 0, "commands");
-                return;
-            }
-            let row_h = crate::layout::metrics::list_row_height(ui);
-            let rows_shown = filtered.len().min(MAX_VISIBLE_ROWS) as f32;
-            let screen_room = crate::layout::dialog_constrain_rect(ui.ctx()).bottom()
-                - ui.cursor().top()
-                - ui.spacing().window_margin.bottomf();
-            let list_h = (rows_shown * row_h).min(screen_room.max(row_h));
-            let list_w = crate::layout::visible_width(ui);
-            // Ranked order is the palette's own: rows are pre-matched.
-            let rows: Vec<crate::layout::ListRow<usize>> = filtered
-                .iter()
-                .enumerate()
-                .map(|(i, item)| {
-                    crate::layout::ListRow::new(i, item.title.clone())
-                        .trailing(item.hint.clone())
-                        .matched(true)
-                })
-                .collect();
-            let selected = self.selected.min(filtered.len() - 1);
-            let scroll = std::mem::take(&mut self.scroll_selected);
-            let out = ui
-                .allocate_ui(egui::vec2(list_w.max(1.0), list_h.max(1.0)), |ui| {
-                    crate::layout::ListView::<usize>::new(
-                        egui::Id::new(WINDOW_ID).with("list"),
-                        "commands",
-                    )
-                    .order(crate::layout::ListOrder::Given)
-                    .query(&self.query)
-                    .selected(Some(selected))
-                    .keys(true)
-                    .scroll_to_selected(scroll)
-                    .row_leading(|ui, &i, _| paint_command_icon(ui, &filtered[i].icon))
-                    .show(ui, &rows)
-                })
-                .inner;
-            // A click or Enter runs; arrows only move the selection.
-            if let Some(i) = out.clicked.or(out.activated) {
-                run = Some(filtered[i].kind.clone());
-            } else if let Some(i) = out.selected {
-                self.selected = i;
-            }
-        });
+                let filtered = filter_ranked(&self.query, commands);
+                if query_changed {
+                    self.selected = 0;
+                    self.scroll_selected = true;
+                }
+                if filtered.is_empty() {
+                    crate::widgets::list_vacancy(ui, &self.query, 0, "commands");
+                    return;
+                }
+                let row_h = crate::layout::metrics::list_row_height(ui);
+                let rows_shown = filtered.len().min(MAX_VISIBLE_ROWS) as f32;
+                let screen_room = crate::layout::dialog_constrain_rect(ui.ctx()).bottom()
+                    - ui.cursor().top()
+                    - ui.spacing().window_margin.bottomf();
+                let list_h = (rows_shown * row_h).min(screen_room.max(row_h));
+                let list_w = crate::layout::visible_width(ui);
+                // Ranked order is the palette's own: rows are pre-matched.
+                let rows: Vec<crate::layout::ListRow<usize>> = filtered
+                    .iter()
+                    .enumerate()
+                    .map(|(i, item)| {
+                        crate::layout::ListRow::new(i, item.title.clone())
+                            .trailing(item.hint.clone())
+                            .matched(true)
+                    })
+                    .collect();
+                let selected = self.selected.min(filtered.len() - 1);
+                let scroll = std::mem::take(&mut self.scroll_selected);
+                let out = ui
+                    .allocate_ui(egui::vec2(list_w.max(1.0), list_h.max(1.0)), |ui| {
+                        crate::layout::ListView::<usize>::new(
+                            egui::Id::new(WINDOW_ID).with("list"),
+                            "commands",
+                        )
+                        .order(crate::layout::ListOrder::Given)
+                        .query(&self.query)
+                        .selected(Some(selected))
+                        .keys(true)
+                        .scroll_to_selected(scroll)
+                        .row_leading(|ui, &i, _| paint_command_icon(ui, &filtered[i].icon))
+                        .show(ui, &rows)
+                    })
+                    .inner;
+                // A click or Enter runs; arrows only move the selection.
+                if let Some(i) = out.clicked.or(out.activated) {
+                    run = Some(filtered[i].kind.clone());
+                } else if let Some(i) = out.selected {
+                    self.selected = i;
+                }
+            },
+        );
         if close || run.is_some() {
             self.close();
-        } else {
-            self.open = open;
         }
         run
     }
