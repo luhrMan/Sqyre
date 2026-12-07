@@ -10,15 +10,14 @@ Every selectable list in Sqyre (macro list, Data Editor entities / programs /
 overlay buttons, Settings sections, Data Editor tabs, picker lists, command
 palette, add-action, variables, run prompt, action logs, coordinate lists) is
 built from one `sqyre_ui::layout::ListView` constructor, so filtering, grouping,
-selection, keyboard navigation, scroll-into-view, row chrome, context menus,
-drag-and-drop and empty states look and behave the same everywhere. The same
-constructor renders trees (the macro action tree, tag folders, program groups),
-so lists and trees share one implementation.
+selection, keyboard navigation, scroll-into-view, row chrome, context menus and
+empty states look and behave the same everywhere. The same constructor renders
+grouped trees (tag folders, program groups).
 
 ## Rules (proposed)
 
 - **Built on `egui_ltreeview`.** `ListView` is a Sqyre wrapper over
-  `egui_ltreeview` (leaves, directories, drag-and-drop, keyboard, selection);
+  `egui_ltreeview` (leaves, directories, keyboard, selection);
   callers never use `egui_ltreeview` directly.
 - **One constructor.** A list is `ListView::new(id)` plus options, shown with
   `.show(ui, rows)`; it returns one `ListResponse` (clicked / activated / menu
@@ -47,19 +46,10 @@ so lists and trees share one implementation.
   lasts for the session only; it is not saved to settings.
 - **Catch-all group.** A list may collect rows without a group under a trailing
   named group (macro list: "Untagged").
-- **Group headers have menus.** A group header may carry its own context menu
-  (e.g. "Rename tag" on a macro tag folder, "Delete program" on a Data Editor
-  program group).
-- **Shared drag-and-drop.** A list may allow dragging rows to reorder and to drop
-  into a group; the list reports a move (row, target group, position) and the
-  caller applies it. The action tree's drag rules
-  ([action-row-drag.md](action-row-drag.md), [action-tree-drop.md](action-tree-drop.md))
-  run on the same mechanism.
-- **One selection model.** The caller owns the selection by key. Lists are
-  single-select by default; a list may opt into ctrl / shift multi-select
-  (`multi_select(true)`, the action tree). The last selected key is the primary:
-  it anchors keys and scrolls into view once when the selection changes from
-  outside the list (keyboard, command, navigation) — never on every frame.
+- **One selection model.** The caller owns a single selected key. Lists are
+  single-select; the selected key anchors keys and scrolls into view once when
+  it changes from outside the list (keyboard, command, navigation) — never on
+  every frame.
 - **Keyboard.** ↑/↓ move selection, Enter activates, Esc clears the search, then
   leaves the list ([focus-layers.md](focus-layers.md)). Same keys in every list
   that has keyboard focus.
@@ -74,11 +64,9 @@ so lists and trees share one implementation.
   Log entries are rows (thumbnail, click opens the zoom view, sections are
   groups); the item-card gallery stays a responsive grid.
 - **The action tree stays on `egui_ltreeview`** with its own chrome (pills, run
-  highlight, swipe), Else folders and drop rules. It shares `ListView`'s base:
-  multi-select, drag and arrow keys come from `egui_ltreeview` for both. The
-  drop mapping differs by target (`ListDrop` vs the domain `InsertSlot`, in
-  `sqyre_ui::tree::dnd`), and the tip-covered-row Ctrl / Shift select has one
-  caller, so neither is extracted.
+  highlight, swipe), Else folders, multi-select, drag-and-drop and drop rules
+  (`sqyre_ui::tree`). `ListView` has no multi-select, drag or group header
+  menus until a list needs them.
 - **No list popups.** Pickers (macro / window / point / search area / items /
   cells) paint in the visible page's right panel; see [app-shell.md](app-shell.md).
   Add-action is a tile grid in the macro page's right panel.
@@ -93,9 +81,6 @@ so lists and trees share one implementation.
   `Test: crates/sqyre-ui/src/layout/list_view.rs::arrow_down_moves_selection_in_painted_order`
 - the one where collapse-all runs → rows inside closed groups are skipped by keys
   `Test: crates/sqyre-ui/src/layout/list_view.rs::collapse_all_closes_groups_and_hides_rows_from_keys`
-- the one where a multi-select list gets ↓ → the selection collapses to the next
-  row after the primary
-  `Test: crates/sqyre-ui/src/layout/list_view.rs::multi_select_list_keeps_caller_selection_and_keys_collapse_to_one`
 
 - the one where the macro list is filtered by "bo" → only matching macros show,
   tag folders without matches are hidden, folders with matches are open
@@ -139,16 +124,16 @@ so lists and trees share one implementation.
 ### Resolved (first round)
 
 - Row height → two sizes (compact text, thumbnail).
-- Multi-select → single by default; opt-in multi-select (action tree keeps it).
+- Multi-select → single only; the action tree keeps its own multi-select.
 - Group open / closed persistence → session only.
-- Drag → shared drag-and-drop; lists and trees share one implementation.
+- Drag → not in `ListView`; the action tree keeps its own drag-and-drop.
 - Command palette → `ListView`.
 - Action logs → `ListView`.
-- Group header menus → yes.
+- Group header menus → removed while no list used them (2026-12-06); add back with the first caller.
 - Search placement → side panel top bar; popups are deprecated into the right
   side panel.
-- Foundation → `ListView` wraps `egui_ltreeview`; the action tree moves onto the
-  same wrapper.
+- Foundation → `ListView` wraps `egui_ltreeview`; the action tree stays on
+  `egui_ltreeview` directly.
 
 ## Out of scope
 
