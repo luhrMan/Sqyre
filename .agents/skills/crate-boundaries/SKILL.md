@@ -37,7 +37,7 @@ Already-extracted app hosts—compose these rather than flattening them back ont
 | Type | Owns |
 |------|------|
 | `MacroListPanel` | Left macro-list open/filter/delete-confirm |
-| `ViewportScaleState` | Main-viewport size tracker and one-frame dialog scale event |
+| `layout::sync_viewport_scale` | Main-viewport size tracker on the egui context; dialogs read the one-frame scale event there, not through parameters |
 | `paint_metrics` | Shared row/pill sizing used by `tree_chrome` and `var_pills` without a cycle |
 
 Treat a multi-thousand-line file or a type imported by unrelated modules as a signal to extract before adding. A hub split is one concern: update all call sites in that change and leave no shims.
