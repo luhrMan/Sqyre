@@ -477,6 +477,7 @@ impl SqyreApp {
             let program = crate::hotkey_focus_tags::focused_editor_program(
                 sqyre_persist::CatalogView::from(&self.workspace.catalog),
                 hint.as_ref(),
+                || sqyre_capture::get_active_window().ok().flatten(),
             );
             self.data_editor.set_focused_program_hint(program);
         }

@@ -131,20 +131,18 @@ pub(crate) fn find_focused_program(
 ///
 /// Prefer `hint` (e.g. overlay `last_foreign`) so Sqyre-owned focus after a hub
 /// click still targets the game. Falls back to the OS active window when it is
-/// a foreign client.
+/// a foreign client; `active_window` reads it (only called when the hint does
+/// not qualify).
 pub(crate) fn focused_editor_program(
     catalog: CatalogView<'_>,
     hint: Option<&WindowInfo>,
+    active_window: impl FnOnce() -> Option<WindowInfo>,
 ) -> Option<String> {
+    let foreign = |w: &WindowInfo| !window_is_our_process(w) && !window_is_transient_shell_focus(w);
     let win = hint
-        .filter(|w| !window_is_our_process(w) && !window_is_transient_shell_focus(w))
+        .filter(|w| foreign(w))
         .cloned()
-        .or_else(|| {
-            get_active_window()
-                .ok()
-                .flatten()
-                .filter(|w| !window_is_our_process(w) && !window_is_transient_shell_focus(w))
-        })?;
+        .or_else(|| active_window().filter(|w| foreign(w)))?;
     find_focused_program(catalog, &win).map(|(name, _)| name)
 }
 
@@ -167,7 +165,7 @@ mod tests {
                 .unwrap_or_else(|| "/bin/sqyre".into()),
             icon: None,
         };
-        assert!(focused_editor_program(CatalogView::from(&cat), Some(&ours)).is_none());
+        assert!(focused_editor_program(CatalogView::from(&cat), Some(&ours), || None).is_none());
         let game = WindowInfo {
             title: "Game".into(),
             process_name: "game".into(),
@@ -175,7 +173,7 @@ mod tests {
             icon: None,
         };
         assert_eq!(
-            focused_editor_program(CatalogView::from(&cat), Some(&game)).as_deref(),
+            focused_editor_program(CatalogView::from(&cat), Some(&game), || None).as_deref(),
             Some("Game")
         );
     }
