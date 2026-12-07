@@ -88,13 +88,12 @@ mod tests {
     fn list_row_height_tracks_interact_size() {
         let ctx = egui::Context::default();
         crate::theme::apply(&ctx);
-        let mut got = f32::NAN;
         let out = ctx.run_ui(egui::RawInput::default(), |ui| {
-            got = list_row_height(ui);
+            let got = list_row_height(ui);
             assert_eq!(got, ui.spacing().interact_size.y);
-            assert_eq!(got, 18.0);
+            // `theme::apply` keeps the control row as tall as a button.
+            assert_eq!(got, crate::widgets::icon_btn_side(ui));
         });
         out.drop_without_applying_deltas();
-        assert_eq!(got, 18.0);
     }
 }

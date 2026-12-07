@@ -38,10 +38,13 @@ pub(crate) fn dark_visuals() -> Visuals {
 /// Lock dark mode and install Sqyre visuals.
 ///
 /// Spacing customs removed: egui defaults own `item_spacing`, `button_padding`,
-/// margins, scroll style, and panel spacing.
+/// margins, scroll style, and panel spacing. The one exception is the control
+/// row height, kept equal to the button height
+/// ([`crate::widgets::install_control_row_height`]).
 pub fn apply(ctx: &egui::Context) {
     ctx.set_theme(egui::ThemePreference::Dark);
     ctx.set_visuals_of(egui::Theme::Dark, dark_visuals());
+    crate::widgets::install_control_row_height(ctx);
 }
 
 /// `Frame::popup` with egui default inner margin — the one popup chrome frame.

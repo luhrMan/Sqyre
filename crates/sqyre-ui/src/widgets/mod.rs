@@ -52,7 +52,7 @@ pub(crate) use tags::{tag_chip_editor, tag_chip_list, tag_draft_editor, TagChipO
 
 pub(crate) use nav::{sqyre_frameless_button, sqyre_frameless_button_selected};
 
-pub(crate) use button::{Button, ButtonTone};
+pub(crate) use button::{install_control_row_height, Button, ButtonTone};
 pub(crate) use button_rows::{
     confirm_cancel_row, confirm_choice_row, consume_escape, dismiss_row, right_button_row,
     save_row, ConfirmCancel, ConfirmChoice, ConfirmKind,

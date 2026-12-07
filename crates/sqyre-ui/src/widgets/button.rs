@@ -238,6 +238,30 @@ fn chrome(
     }
 }
 
+/// Keep egui's control row (`spacing.interact_size.y`) as tall as a button,
+/// so `ui.horizontal` rows, checkboxes, and combos line up with buttons and
+/// entry boxes. Runs at the start of every pass: [`icon_btn_side`] follows
+/// the live font metrics, which change with Font size and zoom. Registering
+/// twice is a no-op.
+pub(crate) fn install_control_row_height(ctx: &egui::Context) {
+    let flag = egui::Id::new("sqyre_control_row_height_installed");
+    if ctx.data(|d| d.get_temp::<bool>(flag)).unwrap_or(false) {
+        return;
+    }
+    ctx.data_mut(|d| d.insert_temp(flag, true));
+    ctx.on_begin_pass(
+        "sqyre_control_row_height",
+        std::sync::Arc::new(|ui: &mut egui::Ui| {
+            let side = icon_btn_side(ui);
+            if ui.ctx().global_style().spacing.interact_size.y != side {
+                ui.ctx()
+                    .all_styles_mut(|style| style.spacing.interact_size.y = side);
+            }
+            ui.spacing_mut().interact_size.y = side;
+        }),
+    );
+}
+
 /// Hover / press chrome of a bare button, for custom-painted hit targets.
 pub(crate) fn paint_bare_chrome(ui: &egui::Ui, rect: egui::Rect, response: &egui::Response) {
     if let Some((fill, stroke)) = chrome(ui, response, ButtonFrame::Bare, false) {
