@@ -120,7 +120,7 @@ pub fn right_panel(macro_right: MacroRight) -> sqyre_ui::layout::PanelSlots<'sta
             }
         }),
         MacroRight::AddAction => PanelSlots::middle(|ui: &mut egui::Ui, app: &mut SqyreApp| {
-            if let Some(action) = app.paint_add_action_right(ui) {
+            if let Some(action) = paint_add_action_right(app, ui) {
                 let anchor = ui
                     .ctx()
                     .pointer_interact_pos()
@@ -130,6 +130,64 @@ pub fn right_panel(macro_right: MacroRight) -> sqyre_ui::layout::PanelSlots<'sta
         }),
     }
 }
+
+/// Add Action tiles in the right panel; persists edited type defaults.
+fn paint_add_action_right(app: &mut SqyreApp, ui: &mut egui::Ui) -> Option<sqyre_domain::Action> {
+    use sqyre_ui::paint_ctx::{CatalogPaint, RecordBridges, TipUiCtx};
+    use sqyre_ui::vars::VarTheme;
+
+    let catalog = CatalogView::from(&app.workspace.catalog);
+    let macros: Vec<(String, Vec<String>)> = app
+        .workspace
+        .macros
+        .iter()
+        .map(|m| (m.name.clone(), m.tags.clone()))
+        .collect();
+    let known_vars = if app.workspace.macros.is_empty() {
+        sqyre_domain::KnownVariableNames::default()
+    } else {
+        let idx = app
+            .workspace
+            .selected_macro
+            .min(app.workspace.macros.len() - 1);
+        app.tree
+            .known_vars_cached(&app.workspace.macros[idx])
+            .clone()
+    };
+    let mut defaults_to_persist = false;
+    let is_dark = ui.ctx().global_style().visuals.dark_mode;
+    let pending = app.viewport_scale.pending;
+    let mut tip = TipUiCtx {
+        paint: CatalogPaint {
+            catalog,
+            icons: &mut app.assets.icon_cache,
+            previews: &mut app.assets.preview_tooltips,
+        },
+        theme: VarTheme {
+            known_vars: &known_vars,
+            is_dark,
+        },
+        bridges: RecordBridges {
+            key_record: &mut app.key_record,
+            hotkey_record: &mut app.hotkey_record,
+            macro_hotkeys: &app.run_session.macro_hotkeys,
+            screen_click: &app.hotkey.screen_click,
+        },
+        pending_scale: pending.as_ref(),
+    };
+    let picked = app.add_action_picker.paint(ui, &mut tip, &macros, |_| {
+        defaults_to_persist = true;
+    });
+    if defaults_to_persist {
+        app.add_action_picker
+            .store_into_settings(app.settings_ui.settings_mut());
+        if let Err(e) = app.settings_ui.save_settings() {
+            sqyre_ui::log::warn(format!("save action defaults: {e}"));
+        }
+    }
+    picked
+}
+
 
 /// Apply what the macro list asked for.
 fn apply_macro_list(app: &mut SqyreApp, intent: MacroListIntent) {

@@ -1008,7 +1008,7 @@ impl eframe::App for SqyreApp {
         // The root Ui spans the whole viewport, including Android's system bars.
         let content = ui.ctx().content_rect();
         ui.scope_builder(egui::UiBuilder::new().max_rect(content), |ui| {
-            self.show_panels(ui);
+            app_shell::show_panels(self, ui);
         });
 
         // After tips/panels paint so tooltip preview outlines apply this frame.
@@ -1061,73 +1061,6 @@ impl eframe::App for SqyreApp {
         } else {
             [0.0, 0.0, 0.0, 0.0]
         }
-    }
-}
-
-impl SqyreApp {
-    /// Top bar, push side panels, central surface, floating chrome.
-    fn show_panels(&mut self, ui: &mut egui::Ui) {
-        app_shell::show_panels(self, ui);
-    }
-
-    /// Add Action picker body + floating defaults tips for the Main right panel.
-    pub(crate) fn paint_add_action_right(
-        &mut self,
-        ui: &mut egui::Ui,
-    ) -> Option<sqyre_domain::Action> {
-        use sqyre_ui::paint_ctx::{CatalogPaint, RecordBridges, TipUiCtx};
-        use sqyre_ui::vars::VarTheme;
-
-        let catalog = CatalogView::from(&self.workspace.catalog);
-        let macros: Vec<(String, Vec<String>)> = self
-            .workspace
-            .macros
-            .iter()
-            .map(|m| (m.name.clone(), m.tags.clone()))
-            .collect();
-        let known_vars = if self.workspace.macros.is_empty() {
-            sqyre_domain::KnownVariableNames::default()
-        } else {
-            let idx = self
-                .workspace
-                .selected_macro
-                .min(self.workspace.macros.len() - 1);
-            self.tree
-                .known_vars_cached(&self.workspace.macros[idx])
-                .clone()
-        };
-        let mut defaults_to_persist = false;
-        let is_dark = ui.ctx().global_style().visuals.dark_mode;
-        let pending = self.viewport_scale.pending;
-        let mut tip = TipUiCtx {
-            paint: CatalogPaint {
-                catalog,
-                icons: &mut self.assets.icon_cache,
-                previews: &mut self.assets.preview_tooltips,
-            },
-            theme: VarTheme {
-                known_vars: &known_vars,
-                is_dark,
-            },
-            bridges: RecordBridges {
-                key_record: &mut self.key_record,
-                hotkey_record: &mut self.hotkey_record,
-                macro_hotkeys: &self.run_session.macro_hotkeys,
-                screen_click: &self.hotkey.screen_click,
-            },
-            pending_scale: pending.as_ref(),
-        };
-        let picked = self.add_action_picker.paint(ui, &mut tip, &macros, |_| {
-            defaults_to_persist = true;
-        });
-        if defaults_to_persist {
-            self.add_action_picker
-                .store_into_settings(self.settings_ui.settings_mut());
-            if let Err(e) = self.settings_ui.save_settings() {
-                sqyre_ui::log::warn(format!("save action defaults: {e}"));
-            }
-        }
-        picked
     }
 }
 
