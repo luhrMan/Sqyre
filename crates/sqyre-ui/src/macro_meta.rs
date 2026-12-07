@@ -271,19 +271,11 @@ impl MacroMetaUi {
         }
 
         let mut out = MetaMutations::default();
-        // Footer float sits at the bottom-right — prefer above the icon.
-        egui::Popup::from_response(&resp)
-            .id(egui::Id::new("macro_delay_popup"))
-            .kind(egui::PopupKind::Popup)
-            .align(egui::RectAlign::TOP_END)
-            .align_alternatives(&[
-                egui::RectAlign::TOP_START,
-                egui::RectAlign::TOP,
-                egui::RectAlign::LEFT_END,
-            ])
-            .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
-            .open_bool(&mut self.delay_open)
-            .show(|ui| {
+        crate::widgets::button_popup(
+            &resp,
+            egui::Id::new("macro_delay_popup"),
+            &mut self.delay_open,
+            |ui| {
                 ui.add_enabled_ui(enabled, |ui| {
                     if delay_row(
                         ui,
@@ -313,7 +305,8 @@ impl MacroMetaUi {
                         out.persist = true;
                     }
                 });
-            });
+            },
+        );
         out
     }
 

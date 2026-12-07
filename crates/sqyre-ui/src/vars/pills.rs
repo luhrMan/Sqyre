@@ -3,8 +3,7 @@
 use crate::model::{action_pastel_color, nested_var_ref_color, SummaryPill};
 use egui::text_selection::CCursorRange;
 use egui::{
-    self, text::CCursor, text_edit::TextEditState, Color32, Key, Modifiers, PopupCloseBehavior,
-    RectAlign, Sense, Stroke, Vec2,
+    self, text::CCursor, text_edit::TextEditState, Color32, Key, Modifiers, Sense, Stroke, Vec2,
 };
 use sqyre_domain::{is_known_variable, KnownVariableNames};
 use sqyre_validate::EntryValidation;
@@ -465,37 +464,6 @@ pub(crate) struct AutocompleteKeys {
     dismiss: bool,
 }
 
-/// Shared suggestion-popup chrome; callers retain token grammar, key routing,
-/// suggestion filtering, and row content. A leaf popup needs no nested registration.
-pub(crate) fn show_autocomplete_popup(
-    response: &egui::Response,
-    id: egui::Id,
-    popup_width: f32,
-    max_height: f32,
-    add_suggestions: impl FnOnce(&mut egui::Ui),
-) {
-    egui::Popup::from_response(response)
-        .id(id)
-        .open(true)
-        .align(RectAlign::BOTTOM_START)
-        .close_behavior(PopupCloseBehavior::CloseOnClickOutside)
-        .width(popup_width)
-        .show(|ui| {
-            ui.set_min_width(popup_width);
-            ui.set_max_height(max_height);
-            crate::layout::sqyre_scroll_area(
-                crate::layout::ScrollAxis::Both,
-                crate::layout::DragScroll::Never,
-            )
-            .max_width((popup_width).max(1.0))
-            .max_height((max_height).max(1.0))
-            .show(ui, |ui| {
-                ui.set_max_width(popup_width);
-                add_suggestions(ui);
-            });
-        });
-}
-
 /// `{` popup anchored to an already-shown TextEdit (`response`, `id`) —
 /// shared by [`var_ref_text_edit`] and overlaid editors like preview coord
 /// chips that place the widget manually. `${` does not open variable completion.
@@ -571,25 +539,19 @@ pub(crate) fn show_var_ref_autocomplete(
         .data_mut(|d| d.insert_temp(ac_id.with("open"), true));
 
     let popup_width = response.rect.width().max(160.0);
-    show_autocomplete_popup(
-        response,
-        ac_id.with("popup"),
-        popup_width,
-        crate::layout::SUGGEST_POPUP_MAX_H,
-        |ui| {
-            for (i, name) in suggestions.iter().enumerate() {
-                let selected = i == nav.selected;
-                let label = format_ref_insertion(name);
-                let resp = ui.selectable_label(selected, egui::RichText::new(label).monospace());
-                if resp.clicked() {
-                    chosen = Some(name.clone());
-                }
-                if selected {
-                    resp.scroll_to_me(None);
-                }
+    crate::widgets::suggestion_list_popup(response, ac_id.with("popup"), popup_width, |ui| {
+        for (i, name) in suggestions.iter().enumerate() {
+            let selected = i == nav.selected;
+            let label = format_ref_insertion(name);
+            let resp = ui.selectable_label(selected, egui::RichText::new(label).monospace());
+            if resp.clicked() {
+                chosen = Some(name.clone());
             }
-        },
-    );
+            if selected {
+                resp.scroll_to_me(None);
+            }
+        }
+    });
 
     if let Some(name) = chosen {
         let new_cursor = apply_var_completion(value, incomplete.start_char, cursor_char, &name);

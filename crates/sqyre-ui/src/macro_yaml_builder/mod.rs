@@ -11,9 +11,7 @@ use context::{
     INDENT,
 };
 use egui::text_selection::CCursorRange;
-use egui::{
-    self, text::CCursor, text_edit::TextEditState, Key, Modifiers, PopupCloseBehavior, RectAlign,
-};
+use egui::{self, text::CCursor, text_edit::TextEditState, Key, Modifiers};
 use sqyre_domain::{
     action_type_label, blank_action, Action, Macro, PROGRAM_DELIMITER, WIRE_TYPE_KEYS,
 };
@@ -28,7 +26,6 @@ const AC_LIMIT: usize = 24;
 const SAVE_DEBOUNCE_SECS: f64 = 0.75;
 const VALIDATE_DEBOUNCE_SECS: f64 = 0.35;
 /// Autocomplete popup size budget (points).
-const AC_POPUP_MAX_H: f32 = crate::layout::SUGGEST_POPUP_MAX_H;
 const AC_POPUP_MAX_W: f32 = 320.0;
 
 /// Outcome from one frame of the builder modal.
@@ -842,54 +839,48 @@ fn yaml_text_edit(
 
     let popup_w = AC_POPUP_MAX_W;
     let popup_id = ac_id.with("popup");
-    // Lock alignment: flipping TOP/BOTTOM each frame when height is still settling
-    // is what makes short lists flicker.
-    egui::Popup::new(
+    crate::widgets::suggestion_popup(
+        ui.ctx(),
         popup_id,
-        ui.ctx().clone(),
         anchor_rect,
         output.response.layer_id,
-    )
-    .align(RectAlign::BOTTOM_START)
-    .align_alternatives(&[])
-    .gap(4.0)
-    .close_behavior(PopupCloseBehavior::IgnoreClicks)
-    .width(popup_w)
-    .open(true)
-    .show(|ui| {
-        ui.set_width(popup_w);
-        // Avoid ScrollArea for short lists — auto_shrink + scroll_to_me thrash
-        // the popup size every frame when content fits without scrolling.
-        let needs_scroll = filtered.len() > 8;
-        let mut paint_rows = |ui: &mut egui::Ui| {
-            for (i, s) in filtered.iter().enumerate() {
-                let selected = i == st.selected;
-                let label = format!("{}  —  {}", s.label, s.hint);
-                let resp = ui.selectable_label(selected, egui::RichText::new(label).monospace());
-                if selected && selection_moved && needs_scroll {
-                    resp.scroll_to_me(None);
+        popup_w,
+        |ui| {
+            ui.set_width(popup_w);
+            // Avoid ScrollArea for short lists — auto_shrink + scroll_to_me thrash
+            // the popup size every frame when content fits without scrolling.
+            let needs_scroll = filtered.len() > 8;
+            let mut paint_rows = |ui: &mut egui::Ui| {
+                for (i, s) in filtered.iter().enumerate() {
+                    let selected = i == st.selected;
+                    let label = format!("{}  —  {}", s.label, s.hint);
+                    let resp =
+                        ui.selectable_label(selected, egui::RichText::new(label).monospace());
+                    if selected && selection_moved && needs_scroll {
+                        resp.scroll_to_me(None);
+                    }
+                    if resp.clicked() {
+                        chosen = Some(s.clone());
+                    }
                 }
-                if resp.clicked() {
-                    chosen = Some(s.clone());
-                }
-            }
-        };
-        if needs_scroll {
-            let popup_h = AC_POPUP_MAX_H;
-            crate::layout::sqyre_scroll_area(
-                crate::layout::ScrollAxis::Both,
-                crate::layout::DragScroll::Never,
-            )
-            .max_width((popup_w).max(1.0))
-            .max_height((popup_h).max(1.0))
-            .show(ui, |ui| {
-                crate::layout::enable_dense_row_extend(ui);
+            };
+            if needs_scroll {
+                let popup_h = crate::widgets::SUGGEST_POPUP_MAX_H;
+                crate::layout::sqyre_scroll_area(
+                    crate::layout::ScrollAxis::Both,
+                    crate::layout::DragScroll::Never,
+                )
+                .max_width((popup_w).max(1.0))
+                .max_height((popup_h).max(1.0))
+                .show(ui, |ui| {
+                    crate::layout::enable_dense_row_extend(ui);
+                    paint_rows(ui);
+                });
+            } else {
                 paint_rows(ui);
-            });
-        } else {
-            paint_rows(ui);
-        }
-    });
+            }
+        },
+    );
 
     st.shown = true;
     if let Some(s) = chosen {

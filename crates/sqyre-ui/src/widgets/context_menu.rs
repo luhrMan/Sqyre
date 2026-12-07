@@ -3,10 +3,8 @@
 //! Per-element actions (edit, delete, remove, toggle) live in these menus rather
 //! than as inline buttons beside the element.
 
-use egui::{
-    self, containers::menu::menu_style, InnerResponse, Popup, PopupAnchor, PopupCloseBehavior,
-    PopupKind,
-};
+use super::popups::register_nested_popup;
+use egui::{self, containers::menu::menu_style, Popup, PopupAnchor, PopupKind};
 
 /// True when the secondary button was clicked inside `rect` on this `ui`'s layer.
 ///
@@ -84,82 +82,6 @@ pub(crate) fn context_menu_popup<R>(
     inner.map(|r| r.inner)
 }
 
-/// Rects of popups shown inside another popup this frame. See [`parent_popup`].
-fn nested_rects_id() -> egui::Id {
-    egui::Id::new("sqyre_nested_popup_rects")
-}
-
-/// Record the rect of a popup shown inside another popup's content.
-///
-/// Every egui `Popup`/`Area` paints on its own layer, so a click inside a
-/// nested popup (context menu, suggestion dropdown) is `clicked_elsewhere` for
-/// the ancestor that spawned it: `PopupCloseBehavior::CloseOnClickOutside`
-/// would dismiss the whole popup family. Popups nested inside a [`parent_popup`]
-/// call this each frame so the parent's outside-click check treats clicks
-/// inside them as inside the family.
-pub(crate) fn register_nested_popup(ctx: &egui::Context, rect: egui::Rect) {
-    ctx.data_mut(|d| {
-        let mut rects = d
-            .get_temp::<Vec<egui::Rect>>(nested_rects_id())
-            .unwrap_or_default();
-        rects.push(rect);
-        d.insert_temp(nested_rects_id(), rects);
-    });
-}
-
-/// Show `popup` with `open_bool` state and a nested-popup-aware outside-click
-/// close.
-///
-/// Use for a `PopupKind::Popup` whose content opens further popups (context
-/// menus via [`context_menu_popup`], tag suggestion dropdowns). egui's
-/// `CloseOnClickOutside` cannot express this: nested popups live on other
-/// layers, so clicks inside them read as "outside" and wrongly dismiss the
-/// parent. This shows the popup with `PopupCloseBehavior::IgnoreClicks` and
-/// instead writes `open = false` only when a click lands outside both the
-/// popup's own rect and every rect registered via [`register_nested_popup`]
-/// this frame. Escape / `ui.close()` still close it through egui's own
-/// handling.
-///
-/// Open state lives in `open` (a temp-data bool at the call site), not
-/// `Memory::popups`: that slot holds a single popup per viewport, so a nested
-/// `open_memory` context menu would evict the parent popup it was opened from.
-/// [`Popup::is_id_open`] / [`Popup::close_all`] therefore do not see it.
-pub(crate) fn parent_popup<'a, R>(
-    popup: egui::Popup<'a>,
-    open: &'a mut bool,
-    add_contents: impl FnOnce(&mut egui::Ui) -> R,
-) -> Option<InnerResponse<R>> {
-    let ctx = popup.ctx().clone();
-    let popup_id = popup.get_id();
-    // Same guard egui applies for CloseOnClickOutside: the click that opened
-    // the popup must not immediately close it again.
-    let was_open_last_frame = ctx.read_response(popup_id).is_some();
-    ctx.data_mut(|d| d.remove_temp::<Vec<egui::Rect>>(nested_rects_id()));
-    let inner = popup
-        .open_bool(open)
-        .close_behavior(PopupCloseBehavior::IgnoreClicks)
-        .show(add_contents)?;
-    let click_pos = ctx.input(|i| {
-        if i.pointer.any_click() {
-            i.pointer.interact_pos()
-        } else {
-            None
-        }
-    });
-    if let (true, Some(pos)) = (was_open_last_frame, click_pos) {
-        let in_nested = ctx.data(|d| {
-            d.get_temp::<Vec<egui::Rect>>(nested_rects_id())
-                .unwrap_or_default()
-                .iter()
-                .any(|r| r.contains(pos))
-        });
-        if !inner.response.rect.contains(pos) && !in_nested {
-            *open = false;
-        }
-    }
-    Some(inner)
-}
-
 /// Right-click menu for whatever was painted in `rect`.
 ///
 /// `anchor` is the focusable response the rect stands for: Shift+F10 while it
@@ -225,6 +147,7 @@ pub(crate) fn menu_item_danger(ui: &mut egui::Ui, label: &str, enabled: bool) ->
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::widgets::parent_popup;
 
     fn row_rect() -> egui::Rect {
         egui::Rect::from_min_size(egui::pos2(20.0, 20.0), egui::vec2(200.0, 40.0))

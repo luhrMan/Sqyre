@@ -2,11 +2,8 @@
 
 use crate::help_text as ht;
 use crate::widgets::pill::{paint_pill_icon, pill_height, pill_width, Pill, PILL_ICON_GAP};
-use egui::{self, Key, Modifiers, PopupCloseBehavior, RectAlign, Sense};
+use egui::{self, Key, Modifiers, Sense};
 use std::collections::HashMap;
-
-/// Max height of the tag suggestion dropdown popup.
-const TAG_SUGGEST_POPUP_HEIGHT: f32 = crate::layout::dialogs::SUGGEST_POPUP_MAX_H;
 
 /// Draft field width inside the tag pair (icon and Add sit outside this).
 pub(crate) const TAG_DRAFT_WIDTH: f32 = 140.0;
@@ -618,50 +615,27 @@ fn tag_chip_editor_impl(
             0.0
         };
         let popup_width = tag_resp.rect.width().max(140.0) + icon_pad;
-        let shown = egui::Popup::from_response(&tag_resp)
-            .id(nav_id.with("popup"))
-            .open(true)
-            .align(RectAlign::BOTTOM_START)
-            .close_behavior(PopupCloseBehavior::CloseOnClickOutside)
-            .width(popup_width)
-            .show(|ui| {
-                ui.set_min_width(popup_width);
-                ui.set_max_height(TAG_SUGGEST_POPUP_HEIGHT);
-                crate::layout::sqyre_scroll_area(
-                    crate::layout::ScrollAxis::Both,
-                    crate::layout::DragScroll::Never,
-                )
-                .max_width((popup_width).max(1.0))
-                .max_height((TAG_SUGGEST_POPUP_HEIGHT).max(1.0))
-                .show(ui, |ui| {
-                    ui.set_max_width(popup_width);
-                    for (i, sug) in suggestions.iter().enumerate() {
-                        let selected = nav.selected == Some(i);
-                        let resp = paint_tag_suggestion(
-                            ui,
-                            sug.as_str(),
-                            selected,
-                            program_icon_for_tag(opts.program_icons, sug.as_str()),
-                        );
-                        if resp.clicked() {
-                            pending = Some(if opts.signed_filters {
-                                signed_suggestion_raw(draft, sug)
-                            } else {
-                                sug.clone()
-                            });
-                        }
-                        if selected {
-                            resp.scroll_to_me(None);
-                        }
-                    }
-                });
-            });
-        if let Some(shown) = shown {
-            // Inside `parent_popup` hosts (e.g. the data editor sort menu) a
-            // suggestion click lands on this popup's own layer; registering the
-            // rect keeps the parent open.
-            crate::widgets::register_nested_popup(ui.ctx(), shown.response.rect);
-        }
+        crate::widgets::suggestion_list_popup(&tag_resp, nav_id.with("popup"), popup_width, |ui| {
+            for (i, sug) in suggestions.iter().enumerate() {
+                let selected = nav.selected == Some(i);
+                let resp = paint_tag_suggestion(
+                    ui,
+                    sug.as_str(),
+                    selected,
+                    program_icon_for_tag(opts.program_icons, sug.as_str()),
+                );
+                if resp.clicked() {
+                    pending = Some(if opts.signed_filters {
+                        signed_suggestion_raw(draft, sug)
+                    } else {
+                        sug.clone()
+                    });
+                }
+                if selected {
+                    resp.scroll_to_me(None);
+                }
+            }
+        });
     }
 
     if pending.is_none()

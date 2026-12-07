@@ -48,9 +48,6 @@ pub(crate) fn show_modal_popup(
         });
 }
 
-/// Shared max height for autocomplete / tag-suggest popups (YAML + tags).
-pub(crate) const SUGGEST_POPUP_MAX_H: f32 = 180.0;
-
 /// Compact floater floor (defaults editor, tip-adjacent popups).
 pub(crate) const FLOATER_MIN_COMPACT: [f32; 2] = [220.0, 120.0];
 /// Small modal floor (overlay icon picker).

@@ -310,23 +310,17 @@ fn paint_hotkey_menu(
     };
     let mut open = meta.hotkey_open;
     let mut dismiss = false;
-    egui::Popup::from_response(&resp)
-        .id(egui::Id::new("macro_hotkey_popup"))
-        .kind(egui::PopupKind::Popup)
-        .align(egui::RectAlign::TOP_END)
-        .align_alternatives(&[
-            egui::RectAlign::TOP_START,
-            egui::RectAlign::TOP,
-            egui::RectAlign::LEFT_END,
-        ])
-        .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
-        .open_bool(&mut open)
-        .show(|ui| {
+    crate::widgets::button_popup(
+        &resp,
+        egui::Id::new("macro_hotkey_popup"),
+        &mut open,
+        |ui| {
             ui.horizontal(|ui| {
                 ui.weak(hk_label);
                 dismiss = paint_hotkey_controls(ui, macro_, running, out);
             });
-        });
+        },
+    );
     if dismiss {
         open = false;
     }

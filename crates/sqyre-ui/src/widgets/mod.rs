@@ -14,6 +14,7 @@ pub mod minimal_toggle;
 pub mod nav;
 pub(crate) mod num_entry;
 pub(crate) mod pill;
+mod popups;
 mod spinner;
 pub mod status_banner;
 pub mod tags;
@@ -22,8 +23,8 @@ pub(crate) mod test_util;
 
 pub(crate) use action_icons::{action_glyph_font, action_icon_side, VectorIcon};
 pub(crate) use context_menu::{
-    context_menu_popup, menu_item_danger, parent_popup, rect_context_menu, rect_danger_menu,
-    register_nested_popup, response_context_menu,
+    context_menu_popup, menu_item_danger, rect_context_menu, rect_danger_menu,
+    response_context_menu,
 };
 pub use controls::error_icon;
 pub(crate) use controls::{
@@ -43,6 +44,9 @@ pub(crate) use fields::{
 };
 pub(crate) use match_settings::configure_match_blur_drag;
 pub(crate) use num_entry::{num_entry, NumEntry};
+pub(crate) use popups::{
+    button_popup, parent_popup, suggestion_list_popup, suggestion_popup, SUGGEST_POPUP_MAX_H,
+};
 pub(crate) use spinner::{brand_spinner, paint_trace_spinner};
 pub use spinner::{loading_line, SPINNER_TICK};
 pub(crate) use tags::{tag_chip_editor, tag_chip_list, tag_draft_editor, TagChipOptions};

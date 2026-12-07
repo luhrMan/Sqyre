@@ -20,7 +20,6 @@ pub(crate) use dialogs::show_modal_popup;
 pub(crate) use dialogs::{
     confirm_window, dialog_constrain_rect, fill_resize_body, fit_dialog_popup, show_floater,
     FloaterOpts, FLOATER_MIN_COMPACT, FLOATER_MIN_MODAL, FLOATER_MIN_PALETTE, FLOATER_MIN_PICKER,
-    SUGGEST_POPUP_MAX_H,
 };
 pub use dialogs::{ViewportScaleEvent, ViewportScaleState};
 pub(crate) use egui::scroll_area::DragScroll;

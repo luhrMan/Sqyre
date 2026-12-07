@@ -407,26 +407,19 @@ fn show_at_autocomplete(
         .data_mut(|d| d.insert_temp(ac_id.with("open"), true));
 
     let popup_width = response.rect.width().max(220.0);
-    crate::vars::pills::show_autocomplete_popup(
-        response,
-        ac_id.with("popup"),
-        popup_width,
-        200.0,
-        |ui| {
-            for (i, sug) in filtered.iter().enumerate() {
-                let selected = i == nav.selected;
-                let row = format!("{}  —  {}", sug.insert, sug.hint);
-                let resp =
-                    ui.selectable_label(selected, egui::RichText::new(row).monospace().size(12.0));
-                if resp.clicked() {
-                    chosen = Some(sug.clone());
-                }
-                if selected {
-                    resp.scroll_to_me(None);
-                }
+    crate::widgets::suggestion_list_popup(response, ac_id.with("popup"), popup_width, |ui| {
+        for (i, sug) in filtered.iter().enumerate() {
+            let selected = i == nav.selected;
+            let row = format!("{}  —  {}", sug.insert, sug.hint);
+            let resp = ui.selectable_label(selected, egui::RichText::new(row).monospace());
+            if resp.clicked() {
+                chosen = Some(sug.clone());
             }
-        },
-    );
+            if selected {
+                resp.scroll_to_me(None);
+            }
+        }
+    });
 
     if let Some(sug) = chosen {
         let new_cursor =
