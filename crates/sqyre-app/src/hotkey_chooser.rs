@@ -1,23 +1,12 @@
 //! Near-cursor menu when multiple macros share a hotkey chord.
 
 use crate::SqyreApp;
-use eframe::egui::{self, Pos2, Vec2, ViewportBuilder, ViewportId};
+use eframe::egui::{self, Pos2, Vec2};
 use sqyre_hotkeys::{HotkeyTrigger, MacroHotkeyBinding};
 use std::collections::{BTreeMap, HashSet};
 use std::sync::atomic::Ordering;
 
-const CHOOSER_ID: &str = "sqyre_hotkey_chooser";
 const MENU_OFFSET: Vec2 = Vec2::new(12.0, 12.0);
-const MIN_W: f32 = 180.0;
-const MAX_W: f32 = 360.0;
-/// Title band above chooser rows (Small label); not a list-row metric.
-const TITLE_H: f32 = 12.0 + 8.0 + 2.0;
-
-/// Match [`sqyre_ui::theme::popup_frame`] padding when sizing the chooser viewport.
-fn chooser_pad(ctx: &egui::Context) -> egui::Vec2 {
-    let m = egui::Frame::popup(ctx.global_style().as_ref()).inner_margin;
-    egui::vec2(f32::from(m.left), f32::from(m.top))
-}
 
 #[derive(Debug, Clone)]
 pub(crate) struct HotkeyChooserState {
@@ -151,19 +140,8 @@ impl SqyreApp {
         ctx: &egui::Context,
     ) {
         let chord_label = chord.0.replace('+', " + ");
-        let row_count = names.len().max(1) as f32;
-        let pad = chooser_pad(ctx);
-        let height = pad.y * 2.0 + TITLE_H + row_count * 18.0 + 4.0;
-        let width = names
-            .iter()
-            .chain(std::iter::once(&chord_label))
-            .map(|s| s.len())
-            .max()
-            .unwrap_or(12) as f32
-            * 8.0
-            + pad.x * 2.0;
-        let width = width.clamp(MIN_W, MAX_W);
-        let anchor = clamp_to_monitor(ctx, cursor_screen_points(ctx), width, height);
+        let size = sqyre_ui::hotkey_chooser::chooser_size(ctx, &names, &chord_label);
+        let anchor = clamp_to_monitor(ctx, cursor_screen_points(ctx), size.x, size.y);
 
         #[cfg(all(
             feature = "native-runtime",
@@ -317,65 +295,21 @@ impl SqyreApp {
 
     /// Paint the egui conflict chooser when open. Returns a macro name to start.
     pub(crate) fn paint_hotkey_chooser(&mut self, ctx: &egui::Context) -> Option<String> {
-        let state = self.hotkey.hotkey_chooser.clone()?;
-        if state.native {
+        let chooser = self.hotkey.hotkey_chooser.as_mut()?;
+        if chooser.native {
             return None;
         }
-
-        let row_count = state.names.len().max(1) as f32;
-        let pad = chooser_pad(ctx);
-        let height = pad.y * 2.0 + TITLE_H + row_count * 18.0 + 4.0;
-        let width = state
-            .names
-            .iter()
-            .chain(std::iter::once(&state.chord_label))
-            .map(|s| s.len())
-            .max()
-            .unwrap_or(12) as f32
-            * 8.0
-            + pad.x * 2.0;
-        let width = width.clamp(MIN_W, MAX_W);
-
-        let id = ViewportId::from_hash_of(CHOOSER_ID);
-        let builder = ViewportBuilder::default()
-            .with_title("Choose macro")
-            .with_decorations(false)
-            .with_resizable(false)
-            .with_always_on_top()
-            .with_taskbar(false)
-            .with_active(true)
-            .with_inner_size([width, height])
-            .with_position(state.anchor);
-
-        let names = state.names.clone();
-        let chord_label = state.chord_label.clone();
-        let mut selected = state.selected;
-        let mut picked = None;
-        let mut dismiss = false;
-        ctx.show_viewport_immediate(id, builder, |ctx, _class| {
-            egui::CentralPanel::default()
-                .frame(sqyre_ui::theme::popup_frame_ctx(ctx))
-                .show(ctx, |ui| {
-                    paint_chooser_body(
-                        ui,
-                        &chord_label,
-                        &names,
-                        &mut selected,
-                        &mut picked,
-                        &mut dismiss,
-                    );
-                });
-        });
-
-        if let Some(chooser) = self.hotkey.hotkey_chooser.as_mut() {
-            chooser.selected = selected;
-        }
-        if picked.is_some() || dismiss {
+        let out = sqyre_ui::hotkey_chooser::show_chooser(
+            ctx,
+            &chooser.names,
+            &chooser.chord_label,
+            chooser.anchor,
+            &mut chooser.selected,
+        );
+        if out.picked.is_some() || out.dismissed {
             self.hotkey.hotkey_chooser = None;
-        } else {
-            ctx.request_repaint_after(std::time::Duration::from_millis(50));
         }
-        picked
+        out.picked
     }
 }
 
@@ -389,55 +323,6 @@ fn clamp_to_monitor(ctx: &egui::Context, pos: Pos2, w: f32, h: f32) -> Pos2 {
     )
 }
 
-fn paint_chooser_body(
-    ui: &mut egui::Ui,
-    chord_label: &str,
-    names: &[String],
-    selected: &mut usize,
-    picked: &mut Option<String>,
-    dismiss: &mut bool,
-) {
-    if sqyre_ui::widgets::consume_escape(ui) {
-        *dismiss = true;
-        return;
-    }
-    ui.label(
-        egui::RichText::new(if chord_label.is_empty() {
-            "Choose macro".to_string()
-        } else {
-            format!("Hotkey: {chord_label}")
-        })
-        .small()
-        .weak(),
-    );
-    let rows: Vec<sqyre_ui::layout::ListRow<usize>> = names
-        .iter()
-        .enumerate()
-        .map(|(i, name)| sqyre_ui::layout::ListRow::new(i, name.clone()))
-        .collect();
-    // Few rows at the cursor: the box hugs them all (no scrolling).
-    let list_h = names.len().max(1) as f32 * sqyre_ui::layout::RowSize::Compact.height(ui);
-    let out = ui
-        .allocate_ui(egui::vec2(ui.available_width(), list_h), |ui| {
-            sqyre_ui::layout::ListView::<usize>::new(egui::Id::new("hotkey_chooser_list"), "macros")
-                .order(sqyre_ui::layout::ListOrder::Given)
-                .selected(Some((*selected).min(names.len().saturating_sub(1))))
-                .keys(true)
-                .show(ui, &rows)
-        })
-        .inner;
-    if let Some(i) = out.clicked.or(out.activated) {
-        *picked = names.get(i).cloned();
-        return;
-    }
-    if let Some(i) = out.selected {
-        *selected = i;
-    }
-    if sqyre_ui::layout::dismiss_row(ui, false) {
-        *dismiss = true;
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -448,24 +333,6 @@ mod tests {
         macro_.hotkey = hotkey.iter().map(|s| (*s).to_string()).collect();
         macro_.hotkey_trigger = trigger.into();
         macro_
-    }
-
-    #[test]
-    fn clicking_a_chooser_row_picks_that_macro() {
-        use egui_kittest::kittest::Queryable;
-        let names = vec!["Alpha".to_owned(), "Beta".to_owned()];
-        let mut harness = egui_kittest::Harness::new_ui_state(
-            |ui, picked: &mut Option<String>| {
-                let mut selected = 0;
-                let mut dismiss = false;
-                paint_chooser_body(ui, "Ctrl+A", &names, &mut selected, picked, &mut dismiss);
-            },
-            None,
-        );
-        harness.run();
-        harness.get_by_label("Beta").click();
-        harness.run();
-        assert_eq!(harness.state().as_deref(), Some("Beta"));
     }
 
     #[test]

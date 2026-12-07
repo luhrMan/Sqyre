@@ -30,6 +30,7 @@ pub mod file_pick;
 pub mod help;
 pub mod help_text;
 pub mod host;
+pub mod hotkey_chooser;
 pub mod icon_cache;
 pub mod icon_variants;
 pub mod icons;
