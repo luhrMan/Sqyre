@@ -505,7 +505,7 @@ impl SettingsUi {
                     self.settings.runtime.action_defaults.clear();
                     self.mark_dirty();
                 }
-                ui.label(egui::RichText::new(format!("{saved} saved")).weak().small());
+                ui.label(crate::text::caption(format!("{saved} saved")));
             });
         }
     }

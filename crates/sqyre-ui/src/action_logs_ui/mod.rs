@@ -1013,9 +1013,9 @@ fn show_item_card(
         frame
             .show(ui, |ui| {
                 ui.set_max_width(card_w);
-                ui.add(egui::Label::new(egui::RichText::new(title).strong().small()).truncate())
+                ui.add(egui::Label::new(crate::text::caption_heading(title)).truncate())
                     .on_hover_text(title);
-                ui.add(egui::Label::new(egui::RichText::new(summary).weak().small()).truncate())
+                ui.add(egui::Label::new(crate::text::caption(summary)).truncate())
                     .on_hover_text(summary);
                 if let Some(tex) =
                     state.texture(ui.ctx(), action_id, TexKey::Thumb(entry_index), thumbnail)
@@ -1128,7 +1128,7 @@ fn show_item_detail(
     }
 
     if !details.is_empty() {
-        ui.label(egui::RichText::new("Details").strong().small());
+        ui.label(crate::text::caption_heading("Details"));
         for line in details {
             ui.monospace(line);
         }
@@ -1166,7 +1166,7 @@ fn show_labeled_image(
     avail_w: f32,
 ) {
     ui.group(|ui| {
-        ui.label(egui::RichText::new(&image.label).strong().small());
+        ui.label(crate::text::caption_heading(&image.label));
         ui.label(
             egui::RichText::new(format!("{}×{}", image.width, image.height))
                 .weak()

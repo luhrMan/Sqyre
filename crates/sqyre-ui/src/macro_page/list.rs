@@ -204,7 +204,7 @@ fn paint_hotkey_tag_footer(
     };
     let mut remove: Option<String> = None;
     ui.horizontal(|ui| {
-        let header = ui.label(egui::RichText::new("Hotkeys:").small().weak());
+        let header = ui.label(crate::text::caption("Hotkeys:"));
         let row_right = ui.max_rect().right().min(ui.clip_rect().right());
         let spacing = ui.spacing().item_spacing.x;
         let widths: Vec<f32> = filters

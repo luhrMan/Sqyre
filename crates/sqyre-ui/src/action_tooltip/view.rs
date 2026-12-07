@@ -267,7 +267,7 @@ pub(crate) fn show_action_view_tip(
                 .vertical_scroll_offset(offset))
                 .show(ui, |ui| {
                     crate::tree::chrome::paint_pill_tip(ui, label, pastel);
-                    ui.label(egui::RichText::new(description).small().weak());
+                    ui.label(crate::text::caption(description));
                     if !summary_pills.is_empty() {
                         sections::tip_wrapped_section(ui, |ui| {
                             {

@@ -230,7 +230,7 @@ fn paint_filter_thumbs(
     pill: Color32,
 ) {
     if members.is_empty() {
-        ui.label(egui::RichText::new(sqyre_domain::EMPTY_NONE).small().weak());
+        ui.label(crate::text::caption(sqyre_domain::EMPTY_NONE));
         return;
     }
     let thumb_w = target_thumb_size(ui, catalog, icons, &members[0]).x;
@@ -296,7 +296,7 @@ pub(crate) fn paint_image_search_inclusion(
     if !inc.target_tags.is_empty() {
         crate::layout::title_with_count(
             ui,
-            egui::RichText::new("Tags").small().strong(),
+            crate::text::caption_heading("Tags"),
             inc.target_tags.len(),
         );
         let groups = image_search_tip_tag_groups(
@@ -307,7 +307,7 @@ pub(crate) fn paint_image_search_inclusion(
             inc.tag_priority,
         );
         if groups.is_empty() {
-            ui.label(egui::RichText::new(sqyre_domain::EMPTY_NONE).small().weak());
+            ui.label(crate::text::caption(sqyre_domain::EMPTY_NONE));
         } else {
             let sizing_count = if display.is_empty() {
                 groups.iter().map(|g| g.members.len()).max().unwrap_or(0)
@@ -322,11 +322,11 @@ pub(crate) fn paint_image_search_inclusion(
                 };
                 crate::widgets::pill::pill_frame(fill).show(ui, |ui| {
                     ui.horizontal_wrapped(|ui| {
-                        ui.label(egui::RichText::new(group.polarity_label()).small().strong());
+                        ui.label(crate::text::caption_heading(group.polarity_label()));
                         ui.label(egui::RichText::new(group.name.as_str()).small());
                     });
                     if group.members.is_empty() {
-                        ui.label(egui::RichText::new(sqyre_domain::EMPTY_NONE).small().weak());
+                        ui.label(crate::text::caption(sqyre_domain::EMPTY_NONE));
                     } else {
                         ui.push_id(("is_tip_tag", group.include, group.name.as_str()), |ui| {
                             crate::pickers::paint_even_icon_grid(
@@ -353,15 +353,11 @@ pub(crate) fn paint_image_search_inclusion(
         } else {
             "(no items match these tag filters yet)"
         };
-        ui.label(egui::RichText::new(msg).small().weak());
+        ui.label(crate::text::caption(msg));
         return;
     }
 
-    crate::layout::title_with_count(
-        ui,
-        egui::RichText::new("Items").small().strong(),
-        display.len(),
-    );
+    crate::layout::title_with_count(ui, crate::text::caption_heading("Items"), display.len());
     crate::pickers::paint_even_icon_grid(
         ui,
         catalog,

@@ -110,7 +110,7 @@ pub fn paint_header(
             });
         }
     });
-    ui.label(RichText::new(blurb).weak().small());
+    ui.label(crate::text::caption(blurb));
     clicked
 }
 
@@ -129,7 +129,7 @@ fn paint_row<A: Clone>(ui: &mut egui::Ui, row: &PermRow<A>) -> Option<A> {
     let mut clicked = None;
     crate::theme::section_frame(ui).show(ui, |ui| {
         row_header(ui, row);
-        ui.label(RichText::new(row.summary).weak().small());
+        ui.label(crate::text::caption(row.summary));
         if let Some(detail) = &row.detail {
             crate::widgets::status_icon(ui, crate::widgets::Severity::Warn, detail);
         }
@@ -247,7 +247,7 @@ pub fn show_intro(
                 }
             }
             if let Some(note) = note {
-                ui.label(RichText::new(note).weak().small());
+                ui.label(crate::text::caption(note));
             }
             ui.label(
                 RichText::new("You can review these any time in Settings → Permissions.")

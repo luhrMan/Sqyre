@@ -94,7 +94,7 @@ impl SettingsUi {
                     .map(|n| n.to_string_lossy().into_owned())
                     .unwrap_or_else(|| path.trim().to_string())
             };
-            ui.label(egui::RichText::new(name).weak().small());
+            ui.label(crate::text::caption(name));
             if crate::host::get().can_pick_file(purpose)
                 && settings_choose_btn(ui, "Choose…").clicked()
             {

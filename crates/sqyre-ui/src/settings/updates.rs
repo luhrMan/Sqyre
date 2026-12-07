@@ -139,9 +139,9 @@ impl SettingsUi {
                 UpdatePhase::Failed { message } => format!("Update check failed: {message}"),
             };
             if phase.is_working() {
-                crate::widgets::loading_line(ui, egui::RichText::new(status).weak().small());
+                crate::widgets::loading_line(ui, crate::text::caption(status));
             } else {
-                ui.label(egui::RichText::new(status).weak().small());
+                ui.label(crate::text::caption(status));
             }
         }
     }
