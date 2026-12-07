@@ -108,7 +108,7 @@ pub(crate) struct NumFieldOpts {
     pub range: RangeInclusive<i32>,
 }
 
-/// Labeled integer-capable text field (see [`num_text_edit`]).
+/// Labeled integer-capable text field (see [`crate::widgets::TextEdit::steppers`]).
 pub(crate) fn num_text_field(
     ui: &mut egui::Ui,
     field: super::FieldLabel<'_>,

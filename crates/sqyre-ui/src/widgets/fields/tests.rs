@@ -313,7 +313,7 @@ fn text_edit_hint_is_accesskit_name() {
 }
 
 #[test]
-fn name_text_field_hugs_text_via_name_edit_width() {
+fn text_field_name_width_hugs_text() {
     let ctx = egui::Context::default();
     crate::theme::apply(&ctx);
     let mut short = String::from("A");
