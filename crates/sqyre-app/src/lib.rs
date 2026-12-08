@@ -801,7 +801,7 @@ impl SqyreApp {
         }
         if interval_hours > 0 {
             self.settings_ui.settings_mut().data.last_update_check_unix = now_unix;
-            let _ = self.settings_ui.save_settings();
+            self.settings_ui.save_or_warn("last update check");
         }
         self.update.start_check(include_prerelease);
     }
@@ -827,7 +827,7 @@ impl SqyreApp {
                 settings.ui.window_pos_y = Some(pos.y as f32 / ppp);
             }
         }
-        let _ = self.settings_ui.save_settings();
+        self.settings_ui.save_or_warn("window geometry");
     }
 
     /// Route a finished [`file_dialogs::request`] to the panel that asked for it.

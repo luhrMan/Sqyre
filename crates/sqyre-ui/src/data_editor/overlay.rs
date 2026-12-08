@@ -41,17 +41,12 @@ pub(crate) fn default_overlay_xy(catalog: &ProgramCatalog, index: usize) -> (f32
 
 impl DataEditor {
     pub fn persist_overlay_settings(&mut self, settings: &mut UserSettings) -> bool {
-        settings.clamp();
-        if let Err(e) = settings.save_default() {
-            self.status_banner.set_err(format!(
-                "Failed to save overlay settings: {}",
-                crate::widgets::status_banner::user_error_detail(&e)
-            ));
-            false
-        } else {
+        let saved =
+            crate::settings::save_to_banner(settings, &mut self.status_banner, "overlay settings");
+        if saved {
             self.status_banner.clear();
-            true
         }
+        saved
     }
 
     /// Set `enabled` on an overlay button by id; syncs the open form when selected.

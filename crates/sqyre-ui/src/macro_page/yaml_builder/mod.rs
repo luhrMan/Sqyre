@@ -200,6 +200,17 @@ impl MacroYamlBuilderUi {
         }
     }
 
+    /// Write the draft store; a failure shows on the builder's status line
+    /// (it is still there when the builder is next opened).
+    fn save_drafts(&mut self) {
+        if let Err(e) = self.drafts.save_default() {
+            self.status.set_err(format!(
+                "Failed to save YAML drafts: {}",
+                crate::widgets::status_banner::user_error_detail(&e)
+            ));
+        }
+    }
+
     fn persist_draft_now(&mut self) {
         if let Some(name) = &self.bound_name {
             if self.is_dirty() {
@@ -213,9 +224,7 @@ impl MacroYamlBuilderUi {
             } else {
                 self.drafts.remove(name);
             }
-            if let Err(e) = self.drafts.save_default() {
-                crate::host::log::warn(format!("failed to save YAML builder drafts: {e}"));
-            }
+            self.save_drafts();
         }
         self.dirty_since = None;
     }
@@ -477,7 +486,7 @@ impl MacroYamlBuilderUi {
         if let Some(name) = &self.bound_name {
             self.drafts.remove(name);
         }
-        let _ = self.drafts.save_default();
+        self.save_drafts();
         self.dirty_since = None;
     }
 
@@ -489,7 +498,7 @@ impl MacroYamlBuilderUi {
     /// macro tree instead).
     pub fn on_macro_deleted(&mut self, name: &str) -> bool {
         self.drafts.remove(name);
-        let _ = self.drafts.save_default();
+        self.save_drafts();
         let bound = self.bound_name.as_deref() == Some(name);
         if bound {
             self.bound_name = None;
@@ -499,7 +508,7 @@ impl MacroYamlBuilderUi {
 
     pub fn on_macro_renamed(&mut self, old: &str, new: &str) {
         self.drafts.rename(old, new);
-        let _ = self.drafts.save_default();
+        self.save_drafts();
         if self.bound_name.as_deref() == Some(old) {
             self.bound_name = Some(new.to_string());
         }

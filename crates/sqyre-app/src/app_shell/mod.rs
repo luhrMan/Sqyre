@@ -157,7 +157,7 @@ fn persist_ui_bool(
         return;
     }
     write(&mut app.settings_ui.settings_mut().ui, value);
-    let _ = app.settings_ui.save_settings();
+    app.settings_ui.save_or_warn("ui toggle");
 }
 
 /// Persist `app_shell_left_open`.

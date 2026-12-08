@@ -160,9 +160,7 @@ fn show_permissions_intro(app: &mut SqyreApp, ctx: &egui::Context) {
             .settings_mut()
             .runtime
             .permissions_intro_done = true;
-        if let Err(e) = app.settings_ui.save_settings() {
-            sqyre_ui::host::log::warn(format!("save settings after permissions intro: {e}"));
-        }
+        app.settings_ui.save_or_warn("permissions intro");
     }
     if !intro.finished() {
         return;

@@ -68,9 +68,7 @@ impl SqyreApp {
             return;
         }
         self.settings_ui.settings_mut().runtime.hotkey_tag_filters = filter;
-        if let Err(e) = self.settings_ui.save_settings() {
-            sqyre_ui::host::log::warn(format!("failed to save hotkey tag filter: {e}"));
-        }
+        self.settings_ui.save_or_warn("hotkey tag filter");
     }
 
     /// Set the hotkey tag selection (sorted, deduped). Persists and refreshes bindings.
@@ -205,7 +203,7 @@ impl SqyreApp {
             return;
         }
         self.settings_ui.settings_mut().runtime.last_selected_macro = name.to_string();
-        let _ = self.settings_ui.save_settings();
+        self.settings_ui.save_or_warn("last selected macro");
     }
 
     pub(crate) fn create_macro(&mut self) {

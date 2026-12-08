@@ -205,10 +205,21 @@ impl SettingsUi {
         &mut self.settings
     }
 
+    /// Clamp and save. Callers with a surface report the error there; others
+    /// use [`Self::save_or_warn`].
     pub fn save_settings(&mut self) -> Result<(), SaveSettingsError> {
+        self.settings.clamp();
         self.settings
             .save_default()
             .map_err(SaveSettingsError::from)
+    }
+
+    /// [`Self::save_settings`] from a background path with no surface to
+    /// report on: a failure goes to the host log as "save {what}: …".
+    pub fn save_or_warn(&mut self, what: &str) {
+        if let Err(e) = self.save_settings() {
+            crate::host::log::warn(format_args!("save {what}: {e}"));
+        }
     }
 
     /// Apply appearance prefs ([`crate::theme::apply_appearance`]) and, through
@@ -252,15 +263,9 @@ impl SettingsUi {
     }
 
     pub fn persist(&mut self) {
-        self.settings.clamp();
-        if let Err(e) = self.settings.save_default() {
-            self.status_banner.set_err(format!(
-                "Failed to save settings: {}",
-                crate::widgets::status_banner::user_error_detail(&e)
-            ));
-            return;
+        if save_to_banner(&mut self.settings, &mut self.status_banner, "settings") {
+            self.dirty = false;
         }
-        self.dirty = false;
     }
 
     fn mark_dirty(&mut self) {
@@ -785,6 +790,26 @@ mod tests {
         });
         assert!(depth);
         assert!(!variant);
+    }
+}
+
+/// Clamp and save `settings` from an interactive surface; a failure shows on
+/// `banner` as "Failed to save {what}: …". True when saved.
+pub(crate) fn save_to_banner(
+    settings: &mut UserSettings,
+    banner: &mut StatusBanner,
+    what: &str,
+) -> bool {
+    settings.clamp();
+    match settings.save_default() {
+        Ok(()) => true,
+        Err(e) => {
+            banner.set_err(format!(
+                "Failed to save {what}: {}",
+                crate::widgets::status_banner::user_error_detail(&e)
+            ));
+            false
+        }
     }
 }
 

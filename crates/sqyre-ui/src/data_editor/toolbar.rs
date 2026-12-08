@@ -195,12 +195,7 @@ impl DataEditor {
         ui.ctx()
             .data_mut(|d| d.insert_temp(sort_menu_id.with("open"), open));
         if sort_changed {
-            if let Err(e) = settings.save_default() {
-                self.status_banner.set_err(format!(
-                    "Failed to save item sort: {}",
-                    crate::widgets::status_banner::user_error_detail(&e)
-                ));
-            }
+            crate::settings::save_to_banner(settings, &mut self.status_banner, "item sort");
         }
     }
 
