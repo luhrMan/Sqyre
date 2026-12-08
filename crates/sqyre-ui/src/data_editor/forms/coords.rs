@@ -217,7 +217,7 @@ impl DataEditor {
         // fill_row trailing is right-to-left: first widget is rightmost.
         let mut upload_clicked = false;
         let mut remove_clicked = false;
-        crate::widgets::fill_row(
+        crate::layout::fill_row(
             ui,
             |ui| {
                 remove_clicked = ui

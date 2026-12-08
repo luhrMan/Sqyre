@@ -215,7 +215,7 @@ fn paint_row<A: Clone>(ui: &mut egui::Ui, row: &PermRow<A>) -> Option<A> {
 /// inside the settings scroller and collapsed the line to a sliver.
 fn row_header<A>(ui: &mut egui::Ui, row: &PermRow<A>) {
     let status = row.status;
-    crate::widgets::fill_row(
+    crate::layout::fill_row(
         ui,
         |ui| {
             if status == PermStatus::Checking {

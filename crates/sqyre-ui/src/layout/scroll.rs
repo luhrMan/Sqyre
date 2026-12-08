@@ -357,9 +357,12 @@ mod tests {
                 let mut pane_ui = ui.new_child(egui::UiBuilder::new().max_rect(pane));
                 pane_ui.set_clip_rect(pane);
                 pane_ui.horizontal(|ui| {
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        let _ = ui.add(crate::widgets::Button::text("X"));
-                        ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                    crate::layout::trailing_fill(
+                        ui,
+                        |ui| {
+                            let _ = ui.add(crate::widgets::Button::text("X"));
+                        },
+                        |ui| {
                             show_overflow(ui, "row", 1.0, |ui| {
                                 ui.horizontal(|ui| {
                                     ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
@@ -386,8 +389,8 @@ mod tests {
                                     }
                                 });
                             });
-                        });
-                    });
+                        },
+                    );
                 });
             })
             .drop_without_applying_deltas();

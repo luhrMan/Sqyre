@@ -138,32 +138,6 @@ pub(crate) fn num_text_field(
     });
 }
 
-/// One row whose `fill` content (e.g. a `desired_width(f32::INFINITY)` field)
-/// takes only the width left after `trailing`.
-///
-/// A fill-width widget followed by siblings in a plain `horizontal` pushes them
-/// past the pane edge; egui then widens the parent region, so right-aligned
-/// footers and later full-width content stay off-screen at any window size.
-/// `trailing` is laid out right-to-left: the first widget added is rightmost.
-pub(crate) fn fill_row<R>(
-    ui: &mut egui::Ui,
-    trailing: impl FnOnce(&mut egui::Ui),
-    fill: impl FnOnce(&mut egui::Ui) -> R,
-) -> R {
-    ui.horizontal(|ui| {
-        // A reserved floating-scrollbar lane shrinks the scroll clip but not
-        // max_rect — bound the row to the clip so `trailing` cannot land in it.
-        crate::layout::clamp_row_right_to_clip(ui);
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            trailing(ui);
-            ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), fill)
-                .inner
-        })
-        .inner
-    })
-    .inner
-}
-
 /// Options for [`search_field`] / [`search_row`].
 #[derive(Default)]
 pub(crate) struct SearchFieldOpts<'a> {
@@ -214,7 +188,7 @@ pub(crate) fn search_row(
     beside: Option<&mut (dyn FnMut(&mut egui::Ui) + '_)>,
 ) -> SearchFieldResp {
     crate::layout::show_overflow(ui, "search_row", 1.0, |ui| {
-        fill_row(
+        crate::layout::fill_row(
             ui,
             |ui| {
                 if let Some(beside) = beside {

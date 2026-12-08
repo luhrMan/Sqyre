@@ -30,11 +30,14 @@ pub(super) fn paint_group<K, A>(
     // header to the visible pane so a narrowed pane re-elides it.
     crate::layout::clamp_row_right_to_clip(ui);
     let mut action = None;
-    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-        if let Some(trailing) = hooks.trailing {
-            action = (trailing.borrow_mut())(ui, path);
-        }
-        ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+    crate::layout::trailing_fill(
+        ui,
+        |ui| {
+            if let Some(trailing) = hooks.trailing {
+                action = (trailing.borrow_mut())(ui, path);
+            }
+        },
+        |ui| {
             let hide_name = hooks.compact && !icons.is_empty();
             let side = crate::layout::metrics::ICON_SIZE;
             for &tex in icons {
@@ -60,8 +63,8 @@ pub(super) fn paint_group<K, A>(
                 crate::text::elide::text_hover_if(resp, label, elided.elided);
             }
             crate::layout::count_suffix(ui, count);
-        });
-    });
+        },
+    );
     action
 }
 
@@ -100,14 +103,17 @@ pub(super) fn paint_row<K: ListKey, A>(
     }
     let mut action = None;
     let mut elided = None;
-    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-        if let Some(trailing) = hooks.row_trailing {
-            action = (trailing.borrow_mut())(ui, &row.key);
-        }
-        if let Some(t) = &row.trailing {
-            ui.add(egui::Label::new(egui::RichText::new(t).weak()).selectable(false));
-        }
-        ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+    crate::layout::trailing_fill(
+        ui,
+        |ui| {
+            if let Some(trailing) = hooks.row_trailing {
+                action = (trailing.borrow_mut())(ui, &row.key);
+            }
+            if let Some(t) = &row.trailing {
+                ui.add(egui::Label::new(egui::RichText::new(t).weak()).selectable(false));
+            }
+        },
+        |ui| {
             let font = egui::TextStyle::Body.resolve(ui.style());
             let e = crate::text::elide::elide_to_width(ui, &row.label, ui.available_width(), font);
             let mut text = egui::RichText::new(&e.text);
@@ -116,8 +122,8 @@ pub(super) fn paint_row<K: ListKey, A>(
             }
             ui.add(egui::Label::new(text).selectable(false));
             elided = Some(e.elided);
-        });
-    });
+        },
+    );
     let tip = match (elided.unwrap_or(false), &row.hover) {
         (true, Some(h)) => Some(format!("{}\n\n{h}", row.label)),
         (true, None) => Some(row.label.clone()),

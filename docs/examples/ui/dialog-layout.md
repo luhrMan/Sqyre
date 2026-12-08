@@ -19,7 +19,7 @@
 - the one where a column inside a padded frame is narrower than the frame → scroll does not expand past the gap or inflate the parent  
   `Test: crates/sqyre-ui/src/layout/scroll.rs::column_bound_scroll_does_not_expand_past_a_gap`
 - the one where a fill-row hosts TextEdit + trailing button → parent pane is not widened past its max  
-  `Test: crates/sqyre-ui/src/widgets/fields/tests.rs::fill_row_keeps_trailing_inside_pane_and_parent_unwidened`
+  `Test: crates/sqyre-ui/src/layout/trailing.rs::fill_row_keeps_trailing_inside_pane_and_parent_unwidened`
 
 - the one where a `show_prompt` (confirm, key / hotkey record, permissions intro, run gate) is open → the window under it is dimmed, ignores clicks, and shell shortcuts / palette wait until it closes; so the page cannot change under it  
   `Test: crates/sqyre-ui/src/layout/dialogs.rs::prompt_blocks_clicks_underneath`

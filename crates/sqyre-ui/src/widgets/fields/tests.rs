@@ -5,43 +5,6 @@ use crate::widgets::{FieldLabel, TextWidth};
 use egui;
 
 #[test]
-fn fill_row_keeps_trailing_inside_pane_and_parent_unwidened() {
-    const PANE_W: f32 = 300.0;
-    let ctx = egui::Context::default();
-    ctx.run_ui(egui::RawInput::default(), |ui| {
-        let pane = egui::Rect::from_min_size(ui.max_rect().min, egui::vec2(PANE_W, 200.0));
-        let mut pane_ui = ui.new_child(egui::UiBuilder::new().max_rect(pane));
-        let mut text = String::new();
-        let mut button = egui::Rect::NOTHING;
-        let field = fill_row(
-            &mut pane_ui,
-            |ui| button = ui.add(crate::widgets::Button::text("Refresh")).rect,
-            |ui| {
-                ui.add(
-                    crate::widgets::TextEdit::singleline(&mut text)
-                        .width(crate::widgets::TextWidth::Fixed(f32::INFINITY)),
-                )
-                .rect
-            },
-        );
-        assert!(
-            button.right() <= pane.right() + 0.5,
-            "{button:?} past {pane:?}"
-        );
-        assert!(
-            field.right() <= button.left(),
-            "{field:?} overlaps {button:?}"
-        );
-        assert!(
-            pane_ui.min_rect().width() <= PANE_W + 0.5,
-            "row widened parent to {}",
-            pane_ui.min_rect().width()
-        );
-    })
-    .drop_without_applying_deltas();
-}
-
-#[test]
 fn searchable_combo_focuses_search_once_and_keeps_query() {
     use egui_kittest::kittest::Queryable;
 

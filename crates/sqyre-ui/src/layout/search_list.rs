@@ -43,7 +43,7 @@ pub(crate) fn search_list(
         None => {
             if let Some(beside) = beside {
                 crate::layout::show_overflow(ui, "search_row", 1.0, |ui| {
-                    crate::widgets::fill_row(ui, beside, |_| {});
+                    super::fill_row(ui, beside, |_| {});
                 });
             }
             false
