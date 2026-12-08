@@ -14,7 +14,7 @@
   `Test: crates/sqyre-app/tests/ui_interaction.rs::command_palette_focuses_search_on_open`
 - the one where a search field stays shown after losing focus → it is not refocused; hidden for a frame and shown again → it focuses
   `Test: crates/sqyre-ui/src/widgets/fields/tests.rs::search_field_focuses_when_it_appears`
-- the one where an add-action tile is picked → the filter clears and focuses again
+- the one where an add-action row is picked → the filter clears and focuses again
   `Test: crates/sqyre-ui/src/add_action.rs::search_focuses_when_picker_opens_and_reopens`
 - the one where a searchable combo opens → search focuses once and keeps the query  
   `Test: crates/sqyre-ui/src/widgets/fields/tests.rs::searchable_combo_focuses_search_once_and_keeps_query`

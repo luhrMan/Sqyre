@@ -15,11 +15,16 @@ One shared push-panel shell (top toolbar, collapsible left nav, middle, collapsi
 - Navigation buttons are sqyre-lite **frameless** (no background) with hover + accessible name; panel nav lists are `ListView`s (icon + name rows, selected); page tabs are icon-only `widgets::Button::icon(..).selected(..)` (selected state on active tab) in toolbar row 2 right after the left-panel toggle (`sqyre_ui::layout::shell::icon_tabs` via `ToolbarSlots::add_page_tabs`); shell toggles `◀`/`▶`.
   `Test: crates/sqyre-app/src/app_shell/mod.rs::page_tabs_sit_beside_the_left_panel_toggle`
 - **Right panel modular slots**: list in middle; search + add in panel-local top bar; data/status in bottom bar (macro list: `sqyre_ui::macro_page::list::MacroListPanel::paint_top` / `paint_list` / `paint_bottom`, intents applied by the app).
-- **Left panel**: page-specific nav in the middle; the bottom bar holds the buttons that switch the page's views (`icon_tabs`). The macro page has three views — macro tree, AI Macro Builder, YAML Macro Builder (`MacroCenter::VIEW_TABS`); a view tab opens its builder through the same command as the palette.
+- **Left panel**: page-specific nav in the middle; the bottom bar holds the buttons that switch the page's views (`icon_tabs`). The macro page has four views of the selected macro — macro tree, Variables, AI Macro Builder, YAML Macro Builder (`MacroCenter::VIEW_TABS`); a builder's view tab opens it through the same command as the palette.
   `Test: crates/sqyre-app/src/app_shell/mod.rs::macro_view_tabs_switch_the_middle`
-- Macro page (`Page::MacroPage`, `app_shell::macro_page`, `MacroRight`, `MacroCenter`); `app_top_row1_macro`.
+- Variables is a view of the selected macro: it fills the middle, and the right panel keeps the macro list. The palette's Open Variables shows the same view.
+  `Test: crates/sqyre-app/src/app_shell/mod.rs::variables_view_fills_the_middle_beside_the_macro_list`
+  `Test: crates/sqyre-app/src/app_commands.rs::shell_tree_kinds_dispatch_through_run_command`
+- Macro page (`Page::MacroPage`, `app_shell::macro_page`, `MacroCenter`); `app_top_row1_macro`.
 - No "Macros" button in the macro-page central toolbar; right-panel collapse toggle shows/hides the macro list.
-- Macro-page toolbar selects Macro list, Add Action, or Variables; the right panel shows exactly one of those payloads (last control wins).
+- The macro page's right panel is the macro list. Add Action (toolbar `+`, Ctrl+A, palette) is a picker that takes it over; Esc on an empty filter, ×, showing the macro list, or leaving the page closes it.
+  `Test: crates/sqyre-app/src/app_shell/picker_panel.rs::add_action_takes_over_the_right_panel_until_closed`
+  `Test: crates/sqyre-ui/src/add_action.rs::escape_on_an_empty_filter_and_close_button_close_the_picker`
 - Data Editor left lists model tabs; right lists entities for the active tab; middle is the form.
 - Settings left: search in the panel top bar, sections (`ListView`) in the middle; middle is the section body; right panel present; all three `Page`s share the same shell + left + right + top toolbar.
 - Floaters remain only for palette, tips, record, confirms, and similar overlays.
@@ -29,7 +34,7 @@ One shared push-panel shell (top toolbar, collapsible left nav, middle, collapsi
   panel payload. When the picker's parent is dismissed (the edit tip closes), the
   right panel returns programmatically to the payload it showed before (e.g. the
   macro list). Nothing is stored: each frame the shell asks which host (edit
-  tip, add-action defaults tip, record review tip, Data Editor form) has a
+  tip, add-action defaults tip, Add Action itself, record review tip, Data Editor form) has a
   picker open. A collapsed right panel is shown for the picker and stays
   collapsed afterwards. Clicks in the picker panel do not dismiss its parent tip.
   `Test: crates/sqyre-app/src/app_shell/picker_panel.rs::edit_tip_picker_takes_over_the_collapsed_right_panel_until_closed`
@@ -65,8 +70,8 @@ One shared push-panel shell (top toolbar, collapsible left nav, middle, collapsi
 
 ## Examples
 
-- the one where opening Variables from a command forces macro page and opens the right panel
-  `Test: crates/sqyre-app/src/app_shell/mod.rs::open_macro_right_forces_macro_page_and_opens_panel`
+- the one where showing the macro list from a command forces macro page and opens the right panel
+  `Test: crates/sqyre-app/src/app_shell/mod.rs::show_macro_list_forces_macro_page_and_opens_panel`
 - the one where opening Data Editor mode opens both side panels
   `Test: crates/sqyre-app/src/app_shell/mod.rs::navigate_to_opens_both_sides_for_editor_surfaces`
 - the one where a persistent icon page tab navigates `Page` (no back stack)
@@ -97,6 +102,6 @@ One shared push-panel shell (top toolbar, collapsible left nav, middle, collapsi
 ## Out of scope
 
 - Command palette ranking (see [command-palette.md](command-palette.md))
-- Variables list layout inside the right panel (see [variables-panel.md](variables-panel.md))
+- Variables layout inside its view (see [variables-panel.md](variables-panel.md))
 - Header name/tag layout (see [main-header.md](main-header.md))
 - Layout-chrome persistence mechanics (see [persisted-ui.md](persisted-ui.md))

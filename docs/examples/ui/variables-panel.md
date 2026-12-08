@@ -1,8 +1,8 @@
-# Variables panel lists declared, runtime, and built-in vars
+# Variables view lists declared, runtime, and built-in vars
 
 ## Story
 
-The Variables right-panel host edits declared macro variables and shows runtime / built-in values without leaving dead empty bands in the pane.
+The Variables view of the selected macro (the macro page's middle; see [app-shell.md](app-shell.md)) edits declared macro variables and shows runtime / built-in values without leaving dead empty bands in the pane.
 
 ## Rules
 

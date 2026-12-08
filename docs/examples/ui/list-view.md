@@ -71,7 +71,9 @@ grouped trees (tag folders, program groups).
   menus until a list needs them.
 - **No list popups.** Pickers (macro / window / point / search area / items /
   cells) paint in the visible page's right panel; see [app-shell.md](app-shell.md).
-  Add-action is a tile grid in the macro page's right panel.
+  Add Action is one of them: a `ListView` of actions grouped by category in
+  picker order.
+  `Test: crates/sqyre-ui/src/add_action.rs::actions_are_list_rows_grouped_by_category`
 
 ## Examples (proposed)
 
@@ -148,8 +150,7 @@ grouped trees (tag folders, program groups).
 
 ## Out of scope
 
-- Grids (item / icon pickers, overlay icon grid, add-action tiles, mask item
-  previews)
+- Grids (item / icon pickers, overlay icon grid, mask item previews)
 - Field dropdowns that share a text field's focus (tag suggestions, var-ref
   autocomplete, searchable combos)
 - Page / panel layout (see [app-shell.md](app-shell.md))
@@ -166,7 +167,7 @@ Lists to migrate and what each hand-rolls today:
 | ~~Data Editor tab nav~~ — on `ListView` (sections are groups) | | | | | | |
 | ~~Picker lists (macro, window, point / search area)~~ — on `ListView` (Items picker stays a grid) | | | | | | |
 | ~~Command palette~~ — on `ListView` | | | | | | |
-| Add action — tile grid (out of scope) | | | | | | |
+| ~~Add action~~ — on `ListView` (category groups) | | | | | | |
 | ~~Variables panel~~ — on `ListView` | | | | | | |
 | ~~Run prompt~~ — on `ListView` | | | | | | |
 | ~~Hotkey chooser~~ — on `ListView` | | | | | | |
