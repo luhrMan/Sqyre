@@ -1,30 +1,6 @@
-//! Blank action factories for the Add Action picker.
+//! Blank action factory for the Add Action picker.
 
-use crate::{action_type_table, Action, ActionKind, ActionType};
-
-/// One picker entry: label and type.
-#[derive(Debug, Clone, Copy)]
-pub struct ActionTemplate {
-    pub label: &'static str,
-    pub action_type: ActionType,
-}
-
-impl ActionTemplate {
-    pub fn create(&self) -> Action {
-        blank_action(self.action_type)
-    }
-}
-
-/// All addable action kinds for the picker, in taxonomy order.
-pub fn action_templates() -> Vec<ActionTemplate> {
-    action_type_table()
-        .iter()
-        .map(|m| ActionTemplate {
-            label: m.label,
-            action_type: m.action_type,
-        })
-        .collect()
-}
+use crate::{Action, ActionKind, ActionType};
 
 /// A blank action of `action_type` with a fresh UID.
 pub fn blank_action(action_type: ActionType) -> Action {
@@ -56,24 +32,16 @@ mod tests {
     };
 
     #[test]
-    fn templates_cover_all_kinds() {
-        let t = action_templates();
+    fn every_blank_is_its_own_type() {
         assert_eq!(
-            t.len(),
+            ActionType::ALL.len(),
             ACTION_KIND_COUNT,
             "bump ACTION_KIND_COUNT when adding a kind"
         );
-        for tmpl in &t {
-            let a = tmpl.create();
-            assert_eq!(a.action_type(), tmpl.action_type);
-            assert!(!a.id.is_root());
-        }
-    }
-
-    #[test]
-    fn every_blank_is_its_own_type() {
         for &t in ActionType::ALL {
-            assert_eq!(blank_action(t).action_type(), t);
+            let a = blank_action(t);
+            assert_eq!(a.action_type(), t);
+            assert!(!a.id.is_root());
         }
     }
 

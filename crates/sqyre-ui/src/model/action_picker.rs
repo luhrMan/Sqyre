@@ -4,7 +4,7 @@
 //! so the picker and Appearance color buckets share one IA (no divergent lookup
 //! table).
 
-use sqyre_domain::ActionTemplate;
+use sqyre_domain::ActionTypeMeta;
 
 /// Picker category order (labels match taxonomy `color_category` / Appearance).
 pub(crate) const ACTION_PICKER_CATEGORIES: &[&str] = &[
@@ -16,9 +16,9 @@ pub(crate) const ACTION_PICKER_CATEGORIES: &[&str] = &[
     "Miscellaneous",
 ];
 
-/// Templates grouped by [`ACTION_PICKER_CATEGORIES`], table order within each.
-pub(crate) fn templates_by_category(templates: &[ActionTemplate]) -> Vec<&ActionTemplate> {
-    let mut ordered: Vec<&ActionTemplate> = templates.iter().collect();
+/// Taxonomy rows grouped by [`ACTION_PICKER_CATEGORIES`], table order within each.
+pub(crate) fn types_by_category(table: &[ActionTypeMeta]) -> Vec<&ActionTypeMeta> {
+    let mut ordered: Vec<&ActionTypeMeta> = table.iter().collect();
     ordered.sort_by_key(|t| {
         ACTION_PICKER_CATEGORIES
             .iter()
@@ -32,7 +32,7 @@ pub(crate) fn templates_by_category(templates: &[ActionTemplate]) -> Vec<&Action
 mod tests {
     use super::*;
     use sqyre_domain::{
-        action_templates, ActionType, ACTION_COLOR_CATEGORIES, ACTION_COLOR_KEY_DEFAULT,
+        action_type_table, ActionType, ACTION_COLOR_CATEGORIES, ACTION_COLOR_KEY_DEFAULT,
         ACTION_COLOR_KEY_WAIT,
     };
 
@@ -75,10 +75,10 @@ mod tests {
     }
 
     #[test]
-    fn templates_group_by_category_then_keep_table_order() {
-        let templates = action_templates();
-        let ordered = templates_by_category(&templates);
-        assert_eq!(ordered.len(), templates.len());
+    fn types_group_by_category_then_keep_table_order() {
+        let table = action_type_table();
+        let ordered = types_by_category(table);
+        assert_eq!(ordered.len(), table.len());
         let mut last = 0usize;
         for t in &ordered {
             let pos = ACTION_PICKER_CATEGORIES

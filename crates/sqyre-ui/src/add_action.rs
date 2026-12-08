@@ -5,12 +5,12 @@
 
 use crate::action_tooltip::{show_action_view_tip, ActionEditSession};
 use crate::layout::{ListOrder, ListRow, ListView};
-use crate::model::templates_by_category;
+use crate::model::types_by_category;
 use crate::paint_ctx::{CatalogPaint, EditFieldsCtx, TipUiCtx};
 use crate::pickers::ActivePicker;
 use crate::widgets::ConfirmCancel;
 use egui::{self, Key, Modifiers, Vec2};
-use sqyre_domain::{action_templates, blank_action, Action, ActionType};
+use sqyre_domain::{action_type_table, blank_action, Action, ActionType};
 use sqyre_persist::UserSettings;
 use sqyre_serialize::{action_from_map, action_to_map};
 use sqyre_validate::validate_action_persist;
@@ -250,8 +250,7 @@ impl AddActionPicker {
 
         if !dismiss {
             let is_dark = ui.visuals().dark_mode;
-            let templates = action_templates();
-            let ordered = templates_by_category(&templates);
+            let ordered = types_by_category(action_type_table());
             // Row badges show each type's saved defaults (custom icons).
             let samples: HashMap<ActionType, Action> = ordered
                 .iter()
@@ -591,7 +590,7 @@ fn paint_action_lead(ui: &mut egui::Ui, sample: &Action, is_dark: bool, row_h: f
 #[cfg(test)]
 mod tests {
     use super::*;
-    use sqyre_domain::action_templates;
+    use sqyre_domain::action_type_table;
 
     #[test]
     fn hover_delay_hint_documents_delay_and_edit() {
@@ -615,11 +614,10 @@ mod tests {
     }
 
     #[test]
-    fn every_template_has_a_description_or_label() {
-        for t in action_templates() {
+    fn every_type_has_a_label_and_blank() {
+        for t in action_type_table() {
             assert!(!t.label.is_empty());
-            let a = t.create();
-            assert_eq!(a.action_type(), t.action_type);
+            assert_eq!(blank_action(t.action_type).action_type(), t.action_type);
         }
     }
 
@@ -775,17 +773,17 @@ mod tests {
         );
         harness.run();
         // "Wait" names both a category and an action; check the others.
-        let templates = action_templates();
+        let table = action_type_table();
         let headers: Vec<(&str, f32)> = crate::model::ACTION_PICKER_CATEGORIES
             .iter()
-            .filter(|c| !templates.iter().any(|t| t.label == **c))
+            .filter(|c| !table.iter().any(|t| t.label == **c))
             .map(|c| (*c, harness.get_by_label(c).rect().top()))
             .collect();
         assert!(
             headers.windows(2).all(|w| w[0].1 < w[1].1),
             "category groups follow picker order: {headers:?}"
         );
-        for t in &templates {
+        for t in table {
             let Some(at) = headers
                 .iter()
                 .position(|(c, _)| *c == t.action_type.color_category())

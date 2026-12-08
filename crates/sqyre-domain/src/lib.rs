@@ -33,7 +33,7 @@ pub use atlas::{
     AtlasMemberResolveError, AtlasNode, AtlasPos, NavDir,
 };
 pub use bindings::{BindingRole, VariableBinding};
-pub use blank::{action_templates, blank_action, test_action, ActionTemplate};
+pub use blank::{blank_action, test_action};
 pub use color::{
     format_hex_color, normalize_hex_rgb, parse_hex_color, ACTION_COLOR_CATEGORIES,
     ACTION_COLOR_KEY_CONTROL_FLOW, ACTION_COLOR_KEY_DEFAULT, ACTION_COLOR_KEY_DETECTION,

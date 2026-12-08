@@ -133,7 +133,7 @@ mod tests {
             open_host(&app, Page::MacroPage),
             Some(PickerHost::AddAction)
         );
-        let label = sqyre_domain::action_templates()[0].label;
+        let label = sqyre_domain::action_type_table()[0].label;
         let mut shown = false;
         for frame in 0..3 {
             shown |= frame_texts(&mut app, &ctx, frame)
