@@ -17,13 +17,12 @@ impl SqyreApp {
                 self.insert_blank_action(action, anchor);
             }
             CommandKind::OpenAddActionPicker => {
-                self.add_action_picker.reset();
-                self.shell
-                    .open_macro_right(crate::app_shell::MacroRight::AddAction);
+                self.shell.navigate_to(crate::app_shell::Page::MacroPage);
+                self.add_action_picker.open();
             }
             CommandKind::OpenMacro { name } => {
-                self.shell
-                    .open_macro_right(crate::app_shell::MacroRight::MacroList);
+                self.add_action_picker.close();
+                self.shell.show_macro_list();
                 self.select_macro_by_name(&name);
             }
             CommandKind::NewMacro => self.create_macro(),
@@ -82,8 +81,8 @@ impl SqyreApp {
                 }
             }
             CommandKind::ShowMacroList => {
-                self.shell
-                    .open_macro_right(crate::app_shell::MacroRight::MacroList);
+                self.add_action_picker.close();
+                self.shell.show_macro_list();
             }
             CommandKind::NewCatalogEntity { tab } => {
                 self.shell.navigate_to(crate::app_shell::Page::DataEditor);

@@ -27,9 +27,12 @@ const HOVER_DELAY_HINT: &str = "Hover a tile ~1s to preview its defaults";
 const EDIT_DEFAULTS_TIP: &str =
     "Edit the selected action's default fields (also right-click a tile)";
 
-/// State for the blank-action picker grid (the macro page's Add Action payload).
+/// State for the blank-action picker. While open it takes over the macro
+/// page's right panel (see `app_shell::picker_panel`).
 #[derive(Debug, Default)]
 pub struct AddActionPicker {
+    /// Shown in the right panel; Esc on an empty filter or × closes it.
+    open: bool,
     /// Overrides for blank templates keyed by action type.
     defaults: HashMap<ActionType, Action>,
     /// `settings.runtime.action_defaults` snapshot `defaults` was loaded from — a
@@ -96,8 +99,27 @@ impl AddActionPicker {
         }
     }
 
-    /// Fresh filter and selection (on showing, and after a pick or Esc).
-    pub fn reset(&mut self) {
+    /// Show the picker with a fresh filter.
+    pub fn open(&mut self) {
+        self.open = true;
+        self.reset();
+    }
+
+    /// Hide the picker and any defaults tip it owns.
+    pub fn close(&mut self) {
+        self.open = false;
+        self.tip = None;
+        self.hover_pending = None;
+        self.reset();
+    }
+
+    /// True while the picker takes over the right panel.
+    pub fn is_open(&self) -> bool {
+        self.open
+    }
+
+    /// Fresh filter and selection (on showing, and after a pick).
+    fn reset(&mut self) {
         self.filter.clear();
         self.selected = 0;
     }
@@ -218,6 +240,7 @@ impl AddActionPicker {
         let mut hover_type: Option<(ActionType, egui::Pos2)> = None;
         let mut edit_request: Option<(ActionType, egui::Pos2)> = None;
         let mut dismiss = false;
+        let mut close = false;
         let editing = self.tip.as_ref().is_some_and(|t| t.is_editing());
 
         let focus_id = egui::Id::new("Add Action");
@@ -268,6 +291,15 @@ impl AddActionPicker {
                 self.selected = 0;
             }
             ui.horizontal_wrapped(|ui| {
+                if ui
+                    .add(crate::widgets::Button::icon(
+                        egui_phosphor::regular::X,
+                        "Close",
+                    ))
+                    .clicked()
+                {
+                    close = true;
+                }
                 ui.add(crate::widgets::Button::icon(
                     egui_phosphor::regular::QUESTION,
                     HOVER_DELAY_HINT,
@@ -408,7 +440,9 @@ impl AddActionPicker {
             on_defaults_saved(self);
         }
 
-        if dismiss || picked.is_some() {
+        if dismiss || close {
+            self.close();
+        } else if picked.is_some() {
             // The picker stays shown after a pick: type the next filter at once.
             crate::widgets::refocus_search(&ctx, egui::Id::new("Add Action"));
             self.tip = None;
@@ -743,7 +777,7 @@ mod tests {
             |ui, picker: &mut AddActionPicker| show_picker(ui, picker),
             {
                 let mut picker = AddActionPicker::default();
-                picker.reset();
+                picker.open();
                 picker
             },
         );
@@ -776,6 +810,43 @@ mod tests {
             search_input(&harness).is_focused(),
             "search focuses again after a pick"
         );
+    }
+
+    /// Esc clears a typed filter first, then closes the picker; × closes it too.
+    #[test]
+    fn escape_on_an_empty_filter_and_close_button_close_the_picker() {
+        use egui_kittest::kittest::Queryable;
+
+        let open_picker = || {
+            let mut picker = AddActionPicker::default();
+            picker.open();
+            picker
+        };
+        let mut harness = crate::widgets::test_util::harness_ui(
+            egui::vec2(1100.0, 700.0),
+            |ui, picker: &mut AddActionPicker| show_picker(ui, picker),
+            open_picker(),
+        );
+        harness.run();
+        search_input(&harness).type_text("wa");
+        harness.run();
+        crate::widgets::test_util::press_key(&mut harness, egui::Key::Escape);
+        harness.run();
+        assert!(harness.state().is_open(), "first Esc clears the filter");
+        assert!(harness.state().filter.is_empty());
+        crate::widgets::test_util::press_key(&mut harness, egui::Key::Escape);
+        harness.run();
+        assert!(!harness.state().is_open(), "Esc on an empty filter closes");
+
+        let mut harness = crate::widgets::test_util::harness_ui(
+            egui::vec2(1100.0, 700.0),
+            |ui, picker: &mut AddActionPicker| show_picker(ui, picker),
+            open_picker(),
+        );
+        harness.run();
+        harness.get_by_label("Close").click();
+        harness.run();
+        assert!(!harness.state().is_open(), "× closes the picker");
     }
 
     /// Selection ring must stay inside the tile (spacing-roles), not expand Outside.

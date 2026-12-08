@@ -40,14 +40,6 @@ impl Page {
     ];
 }
 
-/// Macro-page right panel payload (mutually exclusive).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum MacroRight {
-    #[default]
-    MacroList,
-    AddAction,
-}
-
 /// Macro-page view: what fills the middle (mutually exclusive).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum MacroCenter {
@@ -91,7 +83,6 @@ pub struct AppShell {
     /// The page the last frame painted; [`leave_hidden_page`] closes its
     /// popups once `page` moves on.
     shown_page: Page,
-    pub macro_right: MacroRight,
     /// Set through [`macro_page::set_center`] (it saves the YAML draft on leave).
     pub macro_center: MacroCenter,
     pub left_open: bool,
@@ -104,7 +95,6 @@ impl Default for AppShell {
         Self {
             page: Page::MacroPage,
             shown_page: Page::MacroPage,
-            macro_right: MacroRight::MacroList,
             macro_center: MacroCenter::MacroTree,
             left_open: true,
             right_open: true,
@@ -122,9 +112,9 @@ impl AppShell {
         }
     }
 
-    pub fn open_macro_right(&mut self, kind: MacroRight) {
+    /// Show the macro page with its right panel (the macro list) open.
+    pub fn show_macro_list(&mut self) {
         self.page = Page::MacroPage;
-        self.macro_right = kind;
         self.right_open = true;
     }
 
@@ -387,15 +377,14 @@ mod tests {
     }
 
     #[test]
-    fn open_macro_right_forces_macro_page_and_opens_panel() {
+    fn show_macro_list_forces_macro_page_and_opens_panel() {
         let mut shell = AppShell {
             page: Page::Settings,
             right_open: false,
             ..Default::default()
         };
-        shell.open_macro_right(MacroRight::AddAction);
+        shell.show_macro_list();
         assert_eq!(shell.page, Page::MacroPage);
-        assert_eq!(shell.macro_right, MacroRight::AddAction);
         assert!(shell.right_open);
     }
 
@@ -581,7 +570,7 @@ mod tests {
         harness.get_by_label("Variables").click();
         harness.run();
         assert_eq!(harness.state().shell.macro_center, MacroCenter::Variables);
-        assert_eq!(harness.state().shell.macro_right, MacroRight::MacroList);
+        assert!(!harness.state().add_action_picker.is_open());
         let declared = harness.get_by_label("Declared variables").rect();
         // The right panel is at most 45% of the window, so anything starting
         // left of 55% is outside it.

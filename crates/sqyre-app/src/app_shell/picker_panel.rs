@@ -17,6 +17,8 @@ pub enum PickerHost {
     TreeTip,
     /// Add-action defaults edit tip.
     ActionDefaults,
+    /// The Add Action picker itself (blank actions to insert).
+    AddAction,
     /// Record review edit tip (a dialog over any page).
     RecordTip,
 }
@@ -27,6 +29,7 @@ pub fn open_host(app: &SqyreApp, page: Page) -> Option<PickerHost> {
         Page::DataEditor if app.data_editor.picker_open() => Some(PickerHost::DataEditorForm),
         Page::MacroPage if app.tree.tooltip.picker_open() => Some(PickerHost::TreeTip),
         Page::MacroPage if app.add_action_picker.picker_open() => Some(PickerHost::ActionDefaults),
+        Page::MacroPage if app.add_action_picker.is_open() => Some(PickerHost::AddAction),
         _ if app.macro_record.picker_open() => Some(PickerHost::RecordTip),
         _ => None,
     }
@@ -40,6 +43,10 @@ pub fn right_panel(host: PickerHost) -> sqyre_ui::layout::PanelSlots<'static, Sq
 }
 
 fn paint(app: &mut SqyreApp, ui: &mut egui::Ui, host: PickerHost) {
+    if host == PickerHost::AddAction {
+        super::macro_page::paint_add_action(app, ui);
+        return;
+    }
     if host == PickerHost::DataEditorForm {
         let de_ctx = ui.ctx().clone();
         app.data_editor.paint_form_picker(
@@ -62,7 +69,7 @@ fn paint(app: &mut SqyreApp, ui: &mut egui::Ui, host: PickerHost) {
         previews: &mut app.assets.preview_tooltips,
     };
     match host {
-        PickerHost::DataEditorForm => {}
+        PickerHost::DataEditorForm | PickerHost::AddAction => {}
         PickerHost::TreeTip => app
             .tree
             .tooltip
@@ -107,6 +114,38 @@ mod tests {
             .collect();
         out.drop_without_applying_deltas();
         texts
+    }
+
+    /// Add Action is a picker: it takes over the macro page's right panel and
+    /// closing it puts the macro list back.
+    #[test]
+    fn add_action_takes_over_the_right_panel_until_closed() {
+        let mut app = SqyreApp::for_tests();
+        let ctx = egui::Context::default();
+        sqyre_ui::theme::install_fonts(&ctx, Default::default());
+        app.shell.navigate_to(Page::Settings);
+        app.run_command(
+            &ctx,
+            sqyre_ui::command_palette::CommandKind::OpenAddActionPicker,
+        );
+        assert_eq!(app.shell.page, Page::MacroPage);
+        assert_eq!(
+            open_host(&app, Page::MacroPage),
+            Some(PickerHost::AddAction)
+        );
+        let label = sqyre_domain::action_templates()[0].label;
+        let mut shown = false;
+        for frame in 0..3 {
+            shown |= frame_texts(&mut app, &ctx, frame)
+                .iter()
+                .any(|t| t == label);
+        }
+        assert!(shown, "the Add Action picker paints in the right panel");
+
+        app.add_action_picker.close();
+        assert_eq!(open_host(&app, Page::MacroPage), None);
+        let texts = frame_texts(&mut app, &ctx, 4);
+        assert!(!texts.iter().any(|t| t == label));
     }
 
     #[test]

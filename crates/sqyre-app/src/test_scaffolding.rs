@@ -239,9 +239,8 @@ impl SqyreApp {
     }
 
     pub fn open_add_action_picker(&mut self) {
-        self.add_action_picker.reset();
-        self.shell
-            .open_macro_right(crate::app_shell::MacroRight::AddAction);
+        self.shell.navigate_to(crate::app_shell::Page::MacroPage);
+        self.add_action_picker.open();
     }
 
     pub fn open_command_palette_for_tests(&mut self) {
@@ -483,14 +482,14 @@ impl SqyreApp {
 
     /// Show the macro list panel (docs / interaction harnesses).
     pub fn open_macro_list_for_tests(&mut self) {
-        self.shell
-            .open_macro_right(crate::app_shell::MacroRight::MacroList);
+        self.add_action_picker.close();
+        self.shell.show_macro_list();
     }
 
     pub fn set_macro_list_open_for_tests(&mut self, open: bool) {
         self.shell.right_open = open;
         if open {
-            self.shell.macro_right = crate::app_shell::MacroRight::MacroList;
+            self.add_action_picker.close();
         }
     }
 }

@@ -142,10 +142,7 @@ mod shortcut_tests {
         feed(app, egui::Key::Minus, egui::Modifiers::COMMAND);
         assert_eq!(app.settings_ui.settings().ui.ui_scale, scale);
         feed(app, egui::Key::A, egui::Modifiers::COMMAND);
-        assert_ne!(
-            app.shell.macro_right,
-            crate::app_shell::MacroRight::AddAction
-        );
+        assert!(!app.add_action_picker.is_open());
     }
 
     #[test]
@@ -161,10 +158,7 @@ mod shortcut_tests {
             feed(&mut idle, egui::Key::Minus, egui::Modifiers::COMMAND);
             assert!(idle.settings_ui.settings().ui.ui_scale < scale);
             feed(&mut idle, egui::Key::A, egui::Modifiers::COMMAND);
-            assert_eq!(
-                idle.shell.macro_right,
-                crate::app_shell::MacroRight::AddAction
-            );
+            assert!(idle.add_action_picker.is_open());
 
             let mut hotkey = SqyreApp::for_tests();
             let scale = hotkey.settings_ui.settings().ui.ui_scale;

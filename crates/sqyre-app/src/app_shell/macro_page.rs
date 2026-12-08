@@ -4,7 +4,7 @@
 use eframe::egui;
 use std::sync::atomic::Ordering;
 
-use super::{MacroCenter, MacroRight};
+use super::MacroCenter;
 use crate::SqyreApp;
 use sqyre_persist::CatalogView;
 use sqyre_ui::layout::{PageExit, PanelSlots, ShellPage};
@@ -33,8 +33,8 @@ impl ShellPage<SqyreApp> for MacroPageShell {
             add_bottom: Some(Box::new(|ui, app| paint_view_tabs(app, ui))),
         }
     }
-    fn right(&self, app: &SqyreApp) -> PanelSlots<'static, SqyreApp> {
-        right_panel(app.shell.macro_right)
+    fn right(&self, _app: &SqyreApp) -> PanelSlots<'static, SqyreApp> {
+        right_panel()
     }
     fn center(&self, ui: &mut egui::Ui, app: &mut SqyreApp) -> PageExit {
         central(app, ui);
@@ -45,6 +45,7 @@ impl ShellPage<SqyreApp> for MacroPageShell {
     }
     fn leave(&self, app: &mut SqyreApp) {
         app.macro_list.pending_delete = None;
+        app.add_action_picker.close();
     }
 }
 
@@ -71,71 +72,67 @@ fn paint_view_tabs(app: &mut SqyreApp, ui: &mut egui::Ui) {
     }
 }
 
-/// Macro-page right panel: modular [`sqyre_ui::layout::PanelSlots`].
-/// Exactly one payload ([`MacroRight`]) owns the right panel; outputs are
-/// applied after painting.
-pub fn right_panel(macro_right: MacroRight) -> sqyre_ui::layout::PanelSlots<'static, SqyreApp> {
+/// Macro-page right panel: the macro list — search + add in the top bar, list
+/// in the middle, data / status in the bottom bar. Pickers (Add Action
+/// included) take it over through `picker_panel`; outputs are applied after
+/// painting.
+pub fn right_panel() -> sqyre_ui::layout::PanelSlots<'static, SqyreApp> {
     use sqyre_ui::layout::PanelSlots;
-    match macro_right {
-        // Macro list: search + add in topbar, list in middle, data/status in bottom bar.
-        MacroRight::MacroList => PanelSlots {
-            add_top: Some(Box::new(|ui, app| {
-                let has_macros = !app.workspace.macros.is_empty();
-                if let Some(intent) = app.macro_list.paint_top(ui, has_macros) {
-                    apply_macro_list(app, intent);
-                }
-            })),
-            add_middle: Box::new(|ui, app| {
-                let intents = app.macro_list.paint_list(
-                    ui,
-                    MacroListCtx {
-                        macros: &app.workspace.macros,
-                        selected: app.workspace.selected_macro,
-                        hotkey_tag_filters: &app.workspace.hotkey_tag_filters,
-                        catalog: CatalogView::from(&app.workspace.catalog),
-                        icons: &mut app.assets.icon_cache,
-                        compact_program_headers: app
-                            .settings_ui
-                            .settings()
-                            .ui
-                            .compact_program_headers,
-                    },
-                );
-                for intent in intents {
-                    apply_macro_list(app, intent);
-                }
-            }),
-            add_bottom: Some(Box::new(|ui, app| {
-                let ws = &app.workspace;
-                let intent = MacroListPanel::paint_bottom(
-                    ui,
-                    MacroListStatus {
-                        load_error: ws.load_error.as_deref(),
-                        platform_warning: ws.platform_warning.as_deref(),
-                        save_error: ws.save_error.as_deref(),
-                    },
-                    &ws.hotkey_tag_filters,
-                    CatalogView::from(&ws.catalog),
-                    &mut app.assets.icon_cache,
-                );
-                if let Some(intent) = intent {
-                    apply_macro_list(app, intent);
-                }
-            })),
-        },
-        MacroRight::AddAction => PanelSlots::middle(|ui: &mut egui::Ui, app: &mut SqyreApp| {
-            if let Some(action) = paint_add_action_right(app, ui) {
-                let anchor = ui
-                    .ctx()
-                    .pointer_interact_pos()
-                    .unwrap_or_else(|| ui.ctx().content_rect().center());
-                app.insert_blank_action(action, anchor);
+    PanelSlots {
+        add_top: Some(Box::new(|ui, app| {
+            let has_macros = !app.workspace.macros.is_empty();
+            if let Some(intent) = app.macro_list.paint_top(ui, has_macros) {
+                apply_macro_list(app, intent);
+            }
+        })),
+        add_middle: Box::new(|ui, app| {
+            let intents = app.macro_list.paint_list(
+                ui,
+                MacroListCtx {
+                    macros: &app.workspace.macros,
+                    selected: app.workspace.selected_macro,
+                    hotkey_tag_filters: &app.workspace.hotkey_tag_filters,
+                    catalog: CatalogView::from(&app.workspace.catalog),
+                    icons: &mut app.assets.icon_cache,
+                    compact_program_headers: app.settings_ui.settings().ui.compact_program_headers,
+                },
+            );
+            for intent in intents {
+                apply_macro_list(app, intent);
             }
         }),
+        add_bottom: Some(Box::new(|ui, app| {
+            let ws = &app.workspace;
+            let intent = MacroListPanel::paint_bottom(
+                ui,
+                MacroListStatus {
+                    load_error: ws.load_error.as_deref(),
+                    platform_warning: ws.platform_warning.as_deref(),
+                    save_error: ws.save_error.as_deref(),
+                },
+                &ws.hotkey_tag_filters,
+                CatalogView::from(&ws.catalog),
+                &mut app.assets.icon_cache,
+            );
+            if let Some(intent) = intent {
+                apply_macro_list(app, intent);
+            }
+        })),
     }
 }
 
-/// Add Action tiles in the right panel; persists edited type defaults.
+/// Add Action picker in the right panel; inserts a pick into the tree and
+/// persists edited type defaults.
+pub(super) fn paint_add_action(app: &mut SqyreApp, ui: &mut egui::Ui) {
+    if let Some(action) = paint_add_action_right(app, ui) {
+        let anchor = ui
+            .ctx()
+            .pointer_interact_pos()
+            .unwrap_or_else(|| ui.ctx().content_rect().center());
+        app.insert_blank_action(action, anchor);
+    }
+}
+
 fn paint_add_action_right(app: &mut SqyreApp, ui: &mut egui::Ui) -> Option<sqyre_domain::Action> {
     use sqyre_ui::paint_ctx::{CatalogPaint, RecordBridges, TipUiCtx};
     use sqyre_ui::vars::VarTheme;
