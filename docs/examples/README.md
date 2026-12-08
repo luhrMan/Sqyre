@@ -43,7 +43,7 @@ Rules may stand without examples when the constraint is obvious. Every **Example
 | Icon-only controls, AccessKit names, tip registries | [ui/accessible-names.md](ui/accessible-names.md) |
 | Running program icon and folder | [ui/running-program.md](ui/running-program.md) |
 | Preferences + layout chrome save / nav / search | [ui/settings-preferences.md](ui/settings-preferences.md) |
-| Variable-ref fields, autocomplete, pills | [ui/var-ref-fields.md](ui/var-ref-fields.md) |
+| Variable-ref fields, pills, `{var}` / `@` token autocomplete | [ui/var-ref-fields.md](ui/var-ref-fields.md) |
 | Confirms: delete / overwrite / migrate / restore + Delete-key hygiene | [ui/confirms.md](ui/confirms.md) |
 | Action tree: Else / Disable menu, drag grip, drop below | [ui/action-tree.md](ui/action-tree.md) |
 | Atlas member edit, disable, delete | [ui/atlas-members.md](ui/atlas-members.md) |
