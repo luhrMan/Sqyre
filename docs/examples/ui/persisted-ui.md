@@ -5,7 +5,7 @@
 - Persist UI layout chrome only on a user gesture or an explicit settled lifecycle event — never unconditional per-frame writes or idle window resize.
 - Side-panel width is egui `PanelState` (`resizable(true)`, `insert_persisted`, restored `PanelState::load`); no Sqyre `left_frac` / `app_shell_left_frac` / `main_right_split` / `data_editor_right_split`.
 - **`main_right_open` is `right_open`.** No `app_shell_main_right_open`.
-- No stale `PanelState` realignment to a saved app fraction; no `sync_panel_width`. `app_shell_left_open` + `app_shell_right_open` are the app-shell persisted keys. Panels clamp resize to `MIN_SIDE_FRAC`(0.2)..`MAX_SIDE_FRAC`(0.45) of available width; no app-level persisted fraction.
+- No stale `PanelState` realignment to a saved app fraction; no `sync_panel_width`. `app_shell_left_open` + `app_shell_right_open` are the app-shell persisted keys. Panels clamp resize to `MIN_SIDE_FRAC`(0.1)..`MAX_SIDE_FRAC`(0.35) of available width; no app-level persisted fraction.
 - Window geometry may use a settled lifecycle save (`save_window_geometry`) — still not per-frame panel math.
 
 ## Examples
