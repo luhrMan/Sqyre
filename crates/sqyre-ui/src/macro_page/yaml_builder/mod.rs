@@ -596,16 +596,12 @@ fn collect_runtime_suggestions(macros: &[Macro], catalog: CatalogView<'_>) -> Ve
         for (k, it) in &prog.items {
             push_ref(EntityKind::Item, k, &it.name, "item");
         }
-        if let Some(points) = prog.points.get(res).or_else(|| prog.points.values().next()) {
+        if let Some(points) = prog.points_for(res) {
             for (k, pt) in points {
                 push_ref(EntityKind::Point, k, &pt.name, "point");
             }
         }
-        if let Some(areas) = prog
-            .search_areas
-            .get(res)
-            .or_else(|| prog.search_areas.values().next())
-        {
+        if let Some(areas) = prog.search_areas_for(res) {
             for (k, sa) in areas {
                 push_ref(EntityKind::SearchArea, k, &sa.name, "search area");
             }

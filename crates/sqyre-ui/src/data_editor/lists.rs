@@ -704,9 +704,7 @@ fn search_area_grid(catalog: CatalogView<'_>, program: &str, name: &str) -> Opti
     let res = catalog.resolution_key();
     let pdata = catalog.get(program)?;
     let sa = pdata
-        .search_areas
-        .get(res)
-        .or_else(|| pdata.search_areas.values().next())
+        .search_areas_for(res)
         .and_then(|bucket| bucket.get(name))?;
     Some((sa.rows.max(1), sa.cols.max(1)))
 }
@@ -755,9 +753,7 @@ fn compute_entity_names(catalog: CatalogView<'_>, tab: EditorTab, program: &str)
             })
             .collect(),
         EditorTab::Points => p
-            .points
-            .get(res)
-            .or_else(|| p.points.values().next())
+            .points_for(res)
             .map(|m| {
                 m.iter()
                     .map(|(k, pt)| {
@@ -772,9 +768,7 @@ fn compute_entity_names(catalog: CatalogView<'_>, tab: EditorTab, program: &str)
             })
             .unwrap_or_default(),
         EditorTab::SearchAreas | EditorTab::ScreenCap => p
-            .search_areas
-            .get(res)
-            .or_else(|| p.search_areas.values().next())
+            .search_areas_for(res)
             .map(|m| {
                 m.iter()
                     .map(|(k, sa)| {

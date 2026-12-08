@@ -220,11 +220,7 @@ pub(crate) fn atlas_add_options(
     };
     let res = catalog.resolution_key();
     let mut out = Vec::new();
-    if let Some(areas) = prog
-        .search_areas
-        .get(res)
-        .or_else(|| prog.search_areas.values().next())
-    {
+    if let Some(areas) = prog.search_areas_for(res) {
         for name in areas.keys() {
             let id = AtlasMemberId::search_area(name.clone());
             if !taken
@@ -235,7 +231,7 @@ pub(crate) fn atlas_add_options(
             }
         }
     }
-    if let Some(points) = prog.points.get(res).or_else(|| prog.points.values().next()) {
+    if let Some(points) = prog.points_for(res) {
         for name in points.keys() {
             let id = AtlasMemberId::point(name.clone());
             if !taken

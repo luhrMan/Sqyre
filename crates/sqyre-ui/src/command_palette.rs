@@ -518,11 +518,7 @@ fn push_catalog_entities(
             EditorTab::Points => {
                 let res = catalog.resolution_key().to_string();
                 push_program_rows(out, catalog, tab, "Point", move |prog| {
-                    let Some(points) = prog
-                        .points
-                        .get(res.as_str())
-                        .or_else(|| prog.points.values().next())
-                    else {
+                    let Some(points) = prog.points_for(res.as_str()) else {
                         return Vec::new();
                     };
                     points
@@ -534,11 +530,7 @@ fn push_catalog_entities(
             EditorTab::SearchAreas => {
                 let res = catalog.resolution_key().to_string();
                 push_program_rows(out, catalog, tab, "Search Area", move |prog| {
-                    let Some(areas) = prog
-                        .search_areas
-                        .get(res.as_str())
-                        .or_else(|| prog.search_areas.values().next())
-                    else {
+                    let Some(areas) = prog.search_areas_for(res.as_str()) else {
                         return Vec::new();
                     };
                     areas

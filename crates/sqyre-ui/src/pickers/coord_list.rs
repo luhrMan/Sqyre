@@ -75,9 +75,7 @@ pub(crate) fn paint_coord_ref_list(
         };
         let entries: Vec<(&String, &str, i32, i32)> = match kind {
             CoordKind::Point => pdata
-                .points
-                .get(&res)
-                .or_else(|| pdata.points.values().next())
+                .points_for(&res)
                 .map(|m| {
                     m.iter()
                         .map(|(k, pt)| (k, pt.name.as_str(), 1, 1))
@@ -85,9 +83,7 @@ pub(crate) fn paint_coord_ref_list(
                 })
                 .unwrap_or_default(),
             CoordKind::SearchArea => pdata
-                .search_areas
-                .get(&res)
-                .or_else(|| pdata.search_areas.values().next())
+                .search_areas_for(&res)
                 .map(|m| {
                     m.iter()
                         .map(|(k, sa)| (k, sa.name.as_str(), sa.rows.max(1), sa.cols.max(1)))

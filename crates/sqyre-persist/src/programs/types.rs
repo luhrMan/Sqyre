@@ -152,6 +152,22 @@ pub struct ProgramData {
     pub atlases: BTreeMap<String, ProgramAtlas>,
 }
 
+impl ProgramData {
+    /// Points in resolution bucket `res`, else the first stored bucket.
+    pub fn points_for(&self, res: &str) -> Option<&BTreeMap<String, ProgramPoint>> {
+        bucket_or_first(&self.points, res)
+    }
+
+    /// Search areas in resolution bucket `res`, else the first stored bucket.
+    pub fn search_areas_for(&self, res: &str) -> Option<&BTreeMap<String, ProgramSearchArea>> {
+        bucket_or_first(&self.search_areas, res)
+    }
+}
+
+fn bucket_or_first<'a, T>(buckets: &'a BTreeMap<String, T>, res: &str) -> Option<&'a T> {
+    buckets.get(res).or_else(|| buckets.values().next())
+}
+
 /// One display in virtual-desktop coordinates (`x`, `y`, `w`, `h`), sorted slot order.
 pub type MonitorRect = (i32, i32, i32, i32);
 
@@ -181,5 +197,32 @@ impl Default for ProgramCatalog {
             monitor_rects: Vec::new(),
             generation: 0,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn point(name: &str) -> ProgramPoint {
+        ProgramPoint {
+            name: name.into(),
+            ..ProgramPoint::default()
+        }
+    }
+
+    #[test]
+    fn points_for_prefers_the_bucket_then_falls_back_to_the_first() {
+        let mut p = ProgramData::default();
+        assert!(p.points_for("1920x1080").is_none());
+        for (res, name) in [("1280x720", "small"), ("2560x1440", "large")] {
+            p.points
+                .entry(res.into())
+                .or_default()
+                .insert(name.into(), point(name));
+        }
+        assert!(p.points_for("2560x1440").unwrap().contains_key("large"));
+        assert!(p.points_for("1920x1080").unwrap().contains_key("small"));
+        assert!(p.search_areas_for("2560x1440").is_none());
     }
 }

@@ -805,14 +805,10 @@ impl DataEditor {
             for member in &self.drafts.atlas.members {
                 let present = match member.kind {
                     sqyre_domain::AtlasMemberKind::SearchArea => p
-                        .search_areas
-                        .get(&res)
-                        .or_else(|| p.search_areas.values().next())
+                        .search_areas_for(&res)
                         .is_some_and(|bucket| bucket.contains_key(&member.name)),
                     sqyre_domain::AtlasMemberKind::Point => p
-                        .points
-                        .get(&res)
-                        .or_else(|| p.points.values().next())
+                        .points_for(&res)
                         .is_some_and(|bucket| bucket.contains_key(&member.name)),
                 };
                 if !present {

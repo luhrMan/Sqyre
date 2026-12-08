@@ -197,7 +197,7 @@ impl FormState for PointsForm {
         let res = catalog.resolution_key();
         let Some(pt) = catalog
             .get(prog)
-            .and_then(|p| p.points.get(res).or_else(|| p.points.values().next()))
+            .and_then(|p| p.points_for(res))
             .and_then(|m| m.get(name))
         else {
             return;
@@ -218,7 +218,7 @@ impl FormState for PointsForm {
         let res = catalog.resolution_key();
         let Some(pt) = catalog
             .get(prog)
-            .and_then(|p| p.points.get(res).or_else(|| p.points.values().next()))
+            .and_then(|p| p.points_for(res))
             .and_then(|m| m.get(ent))
         else {
             return true;
@@ -250,11 +250,7 @@ impl FormState for SearchAreasForm {
         let res = catalog.resolution_key();
         let Some(sa) = catalog
             .get(prog)
-            .and_then(|p| {
-                p.search_areas
-                    .get(res)
-                    .or_else(|| p.search_areas.values().next())
-            })
+            .and_then(|p| p.search_areas_for(res))
             .and_then(|m| m.get(name))
         else {
             return;
@@ -281,11 +277,7 @@ impl FormState for SearchAreasForm {
         let res = catalog.resolution_key();
         let Some(sa) = catalog
             .get(prog)
-            .and_then(|p| {
-                p.search_areas
-                    .get(res)
-                    .or_else(|| p.search_areas.values().next())
-            })
+            .and_then(|p| p.search_areas_for(res))
             .and_then(|m| m.get(ent))
         else {
             return true;
@@ -458,11 +450,7 @@ impl FormState for ScreenCapForm {
         let res = catalog.resolution_key();
         let Some(sa) = catalog
             .get(&prog)
-            .and_then(|p| {
-                p.search_areas
-                    .get(res)
-                    .or_else(|| p.search_areas.values().next())
-            })
+            .and_then(|p| p.search_areas_for(res))
             .and_then(|m| m.get(&name))
         else {
             return;

@@ -95,9 +95,7 @@ pub(super) fn entity_preview_spec(
     match kind {
         PreviewKind::Point => {
             let pt = pdata
-                .points
-                .get(res)
-                .or_else(|| pdata.points.values().next())
+                .points_for(res)
                 .and_then(|m| m.get(name))
                 .ok_or(EntityPreviewError::Missing)?;
             let _ = coord_to_literal(&pt.x).ok_or(EntityPreviewError::NonLiteral)?;
@@ -114,9 +112,7 @@ pub(super) fn entity_preview_spec(
         }
         PreviewKind::SearchArea => {
             let sa = pdata
-                .search_areas
-                .get(res)
-                .or_else(|| pdata.search_areas.values().next())
+                .search_areas_for(res)
                 .and_then(|m| m.get(name))
                 .ok_or(EntityPreviewError::Missing)?;
             require_literal_area(sa)?;

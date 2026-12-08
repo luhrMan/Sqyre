@@ -522,7 +522,7 @@ fn push_catalog_suggestions(out: &mut Vec<Suggestion>, catalog: CatalogView<'_>)
                 hint: format!("Item · {program}"),
             });
         }
-        if let Some(points) = prog.points.get(res).or_else(|| prog.points.values().next()) {
+        if let Some(points) = prog.points_for(res) {
             for (k, pt) in points {
                 let name = nonempty_or(&pt.name, k);
                 out.push(Suggestion {
@@ -533,11 +533,7 @@ fn push_catalog_suggestions(out: &mut Vec<Suggestion>, catalog: CatalogView<'_>)
                 });
             }
         }
-        if let Some(areas) = prog
-            .search_areas
-            .get(res)
-            .or_else(|| prog.search_areas.values().next())
-        {
+        if let Some(areas) = prog.search_areas_for(res) {
             for (k, sa) in areas {
                 let name = nonempty_or(&sa.name, k);
                 out.push(Suggestion {
@@ -714,7 +710,7 @@ fn append_catalog_inventory(out: &mut String, catalog: CatalogView<'_>) {
             );
             out.push('\n');
         }
-        if let Some(points) = prog.points.get(res).or_else(|| prog.points.values().next()) {
+        if let Some(points) = prog.points_for(res) {
             if !points.is_empty() {
                 out.push_str("Points: ");
                 out.push_str(
@@ -729,11 +725,7 @@ fn append_catalog_inventory(out: &mut String, catalog: CatalogView<'_>) {
                 out.push('\n');
             }
         }
-        if let Some(areas) = prog
-            .search_areas
-            .get(res)
-            .or_else(|| prog.search_areas.values().next())
-        {
+        if let Some(areas) = prog.search_areas_for(res) {
             if !areas.is_empty() {
                 out.push_str("Search areas: ");
                 out.push_str(
