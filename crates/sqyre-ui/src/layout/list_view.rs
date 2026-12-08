@@ -3,7 +3,7 @@
 //! Callers describe rows as data ([`ListRow`]); the list owns filtering,
 //! ordering, groups, selection sync, keyboard navigation, scroll-into-view,
 //! row chrome (icon / thumbnail, elided label + hover, trailing text, badge),
-//! context menus, and the empty state. Behavior: `docs/examples/ui/list-view.md`.
+//! context menus, and the empty state. Behavior: `docs/examples/ui/lists.md`.
 
 use super::list_nav::{step_key, ListNav};
 use crate::text::Query;

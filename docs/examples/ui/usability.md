@@ -4,7 +4,7 @@ Not a single story — an index of product UX maps. Open the map that matches th
 
 | Story | Map |
 |-------|-----|
-| Lists sort / filter / empty / expand-with-filter | [list-search-sort.md](list-search-sort.md) |
+| Lists: one constructor, sort / filter / groups / keys / empty | [lists.md](lists.md) |
 | Common path first; Advanced collapsed | [progressive-disclosure.md](progressive-disclosure.md) |
 | Icon chrome + AccessKit names | [icon-chrome.md](icon-chrome.md) |
 | Main header macro identity and shell-control separation | [main-header.md](main-header.md) |

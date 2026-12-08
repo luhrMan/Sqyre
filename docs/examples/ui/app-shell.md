@@ -28,7 +28,7 @@ One shared push-panel shell (top toolbar, collapsible left nav, middle, collapsi
 - The macro page's right panel is the macro list. Add Action (toolbar `+`, Ctrl+A, palette) is a picker that takes it over; Esc on an empty filter, ×, showing the macro list, or leaving the page closes it.
   `Test: crates/sqyre-app/src/app_shell/picker_panel.rs::add_action_takes_over_the_right_panel_until_closed`
   `Test: crates/sqyre-ui/src/add_action.rs::escape_on_an_empty_filter_and_close_button_close_the_picker`
-- Data Editor left: the program search row (New program inside the pair, then add running programs and list scope) on top, the program list in the middle, and the editor tabs in the bottom bar — icon buttons (hover name) grouped Programs / Items / Coordinates / Tools with a separator between groups, wrapping when narrow. Each program row trails how many of the active tab's models it has (items, points, overlay buttons…; no count on Programs). Picking a program selects it on every tab. Right lists the selected program's entities for the active tab (every program under headers with the All programs scope); on the Programs tab the right panel is empty and the middle is the selected program's form. New / delete program live in the left panel (program bar `+`, row menu Delete, Delete key), not the form footer.
+- Data Editor left: the program search row (New program inside the pair, then add running programs and list scope) on top, the program list in the middle, and the editor tabs in the bottom bar — icon buttons (hover name) grouped Programs / Items / Coordinates / Tools with a separator between groups, wrapping when narrow. Each program row trails how many of the active tab's models it has (items, points, overlay buttons…; no count on Programs). Picking a program selects it on every tab. Right lists the selected program's entities for the active tab (every program under headers with the All programs scope); its search row trails expand/collapse (grouped lists only), then the sort menu, which hosts tag priority; on the Programs tab the right panel is empty and the middle is the selected program's form. New / delete program live in the left panel (program bar `+`, row menu Delete, Delete key), not the form footer.
   `Test: crates/sqyre-ui/src/data_editor/programs_panel.rs::clicking_a_tab_button_switches_the_editor_tab`
   `Test: crates/sqyre-ui/src/data_editor/programs_panel.rs::clicking_a_program_selects_it_and_clears_the_entity`
   `Test: crates/sqyre-ui/src/data_editor/lists.rs::programs_tab_paints_no_entity_list`
@@ -102,7 +102,7 @@ One shared push-panel shell (top toolbar, collapsible left nav, middle, collapsi
 - **Page contract.** Should each page implement one `Page` trait (toolbar middle,
   left / center / right slots, floating buttons) so `show_panels` iterates pages
   instead of matching on `Page` in five places? (Sequenced after
-  [list-view.md](list-view.md).)
+  [lists.md](lists.md).)
   A: yes please, anywhere that can consolidate code/calls
   *(done: `ShellPage`)*
 

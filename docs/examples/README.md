@@ -45,8 +45,7 @@ Rules may stand without examples when the constraint is obvious. Every **Example
 | Theme | Map |
 |-------|-----|
 | Usability index (links only) | [ui/usability.md](ui/usability.md) |
-| Lists sort / filter / empty | [ui/list-search-sort.md](ui/list-search-sort.md) |
-| One list constructor (draft) | [ui/list-view.md](ui/list-view.md) |
+| Lists: one constructor, sort / filter / groups / keys / empty | [ui/lists.md](ui/lists.md) |
 | Progressive disclosure (Advanced) | [ui/progressive-disclosure.md](ui/progressive-disclosure.md) |
 | Icon chrome + AccessKit names | [ui/icon-chrome.md](ui/icon-chrome.md) |
 | Running program icon and folder | [ui/running-program.md](ui/running-program.md) |

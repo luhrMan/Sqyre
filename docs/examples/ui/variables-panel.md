@@ -7,7 +7,7 @@ The Variables view of the selected macro (the macro page's middle; see [app-shel
 ## Rules
 
 - Declared list absorbs leftover height when the Runtime strip is empty or short.
-- Declared, Runtime and Built-ins are `ListView`s ([list-view.md](list-view.md)). Clicking a declared variable edits it; its row menu offers Edit / Remove.
+- Declared, Runtime and Built-ins are `ListView`s ([lists.md](lists.md)). Clicking a declared variable edits it; its row menu offers Edit / Remove.
 - Built-ins rows show `name — description` on one line, elided with the full text on hover; no horizontal scrollbar.
 - Runtime filter uses the shared fuzzy matcher (same as other searchable lists).
 
