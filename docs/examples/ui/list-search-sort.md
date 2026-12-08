@@ -5,7 +5,7 @@
 - Named lists present a stable, predictable order (usually display-name, case-insensitive).
 - Lists that can grow beyond ~a screenful offer a filter; empty and no-match bodies show plain copy (not a blank void).
 - Expand/collapse-all and similar bulk list actions respect the active filter.
-- Every filter uses one search row: magnifier + field (+ eraser) with list actions (expand-all, refresh) trailing it, and the filtered body flush under it — no separator between them.
+- Every filter uses one search row: magnifier + field (+ eraser) with list actions (expand-all, refresh) trailing it, and the filtered body flush under it — no separator between them. The row is always shown; no button summons or hides a search field.
 - Esc clears a typed query first; the next Esc does the surface's own close / back.
 - Filters trim the query and match it as a case-folding subsequence everywhere (names, tags, keywords).
 
@@ -14,16 +14,12 @@
 - the one where display names are sorted → order is case-insensitive by name
   `Test: crates/sqyre-ui/src/pickers/tests.rs::sort_by_display_name_orders_case_insensitive`
 - the one where the data-editor header search is typed → rows filter and the query is preserved
-  `Test: crates/sqyre-app/tests/ui_interaction.rs::data_editor_header_search_filters_and_preserves_query`
-- the one where the data-editor program search is typed → the left program list filters, and only while the field is open
-  `Test: crates/sqyre-ui/src/data_editor/programs_panel.rs::program_search_filters_the_program_list_while_open`
-- the one where the data-editor program bar shows → add-running-programs sits immediately right of the program search icon, then New program
-- the one where the data-editor list scope changes with search hidden → the funnel stays in the left program bar and the right list regroups
-  `Test: crates/sqyre-app/tests/ui_interaction.rs::data_editor_scope_all_programs_restores_group_headers`
-- the one where the data-editor list is grouped → expand/collapse sits beside the funnel and is hidden for a flat list
-  `Test: crates/sqyre-app/tests/ui_interaction.rs::data_editor_all_programs_expand_collapse_all`
-- the one where items sort menu hosts tag priority → the sort button stays beside the list controls while search is hidden
-  `Test: crates/sqyre-app/tests/ui_interaction.rs::data_editor_items_sort_menu_hosts_tag_priority`
+- the one where the data-editor program search is typed → the left program list filters
+  `Test: crates/sqyre-ui/src/data_editor/programs_panel.rs::program_search_filters_the_program_list`
+- the one where the data-editor program bar shows → New program sits inside the search pair (like New macro); add-running-programs, then the list scope funnel, trail the field
+- the one where the data-editor list scope changes → the funnel stays in the left program bar and the right list regroups
+- the one where the data-editor list is grouped → expand/collapse trails the entity search and is hidden for a flat list
+- the one where items sort menu hosts tag priority → the sort button trails the entity search, after expand/collapse
 - the one where macro-list expand/collapse-all runs with an active search → expand trails the filter
   `Test: crates/sqyre-app/tests/ui_interaction.rs::macro_list_expand_collapse_all_trails_search`
 - the one where `/` is pressed in a window whose search takes shortcuts → the search focuses, unless another field there has focus
