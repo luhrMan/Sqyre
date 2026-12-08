@@ -6,7 +6,7 @@ use std::sync::atomic::Ordering;
 use super::MacroRight;
 use crate::SqyreApp;
 use sqyre_persist::CatalogView;
-use sqyre_ui::layout::{PanelSlots, ShellPage};
+use sqyre_ui::layout::{PageExit, PanelSlots, ShellPage};
 use sqyre_ui::macro_page::list::{MacroListCtx, MacroListIntent, MacroListPanel, MacroListStatus};
 use sqyre_ui::widgets::status_banner::StatusBanner;
 
@@ -34,8 +34,9 @@ impl ShellPage<SqyreApp> for MacroPageShell {
     fn right(&self, app: &SqyreApp) -> PanelSlots<'static, SqyreApp> {
         right_panel(app.shell.macro_right)
     }
-    fn center(&self, ui: &mut egui::Ui, app: &mut SqyreApp) {
+    fn center(&self, ui: &mut egui::Ui, app: &mut SqyreApp) -> PageExit {
         central(app, ui);
+        PageExit::Stay
     }
     fn floating(&self, ui: &mut egui::Ui, app: &mut SqyreApp) {
         crate::app_shell::toolbar::footer_floats(app, ui);

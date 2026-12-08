@@ -132,7 +132,6 @@ impl SettingsSection {
 
 #[derive(Default)]
 pub struct SettingsUi {
-    pub open: bool,
     settings: UserSettings,
     dirty: bool,
     ui_scale_apply_pending: bool,
@@ -173,7 +172,6 @@ impl SettingsUi {
         let Some(section) = SettingsSection::all().find(|section| section.label() == label) else {
             return false;
         };
-        self.open = true;
         self.active_section = section;
         self.search.clear();
         true
@@ -181,13 +179,11 @@ impl SettingsUi {
 
     /// Seed the move-data confirm without a folder picker (docs / kittest).
     pub fn seed_move_data_confirm_for_tests(&mut self, old_dir: PathBuf, new_dir: PathBuf) {
-        self.open = true;
         self.confirm = Some(PendingConfirm::MoveData { old_dir, new_dir });
     }
 
     /// Seed the restore-backup confirm without a file picker (docs / kittest).
     pub fn seed_restore_backup_confirm_for_tests(&mut self, path: PathBuf) {
-        self.open = true;
         self.confirm = Some(PendingConfirm::RestoreBackup { path });
     }
 
@@ -201,9 +197,8 @@ impl SettingsUi {
         self.status_banner.status.as_deref()
     }
 
-    /// Open the settings window (re-arms search focus).
-    pub fn request_open(&mut self, ctx: &egui::Context) {
-        self.open = true;
+    /// Re-arm search focus for the next time the page shows.
+    pub fn focus_search(ctx: &egui::Context) {
         crate::widgets::reset_focus_search(ctx, settings_window_id());
     }
 
@@ -278,15 +273,13 @@ impl SettingsUi {
     }
 
     /// Floating confirms / panic-key recorder / dirty persist (shell hosts the body).
+    /// Runs on every page: a restore-backup confirm can start from the macro page.
     pub fn show_modals(
         &mut self,
         ctx: &egui::Context,
         data: &mut SettingsData<'_>,
         macro_hotkeys: &sqyre_hotkeys::MacroHotkeyBridge,
     ) {
-        if !self.open {
-            return;
-        }
         if let Some(confirm) = self.confirm.clone() {
             self.draw_confirm(ctx, confirm, data);
         }
@@ -419,14 +412,14 @@ impl SettingsUi {
         rows
     }
 
-    /// Shell middle: active section body.
+    /// Shell middle: active section body. Esc clears the search, then leaves.
     pub fn paint_body(
         &mut self,
         ui: &mut egui::Ui,
         ctx: &egui::Context,
         data: &mut SettingsData<'_>,
         services: SettingsServices<'_>,
-    ) {
+    ) -> crate::layout::PageExit {
         let SettingsServices {
             updater,
             macro_hotkeys,
@@ -434,9 +427,12 @@ impl SettingsUi {
         } = services;
         self.refresh_avail(permissions.is_some());
         // Esc: clear search first, then close (shell returns to Main).
-        if crate::widgets::escape_clears(ui, &mut self.search) {
-            self.open = false;
-        }
+        let exit = if crate::widgets::escape_clears(ui, &mut self.search) {
+            Self::focus_search(ctx);
+            crate::layout::PageExit::Back
+        } else {
+            crate::layout::PageExit::Stay
+        };
 
         let q = self.search.trim().to_ascii_lowercase();
         let visible_sections = self.retarget_active();
@@ -460,10 +456,7 @@ impl SettingsUi {
                 permissions,
             );
         });
-
-        if !self.open {
-            crate::widgets::reset_focus_search(ctx, settings_window_id());
-        }
+        exit
     }
 }
 
@@ -677,7 +670,7 @@ mod tests {
                         settings.paint_nav(ui, None);
                     });
                 });
-                settings.paint_body(
+                let _ = settings.paint_body(
                     ui,
                     &ctx,
                     &mut SettingsData {
@@ -692,10 +685,7 @@ mod tests {
                     },
                 );
             },
-            SettingsUi {
-                open: true,
-                ..SettingsUi::default()
-            },
+            SettingsUi::default(),
         );
         harness.run();
         assert!(

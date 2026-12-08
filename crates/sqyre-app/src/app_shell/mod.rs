@@ -155,6 +155,7 @@ pub fn show_panels(app: &mut crate::SqyreApp, ui: &mut egui::Ui) {
     let mut left = app.shell.left_open;
     let mut right = app.shell.right_open;
     let mut page_clicked: Option<Page> = None;
+    let mut exit = sqyre_ui::layout::PageExit::Stay;
     let prev_left = left;
     let prev_right = right;
 
@@ -198,7 +199,7 @@ pub fn show_panels(app: &mut crate::SqyreApp, ui: &mut egui::Ui) {
                 }),
                 ..sqyre_ui::layout::ToolbarSlots::empty()
             },
-            add_center: Box::new(|ui, app| page.center(ui, app)),
+            add_center: Box::new(|ui, app| exit = page.center(ui, app)),
             add_floating_buttons: Box::new(|ui, app| page.floating(ui, app)),
             left: sqyre_ui::layout::PanelSlots {
                 // persistent page tab strip (collect then apply)
@@ -235,7 +236,10 @@ pub fn show_panels(app: &mut crate::SqyreApp, ui: &mut egui::Ui) {
         persist_right_open(app, right);
     }
 
-    // page tab navigation applied after paint
+    // Esc leaves for the macro page; page tab navigation applied after paint
+    if exit == sqyre_ui::layout::PageExit::Back {
+        app.shell.navigate_to(Page::MacroPage);
+    }
     if let Some(target) = page_clicked {
         if target == Page::MacroPage {
             app.macro_prompt_builder.open = false;
@@ -423,6 +427,41 @@ mod tests {
                 top.is_some_and(|y| y < 40.0),
                 "{page:?} status not in toolbar row 1: {top:?}"
             );
+        }
+    }
+
+    /// Esc on Settings (empty search) or the Data Editor returns to the macro page.
+    #[test]
+    fn escape_leaves_settings_and_data_editor_for_the_macro_page() {
+        for page in [Page::Settings, Page::DataEditor] {
+            let mut app = crate::SqyreApp::for_tests();
+            app.shell.navigate_to(page);
+            let ctx = egui::Context::default();
+            let screen = egui::Rect::from_min_size(
+                egui::Pos2::ZERO,
+                egui::vec2(FIXTURE_WIN_W, FIXTURE_WIN_H),
+            );
+            for events in [
+                vec![],
+                vec![egui::Event::Key {
+                    key: egui::Key::Escape,
+                    physical_key: None,
+                    pressed: true,
+                    repeat: false,
+                    modifiers: egui::Modifiers::NONE,
+                }],
+            ] {
+                let mut out = ctx.run_ui(
+                    egui::RawInput {
+                        screen_rect: Some(screen),
+                        events,
+                        ..Default::default()
+                    },
+                    |ui| show_panels(&mut app, ui),
+                );
+                out.textures_delta.clear();
+            }
+            assert_eq!(app.shell.page, Page::MacroPage, "Esc on {page:?}");
         }
     }
 

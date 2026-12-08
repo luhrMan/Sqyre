@@ -214,7 +214,6 @@ mod tests {
     use crate::data_editor::form_fields::{FormDrafts, OverlayFields};
     use crate::data_editor::nav::EditorNav;
     use crate::data_editor::EditorTab;
-    use egui::Context;
     use sqyre_persist::OverlayButtonConfig;
 
     #[test]
@@ -256,10 +255,8 @@ mod tests {
         btn.macro_name = "Macro".into();
         settings.overlay.overlay_buttons.push(btn);
 
-        let ctx = Context::default();
         let mut ed = DataEditor::default();
-        ed.open_entity(&ctx, EditorTab::Overlay, "Game", "b1", &cat, &settings);
-        assert!(ed.nav.open);
+        ed.open_entity(EditorTab::Overlay, "Game", "b1", &cat, &settings);
         assert_eq!(ed.nav.tab, EditorTab::Overlay);
         assert_eq!(ed.nav.selected_program.as_deref(), Some("Game"));
         assert_eq!(ed.nav.selected_entity.as_deref(), Some("b1"));

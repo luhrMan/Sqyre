@@ -438,7 +438,7 @@ impl SqyreApp {
             QuickAccessAction::NewSearchArea => {
                 self.quick_access_new_entity(EditorTab::SearchAreas, ctx)
             }
-            QuickAccessAction::ScreenCap => self.quick_access_screen_cap(ctx),
+            QuickAccessAction::ScreenCap => self.quick_access_screen_cap(),
             QuickAccessAction::ToggleWindow => self.quick_access_toggle_window(ctx),
         }
     }
@@ -450,11 +450,10 @@ impl SqyreApp {
             .open_new(tab, crate::data_editor_ctx!(self, ctx));
     }
 
-    fn quick_access_screen_cap(&mut self, ctx: &egui::Context) {
+    fn quick_access_screen_cap(&mut self) {
         self.shell.navigate_to(crate::app_shell::Page::DataEditor);
         self.refresh_focused_program_hint();
         self.data_editor.open_tab(
-            ctx,
             EditorTab::ScreenCap,
             &self.workspace.catalog,
             self.settings_ui.settings(),
@@ -466,7 +465,8 @@ impl SqyreApp {
         if !self.hotkey.screen_click.is_armed() {
             self.hotkey.screen_click.arm_search_area();
             self.data_editor
-                .status_banner.set_ok("Screen Cap: click two corners to capture.");
+                .status_banner
+                .set_ok("Screen Cap: click two corners to capture.");
         }
     }
 

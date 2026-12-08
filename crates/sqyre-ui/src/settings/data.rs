@@ -231,7 +231,7 @@ impl SettingsUi {
         );
     }
 
-    /// Finish a Settings pick and open Settings on its confirm dialog.
+    /// Finish a Settings pick; a resulting confirm shows over any page.
     pub fn apply_pick(&mut self, purpose: PickPurpose, path: PathBuf) {
         match purpose {
             PickPurpose::RestoreBackup => {
@@ -257,10 +257,7 @@ impl SettingsUi {
                 self.settings.apply_backup_dir_override();
                 self.mark_dirty();
             }
-            PickPurpose::IconVariant | PickPurpose::MaskImage => return,
-        }
-        if self.confirm.is_some() {
-            self.open = true;
+            PickPurpose::IconVariant | PickPurpose::MaskImage => {}
         }
     }
 

@@ -52,10 +52,12 @@ pub fn sync_macro_overlay(app: &mut SqyreApp, ctx: &egui::Context) {
         return;
     }
 
-    let relocate = app.data_editor.overlay_relocate_mode();
+    let editor_shown = app.shell.page == crate::app_shell::Page::DataEditor;
+    let relocate = editor_shown && app.data_editor.overlay_relocate_mode();
     let relocate_program = app
         .data_editor
         .overlay_relocate_program()
+        .filter(|_| editor_shown)
         .map(str::to_owned);
     // Overlay editor open: hub is a normal General button (same drag + live
     // preview path as every other overlay button). Fan satellites stay down.
@@ -140,6 +142,7 @@ pub fn sync_macro_overlay(app: &mut SqyreApp, ctx: &egui::Context) {
     let preview = app
         .data_editor
         .overlay_edit_preview()
+        .filter(|_| editor_shown)
         .filter(|btn| relocate || !sqyre_persist::is_quick_access_hub_id(&btn.id));
     let running_macro = app
         .run_session

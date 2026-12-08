@@ -387,7 +387,6 @@ mod tests {
             )
             .unwrap();
         let mut editor = DataEditor::default();
-        editor.nav.open = true;
         editor.nav.tab = EditorTab::Atlases;
         editor.nav.selected_program = Some("Game".into());
         editor.nav.selected_entity = Some("Inv".into());

@@ -523,7 +523,6 @@ impl DataEditor {
     /// Open Coordinates → Points with a filled entity (docs screenshots).
     pub fn open_points_for_tests(&mut self, program: &str, point: &str, catalog: CatalogView<'_>) {
         let settings = UserSettings::default();
-        self.nav.open = true;
         self.switch_tab(EditorTab::Points, catalog, &settings);
         self.select_entity(program, point, catalog, &settings);
     }

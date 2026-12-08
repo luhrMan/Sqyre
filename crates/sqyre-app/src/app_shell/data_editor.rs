@@ -2,9 +2,8 @@
 
 use eframe::egui;
 
-use super::Page;
 use crate::SqyreApp;
-use sqyre_ui::layout::{PanelSlots, ShellPage};
+use sqyre_ui::layout::{PageExit, PanelSlots, ShellPage};
 use sqyre_ui::widgets::status_banner::StatusBanner;
 
 /// The Data Editor: model tabs left, form center, entities right.
@@ -23,13 +22,8 @@ impl ShellPage<SqyreApp> for DataEditorShell {
     fn right(&self, _app: &SqyreApp) -> PanelSlots<'static, SqyreApp> {
         right_panel()
     }
-    fn center(&self, ui: &mut egui::Ui, app: &mut SqyreApp) {
-        central(app, ui);
-    }
-    fn finish(&self, app: &mut SqyreApp, _right_open: bool) {
-        if !app.data_editor.nav.open {
-            app.shell.navigate_to(Page::MacroPage);
-        }
+    fn center(&self, ui: &mut egui::Ui, app: &mut SqyreApp) -> PageExit {
+        central(app, ui)
     }
 }
 
@@ -53,7 +47,6 @@ macro_rules! data_editor_ctx {
 }
 
 pub fn add_left(app: &mut SqyreApp, ui: &mut egui::Ui) {
-    app.data_editor.nav.open = true;
     app.data_editor
         .paint_tabs(ui, &app.workspace.catalog, app.settings_ui.settings());
 }
@@ -69,7 +62,7 @@ pub fn right_panel() -> sqyre_ui::layout::PanelSlots<'static, SqyreApp> {
     })
 }
 
-pub fn central(app: &mut SqyreApp, ui: &mut egui::Ui) {
+pub fn central(app: &mut SqyreApp, ui: &mut egui::Ui) -> PageExit {
     let selected = app.workspace.selected_macro;
     let de_ctx = ui.ctx().clone();
     app.data_editor.paint_form(
@@ -77,8 +70,5 @@ pub fn central(app: &mut SqyreApp, ui: &mut egui::Ui) {
         crate::data_editor_ctx!(app, &de_ctx),
         selected,
         &mut app.assets.preview_tooltips,
-    );
-    if !app.data_editor.nav.open {
-        app.shell.navigate_to(Page::MacroPage);
-    }
+    )
 }

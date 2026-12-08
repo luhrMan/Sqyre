@@ -3,7 +3,7 @@
 use eframe::egui;
 
 use crate::SqyreApp;
-use sqyre_ui::layout::{PanelSlots, ShellPage};
+use sqyre_ui::layout::{PageExit, PanelSlots, ShellPage};
 use sqyre_ui::settings::{PermissionsSection, SettingsServices};
 use sqyre_ui::widgets::status_banner::StatusBanner;
 
@@ -25,18 +25,12 @@ impl ShellPage<SqyreApp> for SettingsShell {
     fn right(&self, _app: &SqyreApp) -> PanelSlots<'static, SqyreApp> {
         right_panel()
     }
-    fn center(&self, ui: &mut egui::Ui, app: &mut SqyreApp) {
-        central(app, ui);
-    }
-    fn finish(&self, app: &mut SqyreApp, _right_open: bool) {
-        if !app.settings_ui.open {
-            app.shell.navigate_to(super::Page::MacroPage);
-        }
+    fn center(&self, ui: &mut egui::Ui, app: &mut SqyreApp) -> PageExit {
+        central(app, ui)
     }
 }
 
 pub fn add_left(app: &mut SqyreApp, ui: &mut egui::Ui) {
-    app.settings_ui.open = true;
     #[cfg(feature = "native-runtime")]
     let permissions: Option<&dyn PermissionsSection> = Some(&app.permissions);
     #[cfg(not(feature = "native-runtime"))]
@@ -53,7 +47,7 @@ pub fn right_panel() -> sqyre_ui::layout::PanelSlots<'static, SqyreApp> {
     sqyre_ui::layout::PanelSlots::middle(|_ui: &mut egui::Ui, _app: &mut SqyreApp| {})
 }
 
-pub fn central(app: &mut SqyreApp, ui: &mut egui::Ui) {
+pub fn central(app: &mut SqyreApp, ui: &mut egui::Ui) -> PageExit {
     let ctx = ui.ctx().clone();
     #[cfg(feature = "native-runtime")]
     let permissions: Option<&mut dyn PermissionsSection> = Some(&mut app.permissions);
@@ -72,8 +66,5 @@ pub fn central(app: &mut SqyreApp, ui: &mut egui::Ui) {
             macro_hotkeys: &app.run_session.macro_hotkeys,
             permissions,
         },
-    );
-    if !app.settings_ui.open {
-        app.shell.navigate_to(super::Page::MacroPage);
-    }
+    )
 }

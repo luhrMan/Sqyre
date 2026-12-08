@@ -13,10 +13,9 @@ pub(crate) struct ListCache {
     pub(crate) entities_by_program: HashMap<String, Vec<String>>,
 }
 
-/// Window open state, active tab, search/scope, selection, and list cache.
+/// Active tab, search/scope, selection, and list cache.
 #[derive(Debug)]
 pub struct EditorNav {
-    pub open: bool,
     pub tab: EditorTab,
     /// Header search query — applies to the left list while `search_open`,
     /// and is preserved (unfiltered) while the field is hidden.
@@ -43,7 +42,6 @@ pub struct EditorNav {
 impl Default for EditorNav {
     fn default() -> Self {
         Self {
-            open: false,
             tab: EditorTab::Programs,
             search: String::new(),
             search_open: false,
@@ -63,9 +61,8 @@ mod tests {
     use super::*;
 
     #[test]
-    fn default_nav_starts_closed_on_programs() {
+    fn default_nav_starts_on_programs() {
         let nav = EditorNav::default();
-        assert!(!nav.open);
         assert_eq!(nav.tab, EditorTab::Programs);
         assert!(nav.selected_program.is_none());
         assert!(nav.selected_entity.is_none());

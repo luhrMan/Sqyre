@@ -220,6 +220,16 @@ pub struct ShellSlots<'a, A> {
     pub add_floating_buttons: Slot<'a, A>,
 }
 
+/// What a page's center asks of the shell this frame.
+#[must_use]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum PageExit {
+    #[default]
+    Stay,
+    /// Leave for the home page (Esc on Settings / Data Editor).
+    Back,
+}
+
 /// One page of the shell. The shell owns the chrome (brand, window controls,
 /// panel collapse, the page tab strip under the left panel); a page fills the
 /// toolbar middle, both side panels, the center, and the floating buttons.
@@ -238,8 +248,8 @@ pub trait ShellPage<A> {
     fn left(&self) -> PanelSlots<'static, A>;
     /// Right panel; every page keeps one.
     fn right(&self, app: &A) -> PanelSlots<'static, A>;
-    /// Center surface.
-    fn center(&self, ui: &mut Ui, app: &mut A);
+    /// Center surface; [`PageExit::Back`] leaves the page.
+    fn center(&self, ui: &mut Ui, app: &mut A) -> PageExit;
     /// Buttons floating over the center.
     fn floating(&self, _ui: &mut Ui, _app: &mut A) {}
     /// After painting, with the right panel's open state.

@@ -293,8 +293,6 @@ impl SqyreApp {
     /// Open the settings window (integration / screenshot harnesses).
     pub fn open_settings_for_tests(&mut self) {
         self.shell.navigate_to(crate::app_shell::Page::Settings);
-        // Docs harness paints without a live ctx here; focus re-arms on next open cycle.
-        self.settings_ui.open = true;
     }
 
     pub fn open_settings_section_for_tests(&mut self, label: &str) {
@@ -337,11 +335,8 @@ impl SqyreApp {
             .map(|(_, tab)| *tab)
             .unwrap_or_else(|| panic!("unknown data editor tab: {name}"));
         self.shell.navigate_to(crate::app_shell::Page::DataEditor);
-        self.data_editor.open_tab_for_tests(
-            tab,
-            &self.workspace.catalog,
-            self.settings_ui.settings(),
-        );
+        self.data_editor
+            .open_tab(tab, &self.workspace.catalog, self.settings_ui.settings());
     }
 
     pub fn open_variables_panel_for_tests(&mut self, tab: &str) {

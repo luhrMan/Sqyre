@@ -75,17 +75,13 @@ impl DataEditor {
         self.jobs.take_hotkey_refresh()
     }
 
-    /// Open the editor in the shared shell (caller also sets [`Page::DataEditor`]).
-    pub fn request_open(&mut self, _ctx: &egui::Context) {
-        self.nav.open = true;
-    }
-
     /// Live Overlay-tab form as an on-screen button preview (position, size, icon, style).
     ///
     /// Shown while a button is selected for editing, even before Save is clicked.
-    /// Called from `sync_macro_overlay` for live overlay buttons.
+    /// Called from `sync_macro_overlay` for live overlay buttons while the
+    /// editor page is showing.
     pub fn overlay_edit_preview(&self) -> Option<OverlayButtonConfig> {
-        if !self.nav.open || !matches!(self.nav.tab, EditorTab::Overlay) {
+        if !matches!(self.nav.tab, EditorTab::Overlay) {
             return None;
         }
         let id = self.nav.selected_entity.as_ref()?;
@@ -119,9 +115,9 @@ impl DataEditor {
         Some(btn)
     }
 
-    /// True while the Data Editor Overlay tab is open (drag-to-relocate mode).
+    /// True on the Overlay tab (drag-to-relocate mode while the page shows).
     pub fn overlay_relocate_mode(&self) -> bool {
-        self.nav.open && matches!(self.nav.tab, EditorTab::Overlay)
+        matches!(self.nav.tab, EditorTab::Overlay)
     }
 
     /// Program whose overlay buttons are shown while relocate mode is active.
@@ -187,30 +183,9 @@ impl DataEditor {
         self.load_form(catalog, settings);
     }
 
-    /// Open the editor on `tab`, selecting a program when the tab needs one.
-    pub fn open_tab(
-        &mut self,
-        ctx: &egui::Context,
-        tab: EditorTab,
-        catalog: &ProgramCatalog,
-        settings: &UserSettings,
-    ) {
-        self.request_open(ctx);
-        self.switch_tab(tab, CatalogView::from(catalog), settings);
-        if !matches!(tab, EditorTab::Programs) && self.nav.selected_program.is_none() {
-            if let Some(name) = default_editor_program(CatalogView::from(catalog)) {
-                self.select_program(&name, CatalogView::from(catalog), settings);
-            }
-        }
-    }
-
-    pub fn open_tab_for_tests(
-        &mut self,
-        tab: EditorTab,
-        catalog: &ProgramCatalog,
-        settings: &UserSettings,
-    ) {
-        self.nav.open = true;
+    /// Switch to `tab`, selecting a program when the tab needs one (the caller
+    /// shows [`Page::DataEditor`]).
+    pub fn open_tab(&mut self, tab: EditorTab, catalog: &ProgramCatalog, settings: &UserSettings) {
         self.switch_tab(tab, CatalogView::from(catalog), settings);
         if !matches!(tab, EditorTab::Programs) && self.nav.selected_program.is_none() {
             if let Some(name) = default_editor_program(CatalogView::from(catalog)) {
@@ -247,34 +222,25 @@ impl DataEditor {
 
     /// Open on `tab`, ensure a program is selected, then create a new entity.
     pub fn open_new(&mut self, tab: EditorTab, env: &mut DataEditorCtx<'_>) {
-        self.open_tab(env.ctx, tab, env.catalog, env.settings);
+        self.open_tab(tab, env.catalog, env.settings);
         self.prefer_focused_program_for_new(CatalogView::new(env.catalog), env.settings);
         self.drafts.name.clear();
         self.on_new(env);
     }
 
-    pub fn open_program(
-        &mut self,
-        ctx: &egui::Context,
-        name: &str,
-        catalog: &ProgramCatalog,
-        settings: &UserSettings,
-    ) {
-        self.request_open(ctx);
+    pub fn open_program(&mut self, name: &str, catalog: &ProgramCatalog, settings: &UserSettings) {
         self.switch_tab(EditorTab::Programs, CatalogView::from(catalog), settings);
         self.select_program(name, CatalogView::from(catalog), settings);
     }
 
     pub fn open_entity(
         &mut self,
-        ctx: &egui::Context,
         tab: EditorTab,
         program: &str,
         entity: &str,
         catalog: &ProgramCatalog,
         settings: &UserSettings,
     ) {
-        self.request_open(ctx);
         self.switch_tab(tab, CatalogView::from(catalog), settings);
         self.select_entity(program, entity, CatalogView::from(catalog), settings);
     }
@@ -342,26 +308,26 @@ impl DataEditor {
         );
     }
 
-    /// Shell middle: form / preview + save chrome.
+    /// Shell middle: form / preview + save chrome. Esc leaves the page.
     pub fn paint_form(
         &mut self,
         ui: &mut egui::Ui,
         env: &mut DataEditorCtx<'_>,
         selected_macro: usize,
         previews: &mut PreviewTooltipCache,
-    ) {
+    ) -> crate::layout::PageExit {
         self.ui_form_pane(ui, env, selected_macro, previews);
         self.consume_delete_selection(ui);
         if crate::widgets::consume_escape(ui) {
-            self.nav.open = false;
+            crate::layout::PageExit::Back
+        } else {
+            crate::layout::PageExit::Stay
         }
     }
 
     /// Floating confirms / pickers / capture polls (shell hosts the body).
+    /// Runs on every page: quick-access Screen Cap records without the page.
     pub fn show_modals(&mut self, env: &mut DataEditorCtx<'_>, previews: &mut PreviewTooltipCache) {
-        if !self.nav.open {
-            return;
-        }
         if self
             .nav
             .selected_program

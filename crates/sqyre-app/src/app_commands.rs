@@ -30,12 +30,10 @@ impl SqyreApp {
             CommandKind::NewMacro => self.create_macro(),
             CommandKind::OpenDataEditor => {
                 self.shell.navigate_to(crate::app_shell::Page::DataEditor);
-                self.data_editor.request_open(ctx);
             }
             CommandKind::OpenEditorTab { tab } => {
                 self.shell.navigate_to(crate::app_shell::Page::DataEditor);
                 self.data_editor.open_tab(
-                    ctx,
                     tab,
                     &self.workspace.catalog,
                     self.settings_ui.settings(),
@@ -43,7 +41,7 @@ impl SqyreApp {
             }
             CommandKind::OpenSettings => {
                 self.shell.navigate_to(crate::app_shell::Page::Settings);
-                self.settings_ui.request_open(ctx);
+                sqyre_ui::settings::SettingsUi::focus_search(ctx);
             }
             CommandKind::OpenVariables => {
                 self.variables_panel.open = true;
@@ -87,7 +85,6 @@ impl SqyreApp {
             CommandKind::OpenProgram { name } => {
                 self.shell.navigate_to(crate::app_shell::Page::DataEditor);
                 self.data_editor.open_program(
-                    ctx,
                     &name,
                     &self.workspace.catalog,
                     self.settings_ui.settings(),
@@ -100,7 +97,6 @@ impl SqyreApp {
             } => {
                 self.shell.navigate_to(crate::app_shell::Page::DataEditor);
                 self.data_editor.open_entity(
-                    ctx,
                     tab,
                     &program,
                     &entity,
