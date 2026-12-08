@@ -7,7 +7,7 @@ Overwrite, migrate, and restore prompts reuse the same confirm chrome as deletes
 ## Rules
 
 - Non-delete irreversible or replace prompts use `layout::show_prompt` (same chrome as deletes) — do not invent a second modal stack.
-- Single-verb confirms (e.g. Data Editor **Overwrite** / overwrite variant) use `confirm_cancel_row` with that verb as the confirm label — never generic “Confirm”.
+- Single-verb confirms (e.g. Data Editor **Overwrite** / overwrite variant) use `layout::confirm_prompt` (`confirm_cancel_row`) with that verb as the confirm label — never generic “Confirm”.
 - Multi-choice confirms (e.g. settings **Move data?** Yes/No, **Import backup?** Overwrite/Merge) use `confirm_choice_row` with `ConfirmKind` (Destructive for the dangerous choice when applicable).
 - Esc cancels; Enter activates the documented default choice (`enter_choice` / primary confirm) only when the confirm is the top layer and no focused widget inside it owns Enter.
 - The Android screen-recording run gate uses the same rows: Enter continues/retries, and Esc cancels in Ask, Waiting, and Denied states.
