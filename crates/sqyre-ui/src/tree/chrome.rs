@@ -1,6 +1,6 @@
 //! Macro tree row chrome: icon badge, pastel pills, swatches.
 
-use crate::icons::action::action_icon_glyph;
+use crate::icons::action::ActionIcon;
 use crate::layout::metrics;
 use crate::model::{ActionDisplay, SummaryPill};
 use crate::paint_ctx::PillPaint;
@@ -210,13 +210,8 @@ pub(crate) fn paint_action_icon(
         label.to_owned()
     };
     let side = crate::icons::action::action_icon_side(font.size).min(rect.width() - 2.0);
-    if let Some(icon) = crate::icons::action::VectorIcon::for_action(action) {
-        let icon_rect = egui::Rect::from_center_size(rect.center(), Vec2::splat(side));
-        icon.paint(ui.painter(), icon_rect, fg);
-    } else {
-        let glyph_font = crate::icons::action::action_glyph_font(side, font.family);
-        crate::theme::paint_text_centered(ui, rect, action_icon_glyph(action), glyph_font, fg);
-    }
+    let icon_rect = egui::Rect::from_center_size(rect.center(), Vec2::splat(side));
+    ActionIcon::for_action(action).paint(ui, icon_rect, font.family, fg);
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Label, true, access.clone()));
     resp.on_hover_text(hover)
 }

@@ -3,11 +3,11 @@
 
 use crate::data_editor::EditorTab;
 use crate::editor_programs::is_editor_listed_program;
-use crate::icons::action::VectorIcon;
+use crate::icons::action::ActionIcon;
 use crate::model::{program_entities, CatalogEntityKind};
 use crate::text::Query;
 use egui::{self, Sense};
-use sqyre_domain::{action_type_table, ActionType, Macro};
+use sqyre_domain::{action_type_table, Action, ActionType, Macro};
 #[cfg(test)]
 use sqyre_persist::ProgramCatalog;
 use sqyre_persist::{CatalogView, OverlayButtonConfig};
@@ -69,7 +69,8 @@ pub enum CommandKind {
 #[derive(Debug, Clone)]
 pub enum CommandIcon {
     Glyph(&'static str),
-    Vector(VectorIcon),
+    /// Same icon the tree and Add Action picker show for this action.
+    Action(ActionIcon),
 }
 
 #[derive(Debug, Clone)]
@@ -256,10 +257,10 @@ fn paint_command_icon(ui: &mut egui::Ui, icon: &CommandIcon) {
                 .selectable(false),
             );
         }
-        CommandIcon::Vector(icon) => {
+        CommandIcon::Action(icon) => {
             let (rect, _) =
                 ui.allocate_exact_size(egui::Vec2::splat(font.size), egui::Sense::hover());
-            icon.paint(ui.painter(), rect, color);
+            icon.paint(ui, rect, font.family, color);
         }
     }
 }
@@ -427,7 +428,7 @@ fn push_actions(out: &mut Vec<CommandItem>) {
         out.push(CommandItem {
             title: format!("Add {}", meta.label),
             hint: "Action".into(),
-            icon: action_icon(action_type),
+            icon: CommandIcon::Action(ActionIcon::for_action(&Action::blank(action_type))),
             kind: CommandKind::AddAction { action_type },
             keywords: vec![
                 action_type.key().to_string(),
@@ -570,34 +571,6 @@ fn item(
 
 fn ph(id: &str) -> CommandIcon {
     CommandIcon::Glyph(crate::icons::overlay::resolve(id).glyph)
-}
-
-fn action_icon(action_type: ActionType) -> CommandIcon {
-    if let Some(icon) = VectorIcon::for_type(action_type) {
-        return CommandIcon::Vector(icon);
-    }
-    ph(match action_type {
-        ActionType::Click => "mouse",
-        ActionType::Key | ActionType::NavigateKey => "key",
-        ActionType::Type => "keyboard",
-        ActionType::Ocr => "text-aa",
-        ActionType::FindPixel => "drop",
-        ActionType::SetVariable => "equals",
-        ActionType::SaveVariable => "floppy-disk",
-        ActionType::Loop | ActionType::While => "arrows-clockwise",
-        ActionType::LoopJump => "stop",
-        ActionType::ForEachRow => "list-bullets",
-        ActionType::Conditional => "question",
-        ActionType::Wait => "timer",
-        ActionType::FocusWindow => "app-window",
-        ActionType::RunMacro => "play",
-        ActionType::NavigateSelect => "crosshair",
-        // Prompt has no palette glyph; the rest draw vector icons above.
-        ActionType::Prompt
-        | ActionType::Move
-        | ActionType::ImageSearch
-        | ActionType::ForEachCell => "plus",
-    })
 }
 
 /// Empty query keeps collect-order static commands only (no macros / catalog entities).
@@ -814,6 +787,26 @@ mod tests {
         );
         assert!(EditorTab::ScreenCap.is_desktop_only());
         assert!(EditorTab::MatchCheck.is_desktop_only());
+    }
+
+    #[test]
+    fn add_action_rows_show_the_tree_icon() {
+        let mut out = Vec::new();
+        push_actions(&mut out);
+        for item in &out {
+            let CommandKind::AddAction { action_type } = item.kind else {
+                panic!("push_actions pushed {:?}", item.kind);
+            };
+            let CommandIcon::Action(icon) = &item.icon else {
+                panic!("{action_type:?} row has a non-action icon");
+            };
+            assert_eq!(
+                icon,
+                &ActionIcon::for_action(&Action::blank(action_type)),
+                "{action_type:?}"
+            );
+        }
+        assert_eq!(out.len(), ActionType::ALL.len());
     }
 
     #[test]

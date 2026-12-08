@@ -572,19 +572,8 @@ fn paint_action_lead(ui: &mut egui::Ui, sample: &Action, is_dark: bool, row_h: f
         fill,
     );
     let icon_rect = rect.shrink(side * 0.15);
-    match crate::icons::action::VectorIcon::for_action(sample) {
-        Some(icon) => icon.paint(ui.painter(), icon_rect, fg),
-        None => {
-            let font = egui::TextStyle::Small.resolve(ui.style());
-            crate::theme::paint_text_centered(
-                ui,
-                icon_rect,
-                crate::icons::action::action_icon_glyph(sample),
-                crate::icons::action::action_glyph_font(icon_rect.height(), font.family),
-                fg,
-            );
-        }
-    }
+    let family = egui::TextStyle::Small.resolve(ui.style()).family;
+    crate::icons::action::ActionIcon::for_action(sample).paint(ui, icon_rect, family, fg);
 }
 
 #[cfg(test)]

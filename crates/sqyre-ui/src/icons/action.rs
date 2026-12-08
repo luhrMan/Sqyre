@@ -17,6 +17,37 @@ pub(crate) fn action_icon_glyph(action: &Action) -> &'static str {
     }
 }
 
+/// The one icon every surface shows for an action: a painted [`VectorIcon`]
+/// or a font glyph.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ActionIcon {
+    Vector(VectorIcon),
+    Glyph(&'static str),
+}
+
+impl ActionIcon {
+    pub(crate) fn for_action(action: &Action) -> Self {
+        VectorIcon::for_action(action)
+            .map(Self::Vector)
+            .unwrap_or_else(|| Self::Glyph(action_icon_glyph(action)))
+    }
+
+    /// Paints the icon centered in `rect`; glyphs use `family` at the
+    /// size [`action_glyph_font`] gives for `rect`.
+    pub(crate) fn paint(&self, ui: &mut egui::Ui, rect: Rect, family: FontFamily, color: Color32) {
+        match self {
+            Self::Vector(icon) => icon.paint(ui.painter(), rect, color),
+            Self::Glyph(glyph) => crate::theme::paint_text_centered(
+                ui,
+                rect,
+                *glyph,
+                action_glyph_font(rect.height(), family),
+                color,
+            ),
+        }
+    }
+}
+
 /// Segments per quarter circle on the mouse body outline.
 const ARC_STEPS: usize = 6;
 
@@ -63,7 +94,7 @@ pub enum VectorIcon {
 impl VectorIcon {
     /// Icon shared by every action of `action_type`, or `None` when it uses a
     /// font glyph (or needs the action itself, see [`Self::for_action`]).
-    pub(crate) fn for_type(action_type: ActionType) -> Option<Self> {
+    fn for_type(action_type: ActionType) -> Option<Self> {
         match action_type {
             ActionType::Move => Some(Self::MouseDrag),
             ActionType::ImageSearch => Some(Self::ImageSearch),
