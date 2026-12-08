@@ -173,7 +173,7 @@ pub(crate) fn paint_glyph_contents(
     }
 }
 
-/// Full Sqyre shield logo (same PNG as native overlay faces), tinted by `color`'s alpha.
+/// Full Sqyre shield logo (embedded PNG, mipmapped), tinted by `color`'s alpha.
 fn paint_brand_mark(ui: &mut egui::Ui, rect: egui::Rect, color: Color32) {
     let tex = brand_logo_texture(ui.ctx());
     let side = rect.width().min(rect.height()) * crate::theme::brand_s::FACE_FILL;
@@ -192,7 +192,9 @@ fn brand_logo_texture(ctx: &egui::Context) -> egui::TextureHandle {
     crate::widgets::texture::cached_texture(
         ctx,
         "sqyre-overlay-brand",
-        egui::TextureOptions::LINEAR,
+        // Drawn far below its 256px source; without mipmaps bilinear taps
+        // skip most texels and the thin gold strokes break into dashes.
+        egui::TextureOptions::LINEAR.with_mipmap_mode(Some(egui::TextureFilter::Linear)),
         || {
             let (w, h, rgba) = crate::assets::brand_logo_rgba();
             if *w == 0 || *h == 0 || rgba.is_empty() {
