@@ -37,15 +37,6 @@ impl EditorSection {
             true
         }
     }
-
-    pub(super) fn label(self) -> &'static str {
-        match self {
-            Self::Programs => "Programs",
-            Self::Items => "Items",
-            Self::Coordinates => "Coordinates",
-            Self::Tools => "Tools",
-        }
-    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]

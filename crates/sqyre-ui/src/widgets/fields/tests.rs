@@ -91,57 +91,6 @@ fn searchable_combo_focuses_search_once_and_keeps_query() {
     );
 }
 
-/// An existing button is the closed face; the popup filters and closes on a pick.
-#[test]
-fn searchable_combo_popup_filters_from_icon_and_closes_on_pick() {
-    use egui_kittest::kittest::Queryable;
-
-    let options = vec!["apple".to_string(), "banana".to_string()];
-    let mut harness = crate::widgets::test_util::harness_ui(
-        [360.0, 280.0],
-        |ui, value: &mut String| {
-            let resp = ui.add(crate::widgets::Button::text("Programs"));
-            searchable_combo_popup(
-                ui,
-                &resp,
-                value,
-                SearchableComboOpts {
-                    options: &options,
-                    empty_text: "Pick",
-                    none_label: None,
-                    width: None,
-                    on_option_hover: None,
-                    option_icon: None,
-                    closed_icon: false,
-                    option_label: None,
-                },
-            );
-        },
-        String::new(),
-    );
-    harness.run();
-    assert!(harness.query_by_label("Search…").is_none());
-    harness.get_by_label("Programs").click();
-    harness.run();
-    harness.get_by_label("apple");
-    harness
-        .get_by_role(egui::accesskit::Role::TextInput)
-        .type_text("ban");
-    harness.run();
-    assert!(harness.query_by_label("banana").is_some());
-    assert!(
-        harness.query_by_label("apple").is_none(),
-        "popup query should hide non-matches"
-    );
-    harness.get_by_label("banana").click();
-    harness.run();
-    assert_eq!(harness.state(), "banana");
-    assert!(
-        harness.query_by_label("Search…").is_none(),
-        "picking an option closes the popup"
-    );
-}
-
 /// String fields get the same S-stroke steppers as `num_entry`: active
 /// while the text is a pure integer, steps clamped to range.
 #[test]

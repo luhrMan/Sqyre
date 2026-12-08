@@ -362,6 +362,35 @@ pub fn icon_tabs<P: Copy + PartialEq>(
     clicked
 }
 
+/// [`icon_tabs`] in sections: a separator between groups, wrapping onto more
+/// rows when the strip is narrower than the buttons. Returns the clicked other
+/// target.
+pub fn icon_tab_groups<'t, P: Copy + PartialEq + 't>(
+    ui: &mut Ui,
+    groups: impl IntoIterator<Item = &'t [(P, &'t str, &'t str)]>,
+    active: P,
+) -> Option<P> {
+    let mut clicked = None;
+    ui.horizontal_wrapped(|ui| {
+        for (i, group) in groups.into_iter().enumerate() {
+            if i > 0 {
+                ui.separator();
+            }
+            for &(target, icon, name) in group {
+                let selected = target == active;
+                if ui
+                    .add(crate::widgets::Button::icon(icon, name).selected(selected))
+                    .clicked()
+                    && !selected
+                {
+                    clicked = Some(target);
+                }
+            }
+        }
+    });
+    clicked
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

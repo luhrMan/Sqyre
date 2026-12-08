@@ -1,0 +1,214 @@
+//! Data Editor left panel: program list (middle) and the editor tabs (bottom
+//! bar). The program bar on top lives in [`super::toolbar`].
+
+use super::tabs::EditorSection;
+use super::{DataEditor, DataEditorCtx, EditorTab};
+use crate::editor_programs::{default_editor_program, editor_program_names};
+use crate::icons::cache::IconCache;
+use egui;
+use sqyre_persist::{CatalogView, UserSettings};
+
+/// What the program list's row menu asked for this frame.
+enum ProgramAction {
+    Delete(String),
+}
+
+impl DataEditor {
+    /// Entity tabs always work on a program: default to General (first listed
+    /// otherwise) until the user picks one. Programs manages its own selection
+    /// — auto-picking there would fill the name field and make New clone the
+    /// default program.
+    pub(super) fn ensure_program_for_tab(
+        &mut self,
+        catalog: CatalogView<'_>,
+        settings: &UserSettings,
+    ) {
+        if self.nav.selected_program.is_some() || matches!(self.nav.tab, EditorTab::Programs) {
+            return;
+        }
+        if let Some(name) = default_editor_program(catalog) {
+            self.select_program(&name, catalog, settings);
+        }
+    }
+
+    /// Left-panel New program: shows the Programs tab and creates a program.
+    pub(super) fn new_program(&mut self, env: &mut DataEditorCtx<'_>) {
+        self.switch_tab(
+            EditorTab::Programs,
+            CatalogView::new(env.catalog),
+            env.settings,
+        );
+        self.drafts.name.clear();
+        self.on_new(env);
+    }
+
+    /// Left-panel program list. A click selects the program on every tab
+    /// (the entity list and form follow it); Delete in the row menu shows the
+    /// Programs tab and asks to delete that program.
+    pub(super) fn draw_programs(
+        &mut self,
+        ui: &mut egui::Ui,
+        catalog: CatalogView<'_>,
+        icons: &mut IconCache,
+        settings: &UserSettings,
+    ) {
+        let ctx = ui.ctx().clone();
+        let rows: Vec<crate::layout::ListRow<String>> = editor_program_names(catalog)
+            .map(|name| {
+                let row = crate::layout::ListRow::new(name.clone(), name);
+                match icons.for_program(&ctx, catalog, name) {
+                    Some(tex) => row.image(tex.id()),
+                    None => row,
+                }
+            })
+            .collect();
+        // The query filters only while its field is expanded.
+        let search = if self.nav.program_search_open {
+            self.nav.program_search.clone()
+        } else {
+            String::new()
+        };
+        let out = crate::layout::ListView::<String, ProgramAction>::new(
+            egui::Id::new("data_editor_programs"),
+            "programs",
+        )
+        .order(crate::layout::ListOrder::Given)
+        .query(crate::text::Query::new(&search))
+        .selected(self.nav.selected_program.clone())
+        .separators(true)
+        .row_menu(|ui, prog| {
+            crate::widgets::menu_item_danger(ui, "Delete", true)
+                .then(|| ProgramAction::Delete(prog.clone()))
+        })
+        .show(ui, &rows);
+        match out.action {
+            Some(ProgramAction::Delete(prog)) => {
+                self.switch_tab(EditorTab::Programs, catalog, settings);
+                self.select_program(&prog, catalog, settings);
+                self.request_delete_selected();
+            }
+            None => {
+                if let Some(prog) = out.selected {
+                    if self.nav.selected_program.as_deref() != Some(prog.as_str()) {
+                        self.select_program(&prog, catalog, settings);
+                    }
+                }
+            }
+        }
+    }
+
+    /// Left bottom bar: the editor tabs as icon buttons, one group per section.
+    pub(super) fn draw_tabs(
+        &mut self,
+        ui: &mut egui::Ui,
+        catalog: CatalogView<'_>,
+        settings: &UserSettings,
+    ) {
+        let groups: Vec<Vec<(EditorTab, &str, &str)>> = EditorSection::ALL
+            .iter()
+            .filter(|sec| sec.is_available())
+            .map(|sec| {
+                sec.subtabs()
+                    .iter()
+                    .map(|&t| (t, t.icon(), t.label()))
+                    .collect()
+            })
+            .collect();
+        if let Some(tab) = crate::layout::shell::icon_tab_groups(
+            ui,
+            groups.iter().map(Vec::as_slice),
+            self.nav.tab,
+        ) {
+            self.switch_tab(tab, catalog, settings);
+            self.ensure_program_for_tab(catalog, settings);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::data_editor::nav::EditorNav;
+    use egui_kittest::kittest::Queryable;
+    use sqyre_persist::ProgramCatalog;
+
+    struct LeftHarness {
+        ed: DataEditor,
+        cat: ProgramCatalog,
+        icons: IconCache,
+        settings: UserSettings,
+    }
+
+    fn left_harness(nav: EditorNav) -> egui_kittest::Harness<'static, LeftHarness> {
+        let mut cat = ProgramCatalog::default();
+        cat.set_resolution_key("1920x1080");
+        cat.create_program("Game").unwrap();
+        cat.create_program("Editor").unwrap();
+        let harness = crate::widgets::test_util::harness_ui(
+            egui::vec2(260.0, 500.0),
+            |ui, h: &mut LeftHarness| {
+                h.ed.paint_programs(ui, &h.cat, &mut h.icons, &h.settings);
+                h.ed.paint_tabs(ui, &h.cat, &h.settings);
+            },
+            LeftHarness {
+                ed: DataEditor {
+                    nav,
+                    ..Default::default()
+                },
+                cat,
+                icons: IconCache::new(),
+                settings: UserSettings::default(),
+            },
+        );
+        crate::theme::install_fonts(&harness.ctx, Default::default());
+        harness
+    }
+
+    #[test]
+    fn clicking_a_tab_button_switches_the_editor_tab() {
+        let mut harness = left_harness(EditorNav::default());
+        harness.run();
+        harness.get_by_label("Search Areas").click();
+        harness.run();
+        let nav = &harness.state().ed.nav;
+        assert_eq!(nav.tab, EditorTab::SearchAreas);
+        assert!(
+            nav.selected_program.is_some(),
+            "an entity tab always works on a program"
+        );
+    }
+
+    #[test]
+    fn clicking_a_program_selects_it_and_clears_the_entity() {
+        let mut harness = left_harness(EditorNav {
+            tab: EditorTab::Points,
+            selected_program: Some("Game".into()),
+            selected_entity: Some("Gate".into()),
+            ..Default::default()
+        });
+        harness.run();
+        harness.get_by_label("Editor").click();
+        harness.run();
+        let nav = &harness.state().ed.nav;
+        assert_eq!(nav.tab, EditorTab::Points, "the tab stays");
+        assert_eq!(nav.selected_program.as_deref(), Some("Editor"));
+        assert_eq!(nav.selected_entity, None);
+    }
+
+    #[test]
+    fn program_search_filters_the_program_list_while_open() {
+        let mut harness = left_harness(EditorNav {
+            program_search: "edi".into(),
+            ..Default::default()
+        });
+        harness.run();
+        assert!(
+            harness.query_by_label("Game").is_some(),
+            "a hidden field does not filter"
+        );
+        harness.state_mut().ed.nav.program_search_open = true;
+        harness.run();
+        assert!(harness.query_by_label("Editor").is_some());
+        assert!(harness.query_by_label("Game").is_none());
+    }
+}

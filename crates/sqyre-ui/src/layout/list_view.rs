@@ -233,7 +233,7 @@ pub(crate) struct ListView<'a, K, A = ()> {
     fit_content: bool,
 }
 
-/// A page's left-panel section list (Settings sections, Data Editor tabs):
+/// A page's left-panel section list (Settings sections):
 /// rows in the given order with `active` selected; a click moves `active`.
 /// `query` marks rows that do not match; `keys` lets ↑/↓ move the selection.
 /// Returns whether `active` changed.

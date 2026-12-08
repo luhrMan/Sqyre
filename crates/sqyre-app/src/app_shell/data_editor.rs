@@ -1,4 +1,5 @@
-//! Data Editor mode shell: model tabs left, form middle, entities right.
+//! Data Editor mode shell: programs left (editor tabs in its bottom bar),
+//! form middle, the selected program's entities right.
 
 use eframe::egui;
 
@@ -6,7 +7,8 @@ use crate::SqyreApp;
 use sqyre_ui::layout::{PageExit, PanelSlots, ShellPage};
 use sqyre_ui::widgets::status_banner::StatusBanner;
 
-/// The Data Editor: model tabs left, form center, entities right.
+/// The Data Editor: programs left with the editor tabs below, form center,
+/// entities right.
 pub struct DataEditorShell;
 
 impl ShellPage<SqyreApp> for DataEditorShell {
@@ -17,7 +19,25 @@ impl ShellPage<SqyreApp> for DataEditorShell {
         Some(&app.data_editor.status_banner)
     }
     fn left(&self) -> PanelSlots<'static, SqyreApp> {
-        PanelSlots::middle(|ui: &mut egui::Ui, app: &mut SqyreApp| add_left(app, ui))
+        PanelSlots {
+            add_top: Some(Box::new(|ui, app| {
+                let de_ctx = ui.ctx().clone();
+                app.data_editor
+                    .paint_program_bar(ui, crate::data_editor_ctx!(app, &de_ctx));
+            })),
+            add_middle: Box::new(|ui, app| {
+                app.data_editor.paint_programs(
+                    ui,
+                    &app.workspace.catalog,
+                    &mut app.assets.icon_cache,
+                    app.settings_ui.settings(),
+                );
+            }),
+            add_bottom: Some(Box::new(|ui, app| {
+                app.data_editor
+                    .paint_tabs(ui, &app.workspace.catalog, app.settings_ui.settings());
+            })),
+        }
     }
     fn right(&self, _app: &SqyreApp) -> PanelSlots<'static, SqyreApp> {
         right_panel()
@@ -47,11 +67,6 @@ macro_rules! data_editor_ctx {
             hotkey_tag_filters: &mut $app.workspace.hotkey_tag_filters,
         }
     };
-}
-
-pub fn add_left(app: &mut SqyreApp, ui: &mut egui::Ui) {
-    app.data_editor
-        .paint_tabs(ui, &app.workspace.catalog, app.settings_ui.settings());
 }
 
 pub fn right_panel() -> sqyre_ui::layout::PanelSlots<'static, SqyreApp> {

@@ -1,18 +1,15 @@
-//! Left entity list + program selector (cached against catalog generation).
+//! Right-panel entity list (cached against catalog generation).
 
 use super::nav::ListCache;
 use super::tabs::SearchScope;
 use super::{DataEditor, EditorTab};
 use crate::data_editor::preview::show_file_hover;
-use crate::editor_programs::{
-    default_editor_program, editor_program_names, is_editor_listed_program,
-};
+use crate::editor_programs::{editor_program_names, is_editor_listed_program};
 use crate::help;
 use crate::help::chrome as ht;
 use crate::icons::cache::IconCache;
 use crate::model::{program_entities, CatalogEntityKind};
 use crate::preview_tooltip::{PreviewKind, PreviewTooltipCache};
-use crate::widgets::searchable_combo_popup;
 use egui;
 use sqyre_persist::{CatalogView, OverlayButtonConfig, UserSettings};
 use std::cell::Cell;
@@ -22,9 +19,7 @@ impl DataEditor {
     /// Expand/collapse-all for All-programs entity lists. Sits beside the
     /// list-scope funnel and is omitted unless that grouped view is active.
     pub(crate) fn paint_list_expand_collapse(&self, ui: &mut egui::Ui, catalog: CatalogView<'_>) {
-        let grouped = matches!(self.nav.search_scope, SearchScope::AllPrograms)
-            && self.nav.tab != EditorTab::Programs;
-        if !grouped {
+        if !matches!(self.nav.search_scope, SearchScope::AllPrograms) {
             return;
         }
         let program_names: Vec<String> = editor_program_names(catalog).cloned().collect();
@@ -49,7 +44,7 @@ impl DataEditor {
         });
     }
 
-    pub(crate) fn draw_left_list(
+    pub(crate) fn draw_entities(
         &mut self,
         ui: &mut egui::Ui,
         catalog: CatalogView<'_>,
@@ -57,10 +52,13 @@ impl DataEditor {
         previews: &mut PreviewTooltipCache,
         settings: &mut UserSettings,
     ) {
-        if matches!(self.nav.tab, EditorTab::Items | EditorTab::MatchCheck) {
-            self.draw_items_grid(ui, catalog, icons, settings);
-        } else {
-            self.draw_entity_list(ui, catalog, icons, previews, settings);
+        match self.nav.tab {
+            // The program list in the left panel is the Programs tab's list.
+            EditorTab::Programs => {}
+            EditorTab::Items | EditorTab::MatchCheck => {
+                self.draw_items_grid(ui, catalog, icons, settings);
+            }
+            _ => self.draw_entity_list(ui, catalog, icons, previews, settings),
         }
     }
 
@@ -86,7 +84,7 @@ impl DataEditor {
             _ => Vec::new(),
         };
         let mut clicked_program: Option<String> = None;
-        let mut delete_target: Option<(String, Option<String>)> = None;
+        let mut delete_target: Option<(String, String)> = None;
         // The header query filters only while its field is expanded; the
         // pane shows no field, so this copy is never edited.
         let mut search = if self.nav.search_open {
@@ -94,14 +92,14 @@ impl DataEditor {
         } else {
             String::new()
         };
-        let scroll_to = Cell::new(std::mem::take(&mut self.nav.scroll_left_list_to_selection));
+        let scroll_to = Cell::new(std::mem::take(&mut self.nav.scroll_entities_to_selection));
         crate::layout::search_list(ui, &mut search, opts, |ui, q| {
             let mut visible = 0usize;
             ui.set_max_width(ui.available_width());
             let mut item_menu = |ui: &mut egui::Ui, target: &str| {
                 if crate::widgets::menu_item_danger(ui, "Delete", true) {
                     if let Some((prog, item)) = target.split_once(sqyre_domain::PROGRAM_DELIMITER) {
-                        delete_target = Some((prog.to_string(), Some(item.to_string())));
+                        delete_target = Some((prog.to_string(), item.to_string()));
                     }
                 }
             };
@@ -177,12 +175,9 @@ impl DataEditor {
             }
             crate::widgets::list_vacancy(ui, q, visible, "items");
         });
-        self.nav.scroll_left_list_to_selection = scroll_to.get();
+        self.nav.scroll_entities_to_selection = scroll_to.get();
         if let Some((prog, entity)) = delete_target {
-            match entity {
-                Some(entity) => self.select_entity(&prog, &entity, catalog, settings),
-                None => self.select_program(&prog, catalog, settings),
-            }
+            self.select_entity(&prog, &entity, catalog, settings);
             self.request_delete_selected();
         } else if let Some(prog) = clicked_program {
             self.select_program(&prog, catalog, settings);
@@ -197,9 +192,8 @@ impl DataEditor {
         }
     }
 
-    /// Programs, coordinates, masks, atlases, screen caps, and overlay buttons
-    /// on the shared [`crate::layout::ListView`]. Rows are keyed
-    /// `(program, entity)`; Programs rows use an empty entity.
+    /// Coordinates, masks, atlases, screen caps, and overlay buttons on the
+    /// shared [`crate::layout::ListView`]. Rows are keyed `(program, entity)`.
     fn draw_entity_list(
         &mut self,
         ui: &mut egui::Ui,
@@ -211,8 +205,7 @@ impl DataEditor {
         let tab = self.nav.tab;
         // Entity tabs list only the selected program by default; the All
         // programs scope groups every program under a header.
-        let grouped =
-            matches!(self.nav.search_scope, SearchScope::AllPrograms) && tab != EditorTab::Programs;
+        let grouped = matches!(self.nav.search_scope, SearchScope::AllPrograms);
         // The header query filters only while its field is expanded.
         let search = if self.nav.search_open {
             self.nav.search.clone()
@@ -236,16 +229,6 @@ impl DataEditor {
         let in_collection = tab == EditorTab::ScreenCap
             && sqyre_domain::CoordinateRef(self.drafts.search_area.clone()).is_collection();
         match tab {
-            EditorTab::Programs => {
-                for name in editor_program_names(catalog) {
-                    let tex = icon_of(icons, name);
-                    let mut row = crate::layout::ListRow::new((name.clone(), String::new()), name);
-                    if let Some(tex) = tex {
-                        row = row.image(tex);
-                    }
-                    rows.push(row);
-                }
-            }
             EditorTab::Overlay => {
                 let live_preview = self.overlay_edit_preview();
                 let progs: Vec<String> = if grouped {
@@ -306,7 +289,9 @@ impl DataEditor {
                     }
                 }
             }
-            EditorTab::Items | EditorTab::MatchCheck => unreachable!("items use the icon grid"),
+            EditorTab::Programs | EditorTab::Items | EditorTab::MatchCheck => {
+                unreachable!("programs list in the left panel; items use the icon grid")
+            }
         }
 
         let selected = match (
@@ -314,7 +299,6 @@ impl DataEditor {
             self.nav.selected_program.clone(),
             self.nav.selected_entity.clone(),
         ) {
-            (EditorTab::Programs, Some(p), _) => Some((p, String::new())),
             (EditorTab::ScreenCap, Some(_), Some(_)) if in_collection => None,
             (_, Some(p), Some(e)) => Some((p, e)),
             _ => None,
@@ -324,7 +308,7 @@ impl DataEditor {
             EditorTab::SearchAreas | EditorTab::ScreenCap => Some(PreviewKind::SearchArea),
             _ => None,
         };
-        let scroll = std::mem::take(&mut self.nav.scroll_left_list_to_selection);
+        let scroll = std::mem::take(&mut self.nav.scroll_entities_to_selection);
         let mut list =
             crate::layout::ListView::<RowKey, RowAction>::new(list_id(tab), tab_noun(tab))
                 .order(crate::layout::ListOrder::Given)
@@ -338,7 +322,6 @@ impl DataEditor {
                 .separators(!grouped)
                 .scroll_to_selected(scroll)
                 .row_menu(|ui, (prog, ent)| {
-                    let entity = (!ent.is_empty()).then(|| ent.clone());
                     if tab == EditorTab::Overlay {
                         let enabled = overlay_buttons.get(ent).is_some_and(|b| b.enabled);
                         let mut on = enabled;
@@ -356,7 +339,7 @@ impl DataEditor {
                         }
                     }
                     crate::widgets::menu_item_danger(ui, "Delete", true)
-                        .then(|| RowAction::Delete(prog.clone(), entity))
+                        .then(|| RowAction::Delete(prog.clone(), ent.clone()))
                 })
                 .row_hover(|ui, resp, (prog, ent)| {
                     if let Some(kind) = kind {
@@ -397,10 +380,7 @@ impl DataEditor {
 
         match out.action {
             Some(RowAction::Delete(prog, entity)) => {
-                match entity {
-                    Some(entity) => self.select_entity(&prog, &entity, catalog, settings),
-                    None => self.select_program(&prog, catalog, settings),
-                }
+                self.select_entity(&prog, &entity, catalog, settings);
                 self.request_delete_selected();
             }
             Some(RowAction::SetEnabled(id, enabled)) => {
@@ -425,31 +405,7 @@ impl DataEditor {
         if let Some(prog) = out.group_clicked {
             self.select_program(&prog, catalog, settings);
         } else if let Some((prog, ent)) = out.selected {
-            if tab == EditorTab::Programs {
-                self.select_program(&prog, catalog, settings);
-            } else {
-                self.select_entity(&prog, &ent, catalog, settings);
-            }
-        }
-    }
-
-    /// Model count for `program` on the current tab (program dropdown badge).
-    fn tab_model_count(
-        &mut self,
-        catalog: CatalogView<'_>,
-        settings: &UserSettings,
-        program: &str,
-    ) -> usize {
-        match self.nav.tab {
-            EditorTab::ScreenCap => self.entity_names(catalog, program).len(),
-            EditorTab::Overlay => settings
-                .overlay
-                .overlay_buttons
-                .iter()
-                .filter(|b| b.program == program)
-                .count(),
-            EditorTab::Programs => 0,
-            _ => self.entity_names(catalog, program).len(),
+            self.select_entity(&prog, &ent, catalog, settings);
         }
     }
 
@@ -564,116 +520,15 @@ impl DataEditor {
             scroll_to_selection: false,
         };
     }
-
-    /// Program icon in the tab bar. Click opens a searchable program dropdown;
-    /// the icon stays the closed face (bound process icon, or the program glyph).
-    pub(crate) fn program_selector(
-        &mut self,
-        ui: &mut egui::Ui,
-        catalog: CatalogView<'_>,
-        icons: &mut IconCache,
-        settings: &UserSettings,
-    ) {
-        self.ensure_list_cache(catalog);
-        // The dropdown offers no "(none)": default to General (first listed
-        // otherwise) until the user picks a program; the choice then persists.
-        // Programs manages its own selection in the left list — auto-picking
-        // would fill the name field and make New clone the default program.
-        if self.nav.selected_program.is_none() && !matches!(self.nav.tab, EditorTab::Programs) {
-            if let Some(name) = default_editor_program(catalog) {
-                self.select_program(&name, catalog, settings);
-            }
-        }
-        let tip = match self.nav.selected_program.as_deref() {
-            Some(p) => format!("Program: {p}"),
-            None => "Program".to_string(),
-        };
-        // The icon is the selection readout: the bound app's process icon when
-        // the catalog has one, the program glyph else. Peek the id so the open
-        // popup can tint this same button.
-        let button_id = ui.next_auto_id();
-        let open = egui::Popup::is_id_open(ui.ctx(), button_id.with("popup"));
-        // IconButton already attaches tip as hover text; image buttons need it
-        // explicitly. Applying both stacks two identical tips.
-        let tex = self
-            .nav
-            .selected_program
-            .as_deref()
-            .and_then(|p| icons.for_program(ui.ctx(), catalog, p));
-        let resp = match &tex {
-            Some(tex) => {
-                let resp = ui.add(
-                    egui::Button::image(egui::Image::new((
-                        tex.id(),
-                        egui::Vec2::splat(crate::widgets::image_view::PROCESS_ICON_SIDE),
-                    )))
-                    .frame_when_inactive(false)
-                    .selected(open),
-                );
-                resp.widget_info(|| {
-                    egui::WidgetInfo::labeled(egui::WidgetType::Button, true, tip.clone())
-                });
-                resp.on_hover_text(&tip)
-            }
-            None => ui.add(
-                crate::widgets::Button::icon(crate::icons::PROGRAM, &tip)
-                    .tone(crate::widgets::ButtonTone::accent_if(open)),
-            ),
-        };
-        debug_assert_eq!(
-            resp.id, button_id,
-            "program button id drifted from the dropdown anchor"
-        );
-
-        let names = self.nav.list_cache.program_names.clone();
-        // Per-tab model count appended to each option ("Demo Program (3)");
-        // Programs has no entity kind to count.
-        let counts: HashMap<String, usize> = if matches!(self.nav.tab, EditorTab::Programs) {
-            HashMap::new()
-        } else {
-            names
-                .iter()
-                .map(|n| (n.clone(), self.tab_model_count(catalog, settings, n)))
-                .collect()
-        };
-        let mut option_label = |name: &str| match counts.get(name) {
-            Some(count) => format!("{name} ({count})"),
-            None => name.to_string(),
-        };
-        let mut current = self.nav.selected_program.clone().unwrap_or_default();
-        let before = current.clone();
-        let mut option_icon =
-            |ctx: &egui::Context, name: &str| icons.for_program(ctx, catalog, name);
-        if searchable_combo_popup(
-            ui,
-            &resp,
-            &mut current,
-            crate::widgets::SearchableComboOpts {
-                options: &names,
-                empty_text: sqyre_domain::EMPTY_NONE,
-                none_label: None,
-                width: None,
-                on_option_hover: None,
-                option_icon: Some(&mut option_icon),
-                // The icon button is the closed face.
-                closed_icon: false,
-                option_label: Some(&mut option_label),
-            },
-        ) && !current.is_empty()
-            && current != before
-        {
-            self.select_program(&current, catalog, settings);
-        }
-    }
 }
 
-/// `(program, entity)`; Programs rows use an empty entity.
+/// `(program, entity)`.
 type RowKey = (String, String);
 
 /// What a row menu / row button asked for this frame.
 enum RowAction {
-    /// Delete the program (`None`) or one of its entities.
-    Delete(String, Option<String>),
+    /// Delete one of a program's entities.
+    Delete(String, String),
     /// Overlay button id → enabled.
     SetEnabled(String, bool),
     /// Screen Cap: open the cell picker (program, search area, rows, cols).
@@ -806,7 +661,7 @@ mod tests {
         crate::widgets::test_util::harness_ui(
             egui::vec2(300.0, 400.0),
             |ui, h: &mut ListHarness| {
-                h.ed.draw_left_list(
+                h.ed.draw_entities(
                     ui,
                     CatalogView::from(&h.cat),
                     &mut h.icons,
@@ -838,26 +693,16 @@ mod tests {
     }
 
     #[test]
-    fn clicking_a_tab_row_switches_the_editor_tab() {
+    fn programs_tab_paints_no_entity_list() {
         use egui_kittest::kittest::Queryable;
-        let mut harness = crate::widgets::test_util::harness_ui(
-            egui::vec2(240.0, 500.0),
-            |ui, h: &mut ListHarness| {
-                h.ed.paint_tabs(ui, &h.cat, &h.settings);
-            },
-            ListHarness {
-                ed: DataEditor::default(),
-                cat: catalog(),
-                icons: IconCache::new(),
-                previews: PreviewTooltipCache::new(),
-                settings: UserSettings::default(),
-            },
+        let mut harness = points_harness(SearchScope::SelectedProgram);
+        harness.state_mut().ed.nav.tab = EditorTab::Programs;
+        harness.run();
+        assert!(
+            harness.query_by_label("Game").is_none(),
+            "programs list in the left panel, not the right"
         );
-        crate::theme::install_fonts(&harness.ctx, Default::default());
-        harness.run();
-        harness.get_by_label("Search Areas").click();
-        harness.run();
-        assert_eq!(harness.state().ed.nav.tab, EditorTab::SearchAreas);
+        assert!(harness.query_by_label("Gate").is_none());
     }
 
     #[test]
@@ -1022,94 +867,6 @@ mod tests {
         ed.nav.tab = EditorTab::Masks;
         assert!(ed.entity_names(CatalogView::from(&cat), "Game").is_empty());
         assert_eq!(ed.nav.list_cache.tab, EditorTab::Masks);
-    }
-
-    #[test]
-    fn tab_model_count_matches_current_tab_models() {
-        let mut cat = catalog();
-        cat.upsert_item(
-            "Game",
-            ProgramItem {
-                name: "Potion".into(),
-                ..Default::default()
-            },
-        )
-        .unwrap();
-        cat.upsert_item(
-            "Game",
-            ProgramItem {
-                name: "Elixir".into(),
-                ..Default::default()
-            },
-        )
-        .unwrap();
-        cat.upsert_point(
-            "Game",
-            ProgramPoint {
-                name: "Spawn".into(),
-                monitor: 1,
-                x: ScalarValue::Int(1),
-                y: ScalarValue::Int(2),
-            },
-        )
-        .unwrap();
-        cat.upsert_search_area(
-            "Game",
-            sqyre_persist::ProgramSearchArea {
-                name: "hud".into(),
-                monitor: 1,
-                left_x: ScalarValue::Int(0),
-                top_y: ScalarValue::Int(0),
-                right_x: ScalarValue::Int(100),
-                bottom_y: ScalarValue::Int(100),
-                rows: 1,
-                cols: 1,
-            },
-        )
-        .unwrap();
-        let settings = UserSettings {
-            overlay: sqyre_persist::OverlaySettings {
-                overlay_buttons: vec![
-                    OverlayButtonConfig::new("b1", "Game"),
-                    OverlayButtonConfig::new("b2", "Game"),
-                    OverlayButtonConfig::new("b3", "Other"),
-                ],
-                ..Default::default()
-            },
-            ..Default::default()
-        };
-        let mut ed = DataEditor {
-            nav: EditorNav {
-                tab: EditorTab::Items,
-                ..Default::default()
-            },
-            ..Default::default()
-        };
-
-        assert_eq!(
-            ed.tab_model_count(CatalogView::from(&cat), &settings, "Game"),
-            2
-        );
-        ed.nav.tab = EditorTab::Points;
-        assert_eq!(
-            ed.tab_model_count(CatalogView::from(&cat), &settings, "Game"),
-            1
-        );
-        ed.nav.tab = EditorTab::ScreenCap;
-        assert_eq!(
-            ed.tab_model_count(CatalogView::from(&cat), &settings, "Game"),
-            1
-        );
-        ed.nav.tab = EditorTab::Overlay;
-        assert_eq!(
-            ed.tab_model_count(CatalogView::from(&cat), &settings, "Game"),
-            2
-        );
-        ed.nav.tab = EditorTab::Programs;
-        assert_eq!(
-            ed.tab_model_count(CatalogView::from(&cat), &settings, "Game"),
-            0
-        );
     }
 
     #[test]

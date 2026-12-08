@@ -16,12 +16,13 @@ mod overlay;
 mod persist;
 pub(crate) mod preview;
 mod preview_state;
+mod programs_panel;
 mod running_programs;
 mod tabs;
 mod toolbar;
 mod variants;
 
-use crate::editor_programs::{default_editor_program, is_editor_listed_program};
+use crate::editor_programs::is_editor_listed_program;
 use crate::icons::cache::IconCache;
 use crate::paint_ctx::CatalogPaint;
 use crate::pickers::PickerResult;
@@ -36,7 +37,6 @@ use preview_state::PreviewState;
 use sqyre_domain::Macro;
 use sqyre_hotkeys::ScreenClickBridge;
 use sqyre_persist::{CatalogView, Database, OverlayButtonConfig, ProgramCatalog, UserSettings};
-use tabs::EditorSection;
 pub use tabs::EditorTab;
 
 /// Mutable session host for Data Editor persist/jobs.
@@ -175,7 +175,7 @@ impl DataEditor {
         if self.nav.tab != tab {
             self.nav.tab = tab;
             self.clear_entity_selection();
-            self.nav.scroll_left_list_to_selection = self.nav.selected_program.is_some();
+            self.nav.scroll_entities_to_selection = self.nav.selected_program.is_some();
             if tab == EditorTab::ScreenCap {
                 self.reset_item_param_fields();
             }
@@ -187,11 +187,7 @@ impl DataEditor {
     /// shows [`Page::DataEditor`]).
     pub fn open_tab(&mut self, tab: EditorTab, catalog: &ProgramCatalog, settings: &UserSettings) {
         self.switch_tab(tab, CatalogView::from(catalog), settings);
-        if !matches!(tab, EditorTab::Programs) && self.nav.selected_program.is_none() {
-            if let Some(name) = default_editor_program(CatalogView::from(catalog)) {
-                self.select_program(&name, CatalogView::from(catalog), settings);
-            }
-        }
+        self.ensure_program_for_tab(CatalogView::from(catalog), settings);
     }
 
     /// Prefer the focused application when creating a new model, if known.
@@ -245,41 +241,25 @@ impl DataEditor {
         self.select_entity(program, entity, CatalogView::from(catalog), settings);
     }
 
-    /// Shell left: model tabs / sections.
+    /// Shell left middle: the program list.
+    pub fn paint_programs(
+        &mut self,
+        ui: &mut egui::Ui,
+        catalog: &ProgramCatalog,
+        icons: &mut IconCache,
+        settings: &UserSettings,
+    ) {
+        self.draw_programs(ui, CatalogView::new(catalog), icons, settings);
+    }
+
+    /// Shell left bottom bar: the editor tabs, grouped by section.
     pub fn paint_tabs(
         &mut self,
         ui: &mut egui::Ui,
         catalog: &ProgramCatalog,
         settings: &UserSettings,
     ) {
-        let rows: Vec<crate::layout::ListRow<EditorTab>> = [
-            EditorSection::Programs,
-            EditorSection::Items,
-            EditorSection::Coordinates,
-            EditorSection::Tools,
-        ]
-        .into_iter()
-        .filter(|sec| sec.is_available())
-        .flat_map(|sec| {
-            sec.subtabs().iter().map(move |&t| {
-                crate::layout::ListRow::new(t, t.label())
-                    .icon(t.icon())
-                    .group(sec.label())
-            })
-        })
-        .collect();
-        let mut next = self.nav.tab;
-        if crate::layout::section_nav(
-            ui,
-            egui::Id::new("de_shell_tabs"),
-            "tabs",
-            &rows,
-            &mut next,
-            crate::text::Query::default(),
-            false,
-        ) {
-            self.switch_tab(next, CatalogView::new(catalog), settings);
-        }
+        self.draw_tabs(ui, CatalogView::new(catalog), settings);
     }
 
     /// Toolbar middle: screen-click status while a record is armed (the
@@ -291,7 +271,8 @@ impl DataEditor {
         }
     }
 
-    /// Shell right: entity list + list chrome for the active tab.
+    /// Shell right: the selected program's entities + list chrome for the
+    /// active tab (empty on Programs: its list is the left panel).
     pub fn paint_entities(
         &mut self,
         ui: &mut egui::Ui,
@@ -299,7 +280,7 @@ impl DataEditor {
         previews: &mut PreviewTooltipCache,
     ) {
         self.ui_list_chrome(ui, env.catalog, env.icons, env.settings);
-        self.draw_left_list(
+        self.draw_entities(
             ui,
             CatalogView::new(env.catalog),
             env.icons,
@@ -316,11 +297,16 @@ impl DataEditor {
         selected_macro: usize,
         previews: &mut PreviewTooltipCache,
     ) -> crate::layout::PageExit {
+        self.ensure_program_for_tab(CatalogView::new(env.catalog), env.settings);
         self.ui_form_pane(ui, env, selected_macro, previews);
         self.consume_delete_selection(ui);
-        // Esc clears a visible header query first, then leaves the page.
-        let leave = if self.nav.search_open {
+        // Esc clears a visible query first (entities, then programs), then
+        // leaves the page. Programs shows no entity search.
+        let entity_search_shown = self.nav.search_open && self.nav.tab != EditorTab::Programs;
+        let leave = if entity_search_shown && !self.nav.search.is_empty() {
             crate::widgets::escape_clears(ui, &mut self.nav.search)
+        } else if self.nav.program_search_open {
+            crate::widgets::escape_clears(ui, &mut self.nav.program_search)
         } else {
             crate::widgets::consume_escape(ui)
         };
@@ -562,6 +548,10 @@ impl DataEditor {
                 let save = crate::widgets::save_button(ui, "Save", save_enabled, owns_enter).save;
                 if save || (tag_submit && save_enabled) {
                     self.on_update(env, previews);
+                }
+                // New / delete program live in the left panel.
+                if self.nav.tab == EditorTab::Programs {
+                    return;
                 }
                 let new_tip = self
                     .nav

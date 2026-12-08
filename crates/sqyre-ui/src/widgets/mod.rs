@@ -36,9 +36,9 @@ pub use empty_state::{empty_state, EmptyCta, EmptyStateAction};
 pub(crate) use empty_state::{list_vacancy, list_vacancy_copy};
 pub(crate) use fields::{
     combo_enum, combo_str, drag_field, fill_row, labeled_searchable_combo, name_edit_width,
-    num_text_field, refocus_search, search_field, search_row, search_slot_width,
-    searchable_combo_popup, show_combo_ui, text_field, ComboUiOpts, FieldLabel, NumFieldOpts,
-    SearchFieldOpts, SearchTrailing, SearchableComboOpts, W_TEXT, W_VAR,
+    num_text_field, refocus_search, search_field, search_row, search_slot_width, show_combo_ui,
+    text_field, ComboUiOpts, FieldLabel, NumFieldOpts, SearchFieldOpts, SearchTrailing,
+    SearchableComboOpts, W_TEXT, W_VAR,
 };
 pub(crate) use match_settings::configure_match_blur_drag;
 pub(crate) use num_entry::{num_entry, NumEntry};

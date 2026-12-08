@@ -6,7 +6,7 @@ use crate::text::Query;
 use egui;
 use std::hash::Hash;
 
-use super::combo::{show_combo_ui, show_flush_combo_scroll, ComboUiOpts};
+use super::combo::{show_combo_ui, ComboUiOpts};
 
 /// Callback for option (and closed-button) hover in [`searchable_combo`].
 pub(crate) type ComboOptionHover<'a> = dyn FnMut(&mut egui::Ui, &egui::Response, &str) + 'a;
@@ -207,113 +207,6 @@ pub(crate) fn searchable_combo(
         ir.response
     })
     .inner
-}
-
-/// Searchable option list opened from an existing button.
-///
-/// The button stays the closed face. Clicking it toggles this popup. Returns
-/// whether `value` changed. `empty_text` and `closed_icon` apply only to
-/// [`searchable_combo`]'s own closed button and are ignored here.
-pub(crate) fn searchable_combo_popup(
-    ui: &mut egui::Ui,
-    button: &egui::Response,
-    value: &mut String,
-    opts: SearchableComboOpts<'_>,
-) -> bool {
-    let SearchableComboOpts {
-        options,
-        empty_text: _,
-        none_label,
-        width,
-        mut on_option_hover,
-        mut option_icon,
-        closed_icon: _,
-        mut option_label,
-    } = opts;
-
-    let orphan = (!value.is_empty() && !options.iter().any(|o| o == value)).then(|| value.clone());
-    let popup_id = egui::Popup::default_response_id(button);
-    let ids = ComboMenuIds {
-        popup: popup_id,
-        search: popup_id.with("search"),
-        focused: popup_id.with("search_focused"),
-    };
-    let menu_width = width.unwrap_or_else(|| {
-        searchable_popup_width(
-            ui,
-            options,
-            orphan.as_deref(),
-            none_label,
-            &mut option_label,
-            option_icon.is_some(),
-        )
-    });
-
-    let mut changed = false;
-    egui::Popup::menu(button)
-        // `Popup::menu` installs menu chrome; combo popups keep the default frame.
-        .style(egui::style::StyleModifier::default())
-        .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
-        .width(menu_width)
-        .show(|ui| {
-            changed = show_flush_combo_scroll(ui, searchable_combo_popup_height(ui.ctx()), |ui| {
-                paint_searchable_combo_menu(
-                    ui,
-                    value,
-                    ids,
-                    ComboEntries {
-                        options,
-                        none_label,
-                        orphan: orphan.as_deref(),
-                    },
-                    &mut option_icon,
-                    &mut option_label,
-                    &mut on_option_hover,
-                )
-            });
-        });
-
-    if !egui::Popup::is_id_open(ui.ctx(), popup_id) {
-        clear_combo_query(ui.ctx(), ids);
-    }
-    changed
-}
-
-fn searchable_popup_width(
-    ui: &egui::Ui,
-    options: &[String],
-    orphan: Option<&str>,
-    none_label: Option<&str>,
-    option_label: &mut Option<&mut ComboOptionLabel<'_>>,
-    icons: bool,
-) -> f32 {
-    let mut widest = ui.spacing().combo_width;
-    let mut consider = |text: &str| {
-        widest = widest.max(crate::text::text_width(ui, text, egui::TextStyle::Button));
-    };
-    if let Some(label) = none_label {
-        consider(label);
-    }
-    if let Some(custom) = orphan {
-        consider(custom);
-    }
-    for opt in options {
-        if let Some(label_of) = option_label.as_mut() {
-            let label = label_of(opt.as_str());
-            consider(&label);
-        } else {
-            consider(opt);
-        }
-    }
-    let icon = if icons {
-        crate::widgets::image_view::PROCESS_ICON_SIDE + ui.spacing().item_spacing.x
-    } else {
-        0.0
-    };
-    let pad = ui.spacing().button_padding.x * 2.0 + 8.0;
-    let width = widest + icon + pad;
-    let cap = (ui.ctx().content_rect().width() * 0.5).max(ui.spacing().combo_width);
-    width.min(cap)
 }
 
 /// Ids of one searchable combo popup: the popup, its search box, and the

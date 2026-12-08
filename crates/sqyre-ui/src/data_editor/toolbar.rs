@@ -1,17 +1,17 @@
-//! Data Editor header: tab combo, program icon, search toggle,
-//! add-running-programs, list-scope filter, expand/collapse, item sort,
-//! search field.
+//! Data Editor panel chrome: the right panel's entity-list bar (search,
+//! expand/collapse, item sort) and the left panel's program bar (search,
+//! add running programs, new program, list scope).
 
 use super::tabs::{EditorTab, SearchScope};
-use super::DataEditor;
+use super::{DataEditor, DataEditorCtx};
 use crate::icons::cache::IconCache;
 use egui;
 use sqyre_persist::{CatalogView, ProgramCatalog, UserSettings};
 
 impl DataEditor {
-    /// Entity-list chrome for the shell right panel (tabs live on the left).
-    /// Program icon, search toggle, Add running programs, list-scope, expand/
-    /// collapse, item sort, and the query field.
+    /// Entity-list chrome for the shell right panel: search toggle, expand /
+    /// collapse, item sort, and the query field. The Programs tab has no
+    /// entity list, so no chrome.
     pub(super) fn ui_list_chrome(
         &mut self,
         ui: &mut egui::Ui,
@@ -19,24 +19,66 @@ impl DataEditor {
         icons: &mut IconCache,
         settings: &mut UserSettings,
     ) {
+        if matches!(self.nav.tab, EditorTab::Programs) {
+            return;
+        }
         ui.horizontal(|ui| {
-            self.program_selector(ui, CatalogView::new(catalog), icons, settings);
-            let just_opened = self.ui_search_toggle(ui);
-            if crate::host::get().has_capture() {
-                self.ui_add_running_programs(ui);
-            }
-            self.ui_list_scope(ui);
+            let tip = if self.nav.search_open {
+                "Hide search"
+            } else {
+                "Search this tab's list"
+            };
+            let just_opened = search_toggle(ui, &mut self.nav.search_open, tip);
             self.paint_list_expand_collapse(ui, CatalogView::new(catalog));
             self.ui_items_sort(ui, catalog, icons, settings);
             if self.nav.search_open {
-                self.ui_search_field(ui, just_opened);
+                let hint = format!("Search {}…", self.nav.tab.label());
+                let changed = search_field(
+                    ui,
+                    &mut self.nav.search,
+                    &hint,
+                    egui::Id::new("de_header_search"),
+                    just_opened,
+                );
+                if changed && self.nav.selected_program.is_some() {
+                    // A newly-visible selection can scroll into view after filter edits.
+                    self.nav.scroll_entities_to_selection = true;
+                }
             }
         });
     }
 
-    /// Funnel for which programs the entity list covers. Always shown on
-    /// entity tabs — it is not part of the collapsible search controls.
-    /// Programs has no scope choice.
+    /// Shell left top bar: program search toggle, Add running programs, New
+    /// program, list scope, and the query field.
+    pub fn paint_program_bar(&mut self, ui: &mut egui::Ui, env: &mut DataEditorCtx<'_>) {
+        ui.horizontal(|ui| {
+            let tip = if self.nav.program_search_open {
+                "Hide search"
+            } else {
+                "Search programs"
+            };
+            let just_opened = search_toggle(ui, &mut self.nav.program_search_open, tip);
+            if crate::host::get().has_capture() {
+                self.ui_add_running_programs(ui);
+            }
+            if ui.add(crate::widgets::Button::add("New program")).clicked() {
+                self.new_program(env);
+            }
+            self.ui_list_scope(ui);
+            if self.nav.program_search_open {
+                search_field(
+                    ui,
+                    &mut self.nav.program_search,
+                    "Search programs…",
+                    egui::Id::new("de_program_search"),
+                    just_opened,
+                );
+            }
+        });
+    }
+
+    /// Funnel for which programs the entity list covers. Programs has no
+    /// entity list, so no scope choice.
     fn ui_list_scope(&mut self, ui: &mut egui::Ui) {
         if matches!(self.nav.tab, EditorTab::Programs) {
             return;
@@ -64,36 +106,13 @@ impl DataEditor {
         if scope != self.nav.search_scope {
             self.nav.search_scope = scope;
             // Same as a tab switch: open + scroll to the selected program's group.
-            self.nav.scroll_left_list_to_selection = self.nav.selected_program.is_some();
+            self.nav.scroll_entities_to_selection = self.nav.selected_program.is_some();
         }
     }
 
-    /// Magnifier toggle; returns true on the click that opened the search pair
-    /// (so the caller can focus the freshly-shown field).
-    fn ui_search_toggle(&mut self, ui: &mut egui::Ui) -> bool {
-        let tip = if self.nav.search_open {
-            "Hide search"
-        } else {
-            "Search this tab's list"
-        };
-        let tone = crate::widgets::ButtonTone::accent_if(self.nav.search_open);
-        let toggle = ui.add(
-            crate::widgets::Button::icon(egui_phosphor::regular::MAGNIFYING_GLASS, tip).tone(tone),
-        );
-        let just_opened = toggle.clicked() && !self.nav.search_open;
-        if toggle.clicked() {
-            self.nav.search_open = !self.nav.search_open;
-        }
-        just_opened
-    }
-
-    /// Programs-tab control that adds one catalog entry per open window.
-    /// Sits immediately right of the search toggle, with a spinner while the
+    /// Adds one catalog entry per open window, with a spinner while the
     /// window list is loading.
     fn ui_add_running_programs(&mut self, ui: &mut egui::Ui) {
-        if !matches!(self.nav.tab, EditorTab::Programs) {
-            return;
-        }
         let pending = self.jobs.running_programs_pending.is_some();
         if pending {
             crate::widgets::brand_spinner(ui);
@@ -197,40 +216,56 @@ impl DataEditor {
             crate::settings::save_to_banner(settings, &mut self.status_banner, "item sort");
         }
     }
+}
 
-    /// The query field shown by the search toggle. The query is kept (and
-    /// keeps filtering only while visible) when the field hides.
-    fn ui_search_field(&mut self, ui: &mut egui::Ui, just_opened: bool) {
-        let hint = format!("Search {}…", self.nav.tab.label());
-        // Hug the query text (plus the eraser slot) but stay clear of the tab
-        // strip. The magnifier toggle beside it already marks the field, so
-        // the pair is bare.
-        let width = (crate::widgets::name_edit_width(ui, &self.nav.search, &hint)
-            + crate::widgets::search_slot_width(ui))
-        .min((ui.available_width() * 0.45).max(80.0));
-        let height = ui.spacing().interact_size.y;
-        let out = ui
-            .allocate_ui(egui::vec2(width, height), |ui| {
-                crate::widgets::search_field(
-                    ui,
-                    &mut self.nav.search,
-                    crate::widgets::SearchFieldOpts {
-                        hint: &hint,
-                        clearable: true,
-                        // Stable id: the toggling field would otherwise drop keyboard focus.
-                        stable_id: Some(egui::Id::new("de_header_search")),
-                        bare: true,
-                        ..Default::default()
-                    },
-                )
-            })
-            .inner;
-        if just_opened {
-            out.response.request_focus();
-        }
-        if out.changed && self.nav.selected_program.is_some() {
-            // A newly-visible selection can scroll into view after filter edits.
-            self.nav.scroll_left_list_to_selection = true;
-        }
+/// Magnifier toggle for a panel's query field; returns true on the click that
+/// opened it (so the caller can focus the freshly-shown field).
+fn search_toggle(ui: &mut egui::Ui, open: &mut bool, tip: &str) -> bool {
+    let tone = crate::widgets::ButtonTone::accent_if(*open);
+    let toggle = ui.add(
+        crate::widgets::Button::icon(egui_phosphor::regular::MAGNIFYING_GLASS, tip).tone(tone),
+    );
+    let just_opened = toggle.clicked() && !*open;
+    if toggle.clicked() {
+        *open = !*open;
     }
+    just_opened
+}
+
+/// The query field shown by a search toggle. The query is kept (and keeps
+/// filtering only while visible) when the field hides. `stable_id` keeps
+/// keyboard focus while the field toggles. Returns whether the query changed.
+fn search_field(
+    ui: &mut egui::Ui,
+    query: &mut String,
+    hint: &str,
+    stable_id: egui::Id,
+    just_opened: bool,
+) -> bool {
+    // Hug the query text (plus the eraser slot) but stay clear of the
+    // buttons. The magnifier toggle beside it already marks the field, so
+    // the pair is bare.
+    let width = (crate::widgets::name_edit_width(ui, query, hint)
+        + crate::widgets::search_slot_width(ui))
+    .min((ui.available_width() * 0.45).max(80.0));
+    let height = ui.spacing().interact_size.y;
+    let out = ui
+        .allocate_ui(egui::vec2(width, height), |ui| {
+            crate::widgets::search_field(
+                ui,
+                query,
+                crate::widgets::SearchFieldOpts {
+                    hint,
+                    clearable: true,
+                    stable_id: Some(stable_id),
+                    bare: true,
+                    ..Default::default()
+                },
+            )
+        })
+        .inner;
+    if just_opened {
+        out.response.request_focus();
+    }
+    out.changed
 }
