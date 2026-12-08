@@ -31,6 +31,13 @@ fn detection_with_move() -> DetectionBranch {
     }
 }
 
+impl Action {
+    /// Blank action of `action_type` with a fresh UID (what Add Action inserts).
+    pub fn blank(action_type: ActionType) -> Self {
+        Self::new(ActionKind::blank(action_type))
+    }
+}
+
 impl ActionKind {
     /// Default instance of `action_type` (what Add Action inserts).
     pub fn blank(action_type: ActionType) -> Self {
@@ -161,6 +168,144 @@ impl ActionKind {
             message: message.into(),
             continue_key,
             pass_through,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{
+        PressState, ScalarValue, WaitMode, ACTION_KIND_COUNT, CELL_COORDINATES,
+        DEFAULT_SEARCH_AREA, DEFAULT_SMOOTH_LOW, DEFAULT_WAIT_TIME_MS, GENERAL_PROGRAM,
+        IMAGE_SEARCH_REFERENCE, PROGRAM_DELIMITER,
+    };
+
+    #[test]
+    fn every_blank_is_its_own_type() {
+        assert_eq!(
+            ActionType::ALL.len(),
+            ACTION_KIND_COUNT,
+            "bump ACTION_KIND_COUNT when adding a kind"
+        );
+        for &t in ActionType::ALL {
+            let a = Action::blank(t);
+            assert_eq!(a.action_type(), t);
+            assert!(!a.id.is_root());
+        }
+    }
+
+    #[test]
+    fn blank_wait_defaults_to_one_second() {
+        let a = Action::blank(ActionType::Wait);
+        match a.kind {
+            ActionKind::Wait { mode, time, .. } => {
+                assert_eq!(mode, WaitMode::Timed);
+                assert_eq!(time, ScalarValue::Int(DEFAULT_WAIT_TIME_MS));
+            }
+            other => panic!("expected Wait, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn blank_move_has_expected_defaults() {
+        let a = Action::blank(ActionType::Move);
+        match a.kind {
+            ActionKind::Move {
+                smooth, smooth_low, ..
+            } => {
+                assert!(smooth);
+                assert!((smooth_low - DEFAULT_SMOOTH_LOW).abs() < f64::EPSILON);
+            }
+            other => panic!("expected Move, got {other:?}"),
+        }
+    }
+
+    /// Seeded children: a single `Move` to `General~<point_name>`.
+    fn assert_seeded_move(subactions: &[Action], point_name: &str) {
+        assert_eq!(subactions.len(), 1, "expected one seeded Move child");
+        match &subactions[0].kind {
+            ActionKind::Move { point, .. } => assert_eq!(
+                point.as_str(),
+                format!("{GENERAL_PROGRAM}{PROGRAM_DELIMITER}{point_name}")
+            ),
+            other => panic!("expected seeded Move child, got {other:?}"),
+        }
+        assert!(!subactions[0].id.is_root());
+    }
+
+    #[test]
+    fn blank_detection_kinds_seed_move_to_match() {
+        for key in [
+            ActionType::ImageSearch,
+            ActionType::Ocr,
+            ActionType::FindPixel,
+        ] {
+            let a = Action::blank(key);
+            let (search_area, subs) = match &a.kind {
+                ActionKind::ImageSearch(d) => (&d.search_area, &d.detection.subactions),
+                ActionKind::Ocr(d) => (&d.search_area, &d.detection.subactions),
+                ActionKind::FindPixel(d) => (&d.search_area, &d.detection.subactions),
+                other => panic!("expected detection kind for {key:?}, got {other:?}"),
+            };
+            assert_eq!(
+                search_area.as_str(),
+                format!("{GENERAL_PROGRAM}{PROGRAM_DELIMITER}{DEFAULT_SEARCH_AREA}")
+            );
+            assert_seeded_move(subs, IMAGE_SEARCH_REFERENCE);
+        }
+    }
+
+    #[test]
+    fn blank_foreachcell_seeds_move_to_cell() {
+        let a = Action::blank(ActionType::ForEachCell);
+        match &a.kind {
+            ActionKind::ForEachCell { subactions, .. } => {
+                assert_seeded_move(subactions, CELL_COORDINATES);
+            }
+            other => panic!("expected ForEachCell, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn blank_click_and_key_default_to_tap() {
+        let click = Action::blank(ActionType::Click);
+        match click.kind {
+            ActionKind::Click { state, .. } => assert_eq!(state, PressState::Tap),
+            other => panic!("expected Click, got {other:?}"),
+        }
+        assert!(click.matching_release().is_none());
+
+        let key = Action::blank(ActionType::Key);
+        match key.kind {
+            ActionKind::Key { state, .. } => assert_eq!(state, PressState::Tap),
+            other => panic!("expected Key, got {other:?}"),
+        }
+        assert!(key.matching_release().is_none());
+    }
+
+    #[test]
+    fn blank_navigateselect_seeds_passthrough_vars() {
+        use crate::{
+            NavOutputs, NAV_VAR_ATLAS, NAV_VAR_COL, NAV_VAR_COLLECTION, NAV_VAR_REF, NAV_VAR_ROW,
+        };
+        let a = Action::blank(ActionType::NavigateSelect);
+        match a.kind {
+            ActionKind::NavigateSelect(data) => {
+                assert_eq!(data.inputs.atlas, NAV_VAR_ATLAS);
+                assert_eq!(data.inputs.row, NAV_VAR_ROW);
+                assert_eq!(data.inputs.col, NAV_VAR_COL);
+                assert_eq!(data.inputs.collection, NAV_VAR_COLLECTION);
+                assert_eq!(data.outputs.output_ref, NAV_VAR_REF);
+                assert_eq!(data.outputs.output_atlas, NAV_VAR_ATLAS);
+                assert_eq!(data.outputs.output_row, NAV_VAR_ROW);
+                assert_eq!(data.outputs.output_col, NAV_VAR_COL);
+                assert_eq!(data.outputs.output_collection, NAV_VAR_COLLECTION);
+                assert_eq!(data.chords.back, vec!["backspace".to_string()]);
+                // Empty Default still binds nothing (blank helpers are opt-in).
+                assert!(NavOutputs::default().variable_bindings().is_empty());
+            }
+            other => panic!("expected NavigateSelect, got {other:?}"),
         }
     }
 }

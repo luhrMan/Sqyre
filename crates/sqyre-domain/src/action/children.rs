@@ -187,7 +187,7 @@ mod tests {
         action
             .else_children_mut()
             .unwrap()
-            .push(crate::test_action(kind("wait")));
+            .push(crate::Action::new(kind("wait")));
         assert!(action.disable_else_folder());
         assert!(!action.else_folder_visible());
         assert_eq!(action.else_children().unwrap().len(), 1);
@@ -197,7 +197,7 @@ mod tests {
         legacy
             .else_children_mut()
             .unwrap()
-            .push(crate::test_action(kind("wait")));
+            .push(crate::Action::new(kind("wait")));
         assert!(legacy.else_enabled.is_none());
         assert!(legacy.else_folder_visible());
         assert!(!Action::new(kind("wait")).else_folder_visible());
@@ -209,14 +209,14 @@ mod tests {
         let mut k = kind("conditional");
         k.else_actions_mut()
             .unwrap()
-            .push(crate::test_action(kind("wait")));
+            .push(crate::Action::new(kind("wait")));
         assert_eq!(k.else_actions().unwrap().len(), 1);
 
         let mut search = kind("findpixel");
         search
             .else_actions_mut()
             .unwrap()
-            .push(crate::test_action(kind("wait")));
+            .push(crate::Action::new(kind("wait")));
         assert_eq!(search.else_actions().unwrap().len(), 1);
     }
 
@@ -235,7 +235,7 @@ mod tests {
             let before = k.children().len();
             k.children_mut()
                 .unwrap_or_else(|| panic!("{key} children_mut"))
-                .push(crate::test_action(kind("wait")));
+                .push(crate::Action::new(kind("wait")));
             assert_eq!(k.children().len(), before + 1, "{key}");
         }
         // Detection-backed containers.
@@ -244,14 +244,14 @@ mod tests {
             let before = k.children().len();
             k.children_mut()
                 .unwrap_or_else(|| panic!("{key} children_mut"))
-                .push(crate::test_action(kind("wait")));
+                .push(crate::Action::new(kind("wait")));
             assert_eq!(k.children().len(), before + 1, "{key}");
         }
         // NavigateSelect children live on the boxed data.
         let mut nav = kind("navigateselect");
         nav.children_mut()
             .unwrap()
-            .push(crate::test_action(kind("wait")));
+            .push(crate::Action::new(kind("wait")));
         assert_eq!(nav.children().len(), 1);
         // Leaf kinds expose no children.
         let mut wait = kind("wait");

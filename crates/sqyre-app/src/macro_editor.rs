@@ -412,7 +412,7 @@ impl MacroEditor<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use sqyre_domain::{blank_action, root_loop, ActionType, Macro};
+    use sqyre_domain::{root_loop, Action, ActionType, Macro};
     use sqyre_persist::{Database, ProgramCatalog};
 
     fn workspace(macros: Vec<Macro>) -> Workspace {
@@ -446,8 +446,8 @@ mod tests {
 
     #[test]
     fn cut_then_paste_restores_the_action_and_undo_reverts_the_paste() {
-        let wait = blank_action(ActionType::Wait);
-        let click = blank_action(ActionType::Click);
+        let wait = Action::blank(ActionType::Wait);
+        let click = Action::blank(ActionType::Click);
         let wait_id = wait.id;
         let mut ws = workspace(vec![macro_with(vec![wait, click])]);
         let mut tree = TreeState::default();
@@ -472,8 +472,8 @@ mod tests {
 
     #[test]
     fn nudge_moves_the_selection_and_reports_no_change_at_the_edge() {
-        let wait = blank_action(ActionType::Wait);
-        let click = blank_action(ActionType::Click);
+        let wait = Action::blank(ActionType::Wait);
+        let click = Action::blank(ActionType::Click);
         let click_id = click.id;
         let mut ws = workspace(vec![macro_with(vec![wait, click])]);
         let mut tree = TreeState::default();
@@ -492,7 +492,7 @@ mod tests {
 
     #[test]
     fn copy_with_nothing_selected_is_a_no_op() {
-        let mut ws = workspace(vec![macro_with(vec![blank_action(ActionType::Wait)])]);
+        let mut ws = workspace(vec![macro_with(vec![Action::blank(ActionType::Wait)])]);
         let mut tree = TreeState::default();
         let ctx = egui::Context::default();
         let mut ed = MacroEditor {

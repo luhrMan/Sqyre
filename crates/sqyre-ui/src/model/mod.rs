@@ -87,7 +87,7 @@ mod tests {
 
     #[test]
     fn type_param_uses_taxonomy_label_not_wire_key() {
-        use sqyre_domain::{blank_action, ActionType};
+        use sqyre_domain::{Action, ActionType};
 
         for t in [
             ActionType::ImageSearch,
@@ -97,7 +97,7 @@ mod tests {
             ActionType::Ocr,
         ] {
             let key = t.key();
-            let a = blank_action(t);
+            let a = Action::blank(t);
             let typ = a
                 .display_params()
                 .into_iter()

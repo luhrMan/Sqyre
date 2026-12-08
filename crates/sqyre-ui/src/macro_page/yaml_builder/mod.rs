@@ -14,7 +14,7 @@ use context::{
 };
 use egui::text_selection::CCursorRange;
 use egui::{self, text::CCursor, text_edit::TextEditState, Key, Modifiers};
-use sqyre_domain::{blank_action, Action, ActionType, Macro, PROGRAM_DELIMITER};
+use sqyre_domain::{Action, ActionType, Macro, PROGRAM_DELIMITER};
 use sqyre_persist::{CatalogView, MacroYamlBuilderDrafts, MacroYamlDraftEntry};
 use sqyre_serialize::{action_to_map, encode_macro_to_yaml};
 use sqyre_validate::{
@@ -670,7 +670,7 @@ fn suggestions_for_context(ctx: &YamlContext, runtime: &[Suggestion]) -> Vec<Sug
 /// Blank `type_key` action as YAML; the first line starts with `line_prefix`
 /// (e.g. `  - `) and the rest align under it.
 fn blank_action_stub_yaml(type_key: &str, line_prefix: &str) -> Option<String> {
-    let action = blank_action(ActionType::from_key(type_key)?);
+    let action = Action::blank(ActionType::from_key(type_key)?);
     let map = action_to_map(&action).ok()?;
     let raw = serde_yaml::to_string(&serde_yaml::Value::Mapping(map)).ok()?;
     let rest_prefix = " ".repeat(line_prefix.len());

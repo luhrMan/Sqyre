@@ -10,7 +10,7 @@ use crate::paint_ctx::{CatalogPaint, EditFieldsCtx, TipUiCtx};
 use crate::pickers::ActivePicker;
 use crate::widgets::ConfirmCancel;
 use egui::{self, Key, Modifiers, Vec2};
-use sqyre_domain::{action_type_table, blank_action, Action, ActionType};
+use sqyre_domain::{action_type_table, Action, ActionType};
 use sqyre_persist::UserSettings;
 use sqyre_serialize::{action_from_map, action_to_map};
 use sqyre_validate::validate_action_persist;
@@ -169,14 +169,14 @@ impl AddActionPicker {
             a.reassign_uids();
             return a;
         }
-        blank_action(action_type)
+        Action::blank(action_type)
     }
 
     fn prototype_for(&self, action_type: ActionType) -> Action {
         if let Some(proto) = self.defaults.get(&action_type) {
             return proto.clone();
         }
-        blank_action(action_type)
+        Action::blank(action_type)
     }
 
     fn open_view(&mut self, action_type: ActionType) {
@@ -617,14 +617,14 @@ mod tests {
     fn every_type_has_a_label_and_blank() {
         for t in action_type_table() {
             assert!(!t.label.is_empty());
-            assert_eq!(blank_action(t.action_type).action_type(), t.action_type);
+            assert_eq!(Action::blank(t.action_type).action_type(), t.action_type);
         }
     }
 
     #[test]
     fn create_action_uses_override_defaults() {
         let mut picker = AddActionPicker::default();
-        let mut wait = sqyre_domain::blank_action(sqyre_domain::ActionType::Wait);
+        let mut wait = sqyre_domain::Action::blank(sqyre_domain::ActionType::Wait);
         if let sqyre_domain::ActionKind::Wait { time, .. } = &mut wait.kind {
             *time = sqyre_domain::ScalarValue::Int(777);
         }

@@ -109,7 +109,7 @@ fn capturer_queue(queue: Vec<RgbaImage>) -> RecordingCapturer {
 }
 
 fn wait_child(ms: i64) -> Action {
-    sqyre_domain::test_action(ActionKind::timed_wait(ScalarValue::Int(ms)))
+    sqyre_domain::Action::new(ActionKind::timed_wait(ScalarValue::Int(ms)))
 }
 
 fn coords_xy(x: &str, y: &str) -> CoordinateOutputs {

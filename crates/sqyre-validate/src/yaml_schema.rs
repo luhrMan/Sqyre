@@ -324,11 +324,11 @@ pub fn unique_macro_name(base: &str, existing: &[String]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use sqyre_domain::{blank_action, ActionKind, ActionType, Macro};
+    use sqyre_domain::{Action, ActionKind, ActionType, Macro};
 
     // Local helper: encode blank actions via domain + serialize.
     fn encode_blank(type_key: &str) -> String {
-        let action = blank_action(ActionType::from_key(type_key).expect(type_key));
+        let action = Action::blank(ActionType::from_key(type_key).expect(type_key));
         let mut m = Macro::new("stub", 0, vec![]);
         // Root must stay a loop; nest blank under root for non-loop types.
         if matches!(action.kind, ActionKind::Loop { .. }) && type_key == "loop" {

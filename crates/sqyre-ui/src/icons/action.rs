@@ -418,9 +418,9 @@ mod tests {
 
     #[test]
     fn action_icon_falls_back_to_type_icon() {
-        let cell = sqyre_domain::blank_action(sqyre_domain::ActionType::ForEachCell);
+        let cell = sqyre_domain::Action::blank(sqyre_domain::ActionType::ForEachCell);
         assert_eq!(VectorIcon::for_action(&cell), Some(VectorIcon::Grid));
-        let wait = sqyre_domain::blank_action(sqyre_domain::ActionType::Wait);
+        let wait = sqyre_domain::Action::blank(sqyre_domain::ActionType::Wait);
         assert_eq!(VectorIcon::for_action(&wait), None);
     }
 

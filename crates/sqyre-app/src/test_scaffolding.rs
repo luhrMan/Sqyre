@@ -19,7 +19,7 @@ use crate::workspace::Workspace;
 use crate::SqyreApp;
 use eframe::egui;
 use parking_lot::Mutex;
-use sqyre_domain::{blank_action, Action, ActionKind, ActionType, Macro};
+use sqyre_domain::{Action, ActionKind, ActionType, Macro};
 use sqyre_hotkeys::{HotkeyService, MacroRecordBridge, NullHotkeys, ScreenClickBridge};
 #[cfg(feature = "native-runtime")]
 use sqyre_overlay::MacroOverlay;
@@ -351,7 +351,7 @@ impl SqyreApp {
         let macro_idx = self.workspace.selected_macro;
         let mut action = find_action(&self.workspace.macros[macro_idx], action_type);
         if action.is_none() {
-            let blank = blank_action(action_type);
+            let blank = Action::blank(action_type);
             let macro_ = &mut self.workspace.macros[macro_idx];
             if matches!(
                 action_type,
@@ -368,7 +368,7 @@ impl SqyreApp {
                         .expect("loop action has children")
                         .push(blank.clone());
                 } else {
-                    let mut parent = blank_action(ActionType::Loop);
+                    let mut parent = Action::blank(ActionType::Loop);
                     parent
                         .children_mut()
                         .expect("loop action has children")

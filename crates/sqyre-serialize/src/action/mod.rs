@@ -254,7 +254,7 @@ mod tests {
 
     #[test]
     fn blank_action_kinds_roundtrip_encode_decode() {
-        use sqyre_domain::{action_type_table, blank_action, ACTION_KIND_COUNT};
+        use sqyre_domain::{action_type_table, ACTION_KIND_COUNT};
         let table = action_type_table();
         assert_eq!(
             table.len(),
@@ -262,7 +262,7 @@ mod tests {
             "bump ACTION_KIND_COUNT when adding a kind"
         );
         for tmpl in table {
-            let action = blank_action(tmpl.action_type);
+            let action = Action::blank(tmpl.action_type);
             assert_eq!(action.action_type(), tmpl.action_type);
             let encoded = action_to_map(&action).unwrap();
             let decoded = action_from_map(&encoded).unwrap();
@@ -544,7 +544,7 @@ searcharea: Game~Arena
         );
         assert_eq!(action_from_map(&map).unwrap().kind, action.kind);
 
-        let named = action_to_map(&sqyre_domain::blank_action(
+        let named = action_to_map(&sqyre_domain::Action::blank(
             sqyre_domain::ActionType::FocusWindow,
         ))
         .unwrap();
@@ -577,10 +577,10 @@ waittilfoundseconds: 0.25
 
         #[test]
         fn blank_templates_encode_decode_idempotent(idx in 0usize..64) {
-            use sqyre_domain::{action_type_table, blank_action};
+            use sqyre_domain::action_type_table;
             let table = action_type_table();
             let tmpl = &table[idx % table.len()];
-            let action = blank_action(tmpl.action_type);
+            let action = Action::blank(tmpl.action_type);
             let encoded = action_to_map(&action).expect("encode");
             let decoded = action_from_map(&encoded).expect("decode");
             prop_assert_eq!(decoded.action_type(), tmpl.action_type);
