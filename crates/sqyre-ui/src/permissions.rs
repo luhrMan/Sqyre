@@ -276,12 +276,14 @@ pub fn show_intro(
             .weak(),
         );
         crate::layout::section_separator(ui);
-        // Footer (Continue) stays outside the scroll. Reserve one interact
-        // row plus egui `item_spacing`; the separator above owns no extra band.
-        let footer_h = ui.spacing().interact_size.y + ui.spacing().item_spacing.y;
-        let scroll_h =
-            (layout.bounds.height() - layout.margin.y - ui.min_rect().height() - footer_h)
-                .max(ui.spacing().interact_size.y);
+        // Footer (Continue / spinner) stays outside the scroll and reserves
+        // what it painted last frame.
+        let footer = crate::layout::Footer::new(egui::Id::new(INTRO_ID).with("footer"));
+        let scroll_h = (layout.bounds.height()
+            - layout.margin.y
+            - ui.min_rect().height()
+            - footer.reserve(ui))
+        .max(ui.spacing().interact_size.y);
         crate::layout::sqyre_scroll_area(
             crate::layout::ScrollAxis::Vertical,
             crate::layout::DragScroll::Never,
@@ -306,18 +308,20 @@ pub fn show_intro(
                 "You can review these any time in Settings → Permissions.",
             ));
         });
-        if waiting {
-            ui.horizontal(|ui| {
-                crate::widgets::brand_spinner(ui);
-                ui.weak("Waiting for the system prompts…");
-            });
-        } else {
-            let clicked = ui
-                .add(crate::widgets::Button::confirm("Continue"))
-                .clicked();
-            let enter = ui.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Enter));
-            confirmed = clicked || enter;
-        }
+        footer.show(ui, |ui| {
+            if waiting {
+                ui.horizontal(|ui| {
+                    crate::widgets::brand_spinner(ui);
+                    ui.weak("Waiting for the system prompts…");
+                });
+            } else {
+                let clicked = ui
+                    .add(crate::widgets::Button::confirm("Continue"))
+                    .clicked();
+                let enter = ui.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Enter));
+                confirmed = clicked || enter;
+            }
+        });
     });
     confirmed
 }

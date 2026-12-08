@@ -417,7 +417,7 @@ mod tests {
             let top = ui.cursor().min.y;
             let _ = save_row(ui, "Save", true);
             let used = ui.cursor().min.y - top;
-            let row = ui.spacing().interact_size.y + ui.spacing().item_spacing.y;
+            let row = crate::layout::metrics::button_row_reserve(ui);
             assert!(used <= row + 0.5, "save_row used {used}px, row is {row}px");
         })
         .drop_without_applying_deltas();
