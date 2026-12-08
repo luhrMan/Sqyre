@@ -52,7 +52,7 @@ Universal policies live in this file and nested `AGENTS.md` files. Shared skills
 | Tests, coverage floors, perf budgets | `.agents/skills/testing` |
 | egui layout/popup/focus/scroll helpers → maps | `.agents/skills/egui-layout-gotchas` |
 | Persisted UI write-back → map | `.agents/skills/egui-layout-gotchas`, [`docs/examples/ui/settings-preferences.md`](docs/examples/ui/settings-preferences.md) |
-| UI usability checklist → map index | `.agents/skills/ui-usability`, [`docs/examples/ui/usability.md`](docs/examples/ui/usability.md) |
+| UI usability checklist → map index | `.agents/skills/ui-usability`, [`docs/examples/README.md`](docs/examples/README.md) |
 | Devcontainer release parity | `.agents/skills/devcontainer-release-parity` |
 | Debugging from logs | `.agents/skills/debug-from-logs` |
 | Headless tooltip/popup/focus/persist tests | `.agents/skills/egui-interaction-testing` |

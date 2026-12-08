@@ -19,7 +19,6 @@ Rules may stand without examples when the constraint is obvious. Every **Example
 - New or changed UI / feature work: open or update the relevant map under [`ui/`](ui/) or [`runtime/`](runtime/) **before** coding.
 - Underspecified requests: treat missing rules/examples as **Questions**; batch-ask per root [`AGENTS.md`](../../AGENTS.md).
 - Implementation: shared helpers and thin skills point here; skills teach how (tests, benches), not a second copy of acceptance criteria.
-- Usability index: [`ui/usability.md`](ui/usability.md) — pick a story map, don’t treat the index as acceptance criteria.
 
 ## UI maps
 
@@ -42,7 +41,6 @@ Rules may stand without examples when the constraint is obvious. Every **Example
 
 | Theme | Map |
 |-------|-----|
-| Usability index (links only) | [ui/usability.md](ui/usability.md) |
 | Lists: one constructor, sort / filter / groups / keys / empty | [ui/lists.md](ui/lists.md) |
 | Icon chrome + AccessKit names | [ui/icon-chrome.md](ui/icon-chrome.md) |
 | Running program icon and folder | [ui/running-program.md](ui/running-program.md) |
