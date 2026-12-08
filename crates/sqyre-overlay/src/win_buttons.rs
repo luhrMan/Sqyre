@@ -9,6 +9,7 @@ use crate::host_common::{
     point_in_rounded_rect, tip_refresh_decision, HostQueues, HubFanHost, OverlayButtonMove,
     OverlayButtonSpec, TipButtonView, TipRefreshInput,
 };
+use crate::host_handle::{HostBackend, HostCmd, HostHandle, HostStartError};
 use crate::raster::{self, tip_corner_px, ButtonPaint, TIP_CORNER_PX};
 use parking_lot::Mutex;
 use sqyre_ports::{event_log, mark_site, note};
@@ -17,9 +18,9 @@ use std::cell::Cell;
 use std::collections::HashMap;
 use std::mem::size_of;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::mpsc::{self, Receiver, Sender};
+use std::sync::mpsc::{self, Receiver};
 use std::sync::Arc;
-use std::thread::{self, JoinHandle};
+use std::thread;
 use std::time::{Duration, Instant};
 use windows::core::w;
 use windows::Win32::Foundation::{
@@ -67,93 +68,23 @@ thread_local! {
     static HOST: Cell<*mut HostState> = const { Cell::new(std::ptr::null_mut()) };
 }
 
-enum HostCmd {
-    SetButtons(Vec<OverlayButtonSpec>),
-    SetRelocate(bool),
-    SetVisibility(Arc<Mutex<HashMap<String, bool>>>),
-    SetWake(egui::Context),
-    SetHubFanDismiss(bool),
-    SetHubFan { expanded: bool, snap: bool },
-    Shutdown,
-}
-
-/// Owns the window thread. Clicks enqueue into `pending` immediately.
-pub struct WinButtonHost {
-    cmd_tx: Sender<HostCmd>,
-    stop: Arc<AtomicBool>,
-    join: Mutex<Option<JoinHandle<()>>>,
-}
-
-impl Drop for WinButtonHost {
-    fn drop(&mut self) {
-        self.shutdown();
-    }
-}
-
-impl WinButtonHost {
-    pub(crate) fn start(queues: HostQueues) -> Option<Self> {
-        let (cmd_tx, cmd_rx) = mpsc::channel();
-        let stop = Arc::new(AtomicBool::new(false));
-        let stop_t = Arc::clone(&stop);
-        let hwnds = Arc::new(Mutex::new(Vec::new()));
-        let hwnds_hook = Arc::clone(&hwnds);
-        let join = match thread::Builder::new()
-            .name("sqyre-win-overlay".into())
-            .spawn(move || host_loop(cmd_rx, queues, hwnds, stop_t))
-        {
-            Ok(join) => join,
-            Err(e) => {
-                note(&format!("overlay: windows host failed to start: {e}"));
-                return None;
-            }
-        };
-        sqyre_capture::set_overlay_omit_hook(Some(Arc::new(move |omit| {
-            apply_affinity(&hwnds_hook.lock(), omit);
-        })));
-        Some(Self {
-            cmd_tx,
-            stop,
-            join: Mutex::new(Some(join)),
-        })
-    }
-
-    pub fn set_buttons(&self, buttons: Vec<OverlayButtonSpec>) {
-        let _ = self.cmd_tx.send(HostCmd::SetButtons(buttons));
-    }
-
-    pub fn set_relocate(&self, enabled: bool) {
-        let _ = self.cmd_tx.send(HostCmd::SetRelocate(enabled));
-    }
-
-    pub fn set_visibility_map(&self, map: Arc<Mutex<HashMap<String, bool>>>) {
-        let _ = self.cmd_tx.send(HostCmd::SetVisibility(map));
-    }
-
-    pub fn set_wake(&self, ctx: egui::Context) {
-        let _ = self.cmd_tx.send(HostCmd::SetWake(ctx));
-    }
-
-    pub fn set_hub_fan_dismiss(&self, enabled: bool) {
-        let _ = self.cmd_tx.send(HostCmd::SetHubFanDismiss(enabled));
-    }
-
-    pub fn set_hub_fan(&self, expanded: bool, snap: bool) {
-        let _ = self.cmd_tx.send(HostCmd::SetHubFan { expanded, snap });
-    }
-
-    pub fn shutdown(&self) {
-        self.stop.store(true, Ordering::Relaxed);
-        let _ = self.cmd_tx.send(HostCmd::Shutdown);
-        sqyre_capture::set_overlay_omit_hook(None);
-        if let Some(join) = self.join.lock().take() {
-            if sqyre_ports::process_exiting() {
-                note("overlay-win: shutdown abandon join");
-                std::mem::forget(join);
-            } else {
-                let _ = join.join();
-            }
-        }
-    }
+/// Start the Win32 host thread. Clicks enqueue into `pending` immediately.
+///
+/// Capture omit sets display affinity on the capture thread instead of a host command.
+pub(crate) fn start(queues: HostQueues) -> Result<HostHandle, HostStartError> {
+    let hwnds = Arc::new(Mutex::new(Vec::new()));
+    let hwnds_hook = Arc::clone(&hwnds);
+    HostHandle::spawn(
+        HostBackend::Win32,
+        "sqyre-win-overlay",
+        queues,
+        |_| {
+            Arc::new(move |omit| {
+                apply_affinity(&hwnds_hook.lock(), omit);
+            })
+        },
+        move |cmd_rx, queues, stop| host_loop(cmd_rx, queues, hwnds, stop),
+    )
 }
 
 struct LiveButton {
@@ -278,13 +209,12 @@ fn host_loop(
         last_context_dismiss_btn1: false,
     };
     HOST.with(|slot| slot.set(std::ptr::from_mut(&mut state)));
-    note("overlay: using native Win32 button host");
     crate::fps_diag::note_enabled_once();
     while !stop.load(Ordering::Relaxed) {
         loop {
             match cmd_rx.try_recv() {
                 Ok(HostCmd::SetButtons(specs)) => apply_specs(&mut state, specs),
-                Ok(HostCmd::SetRelocate(enabled)) => {
+                Ok(HostCmd::SetRelocateMode(enabled)) => {
                     state.relocate = enabled;
                     if !enabled {
                         state.drag = None;
@@ -292,7 +222,7 @@ fn host_loop(
                     hide_tip(&mut state);
                     apply_visibility(&mut state);
                 }
-                Ok(HostCmd::SetVisibility(map)) => {
+                Ok(HostCmd::SetVisibilityMap(map)) => {
                     state.visibility = map;
                     apply_visibility(&mut state);
                 }
@@ -308,6 +238,12 @@ fn host_loop(
                 Ok(HostCmd::SetHubFan { expanded, snap }) => {
                     apply_hub_fan_cmd(&mut state, expanded, snap);
                 }
+                // No X11 stacking, hotkey chooser, or command-driven capture omit here.
+                Ok(
+                    HostCmd::SetRelocateKeepAbove(_)
+                    | HostCmd::ShowChooser(_)
+                    | HostCmd::HideChooser,
+                ) => {}
                 Ok(HostCmd::Shutdown) => {
                     stop.store(true, Ordering::Relaxed);
                     break;

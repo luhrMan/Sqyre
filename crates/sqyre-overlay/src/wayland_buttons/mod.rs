@@ -3,18 +3,16 @@
 use crate::host_common::{
     HostQueues, HotkeyChooserResult, HotkeyChooserSpec, OverlayButtonMove, OverlayButtonSpec,
 };
+use crate::host_handle::{ack_omit_hook, HostBackend, HostCmd, HostHandle, HostStartError};
 use crate::hub_fan::HubFanState;
 use crate::raster::{self, ButtonPaint};
 use egui::Context as EguiContext;
 use parking_lot::Mutex;
-use sqyre_capture::{
-    attach_argb_pixels, output_desktop_rect, set_overlay_omit_hook, LayerShellConn, OutputGeom,
-};
+use sqyre_capture::{attach_argb_pixels, output_desktop_rect, LayerShellConn, OutputGeom};
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::mpsc::{self, Receiver, Sender};
+use std::sync::mpsc::Receiver;
 use std::sync::Arc;
-use std::thread::{self, JoinHandle};
 use std::time::Duration;
 use thiserror::Error;
 use wayland_client::protocol::{wl_pointer, wl_surface};
@@ -23,100 +21,21 @@ use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_surface_v1;
 
 mod host_loop;
 
-enum HostCmd {
-    SetButtons(Vec<OverlayButtonSpec>),
-    SetRelocateMode(bool),
-    SetRelocateKeepAbove(bool),
-    SetVisibilityMap(Arc<Mutex<HashMap<String, bool>>>),
-    SetWake(EguiContext),
-    SetHubFanDismiss(bool),
-    SetHubFan { expanded: bool, snap: bool },
-    ShowChooser(HotkeyChooserSpec),
-    HideChooser,
-    SetCaptureOmit(bool, Sender<()>),
-    Shutdown,
-}
-
 #[derive(Debug, Error, Clone, PartialEq, Eq)]
 pub enum OverlayError {
-    #[error("spawn wayland overlay thread: {0}")]
-    ThreadSpawn(String),
     #[error("wayland overlay: {0}")]
     Wayland(String),
 }
 
-/// Owns the layer-shell overlay thread.
-pub struct LayerButtonHost {
-    cmd_tx: Sender<HostCmd>,
-    stop: Arc<AtomicBool>,
-    join: Mutex<Option<JoinHandle<()>>>,
-}
-
-impl LayerButtonHost {
-    pub(crate) fn start(queues: HostQueues) -> Result<Self, OverlayError> {
-        let (cmd_tx, cmd_rx) = mpsc::channel();
-        let stop = Arc::new(AtomicBool::new(false));
-        let stop_t = Arc::clone(&stop);
-        let join = thread::Builder::new()
-            .name("sqyre-wl-overlay".into())
-            .spawn(move || host_loop::host_loop(cmd_rx, queues, stop_t))
-            .map_err(|e| OverlayError::ThreadSpawn(e.to_string()))?;
-        let hook_tx = cmd_tx.clone();
-        set_overlay_omit_hook(Some(Arc::new(move |omit| {
-            let (ack_tx, ack_rx) = mpsc::channel();
-            if hook_tx.send(HostCmd::SetCaptureOmit(omit, ack_tx)).is_err() {
-                return;
-            }
-            let _ = ack_rx.recv_timeout(Duration::from_millis(500));
-        })));
-        Ok(Self {
-            cmd_tx,
-            stop,
-            join: Mutex::new(Some(join)),
-        })
-    }
-
-    pub fn set_buttons(&self, buttons: Vec<OverlayButtonSpec>) {
-        let _ = self.cmd_tx.send(HostCmd::SetButtons(buttons));
-    }
-    pub fn set_relocate_mode(&self, enabled: bool) {
-        let _ = self.cmd_tx.send(HostCmd::SetRelocateMode(enabled));
-    }
-    pub fn set_relocate_keep_above(&self, enabled: bool) {
-        let _ = self.cmd_tx.send(HostCmd::SetRelocateKeepAbove(enabled));
-    }
-    pub fn set_visibility_map(&self, map: Arc<Mutex<HashMap<String, bool>>>) {
-        let _ = self.cmd_tx.send(HostCmd::SetVisibilityMap(map));
-    }
-    pub fn set_wake(&self, ctx: EguiContext) {
-        let _ = self.cmd_tx.send(HostCmd::SetWake(ctx));
-    }
-    pub fn set_hub_fan_dismiss(&self, enabled: bool) {
-        let _ = self.cmd_tx.send(HostCmd::SetHubFanDismiss(enabled));
-    }
-    pub fn set_hub_fan(&self, expanded: bool, snap: bool) {
-        let _ = self.cmd_tx.send(HostCmd::SetHubFan { expanded, snap });
-    }
-    pub fn show_chooser(&self, spec: HotkeyChooserSpec) -> bool {
-        self.cmd_tx.send(HostCmd::ShowChooser(spec)).is_ok()
-    }
-    pub fn hide_chooser(&self) {
-        let _ = self.cmd_tx.send(HostCmd::HideChooser);
-    }
-    pub fn shutdown(&self) {
-        self.stop.store(true, Ordering::Relaxed);
-        let _ = self.cmd_tx.send(HostCmd::Shutdown);
-        set_overlay_omit_hook(None);
-        if let Some(join) = self.join.lock().take() {
-            let _ = join.join();
-        }
-    }
-}
-
-impl Drop for LayerButtonHost {
-    fn drop(&mut self) {
-        self.shutdown();
-    }
+/// Start the layer-shell host thread.
+pub(crate) fn start(queues: HostQueues) -> Result<HostHandle, HostStartError> {
+    HostHandle::spawn(
+        HostBackend::LayerShell,
+        "sqyre-wl-overlay",
+        queues,
+        ack_omit_hook,
+        host_loop::host_loop,
+    )
 }
 
 struct LiveButton {

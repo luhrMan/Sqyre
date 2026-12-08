@@ -46,10 +46,8 @@ use crate::host_common::HotkeyChooserResult;
 use crate::host_common::HotkeyChooserSpec;
 #[cfg(any(target_os = "linux", target_os = "windows"))]
 use crate::host_common::{HostQueues, OverlayButtonSpec};
-#[cfg(target_os = "linux")]
-use crate::linux_host::LinuxButtonHost;
-#[cfg(target_os = "windows")]
-use crate::win_buttons::WinButtonHost;
+#[cfg(any(target_os = "linux", target_os = "windows"))]
+use crate::host_handle::{HostHandle, HostStartError};
 
 pub use crate::host_common::OverlayButtonMove;
 
@@ -65,7 +63,7 @@ pub struct MacroOverlay {
     /// Shared with the Linux host + run worker so busy does not wait on egui frames.
     running_macro: Arc<Mutex<Option<String>>>,
     #[cfg(target_os = "linux")]
-    linux_host: Option<LinuxButtonHost>,
+    linux_host: Option<HostHandle>,
     #[cfg(target_os = "linux")]
     wake_sent: bool,
     #[cfg(target_os = "linux")]
@@ -108,7 +106,7 @@ pub struct MacroOverlay {
     #[cfg(target_os = "android")]
     pending_moves: Arc<Mutex<Vec<OverlayButtonMove>>>,
     #[cfg(target_os = "windows")]
-    win_host: Option<WinButtonHost>,
+    win_host: Option<HostHandle>,
     #[cfg(target_os = "windows")]
     wake_sent: bool,
     #[cfg(target_os = "windows")]
@@ -356,7 +354,7 @@ impl MacroOverlay {
                 return;
             }
             if let Some(host) = &self.win_host {
-                host.set_relocate(enabled);
+                host.set_relocate_mode(enabled);
                 self.last_relocate = Some(enabled);
             }
         }
@@ -702,7 +700,7 @@ impl MacroOverlay {
         if self.win_host.is_some() {
             return;
         }
-        self.win_host = WinButtonHost::start(HostQueues {
+        let started = crate::win_buttons::start(HostQueues {
             pending: Arc::clone(pending),
             pending_moves: Arc::clone(&self.pending_moves),
             running_macro: Arc::clone(&self.running_macro),
@@ -712,10 +710,21 @@ impl MacroOverlay {
             run_stop: Arc::clone(&self.run_stop),
             press_stops: Arc::clone(&self.press_stops),
         });
-        if self.win_host.is_some() {
-            self.wake_sent = false;
-            self.last_win_specs = None;
-            self.last_relocate = None;
+        match started {
+            Ok(host) => {
+                note(&format!(
+                    "overlay: using native {} button host",
+                    host.backend().name()
+                ));
+                self.win_host = Some(host);
+                self.wake_sent = false;
+                self.last_win_specs = None;
+                self.last_relocate = None;
+            }
+            Err(e) => note(&format!(
+                "overlay: windows host failed to start: {}",
+                start_error_detail(&e)
+            )),
         }
     }
 
@@ -724,7 +733,7 @@ impl MacroOverlay {
         if self.linux_host.is_some() {
             return;
         }
-        match LinuxButtonHost::start(HostQueues {
+        match crate::linux_host::start(HostQueues {
             pending: Arc::clone(pending),
             pending_moves: Arc::clone(&self.pending_moves),
             running_macro: Arc::clone(&self.running_macro),
@@ -737,7 +746,7 @@ impl MacroOverlay {
             Ok(host) => {
                 note(&format!(
                     "overlay: using native {} button host (direct enqueue)",
-                    host.backend_name()
+                    host.backend().name()
                 ));
                 self.linux_host = Some(host);
                 self.wake_sent = false;
@@ -746,7 +755,10 @@ impl MacroOverlay {
                 self.last_keep_above = None;
             }
             Err(e) => {
-                note(&format!("overlay: Linux button host failed: {e}"));
+                note(&format!(
+                    "overlay: Linux button host failed: {}",
+                    start_error_detail(&e)
+                ));
             }
         }
     }
@@ -925,6 +937,15 @@ fn focus_poll_loop(focus_slot: Arc<Mutex<FocusSlot>>, stop: Arc<AtomicBool>, ctx
 struct ButtonDraw {
     cfg: OverlayButtonConfig,
     busy: bool,
+}
+
+/// `error: source` for diagnostics (`Display` alone drops the spawn cause).
+#[cfg(any(target_os = "linux", target_os = "windows"))]
+fn start_error_detail(e: &HostStartError) -> String {
+    match std::error::Error::source(e) {
+        Some(source) => format!("{e}: {source}"),
+        None => e.to_string(),
+    }
 }
 
 fn button_is_busy(btn: &OverlayButtonConfig, running_macro: Option<&str>) -> bool {

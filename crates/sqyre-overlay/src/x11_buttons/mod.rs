@@ -35,6 +35,7 @@ use crate::host_common::{
     HotkeyChooserResult, HotkeyChooserSpec, OverlayButtonMove, OverlayButtonSpec, TipButtonView,
     TipRefreshInput,
 };
+use crate::host_handle::{ack_omit_hook, HostBackend, HostCmd, HostHandle, HostStartError};
 use crate::raster::{self, tip_corner_px, ButtonPaint, TIP_BG_RGB, TIP_CORNER_PX};
 use egui::Context as EguiContext;
 use parking_lot::Mutex;
@@ -48,9 +49,8 @@ use std::collections::HashMap;
 use std::os::fd::RawFd;
 use std::os::raw::{c_char, c_int, c_long, c_uint, c_ulong};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::sync::mpsc::{self, Receiver, Sender, TryRecvError};
+use std::sync::mpsc::{Receiver, TryRecvError};
 use std::sync::Arc;
-use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 use thiserror::Error;
 use x11::xfixes::{
@@ -95,130 +95,23 @@ const XC_LEFT_PTR: c_uint = 68;
 const BUTTON_LEFT: c_uint = 1;
 const BUTTON_RIGHT: c_uint = 3;
 
-enum HostCmd {
-    SetButtons(Vec<OverlayButtonSpec>),
-    /// When true, left-drag relocates buttons instead of enqueueing macros.
-    SetRelocateMode(bool),
-    /// Keep OR buttons above the Sqyre editor during relocate (same XWayland stack).
-    /// Off while a foreign/game window has focus — MapRaised over fullscreen XWayland
-    /// games latches a freeze on the next drag.
-    SetRelocateKeepAbove(bool),
-    /// Replace the image-gate found map Arc (poller recreate / late wire-up).
-    SetVisibilityMap(Arc<Mutex<HashMap<String, bool>>>),
-    /// egui context used to wake ROOT immediately after a click (busy UI / drain).
-    SetWake(EguiContext),
-    /// Listen for a global left-press outside hub chrome and enqueue dismiss.
-    SetHubFanDismiss(bool),
-    /// Expand/collapse the hub fan on the host clock (`snap` skips travel).
-    SetHubFan {
-        expanded: bool,
-        snap: bool,
-    },
-    ShowChooser(HotkeyChooserSpec),
-    HideChooser,
-    /// Unmap every button for a detection grab, then ack. `false` maps them again.
-    SetCaptureOmit(bool, Sender<()>),
-    Shutdown,
-}
-
-/// Owns the X11 thread. Clicks enqueue into `pending` immediately (do not wait for ROOT).
-pub struct X11ButtonHost {
-    cmd_tx: Sender<HostCmd>,
-    stop: Arc<AtomicBool>,
-    join: Mutex<Option<JoinHandle<()>>>,
-}
-
-/// Failure starting or drawing the native X11 overlay.
+/// Failure drawing the native X11 overlay.
 #[derive(Debug, Error, Clone, PartialEq, Eq)]
 pub enum OverlayError {
-    #[error("spawn x11 overlay thread: {0}")]
-    ThreadSpawn(String),
     /// `XCreateWindow` returned no window for the named overlay surface.
     #[error("XCreateWindow failed for overlay {0}")]
     CreateWindow(&'static str),
 }
 
-impl X11ButtonHost {
-    pub(crate) fn start(queues: HostQueues) -> Result<Self, OverlayError> {
-        let (cmd_tx, cmd_rx) = mpsc::channel();
-        let stop = Arc::new(AtomicBool::new(false));
-        let stop_t = Arc::clone(&stop);
-        let join = thread::Builder::new()
-            .name("sqyre-x11-overlay".into())
-            .spawn(move || host_loop::host_loop(cmd_rx, queues, stop_t))
-            .map_err(|e| OverlayError::ThreadSpawn(e.to_string()))?;
-        let hook_tx = cmd_tx.clone();
-        sqyre_capture::set_overlay_omit_hook(Some(Arc::new(move |omit| {
-            let (ack_tx, ack_rx) = mpsc::channel();
-            if hook_tx.send(HostCmd::SetCaptureOmit(omit, ack_tx)).is_err() {
-                return;
-            }
-            let _ = ack_rx.recv_timeout(Duration::from_millis(500));
-        })));
-        Ok(Self {
-            cmd_tx,
-            stop,
-            join: Mutex::new(Some(join)),
-        })
-    }
-
-    pub fn set_buttons(&self, buttons: Vec<OverlayButtonSpec>) {
-        let _ = self.cmd_tx.send(HostCmd::SetButtons(buttons));
-    }
-
-    pub fn set_relocate_mode(&self, enabled: bool) {
-        let _ = self.cmd_tx.send(HostCmd::SetRelocateMode(enabled));
-    }
-
-    pub fn set_relocate_keep_above(&self, enabled: bool) {
-        let _ = self.cmd_tx.send(HostCmd::SetRelocateKeepAbove(enabled));
-    }
-
-    pub fn set_visibility_map(&self, map: Arc<Mutex<HashMap<String, bool>>>) {
-        let _ = self.cmd_tx.send(HostCmd::SetVisibilityMap(map));
-    }
-
-    pub fn set_wake(&self, ctx: EguiContext) {
-        let _ = self.cmd_tx.send(HostCmd::SetWake(ctx));
-    }
-
-    pub fn set_hub_fan_dismiss(&self, enabled: bool) {
-        let _ = self.cmd_tx.send(HostCmd::SetHubFanDismiss(enabled));
-    }
-
-    pub fn set_hub_fan(&self, expanded: bool, snap: bool) {
-        let _ = self.cmd_tx.send(HostCmd::SetHubFan { expanded, snap });
-    }
-
-    pub fn show_chooser(&self, spec: HotkeyChooserSpec) -> bool {
-        self.cmd_tx.send(HostCmd::ShowChooser(spec)).is_ok()
-    }
-
-    pub fn hide_chooser(&self) {
-        let _ = self.cmd_tx.send(HostCmd::HideChooser);
-    }
-
-    pub fn shutdown(&self) {
-        self.stop.store(true, Ordering::Relaxed);
-        let _ = self.cmd_tx.send(HostCmd::Shutdown);
-        sqyre_capture::set_overlay_omit_hook(None);
-        if let Some(join) = self.join.lock().take() {
-            // XCloseDisplay / flush under a busy XWayland client can stall for
-            // seconds; on process exit abandon the host thread.
-            if sqyre_ports::process_exiting() {
-                sqyre_ports::note("overlay-x11: shutdown abandon join");
-                std::mem::forget(join);
-            } else {
-                let _ = join.join();
-            }
-        }
-    }
-}
-
-impl Drop for X11ButtonHost {
-    fn drop(&mut self) {
-        self.shutdown();
-    }
+/// Start the X11 host thread. Clicks enqueue into `pending` immediately (do not wait for ROOT).
+pub(crate) fn start(queues: HostQueues) -> Result<HostHandle, HostStartError> {
+    HostHandle::spawn(
+        HostBackend::X11,
+        "sqyre-x11-overlay",
+        queues,
+        ack_omit_hook,
+        host_loop::host_loop,
+    )
 }
 
 struct LiveButton {

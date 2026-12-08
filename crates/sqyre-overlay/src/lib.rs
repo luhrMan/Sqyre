@@ -49,6 +49,8 @@ mod focus_gate;
 mod fps_diag;
 #[cfg(feature = "runtime")]
 mod host_common;
+#[cfg(all(feature = "runtime", any(target_os = "linux", target_os = "windows")))]
+mod host_handle;
 #[cfg(all(
     feature = "runtime",
     any(target_os = "linux", target_os = "windows", test)
@@ -105,8 +107,6 @@ pub use host_common::{
     tip_refresh_decision, GateVisibilityCtx, HotkeyChooserResult, HotkeyChooserSpec, HubButtonView,
     HubFanHost, OverlayButtonMove, OverlayButtonSpec, SpecDelta, TipButtonView, TipRefreshInput,
 };
-#[cfg(all(feature = "runtime", target_os = "linux"))]
-pub use linux_host::LinuxButtonHost;
 #[cfg(feature = "runtime")]
 pub use macro_overlay::MacroOverlay;
 #[cfg(all(

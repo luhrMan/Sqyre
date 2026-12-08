@@ -160,7 +160,7 @@ fn live_click_through_map_raised_skipped_inner() {
     let run_stop = Arc::new(Mutex::new(sqyre_hotkeys::StopFlag::new()));
     let press_stops = Arc::new(AtomicBool::new(false));
 
-    let host = match X11ButtonHost::start(crate::host_common::HostQueues {
+    let host = match super::start(crate::host_common::HostQueues {
         pending: Arc::clone(&pending),
         pending_moves,
         running_macro: Arc::clone(&running),
