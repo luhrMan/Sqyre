@@ -35,7 +35,7 @@ One shared push-panel shell (top toolbar, collapsible left nav, middle, collapsi
   `Test: crates/sqyre-app/src/app_shell/picker_panel.rs::edit_tip_picker_takes_over_the_collapsed_right_panel_until_closed`
   `Test: crates/sqyre-ui/src/action_tooltip/mod.rs::edit_tip_click_outside_ignored_while_a_picker_is_open`
 - Each page implements `sqyre_ui::layout::ShellPage` (toolbar middle, status,
-  left, right, center, floating); the shell paints
+  left, right, center, floating, leave); the shell paints
   `Page::shell()` and never matches on the page. The shell owns the brand,
   window controls, page tabs and picker takeover.
 - Pages keep no `open` flag: the shell's `Page` is the only "is it showing"
@@ -43,6 +43,12 @@ One shared push-panel shell (top toolbar, collapsible left nav, middle, collapsi
   `ShellPage::center` return `PageExit::Back` and the shell returns to the
   macro page. Overlay relocate mode and the live overlay preview follow the
   Data Editor page being shown.
+- A page's popups never outlive the page: when another page shows (tab,
+  palette, quick access, overlay Edit), `ShellPage::leave` closes the old
+  page's confirm, prompts and pickers before anything paints; returning does
+  not bring them back. Background capture polls and Settings persist keep
+  running on every page.
+  `Test: crates/sqyre-app/src/app_shell/mod.rs::leaving_a_page_closes_its_popups`
   `Test: crates/sqyre-app/src/app_shell/mod.rs::escape_leaves_settings_and_data_editor_for_the_macro_page`
 - A page's status line (`ShellPage::status`: Settings, Data Editor, or the open
   AI / YAML builder) paints in toolbar row 1 after the page's toolbar middle —
