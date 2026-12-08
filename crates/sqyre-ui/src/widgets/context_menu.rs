@@ -145,7 +145,6 @@ pub(crate) fn menu_item_danger(ui: &mut egui::Ui, label: &str, enabled: bool) ->
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::widgets::parent_popup;
     use crate::widgets::test_util::pointer_click;
     use crate::widgets::test_util::primary_button;
 
@@ -265,26 +264,15 @@ mod tests {
                 if btn.clicked() {
                     *open = !*open;
                 }
-                parent_popup(
-                    egui::Popup::new(
-                        btn.id.with("sort_menu"),
-                        ui.ctx().clone(),
-                        egui::PopupAnchor::ParentRect(btn.rect),
-                        ui.layer_id(),
-                    )
-                    .kind(egui::PopupKind::Popup)
-                    .layout(egui::Layout::top_down_justified(egui::Align::Min)),
-                    open,
-                    |ui| {
-                        let _ = crate::widgets::tag_chip_editor(
-                            ui,
-                            tags,
-                            draft,
-                            &["beta".to_owned()],
-                            crate::widgets::TagChipOptions::default(),
-                        );
-                    },
-                );
+                crate::widgets::button_parent_popup(&btn, btn.id.with("sort_menu"), open, |ui| {
+                    let _ = crate::widgets::tag_chip_editor(
+                        ui,
+                        tags,
+                        draft,
+                        &["beta".to_owned()],
+                        crate::widgets::TagChipOptions::default(),
+                    );
+                });
             },
             state,
         )

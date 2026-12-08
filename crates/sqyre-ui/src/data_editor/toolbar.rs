@@ -148,63 +148,50 @@ impl DataEditor {
             open = !open;
         }
         let mut sort_changed = false;
-        crate::widgets::parent_popup(
-            egui::Popup::new(
-                sort_menu_id,
-                ui.ctx().clone(),
-                egui::PopupAnchor::ParentRect(sort_btn.rect),
-                ui.layer_id(),
-            )
-            .kind(egui::PopupKind::Popup)
-            .layout(egui::Layout::top_down_justified(egui::Align::Min))
-            .style(egui::containers::menu::menu_style),
-            &mut open,
-            |ui| {
-                for &s in Sort::ALL {
-                    if ui
-                        .radio_value(&mut settings.ui.data_editor_items_sort, s, s.label())
-                        .changed()
-                    {
-                        sort_changed = true;
-                    }
+        crate::widgets::button_parent_popup(&sort_btn, sort_menu_id, &mut open, |ui| {
+            for &s in Sort::ALL {
+                if ui
+                    .radio_value(&mut settings.ui.data_editor_items_sort, s, s.label())
+                    .changed()
+                {
+                    sort_changed = true;
                 }
-                if settings.ui.data_editor_items_sort == Sort::Tags {
-                    // Stroke only — menu rows already have item_spacing.
-                    ui.add(egui::Separator::default().spacing(0.0));
-                    ui.label(crate::text::caption_heading("Tag priority"));
-                    let suggestions =
-                        crate::editor_programs::collect_all_item_tags(CatalogView::from(catalog));
-                    let program_icons =
-                        icons.program_name_icons(ui.ctx(), CatalogView::from(catalog));
-                    let edit = crate::widgets::tag_chip_editor(
-                        ui,
-                        &mut settings.ui.data_editor_items_tag_priority,
-                        &mut self.nav.items_tag_priority_draft,
-                        &suggestions,
-                        crate::widgets::TagChipOptions {
-                            enabled: true,
-                            show_add_button: true,
-                            label_name: None,
-                            draft_hover: Some(
-                                "Drag chips to set priority. Unmatched items sort by name after.",
-                            ),
-                            draft_hint: Some("Priority tag…"),
-                            reorderable: true,
-                            signed_filters: false,
-                            single_row: false,
-                            locked: &[],
-                            locked_hover: None,
-                            program_icons: Some(&program_icons),
-                            draft_width: None,
-                            draft_id: None,
-                        },
-                    );
-                    if edit.changed {
-                        sort_changed = true;
-                    }
+            }
+            if settings.ui.data_editor_items_sort == Sort::Tags {
+                // Stroke only — menu rows already have item_spacing.
+                ui.add(egui::Separator::default().spacing(0.0));
+                ui.label(crate::text::caption_heading("Tag priority"));
+                let suggestions =
+                    crate::editor_programs::collect_all_item_tags(CatalogView::from(catalog));
+                let program_icons = icons.program_name_icons(ui.ctx(), CatalogView::from(catalog));
+                let edit = crate::widgets::tag_chip_editor(
+                    ui,
+                    &mut settings.ui.data_editor_items_tag_priority,
+                    &mut self.nav.items_tag_priority_draft,
+                    &suggestions,
+                    crate::widgets::TagChipOptions {
+                        enabled: true,
+                        show_add_button: true,
+                        label_name: None,
+                        draft_hover: Some(
+                            "Drag chips to set priority. Unmatched items sort by name after.",
+                        ),
+                        draft_hint: Some("Priority tag…"),
+                        reorderable: true,
+                        signed_filters: false,
+                        single_row: false,
+                        locked: &[],
+                        locked_hover: None,
+                        program_icons: Some(&program_icons),
+                        draft_width: None,
+                        draft_id: None,
+                    },
+                );
+                if edit.changed {
+                    sort_changed = true;
                 }
-            },
-        );
+            }
+        });
         ui.ctx()
             .data_mut(|d| d.insert_temp(sort_menu_id.with("open"), open));
         if sort_changed {

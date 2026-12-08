@@ -43,7 +43,7 @@ pub(crate) use fields::{
 pub(crate) use match_settings::configure_match_blur_drag;
 pub(crate) use num_entry::{num_entry, NumEntry};
 pub(crate) use popups::{
-    button_popup, parent_popup, pinned_tip, suggestion_list_popup, suggestion_popup,
+    button_parent_popup, button_popup, pinned_tip, suggestion_list_popup, suggestion_popup,
     SUGGEST_POPUP_MAX_H,
 };
 pub(crate) use spinner::{brand_spinner, paint_trace_spinner};

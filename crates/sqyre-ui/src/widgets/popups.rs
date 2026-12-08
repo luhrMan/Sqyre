@@ -68,7 +68,7 @@ pub(crate) fn register_nested_popup(ctx: &egui::Context, rect: egui::Rect) {
 /// holds a single popup per viewport, so a nested `open_memory` context menu
 /// would evict the parent popup it was opened from. [`egui::Popup::is_id_open`]
 /// / [`egui::Popup::close_all`] therefore do not see it.
-pub(crate) fn parent_popup<'a, R>(
+fn parent_popup<'a, R>(
     popup: egui::Popup<'a>,
     open: &'a mut bool,
     add_contents: impl FnOnce(&mut egui::Ui) -> R,
@@ -96,6 +96,29 @@ pub(crate) fn parent_popup<'a, R>(
         }
     }
     Some(inner)
+}
+
+/// [`parent_popup`] hanging from `button`, styled and laid out like a menu, and
+/// toggled through `open` (sort menus whose rows open their own popups).
+pub(crate) fn button_parent_popup<R>(
+    button: &egui::Response,
+    id: egui::Id,
+    open: &mut bool,
+    add_contents: impl FnOnce(&mut egui::Ui) -> R,
+) -> Option<InnerResponse<R>> {
+    parent_popup(
+        egui::Popup::new(
+            id,
+            button.ctx.clone(),
+            PopupAnchor::ParentRect(button.rect),
+            button.layer_id,
+        )
+        .kind(egui::PopupKind::Popup)
+        .layout(egui::Layout::top_down_justified(egui::Align::Min))
+        .style(egui::containers::menu::menu_style),
+        open,
+        add_contents,
+    )
 }
 
 /// Leaf popup opened by an icon button (`button`), toggled through `open`.
