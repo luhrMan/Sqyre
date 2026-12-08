@@ -17,13 +17,6 @@ Sqyre is a Rust Cargo workspace (egui desktop automation app + Android); the rep
 - Linux `make` builds add `--features portal-capture` (Wayland); plain `cargo build/clippy -p sqyre-app` skips that code.
 - Toolchain pinned in `rust-toolchain.toml`; edition 2021. New shared deps go in `[workspace.dependencies]` (`default-features = false` when defaults are heavy) and must pass `cargo deny` and `make machete`. Features unify workspace-wide — native-only deps via target `cfg`.
 
-## Exploration
-
-- Before using Read, Grep, Glob, or shell commands to explore the codebase, query Graphify first: `graphify query "<question>"`, or `tools.graphify.query_graph` through MCP. Use `graphify path` / `shortest_path` for dependency paths and `graphify explain` / targeted MCP queries for concepts.
-- This applies to every code-exploration subagent; include the requirement explicitly in its prompt. Do not skip Graphify because files are already known or work is executing a plan.
-- Direct file tools are allowed after Graphify has oriented the work, or when `graphify-out/graph.json` does not exist. Prefer `graphify-out/wiki/index.md` when present; use `GRAPH_REPORT.md` only for broad architecture review.
-- After modifying code files, run `graphify update .` to keep the graph current.
-
 ## Essentials
 
 - Done means `make fmt && make check && make test` pass on the tip (`.agents/skills/verify-new-code`). Review every commit in scope and give an explicit pass/issues verdict; green checks alone are not a review.

@@ -80,52 +80,6 @@ else
 	printf '%s\n' "$out"
 fi
 echo
-echo "## Graphify"
-echo
-if [[ ! -f graphify-out/graph.json ]] || ! command -v graphify >/dev/null 2>&1; then
-	echo "unavailable"
-else
-	mapfile -t paths < <(
-		git diff --name-only "$MB" "$HEAD"
-		git diff --name-only HEAD
-		git ls-files --others --exclude-standard
-	)
-	ordered=()
-	declare -A seen=()
-	consider() {
-		local path="$1"
-		[[ -n "$path" ]] || return 0
-		[[ -n "${seen[$path]:-}" ]] && return 0
-		seen[$path]=1
-		ordered+=("$path")
-	}
-	for path in "${paths[@]}"; do
-		case "$path" in
-		crates/*.rs) consider "$path" ;;
-		esac
-	done
-	for path in "${paths[@]}"; do
-		case "$path" in
-		crates/*) consider "$path" ;;
-		esac
-	done
-	for path in "${paths[@]}"; do
-		consider "$path"
-	done
-	seeds=()
-	for path in "${ordered[@]}"; do
-		seeds+=(--seed "$path")
-		if ((${#seeds[@]} >= 16)); then
-			break
-		fi
-	done
-	if ((${#seeds[@]} == 0)); then
-		echo "no changed files"
-	elif ! graphify query "neighbors of the changed files" --depth 1 --budget 1200 "${seeds[@]}" 2>&1; then
-		echo "graphify query failed"
-	fi
-fi
-echo
 
 if ! git rev-list --reverse --first-parent "${MB}..${HEAD}" | grep -q .; then
 	echo "No commits in range."

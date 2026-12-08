@@ -43,7 +43,6 @@ handling, its tooltip, and its menu. Several copies have drifted apart:
   test in the same commit (`map_citations.rs` checks citations).
 - Windows code is checked by the Windows CI job or the Desktop devcontainer
   (`make windows`); Linux `make check` does not compile `win_buttons.rs`.
-- Run `graphify update .` after code changes once Graphify is available.
 
 ## Phase 0 — Prep
 
