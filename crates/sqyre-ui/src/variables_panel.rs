@@ -45,23 +45,22 @@ pub struct VariablesPanelUi {
 struct EditState {
     /// `None` = adding a new decl; `Some(i)` = editing decls[i].
     index: Option<usize>,
-    name: String,
-    type_: VariableType,
-    initial_value: String,
-    description: String,
+    draft: VariableDecl,
     /// Snapshot at open for dirty Save enablement.
-    baseline_name: String,
-    baseline_type: VariableType,
-    baseline_initial: String,
-    baseline_description: String,
+    baseline: VariableDecl,
 }
 
 impl EditState {
+    fn open(index: Option<usize>, decl: VariableDecl) -> Self {
+        Self {
+            index,
+            draft: decl.clone(),
+            baseline: decl,
+        }
+    }
+
     fn save_enabled(&self) -> bool {
-        self.name != self.baseline_name
-            || self.type_ != self.baseline_type
-            || self.initial_value != self.baseline_initial
-            || self.description != self.baseline_description
+        self.draft != self.baseline
     }
 }
 
@@ -290,6 +289,7 @@ impl VariablesPanelUi {
 
     fn body(&mut self, ui: &mut egui::Ui, macro_: &mut Macro, max_h: f32) -> bool {
         let mut persist = false;
+        let mut add = false;
 
         let pane = crate::layout::visible_width(ui);
         let count = crate::layout::count_text(macro_.variable_decls.len());
@@ -309,18 +309,7 @@ impl VariablesPanelUi {
                             .add(crate::widgets::Button::add("Add variable"))
                             .clicked()
                         {
-                            self.editing = Some(EditState {
-                                index: None,
-                                name: String::new(),
-                                type_: VariableType::Auto,
-                                initial_value: String::new(),
-                                description: String::new(),
-                                baseline_name: String::new(),
-                                baseline_type: VariableType::Auto,
-                                baseline_initial: String::new(),
-                                baseline_description: String::new(),
-                            });
-                            self.status_banner.clear();
+                            add = true;
                         }
                         crate::layout::count_suffix(ui, macro_.variable_decls.len());
                     });
@@ -329,28 +318,21 @@ impl VariablesPanelUi {
         } else {
             crate::layout::show_overflow(ui, "var_declared_header", 1.0, |ui| {
                 ui.horizontal(|ui| {
-                    ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
+                    crate::layout::enable_dense_row_extend(ui);
                     crate::help::tip(ui.heading("Declared variables"), crate::help::VARS_DECLARED);
                     crate::layout::count_suffix(ui, macro_.variable_decls.len());
                     if ui
                         .add(crate::widgets::Button::add("Add variable"))
                         .clicked()
                     {
-                        self.editing = Some(EditState {
-                            index: None,
-                            name: String::new(),
-                            type_: VariableType::Auto,
-                            initial_value: String::new(),
-                            description: String::new(),
-                            baseline_name: String::new(),
-                            baseline_type: VariableType::Auto,
-                            baseline_initial: String::new(),
-                            baseline_description: String::new(),
-                        });
-                        self.status_banner.clear();
+                        add = true;
                     }
                 });
             });
+        }
+        if add {
+            self.editing = Some(EditState::open(None, VariableDecl::default()));
+            self.status_banner.clear();
         }
         crate::widgets::search_field(
             ui,
@@ -429,17 +411,7 @@ impl VariablesPanelUi {
 
         if let Some(i) = start_edit {
             if let Some(d) = macro_.variable_decls.get(i).cloned() {
-                self.editing = Some(EditState {
-                    index: Some(i),
-                    name: d.name.clone(),
-                    type_: d.type_,
-                    initial_value: d.initial_value.clone(),
-                    description: d.description.clone(),
-                    baseline_name: d.name,
-                    baseline_type: d.type_,
-                    baseline_initial: d.initial_value,
-                    baseline_description: d.description,
-                });
+                self.editing = Some(EditState::open(Some(i), d));
                 self.status_banner.clear();
             }
         }
@@ -474,7 +446,7 @@ impl VariablesPanelUi {
         crate::widgets::text_field(
             ui,
             FieldLabel::new(egui_phosphor::regular::TEXT_T, "Name", help::VAR_NAME),
-            &mut edit.name,
+            &mut edit.draft.name,
             TextWidth::Fixed(160.0),
         );
         crate::layout::pair_labeled(ui, egui_phosphor::regular::LIST_BULLETS, "Type", |ui| {
@@ -484,10 +456,13 @@ impl VariablesPanelUi {
                 ("number", VariableType::Number),
             ] {
                 if ui
-                    .add(crate::widgets::Button::chip(label, edit.type_ == ty).tip(help::VAR_TYPE))
+                    .add(
+                        crate::widgets::Button::chip(label, edit.draft.type_ == ty)
+                            .tip(help::VAR_TYPE),
+                    )
                     .clicked()
                 {
-                    edit.type_ = ty;
+                    edit.draft.type_ = ty;
                 }
             }
         });
@@ -498,7 +473,7 @@ impl VariablesPanelUi {
                 "Initial",
                 help::VAR_INITIAL,
             ),
-            &mut edit.initial_value,
+            &mut edit.draft.initial_value,
             crate::widgets::NumFieldOpts {
                 width: 220.0,
                 range: i32::MIN..=i32::MAX,
@@ -511,7 +486,7 @@ impl VariablesPanelUi {
                 "Description",
                 help::VAR_DESC,
             ),
-            &mut edit.description,
+            &mut edit.draft.description,
             TextWidth::Fixed(280.0),
         );
 
@@ -528,7 +503,7 @@ impl VariablesPanelUi {
             crate::widgets::ConfirmCancel::Confirm => {}
         }
 
-        let trimmed = edit.name.trim().to_string();
+        let trimmed = edit.draft.name.trim().to_string();
         match validate_variable_assignment_name(&trimmed) {
             Ok(()) => {
                 let collision = macro_.variable_decls.iter().enumerate().any(|(i, d)| {
@@ -549,9 +524,7 @@ impl VariablesPanelUi {
                     }
                     macro_.upsert_variable(VariableDecl {
                         name: trimmed.clone(),
-                        type_: edit.type_,
-                        initial_value: edit.initial_value.clone(),
-                        description: edit.description.clone(),
+                        ..edit.draft.clone()
                     });
                     self.editing = None;
                     self.status_banner.set_ok(format!("Saved {trimmed}"));
