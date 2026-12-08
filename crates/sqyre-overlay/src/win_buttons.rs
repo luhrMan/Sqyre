@@ -481,7 +481,6 @@ fn show_tip(state: &mut HostState, id: &str) {
         return;
     }
     let ui_scale = btn.spec.ui_scale.max(0.01);
-    let (x, y, h) = (btn.spec.face.x, btn.spec.face.y, btn.spec.face.h);
     if state.tip.as_ref().is_some_and(|t| {
         t.mapped
             && t.for_id == id
@@ -490,16 +489,20 @@ fn show_tip(state: &mut HostState, id: &str) {
     }) {
         return;
     }
-    let (tw, th, rgba) = raster::rasterize_tip(&text, ui_scale);
-    if tw == 0 || th == 0 || rgba.is_empty() {
+    let Some(layout) = crate::os_popup::layout_tip(&btn.spec) else {
         hide_tip(state);
         return;
-    }
-    let bgra = rgba_to_bgra(&rgba);
-    let btn_w = btn.spec.face.w as i32;
-    let mon = crate::os_popup::monitor_for_point(x + btn_w / 2, y + h as i32 / 2);
-    let (tip_x, tip_y) =
-        crate::os_popup::place_tip_near_button(x, y, btn_w, h as i32, tw as i32, th as i32, mon);
+    };
+    let bgra = rgba_to_bgra(&layout.rgba);
+    let crate::os_popup::TipLayout {
+        text,
+        ui_scale,
+        w: tw,
+        h: th,
+        x: tip_x,
+        y: tip_y,
+        ..
+    } = layout;
     if state.tip.is_none() {
         // SAFETY: same class and module as the buttons; destroyed in `destroy_all`.
         let hwnd = unsafe {

@@ -7,7 +7,7 @@ use crate::host_core::{
     reconcile_specs, release_button, tick_hub_fan, HostCore, HubFanHost, Live, SpecHost,
 };
 use crate::hub_fan::HUB_FAN_TICK_MS;
-use crate::os_popup::{place_cursor_popup, place_tip_near_button};
+use crate::os_popup::place_cursor_popup;
 use sqyre_capture::LayerShellConn;
 use sqyre_ports::{event_log, note};
 use std::time::Instant;
@@ -548,25 +548,25 @@ fn wake(state: &HostState) {
 }
 
 fn show_tip_for(state: &mut HostState, id: &str) {
-    let Some(btn) = state.core.buttons.get(id) else {
+    let layout = state
+        .core
+        .buttons
+        .get(id)
+        .and_then(|btn| crate::os_popup::layout_tip(&btn.spec));
+    hide_tip(state);
+    let Some(crate::os_popup::TipLayout {
+        text,
+        ui_scale,
+        w: tw,
+        h: th,
+        rgba,
+        x: tx,
+        y: ty,
+    }) = layout
+    else {
         return;
     };
-    let text = btn.spec.tip.trim().to_string();
-    if text.trim().is_empty() {
-        return;
-    }
-    let ui_scale = btn.spec.ui_scale;
-    let (tw, th, rgba) = raster::rasterize_tip(&text, ui_scale);
     let argb = rgba_to_wayland_argb(&rgba);
-    let (bx, by, bw, bh) = (
-        btn.spec.face.x,
-        btn.spec.face.y,
-        btn.spec.face.w as i32,
-        btn.spec.face.h as i32,
-    );
-    let mon = crate::os_popup::monitor_for_point(bx, by);
-    let (tx, ty) = place_tip_near_button(bx, by, bw, bh, tw as i32, th as i32, mon);
-    hide_tip(state);
     let Ok(geom) = pick_output(state, tx, ty) else {
         return;
     };

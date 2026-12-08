@@ -39,29 +39,83 @@ impl MonitorRect {
     }
 }
 
-/// Monitor containing `(x, y)`, else primary / virtual-desktop fallback.
-pub fn monitor_for_point(x: i32, y: i32) -> MonitorRect {
-    let rects = sqyre_ports::preferred_monitor_rects();
-    for r in &rects {
-        let mon = MonitorRect {
-            x: r.x,
-            y: r.y,
-            w: r.w,
-            h: r.h,
-        };
-        if mon.contains_point(x, y) {
-            return mon;
-        }
-    }
-    rects
-        .first()
+/// Desktop monitors in physical pixels, primary first.
+fn monitor_rects() -> Vec<MonitorRect> {
+    sqyre_ports::preferred_monitor_rects()
+        .iter()
         .map(|r| MonitorRect {
             x: r.x,
             y: r.y,
             w: r.w,
             h: r.h,
         })
+        .collect()
+}
+
+/// Monitor in `rects` containing `(x, y)`, else the first, else a fallback.
+fn monitor_in(rects: &[MonitorRect], x: i32, y: i32) -> MonitorRect {
+    rects
+        .iter()
+        .find(|m| m.contains_point(x, y))
+        .or_else(|| rects.first())
+        .copied()
         .unwrap_or_else(MonitorRect::fallback)
+}
+
+/// Monitor containing `(x, y)`, else primary / virtual-desktop fallback.
+pub fn monitor_for_point(x: i32, y: i32) -> MonitorRect {
+    monitor_in(&monitor_rects(), x, y)
+}
+
+/// A rasterized tooltip and where it goes on the desktop.
+#[cfg(any(target_os = "linux", target_os = "windows"))]
+pub(crate) struct TipLayout {
+    /// Trimmed tip text.
+    pub text: String,
+    pub ui_scale: f32,
+    pub w: u32,
+    pub h: u32,
+    pub rgba: Vec<u8>,
+    pub x: i32,
+    pub y: i32,
+}
+
+/// Rasterize and place `spec`'s tooltip on the monitor under the button's
+/// centre. `None` when the tip is blank.
+#[cfg(any(target_os = "linux", target_os = "windows"))]
+pub(crate) fn layout_tip(spec: &crate::host_common::OverlayButtonSpec) -> Option<TipLayout> {
+    layout_tip_on(spec, &monitor_rects())
+}
+
+#[cfg(any(target_os = "linux", target_os = "windows"))]
+fn layout_tip_on(
+    spec: &crate::host_common::OverlayButtonSpec,
+    monitors: &[MonitorRect],
+) -> Option<TipLayout> {
+    let text = spec.tip.trim();
+    if text.is_empty() {
+        return None;
+    }
+    let ui_scale = spec.ui_scale.max(0.01);
+    let (w, h, rgba) = crate::raster::rasterize_tip(text, ui_scale);
+    if w == 0 || h == 0 || rgba.is_empty() {
+        return None;
+    }
+    let face = spec.face;
+    let (bw, bh) = (face.w as i32, face.h as i32);
+    // Centre, not corner: an edge-docked button straddling two monitors keeps
+    // its tip on the monitor most of it is on.
+    let mon = monitor_in(monitors, face.x + bw / 2, face.y + bh / 2);
+    let (x, y) = place_tip_near_button(face.x, face.y, bw, bh, w as i32, h as i32, mon);
+    Some(TipLayout {
+        text: text.to_string(),
+        ui_scale,
+        w,
+        h,
+        rgba,
+        x,
+        y,
+    })
 }
 
 /// Keep a `w`×`h` popup fully inside `mon`, preferring the given top-left.
@@ -164,6 +218,32 @@ mod tests {
         let (x, y) = place_tip_near_button(180, 20, 40, 40, 100, 24, mon);
         assert_eq!(x, 100);
         assert_eq!(y, 20 + 40 + TIP_GAP_PX);
+    }
+
+    #[cfg(any(target_os = "linux", target_os = "windows"))]
+    #[test]
+    fn a_tip_goes_on_the_monitor_under_the_button_centre() {
+        let left = MonitorRect {
+            x: 0,
+            y: 0,
+            w: 1000,
+            h: 800,
+        };
+        let right = MonitorRect { x: 1000, ..left };
+        let mut spec = crate::host_core::tests::spec("b", 980, 100, 48);
+        spec.tip = "  Hello  ".into();
+        // Top-left corner on the left monitor, centre (1004) on the right.
+        let tip = layout_tip_on(&spec, &[left, right]).expect("tip");
+        assert_eq!(tip.text, "Hello");
+        assert!(
+            tip.x >= right.x,
+            "tip x {} left of the right monitor",
+            tip.x
+        );
+        assert!(tip.x + tip.w as i32 <= right.x + right.w);
+
+        spec.tip = "   ".into();
+        assert!(layout_tip_on(&spec, &[left, right]).is_none());
     }
 
     #[test]

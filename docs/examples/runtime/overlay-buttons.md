@@ -39,6 +39,8 @@ Floating overlay buttons behave the same on X11, Wayland layer-shell, and Window
   `Test: crates/sqyre-overlay/src/host_core.rs::an_outside_press_dismisses_the_open_fan_once`
 - the one where a menu is open and the user presses outside it → it closes once per press  
   `Test: crates/sqyre-overlay/src/hub_dismiss.rs::outside_press_fires_once_per_press_outside_only`
+- the one where a button straddles two monitors → its tooltip goes on the monitor under the button's centre; a blank tip shows nothing  
+  `Test: crates/sqyre-overlay/src/os_popup.rs::a_tip_goes_on_the_monitor_under_the_button_centre`
 
 ## Out of scope
 

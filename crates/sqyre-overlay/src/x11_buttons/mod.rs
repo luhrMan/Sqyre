@@ -789,30 +789,24 @@ fn on_overlay_release(state: &mut HostState, x: i32, y: i32) {
 }
 
 fn show_tip_for(state: &mut HostState, button_id: &str) {
-    let Some(btn) = state.core.buttons.get(button_id) else {
+    let Some(layout) = state
+        .core
+        .buttons
+        .get(button_id)
+        .and_then(|btn| crate::os_popup::layout_tip(&btn.spec))
+    else {
+        hide_tip(state);
         return;
     };
-    let tip_text = btn.spec.tip.trim().to_string();
-    if tip_text.is_empty() {
-        hide_tip(state);
-        return;
-    }
-    let ui_scale = btn.spec.ui_scale.max(0.01);
-    let btn_x = btn.spec.face.x;
-    let btn_y = btn.spec.face.y;
-    let btn_w = btn.spec.face.w as i32;
-    let btn_h = btn.spec.face.h as i32;
-    let (tw, th, rgba) = raster::rasterize_tip(&tip_text, ui_scale);
-    if tw == 0 || th == 0 || rgba.is_empty() {
-        hide_tip(state);
-        return;
-    }
-    // Prefer centered under the button; flip above and clamp so the tip stays
-    // on the button's monitor (edge-docked hub satellites especially).
-    let mon = crate::os_popup::monitor_for_point(btn_x + btn_w / 2, btn_y + btn_h / 2);
-    let (tip_x, tip_y) = crate::os_popup::place_tip_near_button(
-        btn_x, btn_y, btn_w, btn_h, tw as i32, th as i32, mon,
-    );
+    let crate::os_popup::TipLayout {
+        text: tip_text,
+        ui_scale,
+        w: tw,
+        h: th,
+        rgba,
+        x: tip_x,
+        y: tip_y,
+    } = layout;
 
     let need_new = state
         .tip
