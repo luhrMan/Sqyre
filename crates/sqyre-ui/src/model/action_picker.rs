@@ -1,4 +1,4 @@
-//! Add Action picker tile order.
+//! Add Action picker row order.
 //!
 //! Category labels come from taxonomy [`sqyre_domain::ActionType::color_category`]
 //! so the picker and Appearance color buckets share one IA (no divergent lookup
@@ -16,46 +16,15 @@ pub(crate) const ACTION_PICKER_CATEGORIES: &[&str] = &[
     "Miscellaneous",
 ];
 
-/// Tile order for the Add Action picker grid.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub(crate) enum ActionPickerSort {
-    /// [`ACTION_PICKER_CATEGORIES`] order; table order within each category.
-    #[default]
-    Category,
-    NameAsc,
-    NameDesc,
-}
-
-impl ActionPickerSort {
-    pub(crate) const ALL: &'static [Self] = &[Self::Category, Self::NameAsc, Self::NameDesc];
-
-    pub const fn label(self) -> &'static str {
-        match self {
-            Self::Category => "Category",
-            Self::NameAsc => "Name A→Z",
-            Self::NameDesc => "Name Z→A",
-        }
-    }
-}
-
-/// Order filtered picker templates for the flat grid (`sort` semantics above).
-/// Stable: equal keys keep the action-type-table order.
-pub(crate) fn ordered_action_templates<'a>(
-    templates: &[&'a ActionTemplate],
-    sort: ActionPickerSort,
-) -> Vec<&'a ActionTemplate> {
-    let mut ordered = templates.to_vec();
-    let name_key = |t: &&ActionTemplate| (t.label.to_ascii_lowercase(), t.action_type.key());
-    match sort {
-        ActionPickerSort::Category => ordered.sort_by_key(|t| {
-            ACTION_PICKER_CATEGORIES
-                .iter()
-                .position(|c| *c == t.action_type.color_category())
-                .unwrap_or(ACTION_PICKER_CATEGORIES.len())
-        }),
-        ActionPickerSort::NameAsc => ordered.sort_by_key(name_key),
-        ActionPickerSort::NameDesc => ordered.sort_by_key(|t| std::cmp::Reverse(name_key(t))),
-    }
+/// Templates grouped by [`ACTION_PICKER_CATEGORIES`], table order within each.
+pub(crate) fn templates_by_category(templates: &[ActionTemplate]) -> Vec<&ActionTemplate> {
+    let mut ordered: Vec<&ActionTemplate> = templates.iter().collect();
+    ordered.sort_by_key(|t| {
+        ACTION_PICKER_CATEGORIES
+            .iter()
+            .position(|c| *c == t.action_type.color_category())
+            .unwrap_or(ACTION_PICKER_CATEGORIES.len())
+    });
     ordered
 }
 
@@ -63,8 +32,8 @@ pub(crate) fn ordered_action_templates<'a>(
 mod tests {
     use super::*;
     use sqyre_domain::{
-        action_templates, ActionTemplate, ActionType, ACTION_COLOR_CATEGORIES,
-        ACTION_COLOR_KEY_DEFAULT, ACTION_COLOR_KEY_WAIT,
+        action_templates, ActionType, ACTION_COLOR_CATEGORIES, ACTION_COLOR_KEY_DEFAULT,
+        ACTION_COLOR_KEY_WAIT,
     };
 
     #[test]
@@ -106,10 +75,9 @@ mod tests {
     }
 
     #[test]
-    fn ordered_templates_category_groups_then_keeps_table_order() {
+    fn templates_group_by_category_then_keep_table_order() {
         let templates = action_templates();
-        let refs: Vec<&ActionTemplate> = templates.iter().collect();
-        let ordered = ordered_action_templates(&refs, ActionPickerSort::Category);
+        let ordered = templates_by_category(&templates);
         assert_eq!(ordered.len(), templates.len());
         let mut last = 0usize;
         for t in &ordered {
@@ -123,30 +91,6 @@ mod tests {
                 t.action_type
             );
             last = pos;
-        }
-    }
-
-    #[test]
-    fn ordered_templates_name_sorts_by_label() {
-        let templates = action_templates();
-        let refs: Vec<&ActionTemplate> = templates.iter().collect();
-        let asc = ordered_action_templates(&refs, ActionPickerSort::NameAsc);
-        let desc = ordered_action_templates(&refs, ActionPickerSort::NameDesc);
-        for pair in asc.windows(2) {
-            assert!(
-                pair[0].label.to_ascii_lowercase() <= pair[1].label.to_ascii_lowercase(),
-                "A→Z broke at {} → {}",
-                pair[0].label,
-                pair[1].label
-            );
-        }
-        for pair in desc.windows(2) {
-            assert!(
-                pair[0].label.to_ascii_lowercase() >= pair[1].label.to_ascii_lowercase(),
-                "Z→A broke at {} → {}",
-                pair[0].label,
-                pair[1].label
-            );
         }
     }
 

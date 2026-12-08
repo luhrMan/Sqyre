@@ -1,19 +1,20 @@
-//! Hover a tile ~1s for a **view** tip of that type’s defaults. Pencil (or
-//! right-click a tile) opens **edit** (persisted in user settings). Left-click
-//! inserts a clone into the tree.
+//! Add Action: a list of blank actions grouped by category. Hover a row ~1s
+//! for a **view** tip of that type’s defaults. Pencil (or right-click a row)
+//! opens **edit** (persisted in user settings). Click or Enter inserts a clone
+//! into the tree.
 
 use crate::action_tooltip::{show_action_view_tip, ActionEditSession};
-use crate::layout::list_nav::{step_index, ListNav};
-use crate::model::{ordered_action_templates, ActionPickerSort};
+use crate::layout::{ListOrder, ListRow, ListView};
+use crate::model::templates_by_category;
 use crate::paint_ctx::{CatalogPaint, EditFieldsCtx, TipUiCtx};
 use crate::pickers::ActivePicker;
 use crate::widgets::ConfirmCancel;
-use crate::widgets::FieldLabel;
-use egui::{self, Color32, CornerRadius, Key, Modifiers, Sense, Vec2, WidgetInfo, WidgetType};
-use sqyre_domain::{action_templates, blank_action, Action, ActionTemplate, ActionType};
+use egui::{self, Key, Modifiers, Vec2};
+use sqyre_domain::{action_templates, blank_action, Action, ActionType};
 use sqyre_persist::UserSettings;
 use sqyre_serialize::{action_from_map, action_to_map};
 use sqyre_validate::validate_action_persist;
+use std::cell::Cell;
 use std::collections::HashMap;
 use web_time::{Duration, Instant};
 
@@ -21,11 +22,11 @@ use web_time::{Duration, Instant};
 const DEFAULTS_HOVER_DELAY: Duration = Duration::from_secs(1);
 
 /// Tip for the hover-preview help glyph. Keep in sync with [`DEFAULTS_HOVER_DELAY`].
-const HOVER_DELAY_HINT: &str = "Hover a tile ~1s to preview its defaults";
+const HOVER_DELAY_HINT: &str = "Hover an action ~1s to preview its defaults";
 
 /// Tip / AccessKit name for the Edit-defaults chrome control.
 const EDIT_DEFAULTS_TIP: &str =
-    "Edit the selected action's default fields (also right-click a tile)";
+    "Edit the selected action's default fields (also right-click a row)";
 
 /// State for the blank-action picker. While open it takes over the macro
 /// page's right panel (see `app_shell::picker_panel`).
@@ -40,14 +41,12 @@ pub struct AddActionPicker {
     synced_action_defaults: std::collections::BTreeMap<String, serde_yaml::Mapping>,
     /// View / edit tip for a type’s default prototype.
     tip: Option<DefaultsTip>,
-    /// Tile currently under the pointer, waiting for [`DEFAULTS_HOVER_DELAY`].
+    /// Row currently under the pointer, waiting for [`DEFAULTS_HOVER_DELAY`].
     hover_pending: Option<HoverPending>,
     /// Filter over action labels / types.
     filter: String,
-    /// Index into the filtered flat tile list for ↑↓ / Enter.
-    selected: usize,
-    /// Grid tile order (kept across opens).
-    sort: ActionPickerSort,
+    /// Row the arrow keys moved to (Enter picks it, the pencil edits it).
+    selected: Option<ActionType>,
 }
 
 #[derive(Debug, Clone)]
@@ -121,7 +120,7 @@ impl AddActionPicker {
     /// Fresh filter and selection (on showing, and after a pick).
     fn reset(&mut self) {
         self.filter.clear();
-        self.selected = 0;
+        self.selected = None;
     }
 
     /// Reload per-type prototypes when `action_defaults` changed elsewhere
@@ -226,7 +225,7 @@ impl AddActionPicker {
     }
 
     /// Paint the picker into the shell right panel. Returns a freshly constructed
-    /// blank [`Action`] when the user picks a tile (caller inserts it into the tree).
+    /// blank [`Action`] when the user picks a row (caller inserts it into the tree).
     /// Defaults view/edit tips still float over the panel.
     pub fn paint(
         &mut self,
@@ -244,53 +243,22 @@ impl AddActionPicker {
         let editing = self.tip.as_ref().is_some_and(|t| t.is_editing());
 
         let focus_id = egui::Id::new("Add Action");
-        let mut nav = None;
         if !editing {
             // Esc clears a typed filter first, then dismisses.
             dismiss = crate::widgets::escape_clears(ui, &mut self.filter);
-            if !dismiss {
-                nav = crate::layout::list_nav::poll_list_nav(ui);
-            }
         }
 
         if !dismiss {
             let is_dark = ui.visuals().dark_mode;
             let templates = action_templates();
-            let filter = self.filter.clone();
-            let q = crate::text::Query::new(&filter);
-            let filtered: Vec<&ActionTemplate> = templates
+            let ordered = templates_by_category(&templates);
+            // Row badges show each type's saved defaults (custom icons).
+            let samples: HashMap<ActionType, Action> = ordered
                 .iter()
-                .filter(|t| q.matches_any([t.action_type.key(), t.label]))
+                .map(|t| (t.action_type, self.prototype_for(t.action_type)))
                 .collect();
-            let ordered = ordered_action_templates(&filtered, self.sort);
-            self.selected = self.selected.min(ordered.len().saturating_sub(1));
-            match nav {
-                Some(ListNav::Step(step)) => {
-                    self.selected =
-                        step_index(Some(self.selected), ordered.len(), step).unwrap_or(0);
-                }
-                Some(ListNav::Activate) => {
-                    if let Some(t) = ordered.get(self.selected) {
-                        picked = Some(self.create_action(t.action_type));
-                    }
-                }
-                None => {}
-            }
-
-            let search_out = crate::widgets::search_row(
-                ui,
-                &mut self.filter,
-                crate::widgets::SearchFieldOpts {
-                    hint: "Search actions…",
-                    focus_id: Some(focus_id),
-                    ..Default::default()
-                },
-                None,
-            );
-            if search_out.changed {
-                self.selected = 0;
-            }
-            ui.horizontal_wrapped(|ui| {
+            let selected = self.selected;
+            let mut beside = |ui: &mut egui::Ui| {
                 if ui
                     .add(crate::widgets::Button::icon(
                         egui_phosphor::regular::X,
@@ -304,10 +272,9 @@ impl AddActionPicker {
                     egui_phosphor::regular::QUESTION,
                     HOVER_DELAY_HINT,
                 ));
-                let edit_enabled = !ordered.is_empty() && !editing;
                 if ui
                     .add_enabled(
-                        edit_enabled,
+                        selected.is_some() && !editing,
                         crate::widgets::Button::icon(
                             egui_phosphor::regular::PENCIL_SIMPLE,
                             EDIT_DEFAULTS_TIP,
@@ -315,72 +282,70 @@ impl AddActionPicker {
                     )
                     .clicked()
                 {
-                    if let Some(t) = ordered.get(self.selected) {
-                        let anchor = ui.max_rect().right_top();
-                        edit_request = Some((t.action_type, anchor));
+                    if let Some(ty) = selected {
+                        edit_request = Some((ty, ui.max_rect().right_top()));
                     }
                 }
-                crate::widgets::combo_enum(
-                    ui,
-                    FieldLabel::new(
-                        egui_phosphor::regular::SORT_ASCENDING,
-                        "Sort",
-                        "Order of tiles in this picker.",
-                    ),
-                    &mut self.sort,
-                    ActionPickerSort::ALL,
-                    ActionPickerSort::label,
+            };
+            let opts = crate::layout::SearchListOpts {
+                search: Some(crate::widgets::SearchFieldOpts {
+                    hint: "Search actions…",
+                    focus_id: Some(focus_id),
+                    ..Default::default()
+                }),
+                beside: Some(&mut beside),
+                footer_reserve: 0.0,
+                id_salt: Some("add_action_list"),
+            };
+            let rows: Vec<ListRow<ActionType>> = ordered
+                .iter()
+                .map(|t| {
+                    ListRow::new(t.action_type, t.label)
+                        .group(t.action_type.color_category())
+                        .keywords([t.action_type.key()])
+                        .hover(format!("Add {}", t.label))
+                })
+                .collect();
+            let hovered: Cell<Option<(ActionType, egui::Pos2)>> = Cell::new(None);
+            let mut out = None;
+            let changed = crate::layout::search_list(ui, &mut self.filter, opts, |ui, q| {
+                out = Some(
+                    ListView::<ActionType, ActionType>::new(focus_id.with("list"), "actions")
+                        .order(ListOrder::Given)
+                        .query(q)
+                        .selected(selected)
+                        // The defaults editor owns the keys while open.
+                        .keys(!editing)
+                        .row_leading(|ui, ty, side| {
+                            if let Some(sample) = samples.get(ty) {
+                                paint_action_lead(ui, sample, is_dark, side);
+                            }
+                        })
+                        .row_hover(|_, resp, ty| {
+                            if resp.hovered() {
+                                hovered.set(Some((*ty, resp.rect.right_top())));
+                            }
+                        })
+                        .row_menu(|ui, ty| {
+                            crate::widgets::menu_item(ui, "Edit defaults…", true).then_some(*ty)
+                        })
+                        .show(ui, &rows),
                 );
             });
-            crate::layout::section_separator(ui);
-
-            let list_h = crate::layout::popup_scroll_max_height(ui, 0.0);
-            let list_w = crate::layout::visible_width(ui);
-            crate::layout::show_dialog_scroll_mod(
-                ui,
-                list_w,
-                list_h,
-                |s| s,
-                |ui| {
-                    ui.set_max_width(list_w);
-                    ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
-                    if ordered.is_empty() {
-                        crate::widgets::list_vacancy(ui, q, 0, "actions");
-                        return;
-                    }
-                    let font = egui::TextStyle::Small.resolve(ui.style());
-                    let icon_side = crate::icons::action::action_icon_side(font.size);
-                    let lead = icon_side + font.size * 0.5;
-                    let tile_w = ordered
-                        .iter()
-                        .map(|t| {
-                            ui.painter()
-                                .layout_no_wrap(t.label.to_string(), font.clone(), Color32::WHITE)
-                                .size()
-                                .x
-                        })
-                        .fold(0.0f32, f32::max)
-                        + lead
-                        + PICKER_TILE_PAD_X * 2.0;
-                    ui.horizontal_wrapped(|ui| {
-                        for (flat_i, tmpl) in ordered.iter().enumerate() {
-                            let selected = flat_i == self.selected;
-                            let sample = self.prototype_for(tmpl.action_type);
-                            let resp = picker_tile(ui, tmpl, &sample, is_dark, tile_w);
-                            if selected {
-                                paint_tile_selection(ui.painter(), resp.rect);
-                            }
-                            if resp.secondary_clicked() {
-                                edit_request = Some((tmpl.action_type, resp.rect.right_top()));
-                            } else if resp.clicked() {
-                                picked = Some(self.create_action(tmpl.action_type));
-                            } else if resp.hovered() {
-                                hover_type = Some((tmpl.action_type, resp.rect.right_top()));
-                            }
-                        }
-                    });
-                },
-            );
+            if changed {
+                self.selected = None;
+            }
+            hover_type = hovered.get();
+            if let Some(out) = out {
+                if let Some(ty) = out.action {
+                    let anchor = ui.ctx().pointer_interact_pos().unwrap_or_default();
+                    edit_request = Some((ty, anchor));
+                } else if let Some(ty) = out.clicked.or(out.activated) {
+                    picked = Some(self.create_action(ty));
+                } else if let Some(ty) = out.selected {
+                    self.selected = Some(ty);
+                }
+            }
         }
 
         if let Some((ty, anchor)) = edit_request {
@@ -595,87 +560,32 @@ fn default_edit_id(action_type: ActionType) -> egui::Id {
     egui::Id::new(("action_default_edit", action_type.key()))
 }
 
-/// Horizontal / vertical padding around the label (content size is the minimum).
-const PICKER_TILE_PAD_X: f32 = 8.0;
-const PICKER_TILE_PAD_Y: f32 = 4.0;
-
-/// Selection ring for the focused Add Action tile — always `Inside` so it
-/// does not spill into the wrap gap (see `docs/examples/ui/spacing-roles.md`).
-fn paint_tile_selection(painter: &egui::Painter, rect: egui::Rect) {
-    painter.rect_stroke(
-        rect,
-        CornerRadius::same(crate::theme::RADIUS_MD),
-        egui::Stroke::new(crate::theme::STROKE_MARK, crate::theme::tokens().accent),
-        egui::StrokeKind::Inside,
-    );
-}
-
-fn picker_tile(
-    ui: &mut egui::Ui,
-    tmpl: &ActionTemplate,
-    sample: &Action,
-    is_dark: bool,
-    width: f32,
-) -> egui::Response {
-    let fill = crate::theme::action_color(ui.ctx(), tmpl.action_type, is_dark);
+/// Leading badge for a row of height `row_h`: the action's icon on its
+/// category color, inset like a row image.
+fn paint_action_lead(ui: &mut egui::Ui, sample: &Action, is_dark: bool, row_h: f32) {
+    let side = (row_h - 4.0).max(1.0);
+    let fill = crate::theme::action_color(ui.ctx(), sample.action_type(), is_dark);
     let fg = crate::theme::contrast_fg(fill);
-    let font = egui::TextStyle::Small.resolve(ui.style());
-    let icon_side = crate::icons::action::action_icon_side(font.size);
-    let lead = icon_side + font.size * 0.5;
-    let glyph_font = crate::icons::action::action_glyph_font(icon_side, font.family.clone());
-    let galley = ui
-        .painter()
-        .layout_no_wrap(tmpl.label.to_string(), font, fg);
-    // Uniform grid width (content + pad is the floor).
-    let content = Vec2::new(galley.size().x, galley.size().y.max(icon_side));
-    let desired = Vec2::new(
-        width.max(content.x + lead + PICKER_TILE_PAD_X * 2.0),
-        content.y + PICKER_TILE_PAD_Y * 2.0,
-    );
-    let (rect, response) = ui.allocate_exact_size(desired, Sense::click());
-
-    let visuals = ui.style().interact(&response);
-    let bg = if response.hovered() {
-        fill.gamma_multiply(1.15)
-    } else {
-        fill
-    };
-    ui.painter()
-        .rect_filled(rect, CornerRadius::same(crate::theme::RADIUS_MD), bg);
-    ui.painter().rect_stroke(
+    let (rect, _) = ui.allocate_exact_size(egui::Vec2::splat(side), egui::Sense::hover());
+    ui.painter().rect_filled(
         rect,
-        CornerRadius::same(crate::theme::RADIUS_MD),
-        egui::Stroke::new(crate::theme::STROKE_HAIRLINE, visuals.bg_stroke.color),
-        egui::StrokeKind::Inside,
+        egui::CornerRadius::same(crate::theme::RADIUS_SM),
+        fill,
     );
-
-    let icon_rect = egui::Rect::from_center_size(
-        egui::pos2(
-            rect.left() + PICKER_TILE_PAD_X + icon_side * 0.5,
-            rect.center().y,
-        ),
-        Vec2::splat(icon_side),
-    );
+    let icon_rect = rect.shrink(side * 0.15);
     match crate::icons::action::VectorIcon::for_action(sample) {
         Some(icon) => icon.paint(ui.painter(), icon_rect, fg),
-        None => crate::theme::paint_text_centered(
-            ui,
-            icon_rect,
-            crate::icons::action::action_icon_glyph(sample),
-            glyph_font,
-            fg,
-        ),
+        None => {
+            let font = egui::TextStyle::Small.resolve(ui.style());
+            crate::theme::paint_text_centered(
+                ui,
+                icon_rect,
+                crate::icons::action::action_icon_glyph(sample),
+                crate::icons::action::action_glyph_font(icon_rect.height(), font.family),
+                fg,
+            );
+        }
     }
-    let text_pos = egui::pos2(
-        rect.left() + PICKER_TILE_PAD_X + lead,
-        rect.center().y - galley.size().y * 0.5,
-    );
-    ui.painter().galley(text_pos, galley, Color32::PLACEHOLDER);
-
-    crate::widgets::paint_keyboard_focus_ring(ui, rect, &response);
-    let tip = format!("Add {}", tmpl.label);
-    response.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, tip.clone()));
-    response.on_hover_text(tip)
 }
 
 #[cfg(test)]
@@ -798,13 +708,13 @@ mod tests {
             );
         }
 
-        search_input(&harness).type_text("wa");
+        search_input(&harness).type_text("loo");
         harness.run();
-        harness.get_by_label("Add Wait").click();
+        harness.get_by_label("Loop").click();
         harness.run();
         assert!(
             harness.state().filter.is_empty(),
-            "picking a tile resets the filter"
+            "picking a row resets the filter"
         );
         assert!(
             search_input(&harness).is_focused(),
@@ -849,33 +759,44 @@ mod tests {
         assert!(!harness.state().is_open(), "× closes the picker");
     }
 
-    /// Selection ring must stay inside the tile (spacing-roles), not expand Outside.
+    /// Actions are rows of one list, grouped by category in picker order.
     #[test]
-    fn selected_tile_stroke_stays_inside_cell() {
-        let ctx = egui::Context::default();
-        let out = crate::widgets::test_util::paint(&ctx, egui::RawInput::default(), |ui| {
-            let (rect, _) = ui.allocate_exact_size(egui::vec2(96.0, 28.0), Sense::hover());
-            paint_tile_selection(ui.painter(), rect);
-        });
-        let accent = crate::theme::tokens().accent;
-        let outside = out.iter().any(|clipped| match &clipped.shape {
-            egui::Shape::Rect(rect) => {
-                rect.stroke.color == accent && rect.stroke_kind == egui::StrokeKind::Outside
-            }
-            _ => false,
-        });
-        assert!(!outside, "selected tile stroke painted Outside the cell");
-        let inside = out.iter().any(|clipped| match &clipped.shape {
-            egui::Shape::Rect(rect) => {
-                rect.stroke.color == accent
-                    && (rect.stroke.width - 1.5).abs() < f32::EPSILON
-                    && rect.stroke_kind == egui::StrokeKind::Inside
-            }
-            _ => false,
-        });
-        assert!(
-            inside,
-            "expected an Inside selection stroke on the selected tile"
+    fn actions_are_list_rows_grouped_by_category() {
+        use egui_kittest::kittest::Queryable;
+
+        let mut harness = crate::widgets::test_util::harness_ui(
+            egui::vec2(600.0, 2000.0),
+            |ui, picker: &mut AddActionPicker| show_picker(ui, picker),
+            {
+                let mut picker = AddActionPicker::default();
+                picker.open();
+                picker
+            },
         );
+        harness.run();
+        // "Wait" names both a category and an action; check the others.
+        let templates = action_templates();
+        let headers: Vec<(&str, f32)> = crate::model::ACTION_PICKER_CATEGORIES
+            .iter()
+            .filter(|c| !templates.iter().any(|t| t.label == **c))
+            .map(|c| (*c, harness.get_by_label(c).rect().top()))
+            .collect();
+        assert!(
+            headers.windows(2).all(|w| w[0].1 < w[1].1),
+            "category groups follow picker order: {headers:?}"
+        );
+        for t in &templates {
+            let Some(at) = headers
+                .iter()
+                .position(|(c, _)| *c == t.action_type.color_category())
+            else {
+                continue;
+            };
+            let y = harness.get_by_label(t.label).rect().top();
+            assert!(y > headers[at].1, "{} above its group", t.label);
+            if let Some((_, next)) = headers.get(at + 1) {
+                assert!(y < *next, "{} below the next group", t.label);
+            }
+        }
     }
 }
