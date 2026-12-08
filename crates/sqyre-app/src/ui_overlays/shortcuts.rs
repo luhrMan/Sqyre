@@ -10,6 +10,10 @@ use std::sync::atomic::Ordering;
 ///
 /// Mutating shortcuts match the action toolbar: disabled while a macro is running.
 pub fn handle_shortcuts(app: &mut SqyreApp, ui: &mut egui::Ui) {
+    // A confirm owns the window until it closes: no palette, zoom or tree edits.
+    if sqyre_ui::layout::modal_open(ui.ctx()) {
+        return;
+    }
     let recording =
         app.hotkey_record.is_open() || app.key_record.is_open() || app.macro_record.is_open();
     if !recording {
