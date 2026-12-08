@@ -373,8 +373,13 @@ fn create_button(
     // Closed hub satellites stay created-but-unmapped (warm for the next open).
     // Attaching pixels then hiding via input-only left ghosts on KWin.
     if show {
-        let (_, _, pixels) = paint_button_pixels(&spec, false, false);
-        attach_face(&mut state.conn, &surface, &geom, lw, lh, &pixels)?;
+        let (pw, ph, pixels) = paint_button_pixels(&spec, false, false);
+        let image = ArgbImage {
+            w: pw,
+            h: ph,
+            data: &pixels,
+        };
+        attach_face(&mut state.conn, &surface, &geom, lw, lh, image)?;
     }
     let sid = surface.id().protocol_id();
     state.surface_to_button.insert(sid, spec.id.clone());
@@ -434,8 +439,13 @@ fn reposition_button(state: &mut HostState, id: &str) {
         .lock()
         .as_ref()
         .is_some_and(|n| n == &spec.macro_name);
-    let (_, _, pixels) = paint_button_pixels(&spec, hovered, busy);
-    let _ = attach_face(&mut state.conn, &btn.surface, &geom, lw, lh, &pixels);
+    let (pw, ph, pixels) = paint_button_pixels(&spec, hovered, busy);
+    let image = ArgbImage {
+        w: pw,
+        h: ph,
+        data: &pixels,
+    };
+    let _ = attach_face(&mut state.conn, &btn.surface, &geom, lw, lh, image);
     state.conn.flush();
 }
 
@@ -736,7 +746,12 @@ fn show_tip_for(state: &mut HostState, id: &str) {
     if let Some(serial) = state.conn.state.configure_serial.take() {
         layer.ack_configure(serial);
     }
-    let _ = attach_face(&mut state.conn, &surface, &geom, lw, lh, &argb);
+    let image = ArgbImage {
+        w: tw,
+        h: th,
+        data: &argb,
+    };
+    let _ = attach_face(&mut state.conn, &surface, &geom, lw, lh, image);
     let _ = TIP_GAP_PX;
     let _ = (text, ui_scale);
     state.tip = Some(TipSurface {
@@ -788,7 +803,12 @@ fn show_chooser(state: &mut HostState, spec: HotkeyChooserSpec, context_button_i
     if let Some(serial) = state.conn.state.configure_serial.take() {
         layer.ack_configure(serial);
     }
-    let _ = attach_face(&mut state.conn, &surface, &geom, lw, lh, &argb);
+    let image = ArgbImage {
+        w: cw,
+        h: ch,
+        data: &argb,
+    };
+    let _ = attach_face(&mut state.conn, &surface, &geom, lw, lh, image);
     let _ = context_button_id;
     state.chooser = Some(ChooserSurface {
         spec,
