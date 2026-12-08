@@ -105,7 +105,8 @@ impl VariablesPanelUi {
         let mut persist = false;
 
         // Split remaining height between declared list (top) and Runtime/Built-ins.
-        // Two `section_separator` hairlines + egui `item_spacing` + the tab row.
+        // The separator above the tabs, the one the bottom section header draws,
+        // egui `item_spacing` and the tab row.
         let tab_chrome =
             2.0 * ui.spacing().item_spacing.y + crate::layout::metrics::button_row_reserve(ui);
         /// Compact Runtime strip when there is no snapshot to list
@@ -154,7 +155,6 @@ impl VariablesPanelUi {
                     .on_hover_text(help::VAR_TAB_BUILTINS);
             });
         });
-        crate::layout::section_separator(ui);
         let section_h = match self.bottom_tab {
             BottomTab::Runtime => self.show_runtime(ui, runtime_snap, running, bottom_h),
             BottomTab::Builtins => self.show_builtins(ui, num_monitors, bottom_h),
@@ -187,15 +187,13 @@ impl VariablesPanelUi {
     ) -> f32 {
         let start = ui.cursor().min.y;
         snap.sort_by(|(a, _), (b, _)| crate::macro_page::meta::cmp_display_name(a, b));
-        crate::layout::heading_with_count(
-            ui,
-            if running {
-                "Live runtime"
-            } else {
-                "Last runtime"
-            },
-            snap.len(),
-        );
+        crate::layout::Section::new(if running {
+            "Live runtime"
+        } else {
+            "Last runtime"
+        })
+        .count(snap.len())
+        .header(ui);
         if snap.is_empty() {
             let (title, body) = if running {
                 ("Waiting for variables…", None)
@@ -246,13 +244,13 @@ impl VariablesPanelUi {
     /// Extend+H-scroll treatment is only for user data rows.
     fn show_builtins(&self, ui: &mut egui::Ui, num_monitors: usize, max_h: f32) -> f32 {
         let start = ui.cursor().min.y;
-        ui.label(
-            egui::RichText::new(
-                "Set automatically by the runtime or certain actions. Names are fixed.",
-            )
-            .weak(),
-        );
         let catalog = builtin_variable_catalog(num_monitors);
+        crate::layout::Section::new("Built-in variables")
+            .count(catalog.len())
+            .header(ui);
+        ui.label(crate::text::caption(
+            "Set automatically by the runtime or certain actions. Names are fixed.",
+        ));
         let chrome = ui.cursor().min.y - start;
         let rows: Vec<ListRow<String>> = catalog
             .iter()
@@ -276,45 +274,14 @@ impl VariablesPanelUi {
         let mut persist = false;
         let mut add = false;
 
-        let pane = crate::layout::visible_width(ui);
-        let count = crate::layout::count_text(macro_.variable_decls.len());
-        let need = crate::text::text_width(ui, "Declared variables", egui::TextStyle::Heading)
-            + crate::text::text_width(ui, &count, egui::TextStyle::Body)
-            + crate::text::text_width(ui, "+ Add", egui::TextStyle::Button)
-            + ui.spacing().button_padding.x * 2.0
-            + ui.spacing().item_spacing.x * 4.0
-            + 16.0;
-        if need <= pane {
-            ui.with_layout(egui::Layout::top_down_justified(egui::Align::LEFT), |ui| {
-                ui.set_max_width(pane);
-                ui.horizontal(|ui| {
-                    crate::help::tip(ui.heading("Declared variables"), crate::help::VARS_DECLARED);
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if ui
-                            .add(crate::widgets::Button::add("Add variable"))
-                            .clicked()
-                        {
-                            add = true;
-                        }
-                        crate::layout::count_suffix(ui, macro_.variable_decls.len());
-                    });
-                });
+        crate::layout::Section::new("Declared variables")
+            .count(macro_.variable_decls.len())
+            .tip(crate::help::VARS_DECLARED)
+            .header_with(ui, |ui| {
+                add = ui
+                    .add(crate::widgets::Button::add("Add variable"))
+                    .clicked();
             });
-        } else {
-            crate::layout::show_overflow(ui, "var_declared_header", 1.0, |ui| {
-                ui.horizontal(|ui| {
-                    crate::layout::enable_dense_row_extend(ui);
-                    crate::help::tip(ui.heading("Declared variables"), crate::help::VARS_DECLARED);
-                    crate::layout::count_suffix(ui, macro_.variable_decls.len());
-                    if ui
-                        .add(crate::widgets::Button::add("Add variable"))
-                        .clicked()
-                    {
-                        add = true;
-                    }
-                });
-            });
-        }
         if add {
             self.editing = Some(EditState::open(None, VariableDecl::default()));
             self.status_banner.clear();
@@ -408,12 +375,12 @@ impl VariablesPanelUi {
 
         let below_top = ui.cursor().min.y;
         if let Some(edit) = self.editing.clone() {
-            crate::layout::section_separator(ui);
-            ui.heading(if edit.index.is_some() {
+            crate::layout::Section::new(if edit.index.is_some() {
                 "Edit variable"
             } else {
                 "New variable"
-            });
+            })
+            .header(ui);
             persist |= self.edit_form(ui, macro_, edit);
         }
 

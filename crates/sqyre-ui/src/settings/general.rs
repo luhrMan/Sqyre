@@ -94,7 +94,7 @@ impl SettingsUi {
         });
 
         rows.group(&GENERAL_DIAGNOSTICS, |rows| {
-            subsection_heading(ui, "Diagnostics");
+            crate::layout::Section::sub("Diagnostics").header(ui);
             rows.checkbox(
                 ui,
                 &SETTING_DIAGNOSTICS,

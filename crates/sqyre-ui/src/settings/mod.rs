@@ -448,8 +448,7 @@ impl SettingsUi {
                 return;
             }
             let section = self.active_section;
-            ui.strong(section.label());
-            crate::layout::section_separator(ui);
+            crate::layout::Section::new(section.label()).header(ui);
             self.draw_section(section, ui, q, data, services);
         });
         exit

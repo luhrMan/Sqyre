@@ -175,7 +175,7 @@ impl SettingsUi {
                 .iter()
                 .any(|&(_, label)| action_color_label_matches(q, label))
         {
-            ui.strong("Macro tree action colors");
+            crate::layout::Section::sub("Macro tree action colors").header(ui);
 
             let is_dark = ui.visuals().dark_mode;
             for &(key, label) in ACTION_COLOR_CATEGORIES {

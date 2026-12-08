@@ -28,7 +28,7 @@ impl SettingsUi {
     }
 
     fn draw_macro_playback(&mut self, ui: &mut egui::Ui, rows: &mut SettingsRows<'_>) {
-        subsection_heading(ui, "Playback");
+        crate::layout::Section::sub("Playback").header(ui);
 
         rows.checkbox(
             ui,
@@ -149,7 +149,7 @@ impl SettingsUi {
     }
 
     fn draw_macro_recording(&mut self, ui: &mut egui::Ui, rows: &mut SettingsRows<'_>) {
-        subsection_heading(ui, "Recording");
+        crate::layout::Section::sub("Recording").header(ui);
         rows.checkbox(
             ui,
             &SETTING_HIDE_WHILE_RECORDING,
@@ -237,7 +237,7 @@ impl SettingsUi {
         rows: &mut SettingsRows<'_>,
         macro_hotkeys: &sqyre_hotkeys::MacroHotkeyBridge,
     ) {
-        subsection_heading(ui, "Hotkeys");
+        crate::layout::Section::sub("Hotkeys").header(ui);
         rows.checkbox(
             ui,
             &SETTING_HOTKEY_TAGS_FOCUSED,
@@ -348,7 +348,7 @@ impl SettingsUi {
     /// Defaults stamped onto new macros; action defaults are edited per type
     /// in the Add Action picker.
     fn draw_macro_action_defaults(&mut self, ui: &mut egui::Ui, rows: &mut SettingsRows<'_>) {
-        subsection_heading(ui, "New macros & actions");
+        crate::layout::Section::sub("New macros & actions").header(ui);
 
         rows.labeled(
             ui,
@@ -422,7 +422,7 @@ impl SettingsUi {
     }
 
     fn draw_macro_image_search(&mut self, ui: &mut egui::Ui, rows: &mut SettingsRows<'_>) {
-        subsection_heading(ui, "Image Search");
+        crate::layout::Section::sub("Image Search").header(ui);
 
         rows.checkbox(
             ui,

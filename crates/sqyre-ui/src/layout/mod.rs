@@ -24,7 +24,7 @@ pub(crate) use dialogs::{
 };
 pub use dialogs::{modal_open, sync_viewport_scale};
 pub(crate) use egui::scroll_area::DragScroll;
-pub(crate) use headers::{count_suffix, count_text, heading_with_count, title_with_count};
+pub(crate) use headers::{count_suffix, count_text, heading_with_count, title_with_count, Section};
 pub(crate) use list_row::{list_selectable_row, row_min_size, text_budget_with_leading};
 pub(crate) use list_view::{
     expand_collapse_all_button, focus_list, section_nav, ListOrder, ListRow, ListView, RowSize,

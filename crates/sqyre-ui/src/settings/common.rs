@@ -192,11 +192,6 @@ pub(crate) fn settings_folder_btn(ui: &mut egui::Ui, tip: &str) -> egui::Respons
     ))
 }
 
-/// Bold title for a group of settings within a section page.
-pub(crate) fn subsection_heading(ui: &mut egui::Ui, title: &str) {
-    ui.strong(title);
-}
-
 /// If the user picked `.sqyre` itself, use it; otherwise treat the pick as its parent.
 pub(crate) fn resolve_sqyre_dir_from_pick(picked: PathBuf) -> PathBuf {
     if picked
