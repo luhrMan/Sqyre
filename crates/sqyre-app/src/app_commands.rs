@@ -49,6 +49,7 @@ impl SqyreApp {
                     .open_macro_right(crate::app_shell::MacroRight::Variables);
             }
             CommandKind::OpenAiMacroBuilder => {
+                self.shell.navigate_to(crate::app_shell::Page::MacroPage);
                 self.macro_prompt_builder.start();
                 crate::app_shell::macro_page::set_center(
                     self,
@@ -56,6 +57,7 @@ impl SqyreApp {
                 );
             }
             CommandKind::OpenYamlMacroBuilder => {
+                self.shell.navigate_to(crate::app_shell::Page::MacroPage);
                 if self
                     .run_session
                     .state
@@ -165,5 +167,27 @@ mod tests {
             app.variables_panel.open,
             "OpenVariables must go through the same dispatch as the toolbar"
         );
+    }
+
+    /// Opening a builder from another page shows it on the macro page.
+    #[test]
+    fn builder_commands_show_the_macro_page() {
+        let ctx = egui::Context::default();
+        for (kind, center) in [
+            (
+                CommandKind::OpenAiMacroBuilder,
+                crate::app_shell::MacroCenter::AiBuilder,
+            ),
+            (
+                CommandKind::OpenYamlMacroBuilder,
+                crate::app_shell::MacroCenter::YamlBuilder,
+            ),
+        ] {
+            let mut app = crate::SqyreApp::for_tests();
+            app.shell.navigate_to(crate::app_shell::Page::Settings);
+            app.run_command(&ctx, kind);
+            assert_eq!(app.shell.page, crate::app_shell::Page::MacroPage);
+            assert_eq!(app.shell.macro_center, center);
+        }
     }
 }
