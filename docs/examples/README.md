@@ -60,8 +60,7 @@ Rules may stand without examples when the constraint is obvious. Every **Example
 | Theme | Map |
 |-------|-----|
 | Image Search / OCR / Find Pixel wait + region defaults | [runtime/search-detection.md](runtime/search-detection.md) |
-| Wait Timed vs Continue key | [runtime/wait.md](runtime/wait.md) |
-| Prompt dialog, answers into variables, cancel | [runtime/prompt.md](runtime/prompt.md) |
+| Wait (Timed / Continue key) and Prompt: answers into variables, Stop ends every wait | [runtime/waiting-actions.md](runtime/waiting-actions.md) |
 | Overlay buttons, Quick Access hub fan, hotkey chooser | [runtime/overlay-buttons.md](runtime/overlay-buttons.md) |
 
 ## Discovery note
