@@ -25,7 +25,7 @@ Rules live in the maps; this is a pointer checklist, not a second copy. Open/upd
 - [ ] Spacing uses roles/tokens, not raw floats ([`spacing-roles`](../../../docs/examples/ui/spacing-roles.md))
 - [ ] Stable ids in loops (`id_salt` / domain id, never row index)
 - [ ] Lists sorted + filterable; empty/no-match copy ([`list-search-sort`](../../../docs/examples/ui/list-search-sort.md))
-- [ ] Keyboard + Esc layering ([`focus-layers`](../../../docs/examples/ui/focus-layers.md)); recording hygiene ([`recording-input`](../../../docs/examples/ui/recording-input.md))
+- [ ] Keyboard + Esc layering ([`keyboard-focus`](../../../docs/examples/ui/keyboard-focus.md)); recording hygiene ([`recording-input`](../../../docs/examples/ui/recording-input.md))
 - [ ] Icon-first + AccessKit-labeled + `h::`/`ht::` tips ([`icon-chrome`](../../../docs/examples/ui/icon-chrome.md))
 - [ ] Beginner path first; Advanced collapsed ([`progressive-disclosure`](../../../docs/examples/ui/progressive-disclosure.md))
 

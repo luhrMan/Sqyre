@@ -29,4 +29,4 @@ _(none — confirmed: keep `parent_popup` / `register_nested_popup` for parents 
 
 - Tray / OS-native menus
 - Changing egui’s global `Memory::popups` semantics
-- Layer-safe Esc/Enter after foreground dialogs (see [focus-layers.md](focus-layers.md))
+- Layer-safe Esc/Enter after foreground dialogs (see [keyboard-focus.md](keyboard-focus.md))

@@ -7,7 +7,6 @@ While a macro waits on Prompt, the main window shows one dialog whose sections m
 ## Rules
 
 - Section UI matches the question kind (point list, search-area list + cell pick, item grid, atlas list, or text field).
-- Search-first lists focus the filter on open (same one-shot focus as other pickers).
 - Esc cancels (stops the run); Confirm is disabled until every question has a non-empty answer.
 - Atlas picks use a searchable list grouped by program (coord-list style).
 

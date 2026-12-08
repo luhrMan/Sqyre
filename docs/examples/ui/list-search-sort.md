@@ -6,7 +6,6 @@
 - Lists that can grow beyond ~a screenful offer a filter; empty and no-match bodies show plain copy (not a blank void).
 - Expand/collapse-all and similar bulk list actions respect the active filter.
 - Every filter uses one search row: magnifier + field (+ eraser) with list actions (expand-all, refresh) trailing it, and the filtered body flush under it — no separator between them. The row is always shown; no button summons or hides a search field.
-- Esc clears a typed query first; the next Esc does the surface's own close / back.
 - Filters trim the query and match it as a case-folding subsequence everywhere (names, tags, keywords).
 
 ## Examples
@@ -20,10 +19,6 @@
 - the one where the data-editor list scope changes → the funnel stays in the left program bar and the right list regroups
 - the one where the data-editor list is grouped → expand/collapse trails the entity search and is hidden for a flat list
 - the one where items sort menu hosts tag priority → the sort button trails the entity search, after expand/collapse
-- the one where `/` is pressed in a window whose search takes shortcuts → the search focuses, unless another field there has focus
-  `Test: crates/sqyre-ui/src/widgets/fields/tests.rs::search_shortcut_focuses_field_unless_another_field_has_focus`
-- the one where Esc is pressed in the command palette with a typed query → the query clears; Esc again closes
-  `Test: crates/sqyre-ui/src/command_palette.rs::escape_clears_query_before_closing`
 - the one where the query has surrounding spaces or other case → it matches the same rows
   `Test: crates/sqyre-ui/src/text/query.rs::query_trims_and_folds_case`
 - the one where the list query is empty vs non-empty → vacancy copy distinguishes “none yet” from “no match”
@@ -35,7 +30,7 @@
 ## Out of scope
 
 - Settings window search keywords (see [settings-preferences.md](settings-preferences.md))
-- Focus search field on open (see [search-on-open.md](search-on-open.md))
+- Search focus, `/`, and Esc clearing the query (see [keyboard-focus.md](keyboard-focus.md))
 - Icon-first chrome (see [icon-chrome.md](icon-chrome.md))
 
 ## Implementation note (not acceptance criteria)

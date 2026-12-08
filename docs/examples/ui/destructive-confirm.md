@@ -23,7 +23,7 @@ Removing catalog entities or macros asks for confirm; Delete while typing never 
 
 - Overwrite / migrate / restore multi-choice prompts (see [choice-confirms.md](choice-confirms.md))
 - Confirm footer layout geometry beyond the shared helper contract (see [dialog-layout.md](dialog-layout.md))
-- Esc / top-layer routing details (see [focus-layers.md](focus-layers.md))
+- Esc / top-layer routing details (see [keyboard-focus.md](keyboard-focus.md))
 
 ## Implementation note (not acceptance criteria)
 

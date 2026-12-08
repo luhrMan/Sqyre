@@ -39,5 +39,5 @@ Per-action log window shows text / image / item entries with a card grid that gr
 
 ## Out of scope
 
-- Esc cascade for inspect / zoom / search (interaction; covered by focus-layers helpers)
+- Esc cascade for inspect / zoom / search (interaction; see keyboard-focus.md)
 - Desktop outline feed while hovering finds

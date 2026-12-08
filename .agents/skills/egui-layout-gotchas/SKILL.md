@@ -17,8 +17,7 @@ Behavioral contracts live in Example Maps—do not restate scenarios here. Befor
 | Hover tip ratchet + hug content | [`docs/examples/ui/tooltip-ratchet.md`](../../../docs/examples/ui/tooltip-ratchet.md) |
 | Action view tip hover / stick | [`docs/examples/ui/action-view-tip.md`](../../../docs/examples/ui/action-view-tip.md) |
 | Elided labels disclose on hover | [`docs/examples/ui/elided-tooltips.md`](../../../docs/examples/ui/elided-tooltips.md) |
-| Live top surface owns keys | [`docs/examples/ui/focus-layers.md`](../../../docs/examples/ui/focus-layers.md) |
-| Search-first focus on open | [`docs/examples/ui/search-on-open.md`](../../../docs/examples/ui/search-on-open.md) |
+| Keyboard focus: top layer owns keys, search focus on open | [`docs/examples/ui/keyboard-focus.md`](../../../docs/examples/ui/keyboard-focus.md) |
 | Dialogs do not runaway-grow | [`docs/examples/ui/dialog-layout.md`](../../../docs/examples/ui/dialog-layout.md) |
 | Spacing relationship roles | [`docs/examples/ui/spacing-roles.md`](../../../docs/examples/ui/spacing-roles.md) |
 | Section headers, separators, cards | [`docs/examples/ui/section-layout.md`](../../../docs/examples/ui/section-layout.md) |

@@ -17,11 +17,6 @@ Overwrite, migrate, and restore prompts reuse the same confirm chrome as deletes
 
 - the one where a confirm footer is right-aligned in a wide offered rect → row does not inflate the dialog  
   `Test: crates/sqyre-ui/src/widgets/button_rows.rs::confirm_row_right_aligns_without_inflating_width`
-- the one where Enter reaches only the top window’s save/confirm path despite background focus  
-  `Test: crates/sqyre-ui/src/widgets/button_rows.rs::enter_saves_top_window_despite_background_focus`
-  (same `is_top_layer` / focus rule as `poll_confirm_keys`)
-- the one where a focused widget inside the window owns Enter → footer does not double-fire  
-  `Test: crates/sqyre-ui/src/widgets/button_rows.rs::enter_does_not_save_while_widget_in_window_is_focused`
 - the one where a single-verb confirm row receives Enter / Esc → Enter confirms and Esc cancels
   `Test: crates/sqyre-ui/src/widgets/button_rows.rs::confirm_cancel_row_enter_confirms_and_escape_cancels`
 - the one where a choice row has `enter_choice` → Enter selects that index  

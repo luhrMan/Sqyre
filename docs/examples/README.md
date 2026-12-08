@@ -30,9 +30,8 @@ Rules may stand without examples when the constraint is obvious. Every **Example
 | Nested parent popups / menus | [ui/nested-popups.md](ui/nested-popups.md) |
 | Hover tip ratchet + hug content | [ui/tooltip-ratchet.md](ui/tooltip-ratchet.md) |
 | Elided labels disclose on hover | [ui/elided-tooltips.md](ui/elided-tooltips.md) |
-| Live top surface owns keys | [ui/focus-layers.md](ui/focus-layers.md) |
+| Keyboard focus: top layer owns keys, search focus on open | [ui/keyboard-focus.md](ui/keyboard-focus.md) |
 | Recording capture owns keys | [ui/recording-input.md](ui/recording-input.md) |
-| Search-first surfaces focus filter on open | [ui/search-on-open.md](ui/search-on-open.md) |
 | Dialogs do not runaway-grow | [ui/dialog-layout.md](ui/dialog-layout.md) |
 | Layout spacing uses relationship roles | [ui/spacing-roles.md](ui/spacing-roles.md) |
 | Section headers, separators and cards | [ui/section-layout.md](ui/section-layout.md) |

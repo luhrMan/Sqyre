@@ -11,8 +11,7 @@ Not a single story — an index of product UX maps. Open the map that matches th
 | Layout spacing relationship roles | [spacing-roles.md](spacing-roles.md) |
 | Running program icon and folder reveal | [running-program.md](running-program.md) |
 | Settings preferences save / nav / search / understand | [settings-preferences.md](settings-preferences.md) |
-| Search-first focus on open | [search-on-open.md](search-on-open.md) |
-| Live top surface owns keys | [focus-layers.md](focus-layers.md) |
+| Keyboard focus: search on open, top layer owns keys | [keyboard-focus.md](keyboard-focus.md) |
 | Recording input (Esc, suspend, shell shortcuts) | [recording-input.md](recording-input.md) |
 | Nested parent popups | [nested-popups.md](nested-popups.md) |
 | Variable-ref fields / pills / autocomplete | [var-ref-fields.md](var-ref-fields.md) |

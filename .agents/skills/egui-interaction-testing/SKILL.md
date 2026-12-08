@@ -22,8 +22,7 @@ description: >-
 | 2 — dialog runaway growth | [`dialog-layout.md`](../../../docs/examples/ui/dialog-layout.md) |
 | 2b — cell strokes | [`spacing-roles.md`](../../../docs/examples/ui/spacing-roles.md) |
 | 3 — popups that must stay open | [`nested-popups.md`](../../../docs/examples/ui/nested-popups.md) |
-| 4 — keyboard / focus (layer ownership) | [`focus-layers.md`](../../../docs/examples/ui/focus-layers.md) |
-| 4b — search focus on open | [`search-on-open.md`](../../../docs/examples/ui/search-on-open.md) |
+| 4 — keyboard / focus (layer ownership, search focus on open) | [`keyboard-focus.md`](../../../docs/examples/ui/keyboard-focus.md) |
 | 5 — persisted layout chrome | [`persisted-ui.md`](../../../docs/examples/ui/persisted-ui.md) |
 | 5b — preference settings UX | [`settings-preferences.md`](../../../docs/examples/ui/settings-preferences.md) |
 
@@ -90,7 +89,7 @@ harness.key_press(egui::Key::Enter); harness.run();
 assert!(harness.state().docs_catalog().get("Demo Program Renamed").is_some());
 ```
 
-- For **focus widgets** (splitters, custom controls): `harness.key_press(Tab)` or directional arrows, then assert `has_focus` behavior took effect. Remember `ui.interact` doesn't request focus — the widget must `request_focus()` itself (see [`focus-layers.md`](../../../docs/examples/ui/focus-layers.md)).
+- For **focus widgets** (splitters, custom controls): `harness.key_press(Tab)` or directional arrows, then assert `has_focus` behavior took effect. Remember `ui.interact` doesn't request focus — the widget must `request_focus()` itself (see [`keyboard-focus.md`](../../../docs/examples/ui/keyboard-focus.md)).
 - For **layer-gated keys**: reproduce the stale-`Area` case — open a Foreground dialog (palette/confirm), Esc it, `run_steps(4)`, then press the gated key. Areas linger in egui's order after closing (precedent: `data_editor_enter_saves_after_foreground_dialog_closed`).
 
 ## Pattern 5 — persisted UI state

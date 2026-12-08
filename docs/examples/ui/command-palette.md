@@ -9,7 +9,6 @@ Ctrl/Cmd+K opens a type-to-filter command list that jumps to macros, catalog ent
 - Empty query shows static shell commands (open panels / add browse) — not every macro or catalog entity.
 - Ranking prefers prefix matches; create/new commands are demoted relative to open/browse.
 - While a macro is running, mutating commands are omitted from the catalog.
-- Opening focuses search once (see [search-on-open.md](search-on-open.md)).
 
 ## Examples
 
@@ -28,4 +27,4 @@ Ctrl/Cmd+K opens a type-to-filter command list that jumps to macros, catalog ent
 ## Out of scope
 
 - Toolbar / shortcut parity for tree edit ops (see [shell-commands.md](shell-commands.md))
-- Nested popup focus while the palette is open (see [focus-layers.md](focus-layers.md))
+- Search focus and Esc (see [keyboard-focus.md](keyboard-focus.md))

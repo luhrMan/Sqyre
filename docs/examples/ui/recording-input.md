@@ -55,7 +55,7 @@ Macro-action, hotkey-chord, single-key, and screen-click capture each own their 
 
 - Wait / move / tap / snap thresholds (Settings → Recording; runtime)
 - Wayland / X11 grab implementation and overlay drawing
-- Layer-stack Esc / Enter (see [focus-layers.md](focus-layers.md))
+- Layer-stack Esc / Enter (see [keyboard-focus.md](keyboard-focus.md))
 
 ## Implementation note (not acceptance criteria)
 

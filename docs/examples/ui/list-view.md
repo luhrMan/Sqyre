@@ -52,7 +52,7 @@ grouped trees (tag folders, program groups).
   every frame.
 - **Keyboard.** ↑/↓ move selection, wrapping from the last row to the first and
   back; Enter activates, Esc clears the search, then leaves the list
-  ([focus-layers.md](focus-layers.md)). Same keys and the same wrap in every list
+  ([keyboard-focus.md](keyboard-focus.md)). Same keys and the same wrap in every list
   that has keyboard focus and in every suggestion dropdown (`{var}` / `@` token
   autocomplete, YAML builder, tag chips).
 - **Context menu.** Optional per-row menu built from caller items; destructive
