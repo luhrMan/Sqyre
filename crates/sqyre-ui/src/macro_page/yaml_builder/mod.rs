@@ -16,9 +16,9 @@ use egui::text_selection::CCursorRange;
 use egui::{self, text::CCursor, text_edit::TextEditState, Key, Modifiers};
 use sqyre_domain::{Action, ActionType, Macro, PROGRAM_DELIMITER};
 use sqyre_persist::{CatalogView, MacroYamlBuilderDrafts, MacroYamlDraftEntry};
-use sqyre_serialize::{action_to_map, encode_macro_to_yaml};
-use sqyre_validate::{
-    prepare_import_macro_yaml, prepare_macro_yaml, report_macro_yaml, YamlValidateReport,
+use sqyre_serialize::{
+    action_to_map, encode_macro_to_yaml, prepare_import_macro_yaml, prepare_macro_yaml,
+    report_macro_yaml, YamlValidateReport,
 };
 
 const WINDOW_ID: &str = "sqyre_macro_yaml_builder";

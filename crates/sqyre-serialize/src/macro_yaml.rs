@@ -1,17 +1,39 @@
-//! Full-document YAML schema validation for macros.
-//!
-//! Layer 1 of the Validate/Apply/Import pipeline: generated JSON Schema
-//! (`additionalProperties: false`) before serde decode and [`crate::validate_macro`].
+//! The pasted / edited single-macro YAML pipeline behind Validate, Apply and
+//! Import: text checks, generated JSON Schema (`additionalProperties: false`),
+//! serde decode, then [`sqyre_validate::validate_macro`].
 
-use crate::{Result, ValidateError};
+use crate::{
+    check_yaml_nesting_depth, check_yaml_safety, decode_macro_from_yaml, SerializeError,
+    MAX_MACRO_YAML_BYTES, MAX_YAML_NESTING_DEPTH,
+};
 use serde_json::Value as JsonValue;
 use serde_yaml::Value as YamlValue;
-use sqyre_domain::macro_document_json_schema;
-use sqyre_serialize::{
-    check_yaml_nesting_depth, check_yaml_safety, decode_macro_from_yaml, MAX_MACRO_YAML_BYTES,
-    MAX_YAML_NESTING_DEPTH,
-};
+use sqyre_domain::{macro_document_json_schema, Macro};
+use sqyre_validate::ValidateError;
 use std::cell::OnceCell;
+use thiserror::Error;
+
+/// Why a pasted / edited macro document was refused.
+#[derive(Debug, Error)]
+pub enum MacroYamlError {
+    #[error("Paste a macro YAML document first.")]
+    Empty,
+    #[error("Paste a single macro document (with `name:` and `root:`), not a full db.yaml.")]
+    WholeDatabase,
+    #[error("YAML document too large ({0} bytes; max {MAX_MACRO_YAML_BYTES})")]
+    TooLarge(usize),
+    #[error("YAML safety: {0}")]
+    Unsafe(#[source] SerializeError),
+    #[error("YAML parse: {0}")]
+    Parse(#[source] serde_yaml::Error),
+    /// The document breaks the generated schema.
+    #[error("{}", .0.summary())]
+    Schema(YamlValidateReport),
+    #[error("decode: {0}")]
+    Decode(#[source] SerializeError),
+    #[error("semantic: {0}")]
+    Semantic(#[source] ValidateError),
+}
 
 /// One schema / decode / semantic error with a YAML-ish instance path.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -80,12 +102,7 @@ fn with_compiled_schema<R>(f: impl FnOnce(&jsonschema::Validator) -> R) -> R {
 }
 
 /// Convert YAML values to JSON for the schema validator.
-pub fn yaml_to_json(value: &YamlValue) -> Result<JsonValue> {
-    serde_json::to_value(yaml_to_json_value(value))
-        .map_err(|e| ValidateError::Message(format!("yaml→json: {e}")))
-}
-
-fn yaml_to_json_value(value: &YamlValue) -> JsonValue {
+fn yaml_to_json(value: &YamlValue) -> JsonValue {
     match value {
         YamlValue::Null => JsonValue::Null,
         YamlValue::Bool(b) => JsonValue::Bool(*b),
@@ -101,7 +118,7 @@ fn yaml_to_json_value(value: &YamlValue) -> JsonValue {
             }
         }
         YamlValue::String(s) => JsonValue::String(s.clone()),
-        YamlValue::Sequence(seq) => JsonValue::Array(seq.iter().map(yaml_to_json_value).collect()),
+        YamlValue::Sequence(seq) => JsonValue::Array(seq.iter().map(yaml_to_json).collect()),
         YamlValue::Mapping(map) => {
             let mut obj = serde_json::Map::new();
             for (k, v) in map {
@@ -109,11 +126,11 @@ fn yaml_to_json_value(value: &YamlValue) -> JsonValue {
                     YamlValue::String(s) => s.clone(),
                     other => format!("{other:?}"),
                 };
-                obj.insert(key, yaml_to_json_value(v));
+                obj.insert(key, yaml_to_json(v));
             }
             JsonValue::Object(obj)
         }
-        YamlValue::Tagged(t) => yaml_to_json_value(&t.value),
+        YamlValue::Tagged(t) => yaml_to_json(&t.value),
     }
 }
 
@@ -126,7 +143,7 @@ fn format_json_path(path: &str) -> String {
 }
 
 /// Schema-only check on a parsed YAML document.
-pub fn validate_macro_yaml_schema(value: &YamlValue) -> YamlValidateReport {
+fn validate_macro_yaml_schema(value: &YamlValue) -> YamlValidateReport {
     if let Err(e) = check_yaml_nesting_depth(value) {
         return YamlValidateReport {
             errors: vec![YamlSchemaError {
@@ -136,18 +153,7 @@ pub fn validate_macro_yaml_schema(value: &YamlValue) -> YamlValidateReport {
             }],
         };
     }
-    let json = match yaml_to_json(value) {
-        Ok(j) => j,
-        Err(e) => {
-            return YamlValidateReport {
-                errors: vec![YamlSchemaError {
-                    path: "/".into(),
-                    message: e.to_string(),
-                    layer: YamlValidateLayer::Schema,
-                }],
-            };
-        }
-    };
+    let json = yaml_to_json(value);
     let mut errors = Vec::new();
     with_compiled_schema(|validator| {
         for err in validator.iter_errors(&json) {
@@ -165,32 +171,27 @@ pub fn validate_macro_yaml_schema(value: &YamlValue) -> YamlValidateReport {
 }
 
 /// Reject oversized or alias-bearing YAML text before it reaches `serde_yaml`.
-fn check_macro_yaml_text(yaml: &str) -> Result<()> {
+fn check_macro_yaml_text(yaml: &str) -> Result<(), MacroYamlError> {
     if yaml.len() > MAX_MACRO_YAML_BYTES {
-        return Err(ValidateError::Message(format!(
-            "YAML document too large ({} bytes; max {MAX_MACRO_YAML_BYTES})",
-            yaml.len()
-        )));
+        return Err(MacroYamlError::TooLarge(yaml.len()));
     }
-    check_yaml_safety(yaml).map_err(|e| ValidateError::Message(format!("YAML safety: {e}")))
+    check_yaml_safety(yaml).map_err(MacroYamlError::Unsafe)
 }
 
 /// Schema + decode + semantic validation. Does not uniquify the name.
-pub fn validate_macro_yaml(yaml: &str) -> Result<sqyre_domain::Macro> {
+fn validate_macro_yaml(yaml: &str) -> Result<Macro, MacroYamlError> {
     let trimmed = yaml.trim();
     if trimmed.is_empty() {
-        return Err(ValidateError::Message("YAML document is empty".into()));
+        return Err(MacroYamlError::Empty);
     }
     check_macro_yaml_text(trimmed)?;
-    let value: YamlValue = serde_yaml::from_str(trimmed)
-        .map_err(|e| ValidateError::Message(format!("YAML parse: {e}")))?;
+    let value: YamlValue = serde_yaml::from_str(trimmed).map_err(MacroYamlError::Parse)?;
     let report = validate_macro_yaml_schema(&value);
     if !report.is_ok() {
-        return Err(ValidateError::Message(report.summary()));
+        return Err(MacroYamlError::Schema(report));
     }
-    let macro_ = decode_macro_from_yaml(trimmed)
-        .map_err(|e| ValidateError::Message(format!("decode: {e}")))?;
-    crate::validate_macro(&macro_).map_err(|e| ValidateError::Message(format!("semantic: {e}")))?;
+    let macro_ = decode_macro_from_yaml(trimmed).map_err(MacroYamlError::Decode)?;
+    sqyre_validate::validate_macro(&macro_).map_err(MacroYamlError::Semantic)?;
     Ok(macro_)
 }
 
@@ -201,7 +202,7 @@ pub fn report_macro_yaml(yaml: &str) -> YamlValidateReport {
         return YamlValidateReport {
             errors: vec![YamlSchemaError {
                 path: "/".into(),
-                message: "YAML document is empty".into(),
+                message: MacroYamlError::Empty.to_string(),
                 layer: YamlValidateLayer::Schema,
             }],
         };
@@ -221,7 +222,7 @@ pub fn report_macro_yaml(yaml: &str) -> YamlValidateReport {
             return YamlValidateReport {
                 errors: vec![YamlSchemaError {
                     path: "/".into(),
-                    message: format!("YAML parse: {e}"),
+                    message: MacroYamlError::Parse(e).to_string(),
                     layer: YamlValidateLayer::Schema,
                 }],
             };
@@ -243,7 +244,7 @@ pub fn report_macro_yaml(yaml: &str) -> YamlValidateReport {
             };
         }
     };
-    if let Err(e) = crate::validate_macro(&macro_) {
+    if let Err(e) = sqyre_validate::validate_macro(&macro_) {
         return YamlValidateReport {
             errors: vec![YamlSchemaError {
                 path: "/".into(),
@@ -256,25 +257,18 @@ pub fn report_macro_yaml(yaml: &str) -> YamlValidateReport {
 }
 
 /// Strip markdown fences, reject db.yaml wrappers, then validate.
-pub fn prepare_macro_yaml(raw: &str) -> Result<sqyre_domain::Macro> {
+pub fn prepare_macro_yaml(raw: &str) -> Result<Macro, MacroYamlError> {
     let yaml = strip_yaml_fences(raw);
-    if yaml.is_empty() {
-        return Err(ValidateError::Message(
-            "Paste a macro YAML document first.".into(),
-        ));
-    }
     if looks_like_db_yaml(&yaml) {
-        return Err(ValidateError::Message(
-            "Paste a single macro document (with `name:` and `root:`), not a full db.yaml.".into(),
-        ));
+        return Err(MacroYamlError::WholeDatabase);
     }
     validate_macro_yaml(&yaml)
 }
 
 /// Like [`prepare_macro_yaml`] but uniquifies `name` against `existing`.
-pub fn prepare_import_macro_yaml(raw: &str, existing: &[String]) -> Result<sqyre_domain::Macro> {
+pub fn prepare_import_macro_yaml(raw: &str, existing: &[String]) -> Result<Macro, MacroYamlError> {
     let mut macro_ = prepare_macro_yaml(raw)?;
-    macro_.name = unique_macro_name(&macro_.name, existing);
+    macro_.name = sqyre_validate::unique_macro_name(&macro_.name, existing);
     Ok(macro_)
 }
 
@@ -308,19 +302,6 @@ fn looks_like_db_yaml(yaml: &str) -> bool {
     has_macros && !has_root
 }
 
-pub fn unique_macro_name(base: &str, existing: &[String]) -> String {
-    if !existing.iter().any(|n| n == base) {
-        return base.to_string();
-    }
-    for i in 2.. {
-        let candidate = format!("{base} {i}");
-        if !existing.iter().any(|n| n == &candidate) {
-            return candidate;
-        }
-    }
-    unreachable!()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -340,7 +321,7 @@ mod tests {
         } else {
             m.root = sqyre_domain::root_loop(vec![action]);
         }
-        sqyre_serialize::encode_macro_to_yaml(&m).unwrap()
+        crate::encode_macro_to_yaml(&m).unwrap()
     }
 
     #[test]
@@ -359,14 +340,11 @@ mod tests {
     fn yaml_to_json_handles_u64_and_tagged_values() {
         // u64::MAX doesn't fit i64 — exercises the as_u64 arm.
         let big = YamlValue::Number(serde_yaml::Number::from(u64::MAX));
-        assert_eq!(
-            yaml_to_json(&big).unwrap(),
-            JsonValue::Number(u64::MAX.into())
-        );
+        assert_eq!(yaml_to_json(&big), JsonValue::Number(u64::MAX.into()));
         // Tagged values unwrap to their inner value.
         let tagged: YamlValue = serde_yaml::from_str("!foo 5").unwrap();
         assert!(matches!(tagged, YamlValue::Tagged(_)), "{tagged:?}");
-        assert_eq!(yaml_to_json(&tagged).unwrap(), JsonValue::Number(5.into()));
+        assert_eq!(yaml_to_json(&tagged), JsonValue::Number(5.into()));
     }
 
     #[test]
@@ -411,7 +389,7 @@ extra: true
 
     #[test]
     fn every_action_fixture_passes_the_schema() {
-        let yaml = include_str!("../../sqyre-serialize/tests/fixtures/every_action.yaml");
+        let yaml = include_str!("../tests/fixtures/every_action.yaml");
         let report = report_macro_yaml(yaml);
         let schema: Vec<_> = report
             .errors
@@ -535,7 +513,7 @@ macros:
         let empty = report_macro_yaml("   ");
         assert!(!empty.is_ok());
         assert_eq!(empty.errors[0].layer, YamlValidateLayer::Schema);
-        assert!(empty.summary().contains("empty"));
+        assert_eq!(empty.errors[0].message, MacroYamlError::Empty.to_string());
 
         let parse = report_macro_yaml(":\n  - oops");
         assert!(!parse.is_ok());
@@ -607,12 +585,12 @@ map_v:
 "#,
         )
         .unwrap();
-        let json = yaml_to_json(&yaml).unwrap();
+        let json = yaml_to_json(&yaml);
         assert!(json.is_object());
         // Non-string mapping keys fall back to Debug formatting.
         let mut map = serde_yaml::Mapping::new();
         map.insert(YamlValue::Bool(true), YamlValue::String("x".into()));
-        let keyed = yaml_to_json(&YamlValue::Mapping(map)).unwrap();
+        let keyed = yaml_to_json(&YamlValue::Mapping(map));
         assert!(keyed.as_object().unwrap().contains_key("Bool(true)"));
     }
 

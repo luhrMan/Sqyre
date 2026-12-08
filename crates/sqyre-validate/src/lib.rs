@@ -1,13 +1,5 @@
 //! Validation helpers for macro entries and actions.
 
-mod yaml_schema;
-
-pub use yaml_schema::{
-    prepare_import_macro_yaml, prepare_macro_yaml, report_macro_yaml, strip_yaml_fences,
-    unique_macro_name, validate_macro_yaml, validate_macro_yaml_schema, YamlSchemaError,
-    YamlValidateLayer, YamlValidateReport,
-};
-
 use sqyre_domain::{
     collect_known_variable_names, evaluate_expression, parse_hex_color, Action, ActionKind,
     ActionType, Bounded, ConditionBlock, ConditionClause, CoordinateRef, Macro, NavChords,
@@ -44,6 +36,20 @@ fn check_bounded(field: Bounded, action: ActionType, value: impl Into<f64>) -> R
 }
 
 pub type Result<T> = std::result::Result<T, ValidateError>;
+
+/// `base`, or `base 2`, `base 3`, … — the first name not in `existing`.
+pub fn unique_macro_name(base: &str, existing: &[String]) -> String {
+    if !existing.iter().any(|n| n == base) {
+        return base.to_string();
+    }
+    for i in 2.. {
+        let candidate = format!("{base} {i}");
+        if !existing.iter().any(|n| n == &candidate) {
+            return candidate;
+        }
+    }
+    unreachable!()
+}
 
 /// Characters illegal in Windows filenames. Linux forbids `/` and NUL (included here /
 /// via the control-char check). Used for any catalog name that becomes a path component

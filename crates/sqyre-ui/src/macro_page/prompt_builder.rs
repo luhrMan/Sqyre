@@ -179,7 +179,7 @@ impl MacroPromptBuilderUi {
                     )
                     .clicked()
                 {
-                    match sqyre_validate::prepare_import_macro_yaml(&self.import_yaml, &[]) {
+                    match sqyre_serialize::prepare_import_macro_yaml(&self.import_yaml, &[]) {
                         Ok(m) => self
                             .status
                             .set_ok(format!("Valid macro \"{}\" — ready to import.", m.name)),
@@ -198,7 +198,7 @@ impl MacroPromptBuilderUi {
                     )
                     .clicked()
                 {
-                    match sqyre_validate::prepare_import_macro_yaml(&self.import_yaml, &existing) {
+                    match sqyre_serialize::prepare_import_macro_yaml(&self.import_yaml, &existing) {
                         Ok(m) => {
                             self.status.set_ok(format!("Importing \"{}\"…", m.name));
                             self.import_yaml.clear();
@@ -636,7 +636,7 @@ mod tests {
     #[test]
     fn strip_fences() {
         let raw = "```yaml\nname: X\nroot:\n  type: loop\n  name: root\n  count: 1\n```";
-        let s = sqyre_validate::strip_yaml_fences(raw);
+        let s = sqyre_serialize::strip_yaml_fences(raw);
         assert!(s.starts_with("name:"));
         assert!(!s.contains("```"));
     }
@@ -657,10 +657,10 @@ root:
     - type: wait
       time: 1
 "#;
-        let m = sqyre_validate::prepare_import_macro_yaml(yaml, &[]).unwrap();
+        let m = sqyre_serialize::prepare_import_macro_yaml(yaml, &[]).unwrap();
         assert_eq!(m.name, "Demo Macro");
 
-        let m2 = sqyre_validate::prepare_import_macro_yaml(yaml, &["Demo Macro".into()]).unwrap();
+        let m2 = sqyre_serialize::prepare_import_macro_yaml(yaml, &["Demo Macro".into()]).unwrap();
         assert_eq!(m2.name, "Demo Macro 2");
     }
 
@@ -672,7 +672,7 @@ root:
   type: wait
   time: 1
 "#;
-        let err = sqyre_validate::prepare_import_macro_yaml(yaml, &[])
+        let err = sqyre_serialize::prepare_import_macro_yaml(yaml, &[])
             .unwrap_err()
             .to_string()
             .to_lowercase();
@@ -682,7 +682,7 @@ root:
     #[test]
     fn prepare_import_rejects_db_yaml() {
         let yaml = "macros: {}\nprograms: {}\n";
-        let err = sqyre_validate::prepare_import_macro_yaml(yaml, &[])
+        let err = sqyre_serialize::prepare_import_macro_yaml(yaml, &[])
             .unwrap_err()
             .to_string();
         assert!(err.contains("single macro"), "{err}");
