@@ -8,7 +8,8 @@ use crate::preview_tooltip::PreviewTooltipCache;
 use sqyre_domain::{Macro, ProgramEntityKind, ScalarValue};
 use sqyre_persist::{
     merge_fs_warning, CatalogView, Database, FsWarn, OverlayButtonConfig, ProgramAtlas,
-    ProgramCatalog, ProgramItem, ProgramMask, ProgramPoint, ProgramSearchArea, UserSettings,
+    ProgramCatalog, ProgramData, ProgramItem, ProgramMask, ProgramPoint, ProgramSearchArea,
+    UserSettings,
 };
 use sqyre_ports::ProcessIcon;
 use sqyre_validate::validate_entity_name;
@@ -137,6 +138,10 @@ fn new_entity_name(form_name: &str, default_base: &str, exists: impl Fn(&str) ->
 
 /// Catalog operations for one kind of named program entity.
 struct EntityOps<T> {
+    /// Base name for a new entity left unnamed in the form.
+    new_name: &'static str,
+    /// Whether `program` holds an entity `name` (in resolution bucket `res`).
+    exists: fn(program: &ProgramData, res: &str, name: &str) -> bool,
     delete: fn(&mut ProgramCatalog, &str, &str) -> Result<FsWarn, sqyre_persist::PersistError>,
     rename:
         fn(&mut ProgramCatalog, &str, &str, &str) -> Result<FsWarn, sqyre_persist::PersistError>,
@@ -144,26 +149,36 @@ struct EntityOps<T> {
 }
 
 const ITEM_OPS: EntityOps<ProgramItem> = EntityOps {
+    new_name: "New Item",
+    exists: |p, _, n| p.items.contains_key(n),
     delete: |c, p, n| c.delete_item(p, n),
     rename: |c, p, old, new| c.rename_item(p, old, new),
     upsert: |c, p, e| c.upsert_item(p, e),
 };
 const POINT_OPS: EntityOps<ProgramPoint> = EntityOps {
+    new_name: "New Point",
+    exists: |p, res, n| p.points.get(res).is_some_and(|m| m.contains_key(n)),
     delete: |c, p, n| c.delete_point(p, n).map(|()| None),
     rename: |c, p, old, new| c.rename_point(p, old, new).map(|()| None),
     upsert: |c, p, e| c.upsert_point(p, e),
 };
 const SEARCH_AREA_OPS: EntityOps<ProgramSearchArea> = EntityOps {
+    new_name: "New Search Area",
+    exists: |p, res, n| p.search_areas.get(res).is_some_and(|m| m.contains_key(n)),
     delete: |c, p, n| c.delete_search_area(p, n),
     rename: |c, p, old, new| c.rename_search_area(p, old, new),
     upsert: |c, p, e| c.upsert_search_area(p, e),
 };
 const MASK_OPS: EntityOps<ProgramMask> = EntityOps {
+    new_name: "New Mask",
+    exists: |p, _, n| p.masks.contains_key(n),
     delete: |c, p, n| c.delete_mask(p, n),
     rename: |c, p, old, new| c.rename_mask(p, old, new),
     upsert: |c, p, e| c.upsert_mask(p, e),
 };
 const ATLAS_OPS: EntityOps<ProgramAtlas> = EntityOps {
+    new_name: "New Atlas",
+    exists: |p, _, n| p.atlases.contains_key(n),
     delete: |c, p, n| c.delete_atlas(p, n).map(|()| None),
     rename: |c, p, old, new| c.rename_atlas(p, old, new).map(|()| None),
     upsert: |c, p, e| c.upsert_atlas(p, e),
@@ -217,103 +232,51 @@ impl DataEditor {
                 let Some(prog) = self.selected_program_or_err() else {
                     return;
                 };
-                let name = new_entity_name(&self.drafts.name, "New Item", |n| {
-                    catalog.get(&prog).and_then(|p| p.items.get(n)).is_some()
-                });
-                let item = ProgramItem {
-                    name: name.clone(),
-                    mask: String::new(),
-                    stack_max: 0,
-                    grid_cols: 1,
-                    grid_rows: 1,
-                    tags: Vec::new(),
-                };
-                match catalog.upsert_item(&prog, item) {
-                    Ok(()) => {
-                        self.nav.selected_entity = Some(name.clone());
-                        self.load_form(CatalogView::new(catalog), settings);
-                        Ok("Created item.")
-                    }
-                    Err(e) => Err(e.to_string()),
-                }
+                self.create_entity(catalog, settings, &prog, &ITEM_OPS, |name| ProgramItem {
+                    name,
+                    ..ProgramItem::default()
+                })
+                .map(|()| "Created item.")
             }
             EditorTab::Points => {
                 let Some(prog) = self.selected_program_or_err() else {
                     return;
                 };
-                let name = new_entity_name(&self.drafts.name, "New Point", |n| {
-                    let res = catalog.resolution_key();
-                    catalog
-                        .get(&prog)
-                        .and_then(|p| p.points.get(res))
-                        .and_then(|m| m.get(n))
-                        .is_some()
-                });
-                let pt = ProgramPoint {
-                    name: name.clone(),
+                self.create_entity(catalog, settings, &prog, &POINT_OPS, |name| ProgramPoint {
+                    name,
                     monitor: 1,
                     x: ScalarValue::Int(0),
                     y: ScalarValue::Int(0),
-                };
-                match catalog.upsert_point(&prog, pt) {
-                    Ok(()) => {
-                        self.nav.selected_entity = Some(name);
-                        self.load_form(CatalogView::new(catalog), settings);
-                        Ok("Created point.")
-                    }
-                    Err(e) => Err(e.to_string()),
-                }
+                })
+                .map(|()| "Created point.")
             }
             EditorTab::SearchAreas => {
                 let Some(prog) = self.selected_program_or_err() else {
                     return;
                 };
-                let name = new_entity_name(&self.drafts.name, "New Search Area", |n| {
-                    let res = catalog.resolution_key();
-                    catalog
-                        .get(&prog)
-                        .and_then(|p| p.search_areas.get(res))
-                        .and_then(|m| m.get(n))
-                        .is_some()
-                });
-                let sa = ProgramSearchArea {
-                    name: name.clone(),
-                    monitor: 1,
-                    left_x: ScalarValue::Int(0),
-                    top_y: ScalarValue::Int(0),
-                    right_x: ScalarValue::Int(100),
-                    bottom_y: ScalarValue::Int(100),
-                    rows: 1,
-                    cols: 1,
-                };
-                match catalog.upsert_search_area(&prog, sa) {
-                    Ok(()) => {
-                        self.nav.selected_entity = Some(name);
-                        self.load_form(CatalogView::new(catalog), settings);
-                        Ok("Created search area.")
+                self.create_entity(catalog, settings, &prog, &SEARCH_AREA_OPS, |name| {
+                    ProgramSearchArea {
+                        name,
+                        monitor: 1,
+                        left_x: ScalarValue::Int(0),
+                        top_y: ScalarValue::Int(0),
+                        right_x: ScalarValue::Int(100),
+                        bottom_y: ScalarValue::Int(100),
+                        rows: 1,
+                        cols: 1,
                     }
-                    Err(e) => Err(e.to_string()),
-                }
+                })
+                .map(|()| "Created search area.")
             }
             EditorTab::Masks => {
                 let Some(prog) = self.selected_program_or_err() else {
                     return;
                 };
-                let name = new_entity_name(&self.drafts.name, "New Mask", |n| {
-                    catalog.get(&prog).and_then(|p| p.masks.get(n)).is_some()
-                });
-                let mask = ProgramMask {
-                    name: name.clone(),
-                    ..Default::default()
-                };
-                match catalog.upsert_mask(&prog, mask) {
-                    Ok(()) => {
-                        self.nav.selected_entity = Some(name);
-                        self.load_form(CatalogView::new(catalog), settings);
-                        Ok("Created mask.")
-                    }
-                    Err(e) => Err(e.to_string()),
-                }
+                self.create_entity(catalog, settings, &prog, &MASK_OPS, |name| ProgramMask {
+                    name,
+                    ..ProgramMask::default()
+                })
+                .map(|()| "Created mask.")
             }
             EditorTab::Atlases => {
                 let Some(prog) = self.selected_program_or_err() else {
@@ -323,22 +286,14 @@ impl DataEditor {
                     self.set_err("Add at least one search area or point to the atlas.");
                     return;
                 }
-                let name = new_entity_name(&self.drafts.name, "New Atlas", |n| {
-                    catalog.get(&prog).and_then(|p| p.atlases.get(n)).is_some()
-                });
-                let atlas = ProgramAtlas {
-                    name: name.clone(),
-                    members: self.drafts.atlas.member_ids(),
-                    disabled: self.drafts.atlas.disabled_ids(),
-                };
-                match catalog.upsert_atlas(&prog, atlas) {
-                    Ok(()) => {
-                        self.nav.selected_entity = Some(name);
-                        self.load_form(CatalogView::new(catalog), settings);
-                        Ok("Created atlas.")
-                    }
-                    Err(e) => Err(e.to_string()),
-                }
+                let members = self.drafts.atlas.member_ids();
+                let disabled = self.drafts.atlas.disabled_ids();
+                self.create_entity(catalog, settings, &prog, &ATLAS_OPS, |name| ProgramAtlas {
+                    name,
+                    members,
+                    disabled,
+                })
+                .map(|()| "Created atlas.")
             }
             EditorTab::ScreenCap => {
                 self.set_err(format!(
@@ -813,6 +768,26 @@ impl DataEditor {
         )
     }
 
+    /// Add a new entity to `prog`, named from the form or the kind's default and
+    /// made unique, then select it.
+    fn create_entity<T>(
+        &mut self,
+        catalog: &mut ProgramCatalog,
+        settings: &UserSettings,
+        prog: &str,
+        ops: &EntityOps<T>,
+        build: impl FnOnce(String) -> T,
+    ) -> Result<(), String> {
+        let res = catalog.resolution_key();
+        let name = new_entity_name(&self.drafts.name, ops.new_name, |n| {
+            catalog.get(prog).is_some_and(|p| (ops.exists)(p, res, n))
+        });
+        (ops.upsert)(catalog, prog, build(name.clone())).map_err(|e| e.to_string())?;
+        self.nav.selected_entity = Some(name);
+        self.load_form(CatalogView::new(catalog), settings);
+        Ok(())
+    }
+
     /// Store `entity`, named `new_name`, in `prog`. When the selected entity is
     /// being renamed, `overwrite` first deletes an entity already holding the new
     /// name, then the rename runs and `on_rename(catalog, old)` updates references
@@ -1153,45 +1128,71 @@ mod tests {
         assert_eq!(e.nav.selected_entity.as_deref(), Some("Missing"));
     }
 
-    #[test]
-    fn on_delete_point_clears_overlay_refs_and_selection() {
+    /// Run `f` with a data-editor env over `cat` and `settings`, saving into a temp dir.
+    fn with_env(
+        cat: &mut ProgramCatalog,
+        settings: &mut UserSettings,
+        f: impl FnOnce(&mut DataEditorCtx<'_>),
+    ) {
         let dir = tempfile::tempdir().unwrap();
         sqyre_persist::with_sqyre_dir_override(dir.path().to_path_buf(), || {
-            let mut cat = catalog_with_program();
-            cat.upsert_point(
-                "Game",
-                ProgramPoint {
-                    name: "Spawn".into(),
-                    ..ProgramPoint::default()
-                },
-            )
-            .unwrap();
-            let mut settings = UserSettings::default();
-            let mut btn = OverlayButtonConfig::new("b1", "Game");
-            btn.point = "Game~Spawn".into();
-            settings.overlay.overlay_buttons.push(btn);
             let mut db = Database::default();
             let mut icons = IconCache::new();
             let ctx = egui::Context::default();
             let bridge = sqyre_hotkeys::ScreenClickBridge::default();
             let mut filters = Vec::new();
-            let mut env = DataEditorCtx {
+            f(&mut DataEditorCtx {
                 ctx: &ctx,
                 db: &mut db,
                 macros: &mut [],
-                catalog: &mut cat,
+                catalog: cat,
                 icons: &mut icons,
                 screen_click: &bridge,
-                settings: &mut settings,
+                settings,
                 hotkey_tag_filters: &mut filters,
-            };
-            let mut e = editor(EditorTab::Points, "Game", "Spawn", "Spawn");
-            e.on_delete(&mut env, &mut PreviewTooltipCache::default());
-            assert!(e.nav.selected_entity.is_none());
-            assert!(e.drafts.name.is_empty());
-            assert!(point_names(&cat).is_empty());
-            assert!(settings.overlay.overlay_buttons[0].point.is_empty());
+            });
         });
+    }
+
+    #[test]
+    fn on_delete_point_clears_overlay_refs_and_selection() {
+        let mut cat = catalog_with_program();
+        cat.upsert_point(
+            "Game",
+            ProgramPoint {
+                name: "Spawn".into(),
+                ..ProgramPoint::default()
+            },
+        )
+        .unwrap();
+        let mut settings = UserSettings::default();
+        let mut btn = OverlayButtonConfig::new("b1", "Game");
+        btn.point = "Game~Spawn".into();
+        settings.overlay.overlay_buttons.push(btn);
+        let mut e = editor(EditorTab::Points, "Game", "Spawn", "Spawn");
+        with_env(&mut cat, &mut settings, |env| {
+            e.on_delete(env, &mut PreviewTooltipCache::default());
+        });
+        assert!(e.nav.selected_entity.is_none());
+        assert!(e.drafts.name.is_empty());
+        assert!(point_names(&cat).is_empty());
+        assert!(settings.overlay.overlay_buttons[0].point.is_empty());
+    }
+
+    #[test]
+    fn on_new_mask_takes_the_default_name_and_uniquifies_it() {
+        let mut cat = catalog_with_program();
+        let mut settings = UserSettings::default();
+        let mut e = editor(EditorTab::Masks, "Game", "", "");
+        with_env(&mut cat, &mut settings, |env| {
+            e.on_new(env);
+            e.nav.selected_entity = None;
+            e.drafts.name.clear();
+            e.on_new(env);
+        });
+        let masks: Vec<_> = cat.get("Game").unwrap().masks.keys().cloned().collect();
+        assert_eq!(masks, ["New Mask", "New Mask 2"]);
+        assert_eq!(e.nav.selected_entity.as_deref(), Some("New Mask 2"));
     }
 
     #[test]
