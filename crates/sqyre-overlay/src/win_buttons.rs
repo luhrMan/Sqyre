@@ -792,64 +792,41 @@ fn poll_context_menu_escape(state: &mut HostState) {
 ///
 /// Complements `SetCapture` for cases where the game eats mouse messages.
 fn poll_context_menu_outside_dismiss(state: &mut HostState) {
-    let Some(menu) = state.context.as_ref() else {
+    let Some(menu) = state.context.as_ref().filter(|m| m.mapped) else {
         state.last_context_dismiss_btn1 = false;
         return;
     };
-    if !menu.mapped {
-        state.last_context_dismiss_btn1 = false;
+    let rect = (menu.x, menu.y, menu.w as i32, menu.h as i32);
+    let (btn1, pos) = pointer_sample();
+    let Some((x, y)) = crate::hub_dismiss::outside_press(
+        btn1,
+        pos,
+        &mut state.last_context_dismiss_btn1,
+        |x, y| crate::os_popup::point_in_popup(x, y, rect.0, rect.1, rect.2, rect.3),
+    ) else {
         return;
-    }
-    let btn1 = sqyre_hotkeys::left_button_down();
-    let pressed = btn1 && !state.last_context_dismiss_btn1;
-    state.last_context_dismiss_btn1 = btn1;
-    if !pressed {
-        return;
-    }
-    let mut pt = POINT::default();
-    // SAFETY: `pt` is a valid out-param for the cursor position.
-    if unsafe { GetCursorPos(&mut pt) }.is_err() {
-        return;
-    }
-    if crate::os_popup::point_in_popup(pt.x, pt.y, menu.x, menu.y, menu.w as i32, menu.h as i32) {
-        return;
-    }
+    };
     note(&format!(
-        "overlay-win: context menu dismiss (poll outside) at {},{}",
-        pt.x, pt.y
+        "overlay-win: context menu dismiss (poll outside) at {x},{y}"
     ));
     mark_site("overlay-win:context-dismiss=poll_outside");
     hide_context_menu(state, None);
 }
 
-fn poll_hub_fan_outside_dismiss(state: &mut HostState) {
+/// Global left button and cursor position for outside-press polling.
+fn pointer_sample() -> (bool, Option<(i32, i32)>) {
     let btn1 = sqyre_hotkeys::left_button_down();
-    if !crate::hub_dismiss::rising_edge(btn1, &mut state.core.last_hub_dismiss_btn1) {
-        return;
-    }
     let mut pt = POINT::default();
     // SAFETY: `pt` is a valid out-param for the cursor position.
-    if unsafe { GetCursorPos(&mut pt) }.is_err() {
-        return;
-    }
-    if crate::hub_dismiss::hub_chrome_contains_specs(
-        state
-            .core
-            .buttons
-            .values()
-            .map(|btn| (btn.mapped, &btn.spec)),
-        pt.x,
-        pt.y,
-    ) {
-        return;
-    }
-    note(&format!(
-        "overlay-win: hub fan dismiss (outside) at {},{}",
-        pt.x, pt.y
-    ));
-    mark_site("overlay-win:hub-dismiss=outside");
-    let dismiss = sqyre_persist::QUICK_ACCESS_HUB_DISMISS;
-    crate::host_core::enqueue_click(state, dismiss, dismiss);
+    let pos = unsafe { GetCursorPos(&mut pt) }
+        .is_ok()
+        .then_some((pt.x, pt.y));
+    (btn1, pos)
+}
+
+fn poll_hub_fan_outside_dismiss(state: &mut HostState) {
+    let (btn1, pos) = pointer_sample();
+    crate::host_core::poll_hub_fan_dismiss(state, btn1, pos);
 }
 
 fn on_button_down(state: &mut HostState, id: &str, client_x: i32, client_y: i32) {

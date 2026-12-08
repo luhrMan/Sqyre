@@ -302,39 +302,23 @@ pub(super) fn create_chooser_window(
 /// Same cancel path as the Cancel row / Esc. Needed when `XGrabPointer` fails
 /// (common under Wayland) so click-away still works over games.
 pub(super) fn poll_chooser_outside_dismiss(state: &mut HostState, ptr: Option<(i32, i32, bool)>) {
+    if !state.chooser.as_ref().is_some_and(|c| c.mapped) {
+        state.last_chooser_dismiss_btn1 = false;
+        return;
+    }
+    let (btn1, pos) = outside_press_sample(state, ptr);
     let Some(ch) = state.chooser.as_ref() else {
-        state.last_chooser_dismiss_btn1 = false;
         return;
     };
-    if !ch.mapped {
-        state.last_chooser_dismiss_btn1 = false;
+    let rect = (ch.root_x, ch.root_y, ch.w as i32, ch.h as i32);
+    let Some((x, y)) = crate::hub_dismiss::outside_press(
+        btn1,
+        pos,
+        &mut state.last_chooser_dismiss_btn1,
+        |x, y| crate::os_popup::point_in_popup(x, y, rect.0, rect.1, rect.2, rect.3),
+    ) else {
         return;
-    }
-    let (x, y, btn1) = match ptr {
-        Some(p) => p,
-        None => {
-            let btn1 = sqyre_hotkeys::left_button_down();
-            let dpy = if !state.ptr_display.is_null() {
-                state.ptr_display
-            } else {
-                state.display
-            };
-            // SAFETY: quiet or host display is open on this thread.
-            let Some(p) = (unsafe { query_pointer_root(dpy) }) else {
-                state.last_chooser_dismiss_btn1 = btn1;
-                return;
-            };
-            (p.x, p.y, btn1 || p.button1)
-        }
     };
-    let pressed = btn1 && !state.last_chooser_dismiss_btn1;
-    state.last_chooser_dismiss_btn1 = btn1;
-    if !pressed {
-        return;
-    }
-    if crate::os_popup::point_in_popup(x, y, ch.root_x, ch.root_y, ch.w as i32, ch.h as i32) {
-        return;
-    }
     note(&format!(
         "overlay-x11: chooser dismiss (poll outside) at {x},{y}"
     ));

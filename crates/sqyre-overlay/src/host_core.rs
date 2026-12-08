@@ -344,6 +344,41 @@ pub(crate) fn button_at<B>(core: &HostCore<B>, x: i32, y: i32) -> Option<String>
         .map(|(id, _)| id.clone())
 }
 
+/// A left press at `(x, y)` while the fan is open: queue the hub dismiss
+/// unless it lands on hub chrome (face or satellites, including satellites
+/// still travelling with input off). Returns whether it queued.
+pub(crate) fn hub_fan_press_at<H: HubFanHost>(host: &H, x: i32, y: i32) -> bool {
+    let core = host.core();
+    if crate::hub_dismiss::hub_chrome_contains_specs(
+        core.buttons.values().map(|b| (b.mapped, &b.spec)),
+        x,
+        y,
+    ) {
+        return false;
+    }
+    let tag = H::TAG;
+    note(&format!(
+        "overlay-{tag}: hub fan dismiss (outside) at {x},{y}"
+    ));
+    mark_site(&format!("overlay-{tag}:hub-dismiss=outside"));
+    let dismiss = sqyre_persist::QUICK_ACCESS_HUB_DISMISS;
+    enqueue_click(host, dismiss, dismiss);
+    true
+}
+
+/// Hub-fan outside dismiss from one polled pointer sample; returns whether it queued.
+pub(crate) fn poll_hub_fan_dismiss<H: HubFanHost>(
+    host: &mut H,
+    btn1: bool,
+    pos: Option<(i32, i32)>,
+) -> bool {
+    let last = &mut host.core_mut().last_hub_dismiss_btn1;
+    if !crate::hub_dismiss::rising_edge(btn1, last) {
+        return false;
+    }
+    pos.is_some_and(|(x, y)| hub_fan_press_at(host, x, y))
+}
+
 /// OS hooks for [`reconcile_specs`].
 pub(crate) trait SpecHost: HubFanHost {
     /// Create the OS button for `spec` and insert it into the core map.
@@ -718,6 +753,24 @@ pub(crate) mod tests {
             release_button(&mut host, Some(sqyre_persist::QUICK_ACCESS_HUB_ID));
         }
         assert_eq!(pending(&host).len(), 1);
+    }
+
+    #[test]
+    fn an_outside_press_dismisses_the_open_fan_once() {
+        let mut host = hub_with_satellite();
+        apply_hub_fan_cmd(&mut host, true, true);
+        let dismiss = sqyre_persist::QUICK_ACCESS_HUB_DISMISS.to_string();
+
+        // The open click is still held: no dismiss.
+        assert!(!poll_hub_fan_dismiss(&mut host, true, Some((900, 900))));
+        poll_hub_fan_dismiss(&mut host, false, Some((900, 900)));
+        // A press on a satellite is not outside.
+        assert!(!poll_hub_fan_dismiss(&mut host, true, Some((110, 210))));
+        poll_hub_fan_dismiss(&mut host, false, None);
+        assert!(poll_hub_fan_dismiss(&mut host, true, Some((900, 900))));
+        assert!(!poll_hub_fan_dismiss(&mut host, false, None));
+        assert!(poll_hub_fan_dismiss(&mut host, true, Some((900, 900))));
+        assert_eq!(pending(&host), vec![dismiss], "two dismisses queue one");
     }
 
     #[test]

@@ -27,6 +27,23 @@ pub fn rising_edge(now: bool, was: &mut bool) -> bool {
     pressed
 }
 
+/// A new left press outside `inside`: the press position, else `None`.
+///
+/// `last` holds the previous button sample for edge detection; `pos` is
+/// `None` when the pointer could not be read (the press is still consumed).
+pub fn outside_press(
+    btn1: bool,
+    pos: Option<(i32, i32)>,
+    last: &mut bool,
+    inside: impl FnOnce(i32, i32) -> bool,
+) -> Option<(i32, i32)> {
+    if !rising_edge(btn1, last) {
+        return None;
+    }
+    let (x, y) = pos?;
+    (!inside(x, y)).then_some((x, y))
+}
+
 /// True when `(x, y)` hits any mapped hub chrome button (face or satellites).
 pub fn hub_chrome_contains_specs<'a, I>(buttons: I, x: i32, y: i32) -> bool
 where
@@ -86,6 +103,34 @@ mod tests {
         assert!(!rising_edge(true, &mut was));
         assert!(!rising_edge(false, &mut was));
         assert!(rising_edge(true, &mut was));
+    }
+
+    #[test]
+    fn outside_press_fires_once_per_press_outside_only() {
+        let inside = |x: i32, _y: i32| x < 10;
+        let mut last = false;
+        assert_eq!(
+            outside_press(true, Some((50, 0)), &mut last, inside),
+            Some((50, 0))
+        );
+        assert_eq!(
+            outside_press(true, Some((50, 0)), &mut last, inside),
+            None,
+            "held"
+        );
+        assert_eq!(outside_press(false, Some((50, 0)), &mut last, inside), None);
+        assert_eq!(
+            outside_press(true, Some((5, 0)), &mut last, inside),
+            None,
+            "inside"
+        );
+        outside_press(false, None, &mut last, inside);
+        assert_eq!(
+            outside_press(true, None, &mut last, inside),
+            None,
+            "no sample"
+        );
+        assert!(last, "an unsampled press still counts as held");
     }
 
     #[test]

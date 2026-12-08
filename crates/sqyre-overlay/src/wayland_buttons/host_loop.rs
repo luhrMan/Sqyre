@@ -3,10 +3,10 @@
 use super::*;
 use crate::host_common::{button_should_show, SpecDelta, TipRefreshInput};
 use crate::host_core::{
-    apply_hosted_visibility, apply_hub_fan_cmd, button_at, press_button, reconcile_specs,
-    release_button, tick_hub_fan, HostCore, HubFanHost, Live, SpecHost,
+    apply_hosted_visibility, apply_hub_fan_cmd, button_at, hub_fan_press_at, press_button,
+    reconcile_specs, release_button, tick_hub_fan, HostCore, HubFanHost, Live, SpecHost,
 };
-use crate::hub_fan::{is_hub_chrome_id, HUB_FAN_TICK_MS};
+use crate::hub_fan::HUB_FAN_TICK_MS;
 use crate::os_popup::{place_cursor_popup, place_tip_near_button};
 use sqyre_capture::LayerShellConn;
 use sqyre_ports::{event_log, note};
@@ -457,17 +457,10 @@ fn drain_pointer(state: &mut HostState) {
     process_grab_clicks(state);
 
     // Hub dismiss: outside left-click while dismiss armed.
+    // The grab accumulator already counts presses, so each one is an edge.
     let g = state.conn.state.grab;
     if state.core.hub_fan_dismiss && g.left_clicks > 0 {
-        let over_chrome = over.as_ref().is_some_and(|id| is_hub_chrome_id(id));
-        if !over_chrome {
-            let mut q = state.core.queues.pending.lock();
-            let dismiss = sqyre_persist::QUICK_ACCESS_HUB_DISMISS.to_string();
-            if !q.iter().any(|n| n == &dismiss) {
-                q.push(dismiss);
-            }
-            wake(state);
-        }
+        hub_fan_press_at(state, px, py);
     }
     // Clear accum
     state.conn.state.grab = sqyre_capture::GrabAccum {

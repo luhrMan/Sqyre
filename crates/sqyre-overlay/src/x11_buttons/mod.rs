@@ -1265,51 +1265,37 @@ fn on_overlay_press(state: &mut HostState, id: &str) {
     crate::host_core::press_button(state, id);
 }
 
+/// Left button and root position for outside-press polling: the relocate
+/// poll sample when there is one, else a quiet-connection pointer query.
+fn outside_press_sample(
+    state: &HostState,
+    ptr: Option<(i32, i32, bool)>,
+) -> (bool, Option<(i32, i32)>) {
+    if let Some((x, y, btn1)) = ptr {
+        return (btn1, Some((x, y)));
+    }
+    let btn1 = sqyre_hotkeys::left_button_down();
+    let dpy = if !state.ptr_display.is_null() {
+        state.ptr_display
+    } else {
+        state.display
+    };
+    // SAFETY: quiet or host display is open on this thread.
+    match unsafe { query_pointer_root(dpy) } {
+        Some(p) => (btn1 || p.button1, Some((p.x, p.y))),
+        None => (btn1, None),
+    }
+}
+
 /// Collapse the hub fan when a global left-press misses every hub chrome button.
 ///
 /// Runs on the overlay host thread so dismiss still works while a game owns
 /// focus (egui frames may not wake). `ptr` is the relocate/pointer poll sample.
 fn poll_hub_fan_outside_dismiss(state: &mut HostState, ptr: Option<(i32, i32, bool)>) {
-    let (x, y, btn1) = match ptr {
-        Some(p) => p,
-        None => {
-            let btn1 = sqyre_hotkeys::left_button_down();
-            let dpy = if !state.ptr_display.is_null() {
-                state.ptr_display
-            } else {
-                state.display
-            };
-            // SAFETY: quiet or host display is open on this thread.
-            let Some(p) = (unsafe { query_pointer_root(dpy) }) else {
-                state.core.last_hub_dismiss_btn1 = btn1;
-                return;
-            };
-            (p.x, p.y, btn1 || p.button1)
-        }
-    };
-    if !crate::hub_dismiss::rising_edge(btn1, &mut state.core.last_hub_dismiss_btn1) {
-        return;
+    let (btn1, pos) = outside_press_sample(state, ptr);
+    if crate::host_core::poll_hub_fan_dismiss(state, btn1, pos) {
+        visibility::raise_all_hits(state);
     }
-    // Include traveling satellites (input_enabled is false mid-fan) so an
-    // outside-dismiss does not fire when the pointer is still over chrome.
-    if crate::hub_dismiss::hub_chrome_contains_specs(
-        state
-            .core
-            .buttons
-            .values()
-            .map(|btn| (btn.mapped, &btn.spec)),
-        x,
-        y,
-    ) {
-        return;
-    }
-    note(&format!(
-        "overlay-x11: hub fan dismiss (outside) at {x},{y}"
-    ));
-    mark_site("overlay-x11:hub-dismiss=outside");
-    let dismiss = sqyre_persist::QUICK_ACCESS_HUB_DISMISS;
-    crate::host_core::enqueue_click(state, dismiss, dismiss);
-    visibility::raise_all_hits(state);
 }
 
 #[cfg(test)]

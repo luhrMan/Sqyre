@@ -35,6 +35,10 @@ Floating overlay buttons behave the same on X11, Wayland layer-shell, and Window
   `Test: crates/sqyre-overlay/src/host_core.rs::the_press_decides_stop_busy_or_fire`
 - the one where the hub is clicked twice before the app drains → one toggle queues  
   `Test: crates/sqyre-overlay/src/host_core.rs::two_hub_toggles_queue_one_entry`
+- the one where the fan is open and the user presses outside it → one dismiss queues; the held opening press, presses on hub chrome, and a second dismiss do not add more  
+  `Test: crates/sqyre-overlay/src/host_core.rs::an_outside_press_dismisses_the_open_fan_once`
+- the one where a menu is open and the user presses outside it → it closes once per press  
+  `Test: crates/sqyre-overlay/src/hub_dismiss.rs::outside_press_fires_once_per_press_outside_only`
 
 ## Out of scope
 
