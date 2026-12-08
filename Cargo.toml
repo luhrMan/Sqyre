@@ -146,7 +146,7 @@ tray-icon = { version = "0.26", default-features = false }
 rfd = "0.18"
 rustfft = "6.4"
 windows = "0.62"
-serde_json = "1"
+serde_json = "1.0.157"
 # Instant/SystemTime via web-time (shared Instant across native targets).
 web-time = "1"
 # Blocking HTTPS with rustls+ring (MinGW-friendly; avoids aws-lc-sys).
