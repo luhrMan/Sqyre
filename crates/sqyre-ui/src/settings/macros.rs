@@ -3,32 +3,45 @@
 use super::common::*;
 use super::*;
 
-impl SettingsUi {
-    pub(super) fn draw_macros(
-        &mut self,
-        ui: &mut egui::Ui,
-        rows: &mut SettingsRows<'_>,
-        macro_hotkeys: &sqyre_hotkeys::MacroHotkeyBridge,
-    ) {
-        rows.group(&SUBSECTION_PLAYBACK, |rows| {
-            self.draw_macro_playback(ui, rows)
-        });
-        rows.group(&SUBSECTION_RECORDING, |rows| {
-            self.draw_macro_recording(ui, rows)
-        });
-        rows.group(&SUBSECTION_HOTKEYS, |rows| {
-            self.draw_macro_hotkeys(ui, rows, macro_hotkeys)
-        });
-        rows.group(&SUBSECTION_IMAGE_SEARCH, |rows| {
-            self.draw_macro_image_search(ui, rows)
-        });
-        rows.group(&SUBSECTION_ACTION_DEFAULTS, |rows| {
-            self.draw_macro_action_defaults(ui, rows)
-        });
+settings_section! {
+    MACROS_SECTION "Macros" ["macros", "macro"] {
+        SUBSECTION_PLAYBACK "Playback" ["playback", "running", "execution"] => SettingsUi::draw_macro_playback {
+            SETTING_HIGHLIGHT_ACTION ["highlight", "executing action", "active action", "tint"],
+            SETTING_CLICK_FX ["click effect", "click", "flash", "marker", "cursor", "clicks land"],
+            SETTING_RELEASE_HELD ["release", "held keys", "held buttons", "inputs", "macro ends"],
+            SETTING_RESTORE_CURSOR ["cursor", "restore cursor", "mouse position", "restore"] if |f| f.restore_cursor,
+            SETTING_OVERLAY_PRESS_STOPS ["overlay", "overlay button", "stop macro", "press"],
+            SETTING_OVERLAY_IN_DETECTION ["overlay", "overlay button", "detection", "image search", "find pixel", "ocr"],
+            SETTING_OVERLAY_OVER_SQYRE ["overlay", "overlay button", "over sqyre", "on top", "show overlay", "sqyre window"],
+            SETTING_CLICK_FLASH_MS ["click", "flash", "marker", "duration", "milliseconds", "advanced"],
+            SETTING_WHILE_BUDGET ["while", "safety budget", "iterations", "loop", "max_iterations", "endless", "stop endless", "advanced"],
+            SETTING_RUN_MACRO_DEPTH ["run macro", "nesting", "depth", "recursion", "nested", "advanced"],
+        }
+        SUBSECTION_RECORDING "Recording" ["recording", "record"] => SettingsUi::draw_macro_recording {
+            SETTING_HIDE_WHILE_RECORDING ["hide", "recording", "points", "search areas", "snapshot"],
+            SETTING_RECORD_THRESHOLDS ["recording", "record", "threshold", "wait", "pause", "move", "tap", "snap", "distance", "advanced"],
+        }
+        SUBSECTION_HOTKEYS "Hotkeys" ["hotkeys", "hotkey", "shortcuts"] => SettingsUi::draw_macro_hotkeys {
+            SETTING_HOTKEY_TAGS_FOCUSED ["hotkey", "hotkeys", "tags", "focused", "focus", "program", "while focused"],
+            SETTING_PANIC_KEY ["panic", "panic key", "stop key", "esc", "escape", "abort", "emergency", "record"],
+            SETTING_RETRIGGER ["hotkey", "while running", "restart", "retrigger", "already running", "running macro"],
+            SETTING_DEFAULT_TRIGGER ["hotkey", "trigger", "press", "release", "new macro", "fire"],
+        }
+        SUBSECTION_IMAGE_SEARCH "Image Search" ["image search", "detection"] => SettingsUi::draw_macro_image_search {
+            SETTING_VARIANT_EXIT_EARLY ["variant", "variants", "exit early", "early exit", "first match", "image search", "icon variants"],
+            SETTING_IMAGE_SEARCH_DISTANCE ["image search", "close-match", "close match", "distance", "duplicate", "nearby", "advanced"],
+        }
+        SUBSECTION_ACTION_DEFAULTS "New macros & actions" ["defaults", "new actions", "new macros", "action defaults"] => SettingsUi::draw_macro_action_defaults {
+            SETTING_DEFAULT_DELAYS ["delay", "delays", "keyboard", "mouse", "new macro", "default"],
+            SETTING_LOG_IMAGE_EDGE ["log image", "max edge", "image size", "meta image", "annotated", "advanced"],
+            SETTING_ACTION_DEFAULTS_RESET ["reset", "saved defaults", "action defaults", "save as default"],
+        }
     }
+}
 
-    fn draw_macro_playback(&mut self, ui: &mut egui::Ui, rows: &mut SettingsRows<'_>) {
-        crate::layout::Section::sub("Playback").header(ui);
+impl SettingsUi {
+    fn draw_macro_playback(&mut self, cx: &mut SectionCx<'_, '_>) {
+        let (ui, rows) = (&mut *cx.ui, &mut *cx.rows);
 
         rows.checkbox(
             ui,
@@ -148,8 +161,8 @@ impl SettingsUi {
         );
     }
 
-    fn draw_macro_recording(&mut self, ui: &mut egui::Ui, rows: &mut SettingsRows<'_>) {
-        crate::layout::Section::sub("Recording").header(ui);
+    fn draw_macro_recording(&mut self, cx: &mut SectionCx<'_, '_>) {
+        let (ui, rows) = (&mut *cx.ui, &mut *cx.rows);
         rows.checkbox(
             ui,
             &SETTING_HIDE_WHILE_RECORDING,
@@ -231,13 +244,8 @@ impl SettingsUi {
         );
     }
 
-    fn draw_macro_hotkeys(
-        &mut self,
-        ui: &mut egui::Ui,
-        rows: &mut SettingsRows<'_>,
-        macro_hotkeys: &sqyre_hotkeys::MacroHotkeyBridge,
-    ) {
-        crate::layout::Section::sub("Hotkeys").header(ui);
+    fn draw_macro_hotkeys(&mut self, cx: &mut SectionCx<'_, '_>) {
+        let (ui, rows, macro_hotkeys) = (&mut *cx.ui, &mut *cx.rows, cx.macro_hotkeys);
         rows.checkbox(
             ui,
             &SETTING_HOTKEY_TAGS_FOCUSED,
@@ -347,8 +355,8 @@ impl SettingsUi {
 
     /// Defaults stamped onto new macros; action defaults are edited per type
     /// in the Add Action picker.
-    fn draw_macro_action_defaults(&mut self, ui: &mut egui::Ui, rows: &mut SettingsRows<'_>) {
-        crate::layout::Section::sub("New macros & actions").header(ui);
+    fn draw_macro_action_defaults(&mut self, cx: &mut SectionCx<'_, '_>) {
+        let (ui, rows) = (&mut *cx.ui, &mut *cx.rows);
 
         rows.labeled(
             ui,
@@ -421,8 +429,8 @@ impl SettingsUi {
         }
     }
 
-    fn draw_macro_image_search(&mut self, ui: &mut egui::Ui, rows: &mut SettingsRows<'_>) {
-        crate::layout::Section::sub("Image Search").header(ui);
+    fn draw_macro_image_search(&mut self, cx: &mut SectionCx<'_, '_>) {
+        let (ui, rows) = (&mut *cx.ui, &mut *cx.rows);
 
         rows.checkbox(
             ui,

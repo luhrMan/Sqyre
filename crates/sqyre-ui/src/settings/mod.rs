@@ -60,74 +60,20 @@ enum PendingConfirm {
     RestoreBackup { path: PathBuf },
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
-enum SettingsSection {
-    #[default]
-    General,
-    Macros,
-    Sound,
-    Permissions,
-    Data,
-    Updates,
-    Appearance,
-}
-
-/// Every section in nav order: `(section, label, rows + keywords)`.
-const SECTIONS: &[(SettingsSection, &str, &SettingSection)] = &[
-    (SettingsSection::General, "General", &GENERAL_SECTION),
-    (SettingsSection::Macros, "Macros", &MACROS_SECTION),
-    (SettingsSection::Sound, "Sound", &SOUND_SECTION),
-    (
-        SettingsSection::Permissions,
-        "Permissions",
-        &PERMISSIONS_SECTION,
-    ),
-    (SettingsSection::Data, "Data", &DATA_SECTION),
-    (SettingsSection::Updates, "Updates", &UPDATES_SECTION),
-    (
-        SettingsSection::Appearance,
-        "Appearance",
-        &APPEARANCE_SECTION,
-    ),
+/// Every section in nav order.
+const SECTIONS: &[&SettingSection] = &[
+    &general::GENERAL_SECTION,
+    &macros::MACROS_SECTION,
+    &sound::SOUND_SECTION,
+    &permissions::PERMISSIONS_SECTION,
+    &data::DATA_SECTION,
+    &updates::UPDATES_SECTION,
+    &appearance::APPEARANCE_SECTION,
 ];
 
-impl SettingsSection {
-    fn entry(self) -> &'static (SettingsSection, &'static str, &'static SettingSection) {
-        SECTIONS
-            .iter()
-            .find(|(s, _, _)| *s == self)
-            .expect("every section is in SECTIONS")
-    }
-
-    fn label(self) -> &'static str {
-        self.entry().1
-    }
-
-    /// This section's rows and keywords.
-    fn spec(self) -> &'static SettingSection {
-        self.entry().2
-    }
-
-    fn visible(self, q: Query<'_>, avail: Avail) -> bool {
-        match self {
-            Self::Permissions if !avail.permissions => false,
-            Self::Appearance => {
-                self.spec().matches(q, avail.features)
-                    || sqyre_domain::ACTION_COLOR_CATEGORIES
-                        .iter()
-                        .any(|&(_, label)| action_color_label_matches(q, label))
-            }
-            _ => self.spec().matches(q, avail.features),
-        }
-    }
-
-    fn is_permissions(self) -> bool {
-        self == Self::Permissions
-    }
-
-    fn all() -> impl Iterator<Item = Self> {
-        SECTIONS.iter().map(|(s, _, _)| *s)
-    }
+/// The Permissions section warns in the nav while a permission is missing.
+fn is_permissions(section: &SettingSection) -> bool {
+    section.label == permissions::PERMISSIONS_SECTION.label
 }
 
 #[derive(Default)]
@@ -135,7 +81,8 @@ pub struct SettingsUi {
     settings: UserSettings,
     dirty: bool,
     ui_scale_apply_pending: bool,
-    active_section: SettingsSection,
+    /// Index into [`SECTIONS`].
+    active_section: usize,
     /// Filter query for the settings list (case-insensitive fuzzy match).
     search: String,
     pub status_banner: StatusBanner,
@@ -154,7 +101,7 @@ pub struct SettingsUi {
 
 /// What the current build and shell offer the Settings page.
 #[derive(Debug, Clone, Copy, Default)]
-struct Avail {
+pub(crate) struct Avail {
     features: SettingsFeatures,
     /// The shell supplied a Permissions section.
     permissions: bool,
@@ -169,10 +116,10 @@ impl SettingsUi {
     }
 
     pub fn open_section_for_tests(&mut self, label: &str) -> bool {
-        let Some(section) = SettingsSection::all().find(|section| section.label() == label) else {
+        let Some(index) = SECTIONS.iter().position(|section| section.label == label) else {
             return false;
         };
-        self.active_section = section;
+        self.active_section = index;
         self.search.clear();
         true
     }
@@ -305,16 +252,17 @@ impl SettingsUi {
         }
     }
 
-    fn visible_sections(&self) -> Vec<SettingsSection> {
+    /// Indexes of the sections the current search shows.
+    fn visible_sections(&self) -> Vec<usize> {
         let q = Query::new(&self.search);
-        SettingsSection::all()
-            .filter(|s| s.visible(q, self.avail))
+        (0..SECTIONS.len())
+            .filter(|&i| SECTIONS[i].visible(q, self.avail))
             .collect()
     }
 
     /// Move to the first matching section when the search hides the active one.
     /// Returns the visible sections.
-    fn retarget_active(&mut self) -> Vec<SettingsSection> {
+    fn retarget_active(&mut self) -> Vec<usize> {
         let visible = self.visible_sections();
         if let Some(&first) = visible.first() {
             if !visible.contains(&self.active_section) {
@@ -357,11 +305,13 @@ impl SettingsUi {
         let q = Query::new(&search);
         self.retarget_active();
         let permissions_missing = permissions.is_some_and(|p| p.has_missing());
-        let rows: Vec<_> = SettingsSection::all()
-            .filter(|s| !s.is_permissions() || self.avail.permissions)
-            .map(|section| {
-                let warn = permissions_missing && section.is_permissions();
-                let row = crate::layout::ListRow::new(section, section.label())
+        let rows: Vec<_> = SECTIONS
+            .iter()
+            .enumerate()
+            .filter(|(_, s)| (s.avail)(self.avail))
+            .map(|(index, section)| {
+                let warn = permissions_missing && is_permissions(section);
+                let row = crate::layout::ListRow::new(index, section.label)
                     .icon(egui_phosphor::regular::CIRCLE)
                     .matched(section.visible(q, self.avail))
                     .badge(warn.then_some(crate::widgets::Severity::Warn));
@@ -386,10 +336,11 @@ impl SettingsUi {
         );
     }
 
-    /// Paint `section`'s rows for `q`; any changed value marks Settings dirty.
+    /// Paint `section`'s groups for `q`: each group with a showing row gets
+    /// its sub-header and its painter. Any changed value marks Settings dirty.
     fn draw_section<'q>(
         &mut self,
-        section: SettingsSection,
+        section: &SettingSection,
         ui: &mut egui::Ui,
         q: Query<'q>,
         data: &mut SettingsData<'_>,
@@ -398,24 +349,29 @@ impl SettingsUi {
         let SettingsServices {
             updater,
             macro_hotkeys,
-            permissions,
+            mut permissions,
         } = services;
-        let ctx = &ui.ctx().clone();
-        let mut rows = SettingsRows::new(q, section.spec(), self.avail.features);
-        match section {
-            SettingsSection::General => self.draw_general(ui, &mut rows),
-            SettingsSection::Macros => self.draw_macros(ui, &mut rows, macro_hotkeys),
-            SettingsSection::Sound => self.draw_sound(ui, &mut rows),
-            SettingsSection::Permissions => {
-                if let Some(p) = permissions {
-                    Self::draw_permissions(ui, ctx, &mut rows, p);
-                }
+        let mut rows = SettingsRows::new(q, section, self.avail.features);
+        for group in section.groups {
+            if !rows.enter_group(group) {
+                continue;
             }
-            SettingsSection::Data => {
-                self.draw_data(ui, data.db, data.macros, data.catalog, &mut rows);
+            if !group.title.is_empty() {
+                crate::layout::Section::sub(group.title).header(ui);
             }
-            SettingsSection::Updates => self.draw_updates(ui, updater, &mut rows),
-            SettingsSection::Appearance => self.draw_appearance(ui, ctx, &mut rows),
+            let mut cx = SectionCx {
+                ui,
+                rows: &mut rows,
+                db: data.db,
+                macros: data.macros,
+                catalog: data.catalog,
+                updater: &mut *updater,
+                macro_hotkeys,
+                permissions: permissions
+                    .as_mut()
+                    .map(|p| &mut **p as &mut dyn PermissionsSection),
+            };
+            (group.paint)(self, &mut cx);
         }
         if rows.is_dirty() {
             self.mark_dirty();
@@ -447,8 +403,8 @@ impl SettingsUi {
                 crate::widgets::list_vacancy(ui, q, 0, "settings");
                 return;
             }
-            let section = self.active_section;
-            crate::layout::Section::new(section.label()).header(ui);
+            let section = SECTIONS[self.active_section];
+            crate::layout::Section::new(section.label).header(ui);
             self.draw_section(section, ui, q, data, services);
         });
         exit
@@ -457,6 +413,11 @@ impl SettingsUi {
 
 #[cfg(test)]
 mod tests {
+    use super::appearance::*;
+    use super::data::*;
+    use super::general::*;
+    use super::macros::*;
+    use super::sound::*;
     use super::*;
     use egui_kittest::kittest::Queryable;
     use sqyre_persist::{Database, ProgramCatalog};
@@ -475,10 +436,11 @@ mod tests {
 
     #[test]
     fn empty_query_shows_every_section() {
-        for section in SettingsSection::all() {
+        for section in SECTIONS {
             assert!(
                 section.visible(Query::default(), all_avail()),
-                "{section:?}"
+                "{}",
+                section.label
             );
         }
     }
@@ -505,15 +467,15 @@ mod tests {
 
     #[test]
     fn volume_matches_sound_not_general() {
-        assert!(SettingsSection::Sound.visible(Query::new("volume"), all_avail()));
-        assert!(!SettingsSection::General.visible(Query::new("volume"), all_avail()));
+        assert!(SOUND_SECTION.visible(Query::new("volume"), all_avail()));
+        assert!(!GENERAL_SECTION.visible(Query::new("volume"), all_avail()));
         assert!(row_shows("volume", &SOUND_SECTION, &SETTING_SOUND_VOLUME));
         assert!(!row_shows("volume", &SOUND_SECTION, &SETTING_FINISH_SOUND));
     }
 
     #[test]
     fn detection_matches_appearance_color_row() {
-        assert!(SettingsSection::Appearance.visible(Query::new("detection"), all_avail()));
+        assert!(APPEARANCE_SECTION.visible(Query::new("detection"), all_avail()));
         assert!(action_color_label_matches(
             Query::new("detection"),
             "Detection"
@@ -527,7 +489,7 @@ mod tests {
 
     #[test]
     fn borderless_matches_os_title_bar_setting() {
-        assert!(SettingsSection::Appearance.visible(Query::new("borderless"), all_avail()));
+        assert!(APPEARANCE_SECTION.visible(Query::new("borderless"), all_avail()));
         for q in ["borderless", "title bar"] {
             assert!(row_shows(
                 q,
@@ -545,8 +507,8 @@ mod tests {
 
     #[test]
     fn image_search_matches_macros_not_general() {
-        assert!(SettingsSection::Macros.visible(Query::new("image search"), all_avail()));
-        assert!(!SettingsSection::General.visible(Query::new("image search"), all_avail()));
+        assert!(MACROS_SECTION.visible(Query::new("image search"), all_avail()));
+        assert!(!GENERAL_SECTION.visible(Query::new("image search"), all_avail()));
     }
 
     /// A row the build cannot show does not pull its section into search.
@@ -556,15 +518,15 @@ mod tests {
             features: SettingsFeatures::default(),
             permissions: true,
         };
-        assert!(SettingsSection::General.visible(Query::new("autostart"), all_avail()));
-        assert!(!SettingsSection::General.visible(Query::new("autostart"), none));
-        assert!(!SettingsSection::Macros.visible(Query::new("mouse position"), none));
+        assert!(GENERAL_SECTION.visible(Query::new("autostart"), all_avail()));
+        assert!(!GENERAL_SECTION.visible(Query::new("autostart"), none));
+        assert!(!MACROS_SECTION.visible(Query::new("mouse position"), none));
     }
 
     /// The backups folder is its own row: searching for it shows it.
     #[test]
     fn backup_folder_search_shows_backup_folder_row() {
-        assert!(SettingsSection::Data.visible(Query::new("destination"), all_avail()));
+        assert!(DATA_SECTION.visible(Query::new("destination"), all_avail()));
         assert!(row_shows("destination", &DATA_SECTION, &SETTING_BACKUP_DIR));
         assert!(!row_shows("destination", &DATA_SECTION, &DATA_BACKUP));
     }
@@ -648,7 +610,7 @@ mod tests {
             SettingsFeatures::default(),
             flatpak,
         ] {
-            for section in SettingsSection::all() {
+            for section in SECTIONS {
                 let mut settings = SettingsUi {
                     avail: Avail {
                         features,
@@ -668,17 +630,19 @@ mod tests {
                             .shown;
                     },
                 );
-                for row in section.spec().rows().filter(|r| (r.gate)(features)) {
+                for row in section.rows().filter(|r| (r.gate)(features)) {
                     assert!(
                         shown.contains(&row.keywords),
-                        "{section:?} declares {:?} but never paints it ({features:?})",
+                        "{} declares {:?} but never paints it ({features:?})",
+                        section.label,
                         row.keywords
                     );
                 }
                 for painted in &shown {
                     assert!(
-                        section.spec().rows().any(|r| r.keywords == *painted),
-                        "{section:?} paints undeclared row {painted:?}"
+                        section.rows().any(|r| r.keywords == *painted),
+                        "{} paints undeclared row {painted:?}",
+                        section.label
                     );
                 }
             }
@@ -766,10 +730,10 @@ mod tests {
             SettingsUi::default(),
         );
         harness.run();
-        assert_eq!(harness.state().active_section, SettingsSection::General);
+        assert_eq!(SECTIONS[harness.state().active_section].label, "General");
         harness.state_mut().search = "volume".into();
         harness.run();
-        assert_eq!(harness.state().active_section, SettingsSection::Sound);
+        assert_eq!(SECTIONS[harness.state().active_section].label, "Sound");
     }
 
     #[test]
@@ -779,16 +743,10 @@ mod tests {
             &MACROS_SECTION,
             SettingsFeatures::all(),
         );
-        let mut depth = false;
-        let mut variant = false;
-        rows.group(&SUBSECTION_PLAYBACK, |rows| {
-            depth = rows.visible(&SETTING_RUN_MACRO_DEPTH);
-        });
-        rows.group(&SUBSECTION_IMAGE_SEARCH, |rows| {
-            variant = rows.visible(&SETTING_VARIANT_EXIT_EARLY);
-        });
-        assert!(depth);
-        assert!(!variant);
+        assert!(rows.enter_group(&SUBSECTION_PLAYBACK));
+        assert!(rows.visible(&SETTING_RUN_MACRO_DEPTH));
+        assert!(!rows.enter_group(&SUBSECTION_IMAGE_SEARCH));
+        assert!(!rows.visible(&SETTING_VARIANT_EXIT_EARLY));
     }
 }
 

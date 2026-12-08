@@ -5,13 +5,29 @@ use super::*;
 use sqyre_domain::format_hex_color;
 use sqyre_domain::ACTION_COLOR_CATEGORIES;
 
+settings_section! {
+    APPEARANCE_SECTION "Appearance" ["appearance", "theme", "display"] {
+        APPEARANCE_ROWS "" [] => SettingsUi::draw_appearance {
+            SETTING_COMPACT_HEADERS ["compact", "program headers", "icons", "headers"],
+            SETTING_EMPTY_HEADERS ["empty", "program headers", "headers", "hide"],
+            SETTING_WINDOW_BORDER ["window border", "border", "outline"],
+            SETTING_WINDOW_DECORATIONS ["os title bar", "title bar", "decorations", "borderless", "frameless", "window chrome"],
+            SETTING_RUN_GLOW ["run button", "glow", "pulse", "animation"],
+            SETTING_PREVIEW_OUTLINE ["preview", "preview outline", "desktop outline", "location", "location box", "tooltip", "monitor", "gold box"],
+            SETTING_ACCENT ["accent", "accent color", "gold", "theme color", "highlight color"],
+            SETTING_FONT_FAMILY ["font family", "monospace", "font", "typeface", "hack"],
+            SETTING_MONO_SIZE ["mono", "monospace", "code font", "font size", "yaml"],
+            SETTING_FONT_SIZE ["font size", "font", "text size"],
+            SETTING_UI_SCALE ["ui scale", "scale", "padding"],
+            SETTING_ACTION_COLORS ["action colors", "macro tree", "colors", "colour", "pastel"] also action_color_labels_match,
+        }
+    }
+}
+
 impl SettingsUi {
-    pub(super) fn draw_appearance(
-        &mut self,
-        ui: &mut egui::Ui,
-        ctx: &egui::Context,
-        rows: &mut SettingsRows<'_>,
-    ) {
+    fn draw_appearance(&mut self, cx: &mut SectionCx<'_, '_>) {
+        let ctx = &cx.ui.ctx().clone();
+        let (ui, rows) = (&mut *cx.ui, &mut *cx.rows);
         rows.checkbox(
             ui,
             &SETTING_COMPACT_HEADERS,
@@ -168,13 +184,10 @@ impl SettingsUi {
             self.ui_scale_apply_pending = false;
         }
 
-        let q = rows.query();
-        let all_colors = rows.shows(&SETTING_ACTION_COLORS);
-        if all_colors
-            || ACTION_COLOR_CATEGORIES
-                .iter()
-                .any(|&(_, label)| action_color_label_matches(q, label))
-        {
+        if rows.shows(&SETTING_ACTION_COLORS) {
+            // A query naming one category lists just the categories it names.
+            let q = rows.query();
+            let all_colors = rows.revealed(&SETTING_ACTION_COLORS);
             crate::layout::Section::sub("Macro tree action colors").header(ui);
 
             let is_dark = ui.visuals().dark_mode;
@@ -215,6 +228,13 @@ impl SettingsUi {
             }
         }
     }
+}
+
+/// A query names an action-color category ("Detection", …).
+fn action_color_labels_match(q: crate::text::Query<'_>) -> bool {
+    ACTION_COLOR_CATEGORIES
+        .iter()
+        .any(|&(_, label)| action_color_label_matches(q, label))
 }
 
 /// Square color preview, one control row tall, with a hairline rim.

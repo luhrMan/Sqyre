@@ -3,13 +3,21 @@
 use super::common::*;
 use super::*;
 
+settings_section! {
+    UPDATES_SECTION "Updates" ["updates", "github", "release", "version"] {
+        UPDATES_ROWS "" [] => SettingsUi::draw_updates {
+            SETTING_UPDATE_VERSION ["current version", "version"],
+            SETTING_AUTO_UPDATE ["check for updates", "startup", "auto update", "automatic"] if |f| !f.flatpak,
+            SETTING_UPDATE_INTERVAL ["interval", "check every", "hours", "frequency", "update check"] if |f| !f.flatpak,
+            SETTING_UPDATE_PRERELEASE ["prerelease", "pre-release", "beta", "release candidate", "rc"] if |f| !f.flatpak,
+            SETTING_UPDATE_ACTIONS ["check now", "download", "install", "restart", "update status"],
+        }
+    }
+}
+
 impl SettingsUi {
-    pub(super) fn draw_updates(
-        &mut self,
-        ui: &mut egui::Ui,
-        update: &mut dyn Updater,
-        rows: &mut SettingsRows<'_>,
-    ) {
+    fn draw_updates(&mut self, cx: &mut SectionCx<'_, '_>) {
+        let (ui, rows, update) = (&mut *cx.ui, &mut *cx.rows, &mut *cx.updater);
         if rows.shows(&SETTING_UPDATE_VERSION) {
             ui.label(format!("Current version: {}", update.version()));
         }

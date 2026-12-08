@@ -4,15 +4,19 @@ use super::common::*;
 use super::*;
 use std::time::{SystemTime, UNIX_EPOCH};
 
+settings_section! {
+    DATA_SECTION "Data" ["data", "folder", "backup", "restore", "archive"] {
+        DATA_ROWS "" [] => SettingsUi::draw_data {
+            DATA_LOCATION ["data folder", "data directory", sqyre_ports::APP_ID, sqyre_ports::APP_DIR_NAME, "location", "choose location", "open folder", "flatpak", "host", "sandbox"],
+            DATA_BACKUP ["backup", "automatic backups", "interval", "keep at most", "restore", "archive", "zip"],
+            SETTING_BACKUP_DIR ["backup folder", "backup directory", "backups folder", "destination", "backup location"],
+        }
+    }
+}
+
 impl SettingsUi {
-    pub(super) fn draw_data(
-        &mut self,
-        ui: &mut egui::Ui,
-        db: &mut Database,
-        macros: &mut Vec<Macro>,
-        catalog: &mut ProgramCatalog,
-        rows: &mut SettingsRows<'_>,
-    ) {
+    fn draw_data(&mut self, cx: &mut SectionCx<'_, '_>) {
+        let (ui, rows) = (&mut *cx.ui, &mut *cx.rows);
         if rows.shows(&DATA_LOCATION) {
             let current = if self.settings.data.sqyre_dir.trim().is_empty() {
                 sqyre_dir()
@@ -51,7 +55,7 @@ impl SettingsUi {
                     if !self.settings.data.sqyre_dir.trim().is_empty()
                         && settings_reset_btn(ui, ht::SET_FLATPAK_RESET).clicked()
                     {
-                        self.reset_sqyre_to_sandbox(db, macros, catalog);
+                        self.reset_sqyre_to_sandbox(cx.db, cx.macros, cx.catalog);
                     }
                 }
             });

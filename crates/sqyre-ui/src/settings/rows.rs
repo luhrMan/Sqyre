@@ -1,14 +1,18 @@
-//! Settings rows: one declaration per row drives section search, row
-//! visibility, feature gating, and dirty tracking.
+//! Settings declarations: one per section, group and row, beside the body
+//! that paints them.
 //!
-//! [`settings_section!`] declares a section's rows (keywords + optional
-//! feature gate) and the section table in one place, so a row the body paints
-//! is always one the nav search knows about. The body paints through
-//! [`SettingsRows`], which hides rows the query or build rules out and
-//! collects whether any control changed.
+//! [`settings_section!`] declares a section (title, keywords, build gate),
+//! its groups (title, keywords, painter) and their rows (keywords, feature
+//! gate) in one place, so a row the body paints is always one the nav search
+//! knows about. [`SettingsUi`](super::SettingsUi) paints a section by walking
+//! its groups: each shown group gets its title and its painter, which draws
+//! through [`SettingsRows`] so rows the query or build rules out stay hidden.
 
-use super::services::SettingsFeatures;
+use super::services::{PermissionsSection, SettingsFeatures, Updater};
+use super::{Avail, SettingsUi};
 use crate::text::Query;
+use sqyre_domain::Macro;
+use sqyre_persist::{Database, ProgramCatalog};
 
 /// One searchable Settings row.
 #[derive(Debug, Clone, Copy)]
@@ -16,19 +20,42 @@ pub(crate) struct SettingRow {
     pub(crate) keywords: &'static [&'static str],
     /// Whether this build can show the row.
     pub(crate) gate: fn(SettingsFeatures) -> bool,
+    /// Matches queries the keywords cannot list (labels from the domain).
+    pub(crate) also: fn(Query<'_>) -> bool,
 }
 
-/// Rows under one heading; a query naming the group reveals all of them.
-#[derive(Debug, Clone, Copy)]
+impl SettingRow {
+    fn matches(&self, q: Query<'_>) -> bool {
+        q.matches_any(self.keywords) || (self.also)(q)
+    }
+}
+
+/// Paints one group's rows.
+pub(crate) type PaintGroup = fn(&mut SettingsUi, &mut SectionCx<'_, '_>);
+
+/// Rows under one title; a query naming the group reveals all of them.
+#[derive(Clone, Copy)]
 pub(crate) struct SettingGroup {
+    /// Sub-header above the rows; empty for a section's untitled lead group.
+    pub(crate) title: &'static str,
     pub(crate) keywords: &'static [&'static str],
     pub(crate) rows: &'static [SettingRow],
+    pub(crate) paint: PaintGroup,
 }
 
-/// A Settings section's own keywords and its row groups.
-#[derive(Debug, Clone, Copy)]
+impl SettingGroup {
+    fn named_by(&self, q: Query<'_>) -> bool {
+        q.matches_any(self.keywords) || (!self.title.is_empty() && q.matches(self.title))
+    }
+}
+
+/// A Settings section: its nav label, keywords, and groups in paint order.
+#[derive(Clone, Copy)]
 pub(crate) struct SettingSection {
+    pub(crate) label: &'static str,
     pub(crate) keywords: &'static [&'static str],
+    /// Whether this build and shell offer the section.
+    pub(crate) avail: fn(Avail) -> bool,
     pub(crate) groups: &'static [SettingGroup],
 }
 
@@ -38,36 +65,57 @@ impl SettingSection {
         self.groups.iter().flat_map(|g| g.rows.iter())
     }
 
-    /// The nav shows this section for `q`: the section, a group, or a row
-    /// this build offers matches.
-    pub(crate) fn matches(&self, q: Query<'_>, features: SettingsFeatures) -> bool {
-        q.is_empty()
-            || q.matches_any(self.keywords)
-            || self.groups.iter().any(|g| {
-                let offered = g.rows.iter().filter(|r| (r.gate)(features));
-                let mut offered = offered.peekable();
-                offered.peek().is_some()
-                    && (q.matches_any(g.keywords) || offered.any(|r| q.matches_any(r.keywords)))
-            })
+    fn named_by(&self, q: Query<'_>) -> bool {
+        q.matches_any(self.keywords) || q.matches(self.label)
+    }
+
+    /// The nav shows this section for `q`: the build offers it, and the
+    /// section, a group, or a row this build offers matches.
+    pub(crate) fn visible(&self, q: Query<'_>, avail: Avail) -> bool {
+        (self.avail)(avail)
+            && (q.is_empty()
+                || self.named_by(q)
+                || self.groups.iter().any(|g| {
+                    let offered = g.rows.iter().filter(|r| (r.gate)(avail.features));
+                    let mut offered = offered.peekable();
+                    offered.peek().is_some() && (g.named_by(q) || offered.any(|r| r.matches(q)))
+                }))
     }
 }
 
-/// Declares a section's rows, groups, and section table:
+/// What a group painter draws with: the body `Ui`, the row filter, and the
+/// workspace data and shell services the page was handed.
+pub(crate) struct SectionCx<'a, 'q> {
+    pub(crate) ui: &'a mut egui::Ui,
+    pub(crate) rows: &'a mut SettingsRows<'q>,
+    pub(crate) db: &'a mut Database,
+    pub(crate) macros: &'a mut Vec<Macro>,
+    pub(crate) catalog: &'a mut ProgramCatalog,
+    pub(crate) updater: &'a mut dyn Updater,
+    pub(crate) macro_hotkeys: &'a sqyre_hotkeys::MacroHotkeyBridge,
+    pub(crate) permissions: Option<&'a mut dyn PermissionsSection>,
+}
+
+/// Declares a section with its groups and rows:
 ///
 /// ```ignore
 /// settings_section! {
-///     SECTION ["section", "keywords"] {
-///         GROUP ["group keywords"] {
+///     SECTION "Label" ["section", "keywords"] if avail_fn {
+///         GROUP "Title" ["group keywords"] => SettingsUi::paint_group {
 ///             ROW ["row", "keywords"],
 ///             GATED ["…"] if |f| f.autostart,
+///             EXTRA ["…"] also extra_match_fn,
 ///         }
 ///     }
 /// }
 /// ```
+///
+/// The section gate (`if avail_fn`) and row `also` / `if` parts are optional.
+/// A group titled `""` paints no sub-header.
 macro_rules! settings_section {
-    ($section:ident [$($skw:expr),* $(,)?] {
-        $( $group:ident [$($gkw:expr),* $(,)?] {
-            $( $row:ident [$($kw:expr),* $(,)?] $(if $gate:expr)? , )*
+    ($section:ident $label:literal [$($skw:expr),* $(,)?] $(if $avail:path)? {
+        $( $group:ident $title:literal [$($gkw:expr),* $(,)?] => $paint:path {
+            $( $row:ident [$($kw:expr),* $(,)?] $(also $also:ident)? $(if $gate:expr)? , )*
         } )*
     }) => {
         $(
@@ -76,28 +124,39 @@ macro_rules! settings_section {
                     $crate::settings::rows::SettingRow {
                         keywords: &[$($kw),*],
                         gate: settings_section!(@gate $($gate)?),
+                        also: settings_section!(@also $($also)?),
                     };
             )*
             pub(crate) const $group: $crate::settings::rows::SettingGroup =
                 $crate::settings::rows::SettingGroup {
+                    title: $title,
                     keywords: &[$($gkw),*],
                     rows: &[$($row),*],
+                    paint: $paint,
                 };
         )*
         pub(crate) const $section: $crate::settings::rows::SettingSection =
             $crate::settings::rows::SettingSection {
+                label: $label,
                 keywords: &[$($skw),*],
+                avail: settings_section!(@avail $($avail)?),
                 groups: &[$($group),*],
             };
     };
     (@gate) => { |_| true };
     (@gate $gate:expr) => { $gate };
+    (@also) => { |_| false };
+    (@also $also:ident) => { $also };
+    (@avail) => { |_| true };
+    (@avail $avail:path) => { $avail };
 }
 pub(crate) use settings_section;
 
 /// Paints one section's rows for the current query and build.
 pub(crate) struct SettingsRows<'q> {
     q: Query<'q>,
+    /// The query names the section.
+    section_hit: bool,
     /// The query names the section or the current group.
     hit: bool,
     features: SettingsFeatures,
@@ -111,7 +170,8 @@ impl<'q> SettingsRows<'q> {
     pub(crate) fn new(q: Query<'q>, section: &SettingSection, features: SettingsFeatures) -> Self {
         Self {
             q,
-            hit: q.matches_any(section.keywords),
+            section_hit: section.named_by(q),
+            hit: section.named_by(q),
             features,
             dirty: false,
             #[cfg(test)]
@@ -129,6 +189,12 @@ impl<'q> SettingsRows<'q> {
 
     /// Whether `row` shows for this query and build (no side effects).
     pub(crate) fn visible(&self, row: &SettingRow) -> bool {
+        self.revealed(row) || ((row.gate)(self.features) && (row.also)(self.q))
+    }
+
+    /// Whether `row` shows through its keywords, its group, or its section,
+    /// leaving out its `also` match (a row that lists matches by name).
+    pub(crate) fn revealed(&self, row: &SettingRow) -> bool {
         (row.gate)(self.features)
             && (self.q.is_empty() || self.hit || self.q.matches_any(row.keywords))
     }
@@ -201,15 +267,11 @@ impl<'q> SettingsRows<'q> {
         self.dirty
     }
 
-    /// Paint `group` when any of its rows shows; a query naming the group
-    /// reveals every row in it.
-    pub(crate) fn group(&mut self, group: &SettingGroup, paint: impl FnOnce(&mut Self)) {
-        let hit = self.hit || self.q.matches_any(group.keywords);
-        let outer = std::mem::replace(&mut self.hit, hit);
-        if group.rows.iter().any(|r| self.visible(r)) {
-            paint(self);
-        }
-        self.hit = outer;
+    /// Start painting `group`: a query naming the group reveals every row in
+    /// it. Whether any of its rows shows (the group paints only then).
+    pub(crate) fn enter_group(&mut self, group: &SettingGroup) -> bool {
+        self.hit = self.section_hit || group.named_by(self.q);
+        group.rows.iter().any(|r| self.visible(r))
     }
 
     /// Collapsed "Advanced" block holding `knobs`, shown when any knob shows

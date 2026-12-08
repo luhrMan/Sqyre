@@ -3,8 +3,20 @@
 use super::common::*;
 use super::*;
 
+settings_section! {
+    SOUND_SECTION "Sound" ["sound", "audio", "cue"] {
+        SOUND_ROWS "" [] => SettingsUi::draw_sound {
+            SETTING_FINISH_SOUND ["finish sound", "macro finishes", "complete"],
+            SETTING_UI_SOUNDS ["ui sounds", "adding", "deleting", "add/delete"],
+            SETTING_SOUND_VOLUME ["volume", "sound volume"],
+            SETTING_SOUND_FILES ["sound file", "custom sound", "mp3", "cue file", "built-in"],
+        }
+    }
+}
+
 impl SettingsUi {
-    pub(super) fn draw_sound(&mut self, ui: &mut egui::Ui, rows: &mut SettingsRows<'_>) {
+    fn draw_sound(&mut self, cx: &mut SectionCx<'_, '_>) {
+        let (ui, rows) = (&mut *cx.ui, &mut *cx.rows);
         rows.checkbox(
             ui,
             &SETTING_FINISH_SOUND,
