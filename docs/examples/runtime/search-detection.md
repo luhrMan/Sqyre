@@ -6,15 +6,12 @@ Authors get one wait/branch story across detection kinds; searches stay region-f
 
 ## Rules
 
-- Image Search, OCR, and Find Pixel share one wait / timeout / final-try / stop / hit-apply control flow (`run_detection_shell`).
-- Capture or resolve failure is a soft miss (log + retry), not a hard abort of the macro.
-- After a wait timeout, the shell runs one final search attempt.
-- Author wait surface is **Once** | **Until appears** | **Until disappears**; repeat-as-loop is advanced (same shell).
-- Blank detection actions default search area to `General~Monitor 1 Center Square` — a centered square covering 25% of monitor 1's area.
-- After input that may change the screen, the next search may request a fresh frame (`mark_capture_dirty`); otherwise nested/clean captures may reuse cache. Do not fork per-kind “always fresh” stacks.
-- Unchanged capture frame-token + rect reuses the last detection result (skip match/OCR/scan).
-- Do not add a second wait/search architecture beside `run_detection_shell`; keep kinds as thin adapters.
-- Identical **control flow** across kinds — not identical latency (OCR stays heavier).
+- Image Search, OCR, and Find Pixel wait, time out, retry and stop identically. Only their latency differs (OCR stays heavier).
+- The author's wait choice is **Once** | **Until appears** | **Until disappears**; repeat-as-loop is an advanced option of the same wait.
+- After a wait times out, one final search runs.
+- A capture or resolve failure is a miss (logged, then retried), not an abort of the macro.
+- A blank detection action searches `General~Monitor 1 Center Square`: a centered square covering 25% of monitor 1's area.
+- A search reuses the last result when the frame and region have not changed, and takes a fresh frame after input that may have changed the screen.
 
 ## Examples
 
@@ -41,4 +38,4 @@ _(none)_
 
 ## Implementation note (not acceptance criteria)
 
-Shared shell: `crates/sqyre-executor/src/search/common.rs` (including the wait-intent log when until/while arms — kinds must not fork pre-shell copies). Efficiency how-to and measurement: [`.agents/skills/search-timing-consistency/SKILL.md`](../../../.agents/skills/search-timing-consistency/SKILL.md). Seeded geometry: `ensure_general_program` / `DEFAULT_SEARCH_AREA`.
+All three kinds are thin adapters over one shell, `run_detection_shell` in `crates/sqyre-executor/src/search/common.rs`; there is no second wait/search architecture beside it, and no per-kind "always fresh" capture stack (input marks the capture dirty with `mark_capture_dirty`; an unchanged frame token + rect skips match / OCR / scan). The shell also logs the wait intent once when until / while arms; kinds do not fork pre-shell copies. Efficiency how-to and measurement: [`.agents/skills/search-timing-consistency/SKILL.md`](../../../.agents/skills/search-timing-consistency/SKILL.md). Seeded geometry: `ensure_general_program` / `DEFAULT_SEARCH_AREA`.
