@@ -1,6 +1,6 @@
-//! Data Editor panel chrome: the right panel's entity-list bar (search,
-//! expand/collapse, item sort) and the left panel's program bar (search,
-//! add running programs, new program, list scope).
+//! Data Editor panel chrome: the right panel's entity search row (expand /
+//! collapse, item sort) and the left panel's program search row (new
+//! program, add running programs, list scope).
 
 use super::tabs::{EditorTab, SearchScope};
 use super::{DataEditor, DataEditorCtx};
@@ -9,9 +9,9 @@ use egui;
 use sqyre_persist::{CatalogView, ProgramCatalog, UserSettings};
 
 impl DataEditor {
-    /// Entity-list chrome for the shell right panel: search toggle, expand /
-    /// collapse, item sort, and the query field. The Programs tab has no
-    /// entity list, so no chrome.
+    /// Entity-list search row for the shell right panel: the query field,
+    /// then expand / collapse and item sort trailing it. The Programs tab has
+    /// no entity list, so no row.
     pub(super) fn ui_list_chrome(
         &mut self,
         ui: &mut egui::Ui,
@@ -22,59 +22,62 @@ impl DataEditor {
         if matches!(self.nav.tab, EditorTab::Programs) {
             return;
         }
-        ui.horizontal(|ui| {
-            let tip = if self.nav.search_open {
-                "Hide search"
-            } else {
-                "Search this tab's list"
-            };
-            let just_opened = search_toggle(ui, &mut self.nav.search_open, tip);
-            self.paint_list_expand_collapse(ui, CatalogView::new(catalog));
+        let hint = format!("Search {}…", self.nav.tab.label());
+        let mut query = std::mem::take(&mut self.nav.search);
+        // `beside` lays out right to left: sort is rightmost.
+        let mut beside = |ui: &mut egui::Ui| {
             self.ui_items_sort(ui, catalog, icons, settings);
-            if self.nav.search_open {
-                let hint = format!("Search {}…", self.nav.tab.label());
-                let changed = search_field(
-                    ui,
-                    &mut self.nav.search,
-                    &hint,
-                    egui::Id::new("de_header_search"),
-                    just_opened,
-                );
-                if changed && self.nav.selected_program.is_some() {
-                    // A newly-visible selection can scroll into view after filter edits.
-                    self.nav.scroll_entities_to_selection = true;
-                }
-            }
-        });
+            self.paint_list_expand_collapse(ui, CatalogView::new(catalog));
+        };
+        let out = crate::widgets::search_row(
+            ui,
+            &mut query,
+            crate::widgets::SearchFieldOpts {
+                hint: &hint,
+                clearable: true,
+                stable_id: Some(egui::Id::new("de_header_search")),
+                ..Default::default()
+            },
+            Some(&mut beside),
+        );
+        self.nav.search = query;
+        if out.changed && self.nav.selected_program.is_some() {
+            // A newly-visible selection can scroll into view after filter edits.
+            self.nav.scroll_entities_to_selection = true;
+        }
     }
 
-    /// Shell left top bar: program search toggle, Add running programs, New
-    /// program, list scope, and the query field.
+    /// Shell left top bar: the program search row with New program inside
+    /// the pair, then Add running programs and the list scope trailing it.
     pub fn paint_program_bar(&mut self, ui: &mut egui::Ui, env: &mut DataEditorCtx<'_>) {
-        ui.horizontal(|ui| {
-            let tip = if self.nav.program_search_open {
-                "Hide search"
-            } else {
-                "Search programs"
-            };
-            let just_opened = search_toggle(ui, &mut self.nav.program_search_open, tip);
+        let mut query = std::mem::take(&mut self.nav.program_search);
+        // `beside` lays out right to left: the scope funnel is rightmost.
+        let mut beside = |ui: &mut egui::Ui| {
+            self.ui_list_scope(ui);
             if crate::host::get().has_capture() {
                 self.ui_add_running_programs(ui);
             }
-            if ui.add(crate::widgets::Button::add("New program")).clicked() {
-                self.new_program(env);
-            }
-            self.ui_list_scope(ui);
-            if self.nav.program_search_open {
-                search_field(
-                    ui,
-                    &mut self.nav.program_search,
-                    "Search programs…",
-                    egui::Id::new("de_program_search"),
-                    just_opened,
-                );
-            }
-        });
+        };
+        let out = crate::widgets::search_row(
+            ui,
+            &mut query,
+            crate::widgets::SearchFieldOpts {
+                hint: "Search programs…",
+                clearable: true,
+                stable_id: Some(egui::Id::new("de_program_search")),
+                trailing: Some(crate::widgets::SearchTrailing {
+                    glyph: egui_phosphor::regular::PLUS,
+                    tip: "New program",
+                    tone: crate::widgets::ButtonTone::Start,
+                }),
+                ..Default::default()
+            },
+            Some(&mut beside),
+        );
+        self.nav.program_search = query;
+        if out.trailing_clicked {
+            self.new_program(env);
+        }
     }
 
     /// Funnel for which programs the entity list covers. Programs has no
@@ -111,13 +114,11 @@ impl DataEditor {
     }
 
     /// Adds one catalog entry per open window, with a spinner while the
-    /// window list is loading.
+    /// window list is loading. Painted right to left (search row `beside`),
+    /// so the spinner is added after the button to sit left of it.
     fn ui_add_running_programs(&mut self, ui: &mut egui::Ui) {
         let pending = self.jobs.running_programs_pending.is_some();
-        if pending {
-            crate::widgets::brand_spinner(ui);
-        }
-        if ui
+        let clicked = ui
             .add_enabled(
                 !pending,
                 crate::widgets::Button::icon(
@@ -126,14 +127,16 @@ impl DataEditor {
                 )
                 .tone(crate::widgets::ButtonTone::Start),
             )
-            .clicked()
-        {
+            .clicked();
+        if pending {
+            crate::widgets::brand_spinner(ui);
+        }
+        if clicked {
             self.start_add_running_programs();
         }
     }
 
-    /// Item sort for the Items and Match Check tabs. Stays beside the list
-    /// controls; it is not part of the collapsible search field.
+    /// Item sort for the Items and Match Check tabs, trailing the search row.
     fn ui_items_sort(
         &mut self,
         ui: &mut egui::Ui,
@@ -216,56 +219,4 @@ impl DataEditor {
             crate::settings::save_to_banner(settings, &mut self.status_banner, "item sort");
         }
     }
-}
-
-/// Magnifier toggle for a panel's query field; returns true on the click that
-/// opened it (so the caller can focus the freshly-shown field).
-fn search_toggle(ui: &mut egui::Ui, open: &mut bool, tip: &str) -> bool {
-    let tone = crate::widgets::ButtonTone::accent_if(*open);
-    let toggle = ui.add(
-        crate::widgets::Button::icon(egui_phosphor::regular::MAGNIFYING_GLASS, tip).tone(tone),
-    );
-    let just_opened = toggle.clicked() && !*open;
-    if toggle.clicked() {
-        *open = !*open;
-    }
-    just_opened
-}
-
-/// The query field shown by a search toggle. The query is kept (and keeps
-/// filtering only while visible) when the field hides. `stable_id` keeps
-/// keyboard focus while the field toggles. Returns whether the query changed.
-fn search_field(
-    ui: &mut egui::Ui,
-    query: &mut String,
-    hint: &str,
-    stable_id: egui::Id,
-    just_opened: bool,
-) -> bool {
-    // Hug the query text (plus the eraser slot) but stay clear of the
-    // buttons. The magnifier toggle beside it already marks the field, so
-    // the pair is bare.
-    let width = (crate::widgets::name_edit_width(ui, query, hint)
-        + crate::widgets::search_slot_width(ui))
-    .min((ui.available_width() * 0.45).max(80.0));
-    let height = ui.spacing().interact_size.y;
-    let out = ui
-        .allocate_ui(egui::vec2(width, height), |ui| {
-            crate::widgets::search_field(
-                ui,
-                query,
-                crate::widgets::SearchFieldOpts {
-                    hint,
-                    clearable: true,
-                    stable_id: Some(stable_id),
-                    bare: true,
-                    ..Default::default()
-                },
-            )
-        })
-        .inner;
-    if just_opened {
-        out.response.request_focus();
-    }
-    out.changed
 }

@@ -17,16 +17,10 @@ pub(crate) struct ListCache {
 #[derive(Debug)]
 pub struct EditorNav {
     pub tab: EditorTab,
-    /// Right-panel search query — applies to the entity list while
-    /// `search_open`, and is preserved (unfiltered) while the field is hidden.
+    /// Right-panel search query; filters the entity list.
     pub search: String,
-    /// Right-panel search field is expanded (magnifier toggle).
-    pub(crate) search_open: bool,
-    /// Left-panel program search query; filters the program list while
-    /// `program_search_open`.
+    /// Left-panel program search query; filters the program list.
     pub(crate) program_search: String,
-    /// Left-panel program search field is expanded (magnifier toggle).
-    pub(crate) program_search_open: bool,
     /// Entity-list scope (flat selected program vs all programs).
     pub(crate) search_scope: SearchScope,
     /// Draft for the Items / Match Check tag-priority chip editor (ephemeral).
@@ -49,9 +43,7 @@ impl Default for EditorNav {
         Self {
             tab: EditorTab::Programs,
             search: String::new(),
-            search_open: false,
             program_search: String::new(),
-            program_search_open: false,
             search_scope: SearchScope::default(),
             items_tag_priority_draft: String::new(),
             selected_program: None,

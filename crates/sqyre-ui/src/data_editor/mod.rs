@@ -300,15 +300,13 @@ impl DataEditor {
         self.ensure_program_for_tab(CatalogView::new(env.catalog), env.settings);
         self.ui_form_pane(ui, env, selected_macro, previews);
         self.consume_delete_selection(ui);
-        // Esc clears a visible query first (entities, then programs), then
+        // Esc clears a shown query first (entities, then programs), then
         // leaves the page. Programs shows no entity search.
-        let entity_search_shown = self.nav.search_open && self.nav.tab != EditorTab::Programs;
+        let entity_search_shown = self.nav.tab != EditorTab::Programs;
         let leave = if entity_search_shown && !self.nav.search.is_empty() {
             crate::widgets::escape_clears(ui, &mut self.nav.search)
-        } else if self.nav.program_search_open {
-            crate::widgets::escape_clears(ui, &mut self.nav.program_search)
         } else {
-            crate::widgets::consume_escape(ui)
+            crate::widgets::escape_clears(ui, &mut self.nav.program_search)
         };
         if leave {
             crate::layout::PageExit::Back

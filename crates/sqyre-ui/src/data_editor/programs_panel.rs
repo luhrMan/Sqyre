@@ -87,12 +87,7 @@ impl DataEditor {
             }
             rows.push(row);
         }
-        // The query filters only while its field is expanded.
-        let search = if self.nav.program_search_open {
-            self.nav.program_search.clone()
-        } else {
-            String::new()
-        };
+        let search = self.nav.program_search.clone();
         let out = crate::layout::ListView::<String, ProgramAction>::new(
             egui::Id::new("data_editor_programs"),
             "programs",
@@ -318,17 +313,11 @@ mod tests {
     }
 
     #[test]
-    fn program_search_filters_the_program_list_while_open() {
-        let mut harness = left_harness(EditorNav {
-            program_search: "edi".into(),
-            ..Default::default()
-        });
+    fn program_search_filters_the_program_list() {
+        let mut harness = left_harness(EditorNav::default());
         harness.run();
-        assert!(
-            harness.query_by_label("Game").is_some(),
-            "a hidden field does not filter"
-        );
-        harness.state_mut().ed.nav.program_search_open = true;
+        assert!(harness.query_by_label("Game").is_some());
+        harness.state_mut().ed.nav.program_search = "edi".into();
         harness.run();
         assert!(harness.query_by_label("Editor").is_some());
         assert!(harness.query_by_label("Game").is_none());

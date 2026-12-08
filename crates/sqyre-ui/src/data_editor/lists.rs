@@ -85,13 +85,9 @@ impl DataEditor {
         };
         let mut clicked_program: Option<String> = None;
         let mut delete_target: Option<(String, String)> = None;
-        // The header query filters only while its field is expanded; the
-        // pane shows no field, so this copy is never edited.
-        let mut search = if self.nav.search_open {
-            self.nav.search.clone()
-        } else {
-            String::new()
-        };
+        // The header row owns the field; the pane shows none, so this copy
+        // is never edited.
+        let mut search = self.nav.search.clone();
         let scroll_to = Cell::new(std::mem::take(&mut self.nav.scroll_entities_to_selection));
         crate::layout::search_list(ui, &mut search, opts, |ui, q| {
             let mut visible = 0usize;
@@ -206,12 +202,7 @@ impl DataEditor {
         // Entity tabs list only the selected program by default; the All
         // programs scope groups every program under a header.
         let grouped = matches!(self.nav.search_scope, SearchScope::AllPrograms);
-        // The header query filters only while its field is expanded.
-        let search = if self.nav.search_open {
-            self.nav.search.clone()
-        } else {
-            String::new()
-        };
+        let search = self.nav.search.clone();
         let q = crate::text::Query::new(&search);
         let ctx = ui.ctx().clone();
         let mut program_icons: HashMap<String, egui::TextureId> = HashMap::new();

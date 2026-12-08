@@ -1,4 +1,5 @@
 use super::searchable::searchable_combo;
+use super::text::search_field;
 use super::*;
 use crate::widgets::{FieldLabel, TextWidth};
 use egui;

@@ -182,9 +182,6 @@ pub(crate) struct SearchFieldOpts<'a> {
     /// `/` and Ctrl+F focus the field while its window is the top layer and
     /// no other widget there has focus.
     pub(crate) shortcuts: bool,
-    /// No leading magnifier: a magnifier toggle beside the field already
-    /// says what it is.
-    pub(crate) bare: bool,
 }
 
 /// Trailing icon drawn inside a [`search_field`] pair.
@@ -230,12 +227,11 @@ pub(crate) fn search_row(
 }
 
 /// Magnifier + fill-width filter field (+ optional trailing clear eraser).
-/// Surfaces paint it through [`search_row`]; call it directly only inside a
-/// row that already owns the layout (a header strip).
+/// Surfaces paint it through [`search_row`].
 ///
 /// The magnifier, the edit, the eraser, and any [`SearchTrailing`] share one
 /// [`super::pair_icon`] frame.
-pub(crate) fn search_field(
+pub(super) fn search_field(
     ui: &mut egui::Ui,
     value: &mut String,
     opts: SearchFieldOpts<'_>,
@@ -247,7 +243,6 @@ pub(crate) fn search_field(
         stable_id,
         trailing,
         shortcuts,
-        bare,
     } = opts;
     // A focus target needs one field id across passes: `search_row`'s overflow
     // strip may repaint the frame in a scroll area, which changes auto ids.
@@ -297,11 +292,9 @@ pub(crate) fn search_field(
     let mut magnifier = |ui: &mut egui::Ui| {
         search_icon(ui);
     };
-    let leading: Option<&mut dyn FnMut(&mut egui::Ui)> =
-        (!bare).then_some(&mut magnifier as &mut dyn FnMut(&mut egui::Ui));
     let response = crate::layout::pair_slots(
         ui,
-        leading,
+        Some(&mut magnifier),
         |ui| search_edit(ui, value, hint, stable_id, focus_id, slots),
         &mut slot_refs,
     )
@@ -357,7 +350,7 @@ pub(crate) fn finite_room(ui: &egui::Ui) -> f32 {
 
 /// Width one trailing icon slot (eraser, extra icon) takes inside the search
 /// pair: the icon button and the hairline gap before it.
-pub(crate) fn search_slot_width(ui: &egui::Ui) -> f32 {
+fn search_slot_width(ui: &egui::Ui) -> f32 {
     crate::widgets::icon_btn_side(ui) + ui.spacing().item_spacing.x
 }
 
