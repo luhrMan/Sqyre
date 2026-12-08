@@ -30,7 +30,7 @@ Rules may stand without examples when the constraint is obvious. Every **Example
 | Keyboard focus: top layer owns keys, search focus on open | [ui/keyboard-focus.md](ui/keyboard-focus.md) |
 | Recording capture owns keys | [ui/recording-input.md](ui/recording-input.md) |
 | Surfaces size to content, hold still, elide text; modal prompts | [ui/surface-sizing.md](ui/surface-sizing.md) |
-| Layout spacing uses relationship roles | [ui/spacing-roles.md](ui/spacing-roles.md) |
+| Spacing is egui's; chrome sizes and pills come from the theme | [ui/spacing-roles.md](ui/spacing-roles.md) |
 | Section headers, separators, cards, Advanced disclosure | [ui/section-layout.md](ui/section-layout.md) |
 | App shell push panels (Main / DE / Settings) | [ui/app-shell.md](ui/app-shell.md) |
 

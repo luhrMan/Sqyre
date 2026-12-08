@@ -12,7 +12,7 @@ Hover an action to read its view tip; click the action to pin that tip on screen
 - Leaving the row does not dismiss a pinned tip.
 - A pinned tip can be dragged to a new screen position.
 - A pinned tip closes on a press outside it ([dismissal.md](dismissal.md)) and also on a right-click press inside it. A press on another action only closes the pinned tip; it does not pin that action.
-- A view tip that scrolls keeps its scrollbar on the tip's edge at every UI scale. The bar does not sit in the frame padding, and it does not cross the stroke. Placement is the frame edge in [spacing-roles.md](spacing-roles.md).
+- A view tip that scrolls keeps its scrollbar on the tip's edge at every UI scale. The bar does not sit in the frame padding, and it does not cross the stroke.
 
 ## Examples
 
@@ -32,8 +32,6 @@ Hover an action to read its view tip; click the action to pin that tip on screen
   `Test: crates/sqyre-ui/src/action_tooltip/mod.rs::pinned_view_right_click_inside_dismisses`
 - the one where Esc dismisses a pinned view tip  
   `Test: crates/sqyre-ui/src/action_tooltip/mod.rs::escape_dismisses_view_and_edit`
-- the one where tip geometry constants are defined → min width comes from `FLOATER_MIN_COMPACT`; pointer gaps are named local constants  
-  `Test: crates/sqyre-ui/src/action_tooltip/geom.rs::tip_geometry_uses_shared_tokens`
 
 ## Questions
 

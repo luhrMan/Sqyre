@@ -38,10 +38,6 @@ Macro-action, hotkey-chord, single-key, and screen-click capture each own their 
   `Test: crates/sqyre-hotkeys/src/screen_click.rs::allow_hook_clicks_keeps_grab_flag`
 - the one where an enabled overlay button exists and screen-click or macro-action capture is armed → the hosted button list is cleared and the quick-access fan closes  
   `Test: crates/sqyre-app/src/ui_overlays/shortcuts.rs::armed_recording_clears_overlay_buttons`
-- the one where Android screen-pick loupe chrome is defined → corner/stroke come from the `sqyre_ui::theme` `RADIUS_*` / `STROKE_*` scales (loupe side/zoom stay named tool policy)  
-  `Test: crates/sqyre-ui/src/screen_pick.rs::loupe_chrome_uses_theme_scales`
-- the one where recording coords HUD chrome is defined → min width comes from `FLOATER_MIN_COMPACT` and stroke from the `sqyre_ui::theme` stroke scale; pads are named local constants (flip hysteresis stays named placement policy)  
-  `Test: crates/sqyre-ui/src/record/hud.rs::hud_chrome_uses_shared_tokens`
 
 
 ## Out of scope
