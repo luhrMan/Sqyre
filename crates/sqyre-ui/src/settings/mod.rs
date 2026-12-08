@@ -264,7 +264,7 @@ impl SettingsUi {
     pub fn persist(&mut self) {
         self.settings.clamp();
         if let Err(e) = self.settings.save_default() {
-            self.set_err(format!(
+            self.status_banner.set_err(format!(
                 "Failed to save settings: {}",
                 crate::widgets::status_banner::user_error_detail(&e)
             ));
@@ -275,14 +275,6 @@ impl SettingsUi {
 
     fn mark_dirty(&mut self) {
         self.dirty = true;
-    }
-
-    fn set_ok(&mut self, msg: impl Into<String>) {
-        self.status_banner.set_ok(msg);
-    }
-
-    fn set_err(&mut self, msg: impl Into<String>) {
-        self.status_banner.set_err(msg);
     }
 
     /// Floating confirms / panic-key recorder / dirty persist (shell hosts the body).
@@ -452,17 +444,11 @@ impl SettingsUi {
             }
         }
 
-        let footer = if self.status_banner.status.is_some() {
-            40.0
-        } else {
-            0.0
-        };
         let rem = ui.available_size();
-        let (outer, _) = ui.allocate_exact_size(rem, egui::Sense::hover());
-        let body_h = (outer.height() - footer).max(crate::layout::metrics::MIN_SCROLL_BODY_H);
-        let body_rect = egui::Rect::from_min_size(outer.min, egui::vec2(outer.width(), body_h));
-        let footer_rect =
-            egui::Rect::from_min_max(egui::pos2(outer.min.x, outer.min.y + body_h), outer.max);
+        let (body_rect, _) = ui.allocate_exact_size(rem, egui::Sense::hover());
+        let body_h = body_rect
+            .height()
+            .max(crate::layout::metrics::MIN_SCROLL_BODY_H);
 
         let q = self.search.trim().to_ascii_lowercase();
         let visible_sections = self.visible_sections();
@@ -499,15 +485,6 @@ impl SettingsUi {
                 );
             },
         );
-
-        if footer > 0.0 {
-            let mut footer_ui = crate::layout::clipped_child(
-                ui,
-                footer_rect,
-                egui::Layout::top_down(egui::Align::Min),
-            );
-            self.status_banner.paint(&mut footer_ui);
-        }
 
         if !self.open {
             crate::widgets::reset_focus_search(ctx, settings_window_id());

@@ -312,14 +312,13 @@ impl DataEditor {
         }
     }
 
-    /// Toolbar middle: screen-click status (while armed) and the editor's
-    /// status banner.
-    pub fn paint_toolbar(&mut self, ui: &mut egui::Ui, screen_click: Option<&str>) {
+    /// Toolbar middle: screen-click status while a record is armed (the
+    /// shell paints [`Self::status_banner`] after it).
+    pub fn paint_toolbar(ui: &mut egui::Ui, screen_click: Option<&str>) {
         if let Some(msg) = screen_click {
             ui.colored_label(crate::theme::tokens().accent, msg);
             ui.ctx().request_repaint();
         }
-        self.status_banner.paint(ui);
     }
 
     /// Shell right: entity list + list chrome for the active tab.
@@ -505,7 +504,8 @@ impl DataEditor {
             self.drafts.point.x = rx.to_string();
             self.drafts.point.y = ry.to_string();
             previews.invalidate_entity(self.drafts.name.trim());
-            self.set_ok(format!("Recorded point monitor {monitor} ({rx}, {ry})."));
+            self.status_banner
+                .set_ok(format!("Recorded point monitor {monitor} ({rx}, {ry})."));
             captured = true;
         }
         if let Some((px, py, ax, ay, bx, by)) = env.screen_click.take_search_area() {
@@ -520,20 +520,20 @@ impl DataEditor {
                 by.to_string(),
             );
             previews.invalidate_entity(self.drafts.name.trim());
-            self.set_ok(format!(
+            self.status_banner.set_ok(format!(
                 "Recorded search area monitor {monitor} ({lx},{ty})–({rx},{by})."
             ));
             captured = true;
         }
         if env.screen_click.take_cancelled() {
             self.jobs.save_after_record = false;
-            self.set_ok("Recording cancelled.");
+            self.status_banner.set_ok("Recording cancelled.");
         }
         if captured && self.jobs.save_after_record {
             self.jobs.save_after_record = false;
             self.on_update(env, previews);
             if !self.status_banner.status_error {
-                self.set_ok("Recorded and saved.");
+                self.status_banner.set_ok("Recorded and saved.");
             }
         }
     }
@@ -685,24 +685,12 @@ impl DataEditor {
             && crate::layout::focus_nav::is_top_layer(ui.ctx(), ui.layer_id())
     }
 
-    pub fn set_ok(&mut self, msg: impl Into<String>) {
-        self.status_banner.set_ok(msg);
-    }
-
-    pub(crate) fn set_err(&mut self, msg: impl Into<String>) {
-        self.status_banner.set_err(msg);
-    }
-
     /// Selected program name; sets the UI error and returns `None` when unset.
     pub(crate) fn selected_program_or_err(&mut self) -> Option<String> {
         let prog = self.nav.selected_program.clone();
         if prog.is_none() {
-            self.set_err("Select a program first.");
+            self.status_banner.set_err("Select a program first.");
         }
         prog
-    }
-
-    pub(crate) fn clear_status(&mut self) {
-        self.status_banner.clear();
     }
 }

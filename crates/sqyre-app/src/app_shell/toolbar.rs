@@ -37,10 +37,10 @@ pub(crate) fn app_top_row1_macro(app: &mut SqyreApp, ui: &mut egui::Ui) {
     }
 }
 
-/// Data Editor row-1 middle: screen-click status + the editor's banner.
+/// Data Editor row-1 middle: screen-click status while a record is armed.
 pub(crate) fn app_top_row1_data_editor(app: &mut SqyreApp, ui: &mut egui::Ui) {
     let screen_click = app.hotkey.screen_click.status_label();
-    app.data_editor.paint_toolbar(ui, screen_click.as_deref());
+    sqyre_ui::data_editor::DataEditor::paint_toolbar(ui, screen_click.as_deref());
 }
 
 /// Permanent window chrome populating the top-right of toolbar row 1.

@@ -360,17 +360,10 @@ impl MacroYamlBuilderUi {
             crate::layout::section_separator(ui);
         }
 
-        // Reserve footer (separator + buttons + optional status) so the editor fills the rest.
-        let spacing = ui.spacing().item_spacing.y;
-        let button_h = ui.spacing().interact_size.y;
-        let status_h = if self.status.is_set() {
-            ui.text_style_height(&egui::TextStyle::Body) + spacing
-        } else {
-            0.0
-        };
-        // Separator uses egui `item_spacing`; button row + optional status use egui spacing.
-        let footer_h =
-            button_h + status_h + ui.spacing().item_spacing.y + ui.spacing().item_spacing.x;
+        // Reserve the footer (separator + button row) so the editor fills the rest.
+        let footer_h = ui.spacing().interact_size.y
+            + ui.spacing().item_spacing.y
+            + ui.spacing().item_spacing.x;
         let avail = ui.available_height();
         let room = (avail - footer_h).max(0.0);
         // Keep the button row on screen. The 120px floor only applies when the
@@ -459,7 +452,6 @@ impl MacroYamlBuilderUi {
                 }
             });
         });
-        self.status.paint(ui);
 
         // Esc closes the modal when autocomplete is not consuming it.
         if crate::widgets::consume_escape(ui) {

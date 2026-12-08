@@ -52,8 +52,8 @@ impl DataEditor {
         }
         if let Some(reveal) = row.reveal {
             match crate::host::get().reveal_path(&reveal) {
-                Ok(message) => self.set_ok(message),
-                Err(message) => self.set_err(message.to_string()),
+                Ok(message) => self.status_banner.set_ok(message),
+                Err(message) => self.status_banner.set_err(message.to_string()),
             }
         }
         let program_names: Vec<String> = catalog.program_names().cloned().collect();

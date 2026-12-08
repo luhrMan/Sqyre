@@ -209,7 +209,7 @@ impl DataEditor {
             .data_mut(|d| d.insert_temp(sort_menu_id.with("open"), open));
         if sort_changed {
             if let Err(e) = settings.save_default() {
-                self.set_err(format!(
+                self.status_banner.set_err(format!(
                     "Failed to save item sort: {}",
                     crate::widgets::status_banner::user_error_detail(&e)
                 ));

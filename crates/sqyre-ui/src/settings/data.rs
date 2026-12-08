@@ -36,8 +36,8 @@ impl SettingsUi {
             ui.horizontal_wrapped(|ui| {
                 if settings_folder_btn(ui, "Open .sqyre folder").clicked() {
                     match open_sqyre_dir() {
-                        Ok(()) => self.set_ok("Opened data folder."),
-                        Err(e) => self.set_err(format!(
+                        Ok(()) => self.status_banner.set_ok("Opened data folder."),
+                        Err(e) => self.status_banner.set_err(format!(
                             "Open folder failed: {}",
                             crate::widgets::status_banner::user_error_detail(&e)
                         )),
@@ -182,14 +182,14 @@ impl SettingsUi {
             Ok(path) => {
                 let keep = self.settings.data.backup_max_keep.max(1) as usize;
                 if let Err(e) = prune_backups(keep) {
-                    self.set_err(format!(
+                    self.status_banner.set_err(format!(
                         "Backup created but prune failed: {}",
                         crate::widgets::status_banner::user_error_detail(&e)
                     ));
                 }
                 self.note_backup_success(&path);
             }
-            Err(e) => self.set_err(format!(
+            Err(e) => self.status_banner.set_err(format!(
                 "Backup failed: {}",
                 crate::widgets::status_banner::user_error_detail(&e)
             )),
@@ -200,7 +200,7 @@ impl SettingsUi {
     /// keeps the same warning so diagnostics don't regress).
     pub fn note_backup_failure(&mut self, err: &str) {
         crate::log::warn(format_args!("automatic backup failed: {err}"));
-        self.set_err(format!(
+        self.status_banner.set_err(format!(
             "Automatic backup failed: {}",
             crate::widgets::status_banner::user_error_detail(err)
         ));
@@ -217,7 +217,7 @@ impl SettingsUi {
             .file_name()
             .and_then(|n| n.to_str())
             .unwrap_or("backup");
-        self.set_ok(format!("Backup saved: {name}"));
+        self.status_banner.set_ok(format!("Backup saved: {name}"));
     }
 
     /// Pick a backup zip; [`Self::apply_pick`] opens Settings on the restore confirm.
@@ -449,7 +449,7 @@ impl SettingsUi {
         catalog: &mut ProgramCatalog,
     ) {
         if let Err(e) = import_backup(&path, mode) {
-            self.set_err(format!(
+            self.status_banner.set_err(format!(
                 "Import failed: {}",
                 crate::widgets::status_banner::user_error_detail(&e)
             ));
@@ -499,7 +499,7 @@ impl SettingsUi {
     ) {
         if move_data && old_dir.exists() {
             if let Err(e) = move_dir(&old_dir, &new_dir) {
-                self.set_err(format!(
+                self.status_banner.set_err(format!(
                     "Move failed: {}",
                     crate::widgets::status_banner::user_error_detail(&e)
                 ));
@@ -537,7 +537,7 @@ impl SettingsUi {
                 *macros = list;
                 *catalog = cat;
                 self.reload_requested = true;
-                self.set_ok(ok_msg.to_string());
+                self.status_banner.set_ok(ok_msg.to_string());
             }
             Err(e) => {
                 *db = Database::default();
@@ -545,7 +545,7 @@ impl SettingsUi {
                 *catalog = ProgramCatalog::default();
                 crate::catalog_seed::seed_fresh_catalog(catalog);
                 self.reload_requested = true;
-                self.set_err(format!(
+                self.status_banner.set_err(format!(
                     "{err_context} but failed to load db.yaml: {}",
                     crate::widgets::status_banner::user_error_detail(&e)
                 ));

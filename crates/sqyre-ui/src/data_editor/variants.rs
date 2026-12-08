@@ -196,7 +196,7 @@ impl DataEditor {
 
     pub(crate) fn request_variant_pick(&mut self) {
         if self.nav.selected_program.is_none() || self.nav.selected_entity.is_none() {
-            self.set_err("Select an item first.");
+            self.status_banner.set_err("Select an item first.");
             return;
         }
         crate::host::get().pick_file(
@@ -218,7 +218,7 @@ impl DataEditor {
             self.nav.selected_program.clone(),
             self.nav.selected_entity.clone(),
         ) else {
-            self.set_err("Select an item first.");
+            self.status_banner.set_err("Select an item first.");
             return;
         };
         let existing = crate::icons::variants::variant_names(catalog, &prog, &item);
@@ -241,7 +241,7 @@ impl DataEditor {
             self.nav.selected_program.clone(),
             self.nav.selected_entity.clone(),
         ) else {
-            self.set_err("Select an item first.");
+            self.status_banner.set_err("Select an item first.");
             return;
         };
         match crate::icons::variants::add_variant(catalog, &prog, &item, name, source) {
@@ -253,7 +253,8 @@ impl DataEditor {
                 }
                 let target = format!("{prog}{PROGRAM_DELIMITER}{item}");
                 icons.invalidate_target(&target);
-                self.set_ok(format!("Added variant “{added}”."));
+                self.status_banner
+                    .set_ok(format!("Added variant “{added}”."));
 
                 crate::host::play_cue(&settings.sound, crate::host::SoundCue::Add);
             }
@@ -263,8 +264,8 @@ impl DataEditor {
                     source: source.to_path_buf(),
                 });
             }
-            Err(AddVariantError::Copy(e)) => self.set_err(e.to_string()),
-            Err(AddVariantError::Message(err)) => self.set_err(err),
+            Err(AddVariantError::Copy(e)) => self.status_banner.set_err(e.to_string()),
+            Err(AddVariantError::Message(err)) => self.status_banner.set_err(err),
         }
     }
 
@@ -290,9 +291,10 @@ impl DataEditor {
                 }
                 let target = format!("{prog}{PROGRAM_DELIMITER}{item}");
                 icons.invalidate_target(&target);
-                self.set_ok(format!("Overwrote variant “{variant}”."));
+                self.status_banner
+                    .set_ok(format!("Overwrote variant “{variant}”."));
             }
-            Err(e) => self.set_err(e.to_string()),
+            Err(e) => self.status_banner.set_err(e.to_string()),
         }
     }
 
@@ -311,11 +313,13 @@ impl DataEditor {
         };
         let names = crate::icons::variants::variant_names(catalog, &prog, &item);
         if names.len() <= 1 {
-            self.set_err("Cannot delete the last icon variant.");
+            self.status_banner
+                .set_err("Cannot delete the last icon variant.");
             return;
         }
         if variant == "Original" {
-            self.set_err("The 'Original' variant cannot be deleted.");
+            self.status_banner
+                .set_err("The 'Original' variant cannot be deleted.");
             return;
         }
         match crate::icons::variants::delete_variant(catalog, &prog, &item, variant) {
@@ -327,17 +331,18 @@ impl DataEditor {
                 }
                 let target = format!("{prog}{PROGRAM_DELIMITER}{item}");
                 icons.invalidate_target(&target);
-                self.set_ok(format!("Deleted variant “{variant}”."));
+                self.status_banner
+                    .set_ok(format!("Deleted variant “{variant}”."));
 
                 crate::host::play_cue(&settings.sound, crate::host::SoundCue::Delete);
             }
-            Err(e) => self.set_err(e.to_string()),
+            Err(e) => self.status_banner.set_err(e.to_string()),
         }
     }
 
     pub(crate) fn request_mask_image_pick(&mut self) {
         if self.nav.selected_program.is_none() || self.nav.selected_entity.is_none() {
-            self.set_err("Select a mask first.");
+            self.status_banner.set_err("Select a mask first.");
             return;
         }
         crate::host::get().pick_file(PickPurpose::MaskImage, "Upload mask image", None);
@@ -354,13 +359,13 @@ impl DataEditor {
             self.nav.selected_program.clone(),
             self.nav.selected_entity.clone(),
         ) else {
-            self.set_err("Select a mask first.");
+            self.status_banner.set_err("Select a mask first.");
             return;
         };
         let dest = catalog.mask_image_path(&prog, &mask);
         if let Some(parent) = dest.parent() {
             if let Err(e) = std::fs::create_dir_all(parent) {
-                self.set_err(format!(
+                self.status_banner.set_err(format!(
                     "create mask dir: {}",
                     crate::widgets::status_banner::user_error_detail(&e)
                 ));
@@ -372,9 +377,9 @@ impl DataEditor {
                 icons.invalidate_path(&dest);
                 crate::host::get().search_images_changed(&dest);
                 sqyre_persist::invalidate_icon_fs_cache_under(&dest);
-                self.set_ok("Uploaded mask image.");
+                self.status_banner.set_ok("Uploaded mask image.");
             }
-            Err(e) => self.set_err(e.to_string()),
+            Err(e) => self.status_banner.set_err(e.to_string()),
         }
     }
 
@@ -391,15 +396,17 @@ impl DataEditor {
                 icons.invalidate_path(&path);
                 crate::host::get().search_images_changed(&path);
                 sqyre_persist::invalidate_icon_fs_cache_under(&path);
-                self.set_ok("Removed mask image.");
+                self.status_banner.set_ok("Removed mask image.");
             }
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
                 icons.invalidate_path(&path);
                 crate::host::get().search_images_changed(&path);
                 sqyre_persist::invalidate_icon_fs_cache_under(&path);
-                self.set_ok("Removed mask image.");
+                self.status_banner.set_ok("Removed mask image.");
             }
-            Err(e) => self.set_err(format!("remove mask image: {e}")),
+            Err(e) => self
+                .status_banner
+                .set_err(format!("remove mask image: {e}")),
         }
     }
 
@@ -415,7 +422,8 @@ impl DataEditor {
         let (lx, ty, rx, by) = match catalog.resolve_search_area(coord, &macro_) {
             Ok(bounds) => bounds,
             Err(e) => {
-                self.set_err(format!("{}: {e}", self.nav.tab.label()));
+                self.status_banner
+                    .set_err(format!("{}: {e}", self.nav.tab.label()));
                 return false;
             }
         };
@@ -528,20 +536,21 @@ impl DataEditor {
     ) {
         if crate::host::get().has_capture() {
             if self.jobs.screen_cap_pending.is_some() {
-                self.set_ok(format!("{}: saving…", EditorTab::ScreenCap.label()));
+                self.status_banner
+                    .set_ok(format!("{}: saving…", EditorTab::ScreenCap.label()));
                 return;
             }
             let name = match self.screen_cap_name() {
                 Ok(n) => n,
                 Err(e) => {
-                    self.set_err(e.to_string());
+                    self.status_banner.set_err(e.to_string());
                     return;
                 }
             };
             let img = match self.screen_cap_preview_image(catalog, previews) {
                 Ok(img) => img,
                 Err(e) => {
-                    self.set_err(e.to_string());
+                    self.status_banner.set_err(e.to_string());
                     return;
                 }
             };
@@ -589,9 +598,10 @@ impl DataEditor {
                 let _ = tx.send(result);
             });
             self.jobs.screen_cap_pending = Some(result_rx);
-            self.set_ok(format!("{}: saving…", EditorTab::ScreenCap.label()));
+            self.status_banner
+                .set_ok(format!("{}: saving…", EditorTab::ScreenCap.label()));
         } else {
-            self.set_err(format!(
+            self.status_banner.set_err(format!(
                 "{} requires the desktop app.",
                 EditorTab::ScreenCap.label()
             ));
@@ -613,7 +623,7 @@ impl DataEditor {
                 ..
             } = env;
             let Some(prog) = self.nav.selected_program.clone() else {
-                self.set_err(format!(
+                self.status_banner.set_err(format!(
                     "{}: select a program for the new item.",
                     EditorTab::ScreenCap.label()
                 ));
@@ -622,7 +632,7 @@ impl DataEditor {
             let requested = match self.screen_cap_name() {
                 Ok(n) => n,
                 Err(e) => {
-                    self.set_err(e.to_string());
+                    self.status_banner.set_err(e.to_string());
                     return;
                 }
             };
@@ -631,13 +641,14 @@ impl DataEditor {
                 &self.drafts.rows,
                 &self.drafts.item.stack_max,
             ) {
-                self.set_err(format!("{}: {e}", EditorTab::ScreenCap.label()));
+                self.status_banner
+                    .set_err(format!("{}: {e}", EditorTab::ScreenCap.label()));
                 return;
             }
             let img = match self.screen_cap_preview_image(CatalogView::new(catalog), previews) {
                 Ok(img) => img,
                 Err(e) => {
-                    self.set_err(e.to_string());
+                    self.status_banner.set_err(e.to_string());
                     return;
                 }
             };
@@ -662,20 +673,22 @@ impl DataEditor {
                     }
                     icons.invalidate_target(&target);
                     if let Err(e) = self.persist(db, macros, catalog) {
-                        self.set_err(e.to_string());
+                        self.status_banner.set_err(e.to_string());
                     } else {
                         crate::host::play_cue(&settings.sound, crate::host::SoundCue::Add);
-                        self.set_ok(format!(
+                        self.status_banner.set_ok(format!(
                             "{}: created item “{name}” with Original from capture.",
                             EditorTab::ScreenCap.label()
                         ));
                         self.drafts.name = name;
                     }
                 }
-                Err(e) => self.set_err(format!("{}: {e}", EditorTab::ScreenCap.label())),
+                Err(e) => self
+                    .status_banner
+                    .set_err(format!("{}: {e}", EditorTab::ScreenCap.label())),
             }
         } else {
-            self.set_err(format!(
+            self.status_banner.set_err(format!(
                 "{} requires the desktop app.",
                 EditorTab::ScreenCap.label()
             ));
@@ -689,18 +702,19 @@ impl DataEditor {
         match rx.try_recv() {
             Ok(Ok(msg)) => {
                 self.jobs.screen_cap_pending = None;
-                self.set_ok(msg);
+                self.status_banner.set_ok(msg);
             }
             Ok(Err(e)) => {
                 self.jobs.screen_cap_pending = None;
-                self.set_err(e.to_string());
+                self.status_banner.set_err(e.to_string());
             }
             Err(TryRecvError::Empty) => {
                 ctx.request_repaint();
             }
             Err(TryRecvError::Disconnected) => {
                 self.jobs.screen_cap_pending = None;
-                self.set_err(format!("{}: capture failed", EditorTab::ScreenCap.label()));
+                self.status_banner
+                    .set_err(format!("{}: capture failed", EditorTab::ScreenCap.label()));
             }
         }
     }
@@ -719,7 +733,7 @@ impl DataEditor {
             use std::thread;
 
             if self.jobs.collection_capture_pending.is_some() {
-                self.set_ok("Search area: capturing…");
+                self.status_banner.set_ok("Search area: capturing…");
                 return Ok(());
             }
             let (path, left, top, right, bottom) = search_area_capture_job(catalog, program, name)?;
@@ -745,10 +759,11 @@ impl DataEditor {
             });
             self.jobs.collection_capture_pending =
                 Some(super::jobs::CollectionCapturePending { path, rx });
-            self.set_ok("Search area: capturing…");
+            self.status_banner.set_ok("Search area: capturing…");
             Ok(())
         } else {
-            self.set_err("Search area capture requires the desktop app.");
+            self.status_banner
+                .set_err("Search area capture requires the desktop app.");
             Ok(())
         }
     }
@@ -767,11 +782,11 @@ impl DataEditor {
         match pending.rx.try_recv() {
             Ok(Ok(())) => {
                 icons.invalidate_path(&pending.path);
-                self.set_ok("Search area image saved.");
+                self.status_banner.set_ok("Search area image saved.");
             }
             Ok(Err(e)) => {
                 let _ = catalog;
-                self.set_err(e.to_string());
+                self.status_banner.set_err(e.to_string());
             }
             Err(TryRecvError::Empty) => {
                 self.jobs.collection_capture_pending = Some(pending);
@@ -779,7 +794,7 @@ impl DataEditor {
             }
             Err(TryRecvError::Disconnected) => {
                 let _ = catalog;
-                self.set_err("Search area: capture failed");
+                self.status_banner.set_err("Search area: capture failed");
             }
         }
     }

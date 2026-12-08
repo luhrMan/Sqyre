@@ -914,7 +914,7 @@ impl crate::data_editor::DataEditor {
                     Ok(Err(e)) => {
                         self.match_check.pending = None;
                         self.match_check.settings.paused = true;
-                        self.set_err(format!(
+                        self.status_banner.set_err(format!(
                             "{}: {}",
                             EditorTab::MatchCheck.label(),
                             crate::widgets::status_banner::user_error_detail(&e)
@@ -926,7 +926,8 @@ impl crate::data_editor::DataEditor {
                     Err(std::sync::mpsc::TryRecvError::Disconnected) => {
                         self.match_check.pending = None;
                         self.match_check.settings.paused = true;
-                        self.set_err(format!("{}: match failed", EditorTab::MatchCheck.label()));
+                        self.status_banner
+                            .set_err(format!("{}: match failed", EditorTab::MatchCheck.label()));
                     }
                 }
             }

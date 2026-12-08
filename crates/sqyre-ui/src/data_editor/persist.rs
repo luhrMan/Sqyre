@@ -208,7 +208,7 @@ impl DataEditor {
             settings,
             ..
         } = env;
-        self.clear_status();
+        self.status_banner.clear();
         self.jobs.save_after_record = false;
         self.prefer_focused_program_for_new(CatalogView::new(catalog), settings);
         let created = match self.nav.tab {
@@ -289,7 +289,8 @@ impl DataEditor {
                     return;
                 };
                 if self.drafts.atlas.members.is_empty() {
-                    self.set_err("Add at least one search area or point to the atlas.");
+                    self.status_banner
+                        .set_err("Add at least one search area or point to the atlas.");
                     return;
                 }
                 let members = self.drafts.atlas.member_ids();
@@ -302,14 +303,14 @@ impl DataEditor {
                 .map(|()| "Created atlas.")
             }
             EditorTab::ScreenCap => {
-                self.set_err(format!(
+                self.status_banner.set_err(format!(
                     "Use Save on the {} tab to write the preview screenshot.",
                     EditorTab::ScreenCap.label()
                 ));
                 return;
             }
             EditorTab::MatchCheck => {
-                self.set_err(format!(
+                self.status_banner.set_err(format!(
                     "{} is read-only — select an item to probe.",
                     EditorTab::MatchCheck.label()
                 ));
@@ -352,7 +353,7 @@ impl DataEditor {
                 self.nav.selected_entity = Some(id);
                 self.load_form(CatalogView::new(catalog), settings);
                 if self.persist_overlay_settings(settings) {
-                    self.set_ok("Created overlay button.");
+                    self.status_banner.set_ok("Created overlay button.");
                     play_ui_add_sound(settings);
                 }
                 return;
@@ -361,25 +362,27 @@ impl DataEditor {
         match created {
             Ok(msg) => {
                 if let Err(e) = self.persist(db, macros, catalog) {
-                    self.set_err(e.to_string());
+                    self.status_banner.set_err(e.to_string());
                 } else {
                     play_ui_add_sound(settings);
                     match self.nav.tab {
                         EditorTab::Points if !screen_click.is_armed() => {
                             self.jobs.save_after_record = true;
                             screen_click.arm_point();
-                            self.set_ok(format!("{msg} Recording… left-click to capture X/Y."));
+                            self.status_banner
+                                .set_ok(format!("{msg} Recording… left-click to capture X/Y."));
                         }
                         EditorTab::SearchAreas if !screen_click.is_armed() => {
                             self.jobs.save_after_record = true;
                             screen_click.arm_search_area();
-                            self.set_ok(format!("{msg} Recording… click two corners."));
+                            self.status_banner
+                                .set_ok(format!("{msg} Recording… click two corners."));
                         }
-                        _ => self.set_ok(msg),
+                        _ => self.status_banner.set_ok(msg),
                     }
                 }
             }
-            Err(e) => self.set_err(e),
+            Err(e) => self.status_banner.set_err(e),
         }
     }
 
@@ -479,14 +482,14 @@ impl DataEditor {
             hotkey_tag_filters,
             ..
         } = env;
-        self.clear_status();
+        self.status_banner.clear();
         if matches!(self.nav.tab, EditorTab::Overlay) {
             self.apply_overlay_update(settings, overlay_ppp);
             return;
         }
         let new_name = self.drafts.name.trim().to_string();
         if let Err(e) = validate_entity_name(&new_name) {
-            self.set_err(format!("Invalid name: {e}"));
+            self.status_banner.set_err(format!("Invalid name: {e}"));
             return;
         }
 
@@ -592,7 +595,7 @@ impl DataEditor {
                     previews.invalidate_entity(&new_name);
                 }
                 if let Err(e) = self.persist(db, macros, catalog) {
-                    self.set_err(e.to_string());
+                    self.status_banner.set_err(e.to_string());
                 } else {
                     let overlay_ok =
                         !overlay_settings_dirty || self.persist_overlay_settings(settings);
@@ -600,14 +603,14 @@ impl DataEditor {
                     if overlay_ok {
                         let (msg, is_err) = status_with_fs_warn("Saved.", fs_warn);
                         if is_err {
-                            self.set_err(msg);
+                            self.status_banner.set_err(msg);
                         } else {
-                            self.set_ok(msg);
+                            self.status_banner.set_ok(msg);
                         }
                     }
                 }
             }
-            Err(e) => self.set_err(e.to_string()),
+            Err(e) => self.status_banner.set_err(e.to_string()),
         }
     }
 
@@ -829,13 +832,14 @@ impl DataEditor {
             settings,
             ..
         } = env;
-        self.clear_status();
+        self.status_banner.clear();
         if matches!(self.nav.tab, EditorTab::Overlay) {
             let Some(id) = self.nav.selected_entity.clone() else {
                 return;
             };
             if sqyre_persist::is_quick_access_hub_id(&id) {
-                self.set_err("The Quick Access hub cannot be deleted. Disable it instead.");
+                self.status_banner
+                    .set_err("The Quick Access hub cannot be deleted. Disable it instead.");
                 return;
             }
             settings.overlay.overlay_buttons.retain(|b| b.id != id);
@@ -845,7 +849,7 @@ impl DataEditor {
             self.nav.selected_entity = None;
             self.reset_overlay_form();
             if self.persist_overlay_settings(settings) {
-                self.set_ok("Deleted overlay button.");
+                self.status_banner.set_ok("Deleted overlay button.");
                 play_ui_delete_sound(settings);
             }
             return;
@@ -917,18 +921,18 @@ impl DataEditor {
                     }
                 }
                 if let Err(e) = self.persist(db, macros, catalog) {
-                    self.set_err(e.to_string());
+                    self.status_banner.set_err(e.to_string());
                 } else {
                     play_ui_delete_sound(settings);
                     let (msg, is_err) = status_with_fs_warn("Deleted.", fs_warn);
                     if is_err {
-                        self.set_err(msg);
+                        self.status_banner.set_err(msg);
                     } else {
-                        self.set_ok(msg);
+                        self.status_banner.set_ok(msg);
                     }
                 }
             }
-            Err(e) => self.set_err(e.to_string()),
+            Err(e) => self.status_banner.set_err(e.to_string()),
         }
     }
 

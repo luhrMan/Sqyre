@@ -5,6 +5,7 @@ use eframe::egui;
 use crate::SqyreApp;
 use sqyre_ui::layout::{PanelSlots, ShellPage};
 use sqyre_ui::settings::{PermissionsSection, SettingsServices};
+use sqyre_ui::widgets::status_banner::StatusBanner;
 
 /// Settings: search + sections left, section body center, right panel (empty
 /// for now — later advanced options for the basic settings).
@@ -17,6 +18,9 @@ impl ShellPage<SqyreApp> for SettingsShell {
             add_middle: Box::new(|ui, app| add_left(app, ui)),
             add_bottom: None,
         }
+    }
+    fn status<'s>(&self, app: &'s SqyreApp) -> Option<&'s StatusBanner> {
+        Some(&app.settings_ui.status_banner)
     }
     fn right(&self, _app: &SqyreApp) -> PanelSlots<'static, SqyreApp> {
         right_panel()

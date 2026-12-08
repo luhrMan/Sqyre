@@ -43,13 +43,13 @@ impl DataEditor {
     pub fn persist_overlay_settings(&mut self, settings: &mut UserSettings) -> bool {
         settings.clamp();
         if let Err(e) = settings.save_default() {
-            self.set_err(format!(
+            self.status_banner.set_err(format!(
                 "Failed to save overlay settings: {}",
                 crate::widgets::status_banner::user_error_detail(&e)
             ));
             false
         } else {
-            self.clear_status();
+            self.status_banner.clear();
             true
         }
     }
@@ -86,7 +86,8 @@ impl DataEditor {
 
     pub(crate) fn apply_overlay_update(&mut self, settings: &mut UserSettings, ppp: f32) {
         let Some(id) = self.nav.selected_entity.clone() else {
-            self.set_err("Select an overlay button first.");
+            self.status_banner
+                .set_err("Select an overlay button first.");
             return;
         };
         let hub = sqyre_persist::is_quick_access_hub_id(&id);
@@ -94,7 +95,7 @@ impl DataEditor {
             return;
         };
         if !hub && self.drafts.overlay.macro_name.trim().is_empty() {
-            self.set_err("Pick a macro.");
+            self.status_banner.set_err("Pick a macro.");
             return;
         }
         let Some(btn) = settings
@@ -103,7 +104,7 @@ impl DataEditor {
             .iter_mut()
             .find(|b| b.id == id)
         else {
-            self.set_err("Overlay button not found.");
+            self.status_banner.set_err("Overlay button not found.");
             return;
         };
         if hub {
@@ -144,7 +145,7 @@ impl DataEditor {
             self.drafts.overlay.apply_style_to_config(btn);
         }
         if self.persist_overlay_settings(settings) {
-            self.set_ok("Saved overlay button.");
+            self.status_banner.set_ok("Saved overlay button.");
         }
     }
 

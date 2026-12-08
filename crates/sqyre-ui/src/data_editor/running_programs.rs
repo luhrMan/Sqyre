@@ -165,7 +165,7 @@ impl DataEditor {
         if self.jobs.running_programs_pending.is_some() {
             return;
         }
-        self.clear_status();
+        self.status_banner.clear();
         let (tx, rx) = mpsc::channel();
         std::thread::spawn(move || {
             // Receiver dropped means the editor went away; nothing to report.
@@ -182,7 +182,7 @@ impl DataEditor {
             Ok(Ok(list)) => list,
             Ok(Err(e)) => {
                 self.jobs.running_programs_pending = None;
-                self.set_err(format!(
+                self.status_banner.set_err(format!(
                     "Could not list running programs: {}",
                     crate::widgets::status_banner::user_error_detail(&e)
                 ));
@@ -194,14 +194,15 @@ impl DataEditor {
             }
             Err(TryRecvError::Disconnected) => {
                 self.jobs.running_programs_pending = None;
-                self.set_err("Could not list running programs.");
+                self.status_banner
+                    .set_err("Could not list running programs.");
                 return;
             }
         };
         self.jobs.running_programs_pending = None;
         let plan = plan_running_programs(&windows, env.catalog);
         if plan.is_empty() {
-            self.set_ok("No new running programs to add.");
+            self.status_banner.set_ok("No new running programs to add.");
             return;
         }
         let mut added = 0usize;
@@ -236,16 +237,17 @@ impl DataEditor {
         }
         if added > 0 {
             if let Err(e) = self.persist(env.db, env.macros, env.catalog) {
-                self.set_err(e.to_string());
+                self.status_banner.set_err(e.to_string());
                 return;
             }
             play_ui_add_sound(env.settings);
         }
         let noun = if added == 1 { "program" } else { "programs" };
         if failed.is_empty() {
-            self.set_ok(format!("Added {added} running {noun}."));
+            self.status_banner
+                .set_ok(format!("Added {added} running {noun}."));
         } else {
-            self.set_err(format!(
+            self.status_banner.set_err(format!(
                 "Added {added} running {noun}. Failed: {}",
                 failed.join("; ")
             ));

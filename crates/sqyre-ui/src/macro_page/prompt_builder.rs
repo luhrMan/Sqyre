@@ -226,8 +226,6 @@ impl MacroPromptBuilderUi {
                 }
             });
         });
-
-        self.status.paint(ui);
     }
 }
 

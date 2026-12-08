@@ -8,6 +8,7 @@ use crate::SqyreApp;
 use sqyre_persist::CatalogView;
 use sqyre_ui::layout::{PanelSlots, ShellPage};
 use sqyre_ui::macro_page::list::{MacroListCtx, MacroListIntent, MacroListPanel, MacroListStatus};
+use sqyre_ui::widgets::status_banner::StatusBanner;
 
 /// The macro page: builder buttons left, macro tree (or a builder) center, one
 /// right payload (macro list, add action, variables).
@@ -19,6 +20,13 @@ impl ShellPage<SqyreApp> for MacroPageShell {
     }
     fn toolbar(&self, ui: &mut egui::Ui, app: &mut SqyreApp) {
         crate::app_shell::toolbar::app_top_row1_macro(app, ui);
+    }
+    fn status<'s>(&self, app: &'s SqyreApp) -> Option<&'s StatusBanner> {
+        match macro_center(app) {
+            MacroCenter::MacroTree => None,
+            MacroCenter::AiBuilder => Some(&app.macro_prompt_builder.status),
+            MacroCenter::YamlBuilder => Some(&app.macro_yaml_builder.status),
+        }
     }
     fn left(&self) -> PanelSlots<'static, SqyreApp> {
         PanelSlots::middle(|ui: &mut egui::Ui, app: &mut SqyreApp| add_left(app, ui))

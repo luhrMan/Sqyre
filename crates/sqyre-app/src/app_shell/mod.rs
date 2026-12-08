@@ -182,7 +182,12 @@ pub fn show_panels(app: &mut crate::SqyreApp, ui: &mut egui::Ui) {
         sqyre_ui::layout::ShellSlots {
             toolbar: sqyre_ui::layout::ToolbarSlots {
                 // page-specific middle of row 1 (permanents via sqyre_top_toolbar)
-                add_row1: Box::new(|ui, app| page.toolbar(ui, app)),
+                add_row1: Box::new(|ui, app| {
+                    page.toolbar(ui, app);
+                    if let Some(status) = page.status(app) {
+                        status.paint(ui);
+                    }
+                }),
                 // permanent brand (top-left)
                 add_brand: Box::new(|ui, app| {
                     crate::app_shell::toolbar::paint_brand_button(app, ui);
@@ -378,6 +383,47 @@ mod tests {
             .count();
         out.drop_without_applying_deltas();
         assert_eq!(filled, 1, "exactly one active tab is selected");
+    }
+
+    /// Top of the painted text `needle`, if any frame shape shows it.
+    fn text_top(shapes: &[egui::epaint::ClippedShape], needle: &str) -> Option<f32> {
+        shapes.iter().find_map(|clipped| match &clipped.shape {
+            egui::Shape::Text(t) if t.galley.text() == needle => Some(t.pos.y),
+            _ => None,
+        })
+    }
+
+    /// Every page's status line paints in toolbar row 1, not in the page body.
+    #[test]
+    fn page_status_paints_in_the_toolbar() {
+        for page in [Page::Settings, Page::DataEditor] {
+            let mut app = crate::SqyreApp::for_tests();
+            app.shell.navigate_to(page);
+            match page {
+                Page::Settings => app.settings_ui.status_banner.set_ok("Status here"),
+                _ => app.data_editor.status_banner.set_ok("Status here"),
+            }
+            let ctx = egui::Context::default();
+            sqyre_ui::theme::install_fonts(&ctx, Default::default());
+            sqyre_ui::theme::apply(&ctx);
+            let screen = egui::Rect::from_min_size(
+                egui::Pos2::ZERO,
+                egui::vec2(FIXTURE_WIN_W, FIXTURE_WIN_H),
+            );
+            let mut out = ctx.run_ui(
+                egui::RawInput {
+                    screen_rect: Some(screen),
+                    ..Default::default()
+                },
+                |ui| show_panels(&mut app, ui),
+            );
+            out.textures_delta.clear();
+            let top = text_top(&out.shapes, "Status here");
+            assert!(
+                top.is_some_and(|y| y < 40.0),
+                "{page:?} status not in toolbar row 1: {top:?}"
+            );
+        }
     }
 
     #[test]

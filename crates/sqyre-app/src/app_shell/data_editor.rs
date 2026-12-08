@@ -5,6 +5,7 @@ use eframe::egui;
 use super::Page;
 use crate::SqyreApp;
 use sqyre_ui::layout::{PanelSlots, ShellPage};
+use sqyre_ui::widgets::status_banner::StatusBanner;
 
 /// The Data Editor: model tabs left, form center, entities right.
 pub struct DataEditorShell;
@@ -12,6 +13,9 @@ pub struct DataEditorShell;
 impl ShellPage<SqyreApp> for DataEditorShell {
     fn toolbar(&self, ui: &mut egui::Ui, app: &mut SqyreApp) {
         crate::app_shell::toolbar::app_top_row1_data_editor(app, ui);
+    }
+    fn status<'s>(&self, app: &'s SqyreApp) -> Option<&'s StatusBanner> {
+        Some(&app.data_editor.status_banner)
     }
     fn left(&self) -> PanelSlots<'static, SqyreApp> {
         PanelSlots::middle(|ui: &mut egui::Ui, app: &mut SqyreApp| add_left(app, ui))

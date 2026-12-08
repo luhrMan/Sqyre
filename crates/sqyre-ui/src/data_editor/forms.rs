@@ -145,7 +145,7 @@ impl DataEditor {
         if clicks.record {
             self.jobs.save_after_record = false;
             arm(screen_click);
-            self.set_ok(recording_msg);
+            self.status_banner.set_ok(recording_msg);
         }
     }
 
@@ -250,7 +250,7 @@ impl DataEditor {
     }
 
     pub(crate) fn load_form(&mut self, catalog: CatalogView<'_>, settings: &UserSettings) {
-        self.clear_status();
+        self.status_banner.clear();
         form_state::load_tab(self.nav.tab, self, catalog, settings);
     }
 

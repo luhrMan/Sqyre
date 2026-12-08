@@ -192,6 +192,10 @@ pub trait ShellPage<A> {
     fn prepare(&self, _app: &mut A) {}
     /// Middle of toolbar row 1.
     fn toolbar(&self, _ui: &mut Ui, _app: &mut A) {}
+    /// The page's status line; the shell paints it after [`Self::toolbar`].
+    fn status<'s>(&self, _app: &'s A) -> Option<&'s crate::widgets::status_banner::StatusBanner> {
+        None
+    }
     /// Left panel top + middle (the shell owns its bottom bar).
     fn left(&self) -> PanelSlots<'static, A>;
     /// Right panel; every page keeps one.

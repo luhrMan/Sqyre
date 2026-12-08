@@ -464,7 +464,7 @@ impl SqyreApp {
         if !self.hotkey.screen_click.is_armed() {
             self.hotkey.screen_click.arm_search_area();
             self.data_editor
-                .set_ok("Screen Cap: click two corners to capture.");
+                .status_banner.set_ok("Screen Cap: click two corners to capture.");
         }
     }
 
