@@ -19,7 +19,6 @@ The shared top bar holds brand, macro name/tags, and window chrome. Primary navi
   `Test: crates/sqyre-app/src/app_shell/toolbar.rs::header_excludes_shell_navigation`
 - the one where the brand button paints → hit size matches `pair_row_height`
   `Test: crates/sqyre-app/src/app_shell/toolbar.rs::brand_button_matches_pair_row_height`
-- the one where a name/tag pair paints → `pair_row_height` matches the framed row
 - the one where the window is narrow → the macro name stays readable and tags wrap under it
   `Test: crates/sqyre-app/src/app_shell/toolbar.rs::narrow_header_shows_the_macro_name`
 - the one where the macro fails validation → the error icon sits left of the Name field

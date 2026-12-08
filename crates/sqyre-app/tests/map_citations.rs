@@ -1,5 +1,6 @@
 //! Enforce the Example Map contract (docs/examples/README.md):
-//! every `Test: path::fn` citation must point at a real `fn` in a real file.
+//! every `Test: path::fn` citation must point at a real `fn` in a real file,
+//! and every bullet under an `## Examples` heading must carry one.
 //!
 //! Citation form: `` `Test: <repo-relative-path>::<fn-name>` ``. `::` inside a
 //! test path (`...::tests::name`, `...::tests::sub::name`) is tolerated; the
@@ -101,6 +102,65 @@ fn every_example_test_citation_resolves() {
     assert!(
         problems.is_empty(),
         "broken Example Map test citations ({checked} checked):\n{}",
+        problems.join("\n")
+    );
+}
+
+/// Top-level bullets (`- ` at column 0) inside `## Examples` (and its `###`
+/// subsections, up to the next `## `) whose block has no `` `Test: `` citation.
+/// A block runs from its bullet to the next bullet, heading, or blank line.
+fn uncited_examples(text: &str) -> Vec<(usize, String)> {
+    let mut out = Vec::new();
+    let mut in_examples = false;
+    let mut open: Option<(usize, String, bool)> = None;
+    let close = |open: &mut Option<(usize, String, bool)>, out: &mut Vec<(usize, String)>| {
+        if let Some((lineno, bullet, false)) = open.take() {
+            out.push((lineno, bullet));
+        }
+    };
+    for (idx, line) in text.lines().enumerate() {
+        let is_heading = line.starts_with('#');
+        if is_heading || line.trim().is_empty() || line.starts_with("- ") {
+            close(&mut open, &mut out);
+        }
+        if line.starts_with("## ") {
+            in_examples = line.trim_end() == "## Examples";
+            continue;
+        }
+        if !in_examples || is_heading {
+            continue;
+        }
+        if line.starts_with("- ") {
+            open = Some((idx + 1, line.to_owned(), line.contains("`Test: ")));
+        } else if let Some((_, _, cited)) = open.as_mut() {
+            *cited |= line.contains("`Test: ");
+        }
+    }
+    close(&mut open, &mut out);
+    out
+}
+
+#[test]
+fn uncited_examples_finds_bullets_without_a_test() {
+    let text = "## Rules\n\n- a rule\n\n## Examples\n\n### Sub\n\n- cited\n  `Test: a.rs::f`\n- bare\n\n## Out of scope\n\n- other\n";
+    assert_eq!(uncited_examples(text), vec![(11, "- bare".to_owned())]);
+}
+
+#[test]
+fn every_example_cites_a_test() {
+    let root = repo_root();
+    let mut files = Vec::new();
+    collect_markdown(&root.join("docs/examples"), &mut files);
+    let mut problems = Vec::new();
+    for file in &files {
+        let text = fs::read_to_string(file).expect("read markdown");
+        for (lineno, bullet) in uncited_examples(&text) {
+            problems.push(format!("{}:{lineno}: {bullet}", file.display()));
+        }
+    }
+    assert!(
+        problems.is_empty(),
+        "Example Map examples without a `Test:` citation:\n{}",
         problems.join("\n")
     );
 }
