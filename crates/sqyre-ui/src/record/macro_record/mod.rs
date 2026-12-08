@@ -321,13 +321,14 @@ fn paint_review(review: &mut ReviewState, ui: MacroRecordShow<'_>) -> ReviewFram
             ui.label(
                 "Hover for view tip, middle-click or double-click to edit, right-click for Edit, Disable, or Delete. Copy and paste into a macro.",
             );
-            crate::layout::section_separator(ui);
 
             if !points.is_empty() {
-                crate::layout::heading_with_count(ui, "Temporary points", points.len());
-                ui.label(format!(
+                crate::layout::Section::new("Temporary points")
+                    .count(points.len())
+                    .header(ui);
+                ui.label(crate::text::caption(format!(
                     "Saved into program “{TEMPORARY_PROGRAM}” at the current resolution (replaced each recording). Enabled points are drawn on screen."
-                ));
+                )));
                 let points_h = (ui.available_height() * 0.28).clamp(96.0, 220.0);
                 let points_w = crate::layout::visible_width(ui);
                 crate::layout::show_dialog_scroll_mod(
@@ -403,11 +404,11 @@ fn paint_review(review: &mut ReviewState, ui: MacroRecordShow<'_>) -> ReviewFram
                 {
                     save_points = true;
                 }
-                crate::layout::section_separator(ui);
             }
 
-            let action_count = draft.root.children().len();
-            crate::layout::heading_with_count(ui, "Actions", action_count);
+            crate::layout::Section::new("Actions")
+                .count(draft.root.children().len())
+                .header(ui);
             // Leave room for Copy (+ status) so the list grows with the window.
             let footer_reserve = if status.is_set() { 60.0 } else { 40.0 };
             let actions_h = (ui.available_height() - footer_reserve)
