@@ -20,6 +20,8 @@
   `Test: crates/sqyre-ui/src/layout/scroll.rs::column_bound_scroll_does_not_expand_past_a_gap`
 - the one where a fill-row hosts TextEdit + trailing button → parent pane is not widened past its max  
   `Test: crates/sqyre-ui/src/layout/trailing.rs::fill_row_keeps_trailing_inside_pane_and_parent_unwidened`
+- the one where a list-choice option is longer than its popup → it truncates instead of widening the popup  
+  `Test: crates/sqyre-ui/src/widgets/list_choice.rs::rows_span_the_list_and_long_text_does_not_widen_it`
 - the one where a header row ends in a right-aligned tail → the tail sits at the row's right end and does not overlap the leading content  
   `Test: crates/sqyre-ui/src/layout/trailing.rs::align_right_packs_against_the_row_end`
 

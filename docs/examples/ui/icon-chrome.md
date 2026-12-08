@@ -9,6 +9,8 @@
 
 - the one where an icon button is at rest → no chrome fill until hover  
   `Test: crates/sqyre-ui/src/widgets/controls.rs::icon_button_chrome_only_on_hover`
+- the one where a list-choice row paints → it announces its label and whether it is the current choice  
+  `Test: crates/sqyre-ui/src/widgets/list_choice.rs::row_announces_selected_state_and_label`
 
 
 ## Out of scope

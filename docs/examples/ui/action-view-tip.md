@@ -37,7 +37,7 @@ Hover an action to read its view tip; click the action to pin that tip on screen
 - the one where Esc dismisses a pinned view tip  
   `Test: crates/sqyre-ui/src/action_tooltip/mod.rs::escape_dismisses_view_and_edit`
 - the one where the view tip scrolls at several UI scales → the scrollbar stays on the tip edge (one stroke inside the border)  
-- the one where tip geometry constants are defined → min width and pointer gaps come from shared floater / `SPACE_*` tokens  
+- the one where tip geometry constants are defined → min width comes from `FLOATER_MIN_COMPACT`; pointer gaps are named local constants  
   `Test: crates/sqyre-ui/src/action_tooltip/geom.rs::tip_geometry_uses_shared_tokens`
 
 ## Questions
