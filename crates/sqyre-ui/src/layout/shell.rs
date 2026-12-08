@@ -394,8 +394,8 @@ mod tests {
     use super::*;
 
     #[test]
-    fn side_frac_limits_are_10_percent_to_35_percent() {
-        assert!((MIN_SIDE_FRAC - 0.1).abs() < f32::EPSILON);
+    fn side_frac_limits_are_15_percent_to_35_percent() {
+        assert!((MIN_SIDE_FRAC - 0.15).abs() < f32::EPSILON);
         assert!((MAX_SIDE_FRAC - 0.35).abs() < f32::EPSILON);
     }
 

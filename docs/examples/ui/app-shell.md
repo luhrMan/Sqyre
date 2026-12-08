@@ -7,9 +7,9 @@ One shared push-panel shell (top toolbar, collapsible left nav, middle, collapsi
 ## Rules
 
 - Left and right sides are egui push panels; collapsing a side grows the middle; left/right share one `app_shell::show_side`.
-- Left and right are symmetric `egui::Panel::left/right(...).default_size(SIDE_DEFAULT_W).resizable(true).min_size(MIN_SIDE_FRAC).max_size(MAX_SIDE_FRAC).show_collapsible(...)`. `MIN_SIDE_FRAC`=0.1 / `MAX_SIDE_FRAC`=0.35 clamp panel width to 10%..35% of total available width (sqyre-lite); egui persists resize inside the parent; no app-level persisted width fraction; no `left_frac`, `app_shell_left_frac`, `main_right_split`, `data_editor_right_split`.
+- Left and right are symmetric `egui::Panel::left/right(...).default_size(SIDE_DEFAULT_W).resizable(true).min_size(MIN_SIDE_FRAC).max_size(MAX_SIDE_FRAC).show_collapsible(...)`. `MIN_SIDE_FRAC`=0.15 / `MAX_SIDE_FRAC`=0.35 clamp panel width to 15%..35% of total available width (sqyre-lite); egui persists resize inside the parent; no app-level persisted width fraction; no `left_frac`, `app_shell_left_frac`, `main_right_split`, `data_editor_right_split`.
   `Test: crates/sqyre-ui/src/layout/shell.rs::side_panel_width_clamps_to_max_frac_of_total`
-  `Test: crates/sqyre-ui/src/layout/shell.rs::side_frac_limits_are_10_percent_to_35_percent`
+  `Test: crates/sqyre-ui/src/layout/shell.rs::side_frac_limits_are_15_percent_to_35_percent`
 - A side panel's content shrinks with it: dragging a panel narrower re-lays its search row and list rows at the new width (labels elide, trailing counts stay inside the panel) instead of clipping the wider layout.
   `Test: crates/sqyre-ui/src/layout/list_view.rs::rows_shrink_with_their_pane`
 - Collapse/reopen controls live on the shared top bar's **bottom row** (`sqyre_ui::layout::sqyre_top_toolbar` panel toggles (app `app_shell` syncs + `persist_left_open`/`persist_right_open`); frameless, justified left/right); a collapsed side renders nothing (no strip). The right toggle has trailing space (not flush with the right edge).
