@@ -108,7 +108,7 @@ One shared push-panel shell (top toolbar, collapsible left nav, middle, collapsi
 
 ## Out of scope
 
-- Command palette ranking (see [command-palette.md](command-palette.md))
+- Command palette ranking (see [commands.md](commands.md))
 - Variables layout inside its view (see [variables-panel.md](variables-panel.md))
 - Header name/tag layout (see [main-header.md](main-header.md))
 - When persisted state is written (see [settings-preferences.md](settings-preferences.md))

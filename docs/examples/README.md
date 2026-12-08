@@ -55,8 +55,7 @@ Rules may stand without examples when the constraint is obvious. Every **Example
 | Image Search include / exclude items | [ui/image-search-targets.md](ui/image-search-targets.md) |
 | Action row drag grip / hit targets | [ui/action-row-drag.md](ui/action-row-drag.md) |
 | Drop in the empty space below the tree | [ui/action-tree-drop.md](ui/action-tree-drop.md) |
-| Command palette ranking / gates | [ui/command-palette.md](ui/command-palette.md) |
-| Shell command dispatch parity | [ui/shell-commands.md](ui/shell-commands.md) |
+| Commands: one dispatch path, palette ranking / gates | [ui/commands.md](ui/commands.md) |
 | Variables panel layout | [ui/variables-panel.md](ui/variables-panel.md) |
 | Permissions panel rows | [ui/permissions-panel.md](ui/permissions-panel.md) |
 | Action logs card grid | [ui/action-logs.md](ui/action-logs.md) |

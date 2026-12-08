@@ -26,4 +26,4 @@ When several macros share a chord, the chooser groups them and still starts over
 ## Out of scope
 
 - Chord recording UI (`chord_record`)
-- Palette open-macro commands (see [command-palette.md](command-palette.md))
+- Palette open-macro commands (see [commands.md](commands.md))
