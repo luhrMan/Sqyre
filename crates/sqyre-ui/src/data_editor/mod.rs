@@ -557,12 +557,8 @@ impl DataEditor {
         );
 
         let mut tag_submit = false;
-        let mut form_ui = ui.new_child(
-            egui::UiBuilder::new()
-                .max_rect(body_rect)
-                .layout(egui::Layout::top_down(egui::Align::Min)),
-        );
-        form_ui.set_clip_rect(body_rect.intersect(ui.clip_rect()));
+        let mut form_ui =
+            crate::layout::clipped_child(ui, body_rect, egui::Layout::top_down(egui::Align::Min));
         let content_w = form_ui.max_rect().width();
         crate::layout::show_dialog_scroll_mod(
             &mut form_ui,

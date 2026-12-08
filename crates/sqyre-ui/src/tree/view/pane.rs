@@ -107,12 +107,11 @@ pub(super) fn paint_tree_pane(
                 let tree_origin = ui.cursor().min;
                 let tree_max =
                     egui::Rect::from_min_size(tree_origin, egui::vec2(viewport_w, f32::INFINITY));
-                let mut tree_ui = ui.new_child(
-                    egui::UiBuilder::new()
-                        .max_rect(tree_max)
-                        .layout(egui::Layout::top_down(egui::Align::Min)),
+                let mut tree_ui = crate::layout::clipped_child(
+                    ui,
+                    tree_max,
+                    egui::Layout::top_down(egui::Align::Min),
                 );
-                tree_ui.set_clip_rect(tree_max.intersect(ui.clip_rect()));
                 tree_ui.set_max_width(viewport_w);
                 tree_ui.set_max_height(0.0);
                 // egui_ltreeview Hook indent clamps against an unnormalized clip rect

@@ -475,12 +475,8 @@ impl SettingsUi {
             self.active_section = visible_sections[0];
         }
 
-        let mut body_ui = ui.new_child(
-            egui::UiBuilder::new()
-                .max_rect(body_rect)
-                .layout(egui::Layout::top_down(egui::Align::Min)),
-        );
-        body_ui.set_clip_rect(body_rect.intersect(ui.clip_rect()));
+        let mut body_ui =
+            crate::layout::clipped_child(ui, body_rect, egui::Layout::top_down(egui::Align::Min));
         let content_w = body_ui.max_rect().width();
         crate::layout::show_dialog_scroll_mod(
             &mut body_ui,
@@ -510,12 +506,11 @@ impl SettingsUi {
         );
 
         if footer > 0.0 {
-            let mut footer_ui = ui.new_child(
-                egui::UiBuilder::new()
-                    .max_rect(footer_rect)
-                    .layout(egui::Layout::top_down(egui::Align::Min)),
+            let mut footer_ui = crate::layout::clipped_child(
+                ui,
+                footer_rect,
+                egui::Layout::top_down(egui::Align::Min),
             );
-            footer_ui.set_clip_rect(footer_rect.intersect(ui.clip_rect()));
             self.status_banner.paint(&mut footer_ui);
         }
 

@@ -376,12 +376,11 @@ pub(crate) fn paint_action_row(
                 ui.allocate_exact_size(Vec2::new(content_w, row_h), Sense::hover());
             // new_child (not scope_builder): clipped overflow must not expand the row width.
             {
-                let mut content = ui.new_child(
-                    egui::UiBuilder::new()
-                        .max_rect(content_rect)
-                        .layout(egui::Layout::right_to_left(egui::Align::Center)),
+                let mut content = crate::layout::clipped_child(
+                    ui,
+                    content_rect,
+                    egui::Layout::right_to_left(egui::Align::Center),
                 );
-                content.set_clip_rect(content_rect.intersect(ui.clip_rect()));
                 if visually_disabled {
                     content.set_opacity(DISABLED_ROW_OPACITY);
                 }

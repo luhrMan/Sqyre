@@ -84,6 +84,16 @@ pub(crate) fn visible_content_width(ui: &egui::Ui) -> f32 {
     (visible_width(ui) - floating_scrollbar_overlay_width(ui)).max(1.0)
 }
 
+/// Child Ui laid out in `rect` and clipped to it (within the parent's clip).
+///
+/// Use instead of `scope_builder` when overflow must neither paint outside
+/// `rect` nor grow the parent's min rect.
+pub(crate) fn clipped_child(ui: &mut egui::Ui, rect: egui::Rect, layout: egui::Layout) -> egui::Ui {
+    let mut child = ui.new_child(egui::UiBuilder::new().max_rect(rect).layout(layout));
+    child.set_clip_rect(rect.intersect(ui.clip_rect()));
+    child
+}
+
 /// Shrink this row's `max_width` so its right edge lands on the painted clip.
 ///
 /// `Layout::right_to_left` controls anchored at `max_rect().right()` can land

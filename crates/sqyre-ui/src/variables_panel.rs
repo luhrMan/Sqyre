@@ -589,12 +589,11 @@ mod tests {
             };
             let mut out = ctx.run_ui(input, |ui| {
                 let (rect, _) = ui.allocate_exact_size(ui.available_size(), egui::Sense::hover());
-                let mut host_ui = ui.new_child(
-                    egui::UiBuilder::new()
-                        .max_rect(rect)
-                        .layout(egui::Layout::top_down(egui::Align::Min)),
+                let mut host_ui = crate::layout::clipped_child(
+                    ui,
+                    rect,
+                    egui::Layout::top_down(egui::Align::Min),
                 );
-                host_ui.set_clip_rect(rect.intersect(ui.clip_rect()));
                 host = host_ui.max_rect();
                 let _ = panel.paint(&mut host_ui, Some(&mut macro_), true, &runtime, false);
             });

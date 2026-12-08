@@ -337,12 +337,11 @@ mod tests {
                 let body = egui::Rect::from_min_size(ui.max_rect().min, egui::vec2(841.0, 480.0));
                 let form =
                     egui::Rect::from_min_max(egui::pos2(body.min.x + 280.0, body.min.y), body.max);
-                let mut right = ui.new_child(
-                    egui::UiBuilder::new()
-                        .max_rect(form)
-                        .layout(egui::Layout::top_down(egui::Align::Min)),
+                let mut right = crate::layout::clipped_child(
+                    ui,
+                    form,
+                    egui::Layout::top_down(egui::Align::Min),
                 );
-                right.set_clip_rect(form.intersect(ui.clip_rect()));
                 let w = right.max_rect().width();
                 let h = right
                     .available_height()

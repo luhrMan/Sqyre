@@ -228,12 +228,7 @@ fn fill_resize_body(ui: &mut egui::Ui, add_body: impl FnOnce(&mut egui::Ui)) -> 
     let avail = ui.available_size();
     let size = egui::vec2(avail.x.min(cap.x).max(1.0), avail.y.min(cap.y).max(1.0));
     let (rect, resp) = ui.allocate_exact_size(size, egui::Sense::hover());
-    let mut body = ui.new_child(
-        egui::UiBuilder::new()
-            .max_rect(rect)
-            .layout(egui::Layout::top_down(egui::Align::Min)),
-    );
-    body.set_clip_rect(rect.intersect(ui.clip_rect()));
+    let mut body = super::clipped_child(ui, rect, egui::Layout::top_down(egui::Align::Min));
     body.set_max_size(rect.size());
     add_body(&mut body);
     resp

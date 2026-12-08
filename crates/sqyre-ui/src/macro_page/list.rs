@@ -310,12 +310,8 @@ impl MacroListPanel {
         let list_h = ui.available_height();
         let (list_rect, _) =
             ui.allocate_exact_size(egui::vec2(pane_w, list_h), egui::Sense::hover());
-        let mut list_ui = ui.new_child(
-            egui::UiBuilder::new()
-                .max_rect(list_rect)
-                .layout(egui::Layout::top_down(egui::Align::Min)),
-        );
-        list_ui.set_clip_rect(list_rect.intersect(ui.clip_rect()));
+        let mut list_ui =
+            crate::layout::clipped_child(ui, list_rect, egui::Layout::top_down(egui::Align::Min));
         let ui = &mut list_ui;
 
         if cx.macros.is_empty() {

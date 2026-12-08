@@ -44,6 +44,6 @@ pub use shell::{
     sqyre_main_page, sqyre_top_toolbar, PanelSlots, ShellPage, ShellSlots, ToolbarSlots,
 };
 pub(crate) use viewport::{
-    clamp_row_right_to_clip, visible_content_width, visible_height, visible_width,
+    clamp_row_right_to_clip, clipped_child, visible_content_width, visible_height, visible_width,
 };
 pub(crate) use wrap::{with_interact_height, wrap_unit, wrapped_row};
