@@ -23,11 +23,13 @@ pub(crate) enum HostCmd {
     /// Keep buttons above the Sqyre editor during relocate (same XWayland stack).
     /// Off while a foreign/game window has focus — MapRaised over fullscreen
     /// XWayland games latches a freeze on the next drag.
-    #[cfg_attr(
-        target_os = "windows",
-        expect(dead_code, reason = "Windows MacroOverlay does not send it yet")
-    )]
-    SetRelocateKeepAbove(bool),
+    SetRelocateKeepAbove(
+        #[cfg_attr(
+            target_os = "windows",
+            expect(dead_code, reason = "Win32 buttons are always topmost")
+        )]
+        bool,
+    ),
     /// Replace the image-gate found map Arc (poller recreate / late wire-up).
     SetVisibilityMap(Arc<Mutex<HashMap<String, bool>>>),
     /// egui context woken right after a click (busy UI / drain).
@@ -41,12 +43,12 @@ pub(crate) enum HostCmd {
     },
     #[cfg_attr(
         target_os = "windows",
-        expect(dead_code, reason = "Windows MacroOverlay does not send it yet")
+        expect(dead_code, reason = "the Windows host has no hotkey chooser yet")
     )]
     ShowChooser(HotkeyChooserSpec),
     #[cfg_attr(
         target_os = "windows",
-        expect(dead_code, reason = "Windows MacroOverlay does not send it yet")
+        expect(dead_code, reason = "the Windows host has no hotkey chooser yet")
     )]
     HideChooser,
     /// Unmap every button for a detection grab, then ack. `false` maps them again.
@@ -176,10 +178,6 @@ impl HostHandle {
         self.send(HostCmd::SetRelocateMode(enabled));
     }
 
-    #[cfg_attr(
-        target_os = "windows",
-        expect(dead_code, reason = "Windows MacroOverlay does not send it yet")
-    )]
     pub(crate) fn set_relocate_keep_above(&self, enabled: bool) {
         self.send(HostCmd::SetRelocateKeepAbove(enabled));
     }
@@ -202,7 +200,7 @@ impl HostHandle {
 
     #[cfg_attr(
         target_os = "windows",
-        expect(dead_code, reason = "Windows MacroOverlay does not send it yet")
+        expect(dead_code, reason = "the Windows host has no hotkey chooser yet")
     )]
     /// Returns false when the host thread is gone.
     pub(crate) fn show_chooser(&self, spec: HotkeyChooserSpec) -> bool {
@@ -211,7 +209,7 @@ impl HostHandle {
 
     #[cfg_attr(
         target_os = "windows",
-        expect(dead_code, reason = "Windows MacroOverlay does not send it yet")
+        expect(dead_code, reason = "the Windows host has no hotkey chooser yet")
     )]
     pub(crate) fn hide_chooser(&self) {
         self.send(HostCmd::HideChooser);

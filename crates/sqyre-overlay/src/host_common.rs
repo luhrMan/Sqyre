@@ -1,13 +1,9 @@
 //! OS-neutral overlay host DTOs and helpers shared by X11, Windows, and Wayland hosts.
 
 use crate::hub_fan::{hub_origin, is_hub_satellite_id, satellite_pos, HubFanState};
-use crate::ButtonFace;
-#[cfg(any(target_os = "linux", target_os = "windows"))]
-use crate::OverlayButtonContextAction;
-#[cfg(any(target_os = "linux", target_os = "windows"))]
+use crate::{ButtonFace, OverlayButtonContextAction};
 use parking_lot::Mutex;
 use std::collections::HashMap;
-#[cfg(any(target_os = "linux", target_os = "windows"))]
 use std::sync::{atomic::AtomicBool, Arc};
 
 /// Desired on-screen button (physical pixels, host desktop coordinates).
@@ -54,29 +50,50 @@ pub struct HotkeyChooserSpec {
 /// Queues and flags shared between the app and a native button host thread.
 ///
 /// Every field is an `Arc`, so a clone hands the host the same slots the app drains.
-#[cfg(any(target_os = "linux", target_os = "windows"))]
 #[derive(Clone)]
 pub(crate) struct HostQueues {
     /// Macro names queued by clicks; the app drains them on an egui frame.
+    /// `MacroOverlay` swaps in the app's queue before it starts a host.
+    #[cfg_attr(
+        not(any(target_os = "linux", target_os = "windows")),
+        expect(
+            dead_code,
+            reason = "only the Linux and Windows hosts queue clicks here"
+        )
+    )]
     pub pending: Arc<Mutex<Vec<String>>>,
     /// Positions committed by relocate drags.
     pub pending_moves: Arc<Mutex<Vec<OverlayButtonMove>>>,
     /// Name of the macro the worker is running (busy and press-to-stop).
     pub running_macro: Arc<Mutex<Option<String>>>,
     /// Outcome of the native hotkey chooser.
-    #[cfg_attr(
-        target_os = "windows",
-        expect(dead_code, reason = "the Windows host has no hotkey chooser yet")
-    )]
     pub pending_chooser: Arc<Mutex<Option<HotkeyChooserResult>>>,
     /// Context-menu picks (Open settings / Disable).
     pub pending_context: Arc<Mutex<Vec<OverlayButtonContextAction>>>,
     /// Image-gate found map (id → show). The app may swap in a new Arc.
     pub visibility: Arc<Mutex<HashMap<String, bool>>>,
     /// Worker stop flag. A press during a run calls it without waiting for egui.
+    #[cfg(any(target_os = "linux", target_os = "windows"))]
     pub run_stop: Arc<Mutex<sqyre_hotkeys::StopFlag>>,
     /// When true, a press while a macro is running requests stop.
     pub press_stops: Arc<AtomicBool>,
+}
+
+impl HostQueues {
+    /// Fresh empty slots; press-to-stop starts on.
+    pub fn new() -> Self {
+        Self {
+            pending: Arc::default(),
+            pending_moves: Arc::default(),
+            running_macro: Arc::default(),
+            pending_chooser: Arc::default(),
+            pending_context: Arc::default(),
+            visibility: Arc::default(),
+            #[cfg(any(target_os = "linux", target_os = "windows"))]
+            run_stop: Arc::new(Mutex::new(sqyre_hotkeys::StopFlag::new())),
+            press_stops: Arc::new(AtomicBool::new(true)),
+        }
+    }
 }
 
 /// What a spec update changed, for the minimal repaint/reshape path.

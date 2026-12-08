@@ -41,11 +41,11 @@ use crate::focus_gate::{
     keep_focus_gated_button, suppress_over_sqyre, FocusSlot,
 };
 
-use crate::host_common::HotkeyChooserResult;
 #[cfg(target_os = "linux")]
 use crate::host_common::HotkeyChooserSpec;
 #[cfg(any(target_os = "linux", target_os = "windows"))]
-use crate::host_common::{HostQueues, OverlayButtonSpec};
+use crate::host_common::OverlayButtonSpec;
+use crate::host_common::{HostQueues, HotkeyChooserResult};
 #[cfg(any(target_os = "linux", target_os = "windows"))]
 use crate::host_handle::{HostHandle, HostStartError};
 
@@ -54,28 +54,25 @@ pub use crate::host_common::OverlayButtonMove;
 const FOCUS_POLL: Duration = Duration::from_millis(500);
 const FOCUS_ERR_LOG_EVERY: Duration = Duration::from_secs(5);
 
-/// Draws enabled overlay buttons; Linux uses a native host thread.
+/// Draws enabled overlay buttons; Linux and Windows use a native host thread.
 pub struct MacroOverlay {
     focus_slot: Arc<Mutex<FocusSlot>>,
     focus_poller: Mutex<Option<(Arc<AtomicBool>, JoinHandle<()>)>>,
     last_focus_err_log: Option<Instant>,
     last_sync_sig: Option<(usize, bool, bool, usize, usize, bool, bool)>,
-    /// Shared with the Linux host + run worker so busy does not wait on egui frames.
-    running_macro: Arc<Mutex<Option<String>>>,
-    #[cfg(target_os = "linux")]
-    linux_host: Option<HostHandle>,
-    #[cfg(target_os = "linux")]
+    /// Slots shared with the native host thread and the run worker, so clicks,
+    /// busy, and stop do not wait on egui frames.
+    queues: HostQueues,
+    #[cfg(any(target_os = "linux", target_os = "windows"))]
+    host: Option<HostHandle>,
+    #[cfg(any(target_os = "linux", target_os = "windows"))]
     wake_sent: bool,
-    #[cfg(target_os = "linux")]
-    last_native_specs: Option<Vec<OverlayButtonSpec>>,
-    #[cfg(target_os = "linux")]
-    pending_moves: Arc<Mutex<Vec<OverlayButtonMove>>>,
-    #[cfg(target_os = "linux")]
-    pending_chooser: Arc<Mutex<Option<HotkeyChooserResult>>>,
-    #[cfg(target_os = "linux")]
+    #[cfg(any(target_os = "linux", target_os = "windows"))]
+    last_specs: Option<Vec<OverlayButtonSpec>>,
+    #[cfg(any(target_os = "linux", target_os = "windows"))]
     last_relocate: Option<bool>,
-    /// Last [`LinuxButtonHost::set_relocate_keep_above`] value sent (dedupe).
-    #[cfg(target_os = "linux")]
+    /// Last [`HostHandle::set_relocate_keep_above`] value sent (dedupe).
+    #[cfg(any(target_os = "linux", target_os = "windows"))]
     last_keep_above: Option<bool>,
     /// Hub satellites accept presses (fan fully open).
     #[cfg(any(target_os = "linux", target_os = "windows"))]
@@ -92,34 +89,10 @@ pub struct MacroOverlay {
     /// Last expanded value the host acknowledged (dedupe / late host wire-up).
     #[cfg(any(target_os = "linux", target_os = "windows"))]
     last_hub_fan_expanded: Option<bool>,
-    /// Same [`sqyre_hotkeys::StopFlag`] the worker polls. A press during a run
-    /// calls it directly so stop does not wait for an egui frame.
-    #[cfg(any(target_os = "linux", target_os = "windows"))]
-    run_stop: Arc<Mutex<sqyre_hotkeys::StopFlag>>,
-    /// When true, a press while a macro is running requests stop.
-    #[cfg(any(target_os = "linux", target_os = "android", target_os = "windows"))]
-    press_stops: Arc<AtomicBool>,
     /// When false, hide buttons once Sqyre has been the front window.
     show_over_sqyre: bool,
     #[cfg(target_os = "android")]
     android_host: Option<crate::android_buttons::AndroidButtonHost>,
-    #[cfg(target_os = "android")]
-    pending_moves: Arc<Mutex<Vec<OverlayButtonMove>>>,
-    #[cfg(target_os = "windows")]
-    win_host: Option<HostHandle>,
-    #[cfg(target_os = "windows")]
-    wake_sent: bool,
-    #[cfg(target_os = "windows")]
-    last_win_specs: Option<Vec<OverlayButtonSpec>>,
-    #[cfg(target_os = "windows")]
-    last_relocate: Option<bool>,
-    #[cfg(target_os = "windows")]
-    pending_moves: Arc<Mutex<Vec<OverlayButtonMove>>>,
-    /// Image-gate found map shared with the native button host.
-    visibility: Arc<Mutex<HashMap<String, bool>>>,
-    /// Right-click / long-press menu picks (Open settings / Disable).
-    #[cfg(any(target_os = "linux", target_os = "android", target_os = "windows"))]
-    pending_context: Arc<Mutex<Vec<crate::OverlayButtonContextAction>>>,
 }
 
 impl Default for MacroOverlay {
@@ -131,16 +104,12 @@ impl Default for MacroOverlay {
 impl Drop for MacroOverlay {
     fn drop(&mut self) {
         self.stop_focus_poller();
-        #[cfg(target_os = "linux")]
-        if let Some(host) = self.linux_host.take() {
+        #[cfg(any(target_os = "linux", target_os = "windows"))]
+        if let Some(host) = self.host.take() {
             host.shutdown();
         }
         #[cfg(target_os = "android")]
         if let Some(host) = self.android_host.take() {
-            host.shutdown();
-        }
-        #[cfg(target_os = "windows")]
-        if let Some(host) = self.win_host.take() {
             host.shutdown();
         }
     }
@@ -155,20 +124,16 @@ impl MacroOverlay {
             focus_poller: Mutex::new(None),
             last_focus_err_log: None,
             last_sync_sig: None,
-            running_macro: Arc::new(Mutex::new(None)),
-            #[cfg(target_os = "linux")]
-            linux_host: None,
-            #[cfg(target_os = "linux")]
+            queues: HostQueues::new(),
+            #[cfg(any(target_os = "linux", target_os = "windows"))]
+            host: None,
+            #[cfg(any(target_os = "linux", target_os = "windows"))]
             wake_sent: false,
-            #[cfg(target_os = "linux")]
-            last_native_specs: None,
-            #[cfg(target_os = "linux")]
-            pending_moves: Arc::new(Mutex::new(Vec::new())),
-            #[cfg(target_os = "linux")]
-            pending_chooser: Arc::new(Mutex::new(None)),
-            #[cfg(target_os = "linux")]
+            #[cfg(any(target_os = "linux", target_os = "windows"))]
+            last_specs: None,
+            #[cfg(any(target_os = "linux", target_os = "windows"))]
             last_relocate: None,
-            #[cfg(target_os = "linux")]
+            #[cfg(any(target_os = "linux", target_os = "windows"))]
             last_keep_above: None,
             #[cfg(any(target_os = "linux", target_os = "windows"))]
             hub_fan_interactive: false,
@@ -180,53 +145,20 @@ impl MacroOverlay {
             hub_fan_expanded: false,
             #[cfg(any(target_os = "linux", target_os = "windows"))]
             last_hub_fan_expanded: None,
-            #[cfg(any(target_os = "linux", target_os = "windows"))]
-            run_stop: Arc::new(Mutex::new(sqyre_hotkeys::StopFlag::new())),
-            #[cfg(any(target_os = "linux", target_os = "android", target_os = "windows"))]
-            press_stops: Arc::new(AtomicBool::new(true)),
             show_over_sqyre: false,
             #[cfg(target_os = "android")]
             android_host: None,
-            #[cfg(target_os = "android")]
-            pending_moves: Arc::new(Mutex::new(Vec::new())),
-            #[cfg(target_os = "windows")]
-            win_host: None,
-            #[cfg(target_os = "windows")]
-            wake_sent: false,
-            #[cfg(target_os = "windows")]
-            last_win_specs: None,
-            #[cfg(target_os = "windows")]
-            last_relocate: None,
-            #[cfg(target_os = "windows")]
-            pending_moves: Arc::new(Mutex::new(Vec::new())),
-            visibility: Arc::new(Mutex::new(HashMap::new())),
-            #[cfg(any(target_os = "linux", target_os = "android", target_os = "windows"))]
-            pending_context: Arc::new(Mutex::new(Vec::new())),
         }
     }
 
     /// Context-menu picks from native overlay hosts (Open settings / Disable).
     pub fn drain_context_actions(&self) -> Vec<crate::OverlayButtonContextAction> {
-        #[cfg(any(target_os = "linux", target_os = "android", target_os = "windows"))]
-        {
-            std::mem::take(&mut *self.pending_context.lock())
-        }
-        #[cfg(not(any(target_os = "linux", target_os = "android", target_os = "windows")))]
-        {
-            Vec::new()
-        }
+        std::mem::take(&mut *self.queues.pending_context.lock())
     }
 
     /// Positions committed by drag-relocate while the Overlay editor tab is open.
     pub fn drain_moves(&self) -> Vec<OverlayButtonMove> {
-        #[cfg(any(target_os = "linux", target_os = "android", target_os = "windows"))]
-        {
-            std::mem::take(&mut *self.pending_moves.lock())
-        }
-        #[cfg(not(any(target_os = "linux", target_os = "android", target_os = "windows")))]
-        {
-            Vec::new()
-        }
+        std::mem::take(&mut *self.queues.pending_moves.lock())
     }
 
     /// Show a native X11 near-cursor macro picker (Linux). No-op elsewhere.
@@ -241,15 +173,12 @@ impl MacroOverlay {
     ) -> bool {
         #[cfg(target_os = "linux")]
         {
-            self.ensure_linux_host(pending_macros);
-            let Some(host) = &self.linux_host else {
+            self.ensure_host(pending_macros);
+            self.send_wake(ctx);
+            let Some(host) = &self.host else {
                 return false;
             };
-            if !self.wake_sent {
-                host.set_wake(ctx.clone());
-                self.wake_sent = true;
-            }
-            *self.pending_chooser.lock() = None;
+            *self.queues.pending_chooser.lock() = None;
             host.show_chooser(HotkeyChooserSpec {
                 title: title.into(),
                 names,
@@ -266,37 +195,29 @@ impl MacroOverlay {
 
     pub fn hide_hotkey_chooser(&self) {
         #[cfg(target_os = "linux")]
-        if let Some(host) = &self.linux_host {
+        if let Some(host) = &self.host {
             host.hide_chooser();
         }
     }
 
     pub fn take_hotkey_chooser_result(&self) -> Option<HotkeyChooserResult> {
-        #[cfg(target_os = "linux")]
-        {
-            self.pending_chooser.lock().take()
-        }
-        #[cfg(not(target_os = "linux"))]
-        {
-            None
-        }
+        self.queues.pending_chooser.lock().take()
     }
 
-    /// Shared slot for the running macro name (X11 host polls this for busy).
+    /// Shared slot for the running macro name (native hosts poll this for busy).
     pub fn running_macro_slot(&self) -> Arc<Mutex<Option<String>>> {
-        Arc::clone(&self.running_macro)
+        Arc::clone(&self.queues.running_macro)
     }
 
     /// Install the worker's stop flag. Later presses during a run call it on the host thread.
     #[cfg(any(target_os = "linux", target_os = "windows"))]
     pub fn set_run_stop(&self, stop: sqyre_hotkeys::StopFlag) {
-        *self.run_stop.lock() = stop;
+        *self.queues.run_stop.lock() = stop;
     }
 
     /// While a macro is running, a button press requests stop when `enabled`.
-    #[cfg(any(target_os = "linux", target_os = "android", target_os = "windows"))]
     pub fn set_press_stops_run(&self, enabled: bool) {
-        self.press_stops.store(enabled, Ordering::Relaxed);
+        self.queues.press_stops.store(enabled, Ordering::Relaxed);
     }
 
     /// Keep overlay buttons visible while the Sqyre window is in front.
@@ -304,39 +225,35 @@ impl MacroOverlay {
         self.show_over_sqyre = enabled;
     }
 
-    /// Shared image-gate found map (X11 host maps/unmaps without waiting for ROOT).
+    /// Shared image-gate found map (the native host maps/unmaps without waiting for ROOT).
     ///
-    /// If the X11 host is already running, forwards the new Arc so map/unmap cannot
+    /// If the host is already running, forwards the new Arc so map/unmap cannot
     /// keep reading a stale empty map after the poller is replaced.
     pub fn set_visibility_map(&mut self, map: Arc<Mutex<HashMap<String, bool>>>) {
-        if Arc::ptr_eq(&self.visibility, &map) {
+        if Arc::ptr_eq(&self.queues.visibility, &map) {
             return;
         }
-        self.visibility = Arc::clone(&map);
-        #[cfg(target_os = "linux")]
-        if let Some(host) = &self.linux_host {
+        self.queues.visibility = Arc::clone(&map);
+        #[cfg(any(target_os = "linux", target_os = "windows"))]
+        if let Some(host) = &self.host {
             host.set_visibility_map(map);
         }
         #[cfg(target_os = "android")]
         if let Some(host) = &self.android_host {
             host.set_visibility_map(map);
         }
-        #[cfg(target_os = "windows")]
-        if let Some(host) = &self.win_host {
-            host.set_visibility_map(map);
-        }
     }
 
     /// Enable/disable drag-to-relocate (move cursor + no macro enqueue on click).
     pub fn set_relocate_mode(&mut self, enabled: bool) {
-        #[cfg(target_os = "linux")]
+        #[cfg(any(target_os = "linux", target_os = "windows"))]
         {
             if self.last_relocate == Some(enabled) {
                 return;
             }
             // Only record the mode once the host accepted it — otherwise a pre-host
-            // call could skip the real SetRelocateMode after ensure_linux_host.
-            if let Some(host) = &self.linux_host {
+            // call could skip the real SetRelocateMode after ensure_host.
+            if let Some(host) = &self.host {
                 host.set_relocate_mode(enabled);
                 self.last_relocate = Some(enabled);
                 if !enabled {
@@ -348,16 +265,6 @@ impl MacroOverlay {
         if let Some(host) = &self.android_host {
             host.set_relocate(enabled);
         }
-        #[cfg(target_os = "windows")]
-        {
-            if self.last_relocate == Some(enabled) {
-                return;
-            }
-            if let Some(host) = &self.win_host {
-                host.set_relocate_mode(enabled);
-                self.last_relocate = Some(enabled);
-            }
-        }
         #[cfg(not(any(target_os = "linux", target_os = "android", target_os = "windows")))]
         {
             let _ = enabled;
@@ -365,12 +272,12 @@ impl MacroOverlay {
     }
 
     /// Keep OR buttons above the Sqyre editor during relocate (XWayland stack).
-    #[cfg(target_os = "linux")]
+    #[cfg(any(target_os = "linux", target_os = "windows"))]
     fn set_relocate_keep_above(&mut self, enabled: bool) {
         if self.last_keep_above == Some(enabled) {
             return;
         }
-        if let Some(host) = &self.linux_host {
+        if let Some(host) = &self.host {
             host.set_relocate_keep_above(enabled);
             self.last_keep_above = Some(enabled);
         }
@@ -383,15 +290,8 @@ impl MacroOverlay {
             return;
         }
         self.hub_fan_interactive = enabled;
-        // Force the next sync to rebuild specs so ShapeInput updates.
-        #[cfg(target_os = "linux")]
-        {
-            self.last_native_specs = None;
-        }
-        #[cfg(target_os = "windows")]
-        {
-            self.last_win_specs = None;
-        }
+        // Force the next sync to rebuild specs so hit input updates.
+        self.last_specs = None;
     }
 
     /// Listen for a global left-press outside hub chrome and collapse the fan.
@@ -401,13 +301,7 @@ impl MacroOverlay {
             return;
         }
         self.hub_fan_dismiss = enabled;
-        #[cfg(target_os = "linux")]
-        if let Some(host) = &self.linux_host {
-            host.set_hub_fan_dismiss(enabled);
-            self.last_hub_fan_dismiss = Some(enabled);
-        }
-        #[cfg(target_os = "windows")]
-        if let Some(host) = &self.win_host {
+        if let Some(host) = &self.host {
             host.set_hub_fan_dismiss(enabled);
             self.last_hub_fan_dismiss = Some(enabled);
         }
@@ -415,7 +309,7 @@ impl MacroOverlay {
 
     /// Drive hub fan expand/collapse on the overlay host clock.
     ///
-    /// `snap` skips travel (Overlay editor / recording). The host MoveResizes
+    /// `snap` skips travel (Overlay editor / recording). The host moves
     /// satellites itself so travel stays smooth while the egui window is
     /// backgrounded.
     #[cfg(any(target_os = "linux", target_os = "windows"))]
@@ -425,13 +319,7 @@ impl MacroOverlay {
         if !send {
             return;
         }
-        #[cfg(target_os = "linux")]
-        if let Some(host) = &self.linux_host {
-            host.set_hub_fan(expanded, snap);
-            self.last_hub_fan_expanded = Some(expanded);
-        }
-        #[cfg(target_os = "windows")]
-        if let Some(host) = &self.win_host {
+        if let Some(host) = &self.host {
             host.set_hub_fan(expanded, snap);
             self.last_hub_fan_expanded = Some(expanded);
         }
@@ -470,23 +358,16 @@ impl MacroOverlay {
             .any(|b| b.enabled && !b.macro_name.trim().is_empty());
         if preview.is_none() && !any_enabled && !hub_enabled {
             self.stop_focus_poller();
-            #[cfg(target_os = "linux")]
+            #[cfg(any(target_os = "linux", target_os = "windows"))]
             {
-                if let Some(host) = &self.linux_host {
+                if let Some(host) = &self.host {
                     host.set_buttons(Vec::new());
                 }
-                self.last_native_specs = Some(Vec::new());
+                self.last_specs = Some(Vec::new());
             }
             #[cfg(target_os = "android")]
             if let Some(host) = self.android_host.take() {
                 host.shutdown();
-            }
-            #[cfg(target_os = "windows")]
-            {
-                if let Some(host) = &self.win_host {
-                    host.set_buttons(Vec::new());
-                }
-                self.last_win_specs = Some(Vec::new());
             }
             self.set_relocate_mode(false);
             return;
@@ -594,10 +475,10 @@ impl MacroOverlay {
             ));
         }
 
-        #[cfg(target_os = "linux")]
+        #[cfg(any(target_os = "linux", target_os = "windows"))]
         {
-            self.ensure_linux_host(pending_macros);
-            // keep_above before relocate_mode so the first map uses MapRaised.
+            self.ensure_host(pending_macros);
+            // keep_above before relocate_mode so the first X11 map uses MapRaised.
             if relocate {
                 self.set_relocate_keep_above(keep_above);
                 self.set_relocate_mode(true);
@@ -605,11 +486,8 @@ impl MacroOverlay {
                 self.set_relocate_mode(false);
                 self.set_relocate_keep_above(false);
             }
-            if let Some(host) = &self.linux_host {
-                if !self.wake_sent {
-                    host.set_wake(ctx.clone());
-                    self.wake_sent = true;
-                }
+            self.send_wake(ctx);
+            if let Some(host) = &self.host {
                 let native: Vec<OverlayButtonSpec> = specs
                     .iter()
                     .map(|d| {
@@ -631,9 +509,9 @@ impl MacroOverlay {
                     host.set_hub_fan(self.hub_fan_expanded, false);
                     self.last_hub_fan_expanded = Some(self.hub_fan_expanded);
                 }
-                if self.last_native_specs.as_ref() != Some(&native) {
+                if self.last_specs.as_ref() != Some(&native) {
                     host.set_buttons(native.clone());
-                    self.last_native_specs = Some(native);
+                    self.last_specs = Some(native);
                 }
                 // Host may have been created after the first dismiss flag was set.
                 if self.last_hub_fan_dismiss != Some(self.hub_fan_dismiss) {
@@ -649,117 +527,51 @@ impl MacroOverlay {
             self.sync_android(ctx, buttons, preview, hub_buttons, catalog, relocate);
         }
 
-        #[cfg(target_os = "windows")]
-        {
-            let _ = keep_above;
-            self.ensure_win_host(pending_macros);
-            self.set_relocate_mode(relocate);
-            if let Some(host) = &self.win_host {
-                if !self.wake_sent {
-                    host.set_wake(ctx.clone());
-                    self.wake_sent = true;
-                }
-                let native: Vec<OverlayButtonSpec> = specs
-                    .iter()
-                    .map(|d| {
-                        let mut spec = win_spec_from_config(
-                            &d.cfg,
-                            d.busy,
-                            ctx.pixels_per_point(),
-                            self.hub_fan_interactive,
-                        );
-                        if relocate || preview_id == Some(spec.id.as_str()) {
-                            spec.visibility_gated = false;
-                        }
-                        spec
-                    })
-                    .collect();
-                if self.last_hub_fan_expanded != Some(self.hub_fan_expanded) {
-                    host.set_hub_fan(self.hub_fan_expanded, false);
-                    self.last_hub_fan_expanded = Some(self.hub_fan_expanded);
-                }
-                if self.last_win_specs.as_ref() != Some(&native) {
-                    host.set_buttons(native.clone());
-                    self.last_win_specs = Some(native);
-                }
-                if self.last_hub_fan_dismiss != Some(self.hub_fan_dismiss) {
-                    host.set_hub_fan_dismiss(self.hub_fan_dismiss);
-                    self.last_hub_fan_dismiss = Some(self.hub_fan_dismiss);
-                }
-            }
-        }
-
         #[cfg(not(any(target_os = "linux", target_os = "android", target_os = "windows")))]
         {
             let _ = (ctx, pending_macros, specs, catalog, relocate, keep_above);
         }
     }
 
-    #[cfg(target_os = "windows")]
-    fn ensure_win_host(&mut self, pending: &Arc<Mutex<Vec<String>>>) {
-        if self.win_host.is_some() {
+    /// Start the native host on first use with the app's click queue.
+    #[cfg(any(target_os = "linux", target_os = "windows"))]
+    fn ensure_host(&mut self, pending: &Arc<Mutex<Vec<String>>>) {
+        if self.host.is_some() {
             return;
         }
-        let started = crate::win_buttons::start(HostQueues {
-            pending: Arc::clone(pending),
-            pending_moves: Arc::clone(&self.pending_moves),
-            running_macro: Arc::clone(&self.running_macro),
-            pending_chooser: Arc::default(),
-            pending_context: Arc::clone(&self.pending_context),
-            visibility: Arc::clone(&self.visibility),
-            run_stop: Arc::clone(&self.run_stop),
-            press_stops: Arc::clone(&self.press_stops),
-        });
+        self.queues.pending = Arc::clone(pending);
+        #[cfg(target_os = "linux")]
+        let started = crate::linux_host::start(self.queues.clone());
+        #[cfg(target_os = "windows")]
+        let started = crate::win_buttons::start(self.queues.clone());
         match started {
-            Ok(host) => {
-                note(&format!(
-                    "overlay: using native {} button host",
-                    host.backend().name()
-                ));
-                self.win_host = Some(host);
-                self.wake_sent = false;
-                self.last_win_specs = None;
-                self.last_relocate = None;
-            }
-            Err(e) => note(&format!(
-                "overlay: windows host failed to start: {}",
-                start_error_detail(&e)
-            )),
-        }
-    }
-
-    #[cfg(target_os = "linux")]
-    fn ensure_linux_host(&mut self, pending: &Arc<Mutex<Vec<String>>>) {
-        if self.linux_host.is_some() {
-            return;
-        }
-        match crate::linux_host::start(HostQueues {
-            pending: Arc::clone(pending),
-            pending_moves: Arc::clone(&self.pending_moves),
-            running_macro: Arc::clone(&self.running_macro),
-            pending_chooser: Arc::clone(&self.pending_chooser),
-            pending_context: Arc::clone(&self.pending_context),
-            visibility: Arc::clone(&self.visibility),
-            run_stop: Arc::clone(&self.run_stop),
-            press_stops: Arc::clone(&self.press_stops),
-        }) {
             Ok(host) => {
                 note(&format!(
                     "overlay: using native {} button host (direct enqueue)",
                     host.backend().name()
                 ));
-                self.linux_host = Some(host);
+                self.host = Some(host);
                 self.wake_sent = false;
-                self.last_native_specs = None;
+                self.last_specs = None;
                 self.last_relocate = None;
                 self.last_keep_above = None;
             }
-            Err(e) => {
-                note(&format!(
-                    "overlay: Linux button host failed: {}",
-                    start_error_detail(&e)
-                ));
-            }
+            Err(e) => note(&format!(
+                "overlay: native button host failed: {}",
+                start_error_detail(&e)
+            )),
+        }
+    }
+
+    /// Hand the host the egui context it wakes after a click (once per host).
+    #[cfg(any(target_os = "linux", target_os = "windows"))]
+    fn send_wake(&mut self, ctx: &egui::Context) {
+        if self.wake_sent {
+            return;
+        }
+        if let Some(host) = &self.host {
+            host.set_wake(ctx.clone());
+            self.wake_sent = true;
         }
     }
 
@@ -806,11 +618,11 @@ impl MacroOverlay {
         }
         if self.android_host.is_none() {
             self.android_host = crate::android_buttons::AndroidButtonHost::start(
-                Arc::clone(&self.pending_moves),
-                Arc::clone(&self.pending_context),
-                Arc::clone(&self.running_macro),
-                Arc::clone(&self.visibility),
-                Arc::clone(&self.press_stops),
+                Arc::clone(&self.queues.pending_moves),
+                Arc::clone(&self.queues.pending_context),
+                Arc::clone(&self.queues.running_macro),
+                Arc::clone(&self.queues.visibility),
+                Arc::clone(&self.queues.press_stops),
             );
         }
         if let Some(host) = &self.android_host {
@@ -857,14 +669,7 @@ impl MacroOverlay {
     /// `Some(0)` after recording clears that list. `None` before any such sync.
     #[cfg(any(target_os = "linux", target_os = "windows"))]
     pub fn native_button_count(&self) -> Option<usize> {
-        #[cfg(target_os = "linux")]
-        {
-            self.last_native_specs.as_ref().map(Vec::len)
-        }
-        #[cfg(target_os = "windows")]
-        {
-            self.last_win_specs.as_ref().map(Vec::len)
-        }
+        self.last_specs.as_ref().map(Vec::len)
     }
 
     /// True when Sqyre’s main window is the sustained front window.
@@ -1031,27 +836,7 @@ fn overlay_button_tip(btn: &OverlayButtonConfig) -> String {
     }
 }
 
-#[cfg(target_os = "windows")]
-fn win_spec_from_config(
-    btn: &OverlayButtonConfig,
-    busy: bool,
-    ppp: f32,
-    hub_fan_interactive: bool,
-) -> OverlayButtonSpec {
-    let face = button_face(btn, ppp);
-    OverlayButtonSpec {
-        id: btn.id.clone(),
-        macro_name: btn.macro_name.clone(),
-        face,
-        tip: overlay_button_tip(btn),
-        ui_scale: ppp.max(0.01),
-        busy,
-        visibility_gated: btn.visibility_gate.is_active() && btn.id != QUICK_ACCESS_HUB_ID,
-        input_enabled: hub_button_input_enabled(&btn.id, hub_fan_interactive),
-    }
-}
-
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", target_os = "windows"))]
 fn spec_from_config(
     btn: &OverlayButtonConfig,
     busy: bool,
