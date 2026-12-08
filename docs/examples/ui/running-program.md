@@ -25,7 +25,6 @@ The program form identifies a bound app with one icon, and the folder opens that
   `Test: crates/sqyre-persist/src/settings/paths.rs::file_manager_directory_opens_a_directory_and_a_files_parent`  
   `Test: crates/sqyre-persist/src/settings/paths.rs::explorer_selects_a_file_and_opens_a_directory`
 
-
 ## Out of scope
 
 - Launching the executable itself

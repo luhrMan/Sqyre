@@ -1,5 +1,9 @@
 # Preferences and layout chrome are saved, navigable, searchable, and understandable
 
+## Story
+
+A preference the user changes is saved once it settles and comes back next time, and Settings can be found by everyday words, reached by keyboard, and read without jargon.
+
 ## Rules
 
 - **Saved** — Changing a preference (checkbox, sort, scale, …) persists and restores on the next open/session. A save that fails says so on the surface that made the change ("Failed to save {what}: …" on its status line); a save with no surface (window geometry, last selected macro, …) goes to the log. Nothing drops the error.
@@ -20,7 +24,6 @@
   `Test: crates/sqyre-ui/src/settings/mod.rs::borderless_matches_os_title_bar_setting`
 - the one where the query is “advanced” → every Advanced knob shows and no ordinary row does  
   `Test: crates/sqyre-ui/src/settings/mod.rs::advanced_query_finds_advanced_knobs_only`
-
 
 ## Out of scope
 

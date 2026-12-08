@@ -12,7 +12,9 @@ Behavioral source of truth for Sqyre features (UI and runtime). Agents and human
 | **Questions** | Unresolved decisions (block or batch-ask before coding); omit the section when there are none |
 | **Out of scope** | Explicit non-goals |
 
-Rules may stand without examples when the constraint is obvious. Every **Example** must cite a real test `fn` that enforces it. New greens require a new or updated test in the same change. `crates/sqyre-app/tests/map_citations.rs` checks that every `Test: path::fn` resolves and that every bullet under `## Examples` carries one; an untested behavior belongs under **Rules**.
+Rules may stand without examples when the constraint is obvious. Every **Example** must cite a real test `fn` that enforces it. New greens require a new or updated test in the same change. `crates/sqyre-app/tests/map_citations.rs` checks that every `Test: path::fn` resolves and that every bullet under `## Examples` carries one; an untested behavior belongs under **Rules**. `Test:` citations go under **Examples** only; a rule backed by a test gets an example that cites it.
+
+A behavior shared by several surfaces (dismissal, Esc, shortcut gating, sizing, elision, Disable, filter reveal, accessible names) is stated once in its general map; surface maps link to it and keep only what is specific to them.
 
 ## When to use
 
@@ -27,7 +29,7 @@ Rules may stand without examples when the constraint is obvious. Every **Example
 | Theme | Map |
 |-------|-----|
 | Pointer gestures: press decides, outside press dismisses, children follow their parent | [ui/dismissal.md](ui/dismissal.md) |
-| Keyboard focus: top layer owns keys, search focus on open | [ui/keyboard-focus.md](ui/keyboard-focus.md) |
+| Keyboard focus: top layer owns keys, Esc steps back, shortcut gating, search focus on open | [ui/keyboard-focus.md](ui/keyboard-focus.md) |
 | Recording capture owns keys | [ui/recording-input.md](ui/recording-input.md) |
 | Surfaces size to content, hold still, elide text; modal prompts | [ui/surface-sizing.md](ui/surface-sizing.md) |
 | Spacing is egui's; chrome sizes and pills come from the theme | [ui/spacing-roles.md](ui/spacing-roles.md) |
@@ -38,12 +40,12 @@ Rules may stand without examples when the constraint is obvious. Every **Example
 
 | Theme | Map |
 |-------|-----|
-| Lists: one constructor, sort / filter / groups / keys / empty | [ui/lists.md](ui/lists.md) |
+| Lists: one constructor, sort / filter reveal / groups / keys / empty / Disable | [ui/lists.md](ui/lists.md) |
 | Icon-only controls, AccessKit names, tip registries | [ui/accessible-names.md](ui/accessible-names.md) |
 | Running program icon and folder | [ui/running-program.md](ui/running-program.md) |
 | Preferences + layout chrome save / nav / search | [ui/settings-preferences.md](ui/settings-preferences.md) |
 | Variable-ref fields, pills, `{var}` / `@` token autocomplete | [ui/var-ref-fields.md](ui/var-ref-fields.md) |
-| Confirms: delete / overwrite / migrate / restore + Delete-key hygiene | [ui/confirms.md](ui/confirms.md) |
+| Confirms: what asks first, one prompt, action verbs | [ui/confirms.md](ui/confirms.md) |
 | Action tree: Else / Disable menu, drag grip, drop below | [ui/action-tree.md](ui/action-tree.md) |
 | Collections: atlas members, search-area cell pick | [ui/collections.md](ui/collections.md) |
 | Action view tip hover / stick | [ui/action-view-tip.md](ui/action-view-tip.md) |

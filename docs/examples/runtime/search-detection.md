@@ -26,10 +26,6 @@ Authors get one wait/branch story across detection kinds; searches stay region-f
 - the one where Image Search wait-until arms after a miss → the shared shell logs wait intent once  
   `Test: crates/sqyre-executor/src/search/tests/image.rs::image_search_wait_until_found_retries_then_succeeds`
 
-## Questions
-
-_(none)_
-
 ## Out of scope
 
 - Match / OCR / pixel algorithm internals and bench budgets (see skill)

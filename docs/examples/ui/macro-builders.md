@@ -19,7 +19,6 @@ AI Macro Builder and YAML Macro Builder turn prompts / YAML into macros with sha
   `Test: crates/sqyre-ui/src/macro_page/yaml_builder/mod.rs::stub_expand_produces_type_line`  
   `Test: crates/sqyre-ui/src/macro_page/yaml_builder/mod.rs::stub_expand_keeps_list_dash`
 
-
 ## Out of scope
 
 - Floater shell sizing (see [surface-sizing.md](surface-sizing.md))

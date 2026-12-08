@@ -39,7 +39,6 @@ Macro-action, hotkey-chord, single-key, and screen-click capture each own their 
 - the one where an enabled overlay button exists and screen-click or macro-action capture is armed → the hosted button list is cleared and the quick-access fan closes  
   `Test: crates/sqyre-app/src/ui_overlays/shortcuts.rs::armed_recording_clears_overlay_buttons`
 
-
 ## Out of scope
 
 - Wait / move / tap / snap thresholds (Settings → Recording; runtime)

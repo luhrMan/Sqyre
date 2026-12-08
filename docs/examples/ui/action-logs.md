@@ -36,7 +36,6 @@ Per-action log window shows text / image / item entries with a card grid that gr
 - the one where section labels repeat or contain `/` → groups stay flat and unique  
   `Test: crates/sqyre-ui/src/action_logs_ui/mod.rs::section_paths_are_unique_and_flat`
 
-
 ## Out of scope
 
 - Esc cascade for inspect / zoom / search (interaction; see keyboard-focus.md)

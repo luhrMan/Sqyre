@@ -22,7 +22,6 @@ The action edit tip and the action view tip show which items Image Search will l
 - the one where Pick items is open for Image Search → tag filters are a short footer row, and the searched-items list is not repeated  
   `Test: crates/sqyre-ui/src/pickers/tests.rs::pick_items_footer_shows_compact_tag_filters_only`
 
-
 ## Out of scope
 
 - Tree-row thumbnail strip on the macro tree (count and overflow pill)

@@ -42,10 +42,6 @@ Editor, the recorder or the logs, and the common path always comes first.
 - the one where the pane is too narrow → Add drops below the title  
   `Test: crates/sqyre-ui/src/layout/section.rs::actions_drop_below_the_title_when_narrow`
 
-## Questions
-
-_(none)_
-
 ## Out of scope
 
 - Settings search forcing Advanced open when a query hits a knob (see [settings-preferences.md](settings-preferences.md))

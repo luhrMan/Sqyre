@@ -33,10 +33,6 @@ Hover an action to read its view tip; click the action to pin that tip on screen
 - the one where Esc dismisses a pinned view tip  
   `Test: crates/sqyre-ui/src/action_tooltip/mod.rs::escape_dismisses_view_and_edit`
 
-## Questions
-
-_(none — confirmed: press-to-dismiss, drag while pinned, other-action press dismisses, stuck tip exclusive, freeze placement)_
-
 ## Out of scope
 
 - Lock / multi-tip persistence

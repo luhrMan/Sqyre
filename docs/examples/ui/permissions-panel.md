@@ -19,7 +19,6 @@ Settings → Permissions shows which desktop capabilities are still needed and w
 - the one where the user revokes portal access → portal rows become needed  
   `Test: crates/sqyre-app/src/permissions_panel/desktop.rs::revoke_marks_portal_rows_needed`
 
-
 ## Out of scope
 
 - First-run permissions intro wizard chrome (shell lifecycle)
