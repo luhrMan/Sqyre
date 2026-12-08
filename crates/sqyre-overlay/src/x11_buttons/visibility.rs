@@ -143,7 +143,6 @@ pub(super) fn apply_running_busy(state: &mut HostState, running: Option<&str>) {
         btn.spec.busy = want;
         // face_bounding is left alone: the repaint below reads whether the
         // union is still applied to order blit-then-shrink correctly.
-        btn.armed = false;
         flipped = true;
         // Keep mid-drag hit empty (parked at grab start) until commit/cancel.
         if state.drag.as_ref().is_some_and(|d| d.id == id) {

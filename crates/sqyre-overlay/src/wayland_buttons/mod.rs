@@ -71,8 +71,6 @@ struct HostState {
     tip: Option<TipSurface>,
     chooser: Option<ChooserSurface>,
     relocate_keep_above: bool,
-    /// Button id armed for left release fire.
-    armed_id: Option<String>,
     drag_id: Option<String>,
     drag_off: (i32, i32),
     last_ptr: (i32, i32),

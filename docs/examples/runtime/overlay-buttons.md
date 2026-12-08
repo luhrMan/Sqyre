@@ -27,6 +27,14 @@ Floating overlay buttons behave the same on X11, Wayland layer-shell, and Window
   `Test: crates/sqyre-overlay/src/host_core.rs::a_dragged_button_keeps_its_place_until_removed`
 - the one where only a Windows button's border width or hover tint changes → it repaints  
   `Test: crates/sqyre-overlay/src/host_common.rs::layered_update_repaints_every_paint_change`
+- the one where a button is pressed and released on it → its macro queues on release, not on press  
+  `Test: crates/sqyre-overlay/src/host_core.rs::a_click_fires_on_release_over_the_same_button_only`
+- the one where the pointer drags off before release → nothing queues  
+  `Test: crates/sqyre-overlay/src/host_press.rs::release_elsewhere_cancels_the_press`
+- the one where a macro is running → the press decides stop (press-to-stop on) or ignore-busy / fire (off)  
+  `Test: crates/sqyre-overlay/src/host_core.rs::the_press_decides_stop_busy_or_fire`
+- the one where the hub is clicked twice before the app drains → one toggle queues  
+  `Test: crates/sqyre-overlay/src/host_core.rs::two_hub_toggles_queue_one_entry`
 
 ## Out of scope
 

@@ -765,33 +765,26 @@ fn raise_hit_above_face(display: *mut Display, hit: Window, face: Window) {
     }
 }
 
-fn fire_overlay_click(state: &mut HostState, id: &str, macro_name: String) {
-    mark_site(&format!("overlay-x11:click:{id}"));
-    note(&format!("overlay-x11: click id={id} macro={macro_name}"));
-    event_log(
-        "SQYRE_OVERLAY",
-        &[
-            ("click", "press"),
-            ("id", id),
-            ("name", macro_name.as_str()),
-        ],
-    );
-    {
-        let mut q = state.core.queues.pending.lock();
-        // Hub expand/collapse is a toggle. Under a slow UI wake, stacked presses
-        // invert the fan before the first drain lands — keep at most one.
-        // Outside-click dismiss is likewise coalesced (closing twice is a no-op).
-        if crate::host_press::should_coalesce_hub_click(&q, &macro_name) {
-            note("overlay-x11: coalesce hub toggle (already queued)");
-            event_log("SQYRE_OVERLAY", &[("click", "coalesce"), ("id", id)]);
-        } else {
-            q.push(macro_name);
-        }
-    }
-    // Macro mouse/focus often restacks the game above us — re-raise now.
-    visibility::raise_all_hits(state);
-    if let Some(ctx) = &state.core.wake {
-        crate::pending_wake::OVERLAY_WAKER.wake_until_drained(ctx, &state.core.queues.pending);
+/// Left release at root `(x, y)`: performs the pressed button's action when
+/// the release lands on it. The tooltip hides here, never on press — unmapping
+/// under the pointer used to end the implicit grab and lose the release.
+fn on_overlay_release(state: &mut HostState, x: i32, y: i32) {
+    let over = state
+        .core
+        .press
+        .armed_id()
+        .filter(|id| {
+            state
+                .core
+                .buttons
+                .get(*id)
+                .is_some_and(|b| b.mapped && spec_contains_rounded(&b.spec, x, y))
+        })
+        .map(str::to_string);
+    hide_tip(state);
+    if crate::host_core::release_button(state, over.as_deref()) == Some(PressAction::Fire) {
+        // Macro mouse/focus often restacks the game above us — re-raise now.
+        visibility::raise_all_hits(state);
     }
 }
 
@@ -1248,7 +1241,7 @@ fn wait_x_or_timeout(xfd: RawFd, timeout_ms: u64) {
     }
 }
 
-use crate::host_press::{overlay_press_kind, OverlayPressKind};
+use crate::host_press::PressAction;
 
 /// Rounded input, or empty while [`HostState::click_through`] is on.
 fn sync_hit_input(
@@ -1266,47 +1259,10 @@ fn sync_hit_input(
     }
 }
 
-/// Shared press path for X events and Wayland cursor polling.
+/// Shared press path for X events and click-through polling. Nothing is
+/// unmapped or restacked here, so the release reaches the same window.
 fn on_overlay_press(state: &mut HostState, id: &str) {
-    hide_tip(state);
-    let running = state
-        .running_label
-        .as_deref()
-        .is_some_and(|name| !name.trim().is_empty());
-    let (busy, armed, input_enabled) = state
-        .core
-        .buttons
-        .get(id)
-        .map(|btn| (btn.spec.busy, btn.armed, btn.spec.input_enabled))
-        .unwrap_or((false, false, true));
-    if !input_enabled {
-        mark_site(&format!("overlay-x11:press-disabled:{id}"));
-        note(&format!("overlay-x11: press-disabled id={id}"));
-        return;
-    }
-    match overlay_press_kind(state.press_stops, running, busy, armed) {
-        OverlayPressKind::Stop => {
-            mark_site(&format!("overlay-x11:press-stop:{id}"));
-            note(&format!("overlay-x11: press-stop id={id}"));
-            state.core.queues.run_stop.lock().request_stop();
-        }
-        OverlayPressKind::IgnoreBusy => {
-            mark_site(&format!("overlay-x11:press-busy:{id}"));
-            note(&format!("overlay-x11: press-busy-ignore id={id}"));
-        }
-        OverlayPressKind::IgnoreArmed => {}
-        OverlayPressKind::Fire => {
-            // Fire on press. Waiting for release lost clicks when the game
-            // restacked or hide_tip unmapped under the pointer (no grab).
-            let queued = state.core.buttons.get_mut(id).map(|btn| {
-                btn.armed = true;
-                (btn.spec.id.clone(), btn.spec.macro_name.clone())
-            });
-            if let Some((click_id, macro_name)) = queued {
-                fire_overlay_click(state, &click_id, macro_name);
-            }
-        }
-    }
+    crate::host_core::press_button(state, id);
 }
 
 /// Collapse the hub fan when a global left-press misses every hub chrome button.
@@ -1351,11 +1307,9 @@ fn poll_hub_fan_outside_dismiss(state: &mut HostState, ptr: Option<(i32, i32, bo
         "overlay-x11: hub fan dismiss (outside) at {x},{y}"
     ));
     mark_site("overlay-x11:hub-dismiss=outside");
-    fire_overlay_click(
-        state,
-        sqyre_persist::QUICK_ACCESS_HUB_DISMISS,
-        sqyre_persist::QUICK_ACCESS_HUB_DISMISS.into(),
-    );
+    let dismiss = sqyre_persist::QUICK_ACCESS_HUB_DISMISS;
+    crate::host_core::enqueue_click(state, dismiss, dismiss);
+    visibility::raise_all_hits(state);
 }
 
 #[cfg(test)]

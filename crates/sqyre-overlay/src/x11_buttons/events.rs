@@ -235,8 +235,6 @@ pub(super) fn drain_x_events(state: &mut HostState) -> bool {
                 }
                 continue;
             }
-            // Tip can sit over a neighboring button; hide before hit-test routing.
-            hide_tip(state);
             let id = button_id_for_event_win(state, win);
             let Some(id) = id else {
                 continue;
@@ -250,9 +248,9 @@ pub(super) fn drain_x_events(state: &mut HostState) -> bool {
         }
         if ty == ButtonRelease {
             // SAFETY: event type is ButtonRelease; XButtonEvent overlay is valid.
-            let (win, button, x, y) = unsafe {
+            let (win, button, x, y, root_x, root_y) = unsafe {
                 let b = &*(&event as *const XEvent as *const x11::xlib::XButtonEvent);
-                (b.window, b.button, b.x, b.y)
+                (b.window, b.button, b.x, b.y, b.x_root, b.y_root)
             };
             if button != BUTTON_LEFT {
                 continue;
@@ -301,15 +299,8 @@ pub(super) fn drain_x_events(state: &mut HostState) -> bool {
                 commit_drag(state);
                 continue;
             }
-            let id = button_id_for_event_win(state, win);
-            if let Some(id) = id {
-                if let Some(btn) = state.core.buttons.get_mut(&id) {
-                    mark_site(&format!("overlay-x11:release:{id}"));
-                    btn.armed = false;
-                }
-            } else {
-                note("overlay-x11: release on unknown window");
-            }
+            mark_site(&format!("overlay-x11:release:{root_x},{root_y}"));
+            on_overlay_release(state, root_x, root_y);
         }
     }
     // SAFETY: HostState display invariant.

@@ -1,13 +1,10 @@
 //! Wayland layer-shell overlay host thread.
 
 use super::*;
-use crate::host_common::{button_should_show, spec_contains_rounded, SpecDelta, TipRefreshInput};
+use crate::host_common::{button_should_show, SpecDelta, TipRefreshInput};
 use crate::host_core::{
-    apply_hosted_visibility, apply_hub_fan_cmd, reconcile_specs, tick_hub_fan, HostCore,
-    HubFanHost, Live, SpecHost,
-};
-use crate::host_press::{
-    is_hub_face_token, overlay_press_kind, should_coalesce_hub_click, OverlayPressKind,
+    apply_hosted_visibility, apply_hub_fan_cmd, button_at, press_button, reconcile_specs,
+    release_button, tick_hub_fan, HostCore, HubFanHost, Live, SpecHost,
 };
 use crate::hub_fan::{is_hub_chrome_id, HUB_FAN_TICK_MS};
 use crate::os_popup::{place_cursor_popup, place_tip_near_button};
@@ -47,7 +44,6 @@ pub(super) fn host_loop(cmd_rx: Receiver<HostCmd>, queues: HostQueues, stop: Arc
         tip: None,
         chooser: None,
         relocate_keep_above: false,
-        armed_id: None,
         drag_id: None,
         drag_off: (0, 0),
         last_ptr: (0, 0),
@@ -182,9 +178,6 @@ impl HubFanHost for HostState {
         }
         if self.drag_id.as_deref() == Some(id) {
             self.drag_id = None;
-        }
-        if self.armed_id.as_deref() == Some(id) {
-            self.armed_id = None;
         }
         if let Some(b) = self.core.buttons.get(id) {
             let _ = self.conn.set_input_empty(&b.surface);
@@ -458,7 +451,7 @@ fn drain_pointer(state: &mut HostState) {
     }
 
     // Hover tip
-    let over = button_at(state, px, py);
+    let over = button_at(&state.core, px, py);
     update_hover(state, over.as_deref());
 
     process_grab_clicks(state);
@@ -489,14 +482,14 @@ fn process_grab_clicks(state: &mut HostState) {
     let (px, py) = state.last_ptr;
     if g.left_clicks > 0 {
         if state.core.relocate {
-            if let Some(id) = button_at(state, px, py) {
+            if let Some(id) = button_at(&state.core, px, py) {
                 if let Some(btn) = state.core.buttons.get(&id) {
                     state.drag_off = (px - btn.spec.face.x, py - btn.spec.face.y);
                     state.drag_id = Some(id);
                 }
             }
-        } else if let Some(id) = button_at(state, px, py) {
-            on_press(state, &id);
+        } else if let Some(id) = button_at(&state.core, px, py) {
+            press_button(state, &id);
         } else if state.chooser.is_some() {
             // Outside chooser → dismiss
             hide_chooser(state, Some(HotkeyChooserResult::Dismissed));
@@ -518,8 +511,9 @@ fn process_grab_clicks(state: &mut HostState) {
                 wake(state);
             }
         }
-        if let Some(id) = state.armed_id.take() {
-            fire_button(state, &id);
+        if state.core.press.armed_id().is_some() {
+            let over = button_at(&state.core, px, py);
+            release_button(state, over.as_deref());
         }
         // Chooser row pick
         if let Some(row) = chooser_row_at(state, px, py) {
@@ -532,18 +526,6 @@ fn process_grab_clicks(state: &mut HostState) {
     }
     // Right click → context (BTN_RIGHT = 0x111) — not in GrabAccum; skip for now /
     // use pending from third button if we extend GrabAccum later.
-}
-
-fn button_at(state: &HostState, x: i32, y: i32) -> Option<String> {
-    for (id, btn) in &state.core.buttons {
-        if !btn.mapped || !btn.spec.input_enabled {
-            continue;
-        }
-        if spec_contains_rounded(&btn.spec, x, y) {
-            return Some(id.clone());
-        }
-    }
-    None
 }
 
 fn update_hover(state: &mut HostState, over: Option<&str>) {
@@ -564,50 +546,6 @@ fn update_hover(state: &mut HostState, over: Option<&str>) {
             hide_tip(state);
         }
     }
-}
-
-fn on_press(state: &mut HostState, id: &str) {
-    let Some(btn) = state.core.buttons.get(id) else {
-        return;
-    };
-    let name = btn.spec.macro_name.clone();
-    let busy = state
-        .core
-        .queues
-        .running_macro
-        .lock()
-        .as_ref()
-        .is_some_and(|n| n == &name);
-    let running = state.core.queues.running_macro.lock().is_some();
-    let press_stops = state.core.queues.press_stops.load(Ordering::Relaxed);
-    match overlay_press_kind(press_stops, running, busy, state.armed_id.is_some()) {
-        OverlayPressKind::Stop => {
-            state.core.queues.run_stop.lock().request_stop();
-            wake(state);
-        }
-        OverlayPressKind::IgnoreBusy | OverlayPressKind::IgnoreArmed => {}
-        OverlayPressKind::Fire => {
-            state.armed_id = Some(id.to_string());
-        }
-    }
-}
-
-fn fire_button(state: &mut HostState, id: &str) {
-    let Some(btn) = state.core.buttons.get(id) else {
-        return;
-    };
-    let name = btn.spec.macro_name.clone();
-    if is_hub_face_token(&name) {
-        // Toggle handled by app via enqueue of hub id.
-    }
-    {
-        let mut q = state.core.queues.pending.lock();
-        if should_coalesce_hub_click(&q, &name) {
-            return;
-        }
-        q.push(name);
-    }
-    wake(state);
 }
 
 fn wake(state: &HostState) {

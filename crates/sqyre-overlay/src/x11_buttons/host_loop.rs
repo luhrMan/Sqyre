@@ -143,6 +143,8 @@ pub(super) fn host_loop(cmd_rx: Receiver<HostCmd>, queues: HostQueues, stop: Arc
     let mut last_btn1 = false;
     let mut last_btn3 = false;
     let mut last_running: Option<String> = None;
+    // Press already reported as missing its release (logged once per press).
+    let mut lost_release_noted: Option<String> = None;
 
     while !stop.load(Ordering::Relaxed) {
         loop {
@@ -264,6 +266,7 @@ pub(super) fn host_loop(cmd_rx: Receiver<HostCmd>, queues: HostQueues, stop: Arc
                 flush_relocate_visual(&mut state);
             }
         }
+        note_lost_release(&state, ptr, &mut lost_release_noted);
         if before_pending > 0 {
             last_x_growth = Instant::now();
             stall_raised = false;
@@ -403,4 +406,32 @@ pub(super) fn host_loop(cmd_rx: Receiver<HostCmd>, queues: HostQueues, stop: Arc
         x_close_display(state.display);
     }
     note("overlay-x11: host thread stopped");
+}
+
+/// A press held this long with the button already up lost its release.
+const RELEASE_LOST_AFTER: Duration = Duration::from_millis(750);
+
+/// Log (once per press) when the left button is up but no release reached
+/// the pressed button — a game restack or grab break swallowed it. The press
+/// stays armed so a late release still lands.
+fn note_lost_release(state: &HostState, ptr: Option<(i32, i32, bool)>, noted: &mut Option<String>) {
+    let Some(id) = state.core.press.armed_id() else {
+        *noted = None;
+        return;
+    };
+    let held = state
+        .core
+        .press
+        .held_for(Instant::now())
+        .unwrap_or_default();
+    let up = ptr.is_some_and(|(_, _, btn1)| !btn1);
+    if held < RELEASE_LOST_AFTER || !up || noted.as_deref() == Some(id) {
+        return;
+    }
+    note(&format!(
+        "overlay-x11: release lost id={id} held_ms={}",
+        held.as_millis()
+    ));
+    mark_site(&format!("overlay-x11:release-lost:{id}"));
+    *noted = Some(id.to_string());
 }

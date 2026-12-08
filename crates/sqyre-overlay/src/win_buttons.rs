@@ -10,13 +10,13 @@ use crate::host_common::{
     SpecDelta, TipRefreshInput,
 };
 use crate::host_core::{
-    apply_hosted_visibility, apply_hub_fan_cmd, reconcile_specs, tick_hub_fan, HostCore,
-    HubFanHost, Live, SpecHost,
+    apply_hosted_visibility, apply_hub_fan_cmd, press_button, reconcile_specs, release_button,
+    tick_hub_fan, HostCore, HubFanHost, Live, SpecHost,
 };
 use crate::host_handle::{HostBackend, HostCmd, HostHandle, HostStartError};
 use crate::raster::{self, tip_corner_px, ButtonPaint, TIP_CORNER_PX};
 use parking_lot::Mutex;
-use sqyre_ports::{event_log, mark_site, note};
+use sqyre_ports::{mark_site, note};
 use sqyre_ui::theme::brand_s::SWEEP_PER_SEC;
 use std::cell::Cell;
 use std::mem::size_of;
@@ -848,85 +848,29 @@ fn poll_hub_fan_outside_dismiss(state: &mut HostState) {
         pt.x, pt.y
     ));
     mark_site("overlay-win:hub-dismiss=outside");
-    let name = sqyre_persist::QUICK_ACCESS_HUB_DISMISS.to_string();
-    {
-        let mut q = state.core.queues.pending.lock();
-        if !q.iter().any(|n| n == &name) {
-            q.push(name);
-        }
-    }
-    if let Some(ctx) = &state.core.wake {
-        crate::pending_wake::OVERLAY_WAKER.wake_until_drained(ctx, &state.core.queues.pending);
-    }
+    let dismiss = sqyre_persist::QUICK_ACCESS_HUB_DISMISS;
+    crate::host_core::enqueue_click(state, dismiss, dismiss);
 }
 
 fn on_button_down(state: &mut HostState, id: &str, client_x: i32, client_y: i32) {
+    // Capture on every press so the release comes back here even when the
+    // pointer leaves the button (drag-off cancels; relocate keeps moving).
+    if let Some(btn) = state.core.buttons.get(id) {
+        // SAFETY: button HWND is live on this thread; released in on_button_up.
+        unsafe {
+            let _ = SetCapture(btn.hwnd);
+        }
+    }
     if state.core.relocate {
         state.drag = Some(Drag {
             id: id.to_string(),
             grab_x: client_x,
             grab_y: client_y,
         });
-        if let Some(btn) = state.core.buttons.get(id) {
-            // SAFETY: button HWND is live on this thread. Capture keeps move/up flowing.
-            unsafe {
-                let _ = SetCapture(btn.hwnd);
-            }
-        }
         hide_tip(state);
         return;
     }
-    let running = state
-        .core
-        .queues
-        .running_macro
-        .lock()
-        .as_deref()
-        .is_some_and(|n| !n.trim().is_empty());
-    let Some(btn) = state.core.buttons.get(id) else {
-        return;
-    };
-    if !btn.spec.input_enabled {
-        note(&format!("overlay-win: press-disabled id={id}"));
-        return;
-    }
-    let press_stops = state.core.queues.press_stops.load(Ordering::Relaxed);
-    match crate::host_press::overlay_press_kind(press_stops, running, btn.spec.busy, false) {
-        crate::host_press::OverlayPressKind::Stop => {
-            mark_site(&format!("overlay-win:press-stop:{id}"));
-            note(&format!("overlay-win: press-stop id={id}"));
-            state.core.queues.run_stop.lock().request_stop();
-            return;
-        }
-        crate::host_press::OverlayPressKind::IgnoreBusy => {
-            note(&format!("overlay-win: press-busy-ignore id={id}"));
-            return;
-        }
-        crate::host_press::OverlayPressKind::IgnoreArmed => return,
-        crate::host_press::OverlayPressKind::Fire => {}
-    }
-    let name = btn.spec.macro_name.clone();
-    if name.trim().is_empty() {
-        return;
-    }
-    mark_site(&format!("overlay-win:click:{id}"));
-    note(&format!("overlay-win: click id={id} macro={name}"));
-    event_log(
-        "SQYRE_OVERLAY",
-        &[("click", "press"), ("id", id), ("name", name.as_str())],
-    );
-    {
-        let mut q = state.core.queues.pending.lock();
-        if crate::host_press::should_coalesce_hub_click(&q, &name) {
-            note("overlay-win: coalesce hub toggle (already queued)");
-            event_log("SQYRE_OVERLAY", &[("click", "coalesce"), ("id", id)]);
-        } else {
-            q.push(name);
-        }
-    }
-    if let Some(ctx) = &state.core.wake {
-        crate::pending_wake::OVERLAY_WAKER.wake_until_drained(ctx, &state.core.queues.pending);
-    }
+    press_button(state, id);
 }
 
 fn on_drag_move(state: &mut HostState) {
@@ -964,6 +908,14 @@ fn on_button_up(state: &mut HostState) {
         }
     }
     let Some(drag) = state.drag.take() else {
+        let mut pt = POINT::default();
+        // SAFETY: `pt` is a valid out-param for the cursor position.
+        let over = if unsafe { GetCursorPos(&mut pt) }.is_ok() {
+            crate::host_core::button_at(&state.core, pt.x, pt.y)
+        } else {
+            None
+        };
+        release_button(state, over.as_deref());
         return;
     };
     let Some(btn) = state.core.buttons.get(&drag.id) else {

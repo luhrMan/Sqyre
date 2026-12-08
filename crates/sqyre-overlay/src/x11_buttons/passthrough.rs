@@ -439,9 +439,7 @@ pub(super) fn poll_passthrough_pointer(
             on_overlay_press(state, &id);
         }
     } else if !btn1 && was_btn1 {
-        for btn in state.core.buttons.values_mut() {
-            btn.armed = false;
-        }
+        on_overlay_release(state, x, y);
     }
 }
 

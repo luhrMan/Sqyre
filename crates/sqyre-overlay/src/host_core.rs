@@ -9,10 +9,16 @@ use crate::host_common::{
     button_should_show, prepare_hub_satellite_spec, spec_delta, tip_refresh_decision,
     GateVisibilityCtx, HostQueues, OverlayButtonSpec, SpecDelta, TipButtonView, TipRefreshInput,
 };
-use crate::host_press::is_hub_face_token;
+use crate::host_press::{
+    is_hub_face_token, overlay_press_kind, should_coalesce_hub_click, OverlayPressKind,
+    PressAction, PressMachine,
+};
 use crate::hub_fan::{hub_origin, is_hub_satellite_id, satellite_pos, HubFanState};
+use sqyre_ports::{event_log, mark_site, note};
 use std::collections::{HashMap, HashSet};
 use std::ops::{Deref, DerefMut};
+use std::sync::atomic::Ordering;
+use std::time::Instant;
 
 /// Hub face size assumed before the hub button exists.
 const HUB_FALLBACK_GEOM: (i32, i32, u32, u32) = (0, 0, 48, 48);
@@ -24,8 +30,6 @@ pub(crate) struct Live<B> {
     pub spec: OverlayButtonSpec,
     pub mapped: bool,
     pub hovered: bool,
-    /// Left press landed here and waits for its release.
-    pub armed: bool,
     pub os: B,
 }
 
@@ -35,7 +39,6 @@ impl<B> Live<B> {
             spec,
             mapped: false,
             hovered: false,
-            armed: false,
             os,
         }
     }
@@ -68,6 +71,8 @@ pub(crate) struct HostCore<B> {
     pub relocate: bool,
     /// egui context woken after a click.
     pub wake: Option<egui::Context>,
+    /// Left press waiting for its release.
+    pub press: PressMachine,
     pub buttons: HashMap<String, Live<B>>,
 }
 
@@ -81,6 +86,7 @@ impl<B> HostCore<B> {
             capture_omit: false,
             relocate: false,
             wake: None,
+            press: PressMachine::default(),
             buttons: HashMap::new(),
         }
     }
@@ -144,8 +150,8 @@ pub(crate) fn set_button_mapped<H: HubFanHost>(host: &mut H, id: &str, show: boo
     };
     btn.mapped = show;
     if !show {
-        btn.armed = false;
         btn.hovered = false;
+        host.core_mut().press.cancel(id);
     }
     host.set_mapped(id, show);
 }
@@ -159,7 +165,7 @@ pub(crate) fn sync_dismiss_arm<H: HubFanHost>(host: &mut H) {
         &mut core.last_hub_dismiss_btn1,
         want,
     ) {
-        sqyre_ports::note(&format!("overlay-{}: hub_fan_dismiss={want} (fan)", H::TAG));
+        note(&format!("overlay-{}: hub_fan_dismiss={want} (fan)", H::TAG));
     }
 }
 
@@ -233,6 +239,109 @@ pub(crate) fn apply_hosted_visibility<H: HubFanHost>(host: &mut H) -> (usize, us
         set_button_mapped(host, &id, show);
     }
     (shown, hidden)
+}
+
+/// Queue `macro_name` for the app (hub toggles keep one entry) and wake egui.
+pub(crate) fn enqueue_click<H: HubFanHost>(host: &H, id: &str, macro_name: &str) {
+    let tag = H::TAG;
+    let core = host.core();
+    mark_site(&format!("overlay-{tag}:click:{id}"));
+    note(&format!("overlay-{tag}: click id={id} macro={macro_name}"));
+    event_log(
+        "SQYRE_OVERLAY",
+        &[("click", "release"), ("id", id), ("name", macro_name)],
+    );
+    {
+        let mut q = core.queues.pending.lock();
+        // Hub expand/collapse is a toggle. Under a slow UI wake, stacked
+        // presses invert the fan before the first drain lands — keep one.
+        if should_coalesce_hub_click(&q, macro_name) {
+            note(&format!(
+                "overlay-{tag}: coalesce hub toggle (already queued)"
+            ));
+            event_log("SQYRE_OVERLAY", &[("click", "coalesce"), ("id", id)]);
+        } else {
+            q.push(macro_name.to_string());
+        }
+    }
+    if let Some(ctx) = &core.wake {
+        crate::pending_wake::OVERLAY_WAKER.wake_until_drained(ctx, &core.queues.pending);
+    }
+}
+
+/// Classify a left press on `id` and arm it for release.
+pub(crate) fn press_button<H: HubFanHost>(host: &mut H, id: &str) -> OverlayPressKind {
+    let tag = H::TAG;
+    let core = host.core_mut();
+    let Some(btn) = core.buttons.get(id) else {
+        return OverlayPressKind::Disabled;
+    };
+    let running = core
+        .queues
+        .running_macro
+        .lock()
+        .as_deref()
+        .is_some_and(|n| !n.trim().is_empty());
+    let press_stops = core.queues.press_stops.load(Ordering::Relaxed);
+    let kind = overlay_press_kind(btn.spec.input_enabled, press_stops, running, btn.spec.busy);
+    match kind {
+        OverlayPressKind::Disabled => {
+            mark_site(&format!("overlay-{tag}:press-disabled:{id}"));
+            note(&format!("overlay-{tag}: press-disabled id={id}"));
+        }
+        OverlayPressKind::IgnoreBusy => {
+            mark_site(&format!("overlay-{tag}:press-busy:{id}"));
+            note(&format!("overlay-{tag}: press-busy-ignore id={id}"));
+        }
+        OverlayPressKind::Stop | OverlayPressKind::Fire => {}
+    }
+    core.press.on_press(id, kind, Instant::now());
+    kind
+}
+
+/// Left release with `over` the button under the pointer: perform the
+/// pressed button's action when the release lands on it.
+pub(crate) fn release_button<H: HubFanHost>(
+    host: &mut H,
+    over: Option<&str>,
+) -> Option<PressAction> {
+    let tag = H::TAG;
+    let pressed = host.core().press.armed_id().map(str::to_string);
+    let Some((id, action)) = host.core_mut().press.on_release(over) else {
+        if let Some(id) = pressed {
+            note(&format!("overlay-{tag}: release-cancel id={id}"));
+        }
+        return None;
+    };
+    match action {
+        PressAction::Stop => {
+            mark_site(&format!("overlay-{tag}:press-stop:{id}"));
+            note(&format!("overlay-{tag}: press-stop id={id}"));
+            host.core().queues.run_stop.lock().request_stop();
+        }
+        PressAction::Fire => {
+            let name = host
+                .core()
+                .buttons
+                .get(&id)
+                .map(|b| b.spec.macro_name.clone())
+                .filter(|n| !n.trim().is_empty())?;
+            enqueue_click(host, &id, &name);
+        }
+    }
+    Some(action)
+}
+
+/// Button under `(x, y)`: mapped, accepting input, and inside its rounded face.
+pub(crate) fn button_at<B>(core: &HostCore<B>, x: i32, y: i32) -> Option<String> {
+    core.buttons
+        .iter()
+        .find(|(_, b)| {
+            b.mapped
+                && b.spec.input_enabled
+                && crate::host_common::spec_contains_rounded(&b.spec, x, y)
+        })
+        .map(|(id, _)| id.clone())
 }
 
 /// OS hooks for [`reconcile_specs`].
@@ -537,12 +646,91 @@ pub(crate) mod tests {
         host.add(spec("b", 0, 0, 40), true);
         if let Some(b) = host.core.buttons.get_mut("b") {
             b.hovered = true;
-            b.armed = true;
         }
+        press_button(&mut host, "b");
         set_button_mapped(&mut host, "b", false);
         let b = &host.core.buttons["b"];
-        assert!(!b.mapped && !b.hovered && !b.armed);
+        assert!(!b.mapped && !b.hovered);
+        assert_eq!(host.core.press.armed_id(), None);
         assert_eq!(host.mapped_ops, vec![("b".to_string(), false)]);
+    }
+
+    fn pending(host: &FakeHost) -> Vec<String> {
+        host.core.queues.pending.lock().clone()
+    }
+
+    #[test]
+    fn a_click_fires_on_release_over_the_same_button_only() {
+        let mut host = FakeHost::new();
+        host.add(spec("a", 0, 0, 40), true);
+        host.add(spec("b", 100, 0, 40), true);
+
+        assert_eq!(press_button(&mut host, "a"), OverlayPressKind::Fire);
+        assert!(pending(&host).is_empty(), "nothing fires on press");
+        assert_eq!(
+            release_button(&mut host, Some("a")),
+            Some(PressAction::Fire)
+        );
+        assert_eq!(pending(&host), vec!["a".to_string()]);
+
+        press_button(&mut host, "a");
+        assert_eq!(release_button(&mut host, Some("b")), None, "dragged off");
+        press_button(&mut host, "a");
+        assert_eq!(release_button(&mut host, None), None);
+        assert_eq!(pending(&host), vec!["a".to_string()]);
+    }
+
+    #[test]
+    fn the_press_decides_stop_busy_or_fire() {
+        let mut host = FakeHost::new();
+        let mut busy = spec("busy", 0, 0, 40);
+        busy.busy = true;
+        host.add(busy, true);
+        host.add(spec("idle", 100, 0, 40), true);
+        *host.core.queues.running_macro.lock() = Some("busy".into());
+
+        // Press-to-stop on (default): any press stops the run on release.
+        assert_eq!(press_button(&mut host, "idle"), OverlayPressKind::Stop);
+        assert_eq!(
+            release_button(&mut host, Some("idle")),
+            Some(PressAction::Stop)
+        );
+        assert!(pending(&host).is_empty());
+
+        // Off: the busy button ignores presses, others fire.
+        host.core.queues.press_stops.store(false, Ordering::Relaxed);
+        assert_eq!(
+            press_button(&mut host, "busy"),
+            OverlayPressKind::IgnoreBusy
+        );
+        assert_eq!(release_button(&mut host, Some("busy")), None);
+        assert_eq!(press_button(&mut host, "idle"), OverlayPressKind::Fire);
+        release_button(&mut host, Some("idle"));
+        assert_eq!(pending(&host), vec!["idle".to_string()]);
+    }
+
+    #[test]
+    fn two_hub_toggles_queue_one_entry() {
+        let mut host = FakeHost::new();
+        host.add(spec(sqyre_persist::QUICK_ACCESS_HUB_ID, 0, 0, 48), true);
+        for _ in 0..2 {
+            press_button(&mut host, sqyre_persist::QUICK_ACCESS_HUB_ID);
+            release_button(&mut host, Some(sqyre_persist::QUICK_ACCESS_HUB_ID));
+        }
+        assert_eq!(pending(&host).len(), 1);
+    }
+
+    #[test]
+    fn button_at_skips_hidden_and_disabled_buttons() {
+        let mut host = FakeHost::new();
+        host.add(spec("shown", 0, 0, 40), true);
+        host.add(spec("hidden", 100, 0, 40), false);
+        let mut off = spec("off", 200, 0, 40);
+        off.input_enabled = false;
+        host.add(off, true);
+        assert_eq!(button_at(&host.core, 10, 10).as_deref(), Some("shown"));
+        assert_eq!(button_at(&host.core, 110, 10), None);
+        assert_eq!(button_at(&host.core, 210, 10), None);
     }
 
     #[test]
