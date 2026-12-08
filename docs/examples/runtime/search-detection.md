@@ -16,7 +16,7 @@ Authors get one wait/branch story across detection kinds; searches stay region-f
 ## Examples
 
 - the one where a blank Image Search / OCR / Find Pixel is created → search area is `General~Monitor 1 Center Square`  
-  `Test: crates/sqyre-domain/src/blank.rs::blank_detection_kinds_seed_move_to_match`
+  `Test: crates/sqyre-domain/src/action/blank.rs::blank_detection_kinds_seed_move_to_match`
 - the one where General is seeded for 1920×1080 → `Monitor 1 Center Square` is the centered 720×720 (25% area) rect  
   `Test: crates/sqyre-persist/src/programs/seed_general.rs::seeds_single_monitor_geometry`
 - the one where center-square side is derived from monitor size → area is exactly one quarter of `w·h`  
