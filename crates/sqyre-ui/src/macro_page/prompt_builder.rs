@@ -3,9 +3,11 @@
 use crate::editor_programs::is_editor_listed_program;
 use crate::help::chrome as ht;
 use crate::model::{program_entities, CatalogEntityKind};
+use crate::widgets::autocomplete::{
+    show_token_autocomplete, token_autocomplete_keys, OpenToken, TokenEditor, TokenRow,
+};
 use crate::widgets::status_banner::StatusBanner;
-use egui::text_selection::CCursorRange;
-use egui::{self, text::CCursor, text_edit::TextEditState, Key, Modifiers};
+use egui;
 use sqyre_domain::{action_type_table, Macro, PROGRAM_DELIMITER};
 use sqyre_persist::CatalogView;
 
@@ -38,20 +40,6 @@ pub(crate) struct Suggestion {
     pub label: String,
     pub insert: String,
     pub hint: String,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct IncompleteAt {
-    /// Character index of `@`.
-    pub(crate) start_char: usize,
-    /// Text after `@` up to the cursor (may include `kind:…`).
-    pub query: String,
-}
-
-#[derive(Clone, Default)]
-struct AtAutocompleteNav {
-    selected: usize,
-    query: String,
 }
 
 #[derive(Debug, Default)]
@@ -253,11 +241,7 @@ fn at_ref_text_edit(
     rows: usize,
 ) {
     let ac_id = id.with("at_ac");
-    let was_open = ui
-        .ctx()
-        .data(|d| d.get_temp::<bool>(ac_id.with("open")))
-        .unwrap_or(false);
-    let (down, up, accept, dismiss) = take_ac_keys(ui, was_open);
+    let keys = token_autocomplete_keys(ui, ac_id);
 
     let output = crate::widgets::TextEdit::multiline(value)
         .id(id)
@@ -269,161 +253,28 @@ fn at_ref_text_edit(
         .show(ui);
 
     let cursor_char = output.cursor_range.map(|r| r.primary.index.0);
-    show_at_autocomplete(
-        ui,
-        id,
-        &output.response,
-        value,
-        cursor_char,
-        suggestions,
-        AcKeys {
-            down,
-            up,
-            accept,
-            dismiss,
-        },
-    );
-}
-
-#[derive(Clone, Copy, Default)]
-struct AcKeys {
-    down: bool,
-    up: bool,
-    accept: bool,
-    dismiss: bool,
-}
-
-fn take_ac_keys(ui: &mut egui::Ui, was_open: bool) -> (bool, bool, bool, bool) {
-    if !was_open {
-        return (false, false, false, false);
-    }
-    let down = ui.input(|i| i.key_pressed(Key::ArrowDown));
-    let up = ui.input(|i| i.key_pressed(Key::ArrowUp));
-    let accept = ui.input(|i| i.key_pressed(Key::Enter) || i.key_pressed(Key::Tab));
-    let dismiss = ui.input(|i| i.key_pressed(Key::Escape));
-    for key in [
-        Key::ArrowDown,
-        Key::ArrowUp,
-        Key::Enter,
-        Key::Tab,
-        Key::Escape,
-    ] {
-        let _ = ui.input_mut(|i| i.consume_key(Modifiers::NONE, key));
-        let _ = ui.input_mut(|i| i.consume_key(Modifiers::SHIFT, key));
-    }
-    (down, up, accept, dismiss)
-}
-
-fn show_at_autocomplete(
-    ui: &mut egui::Ui,
-    edit_id: egui::Id,
-    response: &egui::Response,
-    value: &mut String,
-    cursor_char: Option<usize>,
-    all: &[Suggestion],
-    keys: AcKeys,
-) {
-    let AcKeys {
-        down,
-        up,
-        accept,
-        dismiss,
-    } = keys;
-    let ac_id = edit_id.with("at_ac");
-    let Some(cursor_char) = cursor_char else {
-        ui.ctx()
-            .data_mut(|d| d.insert_temp(ac_id.with("open"), false));
-        return;
+    let token = cursor_char.and_then(|c| find_incomplete_at_token(value, c));
+    let rows: Vec<TokenRow> = token
+        .as_ref()
+        .map(|t| filter_suggestions(suggestions, &t.query, AC_LIMIT))
+        .unwrap_or_default()
+        .into_iter()
+        .map(|sug| TokenRow {
+            text: format!("{}  —  {}", sug.insert, sug.hint),
+            insert: sug.insert,
+        })
+        .collect();
+    let editor = TokenEditor {
+        edit_id: id,
+        ac_id,
+        response: &output.response,
+        min_width: 220.0,
     };
-    let Some(incomplete) = find_incomplete_at_token(value, cursor_char) else {
-        ui.ctx()
-            .data_mut(|d| d.insert_temp(ac_id.with("open"), false));
-        return;
-    };
-    let filtered = filter_suggestions(all, &incomplete.query, AC_LIMIT);
-    if filtered.is_empty() {
-        ui.ctx()
-            .data_mut(|d| d.insert_temp(ac_id.with("open"), false));
-        return;
-    }
-
-    let mut nav = ui
-        .ctx()
-        .data(|d| d.get_temp::<AtAutocompleteNav>(ac_id))
-        .unwrap_or_default();
-    if nav.query != incomplete.query {
-        nav.query = incomplete.query.clone();
-        nav.selected = 0;
-    }
-    if nav.selected >= filtered.len() {
-        nav.selected = filtered.len().saturating_sub(1);
-    }
-    if down {
-        nav.selected = (nav.selected + 1) % filtered.len();
-    }
-    if up {
-        nav.selected = if nav.selected == 0 {
-            filtered.len() - 1
-        } else {
-            nav.selected - 1
-        };
-    }
-
-    let mut chosen: Option<Suggestion> = None;
-    if accept {
-        chosen = filtered.get(nav.selected).cloned();
-    }
-    if dismiss {
-        ui.ctx().data_mut(|d| {
-            d.insert_temp(ac_id.with("open"), false);
-            d.insert_temp(ac_id, AtAutocompleteNav::default());
-        });
-        return;
-    }
-
-    ui.ctx()
-        .data_mut(|d| d.insert_temp(ac_id.with("open"), true));
-
-    let popup_width = response.rect.width().max(220.0);
-    crate::widgets::suggestion_list_popup(response, ac_id.with("popup"), popup_width, |ui| {
-        for (i, sug) in filtered.iter().enumerate() {
-            let selected = i == nav.selected;
-            let row = format!("{}  —  {}", sug.insert, sug.hint);
-            #[expect(
-                clippy::disallowed_methods,
-                reason = "list row in a dropdown / suggestion popup, not a button (out of widgets::Button scope)"
-            )]
-            let resp = ui.selectable_label(selected, egui::RichText::new(row).monospace());
-            if resp.clicked() {
-                chosen = Some(sug.clone());
-            }
-            if selected {
-                resp.scroll_to_me(None);
-            }
-        }
-    });
-
-    if let Some(sug) = chosen {
-        let new_cursor =
-            apply_at_completion(value, incomplete.start_char, cursor_char, &sug.insert);
-        if let Some(mut state) = TextEditState::load(ui.ctx(), edit_id) {
-            state
-                .cursor
-                .set_char_range(Some(CCursorRange::one(CCursor::new(new_cursor))));
-            state.store(ui.ctx(), edit_id);
-        }
-        ui.memory_mut(|m| m.request_focus(edit_id));
-        ui.ctx().data_mut(|d| {
-            d.insert_temp(ac_id.with("open"), false);
-            d.insert_temp(ac_id, AtAutocompleteNav::default());
-        });
-    } else {
-        ui.ctx().data_mut(|d| d.insert_temp(ac_id, nav));
-    }
+    show_token_autocomplete(ui, &editor, value, cursor_char, token.as_ref(), &rows, keys);
 }
 
 /// Find an open `@…` span ending at `cursor_char`.
-pub(crate) fn find_incomplete_at_token(text: &str, cursor_char: usize) -> Option<IncompleteAt> {
+pub(crate) fn find_incomplete_at_token(text: &str, cursor_char: usize) -> Option<OpenToken> {
     let before: String = text.chars().take(cursor_char).collect();
     let start_byte = before.rfind('@')?;
     // Abort if `@` is mid-word (e.g. email).
@@ -438,22 +289,10 @@ pub(crate) fn find_incomplete_at_token(text: &str, cursor_char: usize) -> Option
         return None;
     }
     let start_char = before[..start_byte].chars().count();
-    Some(IncompleteAt {
+    Some(OpenToken {
         start_char,
         query: after.to_string(),
     })
-}
-
-pub(crate) fn apply_at_completion(
-    value: &mut String,
-    start_char: usize,
-    cursor_char: usize,
-    insert: &str,
-) -> usize {
-    let start_byte = sqyre_varref::byte_index_from_char_index(value, start_char);
-    let end_byte = sqyre_varref::byte_index_from_char_index(value, cursor_char);
-    value.replace_range(start_byte..end_byte, insert);
-    start_char + insert.chars().count()
 }
 
 pub(crate) fn collect_suggestions(macros: &[Macro], catalog: CatalogView<'_>) -> Vec<Suggestion> {
@@ -770,7 +609,7 @@ mod tests {
     #[test]
     fn apply_completion_replaces_span() {
         let mut s = "use @ac".to_string();
-        let cur = apply_at_completion(&mut s, 4, 7, "@action:click");
+        let cur = crate::widgets::autocomplete::replace_char_range(&mut s, 4, 7, "@action:click");
         assert_eq!(s, "use @action:click");
         assert_eq!(cur, s.chars().count());
     }

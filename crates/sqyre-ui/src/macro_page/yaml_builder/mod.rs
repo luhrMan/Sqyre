@@ -6,6 +6,7 @@ mod highlight;
 use crate::editor_programs::is_editor_listed_program;
 use crate::help::chrome as ht;
 use crate::model::{program_entities, CatalogEntityKind};
+use crate::widgets::autocomplete::AutocompleteKeys;
 use crate::widgets::status_banner::StatusBanner;
 use context::{
     enter_edit, find_yaml_context, shift_lines, Completion, EnterEdit, EntityKind, YamlContext,
@@ -725,7 +726,7 @@ fn yaml_text_edit(
         .ctx()
         .data(|d| d.get_temp::<AcState>(ac_id))
         .unwrap_or_default();
-    let (down, up, accept, dismiss) = take_ac_keys(ui, st.shown);
+    let keys = AutocompleteKeys::take(ui, st.shown);
     if !st.shown && ui.memory(|m| m.has_focus(id)) {
         handle_indent_keys(ui, id, value);
     }
@@ -760,7 +761,7 @@ fn yaml_text_edit(
     let caret = output.cursor_range.map(|r| r.primary.index.0);
     let caret_line = caret.map(|c| value.chars().take(c).filter(|ch| *ch == '\n').count());
     highlight::paint_gutter(ui, &output, gutter, caret_line);
-    st.active = st.still_active(output.response.changed(), dismiss, focused, caret);
+    st.active = st.still_active(output.response.changed(), keys.dismiss, focused, caret);
     if focused {
         st.caret = caret;
         // Anchor under the text caret (not the bottom of the whole TextEdit).
@@ -796,14 +797,14 @@ fn yaml_text_edit(
         st.query = ctx.query.clone();
     }
     st.selected = st.selected.min(filtered.len() - 1);
-    if down {
+    if keys.down {
         st.selected = (st.selected + 1).min(filtered.len() - 1);
     }
-    if up {
+    if keys.up {
         st.selected = st.selected.saturating_sub(1);
     }
-    let selection_moved = st.selected != prev_selected || down || up;
-    let mut chosen = accept.then(|| filtered[st.selected].clone());
+    let selection_moved = st.selected != prev_selected || keys.down || keys.up;
+    let mut chosen = keys.accept.then(|| filtered[st.selected].clone());
 
     let popup_w = AC_POPUP_MAX_W;
     let popup_id = ac_id.with("popup");
@@ -821,13 +822,11 @@ fn yaml_text_edit(
             let mut paint_rows = |ui: &mut egui::Ui| {
                 for (i, s) in filtered.iter().enumerate() {
                     let selected = i == st.selected;
-                    let label = format!("{}  —  {}", s.label, s.hint);
-                    #[expect(
-                        clippy::disallowed_methods,
-                        reason = "list row in a dropdown / suggestion popup, not a button (out of widgets::Button scope)"
-                    )]
-                    let resp =
-                        ui.selectable_label(selected, egui::RichText::new(label).monospace());
+                    let resp = crate::widgets::autocomplete::suggestion_row(
+                        ui,
+                        selected,
+                        format!("{}  —  {}", s.label, s.hint),
+                    );
                     if selected && selection_moved && needs_scroll {
                         resp.scroll_to_me(None);
                     }
@@ -858,13 +857,7 @@ fn yaml_text_edit(
     if let Some(s) = chosen {
         let caret_byte = apply_completion(value, &ctx, &s);
         let caret = value[..caret_byte].chars().count();
-        if let Some(mut state) = TextEditState::load(ui.ctx(), id) {
-            state
-                .cursor
-                .set_char_range(Some(CCursorRange::one(CCursor::new(caret))));
-            state.store(ui.ctx(), id);
-        }
-        ui.memory_mut(|m| m.request_focus(id));
+        crate::widgets::autocomplete::place_caret(ui, id, caret);
         st.caret = Some(caret);
         // A completed key flows straight into its value suggestions; values close the popup.
         st.active = s.kind == SuggestionKind::Field;
@@ -924,31 +917,6 @@ fn handle_indent_keys(ui: &mut egui::Ui, id: egui::Id, value: &mut String) {
         to_char(new_end),
     )));
     state.store(ui.ctx(), id);
-}
-
-fn take_ac_keys(ui: &mut egui::Ui, ac_open: bool) -> (bool, bool, bool, bool) {
-    if !ac_open {
-        return (false, false, false, false);
-    }
-    let mut down = false;
-    let mut up = false;
-    let mut accept = false;
-    let mut dismiss = false;
-    ui.input_mut(|i| {
-        if i.consume_key(Modifiers::NONE, Key::ArrowDown) {
-            down = true;
-        }
-        if i.consume_key(Modifiers::NONE, Key::ArrowUp) {
-            up = true;
-        }
-        if i.consume_key(Modifiers::NONE, Key::Tab) || i.consume_key(Modifiers::NONE, Key::Enter) {
-            accept = true;
-        }
-        if i.consume_key(Modifiers::NONE, Key::Escape) {
-            dismiss = true;
-        }
-    });
-    (down, up, accept, dismiss)
 }
 
 #[cfg(test)]

@@ -1,10 +1,7 @@
 //! Nested variable-reference chips and unfocused entry overlays.
 
 use crate::model::{nested_var_ref_color, SummaryPill};
-use egui::text_selection::CCursorRange;
-use egui::{
-    self, text::CCursor, text_edit::TextEditState, Color32, Key, Modifiers, Sense, Stroke, Vec2,
-};
+use egui::{self, Color32, Sense, Stroke, Vec2};
 use sqyre_domain::{is_known_variable, KnownVariableNames};
 use sqyre_validate::EntryValidation;
 
@@ -829,11 +826,11 @@ mod tests {
     fn incomplete_var_ref_at_caret() {
         let r = find_incomplete_var_ref("x={co", 5).unwrap();
         assert_eq!(r.start_char, 2);
-        assert_eq!(r.prefix, "co");
+        assert_eq!(r.query, "co");
 
         let r = find_incomplete_var_ref("{", 1).unwrap();
         assert_eq!(r.start_char, 0);
-        assert_eq!(r.prefix, "");
+        assert_eq!(r.query, "");
 
         assert!(find_incomplete_var_ref("{count}", 7).is_none());
         assert!(find_incomplete_var_ref("plain", 5).is_none());
@@ -845,13 +842,47 @@ mod tests {
     }
 
     #[test]
+    fn var_ref_popup_arrow_and_enter_complete_the_open_ref() {
+        use egui_kittest::kittest::Queryable;
+        let known: KnownVariableNames = ["Count", "Cols"].into_iter().collect();
+        let mut harness = egui_kittest::Harness::builder()
+            .with_size([400.0, 300.0])
+            .build_ui_state(
+                move |ui, value: &mut String| {
+                    var_ref_text_edit(ui, egui::Id::new("ref"), value, &known, 200.0, None);
+                },
+                String::new(),
+            );
+        harness.run_steps(2);
+        let field = harness
+            .get_by_role(egui::accesskit::Role::TextInput)
+            .rect()
+            .center();
+        crate::widgets::test_util::pointer_click(&mut harness, field, egui::PointerButton::Primary);
+        harness
+            .get_by_role(egui::accesskit::Role::TextInput)
+            .type_text("1+{co");
+        harness.run_steps(2);
+        harness.key_press(egui::Key::ArrowDown);
+        harness.run_steps(2);
+        harness.key_press(egui::Key::Enter);
+        harness.run_steps(2);
+        assert_eq!(harness.state(), "1+{Count}");
+    }
+
+    #[test]
     fn completion_filters_and_applies() {
         let known: KnownVariableNames = ["Count", "Cols", "other"].into_iter().collect();
         let opts = var_completion_options("c", &known, 10);
         assert_eq!(opts, vec!["Cols".to_string(), "Count".to_string()]);
 
         let mut text = "1+{co".to_string();
-        let cursor = apply_var_completion(&mut text, 2, 5, "Count");
+        let cursor = crate::widgets::autocomplete::replace_char_range(
+            &mut text,
+            2,
+            5,
+            &format_ref_insertion("Count"),
+        );
         assert_eq!(text, "1+{Count}");
         assert_eq!(cursor, 9);
     }

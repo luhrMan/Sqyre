@@ -1,5 +1,6 @@
 //! Buttons, fields, chips, menus, and other shared egui controls.
 
+pub(crate) mod autocomplete;
 mod button;
 mod button_rows;
 mod checkbox;
