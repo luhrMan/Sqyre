@@ -1,7 +1,6 @@
 //! FormState trait: per-tab load / dirty / valid lifecycle.
 
-use super::form_fields::AtlasMember;
-use super::helpers::parse_i32;
+use super::entity_drafts::{saved_mask, saved_point, saved_search_area};
 use super::match_check;
 use super::{DataEditor, EditorTab};
 use sqyre_domain::{Macro, ScalarValue};
@@ -78,6 +77,28 @@ pub(crate) fn valid_tab(tab: EditorTab, ed: &DataEditor, active_macro: Option<&M
     }
 }
 
+/// The selected program and entity names.
+fn selection(ed: &DataEditor) -> Option<(&str, &str)> {
+    Some((
+        ed.nav.selected_program.as_deref()?,
+        ed.nav.selected_entity.as_deref()?,
+    ))
+}
+
+/// Whether Save would change the selected entity, as `saved` looks it up (a
+/// missing one counts as changed); with nothing selected, whether the new-entity
+/// form has a name yet.
+fn draft_differs<T: PartialEq>(
+    ed: &DataEditor,
+    saved: impl FnOnce(&str, &str) -> Option<T>,
+    draft: Option<T>,
+) -> bool {
+    let Some((prog, name)) = selection(ed) else {
+        return !ed.drafts.name.trim().is_empty();
+    };
+    saved(prog, name).is_none_or(|saved| draft.as_ref() != Some(&saved))
+}
+
 pub(crate) struct ProgramsForm;
 pub(crate) struct ItemsForm;
 pub(crate) struct PointsForm;
@@ -134,44 +155,18 @@ impl FormState for ProgramsForm {
 
 impl FormState for ItemsForm {
     fn load(ed: &mut DataEditor, catalog: CatalogView<'_>, _settings: &UserSettings) {
-        let (prog, name) = match (
-            ed.nav.selected_program.as_deref(),
-            ed.nav.selected_entity.as_deref(),
-        ) {
-            (Some(p), Some(n)) => (p, n),
-            _ => {
-                ed.reset_item_form();
-                return;
-            }
-        };
-        let Some(item) = catalog.get(prog).and_then(|p| p.items.get(name)) else {
-            ed.reset_item_form();
-            return;
-        };
-        ed.drafts.name = item.name.clone();
-        ed.drafts.cols = item.grid_cols.to_string();
-        ed.drafts.rows = item.grid_rows.to_string();
-        ed.drafts.item.stack_max = item.stack_max.to_string();
-        ed.drafts.item.mask = item.mask.clone();
-        ed.drafts.tags = item.tags.clone();
+        match selection(ed).and_then(|(p, n)| catalog.get(p)?.items.get(n)) {
+            Some(item) => ed.drafts.load_item(item),
+            None => ed.reset_item_form(),
+        }
     }
 
     fn is_dirty(ed: &DataEditor, catalog: CatalogView<'_>, _settings: &UserSettings) -> bool {
-        let (Some(prog), Some(ent)) = (
-            ed.nav.selected_program.as_deref(),
-            ed.nav.selected_entity.as_deref(),
-        ) else {
-            return !ed.drafts.name.trim().is_empty();
-        };
-        let Some(item) = catalog.get(prog).and_then(|p| p.items.get(ent)) else {
-            return true;
-        };
-        ed.drafts.name.trim() != item.name
-            || parse_i32(&ed.drafts.cols) != Some(item.grid_cols)
-            || parse_i32(&ed.drafts.rows) != Some(item.grid_rows)
-            || parse_i32(&ed.drafts.item.stack_max) != Some(item.stack_max)
-            || ed.drafts.item.mask != item.mask
-            || ed.drafts.tags != item.tags
+        draft_differs(
+            ed,
+            |p, n| catalog.get(p)?.items.get(n).cloned(),
+            ed.drafts.item(),
+        )
     }
 
     fn is_valid(ed: &DataEditor, _active_macro: Option<&Macro>) -> bool {
@@ -187,46 +182,19 @@ impl FormState for ItemsForm {
 
 impl FormState for PointsForm {
     fn load(ed: &mut DataEditor, catalog: CatalogView<'_>, _settings: &UserSettings) {
-        let (prog, name) = match (
-            ed.nav.selected_program.as_deref(),
-            ed.nav.selected_entity.as_deref(),
-        ) {
-            (Some(p), Some(n)) => (p, n),
-            _ => return,
-        };
         let res = catalog.resolution_key();
-        let Some(pt) = catalog
-            .get(prog)
-            .and_then(|p| p.points_for(res))
-            .and_then(|m| m.get(name))
-        else {
-            return;
-        };
-        ed.drafts.name = pt.name.clone();
-        ed.drafts.monitor = pt.monitor.max(1);
-        ed.drafts.point.x = pt.x.as_display();
-        ed.drafts.point.y = pt.y.as_display();
+        if let Some(pt) = selection(ed).and_then(|(p, n)| catalog.get(p)?.points_for(res)?.get(n)) {
+            ed.drafts.load_point(pt);
+        }
     }
 
     fn is_dirty(ed: &DataEditor, catalog: CatalogView<'_>, _settings: &UserSettings) -> bool {
-        let (Some(prog), Some(ent)) = (
-            ed.nav.selected_program.as_deref(),
-            ed.nav.selected_entity.as_deref(),
-        ) else {
-            return !ed.drafts.name.trim().is_empty();
-        };
         let res = catalog.resolution_key();
-        let Some(pt) = catalog
-            .get(prog)
-            .and_then(|p| p.points_for(res))
-            .and_then(|m| m.get(ent))
-        else {
-            return true;
-        };
-        ed.drafts.name.trim() != pt.name
-            || ed.drafts.monitor.max(1) != pt.monitor.max(1)
-            || ScalarValue::parse_edit(&ed.drafts.point.x) != pt.x
-            || ScalarValue::parse_edit(&ed.drafts.point.y) != pt.y
+        draft_differs(
+            ed,
+            |p, n| catalog.get(p)?.points_for(res)?.get(n).map(saved_point),
+            Some(ed.drafts.point()),
+        )
     }
 
     fn is_valid(ed: &DataEditor, active_macro: Option<&Macro>) -> bool {
@@ -240,56 +208,27 @@ impl FormState for PointsForm {
 
 impl FormState for SearchAreasForm {
     fn load(ed: &mut DataEditor, catalog: CatalogView<'_>, _settings: &UserSettings) {
-        let (prog, name) = match (
-            ed.nav.selected_program.as_deref(),
-            ed.nav.selected_entity.as_deref(),
-        ) {
-            (Some(p), Some(n)) => (p, n),
-            _ => return,
-        };
         let res = catalog.resolution_key();
-        let Some(sa) = catalog
-            .get(prog)
-            .and_then(|p| p.search_areas_for(res))
-            .and_then(|m| m.get(name))
-        else {
-            return;
-        };
-        ed.drafts.name = sa.name.clone();
-        ed.drafts.monitor = sa.monitor.max(1);
-        ed.drafts.rect.load_displays(
-            sa.left_x.as_display(),
-            sa.top_y.as_display(),
-            sa.right_x.as_display(),
-            sa.bottom_y.as_display(),
-        );
-        ed.drafts.rows = sa.rows.max(1).to_string();
-        ed.drafts.cols = sa.cols.max(1).to_string();
+        if let Some(sa) =
+            selection(ed).and_then(|(p, n)| catalog.get(p)?.search_areas_for(res)?.get(n))
+        {
+            ed.drafts.load_search_area(sa);
+        }
     }
 
     fn is_dirty(ed: &DataEditor, catalog: CatalogView<'_>, _settings: &UserSettings) -> bool {
-        let (Some(prog), Some(ent)) = (
-            ed.nav.selected_program.as_deref(),
-            ed.nav.selected_entity.as_deref(),
-        ) else {
-            return !ed.drafts.name.trim().is_empty();
-        };
         let res = catalog.resolution_key();
-        let Some(sa) = catalog
-            .get(prog)
-            .and_then(|p| p.search_areas_for(res))
-            .and_then(|m| m.get(ent))
-        else {
-            return true;
-        };
-        ed.drafts.name.trim() != sa.name
-            || ed.drafts.monitor.max(1) != sa.monitor.max(1)
-            || parse_i32(&ed.drafts.rows) != Some(sa.rows.max(1))
-            || parse_i32(&ed.drafts.cols) != Some(sa.cols.max(1))
-            || ScalarValue::parse_edit(&ed.drafts.rect.left) != sa.left_x
-            || ScalarValue::parse_edit(&ed.drafts.rect.top) != sa.top_y
-            || ScalarValue::parse_edit(&ed.drafts.rect.right) != sa.right_x
-            || ScalarValue::parse_edit(&ed.drafts.rect.bottom) != sa.bottom_y
+        draft_differs(
+            ed,
+            |p, n| {
+                catalog
+                    .get(p)?
+                    .search_areas_for(res)?
+                    .get(n)
+                    .map(saved_search_area)
+            },
+            ed.drafts.search_area(),
+        )
     }
 
     fn is_valid(ed: &DataEditor, active_macro: Option<&Macro>) -> bool {
@@ -314,48 +253,18 @@ impl FormState for SearchAreasForm {
 
 impl FormState for MasksForm {
     fn load(ed: &mut DataEditor, catalog: CatalogView<'_>, _settings: &UserSettings) {
-        let (prog, name) = match (
-            ed.nav.selected_program.as_deref(),
-            ed.nav.selected_entity.as_deref(),
-        ) {
-            (Some(p), Some(n)) => (p, n),
-            _ => {
-                ed.reset_mask_form();
-                return;
-            }
-        };
-        let Some(mask) = catalog.get(prog).and_then(|p| p.masks.get(name)) else {
-            ed.reset_mask_form();
-            return;
-        };
-        ed.drafts.name = mask.name.clone();
-        ed.drafts.mask.shape = mask.shape.as_str().to_string();
-        ed.drafts.mask.center_x = mask.center_x.clone();
-        ed.drafts.mask.center_y = mask.center_y.clone();
-        ed.drafts.mask.base = mask.base.clone();
-        ed.drafts.mask.height = mask.height.clone();
-        ed.drafts.mask.radius = mask.radius.clone();
-        ed.drafts.mask.inverse = mask.inverse;
+        match selection(ed).and_then(|(p, n)| catalog.get(p)?.masks.get(n)) {
+            Some(mask) => ed.drafts.load_mask(mask),
+            None => ed.reset_mask_form(),
+        }
     }
 
     fn is_dirty(ed: &DataEditor, catalog: CatalogView<'_>, _settings: &UserSettings) -> bool {
-        let (Some(prog), Some(ent)) = (
-            ed.nav.selected_program.as_deref(),
-            ed.nav.selected_entity.as_deref(),
-        ) else {
-            return !ed.drafts.name.trim().is_empty();
-        };
-        let Some(mask) = catalog.get(prog).and_then(|p| p.masks.get(ent)) else {
-            return true;
-        };
-        ed.drafts.name.trim() != mask.name
-            || ed.drafts.mask.shape != mask.shape.as_str()
-            || ed.drafts.mask.center_x != mask.center_x
-            || ed.drafts.mask.center_y != mask.center_y
-            || ed.drafts.mask.base != mask.base
-            || ed.drafts.mask.height != mask.height
-            || ed.drafts.mask.radius != mask.radius
-            || ed.drafts.mask.inverse != mask.inverse
+        draft_differs(
+            ed,
+            |p, n| catalog.get(p)?.masks.get(n).map(saved_mask),
+            ed.drafts.mask(),
+        )
     }
 
     fn is_valid(ed: &DataEditor, active_macro: Option<&Macro>) -> bool {
@@ -383,32 +292,17 @@ impl FormState for MasksForm {
 
 impl FormState for AtlasesForm {
     fn load(ed: &mut DataEditor, catalog: CatalogView<'_>, _settings: &UserSettings) {
-        let (prog, name) = match (
-            ed.nav.selected_program.as_deref(),
-            ed.nav.selected_entity.as_deref(),
-        ) {
-            (Some(p), Some(n)) => (p, n),
-            _ => {
-                ed.reset_atlas_form();
-                return;
-            }
+        let Some((prog, name)) = selection(ed) else {
+            ed.reset_atlas_form();
+            return;
         };
         let Some(atlas) = catalog.get(prog).and_then(|p| p.atlases.get(name)) else {
             ed.reset_atlas_form();
             return;
         };
-        ed.drafts.name = atlas.name.clone();
-        ed.drafts.atlas.members = atlas
-            .members
-            .iter()
-            .map(|id| AtlasMember {
-                enabled: !atlas.disabled.iter().any(|disabled| disabled == id),
-                name: id.name.clone(),
-                kind: id.kind,
-            })
-            .collect();
-        ed.drafts.atlas.add.clear();
-        ed.previews.atlas.key = Some((prog.to_string(), name.to_string()));
+        let key = (prog.to_string(), name.to_string());
+        ed.drafts.load_atlas(atlas);
+        ed.previews.atlas.key = Some(key);
     }
 
     fn is_dirty(ed: &DataEditor, catalog: CatalogView<'_>, _settings: &UserSettings) -> bool {

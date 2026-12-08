@@ -4,7 +4,7 @@ use sqyre_domain::{AtlasMemberId, MaskShape, ScalarValue};
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct ProgramPoint {
     pub name: String,
     /// 1-based logical monitor slot; coords are relative to that monitor's origin.
@@ -24,7 +24,7 @@ impl Default for ProgramPoint {
     }
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct ProgramSearchArea {
     pub name: String,
     /// 1-based logical monitor slot; corners are relative to that monitor's origin.
@@ -54,7 +54,7 @@ impl Default for ProgramSearchArea {
     }
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct ProgramItem {
     pub name: String,
     pub mask: String,
@@ -77,7 +77,7 @@ impl Default for ProgramItem {
     }
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct ProgramMask {
     pub name: String,
     /// Rectangle or circle overlay geometry.
@@ -107,7 +107,7 @@ impl Default for ProgramMask {
 }
 
 /// Named group of search areas and points navigated together by Navigate Select.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct ProgramAtlas {
     pub name: String,
     /// Members in walk order. A point and a search area may share a name.

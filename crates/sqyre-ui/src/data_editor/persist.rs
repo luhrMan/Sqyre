@@ -1,6 +1,6 @@
 //! Create / update / delete / persist catalog entities.
 
-use super::helpers::{new_overlay_button_id, parse_i32, unique_name};
+use super::helpers::{new_overlay_button_id, unique_name};
 use super::{DataEditor, DataEditorCtx, EditorTab, PendingConfirm};
 use crate::editor_programs::is_editor_listed_program;
 use crate::icons::cache::IconCache;
@@ -625,17 +625,11 @@ impl DataEditor {
         overwrite: bool,
     ) -> Result<FsWarn, sqyre_persist::PersistError> {
         let prog = self.selected_program_persist()?;
-        let cols = parse_i32(&self.drafts.cols).unwrap_or(1);
-        let rows = parse_i32(&self.drafts.rows).unwrap_or(1);
-        let stack = parse_i32(&self.drafts.item.stack_max).unwrap_or(0);
-        let item = ProgramItem {
-            name: new_name.to_string(),
-            mask: self.drafts.item.mask.clone(),
-            stack_max: stack,
-            grid_cols: cols,
-            grid_rows: rows,
-            tags: self.drafts.tags.clone(),
-        };
+        let item = self.drafts.item().ok_or_else(|| {
+            sqyre_persist::PersistError::Message(
+                "grid and stack sizes must be whole numbers".into(),
+            )
+        })?;
         let mut fs_warn = None;
         if let Some(old) = self.nav.selected_entity.clone() {
             if old != new_name {
@@ -670,12 +664,7 @@ impl DataEditor {
         overwrite: bool,
     ) -> Result<FsWarn, sqyre_persist::PersistError> {
         let prog = self.selected_program_persist()?;
-        let pt = ProgramPoint {
-            name: new_name.to_string(),
-            monitor: self.drafts.monitor.max(1),
-            x: ScalarValue::parse_edit(&self.drafts.point.x),
-            y: ScalarValue::parse_edit(&self.drafts.point.y),
-        };
+        let pt = self.drafts.point();
         if let Some(old) = self.nav.selected_entity.clone() {
             if old != new_name {
                 if overwrite {
@@ -708,16 +697,11 @@ impl DataEditor {
         overwrite: bool,
     ) -> Result<FsWarn, sqyre_persist::PersistError> {
         let prog = self.selected_program_persist()?;
-        let sa = ProgramSearchArea {
-            name: new_name.to_string(),
-            monitor: self.drafts.monitor.max(1),
-            left_x: ScalarValue::parse_edit(&self.drafts.rect.left),
-            top_y: ScalarValue::parse_edit(&self.drafts.rect.top),
-            right_x: ScalarValue::parse_edit(&self.drafts.rect.right),
-            bottom_y: ScalarValue::parse_edit(&self.drafts.rect.bottom),
-            rows: parse_i32(&self.drafts.rows).unwrap_or(1).max(1),
-            cols: parse_i32(&self.drafts.cols).unwrap_or(1).max(1),
-        };
+        let sa = self.drafts.search_area().ok_or_else(|| {
+            sqyre_persist::PersistError::Message(
+                "grid rows and columns must be whole numbers".into(),
+            )
+        })?;
         let mut fs_warn = None;
         if let Some(old) = self.nav.selected_entity.clone() {
             if old != new_name {
@@ -753,21 +737,9 @@ impl DataEditor {
         overwrite: bool,
     ) -> Result<FsWarn, sqyre_persist::PersistError> {
         let prog = self.selected_program_persist()?;
-        let shape = if self.drafts.mask.shape == "circle" {
-            sqyre_domain::MaskShape::Circle
-        } else {
-            sqyre_domain::MaskShape::Rectangle
-        };
-        let mask = ProgramMask {
-            name: new_name.to_string(),
-            shape,
-            center_x: self.drafts.mask.center_x.trim().to_string(),
-            center_y: self.drafts.mask.center_y.trim().to_string(),
-            base: self.drafts.mask.base.trim().to_string(),
-            height: self.drafts.mask.height.trim().to_string(),
-            radius: self.drafts.mask.radius.trim().to_string(),
-            inverse: self.drafts.mask.inverse,
-        };
+        let mask = self.drafts.mask().ok_or_else(|| {
+            sqyre_persist::PersistError::Message("mask shape must be rectangle or circle".into())
+        })?;
         let mut fs_warn = None;
         if let Some(old) = self.nav.selected_entity.clone() {
             if old != new_name {
@@ -820,11 +792,7 @@ impl DataEditor {
                 }
             }
         }
-        let atlas = ProgramAtlas {
-            name: new_name.to_string(),
-            members: self.drafts.atlas.member_ids(),
-            disabled: self.drafts.atlas.disabled_ids(),
-        };
+        let atlas = self.drafts.atlas();
         if let Some(old) = self.nav.selected_entity.clone() {
             if old != new_name {
                 if overwrite {

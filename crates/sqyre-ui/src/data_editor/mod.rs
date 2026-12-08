@@ -2,6 +2,7 @@
 
 pub(crate) mod collection_capture;
 mod dialogs;
+mod entity_drafts;
 pub(crate) mod form_fields;
 mod form_state;
 mod forms;
