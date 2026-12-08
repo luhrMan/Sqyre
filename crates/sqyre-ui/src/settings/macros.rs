@@ -381,21 +381,19 @@ impl SettingsUi {
             "Logged search images capped at:",
             None,
             |ui, rows| {
-                let mut v = self.settings.runtime.log_image_max_edge;
-                if ui
-                    .add(
-                        crate::widgets::num_entry(&mut v)
-                            .range(
-                                sqyre_persist::MIN_LOG_IMAGE_MAX_EDGE
-                                    ..=sqyre_persist::MAX_LOG_IMAGE_MAX_EDGE,
-                            )
-                            .speed(32)
-                            .suffix(" px")
-                            .tip(ht::SET_LOG_IMAGE_EDGE),
-                    )
-                    .changed()
-                {
-                    self.settings.runtime.log_image_max_edge = v;
+                if dirty_num(
+                    ui,
+                    &mut self.settings.runtime.log_image_max_edge,
+                    ht::SET_LOG_IMAGE_EDGE,
+                    |e| {
+                        e.range(
+                            sqyre_persist::MIN_LOG_IMAGE_MAX_EDGE
+                                ..=sqyre_persist::MAX_LOG_IMAGE_MAX_EDGE,
+                        )
+                        .speed(32)
+                        .suffix(" px")
+                    },
+                ) {
                     rows.mark_dirty();
                 }
             },
