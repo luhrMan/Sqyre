@@ -12,9 +12,7 @@ One shared push-panel shell — top toolbar, collapsible left panel, middle, col
 - Each side is resizable between 15% and 35% of the total available width. egui keeps the resized width; the app stores no width fraction and never realigns a panel to one. The shell persists only whether each side is open, on toggle.
   `Test: crates/sqyre-ui/src/layout/shell.rs::side_panel_width_clamps_to_max_frac_of_total`
   `Test: crates/sqyre-ui/src/layout/shell.rs::side_frac_limits_are_15_percent_to_35_percent`
-- A side panel's content shrinks with it: dragging a panel narrower re-lays its search row and list rows at the new width (labels elide, trailing counts stay inside the panel) instead of clipping the wider layout.
-  `Test: crates/sqyre-ui/src/layout/list_view.rs::rows_shrink_with_their_pane`
-- Every side panel has three slots: a top bar (search + add), the middle (the list), and a bottom bar (view switches, data / status). Every side-panel middle is a clipped fixed pane, so content cannot widen the panel.
+- Every side panel has three slots: a top bar (search + add), the middle (the list), and a bottom bar (view switches, data / status). Every side-panel middle is a clipped fixed pane, so content cannot widen the panel; it re-lays at the panel's width instead ([surface-sizing.md](surface-sizing.md)).
   `Test: crates/sqyre-ui/src/layout/shell.rs::side_panel_middle_is_a_clipped_fixed_pane`
 - Collapse / reopen toggles (`◀` / `▶`) sit on the top bar's bottom row, frameless, at the left and right ends; the right toggle has trailing space (not flush with the edge).
   `Test: crates/sqyre-ui/src/layout/shell.rs::right_panel_toggle_has_trailing_space`

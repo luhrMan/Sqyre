@@ -10,8 +10,6 @@ Macro-action, hotkey-chord, single-key, and screen-click capture each own their 
 - Key and hotkey record are one prompt (`ChordRecordUi`; `ChordRecordTarget::Key` records one key). It shows the chord last pressed — the keys down when a key last went down; for `Key`, only that newest key — and releasing keys keeps it. **Save** records it (disabled until something was pressed); **Cancel** saves nothing. Every key, Esc and Enter included, is recordable: only the buttons act. Suspend lasts from open until Cancel, or after Save until the chord is released (`WaitingRelease`).
 - Screen-click (`ScreenClickBridge`): Esc cancels the armed session (point, color, or search area) and yields no result. With `hide_app_during_recording`, the main window may hide while screen-click or macro-action capture is armed; `recording_suppresses_shell` then skips normal shell input. The overlay/grab owns the click (`set_grab_owns_input` also blocks hook clicks).
 - Overlay macro buttons are cleared and the quick-access fan snaps shut while `screen_click` or `macro_record_bridge` is armed.
-- The record prompt is a `show_prompt`: no title bar, and it blocks the window while open.
-  `Test: crates/sqyre-ui/src/layout/dialogs.rs::prompt_blocks_clicks_underneath`
 
 ## Examples
 

@@ -27,10 +27,9 @@ Rules may stand without examples when the constraint is obvious. Every **Example
 | Theme | Map |
 |-------|-----|
 | Pointer gestures: press decides, outside press dismisses, children follow their parent | [ui/dismissal.md](ui/dismissal.md) |
-| Hover tips: no ratchet, hug content, disclose elided text, tip registries | [ui/hover-tips.md](ui/hover-tips.md) |
 | Keyboard focus: top layer owns keys, search focus on open | [ui/keyboard-focus.md](ui/keyboard-focus.md) |
 | Recording capture owns keys | [ui/recording-input.md](ui/recording-input.md) |
-| Dialogs do not runaway-grow | [ui/dialog-layout.md](ui/dialog-layout.md) |
+| Surfaces size to content, hold still, elide text; modal prompts | [ui/surface-sizing.md](ui/surface-sizing.md) |
 | Layout spacing uses relationship roles | [ui/spacing-roles.md](ui/spacing-roles.md) |
 | Section headers, separators, cards, Advanced disclosure | [ui/section-layout.md](ui/section-layout.md) |
 | Search-area cell pick adds and removes rectangles | [ui/collection-cell-pick.md](ui/collection-cell-pick.md) |

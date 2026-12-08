@@ -17,8 +17,8 @@ description: >-
 
 | Pattern | Map |
 |---------|-----|
-| 1 — hover tooltips (ratchet + hug, elided label disclosure) | [`hover-tips.md`](../../../docs/examples/ui/hover-tips.md) |
-| 2 — dialog runaway growth | [`dialog-layout.md`](../../../docs/examples/ui/dialog-layout.md) |
+| 1 — hover tooltips (ratchet + hug, elided label disclosure) | [`surface-sizing.md`](../../../docs/examples/ui/surface-sizing.md) |
+| 2 — dialog runaway growth | [`surface-sizing.md`](../../../docs/examples/ui/surface-sizing.md) |
 | 2b — cell strokes | [`spacing-roles.md`](../../../docs/examples/ui/spacing-roles.md) |
 | 3 — popups that must stay open | [`dismissal.md`](../../../docs/examples/ui/dismissal.md) |
 | 4 — keyboard / focus (layer ownership, search focus on open) | [`keyboard-focus.md`](../../../docs/examples/ui/keyboard-focus.md) |

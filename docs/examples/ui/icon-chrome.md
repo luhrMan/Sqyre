@@ -4,6 +4,7 @@
 
 - Icon-only actions expose an AccessKit / hover name (the wording the glyph replaces).
 - Custom-painted interactive rows expose an accessible type/name label, not glyph-only silence.
+- Static tip strings live in registries (`h::` / `ht::`); call sites do not hand-write static hover prose.
 
 ## Examples
 
@@ -15,7 +16,7 @@
 
 ## Out of scope
 
-- Tip text, sizing, and elided-text disclosure (see [hover-tips.md](hover-tips.md))
+- Tip sizing and elided-text disclosure (see [surface-sizing.md](surface-sizing.md))
 
 ## Implementation note (not acceptance criteria)
 

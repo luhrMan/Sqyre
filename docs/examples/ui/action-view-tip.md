@@ -44,7 +44,7 @@ _(none — confirmed: press-to-dismiss, drag while pinned, other-action press di
 - Lock / multi-tip persistence
 - Add Action defaults preview tip stick (separate surface)
 - Edit tip pin / Save-Cancel (existing edit window)
-- Hover tip width ratchet / hug (see [hover-tips.md](hover-tips.md))
+- Tip width ratchet / hug (see [surface-sizing.md](surface-sizing.md))
 
 ## Implementation note (not acceptance criteria)
 

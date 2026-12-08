@@ -26,7 +26,7 @@ Rules live in the maps; this is a pointer checklist, not a second copy. Open/upd
 - [ ] Stable ids in loops (`id_salt` / domain id, never row index)
 - [ ] Lists sorted + filterable; empty/no-match copy ([`lists`](../../../docs/examples/ui/lists.md))
 - [ ] Keyboard + Esc layering ([`keyboard-focus`](../../../docs/examples/ui/keyboard-focus.md)); recording hygiene ([`recording-input`](../../../docs/examples/ui/recording-input.md))
-- [ ] Icon-first + AccessKit-labeled ([`icon-chrome`](../../../docs/examples/ui/icon-chrome.md)); `h::`/`ht::` tips ([`hover-tips`](../../../docs/examples/ui/hover-tips.md))
+- [ ] Icon-first + AccessKit-labeled ([`icon-chrome`](../../../docs/examples/ui/icon-chrome.md)); `h::`/`ht::` tips (same map)
 - [ ] Beginner path first; Advanced collapsed ([`section-layout`](../../../docs/examples/ui/section-layout.md))
 
 ## Out of scope unless asked

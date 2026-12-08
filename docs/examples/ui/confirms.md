@@ -15,7 +15,7 @@ Removing catalog entities or macros, and overwrite / migrate / restore, ask firs
 
 ### How to confirm
 
-- Every confirm is a `layout::show_prompt` (see [dialog-layout.md](dialog-layout.md)) — do not invent a second modal stack.
+- Every confirm is the shared modal prompt ([surface-sizing.md](surface-sizing.md)) — do not invent a second modal stack.
 - Single-verb confirms (deletes, Data Editor **Overwrite** / overwrite variant) use `layout::confirm_prompt` (`confirm_cancel_row`) with that verb as the confirm label — never generic “Confirm”. Use `show_prompt` + `confirm_cancel_row` when the body needs more than a question.
 - Multi-choice confirms (settings **Move data?** Yes/No, **Import backup?** Overwrite/Merge) use `confirm_choice_row`.
 - `ConfirmKind::Destructive` marks the dangerous choice (red primary).
@@ -32,7 +32,7 @@ Removing catalog entities or macros, and overwrite / migrate / restore, ask firs
 
 ## Out of scope
 
-- Confirm footer geometry (see [dialog-layout.md](dialog-layout.md))
+- Confirm footer geometry (see [surface-sizing.md](surface-sizing.md))
 - Variant **name** prompts and other non-confirm editor modals
 - A confirm before Disable (see [action-tree.md](action-tree.md))
 

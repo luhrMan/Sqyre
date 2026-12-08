@@ -50,7 +50,7 @@ _(none)_
 
 - Settings search forcing Advanced open when a query hits a knob (see [settings-preferences.md](settings-preferences.md))
 - Separators between list rows (`list_item_separator`, see [spacing-roles.md](spacing-roles.md))
-- Prompt and dialog titles (see [dialog-layout.md](dialog-layout.md))
+- Prompt and dialog titles (see [surface-sizing.md](surface-sizing.md))
 
 ## Implementation note (not acceptance criteria)
 
