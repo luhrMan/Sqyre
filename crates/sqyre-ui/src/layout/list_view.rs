@@ -177,10 +177,7 @@ impl<K> ListRow<K> {
         }
         self.matched.unwrap_or_else(|| {
             crate::text::fuzzy_match_fold(q, &self.label)
-                || self
-                    .keywords
-                    .iter()
-                    .any(|k| crate::text::fuzzy_match_fold(q, k))
+                || crate::text::fuzzy_any(q, &self.keywords)
         })
     }
 }

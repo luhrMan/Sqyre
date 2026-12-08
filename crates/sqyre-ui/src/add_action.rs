@@ -266,9 +266,7 @@ impl AddActionPicker {
                     if q.is_empty() {
                         return true;
                     }
-                    let label = t.label.to_ascii_lowercase();
-                    crate::text::fuzzy_match_fold(&q, t.action_type.key())
-                        || crate::text::fuzzy_match_fold(&q, &label)
+                    crate::text::fuzzy_any(&q, [t.action_type.key(), t.label])
                 })
                 .collect();
             let ordered = ordered_action_templates(&filtered, self.sort);

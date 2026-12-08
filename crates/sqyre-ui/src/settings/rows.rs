@@ -96,7 +96,7 @@ macro_rules! settings_section {
 pub(crate) use settings_section;
 
 pub(crate) fn query_matches(q: &str, keywords: &[&str]) -> bool {
-    keywords.iter().any(|k| crate::text::fuzzy_match_fold(q, k))
+    crate::text::fuzzy_any(q, keywords)
 }
 
 /// Paints one section's rows for the current query and build.

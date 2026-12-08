@@ -4,7 +4,7 @@ pub(crate) mod elide;
 mod fuzzy;
 mod measure;
 
-pub(crate) use fuzzy::fuzzy_match_fold;
+pub(crate) use fuzzy::{fuzzy_any, fuzzy_match_fold};
 pub(crate) use measure::text_width;
 
 /// Small, weak supporting text: blurbs, counts, empty markers, statuses.

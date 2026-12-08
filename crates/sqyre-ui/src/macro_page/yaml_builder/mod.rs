@@ -661,7 +661,7 @@ fn suggestions_for_context(ctx: &YamlContext, runtime: &[Suggestion]) -> Vec<Sug
             .collect(),
     };
     if !q.is_empty() {
-        out.retain(|s| s.label.to_ascii_lowercase().contains(&q));
+        out.retain(|s| crate::text::fuzzy_match_fold(&q, &s.label));
     }
     out.truncate(AC_LIMIT);
     out
@@ -1010,6 +1010,30 @@ mod tests {
             .unwrap();
         let runtime = collect_runtime_suggestions(&[], CatalogView::from(&catalog));
         let text = "root:\n  subactions:\n  - type: imagesearch\n    targets:\n    - Sh";
+        let ctx = find_yaml_context(text, text.len()).unwrap();
+        let labels: Vec<String> = suggestions_for_context(&ctx, &runtime)
+            .into_iter()
+            .map(|s| s.label)
+            .collect();
+        assert_eq!(labels, ["Shop~Potion"]);
+    }
+
+    #[test]
+    fn suggestions_match_a_fuzzy_subsequence() {
+        let mut catalog = ProgramCatalog::default();
+        catalog.create_program("Shop").unwrap();
+        catalog
+            .upsert_item(
+                "Shop",
+                sqyre_persist::ProgramItem {
+                    name: "Potion".into(),
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+        let runtime = collect_runtime_suggestions(&[], CatalogView::from(&catalog));
+        // "spn" is not a substring of "Shop~Potion", only a subsequence.
+        let text = "root:\n  subactions:\n  - type: imagesearch\n    targets:\n    - spn";
         let ctx = find_yaml_context(text, text.len()).unwrap();
         let labels: Vec<String> = suggestions_for_context(&ctx, &runtime)
             .into_iter()

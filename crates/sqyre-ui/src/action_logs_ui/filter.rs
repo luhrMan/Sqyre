@@ -65,9 +65,8 @@ pub(super) fn entry_matches(e: &ActionLogEntry, q: &str, kinds: &KindFilter) -> 
             ..
         } => {
             kinds.items
-                && (crate::text::fuzzy_match_fold(q, title)
-                    || crate::text::fuzzy_match_fold(q, summary)
-                    || details.iter().any(|d| crate::text::fuzzy_match_fold(q, d))
+                && (crate::text::fuzzy_any(q, [title, summary])
+                    || crate::text::fuzzy_any(q, details)
                     || finds.iter().any(|f| find_matches(f, q)))
         }
     }
@@ -75,10 +74,10 @@ pub(super) fn entry_matches(e: &ActionLogEntry, q: &str, kinds: &KindFilter) -> 
 
 /// Fuzzy-match a find's label and detail (e.g. OCR text found inside the box).
 pub(super) fn find_matches(f: &LogFind, q: &str) -> bool {
-    crate::text::fuzzy_match_fold(q, &f.label)
-        || f.detail
-            .as_deref()
-            .is_some_and(|d| crate::text::fuzzy_match_fold(q, d))
+    crate::text::fuzzy_any(
+        q,
+        std::iter::once(f.label.as_str()).chain(f.detail.as_deref()),
+    )
 }
 
 /// One run of filtered entries under a section header — `label: None` is the
