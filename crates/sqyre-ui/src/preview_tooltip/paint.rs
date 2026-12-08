@@ -384,6 +384,7 @@ fn marker_scale(content: egui::Rect, marker: PreviewMarker) -> (f32, f32) {
 mod tests {
     use super::*;
     use crate::preview_tooltip::LITERAL_COORDS_MSG;
+    use crate::widgets::test_util::text_on_screen;
     use egui::{ColorImage, TextureOptions};
 
     fn phone_screen() -> egui::Rect {
@@ -410,28 +411,6 @@ mod tests {
             events,
             ..Default::default()
         }
-    }
-
-    fn text_on_screen(
-        shapes: &[egui::epaint::ClippedShape],
-        screen: egui::Rect,
-        needle: &str,
-    ) -> bool {
-        fn walk(shape: &egui::Shape, clip: egui::Rect, screen: egui::Rect, needle: &str) -> bool {
-            match shape {
-                egui::Shape::Text(text) if text.galley.text().contains(needle) => {
-                    let painted =
-                        egui::Rect::from_min_size(text.pos, text.galley.size()).intersect(clip);
-                    let visible = painted.intersect(screen);
-                    visible.width() > 8.0 && visible.height() > 8.0
-                }
-                egui::Shape::Vec(shapes) => shapes.iter().any(|s| walk(s, clip, screen, needle)),
-                _ => false,
-            }
-        }
-        shapes
-            .iter()
-            .any(|clipped| walk(&clipped.shape, clipped.clip_rect, screen, needle))
     }
 
     /// The preview fills a phone, so a tip hung off the panel itself sits under

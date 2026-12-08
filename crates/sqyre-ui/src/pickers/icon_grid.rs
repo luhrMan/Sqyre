@@ -514,6 +514,7 @@ pub(crate) fn paint_even_icon_grid(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::widgets::test_util::has_text;
     use sqyre_persist::{CatalogView, ProgramCatalog};
 
     #[test]
@@ -675,12 +676,7 @@ mod tests {
                     },
                 );
             });
-            let tip = out.shapes.iter().any(|clipped| {
-                matches!(
-                    &clipped.shape,
-                    egui::Shape::Text(t) if t.galley.text().contains(needle)
-                )
-            });
+            let tip = has_text(&out.shapes, needle);
             if tip {
                 saw_tip = true;
                 break;

@@ -506,6 +506,7 @@ pub(crate) fn press_state_toggle(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::widgets::test_util::text_on_screen;
     use crate::widgets::IconToggle;
     use egui::{Event, RawInput};
     use sqyre_domain::{MouseButton, PressState};
@@ -663,28 +664,6 @@ mod tests {
             },
             add,
         )
-    }
-
-    fn text_on_screen(
-        shapes: &[egui::epaint::ClippedShape],
-        screen: egui::Rect,
-        needle: &str,
-    ) -> bool {
-        fn walk(shape: &egui::Shape, clip: egui::Rect, screen: egui::Rect, needle: &str) -> bool {
-            match shape {
-                egui::Shape::Text(text) if text.galley.text().contains(needle) => {
-                    let painted =
-                        egui::Rect::from_min_size(text.pos, text.galley.size()).intersect(clip);
-                    let visible = painted.intersect(screen);
-                    visible.width() > 8.0 && visible.height() > 8.0
-                }
-                egui::Shape::Vec(shapes) => shapes.iter().any(|s| walk(s, clip, screen, needle)),
-                _ => false,
-            }
-        }
-        shapes
-            .iter()
-            .any(|clipped| walk(&clipped.shape, clipped.clip_rect, screen, needle))
     }
 
     fn button_fill_on(shapes: &[egui::epaint::ClippedShape], button: egui::Rect) -> bool {

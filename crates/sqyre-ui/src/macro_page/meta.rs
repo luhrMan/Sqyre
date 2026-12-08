@@ -465,6 +465,7 @@ pub(crate) fn unique_sorted(mut items: Vec<String>) -> Vec<String> {
 mod tests {
     use super::*;
     use crate::widgets::tags::{remove_tag, tag_completion_options, try_add_tag};
+    use crate::widgets::test_util::{texts_containing, visible_text_rect};
     use sqyre_domain::Macro;
 
     fn m(name: &str, tags: &[&str]) -> Macro {
@@ -677,17 +678,9 @@ mod tests {
     }
 
     fn visible_text_width(output: &egui::FullOutput, needle: &str) -> f32 {
-        output
-            .shapes
-            .iter()
-            .find_map(|clipped| match &clipped.shape {
-                egui::Shape::Text(text) if text.galley.text().contains(needle) => {
-                    let galley = egui::Rect::from_min_size(text.pos, text.galley.size());
-                    Some(galley.intersect(clipped.clip_rect).width())
-                }
-                _ => None,
-            })
-            .unwrap_or(0.0)
+        texts_containing(&output.shapes, needle)
+            .first()
+            .map_or(0.0, |&(text, clip)| visible_text_rect(text, clip).width())
     }
 
     #[test]

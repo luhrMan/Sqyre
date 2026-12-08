@@ -308,6 +308,7 @@ fn vline_between(ui: &egui::Ui, left: egui::Rect, right: egui::Rect, stroke: Str
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::widgets::test_util::has_text;
 
     fn run(
         ctx: &egui::Context,
@@ -513,13 +514,6 @@ mod tests {
             pressed: false,
             modifiers: egui::Modifiers::NONE,
         }
-    }
-
-    fn galley_has(shapes: &[egui::epaint::ClippedShape], needle: &str) -> bool {
-        shapes.iter().any(|clipped| match &clipped.shape {
-            egui::Shape::Text(text) => text.galley.text().contains(needle),
-            _ => false,
-        })
     }
 
     /// Settle layout, then primary-press `glyph` and return whether `focused` became true.
@@ -957,7 +951,7 @@ mod tests {
                 &mut paint,
             );
             let open = egui::Popup::is_any_open(&ctx);
-            let menu = galley_has(&out.shapes, "Item 1");
+            let menu = has_text(&out.shapes, "Item 1");
             let texts: Vec<String> = out
                 .shapes
                 .iter()
@@ -1029,7 +1023,7 @@ mod tests {
                 },
                 &mut paint,
             );
-            let visible = galley_has(&out.shapes, "alpha");
+            let visible = has_text(&out.shapes, "alpha");
             out.drop_without_applying_deltas();
             if time >= 0.45 {
                 assert!(visible, "tag suggestions missing at t={time}");
