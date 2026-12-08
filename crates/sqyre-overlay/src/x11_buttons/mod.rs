@@ -31,8 +31,8 @@
 //! the same invariant at the call boundary (see `x11_focus` for the same style).
 
 use crate::host_common::{
-    spec_contains, spec_contains_rounded, HostQueues, HotkeyChooserResult, HotkeyChooserSpec,
-    OverlayButtonMove, OverlayButtonSpec, SpecDelta, TipRefreshInput,
+    spec_contains, spec_contains_rounded, HostQueues, HotkeyChooserSpec, OverlayButtonMove,
+    OverlayButtonSpec, SpecDelta, TipRefreshInput,
 };
 use crate::host_core::{HostCore, Live};
 use crate::host_handle::{ack_omit_hook, HostBackend, HostCmd, HostHandle, HostStartError};
@@ -246,8 +246,6 @@ struct HostState {
     /// Button under the polled cursor, when the hover started, and whether the
     /// dwell tip was already shown for this visit.
     passthrough_hover: Option<PassthroughHover>,
-    /// Previous left-button sample for chooser outside-click dismiss (grab may fail).
-    last_chooser_dismiss_btn1: bool,
 }
 
 /// 32-bit visual info shared by every ARGB window on this display.
@@ -982,7 +980,7 @@ fn create_tip_window(
 
 fn destroy_all(state: &mut HostState) {
     cancel_drag(state);
-    hide_chooser(state, None);
+    close_menu(state, None);
     hide_tip(state);
     destroy_relocate_shield(state);
     if let Some(tip) = state.tip.take() {

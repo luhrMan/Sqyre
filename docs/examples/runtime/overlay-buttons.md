@@ -12,6 +12,7 @@ Floating overlay buttons behave the same on X11, Wayland layer-shell, and Window
 - Opening the fan arms outside-click dismiss on every backend; a left press outside all hub chrome collapses the fan.
 - The tooltip shows on the monitor under the button's centre and refreshes when its text or UI scale changes.
 - Satellites are placed against the current hub position whatever order the specs arrive in.
+- Menus (hotkey chooser, button context menu) pick a row on release over the row that was pressed; Cancel, Esc (Windows), and a press outside close without a pick; a press on the title does nothing.
 
 ## Examples
 
@@ -41,6 +42,16 @@ Floating overlay buttons behave the same on X11, Wayland layer-shell, and Window
   `Test: crates/sqyre-overlay/src/hub_dismiss.rs::outside_press_fires_once_per_press_outside_only`
 - the one where a button straddles two monitors → its tooltip goes on the monitor under the button's centre; a blank tip shows nothing  
   `Test: crates/sqyre-overlay/src/os_popup.rs::a_tip_goes_on_the_monitor_under_the_button_centre`
+- the one where a menu row is pressed and released on it → that row is picked  
+  `Test: crates/sqyre-overlay/src/popup_menu.rs::press_and_release_on_a_row_picks_it`
+- the one where the press slides to another row before release → nothing is picked  
+  `Test: crates/sqyre-overlay/src/popup_menu.rs::releasing_on_another_row_does_not_pick`
+- the one where Cancel, the title, or outside the panel is pressed → Cancel and outside close without a pick, the title does nothing  
+  `Test: crates/sqyre-overlay/src/popup_menu.rs::the_cancel_row_and_outside_presses_dismiss`
+- the one where the press that opened a menu is still held → it is not an outside press  
+  `Test: crates/sqyre-overlay/src/popup_menu.rs::a_polled_press_outside_the_panel_dismisses_once_the_opening_press_lifts`
+- the one where a context-menu row is picked or Esc is pressed → Disable / Open settings queue for that button; Esc cancels  
+  `Test: crates/sqyre-overlay/src/popup_menu.rs::context_picks_map_to_actions_and_esc_cancels`
 
 ## Out of scope
 

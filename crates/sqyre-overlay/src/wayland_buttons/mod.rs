@@ -1,8 +1,6 @@
 //! Native Wayland layer-shell overlay buttons on a dedicated event thread.
 
-use crate::host_common::{
-    HostQueues, HotkeyChooserResult, HotkeyChooserSpec, OverlayButtonMove, OverlayButtonSpec,
-};
+use crate::host_common::{HostQueues, HotkeyChooserSpec, OverlayButtonMove, OverlayButtonSpec};
 use crate::host_core::HostCore;
 use crate::host_handle::{ack_omit_hook, HostBackend, HostCmd, HostHandle, HostStartError};
 use crate::raster::{self, ButtonPaint};
@@ -52,13 +50,13 @@ struct TipSurface {
 }
 
 struct ChooserSurface {
-    spec: HotkeyChooserSpec,
+    menu: crate::popup_menu::PopupMenu,
     surface: wl_surface::WlSurface,
     layer: zwlr_layer_surface_v1::ZwlrLayerSurfaceV1,
-    row_h: i32,
-    title_h: i32,
-    w: i32,
-    h: i32,
+    /// Output and logical size the panel was configured on, for repaints.
+    geom: OutputGeom,
+    lw: u32,
+    lh: u32,
 }
 
 struct HostState {

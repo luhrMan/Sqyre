@@ -14,6 +14,7 @@ use crate::host_core::{
     tick_hub_fan, HostCore, HubFanHost, Live, SpecHost,
 };
 use crate::host_handle::{HostBackend, HostCmd, HostHandle, HostStartError};
+use crate::popup_menu::{MenuEvent, MenuPurpose, MenuResult, PopupMenu};
 use crate::raster::{self, tip_corner_px, ButtonPaint, TIP_CORNER_PX};
 use parking_lot::Mutex;
 use sqyre_ports::{mark_site, note};
@@ -109,16 +110,7 @@ struct TipWindow {
 
 struct ContextMenuWindow {
     hwnd: HWND,
-    button_id: String,
-    title: String,
-    names: Vec<String>,
-    rows: Vec<raster::ChooserRow>,
-    x: i32,
-    y: i32,
-    w: u32,
-    h: u32,
-    hover_row: Option<usize>,
-    pressed_row: Option<usize>,
+    menu: PopupMenu,
     mapped: bool,
 }
 
@@ -139,10 +131,6 @@ struct HostState {
     size_all: HCURSOR,
     module: HINSTANCE,
     last_busy: Instant,
-    /// Rising-edge detect for Esc while the context menu is open.
-    last_escape_down: bool,
-    /// Previous left-button sample for context-menu outside-click dismiss.
-    last_context_dismiss_btn1: bool,
 }
 
 fn host_loop(
@@ -175,8 +163,6 @@ fn host_loop(
         size_all,
         module,
         last_busy: Instant::now(),
-        last_escape_down: false,
-        last_context_dismiss_btn1: false,
     };
     HOST.with(|slot| slot.set(std::ptr::from_mut(&mut state)));
     crate::fps_diag::note_enabled_once();
@@ -573,32 +559,30 @@ fn hide_tip(state: &mut HostState) {
 
 fn open_overlay_context_menu(state: &mut HostState, id: &str) {
     hide_tip(state);
-    hide_context_menu(state, None);
+    close_context_menu(state, None);
     let title = state
         .core
         .buttons
         .get(id)
-        .map(|b| {
-            if b.spec.tip.trim().is_empty() {
-                id.to_string()
-            } else {
-                b.spec.tip.clone()
-            }
-        })
-        .unwrap_or_else(|| id.to_string());
-    let names = crate::context_menu_row_names();
-    let (tw, th, rgba, rows) = raster::rasterize_chooser(&title, &names, None, None);
-    if tw == 0 || th == 0 || rgba.is_empty() || rows.is_empty() {
-        note("overlay-win: context menu raster empty");
-        return;
-    }
+        .map(|b| b.spec.tip.trim())
+        .filter(|t| !t.is_empty())
+        .unwrap_or(id)
+        .to_string();
     let mut pt = POINT::default();
     // SAFETY: `pt` is a valid out-param for the cursor position.
     if unsafe { GetCursorPos(&mut pt) }.is_err() {
         return;
     }
-    let (x, y) = crate::os_popup::place_cursor_popup(pt.x, pt.y, tw as i32, th as i32);
-    // SAFETY: same class/module as buttons; destroyed in hide/destroy_all.
+    let purpose = MenuPurpose::Context {
+        button_id: id.to_string(),
+    };
+    let names = crate::context_menu_row_names();
+    let Some((menu, rgba)) = PopupMenu::open(purpose, title, names, pt.x, pt.y) else {
+        note("overlay-win: context menu raster empty");
+        return;
+    };
+    let (x, y, w, h) = (menu.x, menu.y, menu.w, menu.h);
+    // SAFETY: same class/module as buttons; destroyed in close/destroy_all.
     let hwnd = unsafe {
         match CreateWindowExW(
             WS_EX_LAYERED | WS_EX_TOPMOST | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW,
@@ -607,8 +591,8 @@ fn open_overlay_context_menu(state: &mut HostState, id: &str) {
             WS_POPUP,
             x,
             y,
-            tw as i32,
-            th as i32,
+            w as i32,
+            h as i32,
             None,
             None,
             Some(state.module),
@@ -621,34 +605,21 @@ fn open_overlay_context_menu(state: &mut HostState, id: &str) {
             }
         }
     };
-    set_round_region(hwnd, tw, th, TIP_CORNER_PX);
+    set_round_region(hwnd, w, h, TIP_CORNER_PX);
     if sqyre_capture::overlay_capture_omitted() {
         apply_affinity(&[ShareHwnd(hwnd)], true);
     }
-    let bgra = rgba_to_bgra(&rgba);
-    blit_layered(hwnd, x, y, tw, th, &bgra);
+    blit_layered(hwnd, x, y, w, h, &rgba_to_bgra(&rgba));
     // SAFETY: menu HWND is live on this thread.
     unsafe {
         let _ = ShowWindow(hwnd, SW_SHOWNOACTIVATE);
         let _ = SetCapture(hwnd);
     }
-    // Arm so the press that opened the menu is not an outside dismiss.
-    state.last_context_dismiss_btn1 = true;
     state.context = Some(ContextMenuWindow {
         hwnd,
-        button_id: id.to_string(),
-        title,
-        names,
-        rows,
-        x,
-        y,
-        w: tw,
-        h: th,
-        hover_row: None,
-        pressed_row: None,
+        menu,
         mapped: true,
     });
-    state.last_escape_down = false;
     sync_hwnd_list(state);
     note(&format!("overlay-win: context menu id={id} at {x},{y}"));
     if let Some(ctx) = &state.core.wake {
@@ -656,138 +627,60 @@ fn open_overlay_context_menu(state: &mut HostState, id: &str) {
     }
 }
 
-fn hide_context_menu(state: &mut HostState, action: Option<crate::OverlayButtonContextAction>) {
-    let Some(menu) = state.context.take() else {
-        return;
-    };
-    state.last_context_dismiss_btn1 = false;
-    // SAFETY: release capture taken in open_overlay_context_menu.
-    unsafe {
-        if GetCapture() == menu.hwnd {
-            let _ = ReleaseCapture();
+/// Destroy the context menu and hand `result` to the app.
+fn close_context_menu(state: &mut HostState, result: Option<MenuResult>) {
+    if let Some(menu) = state.context.take() {
+        // SAFETY: release capture taken in open_overlay_context_menu.
+        unsafe {
+            if GetCapture() == menu.hwnd {
+                let _ = ReleaseCapture();
+            }
+            let _ = ShowWindow(menu.hwnd, SW_HIDE);
         }
-        let _ = ShowWindow(menu.hwnd, SW_HIDE);
+        destroy_hwnd(state, menu.hwnd);
+        sync_hwnd_list(state);
     }
-    destroy_hwnd(state, menu.hwnd);
-    if let Some(action) = action {
-        state.core.queues.pending_context.lock().push(action);
-        if let Some(ctx) = &state.core.wake {
-            ctx.request_repaint();
-        }
+    if let Some(result) = result {
+        crate::host_core::deliver_menu_result(&state.core, result);
     }
-    sync_hwnd_list(state);
-}
-
-fn context_row_at(menu: &ContextMenuWindow, client_x: i32, client_y: i32) -> Option<usize> {
-    crate::chooser_hit::chooser_row_at(&menu.rows, client_x, client_y)
 }
 
 fn repaint_context_menu(state: &mut HostState) {
-    let Some(menu) = state.context.as_ref() else {
+    let Some(ctx) = state.context.as_mut() else {
         return;
     };
-    let (title, names, hover, pressed, hwnd, x, y, w, h) = (
-        menu.title.clone(),
-        menu.names.clone(),
-        menu.hover_row,
-        menu.pressed_row,
-        menu.hwnd,
-        menu.x,
-        menu.y,
-        menu.w,
-        menu.h,
-    );
-    let (tw, th, rgba, rows) = raster::rasterize_chooser(&title, &names, hover, pressed);
-    if tw == 0 || th == 0 || rgba.is_empty() {
-        return;
-    }
-    let bgra = rgba_to_bgra(&rgba);
-    blit_layered(hwnd, x, y, tw, th, &bgra);
-    if let Some(menu) = state.context.as_mut() {
-        menu.rows = rows;
-        menu.w = tw;
-        menu.h = th;
-    }
-    let _ = (w, h);
-}
-
-fn on_context_move(state: &mut HostState, client_x: i32, client_y: i32) {
-    let hover = state
-        .context
-        .as_ref()
-        .and_then(|m| context_row_at(m, client_x, client_y));
-    let Some(menu) = state.context.as_mut() else {
+    let Some(rgba) = ctx.menu.paint() else {
         return;
     };
-    if menu.hover_row == hover {
-        return;
-    }
-    menu.hover_row = hover;
-    repaint_context_menu(state);
+    let m = &ctx.menu;
+    blit_layered(ctx.hwnd, m.x, m.y, m.w, m.h, &rgba_to_bgra(&rgba));
 }
 
-fn on_context_down(state: &mut HostState, client_x: i32, client_y: i32) {
-    let row = state
-        .context
-        .as_ref()
-        .and_then(|m| context_row_at(m, client_x, client_y));
-    if row.is_none() {
-        hide_context_menu(state, None);
-        return;
+fn apply_menu_event(state: &mut HostState, event: MenuEvent) {
+    match event {
+        MenuEvent::None => {}
+        MenuEvent::Repaint => repaint_context_menu(state),
+        MenuEvent::Close(result) => close_context_menu(state, Some(result)),
     }
-    let Some(menu) = state.context.as_mut() else {
+}
+
+/// Feed the open menu one input and apply what it decides.
+fn with_menu(state: &mut HostState, f: impl FnOnce(&mut PopupMenu) -> MenuEvent) {
+    let Some(ctx) = state.context.as_mut() else {
         return;
     };
-    menu.pressed_row = row;
-    menu.hover_row = row;
-    repaint_context_menu(state);
-}
-
-fn on_context_up(state: &mut HostState, client_x: i32, client_y: i32) {
-    let pressed = state.context.as_ref().and_then(|m| m.pressed_row);
-    let release = state
-        .context
-        .as_ref()
-        .and_then(|m| context_row_at(m, client_x, client_y));
-    if let Some(menu) = state.context.as_mut() {
-        menu.pressed_row = None;
-    }
-    if pressed.is_some() && pressed == release {
-        let pick = pressed.and_then(|i| {
-            state
-                .context
-                .as_ref()
-                .and_then(|m| m.rows.get(i).map(|(n, ..)| n.clone()))
-        });
-        let button_id = state
-            .context
-            .as_ref()
-            .map(|m| m.button_id.clone())
-            .unwrap_or_default();
-        match pick {
-            Some(name) if name.is_empty() => hide_context_menu(state, None),
-            Some(name) => {
-                let action = crate::action_from_context_pick(&button_id, &name);
-                hide_context_menu(state, action);
-            }
-            None => repaint_context_menu(state),
-        }
-    } else {
-        repaint_context_menu(state);
-    }
+    let event = f(&mut ctx.menu);
+    apply_menu_event(state, event);
 }
 
 fn poll_context_menu_escape(state: &mut HostState) {
-    if !state.context.as_ref().is_some_and(|m| m.mapped) {
-        state.last_escape_down = false;
+    let Some(ctx) = state.context.as_mut().filter(|m| m.mapped) else {
         return;
-    }
+    };
     // SAFETY: VK_ESCAPE is a valid virtual-key code for GetAsyncKeyState.
     let down = unsafe { GetAsyncKeyState(i32::from(VK_ESCAPE.0)) } < 0;
-    let rising = down && !state.last_escape_down;
-    state.last_escape_down = down;
-    if rising {
-        hide_context_menu(state, None);
+    if let Some(result) = ctx.menu.escape(down) {
+        close_context_menu(state, Some(result));
     }
 }
 
@@ -795,25 +688,16 @@ fn poll_context_menu_escape(state: &mut HostState) {
 ///
 /// Complements `SetCapture` for cases where the game eats mouse messages.
 fn poll_context_menu_outside_dismiss(state: &mut HostState) {
-    let Some(menu) = state.context.as_ref().filter(|m| m.mapped) else {
-        state.last_context_dismiss_btn1 = false;
-        return;
-    };
-    let rect = (menu.x, menu.y, menu.w as i32, menu.h as i32);
     let (btn1, pos) = pointer_sample();
-    let Some((x, y)) = crate::hub_dismiss::outside_press(
-        btn1,
-        pos,
-        &mut state.last_context_dismiss_btn1,
-        |x, y| crate::os_popup::point_in_popup(x, y, rect.0, rect.1, rect.2, rect.3),
-    ) else {
+    let Some(ctx) = state.context.as_mut().filter(|m| m.mapped) else {
         return;
     };
-    note(&format!(
-        "overlay-win: context menu dismiss (poll outside) at {x},{y}"
-    ));
+    let Some(result) = ctx.menu.outside_press(btn1, pos) else {
+        return;
+    };
+    note("overlay-win: context menu dismiss (poll outside)");
     mark_site("overlay-win:context-dismiss=poll_outside");
-    hide_context_menu(state, None);
+    close_context_menu(state, Some(result));
 }
 
 /// Global left button and cursor position for outside-press polling.
@@ -1023,7 +907,7 @@ fn destroy_hwnd(state: &HostState, hwnd: HWND) {
 }
 
 fn destroy_all(state: &mut HostState) {
-    hide_context_menu(state, None);
+    close_context_menu(state, None);
     hide_tip(state);
     if let Some(tip) = state.tip.take() {
         destroy_hwnd(state, tip.hwnd);
@@ -1240,14 +1124,14 @@ fn wnd_proc_inner(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LRESU
         WM_LBUTTONDOWN => {
             let (x, y) = lparam_xy(lparam);
             if state.context.as_ref().is_some_and(|m| m.hwnd == hwnd) {
-                on_context_down(state, x, y);
+                with_menu(state, |m| m.press_local(x, y));
             } else if let Some(id) = button_at(state, hwnd) {
                 if state.context.is_some() {
-                    hide_context_menu(state, None);
+                    close_context_menu(state, None);
                 }
                 on_button_down(state, &id, x, y);
             } else if state.context.is_some() {
-                hide_context_menu(state, None);
+                close_context_menu(state, None);
             }
             LRESULT(0)
         }
@@ -1263,7 +1147,7 @@ fn wnd_proc_inner(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LRESU
         WM_MOUSEMOVE => {
             let (x, y) = lparam_xy(lparam);
             if state.context.as_ref().is_some_and(|m| m.hwnd == hwnd) {
-                on_context_move(state, x, y);
+                with_menu(state, |m| m.hover_local(Some((x, y))));
             } else if state.drag.is_some() {
                 on_drag_move(state);
             } else if let Some(id) = button_at(state, hwnd) {
@@ -1274,7 +1158,7 @@ fn wnd_proc_inner(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LRESU
         WM_LBUTTONUP => {
             let (x, y) = lparam_xy(lparam);
             if state.context.as_ref().is_some_and(|m| m.hwnd == hwnd) {
-                on_context_up(state, x, y);
+                with_menu(state, |m| m.release_local(x, y));
             } else {
                 on_button_up(state);
             }

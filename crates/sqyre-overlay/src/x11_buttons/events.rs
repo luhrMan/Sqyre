@@ -1,6 +1,7 @@
 //! X event drain: expose, crossing, motion, and button routing for the X11 overlay host.
 
 use super::*;
+use crate::popup_menu::MenuEvent;
 
 pub(super) fn drain_x_events(state: &mut HostState) -> bool {
     let mut saw_pointer = false;
@@ -89,7 +90,7 @@ pub(super) fn drain_x_events(state: &mut HostState) -> bool {
                 .is_some_and(|c| c.mapped && c.win == win)
             {
                 if !enter {
-                    set_chooser_hover(state, None);
+                    chooser_hover(state, None);
                 }
                 continue;
             }
@@ -141,15 +142,9 @@ pub(super) fn drain_x_events(state: &mut HostState) -> bool {
                 let m = &*(&event as *const XEvent as *const x11::xlib::XMotionEvent);
                 (m.window, m.x, m.y, m.x_root, m.y_root)
             };
-            if state.chooser.as_ref().is_some_and(|c| c.mapped) {
-                let hit = state.chooser.as_ref().map(|c| c.win);
-                let hover =
-                    if hit == Some(win) || state.chooser.as_ref().is_some_and(|c| c.grab_active) {
-                        state.chooser.as_ref().and_then(|c| chooser_row_at(c, x, y))
-                    } else {
-                        None
-                    };
-                set_chooser_hover(state, hover);
+            if let Some(ch) = state.chooser.as_ref().filter(|c| c.mapped) {
+                let local = (ch.win == win || ch.grab_active).then_some((x, y));
+                chooser_hover(state, local);
                 continue;
             }
             let _ = (win, x, y);
@@ -166,7 +161,7 @@ pub(super) fn drain_x_events(state: &mut HostState) -> bool {
             };
             if button == BUTTON_RIGHT {
                 if state.chooser.as_ref().is_some_and(|c| c.mapped) {
-                    hide_chooser(state, Some(HotkeyChooserResult::Dismissed));
+                    dismiss_menu(state);
                     continue;
                 }
                 hide_tip(state);
@@ -194,33 +189,18 @@ pub(super) fn drain_x_events(state: &mut HostState) -> bool {
                     "overlay:chooser:btn={button}:win={win}:xy={x},{y}:root={root_x},{root_y}:hit={}",
                     chooser_hit == Some(win)
                 ));
-                if chooser_hit == Some(win) || state.chooser.as_ref().is_some_and(|c| c.grab_active)
-                {
-                    let row = state.chooser.as_ref().and_then(|c| chooser_row_at(c, x, y));
-                    if let Some(idx) = row {
-                        if let Some(ch) = state.chooser.as_mut() {
-                            ch.pressed_row = Some(idx);
-                            ch.hover_row = Some(idx);
-                        }
-                        repaint_chooser(state);
-                    } else if x < 0
-                        || y < 0
-                        || state
-                            .chooser
-                            .as_ref()
-                            .is_some_and(|c| x >= c.w as i32 || y >= c.h as i32)
-                    {
-                        note("overlay-x11: chooser dismiss (outside)");
-                        mark_site("overlay:chooser:dismiss=outside");
-                        hide_chooser(state, Some(HotkeyChooserResult::Dismissed));
-                    } else {
-                        mark_site(&format!("overlay:chooser:miss:xy={x},{y}"));
+                let event = match state.chooser.as_mut() {
+                    Some(ch) if chooser_hit == Some(win) || ch.grab_active => {
+                        ch.menu.press_local(x, y)
                     }
-                } else {
-                    note("overlay-x11: chooser dismiss (other win)");
-                    mark_site("overlay:chooser:dismiss=other_win");
-                    hide_chooser(state, Some(HotkeyChooserResult::Dismissed));
-                }
+                    Some(ch) => {
+                        note("overlay-x11: chooser dismiss (other win)");
+                        mark_site("overlay:chooser:dismiss=other_win");
+                        MenuEvent::Close(ch.menu.dismissed())
+                    }
+                    None => MenuEvent::None,
+                };
+                apply_menu_event(state, event);
                 continue;
             }
             if state
@@ -255,37 +235,9 @@ pub(super) fn drain_x_events(state: &mut HostState) -> bool {
             if button != BUTTON_LEFT {
                 continue;
             }
-            if state.chooser.as_ref().is_some_and(|c| c.mapped) {
-                let pressed = state.chooser.as_ref().and_then(|c| c.pressed_row);
-                let release_row = state.chooser.as_ref().and_then(|c| chooser_row_at(c, x, y));
-                if let Some(ch) = state.chooser.as_mut() {
-                    ch.pressed_row = None;
-                }
-                if pressed.is_some() && pressed == release_row {
-                    let name = pressed.and_then(|i| {
-                        state
-                            .chooser
-                            .as_ref()
-                            .and_then(|c| c.rows.get(i).map(|(n, ..)| n.clone()))
-                    });
-                    match name {
-                        Some(n) if n.is_empty() => {
-                            note("overlay-x11: chooser cancel");
-                            mark_site("overlay:chooser:cancel");
-                            hide_chooser(state, Some(HotkeyChooserResult::Dismissed));
-                        }
-                        Some(n) => {
-                            note(&format!("overlay-x11: chooser pick={n}"));
-                            mark_site(&format!("overlay:chooser:pick={n}"));
-                            hide_chooser(state, Some(HotkeyChooserResult::Picked(n)));
-                        }
-                        None => {
-                            repaint_chooser(state);
-                        }
-                    }
-                } else {
-                    repaint_chooser(state);
-                }
+            if let Some(ch) = state.chooser.as_mut().filter(|c| c.mapped) {
+                let event = ch.menu.release_local(x, y);
+                apply_menu_event(state, event);
                 let _ = win;
                 continue;
             }

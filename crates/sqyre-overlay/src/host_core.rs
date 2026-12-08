@@ -379,6 +379,19 @@ pub(crate) fn poll_hub_fan_dismiss<H: HubFanHost>(
     pos.is_some_and(|(x, y)| hub_fan_press_at(host, x, y))
 }
 
+/// Hand a closed menu's outcome to the app and wake egui.
+pub(crate) fn deliver_menu_result<B>(core: &HostCore<B>, result: crate::popup_menu::MenuResult) {
+    use crate::popup_menu::MenuResult;
+    match result {
+        MenuResult::Chooser(r) => *core.queues.pending_chooser.lock() = Some(r),
+        MenuResult::Context(Some(action)) => core.queues.pending_context.lock().push(action),
+        MenuResult::Context(None) => {}
+    }
+    if let Some(ctx) = &core.wake {
+        ctx.request_repaint();
+    }
+}
+
 /// OS hooks for [`reconcile_specs`].
 pub(crate) trait SpecHost: HubFanHost {
     /// Create the OS button for `spec` and insert it into the core map.

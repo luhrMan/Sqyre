@@ -3,11 +3,12 @@
 use super::*;
 use crate::host_common::{button_should_show, SpecDelta, TipRefreshInput};
 use crate::host_core::{
-    apply_hosted_visibility, apply_hub_fan_cmd, button_at, hub_fan_press_at, press_button,
-    reconcile_specs, release_button, tick_hub_fan, HostCore, HubFanHost, Live, SpecHost,
+    apply_hosted_visibility, apply_hub_fan_cmd, button_at, deliver_menu_result, hub_fan_press_at,
+    press_button, reconcile_specs, release_button, tick_hub_fan, HostCore, HubFanHost, Live,
+    SpecHost,
 };
 use crate::hub_fan::HUB_FAN_TICK_MS;
-use crate::os_popup::place_cursor_popup;
+use crate::popup_menu::{MenuEvent, MenuPurpose, MenuResult, PopupMenu};
 use sqyre_capture::LayerShellConn;
 use sqyre_ports::{event_log, note};
 use std::time::Instant;
@@ -118,8 +119,8 @@ fn handle_cmd(state: &mut HostState, cmd: HostCmd) {
         HostCmd::SetHubFan { expanded, snap } => {
             apply_hub_fan_cmd(state, expanded, snap);
         }
-        HostCmd::ShowChooser(spec) => show_chooser(state, spec, None),
-        HostCmd::HideChooser => hide_chooser(state, Some(HotkeyChooserResult::Dismissed)),
+        HostCmd::ShowChooser(spec) => show_chooser(state, spec),
+        HostCmd::HideChooser => close_menu(state, None),
         HostCmd::SetCaptureOmit(omit, ack) => {
             state.core.capture_omit = omit;
             apply_gate_visibility(state);
@@ -368,7 +369,7 @@ fn repaint_button(state: &mut HostState, id: &str) {
 }
 
 fn destroy_all(state: &mut HostState) {
-    hide_chooser(state, None);
+    close_menu(state, None);
     hide_tip(state);
     let buttons = std::mem::take(&mut state.core.buttons);
     for (_, live) in buttons {
@@ -450,6 +451,15 @@ fn drain_pointer(state: &mut HostState) {
         }
     }
 
+    if let Some(ch) = state.chooser.as_mut() {
+        let local = ch
+            .menu
+            .contains(px, py)
+            .then(|| (px - ch.menu.x, py - ch.menu.y));
+        let event = ch.menu.hover_local(local);
+        apply_menu_event(state, event);
+    }
+
     // Hover tip
     let over = button_at(&state.core, px, py);
     update_hover(state, over.as_deref());
@@ -474,7 +484,16 @@ fn process_grab_clicks(state: &mut HostState) {
     let g = state.conn.state.grab;
     let (px, py) = state.last_ptr;
     if g.left_clicks > 0 {
-        if state.core.relocate {
+        if let Some(ch) = state.chooser.as_mut() {
+            // The open menu owns presses: rows arm, the title does nothing,
+            // outside cancels.
+            let event = if ch.menu.contains(px, py) {
+                ch.menu.press_local(px - ch.menu.x, py - ch.menu.y)
+            } else {
+                MenuEvent::Close(ch.menu.dismissed())
+            };
+            apply_menu_event(state, event);
+        } else if state.core.relocate {
             if let Some(id) = button_at(&state.core, px, py) {
                 if let Some(btn) = state.core.buttons.get(&id) {
                     state.drag_off = (px - btn.spec.face.x, py - btn.spec.face.y);
@@ -483,9 +502,6 @@ fn process_grab_clicks(state: &mut HostState) {
             }
         } else if let Some(id) = button_at(&state.core, px, py) {
             press_button(state, &id);
-        } else if state.chooser.is_some() {
-            // Outside chooser → dismiss
-            hide_chooser(state, Some(HotkeyChooserResult::Dismissed));
         }
     }
     if g.left_releases > 0 {
@@ -508,13 +524,9 @@ fn process_grab_clicks(state: &mut HostState) {
             let over = button_at(&state.core, px, py);
             release_button(state, over.as_deref());
         }
-        // Chooser row pick
-        if let Some(row) = chooser_row_at(state, px, py) {
-            if let Some(ch) = &state.chooser {
-                if let Some(name) = ch.spec.names.get(row).cloned() {
-                    hide_chooser(state, Some(HotkeyChooserResult::Picked(name)));
-                }
-            }
+        if let Some(ch) = state.chooser.as_mut() {
+            let event = ch.menu.release_local(px - ch.menu.x, py - ch.menu.y);
+            apply_menu_event(state, event);
         }
     }
     // Right click → context (BTN_RIGHT = 0x111) — not in GrabAccum; skip for now /
@@ -619,12 +631,14 @@ fn hide_tip(state: &mut HostState) {
     }
 }
 
-fn show_chooser(state: &mut HostState, spec: HotkeyChooserSpec, context_button_id: Option<String>) {
-    hide_chooser(state, None);
-    let (cw, ch, rgba, _rows) = raster::rasterize_chooser(&spec.title, &spec.names, None, None);
-    let argb = rgba_to_wayland_argb(&rgba);
-    let (x, y) = place_cursor_popup(spec.x, spec.y, cw as i32, ch as i32);
-    let Ok(geom) = pick_output(state, x, y) else {
+fn show_chooser(state: &mut HostState, spec: HotkeyChooserSpec) {
+    close_menu(state, None);
+    let Some((menu, rgba)) =
+        PopupMenu::open(MenuPurpose::Chooser, spec.title, spec.names, spec.x, spec.y)
+    else {
+        return;
+    };
+    let Ok(geom) = pick_output(state, menu.x, menu.y) else {
         return;
     };
     let Ok((surface, layer)) = state.conn.create_overlay_surface(
@@ -636,10 +650,10 @@ fn show_chooser(state: &mut HostState, spec: HotkeyChooserSpec, context_button_i
     };
     let _ = state.conn.set_input_full(&surface);
     let rect = sqyre_ports::DesktopRect {
-        x,
-        y,
-        w: cw as i32,
-        h: ch as i32,
+        x: menu.x,
+        y: menu.y,
+        w: menu.w as i32,
+        h: menu.h as i32,
     };
     let (lw, lh) = LayerShellConn::position_layer(&layer, rect, &geom);
     state.conn.state.configure_serial = None;
@@ -652,56 +666,57 @@ fn show_chooser(state: &mut HostState, spec: HotkeyChooserSpec, context_button_i
     if let Some(serial) = state.conn.state.configure_serial.take() {
         layer.ack_configure(serial);
     }
+    let argb = rgba_to_wayland_argb(&rgba);
     let image = ArgbImage {
-        w: cw,
-        h: ch,
+        w: menu.w,
+        h: menu.h,
         data: &argb,
     };
     let _ = attach_face(&mut state.conn, &surface, &geom, lw, lh, image);
-    let _ = context_button_id;
     state.chooser = Some(ChooserSurface {
-        spec,
+        menu,
         surface,
         layer,
-        row_h: 28,
-        title_h: 22,
-        w: cw as i32,
-        h: ch as i32,
+        geom,
+        lw,
+        lh,
     });
-    // Reposition stored at layer margins — stash desktop origin on layer via margins already.
-    // Store x/y by reusing tip gap: update spec coords
-    if let Some(ch) = state.chooser.as_mut() {
-        ch.spec.x = x;
-        ch.spec.y = y;
-    }
     state.conn.flush();
 }
 
-fn hide_chooser(state: &mut HostState, result: Option<HotkeyChooserResult>) {
+fn repaint_chooser(state: &mut HostState) {
+    let Some(ch) = state.chooser.as_mut() else {
+        return;
+    };
+    let Some(rgba) = ch.menu.paint() else {
+        return;
+    };
+    let argb = rgba_to_wayland_argb(&rgba);
+    let image = ArgbImage {
+        w: ch.menu.w,
+        h: ch.menu.h,
+        data: &argb,
+    };
+    let _ = attach_face(&mut state.conn, &ch.surface, &ch.geom, ch.lw, ch.lh, image);
+    state.conn.flush();
+}
+
+fn apply_menu_event(state: &mut HostState, event: MenuEvent) {
+    match event {
+        MenuEvent::None => {}
+        MenuEvent::Repaint => repaint_chooser(state),
+        MenuEvent::Close(result) => close_menu(state, Some(result)),
+    }
+}
+
+/// Destroy the chooser surface and hand `result` to the app.
+fn close_menu(state: &mut HostState, result: Option<MenuResult>) {
     if let Some(ch) = state.chooser.take() {
         ch.layer.destroy();
         ch.surface.destroy();
         state.conn.flush();
     }
-    if let Some(r) = result {
-        *state.core.queues.pending_chooser.lock() = Some(r);
-        wake(state);
-    }
-}
-
-fn chooser_row_at(state: &HostState, x: i32, y: i32) -> Option<usize> {
-    let ch = state.chooser.as_ref()?;
-    if x < ch.spec.x || y < ch.spec.y || x >= ch.spec.x + ch.w || y >= ch.spec.y + ch.h {
-        return None;
-    }
-    let local_y = y - ch.spec.y;
-    if local_y < ch.title_h {
-        return None;
-    }
-    let row = ((local_y - ch.title_h) / ch.row_h) as usize;
-    if row < ch.spec.names.len() {
-        Some(row)
-    } else {
-        None
+    if let Some(result) = result {
+        deliver_menu_result(&state.core, result);
     }
 }

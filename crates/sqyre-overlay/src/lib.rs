@@ -74,6 +74,8 @@ mod macro_overlay;
 mod os_popup;
 #[cfg(all(feature = "runtime", any(target_os = "linux", target_os = "windows")))]
 mod pending_wake;
+#[cfg(all(feature = "runtime", any(target_os = "linux", target_os = "windows")))]
+mod popup_menu;
 
 #[cfg(feature = "runtime")]
 pub use hub_fan::{hub_fan_ease, HUB_FAN_ANIM_SECS};

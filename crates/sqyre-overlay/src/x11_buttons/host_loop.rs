@@ -116,7 +116,6 @@ pub(super) fn host_loop(cmd_rx: Receiver<HostCmd>, queues: HostQueues, stop: Arc
         last_portal_pos: None,
         portal_aligned: false,
         passthrough_hover: None,
-        last_chooser_dismiss_btn1: false,
     };
 
     note(&format!(
@@ -184,8 +183,8 @@ pub(super) fn host_loop(cmd_rx: Receiver<HostCmd>, queues: HostQueues, stop: Arc
                 Ok(HostCmd::SetHubFan { expanded, snap }) => {
                     apply_hub_fan_cmd(&mut state, expanded, snap);
                 }
-                Ok(HostCmd::ShowChooser(spec)) => show_chooser(&mut state, spec, None),
-                Ok(HostCmd::HideChooser) => hide_chooser(&mut state, None),
+                Ok(HostCmd::ShowChooser(spec)) => show_chooser(&mut state, spec),
+                Ok(HostCmd::HideChooser) => close_menu(&mut state, None),
                 Ok(HostCmd::SetCaptureOmit(omit, ack)) => {
                     state.core.capture_omit = omit;
                     apply_gate_visibility(&mut state);
