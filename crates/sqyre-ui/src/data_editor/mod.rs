@@ -655,19 +655,21 @@ impl DataEditor {
         }
     }
 
-    fn owns_delete_key(&self, ui: &egui::Ui) -> bool {
+    /// The editor is in front with no prompt or popup over it.
+    fn owns_page_key(&self, ui: &egui::Ui) -> bool {
         !self.prompts.any_open()
             && !ui.ctx().any_popup_open()
-            && !ui.ctx().text_edit_focused()
             && crate::layout::focus_nav::is_top_layer(ui.ctx(), ui.layer_id())
     }
 
-    /// Enter → Update only when this window is in front and no overlay owns the key.
+    fn owns_delete_key(&self, ui: &egui::Ui) -> bool {
+        self.owns_page_key(ui) && !ui.ctx().text_edit_focused()
+    }
+
+    /// Enter → Update only when no focused widget in this layer takes the key.
     fn enter_commits_update(&self, ui: &egui::Ui) -> bool {
-        !self.prompts.any_open()
-            && !ui.ctx().any_popup_open()
+        self.owns_page_key(ui)
             && !crate::layout::focus_nav::focused_in_layer(ui.ctx(), ui.layer_id())
-            && crate::layout::focus_nav::is_top_layer(ui.ctx(), ui.layer_id())
     }
 
     /// Selected program name; sets the UI error and returns `None` when unset.

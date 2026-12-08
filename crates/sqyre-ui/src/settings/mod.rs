@@ -434,12 +434,8 @@ impl SettingsUi {
         } = services;
         self.refresh_avail(permissions.is_some());
         // Esc: clear search first, then close (shell returns to Main).
-        if crate::widgets::consume_escape(ui) {
-            if !self.search.is_empty() {
-                self.search.clear();
-            } else {
-                self.open = false;
-            }
+        if crate::widgets::escape_clears(ui, &mut self.search) {
+            self.open = false;
         }
 
         let q = self.search.trim().to_ascii_lowercase();

@@ -59,6 +59,19 @@ pub(crate) fn consume_escape(ui: &mut egui::Ui) -> bool {
         && ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape))
 }
 
+/// Esc that clears a non-empty `query` first. True only for an Esc that found
+/// `query` already empty — the caller's next step (close, release focus).
+pub(crate) fn escape_clears(ui: &mut egui::Ui, query: &mut String) -> bool {
+    if !consume_escape(ui) {
+        return false;
+    }
+    if query.is_empty() {
+        return true;
+    }
+    query.clear();
+    false
+}
+
 /// Esc → cancel; Enter → confirm when `enter_confirms`, this surface is the top
 /// window and no focused widget inside it owns the key. Keys are consumed so
 /// they do not leak.
@@ -193,6 +206,28 @@ mod tests {
     use super::*;
     use crate::widgets::test_util::key_down;
     use egui::{Key, RawInput};
+
+    /// First Esc clears the query; the next reports it was already empty.
+    #[test]
+    fn escape_clears_the_query_before_reporting_empty() {
+        let ctx = egui::Context::default();
+        let mut query = "abc".to_owned();
+        let esc = |query: &mut String| {
+            let mut hit = false;
+            crate::widgets::test_util::paint(
+                &ctx,
+                RawInput {
+                    events: vec![key_down(Key::Escape)],
+                    ..Default::default()
+                },
+                |ui| hit = escape_clears(ui, query),
+            );
+            hit
+        };
+        assert!(!esc(&mut query));
+        assert!(query.is_empty());
+        assert!(esc(&mut query));
+    }
 
     #[test]
     fn confirm_row_right_aligns_without_inflating_width() {

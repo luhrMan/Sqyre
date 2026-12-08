@@ -319,13 +319,9 @@ impl MacroListPanel {
             // ↑↓ move the selection, Enter hands focus to the list, Esc clears
             // the filter (or releases the field).
             let search_focused = ui.ctx().memory(|m| m.has_focus(macro_list_search_id()));
-            if search_focused && crate::widgets::consume_escape(ui) {
-                if self.filter.is_empty() {
-                    ui.ctx()
-                        .memory_mut(|m| m.surrender_focus(macro_list_search_id()));
-                } else {
-                    self.filter.clear();
-                }
+            if search_focused && crate::widgets::escape_clears(ui, &mut self.filter) {
+                ui.ctx()
+                    .memory_mut(|m| m.surrender_focus(macro_list_search_id()));
             }
             let filter = self.filter.trim().to_string();
             let tag_icons = program_tag_icons(ui.ctx(), cx.catalog, cx.icons);
