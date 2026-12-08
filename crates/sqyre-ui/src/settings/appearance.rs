@@ -79,19 +79,7 @@ impl SettingsUi {
                     rows.mark_dirty();
                     Self::apply_appearance(ctx, &self.settings);
                 }
-                let (rect, _) =
-                    ui.allocate_exact_size(egui::vec2(22.0, 22.0), egui::Sense::hover());
-                ui.painter()
-                    .rect_filled(rect, crate::theme::RADIUS_SM, color);
-                ui.painter().rect_stroke(
-                    rect,
-                    crate::theme::RADIUS_SM,
-                    egui::Stroke::new(
-                        crate::theme::STROKE_HAIRLINE,
-                        ui.visuals().widgets.noninteractive.bg_stroke.color,
-                    ),
-                    egui::StrokeKind::Outside,
-                );
+                color_swatch(ui, color);
                 if !self.settings.ui.accent_color.trim().is_empty()
                     && settings_reset_btn(ui, "Reset accent color").clicked()
                 {
@@ -215,20 +203,7 @@ impl SettingsUi {
                             rows.mark_dirty();
                         }
 
-                        // Swatch preview
-                        let (rect, _) =
-                            ui.allocate_exact_size(egui::vec2(22.0, 22.0), egui::Sense::hover());
-                        ui.painter()
-                            .rect_filled(rect, crate::theme::RADIUS_SM, color);
-                        ui.painter().rect_stroke(
-                            rect,
-                            crate::theme::RADIUS_SM,
-                            egui::Stroke::new(
-                                crate::theme::STROKE_HAIRLINE,
-                                ui.visuals().widgets.noninteractive.bg_stroke.color,
-                            ),
-                            egui::StrokeKind::Outside,
-                        );
+                        color_swatch(ui, color);
                     });
                 });
             }
@@ -240,4 +215,21 @@ impl SettingsUi {
             }
         }
     }
+}
+
+/// Square color preview, one control row tall, with a hairline rim.
+fn color_swatch(ui: &mut egui::Ui, color: egui::Color32) {
+    let side = ui.spacing().interact_size.y;
+    let (rect, _) = ui.allocate_exact_size(egui::Vec2::splat(side), egui::Sense::hover());
+    ui.painter()
+        .rect_filled(rect, crate::theme::RADIUS_SM, color);
+    ui.painter().rect_stroke(
+        rect,
+        crate::theme::RADIUS_SM,
+        egui::Stroke::new(
+            crate::theme::STROKE_HAIRLINE,
+            ui.visuals().widgets.noninteractive.bg_stroke.color,
+        ),
+        egui::StrokeKind::Outside,
+    );
 }

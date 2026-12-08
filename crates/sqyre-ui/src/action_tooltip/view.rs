@@ -135,8 +135,8 @@ pub(super) fn tip_preferred_width(
 }
 /// Vertical reserve outside the view-tip scroll body (frame margins + stroke).
 fn view_tip_chrome_h(ctx: &egui::Context) -> f32 {
-    let m = egui::Frame::popup(ctx.global_style().as_ref()).inner_margin;
-    f32::from(m.top + m.bottom) + 12.0
+    let m = crate::theme::popup_frame_ctx(ctx).inner_margin;
+    f32::from(m.top + m.bottom) + ctx.global_style().spacing.item_spacing.y * 2.0
 }
 
 /// Scroll position of the pointer-following view tip, kept across frames.

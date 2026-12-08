@@ -41,7 +41,7 @@ pub(crate) use scroll::{
 pub(crate) use search_list::{search_list, SearchListOpts};
 pub(crate) use sections::{
     advanced_section, collapsible_header, collapsible_section, collapsing_state,
-    list_item_separator, section_separator,
+    list_item_separator, section_separator, stroke_separator,
 };
 pub(crate) use shell::{float_bottom_right, page_body};
 pub use shell::{

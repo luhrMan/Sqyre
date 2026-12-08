@@ -11,7 +11,7 @@ const TITLE_H: f32 = 12.0 + 8.0 + 2.0;
 
 /// Match [`crate::theme::popup_frame`] padding when sizing the chooser viewport.
 fn chooser_pad(ctx: &egui::Context) -> egui::Vec2 {
-    let m = egui::Frame::popup(ctx.global_style().as_ref()).inner_margin;
+    let m = crate::theme::popup_frame_ctx(ctx).inner_margin;
     egui::vec2(f32::from(m.left), f32::from(m.top))
 }
 

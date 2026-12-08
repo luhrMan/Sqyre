@@ -41,8 +41,7 @@ pub(crate) fn list_item_separator(ui: &mut egui::Ui) -> egui::Response {
         return ui
             .scope(|ui| {
                 ui.visuals_mut().widgets.noninteractive.bg_stroke = stroke;
-                // Slot = stroke only; horizontal `item_spacing` separates neighbors.
-                ui.add(egui::Separator::default().spacing(0.0))
+                stroke_separator(ui)
             })
             .inner;
     }
@@ -67,9 +66,7 @@ pub(crate) fn list_item_separator(ui: &mut egui::Ui) -> egui::Response {
 /// In horizontal layouts this is a compact vertical [`egui::Separator`].
 pub(crate) fn section_separator(ui: &mut egui::Ui) -> egui::Response {
     if ui.layout().main_dir().is_horizontal() {
-        // Stroke-only slot; neighbors already have `item_spacing` (egui's 6px
-        // default spacing looked like a hole in button rows).
-        return ui.add(egui::Separator::default().spacing(0.0));
+        return stroke_separator(ui);
     }
     let Some(span) = section_span(ui) else {
         return ui.separator();
@@ -90,6 +87,12 @@ pub(crate) fn section_separator(ui: &mut egui::Ui) -> egui::Response {
         );
     }
     response
+}
+
+/// Stroke-only separator for button rows and menus: neighbors already have
+/// `item_spacing` (egui's 6px default spacing looked like a hole).
+pub(crate) fn stroke_separator(ui: &mut egui::Ui) -> egui::Response {
+    ui.add(egui::Separator::default().spacing(0.0))
 }
 
 /// Collapsed-by-default disclosure group — the one shared chrome for hiding

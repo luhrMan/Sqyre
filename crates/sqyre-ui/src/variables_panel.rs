@@ -106,9 +106,8 @@ impl VariablesPanelUi {
 
         // Split remaining height between declared list (top) and Runtime/Built-ins.
         // Two `section_separator` hairlines + egui `item_spacing` + the tab row.
-        let tab_chrome = 2.0 * ui.spacing().item_spacing.y
-            + ui.spacing().interact_size.y
-            + ui.spacing().item_spacing.y;
+        let tab_chrome =
+            2.0 * ui.spacing().item_spacing.y + crate::layout::metrics::button_row_reserve(ui);
         /// Compact Runtime strip when there is no snapshot to list
         /// (heading + two-line empty state); the declared list takes
         /// the leftover instead of leaving a dead band at the bottom.
@@ -335,16 +334,12 @@ impl VariablesPanelUi {
         let mut remove_idx: Option<usize> = None;
         let mut start_edit: Option<usize> = None;
 
-        // Reserve space for optional edit form / status below the list.
-        let edit_reserve = if self.editing.is_some() { 168.0 } else { 0.0 };
-        let status_reserve = if self.status_banner.is_set() {
-            24.0
-        } else {
-            0.0
-        };
-        let list_h =
-            (max_h - crate::layout::metrics::MIN_EDITOR_BODY_H - edit_reserve - status_reserve)
-                .max(crate::layout::metrics::MIN_EDITOR_BODY_H);
+        // Room for the edit form and status line painted below the list,
+        // measured last frame.
+        let below_id = ui.id().with("declared_below_list");
+        let below = crate::layout::metrics::reserve_below(ui, below_id, 0.0);
+        let list_h = (max_h - crate::layout::metrics::MIN_EDITOR_BODY_H - below)
+            .max(crate::layout::metrics::MIN_EDITOR_BODY_H);
         let list_w = crate::layout::visible_width(ui);
         let rows: Vec<ListRow<usize>> = macro_
             .variable_decls
@@ -411,6 +406,7 @@ impl VariablesPanelUi {
             }
         }
 
+        let below_top = ui.cursor().min.y;
         if let Some(edit) = self.editing.clone() {
             crate::layout::section_separator(ui);
             ui.heading(if edit.index.is_some() {
@@ -422,6 +418,7 @@ impl VariablesPanelUi {
         }
 
         self.status_banner.paint(ui);
+        crate::layout::metrics::remember_below(ui, below_id, below_top);
 
         persist
     }

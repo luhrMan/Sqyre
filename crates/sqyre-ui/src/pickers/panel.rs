@@ -105,17 +105,14 @@ pub(crate) fn paint_picker_panel(
         } => {
             let mut header_click = None;
             let program_names: Vec<String> = paint.catalog.program_names().cloned().collect();
-            // Tag-chip row, plus one tree-sized filter strip when filters exist.
-            // Other item pickers keep the selection count line.
-            let footer_reserve = if staged_tags.is_some() {
-                let mut reserve = 44.0;
-                if staged_tags.as_ref().is_some_and(|tags| !tags.is_empty()) {
-                    reserve += crate::tree::chrome::image_search_tag_filter_strip_height() + 4.0;
-                }
-                reserve
-            } else {
-                36.0
-            };
+            // Footer: the tag-chip row (plus the filter strip when filters
+            // exist) or the selection count line, measured last frame.
+            let footer_id = ui.id().with("items_picker_footer");
+            let footer_reserve = crate::layout::metrics::reserve_below(
+                ui,
+                footer_id,
+                crate::layout::metrics::button_row_reserve(ui),
+            );
             let mut trailing = |ui: &mut egui::Ui| {
                 super::collapse_all_button(
                     ui,
@@ -175,6 +172,7 @@ pub(crate) fn paint_picker_panel(
                     .sum();
                 list_vacancy(ui, q, visible, "items");
             });
+            let footer_top = ui.cursor().min.y;
             if let Some(tags) = staged_tags.as_mut() {
                 let suggestions = crate::editor_programs::collect_all_item_tags(paint.catalog);
                 let draft_id = ui.id().with("items_picker_target_tags_draft");
@@ -224,6 +222,7 @@ pub(crate) fn paint_picker_panel(
                     tag_priority,
                 );
             }
+            crate::layout::metrics::remember_below(ui, footer_id, footer_top);
         }
         ActivePicker::Coord {
             kind,

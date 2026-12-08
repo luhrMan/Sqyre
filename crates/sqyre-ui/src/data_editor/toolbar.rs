@@ -158,8 +158,7 @@ impl DataEditor {
                 }
             }
             if settings.ui.data_editor_items_sort == Sort::Tags {
-                // Stroke only — menu rows already have item_spacing.
-                ui.add(egui::Separator::default().spacing(0.0));
+                crate::layout::stroke_separator(ui);
                 ui.label(crate::text::caption_heading("Tag priority"));
                 let suggestions =
                     crate::editor_programs::collect_all_item_tags(CatalogView::from(catalog));

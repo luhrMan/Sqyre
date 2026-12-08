@@ -412,7 +412,7 @@ pub(super) fn wait_editor_primary(ui: &mut egui::Ui, wait: &mut WaitTilFoundConf
                 // Keep the active repeat mode selectable in the primary combo so
                 // existing macros don't look "unset" when the loop disclosure is collapsed.
                 if is_repeat {
-                    ui.add(egui::Separator::default().spacing(0.0));
+                    crate::layout::stroke_separator(ui);
                     for mode in REPEAT_LOOP_MODES {
                         if ui
                             .add(crate::widgets::Button::chip(

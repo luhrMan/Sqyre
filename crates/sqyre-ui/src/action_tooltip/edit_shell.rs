@@ -99,19 +99,16 @@ pub(super) fn show_edit_window(
     let screen = crate::layout::dialog_constrain_rect(ctx);
     let max_w = tip_max_width(screen.width());
     // Grow with content from a modest default; ScrollArea caps at the window height.
-    // Type pill + Save row + separator + popup frame margins (density-aware).
+    // Type pill + Save row (each a row plus its gap) + popup frame margins.
     let edit_chrome = {
-        let m = egui::Frame::popup(ctx.global_style().as_ref()).inner_margin;
-        let row = ctx
-            .global_style()
-            .as_ref()
-            .spacing
-            .interact_size
-            .y
-            .max(12.0 + 4.0 + 2.0);
-        f32::from(m.top + m.bottom) + row * 2.0 + 8.0 + 4.0
+        let style = ctx.global_style();
+        let m = crate::theme::popup_frame_ctx(ctx).inner_margin;
+        let row = style.spacing.interact_size.y + style.spacing.item_spacing.y;
+        f32::from(m.top + m.bottom) + row * 2.0
     };
-    let max_scroll_h = (screen.height() - edit_chrome).max(8.0 * 12.0 + 4.0);
+    let min_h = crate::layout::FLOATER_MIN_COMPACT[1];
+    let max_scroll_h =
+        (screen.height() - edit_chrome).max(crate::layout::metrics::MIN_EDITOR_BODY_H);
 
     let mut save = false;
     let mut cancel = false;
@@ -126,9 +123,9 @@ pub(super) fn show_edit_window(
     // egui's sticky Resize `desired_size` grows. Content is pinned with
     // `fill_resize_body` so sections cannot lock/ratchet horizontal size.
     let fit_min_h = if fitting && fit_fields_h > 0.0 {
-        (edit_chrome + fit_fields_h.min(max_scroll_h)).clamp(12.0 * 4.0, screen.height())
+        (edit_chrome + fit_fields_h.min(max_scroll_h)).clamp(min_h, screen.height())
     } else {
-        12.0 * 4.0
+        min_h
     };
 
     // Popup chrome (no title bar). Height is driven by `fit_min_h` while

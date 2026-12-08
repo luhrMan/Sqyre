@@ -10,15 +10,16 @@ use sqyre_domain::{parse_hex_color, Action, ActionId, ActionKind};
 use std::collections::HashMap;
 
 mod image_search;
+#[cfg(test)]
+pub(crate) use image_search::image_search_tag_filter_strip_height;
 use image_search::paint_image_search_extras;
 #[cfg(test)]
 pub(crate) use image_search::{
     assert_painted_inclusion, inclusion_demo_catalog, inclusion_test_input,
 };
 pub(crate) use image_search::{
-    cached_sorted_image_search_targets, image_search_tag_filter_strip_height,
-    image_search_tip_tag_groups, paint_image_search_inclusion, paint_image_search_tag_filter_strip,
-    paint_image_search_tooltip_thumbs, ImageSearchInclusion,
+    cached_sorted_image_search_targets, image_search_tip_tag_groups, paint_image_search_inclusion,
+    paint_image_search_tag_filter_strip, paint_image_search_tooltip_thumbs, ImageSearchInclusion,
 };
 
 use metrics::ICON_SIZE;

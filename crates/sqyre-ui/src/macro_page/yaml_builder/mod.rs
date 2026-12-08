@@ -368,9 +368,7 @@ impl MacroYamlBuilderUi {
         }
 
         // Reserve the footer (separator + button row) so the editor fills the rest.
-        let footer_h = ui.spacing().interact_size.y
-            + ui.spacing().item_spacing.y
-            + ui.spacing().item_spacing.x;
+        let footer_h = crate::layout::metrics::button_row_reserve(ui) + ui.spacing().item_spacing.y;
         let avail = ui.available_height();
         let room = (avail - footer_h).max(0.0);
         // Keep the button row on screen. The 120px floor only applies when the
