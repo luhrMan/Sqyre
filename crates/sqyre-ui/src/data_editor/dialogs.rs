@@ -100,9 +100,11 @@ impl EditorPrompts {
                 ("Overwrite", "Overwrite")
             }
         };
-        let mut outcome = crate::widgets::ConfirmCancel::None;
-        crate::layout::show_prompt(ctx, egui::Id::new(("sqyre_prompt", title)), |ui, _| {
-            match &confirm {
+        let outcome = crate::layout::confirm_prompt(
+            ctx,
+            title,
+            confirm_label,
+            |ui| match &confirm {
                 PendingConfirm::Delete { label } => {
                     ui.horizontal(|ui| {
                         if let Some(prog) = subject.program {
@@ -134,9 +136,8 @@ impl EditorPrompts {
                         "Remove the mask image for “{name}”? Searches fall back to the shape settings. This cannot be undone."
                     ));
                 }
-            }
-            outcome = crate::widgets::confirm_cancel_row(ui, confirm_label, true);
-        });
+            },
+        );
         match outcome {
             crate::widgets::ConfirmCancel::Confirm => {
                 self.confirm = None;
@@ -162,7 +163,7 @@ impl EditorPrompts {
         let mut cancel = false;
         crate::layout::show_prompt(
             ctx,
-            egui::Id::new(("sqyre_prompt", "Add Icon Variant")),
+            crate::layout::prompt_id("Add Icon Variant"),
             |ui, _| {
                 ui.label("New icon variant name");
                 let name_w = crate::widgets::name_edit_width(ui, &self.variant_name_draft, "");
@@ -273,7 +274,7 @@ mod tests {
             "confirm stays open until the user chooses"
         );
         assert!(prompts.any_open(), "confirm owns keyboard while open");
-        let rect = ctx.memory(|m| m.area_rect(egui::Id::new(("sqyre_prompt", "Delete"))));
+        let rect = ctx.memory(|m| m.area_rect(crate::layout::prompt_id("Delete")));
         assert!(
             rect.is_some_and(|r| r.width() > 1.0 && r.height() > 1.0),
             "confirm window area should exist after settling"
@@ -368,7 +369,7 @@ mod tests {
             );
         }
         assert!(prompts.confirm.is_some(), "still open after sizing");
-        let rect = ctx.memory(|m| m.area_rect(egui::Id::new(("sqyre_prompt", "Overwrite"))));
+        let rect = ctx.memory(|m| m.area_rect(crate::layout::prompt_id("Overwrite")));
         assert!(
             rect.is_some_and(|r| r.width() > 1.0 && r.height() > 1.0),
             "overwrite confirm should use the Overwrite title"

@@ -326,7 +326,7 @@ impl SettingsUi {
             PendingConfirm::MoveData { old_dir, new_dir } => {
                 crate::layout::show_prompt(
                     ctx,
-                    egui::Id::new(("sqyre_prompt", "Move existing data?")),
+                    crate::layout::prompt_id("Move existing data?"),
                     |ui, _| {
                         ui.label(format!(
                         "Move your current data from\n{}\nto\n{}?\n\nChoose No to start fresh at the new location (existing data is left in place).",
@@ -380,7 +380,7 @@ impl SettingsUi {
             PendingConfirm::RestoreBackup { path } => {
                 crate::layout::show_prompt(
                     ctx,
-                    egui::Id::new(("sqyre_prompt", "Import backup?")),
+                    crate::layout::prompt_id("Import backup?"),
                     |ui, _| {
                         ui.label(format!(
                         "Import this backup archive?\n{}\n\nOverwrite replaces all macros, settings, images, and variables with the archive.\n\nMerge keeps live-only items, prefers the archive on name conflicts, replaces settings, and merges other assets. Automatic backups in the backups folder are not removed.",

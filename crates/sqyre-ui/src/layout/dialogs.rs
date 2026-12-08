@@ -49,6 +49,28 @@ pub(crate) fn show_prompt(
     );
 }
 
+/// Id of the [`show_prompt`] named `key` ("Delete", "Import backup?", …).
+pub(crate) fn prompt_id(key: &str) -> egui::Id {
+    egui::Id::new(("sqyre_prompt", key))
+}
+
+/// A [`show_prompt`] asking one yes / no question: `body` paints the question,
+/// then a Confirm / Cancel row whose confirm button is `verb`. Enter confirms
+/// and Esc cancels; the caller closes the prompt on either answer.
+pub(crate) fn confirm_prompt(
+    ctx: &egui::Context,
+    key: &str,
+    verb: &str,
+    body: impl FnOnce(&mut egui::Ui),
+) -> crate::widgets::ConfirmCancel {
+    let mut outcome = crate::widgets::ConfirmCancel::None;
+    show_prompt(ctx, prompt_id(key), |ui, _| {
+        body(ui);
+        outcome = crate::widgets::confirm_cancel_row(ui, verb, true);
+    });
+    outcome
+}
+
 /// Compact floater floor (defaults editor, tip-adjacent popups).
 pub(crate) const FLOATER_MIN_COMPACT: [f32; 2] = [220.0, 120.0];
 /// Small modal floor (overlay icon picker).
