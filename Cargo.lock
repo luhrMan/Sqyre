@@ -5447,10 +5447,13 @@ name = "sqyre-serialize"
 version = "0.1.0"
 dependencies = [
  "criterion",
+ "jsonschema",
  "libyaml-safer",
  "proptest",
+ "serde_json",
  "serde_yaml",
  "sqyre-domain",
+ "sqyre-validate",
  "thiserror 2.0.21",
  "uuid",
 ]
@@ -5498,11 +5501,7 @@ dependencies = [
 name = "sqyre-validate"
 version = "0.1.0"
 dependencies = [
- "jsonschema",
- "serde_json",
- "serde_yaml",
  "sqyre-domain",
- "sqyre-serialize",
  "sqyre-varref",
  "thiserror 2.0.21",
 ]
