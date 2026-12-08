@@ -15,7 +15,7 @@ Floating overlay buttons behave the same on X11, Wayland layer-shell, and Window
 
 ### Hub fan
 
-- Satellites fan inward from the hub's edge, stay on the monitor near corners, and do not overlap at high DPI. They are placed against the current hub position whatever order the specs arrive in.
+- Satellites fan inward from a right-edge hub, stay on the monitor near corners, and do not overlap at high DPI. They are placed against the current hub position whatever order the specs arrive in.
 - Hub buttons are disks. A disabled hub sends nothing; relocate mode sends the raw face only.
 - The fan animates outward from the hub.
 
