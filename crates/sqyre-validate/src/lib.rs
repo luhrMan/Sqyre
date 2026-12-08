@@ -10,8 +10,8 @@ pub use yaml_schema::{
 
 use sqyre_domain::{
     collect_known_variable_names, evaluate_expression, parse_hex_color, Action, ActionKind,
-    ConditionBlock, ConditionClause, CoordinateRef, Macro, NavChords, ResolveError, ScalarValue,
-    VariableStore, WaitMode,
+    ActionType, ConditionBlock, ConditionClause, CoordinateRef, Macro, NavChords, ResolveError,
+    ScalarValue, VariableStore, WaitMode,
 };
 use thiserror::Error;
 
@@ -27,8 +27,84 @@ pub enum ValidateError {
     /// `sqyre_domain::KeyError` (failsafe chord / continue-key rules).
     #[error(transparent)]
     Key(#[from] sqyre_domain::KeyError),
+    /// A bounded number lies outside its [`sqyre_domain`] range.
+    #[error("{}: {} must be between {} and {}", action.label().to_lowercase(), field.name(), field.min(), field.max())]
+    OutOfRange { action: ActionType, field: Bounded },
     #[error("{0}")]
     Message(String),
+}
+
+/// A number field whose allowed range is fixed by `sqyre_domain` constants —
+/// the same range the editor clamps to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Bounded {
+    Blur,
+    MatchScalePercent,
+    MatchTolerance,
+    ColorTolerance,
+    OcrThreshold,
+    OcrResize,
+    TypeDelay,
+    SmoothDelay,
+    WaitInterval,
+}
+
+impl Bounded {
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Blur => "blur",
+            Self::MatchScalePercent => "match scale percent",
+            Self::MatchTolerance => "tolerance",
+            Self::ColorTolerance => "color tolerance",
+            Self::OcrThreshold => "min threshold",
+            Self::OcrResize => "resize",
+            Self::TypeDelay => "delay (ms)",
+            Self::SmoothDelay => "smooth delay (ms)",
+            Self::WaitInterval => "wait interval (ms)",
+        }
+    }
+
+    pub fn min(self) -> f64 {
+        self.range().0
+    }
+
+    pub fn max(self) -> f64 {
+        self.range().1
+    }
+
+    fn range(self) -> (f64, f64) {
+        use sqyre_domain as d;
+        match self {
+            Self::Blur => (d::MIN_MATCH_BLUR.into(), d::MAX_MATCH_BLUR.into()),
+            Self::MatchScalePercent => (
+                d::MIN_MATCH_SCALE_PERCENT.into(),
+                d::MAX_MATCH_SCALE_PERCENT.into(),
+            ),
+            Self::MatchTolerance => (d::MIN_MATCH_TOLERANCE, d::MAX_NORMED_MATCH_TOLERANCE),
+            Self::ColorTolerance => (d::MIN_COLOR_TOLERANCE.into(), d::MAX_COLOR_TOLERANCE.into()),
+            Self::OcrThreshold => (d::MIN_OCR_THRESHOLD.into(), d::MAX_OCR_THRESHOLD.into()),
+            Self::OcrResize => (d::MIN_OCR_RESIZE, d::MAX_OCR_RESIZE),
+            Self::TypeDelay => (d::MIN_TYPE_DELAY_MS.into(), d::MAX_TYPE_DELAY_MS.into()),
+            Self::SmoothDelay => (d::MIN_SMOOTH_DELAY_MS.into(), d::MAX_SMOOTH_DELAY_MS.into()),
+            Self::WaitInterval => (
+                d::MIN_DETECTION_INTERVAL_MS.into(),
+                d::MAX_DETECTION_INTERVAL_MS.into(),
+            ),
+        }
+    }
+
+    /// `Err(OutOfRange)` unless `value` lies in this field's range (NaN is out).
+    fn check(self, action: ActionType, value: impl Into<f64>) -> Result<()> {
+        let v = value.into();
+        if (self.min()..=self.max()).contains(&v) {
+            Ok(())
+        } else {
+            Err(ValidateError::OutOfRange {
+                action,
+                field: self,
+            })
+        }
+    }
 }
 
 pub type Result<T> = std::result::Result<T, ValidateError>;
@@ -646,7 +722,10 @@ fn validate_action_with(
             validate_condition_block("conditional", condition, macro_)?;
         }
         ActionKind::ImageSearch(d) => {
-            validate_wait_config("image search", &d.detection.wait)?;
+            validate_wait_config("image search", ActionType::ImageSearch, &d.detection.wait)?;
+            Bounded::Blur.check(ActionType::ImageSearch, d.blur)?;
+            Bounded::MatchScalePercent.check(ActionType::ImageSearch, d.match_scale_percent)?;
+            Bounded::MatchTolerance.check(ActionType::ImageSearch, d.tolerance)?;
             if mode == ActionValidationMode::Complete {
                 let mut issues = Vec::new();
                 if d.search_area.is_empty() {
@@ -669,29 +748,18 @@ fn validate_action_with(
             }
         }
         ActionKind::Ocr(d) => {
-            validate_wait_config("ocr", &d.detection.wait)?;
+            validate_wait_config("ocr", ActionType::Ocr, &d.detection.wait)?;
             if mode == ActionValidationMode::Complete {
                 require_search_area("ocr", &d.search_area)?;
             }
-            if d.blur < 0 {
-                return Err(ValidateError::Message(
-                    "ocr: blur cannot be negative".into(),
-                ));
-            }
-            if !(d.min_threshold >= 0 && d.min_threshold <= 255) {
-                return Err(ValidateError::Message(
-                    "ocr: min threshold must be between 0 and 255".into(),
-                ));
-            }
-            if d.resize <= 0.0 {
-                return Err(ValidateError::Message(
-                    "ocr: resize must be positive".into(),
-                ));
-            }
+            Bounded::Blur.check(ActionType::Ocr, d.blur)?;
+            Bounded::OcrThreshold.check(ActionType::Ocr, d.min_threshold)?;
+            Bounded::OcrResize.check(ActionType::Ocr, d.resize)?;
         }
         ActionKind::FindPixel(d) => {
             validate_target_color("find pixel", &d.target_color)?;
-            validate_wait_config("find pixel", &d.detection.wait)?;
+            validate_wait_config("find pixel", ActionType::FindPixel, &d.detection.wait)?;
+            Bounded::ColorTolerance.check(ActionType::FindPixel, d.color_tolerance)?;
             if mode == ActionValidationMode::Complete {
                 require_search_area("find pixel", &d.search_area)?;
             }
@@ -757,8 +825,13 @@ fn validate_action_with(
                     .map_err(|e| ValidateError::Message(format!("prompt question {n}: {e}")))?;
             }
         }
-        ActionKind::Move { point, .. } => {
+        ActionKind::Move {
+            point,
+            smooth_delay_ms,
+            ..
+        } => {
             validate_coordinate_ref("move", "point", point)?;
+            Bounded::SmoothDelay.check(ActionType::Move, *smooth_delay_ms)?;
         }
         ActionKind::Click { .. } => {}
         ActionKind::Key { key, .. } => {
@@ -769,11 +842,7 @@ fn validate_action_with(
             }
         }
         ActionKind::Type { delay_ms, .. } => {
-            if *delay_ms < 0 {
-                return Err(ValidateError::Message(
-                    "type: delay cannot be negative".into(),
-                ));
-            }
+            Bounded::TypeDelay.check(ActionType::Type, *delay_ms)?;
         }
         ActionKind::SetVariable { assignments } => {
             if assignments.is_empty() {
@@ -845,7 +914,11 @@ fn validate_action_with(
     Ok(())
 }
 
-fn validate_wait_config(label: &str, wait: &sqyre_domain::WaitTilFoundConfig) -> Result<()> {
+fn validate_wait_config(
+    label: &str,
+    action: ActionType,
+    wait: &sqyre_domain::WaitTilFoundConfig,
+) -> Result<()> {
     use sqyre_domain::RepeatMode;
     let needs_timeout = matches!(
         wait.repeat_mode,
@@ -856,12 +929,7 @@ fn validate_wait_config(label: &str, wait: &sqyre_domain::WaitTilFoundConfig) ->
             "{label}: wait modes require a positive timeout (seconds)"
         )));
     }
-    if wait.wait_til_found_interval_ms < 0 {
-        return Err(ValidateError::Message(format!(
-            "{label}: wait interval cannot be negative"
-        )));
-    }
-    Ok(())
+    Bounded::WaitInterval.check(action, wait.wait_til_found_interval_ms)
 }
 
 /// Recursively validate `action` and every descendant via then/else children.
@@ -901,6 +969,124 @@ pub fn validate_macro(macro_: &Macro) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Blank action of `t` with `set` applied to its kind.
+    fn blank_with(t: ActionType, set: impl FnOnce(&mut ActionKind)) -> Action {
+        let mut a = Action::blank(t);
+        set(&mut a.kind);
+        a
+    }
+
+    /// Every bounded field accepts its min and max and rejects one step past
+    /// either end with `OutOfRange` — even for Persist, so bad values never save.
+    #[test]
+    fn bounded_fields_accept_their_range_and_reject_outside_it() {
+        type Set = fn(&mut ActionKind, f64);
+        let cases: &[(ActionType, Bounded, f64, Set)] = &[
+            (ActionType::ImageSearch, Bounded::Blur, 1.0, |k, v| {
+                if let ActionKind::ImageSearch(d) = k {
+                    d.blur = v as i32
+                }
+            }),
+            (
+                ActionType::ImageSearch,
+                Bounded::MatchScalePercent,
+                1.0,
+                |k, v| {
+                    if let ActionKind::ImageSearch(d) = k {
+                        d.match_scale_percent = v as i32
+                    }
+                },
+            ),
+            (
+                ActionType::ImageSearch,
+                Bounded::MatchTolerance,
+                0.01,
+                |k, v| {
+                    if let ActionKind::ImageSearch(d) = k {
+                        d.tolerance = v
+                    }
+                },
+            ),
+            (
+                ActionType::ImageSearch,
+                Bounded::WaitInterval,
+                1.0,
+                |k, v| {
+                    if let ActionKind::ImageSearch(d) = k {
+                        d.detection.wait.wait_til_found_interval_ms = v as i32
+                    }
+                },
+            ),
+            (ActionType::Ocr, Bounded::Blur, 1.0, |k, v| {
+                if let ActionKind::Ocr(d) = k {
+                    d.blur = v as i32
+                }
+            }),
+            (ActionType::Ocr, Bounded::OcrThreshold, 1.0, |k, v| {
+                if let ActionKind::Ocr(d) = k {
+                    d.min_threshold = v as i32
+                }
+            }),
+            (ActionType::Ocr, Bounded::OcrResize, 0.001, |k, v| {
+                if let ActionKind::Ocr(d) = k {
+                    d.resize = v
+                }
+            }),
+            (
+                ActionType::FindPixel,
+                Bounded::ColorTolerance,
+                1.0,
+                |k, v| {
+                    if let ActionKind::FindPixel(d) = k {
+                        d.color_tolerance = v as i32
+                    }
+                },
+            ),
+            (ActionType::Type, Bounded::TypeDelay, 1.0, |k, v| {
+                if let ActionKind::Type { delay_ms, .. } = k {
+                    *delay_ms = v as i32
+                }
+            }),
+            (ActionType::Move, Bounded::SmoothDelay, 1.0, |k, v| {
+                if let ActionKind::Move {
+                    point,
+                    smooth_delay_ms,
+                    ..
+                } = k
+                {
+                    *point = CoordinateRef("100,200".into());
+                    *smooth_delay_ms = v as i32;
+                }
+            }),
+        ];
+        for &(t, field, step, set) in cases {
+            for ok in [field.min(), field.max()] {
+                let a = blank_with(t, |k| set(k, ok));
+                assert!(
+                    validate_action_persist(&a, None).is_ok(),
+                    "{t:?} {field:?} = {ok}"
+                );
+            }
+            for bad in [field.min() - step, field.max() + step] {
+                let a = blank_with(t, |k| set(k, bad));
+                assert_eq!(
+                    validate_action_persist(&a, None),
+                    Err(ValidateError::OutOfRange { action: t, field }),
+                    "{t:?} {field:?} = {bad}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn out_of_range_names_action_field_and_bounds() {
+        let e = ValidateError::OutOfRange {
+            action: ActionType::Ocr,
+            field: Bounded::OcrResize,
+        };
+        assert_eq!(e.to_string(), "ocr: resize must be between 0.01 and 10");
+    }
     use sqyre_domain::{
         CoordinateRef, PressState, ScalarValue, VariableAssignment, VariableDecl, VariableType,
     };
