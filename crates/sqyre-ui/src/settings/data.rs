@@ -310,8 +310,13 @@ impl SettingsUi {
         self.settings.data.sqyre_dir.clear();
         set_sqyre_dir_override(None);
         self.persist();
-        let path = sqyre_dir();
-        self.reload_data_from_disk(db, macros, catalog, &path, "Using Flatpak sandbox data");
+        self.reload_data_from_disk(
+            db,
+            macros,
+            catalog,
+            &format!("Switched to {}", sqyre_dir().display()),
+            "Using Flatpak sandbox data",
+        );
     }
 
     pub(super) fn draw_confirm(
@@ -466,38 +471,21 @@ impl SettingsUi {
             }
         }
 
-        match Database::load_default() {
-            Ok(mut loaded) => {
-                let mut cat = Arc::unwrap_or_clone(loaded.program_catalog().unwrap_or_default());
-                crate::catalog_seed::prepare_catalog(&mut cat, &mut loaded);
-                let mut list: Vec<_> = loaded.macros.values().cloned().collect();
-                list.sort_by(|a, b| crate::macro_page::meta::cmp_display_name(&a.name, &b.name));
-                *db = loaded;
-                *macros = list;
-                *catalog = cat;
-                self.reload_requested = true;
-                let name = path
-                    .file_name()
-                    .and_then(|n| n.to_str())
-                    .unwrap_or("backup");
-                let mode_label = match mode {
-                    ImportMode::Overwrite => "Overwrote from",
-                    ImportMode::Merge => "Merged from",
-                };
-                self.set_ok(format!("{mode_label} {name}."));
-            }
-            Err(e) => {
-                *db = Database::default();
-                macros.clear();
-                *catalog = ProgramCatalog::default();
-                crate::catalog_seed::seed_fresh_catalog(catalog);
-                self.reload_requested = true;
-                self.set_err(format!(
-                    "Imported archive but failed to load db.yaml: {}",
-                    crate::widgets::status_banner::user_error_detail(&e)
-                ));
-            }
-        }
+        let name = path
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or("backup");
+        let mode_label = match mode {
+            ImportMode::Overwrite => "Overwrote from",
+            ImportMode::Merge => "Merged from",
+        };
+        self.reload_data_from_disk(
+            db,
+            macros,
+            catalog,
+            "Imported archive",
+            &format!("{mode_label} {name}."),
+        );
     }
 
     pub(super) fn apply_sqyre_location(
@@ -526,7 +514,7 @@ impl SettingsUi {
             db,
             macros,
             catalog,
-            &new_dir,
+            &format!("Switched to {}", new_dir.display()),
             &format!("Data location changed to {}.", new_dir.display()),
         );
     }
@@ -536,7 +524,7 @@ impl SettingsUi {
         db: &mut Database,
         macros: &mut Vec<Macro>,
         catalog: &mut ProgramCatalog,
-        path: &std::path::Path,
+        err_context: &str,
         ok_msg: &str,
     ) {
         match Database::load_default() {
@@ -558,8 +546,7 @@ impl SettingsUi {
                 crate::catalog_seed::seed_fresh_catalog(catalog);
                 self.reload_requested = true;
                 self.set_err(format!(
-                    "Switched to {} but failed to load db.yaml: {}",
-                    path.display(),
+                    "{err_context} but failed to load db.yaml: {}",
                     crate::widgets::status_banner::user_error_detail(&e)
                 ));
             }
