@@ -94,7 +94,7 @@ impl DataEditor {
         if !matches!(self.nav.tab, EditorTab::Programs) {
             return;
         }
-        let pending = self.add_running_programs_pending();
+        let pending = self.jobs.running_programs_pending.is_some();
         if pending {
             crate::widgets::brand_spinner(ui);
         }

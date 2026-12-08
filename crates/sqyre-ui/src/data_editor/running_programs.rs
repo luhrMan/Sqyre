@@ -161,10 +161,6 @@ fn sanitize_program_name(raw: &str) -> String {
 }
 
 impl DataEditor {
-    pub(super) fn add_running_programs_pending(&self) -> bool {
-        self.jobs.running_programs_pending.is_some()
-    }
-
     pub(super) fn start_add_running_programs(&mut self) {
         if self.jobs.running_programs_pending.is_some() {
             return;

@@ -220,10 +220,6 @@ pub(crate) fn paint_action_icon(
     resp.on_hover_text(hover)
 }
 
-pub(crate) fn paint_pill_pub(ui: &mut egui::Ui, text: &str, fill: Color32) -> egui::Response {
-    paint_pill(ui, text, fill, true)
-}
-
 pub(crate) fn paint_pill_tip(ui: &mut egui::Ui, text: &str, fill: Color32) -> egui::Response {
     if crate::widgets::pill::pill_width(ui, text, false) > ui.available_width() {
         return crate::widgets::pill::pill_frame(fill)
@@ -237,7 +233,12 @@ pub(crate) fn paint_pill_tip(ui: &mut egui::Ui, text: &str, fill: Color32) -> eg
 }
 
 /// Pill elided to the row's clip, with the full text on hover when asked.
-fn paint_pill(ui: &mut egui::Ui, text: &str, fill: Color32, show_hover: bool) -> egui::Response {
+pub(crate) fn paint_pill(
+    ui: &mut egui::Ui,
+    text: &str,
+    fill: Color32,
+    show_hover: bool,
+) -> egui::Response {
     let row_left = (ui.clip_rect().right() - ui.cursor().left()).max(0.0);
     crate::widgets::pill::Pill::new(text, fill)
         .max_width(row_left)

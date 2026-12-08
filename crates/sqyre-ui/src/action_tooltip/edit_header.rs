@@ -19,7 +19,7 @@ pub(crate) fn paint_action_edit_header(
     let outcome = crate::layout::show_overflow(ui, "action_edit_header", 1.0, |ui| {
         let mut outcome = ConfirmCancel::None;
         ui.horizontal(|ui| {
-            crate::tree::chrome::paint_pill_pub(ui, label, pastel);
+            crate::tree::chrome::paint_pill(ui, label, pastel, true);
             if let Some(text) = subtitle {
                 ui.label(text);
             }

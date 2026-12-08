@@ -49,7 +49,7 @@ pub(crate) fn paint_collection_cell_picker(
                 )
                 .clicked()
             {
-                pick.reset_view();
+                pick.view.reset();
             }
             if pick.view.shows_zoom_label() {
                 ui.weak(format!("{:.0}%", pick.view.zoom * 100.0));

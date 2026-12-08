@@ -63,10 +63,6 @@ impl CollectionCellPick {
         self
     }
 
-    pub(crate) fn reset_view(&mut self) {
-        self.view.reset();
-    }
-
     pub(crate) fn to_ref(&self) -> Option<CoordinateRef> {
         if self.sel.is_empty() {
             None
