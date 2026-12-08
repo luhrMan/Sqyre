@@ -45,8 +45,46 @@ pub(crate) fn sqyre_side_panel<'a, A>(
                 egui::Panel::bottom(ui.id().with("panel_bottom"))
                     .show(ui, |ui| add_bottom(ui, app));
             }
-            add_middle(ui, app);
+            // A fixed pane: middle content must not widen the panel's
+            // persisted size.
+            let (mut middle, _) = fill_pane(ui);
+            add_middle(&mut middle, app);
         });
+}
+
+/// Claim the rest of `ui` as a fixed pane: a top-down child laid out in
+/// exactly that rect and clipped to it, so content neither paints outside
+/// nor grows the parent. Returns the child and its rect.
+pub(crate) fn fill_pane(ui: &mut Ui) -> (Ui, egui::Rect) {
+    let size = ui
+        .available_size()
+        .max(egui::vec2(1.0, crate::layout::metrics::MIN_SCROLL_BODY_H));
+    let (rect, _) = ui.allocate_exact_size(size, egui::Sense::hover());
+    let child = crate::layout::clipped_child(ui, rect, egui::Layout::top_down(egui::Align::Min));
+    (child, rect)
+}
+
+/// A page's center body: a [`fill_pane`] scrolled on both axes, rows clamped
+/// to the clip. `id_salt` keys the scroll offset. Returns `add_body`'s value
+/// and the body rect (anchor for [`float_bottom_right`] actions).
+pub(crate) fn page_body<R>(
+    ui: &mut Ui,
+    id_salt: &str,
+    add_body: impl FnOnce(&mut Ui) -> R,
+) -> (R, egui::Rect) {
+    let (mut body, rect) = fill_pane(ui);
+    let inner = crate::layout::show_dialog_scroll_mod(
+        &mut body,
+        rect.width(),
+        rect.height(),
+        |s| s.id_salt(id_salt),
+        |ui| {
+            crate::layout::clamp_row_right_to_clip(ui);
+            add_body(ui)
+        },
+    )
+    .inner;
+    (inner, rect)
 }
 
 type Slot<'a, A> = Box<dyn FnOnce(&mut Ui, &mut A) + 'a>;
@@ -247,12 +285,9 @@ pub fn sqyre_main_page<'a, A>(
         right,
         total_width,
     );
+    // Pages own their scrolling ([`page_body`], the macro tree's pane).
     egui::CentralPanel::default().show(ui, |ui| {
-        crate::layout::sqyre_scroll_area(
-            crate::layout::ScrollAxis::Vertical,
-            crate::layout::DragScroll::Never,
-        )
-        .show(ui, |ui| add_center(ui, app));
+        add_center(ui, app);
         add_floating_buttons(ui, app);
     });
 }
@@ -345,6 +380,58 @@ mod tests {
         assert!(
             observed > total_width * MIN_SIDE_FRAC,
             "panel too narrow: {observed}"
+        );
+    }
+
+    /// Wide middle content is clipped to the side panel and cannot grow it.
+    #[test]
+    fn side_panel_middle_is_a_clipped_fixed_pane() {
+        let ctx = egui::Context::default();
+        let screen = crate::widgets::test_util::screen(1000.0, 400.0);
+        let mut clip = egui::Rect::NOTHING;
+        for _ in 0..2 {
+            crate::widgets::test_util::paint(
+                &ctx,
+                crate::widgets::test_util::input(screen),
+                |ui| {
+                    sqyre_side_panel(
+                        ui,
+                        Panel::left(Id::new("t")),
+                        &mut true,
+                        &mut (),
+                        PanelSlots::middle(|ui, _| {
+                            clip = ui.clip_rect();
+                            ui.allocate_space(egui::vec2(5000.0, 10.0));
+                        }),
+                        1000.0,
+                    );
+                },
+            );
+        }
+        assert!(
+            clip.width() <= SIDE_DEFAULT_W + 1.0,
+            "middle clip {clip:?} wider than the panel"
+        );
+    }
+
+    /// Tall page content scrolls inside the body rect instead of growing it.
+    #[test]
+    fn page_body_scrolls_tall_content_inside_its_rect() {
+        let ctx = egui::Context::default();
+        let screen = crate::widgets::test_util::screen(400.0, 300.0);
+        let mut body = egui::Rect::NOTHING;
+        let mut clip = egui::Rect::NOTHING;
+        crate::widgets::test_util::paint(&ctx, crate::widgets::test_util::input(screen), |ui| {
+            body = page_body(ui, "t", |ui| {
+                clip = ui.clip_rect();
+                ui.allocate_space(egui::vec2(10.0, 5000.0));
+            })
+            .1;
+        });
+        assert!(body.height() <= screen.height(), "body {body:?}");
+        assert!(
+            body.contains_rect(clip),
+            "clip {clip:?} outside body {body:?}"
         );
     }
 

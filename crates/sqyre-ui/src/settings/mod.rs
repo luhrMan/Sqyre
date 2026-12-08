@@ -444,47 +444,31 @@ impl SettingsUi {
             }
         }
 
-        let rem = ui.available_size();
-        let (body_rect, _) = ui.allocate_exact_size(rem, egui::Sense::hover());
-        let body_h = body_rect
-            .height()
-            .max(crate::layout::metrics::MIN_SCROLL_BODY_H);
-
         let q = self.search.trim().to_ascii_lowercase();
         let visible_sections = self.visible_sections();
         if !visible_sections.is_empty() && !visible_sections.contains(&self.active_section) {
             self.active_section = visible_sections[0];
         }
 
-        let mut body_ui =
-            crate::layout::clipped_child(ui, body_rect, egui::Layout::top_down(egui::Align::Min));
-        let content_w = body_ui.max_rect().width();
-        crate::layout::show_dialog_scroll_mod(
-            &mut body_ui,
-            content_w,
-            body_h,
-            |s| s.id_salt("user_settings_content"),
-            |ui| {
-                crate::layout::clamp_row_right_to_clip(ui);
-                if visible_sections.is_empty() {
-                    crate::widgets::list_vacancy(ui, &q, 0, "settings");
-                    return;
-                }
-                let section = self.active_section;
-                ui.strong(section.label());
-                crate::layout::section_separator(ui);
-                self.draw_section(
-                    section,
-                    ui,
-                    ctx,
-                    &q,
-                    data,
-                    updater,
-                    macro_hotkeys,
-                    permissions,
-                );
-            },
-        );
+        crate::layout::page_body(ui, "user_settings_content", |ui| {
+            if visible_sections.is_empty() {
+                crate::widgets::list_vacancy(ui, &q, 0, "settings");
+                return;
+            }
+            let section = self.active_section;
+            ui.strong(section.label());
+            crate::layout::section_separator(ui);
+            self.draw_section(
+                section,
+                ui,
+                ctx,
+                &q,
+                data,
+                updater,
+                macro_hotkeys,
+                permissions,
+            );
+        });
 
         if !self.open {
             crate::widgets::reset_focus_search(ctx, settings_window_id());

@@ -40,7 +40,7 @@ pub(crate) use sections::{
     advanced_section, collapsible_header, collapsible_section, collapsing_state,
     list_item_separator, section_separator,
 };
-pub(crate) use shell::float_bottom_right;
+pub(crate) use shell::{float_bottom_right, page_body};
 pub use shell::{
     sqyre_main_page, sqyre_top_toolbar, PanelSlots, ShellPage, ShellSlots, ToolbarSlots,
 };

@@ -551,42 +551,23 @@ impl DataEditor {
             ui.ctx().request_repaint();
         }
 
-        let rem = ui.available_size();
-        let (body_rect, _) = ui.allocate_exact_size(
-            rem.max(egui::vec2(1.0, crate::layout::metrics::MIN_SCROLL_BODY_H)),
-            egui::Sense::hover(),
-        );
-
-        let mut tag_submit = false;
-        let mut form_ui =
-            crate::layout::clipped_child(ui, body_rect, egui::Layout::top_down(egui::Align::Min));
-        let content_w = form_ui.max_rect().width();
-        crate::layout::show_dialog_scroll_mod(
-            &mut form_ui,
-            content_w,
-            body_rect
-                .height()
-                .max(crate::layout::metrics::MIN_SCROLL_BODY_H),
-            |s| s.id_salt("data_editor_form"),
-            |ui| {
-                crate::layout::clamp_row_right_to_clip(ui);
-                let form_w = (ui.available_width() - 1.0).max(1.0);
-                ui.set_max_width(form_w);
-                let macros: &[Macro] = env.macros;
-                tag_submit = self.draw_form(
-                    ui,
-                    &mut CatalogPaint {
-                        catalog: sqyre_persist::CatalogView::new(env.catalog),
-                        icons: env.icons,
-                        previews,
-                    },
-                    env.screen_click,
-                    macros,
-                    macros.get(selected_macro),
-                    env.settings,
-                );
-            },
-        );
+        let (tag_submit, body_rect) = crate::layout::page_body(ui, "data_editor_form", |ui| {
+            let form_w = (ui.available_width() - 1.0).max(1.0);
+            ui.set_max_width(form_w);
+            let macros: &[Macro] = env.macros;
+            self.draw_form(
+                ui,
+                &mut CatalogPaint {
+                    catalog: sqyre_persist::CatalogView::new(env.catalog),
+                    icons: env.icons,
+                    previews,
+                },
+                env.screen_click,
+                macros,
+                macros.get(selected_macro),
+                env.settings,
+            )
+        });
 
         if !matches!(self.nav.tab, EditorTab::ScreenCap | EditorTab::MatchCheck) {
             crate::layout::float_bottom_right(ui, body_rect, |ui| {

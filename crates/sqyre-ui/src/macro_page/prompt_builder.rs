@@ -96,17 +96,9 @@ impl MacroPromptBuilderUi {
         // viewport cap, so capped per-editor scrolls pushed editor rects under
         // the button rows. Inside a single scroll every widget is sequential —
         // nothing can overlap, and short windows scroll instead of clipping.
-        let w = crate::layout::visible_width(ui);
-        let h = ui.available_height();
-        crate::layout::show_dialog_scroll_mod(
-            ui,
-            w,
-            h,
-            |s| s.id_salt("prompt_body"),
-            |ui| {
-                self.body_inner(ui, macros, catalog, suggestions, outcome);
-            },
-        );
+        crate::layout::page_body(ui, "prompt_body", |ui| {
+            self.body_inner(ui, macros, catalog, suggestions, outcome);
+        });
     }
 
     fn body_inner(

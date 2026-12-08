@@ -303,17 +303,6 @@ impl MacroListPanel {
     /// Middle: the filtered tag tree (or the empty state) and the delete confirm.
     pub fn paint_list(&mut self, ui: &mut egui::Ui, cx: MacroListCtx<'_>) -> Vec<MacroListIntent> {
         let mut intents = Vec::new();
-        let pane_w = ui.available_width();
-        // Exact slot + clipped child: tree content must not widen the side
-        // panel's persisted size. Top/bottom bars are separate panels; the
-        // middle fills what remains.
-        let list_h = ui.available_height();
-        let (list_rect, _) =
-            ui.allocate_exact_size(egui::vec2(pane_w, list_h), egui::Sense::hover());
-        let mut list_ui =
-            crate::layout::clipped_child(ui, list_rect, egui::Layout::top_down(egui::Align::Min));
-        let ui = &mut list_ui;
-
         if cx.macros.is_empty() {
             let clicked = crate::widgets::empty_state(
                 ui,
