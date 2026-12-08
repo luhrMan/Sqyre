@@ -102,8 +102,6 @@ grouped trees (tag folders, program groups).
   `Test: crates/sqyre-ui/src/data_editor/lists.rs::clicking_a_point_row_selects_it`
 - the one where a point is clicked in the point picker → `program␟key` is picked  
   `Test: crates/sqyre-ui/src/pickers/coord_list.rs::clicking_a_point_picks_program_and_key`
-- the one where a Data Editor program row is clicked → that program is selected and the entity selection clears  
-  `Test: crates/sqyre-ui/src/data_editor/programs_panel.rs::clicking_a_program_selects_it_and_clears_the_entity`
 
 ### Order, filter, empty
 
