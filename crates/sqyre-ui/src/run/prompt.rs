@@ -197,7 +197,7 @@ impl RunPromptHost {
                         } else {
                             q.label.clone()
                         };
-                        ui.strong(label);
+                        crate::layout::Section::new(&label).header(ui);
                         ui.label(format!("→ {{{}}}", q.variable_name));
                         match (&q.kind, active.drafts.get_mut(i)) {
                             (PromptQuestionKind::Text, Some(QuestionDraft::Text(s))) => {

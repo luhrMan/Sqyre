@@ -64,19 +64,16 @@ pub(crate) fn paint_picker_panel(
     let mut cancel = false;
     let mut back = false;
 
-    ui.horizontal(|ui| {
-        ui.strong(title);
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            if ui
-                .add(crate::widgets::Button::icon(
-                    egui_phosphor::regular::X,
-                    "Close",
-                ))
-                .clicked()
-            {
-                open = false;
-            }
-        });
+    crate::layout::Section::new(title).header_with(ui, |ui| {
+        if ui
+            .add(crate::widgets::Button::icon(
+                egui_phosphor::regular::X,
+                "Close",
+            ))
+            .clicked()
+        {
+            open = false;
+        }
     });
     let body_rect = ui.max_rect();
     // Esc locally; list pickers take ↑↓ / Enter through their

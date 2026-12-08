@@ -54,7 +54,7 @@ fn paint_item_icon_tooltip(
     tags: &[String],
 ) {
     ui.set_max_width(280.0_f32.min(crate::layout::visible_content_width(ui)));
-    ui.label(crate::text::caption_heading(name));
+    crate::layout::Section::sub(name).header(ui);
 
     let paths = crate::icons::demo::merged_variant_paths(catalog, target);
     if !paths.is_empty() {

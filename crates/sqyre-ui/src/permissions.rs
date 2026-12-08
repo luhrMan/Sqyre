@@ -138,8 +138,9 @@ pub fn paint_panel<A: Clone>(
         .or(action)
 }
 
-/// Panel heading: accent title, optional busy spinner, optional Refresh
-/// (`Some(enabled)`), and a one-line blurb. Returns whether Refresh was clicked.
+/// Panel section header with an optional busy spinner and Refresh
+/// (`Some(enabled)`) on the right, then a one-line blurb. Returns whether
+/// Refresh was clicked.
 fn paint_header(
     ui: &mut egui::Ui,
     title: &str,
@@ -148,28 +149,18 @@ fn paint_header(
     refresh: Option<bool>,
 ) -> bool {
     let mut clicked = false;
-    ui.horizontal(|ui| {
-        ui.label(
-            RichText::new(title)
-                .strong()
-                .color(crate::theme::tokens().accent),
-        );
-        if busy {
-            crate::widgets::brand_spinner(ui);
-            ui.weak("Checking…");
-        }
+    crate::layout::Section::new(title).header_with(ui, |ui| {
         if let Some(enabled) = refresh {
-            // The scroll clip is inset by the reserved scrollbar lane, but
-            // max_rect is not — right_button_row clamps before right-aligning.
-            crate::widgets::right_button_row(ui, |ui| {
-                clicked = ui
-                    .add_enabled(
-                        enabled,
-                        crate::widgets::Button::text("Refresh")
-                            .tip(crate::help::chrome::PERM_REFRESH),
-                    )
-                    .clicked();
-            });
+            clicked = ui
+                .add_enabled(
+                    enabled,
+                    crate::widgets::Button::text("Refresh").tip(crate::help::chrome::PERM_REFRESH),
+                )
+                .clicked();
+        }
+        if busy {
+            ui.weak("Checking…");
+            crate::widgets::brand_spinner(ui);
         }
     });
     ui.label(crate::text::caption(blurb));
