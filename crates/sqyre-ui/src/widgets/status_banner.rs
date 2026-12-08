@@ -43,10 +43,6 @@ impl StatusBanner {
         self.status_error = false;
     }
 
-    pub(crate) fn is_set(&self) -> bool {
-        self.status.is_some()
-    }
-
     /// Paint the current status line, if any.
     /// Returns true if a status line was painted.
     pub fn paint(&self, ui: &mut egui::Ui) -> bool {
@@ -89,12 +85,12 @@ mod tests {
     #[test]
     fn ok_err_clear_rules() {
         let mut banner = StatusBanner::default();
-        assert!(!banner.is_set());
+        assert!(banner.status.is_none());
 
         banner.set_ok("Saved x");
         assert_eq!(banner.status.as_deref(), Some("Saved x"));
         assert!(!banner.status_error);
-        assert!(banner.is_set());
+        assert!(banner.status.is_some());
 
         banner.set_err("variable \"x\" already exists");
         assert_eq!(
@@ -104,7 +100,7 @@ mod tests {
         assert!(banner.status_error);
 
         banner.clear();
-        assert!(!banner.is_set());
+        assert!(banner.status.is_none());
         assert!(!banner.status_error);
     }
 
