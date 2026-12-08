@@ -1,5 +1,7 @@
-//! Section headers: the one way a panel, page, or tip titles a block of content.
+//! Sections: the one way a panel, page, or tip titles, frames, and folds a
+//! block of content.
 //!
+//! **Headers.**
 //! Two levels, both bold: [`Section::new`] at body size titles a section of a
 //! panel or page; [`Section::sub`] at small size titles a group inside one.
 //! A section header draws a separator above itself when something precedes it
@@ -160,6 +162,60 @@ impl<'a> Section<'a> {
         }
         title
     }
+}
+
+/// Load a collapsing section and open it when `force_open` (scroll-to a hidden child).
+///
+/// Returns the state so the caller can `show_header` / `body` without building both
+/// closures in one call — header and body often share a mutable icon cache.
+pub(crate) fn collapsing_state(
+    ui: &egui::Ui,
+    id: egui::Id,
+    force_open: bool,
+) -> egui::collapsing_header::CollapsingState {
+    let mut state =
+        egui::collapsing_header::CollapsingState::load_with_default_open(ui.ctx(), id, false);
+    if force_open && !state.is_open() {
+        state.set_open(true);
+        state.store(ui.ctx());
+    }
+    state
+}
+
+/// Collapsed-by-default disclosure group — the one shared chrome for hiding
+/// secondary or expert options so every surface looks and behaves alike.
+///
+/// For the standard expert bucket use [`advanced_section`]; pass a feature
+/// name ("Appearance", …) when a whole optional group is being hidden.
+/// `id_salt` keeps open state stable per call site.
+pub(crate) fn collapsible_section<R>(
+    ui: &mut egui::Ui,
+    title: &str,
+    id_salt: &str,
+    add_contents: impl FnOnce(&mut egui::Ui) -> R,
+) -> egui::CollapsingResponse<R> {
+    collapsible_header(title, id_salt).show(ui, add_contents)
+}
+
+/// The header [`collapsible_section`] uses, for callers that need
+/// `.open(…)` / `.show_unindented(…)` before showing.
+pub(crate) fn collapsible_header(
+    title: &str,
+    id_salt: impl egui::AsIdSalt,
+) -> egui::CollapsingHeader {
+    egui::CollapsingHeader::new(title)
+        .default_open(false)
+        .id_salt(id_salt)
+}
+
+/// Standard "Advanced" disclosure — collapsed by default. Every form/tooltip
+/// puts its expert fields behind this instead of ad-hoc collapses.
+pub(crate) fn advanced_section<R>(
+    ui: &mut egui::Ui,
+    id_salt: &str,
+    add_contents: impl FnOnce(&mut egui::Ui) -> R,
+) -> egui::CollapsingResponse<R> {
+    collapsible_section(ui, "Advanced", id_salt, add_contents)
 }
 
 /// Whether anything was already laid out in `ui` above the cursor.

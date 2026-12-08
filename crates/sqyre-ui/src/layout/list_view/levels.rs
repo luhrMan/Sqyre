@@ -167,7 +167,7 @@ impl Level {
                         let mut stroke = ui.visuals().widgets.noninteractive.bg_stroke;
                         stroke.color = stroke
                             .color
-                            .gamma_multiply(crate::layout::sections::LIST_SEPARATOR_ALPHA);
+                            .gamma_multiply(crate::layout::separators::LIST_SEPARATOR_ALPHA);
                         ui.painter().hline(r.x_range(), r.top(), stroke);
                     }
                     if let Some(a) = paint_row(ui, row, hooks) {

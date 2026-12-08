@@ -2,7 +2,6 @@
 
 pub mod dialogs;
 pub mod focus_nav;
-pub(crate) mod headers;
 pub(crate) mod list_nav;
 pub(crate) mod list_row;
 pub(crate) mod list_view;
@@ -11,7 +10,8 @@ mod pair;
 mod row_ids;
 mod scroll;
 mod search_list;
-pub mod sections;
+pub(crate) mod section;
+pub(crate) mod separators;
 pub mod shell;
 mod viewport;
 pub mod window_frame;
@@ -24,7 +24,6 @@ pub(crate) use dialogs::{
 };
 pub use dialogs::{modal_open, sync_viewport_scale};
 pub(crate) use egui::scroll_area::DragScroll;
-pub(crate) use headers::{count_suffix, count_text, Section};
 pub(crate) use list_row::{list_selectable_row, row_min_size, text_budget_with_leading};
 pub(crate) use list_view::{
     expand_collapse_all_button, focus_list, section_nav, ListOrder, ListRow, ListView, RowSize,
@@ -39,10 +38,11 @@ pub(crate) use scroll::{
     ScrollAxis, SCROLL_SOURCE_NO_DRAG,
 };
 pub(crate) use search_list::{search_list, SearchListOpts};
-pub(crate) use sections::{
-    advanced_section, collapsible_header, collapsible_section, collapsing_state,
-    list_item_separator, section_separator, stroke_separator,
+pub(crate) use section::{
+    advanced_section, collapsible_header, collapsible_section, collapsing_state, count_suffix,
+    count_text, Section,
 };
+pub(crate) use separators::{list_item_separator, section_separator, stroke_separator};
 pub(crate) use shell::{float_bottom_right, page_body};
 pub use shell::{
     sqyre_main_page, sqyre_top_toolbar, PageExit, PanelSlots, ShellPage, ShellSlots, ToolbarSlots,
