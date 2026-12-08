@@ -47,12 +47,10 @@ Rules may stand without examples when the constraint is obvious. Every **Example
 | Preferences + layout chrome save / nav / search | [ui/settings-preferences.md](ui/settings-preferences.md) |
 | Variable-ref fields, autocomplete, pills | [ui/var-ref-fields.md](ui/var-ref-fields.md) |
 | Confirms: delete / overwrite / migrate / restore + Delete-key hygiene | [ui/confirms.md](ui/confirms.md) |
-| Action row menu: Else and Disable | [ui/action-row-menu.md](ui/action-row-menu.md) |
+| Action tree: Else / Disable menu, drag grip, drop below | [ui/action-tree.md](ui/action-tree.md) |
 | Atlas member edit, disable, delete | [ui/atlas-members.md](ui/atlas-members.md) |
 | Action view tip hover / stick | [ui/action-view-tip.md](ui/action-view-tip.md) |
 | Image Search include / exclude items | [ui/image-search-targets.md](ui/image-search-targets.md) |
-| Action row drag grip / hit targets | [ui/action-row-drag.md](ui/action-row-drag.md) |
-| Drop in the empty space below the tree | [ui/action-tree-drop.md](ui/action-tree-drop.md) |
 | Commands: one dispatch path, palette ranking / gates | [ui/commands.md](ui/commands.md) |
 | Variables panel layout | [ui/variables-panel.md](ui/variables-panel.md) |
 | Permissions panel rows | [ui/permissions-panel.md](ui/permissions-panel.md) |

@@ -37,7 +37,7 @@ Removing catalog entities or macros, and overwrite / migrate / restore, ask firs
 
 - Confirm footer geometry (see [dialog-layout.md](dialog-layout.md))
 - Variant **name** prompts and other non-confirm editor modals
-- A confirm before Disable (see [action-row-menu.md](action-row-menu.md))
+- A confirm before Disable (see [action-tree.md](action-tree.md))
 
 ## Implementation note (not acceptance criteria)
 
