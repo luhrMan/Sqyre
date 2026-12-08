@@ -11,7 +11,6 @@ use crate::help;
 use crate::help::chrome as ht;
 use crate::icons::cache::IconCache;
 use crate::model::{program_entities, CatalogEntityKind};
-use crate::pickers::PickerScrollOpts;
 use crate::preview_tooltip::{PreviewKind, PreviewTooltipCache};
 use crate::widgets::searchable_combo_popup;
 use egui;
@@ -74,10 +73,11 @@ impl DataEditor {
         settings: &mut UserSettings,
     ) {
         let grouped = matches!(self.nav.search_scope, SearchScope::AllPrograms);
-        let mut opts = PickerScrollOpts::pane();
-        opts.id_salt = Some("data_editor_items");
         // The query field lives in the window header, not the pane.
-        opts.hint_text = None;
+        let opts = crate::layout::SearchListOpts {
+            id_salt: Some("data_editor_items"),
+            ..Default::default()
+        };
         let mut item_selection: Vec<String> = match (
             self.nav.selected_program.as_deref(),
             self.nav.selected_entity.as_deref(),
@@ -87,14 +87,15 @@ impl DataEditor {
         };
         let mut clicked_program: Option<String> = None;
         let mut delete_target: Option<(String, Option<String>)> = None;
-        let search_open = self.nav.search_open;
-        let mut search = if search_open {
-            std::mem::take(&mut self.nav.search)
+        // The header query filters only while its field is expanded; the
+        // pane shows no field, so this copy is never edited.
+        let mut search = if self.nav.search_open {
+            self.nav.search.clone()
         } else {
             String::new()
         };
         let scroll_to = Cell::new(std::mem::take(&mut self.nav.scroll_left_list_to_selection));
-        crate::pickers::picker_searchable_scroll(ui, &mut search, opts, |ui, q| {
+        crate::layout::search_list(ui, &mut search, opts, |ui, q| {
             let mut visible = 0usize;
             ui.set_max_width(ui.available_width());
             let mut item_menu = |ui: &mut egui::Ui, target: &str| {
@@ -176,9 +177,6 @@ impl DataEditor {
             }
             crate::widgets::list_vacancy(ui, q, visible, "items");
         });
-        if search_open {
-            self.nav.search = search;
-        }
         self.nav.scroll_left_list_to_selection = scroll_to.get();
         if let Some((prog, entity)) = delete_target {
             match entity {

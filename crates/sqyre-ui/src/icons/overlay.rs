@@ -337,16 +337,16 @@ pub(crate) fn show_icon_picker_grid(
 
     // Stable id: the eraser appears with the first character and would
     // otherwise shift the field's auto id and drop keyboard focus.
-    crate::widgets::search_field(
+    crate::widgets::search_row(
         ui,
         search,
         crate::widgets::SearchFieldOpts {
             hint: "e.g. play, lightning, mouse",
-            focus_id: None,
             clearable: true,
             stable_id: Some(ui.id().with("icon_picker_search")),
-            trailing: None,
+            ..Default::default()
         },
+        None,
     );
 
     let query = crate::text::Query::new(search);
@@ -355,11 +355,11 @@ pub(crate) fn show_icon_picker_grid(
         .filter(|i| query.matches_any([i.id, i.label]))
         .collect();
 
-    ui.weak(format!("{} icons", icons.len()));
-    if icons.is_empty() && !query.is_empty() {
-        ui.weak("No matching icons.");
+    if icons.is_empty() {
+        crate::widgets::list_vacancy(ui, query, 0, "icons");
         return None;
     }
+    ui.weak(format!("{} icons", icons.len()));
 
     let mut picked = None;
     let rem = ui.available_size();

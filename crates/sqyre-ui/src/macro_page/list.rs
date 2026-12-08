@@ -260,30 +260,26 @@ impl MacroListPanel {
     pub fn paint_top(&mut self, ui: &mut egui::Ui, has_macros: bool) -> Option<MacroListIntent> {
         // Expand/collapse-all trails the search row (picker convention);
         // New macro stays inside the search pair after the clear eraser.
-        let search = crate::widgets::fill_row(
+        let mut expand = |ui: &mut egui::Ui| {
+            if has_macros {
+                crate::layout::expand_collapse_all_button(ui, macro_list_id());
+            }
+        };
+        let search = crate::widgets::search_row(
             ui,
-            |ui| {
-                if has_macros {
-                    crate::layout::expand_collapse_all_button(ui, macro_list_id());
-                }
+            &mut self.filter,
+            crate::widgets::SearchFieldOpts {
+                hint: "Search macros or tags…",
+                clearable: true,
+                stable_id: Some(macro_list_search_id()),
+                trailing: Some(crate::widgets::SearchTrailing {
+                    glyph: egui_phosphor::regular::PLUS,
+                    tip: "New macro",
+                    tone: crate::widgets::ButtonTone::Start,
+                }),
+                ..Default::default()
             },
-            |ui| {
-                crate::widgets::search_field(
-                    ui,
-                    &mut self.filter,
-                    crate::widgets::SearchFieldOpts {
-                        hint: "Search macros or tags…",
-                        focus_id: None,
-                        clearable: true,
-                        stable_id: Some(macro_list_search_id()),
-                        trailing: Some(crate::widgets::SearchTrailing {
-                            glyph: egui_phosphor::regular::PLUS,
-                            tip: "New macro",
-                            tone: crate::widgets::ButtonTone::Start,
-                        }),
-                    },
-                )
-            },
+            Some(&mut expand),
         );
         let _ = search.response.on_hover_text(ht::MLIST_SEARCH_TIP);
         search.trailing_clicked.then_some(MacroListIntent::Create)

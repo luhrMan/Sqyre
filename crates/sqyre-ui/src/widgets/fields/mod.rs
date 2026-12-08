@@ -13,7 +13,8 @@ pub(crate) use searchable::{
 };
 pub(crate) use text::{
     drag_field, fill_row, name_edit_width, num_text_field, refocus_search, search_field,
-    text_field, NumFieldOpts, SearchFieldOpts, SearchTrailing, W_TEXT, W_VAR,
+    search_row, search_slot_width, text_field, NumFieldOpts, SearchFieldOpts, SearchTrailing,
+    W_TEXT, W_VAR,
 };
 
 /// Leading icon, label, and hover tip of a labeled field.

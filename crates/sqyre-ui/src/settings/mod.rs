@@ -329,7 +329,7 @@ impl SettingsUi {
     /// Shell left top bar: the settings search field. [`Self::paint_nav`]
     /// moves to the first matching section when the query hides the active one.
     pub fn paint_search(&mut self, ui: &mut egui::Ui) {
-        let out = crate::widgets::search_field(
+        let out = crate::widgets::search_row(
             ui,
             &mut self.search,
             crate::widgets::SearchFieldOpts {
@@ -337,8 +337,9 @@ impl SettingsUi {
                 focus_id: Some(settings_window_id()),
                 clearable: true,
                 stable_id: Some(settings_window_id().with("search")),
-                trailing: None,
+                ..Default::default()
             },
+            None,
         );
         self.search_focused = out.response.has_focus();
     }

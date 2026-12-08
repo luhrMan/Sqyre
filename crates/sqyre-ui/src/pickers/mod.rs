@@ -20,6 +20,5 @@ pub(crate) use coord_list::{paint_coord_ref_list, CoordListHeight, CoordListOpts
 pub(crate) use icon_grid::*;
 pub(crate) use items_grid::*;
 pub(crate) use panel::*;
-pub(crate) use scroll::*;
 pub use types::*;
 pub(crate) use window::*;

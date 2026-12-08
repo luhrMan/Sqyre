@@ -275,16 +275,15 @@ impl AddActionPicker {
                 None => {}
             }
 
-            let search_out = crate::widgets::search_field(
+            let search_out = crate::widgets::search_row(
                 ui,
                 &mut self.filter,
                 crate::widgets::SearchFieldOpts {
                     hint: "Search actions…",
                     focus_id: Some(focus_id),
-                    clearable: false,
-                    stable_id: None,
-                    trailing: None,
+                    ..Default::default()
                 },
+                None,
             );
             if search_out.changed {
                 self.selected = 0;

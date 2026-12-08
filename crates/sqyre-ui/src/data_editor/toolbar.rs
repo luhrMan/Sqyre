@@ -208,22 +208,33 @@ impl DataEditor {
     /// keeps filtering only while visible) when the field hides.
     fn ui_search_field(&mut self, ui: &mut egui::Ui, just_opened: bool) {
         let hint = format!("Search {}…", self.nav.tab.label());
-        // Hug the query text but stay clear of the tab strip. The header
-        // already has a magnifier toggle, so this is a plain labeled edit —
-        // not [`search_field`] (which adds another magnifier + pair chrome).
-        let width = crate::widgets::name_edit_width(ui, &self.nav.search, &hint)
-            .min((ui.available_width() * 0.45).max(80.0));
-        let resp = ui.add(
-            crate::widgets::TextEdit::singleline(&mut self.nav.search)
-                // Stable id: the toggling field would otherwise drop keyboard focus.
-                .id(egui::Id::new("de_header_search"))
-                .hint(&hint)
-                .width(crate::widgets::TextWidth::Fixed(width)),
-        );
+        // Hug the query text (plus the eraser slot) but stay clear of the tab
+        // strip. The magnifier toggle beside it already marks the field, so
+        // the pair is bare.
+        let width = (crate::widgets::name_edit_width(ui, &self.nav.search, &hint)
+            + crate::widgets::search_slot_width(ui))
+        .min((ui.available_width() * 0.45).max(80.0));
+        let height = ui.spacing().interact_size.y;
+        let out = ui
+            .allocate_ui(egui::vec2(width, height), |ui| {
+                crate::widgets::search_field(
+                    ui,
+                    &mut self.nav.search,
+                    crate::widgets::SearchFieldOpts {
+                        hint: &hint,
+                        clearable: true,
+                        // Stable id: the toggling field would otherwise drop keyboard focus.
+                        stable_id: Some(egui::Id::new("de_header_search")),
+                        bare: true,
+                        ..Default::default()
+                    },
+                )
+            })
+            .inner;
         if just_opened {
-            resp.request_focus();
+            out.response.request_focus();
         }
-        if resp.changed() && self.nav.selected_program.is_some() {
+        if out.changed && self.nav.selected_program.is_some() {
             // A newly-visible selection can scroll into view after filter edits.
             self.nav.scroll_left_list_to_selection = true;
         }

@@ -250,16 +250,17 @@ pub fn show_logs_window(
             });
 
             // ── Search + kind toggles ───────────────────────────────────────
-            let search_out = crate::widgets::search_field(
+            let search_out = crate::widgets::search_row(
                 ui,
                 &mut state.search,
                 crate::widgets::SearchFieldOpts {
                     hint: "Filter logs…  ( / )",
-                    focus_id: None,
                     clearable: true,
                     stable_id: Some(egui::Id::new("action_logs_search")),
-                    trailing: None,
+                    shortcuts: true,
+                    ..Default::default()
                 },
+                None,
             );
             let search_resp = search_out.response;
             ui.horizontal(|ui| {
@@ -286,27 +287,22 @@ pub fn show_logs_window(
 
             // ── Keys (top-layer only) ───────────────────────────────────────
             let top = crate::layout::focus_nav::is_top_layer(ui.ctx(), ui.layer_id());
-            if top {
-                if ui.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Slash))
-                    || ui.input_mut(|i| i.consume_key(Modifiers::COMMAND, Key::F))
-                {
-                    search_resp.request_focus();
-                }
-                if !search_resp.has_focus() && state.zoom.is_none() && state.selected_item.is_none()
-                {
-                    match poll_list_nav(ui) {
-                        Some(ListNav::Step(step)) => {
-                            state.focused_item =
-                                step_key(&items, state.focused_item.as_ref(), step);
-                            state.scroll_to_focused = true;
-                        }
-                        Some(ListNav::Activate) => {
-                            if let Some(f) = state.focused_item {
-                                state.selected_item = Some(f);
-                            }
-                        }
-                        None => {}
+            if top
+                && !search_resp.has_focus()
+                && state.zoom.is_none()
+                && state.selected_item.is_none()
+            {
+                match poll_list_nav(ui) {
+                    Some(ListNav::Step(step)) => {
+                        state.focused_item = step_key(&items, state.focused_item.as_ref(), step);
+                        state.scroll_to_focused = true;
                     }
+                    Some(ListNav::Activate) => {
+                        if let Some(f) = state.focused_item {
+                            state.selected_item = Some(f);
+                        }
+                    }
+                    None => {}
                 }
             }
 

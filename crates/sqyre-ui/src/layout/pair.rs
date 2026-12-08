@@ -75,21 +75,22 @@ pub(crate) fn pair_icon<R>(
 /// Leading icon, widget, and any number of trailing icon slots in one frame.
 ///
 /// Each trailing closure is its own slot: a hairline sits in the gap before it,
-/// same as [`pair_icon`]'s single trailing icon.
+/// same as [`pair_icon`]'s single trailing icon. `leading: None` starts the
+/// frame at the widget.
 pub(crate) fn pair_slots<R>(
     ui: &mut egui::Ui,
-    mut leading: impl FnMut(&mut egui::Ui),
+    mut leading: Option<&mut (dyn FnMut(&mut egui::Ui) + '_)>,
     mut widget: impl FnMut(&mut egui::Ui) -> R,
     trailing: &mut [&mut dyn FnMut(&mut egui::Ui)],
 ) -> egui::InnerResponse<R> {
     wrap_unit(ui, |ui| {
-        paint_pair(ui, Some(&mut leading), &mut widget, trailing)
+        paint_pair(ui, leading.as_deref_mut(), &mut widget, trailing)
     })
 }
 
 fn paint_pair<R>(
     ui: &mut egui::Ui,
-    mut leading: Option<&mut dyn FnMut(&mut egui::Ui)>,
+    mut leading: Option<&mut (dyn FnMut(&mut egui::Ui) + '_)>,
     widget: &mut dyn FnMut(&mut egui::Ui) -> R,
     trailing: &mut [&mut dyn FnMut(&mut egui::Ui)],
 ) -> R {

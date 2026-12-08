@@ -2,7 +2,7 @@ use super::collection_cell::paint_collection_cell_picker;
 use super::coord_list::paint_coord_ref_list;
 use super::items_grid::{paint_items_icon_grid, ItemsGridOpts};
 use super::query::query_matches_name_or_tags;
-use super::scroll::{picker_searchable_scroll, PickerScrollOpts, HINT_LIST};
+use super::scroll::HINT_LIST;
 use super::types::{ActivePicker, CoordKind, PickerResult};
 use super::window::{poll_window_picker_load, refresh_window_picker};
 use crate::paint_ctx::CatalogPaint;
@@ -105,10 +105,9 @@ pub(crate) fn paint_picker_panel(
         } => {
             let mut header_click = None;
             let program_names: Vec<String> = paint.catalog.program_names().cloned().collect();
-            let mut opts = PickerScrollOpts::pane().with_hint(Some("Search items…"));
             // Tag-chip row, plus one tree-sized filter strip when filters exist.
             // Other item pickers keep the selection count line.
-            opts.footer_reserve = if staged_tags.is_some() {
+            let footer_reserve = if staged_tags.is_some() {
                 let mut reserve = 44.0;
                 if staged_tags.as_ref().is_some_and(|tags| !tags.is_empty()) {
                     reserve += crate::tree::chrome::image_search_tag_filter_strip_height() + 4.0;
@@ -132,9 +131,17 @@ pub(crate) fn paint_picker_panel(
                     },
                 );
             };
-            opts.trailing = Some(&mut trailing);
-            opts.focus_id = Some(focus_id);
-            picker_searchable_scroll(ui, search, opts, |ui, q| {
+            let opts = crate::layout::SearchListOpts {
+                search: Some(crate::widgets::SearchFieldOpts {
+                    hint: "Search items…",
+                    focus_id: Some(focus_id),
+                    ..Default::default()
+                }),
+                beside: Some(&mut trailing),
+                footer_reserve,
+                id_salt: None,
+            };
+            crate::layout::search_list(ui, search, opts, |ui, q| {
                 paint_items_icon_grid(
                     ui,
                     paint.catalog,
@@ -235,21 +242,24 @@ pub(crate) fn paint_picker_panel(
                         super::coord_list::coord_list_id(kind),
                     );
                 };
-                if super::picker_search_row(
+                if crate::widgets::search_row(
                     ui,
                     search,
-                    Some(HINT_LIST),
-                    Some(focus_id),
-                    false,
-                    None,
+                    crate::widgets::SearchFieldOpts {
+                        hint: HINT_LIST,
+                        focus_id: Some(focus_id),
+                        ..Default::default()
+                    },
                     Some(&mut trailing),
-                ) {
+                )
+                .changed
+                {
                     *scroll_to_selection = true;
                 }
                 save |= paint_coord_ref_list(
                     ui,
                     paint,
-                    search,
+                    crate::text::Query::new(search),
                     value,
                     cell_pick,
                     scroll_to_selection,
@@ -266,15 +276,18 @@ pub(crate) fn paint_picker_panel(
             value,
             scroll_to_selection,
         } => {
-            if super::picker_search_row(
+            if crate::widgets::search_row(
                 ui,
                 search,
-                Some("Search macros…"),
-                Some(focus_id),
-                false,
+                crate::widgets::SearchFieldOpts {
+                    hint: "Search macros…",
+                    focus_id: Some(focus_id),
+                    ..Default::default()
+                },
                 None,
-                None,
-            ) {
+            )
+            .changed
+            {
                 *scroll_to_selection = true;
             }
             let rows: Vec<crate::layout::ListRow<String>> = macros
@@ -318,15 +331,17 @@ pub(crate) fn paint_picker_panel(
                     .add_enabled(!loading, crate::widgets::Button::refresh(tip))
                     .clicked();
             };
-            let search_changed = super::picker_search_row(
+            let search_changed = crate::widgets::search_row(
                 ui,
                 search,
-                Some("Search windows…"),
-                Some(focus_id),
-                false,
-                None,
+                crate::widgets::SearchFieldOpts {
+                    hint: "Search windows…",
+                    focus_id: Some(focus_id),
+                    ..Default::default()
+                },
                 Some(&mut trailing),
-            );
+            )
+            .changed;
             if loading {
                 crate::widgets::loading_line(ui, "Loading windows…");
             }

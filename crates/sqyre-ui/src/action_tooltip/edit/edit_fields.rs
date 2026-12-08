@@ -153,9 +153,9 @@ pub(super) fn chord_hotkey_field(
     };
     crate::layout::pair_slots(
         ui,
-        |ui| {
+        Some(&mut |ui: &mut egui::Ui| {
             help::label(ui, icon, label);
-        },
+        }),
         |ui| {
             help::tip(
                 ui.add(

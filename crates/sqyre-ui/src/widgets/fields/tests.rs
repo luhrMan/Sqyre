@@ -189,6 +189,7 @@ fn search_field_clear_button_empties_query() {
                     clearable: true,
                     stable_id: Some(egui::Id::new("test_search")),
                     trailing: None,
+                    ..Default::default()
                 },
             );
         },
@@ -231,6 +232,7 @@ fn search_trailing_click_is_reported() {
                         tip: "New macro",
                         tone: crate::widgets::ButtonTone::Start,
                     }),
+                    ..Default::default()
                 },
             );
             frames.push(out.trailing_clicked);
@@ -368,6 +370,7 @@ fn search_field_focuses_when_it_appears() {
                     clearable: false,
                     stable_id: Some(egui::Id::new("appear_field")),
                     trailing: None,
+                    ..Default::default()
                 },
             );
             if std::mem::take(&mut s.blur) {
@@ -395,4 +398,55 @@ fn search_field_focuses_when_it_appears() {
     h.state_mut().shown = true;
     h.run_steps(2);
     assert!(h.state().focused, "reappearing focuses again");
+}
+
+#[derive(Default)]
+struct ShortcutState {
+    query: String,
+    other: String,
+    focus_other: bool,
+    search_focused: bool,
+}
+
+/// `shortcuts` lets `/` focus the search field — but not while another field
+/// in the window owns the keyboard (the slash is typed there instead).
+#[test]
+fn search_shortcut_focuses_field_unless_another_field_has_focus() {
+    let mut h = crate::widgets::test_util::harness_ui(
+        [300.0, 80.0],
+        |ui, s: &mut ShortcutState| {
+            let other = ui.add(crate::widgets::TextEdit::singleline(&mut s.other).hint("Other"));
+            if std::mem::take(&mut s.focus_other) {
+                other.request_focus();
+            }
+            let out = search_row(
+                ui,
+                &mut s.query,
+                SearchFieldOpts {
+                    hint: "Filter…",
+                    stable_id: Some(egui::Id::new("shortcut_field")),
+                    shortcuts: true,
+                    ..Default::default()
+                },
+                None,
+            );
+            s.search_focused = out.response.has_focus();
+        },
+        ShortcutState::default(),
+    );
+    h.run_steps(2);
+    assert!(!h.state().search_focused);
+    crate::widgets::test_util::press_key(&mut h, egui::Key::Slash);
+    h.run_steps(2);
+    assert!(h.state().search_focused, "/ focuses the search");
+
+    h.state_mut().focus_other = true;
+    h.run_steps(2);
+    assert!(!h.state().search_focused);
+    crate::widgets::test_util::press_key(&mut h, egui::Key::Slash);
+    h.run_steps(2);
+    assert!(
+        !h.state().search_focused,
+        "/ must not steal focus from another field"
+    );
 }

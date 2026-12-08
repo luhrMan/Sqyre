@@ -215,16 +215,16 @@ impl VariablesPanelUi {
             let _ = crate::widgets::empty_state(ui, title, body, None, None);
             return ui.cursor().min.y - start;
         }
-        crate::widgets::search_field(
+        crate::widgets::search_row(
             ui,
             &mut self.runtime_filter,
             crate::widgets::SearchFieldOpts {
                 hint: "Filter runtime variables…",
-                focus_id: None,
                 clearable: true,
                 stable_id: Some(egui::Id::new("runtime_vars_filter")),
-                trailing: None,
+                ..Default::default()
             },
+            None,
         );
         let chrome = ui.cursor().min.y - start;
         let filter = self.runtime_filter.clone();
@@ -326,18 +326,17 @@ impl VariablesPanelUi {
             self.editing = Some(EditState::open(None, VariableDecl::default()));
             self.status_banner.clear();
         }
-        crate::widgets::search_field(
+        crate::widgets::search_row(
             ui,
             &mut self.declared_filter,
             crate::widgets::SearchFieldOpts {
                 hint: "Filter declared variables…",
-                focus_id: None,
                 clearable: true,
                 stable_id: Some(egui::Id::new("declared_vars_filter")),
-                trailing: None,
+                ..Default::default()
             },
+            None,
         );
-        crate::layout::section_separator(ui);
 
         let mut remove_idx: Option<usize> = None;
         let mut start_edit: Option<usize> = None;

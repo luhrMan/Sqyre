@@ -10,6 +10,7 @@ pub mod metrics;
 mod pair;
 mod row_ids;
 mod scroll;
+mod search_list;
 pub mod sections;
 pub mod shell;
 mod viewport;
@@ -37,6 +38,7 @@ pub(crate) use scroll::{
     enable_dense_row_extend, popup_scroll_max_height, show_dialog_scroll_mod, sqyre_scroll_area,
     ScrollAxis, SCROLL_SOURCE_NO_DRAG,
 };
+pub(crate) use search_list::{search_list, SearchListOpts};
 pub(crate) use sections::{
     advanced_section, collapsible_header, collapsible_section, collapsing_state,
     list_item_separator, section_separator,

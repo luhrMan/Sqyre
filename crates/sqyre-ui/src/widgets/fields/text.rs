@@ -164,7 +164,8 @@ pub(crate) fn fill_row<R>(
     .inner
 }
 
-/// Options for [`search_field`].
+/// Options for [`search_field`] / [`search_row`].
+#[derive(Default)]
 pub(crate) struct SearchFieldOpts<'a> {
     /// Placeholder inside the field; empty for none.
     pub hint: &'a str,
@@ -178,6 +179,12 @@ pub(crate) struct SearchFieldOpts<'a> {
     pub(crate) stable_id: Option<egui::Id>,
     /// Icon button inside the pair, after the clear eraser.
     pub(crate) trailing: Option<SearchTrailing<'a>>,
+    /// `/` and Ctrl+F focus the field while its window is the top layer and
+    /// no other widget there has focus.
+    pub(crate) shortcuts: bool,
+    /// No leading magnifier: a magnifier toggle beside the field already
+    /// says what it is.
+    pub(crate) bare: bool,
 }
 
 /// Trailing icon drawn inside a [`search_field`] pair.
@@ -198,12 +205,36 @@ pub(crate) struct SearchFieldResp {
     pub(crate) trailing_clicked: bool,
 }
 
-/// Magnifier + fill-width filter field (+ optional trailing clear eraser) — the
-/// one search row for lists, pickers, dialogs, and panels.
+/// The one search row for lists, pickers, dialogs, and panels: `beside`
+/// widgets (expand-all, refresh) trail a [`search_field`] that fills the rest.
+/// The row scrolls sideways only when even the narrowest field overflows.
+///
+/// No separator follows it: the filtered body sits flush under the row.
+pub(crate) fn search_row(
+    ui: &mut egui::Ui,
+    value: &mut String,
+    opts: SearchFieldOpts<'_>,
+    beside: Option<&mut (dyn FnMut(&mut egui::Ui) + '_)>,
+) -> SearchFieldResp {
+    crate::layout::show_overflow(ui, "search_row", 1.0, |ui| {
+        fill_row(
+            ui,
+            |ui| {
+                if let Some(beside) = beside {
+                    beside(ui);
+                }
+            },
+            |ui| search_field(ui, value, opts),
+        )
+    })
+}
+
+/// Magnifier + fill-width filter field (+ optional trailing clear eraser).
+/// Surfaces paint it through [`search_row`]; call it directly only inside a
+/// row that already owns the layout (a header strip).
 ///
 /// The magnifier, the edit, the eraser, and any [`SearchTrailing`] share one
-/// [`super::pair_icon`] frame. Wrap the row in [`super::show_overflow`] or a
-/// [`fill_row`] slot when siblings share the row.
+/// [`super::pair_icon`] frame.
 pub(crate) fn search_field(
     ui: &mut egui::Ui,
     value: &mut String,
@@ -215,7 +246,12 @@ pub(crate) fn search_field(
         clearable,
         stable_id,
         trailing,
+        shortcuts,
+        bare,
     } = opts;
+    // A focus target needs one field id across passes: `search_row`'s overflow
+    // strip may repaint the frame in a scroll area, which changes auto ids.
+    let stable_id = stable_id.or_else(|| focus_id.map(|f| f.with("search_field")));
     // `body` holds the `&mut String`, so snapshot emptiness before it is built.
     let has_text = !value.is_empty();
     let trailing = trailing.map(|action| (action.glyph, action.tip, action.tone));
@@ -239,52 +275,68 @@ pub(crate) fn search_field(
     let slots = u32::from(show_clear) + u32::from(has_trailing);
     let mut cleared = false;
     let mut trailing_clicked = false;
-    let response = if slots == 0 {
-        crate::layout::pair_leading(
-            ui,
-            |ui| {
-                search_icon(ui);
-            },
-            |ui| search_edit(ui, value, hint, stable_id, focus_id, 0),
-        )
-        .inner
-    } else {
-        let mut clear_slot = |ui: &mut egui::Ui| {
-            cleared = ui
-                .add(crate::widgets::Button::clear("Clear search"))
-                .clicked();
-        };
-        let mut extra_slot = |ui: &mut egui::Ui| {
-            if let Some((glyph, tip, tone)) = trailing {
-                trailing_clicked = ui
-                    .add(crate::widgets::Button::icon(glyph, tip).tone(tone))
-                    .clicked();
-            }
-        };
-        let mut slot_refs: Vec<&mut dyn FnMut(&mut egui::Ui)> = Vec::with_capacity(2);
-        if show_clear {
-            slot_refs.push(&mut clear_slot);
-        }
-        if has_trailing {
-            slot_refs.push(&mut extra_slot);
-        }
-        crate::layout::pair_slots(
-            ui,
-            |ui| {
-                search_icon(ui);
-            },
-            |ui| search_edit(ui, value, hint, stable_id, focus_id, slots),
-            &mut slot_refs,
-        )
-        .inner
+    let mut clear_slot = |ui: &mut egui::Ui| {
+        cleared = ui
+            .add(crate::widgets::Button::clear("Clear search"))
+            .clicked();
     };
+    let mut extra_slot = |ui: &mut egui::Ui| {
+        if let Some((glyph, tip, tone)) = trailing {
+            trailing_clicked = ui
+                .add(crate::widgets::Button::icon(glyph, tip).tone(tone))
+                .clicked();
+        }
+    };
+    let mut slot_refs: Vec<&mut dyn FnMut(&mut egui::Ui)> = Vec::with_capacity(2);
+    if show_clear {
+        slot_refs.push(&mut clear_slot);
+    }
+    if has_trailing {
+        slot_refs.push(&mut extra_slot);
+    }
+    let mut magnifier = |ui: &mut egui::Ui| {
+        search_icon(ui);
+    };
+    let leading: Option<&mut dyn FnMut(&mut egui::Ui)> =
+        (!bare).then_some(&mut magnifier as &mut dyn FnMut(&mut egui::Ui));
+    let response = crate::layout::pair_slots(
+        ui,
+        leading,
+        |ui| search_edit(ui, value, hint, stable_id, focus_id, slots),
+        &mut slot_refs,
+    )
+    .inner;
+    drop(slot_refs);
     if cleared {
         value.clear();
+    }
+    if shortcuts {
+        focus_on_search_shortcut(ui, &response);
     }
     SearchFieldResp {
         changed: cleared || response.changed(),
         response,
         trailing_clicked,
+    }
+}
+
+/// `/` or Ctrl+F focuses `field` while its window is the top layer and no
+/// other widget there holds the keyboard.
+fn focus_on_search_shortcut(ui: &mut egui::Ui, field: &egui::Response) {
+    let ctx = ui.ctx();
+    let layer = ui.layer_id();
+    if !crate::layout::focus_nav::is_top_layer(ctx, layer) {
+        return;
+    }
+    if !field.has_focus() && crate::layout::focus_nav::focused_in_layer(ctx, layer) {
+        return;
+    }
+    let hit = ui.input_mut(|i| {
+        i.consume_key(egui::Modifiers::NONE, egui::Key::Slash)
+            || i.consume_key(egui::Modifiers::COMMAND, egui::Key::F)
+    });
+    if hit {
+        field.request_focus();
     }
 }
 
@@ -301,6 +353,12 @@ pub(crate) fn finite_room(ui: &egui::Ui) -> f32 {
     } else {
         240.0
     }
+}
+
+/// Width one trailing icon slot (eraser, extra icon) takes inside the search
+/// pair: the icon button and the hairline gap before it.
+pub(crate) fn search_slot_width(ui: &egui::Ui) -> f32 {
+    crate::widgets::icon_btn_side(ui) + ui.spacing().item_spacing.x
 }
 
 fn search_icon(ui: &mut egui::Ui) -> egui::Response {
@@ -330,8 +388,7 @@ fn search_edit(
     // Each trailing slot (eraser, extra icon) keeps its own gap so it stays
     // inside the pair instead of past the pane edge.
     let room = finite_room(ui);
-    let slot = crate::widgets::icon_btn_side(ui) + 4.0;
-    let width = (room - trailing_slots as f32 * slot).max(24.0);
+    let width = (room - trailing_slots as f32 * search_slot_width(ui)).max(24.0);
     let mut edit = crate::widgets::TextEdit::singleline(value)
         .hint(hint)
         .width(TextWidth::Fixed(width));

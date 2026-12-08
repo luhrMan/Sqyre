@@ -170,19 +170,17 @@ impl CommandPaletteUi {
                     return;
                 }
 
-                let search_out = crate::widgets::search_field(
+                let search_out = crate::widgets::search_row(
                     ui,
                     &mut self.query,
                     crate::widgets::SearchFieldOpts {
                         hint: "Add action, open macro, new item…",
                         focus_id: Some(egui::Id::new(WINDOW_ID)),
-                        clearable: false,
-                        stable_id: None,
-                        trailing: None,
+                        ..Default::default()
                     },
+                    None,
                 );
                 query_changed = search_out.changed;
-                crate::layout::section_separator(ui);
 
                 let filtered = filter_ranked(Query::new(&self.query), commands);
                 if query_changed {

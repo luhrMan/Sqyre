@@ -6,9 +6,7 @@ use crate::pickers::{
     paint_collection_cell_picker, paint_coord_ref_list, paint_items_icon_grid, CollectionCellPick,
     CoordKind, CoordListHeight, CoordListOpts, ItemsGridOpts,
 };
-use crate::widgets::{
-    confirm_cancel_row, refocus_search, search_field, ConfirmCancel, SearchFieldOpts,
-};
+use crate::widgets::{confirm_cancel_row, refocus_search, ConfirmCancel, SearchFieldOpts};
 use egui;
 use parking_lot::Mutex;
 use sqyre_domain::{PromptQuestion, PromptQuestionKind, PROGRAM_DELIMITER};
@@ -181,112 +179,99 @@ impl RunPromptHost {
                     return;
                 }
 
-                search_field(
-                    ui,
-                    &mut active.search,
-                    SearchFieldOpts {
+                let opts = crate::layout::SearchListOpts {
+                    search: Some(SearchFieldOpts {
                         hint: "Filter…",
                         focus_id: Some(focus_id),
                         clearable: true,
                         stable_id: Some(focus_id.with("search")),
-                        trailing: None,
-                    },
-                );
-
-                let list_w = crate::layout::visible_width(ui);
-                let footer_h = ui.spacing().interact_size.y + ui.spacing().item_spacing.y;
-                let list_h = crate::layout::metrics::remaining_height(ui, footer_h);
-                crate::layout::show_dialog_scroll_mod(
-                    ui,
-                    list_w,
-                    list_h,
-                    |s| s,
-                    |ui| {
-                        for (i, q) in active.questions.iter().enumerate() {
-                            let label = if q.label.trim().is_empty() {
-                                format!("Question {}", i + 1)
-                            } else {
-                                q.label.clone()
-                            };
-                            ui.strong(label);
-                            ui.label(format!("→ {{{}}}", q.variable_name));
-                            match (&q.kind, active.drafts.get_mut(i)) {
-                                (PromptQuestionKind::Text, Some(QuestionDraft::Text(s))) => {
-                                    ui.add(
-                                        crate::widgets::TextEdit::singleline(s)
-                                            .width(crate::widgets::TextWidth::Fixed(f32::INFINITY))
-                                            .hint("Answer"),
-                                    );
-                                }
-                                (PromptQuestionKind::Point, Some(QuestionDraft::Ref(value))) => {
-                                    let mut cell = None;
-                                    let _ = paint_coord_ref_list(
-                                        ui,
-                                        paint,
-                                        &active.search,
-                                        value,
-                                        &mut cell,
-                                        &mut false,
-                                        CoordListOpts {
-                                            kind: CoordKind::Point,
-                                            compact_program_headers: true,
-                                            height: CoordListHeight::Rows(8),
-                                        },
-                                    );
-                                }
-                                (
-                                    PromptQuestionKind::SearchArea,
-                                    Some(QuestionDraft::Ref(value)),
-                                ) => {
-                                    let mut cell = active
-                                        .cell_pick
-                                        .take()
-                                        .filter(|(qi, _)| *qi == i)
-                                        .map(|(_, p)| p);
-                                    let _ = paint_coord_ref_list(
-                                        ui,
-                                        paint,
-                                        &active.search,
-                                        value,
-                                        &mut cell,
-                                        &mut false,
-                                        CoordListOpts {
-                                            kind: CoordKind::SearchArea,
-                                            compact_program_headers: true,
-                                            height: CoordListHeight::Rows(8),
-                                        },
-                                    );
-                                    if let Some(pick) = cell {
-                                        active.cell_pick = Some((i, pick));
-                                    }
-                                }
-                                (PromptQuestionKind::Item, Some(QuestionDraft::Items(staged))) => {
-                                    let mut header_click = None;
-                                    paint_items_icon_grid(
-                                        ui,
-                                        paint.catalog,
-                                        paint.icons,
-                                        crate::text::Query::new(&active.search),
-                                        staged,
-                                        &mut header_click,
-                                        ItemsGridOpts {
-                                            multi: true,
-                                            compact_program_headers: true,
-                                            item_sort: sqyre_domain::CatalogItemSort::NameAsc,
-                                            ..Default::default()
-                                        },
-                                    );
-                                }
-                                (PromptQuestionKind::Atlas, Some(QuestionDraft::Ref(value))) => {
-                                    paint_atlas_list(ui, paint.catalog, &active.search, value);
-                                }
-                                _ => {
-                                    ui.weak("Unsupported question draft");
+                        ..Default::default()
+                    }),
+                    footer_reserve: crate::layout::metrics::button_row_reserve(ui),
+                    ..Default::default()
+                };
+                crate::layout::search_list(ui, &mut active.search, opts, |ui, query| {
+                    for (i, q) in active.questions.iter().enumerate() {
+                        let label = if q.label.trim().is_empty() {
+                            format!("Question {}", i + 1)
+                        } else {
+                            q.label.clone()
+                        };
+                        ui.strong(label);
+                        ui.label(format!("→ {{{}}}", q.variable_name));
+                        match (&q.kind, active.drafts.get_mut(i)) {
+                            (PromptQuestionKind::Text, Some(QuestionDraft::Text(s))) => {
+                                ui.add(
+                                    crate::widgets::TextEdit::singleline(s)
+                                        .width(crate::widgets::TextWidth::Fixed(f32::INFINITY))
+                                        .hint("Answer"),
+                                );
+                            }
+                            (PromptQuestionKind::Point, Some(QuestionDraft::Ref(value))) => {
+                                let mut cell = None;
+                                let _ = paint_coord_ref_list(
+                                    ui,
+                                    paint,
+                                    query,
+                                    value,
+                                    &mut cell,
+                                    &mut false,
+                                    CoordListOpts {
+                                        kind: CoordKind::Point,
+                                        compact_program_headers: true,
+                                        height: CoordListHeight::Rows(8),
+                                    },
+                                );
+                            }
+                            (PromptQuestionKind::SearchArea, Some(QuestionDraft::Ref(value))) => {
+                                let mut cell = active
+                                    .cell_pick
+                                    .take()
+                                    .filter(|(qi, _)| *qi == i)
+                                    .map(|(_, p)| p);
+                                let _ = paint_coord_ref_list(
+                                    ui,
+                                    paint,
+                                    query,
+                                    value,
+                                    &mut cell,
+                                    &mut false,
+                                    CoordListOpts {
+                                        kind: CoordKind::SearchArea,
+                                        compact_program_headers: true,
+                                        height: CoordListHeight::Rows(8),
+                                    },
+                                );
+                                if let Some(pick) = cell {
+                                    active.cell_pick = Some((i, pick));
                                 }
                             }
+                            (PromptQuestionKind::Item, Some(QuestionDraft::Items(staged))) => {
+                                let mut header_click = None;
+                                paint_items_icon_grid(
+                                    ui,
+                                    paint.catalog,
+                                    paint.icons,
+                                    query,
+                                    staged,
+                                    &mut header_click,
+                                    ItemsGridOpts {
+                                        multi: true,
+                                        compact_program_headers: true,
+                                        item_sort: sqyre_domain::CatalogItemSort::NameAsc,
+                                        ..Default::default()
+                                    },
+                                );
+                            }
+                            (PromptQuestionKind::Atlas, Some(QuestionDraft::Ref(value))) => {
+                                paint_atlas_list(ui, paint.catalog, query, value);
+                            }
+                            _ => {
+                                ui.weak("Unsupported question draft");
+                            }
                         }
-                    },
-                );
+                    }
+                });
 
                 let ready = active.drafts.iter().all(QuestionDraft::is_ready);
                 match confirm_cancel_row(ui, "Confirm", ready) {
@@ -323,7 +308,7 @@ impl RunPromptHost {
 fn paint_atlas_list(
     ui: &mut egui::Ui,
     catalog: sqyre_persist::CatalogView<'_>,
-    search: &str,
+    q: crate::text::Query<'_>,
     current: &mut String,
 ) {
     /// Rows shown before the nested list scrolls (the prompt body scrolls too).
@@ -343,7 +328,6 @@ fn paint_atlas_list(
             );
         }
     }
-    let q = crate::text::Query::new(search);
     let shown =
         rows.iter().filter(|r| r.matches_query(q)).count() + catalog.program_names().count();
     let row_h = crate::layout::RowSize::Compact.height(ui);
@@ -422,7 +406,12 @@ mod tests {
         .unwrap();
         let mut harness = egui_kittest::Harness::new_ui_state(
             |ui, current: &mut String| {
-                paint_atlas_list(ui, sqyre_persist::CatalogView::from(&cat), "", current);
+                paint_atlas_list(
+                    ui,
+                    sqyre_persist::CatalogView::from(&cat),
+                    crate::text::Query::default(),
+                    current,
+                );
             },
             String::new(),
         );

@@ -21,13 +21,10 @@ pub(crate) fn list_row_height(ui: &egui::Ui) -> f32 {
     ui.spacing().interact_size.y
 }
 
-/// Height left in `ui` after reserving `reserve`, floored at [`MIN_SCROLL_BODY_H`].
-///
-/// Panel recipe: measure footer chrome → `let body_h = remaining_height(ui, footer_h)` →
-/// scroll/list body → paint footer. Prefer sequential paint over a dual-closure shell
-/// when body and footer share mutable state (common for dialog drafts).
-pub(crate) fn remaining_height(ui: &egui::Ui, reserve: f32) -> f32 {
-    (ui.available_height() - reserve).max(MIN_SCROLL_BODY_H)
+/// Height a button row (Save / Confirm) takes below a body: the row plus the
+/// item gap before it. Reserve it when sizing the body above.
+pub(crate) fn button_row_reserve(ui: &egui::Ui) -> f32 {
+    ui.spacing().interact_size.y + ui.spacing().item_spacing.y
 }
 
 /// Tallest summary pill (outer chrome around a nested chip) at the current Small font.
