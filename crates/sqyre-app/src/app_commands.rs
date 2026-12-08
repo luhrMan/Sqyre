@@ -42,8 +42,11 @@ impl SqyreApp {
                 self.shell.navigate_to(crate::app_shell::Page::Settings);
             }
             CommandKind::OpenVariables => {
-                self.shell
-                    .open_macro_right(crate::app_shell::MacroRight::Variables);
+                self.shell.navigate_to(crate::app_shell::Page::MacroPage);
+                crate::app_shell::macro_page::set_center(
+                    self,
+                    crate::app_shell::MacroCenter::Variables,
+                );
             }
             CommandKind::OpenAiMacroBuilder => {
                 self.shell.navigate_to(crate::app_shell::Page::MacroPage);
@@ -158,11 +161,13 @@ mod tests {
             // Smoke: each shared kind has a `run_command` arm (no panic).
             app.run_command(&ctx, kind);
         }
+        app.shell.navigate_to(crate::app_shell::Page::Settings);
         app.run_command(&ctx, CommandKind::OpenVariables);
+        assert_eq!(app.shell.page, crate::app_shell::Page::MacroPage);
         assert_eq!(
-            app.shell.macro_right,
-            crate::app_shell::MacroRight::Variables,
-            "OpenVariables must go through the same dispatch as the toolbar"
+            app.shell.macro_center,
+            crate::app_shell::MacroCenter::Variables,
+            "OpenVariables shows the selected macro's variables in the middle"
         );
     }
 

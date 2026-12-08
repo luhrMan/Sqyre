@@ -1,4 +1,5 @@
-//! Macro-page shell: nav left, macro tree middle, one right payload.
+//! Macro-page shell: view buttons left, the selected macro in the chosen view
+//! middle, one right payload.
 
 use eframe::egui;
 use std::sync::atomic::Ordering;
@@ -10,8 +11,8 @@ use sqyre_ui::layout::{PageExit, PanelSlots, ShellPage};
 use sqyre_ui::macro_page::list::{MacroListCtx, MacroListIntent, MacroListPanel, MacroListStatus};
 use sqyre_ui::widgets::status_banner::StatusBanner;
 
-/// The macro page: builder buttons left, macro tree (or a builder) center, one
-/// right payload (macro list, add action, variables).
+/// The macro page: view buttons left, the selected macro's tree, variables or
+/// a builder center, one right payload (macro list, add action).
 pub struct MacroPageShell;
 
 impl ShellPage<SqyreApp> for MacroPageShell {
@@ -20,7 +21,7 @@ impl ShellPage<SqyreApp> for MacroPageShell {
     }
     fn status<'s>(&self, app: &'s SqyreApp) -> Option<&'s StatusBanner> {
         match app.shell.macro_center {
-            MacroCenter::MacroTree => None,
+            MacroCenter::MacroTree | MacroCenter::Variables => None,
             MacroCenter::AiBuilder => Some(&app.macro_prompt_builder.status),
             MacroCenter::YamlBuilder => Some(&app.macro_yaml_builder.status),
         }
@@ -47,7 +48,8 @@ impl ShellPage<SqyreApp> for MacroPageShell {
     }
 }
 
-/// Left bottom bar: the macro page's views (tree, AI builder, YAML builder).
+/// Left bottom bar: the macro page's views (tree, variables, AI builder,
+/// YAML builder).
 /// Builders open through their commands (the YAML builder refuses while a
 /// macro runs).
 fn paint_view_tabs(app: &mut SqyreApp, ui: &mut egui::Ui) {
@@ -57,7 +59,7 @@ fn paint_view_tabs(app: &mut SqyreApp, ui: &mut egui::Ui) {
         return;
     };
     match view {
-        MacroCenter::MacroTree => set_center(app, MacroCenter::MacroTree),
+        MacroCenter::MacroTree | MacroCenter::Variables => set_center(app, view),
         MacroCenter::AiBuilder => app.run_command(
             ui.ctx(),
             sqyre_ui::command_palette::CommandKind::OpenAiMacroBuilder,
@@ -121,21 +123,6 @@ pub fn right_panel(macro_right: MacroRight) -> sqyre_ui::layout::PanelSlots<'sta
                 }
             })),
         },
-        MacroRight::Variables => PanelSlots::middle(|ui: &mut egui::Ui, app: &mut SqyreApp| {
-            let idx = app.workspace.selected_macro_index();
-            let running = app.run_session.state.running.load(Ordering::SeqCst);
-            if app.variables_panel.paint(
-                ui,
-                idx.map(|i| &mut app.workspace.macros[i]),
-                !running,
-                &app.run_session.runtime_vars,
-                running,
-            ) {
-                if let Some(i) = idx {
-                    app.persist_macro_at(i);
-                }
-            }
-        }),
         MacroRight::AddAction => PanelSlots::middle(|ui: &mut egui::Ui, app: &mut SqyreApp| {
             if let Some(action) = paint_add_action_right(app, ui) {
                 let anchor = ui
@@ -224,6 +211,23 @@ pub fn set_center(app: &mut SqyreApp, center: MacroCenter) {
     app.shell.macro_center = center;
 }
 
+/// Variables of the selected macro; persists the macro when they change.
+fn render_variables(app: &mut SqyreApp, ui: &mut egui::Ui) {
+    let idx = app.workspace.selected_macro_index();
+    let running = app.run_session.state.running.load(Ordering::SeqCst);
+    if app.variables_panel.paint(
+        ui,
+        idx.map(|i| &mut app.workspace.macros[i]),
+        !running,
+        &app.run_session.runtime_vars,
+        running,
+    ) {
+        if let Some(i) = idx {
+            app.persist_macro_at(i);
+        }
+    }
+}
+
 fn render_ai_builder(app: &mut SqyreApp, ui: &mut egui::Ui) {
     let catalog = sqyre_persist::CatalogView::from(&app.workspace.catalog);
     match app
@@ -262,10 +266,14 @@ fn render_yaml_builder(app: &mut SqyreApp, ui: &mut egui::Ui) {
 }
 
 pub fn central(app: &mut SqyreApp, ui: &mut egui::Ui) {
-    // Macro tree, AI Macro Builder, and YAML Macro Builder share one pane and
-    // are interchangeable; only one surface is active.
+    // Macro tree, Variables, AI Macro Builder, and YAML Macro Builder share
+    // one pane and are interchangeable; only one surface is active.
     match app.shell.macro_center {
         MacroCenter::MacroTree => {}
+        MacroCenter::Variables => {
+            render_variables(app, ui);
+            return;
+        }
         MacroCenter::AiBuilder => {
             render_ai_builder(app, ui);
             return;

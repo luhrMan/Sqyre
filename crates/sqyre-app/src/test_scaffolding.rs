@@ -344,8 +344,8 @@ impl SqyreApp {
             _ => panic!("unknown variables panel tab: {tab}"),
         };
         self.variables_panel.select_bottom_tab_for_tests(builtins);
-        self.shell
-            .open_macro_right(crate::app_shell::MacroRight::Variables);
+        self.shell.navigate_to(crate::app_shell::Page::MacroPage);
+        crate::app_shell::macro_page::set_center(self, crate::app_shell::MacroCenter::Variables);
     }
 
     pub fn open_action_editor_for_tests(&mut self, action_type: ActionType) {

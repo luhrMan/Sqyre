@@ -34,8 +34,6 @@ pub(crate) enum ButtonTone {
     Start,
     /// Red stop / remove / cancel / destructive.
     Danger,
-    /// A caller color (action-category glyphs).
-    Custom(egui::Color32),
 }
 
 impl ButtonTone {
@@ -56,7 +54,6 @@ impl ButtonTone {
             Self::Accent => Some(t.accent),
             Self::Start => Some(t.run_start),
             Self::Danger => Some(t.run_stop),
-            Self::Custom(c) => Some(c),
         }
     }
 }

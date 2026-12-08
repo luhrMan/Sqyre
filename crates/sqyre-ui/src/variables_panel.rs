@@ -84,8 +84,7 @@ impl VariablesPanelUi {
             .get_or_insert_with(|| crate::host::get().monitors().count())
     }
 
-    /// Paint into the shell right panel. Returns true when the caller should
-    /// persist the macro. Esc closes the panel after inline edits cancel.
+    /// Paint into the macro page's middle (the Variables view).
     /// Variables of `macro_` (the selected macro; `None` when there are none).
     /// Returns whether the macro changed and should be persisted.
     pub fn paint(

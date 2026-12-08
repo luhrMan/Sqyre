@@ -46,7 +46,6 @@ pub enum MacroRight {
     #[default]
     MacroList,
     AddAction,
-    Variables,
 }
 
 /// Macro-page view: what fills the middle (mutually exclusive).
@@ -54,6 +53,7 @@ pub enum MacroRight {
 pub enum MacroCenter {
     #[default]
     MacroTree,
+    Variables,
     AiBuilder,
     YamlBuilder,
 }
@@ -65,6 +65,11 @@ impl MacroCenter {
             MacroCenter::MacroTree,
             egui_phosphor::regular::TREE_STRUCTURE,
             "Macro tree",
+        ),
+        (
+            MacroCenter::Variables,
+            egui_phosphor::regular::BRACKETS_SQUARE,
+            "Variables",
         ),
         (
             MacroCenter::AiBuilder,
@@ -388,9 +393,9 @@ mod tests {
             right_open: false,
             ..Default::default()
         };
-        shell.open_macro_right(MacroRight::Variables);
+        shell.open_macro_right(MacroRight::AddAction);
         assert_eq!(shell.page, Page::MacroPage);
-        assert_eq!(shell.macro_right, MacroRight::Variables);
+        assert_eq!(shell.macro_right, MacroRight::AddAction);
         assert!(shell.right_open);
     }
 
@@ -560,6 +565,31 @@ mod tests {
             harness.run();
             assert_eq!(harness.state().shell.macro_center, *view, "{name}");
         }
+    }
+
+    /// Variables is a view of the selected macro: it fills the middle and the
+    /// right panel keeps the macro list.
+    #[test]
+    fn variables_view_fills_the_middle_beside_the_macro_list() {
+        let mut harness = egui_kittest::Harness::builder()
+            .with_size(egui::vec2(FIXTURE_WIN_W, FIXTURE_WIN_H))
+            .build_ui_state(
+                |ui, app: &mut crate::SqyreApp| show_panels(app, ui),
+                crate::SqyreApp::for_tests(),
+            );
+        harness.run();
+        harness.get_by_label("Variables").click();
+        harness.run();
+        assert_eq!(harness.state().shell.macro_center, MacroCenter::Variables);
+        assert_eq!(harness.state().shell.macro_right, MacroRight::MacroList);
+        let declared = harness.get_by_label("Declared variables").rect();
+        // The right panel is at most 45% of the window, so anything starting
+        // left of 55% is outside it.
+        let middle_right = FIXTURE_WIN_W * 0.55;
+        assert!(
+            declared.left() < middle_right,
+            "Declared variables paints in the middle, not the right panel"
+        );
     }
 
     /// One app frame in `SqyreApp::ui` order — leave, Settings popups,
