@@ -25,7 +25,3 @@ Every control that shows a glyph instead of words, and every custom-painted row 
 ## Out of scope
 
 - Tip sizing and elided-text disclosure (see [surface-sizing.md](surface-sizing.md))
-
-## Implementation note (not acceptance criteria)
-
-Prefer `Button::icon` / `help::label` / Phosphor / `VectorIcon`. The drag grip's name is `ht::ACTION_ROW_DRAG`. Spacing uses egui defaults (see [`spacing-roles.md`](spacing-roles.md)).

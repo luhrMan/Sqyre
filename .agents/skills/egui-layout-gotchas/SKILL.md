@@ -36,7 +36,9 @@ Index: [`docs/examples/README.md`](../../../docs/examples/README.md). Headless t
 | `visible_size` / `visible_width` / `visible_height` | Layout budget—`UiKind`-aware |
 | `visible_content_width` | Width minus floating scrollbar overlay |
 | `dialog_constrain_rect` | Dialog max bounds |
-| `parent_popup` / `register_nested_popup` | Parent popup that stays open over nested layers |
+| `button_parent_popup` / `register_nested_popup` | Parent popup that stays open over nested layers; open state lives in temp data (`id.with("open")`), not egui's single `Memory::popups` slot. Nested menus / dropdowns register their rect every frame while open |
+| `button_popup` / `suggestion_popup` / `suggestion_list_popup` | Leaf popups: button-anchored, and text-field suggestion dropdowns (which register themselves as nested) |
+| `show_prompt` / `confirm_prompt` | Every blocking prompt; single-verb confirms use `confirm_cancel_row`, multi-choice `confirm_choice_row` with `enter_choice`; danger styling is `ConfirmKind::Destructive` |
 | `confirm_cancel_row` / `confirm_choice_row` / `dismiss_row` / `save_row` | Right-aligned dialog buttons via `right_button_row` (one row tall in a column) |
 | `save_button` | The one glowing Save / Apply button; optional Enter on the top window |
 | `layout::Footer` (`.ruled()`) | Content below a body (buttons, status, edit form): the body reserves what the footer painted last frame |
@@ -48,8 +50,24 @@ Index: [`docs/examples/README.md`](../../../docs/examples/README.md). Headless t
 | `layout::Disclosure` | Every collapsed group / Advanced bucket—see [`section-layout`](../../../docs/examples/ui/section-layout.md) |
 | `section_separator` / egui default `Spacing` | Spacing roles—see [`spacing-roles`](../../../docs/examples/ui/spacing-roles.md) |
 | `popup_scroll_max_height` | Cap a popup scroll without ballooning the parent |
-| `focus_nav::is_top_layer` | "May this surface take keys"—immune to lingering closed Areas |
-| `consume_escape` | Esc closes the topmost layer only |
-| `validated_var_ref_*` / `var_name_text_edit` / `show_var_ref_autocomplete` | Variable-ref fields—see [`var-ref-fields`](../../../docs/examples/ui/var-ref-fields.md) |
+| `focus_nav::is_top_layer` | "May this surface take keys"—immune to lingering closed Areas; `focus_nav::lock_to_window` keeps arrow focus in the top window |
+| `widgets::search_row` | Every search field; focuses when it appears (`focus_search_on_appear`); re-arm with `refocus_search` when content is replaced under an open surface |
+| `layout::ListView` / `ListRow` / `text::Query` / `list_vacancy` | Every selectable list—see [`lists`](../../../docs/examples/ui/lists.md); order with `cmp_display_name` / `sort_by_display_name` |
+| `layout::ShellPage` | A page of the app shell: toolbar middle, status, left, right, center, floating, `leave` (close the page's popups there); Esc back is `center` returning `PageExit::Back`. Sides are `layout::shell::sqyre_side_panel`, page tabs `icon_tabs`, bodies `page_body`, floating strips `float_bottom_right` |
+| `Button::icon` / `help::label` / `VectorIcon` | Icon-only controls; names and static tips come from the `h::` / `ht::` registries |
+| `consume_escape` / `escape_clears` | Esc closes the topmost layer only, or clears a query first |
+| `validated_var_ref_*` / `var_name_text_edit` / `show_var_ref_autocomplete` | Variable-ref fields—see [`var-ref-fields`](../../../docs/examples/ui/var-ref-fields.md); a hand-placed TextEdit also calls `var_ref_autocomplete_keys` |
+| `paint_value_pill` / `paint_summary_pill_*` / `paint_var_ref_content` | Tree / tip / summary pills that show values with refs |
+
+Self-sizing `Area`s (`UiKind::Tooltip` / `Popup` / `Menu`) size from last frame's paint; use the `visible_*` helpers rather than tip-local `clip ∩ max_rect` math.
+
+## Never
+
+- Configure `egui::Popup` at a call site, or use raw `ui.collapsing` / `CollapsingHeader` for a collapsed group, or `Frame::group` / `ui.group` for a card.
+- `set_min_width(available)`, an uncapped `ScrollArea`, a fill `TextEdit` with siblings laid out left-to-right, or a bare `Layout::right_to_left` in an auto-sized surface.
+- Use `egui_ltreeview` directly outside `ListView` and the action tree, or hand-roll selectable rows, scroll-to-selected flags or vacancy lines.
+- Gate keys with `top_layer_id(Foreground).is_none()`, or consume Escape app-wide.
+- Custom controls that need keys without `request_focus()` on pointer down and a visible focus state (`ui.interact` does not opt in).
+- Bring back a shared spacing scale or density preset, or store side-panel width fractions.
 
 `sqyre-overlay` cannot import `sqyre-app`; keep picker layout local (see `icons.rs`).

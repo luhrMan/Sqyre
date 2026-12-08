@@ -58,13 +58,7 @@ Windows, dialogs, tips, popups and panes take the size their content needs, capp
 
 ## Out of scope
 
-- Cell selection stroke geometry (see [spacing-roles.md](spacing-roles.md))
+- Cell selection stroke geometry (see [collections.md](collections.md))
 - Overlay picker layout in `sqyre-overlay` (cannot import `sqyre-app`; share portable pieces through `sqyre-ui`, keep overlay-only policy local)
 - Modal prompts and when Delete / overwrite must confirm (see [prompts.md](prompts.md))
 - Action view tip follow / pin (see [action-view-tip.md](action-view-tip.md))
-
-## Implementation note (not acceptance criteria)
-
-Every floating window goes through `show_floater` / `FloaterOpts` (dialog bounds, viewport rescale, optional `fill_body` / Esc; `fixed`, `panel`, `popup` presets); raw `egui::Window::new` is disallowed by clippy. `layout::fill_row` for trailing controls (`desired_width(INFINITY)`, trailing first), `layout::trailing_fill` for the same split inside an open row, `layout::align_right` for a row tail with no fill. Scroll via `sqyre_ui::widgets::sqyre_scroll_area` (one constructor) / `popup_scroll_max_height`. Footers via `save_row` / `confirm_*_row` / `dismiss_row` (`right_button_row`); a floating or inline Save-style button is `save_button`; space below a body comes from `layout::Footer` (measured; `.ruled()` for a rule above it) or `metrics::button_row_reserve` for a fixed one-row footer — never bare `Layout::right_to_left` in auto-sized surfaces. Do not `set_min_width(available)` / uncapped `ScrollArea` / fill `TextEdit` + siblings left-to-right.
-
-Self-sizing `Area`s (`UiKind::Tooltip` / `Popup` / `Menu`) size from last frame’s paint. Prefer `sqyre_ui::layout::dialogs::visible_size` / `visible_width` / `visible_height` / `visible_content_width` over tip-local `clip ∩ max_rect` math. Elided list rows get their hover from `ListView` ([lists.md](lists.md)). Cookbook: `egui-interaction-testing` Patterns 1–2.

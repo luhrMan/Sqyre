@@ -45,9 +45,5 @@ Editor, the recorder or the logs, and the common path always comes first.
 ## Out of scope
 
 - A filter opening Advanced when a query hits a knob (see [lists.md](lists.md))
-- Separators between list rows (`list_item_separator`, see [spacing-roles.md](spacing-roles.md))
-- Prompt and dialog titles (see [surface-sizing.md](surface-sizing.md))
-
-## Implementation note (not acceptance criteria)
-
-Collapsed groups use `layout::Disclosure::advanced` (or `Disclosure::new` for a named group; `tip_advanced` in the edit tip, `SettingsRows::advanced` in Settings — both build on it) — never raw `ui.collapsing` / `CollapsingHeader` for that role.
+- Separators between list rows (see [lists.md](lists.md))
+- Prompt titles (see [prompts.md](prompts.md))

@@ -39,7 +39,3 @@ Hover an action to read its view tip; click the action to pin that tip on screen
 - Add Action defaults preview tip stick (separate surface)
 - Edit tip pin / Save-Cancel (existing edit window)
 - Tip width ratchet / hug (see [surface-sizing.md](surface-sizing.md))
-
-## Implementation note (not acceptance criteria)
-
-Tip geometry uses named local/shared constants: min width → `FLOATER_MIN_COMPACT[0]`; pointer gaps → local named layout constants; icon chrome uses egui defaults/shared icon chrome. `TIP_WRAP_W` stays a named prose cap (no matching floater). Follow/pin/drag behavior stays local to `action_tooltip`.

@@ -47,7 +47,3 @@ Authors edit and read `{var}` through one helper path: chip overlays when idle, 
 - Confirm-to-autocreate unknown variables (warn-only for this map)
 - `sqyre-varref` escape / rename / parse edge cases (crate tests)
 - YAML / code editors and other non-field TextEdit surfaces
-
-## Implementation note (not acceptance criteria)
-
-Primary module: `crates/sqyre-ui/src/vars/pills.rs`. Preview coord chips may place TextEdit manually but must call `var_ref_autocomplete_keys` + `show_var_ref_autocomplete`. Extend opts / public AC API instead of forking.

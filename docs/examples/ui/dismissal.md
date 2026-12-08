@@ -33,9 +33,4 @@ A press decides what a gesture does, a release completes it, and a press outside
 
 - Tray / OS-native menus
 - Changing egui’s global `Memory::popups` semantics
-- Layer-safe Esc/Enter after foreground dialogs (see [keyboard-focus.md](keyboard-focus.md))
 - What each overlay button press does (see [../runtime/overlay-buttons.md](../runtime/overlay-buttons.md))
-
-## Implementation note (not acceptance criteria)
-
-Parents with children use `sqyre_ui::widgets::button_parent_popup` (built on the module-private `parent_popup`) with open state in temp data (`id.with("open")`), not egui’s single `Memory::popups` slot. Nested menus/dropdowns register their rect each frame while open (`register_nested_popup`; the context-menu and suggestion helpers do this). Leaf popups with no children do not use `parent_popup`: button-anchored leaves use `button_popup`; text-field suggestion dropdowns use `suggestion_popup` / `suggestion_list_popup`, which register themselves as nested. Call sites do not configure `egui::Popup` directly. Page popups close in `ShellPage::leave`.

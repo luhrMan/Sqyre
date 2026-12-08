@@ -42,6 +42,5 @@ Toolbar buttons, keyboard shortcuts, view tabs, and the command palette (Ctrl/Cm
 
 ## Out of scope
 
-- Search focus, Esc, and when shortcuts may fire (see [keyboard-focus.md](keyboard-focus.md))
 - Recording capture key ownership (see [recording-input.md](recording-input.md))
 - Palette list rows and keys (see [lists.md](lists.md))

@@ -43,8 +43,3 @@ Macro-action, hotkey-chord, single-key, and screen-click capture each own their 
 
 - Wait / move / tap / snap thresholds (Settings → Recording; runtime)
 - Wayland / X11 grab implementation and overlay drawing
-- Layer-stack Esc / Enter and shell shortcut gating (see [keyboard-focus.md](keyboard-focus.md))
-
-## Implementation note (not acceptance criteria)
-
-Shared modal: `sqyre_ui::record::chord::ChordRecordUi` on `layout::show_prompt`, `sqyre_ui::widgets::confirm_cancel_buttons`. Shell gate: `ui_overlays::handle_shortcuts` and `tree_owns_delete`. Window hide: `update_recording_visibility` (`hide_app_during_recording`) and `recording_suppresses_shell` (early return in `SqyreApp::ui` while hidden and still armed). Overlay gate: `sync_macro_overlay` syncs an empty button list when `screen_click` or `macro_record_bridge` is armed. Grab ownership: `ScreenClickBridge::set_grab_owns_input` / `block_hook_clicks`, polled from `RecordingOverlay`.

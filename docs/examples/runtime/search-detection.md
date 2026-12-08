@@ -28,10 +28,5 @@ Authors get one wait/branch story across detection kinds; searches stay region-f
 
 ## Out of scope
 
-- Match / OCR / pixel algorithm internals and bench budgets (see skill)
-- Template / SearchPrep cache eviction policy details (skill + vision tests)
+- Match / OCR / pixel algorithm internals, bench budgets, and cache eviction (see the `search-timing-consistency` skill)
 - Portal / Wayland capture backend specifics
-
-## Implementation note (not acceptance criteria)
-
-All three kinds are thin adapters over one shell, `run_detection_shell` in `crates/sqyre-executor/src/search/common.rs`; there is no second wait/search architecture beside it, and no per-kind "always fresh" capture stack (input marks the capture dirty with `mark_capture_dirty`; an unchanged frame token + rect skips match / OCR / scan). The shell also logs the wait intent once when until / while arms; kinds do not fork pre-shell copies. Efficiency how-to and measurement: [`.agents/skills/search-timing-consistency/SKILL.md`](../../../.agents/skills/search-timing-consistency/SKILL.md). Seeded geometry: `ensure_general_program` / `DEFAULT_SEARCH_AREA`.

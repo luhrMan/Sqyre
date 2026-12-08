@@ -22,5 +22,3 @@ The Variables view of the selected macro (the macro page's middle; see [app-shel
 ## Out of scope
 
 - Variable-ref autocomplete inside action editors (see [var-ref-fields.md](var-ref-fields.md))
-- App shell slot ownership (see [app-shell.md](app-shell.md))
-- Floater fit / fill contracts for remaining overlays (see [surface-sizing.md](surface-sizing.md))

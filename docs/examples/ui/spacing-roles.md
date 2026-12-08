@@ -31,7 +31,3 @@ Spacing is egui's defaults. There is no app-wide spacing token scale, density pr
 ## Out of scope
 
 - Color tokens and `StrokeKind::Inside`
-
-## Implementation note (not acceptance criteria)
-
-Removed and not to come back as shared helpers: `SPACE_*`, `DENSE_GAP`, `NEST_INDENT`, `CHIP_PAD_*`, `LIST_ROW_HEIGHT`, `RECT_PAD`, `SCROLL_HOST_TRAILING`, `PANEL_SPLITTER_W`, `WINDOW_RESIZE_*`, `UiDensity` / `DensityGaps` / `auto_compact_density`, `apply_spacing`, `with_dense_spacing`, `with_item_spacing`, `chip_inner_margin`, `chrome_inner_margin*`, and `apply`-time `Spacing` overrides.

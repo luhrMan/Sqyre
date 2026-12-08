@@ -117,14 +117,5 @@ One shared push-panel shell — top toolbar, collapsible left panel, middle, col
 
 ## Out of scope
 
-- Command palette ranking (see [commands.md](commands.md))
 - Variables layout inside its view (see [variables-panel.md](variables-panel.md))
 - When persisted state is written (see [settings-preferences.md](settings-preferences.md))
-
-## Implementation note (not acceptance criteria)
-
-- Pages: `app_shell::Page` (`MacroPage`, `DataEditor`, `Settings`; `Page::NAV_TARGETS`), `navigate_to`. Each page implements `sqyre_ui::layout::ShellPage` (toolbar middle, status, left, right, center, floating, leave); the shell paints `Page::shell()`. Esc-back is `ShellPage::center` returning `PageExit::Back`; popups close in `ShellPage::leave`.
-- Sides: one `sqyre_ui::layout::shell::sqyre_side_panel` over `egui::Panel::left/right(...).default_size(SIDE_DEFAULT_W).resizable(true).min_size(MIN_SIDE_FRAC).max_size(MAX_SIDE_FRAC).show_collapsible(...)`; open state persists via `persist_left_open` / `persist_right_open` (`app_shell_left_open` / `app_shell_right_open`). Never `left_frac`, `app_shell_left_frac`, `main_right_split`, `data_editor_right_split`, or `sync_panel_width`.
-- Slots: `sqyre_main_page` takes `ShellSlots` / `ToolbarSlots` / `PanelSlots` (`add_top` / `add_middle` / `add_bottom`); toggles are `sqyre_ui::layout::sqyre_top_toolbar`; tabs are `layout::shell::icon_tabs` (`ToolbarSlots::add_page_tabs`, `widgets::Button::icon(..).selected(..)`); nav lists are `ListView`s.
-- Macro page: `app_shell::macro_page`, `MacroCenter` (`MacroCenter::VIEW_TABS`), `app_top_row1_macro`; the macro list is `sqyre_ui::macro_page::list::MacroListPanel::paint_top` / `paint_list` / `paint_bottom`, intents applied by the app.
-- Bodies: `sqyre_ui::layout::page_body`; floating strips: `sqyre_ui::layout::float_bottom_right`, and only `sqyre_main_page::add_floating_buttons` calls `footer_floats` (never `macro_page::central`).

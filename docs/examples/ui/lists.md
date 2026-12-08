@@ -12,21 +12,13 @@ grouped trees (tag folders, program groups).
 
 ### Constructor and rows
 
-- **Built on `egui_ltreeview`.** `ListView` is a Sqyre wrapper over
-  `egui_ltreeview` (leaves, directories, keyboard, selection); callers never use
-  `egui_ltreeview` directly.
-- **One constructor.** A list is `ListView::new(id)` plus options, shown with
-  `.show(ui, rows)`; it returns one `ListResponse` (clicked / activated / menu
-  action / selection moved). Lists do not hand-roll `Button::selectable` rows,
-  scroll-to-selected flags, or vacancy lines.
-- **Rows are data.** Callers describe each row with a `ListRow`: label, optional
-  leading icon or thumbnail, optional trailing text (hotkey, count), optional
-  badge (error / warn), optional hover body, enabled flag. The list owns layout,
-  elision, and the elided-label hover ([surface-sizing.md](surface-sizing.md)).
+- **Rows.** A row shows a label and, optionally, a leading icon or thumbnail,
+  trailing text (hotkey, count), a badge (error / warn) and a hover body. Labels
+  that do not fit elide with the full text on hover
+  ([surface-sizing.md](surface-sizing.md)).
 - **Two row sizes.** Compact text rows, and tall thumbnail rows (overlay buttons,
   icon variants, action-log images). A list picks one size; rows do not mix.
-- **Separators** between rows are a list option, not per-caller code. Every
-  separator between list rows paints at 25% opacity (`LIST_SEPARATOR_ALPHA`).
+- **Separators** between rows paint at 25% opacity.
 - **Context menu.** Optional per-row menu built from caller items; destructive
   items use the shared danger styling and confirm flow ([prompts.md](prompts.md)).
 - **Disable.** Wherever a row can be disabled (list rows, atlas members, macro-tree
@@ -75,19 +67,6 @@ grouped trees (tag folders, program groups).
   the same wrap in every list that has keyboard focus and in every suggestion
   dropdown (`{var}` / `@` token autocomplete, YAML builder, tag chips). Esc
   follows [keyboard-focus.md](keyboard-focus.md).
-
-### What is (not) a ListView
-
-- The command palette (ranked) and action logs (chronological;
-  [action-logs.md](action-logs.md)) are `ListView`s with a caller order.
-- The action tree stays on `egui_ltreeview` with its own chrome (pills, run
-  highlight, swipe), Else folders, multi-select, drag-and-drop and drop rules
-  (`sqyre_ui::tree`). `ListView` has no multi-select, drag or group header menus
-  until a list needs them.
-- **No list popups.** Pickers (macro / window / point / search area / items /
-  cells) paint in the visible page's right panel; see [app-shell.md](app-shell.md).
-  Add Action is one of them: a `ListView` of actions grouped by category in
-  picker order.
 
 ## Examples
 
@@ -149,16 +128,10 @@ grouped trees (tag folders, program groups).
 
 ## Out of scope
 
+- The action tree: its own chrome, Else folders, multi-select and drag-and-drop
+  (see [action-tree.md](action-tree.md))
+- Multi-select, drag, and group header menus in lists, until a list needs them
 - Grids (item / icon pickers, overlay icon grid, mask item previews)
 - Field dropdowns that share a text field's focus (tag suggestions, var-ref
   autocomplete, searchable combos) — beyond sharing the ↑/↓ wrap
 - Settings search keywords (see [settings-preferences.md](settings-preferences.md))
-- Search focus, `/`, and Esc clearing the query (see [keyboard-focus.md](keyboard-focus.md))
-- Page / panel layout (see [app-shell.md](app-shell.md))
-
-## Implementation note (not acceptance criteria)
-
-`layout::ListView` / `ListRow` / `ListResponse`; order via
-`macro_page::meta::cmp_display_name` / `pickers::sort_by_display_name`; filter via
-`widgets::search_row` / `layout::search_list` / `searchable_combo` and
-`text::Query`; empty bodies via `widgets::list_vacancy` / `empty_state`.

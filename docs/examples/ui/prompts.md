@@ -27,7 +27,3 @@ Every blocking question is the same untitled modal prompt. Destroying or replaci
 - Confirm footer geometry (see [surface-sizing.md](surface-sizing.md))
 - Variant **name** prompts and other non-confirm editor modals
 - A confirm before Disable (see [action-tree.md](action-tree.md))
-
-## Implementation note (not acceptance criteria)
-
-Every blocking prompt is `show_prompt`. Single-verb confirms: `layout::confirm_prompt` (`confirm_cancel_row`), or `show_prompt` + `confirm_cancel_row` when the body needs more than a question. Multi-choice: `confirm_choice_row` with `enter_choice`. Danger styling: `ConfirmKind::Destructive`. Macro list label: `Delete Macro`. Data Editor: `request_delete_selected` / `PendingConfirm::{Delete*, Overwrite, OverwriteVariant}` → `EditorPrompts::draw_confirm`. Settings: `PendingConfirm::MoveData` / `RestoreBackup` in `settings/data.rs` via `confirm_choice_row`. Macro list: `pending_delete`. Tree: `tree_delete_key` / `tree_owns_delete` (immediate remove). Delete gating: `text_edit_focused`, `owns_delete_key`, `any_popup_open`. Shared keys: `poll_confirm_keys`.

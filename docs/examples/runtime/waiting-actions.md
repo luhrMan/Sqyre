@@ -55,7 +55,3 @@ A run can pause until time passes, until a continue chord, or until the user ans
 - Editor form for authoring Prompt questions
 - Overlay-side pickers (`sqyre-overlay` cannot reuse app pickers)
 - Navigate Select chord navigation (it expands atlas input itself)
-
-## Implementation note (not acceptance criteria)
-
-Wire keys: `wait`, `prompt`. Continue-key Wait blocks on `ContinueKeyWaiter`.

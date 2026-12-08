@@ -60,9 +60,4 @@ Keys go to the live top surface, and inside it to the field the user expects: a 
 
 - List ↑ / ↓ / Enter navigation and wrap (see [lists.md](lists.md))
 - Context-menu keyboard open (see [dismissal.md](dismissal.md))
-- Recording Esc and hotkey suspend (see [recording-input.md](recording-input.md))
 - Which confirm choice Enter picks (see [prompts.md](prompts.md))
-
-## Implementation note (not acceptance criteria)
-
-Gate “may this surface take keys?” with `sqyre_ui::layout::focus_nav::is_top_layer`, not `top_layer_id(Foreground).is_none()`. Prefer `sqyre_ui::widgets::consume_escape` / `escape_clears`. Search focus: `search_row` → `focus_search_on_appear`; re-arm with `refocus_search`. Arrow focus is locked to the top window via `focus_nav::lock_to_window`. Custom controls that need keys must `request_focus()` on pointer down/click and paint a visible focus state — `ui.interact` does not opt in. Cookbook: `egui-interaction-testing` Pattern 4.

@@ -49,9 +49,5 @@ A collection picks out parts of the catalog: an atlas collects search areas and 
 
 - Saved images for points
 - A second grid that is not on the search area
-- Stroke kind on other grids (see [spacing-roles.md](spacing-roles.md))
+- Stroke kind on other grids
 - How Image Search, OCR, and Find Pixel treat the saved set (see [IMAGE_SEARCH.md](../../IMAGE_SEARCH.md))
-
-## Implementation note (not acceptance criteria)
-
-The cell picker's background is `images/SearchAreas/{program}/{name}.png`.
