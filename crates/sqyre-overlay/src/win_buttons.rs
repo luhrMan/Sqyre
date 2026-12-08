@@ -6,8 +6,8 @@
 //! with `WDA_EXCLUDEFROMCAPTURE` until the hide lands).
 
 use crate::host_common::{
-    point_in_rounded_rect, tip_refresh_decision, HubFanHost, OverlayButtonMove, OverlayButtonSpec,
-    TipButtonView, TipRefreshInput,
+    point_in_rounded_rect, tip_refresh_decision, HostQueues, HubFanHost, OverlayButtonMove,
+    OverlayButtonSpec, TipButtonView, TipRefreshInput,
 };
 use crate::raster::{self, tip_corner_px, ButtonPaint, TIP_CORNER_PX};
 use parking_lot::Mutex;
@@ -91,15 +91,7 @@ impl Drop for WinButtonHost {
 }
 
 impl WinButtonHost {
-    pub fn start(
-        pending: Arc<Mutex<Vec<String>>>,
-        pending_moves: Arc<Mutex<Vec<OverlayButtonMove>>>,
-        running_macro: Arc<Mutex<Option<String>>>,
-        pending_context: Arc<Mutex<Vec<crate::OverlayButtonContextAction>>>,
-        visibility: Arc<Mutex<HashMap<String, bool>>>,
-        run_stop: Arc<Mutex<sqyre_hotkeys::StopFlag>>,
-        press_stops: Arc<AtomicBool>,
-    ) -> Option<Self> {
+    pub(crate) fn start(queues: HostQueues) -> Option<Self> {
         let (cmd_tx, cmd_rx) = mpsc::channel();
         let stop = Arc::new(AtomicBool::new(false));
         let stop_t = Arc::clone(&stop);
@@ -107,20 +99,8 @@ impl WinButtonHost {
         let hwnds_hook = Arc::clone(&hwnds);
         let join = match thread::Builder::new()
             .name("sqyre-win-overlay".into())
-            .spawn(move || {
-                host_loop(
-                    cmd_rx,
-                    pending,
-                    pending_moves,
-                    running_macro,
-                    pending_context,
-                    visibility,
-                    run_stop,
-                    press_stops,
-                    hwnds,
-                    stop_t,
-                );
-            }) {
+            .spawn(move || host_loop(cmd_rx, queues, hwnds, stop_t))
+        {
             Ok(join) => join,
             Err(e) => {
                 note(&format!("overlay: windows host failed to start: {e}"));
@@ -242,22 +222,22 @@ struct HostState {
     last_context_dismiss_btn1: bool,
 }
 
-#[expect(
-    clippy::too_many_arguments,
-    reason = "the host thread owns the queues, stop flag, and window list together"
-)]
 fn host_loop(
     cmd_rx: Receiver<HostCmd>,
-    pending: Arc<Mutex<Vec<String>>>,
-    pending_moves: Arc<Mutex<Vec<OverlayButtonMove>>>,
-    running_macro: Arc<Mutex<Option<String>>>,
-    pending_context: Arc<Mutex<Vec<crate::OverlayButtonContextAction>>>,
-    visibility: Arc<Mutex<HashMap<String, bool>>>,
-    run_stop: Arc<Mutex<sqyre_hotkeys::StopFlag>>,
-    press_stops: Arc<AtomicBool>,
+    queues: HostQueues,
     hwnds: Arc<Mutex<Vec<ShareHwnd>>>,
     stop: Arc<AtomicBool>,
 ) {
+    let HostQueues {
+        pending,
+        pending_moves,
+        running_macro,
+        pending_chooser: _,
+        pending_context,
+        visibility,
+        run_stop,
+        press_stops,
+    } = queues;
     if ensure_class().is_err() {
         note("overlay-win: RegisterClassW failed");
         return;

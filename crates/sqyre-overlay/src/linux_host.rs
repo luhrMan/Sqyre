@@ -1,14 +1,11 @@
 //! Linux overlay button host facade (layer-shell when available, else X11).
 
-use crate::host_common::{
-    HotkeyChooserResult, HotkeyChooserSpec, OverlayButtonMove, OverlayButtonSpec,
-};
+use crate::host_common::{HostQueues, HotkeyChooserSpec, OverlayButtonSpec};
 use crate::wayland_buttons::LayerButtonHost;
 use crate::x11_buttons::X11ButtonHost;
 use egui::Context as EguiContext;
 use parking_lot::Mutex;
 use std::collections::HashMap;
-use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
 use thiserror::Error;
 
@@ -27,32 +24,10 @@ pub enum LinuxButtonHost {
 
 impl LinuxButtonHost {
     /// Prefer layer-shell when the compositor can configure an overlay surface.
-    #[expect(
-        clippy::too_many_arguments,
-        reason = "host owns macro, move, chooser, and context queues plus stop flags"
-    )]
-    pub fn start(
-        pending: Arc<Mutex<Vec<String>>>,
-        pending_moves: Arc<Mutex<Vec<OverlayButtonMove>>>,
-        running_macro: Arc<Mutex<Option<String>>>,
-        pending_chooser: Arc<Mutex<Option<HotkeyChooserResult>>>,
-        pending_context: Arc<Mutex<Vec<crate::OverlayButtonContextAction>>>,
-        visibility: Arc<Mutex<HashMap<String, bool>>>,
-        run_stop: Arc<Mutex<sqyre_hotkeys::StopFlag>>,
-        press_stops: Arc<AtomicBool>,
-    ) -> Result<Self, LinuxHostError> {
+    pub(crate) fn start(queues: HostQueues) -> Result<Self, LinuxHostError> {
         let session = sqyre_capture::LinuxSessionInfo::detect();
         if session.has_wayland && sqyre_capture::layer_overlay_available().is_ok() {
-            match LayerButtonHost::start(
-                Arc::clone(&pending),
-                Arc::clone(&pending_moves),
-                Arc::clone(&running_macro),
-                Arc::clone(&pending_chooser),
-                Arc::clone(&pending_context),
-                Arc::clone(&visibility),
-                Arc::clone(&run_stop),
-                Arc::clone(&press_stops),
-            ) {
+            match LayerButtonHost::start(queues.clone()) {
                 Ok(host) => return Ok(Self::Layer(Box::new(host))),
                 Err(e) => {
                     sqyre_ports::note(&format!(
@@ -61,18 +36,9 @@ impl LinuxButtonHost {
                 }
             }
         }
-        X11ButtonHost::start(
-            pending,
-            pending_moves,
-            running_macro,
-            pending_chooser,
-            pending_context,
-            visibility,
-            run_stop,
-            press_stops,
-        )
-        .map(|h| Self::X11(Box::new(h)))
-        .map_err(|e| LinuxHostError::Message(e.to_string()))
+        X11ButtonHost::start(queues)
+            .map(|h| Self::X11(Box::new(h)))
+            .map_err(|e| LinuxHostError::Message(e.to_string()))
     }
 
     pub fn set_buttons(&self, buttons: Vec<OverlayButtonSpec>) {

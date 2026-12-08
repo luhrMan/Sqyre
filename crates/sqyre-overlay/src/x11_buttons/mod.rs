@@ -31,8 +31,9 @@
 //! the same invariant at the call boundary (see `x11_focus` for the same style).
 
 use crate::host_common::{
-    spec_contains, spec_contains_rounded, spec_delta, tip_refresh_decision, HotkeyChooserResult,
-    HotkeyChooserSpec, OverlayButtonMove, OverlayButtonSpec, TipButtonView, TipRefreshInput,
+    spec_contains, spec_contains_rounded, spec_delta, tip_refresh_decision, HostQueues,
+    HotkeyChooserResult, HotkeyChooserSpec, OverlayButtonMove, OverlayButtonSpec, TipButtonView,
+    TipRefreshInput,
 };
 use crate::raster::{self, tip_corner_px, ButtonPaint, TIP_BG_RGB, TIP_CORNER_PX};
 use egui::Context as EguiContext;
@@ -138,39 +139,13 @@ pub enum OverlayError {
 }
 
 impl X11ButtonHost {
-    #[expect(
-        clippy::too_many_arguments,
-        reason = "host owns macro, move, chooser, and context queues plus stop flags"
-    )]
-    pub fn start(
-        pending: Arc<Mutex<Vec<String>>>,
-        pending_moves: Arc<Mutex<Vec<OverlayButtonMove>>>,
-        running_macro: Arc<Mutex<Option<String>>>,
-        pending_chooser: Arc<Mutex<Option<HotkeyChooserResult>>>,
-        pending_context: Arc<Mutex<Vec<crate::OverlayButtonContextAction>>>,
-        visibility: Arc<Mutex<HashMap<String, bool>>>,
-        run_stop: Arc<Mutex<sqyre_hotkeys::StopFlag>>,
-        press_stops: Arc<AtomicBool>,
-    ) -> Result<Self, OverlayError> {
+    pub(crate) fn start(queues: HostQueues) -> Result<Self, OverlayError> {
         let (cmd_tx, cmd_rx) = mpsc::channel();
         let stop = Arc::new(AtomicBool::new(false));
         let stop_t = Arc::clone(&stop);
         let join = thread::Builder::new()
             .name("sqyre-x11-overlay".into())
-            .spawn(move || {
-                host_loop::host_loop(
-                    cmd_rx,
-                    pending,
-                    pending_moves,
-                    running_macro,
-                    pending_chooser,
-                    pending_context,
-                    visibility,
-                    stop_t,
-                    run_stop,
-                    press_stops,
-                )
-            })
+            .spawn(move || host_loop::host_loop(cmd_rx, queues, stop_t))
             .map_err(|e| OverlayError::ThreadSpawn(e.to_string()))?;
         let hook_tx = cmd_tx.clone();
         sqyre_capture::set_overlay_omit_hook(Some(Arc::new(move |omit| {

@@ -14,22 +14,17 @@ use sqyre_capture::LayerShellConn;
 use sqyre_ports::{event_log, note};
 use std::time::Instant;
 
-#[expect(
-    clippy::too_many_arguments,
-    reason = "host thread owns the queues, the worker stop flag, and press-to-stop"
-)]
-pub(super) fn host_loop(
-    cmd_rx: Receiver<HostCmd>,
-    pending: Arc<Mutex<Vec<String>>>,
-    pending_moves: Arc<Mutex<Vec<OverlayButtonMove>>>,
-    running_macro: Arc<Mutex<Option<String>>>,
-    pending_chooser: Arc<Mutex<Option<HotkeyChooserResult>>>,
-    pending_context: Arc<Mutex<Vec<crate::OverlayButtonContextAction>>>,
-    visibility: Arc<Mutex<HashMap<String, bool>>>,
-    stop: Arc<AtomicBool>,
-    run_stop: Arc<Mutex<sqyre_hotkeys::StopFlag>>,
-    press_stops: Arc<AtomicBool>,
-) {
+pub(super) fn host_loop(cmd_rx: Receiver<HostCmd>, queues: HostQueues, stop: Arc<AtomicBool>) {
+    let HostQueues {
+        pending,
+        pending_moves,
+        running_macro,
+        pending_chooser,
+        pending_context,
+        visibility,
+        run_stop,
+        press_stops,
+    } = queues;
     let mut conn = match LayerShellConn::connect() {
         Ok(c) => c,
         Err(e) => {

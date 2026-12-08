@@ -45,7 +45,7 @@ use crate::host_common::HotkeyChooserResult;
 #[cfg(target_os = "linux")]
 use crate::host_common::HotkeyChooserSpec;
 #[cfg(any(target_os = "linux", target_os = "windows"))]
-use crate::host_common::OverlayButtonSpec;
+use crate::host_common::{HostQueues, OverlayButtonSpec};
 #[cfg(target_os = "linux")]
 use crate::linux_host::LinuxButtonHost;
 #[cfg(target_os = "windows")]
@@ -702,15 +702,16 @@ impl MacroOverlay {
         if self.win_host.is_some() {
             return;
         }
-        self.win_host = WinButtonHost::start(
-            Arc::clone(pending),
-            Arc::clone(&self.pending_moves),
-            Arc::clone(&self.running_macro),
-            Arc::clone(&self.pending_context),
-            Arc::clone(&self.visibility),
-            Arc::clone(&self.run_stop),
-            Arc::clone(&self.press_stops),
-        );
+        self.win_host = WinButtonHost::start(HostQueues {
+            pending: Arc::clone(pending),
+            pending_moves: Arc::clone(&self.pending_moves),
+            running_macro: Arc::clone(&self.running_macro),
+            pending_chooser: Arc::default(),
+            pending_context: Arc::clone(&self.pending_context),
+            visibility: Arc::clone(&self.visibility),
+            run_stop: Arc::clone(&self.run_stop),
+            press_stops: Arc::clone(&self.press_stops),
+        });
         if self.win_host.is_some() {
             self.wake_sent = false;
             self.last_win_specs = None;
@@ -723,16 +724,16 @@ impl MacroOverlay {
         if self.linux_host.is_some() {
             return;
         }
-        match LinuxButtonHost::start(
-            Arc::clone(pending),
-            Arc::clone(&self.pending_moves),
-            Arc::clone(&self.running_macro),
-            Arc::clone(&self.pending_chooser),
-            Arc::clone(&self.pending_context),
-            Arc::clone(&self.visibility),
-            Arc::clone(&self.run_stop),
-            Arc::clone(&self.press_stops),
-        ) {
+        match LinuxButtonHost::start(HostQueues {
+            pending: Arc::clone(pending),
+            pending_moves: Arc::clone(&self.pending_moves),
+            running_macro: Arc::clone(&self.running_macro),
+            pending_chooser: Arc::clone(&self.pending_chooser),
+            pending_context: Arc::clone(&self.pending_context),
+            visibility: Arc::clone(&self.visibility),
+            run_stop: Arc::clone(&self.run_stop),
+            press_stops: Arc::clone(&self.press_stops),
+        }) {
             Ok(host) => {
                 note(&format!(
                     "overlay: using native {} button host (direct enqueue)",

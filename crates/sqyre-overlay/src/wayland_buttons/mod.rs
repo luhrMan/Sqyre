@@ -1,7 +1,7 @@
 //! Native Wayland layer-shell overlay buttons on a dedicated event thread.
 
 use crate::host_common::{
-    HotkeyChooserResult, HotkeyChooserSpec, OverlayButtonMove, OverlayButtonSpec,
+    HostQueues, HotkeyChooserResult, HotkeyChooserSpec, OverlayButtonMove, OverlayButtonSpec,
 };
 use crate::hub_fan::HubFanState;
 use crate::raster::{self, ButtonPaint};
@@ -53,39 +53,13 @@ pub struct LayerButtonHost {
 }
 
 impl LayerButtonHost {
-    #[expect(
-        clippy::too_many_arguments,
-        reason = "host owns macro, move, chooser, and context queues plus stop flags"
-    )]
-    pub fn start(
-        pending: Arc<Mutex<Vec<String>>>,
-        pending_moves: Arc<Mutex<Vec<OverlayButtonMove>>>,
-        running_macro: Arc<Mutex<Option<String>>>,
-        pending_chooser: Arc<Mutex<Option<HotkeyChooserResult>>>,
-        pending_context: Arc<Mutex<Vec<crate::OverlayButtonContextAction>>>,
-        visibility: Arc<Mutex<HashMap<String, bool>>>,
-        run_stop: Arc<Mutex<sqyre_hotkeys::StopFlag>>,
-        press_stops: Arc<AtomicBool>,
-    ) -> Result<Self, OverlayError> {
+    pub(crate) fn start(queues: HostQueues) -> Result<Self, OverlayError> {
         let (cmd_tx, cmd_rx) = mpsc::channel();
         let stop = Arc::new(AtomicBool::new(false));
         let stop_t = Arc::clone(&stop);
         let join = thread::Builder::new()
             .name("sqyre-wl-overlay".into())
-            .spawn(move || {
-                host_loop::host_loop(
-                    cmd_rx,
-                    pending,
-                    pending_moves,
-                    running_macro,
-                    pending_chooser,
-                    pending_context,
-                    visibility,
-                    stop_t,
-                    run_stop,
-                    press_stops,
-                );
-            })
+            .spawn(move || host_loop::host_loop(cmd_rx, queues, stop_t))
             .map_err(|e| OverlayError::ThreadSpawn(e.to_string()))?;
         let hook_tx = cmd_tx.clone();
         set_overlay_omit_hook(Some(Arc::new(move |omit| {

@@ -2,7 +2,13 @@
 
 use crate::hub_fan::{hub_origin, is_hub_satellite_id, satellite_pos, HubFanState};
 use crate::ButtonFace;
+#[cfg(any(target_os = "linux", target_os = "windows"))]
+use crate::OverlayButtonContextAction;
+#[cfg(any(target_os = "linux", target_os = "windows"))]
+use parking_lot::Mutex;
 use std::collections::HashMap;
+#[cfg(any(target_os = "linux", target_os = "windows"))]
+use std::sync::{atomic::AtomicBool, Arc};
 
 /// Desired on-screen button (physical pixels, host desktop coordinates).
 #[derive(Debug, Clone, PartialEq)]
@@ -43,6 +49,34 @@ pub struct HotkeyChooserSpec {
     pub names: Vec<String>,
     pub x: i32,
     pub y: i32,
+}
+
+/// Queues and flags shared between the app and a native button host thread.
+///
+/// Every field is an `Arc`, so a clone hands the host the same slots the app drains.
+#[cfg(any(target_os = "linux", target_os = "windows"))]
+#[derive(Clone)]
+pub(crate) struct HostQueues {
+    /// Macro names queued by clicks; the app drains them on an egui frame.
+    pub pending: Arc<Mutex<Vec<String>>>,
+    /// Positions committed by relocate drags.
+    pub pending_moves: Arc<Mutex<Vec<OverlayButtonMove>>>,
+    /// Name of the macro the worker is running (busy and press-to-stop).
+    pub running_macro: Arc<Mutex<Option<String>>>,
+    /// Outcome of the native hotkey chooser.
+    #[cfg_attr(
+        target_os = "windows",
+        expect(dead_code, reason = "the Windows host has no hotkey chooser yet")
+    )]
+    pub pending_chooser: Arc<Mutex<Option<HotkeyChooserResult>>>,
+    /// Context-menu picks (Open settings / Disable).
+    pub pending_context: Arc<Mutex<Vec<OverlayButtonContextAction>>>,
+    /// Image-gate found map (id → show). The app may swap in a new Arc.
+    pub visibility: Arc<Mutex<HashMap<String, bool>>>,
+    /// Worker stop flag. A press during a run calls it without waiting for egui.
+    pub run_stop: Arc<Mutex<sqyre_hotkeys::StopFlag>>,
+    /// When true, a press while a macro is running requests stop.
+    pub press_stops: Arc<AtomicBool>,
 }
 
 /// What a spec update changed, for the minimal repaint/reshape path.
