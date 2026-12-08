@@ -228,6 +228,7 @@ pub(crate) fn format_literal(v: f64) -> String {
 mod tests {
     use super::*;
     use crate::vars::VarTheme;
+    use crate::widgets::test_util::pointer_click;
     use egui_kittest::kittest::Queryable;
     use sqyre_domain::KnownVariableNames;
 
@@ -264,14 +265,6 @@ mod tests {
 
     fn has_role(h: &egui_kittest::Harness<'_, String>, role: egui::accesskit::Role) -> bool {
         h.query_all_by_role(role).next().is_some()
-    }
-
-    fn pointer_click(
-        h: &mut egui_kittest::Harness<'_, String>,
-        at: egui::Pos2,
-        button: egui::PointerButton,
-    ) {
-        crate::widgets::test_util::pointer_click(h, at, button);
     }
 
     #[test]

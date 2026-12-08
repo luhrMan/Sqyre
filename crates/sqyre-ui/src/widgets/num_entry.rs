@@ -601,12 +601,8 @@ pub(crate) fn paint_steppers(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::widgets::test_util::primary_button;
+    use crate::widgets::test_util::{pointer_click, primary_button};
     use egui_kittest::kittest::Queryable;
-
-    fn pointer_click<T: 'static>(harness: &mut egui_kittest::Harness<'_, T>, at: egui::Pos2) {
-        crate::widgets::test_util::pointer_click(harness, at, egui::PointerButton::Primary);
-    }
 
     fn harness(range: RangeInclusive<i32>) -> egui_kittest::Harness<'static, i32> {
         egui_kittest::Harness::builder()
@@ -624,11 +620,11 @@ mod tests {
         let mut h = harness(0..=10);
         h.run_steps(2);
         let inc = h.get_by_label("Increment").rect().center();
-        pointer_click(&mut h, inc);
+        pointer_click(&mut h, inc, egui::PointerButton::Primary);
         assert_eq!(*h.state(), 6);
         let dec = h.get_by_label("Decrement").rect().center();
-        pointer_click(&mut h, dec);
-        pointer_click(&mut h, dec);
+        pointer_click(&mut h, dec, egui::PointerButton::Primary);
+        pointer_click(&mut h, dec, egui::PointerButton::Primary);
         assert_eq!(*h.state(), 4);
     }
 
@@ -653,9 +649,9 @@ mod tests {
             .collect();
         assert_eq!(incs.len(), 2);
         assert_ne!(incs[0], incs[1]);
-        pointer_click(&mut h, incs[1].center());
+        pointer_click(&mut h, incs[1].center(), egui::PointerButton::Primary);
         assert_eq!(*h.state(), [5, 6]);
-        pointer_click(&mut h, incs[0].center());
+        pointer_click(&mut h, incs[0].center(), egui::PointerButton::Primary);
         assert_eq!(*h.state(), [6, 6]);
     }
 
@@ -831,7 +827,7 @@ mod tests {
         let dec = h.get_by_label("Decrement").rect().center();
         for _ in 0..5 {
             let before = *h.state();
-            pointer_click(&mut h, inc);
+            pointer_click(&mut h, inc, egui::PointerButton::Primary);
             assert!(
                 *h.state() > before,
                 "increment from {before} must move to a new visible value"
@@ -839,7 +835,7 @@ mod tests {
         }
         for _ in 0..10 {
             let before = *h.state();
-            pointer_click(&mut h, dec);
+            pointer_click(&mut h, dec, egui::PointerButton::Primary);
             assert!(
                 *h.state() < before,
                 "decrement from {before} must move to a new visible value"
@@ -855,12 +851,12 @@ mod tests {
         h.run_steps(2);
         let inc = h.get_by_label("Increment").rect().center();
         for _ in 0..5 {
-            pointer_click(&mut h, inc);
+            pointer_click(&mut h, inc, egui::PointerButton::Primary);
         }
         assert_eq!(*h.state(), 6);
         let dec = h.get_by_label("Decrement").rect().center();
         for _ in 0..10 {
-            pointer_click(&mut h, dec);
+            pointer_click(&mut h, dec, egui::PointerButton::Primary);
         }
         assert_eq!(*h.state(), 0);
     }

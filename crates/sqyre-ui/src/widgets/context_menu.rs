@@ -146,6 +146,7 @@ pub(crate) fn menu_item_danger(ui: &mut egui::Ui, label: &str, enabled: bool) ->
 mod tests {
     use super::*;
     use crate::widgets::parent_popup;
+    use crate::widgets::test_util::pointer_click;
     use crate::widgets::test_util::primary_button;
 
     fn row_rect() -> egui::Rect {
@@ -290,14 +291,6 @@ mod tests {
                 },
                 state,
             )
-    }
-
-    fn pointer_click(
-        harness: &mut egui_kittest::Harness<'_, FamilyState>,
-        at: egui::Pos2,
-        button: egui::PointerButton,
-    ) {
-        crate::widgets::test_util::pointer_click(harness, at, button);
     }
 
     /// Top-left of the painted galley for `text` — tag chips are painter-drawn
