@@ -32,7 +32,6 @@ Rules may stand without examples when the constraint is obvious. Every **Example
 | Surfaces size to content, hold still, elide text; modal prompts | [ui/surface-sizing.md](ui/surface-sizing.md) |
 | Layout spacing uses relationship roles | [ui/spacing-roles.md](ui/spacing-roles.md) |
 | Section headers, separators, cards, Advanced disclosure | [ui/section-layout.md](ui/section-layout.md) |
-| Search-area cell pick adds and removes rectangles | [ui/collection-cell-pick.md](ui/collection-cell-pick.md) |
 | App shell push panels (Main / DE / Settings) | [ui/app-shell.md](ui/app-shell.md) |
 
 ### Product UX
@@ -46,7 +45,7 @@ Rules may stand without examples when the constraint is obvious. Every **Example
 | Variable-ref fields, pills, `{var}` / `@` token autocomplete | [ui/var-ref-fields.md](ui/var-ref-fields.md) |
 | Confirms: delete / overwrite / migrate / restore + Delete-key hygiene | [ui/confirms.md](ui/confirms.md) |
 | Action tree: Else / Disable menu, drag grip, drop below | [ui/action-tree.md](ui/action-tree.md) |
-| Atlas member edit, disable, delete | [ui/atlas-members.md](ui/atlas-members.md) |
+| Collections: atlas members, search-area cell pick | [ui/collections.md](ui/collections.md) |
 | Action view tip hover / stick | [ui/action-view-tip.md](ui/action-view-tip.md) |
 | Image Search include / exclude items | [ui/image-search-targets.md](ui/image-search-targets.md) |
 | Commands: one dispatch path, palette ranking / gates | [ui/commands.md](ui/commands.md) |

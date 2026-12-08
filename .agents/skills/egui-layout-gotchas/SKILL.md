@@ -19,7 +19,7 @@ Behavioral contracts live in Example Maps—do not restate scenarios here. Befor
 | Surface sizing: hug, no runaway growth or ratchet, elided text | [`docs/examples/ui/surface-sizing.md`](../../../docs/examples/ui/surface-sizing.md) |
 | Spacing relationship roles | [`docs/examples/ui/spacing-roles.md`](../../../docs/examples/ui/spacing-roles.md) |
 | Section headers, separators, cards | [`docs/examples/ui/section-layout.md`](../../../docs/examples/ui/section-layout.md) |
-| Collection cell pick | [`docs/examples/ui/collection-cell-pick.md`](../../../docs/examples/ui/collection-cell-pick.md) |
+| Collections: atlas members, cell pick | [`docs/examples/ui/collections.md`](../../../docs/examples/ui/collections.md) |
 | Layout chrome persistence | [`docs/examples/ui/settings-preferences.md`](../../../docs/examples/ui/settings-preferences.md) |
 | Preference settings UX | [`docs/examples/ui/settings-preferences.md`](../../../docs/examples/ui/settings-preferences.md) |
 
