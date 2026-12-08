@@ -329,7 +329,7 @@ pub fn show_logs_window(
             }
 
             // ── Body ────────────────────────────────────────────────────────
-            let list_h = crate::pickers::popup_scroll_max_height(ui, 0.0);
+            let list_h = crate::layout::popup_scroll_max_height(ui, 0.0);
             if state.zoom.is_some() {
                 show_zoom_view(ui, action_id, state, &entries, list_h, top);
             } else {

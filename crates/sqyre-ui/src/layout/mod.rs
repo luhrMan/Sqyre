@@ -9,8 +9,7 @@ pub(crate) mod list_view;
 pub mod metrics;
 mod pair;
 mod row_ids;
-pub mod scroll;
-mod scroll_helpers;
+mod scroll;
 pub mod sections;
 pub mod shell;
 mod viewport;
@@ -33,9 +32,11 @@ pub use pair::pair_row_height;
 pub(crate) use pair::pair_slots;
 pub(crate) use pair::{pair_icon, pair_labeled, pair_leading};
 pub(crate) use row_ids::{remove_row_id, stable_row_ids};
-pub(crate) use scroll::{sqyre_scroll_area, ScrollAxis, SCROLL_SOURCE_NO_DRAG};
-pub use scroll_helpers::show_overflow;
-pub(crate) use scroll_helpers::{enable_dense_row_extend, show_dialog_scroll_mod};
+pub use scroll::show_overflow;
+pub(crate) use scroll::{
+    enable_dense_row_extend, popup_scroll_max_height, show_dialog_scroll_mod, sqyre_scroll_area,
+    ScrollAxis, SCROLL_SOURCE_NO_DRAG,
+};
 pub(crate) use sections::{
     advanced_section, collapsible_header, collapsible_section, collapsing_state,
     list_item_separator, section_separator,

@@ -14,7 +14,7 @@
 - the one where a confirm footer is right-aligned in a wide offered rect → row min width does not reach the right edge  
   `Test: crates/sqyre-ui/src/widgets/button_rows.rs::confirm_row_right_aligns_without_inflating_width`
 - the one where a column inside a padded frame is narrower than the frame → scroll does not expand past the gap or inflate the parent  
-  `Test: crates/sqyre-ui/src/layout/scroll_helpers.rs::column_bound_scroll_does_not_expand_past_a_gap`
+  `Test: crates/sqyre-ui/src/layout/scroll.rs::column_bound_scroll_does_not_expand_past_a_gap`
 - the one where a fill-row hosts TextEdit + trailing button → parent pane is not widened past its max  
   `Test: crates/sqyre-ui/src/widgets/fields/tests.rs::fill_row_keeps_trailing_inside_pane_and_parent_unwidened`
 

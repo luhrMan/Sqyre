@@ -31,7 +31,7 @@ pub(crate) struct PickerScrollOpts<'a> {
     pub(crate) focus_id: Option<egui::Id>,
     /// Viewport height. `None` uses the footer/pane rule.
     pub(crate) max_height: Option<f32>,
-    /// Use [`popup_scroll_max_height`] even when [`Self::footer_reserve`] is 0
+    /// Use [`crate::layout::popup_scroll_max_height`] even when [`Self::footer_reserve`] is 0
     /// (dialogs that cap to the visible window, not the leftover ui height).
     pub(crate) use_visible_cap: bool,
 }
@@ -108,7 +108,7 @@ pub(crate) fn picker_searchable_scroll(
     let max_h = if let Some(h) = opts.max_height {
         h
     } else if opts.use_visible_cap || opts.footer_reserve > 0.0 {
-        popup_scroll_max_height(ui, opts.footer_reserve)
+        crate::layout::popup_scroll_max_height(ui, opts.footer_reserve)
     } else {
         ui.available_height()
             .max(crate::layout::metrics::MIN_SCROLL_BODY_H)
@@ -192,16 +192,4 @@ pub(crate) fn picker_search_row(
         );
     });
     changed
-}
-
-/// Finite height for scroll panes inside popup / dialog windows.
-///
-/// Uses [`crate::layout::visible_height`] so resizable dialogs fill with the
-/// window without treating leftover room toward Window `max_size` as a minimum
-/// (that ratchets the window open — see `fill_resize_body`).
-///
-/// `footer_reserve` is space still to be laid out below the scroll (buttons, status).
-pub(crate) fn popup_scroll_max_height(ui: &egui::Ui, footer_reserve: f32) -> f32 {
-    (crate::layout::visible_height(ui) - footer_reserve)
-        .max(crate::layout::metrics::MIN_SCROLL_BODY_H)
 }

@@ -338,7 +338,7 @@ impl AddActionPicker {
             });
             crate::layout::section_separator(ui);
 
-            let list_h = crate::pickers::popup_scroll_max_height(ui, 0.0);
+            let list_h = crate::layout::popup_scroll_max_height(ui, 0.0);
             let list_w = crate::layout::visible_width(ui);
             crate::layout::show_dialog_scroll_mod(
                 ui,
@@ -566,7 +566,7 @@ impl AddActionPicker {
                     ConfirmCancel::Confirm => save = true,
                     ConfirmCancel::None => {}
                 }
-                let list_h = crate::pickers::popup_scroll_max_height(ui, 0.0);
+                let list_h = crate::layout::popup_scroll_max_height(ui, 0.0);
                 let list_w = crate::layout::visible_width(ui);
                 crate::layout::show_dialog_scroll_mod(
                     ui,
