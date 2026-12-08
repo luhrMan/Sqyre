@@ -1,0 +1,205 @@
+name: every action
+root:
+  type: loop
+  name: root
+  count: 1
+  subactions:
+  - disabled: true
+    type: loop
+    name: outer
+    count: ${n}
+    subactions:
+    - type: loopjump
+      mode: continue
+  - type: while
+    name: w
+    match: any
+    clauses:
+    - left: ${a}
+      operator: '>='
+      right: 3
+    maxiterations: 7
+    subactions:
+    - type: loopjump
+      mode: break
+  - elseenabled: true
+    type: conditional
+    name: c
+    match: all
+    clauses:
+    - left: ${b}
+      operator: contains
+      right: x
+    subactions:
+    - type: wait
+      time: 5
+    elseactions:
+    - type: wait
+      waitmode: continuekey
+      time: 2000
+      message: go on
+      continuekey:
+      - ctrl
+      - f2
+      passthrough: true
+  - type: imagesearch
+    name: img
+    targets:
+    - Prog~Item A
+    - Prog~Item B
+    targettags:
+    - loot
+    searcharea: Prog~Area
+    tolerance: 0.8
+    blur: 3
+    matchscalepercent: 50
+    matchmethod: ccorr_normed
+    planeflip: both
+    sortby: tags
+    sortthen: footprint_small
+    tagpriority:
+    - rare
+    - common
+    repeatmode: waituntilfound
+    waittilfoundseconds: 4.0
+    waittilfoundintervalms: 250
+    maxiterations: 3
+    outputxvariable: ix
+    outputyvariable: iy
+    grouping: column
+    horizontal: right
+    vertical: bottom
+    subactions:
+    - type: move
+      point: ${ix},${iy}
+    elseactions:
+    - type: runmacro
+      macroname: fallback
+  - type: ocr
+    name: read
+    target: Hello
+    searcharea: Prog~Area
+    outputvariable: txt
+    matchmode: exact
+    casesensitive: true
+    blur: 4
+    minthreshold: 120
+    resize: 2.5
+    grayscale: false
+    thresholdotsu: true
+    thresholdinvert: true
+    repeatmode: repeatwhilefound
+    subactions:
+    - type: type
+      text: ${txt}
+      delayms: 15
+  - type: findpixel
+    name: px
+    searcharea: Prog~Area
+    targetcolor: 00ff00
+    colortolerance: 12
+    repeatmode: once
+    subactions:
+    - type: click
+      button: right
+      state: down
+  - type: foreachrow
+    name: rows
+    sources:
+    - source: list.txt
+      outputvar: line
+      isfile: true
+      skipblanklines: true
+    startrow: 2
+    endrow: ${last}
+    subactions:
+    - type: key
+      key: enter
+      state: up
+  - type: foreachcell
+    name: cells
+    cells: Prog~Area@1,1-2,3
+    subactions:
+    - type: setvariable
+      assignments:
+      - variablename: v
+        value: ${v} + 1
+  - type: prompt
+    message: Pick
+    questions:
+    - label: Where
+      variablename: where
+      kind: point
+  - type: move
+    point: Prog~Point
+    smooth: true
+    smoothlow: 0.1
+    smoothhigh: 0.3
+    smoothdelayms: 4
+  - type: savevariable
+    variablename: v
+    destination: out.txt
+    append: true
+    appendnewline: true
+  - type: focuswindow
+    processpath: /usr/bin/app
+    windowtitle: App
+    previous: true
+  - type: navigateselect
+    program: Prog
+    atlas: Grid
+    chordup:
+    - w
+    chorddown:
+    - s
+    chordleft:
+    - a
+    chordright:
+    - d
+    chordselect:
+    - space
+    chordback:
+    - escape
+    wrapedges: false
+    movecursorwithnav: false
+    smooth: true
+    passthrough: true
+    holdrepeat: true
+    selectdevice: keyboard
+    selectbutton: middle
+    selectkey: e
+    selectpressmode: hold
+    inatlas: ina
+    inrow: inr
+    incol: inc
+    incollection: incoll
+    outputref: oref
+    outputatlas: oatlas
+    outputrow: orow
+    outputcol: ocol
+    outputcollection: ocoll
+    subactions:
+    - type: navigatekey
+      name: drop
+      chord:
+      - q
+      exit: true
+      subactions:
+      - type: click
+        button: left
+        state: down
+globaldelay: 10
+keyboarddelay: 20
+mousedelay: 30
+hotkey:
+- ctrl
+- shift
+- f1
+hotkey_trigger: release
+tags:
+- demo
+variables:
+- name: n
+  type: number
+  initialvalue: '2'
+  description: count
