@@ -335,40 +335,25 @@ pub(crate) fn show_icon_picker_grid(
 ) -> Option<&'static str> {
     const CELL: f32 = 32.0;
 
-    // Search row: `desired_width(INFINITY)` fills leftover space without an
-    // absolute min_width (absolute widths + item_spacing ratchet the parent).
-    // Always use the same widget tree (clear eraser + TextEdit) so the field
-    // keeps focus when the query goes empty ↔ non-empty.
-    ui.horizontal(|ui| {
-        ui.label(egui_phosphor::regular::MAGNIFYING_GLASS)
-            .on_hover_text("Search");
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            if ui
-                .add_enabled_ui(!search.is_empty(), |ui| {
-                    ui.add(crate::widgets::Button::clear("Clear search"))
-                        .clicked()
-                })
-                .inner
-            {
-                search.clear();
-            }
-            ui.add(
-                crate::widgets::TextEdit::singleline(search)
-                    .width(crate::widgets::TextWidth::Fixed(f32::INFINITY))
-                    .hint("e.g. play, lightning, mouse"),
-            );
-        });
-    });
+    // Stable id: the eraser appears with the first character and would
+    // otherwise shift the field's auto id and drop keyboard focus.
+    crate::widgets::search_field(
+        ui,
+        search,
+        crate::widgets::SearchFieldOpts {
+            hint: "e.g. play, lightning, mouse",
+            focus_id: None,
+            clearable: true,
+            stable_id: Some(ui.id().with("icon_picker_search")),
+            trailing: None,
+        },
+    );
 
-    let query = search.trim().to_ascii_lowercase();
-    let icons: Vec<&OverlayIcon> = if query.is_empty() {
-        catalog().iter().collect()
-    } else {
-        catalog()
-            .iter()
-            .filter(|i| i.id.contains(&query) || i.label.to_ascii_lowercase().contains(&query))
-            .collect()
-    };
+    let query = search.trim();
+    let icons: Vec<&OverlayIcon> = catalog()
+        .iter()
+        .filter(|i| crate::text::fuzzy_any(query, [i.id, i.label]))
+        .collect();
 
     ui.weak(format!("{} icons", icons.len()));
     if icons.is_empty() && !query.is_empty() {
