@@ -135,14 +135,13 @@ impl SettingsUi {
         if rows.shows(&SETTING_MONO_SIZE) {
             ui.horizontal(|ui| {
                 ui.label("Code font size:").on_hover_text(ht::SET_MONO_SIZE);
-                if dirty_num_reset(
+                if rows.num_reset(
                     ui,
                     &mut self.settings.ui.mono_font_size,
                     0,
                     ht::SET_MONO_SIZE,
                     |e| e.range(0..=40).speed(1),
                 ) {
-                    rows.mark_dirty();
                     Self::apply_appearance(ctx, &self.settings);
                 }
             });
@@ -150,25 +149,23 @@ impl SettingsUi {
         }
 
         rows.labeled(ui, &SETTING_FONT_SIZE, "Font size:", None, |ui, rows| {
-            if dirty_num_reset(
+            if rows.num_reset(
                 ui,
                 &mut self.settings.ui.ui_font_size,
                 DEFAULT_UI_FONT_SIZE,
                 ht::SET_FONT_SIZE,
                 |e| e.range(10..=28).speed(1),
             ) {
-                rows.mark_dirty();
                 Self::apply_appearance(ctx, &self.settings);
             }
         });
 
         rows.labeled(ui, &SETTING_UI_SCALE, "UI scale:", None, |ui, rows| {
-            if dirty_num(ui, &mut self.settings.ui.ui_scale, ht::SET_UI_SCALE, |e| {
+            if rows.num(ui, &mut self.settings.ui.ui_scale, ht::SET_UI_SCALE, |e| {
                 e.range(MIN_UI_SCALE..=MAX_UI_SCALE)
                     .speed(0.1)
                     .fixed_decimals(1)
             }) {
-                rows.mark_dirty();
                 self.ui_scale_apply_pending = true;
             }
             if settings_reset_btn(ui, "Reset to default").clicked() {

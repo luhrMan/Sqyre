@@ -65,22 +65,16 @@ impl SettingsUi {
 
     fn draw_backup(&mut self, ui: &mut egui::Ui, rows: &mut SettingsRows<'_>) {
         if rows.shows(&DATA_BACKUP) {
-            if ui
-                .add(
-                    crate::widgets::Checkbox::new(
-                        &mut self.settings.data.backup_enabled,
-                        "Automatic backups",
-                    )
-                    .tip(ht::SET_AUTO_BACKUP),
-                )
-                .changed()
-            {
-                rows.mark_dirty();
-            }
+            rows.check(
+                ui,
+                &mut self.settings.data.backup_enabled,
+                "Automatic backups",
+                ht::SET_AUTO_BACKUP,
+            );
 
             ui.horizontal(|ui| {
                 ui.label("Interval (hours):");
-                if dirty_num_reset(
+                rows.num_reset(
                     ui,
                     &mut self.settings.data.backup_interval_hours,
                     DEFAULT_BACKUP_INTERVAL_HOURS,
@@ -89,22 +83,18 @@ impl SettingsUi {
                         d.range(MIN_BACKUP_INTERVAL_HOURS..=MAX_BACKUP_INTERVAL_HOURS)
                             .speed(1)
                     },
-                ) {
-                    rows.mark_dirty();
-                }
+                );
             });
 
             ui.horizontal(|ui| {
                 ui.label("Keep at most:");
-                if dirty_num_reset(
+                rows.num_reset(
                     ui,
                     &mut self.settings.data.backup_max_keep,
                     DEFAULT_BACKUP_MAX_KEEP,
                     ht::SET_BACKUP_KEEP,
                     |d| d.range(MIN_BACKUP_MAX_KEEP..=MAX_BACKUP_MAX_KEEP).speed(1),
-                ) {
-                    rows.mark_dirty();
-                }
+                );
             });
         }
 

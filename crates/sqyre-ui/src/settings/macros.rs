@@ -100,8 +100,8 @@ impl SettingsUi {
         );
 
         rows.advanced(ui, |ui, rows| {
-            rows.row(&SETTING_CLICK_FLASH_MS, || {
-                dirty_labeled_num(
+            if rows.shows(&SETTING_CLICK_FLASH_MS) {
+                rows.labeled_num(
                     ui,
                     &mut self.settings.runtime.click_flash_ms,
                     "Click marker stays visible for:",
@@ -113,11 +113,11 @@ impl SettingsUi {
                         .speed(50)
                         .suffix(" ms")
                     },
-                )
-            });
+                );
+            }
 
-            rows.row(&SETTING_WHILE_BUDGET, || {
-                dirty_labeled_num(
+            if rows.shows(&SETTING_WHILE_BUDGET) {
+                rows.labeled_num(
                     ui,
                     &mut self.settings.runtime.while_max_iterations,
                     "Stop endless loops after:",
@@ -130,11 +130,11 @@ impl SettingsUi {
                         .speed(1000)
                         .suffix(" iterations")
                     },
-                )
-            });
+                );
+            }
 
-            rows.row(&SETTING_RUN_MACRO_DEPTH, || {
-                dirty_labeled_num(
+            if rows.shows(&SETTING_RUN_MACRO_DEPTH) {
+                rows.labeled_num(
                     ui,
                     &mut self.settings.runtime.run_macro_max_depth,
                     "Limit nested Run Macro calls:",
@@ -146,8 +146,8 @@ impl SettingsUi {
                         )
                         .speed(1)
                     },
-                )
-            });
+                );
+            }
         });
     }
 
@@ -162,7 +162,7 @@ impl SettingsUi {
         );
 
         rows.advanced(ui, |ui, rows| {
-            if dirty_labeled_num(
+            rows.labeled_num(
                 ui,
                 &mut self.settings.runtime.record_wait_threshold_ms,
                 "Write a Wait after a pause of:",
@@ -175,10 +175,8 @@ impl SettingsUi {
                     .speed(5)
                     .suffix(" ms")
                 },
-            ) {
-                rows.mark_dirty();
-            }
-            if dirty_labeled_num(
+            );
+            rows.labeled_num(
                 ui,
                 &mut self.settings.runtime.record_move_min_distance,
                 "Drop mouse moves shorter than:",
@@ -191,10 +189,8 @@ impl SettingsUi {
                     .speed(1)
                     .suffix(" px")
                 },
-            ) {
-                rows.mark_dirty();
-            }
-            if dirty_labeled_num(
+            );
+            rows.labeled_num(
                 ui,
                 &mut self.settings.runtime.record_tap_max_ms,
                 "Clicks held longer than this become down/up:",
@@ -206,10 +202,8 @@ impl SettingsUi {
                     .speed(10)
                     .suffix(" ms")
                 },
-            ) {
-                rows.mark_dirty();
-            }
-            if dirty_labeled_num(
+            );
+            rows.labeled_num(
                 ui,
                 &mut self.settings.runtime.record_snap_point_px,
                 "Snap recorded points to saved points within:",
@@ -222,9 +216,7 @@ impl SettingsUi {
                     .speed(1)
                     .suffix(" px")
                 },
-            ) {
-                rows.mark_dirty();
-            }
+            );
         });
     }
 
@@ -348,23 +340,19 @@ impl SettingsUi {
             "New macro delays — key:",
             Some(ht::SET_DEFAULT_DELAYS),
             |ui, rows| {
-                if dirty_num(
+                rows.num(
                     ui,
                     &mut self.settings.runtime.default_keyboard_delay_ms,
                     ht::SET_DEFAULT_DELAYS,
                     |d| d.range(0..=60_000).speed(5).suffix(" ms"),
-                ) {
-                    rows.mark_dirty();
-                }
+                );
                 ui.label("mouse:");
-                if dirty_num(
+                rows.num(
                     ui,
                     &mut self.settings.runtime.default_mouse_delay_ms,
                     ht::SET_DEFAULT_DELAYS,
                     |d| d.range(0..=60_000).speed(5).suffix(" ms"),
-                ) {
-                    rows.mark_dirty();
-                }
+                );
             },
         );
 
@@ -374,7 +362,7 @@ impl SettingsUi {
             "Logged search images capped at:",
             None,
             |ui, rows| {
-                if dirty_num(
+                rows.num(
                     ui,
                     &mut self.settings.runtime.log_image_max_edge,
                     ht::SET_LOG_IMAGE_EDGE,
@@ -386,9 +374,7 @@ impl SettingsUi {
                         .speed(32)
                         .suffix(" px")
                     },
-                ) {
-                    rows.mark_dirty();
-                }
+                );
             },
         );
 
@@ -427,14 +413,12 @@ impl SettingsUi {
         rows.advanced(ui, |ui, rows| {
             ui.horizontal(|ui| {
                 ui.label("Ignore nearby duplicate image matches:");
-                if dirty_num(
+                rows.num(
                     ui,
                     &mut self.settings.runtime.image_search_close_matches_distance,
                     ht::SET_DEDUP_PX,
                     |d| d.range(0..=100).speed(1).suffix(" px"),
-                ) {
-                    rows.mark_dirty();
-                }
+                );
             });
         });
     }

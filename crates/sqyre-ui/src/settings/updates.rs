@@ -40,8 +40,8 @@ impl SettingsUi {
             ht::SET_UPDATE_CHECK,
         );
 
-        rows.row(&SETTING_UPDATE_INTERVAL, || {
-            let changed = dirty_labeled_num(
+        if rows.shows(&SETTING_UPDATE_INTERVAL) {
+            rows.labeled_num(
                 ui,
                 &mut self.settings.data.update_check_interval_hours,
                 "Check for updates every:",
@@ -56,8 +56,7 @@ impl SettingsUi {
                 },
             );
             ui.label(crate::text::caption("0 hours checks once per launch."));
-            changed
-        });
+        }
 
         rows.checkbox(
             ui,

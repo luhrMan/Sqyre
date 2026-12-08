@@ -24,20 +24,16 @@ settings_section! {
 impl SettingsUi {
     fn draw_general(&mut self, cx: &mut SectionCx<'_, '_>) {
         let (ui, rows) = (&mut *cx.ui, &mut *cx.rows);
-        rows.row(&SETTING_LOG_META, || {
-            let mut changed = false;
+        if rows.shows(&SETTING_LOG_META) {
             ui.horizontal(|ui| {
-                changed |= ui
-                    .add(
-                        crate::widgets::Checkbox::new(
-                            &mut self.settings.runtime.save_meta_images,
-                            "Log Meta Images",
-                        )
-                        .tip(crate::help::SETTING_LOG_META),
-                    )
-                    .changed();
+                rows.check(
+                    ui,
+                    &mut self.settings.runtime.save_meta_images,
+                    "Log Meta Images",
+                    crate::help::SETTING_LOG_META,
+                );
                 ui.label("Keep at most:");
-                changed |= dirty_num(
+                rows.num(
                     ui,
                     &mut self.settings.runtime.action_log_max_entries,
                     ht::SET_LOG_CAP,
@@ -51,28 +47,25 @@ impl SettingsUi {
                     },
                 );
             });
-            changed
-        });
+        }
 
-        rows.row(&SETTING_WORKER_THREADS, || {
-                let max = sqyre_persist::available_worker_threads();
-                let tip = format!(
+        if rows.shows(&SETTING_WORKER_THREADS) {
+            let max = sqyre_persist::available_worker_threads();
+            let tip = format!(
                     "How many CPU threads Sqyre may use for image search, find pixel, and capture conversion (1–{max} on this machine). Default is {} (16 or fewer). Restart Sqyre after changing.",
                     sqyre_persist::default_worker_threads()
                 );
-                let mut changed = false;
-                ui.horizontal(|ui| {
-                    ui.label("CPU threads for image work:");
-                    changed = dirty_num(ui, &mut self.settings.runtime.worker_threads, &tip, |e| {
-                        e.range(sqyre_persist::MIN_WORKER_THREADS..=max).speed(1)
-                    });
-                    ui.label(format!("of {max}"));
+            ui.horizontal(|ui| {
+                ui.label("CPU threads for image work:");
+                rows.num(ui, &mut self.settings.runtime.worker_threads, &tip, |e| {
+                    e.range(sqyre_persist::MIN_WORKER_THREADS..=max).speed(1)
                 });
-                ui.label(
-                    crate::text::caption("Restart Sqyre for a new thread count to take effect."),
-                );
-                changed
+                ui.label(format!("of {max}"));
             });
+            ui.label(crate::text::caption(
+                "Restart Sqyre for a new thread count to take effect.",
+            ));
+        }
 
         rows.checkbox(
             ui,
@@ -120,20 +113,16 @@ impl SettingsUi {
             "Write diagnostic log (diag.log)",
             ht::SET_DIAG_LOG,
         );
-        rows.row(&SETTING_MEMORY_LOG, || {
-            let mut changed = false;
+        if rows.shows(&SETTING_MEMORY_LOG) {
             ui.horizontal(|ui| {
-                changed |= ui
-                    .add(
-                        crate::widgets::Checkbox::new(
-                            &mut self.settings.runtime.memory_logging,
-                            "Sample memory (mem.log)",
-                        )
-                        .tip(ht::SET_MEM_LOG),
-                    )
-                    .changed();
+                rows.check(
+                    ui,
+                    &mut self.settings.runtime.memory_logging,
+                    "Sample memory (mem.log)",
+                    ht::SET_MEM_LOG,
+                );
                 ui.label("every");
-                changed |= dirty_num(
+                rows.num(
                     ui,
                     &mut self.settings.runtime.memory_logging_interval_ms,
                     ht::SET_MEM_INTERVAL,
@@ -147,7 +136,6 @@ impl SettingsUi {
                     },
                 );
             });
-            changed
-        });
+        }
     }
 }

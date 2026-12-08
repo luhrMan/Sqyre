@@ -223,14 +223,7 @@ impl<'q> SettingsRows<'q> {
         visible
     }
 
-    /// Paint `row` when it shows; `paint` returns whether a value changed.
-    pub(crate) fn row(&mut self, row: &SettingRow, paint: impl FnOnce() -> bool) {
-        if self.shows(row) && paint() {
-            self.dirty = true;
-        }
-    }
-
-    /// A labeled on/off row.
+    /// A labeled on/off row, painted when `row` shows. True when toggled.
     pub(crate) fn checkbox(
         &mut self,
         ui: &mut egui::Ui,
@@ -239,14 +232,77 @@ impl<'q> SettingsRows<'q> {
         label: &str,
         tip: &str,
     ) -> bool {
-        let mut changed = false;
-        self.row(row, || {
-            changed = ui
-                .add(crate::widgets::Checkbox::new(value, label).tip(tip))
-                .changed();
-            changed
-        });
+        self.shows(row) && self.check(ui, value, label, tip)
+    }
+
+    /// An on/off control inside a row the caller already showed. True when
+    /// toggled.
+    pub(crate) fn check(
+        &mut self,
+        ui: &mut egui::Ui,
+        value: &mut bool,
+        label: &str,
+        tip: &str,
+    ) -> bool {
+        let changed = ui
+            .add(crate::widgets::Checkbox::new(value, label).tip(tip))
+            .changed();
+        self.dirty |= changed;
         changed
+    }
+
+    /// A numeric entry for `value`. True when it changed.
+    pub(crate) fn num<Num: egui::emath::Numeric>(
+        &mut self,
+        ui: &mut egui::Ui,
+        value: &mut Num,
+        tip: &str,
+        configure: impl FnOnce(crate::widgets::NumEntry<'_, Num>) -> crate::widgets::NumEntry<'_, Num>,
+    ) -> bool {
+        let mut v = *value;
+        let changed = ui
+            .add(configure(crate::widgets::num_entry(&mut v)).tip(tip))
+            .changed();
+        if changed {
+            *value = v;
+        }
+        self.dirty |= changed;
+        changed
+    }
+
+    /// [`Self::num`] followed by a Reset that restores `default`. True when
+    /// either changed `value`.
+    pub(crate) fn num_reset<Num: egui::emath::Numeric>(
+        &mut self,
+        ui: &mut egui::Ui,
+        value: &mut Num,
+        default: Num,
+        tip: &str,
+        configure: impl FnOnce(crate::widgets::NumEntry<'_, Num>) -> crate::widgets::NumEntry<'_, Num>,
+    ) -> bool {
+        let mut changed = self.num(ui, value, tip, configure);
+        if super::common::settings_reset_btn(ui, "Reset to default").clicked() {
+            *value = default;
+            self.dirty = true;
+            changed = true;
+        }
+        changed
+    }
+
+    /// `label` then [`Self::num`] on one line. True when `value` changed.
+    pub(crate) fn labeled_num<Num: egui::emath::Numeric>(
+        &mut self,
+        ui: &mut egui::Ui,
+        value: &mut Num,
+        label: &str,
+        tip: &str,
+        configure: impl FnOnce(crate::widgets::NumEntry<'_, Num>) -> crate::widgets::NumEntry<'_, Num>,
+    ) -> bool {
+        ui.horizontal(|ui| {
+            ui.label(label);
+            self.num(ui, value, tip, configure)
+        })
+        .inner
     }
 
     /// A `label` followed by its controls on one line, painted when `row`
@@ -272,6 +328,7 @@ impl<'q> SettingsRows<'q> {
         });
     }
 
+    /// A value changed outside the helpers above (combo, color, button).
     pub(crate) fn mark_dirty(&mut self) {
         self.dirty = true;
     }
