@@ -24,6 +24,8 @@ pub enum PromptBuilderOutcome {
     None,
     /// Decoded + validated macro ready for transactional insert.
     ImportMacro(Box<Macro>),
+    /// Esc: show the macro tree again.
+    Close,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -44,7 +46,6 @@ pub(crate) struct Suggestion {
 
 #[derive(Debug, Default)]
 pub struct MacroPromptBuilderUi {
-    pub open: bool,
     nl_draft: String,
     generated_prompt: String,
     import_yaml: String,
@@ -52,32 +53,24 @@ pub struct MacroPromptBuilderUi {
 }
 
 impl MacroPromptBuilderUi {
-    pub fn is_open(&self) -> bool {
-        self.open
-    }
-
-    pub fn open_builder(&mut self) {
-        self.open = true;
+    /// Fresh status for a new session (the shell shows the builder).
+    pub fn start(&mut self) {
         self.status.clear();
     }
 
-    /// Paint the builder. Returns a macro ready to import when the user confirms.
-    /// Middle-pane host (Main central when builder open).
+    /// Paint the builder in the macro page's middle. Returns a macro ready to
+    /// import when the user confirms, or [`PromptBuilderOutcome::Close`] on Esc.
     pub fn show_in_pane(
         &mut self,
         ui: &mut egui::Ui,
         macros: &[Macro],
         catalog: CatalogView<'_>,
     ) -> PromptBuilderOutcome {
-        if !self.open {
-            return PromptBuilderOutcome::None;
-        }
         let suggestions = collect_suggestions(macros, catalog);
         let mut outcome = PromptBuilderOutcome::None;
         // Esc after fill body so an open `@` autocomplete consumes Esc first.
         if crate::widgets::consume_escape(ui) {
-            self.open = false;
-            return PromptBuilderOutcome::None;
+            return PromptBuilderOutcome::Close;
         }
         self.body(ui, macros, catalog, &suggestions, &mut outcome);
         outcome

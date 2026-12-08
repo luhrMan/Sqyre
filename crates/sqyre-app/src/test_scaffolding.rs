@@ -470,11 +470,13 @@ impl SqyreApp {
 
     pub fn open_yaml_builder_for_tests(&mut self) {
         let selected = self.workspace.macros.get(self.workspace.selected_macro);
-        self.macro_yaml_builder.open_builder(selected);
+        self.macro_yaml_builder.start(selected);
+        self.shell.macro_center = crate::app_shell::MacroCenter::YamlBuilder;
     }
 
     pub fn open_ai_builder_for_tests(&mut self) {
-        self.macro_prompt_builder.open_builder();
+        self.macro_prompt_builder.start();
+        self.shell.macro_center = crate::app_shell::MacroCenter::AiBuilder;
     }
 
     pub fn open_delay_dialog_for_tests(&mut self) {

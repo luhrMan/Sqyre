@@ -1023,8 +1023,8 @@ impl eframe::App for SqyreApp {
             window_frame::handle_borderless_resize(ui.ctx());
         }
 
-        // Modal sits above painted Sqyre chrome; skip shortcuts/palette while open.
-        if self.macro_yaml_builder.is_open() || self.macro_prompt_builder.is_open() {
+        // A builder owns the macro page middle; skip shortcuts/palette while one shows.
+        if self.shell.macro_center != app_shell::MacroCenter::MacroTree {
             return;
         }
         #[cfg(feature = "native-runtime")]

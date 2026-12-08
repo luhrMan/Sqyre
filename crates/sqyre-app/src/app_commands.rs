@@ -49,26 +49,34 @@ impl SqyreApp {
                     .open_macro_right(crate::app_shell::MacroRight::Variables);
             }
             CommandKind::OpenAiMacroBuilder => {
-                // Builders share the middle pane; only one at a time.
-                self.macro_yaml_builder.open = false;
-                self.macro_prompt_builder.open_builder();
+                self.macro_prompt_builder.start();
+                crate::app_shell::macro_page::set_center(
+                    self,
+                    crate::app_shell::MacroCenter::AiBuilder,
+                );
             }
             CommandKind::OpenYamlMacroBuilder => {
-                // Builders share the middle pane; only one at a time.
-                self.macro_prompt_builder.open = false;
                 if self
                     .run_session
                     .state
                     .running
                     .load(std::sync::atomic::Ordering::SeqCst)
                 {
+                    crate::app_shell::macro_page::set_center(
+                        self,
+                        crate::app_shell::MacroCenter::MacroTree,
+                    );
                     self.run_session.state.status.set_err(&OpError::new(
                         "Open YAML Macro Builder",
                         "a macro is running.",
                     ));
                 } else {
                     let selected = self.workspace.macros.get(self.workspace.selected_macro);
-                    self.macro_yaml_builder.open_builder(selected);
+                    self.macro_yaml_builder.start(selected);
+                    crate::app_shell::macro_page::set_center(
+                        self,
+                        crate::app_shell::MacroCenter::YamlBuilder,
+                    );
                 }
             }
             CommandKind::ShowMacroList => {

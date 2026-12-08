@@ -89,13 +89,11 @@ pub fn show_meta_and_hotkey(app: &mut SqyreApp) -> bool {
 
 /// Builder triggers + Macro tree in the macro page's left panel.
 pub fn paint_builder_buttons(app: &mut SqyreApp, ui: &mut egui::Ui) {
-    let tree_shown = crate::app_shell::macro_page::macro_center(app)
-        == crate::app_shell::macro_page::MacroCenter::MacroTree;
+    let tree_shown = app.shell.macro_center == crate::app_shell::MacroCenter::MacroTree;
     match sqyre_ui::toolbar::paint_builder_buttons(ui, tree_shown) {
         Some(BuilderIntent::Command(kind)) => app.run_command(ui.ctx(), kind),
         Some(BuilderIntent::ShowTree) => {
-            app.macro_prompt_builder.open = false;
-            app.macro_yaml_builder.open = false;
+            crate::app_shell::macro_page::set_center(app, crate::app_shell::MacroCenter::MacroTree)
         }
         None => {}
     }

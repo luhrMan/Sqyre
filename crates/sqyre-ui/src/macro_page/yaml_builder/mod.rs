@@ -37,6 +37,8 @@ pub enum YamlBuilderOutcome {
     ApplyMacro(Box<Macro>),
     /// Insert as a new uniquely-named macro.
     ImportMacro(Box<Macro>),
+    /// Esc: show the macro tree again (the draft is saved).
+    Close,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -107,7 +109,6 @@ enum DraftChoice {
 
 #[derive(Debug)]
 pub struct MacroYamlBuilderUi {
-    pub open: bool,
     /// Frozen selection name for this modal session.
     bound_name: Option<String>,
     base_yaml: String,
@@ -135,7 +136,6 @@ impl MacroYamlBuilderUi {
             MacroYamlBuilderDrafts::default()
         });
         Self {
-            open: false,
             bound_name: None,
             base_yaml: String::new(),
             yaml: String::new(),
@@ -150,13 +150,9 @@ impl MacroYamlBuilderUi {
         }
     }
 
-    pub fn is_open(&self) -> bool {
-        self.open
-    }
-
-    /// Open bound to the selected macro (or a blank skeleton).
-    pub fn open_builder(&mut self, selected: Option<&Macro>) {
-        self.open = true;
+    /// Start a session bound to the selected macro (or a blank skeleton); the
+    /// shell shows the builder.
+    pub fn start(&mut self, selected: Option<&Macro>) {
         self.status.clear();
         self.draft_choice = DraftChoice::None;
         self.stale_draft = None;
@@ -195,6 +191,13 @@ impl MacroYamlBuilderUi {
 
     fn is_dirty(&self) -> bool {
         self.yaml != self.base_yaml
+    }
+
+    /// Save the draft now when it has unsaved edits (leaving the builder).
+    pub fn save_draft(&mut self) {
+        if self.is_dirty() || self.dirty_since.is_some() {
+            self.persist_draft_now();
+        }
     }
 
     fn persist_draft_now(&mut self) {
@@ -254,7 +257,8 @@ impl MacroYamlBuilderUi {
         }
     }
 
-    /// Paint in the Main middle pane (not a floating modal).
+    /// Paint in the macro page's middle. [`YamlBuilderOutcome::Close`] on Esc
+    /// (after saving the draft).
     pub fn show_in_pane(
         &mut self,
         ui: &mut egui::Ui,
@@ -264,13 +268,6 @@ impl MacroYamlBuilderUi {
     ) -> YamlBuilderOutcome {
         let ctx = ui.ctx().clone();
         let now = ctx.input(|i| i.time);
-        if !self.open {
-            if self.dirty_since.is_some() {
-                self.maybe_persist(now, true);
-            }
-            return YamlBuilderOutcome::None;
-        }
-
         let mut outcome = YamlBuilderOutcome::None;
         let mut request_close = false;
         self.body(
@@ -283,16 +280,17 @@ impl MacroYamlBuilderUi {
         );
 
         if request_close {
-            self.open = false;
-        }
-        if !self.open {
             self.maybe_persist(now, true);
-        } else {
-            self.maybe_persist(now, false);
-            self.maybe_validate(now);
-            if self.validate_since.is_some() || self.dirty_since.is_some() {
-                ctx.request_repaint_after(std::time::Duration::from_millis(100));
+            // An Apply / Import clicked in the same frame wins over Esc.
+            if matches!(outcome, YamlBuilderOutcome::None) {
+                return YamlBuilderOutcome::Close;
             }
+            return outcome;
+        }
+        self.maybe_persist(now, false);
+        self.maybe_validate(now);
+        if self.validate_since.is_some() || self.dirty_since.is_some() {
+            ctx.request_repaint_after(std::time::Duration::from_millis(100));
         }
         outcome
     }
@@ -485,13 +483,16 @@ impl MacroYamlBuilderUi {
         self.status.set_ok(format!("Imported \"{name}\"."));
     }
 
-    pub fn on_macro_deleted(&mut self, name: &str) {
+    /// Drop `name`'s draft. True when the builder was bound to it (show the
+    /// macro tree instead).
+    pub fn on_macro_deleted(&mut self, name: &str) -> bool {
         self.drafts.remove(name);
         let _ = self.drafts.save_default();
-        if self.bound_name.as_deref() == Some(name) {
-            self.open = false;
+        let bound = self.bound_name.as_deref() == Some(name);
+        if bound {
             self.bound_name = None;
         }
+        bound
     }
 
     pub fn on_macro_renamed(&mut self, old: &str, new: &str) {

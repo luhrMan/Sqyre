@@ -3,7 +3,7 @@
 use eframe::egui;
 use std::sync::atomic::Ordering;
 
-use super::MacroRight;
+use super::{MacroCenter, MacroRight};
 use crate::SqyreApp;
 use sqyre_persist::CatalogView;
 use sqyre_ui::layout::{PageExit, PanelSlots, ShellPage};
@@ -22,7 +22,7 @@ impl ShellPage<SqyreApp> for MacroPageShell {
         crate::app_shell::toolbar::app_top_row1_macro(app, ui);
     }
     fn status<'s>(&self, app: &'s SqyreApp) -> Option<&'s StatusBanner> {
-        match macro_center(app) {
+        match app.shell.macro_center {
             MacroCenter::MacroTree => None,
             MacroCenter::AiBuilder => Some(&app.macro_prompt_builder.status),
             MacroCenter::YamlBuilder => Some(&app.macro_yaml_builder.status),
@@ -226,22 +226,13 @@ pub fn prepare_right(app: &mut SqyreApp) {
     }
 }
 
-/// Which middle surface is active on the macro page.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum MacroCenter {
-    MacroTree,
-    AiBuilder,
-    YamlBuilder,
-}
-
-pub fn macro_center(app: &SqyreApp) -> MacroCenter {
-    if app.macro_prompt_builder.open {
-        MacroCenter::AiBuilder
-    } else if app.macro_yaml_builder.open {
-        MacroCenter::YamlBuilder
-    } else {
-        MacroCenter::MacroTree
+/// Show `center` in the macro page's middle; leaving the YAML builder saves
+/// its draft.
+pub fn set_center(app: &mut SqyreApp, center: MacroCenter) {
+    if app.shell.macro_center == MacroCenter::YamlBuilder && center != MacroCenter::YamlBuilder {
+        app.macro_yaml_builder.save_draft();
     }
+    app.shell.macro_center = center;
 }
 
 fn render_ai_builder(app: &mut SqyreApp, ui: &mut egui::Ui) {
@@ -252,6 +243,9 @@ fn render_ai_builder(app: &mut SqyreApp, ui: &mut egui::Ui) {
     {
         sqyre_ui::macro_page::prompt_builder::PromptBuilderOutcome::ImportMacro(macro_) => {
             app.import_macro_from_prompt_builder(*macro_);
+        }
+        sqyre_ui::macro_page::prompt_builder::PromptBuilderOutcome::Close => {
+            set_center(app, MacroCenter::MacroTree);
         }
         sqyre_ui::macro_page::prompt_builder::PromptBuilderOutcome::None => {}
     }
@@ -270,6 +264,10 @@ fn render_yaml_builder(app: &mut SqyreApp, ui: &mut egui::Ui) {
         sqyre_ui::macro_page::yaml_builder::YamlBuilderOutcome::ImportMacro(macro_) => {
             app.import_macro_from_yaml_builder(*macro_);
         }
+        // The builder saved its draft before closing.
+        sqyre_ui::macro_page::yaml_builder::YamlBuilderOutcome::Close => {
+            app.shell.macro_center = MacroCenter::MacroTree;
+        }
         sqyre_ui::macro_page::yaml_builder::YamlBuilderOutcome::None => {}
     }
 }
@@ -277,7 +275,7 @@ fn render_yaml_builder(app: &mut SqyreApp, ui: &mut egui::Ui) {
 pub fn central(app: &mut SqyreApp, ui: &mut egui::Ui) {
     // Macro tree, AI Macro Builder, and YAML Macro Builder share one pane and
     // are interchangeable; only one surface is active.
-    match macro_center(app) {
+    match app.shell.macro_center {
         MacroCenter::MacroTree => {}
         MacroCenter::AiBuilder => {
             render_ai_builder(app, ui);
@@ -326,8 +324,6 @@ mod tests {
     fn macro_page_central_has_no_macros_button() {
         // The "Macros" button was removed; right-panel collapse toggle does it.
         let mut app = crate::SqyreApp::for_tests();
-        app.macro_prompt_builder.open = false;
-        app.macro_yaml_builder.open = false;
         let ctx = egui::Context::default();
         sqyre_ui::theme::install_fonts(&ctx, Default::default());
         sqyre_ui::theme::apply(&ctx);
@@ -350,12 +346,41 @@ mod tests {
         );
     }
 
+    /// Esc in the AI or YAML builder shows the macro tree again.
+    #[test]
+    fn escape_in_a_builder_returns_to_the_macro_tree() {
+        for open in [
+            crate::SqyreApp::open_ai_builder_for_tests as fn(&mut crate::SqyreApp),
+            crate::SqyreApp::open_yaml_builder_for_tests,
+        ] {
+            let mut app = crate::SqyreApp::for_tests();
+            open(&mut app);
+            assert_ne!(app.shell.macro_center, MacroCenter::MacroTree);
+            let ctx = egui::Context::default();
+            let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(900.0, 600.0));
+            let mut out = ctx.run_ui(
+                egui::RawInput {
+                    screen_rect: Some(screen),
+                    events: vec![egui::Event::Key {
+                        key: egui::Key::Escape,
+                        physical_key: None,
+                        pressed: true,
+                        repeat: false,
+                        modifiers: egui::Modifiers::NONE,
+                    }],
+                    ..Default::default()
+                },
+                |ui| central(&mut app, ui),
+            );
+            out.textures_delta.clear();
+            assert_eq!(app.shell.macro_center, MacroCenter::MacroTree);
+        }
+    }
+
     #[test]
     fn macro_tree_central_does_not_paint_floating_footer() {
         let mut app = crate::SqyreApp::for_tests();
         assert!(!app.workspace.macros.is_empty());
-        app.macro_prompt_builder.open = false;
-        app.macro_yaml_builder.open = false;
 
         let ctx = egui::Context::default();
         sqyre_ui::theme::install_fonts(&ctx, Default::default());

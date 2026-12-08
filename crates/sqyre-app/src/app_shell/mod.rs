@@ -49,11 +49,22 @@ pub enum MacroRight {
     Variables,
 }
 
-/// Collapse + which macro-page right payload is showing.
+/// Macro-page middle surface (mutually exclusive).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum MacroCenter {
+    #[default]
+    MacroTree,
+    AiBuilder,
+    YamlBuilder,
+}
+
+/// Collapse + which macro-page right payload and middle surface are showing.
 #[derive(Debug, Clone)]
 pub struct AppShell {
     pub page: Page,
     pub macro_right: MacroRight,
+    /// Set through [`macro_page::set_center`] (it saves the YAML draft on leave).
+    pub macro_center: MacroCenter,
     pub left_open: bool,
     /// Right-panel open state, shared across Macro / Data Editor (Settings has no right panel).
     pub right_open: bool,
@@ -64,6 +75,7 @@ impl Default for AppShell {
         Self {
             page: Page::MacroPage,
             macro_right: MacroRight::MacroList,
+            macro_center: MacroCenter::MacroTree,
             left_open: true,
             right_open: true,
         }
@@ -242,8 +254,7 @@ pub fn show_panels(app: &mut crate::SqyreApp, ui: &mut egui::Ui) {
     }
     if let Some(target) = page_clicked {
         if target == Page::MacroPage {
-            app.macro_prompt_builder.open = false;
-            app.macro_yaml_builder.open = false;
+            macro_page::set_center(app, MacroCenter::MacroTree);
         }
         app.shell.navigate_to(target);
     }

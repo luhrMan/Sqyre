@@ -66,8 +66,7 @@ fn tree_modal_open(app: &SqyreApp) -> bool {
         || app.macro_record.is_open()
         || app.command_palette.is_open()
         || app.add_action_picker.open
-        || app.macro_yaml_builder.is_open()
-        || app.macro_prompt_builder.is_open()
+        || app.shell.macro_center != crate::app_shell::MacroCenter::MacroTree
         || intro
 }
 

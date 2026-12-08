@@ -377,7 +377,11 @@ impl SqyreApp {
         if self.finish_library_edit(result) != Some(true) {
             return;
         }
-        self.macro_yaml_builder.on_macro_deleted(name);
+        if self.macro_yaml_builder.on_macro_deleted(name)
+            && self.shell.macro_center == crate::app_shell::MacroCenter::YamlBuilder
+        {
+            self.shell.macro_center = crate::app_shell::MacroCenter::MacroTree;
+        }
         self.play_ui_delete_sound();
     }
 
