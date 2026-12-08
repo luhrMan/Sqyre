@@ -2,8 +2,6 @@
 //!
 //! Leaf module so tree/wire_schema import types here instead of through `action/mod.rs`.
 
-#[path = "action_serde.rs"]
-mod action_serde;
 #[path = "blank.rs"]
 mod blank;
 #[path = "children.rs"]
@@ -735,6 +733,34 @@ pub(crate) fn default_loop_count() -> ScalarValue {
     ScalarValue::Int(1)
 }
 
+fn is_default_wait_mode(v: &WaitMode) -> bool {
+    *v == WaitMode::Timed
+}
+
+fn default_smooth_low() -> f64 {
+    DEFAULT_SMOOTH_LOW
+}
+
+fn default_smooth_high() -> f64 {
+    DEFAULT_SMOOTH_HIGH
+}
+
+fn default_smooth_delay() -> i32 {
+    DEFAULT_SMOOTH_DELAY_MS
+}
+
+fn is_default_smooth_low(v: &f64) -> bool {
+    (*v - DEFAULT_SMOOTH_LOW).abs() < f64::EPSILON
+}
+
+fn is_default_smooth_high(v: &f64) -> bool {
+    (*v - DEFAULT_SMOOTH_HIGH).abs() < f64::EPSILON
+}
+
+fn is_default_smooth_delay(v: &i32) -> bool {
+    *v == DEFAULT_SMOOTH_DELAY_MS
+}
+
 pub(crate) fn default_wait_time() -> ScalarValue {
     ScalarValue::Int(DEFAULT_WAIT_TIME_MS)
 }
@@ -938,27 +964,62 @@ pub struct MatchOrder {
 }
 
 /// Boxed payload for [`ActionKind::ImageSearch`].
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ImageSearchData {
     pub name: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub targets: Vec<String>,
     /// Catalog item tags: every item with any of these tags is searched
     /// (union with [`Self::targets`], resolved at run time).
+    #[serde(rename = "targettags", default, skip_serializing_if = "Vec::is_empty")]
     pub target_tags: Vec<String>,
+    #[serde(rename = "searcharea", default)]
     pub search_area: CoordinateRef,
+    #[serde(default)]
     pub tolerance: f64,
+    #[serde(
+        default = "default_image_blur",
+        skip_serializing_if = "is_default_image_blur"
+    )]
     pub blur: i32,
     /// Percent of the search crop used for matching (`100` = full resolution).
+    #[serde(
+        rename = "matchscalepercent",
+        default = "default_match_scale_percent",
+        skip_serializing_if = "is_default_match_scale_percent"
+    )]
     pub match_scale_percent: i32,
+    #[serde(
+        rename = "matchmethod",
+        default,
+        skip_serializing_if = "is_default_match_method"
+    )]
     pub match_method: MatchMethod,
     /// Mirror the template before matching (`None` = upright as stored).
+    #[serde(
+        rename = "planeflip",
+        default,
+        skip_serializing_if = "is_default_plane_flip"
+    )]
     pub plane_flip: crate::PlaneFlip,
     /// Primary order for matching items and for the Items grid display.
+    #[serde(
+        rename = "sortby",
+        default,
+        skip_serializing_if = "is_default_item_sort_by"
+    )]
     pub sort_by: ItemSortBy,
     /// Within-group order after [`Self::sort_by`].
+    #[serde(
+        rename = "sortthen",
+        default,
+        skip_serializing_if = "is_default_item_sort_then"
+    )]
     pub sort_then: ItemSortThen,
     /// Tag priority when sort_by is Tags.
+    #[serde(rename = "tagpriority", default, skip_serializing_if = "Vec::is_empty")]
     pub tag_priority: Vec<String>,
+    #[serde(flatten)]
     pub detection: DetectionBranch,
 }
 
@@ -983,32 +1044,69 @@ impl Default for ImageSearchData {
 }
 
 /// Boxed payload for [`ActionKind::Ocr`].
-#[derive(Debug, Clone, PartialEq, Default)]
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct OcrData {
+    #[serde(default, skip_serializing_if = "String::is_empty")]
     pub name: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
     pub target: String,
+    #[serde(rename = "searcharea", default)]
     pub search_area: CoordinateRef,
+    #[serde(
+        rename = "outputvariable",
+        default = "default_ocr_text",
+        skip_serializing_if = "is_default_ocr_text"
+    )]
     pub output_variable: String,
     /// How recognized text must relate to [`Self::target`].
+    #[serde(
+        rename = "matchmode",
+        default,
+        skip_serializing_if = "is_default_ocr_match_mode"
+    )]
     pub match_mode: crate::OcrMatchMode,
     /// Match letter-for-letter casing instead of folding to lowercase.
+    #[serde(rename = "casesensitive", default, skip_serializing_if = "is_false")]
     pub case_sensitive: bool,
+    #[serde(
+        default = "default_ocr_blur",
+        skip_serializing_if = "is_default_ocr_blur"
+    )]
     pub blur: i32,
+    #[serde(rename = "minthreshold", default, skip_serializing_if = "is_zero_i32")]
     pub min_threshold: i32,
+    #[serde(default = "default_resize", skip_serializing_if = "is_default_resize")]
     pub resize: f64,
+    #[serde(default = "default_true", skip_serializing_if = "is_true")]
     pub grayscale: bool,
+    #[serde(rename = "thresholdotsu", default, skip_serializing_if = "is_false")]
     pub threshold_otsu: bool,
+    #[serde(rename = "thresholdinvert", default, skip_serializing_if = "is_false")]
     pub threshold_invert: bool,
+    #[serde(flatten)]
     pub detection: DetectionBranch,
 }
 
 /// Boxed payload for [`ActionKind::FindPixel`].
-#[derive(Debug, Clone, PartialEq, Default)]
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct FindPixelData {
+    #[serde(default, skip_serializing_if = "String::is_empty")]
     pub name: String,
+    #[serde(rename = "searcharea", default)]
     pub search_area: CoordinateRef,
+    #[serde(
+        rename = "targetcolor",
+        default = "default_target_color",
+        skip_serializing_if = "is_default_target_color"
+    )]
     pub target_color: String,
+    #[serde(
+        rename = "colortolerance",
+        default,
+        skip_serializing_if = "is_zero_i32"
+    )]
     pub color_tolerance: i32,
+    #[serde(flatten)]
     pub detection: DetectionBranch,
 }
 
@@ -1396,88 +1494,168 @@ pub const FOREACH_CELL_BUILTIN_VARS: &[&str] = &[
     FOREACH_CELL_BUILTIN_BOTTOM,
 ];
 
-#[derive(Debug, Clone, PartialEq)]
+/// One action's behaviour and fields. Serialized internally tagged: the
+/// variant is the wire `type` key ([`ActionType::key`]), fields sit beside it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "lowercase")]
 pub enum ActionKind {
     Loop {
         name: String,
+        #[serde(default = "default_loop_count")]
         count: ScalarValue,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
         subactions: Vec<Action>,
     },
     While {
+        #[serde(flatten)]
         condition: ConditionBlock,
+        #[serde(rename = "maxiterations", default, skip_serializing_if = "is_zero_i32")]
         max_iterations: i32,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
         subactions: Vec<Action>,
     },
     Conditional {
+        #[serde(flatten)]
         condition: ConditionBlock,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
         subactions: Vec<Action>,
+        #[serde(rename = "elseactions", default, skip_serializing_if = "Vec::is_empty")]
         else_actions: Vec<Action>,
     },
     ImageSearch(Box<ImageSearchData>),
     Ocr(Box<OcrData>),
     FindPixel(Box<FindPixelData>),
     ForEachRow {
+        #[serde(default, skip_serializing_if = "String::is_empty")]
         name: String,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
         sources: Vec<ListColumn>,
+        #[serde(
+            rename = "startrow",
+            default,
+            skip_serializing_if = "ScalarValue::is_null"
+        )]
         start_row: ScalarValue,
+        #[serde(
+            rename = "endrow",
+            default,
+            skip_serializing_if = "ScalarValue::is_null"
+        )]
         end_row: ScalarValue,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
         subactions: Vec<Action>,
     },
     /// Runs nested actions once per selected search-area cell.
     ForEachCell {
+        #[serde(default, skip_serializing_if = "String::is_empty")]
         name: String,
         /// Search-area cell selection (`Program~Name@r1,c1-r2,c2` or `@r,c+r,c`).
+        #[serde(default)]
         cells: CoordinateRef,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
         subactions: Vec<Action>,
     },
     Wait {
+        #[serde(
+            rename = "waitmode",
+            default,
+            skip_serializing_if = "is_default_wait_mode"
+        )]
         mode: WaitMode,
+        #[serde(default = "default_wait_time")]
         time: ScalarValue,
+        #[serde(default, skip_serializing_if = "String::is_empty")]
         message: String,
+        #[serde(rename = "continuekey", default, skip_serializing_if = "Vec::is_empty")]
         continue_key: Vec<String>,
+        #[serde(rename = "passthrough", default, skip_serializing_if = "is_false")]
         pass_through: bool,
     },
     /// Ask the user for catalog models / text; answers are written to variables.
     Prompt {
+        #[serde(default, skip_serializing_if = "String::is_empty")]
         message: String,
+        #[serde(default = "default_prompt_questions")]
         questions: Vec<PromptQuestion>,
     },
     Move {
+        #[serde(default)]
         point: CoordinateRef,
+        #[serde(default, skip_serializing_if = "is_false")]
         smooth: bool,
+        #[serde(
+            rename = "smoothlow",
+            default = "default_smooth_low",
+            skip_serializing_if = "is_default_smooth_low"
+        )]
         smooth_low: f64,
+        #[serde(
+            rename = "smoothhigh",
+            default = "default_smooth_high",
+            skip_serializing_if = "is_default_smooth_high"
+        )]
         smooth_high: f64,
+        #[serde(
+            rename = "smoothdelayms",
+            default = "default_smooth_delay",
+            skip_serializing_if = "is_default_smooth_delay"
+        )]
         smooth_delay_ms: i32,
     },
     Click {
         button: MouseButton,
+        #[serde(default)]
         state: PressState,
     },
     Key {
         key: String,
+        #[serde(default)]
         state: PressState,
     },
     Type {
+        #[serde(default, skip_serializing_if = "String::is_empty")]
         text: String,
+        #[serde(rename = "delayms", default, skip_serializing_if = "is_zero_i32")]
         delay_ms: i32,
     },
     SetVariable {
+        #[serde(default = "default_assignments", skip_serializing_if = "Vec::is_empty")]
         assignments: Vec<VariableAssignment>,
     },
     SaveVariable {
+        #[serde(rename = "variablename")]
         variable_name: String,
+        #[serde(default, skip_serializing_if = "String::is_empty")]
         destination: String,
+        #[serde(default, skip_serializing_if = "is_false")]
         append: bool,
+        #[serde(rename = "appendnewline", default, skip_serializing_if = "is_false")]
         append_newline: bool,
     },
     FocusWindow {
+        #[serde(
+            rename = "processpath",
+            default,
+            skip_serializing_if = "String::is_empty"
+        )]
         process_path: String,
+        #[serde(
+            rename = "windowtitle",
+            default,
+            skip_serializing_if = "String::is_empty"
+        )]
         window_title: String,
         /// Focus the window that held focus before the run's last Focus Window
         /// instead of `process_path` / `window_title` (kept so the toggle can flip back).
+        #[serde(default, skip_serializing_if = "is_false")]
         previous: bool,
     },
     RunMacro {
+        #[serde(
+            rename = "macroname",
+            default,
+            skip_serializing_if = "String::is_empty"
+        )]
         macro_name: String,
     },
     /// Interactive grid navigator. Built-in chords move / select / back; each
@@ -1485,10 +1663,14 @@ pub enum ActionKind {
     NavigateSelect(Box<NavigateSelectData>),
     /// User-defined key branch under [`ActionKind::NavigateSelect`].
     NavigateKey {
+        #[serde(default, skip_serializing_if = "String::is_empty")]
         name: String,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
         chord: Vec<String>,
         /// When true, leave the parent Navigate Select after children finish.
+        #[serde(default, skip_serializing_if = "is_false")]
         exit: bool,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
         subactions: Vec<Action>,
     },
     LoopJump {

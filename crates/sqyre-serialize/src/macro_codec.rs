@@ -1,8 +1,8 @@
 //! Macro ↔ YAML map / string.
 
-use crate::{check_yaml_nesting_depth, validate_action_type_keys, Result, SerializeError};
+use crate::{check_yaml_nesting_depth, Result, SerializeError};
 use serde_yaml::{Mapping, Value};
-use sqyre_domain::{ActionId, ActionKind, Macro};
+use sqyre_domain::{ActionId, ActionKind, Macro, ScalarValue};
 
 /// Decode a macro from a YAML mapping.
 pub fn decode_macro_from_map(data: &Value) -> Result<Macro> {
@@ -15,15 +15,16 @@ pub fn decode_macro_from_map(data: &Value) -> Result<Macro> {
         .and_then(|v| v.as_str())
         .unwrap_or("")
         .to_string();
-    if let Some(root) = raw.get(Value::String("root".into())) {
-        validate_action_type_keys(root)?;
-    }
     let mut macro_: Macro = serde_yaml::from_value(Value::Mapping(raw.clone()))?;
     if macro_.name.is_empty() && !name_hint.is_empty() {
         macro_.name = name_hint;
     }
-    if matches!(&macro_.root.kind, ActionKind::Loop { name, .. } if name == "root") {
-        macro_.root.id = ActionId::root();
+    // The macro root loop runs its children once, whatever the file says.
+    if let ActionKind::Loop { name, count, .. } = &mut macro_.root.kind {
+        if name == "root" {
+            macro_.root.id = ActionId::root();
+            *count = ScalarValue::Int(1);
+        }
     }
     if !matches!(macro_.root.kind, ActionKind::Loop { .. }) {
         return Err(SerializeError::msg(format!(
@@ -147,6 +148,51 @@ root:
     }
 
     #[test]
+    fn root_loop_runs_once_whatever_the_file_says() {
+        let yaml = "name: r\nroot:\n  type: loop\n  name: root\n  count: 5\n";
+        let m = decode_macro_from_yaml(yaml).unwrap();
+        assert!(m.root.id.is_root());
+        assert!(matches!(
+            m.root.kind,
+            ActionKind::Loop {
+                count: ScalarValue::Int(1),
+                ..
+            }
+        ));
+    }
+
+    /// Decode keeps numbers as written; range problems are reported by
+    /// `sqyre-validate`, never silently fixed here.
+    #[test]
+    fn decode_keeps_out_of_range_values_as_written() {
+        let yaml = r#"
+name: raw
+root:
+  type: loop
+  name: root
+  subactions:
+  - type: imagesearch
+    name: img
+    matchscalepercent: 5
+  - type: ocr
+    blur: 0
+  - type: findpixel
+    colortolerance: 150
+  - type: move
+    smoothlow: 0.4
+"#;
+        let m = decode_macro_from_yaml(yaml).unwrap();
+        let kids = m.root.children();
+        assert!(matches!(&kids[0].kind, ActionKind::ImageSearch(d) if d.match_scale_percent == 5));
+        assert!(matches!(&kids[1].kind, ActionKind::Ocr(d) if d.blur == 0));
+        assert!(matches!(&kids[2].kind, ActionKind::FindPixel(d) if d.color_tolerance == 150));
+        assert!(matches!(
+            &kids[3].kind,
+            ActionKind::Move { smooth: false, smooth_low, .. } if (*smooth_low - 0.4).abs() < f64::EPSILON
+        ));
+    }
+
+    #[test]
     fn rejects_unknown_action_type() {
         let yaml = r#"
 name: bad
@@ -165,7 +211,7 @@ root:
 "#;
         let err = decode_macro_from_yaml(yaml).unwrap_err().to_string();
         assert!(
-            err.contains("unknown action type") && err.contains("notarealaction"),
+            err.contains("unknown variant `notarealaction`") && err.contains("`wait`"),
             "{err}"
         );
     }
@@ -186,7 +232,7 @@ root:
         let err = decode_macro_from_map(&Value::Mapping(m))
             .unwrap_err()
             .to_string();
-        assert!(err.contains("expected mapping for action"), "{err}");
+        assert!(err.contains("expected struct Action"), "{err}");
 
         let mut root = Mapping::new();
         root.insert(Value::String("name".into()), Value::String("root".into()));
@@ -196,7 +242,7 @@ root:
         let err = decode_macro_from_map(&Value::Mapping(m))
             .unwrap_err()
             .to_string();
-        assert!(err.contains("action missing type"), "{err}");
+        assert!(err.contains("missing field `type`"), "{err}");
     }
 
     #[test]

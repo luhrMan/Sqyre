@@ -11,8 +11,10 @@
 //!
 //! 1. Registry row in [`crate::action::wire_keys`] (`define_action_wire_keys!`)
 //! 2. Row in [`ACTION_TYPE_TABLE`] below (`every_type_has_one_row` checks it)
-//! 3. `ActionKind` variant + `blank_kind` defaults (an exhaustive match)
-//! 4. Serde wire struct / `From` mirrors in `action_serde`
+//! 3. `ActionKind` variant with its serde field attributes + `ActionKind::blank`
+//!    defaults (an exhaustive match)
+//! 4. A non-default instance in `sqyre-serialize/tests/fixtures/every_action.yaml`
+//!    (`every_action_fixture_covers_every_type` checks it)
 //! 5. Exhaustive matches: edit UI, executor dispatch, `display_params` / `display_name` /
 //!    `children` (and optional validate / rename / bindings)
 

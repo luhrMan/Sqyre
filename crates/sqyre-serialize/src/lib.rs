@@ -63,31 +63,3 @@ pub fn check_yaml_nesting_depth(value: &Value) -> Result<()> {
     }
     walk(value, 0)
 }
-
-/// Reject unknown wire `type` keys under an action tree before serde
-/// (untagged enums can otherwise mis-decode into the wrong variant, or
-/// serde's error text can leak internal shapes rather than naming the
-/// action). Shared by [`action::action_from_map`] and
-/// [`macro_codec::decode_macro_from_map`].
-pub(crate) fn validate_action_type_keys(value: &Value) -> Result<()> {
-    let mapping = value
-        .as_mapping()
-        .ok_or_else(|| SerializeError::msg("expected mapping for action"))?;
-    let type_key = mapping
-        .get(Value::String("type".into()))
-        .and_then(|v| v.as_str())
-        .ok_or_else(|| SerializeError::msg("action missing type"))?;
-    if sqyre_domain::ActionType::from_key(type_key).is_none() {
-        return Err(SerializeError::msg(format!(
-            "unknown action type {type_key:?}"
-        )));
-    }
-    for child_key in ["subactions", "elseactions"] {
-        if let Some(Value::Sequence(seq)) = mapping.get(Value::String(child_key.into())) {
-            for child in seq {
-                validate_action_type_keys(child)?;
-            }
-        }
-    }
-    Ok(())
-}

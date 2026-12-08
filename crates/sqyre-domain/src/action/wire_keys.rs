@@ -1,72 +1,38 @@
 //! Single registry for ActionKind wire `type` strings.
 //!
-//! Generates serde discriminant tags, the fieldless [`ActionType`] (with its
-//! wire keys), and [`ActionKind::action_type`] / [`ActionKind::type_key`] so
-//! those cannot drift apart.
+//! Generates the fieldless [`ActionType`] (with its wire keys) and
+//! [`ActionKind::action_type`] / [`ActionKind::type_key`] so those cannot
+//! drift apart. Serde derives the same keys from the variant names
+//! (`rename_all = "lowercase"`); the golden fixture test pins them together.
 
 use super::ActionKind;
-use serde::{Deserialize, Serialize};
 
 macro_rules! define_action_wire_keys {
-    (
-        $(fields $Fields:ident => $fkey:literal / $FTag:ident,)+
-        $(newtype $Newtype:ident => $nkey:literal / $NTag:ident,)+
-        $(unit $Unit:ident => $ukey:literal / $UTag:ident,)*
-    ) => {
-        $(
-            #[derive(Debug, Clone, Copy, Serialize, Deserialize)]
-            pub(super) enum $FTag {
-                #[serde(rename = $fkey)]
-                Tag,
-            }
-        )+
-        $(
-            #[derive(Debug, Clone, Copy, Serialize, Deserialize)]
-            pub(super) enum $NTag {
-                #[serde(rename = $nkey)]
-                Tag,
-            }
-        )+
-        $(
-            #[derive(Debug, Clone, Copy, Serialize, Deserialize)]
-            pub(super) enum $UTag {
-                #[serde(rename = $ukey)]
-                Tag,
-            }
-        )*
-
+    ($($Variant:ident => $key:literal,)+) => {
         /// Which [`ActionKind`] variant an action is, without its fields: the
         /// key for taxonomy metadata (label, icon, color, delay class).
         #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
         pub enum ActionType {
-            $($Fields,)+
-            $($Newtype,)+
-            $($Unit,)*
+            $($Variant,)+
         }
 
         impl ActionType {
             /// Every type, in wire order (not picker order).
             pub const ALL: &'static [ActionType] = &[
-                $(Self::$Fields,)+
-                $(Self::$Newtype,)+
-                $(Self::$Unit,)*
+                $(Self::$Variant,)+
             ];
 
             /// Wire `type` string.
             pub fn key(self) -> &'static str {
                 match self {
-                    $(Self::$Fields => $fkey,)+
-                    $(Self::$Newtype => $nkey,)+
-                    $(Self::$Unit => $ukey,)*
+                    $(Self::$Variant => $key,)+
                 }
             }
 
             /// Type for a wire `type` string.
             pub fn from_key(key: &str) -> Option<Self> {
                 match key {
-                    $($fkey => Some(Self::$Fields),)+
-                    $($nkey => Some(Self::$Newtype),)+
-                    $($ukey => Some(Self::$Unit),)*
+                    $($key => Some(Self::$Variant),)+
                     _ => None,
                 }
             }
@@ -75,9 +41,7 @@ macro_rules! define_action_wire_keys {
         impl ActionKind {
             pub fn action_type(&self) -> ActionType {
                 match self {
-                    $(Self::$Fields { .. } => ActionType::$Fields,)+
-                    $(Self::$Newtype(_) => ActionType::$Newtype,)+
-                    $(Self::$Unit => ActionType::$Unit,)*
+                    $(Self::$Variant { .. } => ActionType::$Variant,)+
                 }
             }
 
@@ -90,25 +54,25 @@ macro_rules! define_action_wire_keys {
 }
 
 define_action_wire_keys! {
-    fields Loop => "loop" / TagLoop,
-    fields While => "while" / TagWhile,
-    fields Conditional => "conditional" / TagConditional,
-    fields ImageSearch => "imagesearch" / TagImageSearch,
-    fields Ocr => "ocr" / TagOcr,
-    fields FindPixel => "findpixel" / TagFindPixel,
-    fields ForEachRow => "foreachrow" / TagForEachRow,
-    fields ForEachCell => "foreachcell" / TagForEachCell,
-    fields Wait => "wait" / TagWait,
-    fields Prompt => "prompt" / TagPrompt,
-    fields Move => "move" / TagMove,
-    fields Click => "click" / TagClick,
-    fields Key => "key" / TagKey,
-    fields Type => "type" / TagType,
-    fields SetVariable => "setvariable" / TagSetVariable,
-    fields SaveVariable => "savevariable" / TagSaveVariable,
-    fields FocusWindow => "focuswindow" / TagFocusWindow,
-    fields RunMacro => "runmacro" / TagRunMacro,
-    fields NavigateKey => "navigatekey" / TagNavigateKey,
-    fields LoopJump => "loopjump" / TagLoopJump,
-    newtype NavigateSelect => "navigateselect" / TagNavigateSelect,
+    Loop => "loop",
+    While => "while",
+    Conditional => "conditional",
+    ImageSearch => "imagesearch",
+    Ocr => "ocr",
+    FindPixel => "findpixel",
+    ForEachRow => "foreachrow",
+    ForEachCell => "foreachcell",
+    Wait => "wait",
+    Prompt => "prompt",
+    Move => "move",
+    Click => "click",
+    Key => "key",
+    Type => "type",
+    SetVariable => "setvariable",
+    SaveVariable => "savevariable",
+    FocusWindow => "focuswindow",
+    RunMacro => "runmacro",
+    NavigateKey => "navigatekey",
+    LoopJump => "loopjump",
+    NavigateSelect => "navigateselect",
 }

@@ -1,6 +1,6 @@
 //! Encode/decode a single action (and subtree) to/from YAML mappings.
 
-use crate::{check_yaml_nesting_depth, validate_action_type_keys, Result, SerializeError};
+use crate::{check_yaml_nesting_depth, Result, SerializeError};
 use serde_yaml::{Mapping, Value};
 use sqyre_domain::{Action, ActionId, ActionKind};
 use uuid::Uuid;
@@ -57,7 +57,6 @@ pub fn action_from_map(raw: &Mapping) -> Result<Action> {
     }
     let value = Value::Mapping(raw.clone());
     check_yaml_nesting_depth(&value)?;
-    validate_action_type_keys(&value)?;
     let mut action: Action = serde_yaml::from_value(value)?;
     action.id = restore_uid(raw, type_name, &action.kind);
     Ok(action)
