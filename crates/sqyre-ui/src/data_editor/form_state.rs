@@ -3,7 +3,7 @@
 use super::entity_drafts::{saved_mask, saved_point, saved_search_area};
 use super::match_check;
 use super::{DataEditor, EditorTab};
-use sqyre_domain::{Macro, ScalarValue};
+use sqyre_domain::Macro;
 use sqyre_persist::{CatalogView, UserSettings};
 use sqyre_validate::{
     validate_entity_name, validate_item_grid_fields, validate_numeric_expression,
@@ -484,6 +484,7 @@ impl FormState for OverlayForm {
 mod tests {
     use super::*;
     use crate::data_editor::nav::EditorNav;
+    use sqyre_domain::ScalarValue;
     use sqyre_persist::{
         ProgramCatalog, ProgramItem, ProgramMask, ProgramPoint, ProgramSearchArea,
     };
