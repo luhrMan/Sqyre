@@ -27,4 +27,4 @@ AI Macro Builder and YAML Macro Builder turn prompts / YAML into macros with sha
 ## Out of scope
 
 - Floater shell sizing (see [dialog-layout.md](dialog-layout.md))
-- Runtime Prompt questions (see [run-prompt.md](run-prompt.md))
+- Runtime Prompt questions (see [runtime/prompt.md](../runtime/prompt.md))

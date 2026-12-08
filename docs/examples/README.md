@@ -55,7 +55,6 @@ Rules may stand without examples when the constraint is obvious. Every **Example
 | Image Search include / exclude items | [ui/image-search-targets.md](ui/image-search-targets.md) |
 | Action row drag grip / hit targets | [ui/action-row-drag.md](ui/action-row-drag.md) |
 | Drop in the empty space below the tree | [ui/action-tree-drop.md](ui/action-tree-drop.md) |
-| Runtime Prompt dialog | [ui/run-prompt.md](ui/run-prompt.md) |
 | Command palette ranking / gates | [ui/command-palette.md](ui/command-palette.md) |
 | Shell command dispatch parity | [ui/shell-commands.md](ui/shell-commands.md) |
 | Variables panel layout | [ui/variables-panel.md](ui/variables-panel.md) |
@@ -71,7 +70,7 @@ Rules may stand without examples when the constraint is obvious. Every **Example
 |-------|-----|
 | Image Search / OCR / Find Pixel wait + region defaults | [runtime/search-detection.md](runtime/search-detection.md) |
 | Wait Timed vs Continue key | [runtime/wait.md](runtime/wait.md) |
-| Prompt asks / variables / cancel | [runtime/prompt.md](runtime/prompt.md) |
+| Prompt dialog, answers into variables, cancel | [runtime/prompt.md](runtime/prompt.md) |
 | Overlay button click, dismiss, and tip parity | [runtime/overlay-buttons.md](runtime/overlay-buttons.md) |
 
 ## Discovery note
