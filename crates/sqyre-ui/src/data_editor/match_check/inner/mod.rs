@@ -605,35 +605,20 @@ fn paint_mouse_follow_tooltip(
     };
     let status = if h.passes { "pass" } else { "below tolerance" };
 
-    egui::Area::new(egui::Id::new("match_check_mouse_tooltip"))
-        .fixed_pos(pos)
-        .interactable(false)
-        .show(ctx, |ui| {
-            crate::theme::popup_frame(ui).show(ui, |ui| {
-                ui.label(
-                    egui::RichText::new(format!("{:.1}% match", h.closeness_pct))
-                        .size(24.0)
-                        .strong()
-                        .color(pct_color),
-                );
-                ui.label(
-                    egui::RichText::new(format!("@ ({}, {}) — {status}", h.x, h.y)).size(15.0),
-                );
-                if let Some(tol) = tol_pct {
-                    ui.label(
-                        egui::RichText::new(format!("tolerance {:.0}%", tol))
-                            .size(14.0)
-                            .weak(),
-                    );
-                } else {
-                    ui.label(
-                        egui::RichText::new(format!("raw score {:.4}", h.score))
-                            .size(14.0)
-                            .weak(),
-                    );
-                }
-            });
-        });
+    crate::widgets::pinned_tip(
+        ctx,
+        egui::Id::new("match_check_mouse_tooltip"),
+        pos,
+        egui::Align2::LEFT_TOP,
+        |ui| {
+            ui.label(crate::text::title(format!("{:.1}% match", h.closeness_pct)).color(pct_color));
+            ui.label(format!("@ ({}, {}) — {status}", h.x, h.y));
+            ui.label(crate::text::caption(match tol_pct {
+                Some(tol) => format!("tolerance {tol:.0}%"),
+                None => format!("raw score {:.4}", h.score),
+            }));
+        },
+    );
 }
 
 pub(crate) fn paint_legend(

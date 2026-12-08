@@ -171,24 +171,24 @@ pub(super) fn show_zoom_view(
         };
         match tip {
             Some((label, detail, screen, mark)) if mark.is_positive() => {
-                egui::Area::new(egui::Id::new(("logs_find_tip", action_id.as_str())))
-                    .order(egui::Order::Foreground)
-                    .pivot(egui::Align2::CENTER_BOTTOM)
-                    .fixed_pos(mark.center_top() + egui::vec2(0.0, -6.0))
-                    .show(ui.ctx(), |ui| {
-                        crate::theme::popup_frame(ui).show(ui, |ui| {
-                            ui.strong(label);
-                            if let Some(d) = &detail {
-                                ui.label(d);
-                            }
-                            let (l, t, r, b) = screen;
-                            ui.weak(format!(
-                                "screen ({l},{t})–({r},{b})\n· {}×{}",
-                                (r - l).max(0),
-                                (b - t).max(0)
-                            ));
-                        });
-                    });
+                crate::widgets::pinned_tip(
+                    ui.ctx(),
+                    egui::Id::new(("logs_find_tip", action_id.as_str())),
+                    mark.center_top() + egui::vec2(0.0, -6.0),
+                    egui::Align2::CENTER_BOTTOM,
+                    |ui| {
+                        ui.strong(label);
+                        if let Some(d) = &detail {
+                            ui.label(d);
+                        }
+                        let (l, t, r, b) = screen;
+                        ui.weak(format!(
+                            "screen ({l},{t})–({r},{b})\n· {}×{}",
+                            (r - l).max(0),
+                            (b - t).max(0)
+                        ));
+                    },
+                );
             }
             // Mark rotated out or belongs to another image — drop the tip.
             _ => state.inspect = None,

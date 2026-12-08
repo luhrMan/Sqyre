@@ -120,6 +120,26 @@ pub(crate) fn button_popup<R>(
         .map(|r| r.inner)
 }
 
+/// Read-only tip pinned with its `pivot` corner at `pos`, above other layers
+/// and ignoring the pointer (cursor readouts, a hovered mark's details).
+pub(crate) fn pinned_tip<R>(
+    ctx: &egui::Context,
+    id: egui::Id,
+    pos: egui::Pos2,
+    pivot: egui::Align2,
+    add_contents: impl FnOnce(&mut egui::Ui) -> R,
+) -> R {
+    egui::Area::new(id)
+        .order(egui::Order::Foreground)
+        .pivot(pivot)
+        .fixed_pos(pos)
+        .interactable(false)
+        .show(ctx, |ui| {
+            crate::theme::popup_frame(ui).show(ui, add_contents).inner
+        })
+        .inner
+}
+
 /// Suggestion dropdown under a text field (`anchor` on `layer`), open while
 /// the caller shows it. Alignment is locked below the field: flipping
 /// above/below while the height settles makes short lists flicker. Registered
@@ -173,6 +193,27 @@ pub(crate) fn suggestion_list_popup(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn pinned_tip_hangs_from_its_pivot_on_the_foreground() {
+        let ctx = egui::Context::default();
+        let id = egui::Id::new("tip");
+        let pos = egui::pos2(200.0, 150.0);
+        for _ in 0..2 {
+            ctx.run_ui(Default::default(), |ui| {
+                pinned_tip(ui.ctx(), id, pos, egui::Align2::CENTER_BOTTOM, |ui| {
+                    ui.label("tip");
+                });
+            })
+            .drop_without_applying_deltas();
+        }
+        let rect = ctx.memory(|m| m.area_rect(id)).expect("tip area shown");
+        assert!((rect.center_bottom() - pos).length() < 0.5, "{rect:?}");
+        assert_eq!(
+            ctx.memory(|m| m.layer_ids().find(|l| l.id == id).map(|l| l.order)),
+            Some(egui::Order::Foreground)
+        );
+    }
 
     #[test]
     fn nested_rects_from_an_earlier_frame_are_dropped() {
