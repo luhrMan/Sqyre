@@ -106,7 +106,8 @@ pub(super) fn show_edit_window(
         let row = style.spacing.interact_size.y + style.spacing.item_spacing.y;
         f32::from(m.top + m.bottom) + row * 2.0
     };
-    let min_h = crate::layout::FLOATER_MIN_COMPACT[1];
+    // The window is never shorter than its own chrome.
+    let min_h = edit_chrome;
     let max_scroll_h =
         (screen.height() - edit_chrome).max(crate::layout::metrics::MIN_EDITOR_BODY_H);
 
