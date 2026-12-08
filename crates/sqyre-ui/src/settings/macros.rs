@@ -257,7 +257,7 @@ impl SettingsUi {
                 } else {
                     self.settings.runtime.panic_key.trim().to_string()
                 };
-                ui.label(egui::RichText::new(label).monospace());
+                ui.monospace(label);
                 if ui
                     .add(crate::widgets::Button::record(ht::SET_PANIC_KEY))
                     .clicked()

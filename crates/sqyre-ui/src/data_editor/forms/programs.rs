@@ -327,10 +327,7 @@ fn paint_running_program_row(
             {
                 clear = true;
             }
-            help::tip(
-                ui.label(egui::RichText::new(name.as_str()).monospace()),
-                help::DE_RUNNING_PROGRAM,
-            );
+            help::tip(ui.monospace(name.as_str()), help::DE_RUNNING_PROGRAM);
             if !path.is_empty()
                 && ui
                     .add(crate::widgets::Button::icon(

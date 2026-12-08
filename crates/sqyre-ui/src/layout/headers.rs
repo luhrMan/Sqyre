@@ -9,7 +9,7 @@ pub(crate) fn count_text(count: usize) -> String {
 
 /// Weak `(count)` label.
 pub(crate) fn count_suffix(ui: &mut egui::Ui, count: usize) {
-    ui.label(egui::RichText::new(count_text(count)).weak());
+    ui.weak(count_text(count));
 }
 
 fn count_row(

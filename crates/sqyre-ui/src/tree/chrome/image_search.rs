@@ -206,7 +206,7 @@ pub(crate) fn paint_image_search_tag_filter_strip(
                             ui.horizontal(|ui| {
                                 {
                                     ui.label(crate::text::caption_heading(group.polarity_label()));
-                                    ui.label(egui::RichText::new(group.name.as_str()).small());
+                                    ui.small(group.name.as_str());
                                     paint_filter_thumbs(ui, catalog, icons, &group.members, pill);
                                 };
                             });
@@ -319,7 +319,7 @@ pub(crate) fn paint_image_search_inclusion(
                 crate::widgets::pill::pill_frame(fill).show(ui, |ui| {
                     ui.horizontal_wrapped(|ui| {
                         ui.label(crate::text::caption_heading(group.polarity_label()));
-                        ui.label(egui::RichText::new(group.name.as_str()).small());
+                        ui.small(group.name.as_str());
                     });
                     if group.members.is_empty() {
                         ui.label(crate::text::caption(sqyre_domain::EMPTY_NONE));

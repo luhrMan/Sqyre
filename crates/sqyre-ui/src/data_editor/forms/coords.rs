@@ -375,10 +375,7 @@ impl DataEditor {
             &MaskItemsFilter::ALL,
             MaskItemsFilter::label,
         );
-        help::tip(
-            ui.label(egui::RichText::new("Live mask preview").weak()),
-            help::DE_MASK_ITEMS,
-        );
+        help::tip(ui.weak("Live mask preview"), help::DE_MASK_ITEMS);
 
         let Some(prog) = self.nav.selected_program.as_deref() else {
             crate::widgets::list_vacancy(ui, "", 0, "items");
