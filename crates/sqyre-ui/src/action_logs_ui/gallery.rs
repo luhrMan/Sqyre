@@ -199,14 +199,14 @@ pub(super) fn show_item_detail(
                 .add(crate::widgets::Button::text("◂ Prev").tip(ht::LOGS_PREV_ITEM))
                 .clicked()
             {
-                state.selected_item = step_item(items, Some(entry_index), -1);
+                state.selected_item = step_key(items, Some(&entry_index), Step::Prev);
             }
             ui.weak(format!("{}/{}", p + 1, items.len()));
             if ui
                 .add(crate::widgets::Button::text("Next ▸").tip(ht::LOGS_NEXT_ITEM))
                 .clicked()
             {
-                state.selected_item = step_item(items, Some(entry_index), 1);
+                state.selected_item = step_key(items, Some(&entry_index), Step::Next);
             }
         }
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {

@@ -5,6 +5,7 @@
 use crate::action_tooltip::{
     apply_picker_result, paint_action_edit_header, paint_edit_fields, show_action_view_tip,
 };
+use crate::layout::list_nav::{step_index, ListNav};
 use crate::model::{ordered_action_templates, ActionPickerSort};
 use crate::paint_ctx::{CatalogPaint, EditFieldsCtx, RecordBridges, TipUiCtx, VarScope};
 use crate::pickers::ActivePicker;
@@ -259,13 +260,12 @@ impl AddActionPicker {
         let editing = self.tip.as_ref().is_some_and(|t| t.is_editing());
 
         let focus_id = egui::Id::new("Add Action");
-        let nav = if !editing {
-            crate::pickers::poll_list_nav(ui)
-        } else {
-            crate::pickers::ListNavAction::None
-        };
-        if nav == crate::pickers::ListNavAction::Cancel {
-            dismiss = true;
+        let mut nav = None;
+        if !editing {
+            dismiss = crate::widgets::consume_escape(ui);
+            if !dismiss {
+                nav = crate::layout::list_nav::poll_list_nav(ui);
+            }
         }
 
         if !dismiss {
@@ -284,10 +284,18 @@ impl AddActionPicker {
                 })
                 .collect();
             let ordered = ordered_action_templates(&filtered, self.sort);
-            if crate::pickers::apply_list_nav(&mut self.selected, ordered.len(), nav) {
-                if let Some(t) = ordered.get(self.selected) {
-                    picked = Some(self.create_action(t.action_type));
+            self.selected = self.selected.min(ordered.len().saturating_sub(1));
+            match nav {
+                Some(ListNav::Step(step)) => {
+                    self.selected =
+                        step_index(Some(self.selected), ordered.len(), step).unwrap_or(0);
                 }
+                Some(ListNav::Activate) => {
+                    if let Some(t) = ordered.get(self.selected) {
+                        picked = Some(self.create_action(t.action_type));
+                    }
+                }
+                None => {}
             }
 
             let search_out = crate::widgets::search_field(

@@ -3,6 +3,7 @@
 pub mod dialogs;
 pub mod focus_nav;
 pub(crate) mod headers;
+pub(crate) mod list_nav;
 pub(crate) mod list_row;
 pub(crate) mod list_view;
 pub mod metrics;

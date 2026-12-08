@@ -126,22 +126,9 @@ pub(super) fn item_indices(entries: &[ActionLogEntry], q: &str, kinds: &KindFilt
         .collect()
 }
 
-/// Step `cur` through `items` by `dir` (`±1`); `None` starts at an end.
-pub(super) fn step_item(items: &[usize], cur: Option<usize>, dir: i32) -> Option<usize> {
-    if items.is_empty() {
-        return None;
-    }
-    let idx = match cur.and_then(|c| items.iter().position(|&i| i == c)) {
-        Some(p) => (p as i32 + dir).clamp(0, items.len() as i32 - 1) as usize,
-        None if dir < 0 => items.len() - 1,
-        None => 0,
-    };
-    Some(items[idx])
-}
-
 #[cfg(test)]
 mod tests {
-    use super::{entry_matches, item_indices, section_chunks, step_item, KindFilter};
+    use super::{entry_matches, item_indices, section_chunks, KindFilter};
     use sqyre_ports::{ActionLogEntry, LogFind, LogImage};
 
     fn solid(label: &str) -> LogImage {
@@ -218,18 +205,6 @@ mod tests {
         let k = kinds();
         assert_eq!(item_indices(&entries, "", &k), vec![1, 3]);
         assert_eq!(item_indices(&entries, "sword", &k), vec![1]);
-    }
-
-    #[test]
-    fn step_item_walks_indices() {
-        let items = vec![1, 3, 7];
-        assert_eq!(step_item(&items, None, 1), Some(1));
-        assert_eq!(step_item(&items, None, -1), Some(7));
-        assert_eq!(step_item(&items, Some(3), 1), Some(7));
-        assert_eq!(step_item(&items, Some(3), -1), Some(1));
-        assert_eq!(step_item(&items, Some(7), 1), Some(7), "clamped at end");
-        assert_eq!(step_item(&items, Some(99), 1), Some(1), "stale → start");
-        assert_eq!(step_item(&[], None, 1), None);
     }
 
     #[test]

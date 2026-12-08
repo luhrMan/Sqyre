@@ -3,6 +3,7 @@
 //! find markers that highlight detections in logged images and on the desktop.
 
 use crate::help::chrome as ht;
+use crate::layout::list_nav::{poll_list_nav, step_key, ListNav, Step};
 use crate::layout::{ListOrder, ListRow, ListView};
 use crate::preview_tooltip::PreviewTooltipCache;
 use crate::theme::tokens;
@@ -293,17 +294,18 @@ pub fn show_logs_window(
                 }
                 if !search_resp.has_focus() && state.zoom.is_none() && state.selected_item.is_none()
                 {
-                    let down = ui.input_mut(|i| i.consume_key(Modifiers::NONE, Key::ArrowDown));
-                    let up = ui.input_mut(|i| i.consume_key(Modifiers::NONE, Key::ArrowUp));
-                    if down || up {
-                        state.focused_item =
-                            step_item(&items, state.focused_item, if down { 1 } else { -1 });
-                        state.scroll_to_focused = true;
-                    }
-                    if ui.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Enter)) {
-                        if let Some(f) = state.focused_item {
-                            state.selected_item = Some(f);
+                    match poll_list_nav(ui) {
+                        Some(ListNav::Step(step)) => {
+                            state.focused_item =
+                                step_key(&items, state.focused_item.as_ref(), step);
+                            state.scroll_to_focused = true;
                         }
+                        Some(ListNav::Activate) => {
+                            if let Some(f) = state.focused_item {
+                                state.selected_item = Some(f);
+                            }
+                        }
+                        None => {}
                     }
                 }
             }

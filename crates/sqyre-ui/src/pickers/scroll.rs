@@ -1,55 +1,9 @@
-use egui::{self, Key, Modifiers};
+use egui;
 
 /// Default search hint for popup pickers.
 pub(crate) const HINT_LIST: &str = "Search…";
 /// Default search hint for fixed left panes (data editor).
 pub(crate) const HINT_PANE: &str = "Search programs or names…";
-
-/// Local list/dialog keys (consumed so they do not leak under the surface).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum ListNavAction {
-    None,
-    Up,
-    Down,
-    Activate,
-    Cancel,
-}
-
-/// ↑↓ / Enter / Esc for an open list or picker. Prefer over ad-hoc `key_pressed`.
-pub(crate) fn poll_list_nav(ui: &mut egui::Ui) -> ListNavAction {
-    if crate::widgets::consume_escape(ui) {
-        ListNavAction::Cancel
-    } else if ui.input_mut(|i| i.consume_key(Modifiers::NONE, Key::ArrowDown)) {
-        ListNavAction::Down
-    } else if ui.input_mut(|i| i.consume_key(Modifiers::NONE, Key::ArrowUp)) {
-        ListNavAction::Up
-    } else if ui.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Enter)) {
-        ListNavAction::Activate
-    } else {
-        ListNavAction::None
-    }
-}
-
-/// Move `selected` within `0..len` for ↑↓. Returns whether Enter should activate.
-pub(crate) fn apply_list_nav(selected: &mut usize, len: usize, action: ListNavAction) -> bool {
-    if len == 0 {
-        *selected = 0;
-        return false;
-    }
-    *selected = (*selected).min(len - 1);
-    match action {
-        ListNavAction::Down => {
-            *selected = (*selected + 1).min(len - 1);
-            false
-        }
-        ListNavAction::Up => {
-            *selected = selected.saturating_sub(1);
-            false
-        }
-        ListNavAction::Activate => true,
-        ListNavAction::None | ListNavAction::Cancel => false,
-    }
-}
 
 pub(crate) fn maybe_scroll_to(ui: &mut egui::Ui, resp: &egui::Response, scroll: &mut bool) {
     if *scroll {

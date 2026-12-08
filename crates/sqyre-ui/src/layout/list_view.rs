@@ -5,6 +5,7 @@
 //! row chrome (icon / thumbnail, elided label + hover, trailing text, badge),
 //! context menus, and the empty state. Behavior: `docs/examples/ui/list-view.md`.
 
+use super::list_nav::{step_key, ListNav};
 use std::cell::RefCell;
 use std::hash::Hash;
 
@@ -481,15 +482,19 @@ impl<'a, K: ListKey, A> ListView<'a, K, A> {
                     row_keys.push(k);
                 }
             }
-            if let Some(nav) = key_nav(ui, &row_keys, primary.as_ref()) {
-                match nav {
-                    KeyNav::Move(k) => {
+            match super::list_nav::poll_list_nav(ui) {
+                Some(ListNav::Step(step)) => {
+                    if let Some(k) = step_key(&row_keys, primary.as_ref().as_ref(), step) {
+                        let k = k.clone();
                         selection = vec![k.clone()];
                         out.selected = Some(k);
                         scroll = true;
                     }
-                    KeyNav::Activate(k) => out.activated = Some(k),
                 }
+                Some(ListNav::Activate) => {
+                    out.activated = primary.clone().filter(|p| row_keys.contains(&p));
+                }
+                None => {}
             }
         }
         let current = selection.last().cloned();
@@ -707,32 +712,6 @@ pub(crate) fn set_all_groups_open(ctx: &egui::Context, id: egui::Id, open: bool)
 
 fn set_all_id(id: egui::Id) -> egui::Id {
     id.with("set_all_open")
-}
-
-enum KeyNav<K> {
-    Move(K),
-    Activate(K),
-}
-
-fn key_nav<K: Clone + PartialEq>(
-    ui: &mut egui::Ui,
-    rows: &[&K],
-    selected: Option<&K>,
-) -> Option<KeyNav<K>> {
-    let pos = selected.and_then(|s| rows.iter().position(|k| *k == s));
-    let take = |ui: &mut egui::Ui, key| ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, key));
-    if take(ui, egui::Key::ArrowDown) {
-        let next = pos.map_or(0, |p| (p + 1).min(rows.len() - 1));
-        return Some(KeyNav::Move(rows[next].clone()));
-    }
-    if take(ui, egui::Key::ArrowUp) {
-        let prev = pos.map_or(0, |p| p.saturating_sub(1));
-        return Some(KeyNav::Move(rows[prev].clone()));
-    }
-    if take(ui, egui::Key::Enter) {
-        return pos.map(|p| KeyNav::Activate(rows[p].clone()));
-    }
-    None
 }
 
 #[cfg(test)]
@@ -1012,5 +991,8 @@ mod tests {
         // tools is closed: ↓ from nothing selects the first visible row (Bob).
         let r = run(&ctx, vec![key(egui::Key::ArrowDown)], &rows, "", None);
         assert_eq!(r.selected, Some(4));
+        // ↑ from nothing selects the last visible row (gamma).
+        let r = run(&ctx, vec![key(egui::Key::ArrowUp)], &rows, "", None);
+        assert_eq!(r.selected, Some(3));
     }
 }
