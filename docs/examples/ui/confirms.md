@@ -2,7 +2,7 @@
 
 ## Story
 
-Removing catalog entities or macros, and overwrite / migrate / restore, ask first through one confirm chrome with clear action verbs; Delete while typing never removes the selection; macro-tree actions stay one-key delete.
+Removing catalog entities or macros, and overwrite / migrate / restore, ask first through one confirm chrome with clear action verbs; macro-tree actions stay one-key delete.
 
 ## Rules
 
@@ -11,7 +11,6 @@ Removing catalog entities or macros, and overwrite / migrate / restore, ask firs
 - Catalog / Data Editor deletes (program, entity, icon variant, mask image) confirm with an action verb (**Delete** / **Remove**) — never one-shot from the footer, context menu, or Delete key.
 - Macro-list delete opens the same confirm (`Delete Macro`).
 - Macro-tree **actions**: Delete removes the selection immediately (no confirm).
-- Delete key must not remove a selection while a text field is focused, a popup/prompt owns keys, or the surface is not the top layer.
 - Overwrite, migrate and restore prompts confirm too.
 
 ### How to confirm
@@ -20,13 +19,11 @@ Removing catalog entities or macros, and overwrite / migrate / restore, ask firs
 - Single-verb confirms (deletes, Data Editor **Overwrite** / overwrite variant) use `layout::confirm_prompt` (`confirm_cancel_row`) with that verb as the confirm label — never generic “Confirm”. Use `show_prompt` + `confirm_cancel_row` when the body needs more than a question.
 - Multi-choice confirms (settings **Move data?** Yes/No, **Import backup?** Overwrite/Merge) use `confirm_choice_row`.
 - `ConfirmKind::Destructive` marks the dangerous choice (red primary).
-- Esc cancels; Enter activates the documented default choice (`enter_choice` / primary confirm) under the top-layer rules in [keyboard-focus.md](keyboard-focus.md).
-- The Android screen-recording run gate uses the same rows: Enter continues/retries, and Esc cancels in Ask, Waiting, and Denied states.
-- Title-bar close clears pending confirm state the same as Cancel.
+- Enter activates the documented default choice. Esc, ✕ and closing the title bar cancel ([keyboard-focus.md](keyboard-focus.md)).
 
 ## Examples
 
-- the one where a single-verb confirm row receives Enter / Esc → Enter confirms and Esc cancels  
+- the one where a single-verb confirm row receives Enter → it confirms  
   `Test: crates/sqyre-ui/src/widgets/button_rows.rs::confirm_cancel_row_enter_confirms_and_escape_cancels`
 - the one where a choice row has `enter_choice` → Enter selects that index  
   `Test: crates/sqyre-ui/src/widgets/button_rows.rs::confirm_choice_row_enter_selects_enter_choice`

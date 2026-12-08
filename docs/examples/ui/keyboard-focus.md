@@ -2,7 +2,7 @@
 
 ## Story
 
-Keys go to the live top surface, and inside it to the field the user expects: a search-first surface types into its filter on open, Esc peels one thing at a time, and Enter never fires behind a dialog or through a focused widget.
+Keys go to the live top surface, and inside it to the field the user expects: a search-first surface types into its filter on open, Esc peels one thing at a time, Enter never fires behind a dialog or through a focused widget, and shortcuts never act under something that owns the keys.
 
 ## Rules
 
@@ -11,6 +11,7 @@ Keys go to the live top surface, and inside it to the field the user expects: a 
 - Only the live top surface may handle Esc / Enter / in-panel activation keys.
 - Closed foreground Areas may linger in egui’s layer order; that must not permanently block or steal keys from the surface underneath.
 - Esc closes the topmost layer only — never a raw app-wide Escape consume that skips the stack.
+- A shell shortcut (palette, zoom, clipboard / undo / Add Action chords, Delete on a selection) acts only when its surface is the top layer, no text field holds focus, and no prompt, popup or recorder is open. Shortcuts that change the macro also wait while a macro is running.
 
 ### Which field
 
@@ -23,7 +24,8 @@ Keys go to the live top surface, and inside it to the field the user expects: a 
 
 ### Esc and Enter
 
-- Esc clears a typed query first; the next Esc does the surface's own close / back.
+- Esc goes back one step at a time: it clears a typed query, then closes the top surface, then, on a page with nothing open, returns to the macro page.
+- Closing a prompt, tip or picker any way other than its confirm (Esc, ✕, title-bar close, Cancel) is the same as Cancel: nothing it was editing is kept. Recorders are the exception: macro-action capture treats Esc as stop, and the key / hotkey record prompt records Esc as a key ([recording-input.md](recording-input.md)).
 - A Save-style or confirm button takes Enter only while it is enabled, its window is on top, and nothing in that window holds the keyboard. The YAML builder's Apply replaces the bound macro and is click-only.
 
 ## Examples
@@ -42,6 +44,16 @@ Keys go to the live top surface, and inside it to the field the user expects: a 
   `Test: crates/sqyre-ui/src/widgets/fields/tests.rs::text_edit_hint_is_accesskit_name`
 - the one where Esc is pressed in the command palette with a typed query → the query clears; Esc again closes  
   `Test: crates/sqyre-ui/src/command_palette.rs::escape_clears_query_before_closing`
+- the one where Esc is pressed on Settings or the Data Editor → the macro page shows  
+  `Test: crates/sqyre-app/src/app_shell/mod.rs::escape_leaves_settings_and_data_editor_for_the_macro_page`
+- the one where Esc is pressed in Add Action with an empty filter → the picker closes  
+  `Test: crates/sqyre-ui/src/add_action.rs::escape_on_an_empty_filter_and_close_button_close_the_picker`
+- the one where a single-verb confirm row receives Esc → it cancels  
+  `Test: crates/sqyre-ui/src/widgets/button_rows.rs::confirm_cancel_row_enter_confirms_and_escape_cancels`
+- the one where Ctrl+K, zoom, or Ctrl+A is pressed with a recorder open → the palette stays closed, scale is unchanged, Add Action stays closed, and clipboard / undo do not touch the tree; the same chords fire when every recorder is closed  
+  `Test: crates/sqyre-app/src/ui_overlays/shortcuts.rs::shortcuts_do_not_fire_while_recorders_open`
+- the one where the macro tree would own Delete, then a recorder opens → Delete is no longer owned  
+  `Test: crates/sqyre-app/src/app_shell/macro_tree.rs::recorders_block_tree_delete`
 - the one where Enter is pressed with Apply and Save both enabled → Apply ignores it, Save saves; a disabled Save ignores it  
   `Test: crates/sqyre-ui/src/widgets/button_rows.rs::save_button_takes_enter_only_when_asked`
 - the one where Enter reaches only the top window’s save/confirm path despite background focus  
@@ -53,7 +65,7 @@ Keys go to the live top surface, and inside it to the field the user expects: a 
 
 - List ↑ / ↓ / Enter navigation and wrap (see [lists.md](lists.md))
 - Context-menu keyboard open (see [nested-popups.md](nested-popups.md))
-- Recording Esc, suspend, and shell shortcuts while a recorder is open (see [recording-input.md](recording-input.md))
+- Recording Esc and hotkey suspend (see [recording-input.md](recording-input.md))
 - Which confirm choice Enter picks (see [confirms.md](confirms.md))
 
 ## Implementation note (not acceptance criteria)

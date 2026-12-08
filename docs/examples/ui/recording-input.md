@@ -2,14 +2,13 @@
 
 ## Story
 
-Macro-action, hotkey-chord, single-key, and screen-click capture each own their keys; macro hotkeys stay suspended until that capture finishes, and shell shortcuts stay quiet while a recorder is open.
+Macro-action, hotkey-chord, single-key, and screen-click capture each own their keys; macro hotkeys stay suspended until that capture finishes, and shell shortcuts stay quiet while a recorder is open ([keyboard-focus.md](keyboard-focus.md)).
 
 ## Rules
 
 - Macro-action (`MacroRecordBridge` / `MacroRecordUi`): Esc **stops** capture. Esc is absent from the event list and from the review actions. Hotkeys stay suspended while capture is armed; Esc finish and Cancel both resume.
 - Key and hotkey record are one prompt (`ChordRecordUi`; `ChordRecordTarget::Key` records one key). It shows the chord last pressed — the keys down when a key last went down; for `Key`, only that newest key — and releasing keys keeps it. **Save** records it (disabled until something was pressed); **Cancel** saves nothing. Every key, Esc and Enter included, is recordable: only the buttons act. Suspend lasts from open until Cancel, or after Save until the chord is released (`WaitingRelease`).
 - Screen-click (`ScreenClickBridge`): Esc cancels the armed session (point, color, or search area) and yields no result. With `hide_app_during_recording`, the main window may hide while screen-click or macro-action capture is armed; `recording_suppresses_shell` then skips normal shell input. The overlay/grab owns the click (`set_grab_owns_input` also blocks hook clicks).
-- Global shell shortcuts stay off while `chord_record` or `macro_record` is open: command palette (Ctrl+K), zoom, tree clipboard / add-action chords (`handle_shortcuts`), and Delete on the macro tree (`tree_owns_delete`).
 - Overlay macro buttons are cleared and the quick-access fan snaps shut while `screen_click` or `macro_record_bridge` is armed.
 - The record prompt is a `show_prompt`: no title bar, and it blocks the window while open.
   `Test: crates/sqyre-ui/src/layout/dialogs.rs::prompt_blocks_clicks_underneath`
@@ -39,10 +38,6 @@ Macro-action, hotkey-chord, single-key, and screen-click capture each own their 
 - the one where the selection grab owns input → hook clicks stay blocked until explicitly allowed  
   `Test: crates/sqyre-hotkeys/src/screen_click.rs::grab_owns_input_flag_roundtrip`  
   `Test: crates/sqyre-hotkeys/src/screen_click.rs::allow_hook_clicks_keeps_grab_flag`
-- the one where Ctrl+K, zoom, or Ctrl+A is pressed with a recorder open → the palette stays closed, scale is unchanged, and Add Action stays closed; the same chords fire when every recorder is closed  
-  `Test: crates/sqyre-app/src/ui_overlays/shortcuts.rs::shortcuts_do_not_fire_while_recorders_open`
-- the one where the macro tree would own Delete, then a recorder opens → Delete is no longer owned  
-  `Test: crates/sqyre-app/src/app_shell/macro_tree.rs::recorders_block_tree_delete`
 - the one where an enabled overlay button exists and screen-click or macro-action capture is armed → the hosted button list is cleared and the quick-access fan closes  
   `Test: crates/sqyre-app/src/ui_overlays/shortcuts.rs::armed_recording_clears_overlay_buttons`
 - the one where Android screen-pick loupe chrome is defined → corner/stroke come from the `sqyre_ui::theme` `RADIUS_*` / `STROKE_*` scales (loupe side/zoom stay named tool policy)  
@@ -55,7 +50,7 @@ Macro-action, hotkey-chord, single-key, and screen-click capture each own their 
 
 - Wait / move / tap / snap thresholds (Settings → Recording; runtime)
 - Wayland / X11 grab implementation and overlay drawing
-- Layer-stack Esc / Enter (see [keyboard-focus.md](keyboard-focus.md))
+- Layer-stack Esc / Enter and shell shortcut gating (see [keyboard-focus.md](keyboard-focus.md))
 
 ## Implementation note (not acceptance criteria)
 

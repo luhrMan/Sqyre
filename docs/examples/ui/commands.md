@@ -10,7 +10,7 @@ Toolbar buttons, keyboard shortcuts, view tabs, and the command palette (Ctrl/Cm
 
 - Copy / cut / paste / undo / redo / add-action / variables open through `CommandKind` + `SqyreApp::run_command`.
 - Palette catalog entries that open panels reuse the same `CommandKind` variants as the toolbar menus. Toolbar / shortcut tree edit ops stay out of the palette catalog, except Add Action.
-- Mutating commands do not fire while a macro is running, a recorder is open (see [recording-input.md](recording-input.md)), or a text field owns focus; the palette omits them while a macro is running.
+- The palette omits commands that change the macro while a macro is running. When any shortcut may fire is in [keyboard-focus.md](keyboard-focus.md).
 
 ### Palette
 
@@ -21,8 +21,6 @@ Toolbar buttons, keyboard shortcuts, view tabs, and the command palette (Ctrl/Cm
 
 ### Dispatch
 
-- the one where a recorder is open → clipboard / undo shortcuts do not mutate the tree  
-  `Test: crates/sqyre-app/src/ui_overlays/shortcuts.rs::shortcuts_do_not_fire_while_recorders_open`
 - the one where the editor menu is built → entries are palette `CommandKind`s  
   `Test: crates/sqyre-ui/src/command_palette.rs::editor_menu_entries_are_palette_commands`
 - the one where a macro-page view tab opens a builder → it runs the builder's palette `CommandKind`  
@@ -46,6 +44,6 @@ Toolbar buttons, keyboard shortcuts, view tabs, and the command palette (Ctrl/Cm
 
 ## Out of scope
 
-- Search focus and Esc (see [keyboard-focus.md](keyboard-focus.md))
+- Search focus, Esc, and when shortcuts may fire (see [keyboard-focus.md](keyboard-focus.md))
 - Recording capture key ownership (see [recording-input.md](recording-input.md))
 - Palette list rows and keys (see [lists.md](lists.md))

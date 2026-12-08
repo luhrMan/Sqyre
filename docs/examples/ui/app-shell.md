@@ -25,10 +25,8 @@ One shared push-panel shell — top toolbar, collapsible left panel, middle, col
   `Test: crates/sqyre-app/src/app_shell/mod.rs::page_tabs_are_macros_then_data_editor_then_settings`
   `Test: crates/sqyre-app/src/app_shell/mod.rs::page_tabs_sit_beside_the_left_panel_toggle`
 - The shell owns the brand, window controls, page tabs and picker takeover; it paints whatever page is current and never special-cases one. The current page is the only "is it showing" state — pages keep no `open` flag.
-- Esc on Settings (after clearing its search) or the Data Editor returns to the macro page.
 - A page's popups never outlive the page: when another page shows (tab, palette, quick access, overlay Edit), the old page's confirm, prompts and pickers close before anything paints; returning does not bring them back. Background capture polls and Settings persist keep running on every page.
   `Test: crates/sqyre-app/src/app_shell/mod.rs::leaving_a_page_closes_its_popups`
-  `Test: crates/sqyre-app/src/app_shell/mod.rs::escape_leaves_settings_and_data_editor_for_the_macro_page`
 - A page's status line (Settings, Data Editor, or the open AI / YAML builder) paints in toolbar row 1 after the page's toolbar middle — never in a page-body footer.
   `Test: crates/sqyre-app/src/app_shell/mod.rs::page_status_paints_in_the_toolbar`
 - The center has no shell scroll: a page body is a fixed clipped pane that scrolls on both axes, or owns its pane (macro tree).
@@ -44,9 +42,8 @@ One shared push-panel shell — top toolbar, collapsible left panel, middle, col
 - Variables fills the middle while the right panel keeps the macro list; the palette's Open Variables shows the same view.
   `Test: crates/sqyre-app/src/app_shell/mod.rs::variables_view_fills_the_middle_beside_the_macro_list`
   `Test: crates/sqyre-app/src/app_commands.rs::shell_tree_kinds_dispatch_through_run_command`
-- Add Action (toolbar `+`, Ctrl+A, palette) is a picker that takes over the right panel; Esc on an empty filter, ×, showing the macro list, or leaving the page closes it.
+- Add Action (toolbar `+`, Ctrl+A, palette) is a picker that takes over the right panel; Esc, ×, showing the macro list, or leaving the page closes it.
   `Test: crates/sqyre-app/src/app_shell/picker_panel.rs::add_action_takes_over_the_right_panel_until_closed`
-  `Test: crates/sqyre-ui/src/add_action.rs::escape_on_an_empty_filter_and_close_button_close_the_picker`
 
 ### Data Editor
 
