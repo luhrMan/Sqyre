@@ -27,25 +27,6 @@ pub(crate) fn button_row_reserve(ui: &egui::Ui) -> f32 {
     ui.spacing().interact_size.y + ui.spacing().item_spacing.y
 }
 
-/// Height reserved below a body for content painted after it (footer, edit
-/// form, status line): what [`remember_below`] measured last frame, or
-/// `fallback` before the first measurement.
-pub(crate) fn reserve_below(ui: &egui::Ui, id: egui::Id, fallback: f32) -> f32 {
-    ui.ctx().data(|d| d.get_temp::<f32>(id)).unwrap_or(fallback)
-}
-
-/// Record the height painted since `top` (a `ui.cursor().min.y` taken right
-/// after the body) for [`reserve_below`]; repaints when it changed so the body
-/// resizes on the next frame instead of overflowing.
-pub(crate) fn remember_below(ui: &egui::Ui, id: egui::Id, top: f32) {
-    let h = (ui.cursor().min.y - top).max(0.0);
-    let prev = ui.ctx().data(|d| d.get_temp::<f32>(id));
-    if prev.is_none_or(|p| (p - h).abs() > 0.5) {
-        ui.ctx().data_mut(|d| d.insert_temp(id, h));
-        ui.ctx().request_repaint();
-    }
-}
-
 /// Tallest summary pill (outer chrome around a nested chip) at the current Small font.
 ///
 /// Measured from a laid-out galley, not `text_style_height`, so pixel-snapped

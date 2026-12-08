@@ -302,9 +302,8 @@ impl VariablesPanelUi {
 
         // Room for the edit form and status line painted below the list,
         // measured last frame.
-        let below_id = ui.id().with("declared_below_list");
-        let below = crate::layout::metrics::reserve_below(ui, below_id, 0.0);
-        let list_h = (max_h - crate::layout::metrics::MIN_EDITOR_BODY_H - below)
+        let below = crate::layout::Footer::new(ui.id().with("declared_below_list"));
+        let list_h = (max_h - crate::layout::metrics::MIN_EDITOR_BODY_H - below.reserve(ui))
             .max(crate::layout::metrics::MIN_EDITOR_BODY_H);
         let list_w = crate::layout::visible_width(ui);
         let rows: Vec<ListRow<usize>> = macro_
@@ -372,19 +371,18 @@ impl VariablesPanelUi {
             }
         }
 
-        let below_top = ui.cursor().min.y;
-        if let Some(edit) = self.editing.clone() {
-            crate::layout::Section::new(if edit.index.is_some() {
-                "Edit variable"
-            } else {
-                "New variable"
-            })
-            .header(ui);
-            persist |= self.edit_form(ui, macro_, edit);
-        }
-
-        self.status_banner.paint(ui);
-        crate::layout::metrics::remember_below(ui, below_id, below_top);
+        below.show(ui, |ui| {
+            if let Some(edit) = self.editing.clone() {
+                crate::layout::Section::new(if edit.index.is_some() {
+                    "Edit variable"
+                } else {
+                    "New variable"
+                })
+                .header(ui);
+                persist |= self.edit_form(ui, macro_, edit);
+            }
+            self.status_banner.paint(ui);
+        });
 
         persist
     }

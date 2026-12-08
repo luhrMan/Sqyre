@@ -104,12 +104,8 @@ pub(crate) fn paint_picker_panel(
             let program_names: Vec<String> = paint.catalog.program_names().cloned().collect();
             // Footer: the tag-chip row (plus the filter strip when filters
             // exist) or the selection count line, measured last frame.
-            let footer_id = ui.id().with("items_picker_footer");
-            let footer_reserve = crate::layout::metrics::reserve_below(
-                ui,
-                footer_id,
-                crate::layout::metrics::button_row_reserve(ui),
-            );
+            let footer = crate::layout::Footer::new(ui.id().with("items_picker_footer"));
+            let footer_reserve = footer.reserve(ui);
             let mut trailing = |ui: &mut egui::Ui| {
                 super::collapse_all_button(
                     ui,
@@ -169,57 +165,57 @@ pub(crate) fn paint_picker_panel(
                     .sum();
                 list_vacancy(ui, q, visible, "items");
             });
-            let footer_top = ui.cursor().min.y;
-            if let Some(tags) = staged_tags.as_mut() {
-                let suggestions = crate::editor_programs::collect_all_item_tags(paint.catalog);
-                let draft_id = ui.id().with("items_picker_target_tags_draft");
-                let mut draft = ui
-                    .ctx()
-                    .data(|d| d.get_temp::<String>(draft_id))
-                    .unwrap_or_default();
-                let program_icons = paint.icons.program_name_icons(ui.ctx(), paint.catalog);
-                let _ = crate::widgets::tag_chip_editor(
-                    ui,
-                    tags,
-                    &mut draft,
-                    &suggestions,
-                    crate::widgets::TagChipOptions {
-                        enabled: true,
-                        show_add_button: true,
-                        label_name: None,
-                        draft_hover: Some(crate::help::IS_TARGET_TAGS),
-                        draft_hint: Some("Tag filters…"),
-                        reorderable: false,
-                        signed_filters: true,
-                        single_row: true,
-                        locked: &[],
-                        locked_hover: None,
-                        program_icons: Some(&program_icons),
-                        draft_width: None,
-                        draft_id: None,
-                    },
-                );
-                ui.ctx().data_mut(|d| d.insert_temp(draft_id, draft));
-            } else {
-                ui.weak(format!("{} selected", staged.len()));
-            }
-            if let Some(tags) = staged_tags.as_ref().filter(|tags| !tags.is_empty()) {
-                let (sort_by, sort_then, tag_priority) = inclusion_sort
-                    .as_ref()
-                    .map_or((ItemSortBy::Name, ItemSortThen::NameAsc, &[][..]), |sort| {
-                        (sort.sort_by, sort.sort_then, sort.tag_priority.as_slice())
-                    });
-                crate::tree::chrome::paint_image_search_tag_filter_strip(
-                    ui,
-                    paint.catalog,
-                    paint.icons,
-                    tags,
-                    sort_by,
-                    sort_then,
-                    tag_priority,
-                );
-            }
-            crate::layout::metrics::remember_below(ui, footer_id, footer_top);
+            footer.show(ui, |ui| {
+                if let Some(tags) = staged_tags.as_mut() {
+                    let suggestions = crate::editor_programs::collect_all_item_tags(paint.catalog);
+                    let draft_id = ui.id().with("items_picker_target_tags_draft");
+                    let mut draft = ui
+                        .ctx()
+                        .data(|d| d.get_temp::<String>(draft_id))
+                        .unwrap_or_default();
+                    let program_icons = paint.icons.program_name_icons(ui.ctx(), paint.catalog);
+                    let _ = crate::widgets::tag_chip_editor(
+                        ui,
+                        tags,
+                        &mut draft,
+                        &suggestions,
+                        crate::widgets::TagChipOptions {
+                            enabled: true,
+                            show_add_button: true,
+                            label_name: None,
+                            draft_hover: Some(crate::help::IS_TARGET_TAGS),
+                            draft_hint: Some("Tag filters…"),
+                            reorderable: false,
+                            signed_filters: true,
+                            single_row: true,
+                            locked: &[],
+                            locked_hover: None,
+                            program_icons: Some(&program_icons),
+                            draft_width: None,
+                            draft_id: None,
+                        },
+                    );
+                    ui.ctx().data_mut(|d| d.insert_temp(draft_id, draft));
+                } else {
+                    ui.weak(format!("{} selected", staged.len()));
+                }
+                if let Some(tags) = staged_tags.as_ref().filter(|tags| !tags.is_empty()) {
+                    let (sort_by, sort_then, tag_priority) = inclusion_sort
+                        .as_ref()
+                        .map_or((ItemSortBy::Name, ItemSortThen::NameAsc, &[][..]), |sort| {
+                            (sort.sort_by, sort.sort_then, sort.tag_priority.as_slice())
+                        });
+                    crate::tree::chrome::paint_image_search_tag_filter_strip(
+                        ui,
+                        paint.catalog,
+                        paint.icons,
+                        tags,
+                        sort_by,
+                        sort_then,
+                        tag_priority,
+                    );
+                }
+            });
         }
         ActivePicker::Coord {
             kind,

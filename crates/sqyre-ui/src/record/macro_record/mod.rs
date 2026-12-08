@@ -409,9 +409,10 @@ fn paint_review(review: &mut ReviewState, ui: MacroRecordShow<'_>) -> ReviewFram
             crate::layout::Section::new("Actions")
                 .count(draft.root.children().len())
                 .header(ui);
-            // Leave room for Copy (+ status) so the list grows with the window.
-            let footer_reserve = if status.is_set() { 60.0 } else { 40.0 };
-            let actions_h = (ui.available_height() - footer_reserve)
+            // The list grows with the window above Copy and the status line.
+            let footer = crate::layout::Footer::new(ui.id().with("macro_record_footer")).ruled();
+            let actions_h = footer
+                .body_height(ui)
                 .max(crate::layout::metrics::MIN_EDITOR_BODY_H);
             let actions_w = crate::layout::visible_width(ui);
             crate::layout::show_dialog_scroll_mod(
@@ -451,13 +452,14 @@ fn paint_review(review: &mut ReviewState, ui: MacroRecordShow<'_>) -> ReviewFram
                 },
             );
 
-            crate::layout::section_separator(ui);
-            ui.horizontal(|ui| {
-                if ui.add(crate::widgets::Button::text("Copy")).clicked() {
-                    copy = true;
-                }
+            footer.show(ui, |ui| {
+                ui.horizontal(|ui| {
+                    if ui.add(crate::widgets::Button::text("Copy")).clicked() {
+                        copy = true;
+                    }
+                });
+                status.paint(ui);
             });
-            status.paint(ui);
             // Title-bar ✕ + Esc close — no painted Close twin.
             if !close
                 && !crate::layout::focus_nav::focused_in_layer(ui.ctx(), ui.layer_id())

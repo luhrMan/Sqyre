@@ -2,6 +2,7 @@
 
 pub mod dialogs;
 pub mod focus_nav;
+mod footer;
 pub(crate) mod list_nav;
 pub(crate) mod list_row;
 pub(crate) mod list_view;
@@ -24,6 +25,7 @@ pub(crate) use dialogs::{
 };
 pub use dialogs::{modal_open, sync_viewport_scale};
 pub(crate) use egui::scroll_area::DragScroll;
+pub(crate) use footer::Footer;
 pub(crate) use list_row::{list_selectable_row, row_min_size, text_budget_with_leading};
 pub(crate) use list_view::{
     expand_collapse_all_button, focus_list, section_nav, ListOrder, ListRow, ListView, RowSize,

@@ -363,10 +363,9 @@ impl MacroYamlBuilderUi {
             crate::layout::section_separator(ui);
         }
 
-        // Reserve the footer (separator + button row) so the editor fills the rest.
-        let footer_h = crate::layout::metrics::button_row_reserve(ui) + ui.spacing().item_spacing.y;
-        let avail = ui.available_height();
-        let room = (avail - footer_h).max(0.0);
+        // The editor fills what the footer (rule + wrapping button row) leaves.
+        let footer = crate::layout::Footer::new(egui::Id::new(WINDOW_ID).with("footer")).ruled();
+        let room = footer.body_height(ui);
         // Keep the button row on screen. The 120px floor only applies when the
         // pane is already tall enough for it.
         let editor_h = if room >= crate::layout::FLOATER_MIN_COMPACT[1] {
@@ -391,68 +390,69 @@ impl MacroYamlBuilderUi {
             self.validate_since = Some(ui.ctx().input(|i| i.time));
         }
 
-        crate::layout::section_separator(ui);
-        crate::layout::show_overflow(ui, "yaml_footer", 1.0, |ui| {
-            ui.horizontal_wrapped(|ui| {
-                if ui
-                    .add(crate::widgets::Button::icon(
-                        egui_phosphor::regular::LIST_CHECKS,
-                        ht::YAML_VALIDATE,
-                    ))
-                    .clicked()
-                {
-                    self.last_report = report_macro_yaml(&self.yaml);
-                    self.last_validated_yaml = self.yaml.clone();
-                    if self.last_report.is_ok() {
-                        self.status.set_ok("Valid");
-                    } else {
-                        self.status.set_err(self.last_report.summary());
+        footer.show(ui, |ui| {
+            crate::layout::show_overflow(ui, "yaml_footer", 1.0, |ui| {
+                ui.horizontal_wrapped(|ui| {
+                    if ui
+                        .add(crate::widgets::Button::icon(
+                            egui_phosphor::regular::LIST_CHECKS,
+                            ht::YAML_VALIDATE,
+                        ))
+                        .clicked()
+                    {
+                        self.last_report = report_macro_yaml(&self.yaml);
+                        self.last_validated_yaml = self.yaml.clone();
+                        if self.last_report.is_ok() {
+                            self.status.set_ok("Valid");
+                        } else {
+                            self.status.set_err(self.last_report.summary());
+                        }
                     }
-                }
-                let has_yaml =
-                    !self.yaml.trim().is_empty() && self.draft_choice == DraftChoice::None;
-                let existing: Vec<String> = macros.iter().map(|m| m.name.clone()).collect();
-                if ui
-                    .add_enabled(
-                        has_yaml,
-                        crate::widgets::Button::icon(
-                            egui_phosphor::regular::PLUS,
-                            ht::YAML_IMPORT_NEW,
+                    let has_yaml =
+                        !self.yaml.trim().is_empty() && self.draft_choice == DraftChoice::None;
+                    let existing: Vec<String> = macros.iter().map(|m| m.name.clone()).collect();
+                    if ui
+                        .add_enabled(
+                            has_yaml,
+                            crate::widgets::Button::icon(
+                                egui_phosphor::regular::PLUS,
+                                ht::YAML_IMPORT_NEW,
+                            )
+                            .tone(crate::widgets::ButtonTone::Start),
                         )
-                        .tone(crate::widgets::ButtonTone::Start),
-                    )
-                    .clicked()
-                {
-                    match prepare_import_macro_yaml(&self.yaml, &existing) {
-                        Ok(m) => {
-                            *outcome = YamlBuilderOutcome::ImportMacro(Box::new(m));
+                        .clicked()
+                    {
+                        match prepare_import_macro_yaml(&self.yaml, &existing) {
+                            Ok(m) => {
+                                *outcome = YamlBuilderOutcome::ImportMacro(Box::new(m));
+                            }
+                            Err(e) => self.status.set_err(e.to_string()),
                         }
-                        Err(e) => self.status.set_err(e.to_string()),
                     }
-                }
-                let can_apply =
-                    !running && self.bound_name.is_some() && has_yaml && self.is_dirty();
-                let apply_disabled = if running {
-                    "Cannot apply while a macro is running"
-                } else if self.bound_name.is_none() {
-                    "No macro selected — use Import as New"
-                } else {
-                    "No unapplied changes"
-                };
-                // Apply replaces the bound macro: a click only, never Enter.
-                let apply = crate::widgets::save_button(ui, "Apply", can_apply, false);
-                let _ = apply
-                    .response
-                    .on_hover_text(ht::YAML_IMPORT_REPLACE)
-                    .on_disabled_hover_text(apply_disabled);
-                if apply.save {
-                    match prepare_macro_yaml(&self.yaml) {
-                        Ok(m) => {
-                            *outcome = YamlBuilderOutcome::ApplyMacro(Box::new(m));
+                    let can_apply =
+                        !running && self.bound_name.is_some() && has_yaml && self.is_dirty();
+                    let apply_disabled = if running {
+                        "Cannot apply while a macro is running"
+                    } else if self.bound_name.is_none() {
+                        "No macro selected — use Import as New"
+                    } else {
+                        "No unapplied changes"
+                    };
+                    // Apply replaces the bound macro: a click only, never Enter.
+                    let apply = crate::widgets::save_button(ui, "Apply", can_apply, false);
+                    let _ = apply
+                        .response
+                        .on_hover_text(ht::YAML_IMPORT_REPLACE)
+                        .on_disabled_hover_text(apply_disabled);
+                    if apply.save {
+                        match prepare_macro_yaml(&self.yaml) {
+                            Ok(m) => {
+                                *outcome = YamlBuilderOutcome::ApplyMacro(Box::new(m));
+                            }
+                            Err(e) => self.status.set_err(e.to_string()),
                         }
-                        Err(e) => self.status.set_err(e.to_string()),
                     }
-                }
+                });
             });
         });
 
