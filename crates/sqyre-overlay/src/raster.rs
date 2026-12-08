@@ -808,6 +808,10 @@ thread_local! {
     /// Coverage scratch for [`draw_spinner`] — the host thread repaints every
     /// busy button on each 50 ms tick; reuse the `w*h` buffer across frames.
     static SPIN_COV: std::cell::RefCell<Vec<f32>> = const { std::cell::RefCell::new(Vec::new()) };
+    /// [`draw_brand_mark`] rasters keyed by logo side in physical px — a
+    /// handful of button sizes, each rendered from SVG once per thread.
+    static BRAND_LOGO: std::cell::RefCell<Vec<(u32, Option<Vec<u8>>)>> =
+        const { std::cell::RefCell::new(Vec::new()) };
 }
 
 /// S glyph fit on a `w`×`h` face: (scale, cx, cy). Shared by the animated
@@ -836,48 +840,52 @@ fn s_coverage(cov: &mut Vec<f32>, w: u32, h: u32, weight: impl Fn(f32, f32) -> f
     }
 }
 
-/// Full Sqyre shield logo (embedded PNG), scaled into the face.
+/// Full Sqyre shield logo, rasterized from the brand SVG at the face's exact
+/// pixel size so thin strokes stay solid (point-sampling a large bitmap
+/// down to button size drops them into scattered dashes).
 ///
 /// Logo colors are preserved; `color[3]` scales overall opacity (hover/idle
 /// alphas from the button style). Busy state still uses the S spinner.
 fn draw_brand_mark(canvas: &mut Canvas<'_>, color: [u8; 4], mode: InkMode) {
-    let (lw, lh, src) = sqyre_ui::assets::brand_logo_rgba();
-    if *lw == 0 || *lh == 0 || src.is_empty() {
-        return;
-    }
     let side = (canvas.w.min(canvas.h) as f32 * brand_s::FACE_FILL)
         .round()
-        .max(1.0);
-    let dw = side.min(canvas.w as f32);
-    let dh = side.min(canvas.h as f32);
-    let ox = (canvas.w as f32 - dw) * 0.5;
-    let oy = (canvas.h as f32 - dh) * 0.5;
+        .max(1.0) as u32;
+    let ox = (canvas.w.saturating_sub(side) / 2) as i32;
+    let oy = (canvas.h.saturating_sub(side) / 2) as i32;
     let a_scale = color[3] as f32 / 255.0;
-    let x0 = ox.floor() as i32;
-    let y0 = oy.floor() as i32;
-    let x1 = (ox + dw).ceil() as i32;
-    let y1 = (oy + dh).ceil() as i32;
-    for py in y0..y1 {
-        for px in x0..x1 {
-            let Some(i) = canvas.index(px, py) else {
-                continue;
-            };
-            let u = ((px as f32 + 0.5 - ox) / dw).clamp(0.0, 1.0);
-            let v = ((py as f32 + 0.5 - oy) / dh).clamp(0.0, 1.0);
-            let sx = (u * (lw.saturating_sub(1) as f32)).round() as u32;
-            let sy = (v * (lh.saturating_sub(1) as f32)).round() as u32;
-            let si = ((sy * lw + sx) * 4) as usize;
-            if si + 3 >= src.len() {
-                continue;
+    BRAND_LOGO.with(|cache| {
+        let mut cache = cache.borrow_mut();
+        let logo = match cache.iter().position(|(s, _)| *s == side) {
+            Some(i) => &cache[i].1,
+            None => {
+                // `None` (SVG failed to render) is cached too, so a bad asset
+                // is not re-parsed every repaint; the face just stays blank.
+                let rgba = sqyre_ui::assets::app_icon_rgba(side).map(|(rgba, _, _)| rgba);
+                cache.push((side, rgba));
+                &cache[cache.len() - 1].1
             }
-            let a = src[si + 3] as f32 / 255.0 * a_scale;
+        };
+        let Some(src) = logo else {
+            return;
+        };
+        for (si, px) in src.as_chunks::<4>().0.iter().enumerate() {
+            let a = px[3] as f32 / 255.0 * a_scale;
             if a < 0.01 {
                 continue;
             }
-            let sample = [src[si], src[si + 1], src[si + 2], 255];
-            stamp_mode(&mut canvas.rgba[i..i + 4], sample, a, mode);
+            let x = ox + (si as u32 % side) as i32;
+            let y = oy + (si as u32 / side) as i32;
+            let Some(i) = canvas.index(x, y) else {
+                continue;
+            };
+            stamp_mode(
+                &mut canvas.rgba[i..i + 4],
+                [px[0], px[1], px[2], 255],
+                a,
+                mode,
+            );
         }
-    }
+    });
 }
 
 /// Brand spinner: the two S half-strokes drawn as themselves, gated by a
