@@ -22,11 +22,18 @@ pub(crate) struct SettingRow {
     pub(crate) gate: fn(SettingsFeatures) -> bool,
     /// Matches queries the keywords cannot list (labels from the domain).
     pub(crate) also: fn(Query<'_>) -> bool,
+    /// Painted inside its group's collapsed Advanced block.
+    pub(crate) advanced: bool,
 }
 
 impl SettingRow {
+    /// The query names this row (its keywords; "advanced" for an Advanced knob).
+    fn named_by(&self, q: Query<'_>) -> bool {
+        q.matches_any(self.keywords) || (self.advanced && q.matches("advanced"))
+    }
+
     fn matches(&self, q: Query<'_>) -> bool {
-        q.matches_any(self.keywords) || (self.also)(q)
+        self.named_by(q) || (self.also)(q)
     }
 }
 
@@ -105,17 +112,19 @@ pub(crate) struct SectionCx<'a, 'q> {
 ///             ROW ["row", "keywords"],
 ///             GATED ["…"] if |f| f.autostart,
 ///             EXTRA ["…"] also extra_match_fn,
+///             #[advanced] KNOB ["…"],
 ///         }
 ///     }
 /// }
 /// ```
 ///
-/// The section gate (`if avail_fn`) and row `also` / `if` parts are optional.
-/// A group titled `""` paints no sub-header.
+/// The section gate (`if avail_fn`) and row `#[advanced]` / `also` / `if`
+/// parts are optional. A group titled `""` paints no sub-header; its painter
+/// paints `#[advanced]` rows inside [`SettingsRows::advanced`].
 macro_rules! settings_section {
     ($section:ident $label:literal [$($skw:expr),* $(,)?] $(if $avail:path)? {
         $( $group:ident $title:literal [$($gkw:expr),* $(,)?] => $paint:path {
-            $( $row:ident [$($kw:expr),* $(,)?] $(also $also:ident)? $(if $gate:expr)? , )*
+            $( $(#[$adv:ident])? $row:ident [$($kw:expr),* $(,)?] $(also $also:ident)? $(if $gate:expr)? , )*
         } )*
     }) => {
         $(
@@ -125,6 +134,7 @@ macro_rules! settings_section {
                         keywords: &[$($kw),*],
                         gate: settings_section!(@gate $($gate)?),
                         also: settings_section!(@also $($also)?),
+                        advanced: settings_section!(@advanced $($adv)?),
                     };
             )*
             pub(crate) const $group: $crate::settings::rows::SettingGroup =
@@ -147,6 +157,8 @@ macro_rules! settings_section {
     (@gate $gate:expr) => { $gate };
     (@also) => { |_| false };
     (@also $also:ident) => { $also };
+    (@advanced) => { false };
+    (@advanced advanced) => { true };
     (@avail) => { |_| true };
     (@avail $avail:path) => { $avail };
 }
@@ -155,6 +167,8 @@ pub(crate) use settings_section;
 /// Paints one section's rows for the current query and build.
 pub(crate) struct SettingsRows<'q> {
     q: Query<'q>,
+    /// The group being painted ([`Self::enter_group`]).
+    group: Option<&'static SettingGroup>,
     /// The query names the section.
     section_hit: bool,
     /// The query names the section or the current group.
@@ -170,6 +184,7 @@ impl<'q> SettingsRows<'q> {
     pub(crate) fn new(q: Query<'q>, section: &SettingSection, features: SettingsFeatures) -> Self {
         Self {
             q,
+            group: None,
             section_hit: section.named_by(q),
             hit: section.named_by(q),
             features,
@@ -195,8 +210,7 @@ impl<'q> SettingsRows<'q> {
     /// Whether `row` shows through its keywords, its group, or its section,
     /// leaving out its `also` match (a row that lists matches by name).
     pub(crate) fn revealed(&self, row: &SettingRow) -> bool {
-        (row.gate)(self.features)
-            && (self.q.is_empty() || self.hit || self.q.matches_any(row.keywords))
+        (row.gate)(self.features) && (self.q.is_empty() || self.hit || row.named_by(self.q))
     }
 
     /// Whether to paint `row`; the caller paints it when true.
@@ -269,30 +283,32 @@ impl<'q> SettingsRows<'q> {
 
     /// Start painting `group`: a query naming the group reveals every row in
     /// it. Whether any of its rows shows (the group paints only then).
-    pub(crate) fn enter_group(&mut self, group: &SettingGroup) -> bool {
+    pub(crate) fn enter_group(&mut self, group: &'static SettingGroup) -> bool {
+        self.group = Some(group);
         self.hit = self.section_hit || group.named_by(self.q);
         group.rows.iter().any(|r| self.visible(r))
     }
 
-    /// Collapsed "Advanced" block holding `knobs`, shown when any knob shows
-    /// and forced open while the query names one.
+    /// The current group's collapsed "Advanced" block, holding its
+    /// `#[advanced]` rows: shown when any of them shows, and forced open
+    /// while the query names one.
     pub(crate) fn advanced(
         &mut self,
         ui: &mut egui::Ui,
-        id_salt: &str,
-        knobs: &[&SettingRow],
         paint: impl FnOnce(&mut egui::Ui, &mut Self),
     ) {
+        let group = self.group.expect("advanced() paints inside a group");
         let mut any = false;
-        for knob in knobs {
+        for knob in group.rows.iter().filter(|r| r.advanced) {
             // A collapsed body paints nothing; the block still offers the knob.
             any |= self.shows(knob);
         }
         if !any {
             return;
         }
-        let force_open = !self.q.is_empty() && knobs.iter().any(|k| self.q.matches_any(k.keywords));
-        crate::layout::collapsible_header("Advanced", id_salt)
+        let force_open =
+            !self.q.is_empty() && group.rows.iter().any(|r| r.advanced && r.named_by(self.q));
+        crate::layout::collapsible_header("Advanced", ("settings_advanced", group.title))
             .open(force_open.then_some(true))
             .show(ui, |ui| paint(ui, self));
     }

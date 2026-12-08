@@ -13,13 +13,13 @@ settings_section! {
             SETTING_OVERLAY_PRESS_STOPS ["overlay", "overlay button", "stop macro", "press"],
             SETTING_OVERLAY_IN_DETECTION ["overlay", "overlay button", "detection", "image search", "find pixel", "ocr"],
             SETTING_OVERLAY_OVER_SQYRE ["overlay", "overlay button", "over sqyre", "on top", "show overlay", "sqyre window"],
-            SETTING_CLICK_FLASH_MS ["click", "flash", "marker", "duration", "milliseconds", "advanced"],
-            SETTING_WHILE_BUDGET ["while", "safety budget", "iterations", "loop", "max_iterations", "endless", "stop endless", "advanced"],
-            SETTING_RUN_MACRO_DEPTH ["run macro", "nesting", "depth", "recursion", "nested", "advanced"],
+            #[advanced] SETTING_CLICK_FLASH_MS ["click", "flash", "marker", "duration", "milliseconds"],
+            #[advanced] SETTING_WHILE_BUDGET ["while", "safety budget", "iterations", "loop", "max_iterations", "endless", "stop endless"],
+            #[advanced] SETTING_RUN_MACRO_DEPTH ["run macro", "nesting", "depth", "recursion", "nested"],
         }
         SUBSECTION_RECORDING "Recording" ["recording", "record"] => SettingsUi::draw_macro_recording {
             SETTING_HIDE_WHILE_RECORDING ["hide", "recording", "points", "search areas", "snapshot"],
-            SETTING_RECORD_THRESHOLDS ["recording", "record", "threshold", "wait", "pause", "move", "tap", "snap", "distance", "advanced"],
+            #[advanced] SETTING_RECORD_THRESHOLDS ["recording", "record", "threshold", "wait", "pause", "move", "tap", "snap", "distance"],
         }
         SUBSECTION_HOTKEYS "Hotkeys" ["hotkeys", "hotkey", "shortcuts"] => SettingsUi::draw_macro_hotkeys {
             SETTING_HOTKEY_TAGS_FOCUSED ["hotkey", "hotkeys", "tags", "focused", "focus", "program", "while focused"],
@@ -29,11 +29,11 @@ settings_section! {
         }
         SUBSECTION_IMAGE_SEARCH "Image Search" ["image search", "detection"] => SettingsUi::draw_macro_image_search {
             SETTING_VARIANT_EXIT_EARLY ["variant", "variants", "exit early", "early exit", "first match", "image search", "icon variants"],
-            SETTING_IMAGE_SEARCH_DISTANCE ["image search", "close-match", "close match", "distance", "duplicate", "nearby", "advanced"],
+            #[advanced] SETTING_IMAGE_SEARCH_DISTANCE ["image search", "close-match", "close match", "distance", "duplicate", "nearby"],
         }
         SUBSECTION_ACTION_DEFAULTS "New macros & actions" ["defaults", "new actions", "new macros", "action defaults"] => SettingsUi::draw_macro_action_defaults {
             SETTING_DEFAULT_DELAYS ["delay", "delays", "keyboard", "mouse", "new macro", "default"],
-            SETTING_LOG_IMAGE_EDGE ["log image", "max edge", "image size", "meta image", "annotated", "advanced"],
+            SETTING_LOG_IMAGE_EDGE ["log image", "max edge", "image size", "meta image", "annotated"],
             SETTING_ACTION_DEFAULTS_RESET ["reset", "saved defaults", "action defaults", "save as default"],
         }
     }
@@ -99,66 +99,56 @@ impl SettingsUi {
             ht::SET_BUTTONS_FRONT,
         );
 
-        rows.advanced(
-            ui,
-            "settings_macros_playback_advanced",
-            &[
-                &SETTING_CLICK_FLASH_MS,
-                &SETTING_WHILE_BUDGET,
-                &SETTING_RUN_MACRO_DEPTH,
-            ],
-            |ui, rows| {
-                rows.row(&SETTING_CLICK_FLASH_MS, || {
-                    dirty_labeled_num(
-                        ui,
-                        &mut self.settings.runtime.click_flash_ms,
-                        "Click marker stays visible for:",
-                        ht::SET_CLICK_FLASH_MS,
-                        |e| {
-                            e.range(
-                                sqyre_persist::MIN_CLICK_FLASH_MS
-                                    ..=sqyre_persist::MAX_CLICK_FLASH_MS,
-                            )
-                            .speed(50)
-                            .suffix(" ms")
-                        },
-                    )
-                });
+        rows.advanced(ui, |ui, rows| {
+            rows.row(&SETTING_CLICK_FLASH_MS, || {
+                dirty_labeled_num(
+                    ui,
+                    &mut self.settings.runtime.click_flash_ms,
+                    "Click marker stays visible for:",
+                    ht::SET_CLICK_FLASH_MS,
+                    |e| {
+                        e.range(
+                            sqyre_persist::MIN_CLICK_FLASH_MS..=sqyre_persist::MAX_CLICK_FLASH_MS,
+                        )
+                        .speed(50)
+                        .suffix(" ms")
+                    },
+                )
+            });
 
-                rows.row(&SETTING_WHILE_BUDGET, || {
-                    dirty_labeled_num(
-                        ui,
-                        &mut self.settings.runtime.while_max_iterations,
-                        "Stop endless loops after:",
-                        ht::SET_WHILE_BUDGET,
-                        |e| {
-                            e.range(
-                                sqyre_persist::MIN_WHILE_MAX_ITERATIONS
-                                    ..=sqyre_persist::MAX_WHILE_MAX_ITERATIONS,
-                            )
-                            .speed(1000)
-                            .suffix(" iterations")
-                        },
-                    )
-                });
+            rows.row(&SETTING_WHILE_BUDGET, || {
+                dirty_labeled_num(
+                    ui,
+                    &mut self.settings.runtime.while_max_iterations,
+                    "Stop endless loops after:",
+                    ht::SET_WHILE_BUDGET,
+                    |e| {
+                        e.range(
+                            sqyre_persist::MIN_WHILE_MAX_ITERATIONS
+                                ..=sqyre_persist::MAX_WHILE_MAX_ITERATIONS,
+                        )
+                        .speed(1000)
+                        .suffix(" iterations")
+                    },
+                )
+            });
 
-                rows.row(&SETTING_RUN_MACRO_DEPTH, || {
-                    dirty_labeled_num(
-                        ui,
-                        &mut self.settings.runtime.run_macro_max_depth,
-                        "Limit nested Run Macro calls:",
-                        ht::SET_RUN_DEPTH,
-                        |e| {
-                            e.range(
-                                sqyre_persist::MIN_RUN_MACRO_MAX_DEPTH
-                                    ..=sqyre_persist::MAX_RUN_MACRO_MAX_DEPTH,
-                            )
-                            .speed(1)
-                        },
-                    )
-                });
-            },
-        );
+            rows.row(&SETTING_RUN_MACRO_DEPTH, || {
+                dirty_labeled_num(
+                    ui,
+                    &mut self.settings.runtime.run_macro_max_depth,
+                    "Limit nested Run Macro calls:",
+                    ht::SET_RUN_DEPTH,
+                    |e| {
+                        e.range(
+                            sqyre_persist::MIN_RUN_MACRO_MAX_DEPTH
+                                ..=sqyre_persist::MAX_RUN_MACRO_MAX_DEPTH,
+                        )
+                        .speed(1)
+                    },
+                )
+            });
+        });
     }
 
     fn draw_macro_recording(&mut self, cx: &mut SectionCx<'_, '_>) {
@@ -171,77 +161,71 @@ impl SettingsUi {
             ht::SET_HIDE_ON_RECORD,
         );
 
-        rows.advanced(
-            ui,
-            "settings_macros_recording_advanced",
-            &[&SETTING_RECORD_THRESHOLDS],
-            |ui, rows| {
-                if dirty_labeled_num(
-                    ui,
-                    &mut self.settings.runtime.record_wait_threshold_ms,
-                    "Write a Wait after a pause of:",
-                    ht::SET_REC_WAIT,
-                    |e| {
-                        e.range(
-                            sqyre_persist::MIN_RECORD_WAIT_THRESHOLD_MS
-                                ..=sqyre_persist::MAX_RECORD_WAIT_THRESHOLD_MS,
-                        )
-                        .speed(5)
-                        .suffix(" ms")
-                    },
-                ) {
-                    rows.mark_dirty();
-                }
-                if dirty_labeled_num(
-                    ui,
-                    &mut self.settings.runtime.record_move_min_distance,
-                    "Drop mouse moves shorter than:",
-                    ht::SET_REC_MOVE,
-                    |e| {
-                        e.range(
-                            sqyre_persist::MIN_RECORD_MOVE_MIN_DISTANCE
-                                ..=sqyre_persist::MAX_RECORD_MOVE_MIN_DISTANCE,
-                        )
-                        .speed(1)
-                        .suffix(" px")
-                    },
-                ) {
-                    rows.mark_dirty();
-                }
-                if dirty_labeled_num(
-                    ui,
-                    &mut self.settings.runtime.record_tap_max_ms,
-                    "Clicks held longer than this become down/up:",
-                    ht::SET_REC_TAP,
-                    |e| {
-                        e.range(
-                            sqyre_persist::MIN_RECORD_TAP_MAX_MS
-                                ..=sqyre_persist::MAX_RECORD_TAP_MAX_MS,
-                        )
-                        .speed(10)
-                        .suffix(" ms")
-                    },
-                ) {
-                    rows.mark_dirty();
-                }
-                if dirty_labeled_num(
-                    ui,
-                    &mut self.settings.runtime.record_snap_point_px,
-                    "Snap recorded points to saved points within:",
-                    ht::SET_REC_SNAP,
-                    |e| {
-                        e.range(
-                            sqyre_persist::MIN_RECORD_SNAP_POINT_PX
-                                ..=sqyre_persist::MAX_RECORD_SNAP_POINT_PX,
-                        )
-                        .speed(1)
-                        .suffix(" px")
-                    },
-                ) {
-                    rows.mark_dirty();
-                }
-            },
-        );
+        rows.advanced(ui, |ui, rows| {
+            if dirty_labeled_num(
+                ui,
+                &mut self.settings.runtime.record_wait_threshold_ms,
+                "Write a Wait after a pause of:",
+                ht::SET_REC_WAIT,
+                |e| {
+                    e.range(
+                        sqyre_persist::MIN_RECORD_WAIT_THRESHOLD_MS
+                            ..=sqyre_persist::MAX_RECORD_WAIT_THRESHOLD_MS,
+                    )
+                    .speed(5)
+                    .suffix(" ms")
+                },
+            ) {
+                rows.mark_dirty();
+            }
+            if dirty_labeled_num(
+                ui,
+                &mut self.settings.runtime.record_move_min_distance,
+                "Drop mouse moves shorter than:",
+                ht::SET_REC_MOVE,
+                |e| {
+                    e.range(
+                        sqyre_persist::MIN_RECORD_MOVE_MIN_DISTANCE
+                            ..=sqyre_persist::MAX_RECORD_MOVE_MIN_DISTANCE,
+                    )
+                    .speed(1)
+                    .suffix(" px")
+                },
+            ) {
+                rows.mark_dirty();
+            }
+            if dirty_labeled_num(
+                ui,
+                &mut self.settings.runtime.record_tap_max_ms,
+                "Clicks held longer than this become down/up:",
+                ht::SET_REC_TAP,
+                |e| {
+                    e.range(
+                        sqyre_persist::MIN_RECORD_TAP_MAX_MS..=sqyre_persist::MAX_RECORD_TAP_MAX_MS,
+                    )
+                    .speed(10)
+                    .suffix(" ms")
+                },
+            ) {
+                rows.mark_dirty();
+            }
+            if dirty_labeled_num(
+                ui,
+                &mut self.settings.runtime.record_snap_point_px,
+                "Snap recorded points to saved points within:",
+                ht::SET_REC_SNAP,
+                |e| {
+                    e.range(
+                        sqyre_persist::MIN_RECORD_SNAP_POINT_PX
+                            ..=sqyre_persist::MAX_RECORD_SNAP_POINT_PX,
+                    )
+                    .speed(1)
+                    .suffix(" px")
+                },
+            ) {
+                rows.mark_dirty();
+            }
+        });
     }
 
     fn draw_macro_hotkeys(&mut self, cx: &mut SectionCx<'_, '_>) {
@@ -440,23 +424,18 @@ impl SettingsUi {
             ht::SET_VARIANT_STOP,
         );
 
-        rows.advanced(
-            ui,
-            "settings_macros_image_search_advanced",
-            &[&SETTING_IMAGE_SEARCH_DISTANCE],
-            |ui, rows| {
-                ui.horizontal(|ui| {
-                    ui.label("Ignore nearby duplicate image matches:");
-                    if dirty_num(
-                        ui,
-                        &mut self.settings.runtime.image_search_close_matches_distance,
-                        ht::SET_DEDUP_PX,
-                        |d| d.range(0..=100).speed(1).suffix(" px"),
-                    ) {
-                        rows.mark_dirty();
-                    }
-                });
-            },
-        );
+        rows.advanced(ui, |ui, rows| {
+            ui.horizontal(|ui| {
+                ui.label("Ignore nearby duplicate image matches:");
+                if dirty_num(
+                    ui,
+                    &mut self.settings.runtime.image_search_close_matches_distance,
+                    ht::SET_DEDUP_PX,
+                    |d| d.range(0..=100).speed(1).suffix(" px"),
+                ) {
+                    rows.mark_dirty();
+                }
+            });
+        });
     }
 }

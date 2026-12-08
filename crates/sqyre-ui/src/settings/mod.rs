@@ -736,6 +736,32 @@ mod tests {
         assert_eq!(SECTIONS[harness.state().active_section].label, "Sound");
     }
 
+    /// "advanced" names every Advanced knob and no ordinary row.
+    #[test]
+    fn advanced_query_finds_advanced_knobs_only() {
+        assert!(row_shows(
+            "advanced",
+            &MACROS_SECTION,
+            &SETTING_CLICK_FLASH_MS
+        ));
+        assert!(row_shows(
+            "advanced",
+            &MACROS_SECTION,
+            &SETTING_RECORD_THRESHOLDS
+        ));
+        assert!(!row_shows(
+            "advanced",
+            &MACROS_SECTION,
+            &SETTING_HIGHLIGHT_ACTION
+        ));
+        assert!(!row_shows(
+            "advanced",
+            &MACROS_SECTION,
+            &SETTING_LOG_IMAGE_EDGE
+        ));
+        assert!(!GENERAL_SECTION.visible(Query::new("advanced"), all_avail()));
+    }
+
     #[test]
     fn subsection_title_reveals_its_settings() {
         let mut rows = SettingsRows::new(

@@ -113,7 +113,10 @@ pub(crate) fn collapsible_section<R>(
 
 /// The header [`collapsible_section`] uses, for callers that need
 /// `.open(…)` / `.show_unindented(…)` before showing.
-pub(crate) fn collapsible_header(title: &str, id_salt: &str) -> egui::CollapsingHeader {
+pub(crate) fn collapsible_header(
+    title: &str,
+    id_salt: impl egui::AsIdSalt,
+) -> egui::CollapsingHeader {
     egui::CollapsingHeader::new(title)
         .default_open(false)
         .id_salt(id_salt)
