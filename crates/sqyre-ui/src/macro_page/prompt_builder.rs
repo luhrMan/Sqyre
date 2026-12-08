@@ -2,6 +2,7 @@
 
 use crate::editor_programs::is_editor_listed_program;
 use crate::help::chrome as ht;
+use crate::model::{program_entities, CatalogEntityKind};
 use crate::widgets::status_banner::StatusBanner;
 use egui::text_selection::CCursorRange;
 use egui::{self, text::CCursor, text_edit::TextEditState, Key, Modifiers};
@@ -513,63 +514,16 @@ fn push_catalog_suggestions(out: &mut Vec<Suggestion>, catalog: CatalogView<'_>)
         let Some(prog) = catalog.get(program) else {
             continue;
         };
-        for (k, it) in &prog.items {
-            let name = nonempty_or(&it.name, k);
-            out.push(Suggestion {
-                kind: SuggestionKind::Entity,
-                label: name.clone(),
-                insert: format!("@entity:{program}{PROGRAM_DELIMITER}{name}"),
-                hint: format!("Item · {program}"),
-            });
-        }
-        if let Some(points) = prog.points_for(res) {
-            for (k, pt) in points {
-                let name = nonempty_or(&pt.name, k);
+        for kind in CatalogEntityKind::ALL {
+            for e in program_entities(prog, res, kind) {
                 out.push(Suggestion {
                     kind: SuggestionKind::Entity,
-                    label: name.clone(),
-                    insert: format!("@entity:{program}{PROGRAM_DELIMITER}{name}"),
-                    hint: format!("Point · {program}"),
+                    label: e.label.to_string(),
+                    insert: format!("@entity:{program}{PROGRAM_DELIMITER}{}", e.label),
+                    hint: format!("{} · {program}", kind.label()),
                 });
             }
         }
-        if let Some(areas) = prog.search_areas_for(res) {
-            for (k, sa) in areas {
-                let name = nonempty_or(&sa.name, k);
-                out.push(Suggestion {
-                    kind: SuggestionKind::Entity,
-                    label: name.clone(),
-                    insert: format!("@entity:{program}{PROGRAM_DELIMITER}{name}"),
-                    hint: format!("Search Area · {program}"),
-                });
-            }
-        }
-        for (k, m) in &prog.masks {
-            let name = nonempty_or(&m.name, k);
-            out.push(Suggestion {
-                kind: SuggestionKind::Entity,
-                label: name.clone(),
-                insert: format!("@entity:{program}{PROGRAM_DELIMITER}{name}"),
-                hint: format!("Mask · {program}"),
-            });
-        }
-        for (k, a) in &prog.atlases {
-            let name = nonempty_or(&a.name, k);
-            out.push(Suggestion {
-                kind: SuggestionKind::Entity,
-                label: name.clone(),
-                insert: format!("@entity:{program}{PROGRAM_DELIMITER}{name}"),
-                hint: format!("Atlas · {program}"),
-            });
-        }
-    }
-}
-
-fn nonempty_or(name: &str, key: &str) -> String {
-    if name.trim().is_empty() {
-        key.to_string()
-    } else {
-        name.to_string()
     }
 }
 
@@ -696,77 +650,16 @@ fn append_catalog_inventory(out: &mut String, catalog: CatalogView<'_>) {
         let Some(prog) = catalog.get(program) else {
             continue;
         };
-        if !prog.items.is_empty() {
-            out.push_str("Items: ");
-            out.push_str(
-                &prog
-                    .items
-                    .iter()
-                    .map(|(k, it)| {
-                        format!("{program}{PROGRAM_DELIMITER}{}", nonempty_or(&it.name, k))
-                    })
-                    .collect::<Vec<_>>()
-                    .join(", "),
-            );
-            out.push('\n');
-        }
-        if let Some(points) = prog.points_for(res) {
-            if !points.is_empty() {
-                out.push_str("Points: ");
-                out.push_str(
-                    &points
-                        .iter()
-                        .map(|(k, pt)| {
-                            format!("{program}{PROGRAM_DELIMITER}{}", nonempty_or(&pt.name, k))
-                        })
-                        .collect::<Vec<_>>()
-                        .join(", "),
-                );
-                out.push('\n');
+        for kind in CatalogEntityKind::ALL {
+            let entities = program_entities(prog, res, kind);
+            if entities.is_empty() {
+                continue;
             }
-        }
-        if let Some(areas) = prog.search_areas_for(res) {
-            if !areas.is_empty() {
-                out.push_str("Search areas: ");
-                out.push_str(
-                    &areas
-                        .iter()
-                        .map(|(k, sa)| {
-                            format!("{program}{PROGRAM_DELIMITER}{}", nonempty_or(&sa.name, k))
-                        })
-                        .collect::<Vec<_>>()
-                        .join(", "),
-                );
-                out.push('\n');
-            }
-        }
-        if !prog.masks.is_empty() {
-            out.push_str("Masks: ");
-            out.push_str(
-                &prog
-                    .masks
-                    .iter()
-                    .map(|(k, m)| {
-                        format!("{program}{PROGRAM_DELIMITER}{}", nonempty_or(&m.name, k))
-                    })
-                    .collect::<Vec<_>>()
-                    .join(", "),
-            );
-            out.push('\n');
-        }
-        if !prog.atlases.is_empty() {
-            out.push_str("Atlases: ");
-            out.push_str(
-                &prog
-                    .atlases
-                    .iter()
-                    .map(|(k, a)| {
-                        format!("{program}{PROGRAM_DELIMITER}{}", nonempty_or(&a.name, k))
-                    })
-                    .collect::<Vec<_>>()
-                    .join(", "),
-            );
-            out.push('\n');
+            let refs: Vec<String> = entities
+                .iter()
+                .map(|e| format!("{program}{PROGRAM_DELIMITER}{}", e.label))
+                .collect();
+            out.push_str(&format!("{}: {}\n", kind.plural(), refs.join(", ")));
         }
     }
     if !any {

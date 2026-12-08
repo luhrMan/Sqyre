@@ -4,6 +4,7 @@
 use crate::data_editor::EditorTab;
 use crate::editor_programs::is_editor_listed_program;
 use crate::icons::action::VectorIcon;
+use crate::model::{program_entities, CatalogEntityKind};
 use crate::text::fuzzy_match_fold;
 use egui::{self, Sense};
 use sqyre_domain::{action_type_table, ActionType, Macro};
@@ -503,50 +504,13 @@ fn push_catalog_entities(
     for tab in EditorTab::menu_order() {
         match tab {
             EditorTab::Programs => push_programs(out, catalog),
-            EditorTab::Items => push_program_rows(out, catalog, tab, "Item", |prog| {
-                prog.items
-                    .iter()
-                    .map(|(k, it)| (k.clone(), nonempty_or(it.name.as_str(), k), it.tags.clone()))
-                    .collect()
-            }),
-            EditorTab::Masks => push_program_rows(out, catalog, tab, "Mask", |prog| {
-                prog.masks
-                    .iter()
-                    .map(|(k, mask)| (k.clone(), nonempty_or(mask.name.as_str(), k), Vec::new()))
-                    .collect()
-            }),
-            EditorTab::Points => {
-                let res = catalog.resolution_key().to_string();
-                push_program_rows(out, catalog, tab, "Point", move |prog| {
-                    let Some(points) = prog.points_for(res.as_str()) else {
-                        return Vec::new();
-                    };
-                    points
-                        .iter()
-                        .map(|(k, pt)| (k.clone(), nonempty_or(pt.name.as_str(), k), Vec::new()))
-                        .collect()
-                });
-            }
+            EditorTab::Items => push_program_rows(out, catalog, tab, CatalogEntityKind::Item),
+            EditorTab::Masks => push_program_rows(out, catalog, tab, CatalogEntityKind::Mask),
+            EditorTab::Points => push_program_rows(out, catalog, tab, CatalogEntityKind::Point),
             EditorTab::SearchAreas => {
-                let res = catalog.resolution_key().to_string();
-                push_program_rows(out, catalog, tab, "Search Area", move |prog| {
-                    let Some(areas) = prog.search_areas_for(res.as_str()) else {
-                        return Vec::new();
-                    };
-                    areas
-                        .iter()
-                        .map(|(k, area)| {
-                            (k.clone(), nonempty_or(area.name.as_str(), k), Vec::new())
-                        })
-                        .collect()
-                });
+                push_program_rows(out, catalog, tab, CatalogEntityKind::SearchArea)
             }
-            EditorTab::Atlases => push_program_rows(out, catalog, tab, "Atlas", |prog| {
-                prog.atlases
-                    .iter()
-                    .map(|(k, atlas)| (k.clone(), nonempty_or(atlas.name.as_str(), k), Vec::new()))
-                    .collect()
-            }),
+            EditorTab::Atlases => push_program_rows(out, catalog, tab, CatalogEntityKind::Atlas),
             EditorTab::Overlay => push_overlay_buttons(out, overlay_buttons),
             EditorTab::ScreenCap | EditorTab::MatchCheck => {}
         }
@@ -572,25 +536,45 @@ fn push_program_rows(
     out: &mut Vec<CommandItem>,
     catalog: CatalogView<'_>,
     tab: EditorTab,
-    kind_label: &'static str,
-    mut rows: impl FnMut(&sqyre_persist::ProgramData) -> Vec<(String, String, Vec<String>)>,
+    kind: CatalogEntityKind,
 ) {
     let icon = CommandIcon::Glyph(tab.icon());
-    for name in catalog.program_names() {
-        if !is_editor_listed_program(name) {
+    let kind_label = kind.label();
+    let res = catalog.resolution_key();
+    for program in catalog.program_names() {
+        if !is_editor_listed_program(program) {
             continue;
         }
-        let Some(prog) = catalog.get(name) else {
+        let Some(prog) = catalog.get(program) else {
             continue;
         };
-        push_named_map(
-            out,
-            name,
-            tab,
-            kind_label,
-            icon.clone(),
-            rows(prog).into_iter(),
-        );
+        for e in program_entities(prog, res, kind) {
+            let mut keywords = vec![
+                kind_label.to_ascii_lowercase(),
+                program.to_string(),
+                e.key.to_string(),
+                "goto".into(),
+            ];
+            if kind == CatalogEntityKind::Item {
+                keywords.extend(
+                    prog.items
+                        .get(e.key)
+                        .into_iter()
+                        .flat_map(|it| it.tags.clone()),
+                );
+            }
+            out.push(CommandItem {
+                title: e.label.to_string(),
+                hint: format!("{kind_label} · {program}"),
+                icon: icon.clone(),
+                kind: CommandKind::OpenCatalogEntity {
+                    tab,
+                    program: program.to_string(),
+                    entity: e.key.to_string(),
+                },
+                keywords,
+            });
+        }
     }
 }
 
@@ -618,44 +602,6 @@ fn push_overlay_buttons(out: &mut Vec<CommandItem>, overlay_buttons: &[OverlayBu
                 btn.id.clone(),
             ],
         });
-    }
-}
-
-fn push_named_map(
-    out: &mut Vec<CommandItem>,
-    program: &str,
-    tab: EditorTab,
-    kind_label: &'static str,
-    icon: CommandIcon,
-    rows: impl Iterator<Item = (String, String, Vec<String>)>,
-) {
-    for (key, display, tags) in rows {
-        let mut keywords = vec![
-            kind_label.to_ascii_lowercase(),
-            program.to_string(),
-            key.clone(),
-            "goto".into(),
-        ];
-        keywords.extend(tags);
-        out.push(CommandItem {
-            title: display,
-            hint: format!("{kind_label} · {program}"),
-            icon: icon.clone(),
-            kind: CommandKind::OpenCatalogEntity {
-                tab,
-                program: program.to_string(),
-                entity: key,
-            },
-            keywords,
-        });
-    }
-}
-
-fn nonempty_or<'a>(name: &'a str, key: &'a str) -> String {
-    if name.trim().is_empty() {
-        key.to_string()
-    } else {
-        name.to_string()
     }
 }
 

@@ -94,14 +94,10 @@ pub(crate) fn program_item_targets(
         .map(|item_key| {
             let item = pdata.items.get(item_key);
             let display = item
-                .map(|it| {
-                    if it.name.trim().is_empty() {
-                        item_key.clone()
-                    } else {
-                        it.name.clone()
-                    }
+                .map_or(item_key.as_str(), |it| {
+                    crate::model::entity_label(&it.name, item_key)
                 })
-                .unwrap_or_else(|| item_key.clone());
+                .to_string();
             let (rows, cols, tags) = item
                 .map(|it| (it.grid_rows, it.grid_cols, it.tags.clone()))
                 .unwrap_or((1, 1, Vec::new()));

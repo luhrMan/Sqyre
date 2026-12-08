@@ -5,10 +5,12 @@
 //! adds presentation (pill/tree/color) on top.
 
 mod action_picker;
+mod catalog_entities;
 mod colors;
 mod display;
 
 pub(crate) use action_picker::*;
+pub(crate) use catalog_entities::*;
 pub(crate) use colors::*;
 pub(crate) use display::*;
 

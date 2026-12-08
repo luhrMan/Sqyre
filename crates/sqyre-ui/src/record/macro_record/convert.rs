@@ -379,11 +379,7 @@ pub(super) fn nearby_saved_point(
             continue;
         };
         for (key, saved) in bucket {
-            let display_name = if saved.name.trim().is_empty() {
-                key.as_str()
-            } else {
-                saved.name.as_str()
-            };
+            let display_name = crate::model::entity_label(&saved.name, key);
             let coord = format!("{prog}{PROGRAM_DELIMITER}{key}");
             let Ok((sx, sy)) = catalog.resolve_point(&CoordinateRef(coord.clone()), &empty) else {
                 continue;

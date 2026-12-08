@@ -10,6 +10,7 @@ use crate::editor_programs::{
 use crate::help;
 use crate::help::chrome as ht;
 use crate::icons::cache::IconCache;
+use crate::model::{program_entities, CatalogEntityKind};
 use crate::pickers::PickerScrollOpts;
 use crate::preview_tooltip::{PreviewKind, PreviewTooltipCache};
 use crate::widgets::searchable_combo_popup;
@@ -739,75 +740,18 @@ fn compute_entity_names(catalog: CatalogView<'_>, tab: EditorTab, program: &str)
         return Vec::new();
     };
     let res = catalog.resolution_key();
-    let mut keys: Vec<(String, String)> = match tab {
-        EditorTab::Items | EditorTab::MatchCheck => p
-            .items
-            .iter()
-            .map(|(k, it)| {
-                let display = if it.name.trim().is_empty() {
-                    k.clone()
-                } else {
-                    it.name.clone()
-                };
-                (k.clone(), display)
-            })
-            .collect(),
-        EditorTab::Points => p
-            .points_for(res)
-            .map(|m| {
-                m.iter()
-                    .map(|(k, pt)| {
-                        let display = if pt.name.trim().is_empty() {
-                            k.clone()
-                        } else {
-                            pt.name.clone()
-                        };
-                        (k.clone(), display)
-                    })
-                    .collect()
-            })
-            .unwrap_or_default(),
-        EditorTab::SearchAreas | EditorTab::ScreenCap => p
-            .search_areas_for(res)
-            .map(|m| {
-                m.iter()
-                    .map(|(k, sa)| {
-                        let display = if sa.name.trim().is_empty() {
-                            k.clone()
-                        } else {
-                            sa.name.clone()
-                        };
-                        (k.clone(), display)
-                    })
-                    .collect()
-            })
-            .unwrap_or_default(),
-        EditorTab::Masks => p
-            .masks
-            .iter()
-            .map(|(k, m)| {
-                let display = if m.name.trim().is_empty() {
-                    k.clone()
-                } else {
-                    m.name.clone()
-                };
-                (k.clone(), display)
-            })
-            .collect(),
-        EditorTab::Atlases => p
-            .atlases
-            .iter()
-            .map(|(k, a)| {
-                let display = if a.name.trim().is_empty() {
-                    k.clone()
-                } else {
-                    a.name.clone()
-                };
-                (k.clone(), display)
-            })
-            .collect(),
-        EditorTab::Programs | EditorTab::Overlay => Vec::new(),
+    let kind = match tab {
+        EditorTab::Items | EditorTab::MatchCheck => CatalogEntityKind::Item,
+        EditorTab::Points => CatalogEntityKind::Point,
+        EditorTab::SearchAreas | EditorTab::ScreenCap => CatalogEntityKind::SearchArea,
+        EditorTab::Masks => CatalogEntityKind::Mask,
+        EditorTab::Atlases => CatalogEntityKind::Atlas,
+        EditorTab::Programs | EditorTab::Overlay => return Vec::new(),
     };
+    let mut keys: Vec<(String, String)> = program_entities(p, res, kind)
+        .into_iter()
+        .map(|e| (e.key.to_string(), e.label.to_string()))
+        .collect();
     keys.sort_by(|a, b| {
         a.1.to_ascii_lowercase()
             .cmp(&b.1.to_ascii_lowercase())

@@ -5,6 +5,7 @@ mod highlight;
 
 use crate::editor_programs::is_editor_listed_program;
 use crate::help::chrome as ht;
+use crate::model::{program_entities, CatalogEntityKind};
 use crate::widgets::status_banner::StatusBanner;
 use context::{
     enter_edit, find_yaml_context, shift_lines, Completion, EnterEdit, EntityKind, YamlContext,
@@ -583,50 +584,34 @@ fn collect_runtime_suggestions(macros: &[Macro], catalog: CatalogView<'_>) -> Ve
             hint: "program".into(),
             program: program.clone(),
         });
-        let mut push_ref = |kind, key: &str, name: &str, what: &str| {
-            let full = format!("{program}{PROGRAM_DELIMITER}{}", nonempty_or(name, key));
-            out.push(Suggestion {
-                kind: SuggestionKind::Entity(kind),
-                insert: yaml_quote_if_needed(&full),
-                label: full,
-                hint: format!("{what} · {program}"),
-                program: program.clone(),
-            });
-        };
-        for (k, it) in &prog.items {
-            push_ref(EntityKind::Item, k, &it.name, "item");
-        }
-        if let Some(points) = prog.points_for(res) {
-            for (k, pt) in points {
-                push_ref(EntityKind::Point, k, &pt.name, "point");
-            }
-        }
-        if let Some(areas) = prog.search_areas_for(res) {
-            for (k, sa) in areas {
-                push_ref(EntityKind::SearchArea, k, &sa.name, "search area");
+        for (kind, entity_kind) in [
+            (CatalogEntityKind::Item, EntityKind::Item),
+            (CatalogEntityKind::Point, EntityKind::Point),
+            (CatalogEntityKind::SearchArea, EntityKind::SearchArea),
+        ] {
+            for e in program_entities(prog, res, kind) {
+                let full = format!("{program}{PROGRAM_DELIMITER}{}", e.label);
+                out.push(Suggestion {
+                    kind: SuggestionKind::Entity(entity_kind),
+                    insert: yaml_quote_if_needed(&full),
+                    label: full,
+                    hint: format!("{} · {program}", kind.label().to_lowercase()),
+                    program: program.clone(),
+                });
             }
         }
         // `atlas:` holds the bare atlas name; its program sits in the sibling `program:`.
-        for (k, a) in &prog.atlases {
-            let name = nonempty_or(&a.name, k);
+        for e in program_entities(prog, res, CatalogEntityKind::Atlas) {
             out.push(Suggestion {
                 kind: SuggestionKind::Entity(EntityKind::Atlas),
-                insert: yaml_quote_if_needed(&name),
-                label: name,
+                insert: yaml_quote_if_needed(e.label),
+                label: e.label.to_string(),
                 hint: format!("atlas · {program}"),
                 program: program.clone(),
             });
         }
     }
     out
-}
-
-fn nonempty_or(name: &str, key: &str) -> String {
-    if name.trim().is_empty() {
-        key.to_string()
-    } else {
-        name.to_string()
-    }
 }
 
 fn yaml_quote_if_needed(s: &str) -> String {

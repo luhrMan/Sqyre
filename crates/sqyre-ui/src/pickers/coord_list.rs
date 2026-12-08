@@ -98,11 +98,7 @@ pub(crate) fn paint_coord_ref_list(
             program_icons.insert(prog.clone(), tex.id());
         }
         for (key, name, grid_rows, grid_cols) in entries {
-            let display = if name.trim().is_empty() {
-                key.clone()
-            } else {
-                name.to_string()
-            };
+            let display = crate::model::entity_label(name, key).to_string();
             let target = format!("{prog}{PROGRAM_DELIMITER}{key}");
             rows.push(
                 ListRow::new(target.clone(), display)
