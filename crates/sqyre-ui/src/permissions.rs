@@ -277,7 +277,7 @@ pub fn show_intro(
 ) -> bool {
     let mut confirmed = false;
     crate::layout::show_prompt(ctx, egui::Id::new(INTRO_ID), |ui, layout| {
-        ui.label(RichText::new("Before you start").strong().heading());
+        ui.label(crate::text::title("Before you start"));
         ui.label(
             RichText::new(
                 "Sqyre needs a few permissions to run macros. Nothing is asked until you click Continue.",
@@ -311,11 +311,9 @@ pub fn show_intro(
             if let Some(note) = note {
                 ui.label(crate::text::caption(note));
             }
-            ui.label(
-                RichText::new("You can review these any time in Settings → Permissions.")
-                    .weak()
-                    .small(),
-            );
+            ui.label(crate::text::caption(
+                "You can review these any time in Settings → Permissions.",
+            ));
         });
         if waiting {
             ui.horizontal(|ui| {

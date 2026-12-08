@@ -16,3 +16,8 @@ pub(crate) fn caption(text: impl Into<String>) -> egui::RichText {
 pub(crate) fn caption_heading(text: impl Into<String>) -> egui::RichText {
     egui::RichText::new(text).small().strong()
 }
+
+/// Strong heading-size title: what a prompt asks, a page's bound name.
+pub(crate) fn title(text: impl Into<String>) -> egui::RichText {
+    egui::RichText::new(text).heading().strong()
+}

@@ -310,7 +310,7 @@ impl MacroYamlBuilderUi {
             .unwrap_or_else(|| "(new macro)".into());
         crate::layout::show_overflow(ui, "yaml_bound_name", 1.0, |ui| {
             ui.horizontal(|ui| {
-                ui.label(egui::RichText::new(bound).strong().heading());
+                ui.label(crate::text::title(bound));
                 if self.is_dirty() {
                     ui.weak("(unapplied changes)");
                 }

@@ -103,14 +103,10 @@ pub(super) fn paint_preview(
     paint_blinking_marker(&ui.painter_at(image.rect), image.rect, marker);
     ui.add(egui::Label::new(caption).wrap());
     if show_image_size {
-        ui.label(
-            egui::RichText::new(format!(
-                "Preview {}",
-                crate::data_editor::preview::pixel_size_text(tw as i32, th as i32)
-            ))
-            .weak()
-            .small(),
-        );
+        ui.label(crate::text::caption(format!(
+            "Preview {}",
+            crate::data_editor::preview::pixel_size_text(tw as i32, th as i32)
+        )));
     }
 }
 

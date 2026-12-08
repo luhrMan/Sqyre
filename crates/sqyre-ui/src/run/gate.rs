@@ -32,11 +32,7 @@ pub fn show_projection_gate(
     let mut request = false;
     let mut cancel = false;
     crate::layout::show_prompt(ctx, id, |ui, _| {
-        ui.label(
-            egui::RichText::new("Screen recording needed")
-                .strong()
-                .heading(),
-        );
+        ui.label(crate::text::title("Screen recording needed"));
         match state {
             ProjectionGate::Ask => {
                 ui.label(
@@ -46,14 +42,10 @@ pub fn show_projection_gate(
                     ))
                     .weak(),
                 );
-                ui.label(
-                    egui::RichText::new(
-                        "Android will ask to record the screen. The macro starts right \
+                ui.label(crate::text::caption(
+                    "Android will ask to record the screen. The macro starts right \
                              after it is allowed.",
-                    )
-                    .weak()
-                    .small(),
-                );
+                ));
                 match crate::widgets::confirm_cancel_row(ui, "Continue", true) {
                     ConfirmCancel::Confirm => request = true,
                     ConfirmCancel::Cancel => cancel = true,
@@ -73,11 +65,9 @@ pub fn show_projection_gate(
                     crate::widgets::Severity::Warn,
                     "Screen recording was declined.",
                 );
-                ui.label(
-                    egui::RichText::new(format!("\"{macro_name}\" cannot run without it."))
-                        .weak()
-                        .small(),
-                );
+                ui.label(crate::text::caption(format!(
+                    "\"{macro_name}\" cannot run without it."
+                )));
                 match crate::widgets::confirm_choice_row(
                     ui,
                     &[("Try again", ConfirmKind::Primary)],

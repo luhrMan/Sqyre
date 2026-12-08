@@ -23,14 +23,10 @@ impl SettingsUi {
 
             let flatpak = self.avail.features.flatpak;
             if flatpak {
-                ui.label(
-                    egui::RichText::new(
-                        "Flatpak keeps a private data copy by default. To share macros \
+                ui.label(crate::text::caption(
+                    "Flatpak keeps a private data copy by default. To share macros \
                          with AppImage/native, grant access and point at host ~/.sqyre.",
-                    )
-                    .weak()
-                    .small(),
-                );
+                ));
             }
 
             ui.horizontal_wrapped(|ui| {
@@ -111,11 +107,10 @@ impl SettingsUi {
         if rows.shows(&SETTING_BACKUP_DIR) {
             // The path is its own wrapping line. A horizontal row with the
             // buttons lets a long Windows path push Choose past the pane.
-            ui.label(
-                egui::RichText::new(format!("Backups folder: {}", backups_dir().display()))
-                    .weak()
-                    .small(),
-            );
+            ui.label(crate::text::caption(format!(
+                "Backups folder: {}",
+                backups_dir().display()
+            )));
             ui.horizontal_wrapped(|ui| {
                 if crate::host::get().can_pick_file(PickPurpose::BackupDir)
                     && settings_choose_btn(ui, ht::SET_BACKUP_DIR).clicked()
@@ -137,19 +132,13 @@ impl SettingsUi {
         }
 
         if rows.shows(&DATA_BACKUP) {
-            ui.label(
-                egui::RichText::new(format_last_backup(self.settings.data.last_backup_unix))
-                    .weak()
-                    .small(),
-            );
+            ui.label(crate::text::caption(format_last_backup(
+                self.settings.data.last_backup_unix,
+            )));
             if let Ok(list) = list_backups() {
                 if let Some(latest) = list.first() {
                     if let Some(name) = latest.file_name().and_then(|n| n.to_str()) {
-                        ui.label(
-                            egui::RichText::new(format!("Latest archive: {name}"))
-                                .weak()
-                                .small(),
-                        );
+                        ui.label(crate::text::caption(format!("Latest archive: {name}")));
                     }
                 }
             }

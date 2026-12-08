@@ -277,11 +277,10 @@ pub(super) fn show_labeled_image(
 ) {
     ui.group(|ui| {
         ui.label(crate::text::caption_heading(&image.label));
-        ui.label(
-            egui::RichText::new(format!("{}×{}", image.width, image.height))
-                .weak()
-                .small(),
-        );
+        ui.label(crate::text::caption(format!(
+            "{}×{}",
+            image.width, image.height
+        )));
         if let Some(tex) = state.texture(ui.ctx(), action_id, key, image) {
             let [tw, th] = tex.size();
             let size = fit_width(tw as f32, th as f32, avail_w - 16.0);
