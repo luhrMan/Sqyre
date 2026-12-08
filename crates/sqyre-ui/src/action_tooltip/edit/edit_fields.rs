@@ -1,12 +1,11 @@
 //! Reusable field widgets and list editors.
 
 use super::edit_pickers::{paint_coord_preview, search_area_picker_row};
-use crate::action_tooltip::sections::{tip_section, tip_wrapped_section};
+use crate::layout::{card, wrapped_card};
 use crate::layout::{collapsible_header, pair_labeled};
 use crate::paint_ctx::{CatalogPaint, VarScope};
 use crate::pickers::{options, ActivePicker};
 use crate::preview_tooltip::PreviewKind;
-use crate::theme;
 use crate::vars::num_or_var::{num_or_var_field, NumOrVarOpts};
 use crate::vars::pills::VarFieldOpts;
 use crate::vars::VarTheme;
@@ -315,7 +314,7 @@ pub(super) fn condition_editor(
     vars: VarScope<'_>,
     extra: impl FnOnce(&mut egui::Ui),
 ) {
-    tip_wrapped_section(ui, |ui| {
+    wrapped_card(ui, |ui| {
         text_field(
             ui,
             FieldLabel::new(egui_phosphor::regular::TEXT_T, "Name", h::NAME),
@@ -334,7 +333,7 @@ pub(super) fn condition_editor(
         }
         extra(ui);
     });
-    tip_section(ui, |ui| {
+    card(ui, |ui| {
         clauses_editor(ui, &mut condition.clauses, vars);
     });
 }
@@ -345,7 +344,7 @@ pub(super) fn search_area_section(
     search_area: &mut CoordinateRef,
     picker: &mut ActivePicker,
 ) {
-    tip_section(ui, |ui| {
+    card(ui, |ui| {
         search_area_picker_row(ui, paint, search_area, picker);
         paint_coord_preview(
             ui,
@@ -358,11 +357,11 @@ pub(super) fn search_area_section(
 }
 
 pub(super) fn detection_branch_editor(ui: &mut egui::Ui, detection: &mut DetectionBranch) {
-    tip_wrapped_section(ui, |ui| wait_editor_primary(ui, &mut detection.wait));
-    // Named disclosure must sit outside `tip_wrapped_section` — collapsing
+    wrapped_card(ui, |ui| wait_editor_primary(ui, &mut detection.wait));
+    // Named disclosure must sit outside `wrapped_card` — collapsing
     // headers inside wrap rows clip their title at narrow tip widths.
     wait_editor_repeat_loop(ui, &mut detection.wait);
-    tip_wrapped_section(ui, |ui| order_editor(ui, &mut detection.order));
+    wrapped_card(ui, |ui| order_editor(ui, &mut detection.order));
 }
 
 /// Author-facing wait mode label (primary + advanced).
@@ -473,7 +472,7 @@ pub(super) fn wait_editor_repeat_loop(ui: &mut egui::Ui, wait: &mut WaitTilFound
         loop_header = loop_header.open(Some(true));
     }
     let response = loop_header.show(ui, |ui| {
-        tip_wrapped_section(ui, |ui| {
+        wrapped_card(ui, |ui| {
             pair_labeled(ui, egui_phosphor::regular::REPEAT, "Loop mode", |ui| {
                 let selected_plain = if is_repeat {
                     repeat_mode_plain(wait.repeat_mode)
@@ -689,7 +688,7 @@ pub(super) fn list_columns_editor(
     let row_ids = crate::layout::stable_row_ids(ui, "foreach_sources", sources.len());
     for (i, col) in sources.iter_mut().enumerate() {
         ui.push_id(row_ids[i], |ui| {
-            let frame = theme::section_frame(ui).show(ui, |ui| {
+            let frame = crate::layout::card_frame(ui).show(ui, |ui| {
                 var_ref_field(
                     ui,
                     egui_phosphor::regular::LIST_BULLETS,
@@ -741,7 +740,7 @@ pub(super) fn prompt_questions_editor(
     let row_ids = crate::layout::stable_row_ids(ui, "prompt_questions", questions.len());
     for (i, q) in questions.iter_mut().enumerate() {
         ui.push_id(row_ids[i], |ui| {
-            let frame = theme::section_frame(ui).show(ui, |ui| {
+            let frame = crate::layout::card_frame(ui).show(ui, |ui| {
                 crate::widgets::text_field(
                     ui,
                     FieldLabel::new(egui_phosphor::regular::CHAT_TEXT, "Label", h::PROMPT_LABEL),
@@ -792,7 +791,7 @@ pub(super) fn assignments_editor(
     let row_ids = crate::layout::stable_row_ids(ui, "assignments", assignments.len());
     for (i, a) in assignments.iter_mut().enumerate() {
         ui.push_id(row_ids[i], |ui| {
-            let frame = theme::section_frame(ui).show(ui, |ui| {
+            let frame = crate::layout::card_frame(ui).show(ui, |ui| {
                 crate::vars::pills::var_name_text_edit(
                     ui,
                     egui_phosphor::regular::BRACKETS_CURLY,

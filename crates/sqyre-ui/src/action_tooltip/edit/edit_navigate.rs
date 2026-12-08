@@ -1,7 +1,8 @@
 //! Navigate Select action editor.
 
 use super::edit_fields::chord_hotkey_field;
-use crate::action_tooltip::sections::{tip_advanced, tip_section, tip_wrapped_section};
+use crate::action_tooltip::sections::tip_advanced;
+use crate::layout::{card, wrapped_card};
 use crate::paint_ctx::CatalogPaint;
 use crate::record::chord::ChordRecordUi;
 use crate::record::target::{ChordRecordTarget, NavChordSlot};
@@ -23,7 +24,7 @@ pub(super) fn paint_navigate_select(
     chord_record: &mut ChordRecordUi,
     macro_hotkeys: &MacroHotkeyBridge,
 ) {
-    tip_wrapped_section(ui, |ui| {
+    wrapped_card(ui, |ui| {
         {
             let programs: Vec<String> = paint.catalog.program_names().cloned().collect();
             let mut option_icon =
@@ -75,7 +76,7 @@ pub(super) fn paint_navigate_select(
             );
         }
     });
-    tip_section(ui, |ui| {
+    card(ui, |ui| {
         let record_enabled = !chord_record.is_open();
         chord_hotkey_field(
             ui,
@@ -162,7 +163,7 @@ pub(super) fn paint_navigate_select(
             },
         );
     });
-    tip_section(ui, |ui| {
+    card(ui, |ui| {
         help::tip(
             help::label(
                 ui,
@@ -173,7 +174,7 @@ pub(super) fn paint_navigate_select(
         );
     });
     tip_advanced(ui, |ui| {
-        tip_wrapped_section(ui, |ui| {
+        wrapped_card(ui, |ui| {
             ui.add(
                 crate::widgets::Checkbox::new(&mut data.options.wrap_edges, "Wrap edges")
                     .tip(h::NAV_WRAP),
@@ -198,7 +199,7 @@ pub(super) fn paint_navigate_select(
                     .tip(h::NAV_HOLD_REPEAT),
             );
         });
-        tip_wrapped_section(ui, |ui| {
+        wrapped_card(ui, |ui| {
             combo_enum(
                 ui,
                 FieldLabel::new(
@@ -239,7 +240,7 @@ pub(super) fn paint_navigate_select(
                 NavPressMode::label,
             );
         });
-        tip_wrapped_section(ui, |ui| {
+        wrapped_card(ui, |ui| {
             for (icon, label, value, tip) in [
                 (
                     crate::icons::ATLAS,
@@ -269,7 +270,7 @@ pub(super) fn paint_navigate_select(
                 crate::vars::pills::var_name_text_edit(ui, icon, label, value, theme, W_VAR, tip);
             }
         });
-        tip_wrapped_section(ui, |ui| {
+        wrapped_card(ui, |ui| {
             for (icon, label, value, tip) in [
                 (
                     egui_phosphor::regular::BRACKETS_CURLY,

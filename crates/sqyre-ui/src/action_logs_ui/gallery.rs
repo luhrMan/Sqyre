@@ -111,7 +111,7 @@ pub(super) fn show_item_card(
     } = card;
     let selected = state.selected_item == Some(entry_index);
     let focused = state.focused_item == Some(entry_index);
-    let frame = crate::theme::section_frame(ui).stroke(if selected || focused {
+    let frame = crate::layout::card_frame(ui).stroke(if selected || focused {
         tokens().focus_stroke()
     } else {
         ui.visuals().widgets.noninteractive.bg_stroke
@@ -267,7 +267,7 @@ pub(super) fn show_labeled_image(
     image: &LogImage,
     avail_w: f32,
 ) {
-    crate::theme::section_frame(ui).show(ui, |ui| {
+    crate::layout::card_frame(ui).show(ui, |ui| {
         crate::layout::Section::sub(&image.label).header(ui);
         ui.label(crate::text::caption(format!(
             "{}×{}",

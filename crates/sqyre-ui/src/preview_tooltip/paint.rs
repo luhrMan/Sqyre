@@ -583,7 +583,7 @@ mod tests {
         let bound = egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(220.0, 600.0));
         let out = crate::widgets::test_util::paint(&ctx, egui::RawInput::default(), |ui| {
             ui.scope_builder(egui::UiBuilder::new().max_rect(bound), |ui| {
-                crate::theme::framed_section(ui, |ui| {
+                crate::layout::card(ui, |ui| {
                     paint_preview(
                         ui,
                         &tex,
@@ -597,7 +597,7 @@ mod tests {
                         },
                     );
                 });
-                crate::theme::framed_section(ui, |ui| {
+                crate::layout::card(ui, |ui| {
                     paint_preview_status(ui, "cap", "failed");
                 });
             });

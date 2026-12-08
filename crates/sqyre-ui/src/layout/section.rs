@@ -1,6 +1,10 @@
 //! Sections: the one way a panel, page, or tip titles, frames, and folds a
 //! block of content.
 //!
+//! **Cards.** [`card`] frames full-width content; [`wrapped_card`] frames
+//! compact fields that flow left to right and wrap; [`card_frame`] is the
+//! frame itself for callers that restyle it (selection stroke, list items).
+//!
 //! **Headers.**
 //! Two levels, both bold: [`Section::new`] at body size titles a section of a
 //! panel or page; [`Section::sub`] at small size titles a group inside one.
@@ -164,6 +168,35 @@ impl<'a> Section<'a> {
     }
 }
 
+/// The card frame: `accent-wash` fill, `accent-selected` hairline, `radius-sm`.
+pub(crate) fn card_frame(ui: &egui::Ui) -> egui::Frame {
+    let t = crate::theme::tokens();
+    egui::Frame::group(ui.style())
+        .fill(t.accent_wash)
+        .stroke(t.frame_stroke())
+        .corner_radius(egui::CornerRadius::same(crate::theme::RADIUS_SM))
+}
+
+/// Full-width framed card for multi-line editors, grids, previews and lists.
+pub(crate) fn card(ui: &mut egui::Ui, add_contents: impl FnOnce(&mut egui::Ui)) {
+    // Cap width *inside* the frame. Measuring outside and then applying
+    // `set_max_width` ignores inner_margin/stroke, so the right border clips.
+    // Clip-anchored: the reserved scrollbar lane insets the clip, not max_rect.
+    card_frame(ui).show(ui, |ui| {
+        super::clamp_row_right_to_clip(ui);
+        add_contents(ui);
+    });
+}
+
+/// [`card`] whose children flow left to right and wrap: compact fields
+/// (pills, checkboxes, numbers, short labeled edits), each label + control
+/// one [`super::wrap_unit`].
+pub(crate) fn wrapped_card(ui: &mut egui::Ui, add_contents: impl FnOnce(&mut egui::Ui)) {
+    card(ui, |ui| {
+        super::wrapped_row(ui, add_contents);
+    });
+}
+
 /// Load a collapsing section and open it when `force_open` (scroll-to a hidden child).
 ///
 /// Returns the state so the caller can `show_header` / `body` without building both
@@ -240,6 +273,22 @@ mod tests {
         crate::theme::apply(&ctx);
         let mut add = add;
         paint(&ctx, input(screen(400.0, 300.0)), &mut add)
+    }
+
+    #[test]
+    fn card_frame_uses_wash_fill_and_frame_stroke() {
+        let ctx = egui::Context::default();
+        ctx.run_ui(egui::RawInput::default(), |ui| {
+            let f = card_frame(ui);
+            let t = crate::theme::tokens();
+            assert_eq!(f.fill, t.accent_wash);
+            assert_eq!(f.stroke, t.frame_stroke());
+            assert_eq!(
+                f.corner_radius,
+                egui::CornerRadius::same(crate::theme::RADIUS_SM)
+            );
+        })
+        .drop_without_applying_deltas();
     }
 
     #[test]

@@ -4,7 +4,6 @@ use super::geom::{
     tip_max_width, tip_min_w, TIP_FALLBACK_ORIGIN, TIP_ICON_CHROME, TIP_POINTER_ALONG,
     TIP_POINTER_BACK, TIP_WRAP_W,
 };
-use super::sections;
 use crate::model::{split_display_params, ActionDisplay};
 use crate::paint_ctx::{CatalogPaint, PillPaint};
 use crate::vars::VarTheme;
@@ -269,7 +268,7 @@ pub(crate) fn show_action_view_tip(
                     crate::tree::chrome::paint_pill_tip(ui, label, pastel);
                     ui.label(crate::text::caption(description));
                     if !summary_pills.is_empty() {
-                        sections::tip_wrapped_section(ui, |ui| {
+                        crate::layout::wrapped_card(ui, |ui| {
                             {
                                 let band_h = crate::layout::metrics::summary_pill_height(ui);
                                 for pill in &summary_pills {
@@ -293,7 +292,7 @@ pub(crate) fn show_action_view_tip(
                         });
                     }
                     if let Some((coord_ref, kind)) = coord_preview {
-                        sections::tip_section(ui, |ui| {
+                        crate::layout::card(ui, |ui| {
                             previews.paint_for_coordinate_ref(
                                 ui, catalog, &coord_ref, kind, false, false,
                             );
@@ -301,7 +300,7 @@ pub(crate) fn show_action_view_tip(
                     }
                     if let ActionKind::ImageSearch(d) = &action.kind {
                         if !d.targets.is_empty() || !d.target_tags.is_empty() {
-                            sections::tip_section(ui, |ui| {
+                            crate::layout::card(ui, |ui| {
                                 crate::tree::chrome::paint_image_search_tooltip_thumbs(
                                     ui, action, catalog, icons,
                                 );
@@ -309,7 +308,7 @@ pub(crate) fn show_action_view_tip(
                         }
                     }
                     if !extra.is_empty() {
-                        sections::tip_section(ui, |ui| {
+                        crate::layout::card(ui, |ui| {
                             for p in &extra {
                                 ui.horizontal(|ui| {
                                     ui.label(crate::text::caption_heading(format!("{}:", p.label)));

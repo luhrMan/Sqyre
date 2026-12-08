@@ -1,34 +1,19 @@
-//! Framed tooltip sections with wrapping rows.
+//! Edit-tip Advanced disclosure.
 //!
 //! # Conventions
 //!
-//! - [`tip_wrapped_section`] — compact labeled fields, combos, checkboxes, numeric
-//!   entries ([`crate::widgets::num_entry`]). Each label + control pair is one
-//!   [`crate::layout::wrap_unit`] so wrapping never splits it; shared field
-//!   helpers already do this.
-//! - [`tip_section`] — multiline editors, icon grids, previews, repeatable list editors.
-//! - [`tip_advanced`] — collapsed-by-default “Advanced” header; fill with tip_* sections.
+//! - [`crate::layout::wrapped_card`] — compact labeled fields, combos,
+//!   checkboxes, numeric entries ([`crate::widgets::num_entry`]). Each label +
+//!   control pair is one [`crate::layout::wrap_unit`] so wrapping never splits
+//!   it; shared field helpers already do this.
+//! - [`crate::layout::card`] — multiline editors, icon grids, previews,
+//!   repeatable list editors.
+//! - [`tip_advanced`] — collapsed-by-default “Advanced” header; fill with cards.
 //! - Field labels use `help::label` + control (not `NumEntry.prefix`).
-//! - Do not nest `ui.group` inside a tip section; list headers + rows (optional light
+//! - Do not nest `ui.group` inside a card; list headers + rows (optional light
 //!   per-item frame only for multi-line list items).
 
-use crate::theme;
 use egui;
-
-/// Sqyre-framed section (full-width vertical content).
-pub(crate) fn tip_section(ui: &mut egui::Ui, add_contents: impl FnOnce(&mut egui::Ui)) {
-    theme::framed_section(ui, add_contents);
-}
-
-/// Framed section whose children flow left-to-right and wrap.
-///
-/// Prefer this for compact fields (pills, checkboxes, drag values, short labeled edits).
-/// Multi-line editors and icon grids should use [`tip_section`] instead so they stay full-width.
-pub(crate) fn tip_wrapped_section(ui: &mut egui::Ui, add_contents: impl FnOnce(&mut egui::Ui)) {
-    tip_section(ui, |ui| {
-        crate::layout::wrapped_row(ui, add_contents);
-    });
-}
 
 const ADVANCED_ID_SALT: &str = "tip_advanced";
 

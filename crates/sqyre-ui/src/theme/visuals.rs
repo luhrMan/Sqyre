@@ -3,9 +3,9 @@
 //! Spacing is left to egui defaults; no custom margins, scroll spacing, or
 //! density. Re-introduce spacing per role explicitly where needed.
 
-use egui::{self, CornerRadius, Stroke, Visuals};
+use egui::{self, Stroke, Visuals};
 
-use super::{tokens, RADIUS_SM, STROKE_FOCUS, STROKE_HAIRLINE};
+use super::{tokens, STROKE_FOCUS, STROKE_HAIRLINE};
 
 /// egui dark visuals mapped onto the Sqyre [`Tokens`](super::Tokens).
 pub(crate) fn dark_visuals() -> Visuals {
@@ -62,25 +62,6 @@ pub(crate) fn compact_title_frame(style: &egui::Style) -> egui::Frame {
     egui::Frame::window(style)
 }
 
-/// Rounded group frame: `accent-wash` fill, `accent-selected` hairline, `radius-sm`.
-pub(crate) fn section_frame(ui: &egui::Ui) -> egui::Frame {
-    egui::Frame::group(ui.style())
-        .fill(tokens().accent_wash)
-        .stroke(tokens().frame_stroke())
-        .corner_radius(CornerRadius::same(RADIUS_SM))
-}
-
-/// Full-width framed card.
-pub(crate) fn framed_section(ui: &mut egui::Ui, add_contents: impl FnOnce(&mut egui::Ui)) {
-    // Cap width *inside* the frame. Measuring outside and then applying
-    // `set_max_width` ignores inner_margin/stroke, so the right border clips.
-    // Clip-anchored: the reserved scrollbar lane insets the clip, not max_rect.
-    section_frame(ui).show(ui, |ui| {
-        crate::layout::clamp_row_right_to_clip(ui);
-        add_contents(ui);
-    });
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -113,13 +94,9 @@ mod tests {
     }
 
     #[test]
-    fn section_frame_uses_wash_fill_and_frame_stroke() {
+    fn popup_frame_matches_egui_popup_margin() {
         let ctx = egui::Context::default();
         ctx.run_ui(egui::RawInput::default(), |ui| {
-            let f = section_frame(ui);
-            assert_eq!(f.fill, tokens().accent_wash);
-            assert_eq!(f.stroke, tokens().frame_stroke());
-            assert_eq!(f.corner_radius, CornerRadius::same(RADIUS_SM));
             assert_eq!(
                 popup_frame(ui).inner_margin,
                 egui::Frame::popup(ui.style()).inner_margin

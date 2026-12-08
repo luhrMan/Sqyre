@@ -180,7 +180,7 @@ fn paint_rows<A: Clone>(ui: &mut egui::Ui, rows: &[PermRow<A>]) -> Option<A> {
 
 fn paint_row<A: Clone>(ui: &mut egui::Ui, row: &PermRow<A>) -> Option<A> {
     let mut clicked = None;
-    crate::theme::section_frame(ui).show(ui, |ui| {
+    crate::layout::card_frame(ui).show(ui, |ui| {
         row_header(ui, row);
         ui.label(crate::text::caption(row.summary));
         if let Some(detail) = &row.detail {

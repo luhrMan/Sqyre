@@ -9,9 +9,10 @@ use super::edit_fields::{
     coords_editor, detection_branch_editor, search_area_section, var_ref_field,
 };
 use super::targets_editor;
-use crate::action_tooltip::sections::{tip_advanced, tip_section, tip_wrapped_section};
+use crate::action_tooltip::sections::tip_advanced;
 use crate::help as h;
 use crate::layout::wrap_unit;
+use crate::layout::{card, wrapped_card};
 use crate::paint_ctx::{CatalogPaint, VarScope};
 use crate::pickers::ActivePicker;
 use crate::vars::VarTheme;
@@ -36,7 +37,7 @@ fn detection_primary_header(
     name: &mut String,
     search_area: &mut CoordinateRef,
 ) {
-    tip_wrapped_section(ui, |ui| {
+    wrapped_card(ui, |ui| {
         text_field(
             ui,
             FieldLabel::new(egui_phosphor::regular::TEXT_T, "Name", h::NAME),
@@ -53,7 +54,7 @@ fn detection_common_fields(
     theme: VarTheme<'_>,
     detection: &mut DetectionBranch,
 ) {
-    tip_wrapped_section(ui, |ui| {
+    wrapped_card(ui, |ui| {
         coords_editor(ui, &mut detection.coords, theme);
     });
     detection_branch_editor(ui, detection);
@@ -86,7 +87,7 @@ pub(super) fn paint_image_search_fields(
         detection,
     } = data;
     detection_primary_header(ui, paint, picker, name, search_area);
-    tip_section(ui, |ui| {
+    card(ui, |ui| {
         targets_editor(
             ui,
             paint.catalog,
@@ -101,7 +102,7 @@ pub(super) fn paint_image_search_fields(
             picker,
         );
     });
-    tip_wrapped_section(ui, |ui| {
+    wrapped_card(ui, |ui| {
         match_settings::paint_match_settings(
             ui,
             tolerance,
@@ -113,7 +114,7 @@ pub(super) fn paint_image_search_fields(
     });
     detection_common_fields(ui, theme, detection);
     tip_advanced(ui, |ui| {
-        tip_wrapped_section(ui, |ui| {
+        wrapped_card(ui, |ui| {
             match_method_editor(ui, match_method);
             match_settings::paint_plane_flip(ui, plane_flip);
         });
@@ -143,7 +144,7 @@ pub(super) fn paint_ocr_fields(
         detection,
     } = data;
     detection_primary_header(ui, paint, picker, name, search_area);
-    tip_wrapped_section(ui, |ui| {
+    wrapped_card(ui, |ui| {
         crate::vars::pills::var_name_text_edit(
             ui,
             egui_phosphor::regular::BRACKETS_CURLY,
@@ -174,7 +175,7 @@ pub(super) fn paint_ocr_fields(
                 .tip(h::OCR_CASE_SENSITIVE),
         );
     });
-    tip_wrapped_section(ui, |ui| {
+    wrapped_card(ui, |ui| {
         *blur = sqyre_domain::clamp_match_blur(*blur);
         drag_field(
             ui,
@@ -196,7 +197,7 @@ pub(super) fn paint_ocr_fields(
     });
     detection_common_fields(ui, vars.theme, detection);
     tip_advanced(ui, |ui| {
-        tip_wrapped_section(ui, |ui| {
+        wrapped_card(ui, |ui| {
             *resize = clamp_ocr_resize(*resize);
             drag_field(
                 ui,
@@ -233,7 +234,7 @@ pub(super) fn paint_find_pixel_fields(
         detection,
     } = data;
     detection_primary_header(ui, paint, picker, name, search_area);
-    tip_wrapped_section(ui, |ui| {
+    wrapped_card(ui, |ui| {
         wrap_unit(ui, |ui| {
             var_ref_field(
                 ui,

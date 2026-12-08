@@ -1,8 +1,8 @@
 //! Control-flow action editors (loop, while, if, for-each-row, break/continue).
 
 use super::edit_fields::{condition_editor, list_columns_editor, scalar_field};
-use crate::action_tooltip::sections::{tip_section, tip_wrapped_section};
 use crate::help as h;
+use crate::layout::{card, wrapped_card};
 use crate::paint_ctx::VarScope;
 use crate::pickers::options;
 use crate::widgets::{combo_str, drag_field, text_field};
@@ -12,7 +12,7 @@ use sqyre_domain::{ConditionBlock, ListColumn, LoopJumpMode, ScalarValue};
 use sqyre_persist::MAX_WHILE_MAX_ITERATIONS;
 
 pub(super) fn paint_loop_jump(ui: &mut egui::Ui, mode: &mut LoopJumpMode) {
-    tip_wrapped_section(ui, |ui| {
+    wrapped_card(ui, |ui| {
         let mut mode_s = mode.as_str().to_string();
         combo_str(
             ui,
@@ -35,7 +35,7 @@ pub(super) fn paint_loop(
     count: &mut ScalarValue,
     vars: VarScope<'_>,
 ) {
-    tip_wrapped_section(ui, |ui| {
+    wrapped_card(ui, |ui| {
         scalar_field(
             ui,
             egui_phosphor::regular::REPEAT,
@@ -103,7 +103,7 @@ pub(super) fn paint_foreach_row(
         start_row,
         end_row,
     } = fields;
-    tip_wrapped_section(ui, |ui| {
+    wrapped_card(ui, |ui| {
         text_field(
             ui,
             FieldLabel::new(egui_phosphor::regular::TEXT_T, "Name", h::NAME),
@@ -127,7 +127,7 @@ pub(super) fn paint_foreach_row(
             vars,
         );
     });
-    tip_section(ui, |ui| {
+    card(ui, |ui| {
         list_columns_editor(ui, sources, vars);
     });
 }

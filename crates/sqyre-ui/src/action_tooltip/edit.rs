@@ -13,8 +13,9 @@ use self::edit_fields::{
 use self::edit_pickers::{
     cells_picker_row, paint_coord_preview, picker_display_row, point_picker_row,
 };
-use super::sections::{tip_advanced, tip_section, tip_wrapped_section};
+use super::sections::tip_advanced;
 use crate::icons::cache::IconCache;
+use crate::layout::{card, wrapped_card};
 use crate::layout::{wrap_unit, wrapped_row};
 use crate::paint_ctx::{EditFieldsCtx, RecordBridges};
 use crate::pickers::{self, ActivePicker};
@@ -94,7 +95,7 @@ pub(crate) fn paint_edit_fields(
             continue_key,
             pass_through,
         } => {
-            tip_wrapped_section(ui, |ui| {
+            wrapped_card(ui, |ui| {
                 combo_enum(
                     ui,
                     FieldLabel::new(egui_phosphor::regular::TIMER, "Mode", h::WAIT_TIMING),
@@ -105,7 +106,7 @@ pub(crate) fn paint_edit_fields(
             });
             match *mode {
                 sqyre_domain::WaitMode::Timed => {
-                    tip_wrapped_section(ui, |ui| {
+                    wrapped_card(ui, |ui| {
                         scalar_field(
                             ui,
                             egui_phosphor::regular::TIMER,
@@ -117,7 +118,7 @@ pub(crate) fn paint_edit_fields(
                     });
                 }
                 sqyre_domain::WaitMode::ContinueKey => {
-                    tip_section(ui, |ui| {
+                    card(ui, |ui| {
                         var_ref_field(
                             ui,
                             egui_phosphor::regular::CHAT_TEXT,
@@ -128,7 +129,7 @@ pub(crate) fn paint_edit_fields(
                             vars,
                         );
                     });
-                    tip_section(ui, |ui| {
+                    card(ui, |ui| {
                         let record_enabled = !chord_record.is_open();
                         let mut record_clicked = false;
                         let mut trailing = |ui: &mut egui::Ui| {
@@ -157,7 +158,7 @@ pub(crate) fn paint_edit_fields(
                             );
                         }
                     });
-                    tip_wrapped_section(ui, |ui| {
+                    wrapped_card(ui, |ui| {
                         ui.add(
                             crate::widgets::Checkbox::new(pass_through, "Pass through")
                                 .tip(h::WAIT_PASS_THROUGH),
@@ -167,7 +168,7 @@ pub(crate) fn paint_edit_fields(
             }
         }
         ActionKind::Click { button, state } => {
-            tip_section(ui, |ui| {
+            card(ui, |ui| {
                 // `ui.horizontal` starts at interact_size.y and grows to the
                 // mouse/slider — not `with_layout(… Align::Center)`, which fills
                 // ScrollArea's unbounded height and ratchets the tip to the screen.
@@ -181,7 +182,7 @@ pub(crate) fn paint_edit_fields(
             });
         }
         ActionKind::Key { key, state } => {
-            tip_wrapped_section(ui, |ui| {
+            wrapped_card(ui, |ui| {
                 var_ref_field(
                     ui,
                     egui_phosphor::regular::KEY,
@@ -211,7 +212,7 @@ pub(crate) fn paint_edit_fields(
             });
         }
         ActionKind::Type { text, delay_ms } => {
-            tip_wrapped_section(ui, |ui| {
+            wrapped_card(ui, |ui| {
                 var_ref_field(
                     ui,
                     egui_phosphor::regular::KEYBOARD,
@@ -236,15 +237,15 @@ pub(crate) fn paint_edit_fields(
             smooth_high,
             smooth_delay_ms,
         } => {
-            tip_section(ui, |ui| {
+            card(ui, |ui| {
                 point_picker_row(ui, &mut *paint, point, picker);
                 paint_coord_preview(ui, paint.catalog, paint.previews, point, PreviewKind::Point);
             });
-            tip_wrapped_section(ui, |ui| {
+            wrapped_card(ui, |ui| {
                 ui.add(crate::widgets::Checkbox::new(smooth, "Smooth").tip(h::MOVE_SMOOTH));
             });
             tip_advanced(ui, |ui| {
-                tip_wrapped_section(ui, |ui| {
+                wrapped_card(ui, |ui| {
                     drag_field(
                         ui,
                         FieldLabel::new(
@@ -283,7 +284,7 @@ pub(crate) fn paint_edit_fields(
             window_title,
             previous,
         } => {
-            tip_wrapped_section(ui, |ui| {
+            wrapped_card(ui, |ui| {
                 ui.add(
                     crate::widgets::Checkbox::new(previous, "Previous window")
                         .tip(h::FOCUS_PREVIOUS),
@@ -291,7 +292,7 @@ pub(crate) fn paint_edit_fields(
             });
             // Stack vertically; path wraps so long executables stay inside the tip.
             if !*previous {
-                tip_section(ui, |ui| {
+                card(ui, |ui| {
                     crate::widgets::text_field(
                         ui,
                         FieldLabel::new(crate::icons::WINDOW, "Window title", h::FOCUS_TITLE),
@@ -340,7 +341,7 @@ pub(crate) fn paint_edit_fields(
             }
         }
         ActionKind::RunMacro { macro_name } => {
-            tip_wrapped_section(ui, |ui| {
+            wrapped_card(ui, |ui| {
                 if picker_display_row(
                     ui,
                     crate::icons::MACRO,
@@ -357,7 +358,7 @@ pub(crate) fn paint_edit_fields(
             });
         }
         ActionKind::Prompt { message, questions } => {
-            tip_section(ui, |ui| {
+            card(ui, |ui| {
                 var_ref_field(
                     ui,
                     egui_phosphor::regular::CHAT_TEXT,
@@ -368,12 +369,12 @@ pub(crate) fn paint_edit_fields(
                     vars,
                 );
             });
-            tip_section(ui, |ui| {
+            card(ui, |ui| {
                 prompt_questions_editor(ui, questions, theme);
             });
         }
         ActionKind::SetVariable { assignments } => {
-            tip_section(ui, |ui| {
+            card(ui, |ui| {
                 assignments_editor(ui, assignments, vars);
             });
         }
@@ -383,7 +384,7 @@ pub(crate) fn paint_edit_fields(
             append,
             append_newline,
         } => {
-            tip_wrapped_section(ui, |ui| {
+            wrapped_card(ui, |ui| {
                 crate::vars::pills::var_name_text_edit(
                     ui,
                     egui_phosphor::regular::BRACKETS_CURLY,
@@ -403,7 +404,7 @@ pub(crate) fn paint_edit_fields(
                     vars,
                 );
             });
-            tip_wrapped_section(ui, |ui| {
+            wrapped_card(ui, |ui| {
                 ui.add(crate::widgets::Checkbox::new(append, "Append").tip(h::SAVE_APPEND));
                 ui.add(
                     crate::widgets::Checkbox::new(append_newline, "Append newline")
@@ -443,7 +444,7 @@ pub(crate) fn paint_edit_fields(
             );
         }
         ActionKind::ForEachCell { name, cells, .. } => {
-            tip_wrapped_section(ui, |ui| {
+            wrapped_card(ui, |ui| {
                 text_field(
                     ui,
                     FieldLabel::new(egui_phosphor::regular::TEXT_T, "Name", h::NAME),
@@ -451,7 +452,7 @@ pub(crate) fn paint_edit_fields(
                     TextWidth::Standard,
                 );
             });
-            tip_section(ui, |ui| {
+            card(ui, |ui| {
                 cells_picker_row(ui, &mut *paint, cells, picker);
                 paint_coord_preview(
                     ui,
@@ -487,7 +488,7 @@ pub(crate) fn paint_edit_fields(
             exit,
             subactions: _,
         } => {
-            tip_wrapped_section(ui, |ui| {
+            wrapped_card(ui, |ui| {
                 text_field(
                     ui,
                     FieldLabel::new(egui_phosphor::regular::TEXT_T, "Name", h::NAME),
@@ -499,7 +500,7 @@ pub(crate) fn paint_edit_fields(
                         .tip(h::NAV_KEY_EXIT),
                 );
             });
-            tip_section(ui, |ui| {
+            card(ui, |ui| {
                 let record_enabled = !chord_record.is_open();
                 chord_hotkey_field(
                     ui,
