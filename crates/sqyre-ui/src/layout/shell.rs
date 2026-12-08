@@ -8,9 +8,9 @@ use egui::{Id, Panel, Ui};
 pub(crate) const SIDE_DEFAULT_W: f32 = 200.0;
 
 /// Minimum side-panel width as a fraction of total available width (sqyre-lite).
-pub(crate) const MIN_SIDE_FRAC: f32 = 0.2;
+pub(crate) const MIN_SIDE_FRAC: f32 = 0.15;
 /// Maximum side-panel width as a fraction of total available width (sqyre-lite).
-pub(crate) const MAX_SIDE_FRAC: f32 = 0.45;
+pub(crate) const MAX_SIDE_FRAC: f32 = 0.35;
 
 /// **The** collapsible, resizable side panel. `panel` is `Panel::left/right`.
 ///
@@ -396,9 +396,9 @@ mod tests {
     use super::*;
 
     #[test]
-    fn side_frac_limits_are_20_percent_to_45_percent() {
-        assert!((MIN_SIDE_FRAC - 0.2).abs() < f32::EPSILON);
-        assert!((MAX_SIDE_FRAC - 0.45).abs() < f32::EPSILON);
+    fn side_frac_limits_are_15_percent_to_35_percent() {
+        assert!((MIN_SIDE_FRAC - 0.15).abs() < f32::EPSILON);
+        assert!((MAX_SIDE_FRAC - 0.35).abs() < f32::EPSILON);
     }
 
     #[test]
@@ -420,10 +420,10 @@ mod tests {
                 total_width,
             );
         });
-        // default 200px would exceed 45% of 300; clamped to max.
+        // default 200px would exceed 35% of 300; clamped to max.
         assert!(
             observed <= total_width * MAX_SIDE_FRAC + 1.0,
-            "panel width {observed} exceeded 45% of {total_width}"
+            "panel width {observed} exceeded 35% of {total_width}"
         );
         assert!(
             observed > total_width * MIN_SIDE_FRAC,
