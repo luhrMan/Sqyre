@@ -26,6 +26,9 @@ pub(super) fn paint_group<K, A>(
     icons: &[egui::TextureId],
     hooks: &Hooks<'_, '_, K, A>,
 ) -> Option<A> {
+    // The tree never lays out narrower than its widest frame; bound the
+    // header to the visible pane so a narrowed pane re-elides it.
+    crate::layout::clamp_row_right_to_clip(ui);
     let mut action = None;
     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
         if let Some(trailing) = hooks.trailing {
@@ -93,6 +96,9 @@ pub(super) fn paint_row<K: ListKey, A>(
     }
     let mut action = None;
     let mut elided = None;
+    // As for group headers: trailing text and widgets stay inside the
+    // visible pane however wide the tree once was.
+    crate::layout::clamp_row_right_to_clip(ui);
     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
         if let Some(trailing) = hooks.row_trailing {
             action = (trailing.borrow_mut())(ui, &row.key);

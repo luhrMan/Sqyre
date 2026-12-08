@@ -811,6 +811,42 @@ mod tests {
         assert!(found, "expected a 25% separator between rows");
     }
 
+    /// A pane narrowed after a wide paint re-lays its rows at the new width:
+    /// the trailing count stays inside the pane and the label elides.
+    #[test]
+    fn rows_shrink_with_their_pane() {
+        use egui_kittest::kittest::Queryable;
+        let rows = vec![ListRow::new(1, "Demo Program").trailing("12")];
+        // State: pane width in, pane rect out.
+        let mut harness = crate::widgets::test_util::harness_ui(
+            egui::vec2(400.0, 200.0),
+            |ui, (w, pane_rect): &mut (f32, egui::Rect)| {
+                let rect = egui::Rect::from_min_size(ui.cursor().min, egui::vec2(*w, 150.0));
+                *pane_rect = rect;
+                let mut pane = crate::layout::clipped_child(
+                    ui,
+                    rect,
+                    egui::Layout::top_down(egui::Align::Min),
+                );
+                ListView::<u32>::new(egui::Id::new("shrink"), "rows").show(&mut pane, &rows);
+            },
+            (300.0_f32, egui::Rect::NOTHING),
+        );
+        harness.run();
+        harness.state_mut().0 = 90.0;
+        harness.run_steps(4);
+        let pane = harness.state().1;
+        let count = harness.get_by_label("12").rect();
+        assert!(
+            count.right() <= pane.right() + 0.5,
+            "count {count:?} past the narrowed pane {pane:?}"
+        );
+        assert!(
+            harness.query_by_label("Demo Program").is_none(),
+            "the label elides in the narrowed pane"
+        );
+    }
+
     #[test]
     fn given_order_keeps_caller_order() {
         let rows = vec![ListRow::new(1, "z"), ListRow::new(2, "a")];
