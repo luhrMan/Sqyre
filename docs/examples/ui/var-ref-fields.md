@@ -10,7 +10,7 @@ Authors edit and read `{var}` through one helper path: chip overlays when idle, 
 - Var-name fields use `var_name_text_edit`.
 - Unfocused non-empty **value** with a ref paints a chip overlay; click focuses the real editor.
 - Unfocused non-empty **var-name** paints a name chip the same way.
-- Incomplete `{prefix` at the caret opens autocomplete; ↑↓ / Enter|Tab / Esc are consumed while it is open. `{` after `$` and `{{` do not open it.
+- Incomplete `{prefix` at the caret opens autocomplete; ↑↓ (wrapping, as in [list-view.md](list-view.md)) / Enter|Tab / Esc are consumed while it is open. `{` after `$` and `{{` do not open it.
 - Unknown refs are a **warning** (visual + tip), not a submit blocker.
 - Neighbor chip click focuses that field only.
 - Tree / tip / summary pills that show values with refs use the shared nested-chip paint (`paint_value_pill` / `paint_summary_pill_*` / `paint_var_ref_content`) — same unknown-warning color language as editors.

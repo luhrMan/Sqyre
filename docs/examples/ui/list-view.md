@@ -50,9 +50,11 @@ grouped trees (tag folders, program groups).
   single-select; the selected key anchors keys and scrolls into view once when
   it changes from outside the list (keyboard, command, navigation) — never on
   every frame.
-- **Keyboard.** ↑/↓ move selection, Enter activates, Esc clears the search, then
-  leaves the list ([focus-layers.md](focus-layers.md)). Same keys in every list
-  that has keyboard focus.
+- **Keyboard.** ↑/↓ move selection, wrapping from the last row to the first and
+  back; Enter activates, Esc clears the search, then leaves the list
+  ([focus-layers.md](focus-layers.md)). Same keys and the same wrap in every list
+  that has keyboard focus and in every suggestion dropdown (`{var}` / `@` token
+  autocomplete, YAML builder, tag chips).
 - **Context menu.** Optional per-row menu built from caller items; destructive
   items use the shared danger styling and confirm flow
   ([destructive-confirm.md](destructive-confirm.md)).
@@ -79,6 +81,15 @@ grouped trees (tag folders, program groups).
 - the one where ↑ / ↓ / Enter are pressed while the panel search has focus →
   selection moves in painted order and Enter activates
   `Test: crates/sqyre-ui/src/layout/list_view.rs::arrow_down_moves_selection_in_painted_order`
+- the one where ↓ is pressed on the last row (or ↑ on the first) → selection
+  wraps to the other end
+  `Test: crates/sqyre-ui/src/layout/list_nav.rs::step_index_wraps_and_enters_from_either_end`
+- the one where ↓ is pressed on the last suggestion of an autocomplete popup →
+  the first suggestion is highlighted
+  `Test: crates/sqyre-ui/src/widgets/autocomplete.rs::step_selection_wraps_and_clamps_stale_index`
+- the one where ↓ walks past the last tag suggestion → the first fills the draft,
+  and ↑ wraps back to the last
+  `Test: crates/sqyre-ui/src/widgets/tags.rs::arrow_highlight_fills_draft_without_collapsing_list`
 - the one where collapse-all runs → rows inside closed groups are skipped by keys
   `Test: crates/sqyre-ui/src/layout/list_view.rs::collapse_all_closes_groups_and_hides_rows_from_keys`
 
