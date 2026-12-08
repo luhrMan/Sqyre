@@ -84,9 +84,9 @@ use sqyre_hotkeys::{
 use sqyre_persist::{CatalogView, Database, ProgramCatalog, UserSettings};
 use sqyre_ports::{SharedActionLog, SharedHighlighter, SharedRuntimeVars};
 use sqyre_ui::add_action::AddActionPicker;
-use sqyre_ui::catalog_seed::{prepare_catalog, seed_fresh_catalog};
 use sqyre_ui::command_palette::CommandPaletteUi;
 use sqyre_ui::data_editor::DataEditor;
+use sqyre_ui::host::catalog_seed::{prepare_catalog, seed_fresh_catalog};
 use sqyre_ui::icons::cache::IconCache;
 use sqyre_ui::macro_page::meta::MacroMetaUi;
 use sqyre_ui::macro_page::prompt_builder::MacroPromptBuilderUi;
@@ -110,7 +110,7 @@ fn apply_worker_thread_pool(worker_threads: i32) {
         .build_global()
     {
         Ok(()) => {}
-        Err(e) => sqyre_ui::log::warn(format!("worker thread pool already set: {e}")),
+        Err(e) => sqyre_ui::host::log::warn(format!("worker thread pool already set: {e}")),
     }
 }
 
@@ -129,7 +129,7 @@ fn android_main(app: winit::platform::android::activity::AndroidApp) {
     let mut options = native_options();
     options.android_app = Some(app);
     if let Err(e) = run_with(options) {
-        sqyre_ui::log::warn(format!("eframe exited with error: {e}"));
+        sqyre_ui::host::log::warn(format!("eframe exited with error: {e}"));
     }
 }
 
@@ -240,11 +240,11 @@ fn run_with(options: eframe::NativeOptions) -> eframe::Result<()> {
     let instance_lock = match single_instance::try_acquire() {
         Ok(Some(lock)) => Some(lock),
         Ok(None) => {
-            sqyre_ui::log::warn("Sqyre is already running");
+            sqyre_ui::host::log::warn("Sqyre is already running");
             std::process::exit(0);
         }
         Err(e) => {
-            sqyre_ui::log::warn(format!("failed to acquire instance lock: {e}"));
+            sqyre_ui::host::log::warn(format!("failed to acquire instance lock: {e}"));
             std::process::exit(1);
         }
     };
@@ -277,7 +277,7 @@ fn run_with(options: eframe::NativeOptions) -> eframe::Result<()> {
         Err(e) if is_gl_startup_error(&e) => {
             // VMs / RDP / basic display drivers often expose only GDI's GL 1.1;
             // wgpu (DX12, WARP fallback) still runs, with opaque overlay buttons.
-            sqyre_ui::log::warn(format!("OpenGL unavailable ({e}); falling back to wgpu"));
+            sqyre_ui::host::log::warn(format!("OpenGL unavailable ({e}); falling back to wgpu"));
             let mut options = native_options();
             options.renderer = eframe::Renderer::Wgpu;
             launch(options)
@@ -509,7 +509,7 @@ impl SqyreApp {
         sqyre_capture::wire_ports_capture_status();
         app_host::install();
         let settings = UserSettings::load_default().unwrap_or_else(|e| {
-            sqyre_ui::log::warn(format!("failed to load settings: {e}"));
+            sqyre_ui::host::log::warn(format!("failed to load settings: {e}"));
             let mut s = UserSettings::default();
             // Same as load_from_path: clamp seeds the Quick Access hub on first run.
             s.clamp();
@@ -556,7 +556,7 @@ impl SqyreApp {
         let hotkey_callbacks = HotkeyCallbacks {
             on_escape_stop: Arc::new(move || stop.request_stop()),
             on_failsafe: Arc::new(|| {
-                sqyre_ui::log::warn(format!(
+                sqyre_ui::host::log::warn(format!(
                     "failsafe {} — exiting",
                     sqyre_hotkeys::FAILSAFE_LABEL
                 ));
@@ -566,7 +566,7 @@ impl SqyreApp {
             on_macro_hotkey: Arc::new(move |name| {
                 crate::hotkey_wake::queue_macro_hotkey(&pending_for_cb, &repaint_for_cb, name);
             }),
-            on_warn: Arc::new(sqyre_ui::log::warn),
+            on_warn: Arc::new(sqyre_ui::host::log::warn),
             panic_key: Arc::clone(&panic_key_slot),
         };
         #[cfg(feature = "native-runtime")]
@@ -577,13 +577,13 @@ impl SqyreApp {
             Some(hotkey_callbacks)
         } else {
             if let Err(e) = hotkeys.start(hotkey_callbacks) {
-                sqyre_ui::log::warn(format!("failed to start global hotkeys: {e}"));
+                sqyre_ui::host::log::warn(format!("failed to start global hotkeys: {e}"));
             }
             None
         };
         #[cfg(not(feature = "native-runtime"))]
         if let Err(e) = hotkeys.start(hotkey_callbacks) {
-            sqyre_ui::log::warn(format!("failed to start global hotkeys: {e}"));
+            sqyre_ui::host::log::warn(format!("failed to start global hotkeys: {e}"));
         }
 
         let highlighter = SharedHighlighter::new();
@@ -636,7 +636,7 @@ impl SqyreApp {
                                 "OCR unavailable: {}",
                                 sqyre_ui::widgets::status_banner::user_error_detail(&e)
                             );
-                            sqyre_ui::log::warn(&warning);
+                            sqyre_ui::host::log::warn(&warning);
                             Some(warning)
                         }
                     };
@@ -776,7 +776,7 @@ impl SqyreApp {
             return;
         };
         if let Err(e) = self.hotkey.hotkeys.start(callbacks) {
-            sqyre_ui::log::warn(format!("failed to start global hotkeys: {e}"));
+            sqyre_ui::host::log::warn(format!("failed to start global hotkeys: {e}"));
         }
     }
 
@@ -839,24 +839,28 @@ impl SqyreApp {
             return;
         };
         match picked.purpose {
-            sqyre_ui::file_pick::PickPurpose::IconVariant => self.data_editor.add_picked_variant(
-                CatalogView::from(&self.workspace.catalog),
-                &mut self.assets.icon_cache,
-                self.settings_ui.settings(),
-                picked.path,
-            ),
-            sqyre_ui::file_pick::PickPurpose::MaskImage => self.data_editor.upload_mask_image(
-                CatalogView::from(&self.workspace.catalog),
-                &mut self.assets.icon_cache,
-                picked.path,
-            ),
-            purpose @ (sqyre_ui::file_pick::PickPurpose::RestoreBackup
-            | sqyre_ui::file_pick::PickPurpose::SqyreLocation
-            | sqyre_ui::file_pick::PickPurpose::HostSqyreLocation
-            | sqyre_ui::file_pick::PickPurpose::FinishSound
-            | sqyre_ui::file_pick::PickPurpose::AddSound
-            | sqyre_ui::file_pick::PickPurpose::DeleteSound
-            | sqyre_ui::file_pick::PickPurpose::BackupDir) => {
+            sqyre_ui::host::file_pick::PickPurpose::IconVariant => {
+                self.data_editor.add_picked_variant(
+                    CatalogView::from(&self.workspace.catalog),
+                    &mut self.assets.icon_cache,
+                    self.settings_ui.settings(),
+                    picked.path,
+                )
+            }
+            sqyre_ui::host::file_pick::PickPurpose::MaskImage => {
+                self.data_editor.upload_mask_image(
+                    CatalogView::from(&self.workspace.catalog),
+                    &mut self.assets.icon_cache,
+                    picked.path,
+                )
+            }
+            purpose @ (sqyre_ui::host::file_pick::PickPurpose::RestoreBackup
+            | sqyre_ui::host::file_pick::PickPurpose::SqyreLocation
+            | sqyre_ui::host::file_pick::PickPurpose::HostSqyreLocation
+            | sqyre_ui::host::file_pick::PickPurpose::FinishSound
+            | sqyre_ui::host::file_pick::PickPurpose::AddSound
+            | sqyre_ui::host::file_pick::PickPurpose::DeleteSound
+            | sqyre_ui::host::file_pick::PickPurpose::BackupDir) => {
                 self.settings_ui.apply_pick(purpose, picked.path);
             }
         }

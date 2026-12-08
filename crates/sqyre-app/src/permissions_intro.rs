@@ -197,7 +197,7 @@ mod android {
 
     pub(super) fn start() -> State {
         if let Err(e) = bridge::request_notifications() {
-            sqyre_ui::log::warn(format_args!("permissions intro: notifications: {e}"));
+            sqyre_ui::host::log::warn(format_args!("permissions intro: notifications: {e}"));
         }
         State::Requesting(Step::Notifications)
     }
@@ -213,7 +213,7 @@ mod android {
                 match bridge::request_projection() {
                     Ok(()) => Some(Step::Projection),
                     Err(e) => {
-                        sqyre_ui::log::warn(format_args!(
+                        sqyre_ui::host::log::warn(format_args!(
                             "permissions intro: screen recording: {e}"
                         ));
                         open_accessibility();
@@ -237,7 +237,7 @@ mod android {
             Ok(false) | Err(_) => bridge::open_accessibility_settings(),
         };
         if let Err(e) = result {
-            sqyre_ui::log::warn(format_args!("permissions intro: accessibility: {e}"));
+            sqyre_ui::host::log::warn(format_args!("permissions intro: accessibility: {e}"));
         }
     }
 }

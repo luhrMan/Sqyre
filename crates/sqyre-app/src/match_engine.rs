@@ -7,7 +7,7 @@ use sqyre_match::{
     prepare_template, search_blur_kernel,
 };
 use sqyre_ports::PortError;
-use sqyre_ui::match_engine::{MatchEngine, MatchOutput, MatchRequest};
+use sqyre_ui::host::match_engine::{MatchEngine, MatchOutput, MatchRequest};
 use sqyre_vision::{
     get_cached_blurred_template, get_cached_image_mask, rgba_to_rgb_buf, scale_for_match,
 };

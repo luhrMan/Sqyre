@@ -144,7 +144,7 @@ impl AddActionPicker {
                 Err(e) => {
                     // Corrupt/incompatible default in user settings; skip it
                     // rather than fail the whole load.
-                    crate::log::warn(format_args!(
+                    crate::host::log::warn(format_args!(
                         "dropping invalid action default for {ty:?}: {e}"
                     ));
                 }

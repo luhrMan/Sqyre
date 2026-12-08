@@ -5,6 +5,13 @@
 //! tests, builds without a native runtime) [`get`] returns [`NoHost`], whose
 //! defaults report every service as unavailable.
 
+pub mod catalog_seed;
+pub mod desktop;
+pub mod file_pick;
+pub mod log;
+pub mod match_engine;
+pub mod wake;
+
 use std::path::Path;
 use std::sync::{Arc, OnceLock};
 
@@ -13,9 +20,9 @@ use sqyre_ports::{
     ScreenCapturer, WindowDirectory,
 };
 
-use crate::file_pick::PickPurpose;
-use crate::match_engine::MatchEngine;
 use crate::settings::SettingsFeatures;
+use file_pick::PickPurpose;
+use match_engine::MatchEngine;
 
 /// UI feedback sounds the editor plays on create / delete.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

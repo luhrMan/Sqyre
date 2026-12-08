@@ -127,7 +127,8 @@ impl DataEditor {
             );
             // Persist edge-docked coords so form X/Y match what the face shows.
             let size_px = (btn.size * ppp.max(0.01)).round().max(1.0);
-            let (mon_x, mon_y, mon_w, mon_h) = crate::desktop::monitor_for_point(btn.x, btn.y);
+            let (mon_x, mon_y, mon_w, mon_h) =
+                crate::host::desktop::monitor_for_point(btn.x, btn.y);
             let _ =
                 sqyre_persist::snap_hub_button_to_monitor(btn, mon_x, mon_y, mon_w, mon_h, size_px);
             self.drafts.overlay.x = btn.x;

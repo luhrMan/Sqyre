@@ -188,7 +188,7 @@ impl SettingsUi {
     /// Record a failed automatic backup in the Settings status line (the log
     /// keeps the same warning so diagnostics don't regress).
     pub fn note_backup_failure(&mut self, err: &str) {
-        crate::log::warn(format_args!("automatic backup failed: {err}"));
+        crate::host::log::warn(format_args!("automatic backup failed: {err}"));
         self.status_banner.set_err(format!(
             "Automatic backup failed: {}",
             crate::widgets::status_banner::user_error_detail(err)
@@ -443,7 +443,7 @@ impl SettingsUi {
                 self.mark_dirty();
             }
             Err(e) => {
-                crate::log::warn(format_args!(
+                crate::host::log::warn(format_args!(
                     "import succeeded but settings reload failed: {e}"
                 ));
             }
@@ -508,7 +508,7 @@ impl SettingsUi {
         match Database::load_default() {
             Ok(mut loaded) => {
                 let mut cat = Arc::unwrap_or_clone(loaded.program_catalog().unwrap_or_default());
-                crate::catalog_seed::prepare_catalog(&mut cat, &mut loaded);
+                crate::host::catalog_seed::prepare_catalog(&mut cat, &mut loaded);
                 let mut list: Vec<_> = loaded.macros.values().cloned().collect();
                 list.sort_by(|a, b| crate::macro_page::meta::cmp_display_name(&a.name, &b.name));
                 *db = loaded;
@@ -521,7 +521,7 @@ impl SettingsUi {
                 *db = Database::default();
                 macros.clear();
                 *catalog = ProgramCatalog::default();
-                crate::catalog_seed::seed_fresh_catalog(catalog);
+                crate::host::catalog_seed::seed_fresh_catalog(catalog);
                 self.reload_requested = true;
                 self.status_banner.set_err(format!(
                     "{err_context} but failed to load db.yaml: {}",

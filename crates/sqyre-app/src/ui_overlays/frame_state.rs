@@ -227,7 +227,7 @@ pub fn sync_frame_state(app: &mut SqyreApp, ctx: &egui::Context) {
 /// sample was going (edit dialogs) plus the toolbar status line.
 #[cfg(feature = "native-runtime")]
 fn note_pixel_sample_failure(app: &mut SqyreApp, detail: &str) {
-    sqyre_ui::log::warn(format!("sample pixel color: {detail}"));
+    sqyre_ui::host::log::warn(format!("sample pixel color: {detail}"));
     let err = OpError::new("Pixel sample", detail);
     app.tree.tooltip.note_recorded_color_error(err.to_string());
     app.add_action_picker
@@ -373,7 +373,7 @@ fn poll_deferred_capture_probe(app: &mut SqyreApp, ctx: &egui::Context) {
             app.lifecycle.portal_probe.pending = None;
             app.lifecycle.portal_probe.finished = true;
             app.start_deferred_hotkeys();
-            sqyre_ui::catalog_seed::prepare_catalog(
+            sqyre_ui::host::catalog_seed::prepare_catalog(
                 &mut app.workspace.catalog,
                 &mut app.workspace.db,
             );

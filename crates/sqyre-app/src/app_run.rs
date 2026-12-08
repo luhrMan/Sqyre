@@ -226,7 +226,7 @@ mod native_run {
     #[cfg(target_os = "android")]
     fn mirror_run_status(msg: &str) {
         if let Err(e) = sqyre_android::bridge::set_run_status(msg) {
-            sqyre_ui::log::warn(format_args!("run status notification: {e}"));
+            sqyre_ui::host::log::warn(format_args!("run status notification: {e}"));
         }
     }
 
@@ -495,7 +495,7 @@ mod native_run {
                     let focuser = OsWindowFocuser;
                     let ocr_engine = shared_ocrs()
                         .map_err(|e| {
-                            sqyre_ui::log::warn(format_args!("{e}"));
+                            sqyre_ui::host::log::warn(format_args!("{e}"));
                             e
                         })
                         .ok();

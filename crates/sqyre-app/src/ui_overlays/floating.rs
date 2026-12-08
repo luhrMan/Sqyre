@@ -142,7 +142,7 @@ fn show_projection_run_gate(app: &mut SqyreApp, ctx: &egui::Context) {
                 }
             }
             Err(e) => {
-                sqyre_ui::log::warn(format_args!("projection run gate: {e}"));
+                sqyre_ui::host::log::warn(format_args!("projection run gate: {e}"));
             }
         }
     }
@@ -161,7 +161,7 @@ fn show_permissions_intro(app: &mut SqyreApp, ctx: &egui::Context) {
             .runtime
             .permissions_intro_done = true;
         if let Err(e) = app.settings_ui.save_settings() {
-            sqyre_ui::log::warn(format!("save settings after permissions intro: {e}"));
+            sqyre_ui::host::log::warn(format!("save settings after permissions intro: {e}"));
         }
     }
     if !intro.finished() {

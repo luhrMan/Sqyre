@@ -237,11 +237,11 @@ mod tests {
     /// Reports every cell as a peak so the test exercises score filtering only.
     struct EveryCell;
 
-    impl crate::match_engine::MatchEngine for EveryCell {
+    impl crate::host::match_engine::MatchEngine for EveryCell {
         fn match_template(
             &self,
-            _req: crate::match_engine::MatchRequest<'_>,
-        ) -> Result<crate::match_engine::MatchOutput, sqyre_ports::PortError> {
+            _req: crate::host::match_engine::MatchRequest<'_>,
+        ) -> Result<crate::host::match_engine::MatchOutput, sqyre_ports::PortError> {
             Err(sqyre_ports::PortError::not_configured("test"))
         }
 

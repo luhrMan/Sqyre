@@ -10,8 +10,8 @@ pub(crate) use paint::paint_heatmap_overlay;
 
 use crate::data_editor::preview::variant_display_label;
 use crate::data_editor::EditorTab;
+use crate::host::match_engine::{MatchEngine, MatchRequest};
 use crate::icons::variants::variant_path;
-use crate::match_engine::{MatchEngine, MatchRequest};
 use crate::preview_tooltip::{AreaEdges, PanelMatchSource, PreviewTooltipCache};
 use crate::theme::tokens;
 use egui::{self, Color32, ColorImage, TextureHandle, TextureOptions};

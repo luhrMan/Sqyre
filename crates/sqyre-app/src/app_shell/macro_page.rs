@@ -196,7 +196,7 @@ fn paint_add_action_right(app: &mut SqyreApp, ui: &mut egui::Ui) -> Option<sqyre
         app.add_action_picker
             .store_into_settings(app.settings_ui.settings_mut());
         if let Err(e) = app.settings_ui.save_settings() {
-            sqyre_ui::log::warn(format!("save action defaults: {e}"));
+            sqyre_ui::host::log::warn(format!("save action defaults: {e}"));
         }
     }
     picked

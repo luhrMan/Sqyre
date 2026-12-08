@@ -12,7 +12,7 @@
 //! `content://` trees that `std::fs` cannot open, so folder picks are desktop-only.
 //!
 use parking_lot::Mutex;
-use sqyre_ui::file_pick::PickPurpose;
+use sqyre_ui::host::file_pick::PickPurpose;
 use std::path::{Path, PathBuf};
 
 /// File-type filter for a pick.
@@ -158,7 +158,7 @@ mod platform {
         let id = sqyre_android::picks().begin();
         if let Err(e) = sqyre_android::bridge::pick_document(id, kind(purpose).mime_types()) {
             state.open = None;
-            sqyre_ui::log::warn(format!("file picker: {e}"));
+            sqyre_ui::host::log::warn(format!("file picker: {e}"));
         }
     }
 

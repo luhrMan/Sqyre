@@ -132,7 +132,7 @@ impl Default for MacroYamlBuilderUi {
 impl MacroYamlBuilderUi {
     pub fn load() -> Self {
         let drafts = MacroYamlBuilderDrafts::load_default().unwrap_or_else(|e| {
-            crate::log::warn(format!("failed to load YAML Macro Builder drafts: {e}"));
+            crate::host::log::warn(format!("failed to load YAML Macro Builder drafts: {e}"));
             MacroYamlBuilderDrafts::default()
         });
         Self {
@@ -214,7 +214,7 @@ impl MacroYamlBuilderUi {
                 self.drafts.remove(name);
             }
             if let Err(e) = self.drafts.save_default() {
-                crate::log::warn(format!("failed to save YAML builder drafts: {e}"));
+                crate::host::log::warn(format!("failed to save YAML builder drafts: {e}"));
             }
         }
         self.dirty_since = None;

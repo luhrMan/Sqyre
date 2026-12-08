@@ -86,7 +86,7 @@ pub(super) fn persist_running_program_icon(
         return;
     };
     if let Err(e) = save_process_icon_png(catalog, program, icon) {
-        crate::log::warn(format!("save process icon for {program:?}: {e}"));
+        crate::host::log::warn(format!("save process icon for {program:?}: {e}"));
         return;
     }
     // Prefer the freshly saved file next time live OS lookup misses.

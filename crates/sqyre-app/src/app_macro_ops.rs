@@ -69,7 +69,7 @@ impl SqyreApp {
         }
         self.settings_ui.settings_mut().runtime.hotkey_tag_filters = filter;
         if let Err(e) = self.settings_ui.save_settings() {
-            sqyre_ui::log::warn(format!("failed to save hotkey tag filter: {e}"));
+            sqyre_ui::host::log::warn(format!("failed to save hotkey tag filter: {e}"));
         }
     }
 
@@ -168,7 +168,7 @@ impl SqyreApp {
         op: &'static str,
         err: &sqyre_persist::PersistError,
     ) {
-        sqyre_ui::log::warn(format_args!("{op}: {err}"));
+        sqyre_ui::host::log::warn(format_args!("{op}: {err}"));
         self.run_session
             .state
             .status
@@ -231,7 +231,7 @@ impl SqyreApp {
                 Some(out)
             }
             Err(e) => {
-                sqyre_ui::log::warn(&e);
+                sqyre_ui::host::log::warn(&e);
                 self.run_session.state.status.set_err(&e);
                 None
             }
@@ -401,7 +401,7 @@ impl SqyreApp {
             self.data_editor
                 .rename_overlay_form_macro(&old_name, &new_name);
             if let Err(e) = self.settings_ui.save_settings() {
-                sqyre_ui::log::warn(format_args!("rename macro overlay refs: {e}"));
+                sqyre_ui::host::log::warn(format_args!("rename macro overlay refs: {e}"));
                 self.run_session
                     .state
                     .status
@@ -469,7 +469,7 @@ impl SqyreApp {
                 self.refresh_macro_hotkey_bindings();
             }
             Err(e) => {
-                sqyre_ui::log::warn(format_args!("{}: {e}", label.to_lowercase()));
+                sqyre_ui::host::log::warn(format_args!("{}: {e}", label.to_lowercase()));
                 self.run_session
                     .state
                     .status

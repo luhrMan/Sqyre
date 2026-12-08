@@ -9,7 +9,7 @@ use std::sync::Arc;
 use sqyre_ports::{
     CaptureError, DesktopRect, MonitorLayout, PreviewCapturer, ScreenCapturer, WindowDirectory,
 };
-use sqyre_ui::file_pick::PickPurpose;
+use sqyre_ui::host::file_pick::PickPurpose;
 use sqyre_ui::host::{Host, RevealPathError, SoundCue};
 use sqyre_ui::settings::SettingsFeatures;
 
@@ -111,7 +111,7 @@ impl Host for AppHost {
     }
 
     #[cfg(feature = "native-runtime")]
-    fn match_engine(&self) -> Option<&dyn sqyre_ui::match_engine::MatchEngine> {
+    fn match_engine(&self) -> Option<&dyn sqyre_ui::host::match_engine::MatchEngine> {
         Some(&crate::match_engine::OsMatchEngine)
     }
 

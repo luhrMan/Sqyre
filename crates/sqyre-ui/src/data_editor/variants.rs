@@ -38,7 +38,7 @@ use super::{DataEditor, DataEditorCtx, EditorTab, PendingConfirm};
 use crate::data_editor::preview::{
     fit_panel, fit_thumbnail, pixel_size_text, variant_display_label, variant_name_from_path,
 };
-use crate::file_pick::PickPurpose;
+use crate::host::file_pick::PickPurpose;
 use crate::icons::cache::IconCache;
 use crate::icons::variants::AddVariantError;
 use egui;
