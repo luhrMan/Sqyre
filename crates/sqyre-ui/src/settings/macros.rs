@@ -346,7 +346,7 @@ impl SettingsUi {
             ui.horizontal(|ui| {
                 ui.label("New macro delays — key:")
                     .on_hover_text(ht::SET_DEFAULT_DELAYS);
-                if dirty_i32(
+                if dirty_num(
                     ui,
                     &mut self.settings.runtime.default_keyboard_delay_ms,
                     ht::SET_DEFAULT_DELAYS,
@@ -355,7 +355,7 @@ impl SettingsUi {
                     rows.mark_dirty();
                 }
                 ui.label("mouse:");
-                if dirty_i32(
+                if dirty_num(
                     ui,
                     &mut self.settings.runtime.default_mouse_delay_ms,
                     ht::SET_DEFAULT_DELAYS,
@@ -428,7 +428,7 @@ impl SettingsUi {
             |ui, rows| {
                 ui.horizontal(|ui| {
                     ui.label("Ignore nearby duplicate image matches:");
-                    if dirty_i32(
+                    if dirty_num(
                         ui,
                         &mut self.settings.runtime.image_search_close_matches_distance,
                         ht::SET_DEDUP_PX,

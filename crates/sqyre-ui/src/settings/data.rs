@@ -80,7 +80,7 @@ impl SettingsUi {
 
             ui.horizontal(|ui| {
                 ui.label("Interval (hours):");
-                if dirty_i32(
+                if dirty_num(
                     ui,
                     &mut self.settings.data.backup_interval_hours,
                     ht::SET_BACKUP_HOURS,
@@ -99,7 +99,7 @@ impl SettingsUi {
 
             ui.horizontal(|ui| {
                 ui.label("Keep at most:");
-                if dirty_i32(
+                if dirty_num(
                     ui,
                     &mut self.settings.data.backup_max_keep,
                     ht::SET_BACKUP_KEEP,

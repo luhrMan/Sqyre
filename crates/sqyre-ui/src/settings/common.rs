@@ -140,16 +140,6 @@ pub(crate) fn dirty_num<Num: egui::emath::Numeric>(
     changed
 }
 
-/// Integer `num_entry` that writes back and reports whether to mark dirty.
-pub(crate) fn dirty_i32(
-    ui: &mut egui::Ui,
-    value: &mut i32,
-    tip: &str,
-    configure: impl FnOnce(crate::widgets::NumEntry<'_, i32>) -> crate::widgets::NumEntry<'_, i32>,
-) -> bool {
-    dirty_num(ui, value, tip, configure)
-}
-
 /// Labeled horizontal row: `label` + [`dirty_num`].
 pub(crate) fn dirty_labeled_num<Num: egui::emath::Numeric>(
     ui: &mut egui::Ui,
@@ -164,16 +154,6 @@ pub(crate) fn dirty_labeled_num<Num: egui::emath::Numeric>(
         dirty = dirty_num(ui, value, tip, configure);
     });
     dirty
-}
-
-/// Float `num_entry` that writes back and reports whether to mark dirty.
-pub(crate) fn dirty_f32(
-    ui: &mut egui::Ui,
-    value: &mut f32,
-    tip: &str,
-    configure: impl FnOnce(crate::widgets::NumEntry<'_, f32>) -> crate::widgets::NumEntry<'_, f32>,
-) -> bool {
-    dirty_num(ui, value, tip, configure)
 }
 
 /// Tip-named Reset chrome (Settings keeps checkbox prose; action verbs are icons).

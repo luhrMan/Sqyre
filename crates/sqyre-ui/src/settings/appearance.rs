@@ -151,7 +151,7 @@ impl SettingsUi {
         if rows.shows(&SETTING_FONT_SIZE) {
             ui.horizontal(|ui| {
                 ui.label("Font size:");
-                if dirty_i32(
+                if dirty_num(
                     ui,
                     &mut self.settings.ui.ui_font_size,
                     ht::SET_FONT_SIZE,
@@ -171,7 +171,7 @@ impl SettingsUi {
         if rows.shows(&SETTING_UI_SCALE) {
             ui.horizontal(|ui| {
                 ui.label("UI scale:");
-                if dirty_f32(ui, &mut self.settings.ui.ui_scale, ht::SET_UI_SCALE, |e| {
+                if dirty_num(ui, &mut self.settings.ui.ui_scale, ht::SET_UI_SCALE, |e| {
                     e.range(MIN_UI_SCALE..=MAX_UI_SCALE)
                         .speed(0.1)
                         .fixed_decimals(1)

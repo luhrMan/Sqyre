@@ -19,7 +19,7 @@ impl SettingsUi {
                         )
                         .changed();
                     ui.label("Keep at most:");
-                    changed |= dirty_i32(
+                    changed |= dirty_num(
                         ui,
                         &mut self.settings.runtime.action_log_max_entries,
                         ht::SET_LOG_CAP,
@@ -45,7 +45,7 @@ impl SettingsUi {
                 let mut changed = false;
                 ui.horizontal(|ui| {
                     ui.label("CPU threads for image work:");
-                    changed = dirty_i32(ui, &mut self.settings.runtime.worker_threads, &tip, |e| {
+                    changed = dirty_num(ui, &mut self.settings.runtime.worker_threads, &tip, |e| {
                         e.range(sqyre_persist::MIN_WORKER_THREADS..=max).speed(1)
                     });
                     ui.label(format!("of {max}"));
