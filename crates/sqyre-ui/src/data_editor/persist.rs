@@ -922,76 +922,45 @@ impl DataEditor {
                     self.drafts.name.clear();
                 })
             }
-            EditorTab::Items => {
+            tab => {
+                let delete = match tab {
+                    EditorTab::Items => ITEM_OPS.delete,
+                    EditorTab::Points => POINT_OPS.delete,
+                    EditorTab::SearchAreas => SEARCH_AREA_OPS.delete,
+                    EditorTab::Masks => MASK_OPS.delete,
+                    EditorTab::Atlases => ATLAS_OPS.delete,
+                    _ => return,
+                };
                 let (Some(prog), Some(name)) = (
                     self.nav.selected_program.clone(),
                     self.nav.selected_entity.clone(),
                 ) else {
                     return;
                 };
-                catalog.delete_item(&prog, &name).inspect(|_| {
-                    icons.invalidate_item(CatalogView::new(catalog), &prog, &name);
-                    self.nav.selected_entity = None;
-                    self.reset_item_form();
-                })
-            }
-            EditorTab::Points => {
-                let (Some(prog), Some(name)) = (
-                    self.nav.selected_program.clone(),
-                    self.nav.selected_entity.clone(),
-                ) else {
-                    return;
-                };
-                catalog.delete_point(&prog, &name).map(|()| {
-                    if settings.clear_overlay_point_refs(&prog, &name) {
+                delete(catalog, &prog, &name).inspect(|_| {
+                    let overlay_refs_cleared = match tab {
+                        EditorTab::Items => {
+                            icons.invalidate_item(CatalogView::new(catalog), &prog, &name);
+                            false
+                        }
+                        EditorTab::Points => settings.clear_overlay_point_refs(&prog, &name),
+                        EditorTab::SearchAreas => {
+                            settings.clear_overlay_search_area_refs(&prog, &name)
+                        }
+                        _ => false,
+                    };
+                    if overlay_refs_cleared {
                         let _ = self.persist_overlay_settings(settings);
                     }
                     self.nav.selected_entity = None;
-                    self.drafts.name.clear();
-                    None
-                })
-            }
-            EditorTab::SearchAreas => {
-                let (Some(prog), Some(name)) = (
-                    self.nav.selected_program.clone(),
-                    self.nav.selected_entity.clone(),
-                ) else {
-                    return;
-                };
-                catalog.delete_search_area(&prog, &name).inspect(|_| {
-                    if settings.clear_overlay_search_area_refs(&prog, &name) {
-                        let _ = self.persist_overlay_settings(settings);
+                    match tab {
+                        EditorTab::Items => self.reset_item_form(),
+                        EditorTab::Masks => self.reset_mask_form(),
+                        EditorTab::Atlases => self.reset_atlas_form(),
+                        _ => self.drafts.name.clear(),
                     }
-                    self.nav.selected_entity = None;
-                    self.drafts.name.clear();
                 })
             }
-            EditorTab::Masks => {
-                let (Some(prog), Some(name)) = (
-                    self.nav.selected_program.clone(),
-                    self.nav.selected_entity.clone(),
-                ) else {
-                    return;
-                };
-                catalog.delete_mask(&prog, &name).inspect(|_| {
-                    self.nav.selected_entity = None;
-                    self.reset_mask_form();
-                })
-            }
-            EditorTab::Atlases => {
-                let (Some(prog), Some(name)) = (
-                    self.nav.selected_program.clone(),
-                    self.nav.selected_entity.clone(),
-                ) else {
-                    return;
-                };
-                catalog.delete_atlas(&prog, &name).map(|()| {
-                    self.nav.selected_entity = None;
-                    self.reset_atlas_form();
-                    None
-                })
-            }
-            EditorTab::ScreenCap | EditorTab::MatchCheck | EditorTab::Overlay => return,
         };
         match result {
             Ok(fs_warn) => {
@@ -1182,6 +1151,47 @@ mod tests {
         e.drafts.mask.shape = "circle".into();
         assert!(e.update_mask(&mut cat, "Other", false).is_err());
         assert_eq!(e.nav.selected_entity.as_deref(), Some("Missing"));
+    }
+
+    #[test]
+    fn on_delete_point_clears_overlay_refs_and_selection() {
+        let dir = tempfile::tempdir().unwrap();
+        sqyre_persist::with_sqyre_dir_override(dir.path().to_path_buf(), || {
+            let mut cat = catalog_with_program();
+            cat.upsert_point(
+                "Game",
+                ProgramPoint {
+                    name: "Spawn".into(),
+                    ..ProgramPoint::default()
+                },
+            )
+            .unwrap();
+            let mut settings = UserSettings::default();
+            let mut btn = OverlayButtonConfig::new("b1", "Game");
+            btn.point = "Game~Spawn".into();
+            settings.overlay.overlay_buttons.push(btn);
+            let mut db = Database::default();
+            let mut icons = IconCache::new();
+            let ctx = egui::Context::default();
+            let bridge = sqyre_hotkeys::ScreenClickBridge::default();
+            let mut filters = Vec::new();
+            let mut env = DataEditorCtx {
+                ctx: &ctx,
+                db: &mut db,
+                macros: &mut [],
+                catalog: &mut cat,
+                icons: &mut icons,
+                screen_click: &bridge,
+                settings: &mut settings,
+                hotkey_tag_filters: &mut filters,
+            };
+            let mut e = editor(EditorTab::Points, "Game", "Spawn", "Spawn");
+            e.on_delete(&mut env, &mut PreviewTooltipCache::default());
+            assert!(e.nav.selected_entity.is_none());
+            assert!(e.drafts.name.is_empty());
+            assert!(point_names(&cat).is_empty());
+            assert!(settings.overlay.overlay_buttons[0].point.is_empty());
+        });
     }
 
     #[test]
