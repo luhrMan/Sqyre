@@ -5,6 +5,9 @@
 - Named lists present a stable, predictable order (usually display-name, case-insensitive).
 - Lists that can grow beyond ~a screenful offer a filter; empty and no-match bodies show plain copy (not a blank void).
 - Expand/collapse-all and similar bulk list actions respect the active filter.
+- Every filter uses one search row: magnifier + field (+ eraser) with list actions (expand-all, refresh) trailing it, and the filtered body flush under it — no separator between them.
+- Esc clears a typed query first; the next Esc does the surface's own close / back.
+- Filters trim the query and match it as a case-folding subsequence everywhere (names, tags, keywords).
 
 ## Examples
 
@@ -24,6 +27,12 @@
   `Test: crates/sqyre-app/tests/ui_interaction.rs::data_editor_items_sort_menu_hosts_tag_priority`
 - the one where macro-list expand/collapse-all runs with an active search → expand trails the filter
   `Test: crates/sqyre-app/tests/ui_interaction.rs::macro_list_expand_collapse_all_trails_search`
+- the one where `/` is pressed in a window whose search takes shortcuts → the search focuses, unless another field there has focus
+  `Test: crates/sqyre-ui/src/widgets/fields/tests.rs::search_shortcut_focuses_field_unless_another_field_has_focus`
+- the one where Esc is pressed in the command palette with a typed query → the query clears; Esc again closes
+  `Test: crates/sqyre-ui/src/command_palette.rs::escape_clears_query_before_closing`
+- the one where the query has surrounding spaces or other case → it matches the same rows
+  `Test: crates/sqyre-ui/src/text/query.rs::query_trims_and_folds_case`
 - the one where the list query is empty vs non-empty → vacancy copy distinguishes “none yet” from “no match”
   `Test: crates/sqyre-ui/src/widgets/empty_state.rs::list_vacancy_copy_empty_vs_filter`
 - the one where a narrow dense list host is empty → vacancy prose wraps inside the pane
@@ -38,4 +47,4 @@
 
 ## Implementation note (not acceptance criteria)
 
-Prefer `macro_meta::cmp_display_name` / `pickers::sort_by_display_name`, `sqyre_ui::widgets::search_field` / `searchable_combo`, `list_vacancy` / `empty_state`.
+Prefer `macro_meta::cmp_display_name` / `pickers::sort_by_display_name`, `widgets::search_row` / `layout::search_list` / `searchable_combo`, `text::Query`, `widgets::escape_clears`, `list_vacancy` / `empty_state`.
