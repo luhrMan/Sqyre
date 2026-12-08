@@ -23,7 +23,10 @@
 
 - the one where a `show_prompt` (confirm, key / hotkey record, permissions intro, run gate) is open → the window under it is dimmed, ignores clicks, and shell shortcuts / palette wait until it closes; so the page cannot change under it  
   `Test: crates/sqyre-ui/src/layout/dialogs.rs::prompt_blocks_clicks_underneath`
-
+- the one where a footer wraps to more rows → the body above it shrinks on the next frame and the footer stays on screen  
+  `Test: crates/sqyre-ui/src/layout/footer.rs::a_taller_footer_shrinks_the_body_next_frame`
+- the one where a body has a footer under a rule → exactly one rule separates them  
+  `Test: crates/sqyre-ui/src/layout/footer.rs::a_ruled_footer_draws_one_rule`
 
 ## Out of scope
 
@@ -34,4 +37,4 @@
 
 ## Implementation note (not acceptance criteria)
 
-Every floating window goes through `show_floater` / `FloaterOpts` (dialog bounds, viewport rescale, optional `fill_body` / Esc; `fixed`, `panel`, `popup` presets); every blocking prompt is `show_prompt`; raw `egui::Window::new` is disallowed by clippy. `fill_row` for trailing controls (`desired_width(INFINITY)`, trailing first). Scroll via `sqyre_ui::widgets::sqyre_scroll_area` (one constructor) / `popup_scroll_max_height`. Footers via `save_row` / `confirm_*_row` / `dismiss_row` (`right_button_row`); a floating or inline Save-style button is `save_button`; space below a body comes from `metrics::button_row_reserve` or `reserve_below` / `remember_below` — never bare `Layout::right_to_left` in auto-sized surfaces. Do not `set_min_width(available)` / uncapped `ScrollArea` / fill `TextEdit` + siblings left-to-right.
+Every floating window goes through `show_floater` / `FloaterOpts` (dialog bounds, viewport rescale, optional `fill_body` / Esc; `fixed`, `panel`, `popup` presets); every blocking prompt is `show_prompt`; raw `egui::Window::new` is disallowed by clippy. `fill_row` for trailing controls (`desired_width(INFINITY)`, trailing first). Scroll via `sqyre_ui::widgets::sqyre_scroll_area` (one constructor) / `popup_scroll_max_height`. Footers via `save_row` / `confirm_*_row` / `dismiss_row` (`right_button_row`); a floating or inline Save-style button is `save_button`; space below a body comes from `layout::Footer` (measured; `.ruled()` for a rule above it) or `metrics::button_row_reserve` for a fixed one-row footer — never bare `Layout::right_to_left` in auto-sized surfaces. Do not `set_min_width(available)` / uncapped `ScrollArea` / fill `TextEdit` + siblings left-to-right.
