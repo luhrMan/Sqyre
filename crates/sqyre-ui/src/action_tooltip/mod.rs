@@ -9,6 +9,7 @@ mod sections;
 mod test_harness;
 mod view;
 
+use crate::model::Draft;
 use crate::paint_ctx::CatalogPaint;
 use crate::pickers::{ActivePicker, PickerResult};
 use crate::tree::chrome::RowInteraction;
@@ -32,9 +33,8 @@ use view::{show_view_tip, view_tip_area_id, view_tip_press_dismisses};
 #[derive(Debug, Clone)]
 pub struct TooltipEdit {
     pub action_id: ActionId,
-    pub(crate) draft: Action,
-    /// Snapshot at open; Save enables when `draft` differs (or provisional insert).
-    baseline: Action,
+    /// Save enables while it is dirty (or for a provisional insert).
+    pub(crate) draft: Draft<Action>,
     pub error: Option<String>,
     /// Screen position when edit opened (pinned, not mouse-follow).
     pub anchor: egui::Pos2,
@@ -55,7 +55,7 @@ pub struct TooltipEdit {
 impl TooltipEdit {
     /// Provisional inserts are always saveable; otherwise require a draft change.
     fn save_enabled(&self) -> bool {
-        self.discard_on_cancel || self.draft != self.baseline
+        self.discard_on_cancel || self.draft.is_dirty()
     }
 }
 
@@ -97,7 +97,7 @@ impl TooltipState {
                 macros,
                 compact_program_headers,
             );
-            apply_picker_result(&mut edit.draft, result);
+            apply_picker_result(&mut edit.draft.value, result);
         }
     }
 
@@ -150,8 +150,7 @@ impl TooltipState {
     pub fn open_edit(&mut self, action: &Action, anchor: egui::Pos2) {
         *self = Self::Edit(Box::new(TooltipEdit {
             action_id: action.id,
-            draft: action.clone(),
-            baseline: action.clone(),
+            draft: Draft::new(action.clone()),
             error: None,
             anchor,
             picker: ActivePicker::None,
@@ -171,8 +170,7 @@ impl TooltipState {
     ) {
         *self = Self::Edit(Box::new(TooltipEdit {
             action_id: action.id,
-            draft: action.clone(),
-            baseline: action.clone(),
+            draft: Draft::new(action.clone()),
             error: None,
             anchor,
             picker: ActivePicker::None,
@@ -219,7 +217,7 @@ impl TooltipState {
             return false;
         };
         let action_id = edit.action_id;
-        let draft = edit.draft.clone();
+        let draft = edit.draft.value.clone();
 
         let Some(live) = root.find_by_id(action_id) else {
             edit.error = Some(format!("action {action_id} not found"));
@@ -271,7 +269,7 @@ impl TooltipState {
         let Self::Edit(edit) = self else {
             return false;
         };
-        crate::record::target::apply_recorded_chord(&mut edit.draft.kind, recorded, target)
+        crate::record::target::apply_recorded_chord(&mut edit.draft.value.kind, recorded, target)
     }
 
     /// Apply a hex color from the Find Pixel screen dropper onto the draft.
@@ -279,7 +277,7 @@ impl TooltipState {
         let Self::Edit(edit) = self else {
             return;
         };
-        crate::record::target::apply_recorded_color(&mut edit.draft.kind, recorded);
+        crate::record::target::apply_recorded_color(&mut edit.draft.value.kind, recorded);
     }
 
     /// Surface a dropper/sample failure on the open edit dialog (no-op otherwise).
@@ -580,7 +578,7 @@ mod tests {
         let live = root.find_by_id(id).unwrap().clone();
         state.open_edit(&live, egui::pos2(0.0, 0.0));
         if let TooltipState::Edit(edit) = &mut state {
-            edit.draft.kind = ActionKind::timed_wait(ScalarValue::Int(250));
+            edit.draft.value.kind = ActionKind::timed_wait(ScalarValue::Int(250));
         }
         assert!(state.try_save_validated(&mut root, None, |_| {}));
         assert!(
@@ -601,7 +599,7 @@ mod tests {
         let mut state = TooltipState::Hidden;
         state.open_edit(&live, egui::pos2(0.0, 0.0));
         if let TooltipState::Edit(edit) = &mut state {
-            edit.draft.kind = ActionKind::timed_wait(ScalarValue::Int(999));
+            edit.draft.value.kind = ActionKind::timed_wait(ScalarValue::Int(999));
         }
         assert_eq!(state.cancel(), Vec::<ActionId>::new());
         assert!(matches!(state, TooltipState::Hidden));
@@ -633,7 +631,7 @@ mod tests {
         let mut state = TooltipState::Hidden;
         state.open_edit(&live, egui::pos2(0.0, 0.0));
         if let TooltipState::Edit(edit) = &mut state {
-            edit.draft.kind = ActionKind::Key {
+            edit.draft.value.kind = ActionKind::Key {
                 key: String::new(),
                 state: PressState::Down,
             };
@@ -666,7 +664,7 @@ mod tests {
         let mut state = TooltipState::Hidden;
         state.open_edit(&live, egui::pos2(0.0, 0.0));
         if let TooltipState::Edit(edit) = &mut state {
-            if let ActionKind::ImageSearch(d) = &mut edit.draft.kind {
+            if let ActionKind::ImageSearch(d) = &mut edit.draft.value.kind {
                 d.targets.clear();
             }
         }
@@ -694,7 +692,7 @@ mod tests {
             crate::record::target::ChordRecordTarget::Key,
         ));
         match &state {
-            TooltipState::Edit(edit) => match &edit.draft.kind {
+            TooltipState::Edit(edit) => match &edit.draft.value.kind {
                 ActionKind::Key { key, .. } => assert_eq!(key, "f5"),
                 other => panic!("unexpected {other:?}"),
             },
@@ -714,7 +712,7 @@ mod tests {
             ChordRecordTarget::NavSelect(NavChordSlot::Up),
         ));
         match &state {
-            TooltipState::Edit(edit) => match &edit.draft.kind {
+            TooltipState::Edit(edit) => match &edit.draft.value.kind {
                 ActionKind::NavigateSelect(data) => {
                     assert_eq!(data.chords.up, ["up".to_string()]);
                 }
@@ -738,7 +736,7 @@ mod tests {
         state.open_edit(&child, egui::pos2(0.0, 0.0));
         assert!(state.apply_recorded_chord(vec!["f2".into()], ChordRecordTarget::Inferred));
         match &state {
-            TooltipState::Edit(edit) => match &edit.draft.kind {
+            TooltipState::Edit(edit) => match &edit.draft.value.kind {
                 ActionKind::NavigateKey { chord, .. } => {
                     assert_eq!(chord, &["f2".to_string()]);
                 }
@@ -760,7 +758,7 @@ mod tests {
         state.open_edit(&child, egui::pos2(0.0, 0.0));
         state.apply_recorded_color("ab12cd".into());
         match &state {
-            TooltipState::Edit(edit) => match &edit.draft.kind {
+            TooltipState::Edit(edit) => match &edit.draft.value.kind {
                 ActionKind::FindPixel(d) => {
                     assert_eq!(d.target_color, "ab12cd")
                 }

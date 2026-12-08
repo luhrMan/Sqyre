@@ -3,6 +3,7 @@
 use crate::help;
 use crate::help::chrome as ht;
 use crate::layout::{ListOrder, ListRow, ListView};
+use crate::model::Draft;
 use crate::widgets::status_banner::StatusBanner;
 use crate::widgets::{FieldLabel, TextWidth};
 use egui;
@@ -44,22 +45,15 @@ pub struct VariablesPanelUi {
 struct EditState {
     /// `None` = adding a new decl; `Some(i)` = editing decls[i].
     index: Option<usize>,
-    draft: VariableDecl,
-    /// Snapshot at open for dirty Save enablement.
-    baseline: VariableDecl,
+    draft: Draft<VariableDecl>,
 }
 
 impl EditState {
     fn open(index: Option<usize>, decl: VariableDecl) -> Self {
         Self {
             index,
-            draft: decl.clone(),
-            baseline: decl,
+            draft: Draft::new(decl),
         }
-    }
-
-    fn save_enabled(&self) -> bool {
-        self.draft != self.baseline
     }
 }
 
@@ -438,7 +432,7 @@ impl VariablesPanelUi {
         crate::widgets::text_field(
             ui,
             FieldLabel::new(egui_phosphor::regular::TEXT_T, "Name", help::VAR_NAME),
-            &mut edit.draft.name,
+            &mut edit.draft.value.name,
             TextWidth::Fixed(160.0),
         );
         crate::layout::pair_labeled(ui, egui_phosphor::regular::LIST_BULLETS, "Type", |ui| {
@@ -449,12 +443,12 @@ impl VariablesPanelUi {
             ] {
                 if ui
                     .add(
-                        crate::widgets::Button::chip(label, edit.draft.type_ == ty)
+                        crate::widgets::Button::chip(label, edit.draft.value.type_ == ty)
                             .tip(help::VAR_TYPE),
                     )
                     .clicked()
                 {
-                    edit.draft.type_ = ty;
+                    edit.draft.value.type_ = ty;
                 }
             }
         });
@@ -465,7 +459,7 @@ impl VariablesPanelUi {
                 "Initial",
                 help::VAR_INITIAL,
             ),
-            &mut edit.draft.initial_value,
+            &mut edit.draft.value.initial_value,
             crate::widgets::NumFieldOpts {
                 width: 220.0,
                 range: i32::MIN..=i32::MAX,
@@ -478,11 +472,11 @@ impl VariablesPanelUi {
                 "Description",
                 help::VAR_DESC,
             ),
-            &mut edit.draft.description,
+            &mut edit.draft.value.description,
             TextWidth::Fixed(280.0),
         );
 
-        match crate::widgets::save_row(ui, edit.save_enabled()) {
+        match crate::widgets::save_row(ui, edit.draft.is_dirty()) {
             crate::widgets::ConfirmCancel::Cancel => {
                 self.editing = None;
                 self.status_banner.clear();
@@ -495,7 +489,7 @@ impl VariablesPanelUi {
             crate::widgets::ConfirmCancel::Confirm => {}
         }
 
-        let trimmed = edit.draft.name.trim().to_string();
+        let trimmed = edit.draft.value.name.trim().to_string();
         match validate_variable_assignment_name(&trimmed) {
             Ok(()) => {
                 let collision = macro_.variable_decls.iter().enumerate().any(|(i, d)| {
@@ -516,7 +510,7 @@ impl VariablesPanelUi {
                     }
                     macro_.upsert_variable(VariableDecl {
                         name: trimmed.clone(),
-                        ..edit.draft.clone()
+                        ..edit.draft.value.clone()
                     });
                     self.editing = None;
                     self.status_banner.set_ok(format!("Saved {trimmed}"));

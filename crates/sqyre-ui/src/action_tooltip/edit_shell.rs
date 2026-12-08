@@ -93,7 +93,7 @@ pub(super) fn show_edit_window(
     } = ui;
     let VarTheme { is_dark, .. } = *theme;
     let (action_id, anchor, action_type) = match state {
-        TooltipState::Edit(edit) => (edit.action_id, edit.anchor, edit.draft.action_type()),
+        TooltipState::Edit(edit) => (edit.action_id, edit.anchor, edit.draft.value.action_type()),
         _ => return Vec::new(),
     };
 
@@ -193,7 +193,12 @@ pub(super) fn show_edit_window(
                     scroll_h,
                     |s| s.id_salt("edit_fields"),
                     |ui| {
-                        edit::paint_edit_fields(ui, &mut edit.draft, &mut edit.picker, &mut fields);
+                        edit::paint_edit_fields(
+                            ui,
+                            &mut edit.draft.value,
+                            &mut edit.picker,
+                            &mut fields,
+                        );
                     },
                 )
                 .content_size

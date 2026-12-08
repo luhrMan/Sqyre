@@ -8,11 +8,13 @@ mod action_picker;
 mod catalog_entities;
 mod colors;
 mod display;
+mod draft;
 
 pub(crate) use action_picker::*;
 pub(crate) use catalog_entities::*;
 pub(crate) use colors::*;
 pub(crate) use display::*;
+pub(crate) use draft::Draft;
 
 #[cfg(test)]
 mod tests {

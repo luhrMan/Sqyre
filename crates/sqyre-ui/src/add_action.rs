@@ -6,7 +6,7 @@ use crate::action_tooltip::{
     apply_picker_result, paint_action_edit_header, paint_edit_fields, show_action_view_tip,
 };
 use crate::layout::list_nav::{step_index, ListNav};
-use crate::model::{ordered_action_templates, ActionPickerSort};
+use crate::model::{ordered_action_templates, ActionPickerSort, Draft};
 use crate::paint_ctx::{CatalogPaint, EditFieldsCtx, RecordBridges, TipUiCtx, VarScope};
 use crate::pickers::ActivePicker;
 use crate::widgets::ConfirmCancel;
@@ -59,17 +59,10 @@ struct HoverPending {
 #[derive(Debug, Clone)]
 struct DefaultsEdit {
     action_type: ActionType,
-    draft: Action,
-    baseline: Action,
+    draft: Draft<Action>,
     error: Option<String>,
     anchor: egui::Pos2,
     picker: ActivePicker,
-}
-
-impl DefaultsEdit {
-    fn save_enabled(&self) -> bool {
-        self.draft != self.baseline
-    }
 }
 
 #[derive(Debug, Clone)]
@@ -110,7 +103,7 @@ impl AddActionPicker {
                 macros,
                 compact_program_headers,
             );
-            apply_picker_result(&mut edit.draft, result);
+            apply_picker_result(&mut edit.draft.value, result);
         }
     }
 
@@ -189,8 +182,7 @@ impl AddActionPicker {
         let draft = self.prototype_for(action_type);
         self.tip = Some(DefaultsTip::Edit(Box::new(DefaultsEdit {
             action_type,
-            baseline: draft.clone(),
-            draft,
+            draft: Draft::new(draft),
             error: None,
             anchor,
             picker: ActivePicker::None,
@@ -207,7 +199,7 @@ impl AddActionPicker {
         let Some(DefaultsTip::Edit(edit)) = self.tip.as_mut() else {
             return false;
         };
-        crate::record::target::apply_recorded_chord(&mut edit.draft.kind, recorded, target)
+        crate::record::target::apply_recorded_chord(&mut edit.draft.value.kind, recorded, target)
     }
 
     /// Apply a hex color from the Find Pixel screen dropper onto a defaults draft.
@@ -215,7 +207,7 @@ impl AddActionPicker {
         let Some(DefaultsTip::Edit(edit)) = self.tip.as_mut() else {
             return;
         };
-        crate::record::target::apply_recorded_color(&mut edit.draft.kind, recorded);
+        crate::record::target::apply_recorded_color(&mut edit.draft.value.kind, recorded);
     }
 
     /// Surface a dropper/sample failure on the open defaults dialog (no-op otherwise).
@@ -525,7 +517,7 @@ impl AddActionPicker {
             _ => None,
         };
         let save_enabled =
-            matches!(&self.tip, Some(DefaultsTip::Edit(edit)) if edit.save_enabled());
+            matches!(&self.tip, Some(DefaultsTip::Edit(edit)) if edit.draft.is_dirty());
 
         let edit_id = default_edit_id(action_type);
         crate::layout::show_floater(
@@ -580,7 +572,12 @@ impl AddActionPicker {
                                 },
                                 macros,
                             };
-                            paint_edit_fields(ui, &mut edit.draft, &mut edit.picker, &mut fields);
+                            paint_edit_fields(
+                                ui,
+                                &mut edit.draft.value,
+                                &mut edit.picker,
+                                &mut fields,
+                            );
                         }
                     },
                 );
@@ -594,7 +591,7 @@ impl AddActionPicker {
 
         if save {
             let (ty, draft) = match &self.tip {
-                Some(DefaultsTip::Edit(edit)) => (edit.action_type, edit.draft.clone()),
+                Some(DefaultsTip::Edit(edit)) => (edit.action_type, edit.draft.value.clone()),
                 _ => return false,
             };
             if let Err(e) = validate_action_persist(&draft, None) {
