@@ -12,9 +12,11 @@ One shared push-panel shell (top toolbar, collapsible left nav, middle, collapsi
   `Test: crates/sqyre-ui/src/layout/shell.rs::side_frac_limits_are_20_percent_to_45_percent`
 - Collapse/reopen controls live on the shared top bar's **bottom row** (`sqyre_ui::layout::sqyre_top_toolbar` panel toggles (app `app_shell` syncs + `persist_left_open`/`persist_right_open`); frameless, justified left/right); a collapsed side renders nothing (no strip). The right toggle has trailing space (not flush with the right edge).
   `Test: crates/sqyre-ui/src/layout/shell.rs::right_panel_toggle_has_trailing_space`
-- Navigation buttons are sqyre-lite **frameless** (no background) with hover + accessible name; panel nav lists are `ListView`s (icon + name rows, selected); page tabs are icon-only `widgets::Button::icon(..).selected(..)` (selected state on active tab) in a persistent bottom strip (`sqyre_ui::layout::shell::page_tabs`); shell toggles `◀`/`▶`.
+- Navigation buttons are sqyre-lite **frameless** (no background) with hover + accessible name; panel nav lists are `ListView`s (icon + name rows, selected); page tabs are icon-only `widgets::Button::icon(..).selected(..)` (selected state on active tab) in toolbar row 2 right after the left-panel toggle (`sqyre_ui::layout::shell::icon_tabs` via `ToolbarSlots::add_page_tabs`); shell toggles `◀`/`▶`.
+  `Test: crates/sqyre-app/src/app_shell/mod.rs::page_tabs_sit_beside_the_left_panel_toggle`
 - **Right panel modular slots**: list in middle; search + add in panel-local top bar; data/status in bottom bar (macro list: `sqyre_ui::macro_page::list::MacroListPanel::paint_top` / `paint_list` / `paint_bottom`, intents applied by the app).
-- **Left panel**: current-tab navigation sections; page-specific nav in middle + persistent page-tab strip in bottom.
+- **Left panel**: page-specific nav in the middle; the bottom bar holds the buttons that switch the page's views (`icon_tabs`). The macro page has three views — macro tree, AI Macro Builder, YAML Macro Builder (`MacroCenter::VIEW_TABS`); a view tab opens its builder through the same command as the palette.
+  `Test: crates/sqyre-app/src/app_shell/mod.rs::macro_view_tabs_switch_the_middle`
 - Macro page (`Page::MacroPage`, `app_shell::macro_page`, `MacroRight`, `MacroCenter`); `app_top_row1_macro`.
 - No "Macros" button in the macro-page central toolbar; right-panel collapse toggle shows/hides the macro list.
 - Macro-page toolbar selects Macro list, Add Action, or Variables; the right panel shows exactly one of those payloads (last control wins).
@@ -33,9 +35,9 @@ One shared push-panel shell (top toolbar, collapsible left nav, middle, collapsi
   `Test: crates/sqyre-app/src/app_shell/picker_panel.rs::edit_tip_picker_takes_over_the_collapsed_right_panel_until_closed`
   `Test: crates/sqyre-ui/src/action_tooltip/mod.rs::edit_tip_click_outside_ignored_while_a_picker_is_open`
 - Each page implements `sqyre_ui::layout::ShellPage` (prepare, toolbar middle,
-  left, right, center, floating, finish); the shell paints `Page::shell()` and
-  never matches on the page. The shell owns the brand, window controls, page
-  tab strip and picker takeover.
+  status, left, right, center, floating, finish); the shell paints
+  `Page::shell()` and never matches on the page. The shell owns the brand,
+  window controls, page tabs and picker takeover.
 - Pages keep no `open` flag: the shell's `Page` is the only "is it showing"
   state. Esc on Settings (after clearing its search) or the Data Editor makes
   `ShellPage::center` return `PageExit::Back` and the shell returns to the
