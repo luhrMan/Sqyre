@@ -27,7 +27,7 @@ pub(crate) use egui::scroll_area::DragScroll;
 pub(crate) use headers::{count_suffix, count_text, heading_with_count, title_with_count};
 pub(crate) use list_row::{list_selectable_row, row_min_size, text_budget_with_leading};
 pub(crate) use list_view::{
-    expand_collapse_all_button, focus_list, ListOrder, ListRow, ListView, RowSize,
+    expand_collapse_all_button, focus_list, section_nav, ListOrder, ListRow, ListView, RowSize,
 };
 pub use pair::pair_row_height;
 pub(crate) use pair::pair_slots;

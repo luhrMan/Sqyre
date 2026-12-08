@@ -309,6 +309,18 @@ impl SettingsUi {
             .collect()
     }
 
+    /// Move to the first matching section when the search hides the active one.
+    /// Returns the visible sections.
+    fn retarget_active(&mut self) -> Vec<SettingsSection> {
+        let visible = self.visible_sections();
+        if let Some(&first) = visible.first() {
+            if !visible.contains(&self.active_section) {
+                self.active_section = first;
+            }
+        }
+        visible
+    }
+
     fn refresh_avail(&mut self, has_permissions: bool) {
         self.avail = Avail {
             features: crate::host::get().settings_features(),
@@ -316,8 +328,8 @@ impl SettingsUi {
         };
     }
 
-    /// Shell left top bar: the settings search field. Typing jumps to the
-    /// first section that still matches when the active one stops matching.
+    /// Shell left top bar: the settings search field. [`Self::paint_nav`]
+    /// moves to the first matching section when the query hides the active one.
     pub fn paint_search(&mut self, ui: &mut egui::Ui) {
         let out = crate::widgets::search_field(
             ui,
@@ -330,14 +342,6 @@ impl SettingsUi {
                 trailing: None,
             },
         );
-        if out.changed && !self.search.trim().is_empty() {
-            let q = self.search.trim().to_ascii_lowercase();
-            if !self.active_section.visible(&q, self.avail) {
-                if let Some(section) = SettingsSection::all().find(|s| s.visible(&q, self.avail)) {
-                    self.active_section = section;
-                }
-            }
-        }
         self.search_focused = out.response.has_focus();
     }
 
@@ -346,10 +350,7 @@ impl SettingsUi {
     pub fn paint_nav(&mut self, ui: &mut egui::Ui, permissions: Option<&dyn PermissionsSection>) {
         self.refresh_avail(permissions.is_some());
         let q = self.search.trim().to_ascii_lowercase();
-        let visible = self.visible_sections();
-        if !visible.is_empty() && !visible.contains(&self.active_section) {
-            self.active_section = visible[0];
-        }
+        self.retarget_active();
         let permissions_missing = permissions.is_some_and(|p| p.has_missing());
         let rows: Vec<_> = SettingsSection::all()
             .filter(|s| !s.is_permissions() || self.avail.permissions)
@@ -369,18 +370,15 @@ impl SettingsUi {
         let keys = self.search_focused
             || (crate::layout::focus_nav::is_top_layer(ui.ctx(), ui.layer_id())
                 && !crate::layout::focus_nav::focused_in_layer(ui.ctx(), ui.layer_id()));
-        let out = crate::layout::ListView::<SettingsSection>::new(
+        crate::layout::section_nav(
+            ui,
             egui::Id::new("settings_sections"),
             "settings",
-        )
-        .order(crate::layout::ListOrder::Given)
-        .query(&q)
-        .selected(Some(self.active_section))
-        .keys(keys)
-        .show(ui, &rows);
-        if let Some(section) = out.selected {
-            self.active_section = section;
-        }
+            &rows,
+            &mut self.active_section,
+            &q,
+            keys,
+        );
     }
 
     /// Paint `section`'s rows for `q`; any changed value marks Settings dirty.
@@ -445,10 +443,7 @@ impl SettingsUi {
         }
 
         let q = self.search.trim().to_ascii_lowercase();
-        let visible_sections = self.visible_sections();
-        if !visible_sections.is_empty() && !visible_sections.contains(&self.active_section) {
-            self.active_section = visible_sections[0];
-        }
+        let visible_sections = self.retarget_active();
 
         crate::layout::page_body(ui, "user_settings_content", |ui| {
             if visible_sections.is_empty() {
@@ -754,6 +749,24 @@ mod tests {
         let field = search_field(&harness);
         assert_eq!(field.value().as_deref(), Some("a"));
         assert!(field.is_focused());
+    }
+
+    /// A query that hides the active section moves the nav to the first match.
+    #[test]
+    fn search_hiding_the_active_section_moves_to_the_first_match() {
+        let mut harness = crate::widgets::test_util::harness_ui(
+            egui::vec2(300.0, 500.0),
+            |ui, settings: &mut SettingsUi| {
+                settings.paint_search(ui);
+                settings.paint_nav(ui, None);
+            },
+            SettingsUi::default(),
+        );
+        harness.run();
+        assert_eq!(harness.state().active_section, SettingsSection::General);
+        harness.state_mut().search = "volume".into();
+        harness.run();
+        assert_eq!(harness.state().active_section, SettingsSection::Sound);
     }
 
     #[test]

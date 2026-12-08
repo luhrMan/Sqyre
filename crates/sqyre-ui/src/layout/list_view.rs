@@ -237,6 +237,34 @@ pub(crate) struct ListView<'a, K, A = ()> {
     fit_content: bool,
 }
 
+/// A page's left-panel section list (Settings sections, Data Editor tabs):
+/// rows in the given order with `active` selected; a click moves `active`.
+/// `query` marks rows that do not match; `keys` lets ↑/↓ move the selection.
+/// Returns whether `active` changed.
+pub(crate) fn section_nav<K: ListKey>(
+    ui: &mut egui::Ui,
+    id: egui::Id,
+    noun: &str,
+    rows: &[ListRow<K>],
+    active: &mut K,
+    query: &str,
+    keys: bool,
+) -> bool {
+    let out = ListView::<K>::new(id, noun)
+        .order(ListOrder::Given)
+        .query(query)
+        .selected(Some(active.clone()))
+        .keys(keys)
+        .show(ui, rows);
+    match out.selected {
+        Some(next) if next != *active => {
+            *active = next;
+            true
+        }
+        _ => false,
+    }
+}
+
 impl<'a, K: ListKey, A> ListView<'a, K, A> {
     /// `noun` is the plural for the empty state ("settings", "macros").
     pub fn new(id: egui::Id, noun: &'a str) -> Self {

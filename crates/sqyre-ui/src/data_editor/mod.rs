@@ -302,12 +302,16 @@ impl DataEditor {
             })
         })
         .collect();
-        let out = crate::layout::ListView::<EditorTab>::new(egui::Id::new("de_shell_tabs"), "tabs")
-            .order(crate::layout::ListOrder::Given)
-            .selected(Some(self.nav.tab))
-            .show(ui, &rows);
-        let next = out.selected.unwrap_or(self.nav.tab);
-        if next != self.nav.tab {
+        let mut next = self.nav.tab;
+        if crate::layout::section_nav(
+            ui,
+            egui::Id::new("de_shell_tabs"),
+            "tabs",
+            &rows,
+            &mut next,
+            "",
+            false,
+        ) {
             self.switch_tab(next, CatalogView::new(catalog), settings);
         }
     }
