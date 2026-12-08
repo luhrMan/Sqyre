@@ -45,6 +45,7 @@ Index: [`docs/examples/README.md`](../../../docs/examples/README.md). Headless t
 | `layout::Footer` (`.ruled()`) | Content below a body (buttons, status, edit form): the body reserves what the footer painted last frame |
 | `show_scroll_edge` / `show_overflow` / `show_combo_ui` / `sqyre_scroll_area` | Plain scroll; near-flush egui defaults (combos: use `show_combo_ui`, not raw `ComboBox::show_ui`) |
 | `list_selectable_row` | egui-default spacing; no outer inset; symmetric button pad for framed list selections |
+| `widgets::list_choice` | Every pick-from-a-list row (combo / searchable options, suggestions, tag completions): full width, optional icon inside the fill, truncated text; never `selectable_label` |
 | `layout::Section` | Every section / group header; draws its own separator—see [`section-layout`](../../../docs/examples/ui/section-layout.md) |
 | `layout::card` / `wrapped_card` / `card_frame` | Every framed group (tips, forms, panels)—see [`section-layout`](../../../docs/examples/ui/section-layout.md) |
 | `layout::Disclosure` | Every collapsed group / Advanced bucket—see [`progressive-disclosure`](../../../docs/examples/ui/progressive-disclosure.md) |

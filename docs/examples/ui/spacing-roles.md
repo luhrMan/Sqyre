@@ -30,6 +30,10 @@ helper); name the role + value at the call site with a concrete reason and a tes
 
 - egui-default list rows keep `item_spacing` / `button_padding` unchanged and fill available width
   `Test: crates/sqyre-ui/src/layout/list_row.rs::list_selectable_row_uses_egui_spacing_and_full_width`
+- list choice rows span the list; an option longer than the popup truncates instead of widening it
+  `Test: crates/sqyre-ui/src/widgets/list_choice.rs::rows_span_the_list_and_long_text_does_not_widen_it`
+- list choice rows announce their label and whether they are the current choice
+  `Test: crates/sqyre-ui/src/widgets/list_choice.rs::row_announces_selected_state_and_label`
 - separators do not mutate `item_spacing`
   `Test: crates/sqyre-ui/src/layout/separators.rs::separators_do_not_mutate_spacing`
 - floating strips use egui `window_margin` and no outer border
