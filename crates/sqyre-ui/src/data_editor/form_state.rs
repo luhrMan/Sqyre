@@ -12,9 +12,24 @@ use sqyre_validate::{
 
 /// Tab form lifecycle used by [`DataEditor`] dispatch.
 pub(crate) trait FormState {
-    fn load(ed: &mut DataEditor, catalog: CatalogView<'_>, settings: &UserSettings);
-    fn is_dirty(ed: &DataEditor, catalog: CatalogView<'_>, settings: &UserSettings) -> bool;
-    fn is_valid(ed: &DataEditor, active_macro: Option<&Macro>) -> bool;
+    fn load(&self, ed: &mut DataEditor, catalog: CatalogView<'_>, settings: &UserSettings);
+    fn is_dirty(&self, ed: &DataEditor, catalog: CatalogView<'_>, settings: &UserSettings) -> bool;
+    fn is_valid(&self, ed: &DataEditor, active_macro: Option<&Macro>) -> bool;
+}
+
+/// The form lifecycle behind `tab`.
+fn form(tab: EditorTab) -> &'static dyn FormState {
+    match tab {
+        EditorTab::Programs => &ProgramsForm,
+        EditorTab::Items => &ItemsForm,
+        EditorTab::Points => &PointsForm,
+        EditorTab::SearchAreas => &SearchAreasForm,
+        EditorTab::Masks => &MasksForm,
+        EditorTab::Atlases => &AtlasesForm,
+        EditorTab::ScreenCap => &ScreenCapForm,
+        EditorTab::MatchCheck => &MatchCheckForm,
+        EditorTab::Overlay => &OverlayForm,
+    }
 }
 
 pub(crate) fn load_tab(
@@ -23,17 +38,7 @@ pub(crate) fn load_tab(
     catalog: CatalogView<'_>,
     settings: &UserSettings,
 ) {
-    match tab {
-        EditorTab::Programs => ProgramsForm::load(ed, catalog, settings),
-        EditorTab::Items => ItemsForm::load(ed, catalog, settings),
-        EditorTab::Points => PointsForm::load(ed, catalog, settings),
-        EditorTab::SearchAreas => SearchAreasForm::load(ed, catalog, settings),
-        EditorTab::Masks => MasksForm::load(ed, catalog, settings),
-        EditorTab::Atlases => AtlasesForm::load(ed, catalog, settings),
-        EditorTab::ScreenCap => ScreenCapForm::load(ed, catalog, settings),
-        EditorTab::MatchCheck => MatchCheckForm::load(ed, catalog, settings),
-        EditorTab::Overlay => OverlayForm::load(ed, catalog, settings),
-    }
+    form(tab).load(ed, catalog, settings);
 }
 
 pub(crate) fn dirty_tab(
@@ -42,17 +47,7 @@ pub(crate) fn dirty_tab(
     catalog: CatalogView<'_>,
     settings: &UserSettings,
 ) -> bool {
-    match tab {
-        EditorTab::Programs => ProgramsForm::is_dirty(ed, catalog, settings),
-        EditorTab::Items => ItemsForm::is_dirty(ed, catalog, settings),
-        EditorTab::Points => PointsForm::is_dirty(ed, catalog, settings),
-        EditorTab::SearchAreas => SearchAreasForm::is_dirty(ed, catalog, settings),
-        EditorTab::Masks => MasksForm::is_dirty(ed, catalog, settings),
-        EditorTab::Atlases => AtlasesForm::is_dirty(ed, catalog, settings),
-        EditorTab::ScreenCap => ScreenCapForm::is_dirty(ed, catalog, settings),
-        EditorTab::MatchCheck => MatchCheckForm::is_dirty(ed, catalog, settings),
-        EditorTab::Overlay => OverlayForm::is_dirty(ed, catalog, settings),
-    }
+    form(tab).is_dirty(ed, catalog, settings)
 }
 
 pub(crate) fn valid_tab(tab: EditorTab, ed: &DataEditor, active_macro: Option<&Macro>) -> bool {
@@ -64,17 +59,7 @@ pub(crate) fn valid_tab(tab: EditorTab, ed: &DataEditor, active_macro: Option<&M
     if !name_ok {
         return false;
     }
-    match tab {
-        EditorTab::Programs => ProgramsForm::is_valid(ed, active_macro),
-        EditorTab::Items => ItemsForm::is_valid(ed, active_macro),
-        EditorTab::Points => PointsForm::is_valid(ed, active_macro),
-        EditorTab::SearchAreas => SearchAreasForm::is_valid(ed, active_macro),
-        EditorTab::Masks => MasksForm::is_valid(ed, active_macro),
-        EditorTab::Atlases => AtlasesForm::is_valid(ed, active_macro),
-        EditorTab::ScreenCap => ScreenCapForm::is_valid(ed, active_macro),
-        EditorTab::MatchCheck => MatchCheckForm::is_valid(ed, active_macro),
-        EditorTab::Overlay => OverlayForm::is_valid(ed, active_macro),
-    }
+    form(tab).is_valid(ed, active_macro)
 }
 
 /// The selected program and entity names.
@@ -110,7 +95,7 @@ pub(crate) struct MatchCheckForm;
 pub(crate) struct OverlayForm;
 
 impl FormState for ProgramsForm {
-    fn load(ed: &mut DataEditor, catalog: CatalogView<'_>, _settings: &UserSettings) {
+    fn load(&self, ed: &mut DataEditor, catalog: CatalogView<'_>, _settings: &UserSettings) {
         ed.drafts.name = ed.nav.selected_program.clone().unwrap_or_default();
         if let Some(p) = ed
             .nav
@@ -131,7 +116,12 @@ impl FormState for ProgramsForm {
         ed.drafts.tag_draft.clear();
     }
 
-    fn is_dirty(ed: &DataEditor, catalog: CatalogView<'_>, _settings: &UserSettings) -> bool {
+    fn is_dirty(
+        &self,
+        ed: &DataEditor,
+        catalog: CatalogView<'_>,
+        _settings: &UserSettings,
+    ) -> bool {
         let Some(sel) = ed.nav.selected_program.as_deref() else {
             return !ed.drafts.name.trim().is_empty()
                 || !ed.drafts.program.process_path.is_empty()
@@ -148,20 +138,25 @@ impl FormState for ProgramsForm {
             || ed.drafts.tags != tags
     }
 
-    fn is_valid(_ed: &DataEditor, _active_macro: Option<&Macro>) -> bool {
+    fn is_valid(&self, _ed: &DataEditor, _active_macro: Option<&Macro>) -> bool {
         true
     }
 }
 
 impl FormState for ItemsForm {
-    fn load(ed: &mut DataEditor, catalog: CatalogView<'_>, _settings: &UserSettings) {
+    fn load(&self, ed: &mut DataEditor, catalog: CatalogView<'_>, _settings: &UserSettings) {
         match selection(ed).and_then(|(p, n)| catalog.get(p)?.items.get(n)) {
             Some(item) => ed.drafts.load_item(item),
             None => ed.reset_item_form(),
         }
     }
 
-    fn is_dirty(ed: &DataEditor, catalog: CatalogView<'_>, _settings: &UserSettings) -> bool {
+    fn is_dirty(
+        &self,
+        ed: &DataEditor,
+        catalog: CatalogView<'_>,
+        _settings: &UserSettings,
+    ) -> bool {
         draft_differs(
             ed,
             |p, n| catalog.get(p)?.items.get(n).cloned(),
@@ -169,7 +164,7 @@ impl FormState for ItemsForm {
         )
     }
 
-    fn is_valid(ed: &DataEditor, _active_macro: Option<&Macro>) -> bool {
+    fn is_valid(&self, ed: &DataEditor, _active_macro: Option<&Macro>) -> bool {
         ed.nav.selected_program.is_some()
             && validate_item_grid_fields(
                 &ed.drafts.cols,
@@ -181,14 +176,19 @@ impl FormState for ItemsForm {
 }
 
 impl FormState for PointsForm {
-    fn load(ed: &mut DataEditor, catalog: CatalogView<'_>, _settings: &UserSettings) {
+    fn load(&self, ed: &mut DataEditor, catalog: CatalogView<'_>, _settings: &UserSettings) {
         let res = catalog.resolution_key();
         if let Some(pt) = selection(ed).and_then(|(p, n)| catalog.get(p)?.points_for(res)?.get(n)) {
             ed.drafts.load_point(pt);
         }
     }
 
-    fn is_dirty(ed: &DataEditor, catalog: CatalogView<'_>, _settings: &UserSettings) -> bool {
+    fn is_dirty(
+        &self,
+        ed: &DataEditor,
+        catalog: CatalogView<'_>,
+        _settings: &UserSettings,
+    ) -> bool {
         let res = catalog.resolution_key();
         draft_differs(
             ed,
@@ -197,7 +197,7 @@ impl FormState for PointsForm {
         )
     }
 
-    fn is_valid(ed: &DataEditor, active_macro: Option<&Macro>) -> bool {
+    fn is_valid(&self, ed: &DataEditor, active_macro: Option<&Macro>) -> bool {
         ed.nav.selected_program.is_some()
             && !ed.drafts.point.x.trim().is_empty()
             && !ed.drafts.point.y.trim().is_empty()
@@ -207,7 +207,7 @@ impl FormState for PointsForm {
 }
 
 impl FormState for SearchAreasForm {
-    fn load(ed: &mut DataEditor, catalog: CatalogView<'_>, _settings: &UserSettings) {
+    fn load(&self, ed: &mut DataEditor, catalog: CatalogView<'_>, _settings: &UserSettings) {
         let res = catalog.resolution_key();
         if let Some(sa) =
             selection(ed).and_then(|(p, n)| catalog.get(p)?.search_areas_for(res)?.get(n))
@@ -216,7 +216,12 @@ impl FormState for SearchAreasForm {
         }
     }
 
-    fn is_dirty(ed: &DataEditor, catalog: CatalogView<'_>, _settings: &UserSettings) -> bool {
+    fn is_dirty(
+        &self,
+        ed: &DataEditor,
+        catalog: CatalogView<'_>,
+        _settings: &UserSettings,
+    ) -> bool {
         let res = catalog.resolution_key();
         draft_differs(
             ed,
@@ -231,7 +236,7 @@ impl FormState for SearchAreasForm {
         )
     }
 
-    fn is_valid(ed: &DataEditor, active_macro: Option<&Macro>) -> bool {
+    fn is_valid(&self, ed: &DataEditor, active_macro: Option<&Macro>) -> bool {
         ed.nav.selected_program.is_some()
             && !ed.drafts.rect.left.trim().is_empty()
             && !ed.drafts.rect.top.trim().is_empty()
@@ -252,14 +257,19 @@ impl FormState for SearchAreasForm {
 }
 
 impl FormState for MasksForm {
-    fn load(ed: &mut DataEditor, catalog: CatalogView<'_>, _settings: &UserSettings) {
+    fn load(&self, ed: &mut DataEditor, catalog: CatalogView<'_>, _settings: &UserSettings) {
         match selection(ed).and_then(|(p, n)| catalog.get(p)?.masks.get(n)) {
             Some(mask) => ed.drafts.load_mask(mask),
             None => ed.reset_mask_form(),
         }
     }
 
-    fn is_dirty(ed: &DataEditor, catalog: CatalogView<'_>, _settings: &UserSettings) -> bool {
+    fn is_dirty(
+        &self,
+        ed: &DataEditor,
+        catalog: CatalogView<'_>,
+        _settings: &UserSettings,
+    ) -> bool {
         draft_differs(
             ed,
             |p, n| catalog.get(p)?.masks.get(n).map(saved_mask),
@@ -267,7 +277,7 @@ impl FormState for MasksForm {
         )
     }
 
-    fn is_valid(ed: &DataEditor, active_macro: Option<&Macro>) -> bool {
+    fn is_valid(&self, ed: &DataEditor, active_macro: Option<&Macro>) -> bool {
         if ed.nav.selected_program.is_none()
             || (ed.drafts.mask.shape != "rectangle" && ed.drafts.mask.shape != "circle")
             || ed.drafts.mask.center_x.trim().is_empty()
@@ -291,7 +301,7 @@ impl FormState for MasksForm {
 }
 
 impl FormState for AtlasesForm {
-    fn load(ed: &mut DataEditor, catalog: CatalogView<'_>, _settings: &UserSettings) {
+    fn load(&self, ed: &mut DataEditor, catalog: CatalogView<'_>, _settings: &UserSettings) {
         let Some((prog, name)) = selection(ed) else {
             ed.reset_atlas_form();
             return;
@@ -305,7 +315,12 @@ impl FormState for AtlasesForm {
         ed.previews.atlas.key = Some(key);
     }
 
-    fn is_dirty(ed: &DataEditor, catalog: CatalogView<'_>, _settings: &UserSettings) -> bool {
+    fn is_dirty(
+        &self,
+        ed: &DataEditor,
+        catalog: CatalogView<'_>,
+        _settings: &UserSettings,
+    ) -> bool {
         let (Some(prog), Some(ent)) = (
             ed.nav.selected_program.as_deref(),
             ed.nav.selected_entity.as_deref(),
@@ -322,13 +337,13 @@ impl FormState for AtlasesForm {
                 .matches_saved(&atlas.members, &atlas.disabled)
     }
 
-    fn is_valid(ed: &DataEditor, _active_macro: Option<&Macro>) -> bool {
+    fn is_valid(&self, ed: &DataEditor, _active_macro: Option<&Macro>) -> bool {
         ed.nav.selected_program.is_some() && !ed.drafts.atlas.members.is_empty()
     }
 }
 
 impl FormState for ScreenCapForm {
-    fn load(ed: &mut DataEditor, catalog: CatalogView<'_>, _settings: &UserSettings) {
+    fn load(&self, ed: &mut DataEditor, catalog: CatalogView<'_>, _settings: &UserSettings) {
         let (prog, name) = match (
             ed.nav.selected_program.clone(),
             ed.nav.selected_entity.clone(),
@@ -360,17 +375,22 @@ impl FormState for ScreenCapForm {
         );
     }
 
-    fn is_dirty(_ed: &DataEditor, _catalog: CatalogView<'_>, _settings: &UserSettings) -> bool {
+    fn is_dirty(
+        &self,
+        _ed: &DataEditor,
+        _catalog: CatalogView<'_>,
+        _settings: &UserSettings,
+    ) -> bool {
         false
     }
 
-    fn is_valid(_ed: &DataEditor, _active_macro: Option<&Macro>) -> bool {
+    fn is_valid(&self, _ed: &DataEditor, _active_macro: Option<&Macro>) -> bool {
         false
     }
 }
 
 impl FormState for MatchCheckForm {
-    fn load(ed: &mut DataEditor, catalog: CatalogView<'_>, _settings: &UserSettings) {
+    fn load(&self, ed: &mut DataEditor, catalog: CatalogView<'_>, _settings: &UserSettings) {
         let (prog, name) = match (
             ed.nav.selected_program.clone(),
             ed.nav.selected_entity.clone(),
@@ -398,11 +418,16 @@ impl FormState for MatchCheckForm {
         }
     }
 
-    fn is_dirty(_ed: &DataEditor, _catalog: CatalogView<'_>, _settings: &UserSettings) -> bool {
+    fn is_dirty(
+        &self,
+        _ed: &DataEditor,
+        _catalog: CatalogView<'_>,
+        _settings: &UserSettings,
+    ) -> bool {
         false
     }
 
-    fn is_valid(ed: &DataEditor, active_macro: Option<&Macro>) -> bool {
+    fn is_valid(&self, ed: &DataEditor, active_macro: Option<&Macro>) -> bool {
         if crate::host::get().has_capture() {
             if ed.nav.selected_program.is_none() || ed.nav.selected_entity.is_none() {
                 return false;
@@ -426,11 +451,16 @@ impl FormState for MatchCheckForm {
 }
 
 impl FormState for OverlayForm {
-    fn load(ed: &mut DataEditor, _catalog: CatalogView<'_>, settings: &UserSettings) {
+    fn load(&self, ed: &mut DataEditor, _catalog: CatalogView<'_>, settings: &UserSettings) {
         ed.load_overlay_form(settings);
     }
 
-    fn is_dirty(ed: &DataEditor, _catalog: CatalogView<'_>, settings: &UserSettings) -> bool {
+    fn is_dirty(
+        &self,
+        ed: &DataEditor,
+        _catalog: CatalogView<'_>,
+        settings: &UserSettings,
+    ) -> bool {
         let Some(id) = ed.nav.selected_entity.as_deref() else {
             return false;
         };
@@ -443,7 +473,7 @@ impl FormState for OverlayForm {
             || ed.drafts.overlay.gate.is_dirty_vs(&btn.visibility_gate)
     }
 
-    fn is_valid(ed: &DataEditor, _active_macro: Option<&Macro>) -> bool {
+    fn is_valid(&self, ed: &DataEditor, _active_macro: Option<&Macro>) -> bool {
         ed.nav.selected_program.is_some()
             && ed.nav.selected_entity.is_some()
             && !ed.drafts.overlay.macro_name.trim().is_empty()
@@ -496,54 +526,30 @@ mod tests {
 
         let mut ed = editor_on(EditorTab::Programs);
         ed.nav.selected_program = Some("Game".into());
-        ProgramsForm::load(&mut ed, CatalogView::from(&cat), &settings);
+        ProgramsForm.load(&mut ed, CatalogView::from(&cat), &settings);
         assert_eq!(ed.drafts.name, "Game");
         assert_eq!(ed.drafts.program.process_path, "/bin/game");
         assert_eq!(ed.drafts.program.window_title, "Game Window");
         assert_eq!(ed.drafts.tags, vec!["farm".to_string()]);
-        assert!(!ProgramsForm::is_dirty(
-            &ed,
-            CatalogView::from(&cat),
-            &settings
-        ));
+        assert!(!ProgramsForm.is_dirty(&ed, CatalogView::from(&cat), &settings));
 
         // Renaming or editing identity fields marks dirty.
         ed.drafts.program.process_path = "/bin/other".into();
-        assert!(ProgramsForm::is_dirty(
-            &ed,
-            CatalogView::from(&cat),
-            &settings
-        ));
+        assert!(ProgramsForm.is_dirty(&ed, CatalogView::from(&cat), &settings));
         ed.drafts.program.process_path = "/bin/game".into();
         ed.drafts.name = "Renamed".into();
-        assert!(ProgramsForm::is_dirty(
-            &ed,
-            CatalogView::from(&cat),
-            &settings
-        ));
+        assert!(ProgramsForm.is_dirty(&ed, CatalogView::from(&cat), &settings));
 
         // Unselected + any entered content → dirty (new entity in progress).
         ed.nav.selected_program = None;
-        assert!(ProgramsForm::is_dirty(
-            &ed,
-            CatalogView::from(&cat),
-            &settings
-        ));
+        assert!(ProgramsForm.is_dirty(&ed, CatalogView::from(&cat), &settings));
         ed.drafts.name.clear();
         ed.drafts.program.process_path.clear();
         ed.drafts.program.window_title.clear();
         ed.drafts.tags.clear();
-        assert!(!ProgramsForm::is_dirty(
-            &ed,
-            CatalogView::from(&cat),
-            &settings
-        ));
+        assert!(!ProgramsForm.is_dirty(&ed, CatalogView::from(&cat), &settings));
         ed.drafts.name = "New".into();
-        assert!(ProgramsForm::is_dirty(
-            &ed,
-            CatalogView::from(&cat),
-            &settings
-        ));
+        assert!(ProgramsForm.is_dirty(&ed, CatalogView::from(&cat), &settings));
     }
 
     #[test]
@@ -566,36 +572,28 @@ mod tests {
         let mut ed = editor_on(EditorTab::Items);
         ed.nav.selected_program = Some("Game".into());
         ed.nav.selected_entity = Some("Potion".into());
-        ItemsForm::load(&mut ed, CatalogView::from(&cat), &settings);
+        ItemsForm.load(&mut ed, CatalogView::from(&cat), &settings);
         assert_eq!(ed.drafts.name, "Potion");
         assert_eq!(ed.drafts.cols, "2");
         assert_eq!(ed.drafts.rows, "3");
         assert_eq!(ed.drafts.item.stack_max, "5");
         assert_eq!(ed.drafts.item.mask, "circle");
         assert_eq!(ed.drafts.tags, vec!["heal".to_string()]);
-        assert!(!ItemsForm::is_dirty(
-            &ed,
-            CatalogView::from(&cat),
-            &settings
-        ));
-        assert!(ItemsForm::is_valid(&ed, None));
+        assert!(!ItemsForm.is_dirty(&ed, CatalogView::from(&cat), &settings));
+        assert!(ItemsForm.is_valid(&ed, None));
 
         ed.drafts.cols = "0".into();
-        assert!(ItemsForm::is_dirty(&ed, CatalogView::from(&cat), &settings));
-        assert!(!ItemsForm::is_valid(&ed, None));
+        assert!(ItemsForm.is_dirty(&ed, CatalogView::from(&cat), &settings));
+        assert!(!ItemsForm.is_valid(&ed, None));
 
         // Missing entity → dirty forces the form to look edited.
         ed.nav.selected_entity = Some("ghost".into());
-        assert!(ItemsForm::is_dirty(&ed, CatalogView::from(&cat), &settings));
+        assert!(ItemsForm.is_dirty(&ed, CatalogView::from(&cat), &settings));
         // Unselected + blank name → clean.
         ed.nav.selected_program = None;
         ed.nav.selected_entity = None;
         ed.drafts.name.clear();
-        assert!(!ItemsForm::is_dirty(
-            &ed,
-            CatalogView::from(&cat),
-            &settings
-        ));
+        assert!(!ItemsForm.is_dirty(&ed, CatalogView::from(&cat), &settings));
     }
 
     #[test]
@@ -613,37 +611,21 @@ mod tests {
         let mut ed = editor_on(EditorTab::Overlay);
         ed.nav.selected_program = Some("Game".into());
         ed.nav.selected_entity = Some("b1".into());
-        OverlayForm::load(&mut ed, CatalogView::from(&cat), &settings);
-        assert!(!OverlayForm::is_dirty(
-            &ed,
-            CatalogView::from(&cat),
-            &settings
-        ));
+        OverlayForm.load(&mut ed, CatalogView::from(&cat), &settings);
+        assert!(!OverlayForm.is_dirty(&ed, CatalogView::from(&cat), &settings));
 
         // A real diff below the absolute f32::EPSILON (≈1.19e-7): at 0.25 the
         // representable spacing is finer, so an absolute threshold reported
         // clean while the scaled compare still catches the change.
         ed.drafts.overlay.border_width += f32::EPSILON / 2.0;
-        assert!(OverlayForm::is_dirty(
-            &ed,
-            CatalogView::from(&cat),
-            &settings
-        ));
+        assert!(OverlayForm.is_dirty(&ed, CatalogView::from(&cat), &settings));
         ed.drafts.overlay.border_width -= f32::EPSILON / 2.0;
-        assert!(!OverlayForm::is_dirty(
-            &ed,
-            CatalogView::from(&cat),
-            &settings
-        ));
+        assert!(!OverlayForm.is_dirty(&ed, CatalogView::from(&cat), &settings));
 
         // Same for the f64 gate tolerance (a 0–1 ratio field): a two-ULP diff
         // at ~0.9 is smaller than an absolute f64::EPSILON would flag at 1.0.
         ed.drafts.overlay.gate.tolerance += f64::EPSILON;
-        assert!(OverlayForm::is_dirty(
-            &ed,
-            CatalogView::from(&cat),
-            &settings
-        ));
+        assert!(OverlayForm.is_dirty(&ed, CatalogView::from(&cat), &settings));
     }
 
     #[test]
@@ -664,20 +646,16 @@ mod tests {
         let mut ed = editor_on(EditorTab::Points);
         ed.nav.selected_program = Some("Game".into());
         ed.nav.selected_entity = Some("Spawn".into());
-        PointsForm::load(&mut ed, CatalogView::from(&cat), &settings);
+        PointsForm.load(&mut ed, CatalogView::from(&cat), &settings);
         assert_eq!(ed.drafts.name, "Spawn");
         assert_eq!(ed.drafts.point.x, "10");
         assert_eq!(ed.drafts.point.y, "20");
-        assert!(!PointsForm::is_dirty(
-            &ed,
-            CatalogView::from(&cat),
-            &settings
-        ));
-        assert!(PointsForm::is_valid(&ed, None));
+        assert!(!PointsForm.is_dirty(&ed, CatalogView::from(&cat), &settings));
+        assert!(PointsForm.is_valid(&ed, None));
 
         // Blank coords are invalid.
         ed.drafts.point.x.clear();
-        assert!(!PointsForm::is_valid(&ed, None));
+        assert!(!PointsForm.is_valid(&ed, None));
     }
 
     #[test]
@@ -722,20 +700,16 @@ mod tests {
         let mut ed = editor_on(EditorTab::Masks);
         ed.nav.selected_program = Some("Game".into());
         ed.nav.selected_entity = Some("Hole".into());
-        MasksForm::load(&mut ed, CatalogView::from(&cat), &settings);
+        MasksForm.load(&mut ed, CatalogView::from(&cat), &settings);
         assert_eq!(ed.drafts.name, "Hole");
         assert_eq!(ed.drafts.mask.shape, "circle");
         assert_eq!(ed.drafts.mask.center_x, "10");
         assert_eq!(ed.drafts.mask.radius, "5");
-        assert!(!MasksForm::is_dirty(
-            &ed,
-            CatalogView::from(&cat),
-            &settings
-        ));
-        assert!(MasksForm::is_valid(&ed, None));
+        assert!(!MasksForm.is_dirty(&ed, CatalogView::from(&cat), &settings));
+        assert!(MasksForm.is_valid(&ed, None));
 
         ed.drafts.mask.radius = "9".into();
-        assert!(MasksForm::is_dirty(&ed, CatalogView::from(&cat), &settings));
+        assert!(MasksForm.is_dirty(&ed, CatalogView::from(&cat), &settings));
     }
 
     #[test]
@@ -760,23 +734,15 @@ mod tests {
         let mut ed = editor_on(EditorTab::SearchAreas);
         ed.nav.selected_program = Some("Game".into());
         ed.nav.selected_entity = Some("Zone".into());
-        SearchAreasForm::load(&mut ed, CatalogView::from(&cat), &settings);
+        SearchAreasForm.load(&mut ed, CatalogView::from(&cat), &settings);
         assert_eq!(ed.drafts.name, "Zone");
         assert_eq!(ed.drafts.rect.left, "0");
         assert_eq!(ed.drafts.rect.right, "50");
-        assert!(!SearchAreasForm::is_dirty(
-            &ed,
-            CatalogView::from(&cat),
-            &settings
-        ));
-        assert!(SearchAreasForm::is_valid(&ed, None));
+        assert!(!SearchAreasForm.is_dirty(&ed, CatalogView::from(&cat), &settings));
+        assert!(SearchAreasForm.is_valid(&ed, None));
 
         ed.drafts.rect.right = "80".into();
-        assert!(SearchAreasForm::is_dirty(
-            &ed,
-            CatalogView::from(&cat),
-            &settings
-        ));
+        assert!(SearchAreasForm.is_dirty(&ed, CatalogView::from(&cat), &settings));
     }
 
     #[test]
@@ -801,7 +767,7 @@ mod tests {
         let mut ed = editor_on(EditorTab::SearchAreas);
         ed.nav.selected_program = Some("Game".into());
         ed.nav.selected_entity = Some("Bag".into());
-        SearchAreasForm::load(&mut ed, CatalogView::from(&cat), &settings);
+        SearchAreasForm.load(&mut ed, CatalogView::from(&cat), &settings);
         assert_eq!(ed.drafts.rows, "2");
         assert_eq!(ed.drafts.cols, "3");
         assert_eq!(ed.drafts.monitor, 1);
@@ -809,29 +775,17 @@ mod tests {
         assert_eq!(ed.drafts.rect.top, "20");
         assert_eq!(ed.drafts.rect.right, "110");
         assert_eq!(ed.drafts.rect.bottom, "220");
-        assert!(!SearchAreasForm::is_dirty(
-            &ed,
-            CatalogView::from(&cat),
-            &settings
-        ));
-        assert!(SearchAreasForm::is_valid(&ed, None));
+        assert!(!SearchAreasForm.is_dirty(&ed, CatalogView::from(&cat), &settings));
+        assert!(SearchAreasForm.is_valid(&ed, None));
         assert!(valid_tab(EditorTab::SearchAreas, &ed, None));
 
         ed.drafts.rect.right = "200".into();
-        assert!(SearchAreasForm::is_dirty(
-            &ed,
-            CatalogView::from(&cat),
-            &settings
-        ));
+        assert!(SearchAreasForm.is_dirty(&ed, CatalogView::from(&cat), &settings));
         ed.drafts.rect.right = "110".into();
         ed.drafts.rows = "4".into();
-        assert!(SearchAreasForm::is_dirty(
-            &ed,
-            CatalogView::from(&cat),
-            &settings
-        ));
+        assert!(SearchAreasForm.is_dirty(&ed, CatalogView::from(&cat), &settings));
 
         ed.drafts.rect.right.clear();
-        assert!(!SearchAreasForm::is_valid(&ed, None));
+        assert!(!SearchAreasForm.is_valid(&ed, None));
     }
 }
