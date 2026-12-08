@@ -173,6 +173,29 @@ impl<'q> SettingsRows<'q> {
         changed
     }
 
+    /// A `label` followed by its controls on one line, painted when `row`
+    /// shows. `label_tip` is the label's hover text, for rows whose controls
+    /// do not explain the setting on their own.
+    pub(crate) fn labeled(
+        &mut self,
+        ui: &mut egui::Ui,
+        row: &SettingRow,
+        label: &str,
+        label_tip: Option<&str>,
+        paint: impl FnOnce(&mut egui::Ui, &mut Self),
+    ) {
+        if !self.shows(row) {
+            return;
+        }
+        ui.horizontal(|ui| {
+            let label = ui.label(label);
+            if let Some(tip) = label_tip {
+                label.on_hover_text(tip);
+            }
+            paint(ui, self);
+        });
+    }
+
     pub(crate) fn mark_dirty(&mut self) {
         self.dirty = true;
     }

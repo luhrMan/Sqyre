@@ -246,9 +246,12 @@ impl SettingsUi {
             ht::SET_HOTKEY_TAGS,
         );
 
-        if rows.shows(&SETTING_PANIC_KEY) {
-            ui.horizontal(|ui| {
-                ui.label("Panic/stop key:").on_hover_text(ht::SET_PANIC_KEY);
+        rows.labeled(
+            ui,
+            &SETTING_PANIC_KEY,
+            "Panic/stop key:",
+            Some(ht::SET_PANIC_KEY),
+            |ui, rows| {
                 let label = if self.settings.runtime.panic_key.trim().is_empty() {
                     "(disabled)".to_string()
                 } else {
@@ -278,13 +281,15 @@ impl SettingsUi {
                     self.settings.runtime.panic_key.clear();
                     rows.mark_dirty();
                 }
-            });
-        }
+            },
+        );
 
-        if rows.shows(&SETTING_RETRIGGER) {
-            ui.horizontal(|ui| {
-                ui.label("Hotkey pressed while its macro is running:")
-                    .on_hover_text(ht::SET_RETRIGGER);
+        rows.labeled(
+            ui,
+            &SETTING_RETRIGGER,
+            "Hotkey pressed while its macro is running:",
+            Some(ht::SET_RETRIGGER),
+            |ui, rows| {
                 let mut policy = self.settings.runtime.hotkey_while_running;
                 crate::widgets::show_combo_ui(
                     ui,
@@ -301,13 +306,15 @@ impl SettingsUi {
                     self.settings.runtime.hotkey_while_running = policy;
                     rows.mark_dirty();
                 }
-            });
-        }
+            },
+        );
 
-        if rows.shows(&SETTING_DEFAULT_TRIGGER) {
-            ui.horizontal(|ui| {
-                ui.label("New macro hotkeys fire on:")
-                    .on_hover_text(ht::SET_DEFAULT_TRIGGER);
+        rows.labeled(
+            ui,
+            &SETTING_DEFAULT_TRIGGER,
+            "New macro hotkeys fire on:",
+            Some(ht::SET_DEFAULT_TRIGGER),
+            |ui, rows| {
                 let mut trigger = sqyre_hotkeys::HotkeyTrigger::parse(
                     &self.settings.runtime.default_hotkey_trigger,
                 );
@@ -333,8 +340,8 @@ impl SettingsUi {
                     self.settings.runtime.default_hotkey_trigger = trigger.as_str().to_string();
                     rows.mark_dirty();
                 }
-            });
-        }
+            },
+        );
     }
 
     /// Defaults stamped onto new macros; action defaults are edited per type
@@ -342,10 +349,12 @@ impl SettingsUi {
     fn draw_macro_action_defaults(&mut self, ui: &mut egui::Ui, rows: &mut SettingsRows<'_>) {
         subsection_heading(ui, "New macros & actions");
 
-        if rows.shows(&SETTING_DEFAULT_DELAYS) {
-            ui.horizontal(|ui| {
-                ui.label("New macro delays — key:")
-                    .on_hover_text(ht::SET_DEFAULT_DELAYS);
+        rows.labeled(
+            ui,
+            &SETTING_DEFAULT_DELAYS,
+            "New macro delays — key:",
+            Some(ht::SET_DEFAULT_DELAYS),
+            |ui, rows| {
                 if dirty_num(
                     ui,
                     &mut self.settings.runtime.default_keyboard_delay_ms,
@@ -363,12 +372,15 @@ impl SettingsUi {
                 ) {
                     rows.mark_dirty();
                 }
-            });
-        }
+            },
+        );
 
-        if rows.shows(&SETTING_LOG_IMAGE_EDGE) {
-            ui.horizontal(|ui| {
-                ui.label("Logged search images capped at:");
+        rows.labeled(
+            ui,
+            &SETTING_LOG_IMAGE_EDGE,
+            "Logged search images capped at:",
+            None,
+            |ui, rows| {
                 let mut v = self.settings.runtime.log_image_max_edge;
                 if ui
                     .add(
@@ -386,8 +398,8 @@ impl SettingsUi {
                     self.settings.runtime.log_image_max_edge = v;
                     rows.mark_dirty();
                 }
-            });
-        }
+            },
+        );
 
         if rows.shows(&SETTING_ACTION_DEFAULTS_RESET) {
             let saved = self.settings.runtime.action_defaults.len();

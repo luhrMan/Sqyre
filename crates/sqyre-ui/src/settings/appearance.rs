@@ -66,9 +66,12 @@ impl SettingsUi {
             ht::SET_PREVIEW_OUTLINE,
         );
 
-        if rows.shows(&SETTING_ACCENT) {
-            ui.horizontal(|ui| {
-                ui.label("Accent color:").on_hover_text(ht::SET_ACCENT);
+        rows.labeled(
+            ui,
+            &SETTING_ACCENT,
+            "Accent color:",
+            Some(ht::SET_ACCENT),
+            |ui, rows| {
                 let mut color = crate::theme::tokens().accent;
                 if ui.color_edit_button_srgba(&mut color).changed() {
                     self.settings.ui.accent_color =
@@ -96,12 +99,15 @@ impl SettingsUi {
                     rows.mark_dirty();
                     Self::apply_appearance(ctx, &self.settings);
                 }
-            });
-        }
+            },
+        );
 
-        if rows.shows(&SETTING_FONT_FAMILY) {
-            ui.horizontal(|ui| {
-                ui.label("Font family:").on_hover_text(ht::SET_FONT_FAMILY);
+        rows.labeled(
+            ui,
+            &SETTING_FONT_FAMILY,
+            "Font family:",
+            Some(ht::SET_FONT_FAMILY),
+            |ui, rows| {
                 let mut family = self.settings.ui.ui_font_family;
                 crate::widgets::show_combo_ui(
                     ui,
@@ -119,8 +125,8 @@ impl SettingsUi {
                     rows.mark_dirty();
                     Self::apply_appearance(ctx, &self.settings);
                 }
-            });
-        }
+            },
+        );
 
         if rows.shows(&SETTING_MONO_SIZE) {
             ui.horizontal(|ui| {
@@ -139,41 +145,35 @@ impl SettingsUi {
             ui.label(crate::text::caption("0 matches the UI font size."));
         }
 
-        if rows.shows(&SETTING_FONT_SIZE) {
-            ui.horizontal(|ui| {
-                ui.label("Font size:");
-                if dirty_num_reset(
-                    ui,
-                    &mut self.settings.ui.ui_font_size,
-                    DEFAULT_UI_FONT_SIZE,
-                    ht::SET_FONT_SIZE,
-                    |e| e.range(10..=28).speed(1),
-                ) {
-                    rows.mark_dirty();
-                    Self::apply_appearance(ctx, &self.settings);
-                }
-            });
-        }
+        rows.labeled(ui, &SETTING_FONT_SIZE, "Font size:", None, |ui, rows| {
+            if dirty_num_reset(
+                ui,
+                &mut self.settings.ui.ui_font_size,
+                DEFAULT_UI_FONT_SIZE,
+                ht::SET_FONT_SIZE,
+                |e| e.range(10..=28).speed(1),
+            ) {
+                rows.mark_dirty();
+                Self::apply_appearance(ctx, &self.settings);
+            }
+        });
 
-        if rows.shows(&SETTING_UI_SCALE) {
-            ui.horizontal(|ui| {
-                ui.label("UI scale:");
-                if dirty_num(ui, &mut self.settings.ui.ui_scale, ht::SET_UI_SCALE, |e| {
-                    e.range(MIN_UI_SCALE..=MAX_UI_SCALE)
-                        .speed(0.1)
-                        .fixed_decimals(1)
-                }) {
-                    rows.mark_dirty();
-                    self.ui_scale_apply_pending = true;
-                }
-                if settings_reset_btn(ui, "Reset to default").clicked() {
-                    self.settings.ui.ui_scale = DEFAULT_UI_SCALE;
-                    rows.mark_dirty();
-                    self.ui_scale_apply_pending = false;
-                    Self::apply_appearance(ctx, &self.settings);
-                }
-            });
-        }
+        rows.labeled(ui, &SETTING_UI_SCALE, "UI scale:", None, |ui, rows| {
+            if dirty_num(ui, &mut self.settings.ui.ui_scale, ht::SET_UI_SCALE, |e| {
+                e.range(MIN_UI_SCALE..=MAX_UI_SCALE)
+                    .speed(0.1)
+                    .fixed_decimals(1)
+            }) {
+                rows.mark_dirty();
+                self.ui_scale_apply_pending = true;
+            }
+            if settings_reset_btn(ui, "Reset to default").clicked() {
+                self.settings.ui.ui_scale = DEFAULT_UI_SCALE;
+                rows.mark_dirty();
+                self.ui_scale_apply_pending = false;
+                Self::apply_appearance(ctx, &self.settings);
+            }
+        });
 
         if self.ui_scale_apply_pending && !ctx.input(|i| i.pointer.any_down()) {
             Self::apply_appearance(ctx, &self.settings);
