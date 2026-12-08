@@ -4,11 +4,12 @@
 use super::button::{Button, ButtonTone};
 use super::glow::dirty_action_button;
 
-/// Right-anchored button strip that only claims its height.
+/// Right-anchored button strip that claims its height and its buttons' width.
 ///
 /// `with_layout(right_to_left)` would report the whole offered width as
-/// `min_size`, stretching auto-sized dialogs; painting into a floating child
-/// anchors buttons to the right edge while the row stays as wide as content.
+/// `min_size`, stretching auto-sized dialogs; the buttons paint into a child
+/// anchored to the right edge, and the parent then allocates one row of the
+/// buttons' width so an auto-sized dialog grows to include them.
 pub(crate) fn right_button_row(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui)) {
     // Clip is paint bound, `max_rect` layout bound.
     let right = ui.max_rect().right().min(ui.clip_rect().right());
@@ -24,6 +25,8 @@ pub(crate) fn right_button_row(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui
             .layout(egui::Layout::right_to_left(egui::Align::Center)),
     );
     add(&mut row);
+    let used = row.min_rect();
+    ui.allocate_space(egui::vec2(used.width(), used.height().max(h)));
 }
 
 /// Outcome of a confirm + cancel row.
@@ -243,11 +246,14 @@ mod tests {
     fn confirm_row_right_aligns_without_inflating_width() {
         let ctx = egui::Context::default();
         let mut min_right = f32::NAN;
+        let mut min_bottom = f32::NAN;
         let mut content_right = f32::NAN;
         ctx.run_ui(RawInput::default(), |ui| {
             ui.set_max_width(320.0);
+            ui.label("Delete it?");
             assert_eq!(confirm_cancel_row(ui, "Delete", true), ConfirmCancel::None);
             min_right = ui.min_rect().right();
+            min_bottom = ui.min_rect().bottom();
             content_right = ui.max_rect().right();
         })
         .drop_without_applying_deltas();
@@ -268,6 +274,19 @@ mod tests {
         assert!(
             button_right >= content_right - 1.0,
             "confirm button must anchor to the right edge ({button_right} vs {content_right})"
+        );
+        // ...but it does claim its height, so the dialog grows to hold it.
+        let button_bottom = ctx.viewport(|v| {
+            v.prev_pass
+                .widgets
+                .get_layer(egui::LayerId::background())
+                .filter(|w| w.sense.senses_click())
+                .map(|w| w.rect.bottom())
+                .fold(f32::NEG_INFINITY, f32::max)
+        });
+        assert!(
+            min_bottom >= button_bottom,
+            "row must claim its height ({min_bottom} vs button bottom {button_bottom})"
         );
     }
 
