@@ -8,7 +8,7 @@ use egui::{Id, Panel, Ui};
 pub(crate) const SIDE_DEFAULT_W: f32 = 200.0;
 
 /// Minimum side-panel width as a fraction of total available width (sqyre-lite).
-pub(crate) const MIN_SIDE_FRAC: f32 = 0.1;
+pub(crate) const MIN_SIDE_FRAC: f32 = 0.15;
 /// Maximum side-panel width as a fraction of total available width (sqyre-lite).
 pub(crate) const MAX_SIDE_FRAC: f32 = 0.35;
 
