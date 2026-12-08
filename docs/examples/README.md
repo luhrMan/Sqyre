@@ -28,8 +28,7 @@ Rules may stand without examples when the constraint is obvious. Every **Example
 | Theme | Map |
 |-------|-----|
 | Nested parent popups / menus | [ui/nested-popups.md](ui/nested-popups.md) |
-| Hover tip ratchet + hug content | [ui/tooltip-ratchet.md](ui/tooltip-ratchet.md) |
-| Elided labels disclose on hover | [ui/elided-tooltips.md](ui/elided-tooltips.md) |
+| Hover tips: no ratchet, hug content, disclose elided text, tip registries | [ui/hover-tips.md](ui/hover-tips.md) |
 | Keyboard focus: top layer owns keys, search focus on open | [ui/keyboard-focus.md](ui/keyboard-focus.md) |
 | Recording capture owns keys | [ui/recording-input.md](ui/recording-input.md) |
 | Dialogs do not runaway-grow | [ui/dialog-layout.md](ui/dialog-layout.md) |

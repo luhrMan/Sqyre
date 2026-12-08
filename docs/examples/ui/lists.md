@@ -24,7 +24,7 @@ grouped trees (tag folders, program groups).
 - **Rows are data.** Callers describe each row with a `ListRow`: label, optional
   leading icon or thumbnail, optional trailing text (hotkey, count), optional
   badge (error / warn), optional hover body, enabled flag. The list owns layout,
-  elision, and the elided-label hover ([elided-tooltips.md](elided-tooltips.md)).
+  elision, and the elided-label hover ([hover-tips.md](hover-tips.md)).
 - **Two row sizes.** Compact text rows, and tall thumbnail rows (overlay buttons,
   icon variants, action-log images). A list picks one size; rows do not mix.
 - **Separators** between rows are a list option, not per-caller code. Every

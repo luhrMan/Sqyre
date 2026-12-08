@@ -32,7 +32,7 @@
 
 ## Out of scope
 
-- Tip hug / tip ratchet (see [tooltip-ratchet.md](tooltip-ratchet.md))
+- Tip hug / tip ratchet (see [hover-tips.md](hover-tips.md))
 - Cell selection stroke geometry (see [spacing-roles.md](spacing-roles.md))
 - Overlay picker layout in `sqyre-overlay` (cannot import `sqyre-app`; share portable pieces through `sqyre-ui`, keep overlay-only policy local)
 - When Delete / overwrite must confirm (see [confirms.md](confirms.md))

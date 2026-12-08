@@ -28,6 +28,6 @@ The shared top bar holds brand, macro name/tags, and window chrome. Primary navi
 
 ## Out of scope
 
-- Footer delay / hotkey chrome ([tooltip-ratchet.md](tooltip-ratchet.md))
+- Footer delay / hotkey chrome ([hover-tips.md](hover-tips.md))
 - Shell slot ownership ([app-shell.md](app-shell.md))
 - Brand / theme redesigns

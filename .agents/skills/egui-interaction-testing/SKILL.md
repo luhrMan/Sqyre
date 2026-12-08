@@ -17,8 +17,7 @@ description: >-
 
 | Pattern | Map |
 |---------|-----|
-| 1 — hover tooltips (ratchet + hug) | [`tooltip-ratchet.md`](../../../docs/examples/ui/tooltip-ratchet.md) |
-| 1b — elided label disclosure | [`elided-tooltips.md`](../../../docs/examples/ui/elided-tooltips.md) |
+| 1 — hover tooltips (ratchet + hug, elided label disclosure) | [`hover-tips.md`](../../../docs/examples/ui/hover-tips.md) |
 | 2 — dialog runaway growth | [`dialog-layout.md`](../../../docs/examples/ui/dialog-layout.md) |
 | 2b — cell strokes | [`spacing-roles.md`](../../../docs/examples/ui/spacing-roles.md) |
 | 3 — popups that must stay open | [`nested-popups.md`](../../../docs/examples/ui/nested-popups.md) |

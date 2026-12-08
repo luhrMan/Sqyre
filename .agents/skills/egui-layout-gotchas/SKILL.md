@@ -14,9 +14,8 @@ Behavioral contracts live in Example Maps—do not restate scenarios here. Befor
 | Concern | Map |
 |---------|-----|
 | Nested parent popups / menus | [`docs/examples/ui/nested-popups.md`](../../../docs/examples/ui/nested-popups.md) |
-| Hover tip ratchet + hug content | [`docs/examples/ui/tooltip-ratchet.md`](../../../docs/examples/ui/tooltip-ratchet.md) |
+| Hover tips: ratchet, hug content, elided disclosure | [`docs/examples/ui/hover-tips.md`](../../../docs/examples/ui/hover-tips.md) |
 | Action view tip hover / stick | [`docs/examples/ui/action-view-tip.md`](../../../docs/examples/ui/action-view-tip.md) |
-| Elided labels disclose on hover | [`docs/examples/ui/elided-tooltips.md`](../../../docs/examples/ui/elided-tooltips.md) |
 | Keyboard focus: top layer owns keys, search focus on open | [`docs/examples/ui/keyboard-focus.md`](../../../docs/examples/ui/keyboard-focus.md) |
 | Dialogs do not runaway-grow | [`docs/examples/ui/dialog-layout.md`](../../../docs/examples/ui/dialog-layout.md) |
 | Spacing relationship roles | [`docs/examples/ui/spacing-roles.md`](../../../docs/examples/ui/spacing-roles.md) |

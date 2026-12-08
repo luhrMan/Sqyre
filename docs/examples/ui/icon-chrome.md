@@ -1,10 +1,9 @@
-# Icon chrome portrays; labels and tips explain
+# Icon chrome portrays; accessible names explain
 
 ## Rules
 
 - Icon-only actions expose an AccessKit / hover name (the wording the glyph replaces).
 - Custom-painted interactive rows expose an accessible type/name label, not glyph-only silence.
-- Static tip strings live in registries (`h::` / `ht::`); do not hand-write static hover prose at call sites.
 
 ## Examples
 
@@ -14,8 +13,7 @@
 
 ## Out of scope
 
-- Elided text disclosure tips (see [elided-tooltips.md](elided-tooltips.md))
-- Tip width ratchet (see [tooltip-ratchet.md](tooltip-ratchet.md))
+- Tip text, sizing, and elided-text disclosure (see [hover-tips.md](hover-tips.md))
 
 ## Implementation note (not acceptance criteria)
 
