@@ -365,8 +365,8 @@ impl<'q> SettingsRows<'q> {
         }
         let force_open =
             !self.q.is_empty() && group.rows.iter().any(|r| r.advanced && r.named_by(self.q));
-        crate::layout::collapsible_header("Advanced", ("settings_advanced", group.title))
-            .open(force_open.then_some(true))
+        crate::layout::Disclosure::advanced(("settings_advanced", group.title))
+            .force_open(force_open)
             .show(ui, |ui| paint(ui, self));
     }
 }

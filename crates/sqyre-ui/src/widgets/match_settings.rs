@@ -84,7 +84,7 @@ pub(crate) fn paint_match_settings(
 /// Tolerance, blur, and scale, then `advanced` for the method (and any siblings).
 ///
 /// The caller owns the disclosure: image search uses `tip_advanced`; forms use
-/// `advanced_section`. `advanced` receives `match_method` so it is not borrowed
+/// `Disclosure::advanced`. `advanced` receives `match_method` so it is not borrowed
 /// twice.
 pub(crate) fn paint_match_settings_advanced(
     ui: &mut egui::Ui,

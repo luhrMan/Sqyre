@@ -5,6 +5,10 @@
 //! compact fields that flow left to right and wrap; [`card_frame`] is the
 //! frame itself for callers that restyle it (selection stroke, list items).
 //!
+//! **Disclosures.** [`Disclosure`] folds secondary or expert options away,
+//! collapsed by default; [`collapsing_state`] serves headers that paint
+//! their own row.
+//!
 //! **Headers.**
 //! Two levels, both bold: [`Section::new`] at body size titles a section of a
 //! panel or page; [`Section::sub`] at small size titles a group inside one.
@@ -215,40 +219,76 @@ pub(crate) fn collapsing_state(
     state
 }
 
-/// Collapsed-by-default disclosure group — the one shared chrome for hiding
-/// secondary or expert options so every surface looks and behaves alike.
+/// Collapsed-by-default disclosure: the one shared chrome for hiding
+/// secondary or expert options, so every surface looks and behaves alike.
 ///
-/// For the standard expert bucket use [`advanced_section`]; pass a feature
-/// name ("Appearance", …) when a whole optional group is being hidden.
-/// `id_salt` keeps open state stable per call site.
-pub(crate) fn collapsible_section<R>(
-    ui: &mut egui::Ui,
-    title: &str,
-    id_salt: &str,
-    add_contents: impl FnOnce(&mut egui::Ui) -> R,
-) -> egui::CollapsingResponse<R> {
-    collapsible_header(title, id_salt).show(ui, add_contents)
+/// [`Disclosure::advanced`] is the standard expert bucket; [`Disclosure::new`]
+/// names a whole optional group ("Appearance", …). `id_salt` keeps the open
+/// state stable per call site.
+#[must_use = "call `show` to paint it"]
+pub(crate) struct Disclosure<'a, S: egui::AsIdSalt> {
+    title: &'a str,
+    id_salt: S,
+    force_open: bool,
+    snap: bool,
 }
 
-/// The header [`collapsible_section`] uses, for callers that need
-/// `.open(…)` / `.show_unindented(…)` before showing.
-pub(crate) fn collapsible_header(
-    title: &str,
-    id_salt: impl egui::AsIdSalt,
-) -> egui::CollapsingHeader {
-    egui::CollapsingHeader::new(title)
-        .default_open(false)
-        .id_salt(id_salt)
+impl<'a, S: egui::AsIdSalt> Disclosure<'a, S> {
+    pub(crate) fn new(title: &'a str, id_salt: S) -> Self {
+        Self {
+            title,
+            id_salt,
+            force_open: false,
+            snap: false,
+        }
+    }
+
+    /// Hold it open while `open` (a search names a knob inside, the value
+    /// it hides is in use).
+    pub(crate) fn force_open(mut self, open: bool) -> Self {
+        self.force_open = open;
+        self
+    }
+
+    /// Open and close without the tween, so a window fitting its height to
+    /// its content sees the final body height on the next frame.
+    pub(crate) fn snap(mut self) -> Self {
+        self.snap = true;
+        self
+    }
+
+    pub(crate) fn show<R>(
+        self,
+        ui: &mut egui::Ui,
+        add_contents: impl FnOnce(&mut egui::Ui) -> R,
+    ) -> egui::CollapsingResponse<R> {
+        // The id `CollapsingHeader` derives from `id_salt`.
+        let id = ui.make_persistent_id(&self.id_salt);
+        let response = egui::CollapsingHeader::new(self.title)
+            .default_open(false)
+            .id_salt(self.id_salt)
+            .open(self.force_open.then_some(true))
+            .show(ui, add_contents);
+        // `changed` is set when the open state toggles (click or `.open(…)`).
+        if self.snap && response.header_response.changed() {
+            let open = egui::collapsing_header::CollapsingState::load_with_default_open(
+                ui.ctx(),
+                id,
+                false,
+            )
+            .is_open();
+            let _ = ui.ctx().animate_bool_with_time(id, open, 0.0);
+        }
+        response
+    }
 }
 
-/// Standard "Advanced" disclosure — collapsed by default. Every form/tooltip
-/// puts its expert fields behind this instead of ad-hoc collapses.
-pub(crate) fn advanced_section<R>(
-    ui: &mut egui::Ui,
-    id_salt: &str,
-    add_contents: impl FnOnce(&mut egui::Ui) -> R,
-) -> egui::CollapsingResponse<R> {
-    collapsible_section(ui, "Advanced", id_salt, add_contents)
+impl<S: egui::AsIdSalt> Disclosure<'static, S> {
+    /// The standard "Advanced" group: every form, tip and settings group puts
+    /// its expert fields behind this.
+    pub(crate) fn advanced(id_salt: S) -> Self {
+        Self::new("Advanced", id_salt)
+    }
 }
 
 /// Whether anything was already laid out in `ui` above the cursor.

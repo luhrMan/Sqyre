@@ -38,11 +38,8 @@ pub(crate) use scroll::{
     ScrollAxis, SCROLL_SOURCE_NO_DRAG,
 };
 pub(crate) use search_list::{search_list, SearchListOpts};
-pub(crate) use section::{
-    advanced_section, collapsible_header, collapsible_section, collapsing_state, count_suffix,
-    count_text, Section,
-};
 pub(crate) use section::{card, card_frame, wrapped_card};
+pub(crate) use section::{collapsing_state, count_suffix, count_text, Disclosure, Section};
 pub(crate) use separators::{list_item_separator, section_separator, stroke_separator};
 pub(crate) use shell::{float_bottom_right, page_body};
 pub use shell::{

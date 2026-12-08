@@ -207,10 +207,8 @@ impl DataEditor {
             }
             return false;
         }
-        crate::layout::collapsible_section(
+        crate::layout::Disclosure::new("Show only when image found", "de_overlay_gate").show(
             ui,
-            "Show only when image found",
-            "de_overlay_gate",
             |ui| {
                 ui.horizontal(|ui| {
                     ui.add(
@@ -328,26 +326,29 @@ impl DataEditor {
                         &mut self.drafts.overlay.gate.match_scale_percent,
                         &mut self.drafts.overlay.gate.match_method,
                         |ui, method| {
-                            crate::layout::advanced_section(ui, "de_overlay_gate_adv", |ui| {
-                                match_settings::paint_match_method(ui, method);
-                                crate::widgets::drag_field(
-                                    ui,
-                                    FieldLabel::new(
-                                        egui_phosphor::regular::TIMER,
-                                        "Interval",
-                                        help::DE_OVERLAY_GATE_INTERVAL,
-                                    ),
-                                    &mut self.drafts.overlay.gate.interval_ms,
-                                    |d| {
-                                        d.speed(50)
-                                            .range(
-                                                MIN_OVERLAY_GATE_INTERVAL_MS
-                                                    ..=MAX_OVERLAY_GATE_INTERVAL_MS,
-                                            )
-                                            .suffix(" ms")
-                                    },
-                                );
-                            });
+                            crate::layout::Disclosure::advanced("de_overlay_gate_adv").show(
+                                ui,
+                                |ui| {
+                                    match_settings::paint_match_method(ui, method);
+                                    crate::widgets::drag_field(
+                                        ui,
+                                        FieldLabel::new(
+                                            egui_phosphor::regular::TIMER,
+                                            "Interval",
+                                            help::DE_OVERLAY_GATE_INTERVAL,
+                                        ),
+                                        &mut self.drafts.overlay.gate.interval_ms,
+                                        |d| {
+                                            d.speed(50)
+                                                .range(
+                                                    MIN_OVERLAY_GATE_INTERVAL_MS
+                                                        ..=MAX_OVERLAY_GATE_INTERVAL_MS,
+                                                )
+                                                .suffix(" ms")
+                                        },
+                                    );
+                                },
+                            );
                         },
                     );
                 });
@@ -363,7 +364,7 @@ impl DataEditor {
                     .range(MIN_OVERLAY_BUTTON_SIZE..=MAX_OVERLAY_BUTTON_SIZE)
             },
         );
-        crate::layout::collapsible_section(ui, "Appearance", "de_overlay_appearance", |ui| {
+        crate::layout::Disclosure::new("Appearance", "de_overlay_appearance").show(ui, |ui| {
             crate::layout::wrapped_row(ui, |ui| {
                 crate::widgets::drag_field(
                     ui,

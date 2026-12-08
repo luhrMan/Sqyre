@@ -2,7 +2,7 @@
 
 use super::edit_pickers::{paint_coord_preview, search_area_picker_row};
 use crate::layout::{card, wrapped_card};
-use crate::layout::{collapsible_header, pair_labeled};
+use crate::layout::{pair_labeled, Disclosure};
 use crate::paint_ctx::{CatalogPaint, VarScope};
 use crate::pickers::{options, ActivePicker};
 use crate::preview_tooltip::PreviewKind;
@@ -467,67 +467,65 @@ pub(super) fn wait_editor_primary(ui: &mut egui::Ui, wait: &mut WaitTilFoundConf
 /// Repeat-as-loop disclosure (same shell, fewer common-path cards).
 pub(super) fn wait_editor_repeat_loop(ui: &mut egui::Ui, wait: &mut WaitTilFoundConfig) {
     let is_repeat = wait.uses_max_iterations();
-    let mut loop_header = collapsible_header("Repeat as loop", "wait_repeat_loop");
-    if is_repeat {
-        loop_header = loop_header.open(Some(true));
-    }
-    let response = loop_header.show(ui, |ui| {
-        wrapped_card(ui, |ui| {
-            pair_labeled(ui, egui_phosphor::regular::REPEAT, "Loop mode", |ui| {
-                let selected_plain = if is_repeat {
-                    repeat_mode_plain(wait.repeat_mode)
-                } else {
-                    "Off (use Wait mode)"
-                };
-                let response = crate::widgets::show_combo_ui(
-                    ui,
-                    "Loop mode",
-                    selected_plain,
-                    crate::widgets::ComboUiOpts {
-                        truncate: true,
-                        ..Default::default()
-                    },
-                    |ui| {
-                        if ui
-                            .add(crate::widgets::Button::chip(
-                                "Off (use Wait mode)",
-                                !is_repeat,
-                            ))
-                            .clicked()
-                            && is_repeat
-                        {
-                            wait.repeat_mode = RepeatMode::WaitUntilFound;
-                        }
-                        for mode in REPEAT_LOOP_MODES {
+    let response = Disclosure::new("Repeat as loop", "wait_repeat_loop")
+        .force_open(is_repeat)
+        .show(ui, |ui| {
+            wrapped_card(ui, |ui| {
+                pair_labeled(ui, egui_phosphor::regular::REPEAT, "Loop mode", |ui| {
+                    let selected_plain = if is_repeat {
+                        repeat_mode_plain(wait.repeat_mode)
+                    } else {
+                        "Off (use Wait mode)"
+                    };
+                    let response = crate::widgets::show_combo_ui(
+                        ui,
+                        "Loop mode",
+                        selected_plain,
+                        crate::widgets::ComboUiOpts {
+                            truncate: true,
+                            ..Default::default()
+                        },
+                        |ui| {
                             if ui
                                 .add(crate::widgets::Button::chip(
-                                    repeat_mode_plain(mode),
-                                    wait.repeat_mode == mode,
+                                    "Off (use Wait mode)",
+                                    !is_repeat,
                                 ))
                                 .clicked()
+                                && is_repeat
                             {
-                                wait.repeat_mode = mode;
+                                wait.repeat_mode = RepeatMode::WaitUntilFound;
                             }
-                        }
-                    },
-                )
-                .response;
-                help::tip(response, h::WAIT_LOOP_MODE);
-            });
-            ui.add_enabled_ui(is_repeat, |ui| {
-                drag_field(
-                    ui,
-                    FieldLabel::new(
-                        egui_phosphor::regular::REPEAT,
-                        "Max iterations",
-                        h::WAIT_MAX_ITER,
-                    ),
-                    &mut wait.max_iterations,
-                    |d| d.speed(1).range(0..=MAX_WHILE_MAX_ITERATIONS),
-                )
+                            for mode in REPEAT_LOOP_MODES {
+                                if ui
+                                    .add(crate::widgets::Button::chip(
+                                        repeat_mode_plain(mode),
+                                        wait.repeat_mode == mode,
+                                    ))
+                                    .clicked()
+                                {
+                                    wait.repeat_mode = mode;
+                                }
+                            }
+                        },
+                    )
+                    .response;
+                    help::tip(response, h::WAIT_LOOP_MODE);
+                });
+                ui.add_enabled_ui(is_repeat, |ui| {
+                    drag_field(
+                        ui,
+                        FieldLabel::new(
+                            egui_phosphor::regular::REPEAT,
+                            "Max iterations",
+                            h::WAIT_MAX_ITER,
+                        ),
+                        &mut wait.max_iterations,
+                        |d| d.speed(1).range(0..=MAX_WHILE_MAX_ITERATIONS),
+                    )
+                });
             });
         });
-    });
     // Collapsed headers need a section gap before the next sibling (open bodies
     // already end with tip_* framing).
     if response.body_returned.is_none() {}

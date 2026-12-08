@@ -463,7 +463,7 @@ impl DataEditor {
                 &mut self.match_check.settings.match_method,
                 false,
             );
-            crate::layout::advanced_section(ui, "de_matchcheck_match", |ui| {
+            crate::layout::Disclosure::advanced("de_matchcheck_match").show(ui, |ui| {
                 match_settings::paint_match_method(ui, &mut self.match_check.settings.match_method);
                 match_settings::paint_plane_flip(ui, &mut self.match_check.settings.plane_flip);
             });

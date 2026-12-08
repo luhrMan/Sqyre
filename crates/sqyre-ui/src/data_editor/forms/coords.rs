@@ -308,7 +308,7 @@ impl DataEditor {
                         .tip(help::DE_MASK_INVERSE),
                 );
             });
-            crate::layout::advanced_section(ui, "de_mask_geometry", |ui| {
+            crate::layout::Disclosure::advanced("de_mask_geometry").show(ui, |ui| {
                 let numeric =
                     |ui: &mut egui::Ui, icon: &str, label: &str, value: &mut String, help: &str| {
                         let validation = validate_numeric_expression(value, vars.active_macro);

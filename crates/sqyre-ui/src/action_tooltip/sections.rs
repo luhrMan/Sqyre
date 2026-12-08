@@ -26,21 +26,14 @@ pub(crate) fn take_edit_tip_refit(ctx: &egui::Context) -> bool {
     ctx.data_mut(|d| d.remove_temp::<bool>(edit_tip_refit_id()).unwrap_or(false))
 }
 
-/// Collapsed-by-default Advanced header. Prefer tip_* sections inside for framing.
-///
-/// Clicking the header requests an edit-tooltip height re-fit so newly shown
-/// (or hidden) widgets resize the window instead of only scrolling.
+/// The edit tip's Advanced group: a snapping [`crate::layout::Disclosure`]
+/// whose toggle requests an edit-tooltip height re-fit, so newly shown (or
+/// hidden) widgets resize the window instead of only scrolling.
 pub(crate) fn tip_advanced(ui: &mut egui::Ui, add_contents: impl FnOnce(&mut egui::Ui)) {
-    let id = ui.make_persistent_id(ADVANCED_ID_SALT);
-    let response = crate::layout::advanced_section(ui, ADVANCED_ID_SALT, add_contents);
-    // `changed` is set when the open state toggles (click or `.open(…)`).
-    let open =
-        egui::collapsing_header::CollapsingState::load_with_default_open(ui.ctx(), id, false)
-            .is_open();
+    let response = crate::layout::Disclosure::advanced(ADVANCED_ID_SALT)
+        .snap()
+        .show(ui, add_contents);
     if response.header_response.changed() {
-        // Snap the open animation so body height is final next frame (otherwise
-        // auto-fit chases a tween and can settle too early).
-        let _ = ui.ctx().animate_bool_with_time(id, open, 0.0);
         ui.ctx()
             .data_mut(|d| d.insert_temp(edit_tip_refit_id(), true));
         ui.ctx().request_repaint();
