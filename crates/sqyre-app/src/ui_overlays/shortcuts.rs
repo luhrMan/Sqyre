@@ -14,6 +14,7 @@ pub fn handle_shortcuts(app: &mut SqyreApp, ui: &mut egui::Ui) {
     if sqyre_ui::layout::modal_open(ui.ctx()) {
         return;
     }
+    // Checked directly too: a prompt opened this frame is not modal until the next.
     let recording =
         app.hotkey_record.is_open() || app.key_record.is_open() || app.macro_record.is_open();
     if !recording {
@@ -34,12 +35,7 @@ pub fn handle_shortcuts(app: &mut SqyreApp, ui: &mut egui::Ui) {
     }
 
     let running = app.run_session.state.running.load(Ordering::SeqCst);
-    if !app.tree.tooltip.is_editing()
-        && !app.hotkey_record.is_open()
-        && !app.key_record.is_open()
-        && !app.macro_record.is_open()
-        && !ui.ctx().text_edit_focused()
-    {
+    if !recording && !app.tree.tooltip.is_editing() && !ui.ctx().text_edit_focused() {
         let (copy, cut, paste, undo, redo, add_action, nudge_up, nudge_down) =
             ui.ctx().input_mut(|i| {
                 let mut copy = false;

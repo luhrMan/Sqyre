@@ -1,6 +1,6 @@
 //! Macro hotkey record dialog.
 
-use crate::record::chord::{poll_waiting_release, record_modal};
+use crate::record::chord::{Capture, ChordRecord};
 use crate::record::target::ChordRecordTarget;
 use crate::widgets::dismiss_row;
 use egui;
@@ -9,21 +9,18 @@ use web_time::{Duration, Instant};
 
 const STABLE_FOR: Duration = Duration::from_secs(1);
 
-#[derive(Debug, Clone, Default)]
-pub enum HotkeyRecordUi {
-    #[default]
-    Closed,
-    /// Collecting a stable chord.
-    Recording {
-        last_chord: Vec<String>,
-        stable_since: Option<Instant>,
-        target: ChordRecordTarget,
-    },
-    /// Saved; wait for release before resuming macro hotkeys.
-    WaitingRelease { chord: Vec<String> },
+/// Records a chord once it stays unchanged for [`STABLE_FOR`].
+pub type HotkeyRecordUi = ChordRecord<HotkeyCapture>;
+
+/// The chord being held and where it lands.
+#[derive(Debug, Clone)]
+pub struct HotkeyCapture {
+    last_chord: Vec<String>,
+    stable_since: Option<Instant>,
+    target: ChordRecordTarget,
 }
 
-impl HotkeyRecordUi {
+impl ChordRecord<HotkeyCapture> {
     /// Record for Pause / Navigate Key drafts, or the selected macro hotkey.
     pub fn open(&mut self, macro_hotkeys: &MacroHotkeyBridge) {
         self.open_for(macro_hotkeys, ChordRecordTarget::Inferred);
@@ -35,108 +32,63 @@ impl HotkeyRecordUi {
         macro_hotkeys: &MacroHotkeyBridge,
         target: ChordRecordTarget,
     ) {
-        if !matches!(self, Self::Closed) {
-            return;
-        }
-        macro_hotkeys.suspend();
-        *self = Self::Recording {
-            last_chord: Vec::new(),
-            stable_since: None,
-            target,
-        };
+        self.start(
+            macro_hotkeys,
+            HotkeyCapture {
+                last_chord: Vec::new(),
+                stable_since: None,
+                target,
+            },
+        );
     }
 
-    pub fn is_open(&self) -> bool {
-        !matches!(self, Self::Closed)
-    }
-
-    /// Draw modal; returns recorded chord + destination once when stable duration elapses.
+    /// Draw the prompt; returns the chord + destination once it held still
+    /// for [`STABLE_FOR`].
     pub fn show(
         &mut self,
         ctx: &egui::Context,
         macro_hotkeys: &MacroHotkeyBridge,
     ) -> Option<(Vec<String>, ChordRecordTarget)> {
-        match self {
-            Self::Closed => None,
-            Self::WaitingRelease { chord, .. } => {
-                if poll_waiting_release(
-                    ctx,
-                    macro_hotkeys,
-                    chord,
-                    "Record hotkey",
-                    "Release the hotkey to finish…",
-                ) {
-                    *self = Self::Closed;
+        self.show_with(
+            ctx,
+            macro_hotkeys,
+            "Record hotkey",
+            "Release the hotkey to finish…",
+            |rec, ui, pressed| {
+                if pressed != rec.last_chord {
+                    rec.stable_since = (!pressed.is_empty()).then(Instant::now);
+                    rec.last_chord = pressed;
                 }
-                None
-            }
-            Self::Recording {
-                last_chord,
-                stable_since,
-                target,
-            } => {
-                let pressed = macro_hotkeys.pressed_keys();
-                if pressed != *last_chord {
-                    *last_chord = pressed.clone();
-                    *stable_since = if pressed.is_empty() {
-                        None
-                    } else {
-                        Some(Instant::now())
-                    };
-                }
+                let held = rec.stable_since.map_or(Duration::ZERO, |s| s.elapsed());
+                let progress = (held.as_secs_f32() / STABLE_FOR.as_secs_f32()).min(1.0);
 
-                let progress = if let Some(since) = *stable_since {
-                    (since.elapsed().as_secs_f32() / STABLE_FOR.as_secs_f32()).min(1.0)
+                ui.label(
+                    "Hold your hotkey. When it stays unchanged for 1 second, it will be saved.\nUse Cancel to dismiss (Esc when no keys are held).",
+                );
+                crate::layout::section_separator(ui);
+                ui.monospace(if rec.last_chord.is_empty() {
+                    "(no keys)".to_string()
                 } else {
-                    0.0
-                };
-
-                let ready = stable_since
-                    .map(|s| s.elapsed() >= STABLE_FOR && !last_chord.is_empty())
-                    .unwrap_or(false);
-
-                // Esc dismisses only while no keys are held (Esc may join the chord).
-                let esc_dismisses = last_chord.is_empty();
-                let mut cancel = false;
-                record_modal(ctx, "Record hotkey", |ui| {
-                    ui.label(
-                        "Hold your hotkey. When it stays unchanged for 1 second, it will be saved.\nUse Cancel to dismiss (Esc when no keys are held).",
-                    );
-                    crate::layout::section_separator(ui);
-                    let display = if last_chord.is_empty() {
-                        "(no keys)".to_string()
-                    } else {
-                        format_hotkey(last_chord)
-                    };
-                    ui.monospace(display);
-                    ui.add(
-                        egui::ProgressBar::new(progress)
-                            .desired_width(280.0)
-                            .show_percentage(),
-                    );
-                    cancel = dismiss_row(ui, esc_dismisses);
+                    format_hotkey(&rec.last_chord)
                 });
-
-                if cancel {
-                    macro_hotkeys.resume();
-                    *self = Self::Closed;
-                    return None;
+                ui.add(
+                    egui::ProgressBar::new(progress)
+                        .desired_width(280.0)
+                        .show_percentage(),
+                );
+                // Esc dismisses only while no keys are held (Esc may join the chord).
+                if dismiss_row(ui, rec.last_chord.is_empty()) {
+                    Capture::Cancel
+                } else if rec.stable_since.is_some() && held >= STABLE_FOR {
+                    Capture::Done {
+                        chord: rec.last_chord.clone(),
+                        out: (rec.last_chord.clone(), rec.target),
+                    }
+                } else {
+                    Capture::Waiting
                 }
-
-                if ready {
-                    let keys = last_chord.clone();
-                    let target = *target;
-                    *self = Self::WaitingRelease {
-                        chord: keys.clone(),
-                    };
-                    ctx.request_repaint();
-                    return Some((keys, target));
-                }
-
-                ctx.request_repaint_after(Duration::from_millis(16));
-                None
-            }
-        }
+            },
+        )
     }
 }
 

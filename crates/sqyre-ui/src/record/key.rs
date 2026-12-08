@@ -1,44 +1,19 @@
 //! Single-key record dialog.
 
-use crate::record::chord::{poll_waiting_release, record_modal};
+use crate::record::chord::{Capture, ChordRecord};
 use crate::widgets::dismiss_row;
 use egui;
 use sqyre_hotkeys::MacroHotkeyBridge;
-use std::time::Duration;
 
-#[derive(Debug, Clone, Default)]
-pub enum KeyRecordUi {
-    #[default]
-    Closed,
-    /// Waiting for the first key press.
-    Recording,
-    /// Saved; wait for release before resuming macro hotkeys.
-    WaitingRelease { key: String },
-}
+/// Records one key; the first key pressed is saved.
+pub type KeyRecordUi = ChordRecord<()>;
 
-impl KeyRecordUi {
+impl ChordRecord<()> {
     pub fn open(&mut self, macro_hotkeys: &MacroHotkeyBridge) {
-        if !matches!(self, Self::Closed) {
-            return;
-        }
-        macro_hotkeys.suspend();
-        *self = Self::Recording;
+        self.start(macro_hotkeys, ());
     }
 
-    pub fn is_open(&self) -> bool {
-        !matches!(self, Self::Closed)
-    }
-
-    /// Cancel a recording that has not captured a key yet (resumes macro
-    /// hotkeys). A captured key still waits for its release.
-    pub fn cancel(&mut self, macro_hotkeys: &MacroHotkeyBridge) {
-        if matches!(self, Self::Recording) {
-            macro_hotkeys.resume();
-            *self = Self::Closed;
-        }
-    }
-
-    /// Draw modal; returns the recorded key once when the first key is pressed.
+    /// Draw the prompt; returns the recorded key once, when it is pressed.
     ///
     /// Escape is a recordable key. Use Cancel to dismiss without saving.
     pub fn show(
@@ -46,52 +21,30 @@ impl KeyRecordUi {
         ctx: &egui::Context,
         macro_hotkeys: &MacroHotkeyBridge,
     ) -> Option<String> {
-        match self {
-            Self::Closed => None,
-            Self::WaitingRelease { key } => {
-                let chord = [key.clone()];
-                if poll_waiting_release(
-                    ctx,
-                    macro_hotkeys,
-                    &chord,
-                    "Record key",
-                    "Release the key to finish…",
-                ) {
-                    *self = Self::Closed;
+        self.show_with(
+            ctx,
+            macro_hotkeys,
+            "Record key",
+            "Release the key to finish…",
+            |(), ui, pressed| {
+                ui.label(
+                    "Press the key you want to use.\nThe first key you press is saved.\nUse Cancel to dismiss without saving.",
+                );
+                crate::layout::section_separator(ui);
+                ui.monospace("(no key)");
+                // Escape is recordable — button only (no Esc dismiss).
+                if dismiss_row(ui, false) {
+                    Capture::Cancel
+                } else if let Some(key) = pressed.into_iter().next() {
+                    Capture::Done {
+                        chord: vec![key.clone()],
+                        out: key,
+                    }
+                } else {
+                    Capture::Waiting
                 }
-                None
-            }
-            Self::Recording => {
-                let pressed = macro_hotkeys.pressed_keys();
-                let captured = pressed.first().cloned();
-
-                let mut cancel = false;
-                record_modal(ctx, "Record key", |ui| {
-                    ui.label(
-                        "Press the key you want to use.\nThe first key you press is saved.\nUse Cancel to dismiss without saving.",
-                    );
-                    crate::layout::section_separator(ui);
-                    ui.monospace("(no key)");
-                    // Escape is recordable — button only (no Esc dismiss).
-                    cancel = dismiss_row(ui, false);
-                });
-
-                if cancel {
-                    macro_hotkeys.resume();
-                    *self = Self::Closed;
-                    return None;
-                }
-
-                if let Some(key) = captured {
-                    *self = Self::WaitingRelease { key: key.clone() };
-                    ctx.request_repaint();
-                    return Some(key);
-                }
-
-                ctx.request_repaint_after(Duration::from_millis(16));
-                None
-            }
-        }
+            },
+        )
     }
 }
 
