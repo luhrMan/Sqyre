@@ -1,6 +1,7 @@
 //! Enforce the Example Map contract (docs/examples/README.md):
 //! every `Test: path::fn` citation must point at a real `fn` in a real file,
-//! and every bullet under an `## Examples` heading must carry one.
+//! every bullet under an `## Examples` heading must carry one, and every
+//! backticked Rust name in a map must still exist under `crates/`.
 //!
 //! Citation form: `` `Test: <repo-relative-path>::<fn-name>` ``. `::` inside a
 //! test path (`...::tests::name`, `...::tests::sub::name`) is tolerated; the
@@ -161,6 +162,103 @@ fn every_example_cites_a_test() {
     assert!(
         problems.is_empty(),
         "Example Map examples without a `Test:` citation:\n{}",
+        problems.join("\n")
+    );
+}
+
+/// Every identifier-like word in the workspace's Rust sources.
+fn rust_words(dir: &Path, out: &mut std::collections::HashSet<String>) {
+    for entry in fs::read_dir(dir).expect("read_dir").flatten() {
+        let path = entry.path();
+        if path.is_dir() {
+            rust_words(&path, out);
+        } else if path.extension().is_some_and(|ext| ext == "rs") {
+            let source = fs::read_to_string(&path).expect("read rust source");
+            out.extend(
+                source
+                    .split(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))
+                    .filter(|word| !word.is_empty())
+                    .map(str::to_owned),
+            );
+        }
+    }
+}
+
+/// The last path segment of a backticked span that names code: a Rust path
+/// (`a::B`, `snake_case`, `CamelCase`, optionally ending in a `*` wildcard).
+/// Prose, keys, chords and sample values (`{var}`, `ctrl+a`, `Delete`) are not
+/// code names and yield `None`.
+fn code_name(span: &str) -> Option<&str> {
+    let ident = |s: &str| {
+        let mut chars = s.chars();
+        chars
+            .next()
+            .is_some_and(|c| c.is_ascii_alphabetic() || c == '_')
+            && chars.all(|c| c.is_ascii_alphanumeric() || c == '_')
+    };
+    let segments: Vec<&str> = span.split("::").collect();
+    let last = *segments.last()?;
+    let last_ident = last.strip_suffix('*').unwrap_or(last);
+    if !segments[..segments.len() - 1].iter().all(|s| ident(s)) || !ident(last_ident) {
+        return None;
+    }
+    let camel = last_ident
+        .chars()
+        .zip(last_ident.chars().skip(1))
+        .any(|(a, b)| a.is_ascii_lowercase() && b.is_ascii_uppercase());
+    (segments.len() > 1 || last_ident.contains('_') || camel).then_some(last)
+}
+
+#[test]
+fn code_name_picks_rust_paths_only() {
+    assert_eq!(code_name("layout::ListView"), Some("ListView"));
+    assert_eq!(code_name("search_row"), Some("search_row"));
+    assert_eq!(code_name("RADIUS_*"), Some("RADIUS_*"));
+    assert_eq!(code_name("CommandKind"), Some("CommandKind"));
+    for prose in [
+        "{var}",
+        "ctrl+a",
+        "Delete",
+        "General~Monitor 1",
+        "h::",
+        "-",
+        "+N",
+    ] {
+        assert_eq!(code_name(prose), None, "{prose}");
+    }
+}
+
+#[test]
+fn every_code_name_in_a_map_exists() {
+    let root = repo_root();
+    let mut words = std::collections::HashSet::new();
+    rust_words(&root.join("crates"), &mut words);
+    let mut files = Vec::new();
+    collect_markdown(&root.join("docs/examples"), &mut files);
+    let mut problems = Vec::new();
+    for file in &files {
+        let text = fs::read_to_string(file).expect("read markdown");
+        for (lineno, line) in text.lines().enumerate() {
+            for span in line.split('`').skip(1).step_by(2) {
+                if span.starts_with("Test: ") {
+                    continue;
+                }
+                let Some(name) = code_name(span) else {
+                    continue;
+                };
+                let found = match name.strip_suffix('*') {
+                    Some(prefix) => words.iter().any(|w| w.starts_with(prefix)),
+                    None => words.contains(name),
+                };
+                if !found {
+                    problems.push(format!("{}:{}: `{span}`", file.display(), lineno + 1));
+                }
+            }
+        }
+    }
+    assert!(
+        problems.is_empty(),
+        "Example Maps name code that is not in crates/:\n{}",
         problems.join("\n")
     );
 }
