@@ -50,11 +50,8 @@ pub(super) fn paint_coord_preview(
         return;
     }
     let mut force = false;
-    ui.horizontal(|ui| {
-        ui.strong("Preview");
-        if ui.add(crate::widgets::Button::refresh("Refresh")).clicked() {
-            force = true;
-        }
+    crate::layout::Section::sub("Preview").header_with(ui, |ui| {
+        force = ui.add(crate::widgets::Button::refresh("Refresh")).clicked();
     });
     previews.paint_for_coordinate_ref(ui, catalog, coord, kind, force, true);
 }

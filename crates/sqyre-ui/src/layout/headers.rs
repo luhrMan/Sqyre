@@ -162,23 +162,6 @@ impl<'a> Section<'a> {
     }
 }
 
-/// Title with a weak `(count)` right after it. Returns the title response.
-///
-/// Sized to its text so content-sized sections (framed tips, cards) do not
-/// stretch to full width.
-pub(crate) fn title_with_count(
-    ui: &mut egui::Ui,
-    title: impl Into<egui::WidgetText>,
-    count: usize,
-) -> egui::Response {
-    ui.horizontal(|ui| {
-        let resp = ui.add(egui::Label::new(title).selectable(false));
-        count_suffix(ui, count);
-        resp
-    })
-    .inner
-}
-
 /// Whether anything was already laid out in `ui` above the cursor.
 fn preceded(ui: &egui::Ui) -> bool {
     ui.cursor().min.y > ui.max_rect().min.y + 0.5

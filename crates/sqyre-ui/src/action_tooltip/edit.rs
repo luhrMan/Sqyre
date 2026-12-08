@@ -580,7 +580,9 @@ fn targets_editor(
             .ctx()
             .data(|d| d.get_temp::<String>(draft_id))
             .unwrap_or_default();
-        help::tip(ui.strong("Tag priority"), h::IS_TAG_PRIORITY);
+        crate::layout::Section::sub("Tag priority")
+            .tip(h::IS_TAG_PRIORITY)
+            .header(ui);
         let program_icons = icons.program_name_icons(ui.ctx(), catalog);
         let edit = crate::widgets::tag_chip_editor(
             ui,

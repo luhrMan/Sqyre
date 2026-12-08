@@ -290,11 +290,9 @@ pub(crate) fn paint_image_search_inclusion(
     );
 
     if !inc.target_tags.is_empty() {
-        crate::layout::title_with_count(
-            ui,
-            crate::text::caption_heading("Tags"),
-            inc.target_tags.len(),
-        );
+        crate::layout::Section::sub("Tags")
+            .count(inc.target_tags.len())
+            .header(ui);
         let groups = image_search_tip_tag_groups(
             catalog,
             inc.target_tags,
@@ -353,7 +351,9 @@ pub(crate) fn paint_image_search_inclusion(
         return;
     }
 
-    crate::layout::title_with_count(ui, crate::text::caption_heading("Items"), display.len());
+    crate::layout::Section::sub("Items")
+        .count(display.len())
+        .header(ui);
     crate::pickers::paint_even_icon_grid(
         ui,
         catalog,

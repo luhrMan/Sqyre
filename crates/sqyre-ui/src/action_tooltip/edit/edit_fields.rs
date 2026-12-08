@@ -689,9 +689,6 @@ pub(super) fn list_columns_editor(
     let row_ids = crate::layout::stable_row_ids(ui, "foreach_sources", sources.len());
     for (i, col) in sources.iter_mut().enumerate() {
         ui.push_id(row_ids[i], |ui| {
-            if i > 0 {
-                crate::layout::section_separator(ui);
-            }
             let frame = theme::section_frame(ui).show(ui, |ui| {
                 var_ref_field(
                     ui,
@@ -744,9 +741,6 @@ pub(super) fn prompt_questions_editor(
     let row_ids = crate::layout::stable_row_ids(ui, "prompt_questions", questions.len());
     for (i, q) in questions.iter_mut().enumerate() {
         ui.push_id(row_ids[i], |ui| {
-            if i > 0 {
-                crate::layout::section_separator(ui);
-            }
             let frame = theme::section_frame(ui).show(ui, |ui| {
                 crate::widgets::text_field(
                     ui,
@@ -798,9 +792,6 @@ pub(super) fn assignments_editor(
     let row_ids = crate::layout::stable_row_ids(ui, "assignments", assignments.len());
     for (i, a) in assignments.iter_mut().enumerate() {
         ui.push_id(row_ids[i], |ui| {
-            if i > 0 {
-                crate::layout::section_separator(ui);
-            }
             let frame = theme::section_frame(ui).show(ui, |ui| {
                 crate::vars::pills::var_name_text_edit(
                     ui,
