@@ -45,8 +45,6 @@ Keys go to the live top surface, and inside it to the field the user expects: a 
   `Test: crates/sqyre-app/src/app_shell/mod.rs::escape_leaves_settings_and_data_editor_for_the_macro_page`
 - the one where Esc is pressed in Add Action with an empty filter → the picker closes  
   `Test: crates/sqyre-ui/src/add_action.rs::escape_on_an_empty_filter_and_close_button_close_the_picker`
-- the one where a single-verb confirm row receives Esc → it cancels  
-  `Test: crates/sqyre-ui/src/widgets/button_rows.rs::confirm_cancel_row_enter_confirms_and_escape_cancels`
 - the one where Ctrl+K, zoom, or Ctrl+A is pressed with a recorder open → the palette stays closed, scale is unchanged, Add Action stays closed, and clipboard / undo do not touch the tree; the same chords fire when every recorder is closed  
   `Test: crates/sqyre-app/src/ui_overlays/shortcuts.rs::shortcuts_do_not_fire_while_recorders_open`
 - the one where the macro tree would own Delete, then a recorder opens → Delete is no longer owned  
