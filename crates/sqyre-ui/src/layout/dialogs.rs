@@ -483,6 +483,7 @@ pub(crate) fn show_floater(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::widgets::test_util::key_down;
     use egui::{Event, Key, Modifiers, RawInput};
 
     #[test]
@@ -540,13 +541,7 @@ mod tests {
             assert_eq!(frame(&ctx, RawInput::default()), (false, false));
         }
         let mut esc = RawInput::default();
-        esc.events.push(Event::Key {
-            key: Key::Escape,
-            physical_key: None,
-            pressed: true,
-            repeat: false,
-            modifiers: Modifiers::NONE,
-        });
+        esc.events.push(key_down(Key::Escape));
         assert_eq!(frame(&ctx, esc), (false, true));
     }
 

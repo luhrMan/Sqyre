@@ -384,6 +384,7 @@ fn marker_scale(content: egui::Rect, marker: PreviewMarker) -> (f32, f32) {
 mod tests {
     use super::*;
     use crate::preview_tooltip::LITERAL_COORDS_MSG;
+    use crate::widgets::test_util::primary_button;
     use crate::widgets::test_util::text_on_screen;
     use egui::{ColorImage, TextureOptions};
 
@@ -524,7 +525,7 @@ mod tests {
         })
         .drop_without_applying_deltas();
 
-        let press = pointer_button(center, true);
+        let press = primary_button(center, true);
         ctx.run_ui(
             input(screen, 0.2, vec![egui::Event::PointerMoved(center), press]),
             |ui| {
@@ -547,7 +548,7 @@ mod tests {
             input(
                 screen,
                 0.6,
-                vec![pointer_button(center, false), egui::Event::PointerGone],
+                vec![primary_button(center, false), egui::Event::PointerGone],
             ),
             |ui| {
                 let _ = cache.paint_point_panel(ui, None, None, false, &mut view);
@@ -566,15 +567,6 @@ mod tests {
         let stay_ok = text_on_screen(&stay.shapes, screen, LITERAL_COORDS_MSG);
         stay.drop_without_applying_deltas();
         assert!(stay_ok, "the preview error disappeared after the tap");
-    }
-
-    fn pointer_button(pos: egui::Pos2, pressed: bool) -> egui::Event {
-        egui::Event::PointerButton {
-            pos,
-            button: egui::PointerButton::Primary,
-            pressed,
-            modifiers: egui::Modifiers::NONE,
-        }
     }
 
     /// Tip bodies live in vertical-only scroll areas that never clip the X axis.

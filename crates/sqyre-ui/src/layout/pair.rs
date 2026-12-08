@@ -309,6 +309,7 @@ fn vline_between(ui: &egui::Ui, left: egui::Rect, right: egui::Rect, stroke: Str
 mod tests {
     use super::*;
     use crate::widgets::test_util::has_text;
+    use crate::widgets::test_util::primary_button;
 
     fn run(
         ctx: &egui::Context,
@@ -498,24 +499,6 @@ mod tests {
             .unwrap_or(egui::Rect::NOTHING)
     }
 
-    fn press(pos: egui::Pos2) -> egui::Event {
-        egui::Event::PointerButton {
-            pos,
-            button: egui::PointerButton::Primary,
-            pressed: true,
-            modifiers: egui::Modifiers::NONE,
-        }
-    }
-
-    fn release(pos: egui::Pos2) -> egui::Event {
-        egui::Event::PointerButton {
-            pos,
-            button: egui::PointerButton::Primary,
-            pressed: false,
-            modifiers: egui::Modifiers::NONE,
-        }
-    }
-
     /// Settle layout, then primary-press `glyph` and return whether `focused` became true.
     fn focus_after_icon_press(
         glyph: &str,
@@ -546,7 +529,7 @@ mod tests {
             egui::RawInput {
                 screen_rect: Some(screen),
                 time: Some(0.3),
-                events: vec![press(icon.center())],
+                events: vec![primary_button(icon.center(), true)],
                 ..Default::default()
             },
             |ui| paint(ui, &mut focused),
@@ -571,7 +554,7 @@ mod tests {
             egui::RawInput {
                 screen_rect: Some(screen),
                 time: Some(0.45),
-                events: vec![release(icon.center())],
+                events: vec![primary_button(icon.center(), false)],
                 ..Default::default()
             },
             |ui| paint(ui, &mut focused),
@@ -668,7 +651,7 @@ mod tests {
             egui::RawInput {
                 screen_rect: Some(screen),
                 time: Some(0.3),
-                events: vec![press(pick_rect.center())],
+                events: vec![primary_button(pick_rect.center(), true)],
                 ..Default::default()
             },
             |ui| {
@@ -697,7 +680,7 @@ mod tests {
             egui::RawInput {
                 screen_rect: Some(screen),
                 time: Some(0.4),
-                events: vec![release(pick_rect.center())],
+                events: vec![primary_button(pick_rect.center(), false)],
                 ..Default::default()
             },
             |ui| {
@@ -767,7 +750,7 @@ mod tests {
             egui::RawInput {
                 screen_rect: Some(screen),
                 time: Some(0.3),
-                events: vec![press(tag_icon.center())],
+                events: vec![primary_button(tag_icon.center(), true)],
                 ..Default::default()
             },
             |ui| {
@@ -841,7 +824,7 @@ mod tests {
             egui::RawInput {
                 screen_rect: Some(screen),
                 time: Some(0.3),
-                events: vec![press(trail.center())],
+                events: vec![primary_button(trail.center(), true)],
                 ..Default::default()
             },
             |ui| {
@@ -873,12 +856,7 @@ mod tests {
             egui::RawInput {
                 screen_rect: Some(screen),
                 time: Some(0.4),
-                events: vec![egui::Event::PointerButton {
-                    pos: trail.center(),
-                    button: egui::PointerButton::Primary,
-                    pressed: false,
-                    modifiers: egui::Modifiers::NONE,
-                }],
+                events: vec![primary_button(trail.center(), false)],
                 ..Default::default()
             },
             |ui| {
@@ -935,9 +913,9 @@ mod tests {
         assert!(icon.is_positive(), "missing combo icon");
         let point = icon.center();
         for (time, events) in [
-            (0.3, vec![press(point)]),
+            (0.3, vec![primary_button(point, true)]),
             (0.35, vec![]),
-            (0.45, vec![release(point)]),
+            (0.45, vec![primary_button(point, false)]),
             (0.55, vec![]),
         ] {
             let out = run(
@@ -1008,9 +986,9 @@ mod tests {
         assert!(icon.is_positive(), "missing tag icon");
         let point = icon.center();
         for (time, events) in [
-            (0.3, vec![press(point)]),
+            (0.3, vec![primary_button(point, true)]),
             (0.35, vec![]),
-            (0.45, vec![release(point)]),
+            (0.45, vec![primary_button(point, false)]),
             (0.55, vec![]),
         ] {
             let out = run(

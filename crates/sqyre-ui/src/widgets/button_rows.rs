@@ -191,7 +191,8 @@ pub(crate) fn dismiss_row(ui: &mut egui::Ui, esc_dismisses: bool) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use egui::{Event, Key, Modifiers, RawInput};
+    use crate::widgets::test_util::key_down;
+    use egui::{Key, RawInput};
 
     #[test]
     fn confirm_row_right_aligns_without_inflating_width() {
@@ -237,13 +238,7 @@ mod tests {
         .drop_without_applying_deltas();
 
         let mut escape = RawInput::default();
-        escape.events.push(Event::Key {
-            key: Key::Escape,
-            physical_key: None,
-            pressed: true,
-            repeat: false,
-            modifiers: Modifiers::NONE,
-        });
+        escape.events.push(key_down(Key::Escape));
         ctx.run_ui(escape, |ui| {
             assert_eq!(
                 confirm_cancel_row(ui, "Continue", true),
@@ -322,13 +317,7 @@ mod tests {
         .drop_without_applying_deltas();
 
         let mut esc = RawInput::default();
-        esc.events.push(Event::Key {
-            key: Key::Escape,
-            physical_key: None,
-            pressed: true,
-            repeat: false,
-            modifiers: Modifiers::NONE,
-        });
+        esc.events.push(key_down(Key::Escape));
         ctx.run_ui(esc, |ui| {
             assert_eq!(save_row(ui, true), ConfirmCancel::Cancel);
         })
@@ -437,13 +426,7 @@ mod tests {
 
     fn enter_press() -> RawInput {
         let mut input = RawInput::default();
-        input.events.push(Event::Key {
-            key: Key::Enter,
-            physical_key: None,
-            pressed: true,
-            repeat: false,
-            modifiers: Modifiers::NONE,
-        });
+        input.events.push(key_down(Key::Enter));
         input
     }
 }

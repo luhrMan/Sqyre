@@ -601,6 +601,7 @@ pub(crate) fn paint_steppers(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::widgets::test_util::primary_button;
     use egui_kittest::kittest::Queryable;
 
     fn pointer_click<T: 'static>(harness: &mut egui_kittest::Harness<'_, T>, at: egui::Pos2) {
@@ -670,12 +671,7 @@ mod tests {
         h.hover_at(inc);
         h.run_steps(2);
         // Press, no release.
-        h.input_mut().events.push(egui::Event::PointerButton {
-            pos: inc,
-            button: egui::PointerButton::Primary,
-            pressed: true,
-            modifiers: Modifiers::NONE,
-        });
+        h.input_mut().events.push(primary_button(inc, true));
         h.input_mut().time = Some(0.0);
         h.run_steps(1);
         assert_eq!(*h.state(), 6, "press steps once");
@@ -707,12 +703,7 @@ mod tests {
         assert_eq!(*h.state(), 61, "repeats must keep accelerating");
         // Release is not another step.
         h.input_mut().time = Some(1.3);
-        h.input_mut().events.push(egui::Event::PointerButton {
-            pos: inc,
-            button: egui::PointerButton::Primary,
-            pressed: false,
-            modifiers: Modifiers::NONE,
-        });
+        h.input_mut().events.push(primary_button(inc, false));
         h.run_steps(2);
         assert_eq!(*h.state(), 61);
     }
@@ -737,12 +728,7 @@ mod tests {
         let outside = egui::pos2(0.0, 0.0);
         h.hover_at(inc);
         h.run_steps(2);
-        h.input_mut().events.push(egui::Event::PointerButton {
-            pos: inc,
-            button: egui::PointerButton::Primary,
-            pressed: true,
-            modifiers: Modifiers::NONE,
-        });
+        h.input_mut().events.push(primary_button(inc, true));
         h.input_mut().time = Some(0.0);
         h.run_steps(1);
         assert_eq!(*h.state(), 6, "press steps once");
@@ -773,12 +759,7 @@ mod tests {
             "one interval after re-entering must fire exactly one tick"
         );
 
-        h.input_mut().events.push(egui::Event::PointerButton {
-            pos: inc,
-            button: egui::PointerButton::Primary,
-            pressed: false,
-            modifiers: Modifiers::NONE,
-        });
+        h.input_mut().events.push(primary_button(inc, false));
         h.input_mut().time = Some(1.3);
         h.run_steps(2);
         assert_eq!(*h.state(), 7, "release must not fire another step");
@@ -791,12 +772,7 @@ mod tests {
         let inc = h.get_by_label("Increment").rect().center();
         h.hover_at(inc);
         h.run_steps(2);
-        h.input_mut().events.push(egui::Event::PointerButton {
-            pos: inc,
-            button: egui::PointerButton::Primary,
-            pressed: true,
-            modifiers: Modifiers::NONE,
-        });
+        h.input_mut().events.push(primary_button(inc, true));
         h.input_mut().time = Some(0.0);
         h.run_steps(1);
         assert_eq!(*h.state(), 6, "the press should take exactly one step");
@@ -820,12 +796,7 @@ mod tests {
         assert!(h.ctx.input(|i| i.pointer.primary_down()));
 
         let outside = inc + egui::vec2(200.0, 0.0);
-        h.input_mut().events.push(egui::Event::PointerButton {
-            pos: outside,
-            button: egui::PointerButton::Primary,
-            pressed: false,
-            modifiers: Modifiers::NONE,
-        });
+        h.input_mut().events.push(primary_button(outside, false));
         time += dt;
         h.input_mut().time = Some(time);
         h.run_steps(2);

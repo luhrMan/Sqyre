@@ -146,6 +146,7 @@ pub(crate) fn menu_item_danger(ui: &mut egui::Ui, label: &str, enabled: bool) ->
 mod tests {
     use super::*;
     use crate::widgets::parent_popup;
+    use crate::widgets::test_util::primary_button;
 
     fn row_rect() -> egui::Rect {
         egui::Rect::from_min_size(egui::pos2(20.0, 20.0), egui::vec2(200.0, 40.0))
@@ -191,12 +192,7 @@ mod tests {
     fn touch_down(harness: &mut egui_kittest::Harness<'_, bool>, pos: egui::Pos2) {
         let input = harness.input_mut();
         input.events.push(egui::Event::PointerMoved(pos));
-        input.events.push(egui::Event::PointerButton {
-            pos,
-            button: egui::PointerButton::Primary,
-            pressed: true,
-            modifiers: egui::Modifiers::NONE,
-        });
+        input.events.push(primary_button(pos, true));
         input.events.push(egui::Event::Touch {
             device_id: egui::TouchDeviceId(0),
             id: egui::TouchId(0),

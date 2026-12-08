@@ -201,6 +201,7 @@ impl EditorPrompts {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::widgets::test_util::key_down;
 
     #[test]
     fn any_open_tracks_each_prompt() {
@@ -331,13 +332,7 @@ mod tests {
             predicted_dt: 0.05,
             ..Default::default()
         };
-        esc.events.push(egui::Event::Key {
-            key: egui::Key::Escape,
-            physical_key: None,
-            pressed: true,
-            repeat: false,
-            modifiers: egui::Modifiers::NONE,
-        });
+        esc.events.push(key_down(egui::Key::Escape));
         let out = ctx.run_ui(esc, |ui| {
             let _ = prompts.draw_confirm(
                 ui.ctx(),
@@ -401,13 +396,7 @@ mod tests {
             predicted_dt: 0.05,
             ..Default::default()
         };
-        enter.events.push(egui::Event::Key {
-            key: egui::Key::Enter,
-            physical_key: None,
-            pressed: true,
-            repeat: false,
-            modifiers: egui::Modifiers::NONE,
-        });
+        enter.events.push(key_down(egui::Key::Enter));
         let mut confirmed = None;
         let out = ctx.run_ui(enter, |ui| {
             confirmed = prompts.draw_confirm(

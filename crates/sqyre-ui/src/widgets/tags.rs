@@ -743,6 +743,7 @@ fn paint_locked_tags(ui: &mut egui::Ui, opts: &TagChipOptions<'_>, single_row: b
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::widgets::test_util::primary_button;
 
     #[test]
     fn completion_filters_and_excludes() {
@@ -1077,19 +1078,9 @@ mod tests {
             if let Some(pos) = click {
                 if frame == 1 {
                     events.push(egui::Event::PointerMoved(pos));
-                    events.push(egui::Event::PointerButton {
-                        pos,
-                        button: egui::PointerButton::Primary,
-                        pressed: true,
-                        modifiers: egui::Modifiers::NONE,
-                    });
+                    events.push(primary_button(pos, true));
                 } else if frame == 2 {
-                    events.push(egui::Event::PointerButton {
-                        pos,
-                        button: egui::PointerButton::Primary,
-                        pressed: false,
-                        modifiers: egui::Modifiers::NONE,
-                    });
+                    events.push(primary_button(pos, false));
                 }
             }
             let out = ctx.run_ui(

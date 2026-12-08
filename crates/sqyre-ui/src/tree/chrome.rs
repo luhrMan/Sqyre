@@ -636,6 +636,7 @@ mod tests {
     use crate::icons::cache::IconCache;
     use crate::vars::VarTheme;
     use crate::widgets::image_view;
+    use crate::widgets::test_util::primary_button;
     use egui_kittest::kittest::Queryable;
     use sqyre_domain::{ActionKind, CoordinateRef, KnownVariableNames, PressState, ScalarValue};
     use sqyre_persist::{CatalogView, ProgramCatalog};
@@ -897,12 +898,7 @@ mod tests {
          -> egui::CursorIcon {
             let mut events = vec![egui::Event::PointerMoved(pos)];
             if let Some(pressed) = press {
-                events.push(egui::Event::PointerButton {
-                    pos,
-                    button: egui::PointerButton::Primary,
-                    pressed,
-                    modifiers: egui::Modifiers::NONE,
-                });
+                events.push(primary_button(pos, pressed));
             }
             let input = egui::RawInput {
                 screen_rect: Some(screen),

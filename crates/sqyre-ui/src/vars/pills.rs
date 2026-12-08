@@ -578,6 +578,7 @@ mod tests {
     }
 
     use super::*;
+    use crate::widgets::test_util::primary_button;
     use sqyre_domain::known_variable_set;
 
     #[test]
@@ -716,18 +717,8 @@ mod tests {
                 screen_rect: Some(screen),
                 events: vec![
                     egui::Event::PointerMoved(left_center),
-                    egui::Event::PointerButton {
-                        pos: left_center,
-                        button: egui::PointerButton::Primary,
-                        pressed: true,
-                        modifiers: egui::Modifiers::default(),
-                    },
-                    egui::Event::PointerButton {
-                        pos: left_center,
-                        button: egui::PointerButton::Primary,
-                        pressed: false,
-                        modifiers: egui::Modifiers::default(),
-                    },
+                    primary_button(left_center, true),
+                    primary_button(left_center, false),
                 ],
                 ..Default::default()
             },

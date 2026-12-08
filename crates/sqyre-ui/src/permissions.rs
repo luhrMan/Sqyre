@@ -336,6 +336,7 @@ pub fn show_intro(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::widgets::test_util::key_down;
 
     const ITEMS: [IntroItem; 2] = [
         IntroItem {
@@ -395,13 +396,7 @@ mod tests {
     fn enter_confirms_the_intro() {
         let ctx = egui::Context::default();
         let mut input = egui::RawInput::default();
-        input.events.push(egui::Event::Key {
-            key: Key::Enter,
-            physical_key: None,
-            pressed: true,
-            repeat: false,
-            modifiers: Modifiers::NONE,
-        });
+        input.events.push(key_down(Key::Enter));
         let mut confirmed = false;
         ctx.run_ui(input, |ui| {
             confirmed = show_intro(ui.ctx(), &ITEMS, None, false);

@@ -465,6 +465,7 @@ pub(crate) fn unique_sorted(mut items: Vec<String>) -> Vec<String> {
 mod tests {
     use super::*;
     use crate::widgets::tags::{remove_tag, tag_completion_options, try_add_tag};
+    use crate::widgets::test_util::primary_button;
     use crate::widgets::test_util::{texts_containing, visible_text_rect};
     use sqyre_domain::Macro;
 
@@ -666,15 +667,7 @@ mod tests {
     }
 
     fn click(pos: egui::Pos2, pressed: bool) -> Vec<egui::Event> {
-        vec![
-            egui::Event::PointerMoved(pos),
-            egui::Event::PointerButton {
-                pos,
-                button: egui::PointerButton::Primary,
-                pressed,
-                modifiers: egui::Modifiers::NONE,
-            },
-        ]
+        vec![egui::Event::PointerMoved(pos), primary_button(pos, pressed)]
     }
 
     fn visible_text_width(output: &egui::FullOutput, needle: &str) -> f32 {

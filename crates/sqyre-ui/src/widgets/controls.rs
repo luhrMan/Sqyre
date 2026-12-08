@@ -507,6 +507,7 @@ pub(crate) fn press_state_toggle(
 mod tests {
     use super::*;
     use crate::widgets::test_util::text_on_screen;
+    use crate::widgets::test_util::{key_down, primary_button};
     use crate::widgets::IconToggle;
     use egui::{Event, RawInput};
     use sqyre_domain::{MouseButton, PressState};
@@ -607,7 +608,7 @@ mod tests {
             &ctx,
             screen,
             0.2,
-            vec![egui::Event::PointerMoved(icon), pointer_button(icon, true)],
+            vec![egui::Event::PointerMoved(icon), primary_button(icon, true)],
             |ui| {
                 let _ = status_icon(ui, Severity::Error, tip);
             },
@@ -625,7 +626,7 @@ mod tests {
             &ctx,
             screen,
             0.6,
-            vec![pointer_button(icon, false), egui::Event::PointerGone],
+            vec![primary_button(icon, false), egui::Event::PointerGone],
             |ui| {
                 let _ = status_icon(ui, Severity::Error, tip);
             },
@@ -636,15 +637,6 @@ mod tests {
             stay_ok,
             "the error icon message disappeared when the tap ended"
         );
-    }
-
-    fn pointer_button(pos: egui::Pos2, pressed: bool) -> Event {
-        Event::PointerButton {
-            pos,
-            button: egui::PointerButton::Primary,
-            pressed,
-            modifiers: Modifiers::NONE,
-        }
     }
 
     fn run_frame(
@@ -714,16 +706,6 @@ mod tests {
         assert!(info.enabled);
     }
 
-    fn key_press(key: Key) -> Event {
-        Event::Key {
-            key,
-            physical_key: None,
-            pressed: true,
-            repeat: false,
-            modifiers: Modifiers::NONE,
-        }
-    }
-
     /// Headless tests discard paint output; clear texture deltas so Drop does not panic (egui 0.36+).
     fn run_ui(ctx: &egui::Context, input: RawInput, add_contents: impl FnMut(&mut egui::Ui)) {
         ctx.run_ui(input, add_contents)
@@ -741,7 +723,7 @@ mod tests {
         });
 
         let mut input = RawInput::default();
-        input.events.push(key_press(Key::ArrowRight));
+        input.events.push(key_down(Key::ArrowRight));
         run_ui(&ctx, input, |ui| {
             let r = mouse_button_picker(ui, &mut button);
             assert!(r.has_focus(), "picker must keep focus for arrow cycling");
@@ -750,7 +732,7 @@ mod tests {
         assert_eq!(button, MouseButton::Right);
 
         let mut input = RawInput::default();
-        input.events.push(key_press(Key::ArrowLeft));
+        input.events.push(key_down(Key::ArrowLeft));
         run_ui(&ctx, input, |ui| {
             let r = mouse_button_picker(ui, &mut button);
             assert!(r.changed());
@@ -768,7 +750,7 @@ mod tests {
         });
 
         let mut input = RawInput::default();
-        input.events.push(key_press(Key::ArrowDown));
+        input.events.push(key_down(Key::ArrowDown));
         run_ui(&ctx, input, |ui| {
             let r = crate::widgets::press_state_toggle(ui, &mut state);
             assert!(r.has_focus());
@@ -777,7 +759,7 @@ mod tests {
         assert_eq!(state, PressState::Tap);
 
         let mut input = RawInput::default();
-        input.events.push(key_press(Key::ArrowDown));
+        input.events.push(key_down(Key::ArrowDown));
         run_ui(&ctx, input, |ui| {
             assert!(crate::widgets::press_state_toggle(ui, &mut state).changed());
         });

@@ -385,6 +385,7 @@ mod tests {
     use super::*;
     use crate::icons::cache::IconCache;
     use crate::preview_tooltip::PreviewTooltipCache;
+    use crate::widgets::test_util::key_down;
     use egui::RawInput;
     use sqyre_domain::{PromptQuestion, PromptQuestionKind};
     use sqyre_persist::ProgramCatalog;
@@ -491,13 +492,7 @@ mod tests {
             paint_frame(RawInput::default());
         }
         let esc = RawInput {
-            events: vec![egui::Event::Key {
-                key: egui::Key::Escape,
-                physical_key: None,
-                pressed: true,
-                repeat: false,
-                modifiers: egui::Modifiers::NONE,
-            }],
+            events: vec![key_down(egui::Key::Escape)],
             ..Default::default()
         };
         paint_frame(esc);

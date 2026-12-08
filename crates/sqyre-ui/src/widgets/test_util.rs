@@ -72,3 +72,24 @@ pub(crate) fn text_on_screen(
             visible.width() > 8.0 && visible.height() > 8.0
         })
 }
+
+/// Primary-button press (`pressed`) or release at `pos`, no modifiers.
+pub(crate) fn primary_button(pos: egui::Pos2, pressed: bool) -> egui::Event {
+    egui::Event::PointerButton {
+        pos,
+        button: egui::PointerButton::Primary,
+        pressed,
+        modifiers: egui::Modifiers::NONE,
+    }
+}
+
+/// Unmodified key-down for `key`.
+pub(crate) fn key_down(key: egui::Key) -> egui::Event {
+    egui::Event::Key {
+        key,
+        physical_key: None,
+        pressed: true,
+        repeat: false,
+        modifiers: egui::Modifiers::NONE,
+    }
+}

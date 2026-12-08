@@ -350,6 +350,7 @@ fn paint_running_program_row(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::widgets::test_util::primary_button;
 
     fn glyph_centers(output: &egui::FullOutput, glyph: &str) -> Vec<egui::Pos2> {
         output
@@ -468,15 +469,7 @@ mod tests {
         assert!(saw_tip, "folder tooltip did not show {path}");
         let (output, _) = paint_row(
             &ctx,
-            vec![
-                egui::Event::PointerMoved(pos),
-                egui::Event::PointerButton {
-                    pos,
-                    button: egui::PointerButton::Primary,
-                    pressed: true,
-                    modifiers: egui::Modifiers::NONE,
-                },
-            ],
+            vec![egui::Event::PointerMoved(pos), primary_button(pos, true)],
             None,
             path,
             "Cursor Agents",
@@ -485,15 +478,7 @@ mod tests {
         output.drop_without_applying_deltas();
         let (_, row) = paint_row(
             &ctx,
-            vec![
-                egui::Event::PointerMoved(pos),
-                egui::Event::PointerButton {
-                    pos,
-                    button: egui::PointerButton::Primary,
-                    pressed: false,
-                    modifiers: egui::Modifiers::NONE,
-                },
-            ],
+            vec![egui::Event::PointerMoved(pos), primary_button(pos, false)],
             None,
             path,
             "Cursor Agents",
@@ -512,15 +497,7 @@ mod tests {
         let pos = window[0];
         let (output, _) = paint_row(
             &ctx,
-            vec![
-                egui::Event::PointerMoved(pos),
-                egui::Event::PointerButton {
-                    pos,
-                    button: egui::PointerButton::Primary,
-                    pressed: true,
-                    modifiers: egui::Modifiers::NONE,
-                },
-            ],
+            vec![egui::Event::PointerMoved(pos), primary_button(pos, true)],
             None,
             "",
             "",
@@ -529,15 +506,7 @@ mod tests {
         output.drop_without_applying_deltas();
         let (_, row) = paint_row(
             &ctx,
-            vec![
-                egui::Event::PointerMoved(pos),
-                egui::Event::PointerButton {
-                    pos,
-                    button: egui::PointerButton::Primary,
-                    pressed: false,
-                    modifiers: egui::Modifiers::NONE,
-                },
-            ],
+            vec![egui::Event::PointerMoved(pos), primary_button(pos, false)],
             None,
             "",
             "",

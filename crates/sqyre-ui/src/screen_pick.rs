@@ -471,6 +471,7 @@ fn paint_loupe(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::widgets::test_util::primary_button;
 
     #[test]
     fn loupe_chrome_uses_theme_scales() {
@@ -518,18 +519,8 @@ mod tests {
             Vec::new(),
             Vec::new(),
             vec![egui::Event::PointerMoved(at)],
-            vec![egui::Event::PointerButton {
-                pos: at,
-                button: egui::PointerButton::Primary,
-                pressed: true,
-                modifiers: egui::Modifiers::NONE,
-            }],
-            vec![egui::Event::PointerButton {
-                pos: at,
-                button: egui::PointerButton::Primary,
-                pressed: false,
-                modifiers: egui::Modifiers::NONE,
-            }],
+            vec![primary_button(at, true)],
+            vec![primary_button(at, false)],
         ];
         for events in frames {
             let input = egui::RawInput {

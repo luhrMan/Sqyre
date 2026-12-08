@@ -717,6 +717,7 @@ fn set_all_id(id: egui::Id) -> egui::Id {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::widgets::test_util::key_down;
 
     fn rows() -> Vec<ListRow<u32>> {
         vec![
@@ -836,7 +837,13 @@ mod tests {
         let _ = run(&ctx, Vec::new(), &rows, "", None);
         // Selecting a row inside closed groups opens them; ↓ then moves past it.
         let _ = run(&ctx, Vec::new(), &rows, "", Some(2));
-        let r = run(&ctx, vec![key(egui::Key::ArrowDown)], &rows, "", Some(2));
+        let r = run(
+            &ctx,
+            vec![key_down(egui::Key::ArrowDown)],
+            &rows,
+            "",
+            Some(2),
+        );
         assert_eq!(r.selected, Some(1));
     }
 
@@ -854,7 +861,13 @@ mod tests {
         let ctx = egui::Context::default();
         crate::theme::apply(&ctx);
         // ↓ from the first copy lands on the next distinct key, not the copy.
-        let r = run(&ctx, vec![key(egui::Key::ArrowDown)], &rows, "", Some(1));
+        let r = run(
+            &ctx,
+            vec![key_down(egui::Key::ArrowDown)],
+            &rows,
+            "",
+            Some(1),
+        );
         assert_eq!(r.selected, Some(2));
     }
 
@@ -948,26 +961,22 @@ mod tests {
         out.expect("list painted")
     }
 
-    fn key(k: egui::Key) -> egui::Event {
-        egui::Event::Key {
-            key: k,
-            physical_key: None,
-            pressed: true,
-            repeat: false,
-            modifiers: egui::Modifiers::NONE,
-        }
-    }
-
     #[test]
     fn arrow_down_moves_selection_in_painted_order() {
         let ctx = egui::Context::default();
         crate::theme::apply(&ctx);
         let rows = rows();
-        let r = run(&ctx, vec![key(egui::Key::ArrowDown)], &rows, "", Some(2));
+        let r = run(
+            &ctx,
+            vec![key_down(egui::Key::ArrowDown)],
+            &rows,
+            "",
+            Some(2),
+        );
         assert_eq!(r.selected, Some(1));
-        let r = run(&ctx, vec![key(egui::Key::ArrowUp)], &rows, "", Some(1));
+        let r = run(&ctx, vec![key_down(egui::Key::ArrowUp)], &rows, "", Some(1));
         assert_eq!(r.selected, Some(2));
-        let r = run(&ctx, vec![key(egui::Key::Enter)], &rows, "", Some(3));
+        let r = run(&ctx, vec![key_down(egui::Key::Enter)], &rows, "", Some(3));
         assert_eq!(r.activated, Some(3));
         assert_eq!(r.visible, 4);
     }
@@ -989,10 +998,10 @@ mod tests {
         set_all_groups_open(&ctx, egui::Id::new("test_list"), false);
         let _ = run(&ctx, Vec::new(), &rows, "", None);
         // tools is closed: ↓ from nothing selects the first visible row (Bob).
-        let r = run(&ctx, vec![key(egui::Key::ArrowDown)], &rows, "", None);
+        let r = run(&ctx, vec![key_down(egui::Key::ArrowDown)], &rows, "", None);
         assert_eq!(r.selected, Some(4));
         // ↑ from nothing selects the last visible row (gamma).
-        let r = run(&ctx, vec![key(egui::Key::ArrowUp)], &rows, "", None);
+        let r = run(&ctx, vec![key_down(egui::Key::ArrowUp)], &rows, "", None);
         assert_eq!(r.selected, Some(3));
     }
 }
