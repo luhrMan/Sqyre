@@ -284,7 +284,7 @@ mod tests {
             "confirm stays open until the user chooses"
         );
         assert!(prompts.any_open(), "confirm owns keyboard while open");
-        let rect = ctx.memory(|m| m.area_rect(egui::Id::new(("sqyre_confirm", "Delete"))));
+        let rect = ctx.memory(|m| m.area_rect(egui::Id::new(("sqyre_prompt", "Delete"))));
         assert!(
             rect.is_some_and(|r| r.width() > 1.0 && r.height() > 1.0),
             "confirm window area should exist after settling"
@@ -379,7 +379,7 @@ mod tests {
             );
         }
         assert!(prompts.confirm.is_some(), "still open after sizing");
-        let rect = ctx.memory(|m| m.area_rect(egui::Id::new(("sqyre_confirm", "Overwrite"))));
+        let rect = ctx.memory(|m| m.area_rect(egui::Id::new(("sqyre_prompt", "Overwrite"))));
         assert!(
             rect.is_some_and(|r| r.width() > 1.0 && r.height() > 1.0),
             "overwrite confirm should use the Overwrite title"

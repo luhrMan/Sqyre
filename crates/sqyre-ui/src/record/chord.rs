@@ -72,26 +72,18 @@ impl<R> ChordRecord<R> {
                     *self = Self::Closed;
                     return None;
                 }
-                show_floater(
-                    ctx,
-                    FloaterOpts::fixed(title, egui::Id::new(("sqyre_record_modal", title))),
-                    |ui| {
-                        ui.label(release_hint);
-                    },
-                );
+                show_floater(ctx, FloaterOpts::prompt(title), |ui| {
+                    ui.label(release_hint);
+                });
                 ctx.request_repaint();
                 None
             }
             Self::Recording(recording) => {
                 let pressed = macro_hotkeys.pressed_keys();
                 let mut step = Capture::Waiting;
-                show_floater(
-                    ctx,
-                    FloaterOpts::fixed(title, egui::Id::new(("sqyre_record_modal", title))),
-                    |ui| {
-                        step = capture(recording, ui, pressed);
-                    },
-                );
+                show_floater(ctx, FloaterOpts::prompt(title), |ui| {
+                    step = capture(recording, ui, pressed);
+                });
                 match step {
                     Capture::Waiting => {
                         ctx.request_repaint_after(Duration::from_millis(16));

@@ -320,14 +320,21 @@ impl<'a> FloaterOpts<'a> {
         }
     }
 
-    /// [`Self::fixed`] modal confirm prompt in the foreground — shared by
-    /// delete/overwrite/replace confirms. Nothing under it takes input until
-    /// it closes. The titlebar close clears `*open`; callers treat that like
-    /// an explicit Cancel.
+    /// [`Self::fixed`] [`Self::modal`] prompt in the foreground — key /
+    /// hotkey record and (with a close control) [`Self::confirm`]. Nothing
+    /// under it takes input until the caller stops showing it.
+    pub(crate) fn prompt(title: &str) -> Self {
+        Self::fixed(title, egui::Id::new(("sqyre_prompt", title)))
+            .modal()
+            .order(egui::Order::Foreground)
+    }
+
+    /// [`Self::prompt`] for delete/overwrite/replace confirms. The titlebar
+    /// close clears `*open`; callers treat that like an explicit Cancel.
     pub(crate) fn confirm(title: &str, open: &'a mut bool) -> Self {
-        let mut opts = Self::fixed(title, egui::Id::new(("sqyre_confirm", title)));
+        let mut opts = Self::prompt(title);
         opts.open = Some(open);
-        opts.modal().order(egui::Order::Foreground)
+        opts
     }
 
     /// Popup-style floater: no title bar, popup frame.
@@ -525,49 +532,59 @@ pub fn modal_open(ctx: &egui::Context) -> bool {
 mod tests {
     use super::*;
 
-    /// Every blocking prompt — confirm floaters and [`show_modal_popup`]
-    /// (permissions intro, run gate) — shares one modal path: the widget
-    /// under it ignores clicks and [`modal_open`] reports it.
+    /// Every blocking prompt — confirms, key / hotkey record and
+    /// [`show_modal_popup`] (permissions intro, run gate) — shares one modal
+    /// path: the widget under it ignores clicks and [`modal_open`] reports it.
     #[test]
     fn every_modal_blocks_clicks_underneath() {
-        type Modal = fn(&egui::Context);
-        let modals: [(&str, Option<Modal>); 3] = [
+        type Modal = Box<dyn FnMut(&egui::Context)>;
+        let keys = sqyre_hotkeys::MacroHotkeyBridge::new();
+        let mut key_record = crate::record::key::KeyRecordUi::default();
+        key_record.open(&keys);
+        let modals: Vec<(&str, Option<Modal>)> = vec![
             ("none", None),
             (
                 "confirm",
-                Some(|ctx| {
+                Some(Box::new(|ctx| {
                     let mut open = true;
                     show_floater(ctx, FloaterOpts::confirm("Sure?", &mut open), |ui| {
                         ui.label("confirm body");
                     });
-                }),
+                })),
+            ),
+            (
+                "key record",
+                Some(Box::new(move |ctx| {
+                    let _ = key_record.show(ctx, &keys);
+                })),
             ),
             (
                 "modal popup",
-                Some(|ctx| {
+                Some(Box::new(|ctx| {
                     show_modal_popup(ctx, egui::Id::new("popup"), |ui, _| {
                         ui.label("popup body");
                     });
-                }),
+                })),
             ),
         ];
-        for (name, modal) in modals {
+        for (name, mut modal) in modals {
+            let blocked = modal.is_some();
             let mut harness = crate::widgets::test_util::harness_ui(
                 egui::vec2(800.0, 600.0),
                 move |ui, clicks: &mut u32| {
                     if ui.add(crate::widgets::Button::text("under")).clicked() {
                         *clicks += 1;
                     }
-                    if let Some(show) = modal {
+                    if let Some(show) = modal.as_mut() {
                         show(ui.ctx());
                     }
                 },
                 0_u32,
             );
-            harness.run();
+            // Recorders repaint while they wait for keys.
+            harness.run_steps(3);
             egui_kittest::kittest::Queryable::get_by_label(&harness, "under").click();
-            harness.run();
-            let blocked = modal.is_some();
+            harness.run_steps(3);
             assert_eq!(*harness.state() == 0, blocked, "{name}: click under");
             assert_eq!(modal_open(&harness.ctx), blocked, "{name}: modal_open");
         }
