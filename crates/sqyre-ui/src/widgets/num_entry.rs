@@ -242,28 +242,23 @@ pub(crate) fn string_steppers(
 
 /// Rasterized S-stroke glyph for one stepper half, cached per `Context`.
 pub(crate) fn stepper_texture(ui: &Ui, up: bool) -> Option<TextureHandle> {
-    let id = egui::Id::new(("sqyre_num_entry_stepper", up));
-    if let Some(tex) = ui.ctx().data_mut(|d| d.get_temp::<TextureHandle>(id)) {
-        return Some(tex);
-    }
-    let svg = if up {
-        assets::STEPPER_UP_SVG
+    let (name, svg) = if up {
+        ("sqyre-stepper-up", assets::STEPPER_UP_SVG)
     } else {
-        assets::STEPPER_DOWN_SVG
+        ("sqyre-stepper-down", assets::STEPPER_DOWN_SVG)
     };
-    let (rgba, w, h) = assets::svg_rgba(svg, STEPPER_TEX_PX)?;
-    let image = egui::ColorImage::from_rgba_unmultiplied([w as usize, h as usize], &rgba);
-    let tex = ui.ctx().load_texture(
-        if up {
-            "sqyre-stepper-up"
-        } else {
-            "sqyre-stepper-down"
-        },
-        image,
+    crate::widgets::texture::try_cached_texture(
+        ui.ctx(),
+        name,
         TextureOptions::LINEAR.with_mipmap_mode(Some(egui::TextureFilter::Linear)),
-    );
-    ui.ctx().data_mut(|d| d.insert_temp(id, tex.clone()));
-    Some(tex)
+        || {
+            let (rgba, w, h) = assets::svg_rgba(svg, STEPPER_TEX_PX)?;
+            Some(egui::ColorImage::from_rgba_unmultiplied(
+                [w as usize, h as usize],
+                &rgba,
+            ))
+        },
+    )
 }
 
 /// `value += delta * step` clamped to `range`, rounded like [`egui::DragValue`]

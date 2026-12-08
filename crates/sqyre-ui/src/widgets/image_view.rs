@@ -195,27 +195,21 @@ const TRANSPARENCY_TEX_NAME: &str = "sqyre_transparency_grid";
 /// Lazily uploaded 2×2 checkerboard (power-of-two so `Repeat` wrap works on
 /// WebGL). Cached in [`egui::Context`] data so every preview shares one texture.
 fn transparency_texture(ctx: &egui::Context) -> egui::TextureHandle {
-    let key = egui::Id::new(TRANSPARENCY_TEX_NAME);
-    // `load_texture` itself locks the Context — never call it inside `data_mut`.
-    if let Some(tex) = ctx.data_mut(|d| d.get_temp::<egui::TextureHandle>(key)) {
-        return tex;
-    }
-    let (light, dark) = (
-        crate::theme::tokens().checker_light,
-        crate::theme::tokens().checker_dark,
-    );
-    let tex = ctx.load_texture(
+    crate::widgets::texture::cached_texture(
+        ctx,
         TRANSPARENCY_TEX_NAME,
-        egui::ColorImage::new([2, 2], vec![light, dark, dark, light]),
         egui::TextureOptions {
             magnification: egui::TextureFilter::Nearest,
             minification: egui::TextureFilter::Nearest,
             wrap_mode: egui::TextureWrapMode::Repeat,
             mipmap_mode: None,
         },
-    );
-    ctx.data_mut(|d| d.insert_temp(key, tex.clone()));
-    tex
+        || {
+            let tokens = crate::theme::tokens();
+            let (light, dark) = (tokens.checker_light, tokens.checker_dark);
+            egui::ColorImage::new([2, 2], vec![light, dark, dark, light])
+        },
+    )
 }
 
 /// How the transparency checkerboard meets the image rectangle.

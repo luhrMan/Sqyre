@@ -21,6 +21,7 @@ pub mod tags;
 #[cfg(test)]
 pub(crate) mod test_util;
 mod text_edit;
+pub(crate) mod texture;
 
 pub(crate) use context_menu::{
     context_menu_popup, menu_item, menu_item_danger, rect_context_menu, rect_danger_menu,

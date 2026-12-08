@@ -189,19 +189,19 @@ fn paint_brand_mark(ui: &mut egui::Ui, rect: egui::Rect, color: Color32) {
 }
 
 fn brand_logo_texture(ctx: &egui::Context) -> egui::TextureHandle {
-    let id = egui::Id::new("sqyre_overlay_brand_logo");
-    if let Some(tex) = ctx.data_mut(|d| d.get_temp::<egui::TextureHandle>(id)) {
-        return tex;
-    }
-    let (w, h, rgba) = crate::assets::brand_logo_rgba();
-    let image = if *w == 0 || *h == 0 || rgba.is_empty() {
-        egui::ColorImage::from_rgba_unmultiplied([1, 1], &[0, 0, 0, 0])
-    } else {
-        egui::ColorImage::from_rgba_unmultiplied([*w as usize, *h as usize], rgba)
-    };
-    let tex = ctx.load_texture("sqyre-overlay-brand", image, egui::TextureOptions::LINEAR);
-    ctx.data_mut(|d| d.insert_temp(id, tex.clone()));
-    tex
+    crate::widgets::texture::cached_texture(
+        ctx,
+        "sqyre-overlay-brand",
+        egui::TextureOptions::LINEAR,
+        || {
+            let (w, h, rgba) = crate::assets::brand_logo_rgba();
+            if *w == 0 || *h == 0 || rgba.is_empty() {
+                egui::ColorImage::from_rgba_unmultiplied([1, 1], &[0, 0, 0, 0])
+            } else {
+                egui::ColorImage::from_rgba_unmultiplied([*w as usize, *h as usize], rgba)
+            }
+        },
+    )
 }
 
 /// Compact preview button used in the editor / picker (with selection chrome).
