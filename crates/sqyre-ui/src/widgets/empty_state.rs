@@ -93,9 +93,8 @@ pub fn empty_state(
         ui.add(title_label);
     }
     if let Some(body) = body {
-        // List hosts may use Extend for dense rows; vacancy prose still wraps
-        // to the allocated pane instead of clipping at the right edge.
-        ui.add(egui::Label::new(egui::RichText::new(body).weak()).wrap());
+        // List hosts may use Extend for dense rows; vacancy prose still wraps.
+        crate::text::blurb(ui, body);
     }
     let mut clicked = EmptyStateAction::None;
     if primary.is_some() || secondary.is_some() {

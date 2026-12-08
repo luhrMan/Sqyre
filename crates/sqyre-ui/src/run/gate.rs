@@ -35,12 +35,12 @@ pub fn show_projection_gate(
         ui.label(crate::text::title("Screen recording needed"));
         match state {
             ProjectionGate::Ask => {
-                ui.label(
-                    egui::RichText::new(format!(
+                crate::text::blurb(
+                    ui,
+                    format!(
                         "\"{macro_name}\" reads the screen — image search, OCR, and \
                              find pixel can't see it without recording."
-                    ))
-                    .weak(),
+                    ),
                 );
                 ui.label(crate::text::caption(
                     "Android will ask to record the screen. The macro starts right \

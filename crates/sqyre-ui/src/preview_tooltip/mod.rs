@@ -499,7 +499,7 @@ impl PreviewTooltipCache {
         show_preview_hover_ui(response, |ui| {
             ui.add(egui::Label::new(label.as_str()).wrap());
             if !help.is_empty() {
-                ui.add(egui::Label::new(egui::RichText::new(help).weak()).wrap());
+                crate::text::blurb(ui, help);
             }
             match &preview {
                 Ok(ready) => {

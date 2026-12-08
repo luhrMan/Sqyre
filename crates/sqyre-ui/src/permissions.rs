@@ -269,11 +269,9 @@ pub fn show_intro(
     let mut confirmed = false;
     crate::layout::show_prompt(ctx, egui::Id::new(INTRO_ID), |ui, layout| {
         ui.label(crate::text::title("Before you start"));
-        ui.label(
-            RichText::new(
-                "Sqyre needs a few permissions to run macros. Nothing is asked until you click Continue.",
-            )
-            .weak(),
+        crate::text::blurb(
+            ui,
+            "Sqyre needs a few permissions to run macros. Nothing is asked until you click Continue.",
         );
         crate::layout::section_separator(ui);
         // Footer (Continue / spinner) stays outside the scroll and reserves
