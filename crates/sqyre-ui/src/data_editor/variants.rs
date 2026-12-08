@@ -74,6 +74,7 @@ impl DataEditor {
             + icon_side * 2.0
             + ui.spacing().item_spacing.x * 4.0
             + 16.0;
+        let (mut pick, mut refresh) = (false, false);
         if need <= row_w {
             ui.allocate_ui_with_layout(
                 crate::layout::row_min_size(ui, row_w),
@@ -81,40 +82,33 @@ impl DataEditor {
                 |ui| {
                     ui.label(egui::RichText::new("Icon variants").strong());
                     crate::widgets::right_button_row(ui, |ui| {
-                        if ui
+                        pick |= ui
                             .add(crate::widgets::Button::add("Add Icon Variant"))
-                            .clicked()
-                        {
-                            self.request_variant_pick();
-                        }
-                        if ui.add(crate::widgets::Button::refresh("Refresh")).clicked() {
-                            icons.invalidate_target(target);
-                            for path in &paths {
-                                icons.invalidate_path(path);
-                            }
-                        }
+                            .clicked();
+                        refresh |= ui.add(crate::widgets::Button::refresh("Refresh")).clicked();
                         crate::layout::count_suffix(ui, paths.len());
                     });
                 },
             );
         } else {
             ui.horizontal(|ui| {
-                ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
+                crate::layout::enable_dense_row_extend(ui);
                 ui.label(egui::RichText::new("Icon variants").strong());
                 crate::layout::count_suffix(ui, paths.len());
-                if ui.add(crate::widgets::Button::refresh("Refresh")).clicked() {
-                    icons.invalidate_target(target);
-                    for path in &paths {
-                        icons.invalidate_path(path);
-                    }
-                }
-                if ui
+                refresh |= ui.add(crate::widgets::Button::refresh("Refresh")).clicked();
+                pick |= ui
                     .add(crate::widgets::Button::add("Add Icon Variant"))
-                    .clicked()
-                {
-                    self.request_variant_pick();
-                }
+                    .clicked();
             });
+        }
+        if refresh {
+            icons.invalidate_target(target);
+            for path in &paths {
+                icons.invalidate_path(path);
+            }
+        }
+        if pick {
+            self.request_variant_pick();
         }
         if paths.is_empty() {
             let fallback = icons.for_target_or_fallback(ui.ctx(), catalog, target);
