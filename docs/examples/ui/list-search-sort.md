@@ -15,11 +15,10 @@
   `Test: crates/sqyre-ui/src/pickers/tests.rs::sort_by_display_name_orders_case_insensitive`
 - the one where the data-editor header search is typed → rows filter and the query is preserved
   `Test: crates/sqyre-app/tests/ui_interaction.rs::data_editor_header_search_filters_and_preserves_query`
-- the one where the data-editor program icon is clicked → model tabs stay in shell-left navigation and a searchable program dropdown opens from the icon
-  `Test: crates/sqyre-app/tests/ui_interaction.rs::data_editor_program_icon_opens_selector_dropdown`
-- the one where the Programs tab is open → add-running-programs sits immediately right of the search icon
-  `Test: crates/sqyre-app/tests/ui_interaction.rs::data_editor_add_running_programs_sits_beside_search`
-- the one where the data-editor list scope changes with search hidden → the funnel stays beside the search toggle and the list regroups
+- the one where the data-editor program search is typed → the left program list filters, and only while the field is open
+  `Test: crates/sqyre-ui/src/data_editor/programs_panel.rs::program_search_filters_the_program_list_while_open`
+- the one where the data-editor program bar shows → add-running-programs sits immediately right of the program search icon, then New program
+- the one where the data-editor list scope changes with search hidden → the funnel stays in the left program bar and the right list regroups
   `Test: crates/sqyre-app/tests/ui_interaction.rs::data_editor_scope_all_programs_restores_group_headers`
 - the one where the data-editor list is grouped → expand/collapse sits beside the funnel and is hidden for a flat list
   `Test: crates/sqyre-app/tests/ui_interaction.rs::data_editor_all_programs_expand_collapse_all`

@@ -7,7 +7,7 @@
 ## Story
 
 Every selectable list in Sqyre (macro list, Data Editor entities / programs /
-overlay buttons, Settings sections, Data Editor tabs, picker lists, command
+overlay buttons, Settings sections, picker lists, command
 palette, add-action, variables, run prompt, action logs, coordinate lists) is
 built from one `sqyre_ui::layout::ListView` constructor, so filtering, grouping,
 selection, keyboard navigation, scroll-into-view, row chrome, context menus and
@@ -120,8 +120,9 @@ grouped trees (tag folders, program groups).
   `Test: crates/sqyre-ui/src/layout/list_view.rs::filtered_to_nothing_reports_no_visible_rows`
 - the one where a point is clicked in the point picker → `program␟key` is picked
   `Test: crates/sqyre-ui/src/pickers/coord_list.rs::clicking_a_point_picks_program_and_key`
-- the one where a Data Editor tab row is clicked → the editor switches tab
-  `Test: crates/sqyre-ui/src/data_editor/lists.rs::clicking_a_tab_row_switches_the_editor_tab`
+- the one where a Data Editor program row is clicked → that program is selected
+  and the entity selection clears
+  `Test: crates/sqyre-ui/src/data_editor/programs_panel.rs::clicking_a_program_selects_it_and_clears_the_entity`
 - the one where Delete is chosen from an entity row menu → the shared destructive
   confirm opens
 - the one where the same entity appears under two groups (multi-tag macro) → each
@@ -164,7 +165,7 @@ Lists to migrate and what each hand-rolls today:
 | ~~Macro list~~ — on `ListView` | | | | | | |
 | ~~Data Editor entities / programs / overlay buttons~~ — on `ListView` (Items / Match Check stay grids) | | | | | | |
 | ~~Settings sections~~ — on `ListView` | | | | | | |
-| ~~Data Editor tab nav~~ — on `ListView` (sections are groups) | | | | | | |
+| ~~Data Editor tab nav~~ — now icon tabs in the left bottom bar ([app-shell.md](app-shell.md)) | | | | | | |
 | ~~Picker lists (macro, window, point / search area)~~ — on `ListView` (Items picker stays a grid) | | | | | | |
 | ~~Command palette~~ — on `ListView` | | | | | | |
 | ~~Add action~~ — on `ListView` (category groups) | | | | | | |

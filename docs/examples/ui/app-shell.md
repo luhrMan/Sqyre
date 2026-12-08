@@ -25,7 +25,10 @@ One shared push-panel shell (top toolbar, collapsible left nav, middle, collapsi
 - The macro page's right panel is the macro list. Add Action (toolbar `+`, Ctrl+A, palette) is a picker that takes it over; Esc on an empty filter, ×, showing the macro list, or leaving the page closes it.
   `Test: crates/sqyre-app/src/app_shell/picker_panel.rs::add_action_takes_over_the_right_panel_until_closed`
   `Test: crates/sqyre-ui/src/add_action.rs::escape_on_an_empty_filter_and_close_button_close_the_picker`
-- Data Editor left lists model tabs; right lists entities for the active tab; middle is the form.
+- Data Editor left: the program bar (search, add running programs, New program, list scope) on top, the program list in the middle, and the editor tabs in the bottom bar — icon buttons (hover name) grouped Programs / Items / Coordinates / Tools with a separator between groups, wrapping when narrow. Picking a program selects it on every tab. Right lists the selected program's entities for the active tab (every program under headers with the All programs scope); on the Programs tab the right panel is empty and the middle is the selected program's form. New / delete program live in the left panel (program bar `+`, row menu Delete, Delete key), not the form footer.
+  `Test: crates/sqyre-ui/src/data_editor/programs_panel.rs::clicking_a_tab_button_switches_the_editor_tab`
+  `Test: crates/sqyre-ui/src/data_editor/programs_panel.rs::clicking_a_program_selects_it_and_clears_the_entity`
+  `Test: crates/sqyre-ui/src/data_editor/lists.rs::programs_tab_paints_no_entity_list`
 - Settings left: search in the panel top bar, sections (`ListView`) in the middle; middle is the section body; right panel present; all three `Page`s share the same shell + left + right + top toolbar.
 - Floaters remain only for palette, tips, record, confirms, and similar overlays.
 - **Pickers take over the visible page's right panel** (no picker popups). A
