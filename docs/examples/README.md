@@ -78,6 +78,7 @@ Rules may stand without examples when the constraint is obvious. Every **Example
 | Image Search / OCR / Find Pixel wait + region defaults | [runtime/search-detection.md](runtime/search-detection.md) |
 | Wait Timed vs Continue key | [runtime/wait.md](runtime/wait.md) |
 | Prompt asks / variables / cancel | [runtime/prompt.md](runtime/prompt.md) |
+| Overlay button click, dismiss, and tip parity | [runtime/overlay-buttons.md](runtime/overlay-buttons.md) |
 
 ## Discovery note
 
