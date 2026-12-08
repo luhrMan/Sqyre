@@ -33,7 +33,7 @@ Rules may stand without examples when the constraint is obvious. Every **Example
 | Recording capture owns keys | [ui/recording-input.md](ui/recording-input.md) |
 | Dialogs do not runaway-grow | [ui/dialog-layout.md](ui/dialog-layout.md) |
 | Layout spacing uses relationship roles | [ui/spacing-roles.md](ui/spacing-roles.md) |
-| Section headers, separators and cards | [ui/section-layout.md](ui/section-layout.md) |
+| Section headers, separators, cards, Advanced disclosure | [ui/section-layout.md](ui/section-layout.md) |
 | Search-area cell pick adds and removes rectangles | [ui/collection-cell-pick.md](ui/collection-cell-pick.md) |
 | Main header macro identity and shell-control separation | [ui/main-header.md](ui/main-header.md) |
 | App shell push panels (Main / DE / Settings) | [ui/app-shell.md](ui/app-shell.md) |
@@ -44,7 +44,6 @@ Rules may stand without examples when the constraint is obvious. Every **Example
 |-------|-----|
 | Usability index (links only) | [ui/usability.md](ui/usability.md) |
 | Lists: one constructor, sort / filter / groups / keys / empty | [ui/lists.md](ui/lists.md) |
-| Progressive disclosure (Advanced) | [ui/progressive-disclosure.md](ui/progressive-disclosure.md) |
 | Icon chrome + AccessKit names | [ui/icon-chrome.md](ui/icon-chrome.md) |
 | Running program icon and folder | [ui/running-program.md](ui/running-program.md) |
 | Preferences + layout chrome save / nav / search | [ui/settings-preferences.md](ui/settings-preferences.md) |

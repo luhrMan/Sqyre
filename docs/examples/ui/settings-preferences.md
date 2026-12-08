@@ -6,7 +6,7 @@
 - **Saved only when settled** — Preferences and UI layout chrome (side-panel open state, window geometry) are written on a user gesture or an explicit settled lifecycle event (`save_window_geometry`) — never by unconditional per-frame writes or on idle window resize.
 - **Navigable** — Settings can be reached and operated with pointer and keyboard (search focus: [keyboard-focus.md](keyboard-focus.md)).
 - **Searchable** — A filter finds settings and sections by everyday keywords; a section/subsection title hit reveals its settings; Advanced groups open when the query names a knob inside them.
-- **Understandable** — Labels and hover tips use plain language (see also [progressive-disclosure.md](progressive-disclosure.md) for Advanced placement).
+- **Understandable** — Labels and hover tips use plain language (see also [section-layout.md](section-layout.md) for Advanced placement).
 
 ## Examples
 
@@ -27,7 +27,7 @@
 - Which shell layout state persists (see [app-shell.md](app-shell.md))
 - Catalog / program data persistence
 - Search field focus (see [keyboard-focus.md](keyboard-focus.md))
-- Action-editor Advanced placement (see [progressive-disclosure.md](progressive-disclosure.md))
+- Advanced placement (see [section-layout.md](section-layout.md))
 - Brand / theme redesigns
 
 ## Implementation note (not acceptance criteria)

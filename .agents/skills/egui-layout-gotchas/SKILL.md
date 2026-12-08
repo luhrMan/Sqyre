@@ -46,7 +46,7 @@ Index: [`docs/examples/README.md`](../../../docs/examples/README.md). Headless t
 | `widgets::list_choice` | Every pick-from-a-list row (combo / searchable options, suggestions, tag completions): full width, optional icon inside the fill, truncated text; never `selectable_label` |
 | `layout::Section` | Every section / group header; draws its own separator—see [`section-layout`](../../../docs/examples/ui/section-layout.md) |
 | `layout::card` / `wrapped_card` / `card_frame` | Every framed group (tips, forms, panels)—see [`section-layout`](../../../docs/examples/ui/section-layout.md) |
-| `layout::Disclosure` | Every collapsed group / Advanced bucket—see [`progressive-disclosure`](../../../docs/examples/ui/progressive-disclosure.md) |
+| `layout::Disclosure` | Every collapsed group / Advanced bucket—see [`section-layout`](../../../docs/examples/ui/section-layout.md) |
 | `section_separator` / egui default `Spacing` | Spacing roles—see [`spacing-roles`](../../../docs/examples/ui/spacing-roles.md) |
 | `popup_scroll_max_height` | Cap a popup scroll without ballooning the parent |
 | `focus_nav::is_top_layer` | "May this surface take keys"—immune to lingering closed Areas |

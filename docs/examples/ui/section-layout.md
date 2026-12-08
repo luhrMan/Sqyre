@@ -1,10 +1,10 @@
-# Sections look the same on every surface
+# Sections and disclosure look the same on every surface
 
 ## Story
 
 Panels, pages, tips and dialogs title their blocks of content one way, so a
 section in Settings reads like a section in the Variables panel, the Data
-Editor, the recorder or the logs.
+Editor, the recorder or the logs, and the common path always comes first.
 
 ## Rules
 
@@ -22,6 +22,10 @@ Editor, the recorder or the logs.
 - **One card.** A framed group uses `layout::card` (full-width content) or
   `layout::wrapped_card` (compact fields that wrap); a card restyled per item
   starts from `layout::card_frame`. No plain `Frame::group` / `ui.group`.
+- **Common path first.** Beginner / common controls come first. Expert or
+  rarely needed knobs live under `Advanced` (or a named feature group),
+  collapsed by default. An Advanced group is never nested inside another
+  disclosure.
 
 ## Examples
 
@@ -44,6 +48,10 @@ _(none)_
 
 ## Out of scope
 
-- Collapsible groups and Advanced (see [progressive-disclosure.md](progressive-disclosure.md))
+- Settings search forcing Advanced open when a query hits a knob (see [settings-preferences.md](settings-preferences.md))
 - Separators between list rows (`list_item_separator`, see [spacing-roles.md](spacing-roles.md))
 - Prompt and dialog titles (see [dialog-layout.md](dialog-layout.md))
+
+## Implementation note (not acceptance criteria)
+
+Collapsed groups use `layout::Disclosure::advanced` (or `Disclosure::new` for a named group; `tip_advanced` in the edit tip, `SettingsRows::advanced` in Settings — both build on it) — never raw `ui.collapsing` / `CollapsingHeader` for that role.
