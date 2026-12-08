@@ -11,7 +11,7 @@ description: >-
 
 Apply when **adding, changing, or reviewing** any user-visible UI in `sqyre-app` or `sqyre-overlay` (desktop, overlays, trays, dialogs, pickers, tooltips). Prefer existing helpers over one-off widgets.
 
-**Maps (SoT):** pick the matching story map from the **Product UX** and **Interaction / layout** tables in [`docs/examples/README.md`](../../../docs/examples/README.md) (`lists`, `section-layout`, `icon-chrome`, `settings-preferences`, …).
+**Maps (SoT):** pick the matching story map from the **Product UX** and **Interaction / layout** tables in [`docs/examples/README.md`](../../../docs/examples/README.md) (`lists`, `section-layout`, `accessible-names`, `settings-preferences`, …).
 
 **Agent behavior:** if a change or existing panel violates a map or this checklist, **warn and suggest** a concrete fix—do not refuse the work or invent large refactors unless asked. When touching a list/panel, briefly audit neighbors on the same surface.
 
@@ -26,7 +26,7 @@ Rules live in the maps; this is a pointer checklist, not a second copy. Open/upd
 - [ ] Stable ids in loops (`id_salt` / domain id, never row index)
 - [ ] Lists sorted + filterable; empty/no-match copy ([`lists`](../../../docs/examples/ui/lists.md))
 - [ ] Keyboard + Esc layering ([`keyboard-focus`](../../../docs/examples/ui/keyboard-focus.md)); recording hygiene ([`recording-input`](../../../docs/examples/ui/recording-input.md))
-- [ ] Icon-first + AccessKit-labeled ([`icon-chrome`](../../../docs/examples/ui/icon-chrome.md)); `h::`/`ht::` tips (same map)
+- [ ] Icon-first + AccessKit-labeled ([`accessible-names`](../../../docs/examples/ui/accessible-names.md)); `h::`/`ht::` tips (same map)
 - [ ] Beginner path first; Advanced collapsed ([`section-layout`](../../../docs/examples/ui/section-layout.md))
 
 ## Out of scope unless asked

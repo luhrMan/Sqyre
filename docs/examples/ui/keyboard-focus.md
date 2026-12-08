@@ -20,7 +20,6 @@ Keys go to the live top surface, and inside it to the field the user expects: a 
 - `/` focuses the search of a window whose search takes shortcuts, unless another field there already has focus.
 - The search field keeps focus while the query changes, including when the clear control appears or disappears.
 - Mouse / click paths still work if focus moved away; type-to-filter is the default on open.
-- Every `widgets::TextEdit` with a hint exposes that hint as its AccessKit name.
 
 ### Esc and Enter
 
@@ -40,8 +39,6 @@ Keys go to the live top surface, and inside it to the field the user expects: a 
   `Test: crates/sqyre-ui/src/widgets/fields/tests.rs::search_shortcut_focuses_field_unless_another_field_has_focus`
 - the one where settings search is typed through empty ↔ non-empty → the field keeps focus  
   `Test: crates/sqyre-ui/src/settings/mod.rs::search_keeps_focus_when_query_crosses_empty`
-- the one where a hinted TextEdit paints (tag draft / DE header / search) → its AccessKit name is the hint  
-  `Test: crates/sqyre-ui/src/widgets/fields/tests.rs::text_edit_hint_is_accesskit_name`
 - the one where Esc is pressed in the command palette with a typed query → the query clears; Esc again closes  
   `Test: crates/sqyre-ui/src/command_palette.rs::escape_clears_query_before_closing`
 - the one where Esc is pressed on Settings or the Data Editor → the macro page shows  

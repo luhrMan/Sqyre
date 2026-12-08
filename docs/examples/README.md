@@ -40,7 +40,7 @@ Rules may stand without examples when the constraint is obvious. Every **Example
 | Theme | Map |
 |-------|-----|
 | Lists: one constructor, sort / filter / groups / keys / empty | [ui/lists.md](ui/lists.md) |
-| Icon chrome + AccessKit names | [ui/icon-chrome.md](ui/icon-chrome.md) |
+| Icon-only controls, AccessKit names, tip registries | [ui/accessible-names.md](ui/accessible-names.md) |
 | Running program icon and folder | [ui/running-program.md](ui/running-program.md) |
 | Preferences + layout chrome save / nav / search | [ui/settings-preferences.md](ui/settings-preferences.md) |
 | Variable-ref fields, autocomplete, pills | [ui/var-ref-fields.md](ui/var-ref-fields.md) |

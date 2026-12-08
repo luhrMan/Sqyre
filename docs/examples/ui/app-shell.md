@@ -19,7 +19,7 @@ One shared push-panel shell — top toolbar, collapsible left panel, middle, col
 
 ### Pages and navigation
 
-- Page tabs are frameless icon-only buttons with a hover / accessible name and a selected state, in toolbar row 2 right after the left-panel toggle, in the order Macros, Data Editor, Settings.
+- Page tabs are frameless icon-only buttons ([accessible-names.md](accessible-names.md)) with a selected state, in toolbar row 2 right after the left-panel toggle, in the order Macros, Data Editor, Settings.
   `Test: crates/sqyre-app/src/app_shell/mod.rs::page_tabs_are_macros_then_data_editor_then_settings`
   `Test: crates/sqyre-app/src/app_shell/mod.rs::page_tabs_sit_beside_the_left_panel_toggle`
 - The shell owns the brand, window controls, page tabs and picker takeover; it paints whatever page is current and never special-cases one. The current page is the only "is it showing" state — pages keep no `open` flag.
@@ -44,7 +44,7 @@ One shared push-panel shell — top toolbar, collapsible left panel, middle, col
 
 ### Data Editor
 
-- Left: the program search row on top (New program inside the search pair, then add running programs and the list-scope funnel), the program list in the middle, and the editor tabs in the bottom bar — icon buttons (hover name) grouped Programs / Items / Coordinates / Tools with a separator between groups, wrapping when narrow.
+- Left: the program search row on top (New program inside the search pair, then add running programs and the list-scope funnel), the program list in the middle, and the editor tabs in the bottom bar — icon buttons grouped Programs / Items / Coordinates / Tools with a separator between groups, wrapping when narrow.
   `Test: crates/sqyre-ui/src/data_editor/programs_panel.rs::clicking_a_tab_button_switches_the_editor_tab`
 - Each program row trails how many of the active tab's models it has (items, points, overlay buttons…; no count on Programs). Picking a program selects it on every tab.
   `Test: crates/sqyre-ui/src/data_editor/programs_panel.rs::program_rows_trail_the_active_tab_count`

@@ -20,7 +20,6 @@ Right-click an action to add an Else branch when that action has one, or to disa
 
 - Every action row paints a right-justified grip that indicates draggability.
 - Tree DnD starts only when the press origin is on the type icon or the grip. Summary pills, thumbs, swatches, and empty row space do not start a reorder drag (they stay free for scroll / tips).
-- The grip exposes an AccessKit / hover name (`ht::ACTION_ROW_DRAG`).
 - Hovering the type icon or the grip shows the open grab hand. A reorder drag that is underway shows the closed hand. The gap between the spots, and a scroll or swipe already in progress, keep the default cursor.
 - Else folder rows are not reorderable (press there still scrolls).
 
@@ -58,8 +57,6 @@ Right-click an action to add an Else branch when that action has one, or to disa
   `Test: crates/sqyre-ui/src/tree/chrome.rs::paint_action_row_drag_handles_are_icon_and_grip_only`
 - the one where a wide Image Search row keeps thumbs between the handles without growing the drag hit area across them  
   `Test: crates/sqyre-ui/src/tree/chrome.rs::image_search_row_drag_handles_stay_icon_and_grip`
-- the one where the grip is labeled for AccessKit / hover  
-  `Test: crates/sqyre-ui/src/tree/chrome.rs::paint_action_row_grip_exposes_drag_label`
 - the one where the type icon and grip show the grab hand, the space between them does not, and a reorder drag closes the hand  
   `Test: crates/sqyre-ui/src/tree/chrome.rs::drag_spots_show_grab_cursor`
 
