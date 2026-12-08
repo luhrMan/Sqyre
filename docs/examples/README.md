@@ -16,7 +16,7 @@ Rules may stand without examples when the constraint is obvious. Every **Example
 
 Maps hold behavior only. Which helper to call and how a surface is wired live in rustdoc and in skills (`egui-layout-gotchas`, `search-timing-consistency`), not in a map.
 
-A behavior shared by several surfaces (dismissal, Esc, shortcut gating, sizing, elision, Disable, filter reveal, accessible names) is stated once in its general map; surface maps link to it and keep only what is specific to them.
+A behavior shared by several surfaces is stated once in its **general map** (table below); surface maps link to it and keep only what is specific to them.
 
 ## When to use
 
@@ -24,39 +24,35 @@ A behavior shared by several surfaces (dismissal, Esc, shortcut gating, sizing, 
 - Underspecified requests: treat missing rules/examples as **Questions**; batch-ask per root [`AGENTS.md`](../../AGENTS.md).
 - Implementation: shared helpers and thin skills point here; skills teach how (tests, benches), not a second copy of acceptance criteria.
 
-## UI maps
+## General maps
 
-### Interaction / layout
+Each owns a behavior that many surfaces share. Link here instead of restating it.
 
-| Theme | Map |
-|-------|-----|
+| Behavior | Map |
+|----------|-----|
 | Pointer gestures: press decides, outside press dismisses, children follow their parent | [ui/dismissal.md](ui/dismissal.md) |
-| Keyboard focus: top layer owns keys, Esc steps back, shortcut gating, search focus on open | [ui/keyboard-focus.md](ui/keyboard-focus.md) |
-| Recording capture owns keys | [ui/recording-input.md](ui/recording-input.md) |
-| Surfaces size to content, hold still, elide text | [ui/surface-sizing.md](ui/surface-sizing.md) |
+| Keys: top layer owns them, Esc steps back, Enter gating, shortcut gating, search focus on open | [ui/keyboard-focus.md](ui/keyboard-focus.md) |
+| Size to content, hold still, elide with the full text on hover | [ui/surface-sizing.md](ui/surface-sizing.md) |
 | Spacing is egui's; chrome sizes and pills come from the theme | [ui/spacing-roles.md](ui/spacing-roles.md) |
 | Section headers, separators, cards, Advanced disclosure | [ui/section-layout.md](ui/section-layout.md) |
-| App shell push panels (Main / DE / Settings) | [ui/app-shell.md](ui/app-shell.md) |
-
-### Product UX
-
-| Theme | Map |
-|-------|-----|
-| Lists: one constructor, sort / filter reveal / groups / keys / empty / Disable | [ui/lists.md](ui/lists.md) |
-| Icon-only controls, AccessKit names, tip registries | [ui/accessible-names.md](ui/accessible-names.md) |
-| Running program icon and folder | [ui/running-program.md](ui/running-program.md) |
-| Preferences + layout chrome save / nav / search | [ui/settings-preferences.md](ui/settings-preferences.md) |
-| Variable-ref fields, pills, `{var}` / `@` token autocomplete | [ui/var-ref-fields.md](ui/var-ref-fields.md) |
+| Lists: order, filter and filter reveal, groups, ↑ / ↓ wrap, empty copy, Disable / Enable | [ui/lists.md](ui/lists.md) |
 | Prompts: one modal, what asks first, action verbs | [ui/prompts.md](ui/prompts.md) |
+| Icon-only controls, AccessKit names, tip registries | [ui/accessible-names.md](ui/accessible-names.md) |
+| `{var}` / `@` token autocomplete and value pills | [ui/var-ref-fields.md](ui/var-ref-fields.md) |
+| Recorders own their keys and suspend hotkeys | [ui/recording-input.md](ui/recording-input.md) |
+
+## Surface maps
+
+| Surface | Map |
+|---------|-----|
+| App shell: side panels, pages, pickers; Macro page views (Variables, AI / YAML builders); Data Editor and Settings layout | [ui/app-shell.md](ui/app-shell.md) |
+| Settings: preferences saved and searchable; Permissions | [ui/settings-preferences.md](ui/settings-preferences.md) |
+| Data Editor forms: running program, atlas members, search-area cell pick | [ui/data-editor-forms.md](ui/data-editor-forms.md) |
 | Action tree: Else / Disable menu, drag grip, drop below | [ui/action-tree.md](ui/action-tree.md) |
-| Collections: atlas members, search-area cell pick | [ui/collections.md](ui/collections.md) |
 | Action view tip hover / stick | [ui/action-view-tip.md](ui/action-view-tip.md) |
 | Image Search include / exclude items | [ui/image-search-targets.md](ui/image-search-targets.md) |
 | Commands: one dispatch path, palette ranking / gates | [ui/commands.md](ui/commands.md) |
-| Variables panel layout | [ui/variables-panel.md](ui/variables-panel.md) |
-| Permissions panel rows | [ui/permissions-panel.md](ui/permissions-panel.md) |
 | Action logs card grid | [ui/action-logs.md](ui/action-logs.md) |
-| AI / YAML macro builders | [ui/macro-builders.md](ui/macro-builders.md) |
 
 ## Runtime maps
 

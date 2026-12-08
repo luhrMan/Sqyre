@@ -13,11 +13,9 @@ The action edit tip and the action view tip show which items Image Search will l
 
 ## Examples
 
-- the one where include and exclude tags are set on the summary → green and red blocks name those tags  
-  `Test: crates/sqyre-ui/src/tree/chrome/image_search.rs::inclusion_summary_paints_include_and_exclude_colors`
-- the one where the view tip shows those tags → the same color-coded blocks  
-  `Test: crates/sqyre-ui/src/tree/chrome/image_search.rs::view_tip_paints_include_and_exclude_summary`
-- the one where the edit tip shows those tags → the same color-coded blocks  
+- the one where include and exclude tags are set → the summary, the view tip and the edit tip each paint green and red blocks naming those tags  
+  `Test: crates/sqyre-ui/src/tree/chrome/image_search.rs::inclusion_summary_paints_include_and_exclude_colors`  
+  `Test: crates/sqyre-ui/src/tree/chrome/image_search.rs::view_tip_paints_include_and_exclude_summary`  
   `Test: crates/sqyre-ui/src/action_tooltip/edit.rs::edit_tip_paints_include_and_exclude_summary`
 - the one where Pick items is open for Image Search → tag filters are a short footer row, and the searched-items list is not repeated  
   `Test: crates/sqyre-ui/src/pickers/tests.rs::pick_items_footer_shows_compact_tag_filters_only`

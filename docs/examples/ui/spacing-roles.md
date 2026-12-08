@@ -21,11 +21,9 @@ Spacing is egui's defaults. There is no app-wide spacing token scale, density pr
   `Test: crates/sqyre-ui/src/layout/shell.rs::float_bottom_right_has_no_outer_border`
 - the one where pills of every kind paint → they share `PILL_RADIUS` (`RADIUS_MD`) and `PILL_PAD` (4×2)  
   `Test: crates/sqyre-ui/src/widgets/pill.rs::every_pill_uses_the_shared_radius_and_padding`
-- the one where tip geometry constants are defined → min width comes from `FLOATER_MIN_COMPACT`; pointer gaps are named local constants  
-  `Test: crates/sqyre-ui/src/action_tooltip/geom.rs::tip_geometry_uses_shared_tokens`
-- the one where Android screen-pick loupe chrome is defined → corner/stroke come from the `sqyre_ui::theme` `RADIUS_*` / `STROKE_*` scales (loupe side/zoom stay named tool policy)  
-  `Test: crates/sqyre-ui/src/screen_pick.rs::loupe_chrome_uses_theme_scales`
-- the one where recording coords HUD chrome is defined → min width comes from `FLOATER_MIN_COMPACT` and stroke from the `sqyre_ui::theme` stroke scale; pads are named local constants (flip hysteresis stays named placement policy)  
+- the one where the action tip, the Android screen-pick loupe, or the recording coords HUD defines its chrome → min width, stroke and corner come from `FLOATER_MIN_COMPACT` and the theme `STROKE_*` / `RADIUS_*` scales; pointer gaps, loupe side / zoom and HUD flip hysteresis stay named local policy  
+  `Test: crates/sqyre-ui/src/action_tooltip/geom.rs::tip_geometry_uses_shared_tokens`  
+  `Test: crates/sqyre-ui/src/screen_pick.rs::loupe_chrome_uses_theme_scales`  
   `Test: crates/sqyre-ui/src/record/hud.rs::hud_chrome_uses_shared_tokens`
 
 ## Out of scope

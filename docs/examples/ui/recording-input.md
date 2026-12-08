@@ -2,7 +2,7 @@
 
 ## Story
 
-Macro-action, hotkey-chord, single-key, and screen-click capture each own their keys; macro hotkeys stay suspended until that capture finishes, and shell shortcuts stay quiet while a recorder is open ([keyboard-focus.md](keyboard-focus.md)).
+Macro-action, hotkey-chord, single-key, and screen-click capture each own their keys; and macro hotkeys stay suspended until that capture finishes. Which shell shortcuts wait for a recorder is in [keyboard-focus.md](keyboard-focus.md).
 
 ## Rules
 

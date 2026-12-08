@@ -29,6 +29,17 @@ One shared push-panel shell — top toolbar, collapsible left panel, middle, col
 - Variables fills the middle while the right panel keeps the macro list.
 - Add Action (toolbar `+`, Ctrl+A, palette) is a picker that takes over the right panel; Esc, ×, showing the macro list, or leaving the page closes it.
 
+### Variables view
+
+- Declared, Runtime and Built-ins are lists ([lists.md](lists.md)). Clicking a declared variable edits it; its row menu offers Edit / Remove.
+- The Declared list absorbs leftover height when the Runtime list is empty or short, so the pane has no dead empty band.
+- Built-ins rows show `name — description` on one line; long ones elide ([surface-sizing.md](surface-sizing.md)).
+
+### Macro builders
+
+- The AI Macro Builder's import validates its roots and rejects db.yaml dumps.
+- The YAML Macro Builder's stub expand keeps list structure (`-` dashes) and emits type lines.
+
 ### Data Editor
 
 - Left: the program search row on top (New program inside the search pair, then add running programs and the list-scope funnel), the program list in the middle, and the editor tabs in the bottom bar — icon buttons grouped Programs / Items / Coordinates / Tools with a separator between groups, wrapping when narrow.
@@ -92,6 +103,24 @@ One shared push-panel shell — top toolbar, collapsible left panel, middle, col
 - the one where Add Action opens → it takes over the right panel until closed  
   `Test: crates/sqyre-app/src/app_shell/picker_panel.rs::add_action_takes_over_the_right_panel_until_closed`
 
+### Variables view
+
+- the one where Runtime has no snapshot → the Declared list reaches the window bottom  
+  `Test: crates/sqyre-ui/src/variables_panel.rs::short_runtime_list_reaches_window_bottom`
+- the one where the runtime filter is a fuzzy subsequence → matching names stay, others drop  
+  `Test: crates/sqyre-ui/src/variables_panel.rs::runtime_filter_uses_fuzzy_subsequence`
+- the one where a declared variable is clicked → its edit form opens  
+  `Test: crates/sqyre-ui/src/variables_panel.rs::clicking_a_declared_variable_opens_its_edit_form`
+
+### Macro builders
+
+- the one where AI import is prepared → wire keys and catalog are present; bad roots rejected  
+  `Test: crates/sqyre-ui/src/macro_page/prompt_builder.rs::prepare_import_validates_and_renames`  
+  `Test: crates/sqyre-ui/src/macro_page/prompt_builder.rs::prepare_import_rejects_bad_root`
+- the one where a YAML stub expands → type line produced and list dashes kept  
+  `Test: crates/sqyre-ui/src/macro_page/yaml_builder/mod.rs::stub_expand_produces_type_line`  
+  `Test: crates/sqyre-ui/src/macro_page/yaml_builder/mod.rs::stub_expand_keeps_list_dash`
+
 ### Data Editor
 
 - the one where an editor tab button is clicked → the editor tab switches  
@@ -117,5 +146,6 @@ One shared push-panel shell — top toolbar, collapsible left panel, middle, col
 
 ## Out of scope
 
-- Variables layout inside its view (see [variables-panel.md](variables-panel.md))
+- Variable-ref autocomplete inside action editors and the builders' `@` completion (see [var-ref-fields.md](var-ref-fields.md))
+- Runtime Prompt questions (see [waiting-actions.md](../runtime/waiting-actions.md))
 - When persisted state is written (see [settings-preferences.md](settings-preferences.md))

@@ -68,11 +68,9 @@ Floating overlay buttons behave the same on X11, Wayland layer-shell, and Window
   `Test: crates/sqyre-overlay/src/host_core.rs::opening_the_fan_arms_outside_dismiss_and_closing_disarms_it`
 - the one where satellites are listed before a hub that moved → they park on the hub's new position  
   `Test: crates/sqyre-overlay/src/host_core.rs::satellites_listed_before_the_hub_follow_its_new_position`
-- the one where the hub sits on the right edge → satellites fan inward  
-  `Test: crates/sqyre-app/src/quick_access.rs::satellites_fan_inward_from_right_edge`
-- the one where the hub is near a corner → satellites stay on-monitor  
-  `Test: crates/sqyre-app/src/quick_access.rs::satellites_stay_on_monitor_near_corner`
-- the one where DPI is high → satellites do not overlap  
+- the one where the hub sits on the right edge, near a corner, or at high DPI → satellites fan inward, stay on the monitor, and do not overlap  
+  `Test: crates/sqyre-app/src/quick_access.rs::satellites_fan_inward_from_right_edge`  
+  `Test: crates/sqyre-app/src/quick_access.rs::satellites_stay_on_monitor_near_corner`  
   `Test: crates/sqyre-app/src/quick_access.rs::high_dpi_satellites_do_not_overlap`
 - the one where the fan animates open → travel is outward from the hub  
   `Test: crates/sqyre-app/src/quick_access.rs::fan_animation_travels_out_from_hub`
@@ -95,11 +93,9 @@ Floating overlay buttons behave the same on X11, Wayland layer-shell, and Window
 
 ### Hotkey chooser
 
-- the one where two macros share a chord → they group together  
-  `Test: crates/sqyre-app/src/hotkey_chooser.rs::groups_same_chord_together`
-- the one where triggers differ → groups stay separate  
-  `Test: crates/sqyre-app/src/hotkey_chooser.rs::different_triggers_stay_separate`
-- the one where the same pending name repeats → it is deduped  
+- the one where two macros share a chord, two share a chord with different triggers, and a pending name repeats → the first pair is one group, the second stays two, and the name shows once  
+  `Test: crates/sqyre-app/src/hotkey_chooser.rs::groups_same_chord_together`  
+  `Test: crates/sqyre-app/src/hotkey_chooser.rs::different_triggers_stay_separate`  
   `Test: crates/sqyre-app/src/hotkey_chooser.rs::dedups_repeated_pending_names`
 - the one where an overlay macro has no hotkey → it starts directly  
   `Test: crates/sqyre-app/src/hotkey_chooser.rs::overlay_macros_without_hotkey_start_directly`

@@ -58,7 +58,7 @@ Windows, dialogs, tips, popups and panes take the size their content needs, capp
 
 ## Out of scope
 
-- Cell selection stroke geometry (see [collections.md](collections.md))
+- Cell selection stroke geometry (see [data-editor-forms.md](data-editor-forms.md))
 - Overlay picker layout in `sqyre-overlay` (cannot import `sqyre-app`; share portable pieces through `sqyre-ui`, keep overlay-only policy local)
 - Modal prompts and when Delete / overwrite must confirm (see [prompts.md](prompts.md))
 - Action view tip follow / pin (see [action-view-tip.md](action-view-tip.md))

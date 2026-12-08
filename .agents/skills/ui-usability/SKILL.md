@@ -11,7 +11,7 @@ description: >-
 
 Apply when **adding, changing, or reviewing** any user-visible UI in `sqyre-app` or `sqyre-overlay` (desktop, overlays, trays, dialogs, pickers, tooltips). Prefer existing helpers over one-off widgets.
 
-**Maps (SoT):** pick the matching story map from the **Product UX** and **Interaction / layout** tables in [`docs/examples/README.md`](../../../docs/examples/README.md) (`lists`, `section-layout`, `accessible-names`, `settings-preferences`, …).
+**Maps (SoT):** pick the matching map from the **General maps** and **Surface maps** tables in [`docs/examples/README.md`](../../../docs/examples/README.md) (`lists`, `section-layout`, `accessible-names`, `settings-preferences`, …).
 
 **Agent behavior:** if a change or existing panel violates a map or this checklist, **warn and suggest** a concrete fix—do not refuse the work or invent large refactors unless asked. When touching a list/panel, briefly audit neighbors on the same surface.
 

@@ -13,7 +13,7 @@ Every blocking question is the same untitled modal prompt. Destroying or replaci
 
 ## Examples
 
-- the one where a prompt (confirm, key / hotkey record, permissions intro, run gate) is open → the window under it is dimmed, ignores clicks, and shell shortcuts / palette wait until it closes; so the page cannot change under it  
+- the one where a prompt is open → a click on the window under it does nothing, and the prompt reports itself open so shell shortcuts wait ([keyboard-focus.md](keyboard-focus.md))  
   `Test: crates/sqyre-ui/src/layout/dialogs.rs::prompt_blocks_clicks_underneath`
 - the one where a single-verb confirm row receives Enter / Esc → Enter confirms and Esc cancels  
   `Test: crates/sqyre-ui/src/widgets/button_rows.rs::confirm_cancel_row_enter_confirms_and_escape_cancels`
