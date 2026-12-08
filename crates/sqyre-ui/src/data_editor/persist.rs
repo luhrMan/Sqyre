@@ -136,59 +136,96 @@ fn new_entity_name(form_name: &str, default_base: &str, exists: impl Fn(&str) ->
     unique_name(base, exists)
 }
 
-/// Catalog operations for one kind of named program entity.
-struct EntityOps<T> {
+/// The type-independent catalog operations for one kind of named program
+/// entity, so per-tab code can dispatch without knowing the entity type.
+struct KindOps {
+    /// Kind name in overwrite prompts ("Item", "Search area", …).
+    label: &'static str,
     /// Base name for a new entity left unnamed in the form.
     new_name: &'static str,
     /// Whether `program` holds an entity `name` (in resolution bucket `res`).
     exists: fn(program: &ProgramData, res: &str, name: &str) -> bool,
-    name: fn(&T) -> &str,
     delete: fn(&mut ProgramCatalog, &str, &str) -> Result<FsWarn, sqyre_persist::PersistError>,
     rename:
         fn(&mut ProgramCatalog, &str, &str, &str) -> Result<FsWarn, sqyre_persist::PersistError>,
+}
+
+/// [`KindOps`] plus the operations typed by the entity itself.
+struct EntityOps<T> {
+    kind: KindOps,
+    name: fn(&T) -> &str,
     upsert: fn(&mut ProgramCatalog, &str, T) -> Result<(), sqyre_persist::PersistError>,
 }
 
 const ITEM_OPS: EntityOps<ProgramItem> = EntityOps {
-    new_name: "New Item",
-    exists: |p, _, n| p.items.contains_key(n),
+    kind: KindOps {
+        label: "Item",
+        new_name: "New Item",
+        exists: |p, _, n| p.items.contains_key(n),
+        delete: |c, p, n| c.delete_item(p, n),
+        rename: |c, p, old, new| c.rename_item(p, old, new),
+    },
     name: |e| &e.name,
-    delete: |c, p, n| c.delete_item(p, n),
-    rename: |c, p, old, new| c.rename_item(p, old, new),
     upsert: |c, p, e| c.upsert_item(p, e),
 };
 const POINT_OPS: EntityOps<ProgramPoint> = EntityOps {
-    new_name: "New Point",
-    exists: |p, res, n| p.points.get(res).is_some_and(|m| m.contains_key(n)),
+    kind: KindOps {
+        label: "Point",
+        new_name: "New Point",
+        exists: |p, res, n| p.points.get(res).is_some_and(|m| m.contains_key(n)),
+        delete: |c, p, n| c.delete_point(p, n).map(|()| None),
+        rename: |c, p, old, new| c.rename_point(p, old, new).map(|()| None),
+    },
     name: |e| &e.name,
-    delete: |c, p, n| c.delete_point(p, n).map(|()| None),
-    rename: |c, p, old, new| c.rename_point(p, old, new).map(|()| None),
     upsert: |c, p, e| c.upsert_point(p, e),
 };
 const SEARCH_AREA_OPS: EntityOps<ProgramSearchArea> = EntityOps {
-    new_name: "New Search Area",
-    exists: |p, res, n| p.search_areas.get(res).is_some_and(|m| m.contains_key(n)),
+    kind: KindOps {
+        label: "Search area",
+        new_name: "New Search Area",
+        exists: |p, res, n| p.search_areas.get(res).is_some_and(|m| m.contains_key(n)),
+        delete: |c, p, n| c.delete_search_area(p, n),
+        rename: |c, p, old, new| c.rename_search_area(p, old, new),
+    },
     name: |e| &e.name,
-    delete: |c, p, n| c.delete_search_area(p, n),
-    rename: |c, p, old, new| c.rename_search_area(p, old, new),
     upsert: |c, p, e| c.upsert_search_area(p, e),
 };
 const MASK_OPS: EntityOps<ProgramMask> = EntityOps {
-    new_name: "New Mask",
-    exists: |p, _, n| p.masks.contains_key(n),
+    kind: KindOps {
+        label: "Mask",
+        new_name: "New Mask",
+        exists: |p, _, n| p.masks.contains_key(n),
+        delete: |c, p, n| c.delete_mask(p, n),
+        rename: |c, p, old, new| c.rename_mask(p, old, new),
+    },
     name: |e| &e.name,
-    delete: |c, p, n| c.delete_mask(p, n),
-    rename: |c, p, old, new| c.rename_mask(p, old, new),
     upsert: |c, p, e| c.upsert_mask(p, e),
 };
 const ATLAS_OPS: EntityOps<ProgramAtlas> = EntityOps {
-    new_name: "New Atlas",
-    exists: |p, _, n| p.atlases.contains_key(n),
+    kind: KindOps {
+        label: "Atlas",
+        new_name: "New Atlas",
+        exists: |p, _, n| p.atlases.contains_key(n),
+        delete: |c, p, n| c.delete_atlas(p, n).map(|()| None),
+        rename: |c, p, old, new| c.rename_atlas(p, old, new).map(|()| None),
+    },
     name: |e| &e.name,
-    delete: |c, p, n| c.delete_atlas(p, n).map(|()| None),
-    rename: |c, p, old, new| c.rename_atlas(p, old, new).map(|()| None),
     upsert: |c, p, e| c.upsert_atlas(p, e),
 };
+
+/// The program-entity kind edited on `tab`; `None` for programs and tool tabs.
+fn kind_ops(tab: EditorTab) -> Option<&'static KindOps> {
+    match tab {
+        EditorTab::Items => Some(&ITEM_OPS.kind),
+        EditorTab::Points => Some(&POINT_OPS.kind),
+        EditorTab::SearchAreas => Some(&SEARCH_AREA_OPS.kind),
+        EditorTab::Masks => Some(&MASK_OPS.kind),
+        EditorTab::Atlases => Some(&ATLAS_OPS.kind),
+        EditorTab::Programs | EditorTab::ScreenCap | EditorTab::MatchCheck | EditorTab::Overlay => {
+            None
+        }
+    }
+}
 
 impl DataEditor {
     /// Selected program name as a `PersistError` when unset.
@@ -215,7 +252,9 @@ impl DataEditor {
             EditorTab::Programs => {
                 let requested = self.drafts.name.trim();
                 if !requested.is_empty() && !is_editor_listed_program(requested) {
-                    Err("That name is reserved for recording.".into())
+                    Err(sqyre_persist::PersistError::Message(
+                        "That name is reserved for recording.".into(),
+                    ))
                 } else {
                     let name = new_entity_name(&self.drafts.name, "New Program", |n| {
                         catalog.get(n).is_some()
@@ -230,7 +269,7 @@ impl DataEditor {
                             self.drafts.tag_draft.clear();
                             Ok("Created program.")
                         }
-                        Err(e) => Err(e.to_string()),
+                        Err(e) => Err(e),
                     }
                 }
             }
@@ -382,7 +421,7 @@ impl DataEditor {
                     }
                 }
             }
-            Err(e) => self.status_banner.set_err(e),
+            Err(e) => self.status_banner.set_err(e.to_string()),
         }
     }
 
@@ -404,66 +443,17 @@ impl DataEditor {
         catalog: &ProgramCatalog,
     ) -> Option<(&'static str, String)> {
         let new = self.drafts.name.trim();
-        match self.nav.tab {
-            EditorTab::Programs => {
-                let old = self.nav.selected_program.as_deref()?;
-                if old != new && catalog.get(new).is_some() {
-                    return Some(("Program", new.to_string()));
-                }
-            }
-            EditorTab::Items => {
-                let prog = self.nav.selected_program.as_deref()?;
-                let old = self.nav.selected_entity.as_deref()?;
-                if old != new && catalog.get(prog).and_then(|p| p.items.get(new)).is_some() {
-                    return Some(("Item", new.to_string()));
-                }
-            }
-            EditorTab::Points => {
-                let prog = self.nav.selected_program.as_deref()?;
-                let old = self.nav.selected_entity.as_deref()?;
-                let res = catalog.resolution_key();
-                if old != new
-                    && catalog
-                        .get(prog)
-                        .and_then(|p| p.points.get(res))
-                        .and_then(|m| m.get(new))
-                        .is_some()
-                {
-                    return Some(("Point", new.to_string()));
-                }
-            }
-            EditorTab::SearchAreas => {
-                let prog = self.nav.selected_program.as_deref()?;
-                let old = self.nav.selected_entity.as_deref()?;
-                let res = catalog.resolution_key();
-                if old != new
-                    && catalog
-                        .get(prog)
-                        .and_then(|p| p.search_areas.get(res))
-                        .and_then(|m| m.get(new))
-                        .is_some()
-                {
-                    return Some(("Search area", new.to_string()));
-                }
-            }
-            EditorTab::Masks => {
-                let prog = self.nav.selected_program.as_deref()?;
-                let old = self.nav.selected_entity.as_deref()?;
-                if old != new && catalog.get(prog).and_then(|p| p.masks.get(new)).is_some() {
-                    return Some(("Mask", new.to_string()));
-                }
-            }
-            EditorTab::Atlases => {
-                let prog = self.nav.selected_program.as_deref()?;
-                let old = self.nav.selected_entity.as_deref()?;
-                if old != new && catalog.get(prog).and_then(|p| p.atlases.get(new)).is_some() {
-                    return Some(("Atlas", new.to_string()));
-                }
-            }
-            EditorTab::ScreenCap | EditorTab::MatchCheck => {}
-            EditorTab::Overlay => {}
+        if self.nav.tab == EditorTab::Programs {
+            let old = self.nav.selected_program.as_deref()?;
+            return (old != new && catalog.get(new).is_some())
+                .then(|| ("Program", new.to_string()));
         }
-        None
+        let ops = kind_ops(self.nav.tab)?;
+        let prog = self.nav.selected_program.as_deref()?;
+        let old = self.nav.selected_entity.as_deref()?;
+        let res = catalog.resolution_key();
+        (old != new && catalog.get(prog).is_some_and(|p| (ops.exists)(p, res, new)))
+            .then(|| (ops.label, new.to_string()))
     }
 
     pub(crate) fn apply_update(
@@ -752,12 +742,14 @@ impl DataEditor {
         prog: &str,
         ops: &EntityOps<T>,
         build: impl FnOnce(String) -> T,
-    ) -> Result<(), String> {
+    ) -> Result<(), sqyre_persist::PersistError> {
         let res = catalog.resolution_key();
-        let name = new_entity_name(&self.drafts.name, ops.new_name, |n| {
-            catalog.get(prog).is_some_and(|p| (ops.exists)(p, res, n))
+        let name = new_entity_name(&self.drafts.name, ops.kind.new_name, |n| {
+            catalog
+                .get(prog)
+                .is_some_and(|p| (ops.kind.exists)(p, res, n))
         });
-        (ops.upsert)(catalog, prog, build(name.clone())).map_err(|e| e.to_string())?;
+        (ops.upsert)(catalog, prog, build(name.clone()))?;
         self.nav.selected_entity = Some(name);
         self.load_form(CatalogView::new(catalog), settings);
         Ok(())
@@ -785,11 +777,14 @@ impl DataEditor {
             .filter(|old| *old != new_name);
         if let Some(old) = renamed_from {
             if overwrite {
-                if let Ok(w) = (ops.delete)(catalog, prog, &new_name) {
+                if let Ok(w) = (ops.kind.delete)(catalog, prog, &new_name) {
                     merge_fs_warning(&mut fs_warn, w);
                 }
             }
-            merge_fs_warning(&mut fs_warn, (ops.rename)(catalog, prog, &old, &new_name)?);
+            merge_fs_warning(
+                &mut fs_warn,
+                (ops.kind.rename)(catalog, prog, &old, &new_name)?,
+            );
             on_rename(catalog, &old);
             self.nav.selected_entity = Some(new_name.clone());
         }
@@ -874,13 +869,8 @@ impl DataEditor {
                 })
             }
             tab => {
-                let delete = match tab {
-                    EditorTab::Items => ITEM_OPS.delete,
-                    EditorTab::Points => POINT_OPS.delete,
-                    EditorTab::SearchAreas => SEARCH_AREA_OPS.delete,
-                    EditorTab::Masks => MASK_OPS.delete,
-                    EditorTab::Atlases => ATLAS_OPS.delete,
-                    _ => return,
+                let Some(ops) = kind_ops(tab) else {
+                    return;
                 };
                 let (Some(prog), Some(name)) = (
                     self.nav.selected_program.clone(),
@@ -888,7 +878,7 @@ impl DataEditor {
                 ) else {
                     return;
                 };
-                delete(catalog, &prog, &name).inspect(|_| {
+                (ops.delete)(catalog, &prog, &name).inspect(|_| {
                     let overlay_refs_cleared = match tab {
                         EditorTab::Items => {
                             icons.invalidate_item(CatalogView::new(catalog), &prog, &name);
