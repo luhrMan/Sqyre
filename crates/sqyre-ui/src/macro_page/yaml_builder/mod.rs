@@ -317,21 +317,17 @@ impl MacroYamlBuilderUi {
             .bound_name
             .clone()
             .unwrap_or_else(|| "(new macro)".into());
+        let dirty = self.is_dirty();
         crate::layout::show_overflow(ui, "yaml_bound_name", 1.0, |ui| {
-            ui.horizontal(|ui| {
-                ui.label(crate::text::title(bound));
-                if self.is_dirty() {
+            crate::layout::Section::new(&bound).header_with(ui, |ui| {
+                if dirty {
                     ui.weak("(unapplied changes)");
                 }
             });
         });
-        ui.label(
-            egui::RichText::new(
-                "Autocomplete suggests action types, fields, choices, catalog entries, and macro names. Tab expands a blank action.",
-            )
-            .weak(),
-        );
-        crate::layout::section_separator(ui);
+        ui.label(crate::text::caption(
+            "Autocomplete suggests action types, fields, choices, catalog entries, and macro names. Tab expands a blank action.",
+        ));
 
         if self.draft_choice == DraftChoice::Stale {
             StatusBanner::paint_warn(

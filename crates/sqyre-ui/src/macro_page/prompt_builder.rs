@@ -102,12 +102,10 @@ impl MacroPromptBuilderUi {
         suggestions: &[Suggestion],
         outcome: &mut PromptBuilderOutcome,
     ) {
-        ui.label(
-            egui::RichText::new("Describe the macro")
-                .strong()
-                .size(ui.style().text_styles[&egui::TextStyle::Heading].size * 0.85),
-        );
-        ui.small("Type @ for actions, macros, and catalog entities (Program~Name).");
+        crate::layout::Section::new("Describe the macro").header(ui);
+        ui.label(crate::text::caption(
+            "Type @ for actions, macros, and catalog entities (Program~Name).",
+        ));
         at_ref_text_edit(
             ui,
             egui::Id::new(WINDOW_ID).with("nl"),
@@ -145,8 +143,7 @@ impl MacroPromptBuilderUi {
             });
         });
 
-        crate::layout::section_separator(ui);
-        ui.strong("Generated prompt");
+        crate::layout::Section::new("Generated prompt").header(ui);
         let mut prompt = self.generated_prompt.clone();
         ui.add(
             crate::widgets::TextEdit::multiline(&mut prompt)
@@ -157,9 +154,10 @@ impl MacroPromptBuilderUi {
                 .font(egui::TextStyle::Monospace),
         );
 
-        crate::layout::section_separator(ui);
-        ui.strong("Import AI response");
-        ui.small("Paste the YAML macro returned by the AI (no markdown fences).");
+        crate::layout::Section::new("Import AI response").header(ui);
+        ui.label(crate::text::caption(
+            "Paste the YAML macro returned by the AI (no markdown fences).",
+        ));
         ui.add(
             crate::widgets::TextEdit::multiline(&mut self.import_yaml)
                 .id(egui::Id::new(WINDOW_ID).with("yaml"))
