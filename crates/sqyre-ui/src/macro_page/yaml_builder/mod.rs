@@ -436,11 +436,13 @@ impl MacroYamlBuilderUi {
                 } else {
                     "No unapplied changes"
                 };
-                if crate::widgets::dirty_action_button(ui, "Apply", can_apply)
+                // Apply replaces the bound macro: a click only, never Enter.
+                let apply = crate::widgets::save_button(ui, "Apply", can_apply, false);
+                let _ = apply
+                    .response
                     .on_hover_text(ht::YAML_IMPORT_REPLACE)
-                    .on_disabled_hover_text(apply_disabled)
-                    .clicked()
-                {
+                    .on_disabled_hover_text(apply_disabled);
+                if apply.save {
                     match prepare_macro_yaml(&self.yaml) {
                         Ok(m) => {
                             *outcome = YamlBuilderOutcome::ApplyMacro(Box::new(m));

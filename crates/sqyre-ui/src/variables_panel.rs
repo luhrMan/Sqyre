@@ -476,7 +476,7 @@ impl VariablesPanelUi {
             TextWidth::Fixed(280.0),
         );
 
-        match crate::widgets::save_row(ui, edit.draft.is_dirty()) {
+        match crate::widgets::save_row(ui, "Save", edit.draft.is_dirty()) {
             crate::widgets::ConfirmCancel::Cancel => {
                 self.editing = None;
                 self.status_banner.clear();

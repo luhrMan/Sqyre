@@ -558,12 +558,9 @@ impl DataEditor {
                 let dirty = self.is_dirty(CatalogView::new(env.catalog), env.settings);
                 let valid = self.form_valid(env.macros.get(selected_macro));
                 let save_enabled = dirty && valid;
-                let save_clicked =
-                    crate::widgets::dirty_action_button(ui, "Save", save_enabled).clicked();
-                let save_enter = save_enabled
-                    && self.enter_commits_update(ui)
-                    && ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Enter));
-                if save_clicked || save_enter || (tag_submit && save_enabled) {
+                let owns_enter = self.owns_page_key(ui);
+                let save = crate::widgets::save_button(ui, "Save", save_enabled, owns_enter).save;
+                if save || (tag_submit && save_enabled) {
                     self.on_update(env, previews);
                 }
                 let new_tip = self
@@ -647,11 +644,6 @@ impl DataEditor {
     }
 
     /// Enter → Update only when no focused widget in this layer takes the key.
-    fn enter_commits_update(&self, ui: &egui::Ui) -> bool {
-        self.owns_page_key(ui)
-            && !crate::layout::focus_nav::focused_in_layer(ui.ctx(), ui.layer_id())
-    }
-
     /// Selected program name; sets the UI error and returns `None` when unset.
     pub(crate) fn selected_program_or_err(&mut self) -> Option<String> {
         let prog = self.nav.selected_program.clone();

@@ -81,15 +81,41 @@ pub(crate) fn escape_clears(ui: &mut egui::Ui, query: &mut String) -> bool {
 fn poll_confirm_keys(ui: &mut egui::Ui, enter_confirms: bool) -> ConfirmCancel {
     if consume_escape(ui) {
         ConfirmCancel::Cancel
-    } else if enter_confirms
-        && crate::layout::focus_nav::is_top_layer(ui.ctx(), ui.layer_id())
-        && !crate::layout::focus_nav::focused_in_layer(ui.ctx(), ui.layer_id())
-        && ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Enter))
-    {
+    } else if enter_confirms && consume_window_enter(ui) {
         ConfirmCancel::Confirm
     } else {
         ConfirmCancel::None
     }
+}
+
+/// Enter meant for this window's default action: it is the top layer and no
+/// widget in it holds the keyboard. Consumed when taken.
+fn consume_window_enter(ui: &mut egui::Ui) -> bool {
+    crate::layout::focus_nav::is_top_layer(ui.ctx(), ui.layer_id())
+        && !crate::layout::focus_nav::focused_in_layer(ui.ctx(), ui.layer_id())
+        && ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Enter))
+}
+
+/// What a [`save_button`] did this frame.
+pub(crate) struct SaveButton {
+    pub(crate) response: egui::Response,
+    /// Clicked, or Enter while enabled when the button takes Enter.
+    pub(crate) save: bool,
+}
+
+/// The one Save-style control (Save, Apply): it glows while `enabled`
+/// (dirty, valid pending work). With `enter`, Enter also saves while enabled,
+/// this window is on top, and no widget in it holds the keyboard. Esc stays
+/// with the surface.
+pub(crate) fn save_button(
+    ui: &mut egui::Ui,
+    label: &str,
+    enabled: bool,
+    enter: bool,
+) -> SaveButton {
+    let response = dirty_action_button(ui, label, enabled);
+    let save = response.clicked() || (enter && enabled && consume_window_enter(ui));
+    SaveButton { response, save }
 }
 
 fn confirm_button(ui: &mut egui::Ui, label: &str, kind: ConfirmKind) -> egui::Response {
@@ -167,29 +193,30 @@ pub(crate) fn confirm_choice_row(
     out
 }
 
-/// Right-aligned **Save** action. Esc is the only cancel — every surface that
-/// uses this row also has a window ✕ / ◂ Back, so no painted Cancel repeats it.
-///
-/// Save glows while `save_enabled` (dirty pending work). `Esc` cancels; `Enter`
-/// saves only when `save_enabled` and egui is not routing keys to a text field.
-/// [`ConfirmCancel::Confirm`] means Save.
-pub(crate) fn save_row(ui: &mut egui::Ui, save_enabled: bool) -> ConfirmCancel {
-    paint_save_row(ui, save_enabled).0
+/// Right-aligned [`save_button`] labeled `label`, plus Esc as cancel — every
+/// surface that uses this row also has a window ✕ / ◂ Back, so no painted
+/// Cancel repeats it. [`ConfirmCancel::Confirm`] means Save.
+pub(crate) fn save_row(ui: &mut egui::Ui, label: &str, save_enabled: bool) -> ConfirmCancel {
+    paint_save_row(ui, label, save_enabled).0
 }
 
 /// Shared paint path for [`save_row`]; also returns the Save rect for tests.
-fn paint_save_row(ui: &mut egui::Ui, save_enabled: bool) -> (ConfirmCancel, egui::Rect) {
+fn paint_save_row(
+    ui: &mut egui::Ui,
+    label: &str,
+    save_enabled: bool,
+) -> (ConfirmCancel, egui::Rect) {
     let mut out = ConfirmCancel::None;
     let mut save_rect = egui::Rect::NOTHING;
     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-        let save = dirty_action_button(ui, "Save", save_enabled);
-        save_rect = save.rect;
-        if save.clicked() {
+        let save = save_button(ui, label, save_enabled, true);
+        save_rect = save.response.rect;
+        if save.save {
             out = ConfirmCancel::Confirm;
         }
     });
-    if out == ConfirmCancel::None {
-        out = poll_confirm_keys(ui, save_enabled);
+    if out == ConfirmCancel::None && consume_escape(ui) {
+        out = ConfirmCancel::Cancel;
     }
     (out, save_rect)
 }
@@ -360,7 +387,7 @@ mod tests {
         let mut content_max_x = f32::NAN;
         ctx.run_ui(RawInput::default(), |ui| {
             ui.set_width(320.0);
-            let (outcome, save_rect) = paint_save_row(ui, true);
+            let (outcome, save_rect) = paint_save_row(ui, "Save", true);
             assert_eq!(outcome, ConfirmCancel::None);
             save_max_x = save_rect.max.x;
             content_max_x = ui.max_rect().max.x;
@@ -372,24 +399,42 @@ mod tests {
         );
     }
 
+    /// `enter: false` (Apply) leaves Enter alone; `enter: true` saves on it.
+    #[test]
+    fn save_button_takes_enter_only_when_asked() {
+        let ctx = egui::Context::default();
+        ctx.run_ui(enter_press(), |ui| {
+            assert!(!save_button(ui, "Apply", true, false).save);
+            assert!(save_button(ui, "Save", true, true).save);
+        })
+        .drop_without_applying_deltas();
+        ctx.run_ui(enter_press(), |ui| {
+            assert!(
+                !save_button(ui, "Save", false, true).save,
+                "a disabled Save ignores Enter"
+            );
+        })
+        .drop_without_applying_deltas();
+    }
+
     #[test]
     fn save_row_esc_cancels_enter_saves_when_enabled() {
         let ctx = egui::Context::default();
         ctx.run_ui(RawInput::default(), |ui| {
-            assert_eq!(save_row(ui, false), ConfirmCancel::None);
+            assert_eq!(save_row(ui, "Save", false), ConfirmCancel::None);
         })
         .drop_without_applying_deltas();
 
         let mut esc = RawInput::default();
         esc.events.push(key_down(Key::Escape));
         ctx.run_ui(esc, |ui| {
-            assert_eq!(save_row(ui, true), ConfirmCancel::Cancel);
+            assert_eq!(save_row(ui, "Save", true), ConfirmCancel::Cancel);
         })
         .drop_without_applying_deltas();
 
         ctx.run_ui(enter_press(), |ui| {
-            assert_eq!(save_row(ui, true), ConfirmCancel::Confirm);
-            assert_eq!(save_row(ui, false), ConfirmCancel::None);
+            assert_eq!(save_row(ui, "Save", true), ConfirmCancel::Confirm);
+            assert_eq!(save_row(ui, "Save", false), ConfirmCancel::None);
         })
         .drop_without_applying_deltas();
     }
@@ -409,7 +454,7 @@ mod tests {
                 bg_id = Some(ui.add(crate::widgets::Button::text("background")).id);
                 let ctx = ui.ctx().clone();
                 egui::Window::new("modal").show(&ctx, |ui| {
-                    out = save_row(ui, true);
+                    out = save_row(ui, "Save", true);
                 });
             })
             .drop_without_applying_deltas();
@@ -419,7 +464,7 @@ mod tests {
             let _ = ui.add(crate::widgets::Button::text("background"));
             let ctx = ui.ctx().clone();
             egui::Window::new("modal").show(&ctx, |ui| {
-                out = save_row(ui, true);
+                out = save_row(ui, "Save", true);
             });
         })
         .drop_without_applying_deltas();
@@ -439,7 +484,7 @@ mod tests {
                 let ctx = ui.ctx().clone();
                 egui::Window::new("modal").show(&ctx, |ui| {
                     inside_id = Some(ui.add(crate::widgets::Button::text("inside")).id);
-                    out = save_row(ui, true);
+                    out = save_row(ui, "Save", true);
                 });
             })
             .drop_without_applying_deltas();
@@ -449,7 +494,7 @@ mod tests {
             let ctx = ui.ctx().clone();
             egui::Window::new("modal").show(&ctx, |ui| {
                 let _ = ui.add(crate::widgets::Button::text("inside"));
-                out = save_row(ui, true);
+                out = save_row(ui, "Save", true);
             });
         })
         .drop_without_applying_deltas();
@@ -465,10 +510,10 @@ mod tests {
             ctx.run_ui(input, |ui| {
                 let ctx = ui.ctx().clone();
                 egui::Window::new("lower").show(&ctx, |ui| {
-                    hits.0 = save_row(ui, true);
+                    hits.0 = save_row(ui, "Save", true);
                 });
                 egui::Window::new("upper").show(&ctx, |ui| {
-                    hits.1 = save_row(ui, true);
+                    hits.1 = save_row(ui, "Save", true);
                 });
             })
             .drop_without_applying_deltas();

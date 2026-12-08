@@ -524,18 +524,20 @@ mod tests {
     }
 
     #[test]
-    fn dirty_action_button_focus_does_not_add_second_border() {
+    fn save_button_focus_does_not_add_second_border() {
         let ctx = egui::Context::default();
         let screen = crate::widgets::test_util::screen(200.0, 120.0);
         let raw_input = || crate::widgets::test_util::input(screen);
 
         // First frame requests keyboard focus; second frame paints the focused state.
         crate::widgets::test_util::paint(&ctx, raw_input(), |ui| {
-            crate::widgets::dirty_action_button(ui, "Save", true).request_focus();
+            crate::widgets::save_button(ui, "Save", true, false)
+                .response
+                .request_focus();
         });
 
         let out = ctx.run_ui(raw_input(), |ui| {
-            let _ = crate::widgets::dirty_action_button(ui, "Save", true);
+            let _ = crate::widgets::save_button(ui, "Save", true, false);
         });
         let bordered_rects = out
             .shapes

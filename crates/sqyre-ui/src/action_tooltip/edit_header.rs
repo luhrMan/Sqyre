@@ -37,13 +37,13 @@ pub(crate) fn paint_action_edit_header(
                     {
                         outcome = ConfirmCancel::Cancel;
                     }
-                    let row = save_row(ui, save_enabled);
+                    let row = save_row(ui, "Save", save_enabled);
                     if outcome == ConfirmCancel::None {
                         outcome = row;
                     }
                 });
             } else {
-                outcome = save_row(ui, save_enabled);
+                outcome = save_row(ui, "Save", save_enabled);
             }
         });
         outcome

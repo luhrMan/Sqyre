@@ -426,7 +426,8 @@ pub(crate) fn paint_picker_panel(
         true
     };
     crate::layout::float_bottom_right(ui, body_rect, |ui| {
-        if crate::widgets::dirty_action_button(ui, "Save", save_enabled).clicked() {
+        // Enter is taken above (items grid / cell pick) or by the list.
+        if crate::widgets::save_button(ui, "Save", save_enabled, false).save {
             save = true;
         }
     });

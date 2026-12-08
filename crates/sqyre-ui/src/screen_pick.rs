@@ -264,7 +264,7 @@ pub fn paint_pick(
             {
                 choice = PickChoice::Retake;
             }
-            match crate::widgets::save_row(ui, can_save) {
+            match crate::widgets::save_row(ui, "Save", can_save) {
                 crate::widgets::ConfirmCancel::Confirm => choice = PickChoice::Save,
                 crate::widgets::ConfirmCancel::Cancel => choice = PickChoice::Cancel,
                 crate::widgets::ConfirmCancel::None => {}
