@@ -36,7 +36,7 @@ Default dir: `~/.sqyre` (`sqyre_ports::log_dir()`, set at app startup).
 | `diag.log` | Only if `SQYRE_DIAG=1`/`true`/`yes` | Timeline of `note` / `event_log` / `cap_log` |
 | `mem.log` | If `SQYRE_MEM=1`/`true`/`yes` or Settings → Diagnostics → Memory logging is enabled (`SQYRE_MEM_INTERVAL_MS`, default 5000, min 500) | RSS / search-cache samples; markers `SQYRE_MEM=sample` / `SQYRE_MEM=grow` |
 
-Stderr always gets `sqyre: …` lines from `diag::note` and `sqyre_ui::log::warn`. Terminals folder and the user's run output count as logs.
+Stderr always gets `sqyre: …` lines from `diag::note` and `sqyre_ui::host::log::warn`. Terminals folder and the user's run output count as logs.
 
 Memory / leak checks: run with `SQYRE_MEM=1 ./bin/sqyre` and watch `~/.sqyre/mem.log` (or stderr). Rising `rss_kib` / `since_start_kib` after idle, or `SQYRE_MEM=grow` after macro runs, is a smell. For allocation stacks: `make release-bundle-dhat` then `SQYRE_MEM=1 ./bin/sqyre-bundle-dhat/sqyre`, quit cleanly → `dhat-heap.json` in the cwd (or `cargo run -p sqyre-app --features dhat-heap --release`). View at https://nnethercote.github.io/dh_view/dh_view.html.
 
@@ -61,7 +61,7 @@ event_log("SQYRE_SESSION", &[("backend", "x11"), ("display", "yes")]);
 cap_log("CAP", "fail", "error=portal-denied");  // → SQYRE_CAP=fail error=…
 ```
 
-Desktop shell user warnings: `sqyre_ui::log::warn(...)`. Never log restore tokens, typed text, or clipboard contents.
+Desktop shell user warnings: `sqyre_ui::host::log::warn(...)`. Never log restore tokens, typed text, or clipboard contents.
 
 Executor run path: `ctx.log` / `log_with` / `log_timing` / `timed_step` — never spam `note` on the hot path of every action.
 
