@@ -172,7 +172,7 @@ impl MacroPromptBuilderUi {
         });
 
         crate::layout::section_separator(ui);
-        ui.label(egui::RichText::new("Generated prompt").strong());
+        ui.strong("Generated prompt");
         let mut prompt = self.generated_prompt.clone();
         ui.add(
             crate::widgets::TextEdit::multiline(&mut prompt)
@@ -184,7 +184,7 @@ impl MacroPromptBuilderUi {
         );
 
         crate::layout::section_separator(ui);
-        ui.label(egui::RichText::new("Import AI response").strong());
+        ui.strong("Import AI response");
         ui.small("Paste the YAML macro returned by the AI (no markdown fences).");
         ui.add(
             crate::widgets::TextEdit::multiline(&mut self.import_yaml)

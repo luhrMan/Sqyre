@@ -18,7 +18,7 @@ pub(super) fn show_zoom_view(
             return;
         }
         if let Some(z) = &state.zoom {
-            ui.label(egui::RichText::new(&z.image.label).strong());
+            ui.strong(&z.image.label);
             ui.weak(format!("{}×{}", z.image.width, z.image.height));
         }
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -177,7 +177,7 @@ pub(super) fn show_zoom_view(
                     .fixed_pos(mark.center_top() + egui::vec2(0.0, -6.0))
                     .show(ui.ctx(), |ui| {
                         crate::theme::popup_frame(ui).show(ui, |ui| {
-                            ui.label(egui::RichText::new(label).strong());
+                            ui.strong(label);
                             if let Some(d) = &detail {
                                 ui.label(d);
                             }

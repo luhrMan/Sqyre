@@ -80,7 +80,7 @@ impl DataEditor {
                 crate::layout::row_min_size(ui, row_w),
                 egui::Layout::left_to_right(egui::Align::Center),
                 |ui| {
-                    ui.label(egui::RichText::new("Icon variants").strong());
+                    ui.strong("Icon variants");
                     crate::widgets::right_button_row(ui, |ui| {
                         pick |= ui
                             .add(crate::widgets::Button::add("Add Icon Variant"))
@@ -93,7 +93,7 @@ impl DataEditor {
         } else {
             ui.horizontal(|ui| {
                 crate::layout::enable_dense_row_extend(ui);
-                ui.label(egui::RichText::new("Icon variants").strong());
+                ui.strong("Icon variants");
                 crate::layout::count_suffix(ui, paths.len());
                 refresh |= ui.add(crate::widgets::Button::refresh("Refresh")).clicked();
                 pick |= ui

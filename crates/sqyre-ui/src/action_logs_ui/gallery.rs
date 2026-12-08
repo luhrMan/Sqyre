@@ -211,7 +211,7 @@ pub(super) fn show_item_detail(
         }
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             ui.label(egui::RichText::new(summary).weak());
-            ui.label(egui::RichText::new(title).strong());
+            ui.strong(title);
         });
     });
     crate::layout::section_separator(ui);

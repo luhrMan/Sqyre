@@ -187,7 +187,7 @@ impl SettingsUi {
                 .iter()
                 .any(|&(_, label)| action_color_label_matches(q, label))
         {
-            ui.label(egui::RichText::new("Macro tree action colors").strong());
+            ui.strong("Macro tree action colors");
 
             let is_dark = ui.visuals().dark_mode;
             for &(key, label) in ACTION_COLOR_CATEGORIES {

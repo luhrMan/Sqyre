@@ -207,7 +207,7 @@ impl RunPromptHost {
                             } else {
                                 q.label.clone()
                             };
-                            ui.label(egui::RichText::new(label).strong());
+                            ui.strong(label);
                             ui.label(format!("→ {{{}}}", q.variable_name));
                             match (&q.kind, active.drafts.get_mut(i)) {
                                 (PromptQuestionKind::Text, Some(QuestionDraft::Text(s))) => {

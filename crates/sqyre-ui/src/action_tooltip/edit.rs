@@ -529,7 +529,7 @@ fn targets_editor(
         tag_priority,
     } = edit;
     wrapped_row(ui, |ui| {
-        help::tip(ui.label(egui::RichText::new("Items").strong()), h::IS_ITEMS);
+        help::tip(ui.strong("Items"), h::IS_ITEMS);
         if crate::widgets::entity_pick_button(ui, crate::icons::ITEM, h::IS_ITEMS).clicked() {
             *picker = ActivePicker::Items {
                 search: String::new(),
@@ -574,10 +574,7 @@ fn targets_editor(
             .ctx()
             .data(|d| d.get_temp::<String>(draft_id))
             .unwrap_or_default();
-        help::tip(
-            ui.label(egui::RichText::new("Tag priority").strong()),
-            h::IS_TAG_PRIORITY,
-        );
+        help::tip(ui.strong("Tag priority"), h::IS_TAG_PRIORITY);
         let program_icons = icons.program_name_icons(ui.ctx(), catalog);
         let edit = crate::widgets::tag_chip_editor(
             ui,

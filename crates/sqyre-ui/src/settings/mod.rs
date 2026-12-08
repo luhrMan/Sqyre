@@ -490,7 +490,7 @@ impl SettingsUi {
                     return;
                 }
                 let section = self.active_section;
-                ui.label(egui::RichText::new(section.label()).strong());
+                ui.strong(section.label());
                 crate::layout::section_separator(ui);
                 self.draw_section(
                     section,

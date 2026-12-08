@@ -129,7 +129,7 @@ pub fn paint_choose(
     app_list: impl FnOnce(&mut egui::Ui) -> bool,
 ) -> PickChoice {
     paint_bar(ctx, |ui| {
-        ui.label(egui::RichText::new(CHOOSE_HEADING).strong());
+        ui.strong(CHOOSE_HEADING);
         if !notice.is_empty() {
             ui.colored_label(theme::tokens().danger, notice);
         }
@@ -253,7 +253,7 @@ pub fn paint_pick(
     };
     let can_save = selection.can_save();
     paint_bar(ctx, |ui| {
-        ui.label(egui::RichText::new("Screen of the previous app").strong());
+        ui.strong("Screen of the previous app");
         ui.label(hint);
         ui.weak(coords);
         let mut choice = PickChoice::None;
