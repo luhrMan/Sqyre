@@ -24,8 +24,8 @@ pub(crate) fn count_text(count: usize) -> String {
 }
 
 /// Weak `(count)` label.
-pub(crate) fn count_suffix(ui: &mut egui::Ui, count: usize) {
-    ui.weak(count_text(count));
+pub(crate) fn count_suffix(ui: &mut egui::Ui, count: usize) -> egui::Response {
+    ui.weak(count_text(count))
 }
 
 /// Header level: what a header titles.

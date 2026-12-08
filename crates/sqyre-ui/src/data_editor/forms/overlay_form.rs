@@ -284,12 +284,9 @@ impl DataEditor {
                         },
                         |ui| {
                             help::tip(
-                                ui.label(
-                                    egui::RichText::new(format!(
-                                        "({})",
-                                        self.drafts.overlay.gate.targets.len()
-                                    ))
-                                    .weak(),
+                                crate::layout::count_suffix(
+                                    ui,
+                                    self.drafts.overlay.gate.targets.len(),
                                 ),
                                 help::DE_OVERLAY_GATE_ITEMS,
                             );

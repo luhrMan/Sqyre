@@ -135,7 +135,11 @@ pub(super) fn build_else_dir(
                 let resp = help::tip(
                     ui.add(
                         egui::Label::new(
-                            egui::RichText::new(format!("Else ({else_count})")).strong(),
+                            egui::RichText::new(format!(
+                                "Else {}",
+                                crate::layout::count_text(else_count)
+                            ))
+                            .strong(),
                         )
                         .selectable(false),
                     ),
