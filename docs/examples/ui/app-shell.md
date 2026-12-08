@@ -34,8 +34,8 @@ One shared push-panel shell (top toolbar, collapsible left nav, middle, collapsi
   collapsed afterwards. Clicks in the picker panel do not dismiss its parent tip.
   `Test: crates/sqyre-app/src/app_shell/picker_panel.rs::edit_tip_picker_takes_over_the_collapsed_right_panel_until_closed`
   `Test: crates/sqyre-ui/src/action_tooltip/mod.rs::edit_tip_click_outside_ignored_while_a_picker_is_open`
-- Each page implements `sqyre_ui::layout::ShellPage` (prepare, toolbar middle,
-  status, left, right, center, floating, finish); the shell paints
+- Each page implements `sqyre_ui::layout::ShellPage` (toolbar middle, status,
+  left, right, center, floating); the shell paints
   `Page::shell()` and never matches on the page. The shell owns the brand,
   window controls, page tabs and picker takeover.
 - Pages keep no `open` flag: the shell's `Page` is the only "is it showing"
