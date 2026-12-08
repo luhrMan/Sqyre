@@ -318,7 +318,13 @@ impl DataEditor {
     ) -> crate::layout::PageExit {
         self.ui_form_pane(ui, env, selected_macro, previews);
         self.consume_delete_selection(ui);
-        if crate::widgets::consume_escape(ui) {
+        // Esc clears a visible header query first, then leaves the page.
+        let leave = if self.nav.search_open {
+            crate::widgets::escape_clears(ui, &mut self.nav.search)
+        } else {
+            crate::widgets::consume_escape(ui)
+        };
+        if leave {
             crate::layout::PageExit::Back
         } else {
             crate::layout::PageExit::Stay

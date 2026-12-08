@@ -245,7 +245,8 @@ impl AddActionPicker {
         let focus_id = egui::Id::new("Add Action");
         let mut nav = None;
         if !editing {
-            dismiss = crate::widgets::consume_escape(ui);
+            // Esc clears a typed filter first, then dismisses.
+            dismiss = crate::widgets::escape_clears(ui, &mut self.filter);
             if !dismiss {
                 nav = crate::layout::list_nav::poll_list_nav(ui);
             }

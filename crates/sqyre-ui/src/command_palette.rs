@@ -165,7 +165,8 @@ impl CommandPaletteUi {
                 .order(egui::Order::Foreground)
                 .width(width),
             |ui| {
-                if crate::widgets::consume_escape(ui) {
+                // Esc clears a typed query first, then closes.
+                if crate::widgets::escape_clears(ui, &mut self.query) {
                     close = true;
                     return;
                 }
@@ -1068,5 +1069,31 @@ mod tests {
                 "unknown phosphor id {id}"
             );
         }
+    }
+
+    /// Esc clears a typed query first; the next Esc closes the palette.
+    #[test]
+    fn escape_clears_query_before_closing() {
+        let catalog = ProgramCatalog::default();
+        let items = collect_commands(sources(&[], &catalog, &[], false));
+        let mut h = crate::widgets::test_util::harness_ui(
+            [800.0, 600.0],
+            move |ui, palette: &mut CommandPaletteUi| {
+                let _ = palette.show(&ui.ctx().clone(), &items);
+            },
+            CommandPaletteUi::default(),
+        );
+        crate::theme::install_fonts(&h.ctx, Default::default());
+        h.state_mut().open_palette();
+        h.run_steps(2);
+        h.state_mut().query = "set".into();
+        h.run_steps(2);
+        crate::widgets::test_util::press_key(&mut h, egui::Key::Escape);
+        h.run_steps(2);
+        assert!(h.state().is_open(), "first Esc only clears the query");
+        assert!(h.state().query.is_empty());
+        crate::widgets::test_util::press_key(&mut h, egui::Key::Escape);
+        h.run_steps(2);
+        assert!(!h.state().is_open(), "Esc on an empty query closes");
     }
 }
