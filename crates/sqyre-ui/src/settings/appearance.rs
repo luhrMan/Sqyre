@@ -125,22 +125,13 @@ impl SettingsUi {
         if rows.shows(&SETTING_MONO_SIZE) {
             ui.horizontal(|ui| {
                 ui.label("Code font size:").on_hover_text(ht::SET_MONO_SIZE);
-                let mut v = self.settings.ui.mono_font_size;
-                if ui
-                    .add(
-                        crate::widgets::num_entry(&mut v)
-                            .range(0..=40)
-                            .speed(1)
-                            .tip(ht::SET_MONO_SIZE),
-                    )
-                    .changed()
-                {
-                    self.settings.ui.mono_font_size = v;
-                    rows.mark_dirty();
-                    Self::apply_appearance(ctx, &self.settings);
-                }
-                if settings_reset_btn(ui, "Reset to default").clicked() {
-                    self.settings.ui.mono_font_size = 0;
+                if dirty_num_reset(
+                    ui,
+                    &mut self.settings.ui.mono_font_size,
+                    0,
+                    ht::SET_MONO_SIZE,
+                    |e| e.range(0..=40).speed(1),
+                ) {
                     rows.mark_dirty();
                     Self::apply_appearance(ctx, &self.settings);
                 }
@@ -151,17 +142,13 @@ impl SettingsUi {
         if rows.shows(&SETTING_FONT_SIZE) {
             ui.horizontal(|ui| {
                 ui.label("Font size:");
-                if dirty_num(
+                if dirty_num_reset(
                     ui,
                     &mut self.settings.ui.ui_font_size,
+                    DEFAULT_UI_FONT_SIZE,
                     ht::SET_FONT_SIZE,
                     |e| e.range(10..=28).speed(1),
                 ) {
-                    rows.mark_dirty();
-                    Self::apply_appearance(ctx, &self.settings);
-                }
-                if settings_reset_btn(ui, "Reset to default").clicked() {
-                    self.settings.ui.ui_font_size = DEFAULT_UI_FONT_SIZE;
                     rows.mark_dirty();
                     Self::apply_appearance(ctx, &self.settings);
                 }

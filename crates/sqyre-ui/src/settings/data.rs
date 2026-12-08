@@ -80,9 +80,10 @@ impl SettingsUi {
 
             ui.horizontal(|ui| {
                 ui.label("Interval (hours):");
-                if dirty_num(
+                if dirty_num_reset(
                     ui,
                     &mut self.settings.data.backup_interval_hours,
+                    DEFAULT_BACKUP_INTERVAL_HOURS,
                     ht::SET_BACKUP_HOURS,
                     |d| {
                         d.range(MIN_BACKUP_INTERVAL_HOURS..=MAX_BACKUP_INTERVAL_HOURS)
@@ -91,24 +92,17 @@ impl SettingsUi {
                 ) {
                     rows.mark_dirty();
                 }
-                if settings_reset_btn(ui, "Reset to default").clicked() {
-                    self.settings.data.backup_interval_hours = DEFAULT_BACKUP_INTERVAL_HOURS;
-                    rows.mark_dirty();
-                }
             });
 
             ui.horizontal(|ui| {
                 ui.label("Keep at most:");
-                if dirty_num(
+                if dirty_num_reset(
                     ui,
                     &mut self.settings.data.backup_max_keep,
+                    DEFAULT_BACKUP_MAX_KEEP,
                     ht::SET_BACKUP_KEEP,
                     |d| d.range(MIN_BACKUP_MAX_KEEP..=MAX_BACKUP_MAX_KEEP).speed(1),
                 ) {
-                    rows.mark_dirty();
-                }
-                if settings_reset_btn(ui, "Reset to default").clicked() {
-                    self.settings.data.backup_max_keep = DEFAULT_BACKUP_MAX_KEEP;
                     rows.mark_dirty();
                 }
             });

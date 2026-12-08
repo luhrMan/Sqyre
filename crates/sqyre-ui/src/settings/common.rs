@@ -140,6 +140,23 @@ pub(crate) fn dirty_num<Num: egui::emath::Numeric>(
     changed
 }
 
+/// [`dirty_num`] followed by a Reset that restores `default`; true when
+/// either changed `value`.
+pub(crate) fn dirty_num_reset<Num: egui::emath::Numeric>(
+    ui: &mut egui::Ui,
+    value: &mut Num,
+    default: Num,
+    tip: &str,
+    configure: impl FnOnce(crate::widgets::NumEntry<'_, Num>) -> crate::widgets::NumEntry<'_, Num>,
+) -> bool {
+    let mut changed = dirty_num(ui, value, tip, configure);
+    if settings_reset_btn(ui, "Reset to default").clicked() {
+        *value = default;
+        changed = true;
+    }
+    changed
+}
+
 /// Labeled horizontal row: `label` + [`dirty_num`].
 pub(crate) fn dirty_labeled_num<Num: egui::emath::Numeric>(
     ui: &mut egui::Ui,
