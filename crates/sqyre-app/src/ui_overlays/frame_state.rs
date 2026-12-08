@@ -318,9 +318,9 @@ fn poll_update(app: &mut SqyreApp, ctx: &egui::Context) {
                 app.settings_ui.persist();
             }
             crate::update::UpdateState::Ready { version } => {
-                app.settings_ui.set_update_status_ok(format!(
-                    "Update {version} installed. Restart to finish."
-                ));
+                app.settings_ui
+                    .status_banner
+                    .set_ok(format!("Update {version} installed. Restart to finish."));
             }
             _ => {}
         }

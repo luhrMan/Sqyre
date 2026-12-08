@@ -2,6 +2,7 @@
 
 use crate::editor_programs::is_editor_listed_program;
 use crate::help::chrome as ht;
+use crate::widgets::status_banner::StatusBanner;
 use egui::text_selection::CCursorRange;
 use egui::{self, text::CCursor, text_edit::TextEditState, Key, Modifiers};
 use sqyre_domain::{action_type_table, Macro, PROGRAM_DELIMITER};
@@ -58,8 +59,7 @@ pub struct MacroPromptBuilderUi {
     nl_draft: String,
     generated_prompt: String,
     import_yaml: String,
-    status: Option<String>,
-    status_error: bool,
+    pub status: StatusBanner,
 }
 
 impl MacroPromptBuilderUi {
@@ -69,8 +69,7 @@ impl MacroPromptBuilderUi {
 
     pub fn open_builder(&mut self) {
         self.open = true;
-        self.status = None;
-        self.status_error = false;
+        self.status.clear();
     }
 
     /// Paint the builder. Returns a macro ready to import when the user confirms.
@@ -156,7 +155,8 @@ impl MacroPromptBuilderUi {
                     .clicked()
                 {
                     self.generated_prompt = build_prompt(&self.nl_draft, macros, catalog);
-                    self.set_status("Prompt generated — copy and paste into any AI tool.", false);
+                    self.status
+                        .set_ok("Prompt generated — copy and paste into any AI tool.");
                 }
                 if ui
                     .add_enabled(
@@ -166,7 +166,7 @@ impl MacroPromptBuilderUi {
                     .clicked()
                 {
                     ui.ctx().copy_text(self.generated_prompt.clone());
-                    self.set_status("Prompt copied to clipboard.", false);
+                    self.status.set_ok("Prompt copied to clipboard.");
                 }
             });
         });
@@ -208,11 +208,10 @@ impl MacroPromptBuilderUi {
                     .clicked()
                 {
                     match sqyre_validate::prepare_import_macro_yaml(&self.import_yaml, &[]) {
-                        Ok(m) => self.set_status(
-                            format!("Valid macro \"{}\" — ready to import.", m.name),
-                            false,
-                        ),
-                        Err(e) => self.set_status(e.to_string(), true),
+                        Ok(m) => self
+                            .status
+                            .set_ok(format!("Valid macro \"{}\" — ready to import.", m.name)),
+                        Err(e) => self.status.set_err(e.to_string()),
                     }
                 }
                 let existing: Vec<String> = macros.iter().map(|m| m.name.clone()).collect();
@@ -229,33 +228,17 @@ impl MacroPromptBuilderUi {
                 {
                     match sqyre_validate::prepare_import_macro_yaml(&self.import_yaml, &existing) {
                         Ok(m) => {
-                            self.set_status(format!("Importing \"{}\"…", m.name), false);
+                            self.status.set_ok(format!("Importing \"{}\"…", m.name));
                             self.import_yaml.clear();
                             *outcome = PromptBuilderOutcome::ImportMacro(Box::new(m));
                         }
-                        Err(e) => self.set_status(e.to_string(), true),
+                        Err(e) => self.status.set_err(e.to_string()),
                     }
                 }
             });
         });
 
-        if let Some(msg) = &self.status {
-            if self.status_error {
-                crate::widgets::status_icon(ui, crate::widgets::Severity::Error, msg);
-            } else {
-                ui.colored_label(crate::theme::tokens().success, msg);
-            }
-        }
-    }
-
-    fn set_status(&mut self, msg: impl Into<String>, error: bool) {
-        self.status = Some(msg.into());
-        self.status_error = error;
-    }
-
-    /// Status line after a successful import (called from app shell).
-    pub fn set_status_after_import(&mut self, msg: impl Into<String>) {
-        self.set_status(msg, false);
+        self.status.paint(ui);
     }
 }
 

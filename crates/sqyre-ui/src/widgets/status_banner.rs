@@ -33,7 +33,7 @@ impl StatusBanner {
         self.status_error = false;
     }
 
-    pub(crate) fn set_err(&mut self, msg: impl Into<String>) {
+    pub fn set_err(&mut self, msg: impl Into<String>) {
         self.status = Some(msg.into());
         self.status_error = true;
     }

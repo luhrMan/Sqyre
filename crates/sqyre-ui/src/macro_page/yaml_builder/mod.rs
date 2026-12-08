@@ -110,7 +110,7 @@ pub struct MacroYamlBuilderUi {
     bound_name: Option<String>,
     base_yaml: String,
     yaml: String,
-    status: StatusBanner,
+    pub status: StatusBanner,
     last_report: YamlValidateReport,
     last_validated_yaml: String,
     validate_since: Option<f64>,
@@ -246,9 +246,9 @@ impl MacroYamlBuilderUi {
         self.last_validated_yaml = self.yaml.clone();
         self.validate_since = None;
         if self.last_report.is_ok() {
-            self.set_status("Valid", false);
+            self.status.set_ok("Valid");
         } else {
-            self.set_status(self.last_report.summary(), true);
+            self.status.set_err(self.last_report.summary());
         }
     }
 
@@ -408,9 +408,9 @@ impl MacroYamlBuilderUi {
                     self.last_report = report_macro_yaml(&self.yaml);
                     self.last_validated_yaml = self.yaml.clone();
                     if self.last_report.is_ok() {
-                        self.set_status("Valid", false);
+                        self.status.set_ok("Valid");
                     } else {
-                        self.set_status(self.last_report.summary(), true);
+                        self.status.set_err(self.last_report.summary());
                     }
                 }
                 let has_yaml =
@@ -431,7 +431,7 @@ impl MacroYamlBuilderUi {
                         Ok(m) => {
                             *outcome = YamlBuilderOutcome::ImportMacro(Box::new(m));
                         }
-                        Err(e) => self.set_status(e.to_string(), true),
+                        Err(e) => self.status.set_err(e.to_string()),
                     }
                 }
                 let can_apply =
@@ -452,7 +452,7 @@ impl MacroYamlBuilderUi {
                         Ok(m) => {
                             *outcome = YamlBuilderOutcome::ApplyMacro(Box::new(m));
                         }
-                        Err(e) => self.set_status(e.to_string(), true),
+                        Err(e) => self.status.set_err(e.to_string()),
                     }
                 }
             });
@@ -465,18 +465,6 @@ impl MacroYamlBuilderUi {
         }
     }
 
-    fn set_status(&mut self, msg: impl Into<String>, error: bool) {
-        if error {
-            self.status.set_err(msg);
-        } else {
-            self.status.set_ok(msg);
-        }
-    }
-
-    pub fn set_status_message(&mut self, msg: impl Into<String>, error: bool) {
-        self.set_status(msg, error);
-    }
-
     /// After a successful Apply: refresh baseline from the applied macro.
     pub fn on_applied(&mut self, applied: &Macro) {
         let yaml = encode_macro_to_yaml(applied).unwrap_or_else(|_| self.yaml.clone());
@@ -486,7 +474,7 @@ impl MacroYamlBuilderUi {
         self.yaml = yaml;
         self.last_validated_yaml = self.yaml.clone();
         self.last_report = YamlValidateReport::ok();
-        self.set_status(format!("Applied \"{}\".", applied.name), false);
+        self.status.set_ok(format!("Applied \"{}\".", applied.name));
         if let Some(old) = old {
             if old != applied.name {
                 self.drafts.rename(&old, &applied.name);
@@ -500,7 +488,7 @@ impl MacroYamlBuilderUi {
     }
 
     pub fn on_imported(&mut self, name: &str) {
-        self.set_status(format!("Imported \"{name}\"."), false);
+        self.status.set_ok(format!("Imported \"{name}\"."));
     }
 
     pub fn on_macro_deleted(&mut self, name: &str) {

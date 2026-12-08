@@ -251,7 +251,8 @@ impl SqyreApp {
             .status
             .set_ok(format_args!("Imported macro \"{name}\"."));
         self.macro_prompt_builder
-            .set_status_after_import(format!("Imported \"{name}\"."));
+            .status
+            .set_ok(format!("Imported \"{name}\"."));
     }
 
     /// Replace the selected macro from the YAML Macro Builder (transactional).
@@ -280,10 +281,9 @@ impl SqyreApp {
                 "Apply",
                 format_args!("a macro named \"{new_name}\" already exists."),
             ));
-            self.macro_yaml_builder.set_status_message(
-                format!("Name \"{new_name}\" is already used — rename in YAML first."),
-                true,
-            );
+            self.macro_yaml_builder.status.set_err(format!(
+                "Name \"{new_name}\" is already used — rename in YAML first."
+            ));
             return;
         }
 

@@ -139,7 +139,7 @@ pub struct SettingsUi {
     active_section: SettingsSection,
     /// Filter query for the settings list (case-insensitive fuzzy match).
     search: String,
-    status_banner: StatusBanner,
+    pub status_banner: StatusBanner,
     confirm: Option<PendingConfirm>,
     /// Set when the data directory changed and the shell should reload from disk.
     pub reload_requested: bool,
@@ -283,11 +283,6 @@ impl SettingsUi {
 
     fn set_err(&mut self, msg: impl Into<String>) {
         self.status_banner.set_err(msg);
-    }
-
-    /// Surface an update-related success message in the settings status line.
-    pub fn set_update_status_ok(&mut self, msg: impl Into<String>) {
-        self.set_ok(msg);
     }
 
     /// Floating confirms / panic-key recorder / dirty persist (shell hosts the body).
