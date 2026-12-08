@@ -54,8 +54,6 @@ Rules may stand without examples when the constraint is obvious. Every **Example
 | Permissions panel rows | [ui/permissions-panel.md](ui/permissions-panel.md) |
 | Action logs card grid | [ui/action-logs.md](ui/action-logs.md) |
 | AI / YAML macro builders | [ui/macro-builders.md](ui/macro-builders.md) |
-| Hotkey conflict chooser | [ui/hotkey-chooser.md](ui/hotkey-chooser.md) |
-| Quick Access hub fan | [ui/quick-access.md](ui/quick-access.md) |
 
 ## Runtime maps
 
@@ -64,7 +62,7 @@ Rules may stand without examples when the constraint is obvious. Every **Example
 | Image Search / OCR / Find Pixel wait + region defaults | [runtime/search-detection.md](runtime/search-detection.md) |
 | Wait Timed vs Continue key | [runtime/wait.md](runtime/wait.md) |
 | Prompt dialog, answers into variables, cancel | [runtime/prompt.md](runtime/prompt.md) |
-| Overlay button click, dismiss, and tip parity | [runtime/overlay-buttons.md](runtime/overlay-buttons.md) |
+| Overlay buttons, Quick Access hub fan, hotkey chooser | [runtime/overlay-buttons.md](runtime/overlay-buttons.md) |
 
 ## Discovery note
 
