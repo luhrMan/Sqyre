@@ -1,7 +1,5 @@
 //! Shared text-measure helpers for compact chrome rows.
 
-use egui;
-
 /// Unwrapped width of `text` in `style`.
 pub(crate) fn text_width(ui: &egui::Ui, text: &str, style: egui::TextStyle) -> f32 {
     egui::WidgetText::from(text)
