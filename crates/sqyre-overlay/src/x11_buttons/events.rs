@@ -32,6 +32,7 @@ pub(super) fn drain_x_events(state: &mut HostState) -> bool {
             // face is sliding — Expose on every move used to pile up under the grab.
             if state.drag.as_ref().is_some_and(|d| {
                 state
+                    .core
                     .buttons
                     .get(&d.id)
                     .is_some_and(|b| b.win == win || b.hit == win)
@@ -57,7 +58,7 @@ pub(super) fn drain_x_events(state: &mut HostState) -> bool {
             }
             let id = button_id_for_event_win(state, win);
             if let Some(id) = id {
-                if let Some(b) = state.buttons.get(&id) {
+                if let Some(b) = state.core.buttons.get(&id) {
                     paint::paint_button(state, b, true);
                 }
             }
@@ -109,7 +110,7 @@ pub(super) fn drain_x_events(state: &mut HostState) -> bool {
             if let Some(id) = id {
                 let mut need_paint = false;
                 let mut tip_action: Option<(bool, String)> = None;
-                if let Some(b) = state.buttons.get_mut(&id) {
+                if let Some(b) = state.core.buttons.get_mut(&id) {
                     if b.hovered != enter {
                         b.hovered = enter;
                         need_paint = true;
@@ -117,7 +118,7 @@ pub(super) fn drain_x_events(state: &mut HostState) -> bool {
                     }
                 }
                 if need_paint {
-                    if let Some(b) = state.buttons.get(&id) {
+                    if let Some(b) = state.core.buttons.get(&id) {
                         // Do not raise/restack here — that synthesizes more Leave/Enter
                         // and used to loop tip show↔hide (~1ms) freezing the host.
                         paint::paint_button(state, b, true);
@@ -125,7 +126,7 @@ pub(super) fn drain_x_events(state: &mut HostState) -> bool {
                     }
                 }
                 if let Some((show, tip_id)) = tip_action {
-                    if show && !state.relocate_mode {
+                    if show && !state.core.relocate {
                         show_tip_for(state, &tip_id);
                     } else if state.tip.as_ref().is_some_and(|t| t.for_id == tip_id) {
                         hide_tip(state);
@@ -227,7 +228,7 @@ pub(super) fn drain_x_events(state: &mut HostState) -> bool {
                 .as_ref()
                 .is_some_and(|s| s.mapped && s.win == win)
             {
-                if state.relocate_mode {
+                if state.core.relocate {
                     if let Some(id) = button_id_at_root(state, root_x, root_y) {
                         begin_relocate_drag(state, &id, root_x, root_y, "shield");
                     }
@@ -240,7 +241,7 @@ pub(super) fn drain_x_events(state: &mut HostState) -> bool {
             let Some(id) = id else {
                 continue;
             };
-            if state.relocate_mode {
+            if state.core.relocate {
                 begin_relocate_drag(state, &id, root_x, root_y, "ungrab+poll");
                 continue;
             }
@@ -302,7 +303,7 @@ pub(super) fn drain_x_events(state: &mut HostState) -> bool {
             }
             let id = button_id_for_event_win(state, win);
             if let Some(id) = id {
-                if let Some(btn) = state.buttons.get_mut(&id) {
+                if let Some(btn) = state.core.buttons.get_mut(&id) {
                     mark_site(&format!("overlay-x11:release:{id}"));
                     btn.armed = false;
                 }

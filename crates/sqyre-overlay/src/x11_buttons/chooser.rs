@@ -86,6 +86,7 @@ pub(super) fn define_chooser_cursor(state: &HostState, win: Window) {
 
 pub(super) fn open_overlay_context_menu(state: &mut HostState, id: &str, root_x: i32, root_y: i32) {
     let title = state
+        .core
         .buttons
         .get(id)
         .map(|b| {
@@ -202,7 +203,7 @@ pub(super) fn show_chooser(
         "overlay:chooser:shown:grab={grab_status}:ok={grab_ok}:n={}",
         row_n.saturating_sub(1)
     ));
-    if let Some(ctx) = &state.wake {
+    if let Some(ctx) = &state.core.wake {
         ctx.request_repaint();
     }
 }
@@ -210,8 +211,8 @@ pub(super) fn show_chooser(
 pub(super) fn hide_chooser(state: &mut HostState, result: Option<HotkeyChooserResult>) {
     let Some(mut ch) = state.chooser.take() else {
         if let Some(r) = result {
-            *state.pending_chooser.lock() = Some(r);
-            if let Some(ctx) = &state.wake {
+            *state.core.queues.pending_chooser.lock() = Some(r);
+            if let Some(ctx) = &state.core.wake {
                 ctx.request_repaint();
             }
         }
@@ -237,13 +238,13 @@ pub(super) fn hide_chooser(state: &mut HostState, result: Option<HotkeyChooserRe
     if let Some(id) = context_id {
         if let Some(HotkeyChooserResult::Picked(name)) = result {
             if let Some(action) = crate::action_from_context_pick(&id, &name) {
-                state.pending_context.lock().push(action);
+                state.core.queues.pending_context.lock().push(action);
             }
         }
     } else if let Some(r) = result {
-        *state.pending_chooser.lock() = Some(r);
+        *state.core.queues.pending_chooser.lock() = Some(r);
     }
-    if let Some(ctx) = &state.wake {
+    if let Some(ctx) = &state.core.wake {
         ctx.request_repaint();
     }
 }

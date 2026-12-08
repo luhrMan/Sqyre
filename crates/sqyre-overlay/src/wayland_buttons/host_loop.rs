@@ -1,9 +1,9 @@
 //! Wayland layer-shell overlay host thread.
 
 use super::*;
-use crate::host_common::{
-    apply_hosted_visibility, apply_hub_fan_cmd, button_should_show, prepare_hub_satellite_spec,
-    spec_contains_rounded, GateVisibilityCtx, HubButtonView, HubFanHost,
+use crate::host_common::{button_should_show, prepare_hub_satellite_spec, spec_contains_rounded};
+use crate::host_core::{
+    apply_hosted_visibility, apply_hub_fan_cmd, tick_hub_fan, HostCore, HubFanHost, Live,
 };
 use crate::host_press::{
     is_hub_face_token, overlay_press_kind, should_coalesce_hub_click, OverlayPressKind,
@@ -15,16 +15,6 @@ use sqyre_ports::{event_log, note};
 use std::time::Instant;
 
 pub(super) fn host_loop(cmd_rx: Receiver<HostCmd>, queues: HostQueues, stop: Arc<AtomicBool>) {
-    let HostQueues {
-        pending,
-        pending_moves,
-        running_macro,
-        pending_chooser,
-        pending_context,
-        visibility,
-        run_stop,
-        press_stops,
-    } = queues;
     let mut conn = match LayerShellConn::connect() {
         Ok(c) => c,
         Err(e) => {
@@ -51,24 +41,11 @@ pub(super) fn host_loop(cmd_rx: Receiver<HostCmd>, queues: HostQueues, stop: Arc
     let mut state = HostState {
         conn,
         pointer: Some(pointer),
-        buttons: HashMap::new(),
+        core: HostCore::new(queues),
         surface_to_button: HashMap::new(),
         tip: None,
         chooser: None,
-        visibility,
-        pending,
-        pending_moves,
-        running_macro,
-        pending_chooser,
-        pending_context,
-        run_stop,
-        press_stops,
-        wake: None,
-        relocate_mode: false,
         relocate_keep_above: false,
-        hub_fan: HubFanState::default(),
-        hub_fan_dismiss: false,
-        capture_omit: false,
         armed_id: None,
         drag_id: None,
         drag_off: (0, 0),
@@ -102,8 +79,8 @@ pub(super) fn host_loop(cmd_rx: Receiver<HostCmd>, queues: HostQueues, stop: Arc
         // LayerShellState.grab for global dismiss.
         drain_pointer(&mut state);
 
-        if state.hub_fan.animating() {
-            let _ = crate::host_common::tick_hub_fan(&mut state);
+        if state.core.hub_fan.animating() {
+            let _ = tick_hub_fan(&mut state);
         }
 
         // Busy spinner refresh.
@@ -122,7 +99,7 @@ fn handle_cmd(state: &mut HostState, cmd: HostCmd) {
     match cmd {
         HostCmd::SetButtons(specs) => apply_specs(state, specs),
         HostCmd::SetRelocateMode(on) => {
-            state.relocate_mode = on;
+            state.core.relocate = on;
             if !on {
                 state.drag_id = None;
             }
@@ -131,13 +108,15 @@ fn handle_cmd(state: &mut HostState, cmd: HostCmd) {
             state.relocate_keep_above = on;
         }
         HostCmd::SetVisibilityMap(map) => {
-            state.visibility = map;
+            state.core.queues.visibility = map;
         }
         HostCmd::SetWake(ctx) => {
-            state.wake = Some(ctx);
+            state.core.wake = Some(ctx);
         }
         HostCmd::SetHubFanDismiss(on) => {
-            state.hub_fan_dismiss = on;
+            if state.core.set_hub_fan_dismiss(on) {
+                note(&format!("overlay-wl: hub_fan_dismiss={on}"));
+            }
         }
         HostCmd::SetHubFan { expanded, snap } => {
             apply_hub_fan_cmd(state, expanded, snap);
@@ -145,26 +124,12 @@ fn handle_cmd(state: &mut HostState, cmd: HostCmd) {
         HostCmd::ShowChooser(spec) => show_chooser(state, spec, None),
         HostCmd::HideChooser => hide_chooser(state, Some(HotkeyChooserResult::Dismissed)),
         HostCmd::SetCaptureOmit(omit, ack) => {
-            state.capture_omit = omit;
+            state.core.capture_omit = omit;
             apply_gate_visibility(state);
             let _ = ack.send(());
         }
         HostCmd::Shutdown => {}
     }
-}
-
-fn hub_face_geom(state: &HostState) -> (i32, i32, u32, u32) {
-    state
-        .buttons
-        .get(sqyre_persist::QUICK_ACCESS_HUB_ID)
-        .or_else(|| {
-            state
-                .buttons
-                .values()
-                .find(|b| is_hub_face_token(&b.spec.macro_name))
-        })
-        .map(|b| (b.spec.face.x, b.spec.face.y, b.spec.face.w, b.spec.face.h))
-        .unwrap_or((0, 0, 48, 48))
 }
 
 /// Null-buffer commit — Wayland unmap (XUnmapWindow / SW_HIDE equivalent).
@@ -174,7 +139,7 @@ fn unmap_surface(surface: &wl_surface::WlSurface) {
 }
 
 fn sync_button_input(state: &mut HostState, id: &str) {
-    let Some(btn) = state.buttons.get(id) else {
+    let Some(btn) = state.core.buttons.get(id) else {
         return;
     };
     if btn.spec.input_enabled {
@@ -187,56 +152,27 @@ fn sync_button_input(state: &mut HostState, id: &str) {
 }
 
 impl HubFanHost for HostState {
-    fn hub_fan(&mut self) -> &mut HubFanState {
-        &mut self.hub_fan
+    type Os = WlButton;
+    const TAG: &'static str = "wl";
+
+    fn core(&self) -> &HostCore<WlButton> {
+        &self.core
     }
 
-    fn hub_face_geom(&self) -> (i32, i32, u32, u32) {
-        hub_face_geom(self)
+    fn core_mut(&mut self) -> &mut HostCore<WlButton> {
+        &mut self.core
     }
 
-    fn hosted_button_ids(&self) -> Vec<String> {
-        self.buttons.keys().cloned().collect()
-    }
-
-    fn button_view(&self, id: &str) -> Option<HubButtonView> {
-        self.buttons.get(id).map(|b| HubButtonView {
-            face_x: b.spec.face.x,
-            face_y: b.spec.face.y,
-            face_w: b.spec.face.w,
-            face_h: b.spec.face.h,
-            mapped: b.mapped,
-            visibility_gated: b.spec.visibility_gated,
-            input_enabled: b.spec.input_enabled,
-        })
-    }
-
-    fn set_satellite_xy(&mut self, id: &str, x: i32, y: i32) {
-        if let Some(btn) = self.buttons.get_mut(id) {
-            btn.spec.face.x = x;
-            btn.spec.face.y = y;
-        }
-    }
-
-    fn set_satellite_input_enabled(&mut self, id: &str, enabled: bool) {
-        if let Some(btn) = self.buttons.get_mut(id) {
-            btn.spec.input_enabled = enabled;
-        }
-    }
-
-    fn move_mapped_button(&mut self, id: &str) {
+    fn move_mapped(&mut self, id: &str) {
         reposition_button(self, id);
     }
 
-    fn sync_mapped_input(&mut self, id: &str) {
+    fn sync_input(&mut self, id: &str) {
         sync_button_input(self, id);
     }
 
-    fn set_button_mapped(&mut self, id: &str, show: bool) {
+    fn set_mapped(&mut self, id: &str, show: bool) {
         if show {
-            if let Some(b) = self.buttons.get_mut(id) {
-                b.mapped = true;
-            }
             reposition_button(self, id);
             return;
         }
@@ -249,27 +185,14 @@ impl HubFanHost for HostState {
         if self.armed_id.as_deref() == Some(id) {
             self.armed_id = None;
         }
-        if let Some(b) = self.buttons.get_mut(id) {
-            b.mapped = false;
-            b.hovered = false;
+        if let Some(b) = self.core.buttons.get(id) {
             let _ = self.conn.set_input_empty(&b.surface);
             unmap_surface(&b.surface);
         }
         self.conn.flush();
     }
 
-    fn visibility_context(&self) -> GateVisibilityCtx {
-        GateVisibilityCtx {
-            capture_omit: self.capture_omit,
-            relocate: self.relocate_mode,
-            fan_open_or_traveling: self.hub_fan.open_or_traveling(),
-            found: self.visibility.lock().clone(),
-        }
-    }
-
-    fn sync_dismiss_arm(&mut self) {}
-
-    fn flush_after_fan(&mut self) {
+    fn flush(&mut self) {
         self.conn.flush();
     }
 }
@@ -284,14 +207,14 @@ fn apply_specs(state: &mut HostState, specs: Vec<OverlayButtonSpec>) {
     // Hub face first so satellite place sees live hub geom.
     pending.sort_by_key(|s| i32::from(is_hub_satellite_id(&s.id)));
     for mut spec in pending {
-        let hub_geom = hub_face_geom(state);
-        prepare_hub_satellite_spec(&mut state.hub_fan, hub_geom, &mut spec);
-        if let Some(btn) = state.buttons.get_mut(&spec.id) {
+        let hub_geom = state.core.hub_face_geom();
+        prepare_hub_satellite_spec(&mut state.core.hub_fan, hub_geom, &mut spec);
+        if let Some(btn) = state.core.buttons.get_mut(&spec.id) {
             let pos_changed = btn.spec.face.x != spec.face.x || btn.spec.face.y != spec.face.y;
             let size_changed = btn.spec.face.w != spec.face.w || btn.spec.face.h != spec.face.h;
             let mapped = btn.mapped;
             btn.spec = spec;
-            let id = btn.id.clone();
+            let id = btn.spec.id.clone();
             if mapped && (pos_changed || size_changed) {
                 reposition_button(state, &id);
             } else if mapped {
@@ -302,6 +225,7 @@ fn apply_specs(state: &mut HostState, specs: Vec<OverlayButtonSpec>) {
         }
     }
     let remove: Vec<String> = state
+        .core
         .buttons
         .keys()
         .filter(|id| !keep.contains(*id))
@@ -310,7 +234,7 @@ fn apply_specs(state: &mut HostState, specs: Vec<OverlayButtonSpec>) {
     for id in remove {
         destroy_button(state, &id);
     }
-    state.hub_fan.forget_missing(&keep);
+    state.core.hub_fan.forget_missing(&keep);
     apply_gate_visibility(state);
 }
 
@@ -321,12 +245,7 @@ fn create_button(
     let show = button_should_show(
         &spec.id,
         spec.visibility_gated,
-        &GateVisibilityCtx {
-            capture_omit: state.capture_omit,
-            relocate: state.relocate_mode,
-            fan_open_or_traveling: state.hub_fan.open_or_traveling(),
-            found: state.visibility.lock().clone(),
-        },
+        &state.core.visibility_context(),
     );
     let geom = pick_output(state, spec.face.x, spec.face.y)?;
     let (surface, layer) = state
@@ -378,23 +297,15 @@ fn create_button(
     }
     let sid = surface.id().protocol_id();
     state.surface_to_button.insert(sid, spec.id.clone());
-    state.buttons.insert(
-        spec.id.clone(),
-        LiveButton {
-            id: spec.id.clone(),
-            spec,
-            surface,
-            layer,
-            mapped: show,
-            hovered: false,
-        },
-    );
+    let mut live = Live::new(spec, WlButton { surface, layer });
+    live.mapped = show;
+    state.core.buttons.insert(live.spec.id.clone(), live);
     state.conn.flush();
     Ok(())
 }
 
 fn reposition_button(state: &mut HostState, id: &str) {
-    let Some(btn) = state.buttons.get(id) else {
+    let Some(btn) = state.core.buttons.get(id) else {
         return;
     };
     if !btn.mapped {
@@ -411,7 +322,7 @@ fn reposition_button(state: &mut HostState, id: &str) {
     let Ok(geom) = pick_output(state, x, y) else {
         return;
     };
-    let Some(btn) = state.buttons.get_mut(id) else {
+    let Some(btn) = state.core.buttons.get_mut(id) else {
         return;
     };
     if spec.input_enabled {
@@ -430,6 +341,8 @@ fn reposition_button(state: &mut HostState, id: &str) {
         btn.layer.ack_configure(serial);
     }
     let busy = state
+        .core
+        .queues
         .running_macro
         .lock()
         .as_ref()
@@ -449,7 +362,7 @@ fn repaint_button(state: &mut HostState, id: &str) {
 }
 
 fn destroy_button(state: &mut HostState, id: &str) {
-    if let Some(btn) = state.buttons.remove(id) {
+    if let Some(btn) = state.core.buttons.remove(id) {
         state.surface_to_button.retain(|_, bid| bid != id);
         btn.layer.destroy();
         btn.surface.destroy();
@@ -462,7 +375,7 @@ fn destroy_button(state: &mut HostState, id: &str) {
 fn destroy_all(state: &mut HostState) {
     hide_chooser(state, None);
     hide_tip(state);
-    let ids: Vec<String> = state.buttons.keys().cloned().collect();
+    let ids: Vec<String> = state.core.buttons.keys().cloned().collect();
     for id in ids {
         destroy_button(state, &id);
     }
@@ -497,11 +410,12 @@ fn apply_gate_visibility(state: &mut HostState) {
 }
 
 fn refresh_busy(state: &mut HostState) {
-    let running = state.running_macro.lock().clone();
+    let running = state.core.queues.running_macro.lock().clone();
     let Some(name) = running else {
         return;
     };
     let ids: Vec<String> = state
+        .core
         .buttons
         .iter()
         .filter(|(_, b)| b.spec.macro_name == name)
@@ -531,9 +445,9 @@ fn drain_pointer(state: &mut HostState) {
     state.last_ptr = (px, py);
 
     if let Some(id) = state.drag_id.clone() {
-        if state.relocate_mode {
+        if state.core.relocate {
             let (ox, oy) = state.drag_off;
-            if let Some(btn) = state.buttons.get_mut(&id) {
+            if let Some(btn) = state.core.buttons.get_mut(&id) {
                 btn.spec.face.x = px - ox;
                 btn.spec.face.y = py - oy;
             }
@@ -549,10 +463,10 @@ fn drain_pointer(state: &mut HostState) {
 
     // Hub dismiss: outside left-click while dismiss armed.
     let g = state.conn.state.grab;
-    if state.hub_fan_dismiss && g.left_clicks > 0 {
+    if state.core.hub_fan_dismiss && g.left_clicks > 0 {
         let over_chrome = over.as_ref().is_some_and(|id| is_hub_chrome_id(id));
         if !over_chrome {
-            let mut q = state.pending.lock();
+            let mut q = state.core.queues.pending.lock();
             let dismiss = sqyre_persist::QUICK_ACCESS_HUB_DISMISS.to_string();
             if !q.iter().any(|n| n == &dismiss) {
                 q.push(dismiss);
@@ -572,9 +486,9 @@ fn process_grab_clicks(state: &mut HostState) {
     let g = state.conn.state.grab;
     let (px, py) = state.last_ptr;
     if g.left_clicks > 0 {
-        if state.relocate_mode {
+        if state.core.relocate {
             if let Some(id) = button_at(state, px, py) {
-                if let Some(btn) = state.buttons.get(&id) {
+                if let Some(btn) = state.core.buttons.get(&id) {
                     state.drag_off = (px - btn.spec.face.x, py - btn.spec.face.y);
                     state.drag_id = Some(id);
                 }
@@ -588,12 +502,17 @@ fn process_grab_clicks(state: &mut HostState) {
     }
     if g.left_releases > 0 {
         if let Some(id) = state.drag_id.take() {
-            if let Some(btn) = state.buttons.get(&id) {
-                state.pending_moves.lock().push(OverlayButtonMove {
-                    id: id.clone(),
-                    x: btn.spec.face.x,
-                    y: btn.spec.face.y,
-                });
+            if let Some(btn) = state.core.buttons.get(&id) {
+                state
+                    .core
+                    .queues
+                    .pending_moves
+                    .lock()
+                    .push(OverlayButtonMove {
+                        id: id.clone(),
+                        x: btn.spec.face.x,
+                        y: btn.spec.face.y,
+                    });
                 wake(state);
             }
         }
@@ -614,7 +533,7 @@ fn process_grab_clicks(state: &mut HostState) {
 }
 
 fn button_at(state: &HostState, x: i32, y: i32) -> Option<String> {
-    for (id, btn) in &state.buttons {
+    for (id, btn) in &state.core.buttons {
         if !btn.mapped || !btn.spec.input_enabled {
             continue;
         }
@@ -626,10 +545,10 @@ fn button_at(state: &HostState, x: i32, y: i32) -> Option<String> {
 }
 
 fn update_hover(state: &mut HostState, over: Option<&str>) {
-    let ids: Vec<String> = state.buttons.keys().cloned().collect();
+    let ids: Vec<String> = state.core.buttons.keys().cloned().collect();
     for id in ids {
         let want = over == Some(id.as_str());
-        let Some(btn) = state.buttons.get_mut(&id) else {
+        let Some(btn) = state.core.buttons.get_mut(&id) else {
             continue;
         };
         if btn.hovered == want {
@@ -646,20 +565,22 @@ fn update_hover(state: &mut HostState, over: Option<&str>) {
 }
 
 fn on_press(state: &mut HostState, id: &str) {
-    let Some(btn) = state.buttons.get(id) else {
+    let Some(btn) = state.core.buttons.get(id) else {
         return;
     };
     let name = btn.spec.macro_name.clone();
     let busy = state
+        .core
+        .queues
         .running_macro
         .lock()
         .as_ref()
         .is_some_and(|n| n == &name);
-    let running = state.running_macro.lock().is_some();
-    let press_stops = state.press_stops.load(Ordering::Relaxed);
+    let running = state.core.queues.running_macro.lock().is_some();
+    let press_stops = state.core.queues.press_stops.load(Ordering::Relaxed);
     match overlay_press_kind(press_stops, running, busy, state.armed_id.is_some()) {
         OverlayPressKind::Stop => {
-            state.run_stop.lock().request_stop();
+            state.core.queues.run_stop.lock().request_stop();
             wake(state);
         }
         OverlayPressKind::IgnoreBusy | OverlayPressKind::IgnoreArmed => {}
@@ -670,7 +591,7 @@ fn on_press(state: &mut HostState, id: &str) {
 }
 
 fn fire_button(state: &mut HostState, id: &str) {
-    let Some(btn) = state.buttons.get(id) else {
+    let Some(btn) = state.core.buttons.get(id) else {
         return;
     };
     let name = btn.spec.macro_name.clone();
@@ -678,7 +599,7 @@ fn fire_button(state: &mut HostState, id: &str) {
         // Toggle handled by app via enqueue of hub id.
     }
     {
-        let mut q = state.pending.lock();
+        let mut q = state.core.queues.pending.lock();
         if should_coalesce_hub_click(&q, &name) {
             return;
         }
@@ -688,13 +609,13 @@ fn fire_button(state: &mut HostState, id: &str) {
 }
 
 fn wake(state: &HostState) {
-    if let Some(ctx) = &state.wake {
+    if let Some(ctx) = &state.core.wake {
         ctx.request_repaint();
     }
 }
 
 fn show_tip_for(state: &mut HostState, id: &str) {
-    let Some(btn) = state.buttons.get(id) else {
+    let Some(btn) = state.core.buttons.get(id) else {
         return;
     };
     let text = btn.spec.tip.clone();
@@ -830,7 +751,7 @@ fn hide_chooser(state: &mut HostState, result: Option<HotkeyChooserResult>) {
         state.conn.flush();
     }
     if let Some(r) = result {
-        *state.pending_chooser.lock() = Some(r);
+        *state.core.queues.pending_chooser.lock() = Some(r);
         wake(state);
     }
 }

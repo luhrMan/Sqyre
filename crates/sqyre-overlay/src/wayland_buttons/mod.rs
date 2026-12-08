@@ -3,11 +3,9 @@
 use crate::host_common::{
     HostQueues, HotkeyChooserResult, HotkeyChooserSpec, OverlayButtonMove, OverlayButtonSpec,
 };
+use crate::host_core::HostCore;
 use crate::host_handle::{ack_omit_hook, HostBackend, HostCmd, HostHandle, HostStartError};
-use crate::hub_fan::HubFanState;
 use crate::raster::{self, ButtonPaint};
-use egui::Context as EguiContext;
-use parking_lot::Mutex;
 use sqyre_capture::{attach_argb_pixels, output_desktop_rect, LayerShellConn, OutputGeom};
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -38,13 +36,10 @@ pub(crate) fn start(queues: HostQueues) -> Result<HostHandle, HostStartError> {
     )
 }
 
-struct LiveButton {
-    id: String,
-    spec: OverlayButtonSpec,
+/// Layer-shell surface for one hosted button.
+struct WlButton {
     surface: wl_surface::WlSurface,
     layer: zwlr_layer_surface_v1::ZwlrLayerSurfaceV1,
-    mapped: bool,
-    hovered: bool,
 }
 
 struct TipSurface {
@@ -66,29 +61,13 @@ struct ChooserSurface {
 struct HostState {
     conn: LayerShellConn,
     pointer: Option<wl_pointer::WlPointer>,
-    buttons: HashMap<String, LiveButton>,
+    /// Buttons, shared queues, fan, and relocate / capture-omit flags.
+    core: HostCore<WlButton>,
     /// wl_surface id → button id
     surface_to_button: HashMap<u32, String>,
     tip: Option<TipSurface>,
     chooser: Option<ChooserSurface>,
-    visibility: Arc<Mutex<HashMap<String, bool>>>,
-    pending: Arc<Mutex<Vec<String>>>,
-    pending_moves: Arc<Mutex<Vec<OverlayButtonMove>>>,
-    running_macro: Arc<Mutex<Option<String>>>,
-    pending_chooser: Arc<Mutex<Option<HotkeyChooserResult>>>,
-    #[expect(
-        dead_code,
-        reason = "context menu enqueue wired with right-click seat events"
-    )]
-    pending_context: Arc<Mutex<Vec<crate::OverlayButtonContextAction>>>,
-    run_stop: Arc<Mutex<sqyre_hotkeys::StopFlag>>,
-    press_stops: Arc<AtomicBool>,
-    wake: Option<EguiContext>,
-    relocate_mode: bool,
     relocate_keep_above: bool,
-    hub_fan: HubFanState,
-    hub_fan_dismiss: bool,
-    capture_omit: bool,
     /// Button id armed for left release fire.
     armed_id: Option<String>,
     drag_id: Option<String>,

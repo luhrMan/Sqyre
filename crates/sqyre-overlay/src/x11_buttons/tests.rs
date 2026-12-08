@@ -71,7 +71,6 @@ fn live_click_through_hold_survives_stall_raise_window() {
 }
 
 fn live_click_through_map_raised_skipped_inner() {
-    use std::collections::HashMap;
     use std::ffi::CString;
     use std::ptr;
     use x11::xlib::{PropModeReplace, XChangeProperty, XRaiseWindow, XA_WINDOW as XA_WINDOW_ATOM};
@@ -151,25 +150,11 @@ fn live_click_through_map_raised_skipped_inner() {
         XSync(display, False);
     }
 
-    let pending = Arc::new(Mutex::new(Vec::new()));
-    let pending_moves = Arc::new(Mutex::new(Vec::new()));
-    let running = Arc::new(Mutex::new(None));
-    let pending_chooser = Arc::new(Mutex::new(None));
-    let pending_context = Arc::new(Mutex::new(Vec::new()));
-    let visibility = Arc::new(Mutex::new(HashMap::new()));
-    let run_stop = Arc::new(Mutex::new(sqyre_hotkeys::StopFlag::new()));
-    let press_stops = Arc::new(AtomicBool::new(false));
+    let queues = crate::host_common::HostQueues::new();
+    queues.press_stops.store(false, Ordering::Relaxed);
+    let running = Arc::clone(&queues.running_macro);
 
-    let host = match super::start(crate::host_common::HostQueues {
-        pending: Arc::clone(&pending),
-        pending_moves,
-        running_macro: Arc::clone(&running),
-        pending_chooser,
-        pending_context,
-        visibility,
-        run_stop,
-        press_stops,
-    }) {
+    let host = match super::start(queues) {
         Ok(h) => h,
         Err(e) => {
             cleanup(display, game);

@@ -6,8 +6,11 @@
 //! with `WDA_EXCLUDEFROMCAPTURE` until the hide lands).
 
 use crate::host_common::{
-    point_in_rounded_rect, tip_refresh_decision, HostQueues, HubFanHost, OverlayButtonMove,
-    OverlayButtonSpec, TipButtonView, TipRefreshInput,
+    point_in_rounded_rect, tip_refresh_decision, HostQueues, OverlayButtonMove, OverlayButtonSpec,
+    TipButtonView, TipRefreshInput,
+};
+use crate::host_core::{
+    apply_hosted_visibility, apply_hub_fan_cmd, tick_hub_fan, HostCore, HubFanHost, Live,
 };
 use crate::host_handle::{HostBackend, HostCmd, HostHandle, HostStartError};
 use crate::raster::{self, tip_corner_px, ButtonPaint, TIP_CORNER_PX};
@@ -15,7 +18,6 @@ use parking_lot::Mutex;
 use sqyre_ports::{event_log, mark_site, note};
 use sqyre_ui::theme::brand_s::SWEEP_PER_SEC;
 use std::cell::Cell;
-use std::collections::HashMap;
 use std::mem::size_of;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver};
@@ -87,14 +89,14 @@ pub(crate) fn start(queues: HostQueues) -> Result<HostHandle, HostStartError> {
     )
 }
 
-struct LiveButton {
-    spec: OverlayButtonSpec,
+/// Win32 window and cached pixels for one hosted button.
+struct WinButton {
     hwnd: HWND,
-    mapped: bool,
-    hovered: bool,
     phase: f32,
     bgra: Vec<u8>,
 }
+
+type LiveButton = Live<WinButton>;
 
 struct TipWindow {
     hwnd: HWND,
@@ -126,27 +128,16 @@ struct Drag {
 }
 
 struct HostState {
-    buttons: HashMap<String, LiveButton>,
+    /// Buttons, shared queues, fan, and relocate / capture-omit flags.
+    core: HostCore<WinButton>,
     tip: Option<TipWindow>,
     context: Option<ContextMenuWindow>,
-    pending: Arc<Mutex<Vec<String>>>,
-    pending_moves: Arc<Mutex<Vec<OverlayButtonMove>>>,
-    pending_context: Arc<Mutex<Vec<crate::OverlayButtonContextAction>>>,
-    running_macro: Arc<Mutex<Option<String>>>,
-    visibility: Arc<Mutex<HashMap<String, bool>>>,
-    wake: Option<egui::Context>,
-    run_stop: Arc<Mutex<sqyre_hotkeys::StopFlag>>,
-    press_stops: Arc<AtomicBool>,
     hwnds: Arc<Mutex<Vec<ShareHwnd>>>,
-    relocate: bool,
     drag: Option<Drag>,
     arrow: HCURSOR,
     size_all: HCURSOR,
     module: HINSTANCE,
     last_busy: Instant,
-    hub_fan_dismiss: bool,
-    last_hub_dismiss_btn1: bool,
-    hub_fan: crate::hub_fan::HubFanState,
     /// Rising-edge detect for Esc while the context menu is open.
     last_escape_down: bool,
     /// Previous left-button sample for context-menu outside-click dismiss.
@@ -159,16 +150,6 @@ fn host_loop(
     hwnds: Arc<Mutex<Vec<ShareHwnd>>>,
     stop: Arc<AtomicBool>,
 ) {
-    let HostQueues {
-        pending,
-        pending_moves,
-        running_macro,
-        pending_chooser: _,
-        pending_context,
-        visibility,
-        run_stop,
-        press_stops,
-    } = queues;
     if ensure_class().is_err() {
         note("overlay-win: RegisterClassW failed");
         return;
@@ -184,27 +165,15 @@ fn host_loop(
         (HINSTANCE::from(instance), arrow, size_all)
     };
     let mut state = HostState {
-        buttons: HashMap::new(),
+        core: HostCore::new(queues),
         tip: None,
         context: None,
-        pending,
-        pending_moves,
-        pending_context,
-        running_macro,
-        visibility,
-        wake: None,
-        run_stop,
-        press_stops,
         hwnds,
-        relocate: false,
         drag: None,
         arrow,
         size_all,
         module,
         last_busy: Instant::now(),
-        hub_fan_dismiss: false,
-        last_hub_dismiss_btn1: false,
-        hub_fan: crate::hub_fan::HubFanState::default(),
         last_escape_down: false,
         last_context_dismiss_btn1: false,
     };
@@ -215,7 +184,7 @@ fn host_loop(
             match cmd_rx.try_recv() {
                 Ok(HostCmd::SetButtons(specs)) => apply_specs(&mut state, specs),
                 Ok(HostCmd::SetRelocateMode(enabled)) => {
-                    state.relocate = enabled;
+                    state.core.relocate = enabled;
                     if !enabled {
                         state.drag = None;
                     }
@@ -223,15 +192,12 @@ fn host_loop(
                     apply_visibility(&mut state);
                 }
                 Ok(HostCmd::SetVisibilityMap(map)) => {
-                    state.visibility = map;
+                    state.core.queues.visibility = map;
                     apply_visibility(&mut state);
                 }
-                Ok(HostCmd::SetWake(ctx)) => state.wake = Some(ctx),
+                Ok(HostCmd::SetWake(ctx)) => state.core.wake = Some(ctx),
                 Ok(HostCmd::SetHubFanDismiss(enabled)) => {
-                    if state.hub_fan_dismiss != enabled {
-                        state.hub_fan_dismiss = enabled;
-                        // When arming, ignore a held press (the hub-open click).
-                        state.last_hub_dismiss_btn1 = enabled;
+                    if state.core.set_hub_fan_dismiss(enabled) {
                         note(&format!("overlay-win: hub_fan_dismiss={enabled}"));
                     }
                 }
@@ -261,12 +227,14 @@ fn host_loop(
         // SAFETY: messages belong to this thread; HOST is set so the wndproc can see `state`.
         unsafe { drain_messages() };
         tick_busy(&mut state);
-        let fan_animating = crate::host_common::tick_hub_fan(&mut state);
+        // Capture omit is a process-wide flag here (display affinity), not a command.
+        state.core.capture_omit = sqyre_capture::overlay_capture_omitted();
+        let fan_animating = tick_hub_fan(&mut state);
         apply_visibility(&mut state);
         poll_context_menu_escape(&mut state);
         if state.context.as_ref().is_some_and(|m| m.mapped) {
             poll_context_menu_outside_dismiss(&mut state);
-        } else if state.hub_fan_dismiss {
+        } else if state.core.hub_fan_dismiss {
             poll_hub_fan_outside_dismiss(&mut state);
         }
         let poll_ms = if fan_animating {
@@ -274,7 +242,7 @@ fn host_loop(
         } else {
             POLL_MS
         };
-        let mapped = state.buttons.values().filter(|b| b.mapped).count() as u32;
+        let mapped = state.core.buttons.values().filter(|b| b.mapped).count() as u32;
         crate::fps_diag::host_tick(crate::fps_diag::OverlayFpsSnapshot {
             mapped_faces: mapped,
             mapped_hits: mapped,
@@ -291,15 +259,19 @@ fn host_loop(
 fn apply_specs(state: &mut HostState, specs: Vec<OverlayButtonSpec>) {
     let mut keep = std::collections::HashSet::new();
     for mut spec in specs {
-        let hub_geom = hub_face_geom(state);
-        crate::host_common::prepare_hub_satellite_spec(&mut state.hub_fan, hub_geom, &mut spec);
+        let hub_geom = state.core.hub_face_geom();
+        crate::host_common::prepare_hub_satellite_spec(
+            &mut state.core.hub_fan,
+            hub_geom,
+            &mut spec,
+        );
         let id = spec.id.clone();
         keep.insert(id.clone());
-        if state.buttons.contains_key(&id) {
+        if state.core.buttons.contains_key(&id) {
             update_button(state, spec);
         } else if let Some(live) = create_button(state, spec) {
             let id = live.spec.id.clone();
-            state.buttons.insert(id, live);
+            state.core.buttons.insert(id, live);
         }
     }
     let tip_refresh = state.tip.as_ref().and_then(|tip| {
@@ -311,6 +283,7 @@ fn apply_specs(state: &mut HostState, specs: Vec<OverlayButtonSpec>) {
                 mapped: tip.mapped,
             },
             state
+                .core
                 .buttons
                 .get(tip.for_id.as_str())
                 .map(|btn| TipButtonView {
@@ -320,6 +293,7 @@ fn apply_specs(state: &mut HostState, specs: Vec<OverlayButtonSpec>) {
         )
     });
     let stale: Vec<String> = state
+        .core
         .buttons
         .keys()
         .filter(|id| !keep.contains(*id))
@@ -332,79 +306,36 @@ fn apply_specs(state: &mut HostState, specs: Vec<OverlayButtonSpec>) {
         if state.tip.as_ref().is_some_and(|t| t.for_id == id) {
             hide_tip(state);
         }
-        if let Some(live) = state.buttons.remove(&id) {
+        if let Some(live) = state.core.buttons.remove(&id) {
             destroy_hwnd(state, live.hwnd);
         }
     }
     if let Some((id, show)) = tip_refresh {
-        if show && state.buttons.contains_key(&id) {
+        if show && state.core.buttons.contains_key(&id) {
             show_tip(state, &id);
         } else {
             hide_tip(state);
         }
     }
-    state.hub_fan.forget_missing(&keep);
+    state.core.hub_fan.forget_missing(&keep);
     sync_hwnd_list(state);
     apply_visibility(state);
 }
 
-fn hub_face_geom(state: &HostState) -> (i32, i32, u32, u32) {
-    state
-        .buttons
-        .get(sqyre_persist::QUICK_ACCESS_HUB_ID)
-        .map(|hub| {
-            (
-                hub.spec.face.x,
-                hub.spec.face.y,
-                hub.spec.face.w,
-                hub.spec.face.h,
-            )
-        })
-        .unwrap_or((0, 0, 48, 48))
-}
-
 impl HubFanHost for HostState {
-    fn hub_fan(&mut self) -> &mut crate::hub_fan::HubFanState {
-        &mut self.hub_fan
+    type Os = WinButton;
+    const TAG: &'static str = "win";
+
+    fn core(&self) -> &HostCore<WinButton> {
+        &self.core
     }
 
-    fn hub_face_geom(&self) -> (i32, i32, u32, u32) {
-        hub_face_geom(self)
+    fn core_mut(&mut self) -> &mut HostCore<WinButton> {
+        &mut self.core
     }
 
-    fn hosted_button_ids(&self) -> Vec<String> {
-        self.buttons.keys().cloned().collect()
-    }
-
-    fn button_view(&self, id: &str) -> Option<crate::host_common::HubButtonView> {
-        self.buttons
-            .get(id)
-            .map(|b| crate::host_common::HubButtonView {
-                face_x: b.spec.face.x,
-                face_y: b.spec.face.y,
-                face_w: b.spec.face.w,
-                face_h: b.spec.face.h,
-                mapped: b.mapped,
-                visibility_gated: b.spec.visibility_gated,
-                input_enabled: b.spec.input_enabled,
-            })
-    }
-
-    fn set_satellite_xy(&mut self, id: &str, x: i32, y: i32) {
-        if let Some(live) = self.buttons.get_mut(id) {
-            live.spec.face.x = x;
-            live.spec.face.y = y;
-        }
-    }
-
-    fn set_satellite_input_enabled(&mut self, id: &str, enabled: bool) {
-        if let Some(live) = self.buttons.get_mut(id) {
-            live.spec.input_enabled = enabled;
-        }
-    }
-
-    fn move_mapped_button(&mut self, id: &str) {
-        let Some(live) = self.buttons.get_mut(id) else {
+    fn move_mapped(&mut self, id: &str) {
+        let Some(live) = self.core.buttons.get_mut(id) else {
             return;
         };
         let (x, y, w, h) = (
@@ -413,67 +344,32 @@ impl HubFanHost for HostState {
             live.spec.face.w.max(1),
             live.spec.face.h.max(1),
         );
-        let hwnd = live.hwnd;
         if live.bgra.is_empty() {
             paint_live(live);
         } else {
-            blit_layered(hwnd, x, y, w, h, &live.bgra);
+            blit_layered(live.hwnd, x, y, w, h, &live.bgra);
         }
     }
 
-    fn sync_mapped_input(&mut self, id: &str) {
-        // Win hit-testing reads `input_enabled` from the live spec.
-        let _ = id;
+    fn sync_input(&mut self, _id: &str) {
+        // Hit testing reads `input_enabled` from the live spec on WM_NCHITTEST.
     }
 
-    fn set_button_mapped(&mut self, id: &str, show: bool) {
-        let Some(btn) = self.buttons.get(id) else {
+    fn set_mapped(&mut self, id: &str, show: bool) {
+        let Some(btn) = self.core.buttons.get(id) else {
             return;
         };
-        let hwnd = btn.hwnd;
         // SAFETY: `hwnd` was created on this thread and not yet destroyed.
         unsafe {
-            let _ = ShowWindow(hwnd, if show { SW_SHOWNOACTIVATE } else { SW_HIDE });
-        }
-        if let Some(btn) = self.buttons.get_mut(id) {
-            btn.mapped = show;
+            let _ = ShowWindow(btn.hwnd, if show { SW_SHOWNOACTIVATE } else { SW_HIDE });
         }
         if !show && self.tip.as_ref().is_some_and(|t| t.for_id == id) {
             hide_tip(self);
         }
     }
 
-    fn visibility_context(&self) -> crate::host_common::GateVisibilityCtx {
-        crate::host_common::GateVisibilityCtx {
-            capture_omit: sqyre_capture::overlay_capture_omitted(),
-            relocate: self.relocate,
-            fan_open_or_traveling: self.hub_fan.open_or_traveling(),
-            found: self.visibility.lock().clone(),
-        }
-    }
-
-    fn sync_dismiss_arm(&mut self) {
-        sync_hub_fan_dismiss_arm(self);
-    }
-
-    fn flush_after_fan(&mut self) {
-        // Win hosts blit immediately; no display flush.
-        let _ = self;
-    }
-}
-
-fn apply_hub_fan_cmd(state: &mut HostState, expanded: bool, snap: bool) {
-    crate::host_common::apply_hub_fan_cmd(state, expanded, snap);
-}
-
-fn sync_hub_fan_dismiss_arm(state: &mut HostState) {
-    let want = state.hub_fan.open_or_traveling();
-    if crate::hub_dismiss::sync_hub_fan_dismiss_fields(
-        &mut state.hub_fan_dismiss,
-        &mut state.last_hub_dismiss_btn1,
-        want,
-    ) {
-        note(&format!("overlay-win: hub_fan_dismiss={want} (fan)"));
+    fn flush(&mut self) {
+        // Layered windows blit immediately; nothing is queued.
     }
 }
 
@@ -481,7 +377,7 @@ fn update_button(state: &mut HostState, spec: OverlayButtonSpec) {
     let id = spec.id.clone();
     // Scope the `buttons` borrow so `repaint_button` can re-enter the map.
     let need_repaint = {
-        let Some(live) = state.buttons.get_mut(&id) else {
+        let Some(live) = state.core.buttons.get_mut(&id) else {
             return;
         };
         let dragging = state.drag.as_ref().is_some_and(|d| d.id == id);
@@ -558,14 +454,14 @@ fn create_button(state: &mut HostState, spec: OverlayButtonSpec) -> Option<LiveB
     if sqyre_capture::overlay_capture_omitted() {
         apply_affinity(&[ShareHwnd(hwnd)], true);
     }
-    let mut live = LiveButton {
+    let mut live = Live::new(
         spec,
-        hwnd,
-        mapped: false,
-        hovered: false,
-        phase: 0.0,
-        bgra: Vec::new(),
-    };
+        WinButton {
+            hwnd,
+            phase: 0.0,
+            bgra: Vec::new(),
+        },
+    );
     paint_live(&mut live);
     Some(live)
 }
@@ -577,19 +473,20 @@ fn tick_busy(state: &mut HostState) {
     }
     state.last_busy = Instant::now();
     let dt = dt.clamp(0.0, 0.25);
-    let ids: Vec<String> = state.buttons.keys().cloned().collect();
+    let ids: Vec<String> = state.core.buttons.keys().cloned().collect();
     for id in ids {
         let busy = state
+            .core
             .buttons
             .get(&id)
             .is_some_and(|b| b.spec.busy && b.mapped);
         if !busy {
-            if let Some(btn) = state.buttons.get_mut(&id) {
+            if let Some(btn) = state.core.buttons.get_mut(&id) {
                 btn.phase = 0.0;
             }
             continue;
         }
-        if let Some(btn) = state.buttons.get_mut(&id) {
+        if let Some(btn) = state.core.buttons.get_mut(&id) {
             btn.phase = (btn.phase + SWEEP_PER_SEC * dt) % 1.0;
         }
         repaint_button(state, &id);
@@ -597,11 +494,11 @@ fn tick_busy(state: &mut HostState) {
 }
 
 fn apply_visibility(state: &mut HostState) {
-    crate::host_common::apply_hosted_visibility(state);
+    apply_hosted_visibility(state);
 }
 
 fn repaint_button(state: &mut HostState, id: &str) {
-    let Some(btn) = state.buttons.get_mut(id) else {
+    let Some(btn) = state.core.buttons.get_mut(id) else {
         return;
     };
     paint_live(btn);
@@ -621,11 +518,11 @@ fn paint_live(btn: &mut LiveButton) {
 }
 
 fn show_tip(state: &mut HostState, id: &str) {
-    if state.relocate || state.drag.is_some() {
+    if state.core.relocate || state.drag.is_some() {
         hide_tip(state);
         return;
     }
-    let Some(btn) = state.buttons.get(id) else {
+    let Some(btn) = state.core.buttons.get(id) else {
         return;
     };
     if !btn.mapped {
@@ -729,6 +626,7 @@ fn open_overlay_context_menu(state: &mut HostState, id: &str) {
     hide_tip(state);
     hide_context_menu(state, None);
     let title = state
+        .core
         .buttons
         .get(id)
         .map(|b| {
@@ -804,7 +702,7 @@ fn open_overlay_context_menu(state: &mut HostState, id: &str) {
     state.last_escape_down = false;
     sync_hwnd_list(state);
     note(&format!("overlay-win: context menu id={id} at {x},{y}"));
-    if let Some(ctx) = &state.wake {
+    if let Some(ctx) = &state.core.wake {
         ctx.request_repaint();
     }
 }
@@ -823,8 +721,8 @@ fn hide_context_menu(state: &mut HostState, action: Option<crate::OverlayButtonC
     }
     destroy_hwnd(state, menu.hwnd);
     if let Some(action) = action {
-        state.pending_context.lock().push(action);
-        if let Some(ctx) = &state.wake {
+        state.core.queues.pending_context.lock().push(action);
+        if let Some(ctx) = &state.core.wake {
             ctx.request_repaint();
         }
     }
@@ -980,7 +878,7 @@ fn poll_context_menu_outside_dismiss(state: &mut HostState) {
 
 fn poll_hub_fan_outside_dismiss(state: &mut HostState) {
     let btn1 = sqyre_hotkeys::left_button_down();
-    if !crate::hub_dismiss::rising_edge(btn1, &mut state.last_hub_dismiss_btn1) {
+    if !crate::hub_dismiss::rising_edge(btn1, &mut state.core.last_hub_dismiss_btn1) {
         return;
     }
     let mut pt = POINT::default();
@@ -989,7 +887,11 @@ fn poll_hub_fan_outside_dismiss(state: &mut HostState) {
         return;
     }
     if crate::hub_dismiss::hub_chrome_contains_specs(
-        state.buttons.values().map(|btn| (btn.mapped, &btn.spec)),
+        state
+            .core
+            .buttons
+            .values()
+            .map(|btn| (btn.mapped, &btn.spec)),
         pt.x,
         pt.y,
     ) {
@@ -1002,24 +904,24 @@ fn poll_hub_fan_outside_dismiss(state: &mut HostState) {
     mark_site("overlay-win:hub-dismiss=outside");
     let name = sqyre_persist::QUICK_ACCESS_HUB_DISMISS.to_string();
     {
-        let mut q = state.pending.lock();
+        let mut q = state.core.queues.pending.lock();
         if !q.iter().any(|n| n == &name) {
             q.push(name);
         }
     }
-    if let Some(ctx) = &state.wake {
-        crate::pending_wake::OVERLAY_WAKER.wake_until_drained(ctx, &state.pending);
+    if let Some(ctx) = &state.core.wake {
+        crate::pending_wake::OVERLAY_WAKER.wake_until_drained(ctx, &state.core.queues.pending);
     }
 }
 
 fn on_button_down(state: &mut HostState, id: &str, client_x: i32, client_y: i32) {
-    if state.relocate {
+    if state.core.relocate {
         state.drag = Some(Drag {
             id: id.to_string(),
             grab_x: client_x,
             grab_y: client_y,
         });
-        if let Some(btn) = state.buttons.get(id) {
+        if let Some(btn) = state.core.buttons.get(id) {
             // SAFETY: button HWND is live on this thread. Capture keeps move/up flowing.
             unsafe {
                 let _ = SetCapture(btn.hwnd);
@@ -1029,23 +931,25 @@ fn on_button_down(state: &mut HostState, id: &str, client_x: i32, client_y: i32)
         return;
     }
     let running = state
+        .core
+        .queues
         .running_macro
         .lock()
         .as_deref()
         .is_some_and(|n| !n.trim().is_empty());
-    let Some(btn) = state.buttons.get(id) else {
+    let Some(btn) = state.core.buttons.get(id) else {
         return;
     };
     if !btn.spec.input_enabled {
         note(&format!("overlay-win: press-disabled id={id}"));
         return;
     }
-    let press_stops = state.press_stops.load(Ordering::Relaxed);
+    let press_stops = state.core.queues.press_stops.load(Ordering::Relaxed);
     match crate::host_press::overlay_press_kind(press_stops, running, btn.spec.busy, false) {
         crate::host_press::OverlayPressKind::Stop => {
             mark_site(&format!("overlay-win:press-stop:{id}"));
             note(&format!("overlay-win: press-stop id={id}"));
-            state.run_stop.lock().request_stop();
+            state.core.queues.run_stop.lock().request_stop();
             return;
         }
         crate::host_press::OverlayPressKind::IgnoreBusy => {
@@ -1066,7 +970,7 @@ fn on_button_down(state: &mut HostState, id: &str, client_x: i32, client_y: i32)
         &[("click", "press"), ("id", id), ("name", name.as_str())],
     );
     {
-        let mut q = state.pending.lock();
+        let mut q = state.core.queues.pending.lock();
         if crate::host_press::should_coalesce_hub_click(&q, &name) {
             note("overlay-win: coalesce hub toggle (already queued)");
             event_log("SQYRE_OVERLAY", &[("click", "coalesce"), ("id", id)]);
@@ -1074,8 +978,8 @@ fn on_button_down(state: &mut HostState, id: &str, client_x: i32, client_y: i32)
             q.push(name);
         }
     }
-    if let Some(ctx) = &state.wake {
-        crate::pending_wake::OVERLAY_WAKER.wake_until_drained(ctx, &state.pending);
+    if let Some(ctx) = &state.core.wake {
+        crate::pending_wake::OVERLAY_WAKER.wake_until_drained(ctx, &state.core.queues.pending);
     }
 }
 
@@ -1092,7 +996,7 @@ fn on_drag_move(state: &mut HostState) {
     }
     let x = pt.x - grab_x;
     let y = pt.y - grab_y;
-    let Some(btn) = state.buttons.get_mut(&id) else {
+    let Some(btn) = state.core.buttons.get_mut(&id) else {
         return;
     };
     btn.spec.face.x = x;
@@ -1116,26 +1020,35 @@ fn on_button_up(state: &mut HostState) {
     let Some(drag) = state.drag.take() else {
         return;
     };
-    let Some(btn) = state.buttons.get(&drag.id) else {
+    let Some(btn) = state.core.buttons.get(&drag.id) else {
         return;
     };
-    state.pending_moves.lock().push(OverlayButtonMove {
-        id: drag.id,
-        x: btn.spec.face.x,
-        y: btn.spec.face.y,
-    });
-    if let Some(ctx) = &state.wake {
+    state
+        .core
+        .queues
+        .pending_moves
+        .lock()
+        .push(OverlayButtonMove {
+            id: drag.id,
+            x: btn.spec.face.x,
+            y: btn.spec.face.y,
+        });
+    if let Some(ctx) = &state.core.wake {
         ctx.request_repaint();
     }
 }
 
 fn on_hover(state: &mut HostState, id: &str, hovered: bool) {
-    let changed = state.buttons.get(id).is_some_and(|b| b.hovered != hovered);
-    if let Some(btn) = state.buttons.get_mut(id) {
+    let changed = state
+        .core
+        .buttons
+        .get(id)
+        .is_some_and(|b| b.hovered != hovered);
+    if let Some(btn) = state.core.buttons.get_mut(id) {
         btn.hovered = hovered;
     }
     if hovered {
-        if let Some(btn) = state.buttons.get(id) {
+        if let Some(btn) = state.core.buttons.get(id) {
             // SAFETY: button HWND is live. One leave event ends the hover.
             unsafe {
                 let mut track = TRACKMOUSEEVENT {
@@ -1159,6 +1072,7 @@ fn on_hover(state: &mut HostState, id: &str, hovered: bool) {
 
 fn button_at(state: &HostState, hwnd: HWND) -> Option<String> {
     state
+        .core
         .buttons
         .iter()
         .find(|(_, b)| b.hwnd == hwnd)
@@ -1173,16 +1087,18 @@ fn hit_test(state: &HostState, hwnd: HWND, screen_x: i32, screen_y: i32) -> LRES
         let _ = (screen_x, screen_y);
         return LRESULT(HTCLIENT as isize);
     }
-    let Some((_, btn)) = state.buttons.iter().find(|(_, b)| b.hwnd == hwnd) else {
+    let Some((_, btn)) = state.core.buttons.iter().find(|(_, b)| b.hwnd == hwnd) else {
         return LRESULT(HTCLIENT as isize);
     };
     let running = state
+        .core
+        .queues
         .running_macro
         .lock()
         .as_deref()
         .is_some_and(|n| !n.trim().is_empty());
     let pass = !btn.spec.input_enabled
-        || (btn.spec.busy && running && !state.press_stops.load(Ordering::Relaxed));
+        || (btn.spec.busy && running && !state.core.queues.press_stops.load(Ordering::Relaxed));
     if pass {
         return LRESULT(HTTRANSPARENT as isize);
     }
@@ -1210,7 +1126,7 @@ fn lparam_xy(lp: LPARAM) -> (i32, i32) {
 
 fn sync_hwnd_list(state: &HostState) {
     let mut list = Vec::new();
-    list.extend(state.buttons.values().map(|b| ShareHwnd(b.hwnd)));
+    list.extend(state.core.buttons.values().map(|b| ShareHwnd(b.hwnd)));
     if let Some(tip) = &state.tip {
         list.push(ShareHwnd(tip.hwnd));
     }
@@ -1234,7 +1150,7 @@ fn destroy_all(state: &mut HostState) {
     if let Some(tip) = state.tip.take() {
         destroy_hwnd(state, tip.hwnd);
     }
-    let buttons = std::mem::take(&mut state.buttons);
+    let buttons = std::mem::take(&mut state.core.buttons);
     for (_, live) in buttons {
         destroy_hwnd(state, live.hwnd);
     }
@@ -1428,7 +1344,7 @@ fn wnd_proc_inner(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LRESU
             hit_test(state, hwnd, x, y)
         }
         WM_SETCURSOR => {
-            let cursor = if state.relocate {
+            let cursor = if state.core.relocate {
                 state.size_all
             } else {
                 state.arrow

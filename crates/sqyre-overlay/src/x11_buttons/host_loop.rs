@@ -1,23 +1,13 @@
 //! X11 overlay host thread loop and HostCmd dispatch.
 
-use super::geometry::apply_hub_fan_cmd;
 use super::paint::{paint_button, xfixes_supported};
 use super::visibility::{
     apply_gate_visibility, apply_running_busy, raise_all_hits, sync_press_stops,
 };
 use super::*;
+use crate::host_core::{apply_hub_fan_cmd, tick_hub_fan, HostCore};
 
 pub(super) fn host_loop(cmd_rx: Receiver<HostCmd>, queues: HostQueues, stop: Arc<AtomicBool>) {
-    let HostQueues {
-        pending,
-        pending_moves,
-        running_macro,
-        pending_chooser,
-        pending_context,
-        visibility,
-        run_stop,
-        press_stops: press_stops_flag,
-    } = queues;
     // SAFETY: connects to the default display; pointer is owned by this thread
     // until unregister + x_close_display below (or the early-error path).
     let display = unsafe { XOpenDisplay(std::ptr::null()) };
@@ -106,18 +96,10 @@ pub(super) fn host_loop(cmd_rx: Receiver<HostCmd>, queues: HostQueues, stop: Arc
         screen,
         root,
         gc,
-        buttons: HashMap::new(),
         tip: None,
         chooser: None,
         shield: None,
         xfd,
-        pending,
-        pending_moves,
-        pending_chooser,
-        pending_context,
-        visibility,
-        wake: None,
-        relocate_mode: false,
         relocate_keep_above: false,
         drag: None,
         move_cursor,
@@ -125,21 +107,16 @@ pub(super) fn host_loop(cmd_rx: Receiver<HostCmd>, queues: HostQueues, stop: Arc
         suppress_crossing: false,
         argb,
         argb_gc: std::ptr::null_mut(),
-        run_stop,
-        press_stops: press_stops_flag.load(Ordering::Relaxed),
-        press_stops_flag,
+        press_stops: queues.press_stops.load(Ordering::Relaxed),
+        core: HostCore::new(queues),
         running_label: None,
-        capture_omit: false,
         passthrough_hits,
         click_through: false,
         last_x11_pos: None,
         last_portal_pos: None,
         portal_aligned: false,
         passthrough_hover: None,
-        hub_fan_dismiss: false,
-        last_hub_dismiss_btn1: false,
         last_chooser_dismiss_btn1: false,
-        hub_fan: crate::hub_fan::HubFanState::default(),
     };
 
     note(&format!(
@@ -173,7 +150,7 @@ pub(super) fn host_loop(cmd_rx: Receiver<HostCmd>, queues: HostQueues, stop: Arc
                 Ok(HostCmd::SetButtons(specs)) => {
                     apply_specs(&mut state, specs);
                     apply_running_busy(&mut state, last_running.as_deref());
-                    if state.relocate_mode && state.relocate_keep_above && state.drag.is_none() {
+                    if state.core.relocate && state.relocate_keep_above && state.drag.is_none() {
                         raise_all_hits(&state);
                         last_relocate_raise = Instant::now();
                     }
@@ -183,27 +160,22 @@ pub(super) fn host_loop(cmd_rx: Receiver<HostCmd>, queues: HostQueues, stop: Arc
                     if state.relocate_keep_above != enabled {
                         state.relocate_keep_above = enabled;
                         note(&format!("overlay-x11: relocate_keep_above={enabled}"));
-                        if enabled && state.relocate_mode && state.drag.is_none() {
+                        if enabled && state.core.relocate && state.drag.is_none() {
                             raise_all_hits(&state);
                             last_relocate_raise = Instant::now();
                         }
                     }
                 }
                 Ok(HostCmd::SetVisibilityMap(map)) => {
-                    state.visibility = map;
+                    state.core.queues.visibility = map;
                     apply_gate_visibility(&mut state);
                     note("overlay-x11: visibility map replaced");
                 }
                 Ok(HostCmd::SetWake(ctx)) => {
-                    state.wake = Some(ctx);
+                    state.core.wake = Some(ctx);
                 }
                 Ok(HostCmd::SetHubFanDismiss(enabled)) => {
-                    if state.hub_fan_dismiss != enabled {
-                        state.hub_fan_dismiss = enabled;
-                        // When arming, ignore a held press (the hub-open click).
-                        // Focused egui wakes fast enough that SetHubFan lands
-                        // mid-click; a rising-edge reset would instant-dismiss.
-                        state.last_hub_dismiss_btn1 = enabled;
+                    if state.core.set_hub_fan_dismiss(enabled) {
                         note(&format!("overlay-x11: hub_fan_dismiss={enabled}"));
                     }
                 }
@@ -213,7 +185,7 @@ pub(super) fn host_loop(cmd_rx: Receiver<HostCmd>, queues: HostQueues, stop: Arc
                 Ok(HostCmd::ShowChooser(spec)) => show_chooser(&mut state, spec, None),
                 Ok(HostCmd::HideChooser) => hide_chooser(&mut state, None),
                 Ok(HostCmd::SetCaptureOmit(omit, ack)) => {
-                    state.capture_omit = omit;
+                    state.core.capture_omit = omit;
                     apply_gate_visibility(&mut state);
                     let _ = ack.send(());
                 }
@@ -234,7 +206,7 @@ pub(super) fn host_loop(cmd_rx: Receiver<HostCmd>, queues: HostQueues, stop: Arc
 
         // Busy must not wait on egui sync — ROOT starves under fullscreen games.
         sync_press_stops(&mut state);
-        let running_now = running_macro.lock().clone();
+        let running_now = state.core.queues.running_macro.lock().clone();
         state.running_label = running_now.clone();
         if running_now != last_running {
             apply_running_busy(&mut state, running_now.as_deref());
@@ -266,7 +238,7 @@ pub(super) fn host_loop(cmd_rx: Receiver<HostCmd>, queues: HostQueues, stop: Arc
                 commit_drag(&mut state);
             }
         } else {
-            if state.relocate_mode && state.drag.is_none() {
+            if state.core.relocate && state.drag.is_none() {
                 if let Some((x, y, btn1)) = ptr {
                     if btn1 && !last_btn1 {
                         if let Some(id) = button_id_at_root(&state, x, y) {
@@ -285,7 +257,7 @@ pub(super) fn host_loop(cmd_rx: Receiver<HostCmd>, queues: HostQueues, stop: Arc
             }
             if state.chooser.as_ref().is_some_and(|c| c.mapped) {
                 poll_chooser_outside_dismiss(&mut state, ptr);
-            } else if state.hub_fan_dismiss {
+            } else if state.core.hub_fan_dismiss {
                 poll_hub_fan_outside_dismiss(&mut state, ptr);
             }
             if state.drag.is_some() {
@@ -307,7 +279,7 @@ pub(super) fn host_loop(cmd_rx: Receiver<HostCmd>, queues: HostQueues, stop: Arc
         // After macros, the game often restacks above OR hits. Re-raise when the
         // X queue goes quiet (no events at all — not only pointer). Never
         // MapRaised while click-through — that drops held buttons on XWayland.
-        let any_busy = state.buttons.values().any(|b| b.spec.busy);
+        let any_busy = state.core.buttons.values().any(|b| b.spec.busy);
         let chooser_open = state.chooser.as_ref().is_some_and(|c| c.mapped);
         let relocating = state.drag.is_some();
         if chooser_open {
@@ -321,10 +293,10 @@ pub(super) fn host_loop(cmd_rx: Receiver<HostCmd>, queues: HostQueues, stop: Arc
                     x_flush(state.display);
                 }
             }
-        } else if state.relocate_mode
+        } else if state.core.relocate
             && state.relocate_keep_above
             && !relocating
-            && !state.buttons.is_empty()
+            && !state.core.buttons.is_empty()
             && !state.shield.as_ref().is_some_and(|s| s.mapped)
             && last_relocate_raise.elapsed() >= Duration::from_millis(350)
         {
@@ -334,10 +306,10 @@ pub(super) fn host_loop(cmd_rx: Receiver<HostCmd>, queues: HostQueues, stop: Arc
             // GNOME top bar.
             raise_all_hits(&state);
             last_relocate_raise = Instant::now();
-        } else if !state.relocate_mode
+        } else if !state.core.relocate
             && !relocating
             && !state.click_through
-            && !state.buttons.is_empty()
+            && !state.core.buttons.is_empty()
             && !any_busy
             && !stall_raised
             && last_x_growth.elapsed() >= Duration::from_millis(800)
@@ -349,29 +321,30 @@ pub(super) fn host_loop(cmd_rx: Receiver<HostCmd>, queues: HostQueues, stop: Arc
         // Overlay clicks enqueue here, but start_macro only runs on a ROOT frame.
         // A single request_repaint is often ignored while a fullscreen game has
         // focus (same reason hotkeys use sqyre_ui::host::wake). Keep nudging until drain.
-        if !state.pending.lock().is_empty() {
-            if let Some(ctx) = &state.wake {
+        if !state.core.queues.pending.lock().is_empty() {
+            if let Some(ctx) = &state.core.wake {
                 ctx.request_repaint();
             }
         }
 
-        let busy_now = state.buttons.values().any(|b| b.spec.busy);
+        let busy_now = state.core.buttons.values().any(|b| b.spec.busy);
         if busy_now && last_busy_tick.elapsed() >= Duration::from_millis(BUSY_TICK_MS) {
             last_busy_tick = Instant::now();
             let busy_ids: Vec<String> = state
+                .core
                 .buttons
                 .iter()
                 .filter(|(_, b)| b.spec.busy)
                 .map(|(id, _)| id.clone())
                 .collect();
             for id in busy_ids {
-                if let Some(btn) = state.buttons.get_mut(&id) {
+                if let Some(btn) = state.core.buttons.get_mut(&id) {
                     // 50 ms busy tick → advance the traversal fraction so the
                     // sweep rate matches egui's `time * SWEEP_PER_SEC`.
                     btn.busy_phase =
                         (btn.busy_phase + sqyre_ui::theme::brand_s::SWEEP_PER_SEC * 0.05) % 1.0;
                 }
-                if let Some(btn) = state.buttons.get(&id) {
+                if let Some(btn) = state.core.buttons.get(&id) {
                     if !btn.mapped {
                         continue;
                     }
@@ -385,9 +358,9 @@ pub(super) fn host_loop(cmd_rx: Receiver<HostCmd>, queues: HostQueues, stop: Arc
         }
 
         // Hub fan travel must not wait on egui — ROOT starves when unfocused.
-        let fan_animating = crate::host_common::tick_hub_fan(&mut state);
+        let fan_animating = tick_hub_fan(&mut state);
 
-        let poll_ms = if (busy_now || fan_animating) && !state.relocate_mode && state.drag.is_none()
+        let poll_ms = if (busy_now || fan_animating) && !state.core.relocate && state.drag.is_none()
         {
             if fan_animating {
                 crate::hub_fan::HUB_FAN_TICK_MS
@@ -400,7 +373,7 @@ pub(super) fn host_loop(cmd_rx: Receiver<HostCmd>, queues: HostQueues, stop: Arc
         };
         // Each mapped button owns a face + hit window (both stay mapped today,
         // including during click-through empty ShapeInput).
-        let mapped = state.buttons.values().filter(|b| b.mapped).count() as u32;
+        let mapped = state.core.buttons.values().filter(|b| b.mapped).count() as u32;
         crate::fps_diag::host_tick(crate::fps_diag::OverlayFpsSnapshot {
             mapped_faces: mapped,
             mapped_hits: mapped,

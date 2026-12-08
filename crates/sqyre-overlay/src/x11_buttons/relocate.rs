@@ -38,14 +38,15 @@ pub(super) struct RelocateShield {
 
 /// Advance hub fan travel on the host clock (independent of egui focus).
 pub(super) fn set_relocate_mode(state: &mut HostState, enabled: bool) {
-    if state.relocate_mode == enabled {
+    if state.core.relocate == enabled {
         return;
     }
     if !enabled {
         cancel_drag(state);
     }
-    state.relocate_mode = enabled;
+    state.core.relocate = enabled;
     let wins: Vec<(Window, Window, bool)> = state
+        .core
         .buttons
         .values()
         .map(|b| (b.hit, b.win, b.hovered))
@@ -63,11 +64,11 @@ pub(super) fn set_relocate_mode(state: &mut HostState, enabled: bool) {
         // were unmapped). Only the selected program's buttons are hosted in this
         // mode. MapRaised when keep_above so buttons sit above the Sqyre editor;
         // plain Map when a game has focus (avoid XWayland drag freeze).
-        let n = state.buttons.len();
+        let n = state.core.buttons.len();
         let mut newly = 0usize;
         let raise = state.relocate_keep_above;
-        for btn in state.buttons.values_mut() {
-            if btn.mapped || state.capture_omit {
+        for btn in state.core.buttons.values_mut() {
+            if btn.mapped || state.core.capture_omit {
                 continue;
             }
             // SAFETY: HostState display invariant; face+hit created on this display.
@@ -112,7 +113,7 @@ pub(super) fn cancel_drag(state: &mut HostState) {
         drag.id, drag.motion_n, drag.face_cfg_n
     ));
     mark_site(&format!("overlay-x11:relocate-cancel:{}", drag.id));
-    if let Some(btn) = state.buttons.get_mut(&drag.id) {
+    if let Some(btn) = state.core.buttons.get_mut(&drag.id) {
         btn.spec.face.x = drag.start_x;
         btn.spec.face.y = drag.start_y;
         let (hit, face, w, h, radius, input_enabled) = (
@@ -140,7 +141,7 @@ pub(super) fn commit_drag(state: &mut HostState) {
     let Some(drag) = state.drag.take() else {
         return;
     };
-    let Some(btn) = state.buttons.get(&drag.id) else {
+    let Some(btn) = state.core.buttons.get(&drag.id) else {
         return;
     };
     let (nx, ny, hit, face, w, h, radius, input_enabled) = (
@@ -188,8 +189,8 @@ pub(super) fn commit_drag(state: &mut HostState) {
         "overlay-x11: relocate id={} -> {},{} motions={} face_cfg={} (coalesced-face)",
         mv.id, mv.x, mv.y, drag.motion_n, drag.face_cfg_n
     ));
-    state.pending_moves.lock().push(mv);
-    if let Some(ctx) = &state.wake {
+    state.core.queues.pending_moves.lock().push(mv);
+    if let Some(ctx) = &state.core.wake {
         ctx.request_repaint();
     }
 }
@@ -205,7 +206,7 @@ pub(super) fn relocate_drag_to(state: &mut HostState, root_x: i32, root_y: i32) 
     let nx = root_x - drag.grab_dx;
     let ny = root_y - drag.grab_dy;
     let id = drag.id.clone();
-    let Some(btn) = state.buttons.get_mut(&id) else {
+    let Some(btn) = state.core.buttons.get_mut(&id) else {
         return;
     };
     if btn.spec.face.x == nx && btn.spec.face.y == ny {
@@ -227,7 +228,7 @@ pub(super) fn relocate_drag_to(state: &mut HostState, root_x: i32, root_y: i32) 
         ));
     }
     if motion_n == 1 || motion_n.is_multiple_of(15) {
-        if let Some(ctx) = &state.wake {
+        if let Some(ctx) = &state.core.wake {
             ctx.request_repaint();
         }
     }
@@ -239,7 +240,7 @@ pub(super) fn flush_relocate_visual(state: &mut HostState) {
         return;
     };
     let id = drag.id.clone();
-    let Some(btn) = state.buttons.get(&id) else {
+    let Some(btn) = state.core.buttons.get(&id) else {
         return;
     };
     let (nx, ny, face, w, h) = (
@@ -337,6 +338,7 @@ pub(super) fn note_relocate_portal_skip_once() {
 /// Mapped button whose viewport contains root `(x, y)` (for poll-hit relocate).
 pub(super) fn button_id_at_root(state: &HostState, root_x: i32, root_y: i32) -> Option<String> {
     state
+        .core
         .buttons
         .values()
         .filter(|b| b.mapped)
@@ -353,7 +355,7 @@ pub(super) fn begin_relocate_drag(
     via: &str,
 ) {
     hide_tip(state);
-    let Some(btn) = state.buttons.get(id) else {
+    let Some(btn) = state.core.buttons.get(id) else {
         return;
     };
     let (bx, by, bhit) = (btn.spec.face.x, btn.spec.face.y, btn.hit);
@@ -421,6 +423,7 @@ pub(super) fn shield_desktop_bounds(state: &HostState) -> (i32, i32, u32, u32) {
 pub(super) fn button_root_rects(state: &HostState) -> Vec<(i32, i32, u32, u32)> {
     const PAD: i32 = 2;
     state
+        .core
         .buttons
         .values()
         .filter(|b| b.mapped)
@@ -455,7 +458,7 @@ pub(super) fn destroy_relocate_shield(state: &mut HostState) {
 
 /// Map / reshape the Wayland click-absorb shield while relocate mode is on.
 pub(super) fn sync_relocate_shield(state: &mut HostState) {
-    if !state.relocate_mode {
+    if !state.core.relocate {
         destroy_relocate_shield(state);
         return;
     }

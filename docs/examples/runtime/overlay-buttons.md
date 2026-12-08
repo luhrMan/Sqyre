@@ -15,6 +15,11 @@ Floating overlay buttons behave the same on X11, Wayland layer-shell, and Window
 
 ## Examples
 
+- the one where the fan opens on any backend → outside-click dismiss is armed, and the click that opened it does not count; closing disarms it  
+  `Test: crates/sqyre-overlay/src/host_core.rs::opening_the_fan_arms_outside_dismiss_and_closing_disarms_it`
+- the one where a button is hidden mid-press → its hover and armed press are dropped  
+  `Test: crates/sqyre-overlay/src/host_core.rs::hiding_a_button_clears_its_hover_and_armed_press`
+
 ## Out of scope
 
 - Right-click context menu on Wayland and the hotkey chooser on Windows (follow-up)

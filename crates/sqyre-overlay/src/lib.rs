@@ -50,6 +50,8 @@ mod fps_diag;
 #[cfg(feature = "runtime")]
 mod host_common;
 #[cfg(all(feature = "runtime", any(target_os = "linux", target_os = "windows")))]
+mod host_core;
+#[cfg(all(feature = "runtime", any(target_os = "linux", target_os = "windows")))]
 mod host_handle;
 #[cfg(all(
     feature = "runtime",
@@ -101,11 +103,10 @@ pub use context_menu::{
 };
 #[cfg(feature = "runtime")]
 pub use host_common::{
-    apply_hosted_visibility, apply_hub_fan_cmd, button_should_show, place_all_satellites,
-    place_hub_satellite_face, point_in_rounded_rect, prepare_hub_satellite_spec,
-    rearm_satellite_input, spec_contains, spec_contains_rounded, spec_delta, tick_hub_fan,
-    tip_refresh_decision, GateVisibilityCtx, HotkeyChooserResult, HotkeyChooserSpec, HubButtonView,
-    HubFanHost, OverlayButtonMove, OverlayButtonSpec, SpecDelta, TipButtonView, TipRefreshInput,
+    button_should_show, place_hub_satellite_face, point_in_rounded_rect,
+    prepare_hub_satellite_spec, spec_contains, spec_contains_rounded, spec_delta,
+    tip_refresh_decision, GateVisibilityCtx, HotkeyChooserResult, HotkeyChooserSpec,
+    OverlayButtonMove, OverlayButtonSpec, SpecDelta, TipButtonView, TipRefreshInput,
 };
 #[cfg(feature = "runtime")]
 pub use macro_overlay::MacroOverlay;

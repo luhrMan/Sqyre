@@ -22,7 +22,7 @@ pub(super) fn raise_all_hits(state: &HostState) {
         }
         return;
     }
-    for btn in state.buttons.values() {
+    for btn in state.core.buttons.values() {
         if !btn.mapped {
             continue;
         }
@@ -43,15 +43,16 @@ pub(super) fn raise_all_hits(state: &HostState) {
 /// shared across hosts; X11 only supplies map/unmap via [`HubFanHost`].
 pub(super) fn apply_gate_visibility(state: &mut HostState) {
     let before: Vec<(String, bool)> = state
+        .core
         .buttons
         .iter()
         .map(|(id, b)| (id.clone(), b.mapped))
         .collect();
-    crate::host_common::apply_hosted_visibility(state);
+    crate::host_core::apply_hosted_visibility(state);
     let mut shown = 0usize;
     let mut hidden = 0usize;
     for (id, was) in before {
-        let now = state.buttons.get(&id).map(|b| b.mapped).unwrap_or(was);
+        let now = state.core.buttons.get(&id).map(|b| b.mapped).unwrap_or(was);
         if now == was {
             continue;
         }
@@ -64,8 +65,8 @@ pub(super) fn apply_gate_visibility(state: &mut HostState) {
     if shown > 0 || hidden > 0 {
         note(&format!(
             "overlay-x11: gate-map show={shown} hide={hidden} relocate={} found={}",
-            state.relocate_mode,
-            state.visibility.lock().len()
+            state.core.relocate,
+            state.core.queues.visibility.lock().len()
         ));
         // SAFETY: HostState display invariant.
         unsafe {
@@ -79,15 +80,15 @@ pub(super) fn apply_gate_visibility(state: &mut HostState) {
 /// When the setting is on, a busy button stays a hit target so the press can
 /// stop the run. When it is off, the hit shape is emptied so clicks reach the game.
 pub(super) fn sync_press_stops(state: &mut HostState) {
-    let enabled = state.press_stops_flag.load(Ordering::Relaxed);
+    let enabled = state.core.queues.press_stops.load(Ordering::Relaxed);
     if enabled == state.press_stops {
         return;
     }
     state.press_stops = enabled;
-    let ids: Vec<String> = state.buttons.keys().cloned().collect();
+    let ids: Vec<String> = state.core.buttons.keys().cloned().collect();
     let mut changed = false;
     for id in ids {
-        let Some(btn) = state.buttons.get(&id) else {
+        let Some(btn) = state.core.buttons.get(&id) else {
             continue;
         };
         if !btn.spec.busy {
@@ -146,9 +147,9 @@ pub(super) fn apply_running_busy(state: &mut HostState, running: Option<&str>) {
     let running = running.map(str::trim).filter(|s| !s.is_empty());
     let mut flipped = false;
     let mut became_idle = false;
-    let ids: Vec<String> = state.buttons.keys().cloned().collect();
+    let ids: Vec<String> = state.core.buttons.keys().cloned().collect();
     for id in ids {
-        let Some(btn) = state.buttons.get_mut(&id) else {
+        let Some(btn) = state.core.buttons.get_mut(&id) else {
             continue;
         };
         let want = running.is_some_and(|n| btn.spec.macro_name.eq_ignore_ascii_case(n));
@@ -193,9 +194,9 @@ pub(super) fn apply_running_busy(state: &mut HostState, running: Option<&str>) {
         return;
     }
     hide_tip(state);
-    let paint_ids: Vec<String> = state.buttons.keys().cloned().collect();
+    let paint_ids: Vec<String> = state.core.buttons.keys().cloned().collect();
     for id in paint_ids {
-        if let Some(btn) = state.buttons.get(&id) {
+        if let Some(btn) = state.core.buttons.get(&id) {
             paint_button(state, btn, true);
         }
     }

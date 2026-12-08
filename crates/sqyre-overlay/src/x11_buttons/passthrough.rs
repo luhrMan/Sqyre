@@ -27,6 +27,7 @@ pub(super) fn set_click_through(state: &mut HostState, click_through: bool) {
     let resume_hover = if !click_through {
         state.last_x11_pos.and_then(|(x, y)| {
             state
+                .core
                 .buttons
                 .values()
                 .filter(|b| b.mapped)
@@ -47,19 +48,19 @@ pub(super) fn set_click_through(state: &mut HostState, click_through: bool) {
         // Polled hover was at the frozen X position, not the Wayland cursor.
         sync_passthrough_hover(state, None);
         // Drop any hit-window cursor so the game can reclaim its own.
-        for btn in state.buttons.values() {
+        for btn in state.core.buttons.values() {
             apply_button_cursor(state, btn.hit, false);
         }
     }
     // Mid-relocate drag keeps an empty hit at the grab start; never re-arm it
     // here (transparent hub faces used to regain a disk and freeze the drag).
     let drag_id = state.drag.as_ref().map(|d| d.id.clone());
-    let ids: Vec<String> = state.buttons.keys().cloned().collect();
+    let ids: Vec<String> = state.core.buttons.keys().cloned().collect();
     for id in ids {
         if drag_id.as_deref() == Some(id.as_str()) {
             continue;
         }
-        let Some(btn) = state.buttons.get(&id) else {
+        let Some(btn) = state.core.buttons.get(&id) else {
             continue;
         };
         let (hit, w, h, radius, busy, input_enabled) = (
@@ -101,7 +102,7 @@ pub(super) fn set_click_through(state: &mut HostState, click_through: bool) {
 /// Restoring ShapeInput under a parked pointer yields no Enter — re-apply hover.
 pub(super) fn resume_x_hover_after_click_through(state: &mut HostState, id: &str) {
     let hit = {
-        let Some(btn) = state.buttons.get_mut(id) else {
+        let Some(btn) = state.core.buttons.get_mut(id) else {
             return;
         };
         if btn.hovered {
@@ -110,11 +111,11 @@ pub(super) fn resume_x_hover_after_click_through(state: &mut HostState, id: &str
         btn.hovered = true;
         btn.hit
     };
-    if let Some(btn) = state.buttons.get(id) {
+    if let Some(btn) = state.core.buttons.get(id) {
         paint::paint_button(state, btn, true);
         apply_button_cursor(state, hit, true);
     }
-    if !state.relocate_mode {
+    if !state.core.relocate {
         show_tip_for(state, id);
     }
     note(&format!(
@@ -136,6 +137,7 @@ pub(super) fn note_click_through_crossing_ignored() {
 /// Keep X-event hover as polled hover when click-through engages mid-hover.
 pub(super) fn seed_passthrough_hover_from_x_hover(state: &mut HostState) {
     let id = state
+        .core
         .buttons
         .values()
         .find(|b| b.hovered)
@@ -359,7 +361,12 @@ pub(super) fn overlay_owns_window(state: &HostState, win: Window) -> bool {
     if win == 0 {
         return false;
     }
-    if state.buttons.values().any(|b| b.hit == win || b.win == win) {
+    if state
+        .core
+        .buttons
+        .values()
+        .any(|b| b.hit == win || b.win == win)
+    {
         return true;
     }
     state.tip.as_ref().is_some_and(|t| t.win == win)
@@ -395,6 +402,7 @@ pub(super) fn poll_passthrough_pointer(
     was_btn3: bool,
 ) {
     let id = state
+        .core
         .buttons
         .values()
         .filter(|b| b.mapped)
@@ -431,7 +439,7 @@ pub(super) fn poll_passthrough_pointer(
             on_overlay_press(state, &id);
         }
     } else if !btn1 && was_btn1 {
-        for btn in state.buttons.values_mut() {
+        for btn in state.core.buttons.values_mut() {
             btn.armed = false;
         }
     }
@@ -464,10 +472,10 @@ pub(super) fn sync_passthrough_hover(state: &mut HostState, id: Option<&str>) {
     }
     let prev = state.passthrough_hover.take().map(|hover| hover.id);
     if let Some(prev) = prev {
-        if let Some(btn) = state.buttons.get_mut(&prev) {
+        if let Some(btn) = state.core.buttons.get_mut(&prev) {
             btn.hovered = false;
         }
-        if let Some(btn) = state.buttons.get(&prev) {
+        if let Some(btn) = state.core.buttons.get(&prev) {
             paint::paint_button(state, btn, true);
         }
         if state.tip.as_ref().is_some_and(|t| t.for_id == prev) {
@@ -480,10 +488,10 @@ pub(super) fn sync_passthrough_hover(state: &mut HostState, id: Option<&str>) {
             since: Instant::now(),
             tip_done: false,
         });
-        if let Some(btn) = state.buttons.get_mut(id) {
+        if let Some(btn) = state.core.buttons.get_mut(id) {
             btn.hovered = true;
         }
-        if let Some(btn) = state.buttons.get(id) {
+        if let Some(btn) = state.core.buttons.get(id) {
             paint::paint_button(state, btn, true);
         }
     }
