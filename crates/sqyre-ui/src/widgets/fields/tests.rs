@@ -97,29 +97,28 @@ fn searchable_combo_popup_filters_from_icon_and_closes_on_pick() {
     use egui_kittest::kittest::Queryable;
 
     let options = vec!["apple".to_string(), "banana".to_string()];
-    let mut harness = egui_kittest::Harness::builder()
-        .with_size([360.0, 280.0])
-        .build_ui_state(
-            |ui, value: &mut String| {
-                let resp = ui.add(crate::widgets::Button::text("Programs"));
-                searchable_combo_popup(
-                    ui,
-                    &resp,
-                    value,
-                    SearchableComboOpts {
-                        options: &options,
-                        empty_text: "Pick",
-                        none_label: None,
-                        width: None,
-                        on_option_hover: None,
-                        option_icon: None,
-                        closed_icon: false,
-                        option_label: None,
-                    },
-                );
-            },
-            String::new(),
-        );
+    let mut harness = crate::widgets::test_util::harness_ui(
+        [360.0, 280.0],
+        |ui, value: &mut String| {
+            let resp = ui.add(crate::widgets::Button::text("Programs"));
+            searchable_combo_popup(
+                ui,
+                &resp,
+                value,
+                SearchableComboOpts {
+                    options: &options,
+                    empty_text: "Pick",
+                    none_label: None,
+                    width: None,
+                    on_option_hover: None,
+                    option_icon: None,
+                    closed_icon: false,
+                    option_label: None,
+                },
+            );
+        },
+        String::new(),
+    );
     harness.run();
     assert!(harness.query_by_label("Search…").is_none());
     harness.get_by_label("Programs").click();
@@ -149,18 +148,17 @@ fn searchable_combo_popup_filters_from_icon_and_closes_on_pick() {
 fn text_edit_steppers_step_and_clamp_integers() {
     use egui_kittest::kittest::Queryable;
 
-    let mut h = egui_kittest::Harness::builder()
-        .with_size([200.0, 60.0])
-        .build_ui_state(
-            |ui, v: &mut String| {
-                ui.add(
-                    crate::widgets::TextEdit::singleline(v)
-                        .width(TextWidth::Fixed(80.0))
-                        .steppers(1..=9),
-                );
-            },
-            "8".to_owned(),
-        );
+    let mut h = crate::widgets::test_util::harness_ui(
+        [200.0, 60.0],
+        |ui, v: &mut String| {
+            ui.add(
+                crate::widgets::TextEdit::singleline(v)
+                    .width(TextWidth::Fixed(80.0))
+                    .steppers(1..=9),
+            );
+        },
+        "8".to_owned(),
+    );
     h.run_steps(2);
     h.get_by_label("Increment").click();
     h.run_steps(2);
@@ -179,24 +177,23 @@ fn text_edit_steppers_step_and_clamp_integers() {
 fn search_field_clear_button_empties_query() {
     use egui_kittest::kittest::Queryable;
 
-    let mut h = egui_kittest::Harness::builder()
-        .with_size([300.0, 40.0])
-        .build_ui_state(
-            |ui, v: &mut String| {
-                search_field(
-                    ui,
-                    v,
-                    SearchFieldOpts {
-                        hint: "Filter…",
-                        focus_id: None,
-                        clearable: true,
-                        stable_id: Some(egui::Id::new("test_search")),
-                        trailing: None,
-                    },
-                );
-            },
-            "abc".to_owned(),
-        );
+    let mut h = crate::widgets::test_util::harness_ui(
+        [300.0, 40.0],
+        |ui, v: &mut String| {
+            search_field(
+                ui,
+                v,
+                SearchFieldOpts {
+                    hint: "Filter…",
+                    focus_id: None,
+                    clearable: true,
+                    stable_id: Some(egui::Id::new("test_search")),
+                    trailing: None,
+                },
+            );
+        },
+        "abc".to_owned(),
+    );
     h.run_steps(2);
     let clear = h.get_by_label("Clear search");
     assert!(
@@ -217,30 +214,29 @@ fn search_field_clear_button_empties_query() {
 fn search_trailing_click_is_reported() {
     use egui_kittest::kittest::Queryable;
 
-    let mut h = egui_kittest::Harness::builder()
-        .with_size([300.0, 40.0])
-        .build_ui_state(
-            |ui, frames: &mut Vec<bool>| {
-                let mut value = String::new();
-                let out = search_field(
-                    ui,
-                    &mut value,
-                    SearchFieldOpts {
-                        hint: "Filter…",
-                        focus_id: None,
-                        clearable: true,
-                        stable_id: Some(egui::Id::new("trail_click")),
-                        trailing: Some(SearchTrailing {
-                            glyph: egui_phosphor::regular::PLUS,
-                            tip: "New macro",
-                            tone: crate::widgets::ButtonTone::Start,
-                        }),
-                    },
-                );
-                frames.push(out.trailing_clicked);
-            },
-            Vec::new(),
-        );
+    let mut h = crate::widgets::test_util::harness_ui(
+        [300.0, 40.0],
+        |ui, frames: &mut Vec<bool>| {
+            let mut value = String::new();
+            let out = search_field(
+                ui,
+                &mut value,
+                SearchFieldOpts {
+                    hint: "Filter…",
+                    focus_id: None,
+                    clearable: true,
+                    stable_id: Some(egui::Id::new("trail_click")),
+                    trailing: Some(SearchTrailing {
+                        glyph: egui_phosphor::regular::PLUS,
+                        tip: "New macro",
+                        tone: crate::widgets::ButtonTone::Start,
+                    }),
+                },
+            );
+            frames.push(out.trailing_clicked);
+        },
+        Vec::new(),
+    );
     h.run_steps(2);
     let before = h.state().len();
     assert!(
@@ -261,18 +257,17 @@ fn text_edit_steppers_hide_for_non_integers() {
     use egui_kittest::kittest::Queryable;
 
     for value in ["{x}", "abc", ""] {
-        let mut h = egui_kittest::Harness::builder()
-            .with_size([200.0, 60.0])
-            .build_ui_state(
-                |ui, v: &mut String| {
-                    ui.add(
-                        crate::widgets::TextEdit::singleline(v)
-                            .width(TextWidth::Fixed(80.0))
-                            .steppers(1..=9),
-                    );
-                },
-                value.to_owned(),
-            );
+        let mut h = crate::widgets::test_util::harness_ui(
+            [200.0, 60.0],
+            |ui, v: &mut String| {
+                ui.add(
+                    crate::widgets::TextEdit::singleline(v)
+                        .width(TextWidth::Fixed(80.0))
+                        .steppers(1..=9),
+                );
+            },
+            value.to_owned(),
+        );
         h.run_steps(2);
         assert_eq!(
             h.query_all_by_label("Increment").count(),
@@ -286,19 +281,18 @@ fn text_edit_steppers_hide_for_non_integers() {
 fn text_edit_hint_is_accesskit_name() {
     use egui_kittest::kittest::Queryable;
 
-    let mut harness = egui_kittest::Harness::builder()
-        .with_size([300.0, 40.0])
-        .build_ui_state(
-            |ui, value: &mut String| {
-                let _ = ui.add(
-                    crate::widgets::TextEdit::singleline(value)
-                        .id(egui::Id::new("hint_labeled_test"))
-                        .hint("Search Points…")
-                        .width(TextWidth::Fixed(120.0)),
-                );
-            },
-            String::new(),
-        );
+    let mut harness = crate::widgets::test_util::harness_ui(
+        [300.0, 40.0],
+        |ui, value: &mut String| {
+            let _ = ui.add(
+                crate::widgets::TextEdit::singleline(value)
+                    .id(egui::Id::new("hint_labeled_test"))
+                    .hint("Search Points…")
+                    .width(TextWidth::Fixed(120.0)),
+            );
+        },
+        String::new(),
+    );
     harness.run_steps(2);
     assert!(
         harness.query_by_label("Search Points…").is_some(),

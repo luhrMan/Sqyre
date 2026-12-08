@@ -378,35 +378,28 @@ mod tests {
     #[test]
     fn paired_icon_widgets_in_a_row_share_a_baseline() {
         let ctx = egui::Context::default();
-        let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(900.0, 200.0));
+        let screen = crate::widgets::test_util::screen(900.0, 200.0);
         for pass in 0..2 {
             let mut name = "Alpha".to_owned();
             let mut tags = "demo".to_owned();
-            let out = run(
-                &ctx,
-                egui::RawInput {
-                    screen_rect: Some(screen),
-                    ..Default::default()
-                },
-                |ui| {
-                    ui.vertical(|ui| {
-                        ui.horizontal(|ui| {
-                            pair_labeled(ui, "T", "Name", |ui| {
-                                ui.add(
-                                    crate::widgets::TextEdit::singleline(&mut name)
-                                        .width(crate::widgets::TextWidth::Fixed(160.0)),
-                                );
-                            });
-                            pair_labeled(ui, "#", "Tags", |ui| {
-                                ui.add(
-                                    crate::widgets::TextEdit::singleline(&mut tags)
-                                        .width(crate::widgets::TextWidth::Fixed(140.0)),
-                                );
-                            });
+            let out = run(&ctx, crate::widgets::test_util::input(screen), |ui| {
+                ui.vertical(|ui| {
+                    ui.horizontal(|ui| {
+                        pair_labeled(ui, "T", "Name", |ui| {
+                            ui.add(
+                                crate::widgets::TextEdit::singleline(&mut name)
+                                    .width(crate::widgets::TextWidth::Fixed(160.0)),
+                            );
+                        });
+                        pair_labeled(ui, "#", "Tags", |ui| {
+                            ui.add(
+                                crate::widgets::TextEdit::singleline(&mut tags)
+                                    .width(crate::widgets::TextWidth::Fixed(140.0)),
+                            );
                         });
                     });
-                },
-            );
+                });
+            });
             let mut frames: Vec<egui::Rect> = filled_rects(&out.shapes)
                 .into_iter()
                 .filter(|rect| rect.fill.a() > 200 && rect.rect.width() > 80.0)
@@ -425,41 +418,33 @@ mod tests {
     #[test]
     fn pair_hover_reaches_the_inner_widget() {
         let ctx = egui::Context::default();
-        let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(400.0, 200.0));
+        let screen = crate::widgets::test_util::screen(400.0, 200.0);
         let mut edit_rect = egui::Rect::NOTHING;
         let mut value = String::new();
-        let first = run(
-            &ctx,
-            egui::RawInput {
-                screen_rect: Some(screen),
-                ..Default::default()
-            },
-            |ui| {
-                pair_leading(
-                    ui,
-                    |ui| {
-                        ui.label("⏱");
-                    },
-                    |ui| {
-                        edit_rect = ui
-                            .add(
-                                crate::widgets::TextEdit::singleline(&mut value)
-                                    .width(crate::widgets::TextWidth::Fixed(120.0)),
-                            )
-                            .rect;
-                    },
-                );
-            },
-        );
+        let first = run(&ctx, crate::widgets::test_util::input(screen), |ui| {
+            pair_leading(
+                ui,
+                |ui| {
+                    ui.label("⏱");
+                },
+                |ui| {
+                    edit_rect = ui
+                        .add(
+                            crate::widgets::TextEdit::singleline(&mut value)
+                                .width(crate::widgets::TextWidth::Fixed(120.0)),
+                        )
+                        .rect;
+                },
+            );
+        });
         first.drop_without_applying_deltas();
 
         let mut hovered = false;
         let second = run(
             &ctx,
             egui::RawInput {
-                screen_rect: Some(screen),
                 events: vec![egui::Event::PointerMoved(edit_rect.center())],
-                ..Default::default()
+                ..crate::widgets::test_util::input(screen)
             },
             |ui| {
                 pair_leading(
@@ -505,16 +490,15 @@ mod tests {
         mut paint: impl FnMut(&mut egui::Ui, &mut bool),
     ) -> bool {
         let ctx = egui::Context::default();
-        let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(640.0, 240.0));
+        let screen = crate::widgets::test_util::screen(640.0, 240.0);
         let mut icon = egui::Rect::NOTHING;
         for pass in 0..2 {
             let mut focused = false;
             let out = run(
                 &ctx,
                 egui::RawInput {
-                    screen_rect: Some(screen),
                     time: Some(pass as f64 * 0.1),
-                    ..Default::default()
+                    ..crate::widgets::test_util::input(screen)
                 },
                 |ui| paint(ui, &mut focused),
             );
@@ -527,10 +511,9 @@ mod tests {
         let pressed = run(
             &ctx,
             egui::RawInput {
-                screen_rect: Some(screen),
                 time: Some(0.3),
                 events: vec![primary_button(icon.center(), true)],
-                ..Default::default()
+                ..crate::widgets::test_util::input(screen)
             },
             |ui| paint(ui, &mut focused),
         );
@@ -540,9 +523,8 @@ mod tests {
         let held = run(
             &ctx,
             egui::RawInput {
-                screen_rect: Some(screen),
                 time: Some(0.35),
-                ..Default::default()
+                ..crate::widgets::test_util::input(screen)
             },
             |ui| paint(ui, &mut focused),
         );
@@ -552,10 +534,9 @@ mod tests {
         let released = run(
             &ctx,
             egui::RawInput {
-                screen_rect: Some(screen),
                 time: Some(0.45),
                 events: vec![primary_button(icon.center(), false)],
-                ..Default::default()
+                ..crate::widgets::test_util::input(screen)
             },
             |ui| paint(ui, &mut focused),
         );
@@ -565,9 +546,8 @@ mod tests {
         let idle = run(
             &ctx,
             egui::RawInput {
-                screen_rect: Some(screen),
                 time: Some(0.55),
-                ..Default::default()
+                ..crate::widgets::test_util::input(screen)
             },
             |ui| paint(ui, &mut focused),
         );
@@ -617,16 +597,15 @@ mod tests {
     #[test]
     fn entity_pick_lead_does_not_focus_the_next_sibling() {
         let ctx = egui::Context::default();
-        let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(640.0, 240.0));
+        let screen = crate::widgets::test_util::screen(640.0, 240.0);
         let glyph = crate::icons::SEARCH_AREA;
         let mut pick_rect = egui::Rect::NOTHING;
         for pass in 0..2 {
             let out = run(
                 &ctx,
                 egui::RawInput {
-                    screen_rect: Some(screen),
                     time: Some(pass as f64 * 0.1),
-                    ..Default::default()
+                    ..crate::widgets::test_util::input(screen)
                 },
                 |ui| {
                     pair_leading(
@@ -649,10 +628,9 @@ mod tests {
         let pressed = run(
             &ctx,
             egui::RawInput {
-                screen_rect: Some(screen),
                 time: Some(0.3),
                 events: vec![primary_button(pick_rect.center(), true)],
-                ..Default::default()
+                ..crate::widgets::test_util::input(screen)
             },
             |ui| {
                 pair_leading(
@@ -678,10 +656,9 @@ mod tests {
         let released = run(
             &ctx,
             egui::RawInput {
-                screen_rect: Some(screen),
                 time: Some(0.4),
                 events: vec![primary_button(pick_rect.center(), false)],
-                ..Default::default()
+                ..crate::widgets::test_util::input(screen)
             },
             |ui| {
                 pair_leading(
@@ -708,7 +685,7 @@ mod tests {
     #[test]
     fn pressing_one_pair_icon_focuses_that_pair() {
         let ctx = egui::Context::default();
-        let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(640.0, 240.0));
+        let screen = crate::widgets::test_util::screen(640.0, 240.0);
         let mut name = "Alpha".to_owned();
         let mut tags = "demo".to_owned();
         let mut name_icon = egui::Rect::NOTHING;
@@ -717,9 +694,8 @@ mod tests {
             let out = run(
                 &ctx,
                 egui::RawInput {
-                    screen_rect: Some(screen),
                     time: Some(pass as f64 * 0.1),
-                    ..Default::default()
+                    ..crate::widgets::test_util::input(screen)
                 },
                 |ui| {
                     ui.horizontal(|ui| {
@@ -748,10 +724,9 @@ mod tests {
         let pressed = run(
             &ctx,
             egui::RawInput {
-                screen_rect: Some(screen),
                 time: Some(0.3),
                 events: vec![primary_button(tag_icon.center(), true)],
-                ..Default::default()
+                ..crate::widgets::test_util::input(screen)
             },
             |ui| {
                 ui.horizontal(|ui| {
@@ -784,16 +759,15 @@ mod tests {
     #[test]
     fn trailing_icon_press_does_not_focus_the_field() {
         let ctx = egui::Context::default();
-        let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(640.0, 240.0));
+        let screen = crate::widgets::test_util::screen(640.0, 240.0);
         let mut value = "query".to_owned();
         let mut trail = egui::Rect::NOTHING;
         for pass in 0..2 {
             let out = run(
                 &ctx,
                 egui::RawInput {
-                    screen_rect: Some(screen),
                     time: Some(pass as f64 * 0.1),
-                    ..Default::default()
+                    ..crate::widgets::test_util::input(screen)
                 },
                 |ui| {
                     pair_icon(
@@ -822,10 +796,9 @@ mod tests {
         let down = run(
             &ctx,
             egui::RawInput {
-                screen_rect: Some(screen),
                 time: Some(0.3),
                 events: vec![primary_button(trail.center(), true)],
-                ..Default::default()
+                ..crate::widgets::test_util::input(screen)
             },
             |ui| {
                 pair_icon(
@@ -854,10 +827,9 @@ mod tests {
         let up = run(
             &ctx,
             egui::RawInput {
-                screen_rect: Some(screen),
                 time: Some(0.4),
                 events: vec![primary_button(trail.center(), false)],
-                ..Default::default()
+                ..crate::widgets::test_util::input(screen)
             },
             |ui| {
                 pair_icon(
@@ -887,7 +859,7 @@ mod tests {
     #[test]
     fn pressing_a_combo_icon_leaves_the_menu_open() {
         let ctx = egui::Context::default();
-        let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(640.0, 240.0));
+        let screen = crate::widgets::test_util::screen(640.0, 240.0);
         let mut choice = 0usize;
         let mut icon = egui::Rect::NOTHING;
         let mut paint = |ui: &mut egui::Ui| {
@@ -901,9 +873,8 @@ mod tests {
             let out = run(
                 &ctx,
                 egui::RawInput {
-                    screen_rect: Some(screen),
                     time: Some(pass as f64 * 0.1),
-                    ..Default::default()
+                    ..crate::widgets::test_util::input(screen)
                 },
                 &mut paint,
             );
@@ -921,10 +892,9 @@ mod tests {
             let out = run(
                 &ctx,
                 egui::RawInput {
-                    screen_rect: Some(screen),
                     time: Some(time),
                     events,
-                    ..Default::default()
+                    ..crate::widgets::test_util::input(screen)
                 },
                 &mut paint,
             );
@@ -952,7 +922,7 @@ mod tests {
     #[test]
     fn pressing_a_tag_icon_leaves_suggestions_open() {
         let ctx = egui::Context::default();
-        let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(640.0, 320.0));
+        let screen = crate::widgets::test_util::screen(640.0, 320.0);
         let mut tags = Vec::new();
         let mut draft = String::new();
         let suggestions = vec!["alpha".to_owned(), "beta".to_owned()];
@@ -974,9 +944,8 @@ mod tests {
             let out = run(
                 &ctx,
                 egui::RawInput {
-                    screen_rect: Some(screen),
                     time: Some(pass as f64 * 0.1),
-                    ..Default::default()
+                    ..crate::widgets::test_util::input(screen)
                 },
                 &mut paint,
             );
@@ -994,10 +963,9 @@ mod tests {
             let out = run(
                 &ctx,
                 egui::RawInput {
-                    screen_rect: Some(screen),
                     time: Some(time),
                     events,
-                    ..Default::default()
+                    ..crate::widgets::test_util::input(screen)
                 },
                 &mut paint,
             );

@@ -317,29 +317,22 @@ mod tests {
     #[test]
     fn side_panel_width_clamps_to_max_frac_of_total() {
         let ctx = egui::Context::default();
-        let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(300.0, 400.0));
+        let screen = crate::widgets::test_util::screen(300.0, 400.0);
         let total_width = 300.0;
         let mut observed = 0.0_f32;
         let mut app = ();
-        let out = ctx.run_ui(
-            egui::RawInput {
-                screen_rect: Some(screen),
-                ..Default::default()
-            },
-            |ui| {
-                sqyre_side_panel(
-                    ui,
-                    Panel::left(Id::new("t")),
-                    &mut true,
-                    &mut app,
-                    PanelSlots::middle(|ui, _| {
-                        observed = ui.max_rect().width();
-                    }),
-                    total_width,
-                );
-            },
-        );
-        out.drop_without_applying_deltas();
+        crate::widgets::test_util::paint(&ctx, crate::widgets::test_util::input(screen), |ui| {
+            sqyre_side_panel(
+                ui,
+                Panel::left(Id::new("t")),
+                &mut true,
+                &mut app,
+                PanelSlots::middle(|ui, _| {
+                    observed = ui.max_rect().width();
+                }),
+                total_width,
+            );
+        });
         // default 200px would exceed 45% of 300; clamped to max.
         assert!(
             observed <= total_width * MAX_SIDE_FRAC + 1.0,
@@ -354,15 +347,13 @@ mod tests {
     #[test]
     fn right_panel_toggle_has_trailing_space() {
         let ctx = egui::Context::default();
-        let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1000.0, 700.0));
+        let screen = crate::widgets::test_util::screen(1000.0, 700.0);
         let mut left = true;
         let mut right = true;
         let mut app = ();
-        let out = ctx.run_ui(
-            egui::RawInput {
-                screen_rect: Some(screen),
-                ..Default::default()
-            },
+        let out = crate::widgets::test_util::paint(
+            &ctx,
+            crate::widgets::test_util::input(screen),
             |ui| {
                 sqyre_main_page(
                     ui,
@@ -382,7 +373,7 @@ mod tests {
         );
         let mut right_toggle_max_x = f32::MIN;
         let mut left_toggle_min_x = f32::MAX;
-        for clipped in &out.shapes {
+        for clipped in &out {
             if let egui::Shape::Text(t) = &clipped.shape {
                 let r = t.galley.text();
                 if r == "\u{25B6}" || r == "▶" {
@@ -395,7 +386,6 @@ mod tests {
                 }
             }
         }
-        out.drop_without_applying_deltas();
         assert!(right_toggle_max_x > f32::MIN, "right toggle rendered");
         assert!(
             screen.right() - right_toggle_max_x > 0.5,
@@ -407,21 +397,18 @@ mod tests {
     #[test]
     fn float_bottom_right_has_no_outer_border() {
         let ctx = egui::Context::default();
-        let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(200.0, 120.0));
-        let out = ctx.run_ui(
-            egui::RawInput {
-                screen_rect: Some(screen),
-                ..Default::default()
-            },
+        let screen = crate::widgets::test_util::screen(200.0, 120.0);
+        let out = crate::widgets::test_util::paint(
+            &ctx,
+            crate::widgets::test_util::input(screen),
             |ui| {
                 float_bottom_right(ui, screen, |_ui| {});
             },
         );
-        let outer_border = out.shapes.iter().any(|clipped| match &clipped.shape {
+        let outer_border = out.iter().any(|clipped| match &clipped.shape {
             egui::Shape::Rect(rect) => rect.stroke.width > 0.0,
             _ => false,
         });
-        out.drop_without_applying_deltas();
         // Empty contents prove the strip itself adds no bordered frame.
         assert!(!outer_border, "floating strip must not add an outer border");
     }
@@ -429,17 +416,13 @@ mod tests {
     #[test]
     fn dirty_action_button_focus_does_not_add_second_border() {
         let ctx = egui::Context::default();
-        let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(200.0, 120.0));
-        let raw_input = || egui::RawInput {
-            screen_rect: Some(screen),
-            ..Default::default()
-        };
+        let screen = crate::widgets::test_util::screen(200.0, 120.0);
+        let raw_input = || crate::widgets::test_util::input(screen);
 
         // First frame requests keyboard focus; second frame paints the focused state.
-        let out = ctx.run_ui(raw_input(), |ui| {
+        crate::widgets::test_util::paint(&ctx, raw_input(), |ui| {
             crate::widgets::dirty_action_button(ui, "Save", true).request_focus();
         });
-        out.drop_without_applying_deltas();
 
         let out = ctx.run_ui(raw_input(), |ui| {
             let _ = crate::widgets::dirty_action_button(ui, "Save", true);

@@ -97,11 +97,13 @@ impl TipHarness {
         self.time += 0.1;
         let ctx = self.ctx.clone();
         let input = egui::RawInput {
-            screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, self.screen)),
             time: Some(self.time),
             predicted_dt: 0.1,
             events,
-            ..Default::default()
+            ..crate::widgets::test_util::input(egui::Rect::from_min_size(
+                egui::Pos2::ZERO,
+                self.screen,
+            ))
         };
         let mut discarded = Vec::new();
         let out = ctx.run_ui(input, |ui| {

@@ -605,14 +605,13 @@ mod tests {
     use egui_kittest::kittest::Queryable;
 
     fn harness(range: RangeInclusive<i32>) -> egui_kittest::Harness<'static, i32> {
-        egui_kittest::Harness::builder()
-            .with_size([300.0, 120.0])
-            .build_ui_state(
-                move |ui, v: &mut i32| {
-                    ui.add(num_entry(v).speed(1).range(range.clone()));
-                },
-                5,
-            )
+        crate::widgets::test_util::harness_ui(
+            [300.0, 120.0],
+            move |ui, v: &mut i32| {
+                ui.add(num_entry(v).speed(1).range(range.clone()));
+            },
+            5,
+        )
     }
 
     #[test]
@@ -633,15 +632,14 @@ mod tests {
         // Sibling num_entries in one `Ui` must get distinct stepper ids —
         // otherwise presses on one field can step another (child Uis share a
         // stable `id`; only `unique_id` differs).
-        let mut h = egui_kittest::Harness::builder()
-            .with_size([300.0, 160.0])
-            .build_ui_state(
-                move |ui, v: &mut [i32; 2]| {
-                    ui.add(num_entry(&mut v[0]).speed(1).range(0..=10));
-                    ui.add(num_entry(&mut v[1]).speed(1).range(0..=10));
-                },
-                [5, 5],
-            );
+        let mut h = crate::widgets::test_util::harness_ui(
+            [300.0, 160.0],
+            move |ui, v: &mut [i32; 2]| {
+                ui.add(num_entry(&mut v[0]).speed(1).range(0..=10));
+                ui.add(num_entry(&mut v[1]).speed(1).range(0..=10));
+            },
+            [5, 5],
+        );
         h.run_steps(2);
         let incs: Vec<egui::Rect> = h
             .get_all_by_label("Increment")
@@ -706,18 +704,17 @@ mod tests {
 
     #[test]
     fn holding_a_stepper_pauses_repeats_outside_the_pressed_half() {
-        let mut h = egui_kittest::Harness::builder()
-            .with_size([300.0, 120.0])
-            .build_ui_state(
-                |ui, value: &mut i32| {
-                    let response = ui.add(crate::widgets::Button::text("Increment"));
-                    let multiplier = step_fires(ui, &response);
-                    if multiplier > 0.0 {
-                        *value += multiplier as i32;
-                    }
-                },
-                5,
-            );
+        let mut h = crate::widgets::test_util::harness_ui(
+            [300.0, 120.0],
+            |ui, value: &mut i32| {
+                let response = ui.add(crate::widgets::Button::text("Increment"));
+                let multiplier = step_fires(ui, &response);
+                if multiplier > 0.0 {
+                    *value += multiplier as i32;
+                }
+            },
+            5,
+        );
         h.run_steps(2);
         let inc_rect = h.get_by_label("Increment").rect();
         let inc = inc_rect.center();
@@ -814,14 +811,13 @@ mod tests {
     /// every other click a no-op).
     #[test]
     fn sub_decimal_step_moves_a_visible_digit() {
-        let mut h = egui_kittest::Harness::builder()
-            .with_size([300.0, 120.0])
-            .build_ui_state(
-                move |ui, v: &mut f64| {
-                    ui.add(num_entry(v).speed(0.05).fixed_decimals(1).range(0.5..=2.5));
-                },
-                1.0f64,
-            );
+        let mut h = crate::widgets::test_util::harness_ui(
+            [300.0, 120.0],
+            move |ui, v: &mut f64| {
+                ui.add(num_entry(v).speed(0.05).fixed_decimals(1).range(0.5..=2.5));
+            },
+            1.0f64,
+        );
         h.run_steps(2);
         let inc = h.get_by_label("Increment").rect().center();
         let dec = h.get_by_label("Decrement").rect().center();
@@ -950,18 +946,17 @@ mod tests {
 
     #[test]
     fn wheel_over_a_string_stepper_steps_the_integer() {
-        let mut h = egui_kittest::Harness::builder()
-            .with_size([200.0, 60.0])
-            .build_ui_state(
-                |ui, value: &mut String| {
-                    let resp = ui.add(
-                        crate::widgets::TextEdit::singleline(value)
-                            .width(crate::widgets::TextWidth::Fixed(80.0)),
-                    );
-                    string_steppers(ui, resp.id, resp.rect, value, 1..=9);
-                },
-                "8".to_owned(),
-            );
+        let mut h = crate::widgets::test_util::harness_ui(
+            [200.0, 60.0],
+            |ui, value: &mut String| {
+                let resp = ui.add(
+                    crate::widgets::TextEdit::singleline(value)
+                        .width(crate::widgets::TextWidth::Fixed(80.0)),
+                );
+                string_steppers(ui, resp.id, resp.rect, value, 1..=9);
+            },
+            "8".to_owned(),
+        );
         h.run_steps(2);
         let inc = h.get_by_label("Increment").rect().center();
         h.hover_at(inc);

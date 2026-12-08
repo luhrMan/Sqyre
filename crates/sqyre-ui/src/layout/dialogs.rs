@@ -492,13 +492,8 @@ mod tests {
         let id = egui::Id::new("placed_floater");
         let pos = egui::pos2(60.0, 50.0);
         for _ in 0..3 {
-            let input = RawInput {
-                screen_rect: Some(egui::Rect::from_min_size(
-                    egui::Pos2::ZERO,
-                    egui::vec2(900.0, 700.0),
-                )),
-                ..Default::default()
-            };
+            let input =
+                crate::widgets::test_util::input(crate::widgets::test_util::screen(900.0, 700.0));
             ctx.run_ui(input, |ui| {
                 let ctx = ui.ctx().clone();
                 show_floater(
@@ -555,11 +550,7 @@ mod tests {
 
     fn screen(w: f32, h: f32) -> RawInput {
         RawInput {
-            screen_rect: Some(egui::Rect::from_min_size(
-                egui::Pos2::ZERO,
-                egui::vec2(w, h),
-            )),
-            ..Default::default()
+            ..crate::widgets::test_util::input(crate::widgets::test_util::screen(w, h))
         }
     }
 
@@ -679,13 +670,9 @@ mod tests {
         let mut widths = Vec::new();
         for frame in 0..8 {
             let input = RawInput {
-                screen_rect: Some(egui::Rect::from_min_size(
-                    egui::Pos2::ZERO,
-                    egui::vec2(900.0, 700.0),
-                )),
                 time: Some(frame as f64 * 0.05),
                 predicted_dt: 0.05,
-                ..Default::default()
+                ..crate::widgets::test_util::input(crate::widgets::test_util::screen(900.0, 700.0))
             };
             ctx.run_ui(input, |ui| {
                 let ctx = ui.ctx().clone();

@@ -697,18 +697,6 @@ mod tests {
         }
     }
 
-    fn press_key(harness: &mut egui_kittest::Harness<'_, SettingsUi>, key: egui::Key) {
-        for pressed in [true, false] {
-            harness.event(egui::Event::Key {
-                key,
-                physical_key: None,
-                pressed,
-                repeat: false,
-                modifiers: egui::Modifiers::NONE,
-            });
-        }
-    }
-
     fn search_field<'a>(
         harness: &'a egui_kittest::Harness<'_, SettingsUi>,
     ) -> egui_kittest::Node<'a> {
@@ -720,44 +708,43 @@ mod tests {
     /// character drops focus.
     #[test]
     fn search_keeps_focus_when_query_crosses_empty() {
-        let mut harness = egui_kittest::Harness::builder()
-            .with_size(egui::vec2(900.0, 700.0))
-            .build_ui_state(
-                |ui, settings: &mut SettingsUi| {
-                    let mut db = Database::default();
-                    let mut macros = Vec::new();
-                    let mut catalog = ProgramCatalog::default();
+        let mut harness = crate::widgets::test_util::harness_ui(
+            egui::vec2(900.0, 700.0),
+            |ui, settings: &mut SettingsUi| {
+                let mut db = Database::default();
+                let mut macros = Vec::new();
+                let mut catalog = ProgramCatalog::default();
 
-                    let mut updater = NoUpdater;
-                    let macro_hotkeys = sqyre_hotkeys::MacroHotkeyBridge::new();
-                    let ctx = ui.ctx().clone();
-                    ui.horizontal(|ui| {
-                        ui.set_width(160.0);
-                        ui.vertical(|ui| {
-                            settings.paint_search(ui);
-                            settings.paint_nav(ui, None);
-                        });
+                let mut updater = NoUpdater;
+                let macro_hotkeys = sqyre_hotkeys::MacroHotkeyBridge::new();
+                let ctx = ui.ctx().clone();
+                ui.horizontal(|ui| {
+                    ui.set_width(160.0);
+                    ui.vertical(|ui| {
+                        settings.paint_search(ui);
+                        settings.paint_nav(ui, None);
                     });
-                    settings.paint_body(
-                        ui,
-                        &ctx,
-                        &mut SettingsData {
-                            db: &mut db,
-                            macros: &mut macros,
-                            catalog: &mut catalog,
-                        },
-                        SettingsServices {
-                            updater: &mut updater,
-                            macro_hotkeys: &macro_hotkeys,
-                            permissions: None,
-                        },
-                    );
-                },
-                SettingsUi {
-                    open: true,
-                    ..SettingsUi::default()
-                },
-            );
+                });
+                settings.paint_body(
+                    ui,
+                    &ctx,
+                    &mut SettingsData {
+                        db: &mut db,
+                        macros: &mut macros,
+                        catalog: &mut catalog,
+                    },
+                    SettingsServices {
+                        updater: &mut updater,
+                        macro_hotkeys: &macro_hotkeys,
+                        permissions: None,
+                    },
+                );
+            },
+            SettingsUi {
+                open: true,
+                ..SettingsUi::default()
+            },
+        );
         harness.run();
         assert!(
             search_field(&harness).is_focused(),
@@ -782,14 +769,14 @@ mod tests {
         assert_eq!(field.value().as_deref(), Some("qz"));
         assert!(field.is_focused());
 
-        press_key(&mut harness, egui::Key::Backspace);
+        crate::widgets::test_util::press_key(&mut harness, egui::Key::Backspace);
         harness.run();
         harness.step();
         let field = search_field(&harness);
         assert_eq!(field.value().as_deref(), Some("q"));
         assert!(field.is_focused());
 
-        press_key(&mut harness, egui::Key::Backspace);
+        crate::widgets::test_util::press_key(&mut harness, egui::Key::Backspace);
         harness.run();
         harness.step();
         let field = search_field(&harness);

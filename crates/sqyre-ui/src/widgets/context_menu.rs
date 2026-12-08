@@ -154,20 +154,18 @@ mod tests {
     }
 
     fn harness() -> egui_kittest::Harness<'static, bool> {
-        egui_kittest::Harness::builder()
-            .with_size(egui::vec2(400.0, 300.0))
-            .build_ui_state(
-                |ui, open: &mut bool| {
-                    let rect = row_rect();
-                    let anchor = ui.interact(rect, ui.id().with("row"), egui::Sense::click());
-                    *open =
-                        rect_context_menu(ui, ui.id().with("menu"), rect, Some(&anchor), |ui| {
-                            menu_item(ui, "Delete", true)
-                        })
-                        .is_some();
-                },
-                false,
-            )
+        crate::widgets::test_util::harness_ui(
+            egui::vec2(400.0, 300.0),
+            |ui, open: &mut bool| {
+                let rect = row_rect();
+                let anchor = ui.interact(rect, ui.id().with("row"), egui::Sense::click());
+                *open = rect_context_menu(ui, ui.id().with("menu"), rect, Some(&anchor), |ui| {
+                    menu_item(ui, "Delete", true)
+                })
+                .is_some();
+            },
+            false,
+        )
     }
 
     fn key_press(
@@ -260,37 +258,36 @@ mod tests {
     type FamilyState = (bool, Vec<String>, String);
 
     fn family_harness(state: FamilyState) -> egui_kittest::Harness<'static, FamilyState> {
-        egui_kittest::Harness::builder()
-            .with_size(egui::vec2(480.0, 360.0))
-            .build_ui_state(
-                |ui, (open, tags, draft): &mut FamilyState| {
-                    let btn = ui.add(crate::widgets::Button::text("Sort"));
-                    if btn.clicked() {
-                        *open = !*open;
-                    }
-                    parent_popup(
-                        egui::Popup::new(
-                            btn.id.with("sort_menu"),
-                            ui.ctx().clone(),
-                            egui::PopupAnchor::ParentRect(btn.rect),
-                            ui.layer_id(),
-                        )
-                        .kind(egui::PopupKind::Popup)
-                        .layout(egui::Layout::top_down_justified(egui::Align::Min)),
-                        open,
-                        |ui| {
-                            let _ = crate::widgets::tag_chip_editor(
-                                ui,
-                                tags,
-                                draft,
-                                &["beta".to_owned()],
-                                crate::widgets::TagChipOptions::default(),
-                            );
-                        },
-                    );
-                },
-                state,
-            )
+        crate::widgets::test_util::harness_ui(
+            egui::vec2(480.0, 360.0),
+            |ui, (open, tags, draft): &mut FamilyState| {
+                let btn = ui.add(crate::widgets::Button::text("Sort"));
+                if btn.clicked() {
+                    *open = !*open;
+                }
+                parent_popup(
+                    egui::Popup::new(
+                        btn.id.with("sort_menu"),
+                        ui.ctx().clone(),
+                        egui::PopupAnchor::ParentRect(btn.rect),
+                        ui.layer_id(),
+                    )
+                    .kind(egui::PopupKind::Popup)
+                    .layout(egui::Layout::top_down_justified(egui::Align::Min)),
+                    open,
+                    |ui| {
+                        let _ = crate::widgets::tag_chip_editor(
+                            ui,
+                            tags,
+                            draft,
+                            &["beta".to_owned()],
+                            crate::widgets::TagChipOptions::default(),
+                        );
+                    },
+                );
+            },
+            state,
+        )
     }
 
     /// Top-left of the painted galley for `text` — tag chips are painter-drawn

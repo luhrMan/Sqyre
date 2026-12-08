@@ -612,13 +612,7 @@ pub(crate) fn inclusion_demo_catalog() -> sqyre_persist::ProgramCatalog {
 
 #[cfg(test)]
 pub(crate) fn inclusion_test_input() -> egui::RawInput {
-    egui::RawInput {
-        screen_rect: Some(egui::Rect::from_min_size(
-            egui::Pos2::ZERO,
-            egui::vec2(900.0, 700.0),
-        )),
-        ..Default::default()
-    }
+    crate::widgets::test_util::input(crate::widgets::test_util::screen(900.0, 700.0))
 }
 
 /// Include (green) and exclude (red) blocks name the demo tags.
@@ -898,7 +892,7 @@ mod tests {
         let ctx = egui::Context::default();
         let mut icons = IconCache::new();
         let targets = ["+consumable".to_string(), "-junk".to_string()];
-        let out = ctx.run_ui(inclusion_test_input(), |ui| {
+        let out = crate::widgets::test_util::paint(&ctx, inclusion_test_input(), |ui| {
             ui.set_width(480.0);
             paint_image_search_inclusion(
                 ui,
@@ -915,8 +909,7 @@ mod tests {
                 crate::pickers::IconGridOps::default(),
             );
         });
-        assert_painted_inclusion(&out.shapes);
-        out.drop_without_applying_deltas();
+        assert_painted_inclusion(&out);
     }
 
     #[test]
@@ -930,11 +923,10 @@ mod tests {
         })));
         let ctx = egui::Context::default();
         let mut icons = IconCache::new();
-        let out = ctx.run_ui(inclusion_test_input(), |ui| {
+        let out = crate::widgets::test_util::paint(&ctx, inclusion_test_input(), |ui| {
             ui.set_width(480.0);
             paint_image_search_tooltip_thumbs(ui, &action, CatalogView::from(&cat), &mut icons);
         });
-        assert_painted_inclusion(&out.shapes);
-        out.drop_without_applying_deltas();
+        assert_painted_inclusion(&out);
     }
 }

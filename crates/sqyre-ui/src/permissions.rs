@@ -356,10 +356,7 @@ mod tests {
         let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, size);
         // Areas settle their size over a couple of passes.
         for _ in 0..3 {
-            let input = egui::RawInput {
-                screen_rect: Some(screen),
-                ..Default::default()
-            };
+            let input = crate::widgets::test_util::input(screen);
             ctx.run_ui(input, |ui| {
                 show_intro(ui.ctx(), &ITEMS, Some("note"), false);
             })

@@ -448,9 +448,7 @@ mod tests {
     }
 
     fn member_harness() -> egui_kittest::Harness<'static, EditorProbe> {
-        egui_kittest::Harness::builder()
-            .with_size(egui::vec2(360.0, 240.0))
-            .build_ui_state(paint_probe, probe())
+        crate::widgets::test_util::harness_ui(egui::vec2(360.0, 240.0), paint_probe, probe())
     }
 
     #[test]

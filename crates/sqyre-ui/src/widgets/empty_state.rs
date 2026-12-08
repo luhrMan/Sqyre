@@ -161,14 +161,9 @@ mod tests {
     #[test]
     fn vacancy_body_wraps_inside_narrow_extend_host() {
         let ctx = egui::Context::default();
-        let out = ctx.run_ui(
-            egui::RawInput {
-                screen_rect: Some(egui::Rect::from_min_size(
-                    egui::Pos2::ZERO,
-                    egui::vec2(200.0, 200.0),
-                )),
-                ..Default::default()
-            },
+        let out = crate::widgets::test_util::paint(
+            &ctx,
+            crate::widgets::test_util::input(crate::widgets::test_util::screen(200.0, 200.0)),
             |ui| {
                 ui.allocate_ui_with_layout(
                     egui::vec2(100.0, 150.0),
@@ -180,7 +175,7 @@ mod tests {
                 );
             },
         );
-        let body = out.shapes.iter().find_map(|clipped| match &clipped.shape {
+        let body = out.iter().find_map(|clipped| match &clipped.shape {
             egui::Shape::Text(text) if text.galley.text().contains("Nothing here") => Some(text),
             _ => None,
         });
@@ -195,6 +190,5 @@ mod tests {
             "body should wrap onto multiple rows: {:?}",
             body.galley.rows
         );
-        out.drop_without_applying_deltas();
     }
 }

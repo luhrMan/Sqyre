@@ -837,14 +837,13 @@ mod tests {
     fn arrow_highlight_fills_draft_without_collapsing_list() {
         use egui_kittest::kittest::Queryable;
         let all: Vec<String> = vec!["alpha".into(), "alpine".into(), "beta".into()];
-        let mut harness = egui_kittest::Harness::builder()
-            .with_size([400.0, 300.0])
-            .build_ui_state(
-                move |ui, (tags, draft): &mut (Vec<String>, String)| {
-                    tag_chip_editor(ui, tags, draft, &all, TagChipOptions::default());
-                },
-                (Vec::new(), String::new()),
-            );
+        let mut harness = crate::widgets::test_util::harness_ui(
+            [400.0, 300.0],
+            move |ui, (tags, draft): &mut (Vec<String>, String)| {
+                tag_chip_editor(ui, tags, draft, &all, TagChipOptions::default());
+            },
+            (Vec::new(), String::new()),
+        );
         harness.run_steps(2);
         let field = harness
             .get_by_role(egui::accesskit::Role::TextInput)
@@ -879,14 +878,13 @@ mod tests {
     fn clicking_suggestion_adds_tag() {
         use egui_kittest::kittest::Queryable;
         let all: Vec<String> = vec!["alpha".into(), "beta".into()];
-        let mut harness = egui_kittest::Harness::builder()
-            .with_size([400.0, 300.0])
-            .build_ui_state(
-                move |ui, (tags, draft): &mut (Vec<String>, String)| {
-                    tag_chip_editor(ui, tags, draft, &all, TagChipOptions::default());
-                },
-                (Vec::new(), String::new()),
-            );
+        let mut harness = crate::widgets::test_util::harness_ui(
+            [400.0, 300.0],
+            move |ui, (tags, draft): &mut (Vec<String>, String)| {
+                tag_chip_editor(ui, tags, draft, &all, TagChipOptions::default());
+            },
+            (Vec::new(), String::new()),
+        );
         harness.run_steps(2);
         let field = harness
             .get_by_role(egui::accesskit::Role::TextInput)
@@ -903,32 +901,31 @@ mod tests {
         // single_row: a chip that cannot fit must count toward the `+N` pill —
         // never paint an elided `b…` sliver. The wrapped-mode escape hatch for
         // chips at row start must not apply: there is no row below to wrap to.
-        let mut harness = egui_kittest::Harness::builder()
-            .with_size([300.0, 60.0])
-            .build_ui_state(
-                move |ui, tags: &mut Vec<String>| {
-                    let pane =
-                        egui::Rect::from_min_size(egui::pos2(100.0, 8.0), egui::vec2(30.0, 24.0));
-                    let mut row = ui.new_child(egui::UiBuilder::new().max_rect(pane));
-                    row.set_clip_rect(egui::Rect::from_min_max(
-                        pane.min,
-                        egui::pos2(120.0, pane.max.y),
-                    ));
-                    row.horizontal(|ui| {
-                        let mut changed = false;
-                        paint_tag_chips(
-                            ui,
-                            tags,
-                            &TagChipOptions {
-                                single_row: true,
-                                ..TagChipOptions::default()
-                            },
-                            &mut changed,
-                        );
-                    });
-                },
-                vec!["backup".to_string()],
-            );
+        let mut harness = crate::widgets::test_util::harness_ui(
+            [300.0, 60.0],
+            move |ui, tags: &mut Vec<String>| {
+                let pane =
+                    egui::Rect::from_min_size(egui::pos2(100.0, 8.0), egui::vec2(30.0, 24.0));
+                let mut row = ui.new_child(egui::UiBuilder::new().max_rect(pane));
+                row.set_clip_rect(egui::Rect::from_min_max(
+                    pane.min,
+                    egui::pos2(120.0, pane.max.y),
+                ));
+                row.horizontal(|ui| {
+                    let mut changed = false;
+                    paint_tag_chips(
+                        ui,
+                        tags,
+                        &TagChipOptions {
+                            single_row: true,
+                            ..TagChipOptions::default()
+                        },
+                        &mut changed,
+                    );
+                });
+            },
+            vec!["backup".to_string()],
+        );
         harness.run_steps(3);
         let texts: Vec<String> = harness
             .output()
@@ -992,16 +989,12 @@ mod tests {
                 .map(|pos| vec![egui::Event::PointerMoved(pos)])
                 .unwrap_or_default();
             let input = egui::RawInput {
-                screen_rect: Some(egui::Rect::from_min_size(
-                    egui::Pos2::ZERO,
-                    egui::vec2(1024.0, 768.0),
-                )),
                 time: Some(frame as f64 * 0.25),
                 predicted_dt: 0.25,
                 events,
-                ..Default::default()
+                ..crate::widgets::test_util::input(crate::widgets::test_util::screen(1024.0, 768.0))
             };
-            let out = ctx.run_ui(input, |ui| {
+            let out = crate::widgets::test_util::paint(&ctx, input, |ui| {
                 ui.ctx()
                     .all_styles_mut(|style| style.interaction.tooltip_delay = 0.0);
                 tag_chip_editor(
@@ -1017,14 +1010,14 @@ mod tests {
                 );
             });
             if hover.is_none() {
-                hover = out.shapes.iter().find_map(|clipped| match &clipped.shape {
+                hover = out.iter().find_map(|clipped| match &clipped.shape {
                     egui::Shape::Text(text) if text.galley.text() == "Game" => {
                         Some(text.pos + text.galley.size() * 0.5)
                     }
                     _ => None,
                 });
             }
-            if let Some(width) = out.shapes.iter().find_map(|clipped| match &clipped.shape {
+            if let Some(width) = out.iter().find_map(|clipped| match &clipped.shape {
                 egui::Shape::Text(text) if text.galley.text().contains("program's name") => {
                     Some(text.galley.size().x)
                 }
@@ -1032,7 +1025,6 @@ mod tests {
             }) {
                 widths.push(width);
             }
-            out.drop_without_applying_deltas();
         }
         assert!(
             widths.len() >= 2,
@@ -1085,14 +1077,12 @@ mod tests {
             }
             let out = ctx.run_ui(
                 egui::RawInput {
-                    screen_rect: Some(egui::Rect::from_min_size(
-                        egui::Pos2::ZERO,
-                        egui::vec2(480.0, 320.0),
-                    )),
                     time: Some(frame as f64 * 0.1),
                     predicted_dt: 0.1,
                     events,
-                    ..Default::default()
+                    ..crate::widgets::test_util::input(crate::widgets::test_util::screen(
+                        480.0, 320.0,
+                    ))
                 },
                 |ui| {
                     tag_pill(ui, "Game", Some(&tex));

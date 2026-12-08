@@ -149,13 +149,12 @@ mod tests {
     fn with_interact_height_restores_previous() {
         let ctx = egui::Context::default();
         crate::theme::apply(&ctx);
-        let out = ctx.run_ui(egui::RawInput::default(), |ui| {
+        crate::widgets::test_util::paint(&ctx, egui::RawInput::default(), |ui| {
             let before = ui.spacing().interact_size.y;
             let inside = with_interact_height(ui, 33.0, |ui| ui.spacing().interact_size.y);
             assert_eq!(inside, 33.0);
             assert_eq!(ui.spacing().interact_size.y, before);
         });
-        out.drop_without_applying_deltas();
     }
 
     /// Two passes so every unit has a remembered width.
@@ -214,29 +213,23 @@ mod tests {
     #[test]
     fn units_on_one_row_share_a_baseline() {
         let ctx = egui::Context::default();
-        let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(900.0, 200.0));
+        let screen = crate::widgets::test_util::screen(900.0, 200.0);
         let mut rects = Vec::new();
         for pass in 0..2 {
-            ctx.run_ui(
-                egui::RawInput {
-                    screen_rect: Some(screen),
-                    ..Default::default()
-                },
-                |ui| {
-                    rects.clear();
-                    wrapped_row(ui, |ui| {
-                        for _ in 0..3 {
-                            // Taller than `interact_size.y`, which is what made
-                            // each next unit step down.
-                            let r = wrap_unit(ui, |ui| {
-                                ui.allocate_exact_size(egui::vec2(80.0, 24.0), egui::Sense::hover())
-                                    .1
-                            });
-                            rects.push(r.response.rect);
-                        }
-                    });
-                },
-            )
+            ctx.run_ui(crate::widgets::test_util::input(screen), |ui| {
+                rects.clear();
+                wrapped_row(ui, |ui| {
+                    for _ in 0..3 {
+                        // Taller than `interact_size.y`, which is what made
+                        // each next unit step down.
+                        let r = wrap_unit(ui, |ui| {
+                            ui.allocate_exact_size(egui::vec2(80.0, 24.0), egui::Sense::hover())
+                                .1
+                        });
+                        rects.push(r.response.rect);
+                    }
+                });
+            })
             .drop_without_applying_deltas();
             let top = rects[0].top();
             for (i, rect) in rects.iter().enumerate() {
@@ -251,32 +244,23 @@ mod tests {
     #[test]
     fn units_in_a_plain_horizontal_share_a_baseline() {
         let ctx = egui::Context::default();
-        let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(900.0, 200.0));
+        let screen = crate::widgets::test_util::screen(900.0, 200.0);
         let mut rects = Vec::new();
         for pass in 0..2 {
-            ctx.run_ui(
-                egui::RawInput {
-                    screen_rect: Some(screen),
-                    ..Default::default()
-                },
-                |ui| {
-                    rects.clear();
-                    ui.vertical(|ui| {
-                        ui.horizontal(|ui| {
-                            for _ in 0..3 {
-                                let r = wrap_unit(ui, |ui| {
-                                    ui.allocate_exact_size(
-                                        egui::vec2(80.0, 24.0),
-                                        egui::Sense::hover(),
-                                    )
+            ctx.run_ui(crate::widgets::test_util::input(screen), |ui| {
+                rects.clear();
+                ui.vertical(|ui| {
+                    ui.horizontal(|ui| {
+                        for _ in 0..3 {
+                            let r = wrap_unit(ui, |ui| {
+                                ui.allocate_exact_size(egui::vec2(80.0, 24.0), egui::Sense::hover())
                                     .1
-                                });
-                                rects.push(r.response.rect);
-                            }
-                        });
+                            });
+                            rects.push(r.response.rect);
+                        }
                     });
-                },
-            )
+                });
+            })
             .drop_without_applying_deltas();
             let top = rects[0].top();
             for (i, rect) in rects.iter().enumerate() {
@@ -291,27 +275,21 @@ mod tests {
     #[test]
     fn units_in_a_right_to_left_row_share_a_baseline() {
         let ctx = egui::Context::default();
-        let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(900.0, 200.0));
+        let screen = crate::widgets::test_util::screen(900.0, 200.0);
         let mut rects = Vec::new();
         for pass in 0..2 {
-            ctx.run_ui(
-                egui::RawInput {
-                    screen_rect: Some(screen),
-                    ..Default::default()
-                },
-                |ui| {
-                    rects.clear();
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        for _ in 0..3 {
-                            let r = wrap_unit(ui, |ui| {
-                                ui.allocate_exact_size(egui::vec2(80.0, 24.0), egui::Sense::hover())
-                                    .1
-                            });
-                            rects.push(r.response.rect);
-                        }
-                    });
-                },
-            )
+            ctx.run_ui(crate::widgets::test_util::input(screen), |ui| {
+                rects.clear();
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    for _ in 0..3 {
+                        let r = wrap_unit(ui, |ui| {
+                            ui.allocate_exact_size(egui::vec2(80.0, 24.0), egui::Sense::hover())
+                                .1
+                        });
+                        rects.push(r.response.rect);
+                    }
+                });
+            })
             .drop_without_applying_deltas();
             let top = rects[0].top();
             for (i, rect) in rects.iter().enumerate() {

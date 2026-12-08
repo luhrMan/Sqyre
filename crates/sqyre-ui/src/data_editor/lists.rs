@@ -805,26 +805,25 @@ mod tests {
             },
             ..Default::default()
         };
-        egui_kittest::Harness::builder()
-            .with_size(egui::vec2(300.0, 400.0))
-            .build_ui_state(
-                |ui, h: &mut ListHarness| {
-                    h.ed.draw_left_list(
-                        ui,
-                        CatalogView::from(&h.cat),
-                        &mut h.icons,
-                        &mut h.previews,
-                        &mut h.settings,
-                    );
-                },
-                ListHarness {
-                    ed,
-                    cat,
-                    icons: IconCache::new(),
-                    previews: PreviewTooltipCache::new(),
-                    settings: UserSettings::default(),
-                },
-            )
+        crate::widgets::test_util::harness_ui(
+            egui::vec2(300.0, 400.0),
+            |ui, h: &mut ListHarness| {
+                h.ed.draw_left_list(
+                    ui,
+                    CatalogView::from(&h.cat),
+                    &mut h.icons,
+                    &mut h.previews,
+                    &mut h.settings,
+                );
+            },
+            ListHarness {
+                ed,
+                cat,
+                icons: IconCache::new(),
+                previews: PreviewTooltipCache::new(),
+                settings: UserSettings::default(),
+            },
+        )
     }
 
     #[test]
@@ -843,20 +842,19 @@ mod tests {
     #[test]
     fn clicking_a_tab_row_switches_the_editor_tab() {
         use egui_kittest::kittest::Queryable;
-        let mut harness = egui_kittest::Harness::builder()
-            .with_size(egui::vec2(240.0, 500.0))
-            .build_ui_state(
-                |ui, h: &mut ListHarness| {
-                    h.ed.paint_tabs(ui, &h.cat, &h.settings);
-                },
-                ListHarness {
-                    ed: DataEditor::default(),
-                    cat: catalog(),
-                    icons: IconCache::new(),
-                    previews: PreviewTooltipCache::new(),
-                    settings: UserSettings::default(),
-                },
-            );
+        let mut harness = crate::widgets::test_util::harness_ui(
+            egui::vec2(240.0, 500.0),
+            |ui, h: &mut ListHarness| {
+                h.ed.paint_tabs(ui, &h.cat, &h.settings);
+            },
+            ListHarness {
+                ed: DataEditor::default(),
+                cat: catalog(),
+                icons: IconCache::new(),
+                previews: PreviewTooltipCache::new(),
+                settings: UserSettings::default(),
+            },
+        );
         crate::theme::install_fonts(&harness.ctx, Default::default());
         harness.run();
         harness.get_by_label("Search Areas").click();

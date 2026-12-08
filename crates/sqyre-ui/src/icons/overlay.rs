@@ -490,17 +490,12 @@ mod tests {
         let style = OverlayPaintStyle::from_config(&hub);
         assert!(style.brand);
         let icon = resolve(QUICK_ACCESS_HUB_ICON); // phosphor fallback id
-        let input = egui::RawInput {
-            screen_rect: Some(egui::Rect::from_min_size(
-                egui::Pos2::ZERO,
-                egui::vec2(200.0, 200.0),
-            )),
-            ..Default::default()
-        };
-        let out = ctx.run_ui(input, |ui| {
+        let input =
+            crate::widgets::test_util::input(crate::widgets::test_util::screen(200.0, 200.0));
+        let out = crate::widgets::test_util::paint(&ctx, input, |ui| {
             style_preview_button(ui, icon, 48.0, &style);
         });
-        let has_textured_mesh = out.shapes.iter().any(|c| match &c.shape {
+        let has_textured_mesh = out.iter().any(|c| match &c.shape {
             egui::Shape::Mesh(mesh) => mesh.texture_id != egui::TextureId::default(),
             _ => false,
         });
@@ -508,6 +503,5 @@ mod tests {
             has_textured_mesh,
             "hub style preview should blit the brand logo texture"
         );
-        out.drop_without_applying_deltas();
     }
 }

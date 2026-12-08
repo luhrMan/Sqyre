@@ -546,15 +546,13 @@ mod tests {
     #[test]
     fn icon_button_chrome_only_on_hover() {
         let ctx = egui::Context::default();
-        let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(400.0, 300.0));
+        let screen = crate::widgets::test_util::screen(400.0, 300.0);
 
         let mut idle_rect = egui::Rect::NOTHING;
         let mut toggle_rect = egui::Rect::NOTHING;
-        let idle = ctx.run_ui(
-            RawInput {
-                screen_rect: Some(screen),
-                ..Default::default()
-            },
+        let idle = crate::widgets::test_util::paint(
+            &ctx,
+            crate::widgets::test_util::input(screen),
             |ui| {
                 idle_rect = ui.add(Button::refresh("Refresh")).rect;
                 let mut on = false;
@@ -562,31 +560,29 @@ mod tests {
             },
         );
         assert!(
-            !button_fill_on(&idle.shapes, idle_rect),
+            !button_fill_on(&idle, idle_rect),
             "resting icon button painted a fill"
         );
         assert!(
-            !button_fill_on(&idle.shapes, toggle_rect),
+            !button_fill_on(&idle, toggle_rect),
             "resting icon toggle painted a fill"
         );
-        idle.drop_without_applying_deltas();
 
         let mut hover_rect = egui::Rect::NOTHING;
-        let hover = ctx.run_ui(
+        let hover = crate::widgets::test_util::paint(
+            &ctx,
             RawInput {
-                screen_rect: Some(screen),
                 events: vec![egui::Event::PointerMoved(idle_rect.center())],
-                ..Default::default()
+                ..crate::widgets::test_util::input(screen)
             },
             |ui| {
                 hover_rect = ui.add(Button::refresh("Refresh")).rect;
             },
         );
         assert!(
-            button_fill_on(&hover.shapes, hover_rect),
+            button_fill_on(&hover, hover_rect),
             "hovered icon button painted no fill"
         );
-        hover.drop_without_applying_deltas();
     }
 
     /// A finger is not a hover, and the hover delay must not hide the message.
@@ -596,7 +592,7 @@ mod tests {
         ctx.all_styles_mut(|style| {
             style.interaction.tooltip_delay = 30.0;
         });
-        let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(360.0, 640.0));
+        let screen = crate::widgets::test_util::screen(360.0, 640.0);
         let tip = "Image unavailable";
         let mut icon = egui::Pos2::ZERO;
         run_frame(&ctx, screen, 0.0, vec![], |ui| {
@@ -648,11 +644,10 @@ mod tests {
     ) -> egui::FullOutput {
         ctx.run_ui(
             RawInput {
-                screen_rect: Some(screen),
                 time: Some(time),
                 predicted_dt: 0.1,
                 events,
-                ..Default::default()
+                ..crate::widgets::test_util::input(screen)
             },
             add,
         )

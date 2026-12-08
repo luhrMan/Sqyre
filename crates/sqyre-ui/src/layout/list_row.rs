@@ -55,7 +55,7 @@ mod tests {
         let mut spacing_after = egui::Vec2::ZERO;
         let mut padding_before = egui::Vec2::ZERO;
         let mut padding_after = egui::Vec2::ZERO;
-        let out = ctx.run_ui(egui::RawInput::default(), |ui| {
+        crate::widgets::test_util::paint(&ctx, egui::RawInput::default(), |ui| {
             content = ui.max_rect();
             spacing_before = ui.spacing().item_spacing;
             padding_before = ui.spacing().button_padding;
@@ -70,7 +70,6 @@ mod tests {
             spacing_after = ui.spacing().item_spacing;
             padding_after = ui.spacing().button_padding;
         });
-        out.drop_without_applying_deltas();
 
         assert!(
             (fill.width() - content.width()).abs() < 0.5,
@@ -90,7 +89,7 @@ mod tests {
     fn content_width_after_button_pad_subtracts_both_sides() {
         let ctx = egui::Context::default();
         crate::theme::apply(&ctx);
-        let out = ctx.run_ui(egui::RawInput::default(), |ui| {
+        crate::widgets::test_util::paint(&ctx, egui::RawInput::default(), |ui| {
             let pad = ui.spacing().button_padding.x;
             assert_eq!(content_width_after_button_pad(ui, 100.0), 100.0 - 2.0 * pad);
             assert_eq!(
@@ -98,6 +97,5 @@ mod tests {
                 (100.0 - 2.0 * pad - 30.0).max(0.0)
             );
         });
-        out.drop_without_applying_deltas();
     }
 }

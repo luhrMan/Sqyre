@@ -533,37 +533,25 @@ mod tests {
         name_needle: &str,
     ) -> (NameTagLayout, f32, Option<(String, f32)>) {
         let ctx = egui::Context::default();
-        let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(width + 80.0, 280.0));
+        let screen = crate::widgets::test_util::screen(width + 80.0, 280.0);
         let mut layout = None;
         let mut pane_right = 0.0;
         let all_tags: Vec<String> = tags.iter().map(|s| (*s).to_string()).collect();
-        let output = ctx.run_ui(
-            egui::RawInput {
-                screen_rect: Some(screen),
-                ..Default::default()
-            },
-            |ui| {
-                let pane = egui::Rect::from_min_size(ui.max_rect().min, egui::vec2(width, 220.0));
-                pane_right = pane.right();
-                let mut mid = ui.new_child(
-                    egui::UiBuilder::new()
-                        .max_rect(pane)
-                        .layout(egui::Layout::top_down(egui::Align::Min)),
-                );
-                mid.set_clip_rect(pane);
-                let mut meta = MacroMetaUi::default();
-                let mut macro_ = m(name, tags);
-                meta.sync_selection(0, &macro_);
-                layout = Some(meta.paint_name_and_tags(
-                    &mut mid,
-                    &mut macro_,
-                    &[],
-                    &all_tags,
-                    true,
-                    None,
-                ));
-            },
-        );
+        let output = ctx.run_ui(crate::widgets::test_util::input(screen), |ui| {
+            let pane = egui::Rect::from_min_size(ui.max_rect().min, egui::vec2(width, 220.0));
+            pane_right = pane.right();
+            let mut mid = ui.new_child(
+                egui::UiBuilder::new()
+                    .max_rect(pane)
+                    .layout(egui::Layout::top_down(egui::Align::Min)),
+            );
+            mid.set_clip_rect(pane);
+            let mut meta = MacroMetaUi::default();
+            let mut macro_ = m(name, tags);
+            meta.sync_selection(0, &macro_);
+            layout =
+                Some(meta.paint_name_and_tags(&mut mid, &mut macro_, &[], &all_tags, true, None));
+        });
         let galley = output
             .shapes
             .iter()
@@ -580,16 +568,14 @@ mod tests {
     #[test]
     fn name_and_tag_fields_share_a_baseline() {
         let ctx = egui::Context::default();
-        let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(900.0, 280.0));
+        let screen = crate::widgets::test_util::screen(900.0, 280.0);
         let mut meta = MacroMetaUi::default();
         let mut macro_ = m("new macro copy", &[]);
         meta.sync_selection(0, &macro_);
         for pass in 0..2 {
-            let output = ctx.run_ui(
-                egui::RawInput {
-                    screen_rect: Some(screen),
-                    ..Default::default()
-                },
+            crate::widgets::test_util::paint(
+                &ctx,
+                crate::widgets::test_util::input(screen),
                 |ui| {
                     let layout = meta.paint_name_and_tags(ui, &mut macro_, &[], &[], true, None);
                     assert!(
@@ -606,7 +592,6 @@ mod tests {
                     );
                 },
             );
-            output.drop_without_applying_deltas();
         }
     }
 
@@ -643,14 +628,13 @@ mod tests {
         meta: &mut MacroMetaUi,
         macro_: &mut Macro,
     ) -> (NameTagLayout, egui::FullOutput) {
-        let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(width + 80.0, 400.0));
+        let screen = crate::widgets::test_util::screen(width + 80.0, 400.0);
         let mut layout = None;
         let output = ctx.run_ui(
             egui::RawInput {
-                screen_rect: Some(screen),
                 time: Some(frame),
                 events,
-                ..Default::default()
+                ..crate::widgets::test_util::input(screen)
             },
             |ui| {
                 let pane = egui::Rect::from_min_size(ui.max_rect().min, egui::vec2(width, 320.0));

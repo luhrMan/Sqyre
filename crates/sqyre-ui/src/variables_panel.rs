@@ -582,12 +582,14 @@ mod tests {
         // Extra frames let the measured bottom-section split converge.
         for frame in 0..8 {
             let input = egui::RawInput {
-                screen_rect: Some(egui::Rect::from_min_size(egui::pos2(0.0, 0.0), screen)),
                 time: Some(frame as f64 * 0.1),
                 predicted_dt: 0.1,
-                ..Default::default()
+                ..crate::widgets::test_util::input(egui::Rect::from_min_size(
+                    egui::pos2(0.0, 0.0),
+                    screen,
+                ))
             };
-            let mut out = ctx.run_ui(input, |ui| {
+            let out = crate::widgets::test_util::paint(&ctx, input, |ui| {
                 let (rect, _) = ui.allocate_exact_size(ui.available_size(), egui::Sense::hover());
                 let mut host_ui = crate::layout::clipped_child(
                     ui,
@@ -597,8 +599,7 @@ mod tests {
                 host = host_ui.max_rect();
                 let _ = panel.paint(&mut host_ui, Some(&mut macro_), true, &runtime, false);
             });
-            last = Some(std::mem::take(&mut out.shapes));
-            out.drop_without_applying_deltas();
+            last = Some(out);
         }
         (host, last.unwrap())
     }
@@ -620,20 +621,19 @@ mod tests {
         });
         let mut panel = VariablesPanelUi::default();
         panel.open_for_tests(false);
-        let mut harness = egui_kittest::Harness::builder()
-            .with_size(egui::vec2(500.0, 600.0))
-            .build_ui_state(
-                |ui, st: &mut State| {
-                    let _ = st
-                        .panel
-                        .paint(ui, Some(&mut st.macro_), true, &st.runtime, false);
-                },
-                State {
-                    panel,
-                    macro_,
-                    runtime: SharedRuntimeVars::new(),
-                },
-            );
+        let mut harness = crate::widgets::test_util::harness_ui(
+            egui::vec2(500.0, 600.0),
+            |ui, st: &mut State| {
+                let _ = st
+                    .panel
+                    .paint(ui, Some(&mut st.macro_), true, &st.runtime, false);
+            },
+            State {
+                panel,
+                macro_,
+                runtime: SharedRuntimeVars::new(),
+            },
+        );
         harness.run();
         harness.get_by_label("gold").click();
         harness.run();

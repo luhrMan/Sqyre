@@ -829,16 +829,15 @@ mod tests {
     fn search_focuses_when_picker_opens_and_reopens() {
         use egui_kittest::kittest::Queryable;
 
-        let mut harness = egui_kittest::Harness::builder()
-            .with_size(egui::vec2(1100.0, 700.0))
-            .build_ui_state(
-                |ui, picker: &mut AddActionPicker| show_picker(ui, picker),
-                {
-                    let mut picker = AddActionPicker::default();
-                    picker.open();
-                    picker
-                },
-            );
+        let mut harness = crate::widgets::test_util::harness_ui(
+            egui::vec2(1100.0, 700.0),
+            |ui, picker: &mut AddActionPicker| show_picker(ui, picker),
+            {
+                let mut picker = AddActionPicker::default();
+                picker.open();
+                picker
+            },
+        );
         harness.run();
         assert!(
             search_input(&harness).is_focused(),
@@ -872,19 +871,19 @@ mod tests {
     #[test]
     fn selected_tile_stroke_stays_inside_cell() {
         let ctx = egui::Context::default();
-        let out = ctx.run_ui(egui::RawInput::default(), |ui| {
+        let out = crate::widgets::test_util::paint(&ctx, egui::RawInput::default(), |ui| {
             let (rect, _) = ui.allocate_exact_size(egui::vec2(96.0, 28.0), Sense::hover());
             paint_tile_selection(ui.painter(), rect);
         });
         let accent = crate::theme::tokens().accent;
-        let outside = out.shapes.iter().any(|clipped| match &clipped.shape {
+        let outside = out.iter().any(|clipped| match &clipped.shape {
             egui::Shape::Rect(rect) => {
                 rect.stroke.color == accent && rect.stroke_kind == egui::StrokeKind::Outside
             }
             _ => false,
         });
         assert!(!outside, "selected tile stroke painted Outside the cell");
-        let inside = out.shapes.iter().any(|clipped| match &clipped.shape {
+        let inside = out.iter().any(|clipped| match &clipped.shape {
             egui::Shape::Rect(rect) => {
                 rect.stroke.color == accent
                     && (rect.stroke.width - 1.5).abs() < f32::EPSILON
@@ -896,6 +895,5 @@ mod tests {
             inside,
             "expected an Inside selection stroke on the selected tile"
         );
-        out.drop_without_applying_deltas();
     }
 }

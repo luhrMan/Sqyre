@@ -524,9 +524,8 @@ mod tests {
         ];
         for events in frames {
             let input = egui::RawInput {
-                screen_rect: Some(screen),
                 events,
-                ..Default::default()
+                ..crate::widgets::test_util::input(screen)
             };
             ctx.run_ui(input, |ui| {
                 paint_pick(ui.ctx(), &texture, size, &mut selection);

@@ -750,7 +750,7 @@ mod tests {
     fn middle_click_on_action_row_sets_middle_clicked() {
         let ctx = egui::Context::default();
         let action = Action::new(ActionKind::timed_wait(ScalarValue::Int(100)));
-        let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(400.0, 200.0));
+        let screen = crate::widgets::test_util::screen(400.0, 200.0);
         let mut at = egui::pos2(24.0, 12.0);
         let mut saw_click = false;
         // Frame 0 paints the row (hit-testing uses last frame). Later frames
@@ -768,13 +768,12 @@ mod tests {
                 });
             }
             let input = egui::RawInput {
-                screen_rect: Some(screen),
                 time: Some(frame as f64 * 0.05),
                 predicted_dt: 0.05,
                 events,
-                ..Default::default()
+                ..crate::widgets::test_util::input(screen)
             };
-            let out = ctx.run_ui(input, |ui| {
+            crate::widgets::test_util::paint(&ctx, input, |ui| {
                 let result = paint_test_row(ui, &action, false);
                 if frame == 0 {
                     at = result.row_rect.center();
@@ -787,7 +786,6 @@ mod tests {
                     saw_click = true;
                 }
             });
-            out.drop_without_applying_deltas();
         }
         assert!(saw_click);
     }
@@ -863,29 +861,23 @@ mod tests {
     #[test]
     fn drag_spots_show_grab_cursor() {
         let action = Action::new(ActionKind::timed_wait(ScalarValue::Int(100)));
-        let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(400.0, 80.0));
+        let screen = crate::widgets::test_util::screen(400.0, 80.0);
         let wide = egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(400.0, 40.0));
         let ctx = egui::Context::default();
         let mut icon = egui::Rect::NOTHING;
         let mut grip = egui::Rect::NOTHING;
         let mut mid = egui::Pos2::ZERO;
-        ctx.run_ui(
-            egui::RawInput {
-                screen_rect: Some(screen),
-                ..Default::default()
-            },
-            |ui| {
-                ui.scope_builder(egui::UiBuilder::new().max_rect(wide), |ui| {
-                    ui.set_clip_rect(wide);
-                    let result = paint_test_row(ui, &action, false);
-                    [icon, grip] = result.drag_handle_rects;
-                    mid = egui::pos2(
-                        (icon.right() + grip.left()) * 0.5,
-                        result.row_rect.center().y,
-                    );
-                });
-            },
-        )
+        ctx.run_ui(crate::widgets::test_util::input(screen), |ui| {
+            ui.scope_builder(egui::UiBuilder::new().max_rect(wide), |ui| {
+                ui.set_clip_rect(wide);
+                let result = paint_test_row(ui, &action, false);
+                [icon, grip] = result.drag_handle_rects;
+                mid = egui::pos2(
+                    (icon.right() + grip.left()) * 0.5,
+                    result.row_rect.center().y,
+                );
+            });
+        })
         .drop_without_applying_deltas();
         assert!(icon.contains(icon.center()) && grip.contains(grip.center()));
         assert!(!icon.contains(mid) && !grip.contains(mid));
@@ -901,11 +893,10 @@ mod tests {
                 events.push(primary_button(pos, pressed));
             }
             let input = egui::RawInput {
-                screen_rect: Some(screen),
                 time: Some(f64::from(frame) * 0.05),
                 predicted_dt: 0.05,
                 events,
-                ..Default::default()
+                ..crate::widgets::test_util::input(screen)
             };
             let out = ctx.run_ui(input, |ui| {
                 ui.scope_builder(egui::UiBuilder::new().max_rect(wide), |ui| {
@@ -1166,20 +1157,19 @@ mod tests {
 
         let child = Action::new(ActionKind::timed_wait(ScalarValue::Int(1)));
         assert!(!child.disabled);
-        let mut harness = egui_kittest::Harness::builder()
-            .with_size(egui::vec2(480.0, 280.0))
-            .build_ui_state(
-                |ui, probe: &mut MenuProbe| {
-                    let interaction = paint_test_row_with(ui, &probe.action, true, true);
-                    if interaction.action != RowAction::None {
-                        probe.picked = interaction.action;
-                    }
-                },
-                MenuProbe {
-                    action: child,
-                    picked: RowAction::None,
-                },
-            );
+        let mut harness = crate::widgets::test_util::harness_ui(
+            egui::vec2(480.0, 280.0),
+            |ui, probe: &mut MenuProbe| {
+                let interaction = paint_test_row_with(ui, &probe.action, true, true);
+                if interaction.action != RowAction::None {
+                    probe.picked = interaction.action;
+                }
+            },
+            MenuProbe {
+                action: child,
+                picked: RowAction::None,
+            },
+        );
         let label = format!("{} (disabled)", sqyre_domain::ActionType::Wait.label());
         open_row_menu(&mut harness, &label);
         assert!(harness.query_by_label(MENU_ENABLE).is_none());
@@ -1194,20 +1184,19 @@ mod tests {
     }
 
     fn menu_harness(action: Action) -> egui_kittest::Harness<'static, MenuProbe> {
-        egui_kittest::Harness::builder()
-            .with_size(egui::vec2(480.0, 280.0))
-            .build_ui_state(
-                |ui, probe: &mut MenuProbe| {
-                    let interaction = paint_test_row(ui, &probe.action, true);
-                    if interaction.action != RowAction::None {
-                        probe.picked = interaction.action;
-                    }
-                },
-                MenuProbe {
-                    action,
-                    picked: RowAction::None,
-                },
-            )
+        crate::widgets::test_util::harness_ui(
+            egui::vec2(480.0, 280.0),
+            |ui, probe: &mut MenuProbe| {
+                let interaction = paint_test_row(ui, &probe.action, true);
+                if interaction.action != RowAction::None {
+                    probe.picked = interaction.action;
+                }
+            },
+            MenuProbe {
+                action,
+                picked: RowAction::None,
+            },
+        )
     }
 
     fn secondary_at(
@@ -1271,27 +1260,25 @@ mod tests {
 
     #[test]
     fn else_folder_menu_hides_the_folder() {
-        let mut harness = egui_kittest::Harness::builder()
-            .with_size(egui::vec2(320.0, 200.0))
-            .build_ui_state(
-                |ui, picked: &mut RowAction| {
-                    let rect =
-                        egui::Rect::from_min_size(egui::pos2(8.0, 8.0), egui::vec2(200.0, 24.0));
-                    let anchor = ui.interact(rect, ui.id().with("else"), egui::Sense::click());
-                    if let Some(action) = crate::widgets::rect_context_menu(
-                        ui,
-                        ui.id().with("else-menu"),
-                        rect,
-                        Some(&anchor),
-                        else_folder_menu,
-                    ) {
-                        if action != RowAction::None {
-                            *picked = action;
-                        }
+        let mut harness = crate::widgets::test_util::harness_ui(
+            egui::vec2(320.0, 200.0),
+            |ui, picked: &mut RowAction| {
+                let rect = egui::Rect::from_min_size(egui::pos2(8.0, 8.0), egui::vec2(200.0, 24.0));
+                let anchor = ui.interact(rect, ui.id().with("else"), egui::Sense::click());
+                if let Some(action) = crate::widgets::rect_context_menu(
+                    ui,
+                    ui.id().with("else-menu"),
+                    rect,
+                    Some(&anchor),
+                    else_folder_menu,
+                ) {
+                    if action != RowAction::None {
+                        *picked = action;
                     }
-                },
-                RowAction::None,
-            );
+                }
+            },
+            RowAction::None,
+        );
         harness.run_steps(2);
         let pos = egui::pos2(40.0, 16.0);
         let input = harness.input_mut();

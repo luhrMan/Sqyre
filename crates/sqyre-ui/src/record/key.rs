@@ -100,20 +100,19 @@ mod tests {
     }
 
     fn harness() -> egui_kittest::Harness<'static, Host> {
-        egui_kittest::Harness::builder()
-            .with_size(egui::vec2(640.0, 480.0))
-            .build_ui_state(
-                |ui, host: &mut Host| {
-                    if let Some(key) = host.ui.show(ui.ctx(), &host.keys) {
-                        host.saved = Some(key);
-                    }
-                },
-                Host {
-                    ui: KeyRecordUi::default(),
-                    keys: MacroHotkeyBridge::new(),
-                    saved: None,
-                },
-            )
+        crate::widgets::test_util::harness_ui(
+            egui::vec2(640.0, 480.0),
+            |ui, host: &mut Host| {
+                if let Some(key) = host.ui.show(ui.ctx(), &host.keys) {
+                    host.saved = Some(key);
+                }
+            },
+            Host {
+                ui: KeyRecordUi::default(),
+                keys: MacroHotkeyBridge::new(),
+                saved: None,
+            },
+        )
     }
 
     fn open(harness: &mut egui_kittest::Harness<'static, Host>) {

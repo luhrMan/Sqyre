@@ -564,28 +564,27 @@ mod tests {
         use egui_kittest::kittest::Queryable;
 
         let preview = egui::Rect::from_min_size(egui::pos2(20.0, 20.0), egui::vec2(160.0, 60.0));
-        let mut h = egui_kittest::Harness::builder()
-            .with_size([240.0, 120.0])
-            .build_ui_state(
-                move |ui, v: &mut String| {
-                    paint_preview_coord_chip(
-                        ui,
-                        preview,
-                        CardinalEdge::Top,
-                        "left",
-                        v,
-                        VarScope {
-                            theme: VarTheme {
-                                known_vars: &KnownVariableNames::default(),
-                                is_dark: true,
-                            },
-                            active_macro: None,
+        let mut h = crate::widgets::test_util::harness_ui(
+            [240.0, 120.0],
+            move |ui, v: &mut String| {
+                paint_preview_coord_chip(
+                    ui,
+                    preview,
+                    CardinalEdge::Top,
+                    "left",
+                    v,
+                    VarScope {
+                        theme: VarTheme {
+                            known_vars: &KnownVariableNames::default(),
+                            is_dark: true,
                         },
-                        "",
-                    );
-                },
-                "960".to_owned(),
-            );
+                        active_macro: None,
+                    },
+                    "",
+                );
+            },
+            "960".to_owned(),
+        );
         h.run_steps(2);
         let inc = h.get_by_label("Increment").rect();
         let dec = h.get_by_label("Decrement").rect();
@@ -612,28 +611,27 @@ mod tests {
         use egui_kittest::kittest::Queryable;
 
         let preview = egui::Rect::from_min_size(egui::pos2(20.0, 20.0), egui::vec2(160.0, 60.0));
-        let mut h = egui_kittest::Harness::builder()
-            .with_size([240.0, 120.0])
-            .build_ui_state(
-                move |ui, v: &mut String| {
-                    paint_preview_coord_chip(
-                        ui,
-                        preview,
-                        CardinalEdge::Top,
-                        "left",
-                        v,
-                        VarScope {
-                            theme: VarTheme {
-                                known_vars: &KnownVariableNames::default(),
-                                is_dark: true,
-                            },
-                            active_macro: None,
+        let mut h = crate::widgets::test_util::harness_ui(
+            [240.0, 120.0],
+            move |ui, v: &mut String| {
+                paint_preview_coord_chip(
+                    ui,
+                    preview,
+                    CardinalEdge::Top,
+                    "left",
+                    v,
+                    VarScope {
+                        theme: VarTheme {
+                            known_vars: &KnownVariableNames::default(),
+                            is_dark: true,
                         },
-                        "",
-                    );
-                },
-                "960".to_owned(),
-            );
+                        active_macro: None,
+                    },
+                    "",
+                );
+            },
+            "960".to_owned(),
+        );
         h.run_steps(2);
         let inc = h.get_by_label("Increment").rect().center();
         h.hover_at(inc);
@@ -673,28 +671,27 @@ mod tests {
         use egui_kittest::kittest::Queryable;
 
         let preview = egui::Rect::from_min_size(egui::pos2(20.0, 20.0), egui::vec2(160.0, 60.0));
-        let mut h = egui_kittest::Harness::builder()
-            .with_size([240.0, 160.0])
-            .build_ui_state(
-                move |ui, v: &mut String| {
-                    paint_preview_coord_chip(
-                        ui,
-                        preview,
-                        CardinalEdge::Top,
-                        "left",
-                        v,
-                        VarScope {
-                            theme: VarTheme {
-                                known_vars: &KnownVariableNames::default(),
-                                is_dark: true,
-                            },
-                            active_macro: None,
+        let mut h = crate::widgets::test_util::harness_ui(
+            [240.0, 160.0],
+            move |ui, v: &mut String| {
+                paint_preview_coord_chip(
+                    ui,
+                    preview,
+                    CardinalEdge::Top,
+                    "left",
+                    v,
+                    VarScope {
+                        theme: VarTheme {
+                            known_vars: &KnownVariableNames::default(),
+                            is_dark: true,
                         },
-                        "",
-                    );
-                },
-                "960".to_owned(),
-            );
+                        active_macro: None,
+                    },
+                    "",
+                );
+            },
+            "960".to_owned(),
+        );
         h.run_steps(2);
         let at = h
             .get_by_label("left — drag to adjust, click to edit")
@@ -744,12 +741,12 @@ mod tests {
         let color = theme::tokens().danger;
         let count_at = |time: f64| {
             let ctx = egui::Context::default();
-            let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(200.0, 160.0));
-            let out = ctx.run_ui(
+            let screen = crate::widgets::test_util::screen(200.0, 160.0);
+            let out = crate::widgets::test_util::paint(
+                &ctx,
                 egui::RawInput {
-                    screen_rect: Some(screen),
                     time: Some(time),
-                    ..Default::default()
+                    ..crate::widgets::test_util::input(screen)
                 },
                 |ui| {
                     let rect =
@@ -757,9 +754,7 @@ mod tests {
                     paint_grid_overlay_painter(ui.painter(), rect, 2, 2);
                 },
             );
-            let n = marker_shapes(&out.shapes, color);
-            out.drop_without_applying_deltas();
-            n
+            marker_shapes(&out, color)
         };
         // Border plus one row line and one column line.
         assert_eq!(count_at(0.0), 3);
@@ -799,10 +794,6 @@ mod tests {
         let mut widths = Vec::new();
         for frame in 0..10 {
             let input = egui::RawInput {
-                screen_rect: Some(egui::Rect::from_min_size(
-                    egui::pos2(0.0, 0.0),
-                    egui::vec2(1024.0, 768.0),
-                )),
                 time: Some(frame as f64 * 0.25),
                 predicted_dt: 0.25,
                 events: if frame == 0 {
@@ -810,23 +801,22 @@ mod tests {
                 } else {
                     Vec::new()
                 },
-                ..Default::default()
+                ..crate::widgets::test_util::input(crate::widgets::test_util::screen(1024.0, 768.0))
             };
-            let out = ctx.run_ui(input, |ui| {
+            let out = crate::widgets::test_util::paint(&ctx, input, |ui| {
                 let resp = ui.put(
                     cell,
                     crate::widgets::Button::text(egui_phosphor::regular::IMAGE),
                 );
                 show_file_hover(ui, &resp, &mut icons, &path, needle);
             });
-            let tip_w = out.shapes.iter().find_map(|clipped| match &clipped.shape {
+            let tip_w = out.iter().find_map(|clipped| match &clipped.shape {
                 egui::Shape::Text(t) if t.galley.text().contains("Game") => Some(t.galley.size().x),
                 _ => None,
             });
             if let Some(w) = tip_w {
                 widths.push(w);
             }
-            out.drop_without_applying_deltas();
         }
         assert!(
             widths.len() >= 2,

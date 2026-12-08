@@ -617,26 +617,20 @@ mod tests {
     fn chip_slot_reserves_editor_width_without_overlapping_neighbor() {
         let ctx = egui::Context::default();
         let known = known_variable_set(["Left", "Right"]);
-        let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(640.0, 120.0));
+        let screen = crate::widgets::test_util::screen(640.0, 120.0);
         let mut left_slot = egui::Rect::NOTHING;
         let mut right_slot = egui::Rect::NOTHING;
 
-        ctx.run_ui(
-            egui::RawInput {
-                screen_rect: Some(screen),
-                ..Default::default()
-            },
-            |ui| {
-                ui.horizontal(|ui| {
-                    left_slot = paint_chip_slot(ui, Some(160.0), "Left", |ui, v| {
-                        paint_nested_var_chip(ui, v, &known, true)
-                    });
-                    right_slot = paint_chip_slot(ui, Some(160.0), "Right", |ui, v| {
-                        paint_nested_var_chip(ui, v, &known, true)
-                    });
+        ctx.run_ui(crate::widgets::test_util::input(screen), |ui| {
+            ui.horizontal(|ui| {
+                left_slot = paint_chip_slot(ui, Some(160.0), "Left", |ui, v| {
+                    paint_nested_var_chip(ui, v, &known, true)
                 });
-            },
-        )
+                right_slot = paint_chip_slot(ui, Some(160.0), "Right", |ui, v| {
+                    paint_nested_var_chip(ui, v, &known, true)
+                });
+            });
+        })
         .drop_without_applying_deltas();
 
         assert!(
@@ -661,66 +655,59 @@ mod tests {
         let mut left = "Left".to_string();
         let mut right = "Right".to_string();
         let mut left_center = egui::Pos2::ZERO;
-        let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(640.0, 120.0));
+        let screen = crate::widgets::test_util::screen(640.0, 120.0);
         let opts = ChipEdit {
             target_width: Some(160.0),
             show_overlay: should_show_var_name_overlay,
             help: "",
         };
 
-        ctx.run_ui(
-            egui::RawInput {
-                screen_rect: Some(screen),
-                ..Default::default()
-            },
-            |ui| {
-                ui.horizontal(|ui| {
-                    let hit = chip_or_edit(
-                        ui,
-                        "var_name_edit",
-                        "left",
-                        &mut left,
-                        opts,
-                        |ui, v| paint_nested_var_chip(ui, v, &known, true),
-                        |ui, id, v| {
-                            ui.add(
-                                crate::widgets::TextEdit::singleline(v)
-                                    .id(id)
-                                    .width(crate::widgets::TextWidth::Fixed(160.0)),
-                            )
-                        },
-                    );
-                    // Click near the left edge of the slot (on the chip, not the pad).
-                    left_center = egui::pos2(hit.rect.min.x + 10.0, hit.rect.center().y);
-                    chip_or_edit(
-                        ui,
-                        "var_name_edit",
-                        "right",
-                        &mut right,
-                        opts,
-                        |ui, v| paint_nested_var_chip(ui, v, &known, true),
-                        |ui, id, v| {
-                            ui.add(
-                                crate::widgets::TextEdit::singleline(v)
-                                    .id(id)
-                                    .width(crate::widgets::TextWidth::Fixed(160.0)),
-                            )
-                        },
-                    );
-                });
-            },
-        )
+        ctx.run_ui(crate::widgets::test_util::input(screen), |ui| {
+            ui.horizontal(|ui| {
+                let hit = chip_or_edit(
+                    ui,
+                    "var_name_edit",
+                    "left",
+                    &mut left,
+                    opts,
+                    |ui, v| paint_nested_var_chip(ui, v, &known, true),
+                    |ui, id, v| {
+                        ui.add(
+                            crate::widgets::TextEdit::singleline(v)
+                                .id(id)
+                                .width(crate::widgets::TextWidth::Fixed(160.0)),
+                        )
+                    },
+                );
+                // Click near the left edge of the slot (on the chip, not the pad).
+                left_center = egui::pos2(hit.rect.min.x + 10.0, hit.rect.center().y);
+                chip_or_edit(
+                    ui,
+                    "var_name_edit",
+                    "right",
+                    &mut right,
+                    opts,
+                    |ui, v| paint_nested_var_chip(ui, v, &known, true),
+                    |ui, id, v| {
+                        ui.add(
+                            crate::widgets::TextEdit::singleline(v)
+                                .id(id)
+                                .width(crate::widgets::TextWidth::Fixed(160.0)),
+                        )
+                    },
+                );
+            });
+        })
         .drop_without_applying_deltas();
 
         ctx.run_ui(
             egui::RawInput {
-                screen_rect: Some(screen),
                 events: vec![
                     egui::Event::PointerMoved(left_center),
                     primary_button(left_center, true),
                     primary_button(left_center, false),
                 ],
-                ..Default::default()
+                ..crate::widgets::test_util::input(screen)
             },
             |ui| {
                 ui.horizontal(|ui| {
@@ -761,50 +748,44 @@ mod tests {
 
         let mut left_has = false;
         let mut right_has = false;
-        ctx.run_ui(
-            egui::RawInput {
-                screen_rect: Some(screen),
-                ..Default::default()
-            },
-            |ui| {
-                ui.horizontal(|ui| {
-                    let left_id = ui.id().with(("var_name_edit", "left"));
-                    let right_id = ui.id().with(("var_name_edit", "right"));
-                    left_has = ui.memory(|m| m.has_focus(left_id));
-                    right_has = ui.memory(|m| m.has_focus(right_id));
-                    chip_or_edit(
-                        ui,
-                        "var_name_edit",
-                        "left",
-                        &mut left,
-                        opts,
-                        |ui, v| paint_nested_var_chip(ui, v, &known, true),
-                        |ui, id, v| {
-                            ui.add(
-                                crate::widgets::TextEdit::singleline(v)
-                                    .id(id)
-                                    .width(crate::widgets::TextWidth::Fixed(160.0)),
-                            )
-                        },
-                    );
-                    chip_or_edit(
-                        ui,
-                        "var_name_edit",
-                        "right",
-                        &mut right,
-                        opts,
-                        |ui, v| paint_nested_var_chip(ui, v, &known, true),
-                        |ui, id, v| {
-                            ui.add(
-                                crate::widgets::TextEdit::singleline(v)
-                                    .id(id)
-                                    .width(crate::widgets::TextWidth::Fixed(160.0)),
-                            )
-                        },
-                    );
-                });
-            },
-        )
+        ctx.run_ui(crate::widgets::test_util::input(screen), |ui| {
+            ui.horizontal(|ui| {
+                let left_id = ui.id().with(("var_name_edit", "left"));
+                let right_id = ui.id().with(("var_name_edit", "right"));
+                left_has = ui.memory(|m| m.has_focus(left_id));
+                right_has = ui.memory(|m| m.has_focus(right_id));
+                chip_or_edit(
+                    ui,
+                    "var_name_edit",
+                    "left",
+                    &mut left,
+                    opts,
+                    |ui, v| paint_nested_var_chip(ui, v, &known, true),
+                    |ui, id, v| {
+                        ui.add(
+                            crate::widgets::TextEdit::singleline(v)
+                                .id(id)
+                                .width(crate::widgets::TextWidth::Fixed(160.0)),
+                        )
+                    },
+                );
+                chip_or_edit(
+                    ui,
+                    "var_name_edit",
+                    "right",
+                    &mut right,
+                    opts,
+                    |ui, v| paint_nested_var_chip(ui, v, &known, true),
+                    |ui, id, v| {
+                        ui.add(
+                            crate::widgets::TextEdit::singleline(v)
+                                .id(id)
+                                .width(crate::widgets::TextWidth::Fixed(160.0)),
+                        )
+                    },
+                );
+            });
+        })
         .drop_without_applying_deltas();
 
         assert!(
@@ -836,14 +817,13 @@ mod tests {
     fn var_ref_popup_arrow_and_enter_complete_the_open_ref() {
         use egui_kittest::kittest::Queryable;
         let known: KnownVariableNames = ["Count", "Cols"].into_iter().collect();
-        let mut harness = egui_kittest::Harness::builder()
-            .with_size([400.0, 300.0])
-            .build_ui_state(
-                move |ui, value: &mut String| {
-                    var_ref_text_edit(ui, egui::Id::new("ref"), value, &known, 200.0, None);
-                },
-                String::new(),
-            );
+        let mut harness = crate::widgets::test_util::harness_ui(
+            [400.0, 300.0],
+            move |ui, value: &mut String| {
+                var_ref_text_edit(ui, egui::Id::new("ref"), value, &known, 200.0, None);
+            },
+            String::new(),
+        );
         harness.run_steps(2);
         let field = harness
             .get_by_role(egui::accesskit::Role::TextInput)
@@ -997,15 +977,11 @@ mod tests {
         let mut expr_min_y = 0.0_f32;
         for frame in 0..6 {
             let input = egui::RawInput {
-                screen_rect: Some(egui::Rect::from_min_size(
-                    egui::Pos2::ZERO,
-                    egui::vec2(1024.0, 768.0),
-                )),
                 time: Some(frame as f64 * 0.25),
                 predicted_dt: 0.25,
-                ..Default::default()
+                ..crate::widgets::test_util::input(crate::widgets::test_util::screen(1024.0, 768.0))
             };
-            let out = ctx.run_ui(input, |ui| {
+            crate::widgets::test_util::paint(&ctx, input, |ui| {
                 // Unconstrained reference: segmented expression pill height.
                 ref_h = paint_value_pill(ui, &expr.text, ActionType::SetVariable, &known, true)
                     .rect
@@ -1048,7 +1024,6 @@ mod tests {
                     };
                 });
             });
-            out.drop_without_applying_deltas();
         }
         assert!(
             (tip_h - ref_h).abs() < 0.5,

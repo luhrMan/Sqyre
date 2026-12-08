@@ -393,13 +393,12 @@ mod tests {
         let ctx = egui::Context::default();
         let mut out = (egui::Rect::NOTHING, 0.0);
         let mut b = Some(b);
-        let output = ctx.run_ui(egui::RawInput::default(), |ui| {
+        crate::widgets::test_util::paint(&ctx, egui::RawInput::default(), |ui| {
             let side = icon_btn_side(ui);
             if let Some(b) = b.take() {
                 out = (b(ui).rect, side);
             }
         });
-        output.drop_without_applying_deltas();
         out
     }
 

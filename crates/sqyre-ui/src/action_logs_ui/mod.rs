@@ -652,20 +652,19 @@ mod tests {
         let entries = entries();
         let visible: Vec<usize> = (0..entries.len()).collect();
         let action_id = ActionId::new();
-        egui_kittest::Harness::builder()
-            .with_size(egui::vec2(360.0, 300.0))
-            .build_ui_state(
-                move |ui, state: &mut LogsWindowState| {
-                    let mut hovered = None;
-                    let view = LogsView {
-                        action_id,
-                        entries: &entries,
-                        outlines_ok: true,
-                    };
-                    show_list(ui, view, state, &visible, &mut hovered);
-                },
-                LogsWindowState::default(),
-            )
+        crate::widgets::test_util::harness_ui(
+            egui::vec2(360.0, 300.0),
+            move |ui, state: &mut LogsWindowState| {
+                let mut hovered = None;
+                let view = LogsView {
+                    action_id,
+                    entries: &entries,
+                    outlines_ok: true,
+                };
+                show_list(ui, view, state, &visible, &mut hovered);
+            },
+            LogsWindowState::default(),
+        )
     }
 
     #[test]

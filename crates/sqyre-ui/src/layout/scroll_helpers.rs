@@ -532,15 +532,13 @@ mod tests {
             crate::theme::apply(&ctx);
             for frame in 0..4 {
                 let input = egui::RawInput {
-                    screen_rect: Some(egui::Rect::from_min_size(
-                        egui::Pos2::ZERO,
-                        egui::vec2(480.0, 320.0),
-                    )),
                     time: Some(frame as f64 * 0.1),
                     predicted_dt: 0.1,
-                    ..Default::default()
+                    ..crate::widgets::test_util::input(crate::widgets::test_util::screen(
+                        480.0, 320.0,
+                    ))
                 };
-                let out = ctx.run_ui(input, |ui| {
+                let out = crate::widgets::test_util::paint(&ctx, input, |ui| {
                     egui::Area::new(egui::Id::new(("overflow_lane", ppp.to_bits())))
                         .fixed_pos(egui::pos2(12.0, 12.0))
                         .constrain_to(ui.ctx().content_rect())
@@ -561,7 +559,7 @@ mod tests {
                 let win =
                     ctx.memory(|m| m.area_rect(egui::Id::new(("overflow_lane", ppp.to_bits()))));
                 if let Some(win) = win {
-                    for clipped in &out.shapes {
+                    for clipped in &out {
                         let egui::Shape::Text(text) = &clipped.shape else {
                             continue;
                         };
@@ -577,7 +575,6 @@ mod tests {
                         }
                     }
                 }
-                out.drop_without_applying_deltas();
             }
         }
         assert!(

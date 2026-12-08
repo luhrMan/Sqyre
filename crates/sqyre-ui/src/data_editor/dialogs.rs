@@ -258,15 +258,15 @@ mod tests {
             ..Default::default()
         };
         let ctx = egui::Context::default();
-        let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(800.0, 600.0));
+        let screen = crate::widgets::test_util::screen(800.0, 600.0);
         // First frames are egui's invisible sizing pass.
         for frame in 0..4 {
-            let out = ctx.run_ui(
+            crate::widgets::test_util::paint(
+                &ctx,
                 egui::RawInput {
-                    screen_rect: Some(screen),
                     time: Some(frame as f64 * 0.05),
                     predicted_dt: 0.05,
-                    ..Default::default()
+                    ..crate::widgets::test_util::input(screen)
                 },
                 |ui| {
                     let confirmed = prompts.draw_confirm(
@@ -278,7 +278,6 @@ mod tests {
                     assert!(confirmed.is_none(), "no click yet");
                 },
             );
-            out.drop_without_applying_deltas();
         }
         assert!(
             prompts.confirm.is_some(),
@@ -304,15 +303,15 @@ mod tests {
             ..Default::default()
         };
         let ctx = egui::Context::default();
-        let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(800.0, 600.0));
+        let screen = crate::widgets::test_util::screen(800.0, 600.0);
         // egui's first frames are an invisible sizing pass.
         for frame in 0..3 {
-            let out = ctx.run_ui(
+            crate::widgets::test_util::paint(
+                &ctx,
                 egui::RawInput {
-                    screen_rect: Some(screen),
                     time: Some(frame as f64 * 0.05),
                     predicted_dt: 0.05,
-                    ..Default::default()
+                    ..crate::widgets::test_util::input(screen)
                 },
                 |ui| {
                     let _ = prompts.draw_confirm(
@@ -323,17 +322,15 @@ mod tests {
                     );
                 },
             );
-            out.drop_without_applying_deltas();
         }
         assert!(prompts.confirm.is_some(), "still open after sizing");
         let mut esc = egui::RawInput {
-            screen_rect: Some(screen),
             time: Some(0.2),
             predicted_dt: 0.05,
-            ..Default::default()
+            ..crate::widgets::test_util::input(screen)
         };
         esc.events.push(key_down(egui::Key::Escape));
-        let out = ctx.run_ui(esc, |ui| {
+        crate::widgets::test_util::paint(&ctx, esc, |ui| {
             let _ = prompts.draw_confirm(
                 ui.ctx(),
                 CatalogView::from(&cat),
@@ -341,7 +338,6 @@ mod tests {
                 ConfirmSubject::default(),
             );
         });
-        out.drop_without_applying_deltas();
         assert!(
             prompts.confirm.is_none(),
             "Esc should clear the pending confirm via confirm_cancel_row"
@@ -362,14 +358,14 @@ mod tests {
             ..Default::default()
         };
         let ctx = egui::Context::default();
-        let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(800.0, 600.0));
+        let screen = crate::widgets::test_util::screen(800.0, 600.0);
         for frame in 0..3 {
-            let out = ctx.run_ui(
+            crate::widgets::test_util::paint(
+                &ctx,
                 egui::RawInput {
-                    screen_rect: Some(screen),
                     time: Some(frame as f64 * 0.05),
                     predicted_dt: 0.05,
-                    ..Default::default()
+                    ..crate::widgets::test_util::input(screen)
                 },
                 |ui| {
                     let confirmed = prompts.draw_confirm(
@@ -381,7 +377,6 @@ mod tests {
                     assert!(confirmed.is_none(), "no Enter yet");
                 },
             );
-            out.drop_without_applying_deltas();
         }
         assert!(prompts.confirm.is_some(), "still open after sizing");
         let rect = ctx.memory(|m| m.area_rect(egui::Id::new(("sqyre_confirm", "Overwrite"))));
@@ -391,14 +386,13 @@ mod tests {
         );
 
         let mut enter = egui::RawInput {
-            screen_rect: Some(screen),
             time: Some(0.2),
             predicted_dt: 0.05,
-            ..Default::default()
+            ..crate::widgets::test_util::input(screen)
         };
         enter.events.push(key_down(egui::Key::Enter));
         let mut confirmed = None;
-        let out = ctx.run_ui(enter, |ui| {
+        let out = crate::widgets::test_util::paint(&ctx, enter, |ui| {
             confirmed = prompts.draw_confirm(
                 ui.ctx(),
                 CatalogView::from(&cat),
@@ -406,11 +400,10 @@ mod tests {
                 ConfirmSubject::default(),
             );
         });
-        let painted_verb = out.shapes.iter().any(|clipped| match &clipped.shape {
+        let painted_verb = out.iter().any(|clipped| match &clipped.shape {
             egui::Shape::Text(text) => text.galley.text().contains("Overwrite"),
             _ => false,
         });
-        out.drop_without_applying_deltas();
         assert!(
             painted_verb,
             "overwrite confirm should paint the Overwrite verb"

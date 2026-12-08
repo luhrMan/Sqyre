@@ -178,17 +178,15 @@ mod tests {
     fn nested_rects_from_an_earlier_frame_are_dropped() {
         let ctx = egui::Context::default();
         let rect = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::Vec2::splat(10.0));
-        let out = ctx.run_ui(egui::RawInput::default(), |ui| {
+        crate::widgets::test_util::paint(&ctx, egui::RawInput::default(), |ui| {
             register_nested_popup(ui.ctx(), rect);
             register_nested_popup(ui.ctx(), rect);
             assert_eq!(nested_rects(ui.ctx()).len(), 2);
         });
-        out.drop_without_applying_deltas();
-        let out = ctx.run_ui(egui::RawInput::default(), |ui| {
+        crate::widgets::test_util::paint(&ctx, egui::RawInput::default(), |ui| {
             assert!(nested_rects(ui.ctx()).is_empty());
             register_nested_popup(ui.ctx(), rect);
             assert_eq!(nested_rects(ui.ctx()).len(), 1);
         });
-        out.drop_without_applying_deltas();
     }
 }

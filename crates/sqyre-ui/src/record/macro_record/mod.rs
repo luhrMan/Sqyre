@@ -813,13 +813,8 @@ mod tests {
         let mut hotkey_record = HotkeyRecordUi::default();
         let screen_click = ScreenClickBridge::new();
         let macros = Vec::new();
-        let input = egui::RawInput {
-            screen_rect: Some(egui::Rect::from_min_size(
-                egui::Pos2::ZERO,
-                egui::vec2(800.0, 600.0),
-            )),
-            ..Default::default()
-        };
+        let input =
+            crate::widgets::test_util::input(crate::widgets::test_util::screen(800.0, 600.0));
         ctx.run_ui(input, |_| {
             let _ =
                 ui.show(MacroRecordShow {

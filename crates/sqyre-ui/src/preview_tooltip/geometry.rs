@@ -288,21 +288,15 @@ mod tests {
     fn panel_viewport_width_leaves_fill_slack() {
         let ctx = egui::Context::default();
         ctx.set_pixels_per_point(1.25);
-        let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(400.0, 300.0));
+        let screen = crate::widgets::test_util::screen(400.0, 300.0);
         let mut avail = 0.0_f32;
         let mut got = 0.0_f32;
-        ctx.run_ui(
-            egui::RawInput {
-                screen_rect: Some(screen),
-                ..Default::default()
-            },
-            |ui| {
-                let pane = egui::Rect::from_min_size(ui.max_rect().min, egui::vec2(347.25, 240.5));
-                let child = ui.new_child(egui::UiBuilder::new().max_rect(pane));
-                avail = child.available_width();
-                got = panel_viewport_size(&child).x;
-            },
-        )
+        ctx.run_ui(crate::widgets::test_util::input(screen), |ui| {
+            let pane = egui::Rect::from_min_size(ui.max_rect().min, egui::vec2(347.25, 240.5));
+            let child = ui.new_child(egui::UiBuilder::new().max_rect(pane));
+            avail = child.available_width();
+            got = panel_viewport_size(&child).x;
+        })
         .drop_without_applying_deltas();
         assert!(
             got + 0.01 <= avail,
@@ -323,15 +317,14 @@ mod tests {
         let ctx = egui::Context::default();
         ctx.set_pixels_per_point(1.5);
         ctx.all_styles_mut(|_style| {});
-        let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(881.0, 560.0));
+        let screen = crate::widgets::test_util::screen(881.0, 560.0);
         let mut content_w = 0.0_f32;
         let mut inner_w = 0.0_f32;
         for frame in 0..4 {
             let input = egui::RawInput {
-                screen_rect: Some(screen),
                 time: Some(frame as f64 * 0.25),
                 predicted_dt: 0.25,
-                ..Default::default()
+                ..crate::widgets::test_util::input(screen)
             };
             ctx.run_ui(input, |ui| {
                 let body = egui::Rect::from_min_size(ui.max_rect().min, egui::vec2(841.0, 480.0));

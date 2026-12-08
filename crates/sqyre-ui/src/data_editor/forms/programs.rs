@@ -380,14 +380,10 @@ mod tests {
         };
         let output = ctx.run_ui(
             egui::RawInput {
-                screen_rect: Some(egui::Rect::from_min_size(
-                    egui::Pos2::ZERO,
-                    egui::vec2(640.0, 240.0),
-                )),
                 time: Some(frame as f64 * 0.25),
                 predicted_dt: 0.25,
                 events,
-                ..Default::default()
+                ..crate::widgets::test_util::input(crate::widgets::test_util::screen(640.0, 240.0))
             },
             |ui| {
                 ui.ctx()

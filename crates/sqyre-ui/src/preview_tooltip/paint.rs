@@ -389,7 +389,7 @@ mod tests {
     use egui::{ColorImage, TextureOptions};
 
     fn phone_screen() -> egui::Rect {
-        egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(360.0, 640.0))
+        crate::widgets::test_util::screen(360.0, 640.0)
     }
 
     #[test]
@@ -406,11 +406,10 @@ mod tests {
 
     fn input(screen: egui::Rect, time: f64, events: Vec<egui::Event>) -> egui::RawInput {
         egui::RawInput {
-            screen_rect: Some(screen),
             time: Some(time),
             predicted_dt: 0.1,
             events,
-            ..Default::default()
+            ..crate::widgets::test_util::input(screen)
         }
     }
 
@@ -441,11 +440,14 @@ mod tests {
             } else {
                 Vec::new()
             };
-            let out = ctx.run_ui(input(screen, frame as f64 * 0.2, events), |ui| {
-                let _ = cache.paint_point_panel(ui, None, None, false, &mut view);
-            });
-            shown = text_on_screen(&out.shapes, screen, LITERAL_COORDS_MSG);
-            out.drop_without_applying_deltas();
+            let out = crate::widgets::test_util::paint(
+                &ctx,
+                input(screen, frame as f64 * 0.2, events),
+                |ui| {
+                    let _ = cache.paint_point_panel(ui, None, None, false, &mut view);
+                },
+            );
+            shown = text_on_screen(&out, screen, LITERAL_COORDS_MSG);
         }
         assert!(
             shown,
@@ -481,10 +483,14 @@ mod tests {
             } else {
                 Vec::new()
             };
-            let out = ctx.run_ui(input(screen, frame as f64 * 0.2, events), |ui| {
-                let _ = cache.paint_point_panel(ui, None, None, false, &mut view);
-            });
-            let tip_w = out.shapes.iter().find_map(|clipped| match &clipped.shape {
+            let out = crate::widgets::test_util::paint(
+                &ctx,
+                input(screen, frame as f64 * 0.2, events),
+                |ui| {
+                    let _ = cache.paint_point_panel(ui, None, None, false, &mut view);
+                },
+            );
+            let tip_w = out.iter().find_map(|clipped| match &clipped.shape {
                 egui::Shape::Text(t) if t.galley.text().contains(LITERAL_COORDS_MSG) => {
                     Some(t.galley.size().x)
                 }
@@ -494,7 +500,6 @@ mod tests {
                 first_w.get_or_insert(w);
                 last_w = Some(w);
             }
-            out.drop_without_applying_deltas();
         }
         let (first, last) = (
             first_w.expect("preview tip text never painted"),
@@ -534,17 +539,17 @@ mod tests {
         )
         .drop_without_applying_deltas();
         // The opening frame is a sizing pass. The next frame, still held, paints.
-        let held = ctx.run_ui(input(screen, 0.4, vec![]), |ui| {
+        let held = crate::widgets::test_util::paint(&ctx, input(screen, 0.4, vec![]), |ui| {
             let _ = cache.paint_point_panel(ui, None, None, false, &mut view);
         });
-        let held_ok = text_on_screen(&held.shapes, screen, LITERAL_COORDS_MSG);
-        held.drop_without_applying_deltas();
+        let held_ok = text_on_screen(&held, screen, LITERAL_COORDS_MSG);
         assert!(
             held_ok,
             "holding the preview error icon did not paint the message"
         );
 
-        let release = ctx.run_ui(
+        let release = crate::widgets::test_util::paint(
+            &ctx,
             input(
                 screen,
                 0.6,
@@ -554,18 +559,16 @@ mod tests {
                 let _ = cache.paint_point_panel(ui, None, None, false, &mut view);
             },
         );
-        let release_ok = text_on_screen(&release.shapes, screen, LITERAL_COORDS_MSG);
-        release.drop_without_applying_deltas();
+        let release_ok = text_on_screen(&release, screen, LITERAL_COORDS_MSG);
         assert!(
             release_ok,
             "lifting off the preview error icon hid the message"
         );
 
-        let stay = ctx.run_ui(input(screen, 0.8, vec![]), |ui| {
+        let stay = crate::widgets::test_util::paint(&ctx, input(screen, 0.8, vec![]), |ui| {
             let _ = cache.paint_point_panel(ui, None, None, false, &mut view);
         });
-        let stay_ok = text_on_screen(&stay.shapes, screen, LITERAL_COORDS_MSG);
-        stay.drop_without_applying_deltas();
+        let stay_ok = text_on_screen(&stay, screen, LITERAL_COORDS_MSG);
         assert!(stay_ok, "the preview error disappeared after the tap");
     }
 
@@ -582,7 +585,7 @@ mod tests {
         );
         // FLOATER_MIN_COMPACT is the narrowest tip bound a user can reach.
         let bound = egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(220.0, 600.0));
-        let out = ctx.run_ui(egui::RawInput::default(), |ui| {
+        let out = crate::widgets::test_util::paint(&ctx, egui::RawInput::default(), |ui| {
             ui.scope_builder(egui::UiBuilder::new().max_rect(bound), |ui| {
                 crate::theme::framed_section(ui, |ui| {
                     paint_preview(
@@ -603,7 +606,7 @@ mod tests {
                 });
             });
         });
-        for clipped in &out.shapes {
+        for clipped in &out {
             let right = match &clipped.shape {
                 egui::Shape::Mesh(mesh) => mesh
                     .vertices
@@ -619,7 +622,6 @@ mod tests {
                 bound.right()
             );
         }
-        out.drop_without_applying_deltas();
     }
 
     #[test]
@@ -678,7 +680,7 @@ mod tests {
     }
 
     fn paint_marker_at(time: f64, marker: PreviewMarker) -> Vec<egui::epaint::ClippedShape> {
-        let content = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(100.0, 100.0));
+        let content = crate::widgets::test_util::screen(100.0, 100.0);
         paint_marker_in(time, content, marker)
     }
 
@@ -688,20 +690,17 @@ mod tests {
         marker: PreviewMarker,
     ) -> Vec<egui::epaint::ClippedShape> {
         let ctx = egui::Context::default();
-        let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(240.0, 200.0));
-        let out = ctx.run_ui(
+        let screen = crate::widgets::test_util::screen(240.0, 200.0);
+        crate::widgets::test_util::paint(
+            &ctx,
             egui::RawInput {
-                screen_rect: Some(screen),
                 time: Some(time),
-                ..Default::default()
+                ..crate::widgets::test_util::input(screen)
             },
             |ui| {
                 paint_blinking_marker(&ui.painter_at(screen), content, marker);
             },
-        );
-        let shapes = out.shapes.clone();
-        out.drop_without_applying_deltas();
-        shapes
+        )
     }
 
     fn marker_ink(shapes: &[egui::epaint::ClippedShape], color: egui::Color32) -> usize {

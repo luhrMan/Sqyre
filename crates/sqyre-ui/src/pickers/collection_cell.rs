@@ -232,12 +232,12 @@ mod tests {
     #[test]
     fn selected_cell_stroke_stays_inside_cell() {
         let ctx = egui::Context::default();
-        let out = ctx.run_ui(egui::RawInput::default(), |ui| {
+        let out = crate::widgets::test_util::paint(&ctx, egui::RawInput::default(), |ui| {
             let rect = egui::Rect::from_min_size(egui::pos2(10.0, 10.0), egui::vec2(200.0, 200.0));
             let sel = sqyre_domain::CellSelection::from_range(2, 2, 2, 2);
             paint_cell_selection_painter(ui.painter(), rect, 4, 4, &sel);
         });
-        let outside = out.shapes.iter().any(|clipped| match &clipped.shape {
+        let outside = out.iter().any(|clipped| match &clipped.shape {
             egui::Shape::Rect(rect) => {
                 rect.stroke == egui::Stroke::new(crate::theme::STROKE_FOCUS, tokens().info_line)
                     && rect.stroke_kind == egui::StrokeKind::Outside
@@ -245,7 +245,7 @@ mod tests {
             _ => false,
         });
         assert!(!outside, "collection cell selection stroke painted Outside");
-        let inside = out.shapes.iter().any(|clipped| match &clipped.shape {
+        let inside = out.iter().any(|clipped| match &clipped.shape {
             egui::Shape::Rect(rect) => {
                 rect.stroke == egui::Stroke::new(crate::theme::STROKE_FOCUS, tokens().info_line)
                     && rect.stroke_kind == egui::StrokeKind::Inside
@@ -253,7 +253,6 @@ mod tests {
             _ => false,
         });
         assert!(inside, "expected an Inside selection stroke");
-        out.drop_without_applying_deltas();
     }
 
     #[test]

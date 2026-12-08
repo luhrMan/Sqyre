@@ -1,6 +1,55 @@
-//! Shared egui_kittest helpers for widget unit tests.
+//! Shared egui / egui_kittest helpers for unit tests.
 
 use egui;
+
+/// `w`×`h` screen rect at the origin.
+pub(crate) fn screen(w: f32, h: f32) -> egui::Rect {
+    egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(w, h))
+}
+
+/// One frame's input over `screen`; add `events` / `time` with struct update
+/// (`RawInput { events, ..input(screen) }`).
+pub(crate) fn input(screen: egui::Rect) -> egui::RawInput {
+    egui::RawInput {
+        screen_rect: Some(screen),
+        ..Default::default()
+    }
+}
+
+/// Run one frame and return what it painted; texture deltas are dropped.
+pub(crate) fn paint(
+    ctx: &egui::Context,
+    input: egui::RawInput,
+    add: impl FnMut(&mut egui::Ui),
+) -> Vec<egui::epaint::ClippedShape> {
+    let mut out = ctx.run_ui(input, add);
+    out.textures_delta.clear();
+    out.shapes
+}
+
+/// Kittest harness of `size` painting `app` over `state`.
+pub(crate) fn harness_ui<'a, S>(
+    size: impl Into<egui::Vec2>,
+    app: impl FnMut(&mut egui::Ui, &mut S) + 'a,
+    state: S,
+) -> egui_kittest::Harness<'a, S> {
+    egui_kittest::Harness::builder()
+        .with_size(size)
+        .build_ui_state(app, state)
+}
+
+/// Unmodified press + release of `key`.
+pub(crate) fn press_key<T: 'static>(harness: &mut egui_kittest::Harness<'_, T>, key: egui::Key) {
+    for pressed in [true, false] {
+        harness.event(egui::Event::Key {
+            key,
+            physical_key: None,
+            pressed,
+            repeat: false,
+            modifiers: egui::Modifiers::NONE,
+        });
+    }
+}
 
 /// Primary/secondary click at `at` with a short settle so AccessKit nodes update.
 pub(crate) fn pointer_click<T: 'static>(

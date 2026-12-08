@@ -160,7 +160,7 @@ mod tests {
         crate::theme::apply(&ctx);
         let mut spacing_before = egui::Vec2::ZERO;
         let mut spacing_after = egui::Vec2::ZERO;
-        let out = ctx.run_ui(egui::RawInput::default(), |ui| {
+        crate::widgets::test_util::paint(&ctx, egui::RawInput::default(), |ui| {
             spacing_before = ui.spacing().item_spacing;
             ui.label("a");
             list_item_separator(ui);
@@ -168,7 +168,6 @@ mod tests {
             ui.label("b");
             spacing_after = ui.spacing().item_spacing;
         });
-        out.drop_without_applying_deltas();
         assert_eq!(spacing_before, spacing_after);
     }
 
@@ -177,16 +176,15 @@ mod tests {
         let ctx = egui::Context::default();
         ctx.set_visuals(crate::theme::dark_visuals());
         let want = crate::theme::tokens().accent.gamma_multiply(0.2);
-        let out = ctx.run_ui(egui::RawInput::default(), |ui| {
+        let out = crate::widgets::test_util::paint(&ctx, egui::RawInput::default(), |ui| {
             ui.label("a");
             list_item_separator(ui);
             ui.label("b");
         });
-        let found = out.shapes.iter().any(|clipped| match &clipped.shape {
+        let found = out.iter().any(|clipped| match &clipped.shape {
             egui::Shape::LineSegment { stroke, .. } => stroke.color == want,
             _ => false,
         });
-        out.drop_without_applying_deltas();
         assert!(found, "expected 20% accent hairline between list rows");
     }
 }

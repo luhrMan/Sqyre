@@ -485,7 +485,7 @@ mod tests {
         let ctx = egui::Context::default();
         let mut plus = None;
         for _ in 0..3 {
-            let out = ctx.run_ui(egui::RawInput::default(), |ui| {
+            let out = crate::widgets::test_util::paint(&ctx, egui::RawInput::default(), |ui| {
                 let pane = egui::Rect::from_min_size(ui.max_rect().min, egui::vec2(120.0, 400.0));
                 let mut pane_ui = ui.new_child(egui::UiBuilder::new().max_rect(pane));
                 pane_ui.set_clip_rect(pane);
@@ -497,14 +497,13 @@ mod tests {
                 );
             });
             plus = plus.or_else(|| {
-                out.shapes.iter().find_map(|clipped| match &clipped.shape {
+                out.iter().find_map(|clipped| match &clipped.shape {
                     egui::Shape::Text(text) if text.galley.job.text.starts_with('+') => {
                         Some((text.galley.job.text.clone(), clipped.clip_rect))
                     }
                     _ => None,
                 })
             });
-            out.drop_without_applying_deltas();
         }
         let (text, clip) = plus.expect("+N overflow pill was not painted");
         assert!(

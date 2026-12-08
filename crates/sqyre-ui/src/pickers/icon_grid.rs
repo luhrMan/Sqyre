@@ -527,7 +527,7 @@ mod tests {
         let mut after_icon = |_painter: &egui::Painter, rect: egui::Rect, target: &str| {
             seen.push((target.to_string(), rect));
         };
-        let out = ctx.run_ui(egui::RawInput::default(), |ui| {
+        crate::widgets::test_util::paint(&ctx, egui::RawInput::default(), |ui| {
             paint_even_icon_grid(
                 ui,
                 CatalogView::from(&catalog),
@@ -541,7 +541,6 @@ mod tests {
                 },
             );
         });
-        out.drop_without_applying_deltas();
         assert_eq!(seen.len(), 1);
         assert_eq!(seen[0].0, "p~item");
         assert!(seen[0].1.is_positive(), "fitted icon rect must be positive");
@@ -556,7 +555,7 @@ mod tests {
         let mut icons = IconCache::new();
         let targets = vec!["p~item".to_string()];
         for _ in 0..3 {
-            let out = ctx.run_ui(egui::RawInput::default(), |ui| {
+            let out = crate::widgets::test_util::paint(&ctx, egui::RawInput::default(), |ui| {
                 paint_even_icon_grid(
                     ui,
                     CatalogView::from(&catalog),
@@ -567,7 +566,7 @@ mod tests {
                     IconGridOps::default(),
                 );
             });
-            let outside = out.shapes.iter().any(|clipped| match &clipped.shape {
+            let outside = out.iter().any(|clipped| match &clipped.shape {
                 egui::Shape::Rect(rect) => {
                     rect.stroke == egui::Stroke::new(crate::theme::STROKE_FOCUS, tokens().accent)
                         && rect.stroke_kind == egui::StrokeKind::Outside
@@ -575,7 +574,6 @@ mod tests {
                 _ => false,
             });
             assert!(!outside, "selection stroke painted outside the cell");
-            out.drop_without_applying_deltas();
         }
     }
 
@@ -593,10 +591,6 @@ mod tests {
         let mut widths = Vec::new();
         for frame in 0..10 {
             let input = egui::RawInput {
-                screen_rect: Some(egui::Rect::from_min_size(
-                    egui::pos2(0.0, 0.0),
-                    egui::vec2(1024.0, 768.0),
-                )),
                 time: Some(frame as f64 * 0.25),
                 predicted_dt: 0.25,
                 events: if frame == 0 {
@@ -604,13 +598,13 @@ mod tests {
                 } else {
                     Vec::new()
                 },
-                ..Default::default()
+                ..crate::widgets::test_util::input(crate::widgets::test_util::screen(1024.0, 768.0))
             };
-            let out = ctx.run_ui(input, |ui| {
+            let out = crate::widgets::test_util::paint(&ctx, input, |ui| {
                 let resp = ui.put(cell, crate::widgets::Button::text(""));
                 attach_item_icon_tooltip(&resp, CatalogView::from(&catalog), &mut icons, target);
             });
-            let tip_w = out.shapes.iter().find_map(|clipped| match &clipped.shape {
+            let tip_w = out.iter().find_map(|clipped| match &clipped.shape {
                 egui::Shape::Text(t) if t.galley.text().contains("a_fairly") => {
                     Some(t.galley.size().x)
                 }
@@ -619,7 +613,6 @@ mod tests {
             if let Some(w) = tip_w {
                 widths.push(w);
             }
-            out.drop_without_applying_deltas();
         }
         assert!(widths.len() >= 2, "item tooltip never opened");
         let (first, last) = (widths[0], *widths.last().unwrap());
@@ -649,10 +642,6 @@ mod tests {
         let mut reorder = |_from: usize, _to: usize| {};
         for frame in 0..12 {
             let input = egui::RawInput {
-                screen_rect: Some(egui::Rect::from_min_size(
-                    egui::pos2(0.0, 0.0),
-                    egui::vec2(1024.0, 768.0),
-                )),
                 time: Some(frame as f64 * 0.25),
                 predicted_dt: 0.25,
                 events: if frame == 0 {
@@ -660,9 +649,9 @@ mod tests {
                 } else {
                     Vec::new()
                 },
-                ..Default::default()
+                ..crate::widgets::test_util::input(crate::widgets::test_util::screen(1024.0, 768.0))
             };
-            let out = ctx.run_ui(input, |ui| {
+            let out = crate::widgets::test_util::paint(&ctx, input, |ui| {
                 paint_even_icon_grid(
                     ui,
                     CatalogView::from(&catalog),
@@ -676,12 +665,11 @@ mod tests {
                     },
                 );
             });
-            let tip = has_text(&out.shapes, needle);
+            let tip = has_text(&out, needle);
             if tip {
                 saw_tip = true;
                 break;
             }
-            out.drop_without_applying_deltas();
         }
         assert!(
             saw_tip,
@@ -737,15 +725,13 @@ mod tests {
             let mut reorder = |_from: usize, _to: usize| {};
             for tick in 0..5 {
                 let input = egui::RawInput {
-                    screen_rect: Some(egui::Rect::from_min_size(
-                        egui::pos2(0.0, 0.0),
-                        egui::vec2(640.0, 480.0),
-                    )),
                     time: Some(tick as f64),
                     predicted_dt: 1.0,
-                    ..Default::default()
+                    ..crate::widgets::test_util::input(crate::widgets::test_util::screen(
+                        640.0, 480.0,
+                    ))
                 };
-                let out = ctx.run_ui(input, |ui| {
+                crate::widgets::test_util::paint(&ctx, input, |ui| {
                     let y0 = ui.cursor().min.y;
                     paint_even_icon_grid(
                         ui,
@@ -761,7 +747,6 @@ mod tests {
                     );
                     heights.push(ui.cursor().min.y - y0);
                 });
-                out.drop_without_applying_deltas();
             }
             let first = heights[0];
             assert!(

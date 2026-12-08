@@ -764,23 +764,26 @@ mod tests {
         let mut sort_then = ItemSortThen::NameAsc;
         let mut tag_priority = Vec::new();
         let mut picker = ActivePicker::None;
-        let out = ctx.run_ui(crate::tree::chrome::inclusion_test_input(), |ui| {
-            ui.set_width(480.0);
-            targets_editor(
-                ui,
-                CatalogView::from(&cat),
-                &mut icons,
-                TargetsSortEdit {
-                    targets: &mut targets,
-                    target_tags: &mut target_tags,
-                    sort_by: &mut sort_by,
-                    sort_then: &mut sort_then,
-                    tag_priority: &mut tag_priority,
-                },
-                &mut picker,
-            );
-        });
-        crate::tree::chrome::assert_painted_inclusion(&out.shapes);
-        out.drop_without_applying_deltas();
+        let out = crate::widgets::test_util::paint(
+            &ctx,
+            crate::tree::chrome::inclusion_test_input(),
+            |ui| {
+                ui.set_width(480.0);
+                targets_editor(
+                    ui,
+                    CatalogView::from(&cat),
+                    &mut icons,
+                    TargetsSortEdit {
+                        targets: &mut targets,
+                        target_tags: &mut target_tags,
+                        sort_by: &mut sort_by,
+                        sort_then: &mut sort_then,
+                        tag_priority: &mut tag_priority,
+                    },
+                    &mut picker,
+                );
+            },
+        );
+        crate::tree::chrome::assert_painted_inclusion(&out);
     }
 }

@@ -517,13 +517,13 @@ mod tests {
     fn checkerboard_tiles_the_preview_rect() {
         let ctx = egui::Context::default();
         let rect = egui::Rect::from_min_size(egui::pos2(10.0, 8.0), egui::vec2(40.0, 24.0));
-        let out = ctx.run_ui(egui::RawInput::default(), |ui| {
+        let out = crate::widgets::test_util::paint(&ctx, egui::RawInput::default(), |ui| {
             paint_checkerboard(ui.painter(), rect, 0.0, CheckerboardEdge::Outset);
         });
         let board = rect.expand(1.0);
         let expected_uv =
             egui::Rect::from_min_size(egui::Pos2::ZERO, board.size() / (2.0 * TRANSPARENCY_TILE));
-        let painted = out.shapes.iter().any(|clipped| match &clipped.shape {
+        let painted = out.iter().any(|clipped| match &clipped.shape {
             egui::Shape::Rect(r) => {
                 r.rect == board && r.brush.as_ref().is_some_and(|b| b.uv == expected_uv)
             }
@@ -533,19 +533,18 @@ mod tests {
             painted,
             "checkerboard did not paint a padded textured rect over {rect:?}"
         );
-        out.drop_without_applying_deltas();
     }
 
     #[test]
     fn checkerboard_flush_stays_on_the_image_rect() {
         let ctx = egui::Context::default();
         let rect = egui::Rect::from_min_size(egui::pos2(10.0, 8.0), egui::vec2(40.0, 24.0));
-        let out = ctx.run_ui(egui::RawInput::default(), |ui| {
+        let out = crate::widgets::test_util::paint(&ctx, egui::RawInput::default(), |ui| {
             paint_checkerboard(ui.painter(), rect, 0.0, CheckerboardEdge::Flush);
         });
         let expected_uv =
             egui::Rect::from_min_size(egui::Pos2::ZERO, rect.size() / (2.0 * TRANSPARENCY_TILE));
-        let painted = out.shapes.iter().any(|clipped| match &clipped.shape {
+        let painted = out.iter().any(|clipped| match &clipped.shape {
             egui::Shape::Rect(r) => {
                 r.rect == rect && r.brush.as_ref().is_some_and(|b| b.uv == expected_uv)
             }
@@ -553,12 +552,11 @@ mod tests {
         });
         assert!(painted, "flush checkerboard did not stay on {rect:?}");
         let halo = rect.expand(1.0);
-        let spilled = out.shapes.iter().any(|clipped| match &clipped.shape {
+        let spilled = out.iter().any(|clipped| match &clipped.shape {
             egui::Shape::Rect(r) => r.rect == halo,
             _ => false,
         });
         assert!(!spilled, "flush checkerboard painted an outset edge");
-        out.drop_without_applying_deltas();
     }
 
     #[test]
@@ -582,20 +580,19 @@ mod tests {
         assert!(preview_marker_visible_at(1.1));
 
         let ctx = egui::Context::default();
-        let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(80.0, 40.0));
+        let screen = crate::widgets::test_util::screen(80.0, 40.0);
         let phase = |time: f64| {
             let on = std::cell::Cell::new(false);
-            let out = ctx.run_ui(
+            crate::widgets::test_util::paint(
+                &ctx,
                 egui::RawInput {
-                    screen_rect: Some(screen),
                     time: Some(time),
-                    ..Default::default()
+                    ..crate::widgets::test_util::input(screen)
                 },
                 |ui| {
                     on.set(preview_marker_blink_on(ui.ctx()));
                 },
             );
-            out.drop_without_applying_deltas();
             on.get()
         };
         assert!(phase(0.0));

@@ -236,31 +236,30 @@ mod tests {
         initial: String,
         range: Option<RangeInclusive<f64>>,
     ) -> egui_kittest::Harness<'static, String> {
-        egui_kittest::Harness::builder()
-            .with_size([480.0, 320.0])
-            .build_ui_state(
-                move |ui, value: &mut String| {
-                    let known = KnownVariableNames::default();
-                    let validation = EntryValidation::default();
-                    num_or_var_field(
-                        ui,
-                        "#",
-                        "Count",
-                        value,
-                        NumOrVarOpts {
-                            width: 160.0,
-                            range: range.clone(),
-                            theme: VarTheme {
-                                known_vars: &known,
-                                is_dark: true,
-                            },
-                            validation: &validation,
-                            help: "How many.",
+        crate::widgets::test_util::harness_ui(
+            [480.0, 320.0],
+            move |ui, value: &mut String| {
+                let known = KnownVariableNames::default();
+                let validation = EntryValidation::default();
+                num_or_var_field(
+                    ui,
+                    "#",
+                    "Count",
+                    value,
+                    NumOrVarOpts {
+                        width: 160.0,
+                        range: range.clone(),
+                        theme: VarTheme {
+                            known_vars: &known,
+                            is_dark: true,
                         },
-                    );
-                },
-                initial,
-            )
+                        validation: &validation,
+                        help: "How many.",
+                    },
+                );
+            },
+            initial,
+        )
     }
 
     fn has_role(h: &egui_kittest::Harness<'_, String>, role: egui::accesskit::Role) -> bool {
@@ -321,39 +320,33 @@ mod tests {
     #[test]
     fn number_fields_in_a_row_share_a_baseline() {
         let ctx = egui::Context::default();
-        let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(900.0, 200.0));
+        let screen = crate::widgets::test_util::screen(900.0, 200.0);
         for pass in 0..2 {
-            let out = ctx.run_ui(
-                egui::RawInput {
-                    screen_rect: Some(screen),
-                    ..Default::default()
-                },
-                |ui| {
-                    crate::layout::wrapped_row(ui, |ui| {
-                        let known = KnownVariableNames::default();
-                        let validation = EntryValidation::default();
-                        for label in ["In row", "In col", "In extra"] {
-                            let mut value = "1".to_owned();
-                            num_or_var_field(
-                                ui,
-                                "#",
-                                label,
-                                &mut value,
-                                NumOrVarOpts {
-                                    width: 160.0,
-                                    range: Some(1.0..=100.0),
-                                    theme: VarTheme {
-                                        known_vars: &known,
-                                        is_dark: true,
-                                    },
-                                    validation: &validation,
-                                    help: "cell",
+            let out = ctx.run_ui(crate::widgets::test_util::input(screen), |ui| {
+                crate::layout::wrapped_row(ui, |ui| {
+                    let known = KnownVariableNames::default();
+                    let validation = EntryValidation::default();
+                    for label in ["In row", "In col", "In extra"] {
+                        let mut value = "1".to_owned();
+                        num_or_var_field(
+                            ui,
+                            "#",
+                            label,
+                            &mut value,
+                            NumOrVarOpts {
+                                width: 160.0,
+                                range: Some(1.0..=100.0),
+                                theme: VarTheme {
+                                    known_vars: &known,
+                                    is_dark: true,
                                 },
-                            );
-                        }
-                    });
-                },
-            );
+                                validation: &validation,
+                                help: "cell",
+                            },
+                        );
+                    }
+                });
+            });
             let mut frames: Vec<egui::Rect> = out
                 .shapes
                 .iter()

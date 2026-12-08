@@ -845,25 +845,24 @@ mod tests {
             chord: Vec<String>,
             recorded: bool,
         }
-        let mut h = egui_kittest::Harness::builder()
-            .with_size([400.0, 80.0])
-            .build_ui_state(
-                |ui, s: &mut State| {
-                    chord_hotkey_field(
-                        ui,
-                        egui_phosphor::regular::KEYBOARD,
-                        "Chord",
-                        "help",
-                        &mut s.chord,
-                        true,
-                        || s.recorded = true,
-                    );
-                },
-                State {
-                    chord: vec!["ctrl".into(), "a".into()],
-                    recorded: false,
-                },
-            );
+        let mut h = crate::widgets::test_util::harness_ui(
+            [400.0, 80.0],
+            |ui, s: &mut State| {
+                chord_hotkey_field(
+                    ui,
+                    egui_phosphor::regular::KEYBOARD,
+                    "Chord",
+                    "help",
+                    &mut s.chord,
+                    true,
+                    || s.recorded = true,
+                );
+            },
+            State {
+                chord: vec!["ctrl".into(), "a".into()],
+                recorded: false,
+            },
+        );
         h.run_steps(2);
         // Compact row: display is a Label, not a TextEdit.
         assert!(
