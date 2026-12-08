@@ -31,12 +31,12 @@ impl Page {
     /// `(target, icon, name)` icon-only page tabs, in display order (sqyre-lite).
     pub const NAV_TARGETS: &'static [(Page, &'static str, &'static str)] = &[
         (Page::MacroPage, egui_phosphor::regular::HOUSE, "Macros"),
-        (Page::Settings, egui_phosphor::regular::GEAR, "Settings"),
         (
             Page::DataEditor,
             egui_phosphor::regular::FOLDER,
             "Data Editor",
         ),
+        (Page::Settings, egui_phosphor::regular::GEAR, "Settings"),
     ];
 }
 
@@ -404,6 +404,12 @@ mod tests {
         assert_eq!(Page::default(), Page::MacroPage);
         assert_eq!(Page::NAV_TARGETS[0].0, Page::MacroPage);
         assert_eq!(Page::NAV_TARGETS[0].2, "Macros");
+    }
+
+    #[test]
+    fn page_tabs_are_macros_then_data_editor_then_settings() {
+        let order: Vec<Page> = Page::NAV_TARGETS.iter().map(|t| t.0).collect();
+        assert_eq!(order, [Page::MacroPage, Page::DataEditor, Page::Settings]);
     }
 
     #[test]
