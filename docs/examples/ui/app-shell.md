@@ -25,8 +25,7 @@ One shared push-panel shell — top toolbar, collapsible left panel, middle, col
   `Test: crates/sqyre-app/src/app_shell/mod.rs::page_tabs_are_macros_then_data_editor_then_settings`
   `Test: crates/sqyre-app/src/app_shell/mod.rs::page_tabs_sit_beside_the_left_panel_toggle`
 - The shell owns the brand, window controls, page tabs and picker takeover; it paints whatever page is current and never special-cases one. The current page is the only "is it showing" state — pages keep no `open` flag.
-- A page's popups never outlive the page: when another page shows (tab, palette, quick access, overlay Edit), the old page's confirm, prompts and pickers close before anything paints; returning does not bring them back. Background capture polls and Settings persist keep running on every page.
-  `Test: crates/sqyre-app/src/app_shell/mod.rs::leaving_a_page_closes_its_popups`
+- A page's popups close with the page ([dismissal.md](dismissal.md)) whichever way another page shows (tab, palette, quick access, overlay Edit), before anything paints. Background capture polls and Settings persist keep running on every page.
 - A page's status line (Settings, Data Editor, or the open AI / YAML builder) paints in toolbar row 1 after the page's toolbar middle — never in a page-body footer.
   `Test: crates/sqyre-app/src/app_shell/mod.rs::page_status_paints_in_the_toolbar`
 - The center has no shell scroll: a page body is a fixed clipped pane that scrolls on both axes, or owns its pane (macro tree).
@@ -64,9 +63,8 @@ One shared push-panel shell — top toolbar, collapsible left panel, middle, col
 ### Pickers
 
 - Pickers take over the visible page's right panel (no picker popups). A picker opened from a surface on the current page (e.g. a point / item / macro picker from the action edit tip) replaces that page's right panel; when the picker's parent is dismissed, the right panel returns to what it showed before. Nothing is stored: each frame the shell asks which host (edit tip, add-action defaults tip, Add Action, record review tip, Data Editor form) has a picker open.
-- A collapsed right panel is shown for the picker and stays collapsed afterwards. Clicks in the picker panel do not dismiss its parent tip.
+- A collapsed right panel is shown for the picker and stays collapsed afterwards. The picker is a child of the surface that opened it ([dismissal.md](dismissal.md)).
   `Test: crates/sqyre-app/src/app_shell/picker_panel.rs::edit_tip_picker_takes_over_the_collapsed_right_panel_until_closed`
-  `Test: crates/sqyre-ui/src/action_tooltip/mod.rs::edit_tip_click_outside_ignored_while_a_picker_is_open`
 
 ## Examples
 

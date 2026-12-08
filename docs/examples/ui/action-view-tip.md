@@ -11,10 +11,7 @@ Hover an action to read its view tip; click the action to pin that tip on screen
 - While pinned, that tip is the only action view tip — hover on other actions does not replace or add a tip.
 - Leaving the row does not dismiss a pinned tip.
 - A pinned tip can be dragged to a new screen position.
-- Primary **press** outside the pinned tip dismisses it (not the release; not the opening pin frame).
-- Secondary (right-click) **press** also dismisses a pinned tip, inside or outside (not the release; not the opening pin frame).
-- Primary **press** on another action while pinned dismisses the pinned tip (does not pin the other action).
-- Esc dismisses a view tip (follow or pinned).
+- A pinned tip closes on a press outside it ([dismissal.md](dismissal.md)) and also on a right-click press inside it. A press on another action only closes the pinned tip; it does not pin that action.
 - A view tip that scrolls keeps its scrollbar on the tip's edge at every UI scale. The bar does not sit in the frame padding, and it does not cross the stroke. Placement is the frame edge in [spacing-roles.md](spacing-roles.md).
 
 ## Examples

@@ -316,7 +316,7 @@ fn paint_hotkey_controls(
     {
         out.record_hotkey = true;
         // Record opens a separate modal — dismiss the popup so it does not
-        // linger under the recorder (nested-popups: parent closes when leaving).
+        // linger under the recorder (dismissal map: children close with their parent).
         dismiss = true;
     }
     if toolbar_icon_colored(

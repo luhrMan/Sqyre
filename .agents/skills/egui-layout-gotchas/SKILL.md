@@ -13,7 +13,7 @@ Behavioral contracts live in Example Maps—do not restate scenarios here. Befor
 
 | Concern | Map |
 |---------|-----|
-| Nested parent popups / menus | [`docs/examples/ui/nested-popups.md`](../../../docs/examples/ui/nested-popups.md) |
+| Popups, menus, press / outside-press dismissal | [`docs/examples/ui/dismissal.md`](../../../docs/examples/ui/dismissal.md) |
 | Hover tips: ratchet, hug content, elided disclosure | [`docs/examples/ui/hover-tips.md`](../../../docs/examples/ui/hover-tips.md) |
 | Action view tip hover / stick | [`docs/examples/ui/action-view-tip.md`](../../../docs/examples/ui/action-view-tip.md) |
 | Keyboard focus: top layer owns keys, search focus on open | [`docs/examples/ui/keyboard-focus.md`](../../../docs/examples/ui/keyboard-focus.md) |

@@ -64,7 +64,7 @@ Keys go to the live top surface, and inside it to the field the user expects: a 
 ## Out of scope
 
 - List ↑ / ↓ / Enter navigation and wrap (see [lists.md](lists.md))
-- Context-menu keyboard open (see [nested-popups.md](nested-popups.md))
+- Context-menu keyboard open (see [dismissal.md](dismissal.md))
 - Recording Esc and hotkey suspend (see [recording-input.md](recording-input.md))
 - Which confirm choice Enter picks (see [confirms.md](confirms.md))
 

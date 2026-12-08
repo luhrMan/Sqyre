@@ -20,7 +20,7 @@ description: >-
 | 1 — hover tooltips (ratchet + hug, elided label disclosure) | [`hover-tips.md`](../../../docs/examples/ui/hover-tips.md) |
 | 2 — dialog runaway growth | [`dialog-layout.md`](../../../docs/examples/ui/dialog-layout.md) |
 | 2b — cell strokes | [`spacing-roles.md`](../../../docs/examples/ui/spacing-roles.md) |
-| 3 — popups that must stay open | [`nested-popups.md`](../../../docs/examples/ui/nested-popups.md) |
+| 3 — popups that must stay open | [`dismissal.md`](../../../docs/examples/ui/dismissal.md) |
 | 4 — keyboard / focus (layer ownership, search focus on open) | [`keyboard-focus.md`](../../../docs/examples/ui/keyboard-focus.md) |
 | 5 — persisted layout chrome | [`settings-preferences.md`](../../../docs/examples/ui/settings-preferences.md) |
 | 5b — preference settings UX | [`settings-preferences.md`](../../../docs/examples/ui/settings-preferences.md) |
