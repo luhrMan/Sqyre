@@ -33,7 +33,9 @@ Index: [`docs/examples/README.md`](../../../docs/examples/README.md). Headless t
 | Helper | Use |
 |--------|-----|
 | `show_floater` / `FloaterOpts` | Every floating window; `fill_body` for a body that must fill but stay resizable |
-| `fill_row` | Fill-width field with trailing buttons on the same row |
+| `layout::fill_row` | Fill-width field with trailing buttons on the same row |
+| `layout::trailing_fill` | Same trailing / fill split inside a row that is already open (list rows, headers) |
+| `layout::align_right` | Rest of a left-to-right row packed against its right end (toolbar tails, header summaries) |
 | `visible_size` / `visible_width` / `visible_height` | Layout budget—`UiKind`-aware |
 | `visible_content_width` | Width minus floating scrollbar overlay |
 | `dialog_constrain_rect` | Dialog max bounds |

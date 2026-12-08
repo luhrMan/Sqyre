@@ -20,6 +20,8 @@
   `Test: crates/sqyre-ui/src/layout/scroll.rs::column_bound_scroll_does_not_expand_past_a_gap`
 - the one where a fill-row hosts TextEdit + trailing button → parent pane is not widened past its max  
   `Test: crates/sqyre-ui/src/layout/trailing.rs::fill_row_keeps_trailing_inside_pane_and_parent_unwidened`
+- the one where a header row ends in a right-aligned tail → the tail sits at the row's right end and does not overlap the leading content  
+  `Test: crates/sqyre-ui/src/layout/trailing.rs::align_right_packs_against_the_row_end`
 
 - the one where a `show_prompt` (confirm, key / hotkey record, permissions intro, run gate) is open → the window under it is dimmed, ignores clicks, and shell shortcuts / palette wait until it closes; so the page cannot change under it  
   `Test: crates/sqyre-ui/src/layout/dialogs.rs::prompt_blocks_clicks_underneath`
@@ -37,4 +39,4 @@
 
 ## Implementation note (not acceptance criteria)
 
-Every floating window goes through `show_floater` / `FloaterOpts` (dialog bounds, viewport rescale, optional `fill_body` / Esc; `fixed`, `panel`, `popup` presets); every blocking prompt is `show_prompt`; raw `egui::Window::new` is disallowed by clippy. `fill_row` for trailing controls (`desired_width(INFINITY)`, trailing first). Scroll via `sqyre_ui::widgets::sqyre_scroll_area` (one constructor) / `popup_scroll_max_height`. Footers via `save_row` / `confirm_*_row` / `dismiss_row` (`right_button_row`); a floating or inline Save-style button is `save_button`; space below a body comes from `layout::Footer` (measured; `.ruled()` for a rule above it) or `metrics::button_row_reserve` for a fixed one-row footer — never bare `Layout::right_to_left` in auto-sized surfaces. Do not `set_min_width(available)` / uncapped `ScrollArea` / fill `TextEdit` + siblings left-to-right.
+Every floating window goes through `show_floater` / `FloaterOpts` (dialog bounds, viewport rescale, optional `fill_body` / Esc; `fixed`, `panel`, `popup` presets); every blocking prompt is `show_prompt`; raw `egui::Window::new` is disallowed by clippy. `layout::fill_row` for trailing controls (`desired_width(INFINITY)`, trailing first), `layout::trailing_fill` for the same split inside an open row, `layout::align_right` for a row tail with no fill. Scroll via `sqyre_ui::widgets::sqyre_scroll_area` (one constructor) / `popup_scroll_max_height`. Footers via `save_row` / `confirm_*_row` / `dismiss_row` (`right_button_row`); a floating or inline Save-style button is `save_button`; space below a body comes from `layout::Footer` (measured; `.ruled()` for a rule above it) or `metrics::button_row_reserve` for a fixed one-row footer — never bare `Layout::right_to_left` in auto-sized surfaces. Do not `set_min_width(available)` / uncapped `ScrollArea` / fill `TextEdit` + siblings left-to-right.
