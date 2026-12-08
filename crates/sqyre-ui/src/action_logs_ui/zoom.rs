@@ -21,7 +21,7 @@ pub(super) fn show_zoom_view(
             ui.strong(&z.image.label);
             ui.weak(format!("{}×{}", z.image.width, z.image.height));
         }
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+        crate::layout::align_right(ui, |ui| {
             if ui
                 .add_enabled(
                     state.zoom_view.needs_reset_button(),

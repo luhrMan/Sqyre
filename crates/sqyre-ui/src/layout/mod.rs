@@ -48,7 +48,7 @@ pub(crate) use shell::{float_bottom_right, page_body};
 pub use shell::{
     sqyre_main_page, sqyre_top_toolbar, PageExit, PanelSlots, ShellPage, ShellSlots, ToolbarSlots,
 };
-pub(crate) use trailing::{fill_row, trailing_fill};
+pub(crate) use trailing::{align_right, fill_row, trailing_fill};
 pub(crate) use viewport::{
     clamp_row_right_to_clip, clipped_child, visible_content_width, visible_height, visible_width,
 };

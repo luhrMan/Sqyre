@@ -208,7 +208,7 @@ pub(super) fn show_item_detail(
                 state.selected_item = step_key(items, Some(&entry_index), Step::Next);
             }
         }
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+        crate::layout::align_right(ui, |ui| {
             ui.weak(summary);
             ui.strong(title);
         });

@@ -6,6 +6,8 @@
 //!   row is bounded to the visible pane.
 //! - [`trailing_fill`] — the same split inside a row that is already laid out
 //!   (leading content placed, right edge already clamped).
+//! - [`align_right`] — the rest of a left-to-right row, packed against its
+//!   right end, with nothing filling between.
 //!
 //! In every trailing closure the first widget added is rightmost.
 
@@ -47,6 +49,19 @@ pub(crate) fn trailing_fill<R>(
     .inner
 }
 
+/// The rest of a left-to-right row, packed against its right end and
+/// vertically centered. Widgets go right-to-left: the first added is rightmost.
+pub(crate) fn align_right<R>(
+    ui: &mut egui::Ui,
+    add_contents: impl FnOnce(&mut egui::Ui) -> R,
+) -> R {
+    ui.with_layout(
+        egui::Layout::right_to_left(egui::Align::Center),
+        add_contents,
+    )
+    .inner
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -84,6 +99,29 @@ mod tests {
                 "row widened parent to {}",
                 pane_ui.min_rect().width()
             );
+        })
+        .drop_without_applying_deltas();
+    }
+
+    #[test]
+    fn align_right_packs_against_the_row_end() {
+        const PANE_W: f32 = 300.0;
+        let ctx = egui::Context::default();
+        ctx.run_ui(egui::RawInput::default(), |ui| {
+            let pane = egui::Rect::from_min_size(ui.max_rect().min, egui::vec2(PANE_W, 200.0));
+            let mut pane_ui = ui.new_child(egui::UiBuilder::new().max_rect(pane));
+            let (left, right) = pane_ui
+                .horizontal(|ui| {
+                    let left = ui.label("left").rect;
+                    let right = align_right(ui, |ui| ui.label("right").rect);
+                    (left, right)
+                })
+                .inner;
+            assert!(
+                (right.right() - pane.right()).abs() <= 0.5,
+                "{right:?} not at {pane:?} end"
+            );
+            assert!(left.right() <= right.left(), "{left:?} overlaps {right:?}");
         })
         .drop_without_applying_deltas();
     }

@@ -166,9 +166,7 @@ pub fn sqyre_top_toolbar<'a, A>(
                         .with_main_justify(true),
                     |ui| add_row1(ui, app),
                 );
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    add_window_controls(ui, app)
-                });
+                super::align_right(ui, |ui| add_window_controls(ui, app));
             });
             // Row 2: panel collapse left + page tabs + page widgets (middle) +
             // collapse right.
@@ -193,7 +191,7 @@ pub fn sqyre_top_toolbar<'a, A>(
                         .with_main_justify(true),
                     |ui| add_row2(ui, app),
                 );
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                super::align_right(ui, |ui| {
                     // Keep symmetric trailing space; right toggle must not sit
                     // flush against the right edge like the left toggle's inset.
                     ui.add_space(ui.spacing().item_spacing.x);

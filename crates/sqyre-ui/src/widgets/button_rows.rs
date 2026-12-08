@@ -220,7 +220,7 @@ fn paint_save_row(
     match ui.layout().main_dir() {
         egui::Direction::RightToLeft => add(ui),
         egui::Direction::LeftToRight => {
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), add);
+            crate::layout::align_right(ui, add);
         }
         egui::Direction::TopDown | egui::Direction::BottomUp => right_button_row(ui, add),
     }
