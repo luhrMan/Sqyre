@@ -578,6 +578,7 @@ fn paint_program_title(
             .fit_to_exact_size(Vec2::splat(PROCESS_ICON_SIDE))
             .maintain_aspect_ratio(true)
     });
+    let name = || egui::RichText::new(program).strong();
     // `hide_name` is only set when an icon is present.
     match (selected, hide_name, icon) {
         #[expect(
@@ -586,25 +587,18 @@ fn paint_program_title(
         )]
         (Some(selected), true, Some(icon)) => ui.selectable_label(selected, icon),
         (Some(selected), false, Some(icon)) => ui.add(
-            egui::Button::selectable(selected, (icon, egui::RichText::new(program).strong()))
+            egui::Button::selectable(selected, (icon, name()))
                 .wrap_mode(egui::TextWrapMode::Extend),
         ),
-        (Some(selected), _, None) => ui.add(
-            egui::Button::selectable(selected, egui::RichText::new(program).strong())
-                .wrap_mode(egui::TextWrapMode::Extend),
-        ),
+        (Some(selected), _, None) => {
+            ui.add(egui::Button::selectable(selected, name()).wrap_mode(egui::TextWrapMode::Extend))
+        }
         (None, true, Some(icon)) => ui.add(icon),
         (None, false, Some(icon)) => {
             ui.add(icon);
-            ui.add(
-                egui::Label::new(egui::RichText::new(program).strong())
-                    .wrap_mode(egui::TextWrapMode::Extend),
-            )
+            ui.add(egui::Label::new(name()).wrap_mode(egui::TextWrapMode::Extend))
         }
-        (None, _, None) => ui.add(
-            egui::Label::new(egui::RichText::new(program).strong())
-                .wrap_mode(egui::TextWrapMode::Extend),
-        ),
+        (None, _, None) => ui.add(egui::Label::new(name()).wrap_mode(egui::TextWrapMode::Extend)),
     }
 }
 

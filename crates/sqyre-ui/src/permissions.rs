@@ -293,8 +293,8 @@ pub fn show_intro(
         .max_height(scroll_h)
         .show(ui, |ui| {
             for item in items {
-                ui.label(RichText::new(item.title).strong());
-                ui.label(RichText::new(item.why).small());
+                ui.strong(item.title);
+                ui.label(crate::text::caption(item.why));
                 if let Some(cmd) = item.copy_command {
                     copy_line(ui, cmd);
                 }
