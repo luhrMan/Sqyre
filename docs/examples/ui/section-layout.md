@@ -19,23 +19,24 @@ Editor, the recorder or the logs.
 - **One header row.** A count shows as a weak `(n)` right after the title;
   hover help sits on the title; actions sit at the right edge of the title row
   and drop to their own right-aligned row when the pane is too narrow.
-- **One card.** A framed group uses `theme::section_frame`; no plain
-  `Frame::group` / `ui.group`.
+- **One card.** A framed group uses `layout::card` (full-width content) or
+  `layout::wrapped_card` (compact fields that wrap); a card restyled per item
+  starts from `layout::card_frame`. No plain `Frame::group` / `ui.group`.
 
 ## Examples
 
 - the one where a container starts with a section → no separator above it  
-  `Test: crates/sqyre-ui/src/layout/headers.rs::first_section_has_no_separator`
+  `Test: crates/sqyre-ui/src/layout/section.rs::first_section_has_no_separator`
 - the one where three sections follow each other → one separator above each later section  
-  `Test: crates/sqyre-ui/src/layout/headers.rs::later_sections_get_one_separator_each`
+  `Test: crates/sqyre-ui/src/layout/section.rs::later_sections_get_one_separator_each`
 - the one where a section holds groups → the group headers draw no separators  
-  `Test: crates/sqyre-ui/src/layout/headers.rs::subsections_never_draw_separators`
+  `Test: crates/sqyre-ui/src/layout/section.rs::subsections_never_draw_separators`
 - the one where a section and a group are titled → body bold and small bold  
-  `Test: crates/sqyre-ui/src/layout/headers.rs::section_title_is_body_bold_and_sub_is_small_bold`
+  `Test: crates/sqyre-ui/src/layout/section.rs::section_title_is_body_bold_and_sub_is_small_bold`
 - the one where "Declared variables" with Add fits the pane → Add shares the title row  
-  `Test: crates/sqyre-ui/src/layout/headers.rs::actions_share_the_title_row_when_they_fit`
+  `Test: crates/sqyre-ui/src/layout/section.rs::actions_share_the_title_row_when_they_fit`
 - the one where the pane is too narrow → Add drops below the title  
-  `Test: crates/sqyre-ui/src/layout/headers.rs::actions_drop_below_the_title_when_narrow`
+  `Test: crates/sqyre-ui/src/layout/section.rs::actions_drop_below_the_title_when_narrow`
 
 ## Questions
 

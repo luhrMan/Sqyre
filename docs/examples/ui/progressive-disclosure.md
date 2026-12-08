@@ -3,7 +3,7 @@
 ## Rules
 
 - Show the beginner / common controls first.
-- Expert or rarely needed knobs live under `Advanced` (or a named feature `collapsible_section`) — collapsed by default.
+- Expert or rarely needed knobs live under `Advanced` (or a named feature group) — collapsed by default.
 - Do not nest an Advanced group inside another disclosure.
 
 ## Examples
@@ -19,4 +19,4 @@
 
 ## Implementation note (not acceptance criteria)
 
-Use `sqyre_ui::layout::advanced_section` / `tip_advanced` / `collapsible_section` — never raw `ui.collapsing` for that role.
+Use `layout::Disclosure::advanced` (or `Disclosure::new` for a named group; `tip_advanced` in the edit tip, `SettingsRows::advanced` in Settings — both build on it) — never raw `ui.collapsing` / `CollapsingHeader` for that role.

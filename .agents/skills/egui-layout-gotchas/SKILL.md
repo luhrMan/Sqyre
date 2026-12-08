@@ -44,6 +44,8 @@ Index: [`docs/examples/README.md`](../../../docs/examples/README.md). Headless t
 | `show_scroll_edge` / `show_overflow` / `show_combo_ui` / `sqyre_scroll_area` | Plain scroll; near-flush egui defaults (combos: use `show_combo_ui`, not raw `ComboBox::show_ui`) |
 | `list_selectable_row` | egui-default spacing; no outer inset; symmetric button pad for framed list selections |
 | `layout::Section` | Every section / group header; draws its own separator—see [`section-layout`](../../../docs/examples/ui/section-layout.md) |
+| `layout::card` / `wrapped_card` / `card_frame` | Every framed group (tips, forms, panels)—see [`section-layout`](../../../docs/examples/ui/section-layout.md) |
+| `layout::Disclosure` | Every collapsed group / Advanced bucket—see [`progressive-disclosure`](../../../docs/examples/ui/progressive-disclosure.md) |
 | `section_separator` / egui default `Spacing` | Spacing roles—see [`spacing-roles`](../../../docs/examples/ui/spacing-roles.md) |
 | `popup_scroll_max_height` | Cap a popup scroll without ballooning the parent |
 | `focus_nav::is_top_layer` | "May this surface take keys"—immune to lingering closed Areas |

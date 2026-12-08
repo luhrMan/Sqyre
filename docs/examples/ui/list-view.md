@@ -63,7 +63,7 @@ grouped trees (tag folders, program groups).
 - **Separators** between rows are a list option, not per-caller code. Every
   separator between list rows paints at 25% opacity (`LIST_SEPARATOR_ALPHA`).
   `Test: crates/sqyre-ui/src/layout/list_view.rs::row_separators_paint_at_25_percent_opacity`
-  `Test: crates/sqyre-ui/src/layout/sections.rs::list_item_separator_paints_accent_at_25_percent`
+  `Test: crates/sqyre-ui/src/layout/separators.rs::list_item_separator_paints_accent_at_25_percent`
 - **Ordered lists.** The command palette (ranked) and action logs (chronological,
   growing while a macro runs, thumbnail rows) are `ListView`s with a caller order.
   Log entries are rows (thumbnail, click opens the zoom view, sections are
