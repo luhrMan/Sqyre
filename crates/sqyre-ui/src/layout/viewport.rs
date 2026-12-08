@@ -98,9 +98,9 @@ pub(crate) fn clipped_child(ui: &mut egui::Ui, rect: egui::Rect, layout: egui::L
 ///
 /// `Layout::right_to_left` controls anchored at `max_rect().right()` can land
 /// past the clip when a parent clips tighter than the layout bound (scroll
-/// viewport edges, nested panes). `set_max_width` anchors at the cursor, so
-/// the bound is `clip.right - cursor.left` — call after any left-side
-/// content, immediately before the right-aligned widgets. For rows that must
+/// viewport edges, nested panes). Call it first, before any content in the
+/// row: `set_max_width` also returns the cursor to the row's left edge, so
+/// widgets added after content already placed paint over it. For rows that must
 /// also clear a floating scrollbar's overlay, see
 /// [`floating_scrollbar_overlay_width`].
 pub(crate) fn clamp_row_right_to_clip(ui: &mut egui::Ui) {

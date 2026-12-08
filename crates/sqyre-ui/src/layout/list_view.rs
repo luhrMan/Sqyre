@@ -847,6 +847,27 @@ mod tests {
         );
     }
 
+    /// A leading icon keeps its own slot: the label starts after it.
+    #[test]
+    fn row_label_starts_after_its_icon() {
+        use egui_kittest::kittest::Queryable;
+        let rows = vec![ListRow::new(1, "Alpha").icon("@").trailing("3")];
+        let mut harness = crate::widgets::test_util::harness_ui(
+            egui::vec2(300.0, 200.0),
+            |ui, _: &mut ()| {
+                ListView::<u32>::new(egui::Id::new("icon"), "rows").show(ui, &rows);
+            },
+            (),
+        );
+        harness.run();
+        let icon = harness.get_by_label("@").rect();
+        let label = harness.get_by_label("Alpha").rect();
+        assert!(
+            label.left() >= icon.right(),
+            "label {label:?} overlaps icon {icon:?}"
+        );
+    }
+
     #[test]
     fn given_order_keeps_caller_order() {
         let rows = vec![ListRow::new(1, "z"), ListRow::new(2, "a")];

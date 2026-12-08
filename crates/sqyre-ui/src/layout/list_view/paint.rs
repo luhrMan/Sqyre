@@ -71,6 +71,10 @@ pub(super) fn paint_row<K: ListKey, A>(
     row: &ListRow<K>,
     hooks: &Hooks<'_, '_, K, A>,
 ) -> Option<A> {
+    // As for group headers: trailing text and widgets stay inside the
+    // visible pane however wide the tree once was. Before the leading icon:
+    // `set_max_width` returns the cursor to the row's left edge.
+    crate::layout::clamp_row_right_to_clip(ui);
     let rect = ui.max_rect();
     // Hover-only and registered first: a click sense would steal the tree's
     // selection clicks, and later trailing widgets stay on top of it.
@@ -96,9 +100,6 @@ pub(super) fn paint_row<K: ListKey, A>(
     }
     let mut action = None;
     let mut elided = None;
-    // As for group headers: trailing text and widgets stay inside the
-    // visible pane however wide the tree once was.
-    crate::layout::clamp_row_right_to_clip(ui);
     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
         if let Some(trailing) = hooks.row_trailing {
             action = (trailing.borrow_mut())(ui, &row.key);
