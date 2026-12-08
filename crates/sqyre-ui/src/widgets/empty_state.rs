@@ -5,6 +5,7 @@
 use egui;
 
 use super::Button;
+use crate::text::Query;
 
 /// Which optional action button was clicked, if any.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -36,8 +37,8 @@ pub(crate) struct ListVacancyCopy {
 }
 
 /// Copy for an empty or filter-miss list body (`entity_plural` e.g. `"macros"`).
-pub(crate) fn list_vacancy_copy(query: &str, entity_plural: &str) -> ListVacancyCopy {
-    if query.trim().is_empty() {
+pub(crate) fn list_vacancy_copy(query: Query<'_>, entity_plural: &str) -> ListVacancyCopy {
+    if query.is_empty() {
         ListVacancyCopy {
             title: format!("No {entity_plural} yet"),
             body: "Nothing here yet — add one when you are ready.",
@@ -115,7 +116,12 @@ pub fn empty_state(
 }
 
 /// Titled empty / no-match copy inside a filtered list body (no CTAs).
-pub(crate) fn list_vacancy(ui: &mut egui::Ui, query: &str, visible: usize, entity_plural: &str) {
+pub(crate) fn list_vacancy(
+    ui: &mut egui::Ui,
+    query: Query<'_>,
+    visible: usize,
+    entity_plural: &str,
+) {
     if visible > 0 {
         return;
     }
@@ -129,18 +135,18 @@ mod tests {
 
     #[test]
     fn list_vacancy_copy_empty_vs_filter() {
-        let empty = list_vacancy_copy("", "macros");
+        let empty = list_vacancy_copy(Query::new(""), "macros");
         assert_eq!(empty.title, "No macros yet");
         assert!(!empty.body.is_empty());
 
-        let filtered = list_vacancy_copy("xyz", "programs");
+        let filtered = list_vacancy_copy(Query::new("xyz"), "programs");
         assert_eq!(filtered.title, "No matching programs");
         assert!(filtered.body.contains("clear the filter"));
     }
 
     #[test]
     fn list_vacancy_copy_trims_query() {
-        let copy = list_vacancy_copy("   ", "items");
+        let copy = list_vacancy_copy(Query::new("   "), "items");
         assert_eq!(copy.title, "No items yet");
     }
 
@@ -170,7 +176,7 @@ mod tests {
                     egui::Layout::top_down(egui::Align::Min),
                     |ui| {
                         ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
-                        list_vacancy(ui, "", 0, "atlases");
+                        list_vacancy(ui, Query::default(), 0, "atlases");
                     },
                 );
             },

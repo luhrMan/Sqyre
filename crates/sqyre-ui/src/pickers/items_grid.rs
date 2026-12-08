@@ -3,7 +3,7 @@ use super::query::query_matches_name_or_tags;
 use super::scroll::maybe_scroll_to;
 use crate::help::chrome as ht;
 use crate::icons::cache::IconCache;
-use crate::text::fuzzy_match_fold;
+use crate::text::Query;
 use egui;
 use sqyre_domain::PROGRAM_DELIMITER;
 use sqyre_persist::{CatalogView, ProgramData};
@@ -72,7 +72,7 @@ pub(crate) fn collapse_all_button(
 pub(crate) fn program_item_targets(
     pdata: &ProgramData,
     prog: &str,
-    q: &str,
+    q: Query<'_>,
     match_program: bool,
     item_sort: sqyre_domain::CatalogItemSort,
     tag_priority: &[String],
@@ -81,10 +81,8 @@ pub(crate) fn program_item_targets(
         .items
         .iter()
         .filter(|(name, item)| {
-            if q.is_empty() {
-                return true;
-            }
-            (match_program && fuzzy_match_fold(q, prog))
+            q.is_empty()
+                || (match_program && q.matches(prog))
                 || query_matches_name_or_tags(q, name, &item.tags)
         })
         .map(|(name, _)| name.clone())
@@ -200,14 +198,14 @@ pub(crate) struct ItemsGridOpts<'a> {
     pub item_menu: Option<&'a mut IconCellMenu<'a>>,
 }
 
-/// Program accordion of item icon grids filtered by `search`; see
+/// Program accordion of item icon grids filtered by `q`; see
 /// [`ItemsGridOpts`] for selection behavior. A clicked program header writes
 /// its name into `clicked_program`.
 pub(crate) fn paint_items_icon_grid(
     ui: &mut egui::Ui,
     catalog: CatalogView<'_>,
     icons: &mut IconCache,
-    search: &str,
+    q: Query<'_>,
     selected: &mut Vec<String>,
     clicked_program: &mut Option<String>,
     opts: ItemsGridOpts<'_>,
@@ -222,7 +220,6 @@ pub(crate) fn paint_items_icon_grid(
         tag_priority,
         mut item_menu,
     } = opts;
-    let q = search.trim().to_ascii_lowercase();
     let pane_w = ui.available_width();
     ui.set_max_width(pane_w);
     let mut did_scroll = false;
@@ -231,10 +228,8 @@ pub(crate) fn paint_items_icon_grid(
         let Some(pdata) = catalog.get(prog) else {
             continue;
         };
-        let targets = program_item_targets(pdata, prog, &q, true, item_sort, tag_priority);
-        let keep_empty = show_empty_programs
-            && pdata.items.is_empty()
-            && (q.is_empty() || fuzzy_match_fold(&q, prog));
+        let targets = program_item_targets(pdata, prog, q, true, item_sort, tag_priority);
+        let keep_empty = show_empty_programs && pdata.items.is_empty() && q.matches(prog);
         if targets.is_empty() && !keep_empty {
             continue;
         }
@@ -349,15 +344,15 @@ mod tests {
         let sort = sqyre_domain::CatalogItemSort::default();
         // A query matching only the program name keeps every item when the
         // caller is rendering program groups…
-        let grouped = program_item_targets(&data, "Game", "game", true, sort, &[]);
+        let grouped = program_item_targets(&data, "Game", Query::new("game"), true, sort, &[]);
         assert_eq!(grouped.len(), 2);
         // …but filters to name/tag hits in a flat single-program list.
-        let flat = program_item_targets(&data, "Game", "game", false, sort, &[]);
+        let flat = program_item_targets(&data, "Game", Query::new("game"), false, sort, &[]);
         assert!(flat.is_empty());
         // Item name and tag hits work in both modes.
-        let by_name = program_item_targets(&data, "Game", "swo", false, sort, &[]);
+        let by_name = program_item_targets(&data, "Game", Query::new("swo"), false, sort, &[]);
         assert_eq!(by_name, vec!["Game~sword"]);
-        let by_tag = program_item_targets(&data, "Game", "armor", false, sort, &[]);
+        let by_tag = program_item_targets(&data, "Game", Query::new("armor"), false, sort, &[]);
         assert_eq!(by_tag, vec!["Game~shield"]);
     }
 

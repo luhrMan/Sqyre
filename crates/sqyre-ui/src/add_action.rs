@@ -259,15 +259,11 @@ impl AddActionPicker {
         if !dismiss {
             let is_dark = ui.visuals().dark_mode;
             let templates = action_templates();
-            let q = self.filter.trim().to_ascii_lowercase();
+            let filter = self.filter.clone();
+            let q = crate::text::Query::new(&filter);
             let filtered: Vec<&ActionTemplate> = templates
                 .iter()
-                .filter(|t| {
-                    if q.is_empty() {
-                        return true;
-                    }
-                    crate::text::fuzzy_any(&q, [t.action_type.key(), t.label])
-                })
+                .filter(|t| q.matches_any([t.action_type.key(), t.label]))
                 .collect();
             let ordered = ordered_action_templates(&filtered, self.sort);
             self.selected = self.selected.min(ordered.len().saturating_sub(1));
@@ -349,7 +345,7 @@ impl AddActionPicker {
                     ui.set_max_width(list_w);
                     ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
                     if ordered.is_empty() {
-                        crate::widgets::list_vacancy(ui, &q, 0, "actions");
+                        crate::widgets::list_vacancy(ui, q, 0, "actions");
                         return;
                     }
                     let font = egui::TextStyle::Small.resolve(ui.style());

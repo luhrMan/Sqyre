@@ -159,8 +159,7 @@ pub(crate) fn paint_picker_panel(
                                 .items
                                 .iter()
                                 .filter(|(name, item)| {
-                                    q.is_empty()
-                                        || crate::text::fuzzy_match_fold(q, prog)
+                                    q.matches(prog)
                                         || query_matches_name_or_tags(q, name, &item.tags)
                                 })
                                 .count(),
@@ -289,7 +288,7 @@ pub(crate) fn paint_picker_panel(
                 egui::Id::new("macro_picker_list"),
                 "macros",
             )
-            .query(search.trim())
+            .query(crate::text::Query::new(search))
             .selected((!value.is_empty()).then(|| value.clone()))
             .keys(true)
             .scroll_to_selected(std::mem::take(scroll_to_selection))
@@ -373,7 +372,7 @@ pub(crate) fn paint_picker_panel(
                     "windows",
                 )
                 .order(crate::layout::ListOrder::Given)
-                .query(search.trim())
+                .query(crate::text::Query::new(search))
                 .selected(selected)
                 .keys(true)
                 .scroll_to_selected(std::mem::take(scroll_to_selection))

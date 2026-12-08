@@ -5,7 +5,7 @@ use crate::data_editor::EditorTab;
 use crate::editor_programs::is_editor_listed_program;
 use crate::icons::action::VectorIcon;
 use crate::model::{program_entities, CatalogEntityKind};
-use crate::text::fuzzy_match_fold;
+use crate::text::Query;
 use egui::{self, Sense};
 use sqyre_domain::{action_type_table, ActionType, Macro};
 #[cfg(test)]
@@ -191,13 +191,13 @@ impl CommandPaletteUi {
                 query_changed = search_out.changed;
                 crate::layout::section_separator(ui);
 
-                let filtered = filter_ranked(&self.query, commands);
+                let filtered = filter_ranked(Query::new(&self.query), commands);
                 if query_changed {
                     self.selected = 0;
                     self.scroll_selected = true;
                 }
                 if filtered.is_empty() {
-                    crate::widgets::list_vacancy(ui, &self.query, 0, "commands");
+                    crate::widgets::list_vacancy(ui, Query::new(&self.query), 0, "commands");
                     return;
                 }
                 let row_h = crate::layout::metrics::list_row_height(ui);
@@ -226,7 +226,7 @@ impl CommandPaletteUi {
                             "commands",
                         )
                         .order(crate::layout::ListOrder::Given)
-                        .query(&self.query)
+                        .query(Query::new(&self.query))
                         .selected(Some(selected))
                         .keys(true)
                         .scroll_to_selected(scroll)
@@ -609,8 +609,7 @@ fn action_icon(action_type: ActionType) -> CommandIcon {
 }
 
 /// Empty query keeps collect-order static commands only (no macros / catalog entities).
-pub(crate) fn filter_ranked<'a>(query: &str, items: &'a [CommandItem]) -> Vec<&'a CommandItem> {
-    let q = query.trim();
+pub(crate) fn filter_ranked<'a>(q: Query<'_>, items: &'a [CommandItem]) -> Vec<&'a CommandItem> {
     if q.is_empty() {
         return items
             .iter()
@@ -696,7 +695,7 @@ fn is_static_command(kind: &CommandKind) -> bool {
     }
 }
 
-fn best_score(query: &str, title: &str, hint: &str, keywords: &[String]) -> Option<u32> {
+fn best_score(query: Query<'_>, title: &str, hint: &str, keywords: &[String]) -> Option<u32> {
     let mut best = score_field(query, title);
     if let Some(s) = score_field(query, hint) {
         best = Some(best.map_or(s + 5, |b| b.min(s + 5)));
@@ -709,12 +708,16 @@ fn best_score(query: &str, title: &str, hint: &str, keywords: &[String]) -> Opti
     best
 }
 
-fn score_field(query: &str, haystack: &str) -> Option<u32> {
-    if !fuzzy_match_fold(query, haystack) {
+fn score_field(query: Query<'_>, haystack: &str) -> Option<u32> {
+    if !query.matches(haystack) {
         return None;
     }
     let h: String = haystack.chars().flat_map(char::to_lowercase).collect();
-    let n: String = query.chars().flat_map(char::to_lowercase).collect();
+    let n: String = query
+        .as_str()
+        .chars()
+        .flat_map(char::to_lowercase)
+        .collect();
     if h == n {
         return Some(0);
     }
@@ -772,7 +775,7 @@ mod tests {
     }
 
     fn titles(query: &str, items: &[CommandItem]) -> Vec<String> {
-        filter_ranked(query, items)
+        filter_ranked(Query::new(query), items)
             .iter()
             .map(|i| i.title.clone())
             .collect()

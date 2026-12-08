@@ -227,7 +227,8 @@ impl VariablesPanelUi {
             },
         );
         let chrome = ui.cursor().min.y - start;
-        let q = self.runtime_filter.trim().to_owned();
+        let filter = self.runtime_filter.clone();
+        let q = crate::text::Query::new(&filter);
         let rows: Vec<ListRow<String>> = snap
             .into_iter()
             .map(|(name, value)| {
@@ -236,12 +237,12 @@ impl VariablesPanelUi {
                     .trailing(value)
             })
             .collect();
-        let shown = rows.iter().filter(|r| r.matches_query(&q)).count();
+        let shown = rows.iter().filter(|r| r.matches_query(q)).count();
         let list_h = hug_height(ui, shown, max_h - chrome);
         ui.allocate_ui(egui::vec2(crate::layout::visible_width(ui), list_h), |ui| {
             ListView::<String>::new(egui::Id::new("runtime_vars"), "variables")
                 .order(ListOrder::Given)
-                .query(&q)
+                .query(q)
                 .show(ui, &rows);
         });
         chrome + list_h
@@ -373,7 +374,8 @@ impl VariablesPanelUi {
             })
             .collect();
         let editing = self.editing.as_ref().and_then(|e| e.index);
-        let q = self.declared_filter.trim().to_owned();
+        let filter = self.declared_filter.clone();
+        let q = crate::text::Query::new(&filter);
         let out = ui
             .allocate_ui(egui::vec2(list_w.max(1.0), list_h.max(1.0)), |ui| {
                 ListView::<usize, DeclaredAction>::new(
@@ -381,7 +383,7 @@ impl VariablesPanelUi {
                     "declared variables",
                 )
                 .order(ListOrder::Given)
-                .query(&q)
+                .query(q)
                 .selected(editing)
                 .row_menu(|ui, &i| {
                     if crate::widgets::menu_item(ui, "Edit", true) {
@@ -635,12 +637,10 @@ mod tests {
     #[test]
     fn runtime_filter_uses_fuzzy_subsequence() {
         let rows = [("alpha", "1"), ("beta", "two"), ("gamma", "3")];
-        let q = "apha"; // subsequence of "alpha", not a contiguous substring
+        let q = crate::text::Query::new("apha"); // subsequence of "alpha", not a contiguous substring
         let filtered: Vec<_> = rows
             .iter()
-            .filter(|(name, value)| {
-                crate::text::fuzzy_match_fold(q, name) || crate::text::fuzzy_match_fold(q, value)
-            })
+            .filter(|(name, value)| q.matches_any([name, value]))
             .map(|(name, _)| *name)
             .collect();
         assert_eq!(filtered, vec!["alpha"]);

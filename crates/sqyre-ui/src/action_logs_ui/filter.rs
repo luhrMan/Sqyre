@@ -1,5 +1,6 @@
 //! Log entry filter / section grouping helpers for the action Logs window.
 
+use crate::text::Query;
 use sqyre_ports::{ActionLogEntry, LogFind};
 
 /// Which entry kinds the filter passes.
@@ -45,18 +46,16 @@ pub(super) fn counts_text(entries: &[ActionLogEntry], visible: &[usize]) -> Stri
 }
 
 /// Filter predicate: kind toggle + fuzzy query over text / labels / finds.
-pub(super) fn entry_matches(e: &ActionLogEntry, q: &str, kinds: &KindFilter) -> bool {
+pub(super) fn entry_matches(e: &ActionLogEntry, q: Query<'_>, kinds: &KindFilter) -> bool {
     match e {
-        ActionLogEntry::Text(line) => kinds.text && crate::text::fuzzy_match_fold(q, line),
+        ActionLogEntry::Text(line) => kinds.text && q.matches(line),
         // Section headers are structure, not content — keep them whenever text
         // lines are shown so collapsed groups still label themselves.
         ActionLogEntry::Section(_) => kinds.text,
         ActionLogEntry::Finds { text, finds } => {
-            kinds.text
-                && (crate::text::fuzzy_match_fold(q, text)
-                    || finds.iter().any(|f| find_matches(f, q)))
+            kinds.text && (q.matches(text) || finds.iter().any(|f| find_matches(f, q)))
         }
-        ActionLogEntry::Image(img) => kinds.images && crate::text::fuzzy_match_fold(q, &img.label),
+        ActionLogEntry::Image(img) => kinds.images && q.matches(&img.label),
         ActionLogEntry::ItemPipeline {
             title,
             summary,
@@ -65,19 +64,16 @@ pub(super) fn entry_matches(e: &ActionLogEntry, q: &str, kinds: &KindFilter) -> 
             ..
         } => {
             kinds.items
-                && (crate::text::fuzzy_any(q, [title, summary])
-                    || crate::text::fuzzy_any(q, details)
+                && (q.matches_any([title, summary])
+                    || q.matches_any(details)
                     || finds.iter().any(|f| find_matches(f, q)))
         }
     }
 }
 
 /// Fuzzy-match a find's label and detail (e.g. OCR text found inside the box).
-pub(super) fn find_matches(f: &LogFind, q: &str) -> bool {
-    crate::text::fuzzy_any(
-        q,
-        std::iter::once(f.label.as_str()).chain(f.detail.as_deref()),
-    )
+pub(super) fn find_matches(f: &LogFind, q: Query<'_>) -> bool {
+    q.matches_any(std::iter::once(f.label.as_str()).chain(f.detail.as_deref()))
 }
 
 /// One run of filtered entries under a section header — `label: None` is the
@@ -116,7 +112,11 @@ pub(super) fn section_chunks<'a>(
 }
 
 /// Entry indices of visible item pipelines (respects the active filter).
-pub(super) fn item_indices(entries: &[ActionLogEntry], q: &str, kinds: &KindFilter) -> Vec<usize> {
+pub(super) fn item_indices(
+    entries: &[ActionLogEntry],
+    q: Query<'_>,
+    kinds: &KindFilter,
+) -> Vec<usize> {
     entries
         .iter()
         .enumerate()
@@ -128,6 +128,7 @@ pub(super) fn item_indices(entries: &[ActionLogEntry], q: &str, kinds: &KindFilt
 #[cfg(test)]
 mod tests {
     use super::{entry_matches, item_indices, section_chunks, KindFilter};
+    use crate::text::Query;
     use sqyre_ports::{ActionLogEntry, LogFind, LogImage};
 
     fn solid(label: &str) -> LogImage {
@@ -160,15 +161,15 @@ mod tests {
         let image = ActionLogEntry::Image(solid("cap"));
         let item = pipeline("Item");
         let k = kinds();
-        assert!(entry_matches(&text, "", &k));
-        assert!(entry_matches(&image, "", &k));
-        assert!(entry_matches(&item, "", &k));
+        assert!(entry_matches(&text, Query::new(""), &k));
+        assert!(entry_matches(&image, Query::new(""), &k));
+        assert!(entry_matches(&item, Query::new(""), &k));
         let mut only_text = k;
         only_text.images = false;
         only_text.items = false;
-        assert!(entry_matches(&text, "", &only_text));
-        assert!(!entry_matches(&image, "", &only_text));
-        assert!(!entry_matches(&item, "", &only_text));
+        assert!(entry_matches(&text, Query::new(""), &only_text));
+        assert!(!entry_matches(&image, Query::new(""), &only_text));
+        assert!(!entry_matches(&item, Query::new(""), &only_text));
     }
 
     #[test]
@@ -183,14 +184,26 @@ mod tests {
             }],
         };
         let k = kinds();
-        assert!(entry_matches(&finds, "submit", &k), "find label searched");
-        assert!(entry_matches(&finds, "ocr", &k), "text searched");
-        assert!(!entry_matches(&finds, "zzzz", &k));
+        assert!(
+            entry_matches(&finds, Query::new("submit"), &k),
+            "find label searched"
+        );
+        assert!(
+            entry_matches(&finds, Query::new("ocr"), &k),
+            "text searched"
+        );
+        assert!(!entry_matches(&finds, Query::new("zzzz"), &k));
         let item = pipeline("Sword");
-        assert!(entry_matches(&item, "detail-line", &k), "details searched");
-        assert!(entry_matches(&item, "find", &k), "find labels searched");
+        assert!(
+            entry_matches(&item, Query::new("detail-line"), &k),
+            "details searched"
+        );
+        assert!(
+            entry_matches(&item, Query::new("find"), &k),
+            "find labels searched"
+        );
         let img = ActionLogEntry::Image(solid("Where found"));
-        assert!(entry_matches(&img, "where", &k));
+        assert!(entry_matches(&img, Query::new("where"), &k));
     }
 
     #[test]
@@ -202,8 +215,8 @@ mod tests {
             pipeline("Potion"),
         ];
         let k = kinds();
-        assert_eq!(item_indices(&entries, "", &k), vec![1, 3]);
-        assert_eq!(item_indices(&entries, "sword", &k), vec![1]);
+        assert_eq!(item_indices(&entries, Query::new(""), &k), vec![1, 3]);
+        assert_eq!(item_indices(&entries, Query::new("sword"), &k), vec![1]);
     }
 
     #[test]

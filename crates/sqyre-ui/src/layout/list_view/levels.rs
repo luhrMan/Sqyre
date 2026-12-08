@@ -19,13 +19,11 @@ pub(super) struct Group {
 
 pub(super) fn build_level<K>(
     rows: &[ListRow<K>],
-    q: &str,
+    q: crate::text::Query<'_>,
     order: ListOrder,
     declared: &[String],
 ) -> Level {
-    let group_hit = |path: Option<&str>| {
-        path.is_some_and(|p| !p.is_empty() && crate::text::fuzzy_match_fold(q, p))
-    };
+    let group_hit = |path: Option<&str>| path.is_some_and(|p| !p.is_empty() && q.matches(p));
     let mut idx: Vec<usize> = (0..rows.len())
         .filter(|&i| rows[i].matches(q) || group_hit(rows[i].group.as_deref()))
         .collect();

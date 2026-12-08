@@ -265,7 +265,7 @@ impl RunPromptHost {
                                         ui,
                                         paint.catalog,
                                         paint.icons,
-                                        &active.search,
+                                        crate::text::Query::new(&active.search),
                                         staged,
                                         &mut header_click,
                                         ItemsGridOpts {
@@ -344,7 +344,7 @@ fn paint_atlas_list(
             );
         }
     }
-    let q = search.trim();
+    let q = crate::text::Query::new(search);
     let shown =
         rows.iter().filter(|r| r.matches_query(q)).count() + catalog.program_names().count();
     let row_h = crate::layout::RowSize::Compact.height(ui);

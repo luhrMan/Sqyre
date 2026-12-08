@@ -216,11 +216,12 @@ impl DataEditor {
         let grouped =
             matches!(self.nav.search_scope, SearchScope::AllPrograms) && tab != EditorTab::Programs;
         // The header query filters only while its field is expanded.
-        let q = if self.nav.search_open {
+        let search = if self.nav.search_open {
             self.nav.search.clone()
         } else {
             String::new()
         };
+        let q = crate::text::Query::new(&search);
         let ctx = ui.ctx().clone();
         let mut program_icons: HashMap<String, egui::TextureId> = HashMap::new();
         let mut icon_of = |icons: &mut IconCache, prog: &str| {
@@ -329,7 +330,7 @@ impl DataEditor {
         let mut list =
             crate::layout::ListView::<RowKey, RowAction>::new(list_id(tab), tab_noun(tab))
                 .order(crate::layout::ListOrder::Given)
-                .query(&q)
+                .query(q)
                 .selected(selected)
                 .groups(declared)
                 .select_groups(true)

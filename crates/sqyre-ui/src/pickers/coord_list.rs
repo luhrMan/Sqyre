@@ -122,7 +122,7 @@ pub(crate) fn paint_coord_ref_list(
             .available_height()
             .max(crate::layout::metrics::MIN_SCROLL_BODY_H),
         CoordListHeight::Rows(max) => {
-            let q = search.trim();
+            let q = crate::text::Query::new(search);
             let shown = rows.iter().filter(|r| r.matches_query(q)).count() + program_icons.len();
             shown.clamp(1, max) as f32 * crate::layout::RowSize::Compact.height(ui)
         }
@@ -131,7 +131,7 @@ pub(crate) fn paint_coord_ref_list(
     let out = ui
         .allocate_ui(egui::vec2(ui.available_width(), list_h), |ui| {
             ListView::<String, (String, String, i32, i32)>::new(coord_list_id(kind), entity_plural)
-                .query(search.trim())
+                .query(crate::text::Query::new(search))
                 .selected(selected)
                 // Arrow keys only when the list owns the host (a prompt's
                 // text answers below must keep their keys).

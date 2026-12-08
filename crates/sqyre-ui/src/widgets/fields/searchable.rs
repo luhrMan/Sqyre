@@ -2,7 +2,7 @@
 use super::FieldLabel;
 use crate::help;
 use crate::text::elide::{combo_text_elided, text_hover_if};
-use crate::text::fuzzy_match_fold;
+use crate::text::Query;
 use egui;
 use std::hash::Hash;
 
@@ -387,12 +387,12 @@ fn paint_searchable_combo_menu(
 
     crate::layout::section_separator(ui);
 
-    let q = search.trim().to_ascii_lowercase();
+    let q = Query::new(&search);
     let mut any = false;
     let mut changed = false;
 
     if let Some(label) = none_label {
-        if q.is_empty() || fuzzy_match_fold(&q, label) {
+        if q.matches(label) {
             any = true;
             if ui.selectable_value(value, String::new(), label).clicked() {
                 changed = true;
@@ -402,7 +402,7 @@ fn paint_searchable_combo_menu(
     }
 
     if let Some(custom) = orphan {
-        if q.is_empty() || fuzzy_match_fold(&q, custom) {
+        if q.matches(custom) {
             any = true;
             let resp = paint_combo_option(ui, value, custom, custom, option_icon);
             if let Some(cb) = on_option_hover.as_mut() {
@@ -416,7 +416,7 @@ fn paint_searchable_combo_menu(
     }
 
     for opt in options {
-        if !q.is_empty() && !fuzzy_match_fold(&q, opt) {
+        if !q.matches(opt) {
             continue;
         }
         any = true;
@@ -436,7 +436,7 @@ fn paint_searchable_combo_menu(
 
     if !any {
         // Combo-inline: title only (full list_vacancy chrome is too tall in popups).
-        let copy = crate::widgets::list_vacancy_copy(&q, "options");
+        let copy = crate::widgets::list_vacancy_copy(q, "options");
         ui.weak(copy.title);
     }
     changed

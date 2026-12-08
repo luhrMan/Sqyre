@@ -378,7 +378,7 @@ impl DataEditor {
         help::tip(ui.weak("Live mask preview"), help::DE_MASK_ITEMS);
 
         let Some(prog) = self.nav.selected_program.as_deref() else {
-            crate::widgets::list_vacancy(ui, "", 0, "items");
+            crate::widgets::list_vacancy(ui, crate::text::Query::default(), 0, "items");
             return;
         };
         let mask_name = self.nav.selected_entity.as_deref().unwrap_or("");
@@ -404,7 +404,7 @@ impl DataEditor {
                 MaskItemsFilter::AllItems => "items",
                 MaskItemsFilter::UsingThisMask => "items using this mask",
             };
-            crate::widgets::list_vacancy(ui, "", 0, entity);
+            crate::widgets::list_vacancy(ui, crate::text::Query::default(), 0, entity);
             return;
         }
 

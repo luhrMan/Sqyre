@@ -61,11 +61,11 @@ pub(crate) fn tag_completion_options(
     already: &[String],
     all_tags: &[String],
 ) -> Vec<String> {
-    let q = search.trim();
+    let q = crate::text::Query::new(search);
     all_tags
         .iter()
         .filter(|t| !already.iter().any(|c| c == *t))
-        .filter(|t| crate::text::fuzzy_match_fold(q, t))
+        .filter(|t| q.matches(t))
         .cloned()
         .collect()
 }
@@ -140,7 +140,7 @@ pub(crate) fn tag_completion_options_signed(
     already: &[String],
     all_tags: &[String],
 ) -> Vec<String> {
-    let q = search.trim();
+    let q = crate::text::Query::new(search);
     let already_names: Vec<String> = already
         .iter()
         .filter_map(|t| tag_filter_bare_name(t))
@@ -148,7 +148,7 @@ pub(crate) fn tag_completion_options_signed(
     all_tags
         .iter()
         .filter(|t| !already_names.iter().any(|c| c == *t))
-        .filter(|t| crate::text::fuzzy_match_fold(q, t))
+        .filter(|t| q.matches(t))
         .cloned()
         .collect()
 }

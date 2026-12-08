@@ -623,10 +623,7 @@ fn yaml_quote_if_needed(s: &str) -> String {
 }
 
 fn suggestions_for_context(ctx: &YamlContext, runtime: &[Suggestion]) -> Vec<Suggestion> {
-    let q = ctx
-        .query
-        .trim_start_matches(['"', '\''])
-        .to_ascii_lowercase();
+    let q = crate::text::Query::new(ctx.query.trim_start_matches(['"', '\'']));
     let of_kind = |kind: SuggestionKind| {
         runtime
             .iter()
@@ -660,9 +657,7 @@ fn suggestions_for_context(ctx: &YamlContext, runtime: &[Suggestion]) -> Vec<Sug
             })
             .collect(),
     };
-    if !q.is_empty() {
-        out.retain(|s| crate::text::fuzzy_match_fold(&q, &s.label));
-    }
+    out.retain(|s| q.matches(&s.label));
     out.truncate(AC_LIMIT);
     out
 }

@@ -2,6 +2,7 @@
 
 use crate::help::chrome as ht;
 use crate::host::file_pick::PickPurpose;
+use crate::text::Query;
 use crate::widgets::status_banner::StatusBanner;
 use egui;
 use sqyre_domain::Macro;
@@ -107,7 +108,7 @@ impl SettingsSection {
         self.entry().2
     }
 
-    fn visible(self, q: &str, avail: Avail) -> bool {
+    fn visible(self, q: Query<'_>, avail: Avail) -> bool {
         match self {
             Self::Permissions if !avail.permissions => false,
             Self::Appearance => {
@@ -305,9 +306,9 @@ impl SettingsUi {
     }
 
     fn visible_sections(&self) -> Vec<SettingsSection> {
-        let q = self.search.trim().to_ascii_lowercase();
+        let q = Query::new(&self.search);
         SettingsSection::all()
-            .filter(|s| s.visible(&q, self.avail))
+            .filter(|s| s.visible(q, self.avail))
             .collect()
     }
 
@@ -351,7 +352,8 @@ impl SettingsUi {
     /// is the shell's Permissions section, if this build has one.
     pub fn paint_nav(&mut self, ui: &mut egui::Ui, permissions: Option<&dyn PermissionsSection>) {
         self.refresh_avail(permissions.is_some());
-        let q = self.search.trim().to_ascii_lowercase();
+        let search = self.search.clone();
+        let q = Query::new(&search);
         self.retarget_active();
         let permissions_missing = permissions.is_some_and(|p| p.has_missing());
         let rows: Vec<_> = SettingsSection::all()
@@ -360,7 +362,7 @@ impl SettingsUi {
                 let warn = permissions_missing && section.is_permissions();
                 let row = crate::layout::ListRow::new(section, section.label())
                     .icon(egui_phosphor::regular::CIRCLE)
-                    .matched(section.visible(&q, self.avail))
+                    .matched(section.visible(q, self.avail))
                     .badge(warn.then_some(crate::widgets::Severity::Warn));
                 if warn {
                     row.hover("A permission is missing.")
@@ -378,7 +380,7 @@ impl SettingsUi {
             "settings",
             &rows,
             &mut self.active_section,
-            &q,
+            q,
             keys,
         );
     }
@@ -388,7 +390,7 @@ impl SettingsUi {
         &mut self,
         section: SettingsSection,
         ui: &mut egui::Ui,
-        q: &'q str,
+        q: Query<'q>,
         data: &mut SettingsData<'_>,
         services: SettingsServices<'_>,
     ) -> SettingsRows<'q> {
@@ -436,18 +438,19 @@ impl SettingsUi {
             crate::layout::PageExit::Stay
         };
 
-        let q = self.search.trim().to_ascii_lowercase();
+        let search = self.search.clone();
+        let q = Query::new(&search);
         let visible_sections = self.retarget_active();
 
         crate::layout::page_body(ui, "user_settings_content", |ui| {
             if visible_sections.is_empty() {
-                crate::widgets::list_vacancy(ui, &q, 0, "settings");
+                crate::widgets::list_vacancy(ui, q, 0, "settings");
                 return;
             }
             let section = self.active_section;
             ui.strong(section.label());
             crate::layout::section_separator(ui);
-            self.draw_section(section, ui, &q, data, services);
+            self.draw_section(section, ui, q, data, services);
         });
         exit
     }
@@ -468,13 +471,16 @@ mod tests {
 
     /// `row` of `section` shows for query `q` with every feature on.
     fn row_shows(q: &str, section: &SettingSection, row: &rows::SettingRow) -> bool {
-        SettingsRows::new(q, section, SettingsFeatures::all()).visible(row)
+        SettingsRows::new(Query::new(q), section, SettingsFeatures::all()).visible(row)
     }
 
     #[test]
     fn empty_query_shows_every_section() {
         for section in SettingsSection::all() {
-            assert!(section.visible("", all_avail()), "{section:?}");
+            assert!(
+                section.visible(Query::default(), all_avail()),
+                "{section:?}"
+            );
         }
     }
 
@@ -500,16 +506,19 @@ mod tests {
 
     #[test]
     fn volume_matches_sound_not_general() {
-        assert!(SettingsSection::Sound.visible("volume", all_avail()));
-        assert!(!SettingsSection::General.visible("volume", all_avail()));
+        assert!(SettingsSection::Sound.visible(Query::new("volume"), all_avail()));
+        assert!(!SettingsSection::General.visible(Query::new("volume"), all_avail()));
         assert!(row_shows("volume", &SOUND_SECTION, &SETTING_SOUND_VOLUME));
         assert!(!row_shows("volume", &SOUND_SECTION, &SETTING_FINISH_SOUND));
     }
 
     #[test]
     fn detection_matches_appearance_color_row() {
-        assert!(SettingsSection::Appearance.visible("detection", all_avail()));
-        assert!(action_color_label_matches("detection", "Detection"));
+        assert!(SettingsSection::Appearance.visible(Query::new("detection"), all_avail()));
+        assert!(action_color_label_matches(
+            Query::new("detection"),
+            "Detection"
+        ));
         assert!(!row_shows(
             "detection",
             &APPEARANCE_SECTION,
@@ -519,7 +528,7 @@ mod tests {
 
     #[test]
     fn borderless_matches_os_title_bar_setting() {
-        assert!(SettingsSection::Appearance.visible("borderless", all_avail()));
+        assert!(SettingsSection::Appearance.visible(Query::new("borderless"), all_avail()));
         for q in ["borderless", "title bar"] {
             assert!(row_shows(
                 q,
@@ -537,8 +546,8 @@ mod tests {
 
     #[test]
     fn image_search_matches_macros_not_general() {
-        assert!(SettingsSection::Macros.visible("image search", all_avail()));
-        assert!(!SettingsSection::General.visible("image search", all_avail()));
+        assert!(SettingsSection::Macros.visible(Query::new("image search"), all_avail()));
+        assert!(!SettingsSection::General.visible(Query::new("image search"), all_avail()));
     }
 
     /// A row the build cannot show does not pull its section into search.
@@ -548,15 +557,15 @@ mod tests {
             features: SettingsFeatures::default(),
             permissions: true,
         };
-        assert!(SettingsSection::General.visible("autostart", all_avail()));
-        assert!(!SettingsSection::General.visible("autostart", none));
-        assert!(!SettingsSection::Macros.visible("mouse position", none));
+        assert!(SettingsSection::General.visible(Query::new("autostart"), all_avail()));
+        assert!(!SettingsSection::General.visible(Query::new("autostart"), none));
+        assert!(!SettingsSection::Macros.visible(Query::new("mouse position"), none));
     }
 
     /// The backups folder is its own row: searching for it shows it.
     #[test]
     fn backup_folder_search_shows_backup_folder_row() {
-        assert!(SettingsSection::Data.visible("destination", all_avail()));
+        assert!(SettingsSection::Data.visible(Query::new("destination"), all_avail()));
         assert!(row_shows("destination", &DATA_SECTION, &SETTING_BACKUP_DIR));
         assert!(!row_shows("destination", &DATA_SECTION, &DATA_BACKUP));
     }
@@ -656,7 +665,7 @@ mod tests {
                     |ui| {
                         let (mut data, services) = fixture.parts();
                         shown = settings
-                            .draw_section(section, ui, "", &mut data, services)
+                            .draw_section(section, ui, Query::default(), &mut data, services)
                             .shown;
                     },
                 );
@@ -766,7 +775,11 @@ mod tests {
 
     #[test]
     fn subsection_title_reveals_its_settings() {
-        let mut rows = SettingsRows::new("playback", &MACROS_SECTION, SettingsFeatures::all());
+        let mut rows = SettingsRows::new(
+            Query::new("playback"),
+            &MACROS_SECTION,
+            SettingsFeatures::all(),
+        );
         let mut depth = false;
         let mut variant = false;
         rows.group(&SUBSECTION_PLAYBACK, |rows| {

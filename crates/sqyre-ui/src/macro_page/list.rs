@@ -312,13 +312,13 @@ impl MacroListPanel {
                 ui.ctx()
                     .memory_mut(|m| m.surrender_focus(macro_list_search_id()));
             }
-            let filter = self.filter.trim().to_string();
+            let filter = self.filter.clone();
             let tag_icons = program_tag_icons(ui.ctx(), cx.catalog, cx.icons);
             let rows = macro_rows(cx.macros);
             let selected = (cx.selected < cx.macros.len()).then_some(cx.selected);
             let filters = cx.hotkey_tag_filters;
             let out = ListView::<usize, RowAction>::new(macro_list_id(), "macros")
-                .query(&filter)
+                .query(crate::text::Query::new(&filter))
                 .selected(selected)
                 .keys(search_focused)
                 .groups_open(false)

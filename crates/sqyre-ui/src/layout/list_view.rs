@@ -6,6 +6,7 @@
 //! context menus, and the empty state. Behavior: `docs/examples/ui/list-view.md`.
 
 use super::list_nav::{step_key, ListNav};
+use crate::text::Query;
 use std::cell::RefCell;
 use std::hash::Hash;
 
@@ -167,18 +168,16 @@ impl<K> ListRow<K> {
 
     /// Whether this row passes the filter `q` on its own (label, keywords,
     /// or caller match; group-path hits aside).
-    pub(crate) fn matches_query(&self, q: &str) -> bool {
+    pub(crate) fn matches_query(&self, q: Query<'_>) -> bool {
         self.matches(q)
     }
 
-    fn matches(&self, q: &str) -> bool {
+    fn matches(&self, q: Query<'_>) -> bool {
         if q.is_empty() {
             return true;
         }
-        self.matched.unwrap_or_else(|| {
-            crate::text::fuzzy_match_fold(q, &self.label)
-                || crate::text::fuzzy_any(q, &self.keywords)
-        })
+        self.matched
+            .unwrap_or_else(|| q.matches(&self.label) || q.matches_any(&self.keywords))
     }
 }
 
@@ -212,7 +211,7 @@ pub(crate) struct ListView<'a, K, A = ()> {
     id: egui::Id,
     size: RowSize,
     order: ListOrder,
-    query: &'a str,
+    query: Query<'a>,
     noun: &'a str,
     selected: Option<K>,
     keys: bool,
@@ -244,7 +243,7 @@ pub(crate) fn section_nav<K: ListKey>(
     noun: &str,
     rows: &[ListRow<K>],
     active: &mut K,
-    query: &str,
+    query: Query<'_>,
     keys: bool,
 ) -> bool {
     let out = ListView::<K>::new(id, noun)
@@ -269,7 +268,7 @@ impl<'a, K: ListKey, A> ListView<'a, K, A> {
             id,
             size: RowSize::Compact,
             order: ListOrder::ByLabel,
-            query: "",
+            query: Query::default(),
             noun,
             selected: None,
             keys: false,
@@ -378,7 +377,7 @@ impl<'a, K: ListKey, A> ListView<'a, K, A> {
     }
 
     /// Active filter text (typed into the panel's top-bar search field).
-    pub fn query(mut self, query: &'a str) -> Self {
+    pub fn query(mut self, query: Query<'a>) -> Self {
         self.query = query;
         self
     }
@@ -440,7 +439,7 @@ impl<'a, K: ListKey, A> ListView<'a, K, A> {
     }
 
     pub fn show(mut self, ui: &mut egui::Ui, rows: &[ListRow<K>]) -> ListResponse<K, A> {
-        let q = self.query.trim();
+        let q = self.query;
         let mut level = build_level(rows, q, self.order, &self.declared_groups);
         if let Some(label) = self.ungrouped {
             if !level.rows.is_empty() {
@@ -775,7 +774,7 @@ mod tests {
     #[test]
     fn groups_nest_and_sort_before_rows() {
         let rows = rows();
-        let level = build_level(&rows, "", ListOrder::ByLabel, &[]);
+        let level = build_level(&rows, Query::new(""), ListOrder::ByLabel, &[]);
         assert_eq!(
             keys(&level, &rows),
             vec![
@@ -792,16 +791,16 @@ mod tests {
     #[test]
     fn given_order_keeps_caller_order() {
         let rows = vec![ListRow::new(1, "z"), ListRow::new(2, "a")];
-        let level = build_level(&rows, "", ListOrder::Given, &[]);
+        let level = build_level(&rows, Query::new(""), ListOrder::Given, &[]);
         assert_eq!(keys(&level, &rows), vec![row(1), row(2)]);
     }
 
     #[test]
     fn filter_hides_empty_groups_and_matches_keywords() {
         let rows = rows();
-        let level = build_level(&rows, "hidden", ListOrder::ByLabel, &[]);
+        let level = build_level(&rows, Query::new("hidden"), ListOrder::ByLabel, &[]);
         assert_eq!(keys(&level, &rows), vec![row(4)]);
-        let level = build_level(&rows, "alp", ListOrder::ByLabel, &[]);
+        let level = build_level(&rows, Query::new("alp"), ListOrder::ByLabel, &[]);
         assert_eq!(
             keys(&level, &rows),
             vec![
@@ -815,7 +814,7 @@ mod tests {
     #[test]
     fn group_name_match_reveals_all_its_rows() {
         let rows = rows();
-        let level = build_level(&rows, "too", ListOrder::ByLabel, &[]);
+        let level = build_level(&rows, Query::new("too"), ListOrder::ByLabel, &[]);
         assert_eq!(
             keys(&level, &rows),
             vec![
@@ -831,7 +830,7 @@ mod tests {
     fn declared_groups_show_empty_and_filter_by_path() {
         let rows = vec![ListRow::new(1, "pt").group("Beta")];
         let declared = vec!["Alpha".to_owned(), "Beta".to_owned()];
-        let level = build_level(&rows, "", ListOrder::Given, &declared);
+        let level = build_level(&rows, Query::new(""), ListOrder::Given, &declared);
         assert_eq!(
             keys(&level, &rows),
             vec![
@@ -840,7 +839,7 @@ mod tests {
                 row(1)
             ]
         );
-        let level = build_level(&rows, "alp", ListOrder::Given, &declared);
+        let level = build_level(&rows, Query::new("alp"), ListOrder::Given, &declared);
         assert_eq!(keys(&level, &rows), vec![Node::Group("Alpha".into())]);
     }
 
@@ -879,7 +878,7 @@ mod tests {
             ListRow::new(1, "multi").group("b"),
             ListRow::new(2, "next").group("b"),
         ];
-        let level = build_level(&rows, "", ListOrder::ByLabel, &[]);
+        let level = build_level(&rows, Query::new(""), ListOrder::ByLabel, &[]);
         let order = level.visible_order(&rows, &|_| true);
         assert!(order.contains(&Node::Row("a".into(), 1)));
         assert!(order.contains(&Node::Row("b".into(), 1)));
@@ -921,14 +920,14 @@ mod tests {
             ListRow::new(1, "alpha").matched(false),
             ListRow::new(2, "zzz").matched(true),
         ];
-        let level = build_level(&rows, "alpha", ListOrder::Given, &[]);
+        let level = build_level(&rows, Query::new("alpha"), ListOrder::Given, &[]);
         assert_eq!(keys(&level, &rows), vec![row(2)]);
     }
 
     #[test]
     fn closed_group_hides_its_rows_from_visible_order() {
         let rows = rows();
-        let level = build_level(&rows, "", ListOrder::ByLabel, &[]);
+        let level = build_level(&rows, Query::new(""), ListOrder::ByLabel, &[]);
         let out = strip(level.visible_order(&rows, &|p| p != "tools"));
         assert_eq!(out, vec![Node::Group("tools".into()), row(4), row(3)]);
     }
@@ -976,7 +975,7 @@ mod tests {
         let mut output = ctx.run_ui(raw, |ui| {
             out = Some(
                 ListView::new(egui::Id::new("test_list"), "things")
-                    .query(q)
+                    .query(Query::new(q))
                     .selected(selected)
                     .keys(true)
                     .show(ui, rows),

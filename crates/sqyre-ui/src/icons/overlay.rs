@@ -349,10 +349,10 @@ pub(crate) fn show_icon_picker_grid(
         },
     );
 
-    let query = search.trim();
+    let query = crate::text::Query::new(search);
     let icons: Vec<&OverlayIcon> = catalog()
         .iter()
-        .filter(|i| crate::text::fuzzy_any(query, [i.id, i.label]))
+        .filter(|i| query.matches_any([i.id, i.label]))
         .collect();
 
     ui.weak(format!("{} icons", icons.len()));

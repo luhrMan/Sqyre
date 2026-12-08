@@ -275,7 +275,7 @@ impl DataEditor {
             "tabs",
             &rows,
             &mut next,
-            "",
+            crate::text::Query::default(),
             false,
         ) {
             self.switch_tab(next, CatalogView::new(catalog), settings);

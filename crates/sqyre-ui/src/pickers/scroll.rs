@@ -1,3 +1,4 @@
+use crate::text::Query;
 use egui;
 
 /// Default search hint for popup pickers.
@@ -66,14 +67,14 @@ impl PickerScrollOpts<'_> {
 /// Prefer it over hand-rolled `search_field` + `show_dialog_scroll` pairs.
 ///
 /// No separator under the search bar — pickers stay flush (point / items / macros
-/// share this chrome). `body` receives the lowercase trimmed query.
+/// share this chrome). `body` receives the [`Query`].
 ///
 /// Scroll height is measured after the search row so the pane fits remaining space.
 pub(crate) fn picker_searchable_scroll(
     ui: &mut egui::Ui,
     search: &mut String,
     mut opts: PickerScrollOpts<'_>,
-    mut body: impl FnMut(&mut egui::Ui, &str),
+    mut body: impl FnMut(&mut egui::Ui, Query<'_>),
 ) {
     // Run trailing / below-search in a scope so their borrows end before `body`
     // (body often needs the same locals, e.g. data-editor tag priority).
@@ -102,7 +103,7 @@ pub(crate) fn picker_searchable_scroll(
             });
         }
     }
-    let q = search.trim().to_ascii_lowercase();
+    let q = Query::new(search);
     // Fixed panes use remaining height. Dialogs that pass `use_visible_cap`
     // (or a real footer) cap to the visible window instead.
     let max_h = if let Some(h) = opts.max_height {
@@ -143,7 +144,7 @@ pub(crate) fn picker_searchable_scroll(
                     .layout(*ui.layout()),
             );
             body_ui.set_clip_rect(ui.clip_rect());
-            body(&mut body_ui, &q);
+            body(&mut body_ui, q);
             ui.advance_cursor_after_rect(body_ui.min_rect());
         },
     );

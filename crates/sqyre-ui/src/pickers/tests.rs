@@ -2,6 +2,7 @@ use super::icon_grid::{adaptive_icon_cell, grid_column_count_for_width, item_too
 use super::items_grid::{sort_by_display_name, toggle_select_all_filtered};
 use super::query::query_matches_name_or_tags;
 use super::types::{EDIT_CELL, EDIT_CELL_MAX, EDIT_GAP, GRID_CELL, GRID_GAP};
+use crate::text::Query;
 use sqyre_persist::{CatalogView, ProgramCatalog, ProgramData, ProgramItem};
 use std::collections::BTreeMap;
 
@@ -33,29 +34,65 @@ fn toggle_select_all_adds_then_clears_filtered() {
 
 #[test]
 fn empty_query_matches_anything() {
-    assert!(query_matches_name_or_tags("", "Potion", &[]));
-    assert!(query_matches_name_or_tags("", "x", &["healing".into()]));
+    assert!(query_matches_name_or_tags(Query::new(""), "Potion", &[]));
+    assert!(query_matches_name_or_tags(
+        Query::new(""),
+        "x",
+        &["healing".into()]
+    ));
 }
 
 #[test]
 fn matches_name_substring() {
-    assert!(query_matches_name_or_tags("pot", "HealthPotion", &[]));
-    assert!(!query_matches_name_or_tags("sword", "HealthPotion", &[]));
+    assert!(query_matches_name_or_tags(
+        Query::new("pot"),
+        "HealthPotion",
+        &[]
+    ));
+    assert!(!query_matches_name_or_tags(
+        Query::new("sword"),
+        "HealthPotion",
+        &[]
+    ));
 }
 
 #[test]
 fn matches_name_fuzzy_subsequence() {
-    assert!(query_matches_name_or_tags("hlt", "HealthPotion", &[]));
-    assert!(query_matches_name_or_tags("HPT", "HealthPotion", &[]));
-    assert!(!query_matches_name_or_tags("thl", "HealthPotion", &[])); // wrong order
+    assert!(query_matches_name_or_tags(
+        Query::new("hlt"),
+        "HealthPotion",
+        &[]
+    ));
+    assert!(query_matches_name_or_tags(
+        Query::new("HPT"),
+        "HealthPotion",
+        &[]
+    ));
+    assert!(!query_matches_name_or_tags(
+        Query::new("thl"),
+        "HealthPotion",
+        &[]
+    )); // wrong order
 }
 
 #[test]
 fn matches_tag_substring() {
     let tags = vec!["consumable".into(), "healing".into()];
-    assert!(query_matches_name_or_tags("heal", "Minor Flask", &tags));
-    assert!(query_matches_name_or_tags("CONSUM", "Minor Flask", &tags));
-    assert!(!query_matches_name_or_tags("weapon", "Minor Flask", &tags));
+    assert!(query_matches_name_or_tags(
+        Query::new("heal"),
+        "Minor Flask",
+        &tags
+    ));
+    assert!(query_matches_name_or_tags(
+        Query::new("CONSUM"),
+        "Minor Flask",
+        &tags
+    ));
+    assert!(!query_matches_name_or_tags(
+        Query::new("weapon"),
+        "Minor Flask",
+        &tags
+    ));
 }
 
 #[test]

@@ -177,11 +177,11 @@ pub fn show_logs_window(
         state.generation = state.generation.wrapping_add(1);
     }
     state.last_len = entries.len();
-    let q = state.search.trim().to_string();
+    let q = crate::text::Query::new(&state.search);
     let visible: Vec<usize> = (0..entries.len())
-        .filter(|&i| entry_matches(&entries[i], &q, &state.kinds))
+        .filter(|&i| entry_matches(&entries[i], q, &state.kinds))
         .collect();
-    let items = item_indices(&entries, &q, &state.kinds);
+    let items = item_indices(&entries, q, &state.kinds);
 
     // Drop snapshot indices whose entries rotated out of the (capped) log.
     if let Some(sel) = state.selected_item {
@@ -426,7 +426,7 @@ fn show_list(
         action_id, entries, ..
     } = view;
     if visible.is_empty() {
-        crate::widgets::list_vacancy(ui, &state.search, 0, "entries");
+        crate::widgets::list_vacancy(ui, crate::text::Query::new(&state.search), 0, "entries");
         return;
     }
     let chunks = section_chunks(entries, visible);

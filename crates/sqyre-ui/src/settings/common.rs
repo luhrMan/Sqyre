@@ -1,6 +1,6 @@
 //! Shared Settings UI helpers and search keywords.
 
-pub(crate) use super::rows::{query_matches, settings_section, SettingSection, SettingsRows};
+pub(crate) use super::rows::{settings_section, SettingSection, SettingsRows};
 use egui;
 use std::path::PathBuf;
 
@@ -119,8 +119,8 @@ settings_section! {
 }
 
 /// Appearance also matches action-color category labels ("Detection", …).
-pub(crate) fn action_color_label_matches(q: &str, label: &str) -> bool {
-    !q.is_empty() && query_matches(q, &[label])
+pub(crate) fn action_color_label_matches(q: crate::text::Query<'_>, label: &str) -> bool {
+    !q.is_empty() && q.matches(label)
 }
 
 /// Numeric `num_entry` that writes back and reports whether to mark dirty.

@@ -1,8 +1,5 @@
-use crate::text::{fuzzy_any, fuzzy_match_fold};
+use crate::text::Query;
 
-pub(crate) fn query_matches_name_or_tags(q: &str, name: &str, tags: &[String]) -> bool {
-    if q.is_empty() {
-        return true;
-    }
-    fuzzy_match_fold(q, name) || fuzzy_any(q, tags)
+pub(crate) fn query_matches_name_or_tags(q: Query<'_>, name: &str, tags: &[String]) -> bool {
+    q.matches(name) || q.matches_any(tags)
 }

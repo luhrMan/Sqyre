@@ -8,6 +8,7 @@
 //! collects whether any control changed.
 
 use super::services::SettingsFeatures;
+use crate::text::Query;
 
 /// One searchable Settings row.
 #[derive(Debug, Clone, Copy)]
@@ -39,15 +40,14 @@ impl SettingSection {
 
     /// The nav shows this section for `q`: the section, a group, or a row
     /// this build offers matches.
-    pub(crate) fn matches(&self, q: &str, features: SettingsFeatures) -> bool {
+    pub(crate) fn matches(&self, q: Query<'_>, features: SettingsFeatures) -> bool {
         q.is_empty()
-            || query_matches(q, self.keywords)
+            || q.matches_any(self.keywords)
             || self.groups.iter().any(|g| {
                 let offered = g.rows.iter().filter(|r| (r.gate)(features));
                 let mut offered = offered.peekable();
                 offered.peek().is_some()
-                    && (query_matches(q, g.keywords)
-                        || offered.any(|r| query_matches(q, r.keywords)))
+                    && (q.matches_any(g.keywords) || offered.any(|r| q.matches_any(r.keywords)))
             })
     }
 }
@@ -95,13 +95,9 @@ macro_rules! settings_section {
 }
 pub(crate) use settings_section;
 
-pub(crate) fn query_matches(q: &str, keywords: &[&str]) -> bool {
-    crate::text::fuzzy_any(q, keywords)
-}
-
 /// Paints one section's rows for the current query and build.
 pub(crate) struct SettingsRows<'q> {
-    q: &'q str,
+    q: Query<'q>,
     /// The query names the section or the current group.
     hit: bool,
     features: SettingsFeatures,
@@ -112,10 +108,10 @@ pub(crate) struct SettingsRows<'q> {
 }
 
 impl<'q> SettingsRows<'q> {
-    pub(crate) fn new(q: &'q str, section: &SettingSection, features: SettingsFeatures) -> Self {
+    pub(crate) fn new(q: Query<'q>, section: &SettingSection, features: SettingsFeatures) -> Self {
         Self {
             q,
-            hit: query_matches(q, section.keywords),
+            hit: q.matches_any(section.keywords),
             features,
             dirty: false,
             #[cfg(test)]
@@ -123,7 +119,7 @@ impl<'q> SettingsRows<'q> {
         }
     }
 
-    pub(crate) fn query(&self) -> &'q str {
+    pub(crate) fn query(&self) -> Query<'q> {
         self.q
     }
 
@@ -134,7 +130,7 @@ impl<'q> SettingsRows<'q> {
     /// Whether `row` shows for this query and build (no side effects).
     pub(crate) fn visible(&self, row: &SettingRow) -> bool {
         (row.gate)(self.features)
-            && (self.q.is_empty() || self.hit || query_matches(self.q, row.keywords))
+            && (self.q.is_empty() || self.hit || self.q.matches_any(row.keywords))
     }
 
     /// Whether to paint `row`; the caller paints it when true.
@@ -208,7 +204,7 @@ impl<'q> SettingsRows<'q> {
     /// Paint `group` when any of its rows shows; a query naming the group
     /// reveals every row in it.
     pub(crate) fn group(&mut self, group: &SettingGroup, paint: impl FnOnce(&mut Self)) {
-        let hit = self.hit || query_matches(self.q, group.keywords);
+        let hit = self.hit || self.q.matches_any(group.keywords);
         let outer = std::mem::replace(&mut self.hit, hit);
         if group.rows.iter().any(|r| self.visible(r)) {
             paint(self);
@@ -233,8 +229,7 @@ impl<'q> SettingsRows<'q> {
         if !any {
             return;
         }
-        let force_open =
-            !self.q.is_empty() && knobs.iter().any(|k| query_matches(self.q, k.keywords));
+        let force_open = !self.q.is_empty() && knobs.iter().any(|k| self.q.matches_any(k.keywords));
         crate::layout::collapsible_header("Advanced", id_salt)
             .open(force_open.then_some(true))
             .show(ui, |ui| paint(ui, self));

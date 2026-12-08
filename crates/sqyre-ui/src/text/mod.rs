@@ -3,9 +3,10 @@
 pub(crate) mod elide;
 mod fuzzy;
 mod measure;
+mod query;
 
-pub(crate) use fuzzy::{fuzzy_any, fuzzy_match_fold};
 pub(crate) use measure::text_width;
+pub(crate) use query::Query;
 
 /// Small, weak supporting text: blurbs, counts, empty markers, statuses.
 pub(crate) fn caption(text: impl Into<String>) -> egui::RichText {
