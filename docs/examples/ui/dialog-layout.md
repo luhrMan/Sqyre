@@ -35,7 +35,7 @@
 - Tip hug / tip ratchet (see [tooltip-ratchet.md](tooltip-ratchet.md))
 - Cell selection stroke geometry (see [spacing-roles.md](spacing-roles.md))
 - Overlay picker layout in `sqyre-overlay` (cannot import `sqyre-app`; share portable pieces through `sqyre-ui`, keep overlay-only policy local)
-- When Delete / overwrite must confirm (see [destructive-confirm.md](destructive-confirm.md), [choice-confirms.md](choice-confirms.md))
+- When Delete / overwrite must confirm (see [confirms.md](confirms.md))
 
 ## Implementation note (not acceptance criteria)
 

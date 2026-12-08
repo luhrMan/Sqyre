@@ -54,7 +54,7 @@ Keys go to the live top surface, and inside it to the field the user expects: a 
 - List ↑ / ↓ / Enter navigation and wrap (see [lists.md](lists.md))
 - Context-menu keyboard open (see [nested-popups.md](nested-popups.md))
 - Recording Esc, suspend, and shell shortcuts while a recorder is open (see [recording-input.md](recording-input.md))
-- Which confirm choice Enter picks (see [choice-confirms.md](choice-confirms.md))
+- Which confirm choice Enter picks (see [confirms.md](confirms.md))
 
 ## Implementation note (not acceptance criteria)
 

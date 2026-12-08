@@ -15,13 +15,12 @@ Not a single story — an index of product UX maps. Open the map that matches th
 | Recording input (Esc, suspend, shell shortcuts) | [recording-input.md](recording-input.md) |
 | Nested parent popups | [nested-popups.md](nested-popups.md) |
 | Variable-ref fields / pills / autocomplete | [var-ref-fields.md](var-ref-fields.md) |
-| Destructive remove confirms | [destructive-confirm.md](destructive-confirm.md) |
+| Confirms: delete / overwrite / migrate / restore | [confirms.md](confirms.md) |
 | Action row Else and Disable | [action-row-menu.md](action-row-menu.md) |
 | Atlas member edit, disable, delete | [atlas-members.md](atlas-members.md) |
 | Action view tip hover / stick | [action-view-tip.md](action-view-tip.md) |
 | Image Search include / exclude items | [image-search-targets.md](image-search-targets.md) |
 | Action row drag grip / hit targets | [action-row-drag.md](action-row-drag.md) |
-| Overwrite / migrate / restore confirms | [choice-confirms.md](choice-confirms.md) |
 
 ## Out of scope unless asked
 

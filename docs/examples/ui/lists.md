@@ -30,7 +30,7 @@ grouped trees (tag folders, program groups).
 - **Separators** between rows are a list option, not per-caller code. Every
   separator between list rows paints at 25% opacity (`LIST_SEPARATOR_ALPHA`).
 - **Context menu.** Optional per-row menu built from caller items; destructive
-  items use the shared danger styling and confirm flow ([destructive-confirm.md](destructive-confirm.md)).
+  items use the shared danger styling and confirm flow ([confirms.md](confirms.md)).
 
 ### Order, filter, empty
 

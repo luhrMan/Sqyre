@@ -51,14 +51,13 @@ Rules may stand without examples when the constraint is obvious. Every **Example
 | Running program icon and folder | [ui/running-program.md](ui/running-program.md) |
 | Preference settings save / nav / search | [ui/settings-preferences.md](ui/settings-preferences.md) |
 | Variable-ref fields, autocomplete, pills | [ui/var-ref-fields.md](ui/var-ref-fields.md) |
-| Destructive remove confirms + Delete-key hygiene | [ui/destructive-confirm.md](ui/destructive-confirm.md) |
+| Confirms: delete / overwrite / migrate / restore + Delete-key hygiene | [ui/confirms.md](ui/confirms.md) |
 | Action row menu: Else and Disable | [ui/action-row-menu.md](ui/action-row-menu.md) |
 | Atlas member edit, disable, delete | [ui/atlas-members.md](ui/atlas-members.md) |
 | Action view tip hover / stick | [ui/action-view-tip.md](ui/action-view-tip.md) |
 | Image Search include / exclude items | [ui/image-search-targets.md](ui/image-search-targets.md) |
 | Action row drag grip / hit targets | [ui/action-row-drag.md](ui/action-row-drag.md) |
 | Drop in the empty space below the tree | [ui/action-tree-drop.md](ui/action-tree-drop.md) |
-| Overwrite / migrate / restore confirms | [ui/choice-confirms.md](ui/choice-confirms.md) |
 | Runtime Prompt dialog | [ui/run-prompt.md](ui/run-prompt.md) |
 | Command palette ranking / gates | [ui/command-palette.md](ui/command-palette.md) |
 | Shell command dispatch parity | [ui/shell-commands.md](ui/shell-commands.md) |
