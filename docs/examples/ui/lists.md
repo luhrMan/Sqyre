@@ -2,10 +2,8 @@
 
 ## Story
 
-Every selectable list in Sqyre (macro list, Data Editor entities / programs /
-overlay buttons, Settings sections, picker lists, command palette, add-action,
-variables, run prompt, action logs, hotkey chooser, coordinate lists) is built
-from one `sqyre_ui::layout::ListView` constructor, so filtering, grouping,
+Every selectable list in Sqyre is built from one `sqyre_ui::layout::ListView`
+constructor, so filtering, grouping,
 selection, keyboard navigation, scroll-into-view, row chrome, context menus and
 empty states look and behave the same everywhere. The same constructor renders
 grouped trees (tag folders, program groups).
@@ -31,6 +29,9 @@ grouped trees (tag folders, program groups).
   separator between list rows paints at 25% opacity (`LIST_SEPARATOR_ALPHA`).
 - **Context menu.** Optional per-row menu built from caller items; destructive
   items use the shared danger styling and confirm flow ([confirms.md](confirms.md)).
+- **Disable.** Wherever a row can be disabled (list rows, atlas members, macro-tree
+  actions), Disable keeps it in place, labels it disabled, and skips it wherever
+  it would be used; its menu entry becomes **Enable**, which puts it back.
 
 ### Order, filter, empty
 
@@ -53,10 +54,11 @@ grouped trees (tag folders, program groups).
   collapsible headers with counts and optional icons; nested paths nest.
 - Expand/collapse-all and other bulk list actions act on the groups visible
   under the active filter.
-- A filter hides empty groups and auto-expands groups with matches (without
-  changing the user's own open / closed state). A group whose path matches the
-  filter shows all its rows. A list may declare groups that show while empty
-  (Data Editor programs with nothing yet).
+- A filter reveals what it matches, in lists and in Settings alike: a group or
+  collapsed disclosure (Advanced) holding a match opens without changing the
+  user's own open / closed state; a match on a group, section or subsection
+  title shows all its rows; groups left with nothing hide. A list may declare
+  groups that show while empty (Data Editor programs with nothing yet).
 - A list may make headers selectable (Data Editor program headers select the
   program); the chevron still opens / closes. Open / closed state lasts for the
   session only; it is not saved to settings.
@@ -76,10 +78,8 @@ grouped trees (tag folders, program groups).
 
 ### What is (not) a ListView
 
-- The command palette (ranked) and action logs (chronological, growing while a
-  macro runs, thumbnail rows) are `ListView`s with a caller order. Log entries
-  are rows (thumbnail, click opens the zoom view, sections are groups); the
-  item-card gallery stays a responsive grid.
+- The command palette (ranked) and action logs (chronological;
+  [action-logs.md](action-logs.md)) are `ListView`s with a caller order.
 - The action tree stays on `egui_ltreeview` with its own chrome (pills, run
   highlight, swipe), Else folders, multi-select, drag-and-drop and drop rules
   (`sqyre_ui::tree`). `ListView` has no multi-select, drag or group header menus

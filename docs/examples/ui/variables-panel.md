@@ -9,7 +9,6 @@ The Variables view of the selected macro (the macro page's middle; see [app-shel
 - Declared list absorbs leftover height when the Runtime strip is empty or short.
 - Declared, Runtime and Built-ins are `ListView`s ([lists.md](lists.md)). Clicking a declared variable edits it; its row menu offers Edit / Remove.
 - Built-ins rows show `name — description` on one line; long ones elide ([surface-sizing.md](surface-sizing.md)).
-- Runtime filter uses the shared fuzzy matcher (same as other searchable lists).
 
 ## Examples
 
@@ -17,8 +16,6 @@ The Variables view of the selected macro (the macro page's middle; see [app-shel
   `Test: crates/sqyre-ui/src/variables_panel.rs::short_runtime_list_reaches_window_bottom`
 - the one where the runtime filter is a fuzzy subsequence → matching names stay, others drop
   `Test: crates/sqyre-ui/src/variables_panel.rs::runtime_filter_uses_fuzzy_subsequence`
-
-
 - the one where a declared variable is clicked → its edit form opens
   `Test: crates/sqyre-ui/src/variables_panel.rs::clicking_a_declared_variable_opens_its_edit_form`
 

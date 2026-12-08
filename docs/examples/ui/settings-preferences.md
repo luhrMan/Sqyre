@@ -5,7 +5,7 @@
 - **Saved** — Changing a preference (checkbox, sort, scale, …) persists and restores on the next open/session. A save that fails says so on the surface that made the change ("Failed to save {what}: …" on its status line); a save with no surface (window geometry, last selected macro, …) goes to the log. Nothing drops the error.
 - **Saved only when settled** — Preferences and UI layout chrome (side-panel open state, window geometry) are written on a user gesture or an explicit settled lifecycle event (`save_window_geometry`) — never by unconditional per-frame writes or on idle window resize.
 - **Navigable** — Settings can be reached and operated with pointer and keyboard (search focus: [keyboard-focus.md](keyboard-focus.md)).
-- **Searchable** — A filter finds settings and sections by everyday keywords; a section/subsection title hit reveals its settings; Advanced groups open when the query names a knob inside them.
+- **Searchable** — A filter finds settings and sections by everyday keywords and reveals what it matches the way every list filter does ([lists.md](lists.md)).
 - **Understandable** — Labels and hover tips use plain language (see also [section-layout.md](section-layout.md) for Advanced placement).
 
 ## Examples

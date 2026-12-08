@@ -6,7 +6,7 @@ An atlas lists search areas and points from the active resolution bucket. A poin
 
 - The add list includes every search area and every point in the active bucket that is not already a member, including 1×1 areas.
 - Edit opens Search Areas for a search-area member and Points for a point.
-- Disable keeps the member and skips it in neighbor arrows. Enable puts it back.
+- A disabled member ([lists.md](lists.md)) is skipped by neighbor arrows.
 - Delete removes that member from the atlas. The search area or point remains.
 
 ## Examples
