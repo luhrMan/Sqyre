@@ -37,7 +37,9 @@ Index: [`docs/examples/README.md`](../../../docs/examples/README.md). Headless t
 | `visible_content_width` | Width minus floating scrollbar overlay |
 | `dialog_constrain_rect` | Dialog max bounds |
 | `parent_popup` / `register_nested_popup` | Parent popup that stays open over nested layers |
-| `confirm_cancel_row` / `confirm_choice_row` / `dismiss_row` / `save_row` | Right-aligned dialog buttons via `right_button_row` |
+| `confirm_cancel_row` / `confirm_choice_row` / `dismiss_row` / `save_row` | Right-aligned dialog buttons via `right_button_row` (one row tall in a column) |
+| `save_button` | The one glowing Save / Apply button; optional Enter on the top window |
+| `metrics::reserve_below` / `remember_below` | Reserve the height a footer / form below a body measured last frame |
 | `show_scroll_edge` / `show_overflow` / `show_combo_ui` / `sqyre_scroll_area` | Plain scroll; near-flush egui defaults (combos: use `show_combo_ui`, not raw `ComboBox::show_ui`) |
 | `list_selectable_row` | egui-default spacing; no outer inset; symmetric button pad for framed list selections |
 | `section_separator` / egui default `Spacing` | Spacing roles—see [`spacing-roles`](../../../docs/examples/ui/spacing-roles.md) |

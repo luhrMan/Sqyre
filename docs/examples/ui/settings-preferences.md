@@ -2,7 +2,7 @@
 
 ## Rules
 
-- **Saved** — Changing a preference (checkbox, sort, scale, …) persists and restores on the next open/session.
+- **Saved** — Changing a preference (checkbox, sort, scale, …) persists and restores on the next open/session. A save that fails says so on the surface that made the change ("Failed to save {what}: …" on its status line); a save with no surface (window geometry, last selected macro, …) goes to the log. Nothing drops the error.
 - **Navigable** — Settings can be reached and operated with pointer and keyboard; the settings search field keeps focus while typing (including when the clear control appears/disappears).
 - **Searchable** — A filter finds settings and sections by everyday keywords; a section/subsection title hit reveals its settings; Advanced groups open when the query names a knob inside them.
 - **Understandable** — Labels and hover tips use plain language (see also [progressive-disclosure.md](progressive-disclosure.md) for Advanced placement).
