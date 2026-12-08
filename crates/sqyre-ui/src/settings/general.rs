@@ -51,9 +51,7 @@ impl SettingsUi {
                     ui.label(format!("of {max}"));
                 });
                 ui.label(
-                    egui::RichText::new("Restart Sqyre for a new thread count to take effect.")
-                        .small()
-                        .weak(),
+                    crate::text::caption("Restart Sqyre for a new thread count to take effect."),
                 );
                 changed
             });

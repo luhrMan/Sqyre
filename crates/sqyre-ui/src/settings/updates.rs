@@ -47,11 +47,7 @@ impl SettingsUi {
                     .suffix(" hours")
                 },
             );
-            ui.label(
-                egui::RichText::new("0 hours checks once per launch.")
-                    .small()
-                    .weak(),
-            );
+            ui.label(crate::text::caption("0 hours checks once per launch."));
             changed
         });
 

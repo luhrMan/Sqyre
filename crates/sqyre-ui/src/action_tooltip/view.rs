@@ -312,11 +312,7 @@ pub(crate) fn show_action_view_tip(
                         sections::tip_section(ui, |ui| {
                             for p in &extra {
                                 ui.horizontal(|ui| {
-                                    ui.label(
-                                        egui::RichText::new(format!("{}:", p.label))
-                                            .small()
-                                            .strong(),
-                                    );
+                                    ui.label(crate::text::caption_heading(format!("{}:", p.label)));
                                     if p.label.eq_ignore_ascii_case("Program") {
                                         crate::icons::cache::paint_program_icon(
                                             ui,

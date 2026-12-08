@@ -91,15 +91,11 @@ fn paint_chooser_body(
         *dismiss = true;
         return;
     }
-    ui.label(
-        egui::RichText::new(if chord_label.is_empty() {
-            "Choose macro".to_string()
-        } else {
-            format!("Hotkey: {chord_label}")
-        })
-        .small()
-        .weak(),
-    );
+    ui.label(crate::text::caption(if chord_label.is_empty() {
+        "Choose macro".to_string()
+    } else {
+        format!("Hotkey: {chord_label}")
+    }));
     let rows: Vec<crate::layout::ListRow<usize>> = names
         .iter()
         .enumerate()

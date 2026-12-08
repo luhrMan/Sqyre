@@ -205,11 +205,7 @@ pub(crate) fn paint_image_search_tag_filter_strip(
                         crate::widgets::pill::pill_frame(fill).show(ui, |ui| {
                             ui.horizontal(|ui| {
                                 {
-                                    ui.label(
-                                        egui::RichText::new(group.polarity_label())
-                                            .small()
-                                            .strong(),
-                                    );
+                                    ui.label(crate::text::caption_heading(group.polarity_label()));
                                     ui.label(egui::RichText::new(group.name.as_str()).small());
                                     paint_filter_thumbs(ui, catalog, icons, &group.members, pill);
                                 };

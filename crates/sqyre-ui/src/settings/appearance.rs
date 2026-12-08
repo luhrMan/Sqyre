@@ -145,11 +145,7 @@ impl SettingsUi {
                     Self::apply_appearance(ctx, &self.settings);
                 }
             });
-            ui.label(
-                egui::RichText::new("0 matches the UI font size.")
-                    .small()
-                    .weak(),
-            );
+            ui.label(crate::text::caption("0 matches the UI font size."));
         }
 
         if rows.shows(&SETTING_FONT_SIZE) {
