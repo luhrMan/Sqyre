@@ -347,25 +347,25 @@ mod tests {
                 let h = right
                     .available_height()
                     .max(crate::layout::metrics::MIN_SCROLL_BODY_H);
-                let out = crate::layout::sqyre_scroll_area(
-                    crate::layout::ScrollAxis::Both,
-                    crate::layout::DragScroll::Never,
-                )
-                .max_width((w).max(1.0))
-                .max_height((h).max(1.0))
-                .show(&mut right, |ui| {
-                    // Same 1px cap as data_editor `paint_form`.
-                    let form_w = (ui.available_width() - 1.0).max(1.0);
-                    ui.set_max_width(form_w);
-                    ui.label("Name");
-                    ui.add(
-                        crate::widgets::TextEdit::singleline(&mut String::from("Point"))
-                            .width(crate::widgets::TextWidth::Fixed(f32::INFINITY)),
-                    );
-                    crate::layout::section_separator(ui);
-                    let size = panel_viewport_size(ui);
-                    ui.allocate_exact_size(size, egui::Sense::hover());
-                });
+                let out = crate::layout::show_dialog_scroll_mod(
+                    &mut right,
+                    w,
+                    h,
+                    |s| s,
+                    |ui| {
+                        // Same 1px cap as data_editor `paint_form`.
+                        let form_w = (ui.available_width() - 1.0).max(1.0);
+                        ui.set_max_width(form_w);
+                        ui.label("Name");
+                        ui.add(
+                            crate::widgets::TextEdit::singleline(&mut String::from("Point"))
+                                .width(crate::widgets::TextWidth::Fixed(f32::INFINITY)),
+                        );
+                        crate::layout::section_separator(ui);
+                        let size = panel_viewport_size(ui);
+                        ui.allocate_exact_size(size, egui::Sense::hover());
+                    },
+                );
                 content_w = out.content_size.x;
                 inner_w = out.inner_rect.width();
             })

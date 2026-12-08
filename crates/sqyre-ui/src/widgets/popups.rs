@@ -157,16 +157,16 @@ pub(crate) fn suggestion_list_popup(
     let max_height = SUGGEST_POPUP_MAX_H;
     suggestion_popup(&field.ctx, id, field, field.layer_id, width, |ui| {
         ui.set_max_height(max_height);
-        crate::layout::sqyre_scroll_area(
-            crate::layout::ScrollAxis::Both,
-            crate::layout::DragScroll::Never,
-        )
-        .max_width(width.max(1.0))
-        .max_height(max_height.max(1.0))
-        .show(ui, |ui| {
-            ui.set_max_width(width);
-            add_rows(ui);
-        });
+        crate::layout::show_dialog_scroll_mod(
+            ui,
+            width,
+            max_height,
+            |s| s,
+            |ui| {
+                ui.set_max_width(width);
+                add_rows(ui);
+            },
+        );
     });
 }
 

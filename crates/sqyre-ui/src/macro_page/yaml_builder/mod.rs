@@ -869,16 +869,16 @@ fn yaml_text_edit(
             };
             if needs_scroll {
                 let popup_h = crate::widgets::SUGGEST_POPUP_MAX_H;
-                crate::layout::sqyre_scroll_area(
-                    crate::layout::ScrollAxis::Both,
-                    crate::layout::DragScroll::Never,
-                )
-                .max_width((popup_w).max(1.0))
-                .max_height((popup_h).max(1.0))
-                .show(ui, |ui| {
-                    crate::layout::enable_dense_row_extend(ui);
-                    paint_rows(ui);
-                });
+                crate::layout::show_dialog_scroll_mod(
+                    ui,
+                    popup_w,
+                    popup_h,
+                    |s| s,
+                    |ui| {
+                        crate::layout::enable_dense_row_extend(ui);
+                        paint_rows(ui);
+                    },
+                );
             } else {
                 paint_rows(ui);
             }

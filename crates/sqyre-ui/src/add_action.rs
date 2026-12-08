@@ -346,51 +346,51 @@ impl AddActionPicker {
 
             let list_h = crate::pickers::popup_scroll_max_height(ui, 0.0);
             let list_w = crate::layout::visible_width(ui);
-            crate::layout::sqyre_scroll_area(
-                crate::layout::ScrollAxis::Both,
-                crate::layout::DragScroll::Never,
-            )
-            .max_width((list_w).max(1.0))
-            .max_height((list_h).max(1.0))
-            .show(ui, |ui| {
-                ui.set_max_width(list_w);
-                ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
-                if ordered.is_empty() {
-                    crate::widgets::list_vacancy(ui, &q, 0, "actions");
-                    return;
-                }
-                let font = egui::TextStyle::Small.resolve(ui.style());
-                let icon_side = crate::icons::action::action_icon_side(font.size);
-                let lead = icon_side + font.size * 0.5;
-                let tile_w = ordered
-                    .iter()
-                    .map(|t| {
-                        ui.painter()
-                            .layout_no_wrap(t.label.to_string(), font.clone(), Color32::WHITE)
-                            .size()
-                            .x
-                    })
-                    .fold(0.0f32, f32::max)
-                    + lead
-                    + PICKER_TILE_PAD_X * 2.0;
-                ui.horizontal_wrapped(|ui| {
-                    for (flat_i, tmpl) in ordered.iter().enumerate() {
-                        let selected = flat_i == self.selected;
-                        let sample = self.prototype_for(tmpl.action_type);
-                        let resp = picker_tile(ui, tmpl, &sample, is_dark, tile_w);
-                        if selected {
-                            paint_tile_selection(ui.painter(), resp.rect);
-                        }
-                        if resp.secondary_clicked() {
-                            edit_request = Some((tmpl.action_type, resp.rect.right_top()));
-                        } else if resp.clicked() {
-                            picked = Some(self.create_action(tmpl.action_type));
-                        } else if resp.hovered() {
-                            hover_type = Some((tmpl.action_type, resp.rect.right_top()));
-                        }
+            crate::layout::show_dialog_scroll_mod(
+                ui,
+                list_w,
+                list_h,
+                |s| s,
+                |ui| {
+                    ui.set_max_width(list_w);
+                    ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
+                    if ordered.is_empty() {
+                        crate::widgets::list_vacancy(ui, &q, 0, "actions");
+                        return;
                     }
-                });
-            });
+                    let font = egui::TextStyle::Small.resolve(ui.style());
+                    let icon_side = crate::icons::action::action_icon_side(font.size);
+                    let lead = icon_side + font.size * 0.5;
+                    let tile_w = ordered
+                        .iter()
+                        .map(|t| {
+                            ui.painter()
+                                .layout_no_wrap(t.label.to_string(), font.clone(), Color32::WHITE)
+                                .size()
+                                .x
+                        })
+                        .fold(0.0f32, f32::max)
+                        + lead
+                        + PICKER_TILE_PAD_X * 2.0;
+                    ui.horizontal_wrapped(|ui| {
+                        for (flat_i, tmpl) in ordered.iter().enumerate() {
+                            let selected = flat_i == self.selected;
+                            let sample = self.prototype_for(tmpl.action_type);
+                            let resp = picker_tile(ui, tmpl, &sample, is_dark, tile_w);
+                            if selected {
+                                paint_tile_selection(ui.painter(), resp.rect);
+                            }
+                            if resp.secondary_clicked() {
+                                edit_request = Some((tmpl.action_type, resp.rect.right_top()));
+                            } else if resp.clicked() {
+                                picked = Some(self.create_action(tmpl.action_type));
+                            } else if resp.hovered() {
+                                hover_type = Some((tmpl.action_type, resp.rect.right_top()));
+                            }
+                        }
+                    });
+                },
+            );
         }
 
         let mut open = self.open && !dismiss;
@@ -581,36 +581,36 @@ impl AddActionPicker {
                 }
                 let list_h = crate::pickers::popup_scroll_max_height(ui, 0.0);
                 let list_w = crate::layout::visible_width(ui);
-                crate::layout::sqyre_scroll_area(
-                    crate::layout::ScrollAxis::Both,
-                    crate::layout::DragScroll::Never,
-                )
-                .max_width((list_w).max(1.0))
-                .max_height((list_h).max(1.0))
-                .show(ui, |ui| {
-                    ui.set_max_width(list_w);
-                    if let Some(DefaultsTip::Edit(edit)) = self.tip.as_mut() {
-                        let mut fields = EditFieldsCtx {
-                            paint: CatalogPaint {
-                                catalog: paint.catalog,
-                                icons: paint.icons,
-                                previews: paint.previews,
-                            },
-                            bridges: RecordBridges {
-                                key_record: bridges.key_record,
-                                hotkey_record: bridges.hotkey_record,
-                                macro_hotkeys: bridges.macro_hotkeys,
-                                screen_click: bridges.screen_click,
-                            },
-                            vars: VarScope {
-                                theme: *theme,
-                                active_macro: None,
-                            },
-                            macros,
-                        };
-                        paint_edit_fields(ui, &mut edit.draft, &mut edit.picker, &mut fields);
-                    }
-                });
+                crate::layout::show_dialog_scroll_mod(
+                    ui,
+                    list_w,
+                    list_h,
+                    |s| s,
+                    |ui| {
+                        ui.set_max_width(list_w);
+                        if let Some(DefaultsTip::Edit(edit)) = self.tip.as_mut() {
+                            let mut fields = EditFieldsCtx {
+                                paint: CatalogPaint {
+                                    catalog: paint.catalog,
+                                    icons: paint.icons,
+                                    previews: paint.previews,
+                                },
+                                bridges: RecordBridges {
+                                    key_record: bridges.key_record,
+                                    hotkey_record: bridges.hotkey_record,
+                                    macro_hotkeys: bridges.macro_hotkeys,
+                                    screen_click: bridges.screen_click,
+                                },
+                                vars: VarScope {
+                                    theme: *theme,
+                                    active_macro: None,
+                                },
+                                macros,
+                            };
+                            paint_edit_fields(ui, &mut edit.draft, &mut edit.picker, &mut fields);
+                        }
+                    },
+                );
             },
         );
 

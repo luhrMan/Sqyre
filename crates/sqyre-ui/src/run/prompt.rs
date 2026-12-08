@@ -195,94 +195,97 @@ impl RunPromptHost {
                 let list_w = crate::layout::visible_width(ui);
                 let footer_h = ui.spacing().interact_size.y + ui.spacing().item_spacing.y;
                 let list_h = crate::layout::metrics::remaining_height(ui, footer_h);
-                crate::layout::sqyre_scroll_area(
-                    crate::layout::ScrollAxis::Both,
-                    crate::layout::DragScroll::Never,
-                )
-                .max_width((list_w).max(1.0))
-                .max_height((list_h).max(1.0))
-                .show(ui, |ui| {
-                    for (i, q) in active.questions.iter().enumerate() {
-                        let label = if q.label.trim().is_empty() {
-                            format!("Question {}", i + 1)
-                        } else {
-                            q.label.clone()
-                        };
-                        ui.label(egui::RichText::new(label).strong());
-                        ui.label(format!("→ {{{}}}", q.variable_name));
-                        match (&q.kind, active.drafts.get_mut(i)) {
-                            (PromptQuestionKind::Text, Some(QuestionDraft::Text(s))) => {
-                                ui.add(
-                                    crate::widgets::TextEdit::singleline(s)
-                                        .width(crate::widgets::TextWidth::Fixed(f32::INFINITY))
-                                        .hint("Answer"),
-                                );
-                            }
-                            (PromptQuestionKind::Point, Some(QuestionDraft::Ref(value))) => {
-                                let mut cell = None;
-                                let _ = paint_coord_ref_list(
-                                    ui,
-                                    paint,
-                                    &active.search,
-                                    value,
-                                    &mut cell,
-                                    &mut false,
-                                    CoordListOpts {
-                                        kind: CoordKind::Point,
-                                        compact_program_headers: true,
-                                        height: CoordListHeight::Rows(8),
-                                    },
-                                );
-                            }
-                            (PromptQuestionKind::SearchArea, Some(QuestionDraft::Ref(value))) => {
-                                let mut cell = active
-                                    .cell_pick
-                                    .take()
-                                    .filter(|(qi, _)| *qi == i)
-                                    .map(|(_, p)| p);
-                                let _ = paint_coord_ref_list(
-                                    ui,
-                                    paint,
-                                    &active.search,
-                                    value,
-                                    &mut cell,
-                                    &mut false,
-                                    CoordListOpts {
-                                        kind: CoordKind::SearchArea,
-                                        compact_program_headers: true,
-                                        height: CoordListHeight::Rows(8),
-                                    },
-                                );
-                                if let Some(pick) = cell {
-                                    active.cell_pick = Some((i, pick));
+                crate::layout::show_dialog_scroll_mod(
+                    ui,
+                    list_w,
+                    list_h,
+                    |s| s,
+                    |ui| {
+                        for (i, q) in active.questions.iter().enumerate() {
+                            let label = if q.label.trim().is_empty() {
+                                format!("Question {}", i + 1)
+                            } else {
+                                q.label.clone()
+                            };
+                            ui.label(egui::RichText::new(label).strong());
+                            ui.label(format!("→ {{{}}}", q.variable_name));
+                            match (&q.kind, active.drafts.get_mut(i)) {
+                                (PromptQuestionKind::Text, Some(QuestionDraft::Text(s))) => {
+                                    ui.add(
+                                        crate::widgets::TextEdit::singleline(s)
+                                            .width(crate::widgets::TextWidth::Fixed(f32::INFINITY))
+                                            .hint("Answer"),
+                                    );
+                                }
+                                (PromptQuestionKind::Point, Some(QuestionDraft::Ref(value))) => {
+                                    let mut cell = None;
+                                    let _ = paint_coord_ref_list(
+                                        ui,
+                                        paint,
+                                        &active.search,
+                                        value,
+                                        &mut cell,
+                                        &mut false,
+                                        CoordListOpts {
+                                            kind: CoordKind::Point,
+                                            compact_program_headers: true,
+                                            height: CoordListHeight::Rows(8),
+                                        },
+                                    );
+                                }
+                                (
+                                    PromptQuestionKind::SearchArea,
+                                    Some(QuestionDraft::Ref(value)),
+                                ) => {
+                                    let mut cell = active
+                                        .cell_pick
+                                        .take()
+                                        .filter(|(qi, _)| *qi == i)
+                                        .map(|(_, p)| p);
+                                    let _ = paint_coord_ref_list(
+                                        ui,
+                                        paint,
+                                        &active.search,
+                                        value,
+                                        &mut cell,
+                                        &mut false,
+                                        CoordListOpts {
+                                            kind: CoordKind::SearchArea,
+                                            compact_program_headers: true,
+                                            height: CoordListHeight::Rows(8),
+                                        },
+                                    );
+                                    if let Some(pick) = cell {
+                                        active.cell_pick = Some((i, pick));
+                                    }
+                                }
+                                (PromptQuestionKind::Item, Some(QuestionDraft::Items(staged))) => {
+                                    let mut header_click = None;
+                                    paint_items_icon_grid(
+                                        ui,
+                                        paint.catalog,
+                                        paint.icons,
+                                        &active.search,
+                                        staged,
+                                        &mut header_click,
+                                        ItemsGridOpts {
+                                            multi: true,
+                                            compact_program_headers: true,
+                                            item_sort: sqyre_domain::CatalogItemSort::NameAsc,
+                                            ..Default::default()
+                                        },
+                                    );
+                                }
+                                (PromptQuestionKind::Atlas, Some(QuestionDraft::Ref(value))) => {
+                                    paint_atlas_list(ui, paint.catalog, &active.search, value);
+                                }
+                                _ => {
+                                    ui.weak("Unsupported question draft");
                                 }
                             }
-                            (PromptQuestionKind::Item, Some(QuestionDraft::Items(staged))) => {
-                                let mut header_click = None;
-                                paint_items_icon_grid(
-                                    ui,
-                                    paint.catalog,
-                                    paint.icons,
-                                    &active.search,
-                                    staged,
-                                    &mut header_click,
-                                    ItemsGridOpts {
-                                        multi: true,
-                                        compact_program_headers: true,
-                                        item_sort: sqyre_domain::CatalogItemSort::NameAsc,
-                                        ..Default::default()
-                                    },
-                                );
-                            }
-                            (PromptQuestionKind::Atlas, Some(QuestionDraft::Ref(value))) => {
-                                paint_atlas_list(ui, paint.catalog, &active.search, value);
-                            }
-                            _ => {
-                                ui.weak("Unsupported question draft");
-                            }
                         }
-                    }
-                });
+                    },
+                );
 
                 let ready = active.drafts.iter().all(QuestionDraft::is_ready);
                 match confirm_cancel_row(ui, "Confirm", ready) {
