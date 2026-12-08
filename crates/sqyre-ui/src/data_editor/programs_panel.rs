@@ -31,6 +31,28 @@ impl DataEditor {
         }
     }
 
+    /// How many of the active tab's models `program` has (the program row's
+    /// trailing count). `None` on Programs, which has no model kind to count.
+    fn tab_model_count(
+        &mut self,
+        catalog: CatalogView<'_>,
+        settings: &UserSettings,
+        program: &str,
+    ) -> Option<usize> {
+        match self.nav.tab {
+            EditorTab::Programs => None,
+            EditorTab::Overlay => Some(
+                settings
+                    .overlay
+                    .overlay_buttons
+                    .iter()
+                    .filter(|b| b.program == program)
+                    .count(),
+            ),
+            _ => Some(self.entity_names(catalog, program).len()),
+        }
+    }
+
     /// Left-panel New program: shows the Programs tab and creates a program.
     pub(super) fn new_program(&mut self, env: &mut DataEditorCtx<'_>) {
         self.switch_tab(
@@ -42,7 +64,8 @@ impl DataEditor {
         self.on_new(env);
     }
 
-    /// Left-panel program list. A click selects the program on every tab
+    /// Left-panel program list; each row trails its count of the active tab's
+    /// models. A click selects the program on every tab
     /// (the entity list and form follow it); Delete in the row menu shows the
     /// Programs tab and asks to delete that program.
     pub(super) fn draw_programs(
@@ -53,15 +76,17 @@ impl DataEditor {
         settings: &UserSettings,
     ) {
         let ctx = ui.ctx().clone();
-        let rows: Vec<crate::layout::ListRow<String>> = editor_program_names(catalog)
-            .map(|name| {
-                let row = crate::layout::ListRow::new(name.clone(), name);
-                match icons.for_program(&ctx, catalog, name) {
-                    Some(tex) => row.image(tex.id()),
-                    None => row,
-                }
-            })
-            .collect();
+        let mut rows: Vec<crate::layout::ListRow<String>> = Vec::new();
+        for name in editor_program_names(catalog) {
+            let mut row = crate::layout::ListRow::new(name.clone(), name);
+            if let Some(tex) = icons.for_program(&ctx, catalog, name) {
+                row = row.image(tex.id());
+            }
+            if let Some(count) = self.tab_model_count(catalog, settings, name) {
+                row = row.trailing(count.to_string());
+            }
+            rows.push(row);
+        }
         // The query filters only while its field is expanded.
         let search = if self.nav.program_search_open {
             self.nav.program_search.clone()
@@ -193,6 +218,103 @@ mod tests {
         assert_eq!(nav.tab, EditorTab::Points, "the tab stays");
         assert_eq!(nav.selected_program.as_deref(), Some("Editor"));
         assert_eq!(nav.selected_entity, None);
+    }
+
+    #[test]
+    fn tab_model_count_matches_current_tab_models() {
+        use sqyre_domain::ScalarValue;
+        use sqyre_persist::{OverlayButtonConfig, ProgramItem, ProgramPoint};
+        let mut cat = ProgramCatalog::default();
+        cat.set_resolution_key("1920x1080");
+        cat.create_program("Game").unwrap();
+        for name in ["Potion", "Elixir"] {
+            cat.upsert_item(
+                "Game",
+                ProgramItem {
+                    name: name.into(),
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+        }
+        cat.upsert_point(
+            "Game",
+            ProgramPoint {
+                name: "Spawn".into(),
+                monitor: 1,
+                x: ScalarValue::Int(1),
+                y: ScalarValue::Int(2),
+            },
+        )
+        .unwrap();
+        cat.upsert_search_area(
+            "Game",
+            sqyre_persist::ProgramSearchArea {
+                name: "hud".into(),
+                monitor: 1,
+                left_x: ScalarValue::Int(0),
+                top_y: ScalarValue::Int(0),
+                right_x: ScalarValue::Int(100),
+                bottom_y: ScalarValue::Int(100),
+                rows: 1,
+                cols: 1,
+            },
+        )
+        .unwrap();
+        let settings = UserSettings {
+            overlay: sqyre_persist::OverlaySettings {
+                overlay_buttons: vec![
+                    OverlayButtonConfig::new("b1", "Game"),
+                    OverlayButtonConfig::new("b2", "Game"),
+                    OverlayButtonConfig::new("b3", "Other"),
+                ],
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        let mut ed = DataEditor::default();
+        let view = CatalogView::from(&cat);
+        for (tab, want) in [
+            (EditorTab::Items, Some(2)),
+            (EditorTab::Points, Some(1)),
+            (EditorTab::ScreenCap, Some(1)),
+            (EditorTab::Overlay, Some(2)),
+            (EditorTab::Programs, None),
+        ] {
+            ed.nav.tab = tab;
+            assert_eq!(ed.tab_model_count(view, &settings, "Game"), want, "{tab:?}");
+        }
+    }
+
+    #[test]
+    fn program_rows_trail_the_active_tab_count() {
+        let mut harness = left_harness(EditorNav {
+            tab: EditorTab::Points,
+            selected_program: Some("Game".into()),
+            ..Default::default()
+        });
+        harness
+            .state_mut()
+            .cat
+            .upsert_point(
+                "Game",
+                sqyre_persist::ProgramPoint {
+                    name: "Gate".into(),
+                    monitor: 1,
+                    x: sqyre_domain::ScalarValue::Int(1),
+                    y: sqyre_domain::ScalarValue::Int(2),
+                },
+            )
+            .unwrap();
+        harness.run();
+        assert!(harness.query_by_label("1").is_some(), "Game has one point");
+        assert!(harness.query_by_label("0").is_some(), "Editor has none");
+        harness.state_mut().ed.nav.tab = EditorTab::Programs;
+        harness.run();
+        assert!(
+            harness.query_by_label("1").is_none(),
+            "Programs has no count"
+        );
     }
 
     #[test]
