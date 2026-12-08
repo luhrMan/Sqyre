@@ -8,8 +8,6 @@
 
 ## Examples
 
-- the one where a tree action row is painted → AccessKit exposes the action type label  
-  `Test: crates/sqyre-app/tests/ui_interaction.rs::demo_tree_action_row_exposes_accessible_type_label`
 - the one where an icon button is at rest → no chrome fill until hover  
   `Test: crates/sqyre-ui/src/widgets/controls.rs::icon_button_chrome_only_on_hover`
 

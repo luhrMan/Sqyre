@@ -28,10 +28,6 @@ Overwrite, migrate, and restore prompts reuse the same confirm chrome as deletes
   `Test: crates/sqyre-ui/src/widgets/button_rows.rs::confirm_choice_row_enter_selects_enter_choice`
 - the one where a Data Editor overwrite prompt is open → the confirm verb is **Overwrite**; Enter returns that overwrite and clears the prompt  
   `Test: crates/sqyre-ui/src/data_editor/dialogs.rs::draw_confirm_enter_confirms_overwrite`
-- the one where settings restore-backup confirm is open → **Overwrite** (destructive) and **Merge** are offered; Enter overwrites (live-only files are replaced; status says Overwrote)  
-  `Test: crates/sqyre-app/tests/ui_interaction.rs::enter_on_restore_backup_confirm_overwrites`
-- the one where settings move-data confirm is open → Enter defaults to **Yes** and moves the existing data  
-  `Test: crates/sqyre-app/tests/ui_interaction.rs::enter_on_move_data_confirm_moves_data`
 
 
 ## Out of scope

@@ -9,9 +9,7 @@
 ## Examples
 
 - the one where the add-action picker opens → search field has focus  
-  `Test: crates/sqyre-app/tests/ui_interaction.rs::add_action_picker_focuses_search_on_open`
-- the one where the command palette opens → search field has focus and type-to-filter works  
-  `Test: crates/sqyre-app/tests/ui_interaction.rs::command_palette_focuses_search_on_open`
+  `Test: crates/sqyre-ui/src/add_action.rs::search_focuses_when_picker_opens_and_reopens`
 - the one where a search field stays shown after losing focus → it is not refocused; hidden for a frame and shown again → it focuses
   `Test: crates/sqyre-ui/src/widgets/fields/tests.rs::search_field_focuses_when_it_appears`
 - the one where an add-action row is picked → the filter clears and focuses again

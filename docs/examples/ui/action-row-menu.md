@@ -23,7 +23,7 @@ Right-click an action to add an Else branch when that action has one, or to disa
 - the one where a disabled action is named as disabled and Enable is the menu entry  
   `Test: crates/sqyre-ui/src/tree/chrome.rs::disabled_row_is_labeled_and_offers_enable`
 - the one where Disable on Else hides the folder and keeps its child  
-  `Test: crates/sqyre-domain/src/action/model.rs::else_folder_hidden_until_enabled_and_disable_keeps_children`
+  `Test: crates/sqyre-domain/src/action/children.rs::else_folder_hidden_until_enabled_and_disable_keeps_children`
 - the one where the Else row menu is Disable and does not offer Delete  
   `Test: crates/sqyre-ui/src/tree/chrome.rs::else_folder_menu_hides_the_folder`
 - the one where a disabled Wait does not sleep, and a disabled loop does not run its child  

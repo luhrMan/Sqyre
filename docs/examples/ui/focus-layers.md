@@ -9,8 +9,6 @@
 
 ## Examples
 
-- the one where Enter saves a dirty program after a foreground dialog was Esc-closed → save still works  
-  `Test: crates/sqyre-app/tests/ui_interaction.rs::data_editor_enter_saves_after_foreground_dialog_closed`
 - the one where Enter is pressed with Apply and Save both enabled → Apply ignores it, Save saves; a disabled Save ignores it  
   `Test: crates/sqyre-ui/src/widgets/button_rows.rs::save_button_takes_enter_only_when_asked`
 

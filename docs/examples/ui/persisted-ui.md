@@ -10,8 +10,6 @@
 
 ## Examples
 
-- the one where the user drags a side panel → width is remembered in egui `PanelState`
-  `Test: crates/sqyre-app/tests/panel_split_persistence.rs::panel_width_remembered_in_egui_panel_state`
 - the one where a side is collapsed → side renders nothing, middle grows, reopen from shared top bar
   `Test: crates/sqyre-app/src/app_shell/mod.rs::collapsed_side_renders_nothing_and_middle_grows`
 

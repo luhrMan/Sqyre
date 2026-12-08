@@ -20,8 +20,6 @@
 - the one where the data-editor list scope changes → the funnel stays in the left program bar and the right list regroups
 - the one where the data-editor list is grouped → expand/collapse trails the entity search and is hidden for a flat list
 - the one where items sort menu hosts tag priority → the sort button trails the entity search, after expand/collapse
-- the one where macro-list expand/collapse-all runs with an active search → expand trails the filter
-  `Test: crates/sqyre-app/tests/ui_interaction.rs::macro_list_expand_collapse_all_trails_search`
 - the one where `/` is pressed in a window whose search takes shortcuts → the search focuses, unless another field there has focus
   `Test: crates/sqyre-ui/src/widgets/fields/tests.rs::search_shortcut_focuses_field_unless_another_field_has_focus`
 - the one where Esc is pressed in the command palette with a typed query → the query clears; Esc again closes

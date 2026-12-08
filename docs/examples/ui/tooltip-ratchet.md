@@ -16,8 +16,6 @@
   `Test: crates/sqyre-ui/src/data_editor/preview.rs::collection_image_file_hover_tip_does_not_ratchet`
 - the one where a locked name-tag tip is shown → width does not ratchet  
   `Test: crates/sqyre-ui/src/widgets/tags.rs::locked_name_tag_tooltip_width_does_not_ratchet`
-- the one where a view tip has narrow content → tip height stays well below the dialog constrain rect  
-  `Test: crates/sqyre-app/tests/ui_interaction.rs::view_tip_hugs_narrow_content`
 - the one where the delay popup is open → width hugs the three delay rows  
   `Test: crates/sqyre-app/src/app_shell/toolbar.rs::delay_popup_opens_from_timer_icon`
 

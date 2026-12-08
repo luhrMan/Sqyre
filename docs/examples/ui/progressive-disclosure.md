@@ -6,12 +6,6 @@
 - Expert or rarely needed knobs live under `Advanced` (or a named feature group) — collapsed by default.
 - Do not nest an Advanced group inside another disclosure.
 
-## Examples
-
-- the one where image-search edit opens → output and Wait mode are visible without expanding Advanced  
-  `Test: crates/sqyre-app/tests/ui_interaction.rs::image_search_edit_shows_output_and_wait_without_advanced`
-
-
 ## Out of scope
 
 - Settings search forcing Advanced open when a query hits a knob (see [settings-preferences.md](settings-preferences.md) — searchable)

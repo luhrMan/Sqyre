@@ -28,8 +28,6 @@ Authors get one wait/branch story across detection kinds; searches stay region-f
   `Test: crates/sqyre-executor/src/search/common.rs::frame_memo_tests::reuses_result_when_token_and_rect_match`
 - the one where Image Search wait-until arms after a miss → the shared shell logs wait intent once  
   `Test: crates/sqyre-executor/src/search/tests/image.rs::image_search_wait_until_found_retries_then_succeeds`
-- the one where image-search edit opens → Wait mode is on the common path (not under tip Advanced)  
-  `Test: crates/sqyre-app/tests/ui_interaction.rs::image_search_edit_shows_output_and_wait_without_advanced`
 
 ## Questions
 

@@ -9,21 +9,10 @@
 
 ## Examples
 
-### Saved
-
-- the one where log-meta-images is toggled in Settings → value flips and stays the preference  
-  `Test: crates/sqyre-app/tests/ui_interaction.rs::settings_checkbox_toggles_log_meta_images`
-- the one where OS title bar is toggled under Appearance → preference flips  
-  `Test: crates/sqyre-app/tests/ui_interaction.rs::settings_checkbox_toggles_os_title_bar`
-- the one where items sort preference was saved → next open restores it  
-  `Test: crates/sqyre-app/tests/ui_interaction.rs::data_editor_items_sort_restores_from_settings`
-
 ### Navigable
 
 - the one where settings search is typed through empty ↔ non-empty → the field keeps focus  
   `Test: crates/sqyre-ui/src/settings/mod.rs::search_keeps_focus_when_query_crosses_empty`
-- the one where auto-compact is on and the viewport is at the editor floater floor → density becomes Compact; one point wider stays Spaced  
-  `Test: crates/sqyre-ui/src/settings/mod.rs::narrow_viewport_compacts_only_when_enabled`
 
 ### Searchable
 
