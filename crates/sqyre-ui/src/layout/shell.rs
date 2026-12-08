@@ -116,6 +116,8 @@ pub struct ToolbarSlots<'a, A> {
     pub add_brand: Slot<'a, A>,
     pub add_row1: Slot<'a, A>,
     pub add_window_controls: Slot<'a, A>,
+    /// Row 2, right of the left-panel toggle: the page tabs.
+    pub add_page_tabs: Slot<'a, A>,
     pub add_row2: Slot<'a, A>,
 }
 
@@ -124,6 +126,7 @@ impl<'a, A> ToolbarSlots<'a, A> {
         Self {
             add_brand: Box::new(|_, _| {}),
             add_row1: Box::new(|_, _| {}),
+            add_page_tabs: Box::new(|_, _| {}),
             add_row2: Box::new(|_, _| {}),
             add_window_controls: Box::new(|_, _| {}),
         }
@@ -133,7 +136,8 @@ impl<'a, A> ToolbarSlots<'a, A> {
 /// **The** simplified top toolbar (`Panel::top`, full width, added first; two rows).
 ///
 /// Permanents: `add_brand` (top-left), `add_window_controls` (top-right),
-/// frameless panel collapse/expand (row 2 left + right). **Page-specific
+/// frameless panel collapse/expand (row 2 left + right) with the page tabs
+/// (`add_page_tabs`) beside the left toggle. **Page-specific
 /// widgets populate the middle** of row 1 (`add_row1`) and row 2 (`add_row2`).
 /// `id` keys panels + state. Caller owns persistence of `left/right_expanded`.
 pub fn sqyre_top_toolbar<'a, A>(
@@ -148,6 +152,7 @@ pub fn sqyre_top_toolbar<'a, A>(
         add_brand,
         add_row1,
         add_window_controls,
+        add_page_tabs,
         add_row2,
     } = slots;
     Panel::top(id.with("toolbar")).show(ui, |ui| {
@@ -165,7 +170,8 @@ pub fn sqyre_top_toolbar<'a, A>(
                     add_window_controls(ui, app)
                 });
             });
-            // Row 2: panel collapse left + page widgets (middle) + collapse right.
+            // Row 2: panel collapse left + page tabs + page widgets (middle) +
+            // collapse right.
             ui.horizontal(|ui| {
                 if ui
                     .add(crate::widgets::Button::icon(
@@ -180,6 +186,7 @@ pub fn sqyre_top_toolbar<'a, A>(
                 {
                     *left_expanded = !*left_expanded;
                 }
+                add_page_tabs(ui, app);
                 ui.with_layout(
                     egui::Layout::left_to_right(egui::Align::Center)
                         .with_main_align(egui::Align::Center)
@@ -231,7 +238,7 @@ pub enum PageExit {
 }
 
 /// One page of the shell. The shell owns the chrome (brand, window controls,
-/// panel collapse, the page tab strip under the left panel); a page fills the
+/// panel collapse, the page tabs in toolbar row 2); a page fills the
 /// toolbar middle, both side panels, the center, and the floating buttons.
 /// Hosts keep one value per page and hand the visible one to the shell, so
 /// adding a page never touches the shell's region code.
@@ -244,7 +251,8 @@ pub trait ShellPage<A> {
     fn status<'s>(&self, _app: &'s A) -> Option<&'s crate::widgets::status_banner::StatusBanner> {
         None
     }
-    /// Left panel top + middle (the shell owns its bottom bar).
+    /// Left panel: top bar, middle, and the bottom bar of buttons that switch
+    /// this page's views (none when the page has one view).
     fn left(&self) -> PanelSlots<'static, A>;
     /// Right panel; every page keeps one.
     fn right(&self, app: &A) -> PanelSlots<'static, A>;
@@ -330,9 +338,10 @@ pub(crate) fn float_bottom_right(
         .show(&mut child, add_contents);
 }
 
-/// Icon-only page tab strip: frameless buttons with hover + accessible name,
-/// `(target, icon, name)` in display order. Returns the clicked other page.
-pub fn page_tabs<P: Copy + PartialEq>(
+/// Icon-only tab strip (shell pages, a page's views): frameless buttons with
+/// hover + accessible name, `(target, icon, name)` in display order. Returns
+/// the clicked other target.
+pub fn icon_tabs<P: Copy + PartialEq>(
     ui: &mut Ui,
     targets: &[(P, &str, &str)],
     active: P,

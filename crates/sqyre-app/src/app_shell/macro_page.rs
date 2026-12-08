@@ -29,7 +29,11 @@ impl ShellPage<SqyreApp> for MacroPageShell {
         }
     }
     fn left(&self) -> PanelSlots<'static, SqyreApp> {
-        PanelSlots::middle(|ui: &mut egui::Ui, app: &mut SqyreApp| add_left(app, ui))
+        PanelSlots {
+            add_top: None,
+            add_middle: Box::new(|_ui, _app| {}),
+            add_bottom: Some(Box::new(|ui, app| paint_view_tabs(app, ui))),
+        }
     }
     fn right(&self, app: &SqyreApp) -> PanelSlots<'static, SqyreApp> {
         right_panel(app.shell.macro_right)
@@ -48,10 +52,26 @@ impl ShellPage<SqyreApp> for MacroPageShell {
     }
 }
 
-pub fn add_left(app: &mut SqyreApp, ui: &mut egui::Ui) {
-    // Page navigation lives in the persistent tab strip (bottom of left panel).
-    // AI / YAML Macro builder triggers (moved from floating buttons).
-    crate::app_shell::toolbar::paint_builder_buttons(app, ui);
+/// Left bottom bar: the macro page's views (tree, AI builder, YAML builder).
+/// Builders open through their commands (the YAML builder refuses while a
+/// macro runs).
+fn paint_view_tabs(app: &mut SqyreApp, ui: &mut egui::Ui) {
+    let Some(view) =
+        sqyre_ui::layout::shell::icon_tabs(ui, MacroCenter::VIEW_TABS, app.shell.macro_center)
+    else {
+        return;
+    };
+    match view {
+        MacroCenter::MacroTree => set_center(app, MacroCenter::MacroTree),
+        MacroCenter::AiBuilder => app.run_command(
+            ui.ctx(),
+            sqyre_ui::command_palette::CommandKind::OpenAiMacroBuilder,
+        ),
+        MacroCenter::YamlBuilder => app.run_command(
+            ui.ctx(),
+            sqyre_ui::command_palette::CommandKind::OpenYamlMacroBuilder,
+        ),
+    }
 }
 
 /// Macro-page right panel: modular [`sqyre_ui::layout::PanelSlots`].

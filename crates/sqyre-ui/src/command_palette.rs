@@ -315,8 +315,7 @@ pub fn collect_commands(src: CommandSources<'_>) -> Vec<CommandItem> {
     out
 }
 
-/// One app destination. The palette lists every row. Rows with [`Self::menu_title`]
-/// are also the toolbar builder menu, so a new builder is one entry here.
+/// One app destination. The palette lists every row.
 struct NavCommand {
     title: &'static str,
     hint: &'static str,
@@ -324,11 +323,6 @@ struct NavCommand {
     kind: CommandKind,
     keywords: &'static [&'static str],
     needs_macros: bool,
-    /// Toolbar builder-menu label. `None` keeps the row palette-only.
-    menu_title: Option<&'static str>,
-    menu_glyph: Option<&'static str>,
-    /// Spaces between [`Self::menu_glyph`] and [`Self::menu_title`].
-    menu_spaces: u8,
 }
 
 const NAV_BEFORE_TABS: &[NavCommand] = &[NavCommand {
@@ -338,9 +332,6 @@ const NAV_BEFORE_TABS: &[NavCommand] = &[NavCommand {
     kind: CommandKind::OpenDataEditor,
     keywords: &["data", "editor", "catalog", "goto", "model"],
     needs_macros: false,
-    menu_title: None,
-    menu_glyph: None,
-    menu_spaces: 0,
 }];
 
 const NAV_AFTER_TABS: &[NavCommand] = &[
@@ -351,9 +342,6 @@ const NAV_AFTER_TABS: &[NavCommand] = &[
         kind: CommandKind::OpenSettings,
         keywords: &["settings", "preferences", "options", "goto"],
         needs_macros: false,
-        menu_title: None,
-        menu_glyph: None,
-        menu_spaces: 0,
     },
     NavCommand {
         title: "Open Variables",
@@ -362,9 +350,6 @@ const NAV_AFTER_TABS: &[NavCommand] = &[
         kind: CommandKind::OpenVariables,
         keywords: &["variables", "vars", "goto"],
         needs_macros: true,
-        menu_title: None,
-        menu_glyph: None,
-        menu_spaces: 0,
     },
     NavCommand {
         title: "Open AI Macro Builder",
@@ -373,9 +358,6 @@ const NAV_AFTER_TABS: &[NavCommand] = &[
         kind: CommandKind::OpenAiMacroBuilder,
         keywords: &["ai", "prompt", "generate", "import", "goto"],
         needs_macros: false,
-        menu_title: Some("AI Macro Builder"),
-        menu_glyph: Some(egui_phosphor::regular::SPARKLE),
-        menu_spaces: 1,
     },
     NavCommand {
         title: "Open YAML Macro Builder",
@@ -384,9 +366,6 @@ const NAV_AFTER_TABS: &[NavCommand] = &[
         kind: CommandKind::OpenYamlMacroBuilder,
         keywords: &["yaml", "import", "schema", "goto"],
         needs_macros: false,
-        menu_title: Some("YAML Macro Builder"),
-        menu_glyph: Some("{}"),
-        menu_spaces: 2,
     },
     NavCommand {
         title: "Show Macro List",
@@ -395,32 +374,8 @@ const NAV_AFTER_TABS: &[NavCommand] = &[
         kind: CommandKind::ShowMacroList,
         keywords: &["sidebar", "goto"],
         needs_macros: false,
-        menu_title: None,
-        menu_glyph: None,
-        menu_spaces: 0,
     },
 ];
-
-pub(crate) struct BuilderMenuEntry {
-    pub label: String,
-    pub kind: CommandKind,
-}
-
-/// Toolbar Macro Builders menu. Same rows the palette lists as "Open …".
-pub(crate) fn builder_menu_entries() -> Vec<BuilderMenuEntry> {
-    NAV_AFTER_TABS
-        .iter()
-        .filter_map(|cmd| {
-            let title = cmd.menu_title?;
-            let glyph = cmd.menu_glyph?;
-            let gap = " ".repeat(usize::from(cmd.menu_spaces));
-            Some(BuilderMenuEntry {
-                label: format!("{glyph}{gap}{title}"),
-                kind: cmd.kind.clone(),
-            })
-        })
-        .collect()
-}
 
 fn push_nav_slice(out: &mut Vec<CommandItem>, cmds: &[NavCommand], has_macros: bool) {
     for cmd in cmds {
@@ -995,7 +950,7 @@ mod tests {
     }
 
     #[test]
-    fn editor_menu_and_builder_menu_are_palette_commands() {
+    fn editor_menu_entries_are_palette_commands() {
         let macros = vec![Macro::new("demo", 0, vec![])];
         let catalog = ProgramCatalog::default();
         let items = collect_commands(sources(&macros, &catalog, &[], false));
@@ -1011,23 +966,6 @@ mod tests {
                     "palette is missing {create}"
                 );
             }
-        }
-        let menu = builder_menu_entries();
-        assert_eq!(
-            menu.iter()
-                .map(|entry| entry.label.clone())
-                .collect::<Vec<_>>(),
-            vec![
-                format!("{} AI Macro Builder", egui_phosphor::regular::SPARKLE),
-                "{}  YAML Macro Builder".to_string(),
-            ]
-        );
-        for entry in &menu {
-            assert!(
-                items.iter().any(|item| item.kind == entry.kind),
-                "palette is missing builder command {}",
-                entry.label
-            );
         }
     }
 

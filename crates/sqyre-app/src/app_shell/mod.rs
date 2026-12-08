@@ -49,13 +49,34 @@ pub enum MacroRight {
     Variables,
 }
 
-/// Macro-page middle surface (mutually exclusive).
+/// Macro-page view: what fills the middle (mutually exclusive).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum MacroCenter {
     #[default]
     MacroTree,
     AiBuilder,
     YamlBuilder,
+}
+
+impl MacroCenter {
+    /// `(view, icon, name)` icon tabs in the macro page's left bottom bar.
+    pub const VIEW_TABS: &'static [(MacroCenter, &'static str, &'static str)] = &[
+        (
+            MacroCenter::MacroTree,
+            egui_phosphor::regular::TREE_STRUCTURE,
+            "Macro tree",
+        ),
+        (
+            MacroCenter::AiBuilder,
+            egui_phosphor::regular::SPARKLE,
+            "AI Macro Builder",
+        ),
+        (
+            MacroCenter::YamlBuilder,
+            egui_phosphor::regular::BRACKETS_CURLY,
+            "YAML Macro Builder",
+        ),
+    ];
 }
 
 /// Collapse + which macro-page right payload and middle surface are showing.
@@ -201,6 +222,13 @@ pub fn show_panels(app: &mut crate::SqyreApp, ui: &mut egui::Ui) {
                         status.paint(ui);
                     }
                 }),
+                // page tabs beside the left-panel toggle (collect then apply)
+                add_page_tabs: Box::new(|ui, _app| {
+                    if let Some(p) = sqyre_ui::layout::shell::icon_tabs(ui, Page::NAV_TARGETS, mode)
+                    {
+                        page_clicked = Some(p);
+                    }
+                }),
                 // permanent brand (top-left)
                 add_brand: Box::new(|ui, app| {
                     crate::app_shell::toolbar::paint_brand_button(app, ui);
@@ -213,16 +241,7 @@ pub fn show_panels(app: &mut crate::SqyreApp, ui: &mut egui::Ui) {
             },
             add_center: Box::new(|ui, app| exit = page.center(ui, app)),
             add_floating_buttons: Box::new(|ui, app| page.floating(ui, app)),
-            left: sqyre_ui::layout::PanelSlots {
-                // persistent page tab strip (collect then apply)
-                add_bottom: Some(Box::new(|ui, _app| {
-                    if let Some(p) = sqyre_ui::layout::shell::page_tabs(ui, Page::NAV_TARGETS, mode)
-                    {
-                        page_clicked = Some(p);
-                    }
-                })),
-                ..page.left()
-            },
+            left: page.left(),
             right: match picker {
                 Some(host) => picker_panel::right_panel(host),
                 None => page.right(app),
@@ -386,7 +405,7 @@ mod tests {
         // Exactly one tab in the strip paints the active-state selection fill.
         let ctx = egui::Context::default();
         let out = ctx.run_ui(egui::RawInput::default(), |ui| {
-            let _ = sqyre_ui::layout::shell::page_tabs(ui, Page::NAV_TARGETS, Page::MacroPage);
+            let _ = sqyre_ui::layout::shell::icon_tabs(ui, Page::NAV_TARGETS, Page::MacroPage);
         });
         let filled = out
             .shapes
@@ -402,10 +421,16 @@ mod tests {
 
     /// Top of the painted text `needle`, if any frame shape shows it.
     fn text_top(shapes: &[egui::epaint::ClippedShape], needle: &str) -> Option<f32> {
-        shapes.iter().find_map(|clipped| match &clipped.shape {
-            egui::Shape::Text(t) if t.galley.text() == needle => Some(t.pos.y),
-            _ => None,
-        })
+        fn find(shape: &egui::Shape, needle: &str) -> Option<f32> {
+            match shape {
+                egui::Shape::Text(t) if t.galley.text() == needle => Some(t.pos.y),
+                egui::Shape::Vec(shapes) => shapes.iter().find_map(|s| find(s, needle)),
+                _ => None,
+            }
+        }
+        shapes
+            .iter()
+            .find_map(|clipped| find(&clipped.shape, needle))
     }
 
     /// Every page's status line paints in toolbar row 1, not in the page body.
@@ -473,6 +498,55 @@ mod tests {
                 out.textures_delta.clear();
             }
             assert_eq!(app.shell.page, Page::MacroPage, "Esc on {page:?}");
+        }
+    }
+
+    /// Page tabs sit in toolbar row 2 right after the left-panel toggle.
+    #[test]
+    fn page_tabs_sit_beside_the_left_panel_toggle() {
+        let mut app = crate::SqyreApp::for_tests();
+        let ctx = egui::Context::default();
+        sqyre_ui::theme::install_fonts(&ctx, Default::default());
+        sqyre_ui::theme::apply(&ctx);
+        let screen =
+            egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(FIXTURE_WIN_W, FIXTURE_WIN_H));
+        let mut shapes = Vec::new();
+        // Panels settle their size on the second pass.
+        for _ in 0..2 {
+            let mut out = ctx.run_ui(
+                egui::RawInput {
+                    screen_rect: Some(screen),
+                    ..Default::default()
+                },
+                |ui| show_panels(&mut app, ui),
+            );
+            out.textures_delta.clear();
+            shapes = out.shapes;
+        }
+        let toggle = text_top(&shapes, "◀").expect("left toggle painted");
+        for (_, icon, name) in Page::NAV_TARGETS {
+            let tab = text_top(&shapes, icon).unwrap_or_else(|| panic!("{name} tab"));
+            assert!(
+                (tab - toggle).abs() < 4.0,
+                "{name} tab not on the toggle's row: {tab} vs {toggle}"
+            );
+        }
+    }
+
+    /// The macro page's left bottom bar switches its views.
+    #[test]
+    fn macro_view_tabs_switch_the_middle() {
+        let mut harness = egui_kittest::Harness::builder()
+            .with_size(egui::vec2(FIXTURE_WIN_W, FIXTURE_WIN_H))
+            .build_ui_state(
+                |ui, app: &mut crate::SqyreApp| show_panels(app, ui),
+                crate::SqyreApp::for_tests(),
+            );
+        harness.run();
+        for (view, _, name) in MacroCenter::VIEW_TABS.iter().rev() {
+            harness.get_by_label(name).click();
+            harness.run();
+            assert_eq!(harness.state().shell.macro_center, *view, "{name}");
         }
     }
 

@@ -4,7 +4,7 @@
 use crate::SqyreApp;
 use eframe::egui;
 use sqyre_persist::CatalogView;
-use sqyre_ui::toolbar::{ActionToolbarCtx, BuilderIntent, IdentityCtx, UpdateBanner, UpdateIntent};
+use sqyre_ui::toolbar::{ActionToolbarCtx, IdentityCtx, UpdateBanner, UpdateIntent};
 use std::sync::atomic::Ordering;
 
 fn running(app: &SqyreApp) -> bool {
@@ -85,18 +85,6 @@ pub(crate) fn paint_brand_button(app: &mut SqyreApp, ui: &mut egui::Ui) -> egui:
 pub fn show_meta_and_hotkey(app: &mut SqyreApp) -> bool {
     app.workspace.selected_macro = app.workspace.selected_macro_index().unwrap_or(0);
     !app.workspace.macros.is_empty()
-}
-
-/// Builder triggers + Macro tree in the macro page's left panel.
-pub fn paint_builder_buttons(app: &mut SqyreApp, ui: &mut egui::Ui) {
-    let tree_shown = app.shell.macro_center == crate::app_shell::MacroCenter::MacroTree;
-    match sqyre_ui::toolbar::paint_builder_buttons(ui, tree_shown) {
-        Some(BuilderIntent::Command(kind)) => app.run_command(ui.ctx(), kind),
-        Some(BuilderIntent::ShowTree) => {
-            crate::app_shell::macro_page::set_center(app, crate::app_shell::MacroCenter::MacroTree)
-        }
-        None => {}
-    }
 }
 
 /// Floating hotkey / delay icons over the macro tree.

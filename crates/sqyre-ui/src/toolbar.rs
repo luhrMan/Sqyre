@@ -3,7 +3,7 @@
 //! Each painter reads a small context and reports what was asked for; the
 //! host applies it.
 
-use crate::command_palette::{builder_menu_entries, CommandKind};
+use crate::command_palette::CommandKind;
 use crate::help::chrome as ht;
 use crate::icons::cache::IconCache;
 use crate::macro_page::meta::{collect_macro_tag_completions, MacroMetaUi};
@@ -232,36 +232,6 @@ pub fn paint_window_chrome(
                 }
             });
         }
-    }
-    intent
-}
-
-/// Builder buttons in the macro page's left panel.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum BuilderIntent {
-    Command(CommandKind),
-    /// Close any builder so the macro tree shows in the middle.
-    ShowTree,
-}
-
-/// AI + YAML Macro Builder triggers as separate buttons, plus one returning
-/// the macro tree to the middle pane (enabled while a builder shows).
-pub fn paint_builder_buttons(ui: &mut egui::Ui, tree_shown: bool) -> Option<BuilderIntent> {
-    let mut intent = None;
-    for entry in builder_menu_entries() {
-        if ui.add(crate::widgets::Button::text(&entry.label)).clicked() {
-            intent = Some(BuilderIntent::Command(entry.kind));
-        }
-    }
-    if toolbar_icon(
-        ui,
-        egui_phosphor::regular::TREE_STRUCTURE,
-        "Macro tree",
-        tree_shown,
-    )
-    .clicked()
-    {
-        intent = Some(BuilderIntent::ShowTree);
     }
     intent
 }
