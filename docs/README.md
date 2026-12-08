@@ -7,6 +7,7 @@
 | Build, test, native deps, CI releases | [DEVELOPING.md](DEVELOPING.md) |
 | Cargo workspace / crates | [RUST.md](RUST.md) |
 | Android port | [ANDROID.md](ANDROID.md) |
+| Plan: overlay button host consolidation | [plans/overlay-host-consolidation.md](plans/overlay-host-consolidation.md) |
 | Linux AppImage / Flatpak packaging | [PACKAGING.md](../scripts/linux/packaging/PACKAGING.md) |
 | Windows `.exe` cross-build | [PACKAGING.md](../scripts/windows/PACKAGING.md) |
 
