@@ -36,6 +36,12 @@ One shared push-panel shell (top toolbar, collapsible left nav, middle, collapsi
   left, right, center, floating, finish); the shell paints `Page::shell()` and
   never matches on the page. The shell owns the brand, window controls, page
   tab strip and picker takeover.
+- Pages keep no `open` flag: the shell's `Page` is the only "is it showing"
+  state. Esc on Settings (after clearing its search) or the Data Editor makes
+  `ShellPage::center` return `PageExit::Back` and the shell returns to the
+  macro page. Overlay relocate mode and the live overlay preview follow the
+  Data Editor page being shown.
+  `Test: crates/sqyre-app/src/app_shell/mod.rs::escape_leaves_settings_and_data_editor_for_the_macro_page`
 - A page's status line (`ShellPage::status`: Settings, Data Editor, or the open
   AI / YAML builder) paints in toolbar row 1 after the page's toolbar middle —
   never in a page-body footer.
