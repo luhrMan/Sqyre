@@ -31,9 +31,8 @@
 //! the same invariant at the call boundary (see `x11_focus` for the same style).
 
 use crate::host_common::{
-    spec_contains, spec_contains_rounded, spec_delta, tip_refresh_decision, HostQueues,
-    HotkeyChooserResult, HotkeyChooserSpec, OverlayButtonMove, OverlayButtonSpec, TipButtonView,
-    TipRefreshInput,
+    spec_contains, spec_contains_rounded, HostQueues, HotkeyChooserResult, HotkeyChooserSpec,
+    OverlayButtonMove, OverlayButtonSpec, SpecDelta, TipRefreshInput,
 };
 use crate::host_core::{HostCore, Live};
 use crate::host_handle::{ack_omit_hook, HostBackend, HostCmd, HostHandle, HostStartError};
@@ -261,201 +260,143 @@ struct ArgbVisual {
     blue_mask: u64,
 }
 
-fn apply_specs(state: &mut HostState, specs: Vec<OverlayButtonSpec>) {
-    let mut keep = std::collections::HashSet::new();
-    for mut spec in specs {
-        // App always sends rested satellite slots; host owns travel placement so
-        // egui frames (throttled when unfocused) are not on the critical path.
-        let hub_geom = state.core.hub_face_geom();
-        crate::host_common::prepare_hub_satellite_spec(
-            &mut state.core.hub_fan,
-            hub_geom,
-            &mut spec,
-        );
-        let id = spec.id.clone();
-        keep.insert(id.clone());
-        let dragging = state.drag.as_ref().is_some_and(|d| d.id == id);
-        let updated = if let Some(live) = state.core.buttons.get_mut(&id) {
-            let delta = spec_delta(&live.spec, &spec);
-            let geom_changed = delta.geom();
-            let size_changed = delta.size;
-            let radius_changed = delta.radius;
-            let style_changed = delta.style;
-            let input_changed = delta.input;
-            let win = live.win;
-            let hit = live.hit;
-            // While relocating, keep the live drag position — app specs may still be stale.
-            if geom_changed && !dragging {
-                // SAFETY: HostState display invariant; face+hit created on this display.
-                unsafe {
-                    x_move_resize(
-                        state.display,
-                        hit,
-                        spec.face.x,
-                        spec.face.y,
-                        spec.face.w,
-                        spec.face.h,
-                    );
-                    x_move_resize(
-                        state.display,
-                        win,
-                        spec.face.x,
-                        spec.face.y,
-                        spec.face.w,
-                        spec.face.h,
-                    );
-                }
-            } else if geom_changed && dragging {
-                // Size/radius edits during drag: resize the face in place. Hit
-                // stays empty + parked at the grab start until commit_drag.
-                let (keep_x, keep_y) = (live.spec.face.x, live.spec.face.y);
-                // SAFETY: HostState display invariant; face created on this display.
-                unsafe {
-                    x_move_resize(state.display, win, keep_x, keep_y, spec.face.w, spec.face.h);
-                }
+impl crate::host_core::SpecHost for HostState {
+    fn create(&mut self, spec: OverlayButtonSpec) {
+        let create_t0 = std::time::Instant::now();
+        let create_id = spec.id.clone();
+        let live = match create_button(self, spec) {
+            Ok(live) => live,
+            Err(e) => {
+                note(&format!("overlay-x11: create_button id={create_id}: {e}"));
+                return;
             }
-            let (keep_x, keep_y) = (live.spec.face.x, live.spec.face.y);
-            live.spec = spec;
-            if dragging {
-                live.spec.face.x = keep_x;
-                live.spec.face.y = keep_y;
-            }
-            // Position-only moves (hub fan travel) keep the same pixel buffer —
-            // only size/style invalidate the busy-union bounding.
-            if size_changed || style_changed {
-                // The applied union no longer matches the new style/size —
-                // keep the flag so the idle repaint still orders blit-then-
-                // shrink correctly, just marked stale for recompute.
-                if live.face_bounding.get() == FaceBounding::BusyUnion {
-                    live.face_bounding.set(FaceBounding::BusyUnionStale);
-                }
-            }
-            // Hub fan animation MoveResizes four satellites every frame. Paint +
-            // Shape* on position-only updates stalled XWayland (Bazzite etc.).
-            let size_applied = size_changed && !dragging;
-            Some((
-                // Hit input tracks size + arming — not desktop position. Paint
-                // re-derives the face Bounding from painted alpha, so style/fill
-                // flips need no separate shape pass. Never re-arm hit while this
-                // id is mid drag — begin_relocate_drag emptied it; transparent
-                // faces (hub) used to restore a disk at the grab-start and freeze
-                // the drag (face mid-screen, clicks hitting the old spot).
-                !dragging && (size_applied || radius_changed || input_changed),
-                style_changed || size_applied || (dragging && size_changed),
-                live.spec.face.w,
-                live.spec.face.h,
-                live.spec.face.corner_radius,
-            ))
-        } else {
-            // Create here so `spec` is not used after the update arm moves it.
-            let create_t0 = std::time::Instant::now();
-            let create_id = spec.id.clone();
-            if let Ok(live) = create_button(state, spec) {
-                let create_ms = create_t0.elapsed().as_secs_f32() * 1000.0;
-                // Hub satellites used to be created on first open; keep a breadcrumb
-                // if any single create is still expensive on this compositor.
-                if create_ms >= 50.0 || create_id.starts_with("__sqyre_hub") {
-                    note(&format!(
-                        "overlay-x11: create_button id={create_id} took_ms={create_ms:.1}"
-                    ));
-                    mark_site(&format!("overlay-x11:create:{create_id}:{create_ms:.0}ms"));
-                }
-                sync_hit_input(
-                    state,
-                    live.hit,
-                    live.spec.face.w,
-                    live.spec.face.h,
-                    live.spec.face.corner_radius,
-                    live.spec.input_enabled,
-                );
-                paint::paint_button(state, &live, true);
-                apply_button_cursor(state, live.hit, live.hovered);
-                state.core.buttons.insert(live.spec.id.clone(), live);
-            }
-            None
         };
-        if let Some((need_hit_input, need_paint, w, h, radius)) = updated {
-            if need_hit_input {
-                if let Some(live) = state.core.buttons.get(&id) {
-                    sync_hit_input(state, live.hit, w, h, radius, live.spec.input_enabled);
-                }
-            }
-            if need_paint {
-                if let Some(live) = state.core.buttons.get(&id) {
-                    paint::paint_button(state, live, true);
-                    // Transparent faces re-derive hit after paint — but not while
-                    // this id is mid-relocate drag (hit must stay empty until commit).
-                    let dragging = state.drag.as_ref().is_some_and(|d| d.id == id);
-                    if live.spec.face.bg[3] == 0 && !dragging {
-                        sync_hit_input(
-                            state,
-                            live.hit,
-                            live.spec.face.w,
-                            live.spec.face.h,
-                            live.spec.face.corner_radius,
-                            live.spec.input_enabled,
-                        );
-                    }
-                    // Do not XMapRaised here — restacking after busy/style updates
-                    // broke hit-testing until windows were remapped (focus cycle).
-                }
-                // Tips disabled (see EnterNotify); never re-show from apply_specs
-                // except when tip text / UI scale changed on the hovered button.
-            }
+        let create_ms = create_t0.elapsed().as_secs_f32() * 1000.0;
+        // Hub satellites used to be created on first open; keep a breadcrumb
+        // if any single create is still expensive on this compositor.
+        if create_ms >= 50.0 || create_id.starts_with("__sqyre_hub") {
+            note(&format!(
+                "overlay-x11: create_button id={create_id} took_ms={create_ms:.1}"
+            ));
+            mark_site(&format!("overlay-x11:create:{create_id}:{create_ms:.0}ms"));
         }
+        sync_hit_input(
+            self,
+            live.hit,
+            live.spec.face.w,
+            live.spec.face.h,
+            live.spec.face.corner_radius,
+            live.spec.input_enabled,
+        );
+        paint::paint_button(self, &live, true);
+        apply_button_cursor(self, live.hit, live.hovered);
+        self.core.buttons.insert(live.spec.id.clone(), live);
     }
-    let tip_refresh = state.tip.as_ref().and_then(|tip| {
-        tip_refresh_decision(
-            TipRefreshInput {
-                for_id: tip.for_id.as_str(),
-                text: tip.text.as_str(),
-                ui_scale: tip.ui_scale,
-                mapped: tip.mapped,
-            },
-            state
-                .core
-                .buttons
-                .get(tip.for_id.as_str())
-                .map(|btn| TipButtonView {
-                    text: btn.spec.tip.as_str(),
-                    ui_scale: btn.spec.ui_scale,
-                }),
-        )
-    });
-    let drop_ids: Vec<String> = state
-        .core
-        .buttons
-        .keys()
-        .filter(|id| !keep.contains(*id))
-        .cloned()
-        .collect();
-    for id in drop_ids {
-        if state.drag.as_ref().is_some_and(|d| d.id == id) {
-            cancel_drag(state);
-        }
-        if let Some(live) = state.core.buttons.remove(&id) {
-            if state.tip.as_ref().is_some_and(|t| t.for_id == id) {
-                hide_tip(state);
-            }
+
+    fn update(&mut self, id: &str, delta: SpecDelta) {
+        let dragging = self.drag.as_ref().is_some_and(|d| d.id == id);
+        let Some(live) = self.core.buttons.get(id) else {
+            return;
+        };
+        let (win, hit) = (live.win, live.hit);
+        let face = live.spec.face;
+        if delta.geom() && !dragging {
             // SAFETY: HostState display invariant; face+hit created on this display.
             unsafe {
-                destroy_live_button(state.display, &live);
+                x_move_resize(self.display, hit, face.x, face.y, face.w, face.h);
+                x_move_resize(self.display, win, face.x, face.y, face.w, face.h);
+            }
+        } else if delta.geom() {
+            // Size/radius edits during drag: resize the face in place (it keeps
+            // the live drag position). Hit stays empty + parked at the grab
+            // start until commit_drag.
+            // SAFETY: HostState display invariant; face created on this display.
+            unsafe {
+                x_move_resize(self.display, win, face.x, face.y, face.w, face.h);
             }
         }
-    }
-    if let Some((id, show)) = tip_refresh {
-        if show && state.core.buttons.contains_key(&id) {
-            show_tip_for(state, &id);
-        } else {
-            hide_tip(state);
+        // Position-only moves (hub fan travel) keep the same pixel buffer —
+        // only size/style invalidate the busy-union bounding. Keep the flag so
+        // the idle repaint still orders blit-then-shrink, marked stale.
+        if (delta.size || delta.style) && live.face_bounding.get() == FaceBounding::BusyUnion {
+            live.face_bounding.set(FaceBounding::BusyUnionStale);
+        }
+        // Hub fan animation MoveResizes four satellites every frame. Paint +
+        // Shape* on position-only updates stalled XWayland (Bazzite etc.).
+        let size_applied = delta.size && !dragging;
+        // Hit input tracks size + arming — not desktop position. Paint
+        // re-derives the face Bounding from painted alpha, so style/fill flips
+        // need no separate shape pass. Never re-arm hit while this id is mid
+        // drag — begin_relocate_drag emptied it; transparent faces (hub) used
+        // to restore a disk at the grab-start and freeze the drag.
+        let need_hit_input = !dragging && (size_applied || delta.radius || delta.input);
+        let need_paint = delta.style || size_applied || (dragging && delta.size);
+        if need_hit_input {
+            sync_hit_input(
+                self,
+                hit,
+                face.w,
+                face.h,
+                face.corner_radius,
+                live.spec.input_enabled,
+            );
+        }
+        if need_paint {
+            paint::paint_button(self, live, true);
+            // Transparent faces re-derive hit after paint (not mid drag).
+            if face.bg[3] == 0 && !dragging {
+                sync_hit_input(
+                    self,
+                    hit,
+                    face.w,
+                    face.h,
+                    face.corner_radius,
+                    live.spec.input_enabled,
+                );
+            }
+            // Do not XMapRaised here — restacking after busy/style updates
+            // broke hit-testing until windows were remapped (focus cycle).
         }
     }
-    state.core.hub_fan.forget_missing(&keep);
-    visibility::apply_gate_visibility(state);
-    sync_relocate_shield(state);
-    // SAFETY: HostState display invariant.
-    unsafe {
-        x_flush(state.display);
+
+    fn destroy(&mut self, live: LiveButton) {
+        // SAFETY: HostState display invariant; face+hit created on this display.
+        unsafe {
+            destroy_live_button(self.display, &live);
+        }
+    }
+
+    fn drag_id(&self) -> Option<&str> {
+        self.drag.as_ref().map(|d| d.id.as_str())
+    }
+
+    fn cancel_drag(&mut self) {
+        cancel_drag(self);
+    }
+
+    fn tip_view(&self) -> Option<TipRefreshInput<'_>> {
+        self.tip.as_ref().map(|tip| TipRefreshInput {
+            for_id: tip.for_id.as_str(),
+            text: tip.text.as_str(),
+            ui_scale: tip.ui_scale,
+            mapped: tip.mapped,
+        })
+    }
+
+    fn show_tip(&mut self, id: &str) {
+        show_tip_for(self, id);
+    }
+
+    fn hide_tip(&mut self) {
+        hide_tip(self);
+    }
+
+    fn after_specs(&mut self) {
+        sync_relocate_shield(self);
+        // SAFETY: HostState display invariant.
+        unsafe {
+            x_flush(self.display);
+        }
     }
 }
 

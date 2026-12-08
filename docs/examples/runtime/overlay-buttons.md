@@ -19,6 +19,14 @@ Floating overlay buttons behave the same on X11, Wayland layer-shell, and Window
   `Test: crates/sqyre-overlay/src/host_core.rs::opening_the_fan_arms_outside_dismiss_and_closing_disarms_it`
 - the one where a button is hidden mid-press → its hover and armed press are dropped  
   `Test: crates/sqyre-overlay/src/host_core.rs::hiding_a_button_clears_its_hover_and_armed_press`
+- the one where satellites are listed before a hub that moved → they park on the hub's new position  
+  `Test: crates/sqyre-overlay/src/host_core.rs::satellites_listed_before_the_hub_follow_its_new_position`
+- the one where a shown tooltip's text or UI scale changes → it redraws; blank text hides it  
+  `Test: crates/sqyre-overlay/src/host_core.rs::a_shown_tooltip_follows_its_text_and_ui_scale`
+- the one where a button is being dragged when specs arrive → it keeps its live position, and removing it cancels the drag and its tooltip  
+  `Test: crates/sqyre-overlay/src/host_core.rs::a_dragged_button_keeps_its_place_until_removed`
+- the one where only a Windows button's border width or hover tint changes → it repaints  
+  `Test: crates/sqyre-overlay/src/host_common.rs::layered_update_repaints_every_paint_change`
 
 ## Out of scope
 

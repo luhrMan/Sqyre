@@ -44,6 +44,9 @@ struct WlButton {
 
 struct TipSurface {
     for_id: String,
+    /// Shown text and UI scale, so a spec change can refresh the tooltip.
+    text: String,
+    ui_scale: f32,
     surface: wl_surface::WlSurface,
     layer: zwlr_layer_surface_v1::ZwlrLayerSurfaceV1,
 }

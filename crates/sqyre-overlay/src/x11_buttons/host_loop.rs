@@ -148,7 +148,7 @@ pub(super) fn host_loop(cmd_rx: Receiver<HostCmd>, queues: HostQueues, stop: Arc
         loop {
             match cmd_rx.try_recv() {
                 Ok(HostCmd::SetButtons(specs)) => {
-                    apply_specs(&mut state, specs);
+                    crate::host_core::reconcile_specs(&mut state, specs);
                     apply_running_busy(&mut state, last_running.as_deref());
                     if state.core.relocate && state.relocate_keep_above && state.drag.is_none() {
                         raise_all_hits(&state);

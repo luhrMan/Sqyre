@@ -1,15 +1,16 @@
 //! Wayland layer-shell overlay host thread.
 
 use super::*;
-use crate::host_common::{button_should_show, prepare_hub_satellite_spec, spec_contains_rounded};
+use crate::host_common::{button_should_show, spec_contains_rounded, SpecDelta, TipRefreshInput};
 use crate::host_core::{
-    apply_hosted_visibility, apply_hub_fan_cmd, tick_hub_fan, HostCore, HubFanHost, Live,
+    apply_hosted_visibility, apply_hub_fan_cmd, reconcile_specs, tick_hub_fan, HostCore,
+    HubFanHost, Live, SpecHost,
 };
 use crate::host_press::{
     is_hub_face_token, overlay_press_kind, should_coalesce_hub_click, OverlayPressKind,
 };
-use crate::hub_fan::{is_hub_chrome_id, is_hub_satellite_id, HUB_FAN_TICK_MS};
-use crate::os_popup::{place_cursor_popup, place_tip_near_button, TIP_GAP_PX};
+use crate::hub_fan::{is_hub_chrome_id, HUB_FAN_TICK_MS};
+use crate::os_popup::{place_cursor_popup, place_tip_near_button};
 use sqyre_capture::LayerShellConn;
 use sqyre_ports::{event_log, note};
 use std::time::Instant;
@@ -97,7 +98,7 @@ pub(super) fn host_loop(cmd_rx: Receiver<HostCmd>, queues: HostQueues, stop: Arc
 
 fn handle_cmd(state: &mut HostState, cmd: HostCmd) {
     match cmd {
-        HostCmd::SetButtons(specs) => apply_specs(state, specs),
+        HostCmd::SetButtons(specs) => reconcile_specs(state, specs),
         HostCmd::SetRelocateMode(on) => {
             state.core.relocate = on;
             if !on {
@@ -197,45 +198,57 @@ impl HubFanHost for HostState {
     }
 }
 
-fn apply_specs(state: &mut HostState, specs: Vec<OverlayButtonSpec>) {
-    let mut keep = std::collections::HashSet::new();
-    let mut pending: Vec<OverlayButtonSpec> = Vec::with_capacity(specs.len());
-    for spec in specs {
-        keep.insert(spec.id.clone());
-        pending.push(spec);
-    }
-    // Hub face first so satellite place sees live hub geom.
-    pending.sort_by_key(|s| i32::from(is_hub_satellite_id(&s.id)));
-    for mut spec in pending {
-        let hub_geom = state.core.hub_face_geom();
-        prepare_hub_satellite_spec(&mut state.core.hub_fan, hub_geom, &mut spec);
-        if let Some(btn) = state.core.buttons.get_mut(&spec.id) {
-            let pos_changed = btn.spec.face.x != spec.face.x || btn.spec.face.y != spec.face.y;
-            let size_changed = btn.spec.face.w != spec.face.w || btn.spec.face.h != spec.face.h;
-            let mapped = btn.mapped;
-            btn.spec = spec;
-            let id = btn.spec.id.clone();
-            if mapped && (pos_changed || size_changed) {
-                reposition_button(state, &id);
-            } else if mapped {
-                repaint_button(state, &id);
-            }
-        } else if let Err(e) = create_button(state, spec) {
-            note(&format!("overlay-wl: create_button: {e}"));
+impl SpecHost for HostState {
+    fn create(&mut self, spec: OverlayButtonSpec) {
+        let id = spec.id.clone();
+        if let Err(e) = create_button(self, spec) {
+            note(&format!("overlay-wl: create_button id={id}: {e}"));
         }
     }
-    let remove: Vec<String> = state
-        .core
-        .buttons
-        .keys()
-        .filter(|id| !keep.contains(*id))
-        .cloned()
-        .collect();
-    for id in remove {
-        destroy_button(state, &id);
+
+    fn update(&mut self, id: &str, delta: SpecDelta) {
+        // One configure + attach covers move, resize, and repaint.
+        let changed = delta.geom() || delta.style || delta.input;
+        if changed && self.core.buttons.get(id).is_some_and(|b| b.mapped) {
+            reposition_button(self, id);
+        }
     }
-    state.core.hub_fan.forget_missing(&keep);
-    apply_gate_visibility(state);
+
+    fn destroy(&mut self, live: Live<WlButton>) {
+        let id = live.spec.id.as_str();
+        self.surface_to_button.retain(|_, bid| bid != id);
+        live.layer.destroy();
+        live.surface.destroy();
+    }
+
+    fn drag_id(&self) -> Option<&str> {
+        self.drag_id.as_deref()
+    }
+
+    fn cancel_drag(&mut self) {
+        self.drag_id = None;
+    }
+
+    fn tip_view(&self) -> Option<TipRefreshInput<'_>> {
+        self.tip.as_ref().map(|tip| TipRefreshInput {
+            for_id: tip.for_id.as_str(),
+            text: tip.text.as_str(),
+            ui_scale: tip.ui_scale,
+            mapped: true,
+        })
+    }
+
+    fn show_tip(&mut self, id: &str) {
+        show_tip_for(self, id);
+    }
+
+    fn hide_tip(&mut self) {
+        hide_tip(self);
+    }
+
+    fn after_specs(&mut self) {
+        self.conn.flush();
+    }
 }
 
 fn create_button(
@@ -361,23 +374,12 @@ fn repaint_button(state: &mut HostState, id: &str) {
     reposition_button(state, id);
 }
 
-fn destroy_button(state: &mut HostState, id: &str) {
-    if let Some(btn) = state.core.buttons.remove(id) {
-        state.surface_to_button.retain(|_, bid| bid != id);
-        btn.layer.destroy();
-        btn.surface.destroy();
-    }
-    if state.tip.as_ref().is_some_and(|t| t.for_id == id) {
-        hide_tip(state);
-    }
-}
-
 fn destroy_all(state: &mut HostState) {
     hide_chooser(state, None);
     hide_tip(state);
-    let ids: Vec<String> = state.core.buttons.keys().cloned().collect();
-    for id in ids {
-        destroy_button(state, &id);
+    let buttons = std::mem::take(&mut state.core.buttons);
+    for (_, live) in buttons {
+        state.destroy(live);
     }
     if let Some(p) = state.pointer.take() {
         p.release();
@@ -618,7 +620,7 @@ fn show_tip_for(state: &mut HostState, id: &str) {
     let Some(btn) = state.core.buttons.get(id) else {
         return;
     };
-    let text = btn.spec.tip.clone();
+    let text = btn.spec.tip.trim().to_string();
     if text.trim().is_empty() {
         return;
     }
@@ -668,10 +670,10 @@ fn show_tip_for(state: &mut HostState, id: &str) {
         data: &argb,
     };
     let _ = attach_face(&mut state.conn, &surface, &geom, lw, lh, image);
-    let _ = TIP_GAP_PX;
-    let _ = (text, ui_scale);
     state.tip = Some(TipSurface {
         for_id: id.to_string(),
+        text,
+        ui_scale,
         surface,
         layer,
     });

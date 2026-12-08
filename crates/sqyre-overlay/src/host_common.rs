@@ -139,6 +139,33 @@ pub fn spec_delta(old: &OverlayButtonSpec, new: &OverlayButtonSpec) -> SpecDelta
     }
 }
 
+/// What a Win32 layered button redraws after a spec update.
+#[cfg(any(target_os = "windows", test))]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct LayeredUpdate {
+    /// Rebuild the rounded window region (size or radius changed).
+    pub region: bool,
+    /// Re-rasterize the face.
+    pub repaint: bool,
+    /// Move by re-blitting the cached pixels (position-only change).
+    pub reblit: bool,
+}
+
+/// Decide a layered-window update from `delta`. A dragged button keeps its
+/// live position, so its position change is ignored; with no cached pixels a
+/// move repaints instead of re-blitting.
+#[cfg(any(target_os = "windows", test))]
+pub(crate) fn layered_update(delta: SpecDelta, dragging: bool, has_cached: bool) -> LayeredUpdate {
+    let region = delta.size || delta.radius;
+    let moved = delta.pos && !dragging;
+    let repaint = region || delta.style || (moved && !has_cached);
+    LayeredUpdate {
+        region,
+        repaint,
+        reblit: moved && has_cached && !repaint,
+    }
+}
+
 /// True when `(x, y)` is inside the spec's rect (saturating right/bottom edge).
 /// A zero-dimension spec hits a 1×1 box on purpose: window creation clamps to
 /// `max(1)` too, so the test covers the window that actually exists.
@@ -400,6 +427,44 @@ mod tests {
         };
         let d = spec_delta(&base, &muted);
         assert!(d.input && !d.geom() && !d.radius && !d.style);
+    }
+
+    #[test]
+    fn layered_update_repaints_every_paint_change() {
+        let base = spec();
+        let mut thicker = base.clone();
+        thicker.face.border_width = 4.0;
+        let mut tinted = base.clone();
+        tinted.face.icon_hover = [1, 2, 3, 4];
+        for changed in [thicker, tinted] {
+            let up = layered_update(spec_delta(&base, &changed), false, true);
+            assert!(up.repaint && !up.region && !up.reblit);
+        }
+        let mut moved = base.clone();
+        moved.face.x += 5;
+        let d = spec_delta(&base, &moved);
+        assert_eq!(
+            layered_update(d, false, true),
+            LayeredUpdate {
+                region: false,
+                repaint: false,
+                reblit: true
+            }
+        );
+        assert!(layered_update(d, false, false).repaint);
+        assert_eq!(
+            layered_update(d, true, true),
+            LayeredUpdate {
+                region: false,
+                repaint: false,
+                reblit: false
+            },
+            "a dragged button keeps its live position"
+        );
+        let mut rounder = base.clone();
+        rounder.face.corner_radius = 20.0;
+        let up = layered_update(spec_delta(&base, &rounder), false, true);
+        assert!(up.region && up.repaint);
     }
 
     #[test]

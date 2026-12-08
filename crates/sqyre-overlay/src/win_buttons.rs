@@ -6,11 +6,12 @@
 //! with `WDA_EXCLUDEFROMCAPTURE` until the hide lands).
 
 use crate::host_common::{
-    point_in_rounded_rect, tip_refresh_decision, HostQueues, OverlayButtonMove, OverlayButtonSpec,
-    TipButtonView, TipRefreshInput,
+    layered_update, point_in_rounded_rect, HostQueues, OverlayButtonMove, OverlayButtonSpec,
+    SpecDelta, TipRefreshInput,
 };
 use crate::host_core::{
-    apply_hosted_visibility, apply_hub_fan_cmd, tick_hub_fan, HostCore, HubFanHost, Live,
+    apply_hosted_visibility, apply_hub_fan_cmd, reconcile_specs, tick_hub_fan, HostCore,
+    HubFanHost, Live, SpecHost,
 };
 use crate::host_handle::{HostBackend, HostCmd, HostHandle, HostStartError};
 use crate::raster::{self, tip_corner_px, ButtonPaint, TIP_CORNER_PX};
@@ -182,7 +183,7 @@ fn host_loop(
     while !stop.load(Ordering::Relaxed) {
         loop {
             match cmd_rx.try_recv() {
-                Ok(HostCmd::SetButtons(specs)) => apply_specs(&mut state, specs),
+                Ok(HostCmd::SetButtons(specs)) => reconcile_specs(&mut state, specs),
                 Ok(HostCmd::SetRelocateMode(enabled)) => {
                     state.core.relocate = enabled;
                     if !enabled {
@@ -256,72 +257,6 @@ fn host_loop(
     note("overlay: windows button host stopped");
 }
 
-fn apply_specs(state: &mut HostState, specs: Vec<OverlayButtonSpec>) {
-    let mut keep = std::collections::HashSet::new();
-    for mut spec in specs {
-        let hub_geom = state.core.hub_face_geom();
-        crate::host_common::prepare_hub_satellite_spec(
-            &mut state.core.hub_fan,
-            hub_geom,
-            &mut spec,
-        );
-        let id = spec.id.clone();
-        keep.insert(id.clone());
-        if state.core.buttons.contains_key(&id) {
-            update_button(state, spec);
-        } else if let Some(live) = create_button(state, spec) {
-            let id = live.spec.id.clone();
-            state.core.buttons.insert(id, live);
-        }
-    }
-    let tip_refresh = state.tip.as_ref().and_then(|tip| {
-        tip_refresh_decision(
-            TipRefreshInput {
-                for_id: tip.for_id.as_str(),
-                text: tip.text.as_str(),
-                ui_scale: tip.ui_scale,
-                mapped: tip.mapped,
-            },
-            state
-                .core
-                .buttons
-                .get(tip.for_id.as_str())
-                .map(|btn| TipButtonView {
-                    text: btn.spec.tip.as_str(),
-                    ui_scale: btn.spec.ui_scale,
-                }),
-        )
-    });
-    let stale: Vec<String> = state
-        .core
-        .buttons
-        .keys()
-        .filter(|id| !keep.contains(*id))
-        .cloned()
-        .collect();
-    for id in stale {
-        if state.drag.as_ref().is_some_and(|d| d.id == id) {
-            state.drag = None;
-        }
-        if state.tip.as_ref().is_some_and(|t| t.for_id == id) {
-            hide_tip(state);
-        }
-        if let Some(live) = state.core.buttons.remove(&id) {
-            destroy_hwnd(state, live.hwnd);
-        }
-    }
-    if let Some((id, show)) = tip_refresh {
-        if show && state.core.buttons.contains_key(&id) {
-            show_tip(state, &id);
-        } else {
-            hide_tip(state);
-        }
-    }
-    state.core.hub_fan.forget_missing(&keep);
-    sync_hwnd_list(state);
-    apply_visibility(state);
-}
-
 impl HubFanHost for HostState {
     type Os = WinButton;
     const TAG: &'static str = "win";
@@ -373,58 +308,69 @@ impl HubFanHost for HostState {
     }
 }
 
-fn update_button(state: &mut HostState, spec: OverlayButtonSpec) {
-    let id = spec.id.clone();
-    // Scope the `buttons` borrow so `repaint_button` can re-enter the map.
-    let need_repaint = {
-        let Some(live) = state.core.buttons.get_mut(&id) else {
+impl SpecHost for HostState {
+    fn create(&mut self, spec: OverlayButtonSpec) {
+        let id = spec.id.clone();
+        match create_button(self, spec) {
+            Some(live) => {
+                self.core.buttons.insert(id, live);
+            }
+            None => note(&format!("overlay-win: create_button failed id={id}")),
+        }
+    }
+
+    fn update(&mut self, id: &str, delta: SpecDelta) {
+        let dragging = self.drag.as_ref().is_some_and(|d| d.id == id);
+        let Some(live) = self.core.buttons.get_mut(id) else {
             return;
         };
-        let dragging = state.drag.as_ref().is_some_and(|d| d.id == id);
-        let (x, y) = if dragging {
-            (live.spec.face.x, live.spec.face.y)
-        } else {
-            (spec.face.x, spec.face.y)
-        };
-        let size = live.spec.face.w != spec.face.w
-            || live.spec.face.h != spec.face.h
-            || sqyre_domain::f32_changed(live.spec.face.corner_radius, spec.face.corner_radius);
-        let pos = live.spec.face.x != x || live.spec.face.y != y;
-        let style = live.spec.face.bg != spec.face.bg
-            || live.spec.face.border != spec.face.border
-            || live.spec.face.icon != spec.face.icon
-            || live.spec.face.icon_glyph != spec.face.icon_glyph
-            || live.spec.face.brand != spec.face.brand
-            || live.spec.busy != spec.busy;
-        live.spec = spec;
-        live.spec.face.x = x;
-        live.spec.face.y = y;
-        let hwnd = live.hwnd;
-        let (fx, fy, w, h, radius) = (
-            live.spec.face.x,
-            live.spec.face.y,
-            live.spec.face.w.max(1),
-            live.spec.face.h.max(1),
-            live.spec.face.corner_radius,
-        );
-        let has_cached = !live.bgra.is_empty();
-        if size {
+        let up = layered_update(delta, dragging, !live.bgra.is_empty());
+        let face = live.spec.face;
+        let (w, h) = (face.w.max(1), face.h.max(1));
+        if up.region {
             // Region uses the new size. Recreate it before the next paint.
-            set_round_region(hwnd, w, h, radius);
+            set_round_region(live.hwnd, w, h, face.corner_radius);
         }
-        if size || style {
-            true
-        } else if pos && has_cached {
+        if up.repaint {
+            paint_live(live);
+        } else if up.reblit {
             // Layered windows place via UpdateLayeredWindow — reuse cached pixels
             // so hub fan travel does not re-rasterize every frame.
-            blit_layered(hwnd, fx, fy, w, h, &live.bgra);
-            false
-        } else {
-            pos
+            blit_layered(live.hwnd, face.x, face.y, w, h, &live.bgra);
         }
-    };
-    if need_repaint {
-        repaint_button(state, &id);
+    }
+
+    fn destroy(&mut self, live: LiveButton) {
+        destroy_hwnd(self, live.hwnd);
+    }
+
+    fn drag_id(&self) -> Option<&str> {
+        self.drag.as_ref().map(|d| d.id.as_str())
+    }
+
+    fn cancel_drag(&mut self) {
+        self.drag = None;
+    }
+
+    fn tip_view(&self) -> Option<TipRefreshInput<'_>> {
+        self.tip.as_ref().map(|tip| TipRefreshInput {
+            for_id: tip.for_id.as_str(),
+            text: tip.text.as_str(),
+            ui_scale: tip.ui_scale,
+            mapped: tip.mapped,
+        })
+    }
+
+    fn show_tip(&mut self, id: &str) {
+        show_tip(self, id);
+    }
+
+    fn hide_tip(&mut self) {
+        hide_tip(self);
+    }
+
+    fn after_specs(&mut self) {
+        sync_hwnd_list(self);
     }
 }
 

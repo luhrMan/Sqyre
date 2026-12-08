@@ -42,26 +42,7 @@ pub(super) fn raise_all_hits(state: &HostState) {
 /// Closed hub satellites stay unmapped (warm windows, no paint/hit). Policy is
 /// shared across hosts; X11 only supplies map/unmap via [`HubFanHost`].
 pub(super) fn apply_gate_visibility(state: &mut HostState) {
-    let before: Vec<(String, bool)> = state
-        .core
-        .buttons
-        .iter()
-        .map(|(id, b)| (id.clone(), b.mapped))
-        .collect();
-    crate::host_core::apply_hosted_visibility(state);
-    let mut shown = 0usize;
-    let mut hidden = 0usize;
-    for (id, was) in before {
-        let now = state.core.buttons.get(&id).map(|b| b.mapped).unwrap_or(was);
-        if now == was {
-            continue;
-        }
-        if now {
-            shown += 1;
-        } else {
-            hidden += 1;
-        }
-    }
+    let (shown, hidden) = crate::host_core::apply_hosted_visibility(state);
     if shown > 0 || hidden > 0 {
         note(&format!(
             "overlay-x11: gate-map show={shown} hide={hidden} relocate={} found={}",

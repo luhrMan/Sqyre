@@ -5,10 +5,13 @@
 //! OS hooks; placement, input re-arming, map/unmap decisions, and dismiss
 //! arming are shared.
 
-use crate::host_common::{button_should_show, GateVisibilityCtx, HostQueues, OverlayButtonSpec};
+use crate::host_common::{
+    button_should_show, prepare_hub_satellite_spec, spec_delta, tip_refresh_decision,
+    GateVisibilityCtx, HostQueues, OverlayButtonSpec, SpecDelta, TipButtonView, TipRefreshInput,
+};
 use crate::host_press::is_hub_face_token;
-use crate::hub_fan::{hub_origin, satellite_pos, HubFanState};
-use std::collections::HashMap;
+use crate::hub_fan::{hub_origin, is_hub_satellite_id, satellite_pos, HubFanState};
+use std::collections::{HashMap, HashSet};
 use std::ops::{Deref, DerefMut};
 
 /// Hub face size assumed before the hub button exists.
@@ -211,8 +214,9 @@ pub(crate) fn rearm_satellite_input<H: HubFanHost>(host: &mut H) {
     }
 }
 
-/// Map or unmap every hosted button from capture-omit, fan, relocate, and the found map.
-pub(crate) fn apply_hosted_visibility<H: HubFanHost>(host: &mut H) {
+/// Map or unmap every hosted button from capture-omit, fan, relocate, and the
+/// found map. Returns how many were `(shown, hidden)`.
+pub(crate) fn apply_hosted_visibility<H: HubFanHost>(host: &mut H) -> (usize, usize) {
     let core = host.core();
     let ctx = core.visibility_context();
     let flips: Vec<(String, bool)> = core
@@ -223,9 +227,95 @@ pub(crate) fn apply_hosted_visibility<H: HubFanHost>(host: &mut H) {
             (show != b.mapped).then(|| (id.clone(), show))
         })
         .collect();
+    let shown = flips.iter().filter(|(_, show)| *show).count();
+    let hidden = flips.len() - shown;
     for (id, show) in flips {
         set_button_mapped(host, &id, show);
     }
+    (shown, hidden)
+}
+
+/// OS hooks for [`reconcile_specs`].
+pub(crate) trait SpecHost: HubFanHost {
+    /// Create the OS button for `spec` and insert it into the core map.
+    /// Failures are logged and leave the map unchanged.
+    fn create(&mut self, spec: OverlayButtonSpec);
+    /// The core spec already holds the update (a dragged button keeps its
+    /// live position); apply `delta` to the OS button.
+    fn update(&mut self, id: &str, delta: SpecDelta);
+    /// Tear down a button already removed from the core map.
+    fn destroy(&mut self, live: Live<Self::Os>);
+    /// Button being relocate-dragged, if any.
+    fn drag_id(&self) -> Option<&str>;
+    fn cancel_drag(&mut self);
+    /// The shown tooltip, or `None` when no tooltip is up.
+    fn tip_view(&self) -> Option<TipRefreshInput<'_>>;
+    fn show_tip(&mut self, id: &str);
+    fn hide_tip(&mut self);
+    /// Run after create/update/destroy and visibility (flush, window lists).
+    fn after_specs(&mut self) {}
+}
+
+/// Apply a full spec list from the app: create, update, and destroy buttons,
+/// place satellites against the hub, refresh the tooltip, and re-apply visibility.
+pub(crate) fn reconcile_specs<H: SpecHost>(host: &mut H, mut specs: Vec<OverlayButtonSpec>) {
+    // Hub first, so satellites are placed against the hub's new position.
+    specs.sort_by_key(|s| is_hub_satellite_id(&s.id));
+    let keep: HashSet<String> = specs.iter().map(|s| s.id.clone()).collect();
+    for mut spec in specs {
+        let hub = host.core().hub_face_geom();
+        prepare_hub_satellite_spec(&mut host.core_mut().hub_fan, hub, &mut spec);
+        let id = spec.id.clone();
+        let dragging = host.drag_id() == Some(id.as_str());
+        let Some(live) = host.core_mut().buttons.get_mut(&id) else {
+            host.create(spec);
+            continue;
+        };
+        let delta = spec_delta(&live.spec, &spec);
+        let (drag_x, drag_y) = (live.spec.face.x, live.spec.face.y);
+        live.spec = spec;
+        // App specs can lag the pointer; keep the live drag position.
+        if dragging {
+            live.spec.face.x = drag_x;
+            live.spec.face.y = drag_y;
+        }
+        host.update(&id, delta);
+    }
+    let tip_refresh = host.tip_view().and_then(|tip| {
+        let btn = host.core().buttons.get(tip.for_id).map(|b| TipButtonView {
+            text: b.spec.tip.as_str(),
+            ui_scale: b.spec.ui_scale,
+        });
+        tip_refresh_decision(tip, btn)
+    });
+    let removed: Vec<String> = host
+        .core()
+        .buttons
+        .keys()
+        .filter(|id| !keep.contains(*id))
+        .cloned()
+        .collect();
+    for id in removed {
+        if host.drag_id() == Some(id.as_str()) {
+            host.cancel_drag();
+        }
+        if host.tip_view().is_some_and(|t| t.for_id == id) {
+            host.hide_tip();
+        }
+        if let Some(live) = host.core_mut().buttons.remove(&id) {
+            host.destroy(live);
+        }
+    }
+    if let Some((id, show)) = tip_refresh {
+        if show && host.core().buttons.contains_key(&id) {
+            host.show_tip(&id);
+        } else {
+            host.hide_tip();
+        }
+    }
+    host.core_mut().hub_fan.forget_missing(&keep);
+    apply_hosted_visibility(host);
+    host.after_specs();
 }
 
 /// Apply an expand/collapse command, placing immediately when snapped or settled.
@@ -307,6 +397,11 @@ pub(crate) mod tests {
         pub moved: Vec<String>,
         pub mapped_ops: Vec<(String, bool)>,
         pub input_sync: Vec<String>,
+        pub drag: Option<String>,
+        /// Shown tooltip: `(for_id, text, ui_scale)`.
+        pub tip: Option<(String, String, f32)>,
+        pub updated: Vec<String>,
+        pub destroyed: Vec<String>,
     }
 
     impl FakeHost {
@@ -316,6 +411,10 @@ pub(crate) mod tests {
                 moved: Vec::new(),
                 mapped_ops: Vec::new(),
                 input_sync: Vec::new(),
+                drag: None,
+                tip: None,
+                updated: Vec::new(),
+                destroyed: Vec::new(),
             }
         }
 
@@ -345,6 +444,39 @@ pub(crate) mod tests {
             self.mapped_ops.push((id.into(), show));
         }
         fn flush(&mut self) {}
+    }
+
+    impl SpecHost for FakeHost {
+        fn create(&mut self, spec: OverlayButtonSpec) {
+            self.add(spec, false);
+        }
+        fn update(&mut self, id: &str, _delta: SpecDelta) {
+            self.updated.push(id.into());
+        }
+        fn destroy(&mut self, live: Live<()>) {
+            self.destroyed.push(live.spec.id);
+        }
+        fn drag_id(&self) -> Option<&str> {
+            self.drag.as_deref()
+        }
+        fn cancel_drag(&mut self) {
+            self.drag = None;
+        }
+        fn tip_view(&self) -> Option<TipRefreshInput<'_>> {
+            self.tip.as_ref().map(|(id, text, scale)| TipRefreshInput {
+                for_id: id,
+                text,
+                ui_scale: *scale,
+                mapped: true,
+            })
+        }
+        fn show_tip(&mut self, id: &str) {
+            let b = &self.core.buttons[id];
+            self.tip = Some((id.into(), b.spec.tip.trim().into(), b.spec.ui_scale));
+        }
+        fn hide_tip(&mut self) {
+            self.tip = None;
+        }
     }
 
     const SAT: &str = "__sqyre_hub_new_point";
@@ -422,5 +554,69 @@ pub(crate) mod tests {
         assert_eq!(host.core.hub_face_geom(), (5, 6, 50, 50));
         host.add(spec(sqyre_persist::QUICK_ACCESS_HUB_ID, 1, 2, 30), true);
         assert_eq!(host.core.hub_face_geom(), (1, 2, 30, 30));
+    }
+
+    #[test]
+    fn satellites_listed_before_the_hub_follow_its_new_position() {
+        let mut host = FakeHost::new();
+        host.core.hub_fan.set_expanded(false, true);
+        let sat = spec(SAT, 300, 300, 40);
+        reconcile_specs(
+            &mut host,
+            vec![
+                sat.clone(),
+                spec(sqyre_persist::QUICK_ACCESS_HUB_ID, 10, 20, 48),
+            ],
+        );
+        // Closed fan parks the satellite centred on the hub.
+        let face = host.core.buttons[SAT].spec.face;
+        assert_eq!((face.x, face.y), (10 + 4, 20 + 4));
+
+        // The hub moves; the satellite is listed first again.
+        reconcile_specs(
+            &mut host,
+            vec![sat, spec(sqyre_persist::QUICK_ACCESS_HUB_ID, 500, 600, 48)],
+        );
+        let face = host.core.buttons[SAT].spec.face;
+        assert_eq!((face.x, face.y), (500 + 4, 600 + 4));
+    }
+
+    #[test]
+    fn a_shown_tooltip_follows_its_text_and_ui_scale() {
+        let mut host = FakeHost::new();
+        let mut b = spec("b", 0, 0, 40);
+        b.tip = "Hello".into();
+        reconcile_specs(&mut host, vec![b.clone()]);
+        host.show_tip("b");
+
+        b.tip = "World".into();
+        reconcile_specs(&mut host, vec![b.clone()]);
+        assert_eq!(host.tip, Some(("b".into(), "World".into(), 1.0)));
+
+        b.ui_scale = 1.5;
+        reconcile_specs(&mut host, vec![b.clone()]);
+        assert_eq!(host.tip, Some(("b".into(), "World".into(), 1.5)));
+
+        b.tip = "  ".into();
+        reconcile_specs(&mut host, vec![b]);
+        assert_eq!(host.tip, None, "blank text hides the tooltip");
+    }
+
+    #[test]
+    fn a_dragged_button_keeps_its_place_until_removed() {
+        let mut host = FakeHost::new();
+        reconcile_specs(&mut host, vec![spec("b", 0, 0, 40)]);
+        if let Some(b) = host.core.buttons.get_mut("b") {
+            b.spec.face.x = 70;
+        }
+        host.drag = Some("b".into());
+        host.show_tip("b");
+        reconcile_specs(&mut host, vec![spec("b", 0, 0, 44)]);
+        let face = host.core.buttons["b"].spec.face;
+        assert_eq!((face.x, face.w), (70, 44), "live position, new size");
+
+        reconcile_specs(&mut host, Vec::new());
+        assert!(host.drag.is_none() && host.tip.is_none());
+        assert_eq!(host.destroyed, vec!["b".to_string()]);
     }
 }
