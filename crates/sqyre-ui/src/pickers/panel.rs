@@ -6,7 +6,7 @@ use super::scroll::{picker_searchable_scroll, PickerScrollOpts, HINT_LIST};
 use super::types::{ActivePicker, CoordKind, PickerResult};
 use super::window::{poll_window_picker_load, refresh_window_picker};
 use crate::paint_ctx::CatalogPaint;
-use crate::widgets::{list_vacancy, reset_focus_search};
+use crate::widgets::list_vacancy;
 use egui;
 use sqyre_domain::{CoordinateRef, ItemSortBy, ItemSortThen};
 
@@ -417,7 +417,6 @@ pub(crate) fn paint_picker_panel(
     });
 
     if !open || cancel {
-        reset_focus_search(ctx, focus_id);
         *picker = ActivePicker::None;
         return PickerResult::None;
     }
@@ -439,7 +438,6 @@ pub(crate) fn paint_picker_panel(
                     Some(CoordKind::SearchArea) => PickerResult::SearchArea(coord),
                     None => PickerResult::None,
                 };
-                reset_focus_search(ctx, focus_id);
                 *picker = ActivePicker::None;
             }
             return result;
@@ -480,7 +478,6 @@ pub(crate) fn paint_picker_panel(
             },
             ActivePicker::None => PickerResult::None,
         };
-        reset_focus_search(ctx, focus_id);
         *picker = ActivePicker::None;
     }
     result

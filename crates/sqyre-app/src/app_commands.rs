@@ -40,7 +40,6 @@ impl SqyreApp {
             }
             CommandKind::OpenSettings => {
                 self.shell.navigate_to(crate::app_shell::Page::Settings);
-                sqyre_ui::settings::SettingsUi::focus_search(ctx);
             }
             CommandKind::OpenVariables => {
                 self.shell

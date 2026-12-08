@@ -12,19 +12,31 @@ pub(crate) const W_TEXT: f32 = 220.0;
 /// Standard variable / scalar ref edit width.
 pub(crate) const W_VAR: f32 = 160.0;
 
-/// Focus the search field once when a picker/dialog opens (`id` should be stable per window).
-pub(crate) fn focus_search_once(ui: &mut egui::Ui, id: egui::Id, resp: &egui::Response) {
-    let key = id.with("focus_search_once");
-    let needs = ui.ctx().data_mut(|d| *d.get_temp_mut_or(key, true));
-    if needs {
+fn shown_frame_key(id: egui::Id) -> egui::Id {
+    id.with("search_shown_frame")
+}
+
+/// Focus the search field on the frame it appears: the first paint, or the
+/// first after a frame without one (its surface closed, or the field was
+/// hidden). Surfaces never re-arm this on open or close.
+pub(crate) fn focus_search_on_appear(ui: &mut egui::Ui, id: egui::Id, resp: &egui::Response) {
+    let key = shown_frame_key(id);
+    let frame = ui.ctx().cumulative_frame_nr();
+    let prev = ui.ctx().data_mut(|d| {
+        let prev = d.get_temp::<u64>(key);
+        d.insert_temp(key, frame);
+        prev
+    });
+    // A later pass of the same frame (`request_discard`) has already focused.
+    if prev.is_none_or(|p| p.saturating_add(1) < frame) {
         resp.request_focus();
-        ui.ctx().data_mut(|d| d.insert_temp(key, false));
     }
 }
 
-/// Clear one-shot focus so the next open focuses again.
-pub(crate) fn reset_focus_search(ctx: &egui::Context, id: egui::Id) {
-    ctx.data_mut(|d| d.insert_temp(id.with("focus_search_once"), true));
+/// Treat the field as newly shown on its next paint — for a surface that
+/// stays open while its content is replaced (the next run prompt).
+pub(crate) fn refocus_search(ctx: &egui::Context, id: egui::Id) {
+    ctx.data_mut(|d| d.remove::<u64>(shown_frame_key(id)));
 }
 
 pub(super) fn selected_text_hover(
@@ -156,8 +168,8 @@ pub(crate) fn fill_row<R>(
 pub(crate) struct SearchFieldOpts<'a> {
     /// Placeholder inside the field; empty for none.
     pub hint: &'a str,
-    /// Focus the field once when this surface opens
-    /// ([`focus_search_once`] keyed off this window/picker id).
+    /// Focus the field when it appears ([`focus_search_on_appear`] keyed off
+    /// this window/picker id).
     pub focus_id: Option<egui::Id>,
     /// Trailing red eraser that empties the field while it has text.
     pub(crate) clearable: bool,
@@ -328,7 +340,7 @@ fn search_edit(
     }
     let resp = ui.add(edit);
     if let Some(fid) = focus_id {
-        focus_search_once(ui, fid, &resp);
+        focus_search_on_appear(ui, fid, &resp);
     }
     resp
 }

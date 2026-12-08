@@ -93,7 +93,6 @@ pub struct CommandPaletteUi {
     open: bool,
     query: String,
     selected: usize,
-    focus_search: bool,
     scroll_selected: bool,
 }
 
@@ -102,7 +101,6 @@ impl CommandPaletteUi {
         self.open = true;
         self.query.clear();
         self.selected = 0;
-        self.focus_search = true;
         self.scroll_selected = true;
     }
 
@@ -110,7 +108,6 @@ impl CommandPaletteUi {
         self.open = false;
         self.query.clear();
         self.selected = 0;
-        self.focus_search = false;
         self.scroll_selected = false;
     }
 
@@ -178,16 +175,12 @@ impl CommandPaletteUi {
                     &mut self.query,
                     crate::widgets::SearchFieldOpts {
                         hint: "Add action, open macro, new item…",
-                        focus_id: None,
+                        focus_id: Some(egui::Id::new(WINDOW_ID)),
                         clearable: false,
                         stable_id: None,
                         trailing: None,
                     },
                 );
-                if self.focus_search {
-                    search_out.response.request_focus();
-                    self.focus_search = false;
-                }
                 query_changed = search_out.changed;
                 crate::layout::section_separator(ui);
 

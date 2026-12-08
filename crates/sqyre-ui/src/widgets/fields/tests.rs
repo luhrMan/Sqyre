@@ -339,3 +339,60 @@ fn text_field_name_width_hugs_text() {
         "longer name should request a wider edit ({long_w} vs {short_w})"
     );
 }
+
+#[derive(Default)]
+struct AppearState {
+    shown: bool,
+    blur: bool,
+    focused: bool,
+}
+
+/// `focus_id` focuses the field when it appears — not again while it stays
+/// shown, and again after a frame without it (surface closed and reopened).
+#[test]
+fn search_field_focuses_when_it_appears() {
+    let mut h = crate::widgets::test_util::harness_ui(
+        [300.0, 40.0],
+        |ui, s: &mut AppearState| {
+            if !s.shown {
+                s.focused = false;
+                return;
+            }
+            let mut value = String::new();
+            let out = search_field(
+                ui,
+                &mut value,
+                SearchFieldOpts {
+                    hint: "Filter…",
+                    focus_id: Some(egui::Id::new("appear_test")),
+                    clearable: false,
+                    stable_id: Some(egui::Id::new("appear_field")),
+                    trailing: None,
+                },
+            );
+            if std::mem::take(&mut s.blur) {
+                out.response.surrender_focus();
+            }
+            s.focused = out.response.has_focus();
+        },
+        AppearState {
+            shown: true,
+            ..Default::default()
+        },
+    );
+    h.run_steps(2);
+    assert!(h.state().focused, "first paint focuses");
+
+    h.state_mut().blur = true;
+    h.run_steps(3);
+    assert!(
+        !h.state().focused,
+        "a field that stays shown is not refocused"
+    );
+
+    h.state_mut().shown = false;
+    h.run_steps(2);
+    h.state_mut().shown = true;
+    h.run_steps(2);
+    assert!(h.state().focused, "reappearing focuses again");
+}

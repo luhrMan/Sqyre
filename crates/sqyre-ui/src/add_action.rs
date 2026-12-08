@@ -43,8 +43,6 @@ pub struct AddActionPicker {
     hover_pending: Option<HoverPending>,
     /// Filter over action labels / types.
     filter: String,
-    /// Focus the filter field the next time [`Self::show`] paints it.
-    focus_search: bool,
     /// Index into the filtered flat tile list for ↑↓ / Enter.
     selected: usize,
     /// Grid tile order (kept across opens).
@@ -116,13 +114,10 @@ impl AddActionPicker {
         }
     }
 
-    /// Fresh filter, selection and search focus (on showing, and after a pick
-    /// or Esc).
+    /// Fresh filter and selection (on showing, and after a pick or Esc).
     pub fn reset(&mut self) {
         self.filter.clear();
         self.selected = 0;
-        // Re-arm search focus for this open (consumed once in `show`).
-        self.focus_search = true;
     }
 
     /// Reload per-type prototypes when `action_defaults` changed elsewhere
@@ -291,11 +286,6 @@ impl AddActionPicker {
                     trailing: None,
                 },
             );
-            // One shot per open. Requesting again every frame interrupts IME.
-            if self.focus_search {
-                search_out.response.request_focus();
-                self.focus_search = false;
-            }
             if search_out.changed {
                 self.selected = 0;
             }
@@ -441,7 +431,8 @@ impl AddActionPicker {
         }
 
         if dismiss || picked.is_some() {
-            crate::widgets::reset_focus_search(&ctx, egui::Id::new("Add Action"));
+            // The picker stays shown after a pick: type the next filter at once.
+            crate::widgets::refocus_search(&ctx, egui::Id::new("Add Action"));
             self.tip = None;
             self.hover_pending = None;
             self.reset();

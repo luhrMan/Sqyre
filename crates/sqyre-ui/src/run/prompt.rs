@@ -7,7 +7,7 @@ use crate::pickers::{
     CoordKind, CoordListHeight, CoordListOpts, ItemsGridOpts,
 };
 use crate::widgets::{
-    confirm_cancel_row, reset_focus_search, search_field, ConfirmCancel, SearchFieldOpts,
+    confirm_cancel_row, refocus_search, search_field, ConfirmCancel, SearchFieldOpts,
 };
 use egui;
 use parking_lot::Mutex;
@@ -30,6 +30,7 @@ struct ActivePrompt {
     drafts: Vec<QuestionDraft>,
     search: String,
     cell_pick: Option<(usize, CollectionCellPick)>,
+    /// Re-focus the search for this prompt (a new prompt reuses the window).
     focus_primed: bool,
     reply_tx: SyncSender<Result<Vec<String>, PortError>>,
 }
@@ -145,7 +146,7 @@ impl RunPromptHost {
         };
         let focus_id = egui::Id::new("sqyre_run_prompt");
         if !active.focus_primed {
-            reset_focus_search(ctx, focus_id);
+            refocus_search(ctx, focus_id);
             active.focus_primed = true;
         }
 
@@ -305,7 +306,6 @@ impl RunPromptHost {
             if let Some(answers) = answers {
                 let tx = active.reply_tx.clone();
                 let _ = tx.send(Ok(answers));
-                reset_focus_search(ctx, focus_id);
                 *guard = None;
                 return false;
             }
@@ -313,7 +313,6 @@ impl RunPromptHost {
         if cancel {
             let tx = active.reply_tx.clone();
             let _ = tx.send(Err(PortError::Stopped));
-            reset_focus_search(ctx, focus_id);
             *guard = None;
             return false;
         }

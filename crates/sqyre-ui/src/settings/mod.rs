@@ -197,11 +197,6 @@ impl SettingsUi {
         self.status_banner.status.as_deref()
     }
 
-    /// Re-arm search focus for the next time the page shows.
-    pub fn focus_search(ctx: &egui::Context) {
-        crate::widgets::reset_focus_search(ctx, settings_window_id());
-    }
-
     pub fn settings(&self) -> &UserSettings {
         &self.settings
     }
@@ -432,7 +427,6 @@ impl SettingsUi {
         self.refresh_avail(services.permissions.is_some());
         // Esc: clear search first, then close (shell returns to Main).
         let exit = if crate::widgets::escape_clears(ui, &mut self.search) {
-            Self::focus_search(ui.ctx());
             crate::layout::PageExit::Back
         } else {
             crate::layout::PageExit::Stay
