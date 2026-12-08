@@ -102,13 +102,13 @@ pub use host_common::{
     apply_hosted_visibility, apply_hub_fan_cmd, button_should_show, place_all_satellites,
     place_hub_satellite_face, point_in_rounded_rect, prepare_hub_satellite_spec,
     rearm_satellite_input, spec_contains, spec_contains_rounded, spec_delta, tick_hub_fan,
-    tip_refresh_decision, GateVisibilityCtx, HubButtonView, HubFanHost, OverlayButtonMove,
-    OverlayButtonSpec, SpecDelta, TipButtonView, TipRefreshInput,
+    tip_refresh_decision, GateVisibilityCtx, HotkeyChooserResult, HotkeyChooserSpec, HubButtonView,
+    HubFanHost, OverlayButtonMove, OverlayButtonSpec, SpecDelta, TipButtonView, TipRefreshInput,
 };
 #[cfg(all(feature = "runtime", target_os = "linux"))]
-pub use linux_host::{HotkeyChooserResult, HotkeyChooserSpec, LinuxButtonHost};
+pub use linux_host::LinuxButtonHost;
 #[cfg(feature = "runtime")]
-pub use macro_overlay::{MacroOverlay, NativeHotkeyChooserResult};
+pub use macro_overlay::MacroOverlay;
 #[cfg(all(
     feature = "runtime",
     any(target_os = "linux", target_os = "windows", test)

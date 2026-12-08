@@ -29,6 +29,22 @@ pub struct OverlayButtonMove {
     pub y: i32,
 }
 
+/// Result of a native hotkey conflict menu.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum HotkeyChooserResult {
+    Picked(String),
+    Dismissed,
+}
+
+/// Spec for a near-cursor macro picker (physical root / desktop coordinates).
+#[derive(Debug, Clone)]
+pub struct HotkeyChooserSpec {
+    pub title: String,
+    pub names: Vec<String>,
+    pub x: i32,
+    pub y: i32,
+}
+
 /// What a spec update changed, for the minimal repaint/reshape path.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SpecDelta {

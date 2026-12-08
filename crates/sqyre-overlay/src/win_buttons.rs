@@ -6,7 +6,8 @@
 //! with `WDA_EXCLUDEFROMCAPTURE` until the hide lands).
 
 use crate::host_common::{
-    point_in_rounded_rect, tip_refresh_decision, HubFanHost, TipButtonView, TipRefreshInput,
+    point_in_rounded_rect, tip_refresh_decision, HubFanHost, OverlayButtonMove, OverlayButtonSpec,
+    TipButtonView, TipRefreshInput,
 };
 use crate::raster::{self, tip_corner_px, ButtonPaint, TIP_CORNER_PX};
 use parking_lot::Mutex;
@@ -66,10 +67,8 @@ thread_local! {
     static HOST: Cell<*mut HostState> = const { Cell::new(std::ptr::null_mut()) };
 }
 
-pub use crate::host_common::{OverlayButtonMove, OverlayButtonSpec as WinButtonSpec};
-
 enum HostCmd {
-    SetButtons(Vec<WinButtonSpec>),
+    SetButtons(Vec<OverlayButtonSpec>),
     SetRelocate(bool),
     SetVisibility(Arc<Mutex<HashMap<String, bool>>>),
     SetWake(egui::Context),
@@ -138,7 +137,7 @@ impl WinButtonHost {
         })
     }
 
-    pub fn set_buttons(&self, buttons: Vec<WinButtonSpec>) {
+    pub fn set_buttons(&self, buttons: Vec<OverlayButtonSpec>) {
         let _ = self.cmd_tx.send(HostCmd::SetButtons(buttons));
     }
 
@@ -178,7 +177,7 @@ impl WinButtonHost {
 }
 
 struct LiveButton {
-    spec: WinButtonSpec,
+    spec: OverlayButtonSpec,
     hwnd: HWND,
     mapped: bool,
     hovered: bool,
@@ -373,7 +372,7 @@ fn host_loop(
     note("overlay: windows button host stopped");
 }
 
-fn apply_specs(state: &mut HostState, specs: Vec<WinButtonSpec>) {
+fn apply_specs(state: &mut HostState, specs: Vec<OverlayButtonSpec>) {
     let mut keep = std::collections::HashSet::new();
     for mut spec in specs {
         let hub_geom = hub_face_geom(state);
@@ -562,7 +561,7 @@ fn sync_hub_fan_dismiss_arm(state: &mut HostState) {
     }
 }
 
-fn update_button(state: &mut HostState, spec: WinButtonSpec) {
+fn update_button(state: &mut HostState, spec: OverlayButtonSpec) {
     let id = spec.id.clone();
     // Scope the `buttons` borrow so `repaint_button` can re-enter the map.
     let need_repaint = {
@@ -617,7 +616,7 @@ fn update_button(state: &mut HostState, spec: WinButtonSpec) {
     }
 }
 
-fn create_button(state: &mut HostState, spec: WinButtonSpec) -> Option<LiveButton> {
+fn create_button(state: &mut HostState, spec: OverlayButtonSpec) -> Option<LiveButton> {
     let w = spec.face.w.max(1);
     let h = spec.face.h.max(1);
     let title = windows::core::HSTRING::from(sqyre_ports::APP_NAME);

@@ -177,7 +177,7 @@ fn live_click_through_map_raised_skipped_inner() {
         }
     };
 
-    host.set_buttons(vec![NativeButtonSpec {
+    host.set_buttons(vec![OverlayButtonSpec {
         id: "hold-bench".into(),
         macro_name: "hold-bench".into(),
         face: crate::ButtonFace {

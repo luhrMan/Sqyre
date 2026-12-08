@@ -41,22 +41,15 @@ use crate::focus_gate::{
     keep_focus_gated_button, suppress_over_sqyre, FocusSlot,
 };
 
+use crate::host_common::HotkeyChooserResult;
 #[cfg(target_os = "linux")]
-use crate::host_common::OverlayButtonSpec as NativeButtonSpec;
+use crate::host_common::HotkeyChooserSpec;
+#[cfg(any(target_os = "linux", target_os = "windows"))]
+use crate::host_common::OverlayButtonSpec;
 #[cfg(target_os = "linux")]
-use crate::linux_host::{HotkeyChooserResult, HotkeyChooserSpec, LinuxButtonHost};
+use crate::linux_host::LinuxButtonHost;
 #[cfg(target_os = "windows")]
-use crate::win_buttons::{WinButtonHost, WinButtonSpec};
-
-#[cfg(target_os = "linux")]
-pub use crate::linux_host::HotkeyChooserResult as NativeHotkeyChooserResult;
-
-#[cfg(not(target_os = "linux"))]
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum NativeHotkeyChooserResult {
-    Picked(String),
-    Dismissed,
-}
+use crate::win_buttons::WinButtonHost;
 
 pub use crate::host_common::OverlayButtonMove;
 
@@ -76,7 +69,7 @@ pub struct MacroOverlay {
     #[cfg(target_os = "linux")]
     wake_sent: bool,
     #[cfg(target_os = "linux")]
-    last_native_specs: Option<Vec<NativeButtonSpec>>,
+    last_native_specs: Option<Vec<OverlayButtonSpec>>,
     #[cfg(target_os = "linux")]
     pending_moves: Arc<Mutex<Vec<OverlayButtonMove>>>,
     #[cfg(target_os = "linux")]
@@ -119,7 +112,7 @@ pub struct MacroOverlay {
     #[cfg(target_os = "windows")]
     wake_sent: bool,
     #[cfg(target_os = "windows")]
-    last_win_specs: Option<Vec<WinButtonSpec>>,
+    last_win_specs: Option<Vec<OverlayButtonSpec>>,
     #[cfg(target_os = "windows")]
     last_relocate: Option<bool>,
     #[cfg(target_os = "windows")]
@@ -280,7 +273,7 @@ impl MacroOverlay {
         }
     }
 
-    pub fn take_hotkey_chooser_result(&self) -> Option<NativeHotkeyChooserResult> {
+    pub fn take_hotkey_chooser_result(&self) -> Option<HotkeyChooserResult> {
         #[cfg(target_os = "linux")]
         {
             self.pending_chooser.lock().take()
@@ -619,7 +612,7 @@ impl MacroOverlay {
                     host.set_wake(ctx.clone());
                     self.wake_sent = true;
                 }
-                let native: Vec<NativeButtonSpec> = specs
+                let native: Vec<OverlayButtonSpec> = specs
                     .iter()
                     .map(|d| {
                         let mut spec = spec_from_config(
@@ -668,7 +661,7 @@ impl MacroOverlay {
                     host.set_wake(ctx.clone());
                     self.wake_sent = true;
                 }
-                let native: Vec<WinButtonSpec> = specs
+                let native: Vec<OverlayButtonSpec> = specs
                     .iter()
                     .map(|d| {
                         let mut spec = win_spec_from_config(
@@ -1022,9 +1015,9 @@ fn win_spec_from_config(
     busy: bool,
     ppp: f32,
     hub_fan_interactive: bool,
-) -> WinButtonSpec {
+) -> OverlayButtonSpec {
     let face = button_face(btn, ppp);
-    WinButtonSpec {
+    OverlayButtonSpec {
         id: btn.id.clone(),
         macro_name: btn.macro_name.clone(),
         face,
@@ -1042,9 +1035,9 @@ fn spec_from_config(
     busy: bool,
     ppp: f32,
     hub_fan_interactive: bool,
-) -> NativeButtonSpec {
+) -> OverlayButtonSpec {
     let face = button_face(btn, ppp);
-    NativeButtonSpec {
+    OverlayButtonSpec {
         id: btn.id.clone(),
         macro_name: btn.macro_name.clone(),
         face,

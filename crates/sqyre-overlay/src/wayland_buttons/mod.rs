@@ -1,8 +1,9 @@
 //! Native Wayland layer-shell overlay buttons on a dedicated event thread.
 
-use crate::host_common::{OverlayButtonMove, OverlayButtonSpec};
+use crate::host_common::{
+    HotkeyChooserResult, HotkeyChooserSpec, OverlayButtonMove, OverlayButtonSpec,
+};
 use crate::hub_fan::HubFanState;
-use crate::linux_host::{HotkeyChooserResult, HotkeyChooserSpec};
 use crate::raster::{self, ButtonPaint};
 use egui::Context as EguiContext;
 use parking_lot::Mutex;

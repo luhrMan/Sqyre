@@ -1,6 +1,8 @@
 //! Linux overlay button host facade (layer-shell when available, else X11).
 
-use crate::host_common::{OverlayButtonMove, OverlayButtonSpec};
+use crate::host_common::{
+    HotkeyChooserResult, HotkeyChooserSpec, OverlayButtonMove, OverlayButtonSpec,
+};
 use crate::wayland_buttons::LayerButtonHost;
 use crate::x11_buttons::X11ButtonHost;
 use egui::Context as EguiContext;
@@ -9,22 +11,6 @@ use std::collections::HashMap;
 use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
 use thiserror::Error;
-
-/// Result of a native hotkey conflict menu.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum HotkeyChooserResult {
-    Picked(String),
-    Dismissed,
-}
-
-/// Spec for a near-cursor macro picker (physical root / desktop coordinates).
-#[derive(Debug, Clone)]
-pub struct HotkeyChooserSpec {
-    pub title: String,
-    pub names: Vec<String>,
-    pub x: i32,
-    pub y: i32,
-}
 
 /// Failure starting a Linux overlay button host.
 #[derive(Debug, Error, Clone, PartialEq, Eq)]

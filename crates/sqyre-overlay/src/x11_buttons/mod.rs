@@ -31,10 +31,9 @@
 //! the same invariant at the call boundary (see `x11_focus` for the same style).
 
 use crate::host_common::{
-    spec_contains, spec_contains_rounded, spec_delta, tip_refresh_decision, TipButtonView,
-    TipRefreshInput,
+    spec_contains, spec_contains_rounded, spec_delta, tip_refresh_decision, HotkeyChooserResult,
+    HotkeyChooserSpec, OverlayButtonMove, OverlayButtonSpec, TipButtonView, TipRefreshInput,
 };
-use crate::linux_host::{HotkeyChooserResult, HotkeyChooserSpec};
 use crate::raster::{self, tip_corner_px, ButtonPaint, TIP_BG_RGB, TIP_CORNER_PX};
 use egui::Context as EguiContext;
 use parking_lot::Mutex;
@@ -95,10 +94,8 @@ const XC_LEFT_PTR: c_uint = 68;
 const BUTTON_LEFT: c_uint = 1;
 const BUTTON_RIGHT: c_uint = 3;
 
-pub use crate::host_common::{OverlayButtonMove, OverlayButtonSpec as NativeButtonSpec};
-
 enum HostCmd {
-    SetButtons(Vec<NativeButtonSpec>),
+    SetButtons(Vec<OverlayButtonSpec>),
     /// When true, left-drag relocates buttons instead of enqueueing macros.
     SetRelocateMode(bool),
     /// Keep OR buttons above the Sqyre editor during relocate (same XWayland stack).
@@ -190,7 +187,7 @@ impl X11ButtonHost {
         })
     }
 
-    pub fn set_buttons(&self, buttons: Vec<NativeButtonSpec>) {
+    pub fn set_buttons(&self, buttons: Vec<OverlayButtonSpec>) {
         let _ = self.cmd_tx.send(HostCmd::SetButtons(buttons));
     }
 
@@ -250,7 +247,7 @@ impl Drop for X11ButtonHost {
 }
 
 struct LiveButton {
-    spec: NativeButtonSpec,
+    spec: OverlayButtonSpec,
     /// Painted face (`InputOutput`). Empty ShapeInput — clicks go to [`Self::hit`].
     /// 32-bit ARGB when composited (real translucency); 24-bit + XFixes
     /// Bounding fallback on bare X11.
@@ -475,7 +472,7 @@ struct ArgbVisual {
     blue_mask: u64,
 }
 
-fn apply_specs(state: &mut HostState, specs: Vec<NativeButtonSpec>) {
+fn apply_specs(state: &mut HostState, specs: Vec<OverlayButtonSpec>) {
     let mut keep = std::collections::HashSet::new();
     for mut spec in specs {
         // App always sends rested satellite slots; host owns travel placement so
@@ -1369,7 +1366,7 @@ unsafe fn query_pointer_root(display: *mut Display) -> Option<RootPointer> {
 ///
 /// # Safety
 /// `state.display` must be the host-thread open Display.
-unsafe fn create_hit_window(state: &HostState, spec: &NativeButtonSpec) -> (Window, c_ulong) {
+unsafe fn create_hit_window(state: &HostState, spec: &OverlayButtonSpec) -> (Window, c_ulong) {
     let (w, h) = (spec.face.w.max(1), spec.face.h.max(1));
     // ARGB only pays off under a compositor (`state.argb` — XWayland or
     // X11 + picom); bare X11 would show the cover as an opaque black box.
@@ -1450,7 +1447,7 @@ unsafe fn create_hit_window(state: &HostState, spec: &NativeButtonSpec) -> (Wind
 /// `state.display` must be the host-thread open Display.
 unsafe fn create_face_window(
     state: &HostState,
-    spec: &NativeButtonSpec,
+    spec: &OverlayButtonSpec,
 ) -> Option<(Window, bool, c_ulong)> {
     let (w, h) = (spec.face.w.max(1), spec.face.h.max(1));
     if let Some(av) = state.argb {
@@ -1535,7 +1532,7 @@ unsafe fn create_face_window(
 
 fn create_button(
     state: &mut HostState,
-    spec: NativeButtonSpec,
+    spec: OverlayButtonSpec,
 ) -> Result<LiveButton, OverlayError> {
     // SAFETY: HostState display invariant — create/configure/map on this thread's Display.
     // Face paints chrome; the transparent hit cover sits above it (invisible, owns

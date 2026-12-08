@@ -206,11 +206,11 @@ impl SqyreApp {
         ))]
         {
             match self.overlay.macro_overlay.take_hotkey_chooser_result() {
-                Some(sqyre_overlay::NativeHotkeyChooserResult::Picked(name)) => {
+                Some(sqyre_overlay::HotkeyChooserResult::Picked(name)) => {
                     self.hotkey.hotkey_chooser = None;
                     Some(name)
                 }
-                Some(sqyre_overlay::NativeHotkeyChooserResult::Dismissed) => {
+                Some(sqyre_overlay::HotkeyChooserResult::Dismissed) => {
                     self.hotkey.hotkey_chooser = None;
                     None
                 }
