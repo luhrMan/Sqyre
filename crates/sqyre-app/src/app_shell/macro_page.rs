@@ -42,6 +42,9 @@ impl ShellPage<SqyreApp> for MacroPageShell {
     fn floating(&self, ui: &mut egui::Ui, app: &mut SqyreApp) {
         crate::app_shell::toolbar::footer_floats(app, ui);
     }
+    fn leave(&self, app: &mut SqyreApp) {
+        app.macro_list.pending_delete = None;
+    }
 }
 
 /// Left bottom bar: the macro page's views (tree, AI builder, YAML builder).

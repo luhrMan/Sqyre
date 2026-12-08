@@ -25,6 +25,9 @@ impl ShellPage<SqyreApp> for DataEditorShell {
     fn center(&self, ui: &mut egui::Ui, app: &mut SqyreApp) -> PageExit {
         central(app, ui)
     }
+    fn leave(&self, app: &mut SqyreApp) {
+        app.data_editor.close_page_popups();
+    }
 }
 
 /// Build a [`sqyre_ui::data_editor::DataEditorCtx`] from an app's disjoint parts.

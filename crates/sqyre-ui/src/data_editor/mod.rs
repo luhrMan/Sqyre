@@ -325,6 +325,14 @@ impl DataEditor {
         }
     }
 
+    /// Another page is showing: drop the open confirm, variant / icon prompts
+    /// and the form's picker. Capture polls keep running ([`Self::show_modals`]).
+    pub fn close_page_popups(&mut self) {
+        self.prompts.confirm = None;
+        self.prompts.clear_entity_prompts();
+        self.prompts.window_picker = crate::pickers::ActivePicker::None;
+    }
+
     /// Floating confirms / pickers / capture polls (shell hosts the body).
     /// Runs on every page: quick-access Screen Cap records without the page.
     pub fn show_modals(&mut self, env: &mut DataEditorCtx<'_>, previews: &mut PreviewTooltipCache) {

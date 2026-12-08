@@ -29,6 +29,15 @@ impl KeyRecordUi {
         !matches!(self, Self::Closed)
     }
 
+    /// Cancel a recording that has not captured a key yet (resumes macro
+    /// hotkeys). A captured key still waits for its release.
+    pub fn cancel(&mut self, macro_hotkeys: &MacroHotkeyBridge) {
+        if matches!(self, Self::Recording) {
+            macro_hotkeys.resume();
+            *self = Self::Closed;
+        }
+    }
+
     /// Draw modal; returns the recorded key once when the first key is pressed.
     ///
     /// Escape is a recordable key. Use Cancel to dismiss without saving.

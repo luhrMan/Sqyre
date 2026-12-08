@@ -993,6 +993,7 @@ impl eframe::App for SqyreApp {
         }
 
         sqyre_ui::action_tooltip::claim_view_tip_scroll(ui.ctx());
+        app_shell::leave_hidden_page(self);
         ui_overlays::show_floating_windows(self, ui.ctx());
 
         // The root viewport is transparent; translucent panel separators sit in

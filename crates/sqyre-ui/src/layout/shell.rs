@@ -260,6 +260,8 @@ pub trait ShellPage<A> {
     fn center(&self, ui: &mut Ui, app: &mut A) -> PageExit;
     /// Buttons floating over the center.
     fn floating(&self, _ui: &mut Ui, _app: &mut A) {}
+    /// Another page is now showing: close this page's popups.
+    fn leave(&self, _app: &mut A) {}
 }
 
 /// Reusable one-page shell: top toolbar + collapsible left + right + central +

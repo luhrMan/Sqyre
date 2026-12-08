@@ -271,6 +271,12 @@ impl SettingsUi {
         self.dirty = true;
     }
 
+    /// Another page is showing: drop the open confirm and panic-key recorder.
+    pub fn close_page_popups(&mut self, macro_hotkeys: &sqyre_hotkeys::MacroHotkeyBridge) {
+        self.confirm = None;
+        self.panic_record.cancel(macro_hotkeys);
+    }
+
     /// Floating confirms / panic-key recorder / dirty persist (shell hosts the body).
     /// Runs on every page: a restore-backup confirm can start from the macro page.
     pub fn show_modals(

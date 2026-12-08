@@ -83,6 +83,9 @@ impl MacroCenter {
 #[derive(Debug, Clone)]
 pub struct AppShell {
     pub page: Page,
+    /// The page the last frame painted; [`leave_hidden_page`] closes its
+    /// popups once `page` moves on.
+    shown_page: Page,
     pub macro_right: MacroRight,
     /// Set through [`macro_page::set_center`] (it saves the YAML draft on leave).
     pub macro_center: MacroCenter,
@@ -95,6 +98,7 @@ impl Default for AppShell {
     fn default() -> Self {
         Self {
             page: Page::MacroPage,
+            shown_page: Page::MacroPage,
             macro_right: MacroRight::MacroList,
             macro_center: MacroCenter::MacroTree,
             left_open: true,
@@ -179,6 +183,17 @@ pub fn persist_right_open(app: &mut crate::SqyreApp, open: bool) {
 /// Shared shell (`sqyre_ui::layout::sqyre_main_page`): top toolbar + push left +
 /// right + central + floating; collect-then-apply. All three `Page`s use the
 /// same constructors; only page contents + `add_left_bottom` differ.
+/// Run before anything paints: when the page changed since the last frame,
+/// the page that went away closes its popups (they never follow you to
+/// another page or wait for your return).
+pub fn leave_hidden_page(app: &mut crate::SqyreApp) {
+    let left = app.shell.shown_page;
+    if left != app.shell.page {
+        app.shell.shown_page = app.shell.page;
+        left.shell().leave(app);
+    }
+}
+
 pub fn show_panels(app: &mut crate::SqyreApp, ui: &mut egui::Ui) {
     app.persist_selected_macro();
 
@@ -545,6 +560,45 @@ mod tests {
             harness.run();
             assert_eq!(harness.state().shell.macro_center, *view, "{name}");
         }
+    }
+
+    /// One app frame in `SqyreApp::ui` order — leave, Settings popups,
+    /// panels — without the first-run permissions intro (itself a modal).
+    fn app_frame(ui: &mut egui::Ui, app: &mut crate::SqyreApp) {
+        leave_hidden_page(app);
+        app.settings_ui.show_modals(
+            ui.ctx(),
+            &mut sqyre_ui::settings::SettingsData {
+                db: &mut app.workspace.db,
+                macros: &mut app.workspace.macros,
+                catalog: &mut app.workspace.catalog,
+            },
+            &app.run_session.macro_hotkeys,
+        );
+        show_panels(app, ui);
+    }
+
+    /// A page change from outside the page (palette, quick access) closes the
+    /// popups of the page that went away.
+    #[test]
+    fn leaving_a_page_closes_its_popups() {
+        let mut app = crate::SqyreApp::for_tests();
+        app.shell.navigate_to(Page::Settings);
+        let mut harness = egui_kittest::Harness::builder()
+            .with_size(egui::vec2(FIXTURE_WIN_W, FIXTURE_WIN_H))
+            .build_ui_state(app_frame, app);
+        harness.run();
+        harness
+            .state_mut()
+            .settings_ui
+            .seed_move_data_confirm_for_tests("/old".into(), "/new".into());
+        harness.run();
+        harness.state_mut().shell.navigate_to(Page::MacroPage);
+        harness.run();
+        assert!(!harness.state().settings_ui.test_settings_confirm_pending());
+        harness.state_mut().shell.navigate_to(Page::Settings);
+        harness.run();
+        assert!(!harness.state().settings_ui.test_settings_confirm_pending());
     }
 
     #[test]
