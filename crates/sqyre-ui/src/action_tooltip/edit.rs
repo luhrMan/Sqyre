@@ -79,8 +79,7 @@ pub(crate) fn paint_edit_fields(
         macros: _macros,
     } = ctx;
     let RecordBridges {
-        key_record,
-        hotkey_record,
+        chord_record,
         macro_hotkeys,
         screen_click,
     } = bridges;
@@ -130,7 +129,7 @@ pub(crate) fn paint_edit_fields(
                         );
                     });
                     tip_section(ui, |ui| {
-                        let record_enabled = !hotkey_record.is_open() && !key_record.is_open();
+                        let record_enabled = !chord_record.is_open();
                         let mut record_clicked = false;
                         let mut trailing = |ui: &mut egui::Ui| {
                             if ui
@@ -152,7 +151,10 @@ pub(crate) fn paint_edit_fields(
                             Some(&mut trailing),
                         );
                         if record_clicked {
-                            hotkey_record.open(macro_hotkeys);
+                            chord_record.open(
+                                macro_hotkeys,
+                                crate::record::target::ChordRecordTarget::Inferred,
+                            );
                         }
                     });
                     tip_wrapped_section(ui, |ui| {
@@ -194,12 +196,13 @@ pub(crate) fn paint_edit_fields(
                 wrap_unit(ui, |ui| {
                     if ui
                         .add_enabled(
-                            !key_record.is_open(),
+                            !chord_record.is_open(),
                             crate::widgets::Button::record("Record a key"),
                         )
                         .clicked()
                     {
-                        key_record.open(macro_hotkeys);
+                        chord_record
+                            .open(macro_hotkeys, crate::record::target::ChordRecordTarget::Key);
                     }
                 });
                 wrap_unit(ui, |ui| {
@@ -474,7 +477,7 @@ pub(crate) fn paint_edit_fields(
                 &mut *paint,
                 theme,
                 data,
-                hotkey_record,
+                chord_record,
                 macro_hotkeys,
             );
         }
@@ -497,7 +500,7 @@ pub(crate) fn paint_edit_fields(
                 );
             });
             tip_section(ui, |ui| {
-                let record_enabled = !hotkey_record.is_open() && !key_record.is_open();
+                let record_enabled = !chord_record.is_open();
                 chord_hotkey_field(
                     ui,
                     egui_phosphor::regular::KEYBOARD,
@@ -506,7 +509,10 @@ pub(crate) fn paint_edit_fields(
                     chord,
                     record_enabled,
                     || {
-                        hotkey_record.open(macro_hotkeys);
+                        chord_record.open(
+                            macro_hotkeys,
+                            crate::record::target::ChordRecordTarget::Inferred,
+                        );
                     },
                 );
             });

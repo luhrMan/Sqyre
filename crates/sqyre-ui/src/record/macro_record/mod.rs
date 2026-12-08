@@ -14,8 +14,7 @@ use crate::icons::cache::IconCache;
 use crate::model::SummaryPill;
 use crate::paint_ctx::{CatalogPaint, PillPaint, RecordBridges, TipUiCtx};
 use crate::preview_tooltip::PreviewTooltipCache;
-use crate::record::hotkey::HotkeyRecordUi;
-use crate::record::key::KeyRecordUi;
+use crate::record::chord::ChordRecordUi;
 use crate::tree::chrome::{RowAction, RowChrome, RowHighlight, RowInteraction};
 use crate::vars::VarTheme;
 use crate::widgets::status_banner::StatusBanner;
@@ -87,8 +86,7 @@ pub struct MacroRecordShow<'a> {
     pub catalog: &'a mut ProgramCatalog,
     pub icons: &'a mut IconCache,
     pub previews: &'a mut PreviewTooltipCache,
-    pub key_record: &'a mut KeyRecordUi,
-    pub hotkey_record: &'a mut HotkeyRecordUi,
+    pub chord_record: &'a mut ChordRecordUi,
     pub screen_click: &'a ScreenClickBridge,
     pub macros: &'a [(String, Vec<String>)],
     pub thresholds: RecordThresholds,
@@ -160,8 +158,7 @@ impl MacroRecordUi {
             catalog,
             icons,
             previews,
-            key_record,
-            hotkey_record,
+            chord_record,
             screen_click,
             macros,
             thresholds,
@@ -235,8 +232,7 @@ impl MacroRecordUi {
                     catalog,
                     icons,
                     previews,
-                    key_record,
-                    hotkey_record,
+                    chord_record,
                     screen_click,
                     macros,
                     thresholds,
@@ -276,8 +272,7 @@ fn paint_review(review: &mut ReviewState, ui: MacroRecordShow<'_>) -> ReviewFram
         catalog,
         icons,
         previews,
-        key_record,
-        hotkey_record,
+        chord_record,
         screen_click,
         macros,
         thresholds,
@@ -521,8 +516,7 @@ fn paint_review(review: &mut ReviewState, ui: MacroRecordShow<'_>) -> ReviewFram
                 is_dark,
             },
             bridges: RecordBridges {
-                key_record,
-                hotkey_record,
+                chord_record,
                 macro_hotkeys,
                 screen_click,
             },
@@ -809,8 +803,7 @@ mod tests {
         let paint = ctx.clone();
         let mut icons = IconCache::new();
         let mut previews = PreviewTooltipCache::without_capture();
-        let mut key_record = KeyRecordUi::default();
-        let mut hotkey_record = HotkeyRecordUi::default();
+        let mut chord_record = ChordRecordUi::default();
         let screen_click = ScreenClickBridge::new();
         let macros = Vec::new();
         let input =
@@ -824,8 +817,7 @@ mod tests {
                     catalog,
                     icons: &mut icons,
                     previews: &mut previews,
-                    key_record: &mut key_record,
-                    hotkey_record: &mut hotkey_record,
+                    chord_record: &mut chord_record,
                     screen_click: &screen_click,
                     macros: &macros,
                     thresholds: RecordThresholds::from_settings(

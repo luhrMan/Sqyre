@@ -184,8 +184,7 @@ fn paint_add_action_right(app: &mut SqyreApp, ui: &mut egui::Ui) -> Option<sqyre
             is_dark,
         },
         bridges: RecordBridges {
-            key_record: &mut app.key_record,
-            hotkey_record: &mut app.hotkey_record,
+            chord_record: &mut app.chord_record,
             macro_hotkeys: &app.run_session.macro_hotkeys,
             screen_click: &app.hotkey.screen_click,
         },

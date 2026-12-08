@@ -3,7 +3,7 @@
 use super::edit_fields::chord_hotkey_field;
 use crate::action_tooltip::sections::{tip_advanced, tip_section, tip_wrapped_section};
 use crate::paint_ctx::CatalogPaint;
-use crate::record::hotkey::HotkeyRecordUi;
+use crate::record::chord::ChordRecordUi;
 use crate::record::target::{ChordRecordTarget, NavChordSlot};
 use crate::vars::VarTheme;
 use crate::widgets::TextWidth;
@@ -20,7 +20,7 @@ pub(super) fn paint_navigate_select(
     paint: &mut CatalogPaint<'_>,
     theme: VarTheme<'_>,
     data: &mut sqyre_domain::NavigateSelectData,
-    hotkey_record: &mut HotkeyRecordUi,
+    chord_record: &mut ChordRecordUi,
     macro_hotkeys: &MacroHotkeyBridge,
 ) {
     tip_wrapped_section(ui, |ui| {
@@ -76,7 +76,7 @@ pub(super) fn paint_navigate_select(
         }
     });
     tip_section(ui, |ui| {
-        let record_enabled = !hotkey_record.is_open();
+        let record_enabled = !chord_record.is_open();
         chord_hotkey_field(
             ui,
             egui_phosphor::regular::ARROW_UP,
@@ -85,7 +85,7 @@ pub(super) fn paint_navigate_select(
             &mut data.chords.up,
             record_enabled,
             || {
-                hotkey_record.open_for(
+                chord_record.open(
                     macro_hotkeys,
                     ChordRecordTarget::NavSelect(NavChordSlot::Up),
                 );
@@ -99,7 +99,7 @@ pub(super) fn paint_navigate_select(
             &mut data.chords.down,
             record_enabled,
             || {
-                hotkey_record.open_for(
+                chord_record.open(
                     macro_hotkeys,
                     ChordRecordTarget::NavSelect(NavChordSlot::Down),
                 );
@@ -113,7 +113,7 @@ pub(super) fn paint_navigate_select(
             &mut data.chords.left,
             record_enabled,
             || {
-                hotkey_record.open_for(
+                chord_record.open(
                     macro_hotkeys,
                     ChordRecordTarget::NavSelect(NavChordSlot::Left),
                 );
@@ -127,7 +127,7 @@ pub(super) fn paint_navigate_select(
             &mut data.chords.right,
             record_enabled,
             || {
-                hotkey_record.open_for(
+                chord_record.open(
                     macro_hotkeys,
                     ChordRecordTarget::NavSelect(NavChordSlot::Right),
                 );
@@ -141,7 +141,7 @@ pub(super) fn paint_navigate_select(
             &mut data.chords.select,
             record_enabled,
             || {
-                hotkey_record.open_for(
+                chord_record.open(
                     macro_hotkeys,
                     ChordRecordTarget::NavSelect(NavChordSlot::Select),
                 );
@@ -155,7 +155,7 @@ pub(super) fn paint_navigate_select(
             &mut data.chords.back,
             record_enabled,
             || {
-                hotkey_record.open_for(
+                chord_record.open(
                     macro_hotkeys,
                     ChordRecordTarget::NavSelect(NavChordSlot::Back),
                 );

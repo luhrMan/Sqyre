@@ -137,18 +137,14 @@ pub fn sync_frame_state(app: &mut SqyreApp, ctx: &egui::Context) {
         app.start_chosen_macro(name, ctx);
     }
 
-    if let Some((chord, target)) = app.hotkey_record.show(ctx, &app.run_session.macro_hotkeys) {
-        if !app.tree.tooltip.apply_recorded_chord(chord.clone(), target)
-            && !app
+    if let Some((chord, target)) = app.chord_record.show(ctx, &app.run_session.macro_hotkeys) {
+        let applied = app.tree.tooltip.apply_recorded_chord(chord.clone(), target)
+            || app
                 .add_action_picker
-                .apply_recorded_chord(chord.clone(), target)
-        {
+                .apply_recorded_chord(chord.clone(), target);
+        if !applied && target == sqyre_ui::record::target::ChordRecordTarget::Inferred {
             app.apply_hotkey_to_selected(chord, None);
         }
-    }
-    if let Some(key) = app.key_record.show(ctx, &app.run_session.macro_hotkeys) {
-        app.tree.tooltip.apply_recorded_key(key.clone());
-        app.add_action_picker.apply_recorded_key(key);
     }
     if let Some(copied) = {
         let macros: Vec<(String, Vec<String>)> = app
@@ -166,8 +162,7 @@ pub fn sync_frame_state(app: &mut SqyreApp, ctx: &egui::Context) {
                 catalog: &mut app.workspace.catalog,
                 icons: &mut app.assets.icon_cache,
                 previews: &mut app.assets.preview_tooltips,
-                key_record: &mut app.key_record,
-                hotkey_record: &mut app.hotkey_record,
+                chord_record: &mut app.chord_record,
                 screen_click: &app.hotkey.screen_click,
                 macros: &macros,
                 thresholds: sqyre_ui::record::macro_record::RecordThresholds::from_settings(
@@ -198,8 +193,7 @@ pub fn sync_frame_state(app: &mut SqyreApp, ctx: &egui::Context) {
     } else if running {
         // Keep ROOT coarse while a macro runs.
         ctx.request_repaint_after(std::time::Duration::from_millis(1000));
-    } else if app.hotkey_record.is_open()
-        || app.key_record.is_open()
+    } else if app.chord_record.is_open()
         || app.macro_record.is_open()
         || app.hotkey.screen_click.is_armed()
         || app.hotkey.macro_record_bridge.is_armed()

@@ -38,8 +38,7 @@ pub struct MacroTreeCtx<'a> {
     pub catalog: sqyre_persist::CatalogView<'a>,
     pub icons: &'a mut crate::icons::cache::IconCache,
     pub previews: &'a mut crate::preview_tooltip::PreviewTooltipCache,
-    pub key_record: &'a mut crate::record::key::KeyRecordUi,
-    pub hotkey_record: &'a mut crate::record::hotkey::HotkeyRecordUi,
+    pub chord_record: &'a mut crate::record::chord::ChordRecordUi,
     pub macro_hotkeys: &'a sqyre_hotkeys::MacroHotkeyBridge,
     pub screen_click: &'a sqyre_hotkeys::ScreenClickBridge,
     /// Run highlight for this frame.
@@ -332,8 +331,7 @@ fn show_action_tip(cx: &mut MacroTreeCtx<'_>, out: &mut MacroTreeOut, ui: &egui:
                 is_dark,
             },
             bridges: RecordBridges {
-                key_record: &mut *cx.key_record,
-                hotkey_record: &mut *cx.hotkey_record,
+                chord_record: &mut *cx.chord_record,
                 macro_hotkeys: cx.macro_hotkeys,
                 screen_click: cx.screen_click,
             },

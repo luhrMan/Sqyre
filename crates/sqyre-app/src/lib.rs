@@ -92,8 +92,7 @@ use sqyre_ui::macro_page::meta::MacroMetaUi;
 use sqyre_ui::macro_page::prompt_builder::MacroPromptBuilderUi;
 use sqyre_ui::macro_page::yaml_builder::MacroYamlBuilderUi;
 use sqyre_ui::preview_tooltip::PreviewTooltipCache;
-use sqyre_ui::record::hotkey::HotkeyRecordUi;
-use sqyre_ui::record::key::KeyRecordUi;
+use sqyre_ui::record::chord::ChordRecordUi;
 use sqyre_ui::record::macro_record::MacroRecordUi;
 use sqyre_ui::tree::state::TreeState;
 use std::sync::Arc;
@@ -445,7 +444,7 @@ pub(crate) struct NativeLifecycle {
 
 /// Global hotkey service and related wake / chooser / focus-tag state.
 ///
-/// Recording UIs (`hotkey_record`, `key_record`, `macro_record`) stay on
+/// Recording UIs (`chord_record`, `macro_record`) stay on
 /// `SqyreApp` — this nest is the runtime host only.
 pub(crate) struct HotkeyHost {
     pub(crate) hotkeys: Box<dyn HotkeyService>,
@@ -473,8 +472,7 @@ pub struct SqyreApp {
     pub(crate) tree: TreeState,
     /// Global hotkey service, bridges, chooser, and wake slots.
     hotkey: HotkeyHost,
-    hotkey_record: HotkeyRecordUi,
-    key_record: KeyRecordUi,
+    chord_record: ChordRecordUi,
     macro_record: MacroRecordUi,
     /// Texture / preview caches for chrome and tooltips.
     assets: AssetCaches,
@@ -700,8 +698,7 @@ impl SqyreApp {
                 panic_key_slot,
                 start_when_idle: None,
             },
-            hotkey_record: HotkeyRecordUi::default(),
-            key_record: KeyRecordUi::default(),
+            chord_record: ChordRecordUi::default(),
             macro_record: MacroRecordUi::default(),
             assets: AssetCaches {
                 icon_cache: IconCache::new(),

@@ -171,8 +171,7 @@ pub(super) fn show_edit_window(
                         previews,
                     },
                     bridges: RecordBridges {
-                        key_record: bridges.key_record,
-                        hotkey_record: bridges.hotkey_record,
+                        chord_record: bridges.chord_record,
                         macro_hotkeys: bridges.macro_hotkeys,
                         screen_click: bridges.screen_click,
                     },
@@ -267,10 +266,8 @@ pub(super) fn show_edit_window(
     // Clicks on a popup, menu, or picker (layers above the window) stay with
     // that surface. Record modals, an armed screen click, and an open picker
     // (painted in the page's right panel) own the pointer.
-    let record_busy = bridges.key_record.is_open()
-        || bridges.hotkey_record.is_open()
-        || bridges.screen_click.is_armed()
-        || state.picker_open();
+    let record_busy =
+        bridges.chord_record.is_open() || bridges.screen_click.is_armed() || state.picker_open();
     if !cancel && edit_tip_clicked_outside(ctx, area_id, record_busy) {
         cancel = true;
     }

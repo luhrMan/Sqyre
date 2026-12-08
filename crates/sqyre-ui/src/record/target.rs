@@ -1,6 +1,6 @@
 use sqyre_domain::{ActionKind, NavChords};
 
-/// Where a finished [`crate::record::hotkey::HotkeyRecordUi`] chord should land.
+/// Where a saved [`crate::record::chord::ChordRecordUi`] chord should land.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum ChordRecordTarget {
     /// Pause continue-key or Navigate Key chord when those drafts are open;
@@ -9,6 +9,9 @@ pub enum ChordRecordTarget {
     Inferred,
     /// A Navigate Select direction / select / back chord on the open draft.
     NavSelect(NavChordSlot),
+    /// One key: a Key action's key (or the Settings panic key, which applies
+    /// it itself).
+    Key,
 }
 
 /// Which [`NavChords`] field a Navigate Select recording targets.
@@ -35,12 +38,6 @@ impl NavChordSlot {
     }
 }
 
-pub fn apply_recorded_key(kind: &mut ActionKind, recorded: String) {
-    if let ActionKind::Key { key, .. } = kind {
-        *key = recorded;
-    }
-}
-
 /// Apply a recorded chord. Returns true when `kind` consumed it (so callers
 /// should not fall through to the macro hotkey).
 pub fn apply_recorded_chord(
@@ -60,6 +57,13 @@ pub fn apply_recorded_chord(
             }
             ActionKind::NavigateKey { chord, .. } => {
                 *chord = recorded;
+                true
+            }
+            _ => false,
+        },
+        ChordRecordTarget::Key => match (kind, recorded.into_iter().next()) {
+            (ActionKind::Key { key, .. }, Some(recorded)) => {
+                *key = recorded;
                 true
             }
             _ => false,

@@ -19,7 +19,7 @@ pub fn feed_focused_keyboard(app: &mut SqyreApp, ctx: &egui::Context) {
         return;
     }
 
-    let record_ui_open = app.key_record.is_open() || app.hotkey_record.is_open();
+    let record_ui_open = app.chord_record.is_open();
     let recording = app.hotkey.macro_record_bridge.is_armed();
     let focused = ctx.input(|i| i.focused);
 
@@ -88,7 +88,7 @@ pub fn feed_focused_keyboard(app: &mut SqyreApp, ctx: &egui::Context) {
             crate::hotkey_wake::queue_macro_hotkey(&pending, &repaint, name);
         });
 
-    if esc_pressed && !app.hotkey_record.is_open() && !app.key_record.is_open() {
+    if esc_pressed && !app.chord_record.is_open() {
         let ctrl = pressed.contains("ctrl");
         let shift = pressed.contains("shift") || pressed.contains("rshift");
         if app.hotkey.screen_click.on_escape() {

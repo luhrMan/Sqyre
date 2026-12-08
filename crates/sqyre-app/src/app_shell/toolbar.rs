@@ -102,7 +102,10 @@ pub fn footer_floats(app: &mut SqyreApp, ui: &mut egui::Ui) {
         running,
     );
     if out.record_hotkey {
-        app.hotkey_record.open(&app.run_session.macro_hotkeys);
+        app.chord_record.open(
+            &app.run_session.macro_hotkeys,
+            sqyre_ui::record::target::ChordRecordTarget::Inferred,
+        );
     }
     if let Some((chord, trigger)) = out.set_hotkey {
         app.apply_hotkey_to_selected(chord, trigger);

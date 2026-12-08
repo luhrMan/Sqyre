@@ -262,7 +262,8 @@ impl SettingsUi {
                     .add(crate::widgets::Button::record(ht::SET_PANIC_KEY))
                     .clicked()
                 {
-                    self.panic_record.open(macro_hotkeys);
+                    self.panic_record
+                        .open(macro_hotkeys, crate::record::target::ChordRecordTarget::Key);
                 }
                 if ui
                     .add(crate::widgets::Button::icon(

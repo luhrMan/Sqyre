@@ -2,8 +2,7 @@
 
 use crate::icons::cache::IconCache;
 use crate::preview_tooltip::PreviewTooltipCache;
-use crate::record::hotkey::HotkeyRecordUi;
-use crate::record::key::KeyRecordUi;
+use crate::record::chord::ChordRecordUi;
 use crate::vars::VarTheme;
 use sqyre_domain::ActionId;
 use sqyre_hotkeys::{MacroHotkeyBridge, ScreenClickBridge};
@@ -26,8 +25,7 @@ pub(crate) struct PillPaint<'a> {
 }
 
 pub struct RecordBridges<'a> {
-    pub key_record: &'a mut KeyRecordUi,
-    pub hotkey_record: &'a mut HotkeyRecordUi,
+    pub chord_record: &'a mut ChordRecordUi,
     pub macro_hotkeys: &'a MacroHotkeyBridge,
     pub screen_click: &'a ScreenClickBridge,
 }

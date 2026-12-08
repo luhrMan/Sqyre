@@ -261,15 +261,7 @@ impl TooltipState {
         true
     }
 
-    /// Apply a key captured by [`KeyRecordUi`] onto a Key-action draft.
-    pub fn apply_recorded_key(&mut self, recorded: String) {
-        let Self::Edit(edit) = self else {
-            return;
-        };
-        crate::record::target::apply_recorded_key(&mut edit.draft.kind, recorded);
-    }
-
-    /// Apply a chord from [`HotkeyRecordUi`] onto the open draft.
+    /// Apply a chord from [`ChordRecordUi`] onto the open draft.
     /// Returns true when the draft consumed it.
     pub fn apply_recorded_chord(
         &mut self,
@@ -429,8 +421,7 @@ pub fn show(
         bridges,
         ..
     } = ui;
-    if !bridges.key_record.is_open()
-        && !bridges.hotkey_record.is_open()
+    if !bridges.chord_record.is_open()
         && !bridges.screen_click.is_armed()
         && tip_owns_escape(state, ctx)
         && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape))
@@ -698,7 +689,10 @@ mod tests {
         });
         let mut state = TooltipState::Hidden;
         state.open_edit(&child, egui::pos2(0.0, 0.0));
-        state.apply_recorded_key("f5".into());
+        assert!(state.apply_recorded_chord(
+            vec!["f5".into()],
+            crate::record::target::ChordRecordTarget::Key,
+        ));
         match &state {
             TooltipState::Edit(edit) => match &edit.draft.kind {
                 ActionKind::Key { key, .. } => assert_eq!(key, "f5"),
@@ -1206,7 +1200,9 @@ mod tests {
         let action = wait_action(40);
         let mut host = EditTipHost::open(&action, egui::pos2(280.0, 160.0), false);
         let hotkeys = sqyre_hotkeys::MacroHotkeyBridge::new();
-        host.harness.key_record.open(&hotkeys);
+        host.harness
+            .chord_record
+            .open(&hotkeys, crate::record::target::ChordRecordTarget::Key);
         host.frame(Vec::new());
         host.frame(Vec::new());
         host.click(egui::pos2(8.0, 8.0));

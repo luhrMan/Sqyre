@@ -15,8 +15,7 @@ pub fn handle_shortcuts(app: &mut SqyreApp, ui: &mut egui::Ui) {
         return;
     }
     // Checked directly too: a prompt opened this frame is not modal until the next.
-    let recording =
-        app.hotkey_record.is_open() || app.key_record.is_open() || app.macro_record.is_open();
+    let recording = app.chord_record.is_open() || app.macro_record.is_open();
     if !recording {
         let toggle_palette = ui.ctx().input_mut(|i| {
             let mods = i.modifiers;
@@ -170,14 +169,10 @@ mod shortcut_tests {
             let mut hotkey = SqyreApp::for_tests();
             let scale = hotkey.settings_ui.settings().ui.ui_scale;
             let keys = hotkey.run_session.macro_hotkeys.clone();
-            hotkey.hotkey_record.open(&keys);
+            hotkey
+                .chord_record
+                .open(&keys, sqyre_ui::record::target::ChordRecordTarget::Inferred);
             assert_shortcuts_idle(&mut hotkey, scale);
-
-            let mut key = SqyreApp::for_tests();
-            let scale = key.settings_ui.settings().ui.ui_scale;
-            let keys = key.run_session.macro_hotkeys.clone();
-            key.key_record.open(&keys);
-            assert_shortcuts_idle(&mut key, scale);
 
             let mut macro_rec = SqyreApp::for_tests();
             let scale = macro_rec.settings_ui.settings().ui.ui_scale;

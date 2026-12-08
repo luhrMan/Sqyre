@@ -50,8 +50,8 @@ pub(crate) use tags::{tag_chip_editor, tag_chip_list, tag_draft_editor, TagChipO
 
 pub(crate) use button::{install_control_row_height, Button, ButtonTone};
 pub(crate) use button_rows::{
-    confirm_cancel_row, confirm_choice_row, consume_escape, dismiss_row, escape_clears,
-    right_button_row, save_row, ConfirmCancel, ConfirmChoice, ConfirmKind,
+    confirm_cancel_buttons, confirm_cancel_row, confirm_choice_row, consume_escape, dismiss_row,
+    escape_clears, right_button_row, save_row, ConfirmCancel, ConfirmChoice, ConfirmKind,
 };
 pub(crate) use checkbox::Checkbox;
 pub(crate) use glow::{dirty_action_button, glow_halo_shapes, glow_pulse_if};

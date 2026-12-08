@@ -144,7 +144,7 @@ pub struct SettingsUi {
     /// Set when the user asks to restart after applying an update.
     pub restart_requested: bool,
     /// Single-key capture for the panic/stop key (global hotkeys are native-only).
-    panic_record: crate::record::key::KeyRecordUi,
+    panic_record: crate::record::chord::ChordRecordUi,
     /// Features / sections this frame can show (refreshed each paint).
     avail: Avail,
     /// The left top-bar search field has focus (section keys follow it).
@@ -288,7 +288,11 @@ impl SettingsUi {
         if let Some(confirm) = self.confirm.clone() {
             self.draw_confirm(ctx, confirm, data);
         }
-        if let Some(key) = self.panic_record.show(ctx, macro_hotkeys) {
+        if let Some(key) = self
+            .panic_record
+            .show(ctx, macro_hotkeys)
+            .and_then(|(chord, _)| chord.into_iter().next())
+        {
             self.settings.runtime.panic_key = key;
             self.mark_dirty();
         }

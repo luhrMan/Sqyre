@@ -10,8 +10,7 @@ use sqyre_ui::data_editor::{DataEditor, EditorTab};
 use sqyre_ui::icons::cache::IconCache;
 use sqyre_ui::macro_page::meta::MacroMetaUi;
 use sqyre_ui::preview_tooltip::PreviewTooltipCache;
-use sqyre_ui::record::hotkey::HotkeyRecordUi;
-use sqyre_ui::record::key::KeyRecordUi;
+use sqyre_ui::record::chord::ChordRecordUi;
 use sqyre_ui::record::macro_record::MacroRecordUi;
 use sqyre_ui::settings::SettingsUi;
 
@@ -179,8 +178,7 @@ impl SqyreApp {
                 panic_key_slot: Arc::new(parking_lot::RwLock::new(String::new())),
                 start_when_idle: None,
             },
-            hotkey_record: HotkeyRecordUi::default(),
-            key_record: KeyRecordUi::default(),
+            chord_record: ChordRecordUi::default(),
             macro_record: MacroRecordUi::default(),
             assets: crate::AssetCaches {
                 icon_cache: IconCache::new(),

@@ -203,14 +203,6 @@ impl AddActionPicker {
         self.hover_pending = None;
     }
 
-    /// Apply a key captured by [`KeyRecordUi`] onto a Key-action defaults draft.
-    pub fn apply_recorded_key(&mut self, recorded: String) {
-        let Some(DefaultsTip::Edit(edit)) = self.tip.as_mut() else {
-            return;
-        };
-        crate::record::target::apply_recorded_key(&mut edit.draft.kind, recorded);
-    }
-
     /// Apply a chord onto an open defaults draft. Returns true when applied.
     pub fn apply_recorded_chord(
         &mut self,
@@ -512,8 +504,7 @@ impl AddActionPicker {
             _ => false,
         };
         if owns_escape
-            && !bridges.key_record.is_open()
-            && !bridges.hotkey_record.is_open()
+            && !bridges.chord_record.is_open()
             && !bridges.screen_click.is_armed()
             && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape))
         {
@@ -594,8 +585,7 @@ impl AddActionPicker {
                                     previews: paint.previews,
                                 },
                                 bridges: RecordBridges {
-                                    key_record: bridges.key_record,
-                                    hotkey_record: bridges.hotkey_record,
+                                    chord_record: bridges.chord_record,
                                     macro_hotkeys: bridges.macro_hotkeys,
                                     screen_click: bridges.screen_click,
                                 },
@@ -782,8 +772,7 @@ mod tests {
         let catalog = sqyre_persist::ProgramCatalog::default();
         let mut icons = crate::icons::cache::IconCache::new();
         let mut previews = crate::preview_tooltip::PreviewTooltipCache::without_capture();
-        let mut key_record = crate::record::key::KeyRecordUi::default();
-        let mut hotkey_record = crate::record::hotkey::HotkeyRecordUi::default();
+        let mut chord_record = crate::record::chord::ChordRecordUi::default();
         let macro_hotkeys = sqyre_hotkeys::MacroHotkeyBridge::new();
         let screen_click = sqyre_hotkeys::ScreenClickBridge::new();
         let known_vars = sqyre_domain::KnownVariableNames::default();
@@ -798,8 +787,7 @@ mod tests {
                 is_dark: true,
             },
             bridges: crate::paint_ctx::RecordBridges {
-                key_record: &mut key_record,
-                hotkey_record: &mut hotkey_record,
+                chord_record: &mut chord_record,
                 macro_hotkeys: &macro_hotkeys,
                 screen_click: &screen_click,
             },

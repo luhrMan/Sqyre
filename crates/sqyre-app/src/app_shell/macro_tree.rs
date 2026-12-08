@@ -17,8 +17,7 @@ pub fn show(app: &mut SqyreApp, ui: &mut egui::Ui, force_openness: Option<bool>)
             catalog: sqyre_persist::CatalogView::from(&app.workspace.catalog),
             icons: &mut app.assets.icon_cache,
             previews: &mut app.assets.preview_tooltips,
-            key_record: &mut app.key_record,
-            hotkey_record: &mut app.hotkey_record,
+            chord_record: &mut app.chord_record,
             macro_hotkeys: &app.run_session.macro_hotkeys,
             screen_click: &app.hotkey.screen_click,
             hl_snap: app.run_session.highlighter.snapshot(),
@@ -61,8 +60,7 @@ fn tree_modal_open(app: &SqyreApp) -> bool {
             false
         }
     };
-    app.hotkey_record.is_open()
-        || app.key_record.is_open()
+    app.chord_record.is_open()
         || app.macro_record.is_open()
         || app.command_palette.is_open()
         || app.shell.macro_right == crate::app_shell::MacroRight::AddAction
@@ -81,18 +79,14 @@ mod delete_key_tests {
 
     #[test]
     fn recorders_block_tree_delete() {
+        use sqyre_ui::record::target::ChordRecordTarget;
         let idle = SqyreApp::for_tests();
         assert!(owns(&idle));
 
         let mut hotkey = SqyreApp::for_tests();
         let keys = hotkey.run_session.macro_hotkeys.clone();
-        hotkey.hotkey_record.open(&keys);
+        hotkey.chord_record.open(&keys, ChordRecordTarget::Inferred);
         assert!(!owns(&hotkey));
-
-        let mut key = SqyreApp::for_tests();
-        let keys = key.run_session.macro_hotkeys.clone();
-        key.key_record.open(&keys);
-        assert!(!owns(&key));
 
         let mut macro_rec = SqyreApp::for_tests();
         let keys = macro_rec.run_session.macro_hotkeys.clone();

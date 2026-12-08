@@ -15,7 +15,7 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_LWIN, VK_
 /// Call once per frame before record UI / hotkey drains.
 pub fn feed_focused_keyboard(app: &mut SqyreApp, ctx: &egui::Context) {
     let recording = app.hotkey.macro_record_bridge.is_armed();
-    let record_ui_open = app.key_record.is_open() || app.hotkey_record.is_open();
+    let record_ui_open = app.chord_record.is_open();
 
     // Prefer physical VK state while recording or capturing a key/hotkey: egui
     // collapses DigitN/NumpadN, and Raw Input suppresses WH_KEYBOARD_LL when focused.
@@ -79,7 +79,7 @@ pub fn feed_focused_keyboard(app: &mut SqyreApp, ctx: &egui::Context) {
             crate::hotkey_wake::queue_macro_hotkey(&pending, &repaint, name);
         });
 
-    if esc_pressed && !app.hotkey_record.is_open() && !app.key_record.is_open() {
+    if esc_pressed && !app.chord_record.is_open() {
         let ctrl = pressed.contains("ctrl");
         let shift = pressed.contains("shift") || pressed.contains("rshift");
         if app.hotkey.screen_click.on_escape() {

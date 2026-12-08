@@ -106,9 +106,22 @@ pub(crate) fn confirm_cancel_row(
     confirm_label: &str,
     ready: bool,
 ) -> ConfirmCancel {
+    let mut out = confirm_cancel_buttons(ui, confirm_label, ready);
+    if out == ConfirmCancel::None {
+        out = poll_confirm_keys(ui, ready);
+    }
+    out
+}
+
+/// [`confirm_cancel_row`] without Enter / Esc, for prompts that record those
+/// keys. Confirm is enabled while `ready`.
+pub(crate) fn confirm_cancel_buttons(
+    ui: &mut egui::Ui,
+    confirm_label: &str,
+    ready: bool,
+) -> ConfirmCancel {
     let mut out = ConfirmCancel::None;
     right_button_row(ui, |ui| {
-        // Confirm (click + Enter) is gated on `ready`; Cancel / Esc always work.
         ui.add_enabled_ui(ready, |ui| {
             if ui.add(Button::confirm(confirm_label)).clicked() {
                 out = ConfirmCancel::Confirm;
@@ -118,9 +131,6 @@ pub(crate) fn confirm_cancel_row(
             out = ConfirmCancel::Cancel;
         }
     });
-    if out == ConfirmCancel::None {
-        out = poll_confirm_keys(ui, ready);
-    }
     out
 }
 
