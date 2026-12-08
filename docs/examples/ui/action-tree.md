@@ -8,18 +8,14 @@ Right-click an action to add an Else branch when that action has one, or to disa
 
 ### Row menu: Else and Disable
 
-- Else starts hidden. If, Image Search, OCR, and Find Pixel offer **Add else**. Other actions do not.
-- A saved action that already has Else children and no `elseenabled` flag still shows Else (those children keep running).
-- **Add else** shows the folder, including when it was hidden with children still stored.
-- **Disable** on the Else row hides the folder and does not run its children. The children stay in the action until the parent action is deleted.
-- **Disable** on any action grays that row and skips it (and anything it would run) during execution. **Enable** clears that. The root loop is not disableable.
-- Children of a disabled branch stay in the tree and stay editable. Their own enable flags are unchanged. They do not run while the branch is disabled.
-- Nested rows under a disabled ancestor are grayed the same way (visual only). Their right-click menu still toggles that row's own Disable/Enable.
+- **Disable** follows [lists.md](lists.md): the row grays and is skipped during execution, along with anything it would run; **Enable** clears it. The root loop is not disableable.
+- Disabled is inherited for display and execution, never written: rows under a disabled ancestor gray and do not run, but keep their own flag, stay editable, and their menu still toggles that flag.
+- Else is a disableable branch that starts disabled. If, Image Search, OCR, and Find Pixel have one; other actions do not. Its Enable is labeled **Add else**, and while disabled it is hidden rather than grayed. Its row menu offers Disable but not Delete; its children stay in the action until the parent is deleted, and a saved action whose Else already has children stays enabled.
 
 ### Drag
 
 - Every action row paints a right-justified grip that indicates draggability.
-- Tree DnD starts only when the press origin is on the type icon or the grip. Summary pills, thumbs, swatches, and empty row space do not start a reorder drag (they stay free for scroll / tips).
+- Tree DnD starts only when the press origin is on the type icon or the grip ([dismissal.md](dismissal.md): press decides). Summary pills, thumbs, swatches, and empty row space do not start a reorder drag (they stay free for scroll / tips).
 - Hovering the type icon or the grip shows the open grab hand. A reorder drag that is underway shows the closed hand. The gap between the spots, and a scroll or swipe already in progress, keep the default cursor.
 - Else folder rows are not reorderable (press there still scrolls).
 
