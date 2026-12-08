@@ -120,7 +120,7 @@ mod tests {
             .tooltip
             .open_edit(&action, egui::pos2(200.0, 200.0));
         if let TooltipState::Edit(edit) = &mut app.tree.tooltip {
-            edit.picker = ActivePicker::Macro {
+            edit.session.picker = ActivePicker::Macro {
                 search: String::new(),
                 value: String::new(),
                 scroll_to_selection: false,
@@ -140,7 +140,7 @@ mod tests {
         );
 
         if let TooltipState::Edit(edit) = &mut app.tree.tooltip {
-            edit.picker = ActivePicker::None;
+            edit.session.picker = ActivePicker::None;
         }
         assert_eq!(open_host(&app, Page::MacroPage), None);
         let texts = frame_texts(&mut app, &ctx, 4);

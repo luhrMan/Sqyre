@@ -2,12 +2,10 @@
 //! right-click a tile) opens **edit** (persisted in user settings). Left-click
 //! inserts a clone into the tree.
 
-use crate::action_tooltip::{
-    apply_picker_result, paint_action_edit_header, paint_edit_fields, show_action_view_tip,
-};
+use crate::action_tooltip::{show_action_view_tip, ActionEditSession};
 use crate::layout::list_nav::{step_index, ListNav};
-use crate::model::{ordered_action_templates, ActionPickerSort, Draft};
-use crate::paint_ctx::{CatalogPaint, EditFieldsCtx, RecordBridges, TipUiCtx, VarScope};
+use crate::model::{ordered_action_templates, ActionPickerSort};
+use crate::paint_ctx::{CatalogPaint, EditFieldsCtx, TipUiCtx};
 use crate::pickers::ActivePicker;
 use crate::widgets::ConfirmCancel;
 use crate::widgets::FieldLabel;
@@ -59,10 +57,7 @@ struct HoverPending {
 #[derive(Debug, Clone)]
 struct DefaultsEdit {
     action_type: ActionType,
-    draft: Draft<Action>,
-    error: Option<String>,
-    anchor: egui::Pos2,
-    picker: ActivePicker,
+    session: ActionEditSession,
 }
 
 #[derive(Debug, Clone)]
@@ -83,7 +78,7 @@ impl DefaultsTip {
 impl AddActionPicker {
     /// True while the defaults edit tip has a picker open.
     pub fn picker_open(&self) -> bool {
-        matches!(&self.tip, Some(DefaultsTip::Edit(edit)) if edit.picker.is_open())
+        matches!(&self.tip, Some(DefaultsTip::Edit(edit)) if edit.session.picker.is_open())
     }
 
     /// Paint the defaults tip's open picker into the right panel and apply a
@@ -96,14 +91,8 @@ impl AddActionPicker {
         compact_program_headers: bool,
     ) {
         if let Some(DefaultsTip::Edit(edit)) = self.tip.as_mut() {
-            let result = crate::pickers::paint_picker_panel(
-                ui,
-                &mut edit.picker,
-                paint,
-                macros,
-                compact_program_headers,
-            );
-            apply_picker_result(&mut edit.draft.value, result);
+            edit.session
+                .paint_picker(ui, paint, macros, compact_program_headers);
         }
     }
 
@@ -182,10 +171,7 @@ impl AddActionPicker {
         let draft = self.prototype_for(action_type);
         self.tip = Some(DefaultsTip::Edit(Box::new(DefaultsEdit {
             action_type,
-            draft: Draft::new(draft),
-            error: None,
-            anchor,
-            picker: ActivePicker::None,
+            session: ActionEditSession::new(draft, anchor),
         })));
         self.hover_pending = None;
     }
@@ -199,7 +185,7 @@ impl AddActionPicker {
         let Some(DefaultsTip::Edit(edit)) = self.tip.as_mut() else {
             return false;
         };
-        crate::record::target::apply_recorded_chord(&mut edit.draft.value.kind, recorded, target)
+        edit.session.apply_recorded_chord(recorded, target)
     }
 
     /// Apply a hex color from the Find Pixel screen dropper onto a defaults draft.
@@ -207,13 +193,13 @@ impl AddActionPicker {
         let Some(DefaultsTip::Edit(edit)) = self.tip.as_mut() else {
             return;
         };
-        crate::record::target::apply_recorded_color(&mut edit.draft.value.kind, recorded);
+        edit.session.apply_recorded_color(recorded);
     }
 
     /// Surface a dropper/sample failure on the open defaults dialog (no-op otherwise).
     pub fn note_recorded_color_error(&mut self, msg: String) {
         if let Some(DefaultsTip::Edit(edit)) = self.tip.as_mut() {
-            edit.error = Some(msg);
+            edit.session.error = Some(msg);
         }
     }
 
@@ -462,17 +448,11 @@ impl AddActionPicker {
             return false;
         }
 
-        let TipUiCtx {
-            paint,
-            theme,
-            bridges,
-        } = tip;
-
         // Escape: close nested pickers first, then the edit tip.
         // Skip while key / chord / screen recording.
         let owns_escape = match &self.tip {
             Some(DefaultsTip::Edit(edit)) => {
-                !matches!(edit.picker, ActivePicker::None)
+                !matches!(edit.session.picker, ActivePicker::None)
                     || crate::layout::focus_nav::is_top_layer(
                         ctx,
                         egui::LayerId::new(egui::Order::Middle, default_edit_id(edit.action_type)),
@@ -481,20 +461,14 @@ impl AddActionPicker {
             _ => false,
         };
         if owns_escape
-            && !bridges.chord_record.is_open()
-            && !bridges.screen_click.is_armed()
+            && !tip.bridges.chord_record.is_open()
+            && !tip.bridges.screen_click.is_armed()
             && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape))
         {
             if let Some(DefaultsTip::Edit(edit)) = self.tip.as_mut() {
-                match &mut edit.picker {
-                    p @ ActivePicker::Items { .. }
-                    | p @ ActivePicker::Coord { .. }
-                    | p @ ActivePicker::Macro { .. }
-                    | p @ ActivePicker::Window { .. } => {
-                        *p = ActivePicker::None;
-                        return false;
-                    }
-                    ActivePicker::None => {}
+                if edit.session.picker.is_open() {
+                    edit.session.escape_picker();
+                    return false;
                 }
             }
             self.tip = None;
@@ -502,22 +476,15 @@ impl AddActionPicker {
         }
 
         let (action_type, anchor) = match &self.tip {
-            Some(DefaultsTip::Edit(edit)) => (edit.action_type, edit.anchor),
+            Some(DefaultsTip::Edit(edit)) => (edit.action_type, edit.session.anchor),
             _ => return false,
         };
         let label = action_type.label();
-        let is_dark = theme.is_dark;
-        let pastel = crate::theme::action_color(ctx, action_type, is_dark);
+        let pastel = crate::theme::action_color(ctx, action_type, tip.theme.is_dark);
 
         let mut save = false;
         let mut cancel = false;
         let mut open = true;
-        let err_msg = match &self.tip {
-            Some(DefaultsTip::Edit(edit)) => edit.error.clone(),
-            _ => None,
-        };
-        let save_enabled =
-            matches!(&self.tip, Some(DefaultsTip::Edit(edit)) if edit.draft.is_dirty());
 
         let edit_id = default_edit_id(action_type);
         crate::layout::show_floater(
@@ -532,12 +499,15 @@ impl AddActionPicker {
             .collapsible(false)
             .default_pos(anchor + Vec2::new(8.0, 0.0)),
             |ui| {
-                match paint_action_edit_header(
+                let Some(DefaultsTip::Edit(edit)) = self.tip.as_mut() else {
+                    return;
+                };
+                let save_enabled = edit.session.draft.is_dirty();
+                match edit.session.paint_header(
                     ui,
                     label,
                     pastel,
                     Some("New actions of this type start with these values"),
-                    err_msg.as_deref(),
                     save_enabled,
                     false,
                 ) {
@@ -554,31 +524,8 @@ impl AddActionPicker {
                     |s| s,
                     |ui| {
                         ui.set_max_width(list_w);
-                        if let Some(DefaultsTip::Edit(edit)) = self.tip.as_mut() {
-                            let mut fields = EditFieldsCtx {
-                                paint: CatalogPaint {
-                                    catalog: paint.catalog,
-                                    icons: paint.icons,
-                                    previews: paint.previews,
-                                },
-                                bridges: RecordBridges {
-                                    chord_record: bridges.chord_record,
-                                    macro_hotkeys: bridges.macro_hotkeys,
-                                    screen_click: bridges.screen_click,
-                                },
-                                vars: VarScope {
-                                    theme: *theme,
-                                    active_macro: None,
-                                },
-                                macros,
-                            };
-                            paint_edit_fields(
-                                ui,
-                                &mut edit.draft.value,
-                                &mut edit.picker,
-                                &mut fields,
-                            );
-                        }
+                        let mut fields = EditFieldsCtx::from_tip(tip, None, macros);
+                        edit.session.paint_fields(ui, &mut fields);
                     },
                 );
             },
@@ -591,12 +538,14 @@ impl AddActionPicker {
 
         if save {
             let (ty, draft) = match &self.tip {
-                Some(DefaultsTip::Edit(edit)) => (edit.action_type, edit.draft.value.clone()),
+                Some(DefaultsTip::Edit(edit)) => {
+                    (edit.action_type, edit.session.draft.value.clone())
+                }
                 _ => return false,
             };
             if let Err(e) = validate_action_persist(&draft, None) {
                 if let Some(DefaultsTip::Edit(edit)) = self.tip.as_mut() {
-                    edit.error = Some(e.to_string());
+                    edit.session.error = Some(e.to_string());
                 }
                 return false;
             }

@@ -5,26 +5,25 @@ mod edit_header;
 mod edit_shell;
 mod geom;
 mod sections;
+mod session;
 #[cfg(test)]
 mod test_harness;
 mod view;
 
-use crate::model::Draft;
 use crate::paint_ctx::CatalogPaint;
-use crate::pickers::{ActivePicker, PickerResult};
+use crate::pickers::ActivePicker;
 use crate::tree::chrome::RowInteraction;
 use egui::{self, Key, Modifiers, Order};
-use sqyre_domain::{Action, ActionId, ActionKind, Macro};
+use sqyre_domain::{Action, ActionId, Macro};
 use sqyre_validate::validate_action_persist;
 
 use crate::paint_ctx::TipUiCtx;
 
 pub(crate) use edit::apply_draft_preserving_children;
-pub(crate) use edit::paint_edit_fields;
-pub(crate) use edit_header::paint_action_edit_header;
 use edit_shell::edit_tip_area_id;
 use edit_shell::show_edit_window;
 use geom::TIP_FALLBACK_ORIGIN;
+pub use session::ActionEditSession;
 pub use view::claim_view_tip_scroll;
 pub(crate) use view::show_action_view_tip;
 use view::{show_view_tip, view_tip_area_id, view_tip_press_dismisses};
@@ -33,12 +32,8 @@ use view::{show_view_tip, view_tip_area_id, view_tip_press_dismisses};
 #[derive(Debug, Clone)]
 pub struct TooltipEdit {
     pub action_id: ActionId,
-    /// Save enables while it is dirty (or for a provisional insert).
-    pub(crate) draft: Draft<Action>,
-    pub error: Option<String>,
-    /// Screen position when edit opened (pinned, not mouse-follow).
-    pub anchor: egui::Pos2,
-    pub picker: ActivePicker,
+    /// Save enables while its draft is dirty (or for a provisional insert).
+    pub session: ActionEditSession,
     /// When true, Cancel / Escape / close removes this action from the tree
     /// (used for freshly inserted blank actions that were never saved).
     pub(crate) discard_on_cancel: bool,
@@ -55,7 +50,7 @@ pub struct TooltipEdit {
 impl TooltipEdit {
     /// Provisional inserts are always saveable; otherwise require a draft change.
     fn save_enabled(&self) -> bool {
-        self.discard_on_cancel || self.draft.is_dirty()
+        self.discard_on_cancel || self.session.draft.is_dirty()
     }
 }
 
@@ -77,7 +72,7 @@ pub enum TooltipState {
 impl TooltipState {
     /// True while the edit tip has a picker open (it owns the page's right panel).
     pub fn picker_open(&self) -> bool {
-        matches!(self, Self::Edit(edit) if edit.picker.is_open())
+        matches!(self, Self::Edit(edit) if edit.session.picker.is_open())
     }
 
     /// Paint the edit tip's open picker into the right panel and apply a Save
@@ -90,14 +85,8 @@ impl TooltipState {
         compact_program_headers: bool,
     ) {
         if let Self::Edit(edit) = self {
-            let result = crate::pickers::paint_picker_panel(
-                ui,
-                &mut edit.picker,
-                paint,
-                macros,
-                compact_program_headers,
-            );
-            apply_picker_result(&mut edit.draft.value, result);
+            edit.session
+                .paint_picker(ui, paint, macros, compact_program_headers);
         }
     }
 
@@ -150,10 +139,7 @@ impl TooltipState {
     pub fn open_edit(&mut self, action: &Action, anchor: egui::Pos2) {
         *self = Self::Edit(Box::new(TooltipEdit {
             action_id: action.id,
-            draft: Draft::new(action.clone()),
-            error: None,
-            anchor,
-            picker: ActivePicker::None,
+            session: ActionEditSession::new(action.clone(), anchor),
             discard_on_cancel: false,
             discard_companions: Vec::new(),
             fields_height: 0.0,
@@ -170,10 +156,7 @@ impl TooltipState {
     ) {
         *self = Self::Edit(Box::new(TooltipEdit {
             action_id: action.id,
-            draft: Draft::new(action.clone()),
-            error: None,
-            anchor,
-            picker: ActivePicker::None,
+            session: ActionEditSession::new(action.clone(), anchor),
             discard_on_cancel: true,
             discard_companions,
             fields_height: 0.0,
@@ -217,10 +200,10 @@ impl TooltipState {
             return false;
         };
         let action_id = edit.action_id;
-        let draft = edit.draft.value.clone();
+        let draft = edit.session.draft.value.clone();
 
         let Some(live) = root.find_by_id(action_id) else {
-            edit.error = Some(format!("action {action_id} not found"));
+            edit.session.error = Some(format!("action {action_id} not found"));
             return false;
         };
 
@@ -236,18 +219,18 @@ impl TooltipState {
         candidate.id = live.id;
 
         if let Err(e) = validate_action_persist(&candidate, macro_) {
-            edit.error = Some(e.to_string());
+            edit.session.error = Some(e.to_string());
             return false;
         }
 
         before_mutate(root);
 
         let Some(live) = root.find_by_id_mut(action_id) else {
-            edit.error = Some(format!("action {action_id} not found"));
+            edit.session.error = Some(format!("action {action_id} not found"));
             return false;
         };
         if let Err(e) = apply_draft_preserving_children(live, candidate) {
-            edit.error = Some(e.to_string());
+            edit.session.error = Some(e.to_string());
             return false;
         }
 
@@ -269,7 +252,7 @@ impl TooltipState {
         let Self::Edit(edit) = self else {
             return false;
         };
-        crate::record::target::apply_recorded_chord(&mut edit.draft.value.kind, recorded, target)
+        edit.session.apply_recorded_chord(recorded, target)
     }
 
     /// Apply a hex color from the Find Pixel screen dropper onto the draft.
@@ -277,13 +260,13 @@ impl TooltipState {
         let Self::Edit(edit) = self else {
             return;
         };
-        crate::record::target::apply_recorded_color(&mut edit.draft.value.kind, recorded);
+        edit.session.apply_recorded_color(recorded);
     }
 
     /// Surface a dropper/sample failure on the open edit dialog (no-op otherwise).
     pub fn note_recorded_color_error(&mut self, msg: String) {
         if let Self::Edit(edit) = self {
-            edit.error = Some(msg);
+            edit.session.error = Some(msg);
         }
     }
 
@@ -292,30 +275,8 @@ impl TooltipState {
     pub(crate) fn handle_escape(&mut self) -> (bool, Vec<ActionId>) {
         match self {
             Self::Hidden => (false, Vec::new()),
-            Self::Edit(edit)
-                if matches!(
-                    edit.picker,
-                    ActivePicker::Coord {
-                        cell_pick: Some(_),
-                        ..
-                    }
-                ) =>
-            {
-                if let ActivePicker::Coord { cell_pick, .. } = &mut edit.picker {
-                    *cell_pick = None;
-                }
-                (true, Vec::new())
-            }
-            Self::Edit(edit)
-                if matches!(
-                    edit.picker,
-                    ActivePicker::Items { .. }
-                        | ActivePicker::Coord { .. }
-                        | ActivePicker::Macro { .. }
-                        | ActivePicker::Window { .. }
-                ) =>
-            {
-                edit.picker = ActivePicker::None;
+            Self::Edit(edit) if edit.session.picker.is_open() => {
+                edit.session.escape_picker();
                 (true, Vec::new())
             }
             Self::View { .. } | Self::Edit { .. } => (true, self.cancel()),
@@ -394,7 +355,7 @@ fn tip_owns_escape(state: &TooltipState, ctx: &egui::Context) -> bool {
         TooltipState::Hidden => false,
         TooltipState::View { .. } => true,
         TooltipState::Edit(edit) => {
-            !matches!(edit.picker, ActivePicker::None)
+            !matches!(edit.session.picker, ActivePicker::None)
                 || crate::layout::focus_nav::is_top_layer(
                     ctx,
                     egui::LayerId::new(Order::Middle, edit_tip_area_id(edit.action_id)),
@@ -482,54 +443,6 @@ pub fn show(
     }
 }
 
-pub(crate) fn apply_picker_result(draft: &mut Action, result: PickerResult) {
-    match result {
-        PickerResult::None => {}
-        PickerResult::Items {
-            targets,
-            target_tags,
-        } => {
-            if let ActionKind::ImageSearch(d) = &mut draft.kind {
-                d.targets = targets;
-                if let Some(next_tags) = target_tags {
-                    d.target_tags = next_tags;
-                }
-            }
-        }
-        PickerResult::Point(coord) => {
-            if let ActionKind::Move { point, .. } = &mut draft.kind {
-                *point = coord;
-            }
-        }
-        PickerResult::SearchArea(coord) => match &mut draft.kind {
-            ActionKind::ImageSearch(d) => d.search_area = coord,
-            ActionKind::Ocr(d) => d.search_area = coord,
-            ActionKind::FindPixel(d) => d.search_area = coord,
-            ActionKind::ForEachCell { cells, .. } => *cells = coord,
-            _ => {}
-        },
-        PickerResult::MacroName(name) => {
-            if let ActionKind::RunMacro { macro_name } = &mut draft.kind {
-                *macro_name = name;
-            }
-        }
-        PickerResult::Window {
-            process_path,
-            window_title,
-        } => {
-            if let ActionKind::FocusWindow {
-                process_path: path,
-                window_title: title,
-                ..
-            } = &mut draft.kind
-            {
-                *path = process_path;
-                *title = window_title;
-            }
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::test_harness::{EditTipHost, TipHarness, ViewTipHost};
@@ -559,7 +472,7 @@ mod tests {
         match &state {
             TooltipState::Edit(edit) => {
                 assert_eq!(edit.action_id, id);
-                assert_eq!(edit.anchor, egui::pos2(12.0, 8.0));
+                assert_eq!(edit.session.anchor, egui::pos2(12.0, 8.0));
             }
             other => panic!("expected Edit, got {other:?}"),
         }
@@ -578,7 +491,7 @@ mod tests {
         let live = root.find_by_id(id).unwrap().clone();
         state.open_edit(&live, egui::pos2(0.0, 0.0));
         if let TooltipState::Edit(edit) = &mut state {
-            edit.draft.value.kind = ActionKind::timed_wait(ScalarValue::Int(250));
+            edit.session.draft.value.kind = ActionKind::timed_wait(ScalarValue::Int(250));
         }
         assert!(state.try_save_validated(&mut root, None, |_| {}));
         assert!(
@@ -599,7 +512,7 @@ mod tests {
         let mut state = TooltipState::Hidden;
         state.open_edit(&live, egui::pos2(0.0, 0.0));
         if let TooltipState::Edit(edit) = &mut state {
-            edit.draft.value.kind = ActionKind::timed_wait(ScalarValue::Int(999));
+            edit.session.draft.value.kind = ActionKind::timed_wait(ScalarValue::Int(999));
         }
         assert_eq!(state.cancel(), Vec::<ActionId>::new());
         assert!(matches!(state, TooltipState::Hidden));
@@ -631,7 +544,7 @@ mod tests {
         let mut state = TooltipState::Hidden;
         state.open_edit(&live, egui::pos2(0.0, 0.0));
         if let TooltipState::Edit(edit) = &mut state {
-            edit.draft.value.kind = ActionKind::Key {
+            edit.session.draft.value.kind = ActionKind::Key {
                 key: String::new(),
                 state: PressState::Down,
             };
@@ -639,7 +552,7 @@ mod tests {
         assert!(!state.try_save_validated(&mut root, None, |_| {}));
         assert!(matches!(
             state,
-            TooltipState::Edit(edit) if edit.error.is_some()
+            TooltipState::Edit(edit) if edit.session.error.is_some()
         ));
         match &root.find_by_id(id).unwrap().kind {
             ActionKind::Key { key, .. } => assert_eq!(key, "a"),
@@ -664,7 +577,7 @@ mod tests {
         let mut state = TooltipState::Hidden;
         state.open_edit(&live, egui::pos2(0.0, 0.0));
         if let TooltipState::Edit(edit) = &mut state {
-            if let ActionKind::ImageSearch(d) = &mut edit.draft.value.kind {
+            if let ActionKind::ImageSearch(d) = &mut edit.session.draft.value.kind {
                 d.targets.clear();
             }
         }
@@ -692,7 +605,7 @@ mod tests {
             crate::record::target::ChordRecordTarget::Key,
         ));
         match &state {
-            TooltipState::Edit(edit) => match &edit.draft.value.kind {
+            TooltipState::Edit(edit) => match &edit.session.draft.value.kind {
                 ActionKind::Key { key, .. } => assert_eq!(key, "f5"),
                 other => panic!("unexpected {other:?}"),
             },
@@ -712,7 +625,7 @@ mod tests {
             ChordRecordTarget::NavSelect(NavChordSlot::Up),
         ));
         match &state {
-            TooltipState::Edit(edit) => match &edit.draft.value.kind {
+            TooltipState::Edit(edit) => match &edit.session.draft.value.kind {
                 ActionKind::NavigateSelect(data) => {
                     assert_eq!(data.chords.up, ["up".to_string()]);
                 }
@@ -736,7 +649,7 @@ mod tests {
         state.open_edit(&child, egui::pos2(0.0, 0.0));
         assert!(state.apply_recorded_chord(vec!["f2".into()], ChordRecordTarget::Inferred));
         match &state {
-            TooltipState::Edit(edit) => match &edit.draft.value.kind {
+            TooltipState::Edit(edit) => match &edit.session.draft.value.kind {
                 ActionKind::NavigateKey { chord, .. } => {
                     assert_eq!(chord, &["f2".to_string()]);
                 }
@@ -758,7 +671,7 @@ mod tests {
         state.open_edit(&child, egui::pos2(0.0, 0.0));
         state.apply_recorded_color("ab12cd".into());
         match &state {
-            TooltipState::Edit(edit) => match &edit.draft.value.kind {
+            TooltipState::Edit(edit) => match &edit.session.draft.value.kind {
                 ActionKind::FindPixel(d) => {
                     assert_eq!(d.target_color, "ab12cd")
                 }
@@ -1176,7 +1089,7 @@ mod tests {
         let action = wait_action(40);
         let mut host = EditTipHost::open(&action, egui::pos2(280.0, 160.0), false);
         if let TooltipState::Edit(edit) = &mut host.harness.state {
-            edit.picker = ActivePicker::Macro {
+            edit.session.picker = ActivePicker::Macro {
                 search: String::new(),
                 value: String::new(),
                 scroll_to_selection: false,

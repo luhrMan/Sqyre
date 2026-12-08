@@ -72,3 +72,31 @@ pub(crate) struct EditFieldsCtx<'a> {
     pub vars: VarScope<'a>,
     pub macros: &'a [(String, Vec<String>)],
 }
+
+impl<'a> EditFieldsCtx<'a> {
+    /// Reborrow an edit tip's context for its fields; `active_macro` scopes
+    /// variable suggestions (`None` for action defaults).
+    pub(crate) fn from_tip(
+        tip: &'a mut TipUiCtx<'_>,
+        active_macro: Option<&'a sqyre_domain::Macro>,
+        macros: &'a [(String, Vec<String>)],
+    ) -> Self {
+        Self {
+            paint: CatalogPaint {
+                catalog: tip.paint.catalog,
+                icons: tip.paint.icons,
+                previews: tip.paint.previews,
+            },
+            bridges: RecordBridges {
+                chord_record: tip.bridges.chord_record,
+                macro_hotkeys: tip.bridges.macro_hotkeys,
+                screen_click: tip.bridges.screen_click,
+            },
+            vars: VarScope {
+                theme: tip.theme,
+                active_macro,
+            },
+            macros,
+        }
+    }
+}

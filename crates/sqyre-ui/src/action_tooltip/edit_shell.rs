@@ -1,11 +1,9 @@
 //! Pinned action edit window shell (Save/Cancel chrome + scroll).
 
-use super::edit;
-use super::edit_header::paint_action_edit_header;
 use super::geom::{tip_max_width, TIP_FALLBACK_ORIGIN};
 use super::sections;
 use super::TooltipState;
-use crate::paint_ctx::{CatalogPaint, EditFieldsCtx, RecordBridges, TipUiCtx, VarScope};
+use crate::paint_ctx::{EditFieldsCtx, TipUiCtx};
 use crate::pickers::ActivePicker;
 use crate::vars::VarTheme;
 use crate::widgets::ConfirmCancel;
@@ -83,17 +81,16 @@ pub(super) fn show_edit_window(
     ctx: &egui::Context,
     macro_: &mut Macro,
     macros: &[(String, Vec<String>)],
-    ui: &mut TipUiCtx<'_>,
+    tip: &mut TipUiCtx<'_>,
     before_mutate: &mut dyn FnMut(&Action),
 ) -> Vec<ActionId> {
-    let TipUiCtx {
-        paint,
-        theme,
-        bridges,
-    } = ui;
-    let VarTheme { is_dark, .. } = *theme;
+    let VarTheme { is_dark, .. } = tip.theme;
     let (action_id, anchor, action_type) = match state {
-        TooltipState::Edit(edit) => (edit.action_id, edit.anchor, edit.draft.value.action_type()),
+        TooltipState::Edit(edit) => (
+            edit.action_id,
+            edit.session.anchor,
+            edit.session.draft.value.action_type(),
+        ),
         _ => return Vec::new(),
     };
 
@@ -115,11 +112,6 @@ pub(super) fn show_edit_window(
         f32::from(m.top + m.bottom) + row * 2.0 + 8.0 + 4.0
     };
     let max_scroll_h = (screen.height() - edit_chrome).max(8.0 * 12.0 + 4.0);
-
-    let catalog = paint.catalog;
-    let CatalogPaint {
-        icons, previews, ..
-    } = paint;
 
     let mut save = false;
     let mut cancel = false;
@@ -154,33 +146,17 @@ pub(super) fn show_edit_window(
             .default_size([max_w, 1.0])
             .min_size([crate::layout::FLOATER_MIN_COMPACT[0], fit_min_h]),
         |ui| {
-            let (err, save_enabled) = match state {
-                TooltipState::Edit(edit) => (edit.error.as_deref(), edit.save_enabled()),
-                _ => (None, false),
-            };
-            match paint_action_edit_header(ui, label, pastel, None, err, save_enabled, true) {
-                ConfirmCancel::Cancel => cancel = true,
-                ConfirmCancel::Confirm => save = true,
-                ConfirmCancel::None => {}
-            }
             if let TooltipState::Edit(edit) = state {
-                let mut fields = EditFieldsCtx {
-                    paint: CatalogPaint {
-                        catalog,
-                        icons,
-                        previews,
-                    },
-                    bridges: RecordBridges {
-                        chord_record: bridges.chord_record,
-                        macro_hotkeys: bridges.macro_hotkeys,
-                        screen_click: bridges.screen_click,
-                    },
-                    vars: VarScope {
-                        theme: *theme,
-                        active_macro: Some(&*macro_),
-                    },
-                    macros,
-                };
+                let save_enabled = edit.save_enabled();
+                match edit
+                    .session
+                    .paint_header(ui, label, pastel, None, save_enabled, true)
+                {
+                    ConfirmCancel::Cancel => cancel = true,
+                    ConfirmCancel::Confirm => save = true,
+                    ConfirmCancel::None => {}
+                }
+                let mut fields = EditFieldsCtx::from_tip(tip, Some(&*macro_), macros);
                 let scroll_h = ui
                     .available_height()
                     .max(TIP_FALLBACK_ORIGIN)
@@ -192,14 +168,7 @@ pub(super) fn show_edit_window(
                     ui.available_width(),
                     scroll_h,
                     |s| s.id_salt("edit_fields"),
-                    |ui| {
-                        edit::paint_edit_fields(
-                            ui,
-                            &mut edit.draft.value,
-                            &mut edit.picker,
-                            &mut fields,
-                        );
-                    },
+                    |ui| edit.session.paint_fields(ui, &mut fields),
                 )
                 .content_size
                 .y;
@@ -249,7 +218,7 @@ pub(super) fn show_edit_window(
                 // Don't steal Enter while a picker is open, a focused widget in
                 // this window owns the key, or another window is on top (same
                 // layering rule as Escape).
-                if matches!(state, TooltipState::Edit(edit) if matches!(edit.picker, ActivePicker::None))
+                if matches!(state, TooltipState::Edit(edit) if matches!(edit.session.picker, ActivePicker::None))
                     && crate::layout::focus_nav::is_top_layer(ui.ctx(), ui.layer_id())
                     && !crate::layout::focus_nav::focused_in_layer(ui.ctx(), ui.layer_id())
                 {
@@ -271,8 +240,9 @@ pub(super) fn show_edit_window(
     // Clicks on a popup, menu, or picker (layers above the window) stay with
     // that surface. Record modals, an armed screen click, and an open picker
     // (painted in the page's right panel) own the pointer.
-    let record_busy =
-        bridges.chord_record.is_open() || bridges.screen_click.is_armed() || state.picker_open();
+    let record_busy = tip.bridges.chord_record.is_open()
+        || tip.bridges.screen_click.is_armed()
+        || state.picker_open();
     if !cancel && edit_tip_clicked_outside(ctx, area_id, record_busy) {
         cancel = true;
     }
