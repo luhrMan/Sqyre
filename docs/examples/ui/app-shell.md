@@ -36,6 +36,10 @@ One shared push-panel shell (top toolbar, collapsible left nav, middle, collapsi
   left, right, center, floating, finish); the shell paints `Page::shell()` and
   never matches on the page. The shell owns the brand, window controls, page
   tab strip and picker takeover.
+- A page's status line (`ShellPage::status`: Settings, Data Editor, or the open
+  AI / YAML builder) paints in toolbar row 1 after the page's toolbar middle —
+  never in a page-body footer.
+  `Test: crates/sqyre-app/src/app_shell/mod.rs::page_status_paints_in_the_toolbar`
 - `sqyre_main_page` takes named `ShellSlots` / `ToolbarSlots` / `PanelSlots`; floating strips use `sqyre_ui::layout::float_bottom_right`.
 - `macro_page::central` does not paint `footer_floats`; only `sqyre_main_page::add_floating_buttons` invokes `footer_floats`, once.
   `Test: crates/sqyre-app/src/app_shell/macro_page.rs::macro_tree_central_does_not_paint_floating_footer`
