@@ -159,7 +159,7 @@ impl DataEditor {
             }
             if settings.ui.data_editor_items_sort == Sort::Tags {
                 crate::layout::stroke_separator(ui);
-                ui.label(crate::text::caption_heading("Tag priority"));
+                crate::layout::Section::sub("Tag priority").header(ui);
                 let suggestions =
                     crate::editor_programs::collect_all_item_tags(CatalogView::from(catalog));
                 let program_icons = icons.program_name_icons(ui.ctx(), CatalogView::from(catalog));

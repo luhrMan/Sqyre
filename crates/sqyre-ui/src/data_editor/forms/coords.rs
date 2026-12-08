@@ -367,7 +367,9 @@ impl DataEditor {
             });
         }
 
-        crate::layout::section_separator(ui);
+        crate::layout::Section::new("Live mask preview")
+            .tip(help::DE_MASK_ITEMS)
+            .header(ui);
         crate::widgets::combo_enum(
             ui,
             FieldLabel::new(crate::icons::ITEM, "Items", help::DE_MASK_ITEMS_FILTER),
@@ -375,7 +377,6 @@ impl DataEditor {
             &MaskItemsFilter::ALL,
             MaskItemsFilter::label,
         );
-        help::tip(ui.weak("Live mask preview"), help::DE_MASK_ITEMS);
 
         let Some(prog) = self.nav.selected_program.as_deref() else {
             crate::widgets::list_vacancy(ui, crate::text::Query::default(), 0, "items");

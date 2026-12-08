@@ -62,45 +62,15 @@ impl DataEditor {
         item: &str,
     ) {
         let paths = crate::icons::demo::merged_variant_paths(catalog, target);
-        crate::layout::section_separator(ui);
-        // Cap to the visible row width — `set_min_width(available_width)` inside a
-        // ScrollArea ratchets content wider than the viewport once a scrollbar
-        // appears, which clips the trailing buttons.
-        let row_w = ui.available_width().max(0.0);
-        let count = crate::layout::count_text(paths.len());
-        let icon_side = crate::widgets::icon_btn_side(ui);
-        let need = crate::text::text_width(ui, "Icon variants", egui::TextStyle::Button)
-            + crate::text::text_width(ui, &count, egui::TextStyle::Body)
-            + icon_side * 2.0
-            + ui.spacing().item_spacing.x * 4.0
-            + 16.0;
         let (mut pick, mut refresh) = (false, false);
-        if need <= row_w {
-            ui.allocate_ui_with_layout(
-                crate::layout::row_min_size(ui, row_w),
-                egui::Layout::left_to_right(egui::Align::Center),
-                |ui| {
-                    ui.strong("Icon variants");
-                    crate::widgets::right_button_row(ui, |ui| {
-                        pick |= ui
-                            .add(crate::widgets::Button::add("Add Icon Variant"))
-                            .clicked();
-                        refresh |= ui.add(crate::widgets::Button::refresh("Refresh")).clicked();
-                        crate::layout::count_suffix(ui, paths.len());
-                    });
-                },
-            );
-        } else {
-            ui.horizontal(|ui| {
-                crate::layout::enable_dense_row_extend(ui);
-                ui.strong("Icon variants");
-                crate::layout::count_suffix(ui, paths.len());
-                refresh |= ui.add(crate::widgets::Button::refresh("Refresh")).clicked();
-                pick |= ui
+        crate::layout::Section::new("Icon variants")
+            .count(paths.len())
+            .header_with(ui, |ui| {
+                pick = ui
                     .add(crate::widgets::Button::add("Add Icon Variant"))
                     .clicked();
+                refresh = ui.add(crate::widgets::Button::refresh("Refresh")).clicked();
             });
-        }
         if refresh {
             icons.invalidate_target(target);
             for path in &paths {

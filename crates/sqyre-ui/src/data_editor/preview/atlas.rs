@@ -133,8 +133,9 @@ pub(crate) fn paint_zoomable_atlas_preview(
         Macro, NavDir,
     };
 
-    crate::layout::section_separator(ui);
-    crate::help::tip(ui.strong("Atlas plane"), crate::help::DE_ATLAS_PLANE);
+    crate::layout::Section::new("Atlas plane")
+        .tip(crate::help::DE_ATLAS_PLANE)
+        .header(ui);
 
     let empty_macro = Macro::new("", 0, vec![]);
     let ids: Vec<AtlasMemberId> = members
