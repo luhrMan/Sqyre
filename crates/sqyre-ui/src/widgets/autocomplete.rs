@@ -62,11 +62,7 @@ pub(crate) fn suggestion_row(
     selected: bool,
     text: impl Into<String>,
 ) -> egui::Response {
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "list row in a dropdown / suggestion popup, not a button (out of widgets::Button scope)"
-    )]
-    ui.selectable_label(selected, egui::RichText::new(text).monospace())
+    crate::widgets::list_choice(ui, selected, egui::RichText::new(text).monospace(), None)
 }
 
 /// Put the caret of TextEdit `id` at `char_index` and keep focus on it.

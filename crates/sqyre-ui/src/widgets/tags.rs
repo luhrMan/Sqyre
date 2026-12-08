@@ -2,7 +2,7 @@
 
 use crate::help::chrome as ht;
 use crate::layout::list_nav::{step_index, Step};
-use crate::widgets::pill::{paint_pill_icon, pill_height, pill_width, Pill, PILL_ICON_GAP};
+use crate::widgets::pill::{pill_height, pill_width, Pill, PILL_ICON_GAP};
 use egui::{self, Key, Modifiers, Sense};
 use std::collections::HashMap;
 
@@ -13,77 +13,6 @@ pub(crate) use suggest::*;
 
 /// Draft field width inside the tag pair (icon and Add sit outside this).
 pub(crate) const TAG_DRAFT_WIDTH: f32 = 140.0;
-
-/// Paint `tex` fitted inside a `side` square centered at `center`. Returns the
-/// fitted rect. Uses the texture id directly so the icon is not a loading slot.
-fn paint_tag_suggestion(
-    ui: &mut egui::Ui,
-    label: &str,
-    selected: bool,
-    icon: Option<&egui::TextureHandle>,
-) -> egui::Response {
-    let Some(tex) = icon else {
-        return crate::layout::list_selectable_row(ui, |ui, width| {
-            let response = ui.add(
-                egui::Button::selectable(selected, label)
-                    .wrap_mode(egui::TextWrapMode::Extend)
-                    .min_size(crate::layout::row_min_size(ui, width)),
-            );
-            let label = label.to_owned();
-            response.widget_info(|| {
-                egui::WidgetInfo::selected(
-                    egui::WidgetType::SelectableLabel,
-                    true,
-                    selected,
-                    label.clone(),
-                )
-            });
-            response
-        });
-    };
-
-    crate::layout::list_selectable_row(ui, |ui, width| {
-        let side = crate::widgets::image_view::PROCESS_ICON_SIDE;
-        let (rect, response) =
-            ui.allocate_exact_size(crate::layout::row_min_size(ui, width), Sense::click());
-        if ui.is_rect_visible(rect) {
-            let visuals = ui.style().interact_selectable(&response, selected);
-            if selected || response.hovered() {
-                ui.painter()
-                    .rect_filled(rect, visuals.corner_radius, visuals.bg_fill);
-            }
-            let pad = ui.spacing().button_padding.x;
-            let icon_rect = paint_pill_icon(
-                ui,
-                tex,
-                egui::pos2(rect.left() + pad + side * 0.5, rect.center().y),
-                side,
-            );
-            let galley = ui.painter().layout_no_wrap(
-                label.to_owned(),
-                egui::TextStyle::Button.resolve(ui.style()),
-                visuals.text_color(),
-            );
-            let text_rect = egui::Rect::from_min_size(
-                egui::pos2(
-                    icon_rect.right() + PILL_ICON_GAP,
-                    rect.center().y - galley.size().y * 0.5,
-                ),
-                galley.size(),
-            );
-            crate::theme::paint_galley_centered(ui, text_rect, galley, visuals.text_color());
-        }
-        response.widget_info(|| {
-            egui::WidgetInfo::selected(
-                egui::WidgetType::SelectableLabel,
-                true,
-                selected,
-                label.to_owned(),
-            )
-        });
-        response
-    })
-}
 
 /// Paint removable chips + draft field (+ optional Add button) + suggestion dropdown.
 ///
@@ -324,10 +253,10 @@ fn tag_chip_editor_impl(
         crate::widgets::suggestion_list_popup(&tag_resp, nav_id.with("popup"), popup_width, |ui| {
             for (i, sug) in suggestions.iter().enumerate() {
                 let selected = nav.selected == Some(i);
-                let resp = paint_tag_suggestion(
+                let resp = crate::widgets::list_choice(
                     ui,
-                    sug.as_str(),
                     selected,
+                    sug.as_str(),
                     program_icon_for_tag(opts.program_icons, sug.as_str()),
                 );
                 if resp.clicked() {

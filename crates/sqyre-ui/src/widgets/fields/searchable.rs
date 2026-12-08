@@ -335,10 +335,6 @@ fn paint_searchable_combo_menu(
     changed
 }
 
-#[expect(
-    clippy::disallowed_methods,
-    reason = "list row in a dropdown / suggestion popup, not a button (out of widgets::Button scope)"
-)]
 fn paint_combo_option(
     ui: &mut egui::Ui,
     value: &mut String,
@@ -350,18 +346,7 @@ fn paint_combo_option(
     let icon = option_icon
         .as_mut()
         .and_then(|cb| cb(ui.ctx(), option_value));
-    let resp = ui
-        .horizontal(|ui| {
-            if let Some(tex) = icon.as_ref() {
-                crate::widgets::image_view::paint_process_icon(
-                    ui,
-                    tex,
-                    crate::widgets::image_view::PROCESS_ICON_SIDE,
-                );
-            }
-            ui.selectable_label(selected, label)
-        })
-        .inner;
+    let resp = crate::widgets::list_choice(ui, selected, label, icon.as_ref());
     if resp.clicked() {
         *value = option_value.to_string();
     }

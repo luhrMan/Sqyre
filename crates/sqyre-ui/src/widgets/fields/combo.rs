@@ -245,14 +245,15 @@ pub(crate) fn combo_str(
             },
             |ui| {
                 for &(stored, shown) in options {
-                    #[expect(clippy::disallowed_methods, reason = "list row in a dropdown / suggestion popup, not a button (out of widgets::Button scope)")]
-                    let picked = ui.selectable_label(current == stored, shown).clicked();
-                    if picked {
+                    if crate::widgets::list_choice(ui, current == stored, shown, None).clicked() {
                         *value = stored.to_string();
                     }
                 }
                 if let Some(c) = custom {
-                    ui.selectable_value(value, c.clone(), c);
+                    let picked = crate::widgets::list_choice(ui, *value == c, c.as_str(), None);
+                    if picked.clicked() {
+                        *value = c;
+                    }
                 }
             },
         )

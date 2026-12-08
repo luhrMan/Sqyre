@@ -7,7 +7,7 @@
 disallowed-methods = [
     { path = "egui::Ui::button", reason = "use widgets::Button::text" },
     { path = "egui::Ui::small_button", reason = "use widgets::Button::text (one button size)" },
-    { path = "egui::Ui::selectable_label", reason = "use widgets::Button::chip" },
+    { path = "egui::Ui::selectable_label", reason = "use widgets::Button::chip, or widgets::list_choice for a list row" },
     { path = "egui::Button::new", reason = "use widgets::Button (text, icon, chip, menu)" },
     { path = "egui::TextEdit::singleline", reason = "use widgets::TextEdit::singleline" },
     { path = "egui::TextEdit::multiline", reason = "use widgets::TextEdit::multiline" },

@@ -11,6 +11,7 @@ pub mod fields;
 mod glow;
 mod icon_button;
 pub(crate) mod image_view;
+mod list_choice;
 pub(crate) mod match_settings;
 pub(crate) mod num_entry;
 pub(crate) mod pill;
@@ -62,4 +63,5 @@ pub(crate) use icon_button::{
     paint_icon_button_chrome, paint_keyboard_focus_ring, take_icon_button_took_pointer, IconToggle,
     PHOSPHOR_FILL_FAMILY,
 };
+pub(crate) use list_choice::list_choice;
 pub(crate) use text_edit::{TextEdit, TextWidth};
