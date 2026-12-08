@@ -15,9 +15,6 @@ use sqyre_ui::widgets::status_banner::StatusBanner;
 pub struct MacroPageShell;
 
 impl ShellPage<SqyreApp> for MacroPageShell {
-    fn prepare(&self, app: &mut SqyreApp) {
-        prepare_right(app);
-    }
     fn toolbar(&self, ui: &mut egui::Ui, app: &mut SqyreApp) {
         crate::app_shell::toolbar::app_top_row1_macro(app, ui);
     }
@@ -45,11 +42,6 @@ impl ShellPage<SqyreApp> for MacroPageShell {
     fn floating(&self, ui: &mut egui::Ui, app: &mut SqyreApp) {
         crate::app_shell::toolbar::footer_floats(app, ui);
     }
-    fn finish(&self, app: &mut SqyreApp, right_open: bool) {
-        if matches!(app.shell.macro_right, MacroRight::MacroList) {
-            app.macro_list.open = right_open;
-        }
-    }
 }
 
 /// Left bottom bar: the macro page's views (tree, AI builder, YAML builder).
@@ -75,8 +67,8 @@ fn paint_view_tabs(app: &mut SqyreApp, ui: &mut egui::Ui) {
 }
 
 /// Macro-page right panel: modular [`sqyre_ui::layout::PanelSlots`].
-/// Exactly one payload owns the right panel; `prepare_right` applies
-/// open/focus state, outputs applied after painting.
+/// Exactly one payload ([`MacroRight`]) owns the right panel; outputs are
+/// applied after painting.
 pub fn right_panel(macro_right: MacroRight) -> sqyre_ui::layout::PanelSlots<'static, SqyreApp> {
     use sqyre_ui::layout::PanelSlots;
     match macro_right {
@@ -220,29 +212,6 @@ fn apply_macro_list(app: &mut SqyreApp, intent: MacroListIntent) {
         MacroListIntent::Duplicate(_) => app.duplicate_selected_macro(),
         MacroListIntent::Delete(name) => app.delete_macro_named(&name),
         MacroListIntent::ToggleTag(tag) => app.toggle_hotkey_tag_filter(tag),
-    }
-}
-
-/// Apply macro-page right-panel open/focus state (sqyre-lite collect-then-apply).
-pub fn prepare_right(app: &mut SqyreApp) {
-    match app.shell.macro_right {
-        MacroRight::MacroList => {
-            app.variables_panel.open = false;
-            app.add_action_picker.open = false;
-            app.macro_list.open = app.shell.right_open;
-        }
-        MacroRight::Variables => {
-            app.add_action_picker.open = false;
-            app.macro_list.open = false;
-            app.variables_panel.open = true;
-        }
-        MacroRight::AddAction => {
-            app.variables_panel.open = false;
-            app.macro_list.open = false;
-            if !app.add_action_picker.open {
-                app.add_action_picker.open();
-            }
-        }
     }
 }
 

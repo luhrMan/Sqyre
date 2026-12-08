@@ -17,14 +17,13 @@ impl SqyreApp {
                 self.insert_blank_action(action, anchor);
             }
             CommandKind::OpenAddActionPicker => {
-                self.add_action_picker.open();
+                self.add_action_picker.reset();
                 self.shell
                     .open_macro_right(crate::app_shell::MacroRight::AddAction);
             }
             CommandKind::OpenMacro { name } => {
                 self.shell
                     .open_macro_right(crate::app_shell::MacroRight::MacroList);
-                self.macro_list.open = true;
                 self.select_macro_by_name(&name);
             }
             CommandKind::NewMacro => self.create_macro(),
@@ -44,7 +43,6 @@ impl SqyreApp {
                 sqyre_ui::settings::SettingsUi::focus_search(ctx);
             }
             CommandKind::OpenVariables => {
-                self.variables_panel.open = true;
                 self.shell
                     .open_macro_right(crate::app_shell::MacroRight::Variables);
             }
@@ -84,7 +82,6 @@ impl SqyreApp {
             CommandKind::ShowMacroList => {
                 self.shell
                     .open_macro_right(crate::app_shell::MacroRight::MacroList);
-                self.macro_list.open = true;
             }
             CommandKind::NewCatalogEntity { tab } => {
                 self.shell.navigate_to(crate::app_shell::Page::DataEditor);
@@ -163,8 +160,9 @@ mod tests {
             app.run_command(&ctx, kind);
         }
         app.run_command(&ctx, CommandKind::OpenVariables);
-        assert!(
-            app.variables_panel.open,
+        assert_eq!(
+            app.shell.macro_right,
+            crate::app_shell::MacroRight::Variables,
             "OpenVariables must go through the same dispatch as the toolbar"
         );
     }

@@ -66,9 +66,7 @@ pub fn sync_frame_state(app: &mut SqyreApp, ctx: &egui::Context) {
         app.add_action_picker
             .load_from_settings(app.settings_ui.settings());
         app.data_editor = DataEditor::default();
-        let vars_open = app.variables_panel.open;
         app.variables_panel = sqyre_ui::variables_panel::VariablesPanelUi::default();
-        app.variables_panel.open = vars_open;
         app.macro_list.pending_delete = None;
         app.assets.icon_cache = IconCache::new();
         app.assets.preview_tooltips = PreviewTooltipCache::new();

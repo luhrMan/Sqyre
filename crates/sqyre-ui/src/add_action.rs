@@ -29,10 +29,9 @@ const HOVER_DELAY_HINT: &str = "Hover a tile ~1s to preview its defaults";
 const EDIT_DEFAULTS_TIP: &str =
     "Edit the selected action's default fields (also right-click a tile)";
 
-/// Modal state for the blank-action picker grid.
+/// State for the blank-action picker grid (the macro page's Add Action payload).
 #[derive(Debug, Default)]
 pub struct AddActionPicker {
-    pub open: bool,
     /// Overrides for blank templates keyed by action type.
     defaults: HashMap<ActionType, Action>,
     /// `settings.runtime.action_defaults` snapshot `defaults` was loaded from — a
@@ -117,8 +116,9 @@ impl AddActionPicker {
         }
     }
 
-    pub fn open(&mut self) {
-        self.open = true;
+    /// Fresh filter, selection and search focus (on showing, and after a pick
+    /// or Esc).
+    pub fn reset(&mut self) {
         self.filter.clear();
         self.selected = 0;
         // Re-arm search focus for this open (consumed once in `show`).
@@ -248,10 +248,6 @@ impl AddActionPicker {
         macros: &[(String, Vec<String>)],
         mut on_defaults_saved: impl FnMut(&AddActionPicker),
     ) -> Option<Action> {
-        if !self.open {
-            return None;
-        }
-
         let ctx = ui.ctx().clone();
         let mut picked: Option<Action> = None;
         let mut hover_type: Option<(ActionType, egui::Pos2)> = None;
@@ -401,7 +397,6 @@ impl AddActionPicker {
             );
         }
 
-        let mut open = self.open && !dismiss;
         if let Some((ty, anchor)) = edit_request {
             self.open_edit(ty, anchor);
         } else if editing {
@@ -459,16 +454,11 @@ impl AddActionPicker {
             on_defaults_saved(self);
         }
 
-        if picked.is_some() {
-            open = false;
-            self.tip = None;
-            self.hover_pending = None;
-        }
-        self.open = open;
-        if !self.open {
+        if dismiss || picked.is_some() {
             crate::widgets::reset_focus_search(&ctx, egui::Id::new("Add Action"));
             self.tip = None;
             self.hover_pending = None;
+            self.reset();
         }
         picked
     }
@@ -834,7 +824,7 @@ mod tests {
             |ui, picker: &mut AddActionPicker| show_picker(ui, picker),
             {
                 let mut picker = AddActionPicker::default();
-                picker.open();
+                picker.reset();
                 picker
             },
         );
@@ -855,15 +845,17 @@ mod tests {
             );
         }
 
+        search_input(&harness).type_text("wa");
+        harness.run();
         harness.get_by_label("Add Wait").click();
         harness.run();
-        assert!(!harness.state().open, "picking a tile closes the picker");
-
-        harness.state_mut().open();
-        harness.run();
+        assert!(
+            harness.state().filter.is_empty(),
+            "picking a tile resets the filter"
+        );
         assert!(
             search_input(&harness).is_focused(),
-            "search focuses again the next time Add Action opens"
+            "search focuses again after a pick"
         );
     }
 

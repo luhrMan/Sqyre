@@ -15,22 +15,11 @@ use sqyre_hotkeys::format_hotkey;
 use sqyre_persist::CatalogView;
 use std::collections::HashMap;
 
-/// Macro list state: open flag, filter text, and pending delete confirm.
-#[derive(Debug)]
+/// Macro list state: filter text and pending delete confirm.
+#[derive(Debug, Default)]
 pub struct MacroListPanel {
-    pub open: bool,
     pub filter: String,
     pub pending_delete: Option<String>,
-}
-
-impl Default for MacroListPanel {
-    fn default() -> Self {
-        Self {
-            open: true,
-            filter: String::new(),
-            pending_delete: None,
-        }
-    }
 }
 
 /// What the list reads.

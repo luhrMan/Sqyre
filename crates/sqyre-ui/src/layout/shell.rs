@@ -243,8 +243,6 @@ pub enum PageExit {
 /// Hosts keep one value per page and hand the visible one to the shell, so
 /// adding a page never touches the shell's region code.
 pub trait ShellPage<A> {
-    /// Open / focus state for this frame, before anything paints.
-    fn prepare(&self, _app: &mut A) {}
     /// Middle of toolbar row 1.
     fn toolbar(&self, _ui: &mut Ui, _app: &mut A) {}
     /// The page's status line; the shell paints it after [`Self::toolbar`].
@@ -260,8 +258,6 @@ pub trait ShellPage<A> {
     fn center(&self, ui: &mut Ui, app: &mut A) -> PageExit;
     /// Buttons floating over the center.
     fn floating(&self, _ui: &mut Ui, _app: &mut A) {}
-    /// After painting, with the right panel's open state.
-    fn finish(&self, _app: &mut A, _right_open: bool) {}
 }
 
 /// Reusable one-page shell: top toolbar + collapsible left + right + central +

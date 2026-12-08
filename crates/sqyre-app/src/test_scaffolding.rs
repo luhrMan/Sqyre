@@ -241,7 +241,7 @@ impl SqyreApp {
     }
 
     pub fn open_add_action_picker(&mut self) {
-        self.add_action_picker.open();
+        self.add_action_picker.reset();
         self.shell
             .open_macro_right(crate::app_shell::MacroRight::AddAction);
     }
@@ -345,7 +345,7 @@ impl SqyreApp {
             "builtins" => true,
             _ => panic!("unknown variables panel tab: {tab}"),
         };
-        self.variables_panel.open_for_tests(builtins);
+        self.variables_panel.select_bottom_tab_for_tests(builtins);
         self.shell
             .open_macro_right(crate::app_shell::MacroRight::Variables);
     }
@@ -487,11 +487,9 @@ impl SqyreApp {
     pub fn open_macro_list_for_tests(&mut self) {
         self.shell
             .open_macro_right(crate::app_shell::MacroRight::MacroList);
-        self.macro_list.open = true;
     }
 
     pub fn set_macro_list_open_for_tests(&mut self, open: bool) {
-        self.macro_list.open = open;
         self.shell.right_open = open;
         if open {
             self.shell.macro_right = crate::app_shell::MacroRight::MacroList;

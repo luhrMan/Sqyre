@@ -25,7 +25,6 @@ enum BottomTab {
 
 #[derive(Debug, Default)]
 pub struct VariablesPanelUi {
-    pub open: bool,
     /// Index into `macro_.variable_decls` being edited, or `None` for add-new.
     editing: Option<EditState>,
     status_banner: StatusBanner,
@@ -65,8 +64,7 @@ impl EditState {
 }
 
 impl VariablesPanelUi {
-    pub fn open_for_tests(&mut self, builtins: bool) {
-        self.open = true;
+    pub fn select_bottom_tab_for_tests(&mut self, builtins: bool) {
         self.bottom_tab = if builtins {
             BottomTab::Builtins
         } else {
@@ -108,9 +106,6 @@ impl VariablesPanelUi {
             ui.label("No macros yet");
             return false;
         };
-        if !self.open {
-            return false;
-        }
         self.sync_macro(&macro_.name);
         let num_monitors = self.resolve_monitor_count();
         let mut persist = false;
@@ -182,10 +177,6 @@ impl VariablesPanelUi {
             ui.ctx().request_repaint();
         }
 
-        // Esc after body so inline edits cancel first.
-        if crate::widgets::consume_escape(ui) {
-            self.open = false;
-        }
         if running {
             ui.ctx().request_repaint();
         }
@@ -568,7 +559,7 @@ mod tests {
         let ctx = egui::Context::default();
         crate::theme::apply(&ctx);
         let mut panel = VariablesPanelUi::default();
-        panel.open_for_tests(builtins);
+        panel.select_bottom_tab_for_tests(builtins);
         let mut macro_ = crate::demo_data::demo_macro();
         let runtime = SharedRuntimeVars::new();
         runtime.publish(
@@ -620,7 +611,7 @@ mod tests {
             description: String::new(),
         });
         let mut panel = VariablesPanelUi::default();
-        panel.open_for_tests(false);
+        panel.select_bottom_tab_for_tests(false);
         let mut harness = crate::widgets::test_util::harness_ui(
             egui::vec2(500.0, 600.0),
             |ui, st: &mut State| {

@@ -193,7 +193,6 @@ pub fn show_panels(app: &mut crate::SqyreApp, ui: &mut egui::Ui) {
     let prev_right = right;
 
     let page = mode.shell();
-    page.prepare(app);
     // An open picker owns the right panel (shown even when collapsed; the
     // stored open state is left alone so closing the picker restores it).
     let picker = picker_panel::open_host(app, mode);
@@ -277,8 +276,6 @@ pub fn show_panels(app: &mut crate::SqyreApp, ui: &mut egui::Ui) {
         }
         app.shell.navigate_to(target);
     }
-
-    page.finish(app, right);
 }
 
 #[cfg(test)]
