@@ -13,12 +13,12 @@ pub(crate) fn caption(text: impl Into<String>) -> egui::RichText {
     egui::RichText::new(text).small().weak()
 }
 
-/// Small, strong label heading a compact group (tag lists, detail blocks).
+/// Small bold label: group titles (via `layout::Section::sub`), pill and card labels.
 pub(crate) fn caption_heading(text: impl Into<String>) -> egui::RichText {
     egui::RichText::new(text).small().strong()
 }
 
-/// Strong heading-size title: what a prompt asks, a page's bound name.
+/// Strong heading-size title: what a prompt asks. Sections use `layout::Section`.
 pub(crate) fn title(text: impl Into<String>) -> egui::RichText {
     egui::RichText::new(text).heading().strong()
 }
