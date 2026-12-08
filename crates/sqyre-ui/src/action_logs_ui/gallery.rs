@@ -39,13 +39,12 @@ pub(super) fn flush_item_gallery(
     if pending.is_empty() {
         return;
     }
-    crate::layout::title_with_count(
-        ui,
-        egui::RichText::new("Items — click an image to inspect processing & finds")
-            .strong()
-            .small(),
-        pending.len(),
-    );
+    crate::layout::Section::sub("Items")
+        .count(pending.len())
+        .header(ui);
+    ui.label(crate::text::caption(
+        "Click an image to inspect processing & finds.",
+    ));
 
     let avail = crate::layout::visible_content_width(ui);
     let (card_w, cols) = item_gallery_metrics(pending.len(), avail);
@@ -112,7 +111,7 @@ pub(super) fn show_item_card(
     } = card;
     let selected = state.selected_item == Some(entry_index);
     let focused = state.focused_item == Some(entry_index);
-    let frame = egui::Frame::group(ui.style()).stroke(if selected || focused {
+    let frame = crate::theme::section_frame(ui).stroke(if selected || focused {
         tokens().focus_stroke()
     } else {
         ui.visuals().widgets.noninteractive.bg_stroke
@@ -217,11 +216,8 @@ pub(super) fn show_item_detail(
     crate::layout::section_separator(ui);
 
     if !finds.is_empty() {
-        ui.label(
-            egui::RichText::new("Found locations — hover to mark, click to pin")
-                .strong()
-                .small(),
-        );
+        crate::layout::Section::sub("Found locations").header(ui);
+        ui.label(crate::text::caption("Hover to mark, click to pin."));
         for (fi, f) in finds.iter().enumerate() {
             ui.horizontal(|ui| {
                 // No list entries are painted in detail view — `&[]` so Image
@@ -238,17 +234,13 @@ pub(super) fn show_item_detail(
     }
 
     if !details.is_empty() {
-        ui.label(crate::text::caption_heading("Details"));
+        crate::layout::Section::sub("Details").header(ui);
         for line in details {
             ui.monospace(line);
         }
     }
 
-    ui.label(
-        egui::RichText::new("Processing & find steps (chronological)")
-            .strong()
-            .small(),
-    );
+    crate::layout::Section::sub("Processing & find steps (chronological)").header(ui);
     let avail_w = ui.available_width().max(120.0);
     for (si, step) in steps.iter().enumerate() {
         show_labeled_image(
@@ -275,8 +267,8 @@ pub(super) fn show_labeled_image(
     image: &LogImage,
     avail_w: f32,
 ) {
-    ui.group(|ui| {
-        ui.label(crate::text::caption_heading(&image.label));
+    crate::theme::section_frame(ui).show(ui, |ui| {
+        crate::layout::Section::sub(&image.label).header(ui);
         ui.label(crate::text::caption(format!(
             "{}×{}",
             image.width, image.height
