@@ -164,11 +164,11 @@ impl Level {
                 .label_ui(move |ui| {
                     if separator {
                         let r = ui.max_rect();
-                        ui.painter().hline(
-                            r.x_range(),
-                            r.top(),
-                            ui.visuals().widgets.noninteractive.bg_stroke,
-                        );
+                        let mut stroke = ui.visuals().widgets.noninteractive.bg_stroke;
+                        stroke.color = stroke
+                            .color
+                            .gamma_multiply(crate::layout::sections::LIST_SEPARATOR_ALPHA);
+                        ui.painter().hline(r.x_range(), r.top(), stroke);
                     }
                     if let Some(a) = paint_row(ui, row, hooks) {
                         *hooks.out.borrow_mut() = Some(a);

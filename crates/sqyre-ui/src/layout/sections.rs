@@ -21,21 +21,22 @@ pub(crate) fn collapsing_state(
 }
 
 /// Soft hairline between top-level rows in sidebar lists (macro list, Data
-/// Editor). Accent at 20% opacity; **no** vertical pad of its own — room above
+/// Editor). Accent at [`LIST_SEPARATOR_ALPHA`] opacity; **no** vertical pad of its own — room above
 /// and below comes from egui `item_spacing`. See spacing-roles map.
 ///
 /// Prefer this over [`section_separator`] between list entries.
 /// Hairline rule stroke width for list separators.
 pub(crate) const HAIRLINE_STROKE: f32 = 1.0;
-/// Accent hairline opacity (`list_item_separator` paints accent at 20%).
-pub(crate) const ACCENT_HAIRLINE_ALPHA: f32 = 0.2;
+/// Opacity of every separator between list rows ([`list_item_separator`],
+/// `ListView` row separators).
+pub(crate) const LIST_SEPARATOR_ALPHA: f32 = 0.25;
 
 pub(crate) fn list_item_separator(ui: &mut egui::Ui) -> egui::Response {
     let stroke = egui::Stroke::new(
         HAIRLINE_STROKE,
         crate::theme::tokens()
             .accent
-            .gamma_multiply(ACCENT_HAIRLINE_ALPHA),
+            .gamma_multiply(LIST_SEPARATOR_ALPHA),
     );
     if ui.layout().main_dir().is_horizontal() {
         return ui
@@ -175,10 +176,10 @@ mod tests {
     }
 
     #[test]
-    fn list_item_separator_paints_accent_at_20_percent() {
+    fn list_item_separator_paints_accent_at_25_percent() {
         let ctx = egui::Context::default();
         ctx.set_visuals(crate::theme::dark_visuals());
-        let want = crate::theme::tokens().accent.gamma_multiply(0.2);
+        let want = crate::theme::tokens().accent.gamma_multiply(0.25);
         let out = crate::widgets::test_util::paint(&ctx, egui::RawInput::default(), |ui| {
             ui.label("a");
             list_item_separator(ui);
@@ -188,6 +189,6 @@ mod tests {
             egui::Shape::LineSegment { stroke, .. } => stroke.color == want,
             _ => false,
         });
-        assert!(found, "expected 20% accent hairline between list rows");
+        assert!(found, "expected 25% accent hairline between list rows");
     }
 }

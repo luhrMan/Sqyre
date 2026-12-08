@@ -789,6 +789,29 @@ mod tests {
     }
 
     #[test]
+    fn row_separators_paint_at_25_percent_opacity() {
+        let ctx = egui::Context::default();
+        ctx.set_visuals(crate::theme::dark_visuals());
+        let want = crate::theme::dark_visuals()
+            .widgets
+            .noninteractive
+            .bg_stroke
+            .color
+            .gamma_multiply(0.25);
+        let rows = vec![ListRow::new(1, "a"), ListRow::new(2, "b")];
+        let out = crate::widgets::test_util::paint(&ctx, egui::RawInput::default(), |ui| {
+            ListView::<u32>::new(egui::Id::new("sep"), "rows")
+                .separators(true)
+                .show(ui, &rows);
+        });
+        let found = out.iter().any(|clipped| match &clipped.shape {
+            egui::Shape::LineSegment { stroke, .. } => stroke.color == want,
+            _ => false,
+        });
+        assert!(found, "expected a 25% separator between rows");
+    }
+
+    #[test]
     fn given_order_keeps_caller_order() {
         let rows = vec![ListRow::new(1, "z"), ListRow::new(2, "a")];
         let level = build_level(&rows, Query::new(""), ListOrder::Given, &[]);
