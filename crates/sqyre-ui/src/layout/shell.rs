@@ -252,8 +252,10 @@ pub trait ShellPage<A> {
     /// Left panel: top bar, middle, and the bottom bar of buttons that switch
     /// this page's views (none when the page has one view).
     fn left(&self) -> PanelSlots<'static, A>;
-    /// Right panel; every page keeps one.
-    fn right(&self, app: &A) -> PanelSlots<'static, A>;
+    /// Right panel; every page keeps one (empty until the page fills it).
+    fn right(&self, _app: &A) -> PanelSlots<'static, A> {
+        PanelSlots::middle(|_, _| {})
+    }
     /// Center surface; [`PageExit::Back`] leaves the page.
     fn center(&self, ui: &mut Ui, app: &mut A) -> PageExit;
     /// Buttons floating over the center.

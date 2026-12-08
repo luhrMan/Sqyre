@@ -22,9 +22,6 @@ impl ShellPage<SqyreApp> for SettingsShell {
     fn status<'s>(&self, app: &'s SqyreApp) -> Option<&'s StatusBanner> {
         Some(&app.settings_ui.status_banner)
     }
-    fn right(&self, _app: &SqyreApp) -> PanelSlots<'static, SqyreApp> {
-        right_panel()
-    }
     fn center(&self, ui: &mut egui::Ui, app: &mut SqyreApp) -> PageExit {
         central(app, ui)
     }
@@ -43,19 +40,13 @@ pub fn add_left_top(app: &mut SqyreApp, ui: &mut egui::Ui) {
     app.settings_ui.paint_search(ui);
 }
 
-pub fn right_panel() -> sqyre_ui::layout::PanelSlots<'static, SqyreApp> {
-    sqyre_ui::layout::PanelSlots::middle(|_ui: &mut egui::Ui, _app: &mut SqyreApp| {})
-}
-
 pub fn central(app: &mut SqyreApp, ui: &mut egui::Ui) -> PageExit {
-    let ctx = ui.ctx().clone();
     #[cfg(feature = "native-runtime")]
     let permissions: Option<&mut dyn PermissionsSection> = Some(&mut app.permissions);
     #[cfg(not(feature = "native-runtime"))]
     let permissions: Option<&mut dyn PermissionsSection> = None;
     app.settings_ui.paint_body(
         ui,
-        &ctx,
         &mut sqyre_ui::settings::SettingsData {
             db: &mut app.workspace.db,
             macros: &mut app.workspace.macros,

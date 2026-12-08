@@ -67,36 +67,44 @@ enum SettingsSection {
     Sound,
     Permissions,
     Data,
-
     Updates,
     Appearance,
 }
 
-impl SettingsSection {
-    fn label(self) -> &'static str {
-        match self {
-            Self::General => "General",
-            Self::Macros => "Macros",
-            Self::Sound => "Sound",
-            Self::Permissions => "Permissions",
-            Self::Data => "Data",
+/// Every section in nav order: `(section, label, rows + keywords)`.
+const SECTIONS: &[(SettingsSection, &str, &SettingSection)] = &[
+    (SettingsSection::General, "General", &GENERAL_SECTION),
+    (SettingsSection::Macros, "Macros", &MACROS_SECTION),
+    (SettingsSection::Sound, "Sound", &SOUND_SECTION),
+    (
+        SettingsSection::Permissions,
+        "Permissions",
+        &PERMISSIONS_SECTION,
+    ),
+    (SettingsSection::Data, "Data", &DATA_SECTION),
+    (SettingsSection::Updates, "Updates", &UPDATES_SECTION),
+    (
+        SettingsSection::Appearance,
+        "Appearance",
+        &APPEARANCE_SECTION,
+    ),
+];
 
-            Self::Updates => "Updates",
-            Self::Appearance => "Appearance",
-        }
+impl SettingsSection {
+    fn entry(self) -> &'static (SettingsSection, &'static str, &'static SettingSection) {
+        SECTIONS
+            .iter()
+            .find(|(s, _, _)| *s == self)
+            .expect("every section is in SECTIONS")
+    }
+
+    fn label(self) -> &'static str {
+        self.entry().1
     }
 
     /// This section's rows and keywords.
     fn spec(self) -> &'static SettingSection {
-        match self {
-            Self::General => &GENERAL_SECTION,
-            Self::Macros => &MACROS_SECTION,
-            Self::Sound => &SOUND_SECTION,
-            Self::Permissions => &PERMISSIONS_SECTION,
-            Self::Data => &DATA_SECTION,
-            Self::Updates => &UPDATES_SECTION,
-            Self::Appearance => &APPEARANCE_SECTION,
-        }
+        self.entry().2
     }
 
     fn visible(self, q: &str, avail: Avail) -> bool {
@@ -117,16 +125,7 @@ impl SettingsSection {
     }
 
     fn all() -> impl Iterator<Item = Self> {
-        [
-            Self::General,
-            Self::Macros,
-            Self::Sound,
-            Self::Permissions,
-            Self::Data,
-            Self::Updates,
-            Self::Appearance,
-        ]
-        .into_iter()
+        SECTIONS.iter().map(|(s, _, _)| *s)
     }
 }
 
@@ -375,21 +374,20 @@ impl SettingsUi {
     }
 
     /// Paint `section`'s rows for `q`; any changed value marks Settings dirty.
-    #[expect(
-        clippy::too_many_arguments,
-        reason = "one section dispatch per body paint"
-    )]
     fn draw_section<'q>(
         &mut self,
         section: SettingsSection,
         ui: &mut egui::Ui,
-        ctx: &egui::Context,
         q: &'q str,
         data: &mut SettingsData<'_>,
-        updater: &mut dyn Updater,
-        macro_hotkeys: &sqyre_hotkeys::MacroHotkeyBridge,
-        permissions: Option<&mut (dyn PermissionsSection + '_)>,
+        services: SettingsServices<'_>,
     ) -> SettingsRows<'q> {
+        let SettingsServices {
+            updater,
+            macro_hotkeys,
+            permissions,
+        } = services;
+        let ctx = &ui.ctx().clone();
         let mut rows = SettingsRows::new(q, section.spec(), self.avail.features);
         match section {
             SettingsSection::General => self.draw_general(ui, &mut rows),
@@ -416,19 +414,13 @@ impl SettingsUi {
     pub fn paint_body(
         &mut self,
         ui: &mut egui::Ui,
-        ctx: &egui::Context,
         data: &mut SettingsData<'_>,
         services: SettingsServices<'_>,
     ) -> crate::layout::PageExit {
-        let SettingsServices {
-            updater,
-            macro_hotkeys,
-            permissions,
-        } = services;
-        self.refresh_avail(permissions.is_some());
+        self.refresh_avail(services.permissions.is_some());
         // Esc: clear search first, then close (shell returns to Main).
         let exit = if crate::widgets::escape_clears(ui, &mut self.search) {
-            Self::focus_search(ctx);
+            Self::focus_search(ui.ctx());
             crate::layout::PageExit::Back
         } else {
             crate::layout::PageExit::Stay
@@ -445,16 +437,7 @@ impl SettingsUi {
             let section = self.active_section;
             ui.strong(section.label());
             crate::layout::section_separator(ui);
-            self.draw_section(
-                section,
-                ui,
-                ctx,
-                &q,
-                data,
-                updater,
-                macro_hotkeys,
-                permissions,
-            );
+            self.draw_section(section, ui, &q, data, services);
         });
         exit
     }
@@ -570,6 +553,62 @@ mod tests {
 
     struct NoPermissions;
 
+    /// Owned stand-ins for everything the Settings page borrows.
+    struct Fixture {
+        db: Database,
+        macros: Vec<Macro>,
+        catalog: ProgramCatalog,
+        updater: NoUpdater,
+        macro_hotkeys: sqyre_hotkeys::MacroHotkeyBridge,
+        permissions: Option<NoPermissions>,
+    }
+
+    impl Fixture {
+        fn new(permissions: bool) -> Self {
+            Self {
+                db: Database::default(),
+                macros: Vec::new(),
+                catalog: ProgramCatalog::default(),
+                updater: NoUpdater,
+                macro_hotkeys: sqyre_hotkeys::MacroHotkeyBridge::new(),
+                permissions: permissions.then_some(NoPermissions),
+            }
+        }
+
+        /// Search + sections in a narrow left column, then the body — the
+        /// shell's layout for the page.
+        fn paint_page(&mut self, ui: &mut egui::Ui, settings: &mut SettingsUi) {
+            ui.horizontal(|ui| {
+                ui.set_width(160.0);
+                ui.vertical(|ui| {
+                    settings.paint_search(ui);
+                    settings.paint_nav(ui, None);
+                });
+            });
+            let (mut data, services) = self.parts();
+            let _ = settings.paint_body(ui, &mut data, services);
+        }
+
+        /// The borrowed data and services, as the shell passes them.
+        fn parts(&mut self) -> (SettingsData<'_>, SettingsServices<'_>) {
+            (
+                SettingsData {
+                    db: &mut self.db,
+                    macros: &mut self.macros,
+                    catalog: &mut self.catalog,
+                },
+                SettingsServices {
+                    updater: &mut self.updater,
+                    macro_hotkeys: &self.macro_hotkeys,
+                    permissions: self
+                        .permissions
+                        .as_mut()
+                        .map(|p| p as &mut dyn PermissionsSection),
+                },
+            )
+        }
+    }
+
     impl PermissionsSection for NoPermissions {
         fn paint(&mut self, _ui: &mut egui::Ui, _ctx: &egui::Context) {}
 
@@ -600,31 +639,17 @@ mod tests {
                     ..SettingsUi::default()
                 };
                 let mut shown = Vec::new();
-                let ctx = egui::Context::default();
-                ctx.run_ui(egui::RawInput::default(), |ui| {
-                    let mut db = Database::default();
-                    let mut macros = Vec::new();
-                    let mut catalog = ProgramCatalog::default();
-                    let mut updater = NoUpdater;
-                    let macro_hotkeys = sqyre_hotkeys::MacroHotkeyBridge::new();
-                    let ctx = ui.ctx().clone();
-                    let rows = settings.draw_section(
-                        section,
-                        ui,
-                        &ctx,
-                        "",
-                        &mut SettingsData {
-                            db: &mut db,
-                            macros: &mut macros,
-                            catalog: &mut catalog,
-                        },
-                        &mut updater,
-                        &macro_hotkeys,
-                        Some(&mut NoPermissions),
-                    );
-                    shown = rows.shown;
-                })
-                .drop_without_applying_deltas();
+                let mut fixture = Fixture::new(true);
+                crate::widgets::test_util::paint(
+                    &egui::Context::default(),
+                    egui::RawInput::default(),
+                    |ui| {
+                        let (mut data, services) = fixture.parts();
+                        shown = settings
+                            .draw_section(section, ui, "", &mut data, services)
+                            .shown;
+                    },
+                );
                 for row in section.spec().rows().filter(|r| (r.gate)(features)) {
                     assert!(
                         shown.contains(&row.keywords),
@@ -655,35 +680,9 @@ mod tests {
     fn search_keeps_focus_when_query_crosses_empty() {
         let mut harness = crate::widgets::test_util::harness_ui(
             egui::vec2(900.0, 700.0),
-            |ui, settings: &mut SettingsUi| {
-                let mut db = Database::default();
-                let mut macros = Vec::new();
-                let mut catalog = ProgramCatalog::default();
-
-                let mut updater = NoUpdater;
-                let macro_hotkeys = sqyre_hotkeys::MacroHotkeyBridge::new();
-                let ctx = ui.ctx().clone();
-                ui.horizontal(|ui| {
-                    ui.set_width(160.0);
-                    ui.vertical(|ui| {
-                        settings.paint_search(ui);
-                        settings.paint_nav(ui, None);
-                    });
-                });
-                let _ = settings.paint_body(
-                    ui,
-                    &ctx,
-                    &mut SettingsData {
-                        db: &mut db,
-                        macros: &mut macros,
-                        catalog: &mut catalog,
-                    },
-                    SettingsServices {
-                        updater: &mut updater,
-                        macro_hotkeys: &macro_hotkeys,
-                        permissions: None,
-                    },
-                );
+            {
+                let mut fixture = Fixture::new(false);
+                move |ui: &mut egui::Ui, settings: &mut SettingsUi| fixture.paint_page(ui, settings)
             },
             SettingsUi::default(),
         );

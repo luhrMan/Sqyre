@@ -87,7 +87,7 @@ pub struct AppShell {
     /// Set through [`macro_page::set_center`] (it saves the YAML draft on leave).
     pub macro_center: MacroCenter,
     pub left_open: bool,
-    /// Right-panel open state, shared across Macro / Data Editor (Settings has no right panel).
+    /// Right-panel open state, shared by every page.
     pub right_open: bool,
 }
 
