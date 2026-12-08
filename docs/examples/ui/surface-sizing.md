@@ -19,10 +19,6 @@ Windows, dialogs, tips, popups and panes take the size their content needs, capp
 - Names and labels that do not fit elide, and hovering the elided text shows the full text in a tip. Every surface that elides a name does this.
 - A long option or row truncates; it does not widen its popup, list or pane, and does not add a horizontal scrollbar.
 
-### Prompts
-
-- Confirms, the key / hotkey record prompt and other modal prompts are one untitled prompt (no title bar or ✕; the body says what it asks and ends in Confirm / Cancel) and block the rest of the window until they close.
-
 ## Examples
 
 ### Size
@@ -60,20 +56,15 @@ Windows, dialogs, tips, popups and panes take the size their content needs, capp
 - the one where Built-ins descriptions are long → they elide, no horizontal scrollbar  
   `Test: crates/sqyre-ui/src/variables_panel.rs::builtins_list_has_no_horizontal_scrollbar`
 
-### Prompts
-
-- the one where a prompt (confirm, key / hotkey record, permissions intro, run gate) is open → the window under it is dimmed, ignores clicks, and shell shortcuts / palette wait until it closes; so the page cannot change under it  
-  `Test: crates/sqyre-ui/src/layout/dialogs.rs::prompt_blocks_clicks_underneath`
-
 ## Out of scope
 
 - Cell selection stroke geometry (see [spacing-roles.md](spacing-roles.md))
 - Overlay picker layout in `sqyre-overlay` (cannot import `sqyre-app`; share portable pieces through `sqyre-ui`, keep overlay-only policy local)
-- When Delete / overwrite must confirm (see [confirms.md](confirms.md))
+- Modal prompts and when Delete / overwrite must confirm (see [prompts.md](prompts.md))
 - Action view tip follow / pin (see [action-view-tip.md](action-view-tip.md))
 
 ## Implementation note (not acceptance criteria)
 
-Every floating window goes through `show_floater` / `FloaterOpts` (dialog bounds, viewport rescale, optional `fill_body` / Esc; `fixed`, `panel`, `popup` presets); every blocking prompt is `show_prompt`; raw `egui::Window::new` is disallowed by clippy. `layout::fill_row` for trailing controls (`desired_width(INFINITY)`, trailing first), `layout::trailing_fill` for the same split inside an open row, `layout::align_right` for a row tail with no fill. Scroll via `sqyre_ui::widgets::sqyre_scroll_area` (one constructor) / `popup_scroll_max_height`. Footers via `save_row` / `confirm_*_row` / `dismiss_row` (`right_button_row`); a floating or inline Save-style button is `save_button`; space below a body comes from `layout::Footer` (measured; `.ruled()` for a rule above it) or `metrics::button_row_reserve` for a fixed one-row footer — never bare `Layout::right_to_left` in auto-sized surfaces. Do not `set_min_width(available)` / uncapped `ScrollArea` / fill `TextEdit` + siblings left-to-right.
+Every floating window goes through `show_floater` / `FloaterOpts` (dialog bounds, viewport rescale, optional `fill_body` / Esc; `fixed`, `panel`, `popup` presets); raw `egui::Window::new` is disallowed by clippy. `layout::fill_row` for trailing controls (`desired_width(INFINITY)`, trailing first), `layout::trailing_fill` for the same split inside an open row, `layout::align_right` for a row tail with no fill. Scroll via `sqyre_ui::widgets::sqyre_scroll_area` (one constructor) / `popup_scroll_max_height`. Footers via `save_row` / `confirm_*_row` / `dismiss_row` (`right_button_row`); a floating or inline Save-style button is `save_button`; space below a body comes from `layout::Footer` (measured; `.ruled()` for a rule above it) or `metrics::button_row_reserve` for a fixed one-row footer — never bare `Layout::right_to_left` in auto-sized surfaces. Do not `set_min_width(available)` / uncapped `ScrollArea` / fill `TextEdit` + siblings left-to-right.
 
 Self-sizing `Area`s (`UiKind::Tooltip` / `Popup` / `Menu`) size from last frame’s paint. Prefer `sqyre_ui::layout::dialogs::visible_size` / `visible_width` / `visible_height` / `visible_content_width` over tip-local `clip ∩ max_rect` math. Elided list rows get their hover from `ListView` ([lists.md](lists.md)). Cookbook: `egui-interaction-testing` Patterns 1–2.

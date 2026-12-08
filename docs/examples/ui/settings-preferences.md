@@ -32,7 +32,3 @@ A preference the user changes is saved once it settles and comes back next time,
 - Search field focus (see [keyboard-focus.md](keyboard-focus.md))
 - Advanced placement (see [section-layout.md](section-layout.md))
 - Brand / theme redesigns
-
-## Implementation note (not acceptance criteria)
-
-Settings nav uses shared chrome tokens. Auto-compact threshold: `SettingsUi::AUTO_COMPACT_WIDTH` = `FLOATER_MIN_EDITOR[0]` (same rung as the settings window min width).

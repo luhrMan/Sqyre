@@ -44,7 +44,7 @@ Editor, the recorder or the logs, and the common path always comes first.
 
 ## Out of scope
 
-- Settings search forcing Advanced open when a query hits a knob (see [settings-preferences.md](settings-preferences.md))
+- A filter opening Advanced when a query hits a knob (see [lists.md](lists.md))
 - Separators between list rows (`list_item_separator`, see [spacing-roles.md](spacing-roles.md))
 - Prompt and dialog titles (see [surface-sizing.md](surface-sizing.md))
 

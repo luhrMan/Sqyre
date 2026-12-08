@@ -24,7 +24,7 @@ Keys go to the live top surface, and inside it to the field the user expects: a 
 ### Esc and Enter
 
 - Esc goes back one step at a time: it clears a typed query, then closes the top surface, then, on a page with nothing open, returns to the macro page.
-- Closing a prompt, tip or picker any way other than its confirm (Esc, ✕, title-bar close, Cancel) is the same as Cancel: nothing it was editing is kept. Recorders are the exception: macro-action capture treats Esc as stop, and the key / hotkey record prompt records Esc as a key ([recording-input.md](recording-input.md)).
+- Closing a prompt, tip or picker any way other than its confirm (Esc, ✕ on a tip or picker, Cancel) is the same as Cancel: nothing it was editing is kept. Recorders are the exception: macro-action capture treats Esc as stop, and the key / hotkey record prompt records Esc as a key ([recording-input.md](recording-input.md)).
 - A Save-style or confirm button takes Enter only while it is enabled, its window is on top, and nothing in that window holds the keyboard. The YAML builder's Apply replaces the bound macro and is click-only.
 
 ## Examples
@@ -61,7 +61,7 @@ Keys go to the live top surface, and inside it to the field the user expects: a 
 - List ↑ / ↓ / Enter navigation and wrap (see [lists.md](lists.md))
 - Context-menu keyboard open (see [dismissal.md](dismissal.md))
 - Recording Esc and hotkey suspend (see [recording-input.md](recording-input.md))
-- Which confirm choice Enter picks (see [confirms.md](confirms.md))
+- Which confirm choice Enter picks (see [prompts.md](prompts.md))
 
 ## Implementation note (not acceptance criteria)
 

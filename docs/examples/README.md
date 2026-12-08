@@ -31,7 +31,7 @@ A behavior shared by several surfaces (dismissal, Esc, shortcut gating, sizing, 
 | Pointer gestures: press decides, outside press dismisses, children follow their parent | [ui/dismissal.md](ui/dismissal.md) |
 | Keyboard focus: top layer owns keys, Esc steps back, shortcut gating, search focus on open | [ui/keyboard-focus.md](ui/keyboard-focus.md) |
 | Recording capture owns keys | [ui/recording-input.md](ui/recording-input.md) |
-| Surfaces size to content, hold still, elide text; modal prompts | [ui/surface-sizing.md](ui/surface-sizing.md) |
+| Surfaces size to content, hold still, elide text | [ui/surface-sizing.md](ui/surface-sizing.md) |
 | Spacing is egui's; chrome sizes and pills come from the theme | [ui/spacing-roles.md](ui/spacing-roles.md) |
 | Section headers, separators, cards, Advanced disclosure | [ui/section-layout.md](ui/section-layout.md) |
 | App shell push panels (Main / DE / Settings) | [ui/app-shell.md](ui/app-shell.md) |
@@ -45,7 +45,7 @@ A behavior shared by several surfaces (dismissal, Esc, shortcut gating, sizing, 
 | Running program icon and folder | [ui/running-program.md](ui/running-program.md) |
 | Preferences + layout chrome save / nav / search | [ui/settings-preferences.md](ui/settings-preferences.md) |
 | Variable-ref fields, pills, `{var}` / `@` token autocomplete | [ui/var-ref-fields.md](ui/var-ref-fields.md) |
-| Confirms: what asks first, one prompt, action verbs | [ui/confirms.md](ui/confirms.md) |
+| Prompts: one modal, what asks first, action verbs | [ui/prompts.md](ui/prompts.md) |
 | Action tree: Else / Disable menu, drag grip, drop below | [ui/action-tree.md](ui/action-tree.md) |
 | Collections: atlas members, search-area cell pick | [ui/collections.md](ui/collections.md) |
 | Action view tip hover / stick | [ui/action-view-tip.md](ui/action-view-tip.md) |

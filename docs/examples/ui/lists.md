@@ -28,7 +28,7 @@ grouped trees (tag folders, program groups).
 - **Separators** between rows are a list option, not per-caller code. Every
   separator between list rows paints at 25% opacity (`LIST_SEPARATOR_ALPHA`).
 - **Context menu.** Optional per-row menu built from caller items; destructive
-  items use the shared danger styling and confirm flow ([confirms.md](confirms.md)).
+  items use the shared danger styling and confirm flow ([prompts.md](prompts.md)).
 - **Disable.** Wherever a row can be disabled (list rows, atlas members, macro-tree
   actions), Disable keeps it in place, labels it disabled, and skips it wherever
   it would be used; its menu entry becomes **Enable**, which puts it back.
