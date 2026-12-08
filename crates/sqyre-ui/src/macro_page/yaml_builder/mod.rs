@@ -789,14 +789,8 @@ fn yaml_text_edit(
         st.selected = 0;
         st.query = ctx.query.clone();
     }
-    st.selected = st.selected.min(filtered.len() - 1);
-    if keys.down {
-        st.selected = (st.selected + 1).min(filtered.len() - 1);
-    }
-    if keys.up {
-        st.selected = st.selected.saturating_sub(1);
-    }
-    let selection_moved = st.selected != prev_selected || keys.down || keys.up;
+    st.selected = keys.step_selection(st.selected, filtered.len());
+    let selection_moved = st.selected != prev_selected || keys.step.is_some();
     let mut chosen = keys.accept.then(|| filtered[st.selected].clone());
 
     let popup_w = AC_POPUP_MAX_W;

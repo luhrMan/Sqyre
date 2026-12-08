@@ -1,6 +1,7 @@
 //! Draft suggestion selection and the keys that drive it.
 
 use super::*;
+use crate::layout::list_nav::pressed_step;
 
 /// Result of one [`tag_chip_editor`] frame.
 #[derive(Debug, Clone, Copy, Default)]
@@ -9,26 +10,6 @@ pub(crate) struct TagChipEdit {
     pub changed: bool,
     /// A tag was committed (Enter, Add, or suggestion). Caller should persist/update.
     pub(crate) submitted: bool,
-}
-
-/// `None` = draft field; `Some(i)` = suggestion index.
-/// Down/Right move onto and along suggestions; Up/Left return toward the field.
-pub(super) fn step_tag_suggest_selection(
-    selected: Option<usize>,
-    len: usize,
-    next: bool,
-) -> Option<usize> {
-    if len == 0 {
-        return None;
-    }
-    if next {
-        Some(selected.map(|i| (i + 1).min(len - 1)).unwrap_or(0))
-    } else {
-        match selected {
-            None | Some(0) => None,
-            Some(i) => Some(i - 1),
-        }
-    }
 }
 
 #[derive(Clone, Default)]
@@ -71,8 +52,8 @@ pub(super) fn apply_suggest_draft(
 
 #[derive(Clone, Copy, Default)]
 pub(super) struct TagSuggestKeys {
-    pub(super) next: bool,
-    pub(super) prev: bool,
+    /// ↓ / ↑ (also → / ← while a suggestion is highlighted).
+    pub(super) step: Option<Step>,
     pub(super) accept: bool,
 }
 
@@ -105,11 +86,18 @@ pub(super) fn take_tag_suggest_keys(
         return TagSuggestKeys::default();
     }
     let keys = TagSuggestKeys {
-        next: ui.input(|i| {
-            i.key_pressed(Key::ArrowDown) || (on_suggest && i.key_pressed(Key::ArrowRight))
-        }),
-        prev: ui.input(|i| {
-            i.key_pressed(Key::ArrowUp) || (on_suggest && i.key_pressed(Key::ArrowLeft))
+        step: ui.input(|i| {
+            pressed_step(i).or_else(|| {
+                if !on_suggest {
+                    None
+                } else if i.key_pressed(Key::ArrowRight) {
+                    Some(Step::Next)
+                } else if i.key_pressed(Key::ArrowLeft) {
+                    Some(Step::Prev)
+                } else {
+                    None
+                }
+            })
         }),
         accept,
     };

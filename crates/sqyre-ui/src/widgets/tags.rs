@@ -1,6 +1,7 @@
 //! Removable tag chips with draft entry and completion suggestions.
 
 use crate::help::chrome as ht;
+use crate::layout::list_nav::{step_index, Step};
 use crate::widgets::pill::{paint_pill_icon, pill_height, pill_width, Pill, PILL_ICON_GAP};
 use egui::{self, Key, Modifiers, Sense};
 use std::collections::HashMap;
@@ -270,15 +271,12 @@ fn tag_chip_editor_impl(
         }
     }
     if !suggestions.is_empty() && (was_open || tag_resp.has_focus()) {
-        if keys.next {
-            nav.selected = step_tag_suggest_selection(nav.selected, suggestions.len(), true);
-        }
-        if keys.prev {
-            nav.selected = step_tag_suggest_selection(nav.selected, suggestions.len(), false);
+        if let Some(step) = keys.step {
+            nav.selected = step_index(nav.selected, suggestions.len(), step);
         }
         // First frame suggestions appear: Down was not consumed above.
         if !was_open && nav.selected.is_none() && ui.input(|i| i.key_pressed(Key::ArrowDown)) {
-            nav.selected = step_tag_suggest_selection(None, suggestions.len(), true);
+            nav.selected = step_index(None, suggestions.len(), Step::Next);
             ui.input_mut(|i| {
                 i.consume_key(Modifiers::NONE, Key::ArrowDown);
             });
@@ -286,7 +284,7 @@ fn tag_chip_editor_impl(
     } else if suggestions.is_empty() {
         nav.selected = None;
     }
-    // Arrow highlight fills the entrybox; Up / empty list restores the typed query.
+    // Arrow highlight fills the entrybox; an empty list restores the typed query.
     apply_suggest_draft(draft, &nav, &suggestions, opts.signed_filters);
 
     let mut pending: Option<String> = None;
@@ -800,17 +798,6 @@ mod tests {
     }
 
     #[test]
-    fn suggest_selection_moves_from_field_and_back() {
-        assert_eq!(step_tag_suggest_selection(None, 3, true), Some(0));
-        assert_eq!(step_tag_suggest_selection(Some(0), 3, true), Some(1));
-        assert_eq!(step_tag_suggest_selection(Some(2), 3, true), Some(2));
-        assert_eq!(step_tag_suggest_selection(Some(0), 3, false), None);
-        assert_eq!(step_tag_suggest_selection(Some(2), 3, false), Some(1));
-        assert_eq!(step_tag_suggest_selection(None, 3, false), None);
-        assert_eq!(step_tag_suggest_selection(None, 0, true), None);
-    }
-
-    #[test]
     fn apply_suggest_draft_fills_and_restores() {
         let suggestions = ["alpha".into(), "beta".into()];
         let mut draft = String::from("al");
@@ -866,12 +853,13 @@ mod tests {
             harness.query_by_label("alpha").is_some() && harness.query_by_label("alpine").is_some(),
             "arrow-fill must not collapse the filtered suggestion list"
         );
-        harness.key_press(Key::ArrowUp);
+        // ↓ past the last suggestion wraps to the first; ↑ wraps back.
+        harness.key_press(Key::ArrowDown);
         harness.run_steps(2);
         assert_eq!(harness.state().1, "alpha");
         harness.key_press(Key::ArrowUp);
         harness.run_steps(2);
-        assert_eq!(harness.state().1, "al");
+        assert_eq!(harness.state().1, "alpine");
     }
 
     #[test]

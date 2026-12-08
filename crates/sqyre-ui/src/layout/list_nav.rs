@@ -1,4 +1,6 @@
-//! ↑↓ / Enter for a keyboard-driven list, and moving its selection.
+//! ↑↓ / Enter for a keyboard-driven list, and moving its selection. Every list
+//! and suggestion dropdown steps through [`step_index`], so ↑↓ wrap the same way
+//! everywhere.
 
 use egui::{Key, Modifiers};
 
@@ -14,6 +16,17 @@ pub(crate) enum Step {
 pub(crate) enum ListNav {
     Step(Step),
     Activate,
+}
+
+/// ↓ / ↑ pressed this frame (plain or with modifiers), without consuming them.
+pub(crate) fn pressed_step(i: &egui::InputState) -> Option<Step> {
+    if i.key_pressed(Key::ArrowDown) {
+        Some(Step::Next)
+    } else if i.key_pressed(Key::ArrowUp) {
+        Some(Step::Prev)
+    } else {
+        None
+    }
 }
 
 /// ↓ / ↑ / Enter, consumed so they do not reach widgets under the list.
@@ -32,13 +45,19 @@ pub(crate) fn poll_list_nav(ui: &mut egui::Ui) -> Option<ListNav> {
     })
 }
 
-/// Index one `step` from `current` within `0..len`, clamped at the ends. With no
-/// (or a stale) current index, Next starts at the first row and Prev at the last.
+/// Index one `step` from `current` within `0..len`, wrapping past either end. With
+/// no (or a stale) current index, Next starts at the first row and Prev at the last.
 pub(crate) fn step_index(current: Option<usize>, len: usize, step: Step) -> Option<usize> {
     let last = len.checked_sub(1)?;
     Some(match (current.filter(|&c| c <= last), step) {
-        (Some(c), Step::Next) => (c + 1).min(last),
-        (Some(c), Step::Prev) => c.saturating_sub(1),
+        (Some(c), Step::Next) => {
+            if c == last {
+                0
+            } else {
+                c + 1
+            }
+        }
+        (Some(c), Step::Prev) => c.checked_sub(1).unwrap_or(last),
         (None, Step::Next) => 0,
         (None, Step::Prev) => last,
     })
@@ -59,13 +78,13 @@ mod tests {
     use super::*;
 
     #[test]
-    fn step_index_clamps_and_enters_from_either_end() {
+    fn step_index_wraps_and_enters_from_either_end() {
         assert_eq!(step_index(None, 0, Step::Next), None);
         assert_eq!(step_index(None, 3, Step::Next), Some(0));
         assert_eq!(step_index(None, 3, Step::Prev), Some(2));
         assert_eq!(step_index(Some(1), 3, Step::Next), Some(2));
-        assert_eq!(step_index(Some(2), 3, Step::Next), Some(2));
-        assert_eq!(step_index(Some(0), 3, Step::Prev), Some(0));
+        assert_eq!(step_index(Some(2), 3, Step::Next), Some(0), "last → first");
+        assert_eq!(step_index(Some(0), 3, Step::Prev), Some(2), "first → last");
         assert_eq!(step_index(Some(9), 3, Step::Next), Some(0), "stale → start");
     }
 

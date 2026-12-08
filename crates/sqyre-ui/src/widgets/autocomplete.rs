@@ -4,13 +4,14 @@
 use egui::text_selection::CCursorRange;
 use egui::{text::CCursor, text_edit::TextEditState, Key, Modifiers};
 
+use crate::layout::list_nav::{pressed_step, step_index, Step};
+
 /// Nav keys an open popup took this frame.
 ///
-/// Grouped because four adjacent bools are trivially transposed at the call.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub(crate) struct AutocompleteKeys {
-    pub(crate) down: bool,
-    pub(crate) up: bool,
+    /// ↓ / ↑ this frame; apply with [`AutocompleteKeys::step_selection`].
+    pub(crate) step: Option<Step>,
     pub(crate) accept: bool,
     pub(crate) dismiss: bool,
 }
@@ -25,8 +26,7 @@ impl AutocompleteKeys {
             return Self::default();
         }
         let keys = ui.input(|i| Self {
-            down: i.key_pressed(Key::ArrowDown),
-            up: i.key_pressed(Key::ArrowUp),
+            step: pressed_step(i),
             accept: i.key_pressed(Key::Enter) || i.key_pressed(Key::Tab),
             dismiss: i.key_pressed(Key::Escape),
         });
@@ -43,6 +43,16 @@ impl AutocompleteKeys {
             }
         });
         keys
+    }
+
+    /// `selected` moved by [`Self::step`] over `len` rows (wrapping), clamped
+    /// into range first so a shrunk list never leaves it stale.
+    pub(crate) fn step_selection(self, selected: usize, len: usize) -> usize {
+        let selected = selected.min(len.saturating_sub(1));
+        match self.step {
+            Some(step) => step_index(Some(selected), len, step).unwrap_or(0),
+            None => selected,
+        }
     }
 }
 
@@ -169,13 +179,7 @@ pub(crate) fn show_token_autocomplete(
         nav.query = token.query.clone();
         nav.selected = 0;
     }
-    nav.selected = nav.selected.min(rows.len() - 1);
-    if keys.down {
-        nav.selected = (nav.selected + 1) % rows.len();
-    }
-    if keys.up {
-        nav.selected = nav.selected.checked_sub(1).unwrap_or(rows.len() - 1);
-    }
+    nav.selected = keys.step_selection(nav.selected, rows.len());
 
     let mut chosen = keys.accept.then_some(nav.selected);
     ui.ctx().data_mut(|d| d.insert_temp(open_id(ac_id), true));
@@ -205,6 +209,21 @@ pub(crate) fn show_token_autocomplete(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn step_selection_wraps_and_clamps_stale_index() {
+        let down = AutocompleteKeys {
+            step: Some(Step::Next),
+            ..Default::default()
+        };
+        let up = AutocompleteKeys {
+            step: Some(Step::Prev),
+            ..Default::default()
+        };
+        assert_eq!(down.step_selection(2, 3), 0);
+        assert_eq!(up.step_selection(0, 3), 2);
+        assert_eq!(AutocompleteKeys::default().step_selection(9, 3), 2);
+    }
 
     #[test]
     fn replace_char_range_counts_characters() {
