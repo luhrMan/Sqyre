@@ -135,6 +135,40 @@ fn new_entity_name(form_name: &str, default_base: &str, exists: impl Fn(&str) ->
     unique_name(base, exists)
 }
 
+/// Catalog operations for one kind of named program entity.
+struct EntityOps<T> {
+    delete: fn(&mut ProgramCatalog, &str, &str) -> Result<FsWarn, sqyre_persist::PersistError>,
+    rename:
+        fn(&mut ProgramCatalog, &str, &str, &str) -> Result<FsWarn, sqyre_persist::PersistError>,
+    upsert: fn(&mut ProgramCatalog, &str, T) -> Result<(), sqyre_persist::PersistError>,
+}
+
+const ITEM_OPS: EntityOps<ProgramItem> = EntityOps {
+    delete: |c, p, n| c.delete_item(p, n),
+    rename: |c, p, old, new| c.rename_item(p, old, new),
+    upsert: |c, p, e| c.upsert_item(p, e),
+};
+const POINT_OPS: EntityOps<ProgramPoint> = EntityOps {
+    delete: |c, p, n| c.delete_point(p, n).map(|()| None),
+    rename: |c, p, old, new| c.rename_point(p, old, new).map(|()| None),
+    upsert: |c, p, e| c.upsert_point(p, e),
+};
+const SEARCH_AREA_OPS: EntityOps<ProgramSearchArea> = EntityOps {
+    delete: |c, p, n| c.delete_search_area(p, n),
+    rename: |c, p, old, new| c.rename_search_area(p, old, new),
+    upsert: |c, p, e| c.upsert_search_area(p, e),
+};
+const MASK_OPS: EntityOps<ProgramMask> = EntityOps {
+    delete: |c, p, n| c.delete_mask(p, n),
+    rename: |c, p, old, new| c.rename_mask(p, old, new),
+    upsert: |c, p, e| c.upsert_mask(p, e),
+};
+const ATLAS_OPS: EntityOps<ProgramAtlas> = EntityOps {
+    delete: |c, p, n| c.delete_atlas(p, n).map(|()| None),
+    rename: |c, p, old, new| c.rename_atlas(p, old, new).map(|()| None),
+    upsert: |c, p, e| c.upsert_atlas(p, e),
+};
+
 impl DataEditor {
     /// Selected program name as a `PersistError` when unset.
     fn selected_program_persist(&self) -> Result<String, sqyre_persist::PersistError> {
@@ -630,28 +664,21 @@ impl DataEditor {
                 "grid and stack sizes must be whole numbers".into(),
             )
         })?;
-        let mut fs_warn = None;
-        if let Some(old) = self.nav.selected_entity.clone() {
-            if old != new_name {
-                if overwrite {
-                    if let Ok(w) = catalog.delete_item(&prog, new_name) {
-                        merge_fs_warning(&mut fs_warn, w);
-                    }
-                }
-                merge_fs_warning(&mut fs_warn, catalog.rename_item(&prog, &old, new_name)?);
-                icons.invalidate_item(CatalogView::new(catalog), &prog, &old);
+        self.save_entity(
+            catalog,
+            &prog,
+            new_name,
+            overwrite,
+            &ITEM_OPS,
+            item,
+            |catalog, old| {
+                icons.invalidate_item(CatalogView::new(catalog), &prog, old);
                 icons.invalidate_item(CatalogView::new(catalog), &prog, new_name);
                 for m in macros.iter_mut() {
-                    m.rename_program_entity(ProgramEntityKind::Item, &prog, &old, new_name);
+                    m.rename_program_entity(ProgramEntityKind::Item, &prog, old, new_name);
                 }
-                self.nav.selected_entity = Some(new_name.to_string());
-            }
-            catalog.upsert_item(&prog, item)?;
-        } else {
-            catalog.upsert_item(&prog, item)?;
-            self.nav.selected_entity = Some(new_name.to_string());
-        }
-        Ok(fs_warn)
+            },
+        )
     }
 
     pub(crate) fn update_point(
@@ -665,26 +692,22 @@ impl DataEditor {
     ) -> Result<FsWarn, sqyre_persist::PersistError> {
         let prog = self.selected_program_persist()?;
         let pt = self.drafts.point();
-        if let Some(old) = self.nav.selected_entity.clone() {
-            if old != new_name {
-                if overwrite {
-                    let _ = catalog.delete_point(&prog, new_name);
-                }
-                catalog.rename_point(&prog, &old, new_name)?;
+        self.save_entity(
+            catalog,
+            &prog,
+            new_name,
+            overwrite,
+            &POINT_OPS,
+            pt,
+            |_, old| {
                 for m in macros.iter_mut() {
-                    m.rename_program_entity(ProgramEntityKind::Point, &prog, &old, new_name);
+                    m.rename_program_entity(ProgramEntityKind::Point, &prog, old, new_name);
                 }
-                if settings.rename_overlay_point_entity(&prog, &old, new_name) {
+                if settings.rename_overlay_point_entity(&prog, old, new_name) {
                     *overlay_settings_dirty = true;
                 }
-                self.nav.selected_entity = Some(new_name.to_string());
-            }
-            catalog.upsert_point(&prog, pt)?;
-        } else {
-            catalog.upsert_point(&prog, pt)?;
-            self.nav.selected_entity = Some(new_name.to_string());
-        }
-        Ok(None)
+            },
+        )
     }
 
     pub(crate) fn update_search_area(
@@ -702,32 +725,22 @@ impl DataEditor {
                 "grid rows and columns must be whole numbers".into(),
             )
         })?;
-        let mut fs_warn = None;
-        if let Some(old) = self.nav.selected_entity.clone() {
-            if old != new_name {
-                if overwrite {
-                    if let Ok(w) = catalog.delete_search_area(&prog, new_name) {
-                        merge_fs_warning(&mut fs_warn, w);
-                    }
-                }
-                merge_fs_warning(
-                    &mut fs_warn,
-                    catalog.rename_search_area(&prog, &old, new_name)?,
-                );
+        self.save_entity(
+            catalog,
+            &prog,
+            new_name,
+            overwrite,
+            &SEARCH_AREA_OPS,
+            sa,
+            |_, old| {
                 for m in macros.iter_mut() {
-                    m.rename_program_entity(ProgramEntityKind::SearchArea, &prog, &old, new_name);
+                    m.rename_program_entity(ProgramEntityKind::SearchArea, &prog, old, new_name);
                 }
-                if settings.rename_overlay_search_area_entity(&prog, &old, new_name) {
+                if settings.rename_overlay_search_area_entity(&prog, old, new_name) {
                     *overlay_settings_dirty = true;
                 }
-                self.nav.selected_entity = Some(new_name.to_string());
-            }
-            catalog.upsert_search_area(&prog, sa)?;
-        } else {
-            catalog.upsert_search_area(&prog, sa)?;
-            self.nav.selected_entity = Some(new_name.to_string());
-        }
-        Ok(fs_warn)
+            },
+        )
     }
 
     pub(crate) fn update_mask(
@@ -740,23 +753,15 @@ impl DataEditor {
         let mask = self.drafts.mask().ok_or_else(|| {
             sqyre_persist::PersistError::Message("mask shape must be rectangle or circle".into())
         })?;
-        let mut fs_warn = None;
-        if let Some(old) = self.nav.selected_entity.clone() {
-            if old != new_name {
-                if overwrite {
-                    if let Ok(w) = catalog.delete_mask(&prog, new_name) {
-                        merge_fs_warning(&mut fs_warn, w);
-                    }
-                }
-                merge_fs_warning(&mut fs_warn, catalog.rename_mask(&prog, &old, new_name)?);
-                self.nav.selected_entity = Some(new_name.to_string());
-            }
-            catalog.upsert_mask(&prog, mask)?;
-        } else {
-            catalog.upsert_mask(&prog, mask)?;
-            self.nav.selected_entity = Some(new_name.to_string());
-        }
-        Ok(fs_warn)
+        self.save_entity(
+            catalog,
+            &prog,
+            new_name,
+            overwrite,
+            &MASK_OPS,
+            mask,
+            |_, _| {},
+        )
     }
 
     pub(crate) fn update_atlas(
@@ -793,23 +798,54 @@ impl DataEditor {
             }
         }
         let atlas = self.drafts.atlas();
-        if let Some(old) = self.nav.selected_entity.clone() {
-            if old != new_name {
-                if overwrite {
-                    let _ = catalog.delete_atlas(&prog, new_name);
-                }
-                catalog.rename_atlas(&prog, &old, new_name)?;
+        self.save_entity(
+            catalog,
+            &prog,
+            new_name,
+            overwrite,
+            &ATLAS_OPS,
+            atlas,
+            |_, old| {
                 for m in macros.iter_mut() {
-                    m.rename_program_entity(ProgramEntityKind::Atlas, &prog, &old, new_name);
+                    m.rename_program_entity(ProgramEntityKind::Atlas, &prog, old, new_name);
                 }
-                self.nav.selected_entity = Some(new_name.to_string());
+            },
+        )
+    }
+
+    /// Store `entity`, named `new_name`, in `prog`. When the selected entity is
+    /// being renamed, `overwrite` first deletes an entity already holding the new
+    /// name, then the rename runs and `on_rename(catalog, old)` updates references
+    /// to it. Leaves the stored entity selected.
+    fn save_entity<T>(
+        &mut self,
+        catalog: &mut ProgramCatalog,
+        prog: &str,
+        new_name: &str,
+        overwrite: bool,
+        ops: &EntityOps<T>,
+        entity: T,
+        on_rename: impl FnOnce(&ProgramCatalog, &str),
+    ) -> Result<FsWarn, sqyre_persist::PersistError> {
+        let mut fs_warn = None;
+        let renamed_from = self
+            .nav
+            .selected_entity
+            .clone()
+            .filter(|old| *old != new_name);
+        if let Some(old) = renamed_from {
+            if overwrite {
+                if let Ok(w) = (ops.delete)(catalog, prog, new_name) {
+                    merge_fs_warning(&mut fs_warn, w);
+                }
             }
-            catalog.upsert_atlas(&prog, atlas)?;
-        } else {
-            catalog.upsert_atlas(&prog, atlas)?;
+            merge_fs_warning(&mut fs_warn, (ops.rename)(catalog, prog, &old, new_name)?);
+            on_rename(catalog, &old);
             self.nav.selected_entity = Some(new_name.to_string());
         }
-        Ok(None)
+        (ops.upsert)(catalog, prog, entity)?;
+        self.nav.selected_entity = Some(new_name.to_string());
+        Ok(fs_warn)
     }
 
     /// Carry out a confirm the user accepted in [`super::dialogs::EditorPrompts`].
@@ -1089,6 +1125,63 @@ mod tests {
         assert!(e.would_overwrite(&cat).is_none());
         let e = editor(EditorTab::Items, "Game", "", "Elixir");
         assert!(e.would_overwrite(&cat).is_none());
+    }
+
+    fn point_names(cat: &ProgramCatalog) -> Vec<String> {
+        cat.get("Game")
+            .and_then(|p| p.points_for("1920x1080"))
+            .map(|m| m.keys().cloned().collect())
+            .unwrap_or_default()
+    }
+
+    #[test]
+    fn update_point_renames_over_an_existing_point_and_follows_references() {
+        let mut cat = catalog_with_program();
+        for name in ["Spawn", "Gate"] {
+            cat.upsert_point(
+                "Game",
+                ProgramPoint {
+                    name: name.into(),
+                    ..ProgramPoint::default()
+                },
+            )
+            .unwrap();
+        }
+        let mut settings = UserSettings::default();
+        let mut overlay_dirty = false;
+        let mut e = editor(EditorTab::Points, "Game", "Spawn", "Gate");
+        e.drafts.point.x = "7".into();
+        e.drafts.point.y = "8".into();
+        e.update_point(
+            &mut cat,
+            &mut [],
+            &mut settings,
+            &mut overlay_dirty,
+            "Gate",
+            true,
+        )
+        .unwrap();
+        assert_eq!(point_names(&cat), ["Gate"]);
+        let gate = &cat.get("Game").unwrap().points_for("1920x1080").unwrap()["Gate"];
+        assert_eq!(gate.x, ScalarValue::Int(7));
+        assert_eq!(e.nav.selected_entity.as_deref(), Some("Gate"));
+    }
+
+    #[test]
+    fn update_mask_inserts_a_new_mask_and_selects_it() {
+        let mut cat = catalog_with_program();
+        let mut e = editor(EditorTab::Masks, "Game", "", "Ring");
+        e.drafts.mask.shape = "circle".into();
+        e.update_mask(&mut cat, "Ring", false).unwrap();
+        let ring = &cat.get("Game").unwrap().masks["Ring"];
+        assert_eq!(ring.shape, sqyre_domain::MaskShape::Circle);
+        assert_eq!(e.nav.selected_entity.as_deref(), Some("Ring"));
+
+        // A rename failure leaves the selection on the old name.
+        let mut e = editor(EditorTab::Masks, "Game", "Missing", "Other");
+        e.drafts.mask.shape = "circle".into();
+        assert!(e.update_mask(&mut cat, "Other", false).is_err());
+        assert_eq!(e.nav.selected_entity.as_deref(), Some("Missing"));
     }
 
     #[test]
