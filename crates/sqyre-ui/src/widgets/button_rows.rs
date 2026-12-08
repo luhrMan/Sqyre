@@ -208,13 +208,22 @@ fn paint_save_row(
 ) -> (ConfirmCancel, egui::Rect) {
     let mut out = ConfirmCancel::None;
     let mut save_rect = egui::Rect::NOTHING;
-    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+    let mut add = |ui: &mut egui::Ui| {
         let save = save_button(ui, label, save_enabled, true);
         save_rect = save.response.rect;
         if save.save {
             out = ConfirmCancel::Confirm;
         }
-    });
+    };
+    // A right-to-left row (beside a Close) is joined as is; a left-to-right
+    // row gives Save its right end; otherwise Save takes one row of its own.
+    match ui.layout().main_dir() {
+        egui::Direction::RightToLeft => add(ui),
+        egui::Direction::LeftToRight => {
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), add);
+        }
+        egui::Direction::TopDown | egui::Direction::BottomUp => right_button_row(ui, add),
+    }
     if out == ConfirmCancel::None && consume_escape(ui) {
         out = ConfirmCancel::Cancel;
     }
@@ -397,6 +406,21 @@ mod tests {
             save_max_x >= content_max_x - 1.0,
             "Save ({save_max_x}) must be right-aligned (content max {content_max_x})"
         );
+    }
+
+    /// In a column, Save takes one control row, not the rest of the column
+    /// (a measured footer below a body would otherwise grow every frame).
+    #[test]
+    fn save_row_in_a_column_is_one_row_tall() {
+        let ctx = egui::Context::default();
+        ctx.run_ui(RawInput::default(), |ui| {
+            let top = ui.cursor().min.y;
+            let _ = save_row(ui, "Save", true);
+            let used = ui.cursor().min.y - top;
+            let row = ui.spacing().interact_size.y + ui.spacing().item_spacing.y;
+            assert!(used <= row + 0.5, "save_row used {used}px, row is {row}px");
+        })
+        .drop_without_applying_deltas();
     }
 
     /// `enter: false` (Apply) leaves Enter alone; `enter: true` saves on it.
