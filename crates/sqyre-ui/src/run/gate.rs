@@ -31,7 +31,7 @@ pub fn show_projection_gate(
     let id = egui::Id::new("sqyre_projection_run_gate");
     let mut request = false;
     let mut cancel = false;
-    crate::layout::show_modal_popup(ctx, id, |ui, _| {
+    crate::layout::show_prompt(ctx, id, |ui, _| {
         ui.label(
             egui::RichText::new("Screen recording needed")
                 .strong()

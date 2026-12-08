@@ -1,7 +1,7 @@
 //! Shared flow of the key and hotkey record prompts: opening suspends macro
 //! hotkeys, a modal prompt captures, then waits for release before resuming.
 
-use crate::layout::{show_floater, FloaterOpts};
+use crate::layout::show_prompt;
 use egui;
 use sqyre_hotkeys::{chord_fully_released, MacroHotkeyBridge};
 use std::collections::HashSet;
@@ -72,7 +72,7 @@ impl<R> ChordRecord<R> {
                     *self = Self::Closed;
                     return None;
                 }
-                show_floater(ctx, FloaterOpts::prompt(title), |ui| {
+                show_prompt(ctx, egui::Id::new(("sqyre_prompt", title)), |ui, _| {
                     ui.label(release_hint);
                 });
                 ctx.request_repaint();
@@ -81,7 +81,7 @@ impl<R> ChordRecord<R> {
             Self::Recording(recording) => {
                 let pressed = macro_hotkeys.pressed_keys();
                 let mut step = Capture::Waiting;
-                show_floater(ctx, FloaterOpts::prompt(title), |ui| {
+                show_prompt(ctx, egui::Id::new(("sqyre_prompt", title)), |ui, _| {
                     step = capture(recording, ui, pressed);
                 });
                 match step {

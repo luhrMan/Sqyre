@@ -16,32 +16,35 @@ const MODAL_BODY_MAX_WIDTH: f32 = 440.0;
 /// Bounds available to a fixed Modal body, including its frame margin for
 /// callers that divide the remaining height between scrolling content and a footer.
 #[derive(Debug, Clone, Copy)]
-pub(crate) struct ModalPopupLayout {
+pub(crate) struct PromptLayout {
     pub bounds: egui::Rect,
     pub margin: egui::Vec2,
 }
 
-/// Centered, width-capped modal popup (no title bar, popup frame): the
-/// [`FloaterOpts::modal`] floater every blocking prompt shares.
+/// The one blocking prompt: a centered, width-capped popup with no title bar
+/// or close control that blocks the rest of the window ([`FloaterOpts::modal`])
+/// while it shows. Confirms, key / hotkey record, the permissions intro and
+/// the run gate all use it; the body ends in its own Confirm / Cancel row.
 ///
-/// Dismissal stays with the caller: nothing here closes the popup.
-pub(crate) fn show_modal_popup(
+/// Dismissal stays with the caller: nothing here closes the prompt.
+pub(crate) fn show_prompt(
     ctx: &egui::Context,
     id: egui::Id,
-    add_contents: impl FnOnce(&mut egui::Ui, ModalPopupLayout),
+    add_contents: impl FnOnce(&mut egui::Ui, PromptLayout),
 ) {
     let bounds = dialog_constrain_rect(ctx);
     let margin = crate::theme::popup_frame_ctx(ctx).total_margin().sum();
     let body_w = (bounds.width() - margin.x).clamp(0.0, MODAL_BODY_MAX_WIDTH);
     show_floater(
         ctx,
-        FloaterOpts::fixed("", id)
-            .popup(ctx)
-            .modal()
-            .order(egui::Order::Foreground),
+        FloaterOpts {
+            modal: true,
+            ..FloaterOpts::fixed("", id).popup(ctx)
+        }
+        .order(egui::Order::Foreground),
         |ui| {
             ui.set_width(body_w);
-            add_contents(ui, ModalPopupLayout { bounds, margin });
+            add_contents(ui, PromptLayout { bounds, margin });
         },
     );
 }
@@ -262,7 +265,7 @@ pub(crate) struct FloaterOpts<'a> {
     /// When true, [`consume_escape`] after the body clears `*open`.
     pub(crate) escape_closes: bool,
     /// Dim everything under the window and take its clicks and keyboard
-    /// focus until the window goes away ([`FloaterOpts::modal`]).
+    /// focus until the window goes away ([`show_prompt`]).
     pub(crate) modal: bool,
 }
 
@@ -320,36 +323,11 @@ impl<'a> FloaterOpts<'a> {
         }
     }
 
-    /// [`Self::fixed`] [`Self::modal`] prompt in the foreground — key /
-    /// hotkey record and (with a close control) [`Self::confirm`]. Nothing
-    /// under it takes input until the caller stops showing it.
-    pub(crate) fn prompt(title: &str) -> Self {
-        Self::fixed(title, egui::Id::new(("sqyre_prompt", title)))
-            .modal()
-            .order(egui::Order::Foreground)
-    }
-
-    /// [`Self::prompt`] for delete/overwrite/replace confirms. The titlebar
-    /// close clears `*open`; callers treat that like an explicit Cancel.
-    pub(crate) fn confirm(title: &str, open: &'a mut bool) -> Self {
-        let mut opts = Self::prompt(title);
-        opts.open = Some(open);
-        opts
-    }
-
     /// Popup-style floater: no title bar, popup frame.
     pub(crate) fn popup(self, ctx: &egui::Context) -> Self {
         let mut opts = self.title_bar(false);
         opts.frame = Some(crate::theme::popup_frame_ctx(ctx));
         opts
-    }
-
-    /// Block the rest of the window until this one closes: a dimmed backdrop
-    /// takes clicks, and keyboard focus stays inside ([`modal_open`] lets
-    /// shell shortcuts wait too). Confirms and [`show_modal_popup`] use it.
-    pub(crate) fn modal(mut self) -> Self {
-        self.modal = true;
-        self
     }
 
     pub(crate) fn title_bar(mut self, title_bar: bool) -> Self {
@@ -522,8 +500,8 @@ fn modal_backdrop(ctx: &egui::Context, id: egui::Id) {
         });
 }
 
-/// A modal floater ([`FloaterOpts::modal`]) was open last frame: shell
-/// shortcuts wait until it closes.
+/// A [`show_prompt`] was open last frame: shell shortcuts wait until it
+/// closes.
 pub fn modal_open(ctx: &egui::Context) -> bool {
     ctx.memory(|m| m.top_modal_layer().is_some())
 }
@@ -532,37 +510,19 @@ pub fn modal_open(ctx: &egui::Context) -> bool {
 mod tests {
     use super::*;
 
-    /// Every blocking prompt — confirms, key / hotkey record and
-    /// [`show_modal_popup`] (permissions intro, run gate) — shares one modal
-    /// path: the widget under it ignores clicks and [`modal_open`] reports it.
+    /// Every blocking prompt (confirms, key / hotkey record, permissions
+    /// intro, run gate) is a [`show_prompt`]: the widget under it ignores
+    /// clicks and [`modal_open`] reports it.
     #[test]
-    fn every_modal_blocks_clicks_underneath() {
+    fn prompt_blocks_clicks_underneath() {
         type Modal = Box<dyn FnMut(&egui::Context)>;
-        let keys = sqyre_hotkeys::MacroHotkeyBridge::new();
-        let mut key_record = crate::record::key::KeyRecordUi::default();
-        key_record.open(&keys);
         let modals: Vec<(&str, Option<Modal>)> = vec![
             ("none", None),
             (
-                "confirm",
+                "prompt",
                 Some(Box::new(|ctx| {
-                    let mut open = true;
-                    show_floater(ctx, FloaterOpts::confirm("Sure?", &mut open), |ui| {
-                        ui.label("confirm body");
-                    });
-                })),
-            ),
-            (
-                "key record",
-                Some(Box::new(move |ctx| {
-                    let _ = key_record.show(ctx, &keys);
-                })),
-            ),
-            (
-                "modal popup",
-                Some(Box::new(|ctx| {
-                    show_modal_popup(ctx, egui::Id::new("popup"), |ui, _| {
-                        ui.label("popup body");
+                    show_prompt(ctx, egui::Id::new("prompt"), |ui, _| {
+                        ui.label("prompt body");
                     });
                 })),
             ),

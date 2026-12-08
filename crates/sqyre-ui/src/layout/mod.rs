@@ -17,7 +17,7 @@ mod viewport;
 pub mod window_frame;
 pub mod wrap;
 
-pub(crate) use dialogs::show_modal_popup;
+pub(crate) use dialogs::show_prompt;
 pub(crate) use dialogs::{
     dialog_constrain_rect, show_floater, FloaterOpts, FLOATER_MIN_COMPACT, FLOATER_MIN_MODAL,
     FLOATER_MIN_PALETTE, FLOATER_MIN_PICKER,

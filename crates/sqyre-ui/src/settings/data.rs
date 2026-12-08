@@ -324,11 +324,10 @@ impl SettingsUi {
     ) {
         match &confirm {
             PendingConfirm::MoveData { old_dir, new_dir } => {
-                let mut open = true;
-                crate::layout::show_floater(
+                crate::layout::show_prompt(
                     ctx,
-                    crate::layout::FloaterOpts::confirm("Move existing data?", &mut open),
-                    |ui| {
+                    egui::Id::new(("sqyre_prompt", "Move existing data?")),
+                    |ui, _| {
                         ui.label(format!(
                         "Move your current data from\n{}\nto\n{}?\n\nChoose No to start fresh at the new location (existing data is left in place).",
                         old_dir.display(),
@@ -377,18 +376,14 @@ impl SettingsUi {
                         }
                     },
                 );
-                if !open {
-                    self.confirm = None;
-                }
             }
             PendingConfirm::RestoreBackup { path } => {
-                let mut open = true;
-                crate::layout::show_floater(
+                crate::layout::show_prompt(
                     ctx,
-                    crate::layout::FloaterOpts::confirm("Import backup?", &mut open),
-                    |ui| {
+                    egui::Id::new(("sqyre_prompt", "Import backup?")),
+                    |ui, _| {
                         ui.label(format!(
-                        "Archive:\n{}\n\nOverwrite replaces all macros, settings, images, and variables with the archive.\n\nMerge keeps live-only items, prefers the archive on name conflicts, replaces settings, and merges other assets. Automatic backups in the backups folder are not removed.",
+                        "Import this backup archive?\n{}\n\nOverwrite replaces all macros, settings, images, and variables with the archive.\n\nMerge keeps live-only items, prefers the archive on name conflicts, replaces settings, and merges other assets. Automatic backups in the backups folder are not removed.",
                         path.display()
                     ));
                         // Enter → Overwrite (index 0); both are intentional verbs.
@@ -430,9 +425,6 @@ impl SettingsUi {
                         }
                     },
                 );
-                if !open {
-                    self.confirm = None;
-                }
             }
         }
     }

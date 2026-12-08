@@ -101,47 +101,42 @@ impl EditorPrompts {
             }
         };
         let mut outcome = crate::widgets::ConfirmCancel::None;
-        let mut open = true;
-        crate::layout::show_floater(
-            ctx,
-            crate::layout::FloaterOpts::confirm(title, &mut open),
-            |ui| {
-                match &confirm {
-                    PendingConfirm::Delete { label } => {
-                        ui.horizontal(|ui| {
-                            if let Some(prog) = subject.program {
-                                crate::icons::cache::paint_program_icon(ui, catalog, icons, prog);
-                            }
-                            ui.label(format!("Delete {label}? This cannot be undone."));
-                        });
-                    }
-                    PendingConfirm::Overwrite { kind, name } => {
-                        ui.label(format!(
-                            "{kind} “{name}” already exists. Overwrite / rename onto it?"
-                        ));
-                    }
-                    PendingConfirm::DeleteVariant { variant } => {
-                        ui.label(format!(
-                            "Delete icon variant “{}”? This cannot be undone.",
-                            variant_display_label(variant)
-                        ));
-                    }
-                    PendingConfirm::OverwriteVariant { variant, .. } => {
-                        ui.label(format!(
-                            "Variant “{}” already exists. Overwrite it?",
-                            variant_display_label(variant)
-                        ));
-                    }
-                    PendingConfirm::DeleteMaskImage => {
-                        let name = subject.entity.unwrap_or_default();
-                        ui.label(format!(
+        crate::layout::show_prompt(ctx, egui::Id::new(("sqyre_prompt", title)), |ui, _| {
+            match &confirm {
+                PendingConfirm::Delete { label } => {
+                    ui.horizontal(|ui| {
+                        if let Some(prog) = subject.program {
+                            crate::icons::cache::paint_program_icon(ui, catalog, icons, prog);
+                        }
+                        ui.label(format!("Delete {label}? This cannot be undone."));
+                    });
+                }
+                PendingConfirm::Overwrite { kind, name } => {
+                    ui.label(format!(
+                        "{kind} “{name}” already exists. Overwrite / rename onto it?"
+                    ));
+                }
+                PendingConfirm::DeleteVariant { variant } => {
+                    ui.label(format!(
+                        "Delete icon variant “{}”? This cannot be undone.",
+                        variant_display_label(variant)
+                    ));
+                }
+                PendingConfirm::OverwriteVariant { variant, .. } => {
+                    ui.label(format!(
+                        "Variant “{}” already exists. Overwrite it?",
+                        variant_display_label(variant)
+                    ));
+                }
+                PendingConfirm::DeleteMaskImage => {
+                    let name = subject.entity.unwrap_or_default();
+                    ui.label(format!(
                         "Remove the mask image for “{name}”? Searches fall back to the shape settings. This cannot be undone."
                     ));
-                    }
                 }
-                outcome = crate::widgets::confirm_cancel_row(ui, confirm_label, true);
-            },
-        );
+            }
+            outcome = crate::widgets::confirm_cancel_row(ui, confirm_label, true);
+        });
         match outcome {
             crate::widgets::ConfirmCancel::Confirm => {
                 self.confirm = None;
@@ -151,12 +146,7 @@ impl EditorPrompts {
                 self.confirm = None;
                 None
             }
-            crate::widgets::ConfirmCancel::None => {
-                if !open {
-                    self.confirm = None;
-                }
-                None
-            }
+            crate::widgets::ConfirmCancel::None => None,
         }
     }
 
@@ -170,12 +160,11 @@ impl EditorPrompts {
         };
         let mut submit = false;
         let mut cancel = false;
-        let mut open = true;
-        crate::layout::show_floater(
+        crate::layout::show_prompt(
             ctx,
-            crate::layout::FloaterOpts::confirm("Add Icon Variant", &mut open),
-            |ui| {
-                ui.label("Variant name");
+            egui::Id::new(("sqyre_prompt", "Add Icon Variant")),
+            |ui, _| {
+                ui.label("New icon variant name");
                 let name_w = crate::widgets::name_edit_width(ui, &self.variant_name_draft, "");
                 ui.add(
                     crate::widgets::TextEdit::singleline(&mut self.variant_name_draft)
@@ -188,7 +177,7 @@ impl EditorPrompts {
                 }
             },
         );
-        if !open || cancel || submit {
+        if cancel || submit {
             let name = self.variant_name_draft.trim().to_string();
             self.variant_prompt = None;
             self.variant_name_draft.clear();

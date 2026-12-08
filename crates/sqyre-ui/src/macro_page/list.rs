@@ -360,11 +360,10 @@ impl MacroListPanel {
         }
 
         if let Some(name) = self.pending_delete.clone() {
-            let mut open = true;
-            crate::layout::show_floater(
+            crate::layout::show_prompt(
                 ui.ctx(),
-                crate::layout::FloaterOpts::confirm("Delete Macro", &mut open),
-                |ui| {
+                egui::Id::new(("sqyre_prompt", "Delete Macro")),
+                |ui, _| {
                     ui.label(format!("Delete macro \"{name}\"?"));
                     match crate::widgets::confirm_cancel_row(ui, "Delete", true) {
                         crate::widgets::ConfirmCancel::Cancel => {
@@ -378,9 +377,6 @@ impl MacroListPanel {
                     }
                 },
             );
-            if !open {
-                self.pending_delete = None;
-            }
         }
         intents
     }

@@ -276,7 +276,7 @@ pub fn show_intro(
     waiting: bool,
 ) -> bool {
     let mut confirmed = false;
-    crate::layout::show_modal_popup(ctx, egui::Id::new(INTRO_ID), |ui, layout| {
+    crate::layout::show_prompt(ctx, egui::Id::new(INTRO_ID), |ui, layout| {
         ui.label(RichText::new("Before you start").strong().heading());
         ui.label(
             RichText::new(
