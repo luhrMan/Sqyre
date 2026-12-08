@@ -33,6 +33,8 @@
   `Test: crates/sqyre-ui/src/settings/mod.rs::image_search_matches_macros_not_general`
 - the one where the query is “borderless” / “title bar” → OS title bar setting matches  
   `Test: crates/sqyre-ui/src/settings/mod.rs::borderless_matches_os_title_bar_setting`
+- the one where the query is “advanced” → every Advanced knob shows and no ordinary row does  
+  `Test: crates/sqyre-ui/src/settings/mod.rs::advanced_query_finds_advanced_knobs_only`
 
 
 ## Out of scope
