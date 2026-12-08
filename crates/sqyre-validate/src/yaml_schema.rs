@@ -410,6 +410,37 @@ extra: true
     }
 
     #[test]
+    fn every_action_fixture_passes_the_schema() {
+        let yaml = include_str!("../../sqyre-serialize/tests/fixtures/every_action.yaml");
+        let report = report_macro_yaml(yaml);
+        let schema: Vec<_> = report
+            .errors
+            .iter()
+            .filter(|e| e.layer != YamlValidateLayer::Semantic)
+            .collect();
+        assert!(schema.is_empty(), "{schema:?}");
+    }
+
+    #[test]
+    fn rejects_out_of_range_number_in_the_schema_layer() {
+        let doc = |blur: i32| {
+            format!(
+                "name: n\nroot:\n  type: loop\n  name: root\n  subactions:\n    \
+                 - type: imagesearch\n      name: img\n      blur: {blur}\n"
+            )
+        };
+        let schema_errors = |blur| {
+            report_macro_yaml(&doc(blur))
+                .errors
+                .into_iter()
+                .filter(|e| e.layer == YamlValidateLayer::Schema)
+                .count()
+        };
+        assert_eq!(schema_errors(50), 0);
+        assert_eq!(schema_errors(500), 1);
+    }
+
+    #[test]
     fn rejects_unknown_action_field() {
         let yaml = r#"
 name: bad

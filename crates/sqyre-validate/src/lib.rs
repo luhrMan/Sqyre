@@ -10,8 +10,8 @@ pub use yaml_schema::{
 
 use sqyre_domain::{
     collect_known_variable_names, evaluate_expression, parse_hex_color, Action, ActionKind,
-    ActionType, ConditionBlock, ConditionClause, CoordinateRef, Macro, NavChords, ResolveError,
-    ScalarValue, VariableStore, WaitMode,
+    ActionType, Bounded, ConditionBlock, ConditionClause, CoordinateRef, Macro, NavChords,
+    ResolveError, ScalarValue, VariableStore, WaitMode,
 };
 use thiserror::Error;
 
@@ -34,76 +34,12 @@ pub enum ValidateError {
     Message(String),
 }
 
-/// A number field whose allowed range is fixed by `sqyre_domain` constants —
-/// the same range the editor clamps to.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Bounded {
-    Blur,
-    MatchScalePercent,
-    MatchTolerance,
-    ColorTolerance,
-    OcrThreshold,
-    OcrResize,
-    TypeDelay,
-    SmoothDelay,
-    WaitInterval,
-}
-
-impl Bounded {
-    pub fn name(self) -> &'static str {
-        match self {
-            Self::Blur => "blur",
-            Self::MatchScalePercent => "match scale percent",
-            Self::MatchTolerance => "tolerance",
-            Self::ColorTolerance => "color tolerance",
-            Self::OcrThreshold => "min threshold",
-            Self::OcrResize => "resize",
-            Self::TypeDelay => "delay (ms)",
-            Self::SmoothDelay => "smooth delay (ms)",
-            Self::WaitInterval => "wait interval (ms)",
-        }
-    }
-
-    pub fn min(self) -> f64 {
-        self.range().0
-    }
-
-    pub fn max(self) -> f64 {
-        self.range().1
-    }
-
-    fn range(self) -> (f64, f64) {
-        use sqyre_domain as d;
-        match self {
-            Self::Blur => (d::MIN_MATCH_BLUR.into(), d::MAX_MATCH_BLUR.into()),
-            Self::MatchScalePercent => (
-                d::MIN_MATCH_SCALE_PERCENT.into(),
-                d::MAX_MATCH_SCALE_PERCENT.into(),
-            ),
-            Self::MatchTolerance => (d::MIN_MATCH_TOLERANCE, d::MAX_NORMED_MATCH_TOLERANCE),
-            Self::ColorTolerance => (d::MIN_COLOR_TOLERANCE.into(), d::MAX_COLOR_TOLERANCE.into()),
-            Self::OcrThreshold => (d::MIN_OCR_THRESHOLD.into(), d::MAX_OCR_THRESHOLD.into()),
-            Self::OcrResize => (d::MIN_OCR_RESIZE, d::MAX_OCR_RESIZE),
-            Self::TypeDelay => (d::MIN_TYPE_DELAY_MS.into(), d::MAX_TYPE_DELAY_MS.into()),
-            Self::SmoothDelay => (d::MIN_SMOOTH_DELAY_MS.into(), d::MAX_SMOOTH_DELAY_MS.into()),
-            Self::WaitInterval => (
-                d::MIN_DETECTION_INTERVAL_MS.into(),
-                d::MAX_DETECTION_INTERVAL_MS.into(),
-            ),
-        }
-    }
-
-    /// `Err(OutOfRange)` unless `value` lies in this field's range (NaN is out).
-    fn check(self, action: ActionType, value: impl Into<f64>) -> Result<()> {
-        let v = value.into();
-        if (self.min()..=self.max()).contains(&v) {
-            Ok(())
-        } else {
-            Err(ValidateError::OutOfRange {
-                action,
-                field: self,
-            })
-        }
+/// `Err(OutOfRange)` unless `value` lies in `field`'s range (NaN is out).
+fn check_bounded(field: Bounded, action: ActionType, value: impl Into<f64>) -> Result<()> {
+    if field.contains(value.into()) {
+        Ok(())
+    } else {
+        Err(ValidateError::OutOfRange { action, field })
     }
 }
 
@@ -723,9 +659,17 @@ fn validate_action_with(
         }
         ActionKind::ImageSearch(d) => {
             validate_wait_config("image search", ActionType::ImageSearch, &d.detection.wait)?;
-            Bounded::Blur.check(ActionType::ImageSearch, d.blur)?;
-            Bounded::MatchScalePercent.check(ActionType::ImageSearch, d.match_scale_percent)?;
-            Bounded::MatchTolerance.check(ActionType::ImageSearch, d.tolerance)?;
+            check_bounded(Bounded::Blur, ActionType::ImageSearch, d.blur)?;
+            check_bounded(
+                Bounded::MatchScalePercent,
+                ActionType::ImageSearch,
+                d.match_scale_percent,
+            )?;
+            check_bounded(
+                Bounded::MatchTolerance,
+                ActionType::ImageSearch,
+                d.tolerance,
+            )?;
             if mode == ActionValidationMode::Complete {
                 let mut issues = Vec::new();
                 if d.search_area.is_empty() {
@@ -752,14 +696,18 @@ fn validate_action_with(
             if mode == ActionValidationMode::Complete {
                 require_search_area("ocr", &d.search_area)?;
             }
-            Bounded::Blur.check(ActionType::Ocr, d.blur)?;
-            Bounded::OcrThreshold.check(ActionType::Ocr, d.min_threshold)?;
-            Bounded::OcrResize.check(ActionType::Ocr, d.resize)?;
+            check_bounded(Bounded::Blur, ActionType::Ocr, d.blur)?;
+            check_bounded(Bounded::OcrThreshold, ActionType::Ocr, d.min_threshold)?;
+            check_bounded(Bounded::OcrResize, ActionType::Ocr, d.resize)?;
         }
         ActionKind::FindPixel(d) => {
             validate_target_color("find pixel", &d.target_color)?;
             validate_wait_config("find pixel", ActionType::FindPixel, &d.detection.wait)?;
-            Bounded::ColorTolerance.check(ActionType::FindPixel, d.color_tolerance)?;
+            check_bounded(
+                Bounded::ColorTolerance,
+                ActionType::FindPixel,
+                d.color_tolerance,
+            )?;
             if mode == ActionValidationMode::Complete {
                 require_search_area("find pixel", &d.search_area)?;
             }
@@ -831,7 +779,7 @@ fn validate_action_with(
             ..
         } => {
             validate_coordinate_ref("move", "point", point)?;
-            Bounded::SmoothDelay.check(ActionType::Move, *smooth_delay_ms)?;
+            check_bounded(Bounded::SmoothDelay, ActionType::Move, *smooth_delay_ms)?;
         }
         ActionKind::Click { .. } => {}
         ActionKind::Key { key, .. } => {
@@ -842,7 +790,7 @@ fn validate_action_with(
             }
         }
         ActionKind::Type { delay_ms, .. } => {
-            Bounded::TypeDelay.check(ActionType::Type, *delay_ms)?;
+            check_bounded(Bounded::TypeDelay, ActionType::Type, *delay_ms)?;
         }
         ActionKind::SetVariable { assignments } => {
             if assignments.is_empty() {
@@ -929,7 +877,11 @@ fn validate_wait_config(
             "{label}: wait modes require a positive timeout (seconds)"
         )));
     }
-    Bounded::WaitInterval.check(action, wait.wait_til_found_interval_ms)
+    check_bounded(
+        Bounded::WaitInterval,
+        action,
+        wait.wait_til_found_interval_ms,
+    )
 }
 
 /// Recursively validate `action` and every descendant via then/else children.

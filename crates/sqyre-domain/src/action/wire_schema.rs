@@ -9,6 +9,7 @@ use super::model::{
     RepeatMode, WaitMode,
 };
 use crate::variables::VariableType;
+use crate::{Bounded, OcrMatchMode};
 use serde_json::{json, Map, Value as JsonValue};
 
 /// How a YAML field is typed for schema / autocomplete.
@@ -17,6 +18,8 @@ pub enum WireFieldKind {
     String,
     Bool,
     Number,
+    /// Number limited to a [`Bounded`] field's range.
+    Bounded(Bounded),
     /// Untagged scalar: null | bool | number | string.
     Scalar,
     /// Coordinate / entity string ref.
@@ -139,6 +142,7 @@ const VARIABLE_DECL_FIELDS: &[WireField] = &[
 ];
 
 const MATCH_MODE_VALUES: &[&str] = &["all", "any"];
+const OCR_MATCH_MODE_VALUES: &[&str] = &["exact", "contains", "fragment", "regex"];
 const REPEAT_MODE_VALUES: &[&str] = &[
     "once",
     "waituntilfound",
@@ -236,7 +240,7 @@ macro_rules! detection_fields {
             $($f,)*
             f!("repeatmode", WireFieldKind::Enum(REPEAT_MODE_VALUES)),
             f!("waittilfoundseconds", WireFieldKind::Number),
-            f!("waittilfoundintervalms", WireFieldKind::Number),
+            f!("waittilfoundintervalms", WireFieldKind::Bounded(Bounded::WaitInterval)),
             f!("maxiterations", WireFieldKind::Number),
             f!("outputxvariable", WireFieldKind::String),
             f!("outputyvariable", WireFieldKind::String),
@@ -254,8 +258,12 @@ const IMAGE_SEARCH_FIELDS: &[WireField] = detection_fields![
     f!("targets", WireFieldKind::StringList),
     f!("targettags", WireFieldKind::StringList),
     f!("searcharea", WireFieldKind::CoordRef),
-    f!("tolerance", WireFieldKind::Number),
-    f!("blur", WireFieldKind::Number),
+    f!("tolerance", WireFieldKind::Bounded(Bounded::MatchTolerance)),
+    f!("blur", WireFieldKind::Bounded(Bounded::Blur)),
+    f!(
+        "matchscalepercent",
+        WireFieldKind::Bounded(Bounded::MatchScalePercent)
+    ),
     f!("matchmethod", WireFieldKind::Enum(MATCH_METHOD_VALUES)),
     f!("planeflip", WireFieldKind::Enum(PLANE_FLIP_VALUES)),
     f!("sortby", WireFieldKind::Enum(ITEM_SORT_BY_VALUES)),
@@ -268,9 +276,14 @@ const OCR_FIELDS: &[WireField] = detection_fields![
     f!("target", WireFieldKind::String),
     f!("searcharea", WireFieldKind::CoordRef),
     f!("outputvariable", WireFieldKind::String),
-    f!("blur", WireFieldKind::Number),
-    f!("minthreshold", WireFieldKind::Number),
-    f!("resize", WireFieldKind::Number),
+    f!("matchmode", WireFieldKind::Enum(OCR_MATCH_MODE_VALUES)),
+    f!("casesensitive", WireFieldKind::Bool),
+    f!("blur", WireFieldKind::Bounded(Bounded::Blur)),
+    f!(
+        "minthreshold",
+        WireFieldKind::Bounded(Bounded::OcrThreshold)
+    ),
+    f!("resize", WireFieldKind::Bounded(Bounded::OcrResize)),
     f!("grayscale", WireFieldKind::Bool),
     f!("thresholdotsu", WireFieldKind::Bool),
     f!("thresholdinvert", WireFieldKind::Bool),
@@ -280,7 +293,10 @@ const FIND_PIXEL_FIELDS: &[WireField] = detection_fields![
     f!("name", WireFieldKind::String),
     f!("searcharea", WireFieldKind::CoordRef),
     f!("targetcolor", WireFieldKind::String),
-    f!("colortolerance", WireFieldKind::Number),
+    f!(
+        "colortolerance",
+        WireFieldKind::Bounded(Bounded::ColorTolerance)
+    ),
 ];
 
 const FOREACH_ROW_FIELDS: &[WireField] = &[
@@ -331,7 +347,10 @@ const MOVE_FIELDS: &[WireField] = &[
     f!("smooth", WireFieldKind::Bool),
     f!("smoothlow", WireFieldKind::Number),
     f!("smoothhigh", WireFieldKind::Number),
-    f!("smoothdelayms", WireFieldKind::Number),
+    f!(
+        "smoothdelayms",
+        WireFieldKind::Bounded(Bounded::SmoothDelay)
+    ),
 ];
 
 const CLICK_FIELDS: &[WireField] = &[
@@ -346,7 +365,7 @@ const KEY_FIELDS: &[WireField] = &[
 
 const TYPE_FIELDS: &[WireField] = &[
     f!("text", WireFieldKind::String),
-    f!("delayms", WireFieldKind::Number),
+    f!("delayms", WireFieldKind::Bounded(Bounded::TypeDelay)),
 ];
 
 const SET_VARIABLE_FIELDS: &[WireField] = &[f!(
@@ -419,6 +438,12 @@ const MACRO_FIELDS: &[WireField] = &[
     f!("hotkey_trigger", WireFieldKind::Enum(HOTKEY_TRIGGER_VALUES)),
     f!("tags", WireFieldKind::StringList),
     f!("variables", WireFieldKind::ObjectList, VARIABLE_DECL_FIELDS),
+];
+
+/// Fields every action may carry beside its type-specific ones.
+const ACTION_COMMON_FIELDS: &[WireField] = &[
+    f!("disabled", WireFieldKind::Bool),
+    f!("elseenabled", WireFieldKind::Bool),
 ];
 
 /// Descriptors for every wire action type (same order as [`crate::ActionType::ALL`]).
@@ -531,6 +556,7 @@ pub fn enum_values_for_field(field: &str) -> Option<&'static [&'static str]> {
         "state" => Some(PRESS_STATE_VALUES),
         "mode" => Some(LOOP_JUMP_VALUES),
         "matchmethod" => Some(MATCH_METHOD_VALUES),
+        "matchmode" => Some(OCR_MATCH_MODE_VALUES),
         "planeflip" => Some(PLANE_FLIP_VALUES),
         "sortby" => Some(ITEM_SORT_BY_VALUES),
         "sortthen" => Some(ITEM_SORT_THEN_VALUES),
@@ -572,6 +598,11 @@ fn field_schema(field: &WireField) -> JsonValue {
         }),
         WireFieldKind::Bool => json!({ "type": "boolean" }),
         WireFieldKind::Number => json!({ "type": ["number", "integer"] }),
+        WireFieldKind::Bounded(b) => json!({
+            "type": ["number", "integer"],
+            "minimum": b.min(),
+            "maximum": b.max()
+        }),
         WireFieldKind::Scalar => scalar_schema(),
         WireFieldKind::StringList => json!({
             "type": "array",
@@ -616,7 +647,7 @@ fn action_variant_schema(desc: &ActionWireDesc) -> JsonValue {
     let mut props = Map::new();
     props.insert("type".into(), json!({ "const": desc.type_key }));
     let mut required = vec![JsonValue::String("type".into())];
-    for f in desc.fields {
+    for f in ACTION_COMMON_FIELDS.iter().chain(desc.fields) {
         props.insert(f.key.to_string(), field_schema(f));
         if f.required {
             required.push(JsonValue::String(f.key.to_string()));
@@ -707,6 +738,11 @@ pub fn assert_enum_tables_match_domain() {
     for v in MouseButton::ALL {
         assert!(MOUSE_BUTTON_VALUES.contains(&v.as_str()));
     }
+    assert_eq!(
+        OCR_MATCH_MODE_VALUES,
+        OcrMatchMode::ALL.map(OcrMatchMode::label).as_slice(),
+        "OcrMatchMode drift"
+    );
     assert_eq!(PRESS_STATE_VALUES, &["up", "down", "tap"]);
     assert_eq!(PressState::Up.as_str(), "up");
     assert_eq!(PressState::Down.as_str(), "down");
@@ -785,6 +821,18 @@ mod tests {
         }
         assert_eq!(schema["additionalProperties"], false);
         assert_enum_tables_match_domain();
+    }
+
+    /// Every bounded number is advertised with its range somewhere in the schema.
+    #[test]
+    fn every_bounded_field_appears_in_the_schema() {
+        for b in Bounded::ALL {
+            let used = ACTION_WIRE_DESCS
+                .iter()
+                .flat_map(|d| d.fields)
+                .any(|f| f.kind == WireFieldKind::Bounded(*b));
+            assert!(used, "{b:?} has no wire field");
+        }
     }
 
     #[test]
