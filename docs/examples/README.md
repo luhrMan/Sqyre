@@ -36,7 +36,6 @@ Rules may stand without examples when the constraint is obvious. Every **Example
 | Layout spacing uses relationship roles | [ui/spacing-roles.md](ui/spacing-roles.md) |
 | Section headers, separators and cards | [ui/section-layout.md](ui/section-layout.md) |
 | Search-area cell pick adds and removes rectangles | [ui/collection-cell-pick.md](ui/collection-cell-pick.md) |
-| Layout chrome write-back | [ui/persisted-ui.md](ui/persisted-ui.md) |
 | Main header macro identity and shell-control separation | [ui/main-header.md](ui/main-header.md) |
 | App shell push panels (Main / DE / Settings) | [ui/app-shell.md](ui/app-shell.md) |
 
@@ -49,7 +48,7 @@ Rules may stand without examples when the constraint is obvious. Every **Example
 | Progressive disclosure (Advanced) | [ui/progressive-disclosure.md](ui/progressive-disclosure.md) |
 | Icon chrome + AccessKit names | [ui/icon-chrome.md](ui/icon-chrome.md) |
 | Running program icon and folder | [ui/running-program.md](ui/running-program.md) |
-| Preference settings save / nav / search | [ui/settings-preferences.md](ui/settings-preferences.md) |
+| Preferences + layout chrome save / nav / search | [ui/settings-preferences.md](ui/settings-preferences.md) |
 | Variable-ref fields, autocomplete, pills | [ui/var-ref-fields.md](ui/var-ref-fields.md) |
 | Confirms: delete / overwrite / migrate / restore + Delete-key hygiene | [ui/confirms.md](ui/confirms.md) |
 | Action row menu: Else and Disable | [ui/action-row-menu.md](ui/action-row-menu.md) |

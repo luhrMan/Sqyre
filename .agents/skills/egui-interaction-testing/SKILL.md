@@ -23,7 +23,7 @@ description: >-
 | 2b — cell strokes | [`spacing-roles.md`](../../../docs/examples/ui/spacing-roles.md) |
 | 3 — popups that must stay open | [`nested-popups.md`](../../../docs/examples/ui/nested-popups.md) |
 | 4 — keyboard / focus (layer ownership, search focus on open) | [`keyboard-focus.md`](../../../docs/examples/ui/keyboard-focus.md) |
-| 5 — persisted layout chrome | [`persisted-ui.md`](../../../docs/examples/ui/persisted-ui.md) |
+| 5 — persisted layout chrome | [`settings-preferences.md`](../../../docs/examples/ui/settings-preferences.md) |
 | 5b — preference settings UX | [`settings-preferences.md`](../../../docs/examples/ui/settings-preferences.md) |
 
 ## Where tests live

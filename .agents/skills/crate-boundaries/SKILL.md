@@ -20,7 +20,7 @@ The universal invariants live in [`crates/AGENTS.md`](../../../crates/AGENTS.md)
 ## Catalog and settings
 
 - Mutate `ProgramCatalog` only in `sqyre-persist` and tests. UI takes a narrow read view or snapshot; do not thread the whole catalog into paint, tooltips, or palettes unless mutation is required.
-- Partition runtime preferences and UI layout chrome by owner. Defaults live on the partition that owns them; see [`persisted-ui.md`](../../../docs/examples/ui/persisted-ui.md).
+- Partition runtime preferences and UI layout chrome by owner. Defaults live on the partition that owns them; see [`settings-preferences.md`](../../../docs/examples/ui/settings-preferences.md).
 
 ## Hub extraction inventory
 

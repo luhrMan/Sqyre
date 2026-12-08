@@ -7,7 +7,7 @@ One shared push-panel shell (top toolbar, collapsible left nav, middle, collapsi
 ## Rules
 
 - Left and right sides are egui push panels; collapsing a side grows the middle; left/right share one `app_shell::show_side`.
-- Left and right are symmetric `egui::Panel::left/right(...).default_size(SIDE_DEFAULT_W).resizable(true).min_size(MIN_SIDE_FRAC).max_size(MAX_SIDE_FRAC).show_collapsible(...)`. `MIN_SIDE_FRAC`=0.15 / `MAX_SIDE_FRAC`=0.35 clamp panel width to 15%..35% of total available width (sqyre-lite); egui persists resize inside the parent; no app-level persisted width fraction; no `left_frac`, `app_shell_left_frac`, `main_right_split`, `data_editor_right_split`.
+- Left and right are symmetric `egui::Panel::left/right(...).default_size(SIDE_DEFAULT_W).resizable(true).min_size(MIN_SIDE_FRAC).max_size(MAX_SIDE_FRAC).show_collapsible(...)`. `MIN_SIDE_FRAC`=0.15 / `MAX_SIDE_FRAC`=0.35 clamp panel width to 15%..35% of total available width (sqyre-lite); egui persists resize inside the parent; no app-level persisted width fraction; no `left_frac`, `app_shell_left_frac`, `main_right_split`, `data_editor_right_split`, and no realigning `PanelState` to a saved fraction. The shell persists only `app_shell_left_open` / `app_shell_right_open`, on toggle.
   `Test: crates/sqyre-ui/src/layout/shell.rs::side_panel_width_clamps_to_max_frac_of_total`
   `Test: crates/sqyre-ui/src/layout/shell.rs::side_frac_limits_are_15_percent_to_35_percent`
 - A side panel's content shrinks with it: dragging a panel narrower re-lays its search row and list rows at the new width (labels elide, trailing counts stay inside the panel) instead of clipping the wider layout.
@@ -111,4 +111,4 @@ One shared push-panel shell (top toolbar, collapsible left nav, middle, collapsi
 - Command palette ranking (see [command-palette.md](command-palette.md))
 - Variables layout inside its view (see [variables-panel.md](variables-panel.md))
 - Header name/tag layout (see [main-header.md](main-header.md))
-- Layout-chrome persistence mechanics (see [persisted-ui.md](persisted-ui.md))
+- When persisted state is written (see [settings-preferences.md](settings-preferences.md))

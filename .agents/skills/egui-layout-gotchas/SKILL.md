@@ -22,7 +22,7 @@ Behavioral contracts live in Example Maps—do not restate scenarios here. Befor
 | Spacing relationship roles | [`docs/examples/ui/spacing-roles.md`](../../../docs/examples/ui/spacing-roles.md) |
 | Section headers, separators, cards | [`docs/examples/ui/section-layout.md`](../../../docs/examples/ui/section-layout.md) |
 | Collection cell pick | [`docs/examples/ui/collection-cell-pick.md`](../../../docs/examples/ui/collection-cell-pick.md) |
-| Layout chrome persistence | [`docs/examples/ui/persisted-ui.md`](../../../docs/examples/ui/persisted-ui.md) |
+| Layout chrome persistence | [`docs/examples/ui/settings-preferences.md`](../../../docs/examples/ui/settings-preferences.md) |
 | Preference settings UX | [`docs/examples/ui/settings-preferences.md`](../../../docs/examples/ui/settings-preferences.md) |
 
 Index: [`docs/examples/README.md`](../../../docs/examples/README.md). Headless test cookbook: `egui-interaction-testing`.
