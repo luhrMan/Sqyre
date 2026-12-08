@@ -7,13 +7,12 @@ Macro-action, hotkey-chord, single-key, and screen-click capture each own their 
 ## Rules
 
 - Macro-action (`MacroRecordBridge` / `MacroRecordUi`): Esc **stops** capture. Esc is absent from the event list and from the review actions. Hotkeys stay suspended while capture is armed; Esc finish and Cancel both resume.
-- Hotkey chord (`HotkeyRecordUi`): Esc dismisses **only when no keys are held**. A held Esc joins the chord. Cancel (the button) dismisses while keys are held. Suspend lasts from open through `WaitingRelease` until the chord is released or Cancel.
-- Single-key (`KeyRecordUi`): Esc **is recordable**. Cancel is button-only (`dismiss_row(..., false)`). Suspend lasts through `WaitingRelease` until that key is released or Cancel; Cancel saves nothing.
+- Key and hotkey record are one prompt (`ChordRecordUi`; `ChordRecordTarget::Key` records one key). It shows the chord last pressed — the keys down when a key last went down; for `Key`, only that newest key — and releasing keys keeps it. **Save** records it (disabled until something was pressed); **Cancel** saves nothing. Every key, Esc and Enter included, is recordable: only the buttons act. Suspend lasts from open until Cancel, or after Save until the chord is released (`WaitingRelease`).
 - Screen-click (`ScreenClickBridge`): Esc cancels the armed session (point, color, or search area) and yields no result. With `hide_app_during_recording`, the main window may hide while screen-click or macro-action capture is armed; `recording_suppresses_shell` then skips normal shell input. The overlay/grab owns the click (`set_grab_owns_input` also blocks hook clicks).
-- Global shell shortcuts stay off while `hotkey_record`, `key_record`, or `macro_record` is open: command palette (Ctrl+K), zoom, tree clipboard / add-action chords (`handle_shortcuts`), and Delete on the macro tree (`tree_owns_delete`).
+- Global shell shortcuts stay off while `chord_record` or `macro_record` is open: command palette (Ctrl+K), zoom, tree clipboard / add-action chords (`handle_shortcuts`), and Delete on the macro tree (`tree_owns_delete`).
 - Overlay macro buttons are cleared and the quick-access fan snaps shut while `screen_click` or `macro_record_bridge` is armed.
-- Key and hotkey dialogs share one flow (`sqyre_ui::record::chord::ChordRecord`: suspend, modal prompt, Cancel, wait for release) and block the window while open.
-  `Test: crates/sqyre-ui/src/layout/dialogs.rs::every_modal_blocks_clicks_underneath`
+- The record prompt is a `show_prompt`: no title bar, and it blocks the window while open.
+  `Test: crates/sqyre-ui/src/layout/dialogs.rs::prompt_blocks_clicks_underneath`
 
 ## Examples
 
@@ -23,18 +22,16 @@ Macro-action, hotkey-chord, single-key, and screen-click capture each own their 
   `Test: crates/sqyre-ui/src/record/macro_record/mod.rs::macro_record_esc_finishes_resumes_and_omits_esc`
 - the one where macro-action capture is cancelled → hotkeys resume, the UI closes, and no events remain  
   `Test: crates/sqyre-ui/src/record/macro_record/mod.rs::macro_record_cancel_resumes_hotkeys`
-- the one where the hotkey dialog is open with an empty chord and Esc is pressed → the dialog closes and hotkeys resume  
-  `Test: crates/sqyre-ui/src/record/hotkey.rs::esc_with_empty_chord_dismisses_and_resumes`
-- the one where Esc is held in the hotkey dialog → Esc joins the chord (`esc`) and a further Escape press does not dismiss  
-  `Test: crates/sqyre-ui/src/record/hotkey.rs::esc_held_joins_chord_without_dismiss`
-- the one where a chord is held and Cancel is clicked → the dialog closes and hotkeys resume  
-  `Test: crates/sqyre-ui/src/record/hotkey.rs::cancel_while_chord_held_dismisses_and_resumes`
-- the one where hotkey record is in WaitingRelease with `a` still down → hotkeys stay suspended until `a` is released  
-  `Test: crates/sqyre-ui/src/record/hotkey.rs::waiting_release_stays_suspended_until_release`
-- the one where single-key record sees Esc → the saved key is `esc`, Escape does not dismiss, and hotkeys resume only after release  
-  `Test: crates/sqyre-ui/src/record/key.rs::esc_is_recorded_and_release_resumes`
-- the one where single-key record is waiting and Escape is pressed, then Cancel → nothing is saved and hotkeys resume  
-  `Test: crates/sqyre-ui/src/record/key.rs::escape_key_does_not_dismiss_cancel_does`
+- the one where ctrl then ctrl+a are held and released → the prompt keeps ctrl+a; Save returns it and hotkeys resume  
+  `Test: crates/sqyre-ui/src/record/chord.rs::released_chord_is_kept_until_save`
+- the one where Esc is pressed in the record prompt → it stays open and records `esc`; Cancel saves nothing and hotkeys resume  
+  `Test: crates/sqyre-ui/src/record/chord.rs::esc_is_recorded_and_cancel_dismisses`
+- the one where single-key record sees `a` then `b` held → only `b` is saved  
+  `Test: crates/sqyre-ui/src/record/chord.rs::key_target_keeps_the_newest_key`
+- the one where nothing was pressed → Save does nothing  
+  `Test: crates/sqyre-ui/src/record/chord.rs::save_waits_for_a_key`
+- the one where Save is clicked with `a` still down → hotkeys stay suspended until `a` is released  
+  `Test: crates/sqyre-ui/src/record/chord.rs::saved_chord_waits_for_release`
 - the one where screen-click is armed (point, color, or search area) and Esc is pressed → the session cancels with no point, color, or area  
   `Test: crates/sqyre-hotkeys/src/screen_click.rs::esc_cancels_armed_session`
 - the one where hide-during-recording is on and screen-click or macro-action capture is armed → the main window hides and the shell suppresses normal input; disarm shows it again; the setting off leaves the window up  
@@ -62,4 +59,4 @@ Macro-action, hotkey-chord, single-key, and screen-click capture each own their 
 
 ## Implementation note (not acceptance criteria)
 
-Shared modal: `sqyre_ui::record::chord::ChordRecord::show_with` on `FloaterOpts::prompt`, `sqyre_ui::widgets::dismiss_row`. Shell gate: `ui_overlays::handle_shortcuts` and `tree_owns_delete`. Window hide: `update_recording_visibility` (`hide_app_during_recording`) and `recording_suppresses_shell` (early return in `SqyreApp::ui` while hidden and still armed). Overlay gate: `sync_macro_overlay` syncs an empty button list when `screen_click` or `macro_record_bridge` is armed. Grab ownership: `ScreenClickBridge::set_grab_owns_input` / `block_hook_clicks`, polled from `RecordingOverlay`. Capture overlay chrome: `overlay_chrome` (`HAIRLINE`, `PANEL_CORNER`, underlay) is shared by the Android loupe bar and the recording coords HUD; loupe side/zoom and HUD flip hysteresis stay surface policy.
+Shared modal: `sqyre_ui::record::chord::ChordRecordUi` on `layout::show_prompt`, `sqyre_ui::widgets::confirm_cancel_buttons`. Shell gate: `ui_overlays::handle_shortcuts` and `tree_owns_delete`. Window hide: `update_recording_visibility` (`hide_app_during_recording`) and `recording_suppresses_shell` (early return in `SqyreApp::ui` while hidden and still armed). Overlay gate: `sync_macro_overlay` syncs an empty button list when `screen_click` or `macro_record_bridge` is armed. Grab ownership: `ScreenClickBridge::set_grab_owns_input` / `block_hook_clicks`, polled from `RecordingOverlay`. Capture overlay chrome: `overlay_chrome` (`HAIRLINE`, `PANEL_CORNER`, underlay) is shared by the Android loupe bar and the recording coords HUD; loupe side/zoom and HUD flip hysteresis stay surface policy.

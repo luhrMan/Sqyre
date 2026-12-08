@@ -5,7 +5,7 @@
 - Resizable dialogs/windows must not expand every frame toward the screen edge because content treated available space as a minimum.
 - Scroll regions inside those surfaces must not inflate the parent by claiming more than `min(content, viewport)`.
 - Right-anchored Save/Confirm/Dismiss rows must not stretch an auto-sized surface to the full constrain width.
-- Confirms, key / hotkey record prompts and modal popups block the rest of the window until they close.
+- Confirms, the key / hotkey record prompt and other modal prompts are one untitled `show_prompt` (no title bar or ✕; the body says what it asks and ends in Confirm / Cancel) and block the rest of the window until they close.
 
 ## Examples
 
@@ -18,8 +18,8 @@
 - the one where a fill-row hosts TextEdit + trailing button → parent pane is not widened past its max  
   `Test: crates/sqyre-ui/src/widgets/fields/tests.rs::fill_row_keeps_trailing_inside_pane_and_parent_unwidened`
 
-- the one where a confirm, key / hotkey record prompt or modal popup (permissions intro, run gate) is open → the window under it is dimmed, ignores clicks, and shell shortcuts / palette wait until it closes; so the page cannot change under it  
-  `Test: crates/sqyre-ui/src/layout/dialogs.rs::every_modal_blocks_clicks_underneath`
+- the one where a `show_prompt` (confirm, key / hotkey record, permissions intro, run gate) is open → the window under it is dimmed, ignores clicks, and shell shortcuts / palette wait until it closes; so the page cannot change under it  
+  `Test: crates/sqyre-ui/src/layout/dialogs.rs::prompt_blocks_clicks_underneath`
 
 
 ## Out of scope
@@ -31,4 +31,4 @@
 
 ## Implementation note (not acceptance criteria)
 
-Every floating window goes through `show_floater` / `FloaterOpts` (dialog bounds, viewport rescale, optional `fill_body` / Esc; `fixed`, `prompt`, `confirm`, `panel`, `popup` presets; `prompt` (modal) for every blocking prompt — confirms, recorders and `show_modal_popup`); raw `egui::Window::new` is disallowed by clippy. `fill_row` for trailing controls (`desired_width(INFINITY)`, trailing first). Scroll via `sqyre_ui::widgets::sqyre_scroll_area` (one constructor) / `popup_scroll_max_height`. Footers via `save_row` / `confirm_*_row` / `dismiss_row` (`right_button_row`) — never bare `Layout::right_to_left` in auto-sized surfaces. Do not `set_min_width(available)` / uncapped `ScrollArea` / fill `TextEdit` + siblings left-to-right.
+Every floating window goes through `show_floater` / `FloaterOpts` (dialog bounds, viewport rescale, optional `fill_body` / Esc; `fixed`, `panel`, `popup` presets); every blocking prompt is `show_prompt`; raw `egui::Window::new` is disallowed by clippy. `fill_row` for trailing controls (`desired_width(INFINITY)`, trailing first). Scroll via `sqyre_ui::widgets::sqyre_scroll_area` (one constructor) / `popup_scroll_max_height`. Footers via `save_row` / `confirm_*_row` / `dismiss_row` (`right_button_row`) — never bare `Layout::right_to_left` in auto-sized surfaces. Do not `set_min_width(available)` / uncapped `ScrollArea` / fill `TextEdit` + siblings left-to-right.

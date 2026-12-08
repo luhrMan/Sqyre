@@ -6,12 +6,12 @@ Removing catalog entities or macros asks for confirm; Delete while typing never 
 
 ## Rules
 
-- Catalog / Data Editor deletes (program, entity, icon variant, mask image) open `FloaterOpts::confirm` + `confirm_cancel_row` with an action verb (**Delete** / **Remove**) — never one-shot from the footer, context menu, or Delete key.
+- Catalog / Data Editor deletes (program, entity, icon variant, mask image) open `layout::show_prompt` + `confirm_cancel_row` with an action verb (**Delete** / **Remove**) — never one-shot from the footer, context menu, or Delete key.
 - Macro-list delete opens the same confirm chrome (`Delete Macro`).
 - Macro-tree **actions**: Delete removes the selection immediately (no confirm).
 - Delete key must not remove a selection while a text field is focused, a popup/prompt owns keys, or the surface is not the top layer.
 - Confirm footer: Enter confirms and Esc cancels when the confirm is the top layer and no focused widget inside it owns Enter (`poll_confirm_keys`).
-- Use shared helpers (`FloaterOpts::confirm`, `confirm_cancel_row`, `ConfirmKind::Destructive` where the primary is red) — do not invent a parallel confirm stack.
+- Use shared helpers (`layout::show_prompt`, `confirm_cancel_row`, `ConfirmKind::Destructive` where the primary is red) — do not invent a parallel confirm stack.
 
 ## Examples
 

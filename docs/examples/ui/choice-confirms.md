@@ -6,7 +6,7 @@ Overwrite, migrate, and restore prompts reuse the same confirm chrome as deletes
 
 ## Rules
 
-- Non-delete irreversible or replace prompts use `show_floater` with `FloaterOpts::confirm` (same chrome as deletes) — do not invent a second modal stack.
+- Non-delete irreversible or replace prompts use `layout::show_prompt` (same chrome as deletes) — do not invent a second modal stack.
 - Single-verb confirms (e.g. Data Editor **Overwrite** / overwrite variant) use `confirm_cancel_row` with that verb as the confirm label — never generic “Confirm”.
 - Multi-choice confirms (e.g. settings **Move data?** Yes/No, **Import backup?** Overwrite/Merge) use `confirm_choice_row` with `ConfirmKind` (Destructive for the dangerous choice when applicable).
 - Esc cancels; Enter activates the documented default choice (`enter_choice` / primary confirm) only when the confirm is the top layer and no focused widget inside it owns Enter.
