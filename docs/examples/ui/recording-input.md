@@ -12,7 +12,8 @@ Macro-action, hotkey-chord, single-key, and screen-click capture each own their 
 - Screen-click (`ScreenClickBridge`): Esc cancels the armed session (point, color, or search area) and yields no result. With `hide_app_during_recording`, the main window may hide while screen-click or macro-action capture is armed; `recording_suppresses_shell` then skips normal shell input. The overlay/grab owns the click (`set_grab_owns_input` also blocks hook clicks).
 - Global shell shortcuts stay off while `hotkey_record`, `key_record`, or `macro_record` is open: command palette (Ctrl+K), zoom, tree clipboard / add-action chords (`handle_shortcuts`), and Delete on the macro tree (`tree_owns_delete`).
 - Overlay macro buttons are cleared and the quick-access fan snaps shut while `screen_click` or `macro_record_bridge` is armed.
-- Key and hotkey dialogs use shared chrome: `sqyre_ui::record::chord::record_modal` and `dismiss_row`.
+- Key and hotkey dialogs share one flow (`sqyre_ui::record::chord::ChordRecord`: suspend, modal prompt, Cancel, wait for release) and block the window while open.
+  `Test: crates/sqyre-ui/src/layout/dialogs.rs::every_modal_blocks_clicks_underneath`
 
 ## Examples
 
@@ -61,4 +62,4 @@ Macro-action, hotkey-chord, single-key, and screen-click capture each own their 
 
 ## Implementation note (not acceptance criteria)
 
-Shared modal: `sqyre_ui::record::chord::record_modal`, `poll_waiting_release`, `sqyre_ui::widgets::dismiss_row`. Shell gate: `ui_overlays::handle_shortcuts` and `tree_owns_delete`. Window hide: `update_recording_visibility` (`hide_app_during_recording`) and `recording_suppresses_shell` (early return in `SqyreApp::ui` while hidden and still armed). Overlay gate: `sync_macro_overlay` syncs an empty button list when `screen_click` or `macro_record_bridge` is armed. Grab ownership: `ScreenClickBridge::set_grab_owns_input` / `block_hook_clicks`, polled from `RecordingOverlay`. Capture overlay chrome: `overlay_chrome` (`HAIRLINE`, `PANEL_CORNER`, underlay) is shared by the Android loupe bar and the recording coords HUD; loupe side/zoom and HUD flip hysteresis stay surface policy.
+Shared modal: `sqyre_ui::record::chord::ChordRecord::show_with` on `FloaterOpts::prompt`, `sqyre_ui::widgets::dismiss_row`. Shell gate: `ui_overlays::handle_shortcuts` and `tree_owns_delete`. Window hide: `update_recording_visibility` (`hide_app_during_recording`) and `recording_suppresses_shell` (early return in `SqyreApp::ui` while hidden and still armed). Overlay gate: `sync_macro_overlay` syncs an empty button list when `screen_click` or `macro_record_bridge` is armed. Grab ownership: `ScreenClickBridge::set_grab_owns_input` / `block_hook_clicks`, polled from `RecordingOverlay`. Capture overlay chrome: `overlay_chrome` (`HAIRLINE`, `PANEL_CORNER`, underlay) is shared by the Android loupe bar and the recording coords HUD; loupe side/zoom and HUD flip hysteresis stay surface policy.
