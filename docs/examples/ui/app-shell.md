@@ -40,6 +40,11 @@ One shared push-panel shell (top toolbar, collapsible left nav, middle, collapsi
   AI / YAML builder) paints in toolbar row 1 after the page's toolbar middle —
   never in a page-body footer.
   `Test: crates/sqyre-app/src/app_shell/mod.rs::page_status_paints_in_the_toolbar`
+- The center has no shell scroll: a page body is `sqyre_ui::layout::page_body`
+  (fixed clipped pane, both-axis scroll) or owns its pane (macro tree). Every
+  side-panel middle is a clipped fixed pane, so content cannot widen the panel.
+  `Test: crates/sqyre-ui/src/layout/shell.rs::page_body_scrolls_tall_content_inside_its_rect`
+  `Test: crates/sqyre-ui/src/layout/shell.rs::side_panel_middle_is_a_clipped_fixed_pane`
 - `sqyre_main_page` takes named `ShellSlots` / `ToolbarSlots` / `PanelSlots`; floating strips use `sqyre_ui::layout::float_bottom_right`.
 - `macro_page::central` does not paint `footer_floats`; only `sqyre_main_page::add_floating_buttons` invokes `footer_floats`, once.
   `Test: crates/sqyre-app/src/app_shell/macro_page.rs::macro_tree_central_does_not_paint_floating_footer`
