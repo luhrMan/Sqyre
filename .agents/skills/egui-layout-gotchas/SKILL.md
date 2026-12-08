@@ -21,6 +21,7 @@ Behavioral contracts live in Example Maps—do not restate scenarios here. Befor
 | Search-first focus on open | [`docs/examples/ui/search-on-open.md`](../../../docs/examples/ui/search-on-open.md) |
 | Dialogs do not runaway-grow | [`docs/examples/ui/dialog-layout.md`](../../../docs/examples/ui/dialog-layout.md) |
 | Spacing relationship roles | [`docs/examples/ui/spacing-roles.md`](../../../docs/examples/ui/spacing-roles.md) |
+| Section headers, separators, cards | [`docs/examples/ui/section-layout.md`](../../../docs/examples/ui/section-layout.md) |
 | Collection cell pick | [`docs/examples/ui/collection-cell-pick.md`](../../../docs/examples/ui/collection-cell-pick.md) |
 | Layout chrome persistence | [`docs/examples/ui/persisted-ui.md`](../../../docs/examples/ui/persisted-ui.md) |
 | Preference settings UX | [`docs/examples/ui/settings-preferences.md`](../../../docs/examples/ui/settings-preferences.md) |
@@ -42,6 +43,7 @@ Index: [`docs/examples/README.md`](../../../docs/examples/README.md). Headless t
 | `metrics::reserve_below` / `remember_below` | Reserve the height a footer / form below a body measured last frame |
 | `show_scroll_edge` / `show_overflow` / `show_combo_ui` / `sqyre_scroll_area` | Plain scroll; near-flush egui defaults (combos: use `show_combo_ui`, not raw `ComboBox::show_ui`) |
 | `list_selectable_row` | egui-default spacing; no outer inset; symmetric button pad for framed list selections |
+| `layout::Section` | Every section / group header; draws its own separator—see [`section-layout`](../../../docs/examples/ui/section-layout.md) |
 | `section_separator` / egui default `Spacing` | Spacing roles—see [`spacing-roles`](../../../docs/examples/ui/spacing-roles.md) |
 | `popup_scroll_max_height` | Cap a popup scroll without ballooning the parent |
 | `focus_nav::is_top_layer` | "May this surface take keys"—immune to lingering closed Areas |

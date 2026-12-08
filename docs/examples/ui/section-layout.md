@@ -1,0 +1,48 @@
+# Sections look the same on every surface
+
+## Story
+
+Panels, pages, tips and dialogs title their blocks of content one way, so a
+section in Settings reads like a section in the Variables panel, the Data
+Editor, the recorder or the logs.
+
+## Rules
+
+- **Two header levels, both bold.** A section of a panel or page has a
+  body-size bold title (`layout::Section::new`). A group inside a section has a
+  small bold title (`layout::Section::sub`). No other heading sizes title a
+  section; `text::title` is only for what a prompt asks.
+- **Separators come from the layout.** A section header draws a separator
+  above itself when something precedes it in the same container; the first
+  section in a container has none. Subsections never draw one. Call sites do
+  not put a `section_separator` next to a header.
+- **One header row.** A count shows as a weak `(n)` right after the title;
+  hover help sits on the title; actions sit at the right edge of the title row
+  and drop to their own right-aligned row when the pane is too narrow.
+- **One card.** A framed group uses `theme::section_frame`; no plain
+  `Frame::group` / `ui.group`.
+
+## Examples
+
+- the one where a container starts with a section → no separator above it  
+  `Test: crates/sqyre-ui/src/layout/headers.rs::first_section_has_no_separator`
+- the one where three sections follow each other → one separator above each later section  
+  `Test: crates/sqyre-ui/src/layout/headers.rs::later_sections_get_one_separator_each`
+- the one where a section holds groups → the group headers draw no separators  
+  `Test: crates/sqyre-ui/src/layout/headers.rs::subsections_never_draw_separators`
+- the one where a section and a group are titled → body bold and small bold  
+  `Test: crates/sqyre-ui/src/layout/headers.rs::section_title_is_body_bold_and_sub_is_small_bold`
+- the one where "Declared variables" with Add fits the pane → Add shares the title row  
+  `Test: crates/sqyre-ui/src/layout/headers.rs::actions_share_the_title_row_when_they_fit`
+- the one where the pane is too narrow → Add drops below the title  
+  `Test: crates/sqyre-ui/src/layout/headers.rs::actions_drop_below_the_title_when_narrow`
+
+## Questions
+
+_(none)_
+
+## Out of scope
+
+- Collapsible groups and Advanced (see [progressive-disclosure.md](progressive-disclosure.md))
+- Separators between list rows (`list_item_separator`, see [spacing-roles.md](spacing-roles.md))
+- Prompt and dialog titles (see [dialog-layout.md](dialog-layout.md))

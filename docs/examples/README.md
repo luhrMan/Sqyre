@@ -35,6 +35,7 @@ Rules may stand without examples when the constraint is obvious. Every **Example
 | Search-first surfaces focus filter on open | [ui/search-on-open.md](ui/search-on-open.md) |
 | Dialogs do not runaway-grow | [ui/dialog-layout.md](ui/dialog-layout.md) |
 | Layout spacing uses relationship roles | [ui/spacing-roles.md](ui/spacing-roles.md) |
+| Section headers, separators and cards | [ui/section-layout.md](ui/section-layout.md) |
 | Search-area cell pick adds and removes rectangles | [ui/collection-cell-pick.md](ui/collection-cell-pick.md) |
 | Layout chrome write-back | [ui/persisted-ui.md](ui/persisted-ui.md) |
 | Main header macro identity and shell-control separation | [ui/main-header.md](ui/main-header.md) |
