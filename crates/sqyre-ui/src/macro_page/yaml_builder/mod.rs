@@ -774,7 +774,7 @@ fn yaml_text_edit(
     let ctx = st
         .caret
         .filter(|_| st.active)
-        .and_then(|c| find_yaml_context(value, sqyre_varref::byte_index_from_char_index(value, c)));
+        .and_then(|c| find_yaml_context(value, crate::text::byte_index_from_char_index(value, c)));
     let filtered = ctx
         .as_ref()
         .map(|c| suggestions_for_context(c, runtime))
@@ -873,7 +873,7 @@ fn handle_indent_keys(ui: &mut egui::Ui, id: egui::Id, value: &mut String) {
         (untab, tab, enter)
     });
     let [a, b] = [range.primary.index.0, range.secondary.index.0]
-        .map(|c| sqyre_varref::byte_index_from_char_index(value, c));
+        .map(|c| crate::text::byte_index_from_char_index(value, c));
     let (start, end) = (a.min(b), a.max(b));
     let (new_start, new_end) = if enter {
         value.replace_range(start..end, "");
@@ -946,7 +946,7 @@ mod tests {
     #[test]
     fn completion_handles_non_ascii_text() {
         let mut text = String::from("name: café\n  type: wa");
-        let cursor = sqyre_varref::byte_index_from_char_index(&text, text.chars().count());
+        let cursor = crate::text::byte_index_from_char_index(&text, text.chars().count());
         let ctx = find_yaml_context(&text, cursor).unwrap();
         let s = Suggestion {
             kind: SuggestionKind::Enum,

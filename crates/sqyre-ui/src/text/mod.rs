@@ -29,3 +29,31 @@ pub(crate) fn blurb(ui: &mut egui::Ui, text: impl Into<String>) -> egui::Respons
 pub(crate) fn title(text: impl Into<String>) -> egui::RichText {
     egui::RichText::new(text).heading().strong()
 }
+
+/// Byte index of `char_index` in `s`, or `s.len()` when past the end.
+/// Converts egui's char-based cursor positions into string slice offsets.
+pub(crate) fn byte_index_from_char_index(s: &str, char_index: usize) -> usize {
+    s.char_indices()
+        .nth(char_index)
+        .map(|(i, _)| i)
+        .unwrap_or(s.len())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::byte_index_from_char_index;
+
+    #[test]
+    fn byte_index_from_char_index_counts_chars_and_clamps() {
+        // `a` (1 byte), `é` (2), U+1F642 (4), `b` (1); escaped so the glyph
+        // coverage scan does not see a UI literal.
+        let s = "a\u{e9}\u{1F642}b";
+        assert_eq!(byte_index_from_char_index(s, 0), 0);
+        assert_eq!(byte_index_from_char_index(s, 1), 1);
+        assert_eq!(byte_index_from_char_index(s, 2), 3);
+        assert_eq!(byte_index_from_char_index(s, 3), 7);
+        assert_eq!(byte_index_from_char_index(s, 4), 8);
+        assert_eq!(byte_index_from_char_index(s, 99), 8);
+        assert_eq!(byte_index_from_char_index("", 0), 0);
+    }
+}

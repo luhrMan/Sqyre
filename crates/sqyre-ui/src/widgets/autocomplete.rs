@@ -84,8 +84,8 @@ pub(crate) fn replace_char_range(
     end_char: usize,
     insert: &str,
 ) -> usize {
-    let start = sqyre_varref::byte_index_from_char_index(text, start_char);
-    let end = sqyre_varref::byte_index_from_char_index(text, end_char);
+    let start = crate::text::byte_index_from_char_index(text, start_char);
+    let end = crate::text::byte_index_from_char_index(text, end_char);
     text.replace_range(start..end, insert);
     start_char + insert.chars().count()
 }
