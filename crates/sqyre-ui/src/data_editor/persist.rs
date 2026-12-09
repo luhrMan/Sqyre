@@ -605,18 +605,17 @@ impl DataEditor {
         if let Some(p) = catalog.get(&prog) {
             for member in &self.drafts.atlas.members {
                 let present = match member.kind {
-                    sqyre_domain::AtlasMemberKind::SearchArea => p
+                    sqyre_domain::CoordKind::SearchArea => p
                         .search_areas_for(&res)
                         .is_some_and(|bucket| bucket.contains_key(&member.name)),
-                    sqyre_domain::AtlasMemberKind::Point => p
+                    sqyre_domain::CoordKind::Point => p
                         .points_for(&res)
                         .is_some_and(|bucket| bucket.contains_key(&member.name)),
                 };
                 if !present {
                     return Err(sqyre_persist::PersistError::Message(format!(
                         "{} {:?} not in program {prog}",
-                        member.kind.label(),
-                        member.name
+                        member.kind, member.name
                     )));
                 }
             }

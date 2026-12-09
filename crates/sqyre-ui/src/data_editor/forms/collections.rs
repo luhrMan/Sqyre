@@ -8,7 +8,7 @@ use crate::data_editor::form_fields::AtlasMember;
 use crate::data_editor::preview::{AtlasMemberMenuAction, AtlasPreviewMember};
 use crate::widgets::FieldLabel;
 use sqyre_domain::ProgramEntityKind;
-use sqyre_domain::{AtlasMemberId, AtlasMemberKind};
+use sqyre_domain::{AtlasMemberId, CoordKind};
 use sqyre_persist::{CatalogView, UserSettings};
 
 impl DataEditor {
@@ -36,7 +36,7 @@ impl DataEditor {
                 let Some(id) = parse_member_key(key) else {
                     return;
                 };
-                if id.kind != AtlasMemberKind::SearchArea {
+                if id.kind != CoordKind::SearchArea {
                     return;
                 }
                 let Some(prog) = prog.as_deref() else {
@@ -105,7 +105,7 @@ impl DataEditor {
         let mut picked = None;
         for member in &self.drafts.atlas.members {
             let (row, action) = paint_atlas_member_row(ui, member);
-            if member.kind == AtlasMemberKind::SearchArea {
+            if member.kind == CoordKind::SearchArea {
                 if let Some(prog) = self.nav.selected_program.as_deref() {
                     previews.show_for_entity(
                         ui,
@@ -172,7 +172,7 @@ impl DataEditor {
     pub(crate) fn apply_atlas_member_action(
         &mut self,
         name: &str,
-        kind: AtlasMemberKind,
+        kind: CoordKind,
         action: AtlasMemberMenuAction,
         catalog: CatalogView<'_>,
         settings: &UserSettings,
@@ -183,8 +183,8 @@ impl DataEditor {
                     return;
                 };
                 let tab = match kind {
-                    AtlasMemberKind::SearchArea => EditorTab::Entity(ProgramEntityKind::SearchArea),
-                    AtlasMemberKind::Point => EditorTab::Entity(ProgramEntityKind::Point),
+                    CoordKind::SearchArea => EditorTab::Entity(ProgramEntityKind::SearchArea),
+                    CoordKind::Point => EditorTab::Entity(ProgramEntityKind::Point),
                 };
                 self.switch_tab(tab, catalog, settings);
                 self.select_entity(&prog, name, catalog, settings);
@@ -258,7 +258,7 @@ fn member_key(id: &AtlasMemberId) -> String {
 
 fn parse_member_key(key: &str) -> Option<AtlasMemberId> {
     let (kind, name) = key.split_once('\t')?;
-    let kind = AtlasMemberKind::parse(kind)?;
+    let kind = CoordKind::parse(kind)?;
     if name.is_empty() {
         return None;
     }
@@ -286,10 +286,10 @@ fn atlas_member_color(ui: &egui::Ui, enabled: bool) -> egui::Color32 {
     }
 }
 
-fn member_icon(kind: AtlasMemberKind) -> &'static str {
+fn member_icon(kind: CoordKind) -> &'static str {
     match kind {
-        AtlasMemberKind::SearchArea => crate::icons::SEARCH_AREA,
-        AtlasMemberKind::Point => crate::icons::POINT,
+        CoordKind::SearchArea => crate::icons::SEARCH_AREA,
+        CoordKind::Point => crate::icons::POINT,
     }
 }
 
@@ -393,7 +393,7 @@ mod tests {
         editor.nav.selected_entity = Some("Inv".into());
         editor.drafts.atlas.members = vec![AtlasMember {
             name: "Bag".into(),
-            kind: AtlasMemberKind::SearchArea,
+            kind: CoordKind::SearchArea,
             enabled: true,
         }];
         EditorProbe {
@@ -462,7 +462,7 @@ mod tests {
         assert!(options.contains(&AtlasMemberId::point("Mark")));
         assert!(!options
             .iter()
-            .any(|id| id.name == "Bag" && id.kind == AtlasMemberKind::SearchArea));
+            .any(|id| id.name == "Bag" && id.kind == CoordKind::SearchArea));
         let fresh = atlas_add_options(CatalogView::from(&probe.catalog), "Game", &[]);
         assert!(fresh.contains(&AtlasMemberId::search_area("Bag")));
         assert!(fresh.contains(&AtlasMemberId::point("Mark")));

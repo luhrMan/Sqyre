@@ -3,11 +3,12 @@ use super::coord_list::paint_coord_ref_list;
 use super::items_grid::{paint_items_icon_grid, ItemsGridOpts};
 use super::query::query_matches_name_or_tags;
 use super::scroll::HINT_LIST;
-use super::types::{ActivePicker, CoordKind, PickerResult};
+use super::types::{ActivePicker, PickerResult};
 use super::window::{poll_window_picker_load, refresh_window_picker};
 use crate::paint_ctx::CatalogPaint;
 use crate::widgets::list_vacancy;
 use egui;
+use sqyre_domain::CoordKind;
 use sqyre_domain::{CoordinateRef, ItemSortBy, ItemSortThen};
 
 /// Paint the open picker into `ui` — the visible page's right panel, which a

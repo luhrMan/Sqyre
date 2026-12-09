@@ -4,17 +4,18 @@ use crate::grid::grid_cell_rect;
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
-/// Whether an atlas member is a search area or a point.
+/// A coordinate entity's kind: a point or a search area. Atlases hold these,
+/// and coordinate pickers choose them.
 ///
 /// A point and a search area may share a name; kind keeps them apart.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-pub enum AtlasMemberKind {
+pub enum CoordKind {
     SearchArea,
     Point,
 }
 
-impl AtlasMemberKind {
+impl CoordKind {
     pub fn as_str(self) -> &'static str {
         match self {
             Self::SearchArea => "search_area",
@@ -30,12 +31,18 @@ impl AtlasMemberKind {
         }
     }
 
-    /// User-facing noun ("search area", "point").
-    pub fn label(self) -> &'static str {
+    /// The program entity kind this is (wording lives there).
+    pub fn entity_kind(self) -> crate::ProgramEntityKind {
         match self {
-            Self::SearchArea => "search area",
-            Self::Point => "point",
+            Self::SearchArea => crate::ProgramEntityKind::SearchArea,
+            Self::Point => crate::ProgramEntityKind::Point,
         }
+    }
+}
+
+impl std::fmt::Display for CoordKind {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.entity_kind().noun())
     }
 }
 
@@ -43,21 +50,21 @@ impl AtlasMemberKind {
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct AtlasMemberId {
     pub name: String,
-    pub kind: AtlasMemberKind,
+    pub kind: CoordKind,
 }
 
 impl AtlasMemberId {
     pub fn search_area(name: impl Into<String>) -> Self {
         Self {
             name: name.into(),
-            kind: AtlasMemberKind::SearchArea,
+            kind: CoordKind::SearchArea,
         }
     }
 
     pub fn point(name: impl Into<String>) -> Self {
         Self {
             name: name.into(),
-            kind: AtlasMemberKind::Point,
+            kind: CoordKind::Point,
         }
     }
 }
@@ -106,14 +113,14 @@ const EDGE_SLACK: i32 = 4;
 /// Why one atlas member could not become an [`AtlasNode`].
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
 pub enum AtlasMemberFault {
-    #[error("lookup {} {}: {detail}", member.kind.label(), member.name)]
+    #[error("lookup {} {}: {detail}", member.kind, member.name)]
     Lookup {
         member: AtlasMemberId,
         detail: String,
     },
     #[error(
         "invalid grid {rows}x{cols} for {} {}",
-        member.kind.label(),
+        member.kind,
         member.name
     )]
     BadGrid {
@@ -123,7 +130,7 @@ pub enum AtlasMemberFault {
     },
     #[error(
         "resolve bounds for {} {}: {detail}",
-        member.kind.label(),
+        member.kind,
         member.name
     )]
     Bounds {
@@ -500,7 +507,7 @@ mod tests {
         );
         assert_eq!(nodes.len(), 1);
         assert_eq!(nodes[0].member.name, "Ok");
-        assert_eq!(nodes[0].member.kind, AtlasMemberKind::SearchArea);
+        assert_eq!(nodes[0].member.kind, CoordKind::SearchArea);
         assert_eq!(nodes[0].bounds, (0, 0, 10, 10));
         assert_eq!(nodes[0].rows, 2);
         assert_eq!(nodes[0].cols, 3);
@@ -516,7 +523,7 @@ mod tests {
             &faults[1],
             AtlasMemberFault::Lookup { member, detail }
                 if member.name == "Miss"
-                    && member.kind == AtlasMemberKind::Point
+                    && member.kind == CoordKind::Point
                     && detail == "missing"
         ));
         assert!(matches!(
@@ -547,7 +554,7 @@ mod tests {
             false,
         );
         assert_eq!(hop.node, 1);
-        assert_eq!(layout.nodes()[hop.node].member.kind, AtlasMemberKind::Point);
+        assert_eq!(layout.nodes()[hop.node].member.kind, CoordKind::Point);
     }
 
     fn node(name: &str, bounds: (i32, i32, i32, i32), rows: i32, cols: i32) -> AtlasNode {

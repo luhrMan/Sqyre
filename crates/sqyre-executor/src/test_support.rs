@@ -6,7 +6,7 @@ use crate::backends::{
 };
 use image::RgbaImage;
 use sqyre_domain::{
-    grid_cell_rect, AtlasMemberId, AtlasMemberKind, CoordinateRef, Macro, PromptQuestion,
+    grid_cell_rect, AtlasMemberId, CoordKind, CoordinateRef, Macro, PromptQuestion,
 };
 use sqyre_ports::RunPrompt;
 use std::collections::HashMap;
@@ -183,7 +183,7 @@ impl CoordinateResolver for FixedResolver {
     }
 
     fn member_grid(&self, _program: &str, member: &AtlasMemberId) -> Result<(i32, i32), PortError> {
-        if member.kind == AtlasMemberKind::Point {
+        if member.kind == CoordKind::Point {
             return Ok((1, 1));
         }
         if let Some(cols) = &self.collections {

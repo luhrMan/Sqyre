@@ -1,6 +1,6 @@
 //! The kinds of named entity a program stores.
 
-use crate::AtlasMemberKind;
+use crate::CoordKind;
 
 /// Kind of named entity a program stores.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -71,11 +71,11 @@ impl ProgramEntityKind {
         matches!(self, Self::Point | Self::SearchArea)
     }
 
-    /// The atlas member kind naming this entity, when atlases can hold it.
-    pub fn atlas_member(self) -> Option<AtlasMemberKind> {
+    /// The coordinate kind of this entity (points and search areas; what atlases hold).
+    pub fn coord_kind(self) -> Option<CoordKind> {
         match self {
-            Self::Point => Some(AtlasMemberKind::Point),
-            Self::SearchArea => Some(AtlasMemberKind::SearchArea),
+            Self::Point => Some(CoordKind::Point),
+            Self::SearchArea => Some(CoordKind::SearchArea),
             Self::Item | Self::Mask | Self::Atlas => None,
         }
     }

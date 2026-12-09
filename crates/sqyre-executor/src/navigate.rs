@@ -5,10 +5,10 @@ use crate::ctx::{Executor, RunChildrenFn};
 use crate::error::{ExecError, FlowSignal, Result};
 use crate::resolve::{resolve_int, resolve_text};
 use sqyre_domain::{
-    Action, ActionId, ActionKind, AtlasLayout, AtlasMemberFault, AtlasMemberId, AtlasMemberKind,
-    AtlasMemberResolveError, AtlasPos, CoordinateRef, Macro, NavDir, NavInputs, NavOptions,
-    NavOutputs, NavPressMode, NavSelectAction, NavSelectDevice, NavigateSelectData, ScalarValue,
-    PROGRAM_DELIMITER,
+    Action, ActionId, ActionKind, AtlasLayout, AtlasMemberFault, AtlasMemberId,
+    AtlasMemberResolveError, AtlasPos, CoordKind, CoordinateRef, Macro, NavDir, NavInputs,
+    NavOptions, NavOutputs, NavPressMode, NavSelectAction, NavSelectDevice, NavigateSelectData,
+    ScalarValue, PROGRAM_DELIMITER,
 };
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -368,10 +368,10 @@ fn member_bounds(
 ) -> std::result::Result<(i32, i32, i32, i32), AtlasMemberResolveError> {
     let r = member_ref(program, &member.name);
     match member.kind {
-        AtlasMemberKind::SearchArea => resolver
+        CoordKind::SearchArea => resolver
             .resolve_search_area(&r, macro_)
             .map_err(|e| AtlasMemberResolveError::new(e.to_string())),
-        AtlasMemberKind::Point => {
+        CoordKind::Point => {
             let (x, y) = resolver
                 .resolve_point(&r, macro_)
                 .map_err(|e| AtlasMemberResolveError::new(e.to_string()))?;
@@ -382,7 +382,7 @@ fn member_bounds(
 
 fn navigate_member_error(program: &str, fault: &AtlasMemberFault) -> ExecError {
     let member = fault.member();
-    let kind = member.kind.label();
+    let kind = member.kind;
     ExecError::Message(match fault {
         AtlasMemberFault::Lookup { detail, .. } => {
             format!(

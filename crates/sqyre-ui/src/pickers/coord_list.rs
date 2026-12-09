@@ -1,20 +1,15 @@
-use super::types::{CollectionCellPick, CoordKind};
+use super::types::CollectionCellPick;
 use crate::layout::{ListRow, ListView};
 use crate::paint_ctx::CatalogPaint;
 use crate::preview_tooltip::PreviewKind;
 use egui;
+use sqyre_domain::CoordKind;
 use sqyre_domain::{CoordinateRef, PROGRAM_DELIMITER};
 use std::collections::HashMap;
 
 /// The coord picker list's [`ListView`] id (open groups, expand-all).
 pub(crate) fn coord_list_id(kind: CoordKind) -> egui::Id {
-    egui::Id::new((
-        "coord_ref_list",
-        match kind {
-            CoordKind::Point => "point",
-            CoordKind::SearchArea => "search_area",
-        },
-    ))
+    egui::Id::new(("coord_ref_list", kind.as_str()))
 }
 
 /// Height the coord list takes.
@@ -61,10 +56,7 @@ pub(crate) fn paint_coord_ref_list(
         CoordKind::Point => PreviewKind::Point,
         CoordKind::SearchArea => PreviewKind::SearchArea,
     };
-    let entity_plural = match kind {
-        CoordKind::Point => "points",
-        CoordKind::SearchArea => "search areas",
-    };
+    let entity_plural = kind.entity_kind().plural();
     let mut rows: Vec<ListRow<String>> = Vec::new();
     // `program␟key` → (program, key, grid rows, grid cols).
     let mut meta: HashMap<String, (String, String, i32, i32)> = HashMap::new();

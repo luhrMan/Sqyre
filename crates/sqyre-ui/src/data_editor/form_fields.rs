@@ -261,7 +261,7 @@ impl Default for ItemFields {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct AtlasMember {
     pub name: String,
-    pub kind: sqyre_domain::AtlasMemberKind,
+    pub kind: sqyre_domain::CoordKind,
     pub enabled: bool,
 }
 
@@ -380,12 +380,12 @@ mod drafts_tests {
             members: vec![
                 AtlasMember {
                     name: "Bag".into(),
-                    kind: sqyre_domain::AtlasMemberKind::SearchArea,
+                    kind: sqyre_domain::CoordKind::SearchArea,
                     enabled: true,
                 },
                 AtlasMember {
                     name: "Gear".into(),
-                    kind: sqyre_domain::AtlasMemberKind::Point,
+                    kind: sqyre_domain::CoordKind::Point,
                     enabled: false,
                 },
             ],

@@ -3,7 +3,7 @@
 use super::types::*;
 use crate::Result;
 use serde_yaml::Value;
-use sqyre_domain::{AtlasMemberId, AtlasMemberKind, MaskShape, ScalarValue};
+use sqyre_domain::{AtlasMemberId, CoordKind, MaskShape, ScalarValue};
 use std::collections::BTreeMap;
 
 pub(super) fn parse_program(name: &str, v: &Value) -> Result<ProgramData> {
@@ -258,7 +258,7 @@ fn parse_member_id(v: &Value) -> Option<AtlasMemberId> {
     let kind = map
         .get(Value::String("kind".into()))
         .and_then(|k| k.as_str())
-        .and_then(AtlasMemberKind::parse)?;
+        .and_then(CoordKind::parse)?;
     Some(AtlasMemberId { name, kind })
 }
 

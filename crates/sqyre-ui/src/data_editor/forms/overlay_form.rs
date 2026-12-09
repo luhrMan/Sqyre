@@ -84,7 +84,7 @@ impl DataEditor {
             );
         }
         if !hub {
-            use crate::pickers::CoordKind;
+            use sqyre_domain::CoordKind;
             use sqyre_domain::CoordinateRef;
             let point_val = self.drafts.overlay.point.clone();
             let point = CoordinateRef(point_val.clone());
@@ -221,7 +221,7 @@ impl DataEditor {
                 });
                 ui.add_enabled_ui(self.drafts.overlay.gate.enabled, |ui| {
                     {
-                        use crate::pickers::CoordKind;
+                        use sqyre_domain::CoordKind;
                         let area_val = self.drafts.overlay.gate.search_area.clone();
                         let area = CoordinateRef(area_val.clone());
                         let display = if area.is_empty() {

@@ -14,7 +14,7 @@ use super::{
 };
 use crate::error::{PersistError, Result};
 use crate::fs_name::{is_safe_fs_entity_name, validate_fs_entity_name};
-use sqyre_domain::{AtlasMemberKind, ProgramEntityKind};
+use sqyre_domain::{CoordKind, ProgramEntityKind};
 use std::collections::BTreeMap;
 
 /// A named entity stored in a [`ProgramData`] map keyed by its name.
@@ -140,7 +140,7 @@ impl ProgramData {
 }
 
 impl ProgramAtlas {
-    fn rename_member(&mut self, kind: AtlasMemberKind, old: &str, new: &str) {
+    fn rename_member(&mut self, kind: CoordKind, old: &str, new: &str) {
         for member in self.members.iter_mut().chain(self.disabled.iter_mut()) {
             if member.kind == kind && member.name == old {
                 member.name = new.to_string();
@@ -148,7 +148,7 @@ impl ProgramAtlas {
         }
     }
 
-    fn drop_member(&mut self, kind: AtlasMemberKind, name: &str) {
+    fn drop_member(&mut self, kind: CoordKind, name: &str) {
         let keep = |m: &sqyre_domain::AtlasMemberId| !(m.kind == kind && m.name == name);
         self.members.retain(keep);
         self.disabled.retain(keep);
@@ -192,7 +192,7 @@ impl ProgramCatalog {
             return Ok(None);
         }
         let p = self.program_mut(program)?;
-        if let Some(member) = kind.atlas_member() {
+        if let Some(member) = kind.coord_kind() {
             for atlas in p.atlases.values_mut() {
                 atlas.rename_member(member, old, new);
             }
@@ -241,7 +241,7 @@ impl ProgramCatalog {
                 name: name.to_string(),
             });
         }
-        if let Some(member) = kind.atlas_member() {
+        if let Some(member) = kind.coord_kind() {
             for atlas in p.atlases.values_mut() {
                 atlas.drop_member(member, name);
             }

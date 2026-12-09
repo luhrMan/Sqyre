@@ -2,7 +2,7 @@
 //! macros, and Focus Window live-window lists.
 
 use crate::widgets::image_view::ImageViewTransform;
-use sqyre_domain::{CellSelection, CoordinateRef, ItemSortBy, ItemSortThen};
+use sqyre_domain::{CellSelection, CoordKind, CoordinateRef, ItemSortBy, ItemSortThen};
 use sqyre_ports::WindowInfo;
 use std::sync::mpsc::Receiver;
 
@@ -186,12 +186,6 @@ impl Clone for ActivePicker {
             },
         }
     }
-}
-
-#[derive(Debug, Clone, Copy)]
-pub enum CoordKind {
-    Point,
-    SearchArea,
 }
 
 #[derive(Debug, Clone)]

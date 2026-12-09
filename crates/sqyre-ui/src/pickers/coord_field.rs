@@ -1,8 +1,9 @@
 //! Catalog coordinate row: kind-glyph pick button, program icon, monospace value.
 
-use super::types::{ActivePicker, CoordKind};
+use super::types::ActivePicker;
 use crate::icons::cache::IconCache;
 use egui;
+use sqyre_domain::CoordKind;
 use sqyre_persist::CatalogView;
 
 /// What [`coord_ref_field`] edits and how it shows it. Empty copy, color,

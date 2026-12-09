@@ -31,8 +31,8 @@ pub mod varref;
 
 pub use action::*;
 pub use atlas::{
-    assemble_atlas_nodes, AtlasLayout, AtlasMemberFault, AtlasMemberId, AtlasMemberKind,
-    AtlasMemberResolveError, AtlasNode, AtlasPos, NavDir,
+    assemble_atlas_nodes, AtlasLayout, AtlasMemberFault, AtlasMemberId, AtlasMemberResolveError,
+    AtlasNode, AtlasPos, CoordKind, NavDir,
 };
 pub use bindings::{BindingRole, VariableBinding};
 pub use bounded::Bounded;

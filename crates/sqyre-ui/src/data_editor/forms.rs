@@ -390,8 +390,8 @@ impl DataEditor {
             screen_click, vars, ..
         } = ctx;
         if crate::host::get().has_capture() {
-            use crate::pickers::CoordKind;
             use crate::widgets::match_settings;
+            use sqyre_domain::CoordKind;
             use sqyre_domain::CoordinateRef;
 
             if self.nav.selected_entity.is_none() {

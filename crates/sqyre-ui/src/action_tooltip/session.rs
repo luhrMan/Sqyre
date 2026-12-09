@@ -155,7 +155,8 @@ fn apply_picker_result(draft: &mut Action, result: PickerResult) {
 #[cfg(test)]
 mod tests {
     use super::ActionEditSession;
-    use crate::pickers::{ActivePicker, CollectionCellPick, CoordKind};
+    use crate::pickers::{ActivePicker, CollectionCellPick};
+    use sqyre_domain::CoordKind;
     use sqyre_domain::{Action, ActionKind, ScalarValue};
 
     /// Esc backs out of a cell pick to its list, then closes the picker.

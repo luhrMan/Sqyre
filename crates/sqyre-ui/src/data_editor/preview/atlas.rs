@@ -89,7 +89,7 @@ pub(crate) fn atlas_member_menu(ui: &mut egui::Ui, enabled: bool) -> Option<Atla
 /// One draft member passed into the atlas plane.
 pub(crate) struct AtlasPreviewMember<'a> {
     pub name: &'a str,
-    pub kind: sqyre_domain::AtlasMemberKind,
+    pub kind: sqyre_domain::CoordKind,
     pub enabled: bool,
 }
 
@@ -127,9 +127,9 @@ pub(crate) fn paint_zoomable_atlas_preview(
     program: &str,
     members: &[AtlasPreviewMember<'_>],
     view: &mut ImageViewTransform,
-) -> Option<(String, sqyre_domain::AtlasMemberKind, AtlasMemberMenuAction)> {
+) -> Option<(String, sqyre_domain::CoordKind, AtlasMemberMenuAction)> {
     use sqyre_domain::{
-        assemble_atlas_nodes, AtlasLayout, AtlasMemberId, AtlasMemberKind, AtlasMemberResolveError,
+        assemble_atlas_nodes, AtlasLayout, AtlasMemberId, AtlasMemberResolveError, CoordKind,
         Macro, NavDir,
     };
 
@@ -156,8 +156,8 @@ pub(crate) fn paint_zoomable_atlas_preview(
     let (nodes, faults) = assemble_atlas_nodes(
         &ids,
         |member| match member.kind {
-            AtlasMemberKind::Point => Ok((1, 1)),
-            AtlasMemberKind::SearchArea => {
+            CoordKind::Point => Ok((1, 1)),
+            CoordKind::SearchArea => {
                 let r = member_ref(program, &member.name);
                 let sa = catalog
                     .lookup_search_area(&r, catalog.resolution_key())
@@ -168,10 +168,10 @@ pub(crate) fn paint_zoomable_atlas_preview(
         |member| {
             let r = member_ref(program, &member.name);
             match member.kind {
-                AtlasMemberKind::SearchArea => catalog
+                CoordKind::SearchArea => catalog
                     .resolve_search_area(&r, &empty_macro)
                     .map_err(|e| AtlasMemberResolveError::new(e.to_string())),
-                AtlasMemberKind::Point => {
+                CoordKind::Point => {
                     let (x, y) = catalog
                         .resolve_point(&r, &empty_macro)
                         .map_err(|e| AtlasMemberResolveError::new(e.to_string()))?;
@@ -182,7 +182,7 @@ pub(crate) fn paint_zoomable_atlas_preview(
     );
     let unresolved: Vec<String> = faults
         .iter()
-        .map(|fault| format!("{} {}", fault.member().kind.label(), fault.name()))
+        .map(|fault| format!("{} {}", fault.member().kind, fault.name()))
         .collect();
 
     if !unresolved.is_empty() {
@@ -216,7 +216,7 @@ pub(crate) fn paint_zoomable_atlas_preview(
     let textures: Vec<Option<egui::TextureHandle>> = nodes
         .iter()
         .map(|n| {
-            if n.member.kind != sqyre_domain::AtlasMemberKind::SearchArea {
+            if n.member.kind != sqyre_domain::CoordKind::SearchArea {
                 return None;
             }
             let path = catalog.search_area_image_path(program, &n.member.name);
@@ -312,7 +312,7 @@ pub(crate) fn paint_zoomable_atlas_preview(
         for (i, node) in nodes.iter().enumerate() {
             let enabled = !disabled.iter().any(|id| id == &node.member);
             let (lx, ty, rx, by) = node.bounds;
-            let is_point = node.member.kind == sqyre_domain::AtlasMemberKind::Point;
+            let is_point = node.member.kind == sqyre_domain::CoordKind::Point;
             let rect = if is_point {
                 let center = to_screen((lx + rx) / 2, (ty + by) / 2);
                 egui::Rect::from_center_size(center, egui::vec2(14.0, 14.0))

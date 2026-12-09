@@ -225,7 +225,7 @@ impl CoordinateResolver for FixtureResolver<'_> {
         _program: &str,
         member: &sqyre_domain::AtlasMemberId,
     ) -> Result<(i32, i32), PortError> {
-        if member.kind == sqyre_domain::AtlasMemberKind::Point {
+        if member.kind == sqyre_domain::CoordKind::Point {
             Ok((1, 1))
         } else {
             Ok((1, 2))

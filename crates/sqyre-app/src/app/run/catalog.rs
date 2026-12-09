@@ -28,7 +28,7 @@ impl CoordinateResolver for CatalogResolver<'_> {
         program: &str,
         member: &sqyre_domain::AtlasMemberId,
     ) -> Result<(i32, i32), PortError> {
-        if member.kind == sqyre_domain::AtlasMemberKind::Point {
+        if member.kind == sqyre_domain::CoordKind::Point {
             return Ok((1, 1));
         }
         let r = if program.is_empty() {

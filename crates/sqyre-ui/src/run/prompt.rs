@@ -4,11 +4,12 @@ use crate::layout::{FloaterOpts, FLOATER_MIN_PICKER};
 use crate::paint_ctx::CatalogPaint;
 use crate::pickers::{
     paint_collection_cell_picker, paint_coord_ref_list, paint_items_icon_grid, CollectionCellPick,
-    CoordKind, CoordListHeight, CoordListOpts, ItemsGridOpts,
+    CoordListHeight, CoordListOpts, ItemsGridOpts,
 };
 use crate::widgets::{confirm_cancel_row, refocus_search, ConfirmCancel, SearchFieldOpts};
 use egui;
 use parking_lot::Mutex;
+use sqyre_domain::CoordKind;
 use sqyre_domain::{PromptQuestion, PromptQuestionKind, PROGRAM_DELIMITER};
 use sqyre_ports::{PortError, RunPrompt};
 use std::sync::atomic::{AtomicBool, Ordering};

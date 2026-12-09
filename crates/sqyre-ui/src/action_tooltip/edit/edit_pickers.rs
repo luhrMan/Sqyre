@@ -1,11 +1,12 @@
 //! Coordinate / search-area picker rows.
 
 use crate::paint_ctx::CatalogPaint;
-use crate::pickers::{self, ActivePicker, CoordKind};
+use crate::pickers::{self, ActivePicker};
 use crate::preview_tooltip::{PreviewKind, PreviewTooltipCache};
 use crate::theme;
 use crate::{help, help as h};
 use egui;
+use sqyre_domain::CoordKind;
 use sqyre_domain::CoordinateRef;
 use sqyre_persist::CatalogView;
 use sqyre_validate::EntryValidation;

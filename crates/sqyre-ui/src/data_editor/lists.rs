@@ -513,7 +513,7 @@ impl DataEditor {
         self.nav.selected_program = Some(prog.to_string());
         self.nav.selected_entity = Some(name.to_string());
         self.prompts.window_picker = crate::pickers::ActivePicker::Coord {
-            kind: crate::pickers::CoordKind::SearchArea,
+            kind: sqyre_domain::CoordKind::SearchArea,
             search: String::new(),
             value: self.drafts.search_area.clone(),
             cell_pick: Some(
