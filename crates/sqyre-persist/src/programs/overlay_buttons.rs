@@ -6,10 +6,10 @@
 use super::ProgramCatalog;
 use crate::settings::{
     default_quick_access_hub_button, repair_quick_access_hub, OverlayButtonConfig,
-    QUICK_ACCESS_HUB_NAME,
 };
 use sqyre_domain::{
-    coordinate_ref_change, CoordinateRef, EntityChange, ProgramEntityKind, RefEdit, GENERAL_PROGRAM,
+    coordinate_ref_change, CoordinateRef, EntityChange, ProgramEntityKind, RefEdit,
+    GENERAL_PROGRAM, QUICK_ACCESS_HUB_NAME,
 };
 
 fn holder(btn: &OverlayButtonConfig) -> String {

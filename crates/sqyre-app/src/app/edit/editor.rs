@@ -308,7 +308,9 @@ impl MacroEditor<'_> {
             .iter()
             .map(|m| m.name.clone())
             .collect();
-        m.name = sqyre_validate::unique_name(&m.name, |n| existing.iter().any(|e| e == n));
+        m.name = sqyre_validate::unique_name(&m.name, |n| {
+            sqyre_validate::is_reserved_macro_name(n) || existing.iter().any(|e| e == n)
+        });
         let name = m.name.clone();
         self.save_or_restore(op, |ws| {
             ws.macros.push(m);
@@ -584,6 +586,25 @@ mod tests {
             assert!(ed.delete_macro_named("z").unwrap());
             assert!(ed.tree.histories.is_empty());
             assert!(ed.workspace.macros.is_empty());
+        });
+    }
+
+    #[test]
+    fn added_macros_skip_the_hub_name() {
+        let dir = tempfile::tempdir().unwrap();
+        sqyre_persist::with_sqyre_dir_override(dir.path().to_path_buf(), || {
+            sqyre_persist::initialize_directories().unwrap();
+            let mut ws = workspace(Vec::new());
+            let mut tree = TreeState::default();
+            let mut ed = MacroEditor {
+                workspace: &mut ws,
+                tree: &mut tree,
+            };
+            let hub = sqyre_domain::QUICK_ACCESS_HUB_NAME;
+            let name = ed
+                .add_macro("Import", Macro::new(hub, 0, Vec::new()))
+                .unwrap();
+            assert_eq!(name, format!("{hub} 2"));
         });
     }
 }

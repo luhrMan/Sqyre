@@ -45,7 +45,7 @@ impl DataEditor {
         });
         if hub {
             help::tip(
-                ui.label(sqyre_persist::QUICK_ACCESS_HUB_NAME),
+                ui.label(sqyre_domain::QUICK_ACCESS_HUB_NAME),
                 help::DE_OVERLAY_HUB,
             );
             ui.weak("Drag on screen to move; snaps to a screen edge.");

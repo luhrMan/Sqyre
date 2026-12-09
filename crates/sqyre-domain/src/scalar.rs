@@ -133,6 +133,10 @@ pub fn f64_changed(a: f64, b: f64) -> bool {
 /// Seeded `General` program holding well-known Points, Search Areas, and Collections.
 pub const GENERAL_PROGRAM: &str = "General";
 
+/// The Quick Access hub's overlay button name in [`GENERAL_PROGRAM`].
+/// Buttons are named after macros, so no macro may take it.
+pub const QUICK_ACCESS_HUB_NAME: &str = "Quick Access Hub";
+
 /// Scratch program for macro-recording temp points; overwritten each recording.
 pub const TEMPORARY_PROGRAM: &str = "temporary";
 

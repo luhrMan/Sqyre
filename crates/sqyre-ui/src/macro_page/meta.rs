@@ -402,7 +402,7 @@ fn validate_rename(
     current: &str,
     other_macro_names: &[String],
 ) -> Result<(), RenameMacroError> {
-    sqyre_validate::validate_entity_name(new_name).map_err(RenameMacroError::InvalidName)?;
+    sqyre_validate::validate_macro_name(new_name).map_err(RenameMacroError::InvalidName)?;
     if new_name == current {
         return Ok(());
     }
@@ -415,7 +415,7 @@ fn validate_rename(
 /// Why a macro rename was rejected.
 #[derive(Debug, thiserror::Error)]
 pub(crate) enum RenameMacroError {
-    /// `sqyre_validate::validate_entity_name` rejected the name.
+    /// `sqyre_validate::validate_macro_name` rejected the name.
     #[error(transparent)]
     InvalidName(#[from] sqyre_validate::ValidateError),
     /// `macro name already exists`.
@@ -483,6 +483,10 @@ mod tests {
         assert!(validate_rename("c", "a", &others).is_ok());
         assert!(validate_rename("a", "a", &others).is_ok());
         assert!(validate_rename("bad:name", "a", &others).is_err());
+        assert!(
+            validate_rename(sqyre_domain::QUICK_ACCESS_HUB_NAME, "a", &others).is_err(),
+            "the hub's button name is reserved"
+        );
     }
 
     #[test]

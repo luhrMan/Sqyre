@@ -1,7 +1,7 @@
 //! Desktop overlay button preferences, hub helpers, and defaults.
 
 use serde::{Deserialize, Serialize};
-use sqyre_domain::{clamp_match_blur, clamp_match_tolerance, MatchMethod};
+use sqyre_domain::{clamp_match_blur, clamp_match_tolerance, MatchMethod, QUICK_ACCESS_HUB_NAME};
 
 pub const DEFAULT_OVERLAY_PRESS_STOPS_RUN: bool = true;
 /// Image Search, Find Pixel, and OCR captures include overlay buttons.
@@ -46,8 +46,6 @@ impl HubEdge {
 
 /// Reserved overlay id and fire token for the quick-access hub button.
 pub const QUICK_ACCESS_HUB_ID: &str = "__sqyre_hub";
-/// The hub's name in the General program.
-pub const QUICK_ACCESS_HUB_NAME: &str = "Quick Access Hub";
 /// Fire token that only collapses an open hub fan (outside click / dismiss).
 pub const QUICK_ACCESS_HUB_DISMISS: &str = "__sqyre_hub_dismiss";
 /// Default hub face / brand opacity (0–255).

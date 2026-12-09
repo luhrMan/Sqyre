@@ -263,11 +263,11 @@ impl SqyreApp {
         };
         let old_name = self.workspace.macros[idx].name.clone();
         let new_name = incoming.name.trim().to_string();
-        if new_name.is_empty() {
+        if let Err(e) = sqyre_validate::validate_macro_name(&new_name) {
             self.run_session
                 .state
                 .status
-                .set_err(&OpError::new("Apply", "macro name is empty."));
+                .set_err(&OpError::new("Apply", e));
             return;
         }
         // Reject collisions with other macros.

@@ -114,6 +114,24 @@ pub fn validate_fs_component_name(name: &str) -> Result<()> {
     Ok(())
 }
 
+/// Macro name: [`validate_entity_name`], and not
+/// [`sqyre_domain::QUICK_ACCESS_HUB_NAME`] (overlay buttons are named after
+/// their macro, and the hub's button holds that name).
+pub fn validate_macro_name(name: &str) -> Result<()> {
+    validate_entity_name(name)?;
+    if is_reserved_macro_name(name) {
+        return Err(ValidateError::Message(format!(
+            "{name:?} is reserved for the Quick Access hub"
+        )));
+    }
+    Ok(())
+}
+
+/// Whether `name` is reserved and no macro may take it.
+pub fn is_reserved_macro_name(name: &str) -> bool {
+    name.trim() == sqyre_domain::QUICK_ACCESS_HUB_NAME
+}
+
 /// Catalog entity name (program, item, search area, mask, collection, variant):
 /// [`validate_fs_component_name`] plus the `~` catalog-key delimiter.
 pub fn validate_entity_name(name: &str) -> Result<()> {
@@ -933,6 +951,13 @@ mod tests {
             unique_name("Item", |n| n == "Item" || n == "Item 2"),
             "Item 3"
         );
+    }
+
+    #[test]
+    fn macro_names_may_not_take_the_hub_name() {
+        assert!(validate_macro_name("Farm").is_ok());
+        assert!(validate_macro_name(sqyre_domain::QUICK_ACCESS_HUB_NAME).is_err());
+        assert!(validate_macro_name("bad~name").is_err());
     }
 
     /// Blank action of `t` with `set` applied to its kind.

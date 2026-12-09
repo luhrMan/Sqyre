@@ -40,6 +40,7 @@ An overlay button belongs to a program and starts one macro. It is named after t
 - Renaming a macro renames its buttons in every program. Deleting a macro deletes them.
 - Deleting a point or a search area clears it from the buttons that use it (as button position or visibility-gate area).
 - The Quick Access Hub is a button in the General program. It is created with General and cannot be deleted; it can be disabled.
+- No macro may be named "Quick Access Hub". Renaming onto it is rejected; a new or imported macro asking for it gets "Quick Access Hub 2".
 
 ## Examples
 
@@ -92,6 +93,10 @@ An overlay button belongs to a program and starts one macro. It is named after t
   `Test: crates/sqyre-ui/src/data_editor/persist.rs::on_delete_point_clears_overlay_refs_and_selection`
 - the one where General is seeded → it has the Quick Access Hub, and deleting the hub fails  
   `Test: crates/sqyre-persist/src/programs/overlay_buttons.rs::the_hub_is_seeded_into_general_and_cannot_be_deleted`
+- the one where a macro is renamed to "Quick Access Hub" → the rename is rejected; an imported macro of that name is saved as "Quick Access Hub 2"  
+  `Test: crates/sqyre-validate/src/lib.rs::macro_names_may_not_take_the_hub_name`  
+  `Test: crates/sqyre-ui/src/macro_page/meta.rs::rename_rejects_empty_and_duplicate`  
+  `Test: crates/sqyre-app/src/app/edit/editor.rs::added_macros_skip_the_hub_name`
 
 ## Out of scope
 
