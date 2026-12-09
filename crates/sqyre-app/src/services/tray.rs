@@ -19,8 +19,12 @@ use std::time::Duration;
         reason = "no system tray on this platform, so nothing sends commands"
     )
 )]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum TrayCommand {
-    SetVisible(bool),
+    /// Show and focus the main window.
+    Focus,
+    /// Flip between hidden and shown (the checkable Hide item).
+    ToggleHidden,
     Quit,
 }
 
@@ -31,11 +35,15 @@ pub struct SystemTray {
 
     root_window: Option<Arc<winit::window::Window>>,
 
-    application_hidden: AtomicBool,
+    /// Whether the main window is hidden. The one copy: tray backends read it
+    /// for the Hide check mark and left-click, every hide / show writes it.
+    application_hidden: Arc<AtomicBool>,
     #[cfg(target_os = "linux")]
     _handle: Option<ksni::blocking::Handle<LinuxTray>>,
     #[cfg(target_os = "windows")]
     _icon: Option<tray_icon::TrayIcon>,
+    #[cfg(target_os = "windows")]
+    hide_item: Option<tray_icon::menu::CheckMenuItem>,
 }
 
 impl SystemTray {
@@ -66,9 +74,7 @@ impl SystemTray {
     #[cfg(feature = "native-runtime")]
     pub fn hide(&self, ctx: &Context, frame: &eframe::Frame) {
         let window = frame.winit_window().or(self.root_window.as_ref());
-        set_application_visible(ctx, window, false);
-        self.application_hidden.store(true, Ordering::SeqCst);
-        self.start_wake_poller(ctx);
+        self.set_visible(ctx, window, false);
     }
 
     /// Hide into the tray before the first frame (start-minimized preference);
@@ -78,9 +84,7 @@ impl SystemTray {
         if !self.is_active() {
             return;
         }
-        set_application_visible(ctx, self.root_window.as_ref(), false);
-        self.application_hidden.store(true, Ordering::SeqCst);
-        self.start_wake_poller(ctx);
+        self.set_visible(ctx, self.root_window.as_ref(), false);
     }
 
     /// Root winit window (for immediate unmap on quit).
@@ -101,47 +105,36 @@ impl SystemTray {
     /// Show and focus the main window (overlay context menu, quick-access hub eye).
     #[cfg(all(feature = "native-runtime", feature = "overlay-buttons"))]
     pub fn show(&self, ctx: &Context) {
-        set_application_visible(ctx, self.root_window.as_ref(), true);
-        self.application_hidden.store(false, Ordering::SeqCst);
-        self.stop_wake_poller();
-        ctx.request_repaint();
+        self.set_visible(ctx, self.root_window.as_ref(), true);
     }
 
     /// Toggle main-window visibility like the tray Hide/Show item (hub eye).
     #[cfg(all(feature = "native-runtime", feature = "overlay-buttons"))]
     pub fn toggle_visible(&self, ctx: &Context) {
         let show = self.application_hidden();
-        set_application_visible(ctx, self.root_window.as_ref(), show);
-        self.application_hidden.store(!show, Ordering::SeqCst);
-        if show {
-            self.stop_wake_poller();
-        } else {
-            self.start_wake_poller(ctx);
-        }
+        self.set_visible(ctx, self.root_window.as_ref(), show);
         #[cfg(feature = "native-runtime")]
         sqyre_ports::event_log(
             "SQYRE_TRAY",
             &[("visible", if show { "yes" } else { "no" }), ("via", "hub")],
         );
-        ctx.request_repaint();
     }
 
     /// Apply tray menu actions on the egui/UI thread (`App::logic`, including while hidden).
     pub fn poll_commands(&self, ctx: &Context, frame: &eframe::Frame) {
+        let window = frame.winit_window().or(self.root_window.as_ref());
+        self.apply_commands(ctx, window);
+    }
+
+    fn apply_commands(&self, ctx: &Context, window: Option<&Arc<winit::window::Window>>) {
         let Some(rx) = &self.cmd_rx else {
             return;
         };
-        let window = frame.winit_window().or(self.root_window.as_ref());
         loop {
             match rx.try_recv() {
-                Ok(TrayCommand::SetVisible(visible)) => {
-                    set_application_visible(ctx, window, visible);
-                    self.application_hidden.store(!visible, Ordering::SeqCst);
-                    if visible {
-                        self.stop_wake_poller();
-                    } else {
-                        self.start_wake_poller(ctx);
-                    }
+                Ok(cmd @ (TrayCommand::Focus | TrayCommand::ToggleHidden)) => {
+                    let visible = cmd == TrayCommand::Focus || self.application_hidden();
+                    self.set_visible(ctx, window, visible);
                     #[cfg(feature = "native-runtime")]
                     sqyre_ports::event_log(
                         "SQYRE_TRAY",
@@ -159,6 +152,38 @@ impl SystemTray {
         }
     }
 
+    /// Show or hide the main window and record it, so the tray's check mark
+    /// and left-click agree however the window was hidden (tray, close button,
+    /// start minimized, hub eye).
+    fn set_visible(
+        &self,
+        ctx: &Context,
+        window: Option<&Arc<winit::window::Window>>,
+        visible: bool,
+    ) {
+        set_application_visible(ctx, window, visible);
+        self.application_hidden.store(!visible, Ordering::SeqCst);
+        if visible {
+            self.stop_wake_poller();
+        } else {
+            self.start_wake_poller(ctx);
+        }
+        self.sync_menu();
+    }
+
+    /// Repaint the tray menu's Hide check mark from [`Self::application_hidden`].
+    fn sync_menu(&self) {
+        #[cfg(target_os = "linux")]
+        if let Some(handle) = &self._handle {
+            // `menu()` reads the shared flag; `update` re-publishes it.
+            let _ = handle.update(|_| {});
+        }
+        #[cfg(target_os = "windows")]
+        if let Some(item) = &self.hide_item {
+            item.set_checked(self.application_hidden());
+        }
+    }
+
     fn inactive() -> Self {
         Self {
             cmd_rx: None,
@@ -166,11 +191,13 @@ impl SystemTray {
 
             root_window: None,
 
-            application_hidden: AtomicBool::new(false),
+            application_hidden: Arc::default(),
             #[cfg(target_os = "linux")]
             _handle: None,
             #[cfg(target_os = "windows")]
             _icon: None,
+            #[cfg(target_os = "windows")]
+            hide_item: None,
         }
     }
 
@@ -365,9 +392,10 @@ fn install_inner(
         data: argb,
     };
 
+    let application_hidden = Arc::new(AtomicBool::new(false));
     let tray = LinuxTray {
         icon,
-        application_hidden: false,
+        application_hidden: Arc::clone(&application_hidden),
         cmd_tx,
         wake,
     };
@@ -386,7 +414,7 @@ fn install_inner(
         cmd_rx: Some(cmd_rx),
         wake_poller: Mutex::new(None),
         root_window,
-        application_hidden: AtomicBool::new(false),
+        application_hidden,
         _handle: Some(handle),
     })
 }
@@ -394,32 +422,16 @@ fn install_inner(
 #[cfg(target_os = "linux")]
 struct LinuxTray {
     icon: ksni::Icon,
-    application_hidden: bool,
+    /// [`SystemTray::application_hidden`]; the UI thread owns writes.
+    application_hidden: Arc<AtomicBool>,
     cmd_tx: Sender<TrayCommand>,
     wake: Context,
 }
 
 #[cfg(target_os = "linux")]
 impl LinuxTray {
-    fn toggle_hide(&mut self) {
-        self.application_hidden = !self.application_hidden;
-        send_tray_command(
-            &self.cmd_tx,
-            &self.wake,
-            TrayCommand::SetVisible(!self.application_hidden),
-        );
-    }
-
-    fn show_from_tray(&mut self) {
-        if !self.application_hidden {
-            return;
-        }
-        self.focus_from_tray();
-    }
-
-    fn focus_from_tray(&mut self) {
-        self.application_hidden = false;
-        send_tray_command(&self.cmd_tx, &self.wake, TrayCommand::SetVisible(true));
+    fn send(&self, cmd: TrayCommand) {
+        send_tray_command(&self.cmd_tx, &self.wake, cmd);
     }
 }
 
@@ -449,14 +461,14 @@ impl ksni::Tray for LinuxTray {
         vec![
             StandardItem {
                 label: "Focus window".into(),
-                activate: Box::new(|this: &mut Self| this.focus_from_tray()),
+                activate: Box::new(|this: &mut Self| this.send(TrayCommand::Focus)),
                 ..Default::default()
             }
             .into(),
             CheckmarkItem {
                 label: "Hide application".into(),
-                checked: self.application_hidden,
-                activate: Box::new(|this: &mut Self| this.toggle_hide()),
+                checked: self.application_hidden.load(Ordering::SeqCst),
+                activate: Box::new(|this: &mut Self| this.send(TrayCommand::ToggleHidden)),
                 ..Default::default()
             }
             .into(),
@@ -464,17 +476,18 @@ impl ksni::Tray for LinuxTray {
             StandardItem {
                 label: "Quit".into(),
                 icon_name: "application-exit".into(),
-                activate: Box::new(|this: &mut Self| {
-                    send_tray_command(&this.cmd_tx, &this.wake, TrayCommand::Quit);
-                }),
+                activate: Box::new(|this: &mut Self| this.send(TrayCommand::Quit)),
                 ..Default::default()
             }
             .into(),
         ]
     }
 
+    /// Left-click brings a hidden window back; a shown one is left alone.
     fn activate(&mut self, _x: i32, _y: i32) {
-        self.show_from_tray();
+        if self.application_hidden.load(Ordering::SeqCst) {
+            self.send(TrayCommand::Focus);
+        }
     }
 }
 
@@ -493,18 +506,13 @@ fn install_inner(
 
     let menu = Menu::new();
     let focus_item = MenuItem::new("Focus window", true, None);
-    let hide_item = Box::leak(Box::new(CheckMenuItem::new(
-        "Hide application",
-        true,
-        false,
-        None,
-    )));
+    let hide_item = CheckMenuItem::new("Hide application", true, false, None);
     let quit_item = MenuItem::new("Quit", true, None);
     let focus_id = focus_item.id().clone();
     let hide_id = hide_item.id().clone();
     let quit_id = quit_item.id().clone();
     menu.append(&focus_item).map_err(TrayError::Menu)?;
-    menu.append(hide_item).map_err(TrayError::Menu)?;
+    menu.append(&hide_item).map_err(TrayError::Menu)?;
     menu.append(&PredefinedMenuItem::separator())
         .map_err(TrayError::Menu)?;
     menu.append(&quit_item).map_err(TrayError::Menu)?;
@@ -519,12 +527,8 @@ fn install_inner(
     std::mem::forget(focus_item);
     std::mem::forget(quit_item);
 
-    // CheckMenuItem is !Send on Windows (Rc). Keep the leaked item here and only
-    // move MenuIds into the listener.
-    let _hide_item = hide_item;
-
-    let application_hidden = Arc::new(AtomicBool::new(false));
-    let hidden_flag = application_hidden.clone();
+    // CheckMenuItem is !Send on Windows (Rc): it stays on the UI thread in
+    // `SystemTray` (for `set_checked`); only MenuIds move into the listener.
     let wake_thread = wake.clone();
     std::thread::Builder::new()
         .name("sqyre-tray-menu".into())
@@ -532,12 +536,9 @@ fn install_inner(
             let rx = MenuEvent::receiver();
             while let Ok(event) = rx.recv() {
                 if event.id == focus_id {
-                    hidden_flag.store(false, Ordering::SeqCst);
-                    send_tray_command(&cmd_tx, &wake_thread, TrayCommand::SetVisible(true));
+                    send_tray_command(&cmd_tx, &wake_thread, TrayCommand::Focus);
                 } else if event.id == hide_id {
-                    let now_hidden = !hidden_flag.load(Ordering::SeqCst);
-                    hidden_flag.store(now_hidden, Ordering::SeqCst);
-                    send_tray_command(&cmd_tx, &wake_thread, TrayCommand::SetVisible(!now_hidden));
+                    send_tray_command(&cmd_tx, &wake_thread, TrayCommand::ToggleHidden);
                 } else if event.id == quit_id {
                     send_tray_command(&cmd_tx, &wake_thread, TrayCommand::Quit);
                 }
@@ -549,8 +550,9 @@ fn install_inner(
         cmd_rx: Some(cmd_rx),
         wake_poller: Mutex::new(None),
         root_window,
-        application_hidden: AtomicBool::new(false),
+        application_hidden: Arc::default(),
         _icon: Some(tray_icon),
+        hide_item: Some(hide_item),
     })
 }
 
@@ -566,6 +568,41 @@ fn install_inner(
 
 #[cfg(all(test, any(target_os = "linux", target_os = "windows")))]
 mod tests {
+    use super::*;
+
+    /// A tray with a live command channel and no OS icon.
+    fn tray_with_channel() -> (SystemTray, Sender<TrayCommand>) {
+        let (tx, rx) = mpsc::channel();
+        let mut tray = SystemTray::inactive();
+        tray.cmd_rx = Some(rx);
+        (tray, tx)
+    }
+
+    /// Hidden without the tray menu (close to tray, start minimized, hub eye):
+    /// the menu's Hide toggle must show the window on the first click.
+    #[test]
+    fn toggle_after_hiding_elsewhere_shows_the_window() {
+        let ctx = Context::default();
+        let (tray, tx) = tray_with_channel();
+        tray.set_visible(&ctx, None, false);
+        assert!(tray.application_hidden());
+        tx.send(TrayCommand::ToggleHidden).unwrap();
+        tray.apply_commands(&ctx, None);
+        assert!(!tray.application_hidden());
+    }
+
+    #[test]
+    fn toggle_hides_a_shown_window_and_focus_shows_it() {
+        let ctx = Context::default();
+        let (tray, tx) = tray_with_channel();
+        tx.send(TrayCommand::ToggleHidden).unwrap();
+        tray.apply_commands(&ctx, None);
+        assert!(tray.application_hidden());
+        tx.send(TrayCommand::Focus).unwrap();
+        tray.apply_commands(&ctx, None);
+        assert!(!tray.application_hidden());
+    }
+
     #[test]
     fn tray_icon_rgba_loads() {
         let (rgba, w, h) = super::load_tray_rgba(32).expect("tray svg");
