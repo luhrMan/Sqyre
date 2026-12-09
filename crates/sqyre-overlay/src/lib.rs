@@ -66,6 +66,8 @@ mod hub_dismiss;
 #[cfg(feature = "runtime")]
 mod hub_fan;
 #[cfg(feature = "runtime")]
+mod hub_layout;
+#[cfg(feature = "runtime")]
 mod macro_overlay;
 #[cfg(all(
     feature = "runtime",
@@ -79,6 +81,8 @@ mod popup_menu;
 
 #[cfg(feature = "runtime")]
 pub use hub_fan::{hub_fan_ease, HUB_FAN_ANIM_SECS};
+#[cfg(feature = "runtime")]
+pub use hub_layout::{hub_overlay_buttons, HubAction};
 
 #[cfg(all(feature = "runtime", target_os = "android"))]
 mod android;

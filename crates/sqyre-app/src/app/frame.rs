@@ -107,6 +107,7 @@ impl eframe::App for SqyreApp {
             self.start_chosen_macro(name, ctx);
         }
         self.poll_hotkey_chooser_escape(ctx);
+        #[cfg(all(feature = "native-runtime", feature = "overlay-buttons"))]
         self.poll_quick_access_escape(ctx);
         self.start_deferred_pick(ctx);
         self.apply_picked_file(ctx);

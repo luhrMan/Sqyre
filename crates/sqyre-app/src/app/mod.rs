@@ -14,7 +14,7 @@ pub(crate) mod workspace;
 
 #[cfg(feature = "native-runtime")]
 use crate::permissions;
-use crate::{hotkeys, overlay, services, shell, startup};
+use crate::{hotkeys, services, shell, startup};
 use eframe::egui;
 use parking_lot::Mutex;
 use run::session::RunSession;
@@ -92,7 +92,7 @@ pub(crate) struct OverlayShell {
     pub(crate) recording_overlay: crate::overlay::recording::RecordingOverlay,
     /// Gold square flash where automated clicks land (Settings → Macros).
     #[cfg(feature = "native-runtime")]
-    pub(crate) click_fx_overlay: overlay::click_fx::ClickFxOverlay,
+    pub(crate) click_fx_overlay: crate::overlay::click_fx::ClickFxOverlay,
     /// Android: still of the previous app to place a recorded point or search area on.
     #[cfg(all(target_os = "android", feature = "native-runtime"))]
     pub(crate) screen_pick: crate::android::screen_pick::ScreenPick,
@@ -101,7 +101,7 @@ pub(crate) struct OverlayShell {
     pub(crate) macro_overlay: sqyre_overlay::MacroOverlay,
     /// Image-search visibility gate for overlay buttons.
     #[cfg(all(feature = "native-runtime", feature = "overlay-buttons"))]
-    pub(crate) overlay_visibility: overlay::visibility::OverlayVisibilityPoller,
+    pub(crate) overlay_visibility: crate::overlay::visibility::OverlayVisibilityPoller,
 }
 
 /// Native startup / process lifecycle owned by the app shell.
@@ -178,7 +178,8 @@ pub(crate) struct SqyreApp {
     /// Native startup / process lifecycle (tasks, portal, permissions, import).
     pub(crate) lifecycle: NativeLifecycle,
     /// Edge hub radial fan animation state.
-    pub(crate) quick_access: overlay::quick_access::QuickAccessFan,
+    #[cfg(all(feature = "native-runtime", feature = "overlay-buttons"))]
+    pub(crate) quick_access: crate::overlay::quick_access::QuickAccessFan,
     /// Left macro-list panel (open, filter, delete confirm).
     pub(crate) macro_list: sqyre_ui::macro_page::list::MacroListPanel,
     /// Shared push-panel shell (Main / Data Editor / Settings).

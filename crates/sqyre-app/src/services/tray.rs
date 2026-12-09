@@ -98,7 +98,8 @@ impl SystemTray {
         set_application_visible(ctx, self.root_window.as_ref(), visible);
     }
 
-    /// Show and focus the main window (overlay context menu → Open settings).
+    /// Show and focus the main window (overlay context menu, quick-access hub eye).
+    #[cfg(all(feature = "native-runtime", feature = "overlay-buttons"))]
     pub fn show(&self, ctx: &Context) {
         set_application_visible(ctx, self.root_window.as_ref(), true);
         self.application_hidden.store(false, Ordering::SeqCst);
@@ -106,7 +107,8 @@ impl SystemTray {
         ctx.request_repaint();
     }
 
-    /// Toggle main-window visibility like the tray Hide/Show item.
+    /// Toggle main-window visibility like the tray Hide/Show item (hub eye).
+    #[cfg(all(feature = "native-runtime", feature = "overlay-buttons"))]
     pub fn toggle_visible(&self, ctx: &Context) {
         let show = self.application_hidden();
         set_application_visible(ctx, self.root_window.as_ref(), show);

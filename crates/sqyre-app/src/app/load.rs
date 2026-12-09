@@ -9,7 +9,7 @@ use super::PortalProbe;
 use super::{AssetCaches, BackgroundTasks, HotkeyHost, NativeLifecycle, OverlayShell, SqyreApp};
 #[cfg(feature = "native-runtime")]
 use crate::permissions;
-use crate::{overlay, services, shell};
+use crate::{services, shell};
 use eframe::egui;
 use parking_lot::Mutex;
 use sqyre_hotkeys::{default_hotkeys, HotkeyCallbacks};
@@ -273,15 +273,15 @@ impl SqyreApp {
             overlay: OverlayShell {
                 hidden_for_recording: false,
                 #[cfg(feature = "native-runtime")]
-                recording_overlay: overlay::recording::RecordingOverlay::new(),
+                recording_overlay: crate::overlay::recording::RecordingOverlay::new(),
                 #[cfg(feature = "native-runtime")]
-                click_fx_overlay: overlay::click_fx::ClickFxOverlay::new(),
+                click_fx_overlay: crate::overlay::click_fx::ClickFxOverlay::new(),
                 #[cfg(all(target_os = "android", feature = "native-runtime"))]
                 screen_pick: Default::default(),
                 #[cfg(feature = "native-runtime")]
                 macro_overlay: sqyre_overlay::MacroOverlay::new(),
                 #[cfg(all(feature = "native-runtime", feature = "overlay-buttons"))]
-                overlay_visibility: overlay::visibility::OverlayVisibilityPoller::new(),
+                overlay_visibility: crate::overlay::visibility::OverlayVisibilityPoller::new(),
             },
             lifecycle: NativeLifecycle {
                 tasks: BackgroundTasks::default(),
@@ -296,7 +296,8 @@ impl SqyreApp {
                 #[cfg(feature = "native-runtime")]
                 hotkeys_deferred,
             },
-            quick_access: overlay::quick_access::QuickAccessFan::default(),
+            #[cfg(all(feature = "native-runtime", feature = "overlay-buttons"))]
+            quick_access: crate::overlay::quick_access::QuickAccessFan::default(),
             macro_list: sqyre_ui::macro_page::list::MacroListPanel::default(),
             shell: shell::AppShell::default(),
 

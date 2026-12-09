@@ -107,7 +107,7 @@ pub fn sync_macro_overlay(app: &mut SqyreApp, ctx: &egui::Context) {
                     .macro_overlay
                     .set_hub_fan_interactive(app.quick_access.expanded);
                 app.overlay.macro_overlay.set_hub_fan_dismiss(fan_open);
-                crate::overlay::quick_access::hub_overlay_buttons(hub, 1.0, ppp, false)
+                sqyre_overlay::hub_overlay_buttons(hub, 1.0, ppp, false)
             }
             None => Vec::new(),
         };

@@ -178,6 +178,7 @@ impl SqyreApp {
                 #[cfg(feature = "native-runtime")]
                 hotkeys_deferred: None,
             },
+            #[cfg(all(feature = "native-runtime", feature = "overlay-buttons"))]
             quick_access: crate::overlay::quick_access::QuickAccessFan::default(),
             // Match product default so main-window goldens include the Macros sidebar.
             macro_list: sqyre_ui::macro_page::list::MacroListPanel::default(),

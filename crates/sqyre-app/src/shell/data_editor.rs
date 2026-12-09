@@ -93,3 +93,23 @@ pub fn central(app: &mut SqyreApp, ui: &mut egui::Ui) -> PageExit {
         &mut app.assets.preview_tooltips,
     )
 }
+
+impl SqyreApp {
+    /// Snapshot the focused catalog program for New / Screen Cap targeting.
+    pub(crate) fn refresh_focused_program_hint(&mut self) {
+        #[cfg(feature = "native-runtime")]
+        {
+            let hint = self.overlay.macro_overlay.last_foreign_focus();
+            let program = crate::hotkeys::focus_tags::focused_editor_program(
+                sqyre_persist::CatalogView::from(&self.workspace.catalog),
+                hint.as_ref(),
+                || sqyre_capture::get_active_window().ok().flatten(),
+            );
+            self.data_editor.set_focused_program_hint(program);
+        }
+        #[cfg(not(feature = "native-runtime"))]
+        {
+            self.data_editor.set_focused_program_hint(None);
+        }
+    }
+}

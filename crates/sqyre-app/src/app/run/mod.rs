@@ -51,12 +51,11 @@ impl SqyreApp {
         let (groups, direct) =
             crate::hotkeys::chooser::partition_pending(&pending, &self.workspace.macros);
         for name in direct {
+            #[cfg(all(feature = "native-runtime", feature = "overlay-buttons"))]
             if self.dispatch_quick_access_token(&name, ctx) {
-                #[cfg(feature = "native-runtime")]
                 sqyre_ports::event_log("SQYRE_HUB", &[("fire", name.as_str())]);
                 // Push hub fan map/unmap to the overlay host in this same drain —
                 // don't wait for the later paint-path sync (lags under game focus).
-                #[cfg(all(feature = "native-runtime", feature = "overlay-buttons"))]
                 crate::shell::sync_macro_overlay(self, ctx);
                 continue;
             }
