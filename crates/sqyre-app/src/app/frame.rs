@@ -77,16 +77,7 @@ impl eframe::App for SqyreApp {
                 self.set_hotkey_tag_filters(tags);
             }
         }
-        // Sync the panic key into the hotkey hook's shared slot (Settings edits
-        // apply without restarting the hook thread).
-        {
-            let configured = &self.settings_ui.settings().runtime.panic_key;
-            if *self.hotkey.panic_key_slot.read() != *configured {
-                *self.hotkey.panic_key_slot.write() = configured.clone();
-            }
-        }
-        self.add_action_picker
-            .sync_from_settings(self.settings_ui.settings());
+        self.sync_settings();
         self.drain_pending_hotkey_macros(ctx);
         #[cfg(all(feature = "native-runtime", feature = "overlay-buttons"))]
         self.drain_overlay_context_actions(ctx);

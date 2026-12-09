@@ -8,6 +8,7 @@ mod frame;
 pub(crate) mod host;
 mod load;
 pub(crate) mod run;
+mod settings_sync;
 mod shutdown;
 pub(crate) mod status_line;
 pub(crate) mod workspace;

@@ -5,10 +5,6 @@ use crate::app::SqyreApp;
 #[cfg(feature = "native-runtime")]
 use crate::native::pixel_color;
 use eframe::egui;
-use sqyre_ui::add_action::AddActionPicker;
-use sqyre_ui::data_editor::DataEditor;
-use sqyre_ui::icons::cache::IconCache;
-use sqyre_ui::preview_tooltip::PreviewTooltipCache;
 use std::sync::atomic::Ordering;
 
 use super::overlay_sync::sync_macro_overlay;
@@ -32,46 +28,6 @@ pub fn sync_frame_state(app: &mut SqyreApp, ctx: &egui::Context) {
     }
 
     sqyre_ui::layout::sync_viewport_scale(ctx);
-
-    // Keep highlighter enable flag in sync with the preference.
-    let highlight_on = app.settings_ui.settings().runtime.highlight_active_action;
-    if app.run_session.highlighter.is_enabled() != highlight_on {
-        app.run_session.highlighter.set_enabled(highlight_on);
-    }
-    // Keep click-effect enable flag in sync with the preference.
-    let click_fx_on = app.settings_ui.settings().runtime.click_effect;
-    if app.run_session.click_fx.is_enabled() != click_fx_on {
-        app.run_session.click_fx.set_enabled(click_fx_on);
-    }
-    let log_images = app.settings_ui.settings().runtime.save_meta_images;
-    app.run_session.action_log.set_log_images(log_images);
-    app.run_session.action_log.set_log_verbose(log_images);
-    app.run_session.action_log.set_max_entries(
-        app.settings_ui
-            .settings()
-            .runtime
-            .action_log_max_entries
-            .max(1) as usize,
-    );
-    if app.settings_ui.reload_requested {
-        app.settings_ui.reload_requested = false;
-        app.workspace
-            .catalog
-            .apply_monitor_layout(sqyre_ui::host::get().monitors());
-        app.workspace.selected_macro = 0;
-        app.editor().clear_selected_actions();
-        app.tree.histories.clear();
-        app.tree.tooltip.cancel();
-        app.add_action_picker = AddActionPicker::default();
-        app.add_action_picker
-            .load_from_settings(app.settings_ui.settings());
-        app.data_editor = DataEditor::default();
-        app.variables_panel = sqyre_ui::variables_panel::VariablesPanelUi::default();
-        app.macro_list.pending_delete = None;
-        app.assets.icon_cache = IconCache::new();
-        app.assets.preview_tooltips = PreviewTooltipCache::new();
-        app.refresh_macro_hotkey_bindings();
-    }
 
     // Sample color before restoring visibility so the app isn't under the cursor.
     #[cfg(feature = "native-runtime")]
