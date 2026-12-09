@@ -26,7 +26,8 @@ general map [`docs/examples/ui/lists.md`](../examples/ui/lists.md).
   Name A–Z / Z–A become the shared choices, and the footprint and tag choices
   are added to them.
 - Lists with their own order keep it and get no sort control: the command
-  palette (ranked), action logs (chronological), Add Action (by category),
+  palette (ranked by match quality only, equal matches A–Z; see
+  [commands.md](../examples/ui/commands.md)), action logs (chronological), Add Action (by category),
   Image Search targets (their own sort, including Manual), runtime variables,
   the window picker and the hotkey chooser.
 - The choice is saved per list and restored on the next session
@@ -36,15 +37,6 @@ general map [`docs/examples/ui/lists.md`](../examples/ui/lists.md).
   "Untagged", and program rows the editor pins).
 - Keyboard ↑/↓ follows the painted order, as today, and the selected row stays
   selected and in view when the order changes.
-
-## Open questions
-
-- **Command palette.** "The command palette should be simplified": what
-  should go? For example: the score penalty for Create commands and the
-  priority by kind, a shorter list of commands, or plain filtering in name
-  order instead of ranking. This does not block steps 1–6. The palette keeps
-  its ranked order until it is answered, and the answer gets its own plan or
-  a step here.
 
 ## End state
 
