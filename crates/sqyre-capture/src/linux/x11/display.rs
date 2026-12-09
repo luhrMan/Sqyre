@@ -1,0 +1,111 @@
+//! An owned Xlib connection.
+//!
+//! Every Sqyre-owned `Display*` must be listed in [`super::secondary`] while it
+//! is open (so winit's error hook ignores its errors) and closed exactly once.
+//! [`XDisplay`] does both: [`XDisplay::open`] registers, dropping unregisters
+//! and closes (except while the process is exiting, when closing only delays
+//! quit).
+
+use crate::error::CaptureError;
+use std::ptr::{self, NonNull};
+use x11::xlib::{Display, Window, XCloseDisplay, XDefaultRootWindow, XDefaultScreen, XOpenDisplay};
+
+/// An open connection to `$DISPLAY`, closed on drop.
+pub struct XDisplay {
+    ptr: NonNull<Display>,
+    close_off_thread: bool,
+}
+
+// SAFETY: `XDisplay` has a single owner and is not `Sync`, so after a move only
+// one thread can reach the connection; Xlib connections may be used from any
+// thread as long as calls on one connection do not overlap.
+unsafe impl Send for XDisplay {}
+
+impl XDisplay {
+    /// Connect to the default display and register it as Sqyre-owned.
+    pub fn open() -> Result<Self, CaptureError> {
+        // SAFETY: a null name selects `$DISPLAY`; the result is null-checked.
+        let raw = unsafe { XOpenDisplay(ptr::null()) };
+        let Some(ptr) = NonNull::new(raw) else {
+            sqyre_ports::note(&format!(
+                "x11: XOpenDisplay failed secondary={}",
+                super::secondary::count()
+            ));
+            return Err(CaptureError::OpenDisplay);
+        };
+        super::secondary::register(ptr.as_ptr());
+        Ok(Self {
+            ptr,
+            close_off_thread: false,
+        })
+    }
+
+    /// Close on a helper thread when dropped. `XCloseDisplay` can block for
+    /// seconds under a busy fullscreen XWayland client; Drop paths that run on
+    /// the UI thread use this so they stay responsive.
+    pub fn closing_off_thread(mut self) -> Self {
+        self.close_off_thread = true;
+        self
+    }
+
+    /// The raw connection, live for as long as `self`.
+    pub fn as_ptr(&self) -> *mut Display {
+        self.ptr.as_ptr()
+    }
+
+    pub fn default_screen(&self) -> i32 {
+        // SAFETY: `self.ptr` is a live connection.
+        unsafe { XDefaultScreen(self.as_ptr()) }
+    }
+
+    pub fn default_root(&self) -> Window {
+        // SAFETY: `self.ptr` is a live connection.
+        unsafe { XDefaultRootWindow(self.as_ptr()) }
+    }
+}
+
+impl Drop for XDisplay {
+    fn drop(&mut self) {
+        let key = self.ptr.as_ptr() as usize;
+        if sqyre_ports::process_exiting() {
+            // The kernel reclaims the socket at exit; `XCloseDisplay` can block
+            // for seconds under a busy XWayland client, so skip it.
+            super::secondary::unregister(self.ptr.as_ptr());
+            return;
+        }
+        let close = move || {
+            let display = key as *mut Display;
+            super::secondary::unregister(display);
+            // SAFETY: `display` was opened by `XDisplay::open` and its owner is
+            // gone, so nothing uses it after this close.
+            unsafe { XCloseDisplay(display) };
+        };
+        if self.close_off_thread {
+            let spawned = std::thread::Builder::new()
+                .name("sqyre-xclose".into())
+                .spawn(close);
+            if let Err(e) = spawned {
+                sqyre_ports::note(&format!("x11: close thread failed, closing inline: {e}"));
+                close();
+            }
+        } else {
+            close();
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn open_registers_and_drop_unregisters() {
+        let Ok(display) = XDisplay::open() else {
+            return; // no X server (headless CI)
+        };
+        let raw = display.as_ptr();
+        assert!(super::super::secondary::owns(raw.cast()));
+        drop(display);
+        assert!(!super::super::secondary::owns(raw.cast()));
+    }
+}

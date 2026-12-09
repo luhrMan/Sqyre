@@ -1,5 +1,6 @@
 //! Linux X11 window list + activate.
 
+use crate::linux::x11::display::XDisplay;
 use crate::window_match::{pick_matching_icon, titles_equal};
 use crate::{CaptureError, ProcessIcon, WindowInfo, PROCESS_ICON_TARGET_PX};
 use parking_lot::Mutex;
@@ -10,10 +11,9 @@ use std::os::raw::c_ulong;
 use std::ptr;
 use x11::xlib::{
     _XDisplay, Atom, CWBackPixel, ClientMessage, Display, False, PropModeReplace, Success, True,
-    Window, XChangeProperty, XChangeWindowAttributes, XClassHint, XCloseDisplay,
-    XDefaultRootWindow, XEvent, XFlush, XFree, XGetClassHint, XGetWMName, XGetWindowProperty,
-    XInternAtom, XOpenDisplay, XSendEvent, XSetClassHint, XSetWindowAttributes, XA_ATOM,
-    XA_CARDINAL, XA_WINDOW,
+    Window, XChangeProperty, XChangeWindowAttributes, XClassHint, XDefaultRootWindow, XEvent,
+    XFlush, XFree, XGetClassHint, XGetWMName, XGetWindowProperty, XInternAtom, XSendEvent,
+    XSetClassHint, XSetWindowAttributes, XA_ATOM, XA_CARDINAL, XA_WINDOW,
 };
 
 /// Title used by floating macro-overlay / recording-HUD chrome.
@@ -36,23 +36,19 @@ pub fn set_wm_class(win: u64, app_id: &str) {
     let Ok(name) = CString::new(app_id) else {
         return;
     };
-    // SAFETY: `XOpenDisplay(null)` returns null or a connection this function
-    // closes before returning. `name` outlives `XSetClassHint`, which only
+    let Ok(display) = XDisplay::open() else {
+        return;
+    };
+    let mut hint = XClassHint {
+        res_name: name.as_ptr().cast_mut(),
+        res_class: name.as_ptr().cast_mut(),
+    };
+    // SAFETY: `display` is live; `name` outlives `XSetClassHint`, which only
     // reads the two C strings. `win` is an XID of the caller's X11 window.
     let set = unsafe {
-        let display = XOpenDisplay(ptr::null());
-        if display.is_null() {
-            false
-        } else {
-            let mut hint = XClassHint {
-                res_name: name.as_ptr().cast_mut(),
-                res_class: name.as_ptr().cast_mut(),
-            };
-            let ok = XSetClassHint(display, win as Window, &mut hint) == True;
-            XFlush(display);
-            XCloseDisplay(display);
-            ok
-        }
+        let ok = XSetClassHint(display.as_ptr(), win as Window, &mut hint) == True;
+        XFlush(display.as_ptr());
+        ok
     };
     if set {
         sqyre_ports::cap_log("PORTAL", "wmclass", &format!("xid={win:#x} class={app_id}"));
@@ -60,15 +56,7 @@ pub fn set_wm_class(win: u64, app_id: &str) {
 }
 
 /// Process-lifetime X11 display for focus / window-list APIs (serialized via Mutex).
-struct SharedFocusDisplay {
-    display: *mut _XDisplay,
-}
-
-// SAFETY: the raw display pointer is only ever touched while `SHARED_FOCUS`
-// (a `Mutex`) is held, so concurrent access from another thread never overlaps.
-unsafe impl Send for SharedFocusDisplay {}
-
-static SHARED_FOCUS: Mutex<Option<SharedFocusDisplay>> = Mutex::new(None);
+static SHARED_FOCUS: Mutex<Option<XDisplay>> = Mutex::new(None);
 
 fn with_display<F, R>(f: F) -> Result<R, CaptureError>
 where
@@ -76,25 +64,16 @@ where
 {
     let mut guard = SHARED_FOCUS.lock();
     if guard.is_none() {
-        // SAFETY: `XOpenDisplay(null)` connects to the default display; the
-        // returned pointer is null-checked before being stored.
-        unsafe {
-            let display = XOpenDisplay(ptr::null());
-            if display.is_null() {
-                return Err(CaptureError::OpenDisplay);
-            }
-            crate::linux::x11::secondary::register(display);
-            *guard = Some(SharedFocusDisplay { display });
-        }
+        *guard = Some(XDisplay::open()?);
     }
-    let display = guard.as_ref().expect("just inserted").display;
+    let display = guard.as_ref().expect("just inserted").as_ptr();
     f(display)
 }
 
 /// List open top-level windows with title + executable path.
 pub fn list_open_windows() -> Result<Vec<WindowInfo>, CaptureError> {
     // SAFETY: `display` comes from `with_display`, which guarantees a live,
-    // non-null `XOpenDisplay` connection for the duration of this call.
+    // open connection held by `SHARED_FOCUS` for the duration of this call.
     with_display(|display| unsafe { list_on_display(display) })
 }
 
@@ -104,7 +83,7 @@ pub fn get_active_window() -> Result<Option<WindowInfo>, CaptureError> {
     // flush on each call makes gated buttons feel laggy.
     let result = with_display(|display| {
         // SAFETY: `display` comes from `with_display`, which guarantees a live,
-        // non-null `XOpenDisplay` connection for the duration of this call.
+        // open connection held by `SHARED_FOCUS` for the duration of this call.
         unsafe { active_on_display(display) }
     });
     if let Err(ref e) = result {
@@ -121,7 +100,7 @@ pub fn process_icon(process_path: &str, window_title: &str) -> Option<ProcessIco
     }
     with_display(|display| -> Result<Option<ProcessIcon>, CaptureError> {
         // SAFETY: `display` comes from `with_display`, which guarantees a live,
-        // non-null `XOpenDisplay` connection for the duration of this call.
+        // open connection held by `SHARED_FOCUS` for the duration of this call.
         let infos = unsafe {
             let root = XDefaultRootWindow(display);
             let clients = client_list(display, root)?;
@@ -151,7 +130,7 @@ pub fn process_icon(process_path: &str, window_title: &str) -> Option<ProcessIco
 pub fn skip_taskbar_for_overlay_windows() -> Result<(), CaptureError> {
     let result = with_display(|display| {
         // SAFETY: `display` comes from `with_display`, which guarantees a live,
-        // non-null `XOpenDisplay` connection for the duration of this call.
+        // open connection held by `SHARED_FOCUS` for the duration of this call.
         unsafe { skip_taskbar_on_display(display) }
     });
     if let Err(ref e) = result {
@@ -164,7 +143,7 @@ pub fn skip_taskbar_for_overlay_windows() -> Result<(), CaptureError> {
 pub fn enable_overlay_window_transparency() -> Result<(), CaptureError> {
     let result = with_display(|display| {
         // SAFETY: `display` comes from `with_display`, which guarantees a live,
-        // non-null `XOpenDisplay` connection for the duration of this call.
+        // open connection held by `SHARED_FOCUS` for the duration of this call.
         unsafe { enable_overlay_transparency_on_display(display) }
     });
     if let Err(ref e) = result {
@@ -186,7 +165,7 @@ pub(crate) fn activate_window(
     }
 
     // SAFETY: `display` comes from `with_display`, which guarantees a live,
-    // non-null `XOpenDisplay` connection for the duration of this call.
+    // open connection held by `SHARED_FOCUS` for the duration of this call.
     let activated = with_display(|display| unsafe { activate_on_display(display, path, title) })
         .map_err(|e| AutomationError::Message(e.to_string()))?;
     if activated {

@@ -8,6 +8,8 @@
 //!   blocks clicks and paints an opaque gold rubber-band — no separate edge windows
 //!   (those sit above the cover and can steal ButtonRelease on XWayland).
 
+use crate::linux::x11::display::XDisplay;
+use crate::linux::x11::window::OverlayWindow;
 use crate::outline_geometry::{
     edge_placements, outline_should_clear, STROKE_B, STROKE_G, STROKE_R,
 };
@@ -20,18 +22,15 @@ use std::ffi::CString;
 use std::os::raw::{c_char, c_int, c_uint, c_ulong};
 use std::ptr;
 use x11::xlib::{
-    _XDisplay, AllocNone, ButtonPress, ButtonPressMask, ButtonRelease, ButtonReleaseMask,
-    CWBackPixel, CWBackingStore, CWBorderPixel, CWColormap, CWEventMask, CWOverrideRedirect,
-    CurrentTime, Display, Expose, ExposureMask, False, InputOutput, KeyPress, KeyPressMask,
-    LSBFirst, MotionNotify, PointerMotionMask, PropModeReplace, RevertToParent, True, TrueColor,
-    Visual, WhenMapped, Window, XAllocColor, XChangeProperty, XClearArea, XClearWindow,
-    XCloseDisplay, XColor, XCopyArea, XCreateColormap, XCreateFontCursor, XCreateGC, XCreateImage,
-    XCreatePixmap, XCreateWindow, XDefaultColormap, XDefaultDepth, XDefaultRootWindow,
-    XDefaultScreen, XDefaultVisual, XDefineCursor, XDestroyImage, XDestroyWindow, XEvent,
-    XFillRectangle, XFlush, XFreeColormap, XFreeCursor, XFreeGC, XFreePixmap, XInternAtom,
-    XKeycodeToKeysym, XMapRaised, XMatchVisualInfo, XNextEvent, XOpenDisplay, XPending, XPutImage,
-    XSelectInput, XSetForeground, XSetInputFocus, XSetWindowAttributes, XSetWindowBackground,
-    XSetWindowBackgroundPixmap, XUnmapWindow, XVisualInfo, ZPixmap, XA_CARDINAL,
+    ButtonPress, ButtonPressMask, ButtonRelease, ButtonReleaseMask, CurrentTime, Display, Expose,
+    ExposureMask, False, KeyPress, KeyPressMask, LSBFirst, MotionNotify, PointerMotionMask,
+    PropModeReplace, RevertToParent, TrueColor, Window, XAllocColor, XChangeProperty, XClearArea,
+    XClearWindow, XColor, XCopyArea, XCreateFontCursor, XCreateGC, XCreateImage, XCreatePixmap,
+    XDefaultColormap, XDefaultDepth, XDefaultScreen, XDefaultVisual, XDefineCursor, XDestroyImage,
+    XDestroyWindow, XEvent, XFillRectangle, XFlush, XFreeColormap, XFreeCursor, XFreeGC,
+    XFreePixmap, XInternAtom, XKeycodeToKeysym, XMapRaised, XMatchVisualInfo, XNextEvent, XPending,
+    XPutImage, XSelectInput, XSetForeground, XSetInputFocus, XSetWindowBackgroundPixmap,
+    XUnmapWindow, XVisualInfo, ZPixmap, XA_CARDINAL,
 };
 
 /// X11 cursorfont crosshair (`X11/cursorfont.h`).
@@ -57,7 +56,8 @@ impl FrozenFrame {
 /// Freeze mode uses a pixmap (`pixmap != 0`). Live input covers use `pixmap == 0`
 /// with a GC for ARGB / low-opacity gold strokes.
 pub struct FrozenSelectionOverlay {
-    display: *mut _XDisplay,
+    /// Closed after `Drop` frees the X resources created on it.
+    display: XDisplay,
     window: Window,
     pixmap: c_ulong,
     gc: x11::xlib::GC,
@@ -74,8 +74,8 @@ pub struct FrozenSelectionOverlay {
     cached_rects: Vec<DesktopRect>,
 }
 
-// SAFETY: the raw Display/window/pixmap/GC are owned exclusively by this struct
-// and only touched from `&mut self` / `Drop` on the UI thread.
+// SAFETY: the GC pointer is created on `display` and owned exclusively by this
+// struct; it is only touched from `&mut self` / `Drop`, never from two threads.
 unsafe impl Send for FrozenSelectionOverlay {}
 
 impl FrozenSelectionOverlay {
@@ -86,8 +86,10 @@ impl FrozenSelectionOverlay {
     pub fn open_input_cover() -> Result<Self, CaptureError> {
         sqyre_ports::mark_site("snapshot:input_cover");
         let bounds = input_cover_bounds()?;
-        // SAFETY: `XOpenDisplay(null)` is null-checked; failure paths close it.
-        unsafe { open_input_overlay(bounds) }
+        let display = XDisplay::open()?;
+        // SAFETY: `display` is live; failure paths free what they created and
+        // dropping `display` closes it.
+        unsafe { map_input_overlay(display, bounds) }
     }
 
     /// Capture the current desktop and map a cover window over it.
@@ -116,9 +118,10 @@ impl FrozenSelectionOverlay {
             w: width as i32,
             h: height as i32,
         };
-        // SAFETY: `XOpenDisplay(null)` is null-checked; every failure path
-        // destroys created resources and closes the connection.
-        unsafe { open_overlay(image, placed) }
+        let display = XDisplay::open()?;
+        // SAFETY: `display` is live; failure paths free what they created and
+        // dropping `display` closes it.
+        unsafe { map_overlay(display, image, placed) }
     }
 
     pub fn bounds(&self) -> DesktopRect {
@@ -197,11 +200,11 @@ impl FrozenSelectionOverlay {
         };
         // SAFETY: live display; events are stack-local.
         unsafe {
-            while XPending(self.display) != 0 {
+            while XPending(self.display.as_ptr()) != 0 {
                 let mut event: XEvent = std::mem::zeroed();
-                XNextEvent(self.display, &mut event);
+                XNextEvent(self.display.as_ptr(), &mut event);
                 apply_x_event(
-                    self.display,
+                    self.display.as_ptr(),
                     &event,
                     &mut out,
                     &mut self.last_pos,
@@ -222,19 +225,19 @@ impl FrozenSelectionOverlay {
 
     /// Redraw via `XClearWindow` (freeze pixmap or translucent black) + gold edges.
     fn repaint_from_background(&mut self) {
-        if self.display.is_null() || self.window == 0 || self.gc.is_null() {
+        if self.window == 0 || self.gc.is_null() {
             return;
         }
         // SAFETY: live display/window/GC.
         unsafe {
-            XClearWindow(self.display, self.window);
+            XClearWindow(self.display.as_ptr(), self.window);
             if let Some(rect) = self.last_rect {
-                XSetForeground(self.display, self.gc, self.gold_pixel);
+                XSetForeground(self.display.as_ptr(), self.gc, self.gold_pixel);
                 for (x, y, ew, eh) in window_local_edges(self.bounds, rect) {
-                    XFillRectangle(self.display, self.window, self.gc, x, y, ew, eh);
+                    XFillRectangle(self.display.as_ptr(), self.window, self.gc, x, y, ew, eh);
                 }
             }
-            XFlush(self.display);
+            XFlush(self.display.as_ptr());
         }
     }
 
@@ -243,7 +246,7 @@ impl FrozenSelectionOverlay {
     /// Freeze mode restores prior stroke from the pixmap. Live covers clear prior
     /// edges with `XClearArea` (transparent / low-opacity background) then redraw.
     fn paint(&mut self, rect: Option<OutlineRect>) {
-        if self.display.is_null() || self.window == 0 || self.gc.is_null() {
+        if self.window == 0 || self.gc.is_null() {
             return;
         }
         if self.pixmap == 0 && !self.live_paint {
@@ -255,7 +258,7 @@ impl FrozenSelectionOverlay {
             if self.pixmap != 0 {
                 if let Some(prev) = self.last_rect {
                     blit_edges_from_pixmap(
-                        self.display,
+                        self.display.as_ptr(),
                         self.pixmap,
                         self.window,
                         self.gc,
@@ -265,16 +268,16 @@ impl FrozenSelectionOverlay {
                 }
             } else if let Some(prev) = self.last_rect {
                 for (x, y, ew, eh) in window_local_edges(self.bounds, prev) {
-                    XClearArea(self.display, self.window, x, y, ew, eh, False);
+                    XClearArea(self.display.as_ptr(), self.window, x, y, ew, eh, False);
                 }
             }
             if let Some(rect) = rect {
-                XSetForeground(self.display, self.gc, self.gold_pixel);
+                XSetForeground(self.display.as_ptr(), self.gc, self.gold_pixel);
                 for (x, y, ew, eh) in window_local_edges(self.bounds, rect) {
-                    XFillRectangle(self.display, self.window, self.gc, x, y, ew, eh);
+                    XFillRectangle(self.display.as_ptr(), self.window, self.gc, x, y, ew, eh);
                 }
             }
-            XFlush(self.display);
+            XFlush(self.display.as_ptr());
         }
         let ms = t0.elapsed().as_millis();
         if ms >= 32 {
@@ -290,81 +293,33 @@ impl Drop for FrozenSelectionOverlay {
     fn drop(&mut self) {
         sqyre_ports::mark_site("snapshot:drop:start");
         let t0 = std::time::Instant::now();
-        // Mid-session we must flush/close so the override-redirect cover unmaps
-        // (skipping XFlush left a "frozen" screen until process exit). On process
-        // quit, skip flush/close — they block for seconds under busy XWayland.
-        let exiting = sqyre_ports::process_exiting();
-        // SAFETY: destroy only resources we created on `self.display`; each handle
-        // is zeroed/nulled after release so nothing is freed twice.
+        let display = self.display.as_ptr();
+        // SAFETY: destroy only resources we created on `display`, which stays
+        // open until the field drops (closing it unmaps the cover mid-session).
         unsafe {
-            if !self.display.is_null() {
-                if self.window != 0 {
-                    XUnmapWindow(self.display, self.window);
-                    XDestroyWindow(self.display, self.window);
-                    self.window = 0;
-                }
-                if !self.gc.is_null() {
-                    XFreeGC(self.display, self.gc);
-                    self.gc = ptr::null_mut();
-                }
-                if self.pixmap != 0 {
-                    XFreePixmap(self.display, self.pixmap);
-                    self.pixmap = 0;
-                }
-                if self.colormap != 0 {
-                    XFreeColormap(self.display, self.colormap);
-                    self.colormap = 0;
-                }
-                if self.cursor != 0 {
-                    XFreeCursor(self.display, self.cursor);
-                    self.cursor = 0;
-                }
-                crate::linux::x11::secondary::unregister(self.display);
-                if exiting {
-                    // Kernel reclaims the Display fd on process exit.
-                    self.display = ptr::null_mut();
-                } else {
-                    XFlush(self.display);
-                    XCloseDisplay(self.display);
-                    self.display = ptr::null_mut();
-                }
+            if self.window != 0 {
+                XUnmapWindow(display, self.window);
+                XDestroyWindow(display, self.window);
+            }
+            if !self.gc.is_null() {
+                XFreeGC(display, self.gc);
+            }
+            if self.pixmap != 0 {
+                XFreePixmap(display, self.pixmap);
+            }
+            if self.colormap != 0 {
+                XFreeColormap(display, self.colormap);
+            }
+            if self.cursor != 0 {
+                XFreeCursor(display, self.cursor);
             }
         }
         sqyre_ports::cap_log(
             "SNAPSHOT",
             "drop",
-            &format!(
-                "ms={} exit_skip_xclose={}",
-                t0.elapsed().as_millis(),
-                exiting as u8
-            ),
+            &format!("ms={}", t0.elapsed().as_millis()),
         );
         sqyre_ports::mark_site("snapshot:drop:done");
-    }
-}
-
-unsafe fn open_overlay(
-    image: RgbaImage,
-    bounds: DesktopRect,
-) -> Result<FrozenSelectionOverlay, CaptureError> {
-    // SAFETY: no caller preconditions; the display opened here is null-checked and
-    // unregistered/closed exactly once if `map_overlay` fails.
-    unsafe {
-        let display = XOpenDisplay(ptr::null());
-        if display.is_null() {
-            return Err(CaptureError::Message(
-                "XOpenDisplay failed for snapshot overlay (need X11)".into(),
-            ));
-        }
-        crate::linux::x11::secondary::register(display);
-        match map_overlay(display, image, bounds) {
-            Ok(overlay) => Ok(overlay),
-            Err(e) => {
-                crate::linux::x11::secondary::unregister(display);
-                XCloseDisplay(display);
-                Err(e)
-            }
-        }
     }
 }
 
@@ -405,152 +360,44 @@ fn input_cover_bounds() -> Result<DesktopRect, CaptureError> {
 /// Low opacity used only when a 32-bit ARGB visual is unavailable.
 const INPUT_COVER_OPACITY_FALLBACK: f32 = 0.02;
 
-unsafe fn open_input_overlay(bounds: DesktopRect) -> Result<FrozenSelectionOverlay, CaptureError> {
-    // SAFETY: no caller preconditions; the display opened here is null-checked and
-    // unregistered/closed exactly once if `map_input_overlay` fails.
-    unsafe {
-        let display = XOpenDisplay(ptr::null());
-        if display.is_null() {
-            return Err(CaptureError::Message(
-                "XOpenDisplay failed for selection cover (need X11)".into(),
-            ));
-        }
-        crate::linux::x11::secondary::register(display);
-        match map_input_overlay(display, bounds) {
-            Ok(overlay) => Ok(overlay),
-            Err(e) => {
-                crate::linux::x11::secondary::unregister(display);
-                XCloseDisplay(display);
-                Err(e)
-            }
-        }
-    }
-}
-
-/// Create an override-redirect cover window over `bounds`. `what` names the
-/// overlay kind for the failure message.
-#[expect(
-    clippy::too_many_arguments,
-    reason = "XCreateWindow needs display/geometry/visual/valuemask/attrs"
-)]
-// SAFETY: caller guarantees `display` is a live Xlib connection and `attrs`
-// points at a valid `XSetWindowAttributes` populated to match `valuemask`.
-unsafe fn create_cover_window(
-    display: *mut Display,
-    bounds: DesktopRect,
-    width: c_uint,
-    height: c_uint,
-    visual: *mut Visual,
-    depth: c_int,
-    valuemask: c_ulong,
-    attrs: *mut XSetWindowAttributes,
-    what: &str,
-) -> Result<Window, CaptureError> {
-    // SAFETY: `display`/`attrs` invariants come from the caller; valuemask
-    // covers every field set in `attrs`.
-    let window = unsafe {
-        XCreateWindow(
-            display,
-            XDefaultRootWindow(display),
-            bounds.x,
-            bounds.y,
-            width,
-            height,
-            0,
-            depth,
-            InputOutput as c_uint,
-            visual,
-            valuemask,
-            attrs,
-        )
-    };
-    if window == 0 {
-        return Err(CaptureError::Message(format!(
-            "XCreateWindow failed for {what}"
-        )));
-    }
-    Ok(window)
-}
-
 unsafe fn map_input_overlay(
-    display: *mut Display,
+    x_display: XDisplay,
     bounds: DesktopRect,
 ) -> Result<FrozenSelectionOverlay, CaptureError> {
-    // SAFETY: caller guarantees `display` is a live Xlib connection; zeroed `vinfo`/
-    // `attrs` are valid POD, and every created resource is freed on failure paths.
+    let display = x_display.as_ptr();
+    // SAFETY: `display` is live (owned by `x_display`); zeroed `vinfo` is valid
+    // POD, and every created resource is freed on failure paths.
     unsafe {
         let screen = XDefaultScreen(display);
-        let root = XDefaultRootWindow(display);
         let width = bounds.w.max(1) as c_uint;
         let height = bounds.h.max(1) as c_uint;
 
         let mut vinfo: XVisualInfo = std::mem::zeroed();
         let argb = XMatchVisualInfo(display, screen, 32, TrueColor, &mut vinfo) != 0;
 
-        let (window, colormap, visual, depth, gold_pixel) = if argb {
-            let visual = vinfo.visual;
-            let depth = vinfo.depth;
-            let colormap = XCreateColormap(display, root, visual, AllocNone);
-            let mut attrs: XSetWindowAttributes = std::mem::zeroed();
-            attrs.override_redirect = True;
-            attrs.colormap = colormap;
-            attrs.border_pixel = 0;
-            attrs.background_pixel = 0;
-            attrs.backing_store = WhenMapped;
-            attrs.event_mask = ButtonPressMask
-                | ButtonReleaseMask
-                | PointerMotionMask
-                | KeyPressMask
-                | ExposureMask;
-            let window = create_cover_window(
-                display,
-                bounds,
-                width,
-                height,
-                visual,
-                depth,
-                CWOverrideRedirect
-                    | CWColormap
-                    | CWBorderPixel
-                    | CWBackPixel
-                    | CWBackingStore
-                    | CWEventMask,
-                &mut attrs,
-                "ARGB selection cover",
-            )
-            .inspect_err(|_| {
-                XFreeColormap(display, colormap);
-            })?;
-            let gold = alloc_argb_stroke_pixel(visual);
-            (window, colormap, visual, depth, gold)
+        let events =
+            ButtonPressMask | ButtonReleaseMask | PointerMotionMask | KeyPressMask | ExposureMask;
+        let (created, visual, depth, gold_pixel) = if argb {
+            let created =
+                OverlayWindow::argb(bounds.x, bounds.y, width, height, vinfo.visual, vinfo.depth)
+                    .backing_store()
+                    .events(events)
+                    .create(display, "ARGB selection cover")?;
+            let gold = alloc_argb_stroke_pixel(vinfo.visual);
+            (created, vinfo.visual, vinfo.depth, gold)
         } else {
+            let created = OverlayWindow::default_visual(bounds.x, bounds.y, width, height)
+                .background(0)
+                .border(0)
+                .backing_store()
+                .events(events)
+                .create(display, "selection cover")?;
+            set_window_opacity(display, created.window, INPUT_COVER_OPACITY_FALLBACK);
             let visual = XDefaultVisual(display, screen);
-            let depth = XDefaultDepth(display, screen);
-            let mut attrs: XSetWindowAttributes = std::mem::zeroed();
-            attrs.override_redirect = True;
-            attrs.border_pixel = 0;
-            attrs.backing_store = WhenMapped;
-            attrs.event_mask = ButtonPressMask
-                | ButtonReleaseMask
-                | PointerMotionMask
-                | KeyPressMask
-                | ExposureMask;
-            let window = create_cover_window(
-                display,
-                bounds,
-                width,
-                height,
-                visual,
-                depth,
-                CWOverrideRedirect | CWBorderPixel | CWBackingStore | CWEventMask,
-                &mut attrs,
-                "selection cover",
-            )?;
-            XSetWindowBackground(display, window, 0);
-            set_window_opacity(display, window, INPUT_COVER_OPACITY_FALLBACK);
             let gold = alloc_stroke_pixel(display, screen, visual);
-            (window, 0, visual, depth, gold)
+            (created, visual, XDefaultDepth(display, screen), gold)
         };
+        let (window, colormap) = (created.window, created.colormap);
 
         let gc = XCreateGC(display, window, 0, ptr::null_mut());
         if gc.is_null() {
@@ -603,7 +450,7 @@ unsafe fn map_input_overlay(
 
         let _ = visual; // used above for gold / create
         Ok(FrozenSelectionOverlay {
-            display,
+            display: x_display,
             window,
             pixmap: 0,
             gc,
@@ -667,11 +514,12 @@ unsafe fn alloc_argb_stroke_pixel(visual: *mut x11::xlib::Visual) -> c_ulong {
 }
 
 unsafe fn map_overlay(
-    display: *mut Display,
+    x_display: XDisplay,
     image: RgbaImage,
     bounds: DesktopRect,
 ) -> Result<FrozenSelectionOverlay, CaptureError> {
-    // SAFETY: caller guarantees live `display`; `packed` holds width*height*4 bytes
+    let display = x_display.as_ptr();
+    // SAFETY: `display` is live (owned by `x_display`); `packed` holds width*height*4 bytes
     // matching the XImage layout and is detached before `XDestroyImage` frees it.
     unsafe {
         let screen = XDefaultScreen(display);
@@ -680,23 +528,18 @@ unsafe fn map_overlay(
         let width = image.width();
         let height = image.height();
 
-        let mut attrs: XSetWindowAttributes = std::mem::zeroed();
-        attrs.override_redirect = True;
-        attrs.border_pixel = 0;
-        attrs.backing_store = WhenMapped;
-        attrs.event_mask =
-            ButtonPressMask | ButtonReleaseMask | PointerMotionMask | KeyPressMask | ExposureMask;
-        let window = create_cover_window(
-            display,
-            bounds,
-            width,
-            height,
-            visual,
-            depth,
-            CWOverrideRedirect | CWBorderPixel | CWBackingStore | CWEventMask,
-            &mut attrs,
-            "snapshot overlay",
-        )?;
+        let window = OverlayWindow::default_visual(bounds.x, bounds.y, width, height)
+            .border(0)
+            .backing_store()
+            .events(
+                ButtonPressMask
+                    | ButtonReleaseMask
+                    | PointerMotionMask
+                    | KeyPressMask
+                    | ExposureMask,
+            )
+            .create(display, "snapshot overlay")?
+            .window;
 
         let pixmap = XCreatePixmap(display, window, width, height, depth as c_uint);
         if pixmap == 0 {
@@ -790,7 +633,7 @@ unsafe fn map_overlay(
         );
 
         Ok(FrozenSelectionOverlay {
-            display,
+            display: x_display,
             window,
             pixmap,
             gc,

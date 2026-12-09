@@ -1,6 +1,7 @@
 //! Linux X11 absolute virtual-desktop capture.
 
 use crate::error::CaptureError;
+use crate::linux::x11::display::XDisplay;
 use crate::linux::x11::errors::with_capture_error_handler;
 use crate::pixel_convert::{zpixmap_to_rgb, zpixmap_to_rgba};
 use image::RgbaImage;
@@ -8,11 +9,10 @@ use parking_lot::Mutex;
 use sqyre_ports::{DesktopRect, RgbCapture};
 use std::ffi::CStr;
 use std::os::raw::c_void;
-use std::ptr;
 use x11::xinerama::{XineramaIsActive, XineramaQueryScreens, XineramaScreenInfo};
 use x11::xlib::{
-    _XDisplay, XCloseDisplay, XDefaultRootWindow, XDestroyImage, XDisplayHeight, XDisplayWidth,
-    XFree, XGetImage, XOpenDisplay, XQueryPointer, XResourceManagerString, ZPixmap,
+    _XDisplay, XDestroyImage, XDisplayHeight, XDisplayWidth, XFree, XGetImage, XQueryPointer,
+    XResourceManagerString, ZPixmap,
 };
 use x11::xrandr::{
     XRRFreeCrtcInfo, XRRFreeOutputInfo, XRRFreeScreenResources, XRRGetCrtcInfo, XRRGetOutputInfo,
@@ -27,45 +27,38 @@ pub(crate) struct X11Capturer {
 }
 
 struct X11State {
-    display: *mut _XDisplay,
+    display: XDisplay,
     root: u64,
     width: i32,
     height: i32,
 }
 
-// SAFETY: the raw display pointer is only ever touched while `OsCapturer::inner`
-// (a `Mutex`) is held, so concurrent access from another thread never overlaps.
-unsafe impl Send for X11State {}
-
 impl X11Capturer {
     pub fn open() -> Result<Self, CaptureError> {
-        // SAFETY: `XOpenDisplay(null)` connects to the default display; the
-        // returned pointer is checked for null before any other Xlib call uses it.
-        unsafe {
-            let display = XOpenDisplay(ptr::null());
-            if display.is_null() {
-                return Err(CaptureError::OpenDisplay);
-            }
-            crate::linux::x11::secondary::register(display);
-            let screen = x11::xlib::XDefaultScreen(display);
-            let root = XDefaultRootWindow(display);
-            let width = XDisplayWidth(display, screen);
-            let height = XDisplayHeight(display, screen);
-            Ok(Self {
-                inner: Mutex::new(X11State {
-                    display,
-                    root,
-                    width,
-                    height,
-                }),
-            })
-        }
+        let display = XDisplay::open()?;
+        let screen = display.default_screen();
+        let root = display.default_root();
+        // SAFETY: `display` is a live connection and `screen` its default screen.
+        let (width, height) = unsafe {
+            (
+                XDisplayWidth(display.as_ptr(), screen),
+                XDisplayHeight(display.as_ptr(), screen),
+            )
+        };
+        Ok(Self {
+            inner: Mutex::new(X11State {
+                display,
+                root,
+                width,
+                height,
+            }),
+        })
     }
 
     /// Absolute pointer position on the virtual desktop (root coords).
     pub fn pointer_position(&self) -> Result<(i32, i32), CaptureError> {
         let st = self.inner.lock();
-        // SAFETY: `st.display`/`st.root` are the live display/root opened by
+        // SAFETY: `st.display.as_ptr()`/`st.root` are the live display/root opened by
         // `OsCapturer::open`; all out-params are stack-local and correctly sized.
         unsafe {
             let mut root_ret = 0u64;
@@ -76,7 +69,7 @@ impl X11Capturer {
             let mut win_y = 0i32;
             let mut mask = 0u32;
             let ok = XQueryPointer(
-                st.display,
+                st.display.as_ptr(),
                 st.root,
                 &mut root_ret,
                 &mut child_ret,
@@ -127,13 +120,13 @@ impl X11Capturer {
         // other threads aren't blocked on the X11 connection during conversion.
         let (data, w, h, bpp, stride) = {
             let st = self.inner.lock();
-            with_capture_error_handler(st.display, || {
-                // SAFETY: `st.display`/`st.root` are the live display/root; `ximage` is
+            with_capture_error_handler(st.display.as_ptr(), || {
+                // SAFETY: `st.display.as_ptr()`/`st.root` are the live display/root; `ximage` is
                 // null-checked before dereference, and `XDestroyImage` runs on every
                 // return path (including the `bpp < 3` error) so the image is never leaked.
                 unsafe {
                     let ximage = XGetImage(
-                        st.display,
+                        st.display.as_ptr(),
                         st.root,
                         rect.x,
                         rect.y,
@@ -204,31 +197,27 @@ fn xinerama_monitor_rects(st: &X11State) -> Vec<DesktopRect> {
         w: st.width,
         h: st.height,
     };
-    xinerama_monitor_rects_on(st.display, fallback)
+    xinerama_monitor_rects_on(st.display.as_ptr(), fallback)
 }
 
 /// Virtual-desktop monitor rects from Xinerama (same space as the X11 outline).
 /// Used by portal capture to place PipeWire streams on XWayland layouts,
 /// and by General seeding when ScreenCast is not ready yet.
 pub(crate) fn query_x11_monitor_rects() -> Vec<DesktopRect> {
-    // SAFETY: connection is null-checked; closed before return; not registered as a
-    // long-lived secondary display.
-    unsafe {
-        let display = XOpenDisplay(ptr::null());
-        if display.is_null() {
-            return Vec::new();
-        }
-        let screen = x11::xlib::XDefaultScreen(display);
-        let fallback = DesktopRect {
+    let Ok(display) = XDisplay::open() else {
+        return Vec::new();
+    };
+    let screen = display.default_screen();
+    // SAFETY: `display` is a live connection and `screen` its default screen.
+    let fallback = unsafe {
+        DesktopRect {
             x: 0,
             y: 0,
-            w: XDisplayWidth(display, screen),
-            h: XDisplayHeight(display, screen),
-        };
-        let rects = xinerama_monitor_rects_on(display, fallback);
-        XCloseDisplay(display);
-        rects
-    }
+            w: XDisplayWidth(display.as_ptr(), screen),
+            h: XDisplayHeight(display.as_ptr(), screen),
+        }
+    };
+    xinerama_monitor_rects_on(display.as_ptr(), fallback)
 }
 
 pub(crate) fn xinerama_monitor_rects_on(
@@ -268,42 +257,25 @@ pub(crate) fn xinerama_monitor_rects_on(
     }
 }
 
-impl Drop for X11State {
-    fn drop(&mut self) {
-        // SAFETY: `self.display` is null-checked; closing it here is sound since
-        // no other reference to this `X11State` (and thus this display) can exist.
-        unsafe {
-            if !self.display.is_null() {
-                XCloseDisplay(self.display);
-                self.display = ptr::null_mut();
-            }
-        }
-    }
-}
-
 /// Geometry of the RandR primary output, if any.
 pub(crate) fn query_x11_primary_rect() -> Option<DesktopRect> {
-    // SAFETY: display null-checked; all XRR pointers freed before close.
+    let x = XDisplay::open().ok()?;
+    let display = x.as_ptr();
+    let root = x.default_root();
+    // SAFETY: `display` is live for this scope; every XRR pointer is freed
+    // before return.
     unsafe {
-        let display = XOpenDisplay(ptr::null());
-        if display.is_null() {
-            return None;
-        }
-        let root = XDefaultRootWindow(display);
         let primary = XRRGetOutputPrimary(display, root);
         if primary == 0 {
-            XCloseDisplay(display);
             return None;
         }
         let resources = XRRGetScreenResourcesCurrent(display, root);
         if resources.is_null() {
-            XCloseDisplay(display);
             return None;
         }
         let info = XRRGetOutputInfo(display, resources, primary);
         if info.is_null() {
             XRRFreeScreenResources(resources);
-            XCloseDisplay(display);
             return None;
         }
         let crtc = (*info).crtc;
@@ -330,7 +302,6 @@ pub(crate) fn query_x11_primary_rect() -> Option<DesktopRect> {
         };
         XRRFreeOutputInfo(info);
         XRRFreeScreenResources(resources);
-        XCloseDisplay(display);
         rect
     }
 }
@@ -338,21 +309,8 @@ pub(crate) fn query_x11_primary_rect() -> Option<DesktopRect> {
 /// Primary monitor DPI scale from `Xft.dpi` (`dpi / 96`), else `1.0`.
 /// Returns `None` when the display cannot be opened.
 pub(crate) fn primary_monitor_scale() -> Option<f32> {
-    if let Ok(cap) = X11Capturer::open() {
-        let st = cap.inner.lock();
-        return Some(xft_dpi_scale(st.display));
-    }
-    // SAFETY: `display` is null-checked before use, and `XCloseDisplay` runs
-    // exactly once after `xft_dpi_scale` returns, before this pointer is dropped.
-    unsafe {
-        let display = XOpenDisplay(ptr::null());
-        if display.is_null() {
-            return None;
-        }
-        let scale = xft_dpi_scale(display);
-        XCloseDisplay(display);
-        Some(scale)
-    }
+    let display = XDisplay::open().ok()?;
+    Some(xft_dpi_scale(display.as_ptr()))
 }
 
 fn xft_dpi_scale(display: *mut _XDisplay) -> f32 {

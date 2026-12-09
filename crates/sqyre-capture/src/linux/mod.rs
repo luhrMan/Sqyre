@@ -7,7 +7,7 @@ pub(crate) mod grab;
 pub(crate) mod outline;
 pub mod session;
 pub mod wayland;
-pub(crate) mod x11;
+pub mod x11;
 
 pub use capturer::{
     reset_shared_capturer, shared_capturer, shared_capturer_if_ready, shared_capturer_is_opening,

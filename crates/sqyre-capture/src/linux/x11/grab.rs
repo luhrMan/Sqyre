@@ -5,18 +5,17 @@
 //! the mouse cannot block Point / Color / SearchArea selection.
 
 use std::os::raw::{c_int, c_uint};
-use std::ptr;
 use x11::xlib::{
-    _XDisplay, Above, ButtonPress, ButtonPressMask, ButtonRelease, ButtonReleaseMask, CWHeight,
-    CWOverrideRedirect, CWStackMode, CWWidth, CurrentTime, Display, GrabModeAsync, InputOnly,
-    KeyPress, KeyPressMask, MotionNotify, PointerMotionMask, RevertToParent, Success, True, Window,
-    XConfigureWindow, XCreateFontCursor, XCreateWindow, XDefaultRootWindow, XDefaultScreen,
-    XDestroyWindow, XDisplayHeight, XDisplayWidth, XEvent, XFlush, XFreeCursor, XGrabKeyboard,
-    XGrabPointer, XKeycodeToKeysym, XMapRaised, XNextEvent, XOpenDisplay, XPending, XSelectInput,
-    XSetInputFocus, XSetWindowAttributes, XUngrabKeyboard, XUngrabPointer, XUnmapWindow,
-    XWindowChanges, CWX, CWY,
+    Above, ButtonPress, ButtonPressMask, ButtonRelease, ButtonReleaseMask, CWHeight, CWStackMode,
+    CWWidth, CurrentTime, Display, GrabModeAsync, KeyPress, KeyPressMask, MotionNotify,
+    PointerMotionMask, RevertToParent, Success, True, Window, XConfigureWindow, XCreateFontCursor,
+    XDefaultScreen, XDestroyWindow, XDisplayHeight, XDisplayWidth, XEvent, XFlush, XFreeCursor,
+    XGrabKeyboard, XGrabPointer, XKeycodeToKeysym, XMapRaised, XNextEvent, XPending, XSelectInput,
+    XSetInputFocus, XUngrabKeyboard, XUngrabPointer, XUnmapWindow, XWindowChanges, CWX, CWY,
 };
 
+use crate::linux::x11::display::XDisplay;
+use crate::linux::x11::window::OverlayWindow;
 use crate::selection_grab::GrabPoll;
 use crate::CaptureError;
 
@@ -27,62 +26,32 @@ const XK_ESCAPE: u64 = 0xFF1B;
 
 /// Fullscreen invisible layer that owns the pointer while screen-click recording is armed.
 pub struct X11SelectionGrab {
-    display: *mut _XDisplay,
+    /// Closed after `Drop` frees the window and cursor created on it.
+    display: XDisplay,
     window: Window,
     cursor: u64,
     armed: bool,
     last_pos: (i32, i32),
 }
 
-// SAFETY: the raw display pointer is owned exclusively by this struct — only
-// `&mut self` methods and `Drop` touch it.
-unsafe impl Send for X11SelectionGrab {}
-
 impl X11SelectionGrab {
     pub fn open() -> Result<Self, CaptureError> {
-        // SAFETY: `XOpenDisplay(null)` connects to the default display; null-checked
-        // before any further Xlib use. Early failures close the connection.
+        let display = XDisplay::open()?;
+        let screen = display.default_screen();
+        // SAFETY: `display` is live; the window and cursor are created on it and
+        // released by `Drop` before the connection closes.
         unsafe {
-            let display = XOpenDisplay(ptr::null());
-            if display.is_null() {
-                return Err(CaptureError::Message(
-                    "XOpenDisplay failed for selection grab (need X11)".into(),
-                ));
-            }
-            crate::linux::x11::secondary::register(display);
-            let screen = XDefaultScreen(display);
-            let root = XDefaultRootWindow(display);
-            let width = XDisplayWidth(display, screen).max(1) as c_uint;
-            let height = XDisplayHeight(display, screen).max(1) as c_uint;
-            let mut attrs: XSetWindowAttributes = std::mem::zeroed();
-            attrs.override_redirect = True;
-            let window = XCreateWindow(
-                display,
-                root,
-                0,
-                0,
-                width,
-                height,
-                0,
-                0,
-                InputOnly as c_uint,
-                ptr::null_mut(),
-                CWOverrideRedirect,
-                &mut attrs,
-            );
-            if window == 0 {
-                crate::linux::x11::secondary::unregister(display);
-                x11::xlib::XCloseDisplay(display);
-                return Err(CaptureError::Message(
-                    "XCreateWindow failed for selection grab".into(),
-                ));
-            }
+            let width = XDisplayWidth(display.as_ptr(), screen).max(1) as c_uint;
+            let height = XDisplayHeight(display.as_ptr(), screen).max(1) as c_uint;
+            let window = OverlayWindow::input_only(0, 0, width, height)
+                .create(display.as_ptr(), "selection grab")?
+                .window;
             XSelectInput(
-                display,
+                display.as_ptr(),
                 window,
                 ButtonPressMask | ButtonReleaseMask | PointerMotionMask | KeyPressMask,
             );
-            let cursor = XCreateFontCursor(display, XC_CROSSHAIR);
+            let cursor = XCreateFontCursor(display.as_ptr(), XC_CROSSHAIR);
             Ok(Self {
                 display,
                 window,
@@ -95,11 +64,11 @@ impl X11SelectionGrab {
 
     /// Map the grab window, take pointer + keyboard, and free any prior confinement.
     pub fn arm(&mut self) -> Result<(), CaptureError> {
-        // SAFETY: `self.display` / `self.window` are live since `open`.
+        // SAFETY: `self.display.as_ptr()` / `self.window` are live since `open`.
         unsafe {
-            let screen = XDefaultScreen(self.display);
-            let width = XDisplayWidth(self.display, screen).max(1);
-            let height = XDisplayHeight(self.display, screen).max(1);
+            let screen = XDefaultScreen(self.display.as_ptr());
+            let width = XDisplayWidth(self.display.as_ptr(), screen).max(1);
+            let height = XDisplayHeight(self.display.as_ptr(), screen).max(1);
             let mut changes = XWindowChanges {
                 x: 0,
                 y: 0,
@@ -110,13 +79,18 @@ impl X11SelectionGrab {
                 stack_mode: Above,
             };
             let mask = (CWX | CWY | CWWidth | CWHeight | CWStackMode) as c_uint;
-            XConfigureWindow(self.display, self.window, mask, &mut changes);
-            XMapRaised(self.display, self.window);
+            XConfigureWindow(self.display.as_ptr(), self.window, mask, &mut changes);
+            XMapRaised(self.display.as_ptr(), self.window);
             // Prefer keyboard focus on the grab so Esc is delivered here even when
             // the game previously owned the focus.
-            let _ = XSetInputFocus(self.display, self.window, RevertToParent, CurrentTime);
+            let _ = XSetInputFocus(
+                self.display.as_ptr(),
+                self.window,
+                RevertToParent,
+                CurrentTime,
+            );
             let grab = XGrabPointer(
-                self.display,
+                self.display.as_ptr(),
                 self.window,
                 0, // owner_events = False — do not deliver to the game underneath
                 (ButtonPressMask | ButtonReleaseMask | PointerMotionMask) as c_uint,
@@ -127,14 +101,14 @@ impl X11SelectionGrab {
                 CurrentTime,
             );
             if grab != Success as c_int {
-                XUnmapWindow(self.display, self.window);
-                XFlush(self.display);
+                XUnmapWindow(self.display.as_ptr(), self.window);
+                XFlush(self.display.as_ptr());
                 return Err(CaptureError::Message(format!(
                     "XGrabPointer failed (status {grab})"
                 )));
             }
             let key_grab = XGrabKeyboard(
-                self.display,
+                self.display.as_ptr(),
                 self.window,
                 True,
                 GrabModeAsync,
@@ -142,14 +116,14 @@ impl X11SelectionGrab {
                 CurrentTime,
             );
             if key_grab != Success as c_int {
-                XUngrabPointer(self.display, CurrentTime);
-                XUnmapWindow(self.display, self.window);
-                XFlush(self.display);
+                XUngrabPointer(self.display.as_ptr(), CurrentTime);
+                XUnmapWindow(self.display.as_ptr(), self.window);
+                XFlush(self.display.as_ptr());
                 return Err(CaptureError::Message(format!(
                     "XGrabKeyboard failed (status {key_grab})"
                 )));
             }
-            XFlush(self.display);
+            XFlush(self.display.as_ptr());
         }
         self.armed = true;
         Ok(())
@@ -161,10 +135,10 @@ impl X11SelectionGrab {
         }
         // SAFETY: display/window still live while armed.
         unsafe {
-            XUngrabPointer(self.display, CurrentTime);
-            XUngrabKeyboard(self.display, CurrentTime);
-            XUnmapWindow(self.display, self.window);
-            XFlush(self.display);
+            XUngrabPointer(self.display.as_ptr(), CurrentTime);
+            XUngrabKeyboard(self.display.as_ptr(), CurrentTime);
+            XUnmapWindow(self.display.as_ptr(), self.window);
+            XFlush(self.display.as_ptr());
         }
         self.armed = false;
     }
@@ -185,10 +159,10 @@ impl X11SelectionGrab {
         }
         // SAFETY: live display; events are stack-local.
         unsafe {
-            while XPending(self.display) != 0 {
+            while XPending(self.display.as_ptr()) != 0 {
                 let mut event: XEvent = std::mem::zeroed();
-                XNextEvent(self.display, &mut event);
-                apply_x_event(self.display, &event, &mut out, &mut self.last_pos);
+                XNextEvent(self.display.as_ptr(), &mut event);
+                apply_x_event(self.display.as_ptr(), &event, &mut out, &mut self.last_pos);
             }
         }
         out.x = self.last_pos.0;
@@ -200,20 +174,16 @@ impl X11SelectionGrab {
 impl Drop for X11SelectionGrab {
     fn drop(&mut self) {
         self.disarm();
-        // SAFETY: destroy the window we created, free the cursor, close the display.
+        // SAFETY: destroy the window and free the cursor we created on the
+        // still-open display (the `display` field closes it afterwards).
         unsafe {
             if self.window != 0 {
-                XDestroyWindow(self.display, self.window);
+                XDestroyWindow(self.display.as_ptr(), self.window);
                 self.window = 0;
             }
             if self.cursor != 0 {
-                XFreeCursor(self.display, self.cursor);
+                XFreeCursor(self.display.as_ptr(), self.cursor);
                 self.cursor = 0;
-            }
-            if !self.display.is_null() {
-                crate::linux::x11::secondary::unregister(self.display);
-                x11::xlib::XCloseDisplay(self.display);
-                self.display = ptr::null_mut();
             }
         }
     }

@@ -14,14 +14,14 @@ use x11::xfixes::{
     XFixesSetWindowShapeRegion,
 };
 use x11::xlib::{
-    _XDisplay, Button1Mask, CWBackPixel, CWBorderPixel, CWHeight, CWOverrideRedirect, CWWidth,
-    Display, InputOutput, True, Window, XAllocColor, XCloseDisplay, XColor, XConfigureWindow,
-    XCreateWindow, XDefaultColormap, XDefaultDepth, XDefaultRootWindow, XDefaultScreen,
-    XDefaultVisual, XDestroyWindow, XEvent, XFlush, XMapRaised, XMapWindow, XNextEvent,
-    XOpenDisplay, XPending, XQueryPointer, XRaiseWindow, XSetWindowAttributes, XWindowChanges, CWX,
+    Button1Mask, CWHeight, CWWidth, Display, Window, XAllocColor, XColor, XConfigureWindow,
+    XDefaultColormap, XDefaultRootWindow, XDefaultScreen, XDestroyWindow, XEvent, XFlush,
+    XMapRaised, XMapWindow, XNextEvent, XPending, XQueryPointer, XRaiseWindow, XWindowChanges, CWX,
     CWY,
 };
 
+use crate::linux::x11::display::XDisplay;
+use crate::linux::x11::window::OverlayWindow;
 use crate::outline_geometry::{
     edge_placements, outline_should_clear, STROKE_B, STROKE_G, STROKE_R,
 };
@@ -36,10 +36,11 @@ static LOGGED_SLOW_SET_RECT: AtomicBool = AtomicBool::new(false);
 
 /// Four edge windows forming a hollow rectangle on the virtual desktop.
 pub struct X11SelectionOutline {
-    display: *mut _XDisplay,
+    /// Closed (off-thread) after `Drop` destroys the edge windows.
+    display: XDisplay,
     /// Quiet connection used only for `XQueryPointer` / layout. ConfigureWindow on
     /// `display` must not share this round-trip (that froze the rubber-band).
-    ptr_display: *mut _XDisplay,
+    ptr_display: Option<XDisplay>,
     edges: [Window; 4],
     mapped: bool,
     last: Option<OutlineRect>,
@@ -49,24 +50,15 @@ pub struct X11SelectionOutline {
     cached_rects: Vec<sqyre_ports::DesktopRect>,
 }
 
-// SAFETY: the raw display pointer is owned exclusively by this struct — only
-// `&mut self` methods and `Drop` touch it, so it is never used from two threads
-// at once even after the value is moved to another thread.
-unsafe impl Send for X11SelectionOutline {}
-
 impl X11SelectionOutline {
     pub fn open() -> Result<Self, CaptureError> {
-        // SAFETY: `XOpenDisplay(null)` connects to the default display and its
-        // result is null-checked before any other Xlib call; every early return
-        // destroys the windows created so far and closes the connection(s).
+        let x_display = XDisplay::open()?.closing_off_thread();
+        let ptr_display = XDisplay::open().ok().map(XDisplay::closing_off_thread);
+        let display = x_display.as_ptr();
+        let screen = x_display.default_screen();
+        // SAFETY: `display` is live for this scope (owned by `x_display`); every
+        // early return destroys the edge windows created so far.
         unsafe {
-            let display = open_x_display()?;
-            let ptr_display = match open_x_display() {
-                Ok(d) => d,
-                Err(_) => ptr::null_mut(),
-            };
-            let screen = XDefaultScreen(display);
-            let root = XDefaultRootWindow(display);
             // Do not XQueryPointer here. Over a fullscreen XWayland game that
             // round-trip stalls open() for seconds; recording uses portal cursor
             // metadata instead.
@@ -83,17 +75,10 @@ impl X11SelectionOutline {
                     h: cached_root.1,
                 },
             );
-            let pixel = match alloc_stroke_pixel(display, screen) {
-                Ok(p) => p,
-                Err(e) => {
-                    close_x_display(ptr_display);
-                    close_x_display(display);
-                    return Err(e);
-                }
-            };
+            let pixel = alloc_stroke_pixel(display, screen)?;
             let mut edges = [0 as Window; 4];
             for edge in &mut edges {
-                match create_edge(display, root, screen, pixel) {
+                match create_edge(display, pixel) {
                     Ok(w) => *edge = w,
                     Err(e) => {
                         for &w in edges.iter() {
@@ -101,8 +86,6 @@ impl X11SelectionOutline {
                                 XDestroyWindow(display, w);
                             }
                         }
-                        close_x_display(ptr_display);
-                        close_x_display(display);
                         return Err(e);
                     }
                 }
@@ -131,10 +114,10 @@ impl X11SelectionOutline {
                     ("ptr", "portal"),
                     (
                         "ptr_conn",
-                        if ptr_display.is_null() {
-                            "shared"
-                        } else {
+                        if ptr_display.is_some() {
                             "separate"
+                        } else {
+                            "shared"
                         },
                     ),
                     ("root", &format!("{}x{}", cached_root.0, cached_root.1)),
@@ -142,7 +125,7 @@ impl X11SelectionOutline {
                 ],
             );
             Ok(Self {
-                display,
+                display: x_display,
                 ptr_display,
                 edges,
                 mapped: true,
@@ -190,7 +173,7 @@ impl X11SelectionOutline {
             );
         }
         let start = Instant::now();
-        // SAFETY: `self.display` is a live connection (non-null since `open`
+        // SAFETY: `self.display.as_ptr()` is a live connection (non-null since `open`
         // succeeded) and `self.edges` were created on it.
         unsafe {
             let prev = if self.mapped { self.last_edges } else { None };
@@ -198,21 +181,28 @@ impl X11SelectionOutline {
                 if prev.is_some_and(|p| p[i] == place) {
                     continue;
                 }
-                configure(self.display, win, place.0, place.1, place.2, place.3);
+                configure(
+                    self.display.as_ptr(),
+                    win,
+                    place.0,
+                    place.1,
+                    place.2,
+                    place.3,
+                );
             }
             if !self.mapped {
                 for &w in &self.edges {
-                    XMapRaised(self.display, w);
+                    XMapRaised(self.display.as_ptr(), w);
                 }
             } else if coming_from_clear {
                 // Parked 1×1 windows sit at the bottom of the stack. Raise once when
                 // showing a tooltip/static rect — not on every rubber-band mouse-move.
                 for &w in &self.edges {
-                    XRaiseWindow(self.display, w);
+                    XRaiseWindow(self.display.as_ptr(), w);
                 }
             }
-            XFlush(self.display);
-            drain_x_events(self.display);
+            XFlush(self.display.as_ptr());
+            drain_x_events(self.display.as_ptr());
         }
         let ms = start.elapsed().as_millis();
         if ms >= 16
@@ -234,7 +224,7 @@ impl X11SelectionOutline {
 
     /// True when pointer samples use a Display that never sees `ConfigureWindow`.
     pub fn has_separate_pointer_conn(&self) -> bool {
-        !self.ptr_display.is_null()
+        self.ptr_display.is_some()
     }
 
     /// Root-window pointer in the same coordinate space as [`Self::set_rect`].
@@ -242,29 +232,19 @@ impl X11SelectionOutline {
     /// Uses [`Self::ptr_display`] when available so this round-trip does not wait
     /// for pending edge `ConfigureWindow` requests.
     pub fn query_pointer(&self) -> Option<(i32, i32, bool)> {
-        let dpy = if !self.ptr_display.is_null() {
-            self.ptr_display
-        } else {
-            self.display
-        };
-        if dpy.is_null() {
-            return None;
-        }
+        let dpy = self.ptr_display.as_ref().unwrap_or(&self.display).as_ptr();
         // SAFETY: `dpy` is a live connection from `open`.
         unsafe { query_pointer_on(dpy) }
     }
 
     /// X11 root size for this outline connection (for diag).
     pub fn root_size(&self) -> Option<(i32, i32)> {
-        if self.display.is_null() {
-            return None;
-        }
         // SAFETY: live display from `open`.
         unsafe {
-            let screen = XDefaultScreen(self.display);
+            let screen = XDefaultScreen(self.display.as_ptr());
             Some((
-                x11::xlib::XDisplayWidth(self.display, screen),
-                x11::xlib::XDisplayHeight(self.display, screen),
+                x11::xlib::XDisplayWidth(self.display.as_ptr(), screen),
+                x11::xlib::XDisplayHeight(self.display.as_ptr(), screen),
             ))
         }
     }
@@ -278,7 +258,7 @@ impl X11SelectionOutline {
             .root_size()
             .map(|(w, h)| sqyre_ports::DesktopRect { x: 0, y: 0, w, h })
             .unwrap_or_default();
-        crate::linux::x11::capture::xinerama_monitor_rects_on(self.display, fallback)
+        crate::linux::x11::capture::xinerama_monitor_rects_on(self.display.as_ptr(), fallback)
     }
 
     pub fn clear(&mut self) {
@@ -290,14 +270,14 @@ impl X11SelectionOutline {
         }
         // Park 1×1 instead of unmapping so the next rubber-band does not
         // XMapRaised over a fullscreen XWayland game.
-        // SAFETY: `self.display` is a live connection (non-null since `open`
+        // SAFETY: `self.display.as_ptr()` is a live connection (non-null since `open`
         // succeeded) and `self.edges` were created on it.
         unsafe {
             for &w in &self.edges {
-                configure(self.display, w, 0, 0, 1, 1);
+                configure(self.display.as_ptr(), w, 0, 0, 1, 1);
             }
-            XFlush(self.display);
-            drain_x_events(self.display);
+            XFlush(self.display.as_ptr());
+            drain_x_events(self.display.as_ptr());
         }
         self.mapped = true;
         self.last = None;
@@ -315,30 +295,17 @@ impl Drop for X11SelectionOutline {
         sqyre_ports::mark_site("outline:drop:start");
         let t0 = std::time::Instant::now();
         // Destroy windows without XFlush (avoids multi-second stalls under a busy
-        // fullscreen XWayland client). Close each Display on a helper thread —
-        // XCloseDisplay can block the same way, but we must free the X client
-        // slots: leaking them every open/drop cycle hits "Maximum number of
+        // fullscreen XWayland client). The display fields then close on a helper
+        // thread — XCloseDisplay can block the same way, but we must free the X
+        // client slots: leaking them every open/drop cycle hits "Maximum number of
         // clients reached" and then rustautogui panics on overlay run.
-        let mut to_close: [*mut Display; 2] = [ptr::null_mut(); 2];
-        // SAFETY: edges were created on `self.display`; pointers are taken and
-        // nulled before the close threads run so this Drop never uses them again.
+        // SAFETY: edges were created on `self.display.as_ptr()`, still open here.
         unsafe {
-            if !self.display.is_null() {
-                for &w in &self.edges {
-                    if w != 0 {
-                        XDestroyWindow(self.display, w);
-                    }
+            for &w in &self.edges {
+                if w != 0 {
+                    XDestroyWindow(self.display.as_ptr(), w);
                 }
-                to_close[0] = self.display;
-                self.display = ptr::null_mut();
             }
-            if !self.ptr_display.is_null() {
-                to_close[1] = self.ptr_display;
-                self.ptr_display = ptr::null_mut();
-            }
-        }
-        for dpy in to_close {
-            schedule_x_close(dpy);
         }
         sqyre_ports::cap_log(
             "OUTLINE",
@@ -381,48 +348,6 @@ pub(crate) unsafe fn alloc_stroke_pixel(
     }
 }
 
-pub(crate) fn open_x_display() -> Result<*mut Display, CaptureError> {
-    // SAFETY: null-checked before return; registered so winit's error hook skips it.
-    unsafe {
-        let display = XOpenDisplay(ptr::null());
-        if display.is_null() {
-            sqyre_ports::note(&format!(
-                "outline: XOpenDisplay failed secondary={}",
-                crate::linux::x11::secondary::count()
-            ));
-            return Err(CaptureError::Message(
-                "XOpenDisplay failed (need X11; check max clients / DISPLAY)".into(),
-            ));
-        }
-        crate::linux::x11::secondary::register(display);
-        Ok(display)
-    }
-}
-
-fn close_x_display(display: *mut Display) {
-    if display.is_null() {
-        return;
-    }
-    // SAFETY: `display` was opened and registered by `open_x_display`.
-    unsafe {
-        crate::linux::x11::secondary::unregister(display);
-        XCloseDisplay(display);
-    }
-}
-
-/// `XCloseDisplay` off the caller thread so Drop / UI stay responsive under load.
-pub(crate) fn schedule_x_close(display: *mut Display) {
-    if display.is_null() {
-        return;
-    }
-    let key = display as usize;
-    let _ = std::thread::Builder::new()
-        .name("sqyre-xclose".into())
-        .spawn(move || {
-            close_x_display(key as *mut Display);
-        });
-}
-
 /// Root pointer on `display`. Round-trip — do not call while `ConfigureWindow` is pending
 /// on this same connection.
 ///
@@ -459,44 +384,16 @@ pub(crate) unsafe fn query_pointer_on(display: *mut Display) -> Option<(i32, i32
     }
 }
 
-// SAFETY: callers must pass a live, non-null Xlib `display` connection plus a
-// `root`/`screen`/`pixel` valid on it; `attrs` is zeroed before the fields named
-// by `mask` are set, and it outlives the `XCreateWindow` call that reads it.
-unsafe fn create_edge(
-    display: *mut Display,
-    root: Window,
-    screen: c_int,
-    pixel: c_ulong,
-) -> Result<Window, CaptureError> {
-    // SAFETY: caller guarantees live `display` with valid `root`/`screen`/`pixel`;
-    // `attrs` is zeroed POD with every `mask` field set, outliving `XCreateWindow`.
+/// # Safety
+/// `display` is a live connection and `pixel` belongs to it.
+unsafe fn create_edge(display: *mut Display, pixel: c_ulong) -> Result<Window, CaptureError> {
+    // SAFETY: caller guarantees a live display.
     unsafe {
-        let mut attrs: XSetWindowAttributes = std::mem::zeroed();
-        attrs.background_pixel = pixel;
-        attrs.border_pixel = pixel;
-        attrs.override_redirect = True;
-        let mask = CWBackPixel | CWBorderPixel | CWOverrideRedirect;
-        let win = XCreateWindow(
-            display,
-            root,
-            0,
-            0,
-            1,
-            1,
-            0,
-            XDefaultDepth(display, screen),
-            InputOutput as c_uint,
-            XDefaultVisual(display, screen),
-            mask,
-            &mut attrs,
-        );
-        if win == 0 {
-            return Err(CaptureError::X11 {
-                op: "XCreateWindow",
-                detail: "selection edge".into(),
-            });
-        }
-        Ok(win)
+        OverlayWindow::default_visual(0, 0, 1, 1)
+            .background(pixel)
+            .border(pixel)
+            .create(display, "selection edge")
+            .map(|w| w.window)
     }
 }
 
@@ -580,21 +477,21 @@ pub fn x11_root_pointer() -> Option<(i32, i32)> {
     use std::sync::atomic::{AtomicBool, Ordering};
 
     use parking_lot::Mutex;
-    static DISPLAY: Mutex<Option<usize>> = Mutex::new(None);
+    static DISPLAY: Mutex<Option<XDisplay>> = Mutex::new(None);
     static OPEN_FAILED: AtomicBool = AtomicBool::new(false);
     if OPEN_FAILED.load(Ordering::Relaxed) {
         return None;
     }
     let mut slot = DISPLAY.lock();
     if slot.is_none() {
-        let Ok(display) = open_x_display() else {
+        let Ok(display) = XDisplay::open() else {
             OPEN_FAILED.store(true, Ordering::Relaxed);
             return None;
         };
-        *slot = Some(display as usize);
+        *slot = Some(display);
     }
-    let display = (*slot)? as *mut Display;
-    // SAFETY: `display` was opened by `open_x_display` and is only used here,
+    let display = slot.as_ref()?.as_ptr();
+    // SAFETY: `display` is owned by `DISPLAY` and only used here,
     // never for ConfigureWindow, so the query does not wait on our own requests.
     unsafe { query_pointer_on(display).map(|(x, y, _)| (x, y)) }
 }
