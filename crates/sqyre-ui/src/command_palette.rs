@@ -4,7 +4,7 @@
 use crate::data_editor::EditorTab;
 use crate::editor_programs::is_editor_listed_program;
 use crate::icons::action::ActionIcon;
-use crate::model::{program_entities, EntityKindText};
+use crate::model::program_entities;
 use crate::text::Query;
 use egui::{self, Sense};
 use sqyre_domain::ProgramEntityKind;
@@ -488,7 +488,7 @@ fn push_program_rows(
     kind: ProgramEntityKind,
 ) {
     let icon = CommandIcon::Glyph(tab.icon());
-    let kind_label = kind.label();
+    let kind_label = kind.title();
     let res = catalog.resolution_key();
     for program in catalog.program_names() {
         if !is_editor_listed_program(program) {

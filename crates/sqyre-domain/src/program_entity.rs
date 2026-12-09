@@ -33,6 +33,39 @@ impl ProgramEntityKind {
         }
     }
 
+    /// Lowercase plural for messages ("search areas").
+    pub fn plural(self) -> &'static str {
+        match self {
+            Self::Item => "items",
+            Self::Point => "points",
+            Self::SearchArea => "search areas",
+            Self::Mask => "masks",
+            Self::Atlas => "atlases",
+        }
+    }
+
+    /// Title-case name for labels and headings ("Search Area").
+    pub fn title(self) -> &'static str {
+        match self {
+            Self::Item => "Item",
+            Self::Point => "Point",
+            Self::SearchArea => "Search Area",
+            Self::Mask => "Mask",
+            Self::Atlas => "Atlas",
+        }
+    }
+
+    /// Title-case plural for tabs and list headings ("Search Areas").
+    pub fn title_plural(self) -> &'static str {
+        match self {
+            Self::Item => "Items",
+            Self::Point => "Points",
+            Self::SearchArea => "Search Areas",
+            Self::Mask => "Masks",
+            Self::Atlas => "Atlases",
+        }
+    }
+
     /// Whether this kind is stored per screen resolution.
     pub fn per_resolution(self) -> bool {
         matches!(self, Self::Point | Self::SearchArea)

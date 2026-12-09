@@ -5,7 +5,7 @@ mod highlight;
 
 use crate::editor_programs::is_editor_listed_program;
 use crate::help::chrome as ht;
-use crate::model::{program_entities, EntityKindText};
+use crate::model::program_entities;
 use crate::widgets::autocomplete::AutocompleteKeys;
 use crate::widgets::status_banner::StatusBanner;
 use context::{
@@ -595,7 +595,7 @@ fn collect_runtime_suggestions(macros: &[Macro], catalog: CatalogView<'_>) -> Ve
                     kind: SuggestionKind::Entity(entity_kind),
                     insert: yaml_quote_if_needed(&full),
                     label: full,
-                    hint: format!("{} · {program}", kind.label().to_lowercase()),
+                    hint: format!("{} · {program}", kind.noun()),
                     program: program.clone(),
                 });
             }

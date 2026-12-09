@@ -2,7 +2,7 @@
 
 use crate::editor_programs::is_editor_listed_program;
 use crate::help::chrome as ht;
-use crate::model::{program_entities, EntityKindText};
+use crate::model::program_entities;
 use crate::widgets::autocomplete::{
     show_token_autocomplete, token_autocomplete_keys, OpenToken, TokenEditor, TokenRow,
 };
@@ -341,7 +341,7 @@ fn push_catalog_suggestions(out: &mut Vec<Suggestion>, catalog: CatalogView<'_>)
                     kind: SuggestionKind::Entity,
                     label: e.label.to_string(),
                     insert: format!("@entity:{program}{PROGRAM_DELIMITER}{}", e.label),
-                    hint: format!("{} · {program}", kind.label()),
+                    hint: format!("{} · {program}", kind.title()),
                 });
             }
         }
@@ -480,7 +480,7 @@ fn append_catalog_inventory(out: &mut String, catalog: CatalogView<'_>) {
                 .iter()
                 .map(|e| format!("{program}{PROGRAM_DELIMITER}{}", e.label))
                 .collect();
-            out.push_str(&format!("{}: {}\n", kind.plural(), refs.join(", ")));
+            out.push_str(&format!("{}: {}\n", kind.title_plural(), refs.join(", ")));
         }
     }
     if !any {

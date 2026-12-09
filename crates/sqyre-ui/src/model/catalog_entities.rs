@@ -4,36 +4,6 @@ use sqyre_domain::ProgramEntityKind;
 use sqyre_persist::ProgramData;
 use std::collections::BTreeMap;
 
-/// How the UI names each [`ProgramEntityKind`].
-pub(crate) trait EntityKindText {
-    /// Singular label ("Search Area").
-    fn label(self) -> &'static str;
-    /// Plural label ("Search areas").
-    fn plural(self) -> &'static str;
-}
-
-impl EntityKindText for ProgramEntityKind {
-    fn label(self) -> &'static str {
-        match self {
-            Self::Item => "Item",
-            Self::Point => "Point",
-            Self::SearchArea => "Search Area",
-            Self::Mask => "Mask",
-            Self::Atlas => "Atlas",
-        }
-    }
-
-    fn plural(self) -> &'static str {
-        match self {
-            Self::Item => "Items",
-            Self::Point => "Points",
-            Self::SearchArea => "Search areas",
-            Self::Mask => "Masks",
-            Self::Atlas => "Atlases",
-        }
-    }
-}
-
 /// One named entity: the map `key` it is stored under and the label shown for it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct CatalogEntity<'a> {

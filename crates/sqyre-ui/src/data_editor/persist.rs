@@ -4,7 +4,6 @@ use super::helpers::{new_overlay_button_id, unique_name};
 use super::{DataEditor, DataEditorCtx, EditorTab, PendingConfirm};
 use crate::editor_programs::is_editor_listed_program;
 use crate::icons::cache::IconCache;
-use crate::model::EntityKindText;
 use crate::preview_tooltip::PreviewTooltipCache;
 use sqyre_domain::{Macro, ProgramEntityKind, ScalarValue};
 use sqyre_persist::{
@@ -148,17 +147,6 @@ fn tab_entity_kind(tab: EditorTab) -> Option<ProgramEntityKind> {
         EditorTab::Programs | EditorTab::ScreenCap | EditorTab::MatchCheck | EditorTab::Overlay => {
             None
         }
-    }
-}
-
-/// Base name for a new entity left unnamed in the form.
-fn new_entity_base(kind: ProgramEntityKind) -> &'static str {
-    match kind {
-        ProgramEntityKind::Item => "New Item",
-        ProgramEntityKind::Point => "New Point",
-        ProgramEntityKind::SearchArea => "New Search Area",
-        ProgramEntityKind::Mask => "New Mask",
-        ProgramEntityKind::Atlas => "New Atlas",
     }
 }
 
@@ -384,7 +372,7 @@ impl DataEditor {
         let kind = tab_entity_kind(self.nav.tab)?;
         let prog = self.nav.selected_program.as_deref()?;
         let old = self.nav.selected_entity.as_deref()?;
-        (old != new && catalog.has_entity(kind, prog, new)).then(|| (kind.label(), new.to_string()))
+        (old != new && catalog.has_entity(kind, prog, new)).then(|| (kind.title(), new.to_string()))
     }
 
     pub(crate) fn apply_update(
@@ -666,9 +654,11 @@ impl DataEditor {
         prog: &str,
         build: impl FnOnce(String) -> T,
     ) -> Result<(), sqyre_persist::PersistError> {
-        let name = new_entity_name(&self.drafts.name, new_entity_base(T::KIND), |n| {
-            catalog.has_entity(T::KIND, prog, n)
-        });
+        let name = new_entity_name(
+            &self.drafts.name,
+            &format!("New {}", T::KIND.title()),
+            |n| catalog.has_entity(T::KIND, prog, n),
+        );
         catalog.upsert_entity(prog, build(name.clone()))?;
         self.nav.selected_entity = Some(name);
         self.load_form(CatalogView::new(catalog), settings);
