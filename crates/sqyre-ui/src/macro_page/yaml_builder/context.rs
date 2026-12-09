@@ -7,19 +7,12 @@
 use std::collections::BTreeSet;
 
 use sqyre_domain::{
-    action_wire_desc, enum_values_for_field, macro_wire_fields, ActionWireDesc, ProgramEntityKind,
-    WireField, WireFieldKind, ACTION_WIRE_DESCS,
+    action_wire_desc, enum_values_for_field, macro_wire_fields, ActionWireDesc, EntityKind,
+    ProgramEntityKind, WireField, WireFieldKind, ACTION_WIRE_DESCS,
 };
 
 /// One indent step. YAML forbids tab indentation.
 pub(super) const INDENT: &str = "  ";
-
-/// Catalog entity a value refers to: a program, or one of a program's entities.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum EntityKind {
-    Program,
-    Of(ProgramEntityKind),
-}
 
 /// What the caret is completing.
 #[derive(Debug, Clone, PartialEq, Eq)]

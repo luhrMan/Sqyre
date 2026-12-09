@@ -1,6 +1,6 @@
 //! Data Editor tab / section / search-scope enums.
 
-use sqyre_domain::ProgramEntityKind;
+use sqyre_domain::{EntityKind, ProgramEntityKind};
 
 /// Top-level Data Editor section in the shell-left navigation.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -80,10 +80,20 @@ impl EditorTab {
             .flat_map(|section| section.subtabs().iter().copied())
     }
 
+    /// What this tab lists and edits: programs or one entity kind. `None`
+    /// for the tools.
+    pub(crate) fn kind(self) -> Option<EntityKind> {
+        match self {
+            Self::Programs => Some(EntityKind::Program),
+            Self::Entity(kind) => Some(EntityKind::Of(kind)),
+            Self::ScreenCap | Self::MatchCheck => None,
+        }
+    }
+
     /// User-visible tab title (never camelCase enum / wire names).
     pub fn label(self) -> &'static str {
         match self {
-            Self::Programs => "Programs",
+            Self::Programs => EntityKind::Program.title_plural(),
             Self::Entity(kind) => kind.title_plural(),
             Self::ScreenCap => "Screen Cap",
             Self::MatchCheck => "Match Check",
@@ -96,7 +106,7 @@ impl EditorTab {
     pub fn icon(self) -> &'static str {
         use egui_phosphor::regular::*;
         match self {
-            Self::Programs => crate::icons::PROGRAM,
+            Self::Programs => crate::icons::entity_kind(EntityKind::Program),
             Self::Entity(kind) => crate::icons::entity_kind(kind),
             Self::ScreenCap => CAMERA,
             Self::MatchCheck => MAGNIFYING_GLASS,
@@ -165,23 +175,14 @@ impl EditorTab {
     /// "New Item", "New Search Area", "New Overlay Button". Tools that do not
     /// create an entity return `None`.
     pub(crate) fn new_entity_title(self) -> Option<String> {
-        let title = match self {
-            Self::Programs => "Program",
-            Self::Entity(kind) => kind.title(),
-            Self::ScreenCap | Self::MatchCheck => return None,
-        };
-        Some(format!("New {title}"))
+        Some(format!("New {}", self.kind()?.title()))
     }
 
     /// Entity noun for this tab (`item “foo”` in the delete confirmation,
     /// `New item` in the footer button's a11y name). `None` when the tab has
     /// no creatable/deletable entity kind.
     pub(crate) fn entity_noun(self) -> Option<&'static str> {
-        match self {
-            Self::Programs => Some("program"),
-            Self::Entity(kind) => Some(kind.noun()),
-            Self::ScreenCap | Self::MatchCheck => None,
-        }
+        Some(self.kind()?.noun())
     }
     #[cfg(test)]
     fn choice_label(&self) -> String {

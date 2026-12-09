@@ -9,13 +9,12 @@ use crate::model::program_entities;
 use crate::widgets::autocomplete::AutocompleteKeys;
 use crate::widgets::status_banner::StatusBanner;
 use context::{
-    enter_edit, find_yaml_context, shift_lines, Completion, EnterEdit, EntityKind, YamlContext,
-    INDENT,
+    enter_edit, find_yaml_context, shift_lines, Completion, EnterEdit, YamlContext, INDENT,
 };
 use egui::text_selection::CCursorRange;
 use egui::{self, text::CCursor, text_edit::TextEditState, Key, Modifiers};
-use sqyre_domain::ProgramEntityKind;
 use sqyre_domain::{Action, ActionType, Macro, PROGRAM_DELIMITER};
+use sqyre_domain::{EntityKind, ProgramEntityKind};
 use sqyre_persist::{CatalogView, MacroYamlBuilderDrafts, MacroYamlDraftEntry};
 use sqyre_serialize::{
     action_to_map, encode_macro_to_yaml, prepare_import_macro_yaml, prepare_macro_yaml,

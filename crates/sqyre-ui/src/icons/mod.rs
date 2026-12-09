@@ -36,9 +36,12 @@ pub(crate) const ATLAS: &str = regular::GLOBE;
 pub(crate) const OVERLAY: &str = regular::CURSOR_CLICK;
 /// Macro (run-macro target, macro pickers).
 pub(crate) const MACRO: &str = regular::MAGIC_WAND;
-/// The glyph for a program entity kind.
-pub(crate) fn entity_kind(kind: sqyre_domain::ProgramEntityKind) -> &'static str {
-    use sqyre_domain::ProgramEntityKind as K;
+/// The glyph for a program or entity kind.
+pub(crate) fn entity_kind(kind: impl Into<sqyre_domain::EntityKind>) -> &'static str {
+    use sqyre_domain::{EntityKind, ProgramEntityKind as K};
+    let EntityKind::Of(kind) = kind.into() else {
+        return PROGRAM;
+    };
     match kind {
         K::Item => ITEM,
         K::Point => POINT,

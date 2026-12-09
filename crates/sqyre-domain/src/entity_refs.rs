@@ -9,8 +9,8 @@
 //! the delete does.
 
 use crate::{
-    rename_coordinate_entity, rename_coordinate_program, ActionKind, CoordinateRef, Macro,
-    ProgramEntityKind, PROGRAM_DELIMITER,
+    rename_coordinate_entity, rename_coordinate_program, ActionKind, CoordinateRef, EntityKind,
+    Macro, ProgramEntityKind, PROGRAM_DELIMITER,
 };
 use std::fmt;
 
@@ -38,6 +38,14 @@ impl EntityTarget {
         }
     }
 
+    /// What kind of entity this target is.
+    pub fn kind(&self) -> EntityKind {
+        match self {
+            Self::Program(_) => EntityKind::Program,
+            Self::Of { kind, .. } => EntityKind::Of(*kind),
+        }
+    }
+
     /// The program this target is, or belongs to.
     pub fn program(&self) -> &str {
         match self {
@@ -49,8 +57,9 @@ impl EntityTarget {
 impl fmt::Display for EntityTarget {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Program(program) => write!(f, "program “{program}”"),
-            Self::Of { kind, name, .. } => write!(f, "{} “{name}”", kind.noun()),
+            Self::Program(name) | Self::Of { name, .. } => {
+                write!(f, "{} “{name}”", self.kind().noun())
+            }
         }
     }
 }
@@ -449,6 +458,21 @@ mod tests {
             target: EntityTarget::of(kind, "Game", old),
             new_name: new.into(),
         }
+    }
+
+    #[test]
+    fn programs_and_entities_share_one_kind() {
+        let program = EntityTarget::Program("Game".into());
+        let point = EntityTarget::of(ProgramEntityKind::Point, "Game", "Spot");
+        assert_eq!(program.kind(), EntityKind::Program);
+        assert_eq!(point.kind(), EntityKind::Of(ProgramEntityKind::Point));
+        assert_eq!(program.to_string(), "program “Game”");
+        assert_eq!(point.to_string(), "point “Spot”");
+        assert_eq!(EntityKind::Program.title_plural(), "Programs");
+        assert_eq!(
+            EntityKind::from(ProgramEntityKind::SearchArea).title(),
+            "Search Area"
+        );
     }
 
     #[test]

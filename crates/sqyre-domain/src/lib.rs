@@ -67,7 +67,7 @@ pub use match_map::MatchMap;
 pub use match_method::MatchMethod;
 pub use ocr_match::OcrMatchMode;
 pub use plane_flip::PlaneFlip;
-pub use program_entity::ProgramEntityKind;
+pub use program_entity::{EntityKind, ProgramEntityKind};
 pub use rename::*;
 pub use scalar::*;
 pub use set_value::{
