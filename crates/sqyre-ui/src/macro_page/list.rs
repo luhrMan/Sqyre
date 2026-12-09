@@ -55,6 +55,24 @@ pub enum MacroListIntent {
     ToggleTag(String),
 }
 
+/// The delete confirm's text: the question, then the overlay buttons named
+/// after the macro, which are deleted with it.
+fn delete_confirm_lines(name: &str, catalog: CatalogView<'_>) -> Vec<String> {
+    let mut lines = vec![format!("Delete macro \"{name}\"?")];
+    let programs: Vec<&str> = catalog
+        .overlay_buttons()
+        .filter(|b| b.name == name)
+        .map(|b| b.program.as_str())
+        .collect();
+    if !programs.is_empty() {
+        lines.push(format!(
+            "Also deletes its overlay button in {}.",
+            programs.join(", ")
+        ));
+    }
+    lines
+}
+
 /// The macro list's [`ListView`] id (open / closed tag groups, expand-all).
 fn macro_list_id() -> egui::Id {
     egui::Id::new("macro_list")
@@ -356,8 +374,11 @@ impl MacroListPanel {
         }
 
         if let Some(name) = self.pending_delete.clone() {
+            let lines = delete_confirm_lines(&name, cx.catalog);
             let answer = crate::layout::confirm_prompt(ui.ctx(), "Delete Macro", "Delete", |ui| {
-                ui.label(format!("Delete macro \"{name}\"?"));
+                for line in &lines {
+                    ui.label(line);
+                }
             });
             match answer {
                 crate::widgets::ConfirmCancel::Cancel => self.pending_delete = None,
@@ -434,6 +455,28 @@ mod tests {
 
     /// Tags that would fill the row to the edge must still leave room for the
     /// "+N" pill — otherwise hidden filters vanish without any affordance.
+    #[test]
+    fn delete_confirm_lists_the_programs_whose_button_goes_too() {
+        let mut cat = sqyre_persist::ProgramCatalog::default();
+        for prog in ["Game", "General"] {
+            cat.create_program(prog).unwrap();
+            cat.upsert_entity(prog, sqyre_persist::OverlayButtonConfig::new("Farm", ""))
+                .unwrap();
+        }
+        let view = CatalogView::from(&cat);
+        assert_eq!(
+            delete_confirm_lines("Farm", view),
+            [
+                "Delete macro \"Farm\"?",
+                "Also deletes its overlay button in Game, General."
+            ]
+        );
+        assert_eq!(
+            delete_confirm_lines("Mine", view),
+            ["Delete macro \"Mine\"?"]
+        );
+    }
+
     #[test]
     fn hotkey_tag_footer_keeps_overflow_pill_in_narrow_pane() {
         let filters: Vec<String> = ["alpha", "beta", "gamma", "delta", "epsilon"]
