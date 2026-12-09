@@ -27,6 +27,11 @@ impl<'a> CatalogView<'a> {
         self.0.get(name)
     }
 
+    /// Every program's overlay buttons ([`ProgramCatalog::overlay_buttons`]).
+    pub fn overlay_buttons(self) -> impl Iterator<Item = &'a crate::OverlayButtonConfig> {
+        self.0.overlay_buttons()
+    }
+
     pub fn program_names(self) -> impl Iterator<Item = &'a String> {
         self.0.program_names()
     }

@@ -21,28 +21,14 @@ impl DataEditor {
         if self.nav.selected_program.is_none() || self.nav.selected_entity.is_none() {
             return false;
         }
-        let hub = self
-            .nav
-            .selected_entity
-            .as_deref()
-            .is_some_and(sqyre_persist::is_quick_access_hub_id);
+        let hub = self.selected_is_quick_access_hub();
         let icon = crate::icons::overlay::resolve(&self.drafts.overlay.icon);
         let field_name = if hub { "Brand" } else { icon.label };
         crate::layout::pair_labeled(ui, egui_phosphor::regular::SMILEY, field_name, |ui| {
-            let mut preview_cfg = OverlayButtonConfig::new(
-                if hub {
-                    sqyre_persist::QUICK_ACCESS_HUB_ID
-                } else {
-                    "preview"
-                },
-                "",
-            );
+            let mut preview_cfg = OverlayButtonConfig::new("preview", "");
             self.drafts.overlay.apply_style_to_config(&mut preview_cfg);
             if hub {
-                preview_cfg.icon = sqyre_persist::QUICK_ACCESS_HUB_ICON.into();
-                preview_cfg.border_width = 0.0;
-                preview_cfg.border_alpha = 0;
-                preview_cfg.bg_alpha = 0;
+                sqyre_persist::repair_quick_access_hub(&mut preview_cfg);
             }
             let style = crate::icons::overlay::OverlayPaintStyle::from_config(&preview_cfg);
             let preview = crate::icons::overlay::style_preview_button(ui, icon, 48.0, &style)
@@ -52,19 +38,35 @@ impl DataEditor {
                     help::DE_OVERLAY_ICON
                 });
             if !hub && preview.clicked() {
-                if let Some(id) = self.nav.selected_entity.clone() {
+                if let Some(id) = self.selected_overlay_button_id() {
                     self.prompts.open_overlay_icon_picker(id);
                 }
             }
         });
         if hub {
             help::tip(
-                ui.label(sqyre_persist::QUICK_ACCESS_HUB_LABEL),
+                ui.label(sqyre_persist::QUICK_ACCESS_HUB_NAME),
                 help::DE_OVERLAY_HUB,
             );
             ui.weak("Drag on screen to move; snaps to a screen edge.");
         } else {
-            let macro_names: Vec<String> = macros.iter().map(|m| m.name.clone()).collect();
+            // One button per macro per program: offer this button's macro and
+            // the macros with no button here yet.
+            let buttons = self
+                .nav
+                .selected_program
+                .as_deref()
+                .and_then(|p| catalog.get(p))
+                .map(|p| &p.overlay_buttons);
+            let current = self.nav.selected_entity.as_deref();
+            let macro_names: Vec<String> = macros
+                .iter()
+                .filter(|m| {
+                    current == Some(m.name.as_str())
+                        || !buttons.is_some_and(|b| b.contains_key(&m.name))
+                })
+                .map(|m| m.name.clone())
+                .collect();
             let _ = crate::widgets::labeled_searchable_combo(
                 ui,
                 FieldLabel::new(crate::icons::MACRO, "Macro", help::DE_OVERLAY_MACRO),

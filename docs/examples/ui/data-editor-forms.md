@@ -1,10 +1,12 @@
-# Data Editor forms: running program and collections
+# Data Editor forms: running program, collections, and overlay buttons
 
 ## Story
 
 The program form identifies a bound app with one icon, and the folder opens that process path in the platform file manager.
 
 A collection picks out parts of the catalog: an atlas collects search areas and points from the active resolution bucket, and a search-area cell pick collects cells of one search area's grid. Editing a collection changes only the collection; what it refers to stays in the catalog.
+
+An overlay button belongs to a program and starts one macro. It is named after that macro, so a program has at most one button per macro, and it follows the macro when the macro is renamed or deleted.
 
 ## Rules
 
@@ -29,6 +31,15 @@ A collection picks out parts of the catalog: an atlas collects search areas and 
 - Left click adds a cell and left drag unions the dragged rectangle with the selection; right click removes a cell and right drag subtracts the rectangle.
 - A drag works on the selection from when the pointer went down ([dismissal.md](dismissal.md)): shrinking the rectangle drops only cells that belonged to the larger preview.
 - Each selected cell paints its own selection stroke inside the cell.
+
+### Overlay buttons
+
+- Overlay buttons are stored in their program. A button's name is the macro it starts.
+- A program has at most one button per macro. New Overlay Button picks the first macro without a button in the selected program; when every macro has one, nothing is created and the banner says so.
+- Choosing another macro in the form renames the button. A macro that already has a button in that program cannot be chosen.
+- Renaming a macro renames its buttons in every program. Deleting a macro deletes them.
+- Deleting a point or a search area clears it from the buttons that use it (as button position or visibility-gate area).
+- The Quick Access Hub is a button in the General program. It is created with General and cannot be deleted; it can be disabled.
 
 ## Examples
 
@@ -67,6 +78,20 @@ A collection picks out parts of the catalog: an atlas collects search areas and 
   `Test: crates/sqyre-ui/src/pickers/collection_cell.rs::right_drag_removes_only_the_rectangle`
 - the one where two cells are selected → each cell's selection stroke stays inside that cell  
   `Test: crates/sqyre-ui/src/pickers/collection_cell.rs::disjoint_cells_each_stroke_inside`
+
+### Overlay buttons
+
+- the one where buttons are stored in two programs → each takes its program and an id from where it is stored  
+  `Test: crates/sqyre-persist/src/programs/overlay_buttons.rs::buttons_take_their_program_and_id_from_where_they_are_stored`
+- the one where a program already has a button for its first macro → New Overlay Button uses the next macro; once every macro has a button, New adds nothing  
+  `Test: crates/sqyre-ui/src/data_editor/persist.rs::new_overlay_button_takes_the_first_macro_without_one`
+- the one where a macro with buttons in two programs is renamed and then deleted → both buttons are renamed, then both are deleted  
+  `Test: crates/sqyre-persist/src/programs/overlay_buttons.rs::macro_rename_and_delete_follow_to_every_program`
+- the one where a point a button sits on is deleted → the button's point is cleared and the change is reported  
+  `Test: crates/sqyre-persist/src/programs/overlay_buttons.rs::deleting_a_point_clears_button_refs_and_reports_them`  
+  `Test: crates/sqyre-ui/src/data_editor/persist.rs::on_delete_point_clears_overlay_refs_and_selection`
+- the one where General is seeded → it has the Quick Access Hub, and deleting the hub fails  
+  `Test: crates/sqyre-persist/src/programs/overlay_buttons.rs::the_hub_is_seeded_into_general_and_cannot_be_deleted`
 
 ## Out of scope
 

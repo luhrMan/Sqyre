@@ -29,7 +29,7 @@ fn form(tab: EditorTab) -> &'static dyn FormState {
         EditorTab::Entity(ProgramEntityKind::Atlas) => &AtlasesForm,
         EditorTab::ScreenCap => &ScreenCapForm,
         EditorTab::MatchCheck => &MatchCheckForm,
-        EditorTab::Overlay => &OverlayForm,
+        EditorTab::Entity(ProgramEntityKind::OverlayButton) => &OverlayForm,
     }
 }
 
@@ -54,7 +54,7 @@ pub(crate) fn dirty_tab(
 pub(crate) fn valid_tab(tab: EditorTab, ed: &DataEditor, active_macro: Option<&Macro>) -> bool {
     // Overlay has no name field.
     let name_ok = match tab {
-        EditorTab::Overlay => true,
+        EditorTab::Entity(ProgramEntityKind::OverlayButton) => true,
         _ => validate_entity_name(ed.drafts.name.trim()).is_ok(),
     };
     if !name_ok {
@@ -460,20 +460,20 @@ impl FormState for MatchCheckForm {
 }
 
 impl FormState for OverlayForm {
-    fn load(&self, ed: &mut DataEditor, _catalog: CatalogView<'_>, settings: &UserSettings) {
-        ed.load_overlay_form(settings);
+    fn load(&self, ed: &mut DataEditor, catalog: CatalogView<'_>, _settings: &UserSettings) {
+        ed.load_overlay_form(catalog);
     }
 
     fn is_dirty(
         &self,
         ed: &DataEditor,
-        _catalog: CatalogView<'_>,
-        settings: &UserSettings,
+        catalog: CatalogView<'_>,
+        _settings: &UserSettings,
     ) -> bool {
-        let Some(id) = ed.nav.selected_entity.as_deref() else {
+        if ed.nav.selected_entity.is_none() {
             return false;
-        };
-        let Some(btn) = settings.overlay.overlay_buttons.iter().find(|b| b.id == id) else {
+        }
+        let Some(btn) = ed.selected_overlay_button(catalog) else {
             return true;
         };
         ed.drafts.overlay.placement_is_dirty_vs(btn)
@@ -612,19 +612,18 @@ mod tests {
 
     #[test]
     fn overlay_form_dirty_uses_scale_aware_float_compare() {
-        let cat = catalog();
-        let mut settings = UserSettings::default();
-        let mut btn = sqyre_persist::OverlayButtonConfig::new("b1", "Game");
-        btn.macro_name = "Macro".into();
+        let mut cat = catalog();
+        let settings = UserSettings::default();
+        let mut btn = sqyre_persist::OverlayButtonConfig::new("Macro", "Game");
         // Load maps an empty icon to the default id, so a blank config icon
         // would read dirty; set the resolved id to isolate the float checks.
         btn.icon = crate::icons::overlay::DEFAULT_ICON_ID.into();
         btn.border_width = 0.25;
-        settings.overlay.overlay_buttons.push(btn);
+        cat.upsert_entity("Game", btn).unwrap();
 
-        let mut ed = editor_on(EditorTab::Overlay);
+        let mut ed = editor_on(EditorTab::Entity(ProgramEntityKind::OverlayButton));
         ed.nav.selected_program = Some("Game".into());
-        ed.nav.selected_entity = Some("b1".into());
+        ed.nav.selected_entity = Some("Macro".into());
         OverlayForm.load(&mut ed, CatalogView::from(&cat), &settings);
         assert!(!OverlayForm.is_dirty(&ed, CatalogView::from(&cat), &settings));
 

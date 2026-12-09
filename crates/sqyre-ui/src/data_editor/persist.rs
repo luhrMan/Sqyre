@@ -1,6 +1,5 @@
 //! Create / update / delete / persist catalog entities.
 
-use super::helpers::new_overlay_button_id;
 use super::{DataEditor, DataEditorCtx, EditorTab, PendingConfirm};
 use crate::editor_programs::is_editor_listed_program;
 use crate::icons::cache::IconCache;
@@ -127,20 +126,12 @@ fn save_process_icon_png(
         .map_err(|e| SaveProcessIconError::Save(dest.display().to_string(), e.to_string()))
 }
 
-/// What follows a rename or delete outside the catalog.
-pub(crate) struct RefHolders<'a> {
-    pub(crate) macros: &'a mut [Macro],
-    pub(crate) settings: &'a mut UserSettings,
-    /// Set when settings changed and need saving.
-    pub(crate) settings_dirty: &'a mut bool,
-}
-
-/// Apply `change` to every macro and to settings; true when settings changed.
-fn follow_change(change: &EntityChange, macros: &mut [Macro], settings: &mut UserSettings) -> bool {
+/// Apply `change` to every macro and to the catalog's overlay buttons.
+fn follow_change(change: &EntityChange, catalog: &mut ProgramCatalog, macros: &mut [Macro]) {
     for m in macros.iter_mut() {
         m.apply_entity_change(change);
     }
-    !settings.apply_entity_change(change).is_empty()
+    catalog.apply_entity_change(change);
 }
 
 fn created_message(kind: ProgramEntityKind) -> String {
@@ -242,33 +233,11 @@ impl DataEditor {
                 ));
                 return;
             }
-            EditorTab::Overlay => {
+            EditorTab::Entity(ProgramEntityKind::OverlayButton) => {
                 let Some(prog) = self.selected_program_or_err() else {
                     return;
                 };
-                let n = settings
-                    .overlay
-                    .overlay_buttons
-                    .iter()
-                    .filter(|b| b.program == prog)
-                    .count();
-                let mut btn = settings.overlay.new_button(new_overlay_button_id(), &prog);
-                btn.icon = crate::icons::overlay::DEFAULT_ICON_ID.into();
-                let (x, y) = super::overlay::default_overlay_xy(catalog, n);
-                btn.x = x;
-                btn.y = y;
-                if let Some(first) = macros.first() {
-                    btn.macro_name = first.name.clone();
-                }
-                let id = btn.id.clone();
-                settings.overlay.overlay_buttons.push(btn);
-                self.nav.selected_entity = Some(id);
-                self.load_form(CatalogView::new(catalog), settings);
-                if self.persist_overlay_settings(settings) {
-                    self.status_banner.set_ok("Created overlay button.");
-                    play_ui_add_sound(settings);
-                }
-                return;
+                Some(self.create_overlay_button(catalog, macros, settings, &prog))
             }
         };
         let Some(created) = created else {
@@ -301,6 +270,35 @@ impl DataEditor {
             }
             Err(e) => self.status_banner.set_err(e.to_string()),
         }
+    }
+
+    /// New overlay button in `prog` for the first macro without one there.
+    fn create_overlay_button(
+        &mut self,
+        catalog: &mut ProgramCatalog,
+        macros: &[Macro],
+        settings: &UserSettings,
+        prog: &str,
+    ) -> Result<String, sqyre_persist::PersistError> {
+        let taken = catalog
+            .get(prog)
+            .map(|p| p.overlay_buttons.len())
+            .unwrap_or_default();
+        let Some(m) = macros
+            .iter()
+            .find(|m| !catalog.has_entity(ProgramEntityKind::OverlayButton, prog, &m.name))
+        else {
+            return Err(sqyre_persist::PersistError::Message(format!(
+                "Every macro already has an overlay button in {prog}."
+            )));
+        };
+        let mut btn = settings.overlay.new_button(&m.name, prog);
+        btn.icon = crate::icons::overlay::DEFAULT_ICON_ID.into();
+        (btn.x, btn.y) = super::overlay::default_overlay_xy(catalog, taken);
+        catalog.upsert_entity(prog, btn)?;
+        self.nav.selected_entity = Some(m.name.clone());
+        self.load_form(CatalogView::new(catalog), settings);
+        Ok(created_message(ProgramEntityKind::OverlayButton))
     }
 
     /// New `T` in the selected program. `None` when no program is selected
@@ -363,8 +361,11 @@ impl DataEditor {
             ..
         } = env;
         self.status_banner.clear();
-        if matches!(self.nav.tab, EditorTab::Overlay) {
-            self.apply_overlay_update(settings, overlay_ppp);
+        if matches!(
+            self.nav.tab,
+            EditorTab::Entity(ProgramEntityKind::OverlayButton)
+        ) {
+            self.apply_overlay_update(db, macros, catalog, overlay_ppp);
             return;
         }
         let new_name = self.drafts.name.trim().to_string();
@@ -374,7 +375,7 @@ impl DataEditor {
         }
 
         let old_entity = self.nav.selected_entity.clone();
-        let mut overlay_settings_dirty = false;
+        let mut settings_dirty = false;
         let result: Result<FsWarn, sqyre_persist::PersistError> = match self.nav.tab {
             EditorTab::Programs => {
                 if let Some(old) = self.nav.selected_program.clone() {
@@ -407,14 +408,15 @@ impl DataEditor {
                                 self.drafts.program.window_title.clone(),
                                 self.drafts.tags.clone(),
                             )?;
-                            follow_change(&change, macros, settings);
+                            follow_change(&change, catalog, macros);
+                            settings.apply_entity_change(&change);
                             // Destructuring `&mut DataEditorCtx` reborrows this field once more.
                             let live_filters = &mut **hotkey_tag_filters;
                             sqyre_domain::apply_tag_change(live_filters, &change);
                             if settings.runtime.hotkey_tag_filters != *live_filters {
                                 settings.runtime.hotkey_tag_filters.clone_from(live_filters);
                             }
-                            overlay_settings_dirty = true;
+                            settings_dirty = true;
                             self.jobs.hotkey_refresh = true;
                             self.nav.selected_program = Some(new_name.clone());
                             Ok(fs_warn)
@@ -436,24 +438,21 @@ impl DataEditor {
                 }
             }
             EditorTab::Entity(kind) => {
-                let mut refs = RefHolders {
-                    macros,
-                    settings,
-                    settings_dirty: &mut overlay_settings_dirty,
-                };
                 match kind {
                     ProgramEntityKind::Item => {
-                        self.update_item(catalog, icons, &mut refs, &new_name, overwrite)
+                        self.update_item(catalog, icons, macros, &new_name, overwrite)
                     }
-                    ProgramEntityKind::Point => self.update_point(catalog, &mut refs, overwrite),
+                    ProgramEntityKind::Point => self.update_point(catalog, macros, overwrite),
                     ProgramEntityKind::SearchArea => {
-                        self.update_search_area(catalog, &mut refs, overwrite)
+                        self.update_search_area(catalog, macros, overwrite)
                     }
-                    ProgramEntityKind::Mask => self.update_mask(catalog, &mut refs, overwrite),
-                    ProgramEntityKind::Atlas => self.update_atlas(catalog, &mut refs, overwrite),
+                    ProgramEntityKind::Mask => self.update_mask(catalog, macros, overwrite),
+                    ProgramEntityKind::Atlas => self.update_atlas(catalog, macros, overwrite),
+                    // Saved above by `apply_overlay_update`.
+                    ProgramEntityKind::OverlayButton => Ok(None),
                 }
             }
-            EditorTab::ScreenCap | EditorTab::MatchCheck | EditorTab::Overlay => Ok(None),
+            EditorTab::ScreenCap | EditorTab::MatchCheck => Ok(None),
         };
 
         match result {
@@ -471,8 +470,7 @@ impl DataEditor {
                 if let Err(e) = self.persist(db, macros, catalog) {
                     self.status_banner.set_err(e.to_string());
                 } else {
-                    let overlay_ok =
-                        !overlay_settings_dirty || self.persist_overlay_settings(settings);
+                    let overlay_ok = !settings_dirty || self.persist_settings(settings);
                     self.load_form(CatalogView::new(catalog), settings);
                     if overlay_ok {
                         let (msg, is_err) = status_with_fs_warn("Saved.", fs_warn);
@@ -492,7 +490,7 @@ impl DataEditor {
         &mut self,
         catalog: &mut ProgramCatalog,
         icons: &mut IconCache,
-        refs: &mut RefHolders<'_>,
+        macros: &mut [Macro],
         new_name: &str,
         overwrite: bool,
     ) -> Result<FsWarn, sqyre_persist::PersistError> {
@@ -503,7 +501,7 @@ impl DataEditor {
             )
         })?;
         let old = self.nav.selected_entity.clone();
-        let fs_warn = self.save_entity(catalog, refs, &prog, overwrite, item)?;
+        let fs_warn = self.save_entity(catalog, macros, &prog, overwrite, item)?;
         for name in old.iter().map(String::as_str).chain([new_name]) {
             icons.invalidate_item(CatalogView::new(catalog), &prog, name);
         }
@@ -513,18 +511,18 @@ impl DataEditor {
     pub(crate) fn update_point(
         &mut self,
         catalog: &mut ProgramCatalog,
-        refs: &mut RefHolders<'_>,
+        macros: &mut [Macro],
         overwrite: bool,
     ) -> Result<FsWarn, sqyre_persist::PersistError> {
         let prog = self.selected_program_persist()?;
         let pt = self.drafts.point();
-        self.save_entity(catalog, refs, &prog, overwrite, pt)
+        self.save_entity(catalog, macros, &prog, overwrite, pt)
     }
 
     pub(crate) fn update_search_area(
         &mut self,
         catalog: &mut ProgramCatalog,
-        refs: &mut RefHolders<'_>,
+        macros: &mut [Macro],
         overwrite: bool,
     ) -> Result<FsWarn, sqyre_persist::PersistError> {
         let prog = self.selected_program_persist()?;
@@ -533,26 +531,26 @@ impl DataEditor {
                 "grid rows and columns must be whole numbers".into(),
             )
         })?;
-        self.save_entity(catalog, refs, &prog, overwrite, sa)
+        self.save_entity(catalog, macros, &prog, overwrite, sa)
     }
 
     pub(crate) fn update_mask(
         &mut self,
         catalog: &mut ProgramCatalog,
-        refs: &mut RefHolders<'_>,
+        macros: &mut [Macro],
         overwrite: bool,
     ) -> Result<FsWarn, sqyre_persist::PersistError> {
         let prog = self.selected_program_persist()?;
         let mask = self.drafts.mask().ok_or_else(|| {
             sqyre_persist::PersistError::Message("mask shape must be rectangle or circle".into())
         })?;
-        self.save_entity(catalog, refs, &prog, overwrite, mask)
+        self.save_entity(catalog, macros, &prog, overwrite, mask)
     }
 
     pub(crate) fn update_atlas(
         &mut self,
         catalog: &mut ProgramCatalog,
-        refs: &mut RefHolders<'_>,
+        macros: &mut [Macro],
         overwrite: bool,
     ) -> Result<FsWarn, sqyre_persist::PersistError> {
         let prog = self.selected_program_persist()?;
@@ -577,7 +575,7 @@ impl DataEditor {
             }
         }
         let atlas = self.drafts.atlas();
-        self.save_entity(catalog, refs, &prog, overwrite, atlas)
+        self.save_entity(catalog, macros, &prog, overwrite, atlas)
     }
 
     /// Add a new entity to `prog`, named from the form or the kind's default and
@@ -602,7 +600,7 @@ impl DataEditor {
     fn save_entity<T: ProgramEntity>(
         &mut self,
         catalog: &mut ProgramCatalog,
-        refs: &mut RefHolders<'_>,
+        macros: &mut [Macro],
         prog: &str,
         overwrite: bool,
         entity: T,
@@ -628,7 +626,7 @@ impl DataEditor {
                 target: EntityTarget::of(T::KIND, prog, old),
                 new_name: new_name.clone(),
             };
-            *refs.settings_dirty |= follow_change(&change, refs.macros, refs.settings);
+            follow_change(&change, catalog, macros);
             self.nav.selected_entity = Some(new_name.clone());
         }
         catalog.upsert_entity(prog, entity)?;
@@ -672,27 +670,6 @@ impl DataEditor {
             ..
         } = env;
         self.status_banner.clear();
-        if matches!(self.nav.tab, EditorTab::Overlay) {
-            let Some(id) = self.nav.selected_entity.clone() else {
-                return;
-            };
-            if sqyre_persist::is_quick_access_hub_id(&id) {
-                self.status_banner
-                    .set_err("The Quick Access hub cannot be deleted. Disable it instead.");
-                return;
-            }
-            settings.overlay.overlay_buttons.retain(|b| b.id != id);
-            if self.prompts.overlay_icon_picker_for.as_deref() == Some(id.as_str()) {
-                self.prompts.overlay_icon_picker_for = None;
-            }
-            self.nav.selected_entity = None;
-            self.reset_overlay_form();
-            if self.persist_overlay_settings(settings) {
-                self.status_banner.set_ok("Deleted overlay button.");
-                play_ui_delete_sound(settings);
-            }
-            return;
-        }
         let deleted_name = self.nav.selected_entity.clone();
         let result: Result<FsWarn, sqyre_persist::PersistError> = match self.nav.tab {
             EditorTab::Programs => {
@@ -705,21 +682,28 @@ impl DataEditor {
                     if !sqyre_domain::apply_tag_change(live_filters, &change).is_empty() {
                         self.jobs.hotkey_refresh = true;
                     }
-                    if follow_change(&change, macros, settings) {
-                        if let Some(id) = self.prompts.overlay_icon_picker_for.as_deref() {
-                            if !settings.overlay.overlay_buttons.iter().any(|b| b.id == id) {
-                                self.prompts.overlay_icon_picker_for = None;
-                            }
+                    follow_change(&change, catalog, macros);
+                    if !settings.apply_entity_change(&change).is_empty() {
+                        let _ = self.persist_settings(settings);
+                    }
+                    if let Some(id) = self.prompts.overlay_icon_picker_for.as_deref() {
+                        if catalog.overlay_button(id).is_none() {
+                            self.prompts.overlay_icon_picker_for = None;
                         }
-                        let _ = self.persist_overlay_settings(settings);
                     }
                     self.nav.selected_program = None;
                     self.drafts.name.clear();
                 })
             }
             tab => {
-                let Some(kind) = tab.entity_kind() else {
-                    return;
+                let kind = match tab {
+                    EditorTab::Entity(ProgramEntityKind::OverlayButton) => {
+                        ProgramEntityKind::OverlayButton
+                    }
+                    tab => match tab.entity_kind() {
+                        Some(kind) => kind,
+                        None => return,
+                    },
                 };
                 let (Some(prog), Some(name)) = (
                     self.nav.selected_program.clone(),
@@ -732,11 +716,13 @@ impl DataEditor {
                         icons.invalidate_item(CatalogView::new(catalog), &prog, &name);
                     }
                     let change = EntityChange::Deleted(EntityTarget::of(kind, &prog, &name));
-                    if follow_change(&change, macros, settings) {
-                        let _ = self.persist_overlay_settings(settings);
-                    }
+                    follow_change(&change, catalog, macros);
                     self.nav.selected_entity = None;
                     match tab {
+                        EditorTab::Entity(ProgramEntityKind::OverlayButton) => {
+                            self.prompts.overlay_icon_picker_for = None;
+                            self.reset_overlay_form();
+                        }
                         EditorTab::Entity(ProgramEntityKind::Item) => self.reset_item_form(),
                         EditorTab::Entity(ProgramEntityKind::Mask) => self.reset_mask_form(),
                         EditorTab::Entity(ProgramEntityKind::Atlas) => self.reset_atlas_form(),
@@ -912,8 +898,6 @@ mod tests {
             )
             .unwrap();
         }
-        let mut settings = UserSettings::default();
-        let mut overlay_dirty = false;
         let mut e = editor(
             EditorTab::Entity(ProgramEntityKind::Point),
             "Game",
@@ -922,12 +906,7 @@ mod tests {
         );
         e.drafts.point.x = "7".into();
         e.drafts.point.y = "8".into();
-        let mut refs = RefHolders {
-            macros: &mut [],
-            settings: &mut settings,
-            settings_dirty: &mut overlay_dirty,
-        };
-        e.update_point(&mut cat, &mut refs, true).unwrap();
+        e.update_point(&mut cat, &mut [], true).unwrap();
         assert_eq!(point_names(&cat), ["Gate"]);
         let gate = &cat
             .get("Game")
@@ -948,13 +927,7 @@ mod tests {
             "Ring",
         );
         e.drafts.mask.shape = "circle".into();
-        let (mut settings, mut dirty) = (UserSettings::default(), false);
-        let mut refs = RefHolders {
-            macros: &mut [],
-            settings: &mut settings,
-            settings_dirty: &mut dirty,
-        };
-        e.update_mask(&mut cat, &mut refs, false).unwrap();
+        e.update_mask(&mut cat, &mut [], false).unwrap();
         let ring = &cat.get("Game").unwrap().masks["Ring"];
         assert_eq!(ring.shape, sqyre_domain::MaskShape::Circle);
         assert_eq!(e.nav.selected_entity.as_deref(), Some("Ring"));
@@ -967,7 +940,7 @@ mod tests {
             "Other",
         );
         e.drafts.mask.shape = "circle".into();
-        assert!(e.update_mask(&mut cat, &mut refs, false).is_err());
+        assert!(e.update_mask(&mut cat, &mut [], false).is_err());
         assert_eq!(e.nav.selected_entity.as_deref(), Some("Missing"));
     }
 
@@ -1008,6 +981,28 @@ mod tests {
     }
 
     #[test]
+    fn new_overlay_button_takes_the_first_macro_without_one() {
+        let mut cat = catalog_with_program();
+        cat.upsert_entity("Game", OverlayButtonConfig::new("Farm", ""))
+            .unwrap();
+        let mut settings = UserSettings::default();
+        let mut macros = [Macro::new("Farm", 0, vec![]), Macro::new("Mine", 0, vec![])];
+        let mut e = editor(
+            EditorTab::Entity(ProgramEntityKind::OverlayButton),
+            "Game",
+            "",
+            "",
+        );
+        with_env_macros(&mut cat, &mut settings, &mut macros, |env| e.on_new(env));
+        assert_eq!(e.nav.selected_entity.as_deref(), Some("Mine"));
+        assert!(cat.overlay_button("Game~Mine").is_some());
+
+        // Every macro has a button here now: New adds nothing.
+        with_env_macros(&mut cat, &mut settings, &mut macros, |env| e.on_new(env));
+        assert_eq!(cat.get("Game").unwrap().overlay_buttons.len(), 2);
+    }
+
+    #[test]
     fn on_delete_point_clears_overlay_refs_and_selection() {
         let mut cat = catalog_with_program();
         cat.upsert_entity(
@@ -1019,9 +1014,9 @@ mod tests {
         )
         .unwrap();
         let mut settings = UserSettings::default();
-        let mut btn = OverlayButtonConfig::new("b1", "Game");
+        let mut btn = OverlayButtonConfig::new("Farm", "Game");
         btn.point = "Game~Spawn".into();
-        settings.overlay.overlay_buttons.push(btn);
+        cat.upsert_entity("Game", btn).unwrap();
         let mut macros = [Macro::new("Farm", 0, vec![])];
         macros[0].root = sqyre_domain::root_loop(vec![sqyre_domain::Action::new(
             sqyre_domain::ActionKind::Move {
@@ -1044,7 +1039,7 @@ mod tests {
         assert!(e.nav.selected_entity.is_none());
         assert!(e.drafts.name.is_empty());
         assert!(point_names(&cat).is_empty());
-        assert!(settings.overlay.overlay_buttons[0].point.is_empty());
+        assert!(cat.overlay_button("Game~Farm").unwrap().point.is_empty());
         let mut points = Vec::new();
         macros[0].root.walk(&mut |a| {
             if let sqyre_domain::ActionKind::Move { point, .. } = &a.kind {
@@ -1164,7 +1159,7 @@ mod tests {
         for tab in [
             EditorTab::ScreenCap,
             EditorTab::MatchCheck,
-            EditorTab::Overlay,
+            EditorTab::Entity(ProgramEntityKind::OverlayButton),
         ] {
             let e = editor(tab, "Game", "x", "y");
             assert!(e.would_overwrite(&cat).is_none(), "{tab:?}");

@@ -45,6 +45,7 @@ pub(crate) fn entity_kind(kind: sqyre_domain::ProgramEntityKind) -> &'static str
         K::SearchArea => SEARCH_AREA,
         K::Mask => MASK,
         K::Atlas => ATLAS,
+        K::OverlayButton => OVERLAY,
     }
 }
 

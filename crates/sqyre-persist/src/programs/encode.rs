@@ -82,6 +82,17 @@ pub(super) fn encode_program(data: &ProgramData, previous: &Mapping) -> Value {
     }
     map.insert(Value::String("atlases".into()), Value::Mapping(atlases));
 
+    let mut buttons = Mapping::new();
+    for (k, btn) in &data.overlay_buttons {
+        if let Ok(v) = serde_yaml::to_value(btn) {
+            buttons.insert(Value::String(k.clone()), v);
+        }
+    }
+    map.insert(
+        Value::String("overlaybuttons".into()),
+        Value::Mapping(buttons),
+    );
+
     // Preserve unknown keys from previous YAML (not typed catalog fields).
     for (k, v) in previous {
         let Some(key) = k.as_str() else {
@@ -89,7 +100,7 @@ pub(super) fn encode_program(data: &ProgramData, previous: &Mapping) -> Value {
         };
         match key {
             "name" | "processpath" | "windowtitle" | "items" | "coordinates" | "masks"
-            | "collections" | "atlases" => {}
+            | "collections" | "atlases" | "overlaybuttons" => {}
             _ => {
                 map.insert(k.clone(), v.clone());
             }

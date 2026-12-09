@@ -150,6 +150,8 @@ pub struct ProgramData {
     pub items: BTreeMap<String, ProgramItem>,
     pub masks: BTreeMap<String, ProgramMask>,
     pub atlases: BTreeMap<String, ProgramAtlas>,
+    /// Overlay buttons keyed by the macro each starts.
+    pub overlay_buttons: BTreeMap<String, crate::settings::OverlayButtonConfig>,
 }
 
 pub(super) fn bucket_or_first<'a, T>(buckets: &'a BTreeMap<String, T>, res: &str) -> Option<&'a T> {

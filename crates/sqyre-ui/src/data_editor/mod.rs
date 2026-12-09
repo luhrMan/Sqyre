@@ -34,7 +34,7 @@ use form_fields::FormDrafts;
 use jobs::BackgroundJobs;
 use nav::EditorNav;
 use preview_state::PreviewState;
-use sqyre_domain::Macro;
+use sqyre_domain::{Macro, ProgramEntityKind};
 use sqyre_hotkeys::ScreenClickBridge;
 use sqyre_persist::{CatalogView, Database, OverlayButtonConfig, ProgramCatalog, UserSettings};
 pub use tabs::EditorTab;
@@ -77,19 +77,48 @@ impl DataEditor {
 
     /// Live Overlay-tab form as an on-screen button preview (position, size, icon, style).
     ///
+    /// The overlay button selected on the Overlay tab, as stored.
+    pub(crate) fn selected_overlay_button<'c>(
+        &self,
+        catalog: CatalogView<'c>,
+    ) -> Option<&'c OverlayButtonConfig> {
+        let program = self.nav.selected_program.as_deref()?;
+        let name = self.nav.selected_entity.as_deref()?;
+        catalog.get(program)?.overlay_buttons.get(name)
+    }
+
+    /// True when the selected overlay button is the Quick Access hub.
+    pub(crate) fn selected_is_quick_access_hub(&self) -> bool {
+        matches!(
+            (self.nav.selected_program.as_deref(), self.nav.selected_entity.as_deref()),
+            (Some(p), Some(n)) if sqyre_persist::is_quick_access_hub(p, n)
+        )
+    }
+
+    /// Overlay viewport id of the selected overlay button.
+    pub(crate) fn selected_overlay_button_id(&self) -> Option<String> {
+        Some(sqyre_persist::overlay_button_id(
+            self.nav.selected_program.as_deref()?,
+            self.nav.selected_entity.as_deref()?,
+        ))
+    }
+
     /// Shown while a button is selected for editing, even before Save is clicked.
     /// Called from `sync_macro_overlay` for live overlay buttons while the
-    /// editor page is showing.
+    /// editor page is showing. Keeps the stored identity, so it replaces the
+    /// saved button's viewport.
     pub fn overlay_edit_preview(&self) -> Option<OverlayButtonConfig> {
-        if !matches!(self.nav.tab, EditorTab::Overlay) {
+        if !matches!(
+            self.nav.tab,
+            EditorTab::Entity(ProgramEntityKind::OverlayButton)
+        ) {
             return None;
         }
-        let id = self.nav.selected_entity.as_ref()?;
+        let name = self.nav.selected_entity.as_ref()?;
         let mut btn = OverlayButtonConfig::new(
-            id.clone(),
+            name.clone(),
             self.nav.selected_program.clone().unwrap_or_default(),
         );
-        btn.macro_name = self.drafts.overlay.macro_name.clone();
         btn.enabled = self.drafts.overlay.enabled;
         btn.icon = self.drafts.overlay.icon.clone();
         btn.point = self.drafts.overlay.point.clone();
@@ -98,14 +127,8 @@ impl DataEditor {
         btn.size = self.drafts.overlay.size;
         btn.visibility_gate = self.drafts.overlay.gate.to_config();
         self.drafts.overlay.apply_style_to_config(&mut btn);
-        if sqyre_persist::is_quick_access_hub_id(id) {
-            btn.program = sqyre_domain::GENERAL_PROGRAM.into();
-            btn.macro_name = sqyre_persist::QUICK_ACCESS_HUB_ID.into();
-            btn.icon = sqyre_persist::QUICK_ACCESS_HUB_ICON.into();
-            btn.point.clear();
-            btn.border_width = 0.0;
-            btn.border_alpha = 0;
-            btn.bg_alpha = 0;
+        if btn.is_quick_access_hub() {
+            sqyre_persist::repair_quick_access_hub(&mut btn);
             btn.visibility_gate = Default::default();
             btn.corner_radius = (btn.size * 0.5).clamp(
                 sqyre_persist::MIN_OVERLAY_CORNER_RADIUS,
@@ -117,7 +140,10 @@ impl DataEditor {
 
     /// True on the Overlay tab (drag-to-relocate mode while the page shows).
     pub fn overlay_relocate_mode(&self) -> bool {
-        matches!(self.nav.tab, EditorTab::Overlay)
+        matches!(
+            self.nav.tab,
+            EditorTab::Entity(ProgramEntityKind::OverlayButton)
+        )
     }
 
     /// Program whose overlay buttons are shown while relocate mode is active.
@@ -132,38 +158,34 @@ impl DataEditor {
         }
     }
 
-    /// Apply desktop positions from overlay drag-relocate; clears catalog point refs.
+    /// Apply desktop positions from overlay drag-relocate; clears catalog
+    /// point refs. Returns `true` when a button moved (the caller saves the
+    /// catalog).
     pub fn apply_overlay_relocations(
         &mut self,
-        settings: &mut UserSettings,
+        catalog: &mut ProgramCatalog,
         moves: impl IntoIterator<Item = (String, i32, i32)>,
-    ) {
-        let mut dirty = false;
+    ) -> bool {
+        let selected = self
+            .overlay_relocate_mode()
+            .then(|| self.selected_overlay_button_id())
+            .flatten();
+        let mut moved = false;
         for (id, x, y) in moves {
-            let xf = x as f32;
-            let yf = y as f32;
-            if let Some(btn) = settings
-                .overlay
-                .overlay_buttons
-                .iter_mut()
-                .find(|b| b.id == id)
-            {
+            let (xf, yf) = (x as f32, y as f32);
+            if let Some(btn) = catalog.overlay_button_mut(&id) {
                 btn.point.clear();
                 btn.x = xf;
                 btn.y = yf;
-                dirty = true;
+                moved = true;
             }
-            if self.nav.selected_entity.as_deref() == Some(id.as_str())
-                && matches!(self.nav.tab, EditorTab::Overlay)
-            {
+            if selected.as_deref() == Some(id.as_str()) {
                 self.drafts.overlay.point.clear();
                 self.drafts.overlay.x = xf;
                 self.drafts.overlay.y = yf;
             }
         }
-        if dirty {
-            let _ = self.persist_overlay_settings(settings);
-        }
+        moved
     }
 
     fn clear_entity_selection(&mut self) {
@@ -280,13 +302,20 @@ impl DataEditor {
         previews: &mut PreviewTooltipCache,
     ) {
         self.ui_list_chrome(ui, env.catalog, env.icons, env.settings);
-        self.draw_entities(
+        let enable = self.draw_entities(
             ui,
             CatalogView::new(env.catalog),
             env.icons,
             previews,
             env.settings,
         );
+        if let Some(lists::OverlayEnable { id, enabled }) = enable {
+            if self.set_overlay_button_enabled(env.catalog, &id, enabled) {
+                if let Err(e) = self.persist(env.db, env.macros, env.catalog) {
+                    self.status_banner.set_err(e.to_string());
+                }
+            }
+        }
     }
 
     /// Shell middle: form / preview + save chrome. Esc leaves the page.
@@ -415,19 +444,18 @@ impl DataEditor {
                     self.drafts.overlay.y = y as f32;
                 }
                 self.drafts.overlay.point = coord.0;
-                if matches!(self.nav.tab, EditorTab::Overlay) {
-                    if let Some(id) = self.nav.selected_entity.clone() {
-                        if let Some(btn) = env
-                            .settings
-                            .overlay
-                            .overlay_buttons
-                            .iter_mut()
-                            .find(|b| b.id == id)
-                        {
+                if matches!(
+                    self.nav.tab,
+                    EditorTab::Entity(ProgramEntityKind::OverlayButton)
+                ) {
+                    if let Some(id) = self.selected_overlay_button_id() {
+                        if let Some(btn) = env.catalog.overlay_button_mut(&id) {
                             btn.point = self.drafts.overlay.point.clone();
                             btn.x = self.drafts.overlay.x;
                             btn.y = self.drafts.overlay.y;
-                            self.persist_overlay_settings(env.settings);
+                            if let Err(e) = self.persist(env.db, env.macros, env.catalog) {
+                                self.status_banner.set_err(e.to_string());
+                            }
                         }
                     }
                 }
@@ -435,10 +463,15 @@ impl DataEditor {
             PickerResult::SearchArea(coord)
                 if matches!(
                     self.nav.tab,
-                    EditorTab::ScreenCap | EditorTab::MatchCheck | EditorTab::Overlay
+                    EditorTab::ScreenCap
+                        | EditorTab::MatchCheck
+                        | EditorTab::Entity(ProgramEntityKind::OverlayButton)
                 ) =>
             {
-                if matches!(self.nav.tab, EditorTab::Overlay) {
+                if matches!(
+                    self.nav.tab,
+                    EditorTab::Entity(ProgramEntityKind::OverlayButton)
+                ) {
                     self.drafts.overlay.gate.search_area = coord.0;
                 } else if matches!(self.nav.tab, EditorTab::MatchCheck) {
                     // Keep the selected item; only retarget the preview bounds.
@@ -452,7 +485,11 @@ impl DataEditor {
             PickerResult::Items {
                 targets,
                 target_tags: _,
-            } if matches!(self.nav.tab, EditorTab::Overlay) => {
+            } if matches!(
+                self.nav.tab,
+                EditorTab::Entity(ProgramEntityKind::OverlayButton)
+            ) =>
+            {
                 self.drafts.overlay.gate.targets = targets;
             }
             _ => {}

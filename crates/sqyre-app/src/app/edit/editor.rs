@@ -287,10 +287,12 @@ impl MacroEditor<'_> {
         edit: impl FnOnce(&mut Workspace) -> T,
     ) -> Result<T, OpError> {
         let macros = self.workspace.macros.clone();
+        let catalog = self.workspace.catalog.clone();
         let selected = self.workspace.selected_macro;
         let out = edit(self.workspace);
         if let Err(e) = self.workspace.persist_database() {
             self.workspace.macros = macros;
+            self.workspace.catalog = catalog;
             self.workspace.selected_macro = selected;
             return Err(OpError::new(op, e));
         }
@@ -337,6 +339,7 @@ impl MacroEditor<'_> {
         };
         self.save_or_restore("Delete macro", |ws| {
             ws.macros.remove(pos);
+            ws.catalog.delete_macro_buttons(name);
         })?;
         self.tree.histories.remove(name);
         self.clear_selected_actions();
@@ -352,7 +355,8 @@ impl MacroEditor<'_> {
         Ok(true)
     }
 
-    /// Rename the selected macro, rewrite Run Macro refs to it, and save; its
+    /// Rename the selected macro, rewrite Run Macro refs and the overlay
+    /// buttons named after it, and save; its
     /// undo history follows the new name only after the save succeeds.
     /// Returns the old name; `Ok(None)` when nothing changed.
     pub(crate) fn rename_selected_macro(
@@ -371,6 +375,7 @@ impl MacroEditor<'_> {
             for m in &mut ws.macros {
                 m.rename_macro_reference(&old_name, new_name);
             }
+            ws.catalog.rename_macro_buttons(&old_name, new_name);
             ws.macros.sort_by(|a, b| cmp_display_name(&a.name, &b.name));
             if let Some(i) = ws.macros.iter().position(|m| m.name == new_name) {
                 ws.selected_macro = i;

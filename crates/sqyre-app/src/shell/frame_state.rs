@@ -156,14 +156,7 @@ pub fn sync_frame_state(app: &mut SqyreApp, ctx: &egui::Context) {
         || app.hotkey.macro_record_bridge.is_armed()
     {
         ctx.request_repaint();
-    } else if app
-        .settings_ui
-        .settings()
-        .overlay
-        .overlay_buttons
-        .iter()
-        .any(|b| b.enabled)
-    {
+    } else if app.workspace.catalog.overlay_buttons().any(|b| b.enabled) {
         // Overlay focus-gating + native click drain into pending macros.
         ctx.request_repaint_after(std::time::Duration::from_millis(1000));
     } else {

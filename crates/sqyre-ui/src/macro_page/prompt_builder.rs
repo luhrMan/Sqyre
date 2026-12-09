@@ -215,6 +215,13 @@ impl MacroPromptBuilderUi {
 
 // ── Autocomplete ────────────────────────────────────────────────────────────
 
+/// Entity kinds macro actions can name (not overlay buttons).
+fn macro_entity_kinds() -> impl Iterator<Item = ProgramEntityKind> {
+    ProgramEntityKind::ALL
+        .into_iter()
+        .filter(|&k| k != ProgramEntityKind::OverlayButton)
+}
+
 fn at_ref_text_edit(
     ui: &mut egui::Ui,
     id: egui::Id,
@@ -335,7 +342,7 @@ fn push_catalog_suggestions(out: &mut Vec<Suggestion>, catalog: CatalogView<'_>)
         let Some(prog) = catalog.get(program) else {
             continue;
         };
-        for kind in ProgramEntityKind::ALL {
+        for kind in macro_entity_kinds() {
             for e in program_entities(prog, res, kind) {
                 out.push(Suggestion {
                     kind: SuggestionKind::Entity,
@@ -471,7 +478,7 @@ fn append_catalog_inventory(out: &mut String, catalog: CatalogView<'_>) {
         let Some(prog) = catalog.get(program) else {
             continue;
         };
-        for kind in ProgramEntityKind::ALL {
+        for kind in macro_entity_kinds() {
             let entities = program_entities(prog, res, kind);
             if entities.is_empty() {
                 continue;

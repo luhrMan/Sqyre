@@ -21,7 +21,10 @@ impl EditorSection {
     /// that is not here does not appear in the editor menu or the palette.
     pub(crate) fn subtabs(self) -> &'static [EditorTab] {
         match self {
-            Self::Programs => &[EditorTab::Programs, EditorTab::Overlay],
+            Self::Programs => &[
+                EditorTab::Programs,
+                EditorTab::Entity(ProgramEntityKind::OverlayButton),
+            ],
             Self::Items => &[
                 EditorTab::Entity(ProgramEntityKind::Item),
                 EditorTab::Entity(ProgramEntityKind::Mask),
@@ -52,7 +55,6 @@ pub enum EditorTab {
     Entity(ProgramEntityKind),
     ScreenCap,
     MatchCheck,
-    Overlay,
 }
 
 impl EditorTab {
@@ -67,7 +69,7 @@ impl EditorTab {
         Self::Entity(ProgramEntityKind::Point),
         Self::Entity(ProgramEntityKind::SearchArea),
         Self::Entity(ProgramEntityKind::Atlas),
-        Self::Overlay,
+        Self::Entity(ProgramEntityKind::OverlayButton),
     ];
 
     /// Editor menu order: section bar, then each section's tabs.
@@ -85,7 +87,6 @@ impl EditorTab {
             Self::Entity(kind) => kind.title_plural(),
             Self::ScreenCap => "Screen Cap",
             Self::MatchCheck => "Match Check",
-            Self::Overlay => "Overlay",
         }
     }
 
@@ -99,16 +100,15 @@ impl EditorTab {
             Self::Entity(kind) => crate::icons::entity_kind(kind),
             Self::ScreenCap => CAMERA,
             Self::MatchCheck => MAGNIFYING_GLASS,
-            Self::Overlay => crate::icons::OVERLAY,
         }
     }
 
-    /// The entity kind New / Delete / the form edit here; `None` for programs,
-    /// overlay buttons and tools.
+    /// The entity kind New / Delete / the form edit here; `None` for programs
+    /// and tools.
     pub(crate) fn entity_kind(self) -> Option<ProgramEntityKind> {
         match self {
             Self::Entity(kind) => Some(kind),
-            Self::Programs | Self::ScreenCap | Self::MatchCheck | Self::Overlay => None,
+            Self::Programs | Self::ScreenCap | Self::MatchCheck => None,
         }
     }
 
@@ -119,7 +119,7 @@ impl EditorTab {
             Self::Entity(kind) => Some(kind),
             Self::MatchCheck => Some(ProgramEntityKind::Item),
             Self::ScreenCap => Some(ProgramEntityKind::SearchArea),
-            Self::Programs | Self::Overlay => None,
+            Self::Programs => None,
         }
     }
 
@@ -140,6 +140,9 @@ impl EditorTab {
                 &["search", "area", "grid", "model", "goto"]
             }
             Self::Entity(ProgramEntityKind::Atlas) => &["atlas", "model", "goto"],
+            Self::Entity(ProgramEntityKind::OverlayButton) => {
+                &["overlay", "button", "model", "tools", "goto"]
+            }
             Self::ScreenCap => &[
                 "screencap",
                 "screen",
@@ -156,7 +159,6 @@ impl EditorTab {
                 "tools",
                 "goto",
             ],
-            Self::Overlay => &["overlay", "button", "model", "tools", "goto"],
         }
     }
 
@@ -166,7 +168,6 @@ impl EditorTab {
         let title = match self {
             Self::Programs => "Program",
             Self::Entity(kind) => kind.title(),
-            Self::Overlay => "Overlay Button",
             Self::ScreenCap | Self::MatchCheck => return None,
         };
         Some(format!("New {title}"))
@@ -179,7 +180,6 @@ impl EditorTab {
         match self {
             Self::Programs => Some("program"),
             Self::Entity(kind) => Some(kind.noun()),
-            Self::Overlay => Some("overlay button"),
             Self::ScreenCap | Self::MatchCheck => None,
         }
     }
@@ -243,8 +243,7 @@ mod tests {
                 EditorTab::Programs
                 | EditorTab::Entity(_)
                 | EditorTab::ScreenCap
-                | EditorTab::MatchCheck
-                | EditorTab::Overlay => {}
+                | EditorTab::MatchCheck => {}
             }
             assert!(menu.contains(tab), "missing from the editor menu: {tab:?}");
         }
@@ -265,7 +264,9 @@ mod tests {
             Some("New Search Area")
         );
         assert_eq!(
-            EditorTab::Overlay.new_entity_title().as_deref(),
+            EditorTab::Entity(ProgramEntityKind::OverlayButton)
+                .new_entity_title()
+                .as_deref(),
             Some("New Overlay Button")
         );
         assert!(EditorTab::ScreenCap.new_entity_title().is_none());
@@ -277,6 +278,6 @@ mod tests {
         assert!(EditorTab::ScreenCap.is_desktop_only());
         assert!(EditorTab::MatchCheck.is_desktop_only());
         assert!(!EditorTab::Entity(ProgramEntityKind::Item).is_desktop_only());
-        assert!(!EditorTab::Overlay.is_desktop_only());
+        assert!(!EditorTab::Entity(ProgramEntityKind::OverlayButton).is_desktop_only());
     }
 }

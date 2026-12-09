@@ -15,6 +15,8 @@ use sqyre_domain::{
 /// [`CELL_COORDINATES`] (`{CellX}` / `{CellY}`), and [`CELL_BOUNDS`] are present.
 /// Blank detection actions default to [`DEFAULT_SEARCH_AREA`] (`Monitor 1 Center Square`).
 ///
+/// Also seeds the Quick Access hub overlay button.
+///
 /// Re-runs against the live (shared) monitor list so displays are added or
 /// removed after capture changes, and generated coordinates stay aligned.
 ///
@@ -46,6 +48,9 @@ pub fn ensure_general_program(
         changed = true;
     }
     if ensure_cell_bounds(catalog)? {
+        changed = true;
+    }
+    if catalog.ensure_quick_access_hub() {
         changed = true;
     }
     Ok(changed)

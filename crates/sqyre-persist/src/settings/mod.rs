@@ -18,18 +18,18 @@ pub use data::{
     MIN_BACKUP_MAX_KEEP, MIN_UPDATE_CHECK_INTERVAL_HOURS,
 };
 pub use overlay::{
-    default_overlay_position, default_quick_access_hub_button, ensure_quick_access_hub_button,
-    hub_position_on_monitor, is_quick_access_hub_id, snap_hub_button_to_monitor,
-    snap_hub_to_monitor, snap_hub_xy_to_monitor, HubEdge, OverlayButtonConfig, OverlaySettings,
-    OverlayVisibilityGate, OverlayVisibilityMode, DEFAULT_OVERLAY_ACCENT_HEX,
-    DEFAULT_OVERLAY_BORDER_WIDTH, DEFAULT_OVERLAY_BUTTON_SIZE, DEFAULT_OVERLAY_CORNER_RADIUS,
-    DEFAULT_OVERLAY_FALLBACK_SCREEN_H, DEFAULT_OVERLAY_FALLBACK_SCREEN_W,
-    DEFAULT_OVERLAY_GATE_BLUR, DEFAULT_OVERLAY_GATE_INTERVAL_MS, DEFAULT_OVERLAY_GATE_TOLERANCE,
-    DEFAULT_OVERLAY_ICON_HEX, DEFAULT_QUICK_ACCESS_OPACITY, HUB_MAX_EDGE_OVERHANG,
-    MAX_OVERLAY_BORDER_WIDTH, MAX_OVERLAY_BUTTON_SIZE, MAX_OVERLAY_CORNER_RADIUS,
-    MAX_OVERLAY_GATE_INTERVAL_MS, MIN_OVERLAY_BORDER_WIDTH, MIN_OVERLAY_BUTTON_SIZE,
-    MIN_OVERLAY_CORNER_RADIUS, MIN_OVERLAY_GATE_INTERVAL_MS, QUICK_ACCESS_HUB_DISMISS,
-    QUICK_ACCESS_HUB_ICON, QUICK_ACCESS_HUB_ID, QUICK_ACCESS_HUB_LABEL,
+    default_overlay_position, default_quick_access_hub_button, hub_position_on_monitor,
+    is_quick_access_hub, is_quick_access_hub_id, overlay_button_id, repair_quick_access_hub,
+    snap_hub_button_to_monitor, snap_hub_to_monitor, snap_hub_xy_to_monitor, HubEdge,
+    OverlayButtonConfig, OverlaySettings, OverlayVisibilityGate, OverlayVisibilityMode,
+    DEFAULT_OVERLAY_ACCENT_HEX, DEFAULT_OVERLAY_BORDER_WIDTH, DEFAULT_OVERLAY_BUTTON_SIZE,
+    DEFAULT_OVERLAY_CORNER_RADIUS, DEFAULT_OVERLAY_FALLBACK_SCREEN_H,
+    DEFAULT_OVERLAY_FALLBACK_SCREEN_W, DEFAULT_OVERLAY_GATE_BLUR, DEFAULT_OVERLAY_GATE_INTERVAL_MS,
+    DEFAULT_OVERLAY_GATE_TOLERANCE, DEFAULT_OVERLAY_ICON_HEX, DEFAULT_QUICK_ACCESS_OPACITY,
+    HUB_MAX_EDGE_OVERHANG, MAX_OVERLAY_BORDER_WIDTH, MAX_OVERLAY_BUTTON_SIZE,
+    MAX_OVERLAY_CORNER_RADIUS, MAX_OVERLAY_GATE_INTERVAL_MS, MIN_OVERLAY_BORDER_WIDTH,
+    MIN_OVERLAY_BUTTON_SIZE, MIN_OVERLAY_CORNER_RADIUS, MIN_OVERLAY_GATE_INTERVAL_MS,
+    QUICK_ACCESS_HUB_DISMISS, QUICK_ACCESS_HUB_ICON, QUICK_ACCESS_HUB_ID, QUICK_ACCESS_HUB_NAME,
 };
 pub use paths::{
     move_dir, open_path_in_file_manager, open_sqyre_dir, reveal_path_in_file_manager, settings_path,
@@ -63,10 +63,7 @@ use std::path::{Path, PathBuf};
 use crate::{PersistError, Result};
 
 use paths::{apply_data_dir_pointer, write_data_dir_pointer};
-use sqyre_domain::{
-    apply_tag_change, coordinate_ref_change, CoordinateRef, EntityChange, EntityTarget,
-    ProgramEntityKind, RefEdit,
-};
+use sqyre_domain::{apply_tag_change, EntityChange, RefEdit};
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
 pub struct UserSettings {
@@ -134,84 +131,15 @@ impl UserSettings {
         Ok(())
     }
 
-    /// Propagate a macro rename into overlay button macro refs.
-    pub fn rename_overlay_macro(&mut self, old_name: &str, new_name: &str) -> bool {
-        let old_name = old_name.trim();
-        let new_name = new_name.trim();
-        if old_name == new_name || old_name.is_empty() || new_name.is_empty() {
-            return false;
-        }
-        let mut changed = false;
-        for btn in &mut self.overlay.overlay_buttons {
-            if btn.macro_name == old_name {
-                btn.macro_name = new_name.to_string();
-                changed = true;
-            }
-        }
-        changed
-    }
-
-    /// Rename or clear what `change` names in hotkey tag filters and overlay
-    /// buttons (their program, point and gate search area). A deleted
-    /// program's buttons go, except the Quick Access hub.
+    /// Rename or drop the hotkey tag filters a program rename or delete names.
     pub fn apply_entity_change(&mut self, change: &EntityChange) -> Vec<RefEdit> {
-        if change.is_noop() {
-            return Vec::new();
-        }
-        let mut edits: Vec<RefEdit> =
-            apply_tag_change(&mut self.runtime.hotkey_tag_filters, change)
-                .into_iter()
-                .map(|site| RefEdit {
-                    holder: "hotkey tag filters".into(),
-                    site,
-                })
-                .collect();
-        let mut kept = Vec::with_capacity(self.overlay.overlay_buttons.len());
-        for mut btn in self.overlay.overlay_buttons.drain(..) {
-            let holder = format!("overlay button “{}”", btn.display_name());
-            let mut site = |site: &str| {
-                edits.push(RefEdit {
-                    holder: holder.clone(),
-                    site: site.into(),
-                })
-            };
-            match change {
-                EntityChange::Renamed {
-                    target: EntityTarget::Program(old),
-                    new_name,
-                } if btn.program == *old => {
-                    btn.program.clone_from(new_name);
-                    site("program");
-                }
-                EntityChange::Deleted(EntityTarget::Program(program))
-                    if btn.program == *program && !is_quick_access_hub_id(&btn.id) =>
-                {
-                    site("removed with its program");
-                    continue;
-                }
-                _ => {}
-            }
-            for (field, kind, what) in [
-                (&mut btn.point, ProgramEntityKind::Point, "point"),
-                (
-                    &mut btn.visibility_gate.search_area,
-                    ProgramEntityKind::SearchArea,
-                    "visibility gate search area",
-                ),
-            ] {
-                let cur = CoordinateRef(std::mem::take(field));
-                match coordinate_ref_change(&cur, kind, change) {
-                    Some(next) => {
-                        *field = next.0;
-                        site(what);
-                    }
-                    None => *field = cur.0,
-                }
-            }
-            kept.push(btn);
-        }
-        self.overlay.overlay_buttons = kept;
-        edits
+        apply_tag_change(&mut self.runtime.hotkey_tag_filters, change)
+            .into_iter()
+            .map(|site| RefEdit {
+                holder: "hotkey tag filters".into(),
+                site,
+            })
+            .collect()
     }
 
     /// Clamp numeric ranges to settings UI bounds.
@@ -221,7 +149,6 @@ impl UserSettings {
         self.overlay.clamp();
         self.sound.clamp();
         self.data.clamp();
-        let _ = ensure_quick_access_hub_button(&mut self.overlay);
     }
 
     /// Apply `sqyre_dir` override to the process-wide data directory.
@@ -274,27 +201,6 @@ mod tests {
             ..Default::default()
         };
         s.ui.action_colors.detection = "#aabbcc".into();
-        s.overlay.overlay_buttons.push(OverlayButtonConfig {
-            id: "btn-1".into(),
-            program: "Demo Game".into(),
-            enabled: true,
-            macro_name: "demo".into(),
-            icon: "bolt".into(),
-            point: String::new(),
-            x: 100.0,
-            y: 200.0,
-            size: 64.0,
-            corner_radius: 12.0,
-            border_width: 2.0,
-            border_color: "#ff0000".into(),
-            border_alpha: 200,
-            bg_color: "#112233".into(),
-            bg_alpha: 128,
-            icon_color: "#abcdef".into(),
-            icon_alpha: 240,
-            icon_hover_color: "#fedcba".into(),
-            visibility_gate: OverlayVisibilityGate::default(),
-        });
         s.save_to_path(&path).unwrap();
 
         let loaded = UserSettings::load_from_path(&path).unwrap();
@@ -304,32 +210,6 @@ mod tests {
         assert!(!loaded.runtime.image_search_variant_exit_early);
         assert!((loaded.ui.ui_scale - 1.2).abs() < f32::EPSILON);
         assert_eq!(loaded.ui.action_colors.detection, "#aabbcc");
-        assert!(
-            loaded
-                .overlay
-                .overlay_buttons
-                .iter()
-                .any(|b| is_quick_access_hub_id(&b.id)),
-            "load clamps and seeds the hub"
-        );
-        let btn = loaded
-            .overlay
-            .overlay_buttons
-            .iter()
-            .find(|b| b.id == "btn-1")
-            .expect("demo button");
-        assert!(btn.enabled);
-        assert_eq!(btn.program, "Demo Game");
-        assert_eq!(btn.macro_name, "demo");
-        assert_eq!(btn.icon, "bolt");
-        assert!((btn.size - 64.0).abs() < f32::EPSILON);
-        assert!((btn.corner_radius - 12.0).abs() < f32::EPSILON);
-        assert_eq!(btn.border_color, "#ff0000");
-        assert_eq!(btn.border_alpha, 200);
-        assert_eq!(btn.bg_color, "#112233");
-        assert_eq!(btn.bg_alpha, 128);
-        assert_eq!(btn.icon_color, "#abcdef");
-        assert_eq!(btn.icon_hover_color, "#fedcba");
         assert_eq!(
             loaded.runtime.hotkey_tag_filters,
             vec!["combat".to_string()]
@@ -340,59 +220,6 @@ mod tests {
         assert!(loaded.overlay.overlay_buttons_in_detection);
         assert!(!loaded.overlay.overlay_buttons_over_sqyre);
         assert!(!loaded.runtime.hotkey_tags_while_focused);
-    }
-
-    #[test]
-    fn default_settings_do_not_seed_hub_until_clamp() {
-        assert!(
-            UserSettings::default().overlay.overlay_buttons.is_empty(),
-            "defaults do not seed the hub until clamp"
-        );
-    }
-
-    #[test]
-    fn ensure_quick_access_hub_button_seeds_and_repairs() {
-        let mut s = UserSettings::default();
-        assert!(ensure_quick_access_hub_button(&mut s.overlay));
-        assert_eq!(s.overlay.overlay_buttons.len(), 1);
-        let hub = &s.overlay.overlay_buttons[0];
-        assert_eq!(hub.id, QUICK_ACCESS_HUB_ID);
-        assert_eq!(hub.program, sqyre_domain::GENERAL_PROGRAM);
-        assert_eq!(hub.macro_name, QUICK_ACCESS_HUB_ID);
-        assert_eq!(hub.icon, QUICK_ACCESS_HUB_ICON);
-        assert_eq!(hub.display_name(), QUICK_ACCESS_HUB_LABEL);
-        assert_eq!(hub.border_width, 0.0);
-        assert_eq!(hub.bg_alpha, 0);
-        assert_eq!(hub.icon_alpha, DEFAULT_QUICK_ACCESS_OPACITY);
-        assert!(!ensure_quick_access_hub_button(&mut s.overlay));
-
-        s.overlay.overlay_buttons[0].program = "Other".into();
-        s.overlay.overlay_buttons[0].macro_name = "wrong".into();
-        s.overlay.overlay_buttons[0].icon = "bolt".into();
-        s.overlay.overlay_buttons[0].point = "General~Monitor 1 Center".into();
-        s.overlay.overlay_buttons[0].border_width = 2.0;
-        s.overlay.overlay_buttons[0].border_alpha = 200;
-        s.overlay.overlay_buttons[0].bg_alpha = 128;
-        assert!(ensure_quick_access_hub_button(&mut s.overlay));
-        let hub = &s.overlay.overlay_buttons[0];
-        assert_eq!(hub.program, sqyre_domain::GENERAL_PROGRAM);
-        assert_eq!(hub.macro_name, QUICK_ACCESS_HUB_ID);
-        assert_eq!(hub.icon, QUICK_ACCESS_HUB_ICON);
-        assert!(hub.point.is_empty());
-        assert_eq!(hub.border_width, 0.0);
-        assert_eq!(hub.border_alpha, 0);
-        assert_eq!(hub.bg_alpha, 0);
-    }
-
-    #[test]
-    fn clamp_seeds_quick_access_hub_button() {
-        let mut s = UserSettings::default();
-        s.clamp();
-        assert!(s
-            .overlay
-            .overlay_buttons
-            .iter()
-            .any(|b| is_quick_access_hub_id(&b.id)));
     }
 
     #[test]
@@ -603,7 +430,7 @@ mod tests {
             ..OverlaySettings::default()
         };
         let btn = overlay.new_button("b1", "Game");
-        assert_eq!((btn.id.as_str(), btn.program.as_str()), ("b1", "Game"));
+        assert_eq!((btn.name.as_str(), btn.program.as_str()), ("b1", "Game"));
         assert!((btn.size - 64.0).abs() < f32::EPSILON);
         assert_eq!(btn.border_color, "#ff0000");
         assert_eq!(btn.icon_hover_color, "#ff0000");
@@ -826,96 +653,6 @@ mod tests {
     }
 
     #[test]
-    fn rename_overlay_macro_updates_matching_buttons() {
-        let mut s = UserSettings::default();
-        let mut a = OverlayButtonConfig::new("a", "P");
-        a.macro_name = "old".into();
-        let mut b = OverlayButtonConfig::new("b", "P");
-        b.macro_name = "other".into();
-        s.overlay.overlay_buttons.push(a);
-        s.overlay.overlay_buttons.push(b);
-        assert!(s.rename_overlay_macro("old", "new"));
-        assert_eq!(s.overlay.overlay_buttons[0].macro_name, "new");
-        assert_eq!(s.overlay.overlay_buttons[1].macro_name, "other");
-        assert!(!s.rename_overlay_macro("old", "new"));
-        assert!(!s.rename_overlay_macro("", "x"));
-        assert!(!s.rename_overlay_macro("new", "new"));
-    }
-
-    #[test]
-    fn program_delete_drops_its_overlay_buttons_but_not_the_hub() {
-        let mut s = UserSettings::default();
-        s.overlay
-            .overlay_buttons
-            .push(OverlayButtonConfig::new("keep", "Other"));
-        s.overlay
-            .overlay_buttons
-            .push(OverlayButtonConfig::new("drop-a", "Gone"));
-        s.overlay
-            .overlay_buttons
-            .push(OverlayButtonConfig::new("drop-b", "Gone"));
-        s.overlay
-            .overlay_buttons
-            .push(default_quick_access_hub_button());
-        assert!(!s
-            .apply_entity_change(&EntityChange::Deleted(EntityTarget::Program("Gone".into())))
-            .is_empty());
-        assert_eq!(s.overlay.overlay_buttons.len(), 2);
-        assert!(s.overlay.overlay_buttons.iter().any(|b| b.id == "keep"));
-        assert!(s
-            .overlay
-            .overlay_buttons
-            .iter()
-            .any(|b| is_quick_access_hub_id(&b.id)));
-        assert!(
-            !(!s.apply_entity_change(&EntityChange::Deleted(EntityTarget::Program("Gone".into())))
-                .is_empty())
-        );
-        assert!(
-            !(!s.apply_entity_change(&EntityChange::Deleted(EntityTarget::Program(
-                "Missing".into()
-            )))
-            .is_empty())
-        );
-        // Hub stays even when clearing General program buttons.
-        assert!(
-            !(!s.apply_entity_change(&EntityChange::Deleted(EntityTarget::Program(
-                sqyre_domain::GENERAL_PROGRAM.into()
-            )))
-            .is_empty())
-        );
-        assert!(s
-            .overlay
-            .overlay_buttons
-            .iter()
-            .any(|b| is_quick_access_hub_id(&b.id)));
-
-        let dir = tempdir().unwrap();
-        let path = dir.path().join(crate::paths::SETTINGS_FILE);
-        s.save_to_path(&path).unwrap();
-        let loaded = UserSettings::load_from_path(&path).unwrap();
-        assert!(loaded
-            .overlay
-            .overlay_buttons
-            .iter()
-            .any(|b| b.id == "keep"));
-        assert!(loaded
-            .overlay
-            .overlay_buttons
-            .iter()
-            .any(|b| is_quick_access_hub_id(&b.id)));
-        assert_eq!(
-            loaded
-                .overlay
-                .overlay_buttons
-                .iter()
-                .find(|b| b.id == "keep")
-                .map(|b| b.program.as_str()),
-            Some("Other")
-        );
-    }
-
-    #[test]
     fn program_rename_moves_hotkey_tags_and_nested_paths() {
         let mut s = UserSettings {
             runtime: RuntimePrefs {
@@ -925,7 +662,7 @@ mod tests {
             ..Default::default()
         };
         let rename = |old: &str, new: &str| EntityChange::Renamed {
-            target: EntityTarget::Program(old.into()),
+            target: sqyre_domain::EntityTarget::Program(old.into()),
             new_name: new.into(),
         };
         assert_eq!(s.apply_entity_change(&rename("Old", "New")).len(), 2);
@@ -952,49 +689,6 @@ mod tests {
     }
 
     #[test]
-    fn overlay_style_defaults_when_omitted() {
-        let dir = tempdir().unwrap();
-        let path = dir.path().join(crate::paths::SETTINGS_FILE);
-        std::fs::write(
-            &path,
-            r#"
-overlay:
-  overlay_buttons:
-    - id: btn-legacy
-      program: P
-      macro_name: m
-      x: 1.0
-      y: 2.0
-      size: 40.0
-"#,
-        )
-        .unwrap();
-        let loaded = UserSettings::load_from_path(&path).unwrap();
-        let btn = loaded
-            .overlay
-            .overlay_buttons
-            .iter()
-            .find(|b| b.id == "btn-legacy")
-            .expect("legacy button");
-        assert!(btn.enabled);
-        assert!((btn.corner_radius - DEFAULT_OVERLAY_CORNER_RADIUS).abs() < f32::EPSILON);
-        assert!((btn.border_width - DEFAULT_OVERLAY_BORDER_WIDTH).abs() < f32::EPSILON);
-        assert!(btn.border_color.is_empty());
-        assert_eq!(btn.border_alpha, 255);
-        assert_eq!(btn.bg_alpha, 0);
-        assert_eq!(btn.icon_alpha, 255);
-        assert_eq!(
-            btn.border_rgba(),
-            OverlayButtonConfig::resolve_rgba("", 255, DEFAULT_OVERLAY_ACCENT_HEX)
-        );
-        assert!(loaded
-            .overlay
-            .overlay_buttons
-            .iter()
-            .any(|b| is_quick_access_hub_id(&b.id)));
-    }
-
-    #[test]
     fn settings_path_is_under_sqyre_dir() {
         let dir = tempdir().unwrap();
         crate::paths::with_sqyre_dir_override(dir.path().to_path_buf(), || {
@@ -1012,11 +706,6 @@ overlay:
         let mut expected = UserSettings::default();
         expected.clamp();
         assert_eq!(s, expected);
-        assert!(s
-            .overlay
-            .overlay_buttons
-            .iter()
-            .any(|b| is_quick_access_hub_id(&b.id)));
     }
 
     #[test]

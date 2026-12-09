@@ -46,10 +46,10 @@ impl HubEdge {
 
 /// Reserved overlay id and fire token for the quick-access hub button.
 pub const QUICK_ACCESS_HUB_ID: &str = "__sqyre_hub";
+/// The hub's name in the General program.
+pub const QUICK_ACCESS_HUB_NAME: &str = "Quick Access Hub";
 /// Fire token that only collapses an open hub fan (outside click / dismiss).
 pub const QUICK_ACCESS_HUB_DISMISS: &str = "__sqyre_hub_dismiss";
-/// List / tooltip label for the seeded hub overlay button.
-pub const QUICK_ACCESS_HUB_LABEL: &str = "Quick Access";
 /// Default hub face / brand opacity (0–255).
 pub const DEFAULT_QUICK_ACCESS_OPACITY: u8 = 220;
 /// Brand icon id for the hub face.
@@ -60,6 +60,21 @@ pub const HUB_MAX_EDGE_OVERHANG: f32 = 0.50;
 /// True when `id` is the reserved quick-access hub overlay button.
 pub fn is_quick_access_hub_id(id: &str) -> bool {
     id == QUICK_ACCESS_HUB_ID
+}
+
+/// Whether `program`'s button `name` is the Quick Access hub.
+pub fn is_quick_access_hub(program: &str, name: &str) -> bool {
+    program == sqyre_domain::GENERAL_PROGRAM && name == QUICK_ACCESS_HUB_NAME
+}
+
+/// Overlay viewport id for `program`'s button `name`: `program~name`, or
+/// [`QUICK_ACCESS_HUB_ID`] for the hub.
+pub fn overlay_button_id(program: &str, name: &str) -> String {
+    if is_quick_access_hub(program, name) {
+        QUICK_ACCESS_HUB_ID.into()
+    } else {
+        format!("{program}{}{name}", sqyre_domain::PROGRAM_DELIMITER)
+    }
 }
 
 /// Top-left desktop position for a hub face docked flush to `edge` at `offset`.
@@ -235,8 +250,8 @@ pub fn default_quick_access_hub_button() -> OverlayButtonConfig {
     OverlayButtonConfig {
         id: QUICK_ACCESS_HUB_ID.into(),
         program: sqyre_domain::GENERAL_PROGRAM.into(),
+        name: QUICK_ACCESS_HUB_NAME.into(),
         enabled: true,
-        macro_name: QUICK_ACCESS_HUB_ID.into(),
         icon: QUICK_ACCESS_HUB_ICON.into(),
         point: String::new(),
         x,
@@ -256,50 +271,16 @@ pub fn default_quick_access_hub_button() -> OverlayButtonConfig {
     }
 }
 
-/// Insert the hub button when missing; repair locked identity/chrome fields when present.
-///
-/// Returns `true` when the settings list changed.
-pub fn ensure_quick_access_hub_button(overlay: &mut OverlaySettings) -> bool {
-    if let Some(btn) = overlay
-        .overlay_buttons
-        .iter_mut()
-        .find(|b| is_quick_access_hub_id(&b.id))
-    {
-        let mut dirty = false;
-        if btn.program != sqyre_domain::GENERAL_PROGRAM {
-            btn.program = sqyre_domain::GENERAL_PROGRAM.into();
-            dirty = true;
-        }
-        if btn.macro_name != QUICK_ACCESS_HUB_ID {
-            btn.macro_name = QUICK_ACCESS_HUB_ID.into();
-            dirty = true;
-        }
-        if btn.icon != QUICK_ACCESS_HUB_ICON {
-            btn.icon = QUICK_ACCESS_HUB_ICON.into();
-            dirty = true;
-        }
-        if !btn.point.is_empty() {
-            btn.point.clear();
-            dirty = true;
-        }
-        if btn.border_width != 0.0 {
-            btn.border_width = 0.0;
-            dirty = true;
-        }
-        if btn.border_alpha != 0 {
-            btn.border_alpha = 0;
-            dirty = true;
-        }
-        if btn.bg_alpha != 0 {
-            btn.bg_alpha = 0;
-            dirty = true;
-        }
-        return dirty;
-    }
-    overlay
-        .overlay_buttons
-        .insert(0, default_quick_access_hub_button());
-    true
+/// Restore the hub's locked face (brand icon, no point, clear chrome).
+/// Returns `true` when anything changed.
+pub fn repair_quick_access_hub(btn: &mut OverlayButtonConfig) -> bool {
+    let before = btn.clone();
+    btn.icon = QUICK_ACCESS_HUB_ICON.into();
+    btn.point.clear();
+    btn.border_width = 0.0;
+    btn.border_alpha = 0;
+    btn.bg_alpha = 0;
+    *btn != before
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -366,24 +347,28 @@ impl OverlayVisibilityGate {
     }
 }
 
-/// Always-on-top screen button that starts a named macro.
+/// Always-on-top screen button that starts the macro it is named after.
+///
+/// Stored in its program's entities ([`sqyre_domain::ProgramEntityKind::OverlayButton`]),
+/// keyed by [`Self::name`]; `id`, `program` and `name` come from where it is
+/// stored and are not serialized.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct OverlayButtonConfig {
-    /// Stable id used for the deferred viewport hash.
+    /// Overlay viewport id ([`overlay_button_id`]).
+    #[serde(skip)]
     pub id: String,
     /// Catalog program this button belongs to (shown when that program is focused).
     /// [`sqyre_domain::GENERAL_PROGRAM`] buttons ignore which other app is focused.
     /// Every button hides while Sqyre is in front unless
     /// [`OverlaySettings::overlay_buttons_over_sqyre`] is on.
-    #[serde(default, skip_serializing_if = "String::is_empty")]
+    #[serde(skip)]
     pub program: String,
+    /// The macro this button starts, which is also its name in the program.
+    #[serde(skip)]
+    pub name: String,
     /// When false the button is not drawn (except live Data Editor preview).
     #[serde(default = "default_overlay_button_enabled")]
     pub enabled: bool,
-    /// Macro name to start (must match an entry in `db.yaml`).
-    /// Also used as the button's display name / tooltip.
-    #[serde(default, skip_serializing_if = "String::is_empty")]
-    pub macro_name: String,
     /// Icon catalog id (Phosphor kebab-case, e.g. `play`, `lightning`). Empty = default play.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub icon: String,
@@ -515,8 +500,15 @@ fn default_overlay_full_alpha() -> u8 {
     255
 }
 
+impl Default for OverlayButtonConfig {
+    fn default() -> Self {
+        Self::new("", "")
+    }
+}
+
 impl OverlayButtonConfig {
-    pub fn new(id: impl Into<String>, program: impl Into<String>) -> Self {
+    /// A default button called `name` (its macro) in `program`.
+    pub fn new(name: impl Into<String>, program: impl Into<String>) -> Self {
         let (x, y) = default_overlay_position(
             0.0,
             0.0,
@@ -525,11 +517,12 @@ impl OverlayButtonConfig {
             DEFAULT_OVERLAY_BUTTON_SIZE,
             0,
         );
+        let (program, name) = (program.into(), name.into());
         Self {
-            id: id.into(),
-            program: program.into(),
+            id: overlay_button_id(&program, &name),
+            program,
+            name,
             enabled: true,
-            macro_name: String::new(),
             icon: String::new(),
             point: String::new(),
             x,
@@ -548,16 +541,39 @@ impl OverlayButtonConfig {
         }
     }
 
-    /// Display name for lists (macro name, else id).
-    pub fn display_name(&self) -> &str {
-        if is_quick_access_hub_id(&self.id) {
-            return QUICK_ACCESS_HUB_LABEL;
+    /// Store as `program`'s button `name`, deriving its viewport id.
+    pub fn set_identity(&mut self, program: &str, name: &str) {
+        self.id = overlay_button_id(program, name);
+        self.program = program.to_string();
+        self.name = name.to_string();
+    }
+
+    /// Whether this is the Quick Access hub.
+    pub fn is_quick_access_hub(&self) -> bool {
+        is_quick_access_hub(&self.program, &self.name)
+    }
+
+    /// Clamp size, corners, border and gate to the editor's bounds.
+    pub fn clamp(&mut self) {
+        if self.size <= 0.0 {
+            self.size = DEFAULT_OVERLAY_BUTTON_SIZE;
         }
-        let macro_name = self.macro_name.trim();
-        if !macro_name.is_empty() {
-            return macro_name;
+        self.size = self
+            .size
+            .clamp(MIN_OVERLAY_BUTTON_SIZE, MAX_OVERLAY_BUTTON_SIZE);
+        if self.corner_radius < 0.0 {
+            self.corner_radius = DEFAULT_OVERLAY_CORNER_RADIUS;
         }
-        self.id.as_str()
+        self.corner_radius = self
+            .corner_radius
+            .clamp(MIN_OVERLAY_CORNER_RADIUS, MAX_OVERLAY_CORNER_RADIUS);
+        if self.border_width < 0.0 {
+            self.border_width = DEFAULT_OVERLAY_BORDER_WIDTH;
+        }
+        self.border_width = self
+            .border_width
+            .clamp(MIN_OVERLAY_BORDER_WIDTH, MAX_OVERLAY_BORDER_WIDTH);
+        self.visibility_gate.clamp();
     }
 
     /// Resolve `#rrggbb` (or empty → `fallback`) plus alpha → RGBA.
@@ -627,13 +643,6 @@ pub struct OverlaySettings {
     #[serde(default = "default_overlay_buttons_over_sqyre")]
     pub overlay_buttons_over_sqyre: bool,
 
-    /// User-configured overlay buttons (per-program; enabled buttons for
-    /// [`sqyre_domain::GENERAL_PROGRAM`] ignore other apps, others show when that
-    /// program is focused). All of them hide while Sqyre is in front unless
-    /// [`OverlaySettings::overlay_buttons_over_sqyre`] is on.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub overlay_buttons: Vec<OverlayButtonConfig>,
-
     /// Size (pt) seeded into newly created overlay buttons.
     #[serde(default = "default_overlay_button_size_v")]
     pub overlay_default_size: f32,
@@ -687,7 +696,6 @@ impl Default for OverlaySettings {
             overlay_press_stops_run: DEFAULT_OVERLAY_PRESS_STOPS_RUN,
             overlay_buttons_in_detection: DEFAULT_OVERLAY_BUTTONS_IN_DETECTION,
             overlay_buttons_over_sqyre: DEFAULT_OVERLAY_BUTTONS_OVER_SQYRE,
-            overlay_buttons: Vec::new(),
             overlay_default_size: DEFAULT_OVERLAY_BUTTON_SIZE,
             overlay_default_corner_radius: DEFAULT_OVERLAY_CORNER_RADIUS,
             overlay_default_border_width: DEFAULT_OVERLAY_BORDER_WIDTH,
@@ -699,14 +707,11 @@ impl Default for OverlaySettings {
 }
 
 impl OverlaySettings {
-    /// A new button for `program` styled from the Settings → Overlays defaults
-    /// (size, corners, border, accent / icon colors, gate poll interval).
-    pub fn new_button(
-        &self,
-        id: impl Into<String>,
-        program: impl Into<String>,
-    ) -> OverlayButtonConfig {
-        let mut btn = OverlayButtonConfig::new(id, program);
+    /// A new button named after macro `name` in `program`, styled from the
+    /// Settings → Overlays defaults (size, corners, border, accent / icon
+    /// colors, gate poll interval).
+    pub fn new_button(&self, name: &str, program: &str) -> OverlayButtonConfig {
+        let mut btn = OverlayButtonConfig::new(name, program);
         btn.size = self.overlay_default_size;
         btn.corner_radius = self.overlay_default_corner_radius;
         btn.border_width = self.overlay_default_border_width;
@@ -725,27 +730,6 @@ impl OverlaySettings {
 
     /// Clamp numeric ranges to settings UI bounds.
     pub fn clamp(&mut self) {
-        for btn in &mut self.overlay_buttons {
-            if btn.size <= 0.0 {
-                btn.size = DEFAULT_OVERLAY_BUTTON_SIZE;
-            }
-            btn.size = btn
-                .size
-                .clamp(MIN_OVERLAY_BUTTON_SIZE, MAX_OVERLAY_BUTTON_SIZE);
-            if btn.corner_radius < 0.0 {
-                btn.corner_radius = DEFAULT_OVERLAY_CORNER_RADIUS;
-            }
-            btn.corner_radius = btn
-                .corner_radius
-                .clamp(MIN_OVERLAY_CORNER_RADIUS, MAX_OVERLAY_CORNER_RADIUS);
-            if btn.border_width < 0.0 {
-                btn.border_width = DEFAULT_OVERLAY_BORDER_WIDTH;
-            }
-            btn.border_width = btn
-                .border_width
-                .clamp(MIN_OVERLAY_BORDER_WIDTH, MAX_OVERLAY_BORDER_WIDTH);
-            btn.visibility_gate.clamp();
-        }
         if self.overlay_default_size <= 0.0 {
             self.overlay_default_size = DEFAULT_OVERLAY_BUTTON_SIZE;
         }

@@ -352,10 +352,10 @@ impl MacroOverlay {
     ) {
         let any_enabled = buttons
             .iter()
-            .any(|b| b.enabled && !b.macro_name.trim().is_empty());
+            .any(|b| b.enabled && !b.name.trim().is_empty());
         let hub_enabled = hub_buttons
             .iter()
-            .any(|b| b.enabled && !b.macro_name.trim().is_empty());
+            .any(|b| b.enabled && !b.name.trim().is_empty());
         if preview.is_none() && !any_enabled && !hub_enabled {
             self.stop_focus_poller();
             #[cfg(any(target_os = "linux", target_os = "windows"))]
@@ -387,7 +387,7 @@ impl MacroOverlay {
             if preview_id == Some(btn.id.as_str()) {
                 continue;
             }
-            if !btn.enabled || btn.macro_name.trim().is_empty() {
+            if !btn.enabled || btn.name.trim().is_empty() {
                 continue;
             }
             if hide_over_sqyre {
@@ -435,7 +435,7 @@ impl MacroOverlay {
         // Hub (+ radial satellites) are Sqyre chrome: no focus / over-Sqyre gate.
         for btn in hub_buttons
             .iter()
-            .filter(|b| b.enabled && !b.macro_name.trim().is_empty())
+            .filter(|b| b.enabled && !b.name.trim().is_empty())
         {
             let mut drawn = btn.clone();
             drawn.x = btn.x;
@@ -594,7 +594,7 @@ impl MacroOverlay {
             if preview_id == Some(btn.id.as_str()) {
                 continue;
             }
-            if !btn.enabled || btn.macro_name.trim().is_empty() {
+            if !btn.enabled || btn.name.trim().is_empty() {
                 continue;
             }
             native.push(android_spec(btn, catalog, ppp, relocate));
@@ -606,7 +606,7 @@ impl MacroOverlay {
         }
         for btn in hub_buttons
             .iter()
-            .filter(|b| b.enabled && !b.macro_name.trim().is_empty())
+            .filter(|b| b.enabled && !b.name.trim().is_empty())
         {
             native.push(android_spec(btn, catalog, ppp, true));
         }
@@ -757,7 +757,7 @@ fn button_is_busy(btn: &OverlayButtonConfig, running_macro: Option<&str>) -> boo
     let Some(running) = running_macro.map(str::trim).filter(|s| !s.is_empty()) else {
         return false;
     };
-    btn.macro_name.trim().eq_ignore_ascii_case(running)
+    btn.name.trim().eq_ignore_ascii_case(running)
 }
 
 #[cfg(any(target_os = "linux", target_os = "android", target_os = "windows"))]
@@ -821,10 +821,21 @@ fn button_face(btn: &OverlayButtonConfig, ppp: f32) -> ButtonFace {
     }
 }
 
+/// What a click queues for the app: the hub's face token for the hub, else
+/// the macro (or hub satellite token) the button is named after.
+#[cfg(any(target_os = "linux", target_os = "windows", target_os = "android"))]
+fn click_token(btn: &OverlayButtonConfig) -> String {
+    if btn.id == QUICK_ACCESS_HUB_ID {
+        btn.id.clone()
+    } else {
+        btn.name.clone()
+    }
+}
+
 #[cfg(any(target_os = "linux", target_os = "windows"))]
 fn overlay_button_tip(btn: &OverlayButtonConfig) -> String {
     let id = btn.id.as_str();
-    if id == QUICK_ACCESS_HUB_ID || btn.macro_name.trim() == QUICK_ACCESS_HUB_ID {
+    if id == QUICK_ACCESS_HUB_ID || btn.is_quick_access_hub() {
         return sqyre_ports::APP_NAME.to_string();
     }
     match id {
@@ -832,7 +843,7 @@ fn overlay_button_tip(btn: &OverlayButtonConfig) -> String {
         "__sqyre_hub_new_area" => "New Search Area".into(),
         "__sqyre_hub_screen_cap" => "Screen Cap".into(),
         "__sqyre_hub_toggle" => "Show / Hide Sqyre".into(),
-        _ => btn.macro_name.trim().to_string(),
+        _ => btn.name.trim().to_string(),
     }
 }
 
@@ -846,7 +857,7 @@ fn spec_from_config(
     let face = button_face(btn, ppp);
     OverlayButtonSpec {
         id: btn.id.clone(),
-        macro_name: btn.macro_name.clone(),
+        macro_name: click_token(btn),
         face,
         tip: overlay_button_tip(btn),
         ui_scale: ppp.max(0.01),
@@ -884,7 +895,7 @@ fn android_spec(
     let (process_path, window_title) = focus_binding(btn, catalog);
     crate::button_visibility::AndroidButtonSpec {
         id: btn.id.clone(),
-        macro_name: btn.macro_name.clone(),
+        macro_name: click_token(btn),
         program: btn.program.clone(),
         process_path,
         window_title,
@@ -1186,7 +1197,7 @@ mod tests {
             .unwrap();
         let mut gated = OverlayButtonConfig::new("g", "Mistfall Hunter");
         gated.enabled = true;
-        gated.macro_name = "Hunt".into();
+        gated.name = "Hunt".into();
         assert!(!keep_focus_gated_button(
             &gated,
             &catalog,
@@ -1199,7 +1210,7 @@ mod tests {
     fn general_buttons_are_not_focus_gated() {
         let mut btn = OverlayButtonConfig::new("g", GENERAL_PROGRAM);
         btn.enabled = true;
-        btn.macro_name = "x".into();
+        btn.name = "x".into();
         assert!(!button_is_focus_gated(&btn));
         btn.program = "Mistfall Hunter".into();
         assert!(button_is_focus_gated(&btn));

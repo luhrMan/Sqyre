@@ -5,6 +5,7 @@ mod entity;
 mod monitor_seed;
 mod mutate;
 mod name_tag;
+mod overlay_buttons;
 mod parse;
 mod read;
 mod resolve;
@@ -1160,6 +1161,8 @@ Game:
                 },
             )
             .unwrap();
+            cat.upsert_entity("Alpha", crate::OverlayButtonConfig::new("a", ""))
+                .unwrap();
             for kind in ProgramEntityKind::ALL {
                 assert!(cat.has_entity(kind, "Alpha", "a"), "{kind}");
                 assert_eq!(

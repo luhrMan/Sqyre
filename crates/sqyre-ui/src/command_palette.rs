@@ -9,9 +9,9 @@ use crate::text::Query;
 use egui::{self, Sense};
 use sqyre_domain::ProgramEntityKind;
 use sqyre_domain::{action_type_table, Action, ActionType, Macro};
+use sqyre_persist::CatalogView;
 #[cfg(test)]
 use sqyre_persist::ProgramCatalog;
-use sqyre_persist::{CatalogView, OverlayButtonConfig};
 
 const WINDOW_ID: &str = "sqyre_command_palette";
 const MAX_VISIBLE_ROWS: usize = 8;
@@ -86,7 +86,6 @@ pub struct CommandItem {
 pub struct CommandSources<'a> {
     pub macros: &'a [Macro],
     pub catalog: CatalogView<'a>,
-    pub overlay_buttons: &'a [OverlayButtonConfig],
     pub running: bool,
 }
 
@@ -305,7 +304,7 @@ pub fn collect_commands(src: CommandSources<'_>) -> Vec<CommandItem> {
             keywords: keys,
         });
     }
-    push_catalog_entities(&mut out, src.catalog, src.overlay_buttons);
+    push_catalog_entities(&mut out, src.catalog);
     out
 }
 
@@ -443,18 +442,16 @@ fn push_actions(out: &mut Vec<CommandItem>) {
     }
 }
 
-fn push_catalog_entities(
-    out: &mut Vec<CommandItem>,
-    catalog: CatalogView<'_>,
-    overlay_buttons: &[OverlayButtonConfig],
-) {
+fn push_catalog_entities(out: &mut Vec<CommandItem>, catalog: CatalogView<'_>) {
     // Every editor tab is named here. A new tab fails to compile until it says
     // which catalog rows (if any) the palette should open.
     for tab in EditorTab::menu_order() {
         match tab {
             EditorTab::Programs => push_programs(out, catalog),
+            EditorTab::Entity(ProgramEntityKind::OverlayButton) => {
+                push_overlay_buttons(out, catalog)
+            }
             EditorTab::Entity(kind) => push_program_rows(out, catalog, tab, kind),
-            EditorTab::Overlay => push_overlay_buttons(out, overlay_buttons),
             EditorTab::ScreenCap | EditorTab::MatchCheck => {}
         }
     }
@@ -521,28 +518,27 @@ fn push_program_rows(
     }
 }
 
-fn push_overlay_buttons(out: &mut Vec<CommandItem>, overlay_buttons: &[OverlayButtonConfig]) {
-    for btn in overlay_buttons {
-        let title = btn.display_name().to_string();
-        let program = if btn.program.is_empty() {
-            "Overlay".to_string()
-        } else {
-            btn.program.clone()
-        };
+/// Overlay buttons show their own icon, so they skip [`push_program_rows`].
+fn push_overlay_buttons(out: &mut Vec<CommandItem>, catalog: CatalogView<'_>) {
+    let kind_label = ProgramEntityKind::OverlayButton.title();
+    for btn in catalog
+        .overlay_buttons()
+        .filter(|b| is_editor_listed_program(&b.program))
+    {
         out.push(CommandItem {
-            title,
-            hint: format!("Overlay · {program}"),
+            title: btn.name.clone(),
+            hint: format!("{kind_label} · {}", btn.program),
             icon: CommandIcon::Glyph(crate::icons::overlay::resolve(&btn.icon).glyph),
             kind: CommandKind::OpenCatalogEntity {
-                tab: EditorTab::Overlay,
+                tab: EditorTab::Entity(ProgramEntityKind::OverlayButton),
                 program: btn.program.clone(),
-                entity: btn.id.clone(),
+                entity: btn.name.clone(),
             },
             keywords: vec![
                 "overlay".into(),
                 "button".into(),
-                btn.macro_name.clone(),
-                btn.id.clone(),
+                btn.program.clone(),
+                "goto".into(),
             ],
         });
     }
@@ -702,13 +698,11 @@ mod tests {
     fn sources<'a>(
         macros: &'a [Macro],
         catalog: &'a ProgramCatalog,
-        overlay: &'a [OverlayButtonConfig],
         running: bool,
     ) -> CommandSources<'a> {
         CommandSources {
             macros,
             catalog: catalog.into(),
-            overlay_buttons: overlay,
             running,
         }
     }
@@ -745,7 +739,7 @@ mod tests {
     fn empty_query_excludes_macros_and_entities() {
         let macros = vec![Macro::new("Farm gold", 0, vec![])];
         let catalog = game_catalog(&[]);
-        let items = collect_commands(sources(&macros, &catalog, &[], false));
+        let items = collect_commands(sources(&macros, &catalog, false));
         let shown = titles("", &items);
         assert!(shown.iter().any(|t| t == "Add Click"));
         assert!(shown.iter().any(|t| t == "New Item"));
@@ -761,7 +755,7 @@ mod tests {
     #[test]
     fn screencap_and_matchcheck_match() {
         let catalog = ProgramCatalog::default();
-        let items = collect_commands(sources(&[], &catalog, &[], false));
+        let items = collect_commands(sources(&[], &catalog, false));
         assert!(titles("screencap", &items)
             .iter()
             .any(|t| t == "Open Screen Cap"));
@@ -808,7 +802,7 @@ mod tests {
     fn clk_ranks_add_click() {
         let macros = vec![Macro::new("demo", 0, vec![])];
         let catalog = ProgramCatalog::default();
-        let items = collect_commands(sources(&macros, &catalog, &[], false));
+        let items = collect_commands(sources(&macros, &catalog, false));
         let shown = titles("clk", &items);
         assert_eq!(shown.first().map(String::as_str), Some("Add Click"));
     }
@@ -816,7 +810,7 @@ mod tests {
     #[test]
     fn new_itm_matches_new_item() {
         let catalog = ProgramCatalog::default();
-        let items = collect_commands(sources(&[], &catalog, &[], false));
+        let items = collect_commands(sources(&[], &catalog, false));
         let shown = titles("new itm", &items);
         assert_eq!(shown.first().map(String::as_str), Some("New Item"));
     }
@@ -824,7 +818,7 @@ mod tests {
     #[test]
     fn typing_model_kind_opens_editor_before_create() {
         let catalog = game_catalog(&[]);
-        let items = collect_commands(sources(&[], &catalog, &[], false));
+        let items = collect_commands(sources(&[], &catalog, false));
         let shown = titles("item", &items);
         assert_eq!(shown.first().map(String::as_str), Some("Open Items"));
         let new_at = shown.iter().position(|t| t == "New Item");
@@ -836,7 +830,7 @@ mod tests {
     #[test]
     fn typing_model_name_opens_entity_before_create() {
         let catalog = game_catalog(&[]);
-        let items = collect_commands(sources(&[], &catalog, &[], false));
+        let items = collect_commands(sources(&[], &catalog, false));
         let shown = titles("heal", &items);
         assert_eq!(shown.first().map(String::as_str), Some("Health Flask"));
     }
@@ -844,7 +838,7 @@ mod tests {
     #[test]
     fn typing_model_opens_data_editor_before_create() {
         let catalog = ProgramCatalog::default();
-        let items = collect_commands(sources(&[], &catalog, &[], false));
+        let items = collect_commands(sources(&[], &catalog, false));
         let shown = titles("model", &items);
         assert_eq!(shown.first().map(String::as_str), Some("Open Data Editor"));
         let first_new = shown.iter().position(|t| t.starts_with("New "));
@@ -854,7 +848,7 @@ mod tests {
     #[test]
     fn heal_matches_item_entity() {
         let catalog = game_catalog(&["healing"]);
-        let items = collect_commands(sources(&[], &catalog, &[], false));
+        let items = collect_commands(sources(&[], &catalog, false));
         let shown = titles("heal", &items);
         assert!(shown.iter().any(|t| t == "Health Flask"));
     }
@@ -914,7 +908,7 @@ mod tests {
         }
         let macros = vec![Macro::new("demo", 0, vec![])];
         let catalog = ProgramCatalog::default();
-        let items = collect_commands(sources(&macros, &catalog, &[], false));
+        let items = collect_commands(sources(&macros, &catalog, false));
         for kind in shell_tree_dispatch_kinds() {
             if matches!(kind, CommandKind::OpenAddActionPicker) {
                 assert!(
@@ -936,7 +930,7 @@ mod tests {
     fn editor_menu_entries_are_palette_commands() {
         let macros = vec![Macro::new("demo", 0, vec![])];
         let catalog = ProgramCatalog::default();
-        let items = collect_commands(sources(&macros, &catalog, &[], false));
+        let items = collect_commands(sources(&macros, &catalog, false));
         for tab in EditorTab::menu_order() {
             let open = format!("Open {}", tab.label());
             assert!(
@@ -956,7 +950,7 @@ mod tests {
     fn running_omits_mutating_commands() {
         let macros = vec![Macro::new("demo", 0, vec![])];
         let catalog = ProgramCatalog::default();
-        let items = collect_commands(sources(&macros, &catalog, &[], true));
+        let items = collect_commands(sources(&macros, &catalog, true));
         assert!(!items
             .iter()
             .any(|i| matches!(i.kind, CommandKind::AddAction { .. })));
@@ -978,7 +972,7 @@ mod tests {
     fn typing_add_action_opens_browse_picker_first() {
         let macros = vec![Macro::new("demo", 0, vec![])];
         let catalog = ProgramCatalog::default();
-        let items = collect_commands(sources(&macros, &catalog, &[], false));
+        let items = collect_commands(sources(&macros, &catalog, false));
         let shown = titles("add action", &items);
         assert_eq!(shown.first().map(String::as_str), Some("Add Action"));
         assert!(matches!(
@@ -993,7 +987,7 @@ mod tests {
     #[test]
     fn typing_settings_ranks_open_settings() {
         let catalog = ProgramCatalog::default();
-        let items = collect_commands(sources(&[], &catalog, &[], false));
+        let items = collect_commands(sources(&[], &catalog, false));
         let shown = titles("settings", &items);
         assert_eq!(shown.first().map(String::as_str), Some("Open Settings"));
     }
@@ -1002,7 +996,7 @@ mod tests {
     fn typing_variables_ranks_open_variables() {
         let macros = vec![Macro::new("demo", 0, vec![])];
         let catalog = ProgramCatalog::default();
-        let items = collect_commands(sources(&macros, &catalog, &[], false));
+        let items = collect_commands(sources(&macros, &catalog, false));
         let shown = titles("variables", &items);
         assert_eq!(shown.first().map(String::as_str), Some("Open Variables"));
     }
@@ -1011,7 +1005,7 @@ mod tests {
     fn temporary_program_is_omitted() {
         let mut catalog = game_catalog(&[]);
         catalog.create_program(TEMPORARY_PROGRAM).unwrap();
-        let items = collect_commands(sources(&[], &catalog, &[], false));
+        let items = collect_commands(sources(&[], &catalog, false));
         assert!(!items.iter().any(|i| i.title == TEMPORARY_PROGRAM
             || matches!(&i.kind, CommandKind::OpenProgram { name } if name == TEMPORARY_PROGRAM)
             || matches!(&i.kind, CommandKind::OpenCatalogEntity { program, .. } if program == TEMPORARY_PROGRAM)));
@@ -1063,7 +1057,7 @@ mod tests {
     #[test]
     fn escape_clears_query_before_closing() {
         let catalog = ProgramCatalog::default();
-        let items = collect_commands(sources(&[], &catalog, &[], false));
+        let items = collect_commands(sources(&[], &catalog, false));
         let mut h = crate::widgets::test_util::harness_ui(
             [800.0, 600.0],
             move |ui, palette: &mut CommandPaletteUi| {

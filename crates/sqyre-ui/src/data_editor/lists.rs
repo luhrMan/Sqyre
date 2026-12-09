@@ -55,12 +55,13 @@ impl DataEditor {
         icons: &mut IconCache,
         previews: &mut PreviewTooltipCache,
         settings: &mut UserSettings,
-    ) {
+    ) -> Option<OverlayEnable> {
         match self.nav.tab {
             // The program list in the left panel is the Programs tab's list.
-            EditorTab::Programs => {}
+            EditorTab::Programs => None,
             EditorTab::Entity(ProgramEntityKind::Item) | EditorTab::MatchCheck => {
                 self.draw_items_grid(ui, catalog, icons, settings);
+                None
             }
             _ => self.draw_entity_list(ui, catalog, icons, previews, settings),
         }
@@ -201,7 +202,7 @@ impl DataEditor {
         icons: &mut IconCache,
         previews: &mut PreviewTooltipCache,
         settings: &mut UserSettings,
-    ) {
+    ) -> Option<OverlayEnable> {
         let tab = self.nav.tab;
         // Entity tabs list only the selected program by default; the All
         // programs scope groups every program under a header.
@@ -224,7 +225,7 @@ impl DataEditor {
         let in_collection = tab == EditorTab::ScreenCap
             && sqyre_domain::CoordinateRef(self.drafts.search_area.clone()).is_collection();
         match tab {
-            EditorTab::Overlay => {
+            EditorTab::Entity(ProgramEntityKind::OverlayButton) => {
                 let live_preview = self.overlay_edit_preview();
                 let progs: Vec<String> = if grouped {
                     editor_program_names(catalog).cloned().collect()
@@ -232,11 +233,10 @@ impl DataEditor {
                     self.nav.selected_program.clone().into_iter().collect()
                 };
                 for prog in &progs {
-                    let buttons: Vec<_> = settings
-                        .overlay
-                        .overlay_buttons
-                        .iter()
-                        .filter(|b| b.program == *prog)
+                    let buttons: Vec<_> = catalog
+                        .get(prog)
+                        .into_iter()
+                        .flat_map(|p| p.overlay_buttons.values())
                         .collect();
                     if grouped && (settings.ui.show_empty_program_headers || !buttons.is_empty()) {
                         let _ = icon_of(icons, prog);
@@ -248,10 +248,9 @@ impl DataEditor {
                             .filter(|p| p.id == btn.id)
                             .unwrap_or(btn);
                         let mut row = crate::layout::ListRow::new(
-                            (prog.clone(), btn.id.clone()),
-                            paint.display_name(),
+                            (prog.clone(), btn.name.clone()),
+                            &btn.name,
                         )
-                        .keywords([btn.id.clone()])
                         .weak(!btn.enabled);
                         if !btn.enabled {
                             row = row.hover(ht::ED_ROW_DISABLED);
@@ -315,8 +314,9 @@ impl DataEditor {
                 .separators(!grouped)
                 .scroll_to_selected(scroll)
                 .row_menu(|ui, (prog, ent)| {
-                    if tab == EditorTab::Overlay {
-                        let enabled = overlay_buttons.get(ent).is_some_and(|b| b.enabled);
+                    if tab == EditorTab::Entity(ProgramEntityKind::OverlayButton) {
+                        let id = sqyre_persist::overlay_button_id(prog, ent);
+                        let enabled = overlay_buttons.get(&id).is_some_and(|b| b.enabled);
                         let mut on = enabled;
                         if ui
                             .add(
@@ -325,9 +325,9 @@ impl DataEditor {
                             )
                             .changed()
                         {
-                            return Some(RowAction::SetEnabled(ent.clone(), on));
+                            return Some(RowAction::SetEnabled(id, on));
                         }
-                        if sqyre_persist::is_quick_access_hub_id(ent) {
+                        if sqyre_persist::is_quick_access_hub(prog, ent) {
                             return None;
                         }
                     }
@@ -347,11 +347,12 @@ impl DataEditor {
                         );
                     }
                 });
-        if tab == EditorTab::Overlay {
+        if tab == EditorTab::Entity(ProgramEntityKind::OverlayButton) {
             list = list
                 .size(crate::layout::RowSize::Thumb)
-                .row_leading(|ui, (_, id), side| {
-                    if let Some(btn) = overlay_buttons.get(id) {
+                .row_leading(|ui, (prog, ent), side| {
+                    let id = sqyre_persist::overlay_button_id(prog, ent);
+                    if let Some(btn) = overlay_buttons.get(&id) {
                         paint_overlay_list_thumb(ui, btn, side);
                     }
                 });
@@ -371,24 +372,14 @@ impl DataEditor {
         }
         let out = list.show(ui, &rows);
 
+        let mut enable = None;
         match out.action {
             Some(RowAction::Delete(prog, entity)) => {
                 self.select_entity(&prog, &entity, catalog, settings);
                 self.request_delete_selected();
             }
             Some(RowAction::SetEnabled(id, enabled)) => {
-                if let Some(btn) = settings
-                    .overlay
-                    .overlay_buttons
-                    .iter_mut()
-                    .find(|b| b.id == id)
-                {
-                    btn.enabled = enabled;
-                }
-                if self.nav.selected_entity.as_deref() == Some(id.as_str()) {
-                    self.drafts.overlay.enabled = enabled;
-                }
-                self.persist_overlay_settings(settings);
+                enable = Some(OverlayEnable { id, enabled })
             }
             Some(RowAction::PickCells(prog, ent, rows, cols)) => {
                 self.open_screencap_cells(&prog, &ent, rows, cols);
@@ -400,6 +391,7 @@ impl DataEditor {
         } else if let Some((prog, ent)) = out.selected {
             self.select_entity(&prog, &ent, catalog, settings);
         }
+        enable
     }
 
     /// Cached entity keys for `program` on the current tab.
@@ -523,6 +515,14 @@ impl DataEditor {
 type RowKey = (String, String);
 
 /// What a row menu / row button asked for this frame.
+/// An overlay button's Enabled toggle from its list row menu; applied by
+/// [`DataEditor::paint_entities`], which can save the catalog.
+pub(crate) struct OverlayEnable {
+    /// Overlay viewport id.
+    pub(crate) id: String,
+    pub(crate) enabled: bool,
+}
+
 enum RowAction {
     /// Delete one of a program's entities.
     Delete(String, String),
@@ -541,7 +541,7 @@ fn list_id(tab: EditorTab) -> egui::Id {
 fn tab_noun(tab: EditorTab) -> &'static str {
     match tab {
         EditorTab::Programs => "programs",
-        EditorTab::Overlay => "overlay buttons",
+        EditorTab::Entity(ProgramEntityKind::OverlayButton) => "overlay buttons",
         EditorTab::ScreenCap => "captures",
         EditorTab::Entity(kind) => kind.plural(),
         EditorTab::MatchCheck => ProgramEntityKind::Item.plural(),
@@ -735,9 +735,12 @@ mod tests {
         assert!(
             compute_entity_names(CatalogView::from(&cat), EditorTab::Programs, "Game").is_empty()
         );
-        assert!(
-            compute_entity_names(CatalogView::from(&cat), EditorTab::Overlay, "Game").is_empty()
-        );
+        assert!(compute_entity_names(
+            CatalogView::from(&cat),
+            EditorTab::Entity(ProgramEntityKind::OverlayButton),
+            "Game"
+        )
+        .is_empty());
     }
 
     #[test]

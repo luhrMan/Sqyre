@@ -285,9 +285,7 @@ impl OverlayVisibilityPoller {
 
         let gated: Vec<OverlayButtonConfig> = buttons
             .iter()
-            .filter(|b| {
-                b.enabled && !b.macro_name.trim().is_empty() && b.visibility_gate.is_active()
-            })
+            .filter(|b| b.enabled && !b.name.trim().is_empty() && b.visibility_gate.is_active())
             .cloned()
             .collect();
         let close_dist = close_matches_distance.clamp(0, 100);
@@ -630,7 +628,7 @@ fn poll_eligible(
     focus: Option<&WindowInfo>,
     catalog: CatalogView<'_>,
 ) -> bool {
-    if !btn.enabled || btn.macro_name.trim().is_empty() || !btn.visibility_gate.is_active() {
+    if !btn.enabled || btn.name.trim().is_empty() || !btn.visibility_gate.is_active() {
         return false;
     }
     if !button_is_focus_gated(btn) {
@@ -665,9 +663,9 @@ mod tests {
     use sqyre_persist::OverlayVisibilityMode;
 
     fn gated_btn(id: &str, interval_ms: u64) -> OverlayButtonConfig {
-        let mut btn = OverlayButtonConfig::new(id, GENERAL_PROGRAM);
+        let mut btn = OverlayButtonConfig::new("m", GENERAL_PROGRAM);
         btn.enabled = true;
-        btn.macro_name = "m".into();
+        btn.id = id.into();
         btn.visibility_gate.mode = OverlayVisibilityMode::ShowWhenFound;
         btn.visibility_gate.interval_ms = interval_ms;
         btn
@@ -709,9 +707,9 @@ mod tests {
 
     #[test]
     fn clear_ineligible_drops_stale_hits() {
-        let mut btn = OverlayButtonConfig::new("a", "Mistfall Hunter");
+        let mut btn = OverlayButtonConfig::new("m", "Mistfall Hunter");
         btn.enabled = true;
-        btn.macro_name = "m".into();
+        btn.id = "a".into();
         btn.visibility_gate.mode = OverlayVisibilityMode::ShowWhenFound;
         let catalog = ProgramCatalog::default();
         let found = Mutex::new(HashMap::from([("a".into(), true)]));
@@ -935,9 +933,9 @@ mod tests {
 
     #[test]
     fn unknown_focus_keeps_image_gate_polling() {
-        let mut btn = OverlayButtonConfig::new("a", "Mistfall Hunter");
+        let mut btn = OverlayButtonConfig::new("m", "Mistfall Hunter");
         btn.enabled = true;
-        btn.macro_name = "m".into();
+        btn.id = "a".into();
         btn.visibility_gate.mode = OverlayVisibilityMode::ShowWhenFound;
         let catalog = ProgramCatalog::default();
         assert!(poll_eligible(&btn, None, CatalogView::from(&catalog)));

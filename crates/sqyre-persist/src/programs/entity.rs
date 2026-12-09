@@ -14,6 +14,7 @@ use super::{
 };
 use crate::error::{PersistError, Result};
 use crate::fs_name::{is_safe_fs_entity_name, validate_fs_entity_name};
+use crate::settings::OverlayButtonConfig;
 use sqyre_domain::{CoordKind, ProgramEntityKind};
 use std::collections::BTreeMap;
 
@@ -32,6 +33,14 @@ pub trait ProgramEntity: Sized + Default {
     fn listed<'p>(p: &'p ProgramData, res: &str) -> Option<&'p BTreeMap<String, Self>>;
     /// Fix up a value before it is stored.
     fn normalize(&mut self) {}
+    /// Record the program the entity is stored in (overlay buttons keep it).
+    fn set_program(&mut self, _program: &str) {}
+    /// Check a name before storing or renaming onto it. Names become file
+    /// names under `images/`, so the default is the file-name rule.
+    fn validate_name(name: &str) -> Result<()> {
+        validate_fs_entity_name(name)?;
+        Ok(())
+    }
 
     /// A new entity called `name`: what the Data Editor's New creates.
     fn named(name: String) -> Self {
@@ -102,6 +111,45 @@ macro_rules! resolution_entity {
     };
 }
 
+impl ProgramEntity for OverlayButtonConfig {
+    const KIND: ProgramEntityKind = ProgramEntityKind::OverlayButton;
+    fn name(&self) -> &str {
+        &self.name
+    }
+    fn set_name(&mut self, name: String) {
+        let program = std::mem::take(&mut self.program);
+        self.set_identity(&program, &name);
+    }
+    fn map<'p>(p: &'p ProgramData, _res: &str) -> Option<&'p BTreeMap<String, Self>> {
+        Some(&p.overlay_buttons)
+    }
+    fn listed<'p>(p: &'p ProgramData, res: &str) -> Option<&'p BTreeMap<String, Self>> {
+        Self::map(p, res)
+    }
+    fn map_mut<'p>(p: &'p mut ProgramData, _res: &str) -> &'p mut BTreeMap<String, Self> {
+        &mut p.overlay_buttons
+    }
+    fn normalize(&mut self) {
+        self.clamp();
+        if self.is_quick_access_hub() {
+            crate::settings::repair_quick_access_hub(self);
+        }
+    }
+    fn set_program(&mut self, program: &str) {
+        let name = std::mem::take(&mut self.name);
+        self.set_identity(program, &name);
+    }
+    /// A button is named after its macro, which need not be a file name.
+    fn validate_name(name: &str) -> Result<()> {
+        if name.trim().is_empty() {
+            return Err(PersistError::Message(
+                "an overlay button needs a macro".into(),
+            ));
+        }
+        Ok(())
+    }
+}
+
 named_entity!(ProgramItem, Item, items);
 named_entity!(ProgramMask, Mask, masks);
 named_entity!(ProgramAtlas, Atlas, atlases);
@@ -133,6 +181,10 @@ macro_rules! with_entity_type {
             }
             ProgramEntityKind::Atlas => {
                 type $T = ProgramAtlas;
+                $body
+            }
+            ProgramEntityKind::OverlayButton => {
+                type $T = OverlayButtonConfig;
                 $body
             }
         }
@@ -192,7 +244,8 @@ impl ProgramCatalog {
     }
 
     pub fn upsert_entity<T: ProgramEntity>(&mut self, program: &str, mut entity: T) -> Result<()> {
-        validate_fs_entity_name(entity.name().trim())?;
+        T::validate_name(entity.name().trim())?;
+        entity.set_program(program);
         entity.normalize();
         let key = entity.name().to_string();
         self.entity_map_mut::<T>(program)?.insert(key, entity);
@@ -239,8 +292,10 @@ impl ProgramCatalog {
         new: &str,
     ) -> Result<FsWarn> {
         let new = new.trim();
-        validate_fs_entity_name(new)?;
-        with_entity_type!(kind, |T| self.rename_in_map::<T>(program, old, new))?;
+        with_entity_type!(kind, |T| {
+            T::validate_name(new)?;
+            self.rename_in_map::<T>(program, old, new)
+        })?;
         if old == new {
             return Ok(None);
         }
@@ -270,7 +325,9 @@ impl ProgramCatalog {
                 &self.mask_image_path(program, new),
                 "mask",
             ),
-            ProgramEntityKind::Point | ProgramEntityKind::Atlas => None,
+            ProgramEntityKind::Point
+            | ProgramEntityKind::Atlas
+            | ProgramEntityKind::OverlayButton => None,
         })
     }
 
@@ -282,6 +339,13 @@ impl ProgramCatalog {
         program: &str,
         name: &str,
     ) -> Result<FsWarn> {
+        if kind == ProgramEntityKind::OverlayButton
+            && crate::settings::is_quick_access_hub(program, name)
+        {
+            return Err(PersistError::Message(
+                "The Quick Access hub cannot be deleted. Disable it instead.".into(),
+            ));
+        }
         let res = self.default_resolution_key();
         let p = self.program_mut(program)?;
         let removed = with_entity_type!(kind, |T| {
@@ -315,7 +379,9 @@ impl ProgramCatalog {
             ProgramEntityKind::Mask => {
                 remove_image_file(&self.mask_image_path(program, name), "mask")
             }
-            ProgramEntityKind::Point | ProgramEntityKind::Atlas => None,
+            ProgramEntityKind::Point
+            | ProgramEntityKind::Atlas
+            | ProgramEntityKind::OverlayButton => None,
         })
     }
 
@@ -354,6 +420,7 @@ impl ProgramCatalog {
                 name: old.to_string(),
             })?;
         entity.set_name(new.to_string());
+        entity.set_program(program);
         map.insert(new.to_string(), entity);
         Ok(())
     }

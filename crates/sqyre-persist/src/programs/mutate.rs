@@ -114,6 +114,9 @@ impl ProgramCatalog {
             sqyre_domain::apply_tag_change(&mut other.tags, &change);
             super::name_tag::strip(&mut other.tags, &other.name);
         }
+        for (key, btn) in &mut data.overlay_buttons {
+            btn.set_identity(new, key);
+        }
         self.programs.insert(new.to_string(), data);
         // Move item icons / masks / search-area images with the program.
         let fs_warn = if is_safe_fs_entity_name(old) {

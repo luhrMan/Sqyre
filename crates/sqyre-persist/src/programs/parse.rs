@@ -109,6 +109,23 @@ pub(super) fn parse_program(name: &str, v: &Value) -> Result<ProgramData> {
         }
     }
 
+    if let Some(Value::Mapping(buttons)) = map.get(Value::String("overlaybuttons".into())) {
+        for (bk, bv) in buttons {
+            let bname = bk.as_str().unwrap_or("").trim().to_string();
+            if bname.is_empty() {
+                continue;
+            }
+            let Ok(mut btn) =
+                serde_yaml::from_value::<crate::settings::OverlayButtonConfig>(bv.clone())
+            else {
+                continue;
+            };
+            btn.set_identity(name, &bname);
+            btn.clamp();
+            data.overlay_buttons.insert(bname, btn);
+        }
+    }
+
     // The catalog key (and the stored name, when it matches) is an implicit tag.
     super::name_tag::strip(&mut data.tags, name);
     super::name_tag::strip(&mut data.tags, &data.name);

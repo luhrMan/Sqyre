@@ -378,6 +378,7 @@ impl SqyreApp {
         if self.finish_library_edit(result) != Some(true) {
             return;
         }
+        self.data_editor.forget_overlay_macro(name);
         if self.macro_yaml_builder.on_macro_deleted(name)
             && self.shell.macro_center == crate::shell::MacroCenter::YamlBuilder
         {
@@ -394,21 +395,8 @@ impl SqyreApp {
         };
         self.macro_yaml_builder
             .on_macro_renamed(&old_name, &new_name);
-        if self
-            .settings_ui
-            .settings_mut()
-            .rename_overlay_macro(&old_name, &new_name)
-        {
-            self.data_editor
-                .rename_overlay_form_macro(&old_name, &new_name);
-            if let Err(e) = self.settings_ui.save_settings() {
-                sqyre_ui::host::log::warn(format_args!("rename macro overlay refs: {e}"));
-                self.run_session
-                    .state
-                    .status
-                    .set_err(&OpError::new("Save overlay settings", &e));
-            }
-        }
+        self.data_editor
+            .rename_overlay_form_macro(&old_name, &new_name);
     }
 
     pub(crate) fn apply_hotkey_to_selected(

@@ -174,7 +174,7 @@ impl OverlayFields {
     }
 
     pub(crate) fn placement_is_dirty_vs(&self, btn: &OverlayButtonConfig) -> bool {
-        self.macro_name.trim() != btn.macro_name.trim()
+        self.macro_name.trim() != btn.name.trim()
             || self.enabled != btn.enabled
             || self.icon != btn.icon
             || self.point.trim() != btn.point.trim()

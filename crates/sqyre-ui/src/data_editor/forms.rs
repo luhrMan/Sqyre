@@ -254,19 +254,15 @@ impl DataEditor {
         form_state::load_tab(self.nav.tab, self, catalog, settings);
     }
 
-    pub(crate) fn load_overlay_form(&mut self, settings: &UserSettings) {
-        let Some(id) = self.nav.selected_entity.as_deref() else {
-            self.reset_overlay_form();
-            return;
-        };
-        let Some(btn) = settings.overlay.overlay_buttons.iter().find(|b| b.id == id) else {
+    pub(crate) fn load_overlay_form(&mut self, catalog: CatalogView<'_>) {
+        let Some(btn) = self.selected_overlay_button(catalog) else {
             self.reset_overlay_form();
             return;
         };
         self.drafts.overlay.point = btn.point.clone();
         self.drafts.overlay.x = btn.x;
         self.drafts.overlay.y = btn.y;
-        self.drafts.overlay.macro_name = btn.macro_name.clone();
+        self.drafts.overlay.macro_name = btn.name.clone();
         self.drafts.overlay.enabled = btn.enabled;
         self.drafts.overlay.icon = if btn.icon.trim().is_empty() {
             crate::icons::overlay::DEFAULT_ICON_ID.into()
@@ -370,7 +366,9 @@ impl DataEditor {
                 self.paint_match_check_form(ui, paint, ctx, settings);
                 false
             }
-            EditorTab::Overlay => self.draw_overlay_form(ui, paint, ctx),
+            EditorTab::Entity(ProgramEntityKind::OverlayButton) => {
+                self.draw_overlay_form(ui, paint, ctx)
+            }
         }
     }
 

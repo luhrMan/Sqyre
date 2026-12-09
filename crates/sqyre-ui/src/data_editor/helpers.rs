@@ -2,15 +2,6 @@
 
 use crate::preview_tooltip::AreaEdges;
 use sqyre_persist::{CatalogView, ProgramCatalog};
-use web_time::{SystemTime, UNIX_EPOCH};
-
-pub(crate) fn new_overlay_button_id() -> String {
-    let ms = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_millis())
-        .unwrap_or(0);
-    format!("btn-{ms}")
-}
 
 pub(crate) fn rgba_color(c: [u8; 4]) -> egui::Color32 {
     crate::theme::rgba(c)

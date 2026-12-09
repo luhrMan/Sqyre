@@ -2,9 +2,11 @@
 
 use super::DataEditor;
 use egui;
+use sqyre_domain::{Macro, ProgramEntityKind};
 use sqyre_persist::{
-    default_overlay_position, ProgramCatalog, UserSettings, DEFAULT_OVERLAY_BUTTON_SIZE,
-    DEFAULT_OVERLAY_FALLBACK_SCREEN_H, DEFAULT_OVERLAY_FALLBACK_SCREEN_W,
+    default_overlay_position, CatalogView, Database, ProgramCatalog, UserSettings,
+    DEFAULT_OVERLAY_BUTTON_SIZE, DEFAULT_OVERLAY_FALLBACK_SCREEN_H,
+    DEFAULT_OVERLAY_FALLBACK_SCREEN_W,
 };
 
 /// Primary-monitor desktop rect `(x, y, w, h)` for centering new overlay buttons.
@@ -40,82 +42,93 @@ pub(crate) fn default_overlay_xy(catalog: &ProgramCatalog, index: usize) -> (f32
 }
 
 impl DataEditor {
-    pub fn persist_overlay_settings(&mut self, settings: &mut UserSettings) -> bool {
-        let saved =
-            crate::settings::save_to_banner(settings, &mut self.status_banner, "overlay settings");
+    /// Save settings, reporting a failure on the banner.
+    pub(crate) fn persist_settings(&mut self, settings: &mut UserSettings) -> bool {
+        let saved = crate::settings::save_to_banner(settings, &mut self.status_banner, "settings");
         if saved {
             self.status_banner.clear();
         }
         saved
     }
 
-    /// Set `enabled` on an overlay button by id; syncs the open form when selected.
-    /// Returns whether a matching button was found.
+    /// Set `enabled` on the overlay button with viewport id `id`; syncs the
+    /// open form when it is selected. Returns whether a button was found
+    /// (the caller saves the catalog).
     pub fn set_overlay_button_enabled(
         &mut self,
-        settings: &mut UserSettings,
+        catalog: &mut ProgramCatalog,
         id: &str,
         enabled: bool,
     ) -> bool {
-        let Some(btn) = settings
-            .overlay
-            .overlay_buttons
-            .iter_mut()
-            .find(|b| b.id == id)
-        else {
+        let Some(btn) = catalog.overlay_button_mut(id) else {
             return false;
         };
         btn.enabled = enabled;
-        if self.nav.selected_entity.as_deref() == Some(id) {
+        if self.selected_overlay_button_id().as_deref() == Some(id) {
             self.drafts.overlay.enabled = enabled;
         }
         true
     }
 
-    /// Keep the open overlay form in sync when a referenced macro is renamed.
+    /// Keep the open overlay form on the button a renamed macro's button
+    /// became.
     pub fn rename_overlay_form_macro(&mut self, old_name: &str, new_name: &str) {
         if self.drafts.overlay.macro_name == old_name {
             self.drafts.overlay.macro_name = new_name.to_string();
         }
+        if matches!(
+            self.nav.tab,
+            super::EditorTab::Entity(ProgramEntityKind::OverlayButton)
+        ) && self.nav.selected_entity.as_deref() == Some(old_name)
+        {
+            self.nav.selected_entity = Some(new_name.to_string());
+        }
     }
 
-    pub(crate) fn apply_overlay_update(&mut self, settings: &mut UserSettings, ppp: f32) {
-        let Some(id) = self.nav.selected_entity.clone() else {
+    /// Drop the Overlay tab's selection when its macro (so its button) was
+    /// deleted.
+    pub fn forget_overlay_macro(&mut self, name: &str) {
+        if self.nav.tab == super::EditorTab::Entity(ProgramEntityKind::OverlayButton)
+            && self.nav.selected_entity.as_deref() == Some(name)
+        {
+            self.nav.selected_entity = None;
+            self.prompts.overlay_icon_picker_for = None;
+            self.reset_overlay_form();
+        }
+    }
+
+    /// Save the Overlay form into the selected button. Picking another
+    /// macro renames the button (its key is the macro name).
+    pub(crate) fn apply_overlay_update(
+        &mut self,
+        db: &mut Database,
+        macros: &[Macro],
+        catalog: &mut ProgramCatalog,
+        ppp: f32,
+    ) {
+        let Some(name) = self.nav.selected_entity.clone() else {
             self.status_banner
                 .set_err("Select an overlay button first.");
             return;
         };
-        let hub = sqyre_persist::is_quick_access_hub_id(&id);
         let Some(prog) = self.selected_program_or_err() else {
             return;
         };
-        if !hub && self.drafts.overlay.macro_name.trim().is_empty() {
-            self.status_banner.set_err("Pick a macro.");
-            return;
-        }
-        let Some(btn) = settings
-            .overlay
-            .overlay_buttons
-            .iter_mut()
-            .find(|b| b.id == id)
+        let Some(mut btn) = self
+            .selected_overlay_button(CatalogView::new(catalog))
+            .cloned()
         else {
             self.status_banner.set_err("Overlay button not found.");
             return;
         };
-        if hub {
-            btn.program = sqyre_domain::GENERAL_PROGRAM.into();
-            btn.macro_name = sqyre_persist::QUICK_ACCESS_HUB_ID.into();
-            btn.icon = sqyre_persist::QUICK_ACCESS_HUB_ICON.into();
-            btn.point.clear();
-            btn.enabled = self.drafts.overlay.enabled;
-            btn.x = self.drafts.overlay.x;
-            btn.y = self.drafts.overlay.y;
-            btn.size = self.drafts.overlay.size;
+        btn.enabled = self.drafts.overlay.enabled;
+        btn.x = self.drafts.overlay.x;
+        btn.y = self.drafts.overlay.y;
+        btn.size = self.drafts.overlay.size;
+        self.drafts.overlay.apply_style_to_config(&mut btn);
+        if btn.is_quick_access_hub() {
+            sqyre_persist::repair_quick_access_hub(&mut btn);
             btn.visibility_gate = Default::default();
-            self.drafts.overlay.apply_style_to_config(btn);
-            btn.border_width = 0.0;
-            btn.border_alpha = 0;
-            btn.bg_alpha = 0;
             btn.corner_radius = (btn.size * 0.5).clamp(
                 sqyre_persist::MIN_OVERLAY_CORNER_RADIUS,
                 sqyre_persist::MAX_OVERLAY_CORNER_RADIUS,
@@ -124,24 +137,40 @@ impl DataEditor {
             let size_px = (btn.size * ppp.max(0.01)).round().max(1.0);
             let (mon_x, mon_y, mon_w, mon_h) =
                 crate::host::desktop::monitor_for_point(btn.x, btn.y);
-            let _ =
-                sqyre_persist::snap_hub_button_to_monitor(btn, mon_x, mon_y, mon_w, mon_h, size_px);
+            let _ = sqyre_persist::snap_hub_button_to_monitor(
+                &mut btn, mon_x, mon_y, mon_w, mon_h, size_px,
+            );
             self.drafts.overlay.x = btn.x;
             self.drafts.overlay.y = btn.y;
         } else {
-            btn.program = prog;
-            btn.macro_name = self.drafts.overlay.macro_name.trim().to_string();
-            btn.enabled = self.drafts.overlay.enabled;
+            let macro_name = self.drafts.overlay.macro_name.trim().to_string();
+            if macro_name.is_empty() {
+                self.status_banner.set_err("Pick a macro.");
+                return;
+            }
+            if macro_name != name {
+                if let Err(e) = catalog.rename_entity(
+                    sqyre_domain::ProgramEntityKind::OverlayButton,
+                    &prog,
+                    &name,
+                    &macro_name,
+                ) {
+                    self.status_banner.set_err(e.to_string());
+                    return;
+                }
+                btn.set_identity(&prog, &macro_name);
+                self.nav.selected_entity = Some(macro_name);
+            }
             btn.icon = self.drafts.overlay.icon.clone();
             btn.point = self.drafts.overlay.point.trim().to_string();
-            btn.x = self.drafts.overlay.x;
-            btn.y = self.drafts.overlay.y;
-            btn.size = self.drafts.overlay.size;
             btn.visibility_gate = self.drafts.overlay.gate.to_config();
-            self.drafts.overlay.apply_style_to_config(btn);
         }
-        if self.persist_overlay_settings(settings) {
-            self.status_banner.set_ok("Saved overlay button.");
+        let saved = catalog
+            .upsert_entity(&prog, btn)
+            .and_then(|()| self.persist(db, macros, catalog));
+        match saved {
+            Ok(()) => self.status_banner.set_ok("Saved overlay button."),
+            Err(e) => self.status_banner.set_err(e.to_string()),
         }
     }
 
@@ -157,7 +186,7 @@ impl DataEditor {
             self.prompts.overlay_icon_picker_for = None;
             return;
         }
-        if self.nav.selected_entity.as_deref() != Some(button_id.as_str()) {
+        if self.selected_overlay_button_id().as_deref() != Some(button_id.as_str()) {
             self.prompts.overlay_icon_picker_for = None;
             return;
         }
@@ -212,17 +241,23 @@ mod tests {
     use crate::data_editor::EditorTab;
     use sqyre_persist::OverlayButtonConfig;
 
+    fn catalog_with_button() -> ProgramCatalog {
+        let mut cat = ProgramCatalog::default();
+        cat.set_resolution_key("1920x1080");
+        cat.create_program("Game").unwrap();
+        cat.upsert_entity("Game", OverlayButtonConfig::new("Farm", ""))
+            .unwrap();
+        cat
+    }
+
     #[test]
     fn set_overlay_button_enabled_syncs_form() {
-        let mut settings = UserSettings::default();
-        let mut btn = OverlayButtonConfig::new("b1", "Game");
-        btn.enabled = true;
-        settings.overlay.overlay_buttons.push(btn);
-
+        let mut cat = catalog_with_button();
         let mut ed = DataEditor {
             nav: EditorNav {
+                tab: EditorTab::Entity(ProgramEntityKind::OverlayButton),
                 selected_program: Some("Game".into()),
-                selected_entity: Some("b1".into()),
+                selected_entity: Some("Farm".into()),
                 ..Default::default()
             },
             drafts: FormDrafts {
@@ -235,26 +270,29 @@ mod tests {
             ..Default::default()
         };
 
-        assert!(ed.set_overlay_button_enabled(&mut settings, "b1", false));
-        assert!(!settings.overlay.overlay_buttons[0].enabled);
+        assert!(ed.set_overlay_button_enabled(&mut cat, "Game~Farm", false));
+        assert!(!cat.overlay_button("Game~Farm").unwrap().enabled);
         assert!(!ed.drafts.overlay.enabled);
-        assert!(!ed.set_overlay_button_enabled(&mut settings, "missing", false));
+        assert!(!ed.set_overlay_button_enabled(&mut cat, "missing", false));
     }
 
     #[test]
     fn open_entity_focuses_overlay_button() {
-        let mut cat = ProgramCatalog::default();
-        cat.set_resolution_key("1920x1080");
-        cat.create_program("Game").unwrap();
-        let mut settings = UserSettings::default();
-        let mut btn = OverlayButtonConfig::new("b1", "Game");
-        btn.macro_name = "Macro".into();
-        settings.overlay.overlay_buttons.push(btn);
-
+        let cat = catalog_with_button();
         let mut ed = DataEditor::default();
-        ed.open_entity(EditorTab::Overlay, "Game", "b1", &cat, &settings);
-        assert_eq!(ed.nav.tab, EditorTab::Overlay);
+        ed.open_entity(
+            EditorTab::Entity(ProgramEntityKind::OverlayButton),
+            "Game",
+            "Farm",
+            &cat,
+            &UserSettings::default(),
+        );
+        assert_eq!(
+            ed.nav.tab,
+            EditorTab::Entity(ProgramEntityKind::OverlayButton)
+        );
         assert_eq!(ed.nav.selected_program.as_deref(), Some("Game"));
-        assert_eq!(ed.nav.selected_entity.as_deref(), Some("b1"));
+        assert_eq!(ed.nav.selected_entity.as_deref(), Some("Farm"));
+        assert_eq!(ed.drafts.overlay.macro_name, "Farm");
     }
 }

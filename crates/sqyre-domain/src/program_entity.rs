@@ -10,16 +10,19 @@ pub enum ProgramEntityKind {
     SearchArea,
     Mask,
     Atlas,
+    /// An always-on-top button that starts the macro it is named after.
+    OverlayButton,
 }
 
 impl ProgramEntityKind {
     /// Every kind, in the order listings walk them.
-    pub const ALL: [Self; 5] = [
+    pub const ALL: [Self; 6] = [
         Self::Item,
         Self::Point,
         Self::SearchArea,
         Self::Mask,
         Self::Atlas,
+        Self::OverlayButton,
     ];
 
     /// Lowercase noun for messages ("search area").
@@ -30,6 +33,7 @@ impl ProgramEntityKind {
             Self::SearchArea => "search area",
             Self::Mask => "mask",
             Self::Atlas => "atlas",
+            Self::OverlayButton => "overlay button",
         }
     }
 
@@ -41,6 +45,7 @@ impl ProgramEntityKind {
             Self::SearchArea => "search areas",
             Self::Mask => "masks",
             Self::Atlas => "atlases",
+            Self::OverlayButton => "overlay buttons",
         }
     }
 
@@ -52,6 +57,7 @@ impl ProgramEntityKind {
             Self::SearchArea => "Search Area",
             Self::Mask => "Mask",
             Self::Atlas => "Atlas",
+            Self::OverlayButton => "Overlay Button",
         }
     }
 
@@ -63,6 +69,7 @@ impl ProgramEntityKind {
             Self::SearchArea => "Search Areas",
             Self::Mask => "Masks",
             Self::Atlas => "Atlases",
+            Self::OverlayButton => "Overlay Buttons",
         }
     }
 
@@ -76,7 +83,7 @@ impl ProgramEntityKind {
         match self {
             Self::Point => Some(CoordKind::Point),
             Self::SearchArea => Some(CoordKind::SearchArea),
-            Self::Item | Self::Mask | Self::Atlas => None,
+            Self::Item | Self::Mask | Self::Atlas | Self::OverlayButton => None,
         }
     }
 }

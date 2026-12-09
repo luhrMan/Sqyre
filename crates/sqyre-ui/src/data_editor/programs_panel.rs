@@ -6,6 +6,7 @@ use super::{DataEditor, DataEditorCtx, EditorTab};
 use crate::editor_programs::{default_editor_program, editor_program_names};
 use crate::icons::cache::IconCache;
 use egui;
+use sqyre_domain::ProgramEntityKind;
 use sqyre_persist::{CatalogView, UserSettings};
 
 /// What the program list's row menu asked for this frame.
@@ -33,22 +34,12 @@ impl DataEditor {
 
     /// How many of the active tab's models `program` has (the program row's
     /// trailing count). `None` on Programs, which has no model kind to count.
-    fn tab_model_count(
-        &mut self,
-        catalog: CatalogView<'_>,
-        settings: &UserSettings,
-        program: &str,
-    ) -> Option<usize> {
+    fn tab_model_count(&mut self, catalog: CatalogView<'_>, program: &str) -> Option<usize> {
         match self.nav.tab {
             EditorTab::Programs => None,
-            EditorTab::Overlay => Some(
-                settings
-                    .overlay
-                    .overlay_buttons
-                    .iter()
-                    .filter(|b| b.program == program)
-                    .count(),
-            ),
+            EditorTab::Entity(ProgramEntityKind::OverlayButton) => {
+                Some(catalog.get(program)?.overlay_buttons.len())
+            }
             _ => Some(self.entity_names(catalog, program).len()),
         }
     }
@@ -82,7 +73,7 @@ impl DataEditor {
             if let Some(tex) = icons.for_program(&ctx, catalog, name) {
                 row = row.image(tex.id());
             }
-            if let Some(count) = self.tab_model_count(catalog, settings, name) {
+            if let Some(count) = self.tab_model_count(catalog, name) {
                 row = row.trailing(count.to_string());
             }
             rows.push(row);
@@ -261,28 +252,22 @@ mod tests {
             },
         )
         .unwrap();
-        let settings = UserSettings {
-            overlay: sqyre_persist::OverlaySettings {
-                overlay_buttons: vec![
-                    OverlayButtonConfig::new("b1", "Game"),
-                    OverlayButtonConfig::new("b2", "Game"),
-                    OverlayButtonConfig::new("b3", "Other"),
-                ],
-                ..Default::default()
-            },
-            ..Default::default()
-        };
+        cat.create_program("Other").unwrap();
+        for (prog, name) in [("Game", "b1"), ("Game", "b2"), ("Other", "b3")] {
+            cat.upsert_entity(prog, OverlayButtonConfig::new(name, ""))
+                .unwrap();
+        }
         let mut ed = DataEditor::default();
         let view = CatalogView::from(&cat);
         for (tab, want) in [
             (EditorTab::Entity(ProgramEntityKind::Item), Some(2)),
             (EditorTab::Entity(ProgramEntityKind::Point), Some(1)),
             (EditorTab::ScreenCap, Some(1)),
-            (EditorTab::Overlay, Some(2)),
+            (EditorTab::Entity(ProgramEntityKind::OverlayButton), Some(2)),
             (EditorTab::Programs, None),
         ] {
             ed.nav.tab = tab;
-            assert_eq!(ed.tab_model_count(view, &settings, "Game"), want, "{tab:?}");
+            assert_eq!(ed.tab_model_count(view, "Game"), want, "{tab:?}");
         }
     }
 

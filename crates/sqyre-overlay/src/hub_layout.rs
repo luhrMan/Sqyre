@@ -174,7 +174,6 @@ fn hub_disk_radius(size_pt: f32) -> f32 {
 fn hub_face(hub: &OverlayButtonConfig, x: f32, y: f32, size_pt: f32) -> OverlayButtonConfig {
     let mut face = hub.clone();
     face.id = QUICK_ACCESS_HUB_ID.into();
-    face.macro_name = QUICK_ACCESS_HUB_ID.into();
     face.icon = QUICK_ACCESS_HUB_ICON.into();
     face.point.clear();
     face.x = x;
@@ -206,7 +205,7 @@ fn satellite_face(
         program: String::new(),
         enabled: true,
         // Fire token drained by the app (tip is mapped from id in the overlay host).
-        macro_name: action.token().into(),
+        name: action.token().into(),
         icon: action.icon_id().into(),
         point: String::new(),
         x,

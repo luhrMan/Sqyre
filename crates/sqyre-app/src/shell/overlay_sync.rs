@@ -5,7 +5,7 @@ use eframe::egui;
 use sqyre_domain::ActionId;
 use std::sync::atomic::Ordering;
 
-/// Always-on-top macro buttons (settings-backed); hidden while recording is armed.
+/// Always-on-top macro buttons (catalog-backed); hidden while recording is armed.
 ///
 /// Gated by `overlay-buttons` (on by default with `native-runtime`). Iterate the
 /// host with `cargo run -p sqyre-overlay --features sandbox --bin overlay_sandbox`.
@@ -69,19 +69,14 @@ pub fn sync_macro_overlay(app: &mut SqyreApp, ctx: &egui::Context) {
         app.overlay.macro_overlay.set_hub_fan(false, true);
         app.overlay.macro_overlay.set_hub_fan_interactive(false);
         app.overlay.macro_overlay.set_hub_fan_dismiss(false);
-        let mut buttons: Vec<_> = {
-            let all = app
-                .settings_ui
-                .settings()
-                .overlay
-                .overlay_buttons
-                .iter()
-                .filter(|b| !sqyre_persist::is_quick_access_hub_id(&b.id));
-            match relocate_program.as_deref() {
-                Some(prog) => all.filter(|b| b.program == prog).cloned().collect(),
-                None => Vec::new(),
-            }
-        };
+        let mut buttons: Vec<_> = relocate_program
+            .as_deref()
+            .and_then(|prog| app.workspace.catalog.get(prog))
+            .into_iter()
+            .flat_map(|p| p.overlay_buttons.values())
+            .filter(|b| !b.is_quick_access_hub())
+            .cloned()
+            .collect();
         // Include the hub in the normal list when editing General so drag and
         // overlay_edit_preview behave like other buttons (snap only on drop).
         if relocate_program.as_deref() == Some(sqyre_domain::GENERAL_PROGRAM) {
@@ -112,12 +107,10 @@ pub fn sync_macro_overlay(app: &mut SqyreApp, ctx: &egui::Context) {
             None => Vec::new(),
         };
         let buttons: Vec<_> = app
-            .settings_ui
-            .settings()
-            .overlay
-            .overlay_buttons
-            .iter()
-            .filter(|b| !sqyre_persist::is_quick_access_hub_id(&b.id))
+            .workspace
+            .catalog
+            .overlay_buttons()
+            .filter(|b| !b.is_quick_access_hub())
             .cloned()
             .collect();
         (hub_btns, buttons)
@@ -173,25 +166,12 @@ pub fn sync_macro_overlay(app: &mut SqyreApp, ctx: &egui::Context) {
 ///
 /// Live form size/position/opacity while the hub is selected is applied via
 /// [`DataEditor::overlay_edit_preview`] during Overlay relocate — same as other
-/// buttons — so this helper only supplies the settings-backed face for the
+/// buttons — so this helper only supplies the catalog-backed face for the
 /// runtime fan path and the relocate button list seed.
 #[cfg(all(feature = "native-runtime", feature = "overlay-buttons"))]
 fn resolve_hub_overlay_config(app: &SqyreApp) -> Option<sqyre_persist::OverlayButtonConfig> {
-    let mut hub = app
-        .settings_ui
-        .settings()
-        .overlay
-        .overlay_buttons
-        .iter()
-        .find(|b| sqyre_persist::is_quick_access_hub_id(&b.id))
-        .cloned()?;
-    hub.program = sqyre_domain::GENERAL_PROGRAM.into();
-    hub.macro_name = sqyre_persist::QUICK_ACCESS_HUB_ID.into();
-    hub.icon = sqyre_persist::QUICK_ACCESS_HUB_ICON.into();
-    hub.point.clear();
-    hub.border_width = 0.0;
-    hub.border_alpha = 0;
-    hub.bg_alpha = 0;
+    let mut hub = app.workspace.catalog.quick_access_hub()?.clone();
+    sqyre_persist::repair_quick_access_hub(&mut hub);
     hub.visibility_gate = Default::default();
     Some(hub)
 }
@@ -210,12 +190,9 @@ fn apply_overlay_and_hub_moves(
     for m in moves {
         if sqyre_persist::is_quick_access_hub_id(&m.id) {
             let size_pt = app
-                .settings_ui
-                .settings()
-                .overlay
-                .overlay_buttons
-                .iter()
-                .find(|b| sqyre_persist::is_quick_access_hub_id(&b.id))
+                .workspace
+                .catalog
+                .quick_access_hub()
                 .map(|b| b.size)
                 .unwrap_or(sqyre_persist::DEFAULT_OVERLAY_BUTTON_SIZE);
             let size_px = (size_pt * ppp).round().max(1.0);
@@ -229,8 +206,14 @@ fn apply_overlay_and_hub_moves(
             relocated.push((m.id, m.x, m.y));
         }
     }
-    app.data_editor
-        .apply_overlay_relocations(app.settings_ui.settings_mut(), relocated);
+    if app
+        .data_editor
+        .apply_overlay_relocations(&mut app.workspace.catalog, relocated)
+    {
+        if let Err(e) = app.workspace.persist_database() {
+            sqyre_ui::host::log::warn(format_args!("save overlay relocation: {e}"));
+        }
+    }
 }
 
 #[cfg(all(feature = "native-runtime", not(feature = "overlay-buttons")))]

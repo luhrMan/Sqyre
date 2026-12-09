@@ -26,34 +26,33 @@ impl SqyreApp {
     ) {
         match action {
             OverlayButtonContextAction::OpenSettings { button_id } => {
-                let Some(program) = self
-                    .settings_ui
-                    .settings()
-                    .overlay
-                    .overlay_buttons
-                    .iter()
-                    .find(|b| b.id == button_id)
-                    .map(|b| b.program.clone())
+                let Some((program, name)) = self
+                    .workspace
+                    .catalog
+                    .overlay_button(&button_id)
+                    .map(|b| (b.program.clone(), b.name.clone()))
                 else {
                     return;
                 };
                 self.focus_main_window(ctx);
                 crate::shell::navigate_to(self, crate::shell::Page::DataEditor);
                 self.data_editor.open_entity(
-                    EditorTab::Overlay,
+                    EditorTab::Entity(sqyre_domain::ProgramEntityKind::OverlayButton),
                     &program,
-                    &button_id,
+                    &name,
                     &self.workspace.catalog,
                     self.settings_ui.settings(),
                 );
             }
             OverlayButtonContextAction::Disable { button_id } => {
-                let settings = self.settings_ui.settings_mut();
-                if self
-                    .data_editor
-                    .set_overlay_button_enabled(settings, &button_id, false)
-                {
-                    let _ = self.data_editor.persist_overlay_settings(settings);
+                if self.data_editor.set_overlay_button_enabled(
+                    &mut self.workspace.catalog,
+                    &button_id,
+                    false,
+                ) {
+                    if let Err(e) = self.workspace.persist_database() {
+                        sqyre_ui::host::log::warn(format_args!("disable overlay button: {e}"));
+                    }
                 }
             }
         }

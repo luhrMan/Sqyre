@@ -96,7 +96,6 @@ pub fn show_command_palette(app: &mut SqyreApp, ctx: &egui::Context) {
         sqyre_ui::command_palette::collect_commands(sqyre_ui::command_palette::CommandSources {
             macros: &app.workspace.macros,
             catalog: (&app.workspace.catalog).into(),
-            overlay_buttons: &app.settings_ui.settings().overlay.overlay_buttons,
             running,
         });
     if let Some(kind) = app.command_palette.show(ctx, &commands) {
@@ -202,26 +201,36 @@ mod overlay_gate_tests {
     #[test]
     fn armed_recording_clears_overlay_buttons() {
         let mut screen = SqyreApp::for_tests();
-        let mut button = sqyre_persist::OverlayButtonConfig::new("rec-test", "General");
-        button.macro_name = "Demo Macro".into();
         screen
-            .settings_ui
-            .settings_mut()
-            .overlay
-            .overlay_buttons
-            .push(button);
+            .workspace
+            .catalog
+            .create_program(sqyre_domain::GENERAL_PROGRAM)
+            .unwrap();
+        screen
+            .workspace
+            .catalog
+            .upsert_entity(
+                sqyre_domain::GENERAL_PROGRAM,
+                sqyre_persist::OverlayButtonConfig::new("Demo Macro", ""),
+            )
+            .unwrap();
         screen.hotkey.screen_click.arm_point();
         arm_and_sync(&mut screen);
 
         let mut macro_rec = SqyreApp::for_tests();
-        let mut button = sqyre_persist::OverlayButtonConfig::new("rec-test", "General");
-        button.macro_name = "Demo Macro".into();
         macro_rec
-            .settings_ui
-            .settings_mut()
-            .overlay
-            .overlay_buttons
-            .push(button);
+            .workspace
+            .catalog
+            .create_program(sqyre_domain::GENERAL_PROGRAM)
+            .unwrap();
+        macro_rec
+            .workspace
+            .catalog
+            .upsert_entity(
+                sqyre_domain::GENERAL_PROGRAM,
+                sqyre_persist::OverlayButtonConfig::new("Demo Macro", ""),
+            )
+            .unwrap();
         macro_rec.hotkey.macro_record_bridge.arm();
         arm_and_sync(&mut macro_rec);
     }
