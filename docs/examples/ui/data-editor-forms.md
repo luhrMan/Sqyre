@@ -37,7 +37,7 @@ An overlay button belongs to a program and starts one macro. It is named after t
 - Overlay buttons are stored in their program. A button's name is the macro it starts.
 - A program has at most one button per macro. New Overlay Button picks the first macro without a button in the selected program; when every macro has one, nothing is created and the banner says so.
 - Choosing another macro in the form renames the button. A macro that already has a button in that program cannot be chosen.
-- Renaming a macro renames its buttons in every program. Deleting a macro deletes them.
+- Renaming a macro (in its name field or the YAML Macro Builder) renames its buttons in every program. Deleting a macro deletes them.
 - Deleting a point or a search area clears it from the buttons that use it (as button position or visibility-gate area).
 - The Quick Access Hub is a button in the General program. It is created with General and cannot be deleted; it can be disabled.
 - No macro may be named "Quick Access Hub". Renaming onto it is rejected; a new or imported macro asking for it gets "Quick Access Hub 2".
@@ -87,7 +87,8 @@ An overlay button belongs to a program and starts one macro. It is named after t
 - the one where a program already has a button for its first macro → New Overlay Button uses the next macro; once every macro has a button, New adds nothing  
   `Test: crates/sqyre-ui/src/data_editor/persist.rs::new_overlay_button_takes_the_first_macro_without_one`
 - the one where a macro with buttons in two programs is renamed and then deleted → both buttons are renamed, then both are deleted  
-  `Test: crates/sqyre-persist/src/programs/overlay_buttons.rs::macro_rename_and_delete_follow_to_every_program`
+  `Test: crates/sqyre-persist/src/programs/overlay_buttons.rs::macro_rename_and_delete_follow_to_every_program`  
+  `Test: crates/sqyre-app/src/app/edit/editor.rs::rename_and_delete_carry_the_macros_overlay_buttons`
 - the one where a point a button sits on is deleted → the button's point is cleared and the change is reported  
   `Test: crates/sqyre-persist/src/programs/overlay_buttons.rs::deleting_a_point_clears_button_refs_and_reports_them`  
   `Test: crates/sqyre-ui/src/data_editor/persist.rs::on_delete_point_clears_overlay_refs_and_selection`

@@ -590,6 +590,29 @@ mod tests {
     }
 
     #[test]
+    fn rename_and_delete_carry_the_macros_overlay_buttons() {
+        let dir = tempfile::tempdir().unwrap();
+        sqyre_persist::with_sqyre_dir_override(dir.path().to_path_buf(), || {
+            sqyre_persist::initialize_directories().unwrap();
+            let mut ws = workspace(vec![macro_with(Vec::new())]);
+            ws.catalog.create_program("Game").unwrap();
+            ws.catalog
+                .upsert_entity("Game", sqyre_persist::OverlayButtonConfig::new("m", ""))
+                .unwrap();
+            let mut tree = TreeState::default();
+            let mut ed = MacroEditor {
+                workspace: &mut ws,
+                tree: &mut tree,
+            };
+            ed.rename_selected_macro("z").unwrap();
+            assert!(ed.workspace.catalog.overlay_button("Game~z").is_some());
+            assert!(ed.workspace.catalog.overlay_button("Game~m").is_none());
+            ed.delete_macro_named("z").unwrap();
+            assert_eq!(ed.workspace.catalog.overlay_buttons().count(), 0);
+        });
+    }
+
+    #[test]
     fn added_macros_skip_the_hub_name() {
         let dir = tempfile::tempdir().unwrap();
         sqyre_persist::with_sqyre_dir_override(dir.path().to_path_buf(), || {

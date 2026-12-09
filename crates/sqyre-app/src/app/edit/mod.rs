@@ -307,6 +307,9 @@ impl SqyreApp {
             self.macro_yaml_builder
                 .on_macro_renamed(&old_name, &new_name);
             self.workspace
+                .catalog
+                .rename_macro_buttons(&old_name, &new_name);
+            self.workspace
                 .macros
                 .sort_by(|a, b| sqyre_ui::macro_page::meta::cmp_display_name(&a.name, &b.name));
         }
@@ -325,6 +328,9 @@ impl SqyreApp {
                 if let Some(h) = self.tree.histories.remove(&new_name) {
                     self.tree.histories.insert(old_name.clone(), h);
                 }
+                self.workspace
+                    .catalog
+                    .rename_macro_buttons(&new_name, &old_name);
             }
             // Drop the undo entry we just pushed for the failed apply.
             if let Some(h) = self.tree.histories.get_mut(&old_name) {
@@ -335,6 +341,10 @@ impl SqyreApp {
         }
 
         self.refresh_macro_hotkey_bindings();
+        if new_name != old_name {
+            self.data_editor
+                .rename_overlay_form_macro(&old_name, &new_name);
+        }
         self.select_macro_by_name(&new_name);
         self.tree.tooltip.cancel();
         self.tree.invalidate_paint_cache();
