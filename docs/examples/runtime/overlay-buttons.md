@@ -70,13 +70,13 @@ Floating overlay buttons behave the same on X11, Wayland layer-shell, and Window
 - the one where satellites are listed before a hub that moved → they park on the hub's new position  
   `Test: crates/sqyre-overlay/src/host_core.rs::satellites_listed_before_the_hub_follow_its_new_position`
 - the one where the hub sits on the right edge, near a corner, or at high DPI → satellites fan inward, stay on the monitor, and do not overlap  
-  `Test: crates/sqyre-app/src/quick_access.rs::satellites_fan_inward_from_right_edge`  
-  `Test: crates/sqyre-app/src/quick_access.rs::satellites_stay_on_monitor_near_corner`  
-  `Test: crates/sqyre-app/src/quick_access.rs::high_dpi_satellites_do_not_overlap`
+  `Test: crates/sqyre-app/src/overlay/quick_access.rs::satellites_fan_inward_from_right_edge`  
+  `Test: crates/sqyre-app/src/overlay/quick_access.rs::satellites_stay_on_monitor_near_corner`  
+  `Test: crates/sqyre-app/src/overlay/quick_access.rs::high_dpi_satellites_do_not_overlap`
 - the one where the fan animates open → travel is outward from the hub  
-  `Test: crates/sqyre-app/src/quick_access.rs::fan_animation_travels_out_from_hub`
+  `Test: crates/sqyre-app/src/overlay/quick_access.rs::fan_animation_travels_out_from_hub`
 - the one where the hub is disabled → no emissions  
-  `Test: crates/sqyre-app/src/quick_access.rs::disabled_hub_emits_nothing`
+  `Test: crates/sqyre-app/src/overlay/quick_access.rs::disabled_hub_emits_nothing`
 
 ### Tooltip
 

@@ -13,8 +13,6 @@ mod app_commands;
 mod app_host;
 #[cfg(feature = "native-runtime")]
 mod catalog;
-#[cfg(feature = "native-runtime")]
-mod click_fx;
 mod test_scaffolding;
 
 #[cfg(feature = "native-runtime")]
@@ -23,11 +21,6 @@ mod match_engine;
 mod native_capture;
 #[cfg(feature = "native-runtime")]
 mod native_host;
-/// Phosphor overlay icon catalog + paint helpers (lives in `sqyre-overlay`).
-#[cfg(all(feature = "native-runtime", feature = "overlay-buttons"))]
-mod overlay_context;
-#[cfg(all(feature = "native-runtime", feature = "overlay-buttons"))]
-mod overlay_visibility;
 #[cfg(feature = "native-runtime")]
 mod permissions_intro;
 #[cfg(feature = "native-runtime")]
@@ -36,9 +29,6 @@ mod permissions_panel;
 mod pixel_color;
 #[cfg(all(target_os = "android", feature = "native-runtime"))]
 mod preview_app_shot;
-mod quick_access;
-#[cfg(feature = "native-runtime")]
-mod recording_overlay;
 mod run_session;
 #[cfg(all(target_os = "android", feature = "native-runtime"))]
 mod screen_pick;
@@ -48,6 +38,7 @@ mod tree_clipboard;
 mod ui_overlays;
 
 mod hotkeys;
+mod overlay;
 mod services;
 mod startup;
 mod workspace;
@@ -384,10 +375,10 @@ pub(crate) struct OverlayShell {
     pub(crate) hidden_for_recording: bool,
     /// Outline windows for live search-area selection rect.
     #[cfg(feature = "native-runtime")]
-    pub(crate) recording_overlay: crate::recording_overlay::RecordingOverlay,
+    pub(crate) recording_overlay: crate::overlay::recording::RecordingOverlay,
     /// Gold square flash where automated clicks land (Settings → Macros).
     #[cfg(feature = "native-runtime")]
-    pub(crate) click_fx_overlay: click_fx::ClickFxOverlay,
+    pub(crate) click_fx_overlay: overlay::click_fx::ClickFxOverlay,
     /// Android: still of the previous app to place a recorded point or search area on.
     #[cfg(all(target_os = "android", feature = "native-runtime"))]
     pub(crate) screen_pick: crate::screen_pick::ScreenPick,
@@ -396,7 +387,7 @@ pub(crate) struct OverlayShell {
     pub(crate) macro_overlay: sqyre_overlay::MacroOverlay,
     /// Image-search visibility gate for overlay buttons.
     #[cfg(all(feature = "native-runtime", feature = "overlay-buttons"))]
-    pub(crate) overlay_visibility: overlay_visibility::OverlayVisibilityPoller,
+    pub(crate) overlay_visibility: overlay::visibility::OverlayVisibilityPoller,
 }
 
 /// Native startup / process lifecycle owned by the app shell.
@@ -473,7 +464,7 @@ pub struct SqyreApp {
     /// Native startup / process lifecycle (tasks, portal, permissions, import).
     lifecycle: NativeLifecycle,
     /// Edge hub radial fan animation state.
-    quick_access: quick_access::QuickAccessFan,
+    quick_access: overlay::quick_access::QuickAccessFan,
     /// Left macro-list panel (open, filter, delete confirm).
     macro_list: sqyre_ui::macro_page::list::MacroListPanel,
     /// Shared push-panel shell (Main / Data Editor / Settings).
@@ -698,15 +689,15 @@ impl SqyreApp {
             overlay: OverlayShell {
                 hidden_for_recording: false,
                 #[cfg(feature = "native-runtime")]
-                recording_overlay: recording_overlay::RecordingOverlay::new(),
+                recording_overlay: overlay::recording::RecordingOverlay::new(),
                 #[cfg(feature = "native-runtime")]
-                click_fx_overlay: click_fx::ClickFxOverlay::new(),
+                click_fx_overlay: overlay::click_fx::ClickFxOverlay::new(),
                 #[cfg(all(target_os = "android", feature = "native-runtime"))]
                 screen_pick: Default::default(),
                 #[cfg(feature = "native-runtime")]
                 macro_overlay: sqyre_overlay::MacroOverlay::new(),
                 #[cfg(all(feature = "native-runtime", feature = "overlay-buttons"))]
-                overlay_visibility: overlay_visibility::OverlayVisibilityPoller::new(),
+                overlay_visibility: overlay::visibility::OverlayVisibilityPoller::new(),
             },
             lifecycle: NativeLifecycle {
                 tasks: BackgroundTasks::default(),
@@ -721,7 +712,7 @@ impl SqyreApp {
                 #[cfg(feature = "native-runtime")]
                 hotkeys_deferred,
             },
-            quick_access: quick_access::QuickAccessFan::default(),
+            quick_access: overlay::quick_access::QuickAccessFan::default(),
             macro_list: sqyre_ui::macro_page::list::MacroListPanel::default(),
             shell: app_shell::AppShell::default(),
 
@@ -1104,7 +1095,7 @@ impl Drop for SqyreApp {
             #[cfg(feature = "overlay-buttons")]
             {
                 self.overlay.overlay_visibility =
-                    overlay_visibility::OverlayVisibilityPoller::new();
+                    overlay::visibility::OverlayVisibilityPoller::new();
             }
             sqyre_ports::cap_log(
                 "APP",
@@ -1114,7 +1105,7 @@ impl Drop for SqyreApp {
             sqyre_ports::mark_site("app:drop:after_macro_overlay");
 
             let t = web_time::Instant::now();
-            self.overlay.recording_overlay = recording_overlay::RecordingOverlay::new();
+            self.overlay.recording_overlay = overlay::recording::RecordingOverlay::new();
             sqyre_ports::cap_log(
                 "APP",
                 "drop",
@@ -1123,7 +1114,7 @@ impl Drop for SqyreApp {
             sqyre_ports::mark_site("app:drop:after_recording_overlay");
 
             let t = web_time::Instant::now();
-            self.overlay.click_fx_overlay = click_fx::ClickFxOverlay::new();
+            self.overlay.click_fx_overlay = overlay::click_fx::ClickFxOverlay::new();
             sqyre_ports::cap_log(
                 "APP",
                 "drop",

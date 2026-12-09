@@ -2,7 +2,7 @@
 
 use crate::app_backends::RunState;
 #[cfg(feature = "native-runtime")]
-use crate::recording_overlay::RecordingOverlay;
+use crate::overlay::recording::RecordingOverlay;
 use crate::run_session::RunSession;
 use sqyre_ui::action_logs_ui::LogsWindowState;
 use sqyre_ui::add_action::AddActionPicker;
@@ -199,13 +199,13 @@ impl SqyreApp {
                 #[cfg(feature = "native-runtime")]
                 recording_overlay: RecordingOverlay::new(),
                 #[cfg(feature = "native-runtime")]
-                click_fx_overlay: crate::click_fx::ClickFxOverlay::new(),
+                click_fx_overlay: crate::overlay::click_fx::ClickFxOverlay::new(),
                 #[cfg(all(target_os = "android", feature = "native-runtime"))]
                 screen_pick: Default::default(),
                 #[cfg(feature = "native-runtime")]
                 macro_overlay: MacroOverlay::new(),
                 #[cfg(all(feature = "native-runtime", feature = "overlay-buttons"))]
-                overlay_visibility: crate::overlay_visibility::OverlayVisibilityPoller::new(),
+                overlay_visibility: crate::overlay::visibility::OverlayVisibilityPoller::new(),
             },
             lifecycle: crate::NativeLifecycle {
                 tasks: crate::BackgroundTasks::default(),
@@ -221,7 +221,7 @@ impl SqyreApp {
                 #[cfg(feature = "native-runtime")]
                 hotkeys_deferred: None,
             },
-            quick_access: crate::quick_access::QuickAccessFan::default(),
+            quick_access: crate::overlay::quick_access::QuickAccessFan::default(),
             // Match product default so main-window goldens include the Macros sidebar.
             macro_list: sqyre_ui::macro_page::list::MacroListPanel::default(),
             shell: crate::app_shell::AppShell::default(),
