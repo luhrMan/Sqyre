@@ -104,10 +104,14 @@ impl ProgramCatalog {
             .remove(old)
             .ok_or_else(|| PersistError::NotFound(format!("program {old:?}")))?;
         data.name = new.to_string();
-        sqyre_domain::rename_tags_for_program(&mut data.tags, old, new);
+        let change = sqyre_domain::EntityChange::Renamed {
+            target: sqyre_domain::EntityTarget::Program(old.to_string()),
+            new_name: new.to_string(),
+        };
+        sqyre_domain::apply_tag_change(&mut data.tags, &change);
         super::name_tag::strip(&mut data.tags, new);
         for other in self.programs.values_mut() {
-            sqyre_domain::rename_tags_for_program(&mut other.tags, old, new);
+            sqyre_domain::apply_tag_change(&mut other.tags, &change);
             super::name_tag::strip(&mut other.tags, &other.name);
         }
         self.programs.insert(new.to_string(), data);

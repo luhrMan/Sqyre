@@ -10,6 +10,7 @@ mod bindings;
 mod bounded;
 mod color;
 mod empty;
+mod entity_refs;
 mod expr;
 mod expr_error;
 mod grid;
@@ -43,6 +44,9 @@ pub use color::{
     ACTION_COLOR_KEY_WAIT,
 };
 pub use empty::{EMPTY_NONE, EMPTY_NOT_SET, EMPTY_UNSET};
+pub use entity_refs::{
+    apply_tag_change, coordinate_ref_change, tag_change, EntityChange, EntityTarget, RefEdit,
+};
 pub use expr::{evaluate_expression, numeric_to_scalar};
 pub use expr_error::{ExprError, ResolveError};
 pub use grid::{

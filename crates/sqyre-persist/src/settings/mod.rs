@@ -63,7 +63,10 @@ use std::path::{Path, PathBuf};
 use crate::{PersistError, Result};
 
 use paths::{apply_data_dir_pointer, write_data_dir_pointer};
-use sqyre_domain::{rename_coordinate_entity, rename_coordinate_program, CoordinateRef};
+use sqyre_domain::{
+    apply_tag_change, coordinate_ref_change, CoordinateRef, EntityChange, EntityTarget,
+    ProgramEntityKind, RefEdit,
+};
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
 pub struct UserSettings {
@@ -148,122 +151,67 @@ impl UserSettings {
         changed
     }
 
-    /// Propagate a catalog point rename into overlay button point refs.
-    pub fn rename_overlay_point_entity(
-        &mut self,
-        program: &str,
-        old_name: &str,
-        new_name: &str,
-    ) -> bool {
-        let mut changed = false;
-        for btn in &mut self.overlay.overlay_buttons {
-            let cur = CoordinateRef(btn.point.clone());
-            let next = rename_coordinate_entity(&cur, program, old_name, new_name);
-            if next != cur {
-                btn.point = next.0;
-                changed = true;
-            }
+    /// Rename or clear what `change` names in hotkey tag filters and overlay
+    /// buttons (their program, point and gate search area). A deleted
+    /// program's buttons go, except the Quick Access hub.
+    pub fn apply_entity_change(&mut self, change: &EntityChange) -> Vec<RefEdit> {
+        if change.is_noop() {
+            return Vec::new();
         }
-        changed
-    }
-
-    /// Propagate a catalog search-area rename into overlay visibility-gate refs.
-    pub fn rename_overlay_search_area_entity(
-        &mut self,
-        program: &str,
-        old_name: &str,
-        new_name: &str,
-    ) -> bool {
-        let mut changed = false;
-        for btn in &mut self.overlay.overlay_buttons {
-            let cur = CoordinateRef(btn.visibility_gate.search_area.clone());
-            let next = rename_coordinate_entity(&cur, program, old_name, new_name);
-            if next != cur {
-                btn.visibility_gate.search_area = next.0;
-                changed = true;
-            }
-        }
-        changed
-    }
-
-    /// Move hotkey tag filters that are a renamed program's name tag (or a path under it).
-    pub fn rename_hotkey_tag_program(&mut self, old_program: &str, new_program: &str) -> bool {
-        sqyre_domain::rename_tags_for_program(
-            &mut self.runtime.hotkey_tag_filters,
-            old_program,
-            new_program,
-        )
-    }
-
-    /// Propagate a program rename into overlay button point / gate search-area refs.
-    pub fn rename_overlay_point_program(&mut self, old_program: &str, new_program: &str) -> bool {
-        let mut changed = false;
-        for btn in &mut self.overlay.overlay_buttons {
-            let cur = CoordinateRef(btn.point.clone());
-            let next = rename_coordinate_program(&cur, old_program, new_program);
-            if next != cur {
-                btn.point = next.0;
-                changed = true;
-            }
-            let cur = CoordinateRef(btn.visibility_gate.search_area.clone());
-            let next = rename_coordinate_program(&cur, old_program, new_program);
-            if next != cur {
-                btn.visibility_gate.search_area = next.0;
-                changed = true;
-            }
-        }
-        changed
-    }
-
-    /// Remove overlay buttons bound to a deleted program.
-    ///
-    /// The seeded Quick Access hub is kept even if its program name matches.
-    pub fn remove_overlay_buttons_for_program(&mut self, program: &str) -> bool {
-        let before = self.overlay.overlay_buttons.len();
-        self.overlay
-            .overlay_buttons
-            .retain(|btn| btn.program != program || is_quick_access_hub_id(&btn.id));
-        self.overlay.overlay_buttons.len() != before
-    }
-
-    /// Clear overlay button point refs that target a deleted catalog point.
-    pub fn clear_overlay_point_refs(&mut self, program: &str, name: &str) -> bool {
-        let mut changed = false;
-        for btn in &mut self.overlay.overlay_buttons {
-            let cur = CoordinateRef(btn.point.clone());
-            if cur.is_empty() || cur.name() != name {
-                continue;
-            }
-            let matches = match cur.program() {
-                Some(p) => p == program,
-                None => true,
+        let mut edits: Vec<RefEdit> =
+            apply_tag_change(&mut self.runtime.hotkey_tag_filters, change)
+                .into_iter()
+                .map(|site| RefEdit {
+                    holder: "hotkey tag filters".into(),
+                    site,
+                })
+                .collect();
+        let mut kept = Vec::with_capacity(self.overlay.overlay_buttons.len());
+        for mut btn in self.overlay.overlay_buttons.drain(..) {
+            let holder = format!("overlay button “{}”", btn.display_name());
+            let mut site = |site: &str| {
+                edits.push(RefEdit {
+                    holder: holder.clone(),
+                    site: site.into(),
+                })
             };
-            if matches {
-                btn.point.clear();
-                changed = true;
+            match change {
+                EntityChange::Renamed {
+                    target: EntityTarget::Program(old),
+                    new_name,
+                } if btn.program == *old => {
+                    btn.program.clone_from(new_name);
+                    site("program");
+                }
+                EntityChange::Deleted(EntityTarget::Program(program))
+                    if btn.program == *program && !is_quick_access_hub_id(&btn.id) =>
+                {
+                    site("removed with its program");
+                    continue;
+                }
+                _ => {}
             }
+            for (field, kind, what) in [
+                (&mut btn.point, ProgramEntityKind::Point, "point"),
+                (
+                    &mut btn.visibility_gate.search_area,
+                    ProgramEntityKind::SearchArea,
+                    "visibility gate search area",
+                ),
+            ] {
+                let cur = CoordinateRef(std::mem::take(field));
+                match coordinate_ref_change(&cur, kind, change) {
+                    Some(next) => {
+                        *field = next.0;
+                        site(what);
+                    }
+                    None => *field = cur.0,
+                }
+            }
+            kept.push(btn);
         }
-        changed
-    }
-
-    /// Clear overlay visibility-gate search-area refs that target a deleted area.
-    pub fn clear_overlay_search_area_refs(&mut self, program: &str, name: &str) -> bool {
-        let mut changed = false;
-        for btn in &mut self.overlay.overlay_buttons {
-            let cur = CoordinateRef(btn.visibility_gate.search_area.clone());
-            if cur.is_empty() || cur.name() != name {
-                continue;
-            }
-            let matches = match cur.program() {
-                Some(p) => p == program,
-                None => true,
-            };
-            if matches {
-                btn.visibility_gate.search_area.clear();
-                changed = true;
-            }
-        }
-        changed
+        self.overlay.overlay_buttons = kept;
+        edits
     }
 
     /// Clamp numeric ranges to settings UI bounds.
@@ -895,7 +843,7 @@ mod tests {
     }
 
     #[test]
-    fn remove_overlay_buttons_for_program_drops_matching() {
+    fn program_delete_drops_its_overlay_buttons_but_not_the_hub() {
         let mut s = UserSettings::default();
         s.overlay
             .overlay_buttons
@@ -909,7 +857,9 @@ mod tests {
         s.overlay
             .overlay_buttons
             .push(default_quick_access_hub_button());
-        assert!(s.remove_overlay_buttons_for_program("Gone"));
+        assert!(!s
+            .apply_entity_change(&EntityChange::Deleted(EntityTarget::Program("Gone".into())))
+            .is_empty());
         assert_eq!(s.overlay.overlay_buttons.len(), 2);
         assert!(s.overlay.overlay_buttons.iter().any(|b| b.id == "keep"));
         assert!(s
@@ -917,10 +867,23 @@ mod tests {
             .overlay_buttons
             .iter()
             .any(|b| is_quick_access_hub_id(&b.id)));
-        assert!(!s.remove_overlay_buttons_for_program("Gone"));
-        assert!(!s.remove_overlay_buttons_for_program("Missing"));
+        assert!(
+            !(!s.apply_entity_change(&EntityChange::Deleted(EntityTarget::Program("Gone".into())))
+                .is_empty())
+        );
+        assert!(
+            !(!s.apply_entity_change(&EntityChange::Deleted(EntityTarget::Program(
+                "Missing".into()
+            )))
+            .is_empty())
+        );
         // Hub stays even when clearing General program buttons.
-        assert!(!s.remove_overlay_buttons_for_program(sqyre_domain::GENERAL_PROGRAM));
+        assert!(
+            !(!s.apply_entity_change(&EntityChange::Deleted(EntityTarget::Program(
+                sqyre_domain::GENERAL_PROGRAM.into()
+            )))
+            .is_empty())
+        );
         assert!(s
             .overlay
             .overlay_buttons
@@ -953,7 +916,7 @@ mod tests {
     }
 
     #[test]
-    fn rename_hotkey_tag_program_follows_name_and_nested_paths() {
+    fn program_rename_moves_hotkey_tags_and_nested_paths() {
         let mut s = UserSettings {
             runtime: RuntimePrefs {
                 hotkey_tag_filters: vec!["Old".into(), "Old/raid".into(), "keep".into()],
@@ -961,7 +924,11 @@ mod tests {
             },
             ..Default::default()
         };
-        assert!(s.rename_hotkey_tag_program("Old", "New"));
+        let rename = |old: &str, new: &str| EntityChange::Renamed {
+            target: EntityTarget::Program(old.into()),
+            new_name: new.into(),
+        };
+        assert_eq!(s.apply_entity_change(&rename("Old", "New")).len(), 2);
         assert_eq!(
             s.runtime.hotkey_tag_filters,
             vec![
@@ -970,7 +937,7 @@ mod tests {
                 "keep".to_string()
             ]
         );
-        assert!(!s.rename_hotkey_tag_program("New", "New"));
+        assert!(s.apply_entity_change(&rename("New", "New")).is_empty());
     }
 
     #[test]

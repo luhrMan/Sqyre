@@ -5,7 +5,7 @@ use super::{DataEditor, DataEditorCtx, EditorTab, PendingConfirm};
 use crate::editor_programs::is_editor_listed_program;
 use crate::icons::cache::IconCache;
 use crate::preview_tooltip::PreviewTooltipCache;
-use sqyre_domain::{Macro, ProgramEntityKind};
+use sqyre_domain::{EntityChange, EntityTarget, Macro, ProgramEntityKind};
 use sqyre_persist::{
     merge_fs_warning, CatalogView, Database, FsWarn, ProgramAtlas, ProgramCatalog, ProgramEntity,
     ProgramItem, ProgramMask, ProgramPoint, ProgramSearchArea, UserSettings,
@@ -125,6 +125,22 @@ fn save_process_icon_png(
         .ok_or(SaveProcessIconError::RgbaMismatch)?;
     img.save(&dest)
         .map_err(|e| SaveProcessIconError::Save(dest.display().to_string(), e.to_string()))
+}
+
+/// What follows a rename or delete outside the catalog.
+pub(crate) struct RefHolders<'a> {
+    pub(crate) macros: &'a mut [Macro],
+    pub(crate) settings: &'a mut UserSettings,
+    /// Set when settings changed and need saving.
+    pub(crate) settings_dirty: &'a mut bool,
+}
+
+/// Apply `change` to every macro and to settings; true when settings changed.
+fn follow_change(change: &EntityChange, macros: &mut [Macro], settings: &mut UserSettings) -> bool {
+    for m in macros.iter_mut() {
+        m.apply_entity_change(change);
+    }
+    !settings.apply_entity_change(change).is_empty()
 }
 
 fn created_message(kind: ProgramEntityKind) -> String {
@@ -377,11 +393,11 @@ impl DataEditor {
                             let _ = catalog.delete_program(&new_name);
                         }
                         catalog.rename_program(&old, &new_name).and_then(|fs_warn| {
-                            sqyre_domain::rename_tags_for_program(
-                                &mut self.drafts.tags,
-                                &old,
-                                &new_name,
-                            );
+                            let change = EntityChange::Renamed {
+                                target: EntityTarget::Program(old.clone()),
+                                new_name: new_name.clone(),
+                            };
+                            sqyre_domain::apply_tag_change(&mut self.drafts.tags, &change);
                             self.drafts.tags.retain(|tag| tag.trim() != new_name);
                             set_program_identity(
                                 catalog,
@@ -391,19 +407,10 @@ impl DataEditor {
                                 self.drafts.program.window_title.clone(),
                                 self.drafts.tags.clone(),
                             )?;
-                            for m in macros.iter_mut() {
-                                m.rename_program(&old, &new_name);
-                            }
-                            for btn in settings.overlay.overlay_buttons.iter_mut() {
-                                if btn.program == old {
-                                    btn.program = new_name.clone();
-                                }
-                            }
-                            let _ = settings.rename_overlay_point_program(&old, &new_name);
+                            follow_change(&change, macros, settings);
                             // Destructuring `&mut DataEditorCtx` reborrows this field once more.
                             let live_filters = &mut **hotkey_tag_filters;
-                            sqyre_domain::rename_tags_for_program(live_filters, &old, &new_name);
-                            let _ = settings.rename_hotkey_tag_program(&old, &new_name);
+                            sqyre_domain::apply_tag_change(live_filters, &change);
                             if settings.runtime.hotkey_tag_filters != *live_filters {
                                 settings.runtime.hotkey_tag_filters.clone_from(live_filters);
                             }
@@ -428,28 +435,23 @@ impl DataEditor {
                     })
                 }
             }
-            EditorTab::Entity(ProgramEntityKind::Item) => {
-                self.update_item(catalog, icons, macros, &new_name, overwrite)
-            }
-            EditorTab::Entity(ProgramEntityKind::Point) => self.update_point(
-                catalog,
-                macros,
-                settings,
-                &mut overlay_settings_dirty,
-                &new_name,
-                overwrite,
-            ),
-            EditorTab::Entity(ProgramEntityKind::SearchArea) => self.update_search_area(
-                catalog,
-                macros,
-                settings,
-                &mut overlay_settings_dirty,
-                &new_name,
-                overwrite,
-            ),
-            EditorTab::Entity(ProgramEntityKind::Mask) => self.update_mask(catalog, overwrite),
-            EditorTab::Entity(ProgramEntityKind::Atlas) => {
-                self.update_atlas(catalog, macros, &new_name, overwrite)
+            EditorTab::Entity(kind) => {
+                let mut refs = RefHolders {
+                    macros,
+                    settings,
+                    settings_dirty: &mut overlay_settings_dirty,
+                };
+                match kind {
+                    ProgramEntityKind::Item => {
+                        self.update_item(catalog, icons, &mut refs, &new_name, overwrite)
+                    }
+                    ProgramEntityKind::Point => self.update_point(catalog, &mut refs, overwrite),
+                    ProgramEntityKind::SearchArea => {
+                        self.update_search_area(catalog, &mut refs, overwrite)
+                    }
+                    ProgramEntityKind::Mask => self.update_mask(catalog, &mut refs, overwrite),
+                    ProgramEntityKind::Atlas => self.update_atlas(catalog, &mut refs, overwrite),
+                }
             }
             EditorTab::ScreenCap | EditorTab::MatchCheck | EditorTab::Overlay => Ok(None),
         };
@@ -490,7 +492,7 @@ impl DataEditor {
         &mut self,
         catalog: &mut ProgramCatalog,
         icons: &mut IconCache,
-        macros: &mut [Macro],
+        refs: &mut RefHolders<'_>,
         new_name: &str,
         overwrite: bool,
     ) -> Result<FsWarn, sqyre_persist::PersistError> {
@@ -500,43 +502,29 @@ impl DataEditor {
                 "grid and stack sizes must be whole numbers".into(),
             )
         })?;
-        self.save_entity(catalog, &prog, overwrite, item, |catalog, old| {
-            icons.invalidate_item(CatalogView::new(catalog), &prog, old);
-            icons.invalidate_item(CatalogView::new(catalog), &prog, new_name);
-            for m in macros.iter_mut() {
-                m.rename_program_entity(ProgramEntityKind::Item, &prog, old, new_name);
-            }
-        })
+        let old = self.nav.selected_entity.clone();
+        let fs_warn = self.save_entity(catalog, refs, &prog, overwrite, item)?;
+        for name in old.iter().map(String::as_str).chain([new_name]) {
+            icons.invalidate_item(CatalogView::new(catalog), &prog, name);
+        }
+        Ok(fs_warn)
     }
 
     pub(crate) fn update_point(
         &mut self,
         catalog: &mut ProgramCatalog,
-        macros: &mut [Macro],
-        settings: &mut UserSettings,
-        overlay_settings_dirty: &mut bool,
-        new_name: &str,
+        refs: &mut RefHolders<'_>,
         overwrite: bool,
     ) -> Result<FsWarn, sqyre_persist::PersistError> {
         let prog = self.selected_program_persist()?;
         let pt = self.drafts.point();
-        self.save_entity(catalog, &prog, overwrite, pt, |_, old| {
-            for m in macros.iter_mut() {
-                m.rename_program_entity(ProgramEntityKind::Point, &prog, old, new_name);
-            }
-            if settings.rename_overlay_point_entity(&prog, old, new_name) {
-                *overlay_settings_dirty = true;
-            }
-        })
+        self.save_entity(catalog, refs, &prog, overwrite, pt)
     }
 
     pub(crate) fn update_search_area(
         &mut self,
         catalog: &mut ProgramCatalog,
-        macros: &mut [Macro],
-        settings: &mut UserSettings,
-        overlay_settings_dirty: &mut bool,
-        new_name: &str,
+        refs: &mut RefHolders<'_>,
         overwrite: bool,
     ) -> Result<FsWarn, sqyre_persist::PersistError> {
         let prog = self.selected_program_persist()?;
@@ -545,33 +533,26 @@ impl DataEditor {
                 "grid rows and columns must be whole numbers".into(),
             )
         })?;
-        self.save_entity(catalog, &prog, overwrite, sa, |_, old| {
-            for m in macros.iter_mut() {
-                m.rename_program_entity(ProgramEntityKind::SearchArea, &prog, old, new_name);
-            }
-            if settings.rename_overlay_search_area_entity(&prog, old, new_name) {
-                *overlay_settings_dirty = true;
-            }
-        })
+        self.save_entity(catalog, refs, &prog, overwrite, sa)
     }
 
     pub(crate) fn update_mask(
         &mut self,
         catalog: &mut ProgramCatalog,
+        refs: &mut RefHolders<'_>,
         overwrite: bool,
     ) -> Result<FsWarn, sqyre_persist::PersistError> {
         let prog = self.selected_program_persist()?;
         let mask = self.drafts.mask().ok_or_else(|| {
             sqyre_persist::PersistError::Message("mask shape must be rectangle or circle".into())
         })?;
-        self.save_entity(catalog, &prog, overwrite, mask, |_, _| {})
+        self.save_entity(catalog, refs, &prog, overwrite, mask)
     }
 
     pub(crate) fn update_atlas(
         &mut self,
         catalog: &mut ProgramCatalog,
-        macros: &mut [Macro],
-        new_name: &str,
+        refs: &mut RefHolders<'_>,
         overwrite: bool,
     ) -> Result<FsWarn, sqyre_persist::PersistError> {
         let prog = self.selected_program_persist()?;
@@ -596,11 +577,7 @@ impl DataEditor {
             }
         }
         let atlas = self.drafts.atlas();
-        self.save_entity(catalog, &prog, overwrite, atlas, |_, old| {
-            for m in macros.iter_mut() {
-                m.rename_program_entity(ProgramEntityKind::Atlas, &prog, old, new_name);
-            }
-        })
+        self.save_entity(catalog, refs, &prog, overwrite, atlas)
     }
 
     /// Add a new entity to `prog`, named from the form or the kind's default and
@@ -618,17 +595,17 @@ impl DataEditor {
         Ok(())
     }
 
-    /// Store `entity` in `prog`. When the selected entity is
-    /// being renamed, `overwrite` first deletes an entity already holding the new
-    /// name, then the rename runs and `on_rename(catalog, old)` updates references
-    /// to it. Leaves the stored entity selected.
+    /// Store `entity` in `prog`. When the selected entity is being renamed,
+    /// `overwrite` first deletes an entity already holding the new name, then
+    /// the rename runs and macros and settings follow it. Leaves the stored
+    /// entity selected.
     fn save_entity<T: ProgramEntity>(
         &mut self,
         catalog: &mut ProgramCatalog,
+        refs: &mut RefHolders<'_>,
         prog: &str,
         overwrite: bool,
         entity: T,
-        on_rename: impl FnOnce(&ProgramCatalog, &str),
     ) -> Result<FsWarn, sqyre_persist::PersistError> {
         let new_name = entity.name().to_string();
         let mut fs_warn = None;
@@ -647,7 +624,11 @@ impl DataEditor {
                 &mut fs_warn,
                 catalog.rename_entity(T::KIND, prog, &old, &new_name)?,
             );
-            on_rename(catalog, &old);
+            let change = EntityChange::Renamed {
+                target: EntityTarget::of(T::KIND, prog, old),
+                new_name: new_name.clone(),
+            };
+            *refs.settings_dirty |= follow_change(&change, refs.macros, refs.settings);
             self.nav.selected_entity = Some(new_name.clone());
         }
         catalog.upsert_entity(prog, entity)?;
@@ -687,6 +668,7 @@ impl DataEditor {
             catalog,
             icons,
             settings,
+            hotkey_tag_filters,
             ..
         } = env;
         self.status_banner.clear();
@@ -718,7 +700,12 @@ impl DataEditor {
                     return;
                 };
                 catalog.delete_program(&name).inspect(|_| {
-                    if settings.remove_overlay_buttons_for_program(&name) {
+                    let change = EntityChange::Deleted(EntityTarget::Program(name.clone()));
+                    let live_filters = &mut **hotkey_tag_filters;
+                    if !sqyre_domain::apply_tag_change(live_filters, &change).is_empty() {
+                        self.jobs.hotkey_refresh = true;
+                    }
+                    if follow_change(&change, macros, settings) {
                         if let Some(id) = self.prompts.overlay_icon_picker_for.as_deref() {
                             if !settings.overlay.overlay_buttons.iter().any(|b| b.id == id) {
                                 self.prompts.overlay_icon_picker_for = None;
@@ -741,20 +728,11 @@ impl DataEditor {
                     return;
                 };
                 catalog.delete_entity(kind, &prog, &name).inspect(|_| {
-                    let overlay_refs_cleared = match tab {
-                        EditorTab::Entity(ProgramEntityKind::Item) => {
-                            icons.invalidate_item(CatalogView::new(catalog), &prog, &name);
-                            false
-                        }
-                        EditorTab::Entity(ProgramEntityKind::Point) => {
-                            settings.clear_overlay_point_refs(&prog, &name)
-                        }
-                        EditorTab::Entity(ProgramEntityKind::SearchArea) => {
-                            settings.clear_overlay_search_area_refs(&prog, &name)
-                        }
-                        _ => false,
-                    };
-                    if overlay_refs_cleared {
+                    if kind == ProgramEntityKind::Item {
+                        icons.invalidate_item(CatalogView::new(catalog), &prog, &name);
+                    }
+                    let change = EntityChange::Deleted(EntityTarget::of(kind, &prog, &name));
+                    if follow_change(&change, macros, settings) {
                         let _ = self.persist_overlay_settings(settings);
                     }
                     self.nav.selected_entity = None;
@@ -944,15 +922,12 @@ mod tests {
         );
         e.drafts.point.x = "7".into();
         e.drafts.point.y = "8".into();
-        e.update_point(
-            &mut cat,
-            &mut [],
-            &mut settings,
-            &mut overlay_dirty,
-            "Gate",
-            true,
-        )
-        .unwrap();
+        let mut refs = RefHolders {
+            macros: &mut [],
+            settings: &mut settings,
+            settings_dirty: &mut overlay_dirty,
+        };
+        e.update_point(&mut cat, &mut refs, true).unwrap();
         assert_eq!(point_names(&cat), ["Gate"]);
         let gate = &cat
             .get("Game")
@@ -973,7 +948,13 @@ mod tests {
             "Ring",
         );
         e.drafts.mask.shape = "circle".into();
-        e.update_mask(&mut cat, false).unwrap();
+        let (mut settings, mut dirty) = (UserSettings::default(), false);
+        let mut refs = RefHolders {
+            macros: &mut [],
+            settings: &mut settings,
+            settings_dirty: &mut dirty,
+        };
+        e.update_mask(&mut cat, &mut refs, false).unwrap();
         let ring = &cat.get("Game").unwrap().masks["Ring"];
         assert_eq!(ring.shape, sqyre_domain::MaskShape::Circle);
         assert_eq!(e.nav.selected_entity.as_deref(), Some("Ring"));
@@ -986,7 +967,7 @@ mod tests {
             "Other",
         );
         e.drafts.mask.shape = "circle".into();
-        assert!(e.update_mask(&mut cat, false).is_err());
+        assert!(e.update_mask(&mut cat, &mut refs, false).is_err());
         assert_eq!(e.nav.selected_entity.as_deref(), Some("Missing"));
     }
 
@@ -994,6 +975,16 @@ mod tests {
     fn with_env(
         cat: &mut ProgramCatalog,
         settings: &mut UserSettings,
+        f: impl FnOnce(&mut DataEditorCtx<'_>),
+    ) {
+        with_env_macros(cat, settings, &mut [], f);
+    }
+
+    /// [`with_env`] with `macros` as the macro library.
+    fn with_env_macros(
+        cat: &mut ProgramCatalog,
+        settings: &mut UserSettings,
+        macros: &mut [Macro],
         f: impl FnOnce(&mut DataEditorCtx<'_>),
     ) {
         let dir = tempfile::tempdir().unwrap();
@@ -1006,7 +997,7 @@ mod tests {
             f(&mut DataEditorCtx {
                 ctx: &ctx,
                 db: &mut db,
-                macros: &mut [],
+                macros,
                 catalog: cat,
                 icons: &mut icons,
                 screen_click: &bridge,
@@ -1031,19 +1022,36 @@ mod tests {
         let mut btn = OverlayButtonConfig::new("b1", "Game");
         btn.point = "Game~Spawn".into();
         settings.overlay.overlay_buttons.push(btn);
+        let mut macros = [Macro::new("Farm", 0, vec![])];
+        macros[0].root = sqyre_domain::root_loop(vec![sqyre_domain::Action::new(
+            sqyre_domain::ActionKind::Move {
+                point: sqyre_domain::CoordinateRef("Game~Spawn".into()),
+                smooth: false,
+                smooth_low: 0.0,
+                smooth_high: 0.0,
+                smooth_delay_ms: 0,
+            },
+        )]);
         let mut e = editor(
             EditorTab::Entity(ProgramEntityKind::Point),
             "Game",
             "Spawn",
             "Spawn",
         );
-        with_env(&mut cat, &mut settings, |env| {
+        with_env_macros(&mut cat, &mut settings, &mut macros, |env| {
             e.on_delete(env, &mut PreviewTooltipCache::default());
         });
         assert!(e.nav.selected_entity.is_none());
         assert!(e.drafts.name.is_empty());
         assert!(point_names(&cat).is_empty());
         assert!(settings.overlay.overlay_buttons[0].point.is_empty());
+        let mut points = Vec::new();
+        macros[0].root.walk(&mut |a| {
+            if let sqyre_domain::ActionKind::Move { point, .. } = &a.kind {
+                points.push(point.as_str().to_string());
+            }
+        });
+        assert_eq!(points, [""], "the deleted point is cleared from macros");
     }
 
     #[test]
