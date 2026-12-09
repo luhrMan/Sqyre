@@ -268,7 +268,7 @@ impl sqyre_ui::settings::Updater for UpdateManager {
     }
 }
 
-pub fn restart_app(instance_lock: &mut Option<crate::single_instance::InstanceLock>) {
+pub fn restart_app(instance_lock: &mut Option<crate::startup::single_instance::InstanceLock>) {
     // Release lock before the new process tries to acquire it.
     *instance_lock = None;
     if let Err(e) = sqyre_update::restart() {

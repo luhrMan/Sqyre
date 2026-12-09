@@ -4,7 +4,7 @@
 //! the last [`sqyre_ports::mark_site`] breadcrumb. [`sqyre_ports::LAST_SITE_FILE`]
 //! is always updated by `mark_site` (hard-abort breadcrumb). Continuous
 //! [`sqyre_ports::DIAG_LOG_FILE`] appends require `SQYRE_DIAG=1`.
-//! Memory samples (`mem.log`) require `SQYRE_MEM=1` — see [`crate::mem_diag`].
+//! Memory samples (`mem.log`) require `SQYRE_MEM=1` — see [`crate::startup::mem_diag`].
 
 use sqyre_ports::{
     disk_logging_enabled, note, read_last_site, set_log_dir, CRASH_LOG_FILE, DIAG_LOG_FILE,
@@ -31,7 +31,7 @@ pub fn install(dir: PathBuf) {
         ));
     }
 
-    crate::mem_diag::install();
+    crate::startup::mem_diag::install();
 
     let crash_path = dir.join(CRASH_LOG_FILE);
     let default_hook = panic::take_hook();

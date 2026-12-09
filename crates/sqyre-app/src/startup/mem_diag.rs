@@ -79,7 +79,7 @@ pub fn set_enabled(on: bool, interval_ms: i32) {
     }
 }
 
-/// Read env and announce. Call once from [`crate::diag::install`].
+/// Read env and announce. Call once from [`crate::startup::diag::install`].
 pub fn install() {
     let on = matches!(
         std::env::var("SQYRE_MEM").as_deref(),

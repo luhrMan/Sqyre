@@ -67,12 +67,12 @@ impl Host for AppHost {
         sqyre_ports::set_pipewire_suspend_on_idle(
             settings.runtime.suspend_screen_capture_when_idle,
         );
-        crate::mem_diag::set_enabled(
+        crate::startup::mem_diag::set_enabled(
             settings.runtime.memory_logging,
             settings.runtime.memory_logging_interval_ms,
         );
         #[cfg(target_os = "linux")]
-        crate::desktop_entry::set_autostart(settings.data.launch_on_login);
+        crate::startup::desktop_entry::set_autostart(settings.data.launch_on_login);
     }
 
     #[cfg(feature = "native-runtime")]

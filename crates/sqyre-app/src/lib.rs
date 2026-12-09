@@ -5,7 +5,6 @@ mod app_macro_ops;
 mod app_run;
 #[cfg(any(all(target_os = "android", feature = "native-runtime"), test))]
 mod app_shot;
-mod assets;
 mod macro_editor;
 mod status_line;
 use sqyre_ui::layout::{focus_nav, window_frame};
@@ -16,10 +15,6 @@ mod app_host;
 mod catalog;
 #[cfg(feature = "native-runtime")]
 mod click_fx;
-#[cfg(target_os = "linux")]
-mod desktop_entry;
-#[cfg(feature = "native-runtime")]
-mod diag;
 mod hotkey_chooser;
 #[cfg(feature = "native-runtime")]
 mod hotkey_focus_tags;
@@ -30,8 +25,6 @@ mod hotkey_wake;
 mod linux_focused_keys;
 #[cfg(feature = "native-runtime")]
 mod match_engine;
-#[cfg(feature = "native-runtime")]
-mod mem_diag;
 #[cfg(feature = "native-runtime")]
 mod native_capture;
 #[cfg(feature = "native-runtime")]
@@ -56,8 +49,6 @@ mod run_session;
 #[cfg(all(target_os = "android", feature = "native-runtime"))]
 mod screen_pick;
 
-mod single_instance;
-
 mod app_shell;
 mod tree_clipboard;
 mod ui_overlays;
@@ -66,6 +57,7 @@ mod ui_overlays;
 mod win_focused_keys;
 
 mod services;
+mod startup;
 mod workspace;
 
 use sqyre_ui::settings::SettingsUi;
@@ -137,8 +129,8 @@ fn native_options() -> eframe::NativeOptions {
             let mut builder = egui::ViewportBuilder::default()
                 .with_min_inner_size([100.0, 100.0])
                 .with_title(sqyre_ports::APP_NAME)
-                .with_app_id(assets::APP_ID)
-                .with_icon(assets::app_icon())
+                .with_app_id(startup::assets::APP_ID)
+                .with_icon(startup::assets::app_icon())
                 .with_decorations(saved_window.ui.window_decorations)
                 .with_resizable(true);
             builder = if saved_window.ui.window_width > 0.0 && saved_window.ui.window_height > 0.0 {
@@ -207,7 +199,7 @@ fn publish_x11_wm_class(window: Option<&std::sync::Arc<winit::window::Window>>) 
         RawWindowHandle::Xcb(h) => u64::from(h.window.get()),
         _ => return,
     };
-    sqyre_capture::set_wm_class(xid, assets::APP_ID);
+    sqyre_capture::set_wm_class(xid, startup::assets::APP_ID);
 }
 
 fn run_with(options: eframe::NativeOptions) -> eframe::Result<()> {
@@ -215,13 +207,13 @@ fn run_with(options: eframe::NativeOptions) -> eframe::Result<()> {
     #[cfg(feature = "native-runtime")]
     {
         crate::app_backends::tune_process_heap();
-        diag::install(sqyre_persist::sqyre_dir());
+        startup::diag::install(sqyre_persist::sqyre_dir());
     }
     sqyre_update::cleanup_stale_update();
     #[cfg(target_os = "linux")]
-    desktop_entry::install();
+    startup::desktop_entry::install();
     #[cfg(all(feature = "native-runtime", target_os = "linux"))]
-    sqyre_capture::linux::app_scope::enter_app_scope(assets::APP_ID);
+    sqyre_capture::linux::app_scope::enter_app_scope(startup::assets::APP_ID);
     // Before eframe starts GlobalShortcuts. The first portal method on the
     // shared connection freezes the app id the COSMIC permission dialog shows.
     #[cfg(all(
@@ -233,7 +225,7 @@ fn run_with(options: eframe::NativeOptions) -> eframe::Result<()> {
     #[cfg(all(feature = "native-runtime", target_os = "linux"))]
     install_x11_secondary_error_hook();
 
-    let instance_lock = match single_instance::try_acquire() {
+    let instance_lock = match startup::single_instance::try_acquire() {
         Ok(Some(lock)) => Some(lock),
         Ok(None) => {
             sqyre_ui::host::log::warn("Sqyre is already running");
@@ -249,7 +241,7 @@ fn run_with(options: eframe::NativeOptions) -> eframe::Result<()> {
     let launch = |options: eframe::NativeOptions| {
         let instance_lock = instance_lock.clone();
         eframe::run_native(
-            assets::APP_ID,
+            startup::assets::APP_ID,
             options,
             Box::new(move |cc| {
                 let mut app = SqyreApp::load();
@@ -430,7 +422,7 @@ pub(crate) struct NativeLifecycle {
     #[cfg(feature = "native-runtime")]
     pub(crate) permissions_intro: Option<permissions_intro::PermissionsIntro>,
     /// Process-wide single-instance lock (held for the app lifetime).
-    pub(crate) instance_lock: Option<single_instance::InstanceLock>,
+    pub(crate) instance_lock: Option<startup::single_instance::InstanceLock>,
     /// Android: a screen-reading run parked behind the consent modal.
     #[cfg(all(target_os = "android", feature = "native-runtime"))]
     pub(crate) pending_projection_run: Option<app_run::PendingProjectionRun>,
@@ -878,7 +870,7 @@ impl eframe::App for SqyreApp {
             }
         }
         #[cfg(feature = "native-runtime")]
-        crate::mem_diag::tick(ctx);
+        crate::startup::mem_diag::tick(ctx);
 
         self.tray.poll_commands(ctx, frame);
         // Runs while minimized: eframe skips `ui` for a hidden root viewport.

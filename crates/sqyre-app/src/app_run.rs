@@ -547,11 +547,11 @@ mod native_run {
                 }));
                 sqyre_ports::mark_site("run:worker:exec-done");
 
-                crate::mem_diag::sample("pre_clear");
+                crate::startup::mem_diag::sample("pre_clear");
                 sqyre_vision::clear_search_cache();
                 sqyre_ports::release_capture_frame_cache();
                 trim_process_heap();
-                crate::mem_diag::sample_with_action_log("post_run", &action_log);
+                crate::startup::mem_diag::sample_with_action_log("post_run", &action_log);
 
                 let msg = match result {
                     Ok(Ok(())) if stop_flag.is_stopped() => "Stopped.".into(),
