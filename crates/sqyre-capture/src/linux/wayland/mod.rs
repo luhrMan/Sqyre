@@ -2,12 +2,12 @@
 
 mod app_resolve;
 mod atspi_windows;
+mod clients;
 mod foreign_toplevel;
+pub(crate) mod grab;
 mod layer_shell;
 pub mod layer_surface;
-mod wayland_clients;
-pub(crate) mod wayland_grab;
-pub(crate) mod wayland_outline;
+pub(crate) mod outline;
 mod windows;
 
 #[cfg(feature = "portal-capture")]

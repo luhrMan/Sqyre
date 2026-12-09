@@ -1,8 +1,8 @@
 //! Linux window list / focus: Wayland (foreign-toplevel + AT-SPI) merged with X11.
 
-use super::{atspi_windows, foreign_toplevel, wayland_clients};
+use super::{atspi_windows, clients, foreign_toplevel};
+use crate::linux::x11::focus as x11_focus;
 use crate::window_match::{paths_equal, titles_equal};
-use crate::x11_focus;
 use crate::{CaptureError, WindowInfo};
 use sqyre_ports::{AutomationError, FocusedWindow, WindowFocuser};
 
@@ -107,7 +107,7 @@ pub(crate) fn activate_window(
     if let Ok(true) = atspi_windows::activate(path, title) {
         return Ok(());
     }
-    if let Ok(true) = wayland_clients::activate(path, title) {
+    if let Ok(true) = clients::activate(path, title) {
         return Ok(());
     }
     x11_focus::activate_window(path, title)
@@ -155,7 +155,7 @@ fn wayland_clients_list() -> Result<Vec<WindowInfo>, CaptureError> {
     if !crate::linux::LinuxSessionInfo::detect().has_wayland {
         return Ok(Vec::new());
     }
-    wayland_clients::list_windows()
+    clients::list_windows()
 }
 
 fn merge_window_lists(

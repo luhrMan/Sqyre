@@ -319,7 +319,7 @@ impl Drop for FrozenSelectionOverlay {
                     XFreeCursor(self.display, self.cursor);
                     self.cursor = 0;
                 }
-                crate::x11_secondary::unregister(self.display);
+                crate::linux::x11::secondary::unregister(self.display);
                 if exiting {
                     // Kernel reclaims the Display fd on process exit.
                     self.display = ptr::null_mut();
@@ -356,11 +356,11 @@ unsafe fn open_overlay(
                 "XOpenDisplay failed for snapshot overlay (need X11)".into(),
             ));
         }
-        crate::x11_secondary::register(display);
+        crate::linux::x11::secondary::register(display);
         match map_overlay(display, image, bounds) {
             Ok(overlay) => Ok(overlay),
             Err(e) => {
-                crate::x11_secondary::unregister(display);
+                crate::linux::x11::secondary::unregister(display);
                 XCloseDisplay(display);
                 Err(e)
             }
@@ -415,11 +415,11 @@ unsafe fn open_input_overlay(bounds: DesktopRect) -> Result<FrozenSelectionOverl
                 "XOpenDisplay failed for selection cover (need X11)".into(),
             ));
         }
-        crate::x11_secondary::register(display);
+        crate::linux::x11::secondary::register(display);
         match map_input_overlay(display, bounds) {
             Ok(overlay) => Ok(overlay),
             Err(e) => {
-                crate::x11_secondary::unregister(display);
+                crate::linux::x11::secondary::unregister(display);
                 XCloseDisplay(display);
                 Err(e)
             }
@@ -570,7 +570,7 @@ unsafe fn map_input_overlay(
         );
         let screen_w = x11::xlib::XDisplayWidth(display, screen);
         let screen_h = x11::xlib::XDisplayHeight(display, screen);
-        let cached_rects = crate::x11_capture::xinerama_monitor_rects_on(
+        let cached_rects = crate::linux::x11::capture::xinerama_monitor_rects_on(
             display,
             DesktopRect {
                 x: 0,
@@ -760,7 +760,7 @@ unsafe fn map_overlay(
         let gold_pixel = alloc_stroke_pixel(display, screen, visual);
         let screen_w = x11::xlib::XDisplayWidth(display, screen);
         let screen_h = x11::xlib::XDisplayHeight(display, screen);
-        let cached_rects = crate::x11_capture::xinerama_monitor_rects_on(
+        let cached_rects = crate::linux::x11::capture::xinerama_monitor_rects_on(
             display,
             DesktopRect {
                 x: 0,

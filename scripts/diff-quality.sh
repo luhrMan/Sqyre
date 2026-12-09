@@ -244,7 +244,7 @@ check_pair() {
 
 		if [[ "$path" == crates/sqyre-app/* || "$path" == crates/sqyre-executor/* ]]; then
 			flag_added "$path" "$old" "$new" \
-				'sqyre_capture::(linux::|win_|x11_|android_)|portal_pipewire|win_capture([^[:alnum:]_]|$)' \
+				'sqyre_capture::(linux::|win::|android::)|portal_pipewire|win::capture([^[:alnum:]_]|$)' \
 				'platform capture import'
 		fi
 		if [[ "$path" == crates/sqyre-domain/* || "$path" == crates/sqyre-ports/* ]]; then

@@ -13,7 +13,7 @@ The universal invariants live in [`crates/AGENTS.md`](../../../crates/AGENTS.md)
 
 ## Capture and diag decisions
 
-- UI/editor/executor capture goes through `ScreenCapturer`, `OsCapturer`, or shared capturer helpers—not `sqyre_capture::linux::*`, `win_capture`, or portal modules.
+- UI/editor/executor capture goes through `ScreenCapturer`, `OsCapturer`, or shared capturer helpers—not `sqyre_capture::linux::*` (including `linux::x11`), `win::capture`, or portal modules.
 - Use `sqyre_ports` for diagnostics. Do not add or deepen app→capture edges for logging alone; capture code may use the ports façade internally.
 - Legitimate app→capture wiring is limited to the native shell/session boundary or `native-runtime` code that must call OS capture entry points. Prefer shrinking that set.
 
@@ -45,7 +45,7 @@ Treat a multi-thousand-line file or a type imported by unrelated modules as a si
 ## Wrong-layer examples
 
 ```text
-❌ sqyre-app imports portal_pipewire / win_capture for a frame
+❌ sqyre-app imports portal_pipewire / win::capture for a frame
 ✅ sqyre-app uses ScreenCapturer / shared_capturer
 
 ❌ New UI module uses sqyre_capture::note and adds a capture dependency

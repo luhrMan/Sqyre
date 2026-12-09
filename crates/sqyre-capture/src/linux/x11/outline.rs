@@ -74,7 +74,7 @@ impl X11SelectionOutline {
                 x11::xlib::XDisplayWidth(display, screen),
                 x11::xlib::XDisplayHeight(display, screen),
             );
-            let cached_rects = crate::x11_capture::xinerama_monitor_rects_on(
+            let cached_rects = crate::linux::x11::capture::xinerama_monitor_rects_on(
                 display,
                 sqyre_ports::DesktopRect {
                     x: 0,
@@ -278,7 +278,7 @@ impl X11SelectionOutline {
             .root_size()
             .map(|(w, h)| sqyre_ports::DesktopRect { x: 0, y: 0, w, h })
             .unwrap_or_default();
-        crate::x11_capture::xinerama_monitor_rects_on(self.display, fallback)
+        crate::linux::x11::capture::xinerama_monitor_rects_on(self.display, fallback)
     }
 
     pub fn clear(&mut self) {
@@ -346,7 +346,7 @@ impl Drop for X11SelectionOutline {
             &format!(
                 "ms={} secondary={}",
                 t0.elapsed().as_millis(),
-                crate::x11_secondary::count()
+                crate::linux::x11::secondary::count()
             ),
         );
         sqyre_ports::mark_site("outline:drop:done");
@@ -388,13 +388,13 @@ pub(crate) fn open_x_display() -> Result<*mut Display, CaptureError> {
         if display.is_null() {
             sqyre_ports::note(&format!(
                 "outline: XOpenDisplay failed secondary={}",
-                crate::x11_secondary::count()
+                crate::linux::x11::secondary::count()
             ));
             return Err(CaptureError::Message(
                 "XOpenDisplay failed (need X11; check max clients / DISPLAY)".into(),
             ));
         }
-        crate::x11_secondary::register(display);
+        crate::linux::x11::secondary::register(display);
         Ok(display)
     }
 }
@@ -405,7 +405,7 @@ fn close_x_display(display: *mut Display) {
     }
     // SAFETY: `display` was opened and registered by `open_x_display`.
     unsafe {
-        crate::x11_secondary::unregister(display);
+        crate::linux::x11::secondary::unregister(display);
         XCloseDisplay(display);
     }
 }

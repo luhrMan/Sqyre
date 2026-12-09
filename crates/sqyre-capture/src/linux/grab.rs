@@ -1,10 +1,10 @@
 //! Linux selection grab: layer-shell when available, else X11.
 
 use crate::linux::session::LinuxSessionInfo;
+use crate::linux::wayland::grab::LayerSelectionGrab;
 use crate::linux::wayland::layer_shell_surface_works;
-use crate::linux::wayland::wayland_grab::LayerSelectionGrab;
+use crate::linux::x11::grab::X11SelectionGrab;
 use crate::selection_grab::GrabPoll;
-use crate::x11_grab::X11SelectionGrab;
 use crate::CaptureError;
 
 /// Fullscreen pointer-owning grab for screen-click recording.

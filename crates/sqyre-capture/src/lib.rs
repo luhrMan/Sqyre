@@ -1,7 +1,7 @@
 //! Screen capture in absolute virtual-desktop coordinates.
 
 #[cfg(target_os = "android")]
-mod android_capture;
+mod android;
 #[cfg(any(target_os = "linux", target_os = "windows"))]
 mod click_fx_host;
 mod error;
@@ -20,39 +20,11 @@ mod pixel_convert;
 mod selection_grab;
 #[macro_use]
 mod shared_run;
-#[cfg(target_os = "linux")]
-mod linux_grab;
-#[cfg(target_os = "linux")]
-mod linux_outline;
 mod stub;
 #[cfg(target_os = "windows")]
-mod win_capture;
-#[cfg(target_os = "windows")]
-mod win_focus;
-#[cfg(target_os = "windows")]
-mod win_grab;
-#[cfg(target_os = "windows")]
-mod win_outline;
-#[cfg(target_os = "windows")]
-mod win_point_markers;
+mod win;
 #[cfg(any(target_os = "linux", target_os = "windows"))]
 mod window_match;
-#[cfg(target_os = "linux")]
-mod x11_capture;
-#[cfg(target_os = "linux")]
-mod x11_errors;
-#[cfg(target_os = "linux")]
-mod x11_focus;
-#[cfg(target_os = "linux")]
-mod x11_grab;
-#[cfg(target_os = "linux")]
-mod x11_outline;
-#[cfg(target_os = "linux")]
-mod x11_point_markers;
-#[cfg(target_os = "linux")]
-mod x11_secondary;
-#[cfg(target_os = "linux")]
-mod x11_snapshot_overlay;
 
 mod ports_bridge;
 
@@ -77,13 +49,13 @@ pub use selection_grab::GrabPoll;
 pub use stub::NullCapturer;
 
 #[cfg(target_os = "windows")]
-pub use win_capture::{
+pub use win::capture::{
     reset_shared_capturer, shared_capturer, shared_capturer_if_ready, shared_capturer_is_opening,
     shared_capturer_open_superseded, OsCapturer, SharedRunCapturer,
 };
 
 #[cfg(target_os = "android")]
-pub use android_capture::{
+pub use android::{
     reset_shared_capturer, shared_capturer, shared_capturer_if_ready, shared_capturer_is_opening,
     shared_capturer_open_superseded, OsCapturer, OsWindowFocuser, SharedRunCapturer,
 };
@@ -103,48 +75,48 @@ pub use linux::wayland::{
 };
 
 #[cfg(target_os = "windows")]
-pub use win_focus::OsWindowFocuser;
+pub use win::focus::OsWindowFocuser;
 
 #[cfg(any(target_os = "linux", target_os = "windows"))]
 pub use click_fx_host::ClickFxHost;
 
 #[cfg(target_os = "linux")]
-pub use linux_outline::SelectionOutline;
+pub use linux::outline::SelectionOutline;
 #[cfg(target_os = "linux")]
-pub use x11_outline::x11_root_pointer;
+pub use linux::x11::outline::x11_root_pointer;
 #[cfg(target_os = "linux")]
-pub use x11_point_markers::PointMarkerOverlay;
+pub use linux::x11::point_markers::PointMarkerOverlay;
 
 #[cfg(target_os = "windows")]
-pub use win_outline::SelectionOutline;
+pub use win::outline::SelectionOutline;
 #[cfg(target_os = "windows")]
-pub use win_point_markers::PointMarkerOverlay;
+pub use win::point_markers::PointMarkerOverlay;
 
 #[cfg(target_os = "linux")]
-pub use linux_grab::SelectionGrab;
+pub use linux::grab::SelectionGrab;
 
 #[cfg(target_os = "linux")]
-pub use x11_snapshot_overlay::{FrozenFrame, FrozenSelectionOverlay};
+pub use linux::x11::snapshot_overlay::{FrozenFrame, FrozenSelectionOverlay};
 
 #[cfg(target_os = "windows")]
-pub use win_grab::SelectionGrab;
+pub use win::grab::SelectionGrab;
 
 /// True if `display` is a Sqyre secondary X11 connection (for winit error hooks).
 #[cfg(target_os = "linux")]
 pub fn owns_secondary_x_display(display: *mut std::ffi::c_void) -> bool {
-    x11_secondary::owns(display)
+    linux::x11::secondary::owns(display)
 }
 
 /// Register a Sqyre-owned X11 `Display*` so winit's error hook does not poison it.
 #[cfg(target_os = "linux")]
 pub fn register_secondary_x_display(display: *mut std::ffi::c_void) {
-    x11_secondary::register(display.cast());
+    linux::x11::secondary::register(display.cast());
 }
 
 /// Unregister after `XCloseDisplay`.
 #[cfg(target_os = "linux")]
 pub fn unregister_secondary_x_display(display: *mut std::ffi::c_void) {
-    x11_secondary::unregister(display.cast());
+    linux::x11::secondary::unregister(display.cast());
 }
 
 #[cfg(not(any(target_os = "linux", target_os = "windows")))]
@@ -234,7 +206,7 @@ pub const PROCESS_ICON_TARGET_PX: u32 = 48;
 /// Other platforms: always `None`.
 #[cfg(target_os = "linux")]
 pub fn process_icon(process_path: &str, window_title: &str) -> Option<ProcessIcon> {
-    if let Some(icon) = x11_focus::process_icon(process_path, window_title) {
+    if let Some(icon) = linux::x11::focus::process_icon(process_path, window_title) {
         return Some(icon);
     }
     let path = process_path.trim();
@@ -247,12 +219,12 @@ pub fn process_icon(process_path: &str, window_title: &str) -> Option<ProcessIco
 
 #[cfg(target_os = "windows")]
 pub fn process_icon(process_path: &str, window_title: &str) -> Option<ProcessIcon> {
-    win_focus::process_icon(process_path, window_title)
+    win::focus::process_icon(process_path, window_title)
 }
 
 #[cfg(target_os = "android")]
 pub fn process_icon(process_path: &str, _window_title: &str) -> Option<ProcessIcon> {
-    android_capture::process_icon(process_path)
+    android::process_icon(process_path)
 }
 
 #[cfg(not(any(target_os = "linux", target_os = "windows", target_os = "android")))]
@@ -277,7 +249,7 @@ fn physical_monitor_rects() -> Vec<sqyre_ports::DesktopRect> {
             }
         }
     }
-    let rects = crate::x11_capture::query_x11_monitor_rects();
+    let rects = crate::linux::x11::capture::query_x11_monitor_rects();
     *CACHE.lock().unwrap_or_else(|e| e.into_inner()) = Some((Instant::now(), rects.clone()));
     rects
 }
@@ -325,11 +297,11 @@ pub(crate) fn with_primary_monitor_first(
 fn query_os_primary_rect() -> Option<sqyre_ports::DesktopRect> {
     #[cfg(target_os = "linux")]
     {
-        crate::x11_capture::query_x11_primary_rect()
+        crate::linux::x11::capture::query_x11_primary_rect()
     }
     #[cfg(target_os = "windows")]
     {
-        crate::win_capture::query_windows_primary_rect()
+        crate::win::capture::query_windows_primary_rect()
     }
     #[cfg(not(any(target_os = "linux", target_os = "windows")))]
     {
@@ -659,11 +631,11 @@ fn kick_portal_reopen() {}
 pub fn main_monitor_scale() -> Option<f32> {
     #[cfg(target_os = "linux")]
     {
-        x11_capture::primary_monitor_scale()
+        linux::x11::capture::primary_monitor_scale()
     }
     #[cfg(target_os = "windows")]
     {
-        win_capture::primary_monitor_scale()
+        win::capture::primary_monitor_scale()
     }
     #[cfg(not(any(target_os = "linux", target_os = "windows")))]
     {
@@ -676,7 +648,7 @@ pub fn main_monitor_scale() -> Option<f32> {
 pub fn enable_per_monitor_dpi_v2() {
     #[cfg(target_os = "windows")]
     {
-        win_capture::enable_per_monitor_dpi_v2();
+        win::capture::enable_per_monitor_dpi_v2();
     }
 }
 
@@ -720,12 +692,12 @@ pub fn list_open_windows() -> Result<Vec<WindowInfo>, CaptureError> {
 
 #[cfg(target_os = "windows")]
 pub fn list_open_windows() -> Result<Vec<WindowInfo>, CaptureError> {
-    win_focus::list_open_windows()
+    win::focus::list_open_windows()
 }
 
 #[cfg(target_os = "android")]
 pub fn list_open_windows() -> Result<Vec<WindowInfo>, CaptureError> {
-    android_capture::list_open_windows()
+    android::list_open_windows()
 }
 
 #[cfg(not(any(target_os = "linux", target_os = "windows", target_os = "android")))]
@@ -741,12 +713,12 @@ pub fn get_active_window() -> Result<Option<WindowInfo>, CaptureError> {
 
 #[cfg(target_os = "windows")]
 pub fn get_active_window() -> Result<Option<WindowInfo>, CaptureError> {
-    win_focus::get_active_window()
+    win::focus::get_active_window()
 }
 
 #[cfg(target_os = "android")]
 pub fn get_active_window() -> Result<Option<WindowInfo>, CaptureError> {
-    android_capture::get_active_window()
+    android::get_active_window()
 }
 
 #[cfg(not(any(target_os = "linux", target_os = "windows", target_os = "android")))]
@@ -757,7 +729,7 @@ pub fn get_active_window() -> Result<Option<WindowInfo>, CaptureError> {
 /// X11: hide overlay tool windows from Alt-Tab / taskbar (no-op elsewhere).
 #[cfg(target_os = "linux")]
 pub fn skip_taskbar_for_overlay_windows() -> Result<(), CaptureError> {
-    x11_focus::skip_taskbar_for_overlay_windows()
+    linux::x11::focus::skip_taskbar_for_overlay_windows()
 }
 
 #[cfg(not(target_os = "linux"))]
@@ -770,13 +742,13 @@ pub fn skip_taskbar_for_overlay_windows() -> Result<(), CaptureError> {
 /// Needed because eframe/glow strips `transparent` when creating deferred viewports.
 #[cfg(target_os = "windows")]
 pub fn enable_overlay_window_transparency() -> Result<(), CaptureError> {
-    win_focus::enable_overlay_window_transparency()
+    win::focus::enable_overlay_window_transparency()
 }
 
 /// Linux X11: clear opaque window backings on overlay XWayland surfaces.
 #[cfg(target_os = "linux")]
 pub fn enable_overlay_window_transparency() -> Result<(), CaptureError> {
-    x11_focus::enable_overlay_window_transparency()
+    linux::x11::focus::enable_overlay_window_transparency()
 }
 
 #[cfg(not(any(target_os = "windows", target_os = "linux")))]
@@ -786,7 +758,7 @@ pub fn enable_overlay_window_transparency() -> Result<(), CaptureError> {
 
 /// Stable WM title used by floating macro-overlay viewports.
 #[cfg(target_os = "linux")]
-pub use x11_focus::{set_wm_class, OVERLAY_TIP_WM_TITLE, OVERLAY_WM_TITLE};
+pub use linux::x11::focus::{set_wm_class, OVERLAY_TIP_WM_TITLE, OVERLAY_WM_TITLE};
 
 #[cfg(not(target_os = "linux"))]
 pub const OVERLAY_WM_TITLE: &str = "sqyre-overlay";

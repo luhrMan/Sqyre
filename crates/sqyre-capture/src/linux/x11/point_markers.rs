@@ -18,8 +18,10 @@ use x11::xlib::{
     XWindowChanges, CWX, CWY,
 };
 
+use crate::linux::x11::outline::{
+    alloc_stroke_pixel, drain_x_events, open_x_display, schedule_x_close,
+};
 use crate::outline_geometry::{marker_window, sample_marker_points};
-use crate::x11_outline::{alloc_stroke_pixel, drain_x_events, open_x_display, schedule_x_close};
 use crate::CaptureError;
 
 /// `ShapeInput` from `X11/extensions/shapeconst.h` — empty region = click-through.

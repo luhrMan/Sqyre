@@ -2,8 +2,8 @@
 
 use crate::linux::session::LinuxSessionInfo;
 use crate::linux::wayland::layer_shell_surface_works;
-use crate::linux::wayland::wayland_outline::LayerSelectionOutline;
-use crate::x11_outline::X11SelectionOutline;
+use crate::linux::wayland::outline::LayerSelectionOutline;
+use crate::linux::x11::outline::X11SelectionOutline;
 use crate::CaptureError;
 use sqyre_ports::DesktopRect;
 

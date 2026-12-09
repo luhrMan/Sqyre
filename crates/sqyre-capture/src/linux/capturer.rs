@@ -2,7 +2,7 @@
 
 use crate::error::CaptureError;
 use crate::linux::session::{LinuxCaptureBackend, LinuxSessionInfo};
-use crate::x11_capture::X11Capturer;
+use crate::linux::x11::capture::X11Capturer;
 use image::RgbaImage;
 use sqyre_ports::{DesktopRect, RgbCapture};
 use std::time::Duration;

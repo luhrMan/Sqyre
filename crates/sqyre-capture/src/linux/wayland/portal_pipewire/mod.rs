@@ -875,8 +875,8 @@ fn log_fresh_ok(started: Instant, pulses: u32, min_gen: u64, region_after: u64, 
 
 fn is_sqyre_managed_window(w: &crate::WindowInfo) -> bool {
     let title = w.title.trim();
-    if title == crate::x11_focus::OVERLAY_WM_TITLE
-        || title == crate::x11_focus::OVERLAY_TIP_WM_TITLE
+    if title == crate::linux::x11::focus::OVERLAY_WM_TITLE
+        || title == crate::linux::x11::focus::OVERLAY_TIP_WM_TITLE
     {
         return true;
     }

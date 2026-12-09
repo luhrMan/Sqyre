@@ -524,7 +524,7 @@ async fn finish_pipewire_setup(
             &super::compositor_kick::snapshot_output_geoms(),
         );
     }
-    let x11_layout = crate::x11_capture::query_x11_monitor_rects();
+    let x11_layout = crate::linux::x11::capture::query_x11_monitor_rects();
     let monitor_rects = shared_monitor_rects(&mut streams, &x11_layout);
     cap_log(
         "PORTAL",

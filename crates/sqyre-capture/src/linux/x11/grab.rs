@@ -49,7 +49,7 @@ impl X11SelectionGrab {
                     "XOpenDisplay failed for selection grab (need X11)".into(),
                 ));
             }
-            crate::x11_secondary::register(display);
+            crate::linux::x11::secondary::register(display);
             let screen = XDefaultScreen(display);
             let root = XDefaultRootWindow(display);
             let width = XDisplayWidth(display, screen).max(1) as c_uint;
@@ -71,7 +71,7 @@ impl X11SelectionGrab {
                 &mut attrs,
             );
             if window == 0 {
-                crate::x11_secondary::unregister(display);
+                crate::linux::x11::secondary::unregister(display);
                 x11::xlib::XCloseDisplay(display);
                 return Err(CaptureError::Message(
                     "XCreateWindow failed for selection grab".into(),
@@ -211,7 +211,7 @@ impl Drop for X11SelectionGrab {
                 self.cursor = 0;
             }
             if !self.display.is_null() {
-                crate::x11_secondary::unregister(self.display);
+                crate::linux::x11::secondary::unregister(self.display);
                 x11::xlib::XCloseDisplay(self.display);
                 self.display = ptr::null_mut();
             }

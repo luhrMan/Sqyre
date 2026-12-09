@@ -1,8 +1,8 @@
 //! Linux X11 absolute virtual-desktop capture.
 
 use crate::error::CaptureError;
+use crate::linux::x11::errors::with_capture_error_handler;
 use crate::pixel_convert::{zpixmap_to_rgb, zpixmap_to_rgba};
-use crate::x11_errors::with_capture_error_handler;
 use image::RgbaImage;
 use parking_lot::Mutex;
 use sqyre_ports::{DesktopRect, RgbCapture};
@@ -46,7 +46,7 @@ impl X11Capturer {
             if display.is_null() {
                 return Err(CaptureError::OpenDisplay);
             }
-            crate::x11_secondary::register(display);
+            crate::linux::x11::secondary::register(display);
             let screen = x11::xlib::XDefaultScreen(display);
             let root = XDefaultRootWindow(display);
             let width = XDisplayWidth(display, screen);

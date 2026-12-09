@@ -83,7 +83,7 @@ where
             if display.is_null() {
                 return Err(CaptureError::OpenDisplay);
             }
-            crate::x11_secondary::register(display);
+            crate::linux::x11::secondary::register(display);
             *guard = Some(SharedFocusDisplay { display });
         }
     }

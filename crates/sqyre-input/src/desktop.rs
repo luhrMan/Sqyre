@@ -389,7 +389,7 @@ mod win_cursor {
     }
 
     fn restore_foreground(hwnd: HWND) {
-        // SAFETY: same AttachThreadInput pattern as unlock / win_focus.
+        // SAFETY: same AttachThreadInput pattern as unlock / sqyre-capture win::focus.
         unsafe {
             let foreground = GetForegroundWindow();
             if foreground == hwnd {

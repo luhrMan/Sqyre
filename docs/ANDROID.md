@@ -39,7 +39,7 @@ Multi-monitor desktops, global hooks (`rdev`, evdev, Win32 low-level hooks), X11
 ```
 executor (unchanged)
   AutomationBackend  → sqyre_input::OsAutomation      (crates/sqyre-input/src/android.rs)
-  ScreenCapturer     → sqyre_capture::OsCapturer      (crates/sqyre-capture/src/android_capture.rs)
+  ScreenCapturer     → sqyre_capture::OsCapturer      (crates/sqyre-capture/src/android.rs)
   WindowFocuser      → sqyre_capture::OsWindowFocuser (same file)
   OcrEngine          → existing OcrsEngine
 

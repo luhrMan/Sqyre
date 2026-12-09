@@ -1,6 +1,6 @@
 //! Cross-platform outline geometry helpers shared by the X11/Windows selection outlines.
 //!
-//! Pure logic only — OS window creation/positioning stays in `x11_outline` / `win_outline`.
+//! Pure logic only — OS window creation/positioning stays in `linux::x11::outline` / `win::outline`.
 
 use crate::OutlineRect;
 

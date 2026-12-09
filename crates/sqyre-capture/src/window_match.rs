@@ -1,7 +1,7 @@
 //! Cross-platform window matching helpers shared by the X11/Windows focus backends.
 //!
 //! Pure logic only — OS FFI (enumerating windows, reading titles/PIDs/icons) stays in
-//! `x11_focus` / `win_focus`.
+//! `linux::x11::focus` / `win::focus`.
 
 use crate::ProcessIcon;
 
