@@ -174,6 +174,23 @@ impl ProgramAtlas {
 
 impl ProgramCatalog {
     /// Insert or replace `entity` under its name in `program`.
+    /// Store a new `T` in `program`, built by `build` from `preferred` (or
+    /// "New <Kind>" when blank) made unique with a counter. Returns its name.
+    pub fn create_entity<T: ProgramEntity>(
+        &mut self,
+        program: &str,
+        preferred: &str,
+        build: impl FnOnce(String) -> T,
+    ) -> Result<String> {
+        let base = match preferred.trim() {
+            "" => format!("New {}", T::KIND.title()),
+            name => name.to_string(),
+        };
+        let name = sqyre_validate::unique_name(&base, |n| self.has_entity(T::KIND, program, n));
+        self.upsert_entity(program, build(name.clone()))?;
+        Ok(name)
+    }
+
     pub fn upsert_entity<T: ProgramEntity>(&mut self, program: &str, mut entity: T) -> Result<()> {
         validate_fs_entity_name(entity.name().trim())?;
         entity.normalize();
@@ -182,8 +199,6 @@ impl ProgramCatalog {
         Ok(())
     }
 
-    /// Whether `program` holds a `kind` entity called `name` (in the current
-    /// resolution bucket for per-resolution kinds).
     /// `program`'s `T` called `name`, from the listing for `res`
     /// ([`ProgramEntity::listed`]).
     pub fn entity<T: ProgramEntity>(
@@ -203,6 +218,8 @@ impl ProgramCatalog {
         })
     }
 
+    /// Whether `program` holds a `kind` entity called `name` (in the current
+    /// resolution bucket for per-resolution kinds).
     pub fn has_entity(&self, kind: ProgramEntityKind, program: &str, name: &str) -> bool {
         let res = self.default_resolution_key();
         let Some(p) = self.get(program) else {
@@ -376,6 +393,23 @@ fn remove_image_file(path: &std::path::Path, label: &str) -> FsWarn {
 mod tests {
     use super::*;
     use sqyre_domain::ScalarValue;
+
+    #[test]
+    fn create_entity_names_blank_new_and_counts_past_collisions() {
+        let mut cat = ProgramCatalog::default();
+        cat.create_program("Game").unwrap();
+        let first = cat.create_entity("Game", " ", ProgramItem::named).unwrap();
+        let second = cat.create_entity("Game", "", ProgramItem::named).unwrap();
+        let chosen = cat
+            .create_entity("Game", "Potion", ProgramItem::named)
+            .unwrap();
+        assert_eq!(
+            (first.as_str(), second.as_str()),
+            ("New Item", "New Item 2")
+        );
+        assert_eq!(chosen, "Potion");
+        assert!(cat.has_entity(ProgramEntityKind::Item, "Game", "New Item 2"));
+    }
 
     #[test]
     fn named_search_area_is_a_usable_unit_area() {

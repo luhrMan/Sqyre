@@ -306,7 +306,7 @@ impl MacroEditor<'_> {
             .iter()
             .map(|m| m.name.clone())
             .collect();
-        m.name = sqyre_validate::unique_macro_name(&m.name, &existing);
+        m.name = sqyre_validate::unique_name(&m.name, |n| existing.iter().any(|e| e == n));
         let name = m.name.clone();
         self.save_or_restore(op, |ws| {
             ws.macros.push(m);

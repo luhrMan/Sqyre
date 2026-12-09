@@ -1,12 +1,12 @@
 //! Programs tab "Add running": one Program per process with an open window,
 //! or one per window title when several windows share a Wine/Proton runtime.
 
-use super::helpers::unique_name;
 use super::persist::{persist_running_program_icon, play_ui_add_sound};
 use super::{DataEditor, DataEditorCtx};
 use crate::editor_programs::is_editor_listed_program;
 use sqyre_persist::ProgramCatalog;
 use sqyre_ports::{ProcessIcon, WindowInfo};
+use sqyre_validate::unique_name;
 use sqyre_validate::FS_FORBIDDEN_FILENAME_CHARS;
 use std::collections::HashSet;
 use std::sync::mpsc::{self, TryRecvError};

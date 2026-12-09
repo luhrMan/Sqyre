@@ -30,19 +30,6 @@ pub(crate) fn parse_i32(s: &str) -> Option<i32> {
     s.trim().parse().ok()
 }
 
-pub(crate) fn unique_name(base: &str, exists: impl Fn(&str) -> bool) -> String {
-    if !exists(base) {
-        return base.to_string();
-    }
-    for i in 2..10_000 {
-        let candidate = format!("{base} {i}");
-        if !exists(&candidate) {
-            return candidate;
-        }
-    }
-    format!("{base} {}", uuid_simple())
-}
-
 /// Sorted unique tags across items in a program.
 pub(crate) fn collect_program_item_tags(catalog: CatalogView<'_>, program: &str) -> Vec<String> {
     crate::macro_page::meta::unique_sorted(
@@ -56,14 +43,6 @@ pub(crate) fn collect_program_item_tags(catalog: CatalogView<'_>, program: &str)
             })
             .unwrap_or_default(),
     )
-}
-
-pub(crate) fn uuid_simple() -> String {
-    let n = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_millis())
-        .unwrap_or(0);
-    format!("{n}")
 }
 
 /// Parse a form coordinate as a literal number suitable for live preview capture.
@@ -217,16 +196,6 @@ mod tests {
     use super::*;
     use sqyre_domain::ScalarValue;
     use sqyre_persist::{CatalogView, ProgramCatalog, ProgramItem};
-
-    #[test]
-    fn unique_name_appends_suffix() {
-        assert_eq!(unique_name("Item", |_| false), "Item");
-        assert_eq!(unique_name("Item", |n| n == "Item"), "Item 2");
-        assert_eq!(
-            unique_name("Item", |n| n == "Item" || n == "Item 2"),
-            "Item 3"
-        );
-    }
 
     #[test]
     fn parse_scalar_kinds() {

@@ -37,18 +37,15 @@ fn check_bounded(field: Bounded, action: ActionType, value: impl Into<f64>) -> R
 
 pub type Result<T> = std::result::Result<T, ValidateError>;
 
-/// `base`, or `base 2`, `base 3`, … — the first name not in `existing`.
-pub fn unique_macro_name(base: &str, existing: &[String]) -> String {
-    if !existing.iter().any(|n| n == base) {
+/// `base`, or `base 2`, `base 3`, … — the first name `exists` rejects.
+pub fn unique_name(base: &str, exists: impl Fn(&str) -> bool) -> String {
+    if !exists(base) {
         return base.to_string();
     }
-    for i in 2.. {
-        let candidate = format!("{base} {i}");
-        if !existing.iter().any(|n| n == &candidate) {
-            return candidate;
-        }
-    }
-    unreachable!()
+    (2..)
+        .map(|i| format!("{base} {i}"))
+        .find(|candidate| !exists(candidate))
+        .unwrap_or_default()
 }
 
 /// Characters illegal in Windows filenames. Linux forbids `/` and NUL (included here /
@@ -927,6 +924,16 @@ pub fn validate_macro(macro_: &Macro) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn unique_name_appends_the_first_free_counter() {
+        assert_eq!(unique_name("Item", |_| false), "Item");
+        assert_eq!(unique_name("Item", |n| n == "Item"), "Item 2");
+        assert_eq!(
+            unique_name("Item", |n| n == "Item" || n == "Item 2"),
+            "Item 3"
+        );
+    }
 
     /// Blank action of `t` with `set` applied to its kind.
     fn blank_with(t: ActionType, set: impl FnOnce(&mut ActionKind)) -> Action {

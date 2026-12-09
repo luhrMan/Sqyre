@@ -688,14 +688,4 @@ root:
             .to_string();
         assert!(err.contains("single macro"), "{err}");
     }
-
-    #[test]
-    fn unique_name_increments() {
-        assert_eq!(sqyre_validate::unique_macro_name("A", &[]), "A");
-        assert_eq!(sqyre_validate::unique_macro_name("A", &["A".into()]), "A 2");
-        assert_eq!(
-            sqyre_validate::unique_macro_name("A", &["A".into(), "A 2".into()]),
-            "A 3"
-        );
-    }
 }

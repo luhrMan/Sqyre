@@ -33,7 +33,7 @@ pub(crate) enum ScreenCapNameError {
     InvalidName(String, #[source] sqyre_validate::ValidateError),
 }
 
-use super::helpers::{parse_i32, unique_name};
+use super::helpers::parse_i32;
 use super::{DataEditor, DataEditorCtx, EditorTab, PendingConfirm};
 use crate::data_editor::preview::{
     fit_panel, fit_thumbnail, pixel_size_text, variant_display_label, variant_name_from_path,
@@ -45,6 +45,7 @@ use egui;
 use sqyre_domain::{CoordinateRef, Macro, PROGRAM_DELIMITER};
 use sqyre_persist::ProgramItem;
 use sqyre_persist::{screen_cap_path, CatalogView, ProgramCatalog, UserSettings};
+use sqyre_validate::unique_name;
 use sqyre_validate::{validate_entity_name, validate_item_grid_fields};
 
 use std::path::PathBuf;

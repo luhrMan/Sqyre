@@ -1,6 +1,6 @@
 //! Create / update / delete / persist catalog entities.
 
-use super::helpers::{new_overlay_button_id, unique_name};
+use super::helpers::new_overlay_button_id;
 use super::{DataEditor, DataEditorCtx, EditorTab, PendingConfirm};
 use crate::editor_programs::is_editor_listed_program;
 use crate::icons::cache::IconCache;
@@ -127,14 +127,6 @@ fn save_process_icon_png(
         .map_err(|e| SaveProcessIconError::Save(dest.display().to_string(), e.to_string()))
 }
 
-fn new_entity_name(form_name: &str, default_base: &str, exists: impl Fn(&str) -> bool) -> String {
-    let base = match form_name.trim() {
-        "" => default_base,
-        name => name,
-    };
-    unique_name(base, exists)
-}
-
 fn created_message(kind: ProgramEntityKind) -> String {
     format!("Created {}.", kind.noun())
 }
@@ -169,9 +161,11 @@ impl DataEditor {
                         "That name is reserved for recording.".into(),
                     ))
                 } else {
-                    let name = new_entity_name(&self.drafts.name, "New Program", |n| {
-                        catalog.get(n).is_some()
-                    });
+                    let base = match requested {
+                        "" => "New Program",
+                        name => name,
+                    };
+                    let name = sqyre_validate::unique_name(base, |n| catalog.get(n).is_some());
                     match catalog.create_program(&name) {
                         Ok(()) => {
                             self.nav.selected_program = Some(name.clone());
@@ -618,12 +612,7 @@ impl DataEditor {
         prog: &str,
         build: impl FnOnce(String) -> T,
     ) -> Result<(), sqyre_persist::PersistError> {
-        let name = new_entity_name(
-            &self.drafts.name,
-            &format!("New {}", T::KIND.title()),
-            |n| catalog.has_entity(T::KIND, prog, n),
-        );
-        catalog.upsert_entity(prog, build(name.clone()))?;
+        let name = catalog.create_entity(prog, &self.drafts.name, build)?;
         self.nav.selected_entity = Some(name);
         self.load_form(CatalogView::new(catalog), settings);
         Ok(())
@@ -859,19 +848,6 @@ mod tests {
         assert!(msg.starts_with("Saved."), "{msg}");
         assert!(msg.contains("Warning: icons dir locked"), "{msg}");
         assert!(is_err);
-    }
-
-    #[test]
-    fn new_entity_name_defaults_and_uniquifies() {
-        // Blank form name falls back to the kind default.
-        assert_eq!(new_entity_name("", "Item", |_| false), "Item");
-        // Non-blank form name wins over the default.
-        assert_eq!(new_entity_name(" Potion ", "Item", |_| false), "Potion");
-        // Collisions append a counter.
-        assert_eq!(
-            new_entity_name("", "Item", |n| n == "Item" || n == "Item 2"),
-            "Item 3"
-        );
     }
 
     #[test]

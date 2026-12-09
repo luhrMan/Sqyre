@@ -202,7 +202,7 @@ pub fn prepare_macro_yaml(raw: &str) -> Result<Macro, MacroYamlError> {
 /// Like [`prepare_macro_yaml`] but uniquifies `name` against `existing`.
 pub fn prepare_import_macro_yaml(raw: &str, existing: &[String]) -> Result<Macro, MacroYamlError> {
     let mut macro_ = prepare_macro_yaml(raw)?;
-    macro_.name = sqyre_validate::unique_macro_name(&macro_.name, existing);
+    macro_.name = sqyre_validate::unique_name(&macro_.name, |n| existing.iter().any(|e| e == n));
     Ok(macro_)
 }
 
