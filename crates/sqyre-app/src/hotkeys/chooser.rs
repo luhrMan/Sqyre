@@ -1,25 +1,20 @@
 //! Near-cursor menu when multiple macros share a hotkey chord.
 
 use crate::app::SqyreApp;
-use eframe::egui::{self, Pos2, Vec2};
+use eframe::egui;
 use sqyre_hotkeys::{HotkeyTrigger, MacroHotkeyBinding};
+use sqyre_ui::hotkey_chooser::ChooserMenu;
 use std::collections::{BTreeMap, HashSet};
 use std::sync::atomic::Ordering;
 
-const MENU_OFFSET: Vec2 = Vec2::new(12.0, 12.0);
-
 #[derive(Debug, Clone)]
 pub(crate) struct HotkeyChooserState {
-    pub names: Vec<String>,
     /// Chord being chosen; repeat fires of it are dropped while the menu is open.
     pub chord: ChordKey,
-    pub chord_label: String,
-    /// Screen position in egui points, captured once when the menu opens.
-    pub anchor: Pos2,
+    /// Rows, title and placement (painted by egui unless `native`).
+    pub menu: ChooserMenu,
     /// True when the native X11 host owns the menu (no egui viewport).
     pub native: bool,
-    /// Keyboard highlight index.
-    pub selected: usize,
 }
 
 /// Macros sharing one chord: `(normalized chord, trigger, macro names)`.
@@ -102,36 +97,6 @@ pub(crate) fn partition_pending(
     (groups, direct)
 }
 
-/// Desktop cursor in physical pixels, when available.
-fn desktop_cursor_physical() -> Option<(i32, i32)> {
-    #[cfg(feature = "native-runtime")]
-    {
-        sqyre_ports::desktop_cursor_position()
-    }
-    #[cfg(not(feature = "native-runtime"))]
-    {
-        None
-    }
-}
-
-/// egui viewport `with_position` uses logical points (`physical / pixels_per_point`).
-fn cursor_screen_points(ctx: &egui::Context) -> Pos2 {
-    let ppp = ctx.pixels_per_point().max(0.01);
-    if let Some((x, y)) = desktop_cursor_physical() {
-        return Pos2::new(x as f32 / ppp, y as f32 / ppp) + MENU_OFFSET;
-    }
-    // Last resort: egui pointer is already in points, but window-local — map to
-    // screen via the root viewport outer rect when known.
-    let local = ctx
-        .pointer_latest_pos()
-        .or_else(|| ctx.input(|i| i.pointer.hover_pos()))
-        .unwrap_or(Pos2::new(80.0, 80.0));
-    if let Some(outer) = ctx.input(|i| i.viewport().outer_rect) {
-        return Pos2::new(outer.min.x + local.x, outer.min.y + local.y) + MENU_OFFSET;
-    }
-    local + MENU_OFFSET
-}
-
 impl SqyreApp {
     pub(crate) fn open_hotkey_chooser(
         &mut self,
@@ -139,9 +104,7 @@ impl SqyreApp {
         chord: ChordKey,
         ctx: &egui::Context,
     ) {
-        let chord_label = chord.0.replace('+', " + ");
-        let size = sqyre_ui::hotkey_chooser::chooser_size(ctx, &names, &chord_label);
-        let anchor = clamp_to_monitor(ctx, cursor_screen_points(ctx), size.x, size.y);
+        let menu = ChooserMenu::near_cursor(ctx, names, chord.0.replace('+', " + "));
 
         #[cfg(all(
             feature = "native-runtime",
@@ -149,8 +112,10 @@ impl SqyreApp {
             target_os = "linux"
         ))]
         let native = {
+            use sqyre_ui::hotkey_chooser::{chooser_title, MENU_OFFSET};
             let ppp = ctx.pixels_per_point().max(0.01);
-            let phys = desktop_cursor_physical().unwrap_or_else(|| {
+            let anchor = menu.anchor();
+            let phys = sqyre_ports::desktop_cursor_position().unwrap_or_else(|| {
                 (
                     (anchor.x * ppp).round() as i32,
                     (anchor.y * ppp).round() as i32,
@@ -160,16 +125,11 @@ impl SqyreApp {
                 phys.0 + (MENU_OFFSET.x * ppp).round() as i32,
                 phys.1 + (MENU_OFFSET.y * ppp).round() as i32,
             );
-            let title = if chord_label.is_empty() {
-                "Choose macro".to_string()
-            } else {
-                format!("Hotkey: {chord_label}")
-            };
             self.overlay.macro_overlay.show_hotkey_chooser(
                 ctx,
                 &self.hotkey.pending_hotkey_macros,
-                title,
-                names.clone(),
+                chooser_title(&menu.chord_label),
+                menu.names.clone(),
                 phys.0,
                 phys.1,
             )
@@ -182,12 +142,9 @@ impl SqyreApp {
         let native = false;
 
         self.hotkey.hotkey_chooser = Some(HotkeyChooserState {
-            names,
             chord,
-            chord_label,
-            anchor,
+            menu,
             native,
-            selected: 0,
         });
         ctx.request_repaint();
     }
@@ -299,28 +256,12 @@ impl SqyreApp {
         if chooser.native {
             return None;
         }
-        let out = sqyre_ui::hotkey_chooser::show_chooser(
-            ctx,
-            &chooser.names,
-            &chooser.chord_label,
-            chooser.anchor,
-            &mut chooser.selected,
-        );
+        let out = chooser.menu.show(ctx);
         if out.picked.is_some() || out.dismissed {
             self.hotkey.hotkey_chooser = None;
         }
         out.picked
     }
-}
-
-fn clamp_to_monitor(ctx: &egui::Context, pos: Pos2, w: f32, h: f32) -> Pos2 {
-    let Some(size) = ctx.input(|i| i.viewport().monitor_size) else {
-        return pos;
-    };
-    Pos2::new(
-        pos.x.clamp(0.0, (size.x - w).max(0.0)),
-        pos.y.clamp(0.0, (size.y - h).max(0.0)),
-    )
 }
 
 #[cfg(test)]

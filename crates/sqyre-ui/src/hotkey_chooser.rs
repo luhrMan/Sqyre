@@ -1,7 +1,11 @@
 //! Near-cursor menu when several macros share a hotkey chord: an always-on-top
-//! viewport listing them. The host owns the chooser state and starts the pick.
+//! viewport listing them. The host keeps a [`ChooserMenu`] while it is open and
+//! starts the pick it reports.
 
 use egui::{Pos2, Vec2, ViewportBuilder, ViewportId};
+
+/// Gap between the desktop cursor and the menu's top-left (points).
+pub const MENU_OFFSET: Vec2 = Vec2::new(12.0, 12.0);
 
 const CHOOSER_ID: &str = "sqyre_hotkey_chooser";
 const MIN_W: f32 = 180.0;
@@ -15,8 +19,92 @@ fn chooser_pad(ctx: &egui::Context) -> egui::Vec2 {
     egui::vec2(f32::from(m.left), f32::from(m.top))
 }
 
+/// Menu title for a chord label (`"ctrl + f1"`); generic when there is none.
+pub fn chooser_title(chord_label: &str) -> String {
+    if chord_label.is_empty() {
+        "Choose macro".to_string()
+    } else {
+        format!("Hotkey: {chord_label}")
+    }
+}
+
+/// An open egui chooser: its rows, title, screen position and keyboard
+/// highlight. Hosts drop it once [`ChooserMenu::show`] reports a pick or dismiss.
+#[derive(Debug, Clone)]
+pub struct ChooserMenu {
+    /// Macro names offered, in the order shown.
+    pub names: Vec<String>,
+    /// Chord being chosen, spaced for display (`"ctrl + f1"`).
+    pub chord_label: String,
+    /// Screen position in points, fixed when the menu opens.
+    anchor: Pos2,
+    /// Keyboard highlight index.
+    selected: usize,
+}
+
+impl ChooserMenu {
+    /// Place a menu just below-right of the desktop cursor, kept on the monitor.
+    pub fn near_cursor(ctx: &egui::Context, names: Vec<String>, chord_label: String) -> Self {
+        let size = chooser_size(ctx, &names, &chord_label);
+        let monitor = ctx.input(|i| i.viewport().monitor_size);
+        let anchor = clamp_to_monitor(cursor_screen_points(ctx), size, monitor);
+        Self {
+            names,
+            chord_label,
+            anchor,
+            selected: 0,
+        }
+    }
+
+    /// Screen position in points.
+    pub fn anchor(&self) -> Pos2 {
+        self.anchor
+    }
+
+    /// Paint the menu viewport for this frame.
+    pub fn show(&mut self, ctx: &egui::Context) -> ChooserOut {
+        show_chooser(
+            ctx,
+            &self.names,
+            &self.chord_label,
+            self.anchor,
+            &mut self.selected,
+        )
+    }
+}
+
+/// Desktop cursor in screen points plus [`MENU_OFFSET`]. egui viewport
+/// `with_position` takes logical points (`physical / pixels_per_point`).
+fn cursor_screen_points(ctx: &egui::Context) -> Pos2 {
+    let ppp = ctx.pixels_per_point().max(0.01);
+    if let Some((x, y)) = sqyre_ports::desktop_cursor_position() {
+        return Pos2::new(x as f32 / ppp, y as f32 / ppp) + MENU_OFFSET;
+    }
+    // Last resort: egui pointer is already in points, but window-local — map to
+    // screen via the root viewport outer rect when known.
+    let local = ctx
+        .pointer_latest_pos()
+        .or_else(|| ctx.input(|i| i.pointer.hover_pos()))
+        .unwrap_or(Pos2::new(80.0, 80.0));
+    if let Some(outer) = ctx.input(|i| i.viewport().outer_rect) {
+        return Pos2::new(outer.min.x + local.x, outer.min.y + local.y) + MENU_OFFSET;
+    }
+    local + MENU_OFFSET
+}
+
+/// Keep a `size` menu at `pos` inside a monitor of `monitor` points.
+fn clamp_to_monitor(pos: Pos2, size: Vec2, monitor: Option<Vec2>) -> Pos2 {
+    let Some(monitor) = monitor else {
+        return pos;
+    };
+    Pos2::new(
+        pos.x.clamp(0.0, (monitor.x - size.x).max(0.0)),
+        pos.y.clamp(0.0, (monitor.y - size.y).max(0.0)),
+    )
+}
+
 /// Viewport size for these rows and title.
-pub fn chooser_size(ctx: &egui::Context, names: &[String], chord_label: &str) -> Vec2 {
+fn chooser_size(ctx: &egui::Context, names: &[String], chord_label: &str) -> Vec2 {
     let row_count = names.len().max(1) as f32;
     let pad = chooser_pad(ctx);
     let height = pad.y * 2.0 + TITLE_H + row_count * 18.0 + 4.0;
@@ -39,8 +127,8 @@ pub struct ChooserOut {
 }
 
 /// Paint the chooser viewport at `anchor` (screen points). `selected` is the
-/// keyboard highlight, kept by the host across frames.
-pub fn show_chooser(
+/// keyboard highlight, kept across frames.
+fn show_chooser(
     ctx: &egui::Context,
     names: &[String],
     chord_label: &str,
@@ -91,11 +179,7 @@ fn paint_chooser_body(
         *dismiss = true;
         return;
     }
-    ui.label(crate::text::caption(if chord_label.is_empty() {
-        "Choose macro".to_string()
-    } else {
-        format!("Hotkey: {chord_label}")
-    }));
+    ui.label(crate::text::caption(chooser_title(chord_label)));
     let rows: Vec<crate::layout::ListRow<usize>> = names
         .iter()
         .enumerate()
@@ -127,6 +211,20 @@ fn paint_chooser_body(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn menu_near_the_monitor_edge_stays_on_screen() {
+        let size = egui::vec2(200.0, 100.0);
+        let monitor = Some(egui::vec2(1920.0, 1080.0));
+        let pos = clamp_to_monitor(Pos2::new(1900.0, 1070.0), size, monitor);
+        assert_eq!(pos, Pos2::new(1720.0, 980.0));
+        let inside = Pos2::new(300.0, 200.0);
+        assert_eq!(clamp_to_monitor(inside, size, monitor), inside);
+        assert_eq!(
+            clamp_to_monitor(Pos2::new(5000.0, 5000.0), size, None),
+            Pos2::new(5000.0, 5000.0)
+        );
+    }
 
     #[test]
     fn clicking_a_chooser_row_picks_that_macro() {
