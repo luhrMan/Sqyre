@@ -1105,65 +1105,69 @@ Game:
 
     #[test]
     fn has_entity_tracks_every_kind_through_rename_and_delete() {
-        let mut cat = ProgramCatalog::default();
-        cat.create_program("Alpha").unwrap();
-        cat.upsert_entity(
-            "Alpha",
-            ProgramItem {
-                name: "a".into(),
-                ..Default::default()
-            },
-        )
-        .unwrap();
-        cat.upsert_entity(
-            "Alpha",
-            ProgramPoint {
-                name: "a".into(),
-                ..Default::default()
-            },
-        )
-        .unwrap();
-        cat.upsert_entity(
-            "Alpha",
-            ProgramSearchArea {
-                name: "a".into(),
-                ..Default::default()
-            },
-        )
-        .unwrap();
-        cat.upsert_entity(
-            "Alpha",
-            ProgramMask {
-                name: "a".into(),
-                ..Default::default()
-            },
-        )
-        .unwrap();
-        cat.upsert_entity(
-            "Alpha",
-            ProgramAtlas {
-                name: "a".into(),
-                ..Default::default()
-            },
-        )
-        .unwrap();
-        for kind in ProgramEntityKind::ALL {
-            assert!(cat.has_entity(kind, "Alpha", "a"), "{kind}");
-            assert_eq!(
-                cat.rename_entity(kind, "Alpha", "a", " b ").unwrap(),
-                None,
-                "{kind}"
-            );
-            assert!(!cat.has_entity(kind, "Alpha", "a"), "{kind}");
-            assert!(cat.has_entity(kind, "Alpha", "b"), "{kind}");
-            assert_eq!(
-                cat.delete_entity(kind, "Alpha", "b").unwrap(),
-                None,
-                "{kind}"
-            );
-            assert!(!cat.has_entity(kind, "Alpha", "b"), "{kind}");
-        }
-        assert!(!cat.has_entity(ProgramEntityKind::Item, "NoProg", "a"));
+        // Item and mask follow-ups touch `images/`; keep them in a temp data dir.
+        let dir = tempfile::tempdir().unwrap();
+        crate::paths::with_sqyre_dir_override(dir.path().to_path_buf(), || {
+            let mut cat = ProgramCatalog::default();
+            cat.create_program("Alpha").unwrap();
+            cat.upsert_entity(
+                "Alpha",
+                ProgramItem {
+                    name: "a".into(),
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+            cat.upsert_entity(
+                "Alpha",
+                ProgramPoint {
+                    name: "a".into(),
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+            cat.upsert_entity(
+                "Alpha",
+                ProgramSearchArea {
+                    name: "a".into(),
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+            cat.upsert_entity(
+                "Alpha",
+                ProgramMask {
+                    name: "a".into(),
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+            cat.upsert_entity(
+                "Alpha",
+                ProgramAtlas {
+                    name: "a".into(),
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+            for kind in ProgramEntityKind::ALL {
+                assert!(cat.has_entity(kind, "Alpha", "a"), "{kind}");
+                assert_eq!(
+                    cat.rename_entity(kind, "Alpha", "a", " b ").unwrap(),
+                    None,
+                    "{kind}"
+                );
+                assert!(!cat.has_entity(kind, "Alpha", "a"), "{kind}");
+                assert!(cat.has_entity(kind, "Alpha", "b"), "{kind}");
+                assert_eq!(
+                    cat.delete_entity(kind, "Alpha", "b").unwrap(),
+                    None,
+                    "{kind}"
+                );
+                assert!(!cat.has_entity(kind, "Alpha", "b"), "{kind}");
+            }
+            assert!(!cat.has_entity(ProgramEntityKind::Item, "NoProg", "a"));
+        });
     }
 
     #[test]
