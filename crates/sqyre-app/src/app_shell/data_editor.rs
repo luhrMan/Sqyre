@@ -39,7 +39,7 @@ impl ShellPage<SqyreApp> for DataEditorShell {
             })),
         }
     }
-    fn right(&self, _app: &SqyreApp) -> PanelSlots<'static, SqyreApp> {
+    fn right(&self) -> PanelSlots<'static, SqyreApp> {
         right_panel()
     }
     fn center(&self, ui: &mut egui::Ui, app: &mut SqyreApp) -> PageExit {

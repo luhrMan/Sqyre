@@ -253,7 +253,7 @@ pub fn show_panels(app: &mut crate::SqyreApp, ui: &mut egui::Ui) {
             left: page.left(),
             right: match picker {
                 Some(host) => picker_panel::right_panel(host),
-                None => page.right(app),
+                None => page.right(),
             },
         },
     );

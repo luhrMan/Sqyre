@@ -33,7 +33,7 @@ impl ShellPage<SqyreApp> for MacroPageShell {
             add_bottom: Some(Box::new(|ui, app| paint_view_tabs(app, ui))),
         }
     }
-    fn right(&self, _app: &SqyreApp) -> PanelSlots<'static, SqyreApp> {
+    fn right(&self) -> PanelSlots<'static, SqyreApp> {
         right_panel()
     }
     fn center(&self, ui: &mut egui::Ui, app: &mut SqyreApp) -> PageExit {

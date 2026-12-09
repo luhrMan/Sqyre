@@ -251,7 +251,7 @@ pub trait ShellPage<A> {
     /// this page's views (none when the page has one view).
     fn left(&self) -> PanelSlots<'static, A>;
     /// Right panel; every page keeps one (empty until the page fills it).
-    fn right(&self, _app: &A) -> PanelSlots<'static, A> {
+    fn right(&self) -> PanelSlots<'static, A> {
         PanelSlots::middle(|_, _| {})
     }
     /// Center surface; [`PageExit::Back`] leaves the page.
