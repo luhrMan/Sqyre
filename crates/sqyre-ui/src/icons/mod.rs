@@ -36,6 +36,18 @@ pub(crate) const ATLAS: &str = regular::GLOBE;
 pub(crate) const OVERLAY: &str = regular::CURSOR_CLICK;
 /// Macro (run-macro target, macro pickers).
 pub(crate) const MACRO: &str = regular::MAGIC_WAND;
+/// The glyph for a program entity kind.
+pub(crate) fn entity_kind(kind: sqyre_domain::ProgramEntityKind) -> &'static str {
+    use sqyre_domain::ProgramEntityKind as K;
+    match kind {
+        K::Item => ITEM,
+        K::Point => POINT,
+        K::SearchArea => SEARCH_AREA,
+        K::Mask => MASK,
+        K::Atlas => ATLAS,
+    }
+}
+
 /// Browse affordance when a field has **no** kind glyph (Settings Choose, …).
 /// Catalog ref rows use the kind glyph itself via `entity_pick_button` — do not
 /// twin [`POINT`] / [`SEARCH_AREA`] / … with this trailing icon.

@@ -3,6 +3,7 @@
 
 use crate::app::SqyreApp;
 use eframe::egui;
+use sqyre_domain::ProgramEntityKind;
 use sqyre_overlay::{HubAction, HUB_FAN_ANIM_SECS};
 use sqyre_persist::QUICK_ACCESS_HUB_ID;
 use sqyre_ui::data_editor::EditorTab;
@@ -96,8 +97,12 @@ impl SqyreApp {
 
     pub(crate) fn dispatch_quick_access(&mut self, action: HubAction, ctx: &egui::Context) {
         match action {
-            HubAction::NewPoint => self.quick_access_new_entity(EditorTab::Points, ctx),
-            HubAction::NewSearchArea => self.quick_access_new_entity(EditorTab::SearchAreas, ctx),
+            HubAction::NewPoint => {
+                self.quick_access_new_entity(EditorTab::Entity(ProgramEntityKind::Point), ctx)
+            }
+            HubAction::NewSearchArea => {
+                self.quick_access_new_entity(EditorTab::Entity(ProgramEntityKind::SearchArea), ctx)
+            }
             HubAction::ScreenCap => self.quick_access_screen_cap(),
             HubAction::ToggleWindow => self.quick_access_toggle_window(ctx),
         }

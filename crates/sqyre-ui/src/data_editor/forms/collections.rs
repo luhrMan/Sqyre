@@ -7,6 +7,7 @@ use super::*;
 use crate::data_editor::form_fields::AtlasMember;
 use crate::data_editor::preview::{AtlasMemberMenuAction, AtlasPreviewMember};
 use crate::widgets::FieldLabel;
+use sqyre_domain::ProgramEntityKind;
 use sqyre_domain::{AtlasMemberId, AtlasMemberKind};
 use sqyre_persist::{CatalogView, UserSettings};
 
@@ -182,8 +183,8 @@ impl DataEditor {
                     return;
                 };
                 let tab = match kind {
-                    AtlasMemberKind::SearchArea => EditorTab::SearchAreas,
-                    AtlasMemberKind::Point => EditorTab::Points,
+                    AtlasMemberKind::SearchArea => EditorTab::Entity(ProgramEntityKind::SearchArea),
+                    AtlasMemberKind::Point => EditorTab::Entity(ProgramEntityKind::Point),
                 };
                 self.switch_tab(tab, catalog, settings);
                 self.select_entity(&prog, name, catalog, settings);
@@ -387,7 +388,7 @@ mod tests {
             )
             .unwrap();
         let mut editor = DataEditor::default();
-        editor.nav.tab = EditorTab::Atlases;
+        editor.nav.tab = EditorTab::Entity(ProgramEntityKind::Atlas);
         editor.nav.selected_program = Some("Game".into());
         editor.nav.selected_entity = Some("Inv".into());
         editor.drafts.atlas.members = vec![AtlasMember {
@@ -507,7 +508,10 @@ mod tests {
         harness.get_by_label("Edit").click_accesskit();
         harness.run();
         let editor = &harness.state().editor;
-        assert_eq!(editor.nav.tab, EditorTab::SearchAreas);
+        assert_eq!(
+            editor.nav.tab,
+            EditorTab::Entity(ProgramEntityKind::SearchArea)
+        );
         assert_eq!(editor.nav.selected_program.as_deref(), Some("Game"));
         assert_eq!(editor.nav.selected_entity.as_deref(), Some("Bag"));
     }

@@ -6,6 +6,7 @@ use super::tabs::{EditorTab, SearchScope};
 use super::{DataEditor, DataEditorCtx};
 use crate::icons::cache::IconCache;
 use egui;
+use sqyre_domain::ProgramEntityKind;
 use sqyre_persist::{CatalogView, ProgramCatalog, UserSettings};
 
 impl DataEditor {
@@ -144,7 +145,10 @@ impl DataEditor {
         icons: &mut IconCache,
         settings: &mut UserSettings,
     ) {
-        if !matches!(self.nav.tab, EditorTab::Items | EditorTab::MatchCheck) {
+        if !matches!(
+            self.nav.tab,
+            EditorTab::Entity(ProgramEntityKind::Item) | EditorTab::MatchCheck
+        ) {
             return;
         }
         use sqyre_domain::CatalogItemSort as Sort;

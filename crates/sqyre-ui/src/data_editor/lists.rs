@@ -28,7 +28,10 @@ impl DataEditor {
             return;
         }
         let tab = self.nav.tab;
-        if !matches!(tab, EditorTab::Items | EditorTab::MatchCheck) {
+        if !matches!(
+            tab,
+            EditorTab::Entity(ProgramEntityKind::Item) | EditorTab::MatchCheck
+        ) {
             crate::layout::expand_collapse_all_button(ui, list_id(tab));
             return;
         }
@@ -56,7 +59,7 @@ impl DataEditor {
         match self.nav.tab {
             // The program list in the left panel is the Programs tab's list.
             EditorTab::Programs => {}
-            EditorTab::Items | EditorTab::MatchCheck => {
+            EditorTab::Entity(ProgramEntityKind::Item) | EditorTab::MatchCheck => {
                 self.draw_items_grid(ui, catalog, icons, settings);
             }
             _ => self.draw_entity_list(ui, catalog, icons, previews, settings),
@@ -102,7 +105,7 @@ impl DataEditor {
             };
             // Match Check reuses the items grid read-only.
             let menu: Option<&mut crate::pickers::IconCellMenu<'_>> =
-                if matches!(self.nav.tab, EditorTab::Items) {
+                if matches!(self.nav.tab, EditorTab::Entity(ProgramEntityKind::Item)) {
                     Some(&mut item_menu)
                 } else {
                     None
@@ -261,10 +264,10 @@ impl DataEditor {
                     }
                 }
             }
-            EditorTab::Points
-            | EditorTab::SearchAreas
-            | EditorTab::Masks
-            | EditorTab::Atlases
+            EditorTab::Entity(ProgramEntityKind::Point)
+            | EditorTab::Entity(ProgramEntityKind::SearchArea)
+            | EditorTab::Entity(ProgramEntityKind::Mask)
+            | EditorTab::Entity(ProgramEntityKind::Atlas)
             | EditorTab::ScreenCap => {
                 for prog in self.grouped_program_list(catalog, grouped) {
                     let entities = self.entity_names(catalog, &prog);
@@ -281,7 +284,9 @@ impl DataEditor {
                     }
                 }
             }
-            EditorTab::Programs | EditorTab::Items | EditorTab::MatchCheck => {
+            EditorTab::Programs
+            | EditorTab::Entity(ProgramEntityKind::Item)
+            | EditorTab::MatchCheck => {
                 unreachable!("programs list in the left panel; items use the icon grid")
             }
         }
@@ -296,8 +301,10 @@ impl DataEditor {
             _ => None,
         };
         let kind = match tab {
-            EditorTab::Points => Some(PreviewKind::Point),
-            EditorTab::SearchAreas | EditorTab::ScreenCap => Some(PreviewKind::SearchArea),
+            EditorTab::Entity(ProgramEntityKind::Point) => Some(PreviewKind::Point),
+            EditorTab::Entity(ProgramEntityKind::SearchArea) | EditorTab::ScreenCap => {
+                Some(PreviewKind::SearchArea)
+            }
             _ => None,
         };
         let scroll = std::mem::take(&mut self.nav.scroll_entities_to_selection);
@@ -336,7 +343,7 @@ impl DataEditor {
                 .row_hover(|ui, resp, (prog, ent)| {
                     if let Some(kind) = kind {
                         previews.show_for_entity(ui, resp, catalog, prog, ent, kind);
-                    } else if tab == EditorTab::Masks {
+                    } else if tab == EditorTab::Entity(ProgramEntityKind::Mask) {
                         show_file_hover(
                             ui,
                             resp,
@@ -470,7 +477,11 @@ impl DataEditor {
     /// Open Coordinates → Points with a filled entity (docs screenshots).
     pub fn open_points_for_tests(&mut self, program: &str, point: &str, catalog: CatalogView<'_>) {
         let settings = UserSettings::default();
-        self.switch_tab(EditorTab::Points, catalog, &settings);
+        self.switch_tab(
+            EditorTab::Entity(ProgramEntityKind::Point),
+            catalog,
+            &settings,
+        );
         self.select_entity(program, point, catalog, &settings);
     }
 
@@ -529,20 +540,17 @@ enum RowAction {
 
 /// One list (and one open / closed group state) per tab.
 fn list_id(tab: EditorTab) -> egui::Id {
-    egui::Id::new(("data_editor_list", tab_collapse_key(tab)))
+    egui::Id::new(("data_editor_list", tab))
 }
 
 /// Plural for the empty state.
 fn tab_noun(tab: EditorTab) -> &'static str {
     match tab {
         EditorTab::Programs => "programs",
-        EditorTab::Items | EditorTab::MatchCheck => "items",
         EditorTab::Overlay => "overlay buttons",
-        EditorTab::Points => "points",
-        EditorTab::SearchAreas => "search areas",
-        EditorTab::Masks => "masks",
-        EditorTab::Atlases => "atlases",
         EditorTab::ScreenCap => "captures",
+        EditorTab::Entity(kind) => kind.plural(),
+        EditorTab::MatchCheck => ProgramEntityKind::Item.plural(),
     }
 }
 
@@ -566,32 +574,13 @@ fn paint_overlay_list_thumb(ui: &mut egui::Ui, btn: &OverlayButtonConfig, row_h:
     let _ = crate::icons::overlay::style_preview_button(ui, icon, thumb, &style);
 }
 
-fn tab_collapse_key(tab: EditorTab) -> &'static str {
-    match tab {
-        EditorTab::Programs => "programs",
-        EditorTab::Items => "items",
-        EditorTab::MatchCheck => "match_check",
-        EditorTab::Points => "points",
-        EditorTab::SearchAreas => "search_areas",
-        EditorTab::Masks => "masks",
-        EditorTab::Atlases => "atlases",
-        EditorTab::ScreenCap => "screencap",
-        EditorTab::Overlay => "overlay",
-    }
-}
-
 fn compute_entity_names(catalog: CatalogView<'_>, tab: EditorTab, program: &str) -> Vec<String> {
     let Some(p) = catalog.get(program) else {
         return Vec::new();
     };
     let res = catalog.resolution_key();
-    let kind = match tab {
-        EditorTab::Items | EditorTab::MatchCheck => ProgramEntityKind::Item,
-        EditorTab::Points => ProgramEntityKind::Point,
-        EditorTab::SearchAreas | EditorTab::ScreenCap => ProgramEntityKind::SearchArea,
-        EditorTab::Masks => ProgramEntityKind::Mask,
-        EditorTab::Atlases => ProgramEntityKind::Atlas,
-        EditorTab::Programs | EditorTab::Overlay => return Vec::new(),
+    let Some(kind) = tab.listed_kind() else {
+        return Vec::new();
     };
     let mut keys: Vec<(String, String)> = program_entities(p, res, kind)
         .into_iter()
@@ -643,7 +632,7 @@ mod tests {
         }
         let ed = DataEditor {
             nav: EditorNav {
-                tab: EditorTab::Points,
+                tab: EditorTab::Entity(ProgramEntityKind::Point),
                 search_scope: scope,
                 selected_program: Some("Game".into()),
                 ..Default::default()
@@ -718,25 +707,6 @@ mod tests {
     }
 
     #[test]
-    fn tab_collapse_key_unique_per_tab() {
-        let keys: std::collections::HashSet<&'static str> = [
-            EditorTab::Programs,
-            EditorTab::Items,
-            EditorTab::MatchCheck,
-            EditorTab::Points,
-            EditorTab::SearchAreas,
-            EditorTab::Masks,
-            EditorTab::Atlases,
-            EditorTab::ScreenCap,
-            EditorTab::Overlay,
-        ]
-        .into_iter()
-        .map(tab_collapse_key)
-        .collect();
-        assert_eq!(keys.len(), 9, "collapse keys must be unique per tab");
-    }
-
-    #[test]
     fn compute_entity_names_sorts_by_display_name() {
         let mut cat = catalog();
         // Keys chosen so key order differs from display-name order.
@@ -750,14 +720,23 @@ mod tests {
                 },
             );
         }
-        let names = compute_entity_names(CatalogView::from(&cat), EditorTab::Items, "Game");
+        let names = compute_entity_names(
+            CatalogView::from(&cat),
+            EditorTab::Entity(ProgramEntityKind::Item),
+            "Game",
+        );
         assert_eq!(
             names,
             vec!["zz", "aa"],
             "sorted by display name, keys returned"
         );
         // Unknown program → empty.
-        assert!(compute_entity_names(CatalogView::from(&cat), EditorTab::Items, "Nope").is_empty());
+        assert!(compute_entity_names(
+            CatalogView::from(&cat),
+            EditorTab::Entity(ProgramEntityKind::Item),
+            "Nope"
+        )
+        .is_empty());
         // Programs / Overlay tabs list no entities.
         assert!(
             compute_entity_names(CatalogView::from(&cat), EditorTab::Programs, "Game").is_empty()
@@ -787,7 +766,11 @@ mod tests {
             },
         )
         .unwrap();
-        let names = compute_entity_names(CatalogView::from(&cat), EditorTab::Masks, "Game");
+        let names = compute_entity_names(
+            CatalogView::from(&cat),
+            EditorTab::Entity(ProgramEntityKind::Mask),
+            "Game",
+        );
         assert_eq!(names.len(), 2);
         assert!(names.contains(&"maskkey".to_string()));
         assert!(names.contains(&"named".to_string()));
@@ -807,13 +790,21 @@ mod tests {
         )
         .unwrap();
         assert_eq!(
-            compute_entity_names(CatalogView::from(&cat), EditorTab::Points, "Game"),
+            compute_entity_names(
+                CatalogView::from(&cat),
+                EditorTab::Entity(ProgramEntityKind::Point),
+                "Game"
+            ),
             vec!["Spawn"]
         );
         // MatchCheck shares the items list.
         assert_eq!(
             compute_entity_names(CatalogView::from(&cat), EditorTab::MatchCheck, "Game"),
-            compute_entity_names(CatalogView::from(&cat), EditorTab::Items, "Game")
+            compute_entity_names(
+                CatalogView::from(&cat),
+                EditorTab::Entity(ProgramEntityKind::Item),
+                "Game"
+            )
         );
     }
 
@@ -830,7 +821,7 @@ mod tests {
         .unwrap();
         let mut ed = DataEditor {
             nav: EditorNav {
-                tab: EditorTab::Items,
+                tab: EditorTab::Entity(ProgramEntityKind::Item),
                 ..Default::default()
             },
             ..Default::default()
@@ -856,9 +847,12 @@ mod tests {
         assert!(ed.nav.list_cache.catalog_generation > gen0);
 
         // Switching tabs rebuilds the entity view.
-        ed.nav.tab = EditorTab::Masks;
+        ed.nav.tab = EditorTab::Entity(ProgramEntityKind::Mask);
         assert!(ed.entity_names(CatalogView::from(&cat), "Game").is_empty());
-        assert_eq!(ed.nav.list_cache.tab, EditorTab::Masks);
+        assert_eq!(
+            ed.nav.list_cache.tab,
+            EditorTab::Entity(ProgramEntityKind::Mask)
+        );
     }
 
     #[test]

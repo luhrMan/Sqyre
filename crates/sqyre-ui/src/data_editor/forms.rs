@@ -26,6 +26,7 @@ use crate::vars::VarTheme;
 use crate::widgets::{match_settings, SearchableComboOpts};
 use crate::widgets::{FieldLabel, TextWidth};
 use egui;
+use sqyre_domain::ProgramEntityKind;
 use sqyre_domain::{collect_known_variable_names, CoordinateRef, Macro, PROGRAM_DELIMITER};
 use sqyre_hotkeys::ScreenClickBridge;
 use sqyre_persist::{
@@ -345,20 +346,20 @@ impl DataEditor {
         };
         match self.nav.tab {
             EditorTab::Programs => self.draw_programs_form(ui, paint, ctx),
-            EditorTab::Items => self.draw_items_form(ui, paint),
-            EditorTab::Points => {
+            EditorTab::Entity(ProgramEntityKind::Item) => self.draw_items_form(ui, paint),
+            EditorTab::Entity(ProgramEntityKind::Point) => {
                 self.draw_points_form(ui, paint, ctx);
                 false
             }
-            EditorTab::SearchAreas => {
+            EditorTab::Entity(ProgramEntityKind::SearchArea) => {
                 self.draw_search_areas_form(ui, paint, ctx);
                 false
             }
-            EditorTab::Masks => {
+            EditorTab::Entity(ProgramEntityKind::Mask) => {
                 self.draw_masks_form(ui, paint, ctx);
                 false
             }
-            EditorTab::Atlases => {
+            EditorTab::Entity(ProgramEntityKind::Atlas) => {
                 self.draw_atlases_form(ui, paint, settings);
                 false
             }

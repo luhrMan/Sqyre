@@ -150,6 +150,7 @@ mod tests {
     use super::*;
     use crate::data_editor::nav::EditorNav;
     use egui_kittest::kittest::Queryable;
+    use sqyre_domain::ProgramEntityKind;
     use sqyre_persist::ProgramCatalog;
 
     struct LeftHarness {
@@ -191,7 +192,7 @@ mod tests {
         harness.get_by_label("Search Areas").click();
         harness.run();
         let nav = &harness.state().ed.nav;
-        assert_eq!(nav.tab, EditorTab::SearchAreas);
+        assert_eq!(nav.tab, EditorTab::Entity(ProgramEntityKind::SearchArea));
         assert!(
             nav.selected_program.is_some(),
             "an entity tab always works on a program"
@@ -201,7 +202,7 @@ mod tests {
     #[test]
     fn clicking_a_program_selects_it_and_clears_the_entity() {
         let mut harness = left_harness(EditorNav {
-            tab: EditorTab::Points,
+            tab: EditorTab::Entity(ProgramEntityKind::Point),
             selected_program: Some("Game".into()),
             selected_entity: Some("Gate".into()),
             ..Default::default()
@@ -210,7 +211,11 @@ mod tests {
         harness.get_by_label("Editor").click();
         harness.run();
         let nav = &harness.state().ed.nav;
-        assert_eq!(nav.tab, EditorTab::Points, "the tab stays");
+        assert_eq!(
+            nav.tab,
+            EditorTab::Entity(ProgramEntityKind::Point),
+            "the tab stays"
+        );
         assert_eq!(nav.selected_program.as_deref(), Some("Editor"));
         assert_eq!(nav.selected_entity, None);
     }
@@ -270,8 +275,8 @@ mod tests {
         let mut ed = DataEditor::default();
         let view = CatalogView::from(&cat);
         for (tab, want) in [
-            (EditorTab::Items, Some(2)),
-            (EditorTab::Points, Some(1)),
+            (EditorTab::Entity(ProgramEntityKind::Item), Some(2)),
+            (EditorTab::Entity(ProgramEntityKind::Point), Some(1)),
             (EditorTab::ScreenCap, Some(1)),
             (EditorTab::Overlay, Some(2)),
             (EditorTab::Programs, None),
@@ -284,7 +289,7 @@ mod tests {
     #[test]
     fn program_rows_trail_the_active_tab_count() {
         let mut harness = left_harness(EditorNav {
-            tab: EditorTab::Points,
+            tab: EditorTab::Entity(ProgramEntityKind::Point),
             selected_program: Some("Game".into()),
             ..Default::default()
         });

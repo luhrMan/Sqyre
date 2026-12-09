@@ -4,6 +4,7 @@ use super::entity_drafts::{saved_mask, saved_point, saved_search_area};
 use super::match_check;
 use super::{DataEditor, EditorTab};
 use sqyre_domain::Macro;
+use sqyre_domain::ProgramEntityKind;
 use sqyre_persist::{CatalogView, UserSettings};
 use sqyre_validate::{
     validate_entity_name, validate_item_grid_fields, validate_numeric_expression,
@@ -21,11 +22,11 @@ pub(crate) trait FormState {
 fn form(tab: EditorTab) -> &'static dyn FormState {
     match tab {
         EditorTab::Programs => &ProgramsForm,
-        EditorTab::Items => &ItemsForm,
-        EditorTab::Points => &PointsForm,
-        EditorTab::SearchAreas => &SearchAreasForm,
-        EditorTab::Masks => &MasksForm,
-        EditorTab::Atlases => &AtlasesForm,
+        EditorTab::Entity(ProgramEntityKind::Item) => &ItemsForm,
+        EditorTab::Entity(ProgramEntityKind::Point) => &PointsForm,
+        EditorTab::Entity(ProgramEntityKind::SearchArea) => &SearchAreasForm,
+        EditorTab::Entity(ProgramEntityKind::Mask) => &MasksForm,
+        EditorTab::Entity(ProgramEntityKind::Atlas) => &AtlasesForm,
         EditorTab::ScreenCap => &ScreenCapForm,
         EditorTab::MatchCheck => &MatchCheckForm,
         EditorTab::Overlay => &OverlayForm,
@@ -508,13 +509,17 @@ mod tests {
 
     #[test]
     fn valid_tab_rejects_bad_entity_names_everywhere() {
-        let mut ed = editor_on(EditorTab::Items);
+        let mut ed = editor_on(EditorTab::Entity(ProgramEntityKind::Item));
         ed.nav.selected_program = Some("Game".into());
         ed.drafts.name = "a/b".into();
         ed.drafts.cols = "1".into();
         ed.drafts.rows = "1".into();
         ed.drafts.item.stack_max = "0".into();
-        assert!(!valid_tab(EditorTab::Items, &ed, None));
+        assert!(!valid_tab(
+            EditorTab::Entity(ProgramEntityKind::Item),
+            &ed,
+            None
+        ));
     }
 
     #[test]
@@ -570,7 +575,7 @@ mod tests {
         )
         .unwrap();
 
-        let mut ed = editor_on(EditorTab::Items);
+        let mut ed = editor_on(EditorTab::Entity(ProgramEntityKind::Item));
         ed.nav.selected_program = Some("Game".into());
         ed.nav.selected_entity = Some("Potion".into());
         ItemsForm.load(&mut ed, CatalogView::from(&cat), &settings);
@@ -644,7 +649,7 @@ mod tests {
         )
         .unwrap();
 
-        let mut ed = editor_on(EditorTab::Points);
+        let mut ed = editor_on(EditorTab::Entity(ProgramEntityKind::Point));
         ed.nav.selected_program = Some("Game".into());
         ed.nav.selected_entity = Some("Spawn".into());
         PointsForm.load(&mut ed, CatalogView::from(&cat), &settings);
@@ -698,7 +703,7 @@ mod tests {
         )
         .unwrap();
 
-        let mut ed = editor_on(EditorTab::Masks);
+        let mut ed = editor_on(EditorTab::Entity(ProgramEntityKind::Mask));
         ed.nav.selected_program = Some("Game".into());
         ed.nav.selected_entity = Some("Hole".into());
         MasksForm.load(&mut ed, CatalogView::from(&cat), &settings);
@@ -732,7 +737,7 @@ mod tests {
         )
         .unwrap();
 
-        let mut ed = editor_on(EditorTab::SearchAreas);
+        let mut ed = editor_on(EditorTab::Entity(ProgramEntityKind::SearchArea));
         ed.nav.selected_program = Some("Game".into());
         ed.nav.selected_entity = Some("Zone".into());
         SearchAreasForm.load(&mut ed, CatalogView::from(&cat), &settings);
@@ -765,7 +770,7 @@ mod tests {
         )
         .unwrap();
 
-        let mut ed = editor_on(EditorTab::SearchAreas);
+        let mut ed = editor_on(EditorTab::Entity(ProgramEntityKind::SearchArea));
         ed.nav.selected_program = Some("Game".into());
         ed.nav.selected_entity = Some("Bag".into());
         SearchAreasForm.load(&mut ed, CatalogView::from(&cat), &settings);
@@ -778,7 +783,11 @@ mod tests {
         assert_eq!(ed.drafts.rect.bottom, "220");
         assert!(!SearchAreasForm.is_dirty(&ed, CatalogView::from(&cat), &settings));
         assert!(SearchAreasForm.is_valid(&ed, None));
-        assert!(valid_tab(EditorTab::SearchAreas, &ed, None));
+        assert!(valid_tab(
+            EditorTab::Entity(ProgramEntityKind::SearchArea),
+            &ed,
+            None
+        ));
 
         ed.drafts.rect.right = "200".into();
         assert!(SearchAreasForm.is_dirty(&ed, CatalogView::from(&cat), &settings));

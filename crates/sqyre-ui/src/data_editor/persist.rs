@@ -136,20 +136,6 @@ fn new_entity_name(form_name: &str, default_base: &str, exists: impl Fn(&str) ->
     unique_name(base, exists)
 }
 
-/// The program-entity kind edited on `tab`; `None` for programs and tool tabs.
-fn tab_entity_kind(tab: EditorTab) -> Option<ProgramEntityKind> {
-    match tab {
-        EditorTab::Items => Some(ProgramEntityKind::Item),
-        EditorTab::Points => Some(ProgramEntityKind::Point),
-        EditorTab::SearchAreas => Some(ProgramEntityKind::SearchArea),
-        EditorTab::Masks => Some(ProgramEntityKind::Mask),
-        EditorTab::Atlases => Some(ProgramEntityKind::Atlas),
-        EditorTab::Programs | EditorTab::ScreenCap | EditorTab::MatchCheck | EditorTab::Overlay => {
-            None
-        }
-    }
-}
-
 fn created_message(kind: ProgramEntityKind) -> String {
     format!("Created {}.", kind.noun())
 }
@@ -201,11 +187,19 @@ impl DataEditor {
                     }
                 }
             }),
-            EditorTab::Items => self.create_named::<ProgramItem>(catalog, settings),
-            EditorTab::Points => self.create_named::<ProgramPoint>(catalog, settings),
-            EditorTab::SearchAreas => self.create_named::<ProgramSearchArea>(catalog, settings),
-            EditorTab::Masks => self.create_named::<ProgramMask>(catalog, settings),
-            EditorTab::Atlases => 'atlas: {
+            EditorTab::Entity(ProgramEntityKind::Item) => {
+                self.create_named::<ProgramItem>(catalog, settings)
+            }
+            EditorTab::Entity(ProgramEntityKind::Point) => {
+                self.create_named::<ProgramPoint>(catalog, settings)
+            }
+            EditorTab::Entity(ProgramEntityKind::SearchArea) => {
+                self.create_named::<ProgramSearchArea>(catalog, settings)
+            }
+            EditorTab::Entity(ProgramEntityKind::Mask) => {
+                self.create_named::<ProgramMask>(catalog, settings)
+            }
+            EditorTab::Entity(ProgramEntityKind::Atlas) => 'atlas: {
                 let Some(prog) = self.selected_program_or_err() else {
                     break 'atlas None;
                 };
@@ -292,13 +286,15 @@ impl DataEditor {
                 } else {
                     play_ui_add_sound(settings);
                     match self.nav.tab {
-                        EditorTab::Points if !screen_click.is_armed() => {
+                        EditorTab::Entity(ProgramEntityKind::Point) if !screen_click.is_armed() => {
                             self.jobs.save_after_record = true;
                             screen_click.arm_point();
                             self.status_banner
                                 .set_ok(format!("{msg} Recording… left-click to capture X/Y."));
                         }
-                        EditorTab::SearchAreas if !screen_click.is_armed() => {
+                        EditorTab::Entity(ProgramEntityKind::SearchArea)
+                            if !screen_click.is_armed() =>
+                        {
                             self.jobs.save_after_record = true;
                             screen_click.arm_search_area();
                             self.status_banner
@@ -349,7 +345,7 @@ impl DataEditor {
             return (old != new && catalog.get(new).is_some())
                 .then(|| ("Program", new.to_string()));
         }
-        let kind = tab_entity_kind(self.nav.tab)?;
+        let kind = self.nav.tab.entity_kind()?;
         let prog = self.nav.selected_program.as_deref()?;
         let old = self.nav.selected_entity.as_deref()?;
         (old != new && catalog.has_entity(kind, prog, new)).then(|| (kind.title(), new.to_string()))
@@ -453,8 +449,10 @@ impl DataEditor {
                     })
                 }
             }
-            EditorTab::Items => self.update_item(catalog, icons, macros, &new_name, overwrite),
-            EditorTab::Points => self.update_point(
+            EditorTab::Entity(ProgramEntityKind::Item) => {
+                self.update_item(catalog, icons, macros, &new_name, overwrite)
+            }
+            EditorTab::Entity(ProgramEntityKind::Point) => self.update_point(
                 catalog,
                 macros,
                 settings,
@@ -462,7 +460,7 @@ impl DataEditor {
                 &new_name,
                 overwrite,
             ),
-            EditorTab::SearchAreas => self.update_search_area(
+            EditorTab::Entity(ProgramEntityKind::SearchArea) => self.update_search_area(
                 catalog,
                 macros,
                 settings,
@@ -470,14 +468,20 @@ impl DataEditor {
                 &new_name,
                 overwrite,
             ),
-            EditorTab::Masks => self.update_mask(catalog, overwrite),
-            EditorTab::Atlases => self.update_atlas(catalog, macros, &new_name, overwrite),
+            EditorTab::Entity(ProgramEntityKind::Mask) => self.update_mask(catalog, overwrite),
+            EditorTab::Entity(ProgramEntityKind::Atlas) => {
+                self.update_atlas(catalog, macros, &new_name, overwrite)
+            }
             EditorTab::ScreenCap | EditorTab::MatchCheck | EditorTab::Overlay => Ok(None),
         };
 
         match result {
             Ok(fs_warn) => {
-                if matches!(self.nav.tab, EditorTab::Points | EditorTab::SearchAreas) {
+                if matches!(
+                    self.nav.tab,
+                    EditorTab::Entity(ProgramEntityKind::Point)
+                        | EditorTab::Entity(ProgramEntityKind::SearchArea)
+                ) {
                     if let Some(old) = old_entity.as_deref() {
                         previews.invalidate_entity(old);
                     }
@@ -758,7 +762,7 @@ impl DataEditor {
                 })
             }
             tab => {
-                let Some(kind) = tab_entity_kind(tab) else {
+                let Some(kind) = tab.entity_kind() else {
                     return;
                 };
                 let (Some(prog), Some(name)) = (
@@ -769,12 +773,14 @@ impl DataEditor {
                 };
                 catalog.delete_entity(kind, &prog, &name).inspect(|_| {
                     let overlay_refs_cleared = match tab {
-                        EditorTab::Items => {
+                        EditorTab::Entity(ProgramEntityKind::Item) => {
                             icons.invalidate_item(CatalogView::new(catalog), &prog, &name);
                             false
                         }
-                        EditorTab::Points => settings.clear_overlay_point_refs(&prog, &name),
-                        EditorTab::SearchAreas => {
+                        EditorTab::Entity(ProgramEntityKind::Point) => {
+                            settings.clear_overlay_point_refs(&prog, &name)
+                        }
+                        EditorTab::Entity(ProgramEntityKind::SearchArea) => {
                             settings.clear_overlay_search_area_refs(&prog, &name)
                         }
                         _ => false,
@@ -784,9 +790,9 @@ impl DataEditor {
                     }
                     self.nav.selected_entity = None;
                     match tab {
-                        EditorTab::Items => self.reset_item_form(),
-                        EditorTab::Masks => self.reset_mask_form(),
-                        EditorTab::Atlases => self.reset_atlas_form(),
+                        EditorTab::Entity(ProgramEntityKind::Item) => self.reset_item_form(),
+                        EditorTab::Entity(ProgramEntityKind::Mask) => self.reset_mask_form(),
+                        EditorTab::Entity(ProgramEntityKind::Atlas) => self.reset_atlas_form(),
                         _ => self.drafts.name.clear(),
                     }
                 })
@@ -794,7 +800,11 @@ impl DataEditor {
         };
         match result {
             Ok(fs_warn) => {
-                if matches!(self.nav.tab, EditorTab::Points | EditorTab::SearchAreas) {
+                if matches!(
+                    self.nav.tab,
+                    EditorTab::Entity(ProgramEntityKind::Point)
+                        | EditorTab::Entity(ProgramEntityKind::SearchArea)
+                ) {
                     if let Some(name) = deleted_name.as_deref() {
                         previews.invalidate_entity(name);
                     }
@@ -916,14 +926,34 @@ mod tests {
             .unwrap();
         }
 
-        let e = editor(EditorTab::Items, "Game", "Potion", "Elixir");
+        let e = editor(
+            EditorTab::Entity(ProgramEntityKind::Item),
+            "Game",
+            "Potion",
+            "Elixir",
+        );
         assert_eq!(e.would_overwrite(&cat), Some(("Item", "Elixir".into())));
-        let e = editor(EditorTab::Items, "Game", "Potion", "Ether");
+        let e = editor(
+            EditorTab::Entity(ProgramEntityKind::Item),
+            "Game",
+            "Potion",
+            "Ether",
+        );
         assert!(e.would_overwrite(&cat).is_none());
         // Missing program or entity selection → no check.
-        let e = editor(EditorTab::Items, "", "Potion", "Elixir");
+        let e = editor(
+            EditorTab::Entity(ProgramEntityKind::Item),
+            "",
+            "Potion",
+            "Elixir",
+        );
         assert!(e.would_overwrite(&cat).is_none());
-        let e = editor(EditorTab::Items, "Game", "", "Elixir");
+        let e = editor(
+            EditorTab::Entity(ProgramEntityKind::Item),
+            "Game",
+            "",
+            "Elixir",
+        );
         assert!(e.would_overwrite(&cat).is_none());
     }
 
@@ -949,7 +979,12 @@ mod tests {
         }
         let mut settings = UserSettings::default();
         let mut overlay_dirty = false;
-        let mut e = editor(EditorTab::Points, "Game", "Spawn", "Gate");
+        let mut e = editor(
+            EditorTab::Entity(ProgramEntityKind::Point),
+            "Game",
+            "Spawn",
+            "Gate",
+        );
         e.drafts.point.x = "7".into();
         e.drafts.point.y = "8".into();
         e.update_point(
@@ -970,7 +1005,12 @@ mod tests {
     #[test]
     fn update_mask_inserts_a_new_mask_and_selects_it() {
         let mut cat = catalog_with_program();
-        let mut e = editor(EditorTab::Masks, "Game", "", "Ring");
+        let mut e = editor(
+            EditorTab::Entity(ProgramEntityKind::Mask),
+            "Game",
+            "",
+            "Ring",
+        );
         e.drafts.mask.shape = "circle".into();
         e.update_mask(&mut cat, false).unwrap();
         let ring = &cat.get("Game").unwrap().masks["Ring"];
@@ -978,7 +1018,12 @@ mod tests {
         assert_eq!(e.nav.selected_entity.as_deref(), Some("Ring"));
 
         // A rename failure leaves the selection on the old name.
-        let mut e = editor(EditorTab::Masks, "Game", "Missing", "Other");
+        let mut e = editor(
+            EditorTab::Entity(ProgramEntityKind::Mask),
+            "Game",
+            "Missing",
+            "Other",
+        );
         e.drafts.mask.shape = "circle".into();
         assert!(e.update_mask(&mut cat, false).is_err());
         assert_eq!(e.nav.selected_entity.as_deref(), Some("Missing"));
@@ -1025,7 +1070,12 @@ mod tests {
         let mut btn = OverlayButtonConfig::new("b1", "Game");
         btn.point = "Game~Spawn".into();
         settings.overlay.overlay_buttons.push(btn);
-        let mut e = editor(EditorTab::Points, "Game", "Spawn", "Spawn");
+        let mut e = editor(
+            EditorTab::Entity(ProgramEntityKind::Point),
+            "Game",
+            "Spawn",
+            "Spawn",
+        );
         with_env(&mut cat, &mut settings, |env| {
             e.on_delete(env, &mut PreviewTooltipCache::default());
         });
@@ -1039,7 +1089,7 @@ mod tests {
     fn on_new_mask_takes_the_default_name_and_uniquifies_it() {
         let mut cat = catalog_with_program();
         let mut settings = UserSettings::default();
-        let mut e = editor(EditorTab::Masks, "Game", "", "");
+        let mut e = editor(EditorTab::Entity(ProgramEntityKind::Mask), "Game", "", "");
         with_env(&mut cat, &mut settings, |env| {
             e.on_new(env);
             e.nav.selected_entity = None;
@@ -1067,9 +1117,19 @@ mod tests {
             .unwrap();
         }
 
-        let e = editor(EditorTab::Points, "Game", "Spawn", "Gate");
+        let e = editor(
+            EditorTab::Entity(ProgramEntityKind::Point),
+            "Game",
+            "Spawn",
+            "Gate",
+        );
         assert_eq!(e.would_overwrite(&cat), Some(("Point", "Gate".into())));
-        let e = editor(EditorTab::Points, "Game", "Spawn", "Nowhere");
+        let e = editor(
+            EditorTab::Entity(ProgramEntityKind::Point),
+            "Game",
+            "Spawn",
+            "Nowhere",
+        );
         assert!(e.would_overwrite(&cat).is_none());
     }
 
@@ -1093,9 +1153,19 @@ mod tests {
         )
         .unwrap();
 
-        let e = editor(EditorTab::Masks, "Game", "other", "circle");
+        let e = editor(
+            EditorTab::Entity(ProgramEntityKind::Mask),
+            "Game",
+            "other",
+            "circle",
+        );
         assert_eq!(e.would_overwrite(&cat), Some(("Mask", "circle".into())));
-        let e = editor(EditorTab::Atlases, "Game", "other", "inv");
+        let e = editor(
+            EditorTab::Entity(ProgramEntityKind::Atlas),
+            "Game",
+            "other",
+            "inv",
+        );
         assert_eq!(e.would_overwrite(&cat), Some(("Atlas", "inv".into())));
     }
 
@@ -1110,7 +1180,12 @@ mod tests {
             },
         )
         .unwrap();
-        let e = editor(EditorTab::SearchAreas, "Game", "other", "zone");
+        let e = editor(
+            EditorTab::Entity(ProgramEntityKind::SearchArea),
+            "Game",
+            "other",
+            "zone",
+        );
         assert_eq!(
             e.would_overwrite(&cat),
             Some(("Search Area", "zone".into()))

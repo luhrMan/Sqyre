@@ -1,5 +1,7 @@
 //! Data Editor tab / section / search-scope enums.
 
+use sqyre_domain::ProgramEntityKind;
+
 /// Top-level Data Editor section in the shell-left navigation.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum EditorSection {
@@ -20,11 +22,14 @@ impl EditorSection {
     pub(crate) fn subtabs(self) -> &'static [EditorTab] {
         match self {
             Self::Programs => &[EditorTab::Programs, EditorTab::Overlay],
-            Self::Items => &[EditorTab::Items, EditorTab::Masks],
+            Self::Items => &[
+                EditorTab::Entity(ProgramEntityKind::Item),
+                EditorTab::Entity(ProgramEntityKind::Mask),
+            ],
             Self::Coordinates => &[
-                EditorTab::Points,
-                EditorTab::SearchAreas,
-                EditorTab::Atlases,
+                EditorTab::Entity(ProgramEntityKind::Point),
+                EditorTab::Entity(ProgramEntityKind::SearchArea),
+                EditorTab::Entity(ProgramEntityKind::Atlas),
             ],
             Self::Tools => &[EditorTab::ScreenCap, EditorTab::MatchCheck],
         }
@@ -43,13 +48,10 @@ impl EditorSection {
 pub enum EditorTab {
     #[default]
     Programs,
-    Items,
-    Masks,
+    /// One kind of program entity (items, points, …): list, form, New, Delete.
+    Entity(ProgramEntityKind),
     ScreenCap,
     MatchCheck,
-    Points,
-    SearchAreas,
-    Atlases,
     Overlay,
 }
 
@@ -58,13 +60,13 @@ impl EditorTab {
     #[cfg(test)]
     pub(crate) const ALL: &'static [EditorTab] = &[
         Self::Programs,
-        Self::Items,
-        Self::Masks,
+        Self::Entity(ProgramEntityKind::Item),
+        Self::Entity(ProgramEntityKind::Mask),
         Self::ScreenCap,
         Self::MatchCheck,
-        Self::Points,
-        Self::SearchAreas,
-        Self::Atlases,
+        Self::Entity(ProgramEntityKind::Point),
+        Self::Entity(ProgramEntityKind::SearchArea),
+        Self::Entity(ProgramEntityKind::Atlas),
         Self::Overlay,
     ];
 
@@ -80,13 +82,9 @@ impl EditorTab {
     pub fn label(self) -> &'static str {
         match self {
             Self::Programs => "Programs",
-            Self::Items => "Items",
-            Self::Masks => "Masks",
+            Self::Entity(kind) => kind.title_plural(),
             Self::ScreenCap => "Screen Cap",
             Self::MatchCheck => "Match Check",
-            Self::Points => "Points",
-            Self::SearchAreas => "Search Areas",
-            Self::Atlases => "Atlases",
             Self::Overlay => "Overlay",
         }
     }
@@ -98,14 +96,30 @@ impl EditorTab {
         use egui_phosphor::regular::*;
         match self {
             Self::Programs => crate::icons::PROGRAM,
-            Self::Items => crate::icons::ITEM,
-            Self::Masks => crate::icons::MASK,
+            Self::Entity(kind) => crate::icons::entity_kind(kind),
             Self::ScreenCap => CAMERA,
             Self::MatchCheck => MAGNIFYING_GLASS,
-            Self::Points => crate::icons::POINT,
-            Self::SearchAreas => crate::icons::SEARCH_AREA,
-            Self::Atlases => crate::icons::ATLAS,
             Self::Overlay => crate::icons::OVERLAY,
+        }
+    }
+
+    /// The entity kind New / Delete / the form edit here; `None` for programs,
+    /// overlay buttons and tools.
+    pub(crate) fn entity_kind(self) -> Option<ProgramEntityKind> {
+        match self {
+            Self::Entity(kind) => Some(kind),
+            Self::Programs | Self::ScreenCap | Self::MatchCheck | Self::Overlay => None,
+        }
+    }
+
+    /// The entity kind the left list shows: [`Self::entity_kind`], plus the
+    /// tools' targets (Match Check probes items, Screen Cap fills search areas).
+    pub(crate) fn listed_kind(self) -> Option<ProgramEntityKind> {
+        match self {
+            Self::Entity(kind) => Some(kind),
+            Self::MatchCheck => Some(ProgramEntityKind::Item),
+            Self::ScreenCap => Some(ProgramEntityKind::SearchArea),
+            Self::Programs | Self::Overlay => None,
         }
     }
 
@@ -119,8 +133,13 @@ impl EditorTab {
     pub(crate) fn palette_keywords(self) -> &'static [&'static str] {
         match self {
             Self::Programs => &["program", "model", "goto"],
-            Self::Items => &["item", "model", "goto"],
-            Self::Masks => &["mask", "model", "goto"],
+            Self::Entity(ProgramEntityKind::Item) => &["item", "model", "goto"],
+            Self::Entity(ProgramEntityKind::Mask) => &["mask", "model", "goto"],
+            Self::Entity(ProgramEntityKind::Point) => &["point", "coordinate", "model", "goto"],
+            Self::Entity(ProgramEntityKind::SearchArea) => {
+                &["search", "area", "grid", "model", "goto"]
+            }
+            Self::Entity(ProgramEntityKind::Atlas) => &["atlas", "model", "goto"],
             Self::ScreenCap => &[
                 "screencap",
                 "screen",
@@ -137,9 +156,6 @@ impl EditorTab {
                 "tools",
                 "goto",
             ],
-            Self::Points => &["point", "coordinate", "model", "goto"],
-            Self::SearchAreas => &["search", "area", "grid", "model", "goto"],
-            Self::Atlases => &["atlas", "model", "goto"],
             Self::Overlay => &["overlay", "button", "model", "tools", "goto"],
         }
     }
@@ -147,19 +163,13 @@ impl EditorTab {
     /// "New Item", "New Search Area", "New Overlay Button". Tools that do not
     /// create an entity return `None`.
     pub(crate) fn new_entity_title(self) -> Option<String> {
-        let noun = self.entity_noun()?;
-        let titled = noun
-            .split(' ')
-            .map(|word| {
-                let mut chars = word.chars();
-                match chars.next() {
-                    Some(first) => first.to_uppercase().collect::<String>() + chars.as_str(),
-                    None => String::new(),
-                }
-            })
-            .collect::<Vec<_>>()
-            .join(" ");
-        Some(format!("New {titled}"))
+        let title = match self {
+            Self::Programs => "Program",
+            Self::Entity(kind) => kind.title(),
+            Self::Overlay => "Overlay Button",
+            Self::ScreenCap | Self::MatchCheck => return None,
+        };
+        Some(format!("New {title}"))
     }
 
     /// Entity noun for this tab (`item “foo”` in the delete confirmation,
@@ -168,11 +178,7 @@ impl EditorTab {
     pub(crate) fn entity_noun(self) -> Option<&'static str> {
         match self {
             Self::Programs => Some("program"),
-            Self::Items => Some("item"),
-            Self::Points => Some("point"),
-            Self::SearchAreas => Some("search area"),
-            Self::Masks => Some("mask"),
-            Self::Atlases => Some("atlas"),
+            Self::Entity(kind) => Some(kind.noun()),
             Self::Overlay => Some("overlay button"),
             Self::ScreenCap | Self::MatchCheck => None,
         }
@@ -208,20 +214,23 @@ impl SearchScope {
 
 #[cfg(test)]
 mod tests {
-    use super::EditorTab;
+    use super::{EditorTab, ProgramEntityKind};
 
     #[test]
     fn editor_tab_labels_are_human_titles() {
         assert_eq!(EditorTab::ScreenCap.label(), "Screen Cap");
         assert_eq!(EditorTab::MatchCheck.label(), "Match Check");
-        assert_eq!(EditorTab::SearchAreas.label(), "Search Areas");
+        assert_eq!(
+            EditorTab::Entity(ProgramEntityKind::SearchArea).label(),
+            "Search Areas"
+        );
         assert_eq!(EditorTab::Programs.label(), "Programs");
     }
 
     #[test]
     fn choice_label_prefixes_icon_onto_title() {
-        let face = EditorTab::SearchAreas.choice_label();
-        assert!(face.starts_with(EditorTab::SearchAreas.icon()));
+        let face = EditorTab::Entity(ProgramEntityKind::SearchArea).choice_label();
+        assert!(face.starts_with(EditorTab::Entity(ProgramEntityKind::SearchArea).icon()));
         assert!(face.ends_with("Search Areas"));
     }
 
@@ -232,13 +241,9 @@ mod tests {
         for tab in EditorTab::ALL {
             match tab {
                 EditorTab::Programs
-                | EditorTab::Items
-                | EditorTab::Masks
+                | EditorTab::Entity(_)
                 | EditorTab::ScreenCap
                 | EditorTab::MatchCheck
-                | EditorTab::Points
-                | EditorTab::SearchAreas
-                | EditorTab::Atlases
                 | EditorTab::Overlay => {}
             }
             assert!(menu.contains(tab), "missing from the editor menu: {tab:?}");
@@ -248,11 +253,15 @@ mod tests {
     #[test]
     fn new_entity_titles_follow_the_noun() {
         assert_eq!(
-            EditorTab::Items.new_entity_title().as_deref(),
+            EditorTab::Entity(ProgramEntityKind::Item)
+                .new_entity_title()
+                .as_deref(),
             Some("New Item")
         );
         assert_eq!(
-            EditorTab::SearchAreas.new_entity_title().as_deref(),
+            EditorTab::Entity(ProgramEntityKind::SearchArea)
+                .new_entity_title()
+                .as_deref(),
             Some("New Search Area")
         );
         assert_eq!(
@@ -267,7 +276,7 @@ mod tests {
     fn screen_cap_and_match_check_are_desktop_only() {
         assert!(EditorTab::ScreenCap.is_desktop_only());
         assert!(EditorTab::MatchCheck.is_desktop_only());
-        assert!(!EditorTab::Items.is_desktop_only());
+        assert!(!EditorTab::Entity(ProgramEntityKind::Item).is_desktop_only());
         assert!(!EditorTab::Overlay.is_desktop_only());
     }
 }

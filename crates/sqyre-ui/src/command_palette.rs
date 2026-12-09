@@ -453,13 +453,7 @@ fn push_catalog_entities(
     for tab in EditorTab::menu_order() {
         match tab {
             EditorTab::Programs => push_programs(out, catalog),
-            EditorTab::Items => push_program_rows(out, catalog, tab, ProgramEntityKind::Item),
-            EditorTab::Masks => push_program_rows(out, catalog, tab, ProgramEntityKind::Mask),
-            EditorTab::Points => push_program_rows(out, catalog, tab, ProgramEntityKind::Point),
-            EditorTab::SearchAreas => {
-                push_program_rows(out, catalog, tab, ProgramEntityKind::SearchArea)
-            }
-            EditorTab::Atlases => push_program_rows(out, catalog, tab, ProgramEntityKind::Atlas),
+            EditorTab::Entity(kind) => push_program_rows(out, catalog, tab, kind),
             EditorTab::Overlay => push_overlay_buttons(out, overlay_buttons),
             EditorTab::ScreenCap | EditorTab::MatchCheck => {}
         }
