@@ -6,34 +6,34 @@ use super::*;
 settings_section! {
     MACROS_SECTION "Macros" ["macros", "macro"] {
         SUBSECTION_PLAYBACK "Playback" ["playback", "running", "execution"] => SettingsUi::draw_macro_playback {
-            SETTING_HIGHLIGHT_ACTION ["highlight", "executing action", "active action", "tint"],
-            SETTING_CLICK_FX ["click effect", "click", "flash", "marker", "cursor", "clicks land"],
-            SETTING_RELEASE_HELD ["release", "held keys", "held buttons", "inputs", "macro ends"],
-            SETTING_RESTORE_CURSOR ["cursor", "restore cursor", "mouse position", "restore"] if |f| f.restore_cursor,
-            SETTING_OVERLAY_PRESS_STOPS ["overlay", "overlay button", "stop macro", "press"],
-            SETTING_OVERLAY_IN_DETECTION ["overlay", "overlay button", "detection", "image search", "find pixel", "ocr"],
-            SETTING_OVERLAY_OVER_SQYRE ["overlay", "overlay button", "over sqyre", "on top", "show overlay", "sqyre window"],
-            #[advanced] SETTING_CLICK_FLASH_MS ["click", "flash", "marker", "duration", "milliseconds"],
-            #[advanced] SETTING_WHILE_BUDGET ["while", "safety budget", "iterations", "loop", "max_iterations", "endless", "stop endless"],
-            #[advanced] SETTING_RUN_MACRO_DEPTH ["run macro", "nesting", "depth", "recursion", "nested"],
+            SETTING_HIGHLIGHT_ACTION "Highlight the currently executing action" help ht::SET_RUN_ROW_HL ["highlight", "executing action", "active action", "tint"],
+            SETTING_CLICK_FX "Flash a marker where clicks land" help ht::SET_CLICK_MARKER ["click effect", "click", "flash", "marker", "cursor", "clicks land"],
+            SETTING_RELEASE_HELD "Release held keys and buttons when a macro ends" help ht::SET_RELEASE_KEYS ["release", "held keys", "held buttons", "inputs", "macro ends"],
+            SETTING_RESTORE_CURSOR "Restore the mouse position when a macro ends" help ht::SET_RESTORE_CURSOR ["cursor", "restore cursor", "mouse position", "restore"] if |f| f.restore_cursor,
+            SETTING_OVERLAY_PRESS_STOPS "Overlay buttons stop the running macro" help ht::SET_OVL_STOP ["overlay", "overlay button", "stop macro", "press"],
+            SETTING_OVERLAY_IN_DETECTION "Overlay buttons appear in detection" help ht::SET_CAPTURE_BUTTONS ["overlay", "overlay button", "detection", "image search", "find pixel", "ocr"],
+            SETTING_OVERLAY_OVER_SQYRE "Show overlay buttons over Sqyre" help ht::SET_BUTTONS_FRONT ["overlay", "overlay button", "over sqyre", "on top", "show overlay", "sqyre window"],
+            #[advanced] SETTING_CLICK_FLASH_MS "Click marker stays visible for:" help ht::SET_CLICK_FLASH_MS ["click", "flash", "marker", "duration", "milliseconds"],
+            #[advanced] SETTING_WHILE_BUDGET "Stop endless loops after:" help ht::SET_WHILE_BUDGET ["while", "safety budget", "iterations", "loop", "max_iterations", "endless", "stop endless"],
+            #[advanced] SETTING_RUN_MACRO_DEPTH "Limit nested Run Macro calls:" help ht::SET_RUN_DEPTH ["run macro", "nesting", "depth", "recursion", "nested"],
         }
         SUBSECTION_RECORDING "Recording" ["recording", "record"] => SettingsUi::draw_macro_recording {
-            SETTING_HIDE_WHILE_RECORDING ["hide", "recording", "points", "search areas", "snapshot"],
+            SETTING_HIDE_WHILE_RECORDING "Hide Sqyre while recording points and search areas" help ht::SET_HIDE_ON_RECORD ["hide", "recording", "points", "search areas", "snapshot"],
             #[advanced] SETTING_RECORD_THRESHOLDS ["recording", "record", "threshold", "wait", "pause", "move", "tap", "snap", "distance"],
         }
         SUBSECTION_HOTKEYS "Hotkeys" ["hotkeys", "hotkey", "shortcuts"] => SettingsUi::draw_macro_hotkeys {
-            SETTING_HOTKEY_TAGS_FOCUSED ["hotkey", "hotkeys", "tags", "focused", "focus", "program", "while focused"],
-            SETTING_PANIC_KEY ["panic", "panic key", "stop key", "esc", "escape", "abort", "emergency", "record"],
-            SETTING_RETRIGGER ["hotkey", "while running", "restart", "retrigger", "already running", "running macro"],
-            SETTING_DEFAULT_TRIGGER ["hotkey", "trigger", "press", "release", "new macro", "fire"],
+            SETTING_HOTKEY_TAGS_FOCUSED "Select hotkey tags while a Program is focused" help ht::SET_HOTKEY_TAGS ["hotkey", "hotkeys", "tags", "focused", "focus", "program", "while focused"],
+            SETTING_PANIC_KEY "Panic/stop key:" help ht::SET_PANIC_KEY ["panic", "panic key", "stop key", "esc", "escape", "abort", "emergency", "record"],
+            SETTING_RETRIGGER "Hotkey pressed while its macro is running:" help ht::SET_RETRIGGER ["hotkey", "while running", "restart", "retrigger", "already running", "running macro"],
+            SETTING_DEFAULT_TRIGGER "New macro hotkeys fire on:" help ht::SET_DEFAULT_TRIGGER ["hotkey", "trigger", "press", "release", "new macro", "fire"],
         }
         SUBSECTION_IMAGE_SEARCH "Image Search" ["image search", "detection"] => SettingsUi::draw_macro_image_search {
-            SETTING_VARIANT_EXIT_EARLY ["variant", "variants", "exit early", "early exit", "first match", "image search", "icon variants"],
+            SETTING_VARIANT_EXIT_EARLY "Stop at the first matching icon variant" help ht::SET_VARIANT_STOP ["variant", "variants", "exit early", "early exit", "first match", "image search", "icon variants"],
             #[advanced] SETTING_IMAGE_SEARCH_DISTANCE ["image search", "close-match", "close match", "distance", "duplicate", "nearby"],
         }
         SUBSECTION_ACTION_DEFAULTS "New macros & actions" ["defaults", "new actions", "new macros", "action defaults"] => SettingsUi::draw_macro_action_defaults {
-            SETTING_DEFAULT_DELAYS ["delay", "delays", "keyboard", "mouse", "new macro", "default"],
-            SETTING_LOG_IMAGE_EDGE ["log image", "max edge", "image size", "meta image", "annotated"],
+            SETTING_DEFAULT_DELAYS "New macro delays — key:" help ht::SET_DEFAULT_DELAYS ["delay", "delays", "keyboard", "mouse", "new macro", "default"],
+            SETTING_LOG_IMAGE_EDGE "Logged search images capped at:" ["log image", "max edge", "image size", "meta image", "annotated"],
             SETTING_ACTION_DEFAULTS_RESET ["reset", "saved defaults", "action defaults", "save as default"],
         }
     }
@@ -47,107 +47,82 @@ impl SettingsUi {
             ui,
             &SETTING_HIGHLIGHT_ACTION,
             &mut self.settings.runtime.highlight_active_action,
-            "Highlight the currently executing action",
-            ht::SET_RUN_ROW_HL,
         );
 
         rows.checkbox(
             ui,
             &SETTING_CLICK_FX,
             &mut self.settings.runtime.click_effect,
-            "Flash a marker where clicks land",
-            ht::SET_CLICK_MARKER,
         );
 
         rows.checkbox(
             ui,
             &SETTING_RELEASE_HELD,
             &mut self.settings.runtime.release_held_inputs_on_end,
-            "Release held keys and buttons when a macro ends",
-            ht::SET_RELEASE_KEYS,
         );
 
         rows.checkbox(
             ui,
             &SETTING_RESTORE_CURSOR,
             &mut self.settings.runtime.restore_cursor_on_end,
-            "Restore the mouse position when a macro ends",
-            ht::SET_RESTORE_CURSOR,
         );
 
         rows.checkbox(
             ui,
             &SETTING_OVERLAY_PRESS_STOPS,
             &mut self.settings.overlay.overlay_press_stops_run,
-            "Overlay buttons stop the running macro",
-            ht::SET_OVL_STOP,
         );
 
         rows.checkbox(
             ui,
             &SETTING_OVERLAY_IN_DETECTION,
             &mut self.settings.overlay.overlay_buttons_in_detection,
-            "Overlay buttons appear in detection",
-            ht::SET_CAPTURE_BUTTONS,
         );
 
         rows.checkbox(
             ui,
             &SETTING_OVERLAY_OVER_SQYRE,
             &mut self.settings.overlay.overlay_buttons_over_sqyre,
-            "Show overlay buttons over Sqyre",
-            ht::SET_BUTTONS_FRONT,
         );
 
         rows.advanced(ui, |ui, rows| {
-            if rows.shows(&SETTING_CLICK_FLASH_MS) {
-                rows.labeled_num(
-                    ui,
-                    &mut self.settings.runtime.click_flash_ms,
-                    "Click marker stays visible for:",
-                    ht::SET_CLICK_FLASH_MS,
-                    |e| {
-                        e.range(
-                            sqyre_persist::MIN_CLICK_FLASH_MS..=sqyre_persist::MAX_CLICK_FLASH_MS,
-                        )
+            rows.num_row(
+                ui,
+                &SETTING_CLICK_FLASH_MS,
+                &mut self.settings.runtime.click_flash_ms,
+                |e| {
+                    e.range(sqyre_persist::MIN_CLICK_FLASH_MS..=sqyre_persist::MAX_CLICK_FLASH_MS)
                         .speed(50)
                         .suffix(" ms")
-                    },
-                );
-            }
+                },
+            );
 
-            if rows.shows(&SETTING_WHILE_BUDGET) {
-                rows.labeled_num(
-                    ui,
-                    &mut self.settings.runtime.while_max_iterations,
-                    "Stop endless loops after:",
-                    ht::SET_WHILE_BUDGET,
-                    |e| {
-                        e.range(
-                            sqyre_persist::MIN_WHILE_MAX_ITERATIONS
-                                ..=sqyre_persist::MAX_WHILE_MAX_ITERATIONS,
-                        )
-                        .speed(1000)
-                        .suffix(" iterations")
-                    },
-                );
-            }
+            rows.num_row(
+                ui,
+                &SETTING_WHILE_BUDGET,
+                &mut self.settings.runtime.while_max_iterations,
+                |e| {
+                    e.range(
+                        sqyre_persist::MIN_WHILE_MAX_ITERATIONS
+                            ..=sqyre_persist::MAX_WHILE_MAX_ITERATIONS,
+                    )
+                    .speed(1000)
+                    .suffix(" iterations")
+                },
+            );
 
-            if rows.shows(&SETTING_RUN_MACRO_DEPTH) {
-                rows.labeled_num(
-                    ui,
-                    &mut self.settings.runtime.run_macro_max_depth,
-                    "Limit nested Run Macro calls:",
-                    ht::SET_RUN_DEPTH,
-                    |e| {
-                        e.range(
-                            sqyre_persist::MIN_RUN_MACRO_MAX_DEPTH
-                                ..=sqyre_persist::MAX_RUN_MACRO_MAX_DEPTH,
-                        )
-                        .speed(1)
-                    },
-                );
-            }
+            rows.num_row(
+                ui,
+                &SETTING_RUN_MACRO_DEPTH,
+                &mut self.settings.runtime.run_macro_max_depth,
+                |e| {
+                    e.range(
+                        sqyre_persist::MIN_RUN_MACRO_MAX_DEPTH
+                            ..=sqyre_persist::MAX_RUN_MACRO_MAX_DEPTH,
+                    )
+                    .speed(1)
+                },
+            );
         });
     }
 
@@ -157,8 +132,6 @@ impl SettingsUi {
             ui,
             &SETTING_HIDE_WHILE_RECORDING,
             &mut self.settings.ui.hide_app_during_recording,
-            "Hide Sqyre while recording points and search areas",
-            ht::SET_HIDE_ON_RECORD,
         );
 
         rows.advanced(ui, |ui, rows| {
@@ -226,107 +199,82 @@ impl SettingsUi {
             ui,
             &SETTING_HOTKEY_TAGS_FOCUSED,
             &mut self.settings.runtime.hotkey_tags_while_focused,
-            "Select hotkey tags while a Program is focused",
-            ht::SET_HOTKEY_TAGS,
         );
 
-        rows.labeled(
-            ui,
-            &SETTING_PANIC_KEY,
-            "Panic/stop key:",
-            Some(ht::SET_PANIC_KEY),
-            |ui, rows| {
-                let label = if self.settings.runtime.panic_key.trim().is_empty() {
-                    "(disabled)".to_string()
-                } else {
-                    self.settings.runtime.panic_key.trim().to_string()
-                };
-                ui.monospace(label);
-                if ui
-                    .add(crate::widgets::Button::record(ht::SET_PANIC_KEY))
-                    .clicked()
-                {
-                    self.panic_record
-                        .open(macro_hotkeys, crate::record::target::ChordRecordTarget::Key);
-                }
-                if ui
-                    .add(crate::widgets::Button::icon(
-                        egui_phosphor::regular::ARROW_COUNTER_CLOCKWISE,
-                        "Reset panic key to Esc",
-                    ))
-                    .clicked()
-                {
-                    self.settings.runtime.panic_key = "esc".to_string();
-                    rows.mark_dirty();
-                }
-                if ui
-                    .add(crate::widgets::Button::clear("Disable panic/stop key"))
-                    .clicked()
-                {
-                    self.settings.runtime.panic_key.clear();
-                    rows.mark_dirty();
-                }
-            },
-        );
+        rows.labeled(ui, &SETTING_PANIC_KEY, |ui, rows| {
+            let label = if self.settings.runtime.panic_key.trim().is_empty() {
+                "(disabled)".to_string()
+            } else {
+                self.settings.runtime.panic_key.trim().to_string()
+            };
+            ui.monospace(label);
+            if ui
+                .add(crate::widgets::Button::record(ht::SET_PANIC_KEY))
+                .clicked()
+            {
+                self.panic_record
+                    .open(macro_hotkeys, crate::record::target::ChordRecordTarget::Key);
+            }
+            if ui
+                .add(crate::widgets::Button::icon(
+                    egui_phosphor::regular::ARROW_COUNTER_CLOCKWISE,
+                    "Reset panic key to Esc",
+                ))
+                .clicked()
+            {
+                self.settings.runtime.panic_key = "esc".to_string();
+                rows.mark_dirty();
+            }
+            if ui
+                .add(crate::widgets::Button::clear("Disable panic/stop key"))
+                .clicked()
+            {
+                self.settings.runtime.panic_key.clear();
+                rows.mark_dirty();
+            }
+        });
 
-        rows.labeled(
-            ui,
-            &SETTING_RETRIGGER,
-            "Hotkey pressed while its macro is running:",
-            Some(ht::SET_RETRIGGER),
-            |ui, rows| {
-                let mut policy = self.settings.runtime.hotkey_while_running;
-                crate::widgets::show_combo_ui(
-                    ui,
-                    "settings_hotkey_while_running",
-                    policy.label(),
-                    crate::widgets::ComboUiOpts::default(),
-                    |ui| {
-                        for p in HotkeyWhileRunning::ALL {
-                            ui.selectable_value(&mut policy, p, p.label());
-                        }
-                    },
-                );
-                if policy != self.settings.runtime.hotkey_while_running {
-                    self.settings.runtime.hotkey_while_running = policy;
-                    rows.mark_dirty();
-                }
-            },
-        );
+        rows.labeled(ui, &SETTING_RETRIGGER, |ui, rows| {
+            let mut policy = self.settings.runtime.hotkey_while_running;
+            crate::widgets::show_combo_ui(
+                ui,
+                "settings_hotkey_while_running",
+                policy.label(),
+                crate::widgets::ComboUiOpts::default(),
+                |ui| {
+                    for p in HotkeyWhileRunning::ALL {
+                        ui.selectable_value(&mut policy, p, p.label());
+                    }
+                },
+            );
+            if policy != self.settings.runtime.hotkey_while_running {
+                self.settings.runtime.hotkey_while_running = policy;
+                rows.mark_dirty();
+            }
+        });
 
-        rows.labeled(
-            ui,
-            &SETTING_DEFAULT_TRIGGER,
-            "New macro hotkeys fire on:",
-            Some(ht::SET_DEFAULT_TRIGGER),
-            |ui, rows| {
-                let mut trigger = sqyre_hotkeys::HotkeyTrigger::parse(
-                    &self.settings.runtime.default_hotkey_trigger,
-                );
-                crate::widgets::show_combo_ui(
-                    ui,
-                    "settings_default_hotkey_trigger",
-                    trigger.as_str(),
-                    crate::widgets::ComboUiOpts::default(),
-                    |ui| {
-                        ui.selectable_value(
-                            &mut trigger,
-                            sqyre_hotkeys::HotkeyTrigger::Press,
-                            "press",
-                        );
-                        ui.selectable_value(
-                            &mut trigger,
-                            sqyre_hotkeys::HotkeyTrigger::Release,
-                            "release",
-                        );
-                    },
-                );
-                if trigger.as_str() != self.settings.runtime.default_hotkey_trigger {
-                    self.settings.runtime.default_hotkey_trigger = trigger.as_str().to_string();
-                    rows.mark_dirty();
-                }
-            },
-        );
+        rows.labeled(ui, &SETTING_DEFAULT_TRIGGER, |ui, rows| {
+            let mut trigger =
+                sqyre_hotkeys::HotkeyTrigger::parse(&self.settings.runtime.default_hotkey_trigger);
+            crate::widgets::show_combo_ui(
+                ui,
+                "settings_default_hotkey_trigger",
+                trigger.as_str(),
+                crate::widgets::ComboUiOpts::default(),
+                |ui| {
+                    ui.selectable_value(&mut trigger, sqyre_hotkeys::HotkeyTrigger::Press, "press");
+                    ui.selectable_value(
+                        &mut trigger,
+                        sqyre_hotkeys::HotkeyTrigger::Release,
+                        "release",
+                    );
+                },
+            );
+            if trigger.as_str() != self.settings.runtime.default_hotkey_trigger {
+                self.settings.runtime.default_hotkey_trigger = trigger.as_str().to_string();
+                rows.mark_dirty();
+            }
+        });
     }
 
     /// Defaults stamped onto new macros; action defaults are edited per type
@@ -334,49 +282,37 @@ impl SettingsUi {
     fn draw_macro_action_defaults(&mut self, cx: &mut SectionCx<'_, '_>) {
         let (ui, rows) = (&mut *cx.ui, &mut *cx.rows);
 
-        rows.labeled(
-            ui,
-            &SETTING_DEFAULT_DELAYS,
-            "New macro delays — key:",
-            Some(ht::SET_DEFAULT_DELAYS),
-            |ui, rows| {
-                rows.num(
-                    ui,
-                    &mut self.settings.runtime.default_keyboard_delay_ms,
-                    ht::SET_DEFAULT_DELAYS,
-                    |d| d.range(0..=60_000).speed(5).suffix(" ms"),
-                );
-                ui.label("mouse:");
-                rows.num(
-                    ui,
-                    &mut self.settings.runtime.default_mouse_delay_ms,
-                    ht::SET_DEFAULT_DELAYS,
-                    |d| d.range(0..=60_000).speed(5).suffix(" ms"),
-                );
-            },
-        );
+        rows.labeled(ui, &SETTING_DEFAULT_DELAYS, |ui, rows| {
+            rows.num(
+                ui,
+                &mut self.settings.runtime.default_keyboard_delay_ms,
+                ht::SET_DEFAULT_DELAYS,
+                |d| d.range(0..=60_000).speed(5).suffix(" ms"),
+            );
+            ui.label("mouse:");
+            rows.num(
+                ui,
+                &mut self.settings.runtime.default_mouse_delay_ms,
+                ht::SET_DEFAULT_DELAYS,
+                |d| d.range(0..=60_000).speed(5).suffix(" ms"),
+            );
+        });
 
-        rows.labeled(
-            ui,
-            &SETTING_LOG_IMAGE_EDGE,
-            "Logged search images capped at:",
-            None,
-            |ui, rows| {
-                rows.num(
-                    ui,
-                    &mut self.settings.runtime.log_image_max_edge,
-                    ht::SET_LOG_IMAGE_EDGE,
-                    |e| {
-                        e.range(
-                            sqyre_persist::MIN_LOG_IMAGE_MAX_EDGE
-                                ..=sqyre_persist::MAX_LOG_IMAGE_MAX_EDGE,
-                        )
-                        .speed(32)
-                        .suffix(" px")
-                    },
-                );
-            },
-        );
+        rows.labeled(ui, &SETTING_LOG_IMAGE_EDGE, |ui, rows| {
+            rows.num(
+                ui,
+                &mut self.settings.runtime.log_image_max_edge,
+                ht::SET_LOG_IMAGE_EDGE,
+                |e| {
+                    e.range(
+                        sqyre_persist::MIN_LOG_IMAGE_MAX_EDGE
+                            ..=sqyre_persist::MAX_LOG_IMAGE_MAX_EDGE,
+                    )
+                    .speed(32)
+                    .suffix(" px")
+                },
+            );
+        });
 
         if rows.shows(&SETTING_ACTION_DEFAULTS_RESET) {
             let saved = self.settings.runtime.action_defaults.len();
@@ -406,8 +342,6 @@ impl SettingsUi {
             ui,
             &SETTING_VARIANT_EXIT_EARLY,
             &mut self.settings.runtime.image_search_variant_exit_early,
-            "Stop at the first matching icon variant",
-            ht::SET_VARIANT_STOP,
         );
 
         rows.advanced(ui, |ui, rows| {

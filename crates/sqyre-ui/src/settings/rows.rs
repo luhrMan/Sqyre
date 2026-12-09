@@ -17,6 +17,13 @@ use sqyre_persist::{Database, ProgramCatalog};
 /// One searchable Settings row.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct SettingRow {
+    /// The row's visible label, for rows that are one labeled control
+    /// ([`SettingsRows::checkbox`], [`SettingsRows::labeled`],
+    /// [`SettingsRows::num_row`]); empty for rows that label their own parts.
+    /// Search matches it like a keyword.
+    pub(crate) label: &'static str,
+    /// Hover text for [`Self::label`].
+    pub(crate) help: Option<&'static str>,
     pub(crate) keywords: &'static [&'static str],
     /// Whether this build can show the row.
     pub(crate) gate: fn(SettingsFeatures) -> bool,
@@ -29,7 +36,9 @@ pub(crate) struct SettingRow {
 impl SettingRow {
     /// The query names this row (its keywords; "advanced" for an Advanced knob).
     fn named_by(&self, q: Query<'_>) -> bool {
-        q.matches_any(self.keywords) || (self.advanced && q.matches("advanced"))
+        q.matches_any(self.keywords)
+            || (!self.label.is_empty() && q.matches(self.label))
+            || (self.advanced && q.matches("advanced"))
     }
 
     fn matches(&self, q: Query<'_>) -> bool {
@@ -124,13 +133,15 @@ pub(crate) struct SectionCx<'a, 'q> {
 macro_rules! settings_section {
     ($section:ident $label:literal [$($skw:expr),* $(,)?] $(if $avail:path)? {
         $( $group:ident $title:literal [$($gkw:expr),* $(,)?] => $paint:path {
-            $( $(#[$adv:ident])? $row:ident [$($kw:expr),* $(,)?] $(also $also:ident)? $(if $gate:expr)? , )*
+            $( $(#[$adv:ident])? $row:ident $($row_label:literal $(help $help:path)?)? [$($kw:expr),* $(,)?] $(also $also:ident)? $(if $gate:expr)? , )*
         } )*
     }) => {
         $(
             $(
                 pub(crate) const $row: $crate::settings::rows::SettingRow =
                     $crate::settings::rows::SettingRow {
+                        label: settings_section!(@label $($row_label)?),
+                        help: settings_section!(@help $($($help)?)?),
                         keywords: &[$($kw),*],
                         gate: settings_section!(@gate $($gate)?),
                         also: settings_section!(@also $($also)?),
@@ -153,6 +164,10 @@ macro_rules! settings_section {
                 groups: &[$($group),*],
             };
     };
+    (@label) => { "" };
+    (@label $label:literal) => { $label };
+    (@help) => { None };
+    (@help $help:path) => { Some($help) };
     (@gate) => { |_| true };
     (@gate $gate:expr) => { $gate };
     (@also) => { |_| false };
@@ -223,16 +238,15 @@ impl<'q> SettingsRows<'q> {
         visible
     }
 
-    /// A labeled on/off row, painted when `row` shows. True when toggled.
+    /// `row`'s on/off control, labeled from the row, painted when `row`
+    /// shows. True when toggled.
     pub(crate) fn checkbox(
         &mut self,
         ui: &mut egui::Ui,
         row: &SettingRow,
         value: &mut bool,
-        label: &str,
-        tip: &str,
     ) -> bool {
-        self.shows(row) && self.check(ui, value, label, tip)
+        self.shows(row) && self.check(ui, value, row.label, row.help.unwrap_or_default())
     }
 
     /// An on/off control inside a row the caller already showed. True when
@@ -305,27 +319,44 @@ impl<'q> SettingsRows<'q> {
         .inner
     }
 
-    /// A `label` followed by its controls on one line, painted when `row`
-    /// shows. `label_tip` is the label's hover text, for rows whose controls
-    /// do not explain the setting on their own.
+    /// `row`'s label followed by its controls on one line, painted when `row`
+    /// shows. The row's help is the label's hover text, for rows whose
+    /// controls do not explain the setting on their own.
     pub(crate) fn labeled(
         &mut self,
         ui: &mut egui::Ui,
         row: &SettingRow,
-        label: &str,
-        label_tip: Option<&str>,
         paint: impl FnOnce(&mut egui::Ui, &mut Self),
     ) {
         if !self.shows(row) {
             return;
         }
         ui.horizontal(|ui| {
-            let label = ui.label(label);
-            if let Some(tip) = label_tip {
+            let label = ui.label(row.label);
+            if let Some(tip) = row.help {
                 label.on_hover_text(tip);
             }
             paint(ui, self);
         });
+    }
+
+    /// `row`'s label then a numeric entry (hover text from the row's help),
+    /// painted when `row` shows. True when `value` changed.
+    pub(crate) fn num_row<Num: egui::emath::Numeric>(
+        &mut self,
+        ui: &mut egui::Ui,
+        row: &SettingRow,
+        value: &mut Num,
+        configure: impl FnOnce(crate::widgets::NumEntry<'_, Num>) -> crate::widgets::NumEntry<'_, Num>,
+    ) -> bool {
+        self.shows(row)
+            && self.labeled_num(
+                ui,
+                value,
+                row.label,
+                row.help.unwrap_or_default(),
+                configure,
+            )
     }
 
     /// A value changed outside the helpers above (combo, color, button).

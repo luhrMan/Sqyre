@@ -6,7 +6,7 @@ use super::*;
 settings_section! {
     SOUND_SECTION "Sound" ["sound", "audio", "cue"] {
         SOUND_ROWS "" [] => SettingsUi::draw_sound {
-            SETTING_FINISH_SOUND ["finish sound", "macro finishes", "complete"],
+            SETTING_FINISH_SOUND "Play a sound when a macro finishes" help ht::SET_FINISH_CUE ["finish sound", "macro finishes", "complete"],
             SETTING_UI_SOUNDS ["ui sounds", "adding", "deleting", "add/delete"],
             SETTING_SOUND_VOLUME ["volume", "sound volume"],
             SETTING_SOUND_FILES ["sound file", "custom sound", "mp3", "cue file", "built-in"],
@@ -21,8 +21,6 @@ impl SettingsUi {
             ui,
             &SETTING_FINISH_SOUND,
             &mut self.settings.sound.play_finish_sound,
-            "Play a sound when a macro finishes",
-            ht::SET_FINISH_CUE,
         );
 
         if rows.shows(&SETTING_UI_SOUNDS) {

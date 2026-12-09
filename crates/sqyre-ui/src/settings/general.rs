@@ -8,14 +8,14 @@ settings_section! {
         GENERAL_ROWS "" [] => SettingsUi::draw_general {
             SETTING_LOG_META ["log meta images", "meta images", "ocr", "debug frames", "memory", "action log", "log entries", "log cap"],
             SETTING_WORKER_THREADS ["cpu", "cpus", "threads", "worker", "workers", "rayon", "parallel", "cores", "image work"] if |f| f.worker_threads,
-            SETTING_LAST_MACRO ["restore", "last macro", "remember", "reopen", "selected"],
-            SETTING_CLOSE_TO_TRAY ["close", "close to tray", "tray", "minimize", "quit", "exit"],
-            SETTING_START_MINIMIZED ["start minimized", "tray", "startup", "launch", "hidden"],
-            SETTING_AUTOSTART ["autostart", "launch on login", "login", "boot", "startup"] if |f| f.autostart,
-            SETTING_SUSPEND_CAPTURE ["sleep", "idle", "screen capture", "screen sharing", "wake", "suspend", "pipewire"] if |f| f.idle_capture_suspend,
+            SETTING_LAST_MACRO "Re-select the last used macro on launch" help ht::SET_LAST_MACRO ["restore", "last macro", "remember", "reopen", "selected"],
+            SETTING_CLOSE_TO_TRAY "Closing the window minimizes to the tray" help ht::SET_CLOSE_TO_TRAY ["close", "close to tray", "tray", "minimize", "quit", "exit"],
+            SETTING_START_MINIMIZED "Start in the tray" help ht::SET_START_MINIMIZED ["start minimized", "tray", "startup", "launch", "hidden"],
+            SETTING_AUTOSTART "Launch on login" help ht::SET_AUTOSTART ["autostart", "launch on login", "login", "boot", "startup"] if |f| f.autostart,
+            SETTING_SUSPEND_CAPTURE "Sleep screen capture when idle" help ht::SET_SUSPEND_CAPTURE ["sleep", "idle", "screen capture", "screen sharing", "wake", "suspend", "pipewire"] if |f| f.idle_capture_suspend,
         }
         GENERAL_DIAGNOSTICS "Diagnostics" [] => SettingsUi::draw_diagnostics {
-            SETTING_DIAGNOSTICS ["diagnostic", "diagnostics", "diag", "diag.log", "debug", "troubleshoot", "crash", "log file"] if |f| f.diagnostics,
+            SETTING_DIAGNOSTICS "Write diagnostic log (diag.log)" help ht::SET_DIAG_LOG ["diagnostic", "diagnostics", "diag", "diag.log", "debug", "troubleshoot", "crash", "log file"] if |f| f.diagnostics,
             SETTING_MEMORY_LOG ["memory", "memory log", "mem.log", "rss", "leak", "sample", "interval"] if |f| f.diagnostics,
         }
     }
@@ -71,36 +71,26 @@ impl SettingsUi {
             ui,
             &SETTING_LAST_MACRO,
             &mut self.settings.runtime.restore_last_macro,
-            "Re-select the last used macro on launch",
-            ht::SET_LAST_MACRO,
         );
         rows.checkbox(
             ui,
             &SETTING_CLOSE_TO_TRAY,
             &mut self.settings.data.close_to_tray,
-            "Closing the window minimizes to the tray",
-            ht::SET_CLOSE_TO_TRAY,
         );
         rows.checkbox(
             ui,
             &SETTING_START_MINIMIZED,
             &mut self.settings.data.start_minimized,
-            "Start in the tray",
-            ht::SET_START_MINIMIZED,
         );
         rows.checkbox(
             ui,
             &SETTING_AUTOSTART,
             &mut self.settings.data.launch_on_login,
-            "Launch on login",
-            ht::SET_AUTOSTART,
         );
         rows.checkbox(
             ui,
             &SETTING_SUSPEND_CAPTURE,
             &mut self.settings.runtime.suspend_screen_capture_when_idle,
-            "Sleep screen capture when idle",
-            ht::SET_SUSPEND_CAPTURE,
         );
     }
 
@@ -110,8 +100,6 @@ impl SettingsUi {
             ui,
             &SETTING_DIAGNOSTICS,
             &mut self.settings.runtime.diagnostic_logging,
-            "Write diagnostic log (diag.log)",
-            ht::SET_DIAG_LOG,
         );
         if rows.shows(&SETTING_MEMORY_LOG) {
             ui.horizontal(|ui| {

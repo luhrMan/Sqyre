@@ -500,6 +500,16 @@ mod tests {
     }
 
     #[test]
+    fn a_row_is_found_by_its_label() {
+        assert_eq!(SETTING_WHILE_BUDGET.label, "Stop endless loops after:");
+        assert!(row_shows(
+            "endless loops",
+            &MACROS_SECTION,
+            &SETTING_WHILE_BUDGET
+        ));
+    }
+
+    #[test]
     fn section_title_reveals_all_settings_in_section() {
         assert!(row_shows("general", &GENERAL_SECTION, &SETTING_LOG_META));
         assert!(row_shows("macros", &MACROS_SECTION, &SETTING_WHILE_BUDGET));

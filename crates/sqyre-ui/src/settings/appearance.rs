@@ -8,17 +8,17 @@ use sqyre_domain::ACTION_COLOR_CATEGORIES;
 settings_section! {
     APPEARANCE_SECTION "Appearance" ["appearance", "theme", "display"] {
         APPEARANCE_ROWS "" [] => SettingsUi::draw_appearance {
-            SETTING_COMPACT_HEADERS ["compact", "program headers", "icons", "headers"],
-            SETTING_EMPTY_HEADERS ["empty", "program headers", "headers", "hide"],
-            SETTING_WINDOW_BORDER ["window border", "border", "outline"],
-            SETTING_WINDOW_DECORATIONS ["os title bar", "title bar", "decorations", "borderless", "frameless", "window chrome"],
-            SETTING_RUN_GLOW ["run button", "glow", "pulse", "animation"],
-            SETTING_PREVIEW_OUTLINE ["preview", "preview outline", "desktop outline", "location", "location box", "tooltip", "monitor", "gold box"],
-            SETTING_ACCENT ["accent", "accent color", "gold", "theme color", "highlight color"],
-            SETTING_FONT_FAMILY ["font family", "monospace", "font", "typeface", "hack"],
+            SETTING_COMPACT_HEADERS "Compact program headers with icons" help ht::SET_ICON_HEADERS ["compact", "program headers", "icons", "headers"],
+            SETTING_EMPTY_HEADERS "Show empty program headers" help ht::SET_KEEP_HEADERS ["empty", "program headers", "headers", "hide"],
+            SETTING_WINDOW_BORDER "Window border" help ht::SET_WIN_OUTLINE ["window border", "border", "outline"],
+            SETTING_WINDOW_DECORATIONS "OS title bar" help ht::SET_WIN_DECORATIONS ["os title bar", "title bar", "decorations", "borderless", "frameless", "window chrome"],
+            SETTING_RUN_GLOW "Glowing Run button" help ht::SET_RUN_GLOW ["run button", "glow", "pulse", "animation"],
+            SETTING_PREVIEW_OUTLINE "Outline preview locations on the desktop" help ht::SET_PREVIEW_OUTLINE ["preview", "preview outline", "desktop outline", "location", "location box", "tooltip", "monitor", "gold box"],
+            SETTING_ACCENT "Accent color:" help ht::SET_ACCENT ["accent", "accent color", "gold", "theme color", "highlight color"],
+            SETTING_FONT_FAMILY "Font family:" help ht::SET_FONT_FAMILY ["font family", "monospace", "font", "typeface", "hack"],
             SETTING_MONO_SIZE ["mono", "monospace", "code font", "font size", "yaml"],
-            SETTING_FONT_SIZE ["font size", "font", "text size"],
-            SETTING_UI_SCALE ["ui scale", "scale", "padding"],
+            SETTING_FONT_SIZE "Font size:" ["font size", "font", "text size"],
+            SETTING_UI_SCALE "UI scale:" ["ui scale", "scale", "padding"],
             SETTING_ACTION_COLORS ["action colors", "macro tree", "colors", "colour", "pastel"] also action_color_labels_match,
         }
     }
@@ -32,32 +32,24 @@ impl SettingsUi {
             ui,
             &SETTING_COMPACT_HEADERS,
             &mut self.settings.ui.compact_program_headers,
-            "Compact program headers with icons",
-            ht::SET_ICON_HEADERS,
         );
 
         rows.checkbox(
             ui,
             &SETTING_EMPTY_HEADERS,
             &mut self.settings.ui.show_empty_program_headers,
-            "Show empty program headers",
-            ht::SET_KEEP_HEADERS,
         );
 
         rows.checkbox(
             ui,
             &SETTING_WINDOW_BORDER,
             &mut self.settings.ui.window_border,
-            "Window border",
-            ht::SET_WIN_OUTLINE,
         );
 
         if rows.checkbox(
             ui,
             &SETTING_WINDOW_DECORATIONS,
             &mut self.settings.ui.window_decorations,
-            "OS title bar",
-            ht::SET_WIN_DECORATIONS,
         ) {
             ctx.send_viewport_cmd(egui::ViewportCommand::Decorations(
                 self.settings.ui.window_decorations,
@@ -66,71 +58,51 @@ impl SettingsUi {
             ctx.send_viewport_cmd(egui::ViewportCommand::Resizable(true));
         }
 
-        rows.checkbox(
-            ui,
-            &SETTING_RUN_GLOW,
-            &mut self.settings.ui.run_button_glow,
-            "Glowing Run button",
-            ht::SET_RUN_GLOW,
-        );
+        rows.checkbox(ui, &SETTING_RUN_GLOW, &mut self.settings.ui.run_button_glow);
 
         rows.checkbox(
             ui,
             &SETTING_PREVIEW_OUTLINE,
             &mut self.settings.ui.preview_desktop_outline,
-            "Outline preview locations on the desktop",
-            ht::SET_PREVIEW_OUTLINE,
         );
 
-        rows.labeled(
-            ui,
-            &SETTING_ACCENT,
-            "Accent color:",
-            Some(ht::SET_ACCENT),
-            |ui, rows| {
-                let mut color = crate::theme::tokens().accent;
-                if ui.color_edit_button_srgba(&mut color).changed() {
-                    self.settings.ui.accent_color =
-                        format_hex_color([color.r(), color.g(), color.b(), 255]);
-                    rows.mark_dirty();
-                    Self::apply_appearance(ctx, &self.settings);
-                }
-                color_swatch(ui, color);
-                if !self.settings.ui.accent_color.trim().is_empty()
-                    && settings_reset_btn(ui, "Reset accent color").clicked()
-                {
-                    self.settings.ui.accent_color.clear();
-                    rows.mark_dirty();
-                    Self::apply_appearance(ctx, &self.settings);
-                }
-            },
-        );
+        rows.labeled(ui, &SETTING_ACCENT, |ui, rows| {
+            let mut color = crate::theme::tokens().accent;
+            if ui.color_edit_button_srgba(&mut color).changed() {
+                self.settings.ui.accent_color =
+                    format_hex_color([color.r(), color.g(), color.b(), 255]);
+                rows.mark_dirty();
+                Self::apply_appearance(ctx, &self.settings);
+            }
+            color_swatch(ui, color);
+            if !self.settings.ui.accent_color.trim().is_empty()
+                && settings_reset_btn(ui, "Reset accent color").clicked()
+            {
+                self.settings.ui.accent_color.clear();
+                rows.mark_dirty();
+                Self::apply_appearance(ctx, &self.settings);
+            }
+        });
 
-        rows.labeled(
-            ui,
-            &SETTING_FONT_FAMILY,
-            "Font family:",
-            Some(ht::SET_FONT_FAMILY),
-            |ui, rows| {
-                let mut family = self.settings.ui.ui_font_family;
-                crate::widgets::show_combo_ui(
-                    ui,
-                    "settings_ui_font_family",
-                    family.label(),
-                    crate::widgets::ComboUiOpts::default(),
-                    |ui| {
-                        for f in UiFontFamily::ALL {
-                            ui.selectable_value(&mut family, f, f.label());
-                        }
-                    },
-                );
-                if family != self.settings.ui.ui_font_family {
-                    self.settings.ui.ui_font_family = family;
-                    rows.mark_dirty();
-                    Self::apply_appearance(ctx, &self.settings);
-                }
-            },
-        );
+        rows.labeled(ui, &SETTING_FONT_FAMILY, |ui, rows| {
+            let mut family = self.settings.ui.ui_font_family;
+            crate::widgets::show_combo_ui(
+                ui,
+                "settings_ui_font_family",
+                family.label(),
+                crate::widgets::ComboUiOpts::default(),
+                |ui| {
+                    for f in UiFontFamily::ALL {
+                        ui.selectable_value(&mut family, f, f.label());
+                    }
+                },
+            );
+            if family != self.settings.ui.ui_font_family {
+                self.settings.ui.ui_font_family = family;
+                rows.mark_dirty();
+                Self::apply_appearance(ctx, &self.settings);
+            }
+        });
 
         if rows.shows(&SETTING_MONO_SIZE) {
             ui.horizontal(|ui| {
@@ -148,7 +120,7 @@ impl SettingsUi {
             ui.label(crate::text::caption("0 matches the UI font size."));
         }
 
-        rows.labeled(ui, &SETTING_FONT_SIZE, "Font size:", None, |ui, rows| {
+        rows.labeled(ui, &SETTING_FONT_SIZE, |ui, rows| {
             if rows.num_reset(
                 ui,
                 &mut self.settings.ui.ui_font_size,
@@ -160,7 +132,7 @@ impl SettingsUi {
             }
         });
 
-        rows.labeled(ui, &SETTING_UI_SCALE, "UI scale:", None, |ui, rows| {
+        rows.labeled(ui, &SETTING_UI_SCALE, |ui, rows| {
             if rows.num(ui, &mut self.settings.ui.ui_scale, ht::SET_UI_SCALE, |e| {
                 e.range(MIN_UI_SCALE..=MAX_UI_SCALE)
                     .speed(0.1)

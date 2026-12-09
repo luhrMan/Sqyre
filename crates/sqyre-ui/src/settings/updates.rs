@@ -7,9 +7,9 @@ settings_section! {
     UPDATES_SECTION "Updates" ["updates", "github", "release", "version"] {
         UPDATES_ROWS "" [] => SettingsUi::draw_updates {
             SETTING_UPDATE_VERSION ["current version", "version"],
-            SETTING_AUTO_UPDATE ["check for updates", "startup", "auto update", "automatic"] if |f| !f.flatpak,
-            SETTING_UPDATE_INTERVAL ["interval", "check every", "hours", "frequency", "update check"] if |f| !f.flatpak,
-            SETTING_UPDATE_PRERELEASE ["prerelease", "pre-release", "beta", "release candidate", "rc"] if |f| !f.flatpak,
+            SETTING_AUTO_UPDATE "Check for updates on startup" help ht::SET_UPDATE_CHECK ["check for updates", "startup", "auto update", "automatic"] if |f| !f.flatpak,
+            SETTING_UPDATE_INTERVAL "Check for updates every:" help ht::SET_UPDATE_INTERVAL ["interval", "check every", "hours", "frequency", "update check"] if |f| !f.flatpak,
+            SETTING_UPDATE_PRERELEASE "Include pre-release versions" help ht::SET_UPDATE_PRERELEASE ["prerelease", "pre-release", "beta", "release candidate", "rc"] if |f| !f.flatpak,
             SETTING_UPDATE_ACTIONS ["check now", "download", "install", "restart", "update status"],
         }
     }
@@ -36,25 +36,23 @@ impl SettingsUi {
             ui,
             &SETTING_AUTO_UPDATE,
             &mut self.settings.data.auto_update_check,
-            "Check for updates on startup",
-            ht::SET_UPDATE_CHECK,
         );
 
-        if rows.shows(&SETTING_UPDATE_INTERVAL) {
-            rows.labeled_num(
-                ui,
-                &mut self.settings.data.update_check_interval_hours,
-                "Check for updates every:",
-                ht::SET_UPDATE_INTERVAL,
-                |e| {
-                    e.range(
-                        sqyre_persist::MIN_UPDATE_CHECK_INTERVAL_HOURS
-                            ..=sqyre_persist::MAX_UPDATE_CHECK_INTERVAL_HOURS,
-                    )
-                    .speed(1)
-                    .suffix(" hours")
-                },
-            );
+        let interval_shown = rows.visible(&SETTING_UPDATE_INTERVAL);
+        rows.num_row(
+            ui,
+            &SETTING_UPDATE_INTERVAL,
+            &mut self.settings.data.update_check_interval_hours,
+            |e| {
+                e.range(
+                    sqyre_persist::MIN_UPDATE_CHECK_INTERVAL_HOURS
+                        ..=sqyre_persist::MAX_UPDATE_CHECK_INTERVAL_HOURS,
+                )
+                .speed(1)
+                .suffix(" hours")
+            },
+        );
+        if interval_shown {
             ui.label(crate::text::caption("0 hours checks once per launch."));
         }
 
@@ -62,8 +60,6 @@ impl SettingsUi {
             ui,
             &SETTING_UPDATE_PRERELEASE,
             &mut self.settings.data.update_include_prerelease,
-            "Include pre-release versions",
-            ht::SET_UPDATE_PRERELEASE,
         );
 
         if rows.shows(&SETTING_UPDATE_ACTIONS) {
