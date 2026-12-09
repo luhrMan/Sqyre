@@ -7,10 +7,10 @@
       "note": "whole crate (pure domain logic)"
     },
     {
-      "name": "sqyre-varref",
-      "path": "/sqyre-varref/",
+      "name": "varref",
+      "path": "sqyre-domain/src/varref.rs",
       "floor": 93.0,
-      "note": "whole crate (variable-ref grammar)"
+      "note": "domain variable-ref grammar"
     },
     {
       "name": "path_confine",

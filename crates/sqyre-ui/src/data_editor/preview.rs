@@ -257,7 +257,8 @@ pub(crate) fn paint_preview_coord_chip(
         );
     }
 
-    let show_overlay = !focused && !value.is_empty() && sqyre_varref::contains(value.as_str());
+    let show_overlay =
+        !focused && !value.is_empty() && sqyre_domain::varref::contains(value.as_str());
     let inner = edit_rect.shrink(3.0);
     let focus_editor = crate::vars::num_or_var::take_var_focus(ui, mode_id);
 

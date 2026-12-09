@@ -5,7 +5,7 @@ use crate::{evaluate_expression, numeric_to_scalar, ResolveError, ScalarValue, V
 type Result<T> = std::result::Result<T, ResolveError>;
 
 pub fn text_has_var_ref(text: &str) -> bool {
-    sqyre_varref::contains(text)
+    crate::varref::contains(text)
 }
 
 /// Whether text will be evaluated as arithmetic at runtime.
@@ -48,17 +48,17 @@ fn is_expr_number_char(b: u8) -> bool {
 
 /// Expand `{references}` once. Values that themselves contain refs are left as-is.
 pub fn expand_variable_refs(text: &str, vars: &VariableStore) -> Result<String> {
-    if !sqyre_varref::contains(text) {
-        return Ok(sqyre_varref::unescape_plain(text));
+    if !crate::varref::contains(text) {
+        return Ok(crate::varref::unescape_plain(text));
     }
-    let segs = sqyre_varref::segments(text);
+    let segs = crate::varref::segments(text);
     if segs.is_empty() {
-        return Ok(sqyre_varref::unescape_plain(text));
+        return Ok(crate::varref::unescape_plain(text));
     }
     let mut out = String::new();
     for seg in segs {
         if !seg.is_ref {
-            out.push_str(&sqyre_varref::unescape_plain(&seg.text));
+            out.push_str(&crate::varref::unescape_plain(&seg.text));
             continue;
         }
         let val = vars
@@ -74,7 +74,7 @@ pub fn expand_variable_refs(text: &str, vars: &VariableStore) -> Result<String> 
 /// Resolve `{references}` in plain text; errors on unresolved or nested refs.
 pub fn resolve_variables_in_text(text: &str, vars: &VariableStore) -> Result<String> {
     let out = expand_variable_refs(text, vars)?;
-    if sqyre_varref::contains(&out) {
+    if crate::varref::contains(&out) {
         return Err(ResolveError::NestedReference {
             text: text.to_string(),
         });

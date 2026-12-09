@@ -26,7 +26,6 @@ sqyre-persist = { path = "../sqyre-persist" }
 sqyre-ports = { path = "../sqyre-ports" }
 sqyre-serialize = { path = "../sqyre-serialize" }
 sqyre-validate = { path = "../sqyre-validate" }
-sqyre-varref = { path = "../sqyre-varref" }
 
 [dev-dependencies]
 egui_kittest = { version = "0.36" }

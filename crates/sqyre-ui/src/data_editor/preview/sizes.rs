@@ -35,7 +35,7 @@ pub(crate) fn pixel_size_text(w: i32, h: i32) -> String {
 pub(super) fn literal_i32(v: &ScalarValue) -> Option<i32> {
     let s = v.as_display();
     let t = s.trim();
-    if t.is_empty() || sqyre_varref::contains(t) {
+    if t.is_empty() || sqyre_domain::varref::contains(t) {
         return None;
     }
     t.parse()

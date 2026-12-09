@@ -167,7 +167,7 @@ impl<Num: egui::emath::Numeric> Widget for NumEntry<'_, Num> {
 /// step while the text is a plain number.
 pub(crate) fn pure_i32(s: &str) -> Option<i32> {
     let t = s.trim();
-    if t.is_empty() || sqyre_varref::contains(t) {
+    if t.is_empty() || sqyre_domain::varref::contains(t) {
         return None;
     }
     t.parse().ok()

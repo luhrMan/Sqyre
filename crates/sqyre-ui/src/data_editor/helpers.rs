@@ -73,7 +73,7 @@ pub(crate) fn form_coord_literal(s: &str) -> Option<i32> {
     if s.is_empty() {
         return Some(0);
     }
-    if sqyre_varref::contains(s) {
+    if sqyre_domain::varref::contains(s) {
         return None;
     }
     if let Ok(i) = s.parse::<i32>() {

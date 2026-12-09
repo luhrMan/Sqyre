@@ -1,7 +1,6 @@
 [workspace]
 resolver = "2"
 members = [
-    "crates/sqyre-varref",
     "crates/sqyre-domain",
     "crates/sqyre-ui",
     "crates/sqyre-serialize",

@@ -30,7 +30,7 @@ struct Match {
 }
 
 /// Identifier-like variable name: letter/underscore, then alnum/underscore.
-pub fn is_ref_name(name: &str) -> bool {
+fn is_ref_name(name: &str) -> bool {
     let mut chars = name.chars();
     match chars.next() {
         Some(c) if c.is_ascii_alphabetic() || c == '_' => {}

@@ -152,7 +152,7 @@ fn push_with_vars(at: usize, text: &str, tok: Tok, out: &mut Vec<(Range<usize>, 
         return;
     }
     let mut i = 0;
-    for seg in sqyre_varref::segments(text) {
+    for seg in sqyre_domain::varref::segments(text) {
         let len = seg.text.len();
         if len == 0 {
             continue;

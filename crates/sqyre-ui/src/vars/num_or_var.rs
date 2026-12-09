@@ -199,7 +199,7 @@ fn paint_number(
 }
 
 fn parse_literal(text: &str) -> Option<f64> {
-    if sqyre_varref::contains(text) {
+    if sqyre_domain::varref::contains(text) {
         return None;
     }
     let n: f64 = text.parse().ok()?;

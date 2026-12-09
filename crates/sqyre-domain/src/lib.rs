@@ -27,6 +27,7 @@ mod scalar;
 mod set_value;
 mod taxonomy;
 mod variables;
+pub mod varref;
 
 pub use action::*;
 pub use atlas::{

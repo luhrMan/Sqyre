@@ -5092,9 +5092,9 @@ dependencies = [
 name = "sqyre-domain"
 version = "0.1.0"
 dependencies = [
+ "proptest",
  "serde",
  "serde_yaml",
- "sqyre-varref",
  "thiserror 2.0.21",
  "uuid",
 ]
@@ -5262,7 +5262,6 @@ dependencies = [
  "sqyre-ports",
  "sqyre-serialize",
  "sqyre-validate",
- "sqyre-varref",
  "tempfile",
  "thiserror 2.0.21",
  "web-time",
@@ -5288,15 +5287,7 @@ name = "sqyre-validate"
 version = "0.1.0"
 dependencies = [
  "sqyre-domain",
- "sqyre-varref",
  "thiserror 2.0.21",
-]
-
-[[package]]
-name = "sqyre-varref"
-version = "0.1.0"
-dependencies = [
- "proptest",
 ]
 
 [[package]]

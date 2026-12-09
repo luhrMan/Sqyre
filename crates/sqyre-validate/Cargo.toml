@@ -13,4 +13,3 @@ workspace = true
 [dependencies]
 thiserror = { workspace = true }
 sqyre-domain = { path = "../sqyre-domain" }
-sqyre-varref = { path = "../sqyre-varref" }

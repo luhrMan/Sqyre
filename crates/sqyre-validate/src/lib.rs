@@ -245,7 +245,7 @@ pub fn validate_search_area_literal_bounds(
 
 fn parse_coord_literal(s: &str) -> Option<i32> {
     let s = s.trim();
-    if s.is_empty() || sqyre_varref::contains(s) {
+    if s.is_empty() || sqyre_domain::varref::contains(s) {
         return None;
     }
     if let Ok(i) = s.parse::<i32>() {
@@ -285,7 +285,7 @@ pub fn looks_like_expression(name: &str) -> bool {
     if t.is_empty() {
         return false;
     }
-    t.contains(['+', '-', '*', '/', '(', ')', '%']) || sqyre_varref::contains(t)
+    t.contains(['+', '-', '*', '/', '(', ')', '%']) || sqyre_domain::varref::contains(t)
 }
 
 pub fn validate_variable_assignment_name(name: &str) -> Result<()> {
@@ -322,7 +322,7 @@ pub fn unknown_variable_warning(text: &str, macro_: Option<&Macro>) -> String {
     }
     let known = collect_known_variable_names(macro_);
     let mut unknown: Vec<String> = Vec::new();
-    for name in sqyre_varref::names(text) {
+    for name in sqyre_domain::varref::names(text) {
         let name = name.trim();
         if name.is_empty() {
             continue;
@@ -357,7 +357,7 @@ fn validate_expression_structure(expr: &str, macro_: Option<&Macro>) -> Result<(
         None => VariableStore::new(),
     };
     // Seed missing refs as 0 so structure (not unknown-var) is what we check.
-    for name in sqyre_varref::names(expr) {
+    for name in sqyre_domain::varref::names(expr) {
         let name = name.trim();
         if name.is_empty() {
             continue;
@@ -400,7 +400,7 @@ pub fn preview_calculate(expr: &str, macro_: &Macro) -> std::result::Result<Stri
     let mut vars = scratch_variables(macro_);
 
     let mut runtime_dependent = false;
-    for name in sqyre_varref::names(expr) {
+    for name in sqyre_domain::varref::names(expr) {
         let name = name.trim();
         if name.is_empty() {
             continue;
@@ -600,7 +600,7 @@ fn validate_target_color(label: &str, target_color: &str) -> Result<()> {
             "{label}: set a target color"
         )));
     }
-    if !sqyre_varref::contains(target_color) && parse_hex_color(target_color).is_none() {
+    if !sqyre_domain::varref::contains(target_color) && parse_hex_color(target_color).is_none() {
         return Err(ValidateError::Message(format!(
             "{label}: invalid color {target_color:?} (use #RRGGBB or variable ref)"
         )));

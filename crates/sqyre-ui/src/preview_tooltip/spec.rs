@@ -221,7 +221,7 @@ fn coord_to_literal(v: &ScalarValue) -> Option<i32> {
         ScalarValue::Bool(b) => Some(if *b { 1 } else { 0 }),
         ScalarValue::String(s) => {
             let s = s.trim();
-            if s.is_empty() || sqyre_varref::contains(s) {
+            if s.is_empty() || sqyre_domain::varref::contains(s) {
                 return None;
             }
             s.parse::<i32>()

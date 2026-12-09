@@ -65,7 +65,7 @@ pub(crate) fn paint_var_ref_content(
 ) {
     ui.horizontal(|ui| {
         {
-            for seg in sqyre_varref::segments(text) {
+            for seg in sqyre_domain::varref::segments(text) {
                 if seg.is_ref {
                     paint_nested_var_chip(ui, &seg.name, known, is_dark);
                 } else if !seg.text.is_empty() {
@@ -140,8 +140,8 @@ pub(crate) fn paint_value_pill(
     // Paint segments directly into outer_frame's LTR layout so name pills and
     // value pills share the same nesting (no extra `ui.horizontal` wrapper).
     outer_frame(ui, fill, |ui| {
-        if sqyre_varref::contains(text) {
-            for seg in sqyre_varref::segments(text) {
+        if sqyre_domain::varref::contains(text) {
+            for seg in sqyre_domain::varref::segments(text) {
                 if seg.is_ref {
                     paint_nested_var_chip(ui, &seg.name, known, is_dark);
                 } else if !seg.text.is_empty() {
@@ -222,7 +222,10 @@ pub(crate) fn paint_summary_pill_tip(
     let fill = summary_fill(ui.ctx(), action_type, pill, is_dark);
     let full_width = pill_width(ui, &full, false);
     let at_row_start = ui.cursor().min.x <= ui.max_rect().left() + 0.5;
-    if full_width > ui.available_width() && at_row_start && !sqyre_varref::contains(&pill.text) {
+    if full_width > ui.available_width()
+        && at_row_start
+        && !sqyre_domain::varref::contains(&pill.text)
+    {
         // Long plain Type text: wrap inside the tip column (AccessKit exposes
         // the full string for hover disclosure tests). `${}` expressions never
         // take this path — they stay single-line segmented chips.
@@ -270,7 +273,7 @@ fn paint_flat_summary_pill(
 }
 
 fn should_show_var_ref_overlay(text: &str, focused: bool) -> bool {
-    !focused && !text.is_empty() && sqyre_varref::contains(text)
+    !focused && !text.is_empty() && sqyre_domain::varref::contains(text)
 }
 
 fn should_show_var_name_overlay(text: &str, focused: bool) -> bool {
