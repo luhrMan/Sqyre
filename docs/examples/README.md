@@ -37,6 +37,7 @@ Each owns a behavior that many surfaces share. Link here instead of restating it
 | Section headers, separators, cards, Advanced disclosure | [ui/section-layout.md](ui/section-layout.md) |
 | Lists: order, filter and filter reveal, groups, ↑ / ↓ wrap, empty copy, Disable / Enable | [ui/lists.md](ui/lists.md) |
 | Prompts: one modal, what asks first, action verbs | [ui/prompts.md](ui/prompts.md) |
+| Entities: names, belonging, references, and what create / rename / overwrite / delete change and ask | [ui/entities.md](ui/entities.md) |
 | Icon-only controls, AccessKit names, tip registries | [ui/accessible-names.md](ui/accessible-names.md) |
 | `{var}` / `@` token autocomplete and value pills | [ui/var-ref-fields.md](ui/var-ref-fields.md) |
 | Recorders own their keys and suspend hotkeys | [ui/recording-input.md](ui/recording-input.md) |
@@ -47,7 +48,7 @@ Each owns a behavior that many surfaces share. Link here instead of restating it
 |---------|-----|
 | App shell: side panels, pages, pickers; Macro page views (Variables, AI / YAML builders); Data Editor and Settings layout | [ui/app-shell.md](ui/app-shell.md) |
 | Settings: preferences saved and searchable; Permissions | [ui/settings-preferences.md](ui/settings-preferences.md) |
-| Data Editor forms: running program, atlas members, search-area cell pick, overlay buttons, delete confirm | [ui/data-editor-forms.md](ui/data-editor-forms.md) |
+| Data Editor forms: running program, atlas members, search-area cell pick, overlay buttons | [ui/data-editor-forms.md](ui/data-editor-forms.md) |
 | Action tree: Else / Disable menu, drag grip, drop below | [ui/action-tree.md](ui/action-tree.md) |
 | Action view tip hover / stick | [ui/action-view-tip.md](ui/action-view-tip.md) |
 | Image Search include / exclude items | [ui/image-search-targets.md](ui/image-search-targets.md) |

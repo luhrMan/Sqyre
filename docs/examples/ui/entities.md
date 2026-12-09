@@ -1,0 +1,115 @@
+# Entities: create, rename, overwrite, delete
+
+## Story
+
+Anything Sqyre stores under a name is an entity. Every kind is created, renamed, overwritten and deleted the same way, and everything that refers to an entity follows the change, so a reference never names something that is gone.
+
+## Rules
+
+### Kinds
+
+| Kind | Belongs to | Named | Fixed |
+|------|------------|-------|-------|
+| Macro | — | freely, except "Quick Access Hub" | — |
+| Program | — | freely, except "temporary" | General can't be renamed or deleted |
+| Item | a program | freely | — |
+| Point | a program, per screen resolution | freely | — |
+| Search Area | a program, per screen resolution | freely | — |
+| Mask | a program | freely | — |
+| Atlas | a program | freely | — |
+| Overlay Button | a program | after the macro it starts | the Quick Access Hub can't be deleted |
+| Icon Variant | an item | freely; an item's first is "Original" | Original, and an item's last variant, can't be deleted |
+
+### Names
+
+- A name is unique within its kind and owner. Different kinds may share a name: a point and a search area can both be "Bag".
+- New takes the name typed in the form, or "New ‹Kind›" when it is blank, and adds a counter ("New Item 2") while that name is taken or reserved. A macro imported from a builder gets a counter the same way.
+- Renaming onto a reserved name is refused.
+
+### Belonging
+
+- What belongs to an entity follows it: renaming a program renames the program part of every reference to its entities, and renaming an item renames its icon variants.
+- Deleting an entity deletes what belongs to it.
+- An entity named after another follows that one: an overlay button is renamed and deleted with its macro, in every program.
+
+### References
+
+- A reference is any stored field that names an entity: macro action fields (Move point, search areas, Image Search targets, Run Macro, Navigate Select atlas), macro and program tags, atlas members, item masks, overlay button points and visibility gates, and hotkey tag filters.
+- Rename rewrites every reference to the entity and to what belongs to it.
+- Delete clears every reference to the entity and to what belongs to it. A single field is left empty and validation reports it; an entry in a list (an Image Search target, a tag) is removed.
+- Overwrite is a rename onto a name its kind already uses, which replaces the entity holding that name. Every reference to the replaced entity then names the entity that took its name.
+- A change is all or nothing: when saving fails, nothing changes.
+
+### Asking first
+
+- Delete and Overwrite ask first ([prompts.md](prompts.md)); Rename does not.
+- The confirm lists every reference that will change, one line per reference as "holder — field", before anything changes. Past twelve lines it says how many more there are. Deleting a macro lists the Run Macro actions it clears and the overlay buttons that go with it. Overwrite lists the references that will name the entity taking over.
+
+### Files
+
+- An entity's files follow it: item icons and icon variants, mask and search-area images, and a program's image folders are renamed with it and removed with it. A deleted item's icons go to the program's screen-cap trash.
+- When a file can't be moved or removed, the change still stands and the banner says what failed.
+- An icon variant is its file: when the file can't be written, moved or removed, nothing changes.
+
+## Examples
+
+### Names
+
+- the one where New is pressed twice with a blank name and once with "Potion" → "New Item", "New Item 2", then "Potion"  
+  `Test: crates/sqyre-persist/src/programs/entity.rs::create_entity_names_blank_new_and_counts_past_collisions`
+- the one where an item is renamed onto another item's name without overwrite → the rename is refused and both items stay  
+  `Test: crates/sqyre-persist/src/programs/mod.rs::create_program_and_rename_item_reject_conflict`
+- the one where a macro is renamed to "Quick Access Hub" → the rename is refused; an imported macro of that name is saved as "Quick Access Hub 2"  
+  `Test: crates/sqyre-validate/src/lib.rs::macro_names_may_not_take_the_hub_name`  
+  `Test: crates/sqyre-ui/src/macro_page/meta.rs::rename_rejects_empty_and_duplicate`  
+  `Test: crates/sqyre-app/src/app/edit/editor.rs::added_macros_skip_the_hub_name`
+
+### References
+
+- the one where a point, an item and a search area are renamed → each macro reference to them is rewritten, Image Search targets keep their variant, and an item in another program is left alone  
+  `Test: crates/sqyre-domain/src/entity_refs.rs::renames_point_item_and_search_area_refs`
+- the one where a point is renamed and a search area has the same name → only the point's references change  
+  `Test: crates/sqyre-domain/src/entity_refs.rs::a_kind_only_matches_its_own_refs`
+- the one where an item is deleted → its Image Search targets, with and without a variant, are removed and each is reported  
+  `Test: crates/sqyre-domain/src/entity_refs.rs::deleting_an_entity_clears_its_refs_and_reports_each`
+- the one where a program is renamed → references to its entities and its tags follow the new name  
+  `Test: crates/sqyre-domain/src/entity_refs.rs::renaming_a_program_moves_refs_and_tags`
+- the one where a program is deleted → references to its entities are cleared and its tags are dropped  
+  `Test: crates/sqyre-domain/src/entity_refs.rs::deleting_a_program_clears_its_refs_and_drops_its_tags`
+- the one where a point a button sits on is deleted → the button's point is cleared and the change is reported  
+  `Test: crates/sqyre-persist/src/programs/overlay_buttons.rs::deleting_a_point_clears_button_refs_and_reports_them`  
+  `Test: crates/sqyre-ui/src/data_editor/persist.rs::on_delete_point_clears_overlay_refs_and_selection`
+- the one where a point is saved over another point's name → one point keeps that name, with the saved values  
+  `Test: crates/sqyre-ui/src/data_editor/persist.rs::update_point_renames_over_an_existing_point_and_follows_references`
+
+### Asking first
+
+- the one where a point used by a macro and an overlay button is about to be deleted → the confirm lists both, and nothing changes until Delete  
+  `Test: crates/sqyre-ui/src/data_editor/persist.rs::delete_confirm_lists_what_the_delete_clears`  
+  `Test: crates/sqyre-persist/src/programs/mod.rs::delete_preview_reports_what_a_delete_clears_and_changes_nothing`
+- the one where the confirm is shown → it paints its reference lines  
+  `Test: crates/sqyre-ui/src/data_editor/dialogs.rs::draw_confirm_paints_without_data_editor`
+
+### Files
+
+- the one where an item with icon variants is renamed → every variant file takes the new item name, and another item's files stay  
+  `Test: crates/sqyre-persist/src/programs/mod.rs::rename_item_moves_icon_files`
+- the one where an item is deleted → its icons move to the screen-cap trash  
+  `Test: crates/sqyre-persist/src/programs/mod.rs::delete_item_moves_icons_to_screencap_trash`
+- the one where an item is saved over another item → only the saved item's icons remain under that name  
+  `Test: crates/sqyre-persist/src/programs/mod.rs::overwrite_rename_item_leaves_only_source_icons`
+- the one where a search area is renamed and then deleted → its image and its atlas memberships follow, then go  
+  `Test: crates/sqyre-persist/src/programs/mod.rs::rename_and_delete_search_area_cascade_png_and_atlas`
+- the one where an item icon can't be moved → the item is still renamed and a warning says the icon rename failed  
+  `Test: crates/sqyre-persist/src/programs/mod.rs::rename_item_reports_fs_warning_when_icon_rename_fails`
+
+## Questions
+
+- **Overwriting what holds other entities.** Overwriting a program or an item replaces everything that belongs to it. When the replaced program had a point "Door" and the program taking over has none, are references to that "Door" cleared, as a delete would? Are references kept where the new program has its own "Door", even though it is a different point? And should Overwrite be offered for every kind (macros and overlay buttons refuse a taken name today)?
+- **Renaming an icon variant.** A variant is named once, when it is added. Should a variant also be renamable, like every other kind?
+
+## Out of scope
+
+- Macro-tree actions and macro variables: they are parts of a macro, edited with undo ([action-tree.md](action-tree.md))
+- Settings fields and backups: they are not named entities
+- How a prompt looks and which keys answer it ([prompts.md](prompts.md))

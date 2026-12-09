@@ -1,4 +1,4 @@
-# Data Editor forms: running program, collections, overlay buttons, and deletes
+# Data Editor forms: running program, collections, and overlay buttons
 
 ## Story
 
@@ -6,7 +6,7 @@ The program form identifies a bound app with one icon, and the folder opens that
 
 A collection picks out parts of the catalog: an atlas collects search areas and points from the active resolution bucket, and a search-area cell pick collects cells of one search area's grid. Editing a collection changes only the collection; what it refers to stays in the catalog.
 
-An overlay button belongs to a program and starts one macro. It is named after that macro, so a program has at most one button per macro, and it follows the macro when the macro is renamed or deleted.
+An overlay button belongs to a program and starts one macro. It is named after that macro, so a program has at most one button per macro, and it follows the macro when the macro is renamed or deleted ([entities.md](entities.md)).
 
 ## Rules
 
@@ -37,15 +37,8 @@ An overlay button belongs to a program and starts one macro. It is named after t
 - Overlay buttons are stored in their program. A button's name is the macro it starts.
 - A program has at most one button per macro. New Overlay Button picks the first macro without a button in the selected program; when every macro has one, nothing is created and the banner says so.
 - Choosing another macro in the form renames the button. A macro that already has a button in that program cannot be chosen.
-- Renaming a macro (in its name field or the YAML Macro Builder) renames its buttons in every program. Deleting a macro deletes them; the delete confirm names the programs whose button goes too.
-- Deleting a point or a search area clears it from the buttons that use it (as button position or visibility-gate area).
-- The Quick Access Hub is a button in the General program. It is created with General and cannot be deleted; it can be disabled.
-- No macro may be named "Quick Access Hub". Renaming onto it is rejected; a new or imported macro asking for it gets "Quick Access Hub 2".
-
-### Delete confirm
-
-- Deleting a program or entity clears every reference to it: macro fields and tags, atlas members, item masks, overlay button points and gate areas, and hotkey tag filters.
-- The confirm lists each reference it will clear before anything changes, as "holder — field". Past twelve lines it says how many more there are.
+- Renaming a macro (in its name field or the YAML Macro Builder) renames its buttons in every program, and deleting it deletes them ([entities.md](entities.md)).
+- The Quick Access Hub is a button in the General program. It is created with General and can be disabled; neither it nor General can be deleted, and no macro may take its name ([entities.md](entities.md)).
 
 ## Examples
 
@@ -96,23 +89,8 @@ An overlay button belongs to a program and starts one macro. It is named after t
   `Test: crates/sqyre-app/src/app/edit/editor.rs::rename_and_delete_carry_the_macros_overlay_buttons`
 - the one where a macro with buttons in two programs is about to be deleted → the confirm names both programs  
   `Test: crates/sqyre-ui/src/macro_page/list.rs::delete_confirm_lists_the_programs_whose_button_goes_too`
-- the one where a point a button sits on is deleted → the button's point is cleared and the change is reported  
-  `Test: crates/sqyre-persist/src/programs/overlay_buttons.rs::deleting_a_point_clears_button_refs_and_reports_them`  
-  `Test: crates/sqyre-ui/src/data_editor/persist.rs::on_delete_point_clears_overlay_refs_and_selection`
 - the one where General is seeded → it has the Quick Access Hub, and deleting the hub fails  
   `Test: crates/sqyre-persist/src/programs/overlay_buttons.rs::the_hub_is_seeded_into_general_and_cannot_be_deleted`
-- the one where a macro is renamed to "Quick Access Hub" → the rename is rejected; an imported macro of that name is saved as "Quick Access Hub 2"  
-  `Test: crates/sqyre-validate/src/lib.rs::macro_names_may_not_take_the_hub_name`  
-  `Test: crates/sqyre-ui/src/macro_page/meta.rs::rename_rejects_empty_and_duplicate`  
-  `Test: crates/sqyre-app/src/app/edit/editor.rs::added_macros_skip_the_hub_name`
-
-### Delete confirm
-
-- the one where a point used by a macro and an overlay button is about to be deleted → the confirm lists both, and nothing changes until Delete  
-  `Test: crates/sqyre-ui/src/data_editor/persist.rs::delete_confirm_lists_what_the_delete_clears`  
-  `Test: crates/sqyre-persist/src/programs/mod.rs::delete_preview_reports_what_a_delete_clears_and_changes_nothing`
-- the one where the confirm is shown → it paints its reference lines  
-  `Test: crates/sqyre-ui/src/data_editor/dialogs.rs::draw_confirm_paints_without_data_editor`
 
 ## Out of scope
 
