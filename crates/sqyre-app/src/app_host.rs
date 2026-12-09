@@ -1,6 +1,6 @@
 //! The app's [`Host`] for `sqyre-ui`: file pickers, feedback sounds, and
 //! folder reveal in every build, plus capture-backed services
-//! ([`crate::native_host`]) with the native runtime.
+//! ([`crate::native::host`]) with the native runtime.
 
 use std::path::Path;
 use std::sync::Arc;
@@ -21,7 +21,7 @@ pub fn install() {
 #[derive(Default)]
 struct AppHost {
     #[cfg(feature = "native-runtime")]
-    native: crate::native_host::NativeHost,
+    native: crate::native::host::NativeHost,
 }
 
 impl Host for AppHost {
@@ -112,12 +112,12 @@ impl Host for AppHost {
 
     #[cfg(feature = "native-runtime")]
     fn match_engine(&self) -> Option<&dyn sqyre_ui::host::match_engine::MatchEngine> {
-        Some(&crate::match_engine::OsMatchEngine)
+        Some(&crate::native::match_engine::OsMatchEngine)
     }
 
     #[cfg(feature = "native-runtime")]
     fn open_capturer(&self) -> Result<Box<dyn ScreenCapturer + Send>, CaptureError> {
-        Ok(Box::new(crate::native_capture::open_shared_run()?))
+        Ok(Box::new(crate::native::capture::open_shared_run()?))
     }
 
     #[cfg(feature = "native-runtime")]

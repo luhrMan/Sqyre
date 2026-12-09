@@ -38,7 +38,7 @@ impl Host for NativeHost {
         if !preferred.is_empty() {
             return preferred;
         }
-        let Ok(Some(mut capturer)) = crate::native_capture::try_open_shared_run() else {
+        let Ok(Some(mut capturer)) = crate::native::capture::try_open_shared_run() else {
             return Vec::new();
         };
         // Sizes only: place the primary at the virtual origin, others to the right.

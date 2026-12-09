@@ -16,17 +16,9 @@ mod catalog;
 mod test_scaffolding;
 
 #[cfg(feature = "native-runtime")]
-mod match_engine;
-#[cfg(feature = "native-runtime")]
-mod native_capture;
-#[cfg(feature = "native-runtime")]
-mod native_host;
-#[cfg(feature = "native-runtime")]
 mod permissions_intro;
 #[cfg(feature = "native-runtime")]
 mod permissions_panel;
-#[cfg(feature = "native-runtime")]
-mod pixel_color;
 #[cfg(all(target_os = "android", feature = "native-runtime"))]
 mod preview_app_shot;
 mod run_session;
@@ -38,6 +30,8 @@ mod tree_clipboard;
 mod ui_overlays;
 
 mod hotkeys;
+#[cfg(feature = "native-runtime")]
+mod native;
 mod overlay;
 mod services;
 mod startup;
@@ -331,8 +325,9 @@ pub(crate) struct BackgroundTasks {
         Option<std::sync::mpsc::Receiver<Result<std::path::PathBuf, sqyre_persist::BackupError>>>,
     /// Find Pixel color sample taken off the UI thread.
     #[cfg(feature = "native-runtime")]
-    pub pixel_sample:
-        Option<std::sync::mpsc::Receiver<Result<String, crate::pixel_color::PixelColorError>>>,
+    pub pixel_sample: Option<
+        std::sync::mpsc::Receiver<Result<String, crate::native::pixel_color::PixelColorError>>,
+    >,
 }
 
 /// Deferred Linux/Wayland startup work.

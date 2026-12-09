@@ -1,7 +1,7 @@
 //! Per-frame shell bookkeeping (hotkeys, backup, updates, …).
 
 #[cfg(feature = "native-runtime")]
-use crate::pixel_color;
+use crate::native::pixel_color;
 use crate::status_line::OpError;
 use crate::SqyreApp;
 use eframe::egui;
@@ -103,7 +103,7 @@ pub fn sync_frame_state(app: &mut SqyreApp, ctx: &egui::Context) {
                     app.tree.tooltip.apply_recorded_color(hex.clone());
                     app.add_action_picker.apply_recorded_color(hex);
                 } else {
-                    match crate::native_capture::open_shared_run() {
+                    match crate::native::capture::open_shared_run() {
                         Ok(capturer) => {
                             app.lifecycle.tasks.pixel_sample =
                                 Some(pixel_color::spawn_sample_pixel_hex_with(capturer, x, y));
@@ -113,7 +113,7 @@ pub fn sync_frame_state(app: &mut SqyreApp, ctx: &egui::Context) {
                     }
                 }
                 #[cfg(not(target_os = "linux"))]
-                match crate::native_capture::open_shared_run() {
+                match crate::native::capture::open_shared_run() {
                     Ok(capturer) => {
                         app.lifecycle.tasks.pixel_sample =
                             Some(pixel_color::spawn_sample_pixel_hex_with(capturer, x, y));
