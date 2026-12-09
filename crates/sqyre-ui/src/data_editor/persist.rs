@@ -5,7 +5,7 @@ use super::{DataEditor, DataEditorCtx, EditorTab, PendingConfirm};
 use crate::editor_programs::is_editor_listed_program;
 use crate::icons::cache::IconCache;
 use crate::preview_tooltip::PreviewTooltipCache;
-use sqyre_domain::{Macro, ProgramEntityKind, ScalarValue};
+use sqyre_domain::{Macro, ProgramEntityKind};
 use sqyre_persist::{
     merge_fs_warning, CatalogView, Database, FsWarn, OverlayButtonConfig, ProgramAtlas,
     ProgramCatalog, ProgramEntity, ProgramItem, ProgramMask, ProgramPoint, ProgramSearchArea,
@@ -150,6 +150,10 @@ fn tab_entity_kind(tab: EditorTab) -> Option<ProgramEntityKind> {
     }
 }
 
+fn created_message(kind: ProgramEntityKind) -> String {
+    format!("Created {}.", kind.noun())
+}
+
 impl DataEditor {
     /// Selected program name as a `PersistError` when unset.
     fn selected_program_persist(&self) -> Result<String, sqyre_persist::PersistError> {
@@ -171,8 +175,9 @@ impl DataEditor {
         self.status_banner.clear();
         self.jobs.save_after_record = false;
         self.prefer_focused_program_for_new(CatalogView::new(catalog), settings);
+        // `None`: nothing was created and the reason is already reported.
         let created = match self.nav.tab {
-            EditorTab::Programs => {
+            EditorTab::Programs => Some({
                 let requested = self.drafts.name.trim();
                 if !requested.is_empty() && !is_editor_listed_program(requested) {
                     Err(sqyre_persist::PersistError::Message(
@@ -190,77 +195,35 @@ impl DataEditor {
                             self.drafts.program.window_title.clear();
                             self.drafts.tags.clear();
                             self.drafts.tag_draft.clear();
-                            Ok("Created program.")
+                            Ok("Created program.".to_string())
                         }
                         Err(e) => Err(e),
                     }
                 }
-            }
-            EditorTab::Items => {
+            }),
+            EditorTab::Items => self.create_named::<ProgramItem>(catalog, settings),
+            EditorTab::Points => self.create_named::<ProgramPoint>(catalog, settings),
+            EditorTab::SearchAreas => self.create_named::<ProgramSearchArea>(catalog, settings),
+            EditorTab::Masks => self.create_named::<ProgramMask>(catalog, settings),
+            EditorTab::Atlases => 'atlas: {
                 let Some(prog) = self.selected_program_or_err() else {
-                    return;
-                };
-                self.create_entity(catalog, settings, &prog, |name| ProgramItem {
-                    name,
-                    ..ProgramItem::default()
-                })
-                .map(|()| "Created item.")
-            }
-            EditorTab::Points => {
-                let Some(prog) = self.selected_program_or_err() else {
-                    return;
-                };
-                self.create_entity(catalog, settings, &prog, |name| ProgramPoint {
-                    name,
-                    monitor: 1,
-                    x: ScalarValue::Int(0),
-                    y: ScalarValue::Int(0),
-                })
-                .map(|()| "Created point.")
-            }
-            EditorTab::SearchAreas => {
-                let Some(prog) = self.selected_program_or_err() else {
-                    return;
-                };
-                self.create_entity(catalog, settings, &prog, |name| ProgramSearchArea {
-                    name,
-                    monitor: 1,
-                    left_x: ScalarValue::Int(0),
-                    top_y: ScalarValue::Int(0),
-                    right_x: ScalarValue::Int(100),
-                    bottom_y: ScalarValue::Int(100),
-                    rows: 1,
-                    cols: 1,
-                })
-                .map(|()| "Created search area.")
-            }
-            EditorTab::Masks => {
-                let Some(prog) = self.selected_program_or_err() else {
-                    return;
-                };
-                self.create_entity(catalog, settings, &prog, |name| ProgramMask {
-                    name,
-                    ..ProgramMask::default()
-                })
-                .map(|()| "Created mask.")
-            }
-            EditorTab::Atlases => {
-                let Some(prog) = self.selected_program_or_err() else {
-                    return;
+                    break 'atlas None;
                 };
                 if self.drafts.atlas.members.is_empty() {
                     self.status_banner
                         .set_err("Add at least one search area or point to the atlas.");
-                    return;
+                    break 'atlas None;
                 }
                 let members = self.drafts.atlas.member_ids();
                 let disabled = self.drafts.atlas.disabled_ids();
-                self.create_entity(catalog, settings, &prog, |name| ProgramAtlas {
-                    name,
-                    members,
-                    disabled,
-                })
-                .map(|()| "Created atlas.")
+                Some(
+                    self.create_entity(catalog, settings, &prog, |name| ProgramAtlas {
+                        name,
+                        members,
+                        disabled,
+                    })
+                    .map(|()| created_message(ProgramEntityKind::Atlas)),
+                )
             }
             EditorTab::ScreenCap => {
                 self.status_banner.set_err(format!(
@@ -319,6 +282,9 @@ impl DataEditor {
                 return;
             }
         };
+        let Some(created) = created else {
+            return;
+        };
         match created {
             Ok(msg) => {
                 if let Err(e) = self.persist(db, macros, catalog) {
@@ -344,6 +310,20 @@ impl DataEditor {
             }
             Err(e) => self.status_banner.set_err(e.to_string()),
         }
+    }
+
+    /// New `T` in the selected program. `None` when no program is selected
+    /// (already reported).
+    fn create_named<T: ProgramEntity>(
+        &mut self,
+        catalog: &mut ProgramCatalog,
+        settings: &UserSettings,
+    ) -> Option<Result<String, sqyre_persist::PersistError>> {
+        let prog = self.selected_program_or_err()?;
+        Some(
+            self.create_entity(catalog, settings, &prog, T::named)
+                .map(|()| created_message(T::KIND)),
+        )
     }
 
     pub(crate) fn on_update(
@@ -852,6 +832,7 @@ mod tests {
     use super::*;
     use crate::data_editor::form_fields::FormDrafts;
     use crate::data_editor::nav::EditorNav;
+    use sqyre_domain::ScalarValue;
     use sqyre_persist::{ProgramCatalog, ProgramItem, ProgramMask, ProgramPoint};
 
     fn catalog_with_program() -> ProgramCatalog {

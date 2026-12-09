@@ -2,7 +2,6 @@
 
 use sqyre_domain::ProgramEntityKind;
 use sqyre_persist::ProgramData;
-use std::collections::BTreeMap;
 
 /// One named entity: the map `key` it is stored under and the label shown for it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -27,25 +26,13 @@ pub(crate) fn program_entities<'a>(
     res: &str,
     kind: ProgramEntityKind,
 ) -> Vec<CatalogEntity<'a>> {
-    fn list<'a, T>(
-        map: Option<&'a BTreeMap<String, T>>,
-        name: impl Fn(&'a T) -> &'a str,
-    ) -> Vec<CatalogEntity<'a>> {
-        map.into_iter()
-            .flatten()
-            .map(|(key, v)| CatalogEntity {
-                key,
-                label: entity_label(name(v), key),
-            })
-            .collect()
-    }
-    match kind {
-        ProgramEntityKind::Item => list(Some(&prog.items), |v| &v.name),
-        ProgramEntityKind::Point => list(prog.points_for(res), |v| &v.name),
-        ProgramEntityKind::SearchArea => list(prog.search_areas_for(res), |v| &v.name),
-        ProgramEntityKind::Mask => list(Some(&prog.masks), |v| &v.name),
-        ProgramEntityKind::Atlas => list(Some(&prog.atlases), |v| &v.name),
-    }
+    prog.entity_names(kind, res)
+        .into_iter()
+        .map(|(key, name)| CatalogEntity {
+            key,
+            label: entity_label(name, key),
+        })
+        .collect()
 }
 
 #[cfg(test)]

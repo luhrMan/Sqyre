@@ -18,7 +18,7 @@ use sqyre_domain::{AtlasMemberKind, ProgramEntityKind};
 use std::collections::BTreeMap;
 
 /// A named entity stored in a [`ProgramData`] map keyed by its name.
-pub trait ProgramEntity: Sized {
+pub trait ProgramEntity: Sized + Default {
     const KIND: ProgramEntityKind;
 
     fn name(&self) -> &str;
@@ -27,8 +27,18 @@ pub trait ProgramEntity: Sized {
     fn map<'p>(p: &'p ProgramData, res: &str) -> Option<&'p BTreeMap<String, Self>>;
     /// Like [`Self::map`], creating the `res` bucket when missing.
     fn map_mut<'p>(p: &'p mut ProgramData, res: &str) -> &'p mut BTreeMap<String, Self>;
+    /// What listings show: [`Self::map`], except per-resolution kinds fall
+    /// back to the first stored bucket when `res` has none.
+    fn listed<'p>(p: &'p ProgramData, res: &str) -> Option<&'p BTreeMap<String, Self>>;
     /// Fix up a value before it is stored.
     fn normalize(&mut self) {}
+
+    /// A new entity called `name`: what the Data Editor's New creates.
+    fn named(name: String) -> Self {
+        let mut entity = Self::default();
+        entity.set_name(name);
+        entity
+    }
 }
 
 macro_rules! named_entity {
@@ -43,6 +53,9 @@ macro_rules! named_entity {
             }
             fn map<'p>(p: &'p ProgramData, _res: &str) -> Option<&'p BTreeMap<String, Self>> {
                 Some(&p.$field)
+            }
+            fn listed<'p>(p: &'p ProgramData, res: &str) -> Option<&'p BTreeMap<String, Self>> {
+                Self::map(p, res)
             }
             fn map_mut<'p>(p: &'p mut ProgramData, _res: &str) -> &'p mut BTreeMap<String, Self> {
                 &mut p.$field
@@ -63,6 +76,9 @@ macro_rules! resolution_entity {
             }
             fn map<'p>(p: &'p ProgramData, res: &str) -> Option<&'p BTreeMap<String, Self>> {
                 p.$field.get(res)
+            }
+            fn listed<'p>(p: &'p ProgramData, res: &str) -> Option<&'p BTreeMap<String, Self>> {
+                super::types::bucket_or_first(&p.$field, res)
             }
             fn map_mut<'p>(p: &'p mut ProgramData, res: &str) -> &'p mut BTreeMap<String, Self> {
                 p.$field.entry(res.to_string()).or_default()
@@ -109,6 +125,18 @@ macro_rules! with_entity_type {
             }
         }
     };
+}
+
+impl ProgramData {
+    /// This program's `kind` entities as `(key, name)` in key order, from
+    /// [`ProgramEntity::listed`].
+    pub fn entity_names(&self, kind: ProgramEntityKind, res: &str) -> Vec<(&str, &str)> {
+        with_entity_type!(kind, |T| T::listed(self, res)
+            .into_iter()
+            .flatten()
+            .map(|(key, e)| (key.as_str(), e.name()))
+            .collect())
+    }
 }
 
 impl ProgramAtlas {
@@ -306,4 +334,42 @@ fn remove_image_file(path: &std::path::Path, label: &str) -> FsWarn {
     std::fs::remove_file(path)
         .err()
         .map(|e| format!("could not remove {label} image: {e}"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use sqyre_domain::ScalarValue;
+
+    #[test]
+    fn named_search_area_is_a_usable_unit_area() {
+        let area = ProgramSearchArea::named("Bag".into());
+        assert_eq!(area.name, "Bag");
+        assert_eq!(area.monitor, 1);
+        assert_eq!(area.right_x, ScalarValue::Int(100));
+        assert_eq!(area.bottom_y, ScalarValue::Int(100));
+        assert_eq!((area.rows, area.cols), (1, 1));
+    }
+
+    #[test]
+    fn entity_names_fall_back_to_the_first_resolution_bucket() {
+        let mut p = ProgramData::default();
+        p.points
+            .entry("800x600".into())
+            .or_default()
+            .insert("door".into(), ProgramPoint::named("Door".into()));
+        p.items
+            .insert("potion".into(), ProgramItem::named("Potion".into()));
+        assert_eq!(
+            p.entity_names(ProgramEntityKind::Point, "1920x1080"),
+            vec![("door", "Door")]
+        );
+        assert_eq!(
+            p.entity_names(ProgramEntityKind::Item, "1920x1080"),
+            vec![("potion", "Potion")]
+        );
+        assert!(p
+            .entity_names(ProgramEntityKind::Mask, "1920x1080")
+            .is_empty());
+    }
 }

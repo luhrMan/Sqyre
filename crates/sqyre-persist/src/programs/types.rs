@@ -18,8 +18,8 @@ impl Default for ProgramPoint {
         Self {
             name: String::new(),
             monitor: 1,
-            x: ScalarValue::default(),
-            y: ScalarValue::default(),
+            x: ScalarValue::Int(0),
+            y: ScalarValue::Int(0),
         }
     }
 }
@@ -44,10 +44,10 @@ impl Default for ProgramSearchArea {
         Self {
             name: String::new(),
             monitor: 1,
-            left_x: ScalarValue::default(),
-            top_y: ScalarValue::default(),
-            right_x: ScalarValue::default(),
-            bottom_y: ScalarValue::default(),
+            left_x: ScalarValue::Int(0),
+            top_y: ScalarValue::Int(0),
+            right_x: ScalarValue::Int(100),
+            bottom_y: ScalarValue::Int(100),
             rows: 1,
             cols: 1,
         }
@@ -164,7 +164,7 @@ impl ProgramData {
     }
 }
 
-fn bucket_or_first<'a, T>(buckets: &'a BTreeMap<String, T>, res: &str) -> Option<&'a T> {
+pub(super) fn bucket_or_first<'a, T>(buckets: &'a BTreeMap<String, T>, res: &str) -> Option<&'a T> {
     buckets.get(res).or_else(|| buckets.values().next())
 }
 
