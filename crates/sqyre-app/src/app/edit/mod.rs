@@ -256,110 +256,36 @@ impl SqyreApp {
             .set_ok(format!("Imported \"{name}\"."));
     }
 
-    /// Replace the selected macro from the YAML Macro Builder (transactional).
-    pub(crate) fn apply_macro_from_yaml_builder(&mut self, mut incoming: Macro) {
+    /// Replace the selected macro from the YAML Macro Builder: one save and
+    /// one undo step; a new name renames like the name field does.
+    pub(crate) fn apply_macro_from_yaml_builder(&mut self, incoming: Macro) {
+        let result = self.editor().replace_selected_macro(incoming);
+        if let Err(e) = &result {
+            self.macro_yaml_builder.status.set_err(e.to_string());
+        }
+        let Some(renamed_from) = self.finish_library_edit(result) else {
+            return;
+        };
         let Some(idx) = self.workspace.selected_macro_index() else {
             return;
         };
-        let old_name = self.workspace.macros[idx].name.clone();
-        let new_name = incoming.name.trim().to_string();
-        if let Err(e) = sqyre_validate::validate_macro_name(&new_name) {
-            self.run_session
-                .state
-                .status
-                .set_err(&OpError::new("Apply", e));
-            return;
+        let name = self.workspace.macros[idx].name.clone();
+        if let Some(old) = renamed_from {
+            self.after_macro_renamed(&old, &name);
         }
-        // Reject collisions with other macros.
-        if self
-            .workspace
-            .macros
-            .iter()
-            .enumerate()
-            .any(|(i, m)| i != idx && m.name == new_name)
-        {
-            self.run_session.state.status.set_err(&OpError::new(
-                "Apply",
-                format_args!("a macro named \"{new_name}\" already exists."),
-            ));
-            self.macro_yaml_builder.status.set_err(format!(
-                "Name \"{new_name}\" is already used — rename in YAML first."
-            ));
-            return;
-        }
-
-        // Snapshot for undo before mutate.
-        self.editor().record_tree_mutation();
-
-        let old = self.workspace.macros[idx].clone();
-        sqyre_ui::macro_page::yaml_builder::reconcile_action_uids(&old.root, &mut incoming.root);
-        // Keep root id stable.
-        incoming.root.id = sqyre_domain::ActionId::root();
-        incoming.init_runtime_variables();
-
-        let backup = old;
-        self.workspace.macros[idx] = incoming;
-
-        if new_name != old_name {
-            if let Some(h) = self.tree.histories.remove(&old_name) {
-                self.tree.histories.insert(new_name.clone(), h);
-            }
-            self.macro_yaml_builder
-                .on_macro_renamed(&old_name, &new_name);
-            self.workspace
-                .catalog
-                .rename_macro_buttons(&old_name, &new_name);
-            self.workspace
-                .macros
-                .sort_by(|a, b| sqyre_ui::macro_page::meta::cmp_display_name(&a.name, &b.name));
-        }
-
-        if let Err(e) = self.workspace.persist_database() {
-            // Roll back.
-            if let Some(i) = self
-                .workspace
-                .macros
-                .iter()
-                .position(|m| m.name == new_name || m.name == old_name)
-            {
-                self.workspace.macros[i] = backup;
-            }
-            if new_name != old_name {
-                if let Some(h) = self.tree.histories.remove(&new_name) {
-                    self.tree.histories.insert(old_name.clone(), h);
-                }
-                self.workspace
-                    .catalog
-                    .rename_macro_buttons(&new_name, &old_name);
-            }
-            // Drop the undo entry we just pushed for the failed apply.
-            if let Some(h) = self.tree.histories.get_mut(&old_name) {
-                h.pop_last_undo();
-            }
-            self.report_persist_failure("Apply YAML macro", &e);
-            return;
-        }
-
-        self.refresh_macro_hotkey_bindings();
-        if new_name != old_name {
-            self.data_editor
-                .rename_overlay_form_macro(&old_name, &new_name);
-        }
-        self.select_macro_by_name(&new_name);
         self.tree.tooltip.cancel();
         self.tree.invalidate_paint_cache();
         // Filter selection to surviving ids.
-        let root = &self.workspace.macros[self.workspace.selected_macro].root;
+        let root = &self.workspace.macros[idx].root;
         self.tree
             .selected_actions
             .retain(|id| root.find_by_id(*id).is_some() || root.id == *id);
-        if let Some(m) = self.workspace.macros.get(self.workspace.selected_macro) {
-            self.macro_yaml_builder.on_applied(m);
-        }
+        self.macro_yaml_builder
+            .on_applied(&self.workspace.macros[idx]);
         self.run_session
             .state
             .status
-            .set_ok(format_args!("Applied YAML to \"{new_name}\"."));
+            .set_ok(format_args!("Applied YAML to \"{name}\"."));
     }
 
     /// Insert a decoded macro from the YAML Macro Builder (name already uniquified).
@@ -403,10 +329,14 @@ impl SqyreApp {
         let Some(Some(old_name)) = self.finish_library_edit(result) else {
             return;
         };
-        self.macro_yaml_builder
-            .on_macro_renamed(&old_name, &new_name);
+        self.after_macro_renamed(&old_name, new_name.trim());
+    }
+
+    /// App views that hold a macro name follow a saved rename.
+    fn after_macro_renamed(&mut self, old_name: &str, new_name: &str) {
+        self.macro_yaml_builder.on_macro_renamed(old_name, new_name);
         self.data_editor
-            .rename_overlay_form_macro(&old_name, &new_name);
+            .rename_overlay_form_macro(old_name, new_name);
     }
 
     pub(crate) fn apply_hotkey_to_selected(

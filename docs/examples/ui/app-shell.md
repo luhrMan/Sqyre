@@ -39,6 +39,7 @@ One shared push-panel shell — top toolbar, collapsible left panel, middle, col
 
 - The AI Macro Builder's import validates its roots and rejects db.yaml dumps.
 - The YAML Macro Builder's stub expand keeps list structure (`-` dashes) and emits type lines.
+- Macros enter the library one way and are renamed one way. AI and YAML imports are added like a new macro, under a free, unreserved name. A YAML Apply with a new name is a rename like the name field's: the same name checks, Run Macro refs and overlay buttons follow, and the apply is one save and one undo step.
 
 ### Data Editor
 
@@ -122,6 +123,10 @@ One shared push-panel shell — top toolbar, collapsible left panel, middle, col
 - the one where a YAML stub expands → type line produced and list dashes kept  
   `Test: crates/sqyre-ui/src/macro_page/yaml_builder/mod.rs::stub_expand_produces_type_line`  
   `Test: crates/sqyre-ui/src/macro_page/yaml_builder/mod.rs::stub_expand_keeps_list_dash`
+- the one where YAML is applied under a new name → Run Macro refs and overlay buttons follow it, as with the name field  
+  `Test: crates/sqyre-app/src/app/edit/editor.rs::yaml_apply_renames_like_the_name_field`
+- the one where a rename or YAML Apply asks for a taken or reserved name → it is rejected and nothing changes  
+  `Test: crates/sqyre-app/src/app/edit/editor.rs::rename_and_yaml_apply_reject_a_taken_or_reserved_name`
 
 ### Data Editor
 

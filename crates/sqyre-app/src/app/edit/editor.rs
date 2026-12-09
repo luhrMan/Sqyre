@@ -357,40 +357,81 @@ impl MacroEditor<'_> {
         Ok(true)
     }
 
-    /// Rename the selected macro, rewrite Run Macro refs and the overlay
-    /// buttons named after it, and save; its
-    /// undo history follows the new name only after the save succeeds.
+    /// Rename the selected macro (see [`rename_in`]) and save; its undo
+    /// history follows the new name only after the save succeeds.
     /// Returns the old name; `Ok(None)` when nothing changed.
     pub(crate) fn rename_selected_macro(
         &mut self,
         new_name: &str,
     ) -> Result<Option<String>, OpError> {
+        const OP: &str = "Rename macro";
         let Some(idx) = self.workspace.selected_macro_index() else {
             return Ok(None);
         };
+        let new_name = new_name.trim();
         let old_name = self.workspace.macros[idx].name.clone();
         if old_name == new_name {
             return Ok(None);
         }
-        self.save_or_restore("Rename macro", |ws| {
-            ws.macros[idx].name = new_name.to_string();
-            for m in &mut ws.macros {
-                m.rename_macro_reference(&old_name, new_name);
+        check_macro_name(self.workspace, idx, new_name).map_err(|e| OpError::new(OP, e))?;
+        self.save_or_restore(OP, |ws| rename_in(ws, idx, &old_name, new_name))?;
+        self.finish_rename(&old_name, new_name);
+        Ok(Some(old_name))
+    }
+
+    /// Replace the selected macro with `incoming` (the YAML Macro Builder's
+    /// Apply) and save, as one undo step. Action ids that survive keep
+    /// their identity. A different name is a rename, done as
+    /// [`Self::rename_selected_macro`] does it. Returns the old name when
+    /// the macro was renamed.
+    pub(crate) fn replace_selected_macro(
+        &mut self,
+        mut incoming: Macro,
+    ) -> Result<Option<String>, OpError> {
+        const OP: &str = "Apply YAML macro";
+        let Some(idx) = self.workspace.selected_macro_index() else {
+            return Ok(None);
+        };
+        let old_name = self.workspace.macros[idx].name.clone();
+        let new_name = incoming.name.trim().to_string();
+        check_macro_name(self.workspace, idx, &new_name).map_err(|e| OpError::new(OP, e))?;
+        sqyre_ui::macro_page::yaml_builder::reconcile_action_uids(
+            &self.workspace.macros[idx].root,
+            &mut incoming.root,
+        );
+        incoming.root.id = ActionId::root();
+        incoming.init_runtime_variables();
+        incoming.name = old_name.clone();
+        self.record_tree_mutation();
+        let saved = self.save_or_restore(OP, |ws| {
+            ws.macros[idx] = incoming;
+            if new_name != old_name {
+                rename_in(ws, idx, &old_name, &new_name);
             }
-            ws.catalog.rename_macro_buttons(&old_name, new_name);
-            ws.macros.sort_by(|a, b| cmp_display_name(&a.name, &b.name));
-            if let Some(i) = ws.macros.iter().position(|m| m.name == new_name) {
-                ws.selected_macro = i;
+        });
+        if let Err(e) = saved {
+            if let Some(h) = self.tree.histories.get_mut(&old_name) {
+                h.pop_last_undo();
             }
-        })?;
-        if let Some(h) = self.tree.histories.remove(&old_name) {
+            return Err(e);
+        }
+        if new_name == old_name {
+            return Ok(None);
+        }
+        self.finish_rename(&old_name, &new_name);
+        Ok(Some(old_name))
+    }
+
+    /// After a saved rename: move the undo history to the new name and
+    /// show the renamed macro's meta.
+    fn finish_rename(&mut self, old_name: &str, new_name: &str) {
+        if let Some(h) = self.tree.histories.remove(old_name) {
             self.tree.histories.insert(new_name.to_string(), h);
         }
         let i = self.workspace.selected_macro;
         self.workspace
             .macro_meta
             .sync_selection(i, &self.workspace.macros[i]);
-        Ok(Some(old_name))
     }
 
     /// Copy the selected action, then remove it. Returns the removed id;
@@ -413,6 +454,42 @@ impl MacroEditor<'_> {
         self.clear_selected_actions();
         self.tree.tooltip.cancel();
         Ok(Some(aid))
+    }
+}
+
+/// `name` may be given to the macro at `idx`: a valid macro name
+/// ([`sqyre_validate::validate_macro_name`]) no other macro has.
+fn check_macro_name(
+    ws: &Workspace,
+    idx: usize,
+    name: &str,
+) -> Result<(), sqyre_validate::ValidateError> {
+    sqyre_validate::validate_macro_name(name)?;
+    let taken = ws
+        .macros
+        .iter()
+        .enumerate()
+        .any(|(i, m)| i != idx && m.name == name);
+    if taken {
+        return Err(sqyre_validate::ValidateError::Message(format!(
+            "a macro named {name:?} already exists"
+        )));
+    }
+    Ok(())
+}
+
+/// Rename the macro at `idx` from `old` to `new` with what follows its
+/// name: Run Macro refs in every macro and the overlay buttons named after
+/// it. Re-sorts the list and keeps the macro selected.
+fn rename_in(ws: &mut Workspace, idx: usize, old: &str, new: &str) {
+    ws.macros[idx].name = new.to_string();
+    for m in &mut ws.macros {
+        m.rename_macro_reference(old, new);
+    }
+    ws.catalog.rename_macro_buttons(old, new);
+    ws.macros.sort_by(|a, b| cmp_display_name(&a.name, &b.name));
+    if let Some(i) = ws.macros.iter().position(|m| m.name == new) {
+        ws.selected_macro = i;
     }
 }
 
@@ -628,6 +705,78 @@ mod tests {
                 .add_macro("Import", Macro::new(hub, 0, Vec::new()))
                 .unwrap();
             assert_eq!(name, format!("{hub} 2"));
+        });
+    }
+
+    /// Library of "m" (selected) and "x", whose only action runs "m"; "m"
+    /// has an overlay button in "Game".
+    fn library_with_caller() -> Workspace {
+        let mut caller = Macro::new("x", 0, Vec::new());
+        caller.root = root_loop(vec![Action::new(sqyre_domain::ActionKind::RunMacro {
+            macro_name: "m".into(),
+        })]);
+        let mut ws = workspace(vec![macro_with(Vec::new()), caller]);
+        ws.catalog.create_program("Game").unwrap();
+        ws.catalog
+            .upsert_entity("Game", sqyre_persist::OverlayButtonConfig::new("m", ""))
+            .unwrap();
+        ws
+    }
+
+    fn run_target(ws: &Workspace, name: &str) -> String {
+        let m = ws.macros.iter().find(|m| m.name == name).unwrap();
+        match &m.root.children()[0].kind {
+            sqyre_domain::ActionKind::RunMacro { macro_name } => macro_name.clone(),
+            other => panic!("not Run Macro: {other:?}"),
+        }
+    }
+
+    #[test]
+    fn yaml_apply_renames_like_the_name_field() {
+        let dir = tempfile::tempdir().unwrap();
+        sqyre_persist::with_sqyre_dir_override(dir.path().to_path_buf(), || {
+            sqyre_persist::initialize_directories().unwrap();
+            let mut ws = library_with_caller();
+            let mut tree = TreeState::default();
+            let mut ed = MacroEditor {
+                workspace: &mut ws,
+                tree: &mut tree,
+            };
+            let mut incoming = macro_with(Vec::new());
+            incoming.name = "z".into();
+            assert_eq!(
+                ed.replace_selected_macro(incoming).unwrap().as_deref(),
+                Some("m")
+            );
+            assert_eq!(run_target(ed.workspace, "x"), "z", "Run Macro refs follow");
+            assert!(ed.workspace.catalog.overlay_button("Game~z").is_some());
+            assert_eq!(ed.workspace.macros[ed.workspace.selected_macro].name, "z");
+            assert!(
+                ed.can_undo(),
+                "the apply is one undo step under the new name"
+            );
+        });
+    }
+
+    #[test]
+    fn rename_and_yaml_apply_reject_a_taken_or_reserved_name() {
+        let dir = tempfile::tempdir().unwrap();
+        sqyre_persist::with_sqyre_dir_override(dir.path().to_path_buf(), || {
+            sqyre_persist::initialize_directories().unwrap();
+            let mut ws = library_with_caller();
+            let mut tree = TreeState::default();
+            let mut ed = MacroEditor {
+                workspace: &mut ws,
+                tree: &mut tree,
+            };
+            for name in ["x", sqyre_domain::QUICK_ACCESS_HUB_NAME] {
+                assert!(ed.rename_selected_macro(name).is_err(), "{name}");
+                let mut incoming = macro_with(Vec::new());
+                incoming.name = name.into();
+                assert!(ed.replace_selected_macro(incoming).is_err(), "{name}");
+            }
+            assert_eq!(run_target(ed.workspace, "x"), "m");
+            assert!(!ed.can_undo(), "a rejected apply leaves no undo step");
         });
     }
 }
