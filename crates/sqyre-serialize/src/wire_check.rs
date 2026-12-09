@@ -61,7 +61,7 @@ impl Checker {
         let fields = || field_sets.iter().flat_map(|set| set.iter());
         for (key, v) in map {
             let Some(key) = key.as_str() else {
-                self.report(path, format!("key {key:?} is not a string"));
+                self.report(path, "keys must be text");
                 continue;
             };
             let at = format!("{path}/{key}");
@@ -240,6 +240,33 @@ mod tests {
                 "/root/subactions/0/time",
                 "expected a number, text, true/false or nothing",
             ),
+            ("3", "/root/subactions/0", "expected an action mapping"),
+            (
+                "name: x",
+                "/root/subactions/0",
+                "missing required key \"type\"",
+            ),
+            ("type: 3", "/root/subactions/0/type", "expected a string"),
+            (
+                "type: imagesearch\n      name: i\n      blur: soft",
+                "/root/subactions/0/blur",
+                "expected a number",
+            ),
+            (
+                "type: wait\n      continuekey: k",
+                "/root/subactions/0/continuekey",
+                "expected a list",
+            ),
+            (
+                "type: wait\n      1: x",
+                "/root/subactions/0",
+                "keys must be text",
+            ),
+            (
+                "type: setvariable\n      assignments: [3]",
+                "/root/subactions/0/assignments/0",
+                "expected a mapping",
+            ),
         ];
         for (action, path, message) in cases {
             let p = problems(&doc(action));
@@ -279,6 +306,18 @@ mod tests {
         let p = problems("name: n\nroot:\n  type: loop\n  name: root\nvariables:\n  - name: v\n    type: color\n");
         assert_eq!(p.len(), 1, "{p:?}");
         assert_eq!(p[0].path, "/variables/0/type");
+    }
+
+    #[test]
+    fn tagged_values_are_checked_by_their_content() {
+        assert_eq!(
+            problems(&doc("type: imagesearch\n      name: i\n      blur: !px 5")),
+            vec![]
+        );
+        let p = problems(&doc(
+            "type: imagesearch\n      name: i\n      blur: !px 500",
+        ));
+        assert_eq!(p[0].path, "/root/subactions/0/blur");
     }
 
     #[test]

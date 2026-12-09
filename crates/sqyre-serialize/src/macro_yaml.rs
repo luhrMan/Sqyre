@@ -443,6 +443,12 @@ macros:
         // Safety scan may surface the syntax error before serde_yaml sees it.
         assert!(parse.summary().contains("yaml parse"), "{parse:?}");
 
+        // Well-formed YAML that serde_yaml still rejects (duplicate key).
+        let dup = report_macro_yaml("name: a\nname: b\n");
+        assert_eq!(dup.errors.len(), 1, "{dup:?}");
+        assert_eq!(dup.errors[0].path, "/");
+        assert!(dup.errors[0].message.contains("duplicate"), "{dup:?}");
+
         let semantic = report_macro_yaml(
             r#"
 name: ""
