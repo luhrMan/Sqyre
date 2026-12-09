@@ -301,13 +301,34 @@ fn quit_app(ctx: &Context, window: Option<&Arc<winit::window::Window>>) {
 /// Why installing the system tray failed.
 #[derive(Debug, thiserror::Error)]
 pub enum TrayError {
-    /// `rasterize tray icon from SVG`.
+    /// The app SVG could not be rasterized for the tray icon.
+    #[cfg(any(target_os = "linux", target_os = "windows"))]
     #[error("rasterize tray icon from SVG")]
     Rasterize,
-    /// `ksni` / `tray-icon` / `winit` failed.
-    /// `Message`.
-    #[error("{0}")]
-    Message(String),
+    /// Linux: no StatusNotifierItem host / watcher, or D-Bus failed.
+    #[cfg(target_os = "linux")]
+    #[error("StatusNotifierItem: {0}")]
+    StatusNotifier(#[source] ksni::Error),
+    /// Windows: the rasterized icon was rejected by `tray-icon`.
+    #[cfg(target_os = "windows")]
+    #[error("tray icon: {0}")]
+    Icon(#[source] tray_icon::BadIcon),
+    /// Windows: building the tray context menu failed.
+    #[cfg(target_os = "windows")]
+    #[error("tray menu: {0}")]
+    Menu(#[source] tray_icon::menu::Error),
+    /// Windows: creating the notification-area icon failed.
+    #[cfg(target_os = "windows")]
+    #[error("tray build: {0}")]
+    Build(#[source] tray_icon::Error),
+    /// Windows: the menu-event listener thread could not start.
+    #[cfg(target_os = "windows")]
+    #[error("tray menu thread: {0}")]
+    Thread(#[source] std::io::Error),
+    /// This platform has no system tray.
+    #[cfg(not(any(target_os = "linux", target_os = "windows")))]
+    #[error("system tray not supported on this platform")]
+    Unsupported,
 }
 
 #[cfg(any(target_os = "linux", target_os = "windows"))]
@@ -357,7 +378,7 @@ fn install_inner(
     let handle = tray
         .disable_dbus_name(sandboxed)
         .spawn()
-        .map_err(|e| TrayError::Message(format!("StatusNotifierItem: {e}")))?;
+        .map_err(TrayError::StatusNotifier)?;
 
     Ok(SystemTray {
         cmd_rx: Some(cmd_rx),
@@ -466,7 +487,7 @@ fn install_inner(
     use tray_icon::{Icon, TrayIconBuilder};
 
     let (rgba, w, h) = load_tray_rgba(32)?;
-    let icon = Icon::from_rgba(rgba, w, h).map_err(|e| format!("tray icon: {e}"))?;
+    let icon = Icon::from_rgba(rgba, w, h).map_err(TrayError::Icon)?;
 
     let menu = Menu::new();
     let focus_item = MenuItem::new("Focus window", true, None);
@@ -480,21 +501,18 @@ fn install_inner(
     let focus_id = focus_item.id().clone();
     let hide_id = hide_item.id().clone();
     let quit_id = quit_item.id().clone();
-    menu.append(&focus_item)
-        .map_err(|e| format!("tray menu: {e}"))?;
-    menu.append(hide_item)
-        .map_err(|e| format!("tray menu: {e}"))?;
+    menu.append(&focus_item).map_err(TrayError::Menu)?;
+    menu.append(hide_item).map_err(TrayError::Menu)?;
     menu.append(&PredefinedMenuItem::separator())
-        .map_err(|e| format!("tray menu: {e}"))?;
-    menu.append(&quit_item)
-        .map_err(|e| format!("tray menu: {e}"))?;
+        .map_err(TrayError::Menu)?;
+    menu.append(&quit_item).map_err(TrayError::Menu)?;
 
     let tray_icon = TrayIconBuilder::new()
         .with_menu(Box::new(menu))
         .with_tooltip(sqyre_ports::APP_NAME)
         .with_icon(icon)
         .build()
-        .map_err(|e| format!("tray build: {e}"))?;
+        .map_err(TrayError::Build)?;
 
     std::mem::forget(focus_item);
     std::mem::forget(quit_item);
@@ -523,7 +541,7 @@ fn install_inner(
                 }
             }
         })
-        .map_err(|e| format!("tray menu thread: {e}"))?;
+        .map_err(TrayError::Thread)?;
 
     Ok(SystemTray {
         cmd_rx: Some(cmd_rx),
@@ -541,9 +559,7 @@ fn install_inner(
     _cmd_rx: Receiver<TrayCommand>,
     _root_window: Option<Arc<winit::window::Window>>,
 ) -> Result<SystemTray, TrayError> {
-    Err(TrayError::Message(
-        "system tray not supported on this platform".into(),
-    ))
+    Err(TrayError::Unsupported)
 }
 
 #[cfg(all(test, any(target_os = "linux", target_os = "windows")))]
