@@ -22,7 +22,6 @@ const MAX_WIDTH: f32 = 600.0;
 const TOP_FRACTION: f32 = 0.18;
 const MIN_TOP: f32 = 48.0;
 const MAX_TOP: f32 = 180.0;
-const CREATE_SCORE_PENALTY: u32 = 40;
 
 /// Shell / palette / toolbar / shortcut actions — the host dispatches each one.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -575,53 +574,17 @@ pub(crate) fn filter_ranked<'a>(q: Query<'_>, items: &'a [CommandItem]) -> Vec<&
     let mut ranked: Vec<(u32, &CommandItem)> = items
         .iter()
         .filter_map(|item| {
-            best_score(q, &item.title, &item.hint, &item.keywords)
-                .map(|s| (s.saturating_add(create_score_penalty(&item.kind)), item))
+            best_score(q, &item.title, &item.hint, &item.keywords).map(|s| (s, item))
         })
         .collect();
     ranked.sort_by(|(sa, a), (sb, b)| {
-        sa.cmp(sb)
-            .then_with(|| kind_priority(&a.kind).cmp(&kind_priority(&b.kind)))
-            .then_with(|| {
-                a.title
-                    .to_ascii_lowercase()
-                    .cmp(&b.title.to_ascii_lowercase())
-            })
+        sa.cmp(sb).then_with(|| {
+            a.title
+                .to_ascii_lowercase()
+                .cmp(&b.title.to_ascii_lowercase())
+        })
     });
     ranked.into_iter().map(|(_, item)| item).collect()
-}
-
-/// Create commands lose to equally-scored open/goto commands.
-fn create_score_penalty(kind: &CommandKind) -> u32 {
-    match kind {
-        CommandKind::NewMacro | CommandKind::NewCatalogEntity { .. } => CREATE_SCORE_PENALTY,
-        _ => 0,
-    }
-}
-
-fn kind_priority(kind: &CommandKind) -> u8 {
-    match kind {
-        CommandKind::OpenDataEditor => 0,
-        CommandKind::OpenEditorTab { .. } => 1,
-        CommandKind::OpenProgram { .. } | CommandKind::OpenCatalogEntity { .. } => 2,
-        CommandKind::OpenMacro { .. } => 3,
-        // Browse picker / Go-to panels beat individual "Add …" type commands on ties.
-        CommandKind::OpenAddActionPicker
-        | CommandKind::OpenSettings
-        | CommandKind::OpenVariables
-        | CommandKind::OpenAiMacroBuilder
-        | CommandKind::OpenYamlMacroBuilder
-        | CommandKind::ShowMacroList => 4,
-        CommandKind::AddAction { .. } => 5,
-        CommandKind::NewMacro | CommandKind::NewCatalogEntity { .. } => 6,
-        // Toolbar/shortcut-only — never scored in the palette catalog.
-        CommandKind::CopySelection
-        | CommandKind::CutSelection
-        | CommandKind::PasteClipboard
-        | CommandKind::UndoTree
-        | CommandKind::RedoTree
-        | CommandKind::NudgeSelection { .. } => 7,
-    }
 }
 
 fn is_static_command(kind: &CommandKind) -> bool {
@@ -816,19 +779,7 @@ mod tests {
     }
 
     #[test]
-    fn typing_model_kind_opens_editor_before_create() {
-        let catalog = game_catalog(&[]);
-        let items = collect_commands(sources(&[], &catalog, false));
-        let shown = titles("item", &items);
-        assert_eq!(shown.first().map(String::as_str), Some("Open Items"));
-        let new_at = shown.iter().position(|t| t == "New Item");
-        let flask_at = shown.iter().position(|t| t == "Health Flask");
-        assert!(new_at.is_some() && flask_at.is_some());
-        assert!(flask_at < new_at);
-    }
-
-    #[test]
-    fn typing_model_name_opens_entity_before_create() {
+    fn typing_an_entity_name_ranks_it_first() {
         let catalog = game_catalog(&[]);
         let items = collect_commands(sources(&[], &catalog, false));
         let shown = titles("heal", &items);
@@ -836,13 +787,16 @@ mod tests {
     }
 
     #[test]
-    fn typing_model_opens_data_editor_before_create() {
+    fn equal_matches_list_a_to_z() {
         let catalog = ProgramCatalog::default();
         let items = collect_commands(sources(&[], &catalog, false));
+        // Every hit matches the "model" keyword exactly: no command kind wins.
         let shown = titles("model", &items);
-        assert_eq!(shown.first().map(String::as_str), Some("Open Data Editor"));
-        let first_new = shown.iter().position(|t| t.starts_with("New "));
-        assert!(first_new.is_some_and(|i| i > 0));
+        assert!(shown.iter().any(|t| t.starts_with("New ")));
+        assert!(shown.iter().any(|t| t == "Open Data Editor"));
+        let mut sorted = shown.clone();
+        sorted.sort_by_key(|t| t.to_ascii_lowercase());
+        assert_eq!(shown, sorted);
     }
 
     #[test]
@@ -876,7 +830,7 @@ mod tests {
     }
 
     /// Toolbar + shortcut tree/shell ops share these `CommandKind`s via `run_command`
-    /// and must not appear as palette catalog rows (priority 7 / not collected).
+    /// and must not appear as palette catalog rows.
     fn shell_tree_dispatch_kinds() -> [CommandKind; 8] {
         [
             CommandKind::CopySelection,
@@ -896,14 +850,6 @@ mod tests {
             assert!(
                 is_static_command(&kind),
                 "{kind:?} must be a static shell command"
-            );
-            assert_eq!(
-                kind_priority(&kind),
-                match &kind {
-                    CommandKind::OpenAddActionPicker => 4,
-                    _ => 7,
-                },
-                "{kind:?} priority"
             );
         }
         let macros = vec![Macro::new("demo", 0, vec![])];
@@ -990,15 +936,6 @@ mod tests {
         let items = collect_commands(sources(&[], &catalog, false));
         let shown = titles("settings", &items);
         assert_eq!(shown.first().map(String::as_str), Some("Open Settings"));
-    }
-
-    #[test]
-    fn typing_variables_ranks_open_variables() {
-        let macros = vec![Macro::new("demo", 0, vec![])];
-        let catalog = ProgramCatalog::default();
-        let items = collect_commands(sources(&macros, &catalog, false));
-        let shown = titles("variables", &items);
-        assert_eq!(shown.first().map(String::as_str), Some("Open Variables"));
     }
 
     #[test]

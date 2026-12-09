@@ -15,7 +15,7 @@ Toolbar buttons, keyboard shortcuts, view tabs, and the command palette (Ctrl/Cm
 ### Palette
 
 - Empty query shows static shell commands (open panels / add browse) — not every macro or catalog entity.
-- Ranking prefers prefix matches; create/new commands are demoted relative to open/browse.
+- Ranking is by how well the query matches: an exact match, then a prefix, then a word prefix, then any other subsequence; a title match beats a hint match, which beats a keyword match. Equal matches list A–Z. No kind of command is favored over another.
 
 ## Examples
 
@@ -35,9 +35,11 @@ Toolbar buttons, keyboard shortcuts, view tabs, and the command palette (Ctrl/Cm
   `Test: crates/sqyre-ui/src/command_palette.rs::empty_query_excludes_macros_and_entities`
 - the one where the user types a short action prefix → Add Click ranks ahead of weaker hits  
   `Test: crates/sqyre-ui/src/command_palette.rs::clk_ranks_add_click`
-- the one where a model/entity name is typed → open-entity beats create  
-  `Test: crates/sqyre-ui/src/command_palette.rs::typing_model_name_opens_entity_before_create`
-- the one where the user types “add action” → browse picker ranks before individual types  
+- the one where the start of an entity's name is typed → that entity ranks first  
+  `Test: crates/sqyre-ui/src/command_palette.rs::typing_an_entity_name_ranks_it_first`
+- the one where several commands match equally well → they list A–Z, open and create alike  
+  `Test: crates/sqyre-ui/src/command_palette.rs::equal_matches_list_a_to_z`
+- the one where the user types “add action” → the browse picker, an exact title match, ranks before individual types  
   `Test: crates/sqyre-ui/src/command_palette.rs::typing_add_action_opens_browse_picker_first`
 
 ## Out of scope
