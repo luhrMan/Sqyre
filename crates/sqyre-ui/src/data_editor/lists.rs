@@ -9,9 +9,9 @@ use crate::help;
 use crate::help::chrome as ht;
 use crate::icons::cache::IconCache;
 use crate::model::program_entities;
-use crate::preview_tooltip::{PreviewKind, PreviewTooltipCache};
+use crate::preview_tooltip::PreviewTooltipCache;
 use egui;
-use sqyre_domain::ProgramEntityKind;
+use sqyre_domain::{CoordKind, ProgramEntityKind};
 use sqyre_persist::{CatalogView, OverlayButtonConfig, UserSettings};
 use std::cell::Cell;
 use std::collections::HashMap;
@@ -300,13 +300,7 @@ impl DataEditor {
             (_, Some(p), Some(e)) => Some((p, e)),
             _ => None,
         };
-        let kind = match tab {
-            EditorTab::Entity(ProgramEntityKind::Point) => Some(PreviewKind::Point),
-            EditorTab::Entity(ProgramEntityKind::SearchArea) | EditorTab::ScreenCap => {
-                Some(PreviewKind::SearchArea)
-            }
-            _ => None,
-        };
+        let kind = tab.listed_kind().and_then(ProgramEntityKind::coord_kind);
         let scroll = std::mem::take(&mut self.nav.scroll_entities_to_selection);
         let mut list =
             crate::layout::ListView::<RowKey, RowAction>::new(list_id(tab), tab_noun(tab))
@@ -513,7 +507,7 @@ impl DataEditor {
         self.nav.selected_program = Some(prog.to_string());
         self.nav.selected_entity = Some(name.to_string());
         self.prompts.window_picker = crate::pickers::ActivePicker::Coord {
-            kind: sqyre_domain::CoordKind::SearchArea,
+            kind: CoordKind::SearchArea,
             search: String::new(),
             value: self.drafts.search_area.clone(),
             cell_pick: Some(

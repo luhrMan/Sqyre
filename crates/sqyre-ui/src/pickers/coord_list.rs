@@ -1,7 +1,6 @@
 use super::types::CollectionCellPick;
 use crate::layout::{ListRow, ListView};
 use crate::paint_ctx::CatalogPaint;
-use crate::preview_tooltip::PreviewKind;
 use egui;
 use sqyre_domain::CoordKind;
 use sqyre_domain::{CoordinateRef, PROGRAM_DELIMITER};
@@ -52,10 +51,7 @@ pub(crate) fn paint_coord_ref_list(
         icons, previews, ..
     } = paint;
     let res = catalog.resolution_key().to_string();
-    let preview_kind = match kind {
-        CoordKind::Point => PreviewKind::Point,
-        CoordKind::SearchArea => PreviewKind::SearchArea,
-    };
+    let preview_kind = kind;
     let entity_plural = kind.entity_kind().plural();
     let mut rows: Vec<ListRow<String>> = Vec::new();
     // `program␟key` → (program, key, grid rows, grid cols).

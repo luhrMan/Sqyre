@@ -1,27 +1,27 @@
 //! Entity / coordinate-ref preview specs: cache keys, captions, literal checks.
 
 use super::geometry::PreviewCoords;
-use super::PreviewKind;
+use sqyre_domain::CoordKind;
 use sqyre_domain::{Action, ActionKind, CoordinateRef, Macro, ScalarValue, PROGRAM_DELIMITER};
 use sqyre_persist::{CatalogView, ProgramPoint, ProgramSearchArea};
 
 /// Coordinate ref + preview kind for actions that show point/search-area captures.
-pub(crate) fn coordinate_ref_for_preview(action: &Action) -> Option<(CoordinateRef, PreviewKind)> {
+pub(crate) fn coordinate_ref_for_preview(action: &Action) -> Option<(CoordinateRef, CoordKind)> {
     match &action.kind {
         ActionKind::Move { point, .. } if !point.is_empty() => {
-            Some((point.clone(), PreviewKind::Point))
+            Some((point.clone(), CoordKind::Point))
         }
         ActionKind::ImageSearch(d) if !d.search_area.is_empty() => {
-            Some((d.search_area.clone(), PreviewKind::SearchArea))
+            Some((d.search_area.clone(), CoordKind::SearchArea))
         }
         ActionKind::Ocr(d) if !d.search_area.is_empty() => {
-            Some((d.search_area.clone(), PreviewKind::SearchArea))
+            Some((d.search_area.clone(), CoordKind::SearchArea))
         }
         ActionKind::FindPixel(d) if !d.search_area.is_empty() => {
-            Some((d.search_area.clone(), PreviewKind::SearchArea))
+            Some((d.search_area.clone(), CoordKind::SearchArea))
         }
         ActionKind::ForEachCell { cells, .. } if !cells.is_empty() => {
-            Some((cells.clone(), PreviewKind::SearchArea))
+            Some((cells.clone(), CoordKind::SearchArea))
         }
         _ => None,
     }
@@ -31,10 +31,10 @@ pub(super) fn ref_preview_spec(
     catalog: CatalogView<'_>,
     macro_: &Macro,
     coord_ref: &CoordinateRef,
-    kind: PreviewKind,
+    kind: CoordKind,
 ) -> Result<(String, String, PreviewCoords), sqyre_ports::PortError> {
     match kind {
-        PreviewKind::Point => {
+        CoordKind::Point => {
             let (x, y) = catalog.resolve_point(coord_ref, macro_)?;
             let coords = PreviewCoords::Point { x, y };
             Ok((
@@ -43,7 +43,7 @@ pub(super) fn ref_preview_spec(
                 coords,
             ))
         }
-        PreviewKind::SearchArea => {
+        CoordKind::SearchArea => {
             let (left, top, right, bottom) = catalog.resolve_search_area(coord_ref, macro_)?;
             let coords = PreviewCoords::SearchArea {
                 left,
@@ -87,13 +87,13 @@ pub(super) fn entity_preview_spec(
     catalog: CatalogView<'_>,
     program: &str,
     name: &str,
-    kind: PreviewKind,
+    kind: CoordKind,
 ) -> Result<(String, String, PreviewCoords), EntityPreviewError> {
     let pdata = catalog.get(program).ok_or(EntityPreviewError::Missing)?;
     let res = catalog.resolution_key();
     let empty = Macro::new("", 0, vec![]);
     match kind {
-        PreviewKind::Point => {
+        CoordKind::Point => {
             let pt = pdata
                 .points_for(res)
                 .and_then(|m| m.get(name))
@@ -110,7 +110,7 @@ pub(super) fn entity_preview_spec(
                 PreviewCoords::Point { x, y },
             ))
         }
-        PreviewKind::SearchArea => {
+        CoordKind::SearchArea => {
             let sa = pdata
                 .search_areas_for(res)
                 .and_then(|m| m.get(name))
@@ -255,7 +255,7 @@ mod tests {
         });
         assert_eq!(
             coordinate_ref_for_preview(&mv),
-            Some((CoordinateRef("P~Spot".into()), PreviewKind::Point))
+            Some((CoordinateRef("P~Spot".into()), CoordKind::Point))
         );
 
         let search = Action::new(ActionKind::ImageSearch(Box::new(
@@ -268,7 +268,7 @@ mod tests {
         )));
         assert_eq!(
             coordinate_ref_for_preview(&search),
-            Some((CoordinateRef("P~Box".into()), PreviewKind::SearchArea))
+            Some((CoordinateRef("P~Box".into()), CoordKind::SearchArea))
         );
     }
 
@@ -334,8 +334,7 @@ mod tests {
         )
         .unwrap();
         let (_, _, coords) =
-            entity_preview_spec(CatalogView::from(&cat), "Game", "Spot", PreviewKind::Point)
-                .unwrap();
+            entity_preview_spec(CatalogView::from(&cat), "Game", "Spot", CoordKind::Point).unwrap();
         match coords {
             PreviewCoords::Point { x, y } => assert_eq!((x, y), (1930, 120)),
             _ => panic!("expected point"),
@@ -363,7 +362,7 @@ mod tests {
             CatalogView::from(&cat),
             "Game",
             "Box",
-            PreviewKind::SearchArea,
+            CoordKind::SearchArea,
         )
         .unwrap();
         match coords {
@@ -402,7 +401,7 @@ mod tests {
             CatalogView::from(&cat),
             "Game",
             "Box",
-            PreviewKind::SearchArea,
+            CoordKind::SearchArea,
         )
         .unwrap();
         match coords {

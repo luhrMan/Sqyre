@@ -7,7 +7,6 @@ use super::*;
 use crate::data_editor::form_fields::AtlasMember;
 use crate::data_editor::preview::{AtlasMemberMenuAction, AtlasPreviewMember};
 use crate::widgets::FieldLabel;
-use sqyre_domain::ProgramEntityKind;
 use sqyre_domain::{AtlasMemberId, CoordKind};
 use sqyre_persist::{CatalogView, UserSettings};
 
@@ -42,14 +41,7 @@ impl DataEditor {
                 let Some(prog) = prog.as_deref() else {
                     return;
                 };
-                previews.show_for_entity(
-                    ui,
-                    resp,
-                    catalog,
-                    prog,
-                    &id.name,
-                    PreviewKind::SearchArea,
-                );
+                previews.show_for_entity(ui, resp, catalog, prog, &id.name, CoordKind::SearchArea);
             };
             let mut option_label = |key: &str| {
                 parse_member_key(key)
@@ -113,7 +105,7 @@ impl DataEditor {
                         catalog,
                         prog,
                         &member.name,
-                        PreviewKind::SearchArea,
+                        CoordKind::SearchArea,
                     );
                 }
             }
@@ -182,11 +174,7 @@ impl DataEditor {
                 let Some(prog) = self.nav.selected_program.clone() else {
                     return;
                 };
-                let tab = match kind {
-                    CoordKind::SearchArea => EditorTab::Entity(ProgramEntityKind::SearchArea),
-                    CoordKind::Point => EditorTab::Entity(ProgramEntityKind::Point),
-                };
-                self.switch_tab(tab, catalog, settings);
+                self.switch_tab(EditorTab::Entity(kind.entity_kind()), catalog, settings);
                 self.select_entity(&prog, name, catalog, settings);
             }
             AtlasMemberMenuAction::ToggleEnabled => {
@@ -287,10 +275,7 @@ fn atlas_member_color(ui: &egui::Ui, enabled: bool) -> egui::Color32 {
 }
 
 fn member_icon(kind: CoordKind) -> &'static str {
-    match kind {
-        CoordKind::SearchArea => crate::icons::SEARCH_AREA,
-        CoordKind::Point => crate::icons::POINT,
-    }
+    crate::icons::entity_kind(kind.entity_kind())
 }
 
 /// Full-width member row. Right-click opens Edit, Disable/Enable, and Delete.

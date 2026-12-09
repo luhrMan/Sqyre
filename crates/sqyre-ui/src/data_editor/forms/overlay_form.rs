@@ -118,7 +118,7 @@ impl DataEditor {
                             resp,
                             catalog,
                             &point,
-                            PreviewKind::Point,
+                            CoordKind::Point,
                             help::DE_OVERLAY_POINT,
                         );
                     } else {
@@ -253,7 +253,7 @@ impl DataEditor {
                                         resp,
                                         catalog,
                                         &area,
-                                        PreviewKind::SearchArea,
+                                        CoordKind::SearchArea,
                                         help::DE_OVERLAY_GATE_AREA,
                                     );
                                 } else {

@@ -21,7 +21,6 @@ use crate::help;
 use crate::help::chrome as ht;
 use crate::paint_ctx::{CatalogPaint, VarScope};
 use crate::preview_tooltip::AreaEdges;
-use crate::preview_tooltip::PreviewKind;
 use crate::vars::VarTheme;
 use crate::widgets::{match_settings, SearchableComboOpts};
 use crate::widgets::{FieldLabel, TextWidth};
@@ -424,7 +423,7 @@ impl DataEditor {
                             resp,
                             catalog,
                             &reference,
-                            PreviewKind::SearchArea,
+                            CoordKind::SearchArea,
                             help::DE_SCREENCAP_REF,
                         );
                     } else {

@@ -2,7 +2,7 @@
 
 use crate::paint_ctx::CatalogPaint;
 use crate::pickers::{self, ActivePicker};
-use crate::preview_tooltip::{PreviewKind, PreviewTooltipCache};
+use crate::preview_tooltip::PreviewTooltipCache;
 use crate::theme;
 use crate::{help, help as h};
 use egui;
@@ -45,7 +45,7 @@ pub(super) fn paint_coord_preview(
     catalog: CatalogView<'_>,
     previews: &mut PreviewTooltipCache,
     coord: &CoordinateRef,
-    kind: PreviewKind,
+    kind: CoordKind,
 ) {
     if coord.is_empty() {
         return;
@@ -207,9 +207,6 @@ pub(super) fn attach_coord_hover(
     kind: CoordKind,
     help: &str,
 ) {
-    let preview_kind = match kind {
-        CoordKind::Point => PreviewKind::Point,
-        CoordKind::SearchArea => PreviewKind::SearchArea,
-    };
+    let preview_kind = kind;
     previews.show_for_coordinate_ref(ui, response, catalog, coord, preview_kind, help);
 }

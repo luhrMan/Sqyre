@@ -5,7 +5,6 @@ use crate::layout::{card, wrapped_card};
 use crate::layout::{pair_labeled, Disclosure};
 use crate::paint_ctx::{CatalogPaint, VarScope};
 use crate::pickers::{options, ActivePicker};
-use crate::preview_tooltip::PreviewKind;
 use crate::vars::num_or_var::{num_or_var_field, NumOrVarOpts};
 use crate::vars::pills::VarFieldOpts;
 use crate::vars::VarTheme;
@@ -13,6 +12,7 @@ use crate::widgets::{combo_enum, combo_str, drag_field, text_field, W_TEXT, W_VA
 use crate::widgets::{FieldLabel, TextWidth};
 use crate::{help, help as h};
 use egui;
+use sqyre_domain::CoordKind;
 use sqyre_domain::{
     ConditionBlock, ConditionClause, CoordinateOutputs, CoordinateRef, DetectionBranch, ListColumn,
     MatchGrouping, MatchMode, MatchOrder, RepeatMode, ScalarValue, VariableAssignment,
@@ -351,7 +351,7 @@ pub(super) fn search_area_section(
             paint.catalog,
             paint.previews,
             search_area,
-            PreviewKind::SearchArea,
+            CoordKind::SearchArea,
         );
     });
 }

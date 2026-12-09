@@ -19,11 +19,11 @@ use crate::layout::{card, wrapped_card};
 use crate::layout::{wrap_unit, wrapped_row};
 use crate::paint_ctx::{EditFieldsCtx, RecordBridges};
 use crate::pickers::{self, ActivePicker};
-use crate::preview_tooltip::PreviewKind;
 use crate::widgets::{combo_enum, drag_field, text_field, W_TEXT, W_VAR};
 use crate::widgets::{FieldLabel, TextWidth};
 use crate::{help, help as h};
 use egui;
+use sqyre_domain::CoordKind;
 use sqyre_domain::{
     Action, ActionKind, ItemSortBy, ItemSortThen, MAX_SMOOTH_DELAY_MS, MAX_TYPE_DELAY_MS,
     MIN_SMOOTH_DELAY_MS, MIN_TYPE_DELAY_MS,
@@ -239,7 +239,7 @@ pub(crate) fn paint_edit_fields(
         } => {
             card(ui, |ui| {
                 point_picker_row(ui, &mut *paint, point, picker);
-                paint_coord_preview(ui, paint.catalog, paint.previews, point, PreviewKind::Point);
+                paint_coord_preview(ui, paint.catalog, paint.previews, point, CoordKind::Point);
             });
             wrapped_card(ui, |ui| {
                 ui.add(crate::widgets::Checkbox::new(smooth, "Smooth").tip(h::MOVE_SMOOTH));
@@ -459,7 +459,7 @@ pub(crate) fn paint_edit_fields(
                     paint.catalog,
                     paint.previews,
                     cells,
-                    PreviewKind::SearchArea,
+                    CoordKind::SearchArea,
                 );
             });
         }

@@ -1,9 +1,10 @@
 //! Preview painting: hover tips, panel images, status placeholders, markers.
 
 use super::geometry::{desktop_outline_rect, fit_display, panel_viewport_size, PreviewCoords};
-use super::{PreviewKind, PreviewTooltipCache, CAPTURE_PENDING, DISPLAY_MAX_H, DISPLAY_MAX_W};
+use super::{PreviewTooltipCache, CAPTURE_PENDING, DISPLAY_MAX_H, DISPLAY_MAX_W};
 use crate::widgets::image_view::{self, ImageViewTransform};
 use egui::{self, TextureHandle, Vec2};
+use sqyre_domain::CoordKind;
 
 /// Point-marker ring radius in capture pixels (the raster ring sat near r = 7–8).
 const POINT_RING_RADIUS: f32 = 7.5;
@@ -192,7 +193,7 @@ fn paint_preview_message(
 }
 
 pub(super) fn log_hover_outline_transition(
-    kind: PreviewKind,
+    kind: CoordKind,
     program: &str,
     name: &str,
     coords: PreviewCoords,

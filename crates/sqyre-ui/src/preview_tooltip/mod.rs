@@ -17,6 +17,7 @@ use paint::{
     paint_preview_panel_placeholder, paint_preview_status, show_preview_hover_ui, PreviewMarker,
 };
 use spec::{entity_preview_spec, ref_preview_spec, EntityPreviewError};
+use sqyre_domain::CoordKind;
 use sqyre_domain::{CoordinateRef, Macro};
 use sqyre_persist::CatalogView;
 use sqyre_ports::{CaptureError, PreviewCapturer};
@@ -45,12 +46,6 @@ pub(crate) type AreaEdges = (Option<i32>, Option<i32>, Option<i32>, Option<i32>)
 
 /// In-flight preview capture. A slept PipeWire stream shows a spinner instead.
 const CAPTURE_PENDING: &str = "Capturing…";
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum PreviewKind {
-    Point,
-    SearchArea,
-}
 
 /// Full-res Match Check inputs plus the downscaled underlay they paint onto.
 #[derive(Clone)]
@@ -358,7 +353,7 @@ impl PreviewTooltipCache {
         catalog: CatalogView<'_>,
         program: &str,
         name: &str,
-        kind: PreviewKind,
+        kind: CoordKind,
     ) {
         // Keep preparing while the tip is already open so a large preview that briefly
         // covers the row does not drop capture / outline and restart a flash loop.
@@ -380,7 +375,7 @@ impl PreviewTooltipCache {
                     PreviewRefresh::None,
                     TOOLTIP_MAX_DIM,
                 );
-                let show_size = matches!(kind, PreviewKind::SearchArea);
+                let show_size = matches!(kind, CoordKind::SearchArea);
                 show_preview_hover_ui(response, |ui| match &preview {
                     Ok(ready) => {
                         paint_preview(ui, &ready.texture, &ready.caption, show_size, ready.marker)
@@ -409,7 +404,7 @@ impl PreviewTooltipCache {
         ui: &mut egui::Ui,
         catalog: CatalogView<'_>,
         coord_ref: &CoordinateRef,
-        kind: PreviewKind,
+        kind: CoordKind,
         force: bool,
         interactive: bool,
     ) {
@@ -440,7 +435,7 @@ impl PreviewTooltipCache {
                 ui,
                 &ready.texture,
                 &ready.caption,
-                matches!(kind, PreviewKind::SearchArea),
+                matches!(kind, CoordKind::SearchArea),
                 ready.marker,
             ),
             Err(err) if choose_app => self.paint_no_saved_screen_inline(ui, &err.to_string()),
@@ -466,7 +461,7 @@ impl PreviewTooltipCache {
         response: &egui::Response,
         catalog: CatalogView<'_>,
         coord_ref: &CoordinateRef,
-        kind: PreviewKind,
+        kind: CoordKind,
         help: &str,
     ) {
         if coord_ref.is_empty() {
@@ -495,7 +490,7 @@ impl PreviewTooltipCache {
             }
             Err(err) => Err((label.clone(), err.to_string())),
         };
-        let show_size = matches!(kind, PreviewKind::SearchArea);
+        let show_size = matches!(kind, CoordKind::SearchArea);
         show_preview_hover_ui(response, |ui| {
             ui.add(egui::Label::new(label.as_str()).wrap());
             if !help.is_empty() {
