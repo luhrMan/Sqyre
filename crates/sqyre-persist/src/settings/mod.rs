@@ -646,6 +646,24 @@ mod tests {
     }
 
     #[test]
+    fn new_overlay_button_takes_the_overlay_defaults() {
+        let overlay = OverlaySettings {
+            overlay_default_size: 64.0,
+            overlay_default_accent_color: " #ff0000 ".into(),
+            overlay_default_icon_color: "#00ff00".into(),
+            overlay_gate_default_interval_ms: 900,
+            ..OverlaySettings::default()
+        };
+        let btn = overlay.new_button("b1", "Game");
+        assert_eq!((btn.id.as_str(), btn.program.as_str()), ("b1", "Game"));
+        assert!((btn.size - 64.0).abs() < f32::EPSILON);
+        assert_eq!(btn.border_color, "#ff0000");
+        assert_eq!(btn.icon_hover_color, "#ff0000");
+        assert_eq!(btn.icon_color, "#00ff00");
+        assert_eq!(btn.visibility_gate.interval_ms, 900);
+    }
+
+    #[test]
     fn clamp_normalizes_new_fields() {
         let mut s = UserSettings {
             runtime: RuntimePrefs {

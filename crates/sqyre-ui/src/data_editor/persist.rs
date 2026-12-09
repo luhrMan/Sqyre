@@ -7,9 +7,8 @@ use crate::icons::cache::IconCache;
 use crate::preview_tooltip::PreviewTooltipCache;
 use sqyre_domain::{Macro, ProgramEntityKind};
 use sqyre_persist::{
-    merge_fs_warning, CatalogView, Database, FsWarn, OverlayButtonConfig, ProgramAtlas,
-    ProgramCatalog, ProgramEntity, ProgramItem, ProgramMask, ProgramPoint, ProgramSearchArea,
-    UserSettings,
+    merge_fs_warning, CatalogView, Database, FsWarn, ProgramAtlas, ProgramCatalog, ProgramEntity,
+    ProgramItem, ProgramMask, ProgramPoint, ProgramSearchArea, UserSettings,
 };
 use sqyre_ports::ProcessIcon;
 use sqyre_validate::validate_entity_name;
@@ -243,25 +242,11 @@ impl DataEditor {
                     .iter()
                     .filter(|b| b.program == prog)
                     .count();
-                let mut btn = OverlayButtonConfig::new(new_overlay_button_id(), &prog);
+                let mut btn = settings.overlay.new_button(new_overlay_button_id(), &prog);
                 btn.icon = crate::icons::overlay::DEFAULT_ICON_ID.into();
                 let (x, y) = super::overlay::default_overlay_xy(catalog, n);
                 btn.x = x;
                 btn.y = y;
-                // New-button defaults from Settings → Overlays.
-                btn.size = settings.overlay.overlay_default_size;
-                btn.corner_radius = settings.overlay.overlay_default_corner_radius;
-                btn.border_width = settings.overlay.overlay_default_border_width;
-                let accent = settings.overlay.overlay_default_accent_color.trim();
-                if !accent.is_empty() {
-                    btn.border_color = accent.to_string();
-                    btn.icon_hover_color = accent.to_string();
-                }
-                let icon_color = settings.overlay.overlay_default_icon_color.trim();
-                if !icon_color.is_empty() {
-                    btn.icon_color = icon_color.to_string();
-                }
-                btn.visibility_gate.interval_ms = settings.overlay.overlay_gate_default_interval_ms;
                 if let Some(first) = macros.first() {
                     btn.macro_name = first.name.clone();
                 }
@@ -842,6 +827,7 @@ mod tests {
     use crate::data_editor::form_fields::FormDrafts;
     use crate::data_editor::nav::EditorNav;
     use sqyre_domain::ScalarValue;
+    use sqyre_persist::OverlayButtonConfig;
     use sqyre_persist::{ProgramCatalog, ProgramItem, ProgramMask, ProgramPoint};
 
     fn catalog_with_program() -> ProgramCatalog {

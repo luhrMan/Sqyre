@@ -699,6 +699,30 @@ impl Default for OverlaySettings {
 }
 
 impl OverlaySettings {
+    /// A new button for `program` styled from the Settings → Overlays defaults
+    /// (size, corners, border, accent / icon colors, gate poll interval).
+    pub fn new_button(
+        &self,
+        id: impl Into<String>,
+        program: impl Into<String>,
+    ) -> OverlayButtonConfig {
+        let mut btn = OverlayButtonConfig::new(id, program);
+        btn.size = self.overlay_default_size;
+        btn.corner_radius = self.overlay_default_corner_radius;
+        btn.border_width = self.overlay_default_border_width;
+        let accent = self.overlay_default_accent_color.trim();
+        if !accent.is_empty() {
+            btn.border_color = accent.to_string();
+            btn.icon_hover_color = accent.to_string();
+        }
+        let icon_color = self.overlay_default_icon_color.trim();
+        if !icon_color.is_empty() {
+            btn.icon_color = icon_color.to_string();
+        }
+        btn.visibility_gate.interval_ms = self.overlay_gate_default_interval_ms;
+        btn
+    }
+
     /// Clamp numeric ranges to settings UI bounds.
     pub fn clamp(&mut self) {
         for btn in &mut self.overlay_buttons {
