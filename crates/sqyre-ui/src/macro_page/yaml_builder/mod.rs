@@ -584,15 +584,15 @@ fn collect_runtime_suggestions(macros: &[Macro], catalog: CatalogView<'_>) -> Ve
             hint: "program".into(),
             program: program.clone(),
         });
-        for (kind, entity_kind) in [
-            (ProgramEntityKind::Item, EntityKind::Item),
-            (ProgramEntityKind::Point, EntityKind::Point),
-            (ProgramEntityKind::SearchArea, EntityKind::SearchArea),
+        for kind in [
+            ProgramEntityKind::Item,
+            ProgramEntityKind::Point,
+            ProgramEntityKind::SearchArea,
         ] {
             for e in program_entities(prog, res, kind) {
                 let full = format!("{program}{PROGRAM_DELIMITER}{}", e.label);
                 out.push(Suggestion {
-                    kind: SuggestionKind::Entity(entity_kind),
+                    kind: SuggestionKind::Entity(EntityKind::Of(kind)),
                     insert: yaml_quote_if_needed(&full),
                     label: full,
                     hint: format!("{} · {program}", kind.noun()),
@@ -603,10 +603,10 @@ fn collect_runtime_suggestions(macros: &[Macro], catalog: CatalogView<'_>) -> Ve
         // `atlas:` holds the bare atlas name; its program sits in the sibling `program:`.
         for e in program_entities(prog, res, ProgramEntityKind::Atlas) {
             out.push(Suggestion {
-                kind: SuggestionKind::Entity(EntityKind::Atlas),
+                kind: SuggestionKind::Entity(EntityKind::Of(ProgramEntityKind::Atlas)),
                 insert: yaml_quote_if_needed(e.label),
                 label: e.label.to_string(),
-                hint: format!("atlas · {program}"),
+                hint: format!("{} · {program}", ProgramEntityKind::Atlas.noun()),
                 program: program.clone(),
             });
         }

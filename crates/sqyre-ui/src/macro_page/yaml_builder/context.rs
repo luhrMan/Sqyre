@@ -7,21 +7,18 @@
 use std::collections::BTreeSet;
 
 use sqyre_domain::{
-    action_wire_desc, enum_values_for_field, macro_wire_fields, ActionWireDesc, WireField,
-    WireFieldKind, ACTION_WIRE_DESCS,
+    action_wire_desc, enum_values_for_field, macro_wire_fields, ActionWireDesc, ProgramEntityKind,
+    WireField, WireFieldKind, ACTION_WIRE_DESCS,
 };
 
 /// One indent step. YAML forbids tab indentation.
 pub(super) const INDENT: &str = "  ";
 
-/// Catalog entity a value refers to.
+/// Catalog entity a value refers to: a program, or one of a program's entities.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum EntityKind {
-    Item,
-    Point,
-    SearchArea,
     Program,
-    Atlas,
+    Of(ProgramEntityKind),
 }
 
 /// What the caret is completing.
@@ -296,12 +293,12 @@ fn value_completion(key: &str, m: &Mapping<'_>) -> Option<Completion> {
         program: None,
     };
     Some(match key {
-        "point" => entity(EntityKind::Point),
-        "searcharea" => entity(EntityKind::SearchArea),
-        "cells" => entity(EntityKind::SearchArea),
+        "point" => entity(EntityKind::Of(ProgramEntityKind::Point)),
+        "searcharea" => entity(EntityKind::Of(ProgramEntityKind::SearchArea)),
+        "cells" => entity(EntityKind::Of(ProgramEntityKind::SearchArea)),
         "program" => entity(EntityKind::Program),
         "atlas" => Completion::Entity {
-            kind: EntityKind::Atlas,
+            kind: EntityKind::Of(ProgramEntityKind::Atlas),
             program: m.program.map(str::to_string),
         },
         "macroname" => Completion::MacroName,
@@ -348,7 +345,7 @@ pub(super) fn find_yaml_context(text: &str, cursor: usize) -> Option<YamlContext
         match owner {
             Some(k) if is_mapping_list(k) => key_completion(&mapping_at(&lines, idx, before.col)),
             Some("targets") => Completion::Entity {
-                kind: EntityKind::Item,
+                kind: EntityKind::Of(ProgramEntityKind::Item),
                 program: None,
             },
             _ => return None,
@@ -483,7 +480,7 @@ variables:
         assert_eq!(
             ctx.completion,
             Completion::Entity {
-                kind: EntityKind::Item,
+                kind: EntityKind::Of(ProgramEntityKind::Item),
                 program: None
             }
         );
@@ -496,7 +493,7 @@ variables:
         assert!(matches!(
             ctx.completion,
             Completion::Entity {
-                kind: EntityKind::SearchArea,
+                kind: EntityKind::Of(ProgramEntityKind::SearchArea),
                 ..
             }
         ));
