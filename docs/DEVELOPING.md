@@ -81,7 +81,7 @@ Build caches (all gitignored):
 | `smoke` | Debug `bin/sqyre --version` (no display) |
 | `bench` | Criterion benches for `sqyre-match`, `sqyre-vision`, `sqyre-serialize` (local only; not CI) |
 | `coverage` | llvm-cov nextest → HTML + `lcov.info` + `summary.json` under `target/coverage/` (no % gate) |
-| `coverage-floors` | Line-coverage floors for pure crates (`sqyre-domain`, `sqyre-varref`, `path_confine`, `sqyre-serialize`, `sqyre-validate`, `sqyre-persist`, `sqyre-executor`; see `scripts/coverage-floors.json`) |
+| `coverage-floors` | Line-coverage floors for pure crates (`sqyre-domain`, `varref`, `path_confine`, `sqyre-serialize`, `sqyre-validate`, `sqyre-persist`, `sqyre-executor`; see `scripts/coverage-floors.json`) |
 | `clean-sweep` | `cargo-sweep --maxsize 20GB` on `target/` (and `target-dhat/` if present); override with `SWEEP_MAXSIZE=` |
 | `run` | `cargo run -p sqyre-app` |
 | `docs-media` | Regenerate `docs/images/` screenshots |
@@ -106,7 +106,7 @@ OCR runs on [ocrs](https://github.com/robertknight/ocrs) (pure Rust, RTen runtim
 
 ### CI and GitHub Releases
 
-Push/PR to `main` runs a `check` job (`diff-quality`, fmt/clippy/deny/machete, doctests, `make smoke`, and a `cargo-sources.json` ↔ `Cargo.lock` drift check), a parallel `test` job running instrumented coverage (`make coverage` + floors), an `android-check` job on the Android image, and a Windows job that tests OS-agnostic crates (`sqyre-domain`, `sqyre-varref`, `sqyre-serialize`, `sqyre-validate`, `sqyre-persist`) — **not** a GitHub Release. Capture, hotkeys, and GPU UI tests stay Linux-only. Criterion benches (`make bench`) are local-only. `diff-quality` looks at the pull-request or push diff, not the whole tree. Commit review is local: `make agent-review`. It is not a CI job.
+Push/PR to `main` runs a `check` job (`diff-quality`, fmt/clippy/deny/machete, doctests, `make smoke`, and a `cargo-sources.json` ↔ `Cargo.lock` drift check), a parallel `test` job running instrumented coverage (`make coverage` + floors), an `android-check` job on the Android image, and a Windows job that tests OS-agnostic crates (`sqyre-domain`, `sqyre-serialize`, `sqyre-validate`, `sqyre-persist`) — **not** a GitHub Release. Capture, hotkeys, and GPU UI tests stay Linux-only. Criterion benches (`make bench`) are local-only. `diff-quality` looks at the pull-request or push diff, not the whole tree. Commit review is local: `make agent-review`. It is not a CI job.
 
 Releases come from [`.github/workflows/main.yml`](../.github/workflows/main.yml) on **schedule** or **manual dispatch** only:
 
@@ -199,7 +199,7 @@ Headless CI uses Null* backends / stub hotkeys where hooks are unavailable.
 | Target | Scope | Default floor |
 |--------|-------|---------------|
 | `sqyre-domain` | whole crate | 83% |
-| `sqyre-varref` | whole crate | 93% |
+| `varref` | `sqyre-domain` variable-reference grammar | 93% |
 | `path_confine` | `sqyre-executor` path confinement | 90% |
 | `sqyre-serialize` | whole crate | 93% |
 | `sqyre-validate` | whole crate | 84% |

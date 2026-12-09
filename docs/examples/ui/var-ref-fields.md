@@ -45,5 +45,5 @@ Authors edit and read `{var}` through one helper path: chip overlays when idle, 
 ## Out of scope
 
 - Confirm-to-autocreate unknown variables (warn-only for this map)
-- `sqyre-varref` escape / rename / parse edge cases (crate tests)
+- `sqyre_domain::varref` escape / parse edge cases (module tests)
 - YAML / code editors and other non-field TextEdit surfaces

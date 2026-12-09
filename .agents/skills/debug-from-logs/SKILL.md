@@ -13,7 +13,7 @@ description: >-
 
 For **runtime, display, capture, input, hang, crash, or memory** bugs: do not diagnose from source alone — read or produce logs, then cite them.
 
-Compile errors, failing unit tests, and pure logic bugs (domain, serialize, validate, varref) may be diagnosed from code and test output directly.
+Compile errors, failing unit tests, and pure logic bugs (domain, serialize, validate) may be diagnosed from code and test output directly.
 
 ## Required loop
 
