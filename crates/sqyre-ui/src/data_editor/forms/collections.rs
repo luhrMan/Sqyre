@@ -8,7 +8,7 @@ use crate::data_editor::form_fields::AtlasMember;
 use crate::data_editor::preview::{AtlasMemberMenuAction, AtlasPreviewMember};
 use crate::widgets::FieldLabel;
 use sqyre_domain::{AtlasMemberId, CoordKind};
-use sqyre_persist::{CatalogView, UserSettings};
+use sqyre_persist::{CatalogView, ProgramPoint, ProgramSearchArea, UserSettings};
 
 impl DataEditor {
     pub(super) fn draw_atlases_form(
@@ -209,7 +209,7 @@ pub(crate) fn atlas_add_options(
     };
     let res = catalog.resolution_key();
     let mut out = Vec::new();
-    if let Some(areas) = prog.search_areas_for(res) {
+    if let Some(areas) = prog.listed::<ProgramSearchArea>(res) {
         for name in areas.keys() {
             let id = AtlasMemberId::search_area(name.clone());
             if !taken
@@ -220,7 +220,7 @@ pub(crate) fn atlas_add_options(
             }
         }
     }
-    if let Some(points) = prog.points_for(res) {
+    if let Some(points) = prog.listed::<ProgramPoint>(res) {
         for name in points.keys() {
             let id = AtlasMemberId::point(name.clone());
             if !taken

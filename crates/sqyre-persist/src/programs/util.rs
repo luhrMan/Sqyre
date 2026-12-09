@@ -82,55 +82,27 @@ pub(super) fn split_target(target: &str) -> Option<(&str, &str)> {
     }
 }
 
-pub(super) fn point_from<'a>(
+/// `T` called `name` in `program`, preferring the `resolution_key` bucket and
+/// falling back to any bucket holding it; also returns the bucket key, which
+/// the caller uses to remap by that bucket's size and scale.
+pub(super) fn coord_from<'a, T: super::entity::CoordEntity>(
     cat: &'a ProgramCatalog,
     program: &str,
     name: &str,
     resolution_key: &str,
-) -> std::result::Result<(&'a ProgramPoint, &'a str), PortError> {
+) -> std::result::Result<(&'a T, &'a str), PortError> {
     let p = cat
         .programs
         .get(program)
         .ok_or_else(|| PortError::not_found(format!("program {program:?} not found")))?;
-    if let Some((src_key, pts)) = p.points.get_key_value(resolution_key) {
-        if let Some(pt) = pts.get(name) {
-            return Ok((pt, src_key.as_str()));
-        }
-    }
-    // Fall back to another bucket; caller remaps by source key dims/scale.
-    for (src_key, pts) in &p.points {
-        if let Some(pt) = pts.get(name) {
-            return Ok((pt, src_key.as_str()));
-        }
-    }
-    Err(PortError::not_found(format!(
-        "point {name:?} not in {program}"
-    )))
-}
-
-pub(super) fn search_area_from<'a>(
-    cat: &'a ProgramCatalog,
-    program: &str,
-    name: &str,
-    resolution_key: &str,
-) -> std::result::Result<(&'a ProgramSearchArea, &'a str), PortError> {
-    let p = cat
-        .programs
-        .get(program)
-        .ok_or_else(|| PortError::not_found(format!("program {program:?} not found")))?;
-    if let Some((src_key, areas)) = p.search_areas.get_key_value(resolution_key) {
-        if let Some(sa) = areas.get(name) {
-            return Ok((sa, src_key.as_str()));
-        }
-    }
-    for (src_key, areas) in &p.search_areas {
-        if let Some(sa) = areas.get(name) {
-            return Ok((sa, src_key.as_str()));
-        }
-    }
-    Err(PortError::not_found(format!(
-        "search area {name:?} not in {program}"
-    )))
+    let buckets = T::buckets(p);
+    let preferred = buckets.get_key_value(resolution_key).into_iter();
+    preferred
+        .chain(buckets.iter())
+        .find_map(|(src_key, bucket)| Some((bucket.get(name)?, src_key.as_str())))
+        .ok_or_else(|| {
+            PortError::not_found(format!("{} {name:?} not in {program}", T::KIND.noun()))
+        })
 }
 
 pub(super) fn bucket_scale(program: &ProgramData, res_key: &str) -> f32 {

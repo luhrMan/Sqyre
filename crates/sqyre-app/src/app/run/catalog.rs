@@ -1,6 +1,7 @@
 //! Executor port adapters over the program catalog and macro snapshot.
 
 use sqyre_domain::{CoordinateRef, Macro};
+use sqyre_persist::{ProgramAtlas, ProgramSearchArea};
 use sqyre_ports::{
     CollectionArea, CoordinateResolver, IconStore, ItemMeta, MacroLookup, PortError,
 };
@@ -36,7 +37,9 @@ impl CoordinateResolver for CatalogResolver<'_> {
         } else {
             CoordinateRef(format!("{program}~{}", member.name))
         };
-        let sa = self.0.lookup_search_area(&r, self.0.resolution_key())?;
+        let sa = self
+            .0
+            .lookup::<ProgramSearchArea>(&r, self.0.resolution_key())?;
         Ok((sa.rows.max(1), sa.cols.max(1)))
     }
 
@@ -53,7 +56,10 @@ impl CoordinateResolver for CatalogResolver<'_> {
         program: &str,
         atlas: &str,
     ) -> Result<Vec<sqyre_domain::AtlasMemberId>, PortError> {
-        Ok(self.0.lookup_atlas(program, atlas)?.enabled_members())
+        Ok(self
+            .0
+            .entity::<ProgramAtlas>(program, "", atlas)?
+            .enabled_members())
     }
 }
 
@@ -152,7 +158,9 @@ Game:
     fn catalog_resolver_resolves_point_and_area() {
         let cat = sample_catalog();
         assert_eq!(
-            cat.lookup_atlas("Game", "Inventory").unwrap().members,
+            cat.entity::<ProgramAtlas>("Game", "", "Inventory")
+                .unwrap()
+                .members,
             vec![
                 sqyre_domain::AtlasMemberId::search_area("Arena"),
                 sqyre_domain::AtlasMemberId::search_area("Chest"),

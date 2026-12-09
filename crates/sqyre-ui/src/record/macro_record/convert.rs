@@ -375,7 +375,7 @@ pub(super) fn nearby_saved_point(
         let Some(pdata) = catalog.get(prog) else {
             continue;
         };
-        let Some(bucket) = pdata.points_for(catalog.resolution_key()) else {
+        let Some(bucket) = pdata.listed::<ProgramPoint>(catalog.resolution_key()) else {
             continue;
         };
         for (key, saved) in bucket {

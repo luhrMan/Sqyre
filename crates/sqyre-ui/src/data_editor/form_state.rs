@@ -5,7 +5,7 @@ use super::match_check;
 use super::{DataEditor, EditorTab};
 use sqyre_domain::Macro;
 use sqyre_domain::ProgramEntityKind;
-use sqyre_persist::{CatalogView, UserSettings};
+use sqyre_persist::{CatalogView, ProgramPoint, ProgramSearchArea, UserSettings};
 use sqyre_validate::{
     validate_entity_name, validate_item_grid_fields, validate_numeric_expression,
     validate_search_area_literal_bounds,
@@ -179,7 +179,9 @@ impl FormState for ItemsForm {
 impl FormState for PointsForm {
     fn load(&self, ed: &mut DataEditor, catalog: CatalogView<'_>, _settings: &UserSettings) {
         let res = catalog.resolution_key();
-        if let Some(pt) = selection(ed).and_then(|(p, n)| catalog.get(p)?.points_for(res)?.get(n)) {
+        if let Some(pt) =
+            selection(ed).and_then(|(p, n)| catalog.get(p)?.listed::<ProgramPoint>(res)?.get(n))
+        {
             ed.drafts.load_point(pt);
         }
     }
@@ -193,7 +195,13 @@ impl FormState for PointsForm {
         let res = catalog.resolution_key();
         draft_differs(
             ed,
-            |p, n| catalog.get(p)?.points_for(res)?.get(n).map(saved_point),
+            |p, n| {
+                catalog
+                    .get(p)?
+                    .listed::<ProgramPoint>(res)?
+                    .get(n)
+                    .map(saved_point)
+            },
             Some(ed.drafts.point()),
         )
     }
@@ -210,8 +218,8 @@ impl FormState for PointsForm {
 impl FormState for SearchAreasForm {
     fn load(&self, ed: &mut DataEditor, catalog: CatalogView<'_>, _settings: &UserSettings) {
         let res = catalog.resolution_key();
-        if let Some(sa) =
-            selection(ed).and_then(|(p, n)| catalog.get(p)?.search_areas_for(res)?.get(n))
+        if let Some(sa) = selection(ed)
+            .and_then(|(p, n)| catalog.get(p)?.listed::<ProgramSearchArea>(res)?.get(n))
         {
             ed.drafts.load_search_area(sa);
         }
@@ -229,7 +237,7 @@ impl FormState for SearchAreasForm {
             |p, n| {
                 catalog
                     .get(p)?
-                    .search_areas_for(res)?
+                    .listed::<ProgramSearchArea>(res)?
                     .get(n)
                     .map(saved_search_area)
             },
@@ -360,7 +368,7 @@ impl FormState for ScreenCapForm {
         let res = catalog.resolution_key();
         let Some(sa) = catalog
             .get(&prog)
-            .and_then(|p| p.search_areas_for(res))
+            .and_then(|p| p.listed::<ProgramSearchArea>(res))
             .and_then(|m| m.get(&name))
         else {
             return;

@@ -1,8 +1,9 @@
 //! Coordinate / entity resolution against the program catalog.
 
+use super::entity::CoordEntity;
 use super::{
-    bucket_scale, point_from, search_area_from, split_target, ProgramCatalog, ProgramData,
-    ProgramPoint, ProgramSearchArea,
+    bucket_scale, coord_from, split_target, ProgramCatalog, ProgramData, ProgramPoint,
+    ProgramSearchArea,
 };
 use sqyre_domain::{
     grid_cell_rect, resolve_scalar_int, CoordinateRef, Macro, ScalarValue, PROGRAM_DELIMITER,
@@ -16,83 +17,48 @@ fn scalar_has_runtime_ref(v: &ScalarValue) -> bool {
 }
 
 impl ProgramCatalog {
-    pub fn lookup_point(
+    /// The `T` a coordinate ref names (see [`Self::lookup_sourced`]).
+    pub fn lookup<T: CoordEntity>(
         &self,
         r: &CoordinateRef,
         resolution_key: &str,
-    ) -> std::result::Result<&ProgramPoint, PortError> {
-        Ok(self.lookup_point_sourced(r, resolution_key)?.0)
+    ) -> std::result::Result<&T, PortError> {
+        Ok(self.lookup_sourced::<T>(r, resolution_key)?.0)
     }
 
-    /// Point plus the resolution bucket key that supplied it (for remapping).
-    pub(super) fn lookup_point_sourced<'a>(
+    /// The `T` a coordinate ref names, plus the resolution bucket key that
+    /// supplied it (for remapping) and its program. A ref without a program
+    /// searches every program.
+    pub(super) fn lookup_sourced<'a, T: CoordEntity>(
         &'a self,
         r: &CoordinateRef,
         resolution_key: &str,
-    ) -> std::result::Result<(&'a ProgramPoint, &'a str, &'a ProgramData), PortError> {
+    ) -> std::result::Result<(&'a T, &'a str, &'a ProgramData), PortError> {
+        let noun = T::KIND.noun();
         if r.is_collection() {
             return Err(PortError::invalid(format!(
-                "point lookup does not accept collection ref {r:?}"
+                "{noun} lookup does not accept collection ref {r:?}"
             )));
         }
         let name = r.name();
         if name.is_empty() {
-            return Err(PortError::invalid("empty point reference"));
+            return Err(PortError::invalid(format!("empty {noun} reference")));
         }
         if let Some(prog) = r.program() {
-            let (pt, src) = point_from(self, prog, name, resolution_key)?;
+            let (found, src) = coord_from::<T>(self, prog, name, resolution_key)?;
             let data = self
                 .programs
                 .get(prog)
                 .ok_or_else(|| PortError::not_found(format!("program {prog:?} not found")))?;
-            return Ok((pt, src, data));
+            return Ok((found, src, data));
         }
-        for (prog, data) in &self.programs {
-            if let Ok((pt, src)) = point_from(self, prog, name, resolution_key) {
-                return Ok((pt, src, data));
-            }
-        }
-        Err(PortError::not_found(format!("point {name:?} not found")))
-    }
-
-    pub fn lookup_search_area(
-        &self,
-        r: &CoordinateRef,
-        resolution_key: &str,
-    ) -> std::result::Result<&ProgramSearchArea, PortError> {
-        Ok(self.lookup_search_area_sourced(r, resolution_key)?.0)
-    }
-
-    pub(super) fn lookup_search_area_sourced<'a>(
-        &'a self,
-        r: &CoordinateRef,
-        resolution_key: &str,
-    ) -> std::result::Result<(&'a ProgramSearchArea, &'a str, &'a ProgramData), PortError> {
-        if r.is_collection() {
-            return Err(PortError::invalid(format!(
-                "search area lookup does not accept collection ref {r:?}"
-            )));
-        }
-        let name = r.name();
-        if name.is_empty() {
-            return Err(PortError::invalid("empty search area reference"));
-        }
-        if let Some(prog) = r.program() {
-            let (sa, src) = search_area_from(self, prog, name, resolution_key)?;
-            let data = self
-                .programs
-                .get(prog)
-                .ok_or_else(|| PortError::not_found(format!("program {prog:?} not found")))?;
-            return Ok((sa, src, data));
-        }
-        for (prog, data) in &self.programs {
-            if let Ok((sa, src)) = search_area_from(self, prog, name, resolution_key) {
-                return Ok((sa, src, data));
-            }
-        }
-        Err(PortError::not_found(format!(
-            "search area {name:?} not found"
-        )))
+        self.programs
+            .iter()
+            .find_map(|(prog, data)| {
+                let (found, src) = coord_from::<T>(self, prog, name, resolution_key).ok()?;
+                Some((found, src, data))
+            })
+            .ok_or_else(|| PortError::not_found(format!("{noun} {name:?} not found")))
     }
 
     /// Desktop top-left for an overlay button.
@@ -130,7 +96,7 @@ impl ProgramCatalog {
             return Ok(((lx + rx) / 2, (ty + by) / 2));
         }
         let key = self.resolution_key().to_string();
-        let (pt, src_key, data) = self.lookup_point_sourced(r, &key)?;
+        let (pt, src_key, data) = self.lookup_sourced::<ProgramPoint>(r, &key)?;
         let x = resolve_scalar_int(&pt.x, &macro_.variables)
             .map_err(|e| PortError::invalid(format!("point X: {e}")))?;
         let y = resolve_scalar_int(&pt.y, &macro_.variables)
@@ -157,7 +123,7 @@ impl ProgramCatalog {
             return self.resolve_collection_cells(r, macro_, r1, c1, r2, c2);
         }
         let key = self.resolution_key().to_string();
-        let (sa, src_key, data) = self.lookup_search_area_sourced(r, &key)?;
+        let (sa, src_key, data) = self.lookup_sourced::<ProgramSearchArea>(r, &key)?;
         let lx = resolve_scalar_int(&sa.left_x, &macro_.variables)
             .map_err(|e| PortError::invalid(format!("search area left_x: {e}")))?;
         let ty = resolve_scalar_int(&sa.top_y, &macro_.variables)
@@ -266,7 +232,7 @@ impl ProgramCatalog {
         };
         let (left, top, right, bottom) = self.resolve_search_area(&sa_ref, macro_)?;
         let key = self.resolution_key().to_string();
-        let (sa, _, _) = self.lookup_search_area_sourced(&sa_ref, &key)?;
+        let (sa, _, _) = self.lookup_sourced::<ProgramSearchArea>(&sa_ref, &key)?;
         Ok(CollectionArea {
             left,
             top,

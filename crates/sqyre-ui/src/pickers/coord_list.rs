@@ -4,6 +4,7 @@ use crate::paint_ctx::CatalogPaint;
 use egui;
 use sqyre_domain::CoordKind;
 use sqyre_domain::{CoordinateRef, PROGRAM_DELIMITER};
+use sqyre_persist::{ProgramPoint, ProgramSearchArea};
 use std::collections::HashMap;
 
 /// The coord picker list's [`ListView`] id (open groups, expand-all).
@@ -63,7 +64,7 @@ pub(crate) fn paint_coord_ref_list(
         };
         let entries: Vec<(&String, &str, i32, i32)> = match kind {
             CoordKind::Point => pdata
-                .points_for(&res)
+                .listed::<ProgramPoint>(&res)
                 .map(|m| {
                     m.iter()
                         .map(|(k, pt)| (k, pt.name.as_str(), 1, 1))
@@ -71,7 +72,7 @@ pub(crate) fn paint_coord_ref_list(
                 })
                 .unwrap_or_default(),
             CoordKind::SearchArea => pdata
-                .search_areas_for(&res)
+                .listed::<ProgramSearchArea>(&res)
                 .map(|m| {
                     m.iter()
                         .map(|(k, sa)| (k, sa.name.as_str(), sa.rows.max(1), sa.cols.max(1)))

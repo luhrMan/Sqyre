@@ -95,7 +95,7 @@ pub(super) fn entity_preview_spec(
     match kind {
         CoordKind::Point => {
             let pt = pdata
-                .points_for(res)
+                .listed::<ProgramPoint>(res)
                 .and_then(|m| m.get(name))
                 .ok_or(EntityPreviewError::Missing)?;
             let _ = coord_to_literal(&pt.x).ok_or(EntityPreviewError::NonLiteral)?;
@@ -112,7 +112,7 @@ pub(super) fn entity_preview_spec(
         }
         CoordKind::SearchArea => {
             let sa = pdata
-                .search_areas_for(res)
+                .listed::<ProgramSearchArea>(res)
                 .and_then(|m| m.get(name))
                 .ok_or(EntityPreviewError::Missing)?;
             require_literal_area(sa)?;

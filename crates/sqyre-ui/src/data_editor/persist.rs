@@ -589,14 +589,10 @@ impl DataEditor {
         let res = catalog.resolution_key().to_string();
         if let Some(p) = catalog.get(&prog) {
             for member in &self.drafts.atlas.members {
-                let present = match member.kind {
-                    sqyre_domain::CoordKind::SearchArea => p
-                        .search_areas_for(&res)
-                        .is_some_and(|bucket| bucket.contains_key(&member.name)),
-                    sqyre_domain::CoordKind::Point => p
-                        .points_for(&res)
-                        .is_some_and(|bucket| bucket.contains_key(&member.name)),
-                };
+                let present = p
+                    .entity_names(member.kind.entity_kind(), &res)
+                    .iter()
+                    .any(|(key, _)| *key == member.name);
                 if !present {
                     return Err(sqyre_persist::PersistError::Message(format!(
                         "{} {:?} not in program {prog}",
@@ -944,7 +940,7 @@ mod tests {
 
     fn point_names(cat: &ProgramCatalog) -> Vec<String> {
         cat.get("Game")
-            .and_then(|p| p.points_for("1920x1080"))
+            .and_then(|p| p.listed::<ProgramPoint>("1920x1080"))
             .map(|m| m.keys().cloned().collect())
             .unwrap_or_default()
     }
@@ -982,7 +978,11 @@ mod tests {
         )
         .unwrap();
         assert_eq!(point_names(&cat), ["Gate"]);
-        let gate = &cat.get("Game").unwrap().points_for("1920x1080").unwrap()["Gate"];
+        let gate = &cat
+            .get("Game")
+            .unwrap()
+            .listed::<ProgramPoint>("1920x1080")
+            .unwrap()["Gate"];
         assert_eq!(gate.x, ScalarValue::Int(7));
         assert_eq!(e.nav.selected_entity.as_deref(), Some("Gate"));
     }

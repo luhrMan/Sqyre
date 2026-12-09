@@ -3,9 +3,7 @@
 //! Does not expose mutate APIs (`upsert_*`, `delete_*`, `programs_mut`, …) or
 //! side-effecting helpers like `clear_process_icon`.
 
-use super::{
-    MonitorRect, ProgramAtlas, ProgramCatalog, ProgramData, ProgramPoint, ProgramSearchArea,
-};
+use super::{MonitorRect, ProgramCatalog, ProgramData};
 use sqyre_domain::{CoordinateRef, Macro};
 use sqyre_ports::{CollectionArea, ItemMeta, PortError};
 use std::path::PathBuf;
@@ -81,24 +79,21 @@ impl<'a> CatalogView<'a> {
         self.0.mask_image_path(program, mask)
     }
 
-    pub fn lookup_point(
+    pub fn lookup<T: super::CoordEntity>(
         self,
         r: &CoordinateRef,
         resolution_key: &str,
-    ) -> Result<&'a ProgramPoint, PortError> {
-        self.0.lookup_point(r, resolution_key)
+    ) -> Result<&'a T, PortError> {
+        self.0.lookup(r, resolution_key)
     }
 
-    pub fn lookup_search_area(
+    pub fn entity<T: super::ProgramEntity>(
         self,
-        r: &CoordinateRef,
-        resolution_key: &str,
-    ) -> Result<&'a ProgramSearchArea, PortError> {
-        self.0.lookup_search_area(r, resolution_key)
-    }
-
-    pub fn lookup_atlas(self, program: &str, name: &str) -> Result<&'a ProgramAtlas, PortError> {
-        self.0.lookup_atlas(program, name)
+        program: &str,
+        res: &str,
+        name: &str,
+    ) -> Result<&'a T, PortError> {
+        self.0.entity(program, res, name)
     }
 
     pub fn resolve_overlay_xy(self, point: &str, fallback: (f32, f32)) -> (f32, f32) {

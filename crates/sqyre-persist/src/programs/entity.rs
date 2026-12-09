@@ -41,6 +41,12 @@ pub trait ProgramEntity: Sized + Default {
     }
 }
 
+/// A [`ProgramEntity`] stored per monitor resolution (points, search areas).
+pub trait CoordEntity: ProgramEntity {
+    /// Every resolution bucket of this kind in `p`.
+    fn buckets(p: &ProgramData) -> &BTreeMap<String, BTreeMap<String, Self>>;
+}
+
 macro_rules! named_entity {
     ($T:ty, $kind:ident, $field:ident) => {
         impl ProgramEntity for $T {
@@ -87,6 +93,12 @@ macro_rules! resolution_entity {
                 ($norm)(self)
             })?
         }
+
+        impl CoordEntity for $T {
+            fn buckets(p: &ProgramData) -> &BTreeMap<String, BTreeMap<String, Self>> {
+                &p.$field
+            }
+        }
     };
 }
 
@@ -128,6 +140,11 @@ macro_rules! with_entity_type {
 }
 
 impl ProgramData {
+    /// This program's `T` entities as listings show them ([`ProgramEntity::listed`]).
+    pub fn listed<T: ProgramEntity>(&self, res: &str) -> Option<&BTreeMap<String, T>> {
+        T::listed(self, res)
+    }
+
     /// This program's `kind` entities as `(key, name)` in key order, from
     /// [`ProgramEntity::listed`].
     pub fn entity_names(&self, kind: ProgramEntityKind, res: &str) -> Vec<(&str, &str)> {
@@ -167,6 +184,25 @@ impl ProgramCatalog {
 
     /// Whether `program` holds a `kind` entity called `name` (in the current
     /// resolution bucket for per-resolution kinds).
+    /// `program`'s `T` called `name`, from the listing for `res`
+    /// ([`ProgramEntity::listed`]).
+    pub fn entity<T: ProgramEntity>(
+        &self,
+        program: &str,
+        res: &str,
+        name: &str,
+    ) -> std::result::Result<&T, sqyre_ports::PortError> {
+        let p = self.programs.get(program).ok_or_else(|| {
+            sqyre_ports::PortError::not_found(format!("program {program:?} not found"))
+        })?;
+        T::listed(p, res).and_then(|m| m.get(name)).ok_or_else(|| {
+            sqyre_ports::PortError::not_found(format!(
+                "{} {name:?} not in {program}",
+                T::KIND.noun()
+            ))
+        })
+    }
+
     pub fn has_entity(&self, kind: ProgramEntityKind, program: &str, name: &str) -> bool {
         let res = self.default_resolution_key();
         let Some(p) = self.get(program) else {

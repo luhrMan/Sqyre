@@ -12,7 +12,7 @@ use crate::model::program_entities;
 use crate::preview_tooltip::PreviewTooltipCache;
 use egui;
 use sqyre_domain::{CoordKind, ProgramEntityKind};
-use sqyre_persist::{CatalogView, OverlayButtonConfig, UserSettings};
+use sqyre_persist::{CatalogView, OverlayButtonConfig, ProgramSearchArea, UserSettings};
 use std::cell::Cell;
 use std::collections::HashMap;
 
@@ -552,7 +552,7 @@ fn search_area_grid(catalog: CatalogView<'_>, program: &str, name: &str) -> Opti
     let res = catalog.resolution_key();
     let pdata = catalog.get(program)?;
     let sa = pdata
-        .search_areas_for(res)
+        .listed::<ProgramSearchArea>(res)
         .and_then(|bucket| bucket.get(name))?;
     Some((sa.rows.max(1), sa.cols.max(1)))
 }

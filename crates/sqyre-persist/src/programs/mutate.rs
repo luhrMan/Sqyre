@@ -1,11 +1,10 @@
 //! Program catalog mutations (YAML encode, disk side effects).
 
-use super::{encode_program, ProgramAtlas, ProgramCatalog, ProgramData};
+use super::{encode_program, ProgramCatalog, ProgramData};
 use crate::error::{PersistError, Result};
 use crate::fs_name::{is_safe_fs_entity_name, validate_fs_entity_name};
 use serde_yaml::{Mapping, Value};
 use sqyre_domain::PROGRAM_DELIMITER;
-use sqyre_ports::PortError;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
@@ -339,20 +338,6 @@ impl ProgramCatalog {
             bucket.clear();
         }
         Ok(())
-    }
-
-    pub fn lookup_atlas(
-        &self,
-        program: &str,
-        name: &str,
-    ) -> std::result::Result<&ProgramAtlas, PortError> {
-        let p = self
-            .programs
-            .get(program)
-            .ok_or_else(|| PortError::not_found(format!("program {program:?} not found")))?;
-        p.atlases
-            .get(name)
-            .ok_or_else(|| PortError::not_found(format!("atlas {name:?} not in {program}")))
     }
 
     pub(crate) fn program_mut(&mut self, name: &str) -> Result<&mut ProgramData> {

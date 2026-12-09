@@ -12,7 +12,7 @@ mod seed_general;
 mod types;
 mod util;
 
-pub use entity::ProgramEntity;
+pub use entity::{CoordEntity, ProgramEntity};
 pub use mutate::{merge_fs_warning, FsWarn};
 pub use read::CatalogView;
 
@@ -474,7 +474,7 @@ Game:
         - {name: NotAMember, kind: search_area}
 "#;
         let mut cat = catalog_yaml(yaml);
-        let atlas = cat.lookup_atlas("Game", "Inventory").unwrap();
+        let atlas = cat.entity::<ProgramAtlas>("Game", "", "Inventory").unwrap();
         assert_eq!(
             atlas.members,
             vec![
@@ -497,7 +497,9 @@ Game:
 
         let encoded = cat.to_yaml_value(&Value::Mapping(Mapping::new()));
         let reparsed = ProgramCatalog::from_yaml_value(&encoded).unwrap();
-        let atlas = reparsed.lookup_atlas("Game", "Inventory").unwrap();
+        let atlas = reparsed
+            .entity::<ProgramAtlas>("Game", "", "Inventory")
+            .unwrap();
         assert_eq!(atlas.name, "Inventory");
         assert_eq!(
             atlas.members,
@@ -515,7 +517,9 @@ Game:
         cat.rename_entity(ProgramEntityKind::SearchArea, "Game", "BagArea", "Satchel")
             .unwrap();
         assert_eq!(
-            cat.lookup_atlas("Game", "Inventory").unwrap().members,
+            cat.entity::<ProgramAtlas>("Game", "", "Inventory")
+                .unwrap()
+                .members,
             vec![
                 AtlasMemberId::search_area("Satchel"),
                 AtlasMemberId::search_area("EquipArea"),
@@ -532,7 +536,9 @@ Game:
         )
         .unwrap();
         assert_eq!(
-            cat.lookup_atlas("Game", "Inventory").unwrap().members,
+            cat.entity::<ProgramAtlas>("Game", "", "Inventory")
+                .unwrap()
+                .members,
             vec![
                 AtlasMemberId::search_area("Satchel"),
                 AtlasMemberId::search_area("GearArea"),
@@ -540,21 +546,25 @@ Game:
             ]
         );
         assert_eq!(
-            cat.lookup_atlas("Game", "Inventory").unwrap().disabled,
+            cat.entity::<ProgramAtlas>("Game", "", "Inventory")
+                .unwrap()
+                .disabled,
             vec![AtlasMemberId::search_area("GearArea")]
         );
 
         cat.delete_entity(ProgramEntityKind::SearchArea, "Game", "GearArea")
             .unwrap();
         assert_eq!(
-            cat.lookup_atlas("Game", "Inventory").unwrap().members,
+            cat.entity::<ProgramAtlas>("Game", "", "Inventory")
+                .unwrap()
+                .members,
             vec![
                 AtlasMemberId::search_area("Satchel"),
                 AtlasMemberId::point("Mark"),
             ]
         );
         assert!(cat
-            .lookup_atlas("Game", "Inventory")
+            .entity::<ProgramAtlas>("Game", "", "Inventory")
             .unwrap()
             .disabled
             .is_empty());
@@ -1346,14 +1356,18 @@ Game:
             b"bag-bytes"
         );
         assert_eq!(
-            cat.lookup_atlas("Alpha", "Inv").unwrap().members,
+            cat.entity::<ProgramAtlas>("Alpha", "", "Inv")
+                .unwrap()
+                .members,
             vec![
                 AtlasMemberId::search_area("Satchel"),
                 AtlasMemberId::search_area("Keep"),
             ]
         );
         assert_eq!(
-            cat.lookup_atlas("Alpha", "Inv").unwrap().disabled,
+            cat.entity::<ProgramAtlas>("Alpha", "", "Inv")
+                .unwrap()
+                .disabled,
             vec![AtlasMemberId::search_area("Satchel")]
         );
 
@@ -1362,11 +1376,13 @@ Game:
         assert!(!cols.join("Satchel.png").exists());
         assert_eq!(std::fs::read(cols.join("Keep.png")).unwrap(), b"keep-bytes");
         assert_eq!(
-            cat.lookup_atlas("Alpha", "Inv").unwrap().members,
+            cat.entity::<ProgramAtlas>("Alpha", "", "Inv")
+                .unwrap()
+                .members,
             vec![AtlasMemberId::search_area("Keep")]
         );
         assert!(cat
-            .lookup_atlas("Alpha", "Inv")
+            .entity::<ProgramAtlas>("Alpha", "", "Inv")
             .unwrap()
             .disabled
             .is_empty());

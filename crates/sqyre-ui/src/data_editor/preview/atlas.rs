@@ -160,7 +160,7 @@ pub(crate) fn paint_zoomable_atlas_preview(
             CoordKind::SearchArea => {
                 let r = member_ref(program, &member.name);
                 let sa = catalog
-                    .lookup_search_area(&r, catalog.resolution_key())
+                    .lookup::<ProgramSearchArea>(&r, catalog.resolution_key())
                     .map_err(|e| AtlasMemberResolveError::new(e.to_string()))?;
                 Ok((sa.rows.max(1), sa.cols.max(1)))
             }
