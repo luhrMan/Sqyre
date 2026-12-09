@@ -48,6 +48,7 @@ pub struct PermissionsPanel {
 
 impl PermissionsPanel {
     /// Disable background probing (docs / screenshot / egui_kittest harnesses).
+    #[cfg(test)]
     pub fn suppress_for_tests(&mut self) {
         self.docs_suppressed = true;
         self.started_once = true;

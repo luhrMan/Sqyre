@@ -1,7 +1,7 @@
 //! Macro tree glue: builds [`sqyre_ui::tree::view::MacroTreeCtx`] from the
 //! app and applies its output.
 
-use crate::SqyreApp;
+use crate::app::SqyreApp;
 use eframe::egui;
 use sqyre_ui::tree::view::MacroTreeCtx;
 use std::sync::atomic::Ordering;
@@ -71,7 +71,7 @@ fn tree_modal_open(app: &SqyreApp) -> bool {
 #[cfg(test)]
 mod delete_key_tests {
     use super::tree_modal_open;
-    use crate::SqyreApp;
+    use crate::app::SqyreApp;
 
     fn owns(app: &SqyreApp) -> bool {
         !tree_modal_open(app)
@@ -101,7 +101,7 @@ mod delete_key_tests {
 #[cfg(test)]
 mod tail_void_tests {
     use super::show;
-    use crate::SqyreApp;
+    use crate::app::SqyreApp;
     use sqyre_domain::{root_loop, Action, ActionId, ActionKind, ScalarValue};
 
     fn wait() -> Action {

@@ -1,6 +1,6 @@
 //! Toolbar / shortcut / command-palette shell dispatch.
 
-use crate::SqyreApp;
+use crate::app::SqyreApp;
 use eframe::egui;
 use std::sync::atomic::Ordering;
 
@@ -107,7 +107,7 @@ pub fn show_command_palette(app: &mut SqyreApp, ctx: &egui::Context) {
 #[cfg(test)]
 mod shortcut_tests {
     use super::handle_shortcuts;
-    use crate::SqyreApp;
+    use crate::app::SqyreApp;
     use eframe::egui;
 
     fn feed(app: &mut SqyreApp, key: egui::Key, modifiers: egui::Modifiers) {
@@ -187,8 +187,8 @@ mod shortcut_tests {
     any(target_os = "linux", target_os = "windows")
 ))]
 mod overlay_gate_tests {
+    use crate::app::SqyreApp;
     use crate::shell::sync_macro_overlay;
-    use crate::SqyreApp;
     use eframe::egui;
 
     fn arm_and_sync(app: &mut SqyreApp) {

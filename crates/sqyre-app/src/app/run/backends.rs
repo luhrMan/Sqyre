@@ -1,6 +1,6 @@
 //! Runtime adapters shared by macro execution (OCR, continue-wait, stop-watch).
 
-use crate::status_line::StatusLine;
+use crate::app::status_line::StatusLine;
 use sqyre_hotkeys::StopFlag;
 #[cfg(feature = "native-runtime")]
 use sqyre_hotkeys::{ContinueWaitBridge, HotkeyError, MacroHotkeyBridge};

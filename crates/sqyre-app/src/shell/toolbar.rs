@@ -1,7 +1,7 @@
 //! Toolbar glue: builds [`sqyre_ui::toolbar`] contexts from the app and
 //! applies what they report.
 
-use crate::SqyreApp;
+use crate::app::SqyreApp;
 use eframe::egui;
 use sqyre_persist::CatalogView;
 use sqyre_ui::toolbar::{ActionToolbarCtx, IdentityCtx, UpdateBanner, UpdateIntent};
@@ -164,7 +164,7 @@ mod tests {
     /// Brand hit matches a name/tag pair frame (not the smaller bare icon buttons).
     #[test]
     fn brand_button_matches_pair_row_height() {
-        let mut app = crate::SqyreApp::for_tests();
+        let mut app = crate::app::SqyreApp::for_tests();
         let ctx = eframe::egui::Context::default();
         sqyre_ui::theme::install_fonts(&ctx, Default::default());
         sqyre_ui::theme::apply(&ctx);
@@ -185,7 +185,7 @@ mod tests {
     /// Shell navigation and panel toggles do not leak back into the top bar.
     #[test]
     fn header_excludes_shell_navigation() {
-        let mut app = crate::SqyreApp::for_tests();
+        let mut app = crate::app::SqyreApp::for_tests();
         app.workspace.macros[0].name = "Header stack sample".into();
         let ctx = eframe::egui::Context::default();
         sqyre_ui::theme::install_fonts(&ctx, Default::default());
@@ -228,7 +228,7 @@ mod tests {
     /// hold both entries, and the name used to collapse to a sliver.
     #[test]
     fn narrow_header_shows_the_macro_name() {
-        let mut app = crate::SqyreApp::for_tests();
+        let mut app = crate::app::SqyreApp::for_tests();
         app.workspace.macros[0].name =
             "Inventory restock and backup routine for the evening".into();
         let ctx = eframe::egui::Context::default();
@@ -281,7 +281,7 @@ mod tests {
     /// Macro validation status sits immediately left of the Name field in the header.
     #[test]
     fn validation_icon_sits_left_of_name() {
-        let mut app = crate::SqyreApp::for_tests();
+        let mut app = crate::app::SqyreApp::for_tests();
         // Catalog delimiter makes the stored name fail `validate_macro`.
         app.workspace.macros[0].name = "bad~name".into();
         let ctx = eframe::egui::Context::default();
@@ -333,7 +333,7 @@ mod tests {
     /// Delay popup fields appear when open, hug the delay rows, and do not resize the footer chip.
     #[test]
     fn delay_popup_opens_from_timer_icon() {
-        let mut app = crate::SqyreApp::for_tests();
+        let mut app = crate::app::SqyreApp::for_tests();
         app.workspace.macro_meta.open_delay_for_tests();
         let ctx = eframe::egui::Context::default();
         sqyre_ui::theme::install_fonts(&ctx, Default::default());
@@ -417,7 +417,7 @@ mod tests {
     /// Hotkey / delay popups must not grow the footer chip — only the icons stay in-chip.
     #[test]
     fn hotkey_popup_keeps_footer_chip_hugged() {
-        let mut app = crate::SqyreApp::for_tests();
+        let mut app = crate::app::SqyreApp::for_tests();
         app.workspace.macros[0].hotkey = vec!["ctrl".into(), "shift".into(), "f1".into()];
         let ctx = eframe::egui::Context::default();
         sqyre_ui::theme::install_fonts(&ctx, Default::default());
@@ -427,7 +427,7 @@ mod tests {
             eframe::egui::Pos2::ZERO,
             eframe::egui::vec2(900.0, 600.0),
         );
-        let measure = |app: &mut crate::SqyreApp| {
+        let measure = |app: &mut crate::app::SqyreApp| {
             let mut chip = eframe::egui::Rect::NOTHING;
             let out = ctx.run_ui(
                 eframe::egui::RawInput {
@@ -483,7 +483,7 @@ mod tests {
     /// Run status used to live on a floating INFO icon; hover the play button instead.
     #[test]
     fn run_button_tooltip_shows_status() {
-        let mut app = crate::SqyreApp::for_tests();
+        let mut app = crate::app::SqyreApp::for_tests();
         app.run_session.state.status.set_ok("Running Demo…");
         let ctx = eframe::egui::Context::default();
         sqyre_ui::theme::install_fonts(&ctx, Default::default());
@@ -550,7 +550,7 @@ mod tests {
     /// Native: status must not reappear as an INFO glyph in the footer float.
     #[test]
     fn footer_floats_omit_status_info_icon() {
-        let mut app = crate::SqyreApp::for_tests();
+        let mut app = crate::app::SqyreApp::for_tests();
         app.run_session.state.status.set_ok("Running Demo…");
         let ctx = eframe::egui::Context::default();
         sqyre_ui::theme::install_fonts(&ctx, Default::default());

@@ -25,7 +25,7 @@ Toolbar buttons, keyboard shortcuts, view tabs, and the command palette (Ctrl/Cm
   `Test: crates/sqyre-ui/src/command_palette.rs::editor_menu_entries_are_palette_commands`
 - the one where toolbar / shortcut tree ops are listed → they share `CommandKind`s, stay out of the palette catalog (except Add Action), and dispatch via `run_command`  
   `Test: crates/sqyre-ui/src/command_palette.rs::shell_tree_kinds_are_static_and_absent_from_palette_catalog`  
-  `Test: crates/sqyre-app/src/app_commands.rs::shell_tree_kinds_dispatch_through_run_command`
+  `Test: crates/sqyre-app/src/app/commands.rs::shell_tree_kinds_dispatch_through_run_command`
 - the one where a macro is running → mutating commands disappear from the palette  
   `Test: crates/sqyre-ui/src/command_palette.rs::running_omits_mutating_commands`
 

@@ -1,9 +1,9 @@
 //! Per-frame shell bookkeeping (hotkeys, backup, updates, …).
 
+use crate::app::status_line::OpError;
+use crate::app::SqyreApp;
 #[cfg(feature = "native-runtime")]
 use crate::native::pixel_color;
-use crate::status_line::OpError;
-use crate::SqyreApp;
 use eframe::egui;
 use sqyre_ui::add_action::AddActionPicker;
 use sqyre_ui::data_editor::DataEditor;

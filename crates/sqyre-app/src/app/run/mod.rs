@@ -1,7 +1,13 @@
-//! Macro run/stop and recording visibility for SqyreApp.
+//! Macro run/stop and recording visibility for SqyreApp, plus the run session
+//! and the executor adapters a run is built from.
 
-use crate::status_line::OpError;
-use crate::SqyreApp;
+pub(crate) mod backends;
+#[cfg(feature = "native-runtime")]
+pub(crate) mod catalog;
+pub(crate) mod session;
+
+use crate::app::status_line::OpError;
+use crate::app::SqyreApp;
 use eframe::egui;
 
 /// A macro with a fast detection loop, queued while MediaProjection consent is
@@ -181,11 +187,11 @@ impl SqyreApp {
 #[cfg(feature = "native-runtime")]
 mod native_run {
     use super::*;
-    use crate::app_backends::{
+    use crate::app::run::backends::{
         os_automation, trim_process_heap, BridgeContinueWait, StopWatchAutomation,
     };
-    use crate::catalog::{CatalogIcons, CatalogResolver, SnapshotMacros};
-    use crate::status_line::StatusLine;
+    use crate::app::run::catalog::{CatalogIcons, CatalogResolver, SnapshotMacros};
+    use crate::app::status_line::StatusLine;
     use sqyre_capture::{shared_capturer, OsWindowFocuser, SharedRunCapturer};
     use sqyre_domain::Macro;
     use sqyre_executor::{execute_macro_with, ExecDeps, OcrEngine};

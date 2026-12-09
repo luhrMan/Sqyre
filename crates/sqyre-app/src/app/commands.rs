@@ -1,7 +1,7 @@
 //! Runs a [`CommandKind`] from the palette, toolbar, or shortcuts.
 
-use crate::status_line::OpError;
-use crate::SqyreApp;
+use crate::app::status_line::OpError;
+use crate::app::SqyreApp;
 use eframe::egui;
 use sqyre_ui::command_palette::CommandKind;
 
@@ -149,7 +149,7 @@ mod tests {
     #[test]
     fn shell_tree_kinds_dispatch_through_run_command() {
         let ctx = egui::Context::default();
-        let mut app = crate::SqyreApp::for_tests();
+        let mut app = crate::app::SqyreApp::for_tests();
         for kind in shell_tree_dispatch_kinds() {
             // Smoke: each shared kind has a `run_command` arm (no panic).
             app.run_command(&ctx, kind);
@@ -178,7 +178,7 @@ mod tests {
                 crate::shell::MacroCenter::YamlBuilder,
             ),
         ] {
-            let mut app = crate::SqyreApp::for_tests();
+            let mut app = crate::app::SqyreApp::for_tests();
             crate::shell::navigate_to(&mut app, crate::shell::Page::Settings);
             app.run_command(&ctx, kind);
             assert_eq!(app.shell.page, crate::shell::Page::MacroPage);

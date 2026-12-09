@@ -1,9 +1,12 @@
 //! Hotkey bindings for SqyreApp, plus the app side (hotkey refresh, status,
 //! sounds, builder drafts) of [`MacroEditor`] library and tree edits.
 
-use crate::macro_editor::MacroEditor;
-use crate::status_line::OpError;
-use crate::SqyreApp;
+pub(crate) mod clipboard;
+pub(crate) mod editor;
+
+use crate::app::edit::editor::MacroEditor;
+use crate::app::status_line::OpError;
+use crate::app::SqyreApp;
 use eframe::egui;
 use sqyre_domain::{Action, Macro};
 use sqyre_hotkeys::{HotkeyTrigger, MacroHotkeyBinding};
@@ -559,7 +562,7 @@ impl SqyreApp {
 mod tests {
     use super::macro_matches_hotkey_tag;
     #[cfg(unix)]
-    use crate::SqyreApp;
+    use crate::app::SqyreApp;
     use sqyre_domain::Macro;
     #[cfg(unix)]
     use std::fs;

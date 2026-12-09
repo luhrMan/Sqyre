@@ -1,12 +1,12 @@
 //! Docs / screenshot helpers for in-memory demo app state.
 
-use crate::app_backends::RunState;
+use crate::app::run::backends::RunState;
+use crate::app::run::session::RunSession;
 #[cfg(feature = "native-runtime")]
 use crate::overlay::recording::RecordingOverlay;
-use crate::run_session::RunSession;
 use sqyre_ui::action_logs_ui::LogsWindowState;
 use sqyre_ui::add_action::AddActionPicker;
-use sqyre_ui::data_editor::{DataEditor, EditorTab};
+use sqyre_ui::data_editor::DataEditor;
 use sqyre_ui::icons::cache::IconCache;
 use sqyre_ui::macro_page::meta::MacroMetaUi;
 use sqyre_ui::preview_tooltip::PreviewTooltipCache;
@@ -14,61 +14,18 @@ use sqyre_ui::record::chord::ChordRecordUi;
 use sqyre_ui::record::macro_record::MacroRecordUi;
 use sqyre_ui::settings::SettingsUi;
 
+use crate::app::workspace::Workspace;
+use crate::app::SqyreApp;
 use crate::services::tray;
-use crate::workspace::Workspace;
-use crate::SqyreApp;
 use eframe::egui;
 use parking_lot::Mutex;
-use sqyre_domain::{Action, ActionKind, ActionType, Macro};
 use sqyre_hotkeys::{HotkeyService, MacroRecordBridge, NullHotkeys, ScreenClickBridge};
 #[cfg(feature = "native-runtime")]
 use sqyre_overlay::MacroOverlay;
-use sqyre_persist::CatalogView;
 use sqyre_persist::UserSettings;
 use sqyre_ports::{SharedActionLog, SharedHighlighter, SharedRuntimeVars};
 use sqyre_ui::tree::state::TreeState;
 use std::sync::Arc;
-
-const DOCS_EDITOR_TABS: &[(&str, EditorTab)] = &[
-    ("programs", EditorTab::Programs),
-    ("items", EditorTab::Items),
-    ("masks", EditorTab::Masks),
-    ("screencap", EditorTab::ScreenCap),
-    ("matchcheck", EditorTab::MatchCheck),
-    ("points", EditorTab::Points),
-    ("searchareas", EditorTab::SearchAreas),
-    ("atlases", EditorTab::Atlases),
-    ("overlay", EditorTab::Overlay),
-];
-
-fn find_action(macro_: &Macro, action_type: ActionType) -> Option<Action> {
-    let mut found = None;
-    for child in macro_.root.children() {
-        child.walk(&mut |action| {
-            if found.is_none() && action.action_type() == action_type {
-                found = Some(action.clone());
-            }
-        });
-        if found.is_some() {
-            break;
-        }
-    }
-    found
-}
-
-fn walk_actions_mut(action: &mut Action, visit: &mut impl FnMut(&mut Action)) {
-    visit(action);
-    if let Some(children) = action.children_mut() {
-        for child in children {
-            walk_actions_mut(child, visit);
-        }
-    }
-    if let Some(children) = action.else_children_mut() {
-        for child in children {
-            walk_actions_mut(child, visit);
-        }
-    }
-}
 
 /// Keep tests and docs harnesses off the live desktop: capture-status ports
 /// answer idle (no monitors, no cursor, no portal) instead of querying X11 /
@@ -166,7 +123,7 @@ impl SqyreApp {
                 run_prompt: sqyre_ui::run::prompt::RunPromptHost::default(),
             },
             tree,
-            hotkey: crate::HotkeyHost {
+            hotkey: crate::app::HotkeyHost {
                 hotkeys,
                 screen_click,
                 macro_record_bridge: MacroRecordBridge::new(),
@@ -180,7 +137,7 @@ impl SqyreApp {
             },
             chord_record: ChordRecordUi::default(),
             macro_record: MacroRecordUi::default(),
-            assets: crate::AssetCaches {
+            assets: crate::app::AssetCaches {
                 icon_cache: IconCache::new(),
                 preview_tooltips: PreviewTooltipCache::without_capture(),
             },
@@ -194,7 +151,7 @@ impl SqyreApp {
             macro_prompt_builder:
                 sqyre_ui::macro_page::prompt_builder::MacroPromptBuilderUi::default(),
             macro_yaml_builder: sqyre_ui::macro_page::yaml_builder::MacroYamlBuilderUi::default(),
-            overlay: crate::OverlayShell {
+            overlay: crate::app::OverlayShell {
                 hidden_for_recording: false,
                 #[cfg(feature = "native-runtime")]
                 recording_overlay: RecordingOverlay::new(),
@@ -207,11 +164,11 @@ impl SqyreApp {
                 #[cfg(all(feature = "native-runtime", feature = "overlay-buttons"))]
                 overlay_visibility: crate::overlay::visibility::OverlayVisibilityPoller::new(),
             },
-            lifecycle: crate::NativeLifecycle {
-                tasks: crate::BackgroundTasks::default(),
+            lifecycle: crate::app::NativeLifecycle {
+                tasks: crate::app::BackgroundTasks::default(),
                 // Screenshots never run the probe; mark it already finished.
                 #[cfg(all(feature = "native-runtime", target_os = "linux"))]
-                portal_probe: crate::PortalProbe::finished(),
+                portal_probe: crate::app::PortalProbe::finished(),
                 #[cfg(feature = "native-runtime")]
                 permissions_intro: None,
 
@@ -238,233 +195,6 @@ impl SqyreApp {
         app
     }
 
-    pub fn open_add_action_picker(&mut self) {
-        crate::shell::navigate_to(self, crate::shell::Page::MacroPage);
-        self.add_action_picker.open();
-    }
-
-    pub fn open_command_palette_for_tests(&mut self) {
-        self.command_palette.open_palette();
-    }
-
-    pub fn open_data_editor(&mut self) {
-        crate::shell::navigate_to(self, crate::shell::Page::DataEditor);
-        // Coordinates → Points shows the post-ScreenCap tab strip with filled form data.
-        self.data_editor.open_points_for_tests(
-            "Demo Program",
-            "center",
-            CatalogView::from(&self.workspace.catalog),
-        );
-    }
-
-    pub fn select_action(&mut self, id: sqyre_domain::ActionId) {
-        self.editor().select_one_action(id);
-    }
-
-    /// First top-level action under the demo macro root (skips the root loop).
-    pub fn demo_first_action_id(&self) -> Option<sqyre_domain::ActionId> {
-        self.workspace
-            .macros
-            .first()?
-            .root
-            .children()
-            .first()
-            .map(|a| a.id)
-    }
-
-    /// Force all branch nodes open (same as run-time expand).
-    pub fn expand_all_branches_for_tests(&mut self) {
-        self.tree.exec_fully_expanded = true;
-    }
-
-    /// Settings used for docs appearance (fonts / scale).
-    pub fn test_settings(&self) -> &UserSettings {
-        self.settings_ui.settings()
-    }
-
-    /// Mutable settings for docs / interaction harnesses.
-    pub fn test_settings_mut(&mut self) -> &mut UserSettings {
-        self.settings_ui.settings_mut()
-    }
-
-    /// Open the settings window (integration / screenshot harnesses).
-    pub fn open_settings_for_tests(&mut self) {
-        crate::shell::navigate_to(self, crate::shell::Page::Settings);
-    }
-
-    pub fn open_settings_section_for_tests(&mut self, label: &str) {
-        crate::shell::navigate_to(self, crate::shell::Page::Settings);
-        assert!(
-            self.settings_ui.open_section_for_tests(label),
-            "unknown settings section: {label}"
-        );
-    }
-
-    /// Seed Settings → move-data confirm (docs / kittest). Does not open a picker.
-    pub fn seed_move_data_confirm_for_tests(
-        &mut self,
-        old_dir: std::path::PathBuf,
-        new_dir: std::path::PathBuf,
-    ) {
-        self.settings_ui
-            .seed_move_data_confirm_for_tests(old_dir, new_dir);
-    }
-
-    /// Seed Settings → restore-backup confirm (docs / kittest). Does not open a picker.
-    pub fn seed_restore_backup_confirm_for_tests(&mut self, path: std::path::PathBuf) {
-        self.settings_ui.seed_restore_backup_confirm_for_tests(path);
-    }
-
-    /// Whether a settings confirm dialog is pending (docs / kittest).
-    pub fn test_settings_confirm_pending(&self) -> bool {
-        self.settings_ui.test_settings_confirm_pending()
-    }
-
-    /// Settings status line, if any (docs / kittest).
-    pub fn test_settings_status(&self) -> Option<&str> {
-        self.settings_ui.test_settings_status()
-    }
-
-    pub fn open_data_editor_tab_for_tests(&mut self, name: &str) {
-        let tab = DOCS_EDITOR_TABS
-            .iter()
-            .find(|(tab_name, _)| *tab_name == name)
-            .map(|(_, tab)| *tab)
-            .unwrap_or_else(|| panic!("unknown data editor tab: {name}"));
-        crate::shell::navigate_to(self, crate::shell::Page::DataEditor);
-        self.data_editor
-            .open_tab(tab, &self.workspace.catalog, self.settings_ui.settings());
-    }
-
-    pub fn open_variables_panel_for_tests(&mut self, tab: &str) {
-        let builtins = match tab {
-            "runtime" => false,
-            "builtins" => true,
-            _ => panic!("unknown variables panel tab: {tab}"),
-        };
-        self.variables_panel.select_bottom_tab_for_tests(builtins);
-        crate::shell::navigate_to(self, crate::shell::Page::MacroPage);
-        crate::shell::macro_page::set_center(self, crate::shell::MacroCenter::Variables);
-    }
-
-    pub fn open_action_editor_for_tests(&mut self, action_type: ActionType) {
-        let macro_idx = self.workspace.selected_macro;
-        let mut action = find_action(&self.workspace.macros[macro_idx], action_type);
-        if action.is_none() {
-            let blank = Action::blank(action_type);
-            let macro_ = &mut self.workspace.macros[macro_idx];
-            if matches!(
-                action_type,
-                ActionType::LoopJump | ActionType::NavigateSelect
-            ) {
-                let loop_idx = macro_
-                    .root
-                    .children()
-                    .iter()
-                    .position(|child| child.action_type() == ActionType::Loop);
-                if let Some(loop_idx) = loop_idx {
-                    macro_.root.children_mut().unwrap()[loop_idx]
-                        .children_mut()
-                        .expect("loop action has children")
-                        .push(blank.clone());
-                } else {
-                    let mut parent = Action::blank(ActionType::Loop);
-                    parent
-                        .children_mut()
-                        .expect("loop action has children")
-                        .push(blank.clone());
-                    macro_
-                        .root
-                        .children_mut()
-                        .expect("macro root has children")
-                        .push(parent);
-                }
-            } else {
-                macro_
-                    .root
-                    .children_mut()
-                    .expect("macro root has children")
-                    .push(blank.clone());
-            }
-            action = Some(blank);
-        }
-        self.tree.tooltip.open_edit(
-            action.as_ref().expect("action opened"),
-            egui::pos2(40.0, 80.0),
-        );
-    }
-
-    pub fn apply_stress_fixture_for_tests(&mut self) {
-        let macro_idx = self.workspace.selected_macro;
-        {
-            let macro_ = &mut self.workspace.macros[macro_idx];
-            macro_.name = "Daily inventory restock and screenshot backup routine".into();
-            macro_.tags = [
-                "inventory",
-                "restock",
-                "screenshots",
-                "backup",
-                "nightly",
-                "maintenance",
-                "operations",
-                "long-running-maintenance",
-            ]
-            .map(str::to_owned)
-            .to_vec();
-            if let Some(variable) = macro_.variable_decls.first_mut() {
-                variable.description = "Stores the last verified inventory quantity and the operator who reconciled it before the nightly screenshot archive is written, so the maintenance run can resume safely after an interruption.".into();
-            }
-            walk_actions_mut(&mut macro_.root, &mut |action| match &mut action.kind {
-                ActionKind::ImageSearch(d) => {
-                    d.name = "Find the confirm purchase button in the shop dialog".into();
-                }
-                ActionKind::Type { text, .. } => {
-                    *text = "Please confirm the purchase after checking the selected inventory count. Save a screenshot of the updated shop dialog, verify the backup completed, and leave a clear note for the next maintenance run.".into();
-                }
-                _ => {}
-            });
-        }
-        let extra_names = [
-            "Monthly stock reconciliation",
-            "Capture a screenshot of the returns dashboard",
-            "Archive completed purchase records",
-            "Recheck low inventory notifications",
-            "Prepare the next shift handoff",
-            "Nightly backup for the item catalog",
-        ];
-        let extra_tags = [
-            "inventory",
-            "screenshots",
-            "archive",
-            "operations",
-            "maintenance",
-            "backup",
-        ];
-        for index in 0..30 {
-            let mut extra = Macro::new(
-                format!(
-                    "{} {:02}",
-                    extra_names[index % extra_names.len()],
-                    index + 1
-                ),
-                0,
-                Vec::new(),
-            );
-            extra.tags = vec![extra_tags[index % extra_tags.len()].into()];
-            self.workspace.macros.push(extra);
-        }
-        self.workspace
-            .macro_meta
-            .sync_selection(macro_idx, &self.workspace.macros[macro_idx]);
-    }
-
-    pub fn open_logs_window_for_tests(&mut self) {
-        if let Some(action_id) = self.demo_first_action_id() {
-            self.run_session.logs_window = Some(action_id);
-            self.select_action(action_id);
-        }
-    }
-
     pub fn open_yaml_builder_for_tests(&mut self) {
         let selected = self.workspace.macros.get(self.workspace.selected_macro);
         self.macro_yaml_builder.start(selected);
@@ -474,22 +204,5 @@ impl SqyreApp {
     pub fn open_ai_builder_for_tests(&mut self) {
         self.macro_prompt_builder.start();
         self.shell.macro_center = crate::shell::MacroCenter::AiBuilder;
-    }
-
-    pub fn open_delay_dialog_for_tests(&mut self) {
-        self.workspace.macro_meta.open_delay_for_tests();
-    }
-
-    /// Show the macro list panel (docs / interaction harnesses).
-    pub fn open_macro_list_for_tests(&mut self) {
-        self.add_action_picker.close();
-        crate::shell::show_macro_list(self);
-    }
-
-    pub fn set_macro_list_open_for_tests(&mut self, open: bool) {
-        self.shell.right_open = open;
-        if open {
-            self.add_action_picker.close();
-        }
     }
 }

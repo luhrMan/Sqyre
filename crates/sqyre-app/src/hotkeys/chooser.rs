@@ -1,6 +1,6 @@
 //! Near-cursor menu when multiple macros share a hotkey chord.
 
-use crate::SqyreApp;
+use crate::app::SqyreApp;
 use eframe::egui::{self, Pos2, Vec2};
 use sqyre_hotkeys::{HotkeyTrigger, MacroHotkeyBinding};
 use std::collections::{BTreeMap, HashSet};

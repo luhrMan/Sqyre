@@ -6,7 +6,7 @@
 //! and feeding egui would overwrite the more accurate pressed set.
 
 use super::{egui_pressed, feed_idle, feed_record_mode};
-use crate::SqyreApp;
+use crate::app::SqyreApp;
 use eframe::egui;
 use sqyre_capture::{LinuxSessionInfo, LinuxSessionKind};
 use sqyre_hotkeys::{linux_evdev_watching, linux_uses_evdev_grab};

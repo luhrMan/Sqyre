@@ -26,6 +26,7 @@ pub struct PermissionsPanel {
 
 impl PermissionsPanel {
     /// No-op on Android (docs harnesses are desktop-only).
+    #[cfg(test)]
     pub fn suppress_for_tests(&mut self) {}
 
     /// Keeps [`Self::has_missing`] current while Settings is closed.

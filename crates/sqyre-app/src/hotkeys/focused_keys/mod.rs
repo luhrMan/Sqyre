@@ -10,7 +10,7 @@ mod linux;
 #[cfg(target_os = "windows")]
 mod win;
 
-use crate::SqyreApp;
+use crate::app::SqyreApp;
 use eframe::egui::{self, Key};
 use sqyre_ui::record::egui_keys::egui_key_name;
 use std::collections::HashSet;

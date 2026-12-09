@@ -7,9 +7,9 @@
 //! Hotkey refresh, status text and sounds stay with `SqyreApp`, which acts on
 //! what each operation returns.
 
-use crate::status_line::OpError;
-use crate::tree_clipboard;
-use crate::workspace::Workspace;
+use crate::app::edit::clipboard;
+use crate::app::status_line::OpError;
+use crate::app::workspace::Workspace;
 use eframe::egui;
 use sqyre_domain::{Action, ActionId, InsertSlot, Macro};
 use sqyre_ui::macro_page::meta::cmp_display_name;
@@ -211,7 +211,7 @@ impl MacroEditor<'_> {
             .map_err(|e| OpError::new("Paste", e))?;
             new_actions.push(new_action);
         }
-        let Some((parent, slot)) = tree_clipboard::insert_location_below_selection(
+        let Some((parent, slot)) = clipboard::insert_location_below_selection(
             &self.workspace.macros[idx].root,
             self.selected_action_id(),
         ) else {
@@ -246,7 +246,7 @@ impl MacroEditor<'_> {
         let Some(idx) = self.workspace.selected_macro_index() else {
             return false;
         };
-        let Some((parent, slot)) = tree_clipboard::insert_location_below_selection(
+        let Some((parent, slot)) = clipboard::insert_location_below_selection(
             &self.workspace.macros[idx].root,
             self.selected_action_id(),
         ) else {

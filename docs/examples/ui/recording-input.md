@@ -32,7 +32,7 @@ Macro-action, hotkey-chord, single-key, and screen-click capture each own their 
 - the one where screen-click is armed (point, color, or search area) and Esc is pressed → the session cancels with no point, color, or area  
   `Test: crates/sqyre-hotkeys/src/screen_click.rs::esc_cancels_armed_session`
 - the one where hide-during-recording is on and screen-click or macro-action capture is armed → the main window hides and the shell suppresses normal input; disarm shows it again; the setting off leaves the window up  
-  `Test: crates/sqyre-app/src/app_run.rs::armed_recording_may_hide_main_window`
+  `Test: crates/sqyre-app/src/app/run/mod.rs::armed_recording_may_hide_main_window`
 - the one where the selection grab owns input → hook clicks stay blocked until explicitly allowed  
   `Test: crates/sqyre-hotkeys/src/screen_click.rs::grab_owns_input_flag_roundtrip`  
   `Test: crates/sqyre-hotkeys/src/screen_click.rs::allow_hook_clicks_keeps_grab_flag`

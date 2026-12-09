@@ -6,7 +6,7 @@
 use eframe::egui;
 
 use super::Page;
-use crate::SqyreApp;
+use crate::app::SqyreApp;
 
 /// Who owns the open picker.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

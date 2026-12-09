@@ -1,6 +1,6 @@
 //! Edge-docked quick-access hub: brand button + inward half-circle actions.
 
-use crate::SqyreApp;
+use crate::app::SqyreApp;
 use eframe::egui;
 use sqyre_persist::QUICK_ACCESS_HUB_ID;
 #[cfg(all(feature = "native-runtime", feature = "overlay-buttons"))]

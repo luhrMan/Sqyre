@@ -2,7 +2,7 @@
 //!
 //! Esc-stop writes an [`sqyre_hotkeys::StopFlag`] on the hook thread and needs no UI
 //! frame. Macro start only runs on the UI thread via
-//! [`crate::SqyreApp::drain_pending_hotkey_macros`]. On GNOME Wayland an unfocused
+//! [`crate::app::SqyreApp::drain_pending_hotkey_macros`]. On GNOME Wayland an unfocused
 //! idle window often ignores a single `request_repaint`, so
 //! [`sqyre_ui::host::wake::DrainWaker`] nudges until the queue drains.
 

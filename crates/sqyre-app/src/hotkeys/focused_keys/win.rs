@@ -6,7 +6,7 @@
 //! LL-hook or egui focus feed (previously required an extra click).
 
 use super::{egui_pressed, feed_idle, feed_record_mode};
-use crate::SqyreApp;
+use crate::app::SqyreApp;
 use eframe::egui;
 use std::collections::HashSet;
 use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_LWIN, VK_RWIN};

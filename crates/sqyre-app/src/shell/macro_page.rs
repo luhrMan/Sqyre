@@ -5,7 +5,7 @@ use eframe::egui;
 use std::sync::atomic::Ordering;
 
 use super::MacroCenter;
-use crate::SqyreApp;
+use crate::app::SqyreApp;
 use sqyre_persist::CatalogView;
 use sqyre_ui::layout::{PageExit, PanelSlots, ShellPage};
 use sqyre_ui::macro_page::list::{MacroListCtx, MacroListIntent, MacroListPanel, MacroListStatus};
@@ -321,7 +321,7 @@ mod tests {
     #[test]
     fn macro_page_central_has_no_macros_button() {
         // The "Macros" button was removed; right-panel collapse toggle does it.
-        let mut app = crate::SqyreApp::for_tests();
+        let mut app = crate::app::SqyreApp::for_tests();
         let ctx = egui::Context::default();
         sqyre_ui::theme::install_fonts(&ctx, Default::default());
         sqyre_ui::theme::apply(&ctx);
@@ -348,10 +348,10 @@ mod tests {
     #[test]
     fn escape_in_a_builder_returns_to_the_macro_tree() {
         for open in [
-            crate::SqyreApp::open_ai_builder_for_tests as fn(&mut crate::SqyreApp),
-            crate::SqyreApp::open_yaml_builder_for_tests,
+            crate::app::SqyreApp::open_ai_builder_for_tests as fn(&mut crate::app::SqyreApp),
+            crate::app::SqyreApp::open_yaml_builder_for_tests,
         ] {
-            let mut app = crate::SqyreApp::for_tests();
+            let mut app = crate::app::SqyreApp::for_tests();
             open(&mut app);
             assert_ne!(app.shell.macro_center, MacroCenter::MacroTree);
             let ctx = egui::Context::default();
@@ -377,7 +377,7 @@ mod tests {
 
     #[test]
     fn macro_tree_central_does_not_paint_floating_footer() {
-        let mut app = crate::SqyreApp::for_tests();
+        let mut app = crate::app::SqyreApp::for_tests();
         assert!(!app.workspace.macros.is_empty());
 
         let ctx = egui::Context::default();

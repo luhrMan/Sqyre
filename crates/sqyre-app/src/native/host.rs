@@ -10,7 +10,7 @@ use sqyre_ports::{
 };
 use sqyre_ui::host::Host;
 
-/// Capture-backed [`Host`] services; [`crate::app_host::AppHost`] forwards to it.
+/// Capture-backed [`Host`] services; [`crate::app::host::AppHost`] forwards to it.
 #[derive(Default)]
 pub(crate) struct NativeHost {
     windows: OsWindowDirectory,

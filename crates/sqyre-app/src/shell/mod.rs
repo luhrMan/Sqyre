@@ -24,7 +24,7 @@ pub enum Page {
 
 impl Page {
     /// What this page puts in each shell region.
-    pub fn shell(self) -> &'static dyn sqyre_ui::layout::ShellPage<crate::SqyreApp> {
+    pub fn shell(self) -> &'static dyn sqyre_ui::layout::ShellPage<crate::app::SqyreApp> {
         match self {
             Page::MacroPage => &macro_page::MacroPageShell,
             Page::DataEditor => &data_editor::DataEditorShell,
@@ -126,13 +126,13 @@ impl AppShell {
 /// Show `page`; it sets up the shell on entry ([`ShellPage::enter`]).
 ///
 /// [`ShellPage::enter`]: sqyre_ui::layout::ShellPage::enter
-pub fn navigate_to(app: &mut crate::SqyreApp, page: Page) {
+pub fn navigate_to(app: &mut crate::app::SqyreApp, page: Page) {
     app.shell.page = page;
     page.shell().enter(app);
 }
 
 /// Show the macro page with its right panel (the macro list) open.
-pub fn show_macro_list(app: &mut crate::SqyreApp) {
+pub fn show_macro_list(app: &mut crate::app::SqyreApp) {
     navigate_to(app, Page::MacroPage);
     app.shell.right_open = true;
 }
@@ -155,7 +155,7 @@ pub use shortcuts::{handle_shortcuts, show_command_palette};
 
 /// Persist a boolean layout-chrome flag on user gesture + save settings.
 fn persist_ui_bool(
-    app: &mut crate::SqyreApp,
+    app: &mut crate::app::SqyreApp,
     read: fn(&sqyre_persist::UiLayout) -> bool,
     write: fn(&mut sqyre_persist::UiLayout, bool),
     value: bool,
@@ -168,7 +168,7 @@ fn persist_ui_bool(
 }
 
 /// Persist `app_shell_left_open`.
-pub fn persist_left_open(app: &mut crate::SqyreApp, open: bool) {
+pub fn persist_left_open(app: &mut crate::app::SqyreApp, open: bool) {
     persist_ui_bool(
         app,
         |u| u.app_shell_left_open,
@@ -178,7 +178,7 @@ pub fn persist_left_open(app: &mut crate::SqyreApp, open: bool) {
 }
 
 /// Persist `app_shell_right_open`.
-pub fn persist_right_open(app: &mut crate::SqyreApp, open: bool) {
+pub fn persist_right_open(app: &mut crate::app::SqyreApp, open: bool) {
     persist_ui_bool(
         app,
         |u| u.app_shell_right_open,
@@ -193,7 +193,7 @@ pub fn persist_right_open(app: &mut crate::SqyreApp, open: bool) {
 /// Run before anything paints: when the page changed since the last frame,
 /// the page that went away closes its popups (they never follow you to
 /// another page or wait for your return).
-pub fn leave_hidden_page(app: &mut crate::SqyreApp) {
+pub fn leave_hidden_page(app: &mut crate::app::SqyreApp) {
     let left = app.shell.shown_page;
     if left != app.shell.page {
         app.shell.shown_page = app.shell.page;
@@ -201,7 +201,7 @@ pub fn leave_hidden_page(app: &mut crate::SqyreApp) {
     }
 }
 
-pub fn show_panels(app: &mut crate::SqyreApp, ui: &mut egui::Ui) {
+pub fn show_panels(app: &mut crate::app::SqyreApp, ui: &mut egui::Ui) {
     app.persist_selected_macro();
 
     let mode = app.shell.page;
@@ -388,7 +388,7 @@ mod tests {
 
     #[test]
     fn show_macro_list_forces_macro_page_and_opens_panel() {
-        let mut app = crate::SqyreApp::for_tests();
+        let mut app = crate::app::SqyreApp::for_tests();
         navigate_to(&mut app, Page::Settings);
         app.shell.right_open = false;
         show_macro_list(&mut app);
@@ -399,7 +399,7 @@ mod tests {
     #[test]
     fn navigate_to_opens_both_sides_for_editor_surfaces() {
         for page in [Page::DataEditor, Page::Settings] {
-            let mut app = crate::SqyreApp::for_tests();
+            let mut app = crate::app::SqyreApp::for_tests();
             app.shell.left_open = false;
             app.shell.right_open = false;
             navigate_to(&mut app, page);
@@ -414,8 +414,8 @@ mod tests {
         let mut harness = egui_kittest::Harness::builder()
             .with_size(egui::vec2(FIXTURE_WIN_W, FIXTURE_WIN_H))
             .build_ui_state(
-                |ui, app: &mut crate::SqyreApp| show_panels(app, ui),
-                crate::SqyreApp::for_tests(),
+                |ui, app: &mut crate::app::SqyreApp| show_panels(app, ui),
+                crate::app::SqyreApp::for_tests(),
             );
         harness.run();
         harness.get_by_label("Variables").click();
@@ -484,7 +484,7 @@ mod tests {
     #[test]
     fn page_status_paints_in_the_toolbar() {
         for page in [Page::Settings, Page::DataEditor] {
-            let mut app = crate::SqyreApp::for_tests();
+            let mut app = crate::app::SqyreApp::for_tests();
             navigate_to(&mut app, page);
             match page {
                 Page::Settings => app.settings_ui.status_banner.set_ok("Status here"),
@@ -517,7 +517,7 @@ mod tests {
     #[test]
     fn escape_leaves_settings_and_data_editor_for_the_macro_page() {
         for page in [Page::Settings, Page::DataEditor] {
-            let mut app = crate::SqyreApp::for_tests();
+            let mut app = crate::app::SqyreApp::for_tests();
             navigate_to(&mut app, page);
             let ctx = egui::Context::default();
             let screen = egui::Rect::from_min_size(
@@ -551,7 +551,7 @@ mod tests {
     /// Page tabs sit in toolbar row 2 right after the left-panel toggle.
     #[test]
     fn page_tabs_sit_beside_the_left_panel_toggle() {
-        let mut app = crate::SqyreApp::for_tests();
+        let mut app = crate::app::SqyreApp::for_tests();
         let ctx = egui::Context::default();
         sqyre_ui::theme::install_fonts(&ctx, Default::default());
         sqyre_ui::theme::apply(&ctx);
@@ -586,8 +586,8 @@ mod tests {
         let mut harness = egui_kittest::Harness::builder()
             .with_size(egui::vec2(FIXTURE_WIN_W, FIXTURE_WIN_H))
             .build_ui_state(
-                |ui, app: &mut crate::SqyreApp| show_panels(app, ui),
-                crate::SqyreApp::for_tests(),
+                |ui, app: &mut crate::app::SqyreApp| show_panels(app, ui),
+                crate::app::SqyreApp::for_tests(),
             );
         harness.run();
         for (view, _, name) in MacroCenter::VIEW_TABS.iter().rev() {
@@ -604,8 +604,8 @@ mod tests {
         let mut harness = egui_kittest::Harness::builder()
             .with_size(egui::vec2(FIXTURE_WIN_W, FIXTURE_WIN_H))
             .build_ui_state(
-                |ui, app: &mut crate::SqyreApp| show_panels(app, ui),
-                crate::SqyreApp::for_tests(),
+                |ui, app: &mut crate::app::SqyreApp| show_panels(app, ui),
+                crate::app::SqyreApp::for_tests(),
             );
         harness.run();
         harness.get_by_label("Variables").click();
@@ -624,7 +624,7 @@ mod tests {
 
     /// One app frame in `SqyreApp::ui` order — leave, Settings popups,
     /// panels — without the first-run permissions intro (itself a modal).
-    fn app_frame(ui: &mut egui::Ui, app: &mut crate::SqyreApp) {
+    fn app_frame(ui: &mut egui::Ui, app: &mut crate::app::SqyreApp) {
         leave_hidden_page(app);
         app.settings_ui.show_modals(
             ui.ctx(),
@@ -642,7 +642,7 @@ mod tests {
     /// popups of the page that went away.
     #[test]
     fn leaving_a_page_closes_its_popups() {
-        let mut app = crate::SqyreApp::for_tests();
+        let mut app = crate::app::SqyreApp::for_tests();
         navigate_to(&mut app, Page::Settings);
         let mut harness = egui_kittest::Harness::builder()
             .with_size(egui::vec2(FIXTURE_WIN_W, FIXTURE_WIN_H))

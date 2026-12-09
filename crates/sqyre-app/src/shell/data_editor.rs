@@ -3,7 +3,7 @@
 
 use eframe::egui;
 
-use crate::SqyreApp;
+use crate::app::SqyreApp;
 use sqyre_ui::layout::{PageExit, PanelSlots, ShellPage};
 use sqyre_ui::widgets::status_banner::StatusBanner;
 

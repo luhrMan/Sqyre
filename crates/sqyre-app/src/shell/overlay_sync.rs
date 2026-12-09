@@ -1,6 +1,6 @@
 //! Macro overlay sync and action-name helpers for floating hosts.
 
-use crate::SqyreApp;
+use crate::app::SqyreApp;
 use eframe::egui;
 use sqyre_domain::ActionId;
 use std::sync::atomic::Ordering;
@@ -166,7 +166,7 @@ pub fn sync_macro_overlay(app: &mut SqyreApp, ctx: &egui::Context) {
         relocate,
     );
     #[cfg(target_os = "android")]
-    crate::app_run::refresh_android_overlay_kit(app, ctx);
+    crate::app::run::refresh_android_overlay_kit(app, ctx);
 }
 
 /// Saved hub button with locked chrome (brand icon, clear face).

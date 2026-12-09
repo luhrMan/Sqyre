@@ -1,6 +1,6 @@
 //! Floating dialog compose (data editor, settings, builders, logs, …).
 
-use crate::SqyreApp;
+use crate::app::SqyreApp;
 use eframe::egui;
 use sqyre_persist::CatalogView;
 use sqyre_ui::paint_ctx::CatalogPaint;
@@ -83,12 +83,12 @@ const PROJECTION_GATE_POLL: std::time::Duration = std::time::Duration::from_mill
 /// queued run starts itself once the projection reports `Running`.
 #[cfg(all(feature = "native-runtime", target_os = "android"))]
 fn show_projection_run_gate(app: &mut SqyreApp, ctx: &egui::Context) {
-    use crate::app_run::PendingProjectionRun;
+    use crate::app::run::PendingProjectionRun;
     use sqyre_android::{bridge, frames, Projection};
     use sqyre_ui::run::gate::{GateIntent, ProjectionGate};
 
     if app.lifecycle.pending_projection_run.is_none() {
-        if let Some(macro_name) = crate::app_run::take_android_projection_request() {
+        if let Some(macro_name) = crate::app::run::take_android_projection_request() {
             app.lifecycle.pending_projection_run = Some(PendingProjectionRun {
                 macro_name,
                 state: ProjectionGate::Ask,
