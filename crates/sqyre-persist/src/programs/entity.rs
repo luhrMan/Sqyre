@@ -1,0 +1,309 @@
+//! The named entities a program holds (items, points, search areas, masks,
+//! atlases) and the catalog operations they share: upsert, rename, delete.
+//!
+//! Rename and delete take a [`ProgramEntityKind`] so callers that only know which
+//! tab or list they are on can dispatch without naming the entity type; the
+//! kind-specific follow-ups (image files, atlas members, item mask refs) run
+//! after the map change and report failures as an [`FsWarn`].
+
+use super::mutate::FsWarn;
+use super::util::ensure_resolution;
+use super::{
+    ProgramAtlas, ProgramCatalog, ProgramData, ProgramItem, ProgramMask, ProgramPoint,
+    ProgramSearchArea,
+};
+use crate::error::{PersistError, Result};
+use crate::fs_name::{is_safe_fs_entity_name, validate_fs_entity_name};
+use sqyre_domain::{AtlasMemberKind, ProgramEntityKind};
+use std::collections::BTreeMap;
+
+/// A named entity stored in a [`ProgramData`] map keyed by its name.
+pub trait ProgramEntity: Sized {
+    const KIND: ProgramEntityKind;
+
+    fn name(&self) -> &str;
+    fn set_name(&mut self, name: String);
+    /// This kind's map in `p`; per-resolution kinds read the `res` bucket.
+    fn map<'p>(p: &'p ProgramData, res: &str) -> Option<&'p BTreeMap<String, Self>>;
+    /// Like [`Self::map`], creating the `res` bucket when missing.
+    fn map_mut<'p>(p: &'p mut ProgramData, res: &str) -> &'p mut BTreeMap<String, Self>;
+    /// Fix up a value before it is stored.
+    fn normalize(&mut self) {}
+}
+
+macro_rules! named_entity {
+    ($T:ty, $kind:ident, $field:ident) => {
+        impl ProgramEntity for $T {
+            const KIND: ProgramEntityKind = ProgramEntityKind::$kind;
+            fn name(&self) -> &str {
+                &self.name
+            }
+            fn set_name(&mut self, name: String) {
+                self.name = name;
+            }
+            fn map<'p>(p: &'p ProgramData, _res: &str) -> Option<&'p BTreeMap<String, Self>> {
+                Some(&p.$field)
+            }
+            fn map_mut<'p>(p: &'p mut ProgramData, _res: &str) -> &'p mut BTreeMap<String, Self> {
+                &mut p.$field
+            }
+        }
+    };
+}
+
+macro_rules! resolution_entity {
+    ($T:ty, $kind:ident, $field:ident $(, normalize: $norm:expr)?) => {
+        impl ProgramEntity for $T {
+            const KIND: ProgramEntityKind = ProgramEntityKind::$kind;
+            fn name(&self) -> &str {
+                &self.name
+            }
+            fn set_name(&mut self, name: String) {
+                self.name = name;
+            }
+            fn map<'p>(p: &'p ProgramData, res: &str) -> Option<&'p BTreeMap<String, Self>> {
+                p.$field.get(res)
+            }
+            fn map_mut<'p>(p: &'p mut ProgramData, res: &str) -> &'p mut BTreeMap<String, Self> {
+                p.$field.entry(res.to_string()).or_default()
+            }
+            $(fn normalize(&mut self) {
+                ($norm)(self)
+            })?
+        }
+    };
+}
+
+named_entity!(ProgramItem, Item, items);
+named_entity!(ProgramMask, Mask, masks);
+named_entity!(ProgramAtlas, Atlas, atlases);
+resolution_entity!(ProgramPoint, Point, points);
+resolution_entity!(ProgramSearchArea, SearchArea, search_areas, normalize: |a: &mut ProgramSearchArea| {
+    a.rows = a.rows.max(1);
+    a.cols = a.cols.max(1);
+});
+
+/// Run `$body` with `$T` bound to the entity type of `$kind`.
+macro_rules! with_entity_type {
+    ($kind:expr, |$T:ident| $body:expr) => {
+        match $kind {
+            ProgramEntityKind::Item => {
+                type $T = ProgramItem;
+                $body
+            }
+            ProgramEntityKind::Point => {
+                type $T = ProgramPoint;
+                $body
+            }
+            ProgramEntityKind::SearchArea => {
+                type $T = ProgramSearchArea;
+                $body
+            }
+            ProgramEntityKind::Mask => {
+                type $T = ProgramMask;
+                $body
+            }
+            ProgramEntityKind::Atlas => {
+                type $T = ProgramAtlas;
+                $body
+            }
+        }
+    };
+}
+
+impl ProgramAtlas {
+    fn rename_member(&mut self, kind: AtlasMemberKind, old: &str, new: &str) {
+        for member in self.members.iter_mut().chain(self.disabled.iter_mut()) {
+            if member.kind == kind && member.name == old {
+                member.name = new.to_string();
+            }
+        }
+    }
+
+    fn drop_member(&mut self, kind: AtlasMemberKind, name: &str) {
+        let keep = |m: &sqyre_domain::AtlasMemberId| !(m.kind == kind && m.name == name);
+        self.members.retain(keep);
+        self.disabled.retain(keep);
+    }
+}
+
+impl ProgramCatalog {
+    /// Insert or replace `entity` under its name in `program`.
+    pub fn upsert_entity<T: ProgramEntity>(&mut self, program: &str, mut entity: T) -> Result<()> {
+        validate_fs_entity_name(entity.name().trim())?;
+        entity.normalize();
+        let key = entity.name().to_string();
+        self.entity_map_mut::<T>(program)?.insert(key, entity);
+        Ok(())
+    }
+
+    /// Whether `program` holds a `kind` entity called `name` (in the current
+    /// resolution bucket for per-resolution kinds).
+    pub fn has_entity(&self, kind: ProgramEntityKind, program: &str, name: &str) -> bool {
+        let res = self.default_resolution_key();
+        let Some(p) = self.get(program) else {
+            return false;
+        };
+        with_entity_type!(kind, |T| T::map(p, &res)
+            .is_some_and(|m| m.contains_key(name)))
+    }
+
+    /// Rename a `kind` entity, then carry the rename to what refers to it:
+    /// atlas members, item mask refs, and image files under `images/`.
+    pub fn rename_entity(
+        &mut self,
+        kind: ProgramEntityKind,
+        program: &str,
+        old: &str,
+        new: &str,
+    ) -> Result<FsWarn> {
+        let new = new.trim();
+        validate_fs_entity_name(new)?;
+        with_entity_type!(kind, |T| self.rename_in_map::<T>(program, old, new))?;
+        if old == new {
+            return Ok(None);
+        }
+        let p = self.program_mut(program)?;
+        if let Some(member) = kind.atlas_member() {
+            for atlas in p.atlases.values_mut() {
+                atlas.rename_member(member, old, new);
+            }
+        }
+        if kind == ProgramEntityKind::Mask {
+            for item in p.items.values_mut().filter(|i| i.mask == old) {
+                item.mask = new.to_string();
+            }
+        }
+        if !(is_safe_fs_entity_name(program) && is_safe_fs_entity_name(old)) {
+            return Ok(None);
+        }
+        Ok(match kind {
+            ProgramEntityKind::Item => self.rename_item_icon_files(program, old, new),
+            ProgramEntityKind::SearchArea => move_image_file(
+                &self.search_area_image_path(program, old),
+                &self.search_area_image_path(program, new),
+                "search area",
+            ),
+            ProgramEntityKind::Mask => move_image_file(
+                &self.mask_image_path(program, old),
+                &self.mask_image_path(program, new),
+                "mask",
+            ),
+            ProgramEntityKind::Point | ProgramEntityKind::Atlas => None,
+        })
+    }
+
+    /// Delete a `kind` entity, then drop what refers to it: atlas members,
+    /// item mask refs, and image files under `images/`.
+    pub fn delete_entity(
+        &mut self,
+        kind: ProgramEntityKind,
+        program: &str,
+        name: &str,
+    ) -> Result<FsWarn> {
+        let res = self.default_resolution_key();
+        let p = self.program_mut(program)?;
+        let removed = with_entity_type!(kind, |T| {
+            T::map(p, &res).is_some_and(|m| m.contains_key(name))
+                && T::map_mut(p, &res).remove(name).is_some()
+        });
+        if !removed {
+            return Err(PersistError::EntityNotFound {
+                kind,
+                name: name.to_string(),
+            });
+        }
+        if let Some(member) = kind.atlas_member() {
+            for atlas in p.atlases.values_mut() {
+                atlas.drop_member(member, name);
+            }
+        }
+        if kind == ProgramEntityKind::Mask {
+            for item in p.items.values_mut().filter(|i| i.mask == name) {
+                item.mask.clear();
+            }
+        }
+        if !(is_safe_fs_entity_name(program) && is_safe_fs_entity_name(name)) {
+            return Ok(None);
+        }
+        Ok(match kind {
+            ProgramEntityKind::Item => self.trash_item_icon_files(program, name),
+            ProgramEntityKind::SearchArea => {
+                remove_image_file(&self.search_area_image_path(program, name), "search area")
+            }
+            ProgramEntityKind::Mask => {
+                remove_image_file(&self.mask_image_path(program, name), "mask")
+            }
+            ProgramEntityKind::Point | ProgramEntityKind::Atlas => None,
+        })
+    }
+
+    /// `T`'s map in `program`, creating the current resolution bucket for
+    /// per-resolution kinds.
+    fn entity_map_mut<T: ProgramEntity>(
+        &mut self,
+        program: &str,
+    ) -> Result<&mut BTreeMap<String, T>> {
+        let res = self.default_resolution_key();
+        let scale = self.runtime_scale();
+        let p = self.program_mut(program)?;
+        if T::KIND.per_resolution() {
+            ensure_resolution(p, &res, scale);
+        }
+        Ok(T::map_mut(p, &res))
+    }
+
+    fn rename_in_map<T: ProgramEntity>(
+        &mut self,
+        program: &str,
+        old: &str,
+        new: &str,
+    ) -> Result<()> {
+        let map = self.entity_map_mut::<T>(program)?;
+        if old != new && map.contains_key(new) {
+            return Err(PersistError::EntityExists {
+                kind: T::KIND,
+                name: new.to_string(),
+            });
+        }
+        let mut entity = map
+            .remove(old)
+            .ok_or_else(|| PersistError::EntityNotFound {
+                kind: T::KIND,
+                name: old.to_string(),
+            })?;
+        entity.set_name(new.to_string());
+        map.insert(new.to_string(), entity);
+        Ok(())
+    }
+}
+
+/// Move an entity's image to its new name; a missing image is not an error.
+fn move_image_file(old_path: &std::path::Path, new_path: &std::path::Path, label: &str) -> FsWarn {
+    if !old_path.is_file() {
+        return None;
+    }
+    let mut warnings = Vec::new();
+    if let Some(parent) = new_path.parent() {
+        if let Err(e) = std::fs::create_dir_all(parent) {
+            warnings.push(format!("could not create {label} dir: {e}"));
+        }
+    }
+    if let Err(e) = std::fs::rename(old_path, new_path) {
+        warnings.push(format!("could not rename {label} image: {e}"));
+    }
+    crate::invalidate_icon_fs_cache_under(old_path);
+    crate::invalidate_icon_fs_cache_under(new_path);
+    (!warnings.is_empty()).then(|| warnings.join("; "))
+}
+
+/// Remove an entity's image; a missing image is not an error.
+fn remove_image_file(path: &std::path::Path, label: &str) -> FsWarn {
+    crate::invalidate_icon_fs_cache_under(path);
+    if !path.is_file() {
+        return None;
+    }
+    std::fs::remove_file(path)
+        .err()
+        .map(|e| format!("could not remove {label} image: {e}"))
+}

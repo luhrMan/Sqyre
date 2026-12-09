@@ -223,7 +223,7 @@ mod tests {
         cat.set_resolution_key("1920x1080");
         cat.create_program("Game").unwrap();
         for name in ["Potion", "Elixir"] {
-            cat.upsert_item(
+            cat.upsert_entity(
                 "Game",
                 ProgramItem {
                     name: name.into(),
@@ -232,7 +232,7 @@ mod tests {
             )
             .unwrap();
         }
-        cat.upsert_point(
+        cat.upsert_entity(
             "Game",
             ProgramPoint {
                 name: "Spawn".into(),
@@ -242,7 +242,7 @@ mod tests {
             },
         )
         .unwrap();
-        cat.upsert_search_area(
+        cat.upsert_entity(
             "Game",
             sqyre_persist::ProgramSearchArea {
                 name: "hud".into(),
@@ -291,7 +291,7 @@ mod tests {
         harness
             .state_mut()
             .cat
-            .upsert_point(
+            .upsert_entity(
                 "Game",
                 sqyre_persist::ProgramPoint {
                     name: "Gate".into(),

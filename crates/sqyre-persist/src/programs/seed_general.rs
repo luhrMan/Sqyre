@@ -55,7 +55,7 @@ fn ensure_image_search_reference(catalog: &mut ProgramCatalog) -> Result<bool> {
     if program_has_point(catalog, IMAGE_SEARCH_REFERENCE) {
         return Ok(false);
     }
-    catalog.upsert_point(
+    catalog.upsert_entity(
         GENERAL_PROGRAM,
         ProgramPoint {
             name: IMAGE_SEARCH_REFERENCE.into(),
@@ -71,7 +71,7 @@ fn ensure_cell_coordinates(catalog: &mut ProgramCatalog) -> Result<bool> {
     if program_has_point(catalog, CELL_COORDINATES) {
         return Ok(false);
     }
-    catalog.upsert_point(
+    catalog.upsert_entity(
         GENERAL_PROGRAM,
         ProgramPoint {
             name: CELL_COORDINATES.into(),
@@ -87,7 +87,7 @@ fn ensure_cell_bounds(catalog: &mut ProgramCatalog) -> Result<bool> {
     if program_has_search_area(catalog, CELL_BOUNDS) {
         return Ok(false);
     }
-    catalog.upsert_search_area(
+    catalog.upsert_entity(
         GENERAL_PROGRAM,
         ProgramSearchArea {
             name: CELL_BOUNDS.into(),
@@ -357,7 +357,7 @@ fn upsert_area(
             return Ok(false);
         }
     }
-    catalog.upsert_search_area(
+    catalog.upsert_entity(
         GENERAL_PROGRAM,
         ProgramSearchArea {
             name: name.into(),
@@ -393,7 +393,7 @@ fn upsert_point(
             return Ok(false);
         }
     }
-    catalog.upsert_point(
+    catalog.upsert_entity(
         GENERAL_PROGRAM,
         ProgramPoint {
             name: name.into(),
@@ -591,7 +591,7 @@ mod tests {
         let mut cat = ProgramCatalog::default();
         cat.set_resolution_key("1920x1080");
         cat.create_program(GENERAL_PROGRAM).unwrap();
-        cat.upsert_search_area(
+        cat.upsert_entity(
             GENERAL_PROGRAM,
             ProgramSearchArea {
                 name: "Monitor 1 Left Half".into(),
@@ -618,7 +618,7 @@ mod tests {
         let mut cat = ProgramCatalog::default();
         cat.set_resolution_key("1920x1080");
         cat.create_program(GENERAL_PROGRAM).unwrap();
-        cat.upsert_search_area(
+        cat.upsert_entity(
             GENERAL_PROGRAM,
             ProgramSearchArea {
                 name: "Whole Screen".into(),

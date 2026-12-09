@@ -111,7 +111,7 @@ mod tests {
         let mut cat = ProgramCatalog::default();
         cat.set_images_root(Some(root));
         cat.create_program("Demo").unwrap();
-        cat.upsert_search_area(
+        cat.upsert_entity(
             "Demo",
             ProgramSearchArea {
                 name: "Box".into(),

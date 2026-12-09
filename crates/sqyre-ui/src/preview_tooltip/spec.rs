@@ -323,7 +323,7 @@ mod tests {
     #[test]
     fn entity_preview_point_uses_monitor_origin() {
         let mut cat = catalog_two_monitors();
-        cat.upsert_point(
+        cat.upsert_entity(
             "Game",
             ProgramPoint {
                 name: "Spot".into(),
@@ -345,7 +345,7 @@ mod tests {
     #[test]
     fn entity_preview_search_area_uses_monitor_origin() {
         let mut cat = catalog_two_monitors();
-        cat.upsert_search_area(
+        cat.upsert_entity(
             "Game",
             ProgramSearchArea {
                 name: "Box".into(),
@@ -384,7 +384,7 @@ mod tests {
     #[test]
     fn entity_preview_grid_uses_search_area_rows_cols() {
         let mut cat = catalog_two_monitors();
-        cat.upsert_search_area(
+        cat.upsert_entity(
             "Game",
             ProgramSearchArea {
                 name: "Box".into(),

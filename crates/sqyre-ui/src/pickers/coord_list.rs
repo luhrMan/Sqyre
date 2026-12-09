@@ -184,7 +184,7 @@ mod tests {
         let mut cat = ProgramCatalog::default();
         cat.set_resolution_key("1920x1080");
         cat.create_program("Game").unwrap();
-        cat.upsert_point(
+        cat.upsert_entity(
             "Game",
             ProgramPoint {
                 name: "Gate".into(),

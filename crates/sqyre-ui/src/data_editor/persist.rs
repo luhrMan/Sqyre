@@ -8,7 +8,7 @@ use crate::preview_tooltip::PreviewTooltipCache;
 use sqyre_domain::{Macro, ProgramEntityKind, ScalarValue};
 use sqyre_persist::{
     merge_fs_warning, CatalogView, Database, FsWarn, OverlayButtonConfig, ProgramAtlas,
-    ProgramCatalog, ProgramData, ProgramItem, ProgramMask, ProgramPoint, ProgramSearchArea,
+    ProgramCatalog, ProgramEntity, ProgramItem, ProgramMask, ProgramPoint, ProgramSearchArea,
     UserSettings,
 };
 use sqyre_ports::ProcessIcon;
@@ -136,94 +136,39 @@ fn new_entity_name(form_name: &str, default_base: &str, exists: impl Fn(&str) ->
     unique_name(base, exists)
 }
 
-/// The type-independent catalog operations for one kind of named program
-/// entity, so per-tab code can dispatch without knowing the entity type.
-struct KindOps {
-    /// Kind name in overwrite prompts ("Item", "Search area", …).
-    label: &'static str,
-    /// Base name for a new entity left unnamed in the form.
-    new_name: &'static str,
-    /// Whether `program` holds an entity `name` (in resolution bucket `res`).
-    exists: fn(program: &ProgramData, res: &str, name: &str) -> bool,
-    delete: fn(&mut ProgramCatalog, &str, &str) -> Result<FsWarn, sqyre_persist::PersistError>,
-    rename:
-        fn(&mut ProgramCatalog, &str, &str, &str) -> Result<FsWarn, sqyre_persist::PersistError>,
-}
-
-/// [`KindOps`] plus the operations typed by the entity itself.
-struct EntityOps<T> {
-    kind: KindOps,
-    name: fn(&T) -> &str,
-    upsert: fn(&mut ProgramCatalog, &str, T) -> Result<(), sqyre_persist::PersistError>,
-}
-
-const ITEM_OPS: EntityOps<ProgramItem> = EntityOps {
-    kind: KindOps {
-        label: "Item",
-        new_name: "New Item",
-        exists: |p, _, n| p.items.contains_key(n),
-        delete: |c, p, n| c.delete_item(p, n),
-        rename: |c, p, old, new| c.rename_item(p, old, new),
-    },
-    name: |e| &e.name,
-    upsert: |c, p, e| c.upsert_item(p, e),
-};
-const POINT_OPS: EntityOps<ProgramPoint> = EntityOps {
-    kind: KindOps {
-        label: "Point",
-        new_name: "New Point",
-        exists: |p, res, n| p.points.get(res).is_some_and(|m| m.contains_key(n)),
-        delete: |c, p, n| c.delete_point(p, n).map(|()| None),
-        rename: |c, p, old, new| c.rename_point(p, old, new).map(|()| None),
-    },
-    name: |e| &e.name,
-    upsert: |c, p, e| c.upsert_point(p, e),
-};
-const SEARCH_AREA_OPS: EntityOps<ProgramSearchArea> = EntityOps {
-    kind: KindOps {
-        label: "Search area",
-        new_name: "New Search Area",
-        exists: |p, res, n| p.search_areas.get(res).is_some_and(|m| m.contains_key(n)),
-        delete: |c, p, n| c.delete_search_area(p, n),
-        rename: |c, p, old, new| c.rename_search_area(p, old, new),
-    },
-    name: |e| &e.name,
-    upsert: |c, p, e| c.upsert_search_area(p, e),
-};
-const MASK_OPS: EntityOps<ProgramMask> = EntityOps {
-    kind: KindOps {
-        label: "Mask",
-        new_name: "New Mask",
-        exists: |p, _, n| p.masks.contains_key(n),
-        delete: |c, p, n| c.delete_mask(p, n),
-        rename: |c, p, old, new| c.rename_mask(p, old, new),
-    },
-    name: |e| &e.name,
-    upsert: |c, p, e| c.upsert_mask(p, e),
-};
-const ATLAS_OPS: EntityOps<ProgramAtlas> = EntityOps {
-    kind: KindOps {
-        label: "Atlas",
-        new_name: "New Atlas",
-        exists: |p, _, n| p.atlases.contains_key(n),
-        delete: |c, p, n| c.delete_atlas(p, n).map(|()| None),
-        rename: |c, p, old, new| c.rename_atlas(p, old, new).map(|()| None),
-    },
-    name: |e| &e.name,
-    upsert: |c, p, e| c.upsert_atlas(p, e),
-};
-
 /// The program-entity kind edited on `tab`; `None` for programs and tool tabs.
-fn kind_ops(tab: EditorTab) -> Option<&'static KindOps> {
+fn tab_entity_kind(tab: EditorTab) -> Option<ProgramEntityKind> {
     match tab {
-        EditorTab::Items => Some(&ITEM_OPS.kind),
-        EditorTab::Points => Some(&POINT_OPS.kind),
-        EditorTab::SearchAreas => Some(&SEARCH_AREA_OPS.kind),
-        EditorTab::Masks => Some(&MASK_OPS.kind),
-        EditorTab::Atlases => Some(&ATLAS_OPS.kind),
+        EditorTab::Items => Some(ProgramEntityKind::Item),
+        EditorTab::Points => Some(ProgramEntityKind::Point),
+        EditorTab::SearchAreas => Some(ProgramEntityKind::SearchArea),
+        EditorTab::Masks => Some(ProgramEntityKind::Mask),
+        EditorTab::Atlases => Some(ProgramEntityKind::Atlas),
         EditorTab::Programs | EditorTab::ScreenCap | EditorTab::MatchCheck | EditorTab::Overlay => {
             None
         }
+    }
+}
+
+/// Kind name in overwrite prompts ("Search area").
+fn kind_label(kind: ProgramEntityKind) -> &'static str {
+    match kind {
+        ProgramEntityKind::Item => "Item",
+        ProgramEntityKind::Point => "Point",
+        ProgramEntityKind::SearchArea => "Search area",
+        ProgramEntityKind::Mask => "Mask",
+        ProgramEntityKind::Atlas => "Atlas",
+    }
+}
+
+/// Base name for a new entity left unnamed in the form.
+fn new_entity_base(kind: ProgramEntityKind) -> &'static str {
+    match kind {
+        ProgramEntityKind::Item => "New Item",
+        ProgramEntityKind::Point => "New Point",
+        ProgramEntityKind::SearchArea => "New Search Area",
+        ProgramEntityKind::Mask => "New Mask",
+        ProgramEntityKind::Atlas => "New Atlas",
     }
 }
 
@@ -277,7 +222,7 @@ impl DataEditor {
                 let Some(prog) = self.selected_program_or_err() else {
                     return;
                 };
-                self.create_entity(catalog, settings, &prog, &ITEM_OPS, |name| ProgramItem {
+                self.create_entity(catalog, settings, &prog, |name| ProgramItem {
                     name,
                     ..ProgramItem::default()
                 })
@@ -287,7 +232,7 @@ impl DataEditor {
                 let Some(prog) = self.selected_program_or_err() else {
                     return;
                 };
-                self.create_entity(catalog, settings, &prog, &POINT_OPS, |name| ProgramPoint {
+                self.create_entity(catalog, settings, &prog, |name| ProgramPoint {
                     name,
                     monitor: 1,
                     x: ScalarValue::Int(0),
@@ -299,17 +244,15 @@ impl DataEditor {
                 let Some(prog) = self.selected_program_or_err() else {
                     return;
                 };
-                self.create_entity(catalog, settings, &prog, &SEARCH_AREA_OPS, |name| {
-                    ProgramSearchArea {
-                        name,
-                        monitor: 1,
-                        left_x: ScalarValue::Int(0),
-                        top_y: ScalarValue::Int(0),
-                        right_x: ScalarValue::Int(100),
-                        bottom_y: ScalarValue::Int(100),
-                        rows: 1,
-                        cols: 1,
-                    }
+                self.create_entity(catalog, settings, &prog, |name| ProgramSearchArea {
+                    name,
+                    monitor: 1,
+                    left_x: ScalarValue::Int(0),
+                    top_y: ScalarValue::Int(0),
+                    right_x: ScalarValue::Int(100),
+                    bottom_y: ScalarValue::Int(100),
+                    rows: 1,
+                    cols: 1,
                 })
                 .map(|()| "Created search area.")
             }
@@ -317,7 +260,7 @@ impl DataEditor {
                 let Some(prog) = self.selected_program_or_err() else {
                     return;
                 };
-                self.create_entity(catalog, settings, &prog, &MASK_OPS, |name| ProgramMask {
+                self.create_entity(catalog, settings, &prog, |name| ProgramMask {
                     name,
                     ..ProgramMask::default()
                 })
@@ -334,7 +277,7 @@ impl DataEditor {
                 }
                 let members = self.drafts.atlas.member_ids();
                 let disabled = self.drafts.atlas.disabled_ids();
-                self.create_entity(catalog, settings, &prog, &ATLAS_OPS, |name| ProgramAtlas {
+                self.create_entity(catalog, settings, &prog, |name| ProgramAtlas {
                     name,
                     members,
                     disabled,
@@ -448,12 +391,11 @@ impl DataEditor {
             return (old != new && catalog.get(new).is_some())
                 .then(|| ("Program", new.to_string()));
         }
-        let ops = kind_ops(self.nav.tab)?;
+        let kind = tab_entity_kind(self.nav.tab)?;
         let prog = self.nav.selected_program.as_deref()?;
         let old = self.nav.selected_entity.as_deref()?;
-        let res = catalog.resolution_key();
-        (old != new && catalog.get(prog).is_some_and(|p| (ops.exists)(p, res, new)))
-            .then(|| (ops.label, new.to_string()))
+        (old != new && catalog.has_entity(kind, prog, new))
+            .then(|| (kind_label(kind), new.to_string()))
     }
 
     pub(crate) fn apply_update(
@@ -618,20 +560,13 @@ impl DataEditor {
                 "grid and stack sizes must be whole numbers".into(),
             )
         })?;
-        self.save_entity(
-            catalog,
-            &prog,
-            overwrite,
-            &ITEM_OPS,
-            item,
-            |catalog, old| {
-                icons.invalidate_item(CatalogView::new(catalog), &prog, old);
-                icons.invalidate_item(CatalogView::new(catalog), &prog, new_name);
-                for m in macros.iter_mut() {
-                    m.rename_program_entity(ProgramEntityKind::Item, &prog, old, new_name);
-                }
-            },
-        )
+        self.save_entity(catalog, &prog, overwrite, item, |catalog, old| {
+            icons.invalidate_item(CatalogView::new(catalog), &prog, old);
+            icons.invalidate_item(CatalogView::new(catalog), &prog, new_name);
+            for m in macros.iter_mut() {
+                m.rename_program_entity(ProgramEntityKind::Item, &prog, old, new_name);
+            }
+        })
     }
 
     pub(crate) fn update_point(
@@ -645,7 +580,7 @@ impl DataEditor {
     ) -> Result<FsWarn, sqyre_persist::PersistError> {
         let prog = self.selected_program_persist()?;
         let pt = self.drafts.point();
-        self.save_entity(catalog, &prog, overwrite, &POINT_OPS, pt, |_, old| {
+        self.save_entity(catalog, &prog, overwrite, pt, |_, old| {
             for m in macros.iter_mut() {
                 m.rename_program_entity(ProgramEntityKind::Point, &prog, old, new_name);
             }
@@ -670,7 +605,7 @@ impl DataEditor {
                 "grid rows and columns must be whole numbers".into(),
             )
         })?;
-        self.save_entity(catalog, &prog, overwrite, &SEARCH_AREA_OPS, sa, |_, old| {
+        self.save_entity(catalog, &prog, overwrite, sa, |_, old| {
             for m in macros.iter_mut() {
                 m.rename_program_entity(ProgramEntityKind::SearchArea, &prog, old, new_name);
             }
@@ -689,7 +624,7 @@ impl DataEditor {
         let mask = self.drafts.mask().ok_or_else(|| {
             sqyre_persist::PersistError::Message("mask shape must be rectangle or circle".into())
         })?;
-        self.save_entity(catalog, &prog, overwrite, &MASK_OPS, mask, |_, _| {})
+        self.save_entity(catalog, &prog, overwrite, mask, |_, _| {})
     }
 
     pub(crate) fn update_atlas(
@@ -726,7 +661,7 @@ impl DataEditor {
             }
         }
         let atlas = self.drafts.atlas();
-        self.save_entity(catalog, &prog, overwrite, &ATLAS_OPS, atlas, |_, old| {
+        self.save_entity(catalog, &prog, overwrite, atlas, |_, old| {
             for m in macros.iter_mut() {
                 m.rename_program_entity(ProgramEntityKind::Atlas, &prog, old, new_name);
             }
@@ -735,21 +670,17 @@ impl DataEditor {
 
     /// Add a new entity to `prog`, named from the form or the kind's default and
     /// made unique, then select it.
-    fn create_entity<T>(
+    fn create_entity<T: ProgramEntity>(
         &mut self,
         catalog: &mut ProgramCatalog,
         settings: &UserSettings,
         prog: &str,
-        ops: &EntityOps<T>,
         build: impl FnOnce(String) -> T,
     ) -> Result<(), sqyre_persist::PersistError> {
-        let res = catalog.resolution_key();
-        let name = new_entity_name(&self.drafts.name, ops.kind.new_name, |n| {
-            catalog
-                .get(prog)
-                .is_some_and(|p| (ops.kind.exists)(p, res, n))
+        let name = new_entity_name(&self.drafts.name, new_entity_base(T::KIND), |n| {
+            catalog.has_entity(T::KIND, prog, n)
         });
-        (ops.upsert)(catalog, prog, build(name.clone()))?;
+        catalog.upsert_entity(prog, build(name.clone()))?;
         self.nav.selected_entity = Some(name);
         self.load_form(CatalogView::new(catalog), settings);
         Ok(())
@@ -759,16 +690,15 @@ impl DataEditor {
     /// being renamed, `overwrite` first deletes an entity already holding the new
     /// name, then the rename runs and `on_rename(catalog, old)` updates references
     /// to it. Leaves the stored entity selected.
-    fn save_entity<T>(
+    fn save_entity<T: ProgramEntity>(
         &mut self,
         catalog: &mut ProgramCatalog,
         prog: &str,
         overwrite: bool,
-        ops: &EntityOps<T>,
         entity: T,
         on_rename: impl FnOnce(&ProgramCatalog, &str),
     ) -> Result<FsWarn, sqyre_persist::PersistError> {
-        let new_name = (ops.name)(&entity).to_string();
+        let new_name = entity.name().to_string();
         let mut fs_warn = None;
         let renamed_from = self
             .nav
@@ -777,18 +707,18 @@ impl DataEditor {
             .filter(|old| *old != new_name);
         if let Some(old) = renamed_from {
             if overwrite {
-                if let Ok(w) = (ops.kind.delete)(catalog, prog, &new_name) {
+                if let Ok(w) = catalog.delete_entity(T::KIND, prog, &new_name) {
                     merge_fs_warning(&mut fs_warn, w);
                 }
             }
             merge_fs_warning(
                 &mut fs_warn,
-                (ops.kind.rename)(catalog, prog, &old, &new_name)?,
+                catalog.rename_entity(T::KIND, prog, &old, &new_name)?,
             );
             on_rename(catalog, &old);
             self.nav.selected_entity = Some(new_name.clone());
         }
-        (ops.upsert)(catalog, prog, entity)?;
+        catalog.upsert_entity(prog, entity)?;
         self.nav.selected_entity = Some(new_name);
         Ok(fs_warn)
     }
@@ -869,7 +799,7 @@ impl DataEditor {
                 })
             }
             tab => {
-                let Some(ops) = kind_ops(tab) else {
+                let Some(kind) = tab_entity_kind(tab) else {
                     return;
                 };
                 let (Some(prog), Some(name)) = (
@@ -878,7 +808,7 @@ impl DataEditor {
                 ) else {
                     return;
                 };
-                (ops.delete)(catalog, &prog, &name).inspect(|_| {
+                catalog.delete_entity(kind, &prog, &name).inspect(|_| {
                     let overlay_refs_cleared = match tab {
                         EditorTab::Items => {
                             icons.invalidate_item(CatalogView::new(catalog), &prog, &name);
@@ -1016,7 +946,7 @@ mod tests {
     fn would_overwrite_item_rename_onto_existing() {
         let mut cat = catalog_with_program();
         for name in ["Potion", "Elixir"] {
-            cat.upsert_item(
+            cat.upsert_entity(
                 "Game",
                 ProgramItem {
                     name: name.into(),
@@ -1048,7 +978,7 @@ mod tests {
     fn update_point_renames_over_an_existing_point_and_follows_references() {
         let mut cat = catalog_with_program();
         for name in ["Spawn", "Gate"] {
-            cat.upsert_point(
+            cat.upsert_entity(
                 "Game",
                 ProgramPoint {
                     name: name.into(),
@@ -1123,7 +1053,7 @@ mod tests {
     #[test]
     fn on_delete_point_clears_overlay_refs_and_selection() {
         let mut cat = catalog_with_program();
-        cat.upsert_point(
+        cat.upsert_entity(
             "Game",
             ProgramPoint {
                 name: "Spawn".into(),
@@ -1165,7 +1095,7 @@ mod tests {
     fn would_overwrite_point_checks_active_resolution_bucket() {
         let mut cat = catalog_with_program();
         for name in ["Spawn", "Gate"] {
-            cat.upsert_point(
+            cat.upsert_entity(
                 "Game",
                 ProgramPoint {
                     name: name.into(),
@@ -1186,7 +1116,7 @@ mod tests {
     #[test]
     fn would_overwrite_mask_and_atlas_tabs() {
         let mut cat = catalog_with_program();
-        cat.upsert_mask(
+        cat.upsert_entity(
             "Game",
             ProgramMask {
                 name: "circle".into(),
@@ -1194,7 +1124,7 @@ mod tests {
             },
         )
         .unwrap();
-        cat.upsert_atlas(
+        cat.upsert_entity(
             "Game",
             sqyre_persist::ProgramAtlas {
                 name: "inv".into(),
@@ -1212,7 +1142,7 @@ mod tests {
     #[test]
     fn would_overwrite_skips_search_area_and_tool_tabs() {
         let mut cat = catalog_with_program();
-        cat.upsert_search_area(
+        cat.upsert_entity(
             "Game",
             sqyre_persist::ProgramSearchArea {
                 name: "zone".into(),

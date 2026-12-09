@@ -1,6 +1,7 @@
 //! Program catalog parsed from `db.yaml` programs section.
 
 mod encode;
+mod entity;
 mod monitor_seed;
 mod mutate;
 mod name_tag;
@@ -11,6 +12,7 @@ mod seed_general;
 mod types;
 mod util;
 
+pub use entity::ProgramEntity;
 pub use mutate::{merge_fs_warning, FsWarn};
 pub use read::CatalogView;
 
@@ -200,7 +202,9 @@ impl ProgramCatalog {
 mod tests {
     use super::*;
     use serde_yaml::Mapping;
-    use sqyre_domain::{AtlasMemberId, CoordinateRef, Macro, ScalarValue, TEMPORARY_PROGRAM};
+    use sqyre_domain::{
+        AtlasMemberId, CoordinateRef, Macro, ProgramEntityKind, ScalarValue, TEMPORARY_PROGRAM,
+    };
 
     /// Tempdir-backed catalog with program "Alpha" and one item.
     fn alpha_catalog_with_item(
@@ -211,7 +215,7 @@ mod tests {
         let mut cat = ProgramCatalog::default();
         cat.set_images_root(Some(images.clone()));
         cat.create_program("Alpha").unwrap();
-        cat.upsert_item(
+        cat.upsert_entity(
             "Alpha",
             ProgramItem {
                 name: item_name.into(),
@@ -344,7 +348,7 @@ Game:
             vec!["consumable", "healing"]
         );
 
-        cat.upsert_point(
+        cat.upsert_entity(
             "Game",
             ProgramPoint {
                 name: "Spawn".into(),
@@ -508,7 +512,7 @@ Game:
             vec![AtlasMemberId::search_area("EquipArea")]
         );
 
-        cat.rename_search_area("Game", "BagArea", "Satchel")
+        cat.rename_entity(ProgramEntityKind::SearchArea, "Game", "BagArea", "Satchel")
             .unwrap();
         assert_eq!(
             cat.lookup_atlas("Game", "Inventory").unwrap().members,
@@ -520,8 +524,13 @@ Game:
         );
         assert!(cat.get("Game").unwrap().search_areas["1920x1080"].contains_key("Satchel"));
 
-        cat.rename_search_area("Game", "EquipArea", "GearArea")
-            .unwrap();
+        cat.rename_entity(
+            ProgramEntityKind::SearchArea,
+            "Game",
+            "EquipArea",
+            "GearArea",
+        )
+        .unwrap();
         assert_eq!(
             cat.lookup_atlas("Game", "Inventory").unwrap().members,
             vec![
@@ -535,7 +544,8 @@ Game:
             vec![AtlasMemberId::search_area("GearArea")]
         );
 
-        cat.delete_search_area("Game", "GearArea").unwrap();
+        cat.delete_entity(ProgramEntityKind::SearchArea, "Game", "GearArea")
+            .unwrap();
         assert_eq!(
             cat.lookup_atlas("Game", "Inventory").unwrap().members,
             vec![
@@ -692,7 +702,7 @@ Game:
         cat.set_resolution_key("1920x1080");
         cat.set_runtime_scale(1.25);
         cat.create_program("Demo").unwrap();
-        cat.upsert_point(
+        cat.upsert_entity(
             "Demo",
             ProgramPoint {
                 name: "A".into(),
@@ -717,7 +727,7 @@ Game:
         cat.create_program("Demo").unwrap();
         assert!(cat.get("Demo").unwrap().points.contains_key("1920x1080"));
         cat.set_resolution_key("3440x1440");
-        cat.upsert_point(
+        cat.upsert_entity(
             "Demo",
             ProgramPoint {
                 name: "Ultra".into(),
@@ -799,7 +809,8 @@ Game:
         std::fs::write(icons.join("Potion~Alt.png"), b"alt").unwrap();
         std::fs::write(icons.join("Other~Original.png"), b"keep").unwrap();
 
-        cat.delete_item("Alpha", "Potion").unwrap();
+        cat.delete_entity(ProgramEntityKind::Item, "Alpha", "Potion")
+            .unwrap();
 
         assert!(!cat.get("Alpha").unwrap().items.contains_key("Potion"));
         assert!(!icons.join("Potion.png").exists());
@@ -829,7 +840,8 @@ Game:
         std::fs::write(icons.join("Potion~Original.png"), b"new").unwrap();
         std::fs::write(trash.join("Potion~Original.png"), b"old").unwrap();
 
-        cat.delete_item("Alpha", "Potion").unwrap();
+        cat.delete_entity(ProgramEntityKind::Item, "Alpha", "Potion")
+            .unwrap();
 
         assert_eq!(
             std::fs::read(trash.join("Potion~Original.png")).unwrap(),
@@ -845,12 +857,20 @@ Game:
     fn delete_item_not_found_returns_err() {
         let mut cat = ProgramCatalog::default();
         cat.create_program("Alpha").unwrap();
-        let err = cat.delete_item("Alpha", "Missing").unwrap_err();
+        let err = cat
+            .delete_entity(ProgramEntityKind::Item, "Alpha", "Missing")
+            .unwrap_err();
         assert!(
-            err.to_string().contains("not found"),
-            "expected not-found message, got {err}"
+            matches!(
+                &err,
+                PersistError::EntityNotFound { kind: ProgramEntityKind::Item, name } if name == "Missing"
+            ),
+            "{err:?}"
         );
-        let err = cat.delete_item("NoProg", "Potion").unwrap_err();
+        assert_eq!(err.to_string(), "not found: item \"Missing\"");
+        let err = cat
+            .delete_entity(ProgramEntityKind::Item, "NoProg", "Potion")
+            .unwrap_err();
         assert!(
             err.to_string().contains("not found"),
             "expected program not-found, got {err}"
@@ -868,7 +888,8 @@ Game:
         std::fs::write(icons.join("Potion~Alt.png"), b"alt").unwrap();
         std::fs::write(icons.join("Other~Original.png"), b"keep").unwrap();
 
-        cat.rename_item("Alpha", "Potion", "Elixir").unwrap();
+        cat.rename_entity(ProgramEntityKind::Item, "Alpha", "Potion", "Elixir")
+            .unwrap();
 
         assert!(!cat.get("Alpha").unwrap().items.contains_key("Potion"));
         assert!(cat.get("Alpha").unwrap().items.contains_key("Elixir"));
@@ -896,7 +917,7 @@ Game:
         cat.set_images_root(Some(images.clone()));
         cat.create_program("Alpha").unwrap();
         for name in ["Source", "Target"] {
-            cat.upsert_item(
+            cat.upsert_entity(
                 "Alpha",
                 ProgramItem {
                     name: name.into(),
@@ -914,8 +935,10 @@ Game:
         std::fs::write(icons.join("Target~Alt.png"), b"tgt-alt").unwrap();
         std::fs::write(icons.join("Other~Keep.png"), b"keep").unwrap();
 
-        cat.delete_item("Alpha", "Target").unwrap();
-        cat.rename_item("Alpha", "Source", "Target").unwrap();
+        cat.delete_entity(ProgramEntityKind::Item, "Alpha", "Target")
+            .unwrap();
+        cat.rename_entity(ProgramEntityKind::Item, "Alpha", "Source", "Target")
+            .unwrap();
 
         assert!(!cat.get("Alpha").unwrap().items.contains_key("Source"));
         assert!(cat.get("Alpha").unwrap().items.contains_key("Target"));
@@ -956,7 +979,8 @@ Game:
         std::fs::write(icons.join("Source~Original.png"), b"from-source").unwrap();
         std::fs::write(icons.join("Target~Original.png"), b"orphan-dest").unwrap();
 
-        cat.rename_item("Alpha", "Source", "Target").unwrap();
+        cat.rename_entity(ProgramEntityKind::Item, "Alpha", "Source", "Target")
+            .unwrap();
 
         assert_eq!(
             std::fs::read(icons.join("Target~Original.png")).unwrap(),
@@ -987,7 +1011,7 @@ Game:
         }
         cat.create_program("Alpha").unwrap();
         assert_invalid_name(
-            cat.upsert_item(
+            cat.upsert_entity(
                 "Alpha",
                 ProgramItem {
                     name: "../bad".into(),
@@ -997,7 +1021,7 @@ Game:
             .unwrap_err(),
             "upsert_item",
         );
-        cat.upsert_item(
+        cat.upsert_entity(
             "Alpha",
             ProgramItem {
                 name: "Potion".into(),
@@ -1006,10 +1030,11 @@ Game:
         )
         .unwrap();
         assert_invalid_name(
-            cat.rename_item("Alpha", "Potion", "../x").unwrap_err(),
+            cat.rename_entity(ProgramEntityKind::Item, "Alpha", "Potion", "../x")
+                .unwrap_err(),
             "rename_item",
         );
-        cat.upsert_mask(
+        cat.upsert_entity(
             "Alpha",
             ProgramMask {
                 name: "circle".into(),
@@ -1018,10 +1043,11 @@ Game:
         )
         .unwrap();
         assert_invalid_name(
-            cat.rename_mask("Alpha", "circle", "").unwrap_err(),
+            cat.rename_entity(ProgramEntityKind::Mask, "Alpha", "circle", "")
+                .unwrap_err(),
             "rename_mask",
         );
-        cat.upsert_search_area(
+        cat.upsert_entity(
             "Alpha",
             ProgramSearchArea {
                 name: "Bag".into(),
@@ -1030,7 +1056,8 @@ Game:
         )
         .unwrap();
         assert_invalid_name(
-            cat.rename_search_area("Alpha", "Bag", "a/b").unwrap_err(),
+            cat.rename_entity(ProgramEntityKind::SearchArea, "Alpha", "Bag", "a/b")
+                .unwrap_err(),
             "rename_search_area",
         );
         assert!(cat.get("Alpha").unwrap().items.contains_key("Potion"));
@@ -1053,7 +1080,7 @@ Game:
             "expected conflict, got {err}"
         );
         for name in ["Potion", "Elixir"] {
-            cat.upsert_item(
+            cat.upsert_entity(
                 "Alpha",
                 ProgramItem {
                     name: name.into(),
@@ -1062,13 +1089,98 @@ Game:
             )
             .unwrap();
         }
-        let err = cat.rename_item("Alpha", "Potion", "Elixir").unwrap_err();
+        let err = cat
+            .rename_entity(ProgramEntityKind::Item, "Alpha", "Potion", "Elixir")
+            .unwrap_err();
         assert!(
-            err.to_string().contains("already exists"),
-            "expected rename conflict, got {err}"
+            matches!(
+                &err,
+                PersistError::EntityExists { kind: ProgramEntityKind::Item, name } if name == "Elixir"
+            ),
+            "{err:?}"
         );
         assert!(cat.get("Alpha").unwrap().items.contains_key("Potion"));
         assert!(cat.get("Alpha").unwrap().items.contains_key("Elixir"));
+    }
+
+    #[test]
+    fn has_entity_tracks_every_kind_through_rename_and_delete() {
+        let mut cat = ProgramCatalog::default();
+        cat.create_program("Alpha").unwrap();
+        cat.upsert_entity(
+            "Alpha",
+            ProgramItem {
+                name: "a".into(),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        cat.upsert_entity(
+            "Alpha",
+            ProgramPoint {
+                name: "a".into(),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        cat.upsert_entity(
+            "Alpha",
+            ProgramSearchArea {
+                name: "a".into(),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        cat.upsert_entity(
+            "Alpha",
+            ProgramMask {
+                name: "a".into(),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        cat.upsert_entity(
+            "Alpha",
+            ProgramAtlas {
+                name: "a".into(),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        for kind in ProgramEntityKind::ALL {
+            assert!(cat.has_entity(kind, "Alpha", "a"), "{kind}");
+            assert_eq!(
+                cat.rename_entity(kind, "Alpha", "a", " b ").unwrap(),
+                None,
+                "{kind}"
+            );
+            assert!(!cat.has_entity(kind, "Alpha", "a"), "{kind}");
+            assert!(cat.has_entity(kind, "Alpha", "b"), "{kind}");
+            assert_eq!(
+                cat.delete_entity(kind, "Alpha", "b").unwrap(),
+                None,
+                "{kind}"
+            );
+            assert!(!cat.has_entity(kind, "Alpha", "b"), "{kind}");
+        }
+        assert!(!cat.has_entity(ProgramEntityKind::Item, "NoProg", "a"));
+    }
+
+    #[test]
+    fn upsert_search_area_keeps_at_least_one_row_and_column() {
+        let mut cat = ProgramCatalog::default();
+        cat.create_program("Alpha").unwrap();
+        cat.upsert_entity(
+            "Alpha",
+            ProgramSearchArea {
+                name: "s".into(),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        let res = cat.default_resolution_key();
+        let area = &cat.get("Alpha").unwrap().search_areas[&res]["s"];
+        assert_eq!((area.rows, area.cols), (1, 1));
     }
 
     #[test]
@@ -1078,27 +1190,33 @@ Game:
         for (label, err) in [
             (
                 "delete_item",
-                cat.delete_item("Alpha", "Missing").unwrap_err(),
+                cat.delete_entity(ProgramEntityKind::Item, "Alpha", "Missing")
+                    .unwrap_err(),
             ),
             (
                 "delete_mask",
-                cat.delete_mask("Alpha", "Missing").unwrap_err(),
+                cat.delete_entity(ProgramEntityKind::Mask, "Alpha", "Missing")
+                    .unwrap_err(),
             ),
             (
                 "delete_search_area",
-                cat.delete_search_area("Alpha", "Missing").unwrap_err(),
+                cat.delete_entity(ProgramEntityKind::SearchArea, "Alpha", "Missing")
+                    .unwrap_err(),
             ),
             (
                 "rename_item",
-                cat.rename_item("Alpha", "Missing", "X").unwrap_err(),
+                cat.rename_entity(ProgramEntityKind::Item, "Alpha", "Missing", "X")
+                    .unwrap_err(),
             ),
             (
                 "rename_mask",
-                cat.rename_mask("Alpha", "Missing", "X").unwrap_err(),
+                cat.rename_entity(ProgramEntityKind::Mask, "Alpha", "Missing", "X")
+                    .unwrap_err(),
             ),
             (
                 "rename_search_area",
-                cat.rename_search_area("Alpha", "Missing", "X").unwrap_err(),
+                cat.rename_entity(ProgramEntityKind::SearchArea, "Alpha", "Missing", "X")
+                    .unwrap_err(),
             ),
             ("delete_program", cat.delete_program("NoProg").unwrap_err()),
             (
@@ -1120,7 +1238,7 @@ Game:
         let mut cat = ProgramCatalog::default();
         cat.set_images_root(Some(images.clone()));
         cat.create_program("Alpha").unwrap();
-        cat.upsert_mask(
+        cat.upsert_entity(
             "Alpha",
             ProgramMask {
                 name: "circle".into(),
@@ -1128,7 +1246,7 @@ Game:
             },
         )
         .unwrap();
-        cat.upsert_item(
+        cat.upsert_entity(
             "Alpha",
             ProgramItem {
                 name: "Potion".into(),
@@ -1137,7 +1255,7 @@ Game:
             },
         )
         .unwrap();
-        cat.upsert_mask(
+        cat.upsert_entity(
             "Alpha",
             ProgramMask {
                 name: "keep".into(),
@@ -1151,7 +1269,8 @@ Game:
         std::fs::write(masks.join("circle.png"), b"mask-bytes").unwrap();
         std::fs::write(masks.join("keep.png"), b"keep-bytes").unwrap();
 
-        cat.rename_mask("Alpha", "circle", "ring").unwrap();
+        cat.rename_entity(ProgramEntityKind::Mask, "Alpha", "circle", "ring")
+            .unwrap();
         assert!(!masks.join("circle.png").exists());
         assert_eq!(
             std::fs::read(masks.join("ring.png")).unwrap(),
@@ -1161,7 +1280,8 @@ Game:
         assert!(cat.get("Alpha").unwrap().masks.contains_key("ring"));
         assert!(!cat.get("Alpha").unwrap().masks.contains_key("circle"));
 
-        cat.delete_mask("Alpha", "ring").unwrap();
+        cat.delete_entity(ProgramEntityKind::Mask, "Alpha", "ring")
+            .unwrap();
         assert!(!masks.join("ring.png").exists());
         assert_eq!(
             std::fs::read(masks.join("keep.png")).unwrap(),
@@ -1178,7 +1298,7 @@ Game:
         let mut cat = ProgramCatalog::default();
         cat.set_images_root(Some(images.clone()));
         cat.create_program("Alpha").unwrap();
-        cat.upsert_search_area(
+        cat.upsert_entity(
             "Alpha",
             ProgramSearchArea {
                 name: "Bag".into(),
@@ -1188,7 +1308,7 @@ Game:
             },
         )
         .unwrap();
-        cat.upsert_search_area(
+        cat.upsert_entity(
             "Alpha",
             ProgramSearchArea {
                 name: "Keep".into(),
@@ -1196,7 +1316,7 @@ Game:
             },
         )
         .unwrap();
-        cat.upsert_atlas(
+        cat.upsert_entity(
             "Alpha",
             ProgramAtlas {
                 name: "Inv".into(),
@@ -1214,7 +1334,8 @@ Game:
         std::fs::write(cols.join("Bag.png"), b"bag-bytes").unwrap();
         std::fs::write(cols.join("Keep.png"), b"keep-bytes").unwrap();
 
-        cat.rename_search_area("Alpha", "Bag", "Satchel").unwrap();
+        cat.rename_entity(ProgramEntityKind::SearchArea, "Alpha", "Bag", "Satchel")
+            .unwrap();
         assert!(!cols.join("Bag.png").exists());
         assert_eq!(
             std::fs::read(cols.join("Satchel.png")).unwrap(),
@@ -1232,7 +1353,8 @@ Game:
             vec![AtlasMemberId::search_area("Satchel")]
         );
 
-        cat.delete_search_area("Alpha", "Satchel").unwrap();
+        cat.delete_entity(ProgramEntityKind::SearchArea, "Alpha", "Satchel")
+            .unwrap();
         assert!(!cols.join("Satchel.png").exists());
         assert_eq!(std::fs::read(cols.join("Keep.png")).unwrap(), b"keep-bytes");
         assert_eq!(
@@ -1292,7 +1414,9 @@ Game:
         // Destination path exists as a directory so rename(file→dir path) fails.
         std::fs::create_dir_all(icons.join("Elixir.png")).unwrap();
 
-        let warn = cat.rename_item("Alpha", "Potion", "Elixir").unwrap();
+        let warn = cat
+            .rename_entity(ProgramEntityKind::Item, "Alpha", "Potion", "Elixir")
+            .unwrap();
         assert!(cat.get("Alpha").unwrap().items.contains_key("Elixir"));
         assert!(!cat.get("Alpha").unwrap().items.contains_key("Potion"));
         let warn = warn.expect("expected filesystem warning");
@@ -1310,7 +1434,7 @@ Game:
         let mut cat = ProgramCatalog::default();
         cat.set_images_root(Some(images.clone()));
         cat.create_program("Alpha").unwrap();
-        cat.upsert_mask(
+        cat.upsert_entity(
             "Alpha",
             ProgramMask {
                 name: "circle".into(),
@@ -1345,7 +1469,9 @@ Game:
             original
         };
 
-        let warn = cat.delete_mask("Alpha", "circle").unwrap();
+        let warn = cat
+            .delete_entity(ProgramEntityKind::Mask, "Alpha", "circle")
+            .unwrap();
         assert!(!cat.get("Alpha").unwrap().masks.contains_key("circle"));
         let warn = warn.expect("expected filesystem warning");
         assert!(
@@ -1374,7 +1500,7 @@ Game:
         let mut cat = ProgramCatalog::default();
         cat.set_resolution_key("1920x1080");
         cat.create_program(TEMPORARY_PROGRAM).unwrap();
-        cat.upsert_point(
+        cat.upsert_entity(
             TEMPORARY_PROGRAM,
             ProgramPoint {
                 name: "A".into(),
@@ -1385,7 +1511,7 @@ Game:
         )
         .unwrap();
         cat.set_resolution_key("2560x1440");
-        cat.upsert_point(
+        cat.upsert_entity(
             TEMPORARY_PROGRAM,
             ProgramPoint {
                 name: "B".into(),
@@ -1513,7 +1639,7 @@ Raid:
             let mut cat = ProgramCatalog::default();
             cat.set_resolution_key("1920x1080");
             cat.create_program("Demo").unwrap();
-            cat.upsert_item(
+            cat.upsert_entity(
                 "Demo",
                 ProgramItem {
                     name: "Gem".into(),
@@ -1525,7 +1651,7 @@ Raid:
                 },
             )
             .unwrap();
-            cat.upsert_point(
+            cat.upsert_entity(
                 "Demo",
                 ProgramPoint {
                     name: "A".into(),
@@ -1535,7 +1661,7 @@ Raid:
                 },
             )
             .unwrap();
-            cat.upsert_search_area(
+            cat.upsert_entity(
                 "Demo",
                 ProgramSearchArea {
                     name: "Zone".into(),

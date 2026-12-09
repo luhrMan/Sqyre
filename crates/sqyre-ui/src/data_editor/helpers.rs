@@ -268,7 +268,7 @@ mod tests {
     fn collect_program_item_tags_dedups() {
         let mut cat = ProgramCatalog::default();
         cat.create_program("Game").unwrap();
-        cat.upsert_item(
+        cat.upsert_entity(
             "Game",
             ProgramItem {
                 name: "A".into(),
@@ -280,7 +280,7 @@ mod tests {
             },
         )
         .unwrap();
-        cat.upsert_item(
+        cat.upsert_entity(
             "Game",
             ProgramItem {
                 name: "B".into(),

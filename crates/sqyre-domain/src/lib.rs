@@ -21,6 +21,7 @@ mod match_map;
 mod match_method;
 mod ocr_match;
 mod plane_flip;
+mod program_entity;
 mod rename;
 mod scalar;
 mod set_value;
@@ -61,6 +62,7 @@ pub use match_map::MatchMap;
 pub use match_method::MatchMethod;
 pub use ocr_match::OcrMatchMode;
 pub use plane_flip::PlaneFlip;
+pub use program_entity::ProgramEntityKind;
 pub use rename::*;
 pub use scalar::*;
 pub use set_value::{

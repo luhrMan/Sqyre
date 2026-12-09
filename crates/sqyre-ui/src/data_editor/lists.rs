@@ -629,7 +629,7 @@ mod tests {
     fn points_harness(scope: SearchScope) -> egui_kittest::Harness<'static, ListHarness> {
         let mut cat = catalog();
         for name in ["Gate", "Altar"] {
-            cat.upsert_point(
+            cat.upsert_entity(
                 "Game",
                 ProgramPoint {
                     name: name.into(),
@@ -778,7 +778,7 @@ mod tests {
                 ..Default::default()
             },
         );
-        cat.upsert_mask(
+        cat.upsert_entity(
             "Game",
             ProgramMask {
                 name: "named".into(),
@@ -795,7 +795,7 @@ mod tests {
     #[test]
     fn compute_entity_names_per_tab() {
         let mut cat = catalog();
-        cat.upsert_point(
+        cat.upsert_entity(
             "Game",
             ProgramPoint {
                 name: "Spawn".into(),
@@ -819,7 +819,7 @@ mod tests {
     #[test]
     fn list_cache_refreshes_on_generation_and_tab() {
         let mut cat = catalog();
-        cat.upsert_item(
+        cat.upsert_entity(
             "Game",
             ProgramItem {
                 name: "Potion".into(),
@@ -842,7 +842,7 @@ mod tests {
         let gen0 = ed.nav.list_cache.catalog_generation;
 
         // Mutating the catalog bumps generation → cache rebuild sees the new item.
-        cat.upsert_item(
+        cat.upsert_entity(
             "Game",
             ProgramItem {
                 name: "Elixir".into(),

@@ -557,7 +557,7 @@ mod tests {
     fn items_form_load_dirty_valid() {
         let mut cat = catalog();
         let settings = UserSettings::default();
-        cat.upsert_item(
+        cat.upsert_entity(
             "Game",
             ProgramItem {
                 name: "Potion".into(),
@@ -633,7 +633,7 @@ mod tests {
     fn points_form_load_and_valid() {
         let mut cat = catalog();
         let settings = UserSettings::default();
-        cat.upsert_point(
+        cat.upsert_entity(
             "Game",
             ProgramPoint {
                 name: "Spawn".into(),
@@ -685,7 +685,7 @@ mod tests {
     fn masks_form_load_and_dirty() {
         let mut cat = catalog();
         let settings = UserSettings::default();
-        cat.upsert_mask(
+        cat.upsert_entity(
             "Game",
             ProgramMask {
                 name: "Hole".into(),
@@ -717,7 +717,7 @@ mod tests {
     fn search_areas_form_load_and_dirty() {
         let mut cat = catalog();
         let settings = UserSettings::default();
-        cat.upsert_search_area(
+        cat.upsert_entity(
             "Game",
             ProgramSearchArea {
                 name: "Zone".into(),
@@ -750,7 +750,7 @@ mod tests {
     fn search_area_form_load_dirty_valid_includes_grid() {
         let mut cat = catalog();
         let settings = UserSettings::default();
-        cat.upsert_search_area(
+        cat.upsert_entity(
             "Game",
             ProgramSearchArea {
                 name: "Bag".into(),

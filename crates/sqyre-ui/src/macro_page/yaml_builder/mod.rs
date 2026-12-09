@@ -989,7 +989,7 @@ mod tests {
         let mut catalog = ProgramCatalog::default();
         catalog.create_program("Shop").unwrap();
         catalog
-            .upsert_item(
+            .upsert_entity(
                 "Shop",
                 sqyre_persist::ProgramItem {
                     name: "Potion".into(),
@@ -998,7 +998,7 @@ mod tests {
             )
             .unwrap();
         catalog
-            .upsert_point(
+            .upsert_entity(
                 "Shop",
                 sqyre_persist::ProgramPoint {
                     name: "Door".into(),
@@ -1023,7 +1023,7 @@ mod tests {
         let mut catalog = ProgramCatalog::default();
         catalog.create_program("Shop").unwrap();
         catalog
-            .upsert_item(
+            .upsert_entity(
                 "Shop",
                 sqyre_persist::ProgramItem {
                     name: "Potion".into(),

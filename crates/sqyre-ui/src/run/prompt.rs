@@ -396,7 +396,7 @@ mod tests {
         use egui_kittest::kittest::Queryable;
         let mut cat = sqyre_persist::ProgramCatalog::default();
         cat.create_program("Game").unwrap();
-        cat.upsert_atlas(
+        cat.upsert_entity(
             "Game",
             sqyre_persist::ProgramAtlas {
                 name: "Town".into(),

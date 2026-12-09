@@ -16,6 +16,18 @@ pub enum PersistError {
     /// A named program / point / collection / atlas / entity does not exist.
     #[error("not found: {0}")]
     NotFound(String),
+    /// A program has no `kind` entity called `name`.
+    #[error("not found: {kind} {name:?}")]
+    EntityNotFound {
+        kind: sqyre_domain::ProgramEntityKind,
+        name: String,
+    },
+    /// A rename would land on a `kind` entity that already holds `name`.
+    #[error("{kind} {name:?} already exists")]
+    EntityExists {
+        kind: sqyre_domain::ProgramEntityKind,
+        name: String,
+    },
     /// Catalog name or path would escape the managed directory.
     #[error("{0}")]
     UnsafePath(String),

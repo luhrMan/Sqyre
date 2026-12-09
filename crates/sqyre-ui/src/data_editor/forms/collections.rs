@@ -365,7 +365,7 @@ mod tests {
         let mut catalog = ProgramCatalog::default();
         catalog.create_program("Game").unwrap();
         catalog
-            .upsert_search_area(
+            .upsert_entity(
                 "Game",
                 ProgramSearchArea {
                     name: "Bag".into(),
@@ -376,7 +376,7 @@ mod tests {
             )
             .unwrap();
         catalog
-            .upsert_point(
+            .upsert_entity(
                 "Game",
                 ProgramPoint {
                     name: "Mark".into(),

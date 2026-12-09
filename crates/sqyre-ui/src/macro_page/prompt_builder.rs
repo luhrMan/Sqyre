@@ -531,7 +531,7 @@ mod tests {
         cat.set_resolution_key("1920x1080");
         let _ = ensure_general_program(&mut cat, &[(0, 0, 1920, 1080)]);
         cat.create_program("Demo").unwrap();
-        cat.upsert_point(
+        cat.upsert_entity(
             "Demo",
             ProgramPoint {
                 name: "Spawn".into(),
@@ -541,7 +541,7 @@ mod tests {
             },
         )
         .unwrap();
-        cat.upsert_search_area(
+        cat.upsert_entity(
             "Demo",
             ProgramSearchArea {
                 name: "Board".into(),
@@ -555,7 +555,7 @@ mod tests {
             },
         )
         .unwrap();
-        cat.upsert_item(
+        cat.upsert_entity(
             "Demo",
             ProgramItem {
                 name: "OK".into(),

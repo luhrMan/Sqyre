@@ -45,7 +45,7 @@ pub(super) fn replace_temporary_points(
             return Err(ReplaceTemporaryPointsError::EmptyPointName);
         }
         let (monitor, rx, ry) = sqyre_persist::absolute_point_to_relative(&live, pt.x, pt.y);
-        catalog.upsert_point(
+        catalog.upsert_entity(
             TEMPORARY_PROGRAM,
             ProgramPoint {
                 name: name.to_string(),

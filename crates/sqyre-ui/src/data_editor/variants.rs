@@ -781,15 +781,17 @@ fn create_item_with_original(
     });
     item.name = name.clone();
     catalog
-        .upsert_item(program, item)
+        .upsert_entity(program, item)
         .map_err(CreateItemError::Catalog)?;
     if let Err(e) =
         crate::icons::variants::add_variant_image(CatalogView::new(catalog), program, &name, img)
     {
-        return Err(match catalog.delete_item(program, &name) {
-            Ok(_) => CreateItemError::AddVariant(e.to_string()),
-            Err(del) => CreateItemError::Rollback(e.to_string(), del.to_string()),
-        });
+        return Err(
+            match catalog.delete_entity(sqyre_domain::ProgramEntityKind::Item, program, &name) {
+                Ok(_) => CreateItemError::AddVariant(e.to_string()),
+                Err(del) => CreateItemError::Rollback(e.to_string(), del.to_string()),
+            },
+        );
     }
     Ok(name)
 }
@@ -831,7 +833,7 @@ mod tests {
         cat.set_resolution_key("1920x1080");
         cat.set_monitor_rects(vec![(0, 0, 1920, 1080)]);
         cat.create_program("Game").unwrap();
-        cat.upsert_item(
+        cat.upsert_entity(
             "Game",
             ProgramItem {
                 name: "Potion".into(),
@@ -839,7 +841,7 @@ mod tests {
             },
         )
         .unwrap();
-        cat.upsert_search_area(
+        cat.upsert_entity(
             "Game",
             ProgramSearchArea {
                 name: "Bag".into(),

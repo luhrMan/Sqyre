@@ -1,11 +1,8 @@
 //! Shared mutation/resolve helpers for the program catalog.
 
 use super::types::*;
-use crate::fs_name::validate_fs_entity_name;
-use crate::{PersistError, Result};
 use sqyre_domain::PROGRAM_DELIMITER;
 use sqyre_ports::PortError;
-use std::collections::BTreeMap;
 
 /// 1-based slot + origin for the monitor that contains `(x, y)`.
 /// Prefers containment; if none contain the point, uses the nearest monitor center.
@@ -76,118 +73,6 @@ pub(super) fn ensure_resolution(p: &mut ProgramData, res: &str, scale: f32) {
     p.coord_scales.entry(res.to_string()).or_insert(scale);
 }
 
-/// Upsert into a resolution-scoped map (`points` / `search_areas`).
-pub(super) fn upsert_resolution_entity<T>(
-    catalog: &mut ProgramCatalog,
-    program: &str,
-    key: String,
-    value: T,
-    maps: impl FnOnce(&mut ProgramData) -> &mut BTreeMap<String, BTreeMap<String, T>>,
-) -> Result<()> {
-    validate_fs_entity_name(key.trim())?;
-    let res = catalog.default_resolution_key();
-    let scale = catalog.runtime_scale();
-    let p = catalog.program_mut(program)?;
-    ensure_resolution(p, &res, scale);
-    maps(p).entry(res).or_default().insert(key, value);
-    Ok(())
-}
-
-/// Delete from a resolution-scoped map.
-pub(super) fn delete_resolution_entity<T>(
-    catalog: &mut ProgramCatalog,
-    program: &str,
-    name: &str,
-    kind: &str,
-    maps: impl FnOnce(&mut ProgramData) -> &mut BTreeMap<String, BTreeMap<String, T>>,
-) -> Result<()> {
-    let res = catalog.default_resolution_key();
-    let p = catalog.program_mut(program)?;
-    let map = maps(p)
-        .get_mut(&res)
-        .ok_or_else(|| PersistError::NotFound(format!("no {kind}s for program {program}")))?;
-    if map.remove(name).is_none() {
-        return Err(PersistError::NotFound(format!("{kind} {name:?}")));
-    }
-    Ok(())
-}
-
-/// Rename inside a resolution-scoped map (ensures resolution bucket exists).
-pub(super) fn rename_resolution_entity<T>(
-    catalog: &mut ProgramCatalog,
-    program: &str,
-    old: &str,
-    new: &str,
-    kind: &str,
-    maps: impl FnOnce(&mut ProgramData) -> &mut BTreeMap<String, BTreeMap<String, T>>,
-    set_name: impl FnOnce(&mut T, String),
-) -> Result<()> {
-    let new = new.trim();
-    validate_fs_entity_name(new)?;
-    let res = catalog.default_resolution_key();
-    let scale = catalog.runtime_scale();
-    let p = catalog.program_mut(program)?;
-    ensure_resolution(p, &res, scale);
-    let map = maps(p).entry(res).or_default();
-    rename_keyed_map(map, old, new, kind, set_name)
-}
-
-/// Upsert into a flat program-level map (`items` / `masks` / `collections`).
-pub(super) fn upsert_named_entity<T>(
-    catalog: &mut ProgramCatalog,
-    program: &str,
-    key: String,
-    value: T,
-    map: impl FnOnce(&mut ProgramData) -> &mut BTreeMap<String, T>,
-) -> Result<()> {
-    validate_fs_entity_name(key.trim())?;
-    let p = catalog.program_mut(program)?;
-    map(p).insert(key, value);
-    Ok(())
-}
-
-/// Delete from a flat program-level map.
-pub(super) fn delete_named_entity<T>(
-    catalog: &mut ProgramCatalog,
-    program: &str,
-    name: &str,
-    kind: &str,
-    map: impl FnOnce(&mut ProgramData) -> &mut BTreeMap<String, T>,
-) -> Result<()> {
-    let p = catalog.program_mut(program)?;
-    if map(p).remove(name).is_none() {
-        return Err(PersistError::NotFound(format!("{kind} {name:?}")));
-    }
-    Ok(())
-}
-
-/// Shared BTreeMap rename: empty-name / conflict / remove / set-name / reinsert.
-/// Callers trim `new` and handle side effects (file renames, ref updates) outside.
-pub(super) fn rename_keyed_map<T>(
-    map: &mut BTreeMap<String, T>,
-    old: &str,
-    new: &str,
-    kind: &str,
-    set_name: impl FnOnce(&mut T, String),
-) -> Result<()> {
-    if new.is_empty() {
-        return Err(PersistError::Message(format!(
-            "{kind} name cannot be empty"
-        )));
-    }
-    validate_fs_entity_name(new)?;
-    if old != new && map.contains_key(new) {
-        return Err(PersistError::Message(format!(
-            "{kind} {new:?} already exists"
-        )));
-    }
-    let mut entry = map
-        .remove(old)
-        .ok_or_else(|| PersistError::NotFound(format!("{kind} {old:?}")))?;
-    set_name(&mut entry, new.to_string());
-    map.insert(new.to_string(), entry);
-    Ok(())
-}
 pub(super) fn split_target(target: &str) -> Option<(&str, &str)> {
     let (a, b) = target.split_once(PROGRAM_DELIMITER)?;
     if a.is_empty() || b.is_empty() {

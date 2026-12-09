@@ -24,7 +24,7 @@ pub fn demo_catalog() -> ProgramCatalog {
         .create_program(DEMO_PROGRAM)
         .expect("create Demo Program");
     catalog
-        .upsert_point(
+        .upsert_entity(
             DEMO_PROGRAM,
             ProgramPoint {
                 name: "center".into(),
@@ -35,7 +35,7 @@ pub fn demo_catalog() -> ProgramCatalog {
         )
         .expect("upsert center");
     catalog
-        .upsert_search_area(
+        .upsert_entity(
             DEMO_PROGRAM,
             ProgramSearchArea {
                 name: "Main area".into(),
@@ -50,7 +50,7 @@ pub fn demo_catalog() -> ProgramCatalog {
         )
         .expect("upsert Main area");
     catalog
-        .upsert_item(
+        .upsert_entity(
             DEMO_PROGRAM,
             ProgramItem {
                 name: "Find button".into(),

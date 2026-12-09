@@ -1,15 +1,6 @@
 //! Propagate program / entity renames into macro action references.
 
-use crate::{ActionKind, CoordinateRef, Macro, PROGRAM_DELIMITER};
-
-/// Kind of program-owned entity referenced from macros.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ProgramEntityKind {
-    Point,
-    SearchArea,
-    Item,
-    Atlas,
-}
+use crate::{ActionKind, CoordinateRef, Macro, ProgramEntityKind, PROGRAM_DELIMITER};
 
 impl Macro {
     /// Update actions that reference the renamed entity within `program`.
@@ -111,6 +102,8 @@ impl Macro {
                     }
                 }
             }
+            // Masks are referenced from items, not from actions.
+            ProgramEntityKind::Mask => {}
             ProgramEntityKind::Item => {
                 if let ActionKind::ImageSearch(d) = &mut a.kind {
                     for target in d.targets.iter_mut() {
