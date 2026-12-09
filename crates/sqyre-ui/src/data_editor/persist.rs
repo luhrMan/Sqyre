@@ -696,14 +696,8 @@ impl DataEditor {
                 })
             }
             tab => {
-                let kind = match tab {
-                    EditorTab::Entity(ProgramEntityKind::OverlayButton) => {
-                        ProgramEntityKind::OverlayButton
-                    }
-                    tab => match tab.entity_kind() {
-                        Some(kind) => kind,
-                        None => return,
-                    },
+                let Some(kind) = tab.entity_kind() else {
+                    return;
                 };
                 let (Some(prog), Some(name)) = (
                     self.nav.selected_program.clone(),
