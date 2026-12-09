@@ -4,6 +4,7 @@ mod continue_wait;
 mod error;
 mod macro_hotkeys;
 mod macro_record;
+mod pending;
 mod pointer_buttons;
 mod popup_escape;
 mod screen_click;
@@ -16,6 +17,7 @@ pub use macro_hotkeys::{
     MacroHotkeyBinding, MacroHotkeyBridge,
 };
 pub use macro_record::{MacroRecordBridge, MacroRecordEvent, RecordMouseButton};
+pub use pending::{chord_of, partition_pending, ChordGroup, ChordKey};
 pub use pointer_buttons::{left_button_down, right_button_down};
 pub use popup_escape::{claim_popup_escape, take_popup_escape};
 pub use screen_click::ScreenClickBridge;

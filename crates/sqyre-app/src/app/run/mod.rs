@@ -35,9 +35,10 @@ impl SqyreApp {
         // still be arriving; drop those so the menu does not reopen after a pick.
         if let Some(open) = &self.hotkey.hotkey_chooser {
             let macros = &self.workspace.macros;
-            self.hotkey.pending_hotkey_macros.lock().retain(|name| {
-                crate::hotkeys::chooser::chord_of(name, macros).as_ref() != Some(&open.chord)
-            });
+            self.hotkey
+                .pending_hotkey_macros
+                .lock()
+                .retain(|name| sqyre_hotkeys::chord_of(name, macros).as_ref() != Some(&open.chord));
             return;
         }
         let pending: Vec<String> = self
@@ -48,8 +49,7 @@ impl SqyreApp {
             return;
         }
 
-        let (groups, direct) =
-            crate::hotkeys::chooser::partition_pending(&pending, &self.workspace.macros);
+        let (groups, direct) = sqyre_hotkeys::partition_pending(&pending, &self.workspace.macros);
         for name in direct {
             #[cfg(all(feature = "native-runtime", feature = "overlay-buttons"))]
             if self.dispatch_quick_access_token(&name, ctx) {
