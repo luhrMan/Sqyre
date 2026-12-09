@@ -59,7 +59,7 @@ Right-click an action to add an Else branch when that action has one, or to disa
 ### Drop below the tree
 
 - the one where a nested Wait dropped in the empty space below the tree becomes the last root action, and the end-of-root line shows before release  
-  `Test: crates/sqyre-app/src/app_shell/macro_tree.rs::drop_in_tail_void_appends_to_root`
+  `Test: crates/sqyre-app/src/shell/macro_tree.rs::drop_in_tail_void_appends_to_root`
 - the one where a point on a row, beside the pane, above the pane, below the pane, or inside a full pane is not that empty space  
   `Test: crates/sqyre-ui/src/tree/dnd.rs::tail_void_is_only_the_empty_pane_below_the_tree`
 

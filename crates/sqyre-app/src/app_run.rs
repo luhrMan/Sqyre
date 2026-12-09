@@ -5,7 +5,7 @@ use crate::SqyreApp;
 use eframe::egui;
 
 /// A macro with a fast detection loop, queued while MediaProjection consent is
-/// requested. `ui_overlays::show_projection_run_gate` paints the modal and calls
+/// requested. `shell::floating::show_projection_run_gate` paints the modal and calls
 /// `start_macro_by_name` once the projection reports Running.
 #[cfg(all(target_os = "android", feature = "native-runtime"))]
 #[derive(Debug)]
@@ -51,7 +51,7 @@ impl SqyreApp {
                 // Push hub fan map/unmap to the overlay host in this same drain —
                 // don't wait for the later paint-path sync (lags under game focus).
                 #[cfg(all(feature = "native-runtime", feature = "overlay-buttons"))]
-                crate::ui_overlays::sync_macro_overlay(self, ctx);
+                crate::shell::sync_macro_overlay(self, ctx);
                 continue;
             }
             #[cfg(feature = "native-runtime")]

@@ -187,7 +187,7 @@ mod shortcut_tests {
     any(target_os = "linux", target_os = "windows")
 ))]
 mod overlay_gate_tests {
-    use crate::ui_overlays::sync_macro_overlay;
+    use crate::shell::sync_macro_overlay;
     use crate::SqyreApp;
     use eframe::egui;
 

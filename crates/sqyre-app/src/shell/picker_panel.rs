@@ -123,7 +123,7 @@ mod tests {
         let mut app = SqyreApp::for_tests();
         let ctx = egui::Context::default();
         sqyre_ui::theme::install_fonts(&ctx, Default::default());
-        crate::app_shell::navigate_to(&mut app, Page::Settings);
+        crate::shell::navigate_to(&mut app, Page::Settings);
         app.run_command(
             &ctx,
             sqyre_ui::command_palette::CommandKind::OpenAddActionPicker,

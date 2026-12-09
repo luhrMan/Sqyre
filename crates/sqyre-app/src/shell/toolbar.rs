@@ -205,7 +205,7 @@ mod tests {
                     ..Default::default()
                 },
                 |ui| {
-                    crate::app_shell::show_panels(&mut app, ui);
+                    crate::shell::show_panels(&mut app, ui);
                 },
             );
             for clipped in &out.shapes {
@@ -249,7 +249,7 @@ mod tests {
                     ..Default::default()
                 },
                 |ui| {
-                    crate::app_shell::show_panels(&mut app, ui);
+                    crate::shell::show_panels(&mut app, ui);
                 },
             );
             for clipped in &out.shapes {
@@ -302,7 +302,7 @@ mod tests {
                     ..Default::default()
                 },
                 |ui| {
-                    crate::app_shell::show_panels(&mut app, ui);
+                    crate::shell::show_panels(&mut app, ui);
                 },
             );
             // The header paints first; the macro list (right panel) repeats

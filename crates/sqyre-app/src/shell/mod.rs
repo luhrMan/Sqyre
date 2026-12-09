@@ -2,6 +2,10 @@
 //!
 //! Data Editor and Settings use the same region contract as MacroPage — no parallel
 //! `Window` hosts for those surfaces.
+//!
+//! Also the per-frame work outside the main panels: floating windows, shell
+//! bookkeeping (hotkeys, backup, updates), macro overlay sync, and the
+//! toolbar / shortcut / command-palette dispatch.
 
 use eframe::egui;
 
@@ -134,11 +138,20 @@ pub fn show_macro_list(app: &mut crate::SqyreApp) {
 }
 
 pub mod data_editor;
+mod floating;
+mod frame_state;
 pub mod macro_page;
 pub mod macro_tree;
+mod overlay_sync;
 pub mod picker_panel;
 pub mod settings;
+mod shortcuts;
 pub mod toolbar;
+
+pub use floating::show_floating_windows;
+pub use frame_state::sync_frame_state;
+pub use overlay_sync::sync_macro_overlay;
+pub use shortcuts::{handle_shortcuts, show_command_palette};
 
 /// Persist a boolean layout-chrome flag on user gesture + save settings.
 fn persist_ui_bool(
@@ -239,11 +252,11 @@ pub fn show_panels(app: &mut crate::SqyreApp, ui: &mut egui::Ui) {
                 }),
                 // permanent brand (top-left)
                 add_brand: Box::new(|ui, app| {
-                    crate::app_shell::toolbar::paint_brand_button(app, ui);
+                    crate::shell::toolbar::paint_brand_button(app, ui);
                 }),
                 // permanent window controls + update banner (top-right)
                 add_window_controls: Box::new(|ui, app| {
-                    crate::app_shell::toolbar::app_top_window(app, ui, undecorated)
+                    crate::shell::toolbar::app_top_window(app, ui, undecorated)
                 }),
                 ..sqyre_ui::layout::ToolbarSlots::empty()
             },

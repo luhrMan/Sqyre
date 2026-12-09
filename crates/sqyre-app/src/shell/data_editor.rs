@@ -13,7 +13,7 @@ pub struct DataEditorShell;
 
 impl ShellPage<SqyreApp> for DataEditorShell {
     fn toolbar(&self, ui: &mut egui::Ui, app: &mut SqyreApp) {
-        crate::app_shell::toolbar::app_top_row1_data_editor(app, ui);
+        crate::shell::toolbar::app_top_row1_data_editor(app, ui);
     }
     fn status<'s>(&self, app: &'s SqyreApp) -> Option<&'s StatusBanner> {
         Some(&app.data_editor.status_banner)

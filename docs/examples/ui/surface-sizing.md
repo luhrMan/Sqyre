@@ -45,7 +45,7 @@ Windows, dialogs, tips, popups and panes take the size their content needs, capp
   `Test: crates/sqyre-ui/src/data_editor/preview.rs::collection_image_file_hover_tip_does_not_ratchet`  
   `Test: crates/sqyre-ui/src/widgets/tags.rs::locked_name_tag_tooltip_width_does_not_ratchet`
 - the one where the delay popup is open → width hugs the three delay rows  
-  `Test: crates/sqyre-app/src/app_shell/toolbar.rs::delay_popup_opens_from_timer_icon`
+  `Test: crates/sqyre-app/src/shell/toolbar.rs::delay_popup_opens_from_timer_icon`
 
 ### Text that does not fit
 

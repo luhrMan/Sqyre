@@ -42,13 +42,13 @@ Keys go to the live top surface, and inside it to the field the user expects: a 
 - the one where Esc is pressed in the command palette with a typed query → the query clears; Esc again closes  
   `Test: crates/sqyre-ui/src/command_palette.rs::escape_clears_query_before_closing`
 - the one where Esc is pressed on Settings or the Data Editor → the macro page shows  
-  `Test: crates/sqyre-app/src/app_shell/mod.rs::escape_leaves_settings_and_data_editor_for_the_macro_page`
+  `Test: crates/sqyre-app/src/shell/mod.rs::escape_leaves_settings_and_data_editor_for_the_macro_page`
 - the one where Esc is pressed in Add Action with an empty filter → the picker closes  
   `Test: crates/sqyre-ui/src/add_action.rs::escape_on_an_empty_filter_and_close_button_close_the_picker`
 - the one where Ctrl+K, zoom, or Ctrl+A is pressed with a recorder open → the palette stays closed, scale is unchanged, Add Action stays closed, and clipboard / undo do not touch the tree; the same chords fire when every recorder is closed  
-  `Test: crates/sqyre-app/src/ui_overlays/shortcuts.rs::shortcuts_do_not_fire_while_recorders_open`
+  `Test: crates/sqyre-app/src/shell/shortcuts.rs::shortcuts_do_not_fire_while_recorders_open`
 - the one where the macro tree would own Delete, then a recorder opens → Delete is no longer owned  
-  `Test: crates/sqyre-app/src/app_shell/macro_tree.rs::recorders_block_tree_delete`
+  `Test: crates/sqyre-app/src/shell/macro_tree.rs::recorders_block_tree_delete`
 - the one where Enter is pressed with Apply and Save both enabled → Apply ignores it, Save saves; a disabled Save ignores it  
   `Test: crates/sqyre-ui/src/widgets/button_rows.rs::save_button_takes_enter_only_when_asked`
 - the one where Enter reaches only the top window’s save/confirm path despite background focus  

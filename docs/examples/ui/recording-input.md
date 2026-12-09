@@ -37,7 +37,7 @@ Macro-action, hotkey-chord, single-key, and screen-click capture each own their 
   `Test: crates/sqyre-hotkeys/src/screen_click.rs::grab_owns_input_flag_roundtrip`  
   `Test: crates/sqyre-hotkeys/src/screen_click.rs::allow_hook_clicks_keeps_grab_flag`
 - the one where an enabled overlay button exists and screen-click or macro-action capture is armed → the hosted button list is cleared and the quick-access fan closes  
-  `Test: crates/sqyre-app/src/ui_overlays/shortcuts.rs::armed_recording_clears_overlay_buttons`
+  `Test: crates/sqyre-app/src/shell/shortcuts.rs::armed_recording_clears_overlay_buttons`
 
 ## Out of scope
 

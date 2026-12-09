@@ -25,7 +25,7 @@ A press decides what a gesture does, a release completes it, and a press outside
 - the one where a picker is open from the edit tip and the user clicks in the picker panel → the tip stays open  
   `Test: crates/sqyre-ui/src/action_tooltip/mod.rs::edit_tip_click_outside_ignored_while_a_picker_is_open`
 - the one where another page shows while a page's confirm or picker is open → it closes, and returning does not bring it back  
-  `Test: crates/sqyre-app/src/app_shell/mod.rs::leaving_a_page_closes_its_popups`
+  `Test: crates/sqyre-app/src/shell/mod.rs::leaving_a_page_closes_its_popups`
 - the one where Shift+F10 is pressed on a focused row → context menu opens  
   `Test: crates/sqyre-ui/src/widgets/context_menu.rs::shift_f10_opens_the_menu_for_the_focused_row`
 

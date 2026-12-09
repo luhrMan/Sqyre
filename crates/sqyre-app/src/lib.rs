@@ -17,9 +17,7 @@ mod test_scaffolding;
 
 mod run_session;
 
-mod app_shell;
 mod tree_clipboard;
-mod ui_overlays;
 
 mod hotkeys;
 #[cfg(feature = "native-runtime")]
@@ -28,6 +26,7 @@ mod overlay;
 #[cfg(feature = "native-runtime")]
 mod permissions;
 mod services;
+mod shell;
 mod startup;
 mod workspace;
 
@@ -457,7 +456,7 @@ pub struct SqyreApp {
     /// Left macro-list panel (open, filter, delete confirm).
     macro_list: sqyre_ui::macro_page::list::MacroListPanel,
     /// Shared push-panel shell (Main / Data Editor / Settings).
-    shell: app_shell::AppShell,
+    shell: shell::AppShell,
 
     tray: services::tray::SystemTray,
     /// Main-viewport size tracker for proportional floating-dialog scale.
@@ -703,13 +702,13 @@ impl SqyreApp {
             },
             quick_access: overlay::quick_access::QuickAccessFan::default(),
             macro_list: sqyre_ui::macro_page::list::MacroListPanel::default(),
-            shell: app_shell::AppShell::default(),
+            shell: shell::AppShell::default(),
 
             tray: services::tray::SystemTray::default(),
 
             update: services::update::UpdateManager::default(),
         };
-        app.shell = app_shell::AppShell::from_settings(&app.settings_ui.settings().ui);
+        app.shell = shell::AppShell::from_settings(&app.settings_ui.settings().ui);
         #[cfg(all(
             feature = "native-runtime",
             any(target_os = "linux", target_os = "windows")
@@ -937,7 +936,7 @@ impl eframe::App for SqyreApp {
         let borderless = !self.settings_ui.settings().ui.window_decorations;
 
         // Poll background tasks before floating windows so Settings sees fresh update state.
-        ui_overlays::sync_frame_state(self, ui.ctx());
+        shell::sync_frame_state(self, ui.ctx());
         #[cfg(all(not(target_arch = "wasm32"), feature = "native-runtime"))]
         if self.recording_suppresses_shell() {
             // Poll grab/snapshot while the main window is unmapped. If the
@@ -956,8 +955,8 @@ impl eframe::App for SqyreApp {
         }
 
         sqyre_ui::action_tooltip::claim_view_tip_scroll(ui.ctx());
-        app_shell::leave_hidden_page(self);
-        ui_overlays::show_floating_windows(self, ui.ctx());
+        shell::leave_hidden_page(self);
+        shell::show_floating_windows(self, ui.ctx());
 
         // The root viewport is transparent; translucent panel separators sit in
         // gaps between panel fills and would show the desktop through them.
@@ -967,7 +966,7 @@ impl eframe::App for SqyreApp {
         // The root Ui spans the whole viewport, including Android's system bars.
         let content = ui.ctx().content_rect();
         ui.scope_builder(egui::UiBuilder::new().max_rect(content), |ui| {
-            app_shell::show_panels(self, ui);
+            shell::show_panels(self, ui);
         });
 
         // After tips/panels paint so tooltip preview outlines apply this frame.
@@ -988,15 +987,15 @@ impl eframe::App for SqyreApp {
         }
 
         // A builder owns the macro page middle; skip shortcuts/palette while one shows.
-        if self.shell.macro_center != app_shell::MacroCenter::MacroTree {
+        if self.shell.macro_center != shell::MacroCenter::MacroTree {
             return;
         }
         #[cfg(feature = "native-runtime")]
         if self.lifecycle.permissions_intro.is_some() {
             return;
         }
-        ui_overlays::handle_shortcuts(self, ui);
-        ui_overlays::show_command_palette(self, ui.ctx());
+        shell::handle_shortcuts(self, ui);
+        shell::show_command_palette(self, ui.ctx());
     }
 
     /// Fully transparent clear so deferred overlay viewports (`with_transparent(true)`)

@@ -52,7 +52,7 @@ pub fn sync_macro_overlay(app: &mut SqyreApp, ctx: &egui::Context) {
         return;
     }
 
-    let editor_shown = app.shell.page == crate::app_shell::Page::DataEditor;
+    let editor_shown = app.shell.page == crate::shell::Page::DataEditor;
     let relocate = editor_shown && app.data_editor.overlay_relocate_mode();
     let relocate_program = app
         .data_editor

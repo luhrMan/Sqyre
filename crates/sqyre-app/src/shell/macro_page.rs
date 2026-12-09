@@ -17,7 +17,7 @@ pub struct MacroPageShell;
 
 impl ShellPage<SqyreApp> for MacroPageShell {
     fn toolbar(&self, ui: &mut egui::Ui, app: &mut SqyreApp) {
-        crate::app_shell::toolbar::app_top_row1_macro(app, ui);
+        crate::shell::toolbar::app_top_row1_macro(app, ui);
     }
     fn status<'s>(&self, app: &'s SqyreApp) -> Option<&'s StatusBanner> {
         match app.shell.macro_center {
@@ -41,7 +41,7 @@ impl ShellPage<SqyreApp> for MacroPageShell {
         PageExit::Stay
     }
     fn floating(&self, ui: &mut egui::Ui, app: &mut SqyreApp) {
-        crate::app_shell::toolbar::footer_floats(app, ui);
+        crate::shell::toolbar::footer_floats(app, ui);
     }
     /// The Macros tab shows the macro tree.
     fn home(&self, app: &mut SqyreApp) {
@@ -296,22 +296,22 @@ pub fn central(app: &mut SqyreApp, ui: &mut egui::Ui) {
         return;
     }
     // Collapse state shares the tree's parent id — keep this outside the chrome strip.
-    let any_collapsed = crate::app_shell::macro_tree::any_branch_collapsed(app, ui);
+    let any_collapsed = crate::shell::macro_tree::any_branch_collapsed(app, ui);
     let mut force_openness = None;
     let mut stop = false;
     sqyre_ui::layout::show_overflow(ui, "editor_chrome", 0.7, |ui| {
-        if !crate::app_shell::toolbar::show_meta_and_hotkey(app) {
+        if !crate::shell::toolbar::show_meta_and_hotkey(app) {
             stop = true;
             return;
         }
         // The "Macros" toggle was removed: the shell's right-panel collapse
         // toggle (top bar) already shows/hides the macro list.
-        force_openness = crate::app_shell::toolbar::action_toolbar(app, ui, any_collapsed);
+        force_openness = crate::shell::toolbar::action_toolbar(app, ui, any_collapsed);
     });
     if stop {
         return;
     }
-    crate::app_shell::macro_tree::show(app, ui, force_openness);
+    crate::shell::macro_tree::show(app, ui, force_openness);
 }
 
 #[cfg(test)]

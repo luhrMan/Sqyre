@@ -17,20 +17,20 @@ impl SqyreApp {
                 self.insert_blank_action(action, anchor);
             }
             CommandKind::OpenAddActionPicker => {
-                crate::app_shell::navigate_to(self, crate::app_shell::Page::MacroPage);
+                crate::shell::navigate_to(self, crate::shell::Page::MacroPage);
                 self.add_action_picker.open();
             }
             CommandKind::OpenMacro { name } => {
                 self.add_action_picker.close();
-                crate::app_shell::show_macro_list(self);
+                crate::shell::show_macro_list(self);
                 self.select_macro_by_name(&name);
             }
             CommandKind::NewMacro => self.create_macro(),
             CommandKind::OpenDataEditor => {
-                crate::app_shell::navigate_to(self, crate::app_shell::Page::DataEditor);
+                crate::shell::navigate_to(self, crate::shell::Page::DataEditor);
             }
             CommandKind::OpenEditorTab { tab } => {
-                crate::app_shell::navigate_to(self, crate::app_shell::Page::DataEditor);
+                crate::shell::navigate_to(self, crate::shell::Page::DataEditor);
                 self.data_editor.open_tab(
                     tab,
                     &self.workspace.catalog,
@@ -38,34 +38,28 @@ impl SqyreApp {
                 );
             }
             CommandKind::OpenSettings => {
-                crate::app_shell::navigate_to(self, crate::app_shell::Page::Settings);
+                crate::shell::navigate_to(self, crate::shell::Page::Settings);
             }
             CommandKind::OpenVariables => {
-                crate::app_shell::navigate_to(self, crate::app_shell::Page::MacroPage);
-                crate::app_shell::macro_page::set_center(
-                    self,
-                    crate::app_shell::MacroCenter::Variables,
-                );
+                crate::shell::navigate_to(self, crate::shell::Page::MacroPage);
+                crate::shell::macro_page::set_center(self, crate::shell::MacroCenter::Variables);
             }
             CommandKind::OpenAiMacroBuilder => {
-                crate::app_shell::navigate_to(self, crate::app_shell::Page::MacroPage);
+                crate::shell::navigate_to(self, crate::shell::Page::MacroPage);
                 self.macro_prompt_builder.start();
-                crate::app_shell::macro_page::set_center(
-                    self,
-                    crate::app_shell::MacroCenter::AiBuilder,
-                );
+                crate::shell::macro_page::set_center(self, crate::shell::MacroCenter::AiBuilder);
             }
             CommandKind::OpenYamlMacroBuilder => {
-                crate::app_shell::navigate_to(self, crate::app_shell::Page::MacroPage);
+                crate::shell::navigate_to(self, crate::shell::Page::MacroPage);
                 if self
                     .run_session
                     .state
                     .running
                     .load(std::sync::atomic::Ordering::SeqCst)
                 {
-                    crate::app_shell::macro_page::set_center(
+                    crate::shell::macro_page::set_center(
                         self,
-                        crate::app_shell::MacroCenter::MacroTree,
+                        crate::shell::MacroCenter::MacroTree,
                     );
                     self.run_session.state.status.set_err(&OpError::new(
                         "Open YAML Macro Builder",
@@ -74,24 +68,24 @@ impl SqyreApp {
                 } else {
                     let selected = self.workspace.macros.get(self.workspace.selected_macro);
                     self.macro_yaml_builder.start(selected);
-                    crate::app_shell::macro_page::set_center(
+                    crate::shell::macro_page::set_center(
                         self,
-                        crate::app_shell::MacroCenter::YamlBuilder,
+                        crate::shell::MacroCenter::YamlBuilder,
                     );
                 }
             }
             CommandKind::ShowMacroList => {
                 self.add_action_picker.close();
-                crate::app_shell::show_macro_list(self);
+                crate::shell::show_macro_list(self);
             }
             CommandKind::NewCatalogEntity { tab } => {
-                crate::app_shell::navigate_to(self, crate::app_shell::Page::DataEditor);
+                crate::shell::navigate_to(self, crate::shell::Page::DataEditor);
                 self.refresh_focused_program_hint();
                 self.data_editor
                     .open_new(tab, crate::data_editor_ctx!(self, ctx));
             }
             CommandKind::OpenProgram { name } => {
-                crate::app_shell::navigate_to(self, crate::app_shell::Page::DataEditor);
+                crate::shell::navigate_to(self, crate::shell::Page::DataEditor);
                 self.data_editor.open_program(
                     &name,
                     &self.workspace.catalog,
@@ -103,7 +97,7 @@ impl SqyreApp {
                 program,
                 entity,
             } => {
-                crate::app_shell::navigate_to(self, crate::app_shell::Page::DataEditor);
+                crate::shell::navigate_to(self, crate::shell::Page::DataEditor);
                 self.data_editor.open_entity(
                     tab,
                     &program,
@@ -160,12 +154,12 @@ mod tests {
             // Smoke: each shared kind has a `run_command` arm (no panic).
             app.run_command(&ctx, kind);
         }
-        crate::app_shell::navigate_to(&mut app, crate::app_shell::Page::Settings);
+        crate::shell::navigate_to(&mut app, crate::shell::Page::Settings);
         app.run_command(&ctx, CommandKind::OpenVariables);
-        assert_eq!(app.shell.page, crate::app_shell::Page::MacroPage);
+        assert_eq!(app.shell.page, crate::shell::Page::MacroPage);
         assert_eq!(
             app.shell.macro_center,
-            crate::app_shell::MacroCenter::Variables,
+            crate::shell::MacroCenter::Variables,
             "OpenVariables shows the selected macro's variables in the middle"
         );
     }
@@ -177,17 +171,17 @@ mod tests {
         for (kind, center) in [
             (
                 CommandKind::OpenAiMacroBuilder,
-                crate::app_shell::MacroCenter::AiBuilder,
+                crate::shell::MacroCenter::AiBuilder,
             ),
             (
                 CommandKind::OpenYamlMacroBuilder,
-                crate::app_shell::MacroCenter::YamlBuilder,
+                crate::shell::MacroCenter::YamlBuilder,
             ),
         ] {
             let mut app = crate::SqyreApp::for_tests();
-            crate::app_shell::navigate_to(&mut app, crate::app_shell::Page::Settings);
+            crate::shell::navigate_to(&mut app, crate::shell::Page::Settings);
             app.run_command(&ctx, kind);
-            assert_eq!(app.shell.page, crate::app_shell::Page::MacroPage);
+            assert_eq!(app.shell.page, crate::shell::Page::MacroPage);
             assert_eq!(app.shell.macro_center, center);
         }
     }

@@ -62,7 +62,7 @@ One shared push-panel shell — top toolbar, collapsible left panel, middle, col
 ### Side panels
 
 - the one where a side is collapsed → side renders nothing, middle grows, reopen from the shared top bar  
-  `Test: crates/sqyre-app/src/app_shell/mod.rs::collapsed_side_renders_nothing_and_middle_grows`
+  `Test: crates/sqyre-app/src/shell/mod.rs::collapsed_side_renders_nothing_and_middle_grows`
 - the one where a side's width would exceed 35% of the total → it is clamped; the limits are 15% and 35%  
   `Test: crates/sqyre-ui/src/layout/shell.rs::side_panel_width_clamps_to_max_frac_of_total`
   `Test: crates/sqyre-ui/src/layout/shell.rs::side_frac_limits_are_15_percent_to_35_percent`
@@ -74,36 +74,36 @@ One shared push-panel shell — top toolbar, collapsible left panel, middle, col
 ### Pages and navigation
 
 - the one where the page tabs paint → Macros, Data Editor, Settings, right after the left-panel toggle  
-  `Test: crates/sqyre-app/src/app_shell/mod.rs::page_tabs_are_macros_then_data_editor_then_settings`
-  `Test: crates/sqyre-app/src/app_shell/mod.rs::page_tabs_sit_beside_the_left_panel_toggle`
+  `Test: crates/sqyre-app/src/shell/mod.rs::page_tabs_are_macros_then_data_editor_then_settings`
+  `Test: crates/sqyre-app/src/shell/mod.rs::page_tabs_sit_beside_the_left_panel_toggle`
 - the one where the active page tab shows it is selected  
-  `Test: crates/sqyre-app/src/app_shell/mod.rs::page_tab_active_tab_is_selected`
+  `Test: crates/sqyre-app/src/shell/mod.rs::page_tab_active_tab_is_selected`
   `Test: crates/sqyre-ui/src/widgets/button.rs::selected_icon_paints_active_state`
 - the one where navigation opens the Data Editor or Settings → the page switches (no back stack) and both side panels open  
-  `Test: crates/sqyre-app/src/app_shell/mod.rs::navigate_to_opens_both_sides_for_editor_surfaces`
+  `Test: crates/sqyre-app/src/shell/mod.rs::navigate_to_opens_both_sides_for_editor_surfaces`
 - the one where a page has a status line → it paints in toolbar row 1, not a body footer  
-  `Test: crates/sqyre-app/src/app_shell/mod.rs::page_status_paints_in_the_toolbar`
+  `Test: crates/sqyre-app/src/shell/mod.rs::page_status_paints_in_the_toolbar`
 - the one where a page body is taller than the center → it scrolls inside its own rect  
   `Test: crates/sqyre-ui/src/layout/shell.rs::page_body_scrolls_tall_content_inside_its_rect`
 - the one where the macro tree paints the center → it paints no floating footer of its own  
-  `Test: crates/sqyre-app/src/app_shell/macro_page.rs::macro_tree_central_does_not_paint_floating_footer`
+  `Test: crates/sqyre-app/src/shell/macro_page.rs::macro_tree_central_does_not_paint_floating_footer`
 
 ### Macro page
 
 - the one where the main page is the macro page  
-  `Test: crates/sqyre-app/src/app_shell/mod.rs::macro_page_is_the_default_and_only_macro_view_name`
+  `Test: crates/sqyre-app/src/shell/mod.rs::macro_page_is_the_default_and_only_macro_view_name`
 - the one where no "Macros" button is painted; the collapse toggle shows/hides the macro list  
-  `Test: crates/sqyre-app/src/app_shell/macro_page.rs::macro_page_central_has_no_macros_button`
+  `Test: crates/sqyre-app/src/shell/macro_page.rs::macro_page_central_has_no_macros_button`
 - the one where showing the macro list from a command forces macro page and opens the right panel  
-  `Test: crates/sqyre-app/src/app_shell/mod.rs::show_macro_list_forces_macro_page_and_opens_panel`
+  `Test: crates/sqyre-app/src/shell/mod.rs::show_macro_list_forces_macro_page_and_opens_panel`
 - the one where each view tab is clicked → the middle switches to that view  
-  `Test: crates/sqyre-app/src/app_shell/mod.rs::macro_view_tabs_switch_the_middle`
+  `Test: crates/sqyre-app/src/shell/mod.rs::macro_view_tabs_switch_the_middle`
 - the one where the Macros tab is clicked from another page → the macro tree shows, whichever view was left showing  
-  `Test: crates/sqyre-app/src/app_shell/mod.rs::macros_tab_shows_the_macro_tree`
+  `Test: crates/sqyre-app/src/shell/mod.rs::macros_tab_shows_the_macro_tree`
 - the one where Variables is shown → it fills the middle beside the macro list  
-  `Test: crates/sqyre-app/src/app_shell/mod.rs::variables_view_fills_the_middle_beside_the_macro_list`
+  `Test: crates/sqyre-app/src/shell/mod.rs::variables_view_fills_the_middle_beside_the_macro_list`
 - the one where Add Action opens → it takes over the right panel until closed  
-  `Test: crates/sqyre-app/src/app_shell/picker_panel.rs::add_action_takes_over_the_right_panel_until_closed`
+  `Test: crates/sqyre-app/src/shell/picker_panel.rs::add_action_takes_over_the_right_panel_until_closed`
 
 ### Variables view
 
@@ -137,7 +137,7 @@ One shared push-panel shell — top toolbar, collapsible left panel, middle, col
 ### Pickers
 
 - the one where the edit tip opens a picker while the right panel is collapsed → the picker shows there until closed, and the panel stays collapsed  
-  `Test: crates/sqyre-app/src/app_shell/picker_panel.rs::edit_tip_picker_takes_over_the_collapsed_right_panel_until_closed`
+  `Test: crates/sqyre-app/src/shell/picker_panel.rs::edit_tip_picker_takes_over_the_collapsed_right_panel_until_closed`
 
 ## Questions
 
