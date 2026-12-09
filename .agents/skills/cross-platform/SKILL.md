@@ -62,5 +62,6 @@ fn capture() {
 ## Module layout (platform vs shared)
 
 - **FFI / unsafe / OS types** stay in `#[cfg]` platform modules: `linux/x11/`, `linux/wayland/`, `win/` (or `win.rs`), `android.rs`. `linux/mod.rs` holds Linux code that picks between X11 and Wayland. Name a Windows module `win`, never `windows`, so it cannot shadow the `windows` crate. Extend those modules for new OS calls—do not invent a second Win32/X11 stack.
+- **X11 connections and overlay windows**: open a `Display` with `sqyre_capture::linux::x11::display::XDisplay` (registers it with the winit error filter, closes on drop) and build override-redirect windows with `linux::x11::window::OverlayWindow`. Do not call `XOpenDisplay` / `XCloseDisplay` or fill `XSetWindowAttributes` by hand.
 - **OS-neutral policy and host-loop logic** (commands, animation state, layout math, shared `HostCmd`-style enums) belongs in shared modules *beside* the platform files, compiled on every relevant target. Prefer extracting a shared core over growing dual mega-files (overlay `linux/x11/` + `win.rs`, mirrored portal helpers, etc.).
 - Platform modules call into the shared core; the shared core must not import Win32/X11/PipeWire types. See `crate-boundaries`.
