@@ -1,7 +1,7 @@
 //! Floating overlay buttons that enqueue macros by name.
 //!
 //! **Linux:** native button host on a dedicated event thread
-//! ([`crate::linux_host`] — X11 override-redirect, or layer-shell when available).
+//! ([`crate::linux`] — X11 override-redirect, or layer-shell when available).
 //! Clicks are handled there — they do not wait for the egui ROOT frame (which
 //! starved under fullscreen XWayland GameThread on GNOME).
 //!
@@ -9,7 +9,7 @@
 //! applies focus and image gates after the activity stops drawing.
 //!
 //! **Windows:** layered topmost windows on a dedicated thread
-//! ([`crate::win_buttons`]). Clicks, press-to-stop, and relocate match Linux.
+//! ([`crate::win`]). Clicks, press-to-stop, and relocate match Linux.
 //! Focus gating stays in [`MacroOverlay::sync`]. Hotkey conflict menus stay on
 //! the egui path.
 //!
@@ -92,7 +92,7 @@ pub struct MacroOverlay {
     /// When false, hide buttons once Sqyre has been the front window.
     show_over_sqyre: bool,
     #[cfg(target_os = "android")]
-    android_host: Option<crate::android_buttons::AndroidButtonHost>,
+    android_host: Option<crate::android::AndroidButtonHost>,
 }
 
 impl Default for MacroOverlay {
@@ -541,9 +541,9 @@ impl MacroOverlay {
         }
         self.queues.pending = Arc::clone(pending);
         #[cfg(target_os = "linux")]
-        let started = crate::linux_host::start(self.queues.clone());
+        let started = crate::linux::start(self.queues.clone());
         #[cfg(target_os = "windows")]
-        let started = crate::win_buttons::start(self.queues.clone());
+        let started = crate::win::start(self.queues.clone());
         match started {
             Ok(host) => {
                 note(&format!(
@@ -617,7 +617,7 @@ impl MacroOverlay {
             return;
         }
         if self.android_host.is_none() {
-            self.android_host = crate::android_buttons::AndroidButtonHost::start(
+            self.android_host = crate::android::AndroidButtonHost::start(
                 Arc::clone(&self.queues.pending_moves),
                 Arc::clone(&self.queues.pending_context),
                 Arc::clone(&self.queues.running_macro),

@@ -30,7 +30,7 @@ The universal invariants live in [`crates/AGENTS.md`](../../../crates/AGENTS.md)
 | `DataEditor` | Owned sub-states (`EditorNav`, `FormDrafts`, `EditorPrompts`, `PreviewState`, `BackgroundJobs`, `MatchCheckTool`); paint/list take `CatalogView` / `CatalogPaint`; `DataEditorCtx` remains the mutable persist/jobs host |
 | `ProgramCatalog` | Read-only views for UI; mutation API stays in persist |
 | `UserSettings` / settings UI | Partitioned structs and smaller settings panels |
-| `x11_buttons` / `win_buttons` / large portal files | Shared OS-neutral modules beside platform files (`cross-platform`) |
+| Overlay `linux/x11/` / `win.rs` / large portal files | Shared OS-neutral modules beside platform files (`cross-platform`) |
 
 Already-extracted app hosts—compose these rather than flattening them back onto `SqyreApp`:
 

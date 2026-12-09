@@ -248,7 +248,7 @@ impl SpecHost for HostState {
 fn create_button(
     state: &mut HostState,
     spec: OverlayButtonSpec,
-) -> Result<(), crate::wayland_buttons::OverlayError> {
+) -> Result<(), crate::linux::wayland::OverlayError> {
     let show = button_should_show(
         &spec.id,
         spec.visibility_gated,
@@ -262,7 +262,7 @@ fn create_button(
             &format!("sqyre-btn-{}", spec.id),
             zwlr_layer_surface_v1::KeyboardInteractivity::None,
         )
-        .map_err(|e| crate::wayland_buttons::OverlayError::Wayland(e.to_string()))?;
+        .map_err(|e| crate::linux::wayland::OverlayError::Wayland(e.to_string()))?;
     if show && spec.input_enabled {
         let _ = state.conn.set_input_full(&surface);
     } else {
@@ -280,7 +280,7 @@ fn create_button(
     if !state.conn.wait_configure(8) {
         layer.destroy();
         surface.destroy();
-        return Err(crate::wayland_buttons::OverlayError::Wayland(
+        return Err(crate::linux::wayland::OverlayError::Wayland(
             "configure timeout".into(),
         ));
     }
@@ -289,7 +289,7 @@ fn create_button(
         .state
         .configure_serial
         .take()
-        .ok_or_else(|| crate::wayland_buttons::OverlayError::Wayland("no serial".into()))?;
+        .ok_or_else(|| crate::linux::wayland::OverlayError::Wayland("no serial".into()))?;
     layer.ack_configure(serial);
     // Closed hub satellites stay created-but-unmapped (warm for the next open).
     // Attaching pixels then hiding via input-only left ghosts on KWin.
@@ -385,7 +385,7 @@ fn pick_output(
     state: &HostState,
     x: i32,
     y: i32,
-) -> Result<OutputGeom, crate::wayland_buttons::OverlayError> {
+) -> Result<OutputGeom, crate::linux::wayland::OverlayError> {
     let cosmic = sqyre_ports::cosmic_desktop_session();
     let pt = sqyre_ports::DesktopRect { x, y, w: 1, h: 1 };
     for o in &state.outputs {
@@ -398,7 +398,7 @@ fn pick_output(
         .outputs
         .first()
         .cloned()
-        .ok_or_else(|| crate::wayland_buttons::OverlayError::Wayland("no output".into()))
+        .ok_or_else(|| crate::linux::wayland::OverlayError::Wayland("no output".into()))
 }
 
 fn apply_gate_visibility(state: &mut HostState) {

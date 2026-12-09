@@ -81,22 +81,18 @@ mod popup_menu;
 pub use hub_fan::{hub_fan_ease, HUB_FAN_ANIM_SECS};
 
 #[cfg(all(feature = "runtime", target_os = "android"))]
-mod android_buttons;
+mod android;
 #[cfg(all(feature = "runtime", any(target_os = "android", test)))]
 mod button_visibility;
 #[cfg(all(feature = "runtime", target_os = "linux"))]
-mod linux_host;
+mod linux;
 #[cfg(all(
     feature = "runtime",
     any(target_os = "linux", target_os = "android", target_os = "windows")
 ))]
 mod raster;
-#[cfg(all(feature = "runtime", target_os = "linux"))]
-mod wayland_buttons;
 #[cfg(all(feature = "runtime", target_os = "windows"))]
-mod win_buttons;
-#[cfg(all(feature = "runtime", target_os = "linux"))]
-mod x11_buttons;
+mod win;
 
 #[cfg(feature = "runtime")]
 pub use context_menu::{
