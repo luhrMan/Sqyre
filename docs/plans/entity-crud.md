@@ -5,6 +5,12 @@ Status: planned. Phase 0 (the Example Map) is done. Scope: `sqyre-domain`,
 `sqyre-ui`, and the macro editor in `sqyre-app`. Behavior: the general map
 [`docs/examples/ui/entities.md`](../examples/ui/entities.md).
 
+Order: Phase 1 here, then Phases 0–2 of
+[`one-field-table.md`](one-field-table.md) (the action field table and its
+walk), then Phase 2 onward here. The field table needs `EntityKind::Macro`
+and `EntityKind::Variant` from step 3. Phase 2 here needs the field walk, so
+following references needs no per-action code.
+
 ## Why
 
 `EntityKind` names every kind of program entity in one place, but what a
@@ -157,27 +163,34 @@ impl Library {
 
 ## Phase 2 — One reference walk
 
+This phase starts after `one-field-table.md` Phase 2. By then every action
+reference is a `FieldKind::Ref(EntityKind)` field in the field table, and
+`Macro`'s reference walk visits those fields with no per-kind arms
+(`one-field-table.md` steps 7, 10 and 14). The YAML Builder's completions
+already read the kind from the table.
+
 6. Add the `RefHolder` trait. The `apply_entity_change` methods on `Macro`,
-   `ProgramCatalog` and `UserSettings` become `follow`.
-7. Macro targets. `Macro::follow` renames Run Macro actions, and clears them
-   on delete. `ProgramCatalog::follow` renames and deletes the overlay buttons
-   named after the macro. `UserSettings::follow` updates the last selected
-   macro. Delete `rename_macro_reference`, `rename_macro_buttons` and
+   `ProgramCatalog` and `UserSettings` become `follow`. `Macro::follow` is
+   the field walk over `Ref` fields.
+7. Macro targets. Run Macro's macro name is a `Ref(EntityKind::Macro)`
+   field, so `Macro::follow` renames and clears it with no Run Macro code.
+   `ProgramCatalog::follow` renames and deletes the overlay buttons named
+   after the macro. `UserSettings::follow` updates the last selected macro.
+   Delete `rename_macro_reference`, `rename_macro_buttons` and
    `delete_macro_buttons`. Example: deleting a macro clears the Run Macro
    actions that call it.
-8. Variant targets. Image Search targets naming `program~item~variant` follow
-   a variant rename and are removed with the variant. Example: deleting a
-   variant removes the targets that name it.
+8. Variant targets. Image Search targets are `Ref` fields that accept an
+   item or a `program~item~variant`. Teach the walk's `Ref` follow the
+   variant form, so the targets follow a variant rename and are removed with
+   the variant. No per-action code. Example: deleting a variant removes the
+   targets that name it.
 9. Move the catalog's own references (atlas members, item masks, now
    `drop_refs_to` inside `delete_entity`) into `ProgramCatalog::follow`, so
    the delete preview needs no special case.
-10. Replace `WireFieldKind::CoordRef` with `Ref(EntityKind)`, and add macro
-    name and item target forms. The YAML Builder's entity completions read
-    the kind from the schema instead of matching key strings. Remove the
-    catch-all arm in the macro walk, so every action names its references.
-    Add a test that builds a macro from the schema, sets every reference field
-    of every action to a target, deletes the target, and checks that each
-    field was cleared. A new reference field the walk misses fails the test.
+10. Add a test that builds a macro from the field table, sets every `Ref`
+    field of every action to a target, deletes the target, and checks that
+    each field was cleared. A new reference field is followed without code,
+    and the test covers it as soon as it is in the table.
 
 ## Phase 3 — The `Library` store
 

@@ -65,7 +65,15 @@ one table (`taxonomy.rs`, `wire_keys.rs`); widgets go through the shared
 in the YAML Builder); the executor's per-kind match is behavior, not
 description.
 
-## Decisions (mine, to confirm)
+## Order
+
+After Phase 1 of [`entity-crud.md`](entity-crud.md), which adds
+`EntityKind::Macro` and `EntityKind::Variant` that `FieldKind::Ref` needs.
+Phases 0–2 here then land before entity-crud Phase 2, which builds its
+reference following on the field walk. Phases 3–5 here do not depend on
+entity-crud and can land at any point after Phase 2.
+
+## Decisions
 
 - **One static field table per `ActionType`** in `sqyre-domain` is the only
   place that says what fields an action has: key, label, kind (with the range
@@ -81,8 +89,9 @@ description.
 - **The editor keeps its hand-written layout.** Mode-dependent sections
   (Wait's Timed vs Continue Key) are real UI. Each field widget takes its
   `&FieldSpec` for its label and range instead of literals.
-- **Labels live in the spec, help stays in `sqyre-ui`.** Help text is UI copy
-  and stays in `help`; the editor looks it up by the field's key.
+- **Labels live in the spec, help stays in `sqyre-ui`** (confirmed
+  2026-12-09). Help text is UI copy and stays in `help`; the editor looks it
+  up by the field's key.
 - **`Bounded` is the only range.** `Bounded::clamp` replaces the six `clamp_*`
   functions. Every number field with a range is a `Bounded`, and the
   `MIN_*`/`MAX_*` action constants become private to `bounded.rs`.
@@ -92,16 +101,6 @@ description.
 - **No behavior change** except the recording fix (step 15) and validate
   messages that now use the spec's label. Each is a rule in an Example Map,
   with its test, in the same commit.
-
-## Open questions
-
-- **Order against `entity-crud.md`.** Its steps 6–10 rewrite the reference
-  walk and add `Ref(EntityKind)` to the wire schema. If Phase 2 here lands
-  first, step 10 shrinks to a spec change and steps 7–8 need no per-action
-  code. Recommended: Phases 1–2 here before entity-crud Phase 2.
-- **Help text in the spec?** Moving help into the domain table would remove
-  the key lookup in step 12, but puts UI copy in `sqyre-domain`. Recommended:
-  keep it in `sqyre-ui`.
 
 ## End state
 
@@ -201,8 +200,7 @@ Built on these:
    functions go.
 10. The reference walk in `entity_refs.rs` follows `Ref` fields; the per-kind
     arms and the catch-all go. A new reference field is followed without
-    code. (This is entity-crud step 10's "every action names its references";
-    see Open questions.)
+    code. Entity-crud Phase 2 builds its `RefHolder::follow` on this walk.
 11. Validate checks fields by kind: `Bounded` range, `Scalar` expression,
     `Output` name, required `Ref` (Complete mode only). Per-kind arms keep
     only cross-field rules. Messages read `"{action label}: {field label} …"`
@@ -216,7 +214,7 @@ Built on these:
     `display.rs` keeps overrides for composite summaries only. The step 1
     snapshot does not change.
 14. The YAML Builder's completions read `FieldKind` instead of matching key
-    strings (shared with entity-crud step 10).
+    strings. Entity-crud step 10's test covers every `Ref` field.
 
 ## Phase 3 — One action edit session
 
