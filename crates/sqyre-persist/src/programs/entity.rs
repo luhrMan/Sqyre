@@ -225,7 +225,6 @@ impl ProgramAtlas {
 }
 
 impl ProgramCatalog {
-    /// Insert or replace `entity` under its name in `program`.
     /// Store a new `T` in `program`, built by `build` from `preferred` (or
     /// "New <Kind>" when blank) made unique with a counter. Returns its name.
     pub fn create_entity<T: ProgramEntity>(
@@ -243,6 +242,7 @@ impl ProgramCatalog {
         Ok(name)
     }
 
+    /// Insert or replace `entity` under its name in `program`.
     pub fn upsert_entity<T: ProgramEntity>(&mut self, program: &str, mut entity: T) -> Result<()> {
         T::validate_name(entity.name().trim())?;
         entity.set_program(program);
