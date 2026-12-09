@@ -89,7 +89,7 @@ pub(crate) struct OverlayShell {
     pub(crate) hidden_for_recording: bool,
     /// Outline windows for live search-area selection rect.
     #[cfg(feature = "native-runtime")]
-    pub(crate) recording_overlay: crate::overlay::recording::RecordingOverlay,
+    pub(crate) recording_overlay: sqyre_overlay::RecordingOverlay,
     /// Gold square flash where automated clicks land (Settings → Macros).
     #[cfg(feature = "native-runtime")]
     pub(crate) click_fx_overlay: crate::overlay::click_fx::ClickFxOverlay,

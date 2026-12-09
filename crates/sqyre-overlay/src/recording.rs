@@ -21,7 +21,7 @@
 //! during recording (GSR-style) so portal captures exclude Sqyre; selection uses the
 //! translucent input cover and a deferred HUD viewport.
 
-use eframe::egui::{self, Vec2};
+use egui::Vec2;
 use sqyre_capture::{SelectionGrab, SelectionOutline};
 use sqyre_hotkeys::ScreenClickBridge;
 use sqyre_ports::{event_log, mark_site, DesktopRect};
@@ -383,7 +383,7 @@ impl RecordingOverlay {
 
     /// Sample Color from a freeze frame when present. `None` → live capture.
     #[cfg(target_os = "linux")]
-    pub(crate) fn sample_frozen_pixel_hex(&self, x: i32, y: i32) -> Option<String> {
+    pub fn sample_frozen_pixel_hex(&self, x: i32, y: i32) -> Option<String> {
         if let Some(snapshot) = self.snapshot.as_ref() {
             return snapshot.sample_hex(x, y);
         }

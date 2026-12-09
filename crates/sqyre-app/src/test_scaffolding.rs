@@ -3,7 +3,7 @@
 use crate::app::run::backends::RunState;
 use crate::app::run::session::RunSession;
 #[cfg(feature = "native-runtime")]
-use crate::overlay::recording::RecordingOverlay;
+use sqyre_overlay::RecordingOverlay;
 use sqyre_ui::action_logs_ui::LogsWindowState;
 use sqyre_ui::add_action::AddActionPicker;
 use sqyre_ui::data_editor::DataEditor;

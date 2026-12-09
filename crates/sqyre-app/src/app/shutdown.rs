@@ -88,7 +88,7 @@ impl Drop for SqyreApp {
             sqyre_ports::mark_site("app:drop:after_macro_overlay");
 
             let t = web_time::Instant::now();
-            self.overlay.recording_overlay = overlay::recording::RecordingOverlay::new();
+            self.overlay.recording_overlay = sqyre_overlay::RecordingOverlay::new();
             sqyre_ports::cap_log(
                 "APP",
                 "drop",

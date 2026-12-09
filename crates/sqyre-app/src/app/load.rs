@@ -273,7 +273,7 @@ impl SqyreApp {
             overlay: OverlayShell {
                 hidden_for_recording: false,
                 #[cfg(feature = "native-runtime")]
-                recording_overlay: crate::overlay::recording::RecordingOverlay::new(),
+                recording_overlay: sqyre_overlay::RecordingOverlay::new(),
                 #[cfg(feature = "native-runtime")]
                 click_fx_overlay: crate::overlay::click_fx::ClickFxOverlay::new(),
                 #[cfg(all(target_os = "android", feature = "native-runtime"))]
