@@ -210,37 +210,6 @@ pub fn segments(text: &str) -> Vec<Segment> {
     segs
 }
 
-/// Whether `text` references `name` (case-insensitive; whitespace inside braces OK).
-pub fn references(text: &str, name: &str) -> bool {
-    if text.is_empty() || name.is_empty() {
-        return false;
-    }
-    let want = name.trim();
-    find_all_refs(text)
-        .iter()
-        .any(|m| m.name.trim().eq_ignore_ascii_case(want))
-}
-
-/// Replaces `{old}` with `{new_name}`.
-pub fn rename(s: &str, old_name: &str, new_name: &str) -> String {
-    if s.is_empty() {
-        return s.to_string();
-    }
-    let want = old_name.trim();
-    let segs = segments(s);
-    let mut out = String::with_capacity(s.len());
-    for seg in segs {
-        if !seg.is_ref || !seg.name.trim().eq_ignore_ascii_case(want) {
-            out.push_str(&seg.text);
-            continue;
-        }
-        out.push('{');
-        out.push_str(new_name);
-        out.push('}');
-    }
-    out
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -271,14 +240,6 @@ mod tests {
     }
 
     #[test]
-    fn references_case_insensitive() {
-        assert!(references("{Delay}", "delay"));
-        assert!(references(" {Delay} ", "delay"));
-        assert!(!references("{other}", "delay"));
-        assert!(!references("${Delay}", "delay"));
-    }
-
-    #[test]
     fn bare_braces_ignore_non_identifiers() {
         assert!(!contains("json {\"a\":1}"));
         assert!(!contains("fmt {0}"));
@@ -294,12 +255,6 @@ mod tests {
         assert_eq!(names("mix {{foo}} and {bar}"), vec!["bar".to_string()]);
         assert_eq!(unescape_plain("{{foo}}"), "{foo}");
         assert_eq!(unescape_plain("a{{c}}d"), "a{c}d");
-    }
-
-    #[test]
-    fn rename_rewrites_brace_refs() {
-        assert_eq!(rename("x={Old} y={Old}", "old", "new"), "x={new} y={new}");
-        assert_eq!(rename("x=${Old}", "old", "new"), "x=${Old}");
     }
 
     #[test]
@@ -351,24 +306,8 @@ mod tests {
             let text = format!("{prefix}{{{name}}}{suffix}");
             let joined: String = segments(&text).into_iter().map(|s| s.text).collect();
             prop_assert!(contains(&text));
-            prop_assert!(references(&text, &name));
+            prop_assert_eq!(names(&text), vec![name.clone()]);
             prop_assert_eq!(joined, text);
-        }
-
-        #[test]
-        fn rename_roundtrip(
-            name in arb_var_name(),
-            new_name in arb_var_name(),
-        ) {
-            prop_assume!(name != new_name);
-            let text = format!("x={{{name}}} y");
-            let renamed = rename(&text, &name, &new_name);
-            let new_ref = format!("{{{new_name}}}");
-            let old_ref = format!("{{{name}}}");
-            prop_assert!(renamed.contains(&new_ref));
-            prop_assert!(!renamed.contains(&old_ref));
-            let back = rename(&renamed, &new_name, &name);
-            prop_assert_eq!(back, text);
         }
 
         #[test]
@@ -390,8 +329,6 @@ mod tests {
                 })
                 .collect();
             prop_assert_eq!(expanded, format!("{prefix}{value}{suffix}"));
-            let renamed = rename(&text, &name, "other_name");
-            prop_assert_eq!(renamed, format!("{prefix}{{other_name}}{suffix}"));
         }
 
         #[test]
