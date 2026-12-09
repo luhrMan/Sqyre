@@ -21,6 +21,7 @@ Floating overlay buttons behave the same on X11, Wayland layer-shell, and Window
 
 ### Placement and paint
 
+- In relocate mode a drag keeps the point the button was grabbed by under the pointer, on every host. Releasing saves the new position only when the button moved. Cancelling the drag (leaving relocate mode, or the button going away) puts it back where the drag started.
 - A button being dragged keeps its live position when new specs arrive; removing it cancels the drag and its tooltip.
 - Every paint change (including only a Windows border width or hover tint) repaints the button.
 
@@ -86,6 +87,12 @@ Floating overlay buttons behave the same on X11, Wayland layer-shell, and Window
 
 ### Placement and paint
 
+- the one where a relocate drag moves → the button follows with the grab point under the pointer  
+  `Test: crates/sqyre-overlay/src/host_core.rs::relocate_drag_keeps_the_grab_point_under_the_pointer`
+- the one where a relocate press is released without moving, then a drag is released after moving → only the moved one is saved  
+  `Test: crates/sqyre-overlay/src/host_core.rs::relocate_drag_commit_queues_only_a_real_move`
+- the one where a relocate drag is cancelled → the button returns to where the drag started and nothing is saved  
+  `Test: crates/sqyre-overlay/src/host_core.rs::relocate_drag_cancel_restores_the_start`
 - the one where a button is being dragged when specs arrive → it keeps its live position, and removing it cancels the drag and its tooltip  
   `Test: crates/sqyre-overlay/src/host_core.rs::a_dragged_button_keeps_its_place_until_removed`
 - the one where only a Windows button's border width or hover tint changes → it repaints  

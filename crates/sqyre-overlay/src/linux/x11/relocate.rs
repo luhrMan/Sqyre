@@ -2,13 +2,9 @@
 
 use super::*;
 
+/// The shared [`RelocateDrag`] plus X11-only coalescing state.
 pub(super) struct DragState {
-    pub(super) id: String,
-    /// Pointer offset from button top-left in root coordinates.
-    pub(super) grab_dx: i32,
-    pub(super) grab_dy: i32,
-    pub(super) start_x: i32,
-    pub(super) start_y: i32,
+    pub(super) drag: RelocateDrag,
     /// Motion events handled while relocating (diag / coalesce).
     pub(super) motion_n: u32,
     /// Last face Configure position (coalesced visual follow).
@@ -19,6 +15,12 @@ pub(super) struct DragState {
     /// After press we XUngrabPointer and poll — MotionNotify may stop once the
     /// pointer leaves the parked hit (required to avoid in-game grab freeze).
     pub(super) poll_track: bool,
+}
+
+impl DragState {
+    pub(super) fn id(&self) -> &str {
+        self.drag.id()
+    }
 }
 
 /// Full-desktop transparent InputOutput cover whose ShapeInput is only the button
@@ -105,60 +107,48 @@ pub(super) fn set_relocate_mode(state: &mut HostState, enabled: bool) {
 }
 
 pub(super) fn cancel_drag(state: &mut HostState) {
-    let Some(drag) = state.drag.take() else {
+    let Some(ds) = state.drag.take() else {
         return;
     };
+    let id = ds.id().to_string();
     note(&format!(
-        "overlay-x11: relocate-cancel id={} motions={} face_cfg={}",
-        drag.id, drag.motion_n, drag.face_cfg_n
+        "overlay-x11: relocate-cancel id={id} motions={} face_cfg={}",
+        ds.motion_n, ds.face_cfg_n
     ));
-    mark_site(&format!("overlay-x11:relocate-cancel:{}", drag.id));
-    if let Some(btn) = state.core.buttons.get_mut(&drag.id) {
-        btn.spec.face.x = drag.start_x;
-        btn.spec.face.y = drag.start_y;
-        let (hit, face, w, h, radius, input_enabled) = (
-            btn.hit,
-            btn.win,
-            btn.spec.face.w,
-            btn.spec.face.h,
-            btn.spec.face.corner_radius,
-            btn.spec.input_enabled,
-        );
-        // SAFETY: HostState display invariant; face+hit are this button's.
-        unsafe {
-            x_move_resize(
-                state.display.as_ptr(),
-                face,
-                drag.start_x,
-                drag.start_y,
-                w,
-                h,
-            );
-            x_move_resize(
-                state.display.as_ptr(),
-                hit,
-                drag.start_x,
-                drag.start_y,
-                w,
-                h,
-            );
-        }
-        sync_hit_input(state, hit, w, h, radius, input_enabled);
-        // SAFETY: HostState display invariant: `state.display.as_ptr()` is open on this thread.
-        unsafe {
-            x_flush(state.display.as_ptr());
-        }
+    mark_site(&format!("overlay-x11:relocate-cancel:{id}"));
+    if ds.drag.cancel(&mut state.core).is_some() {
+        place_button_windows(state, &id);
     }
 }
 
 pub(super) fn commit_drag(state: &mut HostState) {
-    let Some(drag) = state.drag.take() else {
+    let Some(ds) = state.drag.take() else {
         return;
     };
-    let Some(btn) = state.core.buttons.get(&drag.id) else {
+    let id = ds.id().to_string();
+    // Face already tracks the pointer (coalesced); park hit and restore ShapeInput.
+    place_button_windows(state, &id);
+    match ds.drag.commit(&state.core) {
+        None => note(&format!(
+            "overlay-x11: relocate-noop id={id} motions={} face_cfg={}",
+            ds.motion_n, ds.face_cfg_n
+        )),
+        Some(mv) => {
+            mark_site(&format!("overlay-x11:move:{}", mv.id));
+            note(&format!(
+                "overlay-x11: relocate id={} -> {},{} motions={} face_cfg={} (coalesced-face)",
+                mv.id, mv.x, mv.y, ds.motion_n, ds.face_cfg_n
+            ));
+        }
+    }
+}
+
+/// Move a button's face and hit to its spec position and restore hit input.
+fn place_button_windows(state: &mut HostState, id: &str) {
+    let Some(btn) = state.core.buttons.get(id) else {
         return;
     };
-    let (nx, ny, hit, face, w, h, radius, input_enabled) = (
+    let (x, y, hit, face, w, h, radius, input_enabled) = (
         btn.spec.face.x,
         btn.spec.face.y,
         btn.hit,
@@ -168,44 +158,15 @@ pub(super) fn commit_drag(state: &mut HostState) {
         btn.spec.face.corner_radius,
         btn.spec.input_enabled,
     );
-    if nx == drag.start_x && ny == drag.start_y {
-        // Click without move — park hit (may still be at start) and restore shape.
-        // SAFETY: HostState display invariant; hit is this button's.
-        unsafe {
-            x_move_resize(state.display.as_ptr(), hit, nx, ny, w, h);
-        }
-        sync_hit_input(state, hit, w, h, radius, input_enabled);
-        // SAFETY: HostState display invariant: `state.display.as_ptr()` is open on this thread.
-        unsafe {
-            x_flush(state.display.as_ptr());
-        }
-        note(&format!(
-            "overlay-x11: relocate-noop id={} motions={} face_cfg={}",
-            drag.id, drag.motion_n, drag.face_cfg_n
-        ));
-        return;
-    }
-    // Face already tracks the pointer (coalesced); park hit and restore ShapeInput.
     // SAFETY: HostState display invariant; face+hit are this button's.
     unsafe {
-        x_move_resize(state.display.as_ptr(), face, nx, ny, w, h);
-        x_move_resize(state.display.as_ptr(), hit, nx, ny, w, h);
-        x_flush(state.display.as_ptr());
+        x_move_resize(state.display.as_ptr(), face, x, y, w, h);
+        x_move_resize(state.display.as_ptr(), hit, x, y, w, h);
     }
     sync_hit_input(state, hit, w, h, radius, input_enabled);
-    let mv = OverlayButtonMove {
-        id: drag.id.clone(),
-        x: nx,
-        y: ny,
-    };
-    mark_site(&format!("overlay-x11:move:{}", mv.id));
-    note(&format!(
-        "overlay-x11: relocate id={} -> {},{} motions={} face_cfg={} (coalesced-face)",
-        mv.id, mv.x, mv.y, drag.motion_n, drag.face_cfg_n
-    ));
-    state.core.queues.pending_moves.lock().push(mv);
-    if let Some(ctx) = &state.core.wake {
-        ctx.request_repaint();
+    // SAFETY: HostState display invariant.
+    unsafe {
+        x_flush(state.display.as_ptr());
     }
 }
 
@@ -214,20 +175,13 @@ pub(super) fn commit_drag(state: &mut HostState) {
 ///
 /// Motion/release still arrive on the parked hit via X11's implicit ButtonPress grab.
 pub(super) fn relocate_drag_to(state: &mut HostState, root_x: i32, root_y: i32) {
-    let Some(drag) = state.drag.as_ref() else {
+    let Some(ds) = state.drag.as_ref() else {
         return;
     };
-    let nx = root_x - drag.grab_dx;
-    let ny = root_y - drag.grab_dy;
-    let id = drag.id.clone();
-    let Some(btn) = state.core.buttons.get_mut(&id) else {
+    let id = ds.id().to_string();
+    let Some((nx, ny)) = ds.drag.move_to(&mut state.core, root_x, root_y) else {
         return;
     };
-    if btn.spec.face.x == nx && btn.spec.face.y == ny {
-        return;
-    }
-    btn.spec.face.x = nx;
-    btn.spec.face.y = ny;
     let motion_n = state
         .drag
         .as_mut()
@@ -253,7 +207,7 @@ pub(super) fn flush_relocate_visual(state: &mut HostState) {
     let Some(drag) = state.drag.as_ref() else {
         return;
     };
-    let id = drag.id.clone();
+    let id = drag.id().to_string();
     let Some(btn) = state.core.buttons.get(&id) else {
         return;
     };
@@ -365,9 +319,10 @@ pub(super) fn begin_relocate_drag(
     via: &str,
 ) {
     hide_tip(state);
-    let Some(btn) = state.core.buttons.get(id) else {
+    let Some(drag) = RelocateDrag::begin(&state.core, id, root_x, root_y) else {
         return;
     };
+    let btn = &state.core.buttons[id];
     let (bx, by, bhit) = (btn.spec.face.x, btn.spec.face.y, btn.hit);
     // Implicit ButtonPress grab over a fullscreen XWayland game freezes that
     // client until the pointer leaves. Ungrab if we had one; no-op for poll-hit.
@@ -392,11 +347,7 @@ pub(super) fn begin_relocate_drag(
     ));
     mark_site(&format!("overlay-x11:relocate-press:{id}"));
     state.drag = Some(DragState {
-        id: id.to_string(),
-        grab_dx: root_x - bx,
-        grab_dy: root_y - by,
-        start_x: bx,
-        start_y: by,
+        drag,
         motion_n: 0,
         face_x: bx,
         face_y: by,

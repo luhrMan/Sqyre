@@ -1,7 +1,7 @@
 //! Native Wayland layer-shell overlay buttons on a dedicated event thread.
 
-use crate::host_common::{HostQueues, HotkeyChooserSpec, OverlayButtonMove, OverlayButtonSpec};
-use crate::host_core::HostCore;
+use crate::host_common::{HostQueues, HotkeyChooserSpec, OverlayButtonSpec};
+use crate::host_core::{HostCore, RelocateDrag};
 use crate::host_handle::{ack_omit_hook, HostBackend, HostCmd, HostHandle, HostStartError};
 use crate::raster::{self, ButtonPaint};
 use sqyre_capture::{attach_argb_pixels, output_desktop_rect, LayerShellConn, OutputGeom};
@@ -69,8 +69,7 @@ struct HostState {
     tip: Option<TipSurface>,
     chooser: Option<ChooserSurface>,
     relocate_keep_above: bool,
-    drag_id: Option<String>,
-    drag_off: (i32, i32),
+    drag: Option<RelocateDrag>,
     last_ptr: (i32, i32),
     outputs: Vec<OutputGeom>,
 }

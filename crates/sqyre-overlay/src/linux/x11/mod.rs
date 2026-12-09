@@ -30,10 +30,10 @@
 //! the same invariant at the call boundary (see `x11_focus` for the same style).
 
 use crate::host_common::{
-    spec_contains, spec_contains_rounded, HostQueues, HotkeyChooserSpec, OverlayButtonMove,
-    OverlayButtonSpec, SpecDelta, TipRefreshInput,
+    spec_contains, spec_contains_rounded, HostQueues, HotkeyChooserSpec, OverlayButtonSpec,
+    SpecDelta, TipRefreshInput,
 };
-use crate::host_core::{HostCore, Live};
+use crate::host_core::{HostCore, Live, RelocateDrag};
 use crate::host_handle::{ack_omit_hook, HostBackend, HostCmd, HostHandle, HostStartError};
 use crate::raster::{self, tip_corner_px, ButtonPaint, TIP_BG_RGB, TIP_CORNER_PX};
 use sqyre_capture::linux::x11::display::XDisplay;
@@ -295,7 +295,7 @@ impl crate::host_core::SpecHost for HostState {
     }
 
     fn update(&mut self, id: &str, delta: SpecDelta) {
-        let dragging = self.drag.as_ref().is_some_and(|d| d.id == id);
+        let dragging = self.drag.as_ref().is_some_and(|d| d.id() == id);
         let Some(live) = self.core.buttons.get(id) else {
             return;
         };
@@ -368,7 +368,7 @@ impl crate::host_core::SpecHost for HostState {
     }
 
     fn drag_id(&self) -> Option<&str> {
-        self.drag.as_ref().map(|d| d.id.as_str())
+        self.drag.as_ref().map(|d| d.id())
     }
 
     fn cancel_drag(&mut self) {

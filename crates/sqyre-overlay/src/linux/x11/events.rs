@@ -35,7 +35,7 @@ pub(super) fn drain_x_events(state: &mut HostState) -> bool {
                 state
                     .core
                     .buttons
-                    .get(&d.id)
+                    .get(d.id())
                     .is_some_and(|b| b.win == win || b.hit == win)
             }) {
                 continue;

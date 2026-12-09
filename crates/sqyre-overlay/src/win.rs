@@ -6,12 +6,12 @@
 //! with `WDA_EXCLUDEFROMCAPTURE` until the hide lands).
 
 use crate::host_common::{
-    layered_update, point_in_rounded_rect, HostQueues, OverlayButtonMove, OverlayButtonSpec,
-    SpecDelta, TipRefreshInput,
+    layered_update, point_in_rounded_rect, HostQueues, OverlayButtonSpec, SpecDelta,
+    TipRefreshInput,
 };
 use crate::host_core::{
     apply_hosted_visibility, apply_hub_fan_cmd, press_button, reconcile_specs, release_button,
-    tick_hub_fan, HostCore, HubFanHost, Live, SpecHost,
+    tick_hub_fan, HostCore, HubFanHost, Live, RelocateDrag, SpecHost,
 };
 use crate::host_handle::{HostBackend, HostCmd, HostHandle, HostStartError};
 use crate::popup_menu::{MenuEvent, MenuPurpose, MenuResult, PopupMenu};
@@ -114,19 +114,13 @@ struct ContextMenuWindow {
     mapped: bool,
 }
 
-struct Drag {
-    id: String,
-    grab_x: i32,
-    grab_y: i32,
-}
-
 struct HostState {
     /// Buttons, shared queues, fan, and relocate / capture-omit flags.
     core: HostCore<WinButton>,
     tip: Option<TipWindow>,
     context: Option<ContextMenuWindow>,
     hwnds: Arc<Mutex<Vec<ShareHwnd>>>,
-    drag: Option<Drag>,
+    drag: Option<RelocateDrag>,
     arrow: HCURSOR,
     size_all: HCURSOR,
     module: HINSTANCE,
@@ -171,10 +165,10 @@ fn host_loop(
             match cmd_rx.try_recv() {
                 Ok(HostCmd::SetButtons(specs)) => reconcile_specs(&mut state, specs),
                 Ok(HostCmd::SetRelocateMode(enabled)) => {
-                    state.core.relocate = enabled;
                     if !enabled {
-                        state.drag = None;
+                        state.cancel_drag();
                     }
+                    state.core.relocate = enabled;
                     hide_tip(&mut state);
                     apply_visibility(&mut state);
                 }
@@ -306,7 +300,7 @@ impl SpecHost for HostState {
     }
 
     fn update(&mut self, id: &str, delta: SpecDelta) {
-        let dragging = self.drag.as_ref().is_some_and(|d| d.id == id);
+        let dragging = self.drag.as_ref().is_some_and(|d| d.id() == id);
         let Some(live) = self.core.buttons.get_mut(id) else {
             return;
         };
@@ -331,11 +325,17 @@ impl SpecHost for HostState {
     }
 
     fn drag_id(&self) -> Option<&str> {
-        self.drag.as_ref().map(|d| d.id.as_str())
+        self.drag.as_ref().map(RelocateDrag::id)
     }
 
     fn cancel_drag(&mut self) {
-        self.drag = None;
+        let Some(drag) = self.drag.take() else {
+            return;
+        };
+        let id = drag.id().to_string();
+        if drag.cancel(&mut self.core).is_some() {
+            reblit_button(self, &id);
+        }
     }
 
     fn tip_view(&self) -> Option<TipRefreshInput<'_>> {
@@ -726,11 +726,9 @@ fn on_button_down(state: &mut HostState, id: &str, client_x: i32, client_y: i32)
         }
     }
     if state.core.relocate {
-        state.drag = Some(Drag {
-            id: id.to_string(),
-            grab_x: client_x,
-            grab_y: client_y,
-        });
+        let face = state.core.buttons.get(id).map(|b| b.spec.face);
+        state.drag =
+            face.and_then(|f| RelocateDrag::begin(&state.core, id, f.x + client_x, f.y + client_y));
         hide_tip(state);
         return;
     }
@@ -741,27 +739,31 @@ fn on_drag_move(state: &mut HostState) {
     let Some(drag) = state.drag.as_ref() else {
         return;
     };
-    let id = drag.id.clone();
-    let (grab_x, grab_y) = (drag.grab_x, drag.grab_y);
     let mut pt = POINT::default();
     // SAFETY: `pt` is a valid out-param for the cursor position.
     if unsafe { GetCursorPos(&mut pt) }.is_err() {
         return;
     }
-    let x = pt.x - grab_x;
-    let y = pt.y - grab_y;
-    let Some(btn) = state.core.buttons.get_mut(&id) else {
+    if drag.move_to(&mut state.core, pt.x, pt.y).is_some() {
+        let id = drag.id().to_string();
+        reblit_button(state, &id);
+    }
+}
+
+/// Re-place a layered button at its spec position from cached pixels.
+fn reblit_button(state: &HostState, id: &str) {
+    let Some(btn) = state.core.buttons.get(id) else {
         return;
     };
-    btn.spec.face.x = x;
-    btn.spec.face.y = y;
-    let (hwnd, w, h, bgra) = (
+    let face = btn.spec.face;
+    blit_layered(
         btn.hwnd,
-        btn.spec.face.w.max(1),
-        btn.spec.face.h.max(1),
-        btn.bgra.clone(),
+        face.x,
+        face.y,
+        face.w.max(1),
+        face.h.max(1),
+        &btn.bgra,
     );
-    blit_layered(hwnd, x, y, w, h, &bgra);
 }
 
 fn on_button_up(state: &mut HostState) {
@@ -782,22 +784,7 @@ fn on_button_up(state: &mut HostState) {
         release_button(state, over.as_deref());
         return;
     };
-    let Some(btn) = state.core.buttons.get(&drag.id) else {
-        return;
-    };
-    state
-        .core
-        .queues
-        .pending_moves
-        .lock()
-        .push(OverlayButtonMove {
-            id: drag.id,
-            x: btn.spec.face.x,
-            y: btn.spec.face.y,
-        });
-    if let Some(ctx) = &state.core.wake {
-        ctx.request_repaint();
-    }
+    drag.commit(&state.core);
 }
 
 fn on_hover(state: &mut HostState, id: &str, hovered: bool) {

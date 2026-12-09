@@ -5,7 +5,7 @@ use crate::host_common::{button_should_show, SpecDelta, TipRefreshInput};
 use crate::host_core::{
     apply_hosted_visibility, apply_hub_fan_cmd, button_at, deliver_menu_result, hub_fan_press_at,
     press_button, reconcile_specs, release_button, tick_hub_fan, HostCore, HubFanHost, Live,
-    SpecHost,
+    RelocateDrag, SpecHost,
 };
 use crate::hub_fan::HUB_FAN_TICK_MS;
 use crate::popup_menu::{MenuEvent, MenuPurpose, MenuResult, PopupMenu};
@@ -45,8 +45,7 @@ pub(super) fn host_loop(cmd_rx: Receiver<HostCmd>, queues: HostQueues, stop: Arc
         tip: None,
         chooser: None,
         relocate_keep_above: false,
-        drag_id: None,
-        drag_off: (0, 0),
+        drag: None,
         last_ptr: (0, 0),
         outputs,
     };
@@ -97,10 +96,10 @@ fn handle_cmd(state: &mut HostState, cmd: HostCmd) {
     match cmd {
         HostCmd::SetButtons(specs) => reconcile_specs(state, specs),
         HostCmd::SetRelocateMode(on) => {
-            state.core.relocate = on;
             if !on {
-                state.drag_id = None;
+                state.cancel_drag();
             }
+            state.core.relocate = on;
         }
         HostCmd::SetRelocateKeepAbove(on) => {
             state.relocate_keep_above = on;
@@ -177,8 +176,8 @@ impl HubFanHost for HostState {
         if self.tip.as_ref().is_some_and(|t| t.for_id == id) {
             hide_tip(self);
         }
-        if self.drag_id.as_deref() == Some(id) {
-            self.drag_id = None;
+        if self.drag.as_ref().is_some_and(|d| d.id() == id) {
+            self.drag = None;
         }
         if let Some(b) = self.core.buttons.get(id) {
             let _ = self.conn.set_input_empty(&b.surface);
@@ -216,11 +215,17 @@ impl SpecHost for HostState {
     }
 
     fn drag_id(&self) -> Option<&str> {
-        self.drag_id.as_deref()
+        self.drag.as_ref().map(RelocateDrag::id)
     }
 
     fn cancel_drag(&mut self) {
-        self.drag_id = None;
+        let Some(drag) = self.drag.take() else {
+            return;
+        };
+        let id = drag.id().to_string();
+        if drag.cancel(&mut self.core).is_some() {
+            reposition_button(self, &id);
+        }
     }
 
     fn tip_view(&self) -> Option<TipRefreshInput<'_>> {
@@ -440,13 +445,9 @@ fn drain_pointer(state: &mut HostState) {
     };
     state.last_ptr = (px, py);
 
-    if let Some(id) = state.drag_id.clone() {
-        if state.core.relocate {
-            let (ox, oy) = state.drag_off;
-            if let Some(btn) = state.core.buttons.get_mut(&id) {
-                btn.spec.face.x = px - ox;
-                btn.spec.face.y = py - oy;
-            }
+    if let Some(drag) = state.drag.as_ref().filter(|_| state.core.relocate) {
+        if drag.move_to(&mut state.core, px, py).is_some() {
+            let id = drag.id().to_string();
             reposition_button(state, &id);
         }
     }
@@ -495,30 +496,15 @@ fn process_grab_clicks(state: &mut HostState) {
             apply_menu_event(state, event);
         } else if state.core.relocate {
             if let Some(id) = button_at(&state.core, px, py) {
-                if let Some(btn) = state.core.buttons.get(&id) {
-                    state.drag_off = (px - btn.spec.face.x, py - btn.spec.face.y);
-                    state.drag_id = Some(id);
-                }
+                state.drag = RelocateDrag::begin(&state.core, &id, px, py);
             }
         } else if let Some(id) = button_at(&state.core, px, py) {
             press_button(state, &id);
         }
     }
     if g.left_releases > 0 {
-        if let Some(id) = state.drag_id.take() {
-            if let Some(btn) = state.core.buttons.get(&id) {
-                state
-                    .core
-                    .queues
-                    .pending_moves
-                    .lock()
-                    .push(OverlayButtonMove {
-                        id: id.clone(),
-                        x: btn.spec.face.x,
-                        y: btn.spec.face.y,
-                    });
-                wake(state);
-            }
+        if let Some(drag) = state.drag.take() {
+            drag.commit(&state.core);
         }
         if state.core.press.armed_id().is_some() {
             let over = button_at(&state.core, px, py);
@@ -550,12 +536,6 @@ fn update_hover(state: &mut HostState, over: Option<&str>) {
         } else if state.tip.as_ref().is_some_and(|t| t.for_id == id) {
             hide_tip(state);
         }
-    }
-}
-
-fn wake(state: &HostState) {
-    if let Some(ctx) = &state.core.wake {
-        ctx.request_repaint();
     }
 }
 

@@ -54,7 +54,7 @@ pub(super) fn set_click_through(state: &mut HostState, click_through: bool) {
     }
     // Mid-relocate drag keeps an empty hit at the grab start; never re-arm it
     // here (transparent hub faces used to regain a disk and freeze the drag).
-    let drag_id = state.drag.as_ref().map(|d| d.id.clone());
+    let drag_id = state.drag.as_ref().map(|d| d.id().to_string());
     let ids: Vec<String> = state.core.buttons.keys().cloned().collect();
     for id in ids {
         if drag_id.as_deref() == Some(id.as_str()) {

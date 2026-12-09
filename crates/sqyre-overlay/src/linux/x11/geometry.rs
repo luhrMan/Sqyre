@@ -66,7 +66,7 @@ impl HubFanHost for HostState {
             }
             return;
         }
-        if self.drag.as_ref().is_some_and(|d| d.id == id) {
+        if self.drag.as_ref().is_some_and(|d| d.id() == id) {
             cancel_drag(self);
         }
         if self.tip.as_ref().is_some_and(|t| t.for_id == id) {

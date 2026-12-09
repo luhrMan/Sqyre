@@ -7,7 +7,8 @@
 
 use crate::host_common::{
     button_should_show, prepare_hub_satellite_spec, spec_delta, tip_refresh_decision,
-    GateVisibilityCtx, HostQueues, OverlayButtonSpec, SpecDelta, TipButtonView, TipRefreshInput,
+    GateVisibilityCtx, HostQueues, OverlayButtonMove, OverlayButtonSpec, SpecDelta, TipButtonView,
+    TipRefreshInput,
 };
 use crate::host_press::{
     is_hub_face_token, overlay_press_kind, should_coalesce_hub_click, OverlayPressKind,
@@ -377,6 +378,79 @@ pub(crate) fn poll_hub_fan_dismiss<H: HubFanHost>(
         return false;
     }
     pos.is_some_and(|(x, y)| hub_fan_press_at(host, x, y))
+}
+
+/// A relocate-mode drag of one button, shared by every OS host.
+///
+/// The host feeds it root-space pointer positions; it keeps the core spec in
+/// step (so the grab point stays under the pointer) and tells the host where to
+/// put its windows. Releasing queues an [`OverlayButtonMove`] for the app only
+/// when the button actually moved; cancelling puts it back where it started.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct RelocateDrag {
+    id: String,
+    /// Pointer offset from the button's top-left corner.
+    grab: (i32, i32),
+    /// Face position when the drag began.
+    start: (i32, i32),
+}
+
+impl RelocateDrag {
+    /// Start dragging `id` with the pointer at root `(px, py)`; `None` when the
+    /// button is not hosted.
+    pub fn begin<B>(core: &HostCore<B>, id: &str, px: i32, py: i32) -> Option<Self> {
+        let face = &core.buttons.get(id)?.spec.face;
+        Some(Self {
+            id: id.to_string(),
+            grab: (px - face.x, py - face.y),
+            start: (face.x, face.y),
+        })
+    }
+
+    pub fn id(&self) -> &str {
+        &self.id
+    }
+
+    /// Follow the pointer at root `(px, py)`: update the core spec and return
+    /// the new face position, or `None` when it did not change (or the button
+    /// is gone).
+    pub fn move_to<B>(&self, core: &mut HostCore<B>, px: i32, py: i32) -> Option<(i32, i32)> {
+        let face = &mut core.buttons.get_mut(&self.id)?.spec.face;
+        let to = (px - self.grab.0, py - self.grab.1);
+        if (face.x, face.y) == to {
+            return None;
+        }
+        (face.x, face.y) = to;
+        Some(to)
+    }
+
+    /// End the drag. When the button moved, queue the move for the app, wake
+    /// egui, and return it; `None` for a click without movement (or a button
+    /// removed mid-drag).
+    pub fn commit<B>(self, core: &HostCore<B>) -> Option<OverlayButtonMove> {
+        let face = &core.buttons.get(&self.id)?.spec.face;
+        if (face.x, face.y) == self.start {
+            return None;
+        }
+        let mv = OverlayButtonMove {
+            id: self.id,
+            x: face.x,
+            y: face.y,
+        };
+        core.queues.pending_moves.lock().push(mv.clone());
+        if let Some(ctx) = &core.wake {
+            ctx.request_repaint();
+        }
+        Some(mv)
+    }
+
+    /// Abandon the drag: put the core spec back at the start position and
+    /// return it so the host can move its windows there.
+    pub fn cancel<B>(self, core: &mut HostCore<B>) -> Option<(i32, i32)> {
+        let face = &mut core.buttons.get_mut(&self.id)?.spec.face;
+        (face.x, face.y) = self.start;
+        Some(self.start)
+    }
 }
 
 /// Hand a closed menu's outcome to the app and wake egui.
@@ -872,5 +946,53 @@ pub(crate) mod tests {
         reconcile_specs(&mut host, Vec::new());
         assert!(host.drag.is_none() && host.tip.is_none());
         assert_eq!(host.destroyed, vec!["b".to_string()]);
+    }
+
+    fn drag_core() -> HostCore<()> {
+        let mut core = HostCore::new(HostQueues::new());
+        core.buttons
+            .insert("b".into(), Live::new(spec("b", 100, 50, 40), ()));
+        core
+    }
+
+    #[test]
+    fn relocate_drag_keeps_the_grab_point_under_the_pointer() {
+        let mut core = drag_core();
+        let drag = RelocateDrag::begin(&core, "b", 110, 60).expect("hosted");
+        assert_eq!(drag.id(), "b");
+        assert_eq!(drag.move_to(&mut core, 210, 160), Some((200, 150)));
+        assert_eq!(drag.move_to(&mut core, 210, 160), None, "no change");
+        let face = core.buttons["b"].spec.face;
+        assert_eq!((face.x, face.y), (200, 150));
+        assert!(RelocateDrag::begin(&core, "missing", 0, 0).is_none());
+    }
+
+    #[test]
+    fn relocate_drag_commit_queues_only_a_real_move() {
+        let mut core = drag_core();
+        let click = RelocateDrag::begin(&core, "b", 110, 60).unwrap();
+        assert_eq!(click.commit(&core), None);
+        assert!(core.queues.pending_moves.lock().is_empty());
+
+        let drag = RelocateDrag::begin(&core, "b", 110, 60).unwrap();
+        drag.move_to(&mut core, 120, 60);
+        let mv = OverlayButtonMove {
+            id: "b".into(),
+            x: 110,
+            y: 50,
+        };
+        assert_eq!(drag.commit(&core), Some(mv.clone()));
+        assert_eq!(*core.queues.pending_moves.lock(), vec![mv]);
+    }
+
+    #[test]
+    fn relocate_drag_cancel_restores_the_start() {
+        let mut core = drag_core();
+        let drag = RelocateDrag::begin(&core, "b", 110, 60).unwrap();
+        drag.move_to(&mut core, 300, 300);
+        assert_eq!(drag.cancel(&mut core), Some((100, 50)));
+        let face = core.buttons["b"].spec.face;
+        assert_eq!((face.x, face.y), (100, 50));
+        assert!(core.queues.pending_moves.lock().is_empty());
     }
 }

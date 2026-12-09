@@ -145,7 +145,7 @@ pub(super) fn apply_running_busy(state: &mut HostState, running: Option<&str>) {
         // union is still applied to order blit-then-shrink correctly.
         flipped = true;
         // Keep mid-drag hit empty (parked at grab start) until commit/cancel.
-        if state.drag.as_ref().is_some_and(|d| d.id == id) {
+        if state.drag.as_ref().is_some_and(|d| d.id() == id) {
             continue;
         }
         let (hit, w, h, radius, press_stops, input_enabled) = (
