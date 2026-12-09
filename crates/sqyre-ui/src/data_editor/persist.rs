@@ -997,6 +997,51 @@ mod tests {
     }
 
     #[test]
+    fn delete_confirm_lists_what_the_delete_clears() {
+        let mut cat = catalog_with_program();
+        cat.upsert_entity(
+            "Game",
+            ProgramPoint {
+                name: "Spawn".into(),
+                ..ProgramPoint::default()
+            },
+        )
+        .unwrap();
+        let mut btn = OverlayButtonConfig::new("Farm", "Game");
+        btn.point = "Game~Spawn".into();
+        cat.upsert_entity("Game", btn).unwrap();
+        let mut farm = Macro::new("Farm", 0, vec![]);
+        farm.root = sqyre_domain::root_loop(vec![sqyre_domain::Action::new(
+            sqyre_domain::ActionKind::Move {
+                point: sqyre_domain::CoordinateRef("Game~Spawn".into()),
+                smooth: false,
+                smooth_low: 0.0,
+                smooth_high: 0.0,
+                smooth_delay_ms: 0,
+            },
+        )]);
+        let macros = [farm];
+        let e = editor(
+            EditorTab::Entity(ProgramEntityKind::Point),
+            "Game",
+            "Spawn",
+            "Spawn",
+        );
+        let lines = e.delete_ref_lines(&cat, &macros, &UserSettings::default());
+        assert_eq!(lines.len(), 2, "{lines:?}");
+        assert!(
+            lines[0].starts_with("overlay button “Farm” in Game"),
+            "{lines:?}"
+        );
+        assert!(lines[1].starts_with("macro “Farm”"), "{lines:?}");
+        assert_eq!(
+            cat.overlay_button("Game~Farm").unwrap().point,
+            "Game~Spawn",
+            "the preview changes nothing"
+        );
+    }
+
+    #[test]
     fn on_delete_point_clears_overlay_refs_and_selection() {
         let mut cat = catalog_with_program();
         cat.upsert_entity(

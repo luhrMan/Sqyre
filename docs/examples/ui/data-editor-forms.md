@@ -1,4 +1,4 @@
-# Data Editor forms: running program, collections, and overlay buttons
+# Data Editor forms: running program, collections, overlay buttons, and deletes
 
 ## Story
 
@@ -41,6 +41,11 @@ An overlay button belongs to a program and starts one macro. It is named after t
 - Deleting a point or a search area clears it from the buttons that use it (as button position or visibility-gate area).
 - The Quick Access Hub is a button in the General program. It is created with General and cannot be deleted; it can be disabled.
 - No macro may be named "Quick Access Hub". Renaming onto it is rejected; a new or imported macro asking for it gets "Quick Access Hub 2".
+
+### Delete confirm
+
+- Deleting a program or entity clears every reference to it: macro fields and tags, atlas members, item masks, overlay button points and gate areas, and hotkey tag filters.
+- The confirm lists each reference it will clear before anything changes, as "holder — field". Past twelve lines it says how many more there are.
 
 ## Examples
 
@@ -100,6 +105,14 @@ An overlay button belongs to a program and starts one macro. It is named after t
   `Test: crates/sqyre-validate/src/lib.rs::macro_names_may_not_take_the_hub_name`  
   `Test: crates/sqyre-ui/src/macro_page/meta.rs::rename_rejects_empty_and_duplicate`  
   `Test: crates/sqyre-app/src/app/edit/editor.rs::added_macros_skip_the_hub_name`
+
+### Delete confirm
+
+- the one where a point used by a macro and an overlay button is about to be deleted → the confirm lists both, and nothing changes until Delete  
+  `Test: crates/sqyre-ui/src/data_editor/persist.rs::delete_confirm_lists_what_the_delete_clears`  
+  `Test: crates/sqyre-persist/src/programs/mod.rs::delete_preview_reports_what_a_delete_clears_and_changes_nothing`
+- the one where the confirm is shown → it paints its reference lines  
+  `Test: crates/sqyre-ui/src/data_editor/dialogs.rs::draw_confirm_paints_without_data_editor`
 
 ## Out of scope
 

@@ -375,6 +375,15 @@ impl DataEditor {
                 &source,
             );
         }
+        if matches!(
+            self.prompts.confirm,
+            Some(PendingConfirm::Delete { refs: None, .. })
+        ) {
+            let lines = self.delete_ref_lines(env.catalog, env.macros, env.settings);
+            if let Some(PendingConfirm::Delete { refs, .. }) = &mut self.prompts.confirm {
+                *refs = Some(lines);
+            }
+        }
         let subject = ConfirmSubject {
             program: self.nav.selected_program.as_deref(),
             entity: self.nav.selected_entity.as_deref(),
@@ -638,10 +647,41 @@ impl DataEditor {
         Some(format!("{subject} “{name}”"))
     }
 
+    /// The change deleting the selected program / entity makes.
+    pub(crate) fn selected_delete_change(&self) -> Option<sqyre_domain::EntityChange> {
+        use sqyre_domain::{EntityChange, EntityTarget};
+        let program = self.nav.selected_program.clone()?;
+        if self.nav.tab == EditorTab::Programs {
+            return Some(EntityChange::Deleted(EntityTarget::Program(program)));
+        }
+        let kind = self.nav.tab.entity_kind()?;
+        let name = self.nav.selected_entity.clone()?;
+        Some(EntityChange::Deleted(EntityTarget::of(kind, program, name)))
+    }
+
+    /// What deleting the selection would also clear, one line per reference:
+    /// the same edits the delete makes, run on copies.
+    fn delete_ref_lines(
+        &self,
+        catalog: &ProgramCatalog,
+        macros: &[Macro],
+        settings: &UserSettings,
+    ) -> Vec<String> {
+        let Some(change) = self.selected_delete_change() else {
+            return Vec::new();
+        };
+        let mut edits = catalog.delete_preview(&change);
+        for m in macros {
+            edits.extend(m.clone().apply_entity_change(&change));
+        }
+        edits.extend(settings.clone().apply_entity_change(&change));
+        edits.iter().map(ToString::to_string).collect()
+    }
+
     /// Ask to delete the selected program / entity (list row right-click → Delete).
     pub(crate) fn request_delete_selected(&mut self) {
         if let Some(label) = self.selected_delete_label() {
-            self.prompts.confirm = Some(PendingConfirm::Delete { label });
+            self.prompts.confirm = Some(PendingConfirm::Delete { label, refs: None });
         }
     }
 

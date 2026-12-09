@@ -15,7 +15,7 @@ use super::{
 use crate::error::{PersistError, Result};
 use crate::fs_name::{is_safe_fs_entity_name, validate_fs_entity_name};
 use crate::settings::OverlayButtonConfig;
-use sqyre_domain::{CoordKind, ProgramEntityKind};
+use sqyre_domain::{CoordKind, EntityChange, EntityTarget, ProgramEntityKind, RefEdit};
 use std::collections::BTreeMap;
 
 /// A named entity stored in a [`ProgramData`] map keyed by its name.
@@ -217,10 +217,41 @@ impl ProgramAtlas {
         }
     }
 
-    fn drop_member(&mut self, kind: CoordKind, name: &str) {
+    /// Drop member `name` of `kind`; `true` when it was a member.
+    fn drop_member(&mut self, kind: CoordKind, name: &str) -> bool {
+        let before = self.members.len() + self.disabled.len();
         let keep = |m: &sqyre_domain::AtlasMemberId| !(m.kind == kind && m.name == name);
         self.members.retain(keep);
         self.disabled.retain(keep);
+        self.members.len() + self.disabled.len() != before
+    }
+}
+
+impl ProgramData {
+    /// Clear what in this program refers to its `kind` entity `name`, which is
+    /// being deleted: atlas members and item masks.
+    fn drop_refs_to(&mut self, kind: ProgramEntityKind, name: &str) -> Vec<RefEdit> {
+        let mut edits = Vec::new();
+        if let Some(member) = kind.coord_kind() {
+            for atlas in self.atlases.values_mut() {
+                if atlas.drop_member(member, name) {
+                    edits.push(RefEdit {
+                        holder: format!("atlas “{}” in {}", atlas.name, self.name),
+                        site: format!("member {} “{name}”", kind.noun()),
+                    });
+                }
+            }
+        }
+        if kind == ProgramEntityKind::Mask {
+            for item in self.items.values_mut().filter(|i| i.mask == name) {
+                item.mask.clear();
+                edits.push(RefEdit {
+                    holder: format!("item “{}” in {}", item.name, self.name),
+                    site: "mask".into(),
+                });
+            }
+        }
+        edits
     }
 }
 
@@ -331,6 +362,27 @@ impl ProgramCatalog {
         })
     }
 
+    /// What deleting `change`'s target clears inside the catalog (atlas
+    /// members, item masks, overlay button refs), without deleting it:
+    /// the same edits run on a copy.
+    pub fn delete_preview(&self, change: &EntityChange) -> Vec<RefEdit> {
+        let mut copy = self.clone();
+        let mut edits = match change.target() {
+            EntityTarget::Of {
+                kind,
+                program,
+                name,
+            } => copy
+                .programs
+                .get_mut(program)
+                .map(|p| p.drop_refs_to(*kind, name))
+                .unwrap_or_default(),
+            EntityTarget::Program(_) => Vec::new(),
+        };
+        edits.extend(copy.apply_entity_change(change));
+        edits
+    }
+
     /// Delete a `kind` entity, then drop what refers to it: atlas members,
     /// item mask refs, and image files under `images/`.
     pub fn delete_entity(
@@ -358,16 +410,7 @@ impl ProgramCatalog {
                 name: name.to_string(),
             });
         }
-        if let Some(member) = kind.coord_kind() {
-            for atlas in p.atlases.values_mut() {
-                atlas.drop_member(member, name);
-            }
-        }
-        if kind == ProgramEntityKind::Mask {
-            for item in p.items.values_mut().filter(|i| i.mask == name) {
-                item.mask.clear();
-            }
-        }
+        p.drop_refs_to(kind, name);
         if !(is_safe_fs_entity_name(program) && is_safe_fs_entity_name(name)) {
             return Ok(None);
         }

@@ -47,7 +47,7 @@ Each owns a behavior that many surfaces share. Link here instead of restating it
 |---------|-----|
 | App shell: side panels, pages, pickers; Macro page views (Variables, AI / YAML builders); Data Editor and Settings layout | [ui/app-shell.md](ui/app-shell.md) |
 | Settings: preferences saved and searchable; Permissions | [ui/settings-preferences.md](ui/settings-preferences.md) |
-| Data Editor forms: running program, atlas members, search-area cell pick, overlay buttons | [ui/data-editor-forms.md](ui/data-editor-forms.md) |
+| Data Editor forms: running program, atlas members, search-area cell pick, overlay buttons, delete confirm | [ui/data-editor-forms.md](ui/data-editor-forms.md) |
 | Action tree: Else / Disable menu, drag grip, drop below | [ui/action-tree.md](ui/action-tree.md) |
 | Action view tip hover / stick | [ui/action-view-tip.md](ui/action-view-tip.md) |
 | Image Search include / exclude items | [ui/image-search-targets.md](ui/image-search-targets.md) |

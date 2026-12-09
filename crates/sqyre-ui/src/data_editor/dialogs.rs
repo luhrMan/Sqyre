@@ -10,10 +10,17 @@ use egui;
 use sqyre_persist::CatalogView;
 use std::path::PathBuf;
 
+/// Reference lines a delete confirm lists before summarizing the rest.
+const MAX_LISTED_REFS: usize = 12;
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum PendingConfirm {
     Delete {
         label: String,
+        /// What the delete also clears (macro fields, atlas members, overlay
+        /// button refs, …), one line each; `None` until the editor fills it
+        /// in from the catalog and macros.
+        refs: Option<Vec<String>>,
     },
     Overwrite {
         kind: &'static str,
@@ -105,13 +112,23 @@ impl EditorPrompts {
             title,
             confirm_label,
             |ui| match &confirm {
-                PendingConfirm::Delete { label } => {
+                PendingConfirm::Delete { label, refs } => {
                     ui.horizontal(|ui| {
                         if let Some(prog) = subject.program {
                             crate::icons::cache::paint_program_icon(ui, catalog, icons, prog);
                         }
                         ui.label(format!("Delete {label}? This cannot be undone."));
                     });
+                    let refs = refs.as_deref().unwrap_or_default();
+                    if !refs.is_empty() {
+                        ui.label("It is also cleared from:");
+                        for line in refs.iter().take(MAX_LISTED_REFS) {
+                            ui.label(format!("• {line}"));
+                        }
+                        if refs.len() > MAX_LISTED_REFS {
+                            ui.weak(format!("…and {} more", refs.len() - MAX_LISTED_REFS));
+                        }
+                    }
                 }
                 PendingConfirm::Overwrite { kind, name } => {
                     ui.label(format!(
@@ -244,6 +261,7 @@ mod tests {
         let mut prompts = EditorPrompts {
             confirm: Some(PendingConfirm::Delete {
                 label: "program “Game”".into(),
+                refs: Some(vec!["macro “Farm” — Move point".into()]),
             }),
             ..Default::default()
         };

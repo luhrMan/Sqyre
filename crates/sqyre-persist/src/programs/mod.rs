@@ -1115,6 +1115,50 @@ Game:
     }
 
     #[test]
+    fn delete_preview_reports_what_a_delete_clears_and_changes_nothing() {
+        let mut cat = ProgramCatalog::default();
+        cat.set_resolution_key("1920x1080");
+        cat.create_program("Game").unwrap();
+        cat.upsert_entity(
+            "Game",
+            ProgramAtlas {
+                name: "Route".into(),
+                members: vec![sqyre_domain::AtlasMemberId::point("Spot")],
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        let mut btn = crate::OverlayButtonConfig::new("Farm", "");
+        btn.point = "Game~Spot".into();
+        cat.upsert_entity("Game", btn).unwrap();
+
+        let change = sqyre_domain::EntityChange::Deleted(sqyre_domain::EntityTarget::of(
+            ProgramEntityKind::Point,
+            "Game",
+            "Spot",
+        ));
+        let lines: Vec<String> = cat
+            .delete_preview(&change)
+            .iter()
+            .map(ToString::to_string)
+            .collect();
+        assert_eq!(
+            lines,
+            [
+                "atlas “Route” in Game — member point “Spot”",
+                "overlay button “Farm” in Game — point",
+            ]
+        );
+        let game = cat.get("Game").unwrap();
+        assert_eq!(
+            game.atlases["Route"].members.len(),
+            1,
+            "the catalog is untouched"
+        );
+        assert_eq!(game.overlay_buttons["Farm"].point, "Game~Spot");
+    }
+
+    #[test]
     fn has_entity_tracks_every_kind_through_rename_and_delete() {
         // Item and mask follow-ups touch `images/`; keep them in a temp data dir.
         let dir = tempfile::tempdir().unwrap();
