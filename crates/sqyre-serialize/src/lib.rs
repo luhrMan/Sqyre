@@ -6,6 +6,7 @@
 mod action;
 mod macro_codec;
 mod macro_yaml;
+mod wire_check;
 mod yaml_guard;
 
 pub use action::{action_from_map, action_to_map, action_to_map_with_uid};

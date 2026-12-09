@@ -1,7 +1,8 @@
 //! Shared wire-field descriptors for macros and actions.
 //!
-//! Powers JSON Schema generation, YAML autocomplete, and drift tests so
-//! autocomplete and validation cannot disagree about allowed keys/enums.
+//! Powers the YAML document check in `sqyre-serialize`, YAML autocomplete,
+//! and drift tests, so autocomplete and validation cannot disagree about
+//! allowed keys/enums.
 
 use super::model::{
     ConditionOperator, ItemSortBy, ItemSortThen, LoopJumpMode, MatchGrouping, MatchMethod,
@@ -10,7 +11,6 @@ use super::model::{
 };
 use crate::variables::VariableType;
 use crate::{Bounded, OcrMatchMode};
-use serde_json::{json, Map, Value as JsonValue};
 
 /// How a YAML field is typed for schema / autocomplete.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -26,9 +26,9 @@ pub enum WireFieldKind {
     CoordRef,
     StringList,
     Enum(&'static [&'static str]),
-    /// Nested object described by `nested` on [`WireField`].
-    Object,
-    /// Array of nested objects.
+    /// A single action (the macro `root`).
+    Action,
+    /// Array of nested objects described by `nested` on [`WireField`].
     ObjectList,
     /// Recursive action list (`subactions` / `elseactions`).
     ActionList,
@@ -39,7 +39,7 @@ pub struct WireField {
     pub key: &'static str,
     pub kind: WireFieldKind,
     pub required: bool,
-    /// Nested object fields when `kind` is [`WireFieldKind::Object`] or [`ObjectList`].
+    /// Object fields when `kind` is [`WireFieldKind::ObjectList`].
     pub nested: &'static [WireField],
 }
 
@@ -430,7 +430,7 @@ const LOOP_JUMP_FIELDS: &[WireField] = &[f!(req "mode", WireFieldKind::Enum(LOOP
 
 const MACRO_FIELDS: &[WireField] = &[
     f!(req "name", WireFieldKind::String),
-    f!(req "root", WireFieldKind::Object),
+    f!(req "root", WireFieldKind::Action),
     f!("globaldelay", WireFieldKind::Number),
     f!("keyboarddelay", WireFieldKind::Number),
     f!("mousedelay", WireFieldKind::Number),
@@ -441,7 +441,7 @@ const MACRO_FIELDS: &[WireField] = &[
 ];
 
 /// Fields every action may carry beside its type-specific ones.
-const ACTION_COMMON_FIELDS: &[WireField] = &[
+pub const ACTION_COMMON_FIELDS: &[WireField] = &[
     f!("disabled", WireFieldKind::Bool),
     f!("elseenabled", WireFieldKind::Bool),
 ];
@@ -575,132 +575,6 @@ pub fn variable_type_values() -> &'static [&'static str] {
     VARIABLE_TYPE_VALUES
 }
 
-fn scalar_schema() -> JsonValue {
-    json!({
-        "anyOf": [
-            { "type": "null" },
-            { "type": "boolean" },
-            { "type": "number" },
-            { "type": "integer" },
-            { "type": "string" }
-        ]
-    })
-}
-
-fn field_schema(field: &WireField) -> JsonValue {
-    match field.kind {
-        WireFieldKind::String => json!({ "type": "string" }),
-        WireFieldKind::CoordRef => json!({
-            "anyOf": [
-                { "type": "string" },
-                { "type": "null" }
-            ]
-        }),
-        WireFieldKind::Bool => json!({ "type": "boolean" }),
-        WireFieldKind::Number => json!({ "type": ["number", "integer"] }),
-        WireFieldKind::Bounded(b) => json!({
-            "type": ["number", "integer"],
-            "minimum": b.min(),
-            "maximum": b.max()
-        }),
-        WireFieldKind::Scalar => scalar_schema(),
-        WireFieldKind::StringList => json!({
-            "type": "array",
-            "items": { "type": "string" }
-        }),
-        WireFieldKind::Enum(vals) => json!({
-            "type": "string",
-            "enum": vals
-        }),
-        WireFieldKind::Object => object_schema(field.nested),
-        WireFieldKind::ObjectList => json!({
-            "type": "array",
-            "items": object_schema(field.nested)
-        }),
-        WireFieldKind::ActionList => json!({
-            "type": "array",
-            "items": { "$ref": "#/$defs/action" }
-        }),
-    }
-}
-
-fn object_schema(fields: &[WireField]) -> JsonValue {
-    let mut props = Map::new();
-    let mut required = Vec::new();
-    for f in fields {
-        props.insert(f.key.to_string(), field_schema(f));
-        if f.required {
-            required.push(JsonValue::String(f.key.to_string()));
-        }
-    }
-    let mut obj = Map::new();
-    obj.insert("type".into(), json!("object"));
-    obj.insert("properties".into(), JsonValue::Object(props));
-    obj.insert("additionalProperties".into(), json!(false));
-    if !required.is_empty() {
-        obj.insert("required".into(), JsonValue::Array(required));
-    }
-    JsonValue::Object(obj)
-}
-
-fn action_variant_schema(desc: &ActionWireDesc) -> JsonValue {
-    let mut props = Map::new();
-    props.insert("type".into(), json!({ "const": desc.type_key }));
-    let mut required = vec![JsonValue::String("type".into())];
-    for f in ACTION_COMMON_FIELDS.iter().chain(desc.fields) {
-        props.insert(f.key.to_string(), field_schema(f));
-        if f.required {
-            required.push(JsonValue::String(f.key.to_string()));
-        }
-    }
-    json!({
-        "type": "object",
-        "properties": props,
-        "required": required,
-        "additionalProperties": false
-    })
-}
-
-/// Build a draft-2020-12 JSON Schema for a single-macro YAML document.
-pub fn macro_document_json_schema() -> JsonValue {
-    let action_one_of: Vec<JsonValue> = ACTION_WIRE_DESCS
-        .iter()
-        .map(action_variant_schema)
-        .collect();
-
-    let mut macro_props = Map::new();
-    let mut macro_required = Vec::new();
-    for f in MACRO_FIELDS {
-        let schema = match f.key {
-            "root" => json!({ "$ref": "#/$defs/action" }),
-            "variables" => json!({
-                "type": "array",
-                "items": object_schema(VARIABLE_DECL_FIELDS)
-            }),
-            _ => field_schema(f),
-        };
-        macro_props.insert(f.key.to_string(), schema);
-        if f.required {
-            macro_required.push(JsonValue::String(f.key.to_string()));
-        }
-    }
-
-    json!({
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
-        "$id": "https://sqyre.app/schemas/macro-document.schema.json",
-        "title": "Sqyre macro document",
-        "type": "object",
-        "properties": macro_props,
-        "required": macro_required,
-        "additionalProperties": false,
-        "$defs": {
-            "action": {
-                "oneOf": action_one_of
-            }
-        }
-    })
-}
-
 /// Canonical enum strings used by wire types (for drift tests).
 pub fn assert_enum_tables_match_domain() {
     assert_eq!(
@@ -809,17 +683,7 @@ mod tests {
     }
 
     #[test]
-    fn schema_lists_all_action_types() {
-        let schema = macro_document_json_schema();
-        let one_of = schema["$defs"]["action"]["oneOf"]
-            .as_array()
-            .expect("oneOf");
-        assert_eq!(one_of.len(), ActionType::ALL.len());
-        for (i, t) in ActionType::ALL.iter().enumerate() {
-            assert_eq!(one_of[i]["properties"]["type"]["const"], t.key());
-            assert_eq!(one_of[i]["additionalProperties"], false);
-        }
-        assert_eq!(schema["additionalProperties"], false);
+    fn enum_tables_match_domain() {
         assert_enum_tables_match_domain();
     }
 

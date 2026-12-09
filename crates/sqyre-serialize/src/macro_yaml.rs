@@ -6,11 +6,9 @@ use crate::{
     check_yaml_nesting_depth, check_yaml_safety, decode_macro_from_yaml, SerializeError,
     MAX_MACRO_YAML_BYTES, MAX_YAML_NESTING_DEPTH,
 };
-use serde_json::Value as JsonValue;
 use serde_yaml::Value as YamlValue;
-use sqyre_domain::{macro_document_json_schema, Macro};
+use sqyre_domain::Macro;
 use sqyre_validate::ValidateError;
-use std::cell::OnceCell;
 use thiserror::Error;
 
 /// Why a pasted / edited macro document was refused.
@@ -84,64 +82,6 @@ impl YamlValidateReport {
     }
 }
 
-fn with_compiled_schema<R>(f: impl FnOnce(&jsonschema::Validator) -> R) -> R {
-    // `jsonschema` without resolve features uses `Rc` (not Sync) — thread_local
-    // keeps a compiled schema per thread.
-    thread_local! {
-        static VALIDATOR: OnceCell<jsonschema::Validator> = const { OnceCell::new() };
-    }
-    VALIDATOR.with(|cell| {
-        let validator = cell.get_or_init(|| {
-            let schema = macro_document_json_schema();
-            jsonschema::options()
-                .build(&schema)
-                .expect("generated macro schema must compile")
-        });
-        f(validator)
-    })
-}
-
-/// Convert YAML values to JSON for the schema validator.
-fn yaml_to_json(value: &YamlValue) -> JsonValue {
-    match value {
-        YamlValue::Null => JsonValue::Null,
-        YamlValue::Bool(b) => JsonValue::Bool(*b),
-        YamlValue::Number(n) => {
-            if let Some(i) = n.as_i64() {
-                JsonValue::Number(i.into())
-            } else if let Some(u) = n.as_u64() {
-                JsonValue::Number(u.into())
-            } else if let Some(f) = n.as_f64() {
-                JsonValue::Number(serde_json::Number::from_f64(f).unwrap_or_else(|| 0.into()))
-            } else {
-                JsonValue::Null
-            }
-        }
-        YamlValue::String(s) => JsonValue::String(s.clone()),
-        YamlValue::Sequence(seq) => JsonValue::Array(seq.iter().map(yaml_to_json).collect()),
-        YamlValue::Mapping(map) => {
-            let mut obj = serde_json::Map::new();
-            for (k, v) in map {
-                let key = match k {
-                    YamlValue::String(s) => s.clone(),
-                    other => format!("{other:?}"),
-                };
-                obj.insert(key, yaml_to_json(v));
-            }
-            JsonValue::Object(obj)
-        }
-        YamlValue::Tagged(t) => yaml_to_json(&t.value),
-    }
-}
-
-fn format_json_path(path: &str) -> String {
-    if path.is_empty() {
-        "/".into()
-    } else {
-        path.to_string()
-    }
-}
-
 /// Schema-only check on a parsed YAML document.
 fn validate_macro_yaml_schema(value: &YamlValue) -> YamlValidateReport {
     if let Err(e) = check_yaml_nesting_depth(value) {
@@ -153,20 +93,14 @@ fn validate_macro_yaml_schema(value: &YamlValue) -> YamlValidateReport {
             }],
         };
     }
-    let json = yaml_to_json(value);
-    let mut errors = Vec::new();
-    with_compiled_schema(|validator| {
-        for err in validator.iter_errors(&json) {
-            errors.push(YamlSchemaError {
-                path: format_json_path(err.instance_path().as_str()),
-                message: err.to_string(),
-                layer: YamlValidateLayer::Schema,
-            });
-            if errors.len() >= 32 {
-                break;
-            }
-        }
-    });
+    let errors = crate::wire_check::check_macro_document(value)
+        .into_iter()
+        .map(|p| YamlSchemaError {
+            path: p.path,
+            message: p.message,
+            layer: YamlValidateLayer::Schema,
+        })
+        .collect();
     YamlValidateReport { errors }
 }
 
@@ -334,17 +268,6 @@ mod tests {
         let report = validate_macro_yaml_schema(&v);
         assert!(!report.is_ok());
         assert!(report.errors[0].message.contains("nesting"), "{report:?}");
-    }
-
-    #[test]
-    fn yaml_to_json_handles_u64_and_tagged_values() {
-        // u64::MAX doesn't fit i64 — exercises the as_u64 arm.
-        let big = YamlValue::Number(serde_yaml::Number::from(u64::MAX));
-        assert_eq!(yaml_to_json(&big), JsonValue::Number(u64::MAX.into()));
-        // Tagged values unwrap to their inner value.
-        let tagged: YamlValue = serde_yaml::from_str("!foo 5").unwrap();
-        assert!(matches!(tagged, YamlValue::Tagged(_)), "{tagged:?}");
-        assert_eq!(yaml_to_json(&tagged), JsonValue::Number(5.into()));
     }
 
     #[test]
@@ -571,30 +494,6 @@ root:
     }
 
     #[test]
-    fn yaml_to_json_covers_scalar_shapes() {
-        let yaml: YamlValue = serde_yaml::from_str(
-            r#"
-null_v: null
-bool_v: true
-int_v: 3
-float_v: 1.5
-str_v: hi
-seq_v: [1, two]
-map_v:
-  nested: 1
-"#,
-        )
-        .unwrap();
-        let json = yaml_to_json(&yaml);
-        assert!(json.is_object());
-        // Non-string mapping keys fall back to Debug formatting.
-        let mut map = serde_yaml::Mapping::new();
-        map.insert(YamlValue::Bool(true), YamlValue::String("x".into()));
-        let keyed = yaml_to_json(&YamlValue::Mapping(map));
-        assert!(keyed.as_object().unwrap().contains_key("Bool(true)"));
-    }
-
-    #[test]
     fn validate_macro_yaml_rejects_empty_and_schema() {
         assert!(validate_macro_yaml("").is_err());
         let err = validate_macro_yaml(
@@ -610,6 +509,6 @@ extra: 1
         )
         .unwrap_err()
         .to_string();
-        assert!(err.contains("error") || err.contains("Additional"), "{err}");
+        assert_eq!(err, "[Schema] /extra: unknown key \"extra\"");
     }
 }

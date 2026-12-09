@@ -1,0 +1,290 @@
+//! Checks a parsed macro document against the `sqyre_domain` wire-field
+//! descriptors: allowed and required keys, value shapes, enum values and
+//! number ranges. Each action is checked against its own `type`, so a
+//! problem is reported at its exact path (`/root/subactions/0/blur`).
+
+use serde_yaml::Value;
+use sqyre_domain::{
+    macro_wire_fields, WireField, WireFieldKind, ACTION_COMMON_FIELDS, ACTION_WIRE_DESCS,
+};
+
+/// Stop collecting after this many problems; the first ones are what matter.
+const MAX_PROBLEMS: usize = 32;
+
+/// One problem: a `/`-separated path into the document and what is wrong there.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct WireProblem {
+    pub path: String,
+    pub message: String,
+}
+
+/// Every problem in `doc` (capped at [`MAX_PROBLEMS`]), in document order.
+pub(crate) fn check_macro_document(doc: &Value) -> Vec<WireProblem> {
+    let mut c = Checker::default();
+    c.object(doc, &[macro_wire_fields()], "", false);
+    c.problems
+}
+
+#[derive(Default)]
+struct Checker {
+    problems: Vec<WireProblem>,
+}
+
+impl Checker {
+    fn report(&mut self, path: &str, message: impl Into<String>) {
+        if self.problems.len() < MAX_PROBLEMS {
+            self.problems.push(WireProblem {
+                path: if path.is_empty() {
+                    "/".into()
+                } else {
+                    path.into()
+                },
+                message: message.into(),
+            });
+        }
+    }
+
+    /// A mapping whose keys come from `field_sets`; `action_type` also allows
+    /// the `type` key, which [`Self::action`] has already matched.
+    fn object(
+        &mut self,
+        value: &Value,
+        field_sets: &[&[WireField]],
+        path: &str,
+        action_type: bool,
+    ) {
+        let value = untagged(value);
+        let Some(map) = value.as_mapping() else {
+            self.report(path, "expected a mapping");
+            return;
+        };
+        let fields = || field_sets.iter().flat_map(|set| set.iter());
+        for (key, v) in map {
+            let Some(key) = key.as_str() else {
+                self.report(path, format!("key {key:?} is not a string"));
+                continue;
+            };
+            let at = format!("{path}/{key}");
+            if action_type && key == "type" {
+                continue;
+            }
+            match fields().find(|f| f.key == key) {
+                Some(f) => self.field(v, f, &at),
+                None => self.report(&at, format!("unknown key \"{key}\"")),
+            }
+        }
+        for f in fields().filter(|f| f.required) {
+            if !map.contains_key(f.key) {
+                self.report(path, format!("missing required key \"{}\"", f.key));
+            }
+        }
+    }
+
+    fn action(&mut self, value: &Value, path: &str) {
+        let value = untagged(value);
+        let Some(map) = value.as_mapping() else {
+            self.report(path, "expected an action mapping");
+            return;
+        };
+        let Some(ty) = map.get("type") else {
+            self.report(path, "missing required key \"type\"");
+            return;
+        };
+        let Some(ty) = ty.as_str() else {
+            self.report(&format!("{path}/type"), "expected a string");
+            return;
+        };
+        match ACTION_WIRE_DESCS.iter().find(|d| d.type_key == ty) {
+            Some(desc) => self.object(value, &[ACTION_COMMON_FIELDS, desc.fields], path, true),
+            None => self.report(
+                &format!("{path}/type"),
+                format!("unknown action type \"{ty}\""),
+            ),
+        }
+    }
+
+    fn field(&mut self, v: &Value, f: &WireField, path: &str) {
+        let v = untagged(v);
+        match f.kind {
+            WireFieldKind::String => self.expect(v.is_string(), path, "expected a string"),
+            WireFieldKind::Bool => self.expect(v.is_bool(), path, "expected true or false"),
+            WireFieldKind::Number => self.expect(v.is_number(), path, "expected a number"),
+            WireFieldKind::Bounded(b) => match v.as_f64() {
+                Some(n) if b.contains(n) => {}
+                Some(_) => {
+                    self.report(path, format!("must be between {} and {}", b.min(), b.max()))
+                }
+                None => self.report(path, "expected a number"),
+            },
+            WireFieldKind::Scalar => self.expect(
+                v.is_null() || v.is_bool() || v.is_number() || v.is_string(),
+                path,
+                "expected a number, text, true/false or nothing",
+            ),
+            WireFieldKind::CoordRef => {
+                self.expect(v.is_string() || v.is_null(), path, "expected a reference")
+            }
+            WireFieldKind::StringList => {
+                for (i, item) in self.items(v, path) {
+                    self.expect(
+                        item.is_string(),
+                        &format!("{path}/{i}"),
+                        "expected a string",
+                    );
+                }
+            }
+            WireFieldKind::Enum(values) => match v.as_str() {
+                Some(s) if values.contains(&s) => {}
+                _ => self.report(path, format!("expected one of: {}", values.join(", "))),
+            },
+            WireFieldKind::Action => self.action(v, path),
+            WireFieldKind::ObjectList => {
+                for (i, item) in self.items(v, path) {
+                    self.object(item, &[f.nested], &format!("{path}/{i}"), false);
+                }
+            }
+            WireFieldKind::ActionList => {
+                for (i, item) in self.items(v, path) {
+                    self.action(item, &format!("{path}/{i}"));
+                }
+            }
+        }
+    }
+
+    /// The items of a sequence, or none (after reporting) when `v` is not one.
+    fn items<'v>(&mut self, v: &'v Value, path: &str) -> impl Iterator<Item = (usize, &'v Value)> {
+        let seq = v.as_sequence();
+        if seq.is_none() {
+            self.report(path, "expected a list");
+        }
+        seq.into_iter().flatten().enumerate()
+    }
+
+    fn expect(&mut self, ok: bool, path: &str, message: &str) {
+        if !ok {
+            self.report(path, message);
+        }
+    }
+}
+
+/// `value` with any YAML tags (`!foo 5`) peeled off.
+fn untagged(mut value: &Value) -> &Value {
+    while let Value::Tagged(t) = value {
+        value = &t.value;
+    }
+    value
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn problems(yaml: &str) -> Vec<WireProblem> {
+        check_macro_document(&serde_yaml::from_str(yaml).unwrap())
+    }
+
+    fn doc(action: &str) -> String {
+        format!("name: n\nroot:\n  type: loop\n  name: root\n  subactions:\n    - {action}\n")
+    }
+
+    #[test]
+    fn minimal_macro_passes() {
+        assert_eq!(problems(&doc("type: wait")), vec![]);
+    }
+
+    #[test]
+    fn reports_each_problem_at_its_path() {
+        let cases = [
+            (
+                "type: imagesearch\n      name: i\n      blur: 500",
+                "/root/subactions/0/blur",
+                "must be between 0 and 99",
+            ),
+            (
+                "type: wait\n      bogus: 1",
+                "/root/subactions/0/bogus",
+                "unknown key \"bogus\"",
+            ),
+            (
+                "type: nope",
+                "/root/subactions/0/type",
+                "unknown action type \"nope\"",
+            ),
+            (
+                "type: click",
+                "/root/subactions/0",
+                "missing required key \"button\"",
+            ),
+            (
+                "type: click\n      button: thumb",
+                "/root/subactions/0/button",
+                "expected one of: left, right, middle, scroll",
+            ),
+            (
+                "type: wait\n      passthrough: 3",
+                "/root/subactions/0/passthrough",
+                "expected true or false",
+            ),
+            (
+                "type: wait\n      continuekey: [1]",
+                "/root/subactions/0/continuekey/0",
+                "expected a string",
+            ),
+            (
+                "type: setvariable\n      assignments: [{variablename: v, extra: 1}]",
+                "/root/subactions/0/assignments/0/extra",
+                "unknown key \"extra\"",
+            ),
+            (
+                "type: wait\n      time: [1]",
+                "/root/subactions/0/time",
+                "expected a number, text, true/false or nothing",
+            ),
+        ];
+        for (action, path, message) in cases {
+            let p = problems(&doc(action));
+            assert_eq!(
+                p,
+                vec![WireProblem {
+                    path: path.into(),
+                    message: message.into()
+                }],
+                "{action}"
+            );
+        }
+    }
+
+    #[test]
+    fn checks_the_macro_document_itself() {
+        let p = problems("root:\n  type: loop\n  name: root\nextra: 1\n");
+        assert_eq!(
+            p,
+            vec![
+                WireProblem {
+                    path: "/extra".into(),
+                    message: "unknown key \"extra\"".into()
+                },
+                WireProblem {
+                    path: "/".into(),
+                    message: "missing required key \"name\"".into()
+                },
+            ]
+        );
+        let p = problems("name: n\nroot: 3\n");
+        assert_eq!(p[0].path, "/root");
+    }
+
+    #[test]
+    fn variable_type_is_checked_not_mistaken_for_an_action_type() {
+        let p = problems("name: n\nroot:\n  type: loop\n  name: root\nvariables:\n  - name: v\n    type: color\n");
+        assert_eq!(p.len(), 1, "{p:?}");
+        assert_eq!(p[0].path, "/variables/0/type");
+    }
+
+    #[test]
+    fn stops_after_max_problems() {
+        let many: String = (0..40).map(|i| format!("\n      k{i}: 1")).collect();
+        let p = problems(&doc(&format!("type: wait{many}")));
+        assert_eq!(p.len(), MAX_PROBLEMS);
+    }
+}
