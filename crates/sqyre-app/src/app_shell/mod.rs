@@ -112,26 +112,25 @@ impl AppShell {
         }
     }
 
-    /// Show the macro page with its right panel (the macro list) open.
-    pub fn show_macro_list(&mut self) {
-        self.page = Page::MacroPage;
+    /// Open both side panels (pages whose sides hold their navigation).
+    pub fn open_sides(&mut self) {
+        self.left_open = true;
         self.right_open = true;
     }
+}
 
-    pub fn navigate_to(&mut self, mode: Page) {
-        self.page = mode;
-        match mode {
-            Page::MacroPage => {}
-            Page::DataEditor => {
-                self.left_open = true;
-                self.right_open = true;
-            }
-            Page::Settings => {
-                self.left_open = true;
-                self.right_open = true;
-            }
-        }
-    }
+/// Show `page`; it sets up the shell on entry ([`ShellPage::enter`]).
+///
+/// [`ShellPage::enter`]: sqyre_ui::layout::ShellPage::enter
+pub fn navigate_to(app: &mut crate::SqyreApp, page: Page) {
+    app.shell.page = page;
+    page.shell().enter(app);
+}
+
+/// Show the macro page with its right panel (the macro list) open.
+pub fn show_macro_list(app: &mut crate::SqyreApp) {
+    navigate_to(app, Page::MacroPage);
+    app.shell.right_open = true;
 }
 
 pub mod data_editor;
@@ -278,13 +277,11 @@ pub fn show_panels(app: &mut crate::SqyreApp, ui: &mut egui::Ui) {
 
     // Esc leaves for the macro page; page tab navigation applied after paint
     if exit == sqyre_ui::layout::PageExit::Back {
-        app.shell.navigate_to(Page::MacroPage);
+        navigate_to(app, Page::MacroPage);
     }
     if let Some(target) = page_clicked {
-        if target == Page::MacroPage {
-            macro_page::set_center(app, MacroCenter::MacroTree);
-        }
-        app.shell.navigate_to(target);
+        navigate_to(app, target);
+        target.shell().home(app);
     }
 }
 
@@ -378,25 +375,50 @@ mod tests {
 
     #[test]
     fn show_macro_list_forces_macro_page_and_opens_panel() {
-        let mut shell = AppShell {
-            page: Page::Settings,
-            right_open: false,
-            ..Default::default()
-        };
-        shell.show_macro_list();
-        assert_eq!(shell.page, Page::MacroPage);
-        assert!(shell.right_open);
+        let mut app = crate::SqyreApp::for_tests();
+        navigate_to(&mut app, Page::Settings);
+        app.shell.right_open = false;
+        show_macro_list(&mut app);
+        assert_eq!(app.shell.page, Page::MacroPage);
+        assert!(app.shell.right_open);
     }
 
     #[test]
     fn navigate_to_opens_both_sides_for_editor_surfaces() {
-        let mut shell = AppShell {
-            left_open: false,
-            right_open: false,
-            ..Default::default()
-        };
-        shell.navigate_to(Page::DataEditor);
-        assert!(shell.left_open && shell.right_open);
+        for page in [Page::DataEditor, Page::Settings] {
+            let mut app = crate::SqyreApp::for_tests();
+            app.shell.left_open = false;
+            app.shell.right_open = false;
+            navigate_to(&mut app, page);
+            assert!(app.shell.left_open && app.shell.right_open, "{page:?}");
+        }
+    }
+
+    /// Coming back through the Macros tab shows the macro tree, whichever
+    /// view was showing when the page was left.
+    #[test]
+    fn macros_tab_shows_the_macro_tree() {
+        let mut harness = egui_kittest::Harness::builder()
+            .with_size(egui::vec2(FIXTURE_WIN_W, FIXTURE_WIN_H))
+            .build_ui_state(
+                |ui, app: &mut crate::SqyreApp| show_panels(app, ui),
+                crate::SqyreApp::for_tests(),
+            );
+        harness.run();
+        harness.get_by_label("Variables").click();
+        harness.run();
+        assert_eq!(harness.state().shell.macro_center, MacroCenter::Variables);
+        harness.get_by_label("Settings").click();
+        harness.run();
+        // Settings has a Macros section too; the page tab is the topmost.
+        harness
+            .query_all_by_label("Macros")
+            .min_by(|a, b| a.rect().top().total_cmp(&b.rect().top()))
+            .expect("Macros tab")
+            .click();
+        harness.run();
+        assert_eq!(harness.state().shell.page, Page::MacroPage);
+        assert_eq!(harness.state().shell.macro_center, MacroCenter::MacroTree);
     }
 
     #[test]
@@ -450,7 +472,7 @@ mod tests {
     fn page_status_paints_in_the_toolbar() {
         for page in [Page::Settings, Page::DataEditor] {
             let mut app = crate::SqyreApp::for_tests();
-            app.shell.navigate_to(page);
+            navigate_to(&mut app, page);
             match page {
                 Page::Settings => app.settings_ui.status_banner.set_ok("Status here"),
                 _ => app.data_editor.status_banner.set_ok("Status here"),
@@ -483,7 +505,7 @@ mod tests {
     fn escape_leaves_settings_and_data_editor_for_the_macro_page() {
         for page in [Page::Settings, Page::DataEditor] {
             let mut app = crate::SqyreApp::for_tests();
-            app.shell.navigate_to(page);
+            navigate_to(&mut app, page);
             let ctx = egui::Context::default();
             let screen = egui::Rect::from_min_size(
                 egui::Pos2::ZERO,
@@ -608,7 +630,7 @@ mod tests {
     #[test]
     fn leaving_a_page_closes_its_popups() {
         let mut app = crate::SqyreApp::for_tests();
-        app.shell.navigate_to(Page::Settings);
+        navigate_to(&mut app, Page::Settings);
         let mut harness = egui_kittest::Harness::builder()
             .with_size(egui::vec2(FIXTURE_WIN_W, FIXTURE_WIN_H))
             .build_ui_state(app_frame, app);
@@ -618,21 +640,11 @@ mod tests {
             .settings_ui
             .seed_move_data_confirm_for_tests("/old".into(), "/new".into());
         harness.run();
-        harness.state_mut().shell.navigate_to(Page::MacroPage);
+        navigate_to(harness.state_mut(), Page::MacroPage);
         harness.run();
         assert!(!harness.state().settings_ui.test_settings_confirm_pending());
-        harness.state_mut().shell.navigate_to(Page::Settings);
+        navigate_to(harness.state_mut(), Page::Settings);
         harness.run();
         assert!(!harness.state().settings_ui.test_settings_confirm_pending());
-    }
-
-    #[test]
-    fn settings_opens_right() {
-        let mut shell = AppShell {
-            right_open: false,
-            ..Default::default()
-        };
-        shell.navigate_to(Page::Settings);
-        assert!(shell.right_open);
     }
 }

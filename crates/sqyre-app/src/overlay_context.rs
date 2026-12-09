@@ -38,7 +38,7 @@ impl SqyreApp {
                     return;
                 };
                 self.focus_main_window(ctx);
-                self.shell.navigate_to(crate::app_shell::Page::DataEditor);
+                crate::app_shell::navigate_to(self, crate::app_shell::Page::DataEditor);
                 self.data_editor.open_entity(
                     EditorTab::Overlay,
                     &program,

@@ -239,7 +239,7 @@ impl SqyreApp {
     }
 
     pub fn open_add_action_picker(&mut self) {
-        self.shell.navigate_to(crate::app_shell::Page::MacroPage);
+        crate::app_shell::navigate_to(self, crate::app_shell::Page::MacroPage);
         self.add_action_picker.open();
     }
 
@@ -248,7 +248,7 @@ impl SqyreApp {
     }
 
     pub fn open_data_editor(&mut self) {
-        self.shell.navigate_to(crate::app_shell::Page::DataEditor);
+        crate::app_shell::navigate_to(self, crate::app_shell::Page::DataEditor);
         // Coordinates → Points shows the post-ScreenCap tab strip with filled form data.
         self.data_editor.open_points_for_tests(
             "Demo Program",
@@ -289,11 +289,11 @@ impl SqyreApp {
 
     /// Open the settings window (integration / screenshot harnesses).
     pub fn open_settings_for_tests(&mut self) {
-        self.shell.navigate_to(crate::app_shell::Page::Settings);
+        crate::app_shell::navigate_to(self, crate::app_shell::Page::Settings);
     }
 
     pub fn open_settings_section_for_tests(&mut self, label: &str) {
-        self.shell.navigate_to(crate::app_shell::Page::Settings);
+        crate::app_shell::navigate_to(self, crate::app_shell::Page::Settings);
         assert!(
             self.settings_ui.open_section_for_tests(label),
             "unknown settings section: {label}"
@@ -331,7 +331,7 @@ impl SqyreApp {
             .find(|(tab_name, _)| *tab_name == name)
             .map(|(_, tab)| *tab)
             .unwrap_or_else(|| panic!("unknown data editor tab: {name}"));
-        self.shell.navigate_to(crate::app_shell::Page::DataEditor);
+        crate::app_shell::navigate_to(self, crate::app_shell::Page::DataEditor);
         self.data_editor
             .open_tab(tab, &self.workspace.catalog, self.settings_ui.settings());
     }
@@ -343,7 +343,7 @@ impl SqyreApp {
             _ => panic!("unknown variables panel tab: {tab}"),
         };
         self.variables_panel.select_bottom_tab_for_tests(builtins);
-        self.shell.navigate_to(crate::app_shell::Page::MacroPage);
+        crate::app_shell::navigate_to(self, crate::app_shell::Page::MacroPage);
         crate::app_shell::macro_page::set_center(self, crate::app_shell::MacroCenter::Variables);
     }
 
@@ -483,7 +483,7 @@ impl SqyreApp {
     /// Show the macro list panel (docs / interaction harnesses).
     pub fn open_macro_list_for_tests(&mut self) {
         self.add_action_picker.close();
-        self.shell.show_macro_list();
+        crate::app_shell::show_macro_list(self);
     }
 
     pub fn set_macro_list_open_for_tests(&mut self, open: bool) {

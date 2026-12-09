@@ -25,6 +25,9 @@ impl ShellPage<SqyreApp> for SettingsShell {
     fn center(&self, ui: &mut egui::Ui, app: &mut SqyreApp) -> PageExit {
         central(app, ui)
     }
+    fn enter(&self, app: &mut SqyreApp) {
+        app.shell.open_sides();
+    }
     fn leave(&self, app: &mut SqyreApp) {
         app.settings_ui
             .close_page_popups(&app.run_session.macro_hotkeys);

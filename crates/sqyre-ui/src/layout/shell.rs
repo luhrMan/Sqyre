@@ -258,6 +258,12 @@ pub trait ShellPage<A> {
     fn center(&self, ui: &mut Ui, app: &mut A) -> PageExit;
     /// Buttons floating over the center.
     fn floating(&self, _ui: &mut Ui, _app: &mut A) {}
+    /// Navigation asked for this page (tab, command, Esc back), even when it
+    /// already shows: set up the shell for it.
+    fn enter(&self, _app: &mut A) {}
+    /// This page's tab was clicked from another page: after [`Self::enter`],
+    /// show its home view.
+    fn home(&self, _app: &mut A) {}
     /// Another page is now showing: close this page's popups.
     fn leave(&self, _app: &mut A) {}
 }

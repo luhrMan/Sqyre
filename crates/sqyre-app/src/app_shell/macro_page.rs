@@ -43,6 +43,10 @@ impl ShellPage<SqyreApp> for MacroPageShell {
     fn floating(&self, ui: &mut egui::Ui, app: &mut SqyreApp) {
         crate::app_shell::toolbar::footer_floats(app, ui);
     }
+    /// The Macros tab shows the macro tree.
+    fn home(&self, app: &mut SqyreApp) {
+        set_center(app, MacroCenter::MacroTree);
+    }
     fn leave(&self, app: &mut SqyreApp) {
         app.macro_list.pending_delete = None;
         app.add_action_picker.close();

@@ -79,7 +79,7 @@ One shared push-panel shell — top toolbar, collapsible left panel, middle, col
 - the one where the active page tab shows it is selected  
   `Test: crates/sqyre-app/src/app_shell/mod.rs::page_tab_active_tab_is_selected`
   `Test: crates/sqyre-ui/src/widgets/button.rs::selected_icon_paints_active_state`
-- the one where a page tab opens the Data Editor → the page switches (no back stack) and both side panels open  
+- the one where navigation opens the Data Editor or Settings → the page switches (no back stack) and both side panels open  
   `Test: crates/sqyre-app/src/app_shell/mod.rs::navigate_to_opens_both_sides_for_editor_surfaces`
 - the one where a page has a status line → it paints in toolbar row 1, not a body footer  
   `Test: crates/sqyre-app/src/app_shell/mod.rs::page_status_paints_in_the_toolbar`
@@ -98,6 +98,8 @@ One shared push-panel shell — top toolbar, collapsible left panel, middle, col
   `Test: crates/sqyre-app/src/app_shell/mod.rs::show_macro_list_forces_macro_page_and_opens_panel`
 - the one where each view tab is clicked → the middle switches to that view  
   `Test: crates/sqyre-app/src/app_shell/mod.rs::macro_view_tabs_switch_the_middle`
+- the one where the Macros tab is clicked from another page → the macro tree shows, whichever view was left showing  
+  `Test: crates/sqyre-app/src/app_shell/mod.rs::macros_tab_shows_the_macro_tree`
 - the one where Variables is shown → it fills the middle beside the macro list  
   `Test: crates/sqyre-app/src/app_shell/mod.rs::variables_view_fills_the_middle_beside_the_macro_list`
 - the one where Add Action opens → it takes over the right panel until closed  

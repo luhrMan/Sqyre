@@ -444,14 +444,14 @@ impl SqyreApp {
     }
 
     fn quick_access_new_entity(&mut self, tab: EditorTab, ctx: &egui::Context) {
-        self.shell.navigate_to(crate::app_shell::Page::DataEditor);
+        crate::app_shell::navigate_to(self, crate::app_shell::Page::DataEditor);
         self.refresh_focused_program_hint();
         self.data_editor
             .open_new(tab, crate::data_editor_ctx!(self, ctx));
     }
 
     fn quick_access_screen_cap(&mut self) {
-        self.shell.navigate_to(crate::app_shell::Page::DataEditor);
+        crate::app_shell::navigate_to(self, crate::app_shell::Page::DataEditor);
         self.refresh_focused_program_hint();
         self.data_editor.open_tab(
             EditorTab::ScreenCap,
