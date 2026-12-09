@@ -43,12 +43,18 @@ create, rename, overwrite or delete *does* is decided by each caller:
   and icon variants. Out of scope: macro-tree actions, macro variables,
   settings fields and backups.
 - Deleting anything clears every reference to it and to what belongs to it.
-- Overwriting points every reference to the replaced entity at the entity that
-  takes its name.
+- A rename onto a taken name, for every kind, lets the user choose:
+  **Overwrite** (references to the replaced entity name the one taking over;
+  references into what belonged to it are kept where the one taking over has
+  that name, cleared where not), **Merge** (programs, items and macros: what
+  belonged to the replaced entity moves over unless the name is taken; nothing
+  is cleared) or **Clear** (as delete). The one taking over keeps its fields.
 - Deleting a macro clears Run Macro actions that call it, and its confirm
   lists them with the overlay buttons that go with it.
-- Delete and Overwrite confirms list every reference they change, from a
-  preview that runs the same code as the change.
+- The delete prompt and the rename-onto-a-taken-name prompt list every
+  reference they change, from a preview that runs the same code as the change.
+- Icon variants can be renamed. Original, General and the Quick Access Hub
+  can't be renamed or deleted.
 - An icon variant belongs to an item. Renaming the item renames its variants
   and the Image Search targets that name them.
 - General can't be renamed or deleted.
@@ -61,27 +67,8 @@ create, rename, overwrite or delete *does* is decided by each caller:
 
 ## Open questions
 
-These block only the steps named.
-
-- **Overwriting what holds other entities** (steps 26–27). When program B is
-  overwritten by program A, what happens to references to B's entities?
-  1. Kept where A has an entity of that name, cleared where it does not. The
-     rule is that no reference names something that is gone. A reference can
-     end up naming a different entity with the same name. The confirm lists
-     it.
-  2. All cleared, since everything in B is replaced. Only references to B
-     itself point at A.
-  3. Merged: B's entities that A lacks are kept. Then nothing is cleared, but
-     that is a merge, not an overwrite.
-  4. Not offered: a rename onto a taken program or item name is refused, as
-     it already is for macros and overlay buttons.
-
-  The same choices apply to an item's icon variants. Related: should
-  Overwrite be offered for every kind, including macros and overlay buttons?
-- **Renaming an icon variant** (step 22). A variant is named once, when it is
-  added. Should a variant also be renamable, like every other kind?
-- **Branch.** Stack on `refactor/sqyre-ui`, like the previous refactor, or
-  start a new branch from it.
+- **Keep both** (steps 26–28): should the rename prompt also offer Keep both
+  (take the next free name, replace nothing)? Listed in the map's Questions.
 
 ## End state
 
@@ -107,7 +94,7 @@ pub struct Library { macros: Vec<Macro>, catalog: ProgramCatalog } // private
 pub enum EntityOp {
     Create { kind, owner, preferred, value: Option<EntityValue> },
     Update { target, value: EntityValue },
-    Rename { target, new_name, overwrite: bool },
+    Rename { target, new_name, replace: Option<Replace> }, // Overwrite | Merge | Clear
     Delete { target },
 }
 impl Library {
@@ -216,7 +203,8 @@ impl Library {
 16. Add a test that loops over `EntityKind::ALL` and checks, for each kind,
     that:
     - New names count past taken and reserved names.
-    - A rename onto a taken name without overwrite returns `EntityExists`.
+    - A rename onto a taken name with no choice returns `EntityExists`;
+      Overwrite, Merge and Clear each leave the references the map describes.
     - Reserved and fixed names are refused.
     - `preview` reports exactly the edits `commit` makes.
     - After a delete, no reference names the entity or what belongs to it.
@@ -242,11 +230,10 @@ impl Library {
 21. Overlay buttons: `apply_overlay_update` becomes one Update op, with
     picking another macro as a rename inside it. The enabled toggle and drag
     relocation stop using `overlay_button_mut`.
-22. Icon variants: add, overwrite the image, and delete. The file code moves
+22. Icon variants: add, overwrite the image, rename and delete. The file code moves
     from `sqyre-ui` (`icons/variants.rs`, `data_editor/variants.rs`) into
     persist. Creating an item from a screen capture is one commit of two ops
     (item, then its Original variant), replacing the hand-written rollback.
-    Variant rename waits on its open question.
 23. Other writers: process binding, program tags, clearing the temporary
     program's points, saving a search-area image from Screen Cap, removing a
     mask image, and seeding General all go through ops, or through the same
@@ -264,23 +251,27 @@ impl Library {
     replacing `after_macro_renamed`, `forget_overlay_macro` and the scattered
     invalidation calls.
 
-## Phase 6 — Overwrite
+## Phase 6 — Renaming onto a taken name
 
-26. `Rename { overwrite: true }` replaces the entity holding the name and
-    points its references at the survivor, in one commit. What happens to the
-    replaced entity's own entities follows the answer to the open question.
-27. `would_overwrite` becomes a preview, and the Overwrite confirm lists the
-    references it changes in the same widget as Delete. Example: overwriting
-    a point that a macro uses lists that macro's field.
+26. `Rename { replace: Some(Overwrite | Clear) }` for every kind, in one
+    commit with the follow-up references. Example per choice.
+27. `Replace::Merge` for programs, items and macros: belongings the one taking
+    over lacks move to it (per resolution bucket for points and search areas;
+    overlay buttons per program for macros). Example: merging a program keeps
+    the replaced program's points the new one lacks.
+28. The prompt: `would_overwrite` becomes a preview; the prompt offers
+    Overwrite / Merge (where the kind has it) / Clear / Cancel, Enter =
+    Overwrite, and marks the references Overwrite would clear. Macros and
+    overlay buttons stop refusing a taken name and open the same prompt.
 
 ## Phase 7 — Lock down
 
-28. Make the `ProgramData` and `ProgramCatalog` maps `pub(crate)` with read
+29. Make the `ProgramData` and `ProgramCatalog` maps `pub(crate)` with read
     accessors. Remove `programs_mut` and `overlay_button_mut`, and make the
     old per-kind create, rename and delete functions `pub(crate)`. Tests in
     other crates build data through `Library::commit` or YAML fixtures. No
     test-support feature, since features are unified across the workspace.
-29. Add the rule to `crates/AGENTS.md`: entity changes go through
+30. Add the rule to `crates/AGENTS.md`: entity changes go through
     `Library::commit`. Point to it from the `crate-boundaries` skill.
 
 ## Risks
@@ -290,7 +281,7 @@ impl Library {
 - List caches key off the catalog's `generation`, which must survive the
   swap and the save-and-reload (test in step 15).
 - Phases 4 and 5 are large in `sqyre-ui/src/data_editor`, and many tests
-  there build catalogs with `programs_mut`. Step 28 rewrites those tests,
+  there build catalogs with `programs_mut`. Step 29 rewrites those tests,
   which is why the lock-down comes last.
 
 ## Done when
