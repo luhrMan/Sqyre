@@ -21,11 +21,10 @@
 //! # X11 safety (`HostState`)
 //!
 //! All Xlib/`xfixes` use on the host thread assumes:
-//! - `display` is non-null, opened with `XOpenDisplay` on this thread only
-//! - it is registered via [`register_secondary_x_display`] for its lifetime
+//! - `display` is an [`XDisplay`] opened on this thread and used only here
 //! - `gc` / `root` / `xfd` come from that display and stay valid until close
 //! - every `Window` in `buttons` / `tip` was created on that display and is
-//!   destroyed before `unregister_secondary_x_display` + `XCloseDisplay`
+//!   destroyed before `HostState` (and with it the `XDisplay`) drops
 //!
 //! Thin `x_*` helpers carry a single `SAFETY` contract; larger blocks document
 //! the same invariant at the call boundary (see `x11_focus` for the same style).
@@ -37,10 +36,9 @@ use crate::host_common::{
 use crate::host_core::{HostCore, Live};
 use crate::host_handle::{ack_omit_hook, HostBackend, HostCmd, HostHandle, HostStartError};
 use crate::raster::{self, tip_corner_px, ButtonPaint, TIP_BG_RGB, TIP_CORNER_PX};
-use sqyre_capture::{
-    register_secondary_x_display, unregister_secondary_x_display, OVERLAY_TIP_WM_TITLE,
-    OVERLAY_WM_TITLE,
-};
+use sqyre_capture::linux::x11::display::XDisplay;
+use sqyre_capture::linux::x11::window::OverlayWindow;
+use sqyre_capture::{OVERLAY_TIP_WM_TITLE, OVERLAY_WM_TITLE};
 use sqyre_ports::{event_log, mark_site, note};
 use std::cell::Cell;
 use std::os::fd::RawFd;
@@ -55,20 +53,18 @@ use x11::xfixes::{
     XFixesSetWindowShapeRegion,
 };
 use x11::xlib::{
-    AllocNone, Below, Button1Mask, Button3Mask, ButtonPress, ButtonPressMask, ButtonRelease,
-    ButtonReleaseMask, CWBackPixel, CWBackingStore, CWBorderPixel, CWColormap, CWEventMask,
-    CWOverrideRedirect, CWSibling, CWStackMode, CurrentTime, Display, EnterNotify, EnterWindowMask,
-    Expose, ExposureMask, False, GrabModeAsync, InputOnly, InputOutput, LSBFirst, LeaveNotify,
-    LeaveWindowMask, MotionNotify, PointerMotionMask, StructureNotifyMask, Success, True,
-    TrueColor, WhenMapped, Window, XAllocColor, XCloseDisplay, XColor, XConfigureWindow,
-    XConnectionNumber, XCreateColormap, XCreateFontCursor, XCreateGC, XCreateImage, XCreateWindow,
-    XDefaultColormap, XDefaultDepth, XDefaultRootWindow, XDefaultScreen, XDefaultVisual,
-    XDefineCursor, XDestroyImage, XDestroyWindow, XDisplayHeight, XDisplayWidth, XEvent, XFlush,
-    XFree, XFreeColormap, XFreeCursor, XFreeGC, XGetSelectionOwner, XGetWindowProperty,
-    XGrabPointer, XInternAtom, XMapRaised, XMapWindow, XMatchVisualInfo, XMoveResizeWindow,
-    XNextEvent, XOpenDisplay, XPending, XPutImage, XQueryPointer, XRectangle, XSelectInput,
-    XSetWindowAttributes, XSetWindowBackground, XStoreName, XSync, XUndefineCursor, XUngrabPointer,
-    XUnmapWindow, XVisualInfo, XWindowChanges, ZPixmap, XA_WINDOW,
+    Below, Button1Mask, Button3Mask, ButtonPress, ButtonPressMask, ButtonRelease,
+    ButtonReleaseMask, CWSibling, CWStackMode, CurrentTime, Display, EnterNotify, EnterWindowMask,
+    Expose, ExposureMask, False, GrabModeAsync, LSBFirst, LeaveNotify, LeaveWindowMask,
+    MotionNotify, PointerMotionMask, StructureNotifyMask, Success, True, TrueColor, Window,
+    XAllocColor, XColor, XConfigureWindow, XConnectionNumber, XCreateFontCursor, XCreateGC,
+    XCreateImage, XDefaultColormap, XDefaultDepth, XDefaultRootWindow, XDefaultScreen,
+    XDefaultVisual, XDefineCursor, XDestroyImage, XDestroyWindow, XDisplayHeight, XDisplayWidth,
+    XEvent, XFlush, XFree, XFreeColormap, XFreeCursor, XFreeGC, XGetSelectionOwner,
+    XGetWindowProperty, XGrabPointer, XInternAtom, XMapRaised, XMapWindow, XMatchVisualInfo,
+    XMoveResizeWindow, XNextEvent, XPending, XPutImage, XQueryPointer, XRectangle, XSelectInput,
+    XStoreName, XSync, XUndefineCursor, XUngrabPointer, XUnmapWindow, XVisualInfo, XWindowChanges,
+    ZPixmap, XA_WINDOW,
 };
 
 mod chooser;
@@ -191,10 +187,10 @@ struct TipWindow {
 ///
 /// See module-level **X11 safety** for the invariants every `unsafe` call relies on.
 struct HostState {
-    display: *mut Display,
+    display: XDisplay,
     /// Quiet connection for pointer samples only (never ConfigureWindow) — same
     /// pattern as [`sqyre_capture`] outline rubber-band.
-    ptr_display: *mut Display,
+    ptr_display: Option<XDisplay>,
     screen: c_int,
     root: Window,
     gc: *mut x11::xlib::_XGC,
@@ -246,6 +242,13 @@ struct HostState {
     /// Button under the polled cursor, when the hover started, and whether the
     /// dwell tip was already shown for this visit.
     passthrough_hover: Option<PassthroughHover>,
+}
+
+impl HostState {
+    /// The quiet pointer connection when open, else the host connection.
+    fn pointer_display(&self) -> *mut Display {
+        self.ptr_display.as_ref().unwrap_or(&self.display).as_ptr()
+    }
 }
 
 /// 32-bit visual info shared by every ARGB window on this display.
@@ -301,8 +304,8 @@ impl crate::host_core::SpecHost for HostState {
         if delta.geom() && !dragging {
             // SAFETY: HostState display invariant; face+hit created on this display.
             unsafe {
-                x_move_resize(self.display, hit, face.x, face.y, face.w, face.h);
-                x_move_resize(self.display, win, face.x, face.y, face.w, face.h);
+                x_move_resize(self.display.as_ptr(), hit, face.x, face.y, face.w, face.h);
+                x_move_resize(self.display.as_ptr(), win, face.x, face.y, face.w, face.h);
             }
         } else if delta.geom() {
             // Size/radius edits during drag: resize the face in place (it keeps
@@ -310,7 +313,7 @@ impl crate::host_core::SpecHost for HostState {
             // start until commit_drag.
             // SAFETY: HostState display invariant; face created on this display.
             unsafe {
-                x_move_resize(self.display, win, face.x, face.y, face.w, face.h);
+                x_move_resize(self.display.as_ptr(), win, face.x, face.y, face.w, face.h);
             }
         }
         // Position-only moves (hub fan travel) keep the same pixel buffer —
@@ -360,7 +363,7 @@ impl crate::host_core::SpecHost for HostState {
     fn destroy(&mut self, live: LiveButton) {
         // SAFETY: HostState display invariant; face+hit created on this display.
         unsafe {
-            destroy_live_button(self.display, &live);
+            destroy_live_button(self.display.as_ptr(), &live);
         }
     }
 
@@ -393,7 +396,7 @@ impl crate::host_core::SpecHost for HostState {
         sync_relocate_shield(self);
         // SAFETY: HostState display invariant.
         unsafe {
-            x_flush(self.display);
+            x_flush(self.display.as_ptr());
         }
     }
 }
@@ -419,9 +422,9 @@ fn apply_button_cursor(state: &HostState, win: Window, hovered: bool) {
     // SAFETY: HostState display invariant; cursor created on this display.
     unsafe {
         if state.core.relocate && hovered && state.move_cursor != 0 {
-            XDefineCursor(state.display, win, state.move_cursor);
+            XDefineCursor(state.display.as_ptr(), win, state.move_cursor);
         } else {
-            XUndefineCursor(state.display, win);
+            XUndefineCursor(state.display.as_ptr(), win);
         }
     }
 }
@@ -491,74 +494,38 @@ unsafe fn query_pointer_root(display: *mut Display) -> Option<RootPointer> {
 /// an ARGB cover would paint black over the face, so keep `InputOnly` there.
 ///
 /// # Safety
-/// `state.display` must be the host-thread open Display.
+/// `state.display.as_ptr()` must be the host-thread open Display.
 unsafe fn create_hit_window(state: &HostState, spec: &OverlayButtonSpec) -> (Window, c_ulong) {
-    let (w, h) = (spec.face.w.max(1), spec.face.h.max(1));
+    let f = spec.face;
+    let events = button_event_mask(state.core.relocate);
     // ARGB only pays off under a compositor (`state.argb` — XWayland or
     // X11 + picom); bare X11 would show the cover as an opaque black box.
     let Some(av) = state.argb else {
-        // SAFETY: zeroed attrs, all fields set below before use.
-        let mut attrs: XSetWindowAttributes = unsafe { std::mem::zeroed() };
-        attrs.override_redirect = True;
-        attrs.event_mask = button_event_mask(state.core.relocate);
         // SAFETY: HostState display invariant.
         let hit = unsafe {
-            XCreateWindow(
-                state.display,
-                state.root,
-                spec.face.x,
-                spec.face.y,
-                w,
-                h,
-                0,
-                0,
-                InputOnly as c_uint,
-                std::ptr::null_mut(),
-                CWOverrideRedirect | CWEventMask,
-                &mut attrs,
-            )
+            OverlayWindow::input_only(f.x, f.y, f.w, f.h)
+                .events(events)
+                .create(state.display.as_ptr(), "button hit")
         };
-        return (hit, 0);
+        return hit.map_or((0, 0), |c| (c.window, 0));
     };
-    // SAFETY: HostState display invariant.
+    // SAFETY: HostState display invariant; `av` came from this display.
     unsafe {
-        let colormap = XCreateColormap(state.display, state.root, av.visual, AllocNone);
-        // SAFETY: zeroed attrs, all fields set below before use.
-        let mut attrs: XSetWindowAttributes = std::mem::zeroed();
-        attrs.override_redirect = True;
-        attrs.colormap = colormap;
-        attrs.border_pixel = 0;
-        attrs.background_pixel = 0;
-        attrs.backing_store = WhenMapped;
-        attrs.event_mask = button_event_mask(state.core.relocate);
-        let hit = XCreateWindow(
-            state.display,
-            state.root,
-            spec.face.x,
-            spec.face.y,
-            w,
-            h,
-            0,
-            av.depth,
-            InputOutput as c_uint,
-            av.visual,
-            CWOverrideRedirect
-                | CWColormap
-                | CWBorderPixel
-                | CWBackPixel
-                | CWBackingStore
-                | CWEventMask,
-            &mut attrs,
-        );
-        if hit == 0 {
-            if colormap != 0 {
-                XFreeColormap(state.display, colormap);
-            }
+        let Ok(hit) = OverlayWindow::argb(f.x, f.y, f.w, f.h, av.visual, av.depth)
+            .backing_store()
+            .events(events)
+            .create(state.display.as_ptr(), "button hit")
+        else {
             return (0, 0);
-        }
+        };
         // Never painted: ARGB bg 0 keeps the cover invisible with full Bounding.
-        register_overlay_window(state.display, state.root, hit, OVERLAY_WM_TITLE);
-        (hit, colormap)
+        register_overlay_window(
+            state.display.as_ptr(),
+            state.root,
+            hit.window,
+            OVERLAY_WM_TITLE,
+        );
+        (hit.window, hit.colormap)
     }
 }
 
@@ -570,90 +537,45 @@ unsafe fn create_hit_window(state: &HostState, spec: &OverlayButtonSpec) -> (Win
 /// the raster treats any `bg[3] > 0` as opaque there).
 ///
 /// # Safety
-/// `state.display` must be the host-thread open Display.
+/// `state.display.as_ptr()` must be the host-thread open Display.
 unsafe fn create_face_window(
     state: &HostState,
     spec: &OverlayButtonSpec,
 ) -> Option<(Window, bool, c_ulong)> {
-    let (w, h) = (spec.face.w.max(1), spec.face.h.max(1));
+    let f = spec.face;
+    let events = ExposureMask | StructureNotifyMask | button_event_mask(state.core.relocate);
     if let Some(av) = state.argb {
-        // SAFETY: HostState display invariant; `attrs` fields all set below.
-        unsafe {
-            let colormap = XCreateColormap(state.display, state.root, av.visual, AllocNone);
-            let mut attrs: XSetWindowAttributes = std::mem::zeroed();
-            attrs.colormap = colormap;
-            // Transparent backing: a solid bg pixel would square-flash on Expose.
-            attrs.background_pixel = 0;
-            attrs.border_pixel = 0;
-            attrs.override_redirect = True;
-            attrs.backing_store = WhenMapped;
-            attrs.event_mask =
-                ExposureMask | StructureNotifyMask | button_event_mask(state.core.relocate);
-            let win = XCreateWindow(
-                state.display,
-                state.root,
-                spec.face.x,
-                spec.face.y,
-                w,
-                h,
-                0,
-                av.depth,
-                InputOutput as c_uint,
-                av.visual,
-                CWColormap
-                    | CWBackPixel
-                    | CWBorderPixel
-                    | CWOverrideRedirect
-                    | CWBackingStore
-                    | CWEventMask,
-                &mut attrs,
-            );
-            if win != 0 {
-                return Some((win, true, colormap));
-            }
-            if colormap != 0 {
-                XFreeColormap(state.display, colormap);
-            }
+        // Transparent backing: a solid bg pixel would square-flash on Expose.
+        // SAFETY: HostState display invariant; `av` came from this display.
+        let face = unsafe {
+            OverlayWindow::argb(f.x, f.y, f.w, f.h, av.visual, av.depth)
+                .backing_store()
+                .events(events)
+                .create(state.display.as_ptr(), "button face")
+        };
+        if let Ok(face) = face {
+            return Some((face.window, true, face.colormap));
         }
     }
     // 24-bit fallback. Transparent fill still needs a backing pixel for any
     // unshaped flecks / Expose.
-    let bg_rgb = if spec.face.bg[3] > 0 {
-        [spec.face.bg[0], spec.face.bg[1], spec.face.bg[2]]
+    let bg_rgb = if f.bg[3] > 0 {
+        [f.bg[0], f.bg[1], f.bg[2]]
     } else {
         [0, 0, 0]
     };
     let bg_pixel = alloc_color(state, bg_rgb);
-    // SAFETY: HostState display invariant; `attrs` fields all set below.
-    unsafe {
-        let mut attrs: XSetWindowAttributes = std::mem::zeroed();
-        attrs.background_pixel = bg_pixel;
-        attrs.border_pixel = bg_pixel;
-        attrs.override_redirect = True;
-        attrs.backing_store = WhenMapped;
-        // Button events as fallback if stacking ever puts face above hit.
-        attrs.event_mask =
-            ExposureMask | StructureNotifyMask | button_event_mask(state.core.relocate);
-        let win = XCreateWindow(
-            state.display,
-            state.root,
-            spec.face.x,
-            spec.face.y,
-            w,
-            h,
-            0,
-            XDefaultDepth(state.display, state.screen),
-            InputOutput as c_uint,
-            XDefaultVisual(state.display, state.screen),
-            CWBackPixel | CWBorderPixel | CWOverrideRedirect | CWBackingStore | CWEventMask,
-            &mut attrs,
-        );
-        if win == 0 {
-            None
-        } else {
-            Some((win, false, 0))
-        }
-    }
+    // Button events as fallback if stacking ever puts face above hit.
+    // SAFETY: HostState display invariant.
+    let face = unsafe {
+        OverlayWindow::default_visual(f.x, f.y, f.w, f.h)
+            .background(bg_pixel)
+            .border(bg_pixel)
+            .backing_store()
+            .events(events)
+            .create(state.display.as_ptr(), "button face")
+    };
+    face.ok().map(|face| (face.window, false, 0))
 }
 
 fn create_button(
@@ -671,36 +593,36 @@ fn create_button(
             return Err(OverlayError::CreateWindow("button"));
         }
         let Some((win, argb, face_colormap)) = create_face_window(state, &spec) else {
-            x_destroy_window(state.display, hit);
+            x_destroy_window(state.display.as_ptr(), hit);
             if hit_colormap != 0 {
-                XFreeColormap(state.display, hit_colormap);
+                XFreeColormap(state.display.as_ptr(), hit_colormap);
             }
             return Err(OverlayError::CreateWindow("button face"));
         };
-        register_overlay_window(state.display, state.root, win, OVERLAY_WM_TITLE);
-        paint::apply_empty_input_shape(state.display, win);
+        register_overlay_window(state.display.as_ptr(), state.root, win, OVERLAY_WM_TITLE);
+        paint::apply_empty_input_shape(state.display.as_ptr(), win);
         // Shape the hit before map. A full-window region on the first commit
         // is the cursor wall; click-through stays empty, everything else is
         // the rounded target the compositor can deliver events to.
         if state.passthrough_hits && state.click_through {
-            paint::apply_empty_input_shape(state.display, hit);
+            paint::apply_empty_input_shape(state.display.as_ptr(), hit);
         } else {
             paint::apply_hit_rounded_input(
-                state.display,
+                state.display.as_ptr(),
                 hit,
                 spec.face.w,
                 spec.face.h,
                 spec.face.corner_radius,
             );
         }
-        x_select_button_input(state.display, hit, state.core.relocate);
+        x_select_button_input(state.display.as_ptr(), hit, state.core.relocate);
         (hit, hit_colormap, win, argb, face_colormap)
     };
     // PutImage into a 32-bit face needs a depth-32 GC (the root `gc` is 24-bit
     // and would BadMatch). One GC serves every ARGB face on this screen.
     if face_argb && state.argb_gc.is_null() {
         // SAFETY: `win` is a live depth-32 window on the host-thread display.
-        state.argb_gc = unsafe { XCreateGC(state.display, win, 0, std::ptr::null_mut()) };
+        state.argb_gc = unsafe { XCreateGC(state.display.as_ptr(), win, 0, std::ptr::null_mut()) };
     }
     // Do not MapRaised gated buttons until the found-map says so — mapping here
     // then relying on apply_gate_visibility left a visible flash (and ghosts if
@@ -720,11 +642,11 @@ fn create_button(
         // SAFETY: HostState display invariant; face+hit just created on this display.
         unsafe {
             if state.core.relocate && state.relocate_keep_above {
-                XMapRaised(state.display, win);
-                XMapRaised(state.display, hit);
+                XMapRaised(state.display.as_ptr(), win);
+                XMapRaised(state.display.as_ptr(), hit);
             } else {
-                XMapWindow(state.display, win);
-                XMapWindow(state.display, hit);
+                XMapWindow(state.display.as_ptr(), win);
+                XMapWindow(state.display.as_ptr(), hit);
             }
         }
         mark_site(&format!("overlay-x11:map:{}", spec.id));
@@ -815,7 +737,7 @@ fn show_tip_for(state: &mut HostState, button_id: &str) {
         if let Some(old) = state.tip.take() {
             // SAFETY: HostState display invariant; tip win created on this display.
             unsafe {
-                x_destroy_window(state.display, old.win);
+                x_destroy_window(state.display.as_ptr(), old.win);
             }
         }
         match create_tip_window(state, tip_x, tip_y, tw, th, ui_scale) {
@@ -841,13 +763,13 @@ fn show_tip_for(state: &mut HostState, button_id: &str) {
         tip.ui_scale = ui_scale;
         // SAFETY: HostState display invariant; tip.win is live on this display.
         unsafe {
-            x_move_resize(state.display, tip.win, tip_x, tip_y, tw, th);
-            XMapWindow(state.display, tip.win);
+            x_move_resize(state.display.as_ptr(), tip.win, tip_x, tip_y, tw, th);
+            XMapWindow(state.display.as_ptr(), tip.win);
         }
         tip.mapped = true;
     }
     if let Some(tip) = state.tip.as_ref() {
-        paint::apply_tip_shape(state.display, tip.win, tip.w, tip.h, tip.ui_scale);
+        paint::apply_tip_shape(state.display.as_ptr(), tip.win, tip.w, tip.h, tip.ui_scale);
         paint::blit_rgba(state, tip.win, tip.w, tip.h, &rgba, false);
         // Keep tip under button hits. ConfigureWindow can synthesize Leave/Enter —
         // suppress crossing and discard those events before re-enabling tip logic.
@@ -855,7 +777,7 @@ fn show_tip_for(state: &mut HostState, button_id: &str) {
         stack_tip_below_buttons(state);
         // SAFETY: HostState display invariant.
         unsafe {
-            x_flush(state.display);
+            x_flush(state.display.as_ptr());
         }
         discard_pending_crossing(state);
         state.suppress_crossing = false;
@@ -875,7 +797,7 @@ fn stack_tip_below_buttons(state: &HostState) {
         changes.sibling = sibling;
         changes.stack_mode = Below as c_int;
         XConfigureWindow(
-            state.display,
+            state.display.as_ptr(),
             tip.win,
             (CWSibling | CWStackMode) as c_uint,
             &mut changes,
@@ -887,7 +809,7 @@ fn stack_tip_below_buttons(state: &HostState) {
 fn discard_pending_crossing(state: &mut HostState) {
     loop {
         // SAFETY: HostState display invariant.
-        let pending = unsafe { XPending(state.display) };
+        let pending = unsafe { XPending(state.display.as_ptr()) };
         if pending <= 0 {
             break;
         }
@@ -895,7 +817,7 @@ fn discard_pending_crossing(state: &mut HostState) {
         let mut event: XEvent = unsafe { std::mem::zeroed() };
         // SAFETY: event written by XNextEvent before type check.
         unsafe {
-            XNextEvent(state.display, &mut event);
+            XNextEvent(state.display.as_ptr(), &mut event);
         }
         let ty = event.get_type();
         if ty == EnterNotify || ty == LeaveNotify {
@@ -905,7 +827,7 @@ fn discard_pending_crossing(state: &mut HostState) {
         // XPutBackEvent so ButtonPress/etc. are not lost.
         // SAFETY: event was just received on this display.
         unsafe {
-            x11::xlib::XPutBackEvent(state.display, &mut event);
+            x11::xlib::XPutBackEvent(state.display.as_ptr(), &mut event);
         }
         break;
     }
@@ -927,8 +849,8 @@ fn hide_tip(state: &mut HostState) {
     state.suppress_crossing = true;
     // SAFETY: HostState display invariant; tip.win is mapped on this display.
     unsafe {
-        x_unmap(state.display, tip_win);
-        x_flush(state.display);
+        x_unmap(state.display.as_ptr(), tip_win);
+        x_flush(state.display.as_ptr());
     }
     discard_pending_crossing(state);
     state.suppress_crossing = false;
@@ -945,35 +867,25 @@ fn create_tip_window(
     let bg_pixel = alloc_color(state, TIP_BG_RGB);
     // SAFETY: HostState display invariant — tip window lifecycle matches buttons.
     unsafe {
-        let mut attrs: XSetWindowAttributes = std::mem::zeroed();
-        attrs.background_pixel = bg_pixel;
-        attrs.border_pixel = bg_pixel;
-        attrs.override_redirect = True;
-        attrs.backing_store = WhenMapped;
         // No pointer events — tip is visual-only (empty ShapeInput below).
-        attrs.event_mask = ExposureMask;
-        let win = XCreateWindow(
-            state.display,
+        let win = OverlayWindow::default_visual(x, y, w, h)
+            .background(bg_pixel)
+            .border(bg_pixel)
+            .backing_store()
+            .events(ExposureMask)
+            .create(state.display.as_ptr(), "tip")
+            .map_err(|_| OverlayError::CreateWindow("tip"))?
+            .window;
+        register_overlay_window(
+            state.display.as_ptr(),
             state.root,
-            x,
-            y,
-            w.max(1),
-            h.max(1),
-            0,
-            XDefaultDepth(state.display, state.screen),
-            InputOutput as c_uint,
-            XDefaultVisual(state.display, state.screen),
-            CWBackPixel | CWBorderPixel | CWOverrideRedirect | CWBackingStore | CWEventMask,
-            &mut attrs,
+            win,
+            OVERLAY_TIP_WM_TITLE,
         );
-        if win == 0 {
-            return Err(OverlayError::CreateWindow("tip"));
-        }
-        register_overlay_window(state.display, state.root, win, OVERLAY_TIP_WM_TITLE);
-        paint::apply_tip_shape(state.display, win, w, h, ui_scale);
+        paint::apply_tip_shape(state.display.as_ptr(), win, w, h, ui_scale);
         // Map without raising — show_tip stacks tip below button hits.
-        XMapWindow(state.display, win);
-        XFlush(state.display);
+        XMapWindow(state.display.as_ptr(), win);
+        XFlush(state.display.as_ptr());
         Ok(win)
     }
 }
@@ -986,46 +898,46 @@ fn destroy_all(state: &mut HostState) {
     if let Some(tip) = state.tip.take() {
         // SAFETY: HostState display invariant; tip win created on this display.
         unsafe {
-            x_destroy_window(state.display, tip.win);
+            x_destroy_window(state.display.as_ptr(), tip.win);
         }
     }
     for (_, live) in state.core.buttons.drain() {
         // SAFETY: HostState display invariant; face+hit created on this display.
         unsafe {
-            destroy_live_button(state.display, &live);
+            destroy_live_button(state.display.as_ptr(), &live);
         }
     }
     if !state.argb_gc.is_null() {
         // SAFETY: created on an ARGB face of this display; freed once here.
         unsafe {
-            x_free_gc(state.display, state.argb_gc);
+            x_free_gc(state.display.as_ptr(), state.argb_gc);
         }
         state.argb_gc = std::ptr::null_mut();
     }
     if state.move_cursor != 0 {
         // SAFETY: cursor from XCreateFontCursor on this display; not used after.
         unsafe {
-            XFreeCursor(state.display, state.move_cursor);
+            XFreeCursor(state.display.as_ptr(), state.move_cursor);
         }
         state.move_cursor = 0;
     }
     if state.arrow_cursor != 0 {
         // SAFETY: cursor from XCreateFontCursor on this display; not used after.
         unsafe {
-            XFreeCursor(state.display, state.arrow_cursor);
+            XFreeCursor(state.display.as_ptr(), state.arrow_cursor);
         }
         state.arrow_cursor = 0;
     }
     // SAFETY: HostState display invariant; flushes outstanding requests before close.
     unsafe {
-        x_sync(state.display);
+        x_sync(state.display.as_ptr());
     }
 }
 
 fn alloc_color(state: &HostState, rgb: [u8; 3]) -> c_ulong {
     // SAFETY: HostState display invariant.
     unsafe {
-        let cmap = XDefaultColormap(state.display, state.screen);
+        let cmap = XDefaultColormap(state.display.as_ptr(), state.screen);
         let mut color = XColor {
             pixel: 0,
             red: (rgb[0] as u16) << 8,
@@ -1034,7 +946,7 @@ fn alloc_color(state: &HostState, rgb: [u8; 3]) -> c_ulong {
             flags: 0,
             pad: 0,
         };
-        if XAllocColor(state.display, cmap, &mut color) != 0 {
+        if XAllocColor(state.display.as_ptr(), cmap, &mut color) != 0 {
             color.pixel
         } else {
             // Fallback: pack assuming 24-bit TrueColor common on XWayland.
@@ -1120,15 +1032,6 @@ unsafe fn x_free_gc(display: *mut Display, gc: *mut x11::xlib::_XGC) {
     // SAFETY: caller guarantees a live `display` and an unfreed `gc` created on it.
     unsafe {
         XFreeGC(display, gc);
-    }
-}
-
-/// # Safety
-/// `display` came from XOpenDisplay on this thread and is not used after return.
-unsafe fn x_close_display(display: *mut Display) {
-    // SAFETY: caller guarantees an open, non-null `display` with no further use.
-    unsafe {
-        XCloseDisplay(display);
     }
 }
 
@@ -1245,9 +1148,9 @@ fn sync_hit_input(
     input_enabled: bool,
 ) {
     if (state.passthrough_hits && state.click_through) || !input_enabled {
-        paint::apply_empty_input_shape(state.display, hit);
+        paint::apply_empty_input_shape(state.display.as_ptr(), hit);
     } else {
-        paint::apply_hit_rounded_input(state.display, hit, w, h, radius);
+        paint::apply_hit_rounded_input(state.display.as_ptr(), hit, w, h, radius);
     }
 }
 
@@ -1267,11 +1170,7 @@ fn outside_press_sample(
         return (btn1, Some((x, y)));
     }
     let btn1 = sqyre_hotkeys::left_button_down();
-    let dpy = if !state.ptr_display.is_null() {
-        state.ptr_display
-    } else {
-        state.display
-    };
+    let dpy = state.pointer_display();
     // SAFETY: quiet or host display is open on this thread.
     match unsafe { query_pointer_root(dpy) } {
         Some(p) => (btn1 || p.button1, Some((p.x, p.y))),

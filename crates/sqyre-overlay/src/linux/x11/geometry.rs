@@ -29,8 +29,8 @@ impl HubFanHost for HostState {
         );
         // SAFETY: HostState display invariant; face+hit created on this display.
         unsafe {
-            x_move_resize(self.display, hit, x, y, w, h);
-            x_move_resize(self.display, win, x, y, w, h);
+            x_move_resize(self.display.as_ptr(), hit, x, y, w, h);
+            x_move_resize(self.display.as_ptr(), win, x, y, w, h);
         }
     }
 
@@ -57,11 +57,11 @@ impl HubFanHost for HostState {
             // SAFETY: HostState display invariant; face+hit created on this display.
             unsafe {
                 if self.core.relocate && self.relocate_keep_above {
-                    XMapRaised(self.display, face);
-                    XMapRaised(self.display, hit);
+                    XMapRaised(self.display.as_ptr(), face);
+                    XMapRaised(self.display.as_ptr(), hit);
                 } else {
-                    XMapWindow(self.display, face);
-                    XMapWindow(self.display, hit);
+                    XMapWindow(self.display.as_ptr(), face);
+                    XMapWindow(self.display.as_ptr(), hit);
                 }
             }
             return;
@@ -74,15 +74,15 @@ impl HubFanHost for HostState {
         }
         // SAFETY: HostState display invariant; face+hit created on this display.
         unsafe {
-            x_unmap(self.display, hit);
-            x_unmap(self.display, face);
+            x_unmap(self.display.as_ptr(), hit);
+            x_unmap(self.display.as_ptr(), face);
         }
     }
 
     fn flush(&mut self) {
         // SAFETY: HostState display invariant.
         unsafe {
-            x_flush(self.display);
+            x_flush(self.display.as_ptr());
         }
     }
 }

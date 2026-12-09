@@ -25,9 +25,9 @@ pub(super) fn repaint_chooser(state: &mut HostState) {
     };
     let (win, w, h) = (ch.win, ch.menu.w, ch.menu.h);
     paint::blit_rgba(state, win, w, h, &rgba, false);
-    // SAFETY: HostState display invariant: `state.display` is open on this thread.
+    // SAFETY: HostState display invariant: `state.display.as_ptr()` is open on this thread.
     unsafe {
-        x_flush(state.display);
+        x_flush(state.display.as_ptr());
     }
 }
 
@@ -70,8 +70,8 @@ pub(super) fn define_chooser_cursor(state: &HostState, win: Window) {
     }
     // SAFETY: HostState display invariant; win created on this display.
     unsafe {
-        XDefineCursor(state.display, win, state.arrow_cursor);
-        x_flush(state.display);
+        XDefineCursor(state.display.as_ptr(), win, state.arrow_cursor);
+        x_flush(state.display.as_ptr());
     }
 }
 
@@ -132,8 +132,8 @@ fn show_menu(
     paint::blit_rgba(state, win, w, h, &rgba, false);
     // SAFETY: HostState display invariant.
     unsafe {
-        XMapRaised(state.display, win);
-        XSync(state.display, False);
+        XMapRaised(state.display.as_ptr(), win);
+        XSync(state.display.as_ptr(), False);
     }
     define_chooser_cursor(state, win);
     let grab_mask = (ButtonPressMask
@@ -146,7 +146,7 @@ fn show_menu(
     // SAFETY: HostState display invariant; `win` was just created and mapped on it.
     let grab_status = unsafe {
         XGrabPointer(
-            state.display,
+            state.display.as_ptr(),
             win,
             False,
             grab_mask,
@@ -167,8 +167,8 @@ fn show_menu(
     });
     // SAFETY: re-assert stacking after grab.
     unsafe {
-        XMapRaised(state.display, win);
-        x_flush(state.display);
+        XMapRaised(state.display.as_ptr(), win);
+        x_flush(state.display.as_ptr());
     }
     note(&format!(
         "overlay-x11: chooser shown rows={} at {x},{y} (wanted {anchor_x},{anchor_y}) grab_status={grab_status} grab_ok={grab_ok}",
@@ -189,13 +189,13 @@ pub(super) fn close_menu(state: &mut HostState, result: Option<MenuResult>) {
         // SAFETY: matching XGrabPointer from show_menu; window live on this display.
         unsafe {
             if ch.grab_active {
-                XUngrabPointer(state.display, CurrentTime);
+                XUngrabPointer(state.display.as_ptr(), CurrentTime);
             }
             if ch.mapped {
-                x_unmap(state.display, ch.win);
+                x_unmap(state.display.as_ptr(), ch.win);
             }
-            x_destroy_window(state.display, ch.win);
-            x_flush(state.display);
+            x_destroy_window(state.display.as_ptr(), ch.win);
+            x_flush(state.display.as_ptr());
         }
     }
     if let Some(result) = result {
@@ -214,39 +214,26 @@ pub(super) fn create_chooser_window(
     let bg_pixel = alloc_color(state, TIP_BG_RGB);
     // SAFETY: HostState display invariant — same lifecycle as button faces.
     unsafe {
-        let mut face_attrs: XSetWindowAttributes = std::mem::zeroed();
-        face_attrs.background_pixel = bg_pixel;
-        face_attrs.border_pixel = bg_pixel;
-        face_attrs.override_redirect = True;
-        face_attrs.backing_store = WhenMapped;
-        face_attrs.event_mask = ExposureMask
-            | ButtonPressMask
-            | ButtonReleaseMask
-            | PointerMotionMask
-            | EnterWindowMask
-            | LeaveWindowMask;
-        let face = XCreateWindow(
-            state.display,
-            state.root,
-            x,
-            y,
-            w.max(1),
-            h.max(1),
-            0,
-            XDefaultDepth(state.display, state.screen),
-            InputOutput as c_uint,
-            XDefaultVisual(state.display, state.screen),
-            CWBackPixel | CWBorderPixel | CWOverrideRedirect | CWBackingStore | CWEventMask,
-            &mut face_attrs,
-        );
-        if face == 0 {
-            return Err(OverlayError::CreateWindow("chooser"));
-        }
-        register_overlay_window(state.display, state.root, face, OVERLAY_WM_TITLE);
+        let face = OverlayWindow::default_visual(x, y, w, h)
+            .background(bg_pixel)
+            .border(bg_pixel)
+            .backing_store()
+            .events(
+                ExposureMask
+                    | ButtonPressMask
+                    | ButtonReleaseMask
+                    | PointerMotionMask
+                    | EnterWindowMask
+                    | LeaveWindowMask,
+            )
+            .create(state.display.as_ptr(), "chooser")
+            .map_err(|_| OverlayError::CreateWindow("chooser"))?
+            .window;
+        register_overlay_window(state.display.as_ptr(), state.root, face, OVERLAY_WM_TITLE);
         let radius = TIP_CORNER_PX.round().max(0.0) as i32;
         let mut rects = paint::rounded_rect_xrectangles(w as i32, h as i32, radius);
-        paint::apply_shape_region(state.display, face, SHAPE_BOUNDING, &mut rects);
-        paint::apply_chooser_input_shape(state.display, face, w, h, TIP_CORNER_PX);
+        paint::apply_shape_region(state.display.as_ptr(), face, SHAPE_BOUNDING, &mut rects);
+        paint::apply_chooser_input_shape(state.display.as_ptr(), face, w, h, TIP_CORNER_PX);
         Ok(face)
     }
 }

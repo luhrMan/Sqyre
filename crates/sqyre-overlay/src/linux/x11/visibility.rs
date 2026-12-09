@@ -26,14 +26,14 @@ pub(super) fn raise_all_hits(state: &HostState) {
         if !btn.mapped {
             continue;
         }
-        raise_hit_above_face(state.display, btn.hit, btn.win);
+        raise_hit_above_face(state.display.as_ptr(), btn.hit, btn.win);
     }
     if state.tip.as_ref().is_some_and(|t| t.mapped) {
         stack_tip_below_buttons(state);
     }
     // SAFETY: HostState display invariant.
     unsafe {
-        x_flush(state.display);
+        x_flush(state.display.as_ptr());
     }
 }
 
@@ -51,7 +51,7 @@ pub(super) fn apply_gate_visibility(state: &mut HostState) {
         ));
         // SAFETY: HostState display invariant.
         unsafe {
-            x_flush(state.display);
+            x_flush(state.display.as_ptr());
         }
     }
 }
@@ -83,7 +83,7 @@ pub(super) fn sync_press_stops(state: &mut HostState) {
             btn.spec.face.corner_radius,
         );
         apply_busy_hit_shape(
-            state.display,
+            state.display.as_ptr(),
             state.press_stops,
             state.click_through,
             hit,
@@ -95,7 +95,7 @@ pub(super) fn sync_press_stops(state: &mut HostState) {
     if changed {
         // SAFETY: HostState display invariant.
         unsafe {
-            x_flush(state.display);
+            x_flush(state.display.as_ptr());
         }
     }
 }
@@ -158,7 +158,7 @@ pub(super) fn apply_running_busy(state: &mut HostState, running: Option<&str>) {
         );
         if want {
             apply_busy_hit_shape(
-                state.display,
+                state.display.as_ptr(),
                 press_stops,
                 state.click_through,
                 hit,
@@ -185,6 +185,6 @@ pub(super) fn apply_running_busy(state: &mut HostState, running: Option<&str>) {
     }
     // SAFETY: HostState display invariant.
     unsafe {
-        x_flush(state.display);
+        x_flush(state.display.as_ptr());
     }
 }

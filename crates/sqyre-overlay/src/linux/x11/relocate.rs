@@ -54,8 +54,8 @@ pub(super) fn set_relocate_mode(state: &mut HostState, enabled: bool) {
     for (hit, face, hovered) in wins {
         // SAFETY: HostState display invariant; `hit`/`face` are live for this button.
         unsafe {
-            x_select_button_input(state.display, hit, enabled);
-            x_select_face_input(state.display, face, enabled);
+            x_select_button_input(state.display.as_ptr(), hit, enabled);
+            x_select_face_input(state.display.as_ptr(), face, enabled);
         }
         apply_button_cursor(state, hit, hovered);
     }
@@ -74,11 +74,11 @@ pub(super) fn set_relocate_mode(state: &mut HostState, enabled: bool) {
             // SAFETY: HostState display invariant; face+hit created on this display.
             unsafe {
                 if raise {
-                    XMapRaised(state.display, btn.win);
-                    XMapRaised(state.display, btn.hit);
+                    XMapRaised(state.display.as_ptr(), btn.win);
+                    XMapRaised(state.display.as_ptr(), btn.hit);
                 } else {
-                    XMapWindow(state.display, btn.win);
-                    XMapWindow(state.display, btn.hit);
+                    XMapWindow(state.display.as_ptr(), btn.win);
+                    XMapWindow(state.display.as_ptr(), btn.hit);
                 }
             }
             btn.mapped = true;
@@ -100,7 +100,7 @@ pub(super) fn set_relocate_mode(state: &mut HostState, enabled: bool) {
     }
     // SAFETY: HostState display invariant.
     unsafe {
-        x_flush(state.display);
+        x_flush(state.display.as_ptr());
     }
 }
 
@@ -126,13 +126,27 @@ pub(super) fn cancel_drag(state: &mut HostState) {
         );
         // SAFETY: HostState display invariant; face+hit are this button's.
         unsafe {
-            x_move_resize(state.display, face, drag.start_x, drag.start_y, w, h);
-            x_move_resize(state.display, hit, drag.start_x, drag.start_y, w, h);
+            x_move_resize(
+                state.display.as_ptr(),
+                face,
+                drag.start_x,
+                drag.start_y,
+                w,
+                h,
+            );
+            x_move_resize(
+                state.display.as_ptr(),
+                hit,
+                drag.start_x,
+                drag.start_y,
+                w,
+                h,
+            );
         }
         sync_hit_input(state, hit, w, h, radius, input_enabled);
-        // SAFETY: HostState display invariant: `state.display` is open on this thread.
+        // SAFETY: HostState display invariant: `state.display.as_ptr()` is open on this thread.
         unsafe {
-            x_flush(state.display);
+            x_flush(state.display.as_ptr());
         }
     }
 }
@@ -158,12 +172,12 @@ pub(super) fn commit_drag(state: &mut HostState) {
         // Click without move — park hit (may still be at start) and restore shape.
         // SAFETY: HostState display invariant; hit is this button's.
         unsafe {
-            x_move_resize(state.display, hit, nx, ny, w, h);
+            x_move_resize(state.display.as_ptr(), hit, nx, ny, w, h);
         }
         sync_hit_input(state, hit, w, h, radius, input_enabled);
-        // SAFETY: HostState display invariant: `state.display` is open on this thread.
+        // SAFETY: HostState display invariant: `state.display.as_ptr()` is open on this thread.
         unsafe {
-            x_flush(state.display);
+            x_flush(state.display.as_ptr());
         }
         note(&format!(
             "overlay-x11: relocate-noop id={} motions={} face_cfg={}",
@@ -174,9 +188,9 @@ pub(super) fn commit_drag(state: &mut HostState) {
     // Face already tracks the pointer (coalesced); park hit and restore ShapeInput.
     // SAFETY: HostState display invariant; face+hit are this button's.
     unsafe {
-        x_move_resize(state.display, face, nx, ny, w, h);
-        x_move_resize(state.display, hit, nx, ny, w, h);
-        x_flush(state.display);
+        x_move_resize(state.display.as_ptr(), face, nx, ny, w, h);
+        x_move_resize(state.display.as_ptr(), hit, nx, ny, w, h);
+        x_flush(state.display.as_ptr());
     }
     sync_hit_input(state, hit, w, h, radius, input_enabled);
     let mv = OverlayButtonMove {
@@ -255,8 +269,8 @@ pub(super) fn flush_relocate_visual(state: &mut HostState) {
     }
     // SAFETY: HostState display invariant; face is this button's (empty ShapeInput).
     unsafe {
-        x_move_resize(state.display, face, nx, ny, w, h);
-        x_flush(state.display);
+        x_move_resize(state.display.as_ptr(), face, nx, ny, w, h);
+        x_flush(state.display.as_ptr());
     }
     if let Some(d) = state.drag.as_mut() {
         d.face_x = nx;
@@ -276,11 +290,7 @@ pub(super) fn flush_relocate_visual(state: &mut HostState) {
 /// Button1: X11 QueryPointer **or** evdev/rdev global left-button (X11 alone
 /// stays false while a native Wayland surface owns the click).
 pub(super) fn poll_relocate_pointer(state: &mut HostState) -> Option<(i32, i32, bool)> {
-    let dpy = if !state.ptr_display.is_null() {
-        state.ptr_display
-    } else {
-        state.display
-    };
+    let dpy = state.pointer_display();
     // SAFETY: quiet or host display still open for this thread.
     let p = unsafe { query_pointer_root(dpy)? };
     let x11_pos = (p.x, p.y);
@@ -363,18 +373,18 @@ pub(super) fn begin_relocate_drag(
     // client until the pointer leaves. Ungrab if we had one; no-op for poll-hit.
     // SAFETY: release any automatic grab from a ButtonPress.
     unsafe {
-        XUngrabPointer(state.display, CurrentTime);
+        XUngrabPointer(state.display.as_ptr(), CurrentTime);
     }
-    paint::apply_empty_input_shape(state.display, bhit);
+    paint::apply_empty_input_shape(state.display.as_ptr(), bhit);
     // SAFETY: HostState display invariant; cursor created on this display.
     unsafe {
         if state.move_cursor != 0 {
-            XDefineCursor(state.display, bhit, state.move_cursor);
+            XDefineCursor(state.display.as_ptr(), bhit, state.move_cursor);
             if let Some(shield) = state.shield.as_ref() {
-                XDefineCursor(state.display, shield.win, state.move_cursor);
+                XDefineCursor(state.display.as_ptr(), shield.win, state.move_cursor);
             }
         }
-        x_flush(state.display);
+        x_flush(state.display.as_ptr());
     }
     note(&format!(
         "overlay-x11: relocate-press id={id} ({via} coalesced-face) evdev_btn={}",
@@ -414,8 +424,8 @@ pub(super) fn shield_desktop_bounds(state: &HostState) -> (i32, i32, u32, u32) {
     }
     // SAFETY: HostState display invariant.
     unsafe {
-        let w = XDisplayWidth(state.display, state.screen).max(1) as u32;
-        let h = XDisplayHeight(state.display, state.screen).max(1) as u32;
+        let w = XDisplayWidth(state.display.as_ptr(), state.screen).max(1) as u32;
+        let h = XDisplayHeight(state.display.as_ptr(), state.screen).max(1) as u32;
         (0, 0, w, h)
     }
 }
@@ -446,12 +456,12 @@ pub(super) fn destroy_relocate_shield(state: &mut HostState) {
     };
     // SAFETY: HostState display invariant; shield win created on this display.
     unsafe {
-        x_unmap(state.display, shield.win);
-        x_destroy_window(state.display, shield.win);
+        x_unmap(state.display.as_ptr(), shield.win);
+        x_destroy_window(state.display.as_ptr(), shield.win);
         if shield.colormap != 0 {
-            XFreeColormap(state.display, shield.colormap);
+            XFreeColormap(state.display.as_ptr(), shield.colormap);
         }
-        x_flush(state.display);
+        x_flush(state.display.as_ptr());
     }
     note("overlay-x11: relocate-shield destroyed");
 }
@@ -468,7 +478,7 @@ pub(super) fn sync_relocate_shield(state: &mut HostState) {
             if shield.mapped {
                 // SAFETY: HostState display invariant.
                 unsafe {
-                    x_unmap(state.display, shield.win);
+                    x_unmap(state.display.as_ptr(), shield.win);
                 }
                 shield.mapped = false;
                 shield.shape_sig.clear();
@@ -483,88 +493,30 @@ pub(super) fn sync_relocate_shield(state: &mut HostState) {
         // pointer over native Wayland — poll-hit only, click-through.
         // SAFETY: HostState display invariant.
         let created = unsafe {
-            let (win, colormap) = if let Some(av) = state.argb {
-                let visual = av.visual;
-                let depth = av.depth;
-                let colormap = XCreateColormap(state.display, state.root, visual, AllocNone);
-                let mut attrs: XSetWindowAttributes = std::mem::zeroed();
-                attrs.override_redirect = True;
-                attrs.colormap = colormap;
-                attrs.border_pixel = 0;
-                attrs.background_pixel = 0;
-                attrs.backing_store = WhenMapped;
-                attrs.event_mask = ButtonPressMask
-                    | ButtonReleaseMask
-                    | PointerMotionMask
-                    | EnterWindowMask
-                    | LeaveWindowMask
-                    | ExposureMask;
-                let win = XCreateWindow(
-                    state.display,
-                    state.root,
-                    bx,
-                    by,
-                    bw.max(1),
-                    bh.max(1),
-                    0,
-                    depth,
-                    InputOutput as c_uint,
-                    visual,
-                    CWOverrideRedirect
-                        | CWColormap
-                        | CWBorderPixel
-                        | CWBackPixel
-                        | CWBackingStore
-                        | CWEventMask,
-                    &mut attrs,
-                );
-                if win == 0 {
-                    if colormap != 0 {
-                        XFreeColormap(state.display, colormap);
-                    }
-                    (0, 0)
-                } else {
-                    (win, colormap)
-                }
-            } else {
-                let visual = XDefaultVisual(state.display, state.screen);
-                let depth = XDefaultDepth(state.display, state.screen);
-                let mut attrs: XSetWindowAttributes = std::mem::zeroed();
-                attrs.override_redirect = True;
-                attrs.border_pixel = 0;
-                attrs.backing_store = WhenMapped;
-                attrs.event_mask = ButtonPressMask
-                    | ButtonReleaseMask
-                    | PointerMotionMask
-                    | EnterWindowMask
-                    | LeaveWindowMask
-                    | ExposureMask;
-                let win = XCreateWindow(
-                    state.display,
-                    state.root,
-                    bx,
-                    by,
-                    bw.max(1),
-                    bh.max(1),
-                    0,
-                    depth,
-                    InputOutput as c_uint,
-                    visual,
-                    CWOverrideRedirect | CWBorderPixel | CWBackingStore | CWEventMask,
-                    &mut attrs,
-                );
-                if win != 0 {
-                    XSetWindowBackground(state.display, win, 0);
-                }
-                (win, 0)
+            let events = ButtonPressMask
+                | ButtonReleaseMask
+                | PointerMotionMask
+                | EnterWindowMask
+                | LeaveWindowMask
+                | ExposureMask;
+            let window = match state.argb {
+                Some(av) => OverlayWindow::argb(bx, by, bw, bh, av.visual, av.depth),
+                None => OverlayWindow::default_visual(bx, by, bw, bh)
+                    .background(0)
+                    .border(0),
             };
+            let (win, colormap) = window
+                .backing_store()
+                .events(events)
+                .create(state.display.as_ptr(), "relocate shield")
+                .map_or((0, 0), |c| (c.window, c.colormap));
             if win == 0 {
                 None
             } else {
-                register_overlay_window(state.display, state.root, win, OVERLAY_WM_TITLE);
+                register_overlay_window(state.display.as_ptr(), state.root, win, OVERLAY_WM_TITLE);
                 // Keep full Bounding (ARGB bg=0 is invisible). ShapeInput = buttons only.
                 if state.move_cursor != 0 {
-                    XDefineCursor(state.display, win, state.move_cursor);
+                    XDefineCursor(state.display.as_ptr(), win, state.move_cursor);
                 }
                 Some((win, colormap, state.argb.is_some()))
             }
@@ -595,7 +547,14 @@ pub(super) fn sync_relocate_shield(state: &mut HostState) {
     if shield.x != bx || shield.y != by || shield.w != bw.max(1) || shield.h != bh.max(1) {
         // SAFETY: HostState display invariant.
         unsafe {
-            x_move_resize(state.display, shield.win, bx, by, bw.max(1), bh.max(1));
+            x_move_resize(
+                state.display.as_ptr(),
+                shield.win,
+                bx,
+                by,
+                bw.max(1),
+                bh.max(1),
+            );
         }
         shield.x = bx;
         shield.y = by;
@@ -623,9 +582,9 @@ pub(super) fn sync_relocate_shield(state: &mut HostState) {
             })
             .collect();
         if local.is_empty() {
-            paint::apply_empty_input_shape(state.display, shield.win);
+            paint::apply_empty_input_shape(state.display.as_ptr(), shield.win);
         } else {
-            paint::apply_shape_region(state.display, shield.win, SHAPE_INPUT, &mut local);
+            paint::apply_shape_region(state.display.as_ptr(), shield.win, SHAPE_INPUT, &mut local);
         }
         shield.shape_sig = root_rects;
     }
@@ -636,13 +595,13 @@ pub(super) fn sync_relocate_shield(state: &mut HostState) {
     // SAFETY: HostState display invariant.
     unsafe {
         if first_map {
-            XMapRaised(state.display, shield.win);
+            XMapRaised(state.display.as_ptr(), shield.win);
             if state.move_cursor != 0 {
-                XDefineCursor(state.display, shield.win, state.move_cursor);
+                XDefineCursor(state.display.as_ptr(), shield.win, state.move_cursor);
             }
-            x_flush(state.display);
+            x_flush(state.display.as_ptr());
         } else if shape_changed {
-            x_flush(state.display);
+            x_flush(state.display.as_ptr());
         }
     }
     if first_map {

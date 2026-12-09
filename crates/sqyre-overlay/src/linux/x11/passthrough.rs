@@ -73,7 +73,7 @@ pub(super) fn set_click_through(state: &mut HostState, click_through: bool) {
         );
         if busy {
             visibility::apply_busy_hit_shape(
-                state.display,
+                state.display.as_ptr(),
                 state.press_stops,
                 click_through,
                 hit,
@@ -95,7 +95,7 @@ pub(super) fn set_click_through(state: &mut HostState, click_through: bool) {
     }
     // SAFETY: HostState display invariant.
     unsafe {
-        x_flush(state.display);
+        x_flush(state.display.as_ptr());
     }
 }
 
@@ -255,11 +255,7 @@ pub(super) fn passthrough_hit_xy(
 /// Portal metadata is not in X root space on Cosmic, so it is not a hit-test
 /// position. A portal move while X is frozen means the cursor left XWayland.
 pub(super) fn sample_pointer_seat(state: &HostState) -> (Option<RootPointer>, Option<(i32, i32)>) {
-    let dpy = if !state.ptr_display.is_null() {
-        state.ptr_display
-    } else {
-        state.display
-    };
+    let dpy = state.pointer_display();
     // SAFETY: quiet or host display is open on this thread.
     let x11 = unsafe { query_pointer_root(dpy) };
     let portal = sqyre_ports::portal_cursor_position();
@@ -302,7 +298,7 @@ pub(super) fn pointer_moved(prev: Option<(i32, i32)>, next: Option<(i32, i32)>) 
 /// period so a confined game cursor never meets a rounded disk. Native Wayland
 /// focus usually leaves this unset — hits stay interactive for desktop use.
 pub(super) fn foreign_x11_client_focused(state: &HostState) -> bool {
-    let Some(active) = net_active_window(state.display, state.root) else {
+    let Some(active) = net_active_window(state.display.as_ptr(), state.root) else {
         return false;
     };
     active != 0 && active != state.root && !overlay_owns_window(state, active)

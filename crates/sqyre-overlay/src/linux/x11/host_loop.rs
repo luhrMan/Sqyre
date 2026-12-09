@@ -8,22 +8,14 @@ use super::*;
 use crate::host_core::{apply_hub_fan_cmd, tick_hub_fan, HostCore};
 
 pub(super) fn host_loop(cmd_rx: Receiver<HostCmd>, queues: HostQueues, stop: Arc<AtomicBool>) {
-    // SAFETY: connects to the default display; pointer is owned by this thread
-    // until unregister + x_close_display below (or the early-error path).
-    let display = unsafe { XOpenDisplay(std::ptr::null()) };
-    if display.is_null() {
+    let Ok(x_display) = XDisplay::open() else {
         note("overlay-x11: XOpenDisplay failed");
         return;
-    }
-    register_secondary_x_display(display.cast());
-
+    };
     // Separate Display for pointer samples — never issue ConfigureWindow on it.
     // QueryPointer on the configure connection stalls under fullscreen XWayland.
-    // SAFETY: null name selects $DISPLAY; result is null-checked before every use.
-    let ptr_display = unsafe { XOpenDisplay(std::ptr::null()) };
-    if !ptr_display.is_null() {
-        register_secondary_x_display(ptr_display.cast());
-    }
+    let ptr_display = XDisplay::open().ok();
+    let display = x_display.as_ptr();
 
     // SAFETY: `display` just opened and non-null.
     let screen = unsafe { XDefaultScreen(display) };
@@ -33,14 +25,6 @@ pub(super) fn host_loop(cmd_rx: Receiver<HostCmd>, queues: HostQueues, stop: Arc
     let gc = unsafe { XCreateGC(display, root, 0, std::ptr::null_mut()) };
     if gc.is_null() {
         note("overlay-x11: XCreateGC failed");
-        if !ptr_display.is_null() {
-            unregister_secondary_x_display(ptr_display.cast());
-            // SAFETY: non-null `ptr_display` is unregistered and not used again after close.
-            unsafe { x_close_display(ptr_display) };
-        }
-        unregister_secondary_x_display(display.cast());
-        // SAFETY: display still live; nothing else holds it.
-        unsafe { x_close_display(display) };
         return;
     }
     // SAFETY: `display` non-null; fd is valid for poll until XCloseDisplay.
@@ -90,8 +74,13 @@ pub(super) fn host_loop(cmd_rx: Receiver<HostCmd>, queues: HostQueues, stop: Arc
     let passthrough_hits =
         sqyre_capture::LinuxSessionInfo::detect().has_wayland && xfixes_supported(display);
 
+    let ptr_conn = if ptr_display.is_some() {
+        "separate"
+    } else {
+        "shared"
+    };
     let mut state = HostState {
-        display,
+        display: x_display,
         ptr_display,
         screen,
         root,
@@ -120,11 +109,7 @@ pub(super) fn host_loop(cmd_rx: Receiver<HostCmd>, queues: HostQueues, stop: Arc
 
     note(&format!(
         "overlay-x11: host thread started (override-redirect buttons; ptr_conn={}; hit_input=shape; click_through=off)",
-        if ptr_display.is_null() {
-            "shared"
-        } else {
-            "separate"
-        },
+        ptr_conn,
     ));
     event_log(
         "SQYRE_OVERLAY",
@@ -216,8 +201,8 @@ pub(super) fn host_loop(cmd_rx: Receiver<HostCmd>, queues: HostQueues, stop: Arc
             last_x_growth = Instant::now();
         }
 
-        // SAFETY: `state.display` stays open on this thread until the loop exits.
-        let before_pending = unsafe { XPending(state.display) };
+        // SAFETY: `state.display.as_ptr()` stays open on this thread until the loop exits.
+        let before_pending = unsafe { XPending(state.display.as_ptr()) };
         let _got_pointer = drain_x_events(&mut state);
         // Poll-track relocate: portal / quiet X after press (X11 or Wayland poll-hit).
         // Over Wayland surfaces (Cursor, GNOME desktop) OR hit windows often get no
@@ -288,11 +273,11 @@ pub(super) fn host_loop(cmd_rx: Receiver<HostCmd>, queues: HostQueues, stop: Arc
             if let Some(ch) = state.chooser.as_ref() {
                 // SAFETY: HostState display invariant; chooser window still live.
                 unsafe {
-                    XMapRaised(state.display, ch.win);
+                    XMapRaised(state.display.as_ptr(), ch.win);
                     if state.arrow_cursor != 0 {
-                        XDefineCursor(state.display, ch.win, state.arrow_cursor);
+                        XDefineCursor(state.display.as_ptr(), ch.win, state.arrow_cursor);
                     }
-                    x_flush(state.display);
+                    x_flush(state.display.as_ptr());
                 }
             }
         } else if state.core.relocate
@@ -356,7 +341,7 @@ pub(super) fn host_loop(cmd_rx: Receiver<HostCmd>, queues: HostQueues, stop: Arc
                 }
             }
             // SAFETY: HostState display invariant.
-            unsafe { x_flush(state.display) };
+            unsafe { x_flush(state.display.as_ptr()) };
         }
 
         // Hub fan travel must not wait on egui — ROOT starves when unfocused.
@@ -389,20 +374,7 @@ pub(super) fn host_loop(cmd_rx: Receiver<HostCmd>, queues: HostQueues, stop: Arc
     destroy_all(&mut state);
     // SAFETY: HostState display/gc still live; windows already destroyed.
     unsafe {
-        x_free_gc(state.display, state.gc);
-    }
-    if !state.ptr_display.is_null() {
-        unregister_secondary_x_display(state.ptr_display.cast());
-        // SAFETY: quiet pointer display; no windows created on it.
-        unsafe {
-            x_close_display(state.ptr_display);
-        }
-        state.ptr_display = std::ptr::null_mut();
-    }
-    unregister_secondary_x_display(state.display.cast());
-    // SAFETY: unregistered; no further Xlib use of this pointer.
-    unsafe {
-        x_close_display(state.display);
+        x_free_gc(state.display.as_ptr(), state.gc);
     }
     note("overlay-x11: host thread stopped");
 }

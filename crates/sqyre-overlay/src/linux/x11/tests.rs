@@ -73,7 +73,10 @@ fn live_click_through_hold_survives_stall_raise_window() {
 fn live_click_through_map_raised_skipped_inner() {
     use std::ffi::CString;
     use std::ptr;
-    use x11::xlib::{PropModeReplace, XChangeProperty, XRaiseWindow, XA_WINDOW as XA_WINDOW_ATOM};
+    use x11::xlib::{
+        CWBackPixel, InputOutput, PropModeReplace, XChangeProperty, XCloseDisplay, XCreateWindow,
+        XOpenDisplay, XRaiseWindow, XSetWindowAttributes, XA_WINDOW as XA_WINDOW_ATOM,
+    };
     use x11::xtest::{XTestFakeButtonEvent, XTestQueryExtension};
 
     let session = sqyre_capture::LinuxSessionInfo::detect();

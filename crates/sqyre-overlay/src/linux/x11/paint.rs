@@ -24,7 +24,13 @@ pub(super) fn paint_button(state: &HostState, btn: &LiveButton, update_shape: bo
                 // the current bounding, so the ink must land inside the
                 // union that will display it.
                 let alpha = raster::busy_shape_alpha(&paint);
-                apply_face_chrome_bounding(state.display, btn.win, paint.w, paint.h, &alpha);
+                apply_face_chrome_bounding(
+                    state.display.as_ptr(),
+                    btn.win,
+                    paint.w,
+                    paint.h,
+                    &alpha,
+                );
                 btn.face_bounding.set(FaceBounding::BusyUnion);
             }
         } else if btn.face_bounding.get() == FaceBounding::Chrome {
@@ -34,7 +40,7 @@ pub(super) fn paint_button(state: &HostState, btn: &LiveButton, update_shape: bo
             // inside-shape gaps showed unpainted flecks past the border ring.
             // Apply the shape first so the clipped blit below covers ink that
             // grew since the last frame.
-            apply_face_chrome_bounding(state.display, btn.win, paint.w, paint.h, &rgba);
+            apply_face_chrome_bounding(state.display.as_ptr(), btn.win, paint.w, paint.h, &rgba);
         } else {
             // Union→chrome shrink: overwrite the stale S ink while the union
             // bounding still covers it, then shrink — otherwise the clipped
@@ -42,7 +48,7 @@ pub(super) fn paint_button(state: &HostState, btn: &LiveButton, update_shape: bo
             // composite through as a ghost when the shape lags.
             btn.face_bounding.set(FaceBounding::Chrome);
             blit_rgba(state, btn.win, paint.w, paint.h, &rgba, false);
-            apply_face_chrome_bounding(state.display, btn.win, paint.w, paint.h, &rgba);
+            apply_face_chrome_bounding(state.display.as_ptr(), btn.win, paint.w, paint.h, &rgba);
             return;
         }
     }
@@ -70,8 +76,8 @@ pub(super) fn blit_rgba(state: &HostState, win: Window, w: u32, h: u32, rgba: &[
             )
         } else {
             (
-                XDefaultVisual(state.display, state.screen),
-                XDefaultDepth(state.display, state.screen),
+                XDefaultVisual(state.display.as_ptr(), state.screen),
+                XDefaultDepth(state.display.as_ptr(), state.screen),
                 state.gc,
                 0,
             )
@@ -87,7 +93,7 @@ pub(super) fn blit_rgba(state: &HostState, win: Window, w: u32, h: u32, rgba: &[
         };
         let mut packed = pack_truecolor(rgba, red_mask, green_mask, blue_mask, alpha_mask);
         let ximage = XCreateImage(
-            state.display,
+            state.display.as_ptr(),
             visual,
             depth as c_uint,
             ZPixmap,
@@ -103,7 +109,7 @@ pub(super) fn blit_rgba(state: &HostState, win: Window, w: u32, h: u32, rgba: &[
         }
         (*ximage).byte_order = LSBFirst;
         (*ximage).bits_per_pixel = 32;
-        XPutImage(state.display, win, gc, ximage, 0, 0, 0, 0, w, h);
+        XPutImage(state.display.as_ptr(), win, gc, ximage, 0, 0, 0, 0, w, h);
         (*ximage).data = std::ptr::null_mut();
         XDestroyImage(ximage);
     }

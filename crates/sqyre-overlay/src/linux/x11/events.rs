@@ -7,7 +7,7 @@ pub(super) fn drain_x_events(state: &mut HostState) -> bool {
     let mut saw_pointer = false;
     loop {
         // SAFETY: HostState display invariant.
-        let pending = unsafe { XPending(state.display) };
+        let pending = unsafe { XPending(state.display.as_ptr()) };
         if pending <= 0 {
             break;
         }
@@ -15,7 +15,7 @@ pub(super) fn drain_x_events(state: &mut HostState) -> bool {
         let mut event: XEvent = unsafe { std::mem::zeroed() };
         // SAFETY: HostState display invariant; `event` is written before any field reads below.
         unsafe {
-            XNextEvent(state.display, &mut event);
+            XNextEvent(state.display.as_ptr(), &mut event);
         }
         let ty = event.get_type();
         if ty == EnterNotify
@@ -78,8 +78,8 @@ pub(super) fn drain_x_events(state: &mut HostState) -> bool {
                 if enter && state.move_cursor != 0 {
                     // SAFETY: HostState display invariant; fleur cursor on this display.
                     unsafe {
-                        XDefineCursor(state.display, win, state.move_cursor);
-                        x_flush(state.display);
+                        XDefineCursor(state.display.as_ptr(), win, state.move_cursor);
+                        x_flush(state.display.as_ptr());
                     }
                 }
                 continue;
@@ -257,7 +257,7 @@ pub(super) fn drain_x_events(state: &mut HostState) -> bool {
     }
     // SAFETY: HostState display invariant.
     unsafe {
-        x_flush(state.display);
+        x_flush(state.display.as_ptr());
     }
     saw_pointer
 }

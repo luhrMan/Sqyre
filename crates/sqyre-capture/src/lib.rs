@@ -107,18 +107,6 @@ pub fn owns_secondary_x_display(display: *mut std::ffi::c_void) -> bool {
     linux::x11::secondary::owns(display)
 }
 
-/// Register a Sqyre-owned X11 `Display*` so winit's error hook does not poison it.
-#[cfg(target_os = "linux")]
-pub fn register_secondary_x_display(display: *mut std::ffi::c_void) {
-    linux::x11::secondary::register(display.cast());
-}
-
-/// Unregister after `XCloseDisplay`.
-#[cfg(target_os = "linux")]
-pub fn unregister_secondary_x_display(display: *mut std::ffi::c_void) {
-    linux::x11::secondary::unregister(display.cast());
-}
-
 #[cfg(not(any(target_os = "linux", target_os = "windows")))]
 pub use outline_stub::{ClickFxHost, PointMarkerOverlay, SelectionOutline};
 
