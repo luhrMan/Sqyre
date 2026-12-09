@@ -5,7 +5,7 @@ mod highlight;
 
 use crate::editor_programs::is_editor_listed_program;
 use crate::help::chrome as ht;
-use crate::model::{program_entities, CatalogEntityKind};
+use crate::model::{program_entities, EntityKindText};
 use crate::widgets::autocomplete::AutocompleteKeys;
 use crate::widgets::status_banner::StatusBanner;
 use context::{
@@ -14,6 +14,7 @@ use context::{
 };
 use egui::text_selection::CCursorRange;
 use egui::{self, text::CCursor, text_edit::TextEditState, Key, Modifiers};
+use sqyre_domain::ProgramEntityKind;
 use sqyre_domain::{Action, ActionType, Macro, PROGRAM_DELIMITER};
 use sqyre_persist::{CatalogView, MacroYamlBuilderDrafts, MacroYamlDraftEntry};
 use sqyre_serialize::{
@@ -584,9 +585,9 @@ fn collect_runtime_suggestions(macros: &[Macro], catalog: CatalogView<'_>) -> Ve
             program: program.clone(),
         });
         for (kind, entity_kind) in [
-            (CatalogEntityKind::Item, EntityKind::Item),
-            (CatalogEntityKind::Point, EntityKind::Point),
-            (CatalogEntityKind::SearchArea, EntityKind::SearchArea),
+            (ProgramEntityKind::Item, EntityKind::Item),
+            (ProgramEntityKind::Point, EntityKind::Point),
+            (ProgramEntityKind::SearchArea, EntityKind::SearchArea),
         ] {
             for e in program_entities(prog, res, kind) {
                 let full = format!("{program}{PROGRAM_DELIMITER}{}", e.label);
@@ -600,7 +601,7 @@ fn collect_runtime_suggestions(macros: &[Macro], catalog: CatalogView<'_>) -> Ve
             }
         }
         // `atlas:` holds the bare atlas name; its program sits in the sibling `program:`.
-        for e in program_entities(prog, res, CatalogEntityKind::Atlas) {
+        for e in program_entities(prog, res, ProgramEntityKind::Atlas) {
             out.push(Suggestion {
                 kind: SuggestionKind::Entity(EntityKind::Atlas),
                 insert: yaml_quote_if_needed(e.label),

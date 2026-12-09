@@ -2,12 +2,13 @@
 
 use crate::editor_programs::is_editor_listed_program;
 use crate::help::chrome as ht;
-use crate::model::{program_entities, CatalogEntityKind};
+use crate::model::{program_entities, EntityKindText};
 use crate::widgets::autocomplete::{
     show_token_autocomplete, token_autocomplete_keys, OpenToken, TokenEditor, TokenRow,
 };
 use crate::widgets::status_banner::StatusBanner;
 use egui;
+use sqyre_domain::ProgramEntityKind;
 use sqyre_domain::{action_type_table, Macro, PROGRAM_DELIMITER};
 use sqyre_persist::CatalogView;
 
@@ -334,7 +335,7 @@ fn push_catalog_suggestions(out: &mut Vec<Suggestion>, catalog: CatalogView<'_>)
         let Some(prog) = catalog.get(program) else {
             continue;
         };
-        for kind in CatalogEntityKind::ALL {
+        for kind in ProgramEntityKind::ALL {
             for e in program_entities(prog, res, kind) {
                 out.push(Suggestion {
                     kind: SuggestionKind::Entity,
@@ -470,7 +471,7 @@ fn append_catalog_inventory(out: &mut String, catalog: CatalogView<'_>) {
         let Some(prog) = catalog.get(program) else {
             continue;
         };
-        for kind in CatalogEntityKind::ALL {
+        for kind in ProgramEntityKind::ALL {
             let entities = program_entities(prog, res, kind);
             if entities.is_empty() {
                 continue;

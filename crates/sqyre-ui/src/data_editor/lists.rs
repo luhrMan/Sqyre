@@ -8,9 +8,10 @@ use crate::editor_programs::{editor_program_names, is_editor_listed_program};
 use crate::help;
 use crate::help::chrome as ht;
 use crate::icons::cache::IconCache;
-use crate::model::{program_entities, CatalogEntityKind};
+use crate::model::program_entities;
 use crate::preview_tooltip::{PreviewKind, PreviewTooltipCache};
 use egui;
+use sqyre_domain::ProgramEntityKind;
 use sqyre_persist::{CatalogView, OverlayButtonConfig, UserSettings};
 use std::cell::Cell;
 use std::collections::HashMap;
@@ -585,11 +586,11 @@ fn compute_entity_names(catalog: CatalogView<'_>, tab: EditorTab, program: &str)
     };
     let res = catalog.resolution_key();
     let kind = match tab {
-        EditorTab::Items | EditorTab::MatchCheck => CatalogEntityKind::Item,
-        EditorTab::Points => CatalogEntityKind::Point,
-        EditorTab::SearchAreas | EditorTab::ScreenCap => CatalogEntityKind::SearchArea,
-        EditorTab::Masks => CatalogEntityKind::Mask,
-        EditorTab::Atlases => CatalogEntityKind::Atlas,
+        EditorTab::Items | EditorTab::MatchCheck => ProgramEntityKind::Item,
+        EditorTab::Points => ProgramEntityKind::Point,
+        EditorTab::SearchAreas | EditorTab::ScreenCap => ProgramEntityKind::SearchArea,
+        EditorTab::Masks => ProgramEntityKind::Mask,
+        EditorTab::Atlases => ProgramEntityKind::Atlas,
         EditorTab::Programs | EditorTab::Overlay => return Vec::new(),
     };
     let mut keys: Vec<(String, String)> = program_entities(p, res, kind)

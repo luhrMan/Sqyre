@@ -1,29 +1,19 @@
 //! One program's named entities as pickers, suggestions and the AI prompt list them.
 
+use sqyre_domain::ProgramEntityKind;
 use sqyre_persist::ProgramData;
 use std::collections::BTreeMap;
 
-/// Kinds of named entity a program stores.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum CatalogEntityKind {
-    Item,
-    Point,
-    SearchArea,
-    Mask,
-    Atlas,
+/// How the UI names each [`ProgramEntityKind`].
+pub(crate) trait EntityKindText {
+    /// Singular label ("Search Area").
+    fn label(self) -> &'static str;
+    /// Plural label ("Search areas").
+    fn plural(self) -> &'static str;
 }
 
-impl CatalogEntityKind {
-    /// Every kind, in the order listings walk them.
-    pub(crate) const ALL: [Self; 5] = [
-        Self::Item,
-        Self::Point,
-        Self::SearchArea,
-        Self::Mask,
-        Self::Atlas,
-    ];
-
-    pub(crate) fn label(self) -> &'static str {
+impl EntityKindText for ProgramEntityKind {
+    fn label(self) -> &'static str {
         match self {
             Self::Item => "Item",
             Self::Point => "Point",
@@ -33,7 +23,7 @@ impl CatalogEntityKind {
         }
     }
 
-    pub(crate) fn plural(self) -> &'static str {
+    fn plural(self) -> &'static str {
         match self {
             Self::Item => "Items",
             Self::Point => "Points",
@@ -65,7 +55,7 @@ pub(crate) fn entity_label<'a>(name: &'a str, key: &'a str) -> &'a str {
 pub(crate) fn program_entities<'a>(
     prog: &'a ProgramData,
     res: &str,
-    kind: CatalogEntityKind,
+    kind: ProgramEntityKind,
 ) -> Vec<CatalogEntity<'a>> {
     fn list<'a, T>(
         map: Option<&'a BTreeMap<String, T>>,
@@ -80,11 +70,11 @@ pub(crate) fn program_entities<'a>(
             .collect()
     }
     match kind {
-        CatalogEntityKind::Item => list(Some(&prog.items), |v| &v.name),
-        CatalogEntityKind::Point => list(prog.points_for(res), |v| &v.name),
-        CatalogEntityKind::SearchArea => list(prog.search_areas_for(res), |v| &v.name),
-        CatalogEntityKind::Mask => list(Some(&prog.masks), |v| &v.name),
-        CatalogEntityKind::Atlas => list(Some(&prog.atlases), |v| &v.name),
+        ProgramEntityKind::Item => list(Some(&prog.items), |v| &v.name),
+        ProgramEntityKind::Point => list(prog.points_for(res), |v| &v.name),
+        ProgramEntityKind::SearchArea => list(prog.search_areas_for(res), |v| &v.name),
+        ProgramEntityKind::Mask => list(Some(&prog.masks), |v| &v.name),
+        ProgramEntityKind::Atlas => list(Some(&prog.atlases), |v| &v.name),
     }
 }
 
@@ -118,7 +108,7 @@ mod tests {
                 ..ProgramPoint::default()
             },
         );
-        let items = program_entities(&prog, "1x1", CatalogEntityKind::Item);
+        let items = program_entities(&prog, "1x1", ProgramEntityKind::Item);
         assert_eq!(
             items,
             [
@@ -132,7 +122,7 @@ mod tests {
                 },
             ]
         );
-        let points = program_entities(&prog, "9x9", CatalogEntityKind::Point);
+        let points = program_entities(&prog, "9x9", ProgramEntityKind::Point);
         assert_eq!(
             points,
             [CatalogEntity {
@@ -140,6 +130,6 @@ mod tests {
                 label: "Pt"
             }]
         );
-        assert!(program_entities(&prog, "1x1", CatalogEntityKind::Mask).is_empty());
+        assert!(program_entities(&prog, "1x1", ProgramEntityKind::Mask).is_empty());
     }
 }

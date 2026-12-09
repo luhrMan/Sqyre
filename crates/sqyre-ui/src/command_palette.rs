@@ -4,9 +4,10 @@
 use crate::data_editor::EditorTab;
 use crate::editor_programs::is_editor_listed_program;
 use crate::icons::action::ActionIcon;
-use crate::model::{program_entities, CatalogEntityKind};
+use crate::model::{program_entities, EntityKindText};
 use crate::text::Query;
 use egui::{self, Sense};
+use sqyre_domain::ProgramEntityKind;
 use sqyre_domain::{action_type_table, Action, ActionType, Macro};
 #[cfg(test)]
 use sqyre_persist::ProgramCatalog;
@@ -452,13 +453,13 @@ fn push_catalog_entities(
     for tab in EditorTab::menu_order() {
         match tab {
             EditorTab::Programs => push_programs(out, catalog),
-            EditorTab::Items => push_program_rows(out, catalog, tab, CatalogEntityKind::Item),
-            EditorTab::Masks => push_program_rows(out, catalog, tab, CatalogEntityKind::Mask),
-            EditorTab::Points => push_program_rows(out, catalog, tab, CatalogEntityKind::Point),
+            EditorTab::Items => push_program_rows(out, catalog, tab, ProgramEntityKind::Item),
+            EditorTab::Masks => push_program_rows(out, catalog, tab, ProgramEntityKind::Mask),
+            EditorTab::Points => push_program_rows(out, catalog, tab, ProgramEntityKind::Point),
             EditorTab::SearchAreas => {
-                push_program_rows(out, catalog, tab, CatalogEntityKind::SearchArea)
+                push_program_rows(out, catalog, tab, ProgramEntityKind::SearchArea)
             }
-            EditorTab::Atlases => push_program_rows(out, catalog, tab, CatalogEntityKind::Atlas),
+            EditorTab::Atlases => push_program_rows(out, catalog, tab, ProgramEntityKind::Atlas),
             EditorTab::Overlay => push_overlay_buttons(out, overlay_buttons),
             EditorTab::ScreenCap | EditorTab::MatchCheck => {}
         }
@@ -484,7 +485,7 @@ fn push_program_rows(
     out: &mut Vec<CommandItem>,
     catalog: CatalogView<'_>,
     tab: EditorTab,
-    kind: CatalogEntityKind,
+    kind: ProgramEntityKind,
 ) {
     let icon = CommandIcon::Glyph(tab.icon());
     let kind_label = kind.label();
@@ -503,7 +504,7 @@ fn push_program_rows(
                 e.key.to_string(),
                 "goto".into(),
             ];
-            if kind == CatalogEntityKind::Item {
+            if kind == ProgramEntityKind::Item {
                 keywords.extend(
                     prog.items
                         .get(e.key)

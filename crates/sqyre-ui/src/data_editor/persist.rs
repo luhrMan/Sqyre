@@ -4,6 +4,7 @@ use super::helpers::{new_overlay_button_id, unique_name};
 use super::{DataEditor, DataEditorCtx, EditorTab, PendingConfirm};
 use crate::editor_programs::is_editor_listed_program;
 use crate::icons::cache::IconCache;
+use crate::model::EntityKindText;
 use crate::preview_tooltip::PreviewTooltipCache;
 use sqyre_domain::{Macro, ProgramEntityKind, ScalarValue};
 use sqyre_persist::{
@@ -147,17 +148,6 @@ fn tab_entity_kind(tab: EditorTab) -> Option<ProgramEntityKind> {
         EditorTab::Programs | EditorTab::ScreenCap | EditorTab::MatchCheck | EditorTab::Overlay => {
             None
         }
-    }
-}
-
-/// Kind name in overwrite prompts ("Search area").
-fn kind_label(kind: ProgramEntityKind) -> &'static str {
-    match kind {
-        ProgramEntityKind::Item => "Item",
-        ProgramEntityKind::Point => "Point",
-        ProgramEntityKind::SearchArea => "Search area",
-        ProgramEntityKind::Mask => "Mask",
-        ProgramEntityKind::Atlas => "Atlas",
     }
 }
 
@@ -394,8 +384,7 @@ impl DataEditor {
         let kind = tab_entity_kind(self.nav.tab)?;
         let prog = self.nav.selected_program.as_deref()?;
         let old = self.nav.selected_entity.as_deref()?;
-        (old != new && catalog.has_entity(kind, prog, new))
-            .then(|| (kind_label(kind), new.to_string()))
+        (old != new && catalog.has_entity(kind, prog, new)).then(|| (kind.label(), new.to_string()))
     }
 
     pub(crate) fn apply_update(
@@ -1153,7 +1142,7 @@ mod tests {
         let e = editor(EditorTab::SearchAreas, "Game", "other", "zone");
         assert_eq!(
             e.would_overwrite(&cat),
-            Some(("Search area", "zone".into()))
+            Some(("Search Area", "zone".into()))
         );
 
         // Tools / Overlay tabs never overwrite catalog entities.
