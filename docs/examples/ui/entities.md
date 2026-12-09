@@ -17,8 +17,8 @@ Anything Sqyre stores under a name is an entity. Every kind is created, renamed,
 | Search Area | a program, per screen resolution | freely | — |
 | Mask | a program | freely | — |
 | Atlas | a program | freely | — |
-| Overlay Button | a program | after the macro it starts | the Quick Access Hub can't be deleted |
-| Icon Variant | an item | freely; an item's first is "Original" | Original, and an item's last variant, can't be deleted |
+| Overlay Button | a program | after the macro it starts | the Quick Access Hub can't be renamed or deleted |
+| Icon Variant | an item | freely; an item's first is "Original" | Original can't be renamed or deleted; an item's last variant can't be deleted |
 
 ### Names
 
@@ -37,13 +37,21 @@ Anything Sqyre stores under a name is an entity. Every kind is created, renamed,
 - A reference is any stored field that names an entity: macro action fields (Move point, search areas, Image Search targets, Run Macro, Navigate Select atlas), macro and program tags, atlas members, item masks, overlay button points and visibility gates, and hotkey tag filters.
 - Rename rewrites every reference to the entity and to what belongs to it.
 - Delete clears every reference to the entity and to what belongs to it. A single field is left empty and validation reports it; an entry in a list (an Image Search target, a tag) is removed.
-- Overwrite is a rename onto a name its kind already uses, which replaces the entity holding that name. Every reference to the replaced entity then names the entity that took its name.
 - A change is all or nothing: when saving fails, nothing changes.
+
+### Renaming onto a taken name
+
+- Every kind may be renamed onto a name its kind already uses in the same owner. The entity holding that name is replaced, and the user chooses how:
+  - **Overwrite**: the replaced entity and what belongs to it go. References to the replaced entity name the one taking over. A reference to something that belonged to it is kept when the one taking over has something of that name, and cleared when it does not.
+  - **Merge**: what belonged to the replaced entity moves to the one taking over, except where it already has something of that name, which it keeps. Every reference keeps working; none is cleared. Merge is offered for the kinds other entities belong to: programs, items, and macros (their overlay buttons).
+  - **Clear**: the replaced entity and what belongs to it go, and every reference to them is cleared, as on delete.
+- The one taking over keeps its own fields under every choice.
 
 ### Asking first
 
-- Delete and Overwrite ask first ([prompts.md](prompts.md)); Rename does not.
-- The confirm lists every reference that will change, one line per reference as "holder — field", before anything changes. Past twelve lines it says how many more there are. Deleting a macro lists the Run Macro actions it clears and the overlay buttons that go with it. Overwrite lists the references that will name the entity taking over.
+- A delete, and a rename onto a taken name, ask first ([prompts.md](prompts.md)); any other rename does not.
+- The prompt lists every reference that will change, one line per reference as "holder — field", before anything changes. Past twelve lines it says how many more there are. Deleting a macro lists the Run Macro actions it clears and the overlay buttons that go with it.
+- A rename onto a taken name offers **Overwrite**, **Merge** where the kind has it, **Clear** and **Cancel**; Enter chooses Overwrite. It lists every reference to the replaced entity and what belongs to it, and marks the ones Overwrite would clear.
 
 ### Files
 
@@ -57,7 +65,7 @@ Anything Sqyre stores under a name is an entity. Every kind is created, renamed,
 
 - the one where New is pressed twice with a blank name and once with "Potion" → "New Item", "New Item 2", then "Potion"  
   `Test: crates/sqyre-persist/src/programs/entity.rs::create_entity_names_blank_new_and_counts_past_collisions`
-- the one where an item is renamed onto another item's name without overwrite → the rename is refused and both items stay  
+- the one where an item is renamed onto another item's name before a choice is made → nothing changes and both items stay  
   `Test: crates/sqyre-persist/src/programs/mod.rs::create_program_and_rename_item_reject_conflict`
 - the one where a macro is renamed to "Quick Access Hub" → the rename is refused; an imported macro of that name is saved as "Quick Access Hub 2"  
   `Test: crates/sqyre-validate/src/lib.rs::macro_names_may_not_take_the_hub_name`  
@@ -105,8 +113,7 @@ Anything Sqyre stores under a name is an entity. Every kind is created, renamed,
 
 ## Questions
 
-- **Overwriting what holds other entities.** Overwriting a program or an item replaces everything that belongs to it. When the replaced program had a point "Door" and the program taking over has none, are references to that "Door" cleared, as a delete would? Are references kept where the new program has its own "Door", even though it is a different point? And should Overwrite be offered for every kind (macros and overlay buttons refuse a taken name today)?
-- **Renaming an icon variant.** A variant is named once, when it is added. Should a variant also be renamable, like every other kind?
+- **Keep both.** Should a rename onto a taken name also offer **Keep both**: the rename takes the next free name ("Door 2") and nothing is replaced?
 
 ## Out of scope
 

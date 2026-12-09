@@ -36,9 +36,9 @@ An overlay button belongs to a program and starts one macro. It is named after t
 
 - Overlay buttons are stored in their program. A button's name is the macro it starts.
 - A program has at most one button per macro. New Overlay Button picks the first macro without a button in the selected program; when every macro has one, nothing is created and the banner says so.
-- Choosing another macro in the form renames the button. A macro that already has a button in that program cannot be chosen.
+- Choosing another macro in the form renames the button. Choosing a macro that already has a button in that program is a rename onto a taken name ([entities.md](entities.md)).
 - Renaming a macro (in its name field or the YAML Macro Builder) renames its buttons in every program, and deleting it deletes them ([entities.md](entities.md)).
-- The Quick Access Hub is a button in the General program. It is created with General and can be disabled; neither it nor General can be deleted, and no macro may take its name ([entities.md](entities.md)).
+- The Quick Access Hub is a button in the General program. It is created with General and can be disabled; neither it nor General can be renamed or deleted, and no macro may take its name ([entities.md](entities.md)).
 
 ## Examples
 
