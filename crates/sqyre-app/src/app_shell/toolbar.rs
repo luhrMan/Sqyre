@@ -45,7 +45,7 @@ pub(crate) fn app_top_row1_data_editor(app: &mut SqyreApp, ui: &mut egui::Ui) {
 
 /// Permanent window chrome populating the top-right of toolbar row 1.
 pub(crate) fn app_top_window(app: &mut SqyreApp, ui: &mut egui::Ui, undecorated: bool) {
-    use crate::update::UpdateState;
+    use crate::services::update::UpdateState;
     let banner = if app.update.show_banner() {
         UpdateBanner::Available {
             version: app.update.available_version().unwrap_or("?").to_owned(),
@@ -58,7 +58,9 @@ pub(crate) fn app_top_window(app: &mut SqyreApp, ui: &mut egui::Ui, undecorated:
         UpdateBanner::Hidden
     };
     match sqyre_ui::toolbar::paint_window_chrome(ui, undecorated, &banner) {
-        Some(UpdateIntent::Restart) => crate::update::restart_app(&mut app.lifecycle.instance_lock),
+        Some(UpdateIntent::Restart) => {
+            crate::services::update::restart_app(&mut app.lifecycle.instance_lock)
+        }
         Some(UpdateIntent::Download) => app.update.start_download(),
         Some(UpdateIntent::Dismiss) => app.update.dismiss_banner(),
         None => {}

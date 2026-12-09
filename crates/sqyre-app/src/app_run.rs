@@ -557,7 +557,10 @@ mod native_run {
                     Ok(Ok(())) if stop_flag.is_stopped() => "Stopped.".into(),
                     Ok(Ok(())) => {
                         if play_finish_sound {
-                            crate::sound::play_finish_sound(sound_volume, &finish_sound_file);
+                            crate::services::sound::play_finish_sound(
+                                sound_volume,
+                                &finish_sound_file,
+                            );
                         }
                         "Finished.".into()
                     }

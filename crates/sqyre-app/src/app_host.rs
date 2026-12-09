@@ -26,17 +26,17 @@ struct AppHost {
 
 impl Host for AppHost {
     fn can_pick_file(&self, purpose: PickPurpose) -> bool {
-        crate::file_dialogs::supported(purpose)
+        crate::services::file_dialogs::supported(purpose)
     }
 
     fn pick_file(&self, purpose: PickPurpose, title: &str, start: Option<&Path>) {
-        crate::file_dialogs::request(purpose, title, start);
+        crate::services::file_dialogs::request(purpose, title, start);
     }
 
     fn play_sound(&self, cue: SoundCue, volume: f32, custom_file: &str) {
         match cue {
-            SoundCue::Add => crate::sound::play_add_sound(volume, custom_file),
-            SoundCue::Delete => crate::sound::play_delete_sound(volume, custom_file),
+            SoundCue::Add => crate::services::sound::play_add_sound(volume, custom_file),
+            SoundCue::Delete => crate::services::sound::play_delete_sound(volume, custom_file),
         }
     }
 

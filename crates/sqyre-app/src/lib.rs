@@ -20,7 +20,6 @@ mod click_fx;
 mod desktop_entry;
 #[cfg(feature = "native-runtime")]
 mod diag;
-mod file_dialogs;
 mod hotkey_chooser;
 #[cfg(feature = "native-runtime")]
 mod hotkey_focus_tags;
@@ -59,17 +58,14 @@ mod screen_pick;
 
 mod single_instance;
 
-mod sound;
-
 mod app_shell;
-mod tray;
 mod tree_clipboard;
 mod ui_overlays;
 
-mod update;
 #[cfg(target_os = "windows")]
 mod win_focused_keys;
 
+mod services;
 mod workspace;
 
 use sqyre_ui::settings::SettingsUi;
@@ -262,8 +258,10 @@ fn run_with(options: eframe::NativeOptions) -> eframe::Result<()> {
                 app.lifecycle.instance_lock = instance_lock.take();
                 SettingsUi::apply_appearance(&cc.egui_ctx, app.settings_ui.settings());
                 app.bind_hotkey_repaint(cc.egui_ctx.clone());
-                app.tray =
-                    tray::SystemTray::install(cc.egui_ctx.clone(), cc.winit_window().cloned());
+                app.tray = services::tray::SystemTray::install(
+                    cc.egui_ctx.clone(),
+                    cc.winit_window().cloned(),
+                );
                 #[cfg(not(target_os = "android"))]
                 if app.settings_ui.settings().data.start_minimized {
                     app.tray.hide_at_start(&cc.egui_ctx);
@@ -315,7 +313,7 @@ pub(crate) fn handle_cli_args_from(args: &[String]) -> bool {
     };
     match arg {
         "--version" | "-V" => {
-            println!("{}", crate::update::SQYRE_VERSION);
+            println!("{}", crate::services::update::SQYRE_VERSION);
             true
         }
         "--help" | "-h" => {
@@ -497,10 +495,10 @@ pub struct SqyreApp {
     /// Shared push-panel shell (Main / Data Editor / Settings).
     shell: app_shell::AppShell,
 
-    tray: tray::SystemTray,
+    tray: services::tray::SystemTray,
     /// Main-viewport size tracker for proportional floating-dialog scale.
     /// Background update check / download (native only).
-    update: update::UpdateManager,
+    update: services::update::UpdateManager,
 }
 
 impl SqyreApp {
@@ -743,9 +741,9 @@ impl SqyreApp {
             macro_list: sqyre_ui::macro_page::list::MacroListPanel::default(),
             shell: app_shell::AppShell::default(),
 
-            tray: tray::SystemTray::default(),
+            tray: services::tray::SystemTray::default(),
 
-            update: update::UpdateManager::default(),
+            update: services::update::UpdateManager::default(),
         };
         app.shell = app_shell::AppShell::from_settings(&app.settings_ui.settings().ui);
         #[cfg(all(
@@ -830,12 +828,12 @@ impl SqyreApp {
         self.settings_ui.save_or_warn("window geometry");
     }
 
-    /// Route a finished [`file_dialogs::request`] to the panel that asked for it.
+    /// Route a finished [`services::file_dialogs::request`] to the panel that asked for it.
     fn apply_picked_file(&mut self, ctx: &egui::Context) {
-        if file_dialogs::pending() {
+        if services::file_dialogs::pending() {
             ctx.request_repaint_after(std::time::Duration::from_millis(200));
         }
-        let Some(picked) = file_dialogs::take_picked() else {
+        let Some(picked) = services::file_dialogs::take_picked() else {
             return;
         };
         match picked.purpose {
@@ -1109,7 +1107,7 @@ impl Drop for SqyreApp {
         #[cfg(feature = "native-runtime")]
         {
             let t = web_time::Instant::now();
-            self.tray = tray::SystemTray::default();
+            self.tray = services::tray::SystemTray::default();
             sqyre_ports::cap_log(
                 "APP",
                 "drop",

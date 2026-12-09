@@ -14,7 +14,7 @@ use sqyre_ui::record::chord::ChordRecordUi;
 use sqyre_ui::record::macro_record::MacroRecordUi;
 use sqyre_ui::settings::SettingsUi;
 
-use crate::tray;
+use crate::services::tray;
 use crate::workspace::Workspace;
 use crate::SqyreApp;
 use eframe::egui;
@@ -228,7 +228,7 @@ impl SqyreApp {
 
             tray: tray::SystemTray::default(),
 
-            update: crate::update::UpdateManager::default(),
+            update: crate::services::update::UpdateManager::default(),
         };
         #[cfg(feature = "native-runtime")]
         app.permissions.suppress_for_tests();

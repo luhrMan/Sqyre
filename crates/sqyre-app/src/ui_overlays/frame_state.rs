@@ -301,13 +301,13 @@ fn poll_scheduled_backup(app: &mut SqyreApp, ctx: &egui::Context) {
 fn poll_update(app: &mut SqyreApp, ctx: &egui::Context) {
     if app.update.poll() {
         match &app.update.state {
-            crate::update::UpdateState::UpToDate
-            | crate::update::UpdateState::Available { .. }
-            | crate::update::UpdateState::Failed { .. } => {
-                crate::update::note_check_time(app.settings_ui.settings_mut());
+            crate::services::update::UpdateState::UpToDate
+            | crate::services::update::UpdateState::Available { .. }
+            | crate::services::update::UpdateState::Failed { .. } => {
+                crate::services::update::note_check_time(app.settings_ui.settings_mut());
                 app.settings_ui.persist();
             }
-            crate::update::UpdateState::Ready { version } => {
+            crate::services::update::UpdateState::Ready { version } => {
                 app.settings_ui
                     .status_banner
                     .set_ok(format!("Update {version} installed. Restart to finish."));

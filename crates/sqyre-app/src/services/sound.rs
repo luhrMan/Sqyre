@@ -2,13 +2,13 @@
 
 /// Age of Empires I “under attack” sting — macro finish cue.
 #[cfg(any(test, feature = "native-runtime"))]
-const FINISH_SOUND_MP3: &[u8] = include_bytes!("../assets/sounds/aoe1-under-attack.mp3");
+const FINISH_SOUND_MP3: &[u8] = include_bytes!("../../assets/sounds/aoe1-under-attack.mp3");
 
 /// Cue when the user adds a macro, action, or catalog entity.
-const ADD_SOUND_MP3: &[u8] = include_bytes!("../assets/sounds/shhh-ho.mp3");
+const ADD_SOUND_MP3: &[u8] = include_bytes!("../../assets/sounds/shhh-ho.mp3");
 
 /// Cue when the user deletes a macro, action, or catalog entity.
-const DELETE_SOUND_MP3: &[u8] = include_bytes!("../assets/sounds/death.mp3");
+const DELETE_SOUND_MP3: &[u8] = include_bytes!("../../assets/sounds/death.mp3");
 
 /// Custom cue bytes from `path`, else the embedded `builtin`. Unreadable or
 /// empty custom files fall back to the built-in cue so a bad path is silent

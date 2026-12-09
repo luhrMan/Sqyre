@@ -65,7 +65,7 @@ pub fn show_floating_windows(app: &mut SqyreApp, ctx: &egui::Context) {
         );
         if app.settings_ui.restart_requested {
             app.settings_ui.restart_requested = false;
-            crate::update::restart_app(&mut app.lifecycle.instance_lock);
+            crate::services::update::restart_app(&mut app.lifecycle.instance_lock);
         }
     }
     #[cfg(feature = "native-runtime")]
