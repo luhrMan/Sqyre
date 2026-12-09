@@ -101,6 +101,19 @@ pub use linux::x11::snapshot_overlay::{FrozenFrame, FrozenSelectionOverlay};
 #[cfg(target_os = "windows")]
 pub use win::grab::SelectionGrab;
 
+/// Claim the desktop app id for this process before any portal call: move into
+/// an `app-<id>-<pid>.scope` unit so xdg-desktop-portal can derive the id, and
+/// (with `portal-capture`) register it before GlobalShortcuts caches an empty
+/// one. No-op off Linux.
+pub fn claim_app_id(app_id: &str) {
+    #[cfg(target_os = "linux")]
+    linux::app_scope::enter_app_scope(app_id);
+    #[cfg(all(target_os = "linux", feature = "portal-capture"))]
+    linux::wayland::register_portal_app_now();
+    #[cfg(not(target_os = "linux"))]
+    let _ = app_id;
+}
+
 /// True if `display` is a Sqyre secondary X11 connection (for winit error hooks).
 #[cfg(target_os = "linux")]
 pub fn owns_secondary_x_display(display: *mut std::ffi::c_void) -> bool {
