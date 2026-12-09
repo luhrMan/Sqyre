@@ -1,33 +1,41 @@
 //! Background image-search gate for overlay buttons (show when found).
 //!
 //! Polls run on a dedicated thread so they do not wait for starved egui ROOT
-//! frames under fullscreen games. The X11 host reads [`Self::found_map`] and
-//! maps/unmaps gated buttons without a UI frame.
+//! frames under fullscreen games. The X11 host reads
+//! [`OverlayVisibilityPoller::found_map`] and maps/unmaps gated buttons without
+//! a UI frame. This module decides which button to check when and how a result
+//! moves the found-map; the image match itself is the host's [`GateMatchFn`].
 
-use eframe::egui;
 use parking_lot::Mutex;
-use rayon::prelude::*;
 use sqyre_capture::{
-    get_active_window, shared_capturer, window_is_our_process, window_is_transient_shell_focus,
+    get_active_window, window_is_our_process, window_is_transient_shell_focus,
     window_matches_binding, window_matches_program,
 };
-use sqyre_domain::{CoordinateRef, Macro, GENERAL_PROGRAM};
-use sqyre_match::{
-    blur_image_owned, find_peaks_for_method, match_template_with_prepared, prepare_search,
-    prepare_template, search_blur_kernel,
-};
+use sqyre_domain::GENERAL_PROGRAM;
 use sqyre_persist::{CatalogView, OverlayButtonConfig, OverlayVisibilityGate, ProgramCatalog};
 use sqyre_ports::WindowInfo;
-use sqyre_ports::{clamp_search_rect, event_log, mark_site, note};
-use sqyre_vision::{
-    get_cached_blurred_template, get_cached_image_mask, get_cached_prepared_template,
-    rgb_capture_to_image_buf, scale_for_match,
-};
+use sqyre_ports::{event_log, mark_site, note};
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
+
+/// One image-gate check: is a target on screen, and was the frame fresh
+/// (the portal cache advanced since the last capture)?
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct GateMatch {
+    pub found: bool,
+    pub fresh: bool,
+}
+
+/// Captures the gate's search area and matches its targets. `None` when the
+/// capture or match failed (the button hides until a later fresh hit).
+pub type GateMatchFn = fn(
+    catalog: CatalogView<'_>,
+    gate: &OverlayVisibilityGate,
+    close_dist: i32,
+) -> Option<GateMatch>;
 
 /// Retry quickly when the portal cache did not advance (do not burn a full interval).
 const STALE_RETRY: Duration = Duration::from_millis(50);
@@ -176,6 +184,7 @@ struct PollSnapshot {
 }
 
 struct Inner {
+    match_gate: GateMatchFn,
     found: Arc<Mutex<HashMap<String, bool>>>,
     snapshot: Mutex<Option<PollSnapshot>>,
     wake: Mutex<Option<egui::Context>>,
@@ -197,12 +206,6 @@ pub struct OverlayVisibilityPoller {
     last_sig: Option<PollSignature>,
 }
 
-impl Default for OverlayVisibilityPoller {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
 impl Drop for OverlayVisibilityPoller {
     fn drop(&mut self) {
         self.inner.stop.store(true, Ordering::Relaxed);
@@ -213,9 +216,10 @@ impl Drop for OverlayVisibilityPoller {
 }
 
 impl OverlayVisibilityPoller {
-    pub fn new() -> Self {
+    pub fn new(match_gate: GateMatchFn) -> Self {
         Self {
             inner: Arc::new(Inner {
+                match_gate,
                 found: Arc::new(Mutex::new(HashMap::new())),
                 snapshot: Mutex::new(None),
                 wake: Mutex::new(None),
@@ -429,11 +433,15 @@ fn vis_worker_loop(inner: Arc<Inner>) {
         ) {
             rr = idx.wrapping_add(1);
             let t0 = Instant::now();
-            let Some((matched, fresh)) = match_once(
+            let Some(GateMatch {
+                found: matched,
+                fresh,
+            }) = (inner.match_gate)(
                 CatalogView::from(&snap.catalog),
                 &btn.visibility_gate,
                 snap.close_dist,
-            ) else {
+            )
+            else {
                 last_poll.insert(btn.id.clone(), LastAttempt::Stale(Instant::now()));
                 if tracker.mark_unverified(&inner.found, &btn.id) {
                     note(&format!("overlay-vis: unverified-clear id={}", btn.id));
@@ -651,145 +659,6 @@ fn program_owns_focus(catalog: CatalogView<'_>, program: &str, focus: Option<&Wi
     window_matches_program(win, program)
 }
 
-fn match_once(
-    catalog: CatalogView<'_>,
-    gate: &OverlayVisibilityGate,
-    close_dist: i32,
-) -> Option<(bool, bool)> {
-    if gate.targets.is_empty() || gate.search_area.trim().is_empty() {
-        return Some((false, true));
-    }
-    let macro_ = Macro::new("", 0, vec![]);
-    let area = CoordinateRef(gate.search_area.clone());
-    let (lx, ty, rx, by) = catalog.resolve_search_area(&area, &macro_).ok()?;
-    let capturer = shared_capturer().ok()?;
-    let vb = capturer.virtual_bounds_ref().ok();
-    let bounds = clamp_search_rect(lx, ty, rx, by, vb).ok()?;
-    // Never `*_fresh_ref` — compositor kick steals game focus. X11 is live;
-    // portal waits briefly for a spontaneous frame, then reports whether it
-    // advanced so the worker can retry instead of sleeping a full interval.
-    let (rgb, fresh) = capturer.capture_rect_rgb_quiet_ref(bounds).ok()?;
-    let search = rgb_capture_to_image_buf(rgb);
-    let kernel = search_blur_kernel(gate.blur);
-    let search_blurred = match blur_image_owned(search, kernel) {
-        Ok(b) => b,
-        Err(_) => return None,
-    };
-    let threshold = gate.tolerance as f32;
-    let method = gate.match_method;
-    let scale_percent = sqyre_domain::clamp_match_scale_percent(gate.match_scale_percent);
-    let full_scale = scale_percent >= sqyre_domain::DEFAULT_MATCH_SCALE_PERCENT;
-    let search_prep = full_scale.then(|| prepare_search(&search_blurred));
-
-    for target in &gate.targets {
-        let paths = catalog.variant_paths(target);
-        if paths.is_empty() {
-            continue;
-        }
-        let mask_path = catalog.mask_path(target);
-        // Warm caches on this thread before parallel variant match (same deadlock
-        // class as image search: inflight gates + nested FFT rayon).
-        if full_scale {
-            for path in &paths {
-                let Ok(template_blurred) =
-                    get_cached_blurred_template(path, kernel, sqyre_domain::PlaneFlip::None)
-                else {
-                    continue;
-                };
-                let mask_bytes = mask_path.as_ref().and_then(|p| {
-                    get_cached_image_mask(
-                        p,
-                        template_blurred.height,
-                        template_blurred.width,
-                        sqyre_domain::PlaneFlip::None,
-                    )
-                });
-                let _ = get_cached_prepared_template(
-                    path,
-                    kernel,
-                    sqyre_domain::PlaneFlip::None,
-                    template_blurred.as_ref(),
-                    mask_path.as_deref(),
-                    mask_bytes.as_ref().map(|m| m.as_slice()),
-                    method,
-                );
-                if mask_path.is_none() {
-                    if let Some(prep) = search_prep.as_ref() {
-                        prep.warm_fft_for_template(
-                            &search_blurred,
-                            template_blurred.width,
-                            template_blurred.height,
-                        );
-                    }
-                }
-            }
-        }
-        let hit = paths.par_iter().any(|path| {
-            let Ok(template_blurred) =
-                get_cached_blurred_template(path, kernel, sqyre_domain::PlaneFlip::None)
-            else {
-                return false;
-            };
-            let tmpl_w = template_blurred.width;
-            let tmpl_h = template_blurred.height;
-            if tmpl_w == 0 || tmpl_h == 0 {
-                return false;
-            }
-            let mask_bytes = mask_path.as_ref().and_then(|p| {
-                get_cached_image_mask(p, tmpl_h, tmpl_w, sqyre_domain::PlaneFlip::None)
-            });
-            if full_scale {
-                let Ok(prepared) = get_cached_prepared_template(
-                    path,
-                    kernel,
-                    sqyre_domain::PlaneFlip::None,
-                    template_blurred.as_ref(),
-                    mask_path.as_deref(),
-                    mask_bytes.as_ref().map(|m| m.as_slice()),
-                    method,
-                ) else {
-                    return false;
-                };
-                match_template_with_prepared(
-                    &search_blurred,
-                    template_blurred.as_ref(),
-                    &prepared,
-                    search_prep.as_ref(),
-                )
-                .ok()
-                .map(|map| find_peaks_for_method(&map, threshold, close_dist, method))
-                .is_some_and(|hits| !hits.is_empty())
-            } else {
-                let scaled = scale_for_match(
-                    &search_blurred,
-                    template_blurred.as_ref(),
-                    mask_bytes.as_ref().map(|m| m.as_slice()),
-                    scale_percent,
-                );
-                let Ok(prepared) =
-                    prepare_template(&scaled.template, scaled.mask.as_deref(), method)
-                else {
-                    return false;
-                };
-                let prep = prepare_search(&scaled.search);
-                match_template_with_prepared(
-                    &scaled.search,
-                    &scaled.template,
-                    &prepared,
-                    Some(&prep),
-                )
-                .ok()
-                .map(|map| find_peaks_for_method(&map, threshold, close_dist, method))
-                .is_some_and(|hits| !hits.is_empty())
-            }
-        });
-        if hit {
-            return Some((true, fresh));
-        }
-    }
-    Some((false, fresh))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -806,7 +675,7 @@ mod tests {
 
     #[test]
     fn allows_draw_hides_until_found() {
-        let p = OverlayVisibilityPoller::new();
+        let p = OverlayVisibilityPoller::new(|_, _, _| None);
         let btn = gated_btn("a", 100);
         assert!(!p.allows_draw(&btn));
         p.found_map().lock().insert("a".into(), true);
@@ -818,7 +687,7 @@ mod tests {
 
     #[test]
     fn set_paused_roundtrip() {
-        let p = OverlayVisibilityPoller::new();
+        let p = OverlayVisibilityPoller::new(|_, _, _| None);
         assert!(!p.is_paused());
         p.set_paused(true);
         assert!(p.is_paused());
@@ -828,7 +697,7 @@ mod tests {
 
     #[test]
     fn resume_clears_stale_found_hits() {
-        let p = OverlayVisibilityPoller::new();
+        let p = OverlayVisibilityPoller::new(|_, _, _| None);
         p.found_map().lock().insert("a".into(), true);
         p.found_map().lock().insert("b".into(), false);
         p.set_paused(true);

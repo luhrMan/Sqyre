@@ -281,7 +281,9 @@ impl SqyreApp {
                 #[cfg(feature = "native-runtime")]
                 macro_overlay: sqyre_overlay::MacroOverlay::new(),
                 #[cfg(all(feature = "native-runtime", feature = "overlay-buttons"))]
-                overlay_visibility: crate::overlay::visibility::OverlayVisibilityPoller::new(),
+                overlay_visibility: sqyre_overlay::OverlayVisibilityPoller::new(
+                    crate::overlay::gate_match::match_gate,
+                ),
             },
             lifecycle: NativeLifecycle {
                 tasks: BackgroundTasks::default(),

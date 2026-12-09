@@ -85,6 +85,10 @@ pub use hub_fan::{hub_fan_ease, HUB_FAN_ANIM_SECS};
 pub use hub_layout::{hub_overlay_buttons, HubAction};
 
 #[cfg(feature = "runtime")]
+mod gate_poll;
+#[cfg(feature = "runtime")]
+pub use gate_poll::{GateMatch, GateMatchFn, OverlayVisibilityPoller};
+#[cfg(feature = "runtime")]
 mod recording;
 #[cfg(feature = "runtime")]
 pub use recording::RecordingOverlay;

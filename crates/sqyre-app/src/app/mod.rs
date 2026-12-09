@@ -101,7 +101,7 @@ pub(crate) struct OverlayShell {
     pub(crate) macro_overlay: sqyre_overlay::MacroOverlay,
     /// Image-search visibility gate for overlay buttons.
     #[cfg(all(feature = "native-runtime", feature = "overlay-buttons"))]
-    pub(crate) overlay_visibility: crate::overlay::visibility::OverlayVisibilityPoller,
+    pub(crate) overlay_visibility: sqyre_overlay::OverlayVisibilityPoller,
 }
 
 /// Native startup / process lifecycle owned by the app shell.

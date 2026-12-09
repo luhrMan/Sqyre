@@ -77,8 +77,9 @@ impl Drop for SqyreApp {
             self.overlay.macro_overlay = sqyre_overlay::MacroOverlay::new();
             #[cfg(feature = "overlay-buttons")]
             {
-                self.overlay.overlay_visibility =
-                    overlay::visibility::OverlayVisibilityPoller::new();
+                self.overlay.overlay_visibility = sqyre_overlay::OverlayVisibilityPoller::new(
+                    crate::overlay::gate_match::match_gate,
+                );
             }
             sqyre_ports::cap_log(
                 "APP",
