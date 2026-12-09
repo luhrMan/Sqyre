@@ -5,58 +5,24 @@
 //! immediately even if a recording HUD / hidden root leaves us without a reliable
 //! LL-hook or egui focus feed (previously required an extra click).
 
+use super::{egui_pressed, feed_idle, feed_record_mode};
 use crate::SqyreApp;
-use eframe::egui::{self, Key};
-use sqyre_ui::record::egui_keys::egui_key_name;
+use eframe::egui;
 use std::collections::HashSet;
-use std::sync::Arc;
 use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_LWIN, VK_RWIN};
 
-/// Call once per frame before record UI / hotkey drains.
-pub fn feed_focused_keyboard(app: &mut SqyreApp, ctx: &egui::Context) {
+pub(super) fn feed_focused_keyboard(app: &mut SqyreApp, ctx: &egui::Context) {
     let recording = app.hotkey.macro_record_bridge.is_armed();
     let record_ui_open = app.chord_record.is_open();
 
     // Prefer physical VK state while recording or capturing a key/hotkey: egui
     // collapses DigitN/NumpadN, and Raw Input suppresses WH_KEYBOARD_LL when focused.
     if recording || record_ui_open {
-        let pressed = poll_async_pressed_keys();
-        app.run_session.continue_wait.on_pressed_keys(&pressed);
-        app.run_session
-            .macro_hotkeys
-            .on_pressed_keys(&pressed, &|_| {});
-        if recording {
-            app.hotkey.macro_record_bridge.sync_pressed_keys(&pressed);
-            if pressed.contains("esc") {
-                let _ = app.hotkey.macro_record_bridge.on_escape();
-            }
-        }
+        feed_record_mode(app, &poll_async_pressed_keys());
         return;
     }
 
-    let Some((mut pressed, esc_pressed)) = ctx.input(|i| {
-        if !i.focused {
-            return None;
-        }
-        let mut pressed: HashSet<&'static str> = HashSet::new();
-        // Use physical modifiers only. On Windows egui sets `command` == `ctrl`
-        // for cross-platform shortcuts — do not map that to Sqyre "cmd".
-        if i.modifiers.ctrl {
-            pressed.insert("ctrl");
-        }
-        if i.modifiers.shift {
-            pressed.insert("shift");
-        }
-        if i.modifiers.alt {
-            pressed.insert("alt");
-        }
-        for key in &i.keys_down {
-            if let Some(name) = egui_key_name(*key) {
-                pressed.insert(name);
-            }
-        }
-        Some((pressed, i.key_pressed(Key::Escape)))
-    }) else {
+    let Some((mut pressed, esc_pressed)) = ctx.input(|i| i.focused.then(|| egui_pressed(i))) else {
         return;
     };
 
@@ -69,32 +35,7 @@ pub fn feed_focused_keyboard(app: &mut SqyreApp, ctx: &egui::Context) {
         pressed.insert("rcmd");
     }
 
-    app.run_session.continue_wait.on_pressed_keys(&pressed);
-
-    let pending = Arc::clone(&app.hotkey.pending_hotkey_macros);
-    let repaint = Arc::clone(&app.hotkey.hotkey_repaint);
-    app.run_session
-        .macro_hotkeys
-        .on_pressed_keys(&pressed, &move |name| {
-            crate::hotkey_wake::queue_macro_hotkey(&pending, &repaint, name);
-        });
-
-    if esc_pressed && !app.chord_record.is_open() {
-        let ctrl = pressed.contains("ctrl");
-        let shift = pressed.contains("shift") || pressed.contains("rshift");
-        if app.hotkey.screen_click.on_escape() {
-            // Point/area recording takes Esc; don't also stop macros.
-        } else if sqyre_hotkeys::failsafe_modifiers_held(&pressed) {
-            sqyre_ui::host::log::warn(format_args!(
-                "failsafe {} — exiting",
-                sqyre_hotkeys::FAILSAFE_LABEL
-            ));
-            sqyre_input::release_held_inputs();
-            std::process::exit(0);
-        } else if !ctrl && !shift && !app.run_session.continue_wait.continue_is_escape() {
-            app.request_stop();
-        }
-    }
+    feed_idle(app, &pressed, esc_pressed);
 }
 
 /// Virtual-key codes we care about while recording (non-extended).

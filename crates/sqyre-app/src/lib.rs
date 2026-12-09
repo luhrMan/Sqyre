@@ -15,14 +15,8 @@ mod app_host;
 mod catalog;
 #[cfg(feature = "native-runtime")]
 mod click_fx;
-mod hotkey_chooser;
-#[cfg(feature = "native-runtime")]
-mod hotkey_focus_tags;
 mod test_scaffolding;
 
-mod hotkey_wake;
-#[cfg(all(target_os = "linux", feature = "native-runtime"))]
-mod linux_focused_keys;
 #[cfg(feature = "native-runtime")]
 mod match_engine;
 #[cfg(feature = "native-runtime")]
@@ -53,9 +47,7 @@ mod app_shell;
 mod tree_clipboard;
 mod ui_overlays;
 
-#[cfg(target_os = "windows")]
-mod win_focused_keys;
-
+mod hotkeys;
 mod services;
 mod startup;
 mod workspace;
@@ -446,9 +438,9 @@ pub(crate) struct HotkeyHost {
     pub(crate) hotkey_repaint: Arc<Mutex<Option<egui::Context>>>,
     /// Auto-select Program macro tags for hotkeys while that program owns focus.
     #[cfg(feature = "native-runtime")]
-    pub(crate) hotkey_focus_tags: hotkey_focus_tags::HotkeyFocusTagPoller,
+    pub(crate) hotkey_focus_tags: hotkeys::focus_tags::HotkeyFocusTagPoller,
     /// Near-cursor menu when multiple macros share a hotkey chord.
-    pub(crate) hotkey_chooser: Option<hotkey_chooser::HotkeyChooserState>,
+    pub(crate) hotkey_chooser: Option<hotkeys::chooser::HotkeyChooserState>,
     /// Live panic-key name shared with the global hotkey hook; synced from
     /// settings each frame so edits apply without restarting the hook.
     pub(crate) panic_key_slot: Arc<parking_lot::RwLock<String>>,
@@ -554,7 +546,7 @@ impl SqyreApp {
                 std::process::exit(0);
             }),
             on_macro_hotkey: Arc::new(move |name| {
-                crate::hotkey_wake::queue_macro_hotkey(&pending_for_cb, &repaint_for_cb, name);
+                crate::hotkeys::wake::queue_macro_hotkey(&pending_for_cb, &repaint_for_cb, name);
             }),
             on_warn: Arc::new(sqyre_ui::host::log::warn),
             panic_key: Arc::clone(&panic_key_slot),
@@ -683,7 +675,7 @@ impl SqyreApp {
                 pending_hotkey_macros,
                 hotkey_repaint,
                 #[cfg(feature = "native-runtime")]
-                hotkey_focus_tags: hotkey_focus_tags::HotkeyFocusTagPoller::new(),
+                hotkey_focus_tags: hotkeys::focus_tags::HotkeyFocusTagPoller::new(),
                 hotkey_chooser: None,
                 panic_key_slot,
                 start_when_idle: None,

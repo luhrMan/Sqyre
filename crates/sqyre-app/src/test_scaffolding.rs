@@ -173,7 +173,7 @@ impl SqyreApp {
                 pending_hotkey_macros,
                 hotkey_repaint,
                 #[cfg(feature = "native-runtime")]
-                hotkey_focus_tags: crate::hotkey_focus_tags::HotkeyFocusTagPoller::new(),
+                hotkey_focus_tags: crate::hotkeys::focus_tags::HotkeyFocusTagPoller::new(),
                 hotkey_chooser: None,
                 panic_key_slot: Arc::new(parking_lot::RwLock::new(String::new())),
                 start_when_idle: None,

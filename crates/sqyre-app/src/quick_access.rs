@@ -475,7 +475,7 @@ impl SqyreApp {
         #[cfg(feature = "native-runtime")]
         {
             let hint = self.overlay.macro_overlay.last_foreign_focus();
-            let program = crate::hotkey_focus_tags::focused_editor_program(
+            let program = crate::hotkeys::focus_tags::focused_editor_program(
                 sqyre_persist::CatalogView::from(&self.workspace.catalog),
                 hint.as_ref(),
                 || sqyre_capture::get_active_window().ok().flatten(),

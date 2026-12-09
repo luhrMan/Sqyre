@@ -129,10 +129,11 @@ pub fn sync_frame_state(app: &mut SqyreApp, ctx: &egui::Context) {
     sync_macro_overlay(app, ctx);
     // Raw Input (Windows) and Wayland focus delivery suppress global hooks; mirror
     // egui keys into the hotkey bridges so Record / Esc / chords still work.
-    #[cfg(target_os = "windows")]
-    crate::win_focused_keys::feed_focused_keyboard(app, ctx);
-    #[cfg(all(target_os = "linux", feature = "native-runtime"))]
-    crate::linux_focused_keys::feed_focused_keyboard(app, ctx);
+    #[cfg(all(
+        feature = "native-runtime",
+        any(target_os = "linux", target_os = "windows")
+    ))]
+    crate::hotkeys::focused_keys::feed_focused_keyboard(app, ctx);
     if let Some(name) = app.paint_hotkey_chooser(ctx) {
         app.start_chosen_macro(name, ctx);
     }

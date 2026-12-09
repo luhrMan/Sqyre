@@ -101,11 +101,11 @@ Floating overlay buttons behave the same on X11, Wayland layer-shell, and Window
 ### Hotkey chooser
 
 - the one where two macros share a chord, two share a chord with different triggers, and a pending name repeats → the first pair is one group, the second stays two, and the name shows once  
-  `Test: crates/sqyre-app/src/hotkey_chooser.rs::groups_same_chord_together`  
-  `Test: crates/sqyre-app/src/hotkey_chooser.rs::different_triggers_stay_separate`  
-  `Test: crates/sqyre-app/src/hotkey_chooser.rs::dedups_repeated_pending_names`
+  `Test: crates/sqyre-app/src/hotkeys/chooser.rs::groups_same_chord_together`  
+  `Test: crates/sqyre-app/src/hotkeys/chooser.rs::different_triggers_stay_separate`  
+  `Test: crates/sqyre-app/src/hotkeys/chooser.rs::dedups_repeated_pending_names`
 - the one where an overlay macro has no hotkey → it starts directly  
-  `Test: crates/sqyre-app/src/hotkey_chooser.rs::overlay_macros_without_hotkey_start_directly`
+  `Test: crates/sqyre-app/src/hotkeys/chooser.rs::overlay_macros_without_hotkey_start_directly`
 
 ## Out of scope
 

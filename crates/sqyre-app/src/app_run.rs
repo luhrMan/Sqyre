@@ -30,7 +30,7 @@ impl SqyreApp {
         if let Some(open) = &self.hotkey.hotkey_chooser {
             let macros = &self.workspace.macros;
             self.hotkey.pending_hotkey_macros.lock().retain(|name| {
-                crate::hotkey_chooser::chord_of(name, macros).as_ref() != Some(&open.chord)
+                crate::hotkeys::chooser::chord_of(name, macros).as_ref() != Some(&open.chord)
             });
             return;
         }
@@ -43,7 +43,7 @@ impl SqyreApp {
         }
 
         let (groups, direct) =
-            crate::hotkey_chooser::partition_pending(&pending, &self.workspace.macros);
+            crate::hotkeys::chooser::partition_pending(&pending, &self.workspace.macros);
         for name in direct {
             if self.dispatch_quick_access_token(&name, ctx) {
                 #[cfg(feature = "native-runtime")]
