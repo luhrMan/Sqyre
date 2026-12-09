@@ -6,7 +6,7 @@
 //! the user picks an app to screenshot. Retake sends Sqyre to the back and captures
 //! whatever comes to the front.
 
-use crate::app_shot::{shot_follow_up, AppList, ShotApp, ShotFollowUp};
+use crate::android::app_shot::{shot_follow_up, AppList, ShotApp, ShotFollowUp};
 use eframe::egui::{self, ColorImage, TextureHandle, TextureOptions};
 use sqyre_android::{bridge, frames, AndroidError, Frame, Projection};
 use sqyre_hotkeys::ScreenClickBridge;

@@ -12,8 +12,8 @@ pub struct PreviewAppShot(Mutex<ShotState>);
 /// App dropdown and the in-flight screenshot it starts.
 #[derive(Default)]
 struct ShotState {
-    list: crate::app_shot::AppList,
-    capture: Option<crate::screen_pick::ShotRx>,
+    list: crate::android::app_shot::AppList,
+    capture: Option<crate::android::screen_pick::ShotRx>,
     status: String,
 }
 
@@ -76,7 +76,7 @@ impl ShotState {
             return;
         }
         self.status = sqyre_ui::screen_pick::taking_picture_of(app.shown());
-        self.capture = Some(crate::screen_pick::spawn_app_shot(
+        self.capture = Some(crate::android::screen_pick::spawn_app_shot(
             ui.ctx(),
             app.package,
             app.label,

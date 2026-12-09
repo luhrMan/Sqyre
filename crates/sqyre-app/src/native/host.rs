@@ -16,7 +16,7 @@ pub(crate) struct NativeHost {
     windows: OsWindowDirectory,
     monitors: OsMonitorLayout,
     #[cfg(target_os = "android")]
-    app_shot: crate::preview_app_shot::PreviewAppShot,
+    app_shot: crate::android::preview_app_shot::PreviewAppShot,
 }
 
 impl Host for NativeHost {

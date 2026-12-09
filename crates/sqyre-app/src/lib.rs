@@ -1,10 +1,10 @@
 //! egui shell: load macros from `~/.sqyre`.
 
+#[cfg(any(all(target_os = "android", feature = "native-runtime"), test))]
+mod android;
 mod app_backends;
 mod app_macro_ops;
 mod app_run;
-#[cfg(any(all(target_os = "android", feature = "native-runtime"), test))]
-mod app_shot;
 mod macro_editor;
 mod status_line;
 use sqyre_ui::layout::{focus_nav, window_frame};
@@ -15,15 +15,7 @@ mod app_host;
 mod catalog;
 mod test_scaffolding;
 
-#[cfg(feature = "native-runtime")]
-mod permissions_intro;
-#[cfg(feature = "native-runtime")]
-mod permissions_panel;
-#[cfg(all(target_os = "android", feature = "native-runtime"))]
-mod preview_app_shot;
 mod run_session;
-#[cfg(all(target_os = "android", feature = "native-runtime"))]
-mod screen_pick;
 
 mod app_shell;
 mod tree_clipboard;
@@ -33,6 +25,8 @@ mod hotkeys;
 #[cfg(feature = "native-runtime")]
 mod native;
 mod overlay;
+#[cfg(feature = "native-runtime")]
+mod permissions;
 mod services;
 mod startup;
 mod workspace;
@@ -376,7 +370,7 @@ pub(crate) struct OverlayShell {
     pub(crate) click_fx_overlay: overlay::click_fx::ClickFxOverlay,
     /// Android: still of the previous app to place a recorded point or search area on.
     #[cfg(all(target_os = "android", feature = "native-runtime"))]
-    pub(crate) screen_pick: crate::screen_pick::ScreenPick,
+    pub(crate) screen_pick: crate::android::screen_pick::ScreenPick,
     /// Always-on-top floating buttons that start macros.
     #[cfg(feature = "native-runtime")]
     pub(crate) macro_overlay: sqyre_overlay::MacroOverlay,
@@ -398,7 +392,7 @@ pub(crate) struct NativeLifecycle {
     pub(crate) portal_probe: PortalProbe,
     /// First-start permissions popup; `None` once confirmed and every prompt was shown.
     #[cfg(feature = "native-runtime")]
-    pub(crate) permissions_intro: Option<permissions_intro::PermissionsIntro>,
+    pub(crate) permissions_intro: Option<permissions::intro::PermissionsIntro>,
     /// Process-wide single-instance lock (held for the app lifetime).
     pub(crate) instance_lock: Option<startup::single_instance::InstanceLock>,
     /// Android: a screen-reading run parked behind the consent modal.
@@ -450,7 +444,7 @@ pub struct SqyreApp {
     settings_ui: SettingsUi,
     /// Settings → Permissions (OS permission probes).
     #[cfg(feature = "native-runtime")]
-    permissions: permissions_panel::PermissionsPanel,
+    permissions: permissions::panel::PermissionsPanel,
     variables_panel: sqyre_ui::variables_panel::VariablesPanelUi,
     macro_prompt_builder: MacroPromptBuilderUi,
     macro_yaml_builder: MacroYamlBuilderUi,
@@ -539,7 +533,7 @@ impl SqyreApp {
         };
         #[cfg(feature = "native-runtime")]
         let permissions_intro = (!settings.runtime.permissions_intro_done)
-            .then(permissions_intro::PermissionsIntro::new);
+            .then(permissions::intro::PermissionsIntro::new);
         #[cfg(feature = "native-runtime")]
         let hotkeys_deferred = if defer_hotkeys_at_startup(permissions_intro.is_some()) {
             Some(hotkey_callbacks)

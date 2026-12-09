@@ -34,11 +34,11 @@ A preference the user changes is saved once it settles and comes back next time,
 ### Permissions
 
 - the one where nothing has been probed → panel reports not running  
-  `Test: crates/sqyre-app/src/permissions_panel/desktop.rs::default_not_running`
+  `Test: crates/sqyre-app/src/permissions/panel/desktop.rs::default_not_running`
 - the one where some rows are still needed → only-needed count matches  
-  `Test: crates/sqyre-app/src/permissions_panel/desktop.rs::only_needed_counts_as_missing`
+  `Test: crates/sqyre-app/src/permissions/panel/desktop.rs::only_needed_counts_as_missing`
 - the one where the user revokes portal access → portal rows become needed  
-  `Test: crates/sqyre-app/src/permissions_panel/desktop.rs::revoke_marks_portal_rows_needed`
+  `Test: crates/sqyre-app/src/permissions/panel/desktop.rs::revoke_marks_portal_rows_needed`
 
 ## Out of scope
 
