@@ -36,7 +36,7 @@ use crate::host_common::{
 use crate::host_core::{HostCore, Live, RelocateDrag};
 use crate::host_handle::{ack_omit_hook, HostBackend, HostCmd, HostHandle, HostStartError};
 use crate::raster::{self, tip_corner_px, ButtonPaint, TIP_BG_RGB, TIP_CORNER_PX};
-use sqyre_capture::linux::x11::display::XDisplay;
+use sqyre_capture::linux::x11::display::{RootPointer, XDisplay};
 use sqyre_capture::linux::x11::window::OverlayWindow;
 use sqyre_capture::{OVERLAY_TIP_WM_TITLE, OVERLAY_WM_TITLE};
 use sqyre_ports::{event_log, mark_site, note};
@@ -53,18 +53,17 @@ use x11::xfixes::{
     XFixesSetWindowShapeRegion,
 };
 use x11::xlib::{
-    Below, Button1Mask, Button3Mask, ButtonPress, ButtonPressMask, ButtonRelease,
-    ButtonReleaseMask, CWSibling, CWStackMode, CurrentTime, Display, EnterNotify, EnterWindowMask,
-    Expose, ExposureMask, False, GrabModeAsync, LSBFirst, LeaveNotify, LeaveWindowMask,
-    MotionNotify, PointerMotionMask, StructureNotifyMask, Success, True, TrueColor, Window,
-    XAllocColor, XColor, XConfigureWindow, XConnectionNumber, XCreateFontCursor, XCreateGC,
-    XCreateImage, XDefaultColormap, XDefaultDepth, XDefaultRootWindow, XDefaultScreen,
-    XDefaultVisual, XDefineCursor, XDestroyImage, XDestroyWindow, XDisplayHeight, XDisplayWidth,
-    XEvent, XFlush, XFree, XFreeColormap, XFreeCursor, XFreeGC, XGetSelectionOwner,
-    XGetWindowProperty, XGrabPointer, XInternAtom, XMapRaised, XMapWindow, XMatchVisualInfo,
-    XMoveResizeWindow, XNextEvent, XPending, XPutImage, XQueryPointer, XRectangle, XSelectInput,
-    XStoreName, XSync, XUndefineCursor, XUngrabPointer, XUnmapWindow, XVisualInfo, XWindowChanges,
-    ZPixmap, XA_WINDOW,
+    Below, ButtonPress, ButtonPressMask, ButtonRelease, ButtonReleaseMask, CWSibling, CWStackMode,
+    CurrentTime, Display, EnterNotify, EnterWindowMask, Expose, ExposureMask, False, GrabModeAsync,
+    LSBFirst, LeaveNotify, LeaveWindowMask, MotionNotify, PointerMotionMask, StructureNotifyMask,
+    Success, True, TrueColor, Window, XAllocColor, XColor, XConfigureWindow, XConnectionNumber,
+    XCreateFontCursor, XCreateGC, XCreateImage, XDefaultColormap, XDefaultDepth,
+    XDefaultRootWindow, XDefaultScreen, XDefaultVisual, XDefineCursor, XDestroyImage,
+    XDestroyWindow, XDisplayHeight, XDisplayWidth, XEvent, XFlush, XFree, XFreeColormap,
+    XFreeCursor, XFreeGC, XGetSelectionOwner, XGetWindowProperty, XGrabPointer, XInternAtom,
+    XMapRaised, XMapWindow, XMatchVisualInfo, XMoveResizeWindow, XNextEvent, XPending, XPutImage,
+    XRectangle, XSelectInput, XStoreName, XSync, XUndefineCursor, XUngrabPointer, XUnmapWindow,
+    XVisualInfo, XWindowChanges, ZPixmap, XA_WINDOW,
 };
 
 mod chooser;
@@ -245,9 +244,12 @@ struct HostState {
 }
 
 impl HostState {
-    /// The quiet pointer connection when open, else the host connection.
-    fn pointer_display(&self) -> *mut Display {
-        self.ptr_display.as_ref().unwrap_or(&self.display).as_ptr()
+    /// The pointer, on the quiet connection when open, else the host one.
+    fn query_pointer(&self) -> Option<RootPointer> {
+        self.ptr_display
+            .as_ref()
+            .unwrap_or(&self.display)
+            .pointer_state()
     }
 }
 
@@ -426,60 +428,6 @@ fn apply_button_cursor(state: &HostState, win: Window, hovered: bool) {
         } else {
             XUndefineCursor(state.display.as_ptr(), win);
         }
-    }
-}
-
-/// `XQueryPointer` on the root: position, Button1/3, and the child under the pointer.
-#[derive(Clone, Copy)]
-struct RootPointer {
-    x: i32,
-    y: i32,
-    button1: bool,
-    button3: bool,
-    /// Direct child of the root that contains the pointer, or 0 when none does.
-    child: Window,
-}
-
-/// Root pointer + Button1/3 on `display`. Round-trip — prefer quiet connection.
-///
-/// # Safety
-/// `display` is null or an open Display used only on the calling thread.
-unsafe fn query_pointer_root(display: *mut Display) -> Option<RootPointer> {
-    // SAFETY: caller passes null or an open Display used only on this thread; null is
-    // rejected below and all out-params point to live locals.
-    unsafe {
-        if display.is_null() {
-            return None;
-        }
-        let root = XDefaultRootWindow(display);
-        let mut root_ret: Window = 0;
-        let mut child: Window = 0;
-        let mut root_x = 0;
-        let mut root_y = 0;
-        let mut win_x = 0;
-        let mut win_y = 0;
-        let mut mask = 0u32;
-        if XQueryPointer(
-            display,
-            root,
-            &mut root_ret,
-            &mut child,
-            &mut root_x,
-            &mut root_y,
-            &mut win_x,
-            &mut win_y,
-            &mut mask,
-        ) == 0
-        {
-            return None;
-        }
-        Some(RootPointer {
-            x: root_x,
-            y: root_y,
-            button1: mask & Button1Mask != 0,
-            button3: mask & Button3Mask != 0,
-            child,
-        })
     }
 }
 
@@ -1170,9 +1118,7 @@ fn outside_press_sample(
         return (btn1, Some((x, y)));
     }
     let btn1 = sqyre_hotkeys::left_button_down();
-    let dpy = state.pointer_display();
-    // SAFETY: quiet or host display is open on this thread.
-    match unsafe { query_pointer_root(dpy) } {
+    match state.query_pointer() {
         Some(p) => (btn1 || p.button1, Some((p.x, p.y))),
         None => (btn1, None),
     }

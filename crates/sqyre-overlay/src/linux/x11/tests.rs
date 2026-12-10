@@ -227,11 +227,11 @@ fn live_click_through_map_raised_skipped_inner() {
             XFlush(display);
         }
         std::thread::sleep(Duration::from_millis(50));
-        // SAFETY: display still open; root from that display.
-        if unsafe { button1_down(display, root) } {
+        let pointer = XDisplay::open().expect("pointer connection");
+        let button1_down = || pointer.pointer_state().is_some_and(|p| p.button1);
+        if button1_down() {
             std::thread::sleep(Duration::from_millis(1200));
-            // SAFETY: same display/root invariant as above.
-            let still = unsafe { button1_down(display, root) };
+            let still = button1_down();
             // SAFETY: release before teardown.
             unsafe {
                 XTestFakeButtonEvent(display, 1, False, CurrentTime);
@@ -258,32 +258,6 @@ fn live_click_through_map_raised_skipped_inner() {
 
     host.shutdown();
     cleanup(display, game);
-}
-
-/// SAFETY: `display` open; `root` from that display.
-unsafe fn button1_down(display: *mut Display, root: Window) -> bool {
-    let mut root_ret = 0;
-    let mut child = 0;
-    let mut root_x = 0;
-    let mut root_y = 0;
-    let mut win_x = 0;
-    let mut win_y = 0;
-    let mut mask = 0u32;
-    // SAFETY: caller guarantees open display + valid root.
-    let ok = unsafe {
-        XQueryPointer(
-            display,
-            root,
-            &mut root_ret,
-            &mut child,
-            &mut root_x,
-            &mut root_y,
-            &mut win_x,
-            &mut win_y,
-            &mut mask,
-        )
-    };
-    ok != 0 && (mask & Button1Mask) != 0
 }
 
 #[test]

@@ -11,7 +11,7 @@ use std::ffi::CStr;
 use std::os::raw::c_void;
 use x11::xinerama::{XineramaIsActive, XineramaQueryScreens, XineramaScreenInfo};
 use x11::xlib::{
-    _XDisplay, XDestroyImage, XDisplayHeight, XDisplayWidth, XFree, XGetImage, XQueryPointer,
+    _XDisplay, XDestroyImage, XDisplayHeight, XDisplayWidth, XFree, XGetImage,
     XResourceManagerString, ZPixmap,
 };
 use x11::xrandr::{
@@ -58,32 +58,7 @@ impl X11Capturer {
     /// Absolute pointer position on the virtual desktop (root coords).
     pub fn pointer_position(&self) -> Result<(i32, i32), CaptureError> {
         let st = self.inner.lock();
-        // SAFETY: `st.display.as_ptr()`/`st.root` are the live display/root opened by
-        // `OsCapturer::open`; all out-params are stack-local and correctly sized.
-        unsafe {
-            let mut root_ret = 0u64;
-            let mut child_ret = 0u64;
-            let mut root_x = 0i32;
-            let mut root_y = 0i32;
-            let mut win_x = 0i32;
-            let mut win_y = 0i32;
-            let mut mask = 0u32;
-            let ok = XQueryPointer(
-                st.display.as_ptr(),
-                st.root,
-                &mut root_ret,
-                &mut child_ret,
-                &mut root_x,
-                &mut root_y,
-                &mut win_x,
-                &mut win_y,
-                &mut mask,
-            );
-            if ok == 0 {
-                return Err(CaptureError::QueryPointer);
-            }
-            Ok((root_x, root_y))
-        }
+        st.display.pointer().ok_or(CaptureError::QueryPointer)
     }
 
     /// Capture a desktop rect (`&self` — safe to call via [`Arc`] from worker threads).

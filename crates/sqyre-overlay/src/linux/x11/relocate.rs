@@ -244,9 +244,7 @@ pub(super) fn flush_relocate_visual(state: &mut HostState) {
 /// Button1: X11 QueryPointer **or** evdev/rdev global left-button (X11 alone
 /// stays false while a native Wayland surface owns the click).
 pub(super) fn poll_relocate_pointer(state: &mut HostState) -> Option<(i32, i32, bool)> {
-    let dpy = state.pointer_display();
-    // SAFETY: quiet or host display still open for this thread.
-    let p = unsafe { query_pointer_root(dpy)? };
+    let p = state.query_pointer()?;
     let x11_pos = (p.x, p.y);
     let btn1 = p.button1 || sqyre_hotkeys::left_button_down();
     let portal = sqyre_ports::portal_cursor_position();

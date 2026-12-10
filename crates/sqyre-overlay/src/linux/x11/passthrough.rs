@@ -255,9 +255,7 @@ pub(super) fn passthrough_hit_xy(
 /// Portal metadata is not in X root space on Cosmic, so it is not a hit-test
 /// position. A portal move while X is frozen means the cursor left XWayland.
 pub(super) fn sample_pointer_seat(state: &HostState) -> (Option<RootPointer>, Option<(i32, i32)>) {
-    let dpy = state.pointer_display();
-    // SAFETY: quiet or host display is open on this thread.
-    let x11 = unsafe { query_pointer_root(dpy) };
+    let x11 = state.query_pointer();
     let portal = sqyre_ports::portal_cursor_position();
     (x11, portal)
 }

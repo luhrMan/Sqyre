@@ -158,6 +158,7 @@ impl X11MarkSurface {
             .as_ref()
             .unwrap_or(&self.display)
             .pointer_state()
+            .map(|p| (p.x, p.y, p.button1))
     }
 
     /// X11 root size (for diag).
