@@ -645,9 +645,18 @@ Game:
         assert_eq!(sa, (0, 0, 192, 108));
     }
 
+    /// Points are monitor-relative: resolving scales by DPI only, whatever
+    /// the resolution bucket.
     #[test]
-    fn resolve_remaps_by_dpi_scale() {
-        let yaml = r#"
+    fn resolve_point_scales_by_dpi_only() {
+        let m = Macro::new("t", 0, vec![]);
+        for (resolution, scale, want) in [
+            ("1920x1080", 1.0, (100, 200)),
+            ("1920x1080", 1.5, (150, 300)),
+            ("2560x1440", 1.5, (150, 300)),
+        ] {
+            let mut cat = catalog_yaml(
+                r#"
 Game:
   name: Game
   coordinates:
@@ -658,15 +667,15 @@ Game:
           name: Spot
           x: 100
           y: 200
-"#;
-        let mut cat = catalog_yaml(yaml);
-        cat.set_resolution_key("1920x1080");
-        cat.set_runtime_scale(1.5);
-        let m = Macro::new("t", 0, vec![]);
-        let (x, y) = cat
-            .resolve_point(&CoordinateRef("Game~Spot".into()), &m)
-            .unwrap();
-        assert_eq!((x, y), (150, 300));
+"#,
+            );
+            cat.set_resolution_key(resolution);
+            cat.set_runtime_scale(scale);
+            let got = cat
+                .resolve_point(&CoordinateRef("Game~Spot".into()), &m)
+                .unwrap();
+            assert_eq!(got, want, "{resolution} @ {scale}");
+        }
     }
 
     #[test]
@@ -694,55 +703,6 @@ General:
             .resolve_point(&CoordinateRef("General~Image Search Reference".into()), &m)
             .unwrap();
         assert_eq!((x, y), (500, 400));
-    }
-
-    #[test]
-    fn resolve_remaps_resolution_and_scale() {
-        let yaml = r#"
-Game:
-  name: Game
-  coordinates:
-    1920x1080:
-      scale: 1.0
-      points:
-        Spot:
-          name: Spot
-          x: 100
-          y: 50
-"#;
-        let mut cat = catalog_yaml(yaml);
-        cat.set_resolution_key("2560x1440");
-        cat.set_runtime_scale(1.5);
-        let m = Macro::new("t", 0, vec![]);
-        let (x, y) = cat
-            .resolve_point(&CoordinateRef("Game~Spot".into()), &m)
-            .unwrap();
-        // Monitor-relative: DPI only — 100 * 1.5 = 150 (no WxH term).
-        assert_eq!((x, y), (150, 75));
-    }
-
-    #[test]
-    fn resolve_same_bucket_identity() {
-        let yaml = r#"
-Game:
-  name: Game
-  coordinates:
-    1920x1080:
-      scale: 1.0
-      points:
-        Spot:
-          name: Spot
-          x: 100
-          y: 200
-"#;
-        let mut cat = catalog_yaml(yaml);
-        cat.set_resolution_key("1920x1080");
-        cat.set_runtime_scale(1.0);
-        let m = Macro::new("t", 0, vec![]);
-        let (x, y) = cat
-            .resolve_point(&CoordinateRef("Game~Spot".into()), &m)
-            .unwrap();
-        assert_eq!((x, y), (100, 200));
     }
 
     #[test]
