@@ -471,6 +471,7 @@ pub(crate) fn paint_grid_overlay_painter(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::widgets::test_util::strokes;
     use sqyre_domain::{KnownVariableNames, ScalarValue};
 
     #[test]
@@ -735,24 +736,12 @@ mod tests {
                     paint_grid_overlay_painter(ui.painter(), rect, 2, 2);
                 },
             );
-            marker_shapes(&out, color)
+            strokes(&out, color)
         };
         // Border plus one row line and one column line.
         assert_eq!(count_at(0.0), 3);
         assert_eq!(count_at(0.6), 0);
         assert_eq!(count_at(1.1), 3);
-    }
-
-    fn marker_shapes(shapes: &[egui::epaint::ClippedShape], color: egui::Color32) -> usize {
-        fn walk(shape: &egui::Shape, color: egui::Color32) -> usize {
-            match shape {
-                egui::Shape::Vec(v) => v.iter().map(|s| walk(s, color)).sum(),
-                egui::Shape::LineSegment { stroke, .. } if stroke.color == color => 1,
-                egui::Shape::Rect(r) if r.stroke.color == color && r.stroke.width > 0.0 => 1,
-                _ => 0,
-            }
-        }
-        shapes.iter().map(|c| walk(&c.shape, color)).sum()
     }
 
     /// Collections form: saved capture is an image-icon hover tip (not a panel).

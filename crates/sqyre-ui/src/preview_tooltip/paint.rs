@@ -366,6 +366,7 @@ mod tests {
     use super::*;
     use crate::preview_tooltip::LITERAL_COORDS_MSG;
     use crate::widgets::test_util::primary_button;
+    use crate::widgets::test_util::strokes;
     use crate::widgets::test_util::text_on_screen;
     use egui::{ColorImage, TextureOptions};
 
@@ -630,9 +631,9 @@ mod tests {
         assert!((outline.rect.max.x - expected.max.x).abs() < 0.01);
         assert!((outline.rect.max.y - expected.max.y).abs() < 0.01);
         // One outline plus the row and column lines.
-        assert_eq!(marker_ink(&shapes, color), 3);
+        assert_eq!(strokes(&shapes, color), 3);
         let hidden = paint_marker_at(0.6, marker);
-        assert_eq!(marker_ink(&hidden, color), 0);
+        assert_eq!(strokes(&hidden, color), 0);
     }
 
     #[test]
@@ -655,9 +656,9 @@ mod tests {
         assert!((circle.center.y - 70.0).abs() < 0.01, "{:?}", circle.center);
         assert!((circle.radius - POINT_RING_RADIUS).abs() < 0.01);
         // Ring plus the two crosshair arms.
-        assert_eq!(marker_ink(&shapes, color), 3);
+        assert_eq!(strokes(&shapes, color), 3);
         let hidden = paint_marker_in(0.6, content, marker);
-        assert_eq!(marker_ink(&hidden, color), 0);
+        assert_eq!(strokes(&hidden, color), 0);
     }
 
     fn paint_marker_at(time: f64, marker: PreviewMarker) -> Vec<egui::epaint::ClippedShape> {
@@ -682,18 +683,5 @@ mod tests {
                 paint_blinking_marker(&ui.painter_at(screen), content, marker);
             },
         )
-    }
-
-    fn marker_ink(shapes: &[egui::epaint::ClippedShape], color: egui::Color32) -> usize {
-        fn walk(shape: &egui::Shape, color: egui::Color32) -> usize {
-            match shape {
-                egui::Shape::Vec(v) => v.iter().map(|s| walk(s, color)).sum(),
-                egui::Shape::LineSegment { stroke, .. } if stroke.color == color => 1,
-                egui::Shape::Rect(r) if r.stroke.color == color && r.stroke.width > 0.0 => 1,
-                egui::Shape::Circle(c) if c.stroke.color == color && c.stroke.width > 0.0 => 1,
-                _ => 0,
-            }
-        }
-        shapes.iter().map(|c| walk(&c.shape, color)).sum()
     }
 }

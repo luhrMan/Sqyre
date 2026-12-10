@@ -27,6 +27,22 @@ pub(crate) fn paint(
     out.shapes
 }
 
+/// Stroked lines, rects and circles drawn in `color`, counting into nested
+/// `Shape::Vec`s.
+pub(crate) fn strokes(shapes: &[egui::epaint::ClippedShape], color: egui::Color32) -> usize {
+    fn walk(shape: &egui::Shape, color: egui::Color32) -> usize {
+        let stroked = |s: &egui::Stroke| s.color == color && s.width > 0.0;
+        match shape {
+            egui::Shape::Vec(v) => v.iter().map(|s| walk(s, color)).sum(),
+            egui::Shape::LineSegment { stroke, .. } => usize::from(stroked(stroke)),
+            egui::Shape::Rect(r) => usize::from(stroked(&r.stroke)),
+            egui::Shape::Circle(c) => usize::from(stroked(&c.stroke)),
+            _ => 0,
+        }
+    }
+    shapes.iter().map(|c| walk(&c.shape, color)).sum()
+}
+
 /// Kittest harness of `size` painting `app` over `state`.
 pub(crate) fn harness_ui<'a, S>(
     size: impl Into<egui::Vec2>,

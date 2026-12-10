@@ -681,19 +681,9 @@ mod tests {
         ]
     }
 
-    /// Stroked rects in `shapes` drawn with `color`.
-    fn strokes_in(shapes: &[egui::epaint::ClippedShape], color: egui::Color32) -> usize {
-        shapes
-            .iter()
-            .filter(|c| {
-                matches!(&c.shape, egui::Shape::Rect(r) if r.stroke.width > 0.0 && r.stroke.color == color)
-            })
-            .count()
-    }
-
     #[test]
     fn image_row_strokes_every_mark_and_highlights_the_hot_find() {
-        use crate::widgets::test_util::{input, paint, screen};
+        use crate::widgets::test_util::{input, paint, screen, strokes};
         let entries = marked_image_entries();
         let action_id = ActionId::new();
         let ctx = egui::Context::default();
@@ -707,14 +697,14 @@ mod tests {
         let hot = tokens().focus_stroke().color;
 
         let shapes = frame(&mut state);
-        assert_eq!(strokes_in(&shapes, rest), 2, "find and annotation at rest");
-        assert_eq!(strokes_in(&shapes, hot), 0);
+        assert_eq!(strokes(&shapes, rest), 2, "find and annotation at rest");
+        assert_eq!(strokes(&shapes, hot), 0);
 
         state.pinned_find = Some((1, 0));
         let shapes = frame(&mut state);
-        assert_eq!(strokes_in(&shapes, rest), 2);
+        assert_eq!(strokes(&shapes, rest), 2);
         assert_eq!(
-            strokes_in(&shapes, hot),
+            strokes(&shapes, hot),
             1,
             "only the pinned find is highlighted"
         );
