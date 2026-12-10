@@ -1117,6 +1117,33 @@ mod tip_tests {
         assert_eq!(rgba[px(40, 39, 0) + 3], 0);
     }
 
+    /// A 24-bit window cannot blend: a translucent `bg` paints opaque, and the
+    /// anti-aliased edge is unpremultiplied so it keeps the fill colour
+    /// instead of darkening toward black.
+    #[test]
+    fn opaque_face_fills_solid_and_keeps_edge_colour() {
+        let bg = [0x80, 0x40, 0x20, 128];
+        let rgba = rasterize_opaque(&face(40, bg, [0, 0, 0, 0], 0.0, 8.0));
+        let center = px(40, 20, 20);
+        assert_eq!(rgba[center..center + 4], [0x80, 0x40, 0x20, 255]);
+        assert_eq!(rgba[3], 0, "corner outside the edge stays clear");
+        let fringe: Vec<_> = rgba
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .filter(|p| (64..255).contains(&p[3]))
+            .collect();
+        assert!(!fringe.is_empty(), "rounded edge should anti-alias");
+        for p in fringe {
+            for c in 0..3 {
+                assert!(
+                    (p[c] as i32 - bg[c] as i32).abs() <= 3,
+                    "edge pixel {p:?} darkened from {bg:?}"
+                );
+            }
+        }
+    }
+
     /// A clear `bg` keeps its alpha through `rasterize_opaque`, so this covers
     /// the ARGB face and the 24-bit Bounding at once.
     #[test]
