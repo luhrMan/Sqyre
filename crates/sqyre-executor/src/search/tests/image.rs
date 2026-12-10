@@ -104,6 +104,31 @@ fn image_search_crop_step_carries_its_match_mark() {
 }
 
 #[test]
+fn image_search_where_found_step_is_the_unmarked_capture() {
+    let sword = patterned_rgba(10, 10, 40);
+    let mut search = RgbaImage::from_pixel(50, 50, Rgba([20, 20, 20, 255]));
+    stamp_rgba(&mut search, &sword, 12, 14);
+    let run = SearchFixture::new(search.clone())
+        .item("Game~Sword", &[&sword], None)
+        .run(vec![image_search(search_data(&["Game~Sword"], 0.7))]);
+    let entries = run.entries();
+    let steps = entries
+        .iter()
+        .find_map(|e| match e {
+            crate::ActionLogEntry::ItemPipeline { steps, .. } => Some(steps),
+            _ => None,
+        })
+        .expect("pipeline logged");
+    let found = steps.last().expect("steps");
+    assert_eq!(found.label, "Where found (all matches)");
+    assert_eq!((found.width, found.height), search.dimensions());
+    assert!(
+        found.pixels.as_slice() == search.as_raw().as_slice(),
+        "the logged capture has no boxes drawn into it"
+    );
+}
+
+#[test]
 fn set_coord_outputs_writes_variables() {
     let mut macro_ = Macro::new("t", 0, vec![]);
     let coords = coords_xy("fx", "fy");

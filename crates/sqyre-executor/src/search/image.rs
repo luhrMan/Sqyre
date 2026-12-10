@@ -7,7 +7,7 @@ use super::common::{
 use crate::backends::{CollectionArea, DesktopRect, ItemMeta};
 use crate::ctx::{Executor, RunChildrenFn};
 use crate::error::{ExecError, FlowSignal, Result, SearchError};
-use crate::log_draw::{crop_match_preview, draw_rect_rgb, PipelineStep};
+use crate::log_draw::{crop_match_preview, PipelineStep};
 use rayon::prelude::*;
 use sqyre_domain::{
     expand_image_search_targets, grid_item_placements, ordered_item_targets,
@@ -582,21 +582,12 @@ fn capture_and_match(
                     matches.len()
                 ),
             ];
-            let mut item_overlay = search_raw.clone();
             const MAX_MATCH_PREVIEWS: usize = 8;
             // Exclusive-bottom-right local boxes for the find markers.
             let mut local_boxes: Vec<(i32, i32, i32, i32)> = Vec::new();
             for (mi, mut p) in matches.into_iter().enumerate() {
                 let local_tl_x = p.x;
                 let local_tl_y = p.y;
-                draw_rect_rgb(
-                    &mut item_overlay,
-                    local_tl_x,
-                    local_tl_y,
-                    local_tl_x + tw - 1,
-                    local_tl_y + th - 1,
-                    [255, 40, 40],
-                );
                 local_boxes.push((local_tl_x, local_tl_y, local_tl_x + tw, local_tl_y + th));
                 if mi < MAX_MATCH_PREVIEWS {
                     if let Some((crop, rect)) =
@@ -634,8 +625,6 @@ fn capture_and_match(
             let find_count = local_boxes.len();
             if find_count == 0 {
                 details.push("No matches found for this item.".into());
-            } else {
-                owned_steps.push(("Where found (all matches)".into(), item_overlay, vec![]));
             }
             if find_count > MAX_LOG_FINDS {
                 details.push(format!(
@@ -661,14 +650,18 @@ fn capture_and_match(
             if let Some(mask) = &mask_preview {
                 steps.push(PipelineStep::new("3. Mask", mask));
             }
-            // "Where found" is the last owned step — its index in the final vec.
-            let where_step = steps.len() + owned_steps.len().saturating_sub(1);
             for (label, image, marks) in &owned_steps {
                 steps.push(PipelineStep {
                     label,
                     image,
                     marks: marks.clone(),
                 });
+            }
+            // The capture itself, unmarked: the finds below point at it and
+            // the Logs window strokes them.
+            let where_step = steps.len();
+            if find_count > 0 {
+                steps.push(PipelineStep::new("Where found (all matches)", search_raw));
             }
 
             let finds: Vec<LogFind> = local_boxes

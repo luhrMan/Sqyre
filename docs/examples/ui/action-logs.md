@@ -34,6 +34,9 @@ Per-action log window shows text / image / item entries with a card grid that gr
 - the one where an image carries a find and an OCR word → both are stroked at
   rest; pinning the find highlights only it  
   `Test: crates/sqyre-ui/src/action_logs_ui/mod.rs::image_row_strokes_every_mark_and_highlights_the_hot_find`
+- the one where an image search finds a match → its "Where found" step is
+  the capture with no boxes drawn in  
+  `Test: crates/sqyre-executor/src/search/tests/image.rs::image_search_where_found_step_is_the_unmarked_capture`
 - the one where an image search logs a match crop → the crop carries the
   match rect as a mark pointing at the find  
   `Test: crates/sqyre-executor/src/search/tests/image.rs::image_search_crop_step_carries_its_match_mark`
