@@ -1,6 +1,6 @@
 //! Pure preview geometry: capture bounds, outline rects, display fitting.
 
-use super::{DISPLAY_MAX_H, DISPLAY_MAX_W, PANEL_MAX_DIM};
+use super::PANEL_MAX_DIM;
 use egui::{self, Vec2};
 use image::RgbaImage;
 use sqyre_ports::DesktopRect;
@@ -75,17 +75,6 @@ pub(crate) fn panel_viewport_size(ui: &egui::Ui) -> Vec2 {
         (avail_h - PANEL_FILL_SLACK).max(PANEL_MIN_H)
     };
     Vec2::new(w, h)
-}
-
-pub(super) fn fit_display(ui: &egui::Ui, w: f32, h: f32) -> Vec2 {
-    let w = w.max(1.0);
-    let h = h.max(1.0);
-    // Cap at the visible bound: tip bodies live in vertical-only scroll areas
-    // that do not clip horizontally, so a fixed-size image would paint past
-    // the tip edge when the host is narrower than DISPLAY_MAX_W.
-    let max_w = DISPLAY_MAX_W.min(crate::layout::visible_content_width(ui));
-    let scale = (max_w / w).min(DISPLAY_MAX_H / h).min(1.0);
-    Vec2::new(w * scale, h * scale)
 }
 
 pub(super) fn desktop_outline_rect(coords: PreviewCoords) -> (i32, i32, i32, i32) {

@@ -429,14 +429,7 @@ pub(crate) fn show_file_hover(
         Some(tex) => {
             response.clone().on_hover_ui(|ui| {
                 let [tw, th] = tex.size();
-                // Cap at the visible bound so the image never paints past the
-                // tooltip edge on narrow hosts (tooltips do not clip children).
-                let size = image_view::fit_in_box_no_upscale(
-                    tw as f32,
-                    th as f32,
-                    FIT_PANEL_MAX_W.min(crate::layout::visible_content_width(ui)),
-                    FIT_PANEL_MAX_H,
-                );
+                let size = image_view::fit_in_visible(ui, tw as f32, th as f32, PANEL_MAX);
                 image_view::add_checkered_image(
                     ui,
                     &tex,
@@ -454,12 +447,8 @@ pub(crate) fn show_file_hover(
     }
 }
 
-const FIT_PANEL_MAX_W: f32 = 340.0;
-const FIT_PANEL_MAX_H: f32 = 240.0;
-
-pub(crate) fn fit_panel(w: f32, h: f32) -> egui::Vec2 {
-    image_view::fit_in_box_no_upscale(w, h, FIT_PANEL_MAX_W, FIT_PANEL_MAX_H)
-}
+/// Largest size of an editor preview panel image (never upscaled).
+pub(crate) const PANEL_MAX: egui::Vec2 = egui::vec2(340.0, 240.0);
 
 pub(crate) fn paint_grid_overlay_painter(
     painter: &egui::Painter,

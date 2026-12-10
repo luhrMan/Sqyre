@@ -8,10 +8,6 @@ use crate::widgets::image_view::{self};
 use egui::{self, Sense, Vec2};
 use sqyre_persist::CatalogView;
 
-fn fit_panel(w: f32, h: f32) -> Vec2 {
-    crate::data_editor::preview::fit_panel(w, h)
-}
-
 /// Interactive collection image + rows×cols overlay.
 ///
 /// Left click adds a cell. Left drag unions a rectangle onto the cells already
@@ -68,7 +64,8 @@ pub(crate) fn paint_collection_cell_picker(
         }
         None => Vec2::new(avail, avail * 0.75),
     };
-    let fit = fit_panel(image_size.x, image_size.y);
+    let max = crate::data_editor::preview::PANEL_MAX;
+    let fit = image_view::fit_in_box_no_upscale(image_size.x, image_size.y, max.x, max.y);
     let scale = (avail / fit.x).min(1.0);
     let desired = Vec2::new((fit.x * scale).max(160.0), (fit.y * scale).max(120.0));
     let (viewport, resp) = ui.allocate_exact_size(desired, Sense::click_and_drag());

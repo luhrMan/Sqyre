@@ -37,7 +37,7 @@ pub(crate) enum ScreenCapNameError {
 use super::helpers::parse_i32;
 use super::{DataEditor, DataEditorCtx, EditorTab, PendingConfirm};
 use crate::data_editor::preview::{
-    fit_panel, fit_thumbnail, pixel_size_text, variant_display_label, variant_name_from_path,
+    pixel_size_text, variant_display_label, variant_name_from_path, PANEL_MAX, THUMBNAIL_MAX,
 };
 use crate::host::file_pick::PickPurpose;
 use crate::icons::cache::IconCache;
@@ -90,7 +90,12 @@ impl DataEditor {
         if paths.is_empty() {
             let fallback = icons.for_target_or_fallback(ui.ctx(), catalog, target);
             let [tw, th] = fallback.size();
-            let size = fit_panel(tw as f32, th as f32);
+            let size = crate::widgets::image_view::fit_in_box_no_upscale(
+                tw as f32,
+                th as f32,
+                PANEL_MAX.x,
+                PANEL_MAX.y,
+            );
             crate::widgets::image_view::add_checkered_image(
                 ui,
                 &fallback,
@@ -124,7 +129,13 @@ impl DataEditor {
                     .as_ref()
                     .map(|t| {
                         let [tw, th] = t.size();
-                        fit_thumbnail(tw as f32, th as f32).y
+                        crate::widgets::image_view::fit_in_box_no_upscale(
+                            tw as f32,
+                            th as f32,
+                            THUMBNAIL_MAX,
+                            THUMBNAIL_MAX,
+                        )
+                        .y
                     })
                     .unwrap_or_else(|| ui.text_style_height(&egui::TextStyle::Body));
                 let label_rows = 1 + usize::from(is_demo) + usize::from(tex.is_some());
@@ -136,7 +147,12 @@ impl DataEditor {
                         match &tex {
                             Some(tex) => {
                                 let [tw, th] = tex.size();
-                                let size = fit_thumbnail(tw as f32, th as f32);
+                                let size = crate::widgets::image_view::fit_in_box_no_upscale(
+                                    tw as f32,
+                                    th as f32,
+                                    THUMBNAIL_MAX,
+                                    THUMBNAIL_MAX,
+                                );
                                 crate::widgets::image_view::add_checkered_image(
                                     ui,
                                     tex,

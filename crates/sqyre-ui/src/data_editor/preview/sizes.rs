@@ -14,10 +14,8 @@ pub(crate) fn variant_display_label(name: &str) -> &str {
     }
 }
 
-pub(crate) fn fit_thumbnail(w: f32, h: f32) -> egui::Vec2 {
-    const MAX: f32 = 96.0;
-    image_view::fit_in_box_no_upscale(w, h, MAX, MAX)
-}
+/// Largest side of a variant thumbnail (never upscaled).
+pub(crate) const THUMBNAIL_MAX: f32 = 96.0;
 
 /// Exclusive `[lx, rx) × [ty, by)` size in pixels.
 pub(crate) fn exclusive_pixel_size(lx: i32, ty: i32, rx: i32, by: i32) -> Option<(i32, i32)> {

@@ -332,6 +332,14 @@ pub(crate) fn fit_in_box_no_upscale(w: f32, h: f32, max_w: f32, max_h: f32) -> V
     Vec2::new(w.max(1.0) * scale, h.max(1.0) * scale)
 }
 
+/// [`fit_in_box_no_upscale`] into `max`, the width also capped at `ui`'s
+/// visible content width: tooltips and tip bodies do not clip children
+/// horizontally, so a fixed-size image would paint past a narrow host.
+pub(crate) fn fit_in_visible(ui: &egui::Ui, w: f32, h: f32, max: Vec2) -> Vec2 {
+    let max_w = max.x.min(crate::layout::visible_content_width(ui));
+    fit_in_box_no_upscale(w, h, max_w, max.y)
+}
+
 /// Apply wheel zoom while the pointer hovers `viewport`; updates `view` in place.
 ///
 /// Consumes [`egui::InputState::smooth_scroll_delta`] so a nesting
@@ -448,6 +456,30 @@ pub(crate) fn paint_process_icon(ui: &mut egui::Ui, tex: &egui::TextureHandle, s
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn fit_in_visible_caps_width_at_the_visible_content() {
+        use crate::widgets::test_util::{input, paint, screen};
+        let ctx = egui::Context::default();
+        let mut fitted = (Vec2::ZERO, 0.0);
+        paint(&ctx, input(screen(120.0, 400.0)), |ui| {
+            let visible = crate::layout::visible_content_width(ui);
+            fitted = (
+                fit_in_visible(ui, 400.0, 100.0, Vec2::new(340.0, 240.0)),
+                visible,
+            );
+        });
+        let (size, visible) = fitted;
+        assert!(visible < 340.0, "the host is narrower than the box");
+        assert!(
+            (size.x - visible).abs() < 0.01,
+            "width capped: {size:?} vs {visible}"
+        );
+        assert!(
+            (size.x / size.y - 4.0).abs() < 0.01,
+            "aspect kept: {size:?}"
+        );
+    }
 
     #[test]
     fn checkered_image_paints_board_then_the_whole_texture() {

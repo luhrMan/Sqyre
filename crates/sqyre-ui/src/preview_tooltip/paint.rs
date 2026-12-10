@@ -1,6 +1,6 @@
 //! Preview painting: hover tips, panel images, status placeholders, markers.
 
-use super::geometry::{desktop_outline_rect, fit_display, panel_viewport_size, PreviewCoords};
+use super::geometry::{desktop_outline_rect, panel_viewport_size, PreviewCoords};
 use super::{PreviewTooltipCache, CAPTURE_PENDING, DISPLAY_MAX_H, DISPLAY_MAX_W};
 use crate::widgets::image_view::{self, ImageViewTransform};
 use egui::{self, TextureHandle, Vec2};
@@ -90,7 +90,12 @@ pub(super) fn paint_preview(
     marker: PreviewMarker,
 ) {
     let [tw, th] = tex.size();
-    let size = fit_display(ui, tw as f32, th as f32);
+    let size = crate::widgets::image_view::fit_in_visible(
+        ui,
+        tw as f32,
+        th as f32,
+        egui::vec2(DISPLAY_MAX_W, DISPLAY_MAX_H),
+    );
     // Click sense makes the tip "interactive" so egui keeps it open while the
     // pointer is over the image — needed when a tall tip still overlaps the row.
     let image = image_view::add_checkered_image(
