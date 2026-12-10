@@ -30,9 +30,6 @@ use sqyre_domain::{collect_known_variable_names, CoordinateRef, Macro, PROGRAM_D
 use sqyre_hotkeys::ScreenClickBridge;
 use sqyre_persist::{
     screen_cap_path, CatalogView, OverlayButtonConfig, UserSettings, DEFAULT_OVERLAY_BUTTON_SIZE,
-    MAX_OVERLAY_BORDER_WIDTH, MAX_OVERLAY_BUTTON_SIZE, MAX_OVERLAY_CORNER_RADIUS,
-    MAX_OVERLAY_GATE_INTERVAL_MS, MIN_OVERLAY_BORDER_WIDTH, MIN_OVERLAY_BUTTON_SIZE,
-    MIN_OVERLAY_CORNER_RADIUS, MIN_OVERLAY_GATE_INTERVAL_MS,
 };
 use sqyre_validate::{validate_entity_name, validate_numeric_expression};
 

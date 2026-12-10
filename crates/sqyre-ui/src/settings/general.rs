@@ -38,12 +38,9 @@ impl SettingsUi {
                     &mut self.settings.runtime.action_log_max_entries,
                     ht::SET_LOG_CAP,
                     |e| {
-                        e.range(
-                            sqyre_persist::MIN_ACTION_LOG_MAX_ENTRIES
-                                ..=sqyre_persist::MAX_ACTION_LOG_MAX_ENTRIES,
-                        )
-                        .speed(100)
-                        .suffix(" entries")
+                        e.range(sqyre_persist::bounds::ACTION_LOG_MAX_ENTRIES.range::<i32>())
+                            .speed(100)
+                            .suffix(" entries")
                     },
                 );
             });
@@ -58,7 +55,8 @@ impl SettingsUi {
             ui.horizontal(|ui| {
                 ui.label("CPU threads for image work:");
                 rows.num(ui, &mut self.settings.runtime.worker_threads, &tip, |e| {
-                    e.range(sqyre_persist::MIN_WORKER_THREADS..=max).speed(1)
+                    e.range(sqyre_persist::bounds::worker_threads().range::<i32>())
+                        .speed(1)
                 });
                 ui.label(format!("of {max}"));
             });
@@ -115,12 +113,9 @@ impl SettingsUi {
                     &mut self.settings.runtime.memory_logging_interval_ms,
                     ht::SET_MEM_INTERVAL,
                     |e| {
-                        e.range(
-                            sqyre_persist::MIN_MEMORY_SAMPLE_INTERVAL_MS
-                                ..=sqyre_persist::MAX_MEMORY_SAMPLE_INTERVAL_MS,
-                        )
-                        .speed(500)
-                        .suffix(" ms")
+                        e.range(sqyre_persist::bounds::MEMORY_SAMPLE_INTERVAL_MS.range::<i32>())
+                            .speed(500)
+                            .suffix(" ms")
                     },
                 );
             });

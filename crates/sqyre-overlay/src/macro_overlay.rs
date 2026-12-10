@@ -20,13 +20,11 @@ use crate::ButtonFace;
 use egui::{self};
 use parking_lot::Mutex;
 use sqyre_capture::{get_active_window, window_is_our_process, window_is_transient_shell_focus};
+#[cfg(any(target_os = "linux", target_os = "android", target_os = "windows"))]
+use sqyre_persist::DEFAULT_OVERLAY_BUTTON_SIZE;
 #[cfg(any(target_os = "linux", target_os = "windows"))]
 use sqyre_persist::QUICK_ACCESS_HUB_DISMISS;
 use sqyre_persist::{OverlayButtonConfig, ProgramCatalog, QUICK_ACCESS_HUB_ID};
-#[cfg(any(target_os = "linux", target_os = "android", target_os = "windows"))]
-use sqyre_persist::{
-    DEFAULT_OVERLAY_BUTTON_SIZE, MAX_OVERLAY_BUTTON_SIZE, MIN_OVERLAY_BUTTON_SIZE,
-};
 use sqyre_ports::note;
 #[cfg(any(target_os = "linux", target_os = "android", target_os = "windows"))]
 use sqyre_ports::WindowInfo;
@@ -762,12 +760,11 @@ fn button_is_busy(btn: &OverlayButtonConfig, running_macro: Option<&str>) -> boo
 
 #[cfg(any(target_os = "linux", target_os = "android", target_os = "windows"))]
 fn button_face(btn: &OverlayButtonConfig, ppp: f32) -> ButtonFace {
-    let size = if btn.size > 0.0 {
+    let size = sqyre_persist::bounds::OVERLAY_BUTTON_SIZE.clamp(if btn.size > 0.0 {
         btn.size
     } else {
         DEFAULT_OVERLAY_BUTTON_SIZE
-    }
-    .clamp(MIN_OVERLAY_BUTTON_SIZE, MAX_OVERLAY_BUTTON_SIZE);
+    });
     let style = sqyre_ui::icons::overlay::OverlayPaintStyle::from_config(btn);
     let brand = btn.id == QUICK_ACCESS_HUB_ID || btn.icon.trim() == "sqyre-brand";
     let glyph = if brand {

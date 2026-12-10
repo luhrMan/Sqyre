@@ -23,14 +23,8 @@ impl OverlayPaintStyle {
     pub fn from_config(btn: &OverlayButtonConfig) -> Self {
         let icon_id = btn.icon.trim();
         Self {
-            corner_radius: btn.corner_radius.clamp(
-                sqyre_persist::MIN_OVERLAY_CORNER_RADIUS,
-                sqyre_persist::MAX_OVERLAY_CORNER_RADIUS,
-            ),
-            border_width: btn.border_width.clamp(
-                sqyre_persist::MIN_OVERLAY_BORDER_WIDTH,
-                sqyre_persist::MAX_OVERLAY_BORDER_WIDTH,
-            ),
+            corner_radius: sqyre_persist::bounds::OVERLAY_CORNER_RADIUS.clamp(btn.corner_radius),
+            border_width: sqyre_persist::bounds::OVERLAY_BORDER_WIDTH.clamp(btn.border_width),
             border: crate::theme::rgba(btn.border_rgba()),
             bg: crate::theme::rgba(btn.bg_rgba()),
             icon: crate::theme::rgba(btn.icon_rgba()),

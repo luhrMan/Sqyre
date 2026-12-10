@@ -91,7 +91,7 @@ impl SettingsUi {
                 &SETTING_CLICK_FLASH_MS,
                 &mut self.settings.runtime.click_flash_ms,
                 |e| {
-                    e.range(sqyre_persist::MIN_CLICK_FLASH_MS..=sqyre_persist::MAX_CLICK_FLASH_MS)
+                    e.range(sqyre_persist::bounds::CLICK_FLASH_MS.range::<i32>())
                         .speed(50)
                         .suffix(" ms")
                 },
@@ -102,12 +102,9 @@ impl SettingsUi {
                 &SETTING_WHILE_BUDGET,
                 &mut self.settings.runtime.while_max_iterations,
                 |e| {
-                    e.range(
-                        sqyre_persist::MIN_WHILE_MAX_ITERATIONS
-                            ..=sqyre_persist::MAX_WHILE_MAX_ITERATIONS,
-                    )
-                    .speed(1000)
-                    .suffix(" iterations")
+                    e.range(sqyre_persist::bounds::WHILE_MAX_ITERATIONS.range::<i32>())
+                        .speed(1000)
+                        .suffix(" iterations")
                 },
             );
 
@@ -116,11 +113,8 @@ impl SettingsUi {
                 &SETTING_RUN_MACRO_DEPTH,
                 &mut self.settings.runtime.run_macro_max_depth,
                 |e| {
-                    e.range(
-                        sqyre_persist::MIN_RUN_MACRO_MAX_DEPTH
-                            ..=sqyre_persist::MAX_RUN_MACRO_MAX_DEPTH,
-                    )
-                    .speed(1)
+                    e.range(sqyre_persist::bounds::RUN_MACRO_MAX_DEPTH.range::<i32>())
+                        .speed(1)
                 },
             );
         });
@@ -141,12 +135,9 @@ impl SettingsUi {
                 "Write a Wait after a pause of:",
                 ht::SET_REC_WAIT,
                 |e| {
-                    e.range(
-                        sqyre_persist::MIN_RECORD_WAIT_THRESHOLD_MS
-                            ..=sqyre_persist::MAX_RECORD_WAIT_THRESHOLD_MS,
-                    )
-                    .speed(5)
-                    .suffix(" ms")
+                    e.range(sqyre_persist::bounds::RECORD_WAIT_THRESHOLD_MS.range::<i64>())
+                        .speed(5)
+                        .suffix(" ms")
                 },
             );
             rows.labeled_num(
@@ -155,12 +146,9 @@ impl SettingsUi {
                 "Drop mouse moves shorter than:",
                 ht::SET_REC_MOVE,
                 |e| {
-                    e.range(
-                        sqyre_persist::MIN_RECORD_MOVE_MIN_DISTANCE
-                            ..=sqyre_persist::MAX_RECORD_MOVE_MIN_DISTANCE,
-                    )
-                    .speed(1)
-                    .suffix(" px")
+                    e.range(sqyre_persist::bounds::RECORD_MOVE_MIN_DISTANCE.range::<i32>())
+                        .speed(1)
+                        .suffix(" px")
                 },
             );
             rows.labeled_num(
@@ -169,11 +157,9 @@ impl SettingsUi {
                 "Clicks held longer than this become down/up:",
                 ht::SET_REC_TAP,
                 |e| {
-                    e.range(
-                        sqyre_persist::MIN_RECORD_TAP_MAX_MS..=sqyre_persist::MAX_RECORD_TAP_MAX_MS,
-                    )
-                    .speed(10)
-                    .suffix(" ms")
+                    e.range(sqyre_persist::bounds::RECORD_TAP_MAX_MS.range::<i64>())
+                        .speed(10)
+                        .suffix(" ms")
                 },
             );
             rows.labeled_num(
@@ -182,12 +168,9 @@ impl SettingsUi {
                 "Snap recorded points to saved points within:",
                 ht::SET_REC_SNAP,
                 |e| {
-                    e.range(
-                        sqyre_persist::MIN_RECORD_SNAP_POINT_PX
-                            ..=sqyre_persist::MAX_RECORD_SNAP_POINT_PX,
-                    )
-                    .speed(1)
-                    .suffix(" px")
+                    e.range(sqyre_persist::bounds::RECORD_SNAP_POINT_PX.range::<i32>())
+                        .speed(1)
+                        .suffix(" px")
                 },
             );
         });
@@ -287,14 +270,22 @@ impl SettingsUi {
                 ui,
                 &mut self.settings.runtime.default_keyboard_delay_ms,
                 ht::SET_DEFAULT_DELAYS,
-                |d| d.range(0..=60_000).speed(5).suffix(" ms"),
+                |d| {
+                    d.range(sqyre_persist::bounds::MACRO_DELAY_MS.range::<i32>())
+                        .speed(5)
+                        .suffix(" ms")
+                },
             );
             ui.label("mouse:");
             rows.num(
                 ui,
                 &mut self.settings.runtime.default_mouse_delay_ms,
                 ht::SET_DEFAULT_DELAYS,
-                |d| d.range(0..=60_000).speed(5).suffix(" ms"),
+                |d| {
+                    d.range(sqyre_persist::bounds::MACRO_DELAY_MS.range::<i32>())
+                        .speed(5)
+                        .suffix(" ms")
+                },
             );
         });
 
@@ -304,12 +295,9 @@ impl SettingsUi {
                 &mut self.settings.runtime.log_image_max_edge,
                 ht::SET_LOG_IMAGE_EDGE,
                 |e| {
-                    e.range(
-                        sqyre_persist::MIN_LOG_IMAGE_MAX_EDGE
-                            ..=sqyre_persist::MAX_LOG_IMAGE_MAX_EDGE,
-                    )
-                    .speed(32)
-                    .suffix(" px")
+                    e.range(sqyre_persist::bounds::LOG_IMAGE_MAX_EDGE.range::<i32>())
+                        .speed(32)
+                        .suffix(" px")
                 },
             );
         });
@@ -351,7 +339,14 @@ impl SettingsUi {
                     ui,
                     &mut self.settings.runtime.image_search_close_matches_distance,
                     ht::SET_DEDUP_PX,
-                    |d| d.range(0..=100).speed(1).suffix(" px"),
+                    |d| {
+                        d.range(
+                            sqyre_persist::bounds::IMAGE_SEARCH_CLOSE_MATCHES_DISTANCE
+                                .range::<i32>(),
+                        )
+                        .speed(1)
+                        .suffix(" px")
+                    },
                 );
             });
         });

@@ -183,7 +183,7 @@ impl DataEditor {
                 &mut self.drafts.overlay.size,
                 |d| {
                     d.speed(1)
-                        .range(MIN_OVERLAY_BUTTON_SIZE..=MAX_OVERLAY_BUTTON_SIZE)
+                        .range(sqyre_persist::bounds::OVERLAY_BUTTON_SIZE.range::<f32>())
                 },
             );
             // Full-color logo: only alpha is applied on the face.
@@ -340,8 +340,8 @@ impl DataEditor {
                                         |d| {
                                             d.speed(50)
                                                 .range(
-                                                    MIN_OVERLAY_GATE_INTERVAL_MS
-                                                        ..=MAX_OVERLAY_GATE_INTERVAL_MS,
+                                                    sqyre_persist::bounds::OVERLAY_GATE_INTERVAL_MS
+                                                        .range::<u64>(),
                                                 )
                                                 .suffix(" ms")
                                         },
@@ -360,7 +360,7 @@ impl DataEditor {
             &mut self.drafts.overlay.size,
             |d| {
                 d.speed(1)
-                    .range(MIN_OVERLAY_BUTTON_SIZE..=MAX_OVERLAY_BUTTON_SIZE)
+                    .range(sqyre_persist::bounds::OVERLAY_BUTTON_SIZE.range::<f32>())
             },
         );
         crate::layout::Disclosure::new("Appearance", "de_overlay_appearance").show(ui, |ui| {
@@ -375,7 +375,7 @@ impl DataEditor {
                     &mut self.drafts.overlay.corner_radius,
                     |d| {
                         d.speed(0.5)
-                            .range(MIN_OVERLAY_CORNER_RADIUS..=MAX_OVERLAY_CORNER_RADIUS)
+                            .range(sqyre_persist::bounds::OVERLAY_CORNER_RADIUS.range::<f32>())
                             .suffix(" px")
                     },
                 );
@@ -389,7 +389,7 @@ impl DataEditor {
                     &mut self.drafts.overlay.border_width,
                     |d| {
                         d.speed(0.1)
-                            .range(MIN_OVERLAY_BORDER_WIDTH..=MAX_OVERLAY_BORDER_WIDTH)
+                            .range(sqyre_persist::bounds::OVERLAY_BORDER_WIDTH.range::<f32>())
                             .suffix(" px")
                     },
                 );

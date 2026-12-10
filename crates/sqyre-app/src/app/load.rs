@@ -33,10 +33,7 @@ use std::sync::Arc;
 /// Install the global Rayon pool from user settings (once per process).
 #[cfg(feature = "native-runtime")]
 fn apply_worker_thread_pool(worker_threads: i32) {
-    let n = worker_threads.clamp(
-        sqyre_persist::MIN_WORKER_THREADS,
-        sqyre_persist::available_worker_threads(),
-    ) as usize;
+    let n = sqyre_persist::bounds::worker_threads().clamp(worker_threads) as usize;
     match rayon::ThreadPoolBuilder::new()
         .num_threads(n)
         .build_global()

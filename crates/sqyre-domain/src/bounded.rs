@@ -30,6 +30,12 @@ impl BoundedNum for i64 {
     }
 }
 
+impl BoundedNum for u64 {
+    fn from_f64(v: f64) -> Self {
+        v as u64
+    }
+}
+
 impl BoundedNum for f32 {
     fn from_f64(v: f64) -> Self {
         v as f32

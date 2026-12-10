@@ -9,7 +9,6 @@ use crate::widgets::{combo_str, drag_field, text_field};
 use crate::widgets::{FieldLabel, TextWidth};
 use egui;
 use sqyre_domain::{ConditionBlock, ListColumn, LoopJumpMode, ScalarValue};
-use sqyre_persist::MAX_WHILE_MAX_ITERATIONS;
 
 pub(super) fn paint_loop_jump(ui: &mut egui::Ui, mode: &mut LoopJumpMode) {
     wrapped_card(ui, |ui| {
@@ -68,7 +67,10 @@ pub(super) fn paint_while(
                 h::MAX_ITERATIONS,
             ),
             max_iterations,
-            |d| d.speed(1).range(0..=MAX_WHILE_MAX_ITERATIONS),
+            |d| {
+                d.speed(1)
+                    .range(0..=sqyre_persist::bounds::WHILE_MAX_ITERATIONS.max as i32)
+            },
         );
     });
 }

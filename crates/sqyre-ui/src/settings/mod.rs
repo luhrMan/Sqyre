@@ -13,13 +13,9 @@ use sqyre_persist::{
 use sqyre_persist::{
     move_dir, set_sqyre_dir_override, sqyre_dir, Database, HotkeyWhileRunning, ImportMode,
     ProgramCatalog, UiFontFamily, UserSettings, DEFAULT_UI_FONT_SIZE, DEFAULT_UI_SCALE,
-    MAX_UI_SCALE, MIN_UI_SCALE,
 };
 
-use sqyre_persist::{
-    DEFAULT_BACKUP_INTERVAL_HOURS, DEFAULT_BACKUP_MAX_KEEP, MAX_BACKUP_INTERVAL_HOURS,
-    MAX_BACKUP_MAX_KEEP, MIN_BACKUP_INTERVAL_HOURS, MIN_BACKUP_MAX_KEEP,
-};
+use sqyre_persist::{DEFAULT_BACKUP_INTERVAL_HOURS, DEFAULT_BACKUP_MAX_KEEP};
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -200,7 +196,7 @@ impl SettingsUi {
         }) {
             return;
         }
-        let scale = ((scale * 10.0).round() / 10.0).clamp(MIN_UI_SCALE, MAX_UI_SCALE);
+        let scale = sqyre_persist::bounds::UI_SCALE.clamp((scale * 10.0).round() / 10.0);
         if scale == self.settings.ui.ui_scale {
             return;
         }

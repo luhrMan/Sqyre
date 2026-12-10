@@ -80,7 +80,7 @@ impl SettingsUi {
                     DEFAULT_BACKUP_INTERVAL_HOURS,
                     ht::SET_BACKUP_HOURS,
                     |d| {
-                        d.range(MIN_BACKUP_INTERVAL_HOURS..=MAX_BACKUP_INTERVAL_HOURS)
+                        d.range(sqyre_persist::bounds::BACKUP_INTERVAL_HOURS.range::<i32>())
                             .speed(1)
                     },
                 );
@@ -93,7 +93,10 @@ impl SettingsUi {
                     &mut self.settings.data.backup_max_keep,
                     DEFAULT_BACKUP_MAX_KEEP,
                     ht::SET_BACKUP_KEEP,
-                    |d| d.range(MIN_BACKUP_MAX_KEEP..=MAX_BACKUP_MAX_KEEP).speed(1),
+                    |d| {
+                        d.range(sqyre_persist::bounds::BACKUP_MAX_KEEP.range::<i32>())
+                            .speed(1)
+                    },
                 );
             });
         }

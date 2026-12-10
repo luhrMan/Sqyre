@@ -43,7 +43,13 @@ impl SettingsUi {
                 ui.label("Sound volume:");
                 let mut pct = (self.settings.sound.sound_volume * 100.0).round() as i32;
                 if ui
-                    .add(egui::Slider::new(&mut pct, 0..=100).suffix("%"))
+                    .add(
+                        egui::Slider::new(&mut pct, {
+                            let b = sqyre_persist::bounds::SOUND_VOLUME;
+                            (b.min * 100.0) as i32..=(b.max * 100.0) as i32
+                        })
+                        .suffix("%"),
+                    )
                     .on_hover_text(ht::SET_CUE_VOLUME)
                     .changed()
                 {

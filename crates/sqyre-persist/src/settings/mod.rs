@@ -4,6 +4,7 @@
 //! pointer file at `~/.config/sqyre/data_dir` records a non-default data location
 //! so the next launch can find settings after a relocate.
 
+pub mod bounds;
 mod data;
 mod overlay;
 mod paths;
@@ -13,9 +14,7 @@ mod ui;
 
 pub use data::{
     DataLifecycle, DEFAULT_AUTO_UPDATE_CHECK, DEFAULT_BACKUP_INTERVAL_HOURS,
-    DEFAULT_BACKUP_MAX_KEEP, DEFAULT_UPDATE_CHECK_INTERVAL_HOURS, MAX_BACKUP_INTERVAL_HOURS,
-    MAX_BACKUP_MAX_KEEP, MAX_UPDATE_CHECK_INTERVAL_HOURS, MIN_BACKUP_INTERVAL_HOURS,
-    MIN_BACKUP_MAX_KEEP, MIN_UPDATE_CHECK_INTERVAL_HOURS,
+    DEFAULT_BACKUP_MAX_KEEP, DEFAULT_UPDATE_CHECK_INTERVAL_HOURS,
 };
 pub use overlay::{
     default_overlay_position, default_quick_access_hub_button, hub_position_on_monitor,
@@ -26,10 +25,7 @@ pub use overlay::{
     DEFAULT_OVERLAY_CORNER_RADIUS, DEFAULT_OVERLAY_FALLBACK_SCREEN_H,
     DEFAULT_OVERLAY_FALLBACK_SCREEN_W, DEFAULT_OVERLAY_GATE_BLUR, DEFAULT_OVERLAY_GATE_INTERVAL_MS,
     DEFAULT_OVERLAY_GATE_TOLERANCE, DEFAULT_OVERLAY_ICON_HEX, DEFAULT_QUICK_ACCESS_OPACITY,
-    HUB_MAX_EDGE_OVERHANG, MAX_OVERLAY_BORDER_WIDTH, MAX_OVERLAY_BUTTON_SIZE,
-    MAX_OVERLAY_CORNER_RADIUS, MAX_OVERLAY_GATE_INTERVAL_MS, MIN_OVERLAY_BORDER_WIDTH,
-    MIN_OVERLAY_BUTTON_SIZE, MIN_OVERLAY_CORNER_RADIUS, MIN_OVERLAY_GATE_INTERVAL_MS,
-    QUICK_ACCESS_HUB_DISMISS, QUICK_ACCESS_HUB_ICON, QUICK_ACCESS_HUB_ID,
+    HUB_MAX_EDGE_OVERHANG, QUICK_ACCESS_HUB_DISMISS, QUICK_ACCESS_HUB_ICON, QUICK_ACCESS_HUB_ID,
 };
 pub use paths::{
     move_dir, open_path_in_file_manager, open_sqyre_dir, reveal_path_in_file_manager, settings_path,
@@ -42,18 +38,11 @@ pub use runtime::{
     DEFAULT_RECORD_MOVE_MIN_DISTANCE, DEFAULT_RECORD_SNAP_POINT_PX, DEFAULT_RECORD_TAP_MAX_MS,
     DEFAULT_RECORD_WAIT_THRESHOLD_MS, DEFAULT_RELEASE_HELD_INPUTS_ON_END,
     DEFAULT_RUN_MACRO_MAX_DEPTH, DEFAULT_WHILE_MAX_ITERATIONS, DEFAULT_WORKER_THREADS_CAP,
-    MAX_ACTION_LOG_MAX_ENTRIES, MAX_CLICK_FLASH_MS, MAX_LOG_IMAGE_MAX_EDGE,
-    MAX_MEMORY_SAMPLE_INTERVAL_MS, MAX_RECORD_MOVE_MIN_DISTANCE, MAX_RECORD_SNAP_POINT_PX,
-    MAX_RECORD_TAP_MAX_MS, MAX_RECORD_WAIT_THRESHOLD_MS, MAX_RUN_MACRO_MAX_DEPTH,
-    MAX_WHILE_MAX_ITERATIONS, MIN_ACTION_LOG_MAX_ENTRIES, MIN_CLICK_FLASH_MS,
-    MIN_LOG_IMAGE_MAX_EDGE, MIN_MEMORY_SAMPLE_INTERVAL_MS, MIN_RECORD_MOVE_MIN_DISTANCE,
-    MIN_RECORD_SNAP_POINT_PX, MIN_RECORD_TAP_MAX_MS, MIN_RECORD_WAIT_THRESHOLD_MS,
-    MIN_RUN_MACRO_MAX_DEPTH, MIN_WHILE_MAX_ITERATIONS, MIN_WORKER_THREADS,
 };
 pub use sound::{SoundSettings, DEFAULT_PLAY_FINISH_SOUND, DEFAULT_SOUND_VOLUME};
 pub use ui::{
     ActionColorPrefs, UiFontFamily, UiLayout, DEFAULT_HIDE_APP_DURING_RECORDING,
-    DEFAULT_UI_FONT_SIZE, DEFAULT_UI_SCALE, MAX_UI_SCALE, MIN_UI_SCALE,
+    DEFAULT_UI_FONT_SIZE, DEFAULT_UI_SCALE,
 };
 
 use serde::{Deserialize, Serialize};
@@ -176,6 +165,16 @@ mod tests {
 
     /// A field missing from settings.yaml gets the struct's `Default` value,
     /// for every settings struct (empty and partly written documents).
+    #[test]
+    fn defaults_lie_inside_their_bounds() {
+        let mut s = UserSettings::default();
+        s.clamp();
+        assert_eq!(s, UserSettings::default());
+        let mut btn = OverlayButtonConfig::default();
+        btn.clamp();
+        assert_eq!(btn, OverlayButtonConfig::default());
+    }
+
     #[test]
     fn missing_fields_take_the_struct_default() {
         fn empty_is_default<T>(name: &str)
@@ -634,12 +633,18 @@ mod tests {
         );
         s.runtime.action_log_max_entries = 5;
         s.clamp();
-        assert_eq!(s.runtime.action_log_max_entries, MIN_ACTION_LOG_MAX_ENTRIES);
+        assert_eq!(
+            s.runtime.action_log_max_entries,
+            bounds::ACTION_LOG_MAX_ENTRIES.min as i32
+        );
         s.runtime.action_log_max_entries = 999_999;
         s.clamp();
-        assert_eq!(s.runtime.action_log_max_entries, MAX_ACTION_LOG_MAX_ENTRIES);
         assert_eq!(
-            usize::try_from(MAX_ACTION_LOG_MAX_ENTRIES).unwrap(),
+            s.runtime.action_log_max_entries,
+            bounds::ACTION_LOG_MAX_ENTRIES.max as i32
+        );
+        assert_eq!(
+            usize::try_from(bounds::ACTION_LOG_MAX_ENTRIES.max as i32).unwrap(),
             sqyre_ports::MAX_ENTRIES_PER_ACTION
         );
     }
@@ -665,7 +670,7 @@ mod tests {
     #[test]
     fn default_worker_threads_caps_at_sixteen() {
         let d = default_worker_threads();
-        assert!(d >= MIN_WORKER_THREADS);
+        assert!(d >= 1);
         assert!(d <= DEFAULT_WORKER_THREADS_CAP);
         assert!(d <= available_worker_threads());
         let mut s = UserSettings::default();

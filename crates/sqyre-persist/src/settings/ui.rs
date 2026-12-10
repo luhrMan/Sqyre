@@ -1,5 +1,6 @@
 //! UI layout, chrome, fonts, and appearance preferences.
 
+use super::bounds;
 use serde::{Deserialize, Serialize};
 use sqyre_domain::{
     CatalogItemSort, ACTION_COLOR_KEY_CONTROL_FLOW, ACTION_COLOR_KEY_DEFAULT,
@@ -11,8 +12,6 @@ pub const DEFAULT_HIDE_APP_DURING_RECORDING: bool = true;
 pub const DEFAULT_UI_FONT_SIZE: i32 = 12;
 /// Multiplier on the display's own scale (DPI / density), not absolute pixels per point.
 pub const DEFAULT_UI_SCALE: f32 = 1.0;
-pub const MIN_UI_SCALE: f32 = 0.5;
-pub const MAX_UI_SCALE: f32 = 2.5;
 pub const DEFAULT_COMPACT_PROGRAM_HEADERS: bool = true;
 pub const DEFAULT_WINDOW_BORDER: bool = true;
 /// OS title bar / resize chrome around the main window (Settings → Appearance).
@@ -214,17 +213,17 @@ impl Default for UiLayout {
 impl UiLayout {
     /// Clamp numeric ranges to settings UI bounds.
     pub fn clamp(&mut self) {
-        self.ui_font_size = self.ui_font_size.clamp(10, 28);
+        self.ui_font_size = bounds::UI_FONT_SIZE.clamp(self.ui_font_size);
         if self.ui_scale <= 0.0 {
             self.ui_scale = DEFAULT_UI_SCALE;
         }
-        self.ui_scale = ((self.ui_scale * 10.0).round() / 10.0).clamp(MIN_UI_SCALE, MAX_UI_SCALE);
+        self.ui_scale = bounds::UI_SCALE.clamp((self.ui_scale * 10.0).round() / 10.0);
         if !self.accent_color.trim().is_empty()
             && sqyre_domain::parse_hex_color(self.accent_color.trim()).is_none()
         {
             self.accent_color.clear();
         }
-        self.mono_font_size = self.mono_font_size.clamp(0, 40);
+        self.mono_font_size = bounds::MONO_FONT_SIZE.clamp(self.mono_font_size);
         if !self.window_width.is_finite() || self.window_width < 0.0 {
             self.window_width = 0.0;
         }

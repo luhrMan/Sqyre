@@ -18,7 +18,6 @@ use sqyre_domain::{
     ListColumn, MatchGrouping, MatchMode, MatchOrder, RepeatMode, ScalarValue, VariableAssignment,
     WaitTilFoundConfig,
 };
-use sqyre_persist::MAX_WHILE_MAX_ITERATIONS;
 use sqyre_validate::{
     preview_calculate, validate_numeric_expression, validate_set_variable_value,
     validate_variable_references,
@@ -518,7 +517,10 @@ pub(super) fn wait_editor_repeat_loop(ui: &mut egui::Ui, wait: &mut WaitTilFound
                             h::WAIT_MAX_ITER,
                         ),
                         &mut wait.max_iterations,
-                        |d| d.speed(1).range(0..=MAX_WHILE_MAX_ITERATIONS),
+                        |d| {
+                            d.speed(1)
+                                .range(0..=sqyre_persist::bounds::WHILE_MAX_ITERATIONS.max as i32)
+                        },
                     )
                 });
             });

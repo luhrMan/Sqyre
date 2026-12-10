@@ -1,5 +1,6 @@
 //! Runtime / search / run-safety preferences.
 
+use super::bounds;
 use serde::{Deserialize, Serialize};
 
 pub const DEFAULT_IMAGE_SEARCH_CLOSE_MATCHES_DISTANCE: i32 = 10;
@@ -10,61 +11,39 @@ pub const DEFAULT_RELEASE_HELD_INPUTS_ON_END: bool = true;
 pub const DEFAULT_PANIC_KEY: &str = "esc";
 /// Length of the desktop click-marker flash.
 pub const DEFAULT_CLICK_FLASH_MS: i32 = 360;
-pub const MIN_CLICK_FLASH_MS: i32 = 50;
-pub const MAX_CLICK_FLASH_MS: i32 = 5_000;
 /// Keyboard delay seeded into newly created macros.
 pub const DEFAULT_MACRO_KEYBOARD_DELAY_MS: i32 = 25;
 /// Mouse delay seeded into newly created macros.
 pub const DEFAULT_MACRO_MOUSE_DELAY_MS: i32 = 25;
 /// Idle gap (ms) that becomes a Wait action while recording.
 pub const DEFAULT_RECORD_WAIT_THRESHOLD_MS: i64 = 40;
-pub const MIN_RECORD_WAIT_THRESHOLD_MS: i64 = 5;
-pub const MAX_RECORD_WAIT_THRESHOLD_MS: i64 = 2_000;
 /// Minimum mouse travel (px) recorded as a point while recording.
 pub const DEFAULT_RECORD_MOVE_MIN_DISTANCE: i32 = 8;
-pub const MIN_RECORD_MOVE_MIN_DISTANCE: i32 = 1;
-pub const MAX_RECORD_MOVE_MIN_DISTANCE: i32 = 100;
 /// Press duration (ms) at or below which a recording emits a Tap.
 pub const DEFAULT_RECORD_TAP_MAX_MS: i64 = 200;
-pub const MIN_RECORD_TAP_MAX_MS: i64 = 50;
-pub const MAX_RECORD_TAP_MAX_MS: i64 = 2_000;
 /// Snap radius (px) to existing catalog points while recording.
 pub const DEFAULT_RECORD_SNAP_POINT_PX: i32 = 24;
-pub const MIN_RECORD_SNAP_POINT_PX: i32 = 0;
-pub const MAX_RECORD_SNAP_POINT_PX: i32 = 200;
 /// Milliseconds between mem.log memory samples.
 pub const DEFAULT_MEMORY_SAMPLE_INTERVAL_MS: i32 = 5_000;
-pub const MIN_MEMORY_SAMPLE_INTERVAL_MS: i32 = 250;
-pub const MAX_MEMORY_SAMPLE_INTERVAL_MS: i32 = 300_000;
 
 /// Long-edge cap (px) for images stored in the action log.
 pub const DEFAULT_LOG_IMAGE_MAX_EDGE: i32 = 640;
-pub const MIN_LOG_IMAGE_MAX_EDGE: i32 = 64;
-pub const MAX_LOG_IMAGE_MAX_EDGE: i32 = 8192;
 
 /// Default While budget when a macro sets `max_iterations` ≤ 0.
 pub const DEFAULT_WHILE_MAX_ITERATIONS: i32 = 100_000;
-pub const MIN_WHILE_MAX_ITERATIONS: i32 = 1;
-pub const MAX_WHILE_MAX_ITERATIONS: i32 = 10_000_000;
 /// Default max nested RunMacro depth (including the top-level macro).
 pub const DEFAULT_RUN_MACRO_MAX_DEPTH: i32 = 32;
-pub const MIN_RUN_MACRO_MAX_DEPTH: i32 = 1;
-pub const MAX_RUN_MACRO_MAX_DEPTH: i32 = 256;
 
 /// Log entries kept per action in the Logs window (oldest dropped).
 pub const DEFAULT_ACTION_LOG_MAX_ENTRIES: i32 = 5_000;
-pub const MIN_ACTION_LOG_MAX_ENTRIES: i32 = 50;
-pub const MAX_ACTION_LOG_MAX_ENTRIES: i32 = 50_000;
 
 /// Soft cap for Rayon / search worker threads (used when the machine has more cores).
 pub const DEFAULT_WORKER_THREADS_CAP: i32 = 16;
-pub const MIN_WORKER_THREADS: i32 = 1;
 
 pub fn available_worker_threads() -> i32 {
     std::thread::available_parallelism()
         .map(|n| n.get() as i32)
         .unwrap_or(1)
-        .max(MIN_WORKER_THREADS)
 }
 
 /// Default worker-thread count: `min(16, available CPUs)`.
@@ -246,69 +225,52 @@ impl Default for RuntimePrefs {
 impl RuntimePrefs {
     /// Clamp numeric ranges to settings UI bounds.
     pub fn clamp(&mut self) {
-        self.image_search_close_matches_distance =
-            self.image_search_close_matches_distance.clamp(0, 100);
+        self.image_search_close_matches_distance = bounds::IMAGE_SEARCH_CLOSE_MATCHES_DISTANCE
+            .clamp(self.image_search_close_matches_distance);
         if self.while_max_iterations <= 0 {
             self.while_max_iterations = DEFAULT_WHILE_MAX_ITERATIONS;
         }
-        self.while_max_iterations = self
-            .while_max_iterations
-            .clamp(MIN_WHILE_MAX_ITERATIONS, MAX_WHILE_MAX_ITERATIONS);
+        self.while_max_iterations = bounds::WHILE_MAX_ITERATIONS.clamp(self.while_max_iterations);
         if self.run_macro_max_depth <= 0 {
             self.run_macro_max_depth = DEFAULT_RUN_MACRO_MAX_DEPTH;
         }
-        self.run_macro_max_depth = self
-            .run_macro_max_depth
-            .clamp(MIN_RUN_MACRO_MAX_DEPTH, MAX_RUN_MACRO_MAX_DEPTH);
+        self.run_macro_max_depth = bounds::RUN_MACRO_MAX_DEPTH.clamp(self.run_macro_max_depth);
         if self.action_log_max_entries <= 0 {
             self.action_log_max_entries = DEFAULT_ACTION_LOG_MAX_ENTRIES;
         }
-        self.action_log_max_entries = self
-            .action_log_max_entries
-            .clamp(MIN_ACTION_LOG_MAX_ENTRIES, MAX_ACTION_LOG_MAX_ENTRIES);
+        self.action_log_max_entries =
+            bounds::ACTION_LOG_MAX_ENTRIES.clamp(self.action_log_max_entries);
         if self.worker_threads <= 0 {
             self.worker_threads = default_worker_threads();
         }
-        self.worker_threads = self
-            .worker_threads
-            .clamp(MIN_WORKER_THREADS, available_worker_threads());
+        self.worker_threads = bounds::worker_threads().clamp(self.worker_threads);
         if self.click_flash_ms <= 0 {
             self.click_flash_ms = DEFAULT_CLICK_FLASH_MS;
         }
-        self.click_flash_ms = self
-            .click_flash_ms
-            .clamp(MIN_CLICK_FLASH_MS, MAX_CLICK_FLASH_MS);
-        self.log_image_max_edge = self
-            .log_image_max_edge
-            .clamp(MIN_LOG_IMAGE_MAX_EDGE, MAX_LOG_IMAGE_MAX_EDGE);
-        self.default_keyboard_delay_ms = self.default_keyboard_delay_ms.clamp(0, 60_000);
-        self.default_mouse_delay_ms = self.default_mouse_delay_ms.clamp(0, 60_000);
+        self.click_flash_ms = bounds::CLICK_FLASH_MS.clamp(self.click_flash_ms);
+        self.log_image_max_edge = bounds::LOG_IMAGE_MAX_EDGE.clamp(self.log_image_max_edge);
+        self.default_keyboard_delay_ms =
+            bounds::MACRO_DELAY_MS.clamp(self.default_keyboard_delay_ms);
+        self.default_mouse_delay_ms = bounds::MACRO_DELAY_MS.clamp(self.default_mouse_delay_ms);
         self.panic_key = self.panic_key.trim().to_ascii_lowercase();
         self.default_hotkey_trigger =
             sqyre_domain::Macro::parse_hotkey_trigger(&self.default_hotkey_trigger);
-        if self.record_wait_threshold_ms < MIN_RECORD_WAIT_THRESHOLD_MS {
+        if self.record_wait_threshold_ms < bounds::RECORD_WAIT_THRESHOLD_MS.min as i64 {
             self.record_wait_threshold_ms = DEFAULT_RECORD_WAIT_THRESHOLD_MS;
         }
-        self.record_wait_threshold_ms = self
-            .record_wait_threshold_ms
-            .clamp(MIN_RECORD_WAIT_THRESHOLD_MS, MAX_RECORD_WAIT_THRESHOLD_MS);
-        if self.record_move_min_distance < MIN_RECORD_MOVE_MIN_DISTANCE {
+        self.record_wait_threshold_ms =
+            bounds::RECORD_WAIT_THRESHOLD_MS.clamp(self.record_wait_threshold_ms);
+        if self.record_move_min_distance < bounds::RECORD_MOVE_MIN_DISTANCE.min as i32 {
             self.record_move_min_distance = DEFAULT_RECORD_MOVE_MIN_DISTANCE;
         }
-        self.record_move_min_distance = self
-            .record_move_min_distance
-            .clamp(MIN_RECORD_MOVE_MIN_DISTANCE, MAX_RECORD_MOVE_MIN_DISTANCE);
-        if self.record_tap_max_ms < MIN_RECORD_TAP_MAX_MS {
+        self.record_move_min_distance =
+            bounds::RECORD_MOVE_MIN_DISTANCE.clamp(self.record_move_min_distance);
+        if self.record_tap_max_ms < bounds::RECORD_TAP_MAX_MS.min as i64 {
             self.record_tap_max_ms = DEFAULT_RECORD_TAP_MAX_MS;
         }
-        self.record_tap_max_ms = self
-            .record_tap_max_ms
-            .clamp(MIN_RECORD_TAP_MAX_MS, MAX_RECORD_TAP_MAX_MS);
-        self.record_snap_point_px = self
-            .record_snap_point_px
-            .clamp(MIN_RECORD_SNAP_POINT_PX, MAX_RECORD_SNAP_POINT_PX);
-        self.memory_logging_interval_ms = self
-            .memory_logging_interval_ms
-            .clamp(MIN_MEMORY_SAMPLE_INTERVAL_MS, MAX_MEMORY_SAMPLE_INTERVAL_MS);
+        self.record_tap_max_ms = bounds::RECORD_TAP_MAX_MS.clamp(self.record_tap_max_ms);
+        self.record_snap_point_px = bounds::RECORD_SNAP_POINT_PX.clamp(self.record_snap_point_px);
+        self.memory_logging_interval_ms =
+            bounds::MEMORY_SAMPLE_INTERVAL_MS.clamp(self.memory_logging_interval_ms);
     }
 }

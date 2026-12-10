@@ -53,6 +53,6 @@ impl SoundSettings {
         if !self.sound_volume.is_finite() {
             self.sound_volume = DEFAULT_SOUND_VOLUME;
         }
-        self.sound_volume = self.sound_volume.clamp(0.0, 1.0);
+        self.sound_volume = super::bounds::SOUND_VOLUME.clamp(self.sound_volume);
     }
 }

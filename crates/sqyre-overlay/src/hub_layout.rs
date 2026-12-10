@@ -91,10 +91,7 @@ pub fn hub_overlay_buttons(
         return Vec::new();
     }
     let ppp = ppp.max(0.01);
-    let size_pt = hub.size.clamp(
-        sqyre_persist::MIN_OVERLAY_BUTTON_SIZE,
-        sqyre_persist::MAX_OVERLAY_BUTTON_SIZE,
-    );
+    let size_pt = sqyre_persist::bounds::OVERLAY_BUTTON_SIZE.clamp(hub.size);
     let size_px = (size_pt * ppp).round().max(1.0);
     let opacity = hub.icon_alpha;
     if relocate {
@@ -109,10 +106,7 @@ pub fn hub_overlay_buttons(
     // their windows warm. Creating four face+hit windows on first open stalled
     // XWayland (~1s cursor/screen freeze). Closed satellites park off-desktop
     // (no hit stealing); open only MoveResizes them along the fan.
-    let sat_size_pt = (size_pt * 0.92).clamp(
-        sqyre_persist::MIN_OVERLAY_BUTTON_SIZE,
-        sqyre_persist::MAX_OVERLAY_BUTTON_SIZE,
-    );
+    let sat_size_pt = sqyre_persist::bounds::OVERLAY_BUTTON_SIZE.clamp(size_pt * 0.92);
     let sat_size_px = (sat_size_pt * ppp).round().max(1.0);
     let layout = SatelliteLayout {
         hub_x: hx,
@@ -165,10 +159,7 @@ struct SatelliteLayout {
 }
 
 fn hub_disk_radius(size_pt: f32) -> f32 {
-    (size_pt * 0.5).clamp(
-        sqyre_persist::MIN_OVERLAY_CORNER_RADIUS,
-        sqyre_persist::MAX_OVERLAY_CORNER_RADIUS,
-    )
+    sqyre_persist::bounds::OVERLAY_CORNER_RADIUS.clamp(size_pt * 0.5)
 }
 
 fn hub_face(hub: &OverlayButtonConfig, x: f32, y: f32, size_pt: f32) -> OverlayButtonConfig {

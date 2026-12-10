@@ -1,5 +1,6 @@
 //! Desktop overlay button preferences, hub helpers, and defaults.
 
+use super::bounds;
 use serde::{Deserialize, Serialize};
 use sqyre_domain::{Bounded, MatchMethod, QUICK_ACCESS_HUB_NAME};
 
@@ -256,7 +257,7 @@ pub fn default_quick_access_hub_button() -> OverlayButtonConfig {
         y,
         size,
         // Hit disk only — face paints the brand logo with no chrome.
-        corner_radius: (size * 0.5).clamp(MIN_OVERLAY_CORNER_RADIUS, MAX_OVERLAY_CORNER_RADIUS),
+        corner_radius: bounds::OVERLAY_CORNER_RADIUS.clamp(size * 0.5),
         border_width: 0.0,
         border_color: String::new(),
         border_alpha: 0,
@@ -331,9 +332,7 @@ impl OverlayVisibilityGate {
         if self.interval_ms == 0 {
             self.interval_ms = DEFAULT_OVERLAY_GATE_INTERVAL_MS;
         }
-        self.interval_ms = self
-            .interval_ms
-            .clamp(MIN_OVERLAY_GATE_INTERVAL_MS, MAX_OVERLAY_GATE_INTERVAL_MS);
+        self.interval_ms = bounds::OVERLAY_GATE_INTERVAL_MS.clamp(self.interval_ms);
     }
 }
 
@@ -400,14 +399,8 @@ pub struct OverlayButtonConfig {
 }
 
 pub const DEFAULT_OVERLAY_BUTTON_SIZE: f32 = 26.0;
-pub const MIN_OVERLAY_BUTTON_SIZE: f32 = 12.0;
-pub const MAX_OVERLAY_BUTTON_SIZE: f32 = 128.0;
 pub const DEFAULT_OVERLAY_CORNER_RADIUS: f32 = 8.0;
-pub const MIN_OVERLAY_CORNER_RADIUS: f32 = 0.0;
-pub const MAX_OVERLAY_CORNER_RADIUS: f32 = 64.0;
 pub const DEFAULT_OVERLAY_BORDER_WIDTH: f32 = 1.5;
-pub const MIN_OVERLAY_BORDER_WIDTH: f32 = 0.0;
-pub const MAX_OVERLAY_BORDER_WIDTH: f32 = 8.0;
 /// Fallback primary-monitor size when live display metrics are unavailable.
 pub const DEFAULT_OVERLAY_FALLBACK_SCREEN_W: f32 = 1920.0;
 pub const DEFAULT_OVERLAY_FALLBACK_SCREEN_H: f32 = 1080.0;
@@ -422,8 +415,6 @@ pub const DEFAULT_OVERLAY_GATE_TOLERANCE: f64 = 0.95;
 pub const DEFAULT_OVERLAY_GATE_BLUR: i32 = 5;
 /// Default poll interval for overlay visibility gates.
 pub const DEFAULT_OVERLAY_GATE_INTERVAL_MS: u64 = 250;
-pub const MIN_OVERLAY_GATE_INTERVAL_MS: u64 = 100;
-pub const MAX_OVERLAY_GATE_INTERVAL_MS: u64 = 60_000;
 
 fn is_default_overlay_gate_match_scale_percent(v: &i32) -> bool {
     *v == sqyre_domain::DEFAULT_MATCH_SCALE_PERCENT
@@ -514,21 +505,15 @@ impl OverlayButtonConfig {
         if self.size <= 0.0 {
             self.size = DEFAULT_OVERLAY_BUTTON_SIZE;
         }
-        self.size = self
-            .size
-            .clamp(MIN_OVERLAY_BUTTON_SIZE, MAX_OVERLAY_BUTTON_SIZE);
+        self.size = bounds::OVERLAY_BUTTON_SIZE.clamp(self.size);
         if self.corner_radius < 0.0 {
             self.corner_radius = DEFAULT_OVERLAY_CORNER_RADIUS;
         }
-        self.corner_radius = self
-            .corner_radius
-            .clamp(MIN_OVERLAY_CORNER_RADIUS, MAX_OVERLAY_CORNER_RADIUS);
+        self.corner_radius = bounds::OVERLAY_CORNER_RADIUS.clamp(self.corner_radius);
         if self.border_width < 0.0 {
             self.border_width = DEFAULT_OVERLAY_BORDER_WIDTH;
         }
-        self.border_width = self
-            .border_width
-            .clamp(MIN_OVERLAY_BORDER_WIDTH, MAX_OVERLAY_BORDER_WIDTH);
+        self.border_width = bounds::OVERLAY_BORDER_WIDTH.clamp(self.border_width);
         self.visibility_gate.clamp();
     }
 
@@ -661,24 +646,19 @@ impl OverlaySettings {
         if self.overlay_default_size <= 0.0 {
             self.overlay_default_size = DEFAULT_OVERLAY_BUTTON_SIZE;
         }
-        self.overlay_default_size = self
-            .overlay_default_size
-            .clamp(MIN_OVERLAY_BUTTON_SIZE, MAX_OVERLAY_BUTTON_SIZE);
+        self.overlay_default_size = bounds::OVERLAY_BUTTON_SIZE.clamp(self.overlay_default_size);
         if self.overlay_default_corner_radius < 0.0 {
             self.overlay_default_corner_radius = DEFAULT_OVERLAY_CORNER_RADIUS;
         }
-        self.overlay_default_corner_radius = self
-            .overlay_default_corner_radius
-            .clamp(MIN_OVERLAY_CORNER_RADIUS, MAX_OVERLAY_CORNER_RADIUS);
+        self.overlay_default_corner_radius =
+            bounds::OVERLAY_CORNER_RADIUS.clamp(self.overlay_default_corner_radius);
         if self.overlay_default_border_width < 0.0 {
             self.overlay_default_border_width = DEFAULT_OVERLAY_BORDER_WIDTH;
         }
-        self.overlay_default_border_width = self
-            .overlay_default_border_width
-            .clamp(MIN_OVERLAY_BORDER_WIDTH, MAX_OVERLAY_BORDER_WIDTH);
-        self.overlay_gate_default_interval_ms = self
-            .overlay_gate_default_interval_ms
-            .clamp(MIN_OVERLAY_GATE_INTERVAL_MS, MAX_OVERLAY_GATE_INTERVAL_MS);
+        self.overlay_default_border_width =
+            bounds::OVERLAY_BORDER_WIDTH.clamp(self.overlay_default_border_width);
+        self.overlay_gate_default_interval_ms =
+            bounds::OVERLAY_GATE_INTERVAL_MS.clamp(self.overlay_gate_default_interval_ms);
         if !self.overlay_default_accent_color.trim().is_empty()
             && sqyre_domain::parse_hex_color(self.overlay_default_accent_color.trim()).is_none()
         {

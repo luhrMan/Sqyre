@@ -44,12 +44,9 @@ impl SettingsUi {
             &SETTING_UPDATE_INTERVAL,
             &mut self.settings.data.update_check_interval_hours,
             |e| {
-                e.range(
-                    sqyre_persist::MIN_UPDATE_CHECK_INTERVAL_HOURS
-                        ..=sqyre_persist::MAX_UPDATE_CHECK_INTERVAL_HOURS,
-                )
-                .speed(1)
-                .suffix(" hours")
+                e.range(sqyre_persist::bounds::UPDATE_CHECK_INTERVAL_HOURS.range::<i32>())
+                    .speed(1)
+                    .suffix(" hours")
             },
         );
         if interval_shown {

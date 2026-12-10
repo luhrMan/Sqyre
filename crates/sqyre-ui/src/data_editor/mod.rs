@@ -130,10 +130,7 @@ impl DataEditor {
         if btn.is_quick_access_hub() {
             sqyre_persist::repair_quick_access_hub(&mut btn);
             btn.visibility_gate = Default::default();
-            btn.corner_radius = (btn.size * 0.5).clamp(
-                sqyre_persist::MIN_OVERLAY_CORNER_RADIUS,
-                sqyre_persist::MAX_OVERLAY_CORNER_RADIUS,
-            );
+            btn.corner_radius = sqyre_persist::bounds::OVERLAY_CORNER_RADIUS.clamp(btn.size * 0.5);
         }
         Some(btn)
     }
