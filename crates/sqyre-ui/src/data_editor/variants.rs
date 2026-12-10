@@ -1,7 +1,7 @@
 //! Item icon variants, mask images, ScreenCap save.
 
-use super::helpers::copy_image_as_png;
-use sqyre_domain::{EntityChange, EntityKind, EntityTarget, ProgramEntityKind, ORIGINAL_VARIANT};
+use super::helpers::{copy_image_as_png, image_file_as_png, rgba_as_png};
+use sqyre_domain::{EntityKind, EntityTarget, ProgramEntityKind, ORIGINAL_VARIANT};
 
 /// Why saving a ScreenCap failed.
 #[derive(Debug, thiserror::Error)]
@@ -41,18 +41,23 @@ use crate::data_editor::preview::{
 };
 use crate::host::file_pick::PickPurpose;
 use crate::icons::cache::IconCache;
-use crate::icons::variants::AddVariantError;
 use egui;
-use sqyre_domain::{CoordinateRef, Macro, PROGRAM_DELIMITER};
-use sqyre_persist::ProgramItem;
-use sqyre_persist::{screen_cap_path, CatalogView, ProgramCatalog, UserSettings};
-use sqyre_validate::unique_name;
+use sqyre_domain::{CoordinateRef, Macro};
+use sqyre_persist::{
+    screen_cap_path, CatalogView, EntityOp, EntityValue, ProgramCatalog, ProgramItem,
+};
 use sqyre_validate::{validate_item_grid_fields, validate_name};
 
 use std::path::PathBuf;
 use std::sync::mpsc;
 use std::sync::mpsc::TryRecvError;
 use std::thread;
+
+/// What a variant's row menu picked.
+enum VariantMenu {
+    Rename,
+    Delete,
+}
 
 impl DataEditor {
     pub(crate) fn paint_item_variants_ui(
@@ -153,17 +158,32 @@ impl DataEditor {
                     },
                 );
                 let menu_id = egui::Id::new(("icon_variant_menu", item, &variant));
-                if crate::widgets::rect_danger_menu(
+                let fixed =
+                    is_demo || variant.is_empty() || EntityKind::Variant.spec().is_fixed(&variant);
+                let picked = crate::widgets::rect_context_menu(
                     ui,
                     menu_id,
                     cell.response.rect,
                     Some(&cell.response),
-                    "Delete",
-                    !deny,
-                ) {
-                    self.prompts.confirm.open(PendingConfirm::DeleteVariant {
-                        variant: variant.clone(),
-                    });
+                    |ui| {
+                        if crate::widgets::menu_item(ui, "Rename", !fixed) {
+                            Some(VariantMenu::Rename)
+                        } else if crate::widgets::menu_item_danger(ui, "Delete", !deny) {
+                            Some(VariantMenu::Delete)
+                        } else {
+                            None
+                        }
+                    },
+                )
+                .flatten();
+                match picked {
+                    Some(VariantMenu::Rename) => self.prompts.ask_variant_rename(variant.clone()),
+                    Some(VariantMenu::Delete) => {
+                        self.prompts.confirm.open(PendingConfirm::DeleteVariant {
+                            variant: variant.clone(),
+                        });
+                    }
+                    None => {}
                 }
             }
         });
@@ -181,146 +201,150 @@ impl DataEditor {
         );
     }
 
-    /// Finish [`Self::request_variant_pick`] with the chosen image.
-    pub fn add_picked_variant(
-        &mut self,
-        catalog: CatalogView<'_>,
-        icons: &mut IconCache,
-        settings: &UserSettings,
-        path: PathBuf,
-    ) {
-        let (Some(prog), Some(item)) = (
+    /// The selected item, as the owner of its variants; otherwise the
+    /// banner asks for one.
+    fn selected_item_target(&mut self) -> Option<EntityTarget> {
+        match (
             self.nav.selected_program.clone(),
             self.nav.selected_entity.clone(),
-        ) else {
-            self.status_banner.set_err("Select an item first.");
+        ) {
+            (Some(prog), Some(item)) => Some(EntityTarget::of(ProgramEntityKind::Item, prog, item)),
+            _ => {
+                self.status_banner.set_err("Select an item first.");
+                None
+            }
+        }
+    }
+
+    /// Finish [`Self::request_variant_pick`] with the chosen image: an
+    /// item's first variant is Original; a later one is named in a prompt.
+    pub fn add_picked_variant(&mut self, env: &mut DataEditorCtx<'_>, path: PathBuf) {
+        let Some(item) = self.selected_item_target() else {
             return;
         };
-        let existing = crate::icons::variants::variant_names(catalog, &prog, &item);
-        if existing.is_empty() {
-            self.add_icon_variant(catalog, icons, settings, ORIGINAL_VARIANT, &path);
+        if item_variant_names(env.library.catalog(), &item).is_empty() {
+            self.add_icon_variant(env, ORIGINAL_VARIANT, &path);
         } else {
             self.prompts.ask_variant_name(path);
         }
     }
 
+    /// Add the image at `source` as the selected item's variant `name`; a
+    /// name the item already uses asks to overwrite that variant.
     pub(crate) fn add_icon_variant(
         &mut self,
-        catalog: CatalogView<'_>,
-        icons: &mut IconCache,
-        settings: &UserSettings,
+        env: &mut DataEditorCtx<'_>,
         name: &str,
         source: &std::path::Path,
     ) {
-        let (Some(prog), Some(item)) = (
-            self.nav.selected_program.clone(),
-            self.nav.selected_entity.clone(),
-        ) else {
-            self.status_banner.set_err("Select an item first.");
+        let Some(item) = self.selected_item_target() else {
             return;
         };
-        match crate::icons::variants::add_variant(catalog, &prog, &item, name, source) {
-            Ok(added) => {
-                if let Ok(path) =
-                    crate::icons::variants::variant_path(catalog, &prog, &item, &added)
-                {
-                    icons.invalidate_path(&path);
-                }
-                let target = format!("{prog}{PROGRAM_DELIMITER}{item}");
-                icons.invalidate_target(&target);
-                self.status_banner
-                    .set_ok(format!("Added variant “{added}”."));
-
-                crate::host::play_cue(&settings.sound, crate::host::SoundCue::Add);
-            }
-            Err(AddVariantError::Exists(e)) => {
-                self.prompts.confirm.open(PendingConfirm::OverwriteVariant {
-                    variant: e.variant_name,
-                    source: source.to_path_buf(),
-                });
-            }
-            Err(AddVariantError::Copy(e)) => self.status_banner.set_err(e.to_string()),
-            Err(AddVariantError::Message(err)) => self.status_banner.set_err(err),
+        let name = name.trim();
+        if item_variant_names(env.library.catalog(), &item)
+            .iter()
+            .any(|n| n == name)
+        {
+            self.prompts.confirm.open(PendingConfirm::OverwriteVariant {
+                variant: name.to_string(),
+                source: source.to_path_buf(),
+            });
+            return;
         }
+        let png = match image_file_as_png(source) {
+            Ok(png) => png,
+            Err(e) => {
+                self.status_banner.set_err(e.to_string());
+                return;
+            }
+        };
+        let ops = [EntityOp::Create {
+            kind: EntityKind::Variant,
+            owner: Some(item.clone()),
+            preferred: name.to_string(),
+            value: Some(EntityValue::Variant(png)),
+        }];
+        let Some(committed) = self.commit(env, &ops) else {
+            return;
+        };
+        let added = committed
+            .report
+            .created
+            .first()
+            .map(|t| t.name().to_string())
+            .unwrap_or_default();
+        variant_files_changed(env.library.catalog(), env.icons, &item);
+        crate::host::play_cue(&env.settings.sound, crate::host::SoundCue::Add);
+        self.say_saved(&format!("Added variant “{added}”."), committed);
     }
 
+    /// Replace the image of the selected item's variant `variant` with the
+    /// one at `source`.
     pub(crate) fn overwrite_icon_variant(
         &mut self,
-        catalog: CatalogView<'_>,
-        icons: &mut IconCache,
+        env: &mut DataEditorCtx<'_>,
         variant: &str,
         source: &std::path::Path,
     ) {
-        let (Some(prog), Some(item)) = (
-            self.nav.selected_program.clone(),
-            self.nav.selected_entity.clone(),
-        ) else {
+        let Some(item) = self.selected_item_target() else {
             return;
         };
-        match crate::icons::variants::overwrite_variant(catalog, &prog, &item, variant, source) {
-            Ok(()) => {
-                if let Ok(path) =
-                    crate::icons::variants::variant_path(catalog, &prog, &item, variant)
-                {
-                    icons.invalidate_path(&path);
-                }
-                let target = format!("{prog}{PROGRAM_DELIMITER}{item}");
-                icons.invalidate_target(&target);
-                self.status_banner
-                    .set_ok(format!("Overwrote variant “{variant}”."));
+        let png = match image_file_as_png(source) {
+            Ok(png) => png,
+            Err(e) => {
+                self.status_banner.set_err(e.to_string());
+                return;
             }
-            Err(e) => self.status_banner.set_err(e.to_string()),
-        }
+        };
+        let ops = [EntityOp::Update {
+            target: variant_of(&item, variant),
+            value: EntityValue::Variant(png),
+        }];
+        let Some(committed) = self.commit(env, &ops) else {
+            return;
+        };
+        variant_files_changed(env.library.catalog(), env.icons, &item);
+        self.say_saved(&format!("Overwrote variant “{variant}”."), committed);
+    }
+
+    /// Rename the selected item's variant `from` to `to`; the Image Search
+    /// targets that name it follow.
+    pub(crate) fn rename_icon_variant(
+        &mut self,
+        env: &mut DataEditorCtx<'_>,
+        from: &str,
+        to: &str,
+    ) {
+        let Some(item) = self.selected_item_target() else {
+            return;
+        };
+        let ops = [EntityOp::Rename {
+            target: variant_of(&item, from),
+            new_name: to.to_string(),
+            replace: None,
+        }];
+        let Some(committed) = self.commit(env, &ops) else {
+            return;
+        };
+        variant_files_changed(env.library.catalog(), env.icons, &item);
+        self.say_saved(&format!("Renamed variant “{from}” to “{to}”."), committed);
     }
 
     /// Delete the selected item's icon variant `variant`; the Image Search
     /// targets that name it go with it.
     pub(crate) fn delete_icon_variant(&mut self, env: &mut DataEditorCtx<'_>, variant: &str) {
-        let (Some(prog), Some(item)) = (
-            self.nav.selected_program.clone(),
-            self.nav.selected_entity.clone(),
-        ) else {
+        let Some(item) = self.selected_item_target() else {
             return;
         };
-        let catalog = CatalogView::new(env.library.catalog());
-        let names = crate::icons::variants::variant_names(catalog, &prog, &item);
-        if names.len() <= 1 {
-            self.status_banner
-                .set_err("Cannot delete the last icon variant.");
+        let ops = [EntityOp::Delete {
+            target: variant_of(&item, variant),
+        }];
+        let Some(committed) = self.commit(env, &ops) else {
             return;
-        }
-        if EntityKind::Variant.spec().is_fixed(variant) {
-            self.status_banner
-                .set_err(format!("The “{variant}” variant can't be deleted."));
-            return;
-        }
-        if let Err(e) = crate::icons::variants::delete_variant(catalog, &prog, &item, variant) {
-            self.status_banner.set_err(e.to_string());
-            return;
-        }
-        if let Ok(path) = crate::icons::variants::variant_path(catalog, &prog, &item, variant) {
-            env.icons.invalidate_path(&path);
-        }
-        env.icons
-            .invalidate_target(&format!("{prog}{PROGRAM_DELIMITER}{item}"));
-        let change = EntityChange::Deleted(EntityTarget::Variant {
-            program: prog,
-            item,
-            name: variant.to_string(),
-        });
-        let edits = {
-            let (macros, catalog) = env.library.parts_mut();
-            super::persist::follow_change(&change, catalog, macros)
         };
-        if !edits.is_empty() {
-            if let Err(e) = self.persist_library(env.db, env.library) {
-                self.status_banner.set_err(e.to_string());
-                return;
-            }
-        }
-        self.status_banner
-            .set_ok(format!("Deleted variant “{variant}”."));
+        variant_files_changed(env.library.catalog(), env.icons, &item);
         crate::host::play_cue(&env.settings.sound, crate::host::SoundCue::Delete);
+        self.say_saved(&format!("Deleted variant “{variant}”."), committed);
     }
 
     pub(crate) fn request_mask_image_pick(&mut self) {
@@ -591,91 +615,100 @@ impl DataEditor {
         }
     }
 
+    /// A new item from the Screen Cap preview, with the capture as its
+    /// Original variant: one change of two creates.
     pub(crate) fn create_item_from_screen_cap(
         &mut self,
         env: &mut DataEditorCtx<'_>,
         previews: &crate::preview_tooltip::PreviewTooltipCache,
     ) {
-        if crate::host::get().has_capture() {
-            let DataEditorCtx {
-                db,
-                library,
-                icons,
-                settings,
-                ..
-            } = env;
-            let (macros, catalog) = library.parts_mut();
-            let Some(prog) = self.nav.selected_program.clone() else {
-                self.status_banner.set_err(format!(
-                    "{}: select a program for the new item.",
-                    EditorTab::ScreenCap.label()
-                ));
-                return;
-            };
-            let requested = match self.screen_cap_name() {
-                Ok(n) => n,
-                Err(e) => {
-                    self.status_banner.set_err(e.to_string());
-                    return;
-                }
-            };
-            if let Err(e) = validate_item_grid_fields(
-                &self.drafts.cols,
-                &self.drafts.rows,
-                &self.drafts.item.stack_max,
-            ) {
-                self.status_banner
-                    .set_err(format!("{}: {e}", EditorTab::ScreenCap.label()));
-                return;
-            }
-            let img = match self.screen_cap_preview_image(CatalogView::new(catalog), previews) {
-                Ok(img) => img,
-                Err(e) => {
-                    self.status_banner.set_err(e.to_string());
-                    return;
-                }
-            };
-            let item = ProgramItem {
-                name: requested,
-                mask: self.drafts.item.mask.clone(),
-                stack_max: parse_i32(&self.drafts.item.stack_max).unwrap_or(0),
-                grid_cols: parse_i32(&self.drafts.cols).unwrap_or(1),
-                grid_rows: parse_i32(&self.drafts.rows).unwrap_or(1),
-                tags: self.drafts.tags.clone(),
-            };
-            match create_item_with_original(catalog, &prog, item, img.as_ref()) {
-                Ok(name) => {
-                    let target = format!("{prog}{PROGRAM_DELIMITER}{name}");
-                    if let Ok(path) = crate::icons::variants::variant_path(
-                        CatalogView::new(catalog),
-                        &prog,
-                        &name,
-                        "Original",
-                    ) {
-                        icons.invalidate_path(&path);
-                    }
-                    icons.invalidate_target(&target);
-                    if let Err(e) = self.persist(db, macros, catalog) {
-                        self.status_banner.set_err(e.to_string());
-                    } else {
-                        crate::host::play_cue(&settings.sound, crate::host::SoundCue::Add);
-                        self.status_banner.set_ok(format!(
-                            "{}: created item “{name}” with Original from capture.",
-                            EditorTab::ScreenCap.label()
-                        ));
-                        self.drafts.name = name;
-                    }
-                }
-                Err(e) => self
-                    .status_banner
-                    .set_err(format!("{}: {e}", EditorTab::ScreenCap.label())),
-            }
-        } else {
-            self.status_banner.set_err(format!(
-                "{} requires the desktop app.",
-                EditorTab::ScreenCap.label()
-            ));
+        let label = EditorTab::ScreenCap.label();
+        if !crate::host::get().has_capture() {
+            self.status_banner
+                .set_err(format!("{label} requires the desktop app."));
+            return;
         }
+        let Some(prog) = self.nav.selected_program.clone() else {
+            self.status_banner
+                .set_err(format!("{label}: select a program for the new item."));
+            return;
+        };
+        let requested = match self.screen_cap_name() {
+            Ok(n) => n,
+            Err(e) => {
+                self.status_banner.set_err(e.to_string());
+                return;
+            }
+        };
+        if let Err(e) = validate_item_grid_fields(
+            &self.drafts.cols,
+            &self.drafts.rows,
+            &self.drafts.item.stack_max,
+        ) {
+            self.status_banner.set_err(format!("{label}: {e}"));
+            return;
+        }
+        let img = match self
+            .screen_cap_preview_image(CatalogView::new(env.library.catalog()), previews)
+        {
+            Ok(img) => img,
+            Err(e) => {
+                self.status_banner.set_err(e.to_string());
+                return;
+            }
+        };
+        let png = match rgba_as_png(img.as_ref()) {
+            Ok(png) => png,
+            Err(e) => {
+                self.status_banner.set_err(format!("{label}: {e}"));
+                return;
+            }
+        };
+        let item = ProgramItem {
+            name: requested.clone(),
+            mask: self.drafts.item.mask.clone(),
+            stack_max: parse_i32(&self.drafts.item.stack_max).unwrap_or(0),
+            grid_cols: parse_i32(&self.drafts.cols).unwrap_or(1),
+            grid_rows: parse_i32(&self.drafts.rows).unwrap_or(1),
+            tags: self.drafts.tags.clone(),
+        };
+        let create_item = EntityOp::Create {
+            kind: EntityKind::Of(ProgramEntityKind::Item),
+            owner: Some(EntityTarget::Program(prog)),
+            preferred: requested,
+            value: Some(item.into()),
+        };
+        // The name the item will get, so its variant can be created in it.
+        let item = match env.library.preview(std::slice::from_ref(&create_item), &[]) {
+            Ok(report) => report.created.into_iter().next(),
+            Err(e) => {
+                self.status_banner.set_err(format!("{label}: {e}"));
+                return;
+            }
+        };
+        let Some(item) = item else {
+            return;
+        };
+        let ops = [
+            create_item,
+            EntityOp::Create {
+                kind: EntityKind::Variant,
+                owner: Some(item.clone()),
+                preferred: ORIGINAL_VARIANT.into(),
+                value: Some(EntityValue::Variant(png)),
+            },
+        ];
+        let Some(committed) = self.commit(env, &ops) else {
+            return;
+        };
+        variant_files_changed(env.library.catalog(), env.icons, &item);
+        crate::host::play_cue(&env.settings.sound, crate::host::SoundCue::Add);
+        let name = item.name().to_string();
+        self.say_saved(
+            &format!("{label}: created item “{name}” with Original from capture."),
+            committed,
+        );
+        self.drafts.name = name;
     }
 
     pub(crate) fn poll_screen_cap(&mut self, ctx: &egui::Context) {
@@ -783,44 +816,40 @@ impl DataEditor {
     }
 }
 
-fn create_item_with_original(
-    catalog: &mut ProgramCatalog,
-    program: &str,
-    mut item: ProgramItem,
-    img: &image::RgbaImage,
-) -> Result<String, CreateItemError> {
-    let name = unique_name(&item.name, |n| {
-        catalog.get(program).and_then(|p| p.items.get(n)).is_some()
-    });
-    item.name = name.clone();
-    catalog
-        .upsert_entity(program, item)
-        .map_err(CreateItemError::Catalog)?;
-    if let Err(e) =
-        crate::icons::variants::add_variant_image(CatalogView::new(catalog), program, &name, img)
-    {
-        return Err(
-            match catalog.delete_entity(sqyre_domain::ProgramEntityKind::Item, program, &name) {
-                Ok(_) => CreateItemError::AddVariant(e.to_string()),
-                Err(del) => CreateItemError::Rollback(e.to_string(), del.to_string()),
-            },
-        );
+/// `item`'s variant called `name`.
+fn variant_of(item: &EntityTarget, name: &str) -> EntityTarget {
+    let (EntityTarget::Of {
+        program,
+        name: item,
+        ..
     }
-    Ok(name)
+    | EntityTarget::Variant { program, item, .. }) = item
+    else {
+        return item.clone();
+    };
+    EntityTarget::Variant {
+        program: program.clone(),
+        item: item.clone(),
+        name: name.to_string(),
+    }
 }
 
-/// Why creating an item with an original image failed.
-#[derive(Debug, thiserror::Error)]
-pub(crate) enum CreateItemError {
-    /// `catalog.upsert_item` failed.
-    #[error(transparent)]
-    Catalog(#[from] sqyre_persist::PersistError),
-    /// `add_variant_image` failed.
-    #[error("{0}")]
-    AddVariant(String),
-    /// `add_variant_image` failed AND rollback `delete_item` failed.
-    #[error("{0}; also failed to remove item: {1}")]
-    Rollback(String, String),
+/// The names of `item`'s variants on disk.
+fn item_variant_names(catalog: &ProgramCatalog, item: &EntityTarget) -> Vec<String> {
+    let EntityTarget::Of { program, name, .. } = item else {
+        return Vec::new();
+    };
+    crate::icons::variants::variant_names(CatalogView::new(catalog), program, name)
+}
+
+/// Drop what is cached of `item`'s variant images after their files
+/// changed: textures, sticky misses and search templates.
+fn variant_files_changed(catalog: &ProgramCatalog, icons: &mut IconCache, item: &EntityTarget) {
+    let EntityTarget::Of { program, name, .. } = item else {
+        return;
+    };
+    icons.invalidate_item(CatalogView::new(catalog), program, name);
+    crate::host::get().search_images_changed(&catalog.icons_dir(program).join(name));
 }
 
 #[cfg(test)]
@@ -832,14 +861,6 @@ mod tests {
     use sqyre_domain::PROGRAM_DELIMITER;
     use sqyre_domain::{CoordinateRef, ScalarValue};
     use sqyre_persist::{CatalogView, ProgramCatalog, ProgramSearchArea};
-    use tempfile::tempdir;
-
-    fn catalog_with_icons(root: &std::path::Path) -> ProgramCatalog {
-        let mut c = ProgramCatalog::default();
-        c.set_images_root(Some(root.to_path_buf()));
-        c.create_program("Game").unwrap();
-        c
-    }
 
     fn catalog_with_bag() -> ProgramCatalog {
         let mut cat = ProgramCatalog::default();
@@ -919,81 +940,5 @@ mod tests {
         assert_eq!(ed.nav.selected_entity.as_deref(), Some("Bag"));
         assert_eq!(ed.drafts.name, "Bag");
         assert_eq!(ed.drafts.search_area, format!("Game{PROGRAM_DELIMITER}Bag"));
-    }
-
-    fn sample_item(name: &str) -> ProgramItem {
-        ProgramItem {
-            name: name.into(),
-            mask: String::new(),
-            stack_max: 0,
-            grid_cols: 1,
-            grid_rows: 1,
-            tags: Vec::new(),
-        }
-    }
-
-    #[test]
-    fn create_item_with_original_uses_name_and_writes_png() {
-        let dir = tempdir().unwrap();
-        let mut cat = catalog_with_icons(dir.path());
-        let img = image::RgbaImage::from_pixel(3, 2, image::Rgba([1, 2, 3, 255]));
-        let name =
-            create_item_with_original(&mut cat, "Game", sample_item("Potion"), &img).unwrap();
-        assert_eq!(name, "Potion");
-        let item = cat.get("Game").unwrap().items.get("Potion").unwrap();
-        assert_eq!(item.grid_cols, 1);
-        assert_eq!(item.grid_rows, 1);
-        let path = crate::icons::variants::variant_path(
-            CatalogView::from(&cat),
-            "Game",
-            "Potion",
-            "Original",
-        )
-        .unwrap();
-        assert!(path.is_file());
-        assert!(crate::icons::variants::validate_png_file(&path).is_ok());
-    }
-
-    #[test]
-    fn create_item_with_original_applies_item_fields() {
-        let dir = tempdir().unwrap();
-        let mut cat = catalog_with_icons(dir.path());
-        let img = image::RgbaImage::from_pixel(2, 2, image::Rgba([4, 5, 6, 255]));
-        let item = ProgramItem {
-            name: "Elixir".into(),
-            mask: "round".into(),
-            stack_max: 9,
-            grid_cols: 2,
-            grid_rows: 3,
-            tags: vec!["potion".into(), "craft".into()],
-        };
-        let name = create_item_with_original(&mut cat, "Game", item, &img).unwrap();
-        assert_eq!(name, "Elixir");
-        let saved = cat.get("Game").unwrap().items.get("Elixir").unwrap();
-        assert_eq!(saved.mask, "round");
-        assert_eq!(saved.stack_max, 9);
-        assert_eq!(saved.grid_cols, 2);
-        assert_eq!(saved.grid_rows, 3);
-        assert_eq!(saved.tags, ["potion", "craft"]);
-    }
-
-    #[test]
-    fn create_item_with_original_uniques_existing_name() {
-        let dir = tempdir().unwrap();
-        let mut cat = catalog_with_icons(dir.path());
-        let img = image::RgbaImage::from_pixel(1, 1, image::Rgba([9, 9, 9, 255]));
-        create_item_with_original(&mut cat, "Game", sample_item("Potion"), &img).unwrap();
-        let name =
-            create_item_with_original(&mut cat, "Game", sample_item("Potion"), &img).unwrap();
-        assert_eq!(name, "Potion 2");
-        assert!(cat.get("Game").unwrap().items.contains_key("Potion 2"));
-        assert!(crate::icons::variants::variant_path(
-            CatalogView::from(&cat),
-            "Game",
-            "Potion 2",
-            "Original"
-        )
-        .unwrap()
-        .is_file());
     }
 }

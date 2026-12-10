@@ -38,6 +38,15 @@ pub(crate) enum PendingConfirm {
 pub(crate) enum VariantPrompt {
     /// Ask for a name before adding a non-first variant.
     Name { source: PathBuf },
+    /// Ask for the new name of variant `from`.
+    Rename { from: String },
+}
+
+/// What the variant-name prompt was answered with.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum VariantNamed {
+    Add { name: String, source: PathBuf },
+    Rename { from: String, to: String },
 }
 
 /// Selection the confirm body describes (program icon, mask entity name).
@@ -81,6 +90,12 @@ impl EditorPrompts {
         self.variant_prompt = Some(VariantPrompt::Name { source });
     }
 
+    /// Ask for a new name for variant `from`, starting from its name.
+    pub(crate) fn ask_variant_rename(&mut self, from: String) {
+        self.variant_name_draft.clone_from(&from);
+        self.variant_prompt = Some(VariantPrompt::Rename { from });
+    }
+
     pub(crate) fn open_overlay_icon_picker(&mut self, button_id: String) {
         self.overlay_icon_search.clear();
         self.overlay_icon_picker_for = Some(button_id);
@@ -116,38 +131,36 @@ impl EditorPrompts {
         }
     }
 
-    /// Draw the variant-name prompt; returns `(name, source)` on submit.
-    pub(crate) fn draw_variant_name_prompt(
-        &mut self,
-        ctx: &egui::Context,
-    ) -> Option<(String, PathBuf)> {
-        let Some(VariantPrompt::Name { source }) = self.variant_prompt.clone() else {
-            return None;
+    /// Draw the variant-name prompt; returns its answer on submit.
+    pub(crate) fn draw_variant_name_prompt(&mut self, ctx: &egui::Context) -> Option<VariantNamed> {
+        let prompt = self.variant_prompt.clone()?;
+        let (title, label, verb) = match &prompt {
+            VariantPrompt::Name { .. } => ("Add Icon Variant", "New icon variant name", "Add"),
+            VariantPrompt::Rename { .. } => ("Rename Icon Variant", "New name", "Rename"),
         };
         let mut submit = false;
         let mut cancel = false;
-        crate::layout::show_prompt(
-            ctx,
-            crate::layout::prompt_id("Add Icon Variant"),
-            |ui, _| {
-                ui.label("New icon variant name");
-                let name_w = crate::widgets::name_edit_width(ui, &self.variant_name_draft, "");
-                ui.add(
-                    crate::widgets::TextEdit::singleline(&mut self.variant_name_draft)
-                        .width(crate::widgets::TextWidth::Fixed(name_w)),
-                );
-                match crate::widgets::confirm_cancel_row(ui, "Add", true) {
-                    crate::widgets::ConfirmCancel::Cancel => cancel = true,
-                    crate::widgets::ConfirmCancel::Confirm => submit = true,
-                    crate::widgets::ConfirmCancel::None => {}
-                }
-            },
-        );
+        crate::layout::show_prompt(ctx, crate::layout::prompt_id(title), |ui, _| {
+            ui.label(label);
+            let name_w = crate::widgets::name_edit_width(ui, &self.variant_name_draft, "");
+            ui.add(
+                crate::widgets::TextEdit::singleline(&mut self.variant_name_draft)
+                    .width(crate::widgets::TextWidth::Fixed(name_w)),
+            );
+            match crate::widgets::confirm_cancel_row(ui, verb, true) {
+                crate::widgets::ConfirmCancel::Cancel => cancel = true,
+                crate::widgets::ConfirmCancel::Confirm => submit = true,
+                crate::widgets::ConfirmCancel::None => {}
+            }
+        });
         if cancel || submit {
             let name = self.variant_name_draft.trim().to_string();
             self.variant_prompt = None;
             self.variant_name_draft.clear();
-            return submit.then_some((name, source));
+            return submit.then_some(match prompt {
+                VariantPrompt::Name { source } => VariantNamed::Add { name, source },
+                VariantPrompt::Rename { from } => VariantNamed::Rename { from, to: name },
+            });
         }
         None
     }

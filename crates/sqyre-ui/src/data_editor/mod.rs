@@ -365,14 +365,14 @@ impl DataEditor {
         }
         self.poll_screen_click(env, previews);
         let ctx = env.ctx;
-        if let Some((name, source)) = self.prompts.draw_variant_name_prompt(ctx) {
-            self.add_icon_variant(
-                CatalogView::new(env.library.catalog()),
-                env.icons,
-                env.settings,
-                &name,
-                &source,
-            );
+        match self.prompts.draw_variant_name_prompt(ctx) {
+            Some(dialogs::VariantNamed::Add { name, source }) => {
+                self.add_icon_variant(env, &name, &source);
+            }
+            Some(dialogs::VariantNamed::Rename { from, to }) => {
+                self.rename_icon_variant(env, &from, &to);
+            }
+            None => {}
         }
         if matches!(
             self.prompts.confirm.subject(),

@@ -147,14 +147,30 @@ pub(crate) fn copy_image_as_png(
     src: &std::path::Path,
     dest: &std::path::Path,
 ) -> Result<(), CopyImageError> {
+    let png = image_file_as_png(src)?;
+    std::fs::write(dest, png).map_err(CopyImageError::Write)
+}
+
+/// The image file at `src` encoded as PNG (as read when it already is one).
+pub(crate) fn image_file_as_png(src: &std::path::Path) -> Result<Vec<u8>, CopyImageError> {
     let bytes = sqyre_ports::read_file_capped(src, sqyre_ports::MAX_IMAGE_FILE_BYTES)
         .map_err(CopyImageError::Read)?;
     if bytes.starts_with(&[0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]) {
-        std::fs::write(dest, &bytes).map_err(CopyImageError::Write)?;
-        return Ok(());
+        return Ok(bytes);
     }
     let img = sqyre_ports::decode_image_bounded(&bytes).map_err(CopyImageError::Decode)?;
-    img.save(dest).map_err(CopyImageError::SavePng)
+    let mut png = std::io::Cursor::new(Vec::new());
+    img.write_to(&mut png, image::ImageFormat::Png)
+        .map_err(CopyImageError::SavePng)?;
+    Ok(png.into_inner())
+}
+
+/// `img` encoded as PNG.
+pub(crate) fn rgba_as_png(img: &image::RgbaImage) -> Result<Vec<u8>, CopyImageError> {
+    let mut png = std::io::Cursor::new(Vec::new());
+    img.write_to(&mut png, image::ImageFormat::Png)
+        .map_err(CopyImageError::SavePng)?;
+    Ok(png.into_inner())
 }
 
 /// Why copying an image as PNG failed.

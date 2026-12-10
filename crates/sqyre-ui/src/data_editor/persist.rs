@@ -4,7 +4,7 @@ use super::{DataEditor, DataEditorCtx, EditorTab, PendingConfirm};
 use crate::icons::cache::IconCache;
 use crate::preview_tooltip::PreviewTooltipCache;
 use sqyre_domain::{
-    EntityChange, EntityKind, EntityTarget, HotkeyTagFilters, Macro, ProgramEntityKind, RefHolder,
+    EntityChange, EntityKind, EntityTarget, HotkeyTagFilters, Macro, ProgramEntityKind,
 };
 use sqyre_persist::{
     CatalogView, ChangeReport, Database, EntityOp, EntityValue, FsWarn, Library, ProgramCatalog,
@@ -122,21 +122,6 @@ fn save_process_icon_png(
         .ok_or(SaveProcessIconError::RgbaMismatch)?;
     img.save(&dest)
         .map_err(|e| SaveProcessIconError::Save(dest.display().to_string(), e.to_string()))
-}
-
-/// Apply `change` to every macro and to the catalog's overlay buttons;
-/// returns the references it changed.
-pub(super) fn follow_change(
-    change: &EntityChange,
-    catalog: &mut ProgramCatalog,
-    macros: &mut [Macro],
-) -> Vec<sqyre_domain::RefEdit> {
-    let mut edits = Vec::new();
-    for m in macros.iter_mut() {
-        edits.extend(m.follow(change));
-    }
-    edits.extend(catalog.follow(change));
-    edits
 }
 
 /// A change that went through, and whether the settings it touched saved.
@@ -593,15 +578,16 @@ impl DataEditor {
         env: &mut DataEditorCtx<'_>,
         previews: &mut PreviewTooltipCache,
     ) {
-        let catalog = CatalogView::new(env.library.catalog());
         match confirmed {
             PendingConfirm::Delete { .. } => self.on_delete(env, previews),
             PendingConfirm::Overwrite { .. } => self.apply_update(env, true, previews),
             PendingConfirm::DeleteVariant { variant } => self.delete_icon_variant(env, &variant),
             PendingConfirm::OverwriteVariant { variant, source } => {
-                self.overwrite_icon_variant(catalog, env.icons, &variant, &source);
+                self.overwrite_icon_variant(env, &variant, &source);
             }
-            PendingConfirm::DeleteMaskImage => self.remove_mask_image(catalog, env.icons),
+            PendingConfirm::DeleteMaskImage => {
+                self.remove_mask_image(CatalogView::new(env.library.catalog()), env.icons);
+            }
         }
     }
 
@@ -1096,6 +1082,72 @@ mod tests {
             }
         });
         assert_eq!(targets, ["Game~Potion~Original"]);
+    }
+
+    /// An item's first variant is Original; a later one takes its name, a
+    /// taken name asks to overwrite, and a rename moves the file and the
+    /// Image Search targets that name it.
+    #[test]
+    fn variants_are_added_and_renamed_through_the_library() {
+        let icons = tempfile::tempdir().unwrap();
+        let mut cat = catalog_with_program();
+        cat.set_images_root(Some(icons.path().to_path_buf()));
+        cat.upsert_entity(
+            "Game",
+            sqyre_persist::ProgramItem {
+                name: "Potion".into(),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        let src = icons.path().join("src.jpg");
+        image::RgbImage::from_pixel(2, 2, image::Rgb([1, 2, 3]))
+            .save(&src)
+            .unwrap();
+        let mut macros = [Macro::new("Farm", 0, vec![])];
+        macros[0].root = sqyre_domain::root_loop(vec![sqyre_domain::Action::new(
+            sqyre_domain::ActionKind::ImageSearch(Box::new(sqyre_domain::ImageSearchData {
+                targets: vec!["Game~Potion~Shiny".into()],
+                ..Default::default()
+            })),
+        )]);
+        let mut settings = UserSettings::default();
+        let mut e = editor(
+            EditorTab::Entity(ProgramEntityKind::Item),
+            "Game",
+            "Potion",
+            "Potion",
+        );
+        let path = |cat: &ProgramCatalog, v: &str| {
+            crate::icons::variants::variant_path(CatalogView::new(cat), "Game", "Potion", v)
+                .unwrap()
+        };
+        with_env_macros(&mut cat, &mut settings, &mut macros, |env| {
+            e.add_picked_variant(env, src.clone());
+            assert!(path(env.library.catalog(), "Original").is_file());
+            e.add_icon_variant(env, "Shiny", &src);
+            assert!(path(env.library.catalog(), "Shiny").is_file());
+            e.add_icon_variant(env, "Shiny", &src);
+            assert!(matches!(
+                e.prompts.confirm.subject(),
+                Some(PendingConfirm::OverwriteVariant { .. })
+            ));
+            e.rename_icon_variant(env, "Shiny", "Glow");
+            assert!(!path(env.library.catalog(), "Shiny").exists());
+            assert!(path(env.library.catalog(), "Glow").is_file());
+        });
+        let mut targets = Vec::new();
+        macros[0].root.walk(&mut |a| {
+            if let sqyre_domain::ActionKind::ImageSearch(d) = &a.kind {
+                targets.clone_from(&d.targets);
+            }
+        });
+        assert_eq!(targets, ["Game~Potion~Glow"]);
+        assert!(
+            !e.status_banner.status_error,
+            "{:?}",
+            e.status_banner.status
+        );
     }
 
     #[test]

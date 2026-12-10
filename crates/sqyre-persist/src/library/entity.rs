@@ -243,6 +243,9 @@ impl Entity for ProgramData {
     }
 }
 
+/// The most icon variants one item may have.
+const MAX_VARIANTS: usize = 100;
+
 /// An item's icon variant: its image file, staged until the change is saved.
 pub(crate) struct IconVariant;
 
@@ -282,6 +285,12 @@ impl Entity for IconVariant {
             });
         }
         sqyre_validate::validate_name(Self::KIND, target.name())?;
+        if variant_names(lib, program, item).len() >= MAX_VARIANTS {
+            return Err(PersistError::TooManyVariants {
+                item: item.to_string(),
+                max: MAX_VARIANTS,
+            });
+        }
         let png = png_of(value.ok_or(wrong_value(Self::KIND))?)?;
         lib.staged.push(Staged::Write {
             target: target.clone(),

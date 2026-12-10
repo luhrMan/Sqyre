@@ -18,14 +18,9 @@ impl SqyreApp {
             return;
         };
         match picked.purpose {
-            sqyre_ui::host::file_pick::PickPurpose::IconVariant => {
-                self.data_editor.add_picked_variant(
-                    CatalogView::from(self.workspace.library.catalog()),
-                    &mut self.assets.icon_cache,
-                    self.settings_ui.settings(),
-                    picked.path,
-                )
-            }
+            sqyre_ui::host::file_pick::PickPurpose::IconVariant => self
+                .data_editor
+                .add_picked_variant(crate::data_editor_ctx!(self, ctx), picked.path),
             sqyre_ui::host::file_pick::PickPurpose::MaskImage => {
                 self.data_editor.upload_mask_image(
                     CatalogView::from(self.workspace.library.catalog()),

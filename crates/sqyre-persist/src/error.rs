@@ -37,6 +37,9 @@ pub enum PersistError {
     /// Deleting the variant would leave item `item` without an image.
     #[error("{item:?} needs at least one icon variant")]
     OnlyVariant { item: String },
+    /// Item `item` already has the most icon variants an item may have.
+    #[error("{item:?} already has {max} icon variants")]
+    TooManyVariants { item: String, max: usize },
     /// Catalog name or path would escape the managed directory.
     #[error("{0}")]
     UnsafePath(String),

@@ -25,6 +25,7 @@ Anything Sqyre stores under a name is an entity. Every kind is created, renamed,
 - A name is unique within its kind and owner. Different kinds may share a name: a point and a search area can both be "Bag".
 - New takes the name typed in the form, or "New ‹Kind›" when it is blank, and adds a counter ("New Item 2") while that name is taken or reserved. A macro imported from a builder gets a counter the same way.
 - Renaming onto a reserved name is refused.
+- An icon variant is renamed from its row menu (Rename), and added by picking an image; an item's first variant is Original, and adding one under a name the item already uses asks to overwrite that variant's image.
 - A macro that does not load keeps its name: it stays in `db.yaml` as written, and New, import and rename treat its name as taken ([app-shell.md](app-shell.md#macro-page)).
 
 ### Belonging
@@ -110,6 +111,8 @@ Anything Sqyre stores under a name is an entity. Every kind is created, renamed,
 - the one where a point a button sits on is deleted → the button's point is cleared and the change is reported  
   `Test: crates/sqyre-persist/src/programs/overlay_buttons.rs::deleting_a_point_clears_button_refs_and_reports_them`  
   `Test: crates/sqyre-ui/src/data_editor/persist.rs::on_delete_point_clears_overlay_refs_and_selection`
+- the one where an item gets its first image, then "Shiny" twice, then Shiny is renamed "Glow" → Original, then Shiny; the second Shiny asks to overwrite; the file and an Image Search target naming Shiny follow to Glow  
+  `Test: crates/sqyre-ui/src/data_editor/persist.rs::variants_are_added_and_renamed_through_the_library`
 - the one where a point is saved over another point's name → one point keeps that name, with the saved values  
   `Test: crates/sqyre-ui/src/data_editor/persist.rs::update_point_renames_over_an_existing_point_and_follows_references`
 
