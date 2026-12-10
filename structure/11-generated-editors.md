@@ -13,10 +13,29 @@ S33. Invariants: I15, I16. Scope: `sqyre-domain` (`action/fields.rs`),
 [`data-editor-forms.md`](../docs/examples/ui/data-editor-forms.md), and a new
 `field-widgets.md`.
 
-Builds on [`one-field-table.md`](../docs/plans/one-field-table.md) (the
-`FieldSpec` table, `visit_mut`, `ActionKind::ignores`) and **reverses its
-decision that the editor keeps hand-written layout** (owner, 2026-12-10).
-Phase 5 lands with plan 10's `Drafts` (step 6) and its Data Editor step (16).
+Builds on [`one-field-table.md`](../docs/plans/one-field-table.md) steps
+7–11 (done: the `FieldSpec` table, `visit_mut`, `ActionKind::ignores`),
+**reverses its decision that the editor keeps hand-written layout** (owner,
+2026-12-10), and supersedes its step 12.
+
+## Order with the other plans
+
+- **Starts now.** Phases 1–3 need only one-field-table steps 7–11.
+- **Form surfaces move once, with plan 10.** Plan 10 Phase 2 (`Drafts`,
+  `CrudArea`) lands first. Then each form surface (action tip, Variables,
+  macro meta, Data Editor forms) becomes a generated form over its draft in
+  the same commit as its plan 10 Phase 3 step: steps 6 and 11–13 here ride
+  with plan 10 step 11, step 17 with step 16, step 18 with steps 9 and 12.
+  Until plan 10 Phase 2 lands, Phase 2–3 work here stays on the walk,
+  the widgets and their tests, not on moving a live surface.
+- **Phase 4 after plan 02 step 5.** Settings store `RunLimits` (`Bounded`
+  fields) directly; its `field_list!` block is written once, on that type.
+- **Phase 5 after plan 07 steps 2–3.** Program entities become domain
+  types whose field tables are `field_list!` blocks; the walk uses them.
+- **Services from plan 05.** `FieldCx` is built from `Services` (plan 05
+  step 4); widgets that work in the background (area capture, match
+  previews, icon loads) use `Jobs` (step 6). A widget that lands before
+  them uses today's `host::get()` and moves with plan 05's panel commit.
 
 ## Decisions (owner, 2026-12-10)
 
@@ -47,6 +66,11 @@ Phase 5 lands with plan 10's `Drafts` (step 6) and its Data Editor step (16).
 8. **Data Editor tools are kinds.** Atlas members (`Rows` with a grid face),
    the mask shape and preview (`Mask`) and the search-area capture
    (`AreaImage`) are field kinds, so every Data Editor form is generated.
+9. **Rows are edited in their widget.** A `Rows` widget adds and removes its
+   rows itself (plan 10 decision 3): that edits the open draft, saved with
+   the form's Save and undone with it. Its Add / Remove run plan 10's
+   `Command` type so labels, confirms and enablement match every other
+   CRUD button.
 
 ## Why
 
@@ -136,7 +160,8 @@ pub struct Place {
   slider (decision 3).
 - **Composites recurse.** Condition clauses, prompt questions, assignments
   and list columns are `Rows`; `RowList::row_mut` gives each row as a
-  `Visit`, and the walk recurses with the same placement rules.
+  `Visit`, and the walk recurses with the same placement rules. The `Rows`
+  widget owns its rows' Add / Remove (decision 9).
 
 ### One walk paints every form (UI) — I15
 
@@ -163,8 +188,8 @@ pub(crate) fn form(ui: &mut egui::Ui, value: &mut dyn Visit, cx: &mut FieldCx<'_
   in a macro whose visits destructure without `..`, so there is no call site
   where a spec meets the wrong value.
 - **Services the widgets need** (catalog, icons, previews, pickers,
-  recording targets) travel in one `FieldCx`, built once per form by the
-  host. A widget that needs a service the host did not give shows the field
+  recording targets, `Jobs`) travel in one `FieldCx`, built once per form
+  by the host from plan 05's `Services`. A widget that needs a service the host did not give shows the field
   read-only with a reason, and a test covers each host.
 - **Settings and entity forms are values too.** The settings structs and the
   entity field structs get `field_list!` blocks (exported from domain).
@@ -186,7 +211,12 @@ pub(crate) fn form(ui: &mut egui::Ui, value: &mut dyn Visit, cx: &mut FieldCx<'_
   `egui::CollapsingHeader::new`, `Ui::label` (decision 4). `layout/` and
   `widgets/` each carry inner
   `#![expect(clippy::disallowed_methods, reason = …)]` on the modules that
-  wrap egui.
+  wrap egui. The bans reach the whole workspace; outside `sqyre-ui` they hit
+  three test labels in `sqyre-app/src/shell/mod.rs`, one label in
+  `sqyre-app/src/android/preview_app_shot.rs` (both move to `text::*`) and
+  the overlay sandbox binary, which already carries a reasoned `#[expect]`.
+  The overlay has no other egui layout, so plan 06 taking it off `sqyre-ui`
+  leaves nothing that needs `layout/`.
 - **Test.** The geometry audit's baseline may only shrink: a new finding
   already fails. Phase 7 empties it scene by scene, then adds two checks:
   every focusable control's accessible name is a spec label or a button
@@ -222,7 +252,8 @@ pub(crate) fn form(ui: &mut egui::Ui, value: &mut dyn Visit, cx: &mut FieldCx<'_
 6. Move the action types whose editor is already a flat list of fields
    (Type, Loop, While, RunMacro, SaveVariable, ForEachRow, ForEachCell,
    LoopJump, Prompt message) to the walk; delete their arms in `edit.rs`.
-   One commit per handful, each with a layout-audit run.
+   One commit per handful, each with a layout-audit run; lands with plan 10
+   step 11 (the tip's draft and middle-float Save).
 
 ### Phase 3: kinds for what is not a plain field yet
 
@@ -236,7 +267,8 @@ pub(crate) fn form(ui: &mut egui::Ui, value: &mut dyn Visit, cx: &mut FieldCx<'_
    Pixel, Navigate; move each to the walk and delete its arm, one action
    family per commit.
 12. `Rows` widget recursing into conditions, assignments, prompt questions
-   and list columns; delete `clauses_editor`, `assignments_editor`,
+   and list columns, with Add / Remove through plan 10's `Command`
+   (decision 9); delete `clauses_editor`, `assignments_editor`,
    `prompt_questions_editor`, `list_columns_editor`.
 13. Delete `edit.rs`'s per-kind match and the helpers it was the last user
    of; leaf controls become `pub(in crate::widgets)`.
@@ -250,16 +282,18 @@ pub(crate) fn form(ui: &mut egui::Ui, value: &mut dyn Visit, cx: &mut FieldCx<'_
    label a short name (decision 6); delete `SettingsRows`'s field helpers
    and the group painters.
 
-### Phase 5: entity forms (with plan 10 steps 6 and 16)
+### Phase 5: entity forms (with plan 10 steps 6 and 16, after plan 07)
 
-16. `field_list!` blocks on the entity field structs (`ProgramFields`,
-   point, search area, mask, item, atlas, overlay button), with the
-   `Mask`, `AreaImage` and atlas-member kinds (decision 8).
-17. Drafts are typed (`Draft<EntityValue>`, plan 10 step 6); each tab's form
-   is the walk over its draft. Delete `FormState`, `EntityForm`,
+16. The `Mask`, `AreaImage` and atlas-member kinds and their widgets, over
+   the domain entity types and `field_list!` tables plan 07 steps 2–3 add
+   (decision 8).
+17. Each tab's form is the walk over its typed draft (plan 10 step 6),
+   landing with plan 10 step 16. Delete `FormState`, `EntityForm`,
    `FormDrafts` and `data_editor/forms/*`.
-18. Macro meta and the variable editor through the walk
-   (`MACRO_FIELDS`, `VARIABLE_DECL_FIELDS`).
+18. Macro meta (plan 10's `MacroMeta`) and the variable editor (a
+   `field_list!` block replacing `VARIABLE_DECL_FIELDS`) through the walk,
+   landing with plan 10 steps 9 and 12. `MACRO_FIELDS` becomes the
+   `MacroMeta` table plus `root`, so the wire check reads the same list.
 
 ### Phase 6: lint raw layout
 
@@ -275,9 +309,13 @@ pub(crate) fn form(ui: &mut egui::Ui, value: &mut dyn Visit, cx: &mut FieldCx<'_
 
 21. Empty `layout_baseline.txt` scene by scene (one commit per scene); add
    the accessible-name and row-baseline checks.
-22. Fitness test (plan 09, `architecture.rs`): no module outside `widgets/`
-   calls `edit` or a leaf control; every `Visit` type used as a form has
-   help and icons for its editable keys.
+22. Fitness checks (plan 09 checks 7 and 8): every `Visit` type used as a
+   form has help and an icon for each editable key; `layout_baseline.txt`
+   is empty. The accessible-name walk is shared with plan 10 step 22.
+23. **Rules.** `crates/AGENTS.md`: forms are generated from the field spec;
+   no hand-written form code; a new field needs its spec, help and icon.
+   Update the `egui-layout-gotchas`, `ui-usability` and `crate-boundaries`
+   skills to point at `widgets::form` and the layout bans.
 
 ## Questions
 
@@ -290,6 +328,8 @@ None open. All six were answered on 2026-12-10 (decisions 3–8).
 - Table test: every blank `ActionType`, settings group and entity kind
   renders through the walk with each editable label once (steps 5, 14, 16).
 - Help and icon coverage for every editable key (step 4, fitness step 22).
+- Coverage floor for `widgets::form` (placement, grouping, order and
+  hiding are logic, not painting).
 - Kittest accessible-name walk per form (step 21).
 - Geometry audit baseline empty (step 21).
 

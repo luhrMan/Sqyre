@@ -80,12 +80,20 @@ not internal arrows.
   5. No `eq_ignore_ascii_case` on macro names outside `MacroKey`. (I6)
   6. No `blur_image` / `prepare_search` / `find_peaks_for_method` outside
      `sqyre-vision::search` and `sqyre-match`. (I8)
+  7. Every `Visit` type used as a form has help and an icon for each
+     editable key; outside `widgets/` nothing names a leaf control (the
+     visibility makes it a compile error; the check names the rule). (I15)
+  8. `crates/sqyre-app/tests/layout_baseline.txt` is empty, and the
+     kittest accessible-name walk (plan 10 step 22, plan 11 step 21) passes:
+     CRUD labels only in CRUD areas and row widgets, every control named by
+     a spec or button label. (I14, I16)
 - **JNI contract test:** a test that parses the Kotlin sources for
   `external fun` and `@JvmStatic fun` names and compares them with the Rust
   export list and the method-name strings in `bridge.rs`. Headless; runs on
   Linux CI.
 - **Coverage floors** for the logic plans create: `MacroKey`,
-  `WindowBinding`, `RunnableMacro`, `sqyre_vision::search`, `LibraryHandle`.
+  `WindowBinding`, `RunnableMacro`, `sqyre_vision::search`, `LibraryHandle`,
+  `ui::crud`, `widgets::form` (the walk's placement, grouping and hiding).
   No floor on egui painting.
 - **diff-quality** flags new `map_err(|e| …(e.to_string()))` (plan 08) and
   new `#[cfg(target_arch = "wasm32")]`.
@@ -100,8 +108,9 @@ not internal arrows.
    scripts and docs). Then turn `hooks` into a target `cfg`.
 3. JNI contract test.
 4. Architecture test file with checks 1–2 (after plan 06), then 3 (after
-   plan 05), 4 (after plan 01), 5 (after plan 03), 6 (after plan 04). Each
-   check is its own commit.
+   plan 05), 4 (after plan 01), 5 (after plan 03), 6 (after plan 04), 7 and
+   8 (after plan 11 Phase 7 and plan 10 Phase 4). Each check is its own
+   commit.
 5. Coverage floors added as each plan lands its types.
 6. diff-quality rules.
 7. Close the owed items from `structural-duplication.md`: Windows CI job for

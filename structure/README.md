@@ -35,7 +35,7 @@ and names the step.
 | 7 | [`07-wire-formats.md`](07-wire-formats.md) | S16 | Programs get the same typed, checked format as macros. |
 | 8 | [`08-error-causes.md`](08-error-causes.md) | S19 | Mechanical sweep; do it crate by crate behind the others. |
 | 9 | [`09-build-and-verification.md`](09-build-and-verification.md) | S27, S28 | Keep the structure from drifting back: fewer feature sets, fitness tests. |
-| 10 | [`10-one-crud-surface.md`](10-one-crud-surface.md) | S2, S30 | Every CRUD change through `commit`, one undo, one toolbar. Needs 01 and 03. |
+| 10 | [`10-one-crud-surface.md`](10-one-crud-surface.md) | S2, S30 | Every CRUD change through `commit`, one undo, one CRUD area per panel. Needs 01 and 03; its form surfaces move with 11. |
 | 11 | [`11-generated-editors.md`](11-generated-editors.md) | S31, S32, S33 | Every form is generated from its value's field spec: one widget per field kind, placement from the spec, raw layout linted, geometry audit emptied. Phase 5 lands with 10. |
 
 ## Decisions (owner, 2026-12-10)
@@ -45,9 +45,11 @@ and names the step.
 | How are branches built before merging? | No CI change. Keep committing to the branch; the owner runs CI and reports failures. | 00, 09 |
 | Undo after a YAML Apply that renamed a macro | Superseded by the CRUD decision below: every change, including YAML Apply and tree edits, goes through `commit`, with one library-wide undo that reverses a rename by a rename. | 01, 10 |
 | Scope of CRUD consistency | Everything through `commit`, no exceptions: actions, variables, macro meta, YAML/AI Builder, and every entity kind. | 10 |
-| Where CRUD buttons live | All in the right panel's bottom toolbar (Macro and Data Editor pages), acting on the current selection. | 10 |
-| Shortcuts, palette, row menus | Kept as aliases that run the same command as the toolbar button. | 10 |
-| Saving form edits | Drafts until Save / Revert in the toolbar; one Save = one commit = one undo step. | 10 |
+| Where CRUD buttons live | With what they affect (revised 2026-12-10): middle panel in its bottom-right float, right panel in its bottom toolbar, left panel (programs) in its bottom bar, rows of a field inside that widget. Each acts on its own panel's selection. | 10 |
+| Shortcuts, palette, row menus | Kept as aliases that run the same command as the CRUD button, on the focused panel's selection. | 10 |
+| Saving form edits | Drafts until Save / Revert in the CRUD area of the panel showing the form (action edit tip and Data Editor forms: the middle float; macro meta: beside its fields in the top toolbar); one Save = one commit = one undo step. | 10 |
+| Undo / Redo | Buttons in the app's top toolbar (Ctrl+Z / Ctrl+Shift+Z aliases); one library-wide history. | 10 |
+| Adding or removing a row inside a draft | Done in the `Rows` widget itself; an edit of the draft, saved with Save. | 10, 11 |
 | Screen caps | Plain files through a persist function, not entities. | 01 |
 | Macro name comparison | Case-insensitive with Unicode simple case folding, everywhere. | 03 |
 | Existing case-duplicate names at load | The second one loads as a broken entry; the user renames it. | 03 |
@@ -56,8 +58,8 @@ and names the step.
 | Editor-only builds | Removed everywhere (desktop and Android): `native-runtime` stops being a feature. | 09 |
 | `overlay-buttons` feature | Deleted. | 09 |
 | `hooks` feature | Becomes a platform check (`not(target_os = "android")`). | 09 |
-| CRUD toolbar under a picker | Stays visible and acts on the selection behind the picker. | 10 |
-| CRUD toolbar on Settings | None. | 10 |
+| CRUD toolbar under a picker | The right toolbar stays and acts on the right panel's selection behind the picker; the opening draft keeps its middle Save / Revert. | 10 |
+| CRUD area on Settings | None. | 10 |
 | How forms are built | Generated from the field spec: a walk over the value's fields, one widget per kind, placement and modes (`ignores`) from the spec. Reverses one-field-table's "editor keeps hand-written layout". | 11 |
 | Percent fields | A `Percent` kind whose one widget is a slider; the sound volume is the first. | 11 |
 | Bare `ui.label` | Banned outside `layout/` and `widgets/`; static text uses `text::*`. | 11 |
@@ -118,8 +120,9 @@ for S6, reproduced with the compiler). "Suspected" says what would confirm it.
                          ├──► 03 identity rules ◄──┘
                          │          │
                          └──────────┴──► 10 one CRUD surface
-                                                 │
-one-field-table Phase 2 ──► 11 generated editors (Phase 5 with 10)
+                                                 │ Phase 2, then surfaces move with 11
+one-field-table 7–11 ──► 11 generated editors ◄──┘
+                          ▲ Phase 4 after 02 step 5; Phase 5 after 07 steps 2–3
 05 services and state ──► 06 crate boundaries ──► 07 wire formats
                                     │
 08 error causes (rolling, per crate, after its crate's structural plan)
@@ -131,9 +134,13 @@ one-field-table Phase 2 ──► 11 generated editors (Phase 5 with 10)
   branch and reports failures.
 - **01 before 02 and 03.** 02's validation gate and 03's name rule are both
   enforced in `Library::commit`; 01 makes it the only door.
-- **11 after one-field-table Phase 2.** Its walk reads `FieldSpec` and
-  `visit_mut`. Phases 1–4 and 6–7 are independent of 10; Phase 5 (typed
-  drafts and entity forms) is plan 10's step 6 and lands with it.
+- **11 can start now.** Its walk reads one-field-table's `FieldSpec` and
+  `visit_mut` (steps 7–11, done). Each form surface moves once: plan 10
+  Phase 2 (`Drafts`, `CrudArea`) lands first, then the surface becomes a
+  generated form over its draft in the same commit as its plan 10 Phase 3
+  step. Settings (Phase 4) waits for 02 step 5 (`RunLimits`); entity forms
+  (Phase 5) wait for 07 steps 2–3 (domain entity tables as `field_list!`
+  blocks). `FieldCx` comes from 05's `Services` and `Jobs`.
 - **10 after 01 and 03.** It routes every CRUD change through 01's
   `LibraryHandle` and targets macros by 03's `MacroKey`. Its Phase 0 (the
   Example Map rules) can start any time.
@@ -171,7 +178,9 @@ can point here:
   preprocessing) were read for structure only, not for correctness or speed.
 - Per-widget egui layout code in `sqyre-ui` (`layout/`, `widgets/`, `tree/`)
   was checked for patterns (status, confirms, threads, file access), not line
-  by line; `docs/plans/painting-simplification.md` and `list-sort.md` own it.
+  by line. Plan 11 now owns forms, field widgets and the layout rules;
+  `docs/plans/painting-simplification.md` (done) and `list-sort.md` own
+  painting and list sorting.
 - Live behavior on X11, Wayland, Windows and Android was not exercised.
 - `docs/plans/overlay-host-consolidation.md` Phases A–H are open and remain
   the plan for the overlay button hosts; nothing here repeats them.
