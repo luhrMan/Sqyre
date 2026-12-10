@@ -539,15 +539,11 @@ mod tests {
         assert_eq!(collection_cell_pixel_size(100, 60, 3, 2), Some((50, 20)));
     }
 
-    /// Chip −/+ live in one column at the chip's right edge — increment over
-    /// decrement — matching the `num_entry` steppers elsewhere in the app.
-    #[test]
-    fn chip_steppers_stack_at_the_right_edge() {
-        use egui_kittest::kittest::Queryable;
-
-        let preview = egui::Rect::from_min_size(egui::pos2(20.0, 20.0), egui::vec2(160.0, 60.0));
-        let mut h = crate::widgets::test_util::harness_ui(
-            [240.0, 120.0],
+    /// A "left" coord chip on the top edge of a 160×60 preview, value "960".
+    fn chip_harness(height: f32) -> egui_kittest::Harness<'static, String> {
+        let preview = chip_preview();
+        crate::widgets::test_util::harness_ui(
+            [240.0, height],
             move |ui, v: &mut String| {
                 paint_preview_coord_chip(
                     ui,
@@ -566,7 +562,21 @@ mod tests {
                 );
             },
             "960".to_owned(),
-        );
+        )
+    }
+
+    fn chip_preview() -> egui::Rect {
+        egui::Rect::from_min_size(egui::pos2(20.0, 20.0), egui::vec2(160.0, 60.0))
+    }
+
+    /// Chip −/+ live in one column at the chip's right edge — increment over
+    /// decrement — matching the `num_entry` steppers elsewhere in the app.
+    #[test]
+    fn chip_steppers_stack_at_the_right_edge() {
+        use egui_kittest::kittest::Queryable;
+
+        let preview = chip_preview();
+        let mut h = chip_harness(120.0);
         h.run_steps(2);
         let inc = h.get_by_label("Increment").rect();
         let dec = h.get_by_label("Decrement").rect();
@@ -592,28 +602,7 @@ mod tests {
     fn chip_wheel_over_the_stepper_changes_the_number() {
         use egui_kittest::kittest::Queryable;
 
-        let preview = egui::Rect::from_min_size(egui::pos2(20.0, 20.0), egui::vec2(160.0, 60.0));
-        let mut h = crate::widgets::test_util::harness_ui(
-            [240.0, 120.0],
-            move |ui, v: &mut String| {
-                paint_preview_coord_chip(
-                    ui,
-                    preview,
-                    CardinalEdge::Top,
-                    "left",
-                    v,
-                    VarScope {
-                        theme: VarTheme {
-                            known_vars: &KnownVariableNames::default(),
-                            is_dark: true,
-                        },
-                        active_macro: None,
-                    },
-                    "",
-                );
-            },
-            "960".to_owned(),
-        );
+        let mut h = chip_harness(120.0);
         h.run_steps(2);
         let inc = h.get_by_label("Increment").rect().center();
         h.hover_at(inc);
@@ -652,28 +641,7 @@ mod tests {
     fn chip_right_click_sticks_on_variable_text() {
         use egui_kittest::kittest::Queryable;
 
-        let preview = egui::Rect::from_min_size(egui::pos2(20.0, 20.0), egui::vec2(160.0, 60.0));
-        let mut h = crate::widgets::test_util::harness_ui(
-            [240.0, 160.0],
-            move |ui, v: &mut String| {
-                paint_preview_coord_chip(
-                    ui,
-                    preview,
-                    CardinalEdge::Top,
-                    "left",
-                    v,
-                    VarScope {
-                        theme: VarTheme {
-                            known_vars: &KnownVariableNames::default(),
-                            is_dark: true,
-                        },
-                        active_macro: None,
-                    },
-                    "",
-                );
-            },
-            "960".to_owned(),
-        );
+        let mut h = chip_harness(160.0);
         h.run_steps(2);
         let at = h
             .get_by_label("left — drag to adjust, click to edit")
