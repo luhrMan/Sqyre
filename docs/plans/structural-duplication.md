@@ -1,6 +1,9 @@
 # Plan: remove structural duplication across the workspace
 
-Status: accepted (2026-12-09); in progress. E, D, A and B are done; J is next.
+Status: accepted (2026-12-09); in progress. E, D, A, B, J, H, I, M and K are
+done (2026-12-09). Open: L (waits on the Wayland text-typing question below),
+F and G (with `overlay-host-consolidation.md`; need live checks on three
+platforms), C (through `one-field-table.md` and `entity-crud.md`).
 Scope: every crate. Findings L and M were added on 2026-12-09 after a review
 of keys, input and the probe.
 
@@ -352,6 +355,11 @@ before L, so that L changes one OS file at a time.
 
 ### L. Replace rustautogui
 
+**Open question (2026-12-09):** on Wayland, rustautogui through XWayland
+is the fallback for typing characters outside the `Key` vocabulary
+(`A`, `!`, `é`). Dropping rustautogui removes it. Decide whether Wayland
+keeps an XTest path for text, or typing such characters there fails.
+
 After A, rustautogui only clicks and scrolls (X11 and Windows), moves the
 mouse on X11, and types text. Everywhere else Sqyre already works around it:
 
@@ -410,6 +418,11 @@ fake of the injected trait.
 - Do M together with I, which already moves the probe's permission enum.
 
 ### K. Test fixtures
+
+**Outcome (done 2026-12-09, commits `46be666c`, `128a71b3`).** The fixture
+lives in `search/tests/fixture.rs`, next to the icon-store double it uses,
+not in `test_support.rs`. `image_search_caches_blurred_templates` still sets
+up by hand because it inspects the cache inside the lock.
 
 - The executor search tests (`search/tests/image.rs` 970 lines, `ocr.rs`,
   `pixel.rs`, `collection.rs`, `cache.rs`) repeat the same setup in every
