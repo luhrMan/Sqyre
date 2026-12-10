@@ -1121,58 +1121,40 @@ mod tests {
         );
     }
 
+    /// Wall-clock guard on both correlation paths: a small template runs
+    /// direct, a huge one takes the FFT path.
     #[test]
-    fn large_search_completes_quickly() {
-        let tmpl = patterned(32, 32);
-        let mut search = gray(640, 480, 25);
-        search.stamp(&tmpl, 200, 150);
-        let t0 = Instant::now();
-        let map = match_template(&search, &tmpl, None, MatchMethod::CcoeffNormed).unwrap();
-        let elapsed = t0.elapsed();
-        let budget = perf_budget_secs(2.0);
-        assert!(
-            elapsed.as_secs_f64() < budget,
-            "640x480 match took {elapsed:?} (budget {budget}s)"
-        );
-        let matches = find_peaks_for_method(
-            &map,
-            0.95,
-            DEFAULT_CLOSE_MATCHES_DISTANCE,
-            MatchMethod::CcoeffNormed,
-        );
-        assert!(
-            matches
-                .iter()
-                .any(|p| (p.x - 200).abs() <= 1 && (p.y - 150).abs() <= 1),
-            "expected peak near (200,150), got {matches:?}"
-        );
-    }
-
-    #[test]
-    fn huge_template_fft_path_is_fast() {
-        let tmpl = patterned(120, 150);
-        let mut search = gray(1100, 700, 20);
-        search.stamp(&tmpl, 400, 200);
-        let t0 = Instant::now();
-        let map = match_template(&search, &tmpl, None, MatchMethod::CcoeffNormed).unwrap();
-        let elapsed = t0.elapsed();
-        let budget = perf_budget_secs(5.0);
-        assert!(
-            elapsed.as_secs_f64() < budget,
-            "1100x700 / 120x150 took {elapsed:?} (budget {budget}s) — FFT path broken?"
-        );
-        let matches = find_peaks_for_method(
-            &map,
-            0.95,
-            DEFAULT_CLOSE_MATCHES_DISTANCE,
-            MatchMethod::CcoeffNormed,
-        );
-        assert!(
-            matches
-                .iter()
-                .any(|p| (p.x - 400).abs() <= 2 && (p.y - 200).abs() <= 2),
-            "expected peak near (400,200), got {matches:?}"
-        );
+    fn large_searches_finish_within_budget() {
+        // (template, search, stamp at, budget secs, peak tolerance)
+        let cases = [
+            ((32, 32), (640, 480, 25), (200, 150), 2.0, 1),
+            ((120, 150), (1100, 700, 20), (400, 200), 5.0, 2),
+        ];
+        for ((tw, th), (sw, sh, fill), (x, y), secs, tol) in cases {
+            let tmpl = patterned(tw, th);
+            let mut search = gray(sw, sh, fill);
+            search.stamp(&tmpl, x, y);
+            let t0 = Instant::now();
+            let map = match_template(&search, &tmpl, None, MatchMethod::CcoeffNormed).unwrap();
+            let elapsed = t0.elapsed();
+            let budget = perf_budget_secs(secs);
+            assert!(
+                elapsed.as_secs_f64() < budget,
+                "{sw}x{sh} / {tw}x{th} took {elapsed:?} (budget {budget}s)"
+            );
+            let matches = find_peaks_for_method(
+                &map,
+                0.95,
+                DEFAULT_CLOSE_MATCHES_DISTANCE,
+                MatchMethod::CcoeffNormed,
+            );
+            assert!(
+                matches
+                    .iter()
+                    .any(|p| (p.x - x as i32).abs() <= tol && (p.y - y as i32).abs() <= tol),
+                "expected peak near ({x},{y}), got {matches:?}"
+            );
+        }
     }
 
     #[test]
