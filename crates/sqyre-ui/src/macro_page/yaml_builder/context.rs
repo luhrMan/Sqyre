@@ -6,7 +6,7 @@
 
 use std::collections::BTreeSet;
 
-use sqyre_domain::{ActionType, EntityKind, FieldKind, FieldSpec, ProgramEntityKind, MACRO_FIELDS};
+use sqyre_domain::{ActionType, EntityKind, FieldKind, FieldSpec, MACRO_FIELDS};
 
 /// One indent step. YAML forbids tab indentation.
 pub(super) const INDENT: &str = "  ";
@@ -137,14 +137,6 @@ fn nested_fields(key: &str) -> Option<&'static [FieldSpec]> {
     all_wire_fields()
         .find(|f| f.key == key && !f.rows().is_empty())
         .map(FieldSpec::rows)
-}
-
-/// Values of the first enum field named `key` in any table.
-fn enum_values_for_key(key: &str) -> Option<&'static [&'static str]> {
-    all_wire_fields().find_map(|f| match f.kind {
-        FieldKind::Enum(values) if f.key == key => Some(values),
-        _ => None,
-    })
 }
 
 fn is_action_list(key: &str) -> bool {
@@ -278,39 +270,52 @@ fn value_completion(key: &str, m: &Mapping<'_>) -> Option<Completion> {
     if key == "type" && matches!(m.scope, Scope::Action(_) | Scope::Unknown) {
         return Some(Completion::ActionType);
     }
-    let field = m
+    let program = m.program;
+    let in_scope = m
         .scope
         .fields()
         .and_then(|fs| fs.iter().find(|f| f.key == key));
-    if let Some(FieldSpec {
-        kind: FieldKind::Enum(values),
-        ..
-    }) = field
-    {
-        return Some(Completion::Enum {
-            field: key.into(),
-            values,
-        });
+    match in_scope {
+        Some(field) => field_completion(field, program),
+        // Outside a known mapping: the first field with this key that completes.
+        None => all_wire_fields()
+            .filter(|f| f.key == key)
+            .find_map(|f| field_completion(f, program)),
     }
-    let entity = |kind| Completion::Entity {
-        kind,
-        program: None,
-    };
-    Some(match key {
-        "point" => entity(EntityKind::Of(ProgramEntityKind::Point)),
-        "searcharea" => entity(EntityKind::Of(ProgramEntityKind::SearchArea)),
-        "cells" => entity(EntityKind::Of(ProgramEntityKind::SearchArea)),
-        "program" => entity(EntityKind::Program),
-        "atlas" => Completion::Entity {
-            kind: EntityKind::Of(ProgramEntityKind::Atlas),
-            program: m.program.map(str::to_string),
+}
+
+/// What a value of `field` completes to, by its kind. A program entity's
+/// name is offered from the action's `program`.
+fn field_completion(field: &'static FieldSpec, program: Option<&str>) -> Option<Completion> {
+    Some(match field.kind {
+        FieldKind::Enum(values) => Completion::Enum {
+            field: field.key.into(),
+            values,
         },
-        "macroname" => Completion::MacroName,
-        _ if field.is_none() => Completion::Enum {
-            field: key.into(),
-            values: enum_values_for_key(key)?,
+        FieldKind::Coord(kind) => Completion::Entity {
+            kind: EntityKind::Of(kind),
+            program: None,
+        },
+        FieldKind::Ref(EntityKind::Macro) => Completion::MacroName,
+        FieldKind::Ref(kind) => Completion::Entity {
+            kind,
+            program: match kind {
+                EntityKind::Of(_) => program.map(str::to_string),
+                _ => None,
+            },
         },
         _ => return None,
+    })
+}
+
+/// What an item of the list under `key` completes to, by its kind.
+fn list_item_completion(key: &str) -> Option<Completion> {
+    all_wire_fields().find_map(|f| match f.kind {
+        FieldKind::Refs(kind) if f.key == key => Some(Completion::Entity {
+            kind,
+            program: None,
+        }),
+        _ => None,
     })
 }
 
@@ -348,11 +353,8 @@ pub(super) fn find_yaml_context(text: &str, cursor: usize) -> Option<YamlContext
         let owner = list_owner(&lines, idx, before.indent).and_then(|l| l.key());
         match owner {
             Some(k) if is_mapping_list(k) => key_completion(&mapping_at(&lines, idx, before.col)),
-            Some("targets") => Completion::Entity {
-                kind: EntityKind::Of(ProgramEntityKind::Item),
-                program: None,
-            },
-            _ => return None,
+            Some(k) => list_item_completion(k)?,
+            None => return None,
         }
     } else {
         key_completion(&mapping_at(&lines, idx, before.col))
@@ -448,6 +450,7 @@ pub(super) fn shift_lines(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use sqyre_domain::ProgramEntityKind;
 
     const DOC: &str = "\
 name: demo
@@ -470,6 +473,54 @@ variables:
 - name: x
   type: 
 ";
+
+    /// Every reference field of every action type completes, in its
+    /// action, to the entities (or macros) of its kind; a program entity is
+    /// offered from the action's program.
+    #[test]
+    fn every_reference_field_completes_to_its_kind() {
+        for &t in ActionType::ALL {
+            for field in t.fields() {
+                let want = match field.kind {
+                    FieldKind::Coord(kind) => Completion::Entity {
+                        kind: EntityKind::Of(kind),
+                        program: None,
+                    },
+                    FieldKind::Ref(EntityKind::Macro) => Completion::MacroName,
+                    FieldKind::Ref(EntityKind::Of(kind)) => Completion::Entity {
+                        kind: EntityKind::Of(kind),
+                        program: Some("Shop".into()),
+                    },
+                    FieldKind::Ref(kind) => Completion::Entity {
+                        kind,
+                        program: None,
+                    },
+                    FieldKind::Refs(kind) => {
+                        let text = format!(
+                            "name: m\nroot:\n  type: loop\n  subactions:\n  - type: {}\n    {}:\n    - Po",
+                            t.key(),
+                            field.key
+                        );
+                        let got = find_yaml_context(&text, text.len()).map(|c| c.completion);
+                        let want = Completion::Entity {
+                            kind,
+                            program: None,
+                        };
+                        assert_eq!(got, Some(want), "{} {} item", t.key(), field.key);
+                        continue;
+                    }
+                    _ => continue,
+                };
+                let text = format!(
+                    "name: m\nroot:\n  type: loop\n  subactions:\n  - type: {}\n    program: Shop\n    {}: ",
+                    t.key(),
+                    field.key
+                );
+                let got = find_yaml_context(&text, text.len()).map(|c| c.completion);
+                assert_eq!(got, Some(want), "{} {}", t.key(), field.key);
+            }
+        }
+    }
 
     fn ctx_at(marker: &str) -> YamlContext {
         let at = DOC.find(marker).expect("marker") + marker.len();
