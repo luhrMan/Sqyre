@@ -1,11 +1,11 @@
 //! Overlay button settings persist + icon picker window.
 
-use super::DataEditor;
+use super::{DataEditor, DataEditorCtx};
 use egui;
-use sqyre_domain::{Macro, ProgramEntityKind};
+use sqyre_domain::{EntityTarget, ProgramEntityKind};
 use sqyre_persist::{
-    default_overlay_position, CatalogView, Database, ProgramCatalog, UserSettings,
-    DEFAULT_OVERLAY_BUTTON_SIZE, DEFAULT_OVERLAY_FALLBACK_SCREEN_H,
+    default_overlay_position, CatalogView, EntityOp, OverlayButtonConfig, ProgramCatalog,
+    UserSettings, DEFAULT_OVERLAY_BUTTON_SIZE, DEFAULT_OVERLAY_FALLBACK_SCREEN_H,
     DEFAULT_OVERLAY_FALLBACK_SCREEN_W,
 };
 
@@ -41,6 +41,14 @@ pub(crate) fn default_overlay_xy(catalog: &ProgramCatalog, index: usize) -> (f32
     default_overlay_position(sx, sy, sw, sh, DEFAULT_OVERLAY_BUTTON_SIZE, index)
 }
 
+/// The change storing `btn` as its button's new fields.
+pub(crate) fn button_update(btn: OverlayButtonConfig) -> EntityOp {
+    EntityOp::Update {
+        target: EntityTarget::of(ProgramEntityKind::OverlayButton, &btn.program, &btn.name),
+        value: btn.into(),
+    }
+}
+
 impl DataEditor {
     /// Save settings, reporting a failure on the banner.
     pub(crate) fn persist_settings(&mut self, settings: &mut UserSettings) -> bool {
@@ -51,23 +59,21 @@ impl DataEditor {
         saved
     }
 
-    /// Set `enabled` on the overlay button with viewport id `id`; syncs the
-    /// open form when it is selected. Returns whether a button was found
-    /// (the caller saves the catalog).
+    /// The change setting `enabled` on the overlay button with viewport id
+    /// `id`, for the caller to commit; syncs the open form when it is
+    /// selected. `None` when there is no such button.
     pub fn set_overlay_button_enabled(
         &mut self,
-        catalog: &mut ProgramCatalog,
+        catalog: &ProgramCatalog,
         id: &str,
         enabled: bool,
-    ) -> bool {
-        let Some(btn) = catalog.overlay_button_mut(id) else {
-            return false;
-        };
+    ) -> Option<EntityOp> {
+        let mut btn = catalog.overlay_button(id)?.clone();
         btn.enabled = enabled;
         if self.selected_overlay_button_id().as_deref() == Some(id) {
             self.drafts.overlay.enabled = enabled;
         }
-        true
+        Some(button_update(btn))
     }
 
     /// Keep the open overlay form on the button a renamed macro's button
@@ -99,13 +105,7 @@ impl DataEditor {
 
     /// Save the Overlay form into the selected button. Picking another
     /// macro renames the button (its key is the macro name).
-    pub(crate) fn apply_overlay_update(
-        &mut self,
-        db: &mut Database,
-        macros: &[Macro],
-        catalog: &mut ProgramCatalog,
-        ppp: f32,
-    ) {
+    pub(crate) fn apply_overlay_update(&mut self, env: &mut DataEditorCtx<'_>, ppp: f32) {
         let Some(name) = self.nav.selected_entity.clone() else {
             self.status_banner
                 .set_err("Select an overlay button first.");
@@ -115,7 +115,7 @@ impl DataEditor {
             return;
         };
         let Some(mut btn) = self
-            .selected_overlay_button(CatalogView::new(catalog))
+            .selected_overlay_button(CatalogView::new(env.library.catalog()))
             .cloned()
         else {
             self.status_banner.set_err("Overlay button not found.");
@@ -126,6 +126,7 @@ impl DataEditor {
         btn.y = self.drafts.overlay.y;
         btn.size = self.drafts.overlay.size;
         self.drafts.overlay.apply_style_to_config(&mut btn);
+        let mut ops = Vec::new();
         if btn.is_quick_access_hub() {
             sqyre_persist::repair_quick_access_hub(&mut btn);
             btn.visibility_gate = Default::default();
@@ -146,28 +147,22 @@ impl DataEditor {
                 return;
             }
             if macro_name != name {
-                if let Err(e) = catalog.rename_entity(
-                    sqyre_domain::ProgramEntityKind::OverlayButton,
-                    &prog,
-                    &name,
-                    &macro_name,
-                ) {
-                    self.status_banner.set_err(e.to_string());
-                    return;
-                }
+                ops.push(EntityOp::Rename {
+                    target: EntityTarget::of(ProgramEntityKind::OverlayButton, &prog, &name),
+                    new_name: macro_name.clone(),
+                    replace: None,
+                });
                 btn.set_identity(&prog, &macro_name);
-                self.nav.selected_entity = Some(macro_name);
             }
             btn.icon = self.drafts.overlay.icon.clone();
             btn.point = self.drafts.overlay.point.trim().to_string();
             btn.visibility_gate = self.drafts.overlay.gate.to_config();
         }
-        let saved = catalog
-            .upsert_entity(&prog, btn)
-            .and_then(|()| self.persist(db, macros, catalog));
-        match saved {
-            Ok(()) => self.status_banner.set_ok("Saved overlay button."),
-            Err(e) => self.status_banner.set_err(e.to_string()),
+        let renamed_to = btn.name.clone();
+        ops.push(button_update(btn));
+        if let Some(committed) = self.commit(env, &ops) {
+            self.nav.selected_entity = Some(renamed_to);
+            self.say_saved("Saved overlay button.", committed);
         }
     }
 
@@ -249,7 +244,7 @@ mod tests {
 
     #[test]
     fn set_overlay_button_enabled_syncs_form() {
-        let mut cat = catalog_with_button();
+        let cat = catalog_with_button();
         let mut ed = DataEditor {
             nav: EditorNav {
                 tab: EditorTab::Entity(ProgramEntityKind::OverlayButton),
@@ -267,10 +262,23 @@ mod tests {
             ..Default::default()
         };
 
-        assert!(ed.set_overlay_button_enabled(&mut cat, "Game~Farm", false));
-        assert!(!cat.overlay_button("Game~Farm").unwrap().enabled);
+        let op = ed.set_overlay_button_enabled(&cat, "Game~Farm", false);
+        let Some(EntityOp::Update {
+            value: sqyre_persist::EntityValue::OverlayButton(btn),
+            ..
+        }) = op
+        else {
+            panic!("not a button update: {op:?}");
+        };
+        assert!(!btn.enabled);
+        assert!(
+            cat.overlay_button("Game~Farm").unwrap().enabled,
+            "unchanged until committed"
+        );
         assert!(!ed.drafts.overlay.enabled);
-        assert!(!ed.set_overlay_button_enabled(&mut cat, "missing", false));
+        assert!(ed
+            .set_overlay_button_enabled(&cat, "missing", false)
+            .is_none());
     }
 
     #[test]

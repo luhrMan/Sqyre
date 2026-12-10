@@ -157,26 +157,27 @@ impl DataEditor {
         }
     }
 
-    /// Apply desktop positions from overlay drag-relocate; clears catalog
-    /// point refs. Returns `true` when a button moved (the caller saves the
-    /// catalog).
+    /// The changes placing buttons where overlay drag-relocate left them
+    /// (their point refs cleared), for the caller to commit; the open form
+    /// follows its button.
     pub fn apply_overlay_relocations(
         &mut self,
-        catalog: &mut ProgramCatalog,
+        catalog: &ProgramCatalog,
         moves: impl IntoIterator<Item = (String, i32, i32)>,
-    ) -> bool {
+    ) -> Vec<sqyre_persist::EntityOp> {
         let selected = self
             .overlay_relocate_mode()
             .then(|| self.selected_overlay_button_id())
             .flatten();
-        let mut moved = false;
+        let mut moved = Vec::new();
         for (id, x, y) in moves {
             let (xf, yf) = (x as f32, y as f32);
-            if let Some(btn) = catalog.overlay_button_mut(&id) {
+            if let Some(btn) = catalog.overlay_button(&id) {
+                let mut btn = btn.clone();
                 btn.point.clear();
                 btn.x = xf;
                 btn.y = yf;
-                moved = true;
+                moved.push(overlay::button_update(btn));
             }
             if selected.as_deref() == Some(id.as_str()) {
                 self.drafts.overlay.point.clear();
@@ -309,10 +310,9 @@ impl DataEditor {
             env.settings,
         );
         if let Some(lists::OverlayEnable { id, enabled }) = enable {
-            if self.set_overlay_button_enabled(env.library.catalog_mut(), &id, enabled) {
-                if let Err(e) = self.persist_library(env.db, env.library) {
-                    self.status_banner.set_err(e.to_string());
-                }
+            if let Some(op) = self.set_overlay_button_enabled(env.library.catalog(), &id, enabled) {
+                // A failure is on the banner.
+                let _ = self.commit(env, &[op]);
             }
         }
     }
@@ -460,15 +460,15 @@ impl DataEditor {
                     self.nav.tab,
                     EditorTab::Entity(ProgramEntityKind::OverlayButton)
                 ) {
-                    if let Some(id) = self.selected_overlay_button_id() {
-                        if let Some(btn) = env.library.catalog_mut().overlay_button_mut(&id) {
-                            btn.point = self.drafts.overlay.point.clone();
-                            btn.x = self.drafts.overlay.x;
-                            btn.y = self.drafts.overlay.y;
-                            if let Err(e) = self.persist_library(env.db, env.library) {
-                                self.status_banner.set_err(e.to_string());
-                            }
-                        }
+                    let btn = self
+                        .selected_overlay_button_id()
+                        .and_then(|id| env.library.catalog().overlay_button(&id).cloned());
+                    if let Some(mut btn) = btn {
+                        btn.point = self.drafts.overlay.point.clone();
+                        btn.x = self.drafts.overlay.x;
+                        btn.y = self.drafts.overlay.y;
+                        // A failure is on the banner.
+                        let _ = self.commit(env, &[overlay::button_update(btn)]);
                     }
                 }
             }

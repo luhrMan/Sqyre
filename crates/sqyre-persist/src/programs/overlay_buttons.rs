@@ -29,16 +29,6 @@ impl ProgramCatalog {
         self.overlay_buttons().find(|b| b.id == id)
     }
 
-    /// The button with overlay viewport id `id`, for live edits (relocation,
-    /// enable toggles). Bumps the catalog generation.
-    pub fn overlay_button_mut(&mut self, id: &str) -> Option<&mut OverlayButtonConfig> {
-        self.bump_generation();
-        self.programs
-            .values_mut()
-            .flat_map(|p| p.overlay_buttons.values_mut())
-            .find(|b| b.id == id)
-    }
-
     /// The Quick Access hub (in the General program), if seeded.
     pub fn quick_access_hub(&self) -> Option<&OverlayButtonConfig> {
         self.programs

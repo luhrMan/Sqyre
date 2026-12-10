@@ -205,7 +205,7 @@ impl DataEditor {
 
     /// Say `ok` on the banner, with any file warning, unless saving
     /// settings already put an error there.
-    fn say_saved(&mut self, ok: &str, committed: Committed) {
+    pub(super) fn say_saved(&mut self, ok: &str, committed: Committed) {
         if !committed.settings_ok {
             return;
         }
@@ -513,9 +513,7 @@ impl DataEditor {
             self.nav.tab,
             EditorTab::Entity(ProgramEntityKind::OverlayButton)
         ) {
-            let DataEditorCtx { db, library, .. } = env;
-            let (macros, catalog) = library.parts_mut();
-            self.apply_overlay_update(db, macros, catalog, overlay_ppp);
+            self.apply_overlay_update(env, overlay_ppp);
             return;
         }
         let new_name = self.drafts.name.trim().to_string();

@@ -46,12 +46,12 @@ impl SqyreApp {
                 );
             }
             OverlayButtonContextAction::Disable { button_id } => {
-                if self.data_editor.set_overlay_button_enabled(
-                    self.workspace.library.catalog_mut(),
+                if let Some(op) = self.data_editor.set_overlay_button_enabled(
+                    self.workspace.library.catalog(),
                     &button_id,
                     false,
                 ) {
-                    if let Err(e) = self.workspace.persist_database() {
+                    if let Err(e) = self.workspace.commit(&[op]) {
                         sqyre_ui::host::log::warn(format_args!("disable overlay button: {e}"));
                     }
                 }

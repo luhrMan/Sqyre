@@ -208,11 +208,11 @@ fn apply_overlay_and_hub_moves(
             relocated.push((m.id, m.x, m.y));
         }
     }
-    if app
+    let ops = app
         .data_editor
-        .apply_overlay_relocations(app.workspace.library.catalog_mut(), relocated)
-    {
-        if let Err(e) = app.workspace.persist_database() {
+        .apply_overlay_relocations(app.workspace.library.catalog(), relocated);
+    if !ops.is_empty() {
+        if let Err(e) = app.workspace.commit(&ops) {
             sqyre_ui::host::log::warn(format_args!("save overlay relocation: {e}"));
         }
     }
