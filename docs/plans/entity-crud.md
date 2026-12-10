@@ -287,9 +287,14 @@ Done 2026-12-10 (`069a2f4d`..`50a7627c`). How it came out:
 
 ## Phase 4 — Every caller through `commit`
 
-17. Macro editor: create, duplicate, AI and YAML import, rename, YAML Apply
+Step 17 done 2026-12-10 (`4a7bb40d`, `f5053a6d`): an Update on a broken
+macro entry repairs it, so the YAML Builder's repair is Update + Rename and
+Run Macro actions calling the entry follow its new name. The repair still
+picks its free name in the app, since that name skips the entry itself.
+
+17. ~~Macro editor: create, duplicate, AI and YAML import, rename, YAML Apply
     and delete. `save_or_restore` and `rename_in` go. A new macro is "New
-    Macro".
+    Macro".~~
 18. Macro list: the delete confirm renders the preview, replacing
     `delete_confirm_lines`. Example: deleting a macro that two others run
     lists both Run Macro actions and its overlay buttons.
