@@ -12,6 +12,7 @@ use crate::widgets::{
 };
 use crate::{help, help as h};
 use egui;
+use sqyre_domain::field_spec;
 use sqyre_domain::{MouseButton, NavPressMode, NavSelectDevice};
 use sqyre_hotkeys::MacroHotkeyBridge;
 
@@ -30,7 +31,11 @@ pub(super) fn paint_navigate_select(
                 |ctx: &egui::Context, name: &str| paint.icons.for_program(ctx, paint.catalog, name);
             let _ = labeled_searchable_combo(
                 ui,
-                FieldLabel::new(crate::icons::PROGRAM, "Program", h::NAV_PROGRAM),
+                FieldLabel::of(
+                    crate::icons::PROGRAM,
+                    field_spec!(NavigateSelect, "program"),
+                    h::NAV_PROGRAM,
+                ),
                 "nav_program",
                 &mut data.program,
                 SearchableComboOpts {
@@ -58,7 +63,11 @@ pub(super) fn paint_navigate_select(
             };
             let _ = labeled_searchable_combo(
                 ui,
-                FieldLabel::new(crate::icons::ATLAS, "Atlas", h::NAV_ATLAS),
+                FieldLabel::of(
+                    crate::icons::ATLAS,
+                    field_spec!(NavigateSelect, "atlas"),
+                    h::NAV_ATLAS,
+                ),
                 "nav_atlas",
                 &mut data.atlas,
                 SearchableComboOpts {
@@ -80,7 +89,7 @@ pub(super) fn paint_navigate_select(
         chord_hotkey_field(
             ui,
             egui_phosphor::regular::ARROW_UP,
-            "Chord up",
+            field_spec!(NavigateSelect, "chordup"),
             h::NAV_CHORD_UP,
             &mut data.chords.up,
             record_enabled,
@@ -94,7 +103,7 @@ pub(super) fn paint_navigate_select(
         chord_hotkey_field(
             ui,
             egui_phosphor::regular::ARROW_DOWN,
-            "Chord down",
+            field_spec!(NavigateSelect, "chorddown"),
             h::NAV_CHORD_DOWN,
             &mut data.chords.down,
             record_enabled,
@@ -108,7 +117,7 @@ pub(super) fn paint_navigate_select(
         chord_hotkey_field(
             ui,
             egui_phosphor::regular::ARROW_LEFT,
-            "Chord left",
+            field_spec!(NavigateSelect, "chordleft"),
             h::NAV_CHORD_LEFT,
             &mut data.chords.left,
             record_enabled,
@@ -122,7 +131,7 @@ pub(super) fn paint_navigate_select(
         chord_hotkey_field(
             ui,
             egui_phosphor::regular::ARROW_RIGHT,
-            "Chord right",
+            field_spec!(NavigateSelect, "chordright"),
             h::NAV_CHORD_RIGHT,
             &mut data.chords.right,
             record_enabled,
@@ -136,7 +145,7 @@ pub(super) fn paint_navigate_select(
         chord_hotkey_field(
             ui,
             egui_phosphor::regular::CHECK,
-            "Chord select",
+            field_spec!(NavigateSelect, "chordselect"),
             h::NAV_CHORD_SELECT,
             &mut data.chords.select,
             record_enabled,
@@ -150,7 +159,7 @@ pub(super) fn paint_navigate_select(
         chord_hotkey_field(
             ui,
             egui_phosphor::regular::ARROW_COUNTER_CLOCKWISE,
-            "Chord back",
+            field_spec!(NavigateSelect, "chordback"),
             h::NAV_CHORD_BACK,
             &mut data.chords.back,
             record_enabled,
@@ -175,35 +184,47 @@ pub(super) fn paint_navigate_select(
     tip_advanced(ui, |ui| {
         wrapped_card(ui, |ui| {
             ui.add(
-                crate::widgets::Checkbox::new(&mut data.options.wrap_edges, "Wrap edges")
-                    .tip(h::NAV_WRAP),
+                crate::widgets::Checkbox::new(
+                    &mut data.options.wrap_edges,
+                    field_spec!(NavigateSelect, "wrapedges").label,
+                )
+                .tip(h::NAV_WRAP),
             );
             ui.add(
                 crate::widgets::Checkbox::new(
                     &mut data.options.move_cursor_with_nav,
-                    "Move cursor with nav",
+                    field_spec!(NavigateSelect, "movecursorwithnav").label,
                 )
                 .tip(h::NAV_MOVE_CURSOR),
             );
             ui.add(
-                crate::widgets::Checkbox::new(&mut data.options.smooth, "Smooth")
-                    .tip(h::NAV_SMOOTH),
+                crate::widgets::Checkbox::new(
+                    &mut data.options.smooth,
+                    field_spec!(NavigateSelect, "smooth").label,
+                )
+                .tip(h::NAV_SMOOTH),
             );
             ui.add(
-                crate::widgets::Checkbox::new(&mut data.options.pass_through, "Pass through")
-                    .tip(h::NAV_PASS_THROUGH),
+                crate::widgets::Checkbox::new(
+                    &mut data.options.pass_through,
+                    field_spec!(NavigateSelect, "passthrough").label,
+                )
+                .tip(h::NAV_PASS_THROUGH),
             );
             ui.add(
-                crate::widgets::Checkbox::new(&mut data.options.hold_repeat, "Hold repeat")
-                    .tip(h::NAV_HOLD_REPEAT),
+                crate::widgets::Checkbox::new(
+                    &mut data.options.hold_repeat,
+                    field_spec!(NavigateSelect, "holdrepeat").label,
+                )
+                .tip(h::NAV_HOLD_REPEAT),
             );
         });
         wrapped_card(ui, |ui| {
             combo_enum(
                 ui,
-                FieldLabel::new(
+                FieldLabel::of(
                     egui_phosphor::regular::MOUSE,
-                    "Select device",
+                    field_spec!(NavigateSelect, "selectdevice"),
                     h::NAV_SELECT_DEVICE,
                 ),
                 &mut data.select.device,
@@ -212,9 +233,9 @@ pub(super) fn paint_navigate_select(
             );
             combo_enum(
                 ui,
-                FieldLabel::new(
+                FieldLabel::of(
                     egui_phosphor::regular::MOUSE,
-                    "Select button",
+                    field_spec!(NavigateSelect, "selectbutton"),
                     h::NAV_SELECT_BUTTON,
                 ),
                 &mut data.select.button,
@@ -226,16 +247,20 @@ pub(super) fn paint_navigate_select(
                 .collect();
             combo_enum(
                 ui,
-                FieldLabel::new(egui_phosphor::regular::KEY, "Select key", h::NAV_SELECT_KEY),
+                FieldLabel::of(
+                    egui_phosphor::regular::KEY,
+                    field_spec!(NavigateSelect, "selectkey"),
+                    h::NAV_SELECT_KEY,
+                ),
                 &mut data.select.key,
                 &select_keys,
                 |k| k.map_or(sqyre_domain::EMPTY_NOT_SET, sqyre_domain::Key::as_str),
             );
             combo_enum(
                 ui,
-                FieldLabel::new(
+                FieldLabel::of(
                     egui_phosphor::regular::HAND_POINTING,
-                    "Select press mode",
+                    field_spec!(NavigateSelect, "selectpressmode"),
                     h::NAV_SELECT_PRESS,
                 ),
                 &mut data.select.press_mode,
@@ -247,25 +272,25 @@ pub(super) fn paint_navigate_select(
             for (icon, label, value, tip) in [
                 (
                     crate::icons::ATLAS,
-                    "In atlas",
+                    field_spec!(NavigateSelect, "inatlas").label,
                     &mut data.inputs.atlas,
                     h::NAV_IN_ATLAS,
                 ),
                 (
                     egui_phosphor::regular::ROWS,
-                    "In row",
+                    field_spec!(NavigateSelect, "inrow").label,
                     &mut data.inputs.row,
                     h::NAV_IN_ROW,
                 ),
                 (
                     egui_phosphor::regular::COLUMNS,
-                    "In col",
+                    field_spec!(NavigateSelect, "incol").label,
                     &mut data.inputs.col,
                     h::NAV_IN_COL,
                 ),
                 (
                     crate::icons::COLLECTION,
-                    "In collection",
+                    field_spec!(NavigateSelect, "incollection").label,
                     &mut data.inputs.collection,
                     h::NAV_IN_COLLECTION,
                 ),
@@ -277,31 +302,31 @@ pub(super) fn paint_navigate_select(
             for (icon, label, value, tip) in [
                 (
                     egui_phosphor::regular::BRACKETS_CURLY,
-                    "Output ref",
+                    field_spec!(NavigateSelect, "outputref").label,
                     &mut data.outputs.output_ref,
                     h::NAV_OUT_REF,
                 ),
                 (
                     crate::icons::ATLAS,
-                    "Output atlas",
+                    field_spec!(NavigateSelect, "outputatlas").label,
                     &mut data.outputs.output_atlas,
                     h::NAV_OUT_ATLAS,
                 ),
                 (
                     egui_phosphor::regular::ROWS,
-                    "Output row",
+                    field_spec!(NavigateSelect, "outputrow").label,
                     &mut data.outputs.output_row,
                     h::NAV_OUT_ROW,
                 ),
                 (
                     egui_phosphor::regular::COLUMNS,
-                    "Output col",
+                    field_spec!(NavigateSelect, "outputcol").label,
                     &mut data.outputs.output_col,
                     h::NAV_OUT_COL,
                 ),
                 (
                     crate::icons::COLLECTION,
-                    "Output collection",
+                    field_spec!(NavigateSelect, "outputcollection").label,
                     &mut data.outputs.output_collection,
                     h::NAV_OUT_COLLECTION,
                 ),

@@ -5,8 +5,8 @@ mod model;
 mod tree;
 
 pub use fields::{
-    FieldKind, FieldMut, FieldRef, FieldSpec, FieldValue, Fields, RowList, Show, Visit, WireEnum,
-    ACTION_COMMON_FIELDS, MACRO_FIELDS,
+    find_field, FieldKind, FieldMut, FieldRef, FieldSpec, FieldValue, Fields, RowList, Show, Visit,
+    WireEnum, ACTION_COMMON_FIELDS, MACRO_FIELDS,
 };
 pub use model::*;
 pub use tree::{InsertSlot, TreeError, TreeNodeRef};

@@ -208,8 +208,8 @@ crate::string_enum! {
     #[derive(Default)]
     pub enum MatchMode {
         #[default]
-        All = "all",
-        Any = "any",
+        All = "all" => "All clauses",
+        Any = "any" => "Any clause",
     }
 }
 

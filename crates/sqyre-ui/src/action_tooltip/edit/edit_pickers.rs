@@ -15,12 +15,12 @@ use sqyre_validate::EntryValidation;
 pub(super) fn picker_display_row(
     ui: &mut egui::Ui,
     icon: &str,
-    label: &str,
+    field: &sqyre_domain::FieldSpec,
     help_text: &str,
     display: &str,
 ) -> bool {
     let mut clicked = false;
-    let tip = format!("Pick {label}…");
+    let tip = format!("Pick {}…", field.label);
     crate::layout::pair_leading(
         ui,
         |ui| {
@@ -67,7 +67,7 @@ pub(super) fn point_picker_row(
         ui,
         CoordRow {
             icon: crate::icons::POINT,
-            label: "Point",
+            field: sqyre_domain::field_spec!(Move, "point"),
             help: h::MOVE_POINT,
             kind: CoordKind::Point,
         },
@@ -79,6 +79,7 @@ pub(super) fn point_picker_row(
 
 pub(super) fn search_area_picker_row(
     ui: &mut egui::Ui,
+    field: &'static sqyre_domain::FieldSpec,
     paint: &mut CatalogPaint<'_>,
     area: &mut CoordinateRef,
     picker: &mut ActivePicker,
@@ -87,7 +88,7 @@ pub(super) fn search_area_picker_row(
         ui,
         CoordRow {
             icon: crate::icons::SEARCH_AREA,
-            label: "Search area",
+            field,
             help: h::SEARCH_AREA,
             kind: CoordKind::SearchArea,
         },
@@ -107,7 +108,7 @@ pub(super) fn cells_picker_row(
         ui,
         CoordRow {
             icon: crate::icons::COLLECTION,
-            label: "Cells",
+            field: sqyre_domain::field_spec!(ForEachCell, "cells"),
             help: h::FOREACH_CELLS,
             kind: CoordKind::SearchArea,
         },
@@ -121,7 +122,7 @@ pub(super) fn cells_picker_row(
 #[derive(Clone, Copy)]
 pub(super) struct CoordRow {
     pub icon: &'static str,
-    pub label: &'static str,
+    pub field: &'static sqyre_domain::FieldSpec,
     pub help: &'static str,
     pub kind: CoordKind,
 }
@@ -135,7 +136,7 @@ pub(super) fn coord_picker_row(
 ) {
     let CoordRow {
         icon,
-        label,
+        field,
         help: help_text,
         kind,
     } = row;
@@ -152,7 +153,7 @@ pub(super) fn coord_picker_row(
     } else {
         ui.visuals().text_color()
     };
-    let pick_tip = format!("Pick {label}…");
+    let pick_tip = format!("Pick {}…", field.label);
     pickers::coord_ref_field(
         ui,
         catalog,

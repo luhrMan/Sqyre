@@ -5,6 +5,8 @@ mod edit_detect;
 mod edit_fields;
 mod edit_navigate;
 mod edit_pickers;
+#[cfg(test)]
+mod every_type_test;
 
 use self::edit_fields::{
     assignments_editor, chord_hotkey_field, prompt_questions_editor, scalar_field, var_ref_field,
@@ -18,12 +20,13 @@ use crate::layout::{card, wrapped_card};
 use crate::layout::{wrap_unit, wrapped_row};
 use crate::paint_ctx::{EditFieldsCtx, RecordBridges};
 use crate::pickers::{self, ActivePicker};
-use crate::widgets::{combo_enum, drag_field, text_field, W_TEXT, W_VAR};
+use crate::widgets::{bounded_field, combo_enum, text_field, W_TEXT, W_VAR};
 use crate::widgets::{FieldLabel, TextWidth};
 use crate::{help, help as h};
 use egui;
+use sqyre_domain::field_spec;
 use sqyre_domain::CoordKind;
-use sqyre_domain::{Action, ActionKind, Bounded, ItemSortBy, ItemSortThen};
+use sqyre_domain::{Action, ActionKind, ItemSortBy, ItemSortThen};
 use sqyre_persist::CatalogView;
 
 /// Why a tooltip-edit draft cannot be applied to live.
@@ -94,7 +97,11 @@ pub(crate) fn paint_edit_fields(
             wrapped_card(ui, |ui| {
                 combo_enum(
                     ui,
-                    FieldLabel::new(egui_phosphor::regular::TIMER, "Mode", h::WAIT_TIMING),
+                    FieldLabel::of(
+                        egui_phosphor::regular::TIMER,
+                        field_spec!(Wait, "waitmode"),
+                        h::WAIT_TIMING,
+                    ),
                     mode,
                     sqyre_domain::WaitMode::ALL,
                     sqyre_domain::WaitMode::label,
@@ -106,7 +113,7 @@ pub(crate) fn paint_edit_fields(
                         scalar_field(
                             ui,
                             egui_phosphor::regular::TIMER,
-                            "Time (ms)",
+                            field_spec!(Wait, "time"),
                             h::WAIT_TIME,
                             time,
                             vars,
@@ -118,7 +125,7 @@ pub(crate) fn paint_edit_fields(
                         var_ref_field(
                             ui,
                             egui_phosphor::regular::CHAT_TEXT,
-                            "Message",
+                            field_spec!(Wait, "message"),
                             message,
                             h::WAIT_CONTINUE_MESSAGE,
                             W_TEXT,
@@ -129,7 +136,7 @@ pub(crate) fn paint_edit_fields(
                         chord_hotkey_field(
                             ui,
                             egui_phosphor::regular::KEYBOARD,
-                            "Continue keys",
+                            field_spec!(Wait, "continuekey"),
                             h::WAIT_CONTINUE_KEYS,
                             continue_key,
                             !chord_record.is_open(),
@@ -143,8 +150,11 @@ pub(crate) fn paint_edit_fields(
                     });
                     wrapped_card(ui, |ui| {
                         ui.add(
-                            crate::widgets::Checkbox::new(pass_through, "Pass through")
-                                .tip(h::WAIT_PASS_THROUGH),
+                            crate::widgets::Checkbox::new(
+                                pass_through,
+                                field_spec!(Wait, "passthrough").label,
+                            )
+                            .tip(h::WAIT_PASS_THROUGH),
                         );
                     });
                 }
@@ -168,7 +178,7 @@ pub(crate) fn paint_edit_fields(
             wrapped_card(ui, |ui| {
                 combo_enum(
                     ui,
-                    FieldLabel::new(egui_phosphor::regular::KEY, "Key", h::KEY),
+                    FieldLabel::of(egui_phosphor::regular::KEY, field_spec!(Key, "key"), h::KEY),
                     key,
                     sqyre_domain::Key::ALL,
                     sqyre_domain::Key::as_str,
@@ -197,17 +207,19 @@ pub(crate) fn paint_edit_fields(
                 var_ref_field(
                     ui,
                     egui_phosphor::regular::KEYBOARD,
-                    "Text",
+                    field_spec!(Type, "text"),
                     text,
                     h::TYPE_TEXT,
                     W_VAR,
                     vars,
                 );
-                drag_field(
+                bounded_field(
                     ui,
-                    FieldLabel::new(egui_phosphor::regular::TIMER, "Delay ms", h::TYPE_DELAY),
+                    egui_phosphor::regular::TIMER,
+                    field_spec!(bounded Type, "delayms"),
+                    h::TYPE_DELAY,
                     delay_ms,
-                    |d| d.speed(1).range(Bounded::TYPE_DELAY.range::<i32>()),
+                    |d| d.speed(1),
                 );
             });
         }
@@ -223,39 +235,36 @@ pub(crate) fn paint_edit_fields(
                 paint_coord_preview(ui, paint.catalog, paint.previews, point, CoordKind::Point);
             });
             wrapped_card(ui, |ui| {
-                ui.add(crate::widgets::Checkbox::new(smooth, "Smooth").tip(h::MOVE_SMOOTH));
+                ui.add(
+                    crate::widgets::Checkbox::new(smooth, field_spec!(Move, "smooth").label)
+                        .tip(h::MOVE_SMOOTH),
+                );
             });
             tip_advanced(ui, |ui| {
                 wrapped_card(ui, |ui| {
-                    drag_field(
+                    bounded_field(
                         ui,
-                        FieldLabel::new(
-                            egui_phosphor::regular::TIMER,
-                            "Smooth low",
-                            h::MOVE_SMOOTH_LOW,
-                        ),
+                        egui_phosphor::regular::TIMER,
+                        field_spec!(bounded Move, "smoothlow"),
+                        h::MOVE_SMOOTH_LOW,
                         smooth_low,
-                        |d| d.speed(0.01).range(Bounded::SMOOTH_LOW.range::<f64>()),
+                        |d| d.speed(0.01),
                     );
-                    drag_field(
+                    bounded_field(
                         ui,
-                        FieldLabel::new(
-                            egui_phosphor::regular::TIMER,
-                            "Smooth high",
-                            h::MOVE_SMOOTH_HIGH,
-                        ),
+                        egui_phosphor::regular::TIMER,
+                        field_spec!(bounded Move, "smoothhigh"),
+                        h::MOVE_SMOOTH_HIGH,
                         smooth_high,
-                        |d| d.speed(0.01).range(Bounded::SMOOTH_HIGH.range::<f64>()),
+                        |d| d.speed(0.01),
                     );
-                    drag_field(
+                    bounded_field(
                         ui,
-                        FieldLabel::new(
-                            egui_phosphor::regular::TIMER,
-                            "Smooth delay ms",
-                            h::MOVE_SMOOTH_DELAY,
-                        ),
+                        egui_phosphor::regular::TIMER,
+                        field_spec!(bounded Move, "smoothdelayms"),
+                        h::MOVE_SMOOTH_DELAY,
                         smooth_delay_ms,
-                        |d| d.speed(1).range(Bounded::SMOOTH_DELAY.range::<i32>()),
+                        |d| d.speed(1),
                     );
                 });
             });
@@ -267,8 +276,11 @@ pub(crate) fn paint_edit_fields(
         } => {
             wrapped_card(ui, |ui| {
                 ui.add(
-                    crate::widgets::Checkbox::new(previous, "Previous window")
-                        .tip(h::FOCUS_PREVIOUS),
+                    crate::widgets::Checkbox::new(
+                        previous,
+                        field_spec!(FocusWindow, "previous").label,
+                    )
+                    .tip(h::FOCUS_PREVIOUS),
                 );
             });
             // Stack vertically; path wraps so long executables stay inside the tip.
@@ -276,7 +288,11 @@ pub(crate) fn paint_edit_fields(
                 card(ui, |ui| {
                     crate::widgets::text_field(
                         ui,
-                        FieldLabel::new(crate::icons::WINDOW, "Window title", h::FOCUS_TITLE),
+                        FieldLabel::of(
+                            crate::icons::WINDOW,
+                            field_spec!(FocusWindow, "windowtitle"),
+                            h::FOCUS_TITLE,
+                        ),
                         window_title,
                         TextWidth::Fill,
                     );
@@ -326,7 +342,7 @@ pub(crate) fn paint_edit_fields(
                 if picker_display_row(
                     ui,
                     crate::icons::MACRO,
-                    "Macro",
+                    field_spec!(RunMacro, "macroname"),
                     h::RUN_MACRO,
                     macro_name.as_str(),
                 ) {
@@ -343,7 +359,7 @@ pub(crate) fn paint_edit_fields(
                 var_ref_field(
                     ui,
                     egui_phosphor::regular::CHAT_TEXT,
-                    "Message",
+                    field_spec!(Prompt, "message"),
                     message,
                     h::PROMPT_MESSAGE,
                     W_TEXT,
@@ -369,7 +385,7 @@ pub(crate) fn paint_edit_fields(
                 crate::vars::pills::var_name_text_edit(
                     ui,
                     egui_phosphor::regular::BRACKETS_CURLY,
-                    "Variable",
+                    field_spec!(SaveVariable, "variablename").label,
                     variable_name,
                     theme,
                     W_VAR,
@@ -378,7 +394,7 @@ pub(crate) fn paint_edit_fields(
                 var_ref_field(
                     ui,
                     egui_phosphor::regular::FOLDER,
-                    "Destination",
+                    field_spec!(SaveVariable, "destination"),
                     destination,
                     h::SAVE_DEST,
                     W_VAR,
@@ -386,10 +402,19 @@ pub(crate) fn paint_edit_fields(
                 );
             });
             wrapped_card(ui, |ui| {
-                ui.add(crate::widgets::Checkbox::new(append, "Append").tip(h::SAVE_APPEND));
                 ui.add(
-                    crate::widgets::Checkbox::new(append_newline, "Append newline")
-                        .tip(h::SAVE_NEWLINE),
+                    crate::widgets::Checkbox::new(
+                        append,
+                        field_spec!(SaveVariable, "append").label,
+                    )
+                    .tip(h::SAVE_APPEND),
+                );
+                ui.add(
+                    crate::widgets::Checkbox::new(
+                        append_newline,
+                        field_spec!(SaveVariable, "appendnewline").label,
+                    )
+                    .tip(h::SAVE_NEWLINE),
                 );
             });
         }
@@ -428,7 +453,11 @@ pub(crate) fn paint_edit_fields(
             wrapped_card(ui, |ui| {
                 text_field(
                     ui,
-                    FieldLabel::new(egui_phosphor::regular::TEXT_T, "Name", h::NAME),
+                    FieldLabel::of(
+                        egui_phosphor::regular::TEXT_T,
+                        field_spec!(ForEachCell, "name"),
+                        h::NAME,
+                    ),
                     name,
                     TextWidth::Standard,
                 );
@@ -472,12 +501,16 @@ pub(crate) fn paint_edit_fields(
             wrapped_card(ui, |ui| {
                 text_field(
                     ui,
-                    FieldLabel::new(egui_phosphor::regular::TEXT_T, "Name", h::NAME),
+                    FieldLabel::of(
+                        egui_phosphor::regular::TEXT_T,
+                        field_spec!(NavigateKey, "name"),
+                        h::NAME,
+                    ),
                     name,
                     TextWidth::Standard,
                 );
                 ui.add(
-                    crate::widgets::Checkbox::new(exit, "Exit Navigate Select after branch")
+                    crate::widgets::Checkbox::new(exit, field_spec!(NavigateKey, "exit").label)
                         .tip(h::NAV_KEY_EXIT),
                 );
             });
@@ -486,7 +519,7 @@ pub(crate) fn paint_edit_fields(
                 chord_hotkey_field(
                     ui,
                     egui_phosphor::regular::KEYBOARD,
-                    "Chord",
+                    field_spec!(NavigateKey, "chord"),
                     h::NAV_KEY_CHORD,
                     chord,
                     record_enabled,
@@ -532,9 +565,9 @@ fn targets_editor(
         }
         combo_enum(
             ui,
-            FieldLabel::new(
+            FieldLabel::of(
                 egui_phosphor::regular::SORT_ASCENDING,
-                "Sort by",
+                field_spec!(ImageSearch, "sortby"),
                 h::IS_SEARCH_SORTING,
             ),
             sort_by,
@@ -544,9 +577,9 @@ fn targets_editor(
         if *sort_by != ItemSortBy::Manual {
             combo_enum(
                 ui,
-                FieldLabel::new(
+                FieldLabel::of(
                     egui_phosphor::regular::ARROWS_DOWN_UP,
-                    "Then",
+                    field_spec!(ImageSearch, "sortthen"),
                     h::IS_SORT_THEN,
                 ),
                 sort_then,
@@ -562,7 +595,7 @@ fn targets_editor(
             .ctx()
             .data(|d| d.get_temp::<String>(draft_id))
             .unwrap_or_default();
-        crate::layout::Section::sub("Tag priority")
+        crate::layout::Section::sub(field_spec!(ImageSearch, "tagpriority").label)
             .tip(h::IS_TAG_PRIORITY)
             .header(ui);
         let program_icons = icons.program_name_icons(ui.ctx(), catalog);

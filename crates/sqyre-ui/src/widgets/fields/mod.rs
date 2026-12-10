@@ -10,8 +10,8 @@ mod tests;
 pub(crate) use combo::{combo_enum, combo_str, show_combo_ui, ComboUiOpts};
 pub(crate) use searchable::{labeled_searchable_combo, SearchableComboOpts};
 pub(crate) use text::{
-    drag_field, name_edit_width, num_text_field, refocus_search, search_row, text_field,
-    NumFieldOpts, SearchFieldOpts, SearchTrailing, W_TEXT, W_VAR,
+    bounded_field, drag_field, name_edit_width, num_text_field, refocus_search, search_row,
+    text_field, NumFieldOpts, SearchFieldOpts, SearchTrailing, W_TEXT, W_VAR,
 };
 
 /// Leading icon, label, and hover tip of a labeled field.
@@ -25,6 +25,15 @@ pub(crate) struct FieldLabel<'a> {
 impl<'a> FieldLabel<'a> {
     pub(crate) const fn new(icon: &'a str, label: &'a str, help: &'a str) -> Self {
         Self { icon, label, help }
+    }
+
+    /// Labeled as `field`'s spec labels it.
+    pub(crate) const fn of(
+        icon: &'a str,
+        field: &'a sqyre_domain::FieldSpec,
+        help: &'a str,
+    ) -> Self {
+        Self::new(icon, field.label, help)
     }
 }
 

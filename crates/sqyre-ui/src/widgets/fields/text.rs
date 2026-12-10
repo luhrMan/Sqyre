@@ -369,6 +369,25 @@ fn search_edit(
     resp
 }
 
+/// A ranged field (`field_spec!(bounded …)`): labeled by its spec, kept in
+/// the spec's range, and stepped within it.
+pub(crate) fn bounded_field<Num>(
+    ui: &mut egui::Ui,
+    icon: &str,
+    field: &sqyre_domain::FieldSpec,
+    help: &str,
+    value: &mut Num,
+    configure: impl Fn(NumEntry<'_, Num>) -> NumEntry<'_, Num>,
+) where
+    Num: egui::emath::Numeric + sqyre_domain::BoundedNum,
+{
+    let range = field.bounded();
+    *value = range.clamp(*value);
+    drag_field(ui, super::FieldLabel::of(icon, field, help), value, |d| {
+        configure(d.range(range.range::<Num>()))
+    });
+}
+
 /// Labeled numeric entry (no `.prefix`); configure speed/range/etc via `configure`.
 pub(crate) fn drag_field<Num: egui::emath::Numeric>(
     ui: &mut egui::Ui,

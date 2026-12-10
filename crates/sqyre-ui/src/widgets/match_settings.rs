@@ -2,9 +2,9 @@
 
 use crate::help as h;
 use crate::widgets::FieldLabel;
-use crate::widgets::{combo_enum, drag_field, NumEntry};
+use crate::widgets::{bounded_field, combo_enum};
 use egui;
-use sqyre_domain::{Bounded, MatchMethod, PlaneFlip};
+use sqyre_domain::{field_spec, MatchMethod, PlaneFlip};
 
 fn tolerance_help(method: MatchMethod) -> &'static str {
     if method == MatchMethod::SqdiffNormed {
@@ -12,28 +12,6 @@ fn tolerance_help(method: MatchMethod) -> &'static str {
     } else {
         h::IS_TOLERANCE
     }
-}
-
-pub(crate) fn configure_match_blur_drag<Num: egui::emath::Numeric>(
-    d: NumEntry<'_, Num>,
-) -> NumEntry<'_, Num> {
-    d.speed(1).range(Bounded::BLUR.range::<i32>())
-}
-
-pub(crate) fn configure_match_scale_drag<Num: egui::emath::Numeric>(
-    d: NumEntry<'_, Num>,
-) -> NumEntry<'_, Num> {
-    d.speed(1)
-        .range(Bounded::MATCH_SCALE_PERCENT.range::<i32>())
-        .suffix("%")
-}
-
-pub(crate) fn configure_match_tolerance_drag<Num: egui::emath::Numeric>(
-    d: NumEntry<'_, Num>,
-) -> NumEntry<'_, Num> {
-    d.speed(0.01)
-        .range(Bounded::MATCH_TOLERANCE.range::<f64>())
-        .max_decimals(3)
 }
 
 /// Tolerance + blur + match scale (+ optional method combo).
@@ -45,32 +23,30 @@ pub(crate) fn paint_match_settings(
     match_method: &mut MatchMethod,
     show_method: bool,
 ) {
-    *blur = Bounded::BLUR.clamp(*blur);
-    *match_scale_percent = Bounded::MATCH_SCALE_PERCENT.clamp(*match_scale_percent);
-    *tolerance = Bounded::MATCH_TOLERANCE.clamp(*tolerance);
-
     let tol_help = tolerance_help(*match_method);
-    drag_field(
+    bounded_field(
         ui,
-        FieldLabel::new(egui_phosphor::regular::FADERS, "Tolerance", tol_help),
+        egui_phosphor::regular::FADERS,
+        field_spec!(bounded ImageSearch, "tolerance"),
+        tol_help,
         tolerance,
-        configure_match_tolerance_drag,
+        |d| d.speed(0.01).max_decimals(3),
     );
-    drag_field(
+    bounded_field(
         ui,
-        FieldLabel::new(egui_phosphor::regular::DROP, "Blur", h::IS_BLUR),
+        egui_phosphor::regular::DROP,
+        field_spec!(bounded ImageSearch, "blur"),
+        h::IS_BLUR,
         blur,
-        configure_match_blur_drag,
+        |d| d.speed(1),
     );
-    drag_field(
+    bounded_field(
         ui,
-        FieldLabel::new(
-            egui_phosphor::regular::ARROWS_IN_SIMPLE,
-            "Match scale",
-            h::IS_MATCH_SCALE,
-        ),
+        egui_phosphor::regular::ARROWS_IN_SIMPLE,
+        field_spec!(bounded ImageSearch, "matchscalepercent"),
+        h::IS_MATCH_SCALE,
         match_scale_percent,
-        configure_match_scale_drag,
+        |d| d.speed(1).suffix("%"),
     );
     if show_method {
         paint_match_method(ui, match_method);
@@ -105,7 +81,11 @@ pub(crate) fn paint_match_settings_advanced(
 pub(crate) fn paint_match_method(ui: &mut egui::Ui, match_method: &mut MatchMethod) {
     combo_enum(
         ui,
-        FieldLabel::new(egui_phosphor::regular::FUNCTION, "Method", h::IS_METHOD),
+        FieldLabel::of(
+            egui_phosphor::regular::FUNCTION,
+            field_spec!(ImageSearch, "matchmethod"),
+            h::IS_METHOD,
+        ),
         match_method,
         &MatchMethod::UI_ORDER,
         MatchMethod::label,
@@ -116,9 +96,9 @@ pub(crate) fn paint_match_method(ui: &mut egui::Ui, match_method: &mut MatchMeth
 pub(crate) fn paint_plane_flip(ui: &mut egui::Ui, plane_flip: &mut PlaneFlip) {
     combo_enum(
         ui,
-        FieldLabel::new(
+        FieldLabel::of(
             egui_phosphor::regular::ARROWS_LEFT_RIGHT,
-            "Plane flip",
+            field_spec!(ImageSearch, "planeflip"),
             h::IS_PLANE_FLIP,
         ),
         plane_flip,

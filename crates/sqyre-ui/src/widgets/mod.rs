@@ -36,11 +36,10 @@ pub use controls::{status_icon, Severity};
 pub use empty_state::{empty_state, EmptyCta, EmptyStateAction};
 pub(crate) use empty_state::{list_vacancy, list_vacancy_copy};
 pub(crate) use fields::{
-    combo_enum, combo_str, drag_field, labeled_searchable_combo, name_edit_width, num_text_field,
-    refocus_search, search_row, show_combo_ui, text_field, ComboUiOpts, FieldLabel, NumFieldOpts,
-    SearchFieldOpts, SearchTrailing, SearchableComboOpts, W_TEXT, W_VAR,
+    bounded_field, combo_enum, combo_str, drag_field, labeled_searchable_combo, name_edit_width,
+    num_text_field, refocus_search, search_row, show_combo_ui, text_field, ComboUiOpts, FieldLabel,
+    NumFieldOpts, SearchFieldOpts, SearchTrailing, SearchableComboOpts, W_TEXT, W_VAR,
 };
-pub(crate) use match_settings::configure_match_blur_drag;
 pub(crate) use num_entry::{num_entry, NumEntry};
 pub(crate) use popups::{
     button_parent_popup, button_popup, pinned_tip, suggestion_list_popup, suggestion_popup,

@@ -8,14 +8,15 @@ use crate::pickers::{options, ActivePicker};
 use crate::vars::num_or_var::{num_or_var_field, NumOrVarOpts};
 use crate::vars::pills::VarFieldOpts;
 use crate::vars::VarTheme;
-use crate::widgets::{combo_enum, combo_str, drag_field, text_field, W_TEXT, W_VAR};
+use crate::widgets::{bounded_field, combo_enum, combo_str, text_field, W_TEXT, W_VAR};
 use crate::widgets::{FieldLabel, TextWidth};
 use crate::{help, help as h};
 use egui;
 use sqyre_domain::CoordKind;
+use sqyre_domain::{field_spec, FieldSpec};
 use sqyre_domain::{
-    Bounded, ConditionBlock, ConditionClause, CoordinateOutputs, CoordinateRef, DetectionBranch,
-    ListColumn, MatchGrouping, MatchMode, MatchOrder, RepeatMode, ScalarValue, VariableAssignment,
+    ConditionBlock, ConditionClause, CoordinateOutputs, CoordinateRef, DetectionBranch, ListColumn,
+    MatchGrouping, MatchMode, MatchOrder, RepeatMode, ScalarValue, VariableAssignment,
     WaitTilFoundConfig,
 };
 use sqyre_validate::{
@@ -26,7 +27,7 @@ use sqyre_validate::{
 pub(super) fn scalar_field(
     ui: &mut egui::Ui,
     icon: &str,
-    label: &str,
+    field: &FieldSpec,
     help_text: &str,
     value: &mut ScalarValue,
     vars: VarScope<'_>,
@@ -37,7 +38,7 @@ pub(super) fn scalar_field(
     num_or_var_field(
         ui,
         icon,
-        label,
+        field.label,
         &mut text,
         NumOrVarOpts {
             width: W_VAR,
@@ -57,7 +58,7 @@ pub(super) fn scalar_field(
 pub(super) fn condition_operand_field(
     ui: &mut egui::Ui,
     icon: &str,
-    label: &str,
+    field: &FieldSpec,
     help_text: &str,
     value: &mut ScalarValue,
     vars: VarScope<'_>,
@@ -67,7 +68,7 @@ pub(super) fn condition_operand_field(
     let validation = validate_set_variable_value(&text, vars.active_macro);
     crate::vars::pills::validated_var_ref_edit(
         ui,
-        label,
+        field.label,
         &mut text,
         vars.theme,
         VarFieldOpts {
@@ -85,7 +86,7 @@ pub(super) fn condition_operand_field(
 pub(super) fn var_ref_field(
     ui: &mut egui::Ui,
     icon: &str,
-    label: &str,
+    field: &FieldSpec,
     value: &mut String,
     help_text: &str,
     desired_width: f32,
@@ -94,7 +95,7 @@ pub(super) fn var_ref_field(
     let validation = validate_variable_references(value, vars.active_macro);
     crate::vars::pills::validated_var_ref_edit(
         ui,
-        label,
+        field.label,
         value,
         vars.theme,
         VarFieldOpts {
@@ -110,7 +111,7 @@ pub(super) fn var_ref_field(
 pub(super) fn chord_hotkey_field(
     ui: &mut egui::Ui,
     icon: &str,
-    label: &str,
+    field: &FieldSpec,
     help_text: &str,
     chord: &mut Vec<sqyre_domain::Key>,
     record_enabled: bool,
@@ -152,7 +153,7 @@ pub(super) fn chord_hotkey_field(
     crate::layout::pair_slots(
         ui,
         Some(&mut |ui: &mut egui::Ui| {
-            help::label(ui, icon, label);
+            help::label(ui, icon, field.label);
         }),
         |ui| {
             help::tip(
@@ -181,7 +182,7 @@ pub(super) fn set_value_edit_text(value: &ScalarValue) -> String {
 pub(super) fn yaml_value_field(
     ui: &mut egui::Ui,
     icon: &str,
-    label: &str,
+    field: &FieldSpec,
     value: &mut ScalarValue,
     vars: VarScope<'_>,
 ) {
@@ -225,7 +226,7 @@ pub(super) fn yaml_value_field(
     let validation = validate_set_variable_value(&text, vars.active_macro);
     crate::vars::pills::validated_var_ref_multiline_edit(
         ui,
-        label,
+        field.label,
         &mut text,
         vars.theme,
         2,
@@ -267,20 +268,25 @@ pub(super) fn condition_editor(
     wrapped_card(ui, |ui| {
         text_field(
             ui,
-            FieldLabel::new(egui_phosphor::regular::TEXT_T, "Name", h::NAME),
+            FieldLabel::of(
+                egui_phosphor::regular::TEXT_T,
+                field_spec!(in ConditionBlock, "name"),
+                h::NAME,
+            ),
             &mut condition.name,
             TextWidth::Standard,
         );
-        let mut all = condition.match_mode != MatchMode::Any;
-        if ui
-            .add(
-                crate::widgets::Checkbox::new(&mut all, "Match all (uncheck = any)")
-                    .tip(h::MATCH_ALL),
-            )
-            .changed()
-        {
-            condition.match_mode = if all { MatchMode::All } else { MatchMode::Any };
-        }
+        combo_enum(
+            ui,
+            FieldLabel::of(
+                egui_phosphor::regular::CHECKS,
+                field_spec!(in ConditionBlock, "match"),
+                h::MATCH_ALL,
+            ),
+            &mut condition.match_mode,
+            MatchMode::ALL,
+            MatchMode::label,
+        );
         extra(ui);
     });
     card(ui, |ui| {
@@ -290,12 +296,13 @@ pub(super) fn condition_editor(
 
 pub(super) fn search_area_section(
     ui: &mut egui::Ui,
+    field: &'static FieldSpec,
     paint: &mut CatalogPaint<'_>,
     search_area: &mut CoordinateRef,
     picker: &mut ActivePicker,
 ) {
     card(ui, |ui| {
-        search_area_picker_row(ui, paint, search_area, picker);
+        search_area_picker_row(ui, field, paint, search_area, picker);
         paint_coord_preview(
             ui,
             paint.catalog,
@@ -336,11 +343,12 @@ const REPEAT_LOOP_MODES: [RepeatMode; 2] =
 
 pub(super) fn wait_editor_primary(ui: &mut egui::Ui, wait: &mut WaitTilFoundConfig) {
     let is_repeat = wait.uses_max_iterations();
-    pair_labeled(ui, egui_phosphor::regular::TIMER, "Wait mode", |ui| {
+    let mode_field = field_spec!(in WaitTilFoundConfig, "repeatmode");
+    pair_labeled(ui, egui_phosphor::regular::TIMER, mode_field.label, |ui| {
         let selected_plain = repeat_mode_plain(wait.repeat_mode);
         let response = crate::widgets::show_combo_ui(
             ui,
-            "Wait mode",
+            mode_field.label,
             selected_plain,
             crate::widgets::ComboUiOpts {
                 truncate: true,
@@ -386,31 +394,23 @@ pub(super) fn wait_editor_primary(ui: &mut egui::Ui, wait: &mut WaitTilFoundConf
     // Once → timing off; wait/repeat modes → timing.
     let timing_enabled = wait.uses_timing();
     ui.add_enabled_ui(timing_enabled, |ui| {
-        drag_field(
+        bounded_field(
             ui,
-            FieldLabel::new(
-                egui_phosphor::regular::CLOCK,
-                "Wait seconds",
-                h::WAIT_SECONDS,
-            ),
+            egui_phosphor::regular::CLOCK,
+            field_spec!(bounded in WaitTilFoundConfig, "waittilfoundseconds"),
+            h::WAIT_SECONDS,
             &mut wait.wait_til_found_seconds,
-            |d| {
-                d.speed(0.1)
-                    .range(Bounded::WAIT_SECONDS.range::<f64>())
-                    .max_decimals(3)
-            },
+            |d| d.speed(0.1).max_decimals(3),
         )
     });
     ui.add_enabled_ui(timing_enabled, |ui| {
-        drag_field(
+        bounded_field(
             ui,
-            FieldLabel::new(
-                egui_phosphor::regular::TIMER,
-                "Interval ms",
-                h::WAIT_INTERVAL,
-            ),
+            egui_phosphor::regular::TIMER,
+            field_spec!(bounded in WaitTilFoundConfig, "waittilfoundintervalms"),
+            h::WAIT_INTERVAL,
             &mut wait.wait_til_found_interval_ms,
-            |d| d.speed(1).range(Bounded::WAIT_INTERVAL.range::<i32>()),
+            |d| d.speed(1),
         )
     });
 }
@@ -464,15 +464,13 @@ pub(super) fn wait_editor_repeat_loop(ui: &mut egui::Ui, wait: &mut WaitTilFound
                     help::tip(response, h::WAIT_LOOP_MODE);
                 });
                 ui.add_enabled_ui(is_repeat, |ui| {
-                    drag_field(
+                    bounded_field(
                         ui,
-                        FieldLabel::new(
-                            egui_phosphor::regular::REPEAT,
-                            "Max iterations",
-                            h::WAIT_MAX_ITER,
-                        ),
+                        egui_phosphor::regular::REPEAT,
+                        field_spec!(bounded in WaitTilFoundConfig, "maxiterations"),
+                        h::WAIT_MAX_ITER,
                         &mut wait.max_iterations,
-                        |d| d.speed(1).range(Bounded::MAX_ITERATIONS.range::<i32>()),
+                        |d| d.speed(1),
                     )
                 });
             });
@@ -490,7 +488,7 @@ pub(super) fn coords_editor(
     crate::vars::pills::var_name_text_edit(
         ui,
         egui_phosphor::regular::ARROWS_HORIZONTAL,
-        "Output X",
+        field_spec!(in CoordinateOutputs, "outputxvariable").label,
         &mut coords.output_x_variable,
         theme,
         W_VAR,
@@ -499,7 +497,7 @@ pub(super) fn coords_editor(
     crate::vars::pills::var_name_text_edit(
         ui,
         egui_phosphor::regular::ARROWS_VERTICAL,
-        "Output Y",
+        field_spec!(in CoordinateOutputs, "outputyvariable").label,
         &mut coords.output_y_variable,
         theme,
         W_VAR,
@@ -510,9 +508,9 @@ pub(super) fn coords_editor(
 pub(super) fn order_editor(ui: &mut egui::Ui, order: &mut MatchOrder) {
     combo_enum(
         ui,
-        FieldLabel::new(
+        FieldLabel::of(
             egui_phosphor::regular::SQUARES_FOUR,
-            "Grouping",
+            field_spec!(in MatchOrder, "grouping"),
             h::ORDER_GROUPING,
         ),
         &mut order.grouping,
@@ -521,9 +519,9 @@ pub(super) fn order_editor(ui: &mut egui::Ui, order: &mut MatchOrder) {
     );
     combo_str(
         ui,
-        FieldLabel::new(
+        FieldLabel::of(
             egui_phosphor::regular::ARROWS_LEFT_RIGHT,
-            "Horizontal",
+            field_spec!(in MatchOrder, "horizontal"),
             h::ORDER_HORIZONTAL,
         ),
         &mut order.horizontal,
@@ -532,9 +530,9 @@ pub(super) fn order_editor(ui: &mut egui::Ui, order: &mut MatchOrder) {
     );
     combo_str(
         ui,
-        FieldLabel::new(
+        FieldLabel::of(
             egui_phosphor::regular::ARROWS_DOWN_UP,
-            "Vertical",
+            field_spec!(in MatchOrder, "vertical"),
             h::ORDER_VERTICAL,
         ),
         &mut order.vertical,
@@ -581,7 +579,8 @@ pub(super) fn clauses_editor(
     clauses: &mut Vec<ConditionClause>,
     vars: VarScope<'_>,
 ) {
-    if list_header(ui, "Clauses", clauses.len(), h::CLAUSE_ADD) {
+    let rows = field_spec!(in ConditionBlock, "clauses");
+    if list_header(ui, rows.label, clauses.len(), h::CLAUSE_ADD) {
         clauses.push(ConditionClause::default());
     }
     let mut remove: Option<usize> = None;
@@ -593,14 +592,18 @@ pub(super) fn clauses_editor(
                 condition_operand_field(
                     ui,
                     egui_phosphor::regular::FUNCTION,
-                    "L",
+                    field_spec!(in ConditionClause, "left"),
                     h::CLAUSE_LEFT,
                     &mut clause.left,
                     vars,
                 );
                 combo_enum(
                     ui,
-                    FieldLabel::new(egui_phosphor::regular::EQUALS, "op", h::CLAUSE_OP),
+                    FieldLabel::of(
+                        egui_phosphor::regular::EQUALS,
+                        field_spec!(in ConditionClause, "operator"),
+                        h::CLAUSE_OP,
+                    ),
                     &mut clause.operator,
                     sqyre_domain::ConditionOperator::ALL,
                     sqyre_domain::ConditionOperator::as_str,
@@ -608,7 +611,7 @@ pub(super) fn clauses_editor(
                 condition_operand_field(
                     ui,
                     egui_phosphor::regular::FUNCTION,
-                    "R",
+                    field_spec!(in ConditionClause, "right"),
                     h::CLAUSE_RIGHT,
                     &mut clause.right,
                     vars,
@@ -630,7 +633,8 @@ pub(super) fn list_columns_editor(
     sources: &mut Vec<ListColumn>,
     vars: VarScope<'_>,
 ) {
-    if list_header(ui, "Sources", sources.len(), h::FOREACH_ADD_SOURCE) {
+    let rows = field_spec!(ForEachRow, "sources");
+    if list_header(ui, rows.label, sources.len(), h::FOREACH_ADD_SOURCE) {
         sources.push(ListColumn::default());
     }
     let mut remove: Option<usize> = None;
@@ -641,7 +645,7 @@ pub(super) fn list_columns_editor(
                 var_ref_field(
                     ui,
                     egui_phosphor::regular::LIST_BULLETS,
-                    "Source",
+                    field_spec!(in ListColumn, "source"),
                     &mut col.source,
                     h::FOREACH_SOURCE,
                     W_TEXT,
@@ -650,19 +654,25 @@ pub(super) fn list_columns_editor(
                 crate::vars::pills::var_name_text_edit(
                     ui,
                     egui_phosphor::regular::BRACKETS_CURLY,
-                    "Output var",
+                    field_spec!(in ListColumn, "outputvar").label,
                     &mut col.output_var,
                     vars.theme,
                     W_VAR,
                     h::FOREACH_OUTPUT,
                 );
                 ui.add(
-                    crate::widgets::Checkbox::new(&mut col.is_file, "Is file")
-                        .tip(h::FOREACH_IS_FILE),
+                    crate::widgets::Checkbox::new(
+                        &mut col.is_file,
+                        field_spec!(in ListColumn, "isfile").label,
+                    )
+                    .tip(h::FOREACH_IS_FILE),
                 );
                 ui.add(
-                    crate::widgets::Checkbox::new(&mut col.skip_blank_lines, "Skip blank lines")
-                        .tip(h::FOREACH_SKIP_BLANK),
+                    crate::widgets::Checkbox::new(
+                        &mut col.skip_blank_lines,
+                        field_spec!(in ListColumn, "skipblanklines").label,
+                    )
+                    .tip(h::FOREACH_SKIP_BLANK),
                 );
             });
             if remove_row_menu(ui, &frame.response) {
@@ -681,7 +691,8 @@ pub(super) fn prompt_questions_editor(
     questions: &mut Vec<sqyre_domain::PromptQuestion>,
     theme: VarTheme<'_>,
 ) {
-    if list_header(ui, "Questions", questions.len(), h::PROMPT_ADD_QUESTION) {
+    let rows = field_spec!(Prompt, "questions");
+    if list_header(ui, rows.label, questions.len(), h::PROMPT_ADD_QUESTION) {
         questions.push(sqyre_domain::PromptQuestion::default());
     }
     let mut remove: Option<usize> = None;
@@ -692,14 +703,18 @@ pub(super) fn prompt_questions_editor(
             let frame = crate::layout::card_frame(ui).show(ui, |ui| {
                 crate::widgets::text_field(
                     ui,
-                    FieldLabel::new(egui_phosphor::regular::CHAT_TEXT, "Label", h::PROMPT_LABEL),
+                    FieldLabel::of(
+                        egui_phosphor::regular::CHAT_TEXT,
+                        field_spec!(in sqyre_domain::PromptQuestion, "label"),
+                        h::PROMPT_LABEL,
+                    ),
                     &mut q.label,
                     TextWidth::Standard,
                 );
                 crate::vars::pills::var_name_text_edit(
                     ui,
                     egui_phosphor::regular::BRACKETS_CURLY,
-                    "Variable",
+                    field_spec!(in sqyre_domain::PromptQuestion, "variablename").label,
                     &mut q.variable_name,
                     theme,
                     W_VAR,
@@ -707,7 +722,11 @@ pub(super) fn prompt_questions_editor(
                 );
                 combo_enum(
                     ui,
-                    FieldLabel::new(egui_phosphor::regular::CUBE, "Ask for", h::PROMPT_KIND),
+                    FieldLabel::of(
+                        egui_phosphor::regular::CUBE,
+                        field_spec!(in sqyre_domain::PromptQuestion, "kind"),
+                        h::PROMPT_KIND,
+                    ),
                     &mut q.kind,
                     sqyre_domain::PromptQuestionKind::ALL,
                     sqyre_domain::PromptQuestionKind::label,
@@ -732,7 +751,8 @@ pub(super) fn assignments_editor(
     assignments: &mut Vec<VariableAssignment>,
     vars: VarScope<'_>,
 ) {
-    if list_header(ui, "Assignments", assignments.len(), h::SET_ADD_ASSIGNMENT) {
+    let rows = field_spec!(SetVariable, "assignments");
+    if list_header(ui, rows.label, assignments.len(), h::SET_ADD_ASSIGNMENT) {
         assignments.push(VariableAssignment::default());
     }
     let mut remove: Option<usize> = None;
@@ -744,7 +764,7 @@ pub(super) fn assignments_editor(
                 crate::vars::pills::var_name_text_edit(
                     ui,
                     egui_phosphor::regular::BRACKETS_CURLY,
-                    "Variable",
+                    field_spec!(in VariableAssignment, "variablename").label,
                     &mut a.variable_name,
                     vars.theme,
                     W_VAR,
@@ -753,7 +773,7 @@ pub(super) fn assignments_editor(
                 yaml_value_field(
                     ui,
                     egui_phosphor::regular::FUNCTION,
-                    "Value (text, {ref}, or expression)",
+                    field_spec!(in VariableAssignment, "value"),
                     &mut a.value,
                     vars,
                 );
@@ -790,7 +810,7 @@ mod tests {
                 chord_hotkey_field(
                     ui,
                     egui_phosphor::regular::KEYBOARD,
-                    "Chord",
+                    field_spec!(NavigateKey, "chord"),
                     "help",
                     &mut s.chord,
                     true,

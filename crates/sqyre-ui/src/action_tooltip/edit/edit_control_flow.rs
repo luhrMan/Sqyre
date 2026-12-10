@@ -5,9 +5,10 @@ use crate::help as h;
 use crate::layout::{card, wrapped_card};
 use crate::paint_ctx::VarScope;
 use crate::pickers::options;
-use crate::widgets::{combo_str, drag_field, text_field};
+use crate::widgets::{bounded_field, combo_str, text_field};
 use crate::widgets::{FieldLabel, TextWidth};
 use egui;
+use sqyre_domain::field_spec;
 use sqyre_domain::{ConditionBlock, ListColumn, LoopJumpMode, ScalarValue};
 
 pub(super) fn paint_loop_jump(ui: &mut egui::Ui, mode: &mut LoopJumpMode) {
@@ -15,9 +16,9 @@ pub(super) fn paint_loop_jump(ui: &mut egui::Ui, mode: &mut LoopJumpMode) {
         let mut mode_s = mode.as_str().to_string();
         combo_str(
             ui,
-            FieldLabel::new(
+            FieldLabel::of(
                 egui_phosphor::regular::ARROWS_DOWN_UP,
-                "Mode",
+                field_spec!(LoopJump, "mode"),
                 h::LOOP_JUMP_MODE,
             ),
             &mut mode_s,
@@ -40,14 +41,18 @@ pub(super) fn paint_loop(
         scalar_field(
             ui,
             egui_phosphor::regular::REPEAT,
-            "Count",
+            field_spec!(Loop, "count"),
             h::LOOP_COUNT,
             count,
             vars,
         );
         text_field(
             ui,
-            FieldLabel::new(egui_phosphor::regular::TEXT_T, "Name", h::NAME),
+            FieldLabel::of(
+                egui_phosphor::regular::TEXT_T,
+                field_spec!(Loop, "name"),
+                h::NAME,
+            ),
             name,
             TextWidth::Standard,
         );
@@ -61,18 +66,13 @@ pub(super) fn paint_while(
     vars: VarScope<'_>,
 ) {
     condition_editor(ui, condition, vars, |ui| {
-        drag_field(
+        bounded_field(
             ui,
-            FieldLabel::new(
-                egui_phosphor::regular::REPEAT,
-                "Max iterations",
-                h::MAX_ITERATIONS,
-            ),
+            egui_phosphor::regular::REPEAT,
+            field_spec!(bounded While, "maxiterations"),
+            h::MAX_ITERATIONS,
             max_iterations,
-            |d| {
-                d.speed(1)
-                    .range(sqyre_domain::Bounded::MAX_ITERATIONS.range::<i32>())
-            },
+            |d| d.speed(1),
         );
     });
 }
@@ -110,14 +110,18 @@ pub(super) fn paint_foreach_row(
     wrapped_card(ui, |ui| {
         text_field(
             ui,
-            FieldLabel::new(egui_phosphor::regular::TEXT_T, "Name", h::NAME),
+            FieldLabel::of(
+                egui_phosphor::regular::TEXT_T,
+                field_spec!(ForEachRow, "name"),
+                h::NAME,
+            ),
             name,
             TextWidth::Standard,
         );
         scalar_field(
             ui,
             egui_phosphor::regular::ARROW_UP,
-            "Start row",
+            field_spec!(ForEachRow, "startrow"),
             h::FOREACH_START,
             start_row,
             vars,
@@ -125,7 +129,7 @@ pub(super) fn paint_foreach_row(
         scalar_field(
             ui,
             egui_phosphor::regular::ARROW_DOWN,
-            "End row",
+            field_spec!(ForEachRow, "endrow"),
             h::FOREACH_END,
             end_row,
             vars,

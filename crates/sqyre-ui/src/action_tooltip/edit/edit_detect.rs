@@ -16,13 +16,12 @@ use crate::layout::{card, wrapped_card};
 use crate::paint_ctx::{CatalogPaint, VarScope};
 use crate::pickers::ActivePicker;
 use crate::vars::VarTheme;
-use crate::widgets::{
-    combo_enum, configure_match_blur_drag, drag_field, match_settings, text_field, W_VAR,
-};
+use crate::widgets::{bounded_field, combo_enum, match_settings, text_field, W_VAR};
 use crate::widgets::{FieldLabel, TextWidth};
 use egui;
+use sqyre_domain::field_spec;
 use sqyre_domain::{
-    parse_hex_color, Bounded, CoordinateRef, DetectionBranch, FindPixelData, ImageSearchData,
+    parse_hex_color, CoordinateRef, DetectionBranch, FieldSpec, FindPixelData, ImageSearchData,
     MatchMethod, OcrData, OcrMatchMode,
 };
 use sqyre_hotkeys::ScreenClickBridge;
@@ -32,18 +31,20 @@ fn detection_primary_header(
     ui: &mut egui::Ui,
     paint: &mut CatalogPaint<'_>,
     picker: &mut ActivePicker,
-    name: &mut String,
-    search_area: &mut CoordinateRef,
+    name: (&'static FieldSpec, &mut String),
+    search_area: (&'static FieldSpec, &mut CoordinateRef),
 ) {
+    let (name_field, name) = name;
+    let (area_field, search_area) = search_area;
     wrapped_card(ui, |ui| {
         text_field(
             ui,
-            FieldLabel::new(egui_phosphor::regular::TEXT_T, "Name", h::NAME),
+            FieldLabel::of(egui_phosphor::regular::TEXT_T, name_field, h::NAME),
             name,
             TextWidth::Standard,
         );
     });
-    search_area_section(ui, paint, search_area, picker);
+    search_area_section(ui, area_field, paint, search_area, picker);
 }
 
 /// Output coords + wait/order — common path for detection actions (always visible).
@@ -84,6 +85,8 @@ pub(super) fn paint_image_search_fields(
         tag_priority,
         detection,
     } = data;
+    let name = (field_spec!(ImageSearch, "name"), name);
+    let search_area = (field_spec!(ImageSearch, "searcharea"), search_area);
     detection_primary_header(ui, paint, picker, name, search_area);
     card(ui, |ui| {
         targets_editor(
@@ -141,12 +144,14 @@ pub(super) fn paint_ocr_fields(
         threshold_invert,
         detection,
     } = data;
+    let name = (field_spec!(Ocr, "name"), name);
+    let search_area = (field_spec!(Ocr, "searcharea"), search_area);
     detection_primary_header(ui, paint, picker, name, search_area);
     wrapped_card(ui, |ui| {
         crate::vars::pills::var_name_text_edit(
             ui,
             egui_phosphor::regular::BRACKETS_CURLY,
-            "Output variable",
+            field_spec!(Ocr, "outputvariable").label,
             output_variable,
             vars.theme,
             W_VAR,
@@ -155,7 +160,7 @@ pub(super) fn paint_ocr_fields(
         var_ref_field(
             ui,
             egui_phosphor::regular::TEXT_T,
-            "Target",
+            field_spec!(Ocr, "target"),
             target,
             h::OCR_TARGET,
             W_VAR,
@@ -163,54 +168,66 @@ pub(super) fn paint_ocr_fields(
         );
         combo_enum(
             ui,
-            FieldLabel::new(egui_phosphor::regular::EQUALS, "Match", h::OCR_MATCH),
+            FieldLabel::of(
+                egui_phosphor::regular::EQUALS,
+                field_spec!(Ocr, "matchmode"),
+                h::OCR_MATCH,
+            ),
             match_mode,
             OcrMatchMode::ALL,
             OcrMatchMode::label,
         );
         ui.add(
-            crate::widgets::Checkbox::new(case_sensitive, "Case sensitive")
+            crate::widgets::Checkbox::new(case_sensitive, field_spec!(Ocr, "casesensitive").label)
                 .tip(h::OCR_CASE_SENSITIVE),
         );
     });
     wrapped_card(ui, |ui| {
-        *blur = Bounded::BLUR.clamp(*blur);
-        drag_field(
+        bounded_field(
             ui,
-            FieldLabel::new(egui_phosphor::regular::DROP, "Blur", h::OCR_BLUR),
+            egui_phosphor::regular::DROP,
+            field_spec!(bounded Ocr, "blur"),
+            h::OCR_BLUR,
             blur,
-            configure_match_blur_drag,
+            |d| d.speed(1),
         );
-        *min_threshold = Bounded::OCR_THRESHOLD.clamp(*min_threshold);
-        drag_field(
+        bounded_field(
             ui,
-            FieldLabel::new(
-                egui_phosphor::regular::FADERS,
-                "Min threshold",
-                h::OCR_MIN_THRESHOLD,
-            ),
+            egui_phosphor::regular::FADERS,
+            field_spec!(bounded Ocr, "minthreshold"),
+            h::OCR_MIN_THRESHOLD,
             min_threshold,
-            |d| d.speed(1).range(Bounded::OCR_THRESHOLD.range::<i32>()),
+            |d| d.speed(1),
         );
     });
     detection_common_fields(ui, vars.theme, detection);
     tip_advanced(ui, |ui| {
         wrapped_card(ui, |ui| {
-            *resize = Bounded::OCR_RESIZE.clamp(*resize);
-            drag_field(
+            bounded_field(
                 ui,
-                FieldLabel::new(egui_phosphor::regular::ARROWS_OUT, "Resize", h::OCR_RESIZE),
+                egui_phosphor::regular::ARROWS_OUT,
+                field_spec!(bounded Ocr, "resize"),
+                h::OCR_RESIZE,
                 resize,
-                |d| d.speed(0.01).range(Bounded::OCR_RESIZE.range::<f64>()),
-            );
-            ui.add(crate::widgets::Checkbox::new(grayscale, "Grayscale").tip(h::OCR_GRAYSCALE));
-            ui.add(
-                crate::widgets::Checkbox::new(threshold_otsu, "Auto black/white cutoff")
-                    .tip(h::OCR_OTSU),
+                |d| d.speed(0.01),
             );
             ui.add(
-                crate::widgets::Checkbox::new(threshold_invert, "Invert light/dark")
-                    .tip(h::OCR_INVERT),
+                crate::widgets::Checkbox::new(grayscale, field_spec!(Ocr, "grayscale").label)
+                    .tip(h::OCR_GRAYSCALE),
+            );
+            ui.add(
+                crate::widgets::Checkbox::new(
+                    threshold_otsu,
+                    field_spec!(Ocr, "thresholdotsu").label,
+                )
+                .tip(h::OCR_OTSU),
+            );
+            ui.add(
+                crate::widgets::Checkbox::new(
+                    threshold_invert,
+                    field_spec!(Ocr, "thresholdinvert").label,
+                )
+                .tip(h::OCR_INVERT),
             );
         });
     });
@@ -231,13 +248,15 @@ pub(super) fn paint_find_pixel_fields(
         color_tolerance,
         detection,
     } = data;
+    let name = (field_spec!(FindPixel, "name"), name);
+    let search_area = (field_spec!(FindPixel, "searcharea"), search_area);
     detection_primary_header(ui, paint, picker, name, search_area);
     wrapped_card(ui, |ui| {
         wrap_unit(ui, |ui| {
             var_ref_field(
                 ui,
                 egui_phosphor::regular::EYEDROPPER,
-                "Target color",
+                field_spec!(FindPixel, "targetcolor"),
                 target_color,
                 h::PIXEL_COLOR,
                 W_VAR,
@@ -264,16 +283,13 @@ pub(super) fn paint_find_pixel_fields(
                 screen_click.arm_color();
             }
         });
-        *color_tolerance = Bounded::COLOR_TOLERANCE.clamp(*color_tolerance);
-        drag_field(
+        bounded_field(
             ui,
-            FieldLabel::new(
-                egui_phosphor::regular::FADERS,
-                "Color tolerance",
-                h::PIXEL_TOLERANCE,
-            ),
+            egui_phosphor::regular::FADERS,
+            field_spec!(bounded FindPixel, "colortolerance"),
+            h::PIXEL_TOLERANCE,
             color_tolerance,
-            |d| d.speed(1).range(Bounded::COLOR_TOLERANCE.range::<i32>()),
+            |d| d.speed(1),
         );
     });
     detection_common_fields(ui, vars.theme, detection);
