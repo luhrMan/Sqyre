@@ -1,6 +1,6 @@
 # Plan: one pipeline for every entity change
 
-Status: in progress. Phases 0 and 1 are done (2026-12-09), Phases 2 and 3 on 2026-12-10. Scope: `sqyre-domain`,
+Status: done (2026-12-10). Phases 0 and 1 were done on 2026-12-09, Phases 2 to 7 on 2026-12-10; Merge stays a follow-up. Scope: `sqyre-domain`,
 `sqyre-validate`, `sqyre-persist`, the Data Editor and macro list in
 `sqyre-ui`, and the macro editor in `sqyre-app`. Behavior: the general map
 [`docs/examples/ui/entities.md`](../examples/ui/entities.md).
@@ -332,6 +332,15 @@ outside commit (`library/runtime.rs`), since they are not entity changes.
 
 ## Phase 5 — Generic UI
 
+Steps 24–25 done 2026-12-10. 24 (`13c9d68f`): `EntityForm` extends
+`FormState` rather than replacing it, since the Screen Cap and Match Check
+tools load and dirty-check like a form but have no entity; the entity tabs'
+New, Update and Delete are one generic path each. 25 (`b7b0a3b0`): each
+commit's report is journaled in the `Library`; the app hands every report to
+the `ChangeObserver`s (search templates, icon cache, preview tooltips, YAML
+Builder, Data Editor) once a frame, so `after_macro_renamed` and the
+scattered invalidations are gone.
+
 24. Add an `EntityForm` trait (`load`, `is_dirty`, `is_valid`, `to_value`,
     `reset`, `after_create`) that replaces `FormState`, the five `update_*`
     functions and the per-kind reset arms. `on_new`, `on_update` and
@@ -348,12 +357,26 @@ outside commit (`library/runtime.rs`), since they are not entity changes.
     commit with the follow-up references. Example per choice.~~ Done
     2026-12-10 (`2f58d437`).
 27. *(Deferred.)* `Replace::Merge` moved to the follow-up below.
-28. The prompt: `would_overwrite` becomes a preview; the prompt offers
+28. ~~The prompt: `would_overwrite` becomes a preview; the prompt offers
     Overwrite / Clear / Cancel, Enter =
     Overwrite, and marks the references Overwrite would clear. Macros and
-    overlay buttons stop refusing a taken name and open the same prompt.
+    overlay buttons stop refusing a taken name and open the same prompt.~~
+    Done 2026-12-10 (`050e54d9`, `6c0ac2e1`): `ChangeReport::cleared` lists
+    the references a delete clears; one `layout::ReplaceConfirm` is built
+    from both answers' previews and used by the Data Editor (overlay buttons
+    included) and the macro name field.
 
 ## Phase 7 — Lock down
+
+Steps 29–30 done 2026-12-10. 29 (`fd4c5b27`): `ProgramCatalog`'s map was
+already private and lends only `&ProgramData`, so removing `programs_mut`,
+`catalog_mut`, `broken_mut` and `parts_mut` locks it; the catalog-level
+create, rename and delete the `Library` no longer used were removed with
+their tests, whose rules `every_kind_follows_the_same_rules` and four new
+library tests cover. Other crates build catalogs with
+`ProgramCatalog::with` / `apply` over `EntityOp::create_program`,
+`create_in` and `update_program`, or from YAML. `macros_mut` stays, as a
+slice, for body edits (tree, undo, hotkeys, variables). 30 (`0cc489aa`).
 
 29. Make the `ProgramData` and `ProgramCatalog` maps `pub(crate)` with read
     accessors. Remove `programs_mut` and `overlay_button_mut`, and make the

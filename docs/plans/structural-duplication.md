@@ -3,8 +3,8 @@
 Status: accepted (2026-12-09); in progress. E, D, A, B, J, H, I, M and K are
 done (2026-12-09). Open: L, F and G (with `overlay-host-consolidation.md`;
 they go ahead with headless tests, and the live checks on three platforms are
-owed afterwards, decided 2026-12-09), C (through `one-field-table.md`, done
-2026-12-10, and `entity-crud.md`).
+owed afterwards, decided 2026-12-09). C is done (through `one-field-table.md`
+and `entity-crud.md`, both done 2026-12-10).
 Scope: every crate. Findings L and M were added on 2026-12-09 after a review
 of keys, input and the probe.
 
