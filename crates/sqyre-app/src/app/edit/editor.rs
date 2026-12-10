@@ -11,7 +11,9 @@ use crate::app::edit::clipboard;
 use crate::app::status_line::OpError;
 use crate::app::workspace::Workspace;
 use eframe::egui;
-use sqyre_domain::{Action, ActionId, EntityKind, InsertSlot, Macro};
+use sqyre_domain::{
+    Action, ActionId, EntityChange, EntityKind, EntityTarget, InsertSlot, Macro, RefHolder,
+};
 use sqyre_persist::PersistError;
 use sqyre_ui::macro_page::meta::cmp_display_name;
 use sqyre_ui::tree::history::{TreeHistory, TreeHistoryError};
@@ -367,7 +369,7 @@ impl MacroEditor<'_> {
         if self.workspace.db.broken.contains_key(name) {
             self.save_or_restore("Delete macro", |ws| {
                 ws.db.broken.remove(name);
-                ws.catalog.delete_macro_buttons(name);
+                follow(ws, &EntityChange::Deleted(EntityTarget::Macro(name.into())));
             })?;
             return Ok(true);
         }
@@ -376,7 +378,7 @@ impl MacroEditor<'_> {
         };
         self.save_or_restore("Delete macro", |ws| {
             ws.macros.remove(pos);
-            ws.catalog.delete_macro_buttons(name);
+            follow(ws, &EntityChange::Deleted(EntityTarget::Macro(name.into())));
         })?;
         self.tree.histories.remove(name);
         self.clear_selected_actions();
@@ -505,15 +507,27 @@ fn check_macro_name(ws: &Workspace, idx: usize, name: &str) -> Result<(), Persis
     Ok(())
 }
 
+/// Hand `change` to every reference holder in the library: each macro
+/// (Run Macro) and the catalog (the overlay buttons named after a macro).
+fn follow(ws: &mut Workspace, change: &EntityChange) {
+    for m in &mut ws.macros {
+        m.follow(change);
+    }
+    ws.catalog.follow(change);
+}
+
 /// Rename the macro at `idx` from `old` to `new` with what follows its
 /// name: Run Macro refs in every macro and the overlay buttons named after
 /// it. Re-sorts the list and keeps the macro selected.
 fn rename_in(ws: &mut Workspace, idx: usize, old: &str, new: &str) {
     ws.macros[idx].name = new.to_string();
-    for m in &mut ws.macros {
-        m.rename_macro_reference(old, new);
-    }
-    ws.catalog.rename_macro_buttons(old, new);
+    follow(
+        ws,
+        &EntityChange::Renamed {
+            target: EntityTarget::Macro(old.into()),
+            new_name: new.into(),
+        },
+    );
     ws.macros.sort_by(|a, b| cmp_display_name(&a.name, &b.name));
     if let Some(i) = ws.macros.iter().position(|m| m.name == new) {
         ws.selected_macro = i;
@@ -712,6 +726,23 @@ mod tests {
             assert!(ed.workspace.catalog.overlay_button("Game~z").is_some());
             assert!(ed.workspace.catalog.overlay_button("Game~m").is_none());
             ed.delete_macro_named("z").unwrap();
+            assert_eq!(ed.workspace.catalog.overlay_buttons().count(), 0);
+        });
+    }
+
+    #[test]
+    fn deleting_a_macro_clears_the_run_macro_actions_that_call_it() {
+        let dir = tempfile::tempdir().unwrap();
+        sqyre_persist::with_sqyre_dir_override(dir.path().to_path_buf(), || {
+            sqyre_persist::initialize_directories().unwrap();
+            let mut ws = library_with_caller();
+            let mut tree = TreeState::default();
+            let mut ed = MacroEditor {
+                workspace: &mut ws,
+                tree: &mut tree,
+            };
+            assert!(ed.delete_macro_named("m").unwrap());
+            assert_eq!(run_target(ed.workspace, "x"), "", "Run Macro is cleared");
             assert_eq!(ed.workspace.catalog.overlay_buttons().count(), 0);
         });
     }

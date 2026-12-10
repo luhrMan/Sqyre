@@ -1,28 +1,6 @@
-//! Reference rewrites shared by [`crate::entity_refs`] and Run Macro renames.
+//! Coordinate-ref rewrites [`crate::entity_refs`] uses.
 
-use crate::{ActionKind, CoordinateRef, Macro};
-
-impl Macro {
-    /// Point Run Macro actions at `new_name` when they ran `old_name`.
-    /// Returns true when any action was modified.
-    pub fn rename_macro_reference(&mut self, old_name: &str, new_name: &str) -> bool {
-        let old_name = old_name.trim();
-        let new_name = new_name.trim();
-        if old_name == new_name || old_name.is_empty() || new_name.is_empty() {
-            return false;
-        }
-        let mut changed = false;
-        self.root.walk_mut(&mut |a| {
-            if let ActionKind::RunMacro { macro_name } = &mut a.kind {
-                if macro_name == old_name {
-                    *macro_name = new_name.to_string();
-                    changed = true;
-                }
-            }
-        });
-        changed
-    }
-}
+use crate::CoordinateRef;
 
 /// Rewrite a `program~entity` (or bare entity) ref when that entity is renamed.
 pub fn rename_coordinate_entity(

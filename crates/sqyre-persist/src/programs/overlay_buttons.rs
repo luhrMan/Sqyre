@@ -8,7 +8,7 @@ use crate::settings::{
     default_quick_access_hub_button, repair_quick_access_hub, OverlayButtonConfig,
 };
 use sqyre_domain::{
-    coordinate_ref_change, CoordinateRef, EntityChange, ProgramEntityKind, RefEdit,
+    coordinate_ref_change, CoordinateRef, EntityChange, EntityTarget, ProgramEntityKind, RefEdit,
     GENERAL_PROGRAM, QUICK_ACCESS_HUB_NAME,
 };
 
@@ -68,54 +68,17 @@ impl ProgramCatalog {
         }
         changed
     }
-
-    /// Buttons named after macro `old` take its new name `new` (in every
-    /// program).
-    pub fn rename_macro_buttons(&mut self, old: &str, new: &str) -> Vec<RefEdit> {
-        let mut edits = Vec::new();
-        for (program, data) in &mut self.programs {
-            let Some(mut btn) = data.overlay_buttons.remove(old) else {
-                continue;
-            };
-            btn.set_identity(program, new);
-            edits.push(RefEdit {
-                holder: holder(&btn),
-                site: format!("renamed from “{old}”"),
-            });
-            data.overlay_buttons.insert(new.to_string(), btn);
-        }
-        if !edits.is_empty() {
-            self.bump_generation();
-        }
-        edits
-    }
-
-    /// Delete the buttons named after macro `name` (in every program).
-    pub fn delete_macro_buttons(&mut self, name: &str) -> Vec<RefEdit> {
-        let mut edits = Vec::new();
-        for data in self.programs.values_mut() {
-            if let Some(btn) = data.overlay_buttons.remove(name) {
-                edits.push(RefEdit {
-                    holder: holder(&btn),
-                    site: "deleted".into(),
-                });
-            }
-        }
-        if !edits.is_empty() {
-            self.bump_generation();
-        }
-        edits
-    }
 }
 
 impl sqyre_domain::RefHolder for ProgramCatalog {
     /// Rename or clear the points and gate search areas overlay buttons
-    /// refer to when `change` renames or deletes them (or their program).
+    /// refer to when `change` renames or deletes them (or their program);
+    /// buttons named after a renamed or deleted macro follow it.
     fn follow(&mut self, change: &EntityChange) -> Vec<RefEdit> {
         if change.is_noop() {
             return Vec::new();
         }
-        let mut edits = Vec::new();
+        let mut edits = self.follow_macro(change);
         for btn in self
             .programs
             .values_mut()
@@ -152,10 +115,40 @@ impl sqyre_domain::RefHolder for ProgramCatalog {
     }
 }
 
+impl ProgramCatalog {
+    /// Buttons named after the macro `change` renames take its new name, and
+    /// go when it is deleted (in every program).
+    fn follow_macro(&mut self, change: &EntityChange) -> Vec<RefEdit> {
+        let EntityTarget::Macro(name) = change.target() else {
+            return Vec::new();
+        };
+        let mut edits = Vec::new();
+        for (program, data) in &mut self.programs {
+            let Some(mut btn) = data.overlay_buttons.remove(name) else {
+                continue;
+            };
+            match change {
+                EntityChange::Renamed { new_name, .. } => {
+                    btn.set_identity(program, new_name);
+                    edits.push(RefEdit {
+                        holder: holder(&btn),
+                        site: format!("renamed from “{name}”"),
+                    });
+                    data.overlay_buttons.insert(new_name.clone(), btn);
+                }
+                EntityChange::Deleted(_) => edits.push(RefEdit {
+                    holder: holder(&btn),
+                    site: "deleted".into(),
+                }),
+            }
+        }
+        edits
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use sqyre_domain::EntityTarget;
     use sqyre_domain::RefHolder;
 
     fn catalog() -> ProgramCatalog {
@@ -203,10 +196,17 @@ mod tests {
     #[test]
     fn macro_rename_and_delete_follow_to_every_program() {
         let mut cat = catalog();
-        assert_eq!(cat.rename_macro_buttons("Farm", "Harvest").len(), 2);
+        let renamed = cat.follow(&EntityChange::Renamed {
+            target: EntityTarget::Macro("Farm".into()),
+            new_name: "Harvest".into(),
+        });
+        assert_eq!(renamed.len(), 2);
         assert!(cat.overlay_button("Game~Harvest").is_some());
         assert!(cat.overlay_button("Game~Farm").is_none());
-        assert_eq!(cat.delete_macro_buttons("Harvest").len(), 2);
+        let deleted = cat.follow(&EntityChange::Deleted(EntityTarget::Macro(
+            "Harvest".into(),
+        )));
+        assert_eq!(deleted.len(), 2);
         assert_eq!(cat.overlay_buttons().count(), 0);
     }
 
