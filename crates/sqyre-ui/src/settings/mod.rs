@@ -83,7 +83,7 @@ pub struct SettingsUi {
     /// Filter query for the settings list (case-insensitive fuzzy match).
     search: String,
     pub status_banner: StatusBanner,
-    confirm: Option<PendingConfirm>,
+    confirm: crate::layout::ConfirmState<PendingConfirm>,
     /// Set when the data directory changed and the shell should reload from disk.
     pub reload_requested: bool,
     /// Set when the user asks to restart after applying an update.
@@ -123,17 +123,18 @@ impl SettingsUi {
 
     /// Seed the move-data confirm without a folder picker (docs / kittest).
     pub fn seed_move_data_confirm_for_tests(&mut self, old_dir: PathBuf, new_dir: PathBuf) {
-        self.confirm = Some(PendingConfirm::MoveData { old_dir, new_dir });
+        self.confirm
+            .open(PendingConfirm::MoveData { old_dir, new_dir });
     }
 
     /// Seed the restore-backup confirm without a file picker (docs / kittest).
     pub fn seed_restore_backup_confirm_for_tests(&mut self, path: PathBuf) {
-        self.confirm = Some(PendingConfirm::RestoreBackup { path });
+        self.confirm.open(PendingConfirm::RestoreBackup { path });
     }
 
     /// Whether a settings confirm is waiting for Yes/No or Overwrite/Merge.
     pub fn test_settings_confirm_pending(&self) -> bool {
-        self.confirm.is_some()
+        self.confirm.is_open()
     }
 
     /// Settings status line, if one is showing (docs / kittest).
@@ -218,7 +219,7 @@ impl SettingsUi {
 
     /// Another page is showing: drop the open confirm and panic-key recorder.
     pub fn close_page_popups(&mut self, macro_hotkeys: &sqyre_hotkeys::MacroHotkeyBridge) {
-        self.confirm = None;
+        self.confirm.close();
         self.panic_record.cancel(macro_hotkeys);
     }
 
@@ -230,9 +231,7 @@ impl SettingsUi {
         data: &mut SettingsData<'_>,
         macro_hotkeys: &sqyre_hotkeys::MacroHotkeyBridge,
     ) {
-        if let Some(confirm) = self.confirm.clone() {
-            self.draw_confirm(ctx, confirm, data);
-        }
+        self.draw_confirm(ctx, data);
         if let Some(key) = self
             .panic_record
             .show(ctx, macro_hotkeys)

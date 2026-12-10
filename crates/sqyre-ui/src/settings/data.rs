@@ -221,7 +221,7 @@ impl SettingsUi {
     pub fn apply_pick(&mut self, purpose: PickPurpose, path: PathBuf) {
         match purpose {
             PickPurpose::RestoreBackup => {
-                self.confirm = Some(PendingConfirm::RestoreBackup { path });
+                self.confirm.open(PendingConfirm::RestoreBackup { path });
             }
             PickPurpose::SqyreLocation | PickPurpose::HostSqyreLocation => {
                 self.confirm_sqyre_location(resolve_sqyre_dir_from_pick(path));
@@ -277,7 +277,8 @@ impl SettingsUi {
         if new_dir == old_dir {
             return;
         }
-        self.confirm = Some(PendingConfirm::MoveData { old_dir, new_dir });
+        self.confirm
+            .open(PendingConfirm::MoveData { old_dir, new_dir });
     }
 
     /// Clear a custom data path and reload from the default Flatpak/native location.
@@ -302,116 +303,72 @@ impl SettingsUi {
         );
     }
 
-    pub(super) fn draw_confirm(
-        &mut self,
-        ctx: &egui::Context,
-        confirm: PendingConfirm,
-        data: &mut SettingsData<'_>,
-    ) {
-        match &confirm {
-            PendingConfirm::MoveData { old_dir, new_dir } => {
-                crate::layout::show_prompt(
-                    ctx,
-                    crate::layout::prompt_id("Move existing data?"),
-                    |ui, _| {
-                        ui.label(format!(
+    pub(super) fn draw_confirm(&mut self, ctx: &egui::Context, data: &mut SettingsData<'_>) {
+        use crate::layout::Answers;
+        use crate::widgets::{ConfirmChoice, ConfirmKind};
+
+        let answer = self.confirm.show(
+            ctx,
+            |confirm| match confirm {
+                // Enter → Yes (index 1).
+                PendingConfirm::MoveData { .. } => (
+                    "Move existing data?",
+                    Answers::Choices(
+                        &[("No", ConfirmKind::Primary), ("Yes", ConfirmKind::Primary)],
+                        Some(1),
+                    ),
+                ),
+                // Enter → Overwrite (index 0); both are intentional verbs.
+                PendingConfirm::RestoreBackup { .. } => (
+                    "Import backup?",
+                    Answers::Choices(
+                        &[
+                            ("Overwrite", ConfirmKind::Destructive),
+                            ("Merge", ConfirmKind::Primary),
+                        ],
+                        Some(0),
+                    ),
+                ),
+            },
+            |ui, confirm| match confirm {
+                PendingConfirm::MoveData { old_dir, new_dir } => {
+                    ui.label(format!(
                         "Move your current data from\n{}\nto\n{}?\n\nChoose No to start fresh at the new location (existing data is left in place).",
                         old_dir.display(),
                         new_dir.display()
                     ));
-                        // Enter → Yes (index 1).
-                        match crate::widgets::confirm_choice_row(
-                            ui,
-                            &[
-                                ("No", crate::widgets::ConfirmKind::Primary),
-                                ("Yes", crate::widgets::ConfirmKind::Primary),
-                            ],
-                            Some(1),
-                        ) {
-                            crate::widgets::ConfirmChoice::Cancel => {
-                                self.confirm = None;
-                            }
-                            crate::widgets::ConfirmChoice::Choice(0) => {
-                                let old = old_dir.clone();
-                                let new = new_dir.clone();
-                                self.confirm = None;
-                                self.apply_sqyre_location(
-                                    old,
-                                    new,
-                                    false,
-                                    data.db,
-                                    data.macros,
-                                    data.catalog,
-                                );
-                            }
-                            crate::widgets::ConfirmChoice::Choice(1) => {
-                                let old = old_dir.clone();
-                                let new = new_dir.clone();
-                                self.confirm = None;
-                                self.apply_sqyre_location(
-                                    old,
-                                    new,
-                                    true,
-                                    data.db,
-                                    data.macros,
-                                    data.catalog,
-                                );
-                            }
-                            crate::widgets::ConfirmChoice::Choice(_)
-                            | crate::widgets::ConfirmChoice::None => {}
-                        }
-                    },
-                );
-            }
-            PendingConfirm::RestoreBackup { path } => {
-                crate::layout::show_prompt(
-                    ctx,
-                    crate::layout::prompt_id("Import backup?"),
-                    |ui, _| {
-                        ui.label(format!(
+                }
+                PendingConfirm::RestoreBackup { path } => {
+                    ui.label(format!(
                         "Import this backup archive?\n{}\n\nOverwrite replaces all macros, settings, images, and variables with the archive.\n\nMerge keeps live-only items, prefers the archive on name conflicts, replaces settings, and merges other assets. Automatic backups in the backups folder are not removed.",
                         path.display()
                     ));
-                        // Enter → Overwrite (index 0); both are intentional verbs.
-                        match crate::widgets::confirm_choice_row(
-                            ui,
-                            &[
-                                ("Overwrite", crate::widgets::ConfirmKind::Destructive),
-                                ("Merge", crate::widgets::ConfirmKind::Primary),
-                            ],
-                            Some(0),
-                        ) {
-                            crate::widgets::ConfirmChoice::Cancel => {
-                                self.confirm = None;
-                            }
-                            crate::widgets::ConfirmChoice::Choice(0) => {
-                                let path = path.clone();
-                                self.confirm = None;
-                                self.apply_restore_backup(
-                                    path,
-                                    ImportMode::Overwrite,
-                                    data.db,
-                                    data.macros,
-                                    data.catalog,
-                                );
-                            }
-                            crate::widgets::ConfirmChoice::Choice(1) => {
-                                let path = path.clone();
-                                self.confirm = None;
-                                self.apply_restore_backup(
-                                    path,
-                                    ImportMode::Merge,
-                                    data.db,
-                                    data.macros,
-                                    data.catalog,
-                                );
-                            }
-                            crate::widgets::ConfirmChoice::Choice(_)
-                            | crate::widgets::ConfirmChoice::None => {}
-                        }
-                    },
-                );
-            }
+                }
+            },
+        );
+        let Some((confirm, ConfirmChoice::Choice(choice))) = answer else {
+            return;
+        };
+        match confirm {
+            PendingConfirm::MoveData { old_dir, new_dir } => self.apply_sqyre_location(
+                old_dir,
+                new_dir,
+                choice == 1,
+                data.db,
+                data.macros,
+                data.catalog,
+            ),
+            PendingConfirm::RestoreBackup { path } => self.apply_restore_backup(
+                path,
+                if choice == 0 {
+                    ImportMode::Overwrite
+                } else {
+                    ImportMode::Merge
+                },
+                data.db,
+                data.macros,
+                data.catalog,
+            ),
         }
     }
 

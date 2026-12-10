@@ -53,7 +53,7 @@ pub(crate) struct ConfirmSubject<'a> {
 /// Modal prompt state owned by the Data Editor.
 #[derive(Debug, Default)]
 pub(crate) struct EditorPrompts {
-    pub confirm: Option<PendingConfirm>,
+    pub confirm: crate::layout::ConfirmState<PendingConfirm>,
     pub(crate) variant_prompt: Option<VariantPrompt>,
     pub(crate) variant_name_draft: String,
     /// Overlay button id whose icon picker popup is open.
@@ -67,7 +67,7 @@ pub(crate) struct EditorPrompts {
 impl EditorPrompts {
     /// Any prompt that owns keyboard input (Enter / Delete) over the editor body.
     pub(crate) fn any_open(&self) -> bool {
-        self.confirm.is_some()
+        self.confirm.is_open()
             || self.variant_prompt.is_some()
             || self.window_picker.is_open()
             || self.overlay_icon_picker_for.is_some()
@@ -97,74 +97,25 @@ impl EditorPrompts {
         icons: &mut IconCache,
         subject: ConfirmSubject<'_>,
     ) -> Option<PendingConfirm> {
-        let confirm = self.confirm.clone()?;
-        let (title, confirm_label) = match &confirm {
-            PendingConfirm::Delete { .. } | PendingConfirm::DeleteVariant { .. } => {
-                ("Delete", "Delete")
-            }
-            PendingConfirm::DeleteMaskImage => ("Remove Image", "Remove"),
-            PendingConfirm::Overwrite { .. } | PendingConfirm::OverwriteVariant { .. } => {
-                ("Overwrite", "Overwrite")
-            }
-        };
-        let outcome = crate::layout::confirm_prompt(
+        let answer = self.confirm.show(
             ctx,
-            title,
-            confirm_label,
-            |ui| match &confirm {
-                PendingConfirm::Delete { label, refs } => {
-                    ui.horizontal(|ui| {
-                        if let Some(prog) = subject.program {
-                            crate::icons::cache::paint_program_icon(ui, catalog, icons, prog);
-                        }
-                        ui.label(format!("Delete {label}? This cannot be undone."));
-                    });
-                    let refs = refs.as_deref().unwrap_or_default();
-                    if !refs.is_empty() {
-                        ui.label("It is also cleared from:");
-                        for line in refs.iter().take(MAX_LISTED_REFS) {
-                            ui.label(format!("• {line}"));
-                        }
-                        if refs.len() > MAX_LISTED_REFS {
-                            ui.weak(format!("…and {} more", refs.len() - MAX_LISTED_REFS));
-                        }
+            |confirm| {
+                let (title, verb) = match confirm {
+                    PendingConfirm::Delete { .. } | PendingConfirm::DeleteVariant { .. } => {
+                        ("Delete", "Delete")
                     }
-                }
-                PendingConfirm::Overwrite { kind, name } => {
-                    ui.label(format!(
-                        "{kind} “{name}” already exists. Overwrite / rename onto it?"
-                    ));
-                }
-                PendingConfirm::DeleteVariant { variant } => {
-                    ui.label(format!(
-                        "Delete icon variant “{}”? This cannot be undone.",
-                        variant_display_label(variant)
-                    ));
-                }
-                PendingConfirm::OverwriteVariant { variant, .. } => {
-                    ui.label(format!(
-                        "Variant “{}” already exists. Overwrite it?",
-                        variant_display_label(variant)
-                    ));
-                }
-                PendingConfirm::DeleteMaskImage => {
-                    let name = subject.entity.unwrap_or_default();
-                    ui.label(format!(
-                        "Remove the mask image for “{name}”? Searches fall back to the shape settings. This cannot be undone."
-                    ));
-                }
+                    PendingConfirm::DeleteMaskImage => ("Remove Image", "Remove"),
+                    PendingConfirm::Overwrite { .. } | PendingConfirm::OverwriteVariant { .. } => {
+                        ("Overwrite", "Overwrite")
+                    }
+                };
+                (title, crate::layout::Answers::Verb(verb))
             },
+            |ui, confirm| paint_confirm_body(ui, confirm, catalog, icons, subject),
         );
-        match outcome {
-            crate::widgets::ConfirmCancel::Confirm => {
-                self.confirm = None;
-                Some(confirm)
-            }
-            crate::widgets::ConfirmCancel::Cancel => {
-                self.confirm = None;
-                None
-            }
-            crate::widgets::ConfirmCancel::None => None,
+        match answer {
+            Some((confirm, crate::widgets::ConfirmChoice::Choice(0))) => Some(confirm),
+            _ => None,
         }
     }
 
@@ -205,6 +156,59 @@ impl EditorPrompts {
     }
 }
 
+/// The question a pending confirm asks.
+fn paint_confirm_body(
+    ui: &mut egui::Ui,
+    confirm: &PendingConfirm,
+    catalog: CatalogView<'_>,
+    icons: &mut IconCache,
+    subject: ConfirmSubject<'_>,
+) {
+    match confirm {
+        PendingConfirm::Delete { label, refs } => {
+            ui.horizontal(|ui| {
+                if let Some(prog) = subject.program {
+                    crate::icons::cache::paint_program_icon(ui, catalog, icons, prog);
+                }
+                ui.label(format!("Delete {label}? This cannot be undone."));
+            });
+            let refs = refs.as_deref().unwrap_or_default();
+            if !refs.is_empty() {
+                ui.label("It is also cleared from:");
+                for line in refs.iter().take(MAX_LISTED_REFS) {
+                    ui.label(format!("• {line}"));
+                }
+                if refs.len() > MAX_LISTED_REFS {
+                    ui.weak(format!("…and {} more", refs.len() - MAX_LISTED_REFS));
+                }
+            }
+        }
+        PendingConfirm::Overwrite { kind, name } => {
+            ui.label(format!(
+                "{kind} “{name}” already exists. Overwrite / rename onto it?"
+            ));
+        }
+        PendingConfirm::DeleteVariant { variant } => {
+            ui.label(format!(
+                "Delete icon variant “{}”? This cannot be undone.",
+                variant_display_label(variant)
+            ));
+        }
+        PendingConfirm::OverwriteVariant { variant, .. } => {
+            ui.label(format!(
+                "Variant “{}” already exists. Overwrite it?",
+                variant_display_label(variant)
+            ));
+        }
+        PendingConfirm::DeleteMaskImage => {
+            let name = subject.entity.unwrap_or_default();
+            ui.label(format!(
+                "Remove the mask image for “{name}”? Searches fall back to the shape settings. This cannot be undone."
+            ));
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -214,9 +218,9 @@ mod tests {
     fn any_open_tracks_each_prompt() {
         let mut p = EditorPrompts::default();
         assert!(!p.any_open());
-        p.confirm = Some(PendingConfirm::DeleteMaskImage);
+        p.confirm.open(PendingConfirm::DeleteMaskImage);
         assert!(p.any_open());
-        p.confirm = None;
+        p.confirm.close();
         p.ask_variant_name(PathBuf::from("a.png"));
         assert!(p.any_open());
         p.clear_entity_prompts();
@@ -258,13 +262,11 @@ mod tests {
     fn draw_confirm_paints_without_data_editor() {
         let cat = sqyre_persist::ProgramCatalog::default();
         let mut icons = IconCache::default();
-        let mut prompts = EditorPrompts {
-            confirm: Some(PendingConfirm::Delete {
-                label: "program “Game”".into(),
-                refs: Some(vec!["macro “Farm” — Move point".into()]),
-            }),
-            ..Default::default()
-        };
+        let mut prompts = EditorPrompts::default();
+        prompts.confirm.open(PendingConfirm::Delete {
+            label: "program “Game”".into(),
+            refs: Some(vec!["macro “Farm” — Move point".into()]),
+        });
         let ctx = egui::Context::default();
         let screen = crate::widgets::test_util::screen(800.0, 600.0);
         // First frames are egui's invisible sizing pass.
@@ -288,7 +290,7 @@ mod tests {
             );
         }
         assert!(
-            prompts.confirm.is_some(),
+            prompts.confirm.is_open(),
             "confirm stays open until the user chooses"
         );
         assert!(prompts.any_open(), "confirm owns keyboard while open");
@@ -303,13 +305,11 @@ mod tests {
     fn draw_confirm_escape_dismisses() {
         let cat = sqyre_persist::ProgramCatalog::default();
         let mut icons = IconCache::default();
-        let mut prompts = EditorPrompts {
-            confirm: Some(PendingConfirm::Overwrite {
-                kind: "Item",
-                name: "Potion".into(),
-            }),
-            ..Default::default()
-        };
+        let mut prompts = EditorPrompts::default();
+        prompts.confirm.open(PendingConfirm::Overwrite {
+            kind: "Item",
+            name: "Potion".into(),
+        });
         let ctx = egui::Context::default();
         let screen = crate::widgets::test_util::screen(800.0, 600.0);
         // egui's first frames are an invisible sizing pass.
@@ -331,7 +331,7 @@ mod tests {
                 },
             );
         }
-        assert!(prompts.confirm.is_some(), "still open after sizing");
+        assert!(prompts.confirm.is_open(), "still open after sizing");
         let mut esc = egui::RawInput {
             time: Some(0.2),
             predicted_dt: 0.05,
@@ -347,7 +347,7 @@ mod tests {
             );
         });
         assert!(
-            prompts.confirm.is_none(),
+            !prompts.confirm.is_open(),
             "Esc should clear the pending confirm via confirm_cancel_row"
         );
         assert!(!prompts.any_open());
@@ -361,10 +361,8 @@ mod tests {
             kind: "Item",
             name: "Potion".into(),
         };
-        let mut prompts = EditorPrompts {
-            confirm: Some(pending.clone()),
-            ..Default::default()
-        };
+        let mut prompts = EditorPrompts::default();
+        prompts.confirm.open(pending.clone());
         let ctx = egui::Context::default();
         let screen = crate::widgets::test_util::screen(800.0, 600.0);
         for frame in 0..3 {
@@ -386,7 +384,7 @@ mod tests {
                 },
             );
         }
-        assert!(prompts.confirm.is_some(), "still open after sizing");
+        assert!(prompts.confirm.is_open(), "still open after sizing");
         let rect = ctx.memory(|m| m.area_rect(crate::layout::prompt_id("Overwrite")));
         assert!(
             rect.is_some_and(|r| r.width() > 1.0 && r.height() > 1.0),
@@ -418,7 +416,7 @@ mod tests {
         );
         assert_eq!(confirmed, Some(pending));
         assert!(
-            prompts.confirm.is_none(),
+            !prompts.confirm.is_open(),
             "Enter should clear the pending overwrite"
         );
         assert!(!prompts.any_open());

@@ -334,7 +334,9 @@ impl DataEditor {
     ) {
         // Check overwrite for renames onto existing keys
         if let Some((kind, name)) = self.would_overwrite(env.catalog) {
-            self.prompts.confirm = Some(PendingConfirm::Overwrite { kind, name });
+            self.prompts
+                .confirm
+                .open(PendingConfirm::Overwrite { kind, name });
             return;
         }
         self.apply_update(env, false, previews);

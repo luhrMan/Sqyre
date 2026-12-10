@@ -2,6 +2,7 @@
 //! windows, and their viewport-resize scaling.
 
 use crate::widgets::consume_escape;
+use crate::widgets::{ConfirmCancel, ConfirmChoice, ConfirmKind};
 use egui;
 
 /// Keep floating dialogs at least this fraction of the viewport away from each edge.
@@ -54,21 +55,82 @@ pub(crate) fn prompt_id(key: &str) -> egui::Id {
     egui::Id::new(("sqyre_prompt", key))
 }
 
-/// A [`show_prompt`] asking one yes / no question: `body` paints the question,
-/// then a Confirm / Cancel row whose confirm button is `verb`. Enter confirms
-/// and Esc cancels; the caller closes the prompt on either answer.
-pub(crate) fn confirm_prompt(
-    ctx: &egui::Context,
-    key: &str,
-    verb: &str,
-    body: impl FnOnce(&mut egui::Ui),
-) -> crate::widgets::ConfirmCancel {
-    let mut outcome = crate::widgets::ConfirmCancel::None;
-    show_prompt(ctx, prompt_id(key), |ui, _| {
-        body(ui);
-        outcome = crate::widgets::confirm_cancel_row(ui, verb, true);
-    });
-    outcome
+/// The answers a confirm offers beside Cancel.
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum Answers {
+    /// One yes / no question: ✓ is this verb, and Enter confirms. Its
+    /// answer is `Choice(0)`.
+    Verb(&'static str),
+    /// Labeled choices; Enter picks the one at the index, if any.
+    Choices(&'static [(&'static str, ConfirmKind)], Option<usize>),
+}
+
+/// A question waiting for an answer about `T` (what to delete, which
+/// folder to move to, …): open it with the subject, [`Self::show`] it each
+/// frame, and act on the subject it hands back with the answer.
+#[derive(Debug, Clone)]
+pub(crate) struct ConfirmState<T> {
+    subject: Option<T>,
+}
+
+impl<T> Default for ConfirmState<T> {
+    fn default() -> Self {
+        Self { subject: None }
+    }
+}
+
+impl<T> ConfirmState<T> {
+    pub(crate) fn open(&mut self, subject: T) {
+        self.subject = Some(subject);
+    }
+
+    /// Drop the question unanswered (its page closed).
+    pub(crate) fn close(&mut self) {
+        self.subject = None;
+    }
+
+    pub(crate) fn is_open(&self) -> bool {
+        self.subject.is_some()
+    }
+
+    pub(crate) fn subject(&self) -> Option<&T> {
+        self.subject.as_ref()
+    }
+
+    pub(crate) fn subject_mut(&mut self) -> Option<&mut T> {
+        self.subject.as_mut()
+    }
+
+    /// Show the prompt for the waiting subject: `question` names its prompt
+    /// and answers, `body` paints the question. Once answered (Esc is
+    /// Cancel) the prompt closes and the subject comes back with the answer.
+    pub(crate) fn show(
+        &mut self,
+        ctx: &egui::Context,
+        question: impl FnOnce(&T) -> (&'static str, Answers),
+        body: impl FnOnce(&mut egui::Ui, &T),
+    ) -> Option<(T, ConfirmChoice)> {
+        let subject = self.subject.as_ref()?;
+        let (key, answers) = question(subject);
+        let mut answer = ConfirmChoice::None;
+        show_prompt(ctx, prompt_id(key), |ui, _| {
+            body(ui, subject);
+            answer = match answers {
+                Answers::Verb(verb) => match crate::widgets::confirm_cancel_row(ui, verb, true) {
+                    ConfirmCancel::Confirm => ConfirmChoice::Choice(0),
+                    ConfirmCancel::Cancel => ConfirmChoice::Cancel,
+                    ConfirmCancel::None => ConfirmChoice::None,
+                },
+                Answers::Choices(choices, enter) => {
+                    crate::widgets::confirm_choice_row(ui, choices, enter)
+                }
+            };
+        });
+        if answer == ConfirmChoice::None {
+            return None;
+        }
+        self.subject.take().map(|s| (s, answer))
+    }
 }
 
 /// Compact floater floor (defaults editor, tip-adjacent popups).

@@ -48,7 +48,7 @@ impl ShellPage<SqyreApp> for MacroPageShell {
         set_center(app, MacroCenter::MacroTree);
     }
     fn leave(&self, app: &mut SqyreApp) {
-        app.macro_list.pending_delete = None;
+        app.macro_list.close_page_popups();
         app.add_action_picker.close();
     }
 }

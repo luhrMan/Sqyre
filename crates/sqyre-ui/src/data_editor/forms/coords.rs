@@ -297,7 +297,7 @@ impl DataEditor {
             self.request_mask_image_pick();
         }
         if remove_clicked {
-            self.prompts.confirm = Some(PendingConfirm::DeleteMaskImage);
+            self.prompts.confirm.open(PendingConfirm::DeleteMaskImage);
         }
 
         if !has_image {

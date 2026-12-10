@@ -19,7 +19,7 @@ use std::collections::{BTreeMap, HashMap};
 #[derive(Debug, Default)]
 pub struct MacroListPanel {
     pub filter: String,
-    pub pending_delete: Option<String>,
+    delete: crate::layout::ConfirmState<String>,
 }
 
 /// What the list reads.
@@ -296,6 +296,11 @@ fn paint_hotkey_tag_footer(
 }
 
 impl MacroListPanel {
+    /// Another page is showing (or the library reloaded): drop the delete confirm.
+    pub fn close_page_popups(&mut self) {
+        self.delete.close();
+    }
+
     /// Top bar: expand/collapse-all + search with a New macro button.
     pub fn paint_top(&mut self, ui: &mut egui::Ui, has_macros: bool) -> Option<MacroListIntent> {
         // Expand/collapse-all trails the search row (picker convention);
@@ -402,30 +407,29 @@ impl MacroListPanel {
                     intents.push(MacroListIntent::Duplicate(i));
                 }
                 Some(RowAction::Delete(key)) => {
-                    self.pending_delete = match key {
+                    let name = match key {
                         RowKey::Macro(i) => cx.macros.get(i).map(|m| m.name.clone()),
                         RowKey::Broken(i) => broken_names.get(i).map(|n| (*n).clone()),
                     };
+                    if let Some(name) = name {
+                        self.delete.open(name);
+                    }
                 }
                 None => {}
             }
         }
 
-        if let Some(name) = self.pending_delete.clone() {
-            let lines = delete_confirm_lines(&name, cx.catalog);
-            let answer = crate::layout::confirm_prompt(ui.ctx(), "Delete Macro", "Delete", |ui| {
-                for line in &lines {
+        let answer = self.delete.show(
+            ui.ctx(),
+            |_| ("Delete Macro", crate::layout::Answers::Verb("Delete")),
+            |ui, name| {
+                for line in delete_confirm_lines(name, cx.catalog) {
                     ui.label(line);
                 }
-            });
-            match answer {
-                crate::widgets::ConfirmCancel::Cancel => self.pending_delete = None,
-                crate::widgets::ConfirmCancel::Confirm => {
-                    self.pending_delete = None;
-                    intents.push(MacroListIntent::Delete(name));
-                }
-                crate::widgets::ConfirmCancel::None => {}
-            }
+            },
+        );
+        if let Some((name, crate::widgets::ConfirmChoice::Choice(0))) = answer {
+            intents.push(MacroListIntent::Delete(name));
         }
         intents
     }

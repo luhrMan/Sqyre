@@ -19,12 +19,12 @@ mod viewport;
 pub mod window_frame;
 pub mod wrap;
 
-pub(crate) use dialogs::{confirm_prompt, prompt_id, show_prompt};
 pub(crate) use dialogs::{
     dialog_constrain_rect, show_floater, FloaterOpts, FLOATER_MIN_COMPACT, FLOATER_MIN_MODAL,
     FLOATER_MIN_PALETTE, FLOATER_MIN_PICKER,
 };
 pub use dialogs::{modal_open, sync_viewport_scale};
+pub(crate) use dialogs::{prompt_id, show_prompt, Answers, ConfirmState};
 pub(crate) use egui::scroll_area::DragScroll;
 pub(crate) use footer::Footer;
 pub(crate) use list_row::{list_selectable_row, row_min_size, text_budget_with_leading};

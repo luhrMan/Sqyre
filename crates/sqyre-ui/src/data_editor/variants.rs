@@ -158,7 +158,7 @@ impl DataEditor {
                     "Delete",
                     !deny,
                 ) {
-                    self.prompts.confirm = Some(PendingConfirm::DeleteVariant {
+                    self.prompts.confirm.open(PendingConfirm::DeleteVariant {
                         variant: variant.clone(),
                     });
                 }
@@ -231,7 +231,7 @@ impl DataEditor {
                 crate::host::play_cue(&settings.sound, crate::host::SoundCue::Add);
             }
             Err(AddVariantError::Exists(e)) => {
-                self.prompts.confirm = Some(PendingConfirm::OverwriteVariant {
+                self.prompts.confirm.open(PendingConfirm::OverwriteVariant {
                     variant: e.variant_name,
                     source: source.to_path_buf(),
                 });

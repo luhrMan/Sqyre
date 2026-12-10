@@ -344,7 +344,7 @@ impl DataEditor {
     /// Another page is showing: drop the open confirm, variant / icon prompts
     /// and the form's picker. Capture polls keep running ([`Self::show_modals`]).
     pub fn close_page_popups(&mut self) {
-        self.prompts.confirm = None;
+        self.prompts.confirm.close();
         self.prompts.clear_entity_prompts();
         self.prompts.window_picker = crate::pickers::ActivePicker::None;
     }
@@ -373,11 +373,11 @@ impl DataEditor {
             );
         }
         if matches!(
-            self.prompts.confirm,
+            self.prompts.confirm.subject(),
             Some(PendingConfirm::Delete { refs: None, .. })
         ) {
             let lines = self.delete_ref_lines(env.catalog, env.macros, env.settings);
-            if let Some(PendingConfirm::Delete { refs, .. }) = &mut self.prompts.confirm {
+            if let Some(PendingConfirm::Delete { refs, .. }) = self.prompts.confirm.subject_mut() {
                 *refs = Some(lines);
             }
         }
@@ -678,7 +678,9 @@ impl DataEditor {
     /// Ask to delete the selected program / entity (list row right-click → Delete).
     pub(crate) fn request_delete_selected(&mut self) {
         if let Some(label) = self.selected_delete_label() {
-            self.prompts.confirm = Some(PendingConfirm::Delete { label, refs: None });
+            self.prompts
+                .confirm
+                .open(PendingConfirm::Delete { label, refs: None });
         }
     }
 

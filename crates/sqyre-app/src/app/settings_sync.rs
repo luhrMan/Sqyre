@@ -61,7 +61,7 @@ impl SqyreApp {
             .load_from_settings(self.settings_ui.settings());
         self.data_editor = DataEditor::default();
         self.variables_panel = VariablesPanelUi::default();
-        self.macro_list.pending_delete = None;
+        self.macro_list.close_page_popups();
         self.assets.icon_cache = IconCache::new();
         self.assets.preview_tooltips = PreviewTooltipCache::new();
         self.refresh_macro_hotkey_bindings();
