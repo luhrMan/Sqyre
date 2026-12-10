@@ -90,6 +90,9 @@ Anything Sqyre stores under a name is an entity. Every kind is created, renamed,
   `Test: crates/sqyre-domain/src/entity_refs.rs::renaming_a_program_moves_refs_and_tags`
 - the one where a program is deleted → references to its entities are cleared and its tags are dropped  
   `Test: crates/sqyre-domain/src/entity_refs.rs::deleting_a_program_clears_its_refs_and_drops_its_tags`
+- the one where an icon variant is renamed, then deleted → Image Search targets naming it follow the new name, then are removed; targets naming the item's other variants stay  
+  `Test: crates/sqyre-domain/src/entity_refs.rs::image_search_targets_follow_their_variant`  
+  `Test: crates/sqyre-ui/src/data_editor/persist.rs::deleting_a_variant_removes_the_image_search_targets_that_name_it`
 - the one where a macro that another macro runs, and that has an overlay button, is deleted → the Run Macro action is left empty and the button goes  
   `Test: crates/sqyre-app/src/app/edit/editor.rs::deleting_a_macro_clears_the_run_macro_actions_that_call_it`  
   `Test: crates/sqyre-persist/src/programs/overlay_buttons.rs::macro_rename_and_delete_follow_to_every_program`

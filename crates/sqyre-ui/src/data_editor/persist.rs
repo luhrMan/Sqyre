@@ -149,12 +149,19 @@ fn save_process_icon_png(
         .map_err(|e| SaveProcessIconError::Save(dest.display().to_string(), e.to_string()))
 }
 
-/// Apply `change` to every macro and to the catalog's overlay buttons.
-fn follow_change(change: &EntityChange, catalog: &mut ProgramCatalog, macros: &mut [Macro]) {
+/// Apply `change` to every macro and to the catalog's overlay buttons;
+/// returns the references it changed.
+pub(super) fn follow_change(
+    change: &EntityChange,
+    catalog: &mut ProgramCatalog,
+    macros: &mut [Macro],
+) -> Vec<sqyre_domain::RefEdit> {
+    let mut edits = Vec::new();
     for m in macros.iter_mut() {
-        m.follow(change);
+        edits.extend(m.follow(change));
     }
-    catalog.follow(change);
+    edits.extend(catalog.follow(change));
+    edits
 }
 
 fn created_message(kind: ProgramEntityKind) -> String {
@@ -662,9 +669,7 @@ impl DataEditor {
         match confirmed {
             PendingConfirm::Delete { .. } => self.on_delete(env, previews),
             PendingConfirm::Overwrite { .. } => self.apply_update(env, true, previews),
-            PendingConfirm::DeleteVariant { variant } => {
-                self.delete_icon_variant(catalog, env.icons, env.settings, &variant);
-            }
+            PendingConfirm::DeleteVariant { variant } => self.delete_icon_variant(env, &variant),
             PendingConfirm::OverwriteVariant { variant, source } => {
                 self.overwrite_icon_variant(catalog, env.icons, &variant, &source);
             }
@@ -1103,6 +1108,62 @@ mod tests {
             }
         });
         assert_eq!(points, [""], "the deleted point is cleared from macros");
+    }
+
+    #[test]
+    fn deleting_a_variant_removes_the_image_search_targets_that_name_it() {
+        let icons = tempfile::tempdir().unwrap();
+        let mut cat = catalog_with_program();
+        cat.set_images_root(Some(icons.path().to_path_buf()));
+        cat.upsert_entity(
+            "Game",
+            sqyre_persist::ProgramItem {
+                name: "Potion".into(),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        for variant in ["Original", "Shiny"] {
+            let path = crate::icons::variants::variant_path(
+                CatalogView::new(&cat),
+                "Game",
+                "Potion",
+                variant,
+            )
+            .unwrap();
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, b"png").unwrap();
+        }
+        let mut macros = [Macro::new("Farm", 0, vec![])];
+        macros[0].root = sqyre_domain::root_loop(vec![sqyre_domain::Action::new(
+            sqyre_domain::ActionKind::ImageSearch(Box::new(sqyre_domain::ImageSearchData {
+                targets: vec!["Game~Potion~Shiny".into(), "Game~Potion~Original".into()],
+                ..Default::default()
+            })),
+        )]);
+        let mut settings = UserSettings::default();
+        let mut e = editor(
+            EditorTab::Entity(ProgramEntityKind::Item),
+            "Game",
+            "Potion",
+            "Potion",
+        );
+        with_env_macros(&mut cat, &mut settings, &mut macros, |env| {
+            e.apply_confirm(
+                PendingConfirm::DeleteVariant {
+                    variant: "Shiny".into(),
+                },
+                env,
+                &mut PreviewTooltipCache::default(),
+            );
+        });
+        let mut targets = Vec::new();
+        macros[0].root.walk(&mut |a| {
+            if let sqyre_domain::ActionKind::ImageSearch(d) = &a.kind {
+                targets.clone_from(&d.targets);
+            }
+        });
+        assert_eq!(targets, ["Game~Potion~Original"]);
     }
 
     #[test]

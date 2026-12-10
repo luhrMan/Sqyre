@@ -1,7 +1,7 @@
 //! Item icon variants, mask images, ScreenCap save.
 
 use super::helpers::copy_image_as_png;
-use sqyre_domain::{EntityKind, ProgramEntityKind};
+use sqyre_domain::{EntityChange, EntityKind, EntityTarget, ProgramEntityKind};
 
 /// Why saving a ScreenCap failed.
 #[derive(Debug, thiserror::Error)]
@@ -270,19 +270,16 @@ impl DataEditor {
         }
     }
 
-    pub(crate) fn delete_icon_variant(
-        &mut self,
-        catalog: CatalogView<'_>,
-        icons: &mut IconCache,
-        settings: &UserSettings,
-        variant: &str,
-    ) {
+    /// Delete the selected item's icon variant `variant`; the Image Search
+    /// targets that name it go with it.
+    pub(crate) fn delete_icon_variant(&mut self, env: &mut DataEditorCtx<'_>, variant: &str) {
         let (Some(prog), Some(item)) = (
             self.nav.selected_program.clone(),
             self.nav.selected_entity.clone(),
         ) else {
             return;
         };
+        let catalog = CatalogView::new(env.catalog);
         let names = crate::icons::variants::variant_names(catalog, &prog, &item);
         if names.len() <= 1 {
             self.status_banner
@@ -294,22 +291,30 @@ impl DataEditor {
                 .set_err("The 'Original' variant cannot be deleted.");
             return;
         }
-        match crate::icons::variants::delete_variant(catalog, &prog, &item, variant) {
-            Ok(()) => {
-                if let Ok(path) =
-                    crate::icons::variants::variant_path(catalog, &prog, &item, variant)
-                {
-                    icons.invalidate_path(&path);
-                }
-                let target = format!("{prog}{PROGRAM_DELIMITER}{item}");
-                icons.invalidate_target(&target);
-                self.status_banner
-                    .set_ok(format!("Deleted variant “{variant}”."));
-
-                crate::host::play_cue(&settings.sound, crate::host::SoundCue::Delete);
-            }
-            Err(e) => self.status_banner.set_err(e.to_string()),
+        if let Err(e) = crate::icons::variants::delete_variant(catalog, &prog, &item, variant) {
+            self.status_banner.set_err(e.to_string());
+            return;
         }
+        if let Ok(path) = crate::icons::variants::variant_path(catalog, &prog, &item, variant) {
+            env.icons.invalidate_path(&path);
+        }
+        env.icons
+            .invalidate_target(&format!("{prog}{PROGRAM_DELIMITER}{item}"));
+        let change = EntityChange::Deleted(EntityTarget::Variant {
+            program: prog,
+            item,
+            name: variant.to_string(),
+        });
+        let edits = super::persist::follow_change(&change, env.catalog, env.macros);
+        if !edits.is_empty() {
+            if let Err(e) = self.persist(env.db, env.macros, env.catalog) {
+                self.status_banner.set_err(e.to_string());
+                return;
+            }
+        }
+        self.status_banner
+            .set_ok(format!("Deleted variant “{variant}”."));
+        crate::host::play_cue(&env.settings.sound, crate::host::SoundCue::Delete);
     }
 
     pub(crate) fn request_mask_image_pick(&mut self) {

@@ -198,7 +198,8 @@ fn name_change(
 
 /// What a qualified name (`program~name[~suffix]`, such as an Image Search
 /// item target with its variant) of `kind` becomes under `change`;
-/// `Some(None)` drops it.
+/// `Some(None)` drops it. The suffix of an item name is its icon variant,
+/// which follows a variant rename or delete.
 fn qualified_name_change(
     target: &str,
     kind: ProgramEntityKind,
@@ -227,6 +228,34 @@ fn qualified_name_change(
                 },
             new_name,
         } if *k == kind && prog == program && item == name => Some(Some(rebuild(prog, new_name))),
+        EntityChange::Renamed {
+            target:
+                EntityTarget::Variant {
+                    program,
+                    item: i,
+                    name,
+                },
+            new_name,
+        } if kind == ProgramEntityKind::Item
+            && prog == program
+            && item == i
+            && suffix == Some(name.as_str()) =>
+        {
+            Some(Some(format!(
+                "{prog}{PROGRAM_DELIMITER}{item}{PROGRAM_DELIMITER}{new_name}"
+            )))
+        }
+        EntityChange::Deleted(EntityTarget::Variant {
+            program,
+            item: i,
+            name,
+        }) if kind == ProgramEntityKind::Item
+            && prog == program
+            && item == i
+            && suffix == Some(name.as_str()) =>
+        {
+            Some(None)
+        }
         EntityChange::Deleted(EntityTarget::Program(program)) if prog == program => Some(None),
         EntityChange::Deleted(EntityTarget::Of {
             kind: k,
@@ -589,6 +618,28 @@ mod tests {
             navigate_fields(&m),
             (String::new(), String::new(), "Grid".into(), "Spot".into())
         );
+    }
+
+    #[test]
+    fn image_search_targets_follow_their_variant() {
+        let mut m = sample();
+        let variant = |name: &str| EntityTarget::Variant {
+            program: "Game".into(),
+            item: "Potion".into(),
+            name: name.into(),
+        };
+        let edits = m.follow(&EntityChange::Renamed {
+            target: variant("v2"),
+            new_name: "v3".into(),
+        });
+        assert_eq!(sites(&edits), ["Image Search: Items “Game~Potion~v2”"]);
+        assert_eq!(
+            collect(&m).1,
+            ["Game~Potion", "Game~Potion~v3", "Other~Potion"]
+        );
+        let edits = m.follow(&EntityChange::Deleted(variant("v3")));
+        assert_eq!(sites(&edits), ["Image Search: Items “Game~Potion~v3”"]);
+        assert_eq!(collect(&m).1, ["Game~Potion", "Other~Potion"]);
     }
 
     #[test]
