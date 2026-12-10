@@ -38,14 +38,17 @@ the plan 11 steps each one carries).
    - **Create / Add** sits in the search row of the list it adds to: the
      macro list, the Data Editor program list (New program, Add running),
      the entity lists, the Variables lists, and the macro tree, which gains
-     a search row (Add Action, Add else). A list inside a form that has no
-     search row (a `Rows` field, an item's icon variants) adds in that
-     widget.
+     a search row (Add Action, Add else). Every growable list has a search
+     row, including lists inside a form (a `Rows` field, an item's icon
+     variants, tags, string lists): its Add sits there too (plan 11
+     decision 12).
    - **Update** (Save and Revert, side by side) sits in a floating panel of
      each of the left, middle and right panels, for that panel's open
-     draft. Macro meta, the action edit tip, the Variables editor, the YAML
-     and AI Builders (Apply) and the Data Editor forms save from the
-     middle floating panel.
+     draft. Macro meta, the Variables editor, the YAML and AI Builders
+     (Apply) and the Data Editor forms save from the middle floating panel.
+   - **The action edit tip keeps its own Save** (with Cancel) in its
+     header: it floats over the tree, so its draft saves where it is
+     edited, not in the middle floating panel.
    - **Delete, Duplicate, Rename** have no buttons: they are in the row's
      context menu (and shortcuts and the palette). A row inside a form is
      removed from its row menu too.
@@ -68,8 +71,8 @@ the plan 11 steps each one carries).
 7. **Screen caps are plain files**, written through a persist function
    (plan 01 step 12), not entities, so they are not CRUD.
 8. **Pickers keep the floating panels.** When a picker takes over the
-   right panel, the draft that opened it keeps its Save / Revert in its own
-   (middle) floating panel.
+   right panel, the draft that opened it keeps its Save / Revert where it
+   was: the middle floating panel, or the action edit tip's header.
 9. **Settings has no CRUD.** The Settings page has no entities, so it has no
    floating Update panel.
 
@@ -206,8 +209,8 @@ the same commit (the plan 11 steps are named; they do not land separately).
     The search row is new behavior: its rule and test go in
     `action-tree.md` in this commit.
 11. Action edit tip: fields as a draft, generated (plan 11 steps 6–13, one
-    action family per commit); its header Save removed; Save / Revert in the
-    middle floating panel.
+    action family per commit); its header Save and Cancel stay and run the
+    `Save` / `Revert` commands (one commit, one undo step).
 12. Variables: add in each Variables list's search row; rename and remove
     in the row menu; the variable editor generated (plan 11 step 18), saved
     from the middle floating panel.
@@ -221,8 +224,8 @@ the same commit (the plan 11 steps are named; they do not land separately).
     (list and atlas) in the row menu; forms generated over their drafts
     (plan 11 steps 16–17) with Save / Revert in the middle floating panel;
     collection members are `Rows` of the atlas draft.
-17. Icon variants: Add in the item's variant list; Rename and Delete in
-    each variant's row menu; driven by commands.
+17. Icon variants: Add in the variant list's search row; Rename and Delete
+    in each variant's row menu; driven by commands.
 18. Tags: add/remove on a macro or program are edits of its draft.
 
 ### Phase 4 — Remove the old paths
@@ -235,8 +238,8 @@ the same commit (the plan 11 steps are named; they do not land separately).
     `crate-boundaries` skill.
 22. **Fitness test** (plan 09): no call to `Library::commit` outside
     `LibraryHandle`. Each CRUD label appears only in its home: `New` /
-    `Add` in a search row or a form list's header, `Save` / `Revert` /
-    `Apply` in a floating Update panel, `Duplicate` / `Rename` / `Delete` /
+    `Add` in a search row, `Save` / `Revert` / `Apply` in a floating Update
+    panel (and `Save` / `Cancel` in the action edit tip's header), `Duplicate` / `Rename` / `Delete` /
     `Remove` as menu items, `Undo` / `Redo` beside the right panel toggle;
     checked by the same kittest accessible-name walk as plan 11 step 21 (one
     walk, both checks).
@@ -270,7 +273,7 @@ the same commit (the plan 11 steps are named; they do not land separately).
 - Every CRUD change goes through `commit` (I1) and can be undone in one
   library-wide history.
 - Every CRUD operation has one home: Create in the list's search row,
-  Update in the panel's floating panel, Delete / Duplicate / Rename in row
+  Update in the panel's floating panel (the action edit tip: its header), Delete / Duplicate / Rename in row
   menus, Undo / Redo beside the right panel toggle; shortcuts and the
   palette are aliases on the focused panel's selection (I14).
 - `TreeHistory`, `macros_mut` and per-surface Save buttons are gone.

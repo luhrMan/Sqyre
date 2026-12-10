@@ -2,7 +2,7 @@
 
 Status: in progress. Step 2 is done (2026-12-10, `841af1e2`). Findings: S31, S32,
 S33. Invariants: I15, I16. Scope: new `sqyre-fields-derive`, `sqyre-domain` (`action/fields.rs`, `action/model.rs`),
-`sqyre-persist` (settings and entity field structs), `sqyre-ui` (`widgets/`,
+`sqyre-persist` (settings and entity field structs), `sqyre-ui` (`widgets/`, `layout/list*`, `layout/search_list.rs`,
 `layout/`, `action_tooltip/`, `data_editor/`, `settings/`,
 `macro_page/meta.rs`, `variables_panel.rs`), `clippy.toml`, `sqyre-app/tests/`
 (layout audit, architecture fitness). Behavior maps:
@@ -27,7 +27,9 @@ Builds on [`one-field-table.md`](../docs/plans/one-field-table.md) steps
   the Update panels) lands first. Then each form surface (action tip, Variables,
   macro meta, Data Editor forms) becomes a generated form over its draft in
   the same commit as its plan 10 Phase 3 step: steps 6 and 11–13 here ride
-  with plan 10 step 11, step 17 with step 16, step 18 with steps 9 and 12.
+  with plan 10 step 11, step 17 with step 16, step 18 with steps 9 and 12,
+  and step 11b moves each panel list with its plan 10 step (8, 10, 12, 15,
+  16, 17).
   Until plan 10 Phase 2 lands, Phase 2–3 work here stays on the walk,
   the widgets and their tests, not on moving a live surface.
 - **Phase 4 after plan 02 step 5.** Settings store `RunLimits` (`Bounded`
@@ -68,10 +70,10 @@ Builds on [`one-field-table.md`](../docs/plans/one-field-table.md) steps
 8. **Data Editor tools are kinds.** Atlas members (`Rows` with a grid face),
    the mask shape and preview (`Mask`) and the search-area capture
    (`AreaImage`) are field kinds, so every Data Editor form is generated.
-9. **Rows are edited in their widget.** A `Rows` widget has no search row,
-   so it adds rows from its own header and removes one from that row's menu
-   (plan 10 decision 3): both edit the open draft, saved with the middle
-   floating panel's Save and undone with it. They run plan 10's `Command`
+9. **Rows are edited in their widget.** A `Rows` widget is a growable list
+   (decision 12): it adds rows from its search row and removes one from
+   that row's menu (plan 10 decision 3). Both edit the open draft, saved
+   with the form's Save and undone with it. They run plan 10's `Command`
    type so labels, confirms and enablement match every other CRUD control.
 10. **The spec is derived from the type.** A `#[derive(Fields)]` proc macro
    in a new crate, `sqyre-fields-derive`, replaces `field_list!` and
@@ -87,6 +89,12 @@ Builds on [`one-field-table.md`](../docs/plans/one-field-table.md) steps
    `VarName` for outputs), `#[serde(transparent)]` so files do not change;
    their kind is inferred. Free text stays `String` (`Text`). Window paths
    become the `Window` kind (step 10).
+12. **One list widget for every growable list.** Every list the user can
+   add to (panel lists, the macro tree, `Rows` fields, icon variants, tags,
+   `Strings` and `Keys` fields) is one `layout::List`: a search row
+   (filter, sort from [`list-sort.md`](../docs/plans/list-sort.md), and the
+   list's Add), the rows (`ListView`), and each row's menu (Delete,
+   Duplicate, Rename, Remove). The list helpers it replaces are deleted.
 
 ## Why
 
@@ -256,6 +264,42 @@ pub(crate) fn form(ui: &mut egui::Ui, value: &mut dyn Visit, cx: &mut FieldCx<'_
   A Settings group is a struct (or a slice of one); its rows are its fields.
   The keywords and gates of `settings_section!` stay, keyed by field.
 
+### Lists (decision 12)
+
+Today a growable list is built from whichever helpers its author chose:
+`layout::search_list`, `layout::list_view` (`ListView`), `list_row`,
+`list_nav`, `row_ids`, `widgets::search_row`, `search_field`,
+`list_choice`, `context_menu`, the edit tip's `list_header` and
+`remove_row_menu`, and the tag chip editor (about 3.7k lines across
+`layout/list*`, `search_list.rs`, `row_ids.rs`, `list_choice.rs`,
+`tags*`, `context_menu.rs`). Lists inside forms have no search at all.
+
+```rust
+// sqyre-ui/src/layout/list.rs
+pub(crate) struct List<'a, T> { id, items: &'a mut Vec<T>, kind: ListKind }
+impl<T: ListItem> List<'_, T> {
+    pub(crate) fn show(self, ui: &mut egui::Ui, cx: &mut ListCx) -> ListResponse;
+}
+pub(crate) trait ListItem {
+    fn name(&self) -> &str;                 // what search and the Name sort match
+    fn row(&mut self, ui: &mut egui::Ui, cx: &mut ListCx) -> egui::Response;
+    fn menu(&self) -> &'static [Command];   // plan 10: Delete, Duplicate, Rename, Remove
+}
+```
+
+- **One search row.** Filter, the list's sort menu (`list-sort.md`), and
+  its Add (plan 10's `create_button`). A list with one Add kind shows one
+  button; the macro tree shows Add Action and Add else.
+- **One row.** `ListView` stays the body (keyboard nav, stable row ids,
+  selection); each row's menu comes from `ListItem::menu`, run through plan
+  10's dispatcher.
+- **Rows fields are lists.** The `Rows` widget is a `List` whose items are
+  row values walked by the form (decision 9); `Strings`, `Keys`, tags and
+  atlas members are lists with their own row faces (chips, a grid).
+- **Delete what it replaces.** `search_list`, `search_row` used as a list
+  header, `list_header`, `remove_row_menu`, the tag chip editor's add/remove,
+  and each panel's hand-built top bar.
+
 ### Layout — I16
 
 - **Forms.** Forms have no layout code; the walk's placement rules are the
@@ -337,7 +381,7 @@ pub(crate) fn form(ui: &mut egui::Ui, value: &mut dyn Visit, cx: &mut FieldCx<'_
    (Type, Loop, While, RunMacro, SaveVariable, ForEachRow, ForEachCell,
    LoopJump, Prompt message) to the walk; delete their arms in `edit.rs`.
    One commit per handful, each with a layout-audit run; lands with plan 10
-   step 11 (the tip's draft and the middle floating panel's Save).
+   step 11 (the tip's draft, saved by its own header Save).
 
 ### Phase 3: kinds for what is not a plain field yet
 
@@ -350,11 +394,22 @@ pub(crate) fn form(ui: &mut egui::Ui, value: &mut dyn Visit, cx: &mut FieldCx<'_
    branches (`WaitTilFoundConfig`, `MatchOrder`), Image Search, OCR, Find
    Pixel, Navigate; move each to the walk and delete its arm, one action
    family per commit.
-12. `Rows` widget recursing into conditions, assignments, prompt questions
-   and list columns, with Add (header) and Remove (row menu) through plan
-   10's `Command`
+11a. **`layout::List`** (decision 12): search row with filter, sort and
+   Add; `ListView` body; row menus from plan 10's `Command`. Tests for
+   search, Add, row menu and keyboard nav on a fixture list; the
+   `lists.md` map gains the rule "every growable list has a search row
+   with its Add".
+11b. Move the panel lists to it, each in the commit of its plan 10 Phase 3
+   step (macro list 8, macro tree 10 with its new search row, Variables 12,
+   programs 15, entity lists 16, icon variants 17); delete
+   `search_list` and each panel's hand-built search row with its last user.
+12. `Rows` widget as a `List` recursing into conditions, assignments,
+   prompt questions and list columns, with Add (search row) and Remove (row
+   menu) through plan 10's `Command`
    (decision 9); delete `clauses_editor`, `assignments_editor`,
-   `prompt_questions_editor`, `list_columns_editor`.
+   `prompt_questions_editor`, `list_columns_editor`, `list_header` and
+   `remove_row_menu`. `Strings`, `Keys` and tags become lists in the same
+   step (tag chip editor's add/remove deleted).
 13. Delete `edit.rs`'s per-kind match and the helpers it was the last user
    of; leaf controls become `pub(in crate::widgets)`.
 
@@ -445,5 +500,7 @@ None open. All six were answered on 2026-12-10 (decisions 3–8).
   `widgets/`; the geometry audit baseline is empty (I16).
 - Each field is declared once, on its type (`#[derive(Fields)]`);
   `field_list!`, `action_fields!` and the `f(...)` rows are gone.
+- Every growable list is a `layout::List` with a search row holding its
+  Add; the list helpers it replaced are gone.
 - `edit.rs`'s per-kind match, `FormState`, `EntityForm`, `FormDrafts`,
   `SettingsRows`'s field helpers and the ~25 field helpers are gone.
