@@ -8,6 +8,8 @@ mod action_picker;
 mod catalog_entities;
 mod colors;
 mod display;
+#[cfg(test)]
+mod display_snapshot;
 mod draft;
 
 pub(crate) use action_picker::*;

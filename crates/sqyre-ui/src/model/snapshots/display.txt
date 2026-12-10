@@ -1,0 +1,188 @@
+filled loop
+  params: [Type = Loop] [Iterations = 1] [Name = root]
+  tree: [Type = Loop] [Iterations = 1] [Name = root]
+  pills: [1] [root]
+filled loop
+  params: [Type = Loop] [Iterations = ${n}] [Name = outer]
+  tree: [Type = Loop] [Iterations = ${n}] [Name = outer]
+  pills: [${n}] [outer]
+filled loopjump
+  params: [Type = Break / Continue] [Mode = Continue]
+  tree: [Type = Break / Continue] [Mode = Continue]
+  pills: [Continue]
+filled while
+  params: [Type = While] [Name = w] [Match = any (OR)] [While = ${a} >= 3 (extra)] [Max iterations = 7 (extra)]
+  tree: [Type = While] [Name = w] [Match = any (OR)] [While = ${a} >= 3 (extra)] [Max iterations = 7 (extra)]
+  pills: [w] [any (OR)]
+filled loopjump
+  params: [Type = Break / Continue] [Mode = Break]
+  tree: [Type = Break / Continue] [Mode = Break]
+  pills: [Break]
+filled conditional
+  params: [Type = If] [Name = c] [Match = all (AND)] [If = ${b} contains x (extra)]
+  tree: [Type = If] [Name = c] [Match = all (AND)] [If = ${b} contains x (extra)]
+  pills: [c] [all (AND)]
+filled wait
+  params: [Type = Wait] [Time = 5 ms]
+  tree: [Type = Wait] [Time = 5 ms]
+  pills: [5 ms]
+filled wait
+  params: [Type = Wait] [Message = go on] [Continue = ctrl+f2]
+  tree: [Type = Wait] [Message = go on] [Continue = ctrl+f2]
+  pills: [go on] [ctrl+f2]
+filled imagesearch
+  params: [Type = Image Search] [Name = img] [Items = 2] [Tags = 1] [Search Area = Prog~Area (extra)] [Wait = 4 seconds or until found (extra)] [Method = Correlation (extra)] [Tolerance = 0.8 (extra)] [Blur = 3 (extra)]
+  tree: [Type = Image Search] [Name = img] [Search Area = Prog~Area (extra)] [Wait = 4 seconds or until found (extra)] [Method = Correlation (extra)] [Tolerance = 0.8 (extra)] [Blur = 3 (extra)]
+  pills: [img]
+filled move
+  params: [Type = Mouse Move] [Point = ${ix},${iy}]
+  tree: [Type = Mouse Move] [Point = ${ix},${iy}]
+  pills: [${ix},${iy}]
+filled runmacro
+  params: [Type = Run macro] [Macro = fallback]
+  tree: [Type = Run macro] [Macro = fallback]
+  pills: [fallback]
+filled ocr
+  params: [Type = OCR] [Name = read] [Target Text = Hello] [Search Area = Prog~Area (extra)] [Wait = repeat while found (extra)]
+  tree: [Type = OCR] [Name = read] [Target Text = Hello] [Search Area = Prog~Area (extra)] [Wait = repeat while found (extra)]
+  pills: [read] [Hello]
+filled type
+  params: [Type = Type] [Text = "${txt}"] [Delay = 15 ms (extra)]
+  tree: [Type = Type] [Text = "${txt}"] [Delay = 15 ms (extra)]
+  pills: ["${txt}"]
+filled findpixel
+  params: [Type = Find pixel] [Name = px] [Color = 00ff00] [Tolerance = 12% (extra)] [Search Area = Prog~Area (extra)] [Wait = instant (extra)]
+  tree: [Type = Find pixel] [Name = px] [Color = 00ff00] [Tolerance = 12% (extra)] [Search Area = Prog~Area (extra)] [Wait = instant (extra)]
+  pills: [px] [00ff00]
+filled click
+  params: [Type = Click] [Button = right] [State = down]
+  tree: [Type = Click] [Button = right] [State = down]
+  pills: [right] [down]
+filled foreachrow
+  params: [Type = For each row] [Name = rows] [Sources = 1] [Start Row = 2 (extra)] [End Row = ${last} (extra)]
+  tree: [Type = For each row] [Name = rows] [Sources = 1] [Start Row = 2 (extra)] [End Row = ${last} (extra)]
+  pills: [rows] [1]
+filled key
+  params: [Type = Key] [Key = enter] [State = up]
+  tree: [Type = Key] [Key = enter] [State = up]
+  pills: [enter] [up]
+filled foreachcell
+  params: [Type = For each cell] [Name = cells] [Cells = Prog~Area@1,1-2,3 (extra)]
+  tree: [Type = For each cell] [Name = cells] [Cells = Prog~Area@1,1-2,3 (extra)]
+  pills: [cells]
+filled setvariable
+  params: [Type = Set] [Variable = v] [Value = ${v} + 1]
+  tree: [Type = Set] [Variable = v] [Value = ${v} + 1]
+  pills: [Variable: v] [${v} + 1]
+filled prompt
+  params: [Type = Prompt] [Message = Pick] [Questions = where]
+  tree: [Type = Prompt] [Message = Pick] [Questions = where]
+  pills: [Pick] [where]
+filled move
+  params: [Type = Mouse Move] [Point = Prog~Point] [Smooth = true (extra)] [Smooth low = 0.1 (extra)] [Smooth high = 0.3 (extra)] [Smooth delay (ms) = 4 (extra)]
+  tree: [Type = Mouse Move] [Point = Prog~Point] [Smooth = true (extra)] [Smooth low = 0.1 (extra)] [Smooth high = 0.3 (extra)] [Smooth delay (ms) = 4 (extra)]
+  pills: [Prog~Point]
+filled savevariable
+  params: [Type = Save to] [Variable = v] [Destination = out.txt] [Mode = append]
+  tree: [Type = Save to] [Variable = v] [Destination = out.txt] [Mode = append]
+  pills: [v] [out.txt] [append]
+filled focuswindow
+  params: [Type = Focus window] [Window = previous]
+  tree: [Type = Focus window] [Window = previous]
+  pills: [previous]
+filled navigateselect
+  params: [Type = Navigate Select] [Program = Prog] [Atlas = Grid]
+  tree: [Type = Navigate Select] [Program = Prog] [Atlas = Grid]
+  pills: [Prog] [Grid]
+filled navigatekey
+  params: [Type = Nav Key] [Chord = q] [After = exit]
+  tree: [Type = Nav Key] [Chord = q] [After = exit]
+  pills: [q] [exit]
+filled click
+  params: [Type = Click] [Button = left] [State = down]
+  tree: [Type = Click] [Button = left] [State = down]
+  pills: [left] [down]
+blank loop
+  params: [Type = Loop] [Iterations = 1] [Name = ]
+  tree: [Type = Loop] [Iterations = 1] [Name = ]
+  pills: [1]
+blank while
+  params: [Type = While] [Name = ] [Match = all (AND)] [While =  (extra)]
+  tree: [Type = While] [Name = ] [Match = all (AND)] [While =  (extra)]
+  pills: [all (AND)]
+blank conditional
+  params: [Type = If] [Name = ] [Match = all (AND)] [If =  (extra)]
+  tree: [Type = If] [Name = ] [Match = all (AND)] [If =  (extra)]
+  pills: [all (AND)]
+blank imagesearch
+  params: [Type = Image Search] [Name = ] [Items = 0] [Search Area = General~Monitor 1 Center Square (extra)] [Wait = instant (extra)] [Method = Default (recommended) (extra)] [Tolerance = 0.95 (extra)] [Blur = 5 (extra)]
+  tree: [Type = Image Search] [Name = ] [Search Area = General~Monitor 1 Center Square (extra)] [Wait = instant (extra)] [Method = Default (recommended) (extra)] [Tolerance = 0.95 (extra)] [Blur = 5 (extra)]
+  pills:
+blank ocr
+  params: [Type = OCR] [Name = ] [Target Text = template] [Search Area = General~Monitor 1 Center Square (extra)] [Wait = instant (extra)]
+  tree: [Type = OCR] [Name = ] [Target Text = template] [Search Area = General~Monitor 1 Center Square (extra)] [Wait = instant (extra)]
+  pills: [template]
+blank findpixel
+  params: [Type = Find pixel] [Name = ] [Color = ffffff] [Tolerance = 0% (extra)] [Search Area = General~Monitor 1 Center Square (extra)] [Wait = instant (extra)]
+  tree: [Type = Find pixel] [Name = ] [Color = ffffff] [Tolerance = 0% (extra)] [Search Area = General~Monitor 1 Center Square (extra)] [Wait = instant (extra)]
+  pills: [ffffff]
+blank foreachrow
+  params: [Type = For each row] [Name = ] [Sources = 1] [Start Row = 1 (extra)]
+  tree: [Type = For each row] [Name = ] [Sources = 1] [Start Row = 1 (extra)]
+  pills: [1]
+blank foreachcell
+  params: [Type = For each cell] [Name = ] [Cells = (unset)]
+  tree: [Type = For each cell] [Name = ] [Cells = (unset)]
+  pills: [(unset)]
+blank wait
+  params: [Type = Wait] [Time = 1000 ms]
+  tree: [Type = Wait] [Time = 1000 ms]
+  pills: [1000 ms]
+blank prompt
+  params: [Type = Prompt] [Questions = Not set]
+  tree: [Type = Prompt] [Questions = Not set]
+  pills: [Not set]
+blank move
+  params: [Type = Mouse Move] [Point = (unset)] [Smooth = true (extra)] [Smooth low = 0.05 (extra)] [Smooth high = 0.2 (extra)] [Smooth delay (ms) = 1 (extra)]
+  tree: [Type = Mouse Move] [Point = (unset)] [Smooth = true (extra)] [Smooth low = 0.05 (extra)] [Smooth high = 0.2 (extra)] [Smooth delay (ms) = 1 (extra)]
+  pills: [(unset)]
+blank click
+  params: [Type = Click] [Button = left] [State = tap]
+  tree: [Type = Click] [Button = left] [State = tap]
+  pills: [left] [tap]
+blank key
+  params: [Type = Key] [Key = ctrl] [State = tap]
+  tree: [Type = Key] [Key = ctrl] [State = tap]
+  pills: [ctrl] [tap]
+blank type
+  params: [Type = Type] [Text = ""]
+  tree: [Type = Type] [Text = ""]
+  pills: [""]
+blank setvariable
+  params: [Type = Set]
+  tree: [Type = Set]
+  pills:
+blank savevariable
+  params: [Type = Save to] [Variable = ] [Destination = ] [Mode = overwrite]
+  tree: [Type = Save to] [Variable = ] [Destination = ] [Mode = overwrite]
+  pills: [overwrite]
+blank focuswindow
+  params: [Type = Focus window] [Title = Not set] [App = Not set (extra)]
+  tree: [Type = Focus window] [Title = Not set] [App = Not set (extra)]
+  pills: [Not set]
+blank runmacro
+  params: [Type = Run macro] [Macro = Not set]
+  tree: [Type = Run macro] [Macro = Not set]
+  pills: [Not set]
+blank navigatekey
+  params: [Type = Nav Key] [Chord = Not set]
+  tree: [Type = Nav Key] [Chord = Not set]
+  pills: [Not set]
+blank loopjump
+  params: [Type = Break / Continue] [Mode = Break]
+  tree: [Type = Break / Continue] [Mode = Break]
+  pills: [Break]
+blank navigateselect
+  params: [Type = Navigate Select]
+  tree: [Type = Navigate Select]
+  pills:
