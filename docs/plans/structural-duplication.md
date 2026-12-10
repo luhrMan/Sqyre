@@ -90,10 +90,18 @@ crate through `sqyre-ports`).
   Windows sends `SendInput` with the VK table the hook already reads.
   rustautogui stays for the mouse and for typing text. Each table is checked
   against `Key::ALL`.
-- **The domain stores `Key`.** The Key action's key, a macro's hotkey, the
-  Pause continue key and a Navigate Key chord are `Key` / `Vec<Key>`,
-  serialized through `name()` and read through `parse()`. An unknown name is
-  a decode error.
+- **The domain stores keys as `KeyName`.** The Key action's key, a macro's
+  hotkey, the Pause continue key, the Navigate chords and select key, and the
+  panic key setting hold a `KeyName`: a known `Key`, or the unknown text as
+  written. An unknown name loads, round-trips unchanged, and is a validation
+  error shown to the user (which also blocks Run and the hotkey binding).
+  Hooks, the executor and input take `Key` only. (Revised 2026-12-09: an
+  unknown name was first a decode error.)
+- **The panic key is optional.** Unset means no panic key (N/A); an empty or
+  unknown name is a validation error in Settings.
+- **Click buttons split.** `MouseButton` is Left / Right / Middle and replaces
+  the recorder's `RecordMouseButton`; the Click action stores a `ClickButton`
+  that adds Scroll. The stored YAML does not change.
 - **Right Ctrl is its own key**, `rctrl`, like `rshift`, `ralt` and `rcmd`.
   The hooks report it as `rctrl`, and the failsafe folds it like the other
   right-hand modifiers. A chord saved with `ctrl` no longer fires from right
