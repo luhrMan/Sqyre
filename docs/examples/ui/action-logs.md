@@ -40,6 +40,9 @@ Per-action log window shows text / image / item entries with a card grid that gr
 - the one where an image search logs a match crop → the crop carries the
   match rect as a mark pointing at the find  
   `Test: crates/sqyre-executor/src/search/tests/image.rs::image_search_crop_step_carries_its_match_mark`
+- the one where OCR reads words → its word-box image is the unmarked OCR
+  input with one mark per word  
+  `Test: crates/sqyre-executor/src/search/tests/ocr.rs::ocr_writes_text_and_target_coords`
 - the one where an image row is clicked → the zoom view opens  
   `Test: crates/sqyre-ui/src/action_logs_ui/mod.rs::clicking_an_image_row_opens_the_zoom_view`
 - the one where two attempts are logged → only the latest is open  

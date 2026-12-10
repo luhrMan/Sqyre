@@ -118,9 +118,23 @@ fn ocr_writes_text_and_target_coords() {
             .any(|l| l.contains("Ready for OCR") || l.contains("Grayscale")),
         "expected preprocess step images: {image_labels:?}"
     );
+    let words = entries
+        .iter()
+        .find_map(|e| match e {
+            crate::ActionLogEntry::Image(img) if img.label.contains("word boxes") => Some(img),
+            _ => None,
+        })
+        .unwrap_or_else(|| panic!("expected OCR word-box image: {image_labels:?}"));
+    let labels: Vec<_> = words.annotations.iter().map(|a| a.label.as_str()).collect();
+    assert_eq!(labels, ["Hello", "Submit", "Button"], "one mark per word");
     assert!(
-        image_labels.iter().any(|l| l.contains("word boxes")),
-        "expected OCR word-box overlay: {image_labels:?}"
+        words
+            .pixels
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .all(|[r, g, b, _]| r == g && g == b),
+        "grayscale OCR input logged with no boxes drawn in"
     );
     let lines = lines_for(&entries);
     assert!(

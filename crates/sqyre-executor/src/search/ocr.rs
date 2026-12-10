@@ -6,7 +6,7 @@ use super::common::{
 };
 use crate::ctx::{Executor, RunChildrenFn};
 use crate::error::{ExecError, Result};
-use crate::log_draw::{draw_rect_rgb, scale_rect_for_log};
+use crate::log_draw::scale_rect_for_log;
 use sqyre_domain::{
     cell_containing, Action, ActionKind, CellSelection, Macro, OcrData, ScalarValue,
 };
@@ -262,32 +262,17 @@ fn run_ocr_once(
 
     let resize_scale = if scale > 0.0 { scale } else { 1.0 };
     let word_boxes = if collect && !recognized.words.is_empty() {
-        let mut overlay = if processed.channels == 1 {
-            sqyre_vision::gray_to_rgb(&processed)
-        } else {
-            processed.clone()
-        };
-        for w in &recognized.words {
-            draw_rect_rgb(
-                &mut overlay,
-                w.left,
-                w.top,
-                w.right.saturating_sub(1),
-                w.bottom.saturating_sub(1),
-                [40, 220, 80],
-            );
-        }
-        // Every recognized word becomes a click-inspectable annotation on the
-        // stored overlay — target finds mark matches, these answer "what did
-        // OCR see here" for the rest.
+        // The OCR input is logged unmarked; every recognized word becomes a
+        // click-inspectable annotation the Logs window strokes — target finds
+        // mark matches, these answer "what did OCR see here" for the rest.
         let annotations = recognized
             .words
             .iter()
             .map(|w| ImageAnnotation {
                 rect: scale_rect_for_log(
                     (w.left, w.top, w.right, w.bottom),
-                    overlay.width,
-                    overlay.height,
+                    processed.width,
+                    processed.height,
                     exec.deps.log_image_max_edge,
                 ),
                 label: w.word.clone(),
@@ -302,10 +287,10 @@ fn run_ocr_once(
         exec.log_image_annotated(
             action_id,
             format!("{label} word boxes"),
-            &overlay,
+            &processed,
             annotations,
         )
-        .map(|img| (Arc::new(img), overlay.width, overlay.height))
+        .map(|img| (Arc::new(img), processed.width, processed.height))
     } else {
         None
     };
