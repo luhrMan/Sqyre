@@ -120,6 +120,29 @@ fn a_failed_save_leaves_the_entity_its_references_and_the_list_as_they_were() {
     assert!(!icons.join("Potion~Glint.png").exists());
 }
 
+/// Updating a macro entry that did not load replaces it with the macro,
+/// under its name.
+#[test]
+fn an_update_repairs_a_broken_macro_entry() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut lib = library(dir.path());
+    lib.broken_mut().insert(
+        "Broken".into(),
+        crate::BrokenMacro {
+            yaml: serde_yaml::Value::Null,
+            error: "bad".into(),
+        },
+    );
+    let ops = [EntityOp::Update {
+        target: EntityTarget::Macro("Broken".into()),
+        value: EntityValue::Macro(Box::new(Macro::new("ignored", 0, Vec::new()))),
+    }];
+    lib.commit(&ops, &mut [], |_| Ok(())).unwrap();
+    assert!(lib.broken().is_empty());
+    let names: Vec<_> = lib.macros().iter().map(|m| m.name.as_str()).collect();
+    assert_eq!(names, ["Broken", "Farm"]);
+}
+
 #[test]
 fn preview_reports_what_commit_does_and_changes_nothing() {
     let dir = tempfile::tempdir().unwrap();

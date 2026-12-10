@@ -152,13 +152,17 @@ impl Entity for Macro {
         let EntityValue::Macro(mut m) = value else {
             return Err(wrong_value(Self::KIND));
         };
-        let slot = lib
-            .macros
-            .iter_mut()
-            .find(|x| x.name == target.name())
-            .ok_or_else(|| not_found(target))?;
         m.name = target.name().to_string();
-        *slot = *m;
+        if let Some(slot) = lib.macros.iter_mut().find(|x| x.name == target.name()) {
+            *slot = *m;
+            return Ok(());
+        }
+        // An entry that did not load is repaired: the macro takes its place.
+        lib.broken
+            .remove(target.name())
+            .ok_or_else(|| not_found(target))?;
+        lib.macros.push(*m);
+        lib.sort_macros();
         Ok(())
     }
 
