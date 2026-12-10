@@ -287,11 +287,13 @@ impl MacroEditor<'_> {
         edit: impl FnOnce(&mut Workspace) -> T,
     ) -> Result<T, OpError> {
         let macros = self.workspace.macros.clone();
+        let broken = self.workspace.db.broken.clone();
         let catalog = self.workspace.catalog.clone();
         let selected = self.workspace.selected_macro;
         let out = edit(self.workspace);
         if let Err(e) = self.workspace.persist_database() {
             self.workspace.macros = macros;
+            self.workspace.db.broken = broken;
             self.workspace.catalog = catalog;
             self.workspace.selected_macro = selected;
             return Err(OpError::new(op, e));
@@ -307,6 +309,35 @@ impl MacroEditor<'_> {
         });
         let name = m.name.clone();
         self.save_or_restore(op, |ws| {
+            ws.macros.push(m);
+            ws.macros.sort_by(|a, b| cmp_display_name(&a.name, &b.name));
+        })?;
+        self.select_macro_by_name(&name);
+        Ok(name)
+    }
+
+    /// Replace the broken entry `broken` with `m`, under a name no other
+    /// macro or broken entry uses, save, and select it. Returns the name it
+    /// was saved under.
+    pub(crate) fn repair_broken_macro(
+        &mut self,
+        broken: &str,
+        mut m: Macro,
+    ) -> Result<String, OpError> {
+        const OP: &str = "Apply YAML";
+        if !self.workspace.db.broken.contains_key(broken) {
+            return Err(OpError::new(
+                OP,
+                format!("{broken:?} is no longer in the library"),
+            ));
+        }
+        sqyre_validate::validate_macro_name(m.name.trim()).map_err(|e| OpError::new(OP, e))?;
+        m.name = sqyre_validate::unique_name(m.name.trim(), |n| {
+            n != broken && self.workspace.macro_name_taken(n, None)
+        });
+        let name = m.name.clone();
+        self.save_or_restore(OP, |ws| {
+            ws.db.broken.remove(broken);
             ws.macros.push(m);
             ws.macros.sort_by(|a, b| cmp_display_name(&a.name, &b.name));
         })?;
@@ -330,6 +361,13 @@ impl MacroEditor<'_> {
     /// Delete the macro called `name` and save; its undo history goes only
     /// after the save succeeds. `Ok(false)` when there is no such macro.
     pub(crate) fn delete_macro_named(&mut self, name: &str) -> Result<bool, OpError> {
+        if self.workspace.db.broken.contains_key(name) {
+            self.save_or_restore("Delete macro", |ws| {
+                ws.db.broken.remove(name);
+                ws.catalog.delete_macro_buttons(name);
+            })?;
+            return Ok(true);
+        }
         let Some(pos) = self.workspace.macros.iter().position(|m| m.name == name) else {
             return Ok(false);
         };
@@ -793,6 +831,49 @@ mod tests {
             let saved = ed.add_macro("Create macro", Macro::new("b", 0, Vec::new()));
             assert_eq!(saved.unwrap(), "b 2");
             assert!(ed.workspace.db.broken.contains_key("b"));
+        });
+    }
+
+    fn with_broken(ws: &mut Workspace, name: &str) {
+        ws.db.broken.insert(
+            name.into(),
+            sqyre_persist::BrokenMacro {
+                yaml: serde_yaml::Value::Null,
+                error: "bad".into(),
+            },
+        );
+    }
+
+    /// Applying YAML to a broken entry replaces it with the macro and
+    /// selects it; deleting a broken entry removes it.
+    #[test]
+    fn repair_replaces_a_broken_entry_and_delete_removes_one() {
+        let dir = tempfile::tempdir().unwrap();
+        sqyre_persist::with_sqyre_dir_override(dir.path().to_path_buf(), || {
+            sqyre_persist::initialize_directories().unwrap();
+            let mut ws = workspace(vec![macro_with(Vec::new())]);
+            with_broken(&mut ws, "b");
+            with_broken(&mut ws, "c");
+            let mut tree = TreeState::default();
+            let mut ed = MacroEditor {
+                workspace: &mut ws,
+                tree: &mut tree,
+            };
+            let saved = ed.repair_broken_macro("b", Macro::new("b", 0, Vec::new()));
+            assert_eq!(saved.unwrap(), "b");
+            assert!(!ed.workspace.db.broken.contains_key("b"));
+            let idx = ed.workspace.selected_macro_index().unwrap();
+            assert_eq!(ed.workspace.macros[idx].name, "b");
+            // A repair may not take another entry's name.
+            with_broken(ed.workspace, "b2");
+            let saved = ed.repair_broken_macro("b2", Macro::new("c", 0, Vec::new()));
+            assert_eq!(saved.unwrap(), "c 2");
+
+            assert!(ed.delete_macro_named("c").unwrap());
+            assert!(ed.workspace.db.broken.is_empty());
+            let saved = sqyre_persist::Database::load_default().unwrap();
+            assert!(saved.broken.is_empty());
+            assert!(saved.macros.contains_key("b") && saved.macros.contains_key("c 2"));
         });
     }
 }

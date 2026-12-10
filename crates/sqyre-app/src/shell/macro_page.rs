@@ -94,7 +94,11 @@ pub fn right_panel() -> sqyre_ui::layout::PanelSlots<'static, SqyreApp> {
                 ui,
                 MacroListCtx {
                     macros: &app.workspace.macros,
+                    broken: &app.workspace.db.broken,
                     selected: app.workspace.selected_macro,
+                    open_broken: (app.shell.macro_center == MacroCenter::YamlBuilder)
+                        .then(|| app.macro_yaml_builder.open_broken())
+                        .flatten(),
                     hotkey_tag_filters: &app.workspace.hotkey_tag_filters,
                     catalog: CatalogView::from(&app.workspace.catalog),
                     icons: &mut app.assets.icon_cache,
@@ -196,7 +200,14 @@ fn apply_macro_list(app: &mut SqyreApp, intent: MacroListIntent) {
             app.workspace.selected_macro = i;
             app.tree.selected_actions.clear();
             app.tree.tooltip.cancel();
+            // The builder can't stay on a broken entry once a macro is picked.
+            if app.shell.macro_center == MacroCenter::YamlBuilder
+                && app.macro_yaml_builder.open_broken().is_some()
+            {
+                set_center(app, MacroCenter::MacroTree);
+            }
         }
+        MacroListIntent::OpenBroken(name) => app.open_broken_macro(&name),
         MacroListIntent::Duplicate(_) => app.duplicate_selected_macro(),
         MacroListIntent::Delete(name) => app.delete_macro_named(&name),
         MacroListIntent::ToggleTag(tag) => app.toggle_hotkey_tag_filter(tag),
@@ -254,6 +265,9 @@ fn render_yaml_builder(app: &mut SqyreApp, ui: &mut egui::Ui) {
     {
         sqyre_ui::macro_page::yaml_builder::YamlBuilderOutcome::ApplyMacro(macro_) => {
             app.apply_macro_from_yaml_builder(*macro_);
+        }
+        sqyre_ui::macro_page::yaml_builder::YamlBuilderOutcome::RepairMacro { broken, macro_ } => {
+            app.repair_broken_macro_from_yaml_builder(&broken, *macro_);
         }
         sqyre_ui::macro_page::yaml_builder::YamlBuilderOutcome::ImportMacro(macro_) => {
             app.import_macro_from_yaml_builder(*macro_);

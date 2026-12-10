@@ -288,6 +288,48 @@ impl SqyreApp {
             .set_ok(format_args!("Applied YAML to \"{name}\"."));
     }
 
+    /// Open the broken entry `name` in the YAML Macro Builder.
+    pub(crate) fn open_broken_macro(&mut self, name: &str) {
+        if self
+            .run_session
+            .state
+            .running
+            .load(std::sync::atomic::Ordering::SeqCst)
+        {
+            self.run_session.state.status.set_err(&OpError::new(
+                "Open YAML Macro Builder",
+                "a macro is running.",
+            ));
+            return;
+        }
+        let Some(entry) = self.workspace.db.broken.get(name) else {
+            return;
+        };
+        self.macro_yaml_builder.start_broken(name, entry);
+        crate::shell::macro_page::set_center(self, crate::shell::MacroCenter::YamlBuilder);
+    }
+
+    /// Replace the broken entry `broken` with the macro the YAML Macro
+    /// Builder applied.
+    pub(crate) fn repair_broken_macro_from_yaml_builder(&mut self, broken: &str, macro_: Macro) {
+        let result = self.editor().repair_broken_macro(broken, macro_);
+        if let Err(e) = &result {
+            self.macro_yaml_builder.status.set_err(e.to_string());
+        }
+        let Some(name) = self.finish_library_edit(result) else {
+            return;
+        };
+        if let Some(idx) = self.workspace.selected_macro_index() {
+            self.macro_yaml_builder
+                .on_applied(&self.workspace.macros[idx]);
+        }
+        self.tree.invalidate_paint_cache();
+        self.run_session
+            .state
+            .status
+            .set_ok(format_args!("Applied YAML to \"{name}\"."));
+    }
+
     /// Insert a decoded macro from the YAML Macro Builder (name already uniquified).
     pub(crate) fn import_macro_from_yaml_builder(&mut self, macro_: Macro) {
         let result = self.editor().add_macro("Import YAML macro", macro_);

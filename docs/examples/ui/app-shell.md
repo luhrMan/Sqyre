@@ -27,7 +27,7 @@ One shared push-panel shell — top toolbar, collapsible left panel, middle, col
 - The right panel is the macro list; its collapse toggle shows / hides it. There is no "Macros" button in the central toolbar.
 - The left panel's bottom bar switches between four views of the selected macro: macro tree, Variables, AI Macro Builder, YAML Macro Builder. A builder's view tab opens it through the palette's command ([commands.md](commands.md)).
 - Variables fills the middle while the right panel keeps the macro list.
-- A macro in `db.yaml` that does not load (an unknown action type or key name, a malformed field) stays in the library as written and can't run; the macro list's load banner names it and says why. The rest of the library loads.
+- A macro in `db.yaml` that does not load (an unknown action type or key name, a malformed field) stays in the library as written and can't run. The rest of the library loads. The macro list shows it Untagged with the Error badge and says why on hover; its row menu offers only Delete. Selecting it opens its YAML in the YAML Macro Builder ([Macro builders](#macro-builders)).
 - Add Action (toolbar `+`, Ctrl+A, palette) is a picker that takes over the right panel; Esc, ×, showing the macro list, or leaving the page closes it.
 
 ### Variables view
@@ -41,6 +41,7 @@ One shared push-panel shell — top toolbar, collapsible left panel, middle, col
 - The AI Macro Builder's import validates its roots and rejects db.yaml dumps.
 - The YAML Macro Builder's stub expand keeps list structure (`-` dashes) and emits type lines.
 - Macros enter the library one way and are renamed one way. AI and YAML imports are added like a new macro, under a free, unreserved name. A YAML Apply with a new name is a rename like the name field's: the same name checks, Run Macro refs and overlay buttons follow, and the apply is one save and one undo step.
+- A macro that does not load opens in the YAML Macro Builder as written, marked "does not load", with its load error on the status line. Apply replaces it with the macro once the YAML loads and validates, under a free name, and selects it; until then nothing changes. Selecting a macro in the list meanwhile shows that macro's tree (the draft is kept).
 
 ### Data Editor
 
@@ -106,6 +107,8 @@ One shared push-panel shell — top toolbar, collapsible left panel, middle, col
   `Test: crates/sqyre-app/src/shell/mod.rs::variables_view_fills_the_middle_beside_the_macro_list`
 - the one where Add Action opens → it takes over the right panel until closed  
   `Test: crates/sqyre-app/src/shell/picker_panel.rs::add_action_takes_over_the_right_panel_until_closed`
+- the one where db.yaml holds a macro that does not load → its row is Untagged with the Error badge and its load error on hover  
+  `Test: crates/sqyre-ui/src/macro_page/list.rs::broken_entries_list_untagged_with_their_error`
 
 ### Variables view
 
@@ -128,6 +131,9 @@ One shared push-panel shell — top toolbar, collapsible left panel, middle, col
   `Test: crates/sqyre-app/src/app/edit/editor.rs::yaml_apply_renames_like_the_name_field`
 - the one where a rename or YAML Apply asks for a taken or reserved name → it is rejected and nothing changes  
   `Test: crates/sqyre-app/src/app/edit/editor.rs::rename_and_yaml_apply_reject_a_taken_or_reserved_name`
+- the one where a macro that does not load is opened → the builder edits its YAML as written; Apply replaces it with the macro and selects it, and Delete removes it  
+  `Test: crates/sqyre-ui/src/macro_page/yaml_builder/mod.rs::broken_session_edits_the_raw_yaml_until_applied`  
+  `Test: crates/sqyre-app/src/app/edit/editor.rs::repair_replaces_a_broken_entry_and_delete_removes_one`
 
 ### Data Editor
 

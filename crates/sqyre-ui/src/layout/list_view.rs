@@ -110,6 +110,12 @@ impl<K> ListRow<K> {
         self.group.as_deref()
     }
 
+    /// This row's badge and hover text.
+    #[cfg(test)]
+    pub(crate) fn badge_and_hover(&self) -> (Option<crate::widgets::Severity>, Option<&str>) {
+        (self.badge, self.hover.as_deref())
+    }
+
     /// Dimmed label (e.g. a disabled overlay button).
     pub fn weak(mut self, weak: bool) -> Self {
         self.weak = weak;

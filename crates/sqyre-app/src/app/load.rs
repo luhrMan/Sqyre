@@ -158,14 +158,7 @@ impl SqyreApp {
                 macros
                     .sort_by(|a, b| sqyre_ui::macro_page::meta::cmp_display_name(&a.name, &b.name));
                 prepare_catalog(&mut catalog, &mut db);
-                let load_error = (!db.broken.is_empty()).then(|| {
-                    db.broken
-                        .iter()
-                        .map(|(name, b)| format!("macro \"{name}\" does not load: {}", b.error))
-                        .collect::<Vec<_>>()
-                        .join("\n")
-                });
-                (db, macros, catalog, load_error)
+                (db, macros, catalog, None)
             }
             Err(e) => {
                 let mut catalog = ProgramCatalog::default();

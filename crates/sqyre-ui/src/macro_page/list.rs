@@ -12,8 +12,8 @@ use crate::widgets::tags::{
 };
 use sqyre_domain::Macro;
 use sqyre_hotkeys::format_hotkey;
-use sqyre_persist::CatalogView;
-use std::collections::HashMap;
+use sqyre_persist::{BrokenMacro, CatalogView};
+use std::collections::{BTreeMap, HashMap};
 
 /// Macro list state: filter text and pending delete confirm.
 #[derive(Debug, Default)]
@@ -25,7 +25,11 @@ pub struct MacroListPanel {
 /// What the list reads.
 pub struct MacroListCtx<'a> {
     pub macros: &'a [Macro],
+    /// Entries in `db.yaml` that do not load, by name.
+    pub broken: &'a BTreeMap<String, BrokenMacro>,
     pub selected: usize,
+    /// The broken entry open in the YAML Builder; its row shows selected.
+    pub open_broken: Option<&'a str>,
     /// Hotkey tag filters (empty = hotkeys off).
     pub hotkey_tag_filters: &'a [String],
     pub catalog: CatalogView<'a>,
@@ -47,6 +51,8 @@ pub enum MacroListIntent {
     Create,
     /// Row selected (also clears the action selection and tip).
     Select(usize),
+    /// Broken entry selected: open its YAML in the YAML Builder.
+    OpenBroken(String),
     /// Duplicate the macro at this index.
     Duplicate(usize),
     /// Confirmed delete of the named macro.
@@ -116,17 +122,26 @@ fn program_tag_icons(
     out
 }
 
+/// A macro-list row: a macro by index, or a broken entry by its index in
+/// name order.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+enum RowKey {
+    Macro(usize),
+    Broken(usize),
+}
+
 /// One row per (macro, tag leaf); untagged macros have no group and land in
 /// the Untagged catch-all. Tags are keywords, so a tag hit shows the macro
-/// under every one of its tags.
-fn macro_rows(macros: &[Macro]) -> Vec<ListRow<usize>> {
+/// under every one of its tags. A broken entry has one Untagged row with the
+/// Error badge and its load error on hover.
+fn macro_rows(macros: &[Macro], broken: &BTreeMap<String, BrokenMacro>) -> Vec<ListRow<RowKey>> {
     let mut rows = Vec::new();
     for (i, m) in macros.iter().enumerate() {
         let err = sqyre_validate::validate_macro(m)
             .err()
             .map(|e| e.to_string());
         let base = || {
-            let mut row = ListRow::new(i, m.name.clone())
+            let mut row = ListRow::new(RowKey::Macro(i), m.name.clone())
                 .keywords(m.tags.iter().cloned())
                 .badge(err.as_ref().map(|_| crate::widgets::Severity::Error));
             if !m.hotkey.is_empty() {
@@ -150,6 +165,13 @@ fn macro_rows(macros: &[Macro]) -> Vec<ListRow<usize>> {
             rows.push(base().group(path));
         }
     }
+    for (i, (name, entry)) in broken.iter().enumerate() {
+        rows.push(
+            ListRow::new(RowKey::Broken(i), name.clone())
+                .badge(Some(crate::widgets::Severity::Error))
+                .hover(format!("Does not load: {}", entry.error)),
+        );
+    }
     rows
 }
 
@@ -157,7 +179,7 @@ fn macro_rows(macros: &[Macro]) -> Vec<ListRow<usize>> {
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum RowAction {
     Duplicate(usize),
-    Delete(usize),
+    Delete(RowKey),
     ToggleTag(String),
 }
 
@@ -306,7 +328,7 @@ impl MacroListPanel {
     /// Middle: the filtered tag tree (or the empty state) and the delete confirm.
     pub fn paint_list(&mut self, ui: &mut egui::Ui, cx: MacroListCtx<'_>) -> Vec<MacroListIntent> {
         let mut intents = Vec::new();
-        if cx.macros.is_empty() {
+        if cx.macros.is_empty() && cx.broken.is_empty() {
             let clicked = crate::widgets::empty_state(
                 ui,
                 "No macros yet",
@@ -328,10 +350,17 @@ impl MacroListPanel {
             }
             let filter = self.filter.clone();
             let tag_icons = program_tag_icons(ui.ctx(), cx.catalog, cx.icons);
-            let rows = macro_rows(cx.macros);
-            let selected = (cx.selected < cx.macros.len()).then_some(cx.selected);
+            let rows = macro_rows(cx.macros, cx.broken);
+            let broken_names: Vec<&String> = cx.broken.keys().collect();
+            let selected = match cx.open_broken {
+                Some(open) => broken_names
+                    .iter()
+                    .position(|n| n.as_str() == open)
+                    .map(RowKey::Broken),
+                None => (cx.selected < cx.macros.len()).then_some(RowKey::Macro(cx.selected)),
+            };
             let filters = cx.hotkey_tag_filters;
-            let out = ListView::<usize, RowAction>::new(macro_list_id(), "macros")
+            let out = ListView::<RowKey, RowAction>::new(macro_list_id(), "macros")
                 .query(crate::text::Query::new(&filter))
                 .selected(selected)
                 .keys(search_focused)
@@ -343,17 +372,25 @@ impl MacroListPanel {
                     tag_hotkey_toggle(ui, filters, path)
                         .then(|| RowAction::ToggleTag(path.to_owned()))
                 })
-                .row_menu(|ui, &i| {
-                    if crate::widgets::menu_item(ui, "Duplicate", true) {
-                        return Some(RowAction::Duplicate(i));
+                .row_menu(|ui, &key| {
+                    if let RowKey::Macro(i) = key {
+                        if crate::widgets::menu_item(ui, "Duplicate", true) {
+                            return Some(RowAction::Duplicate(i));
+                        }
                     }
                     crate::widgets::menu_item_danger(ui, "Delete", true)
-                        .then_some(RowAction::Delete(i))
+                        .then_some(RowAction::Delete(key))
                 })
                 .show(ui, &rows);
 
-            if let Some(i) = out.selected {
-                intents.push(MacroListIntent::Select(i));
+            match out.selected {
+                Some(RowKey::Macro(i)) => intents.push(MacroListIntent::Select(i)),
+                Some(RowKey::Broken(i)) => {
+                    if let Some(name) = broken_names.get(i) {
+                        intents.push(MacroListIntent::OpenBroken((*name).clone()));
+                    }
+                }
+                None => {}
             }
             if out.activated.is_some() && search_focused {
                 crate::layout::focus_list(ui.ctx(), macro_list_id());
@@ -364,10 +401,11 @@ impl MacroListPanel {
                     intents.push(MacroListIntent::Select(i));
                     intents.push(MacroListIntent::Duplicate(i));
                 }
-                Some(RowAction::Delete(i)) => {
-                    if let Some(m) = cx.macros.get(i) {
-                        self.pending_delete = Some(m.name.clone());
-                    }
+                Some(RowAction::Delete(key)) => {
+                    self.pending_delete = match key {
+                        RowKey::Macro(i) => cx.macros.get(i).map(|m| m.name.clone()),
+                        RowKey::Broken(i) => broken_names.get(i).map(|n| (*n).clone()),
+                    };
                 }
                 None => {}
             }
@@ -400,8 +438,8 @@ impl MacroListPanel {
         catalog: CatalogView<'_>,
         icons: &mut IconCache,
     ) -> Option<MacroListIntent> {
-        // True load failures only (corrupt db / undecodable macros). Per-macro
-        // validation issues are shown on the macro rows and action tree.
+        // True load failures only (a corrupt db). A macro that does not load
+        // and per-macro validation issues show on the macro rows.
         if let Some(err) = status.load_error {
             StatusBanner::paint_prefixed_error(
                 ui,
@@ -533,8 +571,12 @@ mod tests {
         assert!(m.bottom > 0);
     }
 
-    fn groups(rows: &[ListRow<usize>]) -> Vec<(usize, Option<&str>)> {
+    fn groups(rows: &[ListRow<RowKey>]) -> Vec<(RowKey, Option<&str>)> {
         rows.iter().map(|r| (r.key, r.group_path())).collect()
+    }
+
+    fn no_broken() -> BTreeMap<String, BrokenMacro> {
+        BTreeMap::new()
     }
 
     #[test]
@@ -545,8 +587,12 @@ mod tests {
             m("epsilon", &[]),
         ];
         assert_eq!(
-            groups(&macro_rows(&macros)),
-            vec![(0, Some("combat")), (1, Some("combat/pve")), (2, None)]
+            groups(&macro_rows(&macros, &no_broken())),
+            vec![
+                (RowKey::Macro(0), Some("combat")),
+                (RowKey::Macro(1), Some("combat/pve")),
+                (RowKey::Macro(2), None)
+            ]
         );
     }
 
@@ -554,8 +600,35 @@ mod tests {
     fn multi_tag_appears_under_each_leaf() {
         let macros = vec![m("beta", &["combat/pve", "farm"])];
         assert_eq!(
-            groups(&macro_rows(&macros)),
-            vec![(0, Some("combat/pve")), (0, Some("farm"))]
+            groups(&macro_rows(&macros, &no_broken())),
+            vec![
+                (RowKey::Macro(0), Some("combat/pve")),
+                (RowKey::Macro(0), Some("farm"))
+            ]
+        );
+    }
+
+    #[test]
+    fn broken_entries_list_untagged_with_their_error() {
+        let mut broken = no_broken();
+        broken.insert(
+            "bad".into(),
+            BrokenMacro {
+                yaml: serde_yaml::Value::Null,
+                error: "unknown key \"fn\"".into(),
+            },
+        );
+        let rows = macro_rows(&[m("good", &["farm"])], &broken);
+        assert_eq!(
+            groups(&rows),
+            vec![(RowKey::Macro(0), Some("farm")), (RowKey::Broken(0), None)]
+        );
+        assert_eq!(
+            rows[1].badge_and_hover(),
+            (
+                Some(crate::widgets::Severity::Error),
+                Some("Does not load: unknown key \"fn\"")
+            )
         );
     }
 

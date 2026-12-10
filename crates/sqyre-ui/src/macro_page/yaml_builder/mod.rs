@@ -35,6 +35,8 @@ pub enum YamlBuilderOutcome {
     None,
     /// Replace the bound selected macro.
     ApplyMacro(Box<Macro>),
+    /// Replace the bound broken entry (named `broken`) with a macro.
+    RepairMacro { broken: String, macro_: Box<Macro> },
     /// Insert as a new uniquely-named macro.
     ImportMacro(Box<Macro>),
     /// Esc: show the macro tree again (the draft is saved).
@@ -111,6 +113,8 @@ enum DraftChoice {
 pub struct MacroYamlBuilderUi {
     /// Frozen selection name for this modal session.
     bound_name: Option<String>,
+    /// `bound_name` is a `db.yaml` entry that does not load, not a macro.
+    bound_broken: bool,
     base_yaml: String,
     yaml: String,
     pub status: StatusBanner,
@@ -137,6 +141,7 @@ impl MacroYamlBuilderUi {
         });
         Self {
             bound_name: None,
+            bound_broken: false,
             base_yaml: String::new(),
             yaml: String::new(),
             status: StatusBanner::default(),
@@ -153,10 +158,6 @@ impl MacroYamlBuilderUi {
     /// Start a session bound to the selected macro (or a blank skeleton); the
     /// shell shows the builder.
     pub fn start(&mut self, selected: Option<&Macro>) {
-        self.status.clear();
-        self.draft_choice = DraftChoice::None;
-        self.stale_draft = None;
-
         let (name, tree_yaml) = match selected {
             Some(m) => {
                 let yaml = encode_macro_to_yaml(m).unwrap_or_else(|_| minimal_skeleton(&m.name));
@@ -164,6 +165,27 @@ impl MacroYamlBuilderUi {
             }
             None => (None, minimal_skeleton("new macro")),
         };
+        self.bind(name, tree_yaml, false);
+    }
+
+    /// Start a session bound to the broken entry `name`, editing its YAML as
+    /// written; Apply replaces it once the YAML loads.
+    pub fn start_broken(&mut self, name: &str, entry: &sqyre_persist::BrokenMacro) {
+        self.bind(Some(name.to_string()), entry.yaml_text(), true);
+    }
+
+    /// The broken entry this session repairs, if any.
+    pub fn open_broken(&self) -> Option<&str> {
+        self.bound_broken
+            .then_some(self.bound_name.as_deref())
+            .flatten()
+    }
+
+    fn bind(&mut self, name: Option<String>, tree_yaml: String, broken: bool) {
+        self.status.clear();
+        self.draft_choice = DraftChoice::None;
+        self.stale_draft = None;
+        self.bound_broken = broken;
         self.bound_name = name.clone();
         self.base_yaml = tree_yaml.clone();
 
@@ -318,8 +340,12 @@ impl MacroYamlBuilderUi {
             .clone()
             .unwrap_or_else(|| "(new macro)".into());
         let dirty = self.is_dirty();
+        let broken = self.bound_broken;
         crate::layout::show_overflow(ui, "yaml_bound_name", 1.0, |ui| {
             crate::layout::Section::new(&bound).header_with(ui, |ui| {
+                if broken {
+                    ui.weak("(does not load)");
+                }
                 if dirty {
                     ui.weak("(unapplied changes)");
                 }
@@ -447,7 +473,13 @@ impl MacroYamlBuilderUi {
                     if apply.save {
                         match prepare_macro_yaml(&self.yaml) {
                             Ok(m) => {
-                                *outcome = YamlBuilderOutcome::ApplyMacro(Box::new(m));
+                                *outcome = match self.open_broken() {
+                                    Some(broken) => YamlBuilderOutcome::RepairMacro {
+                                        broken: broken.to_string(),
+                                        macro_: Box::new(m),
+                                    },
+                                    None => YamlBuilderOutcome::ApplyMacro(Box::new(m)),
+                                };
                             }
                             Err(e) => self.status.set_err(e.to_string()),
                         }
@@ -467,6 +499,7 @@ impl MacroYamlBuilderUi {
         let yaml = encode_macro_to_yaml(applied).unwrap_or_else(|_| self.yaml.clone());
         let old = self.bound_name.clone();
         self.bound_name = Some(applied.name.clone());
+        self.bound_broken = false;
         self.base_yaml = yaml.clone();
         self.yaml = yaml;
         self.last_validated_yaml = self.yaml.clone();
@@ -496,6 +529,7 @@ impl MacroYamlBuilderUi {
         let bound = self.bound_name.as_deref() == Some(name);
         if bound {
             self.bound_name = None;
+            self.bound_broken = false;
         }
         bound
     }
@@ -1054,6 +1088,28 @@ mod tests {
         reconcile_action_uids(&old, &mut new);
         assert_eq!(new.children()[0].id, id);
         let _ = &mut old;
+    }
+
+    /// A broken entry opens as written; once applied, the session is bound
+    /// to the macro that replaced it.
+    #[test]
+    fn broken_session_edits_the_raw_yaml_until_applied() {
+        let dir = tempfile::tempdir().unwrap();
+        sqyre_persist::with_sqyre_dir_override(dir.path().to_path_buf(), || {
+            let entry = sqyre_persist::BrokenMacro {
+                yaml: serde_yaml::from_str("name: b\nhotkey: [fn]\n").unwrap(),
+                error: "unknown key".into(),
+            };
+            let mut ui = MacroYamlBuilderUi::load();
+            ui.start_broken("b", &entry);
+            assert_eq!(ui.open_broken(), Some("b"));
+            assert_eq!(ui.yaml, "name: b\nhotkey:\n- fn\n");
+            ui.on_applied(&Macro::new("b", 0, Vec::new()));
+            assert_eq!(ui.open_broken(), None);
+            ui.start_broken("b", &entry);
+            ui.start(None);
+            assert_eq!(ui.open_broken(), None);
+        });
     }
 
     #[test]
