@@ -81,6 +81,26 @@ instead of `&str`. `normalize_key_name` becomes `Key::parse(..).name()`.
 `sqyre-input` gets a direct `sqyre-domain` dependency (it already gets the
 crate through `sqyre-ports`).
 
+**Decided 2026-12-09, before A started:**
+
+- **One native table per OS, both directions.** rustautogui's key-name maps
+  lack many keys (X11 has no `pageup`, `insert`, numpad keys or `command`),
+  so it no longer sends keys. Linux sends XTest key events with the evdev
+  table (X keycode = evdev code + 8), the same table the portal uses;
+  Windows sends `SendInput` with the VK table the hook already reads.
+  rustautogui stays for the mouse and for typing text. Each table is checked
+  against `Key::ALL`.
+- **The domain stores `Key`.** The Key action's key, a macro's hotkey, the
+  Pause continue key and a Navigate Key chord are `Key` / `Vec<Key>`,
+  serialized through `name()` and read through `parse()`. An unknown name is
+  a decode error.
+- **Right Ctrl is its own key**, `rctrl`, like `rshift`, `ralt` and `rcmd`.
+  The hooks report it as `rctrl`, and the failsafe folds it like the other
+  right-hand modifiers. A chord saved with `ctrl` no longer fires from right
+  Ctrl. This is a behavior change: it gets a map rule and a test.
+- **Mouse buttons are parsed, never defaulted.** An unknown button name is an
+  error where it is parsed; it never becomes a left click.
+
 ### B. One hook router
 
 `HookCtx::dispatch` (`sqyre-hotkeys/src/hooks.rs:103-215`) and
