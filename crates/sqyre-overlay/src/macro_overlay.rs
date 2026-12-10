@@ -1129,22 +1129,20 @@ mod tests {
         );
     }
 
+    /// "Mistfall Hunter" bound to the Proton wine-preloader `wine_win` reports.
+    fn mistfall_catalog() -> ProgramCatalog {
+        ProgramCatalog::default()
+            .with(&sqyre_persist::test_support::bound_program(
+                "Mistfall Hunter",
+                "/opt/proton/files/lib/wine/x86_64-unix/wine-preloader",
+                "Mistfall Hunter",
+            ))
+            .unwrap()
+    }
+
     #[test]
     fn program_owns_focus_requires_bound_title() {
-        let mut catalog = ProgramCatalog::default();
-        catalog
-            .apply(&[sqyre_persist::EntityOp::create_program("Mistfall Hunter")])
-            .unwrap();
-        catalog
-            .apply(&[sqyre_persist::EntityOp::update_program(
-                "Mistfall Hunter",
-                sqyre_persist::ProgramFields {
-                    process_path: "/opt/proton/files/lib/wine/x86_64-unix/wine-preloader".into(),
-                    window_title: "Mistfall Hunter".into(),
-                    ..Default::default()
-                },
-            )])
-            .unwrap();
+        let catalog = mistfall_catalog();
         assert!(program_owns_focus(
             &catalog,
             "Mistfall Hunter",
@@ -1174,20 +1172,7 @@ mod tests {
         // app has focus; MacroOverlay::sync must still host the selected program's
         // buttons while `relocate` is true (Overlay editor open) — see gated &&
         // !relocate branch. Callers filter `buttons` to that program first.
-        let mut catalog = ProgramCatalog::default();
-        catalog
-            .apply(&[sqyre_persist::EntityOp::create_program("Mistfall Hunter")])
-            .unwrap();
-        catalog
-            .apply(&[sqyre_persist::EntityOp::update_program(
-                "Mistfall Hunter",
-                sqyre_persist::ProgramFields {
-                    process_path: "/opt/proton/files/lib/wine/x86_64-unix/wine-preloader".into(),
-                    window_title: "Mistfall Hunter".into(),
-                    ..Default::default()
-                },
-            )])
-            .unwrap();
+        let catalog = mistfall_catalog();
         let mut gated = OverlayButtonConfig::new("g", "Mistfall Hunter");
         gated.enabled = true;
         gated.name = "Hunt".into();

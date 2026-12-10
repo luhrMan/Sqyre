@@ -149,23 +149,15 @@ pub(crate) fn focused_editor_program(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use sqyre_persist::test_support::bound_program;
     use sqyre_persist::ProgramCatalog;
     use sqyre_ports::test_support::window;
 
     #[test]
     fn focused_editor_program_skips_our_process() {
-        let mut cat = ProgramCatalog::default();
-        cat.apply(&[sqyre_persist::EntityOp::create_program("Game")])
+        let cat = ProgramCatalog::default()
+            .with(&bound_program("Game", "/games/game", ""))
             .unwrap();
-        cat.apply(&[sqyre_persist::EntityOp::update_program(
-            "Game",
-            sqyre_persist::ProgramFields {
-                process_path: "/games/game".into(),
-                window_title: "".into(),
-                ..Default::default()
-            },
-        )])
-        .unwrap();
         let ours = WindowInfo {
             title: "Sqyre".into(),
             process_name: "sqyre".into(),
@@ -185,29 +177,27 @@ mod tests {
 
     #[test]
     fn find_prefers_process_binding() {
-        let mut cat = ProgramCatalog::default();
-        cat.apply(&[sqyre_persist::EntityOp::create_program("Fuzzy")])
+        let cat = ProgramCatalog::default()
+            .with(&[
+                sqyre_persist::EntityOp::create_program("Fuzzy"),
+                sqyre_persist::EntityOp::create_program("Bound"),
+                sqyre_persist::EntityOp::update_program(
+                    "Bound",
+                    sqyre_persist::ProgramFields {
+                        process_path: "/opt/game/Game".into(),
+                        window_title: "Game Title".into(),
+                        tags: vec!["combat".into()],
+                    },
+                ),
+                sqyre_persist::EntityOp::update_program(
+                    "Fuzzy",
+                    sqyre_persist::ProgramFields {
+                        tags: vec!["loot".into()],
+                        ..Default::default()
+                    },
+                ),
+            ])
             .unwrap();
-        cat.apply(&[sqyre_persist::EntityOp::create_program("Bound")])
-            .unwrap();
-        cat.apply(&[
-            sqyre_persist::EntityOp::update_program(
-                "Bound",
-                sqyre_persist::ProgramFields {
-                    process_path: "/opt/game/Game".into(),
-                    window_title: "Game Title".into(),
-                    tags: vec!["combat".into()],
-                },
-            ),
-            sqyre_persist::EntityOp::update_program(
-                "Fuzzy",
-                sqyre_persist::ProgramFields {
-                    tags: vec!["loot".into()],
-                    ..Default::default()
-                },
-            ),
-        ])
-        .unwrap();
 
         let win = window("Game Title", "Game", "/opt/game/Game");
         let (name, tags) = find_focused_program(CatalogView::from(&cat), &win).expect("match");
@@ -217,18 +207,9 @@ mod tests {
 
     #[test]
     fn name_tag_is_present_without_extra_tags() {
-        let mut cat = ProgramCatalog::default();
-        cat.apply(&[sqyre_persist::EntityOp::create_program("Solo")])
+        let cat = ProgramCatalog::default()
+            .with(&bound_program("Solo", "/opt/solo/Solo", "Solo"))
             .unwrap();
-        cat.apply(&[sqyre_persist::EntityOp::update_program(
-            "Solo",
-            sqyre_persist::ProgramFields {
-                process_path: "/opt/solo/Solo".into(),
-                window_title: "Solo".into(),
-                ..Default::default()
-            },
-        )])
-        .unwrap();
         let win = window("Solo", "Solo", "/opt/solo/Solo");
         let (name, tags) = find_focused_program(CatalogView::from(&cat), &win).expect("match");
         assert_eq!(name, "Solo");

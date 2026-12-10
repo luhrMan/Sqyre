@@ -59,4 +59,5 @@ windows = { workspace = true, features = [
 ] }
 
 [dev-dependencies]
+sqyre-persist = { path = "../sqyre-persist", features = ["test-support"] }
 sqyre-ports = { path = "../sqyre-ports", features = ["test-support"] }

@@ -1,7 +1,7 @@
 //! Catalog fixtures for tests, here and in other crates (through the
 //! `test-support` feature, enabled from `[dev-dependencies]` only).
 
-use crate::{EntityOp, ProgramCatalog, ProgramItem};
+use crate::{EntityOp, ProgramCatalog, ProgramFields, ProgramItem};
 
 /// The program [`game_catalog`] creates.
 pub const GAME: &str = "Game";
@@ -26,4 +26,20 @@ pub fn game_item(name: &str, tags: &[&str]) -> EntityOp {
             ..Default::default()
         },
     )
+}
+
+/// Creates program `name` bound to the process at `process_path` showing
+/// window `window_title`.
+pub fn bound_program(name: &str, process_path: &str, window_title: &str) -> [EntityOp; 2] {
+    [
+        EntityOp::create_program(name),
+        EntityOp::update_program(
+            name,
+            ProgramFields {
+                process_path: process_path.into(),
+                window_title: window_title.into(),
+                ..Default::default()
+            },
+        ),
+    ]
 }

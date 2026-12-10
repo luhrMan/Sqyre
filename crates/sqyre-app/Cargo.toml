@@ -92,6 +92,7 @@ sqyre-android = { path = "../sqyre-android" }
 winit = { version = "0.30", features = ["android-native-activity"] }
 
 [dev-dependencies]
+sqyre-persist = { path = "../sqyre-persist", features = ["test-support"] }
 sqyre-ports = { path = "../sqyre-ports", features = ["test-support"] }
 sqyre-domain = { path = "../sqyre-domain", features = ["test-support"] }
 tempfile = { workspace = true }
