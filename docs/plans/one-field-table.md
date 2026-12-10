@@ -1,6 +1,6 @@
 # Plan: one field table per action, one edit session, fewer copies
 
-Status: in progress. Phases 0 and 1 are done (2026-12-09). Scope: `sqyre-domain`, `sqyre-validate`, `sqyre-serialize`
+Status: in progress. Phases 0 and 1 are done (2026-12-09); Phase 2 steps 7–11 are done (2026-12-10). Scope: `sqyre-domain`, `sqyre-validate`, `sqyre-serialize`
 (the wire check), the action editor, tree pills, YAML Builder and recording
 plumbing in `sqyre-ui`, and the shell routing in `sqyre-app`. Entity CRUD,
 entity forms and list sorting are not in this plan; they are in
@@ -214,6 +214,29 @@ How it came out:
    `sqyre-executor/src/search/image.rs` reads `Bounded`.
 
 ## Phase 2 — One field table
+
+Steps 7–11 done 2026-12-10 (`5f72f7a3`, `ac0445e4`, `fec0cbd9`, `50fc2dfa`,
+`3e737904`). How they came out:
+
+- `field_list! { impl Struct { … } }` generates `Fields` (the static list)
+  and `Visit` for each struct; a flattened entry names its struct
+  (`wait: [WaitTilFoundConfig]`), rows name the row struct's list. Values
+  come out as `FieldRef` / `FieldMut` leaves; string enums are set through
+  `WireEnum`. The drift test (`sqyre-serialize/tests/field_visit_drift.rs`)
+  checks every written key against its visited value on the fixture.
+- References split by what is stored: `Coord(ProgramEntityKind)` for a
+  `CoordinateRef` (null when unset), `Ref(EntityKind)` for a plain name.
+  `Scalar` split into `NumberExpr` (count, rows, time) and `Value` (clause
+  sides, Set values). `FieldSpec` gained `needed` (validate reports it
+  empty); `ActionKind::ignores` / `Visit::ignores` name fields a mode makes
+  unused.
+- The reference walk scopes a plain entity name by the action's `Program`
+  field. Navigate Select's In atlas / In collection are variable names and
+  are no longer rewritten (`ui/entities.md`).
+- **Decided 2026-12-10 (validate):** an empty reference saves and only
+  blocks running (Move point and Run Macro now save unset, like search
+  areas); messages use labels as the UI shows them; a field its mode does
+  not use is not checked. Rules in `ui/action-tree.md` (Field checks).
 
 7. Add `FieldSpec`, `FieldKind` and one `action_fields!` list per kind that
    generates `ActionType::fields()`. `wire_schema`'s per-action constants are
