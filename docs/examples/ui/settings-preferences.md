@@ -12,6 +12,12 @@ A preference the user changes is saved once it settles and comes back next time,
 - **Saved only when settled** — Preferences and UI layout chrome (side-panel open state, window geometry) are written on a user gesture or an explicit settled lifecycle event (`save_window_geometry`) — never by unconditional per-frame writes or on idle window resize.
 - **Searchable** — A filter finds settings and sections by everyday keywords and reveals what it matches the way every list filter does ([lists.md](lists.md)).
 
+### Panic key
+
+- **Default** — A settings file without a panic key stops runs on Esc. An explicit `null` turns the panic key off and Settings shows it as N/A.
+- **Unknown names load** — An empty or unrecognised panic key name in `settings.yaml` never fails the settings load: it is kept as written (trimmed), saved back unchanged, and treated as no panic key while it stays unknown.
+- **Unknown names say so** — The panic key row shows an error ("Unknown key "xyz": record a key or turn it off") until the user records a key or turns it off.
+
 ### Permissions
 
 - Default state is not-running / not-all-granted until probes say otherwise.
@@ -30,6 +36,19 @@ A preference the user changes is saved once it settles and comes back next time,
   `Test: crates/sqyre-ui/src/settings/mod.rs::borderless_matches_os_title_bar_setting`
 - the one where the query is “advanced” → every Advanced knob shows and no ordinary row does  
   `Test: crates/sqyre-ui/src/settings/mod.rs::advanced_query_finds_advanced_knobs_only`
+
+### Panic key
+
+- the one where the file has no panic key → Esc stops runs  
+  `Test: crates/sqyre-persist/src/settings/mod.rs::missing_panic_key_is_esc`
+- the one where the file says `panic_key: null` → the panic key is off and stays off  
+  `Test: crates/sqyre-persist/src/settings/mod.rs::null_panic_key_is_off_and_roundtrips`
+- the one where the file names an unknown or empty key → settings still load, the text is saved back unchanged, and no key stops runs  
+  `Test: crates/sqyre-persist/src/settings/mod.rs::unknown_and_empty_panic_keys_load_and_roundtrip`
+- the one where the panic key is unknown → its row shows the error  
+  `Test: crates/sqyre-ui/src/settings/mod.rs::unknown_panic_key_shows_an_error_on_its_row`
+- the one where the panic key is a known key or off → its row shows no error  
+  `Test: crates/sqyre-ui/src/settings/mod.rs::known_or_unset_panic_key_shows_no_error`
 
 ### Permissions
 

@@ -185,12 +185,22 @@ impl SettingsUi {
         );
 
         rows.labeled(ui, &SETTING_PANIC_KEY, |ui, rows| {
-            let label = if self.settings.runtime.panic_key.trim().is_empty() {
-                "(disabled)".to_string()
-            } else {
-                self.settings.runtime.panic_key.trim().to_string()
-            };
-            ui.monospace(label);
+            match &self.settings.runtime.panic_key {
+                None => {
+                    ui.monospace("N/A");
+                }
+                Some(PanicKey::Key(key)) => {
+                    ui.monospace(key.as_str());
+                }
+                Some(PanicKey::Unknown(text)) => {
+                    ui.monospace(text.as_str());
+                    StatusBanner::paint_line(
+                        ui,
+                        format!("Unknown key \"{text}\": record a key or turn it off"),
+                        true,
+                    );
+                }
+            }
             if ui
                 .add(crate::widgets::Button::record(ht::SET_PANIC_KEY))
                 .clicked()
@@ -205,14 +215,14 @@ impl SettingsUi {
                 ))
                 .clicked()
             {
-                self.settings.runtime.panic_key = "esc".to_string();
+                self.settings.runtime.panic_key = Some(PanicKey::Key(DEFAULT_PANIC_KEY));
                 rows.mark_dirty();
             }
             if ui
                 .add(crate::widgets::Button::clear("Disable panic/stop key"))
                 .clicked()
             {
-                self.settings.runtime.panic_key.clear();
+                self.settings.runtime.panic_key = None;
                 rows.mark_dirty();
             }
         });

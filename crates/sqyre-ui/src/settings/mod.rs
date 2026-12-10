@@ -6,6 +6,7 @@ use crate::text::Query;
 use crate::widgets::status_banner::StatusBanner;
 use egui;
 use sqyre_domain::Macro;
+use sqyre_persist::{PanicKey, DEFAULT_PANIC_KEY};
 
 use sqyre_persist::{
     backups_dir, create_backup, import_backup, list_backups, open_sqyre_dir, prune_backups,
@@ -237,7 +238,7 @@ impl SettingsUi {
             .show(ctx, macro_hotkeys)
             .and_then(|(chord, _)| chord.into_iter().next())
         {
-            self.settings.runtime.panic_key = key.as_str().to_string();
+            self.settings.runtime.panic_key = Some(PanicKey::Key(key));
             self.mark_dirty();
         }
         if self.dirty {
@@ -722,6 +723,52 @@ mod tests {
         let field = search_field(&harness);
         assert_eq!(field.value().as_deref(), Some("a"));
         assert!(field.is_focused());
+    }
+
+    /// The Macros page with `panic_key` set, searched down to the panic key row.
+    fn panic_key_page(panic_key: Option<PanicKey>) -> egui_kittest::Harness<'static, SettingsUi> {
+        let mut settings = SettingsUi {
+            search: "panic".into(),
+            active_section: SECTIONS
+                .iter()
+                .position(|s| s.label == MACROS_SECTION.label)
+                .unwrap(),
+            ..SettingsUi::default()
+        };
+        settings.settings.runtime.panic_key = panic_key;
+        let mut harness = crate::widgets::test_util::harness_ui(
+            egui::vec2(900.0, 700.0),
+            {
+                let mut fixture = Fixture::new(false);
+                move |ui: &mut egui::Ui, settings: &mut SettingsUi| fixture.paint_page(ui, settings)
+            },
+            settings,
+        );
+        harness.run();
+        harness
+    }
+
+    /// An unknown name in settings.yaml shows an error on the panic key row,
+    /// and leaves the stored text untouched until the user acts.
+    #[test]
+    fn unknown_panic_key_shows_an_error_on_its_row() {
+        let harness = panic_key_page(Some(PanicKey::Unknown("xyz".into())));
+        assert!(harness
+            .query_by_label("Unknown key \"xyz\": record a key or turn it off")
+            .is_some());
+        assert_eq!(
+            harness.state().settings.runtime.panic_key,
+            Some(PanicKey::Unknown("xyz".into()))
+        );
+    }
+
+    /// A recognised key and an unset key show no error.
+    #[test]
+    fn known_or_unset_panic_key_shows_no_error() {
+        for panic_key in [Some(PanicKey::Key(sqyre_domain::Key::F12)), None] {
+            let harness = panic_key_page(panic_key);
+            assert!(harness.query_by_label_contains("Unknown key").is_none());
+        }
     }
 
     /// A query that hides the active section moves the nav to the first match.

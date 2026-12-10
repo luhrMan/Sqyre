@@ -7,6 +7,7 @@
 pub mod bounds;
 mod data;
 mod overlay;
+mod panic_key;
 mod paths;
 mod runtime;
 mod sound;
@@ -27,6 +28,7 @@ pub use overlay::{
     DEFAULT_OVERLAY_GATE_TOLERANCE, DEFAULT_OVERLAY_ICON_HEX, DEFAULT_QUICK_ACCESS_OPACITY,
     HUB_MAX_EDGE_OVERHANG, QUICK_ACCESS_HUB_DISMISS, QUICK_ACCESS_HUB_ICON, QUICK_ACCESS_HUB_ID,
 };
+pub use panic_key::{PanicKey, DEFAULT_PANIC_KEY};
 pub use paths::{
     move_dir, open_path_in_file_manager, open_sqyre_dir, reveal_path_in_file_manager, settings_path,
 };
@@ -34,7 +36,7 @@ pub use runtime::{
     available_worker_threads, default_worker_threads, HotkeyWhileRunning, RuntimePrefs,
     DEFAULT_ACTION_LOG_MAX_ENTRIES, DEFAULT_CLICK_FLASH_MS,
     DEFAULT_IMAGE_SEARCH_CLOSE_MATCHES_DISTANCE, DEFAULT_IMAGE_SEARCH_VARIANT_EXIT_EARLY,
-    DEFAULT_MACRO_KEYBOARD_DELAY_MS, DEFAULT_MACRO_MOUSE_DELAY_MS, DEFAULT_PANIC_KEY,
+    DEFAULT_MACRO_KEYBOARD_DELAY_MS, DEFAULT_MACRO_MOUSE_DELAY_MS,
     DEFAULT_RECORD_MOVE_MIN_DISTANCE, DEFAULT_RECORD_SNAP_POINT_PX, DEFAULT_RECORD_TAP_MAX_MS,
     DEFAULT_RECORD_WAIT_THRESHOLD_MS, DEFAULT_RELEASE_HELD_INPUTS_ON_END,
     DEFAULT_RUN_MACRO_MAX_DEPTH, DEFAULT_WHILE_MAX_ITERATIONS, DEFAULT_WORKER_THREADS_CAP,
@@ -337,7 +339,7 @@ mod tests {
                 click_flash_ms: 500,
                 default_keyboard_delay_ms: 40,
                 default_mouse_delay_ms: 60,
-                panic_key: "f12".into(),
+                panic_key: Some(PanicKey::Key(sqyre_domain::Key::F12)),
                 hotkey_while_running: HotkeyWhileRunning::Restart,
                 default_hotkey_trigger: "release".into(),
                 record_wait_threshold_ms: 100,
@@ -389,7 +391,10 @@ mod tests {
         assert_eq!(back.runtime.click_flash_ms, 500);
         assert_eq!(back.runtime.default_keyboard_delay_ms, 40);
         assert_eq!(back.runtime.default_mouse_delay_ms, 60);
-        assert_eq!(back.runtime.panic_key, "f12");
+        assert_eq!(
+            back.runtime.panic_key,
+            Some(PanicKey::Key(sqyre_domain::Key::F12))
+        );
         assert_eq!(
             back.runtime.hotkey_while_running,
             HotkeyWhileRunning::Restart
@@ -411,6 +416,59 @@ mod tests {
         assert!((back.ui.window_width - 1100.0).abs() < f32::EPSILON);
         assert_eq!(back.ui.window_pos_x, Some(10.0));
         assert!(back.ui.window_maximized);
+    }
+
+    fn panic_key_of(yaml: &str) -> Option<PanicKey> {
+        let s: UserSettings = serde_yaml::from_str(yaml).unwrap();
+        s.runtime.panic_key
+    }
+
+    fn roundtrip(s: &UserSettings) -> UserSettings {
+        serde_yaml::from_str(&serde_yaml::to_string(s).unwrap()).unwrap()
+    }
+
+    #[test]
+    fn missing_panic_key_is_esc() {
+        assert_eq!(
+            panic_key_of("{}\n"),
+            Some(PanicKey::Key(sqyre_domain::Key::Esc))
+        );
+        assert_eq!(
+            panic_key_of("runtime:\n  click_flash_ms: 999\n"),
+            Some(PanicKey::Key(sqyre_domain::Key::Esc))
+        );
+    }
+
+    #[test]
+    fn null_panic_key_is_off_and_roundtrips() {
+        assert_eq!(panic_key_of("runtime:\n  panic_key: null\n"), None);
+        let mut s = UserSettings::default();
+        s.runtime.panic_key = None;
+        assert_eq!(roundtrip(&s).runtime.panic_key, None);
+    }
+
+    #[test]
+    fn panic_key_name_parses_through_key_vocabulary() {
+        assert_eq!(
+            panic_key_of("runtime:\n  panic_key: '  Escape '\n"),
+            Some(PanicKey::Key(sqyre_domain::Key::Esc))
+        );
+    }
+
+    #[test]
+    fn unknown_and_empty_panic_keys_load_and_roundtrip() {
+        for (yaml, text) in [("xyz", "xyz"), ("''", ""), ("'  nope  '", "nope")] {
+            let loaded: UserSettings =
+                serde_yaml::from_str(&format!("runtime:\n  panic_key: {yaml}\n")).unwrap();
+            let want = Some(PanicKey::Unknown(text.to_string()));
+            assert_eq!(loaded.runtime.panic_key, want, "{yaml}");
+            assert_eq!(PanicKey::active_key(&loaded.runtime.panic_key), None);
+
+            let mut clamped = loaded.clone();
+            clamped.clamp();
+            assert_eq!(clamped.runtime.panic_key, want, "clamp keeps {yaml}");
+            assert_eq!(roundtrip(&clamped).runtime.panic_key, want, "{yaml}");
+        }
     }
 
     #[test]
@@ -467,7 +525,6 @@ mod tests {
     fn clamp_normalizes_new_fields() {
         let mut s = UserSettings {
             runtime: RuntimePrefs {
-                panic_key: "  F12  ".into(),
                 default_hotkey_trigger: "bogus".into(),
                 record_wait_threshold_ms: 1,
                 ..Default::default()
@@ -483,7 +540,6 @@ mod tests {
             ..Default::default()
         };
         s.clamp();
-        assert_eq!(s.runtime.panic_key, "f12");
         assert_eq!(s.runtime.default_hotkey_trigger, "press");
         assert!(s.ui.accent_color.is_empty());
         assert_eq!(

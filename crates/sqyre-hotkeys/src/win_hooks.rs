@@ -290,9 +290,7 @@ fn handle_keyboard(wparam: WPARAM, lparam: LPARAM) {
         if is_press {
             let ctrl = Key::Ctrl.held_in(&ctx.pressed);
             let shift = Key::Shift.held_in(&ctx.pressed);
-            let panic_key = ctx.callbacks.panic_key.read().clone();
-            let is_panic =
-                !panic_key.is_empty() && !ctrl && !shift && key.as_str() == panic_key.as_str();
+            let is_panic = !ctrl && !shift && *ctx.callbacks.panic_key.read() == Some(key);
             if key == Key::Esc {
                 if ctx.macro_record.on_escape() {
                     // Macro recording takes Esc.

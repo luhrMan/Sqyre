@@ -105,7 +105,9 @@ impl SqyreApp {
         let pending_for_cb = Arc::clone(&pending_hotkey_macros);
         let hotkey_repaint = Arc::new(Mutex::new(None::<egui::Context>));
         let repaint_for_cb = Arc::clone(&hotkey_repaint);
-        let panic_key_slot = Arc::new(parking_lot::RwLock::new(settings.runtime.panic_key.clone()));
+        let panic_key_slot = Arc::new(parking_lot::RwLock::new(
+            sqyre_persist::PanicKey::active_key(&settings.runtime.panic_key),
+        ));
 
         let hotkey_callbacks = HotkeyCallbacks {
             on_escape_stop: Arc::new(move || stop.request_stop()),

@@ -102,8 +102,9 @@ crate through `sqyre-ports`).
   Builder, and Apply replaces it once the YAML decodes and validates. This
   replaces the app-wide "skipped macro" banner, and fixes a loss: a skipped
   macro was dropped from `db.yaml` on the next save. (Revised 2026-12-09.)
-- **The panic key is optional.** Unset means no panic key (N/A); an empty or
-  unknown name is reported in Settings.
+- **The panic key is optional.** `null` means no panic key (N/A); a missing
+  field takes the default, Esc. An empty or unknown name still loads, is
+  saved back as written, acts as no key, and is reported in Settings.
 - **Click buttons split.** `MouseButton` is Left / Right / Middle and replaces
   the recorder's `RecordMouseButton`; the Click action stores a `ClickButton`
   that adds Scroll. The stored YAML does not change.

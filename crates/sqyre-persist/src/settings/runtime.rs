@@ -1,14 +1,13 @@
 //! Runtime / search / run-safety preferences.
 
 use super::bounds;
+use super::panic_key::{PanicKey, DEFAULT_PANIC_KEY};
 use serde::{Deserialize, Serialize};
 
 pub const DEFAULT_IMAGE_SEARCH_CLOSE_MATCHES_DISTANCE: i32 = 10;
 /// Skip later icon variants once one hits on the same search/placement.
 pub const DEFAULT_IMAGE_SEARCH_VARIANT_EXIT_EARLY: bool = true;
 pub const DEFAULT_RELEASE_HELD_INPUTS_ON_END: bool = true;
-/// Key that stops a running macro (rdev key name; empty disables panic stop).
-pub const DEFAULT_PANIC_KEY: &str = "esc";
 /// Length of the desktop click-marker flash.
 pub const DEFAULT_CLICK_FLASH_MS: i32 = 360;
 /// Keyboard delay seeded into newly created macros.
@@ -160,9 +159,8 @@ pub struct RuntimePrefs {
     /// Mouse delay seeded into newly created macros.
     pub default_mouse_delay_ms: i32,
 
-    /// Single key that stops a running macro (rdev name like `esc`, `f12`;
-    /// empty disables panic stop).
-    pub panic_key: String,
+    /// Single key that stops a running macro; `None` turns panic stop off.
+    pub panic_key: Option<PanicKey>,
 
     /// What a running macro's hotkey does on repeat presses.
     pub hotkey_while_running: HotkeyWhileRunning,
@@ -211,7 +209,7 @@ impl Default for RuntimePrefs {
             log_image_max_edge: DEFAULT_LOG_IMAGE_MAX_EDGE,
             default_keyboard_delay_ms: DEFAULT_MACRO_KEYBOARD_DELAY_MS,
             default_mouse_delay_ms: DEFAULT_MACRO_MOUSE_DELAY_MS,
-            panic_key: DEFAULT_PANIC_KEY.to_string(),
+            panic_key: Some(PanicKey::Key(DEFAULT_PANIC_KEY)),
             hotkey_while_running: HotkeyWhileRunning::default(),
             default_hotkey_trigger: sqyre_domain::HOTKEY_TRIGGER_PRESS.to_string(),
             record_wait_threshold_ms: DEFAULT_RECORD_WAIT_THRESHOLD_MS,
@@ -252,7 +250,6 @@ impl RuntimePrefs {
         self.default_keyboard_delay_ms =
             bounds::MACRO_DELAY_MS.clamp(self.default_keyboard_delay_ms);
         self.default_mouse_delay_ms = bounds::MACRO_DELAY_MS.clamp(self.default_mouse_delay_ms);
-        self.panic_key = self.panic_key.trim().to_ascii_lowercase();
         self.default_hotkey_trigger =
             sqyre_domain::Macro::parse_hotkey_trigger(&self.default_hotkey_trigger);
         if self.record_wait_threshold_ms < bounds::RECORD_WAIT_THRESHOLD_MS.min as i64 {

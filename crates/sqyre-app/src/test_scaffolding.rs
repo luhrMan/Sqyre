@@ -132,7 +132,7 @@ impl SqyreApp {
                 #[cfg(feature = "native-runtime")]
                 hotkey_focus_tags: crate::hotkeys::focus_tags::HotkeyFocusTagPoller::new(),
                 hotkey_chooser: None,
-                panic_key_slot: Arc::new(parking_lot::RwLock::new(String::new())),
+                panic_key_slot: Arc::new(parking_lot::RwLock::new(None)),
                 start_when_idle: None,
             },
             chord_record: ChordRecordUi::default(),

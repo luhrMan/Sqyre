@@ -149,7 +149,7 @@ pub(crate) struct HotkeyHost {
     pub(crate) hotkey_chooser: Option<hotkeys::chooser::HotkeyChooserState>,
     /// Live panic-key name shared with the global hotkey hook; synced from
     /// settings each frame so edits apply without restarting the hook.
-    pub(crate) panic_key_slot: Arc<parking_lot::RwLock<String>>,
+    pub(crate) panic_key_slot: Arc<parking_lot::RwLock<Option<sqyre_domain::Key>>>,
     /// Macro to start once the current run stops (chooser pick while busy).
     pub(crate) start_when_idle: Option<String>,
 }

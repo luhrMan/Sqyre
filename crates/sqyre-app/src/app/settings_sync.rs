@@ -34,8 +34,9 @@ impl SqyreApp {
         log.set_max_entries(runtime.action_log_max_entries.max(1) as usize);
         // The hook thread reads the panic key from this slot, so Settings
         // edits apply without restarting it.
-        if *self.hotkey.panic_key_slot.read() != runtime.panic_key {
-            *self.hotkey.panic_key_slot.write() = runtime.panic_key.clone();
+        let panic_key = sqyre_persist::PanicKey::active_key(&runtime.panic_key);
+        if *self.hotkey.panic_key_slot.read() != panic_key {
+            *self.hotkey.panic_key_slot.write() = panic_key;
         }
         self.add_action_picker
             .sync_from_settings(self.settings_ui.settings());

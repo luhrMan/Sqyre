@@ -176,11 +176,8 @@ impl HookCtx {
 
                 let ctrl = sqyre_domain::Key::Ctrl.held_in(&self.pressed);
                 let shift = sqyre_domain::Key::Shift.held_in(&self.pressed);
-                let panic_key = self.callbacks.panic_key.read().clone();
-                let is_panic = !panic_key.is_empty()
-                    && !ctrl
-                    && !shift
-                    && named.map(sqyre_domain::Key::as_str) == Some(panic_key.as_str());
+                let panic_key = *self.callbacks.panic_key.read();
+                let is_panic = panic_key.is_some() && !ctrl && !shift && named == panic_key;
                 if matches!(key, Key::Escape) {
                     if self.macro_record.on_escape() {
                         // Macro recording takes Esc.
