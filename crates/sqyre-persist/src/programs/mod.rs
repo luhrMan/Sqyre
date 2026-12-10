@@ -233,6 +233,67 @@ mod tests {
         ProgramCatalog::from_yaml_value(&v).unwrap()
     }
 
+    /// Rename an entity and follow the rename inside the catalog, as every
+    /// caller does.
+    fn rename_and_follow(
+        cat: &mut ProgramCatalog,
+        kind: ProgramEntityKind,
+        program: &str,
+        old: &str,
+        new: &str,
+    ) {
+        cat.rename_entity(kind, program, old, new).unwrap();
+        sqyre_domain::RefHolder::follow(
+            cat,
+            &sqyre_domain::EntityChange::Renamed {
+                target: sqyre_domain::EntityTarget::of(kind, program, old),
+                new_name: new.into(),
+            },
+        );
+    }
+
+    /// Delete an entity and follow the delete inside the catalog.
+    fn delete_and_follow(
+        cat: &mut ProgramCatalog,
+        kind: ProgramEntityKind,
+        program: &str,
+        name: &str,
+    ) {
+        cat.delete_entity(kind, program, name).unwrap();
+        sqyre_domain::RefHolder::follow(
+            cat,
+            &sqyre_domain::EntityChange::Deleted(sqyre_domain::EntityTarget::of(
+                kind, program, name,
+            )),
+        );
+    }
+
+    #[test]
+    fn a_rename_onto_a_member_folds_the_atlas_members() {
+        let mut cat = ProgramCatalog::default();
+        cat.create_program("Game").unwrap();
+        cat.upsert_entity(
+            "Game",
+            ProgramAtlas {
+                name: "Route".into(),
+                members: vec![AtlasMemberId::point("Old"), AtlasMemberId::point("Taken")],
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        sqyre_domain::RefHolder::follow(
+            &mut cat,
+            &sqyre_domain::EntityChange::Renamed {
+                target: sqyre_domain::EntityTarget::of(ProgramEntityKind::Point, "Game", "Old"),
+                new_name: "Taken".into(),
+            },
+        );
+        assert_eq!(
+            cat.get("Game").unwrap().atlases["Route"].members,
+            [AtlasMemberId::point("Taken")]
+        );
+    }
+
     #[test]
     fn parses_points_and_resolves() {
         let yaml = r#"
@@ -516,8 +577,13 @@ Game:
             vec![AtlasMemberId::search_area("EquipArea")]
         );
 
-        cat.rename_entity(ProgramEntityKind::SearchArea, "Game", "BagArea", "Satchel")
-            .unwrap();
+        rename_and_follow(
+            &mut cat,
+            ProgramEntityKind::SearchArea,
+            "Game",
+            "BagArea",
+            "Satchel",
+        );
         assert_eq!(
             cat.entity::<ProgramAtlas>("Game", "", "Inventory")
                 .unwrap()
@@ -530,13 +596,13 @@ Game:
         );
         assert!(cat.get("Game").unwrap().search_areas["1920x1080"].contains_key("Satchel"));
 
-        cat.rename_entity(
+        rename_and_follow(
+            &mut cat,
             ProgramEntityKind::SearchArea,
             "Game",
             "EquipArea",
             "GearArea",
-        )
-        .unwrap();
+        );
         assert_eq!(
             cat.entity::<ProgramAtlas>("Game", "", "Inventory")
                 .unwrap()
@@ -554,8 +620,7 @@ Game:
             vec![AtlasMemberId::search_area("GearArea")]
         );
 
-        cat.delete_entity(ProgramEntityKind::SearchArea, "Game", "GearArea")
-            .unwrap();
+        delete_and_follow(&mut cat, ProgramEntityKind::SearchArea, "Game", "GearArea");
         assert_eq!(
             cat.entity::<ProgramAtlas>("Game", "", "Inventory")
                 .unwrap()
@@ -1331,8 +1396,7 @@ Game:
         std::fs::write(masks.join("circle.png"), b"mask-bytes").unwrap();
         std::fs::write(masks.join("keep.png"), b"keep-bytes").unwrap();
 
-        cat.rename_entity(ProgramEntityKind::Mask, "Alpha", "circle", "ring")
-            .unwrap();
+        rename_and_follow(&mut cat, ProgramEntityKind::Mask, "Alpha", "circle", "ring");
         assert!(!masks.join("circle.png").exists());
         assert_eq!(
             std::fs::read(masks.join("ring.png")).unwrap(),
@@ -1342,8 +1406,7 @@ Game:
         assert!(cat.get("Alpha").unwrap().masks.contains_key("ring"));
         assert!(!cat.get("Alpha").unwrap().masks.contains_key("circle"));
 
-        cat.delete_entity(ProgramEntityKind::Mask, "Alpha", "ring")
-            .unwrap();
+        delete_and_follow(&mut cat, ProgramEntityKind::Mask, "Alpha", "ring");
         assert!(!masks.join("ring.png").exists());
         assert_eq!(
             std::fs::read(masks.join("keep.png")).unwrap(),
@@ -1396,8 +1459,13 @@ Game:
         std::fs::write(cols.join("Bag.png"), b"bag-bytes").unwrap();
         std::fs::write(cols.join("Keep.png"), b"keep-bytes").unwrap();
 
-        cat.rename_entity(ProgramEntityKind::SearchArea, "Alpha", "Bag", "Satchel")
-            .unwrap();
+        rename_and_follow(
+            &mut cat,
+            ProgramEntityKind::SearchArea,
+            "Alpha",
+            "Bag",
+            "Satchel",
+        );
         assert!(!cols.join("Bag.png").exists());
         assert_eq!(
             std::fs::read(cols.join("Satchel.png")).unwrap(),
@@ -1419,8 +1487,7 @@ Game:
             vec![AtlasMemberId::search_area("Satchel")]
         );
 
-        cat.delete_entity(ProgramEntityKind::SearchArea, "Alpha", "Satchel")
-            .unwrap();
+        delete_and_follow(&mut cat, ProgramEntityKind::SearchArea, "Alpha", "Satchel");
         assert!(!cols.join("Satchel.png").exists());
         assert_eq!(std::fs::read(cols.join("Keep.png")).unwrap(), b"keep-bytes");
         assert_eq!(

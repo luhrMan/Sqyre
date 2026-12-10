@@ -71,14 +71,16 @@ impl ProgramCatalog {
 }
 
 impl sqyre_domain::RefHolder for ProgramCatalog {
-    /// Rename or clear the points and gate search areas overlay buttons
-    /// refer to when `change` renames or deletes them (or their program);
-    /// buttons named after a renamed or deleted macro follow it.
+    /// Rename or clear the catalog's references `change` names: atlas
+    /// members and item masks in the entity's program, the points and gate
+    /// search areas overlay buttons refer to; buttons named after a renamed
+    /// or deleted macro follow it.
     fn follow(&mut self, change: &EntityChange) -> Vec<RefEdit> {
         if change.is_noop() {
             return Vec::new();
         }
-        let mut edits = self.follow_macro(change);
+        let mut edits = self.follow_own_refs(change);
+        edits.extend(self.follow_macro(change));
         for btn in self
             .programs
             .values_mut()

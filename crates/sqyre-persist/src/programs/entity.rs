@@ -3,8 +3,9 @@
 //!
 //! Rename and delete take a [`ProgramEntityKind`] so callers that only know which
 //! tab or list they are on can dispatch without naming the entity type; the
-//! kind-specific follow-ups (image files, atlas members, item mask refs) run
-//! after the map change and report failures as an [`FsWarn`].
+//! kind-specific file follow-ups (image files) run after the map change and
+//! report failures as an [`FsWarn`]. References inside the catalog (atlas
+//! members, item masks) follow through [`RefHolder::follow`].
 
 use super::mutate::FsWarn;
 use super::util::ensure_resolution;
@@ -205,12 +206,25 @@ impl ProgramData {
 }
 
 impl ProgramAtlas {
-    fn rename_member(&mut self, kind: CoordKind, old: &str, new: &str) {
-        for member in self.members.iter_mut().chain(self.disabled.iter_mut()) {
-            if member.kind == kind && member.name == old {
-                member.name = new.to_string();
+    /// Member `old` of `kind` becomes `new`; `true` when it was a member.
+    /// When `new` is already a member (it took over a replaced entity's
+    /// name), the renamed one folds into it.
+    fn rename_member(&mut self, kind: CoordKind, old: &str, new: &str) -> bool {
+        let mut renamed = false;
+        for list in [&mut self.members, &mut self.disabled] {
+            let had_new = list.iter().any(|m| m.kind == kind && m.name == new);
+            let before = list.len();
+            if had_new {
+                list.retain(|m| !(m.kind == kind && m.name == old));
+            } else {
+                for m in list.iter_mut().filter(|m| m.kind == kind && m.name == old) {
+                    m.name = new.to_string();
+                }
             }
+            renamed |= list.len() != before
+                || (!had_new && list.iter().any(|m| m.kind == kind && m.name == new));
         }
+        renamed
     }
 
     /// Drop member `name` of `kind`; `true` when it was a member.
@@ -224,6 +238,32 @@ impl ProgramAtlas {
 }
 
 impl ProgramData {
+    /// Point what in this program refers to its `kind` entity `old` at `new`:
+    /// atlas members and item masks.
+    fn rename_refs_to(&mut self, kind: ProgramEntityKind, old: &str, new: &str) -> Vec<RefEdit> {
+        let mut edits = Vec::new();
+        if let Some(member) = kind.spec().coord_kind {
+            for atlas in self.atlases.values_mut() {
+                if atlas.rename_member(member, old, new) {
+                    edits.push(RefEdit {
+                        holder: format!("atlas “{}” in {}", atlas.name, self.name),
+                        site: format!("member {} “{old}”", kind.spec().noun),
+                    });
+                }
+            }
+        }
+        if kind == ProgramEntityKind::Mask {
+            for item in self.items.values_mut().filter(|i| i.mask == old) {
+                item.mask = new.to_string();
+                edits.push(RefEdit {
+                    holder: format!("item “{}” in {}", item.name, self.name),
+                    site: "mask".into(),
+                });
+            }
+        }
+        edits
+    }
+
     /// Clear what in this program refers to its `kind` entity `name`, which is
     /// being deleted: atlas members and item masks.
     fn drop_refs_to(&mut self, kind: ProgramEntityKind, name: &str) -> Vec<RefEdit> {
@@ -309,8 +349,8 @@ impl ProgramCatalog {
             .is_some_and(|m| m.contains_key(name)))
     }
 
-    /// Rename a `kind` entity, then carry the rename to what refers to it:
-    /// atlas members, item mask refs, and image files under `images/`.
+    /// Rename a `kind` entity and its image files under `images/`; what
+    /// refers to it follows through [`RefHolder::follow`].
     pub fn rename_entity(
         &mut self,
         kind: ProgramEntityKind,
@@ -325,17 +365,6 @@ impl ProgramCatalog {
         })?;
         if old == new {
             return Ok(None);
-        }
-        let p = self.program_mut(program)?;
-        if let Some(member) = kind.spec().coord_kind {
-            for atlas in p.atlases.values_mut() {
-                atlas.rename_member(member, old, new);
-            }
-        }
-        if kind == ProgramEntityKind::Mask {
-            for item in p.items.values_mut().filter(|i| i.mask == old) {
-                item.mask = new.to_string();
-            }
         }
         if !(is_safe_fs_entity_name(program) && is_safe_fs_entity_name(old)) {
             return Ok(None);
@@ -362,27 +391,31 @@ impl ProgramCatalog {
     /// members, item masks, overlay button refs), without deleting it:
     /// the same edits run on a copy.
     pub fn delete_preview(&self, change: &EntityChange) -> Vec<RefEdit> {
-        let mut copy = self.clone();
-        let mut edits = match change.target() {
-            EntityTarget::Of {
-                kind,
-                program,
-                name,
-            } => copy
-                .programs
-                .get_mut(program)
-                .map(|p| p.drop_refs_to(*kind, name))
-                .unwrap_or_default(),
-            EntityTarget::Macro(_) | EntityTarget::Program(_) | EntityTarget::Variant { .. } => {
-                Vec::new()
-            }
-        };
-        edits.extend(copy.follow(change));
-        edits
+        self.clone().follow(change)
     }
 
-    /// Delete a `kind` entity, then drop what refers to it: atlas members,
-    /// item mask refs, and image files under `images/`.
+    /// What `change` does to references inside its own program (atlas
+    /// members, item masks).
+    pub(super) fn follow_own_refs(&mut self, change: &EntityChange) -> Vec<RefEdit> {
+        let EntityTarget::Of {
+            kind,
+            program,
+            name,
+        } = change.target()
+        else {
+            return Vec::new();
+        };
+        let Some(p) = self.programs.get_mut(program) else {
+            return Vec::new();
+        };
+        match change {
+            EntityChange::Renamed { new_name, .. } => p.rename_refs_to(*kind, name, new_name),
+            EntityChange::Deleted(_) => p.drop_refs_to(*kind, name),
+        }
+    }
+
+    /// Delete a `kind` entity and its image files under `images/`; what
+    /// refers to it follows through [`RefHolder::follow`].
     pub fn delete_entity(
         &mut self,
         kind: ProgramEntityKind,
@@ -409,7 +442,6 @@ impl ProgramCatalog {
                 name: name.to_string(),
             });
         }
-        p.drop_refs_to(kind, name);
         if !(is_safe_fs_entity_name(program) && is_safe_fs_entity_name(name)) {
             return Ok(None);
         }
