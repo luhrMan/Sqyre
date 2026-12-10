@@ -1,6 +1,6 @@
 # Plan: one pipeline for every entity change
 
-Status: in progress. Phases 0 and 1 are done (2026-12-09). Scope: `sqyre-domain`,
+Status: in progress. Phases 0 and 1 are done (2026-12-09), Phase 2 on 2026-12-10. Scope: `sqyre-domain`,
 `sqyre-validate`, `sqyre-persist`, the Data Editor and macro list in
 `sqyre-ui`, and the macro editor in `sqyre-app`. Behavior: the general map
 [`docs/examples/ui/entities.md`](../examples/ui/entities.md).
@@ -182,6 +182,21 @@ Done 2026-12-09 (`6dbc0589`..`2b9fe8b8`). How it came out:
    macros stop using `Message` and `NotFound(String)` for these.~~
 
 ## Phase 2 — One reference walk
+
+Done 2026-12-10 (`990dd6cc`..`9deed657`). How it came out:
+
+- `RefHolder::follow` is implemented by `Macro`, `ProgramCatalog` and
+  `UserSettings`; the action-level walk is `ActionKind::follow_fields`.
+- Settings do not follow macro renames: `last_selected_macro` is written
+  from the selection each frame, so a second writer would duplicate it.
+- The macro editor's delete and rename hand an `EntityChange` to every
+  macro and the catalog (`follow` in `app/edit/editor.rs`), so deleting a
+  macro now clears the Run Macro actions that call it.
+- The Data Editor's variant delete follows a `Variant` change and saves.
+  Its confirm does not list references yet (step 18's preview).
+- With atlas members and item masks in `ProgramCatalog::follow`, a Data
+  Editor Overwrite now points them at the one taking over (the map's
+  Overwrite rule) and folds duplicate atlas members.
 
 This phase starts after `one-field-table.md` Phase 2. By then every action
 reference is a `FieldKind::Ref(EntityKind)` field in the field table, and
