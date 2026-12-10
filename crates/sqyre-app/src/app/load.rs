@@ -13,12 +13,12 @@ use crate::{services, shell};
 use eframe::egui;
 use parking_lot::Mutex;
 use sqyre_hotkeys::{default_hotkeys, HotkeyCallbacks};
-use sqyre_persist::{Database, ProgramCatalog, UserSettings};
+use sqyre_persist::{Database, UserSettings};
 use sqyre_ports::{SharedActionLog, SharedHighlighter, SharedRuntimeVars};
 use sqyre_ui::add_action::AddActionPicker;
 use sqyre_ui::command_palette::CommandPaletteUi;
 use sqyre_ui::data_editor::DataEditor;
-use sqyre_ui::host::catalog_seed::{prepare_catalog, seed_fresh_catalog};
+use sqyre_ui::host::catalog_seed::{prepare_library, seed_fresh_library};
 use sqyre_ui::icons::cache::IconCache;
 use sqyre_ui::macro_page::meta::MacroMetaUi;
 use sqyre_ui::macro_page::prompt_builder::MacroPromptBuilderUi;
@@ -153,22 +153,18 @@ impl SqyreApp {
         let mut add_action_picker = AddActionPicker::default();
         add_action_picker.load_from_settings(settings_ui.settings());
 
-        let (db, macros, catalog, load_error) = match Database::load_default() {
+        let (db, library, load_error) = match Database::load_default() {
             Ok(mut db) => {
-                let mut catalog = Arc::unwrap_or_clone(db.program_catalog().unwrap_or_default());
+                let catalog = Arc::unwrap_or_clone(db.program_catalog().unwrap_or_default());
                 let macros: Vec<_> = db.macros.values().cloned().collect();
-                prepare_catalog(&mut catalog, &mut db);
-                (db, macros, catalog, None)
+                let mut library = sqyre_persist::Library::new(macros, db.broken.clone(), catalog);
+                prepare_library(&mut library, &mut db);
+                (db, library, None)
             }
             Err(e) => {
-                let mut catalog = ProgramCatalog::default();
-                seed_fresh_catalog(&mut catalog);
-                (
-                    Database::default(),
-                    Vec::new(),
-                    catalog,
-                    Some(e.to_string()),
-                )
+                let mut library = sqyre_persist::Library::default();
+                seed_fresh_library(&mut library);
+                (Database::default(), library, Some(e.to_string()))
             }
         };
 
@@ -209,11 +205,10 @@ impl SqyreApp {
             }
         };
 
-        let broken = db.broken.clone();
         let mut app = Self {
             workspace: Workspace {
                 db,
-                library: sqyre_persist::Library::new(macros, broken, catalog),
+                library,
                 load_error,
                 platform_warning,
                 save_error: None,

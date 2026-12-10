@@ -147,7 +147,7 @@ pub fn action_toolbar(
         && app.macro_record.open(
             &app.run_session.macro_hotkeys,
             &app.hotkey.macro_record_bridge,
-            app.workspace.library.catalog_mut(),
+            &mut app.workspace.library,
         )
     {
         if let Err(e) = app.workspace.persist_database() {

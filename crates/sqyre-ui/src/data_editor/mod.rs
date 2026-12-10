@@ -517,7 +517,7 @@ impl DataEditor {
     ) {
         let mut captured = false;
         if let Some((x, y)) = env.screen_click.take_point() {
-            let live = helpers::sync_live_monitor_rects(env.library.catalog_mut());
+            let live = helpers::sync_live_monitor_rects(env.library);
             let (monitor, rx, ry) = sqyre_persist::absolute_point_to_relative(&live, x, y);
             self.drafts.monitor = monitor;
             self.drafts.point.x = rx.to_string();
@@ -528,7 +528,7 @@ impl DataEditor {
             captured = true;
         }
         if let Some((px, py, ax, ay, bx, by)) = env.screen_click.take_search_area() {
-            let live = helpers::sync_live_monitor_rects(env.library.catalog_mut());
+            let live = helpers::sync_live_monitor_rects(env.library);
             let (monitor, lx, ty, rx, by) =
                 sqyre_persist::absolute_area_to_relative(&live, px, py, ax, ay, bx, by);
             self.drafts.monitor = monitor;

@@ -1,7 +1,7 @@
 //! Shared parsing / naming helpers for the data editor.
 
 use crate::preview_tooltip::AreaEdges;
-use sqyre_persist::{CatalogView, ProgramCatalog};
+use sqyre_persist::CatalogView;
 
 pub(crate) fn rgba_color(c: [u8; 4]) -> egui::Color32 {
     crate::theme::rgba(c)
@@ -70,13 +70,13 @@ pub(crate) fn live_monitor_rects(catalog: CatalogView<'_>) -> Vec<sqyre_ports::D
 
 /// Prefer live rects, then persist them on the catalog when they are at least as rich.
 pub(crate) fn sync_live_monitor_rects(
-    catalog: &mut ProgramCatalog,
+    library: &mut sqyre_persist::Library,
 ) -> Vec<sqyre_ports::DesktopRect> {
-    let live = live_monitor_rects(CatalogView::new(catalog));
+    let live = live_monitor_rects(CatalogView::new(library.catalog()));
     if !live.is_empty() {
-        let cached = catalog.monitor_rects();
+        let cached = library.catalog().monitor_rects();
         if cached.is_empty() || live.len() >= cached.len() {
-            catalog.set_monitor_rects(live.clone());
+            library.set_monitor_rects(live.clone());
         }
     }
     live

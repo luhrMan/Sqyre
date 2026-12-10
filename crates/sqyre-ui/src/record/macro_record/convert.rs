@@ -7,7 +7,7 @@ use sqyre_domain::{
     GENERAL_PROGRAM, PROGRAM_DELIMITER, TEMPORARY_PROGRAM,
 };
 use sqyre_hotkeys::MacroRecordEvent;
-use sqyre_persist::{ProgramCatalog, ProgramPoint};
+use sqyre_persist::{Library, ProgramCatalog, ProgramPoint};
 use std::collections::HashSet;
 use std::time::Instant;
 use thiserror::Error;
@@ -20,31 +20,28 @@ pub(super) enum ReplaceTemporaryPointsError {
     EmptyPointName,
 }
 
-/// Wipe [`TEMPORARY_PROGRAM`] and upsert checked points (full replace).
+/// Make the checked points the [`TEMPORARY_PROGRAM`]'s points (full replace).
 pub(super) fn replace_temporary_points(
-    catalog: &mut ProgramCatalog,
+    library: &mut Library,
     points: &[TempPoint],
 ) -> Result<usize, ReplaceTemporaryPointsError> {
-    catalog.reset_recording_program()?;
-    let live = crate::data_editor::helpers::sync_live_monitor_rects(catalog);
-    let mut n = 0;
+    let live = crate::data_editor::helpers::sync_live_monitor_rects(library);
+    let mut saved = Vec::new();
     for pt in points.iter().filter(|p| p.save) {
         let name = pt.name.trim();
         if name.is_empty() {
             return Err(ReplaceTemporaryPointsError::EmptyPointName);
         }
         let (monitor, rx, ry) = sqyre_persist::absolute_point_to_relative(&live, pt.x, pt.y);
-        catalog.upsert_entity(
-            TEMPORARY_PROGRAM,
-            ProgramPoint {
-                name: name.to_string(),
-                monitor,
-                x: ScalarValue::Int(rx as i64),
-                y: ScalarValue::Int(ry as i64),
-            },
-        )?;
-        n += 1;
+        saved.push(ProgramPoint {
+            name: name.to_string(),
+            monitor,
+            x: ScalarValue::Int(rx as i64),
+            y: ScalarValue::Int(ry as i64),
+        });
     }
+    let n = saved.len();
+    library.replace_recorded_points(saved)?;
     Ok(n)
 }
 

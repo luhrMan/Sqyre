@@ -92,11 +92,9 @@ mod delete_key_tests {
         let mut macro_rec = SqyreApp::for_tests();
         let keys = macro_rec.run_session.macro_hotkeys.clone();
         let bridge = macro_rec.hotkey.macro_record_bridge.clone();
-        assert!(macro_rec.macro_record.open(
-            &keys,
-            &bridge,
-            macro_rec.workspace.library.catalog_mut()
-        ));
+        assert!(macro_rec
+            .macro_record
+            .open(&keys, &bridge, &mut macro_rec.workspace.library));
         assert!(!owns(&macro_rec));
     }
 }

@@ -97,7 +97,7 @@ pub fn sync_frame_state(app: &mut SqyreApp, ctx: &egui::Context) {
                 ctx,
                 macro_hotkeys: &app.run_session.macro_hotkeys,
                 bridge: &app.hotkey.macro_record_bridge,
-                catalog: app.workspace.library.catalog_mut(),
+                library: &mut app.workspace.library,
                 icons: &mut app.assets.icon_cache,
                 previews: &mut app.assets.preview_tooltips,
                 chord_record: &mut app.chord_record,
@@ -107,7 +107,7 @@ pub fn sync_frame_state(app: &mut SqyreApp, ctx: &egui::Context) {
                     app.settings_ui.settings(),
                 ),
             });
-        if result.catalog_changed {
+        if result.library_changed {
             if let Err(e) = app.workspace.persist_database() {
                 app.report_persist_failure("Save after macro-record points", &e);
             }
@@ -321,8 +321,8 @@ fn poll_deferred_capture_probe(app: &mut SqyreApp, ctx: &egui::Context) {
             app.lifecycle.portal_probe.pending = None;
             app.lifecycle.portal_probe.finished = true;
             app.start_deferred_hotkeys();
-            sqyre_ui::host::catalog_seed::prepare_catalog(
-                app.workspace.library.catalog_mut(),
+            sqyre_ui::host::catalog_seed::prepare_library(
+                &mut app.workspace.library,
                 &mut app.workspace.db,
             );
             ctx.request_repaint();

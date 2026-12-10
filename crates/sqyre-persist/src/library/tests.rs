@@ -637,3 +637,31 @@ mod every_kind {
         assert!(!icons.join("Potion~Shiny.png").exists());
     }
 }
+
+/// The recorder's points replace the temporary program's points whole, and
+/// seeding General saves only when it changed something.
+#[test]
+fn recorded_points_replace_the_temporary_program_and_general_seeds_once() {
+    use sqyre_domain::{GENERAL_PROGRAM, TEMPORARY_PROGRAM};
+    let dir = tempfile::tempdir().unwrap();
+    let mut lib = library(dir.path());
+    let point = |name: &str| ProgramPoint {
+        name: name.into(),
+        ..Default::default()
+    };
+    lib.replace_recorded_points(vec![point("A"), point("B")])
+        .unwrap();
+    lib.replace_recorded_points(vec![point("C")]).unwrap();
+    let names: Vec<_> = lib
+        .catalog()
+        .get(TEMPORARY_PROGRAM)
+        .unwrap()
+        .points
+        .values()
+        .flat_map(|bucket| bucket.keys().cloned())
+        .collect();
+    assert_eq!(names, ["C"]);
+    assert!(lib.seed_general(&sqyre_ports::NoMonitors).unwrap());
+    assert!(lib.catalog().get(GENERAL_PROGRAM).is_some());
+    assert!(!lib.seed_general(&sqyre_ports::NoMonitors).unwrap());
+}

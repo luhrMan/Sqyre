@@ -22,7 +22,7 @@ use sqyre_domain::{
     collect_known_variable_names, root_loop, Action, ActionId, Macro, TEMPORARY_PROGRAM,
 };
 use sqyre_hotkeys::{MacroHotkeyBridge, MacroRecordBridge, ScreenClickBridge};
-use sqyre_persist::{CatalogView, ProgramCatalog};
+use sqyre_persist::{CatalogView, Library};
 use std::collections::HashMap;
 use std::time::Duration;
 
@@ -74,8 +74,8 @@ pub struct MacroRecordCopy {
 /// Outcome of one [`MacroRecordUi::show`] frame.
 pub struct MacroRecordShowResult {
     pub copy: Option<MacroRecordCopy>,
-    /// Catalog was mutated (temporary program wipe / point upsert) — persist `db.yaml`.
-    pub catalog_changed: bool,
+    /// The temporary program's points were replaced — save `db.yaml`.
+    pub library_changed: bool,
 }
 
 /// Borrowed UI deps for the recorded-actions review popup.
@@ -83,7 +83,7 @@ pub struct MacroRecordShow<'a> {
     pub ctx: &'a egui::Context,
     pub macro_hotkeys: &'a MacroHotkeyBridge,
     pub bridge: &'a MacroRecordBridge,
-    pub catalog: &'a mut ProgramCatalog,
+    pub library: &'a mut Library,
     pub icons: &'a mut IconCache,
     pub previews: &'a mut PreviewTooltipCache,
     pub chord_record: &'a mut ChordRecordUi,
@@ -131,7 +131,7 @@ impl MacroRecordUi {
         &mut self,
         macro_hotkeys: &MacroHotkeyBridge,
         bridge: &MacroRecordBridge,
-        catalog: &mut ProgramCatalog,
+        library: &mut Library,
     ) -> bool {
         if !matches!(self, Self::Closed) {
             return false;
@@ -140,7 +140,7 @@ impl MacroRecordUi {
         bridge.arm();
         *self = Self::Recording;
         // Each new recording overwrites the scratch `temporary` program.
-        catalog.reset_recording_program().is_ok()
+        library.reset_recording_program().is_ok()
     }
 
     pub fn is_open(&self) -> bool {
@@ -155,7 +155,7 @@ impl MacroRecordUi {
             ctx,
             macro_hotkeys,
             bridge,
-            catalog,
+            library,
             icons,
             previews,
             chord_record,
@@ -166,7 +166,7 @@ impl MacroRecordUi {
         match self {
             Self::Closed => MacroRecordShowResult {
                 copy: None,
-                catalog_changed: false,
+                library_changed: false,
             },
             Self::Recording => {
                 if bridge.take_cancelled() {
@@ -174,7 +174,7 @@ impl MacroRecordUi {
                     *self = Self::Closed;
                     return MacroRecordShowResult {
                         copy: None,
-                        catalog_changed: false,
+                        library_changed: false,
                     };
                 }
                 // Pull keys from the hotkey bridge each frame (same source as Key
@@ -188,7 +188,7 @@ impl MacroRecordUi {
                 if let Some((started, events)) = bridge.take_finished() {
                     macro_hotkeys.resume();
                     let (actions, points) =
-                        events_to_actions(&events, started, catalog, &thresholds);
+                        events_to_actions(&events, started, library.catalog(), &thresholds);
                     *self = Self::Review(Box::new(ReviewState {
                         draft: Macro {
                             name: "Recorded".into(),
@@ -210,7 +210,7 @@ impl MacroRecordUi {
                     ctx.request_repaint();
                     return MacroRecordShowResult {
                         copy: None,
-                        catalog_changed: false,
+                        library_changed: false,
                     };
                 }
                 // Point squares are OS windows (see recording overlay). Deferred
@@ -219,7 +219,7 @@ impl MacroRecordUi {
                 ctx.request_repaint_after(Duration::from_millis(16));
                 MacroRecordShowResult {
                     copy: None,
-                    catalog_changed: false,
+                    library_changed: false,
                 }
             }
             Self::Review(review) => match paint_review(
@@ -228,7 +228,7 @@ impl MacroRecordUi {
                     ctx,
                     macro_hotkeys,
                     bridge,
-                    catalog,
+                    library,
                     icons,
                     previews,
                     chord_record,
@@ -237,19 +237,19 @@ impl MacroRecordUi {
                     thresholds,
                 },
             ) {
-                ReviewFrame::Continue { catalog_changed } => MacroRecordShowResult {
+                ReviewFrame::Continue { library_changed } => MacroRecordShowResult {
                     copy: None,
-                    catalog_changed,
+                    library_changed,
                 },
                 ReviewFrame::Copied(copy) => MacroRecordShowResult {
                     copy: Some(copy),
-                    catalog_changed: true,
+                    library_changed: true,
                 },
                 ReviewFrame::Close => {
                     *self = Self::Closed;
                     MacroRecordShowResult {
                         copy: None,
-                        catalog_changed: false,
+                        library_changed: false,
                     }
                 }
             },
@@ -258,7 +258,7 @@ impl MacroRecordUi {
 }
 
 enum ReviewFrame {
-    Continue { catalog_changed: bool },
+    Continue { library_changed: bool },
     Copied(MacroRecordCopy),
     Close,
 }
@@ -268,7 +268,7 @@ fn paint_review(review: &mut ReviewState, ui: MacroRecordShow<'_>) -> ReviewFram
         ctx,
         macro_hotkeys,
         bridge: _,
-        catalog,
+        library,
         icons,
         previews,
         chord_record,
@@ -338,7 +338,8 @@ fn paint_review(review: &mut ReviewState, ui: MacroRecordShow<'_>) -> ReviewFram
                     |ui| {
                         ui.set_max_width(points_w);
                         for (i, pt) in points.iter_mut().enumerate() {
-                            let nearby = nearby_saved_point(catalog, pt, thresholds.snap_point_px);
+                            let nearby =
+                                nearby_saved_point(library.catalog(), pt, thresholds.snap_point_px);
                             ui.horizontal(|ui| {
                                 let enabled = ui.add(
                                     crate::widgets::Checkbox::new(&mut pt.save, "")
@@ -427,7 +428,7 @@ fn paint_review(review: &mut ReviewState, ui: MacroRecordShow<'_>) -> ReviewFram
                             ui,
                             action,
                             &mut PillPaint {
-                                catalog: CatalogView::new(catalog),
+                                catalog: CatalogView::new(library.catalog()),
                                 icons,
                                 theme: VarTheme {
                                     known_vars: &known_vars,
@@ -509,7 +510,7 @@ fn paint_review(review: &mut ReviewState, ui: MacroRecordShow<'_>) -> ReviewFram
     {
         let mut tip_ui = TipUiCtx {
             paint: CatalogPaint {
-                catalog: CatalogView::new(catalog),
+                catalog: CatalogView::new(library.catalog()),
                 icons,
                 previews,
             },
@@ -529,16 +530,16 @@ fn paint_review(review: &mut ReviewState, ui: MacroRecordShow<'_>) -> ReviewFram
         *paint_revision = paint_revision.wrapping_add(1);
     }
 
-    let mut catalog_changed = false;
+    let mut library_changed = false;
 
     if save_points {
         if let Some(kids) = draft.root.children_mut() {
             sync_move_refs_to_points(kids, points);
         }
-        match replace_temporary_points(catalog, points) {
+        match replace_temporary_points(library, points) {
             Ok(n) => {
                 status.set_ok(format!("Saved {n} point(s) into “{TEMPORARY_PROGRAM}”"));
-                catalog_changed = true;
+                library_changed = true;
             }
             Err(e) => status.set_err(format!(
                 "Save points failed: {}",
@@ -551,14 +552,14 @@ fn paint_review(review: &mut ReviewState, ui: MacroRecordShow<'_>) -> ReviewFram
         if let Some(kids) = draft.root.children_mut() {
             sync_move_refs_to_points(kids, points);
         }
-        if let Err(e) = replace_temporary_points(catalog, points) {
+        if let Err(e) = replace_temporary_points(library, points) {
             status.set_err(format!(
                 "Copy failed (points): {}",
                 crate::widgets::status_banner::user_error_detail(&e)
             ));
-            return ReviewFrame::Continue { catalog_changed };
+            return ReviewFrame::Continue { library_changed };
         }
-        catalog_changed = true;
+        library_changed = true;
         let actions = draft.root.children();
         let maps = match actions_to_clipboard(actions) {
             Ok(m) => m,
@@ -567,7 +568,7 @@ fn paint_review(review: &mut ReviewState, ui: MacroRecordShow<'_>) -> ReviewFram
                     "Copy failed: {}",
                     crate::widgets::status_banner::user_error_detail(&e)
                 ));
-                return ReviewFrame::Continue { catalog_changed };
+                return ReviewFrame::Continue { library_changed };
             }
         };
         let yaml = actions_to_yaml_text(actions).unwrap_or_default();
@@ -581,7 +582,7 @@ fn paint_review(review: &mut ReviewState, ui: MacroRecordShow<'_>) -> ReviewFram
     if close {
         ReviewFrame::Close
     } else {
-        ReviewFrame::Continue { catalog_changed }
+        ReviewFrame::Continue { library_changed }
     }
 }
 
@@ -646,7 +647,7 @@ mod tests {
         ];
         let compressed = compress_events(&events);
         assert_eq!(compressed.len(), 3);
-        let cat = ProgramCatalog::default();
+        let cat = sqyre_persist::ProgramCatalog::default();
         let t = RecordThresholds::from_settings(&sqyre_persist::UserSettings::default());
         let (actions, points) = events_to_actions(&compressed, t0, &cat, &t);
         assert_eq!(points.len(), 1);
@@ -696,7 +697,7 @@ mod tests {
         ];
         let t = RecordThresholds::from_settings(&sqyre_persist::UserSettings::default());
         let live = live_record_points(&events, &t);
-        let cat = ProgramCatalog::default();
+        let cat = sqyre_persist::ProgramCatalog::default();
         let (_, points) = events_to_actions(&events, t0, &cat, &t);
         assert_eq!(live.len(), points.len());
         for (a, b) in live.iter().zip(points.iter()) {
@@ -729,7 +730,7 @@ mod tests {
                 at: t0 + Duration::from_millis(400),
             },
         ];
-        let cat = ProgramCatalog::default();
+        let cat = sqyre_persist::ProgramCatalog::default();
         let t = RecordThresholds::from_settings(&sqyre_persist::UserSettings::default());
         let (actions, _) = events_to_actions(&events, t0, &cat, &t);
         let key_states: Vec<_> = actions
@@ -800,7 +801,7 @@ mod tests {
         ui: &mut MacroRecordUi,
         hotkeys: &MacroHotkeyBridge,
         bridge: &MacroRecordBridge,
-        catalog: &mut ProgramCatalog,
+        library: &mut Library,
     ) {
         let ctx = egui::Context::default();
         let paint = ctx.clone();
@@ -817,7 +818,7 @@ mod tests {
                     ctx: &paint,
                     macro_hotkeys: hotkeys,
                     bridge,
-                    catalog,
+                    library,
                     icons: &mut icons,
                     previews: &mut previews,
                     chord_record: &mut chord_record,
@@ -835,17 +836,17 @@ mod tests {
     fn macro_record_esc_finishes_resumes_and_omits_esc() {
         let hotkeys = MacroHotkeyBridge::new();
         let bridge = MacroRecordBridge::new();
-        let mut catalog = ProgramCatalog::default();
+        let mut library = Library::default();
         let mut ui = MacroRecordUi::default();
-        assert!(ui.open(&hotkeys, &bridge, &mut catalog));
+        assert!(ui.open(&hotkeys, &bridge, &mut library));
         assert!(hotkeys.is_suspended());
-        pump(&mut ui, &hotkeys, &bridge, &mut catalog);
+        pump(&mut ui, &hotkeys, &bridge, &mut library);
         assert!(hotkeys.is_suspended());
         assert!(matches!(ui, MacroRecordUi::Recording));
         assert!(!bridge.on_key(Key::A, true));
         assert!(!bridge.on_key(Key::A, false));
         assert!(bridge.on_key(Key::Esc, true));
-        pump(&mut ui, &hotkeys, &bridge, &mut catalog);
+        pump(&mut ui, &hotkeys, &bridge, &mut library);
         assert!(!hotkeys.is_suspended());
         let MacroRecordUi::Review(review) = &ui else {
             panic!("expected review after Esc");
@@ -866,13 +867,13 @@ mod tests {
     fn macro_record_cancel_resumes_hotkeys() {
         let hotkeys = MacroHotkeyBridge::new();
         let bridge = MacroRecordBridge::new();
-        let mut catalog = ProgramCatalog::default();
+        let mut library = Library::default();
         let mut ui = MacroRecordUi::default();
-        assert!(ui.open(&hotkeys, &bridge, &mut catalog));
+        assert!(ui.open(&hotkeys, &bridge, &mut library));
         assert!(hotkeys.is_suspended());
         bridge.on_key(Key::A, true);
         bridge.cancel();
-        pump(&mut ui, &hotkeys, &bridge, &mut catalog);
+        pump(&mut ui, &hotkeys, &bridge, &mut library);
         assert!(!hotkeys.is_suspended());
         assert!(matches!(ui, MacroRecordUi::Closed));
         assert!(bridge.peek_events().is_empty());

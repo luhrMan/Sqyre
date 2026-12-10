@@ -444,10 +444,10 @@ impl SettingsUi {
     ) {
         match Database::load_default() {
             Ok(mut loaded) => {
-                let mut cat = Arc::unwrap_or_clone(loaded.program_catalog().unwrap_or_default());
-                crate::host::catalog_seed::prepare_catalog(&mut cat, &mut loaded);
+                let cat = Arc::unwrap_or_clone(loaded.program_catalog().unwrap_or_default());
                 let list = loaded.macros.values().cloned().collect();
                 *library = Library::new(list, loaded.broken.clone(), cat);
+                crate::host::catalog_seed::prepare_library(library, &mut loaded);
                 *db = loaded;
                 self.reload_requested = true;
                 self.status_banner.set_ok(ok_msg.to_string());
@@ -455,7 +455,7 @@ impl SettingsUi {
             Err(e) => {
                 *db = Database::default();
                 *library = Library::default();
-                crate::host::catalog_seed::seed_fresh_catalog(library.catalog_mut());
+                crate::host::catalog_seed::seed_fresh_library(library);
                 self.reload_requested = true;
                 self.status_banner.set_err(format!(
                     "{err_context} but failed to load db.yaml: {}",

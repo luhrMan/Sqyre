@@ -171,11 +171,9 @@ mod shortcut_tests {
             let scale = macro_rec.settings_ui.settings().ui.ui_scale;
             let keys = macro_rec.run_session.macro_hotkeys.clone();
             let bridge = macro_rec.hotkey.macro_record_bridge.clone();
-            assert!(macro_rec.macro_record.open(
-                &keys,
-                &bridge,
-                macro_rec.workspace.library.catalog_mut()
-            ));
+            assert!(macro_rec
+                .macro_record
+                .open(&keys, &bridge, &mut macro_rec.workspace.library));
             assert_shortcuts_idle(&mut macro_rec, scale);
         });
     }

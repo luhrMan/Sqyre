@@ -79,22 +79,6 @@ impl ProgramCatalog {
 }
 
 impl Database {
-    /// Apply the monitor layout, seed `General` if needed, and write `db.yaml`
-    /// when it changed. Returns `true` when the catalog was saved.
-    pub fn prepare_catalog(
-        &mut self,
-        catalog: &mut ProgramCatalog,
-        layout: &dyn MonitorLayout,
-    ) -> Result<bool> {
-        catalog.apply_monitor_layout(layout);
-        if !catalog.seed_general_program(layout)? {
-            return Ok(false);
-        }
-        self.set_programs_from_catalog(catalog);
-        self.save_default()?;
-        Ok(true)
-    }
-
     /// Sync the working macros + catalog into this database and write `db.yaml`.
     pub fn save_working_copy(&mut self, library: &crate::Library) -> Result<()> {
         self.broken.clone_from(library.broken());

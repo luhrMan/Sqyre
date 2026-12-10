@@ -3,6 +3,7 @@
 
 pub(crate) mod entity;
 mod ops;
+mod runtime;
 mod staged;
 
 pub use ops::{ChangeReport, EntityOp, EntityValue, ProgramFields, Replace};
