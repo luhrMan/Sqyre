@@ -24,7 +24,7 @@ Builds on [`one-field-table.md`](../docs/plans/one-field-table.md) steps
   derive (steps 3a–3g) lands before Phase 2, so the walk is built on the
   final form of the spec.
 - **Form surfaces move once, with plan 10.** Plan 10 Phase 2 (`Drafts`,
-  `CrudArea`) lands first. Then each form surface (action tip, Variables,
+  the Update panels) lands first. Then each form surface (action tip, Variables,
   macro meta, Data Editor forms) becomes a generated form over its draft in
   the same commit as its plan 10 Phase 3 step: steps 6 and 11–13 here ride
   with plan 10 step 11, step 17 with step 16, step 18 with steps 9 and 12.
@@ -68,11 +68,11 @@ Builds on [`one-field-table.md`](../docs/plans/one-field-table.md) steps
 8. **Data Editor tools are kinds.** Atlas members (`Rows` with a grid face),
    the mask shape and preview (`Mask`) and the search-area capture
    (`AreaImage`) are field kinds, so every Data Editor form is generated.
-9. **Rows are edited in their widget.** A `Rows` widget adds and removes its
-   rows itself (plan 10 decision 3): that edits the open draft, saved with
-   the form's Save and undone with it. Its Add / Remove run plan 10's
-   `Command` type so labels, confirms and enablement match every other
-   CRUD button.
+9. **Rows are edited in their widget.** A `Rows` widget has no search row,
+   so it adds rows from its own header and removes one from that row's menu
+   (plan 10 decision 3): both edit the open draft, saved with the middle
+   floating panel's Save and undone with it. They run plan 10's `Command`
+   type so labels, confirms and enablement match every other CRUD control.
 10. **The spec is derived from the type.** A `#[derive(Fields)]` proc macro
    in a new crate, `sqyre-fields-derive`, replaces `field_list!` and
    `action_fields!`: each field is written once, on its struct or enum
@@ -221,7 +221,7 @@ pub struct Place {
 - **Composites recurse.** Condition clauses, prompt questions, assignments
   and list columns are `Rows`; `RowList::row_mut` gives each row as a
   `Visit`, and the walk recurses with the same placement rules. The `Rows`
-  widget owns its rows' Add / Remove (decision 9).
+  widget owns its rows' Add (header) and Remove (row menu) (decision 9).
 
 ### One walk paints every form (UI) — I15
 
@@ -337,7 +337,7 @@ pub(crate) fn form(ui: &mut egui::Ui, value: &mut dyn Visit, cx: &mut FieldCx<'_
    (Type, Loop, While, RunMacro, SaveVariable, ForEachRow, ForEachCell,
    LoopJump, Prompt message) to the walk; delete their arms in `edit.rs`.
    One commit per handful, each with a layout-audit run; lands with plan 10
-   step 11 (the tip's draft and middle-float Save).
+   step 11 (the tip's draft and the middle floating panel's Save).
 
 ### Phase 3: kinds for what is not a plain field yet
 
@@ -351,7 +351,8 @@ pub(crate) fn form(ui: &mut egui::Ui, value: &mut dyn Visit, cx: &mut FieldCx<'_
    Pixel, Navigate; move each to the walk and delete its arm, one action
    family per commit.
 12. `Rows` widget recursing into conditions, assignments, prompt questions
-   and list columns, with Add / Remove through plan 10's `Command`
+   and list columns, with Add (header) and Remove (row menu) through plan
+   10's `Command`
    (decision 9); delete `clauses_editor`, `assignments_editor`,
    `prompt_questions_editor`, `list_columns_editor`.
 13. Delete `edit.rs`'s per-kind match and the helpers it was the last user

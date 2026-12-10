@@ -85,7 +85,7 @@ not internal arrows.
      visibility makes it a compile error; the check names the rule). (I15)
   8. `crates/sqyre-app/tests/layout_baseline.txt` is empty, and the
      kittest accessible-name walk (plan 10 step 22, plan 11 step 21) passes:
-     CRUD labels only in CRUD areas and row widgets, every control named by
+     each CRUD label only in its home (plan 10 decision 3), every control named by
      a spec or button label. (I14, I16)
 - **JNI contract test:** a test that parses the Kotlin sources for
   `external fun` and `@JvmStatic fun` names and compares them with the Rust

@@ -18,8 +18,8 @@ rule "Only a macro's body edits in place (`Library::macros_mut`)".
 
 Shares its form surfaces with [plan 11](11-generated-editors.md): after
 Phase 2 here, each form surface moves once, to a generated form over its
-draft with Save / Revert in its panel's CRUD area (Phase 3 below names the
-plan 11 steps each one carries).
+draft with Save / Revert in its panel's floating panel (Phase 3 below names
+the plan 11 steps each one carries).
 
 ## Decisions (owner, 2026-12-10)
 
@@ -32,47 +32,46 @@ plan 11 steps each one carries).
 2. **One library-wide undo/redo.** Each commit is one undo step. Undo commits
    the inverse ops through the same path, so a rename is undone by a rename
    (same checks, references follow). Per-macro `TreeHistory` goes away.
-3. **CRUD buttons live with what they affect** (revised 2026-12-10; this
-   replaced "all CRUD in the right panel's bottom toolbar"). Each place acts
-   on its own selection and its buttons say which kind they act on:
-   - **Middle panel** (macro tree, action edit tip, Variables view, YAML
-     and AI Builders, Data Editor forms): the middle panel's bottom-right
-     floating area.
-   - **Right panel** (macro list, Data Editor entity lists): the right
-     panel's bottom toolbar.
-   - **Left panel** (Data Editor programs): the left panel's bottom bar.
-   - **Inside a widget**: rows of a `Rows` field (condition clauses,
-     assignments, prompt questions, list columns, atlas members) and an
-     item's icon variants are added and removed in that widget.
-4. **Per-panel selection.** The middle CRUD area acts on the middle
-   panel's selection (an action, a declared variable, the open form), the
-   right toolbar on the right panel's, the left bar on the left panel's. A
-   widget's row buttons act on its rows.
-5. **Shortcuts, the palette and row menus stay as aliases.** Each runs the
-   same command as its CRUD area's button, on the **focused panel's**
-   selection: same enablement, checks, confirms and undo step. No other
-   surface shows its own CRUD button.
+3. **Each operation has one home** (revised twice on 2026-12-10; this
+   replaced "all CRUD in the right panel's bottom toolbar" and then "one CRUD
+   area per panel"):
+   - **Create / Add** sits in the search row of the list it adds to: the
+     macro list, the Data Editor program list (New program, Add running),
+     the entity lists, the Variables lists, and the macro tree, which gains
+     a search row (Add Action, Add else). A list inside a form that has no
+     search row (a `Rows` field, an item's icon variants) adds in that
+     widget.
+   - **Update** (Save and Revert, side by side) sits in a floating panel of
+     each of the left, middle and right panels, for that panel's open
+     draft. Macro meta, the action edit tip, the Variables editor, the YAML
+     and AI Builders (Apply) and the Data Editor forms save from the
+     middle floating panel.
+   - **Delete, Duplicate, Rename** have no buttons: they are in the row's
+     context menu (and shortcuts and the palette). A row inside a form is
+     removed from its row menu too.
+   - **Undo and Redo** sit in the top toolbar row, immediately left of the
+     right panel toggle.
+4. **Per-panel selection.** Each panel's floating panel and row menus act
+   on that panel's selection (the middle: an action, a declared variable,
+   the open form); a widget's rows act on themselves.
+5. **Shortcuts and the palette are aliases.** Each runs the same command as
+   its button or menu item, on the **focused panel's** selection: same
+   enablement, checks, confirms and undo step. No other surface shows its
+   own CRUD control.
 6. **Edits are drafts until Save.** Forms (Data Editor entity forms, the
    action edit tip, the variable editor, macro meta, the YAML Builder) hold a
-   draft; **Save** and **Revert** sit in the CRUD area of the panel that shows
-   the form (the action edit tip and Data Editor forms: the middle float).
-   One Save is one commit and one undo step. Structural operations (New,
-   Duplicate, Delete, Move, Paste) commit at once. Adding or removing a row
+   draft; **Save** and **Revert** in the floating panel commit or drop it,
+   enabled only while the draft differs from what is saved. One Save is one
+   commit and one undo step. Structural operations (Create, Duplicate,
+   Delete, Rename, Move, Paste) commit at once. Adding or removing a row
    inside a draft is an edit of that draft, saved with Save.
-7. **Undo and Redo** are buttons in the app's top toolbar, with Ctrl+Z and
-   Ctrl+Shift+Z as aliases: the history is library-wide, so they belong to
-   no panel.
-8. **Screen caps are plain files**, written through a persist function
+7. **Screen caps are plain files**, written through a persist function
    (plan 01 step 12), not entities, so they are not CRUD.
-9. **Pickers keep the right toolbar.** When a picker takes over the right
-   panel, its bottom toolbar stays and keeps acting on the right panel's
-   selection behind the picker. The draft that opened the picker keeps its
-   Save / Revert in its own (middle) CRUD area.
-10. **Settings has no CRUD area.** The Settings page has no entities.
-
-Macro meta (name, hotkey, trigger, tags, delays) is edited in the app's top
-toolbar (`shell/toolbar.rs::show_meta_and_hotkey`), so by decision 3 its
-Save / Revert sit beside those fields there.
+8. **Pickers keep the floating panels.** When a picker takes over the
+   right panel, the draft that opened it keeps its Save / Revert in its own
+   (middle) floating panel.
+9. **Settings has no CRUD.** The Settings page has no entities, so it has no
+   floating Update panel.
 
 ## Why
 
@@ -125,11 +124,10 @@ In-place edits through `macros_mut` happen in 16 call sites across
 
 ### Commands and selection (UI)
 
-- `ui::crud::Panel`: `Left`, `Middle`, `Right` (plus `Toolbar` for macro
-  meta). `ui::crud::Selections`: one current CRUD target per panel, set
-  when the user selects something in that panel; cleared when its target is
-  deleted (a `ChangeObserver`). Focus says which panel's selection the
-  shortcuts and palette act on.
+- `ui::crud::Panel`: `Left`, `Middle`, `Right`. `ui::crud::Selections`:
+  one current CRUD target per panel, set when the user selects something in
+  that panel; cleared when its target is deleted (a `ChangeObserver`).
+  Focus says which panel's selection the shortcuts and palette act on.
 - `ui::crud::Command`: `New(kind)`, `Duplicate`, `Rename`, `Delete`, `Save`,
   `Revert`, `Undo`, `Redo` (plus `Move` for drag and keyboard reorder, which
   has no button). Each command has `enabled(&Selection, &Library, &Drafts)`,
@@ -139,32 +137,34 @@ In-place edits through `macros_mut` happen in 16 call sites across
   already exists); forms read and write it; Save turns it into an `Update`,
   Revert drops it. A draft on a target that a commit changed underneath is
   rebased or, if it conflicts, shown as stale with Revert.
-- `ui::crud::CrudArea`: paints the commands for one panel's selection.
-  The shell places one per panel (decision 3); a `Rows` widget and the icon
-  variant list paint their own row commands through the same `Command`
-  type. Shortcuts, the palette and row menus call `Command::run` through the
-  same dispatcher.
+- Each command has one painter by its home (decision 3):
+  `crud::create_button` in a list's search row, `crud::UpdatePanel`
+  (Save / Revert) as each panel's floating panel, `crud::row_menu` items
+  for Delete / Duplicate / Rename, and `crud::history_buttons` (Undo /
+  Redo) in the top toolbar. A `Rows` widget and the icon variant list paint
+  Add and their row menus through the same `Command` type. Shortcuts and
+  the palette call `Command::run` through the same dispatcher.
 
 ### Shell
 
-- The shell owns each panel's CRUD slot: the middle panel's bottom-right
-  float, the right panel's bottom bar, the left panel's bottom bar (beside
-  the Data Editor's editor tabs), and the top toolbar's Undo / Redo and macro
-  meta Save / Revert. Pages put no other CRUD in them. Settings has none.
-  What the macro list's hotkey-tag footer shows today moves to the panel's
-  top bar or the status line (decided in the app-shell map change, step 1).
+- The shell owns the floating Update panel of each of the left, middle and
+  right panels (Macro and Data Editor pages; none on Settings) and the top
+  toolbar's Undo / Redo, placed immediately left of the right panel toggle.
+  Lists own their search rows, and with them their Create button. Bottom
+  bars carry no CRUD.
 
 ## Steps
 
 ### Phase 0 — Behavior first
 
 1. **Example Maps.** Write the rules above into `entities.md` (every kind,
-   including actions and variables; one undo), `app-shell.md` (the CRUD
-   areas per panel; the right toolbar kept under pickers; none on Settings;
-   New / delete program move to the left panel's bottom bar; Undo / Redo in
-   the top toolbar), `action-tree.md` (tree edits through commit; drafts;
-   the middle float), `data-editor-forms.md` (Save / Revert in the middle
-   float), `commands.md` (aliases act on the focused panel). Each rule cites
+   including actions and variables; one undo), `app-shell.md` (Create in
+   list search rows; a floating Update panel per side and middle, none on
+   Settings; Delete / Duplicate / Rename in row menus only; Undo / Redo left
+   of the right panel toggle), `action-tree.md` (tree edits through commit;
+   drafts; the tree's search row with Add Action), `data-editor-forms.md`
+   (Save / Revert in the middle floating panel), `commands.md` (aliases act
+   on the focused panel). Each rule cites
    a test added in the step that makes it true; until then it sits under
    **Rules** without an example.
 
@@ -186,40 +186,43 @@ In-place edits through `macros_mut` happen in 16 call sites across
 6. **`Selections`, `Command`, `Drafts`, dispatcher**, headless-tested per
    kind (enablement table: kind × command; focus picks the panel).
    `Drafts` is typed per kind (`Draft<T>`), which plan 11's walk edits.
-7. **`CrudArea`** in each panel's slot, shell-owned (decision 3), the right
-   one kept under pickers, none on Settings; Undo / Redo in the top
-   toolbar; kittest tests for each panel's selection kinds, a picker
-   takeover, and Settings.
+7. **Painters by home** (decision 3): `create_button` for search rows,
+   `UpdatePanel` floating in each panel (shell-owned, none on Settings),
+   `row_menu` items, `history_buttons` left of the right panel toggle;
+   kittest tests for each panel's selection kinds, a picker takeover, and
+   Settings.
 
 ### Phase 3 — Move every surface (one commit each, buttons removed in the same commit)
 
 Surfaces with a form move to plan 11's generated form over their draft in
 the same commit (the plan 11 steps are named; they do not land separately).
 
-8. Macro list: New, Duplicate, Delete in the right toolbar (row menu becomes
-   an alias).
+8. Macro list: New in its search row; Duplicate, Rename, Delete in the row
+   menu.
 9. Macro meta: name, hotkey, trigger, tags, delays as a `MacroMeta` draft,
-   generated (plan 11 step 18), Save / Revert beside the fields in the top
-   toolbar.
-10. Macro tree: Add Action (picker result → `Create`), Add else, paste,
-    duplicate, delete, drag/keyboard move (`Move`), in the middle float.
+   generated (plan 11 step 18), Save / Revert in the middle floating panel.
+10. Macro tree: a search row (filter, with Add Action and Add else in it);
+    paste, duplicate, delete in the row menu; drag/keyboard move (`Move`).
+    The search row is new behavior: its rule and test go in
+    `action-tree.md` in this commit.
 11. Action edit tip: fields as a draft, generated (plan 11 steps 6–13, one
     action family per commit); its header Save removed; Save / Revert in the
-    middle float.
-12. Variables: add, rename (references follow), remove in the middle float;
-    the variable editor generated (plan 11 step 18).
+    middle floating panel.
+12. Variables: add in each Variables list's search row; rename and remove
+    in the row menu; the variable editor generated (plan 11 step 18), saved
+    from the middle floating panel.
 13. YAML Builder Apply and AI Builder import: produce ops (`Create` for a new
     macro; `Update` + action ops + `Rename` for Apply) and commit once;
-    Apply is the middle float's Save while a builder is shown.
+    Apply is the middle floating panel's Save while a builder is shown.
 14. Macro recorder: recorded actions inserted with one `Create` batch.
-15. Data Editor programs: New, Add running, Delete in the left panel's
-    bottom bar.
-16. Data Editor entities: New and Delete in the right toolbar (list and
-    atlas Delete included); forms generated over their drafts (plan 11
-    steps 16–17) with Save / Revert in the middle float; collection members
-    are `Rows` of the atlas draft.
-17. Icon variants: Add, Rename, Delete in the item's variant list, driven
-    by commands.
+15. Data Editor programs: New program and Add running in the program
+    search row; Delete in the row menu.
+16. Data Editor entities: New in each entity list's search row; Delete
+    (list and atlas) in the row menu; forms generated over their drafts
+    (plan 11 steps 16–17) with Save / Revert in the middle floating panel;
+    collection members are `Rows` of the atlas draft.
+17. Icon variants: Add in the item's variant list; Rename and Delete in
+    each variant's row menu; driven by commands.
 18. Tags: add/remove on a macro or program are edits of its draft.
 
 ### Phase 4 — Remove the old paths
@@ -231,18 +234,19 @@ the same commit (the plan 11 steps are named; they do not land separately).
     `Library::commit`"; drop "Only a macro's body edits in place") and the
     `crate-boundaries` skill.
 22. **Fitness test** (plan 09): no call to `Library::commit` outside
-    `LibraryHandle`. CRUD-labelled buttons (`New`, `Duplicate`, `Rename`,
-    `Delete`, `Save`, `Revert`, `Apply`, `Undo`, `Redo`) appear only in a
-    CRUD area, a `Rows` widget's row controls or the variant list, checked by
-    the same kittest accessible-name walk as plan 11 step 21 (one walk, both
-    checks).
+    `LibraryHandle`. Each CRUD label appears only in its home: `New` /
+    `Add` in a search row or a form list's header, `Save` / `Revert` /
+    `Apply` in a floating Update panel, `Duplicate` / `Rename` / `Delete` /
+    `Remove` as menu items, `Undo` / `Redo` beside the right panel toggle;
+    checked by the same kittest accessible-name walk as plan 11 step 21 (one
+    walk, both checks).
 
 ## Tests
 
 - Property test of inverse ops (step 4).
 - Enablement table per kind × command, and focus → panel (step 6).
-- Per-surface tests that the alias (shortcut, palette, row menu) produces
-  the same ops as the CRUD area's button.
+- Per-surface tests that the alias (shortcut, palette) produces the same
+  ops as the button or menu item.
 - Undo/redo across kinds: rename a macro, edit an action, delete an item,
   undo three times, library and files equal the start.
 - `sqyre-persist` coverage floor rises; add floors for `ui::crud`.
@@ -259,13 +263,14 @@ the same commit (the plan 11 steps are named; they do not land separately).
   each form. One surface (one action family for the tip) per commit, each
   with its buttons removed and its map rule cited, keeps it reviewable.
 - **Running macros.** A run uses a snapshot (plan 02); edits during a run do
-  not affect it, and no CRUD area blocks them.
+  not affect it, and no CRUD control blocks them.
 
 ## Done when
 
 - Every CRUD change goes through `commit` (I1) and can be undone in one
   library-wide history.
-- Every CRUD button is in the CRUD area of the panel it affects (or inside
-  the widget whose rows it edits); every other entry point is an alias that
-  runs the same command on the focused panel's selection (I14).
+- Every CRUD operation has one home: Create in the list's search row,
+  Update in the panel's floating panel, Delete / Duplicate / Rename in row
+  menus, Undo / Redo beside the right panel toggle; shortcuts and the
+  palette are aliases on the focused panel's selection (I14).
 - `TreeHistory`, `macros_mut` and per-surface Save buttons are gone.
