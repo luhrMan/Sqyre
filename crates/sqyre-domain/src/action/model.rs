@@ -77,6 +77,9 @@ macro_rules! string_enum {
         impl $Name {
             pub const ALL: &'static [Self] = &[$(Self::$Variant,)+];
 
+            /// Wire strings of [`Self::ALL`], in the same order.
+            pub const KEYS: &'static [&'static str] = &[$($first,)+];
+
             pub const fn as_str(self) -> &'static str {
                 match self {
                     $(Self::$Variant => $first,)+

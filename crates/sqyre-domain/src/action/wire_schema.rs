@@ -10,7 +10,7 @@ use super::model::{
     PromptQuestionKind, RepeatMode, WaitMode,
 };
 use crate::variables::VariableType;
-use crate::{Bounded, OcrMatchMode};
+use crate::{Bounded, OcrMatchMode, HOTKEY_TRIGGER_PRESS, HOTKEY_TRIGGER_RELEASE};
 
 /// How a YAML field is typed for schema / autocomplete.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -60,7 +60,7 @@ const CLAUSE_FIELDS: &[WireField] = &[
     },
     WireField {
         key: "operator",
-        kind: WireFieldKind::Enum(OPERATOR_VALUES),
+        kind: WireFieldKind::Enum(ConditionOperator::KEYS),
         required: false,
         nested: EMPTY,
     },
@@ -123,7 +123,7 @@ const VARIABLE_DECL_FIELDS: &[WireField] = &[
     },
     WireField {
         key: "type",
-        kind: WireFieldKind::Enum(VARIABLE_TYPE_VALUES),
+        kind: WireFieldKind::Enum(VariableType::KEYS),
         required: false,
         nested: EMPTY,
     },
@@ -141,48 +141,7 @@ const VARIABLE_DECL_FIELDS: &[WireField] = &[
     },
 ];
 
-const MATCH_MODE_VALUES: &[&str] = &["all", "any"];
-const OCR_MATCH_MODE_VALUES: &[&str] = &["exact", "contains", "fragment", "regex"];
-const REPEAT_MODE_VALUES: &[&str] = &[
-    "once",
-    "waituntilfound",
-    "waitwhilefound",
-    "repeatuntilfound",
-    "repeatwhilefound",
-];
-const CLICK_BUTTON_VALUES: &[&str] = &["left", "right", "middle", "scroll"];
-const MOUSE_BUTTON_VALUES: &[&str] = &["left", "right", "middle"];
-const PRESS_STATE_VALUES: &[&str] = &["up", "down", "tap"];
-const LOOP_JUMP_VALUES: &[&str] = &["break", "continue"];
-const MATCH_METHOD_VALUES: &[&str] = &["sqdiff_normed", "ccorr_normed", "ccoeff_normed"];
-const PLANE_FLIP_VALUES: &[&str] = &["none", "horizontal", "vertical", "both"];
-const ITEM_SORT_BY_VALUES: &[&str] = &["name", "footprint", "tags", "manual"];
-const ITEM_SORT_THEN_VALUES: &[&str] = &[
-    "name_asc",
-    "name_desc",
-    "footprint_large",
-    "footprint_small",
-    "list_order",
-];
-const MATCH_GROUPING_VALUES: &[&str] = &["row", "column", "none"];
-const NAV_PRESS_VALUES: &[&str] = &["click", "down", "up", "hold"];
-const NAV_DEVICE_VALUES: &[&str] = &["mouse", "keyboard"];
-const VARIABLE_TYPE_VALUES: &[&str] = &["auto", "text", "number"];
-const HOTKEY_TRIGGER_VALUES: &[&str] = &["press", "release"];
-
-const OPERATOR_VALUES: &[&str] = &[
-    "==",
-    "!=",
-    "<",
-    "<=",
-    ">",
-    ">=",
-    "contains",
-    "starts with",
-    "ends with",
-    "is set",
-    "is empty",
-];
+const HOTKEY_TRIGGER_VALUES: &[&str] = &[HOTKEY_TRIGGER_PRESS, HOTKEY_TRIGGER_RELEASE];
 
 macro_rules! f {
     ($key:literal, $kind:expr) => {
@@ -219,7 +178,7 @@ const LOOP_FIELDS: &[WireField] = &[
 
 const WHILE_FIELDS: &[WireField] = &[
     f!("name", WireFieldKind::String),
-    f!("match", WireFieldKind::Enum(MATCH_MODE_VALUES)),
+    f!("match", WireFieldKind::Enum(MatchMode::KEYS)),
     f!("clauses", WireFieldKind::ObjectList, CLAUSE_FIELDS),
     f!(
         "maxiterations",
@@ -230,7 +189,7 @@ const WHILE_FIELDS: &[WireField] = &[
 
 const CONDITIONAL_FIELDS: &[WireField] = &[
     f!("name", WireFieldKind::String),
-    f!("match", WireFieldKind::Enum(MATCH_MODE_VALUES)),
+    f!("match", WireFieldKind::Enum(MatchMode::KEYS)),
     f!("clauses", WireFieldKind::ObjectList, CLAUSE_FIELDS),
     f!("subactions", WireFieldKind::ActionList),
     f!("elseactions", WireFieldKind::ActionList),
@@ -242,13 +201,13 @@ macro_rules! detection_fields {
     ($($f:expr),* $(,)?) => {
         &[
             $($f,)*
-            f!("repeatmode", WireFieldKind::Enum(REPEAT_MODE_VALUES)),
+            f!("repeatmode", WireFieldKind::Enum(RepeatMode::KEYS)),
             f!("waittilfoundseconds", WireFieldKind::Bounded(Bounded::WAIT_SECONDS)),
             f!("waittilfoundintervalms", WireFieldKind::Bounded(Bounded::WAIT_INTERVAL)),
             f!("maxiterations", WireFieldKind::Bounded(Bounded::MAX_ITERATIONS)),
             f!("outputxvariable", WireFieldKind::String),
             f!("outputyvariable", WireFieldKind::String),
-            f!("grouping", WireFieldKind::Enum(MATCH_GROUPING_VALUES)),
+            f!("grouping", WireFieldKind::Enum(MatchGrouping::KEYS)),
             f!("horizontal", WireFieldKind::String),
             f!("vertical", WireFieldKind::String),
             f!("subactions", WireFieldKind::ActionList),
@@ -271,10 +230,10 @@ const IMAGE_SEARCH_FIELDS: &[WireField] = detection_fields![
         "matchscalepercent",
         WireFieldKind::Bounded(Bounded::MATCH_SCALE_PERCENT)
     ),
-    f!("matchmethod", WireFieldKind::Enum(MATCH_METHOD_VALUES)),
-    f!("planeflip", WireFieldKind::Enum(PLANE_FLIP_VALUES)),
-    f!("sortby", WireFieldKind::Enum(ITEM_SORT_BY_VALUES)),
-    f!("sortthen", WireFieldKind::Enum(ITEM_SORT_THEN_VALUES)),
+    f!("matchmethod", WireFieldKind::Enum(MatchMethod::KEYS)),
+    f!("planeflip", WireFieldKind::Enum(crate::PlaneFlip::KEYS)),
+    f!("sortby", WireFieldKind::Enum(ItemSortBy::KEYS)),
+    f!("sortthen", WireFieldKind::Enum(ItemSortThen::KEYS)),
     f!("tagpriority", WireFieldKind::StringList),
 ];
 
@@ -283,7 +242,7 @@ const OCR_FIELDS: &[WireField] = detection_fields![
     f!("target", WireFieldKind::String),
     f!("searcharea", WireFieldKind::CoordRef),
     f!("outputvariable", WireFieldKind::String),
-    f!("matchmode", WireFieldKind::Enum(OCR_MATCH_MODE_VALUES)),
+    f!("matchmode", WireFieldKind::Enum(OcrMatchMode::KEYS)),
     f!("casesensitive", WireFieldKind::Bool),
     f!("blur", WireFieldKind::Bounded(Bounded::BLUR)),
     f!(
@@ -320,24 +279,20 @@ const FOREACH_CELL_FIELDS: &[WireField] = &[
     f!("subactions", WireFieldKind::ActionList),
 ];
 
-const WAIT_MODE_VALUES: &[&str] = &["timed", "continuekey"];
-
 const WAIT_FIELDS: &[WireField] = &[
-    f!("waitmode", WireFieldKind::Enum(WAIT_MODE_VALUES)),
+    f!("waitmode", WireFieldKind::Enum(WaitMode::KEYS)),
     f!("time", WireFieldKind::Scalar),
     f!("message", WireFieldKind::String),
     f!("continuekey", WireFieldKind::StringList),
     f!("passthrough", WireFieldKind::Bool),
 ];
 
-const PROMPT_QUESTION_KIND_VALUES: &[&str] = &["text", "point", "searcharea", "item", "atlas"];
-
 const PROMPT_QUESTION_FIELDS: &[WireField] = &[
     f!("label", WireFieldKind::String),
     // Not schema-required: blank Prompt seeds an empty name (skip-serialized);
     // semantic validate still rejects empty names at run/edit time.
     f!("variablename", WireFieldKind::String),
-    f!("kind", WireFieldKind::Enum(PROMPT_QUESTION_KIND_VALUES)),
+    f!("kind", WireFieldKind::Enum(PromptQuestionKind::KEYS)),
 ];
 
 const PROMPT_FIELDS: &[WireField] = &[
@@ -361,13 +316,13 @@ const MOVE_FIELDS: &[WireField] = &[
 ];
 
 const CLICK_FIELDS: &[WireField] = &[
-    f!(req "button", WireFieldKind::Enum(CLICK_BUTTON_VALUES)),
-    f!("state", WireFieldKind::Enum(PRESS_STATE_VALUES)),
+    f!(req "button", WireFieldKind::Enum(ClickButton::KEYS)),
+    f!("state", WireFieldKind::Enum(PressState::KEYS)),
 ];
 
 const KEY_FIELDS: &[WireField] = &[
     f!(req "key", WireFieldKind::String),
-    f!("state", WireFieldKind::Enum(PRESS_STATE_VALUES)),
+    f!("state", WireFieldKind::Enum(PressState::KEYS)),
 ];
 
 const TYPE_FIELDS: &[WireField] = &[
@@ -410,10 +365,10 @@ const NAVIGATE_SELECT_FIELDS: &[WireField] = &[
     f!("smooth", WireFieldKind::Bool),
     f!("passthrough", WireFieldKind::Bool),
     f!("holdrepeat", WireFieldKind::Bool),
-    f!("selectdevice", WireFieldKind::Enum(NAV_DEVICE_VALUES)),
-    f!("selectbutton", WireFieldKind::Enum(MOUSE_BUTTON_VALUES)),
+    f!("selectdevice", WireFieldKind::Enum(NavSelectDevice::KEYS)),
+    f!("selectbutton", WireFieldKind::Enum(MouseButton::KEYS)),
     f!("selectkey", WireFieldKind::String),
-    f!("selectpressmode", WireFieldKind::Enum(NAV_PRESS_VALUES)),
+    f!("selectpressmode", WireFieldKind::Enum(NavPressMode::KEYS)),
     f!("inatlas", WireFieldKind::String),
     f!("inrow", WireFieldKind::String),
     f!("incol", WireFieldKind::String),
@@ -433,7 +388,7 @@ const NAVIGATE_KEY_FIELDS: &[WireField] = &[
     f!("subactions", WireFieldKind::ActionList),
 ];
 
-const LOOP_JUMP_FIELDS: &[WireField] = &[f!(req "mode", WireFieldKind::Enum(LOOP_JUMP_VALUES))];
+const LOOP_JUMP_FIELDS: &[WireField] = &[f!(req "mode", WireFieldKind::Enum(LoopJumpMode::KEYS))];
 
 const MACRO_FIELDS: &[WireField] = &[
     f!(req "name", WireFieldKind::String),
@@ -555,136 +510,25 @@ pub fn macro_wire_fields() -> &'static [WireField] {
 /// Enum allowlists keyed by YAML field name (for autocomplete).
 pub fn enum_values_for_field(field: &str) -> Option<&'static [&'static str]> {
     match field {
-        "match" => Some(MATCH_MODE_VALUES),
-        "repeatmode" => Some(REPEAT_MODE_VALUES),
-        "waitmode" => Some(WAIT_MODE_VALUES),
-        "kind" => Some(PROMPT_QUESTION_KIND_VALUES),
-        "button" => Some(CLICK_BUTTON_VALUES),
-        "selectbutton" => Some(MOUSE_BUTTON_VALUES),
-        "state" => Some(PRESS_STATE_VALUES),
-        "mode" => Some(LOOP_JUMP_VALUES),
-        "matchmethod" => Some(MATCH_METHOD_VALUES),
-        "matchmode" => Some(OCR_MATCH_MODE_VALUES),
-        "planeflip" => Some(PLANE_FLIP_VALUES),
-        "sortby" => Some(ITEM_SORT_BY_VALUES),
-        "sortthen" => Some(ITEM_SORT_THEN_VALUES),
-        "grouping" => Some(MATCH_GROUPING_VALUES),
-        "selectpressmode" => Some(NAV_PRESS_VALUES),
-        "selectdevice" => Some(NAV_DEVICE_VALUES),
-        "operator" => Some(OPERATOR_VALUES),
+        "match" => Some(MatchMode::KEYS),
+        "repeatmode" => Some(RepeatMode::KEYS),
+        "waitmode" => Some(WaitMode::KEYS),
+        "kind" => Some(PromptQuestionKind::KEYS),
+        "button" => Some(ClickButton::KEYS),
+        "selectbutton" => Some(MouseButton::KEYS),
+        "state" => Some(PressState::KEYS),
+        "mode" => Some(LoopJumpMode::KEYS),
+        "matchmethod" => Some(MatchMethod::KEYS),
+        "matchmode" => Some(OcrMatchMode::KEYS),
+        "planeflip" => Some(crate::PlaneFlip::KEYS),
+        "sortby" => Some(ItemSortBy::KEYS),
+        "sortthen" => Some(ItemSortThen::KEYS),
+        "grouping" => Some(MatchGrouping::KEYS),
+        "selectpressmode" => Some(NavPressMode::KEYS),
+        "selectdevice" => Some(NavSelectDevice::KEYS),
+        "operator" => Some(ConditionOperator::KEYS),
         "hotkey_trigger" => Some(HOTKEY_TRIGGER_VALUES),
-        "type" if false => None, // action type handled separately
         _ => None,
-    }
-}
-
-/// VariableDecl `type` enum values.
-pub fn variable_type_values() -> &'static [&'static str] {
-    VARIABLE_TYPE_VALUES
-}
-
-/// Canonical enum strings used by wire types (for drift tests).
-pub fn assert_enum_tables_match_domain() {
-    assert_eq!(
-        MATCH_MODE_VALUES,
-        MatchMode::ALL
-            .iter()
-            .map(|v| v.as_str())
-            .collect::<Vec<_>>()
-            .as_slice()
-    );
-    assert_eq!(
-        REPEAT_MODE_VALUES.len(),
-        RepeatMode::ALL.len(),
-        "RepeatMode drift"
-    );
-    for v in RepeatMode::ALL {
-        assert!(REPEAT_MODE_VALUES.contains(&v.as_str()));
-    }
-    assert_eq!(
-        WAIT_MODE_VALUES.len(),
-        WaitMode::ALL.len(),
-        "WaitMode drift"
-    );
-    for v in WaitMode::ALL {
-        assert!(WAIT_MODE_VALUES.contains(&v.as_str()));
-    }
-    assert_eq!(
-        PROMPT_QUESTION_KIND_VALUES.len(),
-        PromptQuestionKind::ALL.len(),
-        "PromptQuestionKind drift"
-    );
-    for v in PromptQuestionKind::ALL {
-        assert!(PROMPT_QUESTION_KIND_VALUES.contains(&v.as_str()));
-    }
-    assert_eq!(
-        CLICK_BUTTON_VALUES,
-        ClickButton::ALL
-            .iter()
-            .map(|b| b.as_str())
-            .collect::<Vec<_>>(),
-        "ClickButton drift"
-    );
-    assert_eq!(
-        MOUSE_BUTTON_VALUES,
-        MouseButton::ALL
-            .iter()
-            .map(|b| b.as_str())
-            .collect::<Vec<_>>(),
-        "MouseButton drift"
-    );
-    assert_eq!(
-        OCR_MATCH_MODE_VALUES,
-        OcrMatchMode::ALL
-            .iter()
-            .map(|m| m.as_str())
-            .collect::<Vec<_>>(),
-        "OcrMatchMode drift"
-    );
-    assert_eq!(PRESS_STATE_VALUES, &["up", "down", "tap"]);
-    assert_eq!(PressState::Up.as_str(), "up");
-    assert_eq!(PressState::Down.as_str(), "down");
-    assert_eq!(PressState::Tap.as_str(), "tap");
-    for v in LoopJumpMode::ALL {
-        assert!(LOOP_JUMP_VALUES.contains(&v.as_str()));
-    }
-    for &v in MatchMethod::ALL {
-        let wire = match v {
-            MatchMethod::SqdiffNormed => "sqdiff_normed",
-            MatchMethod::CcorrNormed => "ccorr_normed",
-            MatchMethod::CcoeffNormed => "ccoeff_normed",
-        };
-        assert!(MATCH_METHOD_VALUES.contains(&wire));
-    }
-    for v in crate::PlaneFlip::ALL {
-        let wire = match v {
-            crate::PlaneFlip::None => "none",
-            crate::PlaneFlip::Horizontal => "horizontal",
-            crate::PlaneFlip::Vertical => "vertical",
-            crate::PlaneFlip::Both => "both",
-        };
-        assert!(PLANE_FLIP_VALUES.contains(&wire));
-    }
-    for v in ItemSortBy::ALL {
-        assert!(ITEM_SORT_BY_VALUES.contains(&v.as_str()));
-    }
-    for v in ItemSortThen::ALL {
-        assert!(ITEM_SORT_THEN_VALUES.contains(&v.as_str()));
-    }
-    for v in MatchGrouping::ALL {
-        assert!(MATCH_GROUPING_VALUES.contains(&v.as_str()));
-    }
-    for v in NavPressMode::ALL {
-        assert!(NAV_PRESS_VALUES.contains(&v.as_str()));
-    }
-    for v in NavSelectDevice::ALL {
-        assert!(NAV_DEVICE_VALUES.contains(&v.as_str()) || v.as_str().is_empty());
-    }
-    for v in VariableType::ALL {
-        assert!(VARIABLE_TYPE_VALUES.contains(&v.as_str()));
-    }
-    for v in ConditionOperator::ALL {
-        assert!(OPERATOR_VALUES.contains(&v.as_str()));
     }
 }
 
@@ -704,11 +548,6 @@ mod tests {
                 .collect();
             assert_eq!(matches.len(), 1, "type {key}");
         }
-    }
-
-    #[test]
-    fn enum_tables_match_domain() {
-        assert_enum_tables_match_domain();
     }
 
     /// Every bounded number is advertised with its range somewhere in the schema.
