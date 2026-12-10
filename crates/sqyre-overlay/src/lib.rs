@@ -127,5 +127,5 @@ pub use macro_overlay::MacroOverlay;
 ))]
 pub use os_popup::{
     clamp_popup_origin, monitor_for_point, place_cursor_popup, place_tip_near_button,
-    point_in_popup, MonitorRect, TIP_GAP_PX,
+    point_in_popup, TIP_GAP_PX,
 };

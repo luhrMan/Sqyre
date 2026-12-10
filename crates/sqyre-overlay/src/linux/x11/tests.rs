@@ -14,7 +14,7 @@ fn button_crossing_deferred_during_click_through() {
 
 #[test]
 fn tip_flips_above_and_clamps_to_monitor() {
-    let mon = crate::os_popup::MonitorRect {
+    let mon = sqyre_ports::DesktopRect {
         x: 0,
         y: 0,
         w: 1920,

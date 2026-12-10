@@ -6,65 +6,31 @@
 //! instead of inventing per-host math.
 
 use sqyre_persist::{DEFAULT_OVERLAY_FALLBACK_SCREEN_H, DEFAULT_OVERLAY_FALLBACK_SCREEN_W};
+use sqyre_ports::DesktopRect;
 
 /// Gap between an overlay button and its tip.
 ///
 /// Shared spacing tokens removed; this overlay-local gap is explicit.
 pub const TIP_GAP_PX: i32 = 6;
 
-/// Desktop monitor rectangle in physical pixels (`w`/`h` are extents).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct MonitorRect {
-    pub x: i32,
-    pub y: i32,
-    pub w: i32,
-    pub h: i32,
-}
-
-impl MonitorRect {
-    fn fallback() -> Self {
-        Self {
-            x: 0,
-            y: 0,
-            w: DEFAULT_OVERLAY_FALLBACK_SCREEN_W as i32,
-            h: DEFAULT_OVERLAY_FALLBACK_SCREEN_H as i32,
-        }
+/// Screen assumed when no monitor is known.
+fn fallback_monitor() -> DesktopRect {
+    DesktopRect {
+        x: 0,
+        y: 0,
+        w: DEFAULT_OVERLAY_FALLBACK_SCREEN_W as i32,
+        h: DEFAULT_OVERLAY_FALLBACK_SCREEN_H as i32,
     }
-
-    fn contains_point(self, px: i32, py: i32) -> bool {
-        px >= self.x
-            && py >= self.y
-            && px < self.x.saturating_add(self.w)
-            && py < self.y.saturating_add(self.h)
-    }
-}
-
-/// Desktop monitors in physical pixels, primary first.
-fn monitor_rects() -> Vec<MonitorRect> {
-    sqyre_ports::preferred_monitor_rects()
-        .iter()
-        .map(|r| MonitorRect {
-            x: r.x,
-            y: r.y,
-            w: r.w,
-            h: r.h,
-        })
-        .collect()
 }
 
 /// Monitor in `rects` containing `(x, y)`, else the first, else a fallback.
-fn monitor_in(rects: &[MonitorRect], x: i32, y: i32) -> MonitorRect {
-    rects
-        .iter()
-        .find(|m| m.contains_point(x, y))
-        .or_else(|| rects.first())
-        .copied()
-        .unwrap_or_else(MonitorRect::fallback)
+fn monitor_in(rects: &[DesktopRect], x: i32, y: i32) -> DesktopRect {
+    DesktopRect::containing(rects, x, y).unwrap_or_else(fallback_monitor)
 }
 
 /// Monitor containing `(x, y)`, else primary / virtual-desktop fallback.
-pub fn monitor_for_point(x: i32, y: i32) -> MonitorRect {
-    monitor_in(&monitor_rects(), x, y)
+pub fn monitor_for_point(x: i32, y: i32) -> DesktopRect {
+    monitor_in(&sqyre_ports::preferred_monitor_rects(), x, y)
 }
 
 /// A rasterized tooltip and where it goes on the desktop.
@@ -84,13 +50,13 @@ pub(crate) struct TipLayout {
 /// centre. `None` when the tip is blank.
 #[cfg(any(target_os = "linux", target_os = "windows"))]
 pub(crate) fn layout_tip(spec: &crate::host_common::OverlayButtonSpec) -> Option<TipLayout> {
-    layout_tip_on(spec, &monitor_rects())
+    layout_tip_on(spec, &sqyre_ports::preferred_monitor_rects())
 }
 
 #[cfg(any(target_os = "linux", target_os = "windows"))]
 fn layout_tip_on(
     spec: &crate::host_common::OverlayButtonSpec,
-    monitors: &[MonitorRect],
+    monitors: &[DesktopRect],
 ) -> Option<TipLayout> {
     let text = spec.tip.trim();
     if text.is_empty() {
@@ -121,7 +87,7 @@ fn layout_tip_on(
 /// Keep a `w`×`h` popup fully inside `mon`, preferring the given top-left.
 ///
 /// If the popup is larger than the monitor, it pins to the monitor origin.
-pub fn clamp_popup_origin(x: i32, y: i32, w: i32, h: i32, mon: MonitorRect) -> (i32, i32) {
+pub fn clamp_popup_origin(x: i32, y: i32, w: i32, h: i32, mon: DesktopRect) -> (i32, i32) {
     let mon_right = mon.x.saturating_add(mon.w);
     let mon_bottom = mon.y.saturating_add(mon.h);
     let max_x = (mon_right - w).max(mon.x);
@@ -144,7 +110,7 @@ pub fn place_tip_near_button(
     btn_h: i32,
     tip_w: i32,
     tip_h: i32,
-    mon: MonitorRect,
+    mon: DesktopRect,
 ) -> (i32, i32) {
     let tip_x = btn_x + (btn_w - tip_w) / 2;
     let mut tip_y = btn_y + btn_h + TIP_GAP_PX;
@@ -166,7 +132,7 @@ mod tests {
 
     #[test]
     fn clamp_keeps_menu_on_screen_near_edges() {
-        let mon = MonitorRect {
+        let mon = DesktopRect {
             x: 0,
             y: 0,
             w: 1000,
@@ -179,7 +145,7 @@ mod tests {
 
     #[test]
     fn clamp_on_offset_monitor() {
-        let mon = MonitorRect {
+        let mon = DesktopRect {
             x: 1920,
             y: 0,
             w: 1920,
@@ -195,7 +161,7 @@ mod tests {
 
     #[test]
     fn tip_flips_above_when_below_would_clip() {
-        let mon = MonitorRect {
+        let mon = DesktopRect {
             x: 0,
             y: 0,
             w: 400,
@@ -209,7 +175,7 @@ mod tests {
 
     #[test]
     fn tip_clamps_horizontally_at_edge() {
-        let mon = MonitorRect {
+        let mon = DesktopRect {
             x: 0,
             y: 0,
             w: 200,
@@ -223,13 +189,13 @@ mod tests {
     #[cfg(any(target_os = "linux", target_os = "windows"))]
     #[test]
     fn a_tip_goes_on_the_monitor_under_the_button_centre() {
-        let left = MonitorRect {
+        let left = DesktopRect {
             x: 0,
             y: 0,
             w: 1000,
             h: 800,
         };
-        let right = MonitorRect { x: 1000, ..left };
+        let right = DesktopRect { x: 1000, ..left };
         let mut spec = crate::host_core::tests::spec("b", 980, 100, 48);
         spec.tip = "  Hello  ".into();
         // Top-left corner on the left monitor, centre (1004) on the right.

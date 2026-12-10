@@ -2,19 +2,11 @@
 
 use sqyre_ports::DesktopRect;
 
-/// `(x, y, w, h)` as floats.
-fn rect_f32(r: &DesktopRect) -> (f32, f32, f32, f32) {
-    (r.x as f32, r.y as f32, r.w as f32, r.h as f32)
-}
-
 /// Monitor in `rects` containing `(x, y)`, else the first (primary), else the
 /// overlay fallback screen at the origin.
 fn monitor_for_point_in(rects: &[DesktopRect], x: f32, y: f32) -> (f32, f32, f32, f32) {
-    rects
-        .iter()
-        .map(rect_f32)
-        .find(|&(rx, ry, rw, rh)| x >= rx && x < rx + rw && y >= ry && y < ry + rh)
-        .or_else(|| rects.first().map(rect_f32))
+    DesktopRect::containing(rects, x.floor() as i32, y.floor() as i32)
+        .map(|r| (r.x as f32, r.y as f32, r.w as f32, r.h as f32))
         .unwrap_or((
             0.0,
             0.0,

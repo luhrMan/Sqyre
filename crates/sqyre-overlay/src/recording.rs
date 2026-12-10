@@ -756,22 +756,12 @@ fn clamp_to_desktop(rects: &[DesktopRect], x: i32, y: i32) -> (i32, i32) {
 }
 
 fn monitor_for_pointer_in(rects: &[DesktopRect], x: i32, y: i32) -> DesktopRect {
-    if let Some(r) = rects
-        .iter()
-        .find(|r| x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h)
-        .copied()
-    {
-        return r;
-    }
-    if let Some(r) = rects.first().copied() {
-        return r;
-    }
-    DesktopRect {
+    DesktopRect::containing(rects, x, y).unwrap_or(DesktopRect {
         x: 0,
         y: 0,
-        w: 1920,
-        h: 1080,
-    }
+        w: sqyre_persist::DEFAULT_OVERLAY_FALLBACK_SCREEN_W as i32,
+        h: sqyre_persist::DEFAULT_OVERLAY_FALLBACK_SCREEN_H as i32,
+    })
 }
 
 #[cfg(test)]
