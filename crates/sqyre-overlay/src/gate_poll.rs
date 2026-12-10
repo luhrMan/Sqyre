@@ -288,7 +288,8 @@ impl OverlayVisibilityPoller {
             .filter(|b| b.enabled && !b.name.trim().is_empty() && b.visibility_gate.is_active())
             .cloned()
             .collect();
-        let close_dist = close_matches_distance.clamp(0, 100);
+        let close_dist = sqyre_persist::bounds::IMAGE_SEARCH_CLOSE_MATCHES_DISTANCE
+            .clamp(close_matches_distance);
         let sig = (
             gated
                 .iter()
