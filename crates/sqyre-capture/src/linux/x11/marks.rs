@@ -12,15 +12,15 @@ use x11::xfixes::{
     XFixesSetWindowShapeRegion,
 };
 use x11::xlib::{
-    CWHeight, CWWidth, Display, Window, XAllocColor, XClearWindow, XColor, XConfigureWindow,
-    XDefaultColormap, XDestroyWindow, XDisplayHeight, XDisplayWidth, XEvent, XFlush, XMapWindow,
-    XNextEvent, XPending, XRaiseWindow, XWindowChanges, CWX, CWY,
+    CWHeight, CWWidth, Display, Window, XClearWindow, XConfigureWindow, XDefaultVisual,
+    XDestroyWindow, XDisplayHeight, XDisplayWidth, XEvent, XFlush, XMapWindow, XNextEvent,
+    XPending, XRaiseWindow, XWindowChanges, CWX, CWY,
 };
 
 use crate::linux::x11::display::XDisplay;
+use crate::linux::x11::window::alloc_stroke_pixel;
 use crate::linux::x11::window::OverlayWindow;
 use crate::marks::MarkSurface;
-use crate::outline_geometry::{STROKE_B, STROKE_G, STROKE_R};
 use crate::CaptureError;
 use sqyre_ports::{event_log, DesktopRect};
 
@@ -62,7 +62,7 @@ impl X11MarkSurface {
         // SAFETY: `raw` is live for as long as `display`; `screen` is its default.
         let (pixel, root) = unsafe {
             (
-                alloc_stroke_pixel(raw, screen)?,
+                alloc_stroke_pixel(raw, screen, XDefaultVisual(raw, screen)),
                 (XDisplayWidth(raw, screen), XDisplayHeight(raw, screen)),
             )
         };
@@ -227,34 +227,6 @@ impl Drop for X11MarkSurface {
             }
         }
         sqyre_ports::mark_site("marks:drop:done");
-    }
-}
-
-/// # Safety
-/// `display` is a live, non-null Xlib connection and `screen` is valid on it.
-unsafe fn alloc_stroke_pixel(
-    display: *mut Display,
-    screen: c_int,
-) -> Result<c_ulong, CaptureError> {
-    // SAFETY: caller guarantees live `display` and a valid `screen`; `color` is a
-    // stack local that outlives the `XAllocColor` call writing into it.
-    unsafe {
-        let mut color = XColor {
-            pixel: 0,
-            red: u16::from(STROKE_R) << 8,
-            green: u16::from(STROKE_G) << 8,
-            blue: u16::from(STROKE_B) << 8,
-            flags: 0,
-            pad: 0,
-        };
-        let cmap = XDefaultColormap(display, screen);
-        if XAllocColor(display, cmap, &mut color) == 0 {
-            return Err(CaptureError::X11 {
-                op: "XAllocColor",
-                detail: "marks".into(),
-            });
-        }
-        Ok(color.pixel)
     }
 }
 

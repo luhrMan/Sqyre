@@ -10,7 +10,7 @@
 
 use crate::linux::x11::display::XDisplay;
 use crate::linux::x11::grab::apply_x_event;
-use crate::linux::x11::window::OverlayWindow;
+use crate::linux::x11::window::{alloc_stroke_pixel, pack_pixel, OverlayWindow};
 use crate::outline_geometry::{
     edge_placements, outline_should_clear, STROKE_B, STROKE_G, STROKE_R,
 };
@@ -24,12 +24,12 @@ use std::ptr;
 use x11::xlib::{
     ButtonPressMask, ButtonReleaseMask, CurrentTime, Display, Expose, ExposureMask, False,
     KeyPressMask, LSBFirst, PointerMotionMask, PropModeReplace, RevertToParent, TrueColor, Window,
-    XAllocColor, XChangeProperty, XClearArea, XClearWindow, XColor, XCopyArea, XCreateFontCursor,
-    XCreateGC, XCreateImage, XCreatePixmap, XDefaultColormap, XDefaultDepth, XDefaultScreen,
-    XDefaultVisual, XDefineCursor, XDestroyImage, XDestroyWindow, XEvent, XFillRectangle, XFlush,
-    XFreeColormap, XFreeCursor, XFreeGC, XFreePixmap, XInternAtom, XMapRaised, XMatchVisualInfo,
-    XNextEvent, XPending, XPutImage, XSelectInput, XSetForeground, XSetInputFocus,
-    XSetWindowBackgroundPixmap, XUnmapWindow, XVisualInfo, ZPixmap, XA_CARDINAL,
+    XChangeProperty, XClearArea, XClearWindow, XCopyArea, XCreateFontCursor, XCreateGC,
+    XCreateImage, XCreatePixmap, XDefaultDepth, XDefaultScreen, XDefaultVisual, XDefineCursor,
+    XDestroyImage, XDestroyWindow, XEvent, XFillRectangle, XFlush, XFreeColormap, XFreeCursor,
+    XFreeGC, XFreePixmap, XInternAtom, XMapRaised, XMatchVisualInfo, XNextEvent, XPending,
+    XPutImage, XSelectInput, XSetForeground, XSetInputFocus, XSetWindowBackgroundPixmap,
+    XUnmapWindow, XVisualInfo, ZPixmap, XA_CARDINAL,
 };
 
 /// X11 cursorfont crosshair (`X11/cursorfont.h`).
@@ -634,39 +634,6 @@ unsafe fn map_overlay(
     }
 }
 
-unsafe fn alloc_stroke_pixel(
-    display: *mut Display,
-    screen: c_int,
-    visual: *mut x11::xlib::Visual,
-) -> c_ulong {
-    // SAFETY: caller guarantees live `display`, valid `screen`, and `visual` null or
-    // a live `Visual` (null-checked before deref); `color` outlives `XAllocColor`.
-    unsafe {
-        let mut color = XColor {
-            pixel: 0,
-            red: u16::from(STROKE_R) << 8,
-            green: u16::from(STROKE_G) << 8,
-            blue: u16::from(STROKE_B) << 8,
-            flags: 0,
-            pad: 0,
-        };
-        let cmap = XDefaultColormap(display, screen);
-        if XAllocColor(display, cmap, &mut color) != 0 {
-            return color.pixel;
-        }
-        let (rm, gm, bm) = if visual.is_null() {
-            (0x00FF_0000, 0x0000_FF00, 0x0000_00FF)
-        } else {
-            (
-                (*visual).red_mask,
-                (*visual).green_mask,
-                (*visual).blue_mask,
-            )
-        };
-        u64::from(pack_pixel(STROKE_R, STROKE_G, STROKE_B, rm, gm, bm))
-    }
-}
-
 fn window_local_edges(bounds: DesktopRect, rect: DesktopRect) -> Vec<(i32, i32, c_uint, c_uint)> {
     edge_placements(rect)
         .into_iter()
@@ -725,18 +692,6 @@ fn pack_truecolor(image: &RgbaImage, red_mask: u64, green_mask: u64, blue_mask: 
     out
 }
 
-fn pack_pixel(r: u8, g: u8, b: u8, red_mask: u64, green_mask: u64, blue_mask: u64) -> u32 {
-    place_channel(r, red_mask) | place_channel(g, green_mask) | place_channel(b, blue_mask)
-}
-
-fn place_channel(value: u8, mask: u64) -> u32 {
-    if mask == 0 {
-        return 0;
-    }
-    let shift = mask.trailing_zeros();
-    (u32::from(value) << shift) & mask as u32
-}
-
 pub(crate) fn sample_hex(image: &RgbaImage, bounds: DesktopRect, x: i32, y: i32) -> Option<String> {
     let px = u32::try_from(x.checked_sub(bounds.x)?).ok()?;
     let py = u32::try_from(y.checked_sub(bounds.y)?).ok()?;
@@ -756,13 +711,6 @@ pub(crate) fn snapshot_capture_retryable(err: &CaptureError) -> bool {
 mod tests {
     use super::*;
     use image::Rgba;
-
-    #[test]
-    fn pack_pixel_truecolor_888() {
-        let p = pack_pixel(0xab, 0xcd, 0xef, 0x00FF_0000, 0x0000_FF00, 0x0000_00FF);
-        assert_eq!(p, 0x00AB_CDEF);
-        assert_eq!(p.to_le_bytes(), [0xEF, 0xCD, 0xAB, 0x00]);
-    }
 
     #[test]
     fn sample_hex_from_freeze() {
