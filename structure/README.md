@@ -36,7 +36,7 @@ and names the step.
 | 8 | [`08-error-causes.md`](08-error-causes.md) | S19 | Mechanical sweep; do it crate by crate behind the others. |
 | 9 | [`09-build-and-verification.md`](09-build-and-verification.md) | S27, S28 | Keep the structure from drifting back: fewer feature sets, fitness tests. |
 | 10 | [`10-one-crud-surface.md`](10-one-crud-surface.md) | S2, S30 | Every CRUD change through `commit`, one undo, one toolbar. Needs 01 and 03. |
-| 11 | [`11-typed-fields-and-layout.md`](11-typed-fields-and-layout.md) | S31, S32, S33 | One widget per field kind and one way to nest form content, enforced by lint, types and the geometry audit. Phase 4 lands with 10. |
+| 11 | [`11-generated-editors.md`](11-generated-editors.md) | S31, S32, S33 | Every form is generated from its value's field spec: one widget per field kind, placement from the spec, raw layout linted, geometry audit emptied. Phase 5 lands with 10. |
 
 ## Decisions (owner, 2026-12-10)
 
@@ -58,9 +58,11 @@ and names the step.
 | `hooks` feature | Becomes a platform check (`not(target_os = "android")`). | 09 |
 | CRUD toolbar under a picker | Stays visible and acts on the selection behind the picker. | 10 |
 | CRUD toolbar on Settings | None. | 10 |
+| How forms are built | Generated from the field spec: a walk over the value's fields, one widget per kind, placement and modes (`ignores`) from the spec. Reverses one-field-table's "editor keeps hand-written layout". | 11 |
 
-Plan 11 has four open questions (volume slider, bare labels, form scope,
-settings labels); see its **Questions**.
+Plan 11 has six open questions (volume slider, bare labels, surface layout
+files, settings labels, field order, Data Editor tools as kinds); see its
+**Questions**.
 
 ## Findings index
 
@@ -113,7 +115,7 @@ for S6, reproduced with the compiler). "Suspected" says what would confirm it.
                          │          │
                          └──────────┴──► 10 one CRUD surface
                                                  │
-one-field-table Phase 2 ──► 11 typed fields and layout (Phase 4 with 10)
+one-field-table Phase 2 ──► 11 generated editors (Phase 5 with 10)
 05 services and state ──► 06 crate boundaries ──► 07 wire formats
                                     │
 08 error causes (rolling, per crate, after its crate's structural plan)
@@ -125,9 +127,9 @@ one-field-table Phase 2 ──► 11 typed fields and layout (Phase 4 with 10)
   branch and reports failures.
 - **01 before 02 and 03.** 02's validation gate and 03's name rule are both
   enforced in `Library::commit`; 01 makes it the only door.
-- **11 after one-field-table Phase 2.** Its field widget reads `FieldSpec`.
-  Phases 1–3 and 5–7 are independent of 10; Phase 4 (typed drafts) is plan
-  10's step 6 and lands with it.
+- **11 after one-field-table Phase 2.** Its walk reads `FieldSpec` and
+  `visit_mut`. Phases 1–4 and 6–7 are independent of 10; Phase 5 (typed
+  drafts and entity forms) is plan 10's step 6 and lands with it.
 - **10 after 01 and 03.** It routes every CRUD change through 01's
   `LibraryHandle` and targets macros by 03's `MacroKey`. Its Phase 0 (the
   Example Map rules) can start any time.

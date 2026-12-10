@@ -91,7 +91,10 @@ entity-crud and can land at any point after Phase 2.
   fields. Per-kind code stays only where the behavior really is per kind:
   `blank`, the editor's layout, the executor, and cross-field validate rules
   (an Image Search needs a target or an include tag).
-- **The editor keeps its hand-written layout.** Mode-dependent sections
+- **Superseded (owner, 2026-12-10):** editors are generated from the spec;
+  see [`structure/11-generated-editors.md`](../../structure/11-generated-editors.md).
+  Until that plan's Phase 3 lands, the rule below still describes the code.
+  **The editor keeps its hand-written layout.** Mode-dependent sections
   (Wait's Timed vs Continue Key) are real UI. Each field widget takes its
   `&FieldSpec` for its label and range instead of literals.
 - **Labels live in the spec, help stays in `sqyre-ui`** (confirmed
