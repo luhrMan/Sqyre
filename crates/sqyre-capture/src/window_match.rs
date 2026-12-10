@@ -119,72 +119,53 @@ mod tests {
         }
     }
 
+    /// `pick_matching_icon` over `(title, path)` candidates: a title match on
+    /// the path wins; with no title, the first path match; otherwise none.
     #[test]
-    fn pick_matching_icon_prefers_title_match_over_first_path_match() {
-        let candidates = vec![
-            ("Other".to_string(), "/bin/app".to_string(), icon(1)),
-            ("Target".to_string(), "/bin/app".to_string(), icon(2)),
-        ];
-        let found = pick_matching_icon(
-            candidates,
-            "/bin/app",
-            "Target",
-            |(t, p, _)| Some((t.clone(), p.clone())),
-            |(_, _, i), _, _| Some(i.clone()),
-        );
-        assert_eq!(found.unwrap().rgba, icon(2).rgba);
-    }
-
-    #[test]
-    fn pick_matching_icon_falls_back_to_first_path_match_when_title_empty() {
-        let candidates = vec![
-            ("Other".to_string(), "/bin/app".to_string(), icon(1)),
-            ("Unmatched".to_string(), "/bin/other".to_string(), icon(2)),
-        ];
-        let found = pick_matching_icon(
-            candidates,
-            "/bin/app",
-            "",
-            |(t, p, _)| Some((t.clone(), p.clone())),
-            |(_, _, i), _, _| Some(i.clone()),
-        );
-        assert_eq!(found.unwrap().rgba, icon(1).rgba);
-    }
-
-    #[test]
-    fn pick_matching_icon_none_when_title_misses_shared_binary() {
-        let candidates = vec![
+    fn pick_matching_icon_prefers_title_then_first_path_match() {
+        let wine = "/Proton/wine-preloader";
+        let cases = [
             (
-                "Game A".to_string(),
-                "/Proton/wine-preloader".to_string(),
-                icon(1),
+                "title match beats first path match",
+                &[("Other", "/bin/app"), ("Target", "/bin/app")][..],
+                "/bin/app",
+                "Target",
+                Some(1),
             ),
             (
-                "Game B".to_string(),
-                "/Proton/wine-preloader".to_string(),
-                icon(2),
+                "empty title falls back to first path match",
+                &[("Other", "/bin/app"), ("Unmatched", "/bin/other")],
+                "/bin/app",
+                "",
+                Some(0),
+            ),
+            (
+                "title missing from a shared binary",
+                &[("Game A", wine), ("Game B", wine)],
+                wine,
+                "Missing",
+                None,
+            ),
+            (
+                "no path matches",
+                &[("Other", "/bin/other")],
+                "/bin/app",
+                "",
+                None,
             ),
         ];
-        let found = pick_matching_icon(
-            candidates,
-            "/Proton/wine-preloader",
-            "Missing",
-            |(t, p, _)| Some((t.clone(), p.clone())),
-            |(_, _, i), _, _| Some(i.clone()),
-        );
-        assert!(found.is_none());
-    }
-
-    #[test]
-    fn pick_matching_icon_none_when_no_path_matches() {
-        let candidates = vec![("Other".to_string(), "/bin/other".to_string(), icon(1))];
-        let found = pick_matching_icon(
-            candidates,
-            "/bin/app",
-            "",
-            |(t, p, _)| Some((t.clone(), p.clone())),
-            |(_, _, i), _, _| Some(i.clone()),
-        );
-        assert!(found.is_none());
+        for (case, candidates, path, title, want) in cases {
+            let candidates = (0u8..)
+                .zip(candidates)
+                .map(|(tag, &(t, p))| (t, p, icon(tag)));
+            let found = pick_matching_icon(
+                candidates,
+                path,
+                title,
+                |(t, p, _)| Some((t.to_string(), p.to_string())),
+                |(_, _, i), _, _| Some(i.clone()),
+            );
+            assert_eq!(found.map(|i| i.rgba), want.map(|t| icon(t).rgba), "{case}");
+        }
     }
 }

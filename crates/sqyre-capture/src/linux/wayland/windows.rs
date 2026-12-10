@@ -235,54 +235,54 @@ mod tests {
         }
     }
 
+    /// Merging two backends' lists: one entry per app window, keeping the
+    /// most useful process path.
     #[test]
-    fn merge_dedupes_same_title_and_path() {
-        let a = vec![win("Terminal", "gnome-terminal", "/usr/bin/gnome-terminal")];
-        let b = vec![win(
-            "Terminal",
-            "gnome-terminal-server",
-            "/usr/bin/gnome-terminal",
-        )];
-        let merged = merge_window_lists([&a, &b]);
-        assert_eq!(merged.len(), 1);
-    }
-
-    #[test]
-    fn merge_keeps_distinct_apps_with_same_title() {
-        let a = vec![win(
-            "Settings",
-            "gnome-control-center",
-            "/usr/bin/gnome-control-center",
-        )];
-        let b = vec![win("Settings", "steam", "/usr/bin/steam")];
-        let merged = merge_window_lists([&a, &b]);
-        assert_eq!(merged.len(), 2);
-    }
-
-    #[test]
-    fn merge_fills_empty_path_from_other_list() {
-        let a = vec![win("Firefox", "firefox", "")];
-        let b = vec![win("Firefox", "firefox", "/usr/lib/firefox/firefox")];
-        let merged = merge_window_lists([&a, &b]);
-        assert_eq!(merged.len(), 1);
-        assert_eq!(merged[0].process_path, "/usr/lib/firefox/firefox");
-    }
-
-    #[test]
-    fn merge_prefers_host_exe_over_app_id() {
-        let a = vec![win("Files", "nautilus", "org.gnome.Nautilus")];
-        let b = vec![win("Files", "nautilus", "/usr/bin/nautilus")];
-        let merged = merge_window_lists([&a, &b]);
-        assert_eq!(merged.len(), 1);
-        assert_eq!(merged[0].process_path, "/usr/bin/nautilus");
-    }
-
-    #[test]
-    fn merge_prefers_flatpak_id_over_app_prefix() {
-        let a = vec![win("Firefox", "firefox", "/app/bin/firefox")];
-        let b = vec![win("Firefox", "firefox", "org.mozilla.firefox")];
-        let merged = merge_window_lists([&a, &b]);
-        assert_eq!(merged.len(), 1);
-        assert_eq!(merged[0].process_path, "org.mozilla.firefox");
+    fn merge_window_lists_dedupes_and_picks_the_best_path() {
+        let cases = [
+            (
+                "same title and path dedupe",
+                win("Terminal", "gnome-terminal", "/usr/bin/gnome-terminal"),
+                win(
+                    "Terminal",
+                    "gnome-terminal-server",
+                    "/usr/bin/gnome-terminal",
+                ),
+                &["/usr/bin/gnome-terminal"][..],
+            ),
+            (
+                "distinct apps with one title stay apart",
+                win(
+                    "Settings",
+                    "gnome-control-center",
+                    "/usr/bin/gnome-control-center",
+                ),
+                win("Settings", "steam", "/usr/bin/steam"),
+                &["/usr/bin/gnome-control-center", "/usr/bin/steam"],
+            ),
+            (
+                "empty path filled from the other list",
+                win("Firefox", "firefox", ""),
+                win("Firefox", "firefox", "/usr/lib/firefox/firefox"),
+                &["/usr/lib/firefox/firefox"],
+            ),
+            (
+                "host exe beats app id",
+                win("Files", "nautilus", "org.gnome.Nautilus"),
+                win("Files", "nautilus", "/usr/bin/nautilus"),
+                &["/usr/bin/nautilus"],
+            ),
+            (
+                "flatpak id beats /app prefix",
+                win("Firefox", "firefox", "/app/bin/firefox"),
+                win("Firefox", "firefox", "org.mozilla.firefox"),
+                &["org.mozilla.firefox"],
+            ),
+        ];
+        for (case, a, b, paths) in cases {
+            let merged = merge_window_lists([vec![a], vec![b]]);
+            let got: Vec<_> = merged.iter().map(|w| w.process_path.as_str()).collect();
+            assert_eq!(got, paths, "{case}");
+        }
     }
 }
