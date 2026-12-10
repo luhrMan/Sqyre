@@ -334,6 +334,7 @@ impl MacroEditor<'_> {
                 EntityOp::Rename {
                     target,
                     new_name: name.clone(),
+                    replace: None,
                 },
             ])
             .map_err(|e| OpError::new(OP, e))?;
@@ -403,6 +404,7 @@ impl MacroEditor<'_> {
             .commit(&[EntityOp::Rename {
                 target: EntityTarget::Macro(old_name.clone()),
                 new_name: new_name.to_string(),
+                replace: None,
             }])
             .map_err(|e| OpError::new("Rename macro", e))?;
         self.finish_rename(&old_name, new_name);
@@ -439,6 +441,7 @@ impl MacroEditor<'_> {
             ops.push(EntityOp::Rename {
                 target,
                 new_name: new_name.clone(),
+                replace: None,
             });
         }
         self.record_tree_mutation();

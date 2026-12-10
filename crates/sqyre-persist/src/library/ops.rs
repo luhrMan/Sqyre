@@ -11,7 +11,9 @@ use crate::{
     FsWarn, OverlayButtonConfig, ProgramAtlas, ProgramItem, ProgramMask, ProgramPoint,
     ProgramSearchArea, Result,
 };
-use sqyre_domain::{EntityChange, EntityKind, EntityTarget, Macro, RefEdit, RefHolder};
+use sqyre_domain::{
+    EntityChange, EntityKind, EntityTarget, Macro, ProgramEntityKind, RefEdit, RefHolder,
+};
 
 /// The stored fields of one entity, as an op puts them in.
 #[derive(Debug, Clone)]
@@ -52,13 +54,28 @@ pub enum EntityOp {
         target: EntityTarget,
         value: EntityValue,
     },
+    /// `replace` says what happens to an entity already holding
+    /// `new_name`; with `None` such a rename is refused.
     Rename {
         target: EntityTarget,
         new_name: String,
+        replace: Option<Replace>,
     },
     Delete {
         target: EntityTarget,
     },
+}
+
+/// How a rename onto a taken name treats the entity holding that name.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Replace {
+    /// It and what belongs to it go; references to it name the one taking
+    /// over, and references to what belonged to it are kept where the one
+    /// taking over has something of that name, cleared where not.
+    Overwrite,
+    /// It and what belongs to it go, and every reference to them is
+    /// cleared, as on delete.
+    Clear,
 }
 
 /// What a commit did.
@@ -68,6 +85,8 @@ pub struct ChangeReport {
     pub created: Vec<EntityTarget>,
     /// Entities whose fields were replaced.
     pub updated: Vec<EntityTarget>,
+    /// Entities an Overwrite replaced (their references were kept).
+    pub replaced: Vec<EntityTarget>,
     /// Renames and deletes, in order.
     pub changes: Vec<EntityChange>,
     /// Every reference the changes rewrote or cleared.
@@ -138,10 +157,20 @@ impl Library {
                     with_entity!(target.kind(), |T| T::update(self, target, value.clone()))?;
                     report.updated.push(target.clone());
                 }
-                EntityOp::Rename { target, new_name } => {
+                EntityOp::Rename {
+                    target,
+                    new_name,
+                    replace,
+                } => {
                     let new_name = new_name.trim();
                     if new_name == target.name() {
                         continue;
+                    }
+                    let taken = renamed(target, new_name);
+                    if let Some(replace) = replace {
+                        if with_entity!(target.kind(), |T| T::has(self, &taken)) {
+                            self.replace(&taken, target, *replace, &mut report)?;
+                        }
                     }
                     with_entity!(target.kind(), |T| T::rename(self, target, new_name))?;
                     let change = EntityChange::Renamed {
@@ -151,15 +180,87 @@ impl Library {
                     report.edits.extend(self.follow(&change));
                     report.changes.push(change);
                 }
-                EntityOp::Delete { target } => {
-                    with_entity!(target.kind(), |T| T::delete(self, target))?;
-                    let change = EntityChange::Deleted(target.clone());
-                    report.edits.extend(self.follow(&change));
-                    report.changes.push(change);
-                }
+                EntityOp::Delete { target } => self.delete(target, &mut report)?,
             }
         }
         Ok(report)
+    }
+
+    fn delete(&mut self, target: &EntityTarget, report: &mut ChangeReport) -> Result<()> {
+        with_entity!(target.kind(), |T| T::delete(self, target))?;
+        let change = EntityChange::Deleted(target.clone());
+        report.edits.extend(self.follow(&change));
+        report.changes.push(change);
+        Ok(())
+    }
+
+    /// Make way for `by` to be renamed onto `taken` (see [`Replace`]).
+    fn replace(
+        &mut self,
+        taken: &EntityTarget,
+        by: &EntityTarget,
+        replace: Replace,
+        report: &mut ChangeReport,
+    ) -> Result<()> {
+        match replace {
+            Replace::Clear => self.delete(taken, report),
+            Replace::Overwrite => {
+                let lost: Vec<EntityTarget> = self
+                    .belongings(taken)
+                    .into_iter()
+                    .filter(|t| !self.has(&reowned(t, by)))
+                    .collect();
+                with_entity!(taken.kind(), |T| T::delete(self, taken))?;
+                report.replaced.push(taken.clone());
+                for t in lost {
+                    let change = EntityChange::Deleted(t);
+                    report.edits.extend(self.follow(&change));
+                    report.changes.push(change);
+                }
+                Ok(())
+            }
+        }
+    }
+
+    fn has(&self, target: &EntityTarget) -> bool {
+        with_entity!(target.kind(), |T| T::has(self, target))
+    }
+
+    /// What belongs to `owner` and can be referred to: a program's entities
+    /// (in the current resolution) and an item's icon variants.
+    fn belongings(&self, owner: &EntityTarget) -> Vec<EntityTarget> {
+        match owner {
+            EntityTarget::Program(program) => {
+                let Some(p) = self.catalog.get(program) else {
+                    return Vec::new();
+                };
+                let res = self.catalog.default_resolution_key();
+                ProgramEntityKind::ALL
+                    .into_iter()
+                    .flat_map(|kind| {
+                        p.entity_names(kind, &res)
+                            .into_iter()
+                            .map(move |(name, _)| EntityTarget::of(kind, program.clone(), name))
+                    })
+                    .collect()
+            }
+            EntityTarget::Of {
+                kind: ProgramEntityKind::Item,
+                program,
+                name,
+            } => super::staged::variant_names(self, program, name)
+                .into_iter()
+                .filter(|v| !v.is_empty())
+                .map(|v| EntityTarget::Variant {
+                    program: program.clone(),
+                    item: name.clone(),
+                    name: v,
+                })
+                .collect(),
+            EntityTarget::Macro(_) | EntityTarget::Of { .. } | EntityTarget::Variant { .. } => {
+                Vec::new()
+            }
+        }
     }
 
     /// The target a Create makes: `preferred` (or "New ‹Kind›"), counted
@@ -192,11 +293,40 @@ impl Library {
         edits
     }
 
+    /// Remove the files of the deleted `target` (a variant's file is staged
+    /// with the change instead).
+    fn delete_files(&self, target: &EntityTarget) -> FsWarn {
+        match target {
+            EntityTarget::Program(name) => self.catalog.delete_program_files(name),
+            EntityTarget::Of {
+                kind,
+                program,
+                name,
+            } => self
+                .catalog
+                .delete_entity_files((*kind).into(), program, name),
+            EntityTarget::Macro(_) | EntityTarget::Variant { .. } => None,
+        }
+    }
+
     /// Move or remove the files of what `report` renamed or deleted, and
     /// drop the process icon of a program that is no longer bound.
     fn follow_files(&self, ops: &[EntityOp], report: &ChangeReport) -> FsWarn {
         let mut warn = None;
+        for target in &report.replaced {
+            merge_fs_warning(&mut warn, self.delete_files(target));
+        }
         for change in &report.changes {
+            if let EntityChange::Deleted(t) = change {
+                // Its files went with the entity it belonged to.
+                if report
+                    .replaced
+                    .iter()
+                    .any(|r| Some(r) == owner_of(t).as_ref())
+                {
+                    continue;
+                }
+            }
             let w = match change {
                 EntityChange::Renamed {
                     target: EntityTarget::Program(old),
@@ -213,17 +343,8 @@ impl Library {
                 } => self
                     .catalog
                     .rename_entity_files((*kind).into(), program, name, new_name),
-                EntityChange::Deleted(EntityTarget::Program(name)) => {
-                    self.catalog.delete_program_files(name)
-                }
-                EntityChange::Deleted(EntityTarget::Of {
-                    kind,
-                    program,
-                    name,
-                }) => self
-                    .catalog
-                    .delete_entity_files((*kind).into(), program, name),
-                EntityChange::Renamed { .. } | EntityChange::Deleted(_) => None,
+                EntityChange::Deleted(target) => self.delete_files(target),
+                EntityChange::Renamed { .. } => None,
             };
             merge_fs_warning(&mut warn, w);
         }
@@ -239,6 +360,54 @@ impl Library {
             }
         }
         warn
+    }
+}
+
+/// `target` under the name `name`.
+fn renamed(target: &EntityTarget, name: &str) -> EntityTarget {
+    let mut to = target.clone();
+    match &mut to {
+        EntityTarget::Macro(n)
+        | EntityTarget::Program(n)
+        | EntityTarget::Of { name: n, .. }
+        | EntityTarget::Variant { name: n, .. } => *n = name.to_string(),
+    }
+    to
+}
+
+/// What `target` belongs to, when it belongs to something.
+fn owner_of(target: &EntityTarget) -> Option<EntityTarget> {
+    match target {
+        EntityTarget::Of { program, .. } => Some(EntityTarget::Program(program.clone())),
+        EntityTarget::Variant { program, item, .. } => Some(EntityTarget::of(
+            ProgramEntityKind::Item,
+            program.clone(),
+            item.clone(),
+        )),
+        EntityTarget::Macro(_) | EntityTarget::Program(_) => None,
+    }
+}
+
+/// `belonging` (something of the entity `by` replaces) as it would be in
+/// `by`: the same name under `by`.
+fn reowned(belonging: &EntityTarget, by: &EntityTarget) -> EntityTarget {
+    match (belonging, by) {
+        (EntityTarget::Of { kind, name, .. }, EntityTarget::Program(program)) => {
+            EntityTarget::of(*kind, program.clone(), name.clone())
+        }
+        (
+            EntityTarget::Variant { name, .. },
+            EntityTarget::Of {
+                program,
+                name: item,
+                ..
+            },
+        ) => EntityTarget::Variant {
+            program: program.clone(),
+            item: item.clone(),
+            name: name.clone(),
+        },
+        _ => belonging.clone(),
     }
 }
 

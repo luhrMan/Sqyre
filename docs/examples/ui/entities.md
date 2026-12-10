@@ -113,6 +113,13 @@ Anything Sqyre stores under a name is an entity. Every kind is created, renamed,
 - the one where a point is saved over another point's name → one point keeps that name, with the saved values  
   `Test: crates/sqyre-ui/src/data_editor/persist.rs::update_point_renames_over_an_existing_point_and_follows_references`
 
+### Renaming onto a taken name
+
+- the one where each kind is renamed onto a name its kind already uses, with Overwrite and then with Clear → with Overwrite, references to both name the one taking over; with Clear, only its own do; its file takes the name either way  
+  `Test: crates/sqyre-persist/src/library/tests.rs::every_kind::every_kind_follows_the_same_rules`
+- the one where item "Elixir" (variant Original) overwrites "Potion" (Original and Shiny) → an Image Search target "Potion" is kept and "Potion~Shiny" is removed; Potion's icons are Elixir's  
+  `Test: crates/sqyre-persist/src/library/tests.rs::every_kind::overwrite_keeps_references_into_what_the_taker_has`
+
 ### Asking first
 
 - the one where a point used by a macro and an overlay button is about to be deleted → the confirm lists both, and nothing changes until Delete  

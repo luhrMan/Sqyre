@@ -5,7 +5,7 @@ pub(crate) mod entity;
 mod ops;
 mod staged;
 
-pub use ops::{ChangeReport, EntityOp, EntityValue, ProgramFields};
+pub use ops::{ChangeReport, EntityOp, EntityValue, ProgramFields, Replace};
 
 use crate::{BrokenMacro, ProgramCatalog};
 use sqyre_domain::Macro;

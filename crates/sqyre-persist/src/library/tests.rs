@@ -57,6 +57,7 @@ fn rename_spot() -> EntityOp {
     EntityOp::Rename {
         target: spot(),
         new_name: "Spawn".into(),
+        replace: None,
     }
 }
 
@@ -103,6 +104,7 @@ fn a_failed_save_leaves_the_entity_its_references_and_the_list_as_they_were() {
         EntityOp::Rename {
             target: shiny,
             new_name: "Glint".into(),
+            replace: None,
         },
     ];
     let err = lib
@@ -229,6 +231,7 @@ mod every_kind {
         cat.set_resolution_key("1920x1080");
         crate::ensure_general_program(&mut cat, &[]).unwrap();
         cat.create_program(GAME).unwrap();
+        cat.create_program("Arcade").unwrap();
         for name in ["Potion", "Elixir"] {
             upsert(
                 &mut cat,
@@ -297,7 +300,12 @@ mod every_kind {
 
         let icons = cat.icons_dir(GAME);
         std::fs::create_dir_all(&icons).unwrap();
-        for file in ["Potion~Original", "Potion~Shiny", "Elixir~Original"] {
+        for file in [
+            "Potion~Original",
+            "Potion~Shiny",
+            "Potion~Glow",
+            "Elixir~Original",
+        ] {
             std::fs::write(icons.join(format!("{file}.png")), file).unwrap();
         }
         for path in [
@@ -324,8 +332,12 @@ mod every_kind {
         });
         let mut farm = Macro::new("Farm", 0, Vec::new());
         farm.root = root_loop(vec![move_to("Game~Spot"), search, navigate, run]);
-        let helper = Macro::new("Helper", 0, Vec::new());
-        Library::new(vec![farm, helper], BTreeMap::new(), cat)
+        let mut helper = Macro::new("Helper", 0, Vec::new());
+        helper.root = root_loop(vec![Action::new(ActionKind::RunMacro {
+            macro_name: "Spare".into(),
+        })]);
+        let spare = Macro::new("Spare", 0, Vec::new());
+        Library::new(vec![farm, helper, spare], BTreeMap::new(), cat)
     }
 
     /// The `kind` entity called `name` where the fixture keeps that kind.
@@ -360,15 +372,15 @@ mod every_kind {
     /// (subject, a name another entity of the kind holds).
     fn names(kind: EntityKind) -> (&'static str, &'static str) {
         match kind {
-            EntityKind::Macro => ("Helper", "Farm"),
-            EntityKind::Program => (GAME, GENERAL_PROGRAM),
+            EntityKind::Macro => ("Spare", "Farm"),
+            EntityKind::Program => (GAME, "Arcade"),
             EntityKind::Of(ProgramEntityKind::Item) => ("Potion", "Elixir"),
             EntityKind::Of(ProgramEntityKind::Point) => ("Spot", "Gate"),
             EntityKind::Of(ProgramEntityKind::SearchArea) => ("Box", "Bag"),
             EntityKind::Of(ProgramEntityKind::Mask) => ("Round", "Square"),
             EntityKind::Of(ProgramEntityKind::Atlas) => ("Route", "Loop"),
             EntityKind::Of(ProgramEntityKind::OverlayButton) => ("Farm", "Helper"),
-            EntityKind::Variant => ("Shiny", "Original"),
+            EntityKind::Variant => ("Shiny", "Glow"),
         }
     }
 
@@ -428,6 +440,12 @@ mod every_kind {
             let rename = |new_name: &str| EntityOp::Rename {
                 target: target.clone(),
                 new_name: new_name.into(),
+                replace: None,
+            };
+            let replace = |replace| EntityOp::Rename {
+                target: target.clone(),
+                new_name: taken.into(),
+                replace: Some(replace),
             };
 
             // New names count past taken and reserved names.
@@ -462,6 +480,7 @@ mod every_kind {
                     EntityOp::Rename {
                         target: fixed.clone(),
                         new_name: "Other".into(),
+                        replace: None,
                     },
                     EntityOp::Delete { target: fixed },
                 ];
@@ -512,6 +531,28 @@ mod every_kind {
                 assert!(!old.exists() && new.is_file(), "{noun}: its file follows");
             }
 
+            // Onto a taken name: Overwrite keeps the references to the
+            // replaced entity, Clear clears them; either way the one taking
+            // over keeps its own and its file takes the name.
+            let taken_at = at(kind, taken);
+            for (choice, keeps) in [(Replace::Overwrite, true), (Replace::Clear, false)] {
+                let mut lib = fresh();
+                let own = refs_to(&lib, &target);
+                let theirs = refs_to(&lib, &taken_at);
+                let file = own_file(&lib, &target).map(|f| std::fs::read(f).unwrap());
+                let ops = [replace(choice)];
+                let preview = lib.preview(&ops, &[]).unwrap();
+                let report = lib.commit(&ops, &mut [], ok).unwrap();
+                assert_eq!(preview, report, "{noun} {choice:?}");
+                assert_eq!(report.fs_warn, None, "{noun} {choice:?}");
+                assert_eq!(refs_to(&lib, &target), 0, "{noun} {choice:?}");
+                let expected = own + if keeps { theirs } else { 0 };
+                assert_eq!(refs_to(&lib, &taken_at), expected, "{noun} {choice:?}");
+                if let (Some(old), Some(new)) = (file, own_file(&lib, &taken_at)) {
+                    assert_eq!(std::fs::read(new).ok(), Some(old), "{noun} {choice:?}");
+                }
+            }
+
             // A delete: preview is the commit, and no reference remains.
             let mut lib = fresh();
             let delete = [EntityOp::Delete {
@@ -522,5 +563,32 @@ mod every_kind {
             assert_eq!(preview, report, "{noun}");
             assert_eq!(refs_to(&lib, &target), 0, "{noun}: no reference remains");
         }
+    }
+
+    /// Overwriting an item keeps references to the variants the one taking
+    /// over has and clears those to the variants it lacks.
+    #[test]
+    fn overwrite_keeps_references_into_what_the_taker_has() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut lib = fixture(dir.path());
+        let ops = [EntityOp::Rename {
+            target: at(EntityKind::Of(ProgramEntityKind::Item), "Elixir"),
+            new_name: "Potion".into(),
+            replace: Some(Replace::Overwrite),
+        }];
+        lib.commit(&ops, &mut [], ok).unwrap();
+        let mut targets = Vec::new();
+        lib.macros()[0].root.walk(&mut |a| {
+            if let ActionKind::ImageSearch(d) = &a.kind {
+                targets.clone_from(&d.targets);
+            }
+        });
+        assert_eq!(targets, ["Game~Potion"], "Shiny is cleared");
+        let icons = lib.catalog().icons_dir(GAME);
+        assert_eq!(
+            std::fs::read(icons.join("Potion~Original.png")).unwrap(),
+            b"Elixir~Original"
+        );
+        assert!(!icons.join("Potion~Shiny.png").exists());
     }
 }
