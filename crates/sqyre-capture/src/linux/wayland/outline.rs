@@ -4,7 +4,6 @@ use super::layer_surface::{attach_argb_pixels, output_desktop_rect, LayerShellCo
 use crate::outline_geometry::{
     edge_placements, outline_should_clear, EDGE_PX, STROKE_B, STROKE_G, STROKE_R,
 };
-use crate::OutlineRect;
 use sqyre_ports::{cap_log, event_log, CaptureError, DesktopRect};
 use std::time::Instant;
 use wayland_client::protocol::wl_surface;
@@ -21,7 +20,7 @@ struct EdgeSurface {
 pub struct LayerSelectionOutline {
     conn: LayerShellConn,
     edges: [EdgeSurface; 4],
-    last: Option<OutlineRect>,
+    last: Option<DesktopRect>,
     cached_rects: Vec<DesktopRect>,
 }
 
@@ -104,7 +103,7 @@ impl LayerSelectionOutline {
     }
 
     pub fn set_rect(&mut self, left: i32, top: i32, right: i32, bottom: i32) {
-        let rect = OutlineRect::normalize(left, top, right, bottom);
+        let rect = DesktopRect::from_corners(left, top, right, bottom);
         if outline_should_clear(rect) {
             self.clear();
             return;
@@ -121,7 +120,7 @@ impl LayerSelectionOutline {
                     ("op", "show"),
                     (
                         "rect",
-                        &format!("{},{}-{},{}", rect.left, rect.top, rect.right, rect.bottom),
+                        &format!("{},{}-{},{}", rect.x, rect.y, rect.right(), rect.bottom()),
                     ),
                     ("backend", "wayland-layer-shell"),
                 ],

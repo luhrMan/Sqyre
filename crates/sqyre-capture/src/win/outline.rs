@@ -23,8 +23,8 @@ use windows::Win32::UI::WindowsAndMessaging::{
 use crate::outline_geometry::{
     edge_placements, outline_should_clear, STROKE_B, STROKE_G, STROKE_R,
 };
-pub use crate::outline_rect::OutlineRect;
 use crate::CaptureError;
+use sqyre_ports::DesktopRect;
 
 const CLASS_NAME: windows::core::PCWSTR = w!("SqyreSelectionOutline");
 
@@ -32,7 +32,7 @@ const CLASS_NAME: windows::core::PCWSTR = w!("SqyreSelectionOutline");
 pub struct SelectionOutline {
     edges: [HWND; 4],
     mapped: bool,
-    last: Option<OutlineRect>,
+    last: Option<DesktopRect>,
 }
 
 // SAFETY: HWNDs are opaque handles, never dereferenced; Win32 calls on them from a non-owning
@@ -62,7 +62,7 @@ impl SelectionOutline {
 
     /// Show/update the outline for absolute desktop corners.
     pub fn set_rect(&mut self, left: i32, top: i32, right: i32, bottom: i32) {
-        let rect = OutlineRect::normalize(left, top, right, bottom);
+        let rect = DesktopRect::from_corners(left, top, right, bottom);
         if outline_should_clear(rect) {
             self.clear();
             return;
@@ -203,7 +203,7 @@ fn destroy_edges(edges: &[HWND; 4]) {
 
 /// # Safety
 /// `edges` are HWNDs created by `create_edge` and not yet destroyed.
-unsafe fn place_edges(edges: &[HWND; 4], r: OutlineRect) {
+unsafe fn place_edges(edges: &[HWND; 4], r: DesktopRect) {
     // SAFETY: caller guarantees each edge HWND is live, satisfying `configure`'s contract.
     unsafe {
         for (&hwnd, &(x, y, w, h)) in edges.iter().zip(edge_placements(r).iter()) {

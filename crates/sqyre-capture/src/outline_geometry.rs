@@ -2,7 +2,7 @@
 //!
 //! Pure logic only — OS window creation/positioning stays in `linux::x11::outline` / `win::outline`.
 
-use crate::OutlineRect;
+use sqyre_ports::DesktopRect;
 
 /// Thickness (px) of each outline edge window.
 pub(crate) const EDGE_PX: i32 = 2;
@@ -14,8 +14,8 @@ pub(crate) const STROKE_B: u8 = 0;
 
 /// True when `rect` is empty or too small to draw a hollow outline (the outline should be
 /// cleared instead).
-pub(crate) fn outline_should_clear(rect: OutlineRect) -> bool {
-    rect.is_empty() || rect.width() < EDGE_PX * 2 || rect.height() < EDGE_PX * 2
+pub(crate) fn outline_should_clear(rect: DesktopRect) -> bool {
+    rect.is_empty() || rect.w < EDGE_PX * 2 || rect.h < EDGE_PX * 2
 }
 
 /// Side length of a recorded-point marker window, in desktop pixels.
@@ -51,16 +51,16 @@ pub(crate) fn sample_marker_points(points: &[(i32, i32)]) -> Vec<(i32, i32)> {
 /// Left/right are inset so they do not overlap top/bottom. Full-height sides cover all
 /// four corners of the horizontal bars; compositors then cull those bars (the top edge
 /// is created first, so it is lowest in the stack and is the one that usually vanishes).
-pub(crate) fn edge_placements(rect: OutlineRect) -> [(i32, i32, i32, i32); 4] {
-    let w = rect.width().max(1);
-    let h = rect.height().max(1);
+pub(crate) fn edge_placements(rect: DesktopRect) -> [(i32, i32, i32, i32); 4] {
+    let w = rect.w.max(1);
+    let h = rect.h.max(1);
     let t = EDGE_PX;
     let inner_h = (h - 2 * t).max(1);
     [
-        (rect.left, rect.top, w, t),
-        (rect.left, rect.bottom - t, w, t),
-        (rect.left, rect.top + t, t, inner_h),
-        (rect.right - t, rect.top + t, t, inner_h),
+        (rect.x, rect.y, w, t),
+        (rect.x, rect.bottom() - t, w, t),
+        (rect.x, rect.y + t, t, inner_h),
+        (rect.right() - t, rect.y + t, t, inner_h),
     ]
 }
 
@@ -70,14 +70,16 @@ mod tests {
 
     #[test]
     fn should_clear_when_empty_or_too_small() {
-        assert!(outline_should_clear(OutlineRect::normalize(0, 0, 0, 0)));
-        assert!(outline_should_clear(OutlineRect::normalize(0, 0, 3, 3)));
-        assert!(!outline_should_clear(OutlineRect::normalize(0, 0, 10, 10)));
+        assert!(outline_should_clear(DesktopRect::from_corners(0, 0, 0, 0)));
+        assert!(outline_should_clear(DesktopRect::from_corners(0, 0, 3, 3)));
+        assert!(!outline_should_clear(DesktopRect::from_corners(
+            0, 0, 10, 10
+        )));
     }
 
     #[test]
     fn edge_placements_match_rect_bounds() {
-        let rect = OutlineRect::normalize(10, 20, 110, 220);
+        let rect = DesktopRect::from_corners(10, 20, 110, 220);
         let edges = edge_placements(rect);
         assert_eq!(edges[0], (10, 20, 100, EDGE_PX)); // top
         assert_eq!(edges[1], (10, 220 - EDGE_PX, 100, EDGE_PX)); // bottom
@@ -90,7 +92,7 @@ mod tests {
 
     #[test]
     fn edge_placements_do_not_overlap() {
-        let rect = OutlineRect::normalize(10, 20, 110, 220);
+        let rect = DesktopRect::from_corners(10, 20, 110, 220);
         let edges = edge_placements(rect);
         for i in 0..4 {
             for j in (i + 1)..4 {
@@ -108,13 +110,13 @@ mod tests {
     fn full_height_sides_would_cover_top_corners() {
         // Old layout: left/right spanned the full height, covering every corner of the
         // 2px top bar. Compositors that cull on covered corners then drop that bar.
-        let rect = OutlineRect::normalize(10, 20, 110, 220);
+        let rect = DesktopRect::from_corners(10, 20, 110, 220);
         let t = EDGE_PX;
-        let w = rect.width();
-        let h = rect.height();
-        let top = (rect.left, rect.top, w, t);
-        let left = (rect.left, rect.top, t, h);
-        let right = (rect.right - t, rect.top, t, h);
+        let w = rect.w;
+        let h = rect.h;
+        let top = (rect.x, rect.y, w, t);
+        let left = (rect.x, rect.y, t, h);
+        let right = (rect.right() - t, rect.y, t, h);
         assert!(aabb_contains_corner(left, top.0, top.1));
         assert!(aabb_contains_corner(left, top.0, top.1 + t - 1));
         assert!(aabb_contains_corner(right, top.0 + w - 1, top.1));
@@ -130,7 +132,7 @@ mod tests {
 
     #[test]
     fn edge_placements_wide_and_tall() {
-        let wide = OutlineRect::normalize(0, 0, 400, 20);
+        let wide = DesktopRect::from_corners(0, 0, 400, 20);
         assert!(!outline_should_clear(wide));
         let [top, bottom, left, right] = edge_placements(wide);
         assert_eq!(top, (0, 0, 400, EDGE_PX));
@@ -138,7 +140,7 @@ mod tests {
         assert_eq!(left.2, EDGE_PX);
         assert_eq!(right.0, 400 - EDGE_PX);
 
-        let tall = OutlineRect::normalize(5, 5, 15, 505);
+        let tall = DesktopRect::from_corners(5, 5, 15, 505);
         assert!(!outline_should_clear(tall));
         let edges = edge_placements(tall);
         assert_eq!(edges[0].2, 10);
@@ -147,11 +149,11 @@ mod tests {
 
     #[test]
     fn edge_placements_minimum_drawable() {
-        let rect = OutlineRect::normalize(0, 0, EDGE_PX * 2, EDGE_PX * 2);
+        let rect = DesktopRect::from_corners(0, 0, EDGE_PX * 2, EDGE_PX * 2);
         assert!(!outline_should_clear(rect));
         let edges = edge_placements(rect);
         assert_eq!(edges[0].2, EDGE_PX * 2);
-        assert_eq!(edges[2].3, 1.max(rect.height() - 2 * EDGE_PX));
+        assert_eq!(edges[2].3, 1.max(rect.h - 2 * EDGE_PX));
     }
 
     #[test]

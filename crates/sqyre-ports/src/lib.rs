@@ -411,6 +411,15 @@ mod tests {
     }
 
     #[test]
+    fn from_corners_normalizes_and_degenerate_corners_are_empty() {
+        let a = DesktopRect::from_corners(10, 20, 5, 40);
+        assert_eq!(a, r(5, 20, 5, 20));
+        assert_eq!((a.right(), a.bottom()), (10, 40));
+        assert!(!a.is_empty());
+        assert!(DesktopRect::from_corners(1, 1, 1, 1).is_empty());
+    }
+
+    #[test]
     fn contains_is_inclusive_left_top_exclusive_right_bottom() {
         let a = r(10, 20, 5, 5);
         assert!(a.contains(10, 20));

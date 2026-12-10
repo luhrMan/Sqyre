@@ -25,9 +25,8 @@ use crate::linux::x11::window::OverlayWindow;
 use crate::outline_geometry::{
     edge_placements, outline_should_clear, STROKE_B, STROKE_G, STROKE_R,
 };
-pub use crate::outline_rect::OutlineRect;
 use crate::CaptureError;
-use sqyre_ports::{cap_log, event_log};
+use sqyre_ports::{cap_log, event_log, DesktopRect};
 
 /// `ShapeInput` from `X11/extensions/shapeconst.h` — empty region = click-through.
 const SHAPE_INPUT: c_int = 2;
@@ -43,7 +42,7 @@ pub struct X11SelectionOutline {
     ptr_display: Option<XDisplay>,
     edges: [Window; 4],
     mapped: bool,
-    last: Option<OutlineRect>,
+    last: Option<DesktopRect>,
     last_edges: Option<[(i32, i32, i32, i32); 4]>,
     /// Empty `ShapeInput` so the cursor is not inside a window we resize every move.
     input_passthrough: bool,
@@ -139,7 +138,7 @@ impl X11SelectionOutline {
 
     /// Show/update the outline for absolute desktop corners.
     pub fn set_rect(&mut self, left: i32, top: i32, right: i32, bottom: i32) {
-        let rect = OutlineRect::normalize(left, top, right, bottom);
+        let rect = DesktopRect::from_corners(left, top, right, bottom);
         if outline_should_clear(rect) {
             self.clear();
             return;
@@ -156,7 +155,7 @@ impl X11SelectionOutline {
                     ("op", "show"),
                     (
                         "rect",
-                        &format!("{},{}-{},{}", rect.left, rect.top, rect.right, rect.bottom),
+                        &format!("{},{}-{},{}", rect.x, rect.y, rect.right(), rect.bottom()),
                     ),
                     (
                         "top",

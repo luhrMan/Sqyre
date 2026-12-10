@@ -13,7 +13,6 @@ use crate::linux::x11::window::OverlayWindow;
 use crate::outline_geometry::{
     edge_placements, outline_should_clear, STROKE_B, STROKE_G, STROKE_R,
 };
-use crate::outline_rect::OutlineRect;
 use crate::selection_grab::GrabPoll;
 use crate::CaptureError;
 use image::RgbaImage;
@@ -67,7 +66,7 @@ pub struct FrozenSelectionOverlay {
     image: RgbaImage,
     last_pos: (i32, i32),
     gold_pixel: c_ulong,
-    last_rect: Option<OutlineRect>,
+    last_rect: Option<DesktopRect>,
     needs_paint: bool,
     /// Live cover paints gold on itself (ARGB or opacity fallback).
     live_paint: bool,
@@ -155,7 +154,7 @@ impl FrozenSelectionOverlay {
 
     /// Paint or clear the gold rubber-band in window-local coordinates.
     pub fn set_rect(&mut self, left: i32, top: i32, right: i32, bottom: i32) {
-        let rect = OutlineRect::normalize(left, top, right, bottom);
+        let rect = DesktopRect::from_corners(left, top, right, bottom);
         if outline_should_clear(rect) {
             self.clear_rect();
             return;
@@ -245,7 +244,7 @@ impl FrozenSelectionOverlay {
     ///
     /// Freeze mode restores prior stroke from the pixmap. Live covers clear prior
     /// edges with `XClearArea` (transparent / low-opacity background) then redraw.
-    fn paint(&mut self, rect: Option<OutlineRect>) {
+    fn paint(&mut self, rect: Option<DesktopRect>) {
         if self.window == 0 || self.gc.is_null() {
             return;
         }
@@ -714,7 +713,7 @@ unsafe fn alloc_stroke_pixel(
     }
 }
 
-fn window_local_edges(bounds: DesktopRect, rect: OutlineRect) -> Vec<(i32, i32, c_uint, c_uint)> {
+fn window_local_edges(bounds: DesktopRect, rect: DesktopRect) -> Vec<(i32, i32, c_uint, c_uint)> {
     edge_placements(rect)
         .into_iter()
         .filter_map(|(x, y, w, h)| {
@@ -729,7 +728,7 @@ unsafe fn blit_edges_from_pixmap(
     window: Window,
     gc: x11::xlib::GC,
     bounds: DesktopRect,
-    rect: OutlineRect,
+    rect: DesktopRect,
 ) {
     // SAFETY: caller guarantees live `display` with `pixmap`, `window`, and `gc`
     // all created on it; rects are clipped to the window bounds.
@@ -856,7 +855,7 @@ mod tests {
             w: 2560,
             h: 1440,
         };
-        let rect = OutlineRect::normalize(2000, 100, 2200, 300);
+        let rect = DesktopRect::from_corners(2000, 100, 2200, 300);
         let edges = window_local_edges(bounds, rect);
         assert_eq!(edges[0], (80, 100, 200, 2));
         assert_eq!(edges[2], (80, 102, 2, 196));

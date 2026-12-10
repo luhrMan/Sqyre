@@ -11,7 +11,6 @@ mod grab_stub;
 pub mod linux;
 #[cfg(any(target_os = "linux", target_os = "windows"))]
 mod outline_geometry;
-mod outline_rect;
 #[cfg(not(any(target_os = "linux", target_os = "windows")))]
 mod outline_stub;
 mod overlay_omit;
@@ -35,7 +34,6 @@ pub use linux::{
     shared_capturer_open_superseded, LinuxCaptureBackend, LinuxSessionInfo, LinuxSessionKind,
     OsCapturer, SharedRunCapturer,
 };
-pub use outline_rect::OutlineRect;
 pub use overlay_omit::{
     detection_omit_guard, detection_omit_needs_fresh_frame, overlay_buttons_in_detection,
     overlay_capture_omitted, set_overlay_buttons_in_detection, set_overlay_omit_hook,
