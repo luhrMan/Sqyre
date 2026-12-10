@@ -237,12 +237,12 @@ impl ProgramData {
     /// being deleted: atlas members and item masks.
     fn drop_refs_to(&mut self, kind: ProgramEntityKind, name: &str) -> Vec<RefEdit> {
         let mut edits = Vec::new();
-        if let Some(member) = kind.coord_kind() {
+        if let Some(member) = kind.spec().coord_kind {
             for atlas in self.atlases.values_mut() {
                 if atlas.drop_member(member, name) {
                     edits.push(RefEdit {
                         holder: format!("atlas “{}” in {}", atlas.name, self.name),
-                        site: format!("member {} “{name}”", kind.noun()),
+                        site: format!("member {} “{name}”", kind.spec().noun),
                     });
                 }
             }
@@ -270,7 +270,7 @@ impl ProgramCatalog {
         build: impl FnOnce(String) -> T,
     ) -> Result<String> {
         let base = match preferred.trim() {
-            "" => format!("New {}", T::KIND.title()),
+            "" => format!("New {}", T::KIND.spec().title),
             name => name.to_string(),
         };
         let name = sqyre_validate::unique_name(&base, |n| self.has_entity(T::KIND, program, n));
@@ -302,7 +302,7 @@ impl ProgramCatalog {
         T::listed(p, res).and_then(|m| m.get(name)).ok_or_else(|| {
             sqyre_ports::PortError::not_found(format!(
                 "{} {name:?} not in {program}",
-                T::KIND.noun()
+                T::KIND.spec().noun
             ))
         })
     }
@@ -336,7 +336,7 @@ impl ProgramCatalog {
             return Ok(None);
         }
         let p = self.program_mut(program)?;
-        if let Some(member) = kind.coord_kind() {
+        if let Some(member) = kind.spec().coord_kind {
             for atlas in p.atlases.values_mut() {
                 atlas.rename_member(member, old, new);
             }
@@ -442,7 +442,7 @@ impl ProgramCatalog {
         let res = self.default_resolution_key();
         let scale = self.runtime_scale();
         let p = self.program_mut(program)?;
-        if T::KIND.per_resolution() {
+        if T::KIND.spec().per_resolution {
             ensure_resolution(p, &res, scale);
         }
         Ok(T::map_mut(p, &res))

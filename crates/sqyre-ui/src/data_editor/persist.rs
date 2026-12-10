@@ -135,7 +135,7 @@ fn follow_change(change: &EntityChange, catalog: &mut ProgramCatalog, macros: &m
 }
 
 fn created_message(kind: ProgramEntityKind) -> String {
-    format!("Created {}.", kind.noun())
+    format!("Created {}.", kind.spec().noun)
 }
 
 impl DataEditor {
@@ -341,7 +341,8 @@ impl DataEditor {
         let kind = self.nav.tab.entity_kind()?;
         let prog = self.nav.selected_program.as_deref()?;
         let old = self.nav.selected_entity.as_deref()?;
-        (old != new && catalog.has_entity(kind, prog, new)).then(|| (kind.title(), new.to_string()))
+        (old != new && catalog.has_entity(kind, prog, new))
+            .then(|| (kind.spec().title, new.to_string()))
     }
 
     pub(crate) fn apply_update(

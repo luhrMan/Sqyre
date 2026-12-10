@@ -478,7 +478,7 @@ fn push_program_rows(
     kind: ProgramEntityKind,
 ) {
     let icon = CommandIcon::Glyph(tab.icon());
-    let kind_label = kind.title();
+    let kind_label = kind.spec().title;
     let res = catalog.resolution_key();
     for program in catalog.program_names() {
         if !is_editor_listed_program(program) {
@@ -519,7 +519,7 @@ fn push_program_rows(
 
 /// Overlay buttons show their own icon, so they skip [`push_program_rows`].
 fn push_overlay_buttons(out: &mut Vec<CommandItem>, catalog: CatalogView<'_>) {
-    let kind_label = ProgramEntityKind::OverlayButton.title();
+    let kind_label = ProgramEntityKind::OverlayButton.spec().title;
     for btn in catalog
         .overlay_buttons()
         .filter(|b| is_editor_listed_program(&b.program))

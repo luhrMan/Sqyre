@@ -96,7 +96,7 @@ pub(super) fn coord_from<'a, T: super::entity::CoordEntity>(
         .chain(buckets.iter())
         .find_map(|(src_key, bucket)| Some((bucket.get(name)?, src_key.as_str())))
         .ok_or_else(|| {
-            PortError::not_found(format!("{} {name:?} not in {program}", T::KIND.noun()))
+            PortError::not_found(format!("{} {name:?} not in {program}", T::KIND.spec().noun))
         })
 }
 

@@ -628,7 +628,7 @@ fn collect_runtime_suggestions(macros: &[Macro], catalog: CatalogView<'_>) -> Ve
                     kind: SuggestionKind::Entity(EntityKind::Of(kind)),
                     insert: yaml_quote_if_needed(&full),
                     label: full,
-                    hint: format!("{} · {program}", kind.noun()),
+                    hint: format!("{} · {program}", kind.spec().noun),
                     program: program.clone(),
                 });
             }
@@ -639,7 +639,7 @@ fn collect_runtime_suggestions(macros: &[Macro], catalog: CatalogView<'_>) -> Ve
                 kind: SuggestionKind::Entity(EntityKind::Of(ProgramEntityKind::Atlas)),
                 insert: yaml_quote_if_needed(e.label),
                 label: e.label.to_string(),
-                hint: format!("{} · {program}", ProgramEntityKind::Atlas.noun()),
+                hint: format!("{} · {program}", ProgramEntityKind::Atlas.spec().noun),
                 program: program.clone(),
             });
         }

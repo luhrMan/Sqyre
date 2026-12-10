@@ -1,6 +1,67 @@
-//! The kinds of named entity a program stores.
+//! The kinds of named entity Sqyre stores, and the facts about each kind.
 
 use crate::CoordKind;
+
+/// What is true of every entity of one kind: how it is named in messages and
+/// headings and how it is stored. [`EntityKind::spec`] is the one place these
+/// facts are written.
+#[derive(Debug, PartialEq, Eq)]
+pub struct KindSpec {
+    /// Lowercase noun for messages ("search area").
+    pub noun: &'static str,
+    /// Lowercase plural for messages ("search areas").
+    pub plural: &'static str,
+    /// Title-case name for labels and headings ("Search Area").
+    pub title: &'static str,
+    /// Title-case plural for tabs and list headings ("Search Areas").
+    pub title_plural: &'static str,
+    /// Stored per screen resolution.
+    pub per_resolution: bool,
+    /// The coordinate kind of this entity (points and search areas; what atlases hold).
+    pub coord_kind: Option<CoordKind>,
+}
+
+impl KindSpec {
+    const fn named(
+        noun: &'static str,
+        plural: &'static str,
+        title: &'static str,
+        title_plural: &'static str,
+    ) -> Self {
+        Self {
+            noun,
+            plural,
+            title,
+            title_plural,
+            per_resolution: false,
+            coord_kind: None,
+        }
+    }
+
+    const fn coordinate(self, kind: CoordKind) -> Self {
+        Self {
+            per_resolution: true,
+            coord_kind: Some(kind),
+            ..self
+        }
+    }
+}
+
+const PROGRAM: KindSpec = KindSpec::named("program", "programs", "Program", "Programs");
+const ITEM: KindSpec = KindSpec::named("item", "items", "Item", "Items");
+const POINT: KindSpec =
+    KindSpec::named("point", "points", "Point", "Points").coordinate(CoordKind::Point);
+const SEARCH_AREA: KindSpec =
+    KindSpec::named("search area", "search areas", "Search Area", "Search Areas")
+        .coordinate(CoordKind::SearchArea);
+const MASK: KindSpec = KindSpec::named("mask", "masks", "Mask", "Masks");
+const ATLAS: KindSpec = KindSpec::named("atlas", "atlases", "Atlas", "Atlases");
+const OVERLAY_BUTTON: KindSpec = KindSpec::named(
+    "overlay button",
+    "overlay buttons",
+    "Overlay Button",
+    "Overlay Buttons",
+);
 
 /// Kind of named entity a program stores.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -25,72 +86,22 @@ impl ProgramEntityKind {
         Self::OverlayButton,
     ];
 
-    /// Lowercase noun for messages ("search area").
-    pub fn noun(self) -> &'static str {
+    /// The facts about this kind.
+    pub const fn spec(self) -> &'static KindSpec {
         match self {
-            Self::Item => "item",
-            Self::Point => "point",
-            Self::SearchArea => "search area",
-            Self::Mask => "mask",
-            Self::Atlas => "atlas",
-            Self::OverlayButton => "overlay button",
-        }
-    }
-
-    /// Lowercase plural for messages ("search areas").
-    pub fn plural(self) -> &'static str {
-        match self {
-            Self::Item => "items",
-            Self::Point => "points",
-            Self::SearchArea => "search areas",
-            Self::Mask => "masks",
-            Self::Atlas => "atlases",
-            Self::OverlayButton => "overlay buttons",
-        }
-    }
-
-    /// Title-case name for labels and headings ("Search Area").
-    pub fn title(self) -> &'static str {
-        match self {
-            Self::Item => "Item",
-            Self::Point => "Point",
-            Self::SearchArea => "Search Area",
-            Self::Mask => "Mask",
-            Self::Atlas => "Atlas",
-            Self::OverlayButton => "Overlay Button",
-        }
-    }
-
-    /// Title-case plural for tabs and list headings ("Search Areas").
-    pub fn title_plural(self) -> &'static str {
-        match self {
-            Self::Item => "Items",
-            Self::Point => "Points",
-            Self::SearchArea => "Search Areas",
-            Self::Mask => "Masks",
-            Self::Atlas => "Atlases",
-            Self::OverlayButton => "Overlay Buttons",
-        }
-    }
-
-    /// Whether this kind is stored per screen resolution.
-    pub fn per_resolution(self) -> bool {
-        matches!(self, Self::Point | Self::SearchArea)
-    }
-
-    /// The coordinate kind of this entity (points and search areas; what atlases hold).
-    pub fn coord_kind(self) -> Option<CoordKind> {
-        match self {
-            Self::Point => Some(CoordKind::Point),
-            Self::SearchArea => Some(CoordKind::SearchArea),
-            Self::Item | Self::Mask | Self::Atlas | Self::OverlayButton => None,
+            Self::Item => &ITEM,
+            Self::Point => &POINT,
+            Self::SearchArea => &SEARCH_AREA,
+            Self::Mask => &MASK,
+            Self::Atlas => &ATLAS,
+            Self::OverlayButton => &OVERLAY_BUTTON,
         }
     }
 }
 
 impl std::fmt::Display for ProgramEntityKind {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(self.noun())
+        f.write_str(self.spec().noun)
     }
 }
 
@@ -102,27 +113,11 @@ pub enum EntityKind {
 }
 
 impl EntityKind {
-    /// Lowercase singular (`program`, `search area`) for sentences.
-    pub fn noun(self) -> &'static str {
+    /// The facts about this kind.
+    pub const fn spec(self) -> &'static KindSpec {
         match self {
-            Self::Program => "program",
-            Self::Of(kind) => kind.noun(),
-        }
-    }
-
-    /// Title-case singular (`Program`, `Search Area`) for buttons and headers.
-    pub fn title(self) -> &'static str {
-        match self {
-            Self::Program => "Program",
-            Self::Of(kind) => kind.title(),
-        }
-    }
-
-    /// Title-case plural (`Programs`, `Search Areas`) for tabs.
-    pub fn title_plural(self) -> &'static str {
-        match self {
-            Self::Program => "Programs",
-            Self::Of(kind) => kind.title_plural(),
+            Self::Program => &PROGRAM,
+            Self::Of(kind) => kind.spec(),
         }
     }
 }
@@ -135,6 +130,19 @@ impl From<ProgramEntityKind> for EntityKind {
 
 impl std::fmt::Display for EntityKind {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(self.noun())
+        f.write_str(self.spec().noun)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn coordinate_kinds_are_the_per_resolution_kinds() {
+        for kind in ProgramEntityKind::ALL {
+            let spec = kind.spec();
+            assert_eq!(spec.per_resolution, spec.coord_kind.is_some(), "{kind}");
+        }
     }
 }

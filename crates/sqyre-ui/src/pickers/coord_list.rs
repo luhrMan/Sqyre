@@ -53,7 +53,7 @@ pub(crate) fn paint_coord_ref_list(
     } = paint;
     let res = catalog.resolution_key().to_string();
     let preview_kind = kind;
-    let entity_plural = kind.entity_kind().plural();
+    let entity_plural = kind.entity_kind().spec().plural;
     let mut rows: Vec<ListRow<String>> = Vec::new();
     // `program␟key` → (program, key, grid rows, grid cols).
     let mut meta: HashMap<String, (String, String, i32, i32)> = HashMap::new();

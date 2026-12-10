@@ -34,7 +34,7 @@ impl ProgramCatalog {
         r: &CoordinateRef,
         resolution_key: &str,
     ) -> std::result::Result<(&'a T, &'a str, &'a ProgramData), PortError> {
-        let noun = T::KIND.noun();
+        let noun = T::KIND.spec().noun;
         if r.is_collection() {
             return Err(PortError::invalid(format!(
                 "{noun} lookup does not accept collection ref {r:?}"

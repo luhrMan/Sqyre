@@ -299,7 +299,7 @@ impl DataEditor {
             (_, Some(p), Some(e)) => Some((p, e)),
             _ => None,
         };
-        let kind = tab.listed_kind().and_then(ProgramEntityKind::coord_kind);
+        let kind = tab.listed_kind().and_then(|k| k.spec().coord_kind);
         let scroll = std::mem::take(&mut self.nav.scroll_entities_to_selection);
         let mut list =
             crate::layout::ListView::<RowKey, RowAction>::new(list_id(tab), tab_noun(tab))
@@ -543,8 +543,8 @@ fn tab_noun(tab: EditorTab) -> &'static str {
         EditorTab::Programs => "programs",
         EditorTab::Entity(ProgramEntityKind::OverlayButton) => "overlay buttons",
         EditorTab::ScreenCap => "captures",
-        EditorTab::Entity(kind) => kind.plural(),
-        EditorTab::MatchCheck => ProgramEntityKind::Item.plural(),
+        EditorTab::Entity(kind) => kind.spec().plural,
+        EditorTab::MatchCheck => ProgramEntityKind::Item.spec().plural,
     }
 }
 

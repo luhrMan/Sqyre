@@ -348,7 +348,7 @@ fn push_catalog_suggestions(out: &mut Vec<Suggestion>, catalog: CatalogView<'_>)
                     kind: SuggestionKind::Entity,
                     label: e.label.to_string(),
                     insert: format!("@entity:{program}{PROGRAM_DELIMITER}{}", e.label),
-                    hint: format!("{} · {program}", kind.title()),
+                    hint: format!("{} · {program}", kind.spec().title),
                 });
             }
         }
@@ -487,7 +487,11 @@ fn append_catalog_inventory(out: &mut String, catalog: CatalogView<'_>) {
                 .iter()
                 .map(|e| format!("{program}{PROGRAM_DELIMITER}{}", e.label))
                 .collect();
-            out.push_str(&format!("{}: {}\n", kind.title_plural(), refs.join(", ")));
+            out.push_str(&format!(
+                "{}: {}\n",
+                kind.spec().title_plural,
+                refs.join(", ")
+            ));
         }
     }
     if !any {

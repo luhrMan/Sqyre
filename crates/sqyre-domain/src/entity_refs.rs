@@ -58,7 +58,7 @@ impl fmt::Display for EntityTarget {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Program(name) | Self::Of { name, .. } => {
-                write!(f, "{} “{name}”", self.kind().noun())
+                write!(f, "{} “{name}”", self.kind().spec().noun)
             }
         }
     }
@@ -468,9 +468,9 @@ mod tests {
         assert_eq!(point.kind(), EntityKind::Of(ProgramEntityKind::Point));
         assert_eq!(program.to_string(), "program “Game”");
         assert_eq!(point.to_string(), "point “Spot”");
-        assert_eq!(EntityKind::Program.title_plural(), "Programs");
+        assert_eq!(EntityKind::Program.spec().title_plural, "Programs");
         assert_eq!(
-            EntityKind::from(ProgramEntityKind::SearchArea).title(),
+            EntityKind::from(ProgramEntityKind::SearchArea).spec().title,
             "Search Area"
         );
     }

@@ -93,8 +93,8 @@ impl EditorTab {
     /// User-visible tab title (never camelCase enum / wire names).
     pub fn label(self) -> &'static str {
         match self {
-            Self::Programs => EntityKind::Program.title_plural(),
-            Self::Entity(kind) => kind.title_plural(),
+            Self::Programs => EntityKind::Program.spec().title_plural,
+            Self::Entity(kind) => kind.spec().title_plural,
             Self::ScreenCap => "Screen Cap",
             Self::MatchCheck => "Match Check",
         }
@@ -175,14 +175,14 @@ impl EditorTab {
     /// "New Item", "New Search Area", "New Overlay Button". Tools that do not
     /// create an entity return `None`.
     pub(crate) fn new_entity_title(self) -> Option<String> {
-        Some(format!("New {}", self.kind()?.title()))
+        Some(format!("New {}", self.kind()?.spec().title))
     }
 
     /// Entity noun for this tab (`item “foo”` in the delete confirmation,
     /// `New item` in the footer button's a11y name). `None` when the tab has
     /// no creatable/deletable entity kind.
     pub(crate) fn entity_noun(self) -> Option<&'static str> {
-        Some(self.kind()?.noun())
+        Some(self.kind()?.spec().noun)
     }
     #[cfg(test)]
     fn choice_label(&self) -> String {
