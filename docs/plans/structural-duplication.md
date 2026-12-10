@@ -90,15 +90,20 @@ crate through `sqyre-ports`).
   Windows sends `SendInput` with the VK table the hook already reads.
   rustautogui stays for the mouse and for typing text. Each table is checked
   against `Key::ALL`.
-- **The domain stores keys as `KeyName`.** The Key action's key, a macro's
-  hotkey, the Pause continue key, the Navigate chords and select key, and the
-  panic key setting hold a `KeyName`: a known `Key`, or the unknown text as
-  written. An unknown name loads, round-trips unchanged, and is a validation
-  error shown to the user (which also blocks Run and the hotkey binding).
-  Hooks, the executor and input take `Key` only. (Revised 2026-12-09: an
-  unknown name was first a decode error.)
+- **The domain stores `Key`.** The Key action's key, a macro's hotkey, the
+  Pause continue key, the Navigate chords and select key are `Key` /
+  `Vec<Key>` / `Option<Key>`, read through `Key::try_parse`. An unknown name
+  is a decode error for that macro, and a macro that fails to decode is kept,
+  not dropped (next item).
+- **A macro that fails to decode stays in the library** as a broken entry:
+  its raw YAML and the error. Saving writes it back verbatim, its name stays
+  taken, and it cannot run or bind a hotkey. The macro list shows it with the
+  Error badge and the decode error; selecting it opens its YAML in the YAML
+  Builder, and Apply replaces it once the YAML decodes and validates. This
+  replaces the app-wide "skipped macro" banner, and fixes a loss: a skipped
+  macro was dropped from `db.yaml` on the next save. (Revised 2026-12-09.)
 - **The panic key is optional.** Unset means no panic key (N/A); an empty or
-  unknown name is a validation error in Settings.
+  unknown name is reported in Settings.
 - **Click buttons split.** `MouseButton` is Left / Right / Middle and replaces
   the recorder's `RecordMouseButton`; the Click action stores a `ClickButton`
   that adds Scroll. The stored YAML does not change.
