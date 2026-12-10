@@ -1,4 +1,4 @@
-//! RGB drawing helpers for executor debug log overlays.
+//! Log images for the executor: conversion, downscaling, and match crops.
 
 use sqyre_match::ImageBuf;
 use sqyre_ports::{ImageAnnotation, LogImage};
@@ -147,37 +147,6 @@ fn image_buf_to_rgba(img: &ImageBuf) -> Vec<u8> {
         }
     }
     out
-}
-
-/// Draw axis-aligned rectangles on a 3-channel RGB buffer (clips to bounds).
-pub fn draw_rect_rgb(img: &mut ImageBuf, x0: i32, y0: i32, x1: i32, y1: i32, rgb: [u8; 3]) {
-    if img.channels != 3 {
-        return;
-    }
-    let w = img.width as i32;
-    let h = img.height as i32;
-    let left = x0.min(x1).clamp(0, w - 1);
-    let right = x0.max(x1).clamp(0, w - 1);
-    let top = y0.min(y1).clamp(0, h - 1);
-    let bottom = y0.max(y1).clamp(0, h - 1);
-    for x in left..=right {
-        put_rgb(img, x, top, rgb);
-        put_rgb(img, x, bottom, rgb);
-    }
-    for y in top..=bottom {
-        put_rgb(img, left, y, rgb);
-        put_rgb(img, right, y, rgb);
-    }
-}
-
-fn put_rgb(img: &mut ImageBuf, x: i32, y: i32, rgb: [u8; 3]) {
-    if x < 0 || y < 0 || x as usize >= img.width || y as usize >= img.height {
-        return;
-    }
-    let i = img.pixel_offset(x as usize, y as usize);
-    img.data[i] = rgb[0];
-    img.data[i + 1] = rgb[1];
-    img.data[i + 2] = rgb[2];
 }
 
 /// Crop a padded region around a template match (for logs); returns the crop

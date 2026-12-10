@@ -5055,7 +5055,6 @@ dependencies = [
  "image",
  "ocrs",
  "parking_lot 0.13.0",
- "pulp",
  "rayon",
  "regex",
  "rten",

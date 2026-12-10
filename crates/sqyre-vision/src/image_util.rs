@@ -1,18 +1,8 @@
 use image::RgbaImage;
-use pulp::Arch;
 use rayon::prelude::*;
 use sqyre_domain::PlaneFlip;
 use sqyre_match::{map_rgb_to_gray_u8, ImageBuf};
 use sqyre_ports::{PortError, RgbCapture};
-
-/// Cached `pulp` ISA dispatch — avoid `Arch::new()` on every gray→RGB expand.
-#[inline]
-fn pulp_arch() -> Arch {
-    thread_local! {
-        static ARCH: Arch = Arch::new();
-    }
-    ARCH.with(|a| *a)
-}
 
 /// Wrap a packed RGB capture as an `ImageBuf` (reuses the pixel buffer).
 pub fn rgb_capture_to_image_buf(capture: RgbCapture) -> ImageBuf {
@@ -52,24 +42,6 @@ pub fn rgb_to_grayscale(img: &ImageBuf) -> ImageBuf {
         }
     }
     ImageBuf::from_raw(img.width, img.height, 1, data)
-}
-
-/// Expand grayscale to RGB by duplicating the channel.
-pub fn gray_to_rgb(img: &ImageBuf) -> ImageBuf {
-    if img.channels == 3 {
-        return img.clone();
-    }
-    let mut data = vec![0u8; img.width * img.height * 3];
-    let arch = pulp_arch();
-    arch.dispatch(|| {
-        for (i, &v) in img.data.iter().enumerate() {
-            let o = i * 3;
-            data[o] = v;
-            data[o + 1] = v;
-            data[o + 2] = v;
-        }
-    });
-    ImageBuf::from_raw(img.width, img.height, 3, data)
 }
 
 pub fn load_rgb_image(path: &std::path::Path) -> Result<ImageBuf, PortError> {
@@ -193,13 +165,6 @@ mod tests {
         let buf = rgba_to_rgb_buf(&img);
         assert_eq!((buf.width, buf.height, buf.channels), (2, 2, 3));
         assert_eq!(&buf.data[..3], &[1, 2, 3]);
-    }
-
-    #[test]
-    fn gray_rgb_round_trip() {
-        let gray = ImageBuf::from_raw(2, 1, 1, vec![10, 20]);
-        let rgb = gray_to_rgb(&gray);
-        assert_eq!(rgb.data, vec![10, 10, 10, 20, 20, 20]);
     }
 
     #[test]

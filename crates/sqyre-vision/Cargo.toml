@@ -13,7 +13,6 @@ workspace = true
 [dependencies]
 image = { workspace = true }
 parking_lot = { workspace = true }
-pulp = { workspace = true }
 rayon = { workspace = true }
 regex = { workspace = true }
 thiserror = { workspace = true }

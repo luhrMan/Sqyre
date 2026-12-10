@@ -12,8 +12,8 @@ mod template_match;
 
 pub use find_pixel::{find_pixels, find_pixels_clustered};
 pub use image_util::{
-    flip_image_buf, flip_mask_u8, gray_to_rgb, load_rgb_image, mask_as_u8, resize_mask,
-    resize_nearest, rgb_capture_to_image_buf, rgb_to_grayscale, rgba_to_rgb_buf,
+    flip_image_buf, flip_mask_u8, load_rgb_image, mask_as_u8, resize_mask, resize_nearest,
+    rgb_capture_to_image_buf, rgb_to_grayscale, rgba_to_rgb_buf,
 };
 pub use match_scale::{remap_point_to_source, scale_for_match, ScaledMatchInputs};
 pub use ocr_boxes::{

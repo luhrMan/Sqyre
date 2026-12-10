@@ -18,7 +18,6 @@ pub(crate) mod test_support;
 pub use backends::*;
 pub use ctx::{ExecDeps, Executor, DEFAULT_RUN_MACRO_MAX_DEPTH, DEFAULT_WHILE_MAX_ITERATIONS};
 pub use error::{ExecError, FlowSignal, SearchError};
-pub use log_draw::draw_rect_rgb;
 pub use run::{execute_action, execute_macro, execute_macro_with};
 pub use sqyre_ports::{
     clear_highlights, highlight_clear, highlight_cursor, highlight_fill, lines_for,
