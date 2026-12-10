@@ -128,6 +128,61 @@ impl DesktopRect {
     pub fn is_empty(self) -> bool {
         self.w <= 0 || self.h <= 0
     }
+
+    /// Exclusive right edge.
+    pub fn right(self) -> i32 {
+        self.x.saturating_add(self.w)
+    }
+
+    /// Exclusive bottom edge.
+    pub fn bottom(self) -> i32 {
+        self.y.saturating_add(self.h)
+    }
+
+    /// Whether `(x, y)` lies inside (left/top inclusive, right/bottom exclusive).
+    pub fn contains(self, x: i32, y: i32) -> bool {
+        x >= self.x && y >= self.y && x < self.right() && y < self.bottom()
+    }
+
+    /// Whether both rectangles are non-empty and share at least one pixel.
+    pub fn overlaps(self, other: Self) -> bool {
+        !self.is_empty()
+            && !other.is_empty()
+            && self.x < other.right()
+            && other.x < self.right()
+            && self.y < other.bottom()
+            && other.y < self.bottom()
+    }
+
+    /// Smallest rectangle covering both.
+    pub fn union(self, other: Self) -> Self {
+        let left = self.x.min(other.x);
+        let top = self.y.min(other.y);
+        Self {
+            x: left,
+            y: top,
+            w: self.right().max(other.right()) - left,
+            h: self.bottom().max(other.bottom()) - top,
+        }
+    }
+
+    /// Smallest rectangle covering every non-empty rectangle; `None` when there is none.
+    pub fn union_all(rects: impl IntoIterator<Item = Self>) -> Option<Self> {
+        rects
+            .into_iter()
+            .filter(|r| !r.is_empty())
+            .reduce(Self::union)
+    }
+
+    /// The rectangle in `rects` containing `(x, y)`, else the first (primary);
+    /// `None` when `rects` is empty.
+    pub fn containing(rects: &[Self], x: i32, y: i32) -> Option<Self> {
+        rects
+            .iter()
+            .find(|r| r.contains(x, y))
+            .or_else(|| rects.first())
+            .copied()
+    }
 }
 
 /// Packed RGB capture (no alpha) for search / OCR / find-pixel hot paths.
@@ -345,4 +400,50 @@ pub struct ItemMeta {
     pub cols: i32,
     pub rows: i32,
     pub tags: Vec<String>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::DesktopRect;
+
+    fn r(x: i32, y: i32, w: i32, h: i32) -> DesktopRect {
+        DesktopRect { x, y, w, h }
+    }
+
+    #[test]
+    fn contains_is_inclusive_left_top_exclusive_right_bottom() {
+        let a = r(10, 20, 5, 5);
+        assert!(a.contains(10, 20));
+        assert!(a.contains(14, 24));
+        assert!(!a.contains(15, 20));
+        assert!(!a.contains(10, 25));
+        assert!(!a.contains(9, 20));
+    }
+
+    #[test]
+    fn overlaps_needs_a_shared_pixel_and_non_empty_rects() {
+        let a = r(0, 0, 10, 10);
+        assert!(a.overlaps(r(9, 9, 5, 5)));
+        assert!(!a.overlaps(r(10, 0, 5, 5)), "touching edges do not overlap");
+        assert!(!a.overlaps(r(5, 5, 0, 3)), "empty rects never overlap");
+        assert!(r(5, 5, 1, 1).overlaps(a));
+    }
+
+    #[test]
+    fn union_covers_both_and_union_all_skips_empty() {
+        assert_eq!(r(0, 0, 10, 10).union(r(20, 5, 5, 20)), r(0, 0, 25, 25));
+        assert_eq!(
+            DesktopRect::union_all([r(0, 0, 0, 0), r(-10, 0, 10, 10), r(5, 5, 5, 5)]),
+            Some(r(-10, 0, 20, 10))
+        );
+        assert_eq!(DesktopRect::union_all([r(3, 3, 0, 4)]), None);
+    }
+
+    #[test]
+    fn containing_picks_the_rect_under_the_point_then_the_first() {
+        let rects = [r(0, 0, 1920, 1080), r(1920, 0, 2560, 1440)];
+        assert_eq!(DesktopRect::containing(&rects, 2000, 10), Some(rects[1]));
+        assert_eq!(DesktopRect::containing(&rects, -50, 10), Some(rects[0]));
+        assert_eq!(DesktopRect::containing(&[], 0, 0), None);
+    }
 }
