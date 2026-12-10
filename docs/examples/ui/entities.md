@@ -63,6 +63,8 @@ Anything Sqyre stores under a name is an entity. Every kind is created, renamed,
 
 ### Names
 
+- the one where each kind (macro, program, each program entity, icon variant) is created, renamed onto a taken or reserved name, renamed, and deleted → new names count past taken and reserved ones; taken, reserved and fixed names are refused; a failed save changes nothing; the preview lists what the change does; references and files follow a rename, and no reference remains after a delete  
+  `Test: crates/sqyre-persist/src/library/tests.rs::every_kind::every_kind_follows_the_same_rules`
 - the one where New is pressed twice with a blank name and once with "Potion" → "New Item", "New Item 2", then "Potion"  
   `Test: crates/sqyre-persist/src/programs/entity.rs::create_entity_names_blank_new_and_counts_past_collisions`
 - the one where an item is renamed onto another item's name before a choice is made → nothing changes and both items stay  

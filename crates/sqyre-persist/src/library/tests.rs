@@ -186,3 +186,318 @@ fn a_variant_file_that_cannot_be_written_stops_the_change() {
     assert!(lib.commit(&ops, &mut [], |_| Ok(())).is_err());
     assert_eq!(format!("{lib:?}"), before);
 }
+
+/// One subject per kind, referenced from macros and the catalog, and a
+/// second entity of that kind holding a taken name.
+mod every_kind {
+    use super::*;
+    use crate::{OverlayButtonConfig, ProgramAtlas, ProgramMask, ProgramSearchArea};
+    use sqyre_domain::{ActionType, AtlasMemberId, EntityChange, RefHolder, GENERAL_PROGRAM};
+
+    const GAME: &str = "Game";
+
+    fn upsert<T: crate::ProgramEntity>(cat: &mut ProgramCatalog, entity: T) {
+        cat.upsert_entity(GAME, entity).unwrap();
+    }
+
+    fn fixture(root: &std::path::Path) -> Library {
+        let mut cat = ProgramCatalog::default();
+        cat.set_images_root(Some(root.to_path_buf()));
+        cat.set_resolution_key("1920x1080");
+        crate::ensure_general_program(&mut cat, &[]).unwrap();
+        cat.create_program(GAME).unwrap();
+        for name in ["Potion", "Elixir"] {
+            upsert(
+                &mut cat,
+                ProgramItem {
+                    name: name.into(),
+                    mask: if name == "Potion" {
+                        "Round".into()
+                    } else {
+                        String::new()
+                    },
+                    ..Default::default()
+                },
+            );
+        }
+        for name in ["Spot", "Gate"] {
+            upsert(
+                &mut cat,
+                ProgramPoint {
+                    name: name.into(),
+                    ..Default::default()
+                },
+            );
+        }
+        for name in ["Box", "Bag"] {
+            upsert(
+                &mut cat,
+                ProgramSearchArea {
+                    name: name.into(),
+                    rows: 1,
+                    cols: 1,
+                    ..Default::default()
+                },
+            );
+        }
+        for name in ["Round", "Square"] {
+            upsert(
+                &mut cat,
+                ProgramMask {
+                    name: name.into(),
+                    ..Default::default()
+                },
+            );
+        }
+        upsert(
+            &mut cat,
+            ProgramAtlas {
+                name: "Route".into(),
+                members: vec![
+                    AtlasMemberId::point("Spot"),
+                    AtlasMemberId::search_area("Box"),
+                ],
+                ..Default::default()
+            },
+        );
+        upsert(
+            &mut cat,
+            ProgramAtlas {
+                name: "Loop".into(),
+                ..Default::default()
+            },
+        );
+        let mut button = OverlayButtonConfig::new("Farm", GAME);
+        button.point = "Game~Spot".into();
+        upsert(&mut cat, button);
+        upsert(&mut cat, OverlayButtonConfig::new("Helper", GAME));
+
+        let icons = cat.icons_dir(GAME);
+        std::fs::create_dir_all(&icons).unwrap();
+        for file in ["Potion~Original", "Potion~Shiny", "Elixir~Original"] {
+            std::fs::write(icons.join(format!("{file}.png")), file).unwrap();
+        }
+        for path in [
+            cat.search_area_image_path(GAME, "Box"),
+            cat.mask_image_path(GAME, "Round"),
+            cat.process_icon_path(GAME),
+        ] {
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, "png").unwrap();
+        }
+
+        let mut search = Action::blank(ActionType::ImageSearch);
+        if let ActionKind::ImageSearch(d) = &mut search.kind {
+            d.targets = vec!["Game~Potion".into(), "Game~Potion~Shiny".into()];
+            d.search_area = CoordinateRef("Game~Box".into());
+        }
+        let mut navigate = Action::blank(ActionType::NavigateSelect);
+        if let ActionKind::NavigateSelect(d) = &mut navigate.kind {
+            d.program = GAME.into();
+            d.atlas = "Route".into();
+        }
+        let run = Action::new(ActionKind::RunMacro {
+            macro_name: "Helper".into(),
+        });
+        let mut farm = Macro::new("Farm", 0, Vec::new());
+        farm.root = root_loop(vec![move_to("Game~Spot"), search, navigate, run]);
+        let helper = Macro::new("Helper", 0, Vec::new());
+        Library::new(vec![farm, helper], BTreeMap::new(), cat)
+    }
+
+    /// The `kind` entity called `name` where the fixture keeps that kind.
+    fn at(kind: EntityKind, name: &str) -> EntityTarget {
+        let name = name.to_string();
+        match kind {
+            EntityKind::Macro => EntityTarget::Macro(name),
+            EntityKind::Program => EntityTarget::Program(name),
+            EntityKind::Of(ProgramEntityKind::OverlayButton)
+                if name == sqyre_domain::QUICK_ACCESS_HUB_NAME =>
+            {
+                EntityTarget::of(ProgramEntityKind::OverlayButton, GENERAL_PROGRAM, name)
+            }
+            EntityKind::Of(k) => EntityTarget::of(k, GAME, name),
+            EntityKind::Variant => EntityTarget::Variant {
+                program: GAME.into(),
+                item: "Potion".into(),
+                name,
+            },
+        }
+    }
+
+    /// Where the fixture's subject of `kind` lives as an owner.
+    fn owner(kind: EntityKind) -> Option<EntityTarget> {
+        match kind {
+            EntityKind::Macro | EntityKind::Program => None,
+            EntityKind::Of(_) => Some(EntityTarget::Program(GAME.into())),
+            EntityKind::Variant => Some(EntityTarget::of(ProgramEntityKind::Item, GAME, "Potion")),
+        }
+    }
+
+    /// (subject, a name another entity of the kind holds).
+    fn names(kind: EntityKind) -> (&'static str, &'static str) {
+        match kind {
+            EntityKind::Macro => ("Helper", "Farm"),
+            EntityKind::Program => (GAME, GENERAL_PROGRAM),
+            EntityKind::Of(ProgramEntityKind::Item) => ("Potion", "Elixir"),
+            EntityKind::Of(ProgramEntityKind::Point) => ("Spot", "Gate"),
+            EntityKind::Of(ProgramEntityKind::SearchArea) => ("Box", "Bag"),
+            EntityKind::Of(ProgramEntityKind::Mask) => ("Round", "Square"),
+            EntityKind::Of(ProgramEntityKind::Atlas) => ("Route", "Loop"),
+            EntityKind::Of(ProgramEntityKind::OverlayButton) => ("Farm", "Helper"),
+            EntityKind::Variant => ("Shiny", "Original"),
+        }
+    }
+
+    /// The file that is the entity's own, when its kind keeps one.
+    fn own_file(lib: &Library, target: &EntityTarget) -> Option<std::path::PathBuf> {
+        let cat = lib.catalog();
+        match target {
+            EntityTarget::Program(name) => Some(cat.process_icon_path(name)),
+            EntityTarget::Of {
+                kind,
+                program,
+                name,
+            } => match kind {
+                ProgramEntityKind::Item => {
+                    Some(cat.icons_dir(program).join(format!("{name}~Original.png")))
+                }
+                ProgramEntityKind::SearchArea => Some(cat.search_area_image_path(program, name)),
+                ProgramEntityKind::Mask => Some(cat.mask_image_path(program, name)),
+                ProgramEntityKind::Point
+                | ProgramEntityKind::Atlas
+                | ProgramEntityKind::OverlayButton => None,
+            },
+            EntityTarget::Variant { .. } => Some(super::super::staged::variant_file(cat, target)),
+            EntityTarget::Macro(_) => None,
+        }
+    }
+
+    /// The references in the library that name `target`.
+    fn refs_to(lib: &Library, target: &EntityTarget) -> usize {
+        let change = EntityChange::Deleted(target.clone());
+        lib.macros()
+            .iter()
+            .map(|m| m.preview(&change).len())
+            .sum::<usize>()
+            + lib.catalog().preview(&change).len()
+    }
+
+    fn ok(_: &Library) -> crate::Result<()> {
+        Ok(())
+    }
+
+    #[test]
+    fn every_kind_follows_the_same_rules() {
+        for kind in EntityKind::ALL {
+            let noun = kind.spec().noun;
+            let dir = tempfile::tempdir().unwrap();
+            let fresh = || fixture(dir.path());
+            let (subject, taken) = names(kind);
+            let target = at(kind, subject);
+            let png = (kind == EntityKind::Variant).then(|| EntityValue::Variant(b"png".to_vec()));
+            let create = |preferred: &str| EntityOp::Create {
+                kind,
+                owner: owner(kind),
+                preferred: preferred.into(),
+                value: png.clone(),
+            };
+            let rename = |new_name: &str| EntityOp::Rename {
+                target: target.clone(),
+                new_name: new_name.into(),
+            };
+
+            // New names count past taken and reserved names.
+            let mut lib = fresh();
+            let report = lib.commit(&[create(subject)], &mut [], ok).unwrap();
+            assert_eq!(
+                report.created,
+                [at(kind, &format!("{subject} 2"))],
+                "{noun}"
+            );
+            for reserved in kind.spec().reserved {
+                let report = lib.commit(&[create(reserved.name)], &mut [], ok).unwrap();
+                let counted = at(kind, &format!("{} 2", reserved.name));
+                assert_eq!(report.created, [counted], "{noun}");
+                // …and no rename may take a reserved name.
+                let refused = lib.commit(&[rename(reserved.name)], &mut [], ok);
+                assert!(matches!(refused, Err(PersistError::Validate(_))), "{noun}");
+            }
+
+            // A rename onto a taken name is refused.
+            let mut lib = fresh();
+            let refused = lib.commit(&[rename(taken)], &mut [], ok);
+            assert!(
+                matches!(refused, Err(PersistError::EntityExists { .. })),
+                "{noun}"
+            );
+
+            // Fixed names can't be renamed or deleted.
+            for fixed in kind.spec().fixed {
+                let fixed = at(kind, fixed);
+                let ops = [
+                    EntityOp::Rename {
+                        target: fixed.clone(),
+                        new_name: "Other".into(),
+                    },
+                    EntityOp::Delete { target: fixed },
+                ];
+                for op in ops {
+                    let refused = lib.commit(std::slice::from_ref(&op), &mut [], ok);
+                    assert!(
+                        matches!(refused, Err(PersistError::Fixed { .. })),
+                        "{noun}: {op:?}"
+                    );
+                }
+            }
+
+            // A failed save changes nothing.
+            let mut lib = fresh();
+            let before = format!("{lib:?}");
+            let file = own_file(&lib, &target);
+            let failed = lib.commit(&[rename("Renamed")], &mut [], |_| {
+                Err(PersistError::Message("disk full".into()))
+            });
+            assert!(failed.is_err(), "{noun}");
+            assert_eq!(format!("{lib:?}"), before, "{noun}");
+            if let Some(file) = &file {
+                assert!(file.is_file(), "{noun}: its file is where it was");
+            }
+
+            // A rename: preview is the commit, references and files follow.
+            let mut lib = fresh();
+            let referenced = refs_to(&lib, &target);
+            if kind != EntityKind::Of(ProgramEntityKind::OverlayButton) {
+                assert!(referenced > 0, "{noun}: the fixture refers to it");
+            }
+            let preview = lib.preview(&[rename("Renamed")], &[]).unwrap();
+            let report = lib.commit(&[rename("Renamed")], &mut [], ok).unwrap();
+            assert_eq!(preview, report, "{noun}");
+            assert_eq!(report.fs_warn, None, "{noun}");
+            let renamed = at(kind, "Renamed");
+            assert_eq!(
+                refs_to(&lib, &target),
+                0,
+                "{noun}: nothing names the old name"
+            );
+            assert_eq!(
+                refs_to(&lib, &renamed),
+                referenced,
+                "{noun}: all name the new one"
+            );
+            if let (Some(old), Some(new)) = (file, own_file(&lib, &renamed)) {
+                assert!(!old.exists() && new.is_file(), "{noun}: its file follows");
+            }
+
+            // A delete: preview is the commit, and no reference remains.
+            let mut lib = fresh();
+            let delete = [EntityOp::Delete {
+                target: target.clone(),
+            }];
+            let preview = lib.preview(&delete, &[]).unwrap();
+            let report = lib.commit(&delete, &mut [], ok).unwrap();
+            assert_eq!(preview, report, "{noun}");
+            assert_eq!(refs_to(&lib, &target), 0, "{noun}: no reference remains");
+        }
+    }
+}
