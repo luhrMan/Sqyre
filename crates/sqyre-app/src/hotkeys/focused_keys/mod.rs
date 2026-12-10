@@ -12,7 +12,8 @@ mod win;
 
 use crate::app::SqyreApp;
 use eframe::egui::{self, Key};
-use sqyre_ui::record::egui_keys::egui_key_name;
+use sqyre_domain::Key as SqKey;
+use sqyre_ui::record::egui_keys::egui_key;
 use std::collections::HashSet;
 use std::sync::Arc;
 
@@ -32,20 +33,20 @@ pub(crate) fn feed_focused_keyboard(app: &mut SqyreApp, ctx: &egui::Context) {
 /// Ctrl / Shift / Alt plus every named key egui reports down, and whether Esc
 /// was pressed this frame. Never maps egui's `command` (which is Ctrl off
 /// macOS) to Sqyre `cmd`; platforms add the logo key themselves.
-fn egui_pressed(i: &egui::InputState) -> (HashSet<&'static str>, bool) {
-    let mut pressed: HashSet<&'static str> = HashSet::new();
+fn egui_pressed(i: &egui::InputState) -> (HashSet<SqKey>, bool) {
+    let mut pressed: HashSet<SqKey> = HashSet::new();
     if i.modifiers.ctrl {
-        pressed.insert("ctrl");
+        pressed.insert(SqKey::Ctrl);
     }
     if i.modifiers.shift {
-        pressed.insert("shift");
+        pressed.insert(SqKey::Shift);
     }
     if i.modifiers.alt {
-        pressed.insert("alt");
+        pressed.insert(SqKey::Alt);
     }
     for key in &i.keys_down {
-        if let Some(name) = egui_key_name(*key) {
-            pressed.insert(name);
+        if let Some(k) = egui_key(*key) {
+            pressed.insert(k);
         }
     }
     (pressed, i.key_pressed(Key::Escape))
@@ -54,14 +55,14 @@ fn egui_pressed(i: &egui::InputState) -> (HashSet<&'static str>, bool) {
 /// While recording (a macro or a key/hotkey record dialog): update chord state
 /// without launching macros, and, if macro recording is armed, feed the
 /// recorder and let Esc end it.
-fn feed_record_mode(app: &mut SqyreApp, pressed: &HashSet<&'static str>) {
+fn feed_record_mode(app: &mut SqyreApp, pressed: &HashSet<SqKey>) {
     app.run_session.continue_wait.on_pressed_keys(pressed);
     app.run_session
         .macro_hotkeys
         .on_pressed_keys(pressed, &|_| {});
     if app.hotkey.macro_record_bridge.is_armed() {
         app.hotkey.macro_record_bridge.sync_pressed_keys(pressed);
-        if pressed.contains("esc") {
+        if pressed.contains(&SqKey::Esc) {
             let _ = app.hotkey.macro_record_bridge.on_escape();
         }
     }
@@ -69,7 +70,7 @@ fn feed_record_mode(app: &mut SqyreApp, pressed: &HashSet<&'static str>) {
 
 /// Not recording: drive continue-wait and macro hotkeys, then route Esc to the
 /// point/area grab, the failsafe, or Stop.
-fn feed_idle(app: &mut SqyreApp, pressed: &HashSet<&'static str>, esc_pressed: bool) {
+fn feed_idle(app: &mut SqyreApp, pressed: &HashSet<SqKey>, esc_pressed: bool) {
     app.run_session.continue_wait.on_pressed_keys(pressed);
 
     let pending = Arc::clone(&app.hotkey.pending_hotkey_macros);
@@ -83,8 +84,8 @@ fn feed_idle(app: &mut SqyreApp, pressed: &HashSet<&'static str>, esc_pressed: b
     if !esc_pressed || app.chord_record.is_open() {
         return;
     }
-    let ctrl = pressed.contains("ctrl");
-    let shift = pressed.contains("shift") || pressed.contains("rshift");
+    let ctrl = SqKey::Ctrl.held_in(pressed);
+    let shift = SqKey::Shift.held_in(pressed);
     if app.hotkey.screen_click.on_escape() {
         // Point/area recording takes Esc; don't also stop macros.
     } else if sqyre_hotkeys::failsafe_modifiers_held(pressed) {

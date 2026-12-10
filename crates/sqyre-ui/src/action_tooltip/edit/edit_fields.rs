@@ -112,7 +112,7 @@ pub(super) fn chord_hotkey_field(
     icon: &str,
     label: &str,
     help_text: &str,
-    chord: &mut Vec<String>,
+    chord: &mut Vec<sqyre_domain::Key>,
     record_enabled: bool,
     mut on_record: impl FnMut(),
 ) {
@@ -170,55 +170,6 @@ pub(super) fn chord_hotkey_field(
     }
     if clear_clicked {
         chord.clear();
-    }
-}
-
-/// Multiline one-per-line string list with an optional trailing control (e.g. record).
-pub(super) fn string_list_field_opts(
-    ui: &mut egui::Ui,
-    icon: &str,
-    label: &str,
-    values: &mut Vec<String>,
-    help_text: &str,
-    mut trailing: Option<&mut dyn FnMut(&mut egui::Ui)>,
-) {
-    let mut text = values.join("\n");
-    let reserve = if trailing.is_some() {
-        crate::widgets::icon_btn_side(ui) + 4.0
-    } else {
-        0.0
-    };
-    let mut edit = |ui: &mut egui::Ui| {
-        let width = (crate::widgets::fields::finite_room(ui) - reserve).max(24.0);
-        ui.add(
-            crate::widgets::TextEdit::multiline(&mut text)
-                .width(crate::widgets::TextWidth::Fixed(width))
-                .rows(3)
-                .tip(help_text),
-        )
-    };
-    let changed = if label.is_empty() {
-        edit(ui).changed()
-    } else if let Some(slot) = trailing.as_mut() {
-        crate::layout::pair_icon(
-            ui,
-            |ui| {
-                help::label(ui, icon, label);
-            },
-            edit,
-            |ui| slot(ui),
-        )
-        .inner
-        .changed()
-    } else {
-        pair_labeled(ui, icon, label, edit).inner.changed()
-    };
-    if changed {
-        *values = text
-            .lines()
-            .map(|l| l.trim().to_string())
-            .filter(|l| !l.is_empty())
-            .collect();
     }
 }
 
@@ -829,7 +780,7 @@ mod tests {
         use egui_kittest::kittest::Queryable;
 
         struct State {
-            chord: Vec<String>,
+            chord: Vec<sqyre_domain::Key>,
             recorded: bool,
         }
         let mut h = crate::widgets::test_util::harness_ui(
@@ -846,7 +797,7 @@ mod tests {
                 );
             },
             State {
-                chord: vec!["ctrl".into(), "a".into()],
+                chord: vec![sqyre_domain::Key::Ctrl, sqyre_domain::Key::A],
                 recorded: false,
             },
         );

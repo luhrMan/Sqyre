@@ -78,7 +78,7 @@ mod tests {
             initialize_directories().unwrap();
 
             let mut db = Database::default();
-            let mut m = Macro::new("Test", 10, vec!["ctrl".into()]);
+            let mut m = Macro::new("Test", 10, vec![sqyre_domain::Key::Ctrl]);
             m.root = root_loop(vec![Action {
                 id: sqyre_domain::ActionId::new(),
                 disabled: false,

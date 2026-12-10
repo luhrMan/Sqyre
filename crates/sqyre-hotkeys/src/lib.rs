@@ -10,11 +10,11 @@ mod popup_escape;
 mod screen_click;
 mod system_shortcuts;
 
-pub use continue_wait::vk_key_name;
+pub use continue_wait::vk_key;
 pub use continue_wait::{ContinueSource, ContinueWaitBridge};
 pub use macro_hotkeys::{
-    chord_all_pressed, chord_fully_released, format_hotkey, parse_hotkey, HotkeyTrigger,
-    MacroHotkeyBinding, MacroHotkeyBridge,
+    chord_all_pressed, chord_fully_released, format_hotkey, HotkeyTrigger, MacroHotkeyBinding,
+    MacroHotkeyBridge,
 };
 pub use macro_record::{MacroRecordBridge, MacroRecordEvent, RecordMouseButton};
 pub use pending::{chord_of, partition_pending, ChordGroup, ChordKey};
@@ -22,8 +22,8 @@ pub use pointer_buttons::{left_button_down, right_button_down};
 pub use popup_escape::{claim_popup_escape, take_popup_escape};
 pub use screen_click::ScreenClickBridge;
 pub use sqyre_domain::{
-    failsafe_modifiers_held, is_failsafe_chord, normalize_key_name, normalize_keys,
-    validate_continue_key, validate_not_failsafe, KeyError, FAILSAFE_KEYS, FAILSAFE_LABEL,
+    failsafe_modifiers_held, is_failsafe_chord, validate_continue_key, validate_not_failsafe,
+    KeyError, FAILSAFE_KEYS, FAILSAFE_LABEL,
 };
 pub use system_shortcuts::{
     open_system_shortcuts, system_shortcuts_configurable, system_shortcuts_status,

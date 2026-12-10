@@ -246,7 +246,7 @@ impl TooltipState {
     /// Returns true when the draft consumed it.
     pub fn apply_recorded_chord(
         &mut self,
-        recorded: Vec<String>,
+        recorded: Vec<sqyre_domain::Key>,
         target: crate::record::target::ChordRecordTarget,
     ) -> bool {
         let Self::Edit(edit) = self else {
@@ -535,7 +535,7 @@ mod tests {
     #[test]
     fn validate_failure_keeps_edit() {
         let child = Action::new(ActionKind::Key {
-            key: "a".into(),
+            key: sqyre_domain::Key::A,
             state: PressState::Down,
         });
         let id = child.id;
@@ -544,10 +544,7 @@ mod tests {
         let mut state = TooltipState::Hidden;
         state.open_edit(&live, egui::pos2(0.0, 0.0));
         if let TooltipState::Edit(edit) = &mut state {
-            edit.session.draft.value.kind = ActionKind::Key {
-                key: String::new(),
-                state: PressState::Down,
-            };
+            edit.session.draft.value.kind = ActionKind::continue_key_wait("", Vec::new(), false);
         }
         assert!(!state.try_save_validated(&mut root, None, |_| {}));
         assert!(matches!(
@@ -555,7 +552,7 @@ mod tests {
             TooltipState::Edit(edit) if edit.session.error.is_some()
         ));
         match &root.find_by_id(id).unwrap().kind {
-            ActionKind::Key { key, .. } => assert_eq!(key, "a"),
+            ActionKind::Key { key, .. } => assert_eq!(*key, sqyre_domain::Key::A),
             other => panic!("unexpected {other:?}"),
         }
     }
@@ -595,18 +592,18 @@ mod tests {
     #[test]
     fn apply_recorded_key_updates_key_draft() {
         let child = Action::new(ActionKind::Key {
-            key: String::new(),
+            key: sqyre_domain::Key::Ctrl,
             state: PressState::Down,
         });
         let mut state = TooltipState::Hidden;
         state.open_edit(&child, egui::pos2(0.0, 0.0));
         assert!(state.apply_recorded_chord(
-            vec!["f5".into()],
+            vec![sqyre_domain::Key::F5],
             crate::record::target::ChordRecordTarget::Key,
         ));
         match &state {
             TooltipState::Edit(edit) => match &edit.session.draft.value.kind {
-                ActionKind::Key { key, .. } => assert_eq!(key, "f5"),
+                ActionKind::Key { key, .. } => assert_eq!(*key, sqyre_domain::Key::F5),
                 other => panic!("unexpected {other:?}"),
             },
             other => panic!("expected Edit, got {other:?}"),
@@ -621,13 +618,13 @@ mod tests {
         let mut state = TooltipState::Hidden;
         state.open_edit(&child, egui::pos2(0.0, 0.0));
         assert!(state.apply_recorded_chord(
-            vec!["up".into()],
+            vec![sqyre_domain::Key::Up],
             ChordRecordTarget::NavSelect(NavChordSlot::Up),
         ));
         match &state {
             TooltipState::Edit(edit) => match &edit.session.draft.value.kind {
                 ActionKind::NavigateSelect(data) => {
-                    assert_eq!(data.chords.up, ["up".to_string()]);
+                    assert_eq!(data.chords.up, [sqyre_domain::Key::Up]);
                 }
                 other => panic!("unexpected {other:?}"),
             },
@@ -647,11 +644,13 @@ mod tests {
         });
         let mut state = TooltipState::Hidden;
         state.open_edit(&child, egui::pos2(0.0, 0.0));
-        assert!(state.apply_recorded_chord(vec!["f2".into()], ChordRecordTarget::Inferred));
+        assert!(
+            state.apply_recorded_chord(vec![sqyre_domain::Key::F2], ChordRecordTarget::Inferred)
+        );
         match &state {
             TooltipState::Edit(edit) => match &edit.session.draft.value.kind {
                 ActionKind::NavigateKey { chord, .. } => {
-                    assert_eq!(chord, &["f2".to_string()]);
+                    assert_eq!(chord, &[sqyre_domain::Key::F2]);
                 }
                 other => panic!("unexpected {other:?}"),
             },

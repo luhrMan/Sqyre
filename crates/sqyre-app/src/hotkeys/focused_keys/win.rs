@@ -29,10 +29,10 @@ pub(super) fn feed_focused_keyboard(app: &mut SqyreApp, ctx: &egui::Context) {
     // egui-winit drops the Win key; read it directly.
     let (lwin, rwin) = win_logo_down();
     if lwin {
-        pressed.insert("cmd");
+        pressed.insert(sqyre_domain::Key::Cmd);
     }
     if rwin {
-        pressed.insert("rcmd");
+        pressed.insert(sqyre_domain::Key::RCmd);
     }
 
     feed_idle(app, &pressed, esc_pressed);
@@ -62,14 +62,14 @@ const RECORD_VKS: &[u32] = &[
     0xBD, 0xBB, 0xDB, 0xDD, 0xBA, 0xDE, 0xC0, 0xDC, 0xE2, 0xBC, 0xBE, 0xBF, // OEM punct
 ];
 
-fn poll_async_pressed_keys() -> HashSet<&'static str> {
+fn poll_async_pressed_keys() -> HashSet<sqyre_domain::Key> {
     let mut pressed = HashSet::new();
     for &vk in RECORD_VKS {
         // SAFETY: GetAsyncKeyState is process-safe; high bit means currently down.
         if (unsafe { GetAsyncKeyState(vk as i32) }) < 0 {
             // Never extended: plain Enter; num_enter via extended hook only.
-            if let Some(name) = sqyre_hotkeys::vk_key_name(vk, false) {
-                pressed.insert(name);
+            if let Some(key) = sqyre_hotkeys::vk_key(vk, false) {
+                pressed.insert(key);
             }
         }
     }
@@ -77,10 +77,10 @@ fn poll_async_pressed_keys() -> HashSet<&'static str> {
     // plain enter mapping is enough for recording.
     let (lwin, rwin) = win_logo_down();
     if lwin {
-        pressed.insert("cmd");
+        pressed.insert(sqyre_domain::Key::Cmd);
     }
     if rwin {
-        pressed.insert("rcmd");
+        pressed.insert(sqyre_domain::Key::RCmd);
     }
     pressed
 }

@@ -627,15 +627,15 @@ mod highlight_ui_tests {
     #[test]
     fn press_pair_highlight_marks_opposite_same_key() {
         let down = Action::new(ActionKind::Key {
-            key: "ctrl".into(),
+            key: sqyre_domain::Key::Ctrl,
             state: PressState::Down,
         });
         let up = Action::new(ActionKind::Key {
-            key: "ctrl".into(),
+            key: sqyre_domain::Key::Ctrl,
             state: PressState::Up,
         });
         let other = Action::new(ActionKind::Key {
-            key: "alt".into(),
+            key: sqyre_domain::Key::Alt,
             state: PressState::Up,
         });
         assert_eq!(press_pair_highlight(&up, Some(&down)), RowHighlight::Owner);

@@ -1,10 +1,8 @@
 //! Per-macro chord register / match / fire.
 
-use crate::normalize_key_name;
 use parking_lot::Mutex;
-use std::borrow::Borrow;
+use sqyre_domain::Key;
 use std::collections::HashSet;
-use std::hash::Hash;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -69,12 +67,12 @@ impl From<String> for HotkeyTrigger {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MacroHotkeyBinding {
     pub macro_name: String,
-    pub chord: Vec<String>,
+    pub chord: Vec<Key>,
     pub trigger: HotkeyTrigger,
 }
 
 impl MacroHotkeyBinding {
-    pub fn new(macro_name: impl Into<String>, chord: Vec<String>, trigger: HotkeyTrigger) -> Self {
+    pub fn new(macro_name: impl Into<String>, chord: Vec<Key>, trigger: HotkeyTrigger) -> Self {
         Self {
             macro_name: macro_name.into(),
             chord: normalize_chord(&chord),
@@ -88,30 +86,12 @@ impl MacroHotkeyBinding {
 }
 
 /// Display `"ctrl + shift + a"`.
-pub fn format_hotkey(chord: &[String]) -> String {
-    chord.join(" + ")
+pub fn format_hotkey(chord: &[Key]) -> String {
+    sqyre_domain::join_keys(chord, " + ")
 }
 
-/// Parse `"ctrl + shift + a"` → `["ctrl","shift","a"]`.
-pub fn parse_hotkey(display: &str) -> Vec<String> {
-    let t = display.trim();
-    if t.is_empty() || t == "—" || t == "-" {
-        return Vec::new();
-    }
-    normalize_chord(
-        &t.split('+')
-            .map(|p| p.trim().to_string())
-            .filter(|p| !p.is_empty())
-            .collect::<Vec<_>>(),
-    )
-}
-
-fn normalize_chord(keys: &[String]) -> Vec<String> {
-    let mut out: Vec<String> = keys
-        .iter()
-        .map(|k| normalize_key_name(k))
-        .filter(|k| !k.is_empty())
-        .collect();
+fn normalize_chord(keys: &[Key]) -> Vec<Key> {
+    let mut out = keys.to_vec();
     // Stable order for display/compare; match does not require order.
     out.sort();
     out.dedup();
@@ -119,48 +99,20 @@ fn normalize_chord(keys: &[String]) -> Vec<String> {
     // Ctrl, so recorded chords often contain both `cmd` and `ctrl` for Ctrl-only
     // shortcuts. Drop the spurious `cmd` so focused and unfocused (evdev) agree.
     #[cfg(target_os = "linux")]
-    if out.iter().any(|k| k == "ctrl") && out.iter().any(|k| k == "cmd") {
-        out.retain(|k| k != "cmd");
+    if out.contains(&Key::Ctrl) && out.contains(&Key::Cmd) {
+        out.retain(|k| *k != Key::Cmd);
     }
     out
 }
 
-/// Whether every chord key (or a modifier alias) is currently held.
-///
-/// Generic over the pressed-set element so callers can use `&'static str`
-/// (hook threads) or `String` (UI snapshots) without extra allocation.
-pub fn chord_all_pressed<S>(pressed: &HashSet<S>, chord: &[String]) -> bool
-where
-    S: Borrow<str> + Hash + Eq,
-{
-    !chord.is_empty() && chord.iter().all(|k| key_or_alias_pressed(pressed, k))
+/// Whether every chord key is held (a modifier on either side counts).
+pub fn chord_all_pressed(pressed: &HashSet<Key>, chord: &[Key]) -> bool {
+    !chord.is_empty() && chord.iter().all(|k| k.held_in(pressed))
 }
 
-/// Whether no chord key (or alias) remains held.
-pub fn chord_fully_released<S>(pressed: &HashSet<S>, chord: &[String]) -> bool
-where
-    S: Borrow<str> + Hash + Eq,
-{
-    chord.iter().all(|k| !key_or_alias_pressed(pressed, k))
-}
-
-fn key_or_alias_pressed<S>(pressed: &HashSet<S>, key: &str) -> bool
-where
-    S: Borrow<str> + Hash + Eq,
-{
-    if pressed.contains(key) {
-        return true;
-    }
-    match key {
-        "shift" => pressed.contains("rshift"),
-        "rshift" => pressed.contains("shift"),
-        "alt" => pressed.contains("ralt"),
-        "ralt" => pressed.contains("alt"),
-        "cmd" => pressed.contains("rcmd") || pressed.contains("super"),
-        "rcmd" => pressed.contains("cmd") || pressed.contains("super"),
-        "super" => pressed.contains("cmd") || pressed.contains("rcmd"),
-        _ => false,
-    }
+/// Whether no chord key (on either side, for a modifier) remains held.
+pub fn chord_fully_released(pressed: &HashSet<Key>, chord: &[Key]) -> bool {
+    chord.iter().all(|k| !k.held_in(pressed))
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -187,7 +139,7 @@ pub(crate) enum ShortcutEdge {
 struct Inner {
     bindings: Mutex<Vec<BindingRuntime>>,
     suspend_count: Mutex<u32>,
-    pressed: Mutex<HashSet<&'static str>>,
+    pressed: Mutex<HashSet<Key>>,
     /// Macros whose chords the desktop delivers (GlobalShortcuts portal); key
     /// matching skips them so they do not fire twice.
     system_owned: Mutex<HashSet<String>>,
@@ -301,21 +253,15 @@ impl MacroHotkeyBridge {
         }
     }
 
-    /// Snapshot of currently pressed key names (for record UI).
-    pub fn pressed_keys(&self) -> Vec<String> {
-        let mut v: Vec<String> = self
-            .inner
-            .pressed
-            .lock()
-            .iter()
-            .map(|s| s.to_string())
-            .collect();
+    /// Snapshot of currently pressed keys, in [`Key`] order (for record UI).
+    pub fn pressed_keys(&self) -> Vec<Key> {
+        let mut v: Vec<Key> = self.inner.pressed.lock().iter().copied().collect();
         v.sort();
         v
     }
 
     /// Hotkey thread: mirror pressed set + evaluate chords.
-    pub fn on_pressed_keys(&self, pressed: &HashSet<&'static str>, on_fire: &dyn Fn(String)) {
+    pub fn on_pressed_keys(&self, pressed: &HashSet<Key>, on_fire: &dyn Fn(String)) {
         // Reuse the existing HashSet allocation; match against the caller's set.
         self.inner.pressed.lock().clone_from(pressed);
         if *self.inner.suspend_count.lock() > 0 {
@@ -367,7 +313,7 @@ impl MacroHotkeyBridge {
     }
 
     /// Block until `chord` is fully released (used after recording).
-    pub fn wait_until_released(&self, chord: &[String], poll: Duration) {
+    pub fn wait_until_released(&self, chord: &[Key], poll: Duration) {
         let chord = normalize_chord(chord);
         if chord.is_empty() {
             return;
@@ -396,21 +342,28 @@ mod tests {
     use std::sync::atomic::{AtomicUsize, Ordering};
 
     #[test]
-    fn parse_and_format_roundtrip() {
-        let keys = parse_hotkey("ctrl + shift + a");
-        assert_eq!(keys, vec!["a".to_string(), "ctrl".into(), "shift".into()]);
-        assert_eq!(format_hotkey(&keys), "a + ctrl + shift");
-        assert!(parse_hotkey("—").is_empty());
-        assert!(parse_hotkey("").is_empty());
+    fn binding_sorts_and_formats_its_chord() {
+        let b = MacroHotkeyBinding::new(
+            "m",
+            vec![Key::Shift, Key::Ctrl, Key::A, Key::Ctrl],
+            HotkeyTrigger::Press,
+        );
+        assert_eq!(b.chord, vec![Key::Ctrl, Key::Shift, Key::A]);
+        assert_eq!(format_hotkey(&b.chord), "ctrl + shift + a");
+        assert_eq!(format_hotkey(&[]), "");
     }
 
     #[test]
     fn linux_strips_spurious_cmd_when_ctrl_present() {
-        let keys = parse_hotkey("cmd + ctrl + 2");
+        let b = MacroHotkeyBinding::new(
+            "m",
+            vec![Key::Cmd, Key::Ctrl, Key::D2],
+            HotkeyTrigger::Press,
+        );
         #[cfg(target_os = "linux")]
-        assert_eq!(keys, vec!["2".to_string(), "ctrl".into()]);
+        assert_eq!(b.chord, vec![Key::Ctrl, Key::D2]);
         #[cfg(not(target_os = "linux"))]
-        assert_eq!(keys, vec!["2".to_string(), "cmd".into(), "ctrl".into()]);
+        assert_eq!(b.chord, vec![Key::Ctrl, Key::Cmd, Key::D2]);
     }
 
     #[test]
@@ -429,7 +382,7 @@ mod tests {
         let bridge = MacroHotkeyBridge::new();
         bridge.set_bindings(vec![MacroHotkeyBinding::new(
             "M",
-            vec!["ctrl".into(), "a".into()],
+            vec![sqyre_domain::Key::Ctrl, sqyre_domain::Key::A],
             HotkeyTrigger::Press,
         )]);
         let fires = AtomicUsize::new(0);
@@ -438,15 +391,15 @@ mod tests {
         };
 
         let mut pressed = HashSet::new();
-        pressed.insert("ctrl");
-        pressed.insert("a");
+        pressed.insert(sqyre_domain::Key::Ctrl);
+        pressed.insert(sqyre_domain::Key::A);
         bridge.on_pressed_keys(&pressed, &fire);
         bridge.on_pressed_keys(&pressed, &fire); // repeat / latch
         assert_eq!(fires.load(Ordering::SeqCst), 1);
 
-        pressed.remove("a");
+        pressed.remove(&sqyre_domain::Key::A);
         bridge.on_pressed_keys(&pressed, &fire);
-        pressed.insert("a");
+        pressed.insert(sqyre_domain::Key::A);
         bridge.on_pressed_keys(&pressed, &fire);
         assert_eq!(fires.load(Ordering::SeqCst), 2);
     }
@@ -456,7 +409,7 @@ mod tests {
         let bridge = MacroHotkeyBridge::new();
         bridge.set_bindings(vec![MacroHotkeyBinding::new(
             "M",
-            vec!["ctrl".into(), "b".into()],
+            vec![sqyre_domain::Key::Ctrl, sqyre_domain::Key::B],
             HotkeyTrigger::Release,
         )]);
         let fires = AtomicUsize::new(0);
@@ -466,16 +419,16 @@ mod tests {
         };
 
         let mut pressed = HashSet::new();
-        pressed.insert("ctrl");
-        pressed.insert("b");
+        pressed.insert(sqyre_domain::Key::Ctrl);
+        pressed.insert(sqyre_domain::Key::B);
         bridge.on_pressed_keys(&pressed, &fire);
         assert_eq!(fires.load(Ordering::SeqCst), 0);
 
-        pressed.remove("b");
+        pressed.remove(&sqyre_domain::Key::B);
         bridge.on_pressed_keys(&pressed, &fire);
         assert_eq!(fires.load(Ordering::SeqCst), 0);
 
-        pressed.remove("ctrl");
+        pressed.remove(&sqyre_domain::Key::Ctrl);
         bridge.on_pressed_keys(&pressed, &fire);
         assert_eq!(fires.load(Ordering::SeqCst), 1);
     }
@@ -485,7 +438,7 @@ mod tests {
         let bridge = MacroHotkeyBridge::new();
         bridge.set_bindings(vec![MacroHotkeyBinding::new(
             "M",
-            vec!["f9".into()],
+            vec![sqyre_domain::Key::F9],
             HotkeyTrigger::Press,
         )]);
         let fires = AtomicUsize::new(0);
@@ -494,13 +447,13 @@ mod tests {
         };
         bridge.suspend();
         let mut pressed = HashSet::new();
-        pressed.insert("f9");
+        pressed.insert(sqyre_domain::Key::F9);
         bridge.on_pressed_keys(&pressed, &fire);
         assert_eq!(fires.load(Ordering::SeqCst), 0);
         bridge.resume();
         pressed.clear();
         bridge.on_pressed_keys(&pressed, &fire);
-        pressed.insert("f9");
+        pressed.insert(sqyre_domain::Key::F9);
         bridge.on_pressed_keys(&pressed, &fire);
         assert_eq!(fires.load(Ordering::SeqCst), 1);
     }
@@ -510,14 +463,14 @@ mod tests {
     fn system_owned_chords_fire_only_from_portal() {
         let bridge = MacroHotkeyBridge::new();
         bridge.set_bindings(vec![
-            MacroHotkeyBinding::new("P", vec!["f8".into()], HotkeyTrigger::Press),
-            MacroHotkeyBinding::new("R", vec!["f9".into()], HotkeyTrigger::Release),
+            MacroHotkeyBinding::new("P", vec![sqyre_domain::Key::F8], HotkeyTrigger::Press),
+            MacroHotkeyBinding::new("R", vec![sqyre_domain::Key::F9], HotkeyTrigger::Release),
         ]);
         bridge.set_system_owned(["P".to_string(), "R".to_string()].into());
         let fired = Mutex::new(Vec::new());
         let fire = |name: String| fired.lock().push(name);
 
-        let pressed: HashSet<&'static str> = ["f8", "f9"].into();
+        let pressed: HashSet<Key> = [Key::F8, Key::F9].into();
         bridge.on_pressed_keys(&pressed, &fire);
         assert!(fired.lock().is_empty());
 
@@ -535,20 +488,26 @@ mod tests {
     #[test]
     fn shift_alias_matches_rshift() {
         let mut pressed = HashSet::new();
-        pressed.insert("rshift");
-        pressed.insert("a");
-        assert!(chord_all_pressed(&pressed, &["shift".into(), "a".into()]));
+        pressed.insert(sqyre_domain::Key::RShift);
+        pressed.insert(sqyre_domain::Key::A);
+        assert!(chord_all_pressed(
+            &pressed,
+            &[sqyre_domain::Key::Shift, sqyre_domain::Key::A]
+        ));
     }
 
     #[test]
     fn backspace_and_delete_are_distinct() {
         let mut pressed = HashSet::new();
-        pressed.insert("backspace");
-        assert!(chord_all_pressed(&pressed, &["backspace".into()]));
-        assert!(!chord_all_pressed(&pressed, &["delete".into()]));
+        pressed.insert(sqyre_domain::Key::Backspace);
+        assert!(chord_all_pressed(&pressed, &[sqyre_domain::Key::Backspace]));
+        assert!(!chord_all_pressed(&pressed, &[sqyre_domain::Key::Delete]));
         pressed.clear();
-        pressed.insert("delete");
-        assert!(chord_all_pressed(&pressed, &["delete".into()]));
-        assert!(!chord_all_pressed(&pressed, &["backspace".into()]));
+        pressed.insert(sqyre_domain::Key::Delete);
+        assert!(chord_all_pressed(&pressed, &[sqyre_domain::Key::Delete]));
+        assert!(!chord_all_pressed(
+            &pressed,
+            &[sqyre_domain::Key::Backspace]
+        ));
     }
 }

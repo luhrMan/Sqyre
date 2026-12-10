@@ -19,7 +19,7 @@ impl ActionKind {
                 let chord_s = if chord.is_empty() {
                     "…".to_string()
                 } else {
-                    chord.join("+")
+                    crate::join_keys(chord, "+")
                 };
                 if name.trim().is_empty() {
                     format!("{label} [{chord_s}]")
@@ -120,7 +120,7 @@ mod tests {
     fn display_name_navigate_key_variants() {
         let named = ActionKind::NavigateKey {
             name: "Inspect".into(),
-            chord: vec!["ctrl".into(), "i".into()],
+            chord: vec![crate::Key::Ctrl, crate::Key::I],
             exit: false,
             subactions: Vec::new(),
         };
@@ -128,7 +128,7 @@ mod tests {
 
         let unnamed = ActionKind::NavigateKey {
             name: String::new(),
-            chord: vec!["f9".into()],
+            chord: vec![crate::Key::F9],
             exit: false,
             subactions: Vec::new(),
         };

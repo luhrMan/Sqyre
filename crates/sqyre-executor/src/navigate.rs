@@ -6,7 +6,7 @@ use crate::error::{ExecError, FlowSignal, Result};
 use crate::resolve::{resolve_int, resolve_text};
 use sqyre_domain::{
     Action, ActionId, ActionKind, AtlasLayout, AtlasMemberFault, AtlasMemberId,
-    AtlasMemberResolveError, AtlasPos, CoordKind, CoordinateRef, Macro, NavDir, NavInputs,
+    AtlasMemberResolveError, AtlasPos, CoordKind, CoordinateRef, Key, Macro, NavDir, NavInputs,
     NavOptions, NavOutputs, NavPressMode, NavSelectAction, NavSelectDevice, NavigateSelectData,
     ScalarValue, PROGRAM_DELIMITER,
 };
@@ -23,13 +23,13 @@ enum NavTarget {
 }
 
 struct NavBinding {
-    keys: Vec<String>,
+    keys: Vec<Key>,
     hold: bool,
     target: NavTarget,
 }
 
-fn push_binding(out: &mut Vec<NavBinding>, keys: &[String], hold: bool, target: NavTarget) {
-    if keys.iter().any(|k| !k.trim().is_empty()) {
+fn push_binding(out: &mut Vec<NavBinding>, keys: &[Key], hold: bool, target: NavTarget) {
+    if !keys.is_empty() {
         out.push(NavBinding {
             keys: keys.to_vec(),
             hold,
@@ -172,7 +172,7 @@ pub(crate) fn execute_navigate_select(
             "navigate select: no chords configured (nav, select, back, or Nav Key children)".into(),
         ));
     }
-    let chords: Vec<Vec<String>> = bindings.iter().map(|b| b.keys.clone()).collect();
+    let chords: Vec<Vec<Key>> = bindings.iter().map(|b| b.keys.clone()).collect();
     let hold_mask: Vec<bool> = bindings.iter().map(|b| b.hold).collect();
 
     let dummy = AtomicBool::new(false);
@@ -576,12 +576,11 @@ fn perform_select(
             }
         }
         NavSelectDevice::Keyboard => {
-            let k = select.key.trim();
-            if k.is_empty() {
+            let Some(k) = select.key else {
                 return Err(ExecError::Message(
                     "navigate select: select key not set".into(),
                 ));
-            }
+            };
             match select.press_mode {
                 NavPressMode::Down | NavPressMode::Hold => exec.input_key_down(k)?,
                 NavPressMode::Up => exec.input_key_up(k)?,

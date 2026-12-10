@@ -418,7 +418,11 @@ mod tests {
     #[test]
     fn hotkey_popup_keeps_footer_chip_hugged() {
         let mut app = crate::app::SqyreApp::for_tests();
-        app.workspace.macros[0].hotkey = vec!["ctrl".into(), "shift".into(), "f1".into()];
+        app.workspace.macros[0].hotkey = vec![
+            sqyre_domain::Key::Ctrl,
+            sqyre_domain::Key::Shift,
+            sqyre_domain::Key::F1,
+        ];
         let ctx = eframe::egui::Context::default();
         sqyre_ui::theme::install_fonts(&ctx, Default::default());
         sqyre_ui::theme::apply(&ctx);

@@ -341,7 +341,7 @@ impl SqyreApp {
 
     pub(crate) fn apply_hotkey_to_selected(
         &mut self,
-        chord: Vec<String>,
+        chord: Vec<sqyre_domain::Key>,
         trigger: Option<HotkeyTrigger>,
     ) {
         let Some(idx) = self.workspace.selected_macro_index() else {

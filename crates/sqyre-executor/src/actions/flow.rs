@@ -6,11 +6,11 @@ use crate::error::{ExecError, FlowSignal, Result};
 use crate::path_confine::resolve_under_dir;
 use crate::resolve::{eval_clauses, resolve_coord_ref, resolve_int, resolve_text};
 use sqyre_domain::{
-    grid_cell_rect, Action, ActionId, ConditionClause, CoordinateRef, ListColumn, Macro, MatchMode,
-    ScalarValue, FOREACH_CELL_BUILTIN_BOTTOM, FOREACH_CELL_BUILTIN_COL, FOREACH_CELL_BUILTIN_COUNT,
-    FOREACH_CELL_BUILTIN_LEFT, FOREACH_CELL_BUILTIN_RIGHT, FOREACH_CELL_BUILTIN_ROW,
-    FOREACH_CELL_BUILTIN_TOP, FOREACH_CELL_BUILTIN_X, FOREACH_CELL_BUILTIN_Y,
-    FOREACH_ROW_BUILTIN_ROW, FOREACH_ROW_BUILTIN_ROW_COUNT,
+    grid_cell_rect, Action, ActionId, ConditionClause, CoordinateRef, Key, ListColumn, Macro,
+    MatchMode, ScalarValue, FOREACH_CELL_BUILTIN_BOTTOM, FOREACH_CELL_BUILTIN_COL,
+    FOREACH_CELL_BUILTIN_COUNT, FOREACH_CELL_BUILTIN_LEFT, FOREACH_CELL_BUILTIN_RIGHT,
+    FOREACH_CELL_BUILTIN_ROW, FOREACH_CELL_BUILTIN_TOP, FOREACH_CELL_BUILTIN_X,
+    FOREACH_CELL_BUILTIN_Y, FOREACH_ROW_BUILTIN_ROW, FOREACH_ROW_BUILTIN_ROW_COUNT,
 };
 use sqyre_ports::{highlight_clear, highlight_fill};
 use std::fs;
@@ -332,18 +332,19 @@ pub(crate) fn execute_continue_key_wait(
     exec: &mut Executor<'_>,
     action_id: ActionId,
     message: &str,
-    continue_key: &[String],
+    continue_key: &[Key],
     pass_through: bool,
     macro_: &Macro,
 ) -> Result<()> {
-    let keys = sqyre_hotkeys::validate_continue_key(continue_key)
+    sqyre_hotkeys::validate_continue_key(continue_key)
         .map_err(|e| ExecError::Message(e.to_string()))?;
+    let keys = continue_key;
 
     let msg = match resolve_text(message, macro_) {
         Ok(s) => s,
         Err(_) => message.to_string(),
     };
-    let key_label = format_continue_key(&keys);
+    let key_label = sqyre_hotkeys::format_hotkey(keys);
     if msg.is_empty() {
         exec.log(action_id, format!("Wait: waiting for {key_label}"));
     } else {
@@ -359,7 +360,7 @@ pub(crate) fn execute_continue_key_wait(
 
     let dummy = AtomicBool::new(false);
     let stop = exec.deps.stop_flag.unwrap_or(&dummy);
-    match waiter.wait_for_continue(&keys, pass_through, stop) {
+    match waiter.wait_for_continue(keys, pass_through, stop) {
         Ok(()) => {
             if stop.load(Ordering::SeqCst) {
                 return Err(FlowSignal::Stopped.into());
@@ -370,10 +371,6 @@ pub(crate) fn execute_continue_key_wait(
         Err(PortError::Stopped) => Err(FlowSignal::Stopped.into()),
         Err(e) => Err(e.into()),
     }
-}
-
-fn format_continue_key(keys: &[String]) -> String {
-    keys.join(" + ")
 }
 
 fn row_bound_is_set(v: &ScalarValue) -> bool {

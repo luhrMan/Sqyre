@@ -3,7 +3,7 @@
 use super::{RecordThresholds, TempPoint};
 
 use sqyre_domain::{
-    Action, ActionKind, CoordinateRef, Macro, MouseButton, PressState, ScalarValue,
+    Action, ActionKind, CoordinateRef, Key, Macro, MouseButton, PressState, ScalarValue,
     GENERAL_PROGRAM, PROGRAM_DELIMITER, TEMPORARY_PROGRAM,
 };
 use sqyre_hotkeys::{MacroRecordEvent, RecordMouseButton};
@@ -132,7 +132,7 @@ pub(super) fn events_to_actions(
     let mut used_names = existing_point_names(catalog);
     let mut last_t = started;
     let mut last_move: Option<(i32, i32)> = None;
-    let mut pending_key: Option<(String, Instant)> = None;
+    let mut pending_key: Option<(Key, Instant)> = None;
     let mut pending_btn: Option<(RecordMouseButton, Instant)> = None;
 
     let flush_wait = |actions: &mut Vec<Action>, last_t: &mut Instant, at: Instant| {
@@ -242,40 +242,40 @@ pub(super) fn events_to_actions(
                     last_t = *at;
                 }
             }
-            MacroRecordEvent::Key { name, pressed, at } => {
+            MacroRecordEvent::Key { key, pressed, at } => {
                 if *pressed {
                     if let Some((prev, _)) = pending_key.as_ref() {
-                        if prev == name {
+                        if prev == key {
                             // Duplicate down (OS auto-repeat / dual sync) — keep hold.
                             continue;
                         }
                         let (prev, prev_at) = pending_key.take().expect("pending");
                         flush_wait(&mut actions, &mut last_t, prev_at);
-                        actions.push(key_action(&prev, PressState::Down));
+                        actions.push(key_action(prev, PressState::Down));
                         last_t = prev_at;
                     }
-                    pending_key = Some((name.clone(), *at));
+                    pending_key = Some((*key, *at));
                 } else if let Some((prev, prev_at)) = pending_key.take() {
-                    if prev == *name {
+                    if prev == *key {
                         let held = at.duration_since(prev_at).as_millis();
                         flush_wait(&mut actions, &mut last_t, prev_at);
                         if held <= t.tap_max_ms.max(0) as u128 {
-                            actions.push(key_action(name, PressState::Tap));
+                            actions.push(key_action(*key, PressState::Tap));
                         } else {
-                            actions.push(key_action(name, PressState::Down));
-                            actions.push(key_action(name, PressState::Up));
+                            actions.push(key_action(*key, PressState::Down));
+                            actions.push(key_action(*key, PressState::Up));
                         }
                         last_t = *at;
                     } else {
                         flush_wait(&mut actions, &mut last_t, prev_at);
-                        actions.push(key_action(&prev, PressState::Down));
+                        actions.push(key_action(prev, PressState::Down));
                         flush_wait(&mut actions, &mut last_t, *at);
-                        actions.push(key_action(name, PressState::Up));
+                        actions.push(key_action(*key, PressState::Up));
                         last_t = *at;
                     }
                 } else {
                     flush_wait(&mut actions, &mut last_t, *at);
-                    actions.push(key_action(name, PressState::Up));
+                    actions.push(key_action(*key, PressState::Up));
                     last_t = *at;
                 }
             }
@@ -288,7 +288,7 @@ pub(super) fn events_to_actions(
     }
     if let Some((key, at)) = pending_key.take() {
         flush_wait(&mut actions, &mut last_t, at);
-        actions.push(key_action(&key, PressState::Down));
+        actions.push(key_action(key, PressState::Down));
     }
 
     (actions, points)
@@ -314,15 +314,13 @@ pub(super) fn compress_events(events: &[MacroRecordEvent]) -> Vec<MacroRecordEve
                 });
             }
             MacroRecordEvent::Key {
-                name,
-                pressed: true,
-                ..
+                key, pressed: true, ..
             } => {
                 // Drop OS auto-repeat downs while this key is still held.
                 let already_down = out.iter().rev().find_map(|e| match e {
                     MacroRecordEvent::Key {
-                        name: n, pressed, ..
-                    } if n == name => Some(*pressed),
+                        key: k, pressed, ..
+                    } if k == key => Some(*pressed),
                     _ => None,
                 }) == Some(true);
                 if already_down {
@@ -430,11 +428,8 @@ pub(super) fn click_action(button: RecordMouseButton, state: PressState) -> Acti
     })
 }
 
-pub(super) fn key_action(key: &str, state: PressState) -> Action {
-    Action::new(ActionKind::Key {
-        key: key.to_string(),
-        state,
-    })
+pub(super) fn key_action(key: Key, state: PressState) -> Action {
+    Action::new(ActionKind::Key { key, state })
 }
 
 /// Move points that would be created from the live event stream (same distance

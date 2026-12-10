@@ -1,11 +1,10 @@
 //! Action-type icons: the font glyph per action, and vector icons for types
 //! with no fitting glyph.
 
-use crate::vars::looks_like_var_ref;
 use egui::{
     pos2, vec2, Color32, FontFamily, FontId, Painter, Pos2, Rect, Shape, Stroke, StrokeKind,
 };
-use sqyre_domain::{Action, ActionKind, ActionType, LoopJumpMode, MouseButton, PressState};
+use sqyre_domain::{Action, ActionKind, ActionType, Key, LoopJumpMode, MouseButton, PressState};
 
 pub(crate) fn action_icon_glyph(action: &Action) -> &'static str {
     match &action.kind {
@@ -108,7 +107,7 @@ impl VectorIcon {
         match &action.kind {
             ActionKind::Click { button, .. } => Some(Self::Mouse(*button)),
             ActionKind::Key { key, state } => Some(Self::Key {
-                label: key_label(key),
+                label: key_label(*key),
                 pressed: !matches!(state, PressState::Up),
             }),
             _ => Self::for_type(action.action_type()),
@@ -128,49 +127,38 @@ impl VectorIcon {
 }
 
 /// Short keycap label for a key name.
-fn key_label(key: &str) -> String {
-    let key = key.trim();
-    if looks_like_var_ref(key) {
-        return "$".into();
-    }
-    let lower = key.to_ascii_lowercase();
-    let named = match lower.as_str() {
-        "ctrl" | "control" | "rctrl" | "rcontrol" => Some("Ctrl"),
-        "shift" | "rshift" => Some("Shift"),
-        "alt" | "ralt" => Some("Alt"),
-        "cmd" | "rcmd" | "command" | "super" | "meta" | "win" | "windows" => Some("Super"),
-        "pagedown" | "page_down" => Some("PgDn"),
-        "pageup" | "page_up" => Some("PgUp"),
-        "backspace" => Some("Bksp"),
-        "delete" | "del" => Some("Del"),
-        "escape" | "esc" => Some("Esc"),
-        "enter" | "return" => Some("Enter"),
-        "space" | "spacebar" => Some("Spc"),
-        "tab" => Some("Tab"),
-        "insert" => Some("Ins"),
-        "capslock" => Some("Caps"),
-        "minus" => Some("-"),
-        "equal" => Some("="),
-        "up" => Some("↑"),
-        "down" => Some("↓"),
-        "left" => Some("←"),
-        "right" => Some("→"),
-        _ => None,
+fn key_label(key: Key) -> String {
+    let named = match key {
+        Key::Ctrl | Key::RCtrl => "Ctrl",
+        Key::Shift | Key::RShift => "Shift",
+        Key::Alt | Key::RAlt => "Alt",
+        Key::Cmd | Key::RCmd => "Super",
+        Key::PageDown => "PgDn",
+        Key::PageUp => "PgUp",
+        Key::Backspace => "Bksp",
+        Key::Delete => "Del",
+        Key::Esc => "Esc",
+        Key::Enter => "Enter",
+        Key::Space => "Spc",
+        Key::Tab => "Tab",
+        Key::Insert => "Ins",
+        Key::CapsLock => "Caps",
+        Key::Minus => "-",
+        Key::Equal => "=",
+        Key::Up => "↑",
+        Key::Down => "↓",
+        Key::Left => "←",
+        Key::Right => "→",
+        _ => {
+            let name = key.as_str();
+            let mut chars = name.chars();
+            return match chars.next() {
+                Some(first) => first.to_uppercase().chain(chars.take(3)).collect(),
+                None => "?".into(),
+            };
+        }
     };
-    if let Some(named) = named {
-        return named.into();
-    }
-    if let Some(n) = lower
-        .strip_prefix('f')
-        .filter(|n| !n.is_empty() && n.chars().all(|c| c.is_ascii_digit()))
-    {
-        return format!("F{n}");
-    }
-    let mut chars = lower.chars();
-    match chars.next() {
-        None => "?".into(),
-        Some(first) => first.to_uppercase().chain(chars.take(3)).collect(),
-    }
+    named.into()
 }
 
 /// Picture frame (mountain + sun) with a magnifying glass over its bottom-right corner.
@@ -352,11 +340,8 @@ mod tests {
     use super::*;
     use egui;
 
-    fn key(key: &str, state: PressState) -> Action {
-        Action::new(ActionKind::Key {
-            key: key.into(),
-            state,
-        })
+    fn key(key: Key, state: PressState) -> Action {
+        Action::new(ActionKind::Key { key, state })
     }
 
     #[test]
@@ -435,7 +420,7 @@ mod tests {
 
     #[test]
     fn key_icon_fills_unless_released() {
-        let icon = |state| VectorIcon::for_action(&key("a", state));
+        let icon = |state| VectorIcon::for_action(&key(Key::A, state));
         let cap = |pressed| {
             Some(VectorIcon::Key {
                 label: "A".into(),
@@ -458,21 +443,19 @@ mod tests {
     #[test]
     fn key_labels_are_short() {
         for (key, want) in [
-            ("a", "A"),
-            (" Control ", "Ctrl"),
-            ("shift", "Shift"),
-            ("PageDown", "PgDn"),
-            ("backspace", "Bksp"),
-            ("escape", "Esc"),
-            ("return", "Enter"),
-            ("space", "Spc"),
-            ("up", "↑"),
-            ("right", "→"),
-            ("F12", "F12"),
-            ("{hotkey}", "$"),
-            ("home", "Home"),
-            ("numpad5", "Nump"),
-            ("", "?"),
+            (Key::A, "A"),
+            (Key::Ctrl, "Ctrl"),
+            (Key::RShift, "Shift"),
+            (Key::PageDown, "PgDn"),
+            (Key::Backspace, "Bksp"),
+            (Key::Esc, "Esc"),
+            (Key::Enter, "Enter"),
+            (Key::Space, "Spc"),
+            (Key::Up, "↑"),
+            (Key::Right, "→"),
+            (Key::F12, "F12"),
+            (Key::Home, "Home"),
+            (Key::Num5, "Num5"),
         ] {
             assert_eq!(key_label(key), want, "{key:?}");
         }

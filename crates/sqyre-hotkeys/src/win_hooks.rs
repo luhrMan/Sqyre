@@ -11,13 +11,14 @@
 //! higher integrity than Sqyre (e.g. a game run as Administrator) — match
 //! elevation; extra poll/hotkey/raw-input sinks cannot bypass that.
 
-use crate::continue_wait::{vk_key_name, ContinueWaitBridge};
+use crate::continue_wait::{vk_key, ContinueWaitBridge};
 use crate::error::HotkeyError;
 use crate::macro_hotkeys::MacroHotkeyBridge;
 use crate::macro_record::{MacroRecordBridge, RecordMouseButton};
 use crate::screen_click::ScreenClickBridge;
 use crate::service::{HotkeyCallbacks, HotkeyService};
 use parking_lot::Mutex;
+use sqyre_domain::Key;
 use std::collections::HashSet;
 use std::sync::atomic::{AtomicBool, AtomicIsize, AtomicU32, Ordering};
 use std::sync::mpsc;
@@ -40,7 +41,7 @@ struct HookCtx {
     screen_click: ScreenClickBridge,
     macro_record: MacroRecordBridge,
     macro_hotkeys: MacroHotkeyBridge,
-    pressed: HashSet<&'static str>,
+    pressed: HashSet<Key>,
 }
 
 static CTX: Mutex<Option<HookCtx>> = Mutex::new(None);
@@ -244,7 +245,7 @@ fn handle_keyboard(wparam: WPARAM, lparam: LPARAM) {
         return;
     }
     let extended = kb.flags.contains(LLKHF_EXTENDED);
-    let Some(name) = vk_key_name(kb.vkCode, extended) else {
+    let Some(key) = vk_key(kb.vkCode, extended) else {
         return;
     };
     let is_press = matches!(msg, WM_KEYDOWN | WM_SYSKEYDOWN);
@@ -262,7 +263,7 @@ fn handle_keyboard(wparam: WPARAM, lparam: LPARAM) {
     }
 
     struct KeyUpdate {
-        pressed: HashSet<&'static str>,
+        pressed: HashSet<Key>,
         continue_wait: ContinueWaitBridge,
         macro_hotkeys: MacroHotkeyBridge,
         on_fire: Arc<dyn Fn(String) + Send + Sync>,
@@ -280,18 +281,19 @@ fn handle_keyboard(wparam: WPARAM, lparam: LPARAM) {
         }
 
         if is_press {
-            ctx.pressed.insert(name);
+            ctx.pressed.insert(key);
         } else {
-            ctx.pressed.remove(name);
+            ctx.pressed.remove(&key);
         }
 
         let mut esc = EscAction::None;
         if is_press {
-            let ctrl = ctx.pressed.contains("ctrl");
-            let shift = ctx.pressed.contains("shift") || ctx.pressed.contains("rshift");
+            let ctrl = Key::Ctrl.held_in(&ctx.pressed);
+            let shift = Key::Shift.held_in(&ctx.pressed);
             let panic_key = ctx.callbacks.panic_key.read().clone();
-            let is_panic = !panic_key.is_empty() && !ctrl && !shift && name == panic_key.as_str();
-            if name == "esc" {
+            let is_panic =
+                !panic_key.is_empty() && !ctrl && !shift && key.as_str() == panic_key.as_str();
+            if key == Key::Esc {
                 if ctx.macro_record.on_escape() {
                     // Macro recording takes Esc.
                 } else if ctx.screen_click.on_escape() {
@@ -333,8 +335,7 @@ fn handle_keyboard(wparam: WPARAM, lparam: LPARAM) {
         .macro_hotkeys
         .on_pressed_keys(&update.pressed, &*update.on_fire);
     if let Some(rec) = update.macro_record.as_ref() {
-        let keys: HashSet<&str> = update.pressed.iter().copied().collect();
-        rec.sync_pressed_keys(&keys);
+        rec.sync_pressed_keys(&update.pressed);
     }
 }
 
@@ -402,7 +403,9 @@ fn handle_mouse(wparam: WPARAM, lparam: LPARAM) {
 
 #[cfg(test)]
 mod tests {
-    use crate::continue_wait::vk_key_name;
+    fn vk_key_name(vk: u32, extended: bool) -> Option<&'static str> {
+        crate::continue_wait::vk_key(vk, extended).map(sqyre_domain::Key::as_str)
+    }
 
     #[test]
     fn vk_map_matches_sqyre_names() {

@@ -5,7 +5,7 @@ use crate::backends::{
     OcrEngine, ScreenCapturer, WindowFocuser,
 };
 use crate::error::{FlowSignal, Result};
-use sqyre_domain::{Action, ActionId, Macro, ScalarValue};
+use sqyre_domain::{Action, ActionId, Key, Macro, ScalarValue};
 use sqyre_ports::{ActionHighlighter, ActionLogger, ClickFxSink, FocusedWindow, RuntimeVarSink};
 use std::collections::BTreeSet;
 use std::path::Path;
@@ -18,7 +18,7 @@ pub struct Executor<'a> {
     /// Set when a `Stop` action or `Break`/`Continue`-style flow requests halt.
     pub stop_requested: bool,
     /// Keys still held from [`PressState::Down`] / navigate hold (released on run end).
-    pub(crate) held_keys: BTreeSet<String>,
+    pub(crate) held_keys: BTreeSet<Key>,
     /// Mouse buttons still held from down/hold (released on run end).
     pub(crate) held_buttons: BTreeSet<String>,
     /// Nested [`ActionKind::RunMacro`] call stack (includes the top-level macro name).
@@ -124,17 +124,17 @@ impl<'a> Executor<'a> {
         }
     }
 
-    pub(crate) fn input_key_down(&mut self, key: &str) -> Result<()> {
+    pub(crate) fn input_key_down(&mut self, key: Key) -> Result<()> {
         self.mark_capture_dirty();
-        self.deps.automation.key_down(key)?;
-        self.held_keys.insert(key.to_string());
+        self.deps.automation.key_down(key.as_str())?;
+        self.held_keys.insert(key);
         Ok(())
     }
 
-    pub(crate) fn input_key_up(&mut self, key: &str) -> Result<()> {
+    pub(crate) fn input_key_up(&mut self, key: Key) -> Result<()> {
         self.mark_capture_dirty();
-        self.deps.automation.key_up(key)?;
-        self.held_keys.remove(key);
+        self.deps.automation.key_up(key.as_str())?;
+        self.held_keys.remove(&key);
         Ok(())
     }
 
@@ -142,7 +142,7 @@ impl<'a> Executor<'a> {
     pub(crate) fn release_held_inputs(&mut self) {
         let keys = std::mem::take(&mut self.held_keys);
         for key in keys {
-            let _ = self.deps.automation.key_up(&key);
+            let _ = self.deps.automation.key_up(key.as_str());
         }
         let buttons = std::mem::take(&mut self.held_buttons);
         for button in buttons {

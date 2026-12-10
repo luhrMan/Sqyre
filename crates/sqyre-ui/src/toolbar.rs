@@ -244,7 +244,7 @@ pub struct FooterOut {
     /// Open the global hotkey recorder.
     pub record_hotkey: bool,
     /// Apply this chord (and trigger, when changed) to the macro.
-    pub set_hotkey: Option<(Vec<String>, Option<HotkeyTrigger>)>,
+    pub set_hotkey: Option<(Vec<sqyre_domain::Key>, Option<HotkeyTrigger>)>,
 }
 
 /// Floating hotkey / delay icons pinned to the center's bottom-right corner;

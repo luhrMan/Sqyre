@@ -237,7 +237,7 @@ impl SettingsUi {
             .show(ctx, macro_hotkeys)
             .and_then(|(chord, _)| chord.into_iter().next())
         {
-            self.settings.runtime.panic_key = key;
+            self.settings.runtime.panic_key = key.as_str().to_string();
             self.mark_dirty();
         }
         if self.dirty {

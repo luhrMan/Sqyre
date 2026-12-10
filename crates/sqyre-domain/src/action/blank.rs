@@ -54,7 +54,7 @@ impl ActionKind {
                 state: PressState::Tap,
             },
             ActionType::Key => ActionKind::Key {
-                key: "ctrl".into(),
+                key: crate::Key::Ctrl,
                 state: PressState::Tap,
             },
             ActionType::Type => ActionKind::Type {
@@ -159,7 +159,7 @@ impl ActionKind {
     /// Wait until the continue chord is pressed (former Pause).
     pub fn continue_key_wait(
         message: impl Into<String>,
-        continue_key: Vec<String>,
+        continue_key: Vec<crate::Key>,
         pass_through: bool,
     ) -> Self {
         Self::Wait {
@@ -301,7 +301,7 @@ mod tests {
                 assert_eq!(data.outputs.output_row, NAV_VAR_ROW);
                 assert_eq!(data.outputs.output_col, NAV_VAR_COL);
                 assert_eq!(data.outputs.output_collection, NAV_VAR_COLLECTION);
-                assert_eq!(data.chords.back, vec!["backspace".to_string()]);
+                assert_eq!(data.chords.back, vec![crate::Key::Backspace]);
                 // Empty Default still binds nothing (blank helpers are opt-in).
                 assert!(NavOutputs::default().variable_bindings().is_empty());
             }

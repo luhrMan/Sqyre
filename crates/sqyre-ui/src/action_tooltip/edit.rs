@@ -7,8 +7,7 @@ mod edit_navigate;
 mod edit_pickers;
 
 use self::edit_fields::{
-    assignments_editor, chord_hotkey_field, prompt_questions_editor, scalar_field,
-    string_list_field_opts, var_ref_field,
+    assignments_editor, chord_hotkey_field, prompt_questions_editor, scalar_field, var_ref_field,
 };
 use self::edit_pickers::{
     cells_picker_row, paint_coord_preview, picker_display_row, point_picker_row,
@@ -127,33 +126,20 @@ pub(crate) fn paint_edit_fields(
                         );
                     });
                     card(ui, |ui| {
-                        let record_enabled = !chord_record.is_open();
-                        let mut record_clicked = false;
-                        let mut trailing = |ui: &mut egui::Ui| {
-                            if ui
-                                .add_enabled(
-                                    record_enabled,
-                                    crate::widgets::Button::record("Record continue chord"),
-                                )
-                                .clicked()
-                            {
-                                record_clicked = true;
-                            }
-                        };
-                        string_list_field_opts(
+                        chord_hotkey_field(
                             ui,
                             egui_phosphor::regular::KEYBOARD,
-                            "Continue keys (one per line)",
-                            continue_key,
+                            "Continue keys",
                             h::WAIT_CONTINUE_KEYS,
-                            Some(&mut trailing),
+                            continue_key,
+                            !chord_record.is_open(),
+                            || {
+                                chord_record.open(
+                                    macro_hotkeys,
+                                    crate::record::target::ChordRecordTarget::Inferred,
+                                );
+                            },
                         );
-                        if record_clicked {
-                            chord_record.open(
-                                macro_hotkeys,
-                                crate::record::target::ChordRecordTarget::Inferred,
-                            );
-                        }
                     });
                     wrapped_card(ui, |ui| {
                         ui.add(
@@ -180,14 +166,12 @@ pub(crate) fn paint_edit_fields(
         }
         ActionKind::Key { key, state } => {
             wrapped_card(ui, |ui| {
-                var_ref_field(
+                combo_enum(
                     ui,
-                    egui_phosphor::regular::KEY,
-                    "Key",
+                    FieldLabel::new(egui_phosphor::regular::KEY, "Key", h::KEY),
                     key,
-                    h::KEY,
-                    W_VAR,
-                    vars,
+                    sqyre_domain::Key::ALL,
+                    sqyre_domain::Key::as_str,
                 );
                 // Own unit so the button wraps below the field instead of
                 // overflowing the tip's clip on narrow panels.

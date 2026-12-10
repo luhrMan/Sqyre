@@ -15,7 +15,7 @@ struct MacroMetaSnap {
     global_delay: i32,
     keyboard_delay: i32,
     mouse_delay: i32,
-    hotkey: Vec<String>,
+    hotkey: Vec<sqyre_domain::Key>,
     hotkey_trigger: String,
     tags: Vec<String>,
     variable_decls: Vec<VariableDecl>,
@@ -259,7 +259,7 @@ mod tests {
 
     #[test]
     fn undo_restores_macro_meta() {
-        let mut macro_ = Macro::new("m", 10, vec!["f1".into()]);
+        let mut macro_ = Macro::new("m", 10, vec![sqyre_domain::Key::F1]);
         macro_.root = root_loop(vec![wait(1)]);
         let mut history = TreeHistory::default();
         let mut selected = Vec::new();

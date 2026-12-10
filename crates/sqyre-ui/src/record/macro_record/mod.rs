@@ -18,6 +18,7 @@ use crate::record::chord::ChordRecordUi;
 use crate::tree::chrome::{RowAction, RowChrome, RowHighlight, RowInteraction};
 use crate::vars::VarTheme;
 use crate::widgets::status_banner::StatusBanner;
+use sqyre_domain::Key;
 use sqyre_domain::{
     collect_known_variable_names, root_loop, Action, ActionId, Macro, TEMPORARY_PROGRAM,
 };
@@ -182,8 +183,7 @@ impl MacroRecordUi {
                 // or OS hooks suppress LL keyboard until another window is clicked.
                 {
                     let pressed = macro_hotkeys.pressed_keys();
-                    let set: std::collections::HashSet<&str> =
-                        pressed.iter().map(String::as_str).collect();
+                    let set: std::collections::HashSet<Key> = pressed.iter().copied().collect();
                     bridge.sync_pressed_keys(&set);
                 }
                 if let Some((started, events)) = bridge.take_finished() {
@@ -709,22 +709,22 @@ mod tests {
         let t0 = Instant::now();
         let events = vec![
             MacroRecordEvent::Key {
-                name: "a".into(),
+                key: Key::A,
                 pressed: true,
                 at: t0,
             },
             MacroRecordEvent::Key {
-                name: "a".into(),
+                key: Key::A,
                 pressed: true,
                 at: t0 + Duration::from_millis(50),
             },
             MacroRecordEvent::Key {
-                name: "a".into(),
+                key: Key::A,
                 pressed: true,
                 at: t0 + Duration::from_millis(100),
             },
             MacroRecordEvent::Key {
-                name: "a".into(),
+                key: Key::A,
                 pressed: false,
                 at: t0 + Duration::from_millis(400),
             },
@@ -842,9 +842,9 @@ mod tests {
         pump(&mut ui, &hotkeys, &bridge, &mut catalog);
         assert!(hotkeys.is_suspended());
         assert!(matches!(ui, MacroRecordUi::Recording));
-        assert!(!bridge.on_key("a", true));
-        assert!(!bridge.on_key("a", false));
-        assert!(bridge.on_key("esc", true));
+        assert!(!bridge.on_key(Key::A, true));
+        assert!(!bridge.on_key(Key::A, false));
+        assert!(bridge.on_key(Key::Esc, true));
         pump(&mut ui, &hotkeys, &bridge, &mut catalog);
         assert!(!hotkeys.is_suspended());
         let MacroRecordUi::Review(review) = &ui else {
@@ -854,8 +854,8 @@ mod tests {
         let mut saw_esc = false;
         review.draft.root.walk(&mut |action| {
             if let ActionKind::Key { key, .. } = &action.kind {
-                saw_a |= key == "a";
-                saw_esc |= key == "esc";
+                saw_a |= *key == Key::A;
+                saw_esc |= *key == Key::Esc;
             }
         });
         assert!(saw_a);
@@ -870,7 +870,7 @@ mod tests {
         let mut ui = MacroRecordUi::default();
         assert!(ui.open(&hotkeys, &bridge, &mut catalog));
         assert!(hotkeys.is_suspended());
-        bridge.on_key("a", true);
+        bridge.on_key(Key::A, true);
         bridge.cancel();
         pump(&mut ui, &hotkeys, &bridge, &mut catalog);
         assert!(!hotkeys.is_suspended());

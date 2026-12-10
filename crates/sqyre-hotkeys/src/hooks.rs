@@ -3,7 +3,7 @@
 //! X11 sessions use [`rdev::listen`]. Wayland sessions read `/dev/input` **without**
 //! exclusive grab — `rdev::grab` freezes the pointer and makes portal dialogs ignore clicks.
 
-use crate::continue_wait::{rdev_key_name, ContinueWaitBridge};
+use crate::continue_wait::{rdev_key, ContinueWaitBridge};
 use crate::error::HotkeyError;
 use crate::macro_hotkeys::MacroHotkeyBridge;
 use crate::macro_record::{MacroRecordBridge, RecordMouseButton};
@@ -97,7 +97,7 @@ struct HookCtx {
     macro_record: MacroRecordBridge,
     macro_hotkeys: MacroHotkeyBridge,
     callbacks: HotkeyCallbacks,
-    pressed: HashSet<&'static str>,
+    pressed: HashSet<sqyre_domain::Key>,
 }
 
 impl HookCtx {
@@ -161,8 +161,9 @@ impl HookCtx {
                 }
             }
             EventType::KeyPress(key) => {
-                if let Some(name) = rdev_key_name(*key) {
-                    self.pressed.insert(name);
+                let named = rdev_key(*key);
+                if let Some(k) = named {
+                    self.pressed.insert(k);
                 }
                 self.continue_wait.on_pressed_keys(&self.pressed);
                 let on_fire = &*self.callbacks.on_macro_hotkey;
@@ -170,17 +171,16 @@ impl HookCtx {
                 // Record keys on the hook thread so presses are not lost while the
                 // recording HUD / focus settles (UI sync alone needed a click first).
                 if self.macro_record.is_armed() {
-                    let keys: HashSet<&str> = self.pressed.iter().copied().collect();
-                    self.macro_record.sync_pressed_keys(&keys);
+                    self.macro_record.sync_pressed_keys(&self.pressed);
                 }
 
-                let ctrl = self.pressed.contains("ctrl");
-                let shift = self.pressed.contains("shift") || self.pressed.contains("rshift");
+                let ctrl = sqyre_domain::Key::Ctrl.held_in(&self.pressed);
+                let shift = sqyre_domain::Key::Shift.held_in(&self.pressed);
                 let panic_key = self.callbacks.panic_key.read().clone();
                 let is_panic = !panic_key.is_empty()
                     && !ctrl
                     && !shift
-                    && rdev_key_name(*key) == Some(panic_key.as_str());
+                    && named.map(sqyre_domain::Key::as_str) == Some(panic_key.as_str());
                 if matches!(key, Key::Escape) {
                     if self.macro_record.on_escape() {
                         // Macro recording takes Esc.
@@ -198,15 +198,14 @@ impl HookCtx {
                 }
             }
             EventType::KeyRelease(key) => {
-                if let Some(name) = rdev_key_name(*key) {
-                    self.pressed.remove(&name);
+                if let Some(k) = rdev_key(*key) {
+                    self.pressed.remove(&k);
                 }
                 self.continue_wait.on_pressed_keys(&self.pressed);
                 let on_fire = &*self.callbacks.on_macro_hotkey;
                 self.macro_hotkeys.on_pressed_keys(&self.pressed, on_fire);
                 if self.macro_record.is_armed() {
-                    let keys: HashSet<&str> = self.pressed.iter().copied().collect();
-                    self.macro_record.sync_pressed_keys(&keys);
+                    self.macro_record.sync_pressed_keys(&self.pressed);
                 }
             }
             _ => {}

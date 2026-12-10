@@ -6,6 +6,7 @@ use crate::layout::show_prompt;
 use crate::record::target::ChordRecordTarget;
 use crate::widgets::{confirm_cancel_buttons, ConfirmCancel};
 use egui;
+use sqyre_domain::Key;
 use sqyre_hotkeys::{chord_fully_released, format_hotkey, MacroHotkeyBridge};
 use std::collections::HashSet;
 use std::time::Duration;
@@ -17,14 +18,14 @@ pub enum ChordRecordUi {
     Closed,
     Recording {
         /// Keys down last frame.
-        held: Vec<String>,
+        held: Vec<Key>,
         /// What Save records: the keys down when a key was last pressed (one
         /// key for [`ChordRecordTarget::Key`]). Releasing keys keeps it.
-        chord: Vec<String>,
+        chord: Vec<Key>,
         target: ChordRecordTarget,
     },
     /// Saved; wait for release before resuming macro hotkeys.
-    WaitingRelease { chord: Vec<String> },
+    WaitingRelease { chord: Vec<Key> },
 }
 
 impl ChordRecordUi {
@@ -62,12 +63,12 @@ impl ChordRecordUi {
         &mut self,
         ctx: &egui::Context,
         macro_hotkeys: &MacroHotkeyBridge,
-    ) -> Option<(Vec<String>, ChordRecordTarget)> {
+    ) -> Option<(Vec<Key>, ChordRecordTarget)> {
         let id = egui::Id::new("sqyre_chord_record");
         match self {
             Self::Closed => None,
             Self::WaitingRelease { chord } => {
-                let pressed: HashSet<String> = macro_hotkeys.pressed_keys().into_iter().collect();
+                let pressed: HashSet<Key> = macro_hotkeys.pressed_keys().into_iter().collect();
                 if chord_fully_released(&pressed, chord) {
                     macro_hotkeys.resume();
                     *self = Self::Closed;
@@ -87,7 +88,7 @@ impl ChordRecordUi {
                 let pressed = macro_hotkeys.pressed_keys();
                 if let Some(new) = pressed.iter().rfind(|k| !held.contains(k)) {
                     *chord = if *target == ChordRecordTarget::Key {
-                        vec![new.clone()]
+                        vec![*new]
                     } else {
                         pressed.clone()
                     };
@@ -141,7 +142,7 @@ mod tests {
     struct Host {
         ui: ChordRecordUi,
         keys: MacroHotkeyBridge,
-        saved: Option<(Vec<String>, ChordRecordTarget)>,
+        saved: Option<(Vec<Key>, ChordRecordTarget)>,
     }
 
     fn harness(target: ChordRecordTarget) -> egui_kittest::Harness<'static, Host> {
@@ -163,8 +164,8 @@ mod tests {
         )
     }
 
-    fn hold(harness: &mut egui_kittest::Harness<'static, Host>, names: &[&'static str]) {
-        let pressed: HashSet<&'static str> = names.iter().copied().collect();
+    fn hold(harness: &mut egui_kittest::Harness<'static, Host>, keys: &[Key]) {
+        let pressed: HashSet<Key> = keys.iter().copied().collect();
         harness.state().keys.on_pressed_keys(&pressed, &|_| {});
         harness.run_steps(2);
     }
@@ -178,8 +179,8 @@ mod tests {
     #[test]
     fn released_chord_is_kept_until_save() {
         let mut harness = harness(ChordRecordTarget::Inferred);
-        hold(&mut harness, &["ctrl"]);
-        hold(&mut harness, &["ctrl", "a"]);
+        hold(&mut harness, &[Key::Ctrl]);
+        hold(&mut harness, &[Key::Ctrl, Key::A]);
         hold(&mut harness, &[]);
         assert!(harness.state().keys.is_suspended());
         click(&mut harness, "Save");
@@ -197,7 +198,7 @@ mod tests {
         harness.key_press(egui::Key::Escape);
         harness.run_steps(2);
         assert!(harness.state().ui.is_open());
-        hold(&mut harness, &["esc"]);
+        hold(&mut harness, &[Key::Esc]);
         harness.get_by_label("esc");
         click(&mut harness, "Cancel");
         assert!(harness.state().saved.is_none());
@@ -209,11 +210,11 @@ mod tests {
     #[test]
     fn key_target_keeps_the_newest_key() {
         let mut harness = harness(ChordRecordTarget::Key);
-        hold(&mut harness, &["a"]);
-        hold(&mut harness, &["a", "b"]);
+        hold(&mut harness, &[Key::A]);
+        hold(&mut harness, &[Key::A, Key::B]);
         click(&mut harness, "Save");
         let (chord, _) = harness.state().saved.clone().expect("saved");
-        assert_eq!(chord, ["b".to_string()]);
+        assert_eq!(chord, [Key::B]);
     }
 
     /// Save is disabled until something was pressed.
@@ -230,7 +231,7 @@ mod tests {
     #[test]
     fn saved_chord_waits_for_release() {
         let mut harness = harness(ChordRecordTarget::Inferred);
-        hold(&mut harness, &["a"]);
+        hold(&mut harness, &[Key::A]);
         click(&mut harness, "Save");
         assert!(harness.state().ui.is_open());
         assert!(harness.state().keys.is_suspended());

@@ -514,7 +514,7 @@ impl ImmediateContinueWaiter {
 impl ContinueKeyWaiter for ImmediateContinueWaiter {
     fn wait_for_continue(
         &self,
-        keys: &[String],
+        keys: &[sqyre_domain::Key],
         pass_through: bool,
         _stop: &AtomicBool,
     ) -> Result<(), PortError> {
@@ -524,7 +524,7 @@ impl ContinueKeyWaiter for ImmediateContinueWaiter {
         if let Ok(mut g) = self.log.lock() {
             g.push(format!(
                 "continue:{}:passthrough={pass_through}",
-                keys.join("+")
+                sqyre_domain::join_keys(keys, "+")
             ));
         }
         Ok(())
@@ -532,7 +532,7 @@ impl ContinueKeyWaiter for ImmediateContinueWaiter {
 
     fn wait_for_any_chord(
         &self,
-        chords: &[Vec<String>],
+        chords: &[Vec<sqyre_domain::Key>],
         hold_repeat: &[bool],
         pass_through: bool,
         _stop: &AtomicBool,
@@ -562,7 +562,7 @@ impl ContinueKeyWaiter for ImmediateContinueWaiter {
                     } else {
                         ""
                     };
-                    format!("{hold}{}", c.join("+"))
+                    format!("{hold}{}", sqyre_domain::join_keys(c, "+"))
                 })
                 .collect();
             g.push(format!(

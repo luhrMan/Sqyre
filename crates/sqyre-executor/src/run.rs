@@ -199,11 +199,11 @@ fn dispatch(exec: &mut Executor<'_>, action: &Action, macro_: &mut Macro) -> Res
             }
         }
         ActionKind::Key { key, state } => match *state {
-            PressState::Down => exec.input_key_down(key),
-            PressState::Up => exec.input_key_up(key),
+            PressState::Down => exec.input_key_down(*key),
+            PressState::Up => exec.input_key_up(*key),
             PressState::Tap => {
-                exec.input_key_down(key)?;
-                exec.input_key_up(key)
+                exec.input_key_down(*key)?;
+                exec.input_key_up(*key)
             }
         },
         ActionKind::Type { text, delay_ms } => {
@@ -513,7 +513,7 @@ mod tests {
         let mut backend = RecordingBackend::default();
         let mut macro_ = fast_macro_of(vec![
             Action::new(ActionKind::Key {
-                key: "shift".into(),
+                key: sqyre_domain::Key::Shift,
                 state: PressState::Down,
             }),
             Action::new(ActionKind::Click {
@@ -538,11 +538,11 @@ mod tests {
         let mut backend = RecordingBackend::default();
         let mut macro_ = fast_macro_of(vec![
             Action::new(ActionKind::Key {
-                key: "a".into(),
+                key: sqyre_domain::Key::A,
                 state: PressState::Down,
             }),
             Action::new(ActionKind::Key {
-                key: "a".into(),
+                key: sqyre_domain::Key::A,
                 state: PressState::Up,
             }),
         ]);
@@ -562,7 +562,7 @@ mod tests {
         let mut backend = RecordingBackend::default();
         let mut macro_ = fast_macro_of(vec![
             Action::new(ActionKind::Key {
-                key: "shift".into(),
+                key: sqyre_domain::Key::Shift,
                 state: PressState::Down,
             }),
             Action::new(ActionKind::Click {
@@ -688,7 +688,7 @@ mod tests {
                 state: PressState::Tap,
             }),
             Action::new(ActionKind::Key {
-                key: "a".into(),
+                key: sqyre_domain::Key::A,
                 state: PressState::Tap,
             }),
         ]);

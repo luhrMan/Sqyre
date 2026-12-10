@@ -1,4 +1,4 @@
-use sqyre_domain::{ActionKind, NavChords};
+use sqyre_domain::{ActionKind, Key, NavChords};
 
 /// Where a saved [`crate::record::chord::ChordRecordUi`] chord should land.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -26,7 +26,7 @@ pub enum NavChordSlot {
 }
 
 impl NavChordSlot {
-    pub fn get_mut(self, chords: &mut NavChords) -> &mut Vec<String> {
+    pub fn get_mut(self, chords: &mut NavChords) -> &mut Vec<Key> {
         match self {
             Self::Up => &mut chords.up,
             Self::Down => &mut chords.down,
@@ -42,7 +42,7 @@ impl NavChordSlot {
 /// should not fall through to the macro hotkey).
 pub fn apply_recorded_chord(
     kind: &mut ActionKind,
-    recorded: Vec<String>,
+    recorded: Vec<Key>,
     target: ChordRecordTarget,
 ) -> bool {
     match target {
@@ -95,12 +95,12 @@ mod tests {
         let mut wait = ActionKind::continue_key_wait("", Vec::new(), false);
         assert!(apply_recorded_chord(
             &mut wait,
-            vec!["enter".into()],
+            vec![Key::Enter],
             ChordRecordTarget::Inferred,
         ));
         match &wait {
             ActionKind::Wait { continue_key, .. } => {
-                assert_eq!(continue_key, &["enter".to_string()]);
+                assert_eq!(continue_key, &[Key::Enter]);
             }
             other => panic!("unexpected {other:?}"),
         }
@@ -113,11 +113,11 @@ mod tests {
         };
         assert!(apply_recorded_chord(
             &mut nav,
-            vec!["f1".into()],
+            vec![Key::F1],
             ChordRecordTarget::Inferred,
         ));
         match &nav {
-            ActionKind::NavigateKey { chord, .. } => assert_eq!(chord, &["f1".to_string()]),
+            ActionKind::NavigateKey { chord, .. } => assert_eq!(chord, &[Key::F1]),
             other => panic!("unexpected {other:?}"),
         }
     }
@@ -127,20 +127,20 @@ mod tests {
         let mut kind = ActionKind::NavigateSelect(Box::default());
         assert!(apply_recorded_chord(
             &mut kind,
-            vec!["up".into()],
+            vec![Key::Up],
             ChordRecordTarget::NavSelect(NavChordSlot::Up),
         ));
         assert!(apply_recorded_chord(
             &mut kind,
-            vec!["left".into(), "alt".into()],
+            vec![Key::Left, Key::Alt],
             ChordRecordTarget::NavSelect(NavChordSlot::Left),
         ));
         match &kind {
             ActionKind::NavigateSelect(data) => {
-                assert_eq!(data.chords.up, ["up".to_string()]);
-                assert_eq!(data.chords.left, ["left".to_string(), "alt".to_string()]);
+                assert_eq!(data.chords.up, [Key::Up]);
+                assert_eq!(data.chords.left, [Key::Left, Key::Alt]);
                 // Default blank chords leave other slots at their starter values.
-                assert_eq!(data.chords.down, ["down".to_string()]);
+                assert_eq!(data.chords.down, [Key::Down]);
             }
             other => panic!("unexpected {other:?}"),
         }
@@ -149,12 +149,12 @@ mod tests {
     #[test]
     fn inferred_skips_unrelated_kinds() {
         let mut key = ActionKind::Key {
-            key: String::new(),
+            key: Key::Ctrl,
             state: PressState::Tap,
         };
         assert!(!apply_recorded_chord(
             &mut key,
-            vec!["a".into()],
+            vec![Key::A],
             ChordRecordTarget::Inferred,
         ));
     }

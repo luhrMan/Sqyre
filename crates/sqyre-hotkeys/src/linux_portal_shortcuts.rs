@@ -13,6 +13,7 @@ use ashpd::desktop::global_shortcuts::{
 use ashpd::desktop::{ResponseError, Session};
 use futures_util::{stream, StreamExt};
 use parking_lot::Mutex;
+use sqyre_domain::Key;
 use std::collections::HashSet;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
@@ -100,7 +101,7 @@ pub(crate) fn stop(bridge: &MacroHotkeyBridge) {
 }
 
 /// What the portal sees of a binding; trigger mode only matters when firing.
-type BindKey = Vec<(String, Vec<String>)>;
+type BindKey = Vec<(String, Vec<Key>)>;
 
 fn bind_key(bindings: &[MacroHotkeyBinding]) -> BindKey {
     bindings
@@ -308,16 +309,16 @@ async fn configure(
 }
 
 /// Sqyre chord → XDG "shortcuts" trigger (`CTRL+SHIFT+a`). `None` when the
-/// chord has no single mappable key; the desktop then asks the user for one.
-fn xdg_trigger(chord: &[String]) -> Option<String> {
+/// chord has no single non-modifier key; the desktop then asks the user for one.
+fn xdg_trigger(chord: &[Key]) -> Option<String> {
     let mut mods: Vec<&str> = Vec::new();
     let mut key: Option<&str> = None;
-    for k in chord {
-        let modifier = match k.as_str() {
-            "ctrl" => Some("CTRL"),
-            "alt" | "ralt" => Some("ALT"),
-            "shift" | "rshift" => Some("SHIFT"),
-            "cmd" | "rcmd" | "super" => Some("LOGO"),
+    for &k in chord {
+        let modifier = match k {
+            Key::Ctrl | Key::RCtrl => Some("CTRL"),
+            Key::Alt | Key::RAlt => Some("ALT"),
+            Key::Shift | Key::RShift => Some("SHIFT"),
+            Key::Cmd | Key::RCmd => Some("LOGO"),
             _ => None,
         };
         if let Some(m) = modifier {
@@ -326,7 +327,7 @@ fn xdg_trigger(chord: &[String]) -> Option<String> {
             }
             continue;
         }
-        if key.replace(xkb_keysym(k)?).is_some() {
+        if key.replace(xkb_keysym(k)).is_some() {
             return None;
         }
     }
@@ -335,85 +336,124 @@ fn xdg_trigger(chord: &[String]) -> Option<String> {
     Some(mods.join("+"))
 }
 
-fn xkb_keysym(key: &str) -> Option<&str> {
-    let sym = match key {
-        "esc" => "Escape",
-        "space" => "space",
-        "enter" => "Return",
-        "tab" => "Tab",
-        "backspace" => "BackSpace",
-        "delete" | "del" => "Delete",
-        "up" => "Up",
-        "down" => "Down",
-        "left" => "Left",
-        "right" => "Right",
-        "home" => "Home",
-        "end" => "End",
-        "pageup" => "Page_Up",
-        "pagedown" => "Page_Down",
-        "f1" => "F1",
-        "f2" => "F2",
-        "f3" => "F3",
-        "f4" => "F4",
-        "f5" => "F5",
-        "f6" => "F6",
-        "f7" => "F7",
-        "f8" => "F8",
-        "f9" => "F9",
-        "f10" => "F10",
-        "f11" => "F11",
-        "f12" => "F12",
-        "num0" => "KP_0",
-        "num1" => "KP_1",
-        "num2" => "KP_2",
-        "num3" => "KP_3",
-        "num4" => "KP_4",
-        "num5" => "KP_5",
-        "num6" => "KP_6",
-        "num7" => "KP_7",
-        "num8" => "KP_8",
-        "num9" => "KP_9",
-        "num_enter" => "KP_Enter",
-        "num_plus" => "KP_Add",
-        "num_minus" => "KP_Subtract",
-        "num_asterisk" => "KP_Multiply",
-        "num_slash" => "KP_Divide",
-        "num_period" => "KP_Decimal",
-        "minus" | "-" => "minus",
-        "equal" | "=" | "plus" | "+" => "equal",
-        "leftbracket" | "[" | "{" => "bracketleft",
-        "rightbracket" | "]" | "}" => "bracketright",
-        "semicolon" | ";" | ":" => "semicolon",
-        "quote" | "'" | "\"" => "apostrophe",
-        "grave" | "`" | "~" | "backtick" => "grave",
-        "backslash" | "\\" | "|" => "backslash",
-        "intlbackslash" => "less",
-        "comma" | "," => "comma",
-        "period" | "." => "period",
-        "slash" | "/" | "?" => "slash",
-        "insert" => "Insert",
-        "capslock" | "caps" => "Caps_Lock",
-        "numlock" => "Num_Lock",
-        "scrolllock" => "Scroll_Lock",
-        "printscreen" | "print" => "Print",
-        "pause" => "Pause",
-        k if k.len() == 1
-            && k.bytes()
-                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit()) =>
-        {
-            k
-        }
-        _ => return None,
-    };
-    Some(sym)
+/// The xkb keysym name of `key`.
+fn xkb_keysym(key: Key) -> &'static str {
+    match key {
+        Key::Esc => "Escape",
+        Key::Ctrl => "Control_L",
+        Key::RCtrl => "Control_R",
+        Key::Shift => "Shift_L",
+        Key::RShift => "Shift_R",
+        Key::Alt => "Alt_L",
+        Key::RAlt => "Alt_R",
+        Key::Cmd => "Super_L",
+        Key::RCmd => "Super_R",
+        Key::Space => "space",
+        Key::Enter => "Return",
+        Key::Tab => "Tab",
+        Key::Backspace => "BackSpace",
+        Key::Delete => "Delete",
+        Key::Up => "Up",
+        Key::Down => "Down",
+        Key::Left => "Left",
+        Key::Right => "Right",
+        Key::Home => "Home",
+        Key::End => "End",
+        Key::PageUp => "Page_Up",
+        Key::PageDown => "Page_Down",
+        Key::Insert => "Insert",
+        Key::CapsLock => "Caps_Lock",
+        Key::NumLock => "Num_Lock",
+        Key::ScrollLock => "Scroll_Lock",
+        Key::PrintScreen => "Print",
+        Key::Pause => "Pause",
+        Key::F1 => "F1",
+        Key::F2 => "F2",
+        Key::F3 => "F3",
+        Key::F4 => "F4",
+        Key::F5 => "F5",
+        Key::F6 => "F6",
+        Key::F7 => "F7",
+        Key::F8 => "F8",
+        Key::F9 => "F9",
+        Key::F10 => "F10",
+        Key::F11 => "F11",
+        Key::F12 => "F12",
+        Key::A
+        | Key::B
+        | Key::C
+        | Key::D
+        | Key::E
+        | Key::F
+        | Key::G
+        | Key::H
+        | Key::I
+        | Key::J
+        | Key::K
+        | Key::L
+        | Key::M
+        | Key::N
+        | Key::O
+        | Key::P
+        | Key::Q
+        | Key::R
+        | Key::S
+        | Key::T
+        | Key::U
+        | Key::V
+        | Key::W
+        | Key::X
+        | Key::Y
+        | Key::Z
+        | Key::D0
+        | Key::D1
+        | Key::D2
+        | Key::D3
+        | Key::D4
+        | Key::D5
+        | Key::D6
+        | Key::D7
+        | Key::D8
+        | Key::D9 => key.as_str(),
+        Key::Minus => "minus",
+        Key::Equal => "equal",
+        Key::LeftBracket => "bracketleft",
+        Key::RightBracket => "bracketright",
+        Key::Semicolon => "semicolon",
+        Key::Quote => "apostrophe",
+        Key::Grave => "grave",
+        Key::Backslash => "backslash",
+        Key::IntlBackslash => "less",
+        Key::Comma => "comma",
+        Key::Period => "period",
+        Key::Slash => "slash",
+        Key::Num0 => "KP_0",
+        Key::Num1 => "KP_1",
+        Key::Num2 => "KP_2",
+        Key::Num3 => "KP_3",
+        Key::Num4 => "KP_4",
+        Key::Num5 => "KP_5",
+        Key::Num6 => "KP_6",
+        Key::Num7 => "KP_7",
+        Key::Num8 => "KP_8",
+        Key::Num9 => "KP_9",
+        Key::NumEnter => "KP_Enter",
+        Key::NumPlus => "KP_Add",
+        Key::NumMinus => "KP_Subtract",
+        Key::NumAsterisk => "KP_Multiply",
+        Key::NumSlash => "KP_Divide",
+        Key::NumPeriod => "KP_Decimal",
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    fn chord(keys: &[&str]) -> Vec<String> {
-        keys.iter().map(|k| k.to_string()).collect()
+    fn chord(keys: &[&str]) -> Vec<Key> {
+        keys.iter()
+            .map(|k| Key::try_parse(k).expect("known key"))
+            .collect()
     }
 
     #[test]
@@ -454,6 +494,5 @@ mod tests {
     fn trigger_none_without_single_key() {
         assert_eq!(xdg_trigger(&chord(&["ctrl", "shift"])), None);
         assert_eq!(xdg_trigger(&chord(&["a", "b"])), None);
-        assert_eq!(xdg_trigger(&chord(&["ctrl", "mystery"])), None);
     }
 }

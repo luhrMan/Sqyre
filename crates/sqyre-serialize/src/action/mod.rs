@@ -173,7 +173,7 @@ mod tests {
         let kid = Action::new(ActionKind::timed_wait(ScalarValue::Int(1)));
         let branch = Action::new(ActionKind::NavigateKey {
             name: "Inspect".into(),
-            chord: vec!["i".into()],
+            chord: vec![sqyre_domain::Key::I],
             exit: true,
             subactions: vec![kid],
         });
@@ -182,12 +182,12 @@ mod tests {
             program: "P".into(),
             atlas: "inventory".into(),
             chords: sqyre_domain::NavChords {
-                up: vec!["up".into()],
-                down: vec!["down".into()],
+                up: vec![sqyre_domain::Key::Up],
+                down: vec![sqyre_domain::Key::Down],
                 left: vec![],
                 right: vec![],
-                select: vec!["enter".into()],
-                back: vec!["esc".into()],
+                select: vec![sqyre_domain::Key::Enter],
+                back: vec![sqyre_domain::Key::Esc],
             },
             options: sqyre_domain::NavOptions {
                 wrap_edges: true,
@@ -199,7 +199,7 @@ mod tests {
             select: sqyre_domain::NavSelectAction {
                 device: sqyre_domain::NavSelectDevice::Mouse,
                 button: sqyre_domain::MouseButton::Left,
-                key: String::new(),
+                key: None,
                 press_mode: sqyre_domain::NavPressMode::Click,
             },
             inputs: sqyre_domain::NavInputs::default(),
@@ -232,7 +232,7 @@ mod tests {
                         subactions: kids,
                     } => {
                         assert_eq!(name, "Inspect");
-                        assert_eq!(chord, &vec!["i".to_string()]);
+                        assert_eq!(chord, &vec![sqyre_domain::Key::I]);
                         assert!(*exit);
                         assert_eq!(kids.len(), 1);
                     }

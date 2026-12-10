@@ -51,7 +51,7 @@ pub(crate) fn pick_icon_button(ui: &mut egui::Ui, tip: &str) -> egui::Response {
 /// the pick button (extreme minimalism — no trailing [`pick_icon_button`] twin).
 ///
 /// `tip` is AccessKit name + hover ("Pick point…", …). Put this in
-/// [`super::pair_leading`] / [`super::pair_icon`]'s leading slot.
+/// [`super::pair_leading`] / [`crate::layout::pair_slots`]'s leading slot.
 pub(crate) fn entity_pick_button(
     ui: &mut egui::Ui,
     entity_icon: &str,

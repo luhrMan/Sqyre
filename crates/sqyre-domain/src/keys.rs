@@ -133,83 +133,84 @@ crate::string_enum! {
     }
 }
 
-/// Stored name for `key`: the [`Key`] it names, or the trimmed lowercase text when
-/// it names none.
-pub fn normalize_key_name(key: &str) -> String {
-    match Key::try_parse(key) {
-        Some(k) => k.as_str().to_string(),
-        None => key.trim().to_ascii_lowercase(),
+impl Key {
+    /// The same modifier on the other side of the keyboard (`shift` ↔ `rshift`).
+    pub const fn other_side(self) -> Option<Key> {
+        match self {
+            Key::Ctrl => Some(Key::RCtrl),
+            Key::RCtrl => Some(Key::Ctrl),
+            Key::Shift => Some(Key::RShift),
+            Key::RShift => Some(Key::Shift),
+            Key::Alt => Some(Key::RAlt),
+            Key::RAlt => Some(Key::Alt),
+            Key::Cmd => Some(Key::RCmd),
+            Key::RCmd => Some(Key::Cmd),
+            _ => None,
+        }
+    }
+
+    /// Whether `pressed` holds this key or, for a modifier, its other side.
+    pub fn held_in(self, pressed: &HashSet<Key>) -> bool {
+        pressed.contains(&self) || self.other_side().is_some_and(|o| pressed.contains(&o))
     }
 }
 
-/// Normalize a chord, dropping entries that normalize to an empty name.
-pub fn normalize_keys(keys: &[String]) -> Vec<String> {
+/// The stored names of `keys`, joined by `sep` (`"ctrl+a"`, `"ctrl + a"`).
+pub fn join_keys(keys: &[Key], sep: &str) -> String {
     keys.iter()
-        .map(|k| normalize_key_name(k))
-        .filter(|k| !k.is_empty())
-        .collect()
+        .map(|k| k.as_str())
+        .collect::<Vec<_>>()
+        .join(sep)
 }
 
 /// Emergency-stop chord keys (order-independent): Ctrl + Alt + Shift + Esc.
 ///
 /// Includes Alt so the chord does not collide with Windows Task Manager
 /// (`Ctrl+Shift+Esc`), which the OS often delivers outside user-mode hooks.
-pub const FAILSAFE_KEYS: &[&str] = &["alt", "ctrl", "esc", "shift"];
+pub const FAILSAFE_KEYS: &[Key] = &[Key::Alt, Key::Ctrl, Key::Esc, Key::Shift];
 
 /// Human-readable failsafe chord for UI / logs.
 pub const FAILSAFE_LABEL: &str = "Esc+Ctrl+Alt+Shift";
 
 /// Collapse left/right modifier variants for failsafe matching.
-fn canonicalize_failsafe_key(key: &str) -> &str {
+fn failsafe_side_folded(key: Key) -> Key {
     match key {
-        "rshift" => "shift",
-        "ralt" => "alt",
+        Key::RShift => Key::Shift,
+        Key::RAlt => Key::Alt,
         other => other,
     }
 }
 
-/// Whether `keys` (already normalized) match the failsafe chord.
+/// Whether `keys` match the failsafe chord.
 ///
 /// Left/right Shift and Alt are treated as equivalent.
-pub fn is_failsafe_chord(keys: &[String]) -> bool {
-    let mut sorted: Vec<&str> = keys
-        .iter()
-        .map(|k| canonicalize_failsafe_key(k.as_str()))
-        .collect();
+pub fn is_failsafe_chord(keys: &[Key]) -> bool {
+    let mut sorted: Vec<Key> = keys.iter().copied().map(failsafe_side_folded).collect();
     sorted.sort_unstable();
     sorted.dedup();
-    if sorted.len() != FAILSAFE_KEYS.len() {
-        return false;
-    }
     let mut failsafe = FAILSAFE_KEYS.to_vec();
     failsafe.sort_unstable();
     sorted == failsafe
 }
 
 /// Whether Ctrl, Alt, and Shift are all held (left/right variants accepted).
-pub fn failsafe_modifiers_held(pressed: &HashSet<&'static str>) -> bool {
-    let ctrl = pressed.contains("ctrl");
-    let alt = pressed.contains("alt") || pressed.contains("ralt");
-    let shift = pressed.contains("shift") || pressed.contains("rshift");
-    ctrl && alt && shift
+pub fn failsafe_modifiers_held(pressed: &HashSet<Key>) -> bool {
+    Key::Ctrl.held_in(pressed) && Key::Alt.held_in(pressed) && Key::Shift.held_in(pressed)
 }
 
-/// Normalize and validate a Pause continue-key chord.
-///
-/// Returns normalized key names, or an error if empty / equals the failsafe chord.
-pub fn validate_continue_key(keys: &[String]) -> Result<Vec<String>, KeyError> {
-    let normalized = normalize_keys(keys);
-    if normalized.is_empty() {
+/// Validate a Pause continue-key chord: it must be set and must not be the failsafe.
+pub fn validate_continue_key(keys: &[Key]) -> Result<(), KeyError> {
+    if keys.is_empty() {
         return Err(KeyError::ContinueKeyNotSet);
     }
-    if is_failsafe_chord(&normalized) {
+    if is_failsafe_chord(keys) {
         return Err(KeyError::ContinueKeyIsFailsafe);
     }
-    Ok(normalized)
+    Ok(())
 }
 
 /// Reject a wait chord that collides with the failsafe hotkey.
-pub fn validate_not_failsafe(keys: &[String]) -> Result<(), KeyError> {
+pub fn validate_not_failsafe(keys: &[Key]) -> Result<(), KeyError> {
     if is_failsafe_chord(keys) {
         return Err(KeyError::WaitChordIsFailsafe);
     }
@@ -219,33 +220,6 @@ pub fn validate_not_failsafe(keys: &[String]) -> Result<(), KeyError> {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn normalizes_aliases_and_case() {
-        assert_eq!(normalize_key_name(" Escape "), "esc");
-        assert_eq!(normalize_key_name("ControlRight"), "ctrl");
-        assert_eq!(normalize_key_name("AltGr"), "ralt");
-        assert_eq!(normalize_key_name("F9"), "f9");
-        assert_eq!(normalize_key_name("-"), "minus");
-        assert_eq!(normalize_key_name("="), "equal");
-        assert_eq!(normalize_key_name("+"), "equal");
-        assert_eq!(normalize_key_name("{"), "leftbracket");
-        assert_eq!(normalize_key_name("~"), "grave");
-        assert_eq!(normalize_key_name("Caps"), "capslock");
-        assert_eq!(normalize_key_name("backspace"), "backspace");
-        assert_eq!(normalize_key_name("Back_Space"), "backspace");
-        assert_eq!(normalize_key_name("Delete"), "delete");
-        assert_eq!(normalize_key_name("del"), "delete");
-        assert_eq!(normalize_key_name("1"), "1");
-        assert_eq!(normalize_key_name("num1"), "num1");
-        assert_eq!(normalize_key_name("num_1"), "num1");
-        assert_eq!(normalize_key_name("numpad1"), "num1");
-        assert_ne!(normalize_key_name("1"), normalize_key_name("num1"));
-        assert_ne!(
-            normalize_key_name("backspace"),
-            normalize_key_name("delete")
-        );
-    }
 
     /// Every key name the recorders write to `db.yaml` (hooks, Win32, evdev,
     /// egui). Each is already canonical, so these strings must never change.
@@ -437,41 +411,38 @@ mod tests {
     }
 
     #[test]
-    fn normalize_keys_drops_blanks() {
-        let keys = vec!["Ctrl".to_string(), "  ".to_string(), "A".to_string()];
-        assert_eq!(normalize_keys(&keys), vec!["ctrl", "a"]);
-    }
-
-    #[test]
     fn failsafe_chord_requires_alt() {
-        assert!(!is_failsafe_chord(&[
-            "ctrl".into(),
-            "esc".into(),
-            "shift".into(),
+        assert!(!is_failsafe_chord(&[Key::Ctrl, Key::Esc, Key::Shift]));
+        assert!(is_failsafe_chord(&[
+            Key::Ctrl,
+            Key::Alt,
+            Key::Esc,
+            Key::Shift
         ]));
         assert!(is_failsafe_chord(&[
-            "ctrl".into(),
-            "alt".into(),
-            "esc".into(),
-            "shift".into(),
-        ]));
-        assert!(is_failsafe_chord(&[
-            "ctrl".into(),
-            "ralt".into(),
-            "esc".into(),
-            "rshift".into(),
+            Key::Ctrl,
+            Key::RAlt,
+            Key::Esc,
+            Key::RShift
         ]));
     }
 
     #[test]
     fn failsafe_modifiers_accept_left_right() {
-        let mut pressed = HashSet::new();
-        pressed.insert("ctrl");
-        pressed.insert("ralt");
-        pressed.insert("rshift");
+        let mut pressed = HashSet::from([Key::Ctrl, Key::RAlt, Key::RShift]);
         assert!(failsafe_modifiers_held(&pressed));
-        pressed.remove("ralt");
+        pressed.remove(&Key::RAlt);
         assert!(!failsafe_modifiers_held(&pressed));
+    }
+
+    #[test]
+    fn other_side_pairs_each_modifier_both_ways() {
+        for k in Key::ALL {
+            if let Some(o) = k.other_side() {
+                assert_eq!(o.other_side(), Some(*k), "{k}");
+            }
+        }
+        assert_eq!(Key::A.other_side(), None);
     }
 
     #[test]
@@ -480,18 +451,9 @@ mod tests {
             validate_continue_key(&[]).unwrap_err(),
             KeyError::ContinueKeyNotSet
         );
-        let failsafe = vec![
-            "Escape".to_string(),
-            "Control".to_string(),
-            "alt".to_string(),
-            "shift".to_string(),
-        ];
-        let err = validate_continue_key(&failsafe).unwrap_err();
+        let err = validate_continue_key(&[Key::Esc, Key::Ctrl, Key::Alt, Key::Shift]).unwrap_err();
         assert_eq!(err, KeyError::ContinueKeyIsFailsafe);
         assert!(err.to_string().contains("failsafe"));
-        assert_eq!(
-            validate_continue_key(&["F9".to_string()]).unwrap(),
-            vec!["f9"]
-        );
+        assert_eq!(validate_continue_key(&[Key::F9]), Ok(()));
     }
 }

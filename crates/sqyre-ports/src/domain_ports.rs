@@ -1,7 +1,7 @@
 //! Domain-coupled ports shared by catalog adapters and the macro executor.
 
 use crate::{ItemMeta, PortError};
-use sqyre_domain::{AtlasMemberId, CoordinateRef, Macro, PromptQuestion};
+use sqyre_domain::{AtlasMemberId, CoordinateRef, Key, Macro, PromptQuestion};
 use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
 
@@ -81,7 +81,7 @@ pub trait MacroLookup: Send + Sync {
 pub trait ContinueKeyWaiter: Send + Sync {
     fn wait_for_continue(
         &self,
-        keys: &[String],
+        keys: &[Key],
         pass_through: bool,
         stop: &AtomicBool,
     ) -> Result<(), PortError>;
@@ -89,7 +89,7 @@ pub trait ContinueKeyWaiter: Send + Sync {
     /// Wait until one of `chords` is pressed. Returns the matched index.
     fn wait_for_any_chord(
         &self,
-        chords: &[Vec<String>],
+        chords: &[Vec<Key>],
         hold_repeat: &[bool],
         pass_through: bool,
         stop: &AtomicBool,

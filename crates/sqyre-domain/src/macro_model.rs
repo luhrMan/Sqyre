@@ -1,6 +1,6 @@
 //! Macro aggregate.
 
-use crate::{root_loop, Action, ActionKind, VariableDecl, VariableStore};
+use crate::{root_loop, Action, ActionKind, Key, VariableDecl, VariableStore};
 use serde::{Deserialize, Serialize};
 
 pub const DEFAULT_KEYBOARD_DELAY: i32 = 25;
@@ -20,7 +20,7 @@ pub struct Macro {
     #[serde(rename = "mousedelay", default = "default_mouse_delay")]
     pub mouse_delay: i32,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub hotkey: Vec<String>,
+    pub hotkey: Vec<Key>,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub hotkey_trigger: String,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -41,7 +41,7 @@ fn default_mouse_delay() -> i32 {
 }
 
 impl Macro {
-    pub fn new(name: impl Into<String>, delay: i32, hotkey: Vec<String>) -> Self {
+    pub fn new(name: impl Into<String>, delay: i32, hotkey: Vec<Key>) -> Self {
         Self {
             name: name.into(),
             root: root_loop(Vec::new()),

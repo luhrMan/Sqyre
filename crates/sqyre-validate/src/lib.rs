@@ -2,7 +2,7 @@
 
 use sqyre_domain::{
     collect_known_variable_names, evaluate_expression, parse_hex_color, Action, ActionKind,
-    ActionType, Bounded, ConditionBlock, ConditionClause, CoordinateRef, Macro, NavChords,
+    ActionType, Bounded, ConditionBlock, ConditionClause, CoordinateRef, Key, Macro, NavChords,
     ResolveError, ScalarValue, VariableStore, WaitMode,
 };
 use thiserror::Error;
@@ -493,10 +493,8 @@ fn yaml_string_value(v: &sqyre_domain::ScalarValue) -> Option<&str> {
     }
 }
 
-fn validate_continue_key(keys: &[String]) -> Result<()> {
-    sqyre_domain::validate_continue_key(keys)
-        .map(|_| ())
-        .map_err(ValidateError::from)
+fn validate_continue_key(keys: &[Key]) -> Result<()> {
+    sqyre_domain::validate_continue_key(keys).map_err(ValidateError::from)
 }
 
 fn validate_coordinate_ref(label: &str, field: &str, coord: &CoordinateRef) -> Result<()> {
@@ -600,8 +598,8 @@ fn validate_nav_chords(label: &str, chords: &NavChords) -> Result<()> {
     Ok(())
 }
 
-fn validate_chord_keys(label: &str, keys: &[String]) -> Result<()> {
-    if keys.is_empty() || keys.iter().all(|k| k.trim().is_empty()) {
+fn validate_chord_keys(label: &str, keys: &[Key]) -> Result<()> {
+    if keys.is_empty() {
         return Err(ValidateError::Message(format!(
             "{label}: record a chord before saving"
         )));
@@ -803,13 +801,7 @@ fn validate_action_with(
             check_bounded(Bounded::SMOOTH_DELAY, ActionType::Move, *smooth_delay_ms)?;
         }
         ActionKind::Click { .. } => {}
-        ActionKind::Key { key, .. } => {
-            if key.trim().is_empty() {
-                return Err(ValidateError::Message(
-                    "key: record a key before saving".into(),
-                ));
-            }
-        }
+        ActionKind::Key { .. } => {}
         ActionKind::Type { delay_ms, .. } => {
             check_bounded(Bounded::TYPE_DELAY, ActionType::Type, *delay_ms)?;
         }
@@ -1279,17 +1271,13 @@ mod tests {
         assert!(validate_search_area_literal_bounds("{a}", "0", "10", "10").is_ok());
     }
 
-    fn continue_key_wait(keys: &[&str]) -> Action {
-        Action::new(ActionKind::continue_key_wait(
-            "",
-            keys.iter().map(|s| (*s).to_string()).collect(),
-            false,
-        ))
+    fn continue_key_wait(keys: &[Key]) -> Action {
+        Action::new(ActionKind::continue_key_wait("", keys.to_vec(), false))
     }
 
-    fn key(k: &str) -> Action {
+    fn key(key: Key) -> Action {
         Action::new(ActionKind::Key {
-            key: k.into(),
+            key,
             state: PressState::Down,
         })
     }
@@ -1310,11 +1298,11 @@ mod tests {
         let root = Action::new(ActionKind::Loop {
             name: "root".into(),
             count: ScalarValue::Int(1),
-            subactions: vec![key("a"), key("")],
+            subactions: vec![key(Key::A), continue_key_wait(&[])],
         });
         assert!(validate_action(&root, None).is_ok());
         let err = validate_action_tree(&root, None).unwrap_err();
-        assert!(err.to_string().contains("key:"), "{err}");
+        assert!(err.to_string().contains("continue key"), "{err}");
     }
 
     #[test]
@@ -1328,11 +1316,6 @@ mod tests {
         };
         assert!(validate_action(&focus(false), None).is_err());
         assert!(validate_action(&focus(true), None).is_ok());
-    }
-
-    #[test]
-    fn validate_action_key_requires_key() {
-        assert!(validate_action(&key(""), None).is_err());
     }
 
     #[test]

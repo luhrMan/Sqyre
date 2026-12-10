@@ -58,8 +58,8 @@ pub use item_sort::{
     tag_filter_name, CatalogItemRef, CatalogItemSort, ItemSortInfo,
 };
 pub use keys::{
-    failsafe_modifiers_held, is_failsafe_chord, normalize_key_name, normalize_keys,
-    validate_continue_key, validate_not_failsafe, Key, KeyError, FAILSAFE_KEYS, FAILSAFE_LABEL,
+    failsafe_modifiers_held, is_failsafe_chord, join_keys, validate_continue_key,
+    validate_not_failsafe, Key, KeyError, FAILSAFE_KEYS, FAILSAFE_LABEL,
 };
 pub use known_vars::*;
 pub use macro_model::*;

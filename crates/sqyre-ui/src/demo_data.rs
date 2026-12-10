@@ -116,7 +116,7 @@ pub(crate) fn demo_macro() -> Macro {
 
     let mut key = sqyre_domain::Action::blank(sqyre_domain::ActionType::Key);
     if let ActionKind::Key { key, state } = &mut key.kind {
-        *key = "enter".into();
+        *key = sqyre_domain::Key::Enter;
         *state = PressState::Down;
     }
 
@@ -132,7 +132,11 @@ pub(crate) fn demo_macro() -> Macro {
     let mut m = Macro::new(
         "Demo Macro",
         0,
-        vec!["ctrl".into(), "shift".into(), "f9".into()],
+        vec![
+            sqyre_domain::Key::Ctrl,
+            sqyre_domain::Key::Shift,
+            sqyre_domain::Key::F9,
+        ],
     );
     m.tags = vec!["demo".into(), "desktop".into()];
     m.variable_decls = vec![
@@ -159,7 +163,7 @@ pub(crate) fn demo_utility_macro() -> Macro {
     if let ActionKind::Wait { time, .. } = &mut wait.kind {
         *time = ScalarValue::Int(250);
     }
-    let mut m = Macro::new("Quick Pause", 0, vec!["f8".into()]);
+    let mut m = Macro::new("Quick Pause", 0, vec![sqyre_domain::Key::F8]);
     m.tags = vec!["utils".into()];
     m.root = root_loop(vec![wait]);
     m

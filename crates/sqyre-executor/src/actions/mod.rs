@@ -526,7 +526,7 @@ mod tests {
         let mut backend = RecordingBackend::default();
         let mut macro_ = macro_of(vec![Action::new(ActionKind::continue_key_wait(
             "hold",
-            vec!["f9".into()],
+            vec![sqyre_domain::Key::F9],
             false,
         ))]);
         execute_macro_with(

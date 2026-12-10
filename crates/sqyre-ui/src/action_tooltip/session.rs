@@ -51,7 +51,7 @@ impl ActionEditSession {
     /// Apply a chord from the chord recorder. Returns true when the draft took it.
     pub(crate) fn apply_recorded_chord(
         &mut self,
-        recorded: Vec<String>,
+        recorded: Vec<sqyre_domain::Key>,
         target: crate::record::target::ChordRecordTarget,
     ) -> bool {
         crate::record::target::apply_recorded_chord(&mut self.draft.value.kind, recorded, target)

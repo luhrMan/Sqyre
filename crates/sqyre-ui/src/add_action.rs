@@ -200,7 +200,7 @@ impl AddActionPicker {
     /// Apply a chord onto an open defaults draft. Returns true when applied.
     pub fn apply_recorded_chord(
         &mut self,
-        recorded: Vec<String>,
+        recorded: Vec<sqyre_domain::Key>,
         target: crate::record::target::ChordRecordTarget,
     ) -> bool {
         let Some(DefaultsTip::Edit(edit)) = self.tip.as_mut() else {

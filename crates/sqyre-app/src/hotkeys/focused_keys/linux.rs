@@ -43,7 +43,7 @@ pub(super) fn feed_focused_keyboard(app: &mut SqyreApp, ctx: &egui::Context) {
     // `cmd` — that made Ctrl+X match a recorded cmd+ctrl+X chord while focused,
     // while unfocused evdev (real Super) did not.
     if ctx.input(|i| i.modifiers.mac_cmd) {
-        pressed.insert("cmd");
+        pressed.insert(sqyre_domain::Key::Cmd);
     }
 
     if recording {

@@ -14,7 +14,8 @@ pub type ChordKey = (String, HotkeyTrigger);
 fn macro_chord(m: &Macro) -> Option<ChordKey> {
     let trigger = HotkeyTrigger::parse(&m.hotkey_trigger);
     let chord = MacroHotkeyBinding::new(m.name.clone(), m.hotkey.clone(), trigger).chord;
-    (!chord.is_empty()).then(|| (chord.join("+"), trigger))
+    let name = sqyre_domain::join_keys(&chord, "+");
+    (!chord.is_empty()).then_some((name, trigger))
 }
 
 /// Chord of the macro named `name`, if it has one.
@@ -85,7 +86,10 @@ mod tests {
 
     fn m(name: &str, hotkey: &[&str], trigger: &str) -> Macro {
         let mut macro_ = Macro::new(name, 0, Vec::new());
-        macro_.hotkey = hotkey.iter().map(|s| (*s).to_string()).collect();
+        macro_.hotkey = hotkey
+            .iter()
+            .map(|s| sqyre_domain::Key::try_parse(s).expect("known key"))
+            .collect();
         macro_.hotkey_trigger = trigger.into();
         macro_
     }

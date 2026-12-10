@@ -91,7 +91,7 @@ fn navigate_key_branch_runs_children() {
             },
             subactions: vec![Action::new(ActionKind::NavigateKey {
                 name: "Inspect".into(),
-                chord: vec!["i".into()],
+                chord: vec![sqyre_domain::Key::I],
                 exit: true,
                 subactions: vec![Action::new(ActionKind::Click {
                     button: sqyre_domain::MouseButton::Right,
@@ -134,11 +134,11 @@ fn walks_right_into_neighbor_collection() {
             program: "P".into(),
             atlas: "inv".into(),
             chords: NavChords {
-                up: vec!["up".into()],
-                down: vec!["down".into()],
-                left: vec!["left".into()],
-                right: vec!["right".into()],
-                select: vec!["enter".into()],
+                up: vec![sqyre_domain::Key::Up],
+                down: vec![sqyre_domain::Key::Down],
+                left: vec![sqyre_domain::Key::Left],
+                right: vec![sqyre_domain::Key::Right],
+                select: vec![sqyre_domain::Key::Enter],
                 ..Default::default()
             },
             options: NavOptions {
@@ -182,7 +182,7 @@ fn walks_right_into_neighbor_collection() {
 
 fn enter_chords() -> NavChords {
     NavChords {
-        select: vec!["enter".into()],
+        select: vec![sqyre_domain::Key::Enter],
         ..Default::default()
     }
 }
@@ -243,7 +243,7 @@ fn errors_when_atlas_unset() {
 fn errors_without_coordinate_resolver() {
     let mut backend = RecordingBackend::default();
     let mut macro_ = nav_macro(nav_select(NavChords {
-        select: vec!["enter".into()],
+        select: vec![sqyre_domain::Key::Enter],
         ..Default::default()
     }));
     assert_eq!(
@@ -257,7 +257,7 @@ fn errors_when_atlas_has_no_collections() {
     let mut backend = RecordingBackend::default();
     let resolver = FixedResolver::with_atlas(vec![], vec![]);
     let mut macro_ = nav_macro(nav_select(NavChords {
-        select: vec!["enter".into()],
+        select: vec![sqyre_domain::Key::Enter],
         ..Default::default()
     }));
     let err = err_text(run_nav(&mut macro_, &mut backend, Some(&resolver), None));
@@ -387,7 +387,7 @@ fn errors_without_continue_waiter() {
     let mut backend = RecordingBackend::default();
     let resolver = one_bag_resolver();
     let mut macro_ = nav_macro(nav_select(NavChords {
-        select: vec!["enter".into()],
+        select: vec![sqyre_domain::Key::Enter],
         ..Default::default()
     }));
     let err = err_text(run_nav(&mut macro_, &mut backend, Some(&resolver), None));
@@ -402,7 +402,7 @@ struct FailingWaiter {
 impl crate::backends::ContinueKeyWaiter for FailingWaiter {
     fn wait_for_continue(
         &self,
-        _keys: &[String],
+        _keys: &[sqyre_domain::Key],
         _pass_through: bool,
         _stop: &AtomicBool,
     ) -> std::result::Result<(), PortError> {
@@ -411,7 +411,7 @@ impl crate::backends::ContinueKeyWaiter for FailingWaiter {
 
     fn wait_for_any_chord(
         &self,
-        _chords: &[Vec<String>],
+        _chords: &[Vec<sqyre_domain::Key>],
         _hold_repeat: &[bool],
         _pass_through: bool,
         _stop: &AtomicBool,
@@ -428,7 +428,7 @@ fn propagates_waiter_error() {
         err: PortError::Message("waiter boom".into()),
     };
     let mut macro_ = nav_macro(nav_select(NavChords {
-        select: vec!["enter".into()],
+        select: vec![sqyre_domain::Key::Enter],
         ..Default::default()
     }));
     let err = err_text(run_nav(
@@ -450,7 +450,7 @@ fn stopped_waiter_exits_cleanly() {
         err: PortError::Stopped,
     };
     let mut macro_ = nav_macro(nav_select(NavChords {
-        select: vec!["enter".into()],
+        select: vec![sqyre_domain::Key::Enter],
         ..Default::default()
     }));
     run_nav(&mut macro_, &mut backend, Some(&resolver), Some(&waiter)).unwrap();
@@ -461,7 +461,7 @@ fn standalone_navigate_key_errors() {
     let mut backend = RecordingBackend::default();
     let mut macro_ = macro_of(vec![Action::new(ActionKind::NavigateKey {
         name: "Inspect".into(),
-        chord: vec!["i".into()],
+        chord: vec![sqyre_domain::Key::I],
         exit: false,
         subactions: vec![],
     })]);
@@ -490,12 +490,12 @@ fn walks_up_down_left_then_back() {
         program: "P".into(),
         atlas: "inventory".into(),
         chords: NavChords {
-            up: vec!["up".into()],
-            down: vec!["down".into()],
-            left: vec!["left".into()],
-            right: vec!["right".into()],
-            select: vec!["enter".into()],
-            back: vec!["esc".into()],
+            up: vec![sqyre_domain::Key::Up],
+            down: vec![sqyre_domain::Key::Down],
+            left: vec![sqyre_domain::Key::Left],
+            right: vec![sqyre_domain::Key::Right],
+            select: vec![sqyre_domain::Key::Enter],
+            back: vec![sqyre_domain::Key::Esc],
         },
         options: NavOptions {
             wrap_edges: false,
@@ -538,8 +538,8 @@ fn wraps_around_edge_when_enabled() {
         program: "P".into(),
         atlas: "inventory".into(),
         chords: NavChords {
-            left: vec!["left".into()],
-            select: vec!["enter".into()],
+            left: vec![sqyre_domain::Key::Left],
+            select: vec![sqyre_domain::Key::Enter],
             ..Default::default()
         },
         options: NavOptions {
@@ -621,7 +621,7 @@ fn keyboard_select_presses_key() {
         chords: enter_chords(),
         select: NavSelectAction {
             device: NavSelectDevice::Keyboard,
-            key: "e".into(),
+            key: Some(sqyre_domain::Key::E),
             ..Default::default()
         },
         ..Default::default()
@@ -644,7 +644,7 @@ fn keyboard_select_empty_key_errors() {
         chords: enter_chords(),
         select: NavSelectAction {
             device: NavSelectDevice::Keyboard,
-            key: String::new(),
+            key: None,
             ..Default::default()
         },
         ..Default::default()

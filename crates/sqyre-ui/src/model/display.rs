@@ -256,7 +256,7 @@ impl ActionKindDisplay for ActionKind {
                 let key = if continue_key.is_empty() {
                     EMPTY_NOT_SET.into()
                 } else {
-                    continue_key.join("+")
+                    sqyre_domain::join_keys(continue_key, "+")
                 };
                 if !message.trim().is_empty() {
                     params.push(DisplayParam::new("Message", message.as_str()));
@@ -472,7 +472,7 @@ impl ActionKindDisplay for ActionKind {
                 let key = if chord.is_empty() {
                     EMPTY_NOT_SET.into()
                 } else {
-                    chord.join("+")
+                    sqyre_domain::join_keys(chord, "+")
                 };
                 params.push(DisplayParam::new("Chord", key));
                 if *exit {

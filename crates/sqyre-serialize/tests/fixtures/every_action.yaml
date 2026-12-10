@@ -159,7 +159,7 @@ root:
     chordselect:
     - space
     chordback:
-    - escape
+    - esc
     wrapedges: false
     movecursorwithnav: false
     smooth: true

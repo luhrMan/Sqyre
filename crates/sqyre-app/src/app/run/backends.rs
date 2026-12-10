@@ -27,7 +27,7 @@ fn to_port_error(e: HotkeyError) -> PortError {
 impl sqyre_ports::ContinueKeyWaiter for BridgeContinueWait {
     fn wait_for_continue(
         &self,
-        keys: &[String],
+        keys: &[sqyre_domain::Key],
         pass_through: bool,
         stop: &AtomicBool,
     ) -> Result<(), PortError> {
@@ -41,7 +41,7 @@ impl sqyre_ports::ContinueKeyWaiter for BridgeContinueWait {
 
     fn wait_for_any_chord(
         &self,
-        chords: &[Vec<String>],
+        chords: &[Vec<sqyre_domain::Key>],
         hold_repeat: &[bool],
         pass_through: bool,
         stop: &AtomicBool,

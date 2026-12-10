@@ -1,7 +1,8 @@
 //! Shared continue-chord wait used by Pause and NavigateSelect.
 
 use parking_lot::{Condvar, Mutex};
-use sqyre_domain::{normalize_keys, validate_not_failsafe};
+use sqyre_domain::Key as K;
+use sqyre_domain::{validate_not_failsafe, Key};
 
 use crate::HotkeyError;
 use std::collections::HashSet;
@@ -37,7 +38,7 @@ struct Inner {
 struct WaitState {
     waiting: bool,
     /// When non-empty, waiting for any of these chords (longest match wins).
-    chords: Vec<Vec<String>>,
+    chords: Vec<Vec<Key>>,
     /// Parallel to `chords`: which indices re-fire while held.
     hold_repeat: Vec<bool>,
     hold_repeat_ms: u64,
@@ -51,7 +52,7 @@ struct WaitState {
     /// For hold-repeat: last fire time per index.
     last_fire: Vec<Option<Instant>>,
     /// Latest pressed-key snapshot from the hook thread.
-    last_pressed: HashSet<&'static str>,
+    last_pressed: HashSet<Key>,
 }
 
 impl ContinueWaitBridge {
@@ -84,7 +85,7 @@ impl ContinueWaitBridge {
     }
 
     /// Called from the hotkey thread when the set of pressed keys changes.
-    pub fn on_pressed_keys(&self, pressed: &HashSet<&'static str>) {
+    pub fn on_pressed_keys(&self, pressed: &HashSet<Key>) {
         let mut g = self.inner.state.lock();
         // Always refresh — wait arming reads last_pressed for already-held chords.
         g.last_pressed.clone_from(pressed);
@@ -108,7 +109,7 @@ impl ContinueWaitBridge {
             if chord.is_empty() {
                 continue;
             }
-            let all = chord.iter().all(|k| pressed.contains(k.as_str()));
+            let all = chord.iter().all(|k| pressed.contains(k));
             if all {
                 let len = chord.len();
                 match best {
@@ -152,7 +153,7 @@ impl ContinueWaitBridge {
     /// Block until the continue chord is pressed or `stop` is set.
     pub fn wait_for_continue(
         &self,
-        keys: &[String],
+        keys: &[Key],
         pass_through: bool,
         stop: &AtomicBool,
     ) -> Result<(), HotkeyError> {
@@ -166,7 +167,7 @@ impl ContinueWaitBridge {
     /// hold-repeat chord stays pressed, it re-fires every ~180ms after the first edge.
     pub fn wait_for_any_chord(
         &self,
-        chords: &[Vec<String>],
+        chords: &[Vec<Key>],
         hold_repeat: &[bool],
         _pass_through: bool,
         stop: &AtomicBool,
@@ -174,7 +175,7 @@ impl ContinueWaitBridge {
         if self.source == ContinueSource::Unavailable {
             return Err(HotkeyError::WaitUnavailable);
         }
-        let normalized: Vec<Vec<String>> = chords.iter().map(|c| normalize_keys(c)).collect();
+        let normalized = chords.to_vec();
         if normalized.iter().all(|c| c.is_empty()) {
             return Err(HotkeyError::NoChords);
         }
@@ -197,7 +198,7 @@ impl ContinueWaitBridge {
             g.chords = normalized.clone();
             g.hold_repeat = hold;
             g.hold_repeat_ms = 180;
-            g.continue_is_esc = normalized.len() == 1 && normalized[0] == ["esc".to_string()];
+            g.continue_is_esc = normalized.len() == 1 && normalized[0] == [Key::Esc];
             g.matched = None;
             g.signaled = false;
             // Re-latch from current physical keys so hold-repeat can continue
@@ -209,7 +210,7 @@ impl ContinueWaitBridge {
                 .iter()
                 .enumerate()
                 .filter(|(_, chord)| {
-                    !chord.is_empty() && chord.iter().all(|k| g.last_pressed.contains(k.as_str()))
+                    !chord.is_empty() && chord.iter().all(|k| g.last_pressed.contains(k))
                 })
                 .map(|(i, _)| i)
                 .collect();
@@ -262,235 +263,231 @@ impl ContinueWaitBridge {
     }
 }
 
-/// Map an rdev key to a Sqyre hotkey name (lowercase).
-/// Stable key names for `db.yaml` chords (X11 keysym → hook name).
-///
-/// Punctuation uses word names (`minus`, `equal`, …) so chords never collide with
-/// the `+` join / `-` empty-hotkey sentinels in [`crate::format_hotkey`] / parse.
+/// The [`Key`] an rdev key event names; `None` for keys Sqyre does not name.
 #[cfg(all(feature = "hooks", not(target_os = "windows")))]
-pub fn rdev_key_name(key: rdev::Key) -> Option<&'static str> {
+pub fn rdev_key(key: rdev::Key) -> Option<Key> {
     use rdev::Key;
     let name = match key {
-        Key::Escape => "esc",
-        Key::ControlLeft | Key::ControlRight => "ctrl",
-        Key::ShiftLeft => "shift",
-        Key::ShiftRight => "rshift",
-        Key::Alt => "alt",
-        Key::AltGr => "ralt",
-        Key::MetaLeft => "cmd",
-        Key::MetaRight => "rcmd",
-        Key::Space => "space",
-        Key::Return => "enter",
-        Key::Tab => "tab",
-        Key::Backspace => "backspace",
-        Key::Delete => "delete",
-        Key::UpArrow => "up",
-        Key::DownArrow => "down",
-        Key::LeftArrow => "left",
-        Key::RightArrow => "right",
-        Key::Home => "home",
-        Key::End => "end",
-        Key::PageUp => "pageup",
-        Key::PageDown => "pagedown",
-        Key::Insert => "insert",
-        Key::CapsLock => "capslock",
-        Key::NumLock => "numlock",
-        Key::ScrollLock => "scrolllock",
-        Key::PrintScreen => "printscreen",
-        Key::Pause => "pause",
-        Key::Function => "fn",
-        Key::F1 => "f1",
-        Key::F2 => "f2",
-        Key::F3 => "f3",
-        Key::F4 => "f4",
-        Key::F5 => "f5",
-        Key::F6 => "f6",
-        Key::F7 => "f7",
-        Key::F8 => "f8",
-        Key::F9 => "f9",
-        Key::F10 => "f10",
-        Key::F11 => "f11",
-        Key::F12 => "f12",
-        Key::KeyA => "a",
-        Key::KeyB => "b",
-        Key::KeyC => "c",
-        Key::KeyD => "d",
-        Key::KeyE => "e",
-        Key::KeyF => "f",
-        Key::KeyG => "g",
-        Key::KeyH => "h",
-        Key::KeyI => "i",
-        Key::KeyJ => "j",
-        Key::KeyK => "k",
-        Key::KeyL => "l",
-        Key::KeyM => "m",
-        Key::KeyN => "n",
-        Key::KeyO => "o",
-        Key::KeyP => "p",
-        Key::KeyQ => "q",
-        Key::KeyR => "r",
-        Key::KeyS => "s",
-        Key::KeyT => "t",
-        Key::KeyU => "u",
-        Key::KeyV => "v",
-        Key::KeyW => "w",
-        Key::KeyX => "x",
-        Key::KeyY => "y",
-        Key::KeyZ => "z",
-        Key::Num0 => "0",
-        Key::Num1 => "1",
-        Key::Num2 => "2",
-        Key::Num3 => "3",
-        Key::Num4 => "4",
-        Key::Num5 => "5",
-        Key::Num6 => "6",
-        Key::Num7 => "7",
-        Key::Num8 => "8",
-        Key::Num9 => "9",
-        Key::Minus => "minus",
-        Key::Equal => "equal",
-        Key::LeftBracket => "leftbracket",
-        Key::RightBracket => "rightbracket",
-        Key::SemiColon => "semicolon",
-        Key::Quote => "quote",
-        Key::BackQuote => "grave",
-        Key::BackSlash => "backslash",
-        Key::IntlBackslash => "intlbackslash",
-        Key::Comma => "comma",
-        Key::Dot => "period",
-        Key::Slash => "slash",
-        Key::Kp0 => "num0",
-        Key::Kp1 => "num1",
-        Key::Kp2 => "num2",
-        Key::Kp3 => "num3",
-        Key::Kp4 => "num4",
-        Key::Kp5 => "num5",
-        Key::Kp6 => "num6",
-        Key::Kp7 => "num7",
-        Key::Kp8 => "num8",
-        Key::Kp9 => "num9",
-        Key::KpReturn => "num_enter",
-        Key::KpPlus => "num_plus",
-        Key::KpMinus => "num_minus",
-        Key::KpMultiply => "num_asterisk",
-        Key::KpDivide => "num_slash",
-        Key::KpDelete => "num_period",
-        // OS-specific scan codes — no stable cross-platform name.
-        Key::Unknown(_) => return None,
+        Key::Escape => K::Esc,
+        Key::ControlLeft | Key::ControlRight => K::Ctrl,
+        Key::ShiftLeft => K::Shift,
+        Key::ShiftRight => K::RShift,
+        Key::Alt => K::Alt,
+        Key::AltGr => K::RAlt,
+        Key::MetaLeft => K::Cmd,
+        Key::MetaRight => K::RCmd,
+        Key::Space => K::Space,
+        Key::Return => K::Enter,
+        Key::Tab => K::Tab,
+        Key::Backspace => K::Backspace,
+        Key::Delete => K::Delete,
+        Key::UpArrow => K::Up,
+        Key::DownArrow => K::Down,
+        Key::LeftArrow => K::Left,
+        Key::RightArrow => K::Right,
+        Key::Home => K::Home,
+        Key::End => K::End,
+        Key::PageUp => K::PageUp,
+        Key::PageDown => K::PageDown,
+        Key::Insert => K::Insert,
+        Key::CapsLock => K::CapsLock,
+        Key::NumLock => K::NumLock,
+        Key::ScrollLock => K::ScrollLock,
+        Key::PrintScreen => K::PrintScreen,
+        Key::Pause => K::Pause,
+        Key::F1 => K::F1,
+        Key::F2 => K::F2,
+        Key::F3 => K::F3,
+        Key::F4 => K::F4,
+        Key::F5 => K::F5,
+        Key::F6 => K::F6,
+        Key::F7 => K::F7,
+        Key::F8 => K::F8,
+        Key::F9 => K::F9,
+        Key::F10 => K::F10,
+        Key::F11 => K::F11,
+        Key::F12 => K::F12,
+        Key::KeyA => K::A,
+        Key::KeyB => K::B,
+        Key::KeyC => K::C,
+        Key::KeyD => K::D,
+        Key::KeyE => K::E,
+        Key::KeyF => K::F,
+        Key::KeyG => K::G,
+        Key::KeyH => K::H,
+        Key::KeyI => K::I,
+        Key::KeyJ => K::J,
+        Key::KeyK => K::K,
+        Key::KeyL => K::L,
+        Key::KeyM => K::M,
+        Key::KeyN => K::N,
+        Key::KeyO => K::O,
+        Key::KeyP => K::P,
+        Key::KeyQ => K::Q,
+        Key::KeyR => K::R,
+        Key::KeyS => K::S,
+        Key::KeyT => K::T,
+        Key::KeyU => K::U,
+        Key::KeyV => K::V,
+        Key::KeyW => K::W,
+        Key::KeyX => K::X,
+        Key::KeyY => K::Y,
+        Key::KeyZ => K::Z,
+        Key::Num0 => K::D0,
+        Key::Num1 => K::D1,
+        Key::Num2 => K::D2,
+        Key::Num3 => K::D3,
+        Key::Num4 => K::D4,
+        Key::Num5 => K::D5,
+        Key::Num6 => K::D6,
+        Key::Num7 => K::D7,
+        Key::Num8 => K::D8,
+        Key::Num9 => K::D9,
+        Key::Minus => K::Minus,
+        Key::Equal => K::Equal,
+        Key::LeftBracket => K::LeftBracket,
+        Key::RightBracket => K::RightBracket,
+        Key::SemiColon => K::Semicolon,
+        Key::Quote => K::Quote,
+        Key::BackQuote => K::Grave,
+        Key::BackSlash => K::Backslash,
+        Key::IntlBackslash => K::IntlBackslash,
+        Key::Comma => K::Comma,
+        Key::Dot => K::Period,
+        Key::Slash => K::Slash,
+        Key::Kp0 => K::Num0,
+        Key::Kp1 => K::Num1,
+        Key::Kp2 => K::Num2,
+        Key::Kp3 => K::Num3,
+        Key::Kp4 => K::Num4,
+        Key::Kp5 => K::Num5,
+        Key::Kp6 => K::Num6,
+        Key::Kp7 => K::Num7,
+        Key::Kp8 => K::Num8,
+        Key::Kp9 => K::Num9,
+        Key::KpReturn => K::NumEnter,
+        Key::KpPlus => K::NumPlus,
+        Key::KpMinus => K::NumMinus,
+        Key::KpMultiply => K::NumAsterisk,
+        Key::KpDivide => K::NumSlash,
+        Key::KpDelete => K::NumPeriod,
+        // Fn never reaches the OS on most keyboards and no output backend can
+        // press it; scan codes have no stable cross-platform name.
+        Key::Function | Key::Unknown(_) => return None,
     };
     Some(name)
 }
 
-/// Map a Win32 virtual-key code to a Sqyre hotkey name (same strings as [`rdev_key_name`]).
+/// The [`Key`] a Win32 virtual-key code names.
 ///
 /// `extended` is the LLKHF_EXTENDED bit from `KBDLLHOOKSTRUCT::flags` (numpad Enter, etc.).
 /// Pure lookup — available on every target so Linux CI can assert the map.
-pub fn vk_key_name(vk: u32, extended: bool) -> Option<&'static str> {
+pub fn vk_key(vk: u32, extended: bool) -> Option<Key> {
     // https://learn.microsoft.com/en-us/windows/win32/inputdev/virtual-key-codes
     let name = match vk {
-        0x1B => "esc",                   // VK_ESCAPE
-        0xA2 | 0xA3 => "ctrl",           // VK_LCONTROL | VK_RCONTROL
-        0xA0 => "shift",                 // VK_LSHIFT
-        0xA1 => "rshift",                // VK_RSHIFT
-        0xA4 => "alt",                   // VK_LMENU
-        0xA5 => "ralt",                  // VK_RMENU
-        0x5B => "cmd",                   // VK_LWIN
-        0x5C => "rcmd",                  // VK_RWIN
-        0x20 => "space",                 // VK_SPACE
-        0x0D if extended => "num_enter", // VK_RETURN + extended
-        0x0D => "enter",                 // VK_RETURN
-        0x09 => "tab",                   // VK_TAB
-        0x08 => "backspace",             // VK_BACK
-        0x2E => "delete",                // VK_DELETE
-        0x26 => "up",                    // VK_UP
-        0x28 => "down",                  // VK_DOWN
-        0x25 => "left",                  // VK_LEFT
-        0x27 => "right",                 // VK_RIGHT
-        0x24 => "home",                  // VK_HOME
-        0x23 => "end",                   // VK_END
-        0x21 => "pageup",                // VK_PRIOR
-        0x22 => "pagedown",              // VK_NEXT
-        0x2D => "insert",                // VK_INSERT
-        0x14 => "capslock",              // VK_CAPITAL
-        0x90 => "numlock",               // VK_NUMLOCK
-        0x91 => "scrolllock",            // VK_SCROLL
-        0x2C => "printscreen",           // VK_SNAPSHOT
-        0x13 => "pause",                 // VK_PAUSE
-        0x70 => "f1",
-        0x71 => "f2",
-        0x72 => "f3",
-        0x73 => "f4",
-        0x74 => "f5",
-        0x75 => "f6",
-        0x76 => "f7",
-        0x77 => "f8",
-        0x78 => "f9",
-        0x79 => "f10",
-        0x7A => "f11",
-        0x7B => "f12",
-        0x41 => "a",
-        0x42 => "b",
-        0x43 => "c",
-        0x44 => "d",
-        0x45 => "e",
-        0x46 => "f",
-        0x47 => "g",
-        0x48 => "h",
-        0x49 => "i",
-        0x4A => "j",
-        0x4B => "k",
-        0x4C => "l",
-        0x4D => "m",
-        0x4E => "n",
-        0x4F => "o",
-        0x50 => "p",
-        0x51 => "q",
-        0x52 => "r",
-        0x53 => "s",
-        0x54 => "t",
-        0x55 => "u",
-        0x56 => "v",
-        0x57 => "w",
-        0x58 => "x",
-        0x59 => "y",
-        0x5A => "z",
-        0x30 => "0",
-        0x31 => "1",
-        0x32 => "2",
-        0x33 => "3",
-        0x34 => "4",
-        0x35 => "5",
-        0x36 => "6",
-        0x37 => "7",
-        0x38 => "8",
-        0x39 => "9",
-        0xBD => "minus",         // VK_OEM_MINUS
-        0xBB => "equal",         // VK_OEM_PLUS (= / +)
-        0xDB => "leftbracket",   // VK_OEM_4 ([ / {)
-        0xDD => "rightbracket",  // VK_OEM_6 (] / })
-        0xBA => "semicolon",     // VK_OEM_1 (; / :)
-        0xDE => "quote",         // VK_OEM_7 (' / ")
-        0xC0 => "grave",         // VK_OEM_3 (` / ~)
-        0xDC => "backslash",     // VK_OEM_5 (\ / |)
-        0xE2 => "intlbackslash", // VK_OEM_102
-        0xBC => "comma",         // VK_OEM_COMMA
-        0xBE => "period",        // VK_OEM_PERIOD
-        0xBF => "slash",         // VK_OEM_2 (/ / ?)
-        0x60 => "num0",
-        0x61 => "num1",
-        0x62 => "num2",
-        0x63 => "num3",
-        0x64 => "num4",
-        0x65 => "num5",
-        0x66 => "num6",
-        0x67 => "num7",
-        0x68 => "num8",
-        0x69 => "num9",
-        0x6B => "num_plus",     // VK_ADD
-        0x6D => "num_minus",    // VK_SUBTRACT
-        0x6A => "num_asterisk", // VK_MULTIPLY
-        0x6F => "num_slash",    // VK_DIVIDE
-        0x6E => "num_period",   // VK_DECIMAL
+        0x1B => K::Esc,                  // VK_ESCAPE
+        0xA2 | 0xA3 => K::Ctrl,          // VK_LCONTROL | VK_RCONTROL
+        0xA0 => K::Shift,                // VK_LSHIFT
+        0xA1 => K::RShift,               // VK_RSHIFT
+        0xA4 => K::Alt,                  // VK_LMENU
+        0xA5 => K::RAlt,                 // VK_RMENU
+        0x5B => K::Cmd,                  // VK_LWIN
+        0x5C => K::RCmd,                 // VK_RWIN
+        0x20 => K::Space,                // VK_SPACE
+        0x0D if extended => K::NumEnter, // VK_RETURN + extended
+        0x0D => K::Enter,                // VK_RETURN
+        0x09 => K::Tab,                  // VK_TAB
+        0x08 => K::Backspace,            // VK_BACK
+        0x2E => K::Delete,               // VK_DELETE
+        0x26 => K::Up,                   // VK_UP
+        0x28 => K::Down,                 // VK_DOWN
+        0x25 => K::Left,                 // VK_LEFT
+        0x27 => K::Right,                // VK_RIGHT
+        0x24 => K::Home,                 // VK_HOME
+        0x23 => K::End,                  // VK_END
+        0x21 => K::PageUp,               // VK_PRIOR
+        0x22 => K::PageDown,             // VK_NEXT
+        0x2D => K::Insert,               // VK_INSERT
+        0x14 => K::CapsLock,             // VK_CAPITAL
+        0x90 => K::NumLock,              // VK_NUMLOCK
+        0x91 => K::ScrollLock,           // VK_SCROLL
+        0x2C => K::PrintScreen,          // VK_SNAPSHOT
+        0x13 => K::Pause,                // VK_PAUSE
+        0x70 => K::F1,
+        0x71 => K::F2,
+        0x72 => K::F3,
+        0x73 => K::F4,
+        0x74 => K::F5,
+        0x75 => K::F6,
+        0x76 => K::F7,
+        0x77 => K::F8,
+        0x78 => K::F9,
+        0x79 => K::F10,
+        0x7A => K::F11,
+        0x7B => K::F12,
+        0x41 => K::A,
+        0x42 => K::B,
+        0x43 => K::C,
+        0x44 => K::D,
+        0x45 => K::E,
+        0x46 => K::F,
+        0x47 => K::G,
+        0x48 => K::H,
+        0x49 => K::I,
+        0x4A => K::J,
+        0x4B => K::K,
+        0x4C => K::L,
+        0x4D => K::M,
+        0x4E => K::N,
+        0x4F => K::O,
+        0x50 => K::P,
+        0x51 => K::Q,
+        0x52 => K::R,
+        0x53 => K::S,
+        0x54 => K::T,
+        0x55 => K::U,
+        0x56 => K::V,
+        0x57 => K::W,
+        0x58 => K::X,
+        0x59 => K::Y,
+        0x5A => K::Z,
+        0x30 => K::D0,
+        0x31 => K::D1,
+        0x32 => K::D2,
+        0x33 => K::D3,
+        0x34 => K::D4,
+        0x35 => K::D5,
+        0x36 => K::D6,
+        0x37 => K::D7,
+        0x38 => K::D8,
+        0x39 => K::D9,
+        0xBD => K::Minus,         // VK_OEM_MINUS
+        0xBB => K::Equal,         // VK_OEM_PLUS (= / +)
+        0xDB => K::LeftBracket,   // VK_OEM_4 ([ / {)
+        0xDD => K::RightBracket,  // VK_OEM_6 (] / })
+        0xBA => K::Semicolon,     // VK_OEM_1 (; / :)
+        0xDE => K::Quote,         // VK_OEM_7 (' / ")
+        0xC0 => K::Grave,         // VK_OEM_3 (` / ~)
+        0xDC => K::Backslash,     // VK_OEM_5 (\ / |)
+        0xE2 => K::IntlBackslash, // VK_OEM_102
+        0xBC => K::Comma,         // VK_OEM_COMMA
+        0xBE => K::Period,        // VK_OEM_PERIOD
+        0xBF => K::Slash,         // VK_OEM_2 (/ / ?)
+        0x60 => K::Num0,
+        0x61 => K::Num1,
+        0x62 => K::Num2,
+        0x63 => K::Num3,
+        0x64 => K::Num4,
+        0x65 => K::Num5,
+        0x66 => K::Num6,
+        0x67 => K::Num7,
+        0x68 => K::Num8,
+        0x69 => K::Num9,
+        0x6B => K::NumPlus,     // VK_ADD
+        0x6D => K::NumMinus,    // VK_SUBTRACT
+        0x6A => K::NumAsterisk, // VK_MULTIPLY
+        0x6F => K::NumSlash,    // VK_DIVIDE
+        0x6E => K::NumPeriod,   // VK_DECIMAL
         _ => return None,
     };
     Some(name)
@@ -498,9 +495,12 @@ pub fn vk_key_name(vk: u32, extended: bool) -> Option<&'static str> {
 
 #[cfg(all(test, feature = "hooks", not(target_os = "windows")))]
 mod rdev_key_name_tests {
-    use super::rdev_key_name;
     use rdev::Key;
     use std::collections::HashMap;
+
+    fn rdev_key_name(key: Key) -> Option<&'static str> {
+        super::rdev_key(key).map(sqyre_domain::Key::as_str)
+    }
 
     #[test]
     fn maps_operator_and_lock_keys() {
@@ -548,7 +548,6 @@ mod rdev_key_name_tests {
             Key::ScrollLock,
             Key::PrintScreen,
             Key::Pause,
-            Key::Function,
             Key::F1,
             Key::F2,
             Key::F3,
@@ -691,8 +690,11 @@ mod rdev_key_name_tests {
 
 #[cfg(test)]
 mod vk_key_name_tests {
-    use super::vk_key_name;
     use std::collections::HashMap;
+
+    fn vk_key_name(vk: u32, extended: bool) -> Option<&'static str> {
+        super::vk_key(vk, extended).map(sqyre_domain::Key::as_str)
+    }
 
     #[test]
     fn top_row_digits_distinct_from_numpad() {
@@ -771,7 +773,7 @@ mod tests {
         let b = ContinueWaitBridge::new(ContinueSource::Unavailable);
         let stop = AtomicBool::new(false);
         let err = b
-            .wait_for_continue(&["f9".into()], false, &stop)
+            .wait_for_continue(&[sqyre_domain::Key::F9], false, &stop)
             .unwrap_err();
         assert!(matches!(err, HotkeyError::WaitUnavailable));
     }
@@ -787,7 +789,8 @@ mod tests {
             }
             bridge.signal_continue();
         });
-        b.wait_for_continue(&["f9".into()], false, &stop).unwrap();
+        b.wait_for_continue(&[sqyre_domain::Key::F9], false, &stop)
+            .unwrap();
         handle.join().unwrap();
     }
 
@@ -805,7 +808,12 @@ mod tests {
         let b = ContinueWaitBridge::new(ContinueSource::Signal);
         let stop = AtomicBool::new(false);
         let err = b
-            .wait_for_any_chord(&[vec!["up".into()], vec!["down".into()]], &[], false, &stop)
+            .wait_for_any_chord(
+                &[vec![sqyre_domain::Key::Up], vec![sqyre_domain::Key::Down]],
+                &[],
+                false,
+                &stop,
+            )
             .unwrap_err();
         assert!(matches!(err, HotkeyError::WaitUnavailable));
     }
@@ -815,7 +823,7 @@ mod tests {
         let b = ContinueWaitBridge::new(ContinueSource::Signal);
         let (stop_flag, handle) = spawn_stop_on_waiting(&b);
         let err = b
-            .wait_for_continue(&["f9".into()], false, stop_flag.as_ref())
+            .wait_for_continue(&[sqyre_domain::Key::F9], false, stop_flag.as_ref())
             .unwrap_err();
         assert!(matches!(err, HotkeyError::Stopped));
         handle.join().unwrap();
@@ -831,10 +839,11 @@ mod tests {
                 thread::yield_now();
             }
             let mut pressed = HashSet::new();
-            pressed.insert("f9");
+            pressed.insert(sqyre_domain::Key::F9);
             bridge.on_pressed_keys(&pressed);
         });
-        b.wait_for_continue(&["f9".into()], false, &stop).unwrap();
+        b.wait_for_continue(&[sqyre_domain::Key::F9], false, &stop)
+            .unwrap();
         handle.join().unwrap();
     }
 
@@ -848,13 +857,16 @@ mod tests {
                 thread::yield_now();
             }
             let mut pressed = HashSet::new();
-            pressed.insert("ctrl");
-            pressed.insert("a");
+            pressed.insert(sqyre_domain::Key::Ctrl);
+            pressed.insert(sqyre_domain::Key::A);
             bridge.on_pressed_keys(&pressed);
         });
         let idx = b
             .wait_for_any_chord(
-                &[vec!["a".into()], vec!["ctrl".into(), "a".into()]],
+                &[
+                    vec![sqyre_domain::Key::A],
+                    vec![sqyre_domain::Key::Ctrl, sqyre_domain::Key::A],
+                ],
                 &[],
                 false,
                 &stop,
@@ -869,7 +881,7 @@ mod tests {
         let b = ContinueWaitBridge::new(ContinueSource::Keys);
         let (stop_flag, handle) = spawn_stop_on_waiting(&b);
         let err = b
-            .wait_for_continue(&["f9".into()], false, stop_flag.as_ref())
+            .wait_for_continue(&[sqyre_domain::Key::F9], false, stop_flag.as_ref())
             .unwrap_err();
         assert!(matches!(err, HotkeyError::Stopped));
         handle.join().unwrap();

@@ -14,7 +14,7 @@ mod wire_keys;
 pub use wire_keys::ActionType;
 
 pub use crate::match_method::MatchMethod;
-use crate::{CoordinateRef, ScalarValue};
+use crate::{CoordinateRef, Key, ScalarValue};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -1184,28 +1184,28 @@ fn default_assignments() -> Vec<VariableAssignment> {
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct NavChords {
     #[serde(rename = "chordup", default, skip_serializing_if = "Vec::is_empty")]
-    pub up: Vec<String>,
+    pub up: Vec<Key>,
     #[serde(rename = "chorddown", default, skip_serializing_if = "Vec::is_empty")]
-    pub down: Vec<String>,
+    pub down: Vec<Key>,
     #[serde(rename = "chordleft", default, skip_serializing_if = "Vec::is_empty")]
-    pub left: Vec<String>,
+    pub left: Vec<Key>,
     #[serde(rename = "chordright", default, skip_serializing_if = "Vec::is_empty")]
-    pub right: Vec<String>,
+    pub right: Vec<Key>,
     #[serde(rename = "chordselect", default, skip_serializing_if = "Vec::is_empty")]
-    pub select: Vec<String>,
+    pub select: Vec<Key>,
     #[serde(rename = "chordback", default, skip_serializing_if = "Vec::is_empty")]
-    pub back: Vec<String>,
+    pub back: Vec<Key>,
 }
 
 impl NavChords {
     pub fn blank_defaults() -> Self {
         Self {
-            up: vec!["up".into()],
-            down: vec!["down".into()],
-            left: vec!["left".into()],
-            right: vec!["right".into()],
-            select: vec!["enter".into()],
-            back: vec!["backspace".into()],
+            up: vec![Key::Up],
+            down: vec![Key::Down],
+            left: vec![Key::Left],
+            right: vec![Key::Right],
+            select: vec![Key::Enter],
+            back: vec![Key::Backspace],
         }
     }
 }
@@ -1260,12 +1260,8 @@ pub struct NavSelectAction {
         skip_serializing_if = "is_default_mouse_button"
     )]
     pub button: MouseButton,
-    #[serde(
-        rename = "selectkey",
-        default,
-        skip_serializing_if = "String::is_empty"
-    )]
-    pub key: String,
+    #[serde(rename = "selectkey", default, skip_serializing_if = "Option::is_none")]
+    pub key: Option<Key>,
     #[serde(rename = "selectpressmode", default)]
     pub press_mode: NavPressMode,
 }
@@ -1508,7 +1504,7 @@ pub enum ActionKind {
         #[serde(default, skip_serializing_if = "String::is_empty")]
         message: String,
         #[serde(rename = "continuekey", default, skip_serializing_if = "Vec::is_empty")]
-        continue_key: Vec<String>,
+        continue_key: Vec<Key>,
         #[serde(rename = "passthrough", default, skip_serializing_if = "is_false")]
         pass_through: bool,
     },
@@ -1549,7 +1545,7 @@ pub enum ActionKind {
         state: PressState,
     },
     Key {
-        key: String,
+        key: Key,
         #[serde(default)]
         state: PressState,
     },
@@ -1607,7 +1603,7 @@ pub enum ActionKind {
         #[serde(default, skip_serializing_if = "String::is_empty")]
         name: String,
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
-        chord: Vec<String>,
+        chord: Vec<Key>,
         /// When true, leave the parent Navigate Select after children finish.
         #[serde(default, skip_serializing_if = "is_false")]
         exit: bool,
@@ -1644,7 +1640,7 @@ mod tests {
     #[test]
     fn matching_release_pairs_down_key_and_click() {
         let key_down = Action::new(ActionKind::Key {
-            key: "shift".into(),
+            key: crate::Key::Shift,
             state: PressState::Down,
         });
         let key_up = key_down.matching_release().expect("key down has release");
@@ -1652,7 +1648,7 @@ mod tests {
         assert_eq!(
             key_up.kind,
             ActionKind::Key {
-                key: "shift".into(),
+                key: crate::Key::Shift,
                 state: PressState::Up,
             }
         );
@@ -1673,7 +1669,7 @@ mod tests {
         );
 
         let tap = Action::new(ActionKind::Key {
-            key: "a".into(),
+            key: crate::Key::A,
             state: PressState::Tap,
         });
         assert!(tap.matching_release().is_none());
@@ -1682,15 +1678,15 @@ mod tests {
     #[test]
     fn is_press_pair_of_matches_opposite_same_key_or_button() {
         let down = Action::new(ActionKind::Key {
-            key: "Ctrl".into(),
+            key: crate::Key::Ctrl,
             state: PressState::Down,
         });
         let up = Action::new(ActionKind::Key {
-            key: "ctrl".into(),
+            key: crate::Key::Ctrl,
             state: PressState::Up,
         });
         let other_key = Action::new(ActionKind::Key {
-            key: "alt".into(),
+            key: crate::Key::Alt,
             state: PressState::Up,
         });
         assert!(down.is_press_pair_of(&up));
@@ -2056,7 +2052,7 @@ impl Action {
             }
             ActionKind::Key { key, state } if state.is_down() => {
                 Some(Action::new(ActionKind::Key {
-                    key: key.clone(),
+                    key: *key,
                     state: PressState::Up,
                 }))
             }
@@ -2077,7 +2073,7 @@ impl Action {
                     key: key_b,
                     state: state_b,
                 },
-            ) => key_a.eq_ignore_ascii_case(key_b) && press_states_pair(*state_a, *state_b),
+            ) => key_a == key_b && press_states_pair(*state_a, *state_b),
             (
                 ActionKind::Click {
                     button: button_a,

@@ -74,7 +74,7 @@ mod tests {
 
     #[test]
     fn roundtrip_wait_and_click() {
-        let mut m = Macro::new("demo", 10, vec!["f1".into()]);
+        let mut m = Macro::new("demo", 10, vec![sqyre_domain::Key::F1]);
         m.root = sqyre_domain::root_loop(vec![
             Action::new(ActionKind::timed_wait(ScalarValue::Int(5))),
             Action::new(ActionKind::Click {

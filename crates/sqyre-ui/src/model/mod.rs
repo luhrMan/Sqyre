@@ -20,7 +20,6 @@ pub(crate) use draft::Draft;
 mod tests {
     use super::*;
     use crate::icons::action::action_icon_glyph;
-    use crate::vars::looks_like_var_ref;
     use sqyre_domain::{
         root_loop, Action, ActionKind, ConditionBlock, ConditionOperator, CoordinateOutputs,
         CoordinateRef, DetectionBranch, MatchMode, RepeatMode, ScalarValue, VariableAssignment,
@@ -152,28 +151,6 @@ mod tests {
         assert!(pills
             .iter()
             .any(|p| p.prefix.as_deref() == Some("Variable") && p.text == "count"));
-    }
-
-    #[test]
-    fn looks_like_var_ref_detects_dollar_and_braces() {
-        assert!(looks_like_var_ref("{foo}"));
-        assert!(looks_like_var_ref("  {bar}  "));
-        assert!(!looks_like_var_ref("plain"));
-        assert!(!looks_like_var_ref("${unclosed"));
-        assert!(!looks_like_var_ref("{"));
-    }
-
-    #[test]
-    fn looks_like_var_ref_matches_real_expansion_grammar() {
-        // Escaped forms never expand, so they must not look like a var ref.
-        assert!(!looks_like_var_ref("${foo}"));
-        assert!(!looks_like_var_ref("{{foo}}"));
-        // Non-identifier brace contents never expand either.
-        assert!(!looks_like_var_ref("{0}"));
-        assert!(!looks_like_var_ref("{not-a-var}"));
-        // Mixed plain text + ref is not a *whole-string* ref.
-        assert!(!looks_like_var_ref("prefix {foo}"));
-        assert!(!looks_like_var_ref("{foo} suffix"));
     }
 
     #[test]

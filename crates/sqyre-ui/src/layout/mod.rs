@@ -33,7 +33,7 @@ pub(crate) use list_view::{
 };
 pub use pair::pair_row_height;
 pub(crate) use pair::pair_slots;
-pub(crate) use pair::{pair_icon, pair_labeled, pair_leading};
+pub(crate) use pair::{pair_labeled, pair_leading};
 pub(crate) use row_ids::{remove_row_id, stable_row_ids};
 pub use scroll::show_overflow;
 pub(crate) use scroll::{

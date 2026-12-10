@@ -1,7 +1,7 @@
 //! One framed control: an icon (or two) joined to the widget it labels or acts on.
 //!
 //! Resting icon buttons are bare glyphs. A loose glyph beside a field does not
-//! read as part of that field, so [`pair_icon`] puts them in a single outline
+//! read as part of that field, so [`pair_slots`] puts them in a single outline
 //! with a hairline between the slots. Pressing the leading icon focuses the
 //! paired control and, for a dropdown, leaves the menu open the way a click
 //! on the menu itself does.
@@ -17,7 +17,7 @@ use super::wrap::wrap_unit;
 /// the overflow scroller every frame.
 const PAIR_STROKE_W: f32 = 1.0;
 
-/// Outer height of a one-line [`pair_leading`] / [`pair_icon`] row.
+/// Outer height of a one-line [`pair_leading`] / [`pair_slots`] row.
 ///
 /// Content tracks [`crate::widgets::icon_btn_side`]; the shared frame adds vertical
 /// [`2.0`] margin and stroke on each side.
@@ -53,30 +53,14 @@ pub(crate) fn pair_leading<R>(
     })
 }
 
-/// Leading icon, widget, and a trailing icon (clear, pick, record) in one frame.
+/// Leading icon, widget, and any number of trailing icon slots (clear, pick,
+/// record) in one frame.
 ///
 /// A single rounded frame (text-edit fill, widget stroke) wraps every slot.
-/// A hairline sits in the gap between slots. Inner widgets keep their text and
-/// focus stroke, but their own fill and border are suppressed so the pair is
-/// one outline. The pair is a [`wrap_unit`]: a wrapping row never splits the
-/// icon from its widget. Use [`pair_leading`] when there is no trailing icon.
-pub(crate) fn pair_icon<R>(
-    ui: &mut egui::Ui,
-    mut leading: impl FnMut(&mut egui::Ui),
-    mut widget: impl FnMut(&mut egui::Ui) -> R,
-    mut trailing: impl FnMut(&mut egui::Ui),
-) -> egui::InnerResponse<R> {
-    wrap_unit(ui, |ui| {
-        let mut slots: [&mut dyn FnMut(&mut egui::Ui); 1] = [&mut trailing];
-        paint_pair(ui, Some(&mut leading), &mut widget, &mut slots)
-    })
-}
-
-/// Leading icon, widget, and any number of trailing icon slots in one frame.
-///
-/// Each trailing closure is its own slot: a hairline sits in the gap before it,
-/// same as [`pair_icon`]'s single trailing icon. `leading: None` starts the
-/// frame at the widget.
+/// A hairline sits in the gap before each trailing slot. Inner widgets keep
+/// their text and focus stroke, but their own fill and border are suppressed so
+/// the pair is one outline. `leading: None` starts the frame at the widget. Use
+/// [`pair_leading`] when there is no trailing icon.
 pub(crate) fn pair_slots<R>(
     ui: &mut egui::Ui,
     mut leading: Option<&mut (dyn FnMut(&mut egui::Ui) + '_)>,
@@ -771,20 +755,20 @@ mod tests {
                     ..crate::widgets::test_util::input(screen)
                 },
                 |ui| {
-                    pair_icon(
+                    pair_slots(
                         ui,
-                        |ui| {
+                        Some(&mut |ui: &mut egui::Ui| {
                             ui.label("S");
-                        },
+                        }),
                         |ui| {
                             ui.add(
                                 crate::widgets::TextEdit::singleline(&mut value)
                                     .width(crate::widgets::TextWidth::Fixed(140.0)),
                             );
                         },
-                        |ui| {
+                        &mut [&mut |ui: &mut egui::Ui| {
                             trail = ui.add(crate::widgets::Button::text("X")).rect;
-                        },
+                        }],
                     );
                 },
             );
@@ -802,11 +786,11 @@ mod tests {
                 ..crate::widgets::test_util::input(screen)
             },
             |ui| {
-                pair_icon(
+                pair_slots(
                     ui,
-                    |ui| {
+                    Some(&mut |ui: &mut egui::Ui| {
                         ui.label("S");
-                    },
+                    }),
                     |ui| {
                         focused = ui
                             .add(
@@ -815,9 +799,9 @@ mod tests {
                             )
                             .has_focus();
                     },
-                    |ui| {
+                    &mut [&mut |ui: &mut egui::Ui| {
                         clicked = ui.add(crate::widgets::Button::text("X")).clicked();
-                    },
+                    }],
                 );
             },
         );
@@ -833,11 +817,11 @@ mod tests {
                 ..crate::widgets::test_util::input(screen)
             },
             |ui| {
-                pair_icon(
+                pair_slots(
                     ui,
-                    |ui| {
+                    Some(&mut |ui: &mut egui::Ui| {
                         ui.label("S");
-                    },
+                    }),
                     |ui| {
                         focused = ui
                             .add(
@@ -846,9 +830,9 @@ mod tests {
                             )
                             .has_focus();
                     },
-                    |ui| {
+                    &mut [&mut |ui: &mut egui::Ui| {
                         clicked = ui.add(crate::widgets::Button::text("X")).clicked();
-                    },
+                    }],
                 );
             },
         );

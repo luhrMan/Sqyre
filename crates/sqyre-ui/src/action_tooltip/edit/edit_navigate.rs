@@ -7,9 +7,8 @@ use crate::paint_ctx::CatalogPaint;
 use crate::record::chord::ChordRecordUi;
 use crate::record::target::{ChordRecordTarget, NavChordSlot};
 use crate::vars::VarTheme;
-use crate::widgets::TextWidth;
 use crate::widgets::{
-    combo_enum, labeled_searchable_combo, text_field, FieldLabel, SearchableComboOpts, W_VAR,
+    combo_enum, labeled_searchable_combo, FieldLabel, SearchableComboOpts, W_VAR,
 };
 use crate::{help, help as h};
 use egui;
@@ -222,11 +221,15 @@ pub(super) fn paint_navigate_select(
                 MouseButton::ALL,
                 MouseButton::label,
             );
-            text_field(
+            let select_keys: Vec<Option<sqyre_domain::Key>> = std::iter::once(None)
+                .chain(sqyre_domain::Key::ALL.iter().copied().map(Some))
+                .collect();
+            combo_enum(
                 ui,
                 FieldLabel::new(egui_phosphor::regular::KEY, "Select key", h::NAV_SELECT_KEY),
                 &mut data.select.key,
-                TextWidth::Standard,
+                &select_keys,
+                |k| k.map_or(sqyre_domain::EMPTY_NOT_SET, sqyre_domain::Key::as_str),
             );
             combo_enum(
                 ui,

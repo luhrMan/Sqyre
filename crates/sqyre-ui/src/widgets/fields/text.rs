@@ -204,7 +204,7 @@ pub(crate) fn search_row(
 /// Surfaces paint it through [`search_row`].
 ///
 /// The magnifier, the edit, the eraser, and any [`SearchTrailing`] share one
-/// [`super::pair_icon`] frame.
+/// [`crate::layout::pair_slots`] frame.
 pub(super) fn search_field(
     ui: &mut egui::Ui,
     value: &mut String,
