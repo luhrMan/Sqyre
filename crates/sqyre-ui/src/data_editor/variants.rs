@@ -273,7 +273,6 @@ impl DataEditor {
             .first()
             .map(|t| t.name().to_string())
             .unwrap_or_default();
-        variant_files_changed(env.library.catalog(), env.icons, &item);
         crate::host::play_cue(&env.settings.sound, crate::host::SoundCue::Add);
         self.say_saved(&format!("Added variant “{added}”."), committed);
     }
@@ -303,7 +302,6 @@ impl DataEditor {
         let Some(committed) = self.commit(env, &ops) else {
             return;
         };
-        variant_files_changed(env.library.catalog(), env.icons, &item);
         self.say_saved(&format!("Overwrote variant “{variant}”."), committed);
     }
 
@@ -326,7 +324,6 @@ impl DataEditor {
         let Some(committed) = self.commit(env, &ops) else {
             return;
         };
-        variant_files_changed(env.library.catalog(), env.icons, &item);
         self.say_saved(&format!("Renamed variant “{from}” to “{to}”."), committed);
     }
 
@@ -342,7 +339,6 @@ impl DataEditor {
         let Some(committed) = self.commit(env, &ops) else {
             return;
         };
-        variant_files_changed(env.library.catalog(), env.icons, &item);
         crate::host::play_cue(&env.settings.sound, crate::host::SoundCue::Delete);
         self.say_saved(&format!("Deleted variant “{variant}”."), committed);
     }
@@ -671,7 +667,6 @@ impl DataEditor {
         let Some(committed) = self.commit(env, &ops) else {
             return;
         };
-        variant_files_changed(env.library.catalog(), env.icons, &item);
         crate::host::play_cue(&env.settings.sound, crate::host::SoundCue::Add);
         let name = item.name().to_string();
         self.say_saved(
@@ -764,8 +759,8 @@ impl DataEditor {
         }
     }
 
-    /// Write (or with `None` remove) the image kept with `target`, then drop
-    /// what is cached of it and say `done`.
+    /// Write (or with `None` remove) the image kept with `target`, then say
+    /// `done`.
     fn set_entity_image(
         &mut self,
         env: &mut DataEditorCtx<'_>,
@@ -773,14 +768,10 @@ impl DataEditor {
         png: Option<Vec<u8>>,
         done: &str,
     ) {
-        let path = env.library.catalog().entity_image(&target);
         let ops = [EntityOp::SetImage { target, png }];
-        let Some(committed) = self.commit(env, &ops) else {
-            return;
-        };
-        env.icons.invalidate_path(&path);
-        crate::host::get().search_images_changed(&path);
-        self.say_saved(done, committed);
+        if let Some(committed) = self.commit(env, &ops) {
+            self.say_saved(done, committed);
+        }
     }
 }
 
@@ -808,16 +799,6 @@ fn item_variant_names(catalog: &ProgramCatalog, item: &EntityTarget) -> Vec<Stri
         return Vec::new();
     };
     crate::icons::variants::variant_names(CatalogView::new(catalog), program, name)
-}
-
-/// Drop what is cached of `item`'s variant images after their files
-/// changed: textures, sticky misses and search templates.
-fn variant_files_changed(catalog: &ProgramCatalog, icons: &mut IconCache, item: &EntityTarget) {
-    let EntityTarget::Of { program, name, .. } = item else {
-        return;
-    };
-    icons.invalidate_item(CatalogView::new(catalog), program, name);
-    crate::host::get().search_images_changed(&catalog.icons_dir(program).join(name));
 }
 
 #[cfg(test)]

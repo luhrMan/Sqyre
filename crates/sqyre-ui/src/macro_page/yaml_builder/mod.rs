@@ -115,6 +115,8 @@ pub struct MacroYamlBuilderUi {
     bound_name: Option<String>,
     /// `bound_name` is a `db.yaml` entry that does not load, not a macro.
     bound_broken: bool,
+    /// The bound macro was deleted; see [`Self::take_lost_bound`].
+    lost_bound: bool,
     base_yaml: String,
     yaml: String,
     pub status: StatusBanner,
@@ -141,6 +143,7 @@ impl MacroYamlBuilderUi {
         });
         Self {
             bound_name: None,
+            lost_bound: false,
             bound_broken: false,
             base_yaml: String::new(),
             yaml: String::new(),
@@ -172,6 +175,11 @@ impl MacroYamlBuilderUi {
     /// written; Apply replaces it once the YAML loads.
     pub fn start_broken(&mut self, name: &str, entry: &sqyre_persist::BrokenMacro) {
         self.bind(Some(name.to_string()), entry.yaml_text(), true);
+    }
+
+    /// The macro (or broken entry) this session is bound to.
+    pub fn bound_name(&self) -> Option<&str> {
+        self.bound_name.as_deref()
     }
 
     /// The broken entry this session repairs, if any.
@@ -523,18 +531,25 @@ impl MacroYamlBuilderUi {
 
     /// Drop `name`'s draft. True when the builder was bound to it (show the
     /// macro tree instead).
-    pub fn on_macro_deleted(&mut self, name: &str) -> bool {
+    /// Drop `name`'s draft; when it was the bound macro, unbind and note it
+    /// for [`Self::take_lost_bound`].
+    pub(crate) fn on_macro_deleted(&mut self, name: &str) {
         self.drafts.remove(name);
         self.save_drafts();
-        let bound = self.bound_name.as_deref() == Some(name);
-        if bound {
+        if self.bound_name.as_deref() == Some(name) {
             self.bound_name = None;
             self.bound_broken = false;
+            self.lost_bound = true;
         }
-        bound
     }
 
-    pub fn on_macro_renamed(&mut self, old: &str, new: &str) {
+    /// Whether the bound macro was deleted since the last call (the page
+    /// showing the builder should leave it).
+    pub fn take_lost_bound(&mut self) -> bool {
+        std::mem::take(&mut self.lost_bound)
+    }
+
+    pub(crate) fn on_macro_renamed(&mut self, old: &str, new: &str) {
         self.drafts.rename(old, new);
         self.save_drafts();
         if self.bound_name.as_deref() == Some(old) {

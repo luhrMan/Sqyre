@@ -18,6 +18,7 @@ pub mod action_logs_ui;
 pub mod action_tooltip;
 pub mod add_action;
 pub mod assets;
+pub mod change_observer;
 pub mod command_palette;
 pub mod data_editor;
 pub mod demo_data;

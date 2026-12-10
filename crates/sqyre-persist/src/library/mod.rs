@@ -21,6 +21,8 @@ pub struct Library {
     catalog: ProgramCatalog,
     /// Variant file changes of the commit in progress (empty otherwise).
     staged: Vec<staged::Staged>,
+    /// What the commits since the last [`Self::take_reports`] did.
+    reports: Vec<ChangeReport>,
 }
 
 impl Library {
@@ -36,6 +38,7 @@ impl Library {
             broken,
             catalog,
             staged: Vec::new(),
+            reports: Vec::new(),
         };
         library.sort_macros();
         library
@@ -68,6 +71,12 @@ impl Library {
 
     pub fn catalog(&self) -> &ProgramCatalog {
         &self.catalog
+    }
+
+    /// The reports of the commits since the last call, oldest first, for
+    /// the views that follow changes.
+    pub fn take_reports(&mut self) -> Vec<ChangeReport> {
+        std::mem::take(&mut self.reports)
     }
 
     /// For writers not yet moved onto the change pipeline

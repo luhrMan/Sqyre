@@ -665,3 +665,14 @@ fn recorded_points_replace_the_temporary_program_and_general_seeds_once() {
     assert!(lib.catalog().get(GENERAL_PROGRAM).is_some());
     assert!(!lib.seed_general(&sqyre_ports::NoMonitors).unwrap());
 }
+
+/// Each commit's report is kept until taken; a refused one is not.
+#[test]
+fn commits_are_reported_until_taken() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut lib = library(dir.path());
+    let report = lib.commit(&[rename_spot()], &mut [], |_| Ok(())).unwrap();
+    assert!(lib.commit(&[rename_spot()], &mut [], |_| Ok(())).is_err());
+    assert_eq!(lib.take_reports(), [report]);
+    assert!(lib.take_reports().is_empty());
+}

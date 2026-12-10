@@ -236,6 +236,7 @@ impl SqyreApp {
         match result {
             Ok(out) => {
                 self.refresh_macro_hotkey_bindings();
+                self.observe_changes();
                 Some(out)
             }
             Err(e) => {
@@ -270,16 +271,13 @@ impl SqyreApp {
         if let Err(e) = &result {
             self.macro_yaml_builder.status.set_err(e.to_string());
         }
-        let Some(renamed_from) = self.finish_library_edit(result) else {
+        if self.finish_library_edit(result).is_none() {
             return;
-        };
+        }
         let Some(idx) = self.workspace.selected_macro_index() else {
             return;
         };
         let name = self.workspace.library.macros()[idx].name.clone();
-        if let Some(old) = renamed_from {
-            self.after_macro_renamed(&old, &name);
-        }
         self.tree.tooltip.cancel();
         self.tree.invalidate_paint_cache();
         // Filter selection to surviving ids.
@@ -363,29 +361,38 @@ impl SqyreApp {
         if self.finish_library_edit(result) != Some(true) {
             return;
         }
-        self.data_editor.forget_overlay_macro(name);
-        if self.macro_yaml_builder.on_macro_deleted(name)
-            && self.shell.macro_center == crate::shell::MacroCenter::YamlBuilder
-        {
-            self.shell.macro_center = crate::shell::MacroCenter::MacroTree;
-        }
         self.play_ui_delete_sound();
     }
 
     /// Rename the selected macro and rewrite Run Macro / overlay button refs.
     pub(crate) fn rename_selected_macro(&mut self, new_name: String) {
         let result = self.editor().rename_selected_macro(&new_name);
-        let Some(Some(old_name)) = self.finish_library_edit(result) else {
-            return;
-        };
-        self.after_macro_renamed(&old_name, new_name.trim());
+        self.finish_library_edit(result);
     }
 
-    /// App views that hold a macro name follow a saved rename.
-    fn after_macro_renamed(&mut self, old_name: &str, new_name: &str) {
-        self.macro_yaml_builder.on_macro_renamed(old_name, new_name);
-        self.data_editor
-            .rename_overlay_form_macro(old_name, new_name);
+    /// Hand the library's changes since the last call to every view that
+    /// follows them; leave the YAML Builder when its macro was deleted.
+    pub(crate) fn observe_changes(&mut self) {
+        use sqyre_ui::change_observer::{ChangeObserver, SearchTemplates};
+        let reports = self.workspace.library.take_reports();
+        let catalog = sqyre_persist::CatalogView::from(self.workspace.library.catalog());
+        for report in &reports {
+            let observers: [&mut dyn ChangeObserver; 5] = [
+                &mut self.assets.preview_tooltips,
+                &mut self.assets.icon_cache,
+                &mut SearchTemplates,
+                &mut self.macro_yaml_builder,
+                &mut self.data_editor,
+            ];
+            for observer in observers {
+                observer.observe(report, catalog);
+            }
+        }
+        if self.macro_yaml_builder.take_lost_bound()
+            && self.shell.macro_center == crate::shell::MacroCenter::YamlBuilder
+        {
+            self.shell.macro_center = crate::shell::MacroCenter::MacroTree;
+        }
     }
 
     pub(crate) fn apply_hotkey_to_selected(
@@ -587,6 +594,26 @@ mod tests {
     #[cfg(unix)]
     fn status_text(app: &SqyreApp) -> String {
         app.run_session.state.status.text()
+    }
+
+    /// The YAML Builder follows a rename of its macro and is left when the
+    /// macro is deleted.
+    #[test]
+    fn the_yaml_builder_follows_its_macro_through_rename_and_delete() {
+        let dir = tempfile::tempdir().unwrap();
+        sqyre_persist::with_sqyre_dir_override(dir.path().to_path_buf(), || {
+            sqyre_persist::initialize_directories().unwrap();
+            let mut app = SqyreApp::for_tests();
+            app.open_yaml_builder_for_tests();
+            app.rename_selected_macro("Renamed".into());
+            assert_eq!(
+                app.macro_yaml_builder.bound_name(),
+                Some("Renamed"),
+                "the builder follows the rename"
+            );
+            app.delete_macro_named("Renamed");
+            assert_eq!(app.shell.macro_center, crate::shell::MacroCenter::MacroTree);
+        });
     }
 
     #[test]

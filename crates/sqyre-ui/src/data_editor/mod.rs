@@ -394,7 +394,7 @@ impl DataEditor {
             env.icons,
             subject,
         ) {
-            self.apply_confirm(confirmed, env, previews);
+            self.apply_confirm(confirmed, env);
         }
         self.draw_overlay_icon_picker(ctx, env.settings);
         self.poll_screen_cap(ctx);
@@ -551,7 +551,7 @@ impl DataEditor {
         }
         if captured && self.jobs.save_after_record {
             self.jobs.save_after_record = false;
-            self.on_update(env, previews);
+            self.on_update(env);
             if !self.status_banner.status_error {
                 self.status_banner.set_ok("Recorded and saved.");
             }
@@ -597,7 +597,7 @@ impl DataEditor {
                 let owns_enter = self.owns_page_key(ui);
                 let save = crate::widgets::save_button(ui, "Save", save_enabled, owns_enter).save;
                 if save || (tag_submit && save_enabled) {
-                    self.on_update(env, previews);
+                    self.on_update(env);
                 }
                 // New / delete program live in the left panel.
                 if self.nav.tab == EditorTab::Programs {

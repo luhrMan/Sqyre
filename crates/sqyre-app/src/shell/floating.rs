@@ -52,6 +52,7 @@ pub fn show_floating_windows(app: &mut SqyreApp, ctx: &egui::Context) {
     if app.data_editor.take_hotkey_refresh() {
         app.refresh_macro_hotkey_bindings();
     }
+    app.observe_changes();
 
     {
         app.settings_ui.show_modals(

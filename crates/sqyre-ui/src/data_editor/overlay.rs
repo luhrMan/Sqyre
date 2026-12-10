@@ -4,8 +4,8 @@ use super::DataEditor;
 use egui;
 use sqyre_domain::{EntityTarget, ProgramEntityKind};
 use sqyre_persist::{
-    default_overlay_position, EntityOp, OverlayButtonConfig, ProgramCatalog, UserSettings,
-    DEFAULT_OVERLAY_BUTTON_SIZE, DEFAULT_OVERLAY_FALLBACK_SCREEN_H,
+    default_overlay_position, CatalogView, EntityOp, OverlayButtonConfig, ProgramCatalog,
+    UserSettings, DEFAULT_OVERLAY_BUTTON_SIZE, DEFAULT_OVERLAY_FALLBACK_SCREEN_H,
     DEFAULT_OVERLAY_FALLBACK_SCREEN_W,
 };
 
@@ -115,7 +115,7 @@ impl DataEditor {
 
     /// Keep the open overlay form on the button a renamed macro's button
     /// became.
-    pub fn rename_overlay_form_macro(&mut self, old_name: &str, new_name: &str) {
+    pub(crate) fn rename_overlay_form_macro(&mut self, old_name: &str, new_name: &str) {
         if self.drafts.overlay.macro_name == old_name {
             self.drafts.overlay.macro_name = new_name.to_string();
         }
@@ -130,13 +130,22 @@ impl DataEditor {
 
     /// Drop the Overlay tab's selection when its macro (so its button) was
     /// deleted.
-    pub fn forget_overlay_macro(&mut self, name: &str) {
+    pub(crate) fn forget_overlay_macro(&mut self, name: &str) {
         if self.nav.tab == super::EditorTab::Entity(ProgramEntityKind::OverlayButton)
             && self.nav.selected_entity.as_deref() == Some(name)
         {
             self.nav.selected_entity = None;
             self.prompts.overlay_icon_picker_for = None;
             self.reset_overlay_form();
+        }
+    }
+
+    /// Close the icon picker when the button it edits is gone.
+    pub(crate) fn close_icon_picker_if_gone(&mut self, catalog: CatalogView<'_>) {
+        if let Some(id) = self.prompts.overlay_icon_picker_for.as_deref() {
+            if catalog.0.overlay_button(id).is_none() {
+                self.prompts.overlay_icon_picker_for = None;
+            }
         }
     }
 

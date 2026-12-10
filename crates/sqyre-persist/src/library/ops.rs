@@ -167,6 +167,7 @@ impl Library {
             }
         }
         report.fs_warn = self.follow_files(ops, &report);
+        self.reports.push(report.clone());
         Ok(report)
     }
 

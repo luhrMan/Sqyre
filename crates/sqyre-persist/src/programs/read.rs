@@ -57,6 +57,11 @@ impl<'a> CatalogView<'a> {
         self.0.monitor_rects()
     }
 
+    /// See [`ProgramCatalog::entity_image`].
+    pub fn entity_image(self, target: &sqyre_domain::EntityTarget) -> PathBuf {
+        self.0.entity_image(target)
+    }
+
     pub fn icons_dir(self, program: &str) -> PathBuf {
         self.0.icons_dir(program)
     }

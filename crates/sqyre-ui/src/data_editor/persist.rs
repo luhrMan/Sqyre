@@ -3,8 +3,7 @@
 use super::entity_form::{entity_form, EntityForm, ValueCtx};
 use super::{DataEditor, DataEditorCtx, EditorTab, PendingConfirm};
 use crate::icons::cache::IconCache;
-use crate::preview_tooltip::PreviewTooltipCache;
-use sqyre_domain::{EntityKind, EntityTarget, HotkeyTagFilters, ProgramEntityKind};
+use sqyre_domain::{EntityKind, EntityTarget, HotkeyTagFilters};
 use sqyre_persist::{
     CatalogView, ChangeReport, EntityOp, FsWarn, ProgramCatalog, Replace, UserSettings,
 };
@@ -253,11 +252,7 @@ impl DataEditor {
         }
     }
 
-    pub(crate) fn on_update(
-        &mut self,
-        env: &mut DataEditorCtx<'_>,
-        previews: &mut PreviewTooltipCache,
-    ) {
+    pub(crate) fn on_update(&mut self, env: &mut DataEditorCtx<'_>) {
         // Check overwrite for renames onto existing keys
         if let Some((kind, name)) = self.would_overwrite(env.library.catalog()) {
             self.prompts
@@ -265,7 +260,7 @@ impl DataEditor {
                 .open(PendingConfirm::Overwrite { kind, name });
             return;
         }
-        self.apply_update(env, false, previews);
+        self.apply_update(env, false);
     }
 
     /// The selected entity of the active tab.
@@ -360,12 +355,7 @@ impl DataEditor {
         Ok(ops)
     }
 
-    pub(crate) fn apply_update(
-        &mut self,
-        env: &mut DataEditorCtx<'_>,
-        overwrite: bool,
-        previews: &mut PreviewTooltipCache,
-    ) {
+    pub(crate) fn apply_update(&mut self, env: &mut DataEditorCtx<'_>, overwrite: bool) {
         self.status_banner.clear();
         // The tools (Screen Cap, Match Check) save nothing here.
         let (Some(kind), Some(form)) = (self.nav.tab.kind(), entity_form(self.nav.tab)) else {
@@ -384,13 +374,13 @@ impl DataEditor {
                 return;
             }
         };
-        let old_program = self.nav.selected_program.clone();
-        let prev_process_path = old_program
+        let prev_process_path = self
+            .nav
+            .selected_program
             .as_deref()
             .and_then(|p| env.library.catalog().get(p))
             .map(|p| p.process_path.clone())
             .unwrap_or_default();
-        let old_entity = self.nav.selected_entity.clone();
         let Some(committed) = self.commit(env, &ops) else {
             return;
         };
@@ -400,35 +390,16 @@ impl DataEditor {
             .first()
             .cloned()
             .or_else(|| self.selected_target().map(|t| t.renamed(&new_name)));
-        match self.nav.tab {
-            EditorTab::Programs => {
-                persist_running_program_icon(
-                    env.library.catalog(),
-                    env.icons,
-                    &new_name,
-                    &prev_process_path,
-                    &self.drafts.program.process_path,
-                    &self.drafts.program.window_title,
-                    None,
-                );
-            }
-            EditorTab::Entity(kind) => {
-                let prog = old_program.unwrap_or_default();
-                for n in old_entity.iter().chain([&new_name]) {
-                    match kind {
-                        ProgramEntityKind::Item => env.icons.invalidate_item(
-                            CatalogView::new(env.library.catalog()),
-                            &prog,
-                            n,
-                        ),
-                        ProgramEntityKind::Point | ProgramEntityKind::SearchArea => {
-                            previews.invalidate_entity(n);
-                        }
-                        _ => {}
-                    }
-                }
-            }
-            EditorTab::ScreenCap | EditorTab::MatchCheck => {}
+        if self.nav.tab == EditorTab::Programs {
+            persist_running_program_icon(
+                env.library.catalog(),
+                env.icons,
+                &new_name,
+                &prev_process_path,
+                &self.drafts.program.process_path,
+                &self.drafts.program.window_title,
+                None,
+            );
         }
         if let Some(saved) = &saved {
             self.select(saved);
@@ -438,15 +409,10 @@ impl DataEditor {
     }
 
     /// Carry out a confirm the user accepted in [`super::dialogs::EditorPrompts`].
-    pub(super) fn apply_confirm(
-        &mut self,
-        confirmed: PendingConfirm,
-        env: &mut DataEditorCtx<'_>,
-        previews: &mut PreviewTooltipCache,
-    ) {
+    pub(super) fn apply_confirm(&mut self, confirmed: PendingConfirm, env: &mut DataEditorCtx<'_>) {
         match confirmed {
-            PendingConfirm::Delete { .. } => self.on_delete(env, previews),
-            PendingConfirm::Overwrite { .. } => self.apply_update(env, true, previews),
+            PendingConfirm::Delete { .. } => self.on_delete(env),
+            PendingConfirm::Overwrite { .. } => self.apply_update(env, true),
             PendingConfirm::DeleteVariant { variant } => self.delete_icon_variant(env, &variant),
             PendingConfirm::OverwriteVariant { variant, source } => {
                 self.overwrite_icon_variant(env, &variant, &source);
@@ -455,11 +421,7 @@ impl DataEditor {
         }
     }
 
-    pub(crate) fn on_delete(
-        &mut self,
-        env: &mut DataEditorCtx<'_>,
-        previews: &mut PreviewTooltipCache,
-    ) {
+    pub(crate) fn on_delete(&mut self, env: &mut DataEditorCtx<'_>) {
         self.status_banner.clear();
         let Some(target) = self.selected_target() else {
             return;
@@ -472,35 +434,12 @@ impl DataEditor {
         ) else {
             return;
         };
-        if let EntityTarget::Of {
-            kind,
-            program,
-            name,
-        } = &target
-        {
-            match kind {
-                ProgramEntityKind::Item => env.icons.invalidate_item(
-                    CatalogView::new(env.library.catalog()),
-                    program,
-                    name,
-                ),
-                ProgramEntityKind::Point | ProgramEntityKind::SearchArea => {
-                    previews.invalidate_entity(name);
-                }
-                _ => {}
-            }
-        }
         match target {
             EntityTarget::Program(_) => self.nav.selected_program = None,
             _ => self.nav.selected_entity = None,
         }
         if let Some(form) = entity_form(self.nav.tab) {
             form.reset(self);
-        }
-        if let Some(id) = self.prompts.overlay_icon_picker_for.as_deref() {
-            if env.library.catalog().overlay_button(id).is_none() {
-                self.prompts.overlay_icon_picker_for = None;
-            }
         }
         play_ui_delete_sound(env.settings);
         self.say_saved("Deleted.", committed);
@@ -513,6 +452,7 @@ mod tests {
     use crate::data_editor::form_fields::FormDrafts;
     use crate::data_editor::nav::EditorNav;
     use sqyre_domain::Macro;
+    use sqyre_domain::ProgramEntityKind;
     use sqyre_domain::ScalarValue;
     use sqyre_persist::OverlayButtonConfig;
     use sqyre_persist::{Database, Library};
@@ -647,7 +587,7 @@ mod tests {
         e.drafts.point.y = "8".into();
         let mut settings = UserSettings::default();
         with_env(&mut cat, &mut settings, |env| {
-            e.apply_update(env, true, &mut PreviewTooltipCache::default());
+            e.apply_update(env, true);
         });
         assert_eq!(point_names(&cat), ["Gate"]);
         let gate = &cat
@@ -672,7 +612,7 @@ mod tests {
         let mut settings = UserSettings::default();
         let mut update = |e: &mut DataEditor, cat: &mut ProgramCatalog| {
             with_env(cat, &mut settings, |env| {
-                e.apply_update(env, false, &mut PreviewTooltipCache::default());
+                e.apply_update(env, false);
             });
         };
         update(&mut e, &mut cat);
@@ -835,7 +775,7 @@ mod tests {
             "Spawn",
         );
         with_env_macros(&mut cat, &mut settings, &mut macros, |env| {
-            e.on_delete(env, &mut PreviewTooltipCache::default());
+            e.on_delete(env);
         });
         assert!(e.nav.selected_entity.is_none());
         assert!(e.drafts.name.is_empty());
@@ -894,7 +834,6 @@ mod tests {
                     variant: "Shiny".into(),
                 },
                 env,
-                &mut PreviewTooltipCache::default(),
             );
         });
         let mut targets = Vec::new();
@@ -1002,11 +941,7 @@ mod tests {
         with_env(&mut cat, &mut settings, |env| {
             e.upload_mask_image(env, src.clone());
             assert!(image::open(&file).is_ok(), "the upload is a PNG");
-            e.apply_confirm(
-                PendingConfirm::DeleteMaskImage,
-                env,
-                &mut PreviewTooltipCache::default(),
-            );
+            e.apply_confirm(PendingConfirm::DeleteMaskImage, env);
         });
         assert!(!file.exists());
         assert!(
