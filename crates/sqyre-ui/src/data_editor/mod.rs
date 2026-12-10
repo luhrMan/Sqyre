@@ -34,7 +34,6 @@ use form_fields::FormDrafts;
 use jobs::BackgroundJobs;
 use nav::EditorNav;
 use preview_state::PreviewState;
-use sqyre_domain::RefHolder;
 use sqyre_domain::{Macro, ProgramEntityKind};
 use sqyre_hotkeys::ScreenClickBridge;
 use sqyre_persist::{
@@ -379,8 +378,7 @@ impl DataEditor {
             self.prompts.confirm.subject(),
             Some(PendingConfirm::Delete { refs: None, .. })
         ) {
-            let lines =
-                self.delete_ref_lines(env.library.catalog(), env.library.macros(), env.settings);
+            let lines = self.delete_ref_lines(env.library, env.hotkey_tag_filters);
             if let Some(PendingConfirm::Delete { refs, .. }) = self.prompts.confirm.subject_mut() {
                 *refs = Some(lines);
             }
@@ -654,35 +652,19 @@ impl DataEditor {
         Some(format!("{subject} “{name}”"))
     }
 
-    /// The change deleting the selected program / entity makes.
-    pub(crate) fn selected_delete_change(&self) -> Option<sqyre_domain::EntityChange> {
-        use sqyre_domain::{EntityChange, EntityTarget};
-        let program = self.nav.selected_program.clone()?;
-        if self.nav.tab == EditorTab::Programs {
-            return Some(EntityChange::Deleted(EntityTarget::Program(program)));
-        }
-        let kind = self.nav.tab.entity_kind()?;
-        let name = self.nav.selected_entity.clone()?;
-        Some(EntityChange::Deleted(EntityTarget::of(kind, program, name)))
-    }
-
-    /// What deleting the selection would also clear, one line per reference:
-    /// the same edits the delete makes, run on copies.
-    fn delete_ref_lines(
-        &self,
-        catalog: &ProgramCatalog,
-        macros: &[Macro],
-        settings: &UserSettings,
-    ) -> Vec<String> {
-        let Some(change) = self.selected_delete_change() else {
+    /// What deleting the selection would also change, one line per
+    /// reference: the library's preview of the delete.
+    fn delete_ref_lines(&self, library: &Library, hotkey_tag_filters: &[String]) -> Vec<String> {
+        let Some(target) = self.delete_target() else {
             return Vec::new();
         };
-        let mut edits = catalog.preview(&change);
-        for m in macros {
-            edits.extend(m.preview(&change));
+        let mut filters = hotkey_tag_filters.to_vec();
+        let holder = sqyre_domain::HotkeyTagFilters(&mut filters);
+        match library.preview(&[sqyre_persist::EntityOp::Delete { target }], &[&holder]) {
+            Ok(report) => report.edits.iter().map(ToString::to_string).collect(),
+            // The delete itself reports why it can't run.
+            Err(_) => Vec::new(),
         }
-        edits.extend(settings.preview(&change));
-        edits.iter().map(ToString::to_string).collect()
     }
 
     /// Ask to delete the selected program / entity (list row right-click → Delete).

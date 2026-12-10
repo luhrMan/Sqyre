@@ -30,6 +30,31 @@ pub enum EntityValue {
     Variant(Vec<u8>),
 }
 
+macro_rules! into_value {
+    ($($T:ty => $Variant:ident),* $(,)?) => {$(
+        impl From<$T> for EntityValue {
+            fn from(value: $T) -> Self {
+                Self::$Variant(Box::new(value))
+            }
+        }
+    )*};
+}
+into_value!(
+    Macro => Macro,
+    ProgramItem => Item,
+    ProgramPoint => Point,
+    ProgramSearchArea => SearchArea,
+    ProgramMask => Mask,
+    ProgramAtlas => Atlas,
+    OverlayButtonConfig => OverlayButton,
+);
+
+impl From<ProgramFields> for EntityValue {
+    fn from(fields: ProgramFields) -> Self {
+        Self::Program(fields)
+    }
+}
+
 /// What a program stores besides its entities.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ProgramFields {
@@ -166,7 +191,7 @@ impl Library {
                     if new_name == target.name() {
                         continue;
                     }
-                    let taken = renamed(target, new_name);
+                    let taken = target.renamed(new_name);
                     if let Some(replace) = replace {
                         if with_entity!(target.kind(), |T| T::has(self, &taken)) {
                             self.replace(&taken, target, *replace, &mut report)?;
@@ -361,18 +386,6 @@ impl Library {
         }
         warn
     }
-}
-
-/// `target` under the name `name`.
-fn renamed(target: &EntityTarget, name: &str) -> EntityTarget {
-    let mut to = target.clone();
-    match &mut to {
-        EntityTarget::Macro(n)
-        | EntityTarget::Program(n)
-        | EntityTarget::Of { name: n, .. }
-        | EntityTarget::Variant { name: n, .. } => *n = name.to_string(),
-    }
-    to
 }
 
 /// What `target` belongs to, when it belongs to something.

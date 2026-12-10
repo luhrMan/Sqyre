@@ -55,6 +55,20 @@ impl EntityTarget {
         }
     }
 
+    /// The same entity, in the same owner, under the name `name`.
+    pub fn renamed(&self, name: &str) -> Self {
+        let mut to = self.clone();
+        match &mut to {
+            Self::Macro(n)
+            | Self::Program(n)
+            | Self::Of { name: n, .. }
+            | Self::Variant { name: n, .. } => {
+                *n = name.to_string();
+            }
+        }
+        to
+    }
+
     /// The entity's own name.
     pub fn name(&self) -> &str {
         match self {
@@ -326,6 +340,26 @@ pub trait RefHolder {
     fn follow(&mut self, change: &EntityChange) -> Vec<RefEdit>;
     /// What [`Self::follow`] would report, changing nothing.
     fn preview(&self, change: &EntityChange) -> Vec<RefEdit>;
+}
+
+/// The live hotkey tag filters: a program rename renames the tags naming
+/// it, and a program delete drops them.
+pub struct HotkeyTagFilters<'a>(pub &'a mut Vec<String>);
+
+impl RefHolder for HotkeyTagFilters<'_> {
+    fn follow(&mut self, change: &EntityChange) -> Vec<RefEdit> {
+        apply_tag_change(self.0, change)
+            .into_iter()
+            .map(|site| RefEdit {
+                holder: "hotkey tag filters".into(),
+                site,
+            })
+            .collect()
+    }
+
+    fn preview(&self, change: &EntityChange) -> Vec<RefEdit> {
+        HotkeyTagFilters(&mut self.0.clone()).follow(change)
+    }
 }
 
 impl RefHolder for Macro {
@@ -768,5 +802,19 @@ mod tests {
         };
         assert_eq!(apply_tag_change(&mut tags, &change).len(), 2);
         assert_eq!(tags, ["New", "New/raid", "OldStuff"]);
+    }
+
+    #[test]
+    fn program_rename_moves_hotkey_tags_and_nested_paths() {
+        let mut tags = vec!["Old".to_string(), "Old/raid".into(), "keep".into()];
+        let rename = |old: &str, new: &str| EntityChange::Renamed {
+            target: EntityTarget::Program(old.into()),
+            new_name: new.into(),
+        };
+        let mut filters = HotkeyTagFilters(&mut tags);
+        assert_eq!(filters.preview(&rename("Old", "New")).len(), 2);
+        assert_eq!(filters.follow(&rename("Old", "New")).len(), 2);
+        assert!(filters.follow(&rename("New", "New")).is_empty());
+        assert_eq!(tags, ["New", "New/raid", "keep"]);
     }
 }

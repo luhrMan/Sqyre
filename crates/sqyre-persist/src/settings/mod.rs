@@ -54,7 +54,6 @@ use std::path::{Path, PathBuf};
 use crate::{PersistError, Result};
 
 use paths::{apply_data_dir_pointer, write_data_dir_pointer};
-use sqyre_domain::{apply_tag_change, EntityChange, RefEdit};
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
 #[serde(default)]
@@ -148,28 +147,10 @@ impl UserSettings {
     }
 }
 
-impl sqyre_domain::RefHolder for UserSettings {
-    /// Rename or drop the hotkey tag filters a program rename or delete names.
-    fn follow(&mut self, change: &EntityChange) -> Vec<RefEdit> {
-        apply_tag_change(&mut self.runtime.hotkey_tag_filters, change)
-            .into_iter()
-            .map(|site| RefEdit {
-                holder: "hotkey tag filters".into(),
-                site,
-            })
-            .collect()
-    }
-
-    fn preview(&self, change: &EntityChange) -> Vec<RefEdit> {
-        self.clone().follow(change)
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use sqyre_domain::CatalogItemSort;
-    use sqyre_domain::RefHolder;
     use tempfile::tempdir;
 
     /// A field missing from settings.yaml gets the struct's `Default` value,
@@ -744,31 +725,6 @@ mod tests {
         s.runtime.worker_threads = available_worker_threads().saturating_add(100);
         s.clamp();
         assert_eq!(s.runtime.worker_threads, available_worker_threads());
-    }
-
-    #[test]
-    fn program_rename_moves_hotkey_tags_and_nested_paths() {
-        let mut s = UserSettings {
-            runtime: RuntimePrefs {
-                hotkey_tag_filters: vec!["Old".into(), "Old/raid".into(), "keep".into()],
-                ..Default::default()
-            },
-            ..Default::default()
-        };
-        let rename = |old: &str, new: &str| EntityChange::Renamed {
-            target: sqyre_domain::EntityTarget::Program(old.into()),
-            new_name: new.into(),
-        };
-        assert_eq!(s.follow(&rename("Old", "New")).len(), 2);
-        assert_eq!(
-            s.runtime.hotkey_tag_filters,
-            vec![
-                "New".to_string(),
-                "New/raid".to_string(),
-                "keep".to_string()
-            ]
-        );
-        assert!(s.follow(&rename("New", "New")).is_empty());
     }
 
     #[test]

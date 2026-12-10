@@ -3,11 +3,12 @@
 use super::{DataEditor, DataEditorCtx, EditorTab, PendingConfirm};
 use crate::icons::cache::IconCache;
 use crate::preview_tooltip::PreviewTooltipCache;
-use sqyre_domain::RefHolder;
-use sqyre_domain::{EntityChange, EntityTarget, Macro, ProgramEntityKind};
+use sqyre_domain::{
+    EntityChange, EntityKind, EntityTarget, HotkeyTagFilters, Macro, ProgramEntityKind, RefHolder,
+};
 use sqyre_persist::{
-    merge_fs_warning, CatalogView, Database, FsWarn, Library, ProgramAtlas, ProgramCatalog,
-    ProgramEntity, ProgramItem, ProgramMask, ProgramPoint, ProgramSearchArea, UserSettings,
+    CatalogView, ChangeReport, Database, EntityOp, EntityValue, FsWarn, Library, ProgramCatalog,
+    ProgramFields, Replace, UserSettings,
 };
 use sqyre_ports::ProcessIcon;
 use sqyre_validate::validate_name;
@@ -26,32 +27,6 @@ fn status_with_fs_warn(ok_msg: &str, fs_warn: FsWarn) -> (String, bool) {
         Some(w) => (format!("{ok_msg} Warning: {w}"), true),
         None => (ok_msg.to_string(), false),
     }
-}
-
-fn set_program_identity(
-    catalog: &mut ProgramCatalog,
-    icons: &mut IconCache,
-    program: &str,
-    process_path: String,
-    window_title: String,
-    tags: Vec<String>,
-) -> Result<(), sqyre_persist::PersistError> {
-    let prev_path = catalog
-        .get(program)
-        .map(|p| p.process_path.clone())
-        .unwrap_or_default();
-    catalog.set_process_binding(program, process_path.clone(), window_title.clone())?;
-    catalog.set_program_tags(program, tags)?;
-    persist_running_program_icon(
-        catalog,
-        icons,
-        program,
-        &prev_path,
-        &process_path,
-        &window_title,
-        None,
-    );
-    Ok(())
 }
 
 /// Save the Running-program OS icon under `images/process/{program}.png`.
@@ -164,6 +139,12 @@ pub(super) fn follow_change(
     edits
 }
 
+/// A change that went through, and whether the settings it touched saved.
+pub(super) struct Committed {
+    pub(super) report: ChangeReport,
+    pub(super) settings_ok: bool,
+}
+
 fn created_message(kind: ProgramEntityKind) -> String {
     format!("Created {}.", kind.spec().noun)
 }
@@ -177,68 +158,73 @@ impl DataEditor {
             .ok_or(UpdateError::NoProgram)
     }
 
-    pub(crate) fn on_new(&mut self, env: &mut DataEditorCtx<'_>) {
+    /// Apply `ops` through [`Library::commit`], saving `db.yaml`. The live
+    /// hotkey tag filters follow the change; when they change, settings
+    /// keep them and hotkeys refresh. `None` once the failure is on the
+    /// banner.
+    pub(super) fn commit(
+        &mut self,
+        env: &mut DataEditorCtx<'_>,
+        ops: &[EntityOp],
+    ) -> Option<Committed> {
         let DataEditorCtx {
             db,
             library,
-            screen_click,
             settings,
+            hotkey_tag_filters,
             ..
         } = env;
-        let (macros, catalog) = library.parts_mut();
+        let before = hotkey_tag_filters.clone();
+        let committed = library.commit(
+            ops,
+            &mut [&mut HotkeyTagFilters(hotkey_tag_filters)],
+            |lib| db.save_working_copy(lib),
+        );
+        let report = match committed {
+            Ok(report) => report,
+            Err(e) => {
+                self.status_banner.set_err(e.to_string());
+                return None;
+            }
+        };
+        self.rebuild_list_cache(CatalogView::new(library.catalog()));
+        let mut settings_ok = true;
+        if **hotkey_tag_filters != before {
+            settings
+                .runtime
+                .hotkey_tag_filters
+                .clone_from(hotkey_tag_filters);
+            self.jobs.hotkey_refresh = true;
+            settings_ok = self.persist_settings(settings);
+        }
+        Some(Committed {
+            report,
+            settings_ok,
+        })
+    }
+
+    /// Say `ok` on the banner, with any file warning, unless saving
+    /// settings already put an error there.
+    fn say_saved(&mut self, ok: &str, committed: Committed) {
+        if !committed.settings_ok {
+            return;
+        }
+        let (msg, is_err) = status_with_fs_warn(ok, committed.report.fs_warn);
+        if is_err {
+            self.status_banner.set_err(msg);
+        } else {
+            self.status_banner.set_ok(msg);
+        }
+    }
+
+    pub(crate) fn on_new(&mut self, env: &mut DataEditorCtx<'_>) {
         self.status_banner.clear();
         self.jobs.save_after_record = false;
-        self.prefer_focused_program_for_new(CatalogView::new(catalog), settings);
-        // `None`: nothing was created and the reason is already reported.
-        let created = match self.nav.tab {
-            EditorTab::Programs => Some({
-                let base = match self.drafts.name.trim() {
-                    "" => "New Program",
-                    name => name,
-                };
-                let name = sqyre_validate::unique_name(base, |n| catalog.get(n).is_some());
-                catalog.create_program(&name).map(|()| {
-                    self.nav.selected_program = Some(name.clone());
-                    self.drafts.name = name;
-                    self.drafts.program.process_path.clear();
-                    self.drafts.program.window_title.clear();
-                    self.drafts.tags.clear();
-                    self.drafts.tag_draft.clear();
-                    "Created program.".to_string()
-                })
-            }),
-            EditorTab::Entity(ProgramEntityKind::Item) => {
-                self.create_named::<ProgramItem>(catalog, settings)
-            }
-            EditorTab::Entity(ProgramEntityKind::Point) => {
-                self.create_named::<ProgramPoint>(catalog, settings)
-            }
-            EditorTab::Entity(ProgramEntityKind::SearchArea) => {
-                self.create_named::<ProgramSearchArea>(catalog, settings)
-            }
-            EditorTab::Entity(ProgramEntityKind::Mask) => {
-                self.create_named::<ProgramMask>(catalog, settings)
-            }
-            EditorTab::Entity(ProgramEntityKind::Atlas) => 'atlas: {
-                let Some(prog) = self.selected_program_or_err() else {
-                    break 'atlas None;
-                };
-                if self.drafts.atlas.members.is_empty() {
-                    self.status_banner
-                        .set_err("Add at least one search area or point to the atlas.");
-                    break 'atlas None;
-                }
-                let members = self.drafts.atlas.member_ids();
-                let disabled = self.drafts.atlas.disabled_ids();
-                Some(
-                    self.create_entity(catalog, settings, &prog, |name| ProgramAtlas {
-                        name,
-                        members,
-                        disabled,
-                    })
-                    .map(|()| created_message(ProgramEntityKind::Atlas)),
-                )
-            }
+        self.prefer_focused_program_for_new(CatalogView::new(env.library.catalog()), env.settings);
+        let tab = self.nav.tab;
+        let kind = match tab {
+            EditorTab::Programs => EntityKind::Program,
+            EditorTab::Entity(kind) => EntityKind::Of(kind),
             EditorTab::ScreenCap => {
                 self.status_banner.set_err(format!(
                     "Use Save on the {} tab to write the preview screenshot.",
@@ -253,58 +239,103 @@ impl DataEditor {
                 ));
                 return;
             }
-            EditorTab::Entity(ProgramEntityKind::OverlayButton) => {
+        };
+        let owner = match tab {
+            EditorTab::Entity(_) => {
                 let Some(prog) = self.selected_program_or_err() else {
                     return;
                 };
-                Some(self.create_overlay_button(catalog, macros, settings, &prog))
+                Some(EntityTarget::Program(prog))
             }
+            _ => None,
         };
-        let Some(created) = created else {
-            return;
-        };
-        match created {
-            Ok(msg) => {
-                if let Err(e) = self.persist(db, macros, catalog) {
-                    self.status_banner.set_err(e.to_string());
-                } else {
-                    play_ui_add_sound(settings);
-                    match self.nav.tab {
-                        EditorTab::Entity(ProgramEntityKind::Point) if !screen_click.is_armed() => {
-                            self.jobs.save_after_record = true;
-                            screen_click.arm_point();
-                            self.status_banner
-                                .set_ok(format!("{msg} Recording… left-click to capture X/Y."));
-                        }
-                        EditorTab::Entity(ProgramEntityKind::SearchArea)
-                            if !screen_click.is_armed() =>
-                        {
-                            self.jobs.save_after_record = true;
-                            screen_click.arm_search_area();
-                            self.status_banner
-                                .set_ok(format!("{msg} Recording… click two corners."));
-                        }
-                        _ => self.status_banner.set_ok(msg),
+        let (preferred, value) = match tab {
+            EditorTab::Entity(ProgramEntityKind::Atlas) => {
+                if self.drafts.atlas.members.is_empty() {
+                    self.status_banner
+                        .set_err("Add at least one search area or point to the atlas.");
+                    return;
+                }
+                (self.drafts.name.clone(), Some(self.drafts.atlas().into()))
+            }
+            EditorTab::Entity(ProgramEntityKind::OverlayButton) => {
+                let prog = owner.as_ref().map(EntityTarget::name).unwrap_or_default();
+                match self.new_overlay_button(env, prog) {
+                    Ok(btn) => (btn.name.clone(), Some(btn.into())),
+                    Err(e) => {
+                        self.status_banner.set_err(e.to_string());
+                        return;
                     }
                 }
             }
-            Err(e) => self.status_banner.set_err(e.to_string()),
+            _ => (self.drafts.name.clone(), None),
+        };
+        let ops = [EntityOp::Create {
+            kind,
+            owner,
+            preferred,
+            value,
+        }];
+        let Some(committed) = self.commit(env, &ops) else {
+            return;
+        };
+        let name = committed
+            .report
+            .created
+            .first()
+            .map(|t| t.name().to_string())
+            .unwrap_or_default();
+        match tab {
+            EditorTab::Programs => {
+                self.nav.selected_program = Some(name.clone());
+                self.drafts.name = name;
+                self.drafts.program.process_path.clear();
+                self.drafts.program.window_title.clear();
+                self.drafts.tags.clear();
+                self.drafts.tag_draft.clear();
+            }
+            _ => {
+                self.nav.selected_entity = Some(name);
+                self.load_form(CatalogView::new(env.library.catalog()), env.settings);
+            }
+        }
+        play_ui_add_sound(env.settings);
+        let msg = match kind {
+            EntityKind::Of(kind) => created_message(kind),
+            _ => "Created program.".to_string(),
+        };
+        let screen_click = env.screen_click;
+        match tab {
+            EditorTab::Entity(ProgramEntityKind::Point) if !screen_click.is_armed() => {
+                self.jobs.save_after_record = true;
+                screen_click.arm_point();
+                self.status_banner
+                    .set_ok(format!("{msg} Recording… left-click to capture X/Y."));
+            }
+            EditorTab::Entity(ProgramEntityKind::SearchArea) if !screen_click.is_armed() => {
+                self.jobs.save_after_record = true;
+                screen_click.arm_search_area();
+                self.status_banner
+                    .set_ok(format!("{msg} Recording… click two corners."));
+            }
+            _ => self.say_saved(&msg, committed),
         }
     }
 
-    /// New overlay button in `prog` for the first macro without one there.
-    fn create_overlay_button(
-        &mut self,
-        catalog: &mut ProgramCatalog,
-        macros: &[Macro],
-        settings: &UserSettings,
+    /// A new overlay button in `prog` for the first macro without one there.
+    fn new_overlay_button(
+        &self,
+        env: &DataEditorCtx<'_>,
         prog: &str,
-    ) -> Result<String, sqyre_persist::PersistError> {
+    ) -> Result<sqyre_persist::OverlayButtonConfig, sqyre_persist::PersistError> {
+        let catalog = env.library.catalog();
         let taken = catalog
             .get(prog)
             .map(|p| p.overlay_buttons.len())
             .unwrap_or_default();
-        let Some(m) = macros
+        let Some(m) = env
+            .library
+            .macros()
             .iter()
             .find(|m| !catalog.has_entity(ProgramEntityKind::OverlayButton, prog, &m.name))
         else {
@@ -312,27 +343,10 @@ impl DataEditor {
                 "Every macro already has an overlay button in {prog}."
             )));
         };
-        let mut btn = settings.overlay.new_button(&m.name, prog);
+        let mut btn = env.settings.overlay.new_button(&m.name, prog);
         btn.icon = crate::icons::overlay::DEFAULT_ICON_ID.into();
         (btn.x, btn.y) = super::overlay::default_overlay_xy(catalog, taken);
-        catalog.upsert_entity(prog, btn)?;
-        self.nav.selected_entity = Some(m.name.clone());
-        self.load_form(CatalogView::new(catalog), settings);
-        Ok(created_message(ProgramEntityKind::OverlayButton))
-    }
-
-    /// New `T` in the selected program. `None` when no program is selected
-    /// (already reported).
-    fn create_named<T: ProgramEntity>(
-        &mut self,
-        catalog: &mut ProgramCatalog,
-        settings: &UserSettings,
-    ) -> Option<Result<String, sqyre_persist::PersistError>> {
-        let prog = self.selected_program_or_err()?;
-        Some(
-            self.create_entity(catalog, settings, &prog, T::named)
-                .map(|()| created_message(T::KIND)),
-        )
+        Ok(btn)
     }
 
     pub(crate) fn on_update(
@@ -367,6 +381,126 @@ impl DataEditor {
             .then(|| (kind.spec().title, new.to_string()))
     }
 
+    /// The ops the form's Update makes on the active tab: a rename when the
+    /// name changed (replacing an entity holding the new name when
+    /// `overwrite`), then the form's fields; with nothing selected, a new
+    /// entity.
+    fn update_ops(
+        &self,
+        catalog: &ProgramCatalog,
+        new_name: &str,
+        overwrite: bool,
+    ) -> Result<Vec<EntityOp>, UpdateError> {
+        let replace = overwrite.then_some(Replace::Overwrite);
+        let (kind, owner, selected, value): (_, _, _, EntityValue) = match self.nav.tab {
+            EditorTab::Programs => {
+                let mut tags = self.drafts.tags.clone();
+                if let Some(old) = &self.nav.selected_program {
+                    // The form's tags follow the rename it makes.
+                    sqyre_domain::apply_tag_change(
+                        &mut tags,
+                        &EntityChange::Renamed {
+                            target: EntityTarget::Program(old.clone()),
+                            new_name: new_name.to_string(),
+                        },
+                    );
+                }
+                let fields = ProgramFields {
+                    process_path: self.drafts.program.process_path.clone(),
+                    window_title: self.drafts.program.window_title.clone(),
+                    tags,
+                };
+                (
+                    EntityKind::Program,
+                    None,
+                    self.nav.selected_program.clone().map(EntityTarget::Program),
+                    fields.into(),
+                )
+            }
+            EditorTab::Entity(kind) => {
+                let prog = self.selected_program_for_update()?;
+                let value = match kind {
+                    ProgramEntityKind::Item => {
+                        self.drafts.item().ok_or(UpdateError::ItemGrid)?.into()
+                    }
+                    ProgramEntityKind::Point => self.drafts.point().into(),
+                    ProgramEntityKind::SearchArea => self
+                        .drafts
+                        .search_area()
+                        .ok_or(UpdateError::SearchAreaGrid)?
+                        .into(),
+                    ProgramEntityKind::Mask => {
+                        self.drafts.mask().ok_or(UpdateError::MaskShape)?.into()
+                    }
+                    ProgramEntityKind::Atlas => {
+                        self.check_atlas_members(catalog, &prog)?;
+                        self.drafts.atlas().into()
+                    }
+                    // Saved by `apply_overlay_update`.
+                    ProgramEntityKind::OverlayButton => return Ok(Vec::new()),
+                };
+                let selected = self
+                    .nav
+                    .selected_entity
+                    .clone()
+                    .map(|name| EntityTarget::of(kind, prog.clone(), name));
+                (
+                    EntityKind::Of(kind),
+                    Some(EntityTarget::Program(prog)),
+                    selected,
+                    value,
+                )
+            }
+            EditorTab::ScreenCap | EditorTab::MatchCheck => return Ok(Vec::new()),
+        };
+        let Some(selected) = selected else {
+            return Ok(vec![EntityOp::Create {
+                kind,
+                owner,
+                preferred: new_name.to_string(),
+                value: Some(value),
+            }]);
+        };
+        let mut ops = Vec::new();
+        let target = if selected.name() == new_name {
+            selected
+        } else {
+            ops.push(EntityOp::Rename {
+                target: selected.clone(),
+                new_name: new_name.to_string(),
+                replace,
+            });
+            selected.renamed(new_name)
+        };
+        ops.push(EntityOp::Update { target, value });
+        Ok(ops)
+    }
+
+    /// Every member of the form's atlas is in `prog`.
+    fn check_atlas_members(&self, catalog: &ProgramCatalog, prog: &str) -> Result<(), UpdateError> {
+        if self.drafts.atlas.members.is_empty() {
+            return Err(UpdateError::EmptyAtlas);
+        }
+        let res = catalog.resolution_key().to_string();
+        let Some(p) = catalog.get(prog) else {
+            return Ok(());
+        };
+        for member in &self.drafts.atlas.members {
+            let present = p
+                .entity_names(member.kind.entity_kind(), &res)
+                .iter()
+                .any(|(key, _)| *key == member.name);
+            if !present {
+                return Err(UpdateError::MissingMember {
+                    kind: member.kind,
+                    name: member.name.clone(),
+                    program: prog.to_string(),
+                });
+            }
+        }
+        Ok(())
+    }
+
     pub(crate) fn apply_update(
         &mut self,
         env: &mut DataEditorCtx<'_>,
@@ -374,26 +508,18 @@ impl DataEditor {
         previews: &mut PreviewTooltipCache,
     ) {
         let overlay_ppp = env.ctx.pixels_per_point();
-        let DataEditorCtx {
-            db,
-            library,
-            settings,
-            icons,
-            hotkey_tag_filters,
-            ..
-        } = env;
-        let (macros, catalog) = library.parts_mut();
         self.status_banner.clear();
         if matches!(
             self.nav.tab,
             EditorTab::Entity(ProgramEntityKind::OverlayButton)
         ) {
+            let DataEditorCtx { db, library, .. } = env;
+            let (macros, catalog) = library.parts_mut();
             self.apply_overlay_update(db, macros, catalog, overlay_ppp);
             return;
         }
         let new_name = self.drafts.name.trim().to_string();
-        // Checked before the Overwrite delete below runs. The tools (Screen
-        // Cap, Match Check) name nothing here.
+        // The tools (Screen Cap, Match Check) name nothing here.
         if let Some(Err(e)) = self
             .nav
             .tab
@@ -403,259 +529,63 @@ impl DataEditor {
             self.status_banner.set_err(format!("Invalid name: {e}"));
             return;
         }
-
+        let ops = match self.update_ops(env.library.catalog(), &new_name, overwrite) {
+            Ok(ops) if ops.is_empty() => return,
+            Ok(ops) => ops,
+            Err(e) => {
+                self.status_banner.set_err(e.to_string());
+                return;
+            }
+        };
+        let old_program = self.nav.selected_program.clone();
+        let prev_process_path = old_program
+            .as_deref()
+            .and_then(|p| env.library.catalog().get(p))
+            .map(|p| p.process_path.clone())
+            .unwrap_or_default();
         let old_entity = self.nav.selected_entity.clone();
-        let mut settings_dirty = false;
-        let result: Result<FsWarn, UpdateError> = match self.nav.tab {
+        let Some(committed) = self.commit(env, &ops) else {
+            return;
+        };
+        let name = committed
+            .report
+            .created
+            .first()
+            .map_or(new_name, |t| t.name().to_string());
+        match self.nav.tab {
             EditorTab::Programs => {
-                let saved: Result<FsWarn, sqyre_persist::PersistError> =
-                    if let Some(old) = self.nav.selected_program.clone() {
-                        if old == new_name {
-                            set_program_identity(
-                                catalog,
-                                icons,
-                                &old,
-                                self.drafts.program.process_path.clone(),
-                                self.drafts.program.window_title.clone(),
-                                self.drafts.tags.clone(),
-                            )
-                            .map(|()| None)
-                        } else {
-                            if overwrite {
-                                let _ = catalog.delete_program(&new_name);
-                            }
-                            catalog.rename_program(&old, &new_name).and_then(|fs_warn| {
-                                let change = EntityChange::Renamed {
-                                    target: EntityTarget::Program(old.clone()),
-                                    new_name: new_name.clone(),
-                                };
-                                sqyre_domain::apply_tag_change(&mut self.drafts.tags, &change);
-                                self.drafts.tags.retain(|tag| tag.trim() != new_name);
-                                set_program_identity(
-                                    catalog,
-                                    icons,
-                                    &new_name,
-                                    self.drafts.program.process_path.clone(),
-                                    self.drafts.program.window_title.clone(),
-                                    self.drafts.tags.clone(),
-                                )?;
-                                follow_change(&change, catalog, macros);
-                                settings.follow(&change);
-                                // Destructuring `&mut DataEditorCtx` reborrows this field once more.
-                                let live_filters = &mut **hotkey_tag_filters;
-                                sqyre_domain::apply_tag_change(live_filters, &change);
-                                if settings.runtime.hotkey_tag_filters != *live_filters {
-                                    settings.runtime.hotkey_tag_filters.clone_from(live_filters);
-                                }
-                                settings_dirty = true;
-                                self.jobs.hotkey_refresh = true;
-                                self.nav.selected_program = Some(new_name.clone());
-                                Ok(fs_warn)
-                            })
-                        }
-                    } else {
-                        catalog.create_program(&new_name).and_then(|()| {
-                            set_program_identity(
-                                catalog,
-                                icons,
-                                &new_name,
-                                self.drafts.program.process_path.clone(),
-                                self.drafts.program.window_title.clone(),
-                                self.drafts.tags.clone(),
-                            )?;
-                            self.nav.selected_program = Some(new_name.clone());
-                            Ok(None)
-                        })
-                    };
-                saved.map_err(UpdateError::from)
+                persist_running_program_icon(
+                    env.library.catalog(),
+                    env.icons,
+                    &name,
+                    &prev_process_path,
+                    &self.drafts.program.process_path,
+                    &self.drafts.program.window_title,
+                    None,
+                );
+                self.nav.selected_program = Some(name);
             }
             EditorTab::Entity(kind) => {
-                match kind {
-                    ProgramEntityKind::Item => {
-                        self.update_item(catalog, icons, macros, &new_name, overwrite)
-                    }
-                    ProgramEntityKind::Point => self.update_point(catalog, macros, overwrite),
-                    ProgramEntityKind::SearchArea => {
-                        self.update_search_area(catalog, macros, overwrite)
-                    }
-                    ProgramEntityKind::Mask => self.update_mask(catalog, macros, overwrite),
-                    ProgramEntityKind::Atlas => self.update_atlas(catalog, macros, overwrite),
-                    // Saved above by `apply_overlay_update`.
-                    ProgramEntityKind::OverlayButton => Ok(None),
-                }
-            }
-            EditorTab::ScreenCap | EditorTab::MatchCheck => Ok(None),
-        };
-
-        match result {
-            Ok(fs_warn) => {
-                if matches!(
-                    self.nav.tab,
-                    EditorTab::Entity(ProgramEntityKind::Point)
-                        | EditorTab::Entity(ProgramEntityKind::SearchArea)
-                ) {
-                    if let Some(old) = old_entity.as_deref() {
-                        previews.invalidate_entity(old);
-                    }
-                    previews.invalidate_entity(&new_name);
-                }
-                if let Err(e) = self.persist(db, macros, catalog) {
-                    self.status_banner.set_err(e.to_string());
-                } else {
-                    let overlay_ok = !settings_dirty || self.persist_settings(settings);
-                    self.load_form(CatalogView::new(catalog), settings);
-                    if overlay_ok {
-                        let (msg, is_err) = status_with_fs_warn("Saved.", fs_warn);
-                        if is_err {
-                            self.status_banner.set_err(msg);
-                        } else {
-                            self.status_banner.set_ok(msg);
+                let prog = old_program.unwrap_or_default();
+                for n in old_entity.iter().chain([&name]) {
+                    match kind {
+                        ProgramEntityKind::Item => env.icons.invalidate_item(
+                            CatalogView::new(env.library.catalog()),
+                            &prog,
+                            n,
+                        ),
+                        ProgramEntityKind::Point | ProgramEntityKind::SearchArea => {
+                            previews.invalidate_entity(n);
                         }
+                        _ => {}
                     }
                 }
+                self.nav.selected_entity = Some(name);
             }
-            Err(e) => self.status_banner.set_err(e.to_string()),
+            EditorTab::ScreenCap | EditorTab::MatchCheck => {}
         }
-    }
-
-    pub(crate) fn update_item(
-        &mut self,
-        catalog: &mut ProgramCatalog,
-        icons: &mut IconCache,
-        macros: &mut [Macro],
-        new_name: &str,
-        overwrite: bool,
-    ) -> Result<FsWarn, UpdateError> {
-        let prog = self.selected_program_for_update()?;
-        let item = self.drafts.item().ok_or(UpdateError::ItemGrid)?;
-        let old = self.nav.selected_entity.clone();
-        let fs_warn = self.save_entity(catalog, macros, &prog, overwrite, item)?;
-        for name in old.iter().map(String::as_str).chain([new_name]) {
-            icons.invalidate_item(CatalogView::new(catalog), &prog, name);
-        }
-        Ok(fs_warn)
-    }
-
-    pub(crate) fn update_point(
-        &mut self,
-        catalog: &mut ProgramCatalog,
-        macros: &mut [Macro],
-        overwrite: bool,
-    ) -> Result<FsWarn, UpdateError> {
-        let prog = self.selected_program_for_update()?;
-        let pt = self.drafts.point();
-        Ok(self.save_entity(catalog, macros, &prog, overwrite, pt)?)
-    }
-
-    pub(crate) fn update_search_area(
-        &mut self,
-        catalog: &mut ProgramCatalog,
-        macros: &mut [Macro],
-        overwrite: bool,
-    ) -> Result<FsWarn, UpdateError> {
-        let prog = self.selected_program_for_update()?;
-        let sa = self
-            .drafts
-            .search_area()
-            .ok_or(UpdateError::SearchAreaGrid)?;
-        Ok(self.save_entity(catalog, macros, &prog, overwrite, sa)?)
-    }
-
-    pub(crate) fn update_mask(
-        &mut self,
-        catalog: &mut ProgramCatalog,
-        macros: &mut [Macro],
-        overwrite: bool,
-    ) -> Result<FsWarn, UpdateError> {
-        let prog = self.selected_program_for_update()?;
-        let mask = self.drafts.mask().ok_or(UpdateError::MaskShape)?;
-        Ok(self.save_entity(catalog, macros, &prog, overwrite, mask)?)
-    }
-
-    pub(crate) fn update_atlas(
-        &mut self,
-        catalog: &mut ProgramCatalog,
-        macros: &mut [Macro],
-        overwrite: bool,
-    ) -> Result<FsWarn, UpdateError> {
-        let prog = self.selected_program_for_update()?;
-        if self.drafts.atlas.members.is_empty() {
-            return Err(UpdateError::EmptyAtlas);
-        }
-        let res = catalog.resolution_key().to_string();
-        if let Some(p) = catalog.get(&prog) {
-            for member in &self.drafts.atlas.members {
-                let present = p
-                    .entity_names(member.kind.entity_kind(), &res)
-                    .iter()
-                    .any(|(key, _)| *key == member.name);
-                if !present {
-                    return Err(UpdateError::MissingMember {
-                        kind: member.kind,
-                        name: member.name.clone(),
-                        program: prog,
-                    });
-                }
-            }
-        }
-        let atlas = self.drafts.atlas();
-        Ok(self.save_entity(catalog, macros, &prog, overwrite, atlas)?)
-    }
-
-    /// Add a new entity to `prog`, named from the form or the kind's default and
-    /// made unique, then select it.
-    fn create_entity<T: ProgramEntity>(
-        &mut self,
-        catalog: &mut ProgramCatalog,
-        settings: &UserSettings,
-        prog: &str,
-        build: impl FnOnce(String) -> T,
-    ) -> Result<(), sqyre_persist::PersistError> {
-        let name = catalog.create_entity(prog, &self.drafts.name, build)?;
-        self.nav.selected_entity = Some(name);
-        self.load_form(CatalogView::new(catalog), settings);
-        Ok(())
-    }
-
-    /// Store `entity` in `prog`. When the selected entity is being renamed,
-    /// `overwrite` first deletes an entity already holding the new name, then
-    /// the rename runs and macros and settings follow it. Leaves the stored
-    /// entity selected.
-    fn save_entity<T: ProgramEntity>(
-        &mut self,
-        catalog: &mut ProgramCatalog,
-        macros: &mut [Macro],
-        prog: &str,
-        overwrite: bool,
-        entity: T,
-    ) -> Result<FsWarn, sqyre_persist::PersistError> {
-        let new_name = entity.name().to_string();
-        let mut fs_warn = None;
-        let renamed_from = self
-            .nav
-            .selected_entity
-            .clone()
-            .filter(|old| *old != new_name);
-        if let Some(old) = renamed_from {
-            if overwrite {
-                if let Ok(w) = catalog.delete_entity(T::KIND, prog, &new_name) {
-                    merge_fs_warning(&mut fs_warn, w);
-                }
-            }
-            merge_fs_warning(
-                &mut fs_warn,
-                catalog.rename_entity(T::KIND, prog, &old, &new_name)?,
-            );
-            let change = EntityChange::Renamed {
-                target: EntityTarget::of(T::KIND, prog, old),
-                new_name: new_name.clone(),
-            };
-            follow_change(&change, catalog, macros);
-            self.nav.selected_entity = Some(new_name.clone());
-        }
-        catalog.upsert_entity(prog, entity)?;
-        self.nav.selected_entity = Some(new_name);
-        Ok(fs_warn)
+        self.load_form(CatalogView::new(env.library.catalog()), env.settings);
+        self.say_saved("Saved.", committed);
     }
 
     /// Carry out a confirm the user accepted in [`super::dialogs::EditorPrompts`].
@@ -677,101 +607,78 @@ impl DataEditor {
         }
     }
 
+    /// What the Delete on the active tab removes: the selected program, or
+    /// the selected entity.
+    pub(super) fn delete_target(&self) -> Option<EntityTarget> {
+        let program = self.nav.selected_program.clone()?;
+        if self.nav.tab == EditorTab::Programs {
+            return Some(EntityTarget::Program(program));
+        }
+        let kind = self.nav.tab.entity_kind()?;
+        let name = self.nav.selected_entity.clone()?;
+        Some(EntityTarget::of(kind, program, name))
+    }
+
     pub(crate) fn on_delete(
         &mut self,
         env: &mut DataEditorCtx<'_>,
         previews: &mut PreviewTooltipCache,
     ) {
-        let DataEditorCtx {
-            db,
-            library,
-            icons,
-            settings,
-            hotkey_tag_filters,
-            ..
-        } = env;
-        let (macros, catalog) = library.parts_mut();
         self.status_banner.clear();
-        let deleted_name = self.nav.selected_entity.clone();
-        let result: Result<FsWarn, sqyre_persist::PersistError> = match self.nav.tab {
-            EditorTab::Programs => {
-                let Some(name) = self.nav.selected_program.clone() else {
-                    return;
-                };
-                catalog.delete_program(&name).inspect(|_| {
-                    let change = EntityChange::Deleted(EntityTarget::Program(name.clone()));
-                    let live_filters = &mut **hotkey_tag_filters;
-                    if !sqyre_domain::apply_tag_change(live_filters, &change).is_empty() {
-                        self.jobs.hotkey_refresh = true;
-                    }
-                    follow_change(&change, catalog, macros);
-                    if !settings.follow(&change).is_empty() {
-                        let _ = self.persist_settings(settings);
-                    }
-                    if let Some(id) = self.prompts.overlay_icon_picker_for.as_deref() {
-                        if catalog.overlay_button(id).is_none() {
-                            self.prompts.overlay_icon_picker_for = None;
-                        }
-                    }
-                    self.nav.selected_program = None;
-                    self.drafts.name.clear();
-                })
-            }
-            tab => {
-                let Some(kind) = tab.entity_kind() else {
-                    return;
-                };
-                let (Some(prog), Some(name)) = (
-                    self.nav.selected_program.clone(),
-                    self.nav.selected_entity.clone(),
-                ) else {
-                    return;
-                };
-                catalog.delete_entity(kind, &prog, &name).inspect(|_| {
-                    if kind == ProgramEntityKind::Item {
-                        icons.invalidate_item(CatalogView::new(catalog), &prog, &name);
-                    }
-                    let change = EntityChange::Deleted(EntityTarget::of(kind, &prog, &name));
-                    follow_change(&change, catalog, macros);
-                    self.nav.selected_entity = None;
-                    match tab {
-                        EditorTab::Entity(ProgramEntityKind::OverlayButton) => {
-                            self.prompts.overlay_icon_picker_for = None;
-                            self.reset_overlay_form();
-                        }
-                        EditorTab::Entity(ProgramEntityKind::Item) => self.reset_item_form(),
-                        EditorTab::Entity(ProgramEntityKind::Mask) => self.reset_mask_form(),
-                        EditorTab::Entity(ProgramEntityKind::Atlas) => self.reset_atlas_form(),
-                        _ => self.drafts.name.clear(),
-                    }
-                })
-            }
+        let Some(target) = self.delete_target() else {
+            return;
         };
-        match result {
-            Ok(fs_warn) => {
-                if matches!(
-                    self.nav.tab,
-                    EditorTab::Entity(ProgramEntityKind::Point)
-                        | EditorTab::Entity(ProgramEntityKind::SearchArea)
-                ) {
-                    if let Some(name) = deleted_name.as_deref() {
+        let Some(committed) = self.commit(
+            env,
+            &[EntityOp::Delete {
+                target: target.clone(),
+            }],
+        ) else {
+            return;
+        };
+        match &target {
+            EntityTarget::Of {
+                kind,
+                program,
+                name,
+            } => {
+                match kind {
+                    ProgramEntityKind::Item => env.icons.invalidate_item(
+                        CatalogView::new(env.library.catalog()),
+                        program,
+                        name,
+                    ),
+                    ProgramEntityKind::Point | ProgramEntityKind::SearchArea => {
                         previews.invalidate_entity(name);
                     }
+                    _ => {}
                 }
-                if let Err(e) = self.persist(db, macros, catalog) {
-                    self.status_banner.set_err(e.to_string());
-                } else {
-                    play_ui_delete_sound(settings);
-                    let (msg, is_err) = status_with_fs_warn("Deleted.", fs_warn);
-                    if is_err {
-                        self.status_banner.set_err(msg);
-                    } else {
-                        self.status_banner.set_ok(msg);
+                self.nav.selected_entity = None;
+                match kind {
+                    ProgramEntityKind::OverlayButton => {
+                        self.prompts.overlay_icon_picker_for = None;
+                        self.reset_overlay_form();
+                    }
+                    ProgramEntityKind::Item => self.reset_item_form(),
+                    ProgramEntityKind::Mask => self.reset_mask_form(),
+                    ProgramEntityKind::Atlas => self.reset_atlas_form(),
+                    ProgramEntityKind::Point | ProgramEntityKind::SearchArea => {
+                        self.drafts.name.clear();
                     }
                 }
             }
-            Err(e) => self.status_banner.set_err(e.to_string()),
+            _ => {
+                if let Some(id) = self.prompts.overlay_icon_picker_for.as_deref() {
+                    if env.library.catalog().overlay_button(id).is_none() {
+                        self.prompts.overlay_icon_picker_for = None;
+                    }
+                }
+                self.nav.selected_program = None;
+                self.drafts.name.clear();
+            }
         }
+        play_ui_delete_sound(env.settings);
+        self.say_saved("Deleted.", committed);
     }
 
     /// [`Self::persist`] of the whole library.
@@ -932,7 +839,10 @@ mod tests {
         );
         e.drafts.point.x = "7".into();
         e.drafts.point.y = "8".into();
-        e.update_point(&mut cat, &mut [], true).unwrap();
+        let mut settings = UserSettings::default();
+        with_env(&mut cat, &mut settings, |env| {
+            e.apply_update(env, true, &mut PreviewTooltipCache::default());
+        });
         assert_eq!(point_names(&cat), ["Gate"]);
         let gate = &cat
             .get("Game")
@@ -953,7 +863,13 @@ mod tests {
             "Ring",
         );
         e.drafts.mask.shape = "circle".into();
-        e.update_mask(&mut cat, &mut [], false).unwrap();
+        let mut settings = UserSettings::default();
+        let mut update = |e: &mut DataEditor, cat: &mut ProgramCatalog| {
+            with_env(cat, &mut settings, |env| {
+                e.apply_update(env, false, &mut PreviewTooltipCache::default());
+            });
+        };
+        update(&mut e, &mut cat);
         let ring = &cat.get("Game").unwrap().masks["Ring"];
         assert_eq!(ring.shape, sqyre_domain::MaskShape::Circle);
         assert_eq!(e.nav.selected_entity.as_deref(), Some("Ring"));
@@ -966,8 +882,10 @@ mod tests {
             "Other",
         );
         e.drafts.mask.shape = "circle".into();
-        assert!(e.update_mask(&mut cat, &mut [], false).is_err());
+        update(&mut e, &mut cat);
+        assert!(e.status_banner.status_error, "the failure is reported");
         assert_eq!(e.nav.selected_entity.as_deref(), Some("Missing"));
+        assert!(!cat.get("Game").unwrap().masks.contains_key("Other"));
     }
 
     /// Run `f` with a data-editor env over `cat` and `settings`, saving into a temp dir.
@@ -1060,22 +978,20 @@ mod tests {
                 smooth_delay_ms: 0,
             },
         )]);
-        let macros = [farm];
         let e = editor(
             EditorTab::Entity(ProgramEntityKind::Point),
             "Game",
             "Spawn",
             "Spawn",
         );
-        let lines = e.delete_ref_lines(&cat, &macros, &UserSettings::default());
+        let lib = Library::new(vec![farm], Default::default(), cat);
+        let lines = e.delete_ref_lines(&lib, &[]);
         assert_eq!(lines.len(), 2, "{lines:?}");
-        assert!(
-            lines[0].starts_with("overlay button “Farm” in Game"),
-            "{lines:?}"
-        );
-        assert!(lines[1].starts_with("macro “Farm”"), "{lines:?}");
+        for holder in ["overlay button “Farm” in Game", "macro “Farm”"] {
+            assert!(lines.iter().any(|l| l.starts_with(holder)), "{lines:?}");
+        }
         assert_eq!(
-            cat.overlay_button("Game~Farm").unwrap().point,
+            lib.catalog().overlay_button("Game~Farm").unwrap().point,
             "Game~Spawn",
             "the preview changes nothing"
         );
