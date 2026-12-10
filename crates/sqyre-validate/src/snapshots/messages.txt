@@ -1,0 +1,56 @@
+blank loop (run): ok
+blank loop (save): ok
+blank while (run): while: add at least one condition clause
+blank while (save): while: add at least one condition clause
+blank conditional (run): conditional: add at least one condition clause
+blank conditional (save): conditional: add at least one condition clause
+blank imagesearch (run): image search: add at least one target item or include (+ ) tag
+blank imagesearch (save): ok
+blank ocr (run): ok
+blank ocr (save): ok
+blank findpixel (run): ok
+blank findpixel (save): ok
+blank foreachrow (run): for each row: add at least one source column
+blank foreachrow (save): for each row: add at least one source column
+blank foreachcell (run): for each cell: select a search-area cell range
+blank foreachcell (save): for each cell: set a cells before saving
+blank wait (run): ok
+blank wait (save): ok
+blank prompt (run): prompt: question 1 needs a variable name
+blank prompt (save): prompt: question 1 needs a variable name
+blank move (run): move: set a point before saving
+blank move (save): move: set a point before saving
+blank click (run): ok
+blank click (save): ok
+blank key (run): ok
+blank key (save): ok
+blank type (run): ok
+blank type (save): ok
+blank setvariable (run): set variable: name cannot be empty
+blank setvariable (save): set variable: name cannot be empty
+blank savevariable (run): save variable: choose a variable
+blank savevariable (save): save variable: choose a variable
+blank focuswindow (run): focus window: set an executable path
+blank focuswindow (save): focus window: set an executable path
+blank runmacro (run): run macro: choose a macro name
+blank runmacro (save): run macro: choose a macro name
+blank navigatekey (run): navigate key: record a chord before saving
+blank navigatekey (save): navigate key: record a chord before saving
+blank loopjump (run): ok
+blank loopjump (save): ok
+blank navigateselect (run): ok
+blank navigateselect (save): ok
+imagesearch blur too high: image search: blur must be between 0 and 99
+imagesearch match scale percent too high: image search: match scale percent must be between 10 and 100
+imagesearch tolerance too high: image search: tolerance must be between 0 and 1
+imagesearch wait interval (ms) too high: image search: wait interval (ms) must be between 0 and 3600000
+ocr blur too high: ocr: blur must be between 0 and 99
+ocr min threshold too high: ocr: min threshold must be between 0 and 255
+ocr resize too high: ocr: resize must be between 0.01 and 10
+findpixel color tolerance too high: find pixel: color tolerance must be between 0 and 100
+type delay (ms) too high: type: delay (ms) must be between 0 and 10000
+move smooth delay (ms) too high: mouse move: smooth delay (ms) must be between 0 and 10000
+loop count bad expression: loop count: failed to evaluate expression: unexpected Some('$')
+wait time bad expression: wait time: failed to evaluate expression: unexpected Some('$')
+set variable name is an expression: variable "a+1": invalid variable: must be a simple variable name, not an expression
+set variable name is a builtin: variable "Row": invalid variable: "Row" is a reserved runtime builtin name

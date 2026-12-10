@@ -946,6 +946,9 @@ pub fn validate_macro(macro_: &Macro) -> Result<()> {
 }
 
 #[cfg(test)]
+mod message_snapshot;
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
@@ -996,86 +999,7 @@ mod tests {
     /// either end with `OutOfRange` — even for Persist, so bad values never save.
     #[test]
     fn bounded_fields_accept_their_range_and_reject_outside_it() {
-        type Set = fn(&mut ActionKind, f64);
-        let cases: &[(ActionType, Bounded, f64, Set)] = &[
-            (ActionType::ImageSearch, Bounded::BLUR, 1.0, |k, v| {
-                if let ActionKind::ImageSearch(d) = k {
-                    d.blur = v as i32
-                }
-            }),
-            (
-                ActionType::ImageSearch,
-                Bounded::MATCH_SCALE_PERCENT,
-                1.0,
-                |k, v| {
-                    if let ActionKind::ImageSearch(d) = k {
-                        d.match_scale_percent = v as i32
-                    }
-                },
-            ),
-            (
-                ActionType::ImageSearch,
-                Bounded::MATCH_TOLERANCE,
-                0.01,
-                |k, v| {
-                    if let ActionKind::ImageSearch(d) = k {
-                        d.tolerance = v
-                    }
-                },
-            ),
-            (
-                ActionType::ImageSearch,
-                Bounded::WAIT_INTERVAL,
-                1.0,
-                |k, v| {
-                    if let ActionKind::ImageSearch(d) = k {
-                        d.detection.wait.wait_til_found_interval_ms = v as i32
-                    }
-                },
-            ),
-            (ActionType::Ocr, Bounded::BLUR, 1.0, |k, v| {
-                if let ActionKind::Ocr(d) = k {
-                    d.blur = v as i32
-                }
-            }),
-            (ActionType::Ocr, Bounded::OCR_THRESHOLD, 1.0, |k, v| {
-                if let ActionKind::Ocr(d) = k {
-                    d.min_threshold = v as i32
-                }
-            }),
-            (ActionType::Ocr, Bounded::OCR_RESIZE, 0.001, |k, v| {
-                if let ActionKind::Ocr(d) = k {
-                    d.resize = v
-                }
-            }),
-            (
-                ActionType::FindPixel,
-                Bounded::COLOR_TOLERANCE,
-                1.0,
-                |k, v| {
-                    if let ActionKind::FindPixel(d) = k {
-                        d.color_tolerance = v as i32
-                    }
-                },
-            ),
-            (ActionType::Type, Bounded::TYPE_DELAY, 1.0, |k, v| {
-                if let ActionKind::Type { delay_ms, .. } = k {
-                    *delay_ms = v as i32
-                }
-            }),
-            (ActionType::Move, Bounded::SMOOTH_DELAY, 1.0, |k, v| {
-                if let ActionKind::Move {
-                    point,
-                    smooth_delay_ms,
-                    ..
-                } = k
-                {
-                    *point = CoordinateRef("100,200".into());
-                    *smooth_delay_ms = v as i32;
-                }
-            }),
-        ];
-        for &(t, field, step, set) in cases {
+        for &(t, field, step, set) in crate::message_snapshot::BOUNDED_CASES {
             for ok in [field.min, field.max] {
                 let a = blank_with(t, |k| set(k, ok));
                 assert!(
