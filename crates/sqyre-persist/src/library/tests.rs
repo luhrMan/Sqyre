@@ -616,12 +616,30 @@ mod every_kind {
     fn overwrite_keeps_references_into_what_the_taker_has() {
         let dir = tempfile::tempdir().unwrap();
         let mut lib = fixture(dir.path());
-        let ops = [EntityOp::Rename {
-            target: at(EntityKind::Of(ProgramEntityKind::Item), "Elixir"),
-            new_name: "Potion".into(),
-            replace: Some(Replace::Overwrite),
-        }];
-        lib.commit(&ops, &mut [], ok).unwrap();
+        let rename = |replace| {
+            [EntityOp::Rename {
+                target: at(EntityKind::Of(ProgramEntityKind::Item), "Elixir"),
+                new_name: "Potion".into(),
+                replace: Some(replace),
+            }]
+        };
+        let cleared = |replace| {
+            let report = lib.preview(&rename(replace), &[]).unwrap();
+            report
+                .cleared
+                .iter()
+                .map(ToString::to_string)
+                .collect::<Vec<_>>()
+        };
+        let by_overwrite = cleared(Replace::Overwrite);
+        let by_clear = cleared(Replace::Clear);
+        assert!(
+            !by_overwrite.is_empty() && by_overwrite.iter().all(|r| by_clear.contains(r)),
+            "Overwrite clears some of what Clear does: {by_overwrite:?} of {by_clear:?}"
+        );
+        assert!(by_clear.len() > by_overwrite.len());
+        lib.commit(&rename(Replace::Overwrite), &mut [], ok)
+            .unwrap();
         let mut targets = Vec::new();
         lib.macros()[0].root.walk(&mut |a| {
             if let ActionKind::ImageSearch(d) = &a.kind {

@@ -123,8 +123,21 @@ pub struct ChangeReport {
     pub changes: Vec<EntityChange>,
     /// Every reference the changes rewrote or cleared.
     pub edits: Vec<RefEdit>,
+    /// The references among `edits` that were cleared, since what they
+    /// named was deleted.
+    pub cleared: Vec<RefEdit>,
     /// Files that could not be moved or removed; the change still stands.
     pub fs_warn: FsWarn,
+}
+
+impl ChangeReport {
+    /// Note `edits`, the references `change` rewrote or cleared.
+    fn record(&mut self, change: &EntityChange, edits: Vec<RefEdit>) {
+        if matches!(change, EntityChange::Deleted(_)) {
+            self.cleared.extend(edits.iter().cloned());
+        }
+        self.edits.extend(edits);
+    }
 }
 
 impl Library {
@@ -133,9 +146,9 @@ impl Library {
     pub fn preview(&self, ops: &[EntityOp], extra: &[&dyn RefHolder]) -> Result<ChangeReport> {
         let mut work = self.clone();
         let mut report = work.apply(ops)?;
-        for change in &report.changes {
+        for change in report.changes.clone() {
             for holder in extra {
-                report.edits.extend(holder.preview(change));
+                report.record(&change, holder.preview(&change));
             }
         }
         Ok(report)
@@ -161,9 +174,10 @@ impl Library {
             return Err(e);
         }
         *self = work;
-        for change in &report.changes {
+        for change in report.changes.clone() {
             for holder in extra.iter_mut() {
-                report.edits.extend(holder.follow(change));
+                let edits = holder.follow(&change);
+                report.record(&change, edits);
             }
         }
         report.fs_warn = self.follow_files(ops, &report);
@@ -210,7 +224,7 @@ impl Library {
                         target: target.clone(),
                         new_name: new_name.to_string(),
                     };
-                    report.edits.extend(self.follow(&change));
+                    report.record(&change, self.follow(&change));
                     report.changes.push(change);
                 }
                 EntityOp::Delete { target } => self.delete(target, &mut report)?,
@@ -253,7 +267,7 @@ impl Library {
     fn delete(&mut self, target: &EntityTarget, report: &mut ChangeReport) -> Result<()> {
         with_entity!(target.kind(), |T| T::delete(self, target))?;
         let change = EntityChange::Deleted(target.clone());
-        report.edits.extend(self.follow(&change));
+        report.record(&change, self.follow(&change));
         report.changes.push(change);
         Ok(())
     }
@@ -278,7 +292,7 @@ impl Library {
                 report.replaced.push(taken.clone());
                 for t in lost {
                     let change = EntityChange::Deleted(t);
-                    report.edits.extend(self.follow(&change));
+                    report.record(&change, self.follow(&change));
                     report.changes.push(change);
                 }
                 Ok(())
