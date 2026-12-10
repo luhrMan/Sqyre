@@ -5,7 +5,7 @@
 use super::mutate::FsWarn;
 use super::ProgramCatalog;
 use crate::fs_name::{confined_join_or_invalid, is_safe_fs_entity_name};
-use sqyre_domain::{EntityKind, FileLayout, ProgramEntityKind, PROGRAM_DELIMITER};
+use sqyre_domain::{EntityKind, EntityTarget, FileLayout, ProgramEntityKind, PROGRAM_DELIMITER};
 use std::path::{Path, PathBuf};
 
 impl ProgramCatalog {
@@ -29,6 +29,18 @@ impl ProgramCatalog {
             "__invalid__.png".to_string()
         };
         self.files_dir(layout, program).join(file)
+    }
+
+    /// The one file of program entity `target`, for kinds that keep one.
+    pub fn entity_image(&self, target: &EntityTarget) -> PathBuf {
+        match target {
+            EntityTarget::Of {
+                kind,
+                program,
+                name,
+            } => self.entity_file(files_of(EntityKind::Of(*kind)), program, name),
+            _ => self.images_root().join("__invalid__.png"),
+        }
     }
 
     /// Move the files of `kind` entity `old` in `program` to `new`, replacing

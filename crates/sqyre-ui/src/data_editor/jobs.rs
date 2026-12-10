@@ -1,15 +1,16 @@
 //! Background job receivers and one-shot flags owned by the Data Editor.
 
-use std::path::PathBuf;
 use std::sync::mpsc;
 
 use super::running_programs::RunningProgramsRx;
 
-/// Collection-image capture+save job polled each frame.
+/// Search-area image capture polled each frame; its PNG is committed as
+/// `target`'s image.
 pub(super) struct CollectionCapturePending {
-    pub path: PathBuf,
-    pub rx:
-        mpsc::Receiver<Result<(), crate::data_editor::collection_capture::CollectionCaptureError>>,
+    pub target: sqyre_domain::EntityTarget,
+    pub rx: mpsc::Receiver<
+        Result<Vec<u8>, crate::data_editor::collection_capture::CollectionCaptureError>,
+    >,
 }
 
 /// ScreenCap / collection / running-program jobs and related one-shot flags.

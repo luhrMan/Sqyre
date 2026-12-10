@@ -143,51 +143,37 @@ pub(crate) fn form_desktop_area(
     )
 }
 
-pub(crate) fn copy_image_as_png(
-    src: &std::path::Path,
-    dest: &std::path::Path,
-) -> Result<(), CopyImageError> {
-    let png = image_file_as_png(src)?;
-    std::fs::write(dest, png).map_err(CopyImageError::Write)
-}
-
 /// The image file at `src` encoded as PNG (as read when it already is one).
-pub(crate) fn image_file_as_png(src: &std::path::Path) -> Result<Vec<u8>, CopyImageError> {
+pub(crate) fn image_file_as_png(src: &std::path::Path) -> Result<Vec<u8>, PngError> {
     let bytes = sqyre_ports::read_file_capped(src, sqyre_ports::MAX_IMAGE_FILE_BYTES)
-        .map_err(CopyImageError::Read)?;
+        .map_err(PngError::Read)?;
     if bytes.starts_with(&[0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]) {
         return Ok(bytes);
     }
-    let img = sqyre_ports::decode_image_bounded(&bytes).map_err(CopyImageError::Decode)?;
+    let img = sqyre_ports::decode_image_bounded(&bytes).map_err(PngError::Decode)?;
     let mut png = std::io::Cursor::new(Vec::new());
     img.write_to(&mut png, image::ImageFormat::Png)
-        .map_err(CopyImageError::SavePng)?;
+        .map_err(PngError::Encode)?;
     Ok(png.into_inner())
 }
 
 /// `img` encoded as PNG.
-pub(crate) fn rgba_as_png(img: &image::RgbaImage) -> Result<Vec<u8>, CopyImageError> {
+pub(crate) fn rgba_as_png(img: &image::RgbaImage) -> Result<Vec<u8>, PngError> {
     let mut png = std::io::Cursor::new(Vec::new());
     img.write_to(&mut png, image::ImageFormat::Png)
-        .map_err(CopyImageError::SavePng)?;
+        .map_err(PngError::Encode)?;
     Ok(png.into_inner())
 }
 
-/// Why copying an image as PNG failed.
+/// Why an image could not be had as PNG.
 #[derive(Debug, thiserror::Error)]
-pub(crate) enum CopyImageError {
-    /// `read` failed.
+pub(crate) enum PngError {
     #[error("read: {0}")]
     Read(#[source] std::io::Error),
-    /// `write` failed.
-    #[error("write: {0}")]
-    Write(#[source] std::io::Error),
-    /// `decode` failed.
     #[error("decode: {0}")]
     Decode(#[source] image::ImageError),
-    /// `save png` failed.
-    #[error("save png: {0}")]
-    SavePng(#[source] image::ImageError),
+    #[error("encode png: {0}")]
+    Encode(#[source] image::ImageError),
 }
 
 #[cfg(test)]

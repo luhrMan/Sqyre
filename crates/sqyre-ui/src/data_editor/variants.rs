@@ -1,6 +1,6 @@
 //! Item icon variants, mask images, ScreenCap save.
 
-use super::helpers::{copy_image_as_png, image_file_as_png, rgba_as_png};
+use super::helpers::{image_file_as_png, rgba_as_png};
 use sqyre_domain::{EntityKind, EntityTarget, ProgramEntityKind, ORIGINAL_VARIANT};
 
 /// Why saving a ScreenCap failed.
@@ -356,64 +356,34 @@ impl DataEditor {
     }
 
     /// Finish [`Self::request_mask_image_pick`] with the chosen image.
-    pub fn upload_mask_image(
-        &mut self,
-        catalog: CatalogView<'_>,
-        icons: &mut IconCache,
-        src: PathBuf,
-    ) {
-        let (Some(prog), Some(mask)) = (
-            self.nav.selected_program.clone(),
-            self.nav.selected_entity.clone(),
-        ) else {
+    /// Finish [`Self::request_mask_image_pick`]: the chosen image becomes
+    /// the selected mask's image.
+    pub fn upload_mask_image(&mut self, env: &mut DataEditorCtx<'_>, src: PathBuf) {
+        let Some(mask) = self.selected_mask_target() else {
             self.status_banner.set_err("Select a mask first.");
             return;
         };
-        let dest = catalog.mask_image_path(&prog, &mask);
-        if let Some(parent) = dest.parent() {
-            if let Err(e) = std::fs::create_dir_all(parent) {
-                self.status_banner.set_err(format!(
-                    "create mask dir: {}",
-                    crate::widgets::status_banner::user_error_detail(&e)
-                ));
-                return;
-            }
-        }
-        match copy_image_as_png(&src, &dest) {
-            Ok(()) => {
-                icons.invalidate_path(&dest);
-                crate::host::get().search_images_changed(&dest);
-                sqyre_persist::invalidate_icon_fs_cache_under(&dest);
-                self.status_banner.set_ok("Uploaded mask image.");
-            }
+        match image_file_as_png(&src) {
+            Ok(png) => self.set_entity_image(env, mask, Some(png), "Uploaded mask image."),
             Err(e) => self.status_banner.set_err(e.to_string()),
         }
     }
 
-    pub(crate) fn remove_mask_image(&mut self, catalog: CatalogView<'_>, icons: &mut IconCache) {
-        let (Some(prog), Some(mask)) = (
-            self.nav.selected_program.clone(),
-            self.nav.selected_entity.clone(),
-        ) else {
-            return;
+    fn selected_mask_target(&self) -> Option<EntityTarget> {
+        let (Some(prog), Some(mask)) = (&self.nav.selected_program, &self.nav.selected_entity)
+        else {
+            return None;
         };
-        let path = catalog.mask_image_path(&prog, &mask);
-        match std::fs::remove_file(&path) {
-            Ok(()) => {
-                icons.invalidate_path(&path);
-                crate::host::get().search_images_changed(&path);
-                sqyre_persist::invalidate_icon_fs_cache_under(&path);
-                self.status_banner.set_ok("Removed mask image.");
-            }
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-                icons.invalidate_path(&path);
-                crate::host::get().search_images_changed(&path);
-                sqyre_persist::invalidate_icon_fs_cache_under(&path);
-                self.status_banner.set_ok("Removed mask image.");
-            }
-            Err(e) => self
-                .status_banner
-                .set_err(format!("remove mask image: {e}")),
+        Some(EntityTarget::of(
+            ProgramEntityKind::Mask,
+            prog.as_str(),
+            mask.as_str(),
+        ))
+    }
+
+    pub(crate) fn remove_mask_image(&mut self, env: &mut DataEditorCtx<'_>) {
+        if let Some(mask) = self.selected_mask_target() {
+            self.set_entity_image(env, mask, None, "Removed mask image.");
         }
     }
 
@@ -741,78 +711,76 @@ impl DataEditor {
         program: &str,
         name: &str,
     ) -> Result<(), crate::data_editor::collection_capture::CollectionCaptureError> {
-        if crate::host::get().has_capture() {
-            use crate::data_editor::collection_capture::{
-                capture_search_area_to_png, search_area_capture_job,
-            };
-            use std::sync::mpsc;
-            use std::thread;
-
-            if self.jobs.collection_capture_pending.is_some() {
-                self.status_banner.set_ok("Search area: capturing…");
-                return Ok(());
-            }
-            let (path, left, top, right, bottom) = search_area_capture_job(catalog, program, name)?;
-            let path_for_thread = path.clone();
-            let (tx, rx) = mpsc::channel();
-            thread::spawn(move || {
-                let result = (|| {
-                    let mut capturer = crate::host::get().open_capturer().map_err(|e| {
-                        crate::data_editor::collection_capture::CollectionCaptureError::Capture(
-                            format!("collection capture: {e}"),
-                        )
-                    })?;
-                    capture_search_area_to_png(
-                        capturer.as_mut(),
-                        left,
-                        top,
-                        right,
-                        bottom,
-                        &path_for_thread,
-                    )
-                })();
-                let _ = tx.send(result);
-            });
-            self.jobs.collection_capture_pending =
-                Some(super::jobs::CollectionCapturePending { path, rx });
-            self.status_banner.set_ok("Search area: capturing…");
-            Ok(())
-        } else {
+        use crate::data_editor::collection_capture::{
+            capture_rect_as_png, resolve_search_area_capture_rect, CollectionCaptureError,
+        };
+        if !crate::host::get().has_capture() {
             self.status_banner
                 .set_err("Search area capture requires the desktop app.");
-            Ok(())
+            return Ok(());
         }
+        if self.jobs.collection_capture_pending.is_some() {
+            self.status_banner.set_ok("Search area: capturing…");
+            return Ok(());
+        }
+        let (left, top, right, bottom) = resolve_search_area_capture_rect(catalog, program, name)?;
+        let (tx, rx) = mpsc::channel();
+        thread::spawn(move || {
+            let result = crate::host::get()
+                .open_capturer()
+                .map_err(|e| CollectionCaptureError::Capture(format!("collection capture: {e}")))
+                .and_then(|mut c| capture_rect_as_png(c.as_mut(), left, top, right, bottom));
+            let _ = tx.send(result);
+        });
+        self.jobs.collection_capture_pending = Some(super::jobs::CollectionCapturePending {
+            target: EntityTarget::of(ProgramEntityKind::SearchArea, program, name),
+            rx,
+        });
+        self.status_banner.set_ok("Search area: capturing…");
+        Ok(())
     }
 
+    /// Commit a finished search-area capture as the area's image.
     pub(crate) fn poll_collection_capture(
         &mut self,
         ctx: &egui::Context,
-        catalog: &mut ProgramCatalog,
-        icons: &mut crate::icons::cache::IconCache,
+        env: &mut DataEditorCtx<'_>,
     ) {
-        use std::sync::mpsc::TryRecvError;
-
         let Some(pending) = self.jobs.collection_capture_pending.take() else {
             return;
         };
         match pending.rx.try_recv() {
-            Ok(Ok(())) => {
-                icons.invalidate_path(&pending.path);
-                self.status_banner.set_ok("Search area image saved.");
+            Ok(Ok(png)) => {
+                self.set_entity_image(env, pending.target, Some(png), "Search area image saved.")
             }
-            Ok(Err(e)) => {
-                let _ = catalog;
-                self.status_banner.set_err(e.to_string());
-            }
+            Ok(Err(e)) => self.status_banner.set_err(e.to_string()),
             Err(TryRecvError::Empty) => {
                 self.jobs.collection_capture_pending = Some(pending);
                 ctx.request_repaint();
             }
             Err(TryRecvError::Disconnected) => {
-                let _ = catalog;
                 self.status_banner.set_err("Search area: capture failed");
             }
         }
+    }
+
+    /// Write (or with `None` remove) the image kept with `target`, then drop
+    /// what is cached of it and say `done`.
+    fn set_entity_image(
+        &mut self,
+        env: &mut DataEditorCtx<'_>,
+        target: EntityTarget,
+        png: Option<Vec<u8>>,
+        done: &str,
+    ) {
+        let path = env.library.catalog().entity_image(&target);
+        let ops = [EntityOp::SetImage { target, png }];
+        let Some(committed) = self.commit(env, &ops) else {
+            return;
+        };
+        env.icons.invalidate_path(&path);
+        crate::host::get().search_images_changed(&path);
+        self.say_saved(done, committed);
     }
 }
 

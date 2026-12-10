@@ -40,6 +40,9 @@ pub enum PersistError {
     /// Item `item` already has the most icon variants an item may have.
     #[error("{item:?} already has {max} icon variants")]
     TooManyVariants { item: String, max: usize },
+    /// A `kind` entity keeps no image of its own.
+    #[error("a {} has no image", .0.spec().noun)]
+    NoImage(sqyre_domain::EntityKind),
     /// Catalog name or path would escape the managed directory.
     #[error("{0}")]
     UnsafePath(String),

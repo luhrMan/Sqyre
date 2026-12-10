@@ -5,11 +5,12 @@
 //! without saving.
 
 use super::entity::{with_entity, Entity};
+use super::staged::Staged;
 use super::{staged, Library};
 use crate::programs::merge_fs_warning;
 use crate::{
-    FsWarn, OverlayButtonConfig, ProgramAtlas, ProgramItem, ProgramMask, ProgramPoint,
-    ProgramSearchArea, Result,
+    FsWarn, OverlayButtonConfig, PersistError, ProgramAtlas, ProgramItem, ProgramMask,
+    ProgramPoint, ProgramSearchArea, Result,
 };
 use sqyre_domain::{
     EntityChange, EntityKind, EntityTarget, Macro, ProgramEntityKind, RefEdit, RefHolder,
@@ -88,6 +89,12 @@ pub enum EntityOp {
     },
     Delete {
         target: EntityTarget,
+    },
+    /// Write `png` as the image kept with program entity `target` (a mask's
+    /// image, a search area's example), or remove it when `None`.
+    SetImage {
+        target: EntityTarget,
+        png: Option<Vec<u8>>,
     },
 }
 
@@ -206,9 +213,40 @@ impl Library {
                     report.changes.push(change);
                 }
                 EntityOp::Delete { target } => self.delete(target, &mut report)?,
+                EntityOp::SetImage { target, png } => {
+                    self.set_image(target, png.clone())?;
+                    report.updated.push(target.clone());
+                }
             }
         }
         Ok(report)
+    }
+
+    /// Stage the image of `target`, which must exist and be of a kind that
+    /// keeps one file per entity.
+    fn set_image(&mut self, target: &EntityTarget, png: Option<Vec<u8>>) -> Result<()> {
+        let EntityTarget::Of { kind, .. } = target else {
+            return Err(PersistError::NoImage(target.kind()));
+        };
+        let one_file = EntityKind::Of(*kind)
+            .spec()
+            .files
+            .as_ref()
+            .is_some_and(|f| !f.with_suffixes);
+        if !one_file {
+            return Err(PersistError::NoImage(target.kind()));
+        }
+        if !self.has(target) {
+            return Err(PersistError::EntityNotFound {
+                kind: target.kind(),
+                name: target.name().to_string(),
+            });
+        }
+        self.staged.push(Staged::Image {
+            target: target.clone(),
+            png,
+        });
+        Ok(())
     }
 
     fn delete(&mut self, target: &EntityTarget, report: &mut ChangeReport) -> Result<()> {

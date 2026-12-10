@@ -4,7 +4,6 @@
 use super::SqyreApp;
 use crate::{services, shell};
 use eframe::egui;
-use sqyre_persist::CatalogView;
 use sqyre_ui::layout::{focus_nav, window_frame};
 use sqyre_ui::theme;
 
@@ -21,13 +20,9 @@ impl SqyreApp {
             sqyre_ui::host::file_pick::PickPurpose::IconVariant => self
                 .data_editor
                 .add_picked_variant(crate::data_editor_ctx!(self, ctx), picked.path),
-            sqyre_ui::host::file_pick::PickPurpose::MaskImage => {
-                self.data_editor.upload_mask_image(
-                    CatalogView::from(self.workspace.library.catalog()),
-                    &mut self.assets.icon_cache,
-                    picked.path,
-                )
-            }
+            sqyre_ui::host::file_pick::PickPurpose::MaskImage => self
+                .data_editor
+                .upload_mask_image(crate::data_editor_ctx!(self, ctx), picked.path),
             purpose @ (sqyre_ui::host::file_pick::PickPurpose::RestoreBackup
             | sqyre_ui::host::file_pick::PickPurpose::SqyreLocation
             | sqyre_ui::host::file_pick::PickPurpose::HostSqyreLocation

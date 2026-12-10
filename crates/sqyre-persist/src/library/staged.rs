@@ -1,6 +1,7 @@
-//! Icon variant files, staged during a change. A variant is its file, so
-//! its writes, moves and removals run before the save and stop the change
-//! when one fails; a failed save puts them back.
+//! Icon variant files and entity images, staged during a change. A variant
+//! is its file, so its writes, moves and removals run before the save and
+//! stop the change when one fails; a failed save puts them back. An entity's
+//! image ([`super::EntityOp::SetImage`]) is written the same way.
 
 use super::Library;
 use crate::{ProgramCatalog, Result};
@@ -21,6 +22,11 @@ pub(crate) enum Staged {
         to: EntityTarget,
     },
     Remove(EntityTarget),
+    /// Write or remove the image of program entity `target`.
+    Image {
+        target: EntityTarget,
+        png: Option<Vec<u8>>,
+    },
 }
 
 /// `{item}~{name}.png` in the program's icons folder; the unnamed variant is
@@ -83,7 +89,10 @@ pub(crate) fn variant_names(lib: &Library, program: &str, item: &str) -> BTreeSe
             Staged::Remove(target) if of_item(target) => {
                 names.remove(target.name());
             }
-            Staged::Write { .. } | Staged::Move { .. } | Staged::Remove(_) => {}
+            Staged::Write { .. }
+            | Staged::Move { .. }
+            | Staged::Remove(_)
+            | Staged::Image { .. } => {}
         }
     }
     names
@@ -169,6 +178,25 @@ fn run_one(catalog: &ProgramCatalog, step: &Staged, undo: &mut Undo) -> Result<(
             });
             invalidate(&from);
             invalidate(&to);
+        }
+        Staged::Image { target, png } => {
+            let path = catalog.entity_image(target);
+            let bytes = std::fs::read(&path).ok();
+            match png {
+                Some(png) => {
+                    if let Some(parent) = path.parent() {
+                        std::fs::create_dir_all(parent)?;
+                    }
+                    std::fs::write(&path, png)?;
+                }
+                None if bytes.is_some() => std::fs::remove_file(&path)?,
+                None => return Ok(()),
+            }
+            undo.0.push(UndoStep::Restore {
+                path: path.clone(),
+                bytes,
+            });
+            invalidate(&path);
         }
         Staged::Remove(target) => {
             let path = variant_file(catalog, target);

@@ -212,6 +212,51 @@ fn a_variant_file_that_cannot_be_written_stops_the_change() {
     assert_eq!(format!("{lib:?}"), before);
 }
 
+/// A mask's image is written and removed by a change, undone when the save
+/// fails, and refused for a kind that keeps no single image.
+#[test]
+fn an_entity_image_is_set_and_removed_through_commit() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut lib = library(dir.path());
+    lib.catalog_mut()
+        .upsert_entity(
+            "Game",
+            crate::ProgramMask {
+                name: "Ring".into(),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    let ring = EntityTarget::of(ProgramEntityKind::Mask, "Game", "Ring");
+    let file = lib.catalog().mask_image_path("Game", "Ring");
+    let set = |png: Option<&[u8]>| EntityOp::SetImage {
+        target: ring.clone(),
+        png: png.map(<[u8]>::to_vec),
+    };
+    lib.commit(&[set(Some(b"one"))], &mut [], |_| Ok(()))
+        .unwrap();
+    assert_eq!(std::fs::read(&file).unwrap(), b"one");
+    let failed = lib.commit(&[set(Some(b"two"))], &mut [], |_| {
+        Err(PersistError::UnsafePath("save failed".into()))
+    });
+    assert!(failed.is_err());
+    assert_eq!(
+        std::fs::read(&file).unwrap(),
+        b"one",
+        "a failed save puts it back"
+    );
+    lib.commit(&[set(None)], &mut [], |_| Ok(())).unwrap();
+    assert!(!file.exists());
+    let point = EntityOp::SetImage {
+        target: spot(),
+        png: Some(b"x".to_vec()),
+    };
+    assert!(matches!(
+        lib.commit(&[point], &mut [], |_| Ok(())),
+        Err(PersistError::NoImage(_))
+    ));
+}
+
 /// One subject per kind, referenced from macros and the catalog, and a
 /// second entity of that kind holding a taken name.
 mod every_kind {

@@ -585,9 +585,7 @@ impl DataEditor {
             PendingConfirm::OverwriteVariant { variant, source } => {
                 self.overwrite_icon_variant(env, &variant, &source);
             }
-            PendingConfirm::DeleteMaskImage => {
-                self.remove_mask_image(CatalogView::new(env.library.catalog()), env.icons);
-            }
+            PendingConfirm::DeleteMaskImage => self.remove_mask_image(env),
         }
     }
 
@@ -1143,6 +1141,50 @@ mod tests {
             }
         });
         assert_eq!(targets, ["Game~Potion~Glow"]);
+        assert!(
+            !e.status_banner.status_error,
+            "{:?}",
+            e.status_banner.status
+        );
+    }
+
+    /// A mask's image is uploaded from a picked file and removed from its
+    /// confirm, each as one change.
+    #[test]
+    fn a_mask_image_is_uploaded_and_removed_through_the_library() {
+        let icons = tempfile::tempdir().unwrap();
+        let mut cat = catalog_with_program();
+        cat.set_images_root(Some(icons.path().to_path_buf()));
+        cat.upsert_entity(
+            "Game",
+            sqyre_persist::ProgramMask {
+                name: "Ring".into(),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        let src = icons.path().join("src.jpg");
+        image::RgbImage::from_pixel(2, 2, image::Rgb([1, 2, 3]))
+            .save(&src)
+            .unwrap();
+        let file = cat.mask_image_path("Game", "Ring");
+        let mut settings = UserSettings::default();
+        let mut e = editor(
+            EditorTab::Entity(ProgramEntityKind::Mask),
+            "Game",
+            "Ring",
+            "Ring",
+        );
+        with_env(&mut cat, &mut settings, |env| {
+            e.upload_mask_image(env, src.clone());
+            assert!(image::open(&file).is_ok(), "the upload is a PNG");
+            e.apply_confirm(
+                PendingConfirm::DeleteMaskImage,
+                env,
+                &mut PreviewTooltipCache::default(),
+            );
+        });
+        assert!(!file.exists());
         assert!(
             !e.status_banner.status_error,
             "{:?}",

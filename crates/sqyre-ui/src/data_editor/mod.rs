@@ -401,7 +401,7 @@ impl DataEditor {
             self.jobs.screen_cap_new_item = false;
             self.create_item_from_screen_cap(env, previews);
         }
-        self.poll_collection_capture(ctx, env.library.catalog_mut(), env.icons);
+        self.poll_collection_capture(ctx, env);
         self.poll_match_check(ctx, env.library.catalog(), previews);
         self.poll_running_programs(env);
     }
