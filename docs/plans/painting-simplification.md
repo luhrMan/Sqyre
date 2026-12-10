@@ -1,6 +1,10 @@
 # Plan: simplify painting
 
-Status: planned (2026-12-10). Scope: run-log image marks
+Status: done (2026-12-10), except the manual X11 check of Phase B (24-bit
+faces on an X11 session without a compositor). Steps 7–9 landed as one commit
+(the new face made the old painter dead code) and steps 12–13 likewise;
+Phase A also removed sqyre-vision's `gray_to_rgb`, which only the OCR
+overlay used. Scope: run-log image marks
 (`crates/sqyre-executor/src/log_draw.rs`, `search/{image,ocr}.rs`,
 `crates/sqyre-ui/src/action_logs_ui`), the overlay CPU rasterizer
 (`crates/sqyre-overlay/src/raster.rs`, `linux/x11/paint.rs`), and
