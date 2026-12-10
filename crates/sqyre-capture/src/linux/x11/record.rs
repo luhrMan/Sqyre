@@ -49,6 +49,21 @@ pub enum RecordedInput {
     },
 }
 
+/// Why [`watch_input`] could not start or keep watching.
+///
+/// Not `Clone`/`Eq`: [`RecordError::Poll`] keeps its `io::Error` source.
+#[derive(Debug, thiserror::Error)]
+pub enum RecordError {
+    #[error(transparent)]
+    Display(#[from] CaptureError),
+    #[error("X server has no RECORD extension")]
+    NoRecordExtension,
+    #[error("X11 {0} failed")]
+    Refused(&'static str),
+    #[error("poll RECORD connection: {0}")]
+    Poll(#[source] std::io::Error),
+}
+
 /// Deliver every key, button and pointer-motion event on the X server to
 /// `on_input` until `stop` is set.
 ///
@@ -57,7 +72,7 @@ pub enum RecordedInput {
 pub fn watch_input(
     stop: &AtomicBool,
     mut on_input: impl FnMut(RecordedInput),
-) -> Result<(), CaptureError> {
+) -> Result<(), RecordError> {
     // Closing off-thread keeps a hotkey `stop()` that joins this thread from
     // waiting on a slow `XCloseDisplay`.
     let control = XDisplay::open()?.closing_off_thread();
@@ -78,7 +93,7 @@ pub fn watch_input(
         )
     };
     if enabled == 0 {
-        return Err(x11_error("XRecordEnableContextAsync", "refused"));
+        return Err(RecordError::Refused("XRecordEnableContextAsync"));
     }
     // SAFETY: `data` is a live connection.
     let raw_fd = unsafe { XConnectionNumber(data.as_ptr()) };
@@ -86,8 +101,7 @@ pub fn watch_input(
     // this borrow's last use.
     let fd = unsafe { BorrowedFd::borrow_raw(raw_fd) };
     while !stop.load(Ordering::SeqCst) {
-        poll_readable_timeout(fd, STOP_POLL)
-            .map_err(|e| x11_error("poll RECORD connection", &e.to_string()))?;
+        poll_readable_timeout(fd, STOP_POLL).map_err(RecordError::Poll)?;
         // Also runs on timeout: Xlib may already hold replies read with an
         // earlier batch, which the socket no longer reports as readable.
         // SAFETY: `data` is live and has the context enabled above.
@@ -108,16 +122,16 @@ struct RecordContext<'a> {
 
 impl<'a> RecordContext<'a> {
     /// Context recording device events (key, button, motion) from all clients.
-    fn create(control: &'a XDisplay) -> Result<Self, CaptureError> {
+    fn create(control: &'a XDisplay) -> Result<Self, RecordError> {
         let (mut major, mut minor) = (0, 0);
         // SAFETY: `control` is live; the out-params are stack locals.
         if unsafe { XRecordQueryVersion(control.as_ptr(), &mut major, &mut minor) } == 0 {
-            return Err(x11_error("XRecordQueryVersion", "RECORD extension missing"));
+            return Err(RecordError::NoRecordExtension);
         }
         // SAFETY: plain allocation; null-checked below and freed with `XFree`.
         let range = unsafe { XRecordAllocRange() };
         if range.is_null() {
-            return Err(x11_error("XRecordAllocRange", "out of memory"));
+            return Err(RecordError::Refused("XRecordAllocRange"));
         }
         let mut clients = XRecordAllClients;
         let mut ranges = range;
@@ -133,7 +147,7 @@ impl<'a> RecordContext<'a> {
             id
         };
         if id == 0 {
-            return Err(x11_error("XRecordCreateContext", "refused"));
+            return Err(RecordError::Refused("XRecordCreateContext"));
         }
         // SAFETY: `control` is live. Waits for the context to exist on the
         // server before the data connection enables it.
@@ -156,7 +170,13 @@ impl Drop for RecordContext<'_> {
 /// Xlib's RECORD callback: queue the decoded event and free the record.
 ///
 /// Runs inside `XRecordProcessReplies` on the watch thread. It only decodes
-/// and queues; `watch_input` runs callers' code after Xlib returns.
+/// and queues, and cannot panic; `watch_input` runs callers' code after Xlib
+/// returns.
+///
+/// # Safety
+///
+/// `closure` must point to a live `RefCell<Vec<RecordedInput>>`, and `record`
+/// must be a record Xlib hands over, not yet freed.
 unsafe extern "C" fn intercept(closure: *mut c_char, record: *mut XRecordInterceptData) {
     // SAFETY: `closure` is the `&RefCell` `watch_input` passed, alive while it
     // processes replies; nothing else borrows it during that call.
@@ -170,8 +190,11 @@ unsafe extern "C" fn intercept(closure: *mut c_char, record: *mut XRecordInterce
             .saturating_mul(4);
         // SAFETY: Xlib's buffer holds `data_len * 4` bytes until `XRecordFreeData`.
         let bytes = unsafe { std::slice::from_raw_parts(datum.data, len) };
-        if let Some(input) = decode_device_event(bytes) {
-            pending.borrow_mut().push(input);
+        // `watch_input` only borrows `pending` between `XRecordProcessReplies`
+        // calls, so the borrow is always free here.
+        if let (Some(input), Ok(mut queue)) = (decode_device_event(bytes), pending.try_borrow_mut())
+        {
+            queue.push(input);
         }
     }
     // SAFETY: freed exactly once, after its last use.
@@ -219,13 +242,6 @@ fn core_button(detail: u8) -> Option<MouseButton> {
         2 => Some(MouseButton::Middle),
         3 => Some(MouseButton::Right),
         _ => None,
-    }
-}
-
-fn x11_error(op: &'static str, detail: &str) -> CaptureError {
-    CaptureError::X11 {
-        op,
-        detail: detail.to_owned(),
     }
 }
 
