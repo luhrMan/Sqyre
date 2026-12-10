@@ -10,7 +10,7 @@ description = "Global hotkeys (Esc stop / failsafe); stubs for CI"
 [features]
 default = []
 # Enable OS-level hooks (needs display / input permissions).
-hooks = ["dep:rdev"]
+hooks = ["dep:rdev", "dep:evdev-rs", "dep:epoll"]
 # Wayland: macro chords via the GlobalShortcuts portal (compositor-owned, user-editable).
 portal-shortcuts = ["hooks", "dep:ashpd", "dep:pollster", "dep:futures-util", "dep:async-io"]
 
@@ -26,8 +26,8 @@ rdev = { workspace = true, optional = true }
 web-time = { workspace = true }
 
 [target.'cfg(target_os = "linux")'.dependencies]
-evdev-rs = "0.6"
-epoll = "4.4"
+evdev-rs = { version = "0.6", optional = true }
+epoll = { version = "4.4", optional = true }
 ashpd = { workspace = true, features = ["async-io", "global_shortcuts"], optional = true }
 pollster = { workspace = true, optional = true }
 futures-util = { version = "0.3", default-features = false, features = ["std"], optional = true }
