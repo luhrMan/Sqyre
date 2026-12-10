@@ -1,7 +1,10 @@
 # Plan: consolidate the overlay button hosts
 
 Status: planned. Scope: `crates/sqyre-overlay` (X11, Wayland layer-shell, and
-Windows button hosts, the Linux façade, and `MacroOverlay`). Android keeps its
+Windows button hosts, the Linux façade, and `MacroOverlay`), plus the
+capture-side marks windows in `crates/sqyre-capture` (Phase I, added
+2026-12-09 from finding F of
+[`structural-duplication.md`](structural-duplication.md)). Android keeps its
 own host.
 
 ## Why
@@ -163,12 +166,34 @@ handling, its tooltip, and its menu. Several copies have drifted apart:
     only paint and show/hide. Wayland's unused `pending_context` /
     `context_button_id` stay for the follow-up.
 
+## Phase I — One marks surface per platform (`sqyre-capture`)
+
+Needs `DesktopRect` as the only rectangle type (finding E of
+`structural-duplication.md`) to land first.
+
+21. Add a per-platform `MarkSurface`: a pool of solid-color, click-through,
+    topmost rectangles set with `set_rects(&[DesktopRect])`. X11 and Win32
+    build it from the shared window helpers (`XDisplay`, `OverlayWindow`, the
+    Win32 class registration). Move only, no caller change.
+22. `SelectionOutline` becomes OS-neutral code over `MarkSurface`
+    (`edge_placements` → 4 rects). Delete X11 and Win32 `outline.rs` window
+    code; `ClickFxHost` is unchanged above it.
+23. `PointMarkerOverlay` becomes OS-neutral code over `MarkSurface` (points →
+    squares). Delete X11 and Win32 `point_markers.rs`.
+24. The Wayland layer outline becomes the Wayland `MarkSurface`, so point
+    markers work on Wayland. Behavior change: Example Map rule and headless
+    test (rect list in, surface rects out) in the same commit.
+25. Move the X11 pointer query (`capture/linux/x11/outline.rs` and
+    `overlay/linux/x11/mod.rs`) next to `XDisplay`; both callers use it.
+
 ## Done when
 
 - Each phase is committed separately, tests pass at every commit, and Example
   Map citations resolve.
 - The Windows CI job passes.
 - The step 17 manual check passes on all three backends.
+- Search-area outline, point markers and click flash are checked by hand on
+  X11, Wayland and Windows after Phase I.
 - Each commit gets an explicit pass/issues review verdict.
 
 ## Follow-up (out of scope)
