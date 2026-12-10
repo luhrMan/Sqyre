@@ -1,7 +1,6 @@
 use crate::common::build_docs_harness;
 use eframe::egui::{self, accesskit::Role, Rect};
 use egui_kittest::kittest::NodeT;
-use fs2::FileExt;
 use image::{Rgba, RgbaImage};
 use serde_json::json;
 use std::collections::{BTreeMap, BTreeSet};
@@ -809,7 +808,7 @@ fn write_outputs(scene: &str, findings: &[Finding]) {
         .write(true)
         .open(lock_path)
         .expect("open findings lock");
-    FileExt::lock_exclusive(&lock).expect("lock aggregate findings");
+    lock.lock().expect("lock aggregate findings");
     let mut scene_paths = fs::read_dir(&output_dir)
         .expect("read layout audit directory")
         .map(|entry| entry.expect("read layout audit entry").path())
@@ -835,7 +834,7 @@ fn write_outputs(scene: &str, findings: &[Finding]) {
     aggregate.flush().expect("flush aggregate findings");
     fs::rename(aggregate_tmp, output_dir.join("findings.jsonl"))
         .expect("replace aggregate findings");
-    FileExt::unlock(&lock).expect("unlock aggregate findings");
+    lock.unlock().expect("unlock aggregate findings");
 }
 
 fn finding_json(finding: &Finding) -> String {
@@ -918,7 +917,7 @@ fn update_scene_baseline(
         .write(true)
         .open(lock_path)
         .expect("open baseline lock");
-    FileExt::lock_exclusive(&lock).expect("lock layout baseline");
+    lock.lock().expect("lock layout baseline");
     let mut keys = if baseline_path.exists() {
         fs::read_to_string(baseline_path)
             .expect("read layout baseline")
@@ -934,7 +933,7 @@ fn update_scene_baseline(
     let temp_path = baseline_path.with_extension(format!("tmp-{}", std::process::id()));
     fs::write(&temp_path, format!("{content}\n")).expect("write updated layout baseline");
     fs::rename(temp_path, baseline_path).expect("replace layout baseline");
-    FileExt::unlock(&lock).expect("unlock layout baseline");
+    lock.unlock().expect("unlock layout baseline");
 }
 
 fn audit_dir() -> PathBuf {

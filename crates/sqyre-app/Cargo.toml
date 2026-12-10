@@ -64,7 +64,6 @@ thiserror = { workspace = true }
 web-time = { workspace = true }
 dhat = { version = "0.3", optional = true }
 
-fs2 = { version = "0.4" }
 sqyre-input = { path = "../sqyre-input" }
 sqyre-update = { path = "../sqyre-update" }
 
