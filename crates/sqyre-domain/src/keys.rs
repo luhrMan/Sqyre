@@ -17,49 +17,128 @@ pub enum KeyError {
     WaitChordIsFailsafe,
 }
 
-/// Canonical Sqyre key name for `key` (lowercase, left/right variants folded where
-/// the chord vocabulary does not distinguish them).
+crate::string_enum! {
+    /// A physical key, named the way `db.yaml` stores it.
+    ///
+    /// The first name of each variant is the stored name; the others are aliases read
+    /// from older files and from other key vocabularies (rdev, evdev, xkb, rustautogui).
+    /// Each OS backend maps its native key codes to and from this enum; no backend
+    /// keeps its own name table.
+    #[derive(Hash, PartialOrd, Ord)]
+    pub enum Key {
+        Esc = "esc" | "escape",
+        Ctrl = "ctrl" | "control" | "rcontrol" | "controlleft" | "controlright" | "ctrlleft" | "lctrl",
+        RCtrl = "rctrl" | "ctrlright",
+        Shift = "shift" | "shiftleft" | "shift_left" | "lshift",
+        RShift = "rshift" | "shiftright" | "shift_right",
+        Alt = "alt" | "altleft" | "alt_left" | "lalt",
+        RAlt = "ralt" | "altright" | "alt_right" | "altgr",
+        Cmd = "cmd" | "command" | "super" | "meta" | "win" | "windows" | "meta_left" | "metaleft",
+        RCmd = "rcmd" | "meta_right" | "metaright",
+        Space = "space" | "spacebar",
+        Enter = "enter" | "return",
+        Tab = "tab",
+        Backspace = "backspace" | "back_space",
+        Delete = "delete" | "del",
+        Up = "up",
+        Down = "down",
+        Left = "left",
+        Right = "right",
+        Home = "home",
+        End = "end",
+        PageUp = "pageup" | "page_up",
+        PageDown = "pagedown" | "page_down",
+        Insert = "insert",
+        CapsLock = "capslock" | "caps",
+        NumLock = "numlock" | "num_lock",
+        ScrollLock = "scrolllock" | "scroll_lock",
+        PrintScreen = "printscreen" | "print" | "prtsc" | "print_screen",
+        Pause = "pause",
+        F1 = "f1",
+        F2 = "f2",
+        F3 = "f3",
+        F4 = "f4",
+        F5 = "f5",
+        F6 = "f6",
+        F7 = "f7",
+        F8 = "f8",
+        F9 = "f9",
+        F10 = "f10",
+        F11 = "f11",
+        F12 = "f12",
+        A = "a",
+        B = "b",
+        C = "c",
+        D = "d",
+        E = "e",
+        F = "f",
+        G = "g",
+        H = "h",
+        I = "i",
+        J = "j",
+        K = "k",
+        L = "l",
+        M = "m",
+        N = "n",
+        O = "o",
+        P = "p",
+        Q = "q",
+        R = "r",
+        S = "s",
+        T = "t",
+        U = "u",
+        V = "v",
+        W = "w",
+        X = "x",
+        Y = "y",
+        Z = "z",
+        D0 = "0",
+        D1 = "1",
+        D2 = "2",
+        D3 = "3",
+        D4 = "4",
+        D5 = "5",
+        D6 = "6",
+        D7 = "7",
+        D8 = "8",
+        D9 = "9",
+        Minus = "minus" | "-" | "_",
+        Equal = "equal" | "=" | "+" | "plus",
+        LeftBracket = "leftbracket" | "[" | "{",
+        RightBracket = "rightbracket" | "]" | "}",
+        Semicolon = "semicolon" | ";" | ":",
+        Quote = "quote" | "'" | "\"",
+        Grave = "grave" | "`" | "~" | "backtick",
+        Backslash = "backslash" | "\\" | "|",
+        IntlBackslash = "intlbackslash",
+        Comma = "comma" | ",",
+        Period = "period" | ".",
+        Slash = "slash" | "/" | "?",
+        Num0 = "num0" | "num_0" | "numpad0",
+        Num1 = "num1" | "num_1" | "numpad1",
+        Num2 = "num2" | "num_2" | "numpad2",
+        Num3 = "num3" | "num_3" | "numpad3",
+        Num4 = "num4" | "num_4" | "numpad4",
+        Num5 = "num5" | "num_5" | "numpad5",
+        Num6 = "num6" | "num_6" | "numpad6",
+        Num7 = "num7" | "num_7" | "numpad7",
+        Num8 = "num8" | "num_8" | "numpad8",
+        Num9 = "num9" | "num_9" | "numpad9",
+        NumEnter = "num_enter",
+        NumPlus = "num_plus",
+        NumMinus = "num_minus",
+        NumAsterisk = "num_asterisk",
+        NumSlash = "num_slash",
+        NumPeriod = "num_period",
+    }
+}
+
+/// Stored name for `key`: the [`Key`] it names, or the trimmed lowercase text when
+/// it names none.
 pub fn normalize_key_name(key: &str) -> String {
-    match key.trim().to_ascii_lowercase().as_str() {
-        "escape" => "esc".into(),
-        "control" | "rcontrol" | "controlleft" | "controlright" => "ctrl".into(),
-        "return" => "enter".into(),
-        "super" | "meta" | "win" | "windows" | "meta_left" | "metaleft" => "cmd".into(),
-        "meta_right" | "metaright" => "rcmd".into(),
-        "back_space" => "backspace".into(),
-        "del" => "delete".into(),
-        // Numpad aliases → canonical `num0`…`num9` (distinct from top-row `"0"`…`"9"`).
-        "num_0" | "numpad0" => "num0".into(),
-        "num_1" | "numpad1" => "num1".into(),
-        "num_2" | "numpad2" => "num2".into(),
-        "num_3" | "numpad3" => "num3".into(),
-        "num_4" | "numpad4" => "num4".into(),
-        "num_5" | "numpad5" => "num5".into(),
-        "num_6" | "numpad6" => "num6".into(),
-        "num_7" | "numpad7" => "num7".into(),
-        "num_8" | "numpad8" => "num8".into(),
-        "num_9" | "numpad9" => "num9".into(),
-        "shiftleft" | "shift_left" => "shift".into(),
-        "shiftright" | "shift_right" => "rshift".into(),
-        "altleft" | "alt_left" => "alt".into(),
-        "altright" | "alt_right" | "altgr" => "ralt".into(),
-        // Punctuation / lock aliases (glyphs → stable chord vocabulary).
-        "-" | "_" => "minus".into(),
-        "=" | "+" => "equal".into(),
-        "[" | "{" => "leftbracket".into(),
-        "]" | "}" => "rightbracket".into(),
-        ";" | ":" => "semicolon".into(),
-        "'" | "\"" => "quote".into(),
-        "`" | "~" | "backtick" => "grave".into(),
-        "\\" | "|" => "backslash".into(),
-        "," => "comma".into(),
-        "." => "period".into(),
-        "/" | "?" => "slash".into(),
-        "caps" => "capslock".into(),
-        "num_lock" => "numlock".into(),
-        "scroll_lock" => "scrolllock".into(),
-        "print" | "prtsc" | "print_screen" => "printscreen".into(),
-        other => other.to_string(),
+    match Key::try_parse(key) {
+        Some(k) => k.as_str().to_string(),
+        None => key.trim().to_ascii_lowercase(),
     }
 }
 
@@ -338,11 +417,23 @@ mod tests {
     #[test]
     fn persisted_key_names_are_stable() {
         for name in PERSISTED_KEY_NAMES {
-            assert_eq!(normalize_key_name(name), *name, "{name:?} changed");
+            let key = Key::try_parse(name).unwrap_or_else(|| panic!("{name:?} not a key"));
+            assert_eq!(key.as_str(), *name, "{name:?} changed");
         }
         for (alias, name) in KEY_ALIASES {
-            assert_eq!(normalize_key_name(alias), *name, "alias {alias:?}");
+            assert_eq!(
+                Key::try_parse(alias).map(Key::as_str),
+                Some(*name),
+                "alias {alias:?}"
+            );
         }
+        let all: Vec<&str> = Key::ALL.iter().map(|k| k.as_str()).collect();
+        let mut persisted = PERSISTED_KEY_NAMES.to_vec();
+        persisted.push("rctrl");
+        persisted.sort_unstable();
+        let mut sorted = all.clone();
+        sorted.sort_unstable();
+        assert_eq!(sorted, persisted, "Key::ALL is the persisted vocabulary");
     }
 
     #[test]
