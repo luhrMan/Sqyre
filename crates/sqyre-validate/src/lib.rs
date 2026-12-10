@@ -910,12 +910,6 @@ mod tests {
     }
 
     #[test]
-    fn variable_name_rejects_control_chars() {
-        assert!(validate_variable_name("tab\tname").is_err());
-        assert!(validate_variable_name("new\nline").is_err());
-    }
-
-    #[test]
     fn looks_like_expression_cases() {
         assert!(!looks_like_expression(""));
         assert!(!looks_like_expression("plain_name"));
@@ -1023,21 +1017,26 @@ mod tests {
         assert!(!is_safe_fs_entity_name("a~b"));
     }
 
+    /// Variable names refuse control chars, braces and reserved built-ins
+    /// (including per-monitor ones), but a name merely containing one is fine.
     #[test]
-    fn variable_name_rejects_braces() {
-        assert!(validate_variable_name("{x}").is_err());
-        assert!(validate_variable_name("ok").is_ok());
-    }
-
-    #[test]
-    fn variable_name_rejects_reserved_builtins() {
-        assert!(validate_variable_name("StackMax").is_err());
-        assert!(validate_variable_name("Row").is_err());
-        assert!(validate_variable_name("CellX").is_err());
-        assert!(validate_variable_name("CellCount").is_err());
-        assert!(validate_variable_name("monitor1Width").is_err());
-        assert!(validate_variable_name("Monitor12Height").is_err());
-        assert!(validate_variable_name("myStackMax").is_ok());
+    fn variable_name_rejects_control_chars_braces_and_builtins() {
+        for name in ["ok", "myStackMax"] {
+            assert!(validate_variable_name(name).is_ok(), "{name:?}");
+        }
+        for name in [
+            "tab\tname",
+            "new\nline",
+            "{x}",
+            "StackMax",
+            "Row",
+            "CellX",
+            "CellCount",
+            "monitor1Width",
+            "Monitor12Height",
+        ] {
+            assert!(validate_variable_name(name).is_err(), "{name:?}");
+        }
     }
 
     #[test]
@@ -1095,44 +1094,17 @@ mod tests {
         assert!(validate_action(&focus(true), None).is_ok());
     }
 
+    /// Set accepts an empty value and a well-formed expression; it needs a
+    /// variable name and reports a malformed expression by assignment row.
     #[test]
-    fn validate_action_set_allows_empty_value() {
-        assert!(validate_action(
-            &set_var("out", sqyre_domain::ScalarValue::String(String::new())),
-            None
-        )
-        .is_ok());
-    }
-
-    #[test]
-    fn validate_action_set_variable_requires_name() {
-        assert!(validate_action(
-            &set_var("", sqyre_domain::ScalarValue::String("1".into())),
-            None
-        )
-        .is_err());
-    }
-
-    #[test]
-    fn validate_action_set_valid_expression() {
+    fn validate_action_set_checks_name_and_expression() {
         let mut m = Macro::new("test", 0, vec![]);
         m.init_runtime_variables();
-        assert!(validate_action(
-            &set_var("sum", sqyre_domain::ScalarValue::String("1 + 2".into())),
-            Some(&m)
-        )
-        .is_ok());
-    }
-
-    #[test]
-    fn validate_action_set_rejects_malformed_expression() {
-        let mut m = Macro::new("test", 0, vec![]);
-        m.init_runtime_variables();
-        let err = validate_action(
-            &set_var("sum", sqyre_domain::ScalarValue::String("1 + ".into())),
-            Some(&m),
-        )
-        .unwrap_err();
+        let set = |name, value: &str| set_var(name, ScalarValue::String(value.into()));
+        assert!(validate_action(&set("out", ""), None).is_ok());
+        assert!(validate_action(&set("sum", "1 + 2"), Some(&m)).is_ok());
+        assert!(validate_action(&set("", "1"), None).is_err());
+        let err = validate_action(&set("sum", "1 + "), Some(&m)).unwrap_err();
         assert!(
             err.to_string().starts_with("Set: Value in Assignments 1: "),
             "{err}"
