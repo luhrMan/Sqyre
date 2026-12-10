@@ -36,6 +36,7 @@ and names the step.
 | 8 | [`08-error-causes.md`](08-error-causes.md) | S19 | Mechanical sweep; do it crate by crate behind the others. |
 | 9 | [`09-build-and-verification.md`](09-build-and-verification.md) | S27, S28 | Keep the structure from drifting back: fewer feature sets, fitness tests. |
 | 10 | [`10-one-crud-surface.md`](10-one-crud-surface.md) | S2, S30 | Every CRUD change through `commit`, one undo, one toolbar. Needs 01 and 03. |
+| 11 | [`11-typed-fields-and-layout.md`](11-typed-fields-and-layout.md) | S31, S32, S33 | One widget per field kind and one way to nest form content, enforced by lint, types and the geometry audit. Phase 4 lands with 10. |
 
 ## Decisions (owner, 2026-12-10)
 
@@ -58,7 +59,8 @@ and names the step.
 | CRUD toolbar under a picker | Stays visible and acts on the selection behind the picker. | 10 |
 | CRUD toolbar on Settings | None. | 10 |
 
-No questions are open.
+Plan 11 has four open questions (volume slider, bare labels, form scope,
+settings labels); see its **Questions**.
 
 ## Findings index
 
@@ -98,6 +100,9 @@ for S6, reproduced with the compiler). "Suspected" says what would confirm it.
 | S28 | Medium | CI runs only for `main` and PRs into it, so this 921-commit branch has never been built by CI; the desktop editor-only feature set is never checked; `overlay-buttons` is an empty feature gating 28 sites. | 0, 9 | Confirmed |
 | S29 | Low | `Library` runtime edits (recorded points, monitor layout, General seed) change the catalog outside `commit`. Documented, but it is the same kind of exception S2 exploits. | 1 | Confirmed |
 | S30 | Medium | CRUD is spread over about a dozen surfaces (list top bars, row menus, form Save buttons, the action edit tip, the Variables view, YAML Apply, tree chrome, dialogs) with different confirms and undo: tree edits have per-macro undo outside `commit`, entity commits have none. | 10 | Confirmed |
+| S31 | Medium | The call site picks the widget for a value: about 25 overlapping field helpers, 34 direct `widgets::TextEdit` and 22 `Checkbox::new` calls outside `widgets/`; raw `DragValue`, `Slider` and `ComboBox` are not linted. | 11 | Confirmed |
+| S32 | Low | Layout rules are conventions: 65 `ui.horizontal`, 10 `allocate_ui*`, 8 `Frame`, 9 `set_width` and 101 bare `ui.label` outside `layout/` and `widgets/`; the geometry audit baseline accepts 128 findings. | 11 | Confirmed |
+| S33 | Medium | Each Data Editor tab writes its own form lifecycle (nine `FormState`, seven `EntityForm` impls) over a bag of string drafts parsed at Save. | 11, 10 | Confirmed |
 
 ## Order and dependencies
 
@@ -107,6 +112,8 @@ for S6, reproduced with the compiler). "Suspected" says what would confirm it.
                          ├──► 03 identity rules ◄──┘
                          │          │
                          └──────────┴──► 10 one CRUD surface
+                                                 │
+one-field-table Phase 2 ──► 11 typed fields and layout (Phase 4 with 10)
 05 services and state ──► 06 crate boundaries ──► 07 wire formats
                                     │
 08 error causes (rolling, per crate, after its crate's structural plan)
@@ -118,6 +125,9 @@ for S6, reproduced with the compiler). "Suspected" says what would confirm it.
   branch and reports failures.
 - **01 before 02 and 03.** 02's validation gate and 03's name rule are both
   enforced in `Library::commit`; 01 makes it the only door.
+- **11 after one-field-table Phase 2.** Its field widget reads `FieldSpec`.
+  Phases 1–3 and 5–7 are independent of 10; Phase 4 (typed drafts) is plan
+  10's step 6 and lands with it.
 - **10 after 01 and 03.** It routes every CRUD change through 01's
   `LibraryHandle` and targets macros by 03's `MacroKey`. Its Phase 0 (the
   Example Map rules) can start any time.
