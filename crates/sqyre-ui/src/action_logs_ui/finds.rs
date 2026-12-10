@@ -110,8 +110,8 @@ pub(super) fn mark_at(
     if !display.is_positive() || !display.contains(pos) {
         return None;
     }
-    let ix = ((pos.x - display.left()) * image_size.x / display.width()) as i32;
-    let iy = ((pos.y - display.top()) * image_size.y / display.height()) as i32;
+    let at = image_view::image_to_screen(image_size, display).inverse() * pos;
+    let (ix, iy) = (at.x as i32, at.y as i32);
     marks
         .iter()
         .filter(|m| {
@@ -136,19 +136,13 @@ pub(super) fn find_rect_on_display(
         return egui::Rect::NOTHING;
     }
     let (l, t, r, b) = rect;
-    let sx = display.width() / img_w as f32;
-    let sy = display.height() / img_h as f32;
-    egui::Rect::from_min_max(
-        egui::pos2(
-            display.left() + l as f32 * sx,
-            display.top() + t as f32 * sy,
-        ),
-        egui::pos2(
-            display.left() + r as f32 * sx,
-            display.top() + b as f32 * sy,
-        ),
-    )
-    .intersect(display)
+    let to_screen = image_view::image_to_screen(egui::vec2(img_w as f32, img_h as f32), display);
+    to_screen
+        .transform_rect(egui::Rect::from_min_max(
+            egui::pos2(l as f32, t as f32),
+            egui::pos2(r as f32, b as f32),
+        ))
+        .intersect(display)
 }
 
 /// Stroke `rect` (LogImage pixel coords, half-open) over `display` (screen rect).
