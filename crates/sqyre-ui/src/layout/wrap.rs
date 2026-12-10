@@ -170,7 +170,7 @@ mod tests {
                         let mut v = 0.0_f32;
                         let (l, c) = wrap_unit(ui, |ui| {
                             let l = ui.label(label).rect;
-                            let c = ui.add(egui::DragValue::new(&mut v)).rect;
+                            let c = ui.add(crate::widgets::num_entry(&mut v)).rect;
                             (l, c)
                         })
                         .inner;

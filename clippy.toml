@@ -1,7 +1,8 @@
 # Buttons go through sqyre-ui's widgets::Button (shared height, chrome, tone,
 # focus ring, tip, AccessKit); text edits go through widgets::TextEdit (width,
 # hint-as-name AccessKit, steppers); checkboxes go through widgets::Checkbox
-# (help tip). List rows and grid cells that are not buttons, and edits
+# (help tip); numbers go through widgets::num_entry and dropdowns through
+# widgets::show_combo_ui. List rows and grid cells that are not buttons, and edits
 # egui-specific enough to need the raw builder, opt out with
 # a reasoned `#[expect(clippy::disallowed_methods)]`.
 disallowed-methods = [
@@ -14,4 +15,8 @@ disallowed-methods = [
     { path = "egui::Ui::checkbox", reason = "use widgets::Checkbox (help tip)" },
     { path = "egui::Checkbox::new", reason = "use widgets::Checkbox (help tip)" },
     { path = "egui::Window::new", reason = "use layout::show_floater (dialog bounds, viewport rescale)" },
+    { path = "egui::DragValue::new", reason = "use widgets::num_entry (steppers, one number entry)" },
+    { path = "egui::ComboBox::from_id_salt", reason = "use widgets::combo_enum / combo_str / show_combo_ui (flush scroll host)" },
+    { path = "egui::ComboBox::from_label", reason = "use widgets::combo_enum / combo_str / show_combo_ui (flush scroll host)" },
+    { path = "egui::ComboBox::new", reason = "use widgets::combo_enum / combo_str / show_combo_ui (flush scroll host)" },
 ]

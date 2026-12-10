@@ -101,6 +101,10 @@ impl<'a, Num: egui::emath::Numeric> NumEntry<'a, Num> {
 }
 
 impl<Num: egui::emath::Numeric> Widget for NumEntry<'_, Num> {
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the number entry primitive wraps the raw egui DragValue"
+    )]
     fn ui(self, ui: &mut Ui) -> Response {
         let Self {
             value,
@@ -975,6 +979,10 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "measures the entry against the raw DragValue it wraps"
+    )]
     fn steppers_do_not_grow_row_height() {
         // Steppers reuse the DragValue's height: the whole row is exactly as
         // tall as a plain DragValue.

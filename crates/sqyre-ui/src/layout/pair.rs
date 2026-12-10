@@ -470,6 +470,25 @@ mod tests {
     }
 
     /// Settle layout, then primary-press `glyph` and return whether `focused` became true.
+    /// The app's dropdown with `items` options ("Item 0", "Item 1", …).
+    fn choice_combo(ui: &mut egui::Ui, width: f32, items: usize) -> egui::Response {
+        crate::widgets::show_combo_ui(
+            ui,
+            "choice",
+            "Item 0",
+            crate::widgets::ComboUiOpts {
+                width: Some(width),
+                ..Default::default()
+            },
+            |ui| {
+                for i in 0..items {
+                    ui.label(format!("Item {i}"));
+                }
+            },
+        )
+        .response
+    }
+
     fn focus_after_icon_press(
         glyph: &str,
         mut paint: impl FnMut(&mut egui::Ui, &mut bool),
@@ -559,19 +578,15 @@ mod tests {
         let drag_focused = focus_after_icon_press("N", |ui, focused| {
             pair_labeled(ui, "N", "Count", |ui| {
                 *focused = ui
-                    .add(egui::DragValue::new(&mut number).speed(1.0))
+                    .add(crate::widgets::num_entry(&mut number).speed(1.0))
                     .has_focus();
             });
         });
         assert!(drag_focused, "the drag value lost focus on the next frame");
 
-        let mut choice = 0;
         let combo_focused = focus_after_icon_press("C", |ui, focused| {
             pair_labeled(ui, "C", "Choice", |ui| {
-                *focused = egui::ComboBox::from_id_salt("choice")
-                    .width(120.0)
-                    .show_index(ui, &mut choice, 2, |i| format!("Item {i}"))
-                    .has_focus();
+                *focused = choice_combo(ui, 120.0, 2).has_focus();
             });
         });
         assert!(combo_focused, "the combo lost focus on the next frame");
@@ -845,13 +860,10 @@ mod tests {
     fn pressing_a_combo_icon_leaves_the_menu_open() {
         let ctx = egui::Context::default();
         let screen = crate::widgets::test_util::screen(640.0, 240.0);
-        let mut choice = 0usize;
         let mut icon = egui::Rect::NOTHING;
         let mut paint = |ui: &mut egui::Ui| {
             pair_labeled(ui, "C", "Choice", |ui| {
-                egui::ComboBox::from_id_salt("choice")
-                    .width(160.0)
-                    .show_index(ui, &mut choice, 3, |i| format!("Item {i}"));
+                choice_combo(ui, 160.0, 3);
             });
         };
         for pass in 0..2 {
