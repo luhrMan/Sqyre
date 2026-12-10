@@ -10,7 +10,7 @@
 
 use crate::{
     rename_coordinate_entity, rename_coordinate_program, ActionKind, CoordinateRef, EntityKind,
-    Macro, ProgramEntityKind, PROGRAM_DELIMITER,
+    FieldKind, FieldMut, FieldRef, Macro, ProgramEntityKind, PROGRAM_DELIMITER,
 };
 use std::fmt;
 
@@ -103,7 +103,7 @@ impl EntityChange {
 pub struct RefEdit {
     /// e.g. `macro “Farm”`, `overlay button “Farm”`.
     pub holder: String,
-    /// e.g. `Move: point`, `tag “Game/raid”`.
+    /// e.g. `Mouse Move: Point`, `tag “Game/raid”`.
     pub site: String,
 }
 
@@ -164,45 +164,52 @@ fn names_entity(r: &CoordinateRef, program: &str, name: &str) -> bool {
     r.name() == name && r.program().is_none_or(|p| p == program)
 }
 
-/// What a plain entity name stored beside its program (`program`, `name`)
-/// becomes under `change` for a slot holding `kind`; `Some("")` clears it.
+/// What a plain entity name of `kind` becomes under `change`; `Some("")`
+/// clears it. A program entity's name is scoped by `program`, the program
+/// its action names, and is cleared when that program is deleted.
 fn name_change(
-    program: &str,
+    kind: EntityKind,
+    program: Option<&str>,
     name: &str,
-    kind: ProgramEntityKind,
     change: &EntityChange,
 ) -> Option<String> {
     if name.is_empty() {
         return None;
     }
+    let target = change.target();
+    let named = target.kind() == kind
+        && target.name() == name
+        && match target {
+            EntityTarget::Of { program: p, .. } => program == Some(p.as_str()),
+            EntityTarget::Variant { .. } => false,
+            EntityTarget::Macro(_) | EntityTarget::Program(_) => true,
+        };
     match change {
-        EntityChange::Renamed {
-            target:
-                EntityTarget::Of {
-                    kind: k,
-                    program: p,
-                    name: n,
-                },
-            new_name,
-        } if *k == kind && p == program && n == name => Some(new_name.clone()),
-        EntityChange::Deleted(EntityTarget::Of {
-            kind: k,
-            program: p,
-            name: n,
-        }) if *k == kind && p == program && n == name => Some(String::new()),
+        EntityChange::Renamed { new_name, .. } if named => Some(new_name.clone()),
+        EntityChange::Deleted(_) if named => Some(String::new()),
+        EntityChange::Deleted(EntityTarget::Program(p))
+            if matches!(kind, EntityKind::Of(_)) && program == Some(p.as_str()) =>
+        {
+            Some(String::new())
+        }
         _ => None,
     }
 }
 
-/// What an Image Search target (`program~item[~variant]`) becomes under
-/// `change`; `Some(None)` drops it.
-fn item_target_change(target: &str, change: &EntityChange) -> Option<Option<String>> {
+/// What a qualified name (`program~name[~suffix]`, such as an Image Search
+/// item target with its variant) of `kind` becomes under `change`;
+/// `Some(None)` drops it.
+fn qualified_name_change(
+    target: &str,
+    kind: ProgramEntityKind,
+    change: &EntityChange,
+) -> Option<Option<String>> {
     let (prog, rest) = target.split_once(PROGRAM_DELIMITER)?;
-    let (item, variant) = match rest.split_once(PROGRAM_DELIMITER) {
-        Some((item, variant)) => (item, Some(variant)),
+    let (item, suffix) = match rest.split_once(PROGRAM_DELIMITER) {
+        Some((item, suffix)) => (item, Some(suffix)),
         None => (rest, None),
     };
-    let rebuild = |prog: &str, item: &str| match variant {
+    let rebuild = |prog: &str, item: &str| match suffix {
         Some(v) => format!("{prog}{PROGRAM_DELIMITER}{item}{PROGRAM_DELIMITER}{v}"),
         None => format!("{prog}{PROGRAM_DELIMITER}{item}"),
     };
@@ -214,18 +221,18 @@ fn item_target_change(target: &str, change: &EntityChange) -> Option<Option<Stri
         EntityChange::Renamed {
             target:
                 EntityTarget::Of {
-                    kind: ProgramEntityKind::Item,
+                    kind: k,
                     program,
                     name,
                 },
             new_name,
-        } if prog == program && item == name => Some(Some(rebuild(prog, new_name))),
+        } if *k == kind && prog == program && item == name => Some(Some(rebuild(prog, new_name))),
         EntityChange::Deleted(EntityTarget::Program(program)) if prog == program => Some(None),
         EntityChange::Deleted(EntityTarget::Of {
-            kind: ProgramEntityKind::Item,
+            kind: k,
             program,
             name,
-        }) if prog == program && item == name => Some(None),
+        }) if *k == kind && prog == program && item == name => Some(None),
         _ => None,
     }
 }
@@ -293,61 +300,8 @@ impl Macro {
         let mut sites = apply_tag_change(&mut self.tags, change);
         self.root.walk_mut(&mut |a| {
             let label = a.action_type().meta().label;
-            let mut site = |what: &str| sites.push(format!("{label}: {what}"));
-            let mut coord = |r: &mut CoordinateRef, kind, what: &str| {
-                if let Some(next) = coordinate_ref_change(r, kind, change) {
-                    *r = next;
-                    site(what);
-                }
-            };
-            match &mut a.kind {
-                ActionKind::Move { point, .. } => {
-                    let kind = if point.is_collection() {
-                        ProgramEntityKind::SearchArea
-                    } else {
-                        ProgramEntityKind::Point
-                    };
-                    coord(point, kind, "point");
-                }
-                ActionKind::ForEachCell { cells, .. } => {
-                    coord(cells, ProgramEntityKind::SearchArea, "cells");
-                }
-                ActionKind::ImageSearch(d) => {
-                    coord(
-                        &mut d.search_area,
-                        ProgramEntityKind::SearchArea,
-                        "search area",
-                    );
-                    let mut kept = Vec::with_capacity(d.targets.len());
-                    for target in d.targets.drain(..) {
-                        match item_target_change(&target, change) {
-                            Some(next) => {
-                                site(&format!("target “{target}”"));
-                                kept.extend(next);
-                            }
-                            None => kept.push(target),
-                        }
-                    }
-                    d.targets = kept;
-                }
-                ActionKind::Ocr(d) => {
-                    coord(
-                        &mut d.search_area,
-                        ProgramEntityKind::SearchArea,
-                        "search area",
-                    );
-                }
-                ActionKind::FindPixel(d) => {
-                    coord(
-                        &mut d.search_area,
-                        ProgramEntityKind::SearchArea,
-                        "search area",
-                    );
-                }
-                ActionKind::NavigateSelect(data) => {
-                    navigate_select_change(data, change, &mut site);
-                }
-                _ => {}
+            for site in a.kind.apply_entity_change(change) {
+                sites.push(format!("{label}: {site}"));
             }
         });
         sites
@@ -360,51 +314,53 @@ impl Macro {
     }
 }
 
-fn navigate_select_change(
-    data: &mut crate::NavigateSelectData,
-    change: &EntityChange,
-    site: &mut impl FnMut(&str),
-) {
-    match change {
-        EntityChange::Renamed {
-            target: EntityTarget::Program(old),
-            new_name,
-        } if data.program == *old => {
-            data.program = new_name.clone();
-            site("program");
-            return;
-        }
-        EntityChange::Deleted(EntityTarget::Program(program)) if data.program == *program => {
-            data.program.clear();
-            data.atlas.clear();
-            data.inputs.atlas.clear();
-            data.inputs.collection.clear();
-            site("program");
-            return;
-        }
-        _ => {}
-    }
-    let program = data.program.clone();
-    for (field, kind, what) in [
-        (&mut data.atlas, ProgramEntityKind::Atlas, "atlas"),
-        (
-            &mut data.inputs.atlas,
-            ProgramEntityKind::Atlas,
-            "atlas input",
-        ),
-    ] {
-        if let Some(next) = name_change(&program, field, kind, change) {
-            *field = next;
-            site(what);
-        }
-    }
-    // A collection names a point or a search area.
-    for kind in [ProgramEntityKind::Point, ProgramEntityKind::SearchArea] {
-        if let Some(next) = name_change(&program, &data.inputs.collection, kind, change) {
-            data.inputs.collection = next;
-            site("collection");
-            break;
-        }
+impl ActionKind {
+    /// Rename or clear every reference field that names `change`'s target;
+    /// one site (the field's label) per edit.
+    fn apply_entity_change(&mut self, change: &EntityChange) -> Vec<String> {
+        let mut program = None;
+        self.visit(|spec, value| {
+            if let (FieldKind::Ref(EntityKind::Program), FieldRef::Text(p)) = (spec.kind, value) {
+                program = Some(p.to_string());
+            }
+        });
+        let program = program.as_deref().filter(|p| !p.is_empty());
+        let mut sites = Vec::new();
+        self.visit_mut(|spec, value| match (spec.kind, value) {
+            (FieldKind::Coord(kind), FieldMut::Coord(r)) => {
+                // A ref with a cell selection names a search area.
+                let kind = if r.is_collection() {
+                    ProgramEntityKind::SearchArea
+                } else {
+                    kind
+                };
+                if let Some(next) = coordinate_ref_change(r, kind, change) {
+                    *r = next;
+                    sites.push(spec.label.to_string());
+                }
+            }
+            (FieldKind::Ref(kind), FieldMut::Text(name)) => {
+                if let Some(next) = name_change(kind, program, name, change) {
+                    *name = next;
+                    sites.push(spec.label.to_string());
+                }
+            }
+            (FieldKind::Refs(EntityKind::Of(kind)), FieldMut::Strings(names)) => {
+                let mut kept = Vec::with_capacity(names.len());
+                for name in names.drain(..) {
+                    match qualified_name_change(&name, kind, change) {
+                        Some(next) => {
+                            sites.push(format!("{} “{name}”", spec.label));
+                            kept.extend(next);
+                        }
+                        None => kept.push(name),
+                    }
+                }
+                *names = kept;
+            }
+            _ => {}
+        });
+        sites
     }
 }
 
@@ -524,8 +480,8 @@ mod tests {
         assert_eq!(
             sites,
             [
-                "Image Search: target “Game~Potion”",
-                "Image Search: target “Game~Potion~v2”"
+                "Image Search: Items “Game~Potion”",
+                "Image Search: Items “Game~Potion~v2”"
             ]
         );
         assert_eq!(edits[0].holder, "macro “Farm”");
@@ -556,6 +512,110 @@ mod tests {
         assert_eq!(points, [""]);
         assert_eq!(targets, ["Other~Potion"]);
         assert_eq!(area, "");
+    }
+
+    fn navigate(program: &str, atlas: &str) -> Action {
+        Action::new(ActionKind::NavigateSelect(Box::new(
+            crate::NavigateSelectData {
+                program: program.into(),
+                atlas: atlas.into(),
+                inputs: crate::NavInputs {
+                    atlas: "Grid".into(),
+                    collection: "Spot".into(),
+                    ..Default::default()
+                },
+                ..Default::default()
+            },
+        )))
+    }
+
+    fn navigate_fields(m: &Macro) -> (String, String, String, String) {
+        let mut out = Default::default();
+        m.root.walk(&mut |a| {
+            if let ActionKind::NavigateSelect(d) = &a.kind {
+                out = (
+                    d.program.clone(),
+                    d.atlas.clone(),
+                    d.inputs.atlas.clone(),
+                    d.inputs.collection.clone(),
+                );
+            }
+        });
+        out
+    }
+
+    fn sites(edits: &[RefEdit]) -> Vec<&str> {
+        edits.iter().map(|e| e.site.as_str()).collect()
+    }
+
+    #[test]
+    fn navigate_atlas_is_scoped_by_its_program() {
+        let mut m = Macro::new("Nav", 0, vec![]);
+        m.root = root_loop(vec![navigate("Game", "Grid")]);
+        let other = EntityChange::Renamed {
+            target: EntityTarget::of(ProgramEntityKind::Atlas, "Other", "Grid"),
+            new_name: "Map".into(),
+        };
+        assert!(m.apply_entity_change(&other).is_empty());
+        let edits = m.apply_entity_change(&rename(ProgramEntityKind::Atlas, "Grid", "Map"));
+        assert_eq!(sites(&edits), ["Navigate Select: Atlas"]);
+        // In atlas and In collection hold variable names, not entity names.
+        assert_eq!(
+            navigate_fields(&m),
+            ("Game".into(), "Map".into(), "Grid".into(), "Spot".into())
+        );
+        assert!(m
+            .apply_entity_change(&rename(ProgramEntityKind::Point, "Spot", "Spawn"))
+            .is_empty());
+    }
+
+    #[test]
+    fn deleting_a_program_clears_navigate_program_and_atlas() {
+        let mut m = Macro::new("Nav", 0, vec![]);
+        m.root = root_loop(vec![navigate("Game", "Grid")]);
+        let edits =
+            m.apply_entity_change(&EntityChange::Deleted(EntityTarget::Program("Game".into())));
+        assert_eq!(
+            sites(&edits),
+            ["Navigate Select: Program", "Navigate Select: Atlas"]
+        );
+        assert_eq!(
+            navigate_fields(&m),
+            (String::new(), String::new(), "Grid".into(), "Spot".into())
+        );
+    }
+
+    #[test]
+    fn run_macro_follows_its_macro() {
+        let mut m = Macro::new("Outer", 0, vec![]);
+        m.root = root_loop(vec![Action::new(ActionKind::RunMacro {
+            macro_name: "Inner".into(),
+        })]);
+        let edits = m.apply_entity_change(&EntityChange::Renamed {
+            target: EntityTarget::Macro("Inner".into()),
+            new_name: "Core".into(),
+        });
+        assert_eq!(sites(&edits), ["Run macro: Macro"]);
+        let edits =
+            m.apply_entity_change(&EntityChange::Deleted(EntityTarget::Macro("Core".into())));
+        assert_eq!(sites(&edits), ["Run macro: Macro"]);
+        m.root.walk(&mut |a| {
+            if let ActionKind::RunMacro { macro_name } = &a.kind {
+                assert!(macro_name.is_empty());
+            }
+        });
+    }
+
+    #[test]
+    fn a_move_to_cells_follows_its_search_area() {
+        let mut m = Macro::new("Cells", 0, vec![]);
+        m.root = root_loop(vec![move_action("Game~Box@1,1-2,2")]);
+        assert!(m
+            .apply_entity_change(&rename(ProgramEntityKind::Point, "Box", "Area"))
+            .is_empty());
+        let edits = m.apply_entity_change(&rename(ProgramEntityKind::SearchArea, "Box", "Area"));
+        assert_eq!(sites(&edits), ["Mouse Move: Point"]);
+        assert_eq!(collect(&m).0, ["Game~Area@1,1-2,2"]);
     }
 
     #[test]

@@ -35,7 +35,7 @@ Anything Sqyre stores under a name is an entity. Every kind is created, renamed,
 
 ### References
 
-- A reference is any stored field that names an entity: macro action fields (Move point, search areas, Image Search targets, Run Macro, Navigate Select atlas), macro and program tags, atlas members, item masks, overlay button points and visibility gates, and hotkey tag filters.
+- A reference is any stored field that names an entity: macro action fields (Move point, search areas, Image Search targets, Run Macro, Navigate Select program and atlas; its In atlas and In collection name variables, not entities), macro and program tags, atlas members, item masks, overlay button points and visibility gates, and hotkey tag filters.
 - Rename rewrites every reference to the entity and to what belongs to it.
 - Delete clears every reference to the entity and to what belongs to it. A single field is left empty and validation reports it; an entry in a list (an Image Search target, a tag) is removed.
 - A change is all or nothing: when saving fails, nothing changes.
@@ -50,7 +50,7 @@ Anything Sqyre stores under a name is an entity. Every kind is created, renamed,
 ### Asking first
 
 - A delete, and a rename onto a taken name, ask first ([prompts.md](prompts.md)); any other rename does not.
-- The prompt lists every reference that will change, one line per reference as "holder — field", before anything changes. Past twelve lines it says how many more there are. Deleting a macro lists the Run Macro actions it clears and the overlay buttons that go with it.
+- The prompt lists every reference that will change, one line per reference as "holder — field" (the field as the editor labels it), before anything changes. Past twelve lines it says how many more there are. Deleting a macro lists the Run Macro actions it clears and the overlay buttons that go with it.
 - A rename onto a taken name offers **Overwrite**, **Clear** and **Cancel**; Enter chooses Overwrite. It lists every reference to the replaced entity and what belongs to it, and marks the ones Overwrite would clear.
 
 ### Files
