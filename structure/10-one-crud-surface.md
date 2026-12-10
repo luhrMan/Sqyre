@@ -27,8 +27,8 @@ rule "Only a macro's body edits in place (`Library::macros_mut`)".
 2. **One library-wide undo/redo.** Each commit is one undo step. Undo commits
    the inverse ops through the same path, so a rename is undone by a rename
    (same checks, references follow). Per-macro `TreeHistory` goes away.
-3. **All CRUD buttons live in the right panel's bottom toolbar**, on every
-   page, and act on the **current selection**: whatever the user selected
+3. **All CRUD buttons live in the right panel's bottom toolbar** on the
+   Macro and Data Editor pages, and act on the **current selection**: whatever the user selected
    last (an action in the tree, a macro in the list, a Data Editor entity, a
    declared variable, an icon variant). The buttons say which kind they act
    on.
@@ -42,6 +42,11 @@ rule "Only a macro's body edits in place (`Library::macros_mut`)".
    Delete, Move, Paste) commit at once.
 6. **Screen caps are plain files**, written through a persist function
    (plan 01 step 12), not entities, so they are not toolbar CRUD.
+7. **Pickers keep the toolbar.** When a picker takes over the right panel,
+   the bottom toolbar stays and keeps acting on the selection behind the
+   picker, so the draft that opened it can still be saved or reverted.
+8. **Settings has no toolbar.** The Settings page has no entities, so its
+   right panel has no CRUD toolbar.
 
 ## Why
 
@@ -106,13 +111,15 @@ In-place edits through `macros_mut` happen in 16 call sites across
   Revert drops it. A draft on a target that a commit changed underneath is
   rebased or, if it conflicts, shown as stale with Revert.
 - `ui::crud::Toolbar`: paints the commands for the current selection in the
-  right panel's bottom slot on every page. Shortcuts, the palette and row
+  right panel's bottom slot on the Macro and Data Editor pages (also while a
+  picker has taken over the panel). Shortcuts, the palette and row
   menus call `Command::run` through the same dispatcher.
 
 ### Shell
 
-- The shell owns the right panel's bottom slot and always paints the CRUD
-  toolbar there; pages no longer put other content in it. What the macro
+- The shell owns the right panel's bottom slot and paints the CRUD toolbar
+  there on the Macro and Data Editor pages, including under a picker; pages
+  no longer put other content in it. Settings has no toolbar. What the macro
   list's hotkey-tag footer shows today moves to the panel's top bar or the
   status line (decided in the app-shell map change, step 1).
 
@@ -122,7 +129,8 @@ In-place edits through `macros_mut` happen in 16 call sites across
 
 1. **Example Maps.** Write the rules above into `entities.md` (every kind,
    including actions and variables; one undo), `app-shell.md` (bottom
-   toolbar on every page; remove "New / delete program live in the left
+   toolbar on the Macro and Data Editor pages, kept under pickers, none on
+   Settings; remove "New / delete program live in the left
    panel"; macro list `+`), `action-tree.md` (tree edits through commit;
    drafts), `data-editor-forms.md` (Save/Revert in the toolbar),
    `commands.md` (aliases). Each rule cites a test added in the step that
@@ -144,8 +152,9 @@ In-place edits through `macros_mut` happen in 16 call sites across
 
 6. **`Selection`, `Command`, `Drafts`, dispatcher**, headless-tested per
    kind (enablement table: kind × command).
-7. **`Toolbar` widget** in the right panel's bottom slot, shell-owned, on all
-   three pages; kittest test that it paints for each selection kind.
+7. **`Toolbar` widget** in the right panel's bottom slot, shell-owned, on the
+   Macro and Data Editor pages and under pickers, absent on Settings;
+   kittest tests for each selection kind, a picker takeover, and Settings.
 
 ### Phase 3 — Move every surface (one commit each, buttons removed in the same commit)
 
@@ -208,12 +217,3 @@ In-place edits through `macros_mut` happen in 16 call sites across
   point is an alias that runs the same command (I14).
 - `TreeHistory`, `macros_mut` and per-surface Save buttons are gone.
 
-## Questions
-
-1. When a picker takes over the right panel (Add Action, point / item /
-   macro pickers), does the bottom toolbar stay (acting on the selection
-   behind the picker) or hide until the picker closes? Recommended: stay, so
-   Save/Revert of the draft that opened the picker remain reachable.
-2. The Settings page has no entities. Should its right panel show the
-   toolbar (with only Undo/Redo), or no toolbar? Recommended: Undo/Redo only,
-   so the bar is the same on every page.

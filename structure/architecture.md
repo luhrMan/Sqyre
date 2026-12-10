@@ -192,4 +192,4 @@ needs a plan of its own.
 | I11 | Every persisted entity kind has a typed wire format, a schema check, and a round-trip test. | 07 |
 | I12 | Typed error causes are kept (`#[source]`), never flattened to strings across a crate boundary. | 08 |
 | I13 | Every commit on the branch is built and tested on Linux, Windows and Android before it merges (the owner runs CI and reports failures). | 00, 09 |
-| I14 | Every CRUD button is in the right panel's bottom toolbar and acts on the current selection; shortcuts, palette and row menus are aliases for the same commands; every change is one step in one library-wide undo history. | 10 |
+| I14 | Every CRUD button is in the right panel's bottom toolbar (Macro and Data Editor pages) and acts on the current selection; shortcuts, palette and row menus are aliases for the same commands; every change is one step in one library-wide undo history. | 10 |

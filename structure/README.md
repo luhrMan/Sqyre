@@ -44,7 +44,7 @@ and names the step.
 | How are branches built before merging? | No CI change. Keep committing to the branch; the owner runs CI and reports failures. | 00, 09 |
 | Undo after a YAML Apply that renamed a macro | Superseded by the CRUD decision below: every change, including YAML Apply and tree edits, goes through `commit`, with one library-wide undo that reverses a rename by a rename. | 01, 10 |
 | Scope of CRUD consistency | Everything through `commit`, no exceptions: actions, variables, macro meta, YAML/AI Builder, and every entity kind. | 10 |
-| Where CRUD buttons live | All in the right panel's bottom toolbar, acting on the current selection. | 10 |
+| Where CRUD buttons live | All in the right panel's bottom toolbar (Macro and Data Editor pages), acting on the current selection. | 10 |
 | Shortcuts, palette, row menus | Kept as aliases that run the same command as the toolbar button. | 10 |
 | Saving form edits | Drafts until Save / Revert in the toolbar; one Save = one commit = one undo step. | 10 |
 | Screen caps | Plain files through a persist function, not entities. | 01 |
@@ -54,10 +54,11 @@ and names the step.
 | Overlay's theme dependency | New `sqyre-theme` crate. | 06 |
 | Editor-only builds | Removed everywhere (desktop and Android): `native-runtime` stops being a feature. | 09 |
 | `overlay-buttons` feature | Deleted. | 09 |
+| `hooks` feature | Becomes a platform check (`not(target_os = "android")`). | 09 |
+| CRUD toolbar under a picker | Stays visible and acts on the selection behind the picker. | 10 |
+| CRUD toolbar on Settings | None. | 10 |
 
-Still open: plan 10's two Questions (the toolbar while a picker takes over
-the right panel; the toolbar on the Settings page) and plan 09's one (the
-`hooks` feature becoming a target `cfg` once editor-only builds are gone).
+No questions are open.
 
 ## Findings index
 

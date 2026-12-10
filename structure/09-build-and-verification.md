@@ -62,8 +62,7 @@ not internal arrows.
 - **`hooks` follows from that.** Once there is no editor-only build, the
   `hooks` feature only separates Android (no global hooks) from desktop. That
   is a platform difference, so it becomes `#[cfg(not(target_os = "android"))]`
-  per the `cross-platform` skill. (Inferred from the decision above; confirm
-  before step 2 lands.)
+  per the `cross-platform` skill (owner's decision, 2026-12-10).
 - **Delete `overlay-buttons`** (owner's decision, 2026-12-10); the buttons
   are a runtime setting (Settings → Overlay).
 - **Features that stay:** `portal-capture` (needs libpipewire headers),
@@ -116,7 +115,3 @@ not internal arrows.
 - Each invariant that can be checked mechanically has a failing test when it
   is broken.
 
-## Questions
-
-1. With editor-only builds gone, should the `hooks` feature become a target
-   `cfg` (`not(target_os = "android")`), as step 2 assumes? Recommended: yes.
