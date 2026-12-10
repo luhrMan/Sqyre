@@ -854,6 +854,9 @@ impl ActionKind {
             Self::FocusWindow { previous: true, .. } => {
                 matches!(key, "processpath" | "windowtitle")
             }
+            Self::Move { smooth: false, .. } => {
+                matches!(key, "smoothlow" | "smoothhigh" | "smoothdelayms")
+            }
             _ => false,
         }
     }

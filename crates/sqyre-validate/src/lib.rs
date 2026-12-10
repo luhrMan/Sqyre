@@ -1519,6 +1519,22 @@ mod tests {
             }
         });
         assert!(validate_action(&continue_mode, None).is_ok());
+        let straight = blank_with(ActionType::Move, |k| {
+            if let ActionKind::Move {
+                smooth, smooth_low, ..
+            } = k
+            {
+                *smooth = false;
+                *smooth_low = 99.0;
+            }
+        });
+        assert!(
+            !matches!(
+                validate_action(&straight, None),
+                Err(ValidateError::OutOfRange { .. })
+            ),
+            "an unused smooth curve is not range-checked"
+        );
     }
 
     #[test]

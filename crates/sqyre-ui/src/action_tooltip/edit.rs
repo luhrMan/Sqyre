@@ -240,34 +240,37 @@ pub(crate) fn paint_edit_fields(
                         .tip(h::MOVE_SMOOTH),
                 );
             });
-            tip_advanced(ui, |ui| {
-                wrapped_card(ui, |ui| {
-                    bounded_field(
-                        ui,
-                        egui_phosphor::regular::TIMER,
-                        field_spec!(bounded Move, "smoothlow"),
-                        h::MOVE_SMOOTH_LOW,
-                        smooth_low,
-                        |d| d.speed(0.01),
-                    );
-                    bounded_field(
-                        ui,
-                        egui_phosphor::regular::TIMER,
-                        field_spec!(bounded Move, "smoothhigh"),
-                        h::MOVE_SMOOTH_HIGH,
-                        smooth_high,
-                        |d| d.speed(0.01),
-                    );
-                    bounded_field(
-                        ui,
-                        egui_phosphor::regular::TIMER,
-                        field_spec!(bounded Move, "smoothdelayms"),
-                        h::MOVE_SMOOTH_DELAY,
-                        smooth_delay_ms,
-                        |d| d.speed(1),
-                    );
+            // The smooth curve is unused (and hidden) while Smooth is off.
+            if *smooth {
+                tip_advanced(ui, |ui| {
+                    wrapped_card(ui, |ui| {
+                        bounded_field(
+                            ui,
+                            egui_phosphor::regular::TIMER,
+                            field_spec!(bounded Move, "smoothlow"),
+                            h::MOVE_SMOOTH_LOW,
+                            smooth_low,
+                            |d| d.speed(0.01),
+                        );
+                        bounded_field(
+                            ui,
+                            egui_phosphor::regular::TIMER,
+                            field_spec!(bounded Move, "smoothhigh"),
+                            h::MOVE_SMOOTH_HIGH,
+                            smooth_high,
+                            |d| d.speed(0.01),
+                        );
+                        bounded_field(
+                            ui,
+                            egui_phosphor::regular::TIMER,
+                            field_spec!(bounded Move, "smoothdelayms"),
+                            h::MOVE_SMOOTH_DELAY,
+                            smooth_delay_ms,
+                            |d| d.speed(1),
+                        );
+                    });
                 });
-            });
+            }
         }
         ActionKind::FocusWindow {
             process_path,
