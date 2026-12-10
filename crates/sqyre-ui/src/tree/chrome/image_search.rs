@@ -570,7 +570,7 @@ fn catalog_item_refs(catalog: CatalogView<'_>) -> Vec<sqyre_domain::CatalogItemR
 /// Catalog with one include tag (`consumable`) and one exclude tag (`junk`).
 #[cfg(test)]
 pub(crate) fn inclusion_demo_catalog() -> sqyre_persist::ProgramCatalog {
-    use crate::test_catalog::{game_catalog, game_item};
+    use sqyre_persist::test_support::{game_catalog, game_item};
     game_catalog(&[
         game_item("Health Flask", &["healing", "consumable"]),
         game_item("Mana Flask", &["mana", "consumable"]),

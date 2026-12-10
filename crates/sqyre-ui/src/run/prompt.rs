@@ -395,8 +395,8 @@ mod tests {
     #[test]
     fn clicking_an_atlas_picks_program_and_name() {
         use egui_kittest::kittest::Queryable;
-        let cat = crate::test_catalog::game_catalog(&[sqyre_persist::EntityOp::create_in(
-            crate::test_catalog::GAME,
+        let cat = sqyre_persist::test_support::game_catalog(&[sqyre_persist::EntityOp::create_in(
+            sqyre_persist::test_support::GAME,
             sqyre_persist::ProgramAtlas {
                 name: "Town".into(),
                 ..Default::default()

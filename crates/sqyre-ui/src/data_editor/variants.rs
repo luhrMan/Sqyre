@@ -827,7 +827,7 @@ mod tests {
     use sqyre_persist::{CatalogView, ProgramCatalog, ProgramSearchArea};
 
     fn catalog_with_bag() -> ProgramCatalog {
-        use crate::test_catalog::{game_catalog, game_item, GAME};
+        use sqyre_persist::test_support::{game_catalog, game_item, GAME};
         let mut cat = game_catalog(&[
             game_item("Potion", &[]),
             sqyre_persist::EntityOp::create_in(

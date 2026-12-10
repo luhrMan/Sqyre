@@ -21,6 +21,10 @@ sqyre-serialize = { path = "../sqyre-serialize" }
 sqyre-validate = { path = "../sqyre-validate" }
 zip = { workspace = true }
 
+[features]
+# Catalog fixtures for other crates' tests; enable from [dev-dependencies] only.
+test-support = []
+
 [dev-dependencies]
 tempfile = { workspace = true }
 sqyre-validate = { path = "../sqyre-validate" }

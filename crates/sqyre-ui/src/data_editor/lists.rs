@@ -592,7 +592,7 @@ fn compute_entity_names(catalog: CatalogView<'_>, tab: EditorTab, program: &str)
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::test_catalog::game_catalog;
+    use sqyre_persist::test_support::game_catalog;
 
     /// A catalog loaded from `yaml`, as `db.yaml` holds programs.
     fn yaml_catalog(yaml: &str) -> ProgramCatalog {

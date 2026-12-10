@@ -313,7 +313,7 @@ mod tests {
     }
 
     fn catalog_two_monitors() -> ProgramCatalog {
-        let mut cat = crate::test_catalog::game_catalog(&[]);
+        let mut cat = sqyre_persist::test_support::game_catalog(&[]);
         cat.set_monitor_rects(vec![
             sqyre_ports::DesktopRect::new(0, 0, 1920, 1080),
             sqyre_ports::DesktopRect::new(1920, 100, 1920, 1080),

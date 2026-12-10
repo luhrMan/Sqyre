@@ -462,10 +462,10 @@ mod tests {
     use super::*;
     use crate::data_editor::form_fields::FormDrafts;
     use crate::data_editor::nav::EditorNav;
-    use crate::test_catalog::game_catalog;
     use sqyre_domain::Macro;
     use sqyre_domain::ProgramEntityKind;
     use sqyre_domain::ScalarValue;
+    use sqyre_persist::test_support::game_catalog;
     use sqyre_persist::OverlayButtonConfig;
     use sqyre_persist::{Database, Library};
     use sqyre_persist::{ProgramCatalog, ProgramItem, ProgramMask, ProgramPoint};

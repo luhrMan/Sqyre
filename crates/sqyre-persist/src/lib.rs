@@ -12,6 +12,8 @@ mod macro_yaml_draft;
 mod paths;
 mod programs;
 mod settings;
+#[cfg(any(test, feature = "test-support"))]
+pub mod test_support;
 
 pub use database::{ensure_db_file, BrokenMacro, Database};
 pub use error::{PersistError, Result};

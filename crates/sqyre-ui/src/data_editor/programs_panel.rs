@@ -154,7 +154,9 @@ mod tests {
 
     fn left_harness(nav: EditorNav) -> egui_kittest::Harness<'static, LeftHarness> {
         let cat =
-            crate::test_catalog::game_catalog(&[sqyre_persist::EntityOp::create_program("Editor")]);
+            sqyre_persist::test_support::game_catalog(&[sqyre_persist::EntityOp::create_program(
+                "Editor",
+            )]);
         let harness = crate::widgets::test_util::harness_ui(
             egui::vec2(260.0, 500.0),
             |ui, h: &mut LeftHarness| {
@@ -212,8 +214,8 @@ mod tests {
 
     #[test]
     fn tab_model_count_matches_current_tab_models() {
-        use crate::test_catalog::{game_catalog, game_item, GAME};
         use sqyre_domain::ScalarValue;
+        use sqyre_persist::test_support::{game_catalog, game_item, GAME};
         use sqyre_persist::{EntityOp, OverlayButtonConfig, ProgramPoint, ProgramSearchArea};
         let cat = game_catalog(&[
             game_item("Potion", &[]),

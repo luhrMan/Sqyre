@@ -217,7 +217,7 @@ mod tests {
     use sqyre_persist::OverlayButtonConfig;
 
     fn catalog_with_button() -> ProgramCatalog {
-        use crate::test_catalog::{game_catalog, GAME};
+        use sqyre_persist::test_support::{game_catalog, GAME};
         game_catalog(&[sqyre_persist::EntityOp::create_in(
             GAME,
             OverlayButtonConfig::new("Farm", ""),

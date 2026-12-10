@@ -38,8 +38,6 @@ pub mod record;
 pub mod run;
 pub mod screen_pick;
 pub mod settings;
-#[cfg(test)]
-pub(crate) mod test_catalog;
 pub(crate) mod text;
 pub mod theme;
 pub mod toolbar;

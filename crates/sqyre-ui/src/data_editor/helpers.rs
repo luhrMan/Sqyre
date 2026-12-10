@@ -220,7 +220,7 @@ mod tests {
 
     #[test]
     fn collect_program_item_tags_dedups() {
-        use crate::test_catalog::{game_catalog, game_item};
+        use sqyre_persist::test_support::{game_catalog, game_item};
         let cat = game_catalog(&[
             game_item("A", &["alpha", "beta"]),
             game_item("B", &["beta", "gamma"]),

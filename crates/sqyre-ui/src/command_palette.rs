@@ -670,7 +670,7 @@ mod tests {
 
     /// Catalog with program "Game" containing item "Health Flask".
     fn flask_catalog(item_tags: &[&str]) -> ProgramCatalog {
-        use crate::test_catalog::{game_catalog, game_item};
+        use sqyre_persist::test_support::{game_catalog, game_item};
         game_catalog(&[game_item("Health Flask", item_tags)])
     }
 

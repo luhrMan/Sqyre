@@ -494,8 +494,8 @@ impl FormState for OverlayForm {
 mod tests {
     use super::*;
     use crate::data_editor::nav::EditorNav;
-    use crate::test_catalog::game_catalog;
     use sqyre_domain::ScalarValue;
+    use sqyre_persist::test_support::game_catalog;
     use sqyre_persist::{ProgramItem, ProgramMask, ProgramPoint, ProgramSearchArea};
 
     fn editor_on(tab: EditorTab) -> DataEditor {

@@ -170,8 +170,8 @@ mod tests {
     #[test]
     fn clicking_a_point_picks_program_and_key() {
         use egui_kittest::kittest::Queryable;
-        let cat = crate::test_catalog::game_catalog(&[sqyre_persist::EntityOp::create_in(
-            crate::test_catalog::GAME,
+        let cat = sqyre_persist::test_support::game_catalog(&[sqyre_persist::EntityOp::create_in(
+            sqyre_persist::test_support::GAME,
             ProgramPoint {
                 name: "Gate".into(),
                 monitor: 1,

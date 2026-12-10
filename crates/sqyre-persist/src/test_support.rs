@@ -1,12 +1,13 @@
-//! Program catalog fixtures shared by unit tests.
+//! Catalog fixtures for tests, here and in other crates (through the
+//! `test-support` feature, enabled from `[dev-dependencies]` only).
 
-use sqyre_persist::{EntityOp, ProgramCatalog, ProgramItem};
+use crate::{EntityOp, ProgramCatalog, ProgramItem};
 
 /// The program [`game_catalog`] creates.
-pub(crate) const GAME: &str = "Game";
+pub const GAME: &str = "Game";
 
 /// Catalog at 1920x1080 holding program [`GAME`], then `ops` applied in order.
-pub(crate) fn game_catalog(ops: &[EntityOp]) -> ProgramCatalog {
+pub fn game_catalog(ops: &[EntityOp]) -> ProgramCatalog {
     let mut cat = ProgramCatalog::default();
     cat.set_resolution_key("1920x1080");
     let ops: Vec<_> = std::iter::once(EntityOp::create_program(GAME))
@@ -16,7 +17,7 @@ pub(crate) fn game_catalog(ops: &[EntityOp]) -> ProgramCatalog {
 }
 
 /// Creates item `name` tagged `tags` in [`GAME`].
-pub(crate) fn game_item(name: &str, tags: &[&str]) -> EntityOp {
+pub fn game_item(name: &str, tags: &[&str]) -> EntityOp {
     EntityOp::create_in(
         GAME,
         ProgramItem {
