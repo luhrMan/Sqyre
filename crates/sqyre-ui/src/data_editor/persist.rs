@@ -1,12 +1,12 @@
 //! Create / update / delete / persist catalog entities.
 
+use super::entity_form::{entity_form, EntityForm, ValueCtx};
 use super::{DataEditor, DataEditorCtx, EditorTab, PendingConfirm};
 use crate::icons::cache::IconCache;
 use crate::preview_tooltip::PreviewTooltipCache;
-use sqyre_domain::{EntityChange, EntityKind, EntityTarget, HotkeyTagFilters, ProgramEntityKind};
+use sqyre_domain::{EntityKind, EntityTarget, HotkeyTagFilters, ProgramEntityKind};
 use sqyre_persist::{
-    CatalogView, ChangeReport, EntityOp, EntityValue, FsWarn, ProgramCatalog, ProgramFields,
-    Replace, UserSettings,
+    CatalogView, ChangeReport, EntityOp, FsWarn, ProgramCatalog, Replace, UserSettings,
 };
 use sqyre_ports::ProcessIcon;
 use sqyre_validate::validate_name;
@@ -74,6 +74,8 @@ fn fetch_process_icon(process_path: &str, window_title: &str) -> Option<ProcessI
 pub(crate) enum UpdateError {
     #[error("select a program first")]
     NoProgram,
+    #[error("select an overlay button first")]
+    NoOverlayButton,
     #[error("grid and stack sizes must be whole numbers")]
     ItemGrid,
     #[error("grid rows and columns must be whole numbers")]
@@ -128,19 +130,7 @@ pub(super) struct Committed {
     pub(super) settings_ok: bool,
 }
 
-fn created_message(kind: ProgramEntityKind) -> String {
-    format!("Created {}.", kind.spec().noun)
-}
-
 impl DataEditor {
-    /// The selected program, or [`UpdateError::NoProgram`].
-    fn selected_program_for_update(&self) -> Result<String, UpdateError> {
-        self.nav
-            .selected_program
-            .clone()
-            .ok_or(UpdateError::NoProgram)
-    }
-
     /// Apply `ops` through [`Library::commit`], saving `db.yaml`. The live
     /// hotkey tag filters follow the change; when they change, settings
     /// keep them and hotkeys refresh. `None` once the failure is on the
@@ -205,131 +195,62 @@ impl DataEditor {
         self.jobs.save_after_record = false;
         self.prefer_focused_program_for_new(CatalogView::new(env.library.catalog()), env.settings);
         let tab = self.nav.tab;
-        let kind = match tab {
-            EditorTab::Programs => EntityKind::Program,
-            EditorTab::Entity(kind) => EntityKind::Of(kind),
-            EditorTab::ScreenCap => {
-                self.status_banner.set_err(format!(
-                    "Use Save on the {} tab to write the preview screenshot.",
-                    EditorTab::ScreenCap.label()
-                ));
-                return;
-            }
-            EditorTab::MatchCheck => {
-                self.status_banner.set_err(format!(
-                    "{} is read-only — select an item to probe.",
-                    EditorTab::MatchCheck.label()
-                ));
-                return;
-            }
+        let (Some(kind), Some(form)) = (tab.kind(), entity_form(tab)) else {
+            let hint = match tab {
+                EditorTab::ScreenCap => "use Save to write the preview screenshot",
+                _ => "it is read-only — select an item to probe",
+            };
+            self.status_banner
+                .set_err(format!("{} makes nothing new: {hint}.", tab.label()));
+            return;
         };
-        let owner = match tab {
-            EditorTab::Entity(_) => {
+        let owner = match kind {
+            EntityKind::Program => None,
+            _ => {
                 let Some(prog) = self.selected_program_or_err() else {
                     return;
                 };
                 Some(EntityTarget::Program(prog))
             }
-            _ => None,
         };
-        let (preferred, value) = match tab {
-            EditorTab::Entity(ProgramEntityKind::Atlas) => {
-                if self.drafts.atlas.members.is_empty() {
-                    self.status_banner
-                        .set_err("Add at least one search area or point to the atlas.");
-                    return;
-                }
-                (self.drafts.name.clone(), Some(self.drafts.atlas().into()))
+        let program = owner.as_ref().map(EntityTarget::name);
+        let new = match form.new_entity(self, env, program) {
+            Ok(new) => new,
+            Err(e) => {
+                self.status_banner.set_err(e.to_string());
+                return;
             }
-            EditorTab::Entity(ProgramEntityKind::OverlayButton) => {
-                let prog = owner.as_ref().map(EntityTarget::name).unwrap_or_default();
-                match self.new_overlay_button(env, prog) {
-                    Ok(btn) => (btn.name.clone(), Some(btn.into())),
-                    Err(e) => {
-                        self.status_banner.set_err(e.to_string());
-                        return;
-                    }
-                }
-            }
-            _ => (self.drafts.name.clone(), None),
         };
         let ops = [EntityOp::Create {
             kind,
             owner,
-            preferred,
-            value,
+            preferred: new.preferred,
+            value: new.value,
         }];
         let Some(committed) = self.commit(env, &ops) else {
             return;
         };
-        let name = committed
-            .report
-            .created
-            .first()
-            .map(|t| t.name().to_string())
-            .unwrap_or_default();
-        match tab {
-            EditorTab::Programs => {
-                self.nav.selected_program = Some(name.clone());
-                self.drafts.name = name;
-                self.drafts.program.process_path.clear();
-                self.drafts.program.window_title.clear();
-                self.drafts.tags.clear();
-                self.drafts.tag_draft.clear();
-            }
-            _ => {
-                self.nav.selected_entity = Some(name);
-                self.load_form(CatalogView::new(env.library.catalog()), env.settings);
-            }
+        if let Some(created) = committed.report.created.first() {
+            self.select(created);
         }
+        self.load_form(CatalogView::new(env.library.catalog()), env.settings);
         play_ui_add_sound(env.settings);
-        let msg = match kind {
-            EntityKind::Of(kind) => created_message(kind),
-            _ => "Created program.".to_string(),
-        };
-        let screen_click = env.screen_click;
-        match tab {
-            EditorTab::Entity(ProgramEntityKind::Point) if !screen_click.is_armed() => {
+        let msg = format!("Created {}.", kind.spec().noun);
+        match form.after_create(self, env, &msg) {
+            Some(recording) => {
                 self.jobs.save_after_record = true;
-                screen_click.arm_point();
-                self.status_banner
-                    .set_ok(format!("{msg} Recording… left-click to capture X/Y."));
+                self.status_banner.set_ok(recording);
             }
-            EditorTab::Entity(ProgramEntityKind::SearchArea) if !screen_click.is_armed() => {
-                self.jobs.save_after_record = true;
-                screen_click.arm_search_area();
-                self.status_banner
-                    .set_ok(format!("{msg} Recording… click two corners."));
-            }
-            _ => self.say_saved(&msg, committed),
+            None => self.say_saved(&msg, committed),
         }
     }
 
-    /// A new overlay button in `prog` for the first macro without one there.
-    fn new_overlay_button(
-        &self,
-        env: &DataEditorCtx<'_>,
-        prog: &str,
-    ) -> Result<sqyre_persist::OverlayButtonConfig, sqyre_persist::PersistError> {
-        let catalog = env.library.catalog();
-        let taken = catalog
-            .get(prog)
-            .map(|p| p.overlay_buttons.len())
-            .unwrap_or_default();
-        let Some(m) = env
-            .library
-            .macros()
-            .iter()
-            .find(|m| !catalog.has_entity(ProgramEntityKind::OverlayButton, prog, &m.name))
-        else {
-            return Err(sqyre_persist::PersistError::Message(format!(
-                "Every macro already has an overlay button in {prog}."
-            )));
-        };
-        let mut btn = env.settings.overlay.new_button(&m.name, prog);
-        btn.icon = crate::icons::overlay::DEFAULT_ICON_ID.into();
-        (btn.x, btn.y) = super::overlay::default_overlay_xy(catalog, taken);
-        Ok(btn)
+    /// Select `target` in the list of its tab.
+    fn select(&mut self, target: &EntityTarget) {
+        match target {
+            EntityTarget::Program(name) => self.nav.selected_program = Some(name.clone()),
+            other => self.nav.selected_entity = Some(other.name().to_string()),
+        }
     }
 
     pub(crate) fn on_update(
@@ -347,21 +268,40 @@ impl DataEditor {
         self.apply_update(env, false, previews);
     }
 
+    /// The selected entity of the active tab.
+    pub(super) fn selected_target(&self) -> Option<EntityTarget> {
+        let program = self.nav.selected_program.clone()?;
+        match self.nav.tab {
+            EditorTab::Programs => Some(EntityTarget::Program(program)),
+            tab => Some(EntityTarget::of(
+                tab.entity_kind()?,
+                program,
+                self.nav.selected_entity.clone()?,
+            )),
+        }
+    }
+
     pub(crate) fn would_overwrite(
         &self,
         catalog: &ProgramCatalog,
     ) -> Option<(&'static str, String)> {
-        let new = self.drafts.name.trim();
-        if self.nav.tab == EditorTab::Programs {
-            let old = self.nav.selected_program.as_deref()?;
-            return (old != new && catalog.get(new).is_some())
-                .then(|| ("Program", new.to_string()));
+        let form = entity_form(self.nav.tab)?;
+        let selected = self.selected_target()?;
+        let new = form.draft_name(self, catalog);
+        if selected.name() == new {
+            return None;
         }
-        let kind = self.nav.tab.entity_kind()?;
-        let prog = self.nav.selected_program.as_deref()?;
-        let old = self.nav.selected_entity.as_deref()?;
-        (old != new && catalog.has_entity(kind, prog, new))
-            .then(|| (kind.spec().title, new.to_string()))
+        let taken = selected.renamed(&new);
+        let exists = match &taken {
+            EntityTarget::Program(name) => catalog.get(name).is_some(),
+            EntityTarget::Of {
+                kind,
+                program,
+                name,
+            } => catalog.has_entity(*kind, program, name),
+            EntityTarget::Macro(_) | EntityTarget::Variant { .. } => false,
+        };
+        exists.then(|| (taken.kind().spec().title, new))
     }
 
     /// The ops the form's Update makes on the active tab: a rename when the
@@ -369,73 +309,34 @@ impl DataEditor {
     /// `overwrite`), then the form's fields; with nothing selected, a new
     /// entity.
     fn update_ops(
-        &self,
+        &mut self,
+        form: &dyn EntityForm,
         catalog: &ProgramCatalog,
         new_name: &str,
         overwrite: bool,
+        ppp: f32,
     ) -> Result<Vec<EntityOp>, UpdateError> {
         let replace = overwrite.then_some(Replace::Overwrite);
-        let (kind, owner, selected, value): (_, _, _, EntityValue) = match self.nav.tab {
-            EditorTab::Programs => {
-                let mut tags = self.drafts.tags.clone();
-                if let Some(old) = &self.nav.selected_program {
-                    // The form's tags follow the rename it makes.
-                    sqyre_domain::apply_tag_change(
-                        &mut tags,
-                        &EntityChange::Renamed {
-                            target: EntityTarget::Program(old.clone()),
-                            new_name: new_name.to_string(),
-                        },
-                    );
-                }
-                let fields = ProgramFields {
-                    process_path: self.drafts.program.process_path.clone(),
-                    window_title: self.drafts.program.window_title.clone(),
-                    tags,
-                };
-                (
-                    EntityKind::Program,
-                    None,
-                    self.nav.selected_program.clone().map(EntityTarget::Program),
-                    fields.into(),
-                )
-            }
-            EditorTab::Entity(kind) => {
-                let prog = self.selected_program_for_update()?;
-                let value = match kind {
-                    ProgramEntityKind::Item => {
-                        self.drafts.item().ok_or(UpdateError::ItemGrid)?.into()
-                    }
-                    ProgramEntityKind::Point => self.drafts.point().into(),
-                    ProgramEntityKind::SearchArea => self
-                        .drafts
-                        .search_area()
-                        .ok_or(UpdateError::SearchAreaGrid)?
-                        .into(),
-                    ProgramEntityKind::Mask => {
-                        self.drafts.mask().ok_or(UpdateError::MaskShape)?.into()
-                    }
-                    ProgramEntityKind::Atlas => {
-                        self.check_atlas_members(catalog, &prog)?;
-                        self.drafts.atlas().into()
-                    }
-                    // Saved by `apply_overlay_update`.
-                    ProgramEntityKind::OverlayButton => return Ok(Vec::new()),
-                };
-                let selected = self
-                    .nav
-                    .selected_entity
-                    .clone()
-                    .map(|name| EntityTarget::of(kind, prog.clone(), name));
-                (
-                    EntityKind::Of(kind),
-                    Some(EntityTarget::Program(prog)),
-                    selected,
-                    value,
-                )
-            }
-            EditorTab::ScreenCap | EditorTab::MatchCheck => return Ok(Vec::new()),
+        let program = self.nav.selected_program.clone();
+        let (kind, owner) = match self.nav.tab {
+            EditorTab::Programs => (EntityKind::Program, None),
+            tab => (
+                tab.kind().ok_or(UpdateError::NoProgram)?,
+                Some(EntityTarget::Program(
+                    program.clone().ok_or(UpdateError::NoProgram)?,
+                )),
+            ),
         };
+        let selected = self.selected_target();
+        let value = form.to_value(
+            self,
+            &ValueCtx {
+                catalog,
+                program: program.as_deref(),
+                new_name,
+                ppp,
+            },
+        )?;
         let Some(selected) = selected else {
             return Ok(vec![EntityOp::Create {
                 kind,
@@ -459,59 +360,24 @@ impl DataEditor {
         Ok(ops)
     }
 
-    /// Every member of the form's atlas is in `prog`.
-    fn check_atlas_members(&self, catalog: &ProgramCatalog, prog: &str) -> Result<(), UpdateError> {
-        if self.drafts.atlas.members.is_empty() {
-            return Err(UpdateError::EmptyAtlas);
-        }
-        let res = catalog.resolution_key().to_string();
-        let Some(p) = catalog.get(prog) else {
-            return Ok(());
-        };
-        for member in &self.drafts.atlas.members {
-            let present = p
-                .entity_names(member.kind.entity_kind(), &res)
-                .iter()
-                .any(|(key, _)| *key == member.name);
-            if !present {
-                return Err(UpdateError::MissingMember {
-                    kind: member.kind,
-                    name: member.name.clone(),
-                    program: prog.to_string(),
-                });
-            }
-        }
-        Ok(())
-    }
-
     pub(crate) fn apply_update(
         &mut self,
         env: &mut DataEditorCtx<'_>,
         overwrite: bool,
         previews: &mut PreviewTooltipCache,
     ) {
-        let overlay_ppp = env.ctx.pixels_per_point();
         self.status_banner.clear();
-        if matches!(
-            self.nav.tab,
-            EditorTab::Entity(ProgramEntityKind::OverlayButton)
-        ) {
-            self.apply_overlay_update(env, overlay_ppp);
+        // The tools (Screen Cap, Match Check) save nothing here.
+        let (Some(kind), Some(form)) = (self.nav.tab.kind(), entity_form(self.nav.tab)) else {
             return;
-        }
-        let new_name = self.drafts.name.trim().to_string();
-        // The tools (Screen Cap, Match Check) name nothing here.
-        if let Some(Err(e)) = self
-            .nav
-            .tab
-            .kind()
-            .map(|kind| validate_name(kind, &new_name))
-        {
+        };
+        let new_name = form.draft_name(self, env.library.catalog());
+        if let Err(e) = validate_name(kind, &new_name) {
             self.status_banner.set_err(format!("Invalid name: {e}"));
             return;
         }
-        let ops = match self.update_ops(env.library.catalog(), &new_name, overwrite) {
-            Ok(ops) if ops.is_empty() => return,
+        let ppp = env.ctx.pixels_per_point();
+        let ops = match self.update_ops(form, env.library.catalog(), &new_name, overwrite, ppp) {
             Ok(ops) => ops,
             Err(e) => {
                 self.status_banner.set_err(e.to_string());
@@ -528,27 +394,27 @@ impl DataEditor {
         let Some(committed) = self.commit(env, &ops) else {
             return;
         };
-        let name = committed
+        let saved = committed
             .report
             .created
             .first()
-            .map_or(new_name, |t| t.name().to_string());
+            .cloned()
+            .or_else(|| self.selected_target().map(|t| t.renamed(&new_name)));
         match self.nav.tab {
             EditorTab::Programs => {
                 persist_running_program_icon(
                     env.library.catalog(),
                     env.icons,
-                    &name,
+                    &new_name,
                     &prev_process_path,
                     &self.drafts.program.process_path,
                     &self.drafts.program.window_title,
                     None,
                 );
-                self.nav.selected_program = Some(name);
             }
             EditorTab::Entity(kind) => {
                 let prog = old_program.unwrap_or_default();
-                for n in old_entity.iter().chain([&name]) {
+                for n in old_entity.iter().chain([&new_name]) {
                     match kind {
                         ProgramEntityKind::Item => env.icons.invalidate_item(
                             CatalogView::new(env.library.catalog()),
@@ -561,9 +427,11 @@ impl DataEditor {
                         _ => {}
                     }
                 }
-                self.nav.selected_entity = Some(name);
             }
             EditorTab::ScreenCap | EditorTab::MatchCheck => {}
+        }
+        if let Some(saved) = &saved {
+            self.select(saved);
         }
         self.load_form(CatalogView::new(env.library.catalog()), env.settings);
         self.say_saved("Saved.", committed);
@@ -587,25 +455,13 @@ impl DataEditor {
         }
     }
 
-    /// What the Delete on the active tab removes: the selected program, or
-    /// the selected entity.
-    pub(super) fn delete_target(&self) -> Option<EntityTarget> {
-        let program = self.nav.selected_program.clone()?;
-        if self.nav.tab == EditorTab::Programs {
-            return Some(EntityTarget::Program(program));
-        }
-        let kind = self.nav.tab.entity_kind()?;
-        let name = self.nav.selected_entity.clone()?;
-        Some(EntityTarget::of(kind, program, name))
-    }
-
     pub(crate) fn on_delete(
         &mut self,
         env: &mut DataEditorCtx<'_>,
         previews: &mut PreviewTooltipCache,
     ) {
         self.status_banner.clear();
-        let Some(target) = self.delete_target() else {
+        let Some(target) = self.selected_target() else {
             return;
         };
         let Some(committed) = self.commit(
@@ -616,45 +472,34 @@ impl DataEditor {
         ) else {
             return;
         };
-        match &target {
-            EntityTarget::Of {
-                kind,
-                program,
-                name,
-            } => {
-                match kind {
-                    ProgramEntityKind::Item => env.icons.invalidate_item(
-                        CatalogView::new(env.library.catalog()),
-                        program,
-                        name,
-                    ),
-                    ProgramEntityKind::Point | ProgramEntityKind::SearchArea => {
-                        previews.invalidate_entity(name);
-                    }
-                    _ => {}
+        if let EntityTarget::Of {
+            kind,
+            program,
+            name,
+        } = &target
+        {
+            match kind {
+                ProgramEntityKind::Item => env.icons.invalidate_item(
+                    CatalogView::new(env.library.catalog()),
+                    program,
+                    name,
+                ),
+                ProgramEntityKind::Point | ProgramEntityKind::SearchArea => {
+                    previews.invalidate_entity(name);
                 }
-                self.nav.selected_entity = None;
-                match kind {
-                    ProgramEntityKind::OverlayButton => {
-                        self.prompts.overlay_icon_picker_for = None;
-                        self.reset_overlay_form();
-                    }
-                    ProgramEntityKind::Item => self.reset_item_form(),
-                    ProgramEntityKind::Mask => self.reset_mask_form(),
-                    ProgramEntityKind::Atlas => self.reset_atlas_form(),
-                    ProgramEntityKind::Point | ProgramEntityKind::SearchArea => {
-                        self.drafts.name.clear();
-                    }
-                }
+                _ => {}
             }
-            _ => {
-                if let Some(id) = self.prompts.overlay_icon_picker_for.as_deref() {
-                    if env.library.catalog().overlay_button(id).is_none() {
-                        self.prompts.overlay_icon_picker_for = None;
-                    }
-                }
-                self.nav.selected_program = None;
-                self.drafts.name.clear();
+        }
+        match target {
+            EntityTarget::Program(_) => self.nav.selected_program = None,
+            _ => self.nav.selected_entity = None,
+        }
+        if let Some(form) = entity_form(self.nav.tab) {
+            form.reset(self);
+        }
+        if let Some(id) = self.prompts.overlay_icon_picker_for.as_deref() {
+            if env.library.catalog().overlay_button(id).is_none() {
+                self.prompts.overlay_icon_picker_for = None;
             }
         }
         play_ui_delete_sound(env.settings);

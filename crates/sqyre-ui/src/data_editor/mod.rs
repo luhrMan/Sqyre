@@ -3,6 +3,7 @@
 pub(crate) mod collection_capture;
 mod dialogs;
 mod entity_drafts;
+mod entity_form;
 pub(crate) mod form_fields;
 mod form_state;
 mod forms;
@@ -655,7 +656,7 @@ impl DataEditor {
     /// What deleting the selection would also change, one line per
     /// reference: the library's preview of the delete.
     fn delete_ref_lines(&self, library: &Library, hotkey_tag_filters: &[String]) -> Vec<String> {
-        let Some(target) = self.delete_target() else {
+        let Some(target) = self.selected_target() else {
             return Vec::new();
         };
         let mut filters = hotkey_tag_filters.to_vec();

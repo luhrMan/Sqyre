@@ -1,11 +1,11 @@
 //! Overlay button settings persist + icon picker window.
 
-use super::{DataEditor, DataEditorCtx};
+use super::DataEditor;
 use egui;
 use sqyre_domain::{EntityTarget, ProgramEntityKind};
 use sqyre_persist::{
-    default_overlay_position, CatalogView, EntityOp, OverlayButtonConfig, ProgramCatalog,
-    UserSettings, DEFAULT_OVERLAY_BUTTON_SIZE, DEFAULT_OVERLAY_FALLBACK_SCREEN_H,
+    default_overlay_position, EntityOp, OverlayButtonConfig, ProgramCatalog, UserSettings,
+    DEFAULT_OVERLAY_BUTTON_SIZE, DEFAULT_OVERLAY_FALLBACK_SCREEN_H,
     DEFAULT_OVERLAY_FALLBACK_SCREEN_W,
 };
 
@@ -47,6 +47,43 @@ pub(crate) fn button_update(btn: OverlayButtonConfig) -> EntityOp {
         target: EntityTarget::of(ProgramEntityKind::OverlayButton, &btn.program, &btn.name),
         value: btn.into(),
     }
+}
+
+/// `btn` as the Overlay form edits it, named `name` in `program` (picking
+/// another macro renames the button: its key is the macro name). The Quick
+/// Access hub keeps its own face and docks to its monitor's edge, which
+/// the form's X/Y follow.
+pub(crate) fn overlay_button_from_form(
+    ed: &mut DataEditor,
+    mut btn: OverlayButtonConfig,
+    program: &str,
+    name: &str,
+    ppp: f32,
+) -> OverlayButtonConfig {
+    let form = &mut ed.drafts.overlay;
+    btn.enabled = form.enabled;
+    btn.x = form.x;
+    btn.y = form.y;
+    btn.size = form.size;
+    form.apply_style_to_config(&mut btn);
+    if btn.is_quick_access_hub() {
+        sqyre_persist::repair_quick_access_hub(&mut btn);
+        btn.visibility_gate = Default::default();
+        btn.corner_radius = sqyre_persist::bounds::OVERLAY_CORNER_RADIUS.clamp(btn.size * 0.5);
+        let size_px = (btn.size * ppp.max(0.01)).round().max(1.0);
+        let (mon_x, mon_y, mon_w, mon_h) = crate::host::desktop::monitor_for_point(btn.x, btn.y);
+        let _ = sqyre_persist::snap_hub_button_to_monitor(
+            &mut btn, mon_x, mon_y, mon_w, mon_h, size_px,
+        );
+        form.x = btn.x;
+        form.y = btn.y;
+        return btn;
+    }
+    btn.set_identity(program, name);
+    btn.icon = form.icon.clone();
+    btn.point = form.point.trim().to_string();
+    btn.visibility_gate = form.gate.to_config();
+    btn
 }
 
 impl DataEditor {
@@ -100,69 +137,6 @@ impl DataEditor {
             self.nav.selected_entity = None;
             self.prompts.overlay_icon_picker_for = None;
             self.reset_overlay_form();
-        }
-    }
-
-    /// Save the Overlay form into the selected button. Picking another
-    /// macro renames the button (its key is the macro name).
-    pub(crate) fn apply_overlay_update(&mut self, env: &mut DataEditorCtx<'_>, ppp: f32) {
-        let Some(name) = self.nav.selected_entity.clone() else {
-            self.status_banner
-                .set_err("Select an overlay button first.");
-            return;
-        };
-        let Some(prog) = self.selected_program_or_err() else {
-            return;
-        };
-        let Some(mut btn) = self
-            .selected_overlay_button(CatalogView::new(env.library.catalog()))
-            .cloned()
-        else {
-            self.status_banner.set_err("Overlay button not found.");
-            return;
-        };
-        btn.enabled = self.drafts.overlay.enabled;
-        btn.x = self.drafts.overlay.x;
-        btn.y = self.drafts.overlay.y;
-        btn.size = self.drafts.overlay.size;
-        self.drafts.overlay.apply_style_to_config(&mut btn);
-        let mut ops = Vec::new();
-        if btn.is_quick_access_hub() {
-            sqyre_persist::repair_quick_access_hub(&mut btn);
-            btn.visibility_gate = Default::default();
-            btn.corner_radius = sqyre_persist::bounds::OVERLAY_CORNER_RADIUS.clamp(btn.size * 0.5);
-            // Persist edge-docked coords so form X/Y match what the face shows.
-            let size_px = (btn.size * ppp.max(0.01)).round().max(1.0);
-            let (mon_x, mon_y, mon_w, mon_h) =
-                crate::host::desktop::monitor_for_point(btn.x, btn.y);
-            let _ = sqyre_persist::snap_hub_button_to_monitor(
-                &mut btn, mon_x, mon_y, mon_w, mon_h, size_px,
-            );
-            self.drafts.overlay.x = btn.x;
-            self.drafts.overlay.y = btn.y;
-        } else {
-            let macro_name = self.drafts.overlay.macro_name.trim().to_string();
-            if macro_name.is_empty() {
-                self.status_banner.set_err("Pick a macro.");
-                return;
-            }
-            if macro_name != name {
-                ops.push(EntityOp::Rename {
-                    target: EntityTarget::of(ProgramEntityKind::OverlayButton, &prog, &name),
-                    new_name: macro_name.clone(),
-                    replace: None,
-                });
-                btn.set_identity(&prog, &macro_name);
-            }
-            btn.icon = self.drafts.overlay.icon.clone();
-            btn.point = self.drafts.overlay.point.trim().to_string();
-            btn.visibility_gate = self.drafts.overlay.gate.to_config();
-        }
-        let renamed_to = btn.name.clone();
-        ops.push(button_update(btn));
-        if let Some(committed) = self.commit(env, &ops) {
-            self.nav.selected_entity = Some(renamed_to);
-            self.say_saved("Saved overlay button.", committed);
         }
     }
 
