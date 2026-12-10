@@ -231,11 +231,11 @@ crate::string_enum! {
     #[derive(Default)]
     pub enum RepeatMode {
         #[default]
-        Once = "once",
-        WaitUntilFound = "waituntilfound",
-        WaitWhileFound = "waitwhilefound",
-        RepeatUntilFound = "repeatuntilfound",
-        RepeatWhileFound = "repeatwhilefound",
+        Once = "once" => "Once",
+        WaitUntilFound = "waituntilfound" => "Until appears",
+        WaitWhileFound = "waitwhilefound" => "Until disappears",
+        RepeatUntilFound = "repeatuntilfound" => "Repeat until found",
+        RepeatWhileFound = "repeatwhilefound" => "Repeat while found",
     }
 }
 
@@ -288,8 +288,8 @@ crate::string_enum! {
     #[derive(Default)]
     pub enum LoopJumpMode {
         #[default]
-        Break = "break",
-        Continue = "continue",
+        Break = "break" => "Break",
+        Continue = "continue" => "Continue",
     }
 }
 
@@ -297,10 +297,10 @@ crate::string_enum! {
     /// Press / release phase for click and key actions.
     #[derive(Default)]
     pub enum PressState {
-        Up = "up",
+        Up = "up" => "Up",
         #[default]
-        Down = "down",
-        Tap = "tap",
+        Down = "down" => "Down",
+        Tap = "tap" => "Tap",
     }
 }
 
@@ -393,17 +393,17 @@ crate::string_enum! {
     #[derive(Default)]
     pub enum ConditionOperator {
         #[default]
-        Equals = "==",
-        NotEquals = "!=",
-        LessThan = "<",
-        LessOrEqual = "<=",
-        GreaterThan = ">",
-        GreaterOrEqual = ">=",
-        Contains = "contains",
-        StartsWith = "starts with",
-        EndsWith = "ends with",
-        IsSet = "is set",
-        IsEmpty = "is empty",
+        Equals = "==" => "==",
+        NotEquals = "!=" => "!=",
+        LessThan = "<" => "<",
+        LessOrEqual = "<=" => "<=",
+        GreaterThan = ">" => ">",
+        GreaterOrEqual = ">=" => ">=",
+        Contains = "contains" => "contains",
+        StartsWith = "starts with" => "starts with",
+        EndsWith = "ends with" => "ends with",
+        IsSet = "is set" => "is set",
+        IsEmpty = "is empty" => "is empty",
     }
 }
 

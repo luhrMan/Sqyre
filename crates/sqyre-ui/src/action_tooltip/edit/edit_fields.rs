@@ -321,17 +321,6 @@ pub(super) fn detection_branch_editor(ui: &mut egui::Ui, detection: &mut Detecti
     wrapped_card(ui, |ui| order_editor(ui, &mut detection.order));
 }
 
-/// Author-facing wait mode label (primary + advanced).
-pub(super) fn repeat_mode_plain(mode: RepeatMode) -> &'static str {
-    match mode {
-        RepeatMode::Once => "Once",
-        RepeatMode::WaitUntilFound => "Until appears",
-        RepeatMode::WaitWhileFound => "Until disappears",
-        RepeatMode::RepeatUntilFound => "Repeat until found",
-        RepeatMode::RepeatWhileFound => "Repeat while found",
-    }
-}
-
 const PRIMARY_WAIT_MODES: [RepeatMode; 3] = [
     RepeatMode::Once,
     RepeatMode::WaitUntilFound,
@@ -345,7 +334,7 @@ pub(super) fn wait_editor_primary(ui: &mut egui::Ui, wait: &mut WaitTilFoundConf
     let is_repeat = wait.uses_max_iterations();
     let mode_field = field_spec!(in WaitTilFoundConfig, "repeatmode");
     pair_labeled(ui, egui_phosphor::regular::TIMER, mode_field.label, |ui| {
-        let selected_plain = repeat_mode_plain(wait.repeat_mode);
+        let selected_plain = wait.repeat_mode.label();
         let response = crate::widgets::show_combo_ui(
             ui,
             mode_field.label,
@@ -358,7 +347,7 @@ pub(super) fn wait_editor_primary(ui: &mut egui::Ui, wait: &mut WaitTilFoundConf
                 for mode in PRIMARY_WAIT_MODES {
                     if ui
                         .add(crate::widgets::Button::chip(
-                            repeat_mode_plain(mode),
+                            mode.label(),
                             wait.repeat_mode == mode,
                         ))
                         .clicked()
@@ -373,7 +362,7 @@ pub(super) fn wait_editor_primary(ui: &mut egui::Ui, wait: &mut WaitTilFoundConf
                     for mode in REPEAT_LOOP_MODES {
                         if ui
                             .add(crate::widgets::Button::chip(
-                                repeat_mode_plain(mode),
+                                mode.label(),
                                 wait.repeat_mode == mode,
                             ))
                             .clicked()
@@ -424,7 +413,7 @@ pub(super) fn wait_editor_repeat_loop(ui: &mut egui::Ui, wait: &mut WaitTilFound
             wrapped_card(ui, |ui| {
                 pair_labeled(ui, egui_phosphor::regular::REPEAT, "Loop mode", |ui| {
                     let selected_plain = if is_repeat {
-                        repeat_mode_plain(wait.repeat_mode)
+                        wait.repeat_mode.label()
                     } else {
                         "Off (use Wait mode)"
                     };
@@ -450,7 +439,7 @@ pub(super) fn wait_editor_repeat_loop(ui: &mut egui::Ui, wait: &mut WaitTilFound
                             for mode in REPEAT_LOOP_MODES {
                                 if ui
                                     .add(crate::widgets::Button::chip(
-                                        repeat_mode_plain(mode),
+                                        mode.label(),
                                         wait.repeat_mode == mode,
                                     ))
                                     .clicked()

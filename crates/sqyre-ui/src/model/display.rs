@@ -1,8 +1,8 @@
 //! Display params and tree summary pills for actions.
 
 use sqyre_domain::{
-    Action, ActionKind, ConditionClause, ConditionOperator, CoordinateRef, LoopJumpMode, MatchMode,
-    RepeatMode, ScalarValue, WaitMode, WaitTilFoundConfig, EMPTY_NOT_SET,
+    field_spec, Action, ActionKind, ConditionBlock, ConditionClause, ConditionOperator, FieldRef,
+    FieldSpec, Key, MatchMode, RepeatMode, ScalarValue, Show, WaitTilFoundConfig, EMPTY_NOT_SET,
 };
 
 /// One display parameter.
@@ -132,31 +132,6 @@ impl ConditionDisplay for ConditionClause {
     }
 }
 
-fn press_state_label(state: sqyre_domain::PressState) -> &'static str {
-    state.as_str()
-}
-
-fn format_wait_time(t: &ScalarValue) -> String {
-    match t {
-        ScalarValue::Int(i) => format!("{i} ms"),
-        ScalarValue::Float(f) => format!("{:.0} ms", f),
-        ScalarValue::String(s) => s.clone(),
-        ScalarValue::Bool(b) => format!("{} ms", if *b { 1 } else { 0 }),
-        ScalarValue::Null => "0 ms".into(),
-    }
-}
-
-fn yaml_display(v: &ScalarValue) -> String {
-    v.as_display()
-}
-
-fn match_label(mode: MatchMode) -> &'static str {
-    match mode {
-        MatchMode::Any => "any (OR)",
-        MatchMode::All => "all (AND)",
-    }
-}
-
 fn condition_summary(match_mode: MatchMode, clauses: &[ConditionClause]) -> String {
     let sep = match match_mode {
         MatchMode::Any => " | ",
@@ -188,7 +163,7 @@ pub(crate) trait ActionDisplay {
 
 impl ActionDisplay for Action {
     fn display_params(&self) -> Vec<DisplayParam> {
-        self.kind.display_params()
+        kind_display_params(&self.kind)
     }
 
     fn display_params_for_tree(&self) -> Vec<DisplayParam> {
@@ -230,275 +205,123 @@ impl ActionDisplay for Action {
     }
 }
 
-/// Internal: params for a single action kind (delegated to by [`ActionDisplay`]).
-trait ActionKindDisplay {
-    fn display_params(&self) -> Vec<DisplayParam>;
+/// Params for one action kind: its type, then each field its table shows
+/// (tree fields inline, tip fields in the tip), in table order, formatted by
+/// kind. Only the composite summaries (detection wait, condition clauses)
+/// are per kind.
+fn kind_display_params(kind: &ActionKind) -> Vec<DisplayParam> {
+    // User-visible Type always uses taxonomy labels; wire keys stay serde-only.
+    let mut params = vec![DisplayParam::new("Type", kind.action_type().label())];
+    kind.visit(|spec, value| {
+        if spec.show == Show::Never || kind.ignores(spec.key) {
+            return;
+        }
+        if let Some(param) = composite(kind, spec) {
+            params.push(param);
+            return;
+        }
+        field_params(spec, value, &mut params);
+    });
+    params
 }
 
-impl ActionKindDisplay for ActionKind {
-    fn display_params(&self) -> Vec<DisplayParam> {
-        // User-visible Type always uses taxonomy labels; wire keys stay serde-only.
-        let mut params = vec![DisplayParam::new("Type", self.action_type().label())];
-        match self {
-            Self::Wait {
-                mode: WaitMode::Timed,
-                time,
-                ..
-            } => {
-                params.push(DisplayParam::new("Time", format_wait_time(time)));
+/// The composite summary standing in for `spec`, which anchors it.
+fn composite(kind: &ActionKind, spec: &'static FieldSpec) -> Option<DisplayParam> {
+    if spec == field_spec!(in WaitTilFoundConfig, "repeatmode") {
+        let wait = kind.detection()?.wait.display_wait_mode("instant");
+        return Some(DisplayParam::extra(spec.label, wait));
+    }
+    if spec == field_spec!(in ConditionBlock, "clauses") {
+        let condition = match kind {
+            ActionKind::While { condition, .. } | ActionKind::Conditional { condition, .. } => {
+                condition
             }
-            Self::Wait {
-                mode: WaitMode::ContinueKey,
-                message,
-                continue_key,
-                ..
-            } => {
-                let key = if continue_key.is_empty() {
-                    EMPTY_NOT_SET.into()
-                } else {
-                    sqyre_domain::join_keys(continue_key, "+")
-                };
-                if !message.trim().is_empty() {
-                    params.push(DisplayParam::new("Message", message.as_str()));
-                }
-                params.push(DisplayParam::new("Continue", key));
-            }
-            Self::Prompt { message, questions } => {
-                if !message.trim().is_empty() {
-                    params.push(DisplayParam::new("Message", message.as_str()));
-                }
-                let names: Vec<&str> = questions
-                    .iter()
-                    .map(|q| q.variable_name.as_str())
-                    .filter(|n| !n.is_empty())
-                    .collect();
-                if names.is_empty() {
-                    params.push(DisplayParam::new("Questions", EMPTY_NOT_SET));
-                } else {
-                    params.push(DisplayParam::new("Questions", names.join(", ")));
-                }
-            }
-            Self::Move {
-                point,
-                smooth,
-                smooth_low,
-                smooth_high,
-                smooth_delay_ms,
-            } => {
-                params.push(DisplayParam::new("Point", point.display_label()));
-                if *smooth {
-                    params.push(DisplayParam::extra("Smooth", "true"));
-                    params.push(DisplayParam::extra("Smooth low", format_float(*smooth_low)));
-                    params.push(DisplayParam::extra(
-                        "Smooth high",
-                        format_float(*smooth_high),
-                    ));
-                    params.push(DisplayParam::extra(
-                        "Smooth delay (ms)",
-                        smooth_delay_ms.to_string(),
-                    ));
-                }
-            }
-            Self::Click { button, state } => {
-                params.push(DisplayParam::new("Button", button.as_str()));
-                params.push(DisplayParam::new("State", press_state_label(*state)));
-            }
-            Self::Key { key, state } => {
-                params.push(DisplayParam::new("Key", key.as_str()));
-                params.push(DisplayParam::new("State", press_state_label(*state)));
-            }
-            Self::Type { text, delay_ms } => {
-                params.push(DisplayParam::new("Text", format!("{text:?}")));
-                if *delay_ms > 0 {
-                    params.push(DisplayParam::extra("Delay", format!("{delay_ms} ms")));
-                }
-            }
-            Self::Loop { name, count, .. } => {
-                params.push(DisplayParam::new("Iterations", count.as_display()));
-                params.push(DisplayParam::new("Name", name.as_str()));
-            }
-            Self::While {
-                condition,
-                max_iterations,
-                ..
-            } => {
-                params.push(DisplayParam::new("Name", condition.name.as_str()));
-                params.push(DisplayParam::new(
-                    "Match",
-                    match_label(condition.match_mode),
-                ));
-                params.push(DisplayParam::extra(
-                    "While",
-                    condition_summary(condition.match_mode, &condition.clauses),
-                ));
-                if *max_iterations > 0 {
-                    params.push(DisplayParam::extra(
-                        "Max iterations",
-                        max_iterations.to_string(),
-                    ));
-                }
-            }
-            Self::Conditional { condition, .. } => {
-                params.push(DisplayParam::new("Name", condition.name.as_str()));
-                params.push(DisplayParam::new(
-                    "Match",
-                    match_label(condition.match_mode),
-                ));
-                params.push(DisplayParam::extra(
-                    "If",
-                    condition_summary(condition.match_mode, &condition.clauses),
-                ));
-            }
-            Self::ImageSearch(d) => {
-                params.push(DisplayParam::new("Name", d.name.as_str()));
-                params.push(DisplayParam::new("Items", d.targets.len().to_string()));
-                if !d.target_tags.is_empty() {
-                    params.push(DisplayParam::new("Tags", d.target_tags.len().to_string()));
-                }
-                params.push(search_area_display_param(&d.search_area));
-                params.push(DisplayParam::extra(
-                    "Wait",
-                    d.detection.wait.display_wait_mode("instant"),
-                ));
-                params.push(DisplayParam::extra("Method", d.match_method.label()));
-                params.push(DisplayParam::extra("Tolerance", format_float(d.tolerance)));
-                params.push(DisplayParam::extra("Blur", d.blur.to_string()));
-            }
-            Self::Ocr(d) => {
-                params.push(DisplayParam::new("Name", d.name.as_str()));
-                params.push(DisplayParam::new("Target Text", d.target.as_str()));
-                params.push(search_area_display_param(&d.search_area));
-                params.push(DisplayParam::extra(
-                    "Wait",
-                    d.detection.wait.display_wait_mode("instant"),
-                ));
-            }
-            Self::FindPixel(d) => {
-                params.push(DisplayParam::new("Name", d.name.as_str()));
-                params.push(DisplayParam::new("Color", d.target_color.as_str()));
-                params.push(DisplayParam::extra(
-                    "Tolerance",
-                    format!("{}%", d.color_tolerance),
-                ));
-                params.push(search_area_display_param(&d.search_area));
-                params.push(DisplayParam::extra(
-                    "Wait",
-                    d.detection.wait.display_wait_mode("instant"),
-                ));
-            }
-            Self::ForEachRow {
-                name,
-                sources,
-                start_row,
-                end_row,
-                ..
-            } => {
-                params.push(DisplayParam::new("Name", name.as_str()));
-                params.push(DisplayParam::new("Sources", sources.len().to_string()));
-                if start_row.is_set() {
-                    params.push(DisplayParam::extra("Start Row", start_row.as_display()));
-                }
-                if end_row.is_set() {
-                    params.push(DisplayParam::extra("End Row", end_row.as_display()));
-                }
-            }
-            Self::ForEachCell { name, cells, .. } => {
-                params.push(DisplayParam::new("Name", name.as_str()));
-                let value = cells.display_label();
-                if cells.is_empty() {
-                    params.push(DisplayParam::new("Cells", value));
-                } else {
-                    params.push(DisplayParam::extra("Cells", value));
-                }
-            }
-            Self::SetVariable { assignments } => {
-                for a in assignments {
-                    if a.variable_name.is_empty() {
-                        continue;
-                    }
-                    params.push(DisplayParam::new("Variable", a.variable_name.as_str()));
-                    params.push(DisplayParam::new("Value", yaml_display(&a.value)));
-                }
-            }
-            Self::SaveVariable {
-                variable_name,
-                destination,
-                append,
-                ..
-            } => {
-                let mode = if *append { "append" } else { "overwrite" };
-                params.push(DisplayParam::new("Variable", variable_name.as_str()));
-                params.push(DisplayParam::new("Destination", destination.as_str()));
-                params.push(DisplayParam::new("Mode", mode));
-            }
-            Self::FocusWindow { previous: true, .. } => {
-                params.push(DisplayParam::new("Window", "previous"));
-            }
-            Self::FocusWindow {
-                process_path,
-                window_title,
-                previous: false,
-            } => {
-                let title = if window_title.is_empty() {
-                    EMPTY_NOT_SET
-                } else {
-                    window_title.as_str()
-                };
-                let path = if process_path.is_empty() {
-                    EMPTY_NOT_SET
-                } else {
-                    process_path.as_str()
-                };
-                params.push(DisplayParam::new("Title", title));
-                params.push(DisplayParam::extra("App", path));
-            }
-            Self::RunMacro { macro_name } => {
-                let target = if macro_name.is_empty() {
-                    EMPTY_NOT_SET
-                } else {
-                    macro_name.as_str()
-                };
-                params.push(DisplayParam::new("Macro", target));
-            }
-            Self::NavigateSelect(data) => {
-                if !data.program.is_empty() {
-                    params.push(DisplayParam::new("Program", data.program.as_str()));
-                }
-                if !data.atlas.is_empty() {
-                    params.push(DisplayParam::new("Atlas", data.atlas.as_str()));
-                }
-            }
-            Self::NavigateKey { chord, exit, .. } => {
-                let key = if chord.is_empty() {
-                    EMPTY_NOT_SET.into()
-                } else {
-                    sqyre_domain::join_keys(chord, "+")
-                };
-                params.push(DisplayParam::new("Chord", key));
-                if *exit {
-                    params.push(DisplayParam::new("After", "exit"));
-                }
-            }
-            Self::LoopJump { mode } => {
-                params.push(DisplayParam::new(
-                    "Mode",
-                    match mode {
-                        LoopJumpMode::Break => "Break",
-                        LoopJumpMode::Continue => "Continue",
-                    },
-                ));
-            }
+            _ => return None,
+        };
+        let summary = condition_summary(condition.match_mode, &condition.clauses);
+        return Some(DisplayParam::extra(spec.label, summary));
+    }
+    None
+}
+
+/// Params for one shown field: rows show their shown fields (or their
+/// count when none show); any other field shows one value.
+fn field_params(spec: &'static FieldSpec, value: FieldRef<'_>, params: &mut Vec<DisplayParam>) {
+    if let FieldRef::Rows(rows) = value {
+        let shown = spec.rows().iter().any(|f| f.show != Show::Never);
+        if !shown {
+            params.push(shown_param(spec, rows.len().to_string(), false));
+            return;
         }
-        params
+        for i in 0..rows.len() {
+            rows.row(i).visit(&mut |row_spec, row_value| {
+                if row_spec.show != Show::Never {
+                    field_params(row_spec, row_value, params);
+                }
+            });
+        }
+        if rows.is_empty() && spec.needed {
+            params.push(shown_param(spec, EMPTY_NOT_SET.into(), false));
+        }
+        return;
+    }
+    let text = with_unit(spec, value, field_text(spec, value));
+    let text = if text.trim().is_empty() && spec.needed {
+        EMPTY_NOT_SET.to_string()
+    } else {
+        text
+    };
+    // An unset point, search area or cell range shows inline.
+    let unset_coord = matches!(value, FieldRef::Coord(c) if c.is_empty());
+    params.push(shown_param(spec, text, unset_coord));
+}
+
+/// A number with its spec's unit: `250 ms`, `12%`. Text (a variable or an
+/// expression) and empty values stay as they are.
+fn with_unit(spec: &FieldSpec, value: FieldRef<'_>, text: String) -> String {
+    let Some(unit) = spec.unit else {
+        return text;
+    };
+    let number = match value {
+        FieldRef::Int(_) | FieldRef::Float(_) => true,
+        FieldRef::Scalar(v) => matches!(v, ScalarValue::Int(_) | ScalarValue::Float(_)),
+        _ => false,
+    };
+    match (number, unit) {
+        (false, _) => text,
+        (true, "%") => format!("{text}%"),
+        (true, unit) => format!("{text} {unit}"),
     }
 }
 
-/// Unset search areas show in the tree; a chosen area stays tooltip-only.
-fn search_area_display_param(search_area: &CoordinateRef) -> DisplayParam {
-    let value = search_area.display_label();
-    if search_area.is_empty() {
-        DisplayParam::new("Search Area", value)
+fn shown_param(spec: &FieldSpec, value: String, inline: bool) -> DisplayParam {
+    if spec.show == Show::Tree || inline {
+        DisplayParam::new(spec.label, value)
     } else {
-        DisplayParam::extra("Search Area", value)
+        DisplayParam::extra(spec.label, value)
+    }
+}
+
+/// One field's value as text; empty when unset (or false).
+fn field_text(spec: &FieldSpec, value: FieldRef<'_>) -> String {
+    match value {
+        FieldRef::Text(t) => t.to_string(),
+        FieldRef::Bool(b) => if b { spec.label } else { "" }.to_string(),
+        FieldRef::Int(i) => i.to_string(),
+        FieldRef::Float(f) => format_float(f),
+        FieldRef::Scalar(v) => v.as_display(),
+        FieldRef::Coord(c) => c.display_label().to_string(),
+        FieldRef::Strings(list) => {
+            if list.is_empty() {
+                String::new()
+            } else {
+                list.len().to_string()
+            }
+        }
+        FieldRef::Enum(e) => e.label().to_string(),
+        FieldRef::Key(key) => key.map_or("", Key::as_str).to_string(),
+        FieldRef::Keys(keys) => sqyre_domain::join_keys(keys, "+"),
+        FieldRef::Rows(rows) => rows.len().to_string(),
+        FieldRef::Actions(actions) => actions.len().to_string(),
     }
 }

@@ -35,6 +35,12 @@ Right-click an action to add an Else branch when that action has one, or to disa
 - A required field that is empty is reported as "set", "record" (keys) or "add" (rows). An empty reference (a point, search area, cell range or macro) can be saved: the row is marked and the macro won't run until it is set. Any other required field refuses saving.
 - A field the action does not use in its current mode is not checked: Wait's time in Continue Key mode, its continue keys in Timed mode, Focus Window's app and title when it focuses the previous window, Mouse Move's smooth low, high and delay while Smooth is off (the editor hides them then too), and a clause's right side for "is set" and "is empty".
 
+### Pills and tip
+
+- A row's summary pills and its view tip show the action's fields as the editor labels them, in the editor's order: tree fields as pills, the rest in the tip only. A choice shows its label ("Right", "Tap", "All clauses"), a checked box shows its own label ("Append", "Exit"), and a number shows its unit ("250 ms", "12%").
+- An empty field the action needs shows "Not set"; an unset point, search area or cell range shows as a pill even when a set one is tip-only. Other empty fields are left out.
+- Two summaries stand for several fields: a detection's wait (mode, seconds, loop) reads as one Wait mode line, and a condition's clauses as one line joined by "&" (all) or "|" (any).
+
 ## Examples
 
 ### Row menu: Else and Disable
@@ -93,9 +99,19 @@ Right-click an action to add an Else branch when that action has one, or to disa
   `Test: crates/sqyre-ui/src/action_tooltip/edit/every_type_test.rs::every_type_opens_its_editor`
 - the one where an "equals" clause with no right side is "While: set Right in Clauses 1", and an "is set" clause passes whatever its right side holds  
   `Test: crates/sqyre-validate/src/lib.rs::a_unary_clause_ignores_its_right_operand`
-
 - the one where a straight (not smooth) Mouse Move's smooth curve is out of range and still saves  
   `Test: crates/sqyre-validate/src/lib.rs::a_field_the_mode_does_not_use_is_not_checked`
+
+### Pills and tip
+
+- the one where every action type, filled and blank, shows its labeled fields, pills and tip lines  
+  `Test: crates/sqyre-ui/src/model/display_snapshot.rs::display_snapshot_matches`
+- the one where a timed Wait's pill is "250 ms"  
+  `Test: crates/sqyre-ui/src/model/mod.rs::wait_summary_includes_time_ms`
+- the one where an If's pills are its name and "Any clause", and its clauses are one tip line  
+  `Test: crates/sqyre-ui/src/model/mod.rs::conditional_summary_omits_clauses_from_pills`
+- the one where an empty Focus Window title, Run Macro and continue key show "Not set"  
+  `Test: crates/sqyre-ui/src/model/mod.rs::empty_non_catalog_scalars_use_not_set`
 
 ## Out of scope
 

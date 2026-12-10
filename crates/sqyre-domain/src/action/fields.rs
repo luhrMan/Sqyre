@@ -42,6 +42,8 @@ pub struct FieldSpec {
     /// field also blocks saving.
     pub needed: bool,
     pub show: Show,
+    /// Unit a number's value is shown with outside the editor (`ms`, `%`).
+    pub unit: Option<&'static str>,
 }
 
 /// What a field holds.
@@ -99,6 +101,14 @@ impl FieldSpec {
             required: false,
             needed: false,
             show: Show::Never,
+            unit: None,
+        }
+    }
+
+    pub const fn unit(self, unit: &'static str) -> Self {
+        Self {
+            unit: Some(unit),
+            ..self
         }
     }
 
@@ -247,6 +257,8 @@ impl<T: Visit> RowList for Vec<T> {
 /// A string enum field's value, read and set by its wire string.
 pub trait WireEnum: Debug {
     fn wire(&self) -> &'static str;
+    /// The name the UI shows.
+    fn label(&self) -> &'static str;
     /// Sets the value named `wire`; `false` (and no change) when no value has it.
     fn set_wire(&mut self, wire: &str) -> bool;
 }
@@ -261,7 +273,7 @@ pub enum FieldRef<'a> {
     Scalar(&'a ScalarValue),
     Coord(&'a CoordinateRef),
     Strings(&'a [String]),
-    Enum(&'static str),
+    Enum(&'a dyn WireEnum),
     Key(Option<Key>),
     Keys(&'a [Key]),
     Rows(&'a dyn RowList),
@@ -337,6 +349,9 @@ macro_rules! enum_field_values {
                 fn wire(&self) -> &'static str {
                     self.as_str()
                 }
+                fn label(&self) -> &'static str {
+                    <$T>::label(*self)
+                }
                 fn set_wire(&mut self, wire: &str) -> bool {
                     match Self::try_parse(wire) {
                         Some(v) => {
@@ -350,7 +365,7 @@ macro_rules! enum_field_values {
 
             impl FieldValue for $T {
                 fn field_ref(&self) -> FieldRef<'_> {
-                    FieldRef::Enum(self.as_str())
+                    FieldRef::Enum(self)
                 }
                 fn field_mut(&mut self) -> FieldMut<'_> {
                     FieldMut::Enum(self)
@@ -560,12 +575,14 @@ field_list! {
             "waittilfoundseconds",
             "Wait seconds",
             Bounded(Bounded::WAIT_SECONDS),
-        )),
+        )
+        .unit("s")),
         wait_til_found_interval_ms: (f(
             "waittilfoundintervalms",
             "Interval ms",
             Bounded(Bounded::WAIT_INTERVAL),
-        )),
+        )
+        .unit("ms")),
         max_iterations: (f("maxiterations", "Max iterations", Bounded(Bounded::MAX_ITERATIONS))),
     }
 }
@@ -607,7 +624,8 @@ field_list! {
             "matchscalepercent",
             "Match scale",
             Bounded(Bounded::MATCH_SCALE_PERCENT),
-        )),
+        )
+        .unit("%")),
         match_method: (f("matchmethod", "Method", Enum(MatchMethod::KEYS)).tip()),
         plane_flip: (f("planeflip", "Plane flip", Enum(PlaneFlip::KEYS))),
         sort_by: (f("sortby", "Sort by", Enum(ItemSortBy::KEYS))),
@@ -645,6 +663,7 @@ field_list! {
             "Color tolerance",
             Bounded(Bounded::COLOR_TOLERANCE),
         )
+        .unit("%")
         .tip()),
         detection: [DetectionBranch],
     }
@@ -664,15 +683,15 @@ field_list! {
         label: (f("label", "Label", Text)),
         // Not required: a blank Prompt seeds an empty name (skip-serialized);
         // validate still rejects empty names at run and edit time.
-        variable_name: (f("variablename", "Variable", Output(BindingRole::Output)).needed()),
+        variable_name: (f("variablename", "Variable", Output(BindingRole::Output)).needed().tree()),
         kind: (f("kind", "Ask for", Enum(PromptQuestionKind::KEYS))),
     }
 }
 
 field_list! {
     impl VariableAssignment {
-        variable_name: (f("variablename", "Variable", Output(BindingRole::Value)).needed()),
-        value: (f("value", "Value", Value)),
+        variable_name: (f("variablename", "Variable", Output(BindingRole::Value)).needed().tree()),
+        value: (f("value", "Value", Value).tree()),
     }
 }
 
@@ -744,8 +763,9 @@ field_list! {
 
 action_fields! {
     Loop {
-        name: (NAME.required()),
+        // Count first: its pill leads the row.
         count: (f("count", "Count", NumberExpr).tree()),
+        name: (NAME.required()),
         subactions: (SUBACTIONS),
     },
     While {
@@ -776,7 +796,7 @@ action_fields! {
     },
     Wait {
         mode: (f("waitmode", "Mode", Enum(WaitMode::KEYS))),
-        time: (f("time", "Time (ms)", NumberExpr).tree()),
+        time: (f("time", "Time (ms)", NumberExpr).unit("ms").tree()),
         message: (f("message", "Message", Text).tree()),
         continue_key: (f("continuekey", "Continue keys", Keys).needed().tree()),
         pass_through: (f("passthrough", "Pass through", Bool)),
@@ -795,6 +815,7 @@ action_fields! {
             "Smooth delay ms",
             Bounded(Bounded::SMOOTH_DELAY),
         )
+        .unit("ms")
         .tip()),
     },
     Click {
@@ -807,7 +828,7 @@ action_fields! {
     },
     Type {
         text: (f("text", "Text", Text).tree()),
-        delay_ms: (f("delayms", "Delay ms", Bounded(Bounded::TYPE_DELAY)).tip()),
+        delay_ms: (f("delayms", "Delay ms", Bounded(Bounded::TYPE_DELAY)).unit("ms").tip()),
     },
     SetVariable {
         assignments: (f("assignments", "Assignments", Rows(VariableAssignment::FIELDS)).needed().tree()),
@@ -934,7 +955,7 @@ mod tests {
         let mut state = None;
         kind.visit(|f, v| {
             if let ("state", FieldRef::Enum(s)) = (f.key, v) {
-                state = Some(s);
+                state = Some(s.wire());
             }
         });
         assert_eq!(state, Some(PressState::Up.as_str()));

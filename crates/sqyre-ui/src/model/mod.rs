@@ -29,7 +29,7 @@ mod tests {
     };
 
     #[test]
-    fn loop_iterations_come_before_name() {
+    fn loop_count_comes_before_name() {
         let a = Action::new(ActionKind::Loop {
             name: "batch".into(),
             count: ScalarValue::Int(3),
@@ -37,7 +37,7 @@ mod tests {
         });
         let params = a.display_params();
         let (summary, _) = split_display_params(&params);
-        assert_eq!(summary[0].label, "Iterations");
+        assert_eq!(summary[0].label, "Count");
         assert_eq!(summary[0].value, "3");
         assert_eq!(summary[1].label, "Name");
     }
@@ -210,7 +210,7 @@ mod tests {
         });
         let pills = a.tree_summary_pills();
         assert!(pills.iter().any(|p| p.text == "gate"));
-        assert!(pills.iter().any(|p| p.text.contains("any (OR)")));
+        assert!(pills.iter().any(|p| p.text == "Any clause"));
         assert!(!pills
             .iter()
             .any(|p| p.text.contains("==") || p.text.contains("is set")));
@@ -218,7 +218,7 @@ mod tests {
         let (_, extra) = split_display_params(&params);
         assert!(extra
             .iter()
-            .any(|p| p.label == "If" && p.value.contains("{a} == 1")));
+            .any(|p| p.label == "Clauses" && p.value.contains("{a} == 1")));
     }
 
     #[test]
@@ -238,7 +238,7 @@ mod tests {
         });
         let pills = a.tree_summary_pills();
         assert!(pills.iter().any(|p| p.text == "spin"));
-        assert!(pills.iter().any(|p| p.text.contains("all (AND)")));
+        assert!(pills.iter().any(|p| p.text == "All clauses"));
         assert!(!pills
             .iter()
             .any(|p| p.text.contains("{n}") || p.text.contains("<")));
@@ -246,7 +246,7 @@ mod tests {
         let (_, extra) = split_display_params(&params);
         assert!(extra
             .iter()
-            .any(|p| p.label == "While" && p.value.contains("{n} < 10")));
+            .any(|p| p.label == "Clauses" && p.value.contains("{n} < 10")));
         assert!(extra
             .iter()
             .any(|p| p.label == "Max iterations" && p.value == "5"));
@@ -300,7 +300,7 @@ mod tests {
         assert_eq!(pills[0].text, "find");
         let params = a.display_params();
         let (_, extra) = split_display_params(&params);
-        assert!(extra.iter().any(|p| p.label == "Search Area"));
+        assert!(extra.iter().any(|p| p.label == "Search area"));
     }
 
     #[test]
@@ -340,7 +340,7 @@ mod tests {
         assert_eq!(
             params
                 .iter()
-                .find(|p| p.label == "Title")
+                .find(|p| p.label == "Window title")
                 .map(|p| p.value.as_str()),
             Some(EMPTY_NOT_SET)
         );
@@ -360,7 +360,7 @@ mod tests {
         assert!(previous
             .display_params()
             .iter()
-            .any(|p| p.label == "Window" && p.value == "previous"));
+            .any(|p| p.label == "Previous window" && p.value == "Previous window"));
         assert_eq!(previous.kind.display_name(), "Focus previous window");
 
         let run = Action::new(ActionKind::RunMacro {
@@ -379,7 +379,7 @@ mod tests {
             wait_key
                 .display_params()
                 .iter()
-                .find(|p| p.label == "Continue")
+                .find(|p| p.label == "Continue keys")
                 .map(|p| p.value.as_str()),
             Some(EMPTY_NOT_SET)
         );

@@ -27,7 +27,7 @@ fn visited_value(v: FieldRef<'_>) -> Value {
         FieldRef::Scalar(s) => yaml!(s),
         FieldRef::Coord(c) => yaml!(c),
         FieldRef::Strings(s) => yaml!(&s),
-        FieldRef::Enum(s) => Value::from(s),
+        FieldRef::Enum(e) => Value::from(e.wire()),
         FieldRef::Key(k) => yaml!(&k),
         FieldRef::Keys(k) => yaml!(&k),
         FieldRef::Rows(rows) => Value::Sequence(
