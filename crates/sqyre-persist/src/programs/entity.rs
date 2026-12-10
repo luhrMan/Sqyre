@@ -5,7 +5,7 @@
 //! tab or list they are on can dispatch without naming the entity type; the
 //! kind-specific file follow-ups (image files) run after the map change and
 //! report failures as an [`FsWarn`]. References inside the catalog (atlas
-//! members, item masks) follow through [`RefHolder::follow`].
+//! members, item masks) follow through [`sqyre_domain::RefHolder::follow`].
 
 use super::mutate::FsWarn;
 use super::util::ensure_resolution;
@@ -15,7 +15,6 @@ use super::{
 };
 use crate::error::{PersistError, Result};
 use crate::settings::OverlayButtonConfig;
-use sqyre_domain::RefHolder;
 use sqyre_domain::{CoordKind, EntityChange, EntityTarget, ProgramEntityKind, RefEdit};
 use std::collections::BTreeMap;
 
@@ -159,33 +158,34 @@ resolution_entity!(ProgramSearchArea, SearchArea, search_areas, normalize: |a: &
 macro_rules! with_entity_type {
     ($kind:expr, |$T:ident| $body:expr) => {
         match $kind {
-            ProgramEntityKind::Item => {
-                type $T = ProgramItem;
+            sqyre_domain::ProgramEntityKind::Item => {
+                type $T = $crate::ProgramItem;
                 $body
             }
-            ProgramEntityKind::Point => {
-                type $T = ProgramPoint;
+            sqyre_domain::ProgramEntityKind::Point => {
+                type $T = $crate::ProgramPoint;
                 $body
             }
-            ProgramEntityKind::SearchArea => {
-                type $T = ProgramSearchArea;
+            sqyre_domain::ProgramEntityKind::SearchArea => {
+                type $T = $crate::ProgramSearchArea;
                 $body
             }
-            ProgramEntityKind::Mask => {
-                type $T = ProgramMask;
+            sqyre_domain::ProgramEntityKind::Mask => {
+                type $T = $crate::ProgramMask;
                 $body
             }
-            ProgramEntityKind::Atlas => {
-                type $T = ProgramAtlas;
+            sqyre_domain::ProgramEntityKind::Atlas => {
+                type $T = $crate::ProgramAtlas;
                 $body
             }
-            ProgramEntityKind::OverlayButton => {
-                type $T = OverlayButtonConfig;
+            sqyre_domain::ProgramEntityKind::OverlayButton => {
+                type $T = $crate::OverlayButtonConfig;
                 $body
             }
         }
     };
 }
+pub(crate) use with_entity_type;
 
 impl ProgramData {
     /// This program's `T` entities as listings show them ([`ProgramEntity::listed`]).
@@ -349,7 +349,7 @@ impl ProgramCatalog {
     }
 
     /// Rename a `kind` entity and its image files under `images/`; what
-    /// refers to it follows through [`RefHolder::follow`].
+    /// refers to it follows through [`sqyre_domain::RefHolder::follow`].
     pub fn rename_entity(
         &mut self,
         kind: ProgramEntityKind,
@@ -358,24 +358,28 @@ impl ProgramCatalog {
         new: &str,
     ) -> Result<FsWarn> {
         let new = new.trim();
-        if old != new {
-            check_not_fixed(kind.into(), old)?;
-        }
-        with_entity_type!(kind, |T| {
-            T::validate_name(new)?;
-            self.rename_in_map::<T>(program, old, new)
-        })?;
+        self.rename_entity_record(kind, program, old, new)?;
         if old == new {
             return Ok(None);
         }
         Ok(self.rename_entity_files(kind.into(), program, old, new))
     }
 
-    /// What deleting `change`'s target clears inside the catalog (atlas
-    /// members, item masks, overlay button refs), without deleting it:
-    /// the same edits run on a copy.
-    pub fn delete_preview(&self, change: &EntityChange) -> Vec<RefEdit> {
-        self.clone().follow(change)
+    /// [`Self::rename_entity`] without its files.
+    pub(crate) fn rename_entity_record(
+        &mut self,
+        kind: ProgramEntityKind,
+        program: &str,
+        old: &str,
+        new: &str,
+    ) -> Result<()> {
+        if old != new {
+            check_not_fixed(kind.into(), old)?;
+        }
+        with_entity_type!(kind, |T| {
+            T::validate_name(new)?;
+            self.rename_in_map::<T>(program, old, new)
+        })
     }
 
     /// What `change` does to references inside its own program (atlas
@@ -399,13 +403,24 @@ impl ProgramCatalog {
     }
 
     /// Delete a `kind` entity and its image files under `images/`; what
-    /// refers to it follows through [`RefHolder::follow`].
+    /// refers to it follows through [`sqyre_domain::RefHolder::follow`].
     pub fn delete_entity(
         &mut self,
         kind: ProgramEntityKind,
         program: &str,
         name: &str,
     ) -> Result<FsWarn> {
+        self.delete_entity_record(kind, program, name)?;
+        Ok(self.delete_entity_files(kind.into(), program, name))
+    }
+
+    /// [`Self::delete_entity`] without its files.
+    pub(crate) fn delete_entity_record(
+        &mut self,
+        kind: ProgramEntityKind,
+        program: &str,
+        name: &str,
+    ) -> Result<()> {
         check_not_fixed(kind.into(), name)?;
         let res = self.default_resolution_key();
         let p = self.program_mut(program)?;
@@ -419,7 +434,7 @@ impl ProgramCatalog {
                 name: name.to_string(),
             });
         }
-        Ok(self.delete_entity_files(kind.into(), program, name))
+        Ok(())
     }
 
     /// `T`'s map in `program`, creating the current resolution bucket for
@@ -465,7 +480,7 @@ impl ProgramCatalog {
 
 /// Refuse to rename or delete an entity whose name its kind fixes
 /// ([`sqyre_domain::KindSpec::fixed`]).
-pub(super) fn check_not_fixed(kind: sqyre_domain::EntityKind, name: &str) -> Result<()> {
+pub(crate) fn check_not_fixed(kind: sqyre_domain::EntityKind, name: &str) -> Result<()> {
     if kind.spec().is_fixed(name) {
         return Err(PersistError::Fixed {
             kind,

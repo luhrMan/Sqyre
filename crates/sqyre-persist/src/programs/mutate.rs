@@ -84,9 +84,18 @@ impl ProgramCatalog {
 
     pub fn rename_program(&mut self, old: &str, new: &str) -> Result<FsWarn> {
         let new = new.trim();
-        sqyre_validate::validate_name(EntityKind::Program, new)?;
+        self.rename_program_record(old, new)?;
         if old == new {
             return Ok(None);
+        }
+        Ok(self.rename_program_files(old, new))
+    }
+
+    /// [`Self::rename_program`] without its files.
+    pub(crate) fn rename_program_record(&mut self, old: &str, new: &str) -> Result<()> {
+        sqyre_validate::validate_name(EntityKind::Program, new)?;
+        if old == new {
+            return Ok(());
         }
         super::entity::check_not_fixed(EntityKind::Program, old)?;
         if self.programs.contains_key(new) {
@@ -117,12 +126,17 @@ impl ProgramCatalog {
             btn.set_identity(new, key);
         }
         self.programs.insert(new.to_string(), data);
-        let fs_warn = self.rename_program_files(old, new);
         self.bump_generation();
-        Ok(fs_warn)
+        Ok(())
     }
 
     pub fn delete_program(&mut self, name: &str) -> Result<FsWarn> {
+        self.delete_program_record(name)?;
+        Ok(self.delete_program_files(name))
+    }
+
+    /// [`Self::delete_program`] without its files.
+    pub(crate) fn delete_program_record(&mut self, name: &str) -> Result<()> {
         super::entity::check_not_fixed(EntityKind::Program, name)?;
         if self.programs.remove(name).is_none() {
             return Err(PersistError::EntityNotFound {
@@ -130,9 +144,8 @@ impl ProgramCatalog {
                 name: name.to_string(),
             });
         }
-        let fs_warn = self.delete_program_files(name);
         self.bump_generation();
-        Ok(fs_warn)
+        Ok(())
     }
 
     /// Bind a catalog program to a running OS window (`process_path` + `window_title`).

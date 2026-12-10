@@ -159,6 +159,10 @@ impl sqyre_domain::RefHolder for UserSettings {
             })
             .collect()
     }
+
+    fn preview(&self, change: &EntityChange) -> Vec<RefEdit> {
+        self.clone().follow(change)
+    }
 }
 
 #[cfg(test)]

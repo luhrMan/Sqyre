@@ -668,11 +668,11 @@ impl DataEditor {
         let Some(change) = self.selected_delete_change() else {
             return Vec::new();
         };
-        let mut edits = catalog.delete_preview(&change);
+        let mut edits = catalog.preview(&change);
         for m in macros {
-            edits.extend(m.clone().follow(&change));
+            edits.extend(m.preview(&change));
         }
-        edits.extend(settings.clone().follow(&change));
+        edits.extend(settings.preview(&change));
         edits.iter().map(ToString::to_string).collect()
     }
 

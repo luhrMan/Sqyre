@@ -14,6 +14,7 @@ mod seed_general;
 mod types;
 mod util;
 
+pub(crate) use entity::{check_not_fixed, with_entity_type};
 pub use entity::{CoordEntity, ProgramEntity};
 pub use mutate::{merge_fs_warning, FsWarn};
 pub use read::CatalogView;
@@ -1218,8 +1219,7 @@ Game:
             "Game",
             "Spot",
         ));
-        let lines: Vec<String> = cat
-            .delete_preview(&change)
+        let lines: Vec<String> = sqyre_domain::RefHolder::preview(&cat, &change)
             .iter()
             .map(ToString::to_string)
             .collect();

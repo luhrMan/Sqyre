@@ -84,6 +84,9 @@ Anything Sqyre stores under a name is an entity. Every kind is created, renamed,
 
 - the one where a point, an item and a search area are renamed → each macro reference to them is rewritten, Image Search targets keep their variant, and an item in another program is left alone  
   `Test: crates/sqyre-domain/src/entity_refs.rs::renames_point_item_and_search_area_refs`
+- the one where a point and an icon variant are renamed in one change and the save fails → the point, the macro reference to it, the variant's file and the lists stay as they were  
+  `Test: crates/sqyre-persist/src/library/tests.rs::a_failed_save_leaves_the_entity_its_references_and_the_list_as_they_were`  
+  `Test: crates/sqyre-persist/src/library/tests.rs::a_variant_file_that_cannot_be_written_stops_the_change`
 - the one where a point is renamed and a search area has the same name → only the point's references change  
   `Test: crates/sqyre-domain/src/entity_refs.rs::a_kind_only_matches_its_own_refs`
 - the one where each action's reference field names an entity that is deleted → every one of them is cleared and reported, from the field table with no per-action code  

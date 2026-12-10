@@ -115,6 +115,10 @@ impl sqyre_domain::RefHolder for ProgramCatalog {
         }
         edits
     }
+
+    fn preview(&self, change: &EntityChange) -> Vec<RefEdit> {
+        self.clone().follow(change)
+    }
 }
 
 impl ProgramCatalog {

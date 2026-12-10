@@ -31,6 +31,12 @@ pub enum PersistError {
         kind: sqyre_domain::EntityKind,
         name: String,
     },
+    /// A change to a `kind` entity was given another kind's value.
+    #[error("a {kind} needs a {kind} value")]
+    ValueKind { kind: sqyre_domain::EntityKind },
+    /// Deleting the variant would leave item `item` without an image.
+    #[error("{item:?} needs at least one icon variant")]
+    OnlyVariant { item: String },
     /// Catalog name or path would escape the managed directory.
     #[error("{0}")]
     UnsafePath(String),

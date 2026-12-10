@@ -324,6 +324,8 @@ pub fn apply_tag_change(tags: &mut Vec<String>, change: &EntityChange) -> Vec<St
 /// clears every reference a change names and reports each edit.
 pub trait RefHolder {
     fn follow(&mut self, change: &EntityChange) -> Vec<RefEdit>;
+    /// What [`Self::follow`] would report, changing nothing.
+    fn preview(&self, change: &EntityChange) -> Vec<RefEdit>;
 }
 
 impl RefHolder for Macro {
@@ -347,6 +349,10 @@ impl RefHolder for Macro {
                 site,
             })
             .collect()
+    }
+
+    fn preview(&self, change: &EntityChange) -> Vec<RefEdit> {
+        self.clone().follow(change)
     }
 }
 

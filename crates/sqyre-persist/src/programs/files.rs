@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 impl ProgramCatalog {
     /// The folder `layout` keeps `program`'s files in:
     /// `images/{folder}/{program}`, or `images/{folder}` when not per program.
-    pub(super) fn files_dir(&self, layout: &FileLayout, program: &str) -> PathBuf {
+    pub(crate) fn files_dir(&self, layout: &FileLayout, program: &str) -> PathBuf {
         let root = self.images_root().join(layout.folder);
         if layout.per_program {
             confined_join_or_invalid(&root, program)
@@ -22,7 +22,7 @@ impl ProgramCatalog {
 
     /// The file of entity `name` in `program`: `{name}.png` in
     /// [`Self::files_dir`].
-    pub(super) fn entity_file(&self, layout: &FileLayout, program: &str, name: &str) -> PathBuf {
+    pub(crate) fn entity_file(&self, layout: &FileLayout, program: &str, name: &str) -> PathBuf {
         let file = if is_safe_fs_entity_name(name) {
             format!("{name}.png")
         } else {
@@ -33,7 +33,7 @@ impl ProgramCatalog {
 
     /// Move the files of `kind` entity `old` in `program` to `new`, replacing
     /// what is there.
-    pub(super) fn rename_entity_files(
+    pub(crate) fn rename_entity_files(
         &self,
         kind: EntityKind,
         program: &str,
@@ -74,7 +74,7 @@ impl ProgramCatalog {
 
     /// Remove the files of `kind` entity `name` in `program`, into the
     /// program's screen-cap trash when the layout says so.
-    pub(super) fn delete_entity_files(
+    pub(crate) fn delete_entity_files(
         &self,
         kind: EntityKind,
         program: &str,
@@ -116,7 +116,7 @@ impl ProgramCatalog {
 
     /// Move program `old`'s folders (one per kind kept per program) and its
     /// own files to `new`.
-    pub(super) fn rename_program_files(&self, old: &str, new: &str) -> FsWarn {
+    pub(crate) fn rename_program_files(&self, old: &str, new: &str) -> FsWarn {
         if !is_safe_fs_entity_name(old) {
             return None;
         }
@@ -151,7 +151,7 @@ impl ProgramCatalog {
     }
 
     /// Remove program `name`'s folders and its own files.
-    pub(super) fn delete_program_files(&self, name: &str) -> FsWarn {
+    pub(crate) fn delete_program_files(&self, name: &str) -> FsWarn {
         if !is_safe_fs_entity_name(name) {
             return None;
         }

@@ -1,6 +1,12 @@
 //! The macro library and the program catalog: the entities a change goes
 //! through.
 
+pub(crate) mod entity;
+mod ops;
+mod staged;
+
+pub use ops::{ChangeReport, EntityOp, EntityValue, ProgramFields};
+
 use crate::{BrokenMacro, ProgramCatalog};
 use sqyre_domain::Macro;
 use std::collections::BTreeMap;
@@ -12,22 +18,31 @@ pub struct Library {
     macros: Vec<Macro>,
     broken: BTreeMap<String, BrokenMacro>,
     catalog: ProgramCatalog,
+    /// Variant file changes of the commit in progress (empty otherwise).
+    staged: Vec<staged::Staged>,
 }
 
 impl Library {
     /// The macros are kept in display-name order
     /// ([`sqyre_domain::cmp_display_name`]).
     pub fn new(
-        mut macros: Vec<Macro>,
+        macros: Vec<Macro>,
         broken: BTreeMap<String, BrokenMacro>,
         catalog: ProgramCatalog,
     ) -> Self {
-        macros.sort_by(|a, b| sqyre_domain::cmp_display_name(&a.name, &b.name));
-        Self {
+        let mut library = Self {
             macros,
             broken,
             catalog,
-        }
+            staged: Vec::new(),
+        };
+        library.sort_macros();
+        library
+    }
+
+    fn sort_macros(&mut self) {
+        self.macros
+            .sort_by(|a, b| sqyre_domain::cmp_display_name(&a.name, &b.name));
     }
 
     pub fn macros(&self) -> &[Macro] {
@@ -75,3 +90,6 @@ impl Library {
         (&mut self.macros, &mut self.catalog)
     }
 }
+
+#[cfg(test)]
+mod tests;
