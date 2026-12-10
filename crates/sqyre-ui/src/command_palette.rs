@@ -758,29 +758,30 @@ mod tests {
         assert_eq!(out.len(), ActionType::ALL.len());
     }
 
+    /// A typed query ranks the command it abbreviates or names first, with a
+    /// macro open and a program's entities in the catalog.
     #[test]
-    fn clk_ranks_add_click() {
+    fn typed_query_ranks_its_command_first() {
         let macros = vec![Macro::new("demo", 0, vec![])];
-        let catalog = ProgramCatalog::default();
-        let items = collect_commands(sources(&macros, &catalog, false));
-        let shown = titles("clk", &items);
-        assert_eq!(shown.first().map(String::as_str), Some("Add Click"));
-    }
-
-    #[test]
-    fn new_itm_matches_new_item() {
-        let catalog = ProgramCatalog::default();
-        let items = collect_commands(sources(&[], &catalog, false));
-        let shown = titles("new itm", &items);
-        assert_eq!(shown.first().map(String::as_str), Some("New Item"));
-    }
-
-    #[test]
-    fn typing_an_entity_name_ranks_it_first() {
         let catalog = game_catalog(&[]);
-        let items = collect_commands(sources(&[], &catalog, false));
-        let shown = titles("heal", &items);
-        assert_eq!(shown.first().map(String::as_str), Some("Health Flask"));
+        let items = collect_commands(sources(&macros, &catalog, false));
+        for (query, first) in [
+            ("clk", "Add Click"),
+            ("new itm", "New Item"),
+            ("heal", "Health Flask"),
+            ("add action", "Add Action"),
+            ("settings", "Open Settings"),
+        ] {
+            let shown = titles(query, &items);
+            assert_eq!(shown.first().map(String::as_str), Some(first), "{query:?}");
+        }
+        assert!(matches!(
+            items
+                .iter()
+                .find(|i| i.title == "Add Action")
+                .map(|i| &i.kind),
+            Some(CommandKind::OpenAddActionPicker)
+        ));
     }
 
     #[test]
@@ -909,30 +910,6 @@ mod tests {
         assert!(items
             .iter()
             .any(|i| matches!(i.kind, CommandKind::OpenDataEditor)));
-    }
-
-    #[test]
-    fn typing_add_action_opens_browse_picker_first() {
-        let macros = vec![Macro::new("demo", 0, vec![])];
-        let catalog = ProgramCatalog::default();
-        let items = collect_commands(sources(&macros, &catalog, false));
-        let shown = titles("add action", &items);
-        assert_eq!(shown.first().map(String::as_str), Some("Add Action"));
-        assert!(matches!(
-            items
-                .iter()
-                .find(|i| i.title == "Add Action")
-                .map(|i| &i.kind),
-            Some(CommandKind::OpenAddActionPicker)
-        ));
-    }
-
-    #[test]
-    fn typing_settings_ranks_open_settings() {
-        let catalog = ProgramCatalog::default();
-        let items = collect_commands(sources(&[], &catalog, false));
-        let shown = titles("settings", &items);
-        assert_eq!(shown.first().map(String::as_str), Some("Open Settings"));
     }
 
     #[test]
