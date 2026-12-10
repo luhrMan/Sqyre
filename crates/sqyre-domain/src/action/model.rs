@@ -23,6 +23,7 @@ use uuid::Uuid;
 /// The first literal for each variant is the canonical wire/UI string. Additional
 /// `| "alias"` literals are accepted by `try_parse` only. Parsing is case-insensitive
 /// after trim; an unknown value is `None` from `try_parse` and an error from serde.
+/// An enum with a default declares `#[derive(Default)]` and marks one variant `#[default]`.
 #[macro_export]
 macro_rules! string_enum {
     (
@@ -35,7 +36,7 @@ macro_rules! string_enum {
         }
     ) => {
         $(#[$enum_meta])*
-        #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+        #[derive(Debug, Clone, Copy, PartialEq, Eq)]
         $vis enum $Name {
             $(
                 $(#[$variant_meta])*
@@ -171,6 +172,7 @@ pub const DEFAULT_MATCH_SCALE_PERCENT: i32 = 100;
 
 crate::string_enum! {
     /// How condition clauses are combined.
+    #[derive(Default)]
     pub enum MatchMode {
         #[default]
         All = "all",
@@ -180,6 +182,7 @@ crate::string_enum! {
 
 crate::string_enum! {
     /// Wait either sleeps for [`ActionKind::Wait::time`] or blocks on a continue chord.
+    #[derive(Default)]
     pub enum WaitMode {
         #[default]
         Timed = "timed",
@@ -201,6 +204,7 @@ crate::string_enum! {
     ///
     /// Wait modes poll silently, then run the branch once. Repeat modes run the
     /// branch each iteration until the stop condition.
+    #[derive(Default)]
     pub enum RepeatMode {
         #[default]
         Once = "once",
@@ -213,6 +217,7 @@ crate::string_enum! {
 
 crate::string_enum! {
     /// Mouse button for click / navigate-select.
+    #[derive(Default)]
     pub enum MouseButton {
         #[default]
         Left = "left",
@@ -236,6 +241,7 @@ impl MouseButton {
 
 crate::string_enum! {
     /// Exit the enclosing loop, or skip to its next iteration.
+    #[derive(Default)]
     pub enum LoopJumpMode {
         #[default]
         Break = "break",
@@ -319,6 +325,7 @@ impl<'de> serde::Deserialize<'de> for PressState {
 
 crate::string_enum! {
     /// Overlay / mask geometry.
+    #[derive(Default)]
     pub enum MaskShape {
         #[default]
         Rectangle = "rectangle",
@@ -328,6 +335,7 @@ crate::string_enum! {
 
 crate::string_enum! {
     /// How detection hits are banded before left/right and top/bottom order.
+    #[derive(Default)]
     pub enum MatchGrouping {
         /// ±5px Y band, then horizontal order (historical default).
         #[default]
@@ -341,6 +349,7 @@ crate::string_enum! {
 
 crate::string_enum! {
     /// Primary key for Image Search item order (search + Items grid).
+    #[derive(Default)]
     pub enum ItemSortBy {
         /// Display name (direction from [`ItemSortThen`] name variants).
         #[default]
@@ -367,6 +376,7 @@ impl ItemSortBy {
 
 crate::string_enum! {
     /// Within-group / secondary order after [`ItemSortBy`].
+    #[derive(Default)]
     pub enum ItemSortThen {
         #[default]
         NameAsc = "name_asc",
@@ -401,6 +411,7 @@ impl MatchGrouping {
 
 crate::string_enum! {
     /// Press performed when a Navigate Select chord fires.
+    #[derive(Default)]
     pub enum NavPressMode {
         #[default]
         Click = "click",
@@ -423,6 +434,7 @@ impl NavPressMode {
 
 crate::string_enum! {
     /// Input device for a Navigate Select chord.
+    #[derive(Default)]
     pub enum NavSelectDevice {
         #[default]
         Mouse = "mouse",
@@ -1122,6 +1134,7 @@ impl VariableAssignment {
 
 crate::string_enum! {
     /// Catalog model (or free text) a [`PromptQuestion`] asks for at run time.
+    #[derive(Default)]
     pub enum PromptQuestionKind {
         #[default]
         Text = "text",

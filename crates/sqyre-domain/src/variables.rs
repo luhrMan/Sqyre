@@ -204,6 +204,7 @@ pub fn is_reserved_runtime_variable_name(name: &str) -> bool {
 
 crate::string_enum! {
     /// Declared value type of a user-defined macro variable.
+    #[derive(Default)]
     pub enum VariableType {
         #[default]
         Auto = "auto",
