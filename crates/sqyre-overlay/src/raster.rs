@@ -577,9 +577,8 @@ pub fn rasterize_opaque(paint: &ButtonPaint) -> Vec<u8> {
 /// Paint a premultiplied RGBA8 buffer (row-major, length `w*h*4`) for a
 /// 32-bit ARGB face.
 ///
-/// Unlike [`rasterize`], which treats `bg[3]` as a fill/no-fill switch for
-/// opaque windows, this honors translucency: fill and border are composited
-/// by rounded-rect coverage (anti-aliased edge) and ink lands source-over.
+/// Translucency is honored: fill and border are composited by rounded-rect
+/// coverage (anti-aliased edge) and ink lands source-over.
 /// Corners outside the edge stay alpha 0 — the painted alpha *is* the shape,
 /// so an ARGB face needs no XFixes Bounding (and cannot overflow past it).
 pub fn rasterize_argb(paint: &ButtonPaint) -> Vec<u8> {
