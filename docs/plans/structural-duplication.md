@@ -142,6 +142,28 @@ crate through `sqyre-ports`).
 - **Mouse buttons are parsed, never defaulted.** An unknown button name is an
   error where it is parsed; it never becomes a left click.
 
+**Outcome (done 2026-12-09, last commit `8065f2a0`).** Details that came up
+while doing A:
+
+- Releasing held inputs (failsafe, hard exit) uses the same key path. While
+  the portal session is not ready, held keys and buttons are kept for a
+  retry instead of being released through X11, where they were never
+  pressed.
+- The probe's `input.open` uses `linux_input()` and reports the key backend
+  (`xtest`, `sendinput`). Its `catch_unwind` is gone: `OsAutomation::new`
+  already catches rustautogui's init panics.
+- Until L, X11 still needs `setxkbmap`: rustautogui's init requires it, and
+  `OsAutomation` opens rustautogui for the mouse.
+
+**Still owed: live checks** (no X11 or Windows session in CI):
+
+- X11: a Key action with Page Up, Insert or a numpad key; an ordinary chord
+  such as Ctrl+C; right Ctrl recorded and played back as `rctrl`.
+- Windows: arrows, Insert, Delete, Home and End are not taken for numpad
+  keys; right Ctrl and right Alt arrive as right-hand keys; a game that reads
+  scan codes still sees keys.
+- Both: an aborted run (failsafe) releases a held key.
+
 ### B. One hook router
 
 `HookCtx::dispatch` (`sqyre-hotkeys/src/hooks.rs:103-215`) and
