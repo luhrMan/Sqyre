@@ -1,4 +1,4 @@
-//! OS `AutomationBackend`: native key codes, rustautogui + arboard on desktop,
+//! OS `AutomationBackend`: native key codes and native mouse and text input, arboard on desktop,
 //! accessibility gestures on Android.
 
 #[cfg(target_os = "android")]

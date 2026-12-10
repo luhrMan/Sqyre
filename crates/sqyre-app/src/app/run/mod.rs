@@ -497,7 +497,7 @@ mod native_run {
                 let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                     #[cfg(target_os = "android")]
                     let _shots = screenshot_guard(&macro_, &macros);
-                    let mut automation = os_automation().map_err(|e| format!("automation: {e}"))?;
+                    let mut automation = os_automation();
                     let capturer_arc = shared_capturer().map_err(|e| format!("capture: {e}"))?;
                     let mut capturer = SharedRunCapturer(capturer_arc);
                     let resolver = CatalogResolver((&catalog).into());

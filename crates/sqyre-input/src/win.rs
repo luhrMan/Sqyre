@@ -1,6 +1,6 @@
 //! Windows `AutomationBackend`: keys by `SendInput` with the VK table, the
-//! cursor by `SetCursorPos` over the virtual desktop, and rustautogui (lite) for
-//! clicks, scrolls and text.
+//! cursor by `SetCursorPos` over the virtual desktop, and `SendInput` mouse and
+//! Unicode events for clicks, scrolls and text.
 //!
 //! `SendInput` / `WH_KEYBOARD_LL` cannot reach a higher-integrity process
 //! (UIPI). Sqyre must run at the same elevation as the target app.
@@ -8,69 +8,87 @@
 use crate::desktop::{self, Leftover};
 use crate::held::{release_held_into, HeldReleaseSink};
 use arboard::Clipboard;
-use rustautogui::{MouseClick, RustAutoGui};
 use sqyre_domain::{Key, MouseButton};
 use sqyre_ports::{AutomationBackend, AutomationError, MoveOptions};
 use std::collections::HashSet;
 use std::time::Duration;
 
-/// Open rustautogui without letting its init abort the process: on Linux it
-/// panics on `XOpenDisplay` failure (including "Maximum number of clients
-/// reached") instead of returning `Err`.
-fn open_rustautogui() -> Result<RustAutoGui, AutomationError> {
-    match std::panic::catch_unwind(|| RustAutoGui::new(false)) {
-        Ok(Ok(gui)) => Ok(gui),
-        Ok(Err(e)) => Err(AutomationError::Message(format!("rustautogui: {e}"))),
-        Err(_) => Err(AutomationError::Message(
-            "rustautogui panicked during init (X11 unavailable, max clients, or missing tools)"
-                .into(),
-        )),
-    }
-}
-
-fn rustautogui_button(button: MouseButton) -> MouseClick {
-    match button {
-        MouseButton::Left => MouseClick::LEFT,
-        MouseButton::Right => MouseClick::RIGHT,
-        MouseButton::Middle => MouseClick::MIDDLE,
-    }
-}
-
-/// Press or release `button` through rustautogui and track it.
-fn gui_click(
-    gui: &mut RustAutoGui,
-    button: MouseButton,
-    down: bool,
+/// Send `inputs` in one `SendInput` call; `what` names them in the error.
+fn send_inputs(
+    inputs: &[windows::Win32::UI::Input::KeyboardAndMouse::INPUT],
+    what: &str,
 ) -> Result<(), AutomationError> {
-    let btn = rustautogui_button(button);
-    if down {
-        gui.click_down(btn)
-            .map_err(|e| AutomationError::Message(format!("click down: {e}")))?;
+    use windows::Win32::UI::Input::KeyboardAndMouse::{SendInput, INPUT};
+    // SAFETY: `inputs` is a live slice of fully initialized INPUT values.
+    let sent = unsafe { SendInput(inputs, std::mem::size_of::<INPUT>() as i32) };
+    if sent as usize == inputs.len() {
+        Ok(())
     } else {
-        gui.click_up(btn)
-            .map_err(|e| AutomationError::Message(format!("click up: {e}")))?;
-    }
-    desktop::note_button(button, down);
-    Ok(())
-}
-
-/// Scroll about three notches through rustautogui.
-fn gui_scroll(gui: &mut RustAutoGui, up: bool) -> Result<(), AutomationError> {
-    if up {
-        gui.scroll_up(3)
-            .map_err(|e| AutomationError::Message(format!("scroll up: {e}")))
-    } else {
-        gui.scroll_down(3)
-            .map_err(|e| AutomationError::Message(format!("scroll down: {e}")))
+        Err(AutomationError::Message(format!(
+            "SendInput {what}: {}",
+            std::io::Error::last_os_error()
+        )))
     }
 }
 
-/// Type `ch` through rustautogui's keymap.
-fn gui_type_char(gui: &mut RustAutoGui, ch: char) -> Result<(), AutomationError> {
-    let mut buf = [0u8; 4];
-    let s = ch.encode_utf8(&mut buf);
-    gui.keyboard_input(s)
-        .map_err(|e| AutomationError::Message(format!("type {ch:?}: {e}")))
+/// One mouse event with `flags` and `data`, at the cursor.
+fn mouse_input(flags: u32, data: i32) -> windows::Win32::UI::Input::KeyboardAndMouse::INPUT {
+    use windows::Win32::UI::Input::KeyboardAndMouse::{
+        INPUT, INPUT_0, INPUT_MOUSE, MOUSEINPUT, MOUSE_EVENT_FLAGS,
+    };
+    INPUT {
+        r#type: INPUT_MOUSE,
+        Anonymous: INPUT_0 {
+            mi: MOUSEINPUT {
+                dx: 0,
+                dy: 0,
+                mouseData: data as u32,
+                dwFlags: MOUSE_EVENT_FLAGS(flags),
+                time: 0,
+                dwExtraInfo: 0,
+            },
+        },
+    }
+}
+
+/// Press or release `button` with `SendInput`.
+fn send_button(button: MouseButton, down: bool) -> Result<(), AutomationError> {
+    let flags = desktop::win_button_flags(button, down);
+    send_inputs(&[mouse_input(flags, 0)], &format!("button {button:?}"))
+}
+
+/// Turn the wheel one Scroll action's worth with `SendInput`.
+fn send_scroll(up: bool) -> Result<(), AutomationError> {
+    use windows::Win32::UI::Input::KeyboardAndMouse::MOUSEEVENTF_WHEEL;
+    let input = mouse_input(MOUSEEVENTF_WHEEL.0, desktop::win_wheel_data(up));
+    send_inputs(&[input], "wheel")
+}
+
+/// Type `ch` as Unicode with `SendInput`, whatever the keyboard layout.
+fn send_char(ch: char) -> Result<(), AutomationError> {
+    use windows::Win32::UI::Input::KeyboardAndMouse::{
+        INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYEVENTF_KEYUP, KEYEVENTF_UNICODE, VIRTUAL_KEY,
+    };
+    let inputs: Vec<INPUT> = desktop::win_unicode_events(ch)
+        .into_iter()
+        .map(|(unit, up)| INPUT {
+            r#type: INPUT_KEYBOARD,
+            Anonymous: INPUT_0 {
+                ki: KEYBDINPUT {
+                    wVk: VIRTUAL_KEY(0),
+                    wScan: unit,
+                    dwFlags: if up {
+                        KEYEVENTF_UNICODE | KEYEVENTF_KEYUP
+                    } else {
+                        KEYEVENTF_UNICODE
+                    },
+                    time: 0,
+                    dwExtraInfo: 0,
+                },
+            },
+        })
+        .collect();
+    send_inputs(&inputs, &format!("type {ch:?}"))
 }
 
 /// Press or release `key` with one `SendInput`: the VK table's code, its scan
@@ -78,7 +96,7 @@ fn gui_type_char(gui: &mut RustAutoGui, ch: char) -> Result<(), AutomationError>
 /// modifiers, arrows and the navigation block are not taken for numpad keys.
 fn send_key(key: Key, down: bool) -> Result<(), AutomationError> {
     use windows::Win32::UI::Input::KeyboardAndMouse::{
-        MapVirtualKeyW, SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYBD_EVENT_FLAGS,
+        MapVirtualKeyW, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYBD_EVENT_FLAGS,
         KEYEVENTF_EXTENDEDKEY, KEYEVENTF_KEYUP, MAPVK_VK_TO_VSC, VIRTUAL_KEY,
     };
     let vk = sqyre_domain::windows_vk(key);
@@ -103,28 +121,16 @@ fn send_key(key: Key, down: bool) -> Result<(), AutomationError> {
             },
         },
     };
-    // SAFETY: one stack-local INPUT.
-    let sent = unsafe { SendInput(&[input], std::mem::size_of::<INPUT>() as i32) };
-    if sent == 1 {
-        Ok(())
-    } else {
-        Err(AutomationError::Message(format!(
-            "SendInput {key}: {}",
-            std::io::Error::last_os_error()
-        )))
-    }
+    send_inputs(&[input], &key.to_string())
 }
 
-/// Release what is still held: keys by `SendInput`, buttons by rustautogui.
+/// Release what is still held, by `SendInput`.
 pub(crate) fn release_held(keys: HashSet<Key>, buttons: HashSet<MouseButton>) -> Leftover {
-    let mut sink = NativeHeldSink { gui: None };
+    let mut sink = NativeHeldSink;
     release_held_into(keys, buttons, Some(&mut sink as &mut dyn HeldReleaseSink))
 }
 
-struct NativeHeldSink {
-    /// Opened on the first button release.
-    gui: Option<RustAutoGui>,
-}
+struct NativeHeldSink;
 
 impl HeldReleaseSink for NativeHeldSink {
     fn key_up(&mut self, key: Key) -> Result<(), AutomationError> {
@@ -132,12 +138,7 @@ impl HeldReleaseSink for NativeHeldSink {
     }
 
     fn button_up(&mut self, button: MouseButton) -> Result<(), AutomationError> {
-        let gui = match self.gui.as_mut() {
-            Some(gui) => gui,
-            None => self.gui.insert(open_rustautogui()?),
-        };
-        gui.click_up(rustautogui_button(button))
-            .map_err(|e| AutomationError::Message(format!("click up: {e}")))
+        send_button(button, false)
     }
 }
 
@@ -536,16 +537,20 @@ fn move_mouse_windows(x: i32, y: i32, moving_time: f32) {
 }
 
 pub struct OsAutomation {
-    gui: RustAutoGui,
     clipboard: Option<Clipboard>,
 }
 
 impl OsAutomation {
-    pub fn new() -> Result<Self, AutomationError> {
-        Ok(Self {
-            gui: open_rustautogui()?,
+    pub fn new() -> Self {
+        Self {
             clipboard: Clipboard::new().ok(),
-        })
+        }
+    }
+}
+
+impl Default for OsAutomation {
+    fn default() -> Self {
+        Self::new()
     }
 }
 
@@ -567,11 +572,13 @@ impl AutomationBackend for OsAutomation {
     }
 
     fn click(&mut self, button: MouseButton, down: bool) -> Result<(), AutomationError> {
-        gui_click(&mut self.gui, button, down)
+        send_button(button, down)?;
+        desktop::note_button(button, down);
+        Ok(())
     }
 
     fn scroll(&mut self, up: bool) -> Result<(), AutomationError> {
-        gui_scroll(&mut self.gui, up)
+        send_scroll(up)
     }
 
     fn key_down(&mut self, key: Key) -> Result<(), AutomationError> {
@@ -583,7 +590,7 @@ impl AutomationBackend for OsAutomation {
     }
 
     fn type_char(&mut self, ch: char) -> Result<(), AutomationError> {
-        gui_type_char(&mut self.gui, ch)
+        send_char(ch)
     }
 
     fn write_clipboard(&mut self, s: &str) -> Result<(), AutomationError> {

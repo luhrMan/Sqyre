@@ -124,6 +124,47 @@ pub(crate) fn linux_smooth_move_plan(opts: MoveOptions, dx: i32, dy: i32) -> (f3
     (duration_secs, step_ms)
 }
 
+/// `SendInput` mouse flags (`MOUSEEVENTF_*`) for pressing or releasing `button`.
+#[cfg(any(test, target_os = "windows"))]
+pub(crate) fn win_button_flags(button: MouseButton, down: bool) -> u32 {
+    match (button, down) {
+        (MouseButton::Left, true) => 0x0002,
+        (MouseButton::Left, false) => 0x0004,
+        (MouseButton::Right, true) => 0x0008,
+        (MouseButton::Right, false) => 0x0010,
+        (MouseButton::Middle, true) => 0x0020,
+        (MouseButton::Middle, false) => 0x0040,
+    }
+}
+
+/// Notches one Scroll action turns the wheel.
+#[cfg(any(test, target_os = "windows"))]
+pub(crate) const SCROLL_NOTCHES: i32 = 3;
+
+/// `SendInput` wheel data for one Scroll action: [`SCROLL_NOTCHES`] notches
+/// of `WHEEL_DELTA` (120), positive away from the user.
+#[cfg(any(test, target_os = "windows"))]
+pub(crate) fn win_wheel_data(up: bool) -> i32 {
+    let delta = SCROLL_NOTCHES * 120;
+    if up {
+        delta
+    } else {
+        -delta
+    }
+}
+
+/// The `KEYEVENTF_UNICODE` events that type `ch`: each UTF-16 unit pressed,
+/// then each released, so a surrogate pair reaches the app as one character.
+/// `true` is a release.
+#[cfg(any(test, target_os = "windows"))]
+pub(crate) fn win_unicode_events(ch: char) -> Vec<(u16, bool)> {
+    let mut units = [0u16; 2];
+    let units = ch.encode_utf16(&mut units);
+    let downs = units.iter().map(|&u| (u, false));
+    let ups = units.iter().map(|&u| (u, true));
+    downs.chain(ups).collect()
+}
+
 /// Map a virtual-desktop pixel into SendInput's 0..65535 absolute range.
 ///
 /// `None` when the virtual desktop metrics are unusable (caller should fall back).
@@ -192,6 +233,26 @@ mod tests {
         };
         let (dur_capped, _) = linux_smooth_move_plan(slow, 3000, 0);
         assert!((dur_capped - 0.2).abs() < f32::EPSILON);
+    }
+
+    /// Windows clicks, scrolls and text are plain `SendInput` events: a
+    /// button's down and up flags, three wheel notches, and any character
+    /// as Unicode units (a surrogate pair pressed together).
+    #[test]
+    fn windows_mouse_and_text_events() {
+        assert_eq!(win_button_flags(MouseButton::Right, true), 0x0008);
+        assert_eq!(win_button_flags(MouseButton::Middle, false), 0x0040);
+        assert_eq!((win_wheel_data(true), win_wheel_data(false)), (360, -360));
+        assert_eq!(win_unicode_events('é'), [(0xe9, false), (0xe9, true)]);
+        assert_eq!(
+            win_unicode_events('😀'),
+            [
+                (0xd83d, false),
+                (0xde00, false),
+                (0xd83d, true),
+                (0xde00, true)
+            ]
+        );
     }
 
     #[test]

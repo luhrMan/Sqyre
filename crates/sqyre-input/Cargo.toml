@@ -24,7 +24,6 @@ arboard = { workspace = true }
 sqyre-android = { path = "../sqyre-android" }
 
 [target.'cfg(target_os = "windows")'.dependencies]
-rustautogui = { workspace = true }
 windows = { workspace = true, features = [
     "Win32_Foundation",
     "Win32_Graphics_Gdi",

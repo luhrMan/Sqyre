@@ -77,9 +77,9 @@ mod native {
     use sqyre_input::OsAutomation;
     use sqyre_ports::{AutomationBackend, AutomationError, MoveOptions};
 
-    pub(crate) fn os_automation() -> Result<OsAutomation, AutomationError> {
+    pub(crate) fn os_automation() -> OsAutomation {
         #[cfg(target_os = "linux")]
-        return Ok(OsAutomation::new(sqyre_capture::linux_input()));
+        return OsAutomation::new(sqyre_capture::linux_input());
         #[cfg(not(target_os = "linux"))]
         OsAutomation::new()
     }

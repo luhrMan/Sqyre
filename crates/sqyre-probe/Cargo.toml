@@ -29,9 +29,6 @@ web-time = { workspace = true }
 [target.'cfg(not(target_os = "android"))'.dependencies]
 sqyre-hotkeys = { path = "../sqyre-hotkeys", features = ["hooks"] }
 
-[target.'cfg(target_os = "windows")'.dependencies]
-sqyre-input = { path = "../sqyre-input" }
-
 [target.'cfg(target_os = "linux")'.dependencies]
 ashpd = { workspace = true, features = ["async-io", "screencast", "global_shortcuts"] }
 pollster = { workspace = true }
