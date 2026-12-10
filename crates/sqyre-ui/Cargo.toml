@@ -24,12 +24,17 @@ sqyre-domain = { path = "../sqyre-domain" }
 sqyre-hotkeys = { path = "../sqyre-hotkeys" }
 sqyre-persist = { path = "../sqyre-persist" }
 sqyre-ports = { path = "../sqyre-ports" }
+egui_kittest = { workspace = true, optional = true }
 sqyre-serialize = { path = "../sqyre-serialize" }
 sqyre-validate = { path = "../sqyre-validate" }
+
+[features]
+# egui / kittest helpers for other crates' tests; enable from [dev-dependencies] only.
+test-support = ["dep:egui_kittest"]
 
 [dev-dependencies]
 sqyre-persist = { path = "../sqyre-persist", features = ["test-support"] }
 sqyre-ports = { path = "../sqyre-ports", features = ["test-support"] }
 sqyre-domain = { path = "../sqyre-domain", features = ["test-support"] }
-egui_kittest = { version = "0.36" }
+egui_kittest = { workspace = true }
 tempfile = { workspace = true }

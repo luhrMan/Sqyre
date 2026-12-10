@@ -1,15 +1,16 @@
-//! Shared egui / egui_kittest helpers for unit tests.
+//! egui / egui_kittest helpers for tests, here and in other crates (through
+//! the `test-support` feature, enabled from `[dev-dependencies]` only).
 
 use egui;
 
 /// `w`×`h` screen rect at the origin.
-pub(crate) fn screen(w: f32, h: f32) -> egui::Rect {
+pub fn screen(w: f32, h: f32) -> egui::Rect {
     egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(w, h))
 }
 
 /// One frame's input over `screen`; add `events` / `time` with struct update
 /// (`RawInput { events, ..input(screen) }`).
-pub(crate) fn input(screen: egui::Rect) -> egui::RawInput {
+pub fn input(screen: egui::Rect) -> egui::RawInput {
     egui::RawInput {
         screen_rect: Some(screen),
         ..Default::default()
@@ -17,7 +18,7 @@ pub(crate) fn input(screen: egui::Rect) -> egui::RawInput {
 }
 
 /// Run one frame and return what it painted; texture deltas are dropped.
-pub(crate) fn paint(
+pub fn paint(
     ctx: &egui::Context,
     input: egui::RawInput,
     add: impl FnMut(&mut egui::Ui),
@@ -29,7 +30,7 @@ pub(crate) fn paint(
 
 /// Stroked lines, rects and circles drawn in `color`, counting into nested
 /// `Shape::Vec`s.
-pub(crate) fn strokes(shapes: &[egui::epaint::ClippedShape], color: egui::Color32) -> usize {
+pub fn strokes(shapes: &[egui::epaint::ClippedShape], color: egui::Color32) -> usize {
     fn walk(shape: &egui::Shape, color: egui::Color32) -> usize {
         let stroked = |s: &egui::Stroke| s.color == color && s.width > 0.0;
         match shape {
@@ -44,7 +45,7 @@ pub(crate) fn strokes(shapes: &[egui::epaint::ClippedShape], color: egui::Color3
 }
 
 /// Kittest harness of `size` painting `app` over `state`.
-pub(crate) fn harness_ui<'a, S>(
+pub fn harness_ui<'a, S>(
     size: impl Into<egui::Vec2>,
     app: impl FnMut(&mut egui::Ui, &mut S) + 'a,
     state: S,
@@ -55,7 +56,7 @@ pub(crate) fn harness_ui<'a, S>(
 }
 
 /// Unmodified press + release of `key`.
-pub(crate) fn press_key<T: 'static>(harness: &mut egui_kittest::Harness<'_, T>, key: egui::Key) {
+pub fn press_key<T: 'static>(harness: &mut egui_kittest::Harness<'_, T>, key: egui::Key) {
     for pressed in [true, false] {
         harness.event(egui::Event::Key {
             key,
@@ -68,7 +69,7 @@ pub(crate) fn press_key<T: 'static>(harness: &mut egui_kittest::Harness<'_, T>, 
 }
 
 /// Primary/secondary click at `at` with a short settle so AccessKit nodes update.
-pub(crate) fn pointer_click<T: 'static>(
+pub fn pointer_click<T: 'static>(
     harness: &mut egui_kittest::Harness<'_, T>,
     at: egui::Pos2,
     button: egui::PointerButton,
@@ -89,7 +90,7 @@ pub(crate) fn pointer_click<T: 'static>(
 
 /// Painted text shapes whose text contains `needle`, each with its clip rect;
 /// nested `Shape::Vec` lists are searched too.
-pub(crate) fn texts_containing<'a>(
+pub fn texts_containing<'a>(
     shapes: &'a [egui::epaint::ClippedShape],
     needle: &str,
 ) -> Vec<(&'a egui::epaint::TextShape, egui::Rect)> {
@@ -115,17 +116,17 @@ pub(crate) fn texts_containing<'a>(
 }
 
 /// Some painted text contains `needle`.
-pub(crate) fn has_text(shapes: &[egui::epaint::ClippedShape], needle: &str) -> bool {
+pub fn has_text(shapes: &[egui::epaint::ClippedShape], needle: &str) -> bool {
     !texts_containing(shapes, needle).is_empty()
 }
 
 /// Painted text rect clipped to its clip rect.
-pub(crate) fn visible_text_rect(text: &egui::epaint::TextShape, clip: egui::Rect) -> egui::Rect {
+pub fn visible_text_rect(text: &egui::epaint::TextShape, clip: egui::Rect) -> egui::Rect {
     egui::Rect::from_min_size(text.pos, text.galley.size()).intersect(clip)
 }
 
 /// Text containing `needle` shows at least 8×8 px of itself inside `screen`.
-pub(crate) fn text_on_screen(
+pub fn text_on_screen(
     shapes: &[egui::epaint::ClippedShape],
     screen: egui::Rect,
     needle: &str,
@@ -139,7 +140,7 @@ pub(crate) fn text_on_screen(
 }
 
 /// Primary-button press (`pressed`) or release at `pos`, no modifiers.
-pub(crate) fn primary_button(pos: egui::Pos2, pressed: bool) -> egui::Event {
+pub fn primary_button(pos: egui::Pos2, pressed: bool) -> egui::Event {
     egui::Event::PointerButton {
         pos,
         button: egui::PointerButton::Primary,
@@ -149,7 +150,7 @@ pub(crate) fn primary_button(pos: egui::Pos2, pressed: bool) -> egui::Event {
 }
 
 /// Unmodified key-down for `key`.
-pub(crate) fn key_down(key: egui::Key) -> egui::Event {
+pub fn key_down(key: egui::Key) -> egui::Event {
     egui::Event::Key {
         key,
         physical_key: None,

@@ -92,11 +92,12 @@ sqyre-android = { path = "../sqyre-android" }
 winit = { version = "0.30", features = ["android-native-activity"] }
 
 [dev-dependencies]
+sqyre-ui = { path = "../sqyre-ui", features = ["test-support"] }
 sqyre-persist = { path = "../sqyre-persist", features = ["test-support"] }
 sqyre-ports = { path = "../sqyre-ports", features = ["test-support"] }
 sqyre-domain = { path = "../sqyre-domain", features = ["test-support"] }
 tempfile = { workspace = true }
-egui_kittest = { version = "0.36", features = ["wgpu", "snapshot", "eframe"] }
+egui_kittest = { workspace = true, features = ["wgpu", "snapshot", "eframe"] }
 image = { workspace = true }
 serde_json = { workspace = true }
 skrifa = "0.50"

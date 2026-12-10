@@ -375,13 +375,7 @@ mod tests {
             let mut out = ctx.run_ui(
                 egui::RawInput {
                     screen_rect: Some(screen),
-                    events: vec![egui::Event::Key {
-                        key: egui::Key::Escape,
-                        physical_key: None,
-                        pressed: true,
-                        repeat: false,
-                        modifiers: egui::Modifiers::NONE,
-                    }],
+                    events: vec![sqyre_ui::widgets::test_util::key_down(egui::Key::Escape)],
                     ..Default::default()
                 },
                 |ui| central(&mut app, ui),

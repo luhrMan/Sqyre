@@ -117,6 +117,7 @@ eframe = "0.36"
 egui = "0.36"
 egui-phosphor = { version = "0.14", default-features = false, features = ["regular", "fill"] }
 egui_ltreeview = "0.9"
+egui_kittest = "0.36"
 pulp = "0.22"
 rayon = "1.12"
 thiserror = "2"

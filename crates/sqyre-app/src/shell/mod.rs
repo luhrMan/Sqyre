@@ -303,6 +303,7 @@ pub fn show_panels(app: &mut crate::app::SqyreApp, ui: &mut egui::Ui) {
 mod tests {
     use super::*;
     use egui_kittest::kittest::Queryable;
+    use sqyre_ui::widgets::test_util::{harness_ui, key_down};
 
     const FIXTURE_WIN_W: f32 = 1000.0;
     const FIXTURE_WIN_H: f32 = 700.0;
@@ -356,9 +357,20 @@ mod tests {
     }
 
     fn fixture() -> egui_kittest::Harness<'static, ShellFixture> {
-        egui_kittest::Harness::builder()
-            .with_size(egui::vec2(FIXTURE_WIN_W, FIXTURE_WIN_H))
-            .build_ui_state(|ui, fixture| fixture.show(ui), ShellFixture::default())
+        harness_ui(
+            egui::vec2(FIXTURE_WIN_W, FIXTURE_WIN_H),
+            |ui, fixture: &mut ShellFixture| fixture.show(ui),
+            ShellFixture::default(),
+        )
+    }
+
+    /// The shell panels over a test app, at the fixture window size.
+    fn panels_harness() -> egui_kittest::Harness<'static, crate::app::SqyreApp> {
+        harness_ui(
+            egui::vec2(FIXTURE_WIN_W, FIXTURE_WIN_H),
+            |ui, app: &mut crate::app::SqyreApp| show_panels(app, ui),
+            crate::app::SqyreApp::for_tests(),
+        )
     }
 
     #[test]
@@ -412,12 +424,7 @@ mod tests {
     /// view was showing when the page was left.
     #[test]
     fn macros_tab_shows_the_macro_tree() {
-        let mut harness = egui_kittest::Harness::builder()
-            .with_size(egui::vec2(FIXTURE_WIN_W, FIXTURE_WIN_H))
-            .build_ui_state(
-                |ui, app: &mut crate::app::SqyreApp| show_panels(app, ui),
-                crate::app::SqyreApp::for_tests(),
-            );
+        let mut harness = panels_harness();
         harness.run();
         harness.get_by_label("Variables").click();
         harness.run();
@@ -525,16 +532,7 @@ mod tests {
                 egui::Pos2::ZERO,
                 egui::vec2(FIXTURE_WIN_W, FIXTURE_WIN_H),
             );
-            for events in [
-                vec![],
-                vec![egui::Event::Key {
-                    key: egui::Key::Escape,
-                    physical_key: None,
-                    pressed: true,
-                    repeat: false,
-                    modifiers: egui::Modifiers::NONE,
-                }],
-            ] {
+            for events in [vec![], vec![key_down(egui::Key::Escape)]] {
                 let mut out = ctx.run_ui(
                     egui::RawInput {
                         screen_rect: Some(screen),
@@ -584,12 +582,7 @@ mod tests {
     /// The macro page's left bottom bar switches its views.
     #[test]
     fn macro_view_tabs_switch_the_middle() {
-        let mut harness = egui_kittest::Harness::builder()
-            .with_size(egui::vec2(FIXTURE_WIN_W, FIXTURE_WIN_H))
-            .build_ui_state(
-                |ui, app: &mut crate::app::SqyreApp| show_panels(app, ui),
-                crate::app::SqyreApp::for_tests(),
-            );
+        let mut harness = panels_harness();
         harness.run();
         for (view, _, name) in MacroCenter::VIEW_TABS.iter().rev() {
             harness.get_by_label(name).click();
@@ -602,12 +595,7 @@ mod tests {
     /// right panel keeps the macro list.
     #[test]
     fn variables_view_fills_the_middle_beside_the_macro_list() {
-        let mut harness = egui_kittest::Harness::builder()
-            .with_size(egui::vec2(FIXTURE_WIN_W, FIXTURE_WIN_H))
-            .build_ui_state(
-                |ui, app: &mut crate::app::SqyreApp| show_panels(app, ui),
-                crate::app::SqyreApp::for_tests(),
-            );
+        let mut harness = panels_harness();
         harness.run();
         harness.get_by_label("Variables").click();
         harness.run();
@@ -644,9 +632,7 @@ mod tests {
     fn leaving_a_page_closes_its_popups() {
         let mut app = crate::app::SqyreApp::for_tests();
         navigate_to(&mut app, Page::Settings);
-        let mut harness = egui_kittest::Harness::builder()
-            .with_size(egui::vec2(FIXTURE_WIN_W, FIXTURE_WIN_H))
-            .build_ui_state(app_frame, app);
+        let mut harness = harness_ui(egui::vec2(FIXTURE_WIN_W, FIXTURE_WIN_H), app_frame, app);
         harness.run();
         harness
             .state_mut()

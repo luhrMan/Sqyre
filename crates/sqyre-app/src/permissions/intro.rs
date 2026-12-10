@@ -256,17 +256,13 @@ mod tests {
 
     #[test]
     fn continue_leaves_showing_state() {
-        use egui::{Key, Modifiers};
+        use egui::Key;
         let ctx = egui::Context::default();
         let mut intro = PermissionsIntro::new();
         let mut input = egui::RawInput::default();
-        input.events.push(egui::Event::Key {
-            key: Key::Enter,
-            physical_key: None,
-            pressed: true,
-            repeat: false,
-            modifiers: Modifiers::NONE,
-        });
+        input
+            .events
+            .push(sqyre_ui::widgets::test_util::key_down(Key::Enter));
         let mut confirmed = false;
         ctx.run_ui(input, |ui| confirmed = intro.show(ui.ctx()))
             .drop_without_applying_deltas();

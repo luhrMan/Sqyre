@@ -260,19 +260,18 @@ mod tests {
     fn choosing_an_app_stores_its_label() {
         use egui_kittest::kittest::Queryable;
 
-        let mut harness = egui_kittest::Harness::builder()
-            .with_size([420.0, 640.0])
-            .build_ui_state(
-                |ui, list: &mut AppList| {
-                    list.poll(ui.ctx());
-                    let _ = list.show(ui, "shot", Some(240.0));
-                },
-                AppList {
-                    apps: sample(),
-                    selected: String::new(),
-                    phase: Phase::Ready,
-                },
-            );
+        let mut harness = sqyre_ui::widgets::test_util::harness_ui(
+            [420.0, 640.0],
+            |ui, list: &mut AppList| {
+                list.poll(ui.ctx());
+                let _ = list.show(ui, "shot", Some(240.0));
+            },
+            AppList {
+                apps: sample(),
+                selected: String::new(),
+                phase: Phase::Ready,
+            },
+        );
         harness.run();
         harness.get_by_role(egui::accesskit::Role::ComboBox).click();
         harness.run();

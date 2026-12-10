@@ -104,6 +104,7 @@ mod tail_void_tests {
     use super::show;
     use crate::app::SqyreApp;
     use sqyre_domain::{root_loop, Action, ActionId, ActionKind, ScalarValue};
+    use sqyre_ui::widgets::test_util::primary_button;
 
     fn wait() -> Action {
         sqyre_domain::test_support::wait_action(1)
@@ -130,15 +131,6 @@ mod tail_void_tests {
 
     fn pointer_move(pos: egui::Pos2) -> egui::Event {
         egui::Event::PointerMoved(pos)
-    }
-
-    fn pointer_button(pos: egui::Pos2, pressed: bool) -> egui::Event {
-        egui::Event::PointerButton {
-            pos,
-            button: egui::PointerButton::Primary,
-            pressed,
-            modifiers: egui::Modifiers::NONE,
-        }
     }
 
     /// Rightmost drag handle whose center sits in `row` (the grip).
@@ -207,7 +199,7 @@ mod tail_void_tests {
                 &ctx,
                 &mut app,
                 t,
-                vec![pointer_move(grip), pointer_button(grip, true)],
+                vec![pointer_move(grip), primary_button(grip, true)],
             )
             .drop_without_applying_deltas();
             t += 0.05;
@@ -245,7 +237,7 @@ mod tail_void_tests {
                 &ctx,
                 &mut app,
                 t,
-                vec![pointer_move(void), pointer_button(void, false)],
+                vec![pointer_move(void), primary_button(void, false)],
             )
             .drop_without_applying_deltas();
 

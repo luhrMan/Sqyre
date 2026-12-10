@@ -20,8 +20,8 @@ mod popups;
 mod spinner;
 pub mod status_banner;
 pub mod tags;
-#[cfg(test)]
-pub(crate) mod test_util;
+#[cfg(any(test, feature = "test-support"))]
+pub mod test_util;
 mod text_edit;
 pub(crate) mod texture;
 
