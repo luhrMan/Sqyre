@@ -1,7 +1,7 @@
 //! Produced variable bindings (semantic output/value roles), independent of
 //! how they are rendered — see `sqyre_ui::model` for pill/tree chrome.
 
-use crate::{Action, ActionKind, CoordinateOutputs, NavOutputs};
+use crate::{Action, ActionKind, FieldKind, FieldRef, FieldSpec};
 
 /// Produced variable binding for tree/output chips.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -54,46 +54,6 @@ impl VariableBinding {
     }
 }
 
-impl CoordinateOutputs {
-    pub fn variable_bindings(&self) -> Vec<VariableBinding> {
-        let mut out = Vec::new();
-        if !self.output_x_variable.is_empty() {
-            out.push(VariableBinding {
-                name: self.output_x_variable.clone(),
-                role: BindingRole::OutputX,
-            });
-        }
-        if !self.output_y_variable.is_empty() {
-            out.push(VariableBinding {
-                name: self.output_y_variable.clone(),
-                role: BindingRole::OutputY,
-            });
-        }
-        out
-    }
-}
-
-impl NavOutputs {
-    pub fn variable_bindings(&self) -> Vec<VariableBinding> {
-        let mut out = Vec::new();
-        for (name, role) in [
-            (&self.output_ref, BindingRole::Ref),
-            (&self.output_atlas, BindingRole::Atlas),
-            (&self.output_row, BindingRole::Row),
-            (&self.output_col, BindingRole::Col),
-            (&self.output_collection, BindingRole::Collection),
-        ] {
-            if !name.is_empty() {
-                out.push(VariableBinding {
-                    name: name.clone(),
-                    role,
-                });
-            }
-        }
-        out
-    }
-}
-
 impl Action {
     pub fn variable_bindings(&self) -> Vec<VariableBinding> {
         self.kind.variable_bindings()
@@ -101,48 +61,29 @@ impl Action {
 }
 
 impl ActionKind {
+    /// Every named output field (rows included), in wire order.
     pub fn variable_bindings(&self) -> Vec<VariableBinding> {
-        match self {
-            Self::SetVariable { assignments } => assignments
-                .iter()
-                .filter(|a| !a.variable_name.is_empty())
-                .map(|a| VariableBinding {
-                    name: a.variable_name.clone(),
-                    role: BindingRole::Value,
-                })
-                .collect(),
-            Self::ImageSearch(d) => d.detection.coords.variable_bindings(),
-            Self::FindPixel(d) => d.detection.coords.variable_bindings(),
-            Self::Ocr(d) => {
-                let mut out = d.detection.coords.variable_bindings();
-                if !d.output_variable.is_empty() {
-                    out.push(VariableBinding {
-                        name: d.output_variable.clone(),
-                        role: BindingRole::Output,
-                    });
-                }
-                out
-            }
-            Self::ForEachRow { sources, .. } => sources
-                .iter()
-                .filter(|s| !s.output_var.is_empty())
-                .map(|s| VariableBinding {
-                    name: s.output_var.clone(),
-                    role: BindingRole::Output,
-                })
-                .collect(),
-            Self::ForEachCell { .. } => Vec::new(),
-            Self::Prompt { questions, .. } => questions
-                .iter()
-                .filter(|q| !q.variable_name.is_empty())
-                .map(|q| VariableBinding {
-                    name: q.variable_name.clone(),
-                    role: BindingRole::Output,
-                })
-                .collect(),
-            Self::NavigateSelect(data) => data.outputs.variable_bindings(),
-            _ => Vec::new(),
+        let mut out = Vec::new();
+        self.visit(|spec, value| push_outputs(spec, value, &mut out));
+        out
+    }
+}
+
+fn push_outputs(spec: &FieldSpec, value: FieldRef<'_>, out: &mut Vec<VariableBinding>) {
+    match (spec.kind, value) {
+        (FieldKind::Output(role), FieldRef::Text(name)) if !name.is_empty() => {
+            out.push(VariableBinding {
+                name: name.to_string(),
+                role,
+            })
         }
+        (FieldKind::Rows(_), FieldRef::Rows(rows)) => {
+            for i in 0..rows.len() {
+                rows.row(i)
+                    .visit(&mut |spec, value| push_outputs(spec, value, out));
+            }
+        }
+        _ => {}
     }
 }
 
@@ -187,40 +128,18 @@ mod tests {
     }
 
     #[test]
-    fn coordinate_outputs_binding_roles() {
-        assert!(CoordinateOutputs::default().variable_bindings().is_empty());
-        let out = CoordinateOutputs {
-            output_x_variable: "px".into(),
-            output_y_variable: "py".into(),
-        }
-        .variable_bindings();
-        assert_eq!(
-            out,
-            vec![
-                VariableBinding {
-                    name: "px".into(),
-                    role: BindingRole::OutputX
-                },
-                VariableBinding {
-                    name: "py".into(),
-                    role: BindingRole::OutputY
-                },
-            ]
-        );
-    }
-
-    #[test]
-    fn nav_outputs_bind_all_fields() {
-        assert!(NavOutputs::default().variable_bindings().is_empty());
-        let out = NavOutputs {
-            output_ref: "ref".into(),
-            output_atlas: "a".into(),
-            output_row: "r".into(),
-            output_col: "c".into(),
-            output_collection: "col".into(),
-        }
-        .variable_bindings();
-        let roles: Vec<BindingRole> = out.iter().map(|b| b.role).collect();
+    fn nav_outputs_bind_all_fields_in_wire_order() {
+        let nav = ActionKind::NavigateSelect(Box::new(NavigateSelectData {
+            outputs: NavOutputs {
+                output_ref: "ref".into(),
+                output_atlas: "a".into(),
+                output_row: "r".into(),
+                output_col: "c".into(),
+                output_collection: "col".into(),
+            },
+            ..Default::default()
+        }));
+        let roles: Vec<BindingRole> = nav.variable_bindings().iter().map(|b| b.role).collect();
         assert_eq!(
             roles,
             vec![

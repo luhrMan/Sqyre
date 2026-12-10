@@ -303,7 +303,11 @@ mod tests {
                 assert_eq!(data.outputs.output_collection, NAV_VAR_COLLECTION);
                 assert_eq!(data.chords.back, vec![crate::Key::Backspace]);
                 // Empty Default still binds nothing (blank helpers are opt-in).
-                assert!(NavOutputs::default().variable_bindings().is_empty());
+                let empty = ActionKind::NavigateSelect(Box::new(NavigateSelectData {
+                    outputs: NavOutputs::default(),
+                    ..Default::default()
+                }));
+                assert!(empty.variable_bindings().is_empty());
             }
             other => panic!("expected NavigateSelect, got {other:?}"),
         }
