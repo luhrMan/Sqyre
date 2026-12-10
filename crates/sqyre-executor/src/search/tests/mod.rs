@@ -9,6 +9,7 @@ use crate::test_support::{
 };
 use crate::{lines_for, SharedActionLog};
 use ::image::{Rgba, RgbaImage};
+use fixture::{image_search, search_data, SearchFixture};
 use sqyre_domain::{
     root_loop, Action, ActionId, ActionKind, ClickButton, CoordinateOutputs, CoordinateRef,
     LoopJumpMode, Macro, MatchGrouping, MatchOrder, PressState, RepeatMode, ScalarValue,
@@ -22,6 +23,7 @@ use std::path::PathBuf;
 
 mod cache;
 mod collection;
+mod fixture;
 mod hits;
 mod image;
 mod ocr;

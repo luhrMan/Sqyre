@@ -51,177 +51,108 @@ fn image_search_caches_blurred_templates() {
 
 #[test]
 fn nested_image_search_after_click_captures_fresh_screen() {
-    sqyre_vision::with_search_cache_test_lock(|| {
-        sqyre_vision::reset_search_cache_for_testing();
-        let dir = tempfile::tempdir().unwrap();
-        let parent_tmpl_path = dir.path().join("parent.png");
-        let nested_tmpl_path = dir.path().join("nested.png");
-        let parent_tmpl = patterned_rgba(10, 10, 11);
-        let nested_tmpl = patterned_rgba(8, 8, 33);
-        parent_tmpl.save(&parent_tmpl_path).unwrap();
-        nested_tmpl.save(&nested_tmpl_path).unwrap();
+    let parent_tmpl = patterned_rgba(10, 10, 11);
+    let nested_tmpl = patterned_rgba(8, 8, 33);
+    let mut parent_only = RgbaImage::from_pixel(50, 50, Rgba([30, 30, 30, 255]));
+    stamp_rgba(&mut parent_only, &parent_tmpl, 15, 18);
+    let mut nested_visible = parent_only.clone();
+    stamp_rgba(&mut nested_visible, &nested_tmpl, 25, 28);
 
-        let mut parent_only = RgbaImage::from_pixel(50, 50, Rgba([30, 30, 30, 255]));
-        stamp_rgba(&mut parent_only, &parent_tmpl, 15, 18);
-        let mut nested_visible = parent_only.clone();
-        stamp_rgba(&mut nested_visible, &nested_tmpl, 25, 28);
+    let run = SearchFixture::frames(vec![parent_only, nested_visible], None)
+        .item("Prog~Parent", &[&parent_tmpl], None)
+        .item("Prog~Nested", &[&nested_tmpl], None)
+        .close_matches(8)
+        .run(vec![parent_search(vec![
+            Action::new(ActionKind::Click {
+                button: ClickButton::Left,
+                state: PressState::Tap,
+            }),
+            nested_search(),
+        ])]);
 
-        let icons = icons_for(vec![
-            ("Prog~Parent", vec![parent_tmpl_path], None),
-            ("Prog~Nested", vec![nested_tmpl_path], None),
-        ]);
-        let mut backend = RecordingBackend::default();
-        let mut capturer = capturer_queue(vec![parent_only, nested_visible]);
-        let resolver = SEARCH_FIXED_AREA;
-        let close_matches = 8;
-        let mut macro_ = fast_macro_of(vec![Action::new(ActionKind::ImageSearch(Box::new(
-            sqyre_domain::ImageSearchData {
-                name: "parent".into(),
-                targets: vec!["Prog~Parent".into()],
-                search_area: CoordinateRef("Prog~Box".into()),
-                tolerance: 0.7,
-                detection: sqyre_domain::DetectionBranch {
-                    subactions: vec![
-                        Action::new(ActionKind::Click {
-                            button: ClickButton::Left,
-                            state: PressState::Tap,
-                        }),
-                        Action::new(ActionKind::ImageSearch(Box::new(
-                            sqyre_domain::ImageSearchData {
-                                name: "nested".into(),
-                                targets: vec!["Prog~Nested".into()],
-                                search_area: CoordinateRef("Prog~Box".into()),
-                                tolerance: 0.7,
-                                detection: sqyre_domain::DetectionBranch {
-                                    coords: coords_xy("nestedX", "nestedY"),
-                                    subactions: vec![wait_child(7)],
-                                    ..Default::default()
-                                },
-                                ..Default::default()
-                            },
-                        ))),
-                    ],
-                    ..Default::default()
-                },
-                ..Default::default()
-            },
-        )))]);
+    let fresh_captures = run
+        .capturer
+        .log
+        .iter()
+        .filter(|e| e.starts_with("rgb_fresh:"))
+        .count();
+    assert_eq!(
+        fresh_captures, 2,
+        "parent and post-click nested search should each capture fresh: {:?}",
+        run.capturer.log
+    );
+    assert!(
+        run.backend.has("sleep:7"),
+        "nested search should find on the updated screen: {:?}",
+        run.backend.log
+    );
+    assert!(run.var("nestedX").is_some());
+}
 
-        execute_macro_with(
-            &mut macro_,
-            ExecDeps::new(&mut backend)
-                .capturer(&mut capturer)
-                .resolver(&resolver)
-                .icons(&icons)
-                .close_matches_distance(close_matches),
-        )
-        .unwrap();
+/// "parent" search on `Prog~Parent` running `subactions` on a hit.
+fn parent_search(subactions: Vec<Action>) -> Action {
+    image_search(sqyre_domain::ImageSearchData {
+        name: "parent".into(),
+        detection: sqyre_domain::DetectionBranch {
+            subactions,
+            ..Default::default()
+        },
+        ..search_data(&["Prog~Parent"], 0.7)
+    })
+}
 
-        let fresh_captures = capturer
-            .log
-            .iter()
-            .filter(|e| e.starts_with("rgb_fresh:"))
-            .count();
-        assert_eq!(
-            fresh_captures, 2,
-            "parent and post-click nested search should each capture fresh: {:?}",
-            capturer.log
-        );
-        assert!(
-            backend.has("sleep:7"),
-            "nested search should find on the updated screen: {:?}",
-            backend.log
-        );
-        assert!(macro_.variables.get("nestedX").is_some());
-    });
+/// "nested" search on `Prog~Nested` writing nestedX/nestedY and waiting 7 ms on a hit.
+fn nested_search() -> Action {
+    image_search(sqyre_domain::ImageSearchData {
+        name: "nested".into(),
+        detection: sqyre_domain::DetectionBranch {
+            coords: coords_xy("nestedX", "nestedY"),
+            subactions: vec![wait_child(7)],
+            ..Default::default()
+        },
+        ..search_data(&["Prog~Nested"], 0.7)
+    })
 }
 
 #[test]
 fn nested_image_search_without_input_reuses_cache() {
-    sqyre_vision::with_search_cache_test_lock(|| {
-        sqyre_vision::reset_search_cache_for_testing();
-        let dir = tempfile::tempdir().unwrap();
-        let parent_tmpl_path = dir.path().join("parent.png");
-        let nested_tmpl_path = dir.path().join("nested.png");
-        let parent_tmpl = patterned_rgba(10, 10, 11);
-        let nested_tmpl = patterned_rgba(8, 8, 33);
-        parent_tmpl.save(&parent_tmpl_path).unwrap();
-        nested_tmpl.save(&nested_tmpl_path).unwrap();
+    let parent_tmpl = patterned_rgba(10, 10, 11);
+    let nested_tmpl = patterned_rgba(8, 8, 33);
+    // Both templates visible on one frame — nested must reuse the cache crop.
+    let mut both = RgbaImage::from_pixel(50, 50, Rgba([30, 30, 30, 255]));
+    stamp_rgba(&mut both, &parent_tmpl, 15, 18);
+    stamp_rgba(&mut both, &nested_tmpl, 25, 28);
 
-        // Both templates visible on one frame — nested must reuse the cache crop.
-        let mut both = RgbaImage::from_pixel(50, 50, Rgba([30, 30, 30, 255]));
-        stamp_rgba(&mut both, &parent_tmpl, 15, 18);
-        stamp_rgba(&mut both, &nested_tmpl, 25, 28);
+    // Same frame for every capture — nested must crop cache, not require a
+    // second queued buffer (portal would reuse the last PipeWire crop).
+    let run = SearchFixture::new(both)
+        .item("Prog~Parent", &[&parent_tmpl], None)
+        .item("Prog~Nested", &[&nested_tmpl], None)
+        .close_matches(8)
+        .run(vec![parent_search(vec![nested_search()])]);
 
-        let icons = icons_for(vec![
-            ("Prog~Parent", vec![parent_tmpl_path], None),
-            ("Prog~Nested", vec![nested_tmpl_path], None),
-        ]);
-        let mut backend = RecordingBackend::default();
-        // Same frame for every capture — nested must crop cache, not require a
-        // second queued buffer (portal would reuse the last PipeWire crop).
-        let mut capturer = capturer_next(both);
-        let resolver = SEARCH_FIXED_AREA;
-        let close_matches = 8;
-        let mut macro_ = fast_macro_of(vec![Action::new(ActionKind::ImageSearch(Box::new(
-            sqyre_domain::ImageSearchData {
-                name: "parent".into(),
-                targets: vec!["Prog~Parent".into()],
-                search_area: CoordinateRef("Prog~Box".into()),
-                tolerance: 0.7,
-                detection: sqyre_domain::DetectionBranch {
-                    subactions: vec![Action::new(ActionKind::ImageSearch(Box::new(
-                        sqyre_domain::ImageSearchData {
-                            name: "nested".into(),
-                            targets: vec!["Prog~Nested".into()],
-                            search_area: CoordinateRef("Prog~Box".into()),
-                            tolerance: 0.7,
-                            detection: sqyre_domain::DetectionBranch {
-                                coords: coords_xy("nestedX", "nestedY"),
-                                subactions: vec![wait_child(7)],
-                                ..Default::default()
-                            },
-                            ..Default::default()
-                        },
-                    )))],
-                    ..Default::default()
-                },
-                ..Default::default()
-            },
-        )))]);
-
-        execute_macro_with(
-            &mut macro_,
-            ExecDeps::new(&mut backend)
-                .capturer(&mut capturer)
-                .resolver(&resolver)
-                .icons(&icons)
-                .close_matches_distance(close_matches),
-        )
-        .unwrap();
-
-        let fresh_captures = capturer
-            .log
-            .iter()
-            .filter(|e| e.starts_with("rgb_fresh:"))
-            .count();
-        assert_eq!(
-            fresh_captures, 1,
-            "nested without input should crop cache, not wait fresh: {:?}",
-            capturer.log
-        );
-        assert!(
-            capturer.has_prefix("rect:"),
-            "nested should use non-fresh crop: {:?}",
-            capturer.log
-        );
-        assert!(
-            backend.has("sleep:7"),
-            "nested search should find on the shared cache frame: {:?}",
-            backend.log
-        );
-        assert!(macro_.variables.get("nestedX").is_some());
-    });
+    let fresh_captures = run
+        .capturer
+        .log
+        .iter()
+        .filter(|e| e.starts_with("rgb_fresh:"))
+        .count();
+    assert_eq!(
+        fresh_captures, 1,
+        "nested without input should crop cache, not wait fresh: {:?}",
+        run.capturer.log
+    );
+    assert!(
+        run.capturer.has_prefix("rect:"),
+        "nested should use non-fresh crop: {:?}",
+        run.capturer.log
+    );
+    assert!(
+        run.backend.has("sleep:7"),
+        "nested search should find on the shared cache frame: {:?}",
+        run.backend.log
+    );
+    assert!(run.var("nestedX").is_some());
 }
 
 #[test]

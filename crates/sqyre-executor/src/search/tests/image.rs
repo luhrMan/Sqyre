@@ -2,112 +2,73 @@ use super::*;
 
 #[test]
 fn image_search_expands_target_tags_at_runtime() {
-    sqyre_vision::with_search_cache_test_lock(|| {
-        sqyre_vision::reset_search_cache_for_testing();
-        let dir = tempfile::tempdir().unwrap();
-        let sword_path = dir.path().join("sword.png");
-        let potion_path = dir.path().join("potion.png");
-        let sword = patterned_rgba(10, 10, 40);
-        let potion = patterned_rgba(10, 10, 200);
-        sword.save(&sword_path).unwrap();
-        potion.save(&potion_path).unwrap();
-
-        let mut search = RgbaImage::from_pixel(50, 50, Rgba([20, 20, 20, 255]));
-        stamp_rgba(&mut search, &sword, 12, 14);
-
-        let icons = icons_for(vec![
-            (
-                "Game~Sword",
-                vec![sword_path],
-                Some(item_meta("Sword", 1, 1, 1, &["weapon"])),
-            ),
-            (
-                "Game~Potion",
-                vec![potion_path],
-                Some(item_meta("Potion", 20, 1, 1, &["heal"])),
-            ),
-        ]);
-        let mut backend = RecordingBackend::default();
-        let mut capturer = capturer_next(search);
-        let resolver = SEARCH_FIXED_AREA;
-        let close_matches = 8;
-        let logger = SharedActionLog::new();
-        let search_id = ActionId::new();
-        let mut macro_ = fast_macro_of(vec![Action {
-            id: search_id,
-            disabled: false,
-            else_enabled: None,
-            kind: ActionKind::ImageSearch(Box::new(sqyre_domain::ImageSearchData {
-                name: "by-tag".into(),
-                target_tags: vec!["+weapon".into()],
-                search_area: CoordinateRef("Prog~Box".into()),
-                tolerance: 0.7,
-                detection: sqyre_domain::DetectionBranch {
-                    subactions: vec![sqyre_domain::Action::new(ActionKind::timed_wait(
-                        ScalarValue::Int(3),
-                    ))],
-                    ..Default::default()
-                },
-                ..Default::default()
-            })),
-        }]);
-
-        execute_macro_with(
-            &mut macro_,
-            ExecDeps::new(&mut backend)
-                .capturer(&mut capturer)
-                .resolver(&resolver)
-                .icons(&icons)
-                .close_matches_distance(close_matches)
-                .logger(&logger),
+    let sword = patterned_rgba(10, 10, 40);
+    let potion = patterned_rgba(10, 10, 200);
+    let mut search = RgbaImage::from_pixel(50, 50, Rgba([20, 20, 20, 255]));
+    stamp_rgba(&mut search, &sword, 12, 14);
+    let run = SearchFixture::new(search)
+        .item(
+            "Game~Sword",
+            &[&sword],
+            Some(item_meta("Sword", 1, 1, 1, &["weapon"])),
         )
-        .unwrap();
+        .item(
+            "Game~Potion",
+            &[&potion],
+            Some(item_meta("Potion", 20, 1, 1, &["heal"])),
+        )
+        .close_matches(8)
+        .run(vec![image_search(sqyre_domain::ImageSearchData {
+            name: "by-tag".into(),
+            target_tags: vec!["+weapon".into()],
+            detection: detection_branch(Some(3), None, Default::default(), Default::default()),
+            ..search_data(&[], 0.7)
+        })]);
+    let (backend, macro_) = (&run.backend, &run.macro_);
+    assert!(
+        backend.has("sleep:3"),
+        "expected tag-expanded Sword match: {:?}",
+        backend.log
+    );
+    assert_eq!(
+        macro_.variables.get("ItemName").map(|v| v.as_display()),
+        Some("Sword".into())
+    );
 
-        assert!(
-            backend.has("sleep:3"),
-            "expected tag-expanded Sword match: {:?}",
-            backend.log
-        );
-        assert_eq!(
-            macro_.variables.get("ItemName").map(|v| v.as_display()),
-            Some("Sword".into())
-        );
-
-        // Structured find: one hit near the stamped template at (12,14),
-        // screen box = local box + origin (100,200).
-        let entries = logger.entries_for(search_id);
-        let (steps, finds) = entries
-            .iter()
-            .find_map(|e| match e {
-                crate::ActionLogEntry::ItemPipeline { steps, finds, .. } => Some((steps, finds)),
-                _ => None,
-            })
-            .expect("pipeline logged");
-        assert_eq!(finds.len(), 1, "expected one structured find: {finds:?}");
-        let f = &finds[0];
-        assert_eq!(f.label, "Find #1");
-        let (sl, st, sr, sb) = f.screen;
-        assert!(
-            (sl - 112).abs() <= 1 && (st - 214).abs() <= 1,
-            "screen box near stamp+origin: {f:?}"
-        );
-        assert_eq!(sr - sl, 10);
-        assert_eq!(sb - st, 10);
-        let sqyre_ports::FindContext::Step { step, rect } =
-            f.context.as_ref().expect("overlay context")
-        else {
-            unreachable!()
-        };
-        assert_eq!(
-            steps[*step].label, "Where found (all matches)",
-            "find context should point at the overlay step"
-        );
-        assert_eq!(
-            *rect,
-            (sl - 100, st - 200, sr - 100, sb - 200),
-            "context rect mirrors the screen box in capture-local space"
-        );
-    });
+    // Structured find: one hit near the stamped template at (12,14),
+    // screen box = local box + origin (100,200).
+    let entries = run.entries();
+    let (steps, finds) = entries
+        .iter()
+        .find_map(|e| match e {
+            crate::ActionLogEntry::ItemPipeline { steps, finds, .. } => Some((steps, finds)),
+            _ => None,
+        })
+        .expect("pipeline logged");
+    assert_eq!(finds.len(), 1, "expected one structured find: {finds:?}");
+    let f = &finds[0];
+    assert_eq!(f.label, "Find #1");
+    let (sl, st, sr, sb) = f.screen;
+    assert!(
+        (sl - 112).abs() <= 1 && (st - 214).abs() <= 1,
+        "screen box near stamp+origin: {f:?}"
+    );
+    assert_eq!(sr - sl, 10);
+    assert_eq!(sb - st, 10);
+    let sqyre_ports::FindContext::Step { step, rect } =
+        f.context.as_ref().expect("overlay context")
+    else {
+        unreachable!()
+    };
+    assert_eq!(
+        steps[*step].label, "Where found (all matches)",
+        "find context should point at the overlay step"
+    );
+    assert_eq!(
+        *rect,
+        (sl - 100, st - 200, sr - 100, sb - 200),
+        "context rect mirrors the screen box in capture-local space"
+    );
 }
 
 #[test]
@@ -127,97 +88,67 @@ fn set_coord_outputs_writes_variables() {
 
 #[test]
 fn image_search_no_find_runs_branch() {
-    sqyre_vision::with_search_cache_test_lock(|| {
-        sqyre_vision::reset_search_cache_for_testing();
-        let img = RgbaImage::from_pixel(8, 8, Rgba([10, 20, 30, 255]));
-        let dir = tempfile::tempdir().unwrap();
-        let tmpl_path = dir.path().join("tmpl.png");
-        // Distinct template that will not match the solid search image well at high threshold.
-        let mut tmpl = RgbaImage::new(4, 4);
-        for (i, p) in tmpl.pixels_mut().enumerate() {
-            *p = Rgba([(i as u8).wrapping_mul(37), 200, 50, 255]);
-        }
-        tmpl.save(&tmpl_path).unwrap();
-
-        let icons = icons_for(vec![(
+    let img = RgbaImage::from_pixel(8, 8, Rgba([10, 20, 30, 255]));
+    // Distinct template that will not match the solid search image well at high threshold.
+    let mut tmpl = RgbaImage::new(4, 4);
+    for (i, p) in tmpl.pixels_mut().enumerate() {
+        *p = Rgba([(i as u8).wrapping_mul(37), 200, 50, 255]);
+    }
+    let run = SearchFixture::new(img)
+        .item(
             "Prog~Item",
-            vec![tmpl_path],
+            &[&tmpl],
             Some(item_meta("Item", 99, 2, 2, &[])),
-        )]);
-        let mut backend = RecordingBackend::default();
-        let mut capturer = capturer_next(img);
-        let resolver = SEARCH_FIXED_AREA;
-        let logger = SharedActionLog::new();
-        let search_id = ActionId::new();
-        let mut macro_ = fast_macro_of(vec![Action {
-            id: search_id,
-            disabled: false,
-            else_enabled: None,
-            kind: ActionKind::ImageSearch(Box::new(sqyre_domain::ImageSearchData {
-                name: "find".into(),
-                targets: vec!["Prog~Item".into()],
-                search_area: CoordinateRef("Prog~Box".into()),
-                tolerance: 0.99,
-                detection: sqyre_domain::DetectionBranch {
-                    else_actions: vec![sqyre_domain::Action::new(ActionKind::timed_wait(
-                        ScalarValue::Int(13),
-                    ))],
-                    ..Default::default()
-                },
-                ..Default::default()
-            })),
-        }]);
-
-        execute_macro_with(
-            &mut macro_,
-            ExecDeps::new(&mut backend)
-                .capturer(&mut capturer)
-                .resolver(&resolver)
-                .icons(&icons)
-                .logger(&logger),
         )
-        .unwrap();
+        .run(vec![image_search(sqyre_domain::ImageSearchData {
+            detection: sqyre_domain::DetectionBranch {
+                else_actions: vec![sqyre_domain::Action::new(ActionKind::timed_wait(
+                    ScalarValue::Int(13),
+                ))],
+                ..Default::default()
+            },
+            ..search_data(&["Prog~Item"], 0.99)
+        })]);
 
-        assert!(backend.has("sleep:13"));
-        let lines = lines_for(&logger.entries_for(search_id));
-        assert!(
-            lines.iter().any(|l| l.contains("Image Search: searching")),
-            "expected search-area log before match: {lines:?}"
-        );
-        assert!(
-            lines.iter().any(|l| l.contains("matching")),
-            "expected per-target match log: {lines:?}"
-        );
-        assert!(
-            lines.iter().any(|l| l.contains("Total # found: 0")),
-            "{lines:?}"
-        );
-        let entries = logger.entries_for(search_id);
-        let image_labels: Vec<_> = entries
+    assert!(run.backend.has("sleep:13"));
+    let lines = run.lines();
+    assert!(
+        lines.iter().any(|l| l.contains("Image Search: searching")),
+        "expected search-area log before match: {lines:?}"
+    );
+    assert!(
+        lines.iter().any(|l| l.contains("matching")),
+        "expected per-target match log: {lines:?}"
+    );
+    assert!(
+        lines.iter().any(|l| l.contains("Total # found: 0")),
+        "{lines:?}"
+    );
+    let entries = run.entries();
+    let image_labels: Vec<_> = entries
+        .iter()
+        .filter_map(|e| match e {
+            crate::ActionLogEntry::Image(img) => Some(img.label.as_str()),
+            _ => None,
+        })
+        .collect();
+    assert!(
+        image_labels.iter().any(|l| l.contains("Capture")),
+        "expected capture image in logs: {image_labels:?}"
+    );
+    let item_titles: Vec<_> = entries
+        .iter()
+        .filter_map(|e| match e {
+            crate::ActionLogEntry::ItemPipeline { title, .. } => Some(title.as_str()),
+            _ => None,
+        })
+        .collect();
+    assert!(
+        item_titles
             .iter()
-            .filter_map(|e| match e {
-                crate::ActionLogEntry::Image(img) => Some(img.label.as_str()),
-                _ => None,
-            })
-            .collect();
-        assert!(
-            image_labels.iter().any(|l| l.contains("Capture")),
-            "expected capture image in logs: {image_labels:?}"
-        );
-        let item_titles: Vec<_> = entries
-            .iter()
-            .filter_map(|e| match e {
-                crate::ActionLogEntry::ItemPipeline { title, .. } => Some(title.as_str()),
-                _ => None,
-            })
-            .collect();
-        assert!(
-            item_titles
-                .iter()
-                .any(|t| t.contains("Prog~Item") || t.contains("Item")),
-            "expected item pipeline card in logs: {item_titles:?}"
-        );
-    });
+            .any(|t| t.contains("Prog~Item") || t.contains("Item")),
+        "expected item pipeline card in logs: {item_titles:?}"
+    );
 }
 
 #[test]
@@ -310,86 +241,56 @@ fn find_template_matches_sqdiff_normed_peak() {
 
 #[test]
 fn image_search_wait_until_found_retries_then_succeeds() {
-    sqyre_vision::with_search_cache_test_lock(|| {
-        sqyre_vision::reset_search_cache_for_testing();
-        let dir = tempfile::tempdir().unwrap();
-        let tmpl_path = dir.path().join("tmpl.png");
-        let tmpl = patterned_rgba(10, 10, 11);
-        tmpl.save(&tmpl_path).unwrap();
+    let tmpl = patterned_rgba(10, 10, 11);
+    let miss = RgbaImage::from_pixel(50, 50, Rgba([0, 255, 0, 255]));
+    let mut hit = RgbaImage::from_pixel(50, 50, Rgba([30, 30, 30, 255]));
+    stamp_rgba(&mut hit, &tmpl, 15, 18);
 
-        let miss = RgbaImage::from_pixel(50, 50, Rgba([0, 255, 0, 255]));
-        let mut hit = RgbaImage::from_pixel(50, 50, Rgba([30, 30, 30, 255]));
-        stamp_rgba(&mut hit, &tmpl, 15, 18);
-
-        let icons = icons_for(vec![("Prog~Item", vec![tmpl_path], None)]);
-        let mut backend = RecordingBackend::default();
-        let mut capturer = capturer_frames(vec![miss], Some(hit));
-        let resolver = SEARCH_FIXED_AREA;
-        let close_matches = 8;
-        let logger = SharedActionLog::new();
-        let search_id = ActionId::new();
-        let mut macro_ = fast_macro_of(vec![Action {
-            id: search_id,
-            disabled: false,
-            else_enabled: None,
-            kind: ActionKind::ImageSearch(Box::new(sqyre_domain::ImageSearchData {
-                name: "find".into(),
-                targets: vec!["Prog~Item".into()],
-                search_area: CoordinateRef("Prog~Box".into()),
-                tolerance: 0.7,
-                detection: sqyre_domain::DetectionBranch {
-                    wait: wait_until_found(5, 1),
-                    coords: coords_xy("foundX", "foundY"),
-                    subactions: vec![sqyre_domain::Action::new(ActionKind::timed_wait(
-                        ScalarValue::Int(3),
-                    ))],
-                    ..Default::default()
-                },
+    let run = SearchFixture::frames(vec![miss], Some(hit))
+        .item("Prog~Item", &[&tmpl], None)
+        .close_matches(8)
+        .run(vec![image_search(sqyre_domain::ImageSearchData {
+            detection: sqyre_domain::DetectionBranch {
+                wait: wait_until_found(5, 1),
+                coords: coords_xy("foundX", "foundY"),
+                subactions: vec![sqyre_domain::Action::new(ActionKind::timed_wait(
+                    ScalarValue::Int(3),
+                ))],
                 ..Default::default()
-            })),
-        }]);
+            },
+            ..search_data(&["Prog~Item"], 0.7)
+        })]);
 
-        execute_macro_with(
-            &mut macro_,
-            ExecDeps::new(&mut backend)
-                .capturer(&mut capturer)
-                .resolver(&resolver)
-                .icons(&icons)
-                .close_matches_distance(close_matches)
-                .logger(&logger),
-        )
-        .unwrap();
+    let lines = run.lines();
+    assert!(
+        lines
+            .iter()
+            .any(|l| l.contains("waiting up to") && l.contains("until found")),
+        "shared shell must log wait intent once when until-found arms: {lines:?}"
+    );
 
-        let lines = lines_for(&logger.entries_for(search_id));
-        assert!(
-            lines
-                .iter()
-                .any(|l| l.contains("waiting up to") && l.contains("until found")),
-            "shared shell must log wait intent once when until-found arms: {lines:?}"
-        );
-
-        assert!(
-            capturer.log.len() >= 2,
-            "expected miss then hit capture: {:?}",
-            capturer.log
-        );
-        assert!(
-            capturer
-                .log
-                .iter()
-                .filter(|e| e.starts_with("rgb_fresh:"))
-                .count()
-                >= 2,
-            "image search should fresh-capture on first attempt and on wait retry: {:?}",
-            capturer.log
-        );
-        assert!(
-            backend.has("sleep:3"),
-            "expected child on find: {:?}",
-            backend.log
-        );
-        assert!(macro_.variables.get("foundX").is_some());
-    });
+    let capturer = &run.capturer;
+    assert!(
+        capturer.log.len() >= 2,
+        "expected miss then hit capture: {:?}",
+        capturer.log
+    );
+    assert!(
+        capturer
+            .log
+            .iter()
+            .filter(|e| e.starts_with("rgb_fresh:"))
+            .count()
+            >= 2,
+        "image search should fresh-capture on first attempt and on wait retry: {:?}",
+        capturer.log
+    );
+    assert!(
+        run.backend.has("sleep:3"),
+        "expected child on find: {:?}",
+        run.backend.log
+    );
+    assert!(run.var("foundX").is_some());
 }
 
 #[test]
@@ -397,26 +298,14 @@ fn image_search_wait_until_found_stops_when_flag_set() {
     use std::sync::atomic::{AtomicBool, Ordering};
     use std::sync::Arc;
 
-    sqyre_vision::with_search_cache_test_lock(|| {
-        sqyre_vision::reset_search_cache_for_testing();
-        let dir = tempfile::tempdir().unwrap();
-        let tmpl_path = dir.path().join("tmpl.png");
-        patterned_rgba(10, 10, 11).save(&tmpl_path).unwrap();
-        let miss = RgbaImage::from_pixel(50, 50, Rgba([0, 255, 0, 255]));
-
-        let icons = icons_for(vec![("Prog~Item", vec![tmpl_path], None)]);
-        let stop = Arc::new(AtomicBool::new(false));
-        let stop_for_backend = Arc::clone(&stop);
-
-        let mut backend = StopAfterSleeps::new(stop_for_backend, 1);
-        let mut capturer = capturer_next(miss);
-        let resolver = SEARCH_FIXED_AREA;
-        let mut macro_ = fast_macro_of(vec![Action::new(ActionKind::ImageSearch(Box::new(
-            sqyre_domain::ImageSearchData {
-                name: "find".into(),
-                targets: vec!["Prog~Item".into()],
-                search_area: CoordinateRef("Prog~Box".into()),
-                tolerance: 0.7,
+    let miss = RgbaImage::from_pixel(50, 50, Rgba([0, 255, 0, 255]));
+    let stop = Arc::new(AtomicBool::new(false));
+    let mut backend = StopAfterSleeps::new(Arc::clone(&stop), 1);
+    SearchFixture::new(miss)
+        .item("Prog~Item", &[&patterned_rgba(10, 10, 11)], None)
+        .run_on(
+            &mut backend,
+            vec![image_search(sqyre_domain::ImageSearchData {
                 detection: sqyre_domain::DetectionBranch {
                     wait: wait_until_found(30, 50),
                     subactions: vec![sqyre_domain::Action::new(ActionKind::timed_wait(
@@ -424,547 +313,309 @@ fn image_search_wait_until_found_stops_when_flag_set() {
                     ))],
                     ..Default::default()
                 },
-                ..Default::default()
-            },
-        )))]);
-
-        execute_macro_with(
-            &mut macro_,
-            ExecDeps::new(&mut backend)
-                .capturer(&mut capturer)
-                .resolver(&resolver)
-                .icons(&icons)
-                .stop_flag(stop.as_ref()),
-        )
-        .unwrap();
-
-        assert!(stop.load(Ordering::SeqCst));
-        assert!(backend.sleeps >= 1);
-        assert!(
-            !backend.inner.has("sleep:3"),
-            "stop should abort before running find children: {:?}",
-            backend.inner.log
+                ..search_data(&["Prog~Item"], 0.7)
+            })],
+            Some(stop.as_ref()),
         );
-    });
+
+    assert!(stop.load(Ordering::SeqCst));
+    assert!(backend.sleeps >= 1);
+    assert!(
+        !backend.inner.has("sleep:3"),
+        "stop should abort before running find children: {:?}",
+        backend.inner.log
+    );
 }
 
 #[test]
 fn image_search_wait_until_found_runs_final_search_on_timeout() {
-    sqyre_vision::with_search_cache_test_lock(|| {
-        sqyre_vision::reset_search_cache_for_testing();
-        let dir = tempfile::tempdir().unwrap();
-        let tmpl_path = dir.path().join("tmpl.png");
-        let tmpl = patterned_rgba(10, 10, 33);
-        tmpl.save(&tmpl_path).unwrap();
+    let tmpl = patterned_rgba(10, 10, 33);
+    let miss = RgbaImage::from_pixel(50, 50, Rgba([0, 255, 0, 255]));
+    let mut hit = RgbaImage::from_pixel(50, 50, Rgba([30, 30, 30, 255]));
+    stamp_rgba(&mut hit, &tmpl, 15, 18);
 
-        let miss = RgbaImage::from_pixel(50, 50, Rgba([0, 255, 0, 255]));
-        let mut hit = RgbaImage::from_pixel(50, 50, Rgba([30, 30, 30, 255]));
-        stamp_rgba(&mut hit, &tmpl, 15, 18);
+    let run = SearchFixture::frames(
+        vec![miss.clone(), miss.clone(), miss.clone(), miss, hit],
+        None,
+    )
+    .item("Prog~Item", &[&tmpl], None)
+    .close_matches(8)
+    .run(vec![image_search(sqyre_domain::ImageSearchData {
+        detection: sqyre_domain::DetectionBranch {
+            wait: wait_until_found(0.15, 30),
+            coords: coords_xy("foundX", "foundY"),
+            subactions: vec![sqyre_domain::Action::new(ActionKind::timed_wait(
+                ScalarValue::Int(3),
+            ))],
+            ..Default::default()
+        },
+        ..search_data(&["Prog~Item"], 0.7)
+    })]);
 
-        let icons = icons_for(vec![("Prog~Item", vec![tmpl_path], None)]);
-        let mut backend = RecordingBackend::default();
-        let mut capturer = capturer_frames(
-            vec![miss.clone(), miss.clone(), miss.clone(), miss, hit],
-            None,
-        );
-        let resolver = SEARCH_FIXED_AREA;
-        let close_matches = 8;
-        let search_id = ActionId::new();
-        let mut macro_ = fast_macro_of(vec![Action {
-            id: search_id,
-            disabled: false,
-            else_enabled: None,
-            kind: ActionKind::ImageSearch(Box::new(sqyre_domain::ImageSearchData {
-                name: "find".into(),
-                targets: vec!["Prog~Item".into()],
-                search_area: CoordinateRef("Prog~Box".into()),
-                tolerance: 0.7,
-                detection: sqyre_domain::DetectionBranch {
-                    wait: wait_until_found(0.15, 30),
-                    coords: coords_xy("foundX", "foundY"),
-                    subactions: vec![sqyre_domain::Action::new(ActionKind::timed_wait(
-                        ScalarValue::Int(3),
-                    ))],
-                    ..Default::default()
-                },
-                ..Default::default()
-            })),
-        }]);
-
-        execute_macro_with(
-            &mut macro_,
-            ExecDeps::new(&mut backend)
-                .capturer(&mut capturer)
-                .resolver(&resolver)
-                .icons(&icons)
-                .close_matches_distance(close_matches),
-        )
-        .unwrap();
-
-        let fresh_captures = capturer
-            .log
-            .iter()
-            .filter(|e| e.starts_with("rgb_fresh:"))
-            .count();
-        assert!(
-            fresh_captures >= 2,
-            "expected wait retries plus a final timeout search: {:?}",
-            capturer.log
-        );
-        assert!(
-            backend.has("sleep:3"),
-            "final search should find the template after wait timeout: {:?}",
-            backend.log
-        );
-        assert!(macro_.variables.get("foundX").is_some());
-    });
+    let fresh_captures = run
+        .capturer
+        .log
+        .iter()
+        .filter(|e| e.starts_with("rgb_fresh:"))
+        .count();
+    assert!(
+        fresh_captures >= 2,
+        "expected wait retries plus a final timeout search: {:?}",
+        run.capturer.log
+    );
+    assert!(
+        run.backend.has("sleep:3"),
+        "final search should find the template after wait timeout: {:?}",
+        run.backend.log
+    );
+    assert!(run.var("foundX").is_some());
 }
 
 #[test]
 fn image_search_repeat_while_found_then_stops() {
-    sqyre_vision::with_search_cache_test_lock(|| {
-        sqyre_vision::reset_search_cache_for_testing();
-        let dir = tempfile::tempdir().unwrap();
-        let tmpl_path = dir.path().join("tmpl.png");
-        let tmpl = patterned_rgba(10, 10, 22);
-        tmpl.save(&tmpl_path).unwrap();
+    let tmpl = patterned_rgba(10, 10, 22);
+    let mut hit = RgbaImage::from_pixel(50, 50, Rgba([10, 10, 10, 255]));
+    stamp_rgba(&mut hit, &tmpl, 12, 14);
+    let miss = RgbaImage::from_pixel(50, 50, Rgba([10, 10, 10, 255]));
 
-        let mut hit = RgbaImage::from_pixel(50, 50, Rgba([10, 10, 10, 255]));
-        stamp_rgba(&mut hit, &tmpl, 12, 14);
-        let miss = RgbaImage::from_pixel(50, 50, Rgba([10, 10, 10, 255]));
-
-        let icons = icons_for(vec![("Prog~Item", vec![tmpl_path], None)]);
-        let mut backend = RecordingBackend::default();
-        let mut capturer = capturer_frames(vec![hit], Some(miss));
-        let resolver = SEARCH_FIXED_AREA;
-        let close_matches = 8;
-        let mut macro_ = fast_macro_of(vec![Action::new(ActionKind::ImageSearch(Box::new(
-            sqyre_domain::ImageSearchData {
-                name: "loop".into(),
-                targets: vec!["Prog~Item".into()],
-                search_area: CoordinateRef("Prog~Box".into()),
-                tolerance: 0.7,
-                detection: sqyre_domain::DetectionBranch {
-                    wait: while_found(1, 5),
-                    subactions: vec![sqyre_domain::Action::new(ActionKind::timed_wait(
-                        ScalarValue::Int(9),
-                    ))],
-                    ..Default::default()
-                },
+    let run = SearchFixture::frames(vec![hit], Some(miss))
+        .item("Prog~Item", &[&tmpl], None)
+        .close_matches(8)
+        .run(vec![image_search(sqyre_domain::ImageSearchData {
+            name: "loop".into(),
+            detection: sqyre_domain::DetectionBranch {
+                wait: while_found(1, 5),
+                subactions: vec![sqyre_domain::Action::new(ActionKind::timed_wait(
+                    ScalarValue::Int(9),
+                ))],
                 ..Default::default()
             },
-        )))]);
+            ..search_data(&["Prog~Item"], 0.7)
+        })]);
 
-        execute_macro_with(
-            &mut macro_,
-            ExecDeps::new(&mut backend)
-                .capturer(&mut capturer)
-                .resolver(&resolver)
-                .icons(&icons)
-                .close_matches_distance(close_matches),
-        )
-        .unwrap();
-
-        let child_waits = backend
-            .log
-            .iter()
-            .filter(|e| e.as_str() == "sleep:9")
-            .count();
-        assert_eq!(
-            child_waits, 1,
-            "expected one child run then stop: {:?}",
-            backend.log
-        );
-    });
+    let child_waits = run
+        .backend
+        .log
+        .iter()
+        .filter(|e| e.as_str() == "sleep:9")
+        .count();
+    assert_eq!(
+        child_waits, 1,
+        "expected one child run then stop: {:?}",
+        run.backend.log
+    );
 }
 
 #[test]
 fn image_search_multi_variant_matches_either_template() {
-    sqyre_vision::with_search_cache_test_lock(|| {
-        sqyre_vision::reset_search_cache_for_testing();
-        let dir = tempfile::tempdir().unwrap();
-        let default_path = dir.path().join("Item.png");
-        let alt_path = dir.path().join("Item~Alt.png");
-        let first = patterned_rgba(10, 10, 1);
-        let second = patterned_rgba(10, 10, 90);
-        first.save(&default_path).unwrap();
-        second.save(&alt_path).unwrap();
+    let first = patterned_rgba(10, 10, 1);
+    let second = patterned_rgba(10, 10, 90);
 
-        // Screen contains only the named Alt variant.
-        let mut search = RgbaImage::from_pixel(50, 50, Rgba([40, 40, 40, 255]));
-        stamp_rgba(&mut search, &second, 15, 18);
+    // Screen contains only the named Alt variant.
+    let mut search = RgbaImage::from_pixel(50, 50, Rgba([40, 40, 40, 255]));
+    stamp_rgba(&mut search, &second, 15, 18);
 
-        let icons = icons_for(vec![(
+    let run = SearchFixture::new(search)
+        .item(
             "Prog~Item",
-            vec![default_path, alt_path],
+            &[&first],
             Some(item_meta("Item", 3, 1, 1, &[])),
-        )]);
-        let mut backend = RecordingBackend::default();
-        let mut capturer = capturer_next(search);
-        let resolver = SEARCH_FIXED_AREA;
-        let close_matches = 8;
-        let logger = SharedActionLog::new();
-        let search_id = ActionId::new();
-        let mut macro_ = fast_macro_of(vec![Action {
-            id: search_id,
-            disabled: false,
-            else_enabled: None,
-            kind: ActionKind::ImageSearch(Box::new(sqyre_domain::ImageSearchData {
-                name: "multi".into(),
-                targets: vec!["Prog~Item".into()],
-                search_area: CoordinateRef("Prog~Box".into()),
-                tolerance: 0.7,
-                detection: sqyre_domain::DetectionBranch {
-                    coords: coords_xy("foundX", "foundY"),
-                    subactions: vec![sqyre_domain::Action::new(ActionKind::timed_wait(
-                        ScalarValue::Int(2),
-                    ))],
-                    ..Default::default()
-                },
-                ..Default::default()
-            })),
-        }]);
-
-        execute_macro_with(
-            &mut macro_,
-            ExecDeps::new(&mut backend)
-                .capturer(&mut capturer)
-                .resolver(&resolver)
-                .icons(&icons)
-                .logger(&logger)
-                .close_matches_distance(close_matches),
         )
-        .unwrap();
+        .variant("Prog~Item", "Alt", &second)
+        .close_matches(8)
+        .run(vec![image_search(sqyre_domain::ImageSearchData {
+            name: "multi".into(),
+            detection: sqyre_domain::DetectionBranch {
+                coords: coords_xy("foundX", "foundY"),
+                subactions: vec![sqyre_domain::Action::new(ActionKind::timed_wait(
+                    ScalarValue::Int(2),
+                ))],
+                ..Default::default()
+            },
+            ..search_data(&["Prog~Item"], 0.7)
+        })]);
 
-        assert!(
-            backend.has("sleep:2"),
-            "expected match via Alt variant: {:?}",
-            backend.log
-        );
-        assert_eq!(
-            macro_.variables.get("StackMax").map(|v| v.as_display()),
-            Some("3".into())
-        );
-        assert_eq!(
-            macro_.variables.get("VariantName").map(|v| v.as_display()),
-            Some("Alt".into())
-        );
-        let lines = lines_for(&logger.entries_for(search_id));
-        assert!(
-            lines.iter().any(|l| l.contains("Prog~Item~Alt")),
-            "expected named variant in logs: {lines:?}"
-        );
-        assert!(
-            lines.iter().any(|l| l.contains("Total # found:")),
-            "{lines:?}"
-        );
-    });
+    assert!(
+        run.backend.has("sleep:2"),
+        "expected match via Alt variant: {:?}",
+        run.backend.log
+    );
+    assert_eq!(run.var("StackMax"), Some("3".into()));
+    assert_eq!(run.var("VariantName"), Some("Alt".into()));
+    let lines = run.lines();
+    assert!(
+        lines.iter().any(|l| l.contains("Prog~Item~Alt")),
+        "expected named variant in logs: {lines:?}"
+    );
+    assert!(
+        lines.iter().any(|l| l.contains("Total # found:")),
+        "{lines:?}"
+    );
 }
 
 #[test]
 fn image_search_uses_mask_path_when_present() {
-    sqyre_vision::with_search_cache_test_lock(|| {
-        sqyre_vision::reset_search_cache_for_testing();
-        let dir = tempfile::tempdir().unwrap();
-        let tmpl_path = dir.path().join("tmpl.png");
-        let mask_path = dir.path().join("mask.png");
+    let tmpl = patterned_rgba(10, 10, 7);
+    // Full-white mask (all pixels active) — exercises mask load/cache path.
+    let mask = RgbaImage::from_pixel(10, 10, Rgba([255, 255, 255, 255]));
+    let mut search = RgbaImage::from_pixel(50, 50, Rgba([20, 20, 20, 255]));
+    stamp_rgba(&mut search, &tmpl, 15, 18);
 
-        let tmpl = patterned_rgba(10, 10, 7);
-        tmpl.save(&tmpl_path).unwrap();
-
-        // Full-white mask (all pixels active) — exercises mask load/cache path.
-        let mask = RgbaImage::from_pixel(10, 10, Rgba([255, 255, 255, 255]));
-        mask.save(&mask_path).unwrap();
-
-        let mut search = RgbaImage::from_pixel(50, 50, Rgba([20, 20, 20, 255]));
-        stamp_rgba(&mut search, &tmpl, 15, 18);
-
-        let icons = MapIcons {
-            paths: HashMap::from([("Prog~Item".into(), vec![tmpl_path])]),
-            masks: HashMap::from([("Prog~Item".into(), mask_path)]),
-            meta: HashMap::new(),
-        };
-        let mut backend = RecordingBackend::default();
-        let mut capturer = capturer_next(search);
-        let resolver = SEARCH_FIXED_AREA;
-        let close_matches = 8;
-        let mut macro_ = fast_macro_of(vec![Action::new(ActionKind::ImageSearch(Box::new(
-            sqyre_domain::ImageSearchData {
-                name: "masked".into(),
-                targets: vec!["Prog~Item".into()],
-                search_area: CoordinateRef("Prog~Box".into()),
-                tolerance: 0.7,
-                detection: sqyre_domain::DetectionBranch {
-                    coords: coords_xy("foundX", "foundY"),
-                    subactions: vec![sqyre_domain::Action::new(ActionKind::timed_wait(
-                        ScalarValue::Int(5),
-                    ))],
-                    ..Default::default()
-                },
+    let run = SearchFixture::new(search)
+        .item("Prog~Item", &[&tmpl], None)
+        .mask("Prog~Item", &mask)
+        .close_matches(8)
+        .run(vec![image_search(sqyre_domain::ImageSearchData {
+            name: "masked".into(),
+            detection: sqyre_domain::DetectionBranch {
+                coords: coords_xy("foundX", "foundY"),
+                subactions: vec![sqyre_domain::Action::new(ActionKind::timed_wait(
+                    ScalarValue::Int(5),
+                ))],
                 ..Default::default()
             },
-        )))]);
+            ..search_data(&["Prog~Item"], 0.7)
+        })]);
 
-        execute_macro_with(
-            &mut macro_,
-            ExecDeps::new(&mut backend)
-                .capturer(&mut capturer)
-                .resolver(&resolver)
-                .icons(&icons)
-                .close_matches_distance(close_matches),
-        )
-        .unwrap();
-
-        assert!(
-            backend.has("sleep:5"),
-            "match with mask path should succeed: {:?}",
-            backend.log
-        );
-        assert!(macro_.variables.get("foundX").is_some());
-    });
+    assert!(
+        run.backend.has("sleep:5"),
+        "match with mask path should succeed: {:?}",
+        run.backend.log
+    );
+    assert!(run.var("foundX").is_some());
 }
 
 #[test]
 fn image_search_variant_early_exit_skips_later_variants_after_hit() {
-    sqyre_vision::with_search_cache_test_lock(|| {
-        sqyre_vision::reset_search_cache_for_testing();
-        let dir = tempfile::tempdir().unwrap();
-        let default_path = dir.path().join("Item.png");
-        let alt_path = dir.path().join("Item~Alt.png");
-        let default_tmpl = patterned_rgba(10, 10, 11);
-        let alt_tmpl = patterned_rgba(10, 10, 90);
-        default_tmpl.save(&default_path).unwrap();
-        alt_tmpl.save(&alt_path).unwrap();
+    let default_tmpl = patterned_rgba(10, 10, 11);
+    let alt_tmpl = patterned_rgba(10, 10, 90);
+    let mut search = RgbaImage::from_pixel(50, 50, Rgba([40, 40, 40, 255]));
+    stamp_rgba(&mut search, &default_tmpl, 15, 18);
 
-        let mut search = RgbaImage::from_pixel(50, 50, Rgba([40, 40, 40, 255]));
-        stamp_rgba(&mut search, &default_tmpl, 15, 18);
-
-        let icons = icons_for(vec![(
+    let run = SearchFixture::new(search)
+        .item(
             "Prog~Item",
-            vec![default_path, alt_path],
+            &[&default_tmpl],
             Some(item_meta("Item", 1, 1, 1, &[])),
-        )]);
-        let mut backend = RecordingBackend::default();
-        let mut capturer = capturer_next(search);
-        let logger = SharedActionLog::new();
-        let search_id = ActionId::new();
-        let mut macro_ = fast_macro_of(vec![Action {
-            id: search_id,
-            disabled: false,
-            else_enabled: None,
-            kind: ActionKind::ImageSearch(Box::new(sqyre_domain::ImageSearchData {
-                name: "multi".into(),
-                targets: vec!["Prog~Item".into()],
-                search_area: CoordinateRef("Prog~Box".into()),
-                tolerance: 0.7,
-                detection: sqyre_domain::DetectionBranch {
-                    coords: coords_xy("foundX", "foundY"),
-                    subactions: vec![wait_child(2)],
-                    ..Default::default()
-                },
-                ..Default::default()
-            })),
-        }]);
-        execute_macro_with(
-            &mut macro_,
-            ExecDeps::new(&mut backend)
-                .capturer(&mut capturer)
-                .resolver(&SEARCH_FIXED_AREA)
-                .icons(&icons)
-                .logger(&logger)
-                .close_matches_distance(8),
         )
-        .unwrap();
-        assert!(
-            backend.has("sleep:2"),
-            "Default variant should match: {:?}",
-            backend.log
-        );
-        let lines = lines_for(&logger.entries_for(search_id));
-        assert!(
-            lines
-                .iter()
-                .any(|l| l.contains("Prog~Item") && l.contains("match")),
-            "{lines:?}"
-        );
-        assert!(
-            lines.iter().all(|l| !l.contains("Prog~Item~Alt")),
-            "Alt must not run after Default hits: {lines:?}"
-        );
-    });
+        .variant("Prog~Item", "Alt", &alt_tmpl)
+        .close_matches(8)
+        .run(vec![multi_variant_search()]);
+    assert!(
+        run.backend.has("sleep:2"),
+        "Default variant should match: {:?}",
+        run.backend.log
+    );
+    let lines = run.lines();
+    assert!(
+        lines
+            .iter()
+            .any(|l| l.contains("Prog~Item") && l.contains("match")),
+        "{lines:?}"
+    );
+    assert!(
+        lines.iter().all(|l| !l.contains("Prog~Item~Alt")),
+        "Alt must not run after Default hits: {lines:?}"
+    );
 }
 
 #[test]
 fn image_search_variant_exit_early_disabled_tries_all_variants() {
-    sqyre_vision::with_search_cache_test_lock(|| {
-        sqyre_vision::reset_search_cache_for_testing();
-        let dir = tempfile::tempdir().unwrap();
-        let default_path = dir.path().join("Item.png");
-        let alt_path = dir.path().join("Item~Alt.png");
-        let default_tmpl = patterned_rgba(10, 10, 11);
-        let alt_tmpl = patterned_rgba(10, 10, 90);
-        default_tmpl.save(&default_path).unwrap();
-        alt_tmpl.save(&alt_path).unwrap();
+    let default_tmpl = patterned_rgba(10, 10, 11);
+    let alt_tmpl = patterned_rgba(10, 10, 90);
+    let mut search = RgbaImage::from_pixel(50, 50, Rgba([40, 40, 40, 255]));
+    stamp_rgba(&mut search, &default_tmpl, 15, 18);
 
-        let mut search = RgbaImage::from_pixel(50, 50, Rgba([40, 40, 40, 255]));
-        stamp_rgba(&mut search, &default_tmpl, 15, 18);
-
-        let icons = icons_for(vec![(
+    let run = SearchFixture::new(search)
+        .item(
             "Prog~Item",
-            vec![default_path, alt_path],
+            &[&default_tmpl],
             Some(item_meta("Item", 1, 1, 1, &[])),
-        )]);
-        let mut backend = RecordingBackend::default();
-        let mut capturer = capturer_next(search);
-        let logger = SharedActionLog::new();
-        let search_id = ActionId::new();
-        let mut macro_ = fast_macro_of(vec![Action {
-            id: search_id,
-            disabled: false,
-            else_enabled: None,
-            kind: ActionKind::ImageSearch(Box::new(sqyre_domain::ImageSearchData {
-                name: "multi".into(),
-                targets: vec!["Prog~Item".into()],
-                search_area: CoordinateRef("Prog~Box".into()),
-                tolerance: 0.7,
-                detection: sqyre_domain::DetectionBranch {
-                    coords: coords_xy("foundX", "foundY"),
-                    subactions: vec![wait_child(2)],
-                    ..Default::default()
-                },
-                ..Default::default()
-            })),
-        }]);
-        execute_macro_with(
-            &mut macro_,
-            ExecDeps::new(&mut backend)
-                .capturer(&mut capturer)
-                .resolver(&SEARCH_FIXED_AREA)
-                .icons(&icons)
-                .logger(&logger)
-                .close_matches_distance(8)
-                .variant_exit_early(false),
         )
-        .unwrap();
-        assert!(
-            backend.has("sleep:2"),
-            "Default variant should match: {:?}",
-            backend.log
-        );
-        let lines = lines_for(&logger.entries_for(search_id));
-        assert!(
-            lines
-                .iter()
-                .any(|l| l.contains("Prog~Item") && l.contains("match")),
-            "{lines:?}"
-        );
-        assert!(
-            lines
-                .iter()
-                .any(|l| l.contains("Prog~Item~Alt") && l.contains("matching")),
-            "Alt must still be tried when exit-early is off: {lines:?}"
-        );
-    });
+        .variant("Prog~Item", "Alt", &alt_tmpl)
+        .close_matches(8)
+        .variant_exit_early(false)
+        .run(vec![multi_variant_search()]);
+    assert!(
+        run.backend.has("sleep:2"),
+        "Default variant should match: {:?}",
+        run.backend.log
+    );
+    let lines = run.lines();
+    assert!(
+        lines
+            .iter()
+            .any(|l| l.contains("Prog~Item") && l.contains("match")),
+        "{lines:?}"
+    );
+    assert!(
+        lines
+            .iter()
+            .any(|l| l.contains("Prog~Item~Alt") && l.contains("matching")),
+        "Alt must still be tried when exit-early is off: {lines:?}"
+    );
+}
+
+/// "multi" search on `Prog~Item` that writes foundX/foundY and waits 2 ms on a hit.
+fn multi_variant_search() -> Action {
+    image_search(sqyre_domain::ImageSearchData {
+        name: "multi".into(),
+        detection: sqyre_domain::DetectionBranch {
+            coords: coords_xy("foundX", "foundY"),
+            subactions: vec![wait_child(2)],
+            ..Default::default()
+        },
+        ..search_data(&["Prog~Item"], 0.7)
+    })
 }
 
 #[test]
 fn image_search_plane_flip_horizontal_matches_mirrored_stamp() {
-    sqyre_vision::with_search_cache_test_lock(|| {
-        sqyre_vision::reset_search_cache_for_testing();
-        let dir = tempfile::tempdir().unwrap();
-        let tmpl_path = dir.path().join("arrow.png");
-        // Asymmetric so upright ≠ horizontal mirror.
-        let tmpl = patterned_rgba(12, 10, 77);
-        tmpl.save(&tmpl_path).unwrap();
+    // Asymmetric so upright ≠ horizontal mirror.
+    let tmpl = patterned_rgba(12, 10, 77);
+    let flipped = {
+        let mut img = RgbaImage::new(tmpl.width(), tmpl.height());
+        for (x, y, p) in tmpl.enumerate_pixels() {
+            img.put_pixel(tmpl.width() - 1 - x, y, *p);
+        }
+        img
+    };
+    let mut search = RgbaImage::from_pixel(60, 50, Rgba([18, 18, 18, 255]));
+    stamp_rgba(&mut search, &flipped, 20, 16);
 
-        let flipped = {
-            let mut img = RgbaImage::new(tmpl.width(), tmpl.height());
-            for (x, y, p) in tmpl.enumerate_pixels() {
-                img.put_pixel(tmpl.width() - 1 - x, y, *p);
-            }
-            img
-        };
-        let mut search = RgbaImage::from_pixel(60, 50, Rgba([18, 18, 18, 255]));
-        stamp_rgba(&mut search, &flipped, 20, 16);
-
-        let icons = icons_for(vec![(
-            "Prog~Arrow",
-            vec![tmpl_path],
-            Some(item_meta("Arrow", 1, 1, 1, &[])),
-        )]);
-        let resolver = SEARCH_FIXED_AREA;
-        let close_matches = 8;
-
-        // Upright template must miss the mirrored stamp.
-        let mut backend_miss = RecordingBackend::default();
-        let mut capturer_miss = capturer_next(search.clone());
-        let mut macro_miss = fast_macro_of(vec![Action {
-            id: ActionId::new(),
-            disabled: false,
-            else_enabled: None,
-            kind: ActionKind::ImageSearch(Box::new(sqyre_domain::ImageSearchData {
-                name: "no-flip".into(),
-                targets: vec!["Prog~Arrow".into()],
-                search_area: CoordinateRef("Prog~Box".into()),
-                tolerance: 0.85,
-                plane_flip: sqyre_domain::PlaneFlip::None,
+    let run_flip = |name: &str, plane_flip| {
+        SearchFixture::new(search.clone())
+            .item(
+                "Prog~Arrow",
+                &[&tmpl],
+                Some(item_meta("Arrow", 1, 1, 1, &[])),
+            )
+            .close_matches(8)
+            .run(vec![image_search(sqyre_domain::ImageSearchData {
+                name: name.into(),
+                plane_flip,
                 detection: sqyre_domain::DetectionBranch {
                     subactions: vec![wait_child(1)],
                     else_actions: vec![wait_child(9)],
                     ..Default::default()
                 },
-                ..Default::default()
-            })),
-        }]);
-        execute_macro_with(
-            &mut macro_miss,
-            ExecDeps::new(&mut backend_miss)
-                .capturer(&mut capturer_miss)
-                .resolver(&resolver)
-                .icons(&icons)
-                .close_matches_distance(close_matches),
-        )
-        .unwrap();
-        assert!(
-            backend_miss.has("sleep:9"),
-            "upright search should miss mirrored stamp: {:?}",
-            backend_miss.log
-        );
+                ..search_data(&["Prog~Arrow"], 0.85)
+            })])
+    };
 
-        // Flipped template should hit.
-        let mut backend_hit = RecordingBackend::default();
-        let mut capturer_hit = capturer_next(search);
-        let mut macro_hit = fast_macro_of(vec![Action {
-            id: ActionId::new(),
-            disabled: false,
-            else_enabled: None,
-            kind: ActionKind::ImageSearch(Box::new(sqyre_domain::ImageSearchData {
-                name: "flip-h".into(),
-                targets: vec!["Prog~Arrow".into()],
-                search_area: CoordinateRef("Prog~Box".into()),
-                tolerance: 0.85,
-                plane_flip: sqyre_domain::PlaneFlip::Horizontal,
-                detection: sqyre_domain::DetectionBranch {
-                    subactions: vec![wait_child(1)],
-                    else_actions: vec![wait_child(9)],
-                    ..Default::default()
-                },
-                ..Default::default()
-            })),
-        }]);
-        execute_macro_with(
-            &mut macro_hit,
-            ExecDeps::new(&mut backend_hit)
-                .capturer(&mut capturer_hit)
-                .resolver(&resolver)
-                .icons(&icons)
-                .close_matches_distance(close_matches),
-        )
-        .unwrap();
-        assert!(
-            backend_hit.has("sleep:1"),
-            "horizontal plane flip should match mirrored stamp: {:?}",
-            backend_hit.log
-        );
-    });
+    // Upright template must miss the mirrored stamp.
+    let miss = run_flip("no-flip", sqyre_domain::PlaneFlip::None);
+    assert!(
+        miss.backend.has("sleep:9"),
+        "upright search should miss mirrored stamp: {:?}",
+        miss.backend.log
+    );
+
+    // Flipped template should hit.
+    let hit = run_flip("flip-h", sqyre_domain::PlaneFlip::Horizontal);
+    assert!(
+        hit.backend.has("sleep:1"),
+        "horizontal plane flip should match mirrored stamp: {:?}",
+        hit.backend.log
+    );
 }
