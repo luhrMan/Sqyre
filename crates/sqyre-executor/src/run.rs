@@ -517,7 +517,7 @@ mod tests {
                 state: PressState::Down,
             }),
             Action::new(ActionKind::Click {
-                button: "left".into(),
+                button: MouseButton::Left,
                 state: PressState::Down,
             }),
         ]);
@@ -566,7 +566,7 @@ mod tests {
                 state: PressState::Down,
             }),
             Action::new(ActionKind::Click {
-                button: "left".into(),
+                button: MouseButton::Left,
                 state: PressState::Down,
             }),
         ]);
@@ -594,11 +594,11 @@ mod tests {
                 smooth_delay_ms: 1,
             }),
             Action::new(ActionKind::Click {
-                button: "left".into(),
+                button: MouseButton::Left,
                 state: PressState::Down,
             }),
             Action::new(ActionKind::Click {
-                button: "left".into(),
+                button: MouseButton::Left,
                 state: PressState::Up,
             }),
         ]);
@@ -647,7 +647,7 @@ mod tests {
                 smooth_delay_ms: 1,
             }),
             Action::new(ActionKind::Click {
-                button: "left".into(),
+                button: MouseButton::Left,
                 state: PressState::Tap,
             }),
         ]);
@@ -672,7 +672,7 @@ mod tests {
         let hits2 = std::sync::Arc::clone(&hits);
         fx.set_on_click(Some(move |x, y| hits2.lock().unwrap().push((x, y))));
         let mut macro_ = macro_of(vec![Action::new(ActionKind::Click {
-            button: "left".into(),
+            button: MouseButton::Left,
             state: PressState::Down,
         })]);
         execute_macro_with(&mut macro_, ExecDeps::new(&mut backend).click_fx(&fx)).unwrap();
@@ -684,7 +684,7 @@ mod tests {
         let mut backend = RecordingBackend::default();
         let mut macro_ = fast_macro_of(vec![
             Action::new(ActionKind::Click {
-                button: "left".into(),
+                button: MouseButton::Left,
                 state: PressState::Tap,
             }),
             Action::new(ActionKind::Key {
@@ -727,7 +727,7 @@ mod tests {
                 disabled: false,
                 else_enabled: None,
                 kind: ActionKind::Click {
-                    button: "left".into(),
+                    button: MouseButton::Left,
                     state: PressState::Down,
                 },
             },
@@ -776,7 +776,7 @@ mod tests {
             Action::new(ActionKind::Conditional {
                 condition: sqyre_domain::ConditionBlock {
                     name: "ok".into(),
-                    match_mode: "all".into(),
+                    match_mode: MatchMode::All,
                     clauses: vec![sqyre_domain::ConditionClause {
                         left: ScalarValue::String("{flag}".into()),
                         operator: ConditionOperator::Equals,
@@ -789,7 +789,7 @@ mod tests {
             Action::new(ActionKind::Conditional {
                 condition: sqyre_domain::ConditionBlock {
                     name: "no".into(),
-                    match_mode: "all".into(),
+                    match_mode: MatchMode::All,
                     clauses: vec![sqyre_domain::ConditionClause {
                         left: ScalarValue::String("{flag}".into()),
                         operator: ConditionOperator::Equals,
@@ -841,7 +841,7 @@ mod tests {
         let mut hidden = Action::new(ActionKind::Conditional {
             condition: sqyre_domain::ConditionBlock {
                 name: "no".into(),
-                match_mode: "all".into(),
+                match_mode: MatchMode::All,
                 clauses: vec![sqyre_domain::ConditionClause {
                     left: ScalarValue::String("{flag}".into()),
                     operator: ConditionOperator::Equals,
@@ -1090,7 +1090,7 @@ mod tests {
         macro_.mouse_delay = 5;
         macro_.keyboard_delay = 0;
         macro_.root = root_loop(vec![Action::new(ActionKind::Click {
-            button: "left".into(),
+            button: MouseButton::Left,
             state: PressState::Down,
         })]);
         execute_macro(&mut macro_, &mut backend).unwrap();

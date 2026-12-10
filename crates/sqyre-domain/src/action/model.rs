@@ -18,11 +18,11 @@ use crate::{CoordinateRef, ScalarValue};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-/// Declares a C-like string enum with `ALL`, `as_str`, `try_parse`, `parse`, `Display`, `From`, and serde.
+/// Declares a C-like string enum with `ALL`, `as_str`, `try_parse`, `Display`, and serde.
 ///
 /// The first literal for each variant is the canonical wire/UI string. Additional
-/// `| "alias"` literals are accepted by `parse` only. Parsing is case-insensitive
-/// after trim; unknown values map to [`Default`].
+/// `| "alias"` literals are accepted by `try_parse` only. Parsing is case-insensitive
+/// after trim; an unknown value is `None` from `try_parse` and an error from serde.
 #[macro_export]
 macro_rules! string_enum {
     (
@@ -59,26 +59,11 @@ macro_rules! string_enum {
                 }
             }
 
-            pub fn parse(s: &str) -> Self {
-                Self::try_parse(s).unwrap_or_default()
-            }
         }
 
         impl std::fmt::Display for $Name {
             fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
                 f.write_str(self.as_str())
-            }
-        }
-
-        impl From<&str> for $Name {
-            fn from(s: &str) -> Self {
-                Self::parse(s)
-            }
-        }
-
-        impl From<String> for $Name {
-            fn from(s: String) -> Self {
-                Self::parse(&s)
             }
         }
 
@@ -1737,35 +1722,38 @@ mod tests {
     }
 
     #[test]
-    fn string_enums_parse_aliases_and_defaults() {
+    fn string_enums_parse_aliases_and_reject_unknown() {
         assert!(MouseButton::try_parse("center").is_none());
         assert!(MouseButton::try_parse("CENTER").is_none());
         assert!(MouseButton::try_parse("").is_none());
-        assert_eq!(MouseButton::parse("nope"), MouseButton::Left);
+        assert!(MouseButton::try_parse("nope").is_none());
         assert!(NavSelectDevice::try_parse("").is_none());
         assert_eq!(
-            NavSelectDevice::parse("keyboard"),
-            NavSelectDevice::Keyboard
+            NavSelectDevice::try_parse("keyboard"),
+            Some(NavSelectDevice::Keyboard)
         );
-        assert_eq!(MatchMode::parse("any"), MatchMode::Any);
+        assert_eq!(MatchMode::try_parse("any"), Some(MatchMode::Any));
         assert_eq!(
-            RepeatMode::parse("repeatwhilefound"),
-            RepeatMode::RepeatWhileFound
-        );
-        assert_eq!(
-            RepeatMode::parse("waitwhilefound"),
-            RepeatMode::WaitWhileFound
+            RepeatMode::try_parse("repeatwhilefound"),
+            Some(RepeatMode::RepeatWhileFound)
         );
         assert_eq!(
-            RepeatMode::parse("repeatuntilfound"),
-            RepeatMode::RepeatUntilFound
+            RepeatMode::try_parse("waitwhilefound"),
+            Some(RepeatMode::WaitWhileFound)
         );
-        assert_eq!(MaskShape::parse("circle"), MaskShape::Circle);
+        assert_eq!(
+            RepeatMode::try_parse("repeatuntilfound"),
+            Some(RepeatMode::RepeatUntilFound)
+        );
+        assert_eq!(MaskShape::try_parse("circle"), Some(MaskShape::Circle));
         assert_eq!(format!("{}", MouseButton::Scroll), "scroll");
-        assert_eq!(MatchGrouping::parse("column"), MatchGrouping::Column);
-        assert_eq!(MatchGrouping::parse(""), MatchGrouping::Row);
-        assert_eq!(NavPressMode::parse("hold"), NavPressMode::Hold);
-        assert_eq!(NavPressMode::parse("CLICK"), NavPressMode::Click);
+        assert_eq!(
+            MatchGrouping::try_parse("column"),
+            Some(MatchGrouping::Column)
+        );
+        assert!(MatchGrouping::try_parse("").is_none());
+        assert_eq!(NavPressMode::try_parse("hold"), Some(NavPressMode::Hold));
+        assert_eq!(NavPressMode::try_parse("CLICK"), Some(NavPressMode::Click));
     }
 
     #[test]

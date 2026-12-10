@@ -97,7 +97,7 @@ mod tests {
         macro_.root = root_loop(vec![Action::new(ActionKind::While {
             condition: sqyre_domain::ConditionBlock {
                 name: "inc".into(),
-                match_mode: "all".into(),
+                match_mode: sqyre_domain::MatchMode::All,
                 clauses: vec![ConditionClause {
                     left: ScalarValue::String("{i}".into()),
                     operator: ConditionOperator::NotEquals,
@@ -345,7 +345,7 @@ mod tests {
         macro_.root = root_loop(vec![Action::new(ActionKind::While {
             condition: sqyre_domain::ConditionBlock {
                 name: "forever".into(),
-                match_mode: "all".into(),
+                match_mode: sqyre_domain::MatchMode::All,
                 clauses: vec![],
             },
             max_iterations: 100,
@@ -432,7 +432,7 @@ mod tests {
         let mut macro_ = macro_of(vec![Action::new(ActionKind::While {
             condition: sqyre_domain::ConditionBlock {
                 name: "forever".into(),
-                match_mode: "all".into(),
+                match_mode: sqyre_domain::MatchMode::All,
                 clauses: vec![],
             },
             max_iterations: 0,

@@ -24,7 +24,9 @@ pub(super) fn paint_loop_jump(ui: &mut egui::Ui, mode: &mut LoopJumpMode) {
             options::LOOP_JUMP_MODES,
             "break",
         );
-        *mode = LoopJumpMode::parse(&mode_s);
+        if let Some(parsed) = LoopJumpMode::try_parse(&mode_s) {
+            *mode = parsed;
+        }
     });
 }
 

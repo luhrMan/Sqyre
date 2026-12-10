@@ -421,7 +421,11 @@ pub(super) fn next_temp_point_name(used: &HashSet<String>) -> String {
 
 pub(super) fn click_action(button: RecordMouseButton, state: PressState) -> Action {
     Action::new(ActionKind::Click {
-        button: MouseButton::parse(button.as_str()),
+        button: match button {
+            RecordMouseButton::Left => MouseButton::Left,
+            RecordMouseButton::Right => MouseButton::Right,
+            RecordMouseButton::Middle => MouseButton::Middle,
+        },
         state,
     })
 }

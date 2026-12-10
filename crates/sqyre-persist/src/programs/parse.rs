@@ -241,7 +241,7 @@ pub(super) fn parse_mask(name: &str, v: &Value) -> ProgramMask {
         .get(Value::String("shape".into()))
         .and_then(|x| x.as_str())
     {
-        mask.shape = MaskShape::parse(s);
+        mask.shape = MaskShape::try_parse(s).unwrap_or_default();
     }
     mask.center_x = yaml_string_field(map.get(Value::String("centerx".into())), "50");
     mask.center_y = yaml_string_field(map.get(Value::String("centery".into())), "50");

@@ -750,7 +750,7 @@ mod tests {
             disabled: false,
             else_enabled: None,
             kind: ActionKind::Click {
-                button: "left".into(),
+                button: sqyre_domain::MouseButton::Left,
                 state: PressState::Down,
             },
         };
