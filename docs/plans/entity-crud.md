@@ -1,6 +1,6 @@
 # Plan: one pipeline for every entity change
 
-Status: in progress. Phases 0 and 1 are done (2026-12-09), Phase 2 on 2026-12-10. Scope: `sqyre-domain`,
+Status: in progress. Phases 0 and 1 are done (2026-12-09), Phases 2 and 3 on 2026-12-10. Scope: `sqyre-domain`,
 `sqyre-validate`, `sqyre-persist`, the Data Editor and macro list in
 `sqyre-ui`, and the macro editor in `sqyre-app`. Behavior: the general map
 [`docs/examples/ui/entities.md`](../examples/ui/entities.md).
@@ -228,6 +228,28 @@ already read the kind from the table.
     and the test covers it as soon as it is in the table.
 
 ## Phase 3 — The `Library` store
+
+Done 2026-12-10 (`069a2f4d`..`50a7627c`). How it came out:
+
+- `Library` also holds the macro entries that did not load (`broken`),
+  since their names are taken; `Database::broken` is the saved mirror, and
+  Settings' reload replaces the whole library. Writers not yet on `commit`
+  use `macros_mut` / `catalog_mut` / `broken_mut` / `parts_mut` until
+  Phase 7. Display-name order (`cmp_display_name`) moved to the domain and
+  the library keeps its macros in it.
+- Step 12 has no commit of its own: the `Entity` trait (with
+  `with_entity!` over the nine kinds) landed with `commit` in step 15,
+  since an unused internal trait does not build under the lint rules.
+- Step 13: `KindSpec::files` (`FileLayout`) drives every file move and
+  removal (`programs/files.rs`); icon variants have no layout because the
+  file is the variant, staged by `commit` (`library/staged.rs`).
+- Step 14: `KindSpec::fixed` (General, the Quick Access Hub, Original);
+  the item's-last-variant check is `PersistError::OnlyVariant` in
+  `commit`, and the UI keeps its own until step 22.
+- `RefHolder::preview` reports without changing (`delete_preview` went).
+- `ChangeReport` has `created`, `updated`, `changes`, `edits`, `fs_warn`.
+- The catalog's rename and delete split into a record change (what
+  `commit` applies) and its files (what follows after the swap).
 
 11. Add `Library { macros, catalog }` with private fields and read
     accessors. `Workspace` holds one `library` in place of its `macros` and
