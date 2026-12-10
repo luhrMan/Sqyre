@@ -27,6 +27,7 @@ One shared push-panel shell — top toolbar, collapsible left panel, middle, col
 - The right panel is the macro list; its collapse toggle shows / hides it. There is no "Macros" button in the central toolbar.
 - The left panel's bottom bar switches between four views of the selected macro: macro tree, Variables, AI Macro Builder, YAML Macro Builder. A builder's view tab opens it through the palette's command ([commands.md](commands.md)).
 - Variables fills the middle while the right panel keeps the macro list.
+- A macro in `db.yaml` that does not load (an unknown action type or key name, a malformed field) stays in the library as written and can't run; the macro list's load banner names it and says why. The rest of the library loads.
 - Add Action (toolbar `+`, Ctrl+A, palette) is a picker that takes over the right panel; Esc, ×, showing the macro list, or leaving the page closes it.
 
 ### Variables view

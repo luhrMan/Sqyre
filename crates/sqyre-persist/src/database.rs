@@ -15,10 +15,30 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+/// A `db.yaml` macro entry that does not decode. It stays in the library as
+/// written: saving writes it back unchanged, its name stays taken, and it
+/// cannot run until its YAML is fixed and applied.
+#[derive(Debug, Clone, PartialEq)]
+pub struct BrokenMacro {
+    /// The entry's raw YAML (the value under its `macros:` key).
+    pub yaml: Value,
+    /// Why it does not decode.
+    pub error: String,
+}
+
+impl BrokenMacro {
+    /// The raw YAML as text, for the YAML Builder.
+    pub fn yaml_text(&self) -> String {
+        serde_yaml::to_string(&self.yaml).unwrap_or_default()
+    }
+}
+
 /// In-memory view of `db.yaml`.
 #[derive(Debug, Clone, Default)]
 pub struct Database {
     pub macros: BTreeMap<String, Macro>,
+    /// Entries that do not decode, by name; never also in `macros`.
+    pub broken: BTreeMap<String, BrokenMacro>,
     /// Programs remain as raw YAML; use [`Self::program_catalog`] for lookups.
     pub programs: Value,
     /// Parsed catalog cache; invalidated when `programs` is replaced via known mutators.
@@ -50,8 +70,16 @@ impl Database {
     }
 
     /// Replace the macros map from an ordered list (keyed by macro name).
+    /// Broken entries stay; a macro takes the place of a broken one by name.
     pub fn replace_macros(&mut self, macros: impl IntoIterator<Item = Macro>) {
         self.macros = macros.into_iter().map(|m| (m.name.clone(), m)).collect();
+        self.broken
+            .retain(|name, _| !self.macros.contains_key(name));
+    }
+
+    /// Whether a macro or a broken entry holds `name`.
+    pub fn has_macro_name(&self, name: &str) -> bool {
+        self.macros.contains_key(name) || self.broken.contains_key(name)
     }
 
     pub fn load_from_path(path: impl AsRef<Path>) -> Result<Self> {
@@ -60,19 +88,7 @@ impl Database {
             return Ok(Self::default());
         }
         let text = fs::read_to_string(path)?;
-        Ok(Self::from_yaml_with_warnings(&text)?.0)
-    }
-
-    /// Load default `db.yaml`, returning any per-macro decode/validation warnings.
-    pub fn load_default_with_warnings() -> Result<(Self, Vec<String>)> {
-        {
-            let path = db_path();
-            if !path.exists() {
-                return Ok((Self::default(), Vec::new()));
-            }
-            let text = fs::read_to_string(path)?;
-            Self::from_yaml_with_warnings(&text)
-        }
+        Self::from_yaml(&text)
     }
 
     pub fn load_default() -> Result<Self> {
@@ -82,7 +98,7 @@ impl Database {
     /// Parse `db.yaml` bytes (UTF-8). Used by WASM import and tests.
     pub fn from_yaml_bytes(bytes: &[u8]) -> Result<Self> {
         let text = std::str::from_utf8(bytes).map_err(PersistError::Utf8)?;
-        Ok(Self::from_yaml_with_warnings(text)?.0)
+        Self::from_yaml(text)
     }
 
     /// Serialize to YAML bytes (UTF-8). Used by WASM export.
@@ -90,15 +106,10 @@ impl Database {
         Ok(self.to_yaml()?.into_bytes())
     }
 
+    /// Parse `db.yaml`. A macro entry that does not decode is kept in
+    /// [`Self::broken`], so one bad entry neither locks the user out of the
+    /// rest of the library nor is lost on the next save.
     pub fn from_yaml(text: &str) -> Result<Self> {
-        Ok(Self::from_yaml_with_warnings(text)?.0)
-    }
-
-    /// Load `db.yaml`, skipping individual macros that fail to decode so one
-    /// corrupt entry cannot lock the user out of the rest of the library.
-    ///
-    /// Returns `(database, warnings)` where warnings describe skipped macros.
-    pub fn from_yaml_with_warnings(text: &str) -> Result<(Self, Vec<String>)> {
         if text.len() > MAX_DB_YAML_BYTES {
             return Err(PersistError::Message(format!(
                 "db.yaml too large ({} bytes; max {MAX_DB_YAML_BYTES})",
@@ -113,7 +124,7 @@ impl Database {
             .ok_or_else(|| PersistError::InvalidShape("db.yaml root must be a mapping".into()))?;
 
         let mut macros = BTreeMap::new();
-        let mut warnings = Vec::new();
+        let mut broken = BTreeMap::new();
         if let Some(Value::Mapping(mm)) = mapping.get(Value::String("macros".into())) {
             if mm.len() > MAX_MACROS {
                 return Err(PersistError::Message(format!(
@@ -122,12 +133,13 @@ impl Database {
                 )));
             }
             for (k, v) in mm {
-                let key = match k.as_str() {
-                    Some(s) => s.to_string(),
-                    None => {
-                        warnings.push("skipped macro with non-string key".into());
-                        continue;
-                    }
+                // A non-string key names the entry by its YAML text.
+                let key = match k {
+                    Value::String(s) => s.clone(),
+                    other => serde_yaml::to_string(other)
+                        .unwrap_or_default()
+                        .trim()
+                        .to_string(),
                 };
                 match decode_macro_from_map(v) {
                     Ok(mut macro_) => {
@@ -139,7 +151,13 @@ impl Database {
                         macros.insert(key, macro_);
                     }
                     Err(e) => {
-                        warnings.push(format!("skipped macro \"{key}\": {e}"));
+                        broken.insert(
+                            key,
+                            BrokenMacro {
+                                yaml: v.clone(),
+                                error: e.to_string(),
+                            },
+                        );
                     }
                 }
             }
@@ -150,14 +168,12 @@ impl Database {
             .cloned()
             .unwrap_or(Value::Mapping(Mapping::new()));
 
-        Ok((
-            Self {
-                macros,
-                programs,
-                catalog_cache: RefCell::new(None),
-            },
-            warnings,
-        ))
+        Ok(Self {
+            macros,
+            broken,
+            programs,
+            catalog_cache: RefCell::new(None),
+        })
     }
 
     pub fn to_yaml(&self) -> Result<String> {
@@ -166,6 +182,9 @@ impl Database {
         for (key, macro_) in &self.macros {
             let encoded = encode_macro_to_map(macro_)?;
             mm.insert(Value::String(key.clone()), Value::Mapping(encoded));
+        }
+        for (key, entry) in &self.broken {
+            mm.insert(Value::String(key.clone()), entry.yaml.clone());
         }
         root.insert(Value::String("macros".into()), Value::Mapping(mm));
         root.insert(Value::String("programs".into()), self.programs.clone());

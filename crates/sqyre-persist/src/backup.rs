@@ -360,7 +360,7 @@ fn extract_backup_to_staging(zip_path: &Path, staging: &Path) -> Result<()> {
         ));
     }
     let db_text = fs::read_to_string(&db_file)?;
-    Database::from_yaml_with_warnings(&db_text)
+    Database::from_yaml(&db_text)
         .map_err(|e| BackupError::Message(format!("restored db.yaml is invalid: {e}")))?;
     sanitize_staged_settings(&staging.join(SETTINGS_FILE))?;
     Ok(())

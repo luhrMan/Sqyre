@@ -19,10 +19,11 @@ fn kind_keys(macro_: &Macro) -> Vec<&'static str> {
 }
 
 fn assert_roundtrip(yaml: &str) {
-    let (first, warnings) = Database::from_yaml_with_warnings(yaml).expect("decode fixture");
+    let first = Database::from_yaml(yaml).expect("decode fixture");
     assert!(
-        warnings.is_empty(),
-        "fixture should load without skipped macros: {warnings:?}"
+        first.broken.is_empty(),
+        "fixture should load without broken macros: {:?}",
+        first.broken
     );
     assert!(!first.macros.is_empty(), "fixture should contain macros");
 
@@ -94,14 +95,12 @@ fn vision_actions_roundtrip_validates() {
 }
 
 #[test]
-fn skipped_macro_fixture_warns_and_keeps_good() {
-    let (db, warnings) = Database::from_yaml_with_warnings(&fixture("skipped_macro.yaml"))
-        .expect("decode skipped-macro fixture");
+fn broken_macro_fixture_keeps_both_entries() {
+    let db =
+        Database::from_yaml(&fixture("broken_macro.yaml")).expect("decode broken-macro fixture");
     assert!(db.macros.contains_key("Keep"));
     assert!(!db.macros.contains_key("Broken"));
-    assert!(
-        warnings.iter().any(|w| w.contains("Broken")),
-        "expected skip warning for Broken, got {warnings:?}"
-    );
+    assert!(db.broken.contains_key("Broken"), "broken: {:?}", db.broken);
+    assert!(db.has_macro_name("Broken"));
     sqyre_validate::validate_macro(&db.macros["Keep"]).expect("validate Keep");
 }

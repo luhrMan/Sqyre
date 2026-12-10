@@ -24,13 +24,20 @@ pub fn merge_databases_prefer_imported(live: &Database, imported: &Database) -> 
     })?;
     let merged_cat = live_cat.merge_prefer_imported(&imported_cat);
 
+    // A name the archive holds, as a macro or a broken entry, takes the
+    // archive's entry.
     let mut macros = live.macros.clone();
-    for (name, macro_) in &imported.macros {
-        macros.insert(name.clone(), macro_.clone());
+    let mut broken = live.broken.clone();
+    for name in imported.macros.keys().chain(imported.broken.keys()) {
+        macros.remove(name);
+        broken.remove(name);
     }
+    macros.extend(imported.macros.clone());
+    broken.extend(imported.broken.clone());
 
     let mut out = Database {
         macros,
+        broken,
         programs: merge_programs_yaml(&live.programs, &imported.programs),
         catalog_cache: std::cell::RefCell::new(None),
     };
@@ -55,6 +62,7 @@ fn merge_programs_yaml(live: &Value, imported: &Value) -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::BrokenMacro;
     use sqyre_domain::{Macro, ScalarValue};
 
     fn db_with_macro(name: &str, delay: i32) -> Database {
@@ -75,6 +83,22 @@ mod tests {
         let merged = merge_databases_prefer_imported(&live, &imported).unwrap();
         assert_eq!(merged.macros["A"].global_delay, 99);
         assert!(merged.macros.contains_key("B"));
+    }
+
+    #[test]
+    fn broken_entries_merge_by_name_like_macros() {
+        let broken = || BrokenMacro {
+            yaml: Value::Null,
+            error: "bad".into(),
+        };
+        let mut live = db_with_macro("A", 10);
+        live.broken.insert("B".into(), broken());
+        let mut imported = db_with_macro("B", 99);
+        imported.broken.insert("A".into(), broken());
+
+        let merged = merge_databases_prefer_imported(&live, &imported).unwrap();
+        assert!(merged.broken.contains_key("A") && !merged.macros.contains_key("A"));
+        assert!(merged.macros.contains_key("B") && !merged.broken.contains_key("B"));
     }
 
     #[test]

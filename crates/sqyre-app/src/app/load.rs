@@ -151,18 +151,20 @@ impl SqyreApp {
         let mut add_action_picker = AddActionPicker::default();
         add_action_picker.load_from_settings(settings_ui.settings());
 
-        let (db, macros, catalog, load_error) = match Database::load_default_with_warnings() {
-            Ok((mut db, load_warnings)) => {
+        let (db, macros, catalog, load_error) = match Database::load_default() {
+            Ok(mut db) => {
                 let mut catalog = Arc::unwrap_or_clone(db.program_catalog().unwrap_or_default());
                 let mut macros: Vec<_> = db.macros.values().cloned().collect();
                 macros
                     .sort_by(|a, b| sqyre_ui::macro_page::meta::cmp_display_name(&a.name, &b.name));
                 prepare_catalog(&mut catalog, &mut db);
-                let load_error = if load_warnings.is_empty() {
-                    None
-                } else {
-                    Some(load_warnings.join("\n"))
-                };
+                let load_error = (!db.broken.is_empty()).then(|| {
+                    db.broken
+                        .iter()
+                        .map(|(name, b)| format!("macro \"{name}\" does not load: {}", b.error))
+                        .collect::<Vec<_>>()
+                        .join("\n")
+                });
                 (db, macros, catalog, load_error)
             }
             Err(e) => {

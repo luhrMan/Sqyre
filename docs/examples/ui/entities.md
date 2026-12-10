@@ -25,6 +25,7 @@ Anything Sqyre stores under a name is an entity. Every kind is created, renamed,
 - A name is unique within its kind and owner. Different kinds may share a name: a point and a search area can both be "Bag".
 - New takes the name typed in the form, or "New ‹Kind›" when it is blank, and adds a counter ("New Item 2") while that name is taken or reserved. A macro imported from a builder gets a counter the same way.
 - Renaming onto a reserved name is refused.
+- A macro that does not load keeps its name: it stays in `db.yaml` as written, and New, import and rename treat its name as taken ([app-shell.md](app-shell.md#macro-page)).
 
 ### Belonging
 
@@ -71,6 +72,9 @@ Anything Sqyre stores under a name is an entity. Every kind is created, renamed,
   `Test: crates/sqyre-validate/src/lib.rs::macro_names_may_not_take_the_hub_name`  
   `Test: crates/sqyre-ui/src/macro_page/meta.rs::rename_rejects_empty_and_duplicate`  
   `Test: crates/sqyre-app/src/app/edit/editor.rs::added_macros_skip_the_hub_name`
+- the one where db.yaml holds a macro that does not load, "b" → saving keeps it as written; a new macro "b" is saved as "b 2" and renaming onto "b" is refused  
+  `Test: crates/sqyre-persist/src/lib.rs::one_bad_macro_does_not_block_others`  
+  `Test: crates/sqyre-app/src/app/edit/editor.rs::broken_entry_names_are_taken`
 
 ### References
 

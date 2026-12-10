@@ -12,7 +12,7 @@ mod paths;
 mod programs;
 mod settings;
 
-pub use database::{ensure_db_file, Database};
+pub use database::{ensure_db_file, BrokenMacro, Database};
 pub use error::{PersistError, Result};
 pub use paths::{
     backup_dir_override, db_path, images_path, initialize_directories, screen_cap_path,
@@ -110,7 +110,7 @@ mod tests {
             Value::Mapping(Mapping::new()),
         );
         let text = serde_yaml::to_string(&Value::Mapping(root)).unwrap();
-        let err = Database::from_yaml_with_warnings(&text).unwrap_err();
+        let err = Database::from_yaml(&text).unwrap_err();
         assert!(
             err.to_string().contains("too many macros"),
             "expected macro count error, got {err}"
@@ -121,7 +121,7 @@ mod tests {
     fn rejects_oversized_db_yaml() {
         let mut huge = String::from("macros: {}\nprograms: {}\n#");
         huge.push_str(&"x".repeat(MAX_DB_YAML_BYTES));
-        let err = Database::from_yaml_with_warnings(&huge).unwrap_err();
+        let err = Database::from_yaml(&huge).unwrap_err();
         assert!(
             err.to_string().contains("too large"),
             "expected size error, got {err}"
@@ -133,7 +133,7 @@ mod tests {
         // Billion-laughs shape: serde_yaml would expand `*x` without bound, so
         // the event-level guard must reject it before `Value` materialization.
         let text = "macros:\n  a: &x [1, 2, 3]\n  b: *x\nprograms: {}\n";
-        let err = Database::from_yaml_with_warnings(text).unwrap_err();
+        let err = Database::from_yaml(text).unwrap_err();
         assert!(
             err.to_string().contains("aliases"),
             "expected alias rejection, got {err}"
@@ -161,7 +161,7 @@ mod tests {
         );
         root.insert(Value::String("programs".into()), v);
         let text = serde_yaml::to_string(&Value::Mapping(root)).unwrap();
-        let err = Database::from_yaml_with_warnings(&text).unwrap_err();
+        let err = Database::from_yaml(&text).unwrap_err();
         assert!(
             err.to_string().contains("nesting too deep"),
             "expected nesting error, got {err}"
@@ -188,13 +188,14 @@ macros:
     root: { type: not_a_real_action }
 programs: {}
 "#;
-        let (db, warnings) = Database::from_yaml_with_warnings(text).unwrap();
+        let db = Database::from_yaml(text).unwrap();
         assert!(db.macros.contains_key("Good"));
         assert!(!db.macros.contains_key("Bad"));
-        assert!(
-            warnings.iter().any(|w| w.contains("Bad")),
-            "warnings={warnings:?}"
-        );
+        assert!(db.broken["Bad"].error.contains("not_a_real_action"));
+        // Saving writes the broken entry back as it was.
+        let again = Database::from_yaml(&db.to_yaml().unwrap()).unwrap();
+        assert_eq!(again.broken, db.broken);
+        assert!(again.macros.contains_key("Good"));
     }
 
     #[test]

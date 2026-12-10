@@ -302,14 +302,8 @@ impl MacroEditor<'_> {
     /// Add `m` under a name no other macro uses, save, and select it.
     /// Returns the name it was saved under.
     pub(crate) fn add_macro(&mut self, op: &'static str, mut m: Macro) -> Result<String, OpError> {
-        let existing: Vec<String> = self
-            .workspace
-            .macros
-            .iter()
-            .map(|m| m.name.clone())
-            .collect();
         m.name = sqyre_validate::unique_name(&m.name, |n| {
-            sqyre_validate::is_reserved_macro_name(n) || existing.iter().any(|e| e == n)
+            sqyre_validate::is_reserved_macro_name(n) || self.workspace.macro_name_taken(n, None)
         });
         let name = m.name.clone();
         self.save_or_restore(op, |ws| {
@@ -465,12 +459,7 @@ fn check_macro_name(
     name: &str,
 ) -> Result<(), sqyre_validate::ValidateError> {
     sqyre_validate::validate_macro_name(name)?;
-    let taken = ws
-        .macros
-        .iter()
-        .enumerate()
-        .any(|(i, m)| i != idx && m.name == name);
-    if taken {
+    if ws.macro_name_taken(name, Some(idx)) {
         return Err(sqyre_validate::ValidateError::Message(format!(
             "a macro named {name:?} already exists"
         )));
@@ -777,6 +766,33 @@ mod tests {
             }
             assert_eq!(run_target(ed.workspace, "x"), "m");
             assert!(!ed.can_undo(), "a rejected apply leaves no undo step");
+        });
+    }
+
+    /// A broken entry's name is taken: a new macro takes the next free
+    /// name, and saving keeps the broken entry.
+    #[test]
+    fn broken_entry_names_are_taken() {
+        let dir = tempfile::tempdir().unwrap();
+        sqyre_persist::with_sqyre_dir_override(dir.path().to_path_buf(), || {
+            sqyre_persist::initialize_directories().unwrap();
+            let mut ws = workspace(vec![macro_with(Vec::new())]);
+            ws.db.broken.insert(
+                "b".into(),
+                sqyre_persist::BrokenMacro {
+                    yaml: serde_yaml::Value::Null,
+                    error: "bad".into(),
+                },
+            );
+            let mut tree = TreeState::default();
+            let mut ed = MacroEditor {
+                workspace: &mut ws,
+                tree: &mut tree,
+            };
+            assert!(ed.rename_selected_macro("b").is_err());
+            let saved = ed.add_macro("Create macro", Macro::new("b", 0, Vec::new()));
+            assert_eq!(saved.unwrap(), "b 2");
+            assert!(ed.workspace.db.broken.contains_key("b"));
         });
     }
 }
