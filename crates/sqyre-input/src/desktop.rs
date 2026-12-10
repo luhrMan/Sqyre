@@ -1,4 +1,5 @@
-//! Real `AutomationBackend` using rustautogui (lite) + arboard.
+//! Real `AutomationBackend`: native key codes (XTest or portal EIS on Linux,
+//! SendInput on Windows), rustautogui (lite) for the mouse and text, arboard.
 //!
 //! Tracks keys/buttons this process has pressed so hard exits (failsafe /
 //! `process::exit`) can still release them — executor cleanup never runs then.
@@ -10,9 +11,9 @@ use crate::held::{release_held_into, HeldInputs, HeldReleaseError, HeldReleaseSi
 use arboard::Clipboard;
 use rustautogui::{MouseClick, RustAutoGui};
 use sqyre_domain::{Key, MouseButton};
-#[cfg(target_os = "linux")]
-use sqyre_ports::PortalRemoteInput;
 use sqyre_ports::{AutomationBackend, AutomationError, MoveOptions};
+#[cfg(target_os = "linux")]
+use sqyre_ports::{LinuxInput, PortalRemoteInput};
 use std::collections::HashSet;
 #[cfg(target_os = "linux")]
 use std::sync::Arc;
@@ -22,20 +23,92 @@ use std::time::Duration;
 /// Keys/buttons currently held via [`OsAutomation::key_down`] / click-down.
 static HELD: LazyLock<Mutex<HeldInputs>> = LazyLock::new(|| Mutex::new(HeldInputs::default()));
 
+/// The input providers of the last [`OsAutomation`], for [`release_held_inputs`].
 #[cfg(target_os = "linux")]
-static PROCESS_PORTAL: Mutex<Option<Arc<dyn PortalRemoteInput>>> = Mutex::new(None);
+static PROCESS_INPUT: Mutex<Option<LinuxInput>> = Mutex::new(None);
 
 #[cfg(target_os = "linux")]
-fn install_process_portal(portal: Arc<dyn PortalRemoteInput>) {
-    *PROCESS_PORTAL.lock().unwrap_or_else(|e| e.into_inner()) = Some(portal);
+fn install_process_input(input: LinuxInput) {
+    *PROCESS_INPUT.lock().unwrap_or_else(|e| e.into_inner()) = Some(input);
 }
 
 #[cfg(target_os = "linux")]
-fn process_portal() -> Option<Arc<dyn PortalRemoteInput>> {
-    PROCESS_PORTAL
+fn process_input() -> Option<LinuxInput> {
+    PROCESS_INPUT
         .lock()
         .unwrap_or_else(|e| e.into_inner())
         .clone()
+}
+
+#[cfg(target_os = "linux")]
+fn portal_of(input: &LinuxInput) -> Option<&Arc<dyn PortalRemoteInput>> {
+    match input {
+        LinuxInput::Portal(portal) => Some(portal),
+        LinuxInput::X11(_) => None,
+    }
+}
+
+/// Press or release `key` by its evdev code, through the portal or XTest.
+#[cfg(target_os = "linux")]
+fn send_key(input: &LinuxInput, key: Key, down: bool) -> Result<(), AutomationError> {
+    let evdev = sqyre_domain::evdev_code(key);
+    match input {
+        LinuxInput::Portal(portal) => {
+            if down {
+                portal.ensure()?;
+            }
+            portal.key(evdev, down)
+        }
+        LinuxInput::X11(x11) => x11.key(evdev, down),
+    }
+}
+
+/// Press or release `key` with one `SendInput`: the VK table's code, its scan
+/// code (games often read only that) and the extended bit, so the right-hand
+/// modifiers, arrows and the navigation block are not taken for numpad keys.
+#[cfg(target_os = "windows")]
+fn send_key(key: Key, down: bool) -> Result<(), AutomationError> {
+    use windows::Win32::UI::Input::KeyboardAndMouse::{
+        MapVirtualKeyW, SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYBD_EVENT_FLAGS,
+        KEYEVENTF_EXTENDEDKEY, KEYEVENTF_KEYUP, MAPVK_VK_TO_VSC, VIRTUAL_KEY,
+    };
+    let vk = sqyre_domain::windows_vk(key);
+    // SAFETY: a pure keyboard-layout lookup.
+    let scan = unsafe { MapVirtualKeyW(u32::from(vk), MAPVK_VK_TO_VSC) } as u16;
+    let mut flags = KEYBD_EVENT_FLAGS(0);
+    if sqyre_domain::windows_is_extended(key) {
+        flags |= KEYEVENTF_EXTENDEDKEY;
+    }
+    if !down {
+        flags |= KEYEVENTF_KEYUP;
+    }
+    let input = INPUT {
+        r#type: INPUT_KEYBOARD,
+        Anonymous: INPUT_0 {
+            ki: KEYBDINPUT {
+                wVk: VIRTUAL_KEY(vk),
+                wScan: scan,
+                dwFlags: flags,
+                time: 0,
+                dwExtraInfo: 0,
+            },
+        },
+    };
+    // SAFETY: one stack-local INPUT.
+    let sent = unsafe { SendInput(&[input], std::mem::size_of::<INPUT>() as i32) };
+    if sent == 1 {
+        Ok(())
+    } else {
+        Err(AutomationError::Message(format!(
+            "SendInput {key}: {}",
+            std::io::Error::last_os_error()
+        )))
+    }
+}
+
+#[cfg(not(any(target_os = "linux", target_os = "windows")))]
+fn send_key(_key: Key, _down: bool) -> Result<(), AutomationError> {
+    Err(AutomationError::Unsupported("keyboard keys"))
 }
 
 fn with_held<R>(f: impl FnOnce(&mut HeldInputs) -> R) -> R {
@@ -84,55 +157,51 @@ fn release_held_with_backends(
     buttons: HashSet<MouseButton>,
 ) -> (HashSet<Key>, HashSet<MouseButton>) {
     #[cfg(target_os = "linux")]
-    if let Some(portal) = process_portal() {
-        if portal.ready() {
-            let mut sink = PortalHeldSink { portal };
-            return release_held_into(keys, buttons, Some(&mut sink as &mut dyn HeldReleaseSink));
-        }
+    let Some(input) = process_input() else {
+        return release_held_into(keys, buttons, None);
+    };
+    // Keys pressed through the portal can only be released through it: keep
+    // them for a retry until its session is back.
+    #[cfg(target_os = "linux")]
+    if portal_of(&input).is_some_and(|portal| !portal.ready()) {
+        return release_held_into(keys, buttons, None);
     }
-    match open_rustautogui() {
-        Ok(gui) => {
-            let mut sink = GuiHeldSink { gui };
-            release_held_into(keys, buttons, Some(&mut sink as &mut dyn HeldReleaseSink))
-        }
-        Err(_) => release_held_into(keys, buttons, None),
-    }
+    let mut sink = NativeHeldSink {
+        #[cfg(target_os = "linux")]
+        input,
+        gui: None,
+    };
+    release_held_into(keys, buttons, Some(&mut sink as &mut dyn HeldReleaseSink))
 }
 
-#[cfg(target_os = "linux")]
-struct PortalHeldSink {
-    portal: Arc<dyn PortalRemoteInput>,
+/// Releases keys by native code and buttons through the portal or rustautogui.
+struct NativeHeldSink {
+    #[cfg(target_os = "linux")]
+    input: LinuxInput,
+    /// Opened on the first button release.
+    gui: Option<RustAutoGui>,
 }
 
-#[cfg(target_os = "linux")]
-impl HeldReleaseSink for PortalHeldSink {
+impl HeldReleaseSink for NativeHeldSink {
     fn key_up(&mut self, key: Key) -> Result<(), HeldReleaseError> {
-        self.portal
-            .key(sqyre_domain::evdev_code(key), false)
-            .map_err(HeldReleaseError::Automation)
+        #[cfg(target_os = "linux")]
+        return send_key(&self.input, key, false).map_err(HeldReleaseError::Automation);
+        #[cfg(not(target_os = "linux"))]
+        send_key(key, false).map_err(HeldReleaseError::Automation)
     }
 
     fn button_up(&mut self, button: MouseButton) -> Result<(), HeldReleaseError> {
-        self.portal
-            .click(button, false)
-            .map_err(HeldReleaseError::Automation)
-    }
-}
-
-struct GuiHeldSink {
-    gui: RustAutoGui,
-}
-
-impl HeldReleaseSink for GuiHeldSink {
-    fn key_up(&mut self, key: Key) -> Result<(), HeldReleaseError> {
-        self.gui
-            .key_up(rustautogui_key(key))
-            .map_err(|e| HeldReleaseError::Message(e.to_string()))
-    }
-
-    fn button_up(&mut self, button: MouseButton) -> Result<(), HeldReleaseError> {
-        self.gui
-            .click_up(rustautogui_button(button))
+        #[cfg(target_os = "linux")]
+        if let Some(portal) = portal_of(&self.input) {
+            return portal
+                .click(button, false)
+                .map_err(HeldReleaseError::Automation);
+        }
+        let gui = match self.gui.as_mut() {
+            Some(gui) => gui,
+            None => self.gui.insert(open_rustautogui()?),
+        };
+        gui.click_up(rustautogui_button(button))
             .map_err(|e| HeldReleaseError::Message(e.to_string()))
     }
 }
@@ -485,7 +554,7 @@ pub struct OsAutomation {
     gui: Option<RustAutoGui>,
     clipboard: Option<Clipboard>,
     #[cfg(target_os = "linux")]
-    portal: Option<Arc<dyn PortalRemoteInput>>,
+    input: LinuxInput,
 }
 
 /// rustautogui Linux `Keyboard::new` runs `setxkbmap -query` with `.expect`.
@@ -545,36 +614,26 @@ impl OsAutomation {
         })
     }
 
+    /// `input` comes from `sqyre_capture::linux_input`. On Wayland rustautogui
+    /// is optional (XWayland may be missing); on X11 it moves the mouse.
     #[cfg(target_os = "linux")]
-    pub fn new() -> Result<Self, AutomationError> {
-        Self::new_with_portal(None)
-    }
-
-    #[cfg(target_os = "linux")]
-    pub fn new_with_portal(
-        portal: Option<Arc<dyn PortalRemoteInput>>,
-    ) -> Result<Self, AutomationError> {
+    pub fn new(input: LinuxInput) -> Result<Self, AutomationError> {
         let clipboard = Clipboard::new().ok();
-        if let Some(ref p) = portal {
-            install_process_portal(Arc::clone(p));
-            let gui = match open_rustautogui() {
+        let gui = match &input {
+            LinuxInput::Portal(portal) => match open_rustautogui() {
                 Ok(gui) => Some(gui),
                 Err(e) => {
-                    p.note(&format!("input: rustautogui skipped: {e}"));
+                    portal.note(&format!("input: rustautogui skipped: {e}"));
                     None
                 }
-            };
-            return Ok(Self {
-                gui,
-                clipboard,
-                portal,
-            });
-        }
-        let gui = open_rustautogui()?;
+            },
+            LinuxInput::X11(_) => Some(open_rustautogui()?),
+        };
+        install_process_input(input.clone());
         Ok(Self {
-            gui: Some(gui),
+            gui,
             clipboard,
-            portal: None,
+            input,
         })
     }
 
@@ -590,16 +649,6 @@ fn rustautogui_button(button: MouseButton) -> MouseClick {
         MouseButton::Left => MouseClick::LEFT,
         MouseButton::Right => MouseClick::RIGHT,
         MouseButton::Middle => MouseClick::MIDDLE,
-    }
-}
-
-/// rustautogui's name for `key`.
-fn rustautogui_key(key: Key) -> &'static str {
-    match key {
-        Key::Ctrl => "control",
-        Key::Cmd => "command",
-        Key::Esc => "escape",
-        other => other.as_str(),
     }
 }
 
@@ -817,7 +866,7 @@ impl AutomationBackend for OsAutomation {
         }
         #[cfg(target_os = "linux")]
         {
-            if let Some(portal) = self.portal.as_ref() {
+            if let Some(portal) = portal_of(&self.input) {
                 if let Err(e) = portal.ensure() {
                     portal.note(&format!("input move skipped: {e}"));
                     return;
@@ -862,7 +911,7 @@ impl AutomationBackend for OsAutomation {
 
     fn cursor_position(&mut self) -> Option<(i32, i32)> {
         #[cfg(target_os = "linux")]
-        if let Some(portal) = self.portal.as_ref() {
+        if let Some(portal) = portal_of(&self.input) {
             return portal.cursor_pos().or_else(|| portal.last_pos());
         }
         #[cfg(target_os = "windows")]
@@ -879,7 +928,7 @@ impl AutomationBackend for OsAutomation {
 
     fn click(&mut self, button: MouseButton, down: bool) -> Result<(), AutomationError> {
         #[cfg(target_os = "linux")]
-        if let Some(portal) = self.portal.as_ref() {
+        if let Some(portal) = portal_of(&self.input) {
             portal.ensure()?;
             portal.click(button, down)?;
             if down {
@@ -907,7 +956,7 @@ impl AutomationBackend for OsAutomation {
 
     fn scroll(&mut self, up: bool) -> Result<(), AutomationError> {
         #[cfg(target_os = "linux")]
-        if let Some(portal) = self.portal.as_ref() {
+        if let Some(portal) = portal_of(&self.input) {
             portal.ensure()?;
             return portal.scroll(up);
         }
@@ -925,39 +974,27 @@ impl AutomationBackend for OsAutomation {
 
     fn key_down(&mut self, key: Key) -> Result<(), AutomationError> {
         #[cfg(target_os = "linux")]
-        if let Some(portal) = self.portal.as_ref() {
-            portal.ensure()?;
-            portal.key(sqyre_domain::evdev_code(key), true)?;
-            note_key_down(key);
-            return Ok(());
-        }
-        self.gui()?
-            .key_down(rustautogui_key(key))
-            .map_err(|e| AutomationError::Message(format!("key down {key}: {e}")))?;
+        send_key(&self.input, key, true)?;
+        #[cfg(not(target_os = "linux"))]
+        send_key(key, true)?;
         note_key_down(key);
         Ok(())
     }
 
     fn key_up(&mut self, key: Key) -> Result<(), AutomationError> {
+        // A dropped release leaves the key stuck down for the user: say which.
         #[cfg(target_os = "linux")]
-        if let Some(portal) = self.portal.as_ref() {
-            // A dropped release leaves the key stuck down for the user.
-            portal
-                .key(sqyre_domain::evdev_code(key), false)
-                .map_err(|e| AutomationError::Message(format!("key up {key}: {e}")))?;
-            note_key_up(key);
-            return Ok(());
-        }
-        self.gui()?
-            .key_up(rustautogui_key(key))
-            .map_err(|e| AutomationError::Message(format!("key up {key}: {e}")))?;
+        let sent = send_key(&self.input, key, false);
+        #[cfg(not(target_os = "linux"))]
+        let sent = send_key(key, false);
+        sent.map_err(|e| AutomationError::Message(format!("key up {key}: {e}")))?;
         note_key_up(key);
         Ok(())
     }
 
     fn type_char(&mut self, ch: char) -> Result<(), AutomationError> {
         #[cfg(target_os = "linux")]
-        if let Some(portal) = self.portal.as_ref() {
+        if let Some(portal) = portal_of(&self.input) {
             if portal.ensure().is_ok() {
                 if let Some(evdev) = Key::try_parse(&ch.to_ascii_lowercase().to_string())
                     .map(sqyre_domain::evdev_code)
@@ -991,14 +1028,39 @@ impl AutomationBackend for OsAutomation {
 mod tests {
     use super::*;
 
+    /// Keys rustautogui could not send on X11 go out by evdev code.
+    #[cfg(target_os = "linux")]
     #[test]
-    fn rustautogui_names_for_renamed_keys() {
-        assert_eq!(rustautogui_key(Key::Ctrl), "control");
-        assert_eq!(rustautogui_key(Key::Cmd), "command");
-        assert_eq!(rustautogui_key(Key::Esc), "escape");
-        assert_eq!(rustautogui_key(Key::Enter), "enter");
-        assert_eq!(rustautogui_key(Key::Space), "space");
-        assert_eq!(rustautogui_key(Key::A), "a");
+    fn x11_keys_go_out_by_evdev_code() {
+        #[derive(Default)]
+        struct Recording(std::sync::Mutex<Vec<(u32, bool)>>);
+        impl sqyre_ports::X11KeyInput for Recording {
+            fn key(&self, evdev: u32, down: bool) -> Result<(), AutomationError> {
+                self.0.lock().unwrap().push((evdev, down));
+                Ok(())
+            }
+        }
+        let rec = Arc::new(Recording::default());
+        let input = LinuxInput::X11(rec.clone());
+        for key in [Key::PageUp, Key::Insert, Key::Num0, Key::Cmd, Key::RCtrl] {
+            send_key(&input, key, true).unwrap();
+            send_key(&input, key, false).unwrap();
+        }
+        assert_eq!(
+            *rec.0.lock().unwrap(),
+            [
+                (104, true),
+                (104, false),
+                (110, true),
+                (110, false),
+                (82, true),
+                (82, false),
+                (125, true),
+                (125, false),
+                (97, true),
+                (97, false),
+            ]
+        );
     }
 
     #[test]

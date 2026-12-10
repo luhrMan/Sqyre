@@ -1,6 +1,6 @@
 # Plan: remove structural duplication across the workspace
 
-Status: accepted (2026-12-09); in progress. E and D are done, A is under way.
+Status: accepted (2026-12-09); in progress. E, D and A are done; B is next.
 Scope: every crate. Findings L and M were added on 2026-12-09 after a review
 of keys, input and the probe.
 

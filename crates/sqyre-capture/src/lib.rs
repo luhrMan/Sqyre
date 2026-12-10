@@ -58,9 +58,6 @@ pub use android::{
     shared_capturer_open_superseded, OsCapturer, OsWindowFocuser, SharedRunCapturer,
 };
 
-#[cfg(all(target_os = "linux", feature = "portal-capture"))]
-pub use linux::wayland::PortalEisInput;
-
 #[cfg(target_os = "linux")]
 pub use linux::wayland::layer_surface::{
     attach_argb_pixels, layer_shell_logical, layer_shell_surface_works, output_desktop_rect,
@@ -78,6 +75,8 @@ pub use win::focus::OsWindowFocuser;
 #[cfg(any(target_os = "linux", target_os = "windows"))]
 pub use click_fx_host::ClickFxHost;
 
+#[cfg(target_os = "linux")]
+pub use linux::linux_input;
 #[cfg(target_os = "linux")]
 pub use linux::outline::SelectionOutline;
 #[cfg(target_os = "linux")]

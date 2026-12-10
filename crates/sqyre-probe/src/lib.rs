@@ -576,8 +576,11 @@ fn probe_windows(caps: &mut BTreeMap<String, CapabilityResult>, opts: &ProbeOpti
 fn probe_input(session: &SessionReport, caps: &mut BTreeMap<String, CapabilityResult>) {
     #[cfg(not(target_os = "linux"))]
     let _ = session;
-    #[cfg(all(target_os = "linux", feature = "portal-capture"))]
-    if session.session_type == "wayland" {
+    // The same choice the app's run makes.
+    #[cfg(target_os = "linux")]
+    let input = sqyre_capture::linux_input();
+    #[cfg(target_os = "linux")]
+    if let sqyre_ports::LinuxInput::Portal(portal) = &input {
         caps.insert(
             "input.open".into(),
             timed(|| {
@@ -586,7 +589,7 @@ fn probe_input(session: &SessionReport, caps: &mut BTreeMap<String, CapabilityRe
                 {
                     // The capturer returns on the first frame, which on COSMIC can
                     // precede the EIS device resume. Wait out that handshake.
-                    return match sqyre_capture::portal_input_wait() {
+                    return match portal.ensure() {
                         Ok(()) => {
                             cap_log("INPUT", "ok", "backend=eis");
                             CapabilityResult {
@@ -631,24 +634,27 @@ fn probe_input(session: &SessionReport, caps: &mut BTreeMap<String, CapabilityRe
 
     caps.insert(
         "input.open".into(),
-        timed(|| match std::panic::catch_unwind(OsAutomation::new) {
-            Ok(Ok(_)) => {
-                cap_log("INPUT", "ok", "backend=rustautogui");
-                CapabilityResult {
-                    status: CapStatus::Ok,
-                    backend: Some("rustautogui".into()),
-                    ..CapabilityResult::default()
+        timed(|| {
+            // rustautogui's init panics are caught inside `OsAutomation::new`.
+            #[cfg(target_os = "linux")]
+            let (open, backend) = (OsAutomation::new(input), "xtest");
+            #[cfg(target_os = "windows")]
+            let (open, backend) = (OsAutomation::new(), "sendinput");
+            #[cfg(not(any(target_os = "linux", target_os = "windows")))]
+            let (open, backend) = (OsAutomation::new(), "rustautogui");
+            match open {
+                Ok(_) => {
+                    cap_log("INPUT", "ok", &format!("backend={backend}"));
+                    CapabilityResult {
+                        status: CapStatus::Ok,
+                        backend: Some(backend.into()),
+                        ..CapabilityResult::default()
+                    }
                 }
-            }
-            Ok(Err(e)) => {
-                cap_log("INPUT", "fail", &format!("error={e}"));
-                CapabilityResult::fail(e.to_string())
-            }
-            Err(_) => {
-                cap_log("INPUT", "fail", "reason=backend_panicked");
-                CapabilityResult::fail(
-                    "input backend panicked (X11 unavailable, max clients, or missing tools)",
-                )
+                Err(e) => {
+                    cap_log("INPUT", "fail", &format!("error={e}"));
+                    CapabilityResult::fail(e.to_string())
+                }
             }
         }),
     );

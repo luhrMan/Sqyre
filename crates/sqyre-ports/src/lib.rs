@@ -20,6 +20,7 @@ mod runtime_vars;
 mod session_desktop;
 mod solid_capturer;
 mod window;
+mod x11_key_input;
 
 pub use action_log::{
     lines_for, ActionLogEntry, ActionLogger, FindContext, ImageAnnotation, LogFind, LogImage,
@@ -62,6 +63,7 @@ pub use runtime_vars::{RuntimeVarSink, SharedRuntimeVars};
 pub use session_desktop::{cosmic_desktop_session, desktop_name_is_cosmic};
 pub use solid_capturer::SolidCapturer;
 pub use window::{NoWindows, ProcessIcon, WindowDirectory, WindowInfo};
+pub use x11_key_input::{LinuxInput, X11KeyInput};
 
 use image::RgbaImage;
 use rayon::prelude::*;

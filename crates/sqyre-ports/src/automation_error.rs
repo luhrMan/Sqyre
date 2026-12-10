@@ -14,6 +14,9 @@ pub enum AutomationError {
     /// No window matched the requested executable path + title.
     #[error("no window with title {title:?} from {process_path:?}")]
     WindowNotFound { process_path: String, title: String },
+    /// The X connection used for key input could not be opened.
+    #[error("cannot open the X display for key input")]
+    XDisplay(#[source] crate::CaptureError),
     /// The underlying OS input / window-manager call failed.
     #[error("{0}")]
     Message(String),

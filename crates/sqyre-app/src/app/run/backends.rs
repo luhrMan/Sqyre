@@ -78,14 +78,9 @@ mod native {
     use sqyre_ports::{AutomationBackend, AutomationError, MoveOptions};
 
     pub(crate) fn os_automation() -> Result<OsAutomation, AutomationError> {
-        #[cfg(all(target_os = "linux", feature = "portal-capture"))]
-        {
-            use sqyre_capture::{LinuxSessionInfo, LinuxSessionKind, PortalEisInput};
-            use std::sync::Arc;
-            if LinuxSessionInfo::detect().session_kind == LinuxSessionKind::Wayland {
-                return OsAutomation::new_with_portal(Some(Arc::new(PortalEisInput)));
-            }
-        }
+        #[cfg(target_os = "linux")]
+        return OsAutomation::new(sqyre_capture::linux_input());
+        #[cfg(not(target_os = "linux"))]
         OsAutomation::new()
     }
 
