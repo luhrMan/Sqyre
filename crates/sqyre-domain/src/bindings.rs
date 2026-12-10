@@ -28,17 +28,6 @@ impl BindingRole {
             _ => "Output",
         }
     }
-
-    pub fn validate_label(self, name: &str) -> String {
-        let name = name.trim();
-        match self {
-            Self::Value => format!("variable {name:?}"),
-            Self::Output => format!("output variable {name:?}"),
-            Self::OutputX => format!("output X variable {name:?}"),
-            Self::OutputY => format!("output Y variable {name:?}"),
-            _ => format!("variable {name:?}"),
-        }
-    }
 }
 
 /// Produced variable binding for tree/output chips.
@@ -108,23 +97,6 @@ mod tests {
             role: BindingRole::Col,
         };
         assert_eq!(binding.pill_label(), "Output");
-    }
-
-    #[test]
-    fn validate_labels_distinguish_roles() {
-        assert_eq!(
-            BindingRole::Value.validate_label("score"),
-            "variable \"score\""
-        );
-        assert_eq!(
-            BindingRole::Output.validate_label("text"),
-            "output variable \"text\""
-        );
-        assert_eq!(
-            BindingRole::OutputX.validate_label("x"),
-            "output X variable \"x\""
-        );
-        assert_eq!(BindingRole::Row.validate_label("r"), "variable \"r\"");
     }
 
     #[test]

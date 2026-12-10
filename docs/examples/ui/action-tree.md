@@ -26,7 +26,13 @@ Right-click an action to add an Else branch when that action has one, or to disa
 
 ### Number ranges
 
-- Every number field of an action with a fixed range has one range: the editor keeps its value in it, the YAML schema advertises it, and a value outside it (from YAML or an import) is kept as written and marked as an error on the row, as "‹action›: ‹field› must be between ‹min› and ‹max›". Saving such an action is refused until it is back in range.
+- Every number field of an action with a fixed range has one range: the editor keeps its value in it, the YAML schema advertises it, and a value outside it (from YAML or an import) is kept as written and marked as an error on the row, as "‹action›: ‹field› must be between ‹min› and ‹max›". Saving such an action is refused until it is back in range, and the range error is the one reported, before anything else the action lacks.
+
+### Field checks
+
+- A check names the action and the field as the UI labels them: "Mouse Move: set Point", "Image Search: Blur must be between 0 and 99". A field inside a row names the row: "Prompt: set Variable in Questions 1".
+- A required field that is empty is reported as "set", "record" (keys) or "add" (rows). An empty reference (a point, search area, cell range or macro) can be saved: the row is marked and the macro won't run until it is set. Any other required field refuses saving.
+- A field the action does not use in its current mode is not checked: Wait's time in Continue Key mode, its continue keys in Timed mode, Focus Window's app and title when it focuses the previous window, and a clause's right side for "is set" and "is empty".
 
 ## Examples
 
@@ -71,6 +77,19 @@ Right-click an action to add an Else branch when that action has one, or to disa
 
 - the one where each ranged field is set to its minimum, its maximum, and one step past either end → both ends save; past either end is the field's range error  
   `Test: crates/sqyre-validate/src/lib.rs::bounded_fields_accept_their_range_and_reject_outside_it`
+
+### Field checks
+
+- the one where every action type's blank, each ranged field past its maximum, and bad expressions and names give the labeled messages  
+  `Test: crates/sqyre-validate/src/message_snapshot.rs::message_snapshot_matches`
+- the one where a Move with no point saves but won't run, as "Mouse Move: set Point"  
+  `Test: crates/sqyre-validate/src/lib.rs::validate_move_requires_point`
+- the one where a Find Pixel with no target color does not save  
+  `Test: crates/sqyre-validate/src/lib.rs::validate_find_pixel_requires_color`
+- the one where a timed Wait with no continue keys, and a Continue Key Wait with a broken time, both pass  
+  `Test: crates/sqyre-validate/src/lib.rs::a_field_the_mode_does_not_use_is_not_checked`
+- the one where an "equals" clause with no right side is "While: set Right in Clauses 1", and an "is set" clause passes whatever its right side holds  
+  `Test: crates/sqyre-validate/src/lib.rs::a_unary_clause_ignores_its_right_operand`
 
 ## Out of scope
 

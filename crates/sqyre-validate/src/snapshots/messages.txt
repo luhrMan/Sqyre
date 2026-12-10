@@ -1,61 +1,67 @@
 blank loop (run): ok
 blank loop (save): ok
-blank while (run): while: add at least one condition clause
-blank while (save): while: add at least one condition clause
-blank conditional (run): conditional: add at least one condition clause
-blank conditional (save): conditional: add at least one condition clause
-blank imagesearch (run): image search: add at least one target item or include (+ ) tag
+blank while (run): While: add Clauses
+blank while (save): While: add Clauses
+blank conditional (run): If: add Clauses
+blank conditional (save): If: add Clauses
+blank imagesearch (run): Image Search: add at least one target item or include (+ ) tag
 blank imagesearch (save): ok
 blank ocr (run): ok
 blank ocr (save): ok
 blank findpixel (run): ok
 blank findpixel (save): ok
-blank foreachrow (run): for each row: add at least one source column
-blank foreachrow (save): for each row: add at least one source column
-blank foreachcell (run): for each cell: select a search-area cell range
-blank foreachcell (save): for each cell: set a cells before saving
+blank foreachrow (run): For each row: add at least one source column
+blank foreachrow (save): For each row: add at least one source column
+blank foreachcell (run): For each cell: set Cells
+blank foreachcell (save): ok
 blank wait (run): ok
 blank wait (save): ok
-blank prompt (run): prompt: question 1 needs a variable name
-blank prompt (save): prompt: question 1 needs a variable name
-blank move (run): move: set a point before saving
-blank move (save): move: set a point before saving
+blank prompt (run): Prompt: set Variable in Questions 1
+blank prompt (save): Prompt: set Variable in Questions 1
+blank move (run): Mouse Move: set Point
+blank move (save): ok
 blank click (run): ok
 blank click (save): ok
 blank key (run): ok
 blank key (save): ok
 blank type (run): ok
 blank type (save): ok
-blank setvariable (run): set variable: name cannot be empty
-blank setvariable (save): set variable: name cannot be empty
-blank savevariable (run): save variable: choose a variable
-blank savevariable (save): save variable: choose a variable
-blank focuswindow (run): focus window: set an executable path
-blank focuswindow (save): focus window: set an executable path
-blank runmacro (run): run macro: choose a macro name
-blank runmacro (save): run macro: choose a macro name
-blank navigatekey (run): navigate key: record a chord before saving
-blank navigatekey (save): navigate key: record a chord before saving
+blank setvariable (run): Set: set Variable in Assignments 1
+blank setvariable (save): Set: set Variable in Assignments 1
+blank savevariable (run): Save to: set Variable
+blank savevariable (save): Save to: set Variable
+blank focuswindow (run): Focus window: set App
+blank focuswindow (save): Focus window: set App
+blank runmacro (run): Run macro: set Macro
+blank runmacro (save): ok
+blank navigatekey (run): Nav Key: record Chord
+blank navigatekey (save): Nav Key: record Chord
 blank loopjump (run): ok
 blank loopjump (save): ok
 blank navigateselect (run): ok
 blank navigateselect (save): ok
-imagesearch blur too high: image search: blur must be between 0 and 99
-imagesearch match scale percent too high: image search: match scale percent must be between 10 and 100
-imagesearch tolerance too high: image search: tolerance must be between 0 and 1
-imagesearch wait interval (ms) too high: image search: wait interval (ms) must be between 0 and 3600000
-ocr blur too high: ocr: blur must be between 0 and 99
-ocr min threshold too high: ocr: min threshold must be between 0 and 255
-ocr resize too high: ocr: resize must be between 0.01 and 10
-findpixel color tolerance too high: find pixel: color tolerance must be between 0 and 100
-type delay (ms) too high: type: delay (ms) must be between 0 and 10000
-move smooth delay (ms) too high: mouse move: smooth delay (ms) must be between 0 and 10000
-move smooth low too high: mouse move: smooth low must be between 0 and 1
-move smooth high too high: mouse move: smooth high must be between 0 and 1
-while max iterations too high: while: max iterations must be between 0 and 10000000
-imagesearch wait seconds too high: image search: wait seconds must be between 0 and 1000000
-imagesearch max iterations too high: image search: max iterations must be between 0 and 10000000
-loop count bad expression: loop count: failed to evaluate expression: unexpected Some('$')
-wait time bad expression: wait time: failed to evaluate expression: unexpected Some('$')
-set variable name is an expression: variable "a+1": invalid variable: must be a simple variable name, not an expression
-set variable name is a builtin: variable "Row": invalid variable: "Row" is a reserved runtime builtin name
+while Max iterations too high: While: Max iterations must be between 0 and 10000000
+imagesearch Tolerance too high: Image Search: Tolerance must be between 0 and 1
+imagesearch Blur too high: Image Search: Blur must be between 0 and 99
+imagesearch Match scale too high: Image Search: Match scale must be between 10 and 100
+imagesearch Wait seconds too high: Image Search: Wait seconds must be between 0 and 1000000
+imagesearch Interval ms too high: Image Search: Interval ms must be between 0 and 3600000
+imagesearch Max iterations too high: Image Search: Max iterations must be between 0 and 10000000
+ocr Blur too high: OCR: Blur must be between 0 and 99
+ocr Min threshold too high: OCR: Min threshold must be between 0 and 255
+ocr Resize too high: OCR: Resize must be between 0.01 and 10
+ocr Wait seconds too high: OCR: Wait seconds must be between 0 and 1000000
+ocr Interval ms too high: OCR: Interval ms must be between 0 and 3600000
+ocr Max iterations too high: OCR: Max iterations must be between 0 and 10000000
+findpixel Color tolerance too high: Find pixel: Color tolerance must be between 0 and 100
+findpixel Wait seconds too high: Find pixel: Wait seconds must be between 0 and 1000000
+findpixel Interval ms too high: Find pixel: Interval ms must be between 0 and 3600000
+findpixel Max iterations too high: Find pixel: Max iterations must be between 0 and 10000000
+move Smooth low too high: Mouse Move: Smooth low must be between 0 and 1
+move Smooth high too high: Mouse Move: Smooth high must be between 0 and 1
+move Smooth delay ms too high: Mouse Move: Smooth delay ms must be between 0 and 10000
+type Delay ms too high: Type: Delay ms must be between 0 and 10000
+loop count bad expression: Loop: Count: failed to evaluate expression: unexpected Some('$')
+wait time bad expression: Wait: Time (ms): failed to evaluate expression: unexpected Some('$')
+set variable name is an expression: Set: Variable in Assignments 1 "a+1": invalid variable: must be a simple variable name, not an expression
+set variable name is a builtin: Set: Variable in Assignments 1 "Row": invalid variable: "Row" is a reserved runtime builtin name

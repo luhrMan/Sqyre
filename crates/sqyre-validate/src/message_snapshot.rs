@@ -1,155 +1,63 @@
-//! Pins every message validate gives today: each action type blank (run
-//! check and save check), each bounded field one step past its maximum, and
-//! the expression, name and wait checks. The field-table refactor rewrites
-//! these messages once, on purpose, in the step that derives them from the
-//! spec; nothing else may change them.
+//! Pins every message validate gives: each action type blank (run check and
+//! save check), each bounded field one step past its maximum, and the
+//! expression, name and wait checks.
 //!
 //! Refresh with `SQYRE_UPDATE_VALIDATE_SNAPSHOT=1 cargo test -p sqyre-validate message_snapshot`.
 
 use crate::{validate_action, validate_action_persist};
 use sqyre_domain::test_support::blank_with;
 use sqyre_domain::{
-    Action, ActionKind, ActionType, Bounded, CoordinateRef, ScalarValue, VariableAssignment,
+    Action, ActionKind, ActionType, Bounded, FieldKind, FieldMut, FieldRef, FieldSpec, ScalarValue,
+    VariableAssignment,
 };
 use std::fmt::Write as _;
 use std::path::Path;
 
-/// Sets one bounded field of an action to a value.
-pub(crate) type SetBounded = fn(&mut ActionKind, f64);
+/// One bounded action field: its action, spec, range, and the smallest
+/// step past an end (1 for whole numbers).
+pub(crate) struct BoundedCase {
+    pub action: ActionType,
+    pub field: &'static FieldSpec,
+    pub range: Bounded,
+    pub step: f64,
+}
 
-/// Every bounded action field: its action, its range, the smallest step
-/// past an end, and how to set it.
-pub(crate) const BOUNDED_CASES: &[(ActionType, Bounded, f64, SetBounded)] = &[
-    (ActionType::ImageSearch, Bounded::BLUR, 1.0, |k, v| {
-        if let ActionKind::ImageSearch(d) = k {
-            d.blur = v as i32
-        }
-    }),
-    (
-        ActionType::ImageSearch,
-        Bounded::MATCH_SCALE_PERCENT,
-        1.0,
-        |k, v| {
-            if let ActionKind::ImageSearch(d) = k {
-                d.match_scale_percent = v as i32
+/// Every bounded field of every action type, read from the field tables.
+pub(crate) fn bounded_cases() -> Vec<BoundedCase> {
+    let mut cases = Vec::new();
+    for &action in ActionType::ALL {
+        ActionKind::blank(action).visit(|field, value| {
+            if let FieldKind::Bounded(range) = field.kind {
+                let step = match value {
+                    FieldRef::Int(_) => 1.0,
+                    _ => 0.01,
+                };
+                cases.push(BoundedCase {
+                    action,
+                    field,
+                    range,
+                    step,
+                });
             }
-        },
-    ),
-    (
-        ActionType::ImageSearch,
-        Bounded::MATCH_TOLERANCE,
-        0.01,
-        |k, v| {
-            if let ActionKind::ImageSearch(d) = k {
-                d.tolerance = v
+        });
+    }
+    cases
+}
+
+/// A blank `case.action` with its bounded field set to `value`.
+pub(crate) fn with_bounded(case: &BoundedCase, value: f64) -> Action {
+    blank_with(case.action, |kind| {
+        kind.visit_mut(|field, slot| {
+            if field.key == case.field.key {
+                match slot {
+                    FieldMut::Int(n) => *n = value as i32,
+                    FieldMut::Float(n) => *n = value,
+                    other => panic!("{} is bounded but holds {other:?}", field.key),
+                }
             }
-        },
-    ),
-    (
-        ActionType::ImageSearch,
-        Bounded::WAIT_INTERVAL,
-        1.0,
-        |k, v| {
-            if let ActionKind::ImageSearch(d) = k {
-                d.detection.wait.wait_til_found_interval_ms = v as i32
-            }
-        },
-    ),
-    (ActionType::Ocr, Bounded::BLUR, 1.0, |k, v| {
-        if let ActionKind::Ocr(d) = k {
-            d.blur = v as i32
-        }
-    }),
-    (ActionType::Ocr, Bounded::OCR_THRESHOLD, 1.0, |k, v| {
-        if let ActionKind::Ocr(d) = k {
-            d.min_threshold = v as i32
-        }
-    }),
-    (ActionType::Ocr, Bounded::OCR_RESIZE, 0.001, |k, v| {
-        if let ActionKind::Ocr(d) = k {
-            d.resize = v
-        }
-    }),
-    (
-        ActionType::FindPixel,
-        Bounded::COLOR_TOLERANCE,
-        1.0,
-        |k, v| {
-            if let ActionKind::FindPixel(d) = k {
-                d.color_tolerance = v as i32
-            }
-        },
-    ),
-    (ActionType::Type, Bounded::TYPE_DELAY, 1.0, |k, v| {
-        if let ActionKind::Type { delay_ms, .. } = k {
-            *delay_ms = v as i32
-        }
-    }),
-    (ActionType::Move, Bounded::SMOOTH_DELAY, 1.0, |k, v| {
-        if let ActionKind::Move {
-            point,
-            smooth_delay_ms,
-            ..
-        } = k
-        {
-            *point = CoordinateRef("100,200".into());
-            *smooth_delay_ms = v as i32;
-        }
-    }),
-    (ActionType::Move, Bounded::SMOOTH_LOW, 0.01, |k, v| {
-        if let ActionKind::Move {
-            point, smooth_low, ..
-        } = k
-        {
-            *point = CoordinateRef("100,200".into());
-            *smooth_low = v;
-        }
-    }),
-    (ActionType::Move, Bounded::SMOOTH_HIGH, 0.01, |k, v| {
-        if let ActionKind::Move {
-            point, smooth_high, ..
-        } = k
-        {
-            *point = CoordinateRef("100,200".into());
-            *smooth_high = v;
-        }
-    }),
-    (ActionType::While, Bounded::MAX_ITERATIONS, 1.0, |k, v| {
-        if let ActionKind::While {
-            condition,
-            max_iterations,
-            ..
-        } = k
-        {
-            condition.clauses = vec![sqyre_domain::ConditionClause {
-                left: ScalarValue::Int(1),
-                operator: sqyre_domain::ConditionOperator::Equals,
-                right: ScalarValue::Int(1),
-            }];
-            *max_iterations = v as i32;
-        }
-    }),
-    (
-        ActionType::ImageSearch,
-        Bounded::WAIT_SECONDS,
-        1.0,
-        |k, v| {
-            if let ActionKind::ImageSearch(d) = k {
-                d.detection.wait.wait_til_found_seconds = v
-            }
-        },
-    ),
-    (
-        ActionType::ImageSearch,
-        Bounded::MAX_ITERATIONS,
-        1.0,
-        |k, v| {
-            if let ActionKind::ImageSearch(d) = k {
-                d.detection.wait.max_iterations = v as i32
-            }
-        },
-    ),
-];
+        })
+    })
+}
 
 const SNAPSHOT: &str = "src/snapshots/messages.txt";
 
@@ -176,11 +84,11 @@ fn render() -> String {
             validate_action_persist(&a, None),
         );
     }
-    for &(t, field, step, set) in BOUNDED_CASES {
-        let a = blank_with(t, |k| set(k, field.max + step));
+    for case in bounded_cases() {
+        let a = with_bounded(&case, case.range.max + case.step);
         line(
             &mut out,
-            &format!("{} {} too high", t.key(), field.label),
+            &format!("{} {} too high", case.action.key(), case.field.label),
             validate_action_persist(&a, None),
         );
     }

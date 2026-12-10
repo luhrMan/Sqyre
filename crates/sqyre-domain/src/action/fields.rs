@@ -37,6 +37,10 @@ pub struct FieldSpec {
     pub kind: FieldKind,
     /// The YAML check reports the field when it is missing.
     pub required: bool,
+    /// Validate reports the field when it is empty. A reference (`Ref`,
+    /// `Coord`, `Refs`) may be saved empty and only blocks running; any other
+    /// field also blocks saving.
+    pub needed: bool,
     pub show: Show,
 }
 
@@ -47,8 +51,11 @@ pub enum FieldKind {
     Bool,
     /// One of the listed wire strings.
     Enum(&'static [&'static str]),
-    /// Number, text, true/false or nothing; text may be an expression.
-    Scalar,
+    /// Number, text, true/false or nothing; text that looks like arithmetic
+    /// must evaluate.
+    Value,
+    /// Number, or text that evaluates to one (an expression or variable).
+    NumberExpr,
     Number,
     /// Number limited to the range.
     Bounded(Bounded),
@@ -90,6 +97,7 @@ impl FieldSpec {
             label,
             kind,
             required: false,
+            needed: false,
             show: Show::Never,
         }
     }
@@ -97,6 +105,13 @@ impl FieldSpec {
     pub const fn required(self) -> Self {
         Self {
             required: true,
+            ..self
+        }
+    }
+
+    pub const fn needed(self) -> Self {
+        Self {
+            needed: true,
             ..self
         }
     }
@@ -134,6 +149,9 @@ pub trait Fields {
 pub trait Visit: Debug {
     fn visit<'a>(&'a self, visitor: &mut dyn FnMut(&'static FieldSpec, FieldRef<'a>));
     fn visit_mut<'a>(&'a mut self, visitor: &mut dyn FnMut(&'static FieldSpec, FieldMut<'a>));
+    /// The field with wire key `key` is one this value's other fields make
+    /// unused: the executor never reads it, and validate skips it.
+    fn ignores(&self, key: &str) -> bool;
 }
 
 /// The rows of a [`FieldKind::Rows`] field.
@@ -314,9 +332,13 @@ pub(crate) const fn concat<const N: usize>(parts: &[&[FieldSpec]]) -> [FieldSpec
 
 /// A struct's field list: `field: (spec)` is one field, `field: [Type]` a
 /// flattened struct with its own list, in wire order. Generates [`Fields`]
-/// and [`Visit`] for the struct.
+/// and [`Visit`] for the struct; an optional `ignores |value, key| expr`
+/// is its [`Visit::ignores`] (none ignored without it).
 macro_rules! field_list {
-    (impl $Struct:ident { $($field:ident: $row:tt),+ $(,)? }) => {
+    (
+        impl $Struct:ident { $($field:ident: $row:tt),+ $(,)? }
+        $(ignores |$value:ident, $key:ident| $ignores:expr)?
+    ) => {
         impl Fields for $Struct {
             const FIELDS: &'static [FieldSpec] = field_list!(@rows $($row)+);
         }
@@ -334,8 +356,20 @@ macro_rules! field_list {
                 let Self { $($field),+ } = self;
                 $(field_list!(@visit_mut visitor, $field, $row);)+
             }
+
+            fn ignores(&self, key: &str) -> bool {
+                field_list!(@ignores self, key $(, |$value, $key| $ignores)?)
+            }
         }
     };
+    (@ignores $self_:ident, $key_:ident) => {{
+        let _ = ($self_, $key_);
+        false
+    }};
+    (@ignores $self_:ident, $key_:ident, |$value:ident, $key:ident| $ignores:expr) => {{
+        let ($value, $key) = ($self_, $key_);
+        $ignores
+    }};
     (@rows $($row:tt)+) => {
         &concat::<{ 0 $(+ field_list!(@len $row))+ }>(&[$(field_list!(@part $row)),+])
     };
@@ -436,17 +470,18 @@ const SEARCH_AREA: ProgramEntityKind = ProgramEntityKind::SearchArea;
 
 field_list! {
     impl ConditionClause {
-        left: (f("left", "Left", Scalar)),
+        left: (f("left", "Left", Value).needed()),
         operator: (f("operator", "Operator", Enum(ConditionOperator::KEYS))),
-        right: (f("right", "Right", Scalar)),
+        right: (f("right", "Right", Value).needed()),
     }
+    ignores |clause, key| key == "right" && clause.operator.is_unary()
 }
 
 field_list! {
     impl ConditionBlock {
         name: (NAME),
         match_mode: (f("match", "Match", Enum(MatchMode::KEYS)).tree()),
-        clauses: (f("clauses", "Clauses", Rows(ConditionClause::FIELDS)).tip()),
+        clauses: (f("clauses", "Clauses", Rows(ConditionClause::FIELDS)).needed().tip()),
     }
 }
 
@@ -497,7 +532,7 @@ field_list! {
         name: (NAME.required()),
         targets: (f("targets", "Items", Refs(EntityKind::Of(ProgramEntityKind::Item))).tree()),
         target_tags: (f("targettags", "Tags", Strings).tree()),
-        search_area: (f("searcharea", "Search area", Coord(SEARCH_AREA)).tip()),
+        search_area: (f("searcharea", "Search area", Coord(SEARCH_AREA)).needed().tip()),
         tolerance: (f("tolerance", "Tolerance", Bounded(Bounded::MATCH_TOLERANCE)).tip()),
         blur: (f("blur", "Blur", Bounded(Bounded::BLUR)).tip()),
         match_scale_percent: (f(
@@ -518,7 +553,7 @@ field_list! {
     impl OcrData {
         name: (NAME),
         target: (f("target", "Target", Text).tree()),
-        search_area: (f("searcharea", "Search area", Coord(SEARCH_AREA)).tip()),
+        search_area: (f("searcharea", "Search area", Coord(SEARCH_AREA)).needed().tip()),
         output_variable: (f("outputvariable", "Output variable", Output(BindingRole::Output))),
         match_mode: (f("matchmode", "Match", Enum(OcrMatchMode::KEYS))),
         case_sensitive: (f("casesensitive", "Case sensitive", Bool)),
@@ -535,8 +570,8 @@ field_list! {
 field_list! {
     impl FindPixelData {
         name: (NAME),
-        search_area: (f("searcharea", "Search area", Coord(SEARCH_AREA)).tip()),
-        target_color: (f("targetcolor", "Target color", Text).tree()),
+        search_area: (f("searcharea", "Search area", Coord(SEARCH_AREA)).needed().tip()),
+        target_color: (f("targetcolor", "Target color", Text).needed().tree()),
         color_tolerance: (f(
             "colortolerance",
             "Color tolerance",
@@ -561,25 +596,25 @@ field_list! {
         label: (f("label", "Label", Text)),
         // Not required: a blank Prompt seeds an empty name (skip-serialized);
         // validate still rejects empty names at run and edit time.
-        variable_name: (f("variablename", "Variable", Output(BindingRole::Output))),
+        variable_name: (f("variablename", "Variable", Output(BindingRole::Output)).needed()),
         kind: (f("kind", "Ask for", Enum(PromptQuestionKind::KEYS))),
     }
 }
 
 field_list! {
     impl VariableAssignment {
-        variable_name: (f("variablename", "Variable", Output(BindingRole::Value))),
-        value: (f("value", "Value", Scalar)),
+        variable_name: (f("variablename", "Variable", Output(BindingRole::Value)).needed()),
+        value: (f("value", "Value", Value)),
     }
 }
 
 field_list! {
     impl NavChords {
-        up: (f("chordup", "Chord up", Keys)),
-        down: (f("chorddown", "Chord down", Keys)),
-        left: (f("chordleft", "Chord left", Keys)),
-        right: (f("chordright", "Chord right", Keys)),
-        select: (f("chordselect", "Chord select", Keys)),
+        up: (f("chordup", "Chord up", Keys).needed()),
+        down: (f("chorddown", "Chord down", Keys).needed()),
+        left: (f("chordleft", "Chord left", Keys).needed()),
+        right: (f("chordright", "Chord right", Keys).needed()),
+        select: (f("chordselect", "Chord select", Keys).needed()),
         back: (f("chordback", "Chord back", Keys)),
     }
 }
@@ -642,7 +677,7 @@ field_list! {
 action_fields! {
     Loop {
         name: (NAME.required()),
-        count: (f("count", "Count", Scalar).tree()),
+        count: (f("count", "Count", NumberExpr).tree()),
         subactions: (SUBACTIONS),
     },
     While {
@@ -662,28 +697,28 @@ action_fields! {
     ForEachRow {
         name: (NAME),
         sources: (f("sources", "Sources", Rows(ListColumn::FIELDS)).tree()),
-        start_row: (f("startrow", "Start row", Scalar).tip()),
-        end_row: (f("endrow", "End row", Scalar).tip()),
+        start_row: (f("startrow", "Start row", NumberExpr).tip()),
+        end_row: (f("endrow", "End row", NumberExpr).tip()),
         subactions: (SUBACTIONS),
     },
     ForEachCell {
         name: (NAME),
-        cells: (f("cells", "Cells", Coord(SEARCH_AREA)).tip()),
+        cells: (f("cells", "Cells", Coord(SEARCH_AREA)).needed().tip()),
         subactions: (SUBACTIONS),
     },
     Wait {
         mode: (f("waitmode", "Mode", Enum(WaitMode::KEYS))),
-        time: (f("time", "Time (ms)", Scalar).tree()),
+        time: (f("time", "Time (ms)", NumberExpr).tree()),
         message: (f("message", "Message", Text).tree()),
-        continue_key: (f("continuekey", "Continue keys", Keys).tree()),
+        continue_key: (f("continuekey", "Continue keys", Keys).needed().tree()),
         pass_through: (f("passthrough", "Pass through", Bool)),
     },
     Prompt {
         message: (f("message", "Message", Text).tree()),
-        questions: (f("questions", "Questions", Rows(PromptQuestion::FIELDS)).tree()),
+        questions: (f("questions", "Questions", Rows(PromptQuestion::FIELDS)).needed().tree()),
     },
     Move {
-        point: (f("point", "Point", Coord(POINT)).tree()),
+        point: (f("point", "Point", Coord(POINT)).needed().tree()),
         smooth: (f("smooth", "Smooth", Bool).tip()),
         smooth_low: (f("smoothlow", "Smooth low", Bounded(Bounded::SMOOTH_LOW)).tip()),
         smooth_high: (f("smoothhigh", "Smooth high", Bounded(Bounded::SMOOTH_HIGH)).tip()),
@@ -707,25 +742,25 @@ action_fields! {
         delay_ms: (f("delayms", "Delay ms", Bounded(Bounded::TYPE_DELAY)).tip()),
     },
     SetVariable {
-        assignments: (f("assignments", "Assignments", Rows(VariableAssignment::FIELDS)).tree()),
+        assignments: (f("assignments", "Assignments", Rows(VariableAssignment::FIELDS)).needed().tree()),
     },
     SaveVariable {
-        variable_name: (f("variablename", "Variable", Text).required().tree()),
-        destination: (f("destination", "Destination", Text).tree()),
+        variable_name: (f("variablename", "Variable", Text).required().needed().tree()),
+        destination: (f("destination", "Destination", Text).needed().tree()),
         append: (f("append", "Append", Bool).tree()),
         append_newline: (f("appendnewline", "Append newline", Bool)),
     },
     FocusWindow {
-        process_path: (f("processpath", "App", Text).tip()),
-        window_title: (f("windowtitle", "Window title", Text).tree()),
+        process_path: (f("processpath", "App", Text).needed().tip()),
+        window_title: (f("windowtitle", "Window title", Text).needed().tree()),
         previous: (f("previous", "Previous window", Bool).tree()),
     },
     RunMacro {
-        macro_name: (f("macroname", "Macro", Ref(EntityKind::Macro)).tree()),
+        macro_name: (f("macroname", "Macro", Ref(EntityKind::Macro)).needed().tree()),
     },
     NavigateKey {
         name: (f("name", "Name", Text)),
-        chord: (f("chord", "Chord", Keys).tree()),
+        chord: (f("chord", "Chord", Keys).needed().tree()),
         exit: (f("exit", "Exit", Bool).tree()),
         subactions: (SUBACTIONS),
     },
@@ -733,6 +768,27 @@ action_fields! {
         mode: (f("mode", "Mode", Enum(LoopJumpMode::KEYS)).required().tree()),
     },
     NavigateSelect(NavigateSelectData),
+}
+
+impl ActionKind {
+    /// The field with wire key `key` is one this action's mode does not use:
+    /// the executor never reads it, the editor hides it, and validate skips it.
+    pub fn ignores(&self, key: &str) -> bool {
+        match self {
+            Self::Wait {
+                mode: WaitMode::Timed,
+                ..
+            } => matches!(key, "message" | "continuekey" | "passthrough"),
+            Self::Wait {
+                mode: WaitMode::ContinueKey,
+                ..
+            } => key == "time",
+            Self::FocusWindow { previous: true, .. } => {
+                matches!(key, "processpath" | "windowtitle")
+            }
+            _ => false,
+        }
+    }
 }
 
 const VARIABLE_DECL_FIELDS: &[FieldSpec] = &[

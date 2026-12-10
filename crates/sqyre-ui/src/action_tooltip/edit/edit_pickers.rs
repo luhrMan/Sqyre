@@ -186,15 +186,14 @@ pub(super) fn coord_unset_validation(kind: CoordKind, coord: &CoordinateRef) -> 
     if !coord.is_empty() {
         return EntryValidation::default();
     }
-    match kind {
-        CoordKind::Point => EntryValidation {
-            error: "set a point before saving".into(),
-            warning: String::new(),
-        },
-        CoordKind::SearchArea => EntryValidation {
-            warning: "set a search area".into(),
-            error: String::new(),
-        },
+    // An empty reference saves; only running needs it.
+    let noun = match kind {
+        CoordKind::Point => "point",
+        CoordKind::SearchArea => "search area",
+    };
+    EntryValidation {
+        warning: format!("set a {noun} before running"),
+        error: String::new(),
     }
 }
 

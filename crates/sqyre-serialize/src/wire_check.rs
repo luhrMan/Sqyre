@@ -113,7 +113,7 @@ impl Checker {
                 Some(_) => self.report(path, format!("must be between {} and {}", b.min, b.max)),
                 None => self.report(path, "expected a number"),
             },
-            FieldKind::Scalar => self.expect(
+            FieldKind::Value | FieldKind::NumberExpr => self.expect(
                 v.is_null() || v.is_bool() || v.is_number() || v.is_string(),
                 path,
                 "expected a number, text, true/false or nothing",
